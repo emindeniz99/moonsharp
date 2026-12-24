@@ -173,7 +173,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`Table`, `Closure`, `Coroutine` and `UserData` are sealed](#table-closure-coroutine-and-userdata-are-sealed)
 
 </details>
-<details><summary><b>Coroutines and tasks</b> (12)</summary>
+<details><summary><b>Coroutines and tasks</b> (13)</summary>
 
 - [Userdata and coroutines no longer share one hash code](#userdata-and-coroutines-no-longer-share-one-hash-code)
 - [Coroutines can run C# functions](#coroutines-can-run-c-functions)
@@ -185,6 +185,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A refused `coroutine.resume` leaves the coroutine as it was](#a-refused-coroutineresume-leaves-the-coroutine-as-it-was)
 - [A script that resumes a coroutine does not see `AutoYieldCounter`](#a-script-that-resumes-a-coroutine-does-not-see-autoyieldcounter)
 - [A script cannot resume a coroutine of another `Script`](#a-script-cannot-resume-a-coroutine-of-another-script)
+- [A coroutine that an error ended keeps its stack](#a-coroutine-that-an-error-ended-keeps-its-stack)
 - [A script waits for a C# method that returns a task](#a-script-waits-for-a-c-method-that-returns-a-task)
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
 
@@ -281,7 +282,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (41)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (43)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -322,6 +323,8 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Numbers with an exponent have a small e](#numbers-with-an-exponent-have-a-small-e)
 - [`string.byte` refuses a million results](#stringbyte-refuses-a-million-results)
 - [`tostring` writes an address with `0x`](#tostring-writes-an-address-with-0x)
+- [The number in `table: 0x0000001a` is counted by each script](#the-number-in-table-0x0000001a-is-counted-by-each-script)
+- [`string.byte` and `string.char` of a Lua 5.5 script work with UTF-16 units](#stringbyte-and-stringchar-of-a-lua-55-script-work-with-utf-16-units)
 - [A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
@@ -350,7 +353,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (23)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (24)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -375,9 +378,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`pcall` of a library function names its library in a wrong argument](#pcall-of-a-library-function-names-its-library-in-a-wrong-argument)
 - [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
 - [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
+- [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (25)</summary>
+<details><summary><b>The language</b> (29)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -404,6 +408,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Luau's syntax can be turned on](#luaus-syntax-can-be-turned-on)
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
 - [A script can run Lua 5.5](#a-script-can-run-lua-55)
+- [A chunk goes with its last function](#a-chunk-goes-with-its-last-function)
+- [A named field after a call or `...` cuts it to one value in Lua 5.5](#a-named-field-after-a-call-or--cuts-it-to-one-value-in-lua-55)
+- [No parameter after `...`](#no-parameter-after-)
+- [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
 
 </details>
 <!-- end of the index -->
@@ -3326,7 +3334,7 @@ a wrapped coroutine has the line where it was raised.
 
 ## `validate` of a host keeps nothing
 
-**Before:** a `Script` keeps every chunk that it loads, and `validate` loaded one. A source of 24 KB counted 1.6 MB
+**Before:** a `Script` kept every chunk that it loaded, and `validate` loaded one. A source of 24 KB counted 1.6 MB
 of the memory limit for good, so a context with 8 MB answered the sixth `validate` of it with the `runtime` error
 "not enough memory", and every call after it too.
 
@@ -4529,11 +4537,9 @@ while its instructions were written, and got no higher count.
 
 **After:** both are counted in steps of 1,024. The syntax tree counts until the load ends. Inside a call, each token and each
 instruction of a `load` counts as an executed instruction. A load that fails leaves neither instructions nor positions behind.
-When the handler runs in the middle of a load, Lua code that it calls cannot load a chunk itself: that raises "cannot load a chunk
-while the interrupt handler runs inside another load".
 
-**Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
-instruction counts, and interrupt handlers that compile Lua code.
+**Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, and hosts that compare exact
+instruction counts.
 
 ## Compiled code counts as the memory it holds
 
@@ -4954,6 +4960,59 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
   `AutoYieldCounter` and instruction limits see that.
 - **Debuggers.** The value stack shows the three values of a running loop where it showed one tuple.
 
+## A chunk goes with its last function
+
+**Before:** a `Script` kept every chunk that it loaded, code and text, until the `Script` itself was gone. A host that reloaded a module and ran a
+line kept 8 KB more each time.
+
+**After:** the functions of a chunk hold it, and so do the calls and coroutines that run them. When none is left, the collector frees the code, the
+positions and the text. An idle `Script` keeps the code of the chunk that ran last, until it runs or loads another one; `Script.MeasureMemory` lets it
+go. The `Script` keeps the name of each chunk, about 85 bytes with it, so that an error raised earlier still says where. While a debugger is attached the
+`Script` holds every chunk that there is, because the breakpoints are in its text.
+
+What a host can see:
+
+- **`Script.GetSourceCode`** of a chunk that is gone gives an object with its name and an empty `Code`. Its `Lines` are the line with the name and an
+  empty one, and `GetCodeSnippet` gives "". `SourceCodeCount` and the numbers stay as they were.
+- **`Script.MemoryLimit` and `MeasureMemory`** count a chunk while something that the script can reach holds one of its functions. A script that calls
+  `load` in a loop and keeps nothing does not reach the limit with the code any more, only with the names, after far more loads. A chunk that only a C#
+  variable holds does not count, as with a table there.
+- **`IDebugger.SetSourceCode`** is not called for a chunk that was gone before the debugger attached. **`SetByteCode`** gets the code of one
+  chunk: of the one that was loaded, and of each chunk there is when the debugger attaches. It got the code of all chunks.
+- **Breakpoints** of a chunk that is gone are gone when a debugger attaches again.
+- **Addresses** count from 0 in each chunk, so they repeat: `Closure.EntryPointByteCodeLocation`, `InterpreterException.InstructionPtr`, the text
+  `(Function 0000002A)`. The address that `IDebugger.GetAction` gets belongs to the chunk of its `sourceref`; for the few instructions without
+  one a debugger cannot tell.
+- **An interrupt** while a function gives 64 or more results to a caller in another chunk has the position of the call, not of the `return`.
+- **Instruction counts** of a load no longer depend on the loads before it, so two loads of one text count the same, and the interrupt handler is
+  called at other counts than before.
+- **An assignment that reaches a C# `__newindex`** counts one instruction more: 713 instead of 613 for a loop of 100. A coroutine with
+  `AutoYieldCounter` 1 yields once more there.
+- **The position of an error that a C# function throws after a real tail call** (beyond `TailCallOptimizationThreshold`) is that of the tail
+  call, `INNER:(2,2-14)`, as stack code always said. Register code named the line of the caller, `OUTER:(2,2-20)`.
+- **The interrupt handler can load a chunk** while it runs inside another load. That raised "cannot load a chunk while the interrupt handler runs
+  inside another load".
+
+**Affected:** hosts that show source text from `GetSourceCode` some time after an error: hold the function, or keep the text that you passed in. And
+hosts whose limit was there to stop scripts that load forever: use an instruction limit as well.
+
+## A coroutine that an error ended keeps its stack
+
+**Before:** `debug.traceback(co)`, `debug.getinfo(co, level)` and `Coroutine.GetStackTrace` of a coroutine that died of an error found nothing, so this usual
+line gave no place but that of the error:
+
+```lua
+local co = coroutine.create(function() error("lost") end)
+local ok, err = coroutine.resume(co)
+local text = ok or debug.traceback(co, err)   -- the error and its calls, for the log
+```
+
+**After:** they give the calls as they were when the error was raised, as in Lua 5.2. The same for a coroutine that the interrupt handler or
+an exception of a C# function ended. The locals are gone, and a coroutine that returned has no stack, as before.
+
+**Affected:** a script that keeps coroutines that failed: each holds the functions that it was in and their chunks, and the memory limit counts them. Drop
+the coroutine, call `coroutine.close(co)` (Lua 5.5), which leaves no stack as in Lua, or give it to `Script.RecycleCoroutine`.
+
 ## The memory limit counts all strings from C# and what a chunk keeps
 
 **Before:** under `Script.MemoryLimit` these were in memory without being counted, or were counted only at the next measurement:
@@ -4968,7 +5027,7 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
 `Table.Append` or an indexer of `Table` counts when it is stored, while a script runs; string keys only from 64 characters on. These
 calls can throw a `ScriptRuntimeException` "not enough memory" inside a C# function, as a new or growing table could before. Between two
 calls the host can store what it wants; the next measurement counts it. A failed load leaves no names. A chunk counts its constants, its
-names and 500 bytes for itself.
+names and 500 bytes for itself, while something holds it; a name that several chunks use counts once.
 
 **Affected:** scripts under a memory limit close to what they need: they can reach it earlier. The arrays and lists behind a userdata are
 still not counted. Without a limit nothing changes.
@@ -5444,6 +5503,63 @@ them stay.
 **After:** `')' expected near ','` when the script is loaded, as in Lua and as a Lua 5.5 script got before.
 
 **Affected:** scripts with such a function. `function(x, a)`, with `x` for `...`, does what it did; `function(a, ...)` is mostly what was meant.
+
+## Errors have fields for what tools read from the text
+
+**Before:** an error had `ChunkName` and `Line`; the columns, the kind, the variable and the calls were in texts only. An error whose value
+is not a string and an interrupt had no `ChunkName`. In the JSON of the hosts, "not enough memory" and a `dofile` or `dynamic.eval` of code
+that does not compile were of the kind `runtime`.
+
+**After:** `InterpreterException` has `Kind`, `Column`, `EndLine`, `EndColumn`, `VariableKind`, `VariableName` and `ScriptStack`
+([features.md](features.md#errors-as-data)), and the JSON of an error `column`, `endLine`, `endColumn`, `variable` and `frames`
+([hosting.md](hosting.md#the-contract-version-1)). They do not change after the first release; the texts may.
+
+- `ChunkName` and `Line` of an error with a table (or another value that is not a string) and of an interrupt say where the script was.
+- The JSON kind of "not enough memory" is `memory`, and of code that `dofile` or `dynamic.eval` cannot compile `syntax`. An exception from
+  host code names the chunk and the line of the call.
+- An error that passes through two scripts keeps the calls of the inner one. `StackTrace` of such an error could throw
+  `ArgumentOutOfRangeException`, or name a wrong chunk.
+- A copy (`new ScriptRuntimeException(scriptRuntimeException)`) has all fields of the original.
+- `StackTrace` counts only the frames that it can show in "... 64900 more", and names the main chunk of a dump "main chunk".
+- The exception ID that VS Code shows is `memory` for that kind; it was `runtime`.
+- Java: the record `HostError` has more components.
+
+**Affected:** hosts that ask the JSON for `runtime` to find a lack of memory, and those that took `ChunkName == null` as the sign of an error object.
+
+## `Script.VERSION` and `Script.LUA_VERSION` are fields, not constants
+
+**Before:** `const string`. The compiler copies a constant into the DLL that uses it, so a plugin showed the version that it was compiled
+against and not the one it runs with.
+
+**After:** `static readonly string` with the same names and values. A DLL compiled before still runs, and still has its old copy.
+
+**Affected:** source code that needs a constant there: an argument of an attribute, a `case`, another `const`, a default value of a parameter
+(`CS0182`, `CS0133` and the like). Write the text there, or a `static readonly` field. No use in this repository needed one.
+
+## The number in `table: 0x0000001a` is counted by each script
+
+**Before:** every table, function, coroutine and C# object took a number of the whole process when it was made. `tostring({})` depended on
+everything that had run before, in any script. `%p` of a string was another number in every process, and `%p` of a C# object the last word
+of its `ToString`.
+
+**After:** an object takes the next number of its script when it is first shown: `table: 0x00000001`. Two equal runs print the same, also in one
+process. `%p` of a string is made from its characters alone, and `%p` of a C# object is its number.
+`ReferenceID` in C# is that number, given when first read. An object that belongs to no script (`new Table(null)`, a C# function or object
+that C# asks about first) has a number of the process, and a script that shows it later gives it one of its own.
+
+**Affected:** hosts that use `ReferenceID` as a key for the objects of several scripts: two objects of two scripts can have the same number.
+Use the object as the key.
+
+## `string.byte` and `string.char` of a Lua 5.5 script work with UTF-16 units
+
+**Before:** in a Lua 5.5 script `("€"):byte()` was 63, the same for every character above 255, and `string.char(8364)` was an error.
+`string.unicode` gave a float: it showed `8364.0`.
+
+**After:** `string.byte` gives the unit, 8364, and `string.char` takes 0 to 65535, so `string.char(s:byte(1, -1)) == s` for every text; above
+that it is still "value out of range". `string.unicode` gives integers. **A Lua 5.2 script keeps 63**: games have hashes and keys made with
+`string.byte` in their saved data, and another number would lose them without a message.
+
+**Affected:** Lua 5.5 scripts that hash or encode text outside Latin-1, and those that count on the error of `string.char(256)`.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

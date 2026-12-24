@@ -2,15 +2,16 @@ Fault: { ... } stores a table of another script
 Test: unit TableStorageTests.VarArgsInAConstructorRefuseAValueOfAnotherScript
 
 diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+index a90165f9..712db417 100644
 --- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
 +++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
-@@ -2002,8 +2002,7 @@ namespace MoonSharp.Interpreter
+@@ -2332,9 +2332,6 @@ namespace MoonSharp.Interpreter
  
  				for (; k < count && values[first + k].Type != DataType.Nil && values[first + k].IsSingle; k++)
  				{
 -					if (values[first + k].Object != null)
 -						CheckOwnership(ref values[first + k]);
-+					
- 
- 					array[k] = values[first + k];
+-
+ 					array[k].Set(ref values[first + k]);
  				}
+ 

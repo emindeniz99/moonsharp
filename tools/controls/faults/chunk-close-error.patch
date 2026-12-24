@@ -1,0 +1,15 @@
+Fault: an error inside a __close, also one that it catches, takes the place of the frames that debug.traceback shows
+Test: unit ChunkCodeTests.Chunk_AClosedCoroutineHasNoTraceback
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs
+index 051effc4..5c9d01b5 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs
+@@ -171,7 +171,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				// debug.traceback shows the first error, as Lua, which closes when coroutine.close asks for it. The
+ 				// __close can have had errors of its own.
+-				m_Kept = kept;
+ 
+ 				if (kept.Error != null)
+ 					m_Kept.Error = error;

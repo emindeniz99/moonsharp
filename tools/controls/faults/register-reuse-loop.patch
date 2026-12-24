@@ -1,0 +1,17 @@
+Fault: register code: the body of a generic for uses the register of its control variable
+Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage REGISTER_VM=1
+Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+index 9d75fd06..c3ce8a3d 100644
+--- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
++++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+@@ -1275,7 +1275,7 @@ namespace MoonSharp.Interpreter.Tree
+ 			else
+ 				Jump(ref end, ROp.IterTest, state, first);
+ 
+-			m_Next = state + 3;
++			m_Next = state + 2;
+ 			LoopJumps save = EnterLoop(s.m_StackFrame);
+ 			int scopes = m_Scopes.Count;
+ 

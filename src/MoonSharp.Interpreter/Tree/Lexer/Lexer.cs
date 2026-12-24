@@ -247,7 +247,16 @@ namespace MoonSharp.Interpreter.Tree
 			return m_Cursor < m_Code.Length;
 		}
 
-		private void SkipWhiteSpace()
+		// Goes over the character at the cursor, which is no line break: the first one of a token never is.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		private void Skip()
+		{
+			m_Cursor += 1;
+			m_Col += 1;
+		}
+
+		// Returns the character that follows the white space, which the caller need not read again; '\0' at the end.
+		private char SkipWhiteSpace()
 		{
 			string code = m_Code;
 			int cursor = m_Cursor;
@@ -272,17 +281,19 @@ namespace MoonSharp.Interpreter.Tree
 				}
 				else
 				{
-					break;
+					m_Cursor = cursor;
+					return c;
 				}
 			}
 
 			m_Cursor = cursor;
+			return '\0';
 		}
 
 
 		private bool ReadToken()
 		{
-			SkipWhiteSpace();
+			char c = SkipWhiteSpace();
 
 			int fromLine = m_Line;
 			int fromCol = m_Col;
@@ -290,12 +301,10 @@ namespace MoonSharp.Interpreter.Tree
 			if (!CursorNotEof())
 				return CreateToken(TokenType.Eof, fromLine, fromCol, "<eof>");
 
-			char c = CursorChar();
-
 			switch (c)
 			{
 				case '|':
-					CursorCharNext();
+					Skip();
 					return CreateToken(Lua55 ? TokenType.Op_BOr : TokenType.Lambda, fromLine, fromCol, "|");
 				case '&':
 					if (!Lua55)
@@ -303,14 +312,14 @@ namespace MoonSharp.Interpreter.Tree
 
 					return CreateSingleCharToken(TokenType.Op_BAnd, fromLine, fromCol, "&");
 				case ';':
-					CursorCharNext();
+					Skip();
 					return CreateToken(TokenType.SemiColon, fromLine, fromCol, ";");
 				case '=':
 					return PotentiallyDoubleCharOperator('=', TokenType.Op_Assignment, TokenType.Op_Equal, fromLine, fromCol, "=", "==");
 				case '<':
 					if (Lua55 && m_Cursor + 1 < m_Code.Length && m_Code[m_Cursor + 1] == '<')
 					{
-						CursorCharNext();
+						Skip();
 						return CreateSingleCharToken(TokenType.Op_Shl, fromLine, fromCol, "<<");
 					}
 
@@ -318,7 +327,7 @@ namespace MoonSharp.Interpreter.Tree
 				case '>':
 					if (Lua55 && m_Cursor + 1 < m_Code.Length && m_Code[m_Cursor + 1] == '>')
 					{
-						CursorCharNext();
+						Skip();
 						return CreateSingleCharToken(TokenType.Op_Shr, fromLine, fromCol, ">>");
 					}
 
@@ -645,7 +654,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		private bool CreateSingleCharToken(TokenType tokenType, int fromLine, int fromCol, string text)
 		{
-			CursorCharNext();
+			Skip();
 			return CreateToken(tokenType, fromLine, fromCol, text);
 		}
 
@@ -861,11 +870,11 @@ namespace MoonSharp.Interpreter.Tree
 		private bool PotentiallyDoubleCharOperator(char expectedSecondChar, TokenType singleCharToken, TokenType doubleCharToken, int fromLine, int fromCol,
 			string singleText, string doubleText)
 		{
-			CursorCharNext();
+			Skip();
 
 			if (CursorChar() == expectedSecondChar)
 			{
-				CursorCharNext();
+				CursorCharNext(); // '{' or an operator: no line break either, but once in a hundred tokens
 				return CreateToken(doubleCharToken, fromLine, fromCol, doubleText);
 			}
 			else
@@ -956,6 +965,9 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			string code = m_Code;
 			int start = m_Cursor, cursor = start;
+			// The hash of the name table (NameTable.Hash), taken while the name is read: two characters at a time.
+			uint p0 = (uint)Table.HashSeed, p1 = (uint)(Table.HashSeed >> 32);
+			char first = '\0';
 
 			for (; cursor < code.Length; cursor++)
 			{
@@ -964,8 +976,22 @@ namespace MoonSharp.Interpreter.Tree
 				if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
 					|| (c > '~' && char.IsLetterOrDigit(c))))
 					break;
+
+				if (((cursor - start) & 1) == 0)
+				{
+					first = c;
+				}
+				else
+				{
+					p0 += first | (uint)c << 16;
+					Table.Mix(ref p0, ref p1);
+				}
 			}
 
+			if (((cursor - start) & 1) != 0)
+				p0 += first;
+
+			Table.Mix(ref p0, ref p1);
 			m_Cursor = cursor;
 			m_Col += cursor - start; // a name has no line break
 
@@ -974,7 +1000,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (m_Names != null)
 			{
-				name = m_Names.Get(code, start, cursor - start, out type);
+				name = m_Names.Get(code, start, cursor - start, (int)(p0 ^ p1), out type);
 			}
 			else
 			{

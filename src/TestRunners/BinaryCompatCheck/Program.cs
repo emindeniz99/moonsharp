@@ -10,7 +10,7 @@ namespace BinaryCompatCheck
 	{
 		const string Expected = "Ada\t70\t30\tint\tstring\tsum 3\t5\t8\t8\ta\tn2\n"
 			+ "dump 42\nserialize 3 none\nasync 1 2 3 4\ncall 42 10 1 Suspended\njson {\"a\":[1,2.5,null]}\n"
-			+ "error broken:(1,14-24): attempt to index local 't' (a nil value)\n";
+			+ "error broken:(1,14-24): attempt to index local 't' (a nil value)\nversion 2.0.0.0 5.2\n";
 
 		static int Main()
 		{

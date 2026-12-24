@@ -1,0 +1,17 @@
+Fault: register code: a function of another script runs in this one
+Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError REGISTER_VM=1
+Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index 406d4c79..49f53023 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -2896,7 +2896,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+ 		private RegisterProto RegisterCodeOf(Closure closure)
+ 		{
+-			return closure.OwnerScript == m_Script ? closure.Register : null;
++			return closure.Register;
+ 		}
+ 
+ 		// The next two are not inlined, and ask for the types themselves: in the loop their variables cost each call 2%, and what

@@ -1,4 +1,5 @@
 ﻿using System;
+using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -203,8 +204,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The host stops a coroutine that has not ended: it is dead, and none of its code runs any more, no error
 		/// handler and no close handler that is a Lua function. A __close that is a C# function is the host's own
-		/// clean-up and is called, as after any stop by the host (<see cref="CloseForLeaving"/>). Its stacks stay
-		/// as they are for the closures that still read them.
+		/// clean-up and is called, as after any stop by the host (<see cref="CloseForLeaving"/>).
 		/// </summary>
 		internal void Coroutine_Abandon()
 		{
@@ -218,11 +218,71 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_Leaving = new OperationCanceledException();
 					CloseForLeaving(-1);
 				}
+
+				LetGo(false);
 			}
 		}
 
 		public CoroutineState State { get { return m_State; } }
 		public Coroutine AssociatedCoroutine { get; set; }
+
+		// The frames of the last error that no pcall on this coroutine's stack was there for, as it found them, and where it
+		// was: unwinding takes the frames away before it is known whether the coroutine dies.
+		struct KeptStack
+		{
+			public Exception Error;
+			public SourceRef Location;
+			public CallStack Frames;
+		}
+
+		KeptStack m_Kept;
+
+		/// <summary>
+		/// Keeps the frames for debug.traceback, in case <paramref name="error"/> ends this coroutine. The innermost loop that
+		/// it leaves sees all of them.
+		/// </summary>
+		private void KeepStack(Exception error, int address)
+		{
+			if (m_Parent == null || ReferenceEquals(error, m_Kept.Error))
+				return;
+
+			m_Kept = new KeptStack { Error = error, Location = GetCurrentSourceRef(address), Frames = m_ExecutionStack.Copy() };
+		}
+
+		/// <summary>
+		/// The one place where a coroutine ends, whichever way. A script can hold it for long. After an error or a stop the
+		/// frames stay, as in Lua, and with them their functions, which the memory limit counts.
+		/// </summary>
+		private void LetGo(bool failed)
+		{
+			// A stop does not unwind the frames. Closures that are left see the last values of their upvalues.
+			CloseUpvalues(0);
+
+			if (m_RegisterTop != 0)
+				ClearRegisters();
+
+			m_RegisterTop = 0;
+			m_ValueStack.ClearUsed();
+
+			// A C# function that is the body fails outside of any loop: nothing was kept, and its frame is still there.
+			if (failed && m_Kept.Frames != null)
+				m_ExecutionStack = m_Kept.Frames;
+			else if (!failed)
+				m_ExecutionStack.ClearUsed();
+
+			m_Kept = new KeptStack { Location = failed ? m_Kept.Location : null };
+
+
+			// Most have only some of these: see WriteBarrier.
+			if (m_RunningChunk != null) m_RunningChunk = null;
+			if (m_CallContexts != null) m_CallContexts = null;
+			if (m_CallArguments != null) m_CallArguments = null;
+			if (m_ProtectedContext != null) m_ProtectedContext = null;
+			if (m_YieldRequest != null) m_YieldRequest = null;
+			if (m_YieldValues != null) m_YieldValues = null;
+			if (m_PendingCloses != null) m_PendingCloses = null;
+			m_YieldCount = -1;
+		}
 
 		public DynValue Coroutine_Resume(DynValue[] args)
 		{
@@ -387,6 +447,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					m_State = CoroutineState.Dead;
 				}
+
+				if (m_State == CoroutineState.Dead)
+					LetGo(!completed);
 
 				if (m_AutoYields)
 					m_Debug.AutoYielding--;

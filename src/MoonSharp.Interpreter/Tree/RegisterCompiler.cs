@@ -52,8 +52,8 @@ namespace MoonSharp.Interpreter.Tree
 		const int MaxRegisters = 30000;
 		const int Open = -1; // all the values of a call or '...'
 
-		readonly ByteCode m_Bc;
-		readonly bool m_Lua55;
+		ByteCode m_Bc;
+		bool m_Lua55;
 		readonly List<RInstr> m_Code = new List<RInstr>();
 		readonly List<int> m_Stack = new List<int>();
 		readonly List<LuaValue> m_K = new List<LuaValue>();
@@ -75,12 +75,6 @@ namespace MoonSharp.Interpreter.Tree
 		bool m_Far; // the function has a jump that goes further than C can say: see Jump
 		int m_Breaks, m_Continues; // the lists of jumps out of the innermost loop, and to the end of its iteration
 
-		RegisterCompiler(ByteCode bc)
-		{
-			m_Bc = bc;
-			m_Lua55 = bc.Script.Lua55;
-		}
-
 		/// <summary>
 		/// Compiles the functions of the last load.
 		/// </summary>
@@ -90,9 +84,11 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (candidates.Count > 0)
 			{
-				bc.EmitRegisterReturns();
-				RegisterCompiler compiler = bc.RegisterCompiler ?? new RegisterCompiler(bc);
-				bc.RegisterCompiler = null;
+				bc.Script.AllowRegisters();
+				RegisterCompiler compiler = bc.Script.RegisterCompiler ?? new RegisterCompiler();
+				bc.Script.RegisterCompiler = null; // the interrupt handler can load inside this load
+				compiler.m_Bc = bc;
+				compiler.m_Lua55 = bc.Script.Lua55;
 				int work = 0;
 
 				foreach (RegisterCandidate c in candidates)
@@ -112,7 +108,7 @@ namespace MoonSharp.Interpreter.Tree
 
 						bc.AddRegisterCode(c.Address, code);
 						System.Threading.Interlocked.Increment(ref s_Compiled);
-						bc.Script.CountCode(); // the memory limit can end the load here
+						bc.Script.CountCode(bc); // the memory limit can end the load here
 						work += compiler.m_Code.Count;
 
 						if (work >= 4096)
@@ -138,9 +134,12 @@ namespace MoonSharp.Interpreter.Tree
 				if (compiler.m_Code.Capacity <= 1024 && compiler.m_K.Capacity <= 1024)
 				{
 					compiler.Clear();
-					bc.RegisterCompiler = compiler;
+					compiler.m_Bc = null;
+					bc.Script.RegisterCompiler = compiler;
 				}
 			}
+
+			bc.SealRegisters();
 		}
 
 		void Clear()
@@ -155,6 +154,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_Integers.Clear();
 			m_Strings.Clear();
 			m_Symbols = null;
+			m_Done = null;
 		}
 
 		RegisterProto Compile(RegisterCandidate c, bool far)
@@ -696,8 +696,8 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Assignment(AssignmentStatement s)
 		{
-			List<IVariable> targets = s.m_LValues;
-			List<Expression> values = s.m_RValues;
+			IVariable[] targets = s.m_LValues;
+			Expression[] values = s.m_RValues;
 
 			if (s.m_CompoundOperator.HasValue)
 			{
@@ -711,32 +711,32 @@ namespace MoonSharp.Interpreter.Tree
 				int first = ((SymbolRefExpression)targets[0]).m_Ref.i_Index;
 				bool consecutive = true;
 
-				for (int k = 1; k < targets.Count; k++)
+				for (int k = 1; k < targets.Length; k++)
 					consecutive &= ((SymbolRefExpression)targets[k]).m_Ref.i_Index == first + k;
 
 				if (consecutive)
 				{
-					for (int k = 0; k < values.Count; k++)
+					for (int k = 0; k < values.Length; k++)
 					{
-						if (k >= targets.Count)
+						if (k >= targets.Length)
 							Discard(values[k]);
-						else if (k == values.Count - 1 && k < targets.Count - 1 && IsMulti(values[k]))
+						else if (k == values.Length - 1 && k < targets.Length - 1 && IsMulti(values[k]))
 						{
-							Multi(values[k], first + k, targets.Count - k);
+							Multi(values[k], first + k, targets.Length - k);
 							return;
 						}
 						else
 							Expr(values[k], first + k, true);
 					}
 
-					for (int k = values.Count; k < targets.Count; k++)
+					for (int k = values.Length; k < targets.Length; k++)
 						Emit(ROp.LoadNil, first + k, 0, 0);
 
 					return;
 				}
 			}
 
-			if (targets.Count == 1 && values.Count == 1)
+			if (targets.Length == 1 && values.Length == 1)
 			{
 				SymbolRefExpression target = targets[0] as SymbolRefExpression;
 
@@ -761,11 +761,11 @@ namespace MoonSharp.Interpreter.Tree
 			}
 
 			// t.x = a, b: the values, then the target.
-			if (targets.Count == 1 && targets[0] is IndexExpression)
+			if (targets.Length == 1 && targets[0] is IndexExpression)
 			{
 				int source = Expr(values[0], Temporary());
 
-				for (int k = 1; k < values.Count; k++)
+				for (int k = 1; k < values.Length; k++)
 					Discard(values[k]);
 
 				int key = 0;
@@ -775,12 +775,12 @@ namespace MoonSharp.Interpreter.Tree
 			}
 
 			// a, b = f() with consecutive locals: the call has read all it needs when it stores its results.
-			if (values.Count == 1 && IsMulti(values[0]))
+			if (values.Length == 1 && IsMulti(values[0]))
 			{
 				SymbolRef first = LocalOf(targets[0] as Expression);
 				bool consecutive = first != null;
 
-				for (int k = 1; consecutive && k < targets.Count; k++)
+				for (int k = 1; consecutive && k < targets.Length; k++)
 				{
 					SymbolRef local = LocalOf(targets[k] as Expression);
 					consecutive = local != null && local.i_Index == first.i_Index + k;
@@ -788,38 +788,38 @@ namespace MoonSharp.Interpreter.Tree
 
 				if (consecutive)
 				{
-					Multi(values[0], first.i_Index, targets.Count);
+					Multi(values[0], first.i_Index, targets.Length);
 					return;
 				}
 			}
 
 			// The tables and keys of the targets, the values, then the stores from the last target to the first.
-			int[] tables = new int[targets.Count];
-			int[] keys = new int[targets.Count];
+			int[] tables = new int[targets.Length];
+			int[] keys = new int[targets.Length];
 
-			for (int k = 0; k < targets.Count; k++)
+			for (int k = 0; k < targets.Length; k++)
 			{
 				if (targets[k] is IndexExpression)
 					tables[k] = Table((IndexExpression)targets[k], ref keys[k], true);
 			}
 
-			int from = Temporary(targets.Count);
+			int from = Temporary(targets.Length);
 
-			for (int k = 0; k < values.Count; k++)
+			for (int k = 0; k < values.Length; k++)
 			{
-				if (k >= targets.Count)
+				if (k >= targets.Length)
 					Discard(values[k]);
-				else if (k == values.Count - 1 && k < targets.Count - 1 && IsMulti(values[k]))
-					Multi(values[k], from + k, targets.Count - k);
+				else if (k == values.Length - 1 && k < targets.Length - 1 && IsMulti(values[k]))
+					Multi(values[k], from + k, targets.Length - k);
 				else
 					Expr(values[k], from + k);
 			}
 
-			if (values.Count < targets.Count && !IsMulti(values[values.Count - 1]))
-				for (int k = values.Count; k < targets.Count; k++)
+			if (values.Length < targets.Length && !IsMulti(values[values.Length - 1]))
+				for (int k = values.Length; k < targets.Length; k++)
 					Emit(ROp.LoadNil, from + k, 0, 0);
 
-			for (int k = targets.Count - 1; k >= 0; k--)
+			for (int k = targets.Length - 1; k >= 0; k--)
 			{
 				if (targets[k] is IndexExpression)
 					Store((IndexExpression)targets[k], tables[k], keys[k], from + k, true);
@@ -914,7 +914,7 @@ namespace MoonSharp.Interpreter.Tree
 			if (e.m_IndexExp is ExprListExpression)
 				key = Pack(((ExprListExpression)e.m_IndexExp).Expressions);
 			else if (copy && IsMulti(e.m_IndexExp))
-				key = Pack(new List<Expression>() { e.m_IndexExp });
+				key = Pack(new[] { e.m_IndexExp });
 			else if (IsMulti(e.m_IndexExp))
 				key = Multi(e.m_IndexExp, -1, Open); // a userdata gets all the values
 			else if (!IsFieldName(e))
@@ -926,7 +926,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// <summary>
 		/// The values of a list as one value in a register, as the stack code has them, for what is used after other code has run.
 		/// </summary>
-		int Pack(List<Expression> list)
+		int Pack(Expression[] list)
 		{
 			int register = m_Next;
 			int count = List(list);
@@ -1013,13 +1013,13 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			int ends = -1;
 
-			for (int k = 0; k < s.m_Ifs.Count; k++)
+			for (int k = 0; k < s.m_IfCount; k++)
 			{
 				int otherwise = -1;
 				Condition(s.m_Ifs[k].Exp, false, ref otherwise);
 				BlockAndClose(s.m_Ifs[k].Block, s.m_Ifs[k].StackFrame);
 
-				if (k < s.m_Ifs.Count - 1 || s.m_Else != null)
+				if (k < s.m_IfCount - 1 || s.m_Else != null)
 					Jump(ref ends, ROp.Jmp, 0, 0);
 
 				Patch(otherwise, Here);
@@ -1332,7 +1332,7 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			ExprListExpression list = s.m_Expression as ExprListExpression;
 			int first = m_Next;
-			int count = s.m_Expression == null ? 0 : List(list == null ? new List<Expression>() { s.m_Expression } : list.Expressions);
+			int count = s.m_Expression == null ? 0 : List(list == null ? new Expression[] { s.m_Expression } : list.Expressions);
 			int address = m_Address;
 			m_Address = s.EndAddress;
 			CloseFrom(0);
@@ -1358,18 +1358,18 @@ namespace MoonSharp.Interpreter.Tree
 			int count = s.m_Names.Count;
 			int from = Temporary(count);
 
-			for (int k = 0; k < s.m_Values.Count; k++)
+			for (int k = 0; k < s.m_Values.Length; k++)
 			{
 				if (k >= count)
 					Discard(s.m_Values[k]);
-				else if (k == s.m_Values.Count - 1 && k < count - 1 && IsMulti(s.m_Values[k]))
+				else if (k == s.m_Values.Length - 1 && k < count - 1 && IsMulti(s.m_Values[k]))
 					Multi(s.m_Values[k], from + k, count - k);
 				else
 					Expr(s.m_Values[k], from + k);
 			}
 
-			if (!IsMulti(s.m_Values[s.m_Values.Count - 1]))
-				for (int k = s.m_Values.Count; k < count; k++)
+			if (!IsMulti(s.m_Values[s.m_Values.Length - 1]))
+				for (int k = s.m_Values.Length; k < count; k++)
 					Emit(ROp.LoadNil, from + k, 0, 0);
 
 			for (int k = count - 1; k >= 0; k--)
@@ -1403,7 +1403,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			ExprListExpression list = s.m_Expression as ExprListExpression;
 
-			if (list == null || list.Expressions.Count == 1)
+			if (list == null || list.Expressions.Length == 1)
 			{
 				Expression e = list == null ? s.m_Expression : list.Expressions[0];
 
@@ -1424,11 +1424,11 @@ namespace MoonSharp.Interpreter.Tree
 		/// <summary>
 		/// Compiles a list into consecutive new registers and returns its count, as the instructions have it.
 		/// </summary>
-		int List(List<Expression> list, bool arguments = false)
+		int List(Expression[] list, bool arguments = false)
 		{
-			for (int k = 0; k < list.Count; k++)
+			for (int k = 0; k < list.Length; k++)
 			{
-				if (k == list.Count - 1 && IsMulti(list[k]))
+				if (k == list.Length - 1 && IsMulti(list[k]))
 				{
 					if (arguments && IsVarArgs(list[k]) && !((SymbolRefExpression)list[k]).m_FromVarArgTable)
 						Emit(ROp.LastArgs, Temporary(), ((SymbolRefExpression)list[k]).m_Ref.i_Index, 0);
@@ -1441,7 +1441,7 @@ namespace MoonSharp.Interpreter.Tree
 				Expr(list[k], Temporary());
 			}
 
-			return list.Count;
+			return list.Length;
 		}
 
 		// ---- conditions ----
@@ -1636,7 +1636,7 @@ namespace MoonSharp.Interpreter.Tree
 				int save = m_Next;
 				TableConstructor constructor = (TableConstructor)e;
 				string[] names = Names(constructor);
-				bool whole = names != null && constructor.m_PositionalValues.Count == 0; // stored when the values are there
+				bool whole = names != null && constructor.m_PositionalValues.Length == 0; // stored when the values are there
 				r = to >= m_Locals || (to >= 0 && (fresh || whole)) ? to : Temporary();
 				Constructor(constructor, r, names);
 
@@ -1966,14 +1966,14 @@ namespace MoonSharp.Interpreter.Tree
 		string[] Names(TableConstructor e)
 		{
 			// More of them would make a large frame.
-			if (e.m_EvaluateAsWritten || e.m_CtorArgs.Count == 0 || e.m_CtorArgs.Count > 32 || m_Names.Count > short.MaxValue)
+			if (e.m_EvaluateAsWritten || e.m_FieldCount == 0 || e.m_FieldCount > 32 || m_Names.Count > short.MaxValue)
 				return null;
 
-			string[] names = new string[e.m_CtorArgs.Count];
+			string[] names = new string[e.m_FieldCount];
 
 			for (int k = 0; k < names.Length; k++)
 			{
-				LiteralExpression key = e.m_CtorArgs[k].Key as LiteralExpression;
+				LiteralExpression key = e.m_Fields[k].Key as LiteralExpression;
 
 				if (key == null || key.Value.Type != DataType.String || Array.IndexOf(names, key.Value.String) >= 0)
 					return null;
@@ -1995,11 +1995,11 @@ namespace MoonSharp.Interpreter.Tree
 				for (int k = 0; k < names.Length; k++)
 				{
 					hashes[k] = Interpreter.Table.StringHash(names[k]);
-					Expr(e.m_CtorArgs[k].Value, Temporary());
+					Expr(e.m_Fields[k].Value, Temporary());
 				}
 
 				// The records of a file of data have the same names, one after the other or a few in turn.
-				int same = m_Names.Count - 1, last = Math.Max(same - 8, -1), positional = e.m_PositionalValues.Count;
+				int same = m_Names.Count - 1, last = Math.Max(same - 8, -1), positional = e.m_PositionalValues.Length;
 
 				while (same > last && !(m_Names[same].Positional == positional && names.SequenceEqual(m_Names[same].Keys)))
 					same--;
@@ -2010,12 +2010,12 @@ namespace MoonSharp.Interpreter.Tree
 					m_Names.Add(new RNames() { Keys = names, Hashes = hashes, Positional = positional });
 				}
 
-				Emit(e.FieldAddresses[names.Length - 1], ROp.NewObject, table, save, same, e.m_Shared ? 1 : 0);
+				Emit(e.m_Fields[names.Length - 1].Address, ROp.NewObject, table, save, same, e.m_Shared ? 1 : 0);
 				m_Next = save;
 			}
 			else
 			{
-				Emit(e.Address, ROp.NewTable, table, Math.Min(e.m_CtorArgs.Count, short.MaxValue), Math.Min(e.m_PositionalValues.Count, short.MaxValue), e.m_Shared ? 1 : 0);
+				Emit(e.Address, ROp.NewTable, table, Math.Min(e.m_FieldCount, short.MaxValue), Math.Min(e.m_PositionalValues.Length, short.MaxValue), e.m_Shared ? 1 : 0);
 			}
 
 			if (e.m_EvaluateAsWritten)
@@ -2025,30 +2025,30 @@ namespace MoonSharp.Interpreter.Tree
 				return;
 			}
 
-			for (int k = 0; k < e.m_CtorArgs.Count && names == null; k++)
+			for (int k = 0; k < e.m_FieldCount && names == null; k++)
 			{
-				int key = OperandBefore(e.m_CtorArgs[k].Key, e.m_CtorArgs[k].Value);
-				int value = Operand(e.m_CtorArgs[k].Value);
+				int key = OperandBefore(e.m_Fields[k].Key, e.m_Fields[k].Value);
+				int value = Operand(e.m_Fields[k].Value);
 
 				if (key < 0 && ~key <= sbyte.MaxValue && m_K[~key].Type == DataType.String && m_Caches <= short.MaxValue)
-					Emit(e.FieldAddresses[k], ROp.InitName, table, m_Caches++, value, ~key);
+					Emit(e.m_Fields[k].Address, ROp.InitName, table, m_Caches++, value, ~key);
 				else
-					Emit(e.FieldAddresses[k], ROp.InitField, table, key, value);
+					Emit(e.m_Fields[k].Address, ROp.InitField, table, key, value);
 
 				m_Next = save;
 			}
 
 			// 50 at a time, as in Lua.
-			List<Expression> values = e.m_PositionalValues;
+			Expression[] values = e.m_PositionalValues;
 
-			for (int k = 0; k < values.Count;)
+			for (int k = 0; k < values.Length;)
 			{
 				int first = m_Next;
 				int count = 0;
 
-				for (; k < values.Count && count < 50; k++, count++)
+				for (; k < values.Length && count < 50; k++, count++)
 				{
-					if (k == values.Count - 1 && IsMulti(values[k]))
+					if (k == values.Length - 1 && IsMulti(values[k]))
 					{
 						Multi(values[k], -1, Open);
 						count = -2 - count;
@@ -2059,31 +2059,31 @@ namespace MoonSharp.Interpreter.Tree
 					}
 				}
 
-				Emit(e.Address, ROp.InitArray, table, first, count, k == values.Count ? 1 : 0);
+				Emit(e.Address, ROp.InitArray, table, first, count, k == values.Length ? 1 : 0);
 				m_Next = save;
 			}
 		}
 
 		void ConstructAsWritten(TableConstructor e, int table)
 		{
-			int named = e.m_CtorArgs.Count;
-			List<Expression> values = e.m_PositionalValues;
+			int named = e.m_FieldCount;
+			Expression[] values = e.m_PositionalValues;
 			int[] keys = new int[named], fields = new int[named];
 			int positional = 0;
-			int from = Temporary(values.Count);
-			int count = values.Count;
+			int from = Temporary(values.Length);
+			int count = values.Length;
 
 			// All the values of a last call come after the registers of the others.
 			for (int k = 0; k <= named; k++)
 			{
-				for (int before = k < named ? e.m_PositionalBefore[k] : values.Count; positional < before; positional++)
+				for (int before = k < named ? e.m_Fields[k].PositionalBefore : values.Length; positional < before; positional++)
 				{
-					if (positional == values.Count - 1 && IsMulti(values[positional]))
+					if (positional == values.Length - 1 && IsMulti(values[positional]))
 					{
 						if (k < named)
 						{
 							// { f(), x = g() } in Lua 5.2: MoonSharp keeps all the values, which Lua does not.
-							Emit(ROp.Move, from + positional, Pack(new List<Expression>() { values[positional] }), 0);
+							Emit(ROp.Move, from + positional, Pack(new[] { values[positional] }), 0);
 							continue;
 						}
 
@@ -2096,20 +2096,20 @@ namespace MoonSharp.Interpreter.Tree
 
 				if (k < named)
 				{
-					keys[k] = Expr(e.m_CtorArgs[k].Key, Temporary());
-					fields[k] = Expr(e.m_CtorArgs[k].Value, Temporary());
+					keys[k] = Expr(e.m_Fields[k].Key, Temporary());
+					fields[k] = Expr(e.m_Fields[k].Value, Temporary());
 				}
 			}
 
-			int open = count < 0 ? Multi(values[values.Count - 1], -1, Open) : 0;
+			int open = count < 0 ? Multi(values[values.Length - 1], -1, Open) : 0;
 
 			for (int k = 0; k < named; k++)
-				Emit(e.FieldAddresses[k], ROp.InitField, table, keys[k], fields[k]);
+				Emit(e.m_Fields[k].Address, ROp.InitField, table, keys[k], fields[k]);
 
 			if (count < 0)
 			{
-				if (values.Count > 1)
-					Emit(e.Address, ROp.InitArray, table, from, values.Count - 1);
+				if (values.Length > 1)
+					Emit(e.Address, ROp.InitArray, table, from, values.Length - 1);
 
 				Emit(e.Address, ROp.InitArray, table, open, -1, 1);
 			}
@@ -2141,7 +2141,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		int Call(FunctionCallExpression e, int to, int results, ROp op = ROp.Call)
 		{
-			List<Expression> arguments = e.m_Arguments;
+			Expression[] arguments = e.m_Arguments;
 			int function = Temporary();
 			int count = 0;
 

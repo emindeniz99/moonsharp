@@ -1,0 +1,15 @@
+Fault: a return enters the chunk of the caller before the handlers of the call have run, so their errors get a position of the wrong chunk
+Test: unit ChunkCodeTests.Chunk_AnErrorOfAContinuationIsAtTheReturn
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index 086cd177..9a4f0b3e 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -3048,6 +3048,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				}
+ 
+ 				// The function is still the one that runs, for the position of an error of its handlers.
++				EnterTopChunk();
+ 				ApplyReturnHandlers(handlers, returned ?? GetCurrentSourceRef(address));
+ 
+ 				if (handlers.ReturnsToPending)

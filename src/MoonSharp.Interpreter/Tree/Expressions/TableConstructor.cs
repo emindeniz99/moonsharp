@@ -6,11 +6,20 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	class TableConstructor : Expression
 	{
 		internal bool m_Shared = false;
-		internal List<Expression> m_PositionalValues = new List<Expression>();
-		internal List<KeyValuePair<Expression, Expression>> m_CtorArgs = new List<KeyValuePair<Expression, Expression>>();
-		internal List<int> m_PositionalBefore = new List<int>(); // for each of m_CtorArgs, the positional values written before it
-		internal int[] FieldAddresses; // of the TblInitN of each of m_CtorArgs
-		List<int> m_Lines = new List<int>(); // where the last token of each of m_CtorArgs is: the line of its error in Lua
+		internal Expression[] m_PositionalValues;
+
+		internal struct Field
+		{
+			public Expression Key, Value;
+			public int PositionalBefore; // the positional values written before it
+			public int Line; // where its last token is: the line of its error in Lua
+			public int Address; // of its TblInitN
+		}
+
+		// The fields with a key, or null.
+		internal Field[] m_Fields;
+		internal int m_FieldCount;
+		int m_PositionalCount; // while the fields are parsed
 
 		// Lua evaluates the fields as they are written. The code below evaluates and stores the named ones first
 		// (pairs gives that order), unless a call could tell the difference, as in { f(), x = g() }.
@@ -24,6 +33,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			// here lexer is at the '{', go on
 			CheckTokenType(lcontext, TokenType.Brk_Open_Curly, TokenType.Brk_Open_Curly_Shared);
+			int first = lcontext.Expressions.Count;
 
 			while (lcontext.Lexer.Current.Type != TokenType.Brk_Close_Curly)
 			{
@@ -61,6 +71,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				}
 			}
 
+			m_PositionalValues = lcontext.Expressions.Take(first);
 			CheckTokenType(lcontext, TokenType.Brk_Close_Curly);
 		}
 
@@ -94,16 +105,19 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		private void AddNamedField(ScriptLoadingContext lcontext, Expression key, Expression value, bool hasCall, int line)
 		{
-			int last = m_PositionalValues.Count - 1;
-
 			// { f(), x = 1 }: Lua takes one value of a call or '...' that is not the last field. A Lua 5.2 script gets all of them, as it
 			// always did here.
-			if (last >= 0 && lcontext.Script.Lua55 && RegisterCompiler.IsMulti(m_PositionalValues[last]))
-				m_PositionalValues[last] = new AdjustmentExpression(lcontext, m_PositionalValues[last]);
+			int last = lcontext.Expressions.Count - 1;
 
-			m_CtorArgs.Add(new KeyValuePair<Expression, Expression>(key, value));
-			m_PositionalBefore.Add(m_PositionalValues.Count);
-			m_Lines.Add(line);
+			if (m_PositionalCount > 0 && lcontext.Script.Lua55 && RegisterCompiler.IsMulti(lcontext.Expressions[last]))
+				lcontext.Expressions[last] = new AdjustmentExpression(lcontext, lcontext.Expressions[last]);
+
+			if (m_Fields == null)
+				m_Fields = new Field[4];
+			else if (m_FieldCount == m_Fields.Length)
+				System.Array.Resize(ref m_Fields, m_FieldCount * 2);
+
+			m_Fields[m_FieldCount++] = new Field { Key = key, Value = value, PositionalBefore = m_PositionalCount, Line = line };
 
 			if ((hasCall && m_PositionalVariable) || (m_PositionalCall && !(key.IsConstant && value.IsConstant)))
 				m_EvaluateAsWritten = true;
@@ -112,7 +126,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		private void ArrayField(ScriptLoadingContext lcontext, int callsBefore)
 		{
 			Expression e = Expr(lcontext);
-			m_PositionalValues.Add(e);
+			lcontext.Expressions.Add(e);
+			m_PositionalCount++;
 
 			m_PositionalCall |= lcontext.CallCount != callsBefore;
 			m_PositionalVariable |= !e.IsConstant;
@@ -121,9 +136,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			bc.Emit_NewTable(m_Shared, m_CtorArgs.Count, m_PositionalValues.Count);
+			bc.Emit_NewTable(m_Shared, m_FieldCount, m_PositionalValues.Length);
 			Address = bc.GetJumpPointForLastInstruction();
-			FieldAddresses = new int[m_CtorArgs.Count];
 
 			if (m_EvaluateAsWritten)
 			{
@@ -131,17 +145,17 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				return;
 			}
 
-			for (int i = 0; i < m_CtorArgs.Count; i++)
+			for (int i = 0; i < m_FieldCount; i++)
 			{
-				m_CtorArgs[i].Key.Compile(bc);
-				m_CtorArgs[i].Value.Compile(bc);
-				bc.SetLuaLine(FieldAddresses[i] = bc.Emit_TblInitN(), m_Lines[i]);
+				m_Fields[i].Key.Compile(bc);
+				m_Fields[i].Value.Compile(bc);
+				bc.SetLuaLine(m_Fields[i].Address = bc.Emit_TblInitN(), m_Fields[i].Line);
 			}
 
-			for (int i = 0; i < m_PositionalValues.Count; i++ )
+			for (int i = 0; i < m_PositionalValues.Length; i++ )
 			{
 				m_PositionalValues[i].Compile(bc);
-				bc.Emit_TblInitI(i == m_PositionalValues.Count - 1);
+				bc.Emit_TblInitI(i == m_PositionalValues.Length - 1);
 			}
 		}
 
@@ -154,38 +168,38 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			int positional = 0;
 
-			for (int i = 0; i <= m_CtorArgs.Count; i++)
+			for (int i = 0; i <= m_FieldCount; i++)
 			{
-				int before = i < m_CtorArgs.Count ? m_PositionalBefore[i] : m_PositionalValues.Count;
+				int before = i < m_FieldCount ? m_Fields[i].PositionalBefore : m_PositionalValues.Length;
 
 				while (positional < before)
 					m_PositionalValues[positional++].Compile(bc);
 
-				if (i < m_CtorArgs.Count)
+				if (i < m_FieldCount)
 				{
-					m_CtorArgs[i].Key.Compile(bc);
-					m_CtorArgs[i].Value.Compile(bc);
+					m_Fields[i].Key.Compile(bc);
+					m_Fields[i].Value.Compile(bc);
 				}
 			}
 
-			int values = m_PositionalValues.Count + 2 * m_CtorArgs.Count;
+			int values = m_PositionalValues.Length + 2 * m_FieldCount;
 			bc.Emit_Copy(values); // the table, above its values
 
-			for (int i = 0; i < m_CtorArgs.Count; i++)
+			for (int i = 0; i < m_FieldCount; i++)
 			{
-				// The key is at values - (m_PositionalBefore[i] + 2 * i); each copy puts one more value above it.
-				bc.Emit_Copy(values - m_PositionalBefore[i] - 2 * i);
-				bc.Emit_Copy(values - m_PositionalBefore[i] - 2 * i);
-				bc.SetLuaLine(FieldAddresses[i] = bc.Emit_TblInitN(), m_Lines[i]);
+				// The key is at values - (m_Fields[i].PositionalBefore + 2 * i); each copy puts one more value above it.
+				bc.Emit_Copy(values - m_Fields[i].PositionalBefore - 2 * i);
+				bc.Emit_Copy(values - m_Fields[i].PositionalBefore - 2 * i);
+				bc.SetLuaLine(m_Fields[i].Address = bc.Emit_TblInitN(), m_Fields[i].Line);
 			}
 
-			for (int i = 0, named = 0; i < m_PositionalValues.Count; i++)
+			for (int i = 0, named = 0; i < m_PositionalValues.Length; i++)
 			{
-				while (named < m_CtorArgs.Count && m_PositionalBefore[named] <= i)
+				while (named < m_FieldCount && m_Fields[named].PositionalBefore <= i)
 					named++;
 
 				bc.Emit_Copy(values - i - 2 * named);
-				bc.Emit_TblInitI(i == m_PositionalValues.Count - 1);
+				bc.Emit_TblInitI(i == m_PositionalValues.Length - 1);
 			}
 
 			bc.Emit_Pop(values + 1);
@@ -208,10 +222,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				t.Set(++idx, e.Eval(context));
 			}
 
-			foreach (KeyValuePair<Expression, Expression> kvp in this.m_CtorArgs)
-			{
-				t.Set(kvp.Key.Eval(context), kvp.Value.Eval(context));
-			}
+			for (int i = 0; i < m_FieldCount; i++)
+				t.Set(m_Fields[i].Key.Eval(context), m_Fields[i].Value.Eval(context));
 
 			return tval;
 		}

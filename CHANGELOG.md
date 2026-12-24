@@ -40,6 +40,11 @@ positions of errors.
 
 ### Added
 
+- Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
+  out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
+- A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.
+- Lua 5.5 scripts: `string.byte` gives the UTF-16 unit above 255 too, and `string.char` takes it. Lua 5.2 scripts keep 63.
+- `tostring({})` and `%p` count the objects of each script from 1, when they are first shown: two equal runs print the same.
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
 - A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated
@@ -103,6 +108,8 @@ positions of errors.
 - A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. A chunk takes more
   memory for its code, and a chunk from bytecode still runs on the old engine. `ScriptOptions.RegisterVm = false` turns it off
   ([docs/register-code.md](docs/register-code.md)).
+- In a Lua 5.5 script a float and an integer together are nearly as fast as two of one kind: `hp > 0` with a float in `hp` took nine
+  times the instructions. So are loops with a step other than 1.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
@@ -198,6 +205,13 @@ positions of errors.
   (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
   once, a pattern is read from an array, and a string of one character is not allocated again
   ([measurements](docs/research/2026-12-24-string-scan.md)).
+- A load makes fewer objects: the lists of the tree are arrays of their exact
+  length, a block keeps its locals in an array, an operator chain is parsed and
+  compiled over shared stacks, and the lexer reads a character of the source
+  1.39 times instead of 2.76. A reload of a 4.9 KB script allocates 19% fewer
+  bytes on .NET 8 and a third fewer objects (counted on Mono); a load takes 9%
+  fewer instructions
+  ([measurements](docs/research/2026-12-24-load-garbage.md)).
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of
@@ -234,6 +248,11 @@ positions of errors.
   172 functions on .NET 8, and its instructions hold no references for a garbage
   collector to follow: with 200 such chunks loaded a full collection takes 27 ms
   instead of 120 or more ([measurements](docs/research/2026-12-24-struct-code.md)).
+- A chunk is freed with its last function, coroutine or call: code and text. A `Script` that
+  reloads its modules, or loads short texts in a loop, no longer grows by all of them
+  ([measurements](docs/research/2026-12-24-chunk-code-structs.md)). `Script.GetSourceCode` of a
+  chunk that is gone has its name and no text, and `Script.MemoryLimit` counts the chunks that
+  something holds.
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
@@ -326,6 +345,7 @@ positions of errors.
   `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour` and `GameObject`, and the static
   members of `UnityEngine.Object` with every component. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]`
   and `UserData.ShowMember` show one ([MIGRATING](docs/MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+- `debug.traceback(co, err)` shows the calls of a coroutine that died of an error, as Lua does. It showed none.
 - A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
   `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
   without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.

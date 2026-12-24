@@ -191,7 +191,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			// Before the call is prepared: its array of arguments would be garbage for every number.
 			if (meta == null)
-				return executionContext.Result(v.ToPrintStringPlain());
+				return executionContext.Result(v.ToPrintStringPlain(executionContext.GetScript()));
 
 			DynValue tail = DynValue.NewTailCallReq(meta, v);
 			tail.TailCallData.Continuation = s_FirstResult;

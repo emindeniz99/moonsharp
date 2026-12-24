@@ -228,6 +228,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- On .NET 9 and later a script could end the process: a `__tostring` that is `tostring` (or `print`, `string.format`) on a thread with up to
+  1.5 MB of stack, .NET's default for all but the main thread. It gives the error "C stack overflow" again, as on .NET 8.
 - More holes in the limits, found by random programs under random limits
   ([docs/MIGRATING.md](docs/MIGRATING.md)). The memory limit counts strings from C#
   properties and in tables that C# fills (600 MB went under a limit of 8 MB), the

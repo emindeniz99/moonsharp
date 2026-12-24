@@ -4395,3 +4395,14 @@ With generated bindings, `add` and `remove` of every accessible event are compil
 **Affected:** a script that asks whether such an event exists (`obj.ScoreChanged` was an error), and code that calls
 `EventMemberDescriptor.CheckEventIsCompatible` to find such events: it accepts them now. Generated bindings need this version of the
 interpreter; those made by an older generator still work.
+
+## `json.serialize` asks the interrupt handler between values
+
+**Before:** a table counted as work once, before its values were written, and only by its numbered part. 200,000 fractions took 0.15 s, and as
+many short texts 0.08 s, without a call of the interrupt handler (x64, .NET 10). A key that is not in the numbered part, and a text of less
+than 16,384 characters, did not count at all.
+
+**After:** each value counts as a step, a number as four, and each text by its length. The handler runs at least every 4 ms or so for the
+same tables. The end, where the finished text is copied once, is still one step: about 10 ms for 20 MB.
+
+**Affected:** interrupt handlers, which are called more often during `json.serialize`. The JSON text and the instruction count are the same.

@@ -31,6 +31,7 @@ has a README with what it measures, the note that cites it, its inputs and the e
 | [WhichOne](WhichOne/README.md) | The nine game programs and calls to and from C# on this interpreter and on xLua-NG, both as IL2CPP code on one machine | choosing.md |
 | [ClrCalls](ClrCalls/README.md) | 98 kinds of call between Lua and C#, in instructions, time and bytes, per binding mode, on .NET 8, Mono and IL2CPP | 2026-12-24-clr-calls.md, 2026-12-24-host-calls.md |
 | [Review](Review/README.md) | What an independent review of two batches found: shared boxes, NaN as an index, two threads in one `Script`, the memory of one `load` | none |
+| [Loops](Loops/README.md) | The instructions of one pass over eight loops, to compare two builds, on .NET 8 and Mono | 2026-12-24-loops-without-tuples.md |
 
 Rules for this folder:
 

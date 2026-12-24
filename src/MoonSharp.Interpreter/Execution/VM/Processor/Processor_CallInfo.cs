@@ -113,8 +113,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				case OpCode.Call:
 				case OpCode.ThisCall:
-					// Only a generic for calls what an ExpTuple left on the stack.
-					if (code[address - 1].OpCode == OpCode.ExpTuple)
+					if (chunk.NameOf(ref code[address]) == IteratorCallName)
 						return kind = "for iterator";
 
 					string nameKind;

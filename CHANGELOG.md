@@ -140,7 +140,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   keep insertion order for `pairs` and JSON.
 - Fused instructions, inline caches for fields, globals, metamethods and methods
   of strings (`s:sub()`), and library functions called without a call frame. The
-  dump format is now 0x156; 0x152 and 0x151 dumps still load. Arithmetic on
+  dump format is now 0x15E; older dumps still load unless they hold a generic
+  `for`, which keeps its three values on the stack now and makes no garbage, with
+  `pairs`, `ipairs` or `next`, however it ends. Arithmetic on
   number literals (`-3`, `60 * 60`) is done by the compiler, and one field read
   or method call over objects of several classes misses its cache less.
 - Conditions, assignments, table reads and writes, `pairs` and `ipairs` loops and

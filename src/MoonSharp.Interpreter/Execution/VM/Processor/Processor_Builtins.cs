@@ -260,23 +260,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// One step of a generic for over next (<c>pairs</c>) or over the iterator of <c>ipairs</c>. The pair
-		/// goes into the loop's own iterator state, which stands below the function: the key where IterUpd
-		/// puts it, the value behind it. The result on the stack is a tuple that holds this state
-		/// (<see cref="GetStoreValue"/> reads the loop variables from it), so a step allocates nothing. False,
-		/// with nothing changed, for what the library reports: not a table, or a key that is not in it.
+		/// One step of a generic for over next (<c>pairs</c>), over the iterator of <c>ipairs</c> or over Luau's,
+		/// where the loop calls it: with more than two variables, or under a debugger. The key and the value are left
+		/// as the results of the call (RESULTS_TRAP), so a step allocates nothing. NOT_FUSED, with nothing changed, for
+		/// what the library reports: not a table, or a key that is not in it.
 		/// </summary>
-		private bool IteratorStep(int id, int argc)
+		private int IteratorStep(int id, int argc, int instructionPtr)
 		{
 			if (argc != 2)
-				return false;
+				return NOT_FUSED;
 
+			// stack: f, s, var, the function, s, var
 			LuaValue[] st = m_ValueStack.Items;
 			int first = m_ValueStack.Count - argc;
-			LuaValue[] state = st[first - 2].Object as LuaValue[];
 
-			if (state == null || st[first].Type != DataType.Table)
-				return false;
+			if (st[first].Type != DataType.Table)
+				return NOT_FUSED;
 
 			Table table = (Table)st[first].Object;
 			LuaValue key, value;
@@ -286,20 +285,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int steps;
 
 				if (!table.Next(st[first + 1], out key, out value, out steps))
-					return false;
+					return NOT_FUSED;
 
 				if (steps >= 64)
 					LibraryWork(steps);
 			}
 			else if (id == BuiltinInOrder)
 			{
-				if (!StepInOrder(state, out key, out value))
-					return false;
+				// The loop's own slot of the iterator holds where the walk stands: three below the copy that is called.
+				// Code from a damaged binary chunk can call it from anywhere.
+				if (first < 4 || st[first - 4].Object != st[first - 1].Object || !StepInOrder(st, first - 4, out key, out value))
+					return NOT_FUSED;
 			}
 			else
 			{
 				if (st[first + 1].Type != DataType.Number)
-					return false;
+					return NOT_FUSED;
 
 				int index = (int)st[first + 1].Number + 1;
 
@@ -313,28 +314,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (key.Type == DataType.Nil)
-				return FastResult(argc, LuaValue.Nil);
+			{
+				FastResult(argc, LuaValue.Nil);
+				return instructionPtr;
+			}
 
-			state[IteratorKey] = key;
-			state[IteratorValue] = value;
-			return FastResult(argc, LuaValue.FromObject(DataType.Tuple, state));
+			st[first] = key;
+			st[first + 1] = value;
+			m_FirstResult = first;
+			m_ResultsFunction = first - 1;
+			m_ResultsAddress = instructionPtr;
+			return RESULTS_TRAP;
 		}
 
 		/// <summary>
-		/// A step of Luau's loop over a table; false when the key of the last step is gone.
+		/// A step of Luau's loop over a table, whose iterator, table and key are at <paramref name="state"/>; false
+		/// when the key of the last step is gone.
 		/// </summary>
-		private bool StepInOrder(LuaValue[] state, out LuaValue key, out LuaValue value)
+		private bool StepInOrder(LuaValue[] items, int state, out LuaValue key, out LuaValue value)
 		{
 			int steps;
-			int sequence = (int)state[IteratorSequence].Number;
+			int sequence = (int)items[state].Number;
 
-			if (!((Table)state[1].Object).NextInOrder(state[IteratorKey], ref sequence, out key, out value, out steps))
+			if (!((Table)items[state + 1].Object).NextInOrder(items[state + 2], ref sequence, out key, out value, out steps))
 				return false;
 
-			state[IteratorSequence].Number = sequence;
-
+			// Once the keys 1, 2, ... are done the rest is next's, which needs no number.
 			if (sequence == ~0)
-				state[0] = CoreLib.TableIteratorsModule.Next.ToLuaValue();
+				items[state] = CoreLib.TableIteratorsModule.Next.ToLuaValue();
+			else
+				items[state].Number = sequence;
 
 			if (steps >= 64)
 				LibraryWork(steps);

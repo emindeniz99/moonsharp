@@ -881,8 +881,9 @@ host can see:
   `ScriptOptions.InterruptHandler` calls come after more script work than
   before. A numeric `for` iteration with an empty body was 5 instructions and
   is now 1; the condition `if i < n then` with locals `i` and `n` was 5 and
-  is now 1, and so are `x = x + 1`, `if x then`, `x = t.y`, `t.y = x` and the
-  step of a `pairs` or `ipairs` loop. While a debugger is attached,
+  is now 1, and so are `x = x + 1`, `if x then`, `x = t.y`, `t.y = x`, the
+  step of a `pairs` or `ipairs` loop and a field of a constructor whose value is
+  a local or a constant (`{ x = v, y = 1 }`). While a debugger is attached,
   every instruction runs unfused, so it sees the same instructions
   and stops as before. `-3` and `60 * 60 * 24` are one constant in the
   bytecode, with or without a debugger: the compiler computes `+`, `-`, `*`,
@@ -3495,3 +3496,12 @@ class fits the arguments.
 code does.
 
 **Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.
+
+## An interrupt handler that calls Lua
+
+**Before:** when `ScriptOptions.InterruptHandler` called a function of the same `Script`, a call that was just giving 64
+results or more could lose them: the caller got another value, for example the function it had called.
+
+**After:** the results arrive.
+
+**Affected:** hosts whose interrupt handler runs Lua code.

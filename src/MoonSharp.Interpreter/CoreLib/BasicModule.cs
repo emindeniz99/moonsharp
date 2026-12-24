@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using MoonSharp.Interpreter.Debugging;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Tree;
 
 namespace MoonSharp.Interpreter.CoreLib
@@ -200,6 +201,18 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			DynValue v_num = args.AsType(0, "select", DataType.Number, false);
 			int num = Interop.Converters.NumericConversions.TruncateToInt32(v_num.Number);
+
+			// The arguments from num on, in place.
+			if (num > 0 && num < args.Count && args.Count - num <= 250 && executionContext != null && executionContext.RunsLibraryFunction)
+			{
+				int first;
+				LuaValue[] results = executionContext.ReserveResults(args.Count - num, out first);
+
+				for (int i = num; i < args.Count; i++)
+					results[first + i - num] = args.GetLuaValue(i);
+
+				return ScriptExecutionContext.ResultInContext;
+			}
 
 			List<DynValue> values = new List<DynValue>();
 

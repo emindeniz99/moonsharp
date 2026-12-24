@@ -235,7 +235,8 @@ from is filled during the load now, not at the first call.
 ## Not done
 
 - Functions of the library with several results (`string.find`, `next(t)` outside a loop, `table.unpack`) still
-  build a tuple. So do several results that go to globals, fields or upvalues.
+  build a tuple. So do several results that go to globals, fields or upvalues. The library functions stopped a few
+  hours later: [2026-12-24-load-and-results.md](2026-12-24-load-and-results.md).
 - String arguments of library functions still take a `DynValue` of 40 bytes each.
 - Upvalue operands of arithmetic (`count = count + 1` in a closure) are not fused. The loads and stores run as
   before.

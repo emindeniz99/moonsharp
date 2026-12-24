@@ -91,6 +91,7 @@ describes:
 | `programs/kinds.py SEED COUNT [kind,...]` | Prints small programs of one kind: `constfold`, `forloop`, `lexprog`, `order`, `va`, `meta`, `scope`, `loadp` |
 | `programs/harness.lua` | Runs each program of a file in its own environment, with a limit on steps, and prints what it did |
 | `programs/run.sh` | Runs a file on Lua, on MoonSharp and on MoonSharp from bytecode, and shows the shortest programs that differ |
+| `programs/pair.sh OLD NEW FIRST LAST` | Random programs of the seeds `FIRST` to `LAST` on two builds of `msrun.dll`, from source and from bytecode, error positions included |
 
 ```sh
 python3 $l/programs/programs.py 1 2000 > /tmp/l52/programs.txt

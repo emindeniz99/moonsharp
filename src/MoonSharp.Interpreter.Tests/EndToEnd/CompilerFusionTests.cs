@@ -615,8 +615,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(20, InstructionsPerIteration(string.Format(loop, 20, iterator)) - InstructionsPerIteration(string.Format(loop, 10, iterator)), iterator);
 		}
 
-		// Functions that return several values, in every place that takes them, against a C# function that returns
-		// the same ones. Lua 5.2.4 finds no mismatch either.
+		// Lua functions and functions of the library that return several values, in every place that takes them, against
+		// a list that a C# function returned through pcall. Lua 5.2.4 finds no mismatch either.
 		const string ReturnDifferential = @"
 			local unpack = table.unpack
 			local id, none = function(...) return ... end, function() end
@@ -644,6 +644,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			  { 'local g = setmetatable({}, { __call = function() return 1, 2 end }) local function f() return g() end', 2, 1, 2 },
 			  { 'local function f() return probe, 6 end', 2, probe, 6 },
 			  { 'local function f() return false, ""message"" end', 2, false, 'message' },
+			  { 'local function f(...) local g = function(...) return ... end return g() end', 0 },
+			  { 'local function f() return (function(...) local a, b, c = 7, 8, 9 return ... end)() end', 0 },
+			  { 'local function f() return unpack({}) end', 0 },
+			  -- C# functions, called by the consumer itself or by a function that returns their results.
+			  { 'local f = string.rep(""k=v "", 50):gmatch(""(%w)=(%w)"")', 2, 'k', 'v' },
+			  { 'local function f() return string.find(""abc"", ""b"") end', 2, 2, 2 },
+			  { 'local function f() return string.find(""abcd"", ""b(c)()"") end', 4, 2, 3, 'c', 4 },
+			  { 'local function f() return string.gsub(""abc"", ""b"", ""x"") end', 2, 'axc', 1 },
+			  { 'local function f() return (""12-34""):match(""(%d+)-(%d+)"") end', 2, '12', '34' },
+			  { 'local function f() return next({ k = 8 }) end', 2, 'k', 8 },
+			  { 'local function f() return unpack({ 1, nil, 3 }, 1, 3) end', 3, 1, nil, 3 },
+			  { 'local function f() local t = { probe, 6 } local g = function() return t end return unpack(g()) end', 2, probe, 6 },
+			  { 'local function f() return select(2, 0, 1, 2) end', 2, 1, 2 },
+			  { 'local function f() return math.modf(-3.5) end', 2, -3, -0.5 },
+			  { 'local function g() return math.frexp(8) end local function f() return g() end', 2, 0.5, 4 },
 			}
 			local consumers = {
 			  'f() return 0', 'return f()', 'return (f())', 'return 5, f()', 'return f(), 5', 'return f(), f()',
@@ -657,7 +672,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			  'local g = function() return 8, 9 end return g(f())', 'local o = { m = function(self, a, b) return type(self), a, b end } return o:m(f())', 'local o = { m = function(self, ...) return ... end } return o:m(9, f())',
 			  'local t = { f() } return #t, t[1], t[2]', 'local t = { 9, f() } return #t, t[1], t[2], t[3]', 'local t = { f(), 9 } return #t, t[1], t[2]', 'local t = { f(), x = 1 } return t.x, t[1], t[2]', 'local t = { x = f() } return t.x',
 			  'return select(""#"", f())', 'return select(""#"", 1, f())', 'return pcall(f)', 'local a, b, c = pcall(f) return a, b, c', 'local a = pcall(f) return a', 'pcall(f) return 0', 'local t = { pcall(f) } return #t, t[1], t[2], t[3]', 'return id(pcall(f))', 'return id(9, pcall(id, f()))', 'return id(xpcall(f, show))', 'local a, b = pcall(pcall, f) return a, b', 'local a, b, c = pcall(f) return id(a, b, c, pcall(none))', 'return pcall(id, f())', 'return pcall(error, f())', 'return pcall(function() return f(), missing.x end)',
-			  'if f() then return 1 end return 0', 'if not f() then return 1 end return 0', 'return f() == 1', 'return f() and 5', 'return f() or 5', 'local n = 0 while f() do n = n + 1 if n == 3 then break end end return n',
+			  'if f() then return 1 end return 0', 'if not f() then return 1 end return 0', 'if pcall(f) then return 1 end return 0', 'return pcall(f) == true', 'return 1 == f()', 'return pcall(function() return f() < 2 end)', 'return pcall(function() return 2 <= f() end)', 'return pcall(function() return f() * f() end)', 'return pcall(function() return f().x end)', 'return pcall(function() local k = 1 return f()[k] end)', 'return pcall(function() return f():m(1) end)', 'return pcall(function() return 9 - f() end)', 'return pcall(function() return ""!"" .. f() end)', 'return f() == 1', 'return f() and 5', 'return f() or 5', 'local n = 0 while f() do n = n + 1 if n == 3 then break end end return n',
 			  'return pcall(function() return f() + 1 end)', 'return pcall(function() return f() .. ""!"" end)', 'return pcall(function() return missing(f()) end)', 'return pcall(function() local m = {} m(f()) end)',
 			  'return type(f()())', 'return pcall(function() return f()() end)', 'return pcall(function() return f()(4) end)', 'return pcall(function() f()(f()) end)',
 			  'local c = coroutine.wrap(function() return f() end) return c()', 'local c = coroutine.wrap(f) return c()', 'local c = coroutine.wrap(function() local a, b = coroutine.yield(f()) return b, a end) id(c()) return c(f())', 'local c = coroutine.wrap(function() coroutine.yield(9, f()) end) return c()',
@@ -671,13 +686,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			local function show(v) return (type(v) == 'function' or type(v) == 'table') and type(v) or tostring(v) end
 			local function result(...) local r = { ... } for i = 1, select('#', ...) do r[i] = show(r[i]) end return table.concat(r, ' ') end
 			local function run(src, reference)
-			  local env = { id = id, none = none, show = show, probe = probe, reference = reference, unpack = unpack, select = select, type = type, tostring = tostring, tonumber = tonumber, pcall = pcall, error = error, coroutine = coroutine, math = math, setmetatable = setmetatable }
+			  local env = { id = id, none = none, show = show, probe = probe, reference = reference, unpack = unpack, select = select, type = type, tostring = tostring, tonumber = tonumber, pcall = pcall, error = error, coroutine = coroutine, math = math, string = string, next = next, setmetatable = setmetatable }
 			  local function outcome(ok, ...) if ok then return result(...) end return 'error ' .. tostring((...)) end
 			  return outcome(pcall(assert(load(src, 'c', 't', env))))
 			end
 			for _, p in ipairs(producers) do for _, consumer in ipairs(consumers) do
 			  local returned = run(p[1] .. '\n' .. consumer)
-			  local reference = run('local f = reference\n' .. consumer, function() return unpack(p, 3, p[2] + 2) end)
+			  local reference = run('local f = reference\n' .. consumer, function() return select(2, pcall(unpack, p, 3, p[2] + 2)) end)
 			  count = count + 1
 			  if returned ~= reference then out[#out + 1] = p[1] .. ' ' .. consumer .. ': ' .. returned .. ' / ' .. reference end
 			end end
@@ -687,7 +702,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Calls_SeveralResultsMatchThoseOfACSharpFunction()
 		{
 			DynValue r = new Script().DoString(ReturnDifferential);
-			Assert.Greater(r.Tuple[0].Number, 1400);
+			Assert.Greater(r.Tuple[0].Number, 3200);
 			Assert.AreEqual("", r.Tuple[1].String);
 		}
 
@@ -753,6 +768,50 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			DynValue r = new Script().DoString(ConstructorSizes);
 			Assert.Greater(r.Tuple[0].Number, 1000);
 			Assert.AreEqual("", r.Tuple[1].String);
+		}
+
+		[Test]
+		public void Constructors_FieldOfALocalOrAConstantIsOneInstruction()
+		{
+			// Before InitFieldF: the key, the value and TblInitN. The others are ForLoop, NewTable and the store.
+			Assert.AreEqual(3 + 2, InstructionsPerIteration("return function(n) for i = 1, n do local t = { x = i, y = 'a' } end end"));
+		}
+
+		[Test]
+		public void Constructors_FieldsAreStoredAsAssignmentsStoreThem()
+		{
+			// The instructions of a constructor remember the hash of their key: a key that changes, one that comes
+			// twice and a nil value must do what t[k] = v does.
+			DynValue r = new Script().DoString(@"
+				local function id(...) return ... end
+				local function make(k, v)
+					local a, b = 1, nil
+					return { x = v, y = a, z = b, x = a, [k] = v, w = id(v, 2), n = nil, [id(k)] = id(k), s = 'text', t = true, u = v, [k .. 'x'] = a }
+				end
+				local function same(k, v)
+					local a, b = 1, nil
+					local t = {}
+					t.x = v t.y = a t.z = b t.x = a t[k] = v t.w = id((v)) t.n = nil t[id(k)] = id(k) t.s = 'text' t.t = true t.u = v t[k .. 'x'] = a
+					return t
+				end
+				local out = {}
+				for round = 1, 2 do for _, k in ipairs({ 'x', 'k', 'n', 's', '' }) do for _, v in ipairs({ 'v', 5, false }) do
+					local a, b = make(k, v), same(k, v)
+					local n = 0
+					for name, value in pairs(a) do n = n + 1 if b[name] ~= value then out[#out + 1] = k .. ' ' .. tostring(v) .. ': ' .. name end end
+					for name in pairs(b) do n = n - 1 end
+					if n ~= 0 then out[#out + 1] = k .. ' ' .. tostring(v) .. ' has other fields' end
+				end end end
+				return table.concat(out, '; '), make('k').u, (pcall(make))");
+
+			Assert.AreEqual("\tnil\tfalse", r.ToPrintString());
+
+			// A value of another script fails at the constructor.
+			Table foreign = new Table(new Script());
+			Script s = new Script();
+			s.Globals["foreign"] = DynValue.NewCallback((ctx, args) => DynValue.NewTable(foreign));
+			r = s.DoString("local v = foreign()\nreturn pcall(function() return {\ny = 1,\nx = v } end)", null, "init.lua");
+			Assert.AreEqual("init.lua:(2,24-4,7): Attempt to perform operations with resources owned by different scripts.", r.Tuple[1].String);
 		}
 
 		[Test]

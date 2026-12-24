@@ -94,7 +94,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				throw new ScriptRuntimeException("invalid key to 'next'").WithoutLuaPosition();
 
 			executionContext.LibraryWork(steps);
-			return key.Type == DataType.Nil ? DynValue.Nil : DynValue.NewTuple(key.ToDynValue(), value.ToDynValue());
+			return key.Type == DataType.Nil ? DynValue.Nil : executionContext.Results(key, value);
 		}
 
 		// __next_i (table [, index])

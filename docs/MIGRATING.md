@@ -4123,3 +4123,26 @@ long as the object. On Mono and IL2CPP that table grew with every object that ev
 **Affected:** an event whose own `add` keeps only a weak reference to the delegate: the script's handlers now end with the next collection, as
 a C# lambda there does. And an object whose C# code clears the event (`Died = null`): the script's old handlers are gone, as before, but an
 `add` after a collection now works again. Before, it never did until the script had removed every old handler.
+
+## A generic `for` keeps three values on the stack; dump format 0x15E
+
+**Before:** `for k, v in pairs(t) do` made 248 bytes of garbage each time it started, on 64-bit .NET (288 with `ipairs`, 280 with
+`next, t`): a tuple of the three values after `in`, and an array in which the loop kept them. Dumps were format 0x156 (0x155 without
+source locations, 0x158 and 0x157 with Luau's opcodes).
+
+**After:** the loop keeps its iterator, its state and its control variable in three places on the value stack, as Lua keeps them in
+three registers, and makes no garbage: not when it ends, and not when `break`, `goto`, `return`, an error or a yield leaves it. `pairs`
+and `ipairs` of a table without a metatable give their three results on the stack. What a loop does has not changed: the expressions
+after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t` and `__iter`, and the errors are as before.
+
+**Affected:**
+
+- **Dumps.** `Script.Dump` and `string.dump` write format 0x15E, or 0x15D without source locations (0x160 and 0x15F with Luau's
+  opcodes). Earlier versions refuse them with "Invalid version". This version still loads the earlier formats, except a dump that holds
+  a generic `for`: "bad binary format (a 'for ... in' loop of an older version: compile the script again)". Bytecode comes from the
+  version of the library that loads it ([game-start.md](game-start.md)).
+- **Instruction counts.** A loop that is not run as one fused instruction (three or more variables, an iterator other than `next` or
+  that of `ipairs`, a debugger) counts two instructions more in each iteration, and a loop with three expressions after `in` one fewer
+  at its start.
+  `AutoYieldCounter` and instruction limits see that.
+- **Debuggers.** The value stack shows the three values of a running loop where it showed one tuple.

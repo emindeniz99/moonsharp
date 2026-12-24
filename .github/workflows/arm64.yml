@@ -29,7 +29,7 @@ on:
         description: "speed: the commit or branch to measure"
         default: next
       set:
-        description: "speed: measure the head once more with an environment variable, for example REGISTER_VM=1"
+        description: "run the tests, and measure the head, once more with an environment variable, for example REGISTER_VM=1"
         default: ""
       rounds:
         description: "speed: processes per build, the best time counts"
@@ -47,8 +47,9 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.machine == 'linux' && '["ubuntu-24.04-arm"]' || inputs.machine == 'mac' && '["macos-15"]' || '["ubuntu-24.04-arm", "macos-15"]') }}
+        set: ${{ fromJSON(inputs.set == '' && '[""]' || format('["", {0}]', toJSON(inputs.set))) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -67,11 +68,15 @@ jobs:
         run: tools/arm64/install.sh
 
       - name: Unit suite and corpus
-        run: tools/arm64/test.sh
+        env:
+          SET: ${{ matrix.set }}
+        run: |
+          if [ -n "$SET" ]; then export "${SET?}"; fi
+          tools/arm64/test.sh
 
       # One table with the atomics that the compiler takes by itself and one with those of ARMv8.1.
       - name: What a write barrier costs
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.set == '' }}
         run: |
           set -euo pipefail
           cc --version | head -n 1

@@ -6,7 +6,7 @@ Linux server (`ubuntu-24.04-arm`) and Apple silicon (`macos-15`). They run on x6
 
 | Script | What |
 |---|---|
-| `test.sh` | The unit suite on .NET, as NativeAOT code and on Mono, and the conformance corpus in its three modes |
+| `test.sh` | The unit suite on .NET, as NativeAOT code and on Mono, in Lua 5.5 and once more as Lua 5.2, and the conformance corpus in its three modes; `REGISTER_VM=1` before it runs all that with register code |
 | `speed.py` | The time of the loops and games of [VmLoops](../../src/DevTools/Research/VmLoops/README.md) and the calls of [ClrCalls](../../src/DevTools/Research/ClrCalls/README.md), for two commits, as NativeAOT code and on Mono |
 | `install.sh` | Mono and what NativeAOT links with, on a runner of GitHub |
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # test.sh [output directory]: the unit suite on .NET, as NativeAOT code and on Mono (when there is a mono), and the
-# conformance corpus on .NET, on the machine it runs on. A failure does not stop the rest. Prints a Markdown table,
+# conformance corpus on .NET, on the machine it runs on. The unit suite runs twice, the second time with the tests that name
+# no version as Lua 5.2. REGISTER_VM=1 in the environment runs everything with register code. A failure does not stop the rest. Prints a Markdown table,
 # under GitHub Actions also into the job summary, and fails when something failed.
 #
 # Needs the .NET SDK and runtime of mise.toml, clang and zlib1g-dev; on macOS Xcode's tools and GNU timeout (coreutils).
@@ -37,7 +38,7 @@ step() {
 in_folder() (cd "$1" && shift && "$@")
 
 {
-  echo "## $(uname -sm), $(if [ "$(uname)" = Darwin ]; then sysctl -n machdep.cpu.brand_string; else lscpu | sed -n 's/^Model name: *//p' | paste -sd, -; fi)"
+  echo "## $(uname -sm), $(if [ "$(uname)" = Darwin ]; then sysctl -n machdep.cpu.brand_string; else lscpu | sed -n 's/^Model name: *//p' | paste -sd, -; fi)${REGISTER_VM:+, REGISTER_VM=$REGISTER_VM}"
   echo
   echo "| | | |"
   echo "|---|---|---|"
@@ -46,9 +47,13 @@ in_folder() (cd "$1" && shift && "$@")
 host="src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll"
 runners=src/TestRunners
 
-step "Unit suite, .NET and NativeAOT" '^(JIT|NativeAOT): ' $runners/DotNetCoreTestRunner/nativeaot.sh "$out/nativeaot"
-for log in jit aot; do
-  if [ -f "$out/nativeaot/$log.log" ]; then failures "$out/nativeaot/$log.log"; fi
+for lua in "" MOONSHARP_TEST_LUA=5.2; do
+  # The same folder each time, so that the program is compiled once.
+  step "Unit suite, .NET and NativeAOT${lua:+, $lua}" '^(JIT|NativeAOT): ' \
+    env ${lua:+"$lua"} $runners/DotNetCoreTestRunner/nativeaot.sh "$out/nativeaot"
+  for log in jit aot; do
+    if [ -f "$out/nativeaot/$log.log" ]; then failures "$out/nativeaot/$log.log"; fi
+  done
 done
 
 # A fault of .NET itself, so it is reported and fails nothing: docs/research/2026-12-24-nativeaot-arm64-doubles.md.
@@ -62,7 +67,10 @@ step "Locals after an exception, NativeAOT .NET 10" '(catch|exception), 20 ' loc
 
 if command -v mono > /dev/null; then
   step "Build for Mono" 'Error|Warn' dotnet build -c Release $runners/ConsoleTestRunner
-  step "Unit suite, Mono" '^OK : ' in_folder $runners/ConsoleTestRunner/bin/Release/net45 timeout 900 mono ConsoleTestRunner.exe
+  for lua in "" MOONSHARP_TEST_LUA=5.2; do
+    step "Unit suite, Mono${lua:+, $lua}" '^OK : ' in_folder $runners/ConsoleTestRunner/bin/Release/net45 \
+      env ${lua:+"$lua"} timeout 1800 mono ConsoleTestRunner.exe
+  done
 fi
 
 step "Build of the host" 'Error|Warn' dotnet build -c Release src/Hosting/MoonSharp.Hosting.Cli

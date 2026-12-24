@@ -117,6 +117,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Fused Meta, BeginFn and Args: the start of a function that takes no '...'. NumVal3 parameters, Target
 		// locals in all.
 		FunctionF,
+		// Register code: the resume trampoline of a register instruction's slow path (Processor_Registers.cs).
+		RegResume,
+		RegCont,
+		// Register code: the fused opcode of the Meta of a function that has register code.
+		RegEnter,
 
 		// Meta
 		Invalid,	// Crashes the executor with an unrecoverable NotImplementedException. This MUST always be the last opcode in enum

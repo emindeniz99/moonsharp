@@ -38,6 +38,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Three samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
   change while the game plays, and scripts from players with limits ([src/Unity/Samples](src/Unity/Samples)). Not run in
   a Unity editor yet.
+- `ScriptOptions.RegisterVm` compiles scripts to register code as well, which runs game programs in about 0.7 of the
+  time, for more code and time to load. It is new and off by default ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)

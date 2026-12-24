@@ -7,7 +7,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class CompositeStatement : Statement 
 	{
-		List<Statement> m_Statements = new List<Statement>();
+		internal List<Statement> m_Statements = new List<Statement>();
 
 		public CompositeStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
@@ -59,6 +59,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				foreach (Statement s in m_Statements)
 				{
+					s.Address = bc.GetJumpPointForNextInstruction();
 					s.Compile(bc);
 				}
 			}

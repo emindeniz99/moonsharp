@@ -42,6 +42,53 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal LoopTracker LoopTracker = new LoopTracker();
 
+		// The functions of the running load, for RegisterCompiler.CompileAll, and all register code.
+		internal List<Tree.RegisterCandidate> RegisterCandidates = new List<Tree.RegisterCandidate>();
+		internal RegisterProto[] Registers = new RegisterProto[0];
+		int m_RegisterCount, m_FirstRegister;
+		long m_RegisterBytes, m_BytesBeforeLoad;
+
+		// Where the stack code goes on in register code, once for all functions. A call that
+		// register code makes returns to RegisterBase + 1 (RegResume) or, a tail call, to RegisterBase + 3 (Ret);
+		// a coroutine that yielded by itself goes on at RegisterBase + 5 (RegCont). The Nop before each is
+		// what "the instruction before the return address" finds (Processor.StackAddress).
+		internal int RegisterBase = NoRegisterBase;
+		const int NoRegisterBase = int.MinValue / 2;
+
+		internal void EmitRegisterReturns()
+		{
+			if (RegisterBase >= 0)
+				return;
+
+			Script.AllowRegisters();
+			RegisterBase = Count;
+			Emit_Nop("register call");
+			Emit(OpCode.RegResume);
+			Emit_Nop("register tail call");
+			Emit_Ret(1);
+			Emit_Nop("register yield");
+			Emit(OpCode.RegCont);
+		}
+
+		/// <summary>
+		/// Gives the function whose Meta is at <paramref name="meta"/> its register code.
+		/// </summary>
+		internal void AddRegisterCode(int meta, RegisterProto code)
+		{
+			Append(ref Registers, ref m_RegisterCount, code);
+			m_RegisterBytes += code.Bytes;
+			Code[meta].FusedOpCode = OpCode.RegEnter;
+			Code[meta].NumVal3 = m_RegisterCount - 1;
+		}
+
+		/// <summary>
+		/// The register code of the function that starts at <paramref name="address"/>, or null.
+		/// </summary>
+		internal RegisterProto RegisterCodeAt(int address)
+		{
+			return Code[address].FusedOpCode == OpCode.RegEnter ? Registers[Code[address].NumVal3] : null;
+		}
+
 		public ByteCode(Script script)
 		{
 			Script = script;
@@ -375,6 +422,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Truncate(SymbolLists, ref m_SymbolListCount, m_FirstSymbolList);
 			Truncate(m_Names, ref m_NameCount, m_FirstName);
 			Truncate(m_Sources, ref m_SourceCount, m_FirstSource);
+			Truncate(Registers, ref m_RegisterCount, m_FirstRegister);
+			m_RegisterBytes = m_BytesBeforeLoad;
+
+			if (RegisterBase >= address)
+				RegisterBase = NoRegisterBase;
 		}
 
 		static void Truncate<T>(T[] items, ref int count, int newCount)
@@ -393,7 +445,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				return (long)MemoryMeter.InstructionBytes * Count + (long)MemoryMeter.ValueBytes * m_ConstantCount
 					+ (long)MemoryMeter.FieldSiteBytes * m_FieldCount + (long)MemoryMeter.SymbolBytes * (m_SymbolCount + m_SymbolListCount)
-					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount;
+					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_RegisterBytes;
 			}
 		}
 
@@ -430,6 +482,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_FirstSymbolList = m_SymbolListCount;
 			m_FirstName = m_NameCount;
 			m_FirstSource = m_SourceCount;
+			m_FirstRegister = m_RegisterCount;
+			m_BytesBeforeLoad = m_RegisterBytes;
 			m_Keys = new Dictionary<string, DynValue>();
 			return Count;
 		}
@@ -440,6 +494,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal void EndLoad(int first, bool succeeded)
 		{
 			m_IsLoading = false;
+			RegisterCandidates.Clear();
 
 			if (!succeeded)
 			{

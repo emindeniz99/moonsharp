@@ -13,6 +13,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal int DefinedVarsCount { get; private set; }
 		internal string LastDefinedVarName { get; private set; }
 
+		// The jump and the label in register code, -1 until they are compiled.
+		internal int RegisterJump = -1;
+		internal int RegisterLabel = -1;
+
 		int m_Jump = -1;
 		int m_LabelAddress = -1;
 

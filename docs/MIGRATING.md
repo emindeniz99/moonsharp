@@ -4123,3 +4123,17 @@ long as the object. On Mono and IL2CPP that table grew with every object that ev
 **Affected:** an event whose own `add` keeps only a weak reference to the delegate: the script's handlers now end with the next collection, as
 a C# lambda there does. And an object whose C# code clears the event (`Died = null`): the script's old handlers are gone, as before, but an
 `add` after a collection now works again. Before, it never did until the script had removed every old handler.
+
+## Register code, off unless a host asks for it
+
+`ScriptOptions.RegisterVm = true`, set before a chunk is loaded, gives its functions register code next to their stack code. Results,
+errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
+that register code does not have run as before.
+
+**Affected:** nobody who leaves it off. With it on:
+
+- Fewer instructions run, about half in a loop, so `InterruptHandler`, `Coroutine.AutoYieldCounter` and an instruction limit see fewer.
+- A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
+  nil and 1. In stack code a C# function gets a value of type `Void` there.
+- The code of a chunk holds more memory, which the memory limit counts.
+- The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it.

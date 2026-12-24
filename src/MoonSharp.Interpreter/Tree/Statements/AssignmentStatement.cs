@@ -9,16 +9,21 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class AssignmentStatement : Statement
 	{
-		List<IVariable> m_LValues = new List<IVariable>();
-		List<Expression> m_RValues;
-		SourceRef m_Ref;
-		Token m_CompoundOperator; // of a compound assignment, which has one target and one value
+		internal List<IVariable> m_LValues = new List<IVariable>();
+		internal List<Expression> m_RValues;
+		internal SourceRef m_Ref;
+		internal Token m_CompoundOperator; // of a compound assignment, which has one target and one value
+		internal bool m_IsLocal;
+
+		// Of a compound assignment: where it reads its target and where its operator is.
+		internal int ReadAddress = -1, OperatorAddress = -1;
 
 
 		public AssignmentStatement(ScriptLoadingContext lcontext, Token startToken)
 			: base(lcontext)
 		{
 			List<string> names = new List<string>();
+			m_IsLocal = true;
 
 			Token first = startToken;
 
@@ -130,7 +135,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 				if (m_CompoundOperator.HasValue)
 				{
-					int values = m_LValues[0].CompileCompoundAssignment(bc, CompoundOpCode(m_CompoundOperator.Text), m_RValues[0], m_CompoundOperator.FromLine);
+					int values = m_LValues[0].CompileCompoundAssignment(bc, CompoundOpCode(m_CompoundOperator.Text), m_RValues[0], this, m_CompoundOperator.FromLine);
 					bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
 					bc.Emit_Pop(values);
 					return;

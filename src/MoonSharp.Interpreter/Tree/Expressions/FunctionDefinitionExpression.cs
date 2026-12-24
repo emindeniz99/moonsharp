@@ -194,6 +194,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			int index;
 
+			if (symbol.i_Type == SymbolRefType.Local)
+				symbol.i_Captured = true;
+
 			if (m_ClosureIndex != null)
 			{
 				if (m_ClosureIndex.TryGetValue(symbol.i_Name, out index))
@@ -240,6 +243,18 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			bc.Emit_BeginFn(m_StackFrame);
 
+			if (bc.Script.Options.RegisterVm)
+			{
+				bc.RegisterCandidates.Add(new RegisterCandidate()
+				{
+					Body = m_Statement,
+					Parameters = m_ParamNames.Length - (m_HasVarArgs ? 1 : 0),
+					VarArgs = m_HasVarArgs ? m_ParamNames[m_ParamNames.Length - 1].i_Index : -1,
+					LoadsEnv = m_UsesGlobalEnv,
+					Address = meta,
+				});
+			}
+
 			bc.LoopTracker.Loops.Push(new LoopBoundary());
 
 			int entryPoint = bc.GetJumpPointForLastInstruction();
@@ -279,7 +294,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					//.Select((s, idx) => s.CloneLocalAndSetFrame(m_ClosureFrames[idx]))
 					.ToArray();
 
-				int closure = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
+				int closure = Address = bc.Emit_Closure(symbs, bc.GetJumpPointForNextInstruction());
 				int ops = afterDecl();
 
 				bc.SetNumVal(closure, closure + 2 + ops);

@@ -30,6 +30,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static Script NewScript(bool fused, long memoryLimit)
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = false; // about the stack code
 			s.MemoryLimit = memoryLimit;
 
 			if (!fused)

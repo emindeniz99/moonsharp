@@ -489,7 +489,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (stackFrameIndex >= m_ExecutionStack.Count)
 				return locals;
 
-			ref CallStackItem frame = ref m_ExecutionStack.Peek(stackFrameIndex);
+			ref CallStackItem frame = ref CompleteFrame(stackFrameIndex);
 
 			if (frame.Debug_Symbols > 0 && frame.BasePointer >= 0)
 			{
@@ -504,7 +504,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						IsError = false,
 						LValue = symbols[i],
-						Value = v.IsUndeclared ? null : v.ToDynValue(),
+						Value = !IsDeclared(ref frame, i) ? null : v.ToDynValue(),
 						Name = symbols[i].i_Name
 					});
 				}
@@ -520,7 +520,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (stackFrameIndex >= m_ExecutionStack.Count)
 				return variables;
 
-			ref CallStackItem frame = ref m_ExecutionStack.Peek(stackFrameIndex);
+			ref CallStackItem frame = ref CompleteFrame(stackFrameIndex);
 
 			var closure = frame.Function;
 
@@ -576,7 +576,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			for (int i = 0; i < m_ExecutionStack.Count; i++)
 			{
-				ref CallStackItem c = ref m_ExecutionStack.Peek(i);
+				ref CallStackItem c = ref CompleteFrame(i);
 
 				ref CodeInstruction I = ref m_RootChunk.Code[c.Debug_EntryPoint];
 

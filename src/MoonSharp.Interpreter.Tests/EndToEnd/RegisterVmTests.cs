@@ -1,0 +1,468 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using NUnit.Framework;
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	/// <summary>
+	/// Register code must give the same results and the same errors,
+	/// positions included, as the stack VM. Every case runs once with ScriptOptions.RegisterVm off and once
+	/// with it on, on values that take the fast paths (numbers, strings, plain tables) and values that
+	/// leave them (string coercion, metamethods written in Lua and C#, __index and __newindex functions
+	/// and tables, __call, errors).
+	/// </summary>
+	[TestFixture]
+	public class RegisterVmTests
+	{
+		const string Setup = @"
+			MT = {}
+			for _, e in ipairs({ '__add', '__sub', '__mul', '__div', '__mod', '__pow' }) do
+				MT[e] = function(x, y) return e .. ':' .. type(x) .. ',' .. type(y) end
+			end
+			MT.__unm = function(x) return 'unm' end
+			MT.__lt = function(x, y) return type(x) < type(y) end
+			MT.__le = function(x, y) return false end
+			MT.__eq = function(x, y) return true end
+			MT.__index = function(t, k) return 'idx:' .. tostring(k) end
+			MT.__newindex = function(t, k, v) rawset(t, '_' .. tostring(k), v) end
+			MT.__call = function(self, a) return 'called:' .. tostring(a) end
+			o = setmetatable({}, MT)
+			o2 = setmetatable({}, MT)
+			LT = { __lt = function(x, y) return x.v < y.v end }
+			l1 = setmetatable({ v = 1 }, LT)
+			l2 = setmetatable({ v = 2 }, LT)
+			it = setmetatable({}, { __index = { x = 'inherited', y = 2 } })
+			t = { x = 1, y = 'yy', [1] = 'one', [2] = 2 }
+			id = function(x) return x end
+			cl = math.floor
+			function g(a, b) return a end
+			function h(...) return ... end
+			function err() error('boom') end
+			function two() return 1, 2 end
+			ops = {}
+			function ops.add(a, b) return a + b end
+			function ops.lt(a, b) return a < b end";
+
+		static Script NewScript(bool registers)
+		{
+			Script s = new Script();
+			s.Options.RegisterVm = registers;
+			s.DoString(Setup);
+			return s;
+		}
+
+		static string Run(Script s, string src)
+		{
+			try
+			{
+				DynValue r = s.DoString(src, null, "case");
+				return Show(r);
+			}
+			catch (InterpreterException e)
+			{
+				return "error: " + e.DecoratedMessage;
+			}
+		}
+
+		static string Show(DynValue r)
+		{
+			if (r.Type == DataType.Tuple)
+			{
+				var sb = new StringBuilder("tuple");
+				foreach (DynValue v in r.Tuple)
+					sb.Append(' ').Append(v.Type == DataType.Void ? Show(DynValue.Nil) : Show(v)); // f(none(), 1): the stack code passes void
+				return sb.ToString();
+			}
+
+			if (r.Type == DataType.Table || r.Type == DataType.Function || r.Type == DataType.ClrFunction)
+				return r.Type.ToString();
+
+			return r.Type + " " + r.ToPrintString();
+		}
+
+		static void AssertSame(IEnumerable<string> sources, int minimum)
+		{
+			Script off = NewScript(false), on = NewScript(true);
+			var mismatches = new List<string>();
+			int checkedCount = 0;
+
+			foreach (string src in sources)
+			{
+				checkedCount++;
+				string a = Run(off, src), b = Run(on, src);
+
+				if (a != b)
+					mismatches.Add(src.Replace("\n", " | ") + "\n    stack:    " + a + "\n    register: " + b);
+			}
+
+			Assert.IsTrue(checkedCount >= minimum);
+
+			if (mismatches.Count > 0)
+				Assert.Fail(string.Format("{0} of {1} differ:\n{2}", mismatches.Count, checkedCount, string.Join("\n", mismatches.GetRange(0, Math.Min(40, mismatches.Count)).ToArray())));
+		}
+
+		static readonly string[] Literals = { "1", "2.5", "-3", "0", "\"10\"", "\"0x10\"", "\" 5 \"", "\"a\"", "nil", "true" };
+		static readonly string[] Others = { "0/0", "1/0", "o", "o2", "t", "l1", "l2", "id", "cl" };
+		static readonly string[] Arithmetic = { "+", "-", "*", "/", "%", "^" };
+		static readonly string[] Comparisons = { "<", "<=", ">", ">=", "==", "~=" };
+
+		static IEnumerable<string> All()
+		{
+			foreach (string v in Literals) yield return v;
+			foreach (string v in Others) yield return v;
+		}
+
+		static IEnumerable<string> BinarySources(string[] ops, bool compare)
+		{
+			var literal = new HashSet<string>(Literals);
+
+			foreach (string op in ops)
+				foreach (string A in All())
+					foreach (string B in All())
+					{
+						string e = "a " + op + " b";
+						yield return "local a, b = " + A + ", " + B + "\nreturn " + e;
+						yield return "local a, b = " + A + ", " + B + "\nlocal r\nr = " + e + "\nreturn r";
+						yield return "local a, b = " + A + ", " + B + "\nlocal r = id(a) " + op + " id(b)\nreturn r";
+
+						if (literal.Contains(B))
+							yield return "local a = " + A + "\nreturn a " + op + " " + B;
+						if (literal.Contains(A))
+							yield return "local b = " + B + "\nreturn " + A + " " + op + " b";
+
+						if (compare)
+						{
+							yield return "local a, b = " + A + ", " + B + "\nif " + e + " then return 'then' else return 'else' end";
+							yield return "local a, b = " + A + ", " + B + "\nif not (" + e + ") then return 'then' end\nreturn 'after'";
+							yield return "local a, b = " + A + ", " + B + "\nwhile " + e + " do return 'body' end\nreturn 'done'";
+							yield return "local a, b = " + A + ", " + B + "\nlocal n = 0\nrepeat n = n + 1 until " + e + " or n > 2\nreturn n";
+						}
+					}
+		}
+
+		[Test]
+		public void RegisterVm_ArithmeticMatchesTheStackVm()
+		{
+			AssertSame(BinarySources(Arithmetic, false), 5000);
+		}
+
+		[Test]
+		public void RegisterVm_ComparisonsMatchTheStackVm()
+		{
+			AssertSame(BinarySources(Comparisons, true), 10000);
+		}
+
+		[Test]
+		public void RegisterVm_UnaryOperatorsMatchTheStackVm()
+		{
+			var sources = new List<string>();
+
+			foreach (string A in All())
+			{
+				sources.Add("local a = " + A + "\nreturn -a");
+				sources.Add("local a = " + A + "\nlocal r = not a\nreturn r");
+				sources.Add("local a = " + A + "\nif not a then return 1 end\nreturn 2");
+				sources.Add("local a = " + A + "\nif a then return 1 end\nreturn 2");
+			}
+
+			AssertSame(sources, 70);
+		}
+
+		[Test]
+		public void RegisterVm_IndexingMatchesTheStackVm()
+		{
+			string[] objects = { "t", "it", "o", "\"str\"", "nil", "5", "{}" };
+			string[] keys = { "\"x\"", "\"y\"", "1", "2", "1.5", "nil", "0/0", "\"len\"" };
+			var sources = new List<string>();
+
+			foreach (string T in objects)
+			{
+				sources.Add("local T = " + T + "\nreturn T.x");
+				sources.Add("local T = " + T + "\nlocal v = T.len\nreturn v");
+				sources.Add("local T = " + T + "\nT.x = 7\nreturn T.x, rawget(T, '_x')");
+				sources.Add("local T = " + T + "\nT.z = nil\nreturn T.z");
+				sources.Add("Gt = " + T + "\nreturn Gt.x");
+
+				foreach (string K in keys)
+				{
+					sources.Add("local T, k = " + T + ", " + K + "\nreturn T[k]");
+					sources.Add("local T = " + T + "\nreturn T[" + K + "]");
+					sources.Add("local T, k = " + T + ", " + K + "\nT[k] = 'v'\nreturn T[k]");
+					sources.Add("local T = " + T + "\nT[" + K + "] = 3\nlocal r = T[" + K + "]\nreturn r");
+				}
+			}
+
+			sources.Add("zz = 5\nreturn zz");
+			sources.Add("return undefined_global");
+			sources.Add("return undefined_global.x");
+			sources.Add("local x = t.x\nx = x + t[2]\nt.x = x\nreturn t.x");
+
+			AssertSame(sources, 200);
+		}
+
+		[Test]
+		public void RegisterVm_CallsMatchTheStackVm()
+		{
+			string[] callees = { "g", "h", "cl", "o", "t", "nil", "err", "two", "ops.add", "undefined_global" };
+			var sources = new List<string>();
+
+			foreach (string F in callees)
+			{
+				sources.Add("local r = " + F + "(1.5, 2)\nreturn r");
+				sources.Add("local r = " + F + "(1.5, 2)\nr = " + F + "(r, 2)\nreturn r");
+				sources.Add(F + "(1, 2)\nreturn 'ok'");
+				sources.Add("return " + F + "(1, 2)");
+				sources.Add("local a = 2\nreturn " + F + "(a)");
+				sources.Add("local ok = pcall(" + F + ", 1)\nreturn ok");
+				sources.Add("local x = 0\nfor i = 1, 3 do x = x + id(i) end\nlocal r = " + F + "(x)\nreturn r");
+			}
+
+			sources.Add("local function f(n) if n < 2 then return n end return f(n - 1) + f(n - 2) end\nreturn f(15)");
+			sources.Add("local s = 0\nfor i = 1, 10 do s = s + ops.add(i, s) end\nreturn s");
+			sources.Add("local r = two()\nreturn r");
+			sources.Add("return two()");
+			sources.Add("local a, b = two()\nreturn b");
+			sources.Add("return id(two())");
+
+			AssertSame(sources, 70);
+		}
+
+		[Test]
+		public void RegisterVm_NumericForMatchesTheStackVm()
+		{
+			string[] bounds = { "1", "3", "-1", "0", "0.5", "\"2\"", "nil", "0/0", "1/0", "t" };
+			var sources = new List<string>();
+
+			foreach (string A in bounds)
+				foreach (string B in bounds)
+				{
+					string[] steps = { null, "1", "-1", "0.5", "0", "\"1\"", "nil", "0/0" };
+
+					foreach (string C in steps)
+					{
+						string range = A + ", " + B + (C != null ? ", " + C : "");
+						sources.Add("local c, s = 0, 0\nfor i = " + range + " do\n  c = c + 1 s = s + i\n  if c > 20 then break end\nend\nreturn c * 1000 + s");
+					}
+				}
+
+			sources.Add("local s = 0\nfor i = 1, 3 do for j = i, 3 do s = s + i * j end end\nreturn s");
+			sources.Add("local s = 0\nfor i = 1, 3 do i = i * 10 s = s + i end\nreturn s");
+			sources.Add("local n = 0\nwhile true do n = n + 1 if n == 5 then break end end\nreturn n");
+			sources.Add("local n = 0\nrepeat local m = n n = n + 1 until m >= 3\nreturn n");
+
+			AssertSame(sources, 800);
+		}
+
+		[Test]
+		public void RegisterVm_ErrorsReportTheirLine()
+		{
+			var sources = new List<string>
+			{
+				"local x\nfor i = 1, 3 do\n  if i == 2 then\n    x = x + i\n  end\nend",
+				"local a, b = 1, {}\nlocal c = 0\nif a < b then\n  c = 1\nend",
+				"local t = nil\nlocal y = 1\nreturn t.x",
+				"local f = 5\nlocal y = 1\n\nreturn f(y)",
+				"local y = 1\nlocal z = undefined_fn(y)\nreturn z",
+				"local t = {}\nt[nil] = 1",
+				"for i = 1, 'x' do end",
+				"local y = 2\ny = -{}\nreturn y",
+			};
+
+			AssertSame(sources, sources.Count);
+		}
+
+		static readonly string[] Values = { "1", "nil", "false", "\"s\"", "t", "o", "two()", "none()", "h(1, nil, 3)", "(two())", "...", "g" };
+
+		[Test]
+		public void RegisterVm_ListsMatchTheStackVm()
+		{
+			// Every place that takes a list of values, with values that are one, none or several.
+			var sources = new List<string>();
+			string head = "local function none() end\nlocal function show(...) return select('#', ...), ... end\nlocal x, y, z = 7, 8, 9\n";
+			string[] places =
+			{
+				"return show({0})", "return {0}", "local a, b, c = {0}\nreturn a, b, c", "x, y, z = {0}\nreturn x, y, z", "x = {0}\nreturn x, y",
+				"local q = {{ {0} }}\nreturn #q, q[1], q[2], q[3], q[4]", "local q = {{ n = 1, {0} }}\nreturn #q, q.n, q[1], q[2], q[3]",
+				"local q = {{}}\nq.a, q.b = {0}\nreturn q.a, q.b", "return (show({0}))", "return pcall(show, {0})", "show({0})\nreturn 'done'",
+				"return coroutine.wrap(function(...) return coroutine.yield({0}) end)(...)", "return string.format('%s', type({0}))",
+				"local function f(a, b, ...) return b, a, select('#', ...), ... end\nreturn f({0})", "return o.x, show({0})",
+			};
+
+			foreach (string place in places)
+				foreach (string a in Values)
+				{
+					sources.Add(head + string.Format(place, a));
+
+					foreach (string b in Values)
+						sources.Add(head + string.Format(place, a + ", " + b));
+				}
+
+			AssertSame(sources, 2000);
+		}
+
+		[Test]
+		public void RegisterVm_LogicMatchesTheStackVm()
+		{
+			var sources = new List<string>();
+			string[] values = { "1", "nil", "false", "a", "b", "c", "a < 2", "not b", "g(a)", "two()", "err()", "t.x", "{}" };
+			string[] shapes = { "{0} and {1}", "{0} or {1}", "{0} and {1} or {2}", "({0} or {1}) and {2}", "not ({0} and {1})", "{0} == {1} or {2}", "not {0} and {1}" };
+
+			foreach (string shape in shapes)
+				foreach (string x in values)
+					foreach (string y in values)
+						foreach (string z in shape.Contains("{2}") ? new[] { "a", "false", "g(b)" } : new[] { "" })
+						{
+							string e = string.Format(shape, x, y, z);
+							sources.Add("local a, b, c = 1, nil, 'c'\na = " + e + "\nreturn type(a) == 'table' or a");
+							sources.Add("local a, b, c = 1, nil, 'c'\nif " + e + " then return 'then' else return 'else' end");
+						}
+
+			AssertSame(sources, 2000);
+		}
+
+		[Test]
+		public void RegisterVm_ProgramsMatchTheStackVm()
+		{
+			var sources = new List<string>
+			{
+				// methods, also of strings, and names in errors
+				"local C = {}\nC.__index = C\nfunction C.new(x) return setmetatable({ x = x }, C) end\nfunction C:add(y, ...) self.x = self.x + y return self, ... end\nlocal o = C.new(1)\nreturn o:add(2):add(3).x, select('#', o:add(1, 2, 3))",
+				"local s = 'abc'\nreturn s:upper(), s:len(), ('x'):rep(3), #s:sub(2)",
+				"local o = { a = {} }\nreturn o.a:missing(1)", "local o\nreturn o:m()", "return ('x'):missing()", "local t = {}\nt.x.y = 1", "local t = {}\nreturn t.x.y",
+				"local t = {}\nreturn t.a + 1", "return undefined .. 'x'", "local a = {}\nreturn a .. 'x'", "local a\nreturn #a", "local a = {}\nreturn a < 1", "local t = { f = 1 }\nt.f()", "local up = nil\nreturn (function() return up.x end)()",
+				"local up = nil\nreturn (function() return up() end)()", "local a, b = {}, nil\na.x, b.x = 1, 2", "return -{}", "local x = 'a'\nreturn x + 1", "for i = 1, {} do end", "for k in 5 do end", "return math.floor({})",
+				// closures keep the variable of their iteration
+				"local f = {}\nfor i = 1, 3 do f[i] = function() i = i + 1 return i end end\nreturn f[1](), f[1](), f[2](), f[3]()",
+				"local f, n = {}, 0\nwhile n < 3 do n = n + 1 local k = n f[n] = function() k = k + 1 return k end if n == 2 then break end end\nreturn f[1](), f[1](), f[2]()",
+				"local f, n = {}, 0\nrepeat local k = n n = n + 1 f[n] = function() return k end until k == 2\nreturn f[1](), f[2](), f[3]()",
+				"local f = {}\nfor k, v in pairs({ a = 1 }) do f[1] = function() return k, v end end\nreturn f[1]()",
+				"local f = {}\nfor i = 1, 3 do for j = 1, 3 do if j == 2 then goto next end f[#f + 1] = function() j = j + i return j end end ::next:: end\nreturn #f, f[1](), f[1](), f[2](), f[3]()",
+				"local function counter() local n = 0 return function() n = n + 1 return n end, function() return n end end\nlocal inc, get = counter()\ninc() inc()\nreturn get()",
+				"local function fact(n) return n <= 1 and 1 or n * fact(n - 1) end\nreturn fact(10)",
+				// a closure changes a local between its use as an operand and the end of the expression
+				"local a = 1\nlocal function set(v) a = v return v end\nreturn a + set(5), a .. set(6), a < set(7), a == set(8), ({ [a] = set(9) })[8]",
+				"local a = { 1 }\nlocal b = a\nlocal function set() a = { 2 } return 1 end\nreturn a[set()], b == a",
+				"local a = 1\nlocal t = {}\nlocal function set() a = 2 return t end\nset().x = a\na = 1\nset()[a] = a\nreturn t.x, t[1], t[2]",
+				// assignments
+				"local i, t = 1, {}\ni, t[i] = i + 1, 20\nreturn i, t[1], t[2]", "local a\na, a = 1, 2\nreturn a", "local t = { 1, 2 }\nt[1], t[2] = t[2], t[1]\nreturn t[1], t[2]",
+				"local t = {}\nt.x, t.y, t.z = two()\nreturn t.x, t.y, t.z", "o.x, o.y = two()\nreturn rawget(o, '_x'), rawget(o, '_y')", "local x = { 1 }\nx = { x, x[1] }\nreturn x[1][1], x[2]",
+				"local x = 1\nlocal x = x + 1\nlocal x, y = x + 1, x\nreturn x, y", "gx, gy = 1, 2, err2 and err2()\nreturn gx, gy",
+				// constructors
+				"local t = { 1, 2, x = 3, [4] = 5, two() }\nreturn #t, t[1], t[3], t[4], t.x", "local t = { two(), two() }\nreturn #t", "local t = { [nil] = 1 }", "local t = { g(1), x = g(2), g(3) }\nreturn t[1], t.x, t[2]",
+				"local t = { two(), x = g(2) }\nreturn #t, t.x", "local t = { nil, nil, 3 }\nreturn #t", "local t = { a = { b = { c = 1 } } }\nreturn t.a.b.c",
+				// generic for: the library's iterators, others, and none
+				"local r = ''\nfor i, v in ipairs({ 1, 'x', nil, 4 }) do r = r .. i .. v end\nreturn r", "local r = 0\nfor k, v, w in pairs({ 1, 2, x = 3 }) do r = r + v assert(w == nil) end\nreturn r", "local r = 0\nfor k in pairs({ 5, 6 }) do r = r + k end\nreturn r",
+				"local r = ''\nfor a, b, c in function(s, i) if i < 3 then return i + 1, s end end, 's', 0 do r = r .. a .. b .. tostring(c) end\nreturn r", "local r = 0\nfor v in coroutine.wrap(function() for i = 1, 4 do coroutine.yield(i) end end) do r = r + v end\nreturn r",
+				"for x in nil do end", "for x in { 1, 2 } do return x end", "local t = setmetatable({}, { __pairs = function(t) return next, { 7 }, nil end })\nfor k, v in pairs(t) do return k, v end",
+				"local t = { 1, 2, 3 }\nfor k in pairs(t) do t[k] = nil end\nreturn next(t)", "for w in string.gmatch('a b c', '%a') do if w == 'b' then return w end end",
+				// varargs
+				"local function f(...) local a, b = ... return b, a, select('#', ...), (...) end\nreturn f(1, 2, 3)", "local function f(...) return ... end\nreturn #{ f() }, #{ f(1, 2) }, (f(3, 4))", "local function f(a, ...) return #{ ... }, a end\nreturn f(), f(1, 2, 3)",
+				// goto
+				"local r = ''\nfor i = 1, 5 do if i % 2 == 0 then goto continue end r = r .. i ::continue:: end\nreturn r", "local i = 0\n::top::\ni = i + 1\nif i < 5 then goto top end\nreturn i",
+				// protected calls and errors through frames of both kinds
+				"return pcall(function() local x = nil return x.y end)", "return pcall(function() error({ code = 1 }) end)", "return pcall(pcall, error, 'x')", "return xpcall(function() return 1 + {} end, function(m) return 'H:' .. m end)",
+				"local ok, e = pcall(function() for i = 1, 3 do if i == 2 then error('at ' .. i) end end end)\nreturn ok, e", "local n = 0\nlocal function deep() n = n + 1 return 1 + deep() end\nlocal ok = pcall(deep)\nreturn ok, n > 1000",
+				"local function loop(n) if n == 0 then return 'end' end return loop(n - 1) end\nreturn loop(200000)", "return tostring(setmetatable({}, { __tostring = function() return 'T' end }))",
+				"local t = { 3, 1, 2 }\ntable.sort(t, function(a, b) return a > b end)\nreturn t[1], t[2], t[3]", "return (('abc'):gsub('%a', function(c) return c .. '.' end))",
+				// coroutines: yields in loops, arguments, conditions, metamethods and protected calls
+				"local co = coroutine.wrap(function(a) for i = 1, 3 do a = a + coroutine.yield(a) end return 'end', a end)\nreturn co(1), co(2), co(3), co(4)",
+				"local co = coroutine.wrap(function() if coroutine.yield(1) == coroutine.yield(2) then return 'same' end return 'other' end)\nco() co(5)\nreturn co(5)",
+				"local m = setmetatable({}, { __add = function(a, b) return coroutine.yield('add') end, __index = function(t, k) return coroutine.yield(k) end, __lt = function() return coroutine.yield('lt') end })\nlocal co = coroutine.wrap(function() local x = m + 1 local y = m.key if m < m then return x, y end end)\nreturn co(), co(10), co(20), co(true)",
+				"local co = coroutine.create(function() local ok, e = pcall(function() coroutine.yield(1) error('x') end) coroutine.yield(e) return ok end)\nlocal r = {}\nwhile coroutine.status(co) ~= 'dead' do local _, v = coroutine.resume(co) r[#r + 1] = tostring(v) end\nreturn table.concat(r, ',')",
+				// names of locals at run time
+				"local x = 1\ndo local x = 2 end\nreturn dynamic.eval('x')", "for x = 1, 2 do if x == 2 then return dynamic.eval('x') end end", "local x = 1\nlocal function f() return dynamic.eval('x') end\nreturn f(), x",
+				"local function f() return debug.getinfo(1, 'nl') end\nlocal i = f()\nreturn i.name, i.namewhat, i.currentline", "local t = {}\nfunction t.m() return debug.traceback('tb') end\nlocal r = t.m()\nreturn r",
+			};
+
+			AssertSame(sources, sources.Count);
+		}
+
+		[Test]
+		public void RegisterVm_AutoYieldStopsAnywhere()
+		{
+			const string source = @"return function()
+					local r, t = {}, setmetatable({}, { __index = function(_, k) return k .. '!' end })
+					local function several(...) return ..., 'x', ... end
+					for i, v in ipairs({ 'a', 'b' }) do r[#r + 1] = v .. t[v] local a, b, c = several(i, 2) r[#r + 1] = tostring(a) .. b .. tostring(c) .. select('#', several(i)) end
+					local n = 0
+					while n < 5 do n = n + 1 if n % 2 == 0 and n > 2 or n == 1 then r[#r + 1] = n end end
+					return table.concat(r, ' ')
+				end";
+
+			for (int counter = 1; counter < 12; counter++)
+			{
+				string[] results = new string[2];
+
+				for (int k = 0; k < 2; k++)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = k == 1;
+					Coroutine co = s.CreateCoroutine(s.DoString(source)).Coroutine;
+					co.AutoYieldCounter = counter;
+					DynValue r = co.Resume();
+
+					while (co.State == CoroutineState.ForceSuspended)
+						r = co.Resume();
+
+					results[k] = r.String;
+				}
+
+				Assert.AreEqual(results[0], results[1]);
+			}
+		}
+
+		[Test]
+		public void RegisterVm_CompilesEveryConstruct()
+		{
+			Script s = new Script();
+			s.Options.RegisterVm = true;
+			var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+			DynValue f = s.DoString(@"return function(a, ...)
+				local t = { 1, x = 2, ... }
+				for k, v in pairs(t) do if k and v or a then goto done end ::done:: end
+				repeat local z = function() return a, t end until true
+				local x, y = t:m(1), #t .. 'x'
+				return select('#', ...), a
+			end");
+			Assert.IsNotNull(register.GetValue(f.Function));
+		}
+
+		[Test]
+		public void RegisterVm_KeepsNoObjectAfterTheCall()
+		{
+			// Registers keep what they held until the call from C# ends, also when C# called back in between.
+			Script s = new Script();
+			s.Options.RegisterVm = true;
+			s.DoString("function make(n) local t = { n } if n > 0 then return make(n - 1), { t } end return t end\nfunction run() local a, b = {}, { make(50) } table.sort({ 3, 1, 2 }, function(x, y) local z = { x } return x < y end) local c = { a, b } return 1 end");
+			s.Call(s.Globals["run"]);
+
+			var fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+			object processor = typeof(Script).GetField("m_MainProcessor", fields).GetValue(s);
+			object stack = processor.GetType().GetField("m_ValueStack", fields).GetValue(processor);
+			Array items = (Array)stack.GetType().GetField("Items", fields).GetValue(stack);
+
+			foreach (object item in items)
+				Assert.IsNull(item.GetType().GetField("Object").GetValue(item));
+		}
+
+		[Test]
+		public void RegisterVm_RunsFewerInstructionsPerIteration()
+		{
+			// The interrupt handler first runs after 10000 instructions: the loop has then run 10000 divided
+			// by its instructions per iteration. This loop is 2 register instructions, more on the stack VM.
+			int[] iterations = new int[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script();
+				s.Options.RegisterVm = k == 1;
+				s.Options.InterruptHandler = executed => true;
+				Assert.Throws<ScriptInterruptedException>(() => s.DoString("for i = 1, 1e9 do c = i end"));
+				iterations[k] = (int)s.Globals.Get("c").Number;
+			}
+
+			Assert.IsTrue(iterations[1] > iterations[0] * 3 / 2, string.Format("register {0}, stack {1}", iterations[1], iterations[0]));
+		}
+	}
+}

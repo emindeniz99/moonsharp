@@ -53,12 +53,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// block in memory, never in a register. errorPtr is where Processing_LoopValue reads the address of
 		// a failure, the one after the failing instruction or YIELD_SPECIAL_TRAP: every instruction that can
 		// throw writes it first, and one that pushes a value can (stack overflow).
-		private LuaValue ExecuteInstructions(ref int errorPtr)
+		private LuaValue ExecuteInstructions(int instructionPtr, ref int errorPtr)
 		{
 			// This is the main loop of the processor, has a weird control flow and needs to be as fast as possible.
 			// This sentence is just a convoluted way to say "don't complain about gotos".
 
-			int instructionPtr = errorPtr;
 			int basePointer;
 			CodeInstruction[] code;
 			ValueStack stack = m_ValueStack;
@@ -273,6 +272,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 						basePointer = StartFunction(ref i, code[instructionPtr].Ref, ref m_ExecutionStack.Peek());
 						instructionPtr = i.Next;
 						break;
+					case OpCode.RegEnter:
+						errorPtr = instructionPtr + 1; // after the BeginFn
+						RegisterStart(m_RootChunk.Registers[i.NumVal3]);
+						instructionPtr = RegisterLoop(ref errorPtr, false);
+						goto register_returned;
+					case OpCode.RegResume:
+						instructionPtr = RegisterLoop(ref errorPtr, true);
+						goto register_returned;
+					case OpCode.RegCont:
+						m_AutoYieldExecuted--; // or a coroutine that may run one instruction would never go on
+						instructionPtr = RegisterLoop(ref errorPtr, false);
+					register_returned:
+						if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
+							goto return_to_native_code;
+						goto frame_changed;
 					case OpCode.BeginFn:
 						errorPtr = instructionPtr;
 						ExecBeginFn(ref i);
@@ -779,7 +793,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (instructionPtr < 0)
 					return m_ValueStack.Pop();
 
-				LuaValue result = ExecuteInstructions(ref instructionPtr);
+				LuaValue result;
+				int address = instructionPtr;
+
+				// Register code: straight into register code, without the instruction loop around it.
+				if (address == m_RootChunk.RegisterBase + 1)
+				{
+					address = RegisterLoop(ref instructionPtr, true);
+				}
+				else if (m_RootChunk.Code[address].FusedOpCode == OpCode.RegEnter && m_Debug.ActiveDebugger == null)
+				{
+					instructionPtr = address + 2; // after the BeginFn
+					RegisterStart(m_RootChunk.Registers[m_RootChunk.Code[address].NumVal3]);
+					address = RegisterLoop(ref instructionPtr, false);
+				}
+
+				if (address < 0 && address > YIELD_SPECIAL_TRAP)
+					result = m_ValueStack.Pop();
+				else
+					result = ExecuteInstructions(address, ref instructionPtr);
 
 				if (m_RaisedError == null)
 					return result;
@@ -895,6 +927,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			DebugContext debug = m_Debug;
 			debug.Rearm(1);
 
+			if (debug.LibraryWork >= INTERRUPT_INTERVAL)
+				LibraryWork(0);
+
 			if (debug.Executed >= debug.NextInterruptCheck)
 			{
 				debug.NextInterruptCheck = debug.Executed + INTERRUPT_INTERVAL;
@@ -908,7 +943,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			AttachedDebugger attached = debug.ActiveDebugger;
 
 			if (attached != null)
-				ListenDebugger(attached, instructionPtr);
+			{
+				// Register code comes with the address after its RegCont, which is no statement (RegisterCheckpoint).
+				if (instructionPtr != m_RootChunk.RegisterBase + 5)
+					ListenDebugger(attached, instructionPtr);
+			}
 			else if (debug.AutoYielding == 0)
 				debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
 
@@ -946,12 +985,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Counts <paramref name="steps"/> steps of a memory measurement as instructions, so that an instruction limit
-		/// stops a script that causes one after the other.
+		/// stops a script that causes one after the other. The interrupt handler waits for the next look at it: it can
+		/// call Lua, and register code measures in the middle of an instruction.
 		/// </summary>
-		internal void CountInstructions(int steps)
+		internal void CountMeasurement(int steps)
 		{
 			m_Debug.Executed += steps;
-			LibraryWork(steps);
+
+			if ((m_Debug.LibraryWork += steps) >= INTERRUPT_INTERVAL)
+				m_Debug.Rearm(1);
 		}
 
 		/// <summary>
@@ -987,7 +1029,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal void CountLoadWork(int steps)
 		{
 			if (m_Debug.EntryDepth > 0)
-				CountInstructions(steps);
+			{
+				m_Debug.Executed += steps;
+				LibraryWork(steps);
+			}
 		}
 
 		/// <summary>
@@ -1042,7 +1087,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The handler runs on top of the frames of the error. When the error is a stack overflow there is
 			// no room left for it, so it gets some of its own, as in Lua (LUAI_MAXSTACK + 200 in ldo.c).
 			int valueLimit = m_ValueStack.Limit, frameLimit = m_ExecutionStack.Limit;
-			m_ValueStack.Limit = STACK_SIZE + HANDLER_VALUE_RESERVE;
+			m_ValueStack.Limit = valueLimit + HANDLER_VALUE_RESERVE;
 			m_ExecutionStack.Limit = STACK_SIZE + HANDLER_FRAME_RESERVE;
 
 			try
@@ -2761,6 +2806,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			switch (user.FusedOpCode)
 			{
 				case OpCode.StoreManyF:
+				case OpCode.RegResume:
 					return true;
 				case OpCode.Call:
 				case OpCode.ThisCall:
@@ -2835,6 +2881,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			switch (user.FusedOpCode)
 			{
+				case OpCode.RegResume:
+					// Register code: the values take the place of the function in the frame of register code.
+					for (int k = 0; k < count; k++)
+						items[function + k] = items[first + k];
+
+					stack.CropAtCount(function + count);
+					m_ExecutionStack.Peek().Results = count + 1;
+					return address;
 				case OpCode.StoreManyF:
 					for (int p = address; p < address + user.NumVal3; p++)
 						items[basePointer + code[p].Slot] = code[p].NumVal2 < count ? items[first + code[p].NumVal2] : LuaValue.Nil;
@@ -3649,6 +3703,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool IsMethodCall(int address)
 		{
+			address = StackAddress(address);
 			var code = m_RootChunk.Code;
 			return address > 0 && code[address - 1].OpCode == OpCode.Copy && code[address + 1].OpCode == OpCode.Swap;
 		}

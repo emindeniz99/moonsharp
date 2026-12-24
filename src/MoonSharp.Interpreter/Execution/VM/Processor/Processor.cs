@@ -15,6 +15,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Slots are 24-byte structs (values) and frames are structs too, so the initial arrays stay small:
 		// 64 values and 8 frames are 1.5 KB and about 0.6 KB, as much as 256 and 64 references were.
 		const int STACK_SIZE = 131072;
+		// The registers of a call are all on the value stack, as in Lua (LUAI_MAXSTACK).
+		const int REGISTER_STACK_SIZE = 1000000;
 		// What a message handler (xpcall) may use past STACK_SIZE while it handles a stack overflow.
 		const int HANDLER_VALUE_RESERVE = 256;
 		const int HANDLER_FRAME_RESERVE = 64;
@@ -55,9 +57,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 			DynValue.NewCoroutine(new Coroutine(this)); // creates an associated coroutine for the main processor
 		}
 
+		/// <summary>
+		/// The first register code has been compiled.
+		/// </summary>
+		internal void AllowRegisters()
+		{
+			m_ValueStack.Limit = REGISTER_STACK_SIZE;
+		}
+
 		private Processor(Processor parentProcessor)
 		{
-			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
+			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit);
 			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, parentProcessor.m_Script);
 			m_Debug = parentProcessor.m_Debug;
 			m_RootChunk = parentProcessor.m_RootChunk;
@@ -193,6 +203,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_Debug.EntryDepth -= 1;
 			t_NativeNesting--;
+			ClearRegisters();
 
 			if (m_Parent != null)
 			{
@@ -448,6 +459,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void Measure(MemoryMeter meter)
 		{
+			ForgetDeadRegisters();
 			meter.Add(m_ValueStack);
 			m_ExecutionStack.Measure(meter);
 

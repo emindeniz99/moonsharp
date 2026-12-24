@@ -9,13 +9,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class ForEachLoopStatement : Statement
 	{
-		RuntimeScopeBlock m_StackFrame;
-		SymbolRef[] m_Names;
+		internal RuntimeScopeBlock m_StackFrame;
+		internal SymbolRef[] m_Names;
 		IVariable[] m_NameExps;
-		Expression m_RValues;
-		Statement m_Block;
+		internal Expression m_RValues;
+		internal Statement m_Block;
+		internal int CallAddress = -1;
 		SourceRef m_RefFor, m_RefEnd;
-		bool m_Generalized;
+		internal bool m_Generalized;
 
 		public ForEachLoopStatement(ScriptLoadingContext lcontext, Token firstNameToken, Token forToken)
 			: base(lcontext)
@@ -93,6 +94,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			// calls f(s, var) - stack : iterator-tuple, iteration result
 			bc.Emit_Call(2, Processor.IteratorCallName);
+			CallAddress = bc.GetJumpPointForLastInstruction();
 
 			// perform assignment of iteration result- stack : iterator-tuple, iteration result
 			for (int i = 0; i < m_NameExps.Length; i++)
@@ -118,6 +120,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PushSourceRef(m_RefEnd);
 
 			// loop back again - stack : iterator-tuple
+			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_Leave(m_StackFrame);
 			bc.Emit_Jump(OpCode.Jump, start);
 

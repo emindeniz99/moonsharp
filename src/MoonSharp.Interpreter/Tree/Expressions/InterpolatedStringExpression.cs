@@ -11,13 +11,15 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	class InterpolatedStringExpression : Expression
 	{
 		// Texts, which are never empty, and expressions.
-		List<Expression> m_Parts;
+		internal List<Expression> m_Parts;
 		List<int> m_Lines = new List<int>(); // of each part, for the error of its __tostring
 		int m_Line;
 
 		// A call in an expression after the first one: every expression is evaluated before the first __tostring
 		// runs, as in Luau.
-		bool m_ConvertLast;
+		internal bool m_ConvertLast;
+
+		internal int[] PartAddresses; // of the ToStr of each part
 
 		private InterpolatedStringExpression(ScriptLoadingContext lcontext)
 			: base(lcontext)
@@ -67,7 +69,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return parts.Count > 0 ? parts[0] : new LiteralExpression(lcontext, DynValue.NewString(""));
 		}
 
-		static bool IsText(Expression part)
+		internal static bool IsText(Expression part)
 		{
 			LiteralExpression literal = part as LiteralExpression;
 			return literal != null && (literal.Value.Type == DataType.String || literal.Value.Type == DataType.Number);
@@ -75,12 +77,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override void Compile(ByteCode bc)
 		{
+			PartAddresses = new int[m_Parts.Count];
+
 			for (int i = 0; i < m_Parts.Count; i++)
 			{
 				m_Parts[i].CompileScalar(bc);
 
 				if (!m_ConvertLast && !IsText(m_Parts[i]))
-					EmitToStr(bc, 0, m_Lines[i]);
+					PartAddresses[i] = EmitToStr(bc, 0, m_Lines[i]);
 			}
 
 			for (int below = m_Parts.Count - 1; m_ConvertLast && below >= 0; below--)
@@ -91,16 +95,18 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					continue;
 
 				bc.Emit_Swap(0, below);
-				EmitToStr(bc, 0, m_Lines[i]);
+				PartAddresses[i] = EmitToStr(bc, 0, m_Lines[i]);
 				bc.Emit_Swap(0, below);
 			}
 
-			EmitToStr(bc, m_Parts.Count, m_Line);
+			Address = EmitToStr(bc, m_Parts.Count, m_Line);
 		}
 
-		void EmitToStr(ByteCode bc, int parts, int line)
+		int EmitToStr(ByteCode bc, int parts, int line)
 		{
-			bc.SetLuaLine(bc.Emit_ToStr(parts), line);
+			int address = bc.Emit_ToStr(parts);
+			bc.SetLuaLine(address, line);
+			return address;
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

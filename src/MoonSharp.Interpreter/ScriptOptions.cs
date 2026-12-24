@@ -32,7 +32,15 @@ namespace MoonSharp.Interpreter
 			this.InterruptHandler = defaults.InterruptHandler;
 			this.BinaryChunks = defaults.BinaryChunks;
 			this.LuauFeatures = defaults.LuauFeatures;
+			this.RegisterVm = defaults.RegisterVm;
 		}
+
+		/// <summary>
+		/// Compiles functions to register code as well, which runs scripts faster, for more code and time to load. A
+		/// function with something in it that register code does not have runs as before. Read when a chunk is loaded.
+		/// Off by default: this engine is new.
+		/// </summary>
+		public bool RegisterVm { get; set; }
 
 		/// <summary>
 		/// Gets or sets the current script-loader.

@@ -793,7 +793,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.IterPrep:
 					case OpCode.IterPrepLuau:
 						errorPtr = instructionPtr;
-						ExecIterPrep(ref i);
+						ExecIterPrep(ref i, instructionPtr);
 						break;
 					case OpCode.ToClose:
 						errorPtr = instructionPtr;
@@ -1612,7 +1612,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return i.Next;
 		}
 
-		private void ExecIterPrep(ref CodeInstruction i)
+		// instructionPtr: the address after the instruction.
+		private void ExecIterPrep(ref CodeInstruction i, int instructionPtr)
 		{
 			bool luau = i.OpCode == OpCode.IterPrepLuau;
 
@@ -1648,6 +1649,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					v = new ScriptExecutionContext(this, null, s_HostCallLocation).Call(meta, f);
 					DynValue[] results = v.Type == DataType.Tuple ? v.Tuple : new DynValue[] { v };
 					PushIteratorState(results.Length > 0 ? results[0].ToScalar() : DynValue.Nil, results.Length > 1 ? results[1] : DynValue.Nil, results.Length > 2 ? results[2] : DynValue.Nil);
+
+					// A fourth value waits to be closed under the key of the ToClose before this instruction, which
+					// looked at the values of the loop as they were written.
+					if (m_Lua55 && results.Length > 3)
+						AddPendingClose(ref m_RootChunk.Code[instructionPtr - 2], results[3].ToLuaValue());
+
 					return;
 				}
 

@@ -552,6 +552,41 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("dead|cannot resume dead coroutine|nil", script.DoString("return coroutine.status(co2) .. '|' .. select(2, coroutine.resume(co2)) .. '|' .. tostring(ran)").String);
 		}
 
+		// With Luau's syntax in a Lua 5.5 script: an attribute after a type, binary literals and the keys of a loop
+		// over a table as integers, and the fourth value of __iter closed.
+		[Test]
+		public void Lua55_LuauFormsFollowLua55()
+		{
+			Script script = Lua55();
+			script.Options.LuauFeatures = LuauFeatures.All;
+
+			DynValue r = script.DoString(@"
+				local closed = 0
+				local function mk() return setmetatable({}, { __close = function() closed += 1 end }) end
+				do local x: any <close> = mk() end
+				do local y: { n: number } <close>, z: Map<string, number> <const> = mk(), 1 end
+				local keys = ''
+				for k, v in { 10, 20, x = 1 } do keys ..= math.type(k) or k end
+				local iterable = setmetatable({}, { __iter = function(t) return next, t, nil, mk() end })
+				for k in iterable do end
+				for k in iterable do break end
+				return closed, keys, math.type(0b101), 0b101, 0b1111111111111111111111111111111111111111111111111111111111111111, math.type(1_000)");
+
+			Assert.AreEqual(4, r.Tuple[0].Integer);
+			Assert.AreEqual("integerintegerx", r.Tuple[1].String);
+			Assert.AreEqual("integer", r.Tuple[2].String);
+			Assert.AreEqual(5, r.Tuple[3].Integer);
+			Assert.AreEqual(-1, r.Tuple[4].Integer);
+			Assert.AreEqual("integer", r.Tuple[5].String);
+
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x: number <const> = 1 x = 2"));
+
+			// A Lua 5.2 script reads the same text as type arguments, and its numbers stay floats.
+			var old = new Script();
+			old.Options.LuauFeatures = LuauFeatures.All;
+			Assert.AreEqual(7, old.DoString("local x: Foo<const> = 2 return x + 0b101").Number);
+		}
+
 		// An integer lives in the bits of the value's double. Bits that are a NaN as a double, signaling ones too,
 		// have to come back unchanged from every place a value passes: a runtime that moved them through a
 		// floating-point register which quiets a NaN would change the integer.
@@ -585,8 +620,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				for (int i = 0; i < results.Length - 1; i++)
 				{
-					Assert.IsTrue(results[i].IsInteger, "result {0} of {1:X}", i, bits);
-					Assert.AreEqual(bits, results[i].Integer, "result {0} of {1:X}", i, bits);
+					Assert.IsTrue(results[i].IsInteger);
+					Assert.AreEqual(bits, results[i].Integer);
 				}
 
 				Assert.IsTrue(results[results.Length - 1].Boolean);

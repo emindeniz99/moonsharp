@@ -226,6 +226,16 @@ namespace MoonSharp.Interpreter.Tree
 			if (Skip(lcontext, TokenType.Dot))
 				CheckTokenType(lcontext, TokenType.Name);
 
+			// In a Lua 5.5 script '<const>' and '<close>' after a type are the attribute of the variable, so no
+			// type can have an argument of that name alone.
+			if (lcontext.Script.Lua55 && Is(lcontext, TokenType.Op_LessThan))
+			{
+				Token argument = lcontext.Lexer.PeekNext();
+
+				if (argument.Type == TokenType.Name && (argument.Text == "const" || argument.Text == "close"))
+					return;
+			}
+
 			if (Skip(lcontext, TokenType.Op_LessThan))
 			{
 				if (!Is(lcontext, TokenType.Op_GreaterThan))

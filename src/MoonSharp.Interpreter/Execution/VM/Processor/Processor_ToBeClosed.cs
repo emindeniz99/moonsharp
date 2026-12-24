@@ -42,6 +42,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				value = tuple[3].ToLuaValue();
 			}
 
+			AddPendingClose(ref i, value);
+		}
+
+		// i: the ToClose instruction, which has the key and the name.
+		private void AddPendingClose(ref CodeInstruction i, LuaValue value)
+		{
 			// nil and false are not closed.
 			if (!value.CastToBool())
 				return;

@@ -4236,7 +4236,10 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   integers give an integer, and a division of integers by zero is an error), and an interpolated string writes a
   float as Lua 5.5 does. `if` expressions, `continue`, type annotations and the generalized `for` are the same
   in both versions, but for one rule: `>>` is an operator of Lua 5.5, so the two `>` that close nested type
-  arguments need a space between them (`Array<Array<number> >`);
+  arguments need a space between them (`Array<Array<number> >`). `<const>` and `<close>` after the type of a
+  local are its attribute (`local f: File <close> = open()`), so no type can have `const` or `close` as its first
+  argument. A binary numeral (`0b101`) is an integer, a loop over a table gives its positions as integers, and a
+  fourth value from `__iter` is closed when the loop ends;
 - `local x <const>` and `local x <close>` are there, with `local <const> a, b` of Lua 5.5 and `coroutine.close`.
   The control variable of a `for` loop is read-only: `for i = 1, 3 do i = 5 end` is a syntax error. A generic
   `for` closes its fourth value when the loop ends, so `for l in io.lines(name) do break end` closes the file. A

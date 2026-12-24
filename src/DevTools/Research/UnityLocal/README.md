@@ -117,7 +117,7 @@ mise exec -- dotnet build -c Release -f net45 src/MoonSharp.Interpreter
 mise exec -- dotnet build -c Release $u/mono -o /tmp/uc/mono-this
 mise exec -- dotnet build -c Release $u/mono -p:MoonSharpDll=<baseline>/src/MoonSharp.Interpreter/bin/Release/net45/MoonSharp.Interpreter.dll -o /tmp/uc/mono-base
 MONO=<unity-mono prefix>/bin/mono mise exec -- $u/rounds.sh /tmp/uc/rounds 5 \
-  src/DevTools/Benchmarks/bin/Release/net8.0/Benchmarks.dll <baseline>/src/DevTools/Benchmarks/bin/Release/net8.0/Benchmarks.dll \
+  src/DevTools/Benchmarks/bin/Release/net10.0/Benchmarks.dll <baseline>/src/DevTools/Benchmarks/bin/Release/net10.0/Benchmarks.dll \
   /tmp/uc/mono-this/bench.exe /tmp/uc/mono-base/bench.exe
 ```
 

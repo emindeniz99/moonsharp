@@ -118,6 +118,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Changed
 
+- The hosting worker, the command lines and the CoreCLR component for Java need the .NET 10 runtime instead of .NET 8, which gets
+  no security fixes any more. The library itself is unchanged.
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of

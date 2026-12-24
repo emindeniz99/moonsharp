@@ -21,7 +21,7 @@ the same build. An A/A comparison (`Benchmarks ab` of master against itself,
 
 ```sh
 dotnet build -c Release src/TestRunners/DotNetCoreTestRunner/DotNetCoreTestRunner.csproj
-cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net8.0 && dotnet DotNetCoreTestRunner.dll /unit
+cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net10.0 && dotnet DotNetCoreTestRunner.dll /unit
 ```
 
 669 run, 669 passed, 2 skipped (`TestMore_308_io`, `TestMore_309_os`, skipped by

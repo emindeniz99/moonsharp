@@ -4,7 +4,7 @@
       A made-up game that runs for hours in minutes: README.md. net45 is for Mono.
     -->
     <PropertyGroup>
-        <TargetFrameworks>net8.0;net45</TargetFrameworks>
+        <TargetFrameworks>net10.0;net45</TargetFrameworks>
         <OutputType>Exe</OutputType>
         <LangVersion>9.0</LangVersion>
         <Optimize>true</Optimize>

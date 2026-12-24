@@ -238,6 +238,10 @@ namespace MoonSharp.Interpreter.Platforms
 		public override void OS_FileMove(string src, string dst)
 		{
 #if (!UNITY_5) || UNITY_STANDALONE
+			// C's rename replaces the file that is there; File.Move fails.
+			if (src != dst && File.Exists(dst))
+				File.Replace(src, dst, null);
+			else
 				File.Move(src, dst);
 #endif
 		}

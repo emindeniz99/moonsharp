@@ -289,6 +289,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `normalized`) is an error; it ended the process.
 - Files: a line ends at `"\n"` only and `"*L"` adds none, binary files are read byte for byte, append mode always
   writes at the end, a read and a write continue where the other ended, and `io.tmpfile` can be read.
+- `os.rename` replaces a file that exists, `os.execute` returns true for a command that worked, and `os.exit`
+  takes a boolean, as in Lua 5.2.
 - `debug.debug` ends at the end of its input and with `cont`, as in Lua; without a console it never ended.
 - The `moonsharp` command line tool reports errors with exit code 1 and without a .NET stack trace.
 - `__len` and `__unm` get their operand twice, as in Lua 5.2.

@@ -1,6 +1,8 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using MoonSharp.Interpreter.Platforms;
@@ -486,6 +488,58 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("text", r.Tuple[0].String);
 			Assert.IsFalse(r.Tuple[1].Boolean);
 			StringAssert.EndsWith("Bad file descriptor", r.Tuple[2].String);
+		}
+
+		// Writing a new file and renaming it over the old one is how a script saves safely. The rename failed.
+		[Test]
+		public void OsRename_ReplacesAFile_AndFailuresHaveLuasResults()
+		{
+			DynValue r = InTempDirectory(@"
+				local function put(name, s) local f = io.open(dir .. name, 'w') f:write(s) f:close() end
+				put('save', 'old') put('save.new', 'new')
+				local ok = os.rename(dir .. 'save.new', dir .. 'save')
+				local f = io.open(dir .. 'save') local s = f:read('*a') f:close()
+				local function failed(ok, message, number) return tostring(ok) .. ' ' .. message:gsub('^.*:', '') .. ' ' .. number end
+				return tostring(ok) .. ' ' .. s .. ' ' .. tostring(io.open(dir .. 'save.new')) .. ' ' .. tostring(os.rename(dir .. 'save', dir .. 'save'))
+					.. '; ' .. failed(os.rename(dir .. 'none', dir .. 'x')) .. '; ' .. failed(os.remove(dir .. 'none')) .. '; ' .. tostring(os.remove(dir .. 'save'))");
+
+			Assert.AreEqual("true new nil true; nil  No such file or directory 2; nil  No such file or directory 2; true", r.String);
+		}
+
+		private class ShellPlatform : StandardPlatformAccessor
+		{
+			public readonly List<int> Exits = new List<int>();
+
+			public override int OS_Execute(string cmdline)
+			{
+				return cmdline.Length;
+			}
+
+			public override void OS_ExitFast(int exitCode)
+			{
+				Exits.Add(exitCode);
+				throw new ScriptRuntimeException("exit");
+			}
+		}
+
+		// os.execute gave nil for a command that worked, and os.exit did not take a boolean.
+		[Test]
+		public void OsExecuteAndExit_FollowLua52()
+		{
+			var platform = new ShellPlatform();
+
+			WithPlatform(platform, () =>
+			{
+				DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+					local function show(...) local t = { ... } for i = 1, 3 do t[i] = tostring(t[i]) end return table.concat(t, ' ') end
+					for _, code in ipairs { true, false, 3 } do pcall(os.exit, code) end
+					pcall(os.exit)
+					return show(os.execute('')) .. '; ' .. show(os.execute('12'))");
+
+				Assert.AreEqual("true exit 0; nil exit 2", r.String);
+			});
+
+			Assert.AreEqual("0 1 3 0", string.Join(" ", platform.Exits.Select(e => e.ToString()).ToArray()));
 		}
 	}
 }

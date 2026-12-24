@@ -312,7 +312,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		// The errno values for the texts above (the same on Linux, macOS and Windows), and EIO for the rest.
-		static int IoErrorNumber(Exception ex)
+		internal static int IoErrorNumber(Exception ex)
 		{
 			// An empty or malformed name is a name no file has.
 			if (ex is FileNotFoundException || ex is DirectoryNotFoundException || ex is ArgumentException)

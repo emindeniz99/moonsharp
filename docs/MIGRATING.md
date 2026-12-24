@@ -3172,6 +3172,18 @@ In text mode `"\r\n"` still reads as a line end on every platform. Lua does that
 **Affected:** scripts that read files whose lines end in `"\r"` alone, and scripts that rely on the added line end of
 `"*L"`. A host with its own `IPlatformAccessor` keeps the append mode of the stream it returns.
 
+## `os.rename`, `os.remove`, `os.execute` and `os.exit` follow Lua 5.2
+
+| | Before | After |
+|---|---|---|
+| `os.rename(old, new)` when `new` exists | nil and a message | replaces the file, as Lua does on Linux and macOS |
+| A missing file in `os.rename` and `os.remove` | `"x: No such file or directory."`, -1 | `"x: No such file or directory"`, 2 |
+| `os.execute(command)` with exit code 0 | nil, `"exit"`, 0 | true, `"exit"`, 0 |
+| `os.exit(true)`, `os.exit(false)` | error | exit codes 0 and 1 |
+
+**Affected:** scripts that rely on `os.rename` to refuse a file that exists, and scripts that test the first result of
+`os.execute`: it was nil always.
+
 ## JSON hosts: stricter input, UTF-8 and lost workers
 
 These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).

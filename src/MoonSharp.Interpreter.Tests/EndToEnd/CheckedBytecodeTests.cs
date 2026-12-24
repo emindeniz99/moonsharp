@@ -240,6 +240,82 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains(expected, message);
 		}
 
+		// What a host sees of a changed dump that its own script loads into a table of its own, with a local of the
+		// host's function beside it: "refused: <message>", or "ran" and what the dump got hold of.
+		static string InASandbox(byte[] dump, string then = "return f()")
+		{
+			Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			script.Globals["dump"] = DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(dump));
+
+			return script.DoString(@"
+				local secret = 'S3CRET'
+				local env = {}
+				local f, e = load(dump, 'd', 'b', env)
+				if not f then return 'refused: ' .. e end
+
+				local function found(...)
+					for i = 1, select('#', ...) do
+						local v = select(i, ...)
+						if v == secret then return 'ran: it has a local of the host' end
+						if v == _G then return 'ran: it has the globals of the host' end
+					end
+					return 'ran'
+				end
+
+				local function deep(g)
+					local s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12 = secret, secret, secret, secret, secret, secret, secret, secret, secret, secret, secret, secret
+					return found(g())
+				end
+
+				" + then).String;
+		}
+
+		// The reason for the check, first: one changed byte, the place of a local. Without the check the dump below wrote
+		// into the frame of the host's function that loaded it (2 places down, the local 'found' was a number
+		// afterwards; 10 places down, its _ENV), and a read in place of the store gave it "a local of the host" at 8
+		// and "the globals of the host" at 10. From 12 down it was an IndexOutOfRangeException.
+		[Test]
+		public void Checked_OneChangedByteDoesNotLeaveTheSandbox()
+		{
+			for (int below = 1; below <= 16; below++)
+			{
+				Dump store = new Dump("local a = 1 return a");
+				store.Symbols[store.SymbolNamed("a")].Index = -below;
+				StringAssert.StartsWith("refused: bad binary format (", InASandbox(store.Write(), "return found(f())"), "a store " + below + " places below the frame");
+
+				Dump read = new Dump("local a = 1 return a");
+				read.First("Local").Symbol = read.AddSymbol(SymbolRefType.Local, -below, "a");
+				StringAssert.StartsWith("refused: bad binary format (", InASandbox(read.Write(), "return found(f())"), "a read " + below + " places below the frame");
+			}
+
+			// The type of symbol that names the globals of the script: the debugger reads it, the instructions do not,
+			// and a dump got nothing by it. No dump has one.
+			for (int symbol = 0; symbol < new Dump("local a = 1 return a, b").Symbols.Count; symbol++)
+			{
+				Dump dump = new Dump("local a = 1 return a, b");
+				dump.Symbols[symbol].Type = (byte)SymbolRefType.DefaultEnv;
+				StringAssert.StartsWith("refused: bad binary format (", InASandbox(dump.Write(), "return found(f())"), "symbol " + symbol);
+			}
+		}
+
+		// The second: '...' names a part of the stack. A closure that keeps it after its function has returned reads
+		// what lies there later. Without the check the host's function below got "a local of the host" back from the
+		// closure; with one argument more, its own locals had changed ("attempt to call upvalue 'found' (a string value)").
+		[Test]
+		public void Checked_VarArgsDoNotOutliveTheirFunction()
+		{
+			foreach (string arguments in new[] { "1, 2, 3", "1, 2, 3, 4" })
+			{
+				Dump dump = new Dump("local function mk(a, ...) return function() return a end end g = mk(" + arguments + ")");
+				Ins inner = dump.Code.FindAll(i => i.Op == Dump.Op("Closure"))[1];
+				Assert.AreEqual("a", dump.Symbols[inner.Symbols[0]].Name);
+				inner.Symbols[0] = dump.SymbolNamed("...");
+
+				StringAssert.StartsWith("refused: bad binary format (", InASandbox(dump.Write(),
+					"f() local function d2(g, ...) local a, b, c, d = secret, secret, secret, secret return found(g()) end return d2(env.g, 1, 2, 3)"));
+			}
+		}
+
 		[Test]
 		public void Checked_JumpsStayInTheirFunction()
 		{

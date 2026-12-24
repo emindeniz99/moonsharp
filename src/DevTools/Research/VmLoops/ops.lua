@@ -78,6 +78,7 @@ case("str_eq", 50000, function(n) local a,b=("ab"):rep(3),("aba"):rep(2) local c
 case("str_len", 50000, function(n) local a="hello" local s=0 for i=1,n do s=s+#a end return s end)
 case("str_sub", 50000, function(n) local a="hello world" local s for i=1,n do s=a:sub(2,5) end return s end)
 case("str_byte_char", 30000, function(n) local a="hello" local s for i=1,n do s=string.char(a:byte(2)) end return s end)
+case("str_byte4", 30000, function(n) local a="hello" local s=0 for i=1,n do local w,x,y,z=a:byte(1,4) s=s+z end return s end)
 case("str_upper", 30000, function(n) local a="hello" local s for i=1,n do s=a:upper() end return s end)
 case("str_find_plain", 30000, function(n) local a="hello world foo" local s for i=1,n do s=a:find("foo",1,true) end return s end)
 case("str_find_pat", 30000, function(n) local a="hello world 42" local s for i=1,n do s=a:find("%d+") end return s end)

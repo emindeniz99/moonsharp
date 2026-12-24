@@ -300,6 +300,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AllocationBudget_ArgumentsOfStringFunctions()
+		{
+			// Only the new string: no DynValue (40 bytes) for each argument, no array and tuple for the results of byte.
+			AssertLuaBudget("upper", "local upper = string.upper\nreturn function(n) for i = 1, n do local s = upper('hello') end return n end", 32);
+			AssertLuaBudget("lower", "local lower = string.lower\nreturn function(n) for i = 1, n do local s = lower('HELLO') end return n end", 32);
+			AssertLuaBudget("bytes", "local byte = string.byte\nreturn function(n) local s = 0 for i = 1, n do local a, b, c = byte('hello', 1, 3) s = s + c end return s end", 32);
+		}
+
+		[Test]
 		public void AllocationBudget_VarArgs()
 		{
 			// '...' stays where the caller put it: returned (an array, a tuple and a DynValue for each number before) and

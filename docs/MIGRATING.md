@@ -3100,6 +3100,16 @@ With the option, these have no position now, as in Lua 5.2. Without it nothing c
 
 **After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
 
+## A call through a `__call` that is no function blames the value the script calls
+
+**Before:** after `a = setmetatable({}, {__call = 5})`, `a()` failed with "attempt to call a number value". With
+`UseLuaErrorLocations` the message had no position.
+
+**After:** "attempt to call local 'a' (a table value)" at the call, as in Lua 5.2. A `__call` that is a table with a
+`__call` function of its own still works.
+
+**Affected:** scripts that match on the text.
+
 ## A debugger hears of C# exceptions
 
 **Before:** an exception of a C# function that is not a `ScriptRuntimeException` passed an attached debugger by.

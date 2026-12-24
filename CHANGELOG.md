@@ -288,6 +288,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
 - A wrong argument of `require` is reported at the call of `require`, not inside it.
 - The VS Code debugger stops where a C# function throws an exception that is not a script error.
+- A call through a `__call` that is no function names the value the script calls, at the call, as in Lua 5.2.
 
 ### Removed
 

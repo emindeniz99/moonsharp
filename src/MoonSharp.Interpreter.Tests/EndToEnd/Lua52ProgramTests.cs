@@ -203,6 +203,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(pcall(function() a() end)) put(pcall(b)) put((pcall(function() return b(1) + 1 end)))", true);
 		}
 
+		// The error was about the __call value, "attempt to call a number value", and had no position.
+		[Test]
+		public void Call_OfATableWhoseCallMetamethodIsNoFunction_NamesTheTable()
+		{
+			Check("false t:11: attempt to call upvalue 'a' (a table value)|false t:12: attempt to call field 'x' (a table value)"
+				+ "|false t:13: attempt to call method 'x' (a table value)|false attempt to call a table value", @"
+				local a, b = setmetatable({}, { __call = 5 }), setmetatable({}, { __call = {} }) local t = { x = b }
+				put(pcall(function() a() end))
+				put(pcall(function() return t.x(1, 2) end))
+				put(pcall(function() return (t:x(a)) end))
+				put(pcall(b))", true);
+		}
+
 		// The library's calls of a value with __call looped forever or raised a NullReferenceException.
 		[Test]
 		public void LibraryCall_OfAValueWithCallMetamethod()

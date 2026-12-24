@@ -311,6 +311,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(9, r.Tuple[5].Number);
 		}
 
+		// Lua's file functions take the file first, so f.read(f) is f:read(), also for another file than f.
+		[Test]
+		public void FileFunctions_TakeTheFileAsTheFirstArgument()
+		{
+			DynValue r = InTempDirectory(@"
+				local f, g = io.open(dir .. 'f', 'w+'), io.open(dir .. 'g', 'w+')
+				local out = {}
+				local function put(...) out[#out + 1] = table.concat({ ... }, ' ') end
+				f.write(f, 'one\ntwo\n')
+				f.write(g, 'x', 1)
+				put(tostring(f.flush(f)), tostring(f.setvbuf(g, 'no')), f.seek(f, 'set'), f.seek(g, 'set', 1), f.seek(g))
+				put(f.read(f), f.read(g, '*a'), f.lines(f)())
+				put(f:seek('set'), f:read('*l', 2), f:seek('cur'), f:seek())
+				put(tostring(pcall(f.write, f, g)), tostring(pcall(f.write, f, f)), tostring(pcall(f.read, f, g)))
+				put(tostring(pcall(function() f:write(g) end)), tostring(pcall(function() f:read(g) end)), tostring(pcall(io.read, g)))
+				f.close(g)
+				put(io.type(f), io.type(g))
+				f.close(f)
+				put(io.type(f), type(f.read), select(2, pcall(f.read, f)):match('attempt.*'))
+				return table.concat(out, '; ')");
+
+			Assert.AreEqual("true true 0 1 1; one 1 two; 0 one 6 6; false false false; false false false; file closed file; "
+				+ "closed file function attempt to use a closed file", r.String);
+		}
+
+		// The count of a read is the most it returns. A buffer of that size was an OutOfMemoryException.
+		[Test]
+		public void Read_ACountLargerThanTheFile()
+		{
+			DynValue r = InTempDirectory(@"
+				local f = io.open(dir .. 'f', 'w') f:write(('0123456789'):rep(1000)) f:close()
+				f = io.open(dir .. 'f')
+				local a, b, c = #f:read(5000), f:read(2^31 - 1), f:read(1)
+				f:close()
+				return a .. ' ' .. #b .. ' ' .. b:sub(1, 3) .. ' ' .. tostring(c)");
+
+			Assert.AreEqual("5000 5000 012 nil", r.String);
+		}
+
 		// io.lines and file:lines read as they go and return a function, as in Lua 5.2. They read the whole file
 		// into a list first, and the exhausted iterator threw NotSupportedException; file:lines('*a'), whose
 		// result never ends, filled the memory.

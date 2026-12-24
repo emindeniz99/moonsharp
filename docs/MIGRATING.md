@@ -2717,3 +2717,13 @@ was true, and a long string `[[...]]` that begins with a soft hyphen and a newli
 **After:** character by character, on every device.
 
 **Affected:** scripts that relied on it, for example to find "e" followed by an accent with "é".
+
+## File functions take the file as the first argument
+
+**Before:** `f.read(f)`, `f.write(f, "x")`, `f.lines(f)`, `f.seek(f)` and `f.setvbuf(f, "no")` failed, and
+`f.close(g)` closed `f`.
+
+**After:** as in Lua, a file in front of the other arguments is the one they use. `f.read()` without it still reads
+from `f`.
+
+**Affected:** nobody whose scripts ran, apart from a `f.close(g)` that was meant to close `f`.

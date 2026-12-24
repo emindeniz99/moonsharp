@@ -121,6 +121,11 @@ namespace MoonSharp.Interpreter
 		public bool IsMethodCall { get; private set; }
 
 		/// <summary>
+		/// Whether <see cref="SkipMethodCall"/> took the object before the ':' out of these arguments.
+		/// </summary>
+		internal bool SkippedSelf { get; private set; }
+
+		/// <summary>
 		/// Whether the script wrote <c>obj:f(...)</c>, whatever <see cref="ScriptOptions.ColonOperatorClrCallbackBehaviour"/>
 		/// makes of it.
 		/// </summary>
@@ -391,13 +396,13 @@ namespace MoonSharp.Interpreter
 				for (int i = 0; i < values.Length; i++)
 					values[i] = RawGet(i + skip, false);
 
-				return new CallbackArguments(values, false);
+				return new CallbackArguments(values, false) { SkippedSelf = this.IsMethodCall };
 			}
 
 			if (this.IsMethodCall)
 			{
 				Slice<DynValue> slice = new Slice<DynValue>(m_Args, 1, m_Args.Count - 1, false);
-				return new CallbackArguments(slice, false);
+				return new CallbackArguments(slice, false) { SkippedSelf = true };
 			}
 			else return this;
 		}

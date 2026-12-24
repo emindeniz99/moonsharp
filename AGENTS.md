@@ -12,7 +12,7 @@ file adds what an agent needs on top of it.
 |---|---|
 | Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and VM), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
@@ -23,6 +23,7 @@ file adds what an agent needs on top of it.
 | Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([README](README.md#lua-files-as-assets)) |
 | Benchmarks and other developer tools | `src/DevTools` ([Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |
 | Size tracking | `tools/size` (ROADMAP, "Size tracking") |
+| Tests and speed of two commits on ARM64 machines (or on any other) | `tools/arm64` ([README](tools/arm64/README.md)) |
 | Standing controls: planted faults that a test must notice | `tools/controls` ([README](tools/controls/README.md)) |
 | Plans, decisions, open work, "Needs the owner" | [docs/ROADMAP.md](docs/ROADMAP.md) |
 | Every change a script or host can observe | [docs/MIGRATING.md](docs/MIGRATING.md) |
@@ -240,6 +241,7 @@ tools/upm/check-package.sh .upm-staging/org.moonsharp.moonsharp
 tools/upm/check-package.sh .upm-staging/org.moonsharp.debugger.vscode
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck -p:UnitySources=true   # compiled as Unity does
+dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly                  # the tests too
 ```
 
 **Unity 7 on .NET 10** (changes to static fields, registries, threads or number conversions in the interpreter
@@ -275,6 +277,13 @@ member that generated code calls):
 
 ```sh
 dotnet run -c Release --project src/TestRunners/GeneratorCheck
+```
+
+**NuGet package with the source generator** (changes to the packing in `MoonSharp.Interpreter.csproj`, `nuget.targets` or the
+generator's project), with every .NET SDK on the machine; needs clang:
+
+```sh
+tools/sourcegen/check-nuget.sh
 ```
 
 **Standing controls** (when you rewrite a test, move a check or add a fast path around one): plants known faults in a
@@ -339,6 +348,7 @@ change locally and say what only CI can prove.
 | `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (Mono and .NET runners in the `Dockerfile` image), `nativeaot-unit`, `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` |
 | `hosting.yml` | push to `master`, pull requests | The corpus on .NET (three modes and invariant globalization), both browser builds in three browsers, Java (worker, CoreCLR, NativeAOT), browser load budget (report only) |
 | `luacats.yml` | push to `master`, pull requests | LuaCATS sample definitions up to date and accepted by lua-language-server |
+| `arm64.yml` | manual | On ARM64 Linux and Apple silicon: the unit suite (.NET, NativeAOT, Mono) and the corpus, or the speed of two commits ([tools/arm64](tools/arm64/README.md)) |
 | `unity.yml` | manual (push to `master` once the Unity secrets exist) | Unity editor and IL2CPP player matrix; skipped without the Unity secrets |
 | `upm-release.yml` | `v*` tags | NuGet and UPM branch publishing; tags are the owner's |
 

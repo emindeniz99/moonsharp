@@ -37,6 +37,8 @@ cd src/DevTools/Research/ClrCalls
 ../UnityLocal/unity-il2cpp.sh DATA $WORK/il $WORK/main.cs time $PWD/calls.lua Generated "" 5 1
 ```
 
+[tools/arm64/speed.py](../../../../tools/arm64/README.md) compares the time of two commits in one command, as NativeAOT code and on Mono.
+
 `count.sh` needs gcc, valgrind and its headers. Use it for Mono. Under valgrind the JIT of .NET 8.0.33 starts the
 optimized code of a method, fails at a call instruction and falls back to `MinOpts`: 565 of 997 methods here
 (`DOTNET_JitStdOutFile=<file> DOTNET_JitDisasmSummary=1` lists them). An `Action()` counted 3,509 instructions that way and

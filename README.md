@@ -246,8 +246,9 @@ dotnet nuget add source ../packages -n local
 dotnet add package MoonSharp --version 3.0.0-local
 ```
 
-Give the version another number each time you pack: NuGet keeps the first package of a version. The package does not
-have the [source generator](docs/source-generator.md), which needs the source.
+Give the version another number each time you pack: NuGet keeps the first package of a version. The package brings the
+[source generator](docs/source-generator.md#in-the-nuget-package): mark a type with `[MoonSharpUserData]` and call
+`MoonSharp.Generated.GeneratedUserData.RegisterAll()`.
 
 ## What you get
 
@@ -296,6 +297,12 @@ from the distribution. [docs/hosting.md](docs/hosting.md) covers the browser and
 Java hosts. [docs/luacats.md](docs/luacats.md) generates LuaCATS definitions of a
 host's C# API for lua-language-server, and [docs/registration.md](docs/registration.md)
 shows how a host exposes only the types it lists.
+
+## Questions and bugs
+
+What changed against the original is in [CHANGELOG.md](CHANGELOG.md), in full in [docs/MIGRATING.md](docs/MIGRATING.md). A bug of
+this fork belongs into [its issues](https://github.com/emindeniz99/moonsharp/issues), with a script that shows it, not to the
+original project. A security problem: [SECURITY.md](SECURITY.md).
 
 ## For contributors and agents
 

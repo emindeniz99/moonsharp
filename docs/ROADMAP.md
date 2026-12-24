@@ -192,11 +192,13 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 | branch `perf/generated-members` | Properties and fields of the source generator's descriptors, and results that are enums, tables or objects, need no `DynValue` ([research/2026-12-24-clr-calls.md](research/2026-12-24-clr-calls.md#second-part-generated-members-and-il2cpp)). On Unity 6000's IL2CPP a generated call, read or store with numbers, strings, booleans and enums allocates nothing; 85 loops take 0.83 of the time with generated code and 0.87 with reflection, an object as a result half. Error MSUD004 when the generator is newer than the library; `src/TestRunners/GeneratorCheck` tests both directions. `MoonSharp.Interpreter.dll` 579,072 to 580,096 bytes. |
 | branch `test/soak` | [Soak](../src/DevTools/Soak/README.md), a made-up game for 1,000,000 frames on .NET and Mono, with the memory after full collections ([research/2026-12-24-soak.md](research/2026-12-24-soak.md)): flat on .NET; on Mono the table behind event handlers grew (`fix/event-table`). |
 | branch `fix/event-table` | Event handlers of scripts leave nothing behind. Their `ConditionalWeakTable` grew on Mono (1.4 million slots, 9 ms for a small collection) and on IL2CPP, where 3,000,000 frames did not reach its limit; now the delegate on the event holds the handlers ([research/2026-12-24-soak.md](research/2026-12-24-soak.md)). The soak runs in CI on Mono too. |
+| branch `feat/generator-in-nuget` | The NuGet package brings the source generator, for the project that references it and not for those above it ([source-generator.md](source-generator.md#in-the-nuget-package)); `tools/sourcegen/check-nuget.sh` tests it with .NET SDK 8 and 10 and NativeAOT |
 
 ## In progress
 
 | Work | Where |
 |---|---|
+| ARM64: the tests and the speed on real processors, a Linux server and Apple silicon | branch `ci/arm64`: `arm64.yml` (by hand) and [tools/arm64](../tools/arm64/README.md); no run yet |
 | Measured comparison with Lua-CSharp on the same workloads | report pending |
 | Comparison of other engines (Lua-CSharp, Luau, Jint, xLua, xlua-ng, WattleScript, UniLua and others) and a profile of MoonSharp | to be published under `docs/research/` |
 | The register VM prototype measured in a Unity IL2CPP player, for speed and size (decision 2026-10-29) | branches `ci/unity-il2cpp-bench` (benchmark mode of the test bed, `unity.yml` inputs `bench` and `bench_baseline`) and `spike/register-vm-unity` (the prototype with those merged in); waits for the Unity secrets, see "Needs the owner" and [register-vm-spike.md](research/register-vm-spike.md#how-to-measure-on-il2cpp) |
@@ -342,7 +344,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - Hosting limits follow-ups ([hosting.md](hosting.md), "Limits"):
   - a lookup through a chain of `__index` tables counts a long string key once, and hashes it in every table of the chain (up to 100);
   - `rawget` and `rawset` cost 1.2% more instructions since they count their key (`fix/limits-2`): the check is two comparisons, the rest is unexplained;
-  - from `fix/host-hardening` ([research/2026-12-24-host-attack.md](research/2026-12-24-host-attack.md), "Not fixed"): a context that does not exist is made on first use without limits, so a request after `dispose` or with a wrong name runs unlimited on the worker and in `InProcessMoonSharp` (the native library refuses it; changing it changes the contract: a decision); time in a function of the host is seen only at the next check (3 s under a 300 ms limit with a host function that sleeps); a script can replace the `require` that the host's later `load` uses; `chunk` and `line` of an error are read from the message, which a script writes;
+  - from `fix/host-hardening-2` ([research/2026-12-24-host-attack.md](research/2026-12-24-host-attack.md), "Not fixed"): time in a function of the host is seen only at the next check (3 s under a 300 ms limit with a host function that waits; hosting.md says so); the hosts load modules with their own `require`, but through the `package` table, which is the script's, so `package.preload.m = f`, a function in `package.searchers` or a new global `__require_clr_impl` still decide what a later `load` of the same context gets, and `package = nil` stops it: one context for one stranger, or a `load` that does not go through `package` (a decision: it changes what `require` between modules sees);
   - steps inside library calls are not instructions, so an instruction limit alone does not stop one long `gsub` or `sort` (a time limit does since `fix/vm-correctness`, and what goes over a long string or table counts since `fix/hostile-scripts`);
   - cancelling a running call from another thread (for example a Java `Future.cancel` reaching the context), on top of the time limit;
   - in-process builds for macOS and Windows, which the default would need.
@@ -430,6 +432,9 @@ what is left and what "done" means.
 
 ## Needs the owner
 
+What a first release needs is on a page of its own, with the steps: [release-readiness.md](release-readiness.md).
+
+
 - Unity account secrets for `.github/workflows/unity.yml`. Checklist:
   1. On the Unity account (a Personal licence is enough), turn on two-factor sign-in with an authenticator app, not email. Keep the setup key (the base32 text behind the QR code); that is `UNITY_TOTP_KEY`, not a six-digit code.
   2. Add repository secrets `UNITY_EMAIL`, `UNITY_PASSWORD` and `UNITY_TOTP_KEY` (Settings, Secrets and variables, Actions).
@@ -443,7 +448,7 @@ what is left and what "done" means.
   4. The job is expected to be red in the test steps: on the spike, `ProcessorLoop_DebuggerAttachedMidRunStopsAtTheNextInstruction` fails on .NET too (a known gap of the prototype, [register-vm-spike.md](research/register-vm-spike.md#correctness)). The benchmark and size steps run anyway; they fail only on a wrong check value or a missing result.
   5. Record the numbers in [register-vm-spike.md](research/register-vm-spike.md#how-to-measure-on-il2cpp) and decide.
 - The phone test on an iPhone and an Android phone: [PHONE.md](../src/Unity/PhoneTest/PHONE.md), four commands on a Mac; the first, `phone.py doctor`, says what is missing. Nobody has run it on a Mac or a phone yet; here the app passes on .NET and Mono with a stub of Unity.
-- How Unity users get the package after a release: from 6.7 on Unity blocks a tarball without a signature by default. Signing needs a Unity organization; a git URL on an `upm/...` branch, which `upm-release.yml` makes for a tag, is not in the list of what Unity checks. Until then the README copies the folder into `Packages` ([research/2026-12-24-first-phone-build.md](research/2026-12-24-first-phone-build.md)).
+- How Unity users get the package after a release: from 6.7 on Unity blocks by default every tarball and registry package that is not signed by Unity, the Asset Store or the user's own organization, so a signature of ours would not help. A git URL on an `upm/...` branch, which `upm-release.yml` makes for a tag, and a folder in `Packages` are not in the list of what Unity checks ([research/2026-12-24-first-phone-build.md](research/2026-12-24-first-phone-build.md)).
 - Unity 7: one session in a Unity 7 editor with the package, for the list "What only an editor can show" in [unity7.md](unity7.md). And two choices left open there: should the package dispose debug servers by itself when a play session starts or code unloads (today the game must), and should `UserData` get a public call that forgets the types of an assembly, for hosts that unload code in another way than a collectible `AssemblyLoadContext`?
 - The questions at the end of [research/2026-12-24-independent-review.md](research/2026-12-24-independent-review.md): binary chunks from scripts off by default, a safe preset or a safe default for `new Script()`, what to delete (remote debugger, dead folders, Hardwire), and the package ids and version.
 - Table memory after `perf/table-layout`: tables of fractional numbers, strings and tables are 30% smaller, tables of small integers up to 1.9x larger (a 16-item integer array 295 to 551 bytes). Accept, or try 16-byte slots (follow-up under "Later")?

@@ -453,6 +453,57 @@ namespace MoonSharp.Interpreter
 			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
 		}
 
+		// Set while CheckChunk runs: a load takes back what it added.
+		bool m_CheckOnly;
+
+		/// <summary>
+		/// Compiles a chunk as <see cref="LoadString(string, Table, string)"/> does, and keeps nothing of it: the
+		/// source, the code and what they count of <see cref="MemoryLimit"/> are taken back, as for a chunk that does
+		/// not compile. For a host that checks scripts before it stores them: a <see cref="Script"/> keeps every chunk
+		/// that it loads. Throws what LoadString throws.
+		/// </summary>
+		public void CheckString(string code, string codeFriendlyName = null)
+		{
+			m_CheckOnly = true;
+
+			try
+			{
+				LoadString(code, null, codeFriendlyName);
+			}
+			finally
+			{
+				m_CheckOnly = false;
+			}
+		}
+
+		/// <summary>
+		/// <see cref="CheckString"/> for what <see cref="LoadStream(Stream, Table, string)"/> loads, a dump too.
+		/// </summary>
+		public void CheckStream(Stream stream, string codeFriendlyName = null)
+		{
+			m_CheckOnly = true;
+
+			try
+			{
+				LoadStream(stream, null, codeFriendlyName);
+			}
+			finally
+			{
+				m_CheckOnly = false;
+			}
+		}
+
+		// The end of a load under m_CheckOnly: nothing has a reference to the code, which is the last that was added.
+		bool TakeBack(SourceCode source, int address)
+		{
+			if (!m_CheckOnly)
+				return false;
+
+			m_ByteCode.EndLoad(address, false);
+			DropSource(source);
+			return true;
+		}
+
 		/// <summary>
 		/// <see cref="LoadString(string, Table, string)"/> with load's mode argument: null for any chunk, else a
 		/// string with a 'b' to accept a dumped chunk and a 't' to accept source text.
@@ -499,6 +550,9 @@ namespace MoonSharp.Interpreter
 					DropSource(source);
 			}
 
+			if (TakeBack(source, address))
+				return null;
+
 			SignalSourceCodeChange(source);
 			SignalByteCodeChange();
 
@@ -534,6 +588,15 @@ namespace MoonSharp.Interpreter
 		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode)
 		{
 			this.CheckScriptOwnership(globalTable);
+
+			// To see whether it is a dump, the first bytes are read twice.
+			if (!stream.CanSeek)
+			{
+				MemoryStream copy = new MemoryStream();
+				stream.CopyTo(copy);
+				copy.Position = 0;
+				stream = copy;
+			}
 
 			Stream codeStream = new UndisposableStream(stream);
 
@@ -577,6 +640,9 @@ namespace MoonSharp.Interpreter
 					if (!loaded)
 						DropSource(source);
 				}
+
+				if (TakeBack(source, address))
+					return null;
 
 				// The places that can have a breakpoint. For source code, the compiler registers them.
 				for (int i = address; i < m_ByteCode.Count; i++)

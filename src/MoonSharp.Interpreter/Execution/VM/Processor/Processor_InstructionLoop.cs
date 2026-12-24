@@ -944,6 +944,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptInterruptedException(executed);
 		}
 
+		internal void AddLibraryWork(int units)
+		{
+			m_Debug.LibraryWork += units;
+		}
+
 		/// <summary>
 		/// Counts <paramref name="steps"/> steps of a memory measurement as instructions, so that an instruction limit
 		/// stops a script that causes one after the other.
@@ -2063,6 +2068,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					CountNativeCall(ref frame);
 
 				ScriptExecutionContext ctx = CallContext(depth, callback, sref);
+				int top = m_ValueStack.Count;
 				var ret = args == null
 					? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, m_ValueStack.Count - argsCount, argsCount, thisCall)
 					: callback.InvokeFromProcessor(ctx, args, thisCall);
@@ -2078,6 +2084,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				bool inContext = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext);
 				LuaValue result = inContext ? ctx.TakeResult() : LuaValue.Nil;
+
+				// Several results begin where the arguments end. Anything else above the arguments is what a callback
+				// reserved with Return(x, y) and then did not return.
+				if (m_ValueStack.Count > top && !(inContext && result.Object == m_ValueStack && ValueStack.VarArgsStart(result.Number) == top))
+					result = DropAbandonedResults(top, inContext, result);
 
 				if (m_Script.MemoryLimit != 0)
 					ChargeResult(callback, inContext ? result : ret.ToLuaValue(), argsCount);
@@ -2410,7 +2421,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			catch (SyntaxErrorException ex)
 			{
 				// A compile error raised while running (require of a broken module) is an error like any other.
-				error = new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message);
+				error = new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message) { ChunkName = ex.ChunkName, Line = ex.Line };
 			}
 
 			if (callback.ReusesContext)
@@ -2687,6 +2698,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Resize(first + count);
 			CallResult = m_ValueStack.VarArgs(first, count);
 			return m_ValueStack.Items;
+		}
+
+		/// <summary>
+		/// Takes away what a callback reserved above <paramref name="top"/> with ScriptExecutionContext.Return(x, y)
+		/// and did not return: it returned another value, or called Return again. The results it did return, if they
+		/// are on the stack, move down to <paramref name="top"/>.
+		/// </summary>
+		private LuaValue DropAbandonedResults(int top, bool inContext, LuaValue result)
+		{
+			if (inContext && result.Object == m_ValueStack)
+			{
+				int first = ValueStack.VarArgsStart(result.Number);
+				int count = m_ValueStack.Count - first;
+				Array.Copy(m_ValueStack.Items, first, m_ValueStack.Items, top, count);
+				m_ValueStack.CropAtCount(top + count);
+				return m_ValueStack.VarArgs(top, count);
+			}
+
+			m_ValueStack.CropAtCount(top);
+			CallResult = default(LuaValue);
+			return result;
 		}
 
 		/// <summary>

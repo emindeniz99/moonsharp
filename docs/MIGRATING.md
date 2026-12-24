@@ -2818,6 +2818,48 @@ answers a request with a repeated field with a `host` error.
 
 **Affected:** hosts that passed -1 for "no limit": pass 0.
 
+## The worker and `InProcessMoonSharp` have a context only after `create`
+
+**Before:** a request of the worker, or a call of `InProcessMoonSharp`, that named a context nobody had created
+made one, with the default options and no limits. So did a request that came after `dispose`, and one with a
+mistake in the name: it ran without the limits that the host had given the context it meant. A request without
+`context` used a context with the name `default`. `MoonSharpHost.validate(chunk, source)` used one with the name
+`__validate`.
+
+**After:** such a request gets an error of the kind `host`: "script context 'c9' does not exist". A request without
+`context`, in Java the name `null`, goes to the default context, which is made at its first use, without limits,
+or by a `create` without a name; it has no name, so `"context":"default"` is a context like any other.
+`validate(chunk, source)` uses the default context. `unload` of a context that does not exist is `false` in Java.
+
+**Affected:** clients that never called `create`: call it once for each context, or name none.
+
+## `chunk` and `line` of a host's error come from the interpreter
+
+**Before:** the hosts read `chunk` and `line` of an error envelope from the text of the message, up to the first
+`:(line,`. A script writes that text: `error("other.lua:(99,1): x", 0)` gave `"chunk":"other.lua","line":99`, and so
+did a chunk name of that form. An error that left `coroutine.wrap` had the line of the call of the wrapped
+function.
+
+**After:** they are the position that the interpreter put in front of the message
+(`InterpreterException.ChunkName` and `Line`, new). An error with level 0 has `null` for both, also a message
+with a position that a script caught and raises again with `error(m, 0)`; the message is unchanged. An error in
+a wrapped coroutine has the line where it was raised.
+
+**Affected:** hosts that show `line` for errors that scripts raise again with level 0: the position is still in
+`message`.
+
+## `validate` of a host keeps nothing
+
+**Before:** a `Script` keeps every chunk that it loads, and `validate` loaded one. A source of 24 KB counted 1.6 MB
+of the memory limit for good, so a context with 8 MB answered the sixth `validate` of it with the `runtime` error
+"not enough memory", and every call after it too.
+
+**After:** `validate` compiles with `Script.CheckString` or `Script.CheckStream` (new), which take back the
+source, the code and what they counted. The chunk names of later chunks without a name (`chunk_3`) count on from
+where they were.
+
+**Affected:** nobody who did not rely on the limit being reached.
+
 ## A `ScriptHost` takes a dump only with `allowBytecode`
 
 **Before:** `validate`, `load` and `run` of every host (the .NET `ScriptHost`, the worker, the browser package, the
@@ -3997,6 +4039,34 @@ a constant key (its inline cache included, which it gets when it runs), and the 
 
 **Affected:** nobody whose limit held before. `MeasureMemory` returns less, and a script fits more code under its limit.
 
+## Dumps with a wrong instruction count, and streams that cannot seek
+
+**Before:** a damaged dump whose number of instructions was too small, zero or negative loaded, and the call of the function or `Script.Dump`
+raised `IndexOutOfRangeException`. `Script.LoadStream` raised `NotSupportedException` for a stream that cannot seek.
+
+**After:** the dump is refused with "bad binary format (Invalid instruction count)". A stream that cannot seek is read to its end and loaded.
+
+**Affected:** nobody who loads whole dumps from files or memory.
+
+## When the interrupt handler runs during pattern matching
+
+**Before:** the steps of a match that were not reported yet went to the next match on the same thread, in any `Script`. So when
+`ScriptOptions.InterruptHandler` ran depended on what other scripts had matched.
+
+**After:** they stay with their `Script`, and the same script calls the handler at the same places every time.
+
+**Affected:** hosts that compare where the handler was called. Instruction counts do not change.
+
+## A few more or fewer instructions counted at a field access
+
+**Before:** a field access such as `t.x` had two inline caches, one for its fused form and one for the plain instruction it falls back to.
+
+**After:** it has one. An access that meets different kinds of objects finds its field in the cache at other moments, and each time
+it does not, one more instruction counts. 18 of 5,000 random programs count differently, by 1 in 25,572 and 9 in 323,628 in two of them.
+
+**Affected:** hosts that expect an exact number from `ScriptOptions.InterruptHandler`, or a forced yield (`AutoYieldCounter`) at an exact
+instruction. An instruction limit moves by as little.
+
 ## A script cannot resume a coroutine of another `Script`
 
 `coroutine.resume(co)` returns `false, "attempt to resume a coroutine owned by another script"` and a function from
@@ -4147,9 +4217,26 @@ library of this version: with an older one the build stops with error MSUD004.
 
 **Affected:** no script. The values are those of `DynValue.FromObject`, as before.
 
+`Return` is the last thing a callback does (`return context.Return(...);`). A callback that does it differently gets no error and no surprise in the
+script: one that calls `Return` and then returns another value gives that other value, one that calls `Return` twice gives the values of the
+second, and a result made with `Return` is still there after the callback called Lua (`Script.Call`, `Closure.Call`) before it returned. The one
+thing that does not work is to call another callback's delegate (`CallbackFunction.ClrCallback`) and to put what it returns into a table or a
+tuple: that value can be the placeholder. `CallbackFunction.Invoke` gives the real value.
+
 ## Tables with four or eight fields take less room
 
 A table constructor makes room for the fields it names. **Before,** it made room for one more, so `{ a = 1, b = 2, c = 3, d = 4 }` took the
 memory of eight fields.
 
 **Affected:** `Script.MeasureMemory` and the memory limit count less for these tables, and more once for one that then gets a fifth field.
+
+## The NuGet package brings the source generator
+
+A .NET project that references the package gets generated bindings for its types with `[MoonSharpUserData]`, as Unity projects do. They are
+used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()`
+([source-generator.md](source-generator.md#in-the-nuget-package)).
+
+**Before,** the package had the library alone, and the generator needed the source.
+
+**Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
+as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.

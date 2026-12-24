@@ -3,14 +3,16 @@ package org.moonsharp.hosting;
 /**
  * The script operations every Java transport offers (see docs/hosting.md, "The contract").
  * {@link MoonSharpWorker} runs them in a separate .NET process; {@link InProcessMoonSharp} runs them
- * inside the JVM. A context is one Lua state, named by the caller and created on first use.
+ * inside the JVM. A context is one Lua state, which {@link #create} makes under a name. A call that names a
+ * context that was not created, or was disposed, gets an error of the kind {@code host}. The name null is the
+ * default context, which is there from its first use and has no limits unless {@code create(null, options)}
+ * made it.
  */
 public interface MoonSharpHost extends AutoCloseable {
     String version();
 
     /**
-     * Creates the named context, replacing any context of that name. Contexts are also created on first
-     * use, without limits; call this to choose options: the int64 and uint64 modules (docs/int64.md),
+     * Creates the named context, replacing any context of that name, with options: the int64 and uint64 modules (docs/int64.md),
      * Luau's syntax (docs/lua-differences.md) and
      * limits that stop a call running too long with error kind {@code interrupted} (docs/hosting.md, "Limits").
      */
@@ -23,6 +25,7 @@ public interface MoonSharpHost extends AutoCloseable {
 
     HostResult load(String context, String moduleId, String source);
 
+    /** Whether the module was loaded. False also when the context does not exist. */
     boolean unload(String context, String moduleId);
 
     /** Calls a module function. Arguments are serialized with {@link Json#MAPPER}; BigInteger and BigDecimal stay exact. */
@@ -36,9 +39,9 @@ public interface MoonSharpHost extends AutoCloseable {
     /** Compiles source without running it, as the named context does: with Luau's syntax if it was created with that. */
     HostResult validate(String context, String chunk, String source);
 
-    /** {@link #validate(String, String, String)} with the default options, in a context of its own. */
+    /** {@link #validate(String, String, String)} in the default context. */
     default HostResult validate(String chunk, String source) {
-        return validate("__validate", chunk, source);
+        return validate(null, chunk, source);
     }
 
     boolean dispose(String context);

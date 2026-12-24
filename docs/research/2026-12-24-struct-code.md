@@ -88,6 +88,10 @@ row by row. The study before measured 0.96 on Mono and 0.99 as NativeAOT code fo
 
 The DLL grows from 583,168 to 586,752 bytes, a NativeAOT program with the interpreter from 5,061,680 to 5,086,960.
 
+**The number of instructions a host counts** can differ by a few: a field access has one inline cache where it had two, for its fused and
+its plain form, so an access with different kinds of objects misses at other moments, and a miss counts one instruction more. A review found it
+in 18 of 5,000 random programs.
+
 ## As IL2CPP code
 
 `b7ae3dbf` against its base `80ca9662`, with the compiler, linker, il2cpp and libil2cpp of Unity 6000.0.85f1, stripping Minimal,

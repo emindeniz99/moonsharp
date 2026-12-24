@@ -844,10 +844,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 
-			if (items[state].Type != DataType.ClrFunction || items[state + 1].Type != DataType.Table)
+			if (items[state].Type != DataType.ClrFunction)
 				return -1;
 
 			int id = ((CallbackFunction)items[state].Object).BuiltinId;
+
+			if (id == BuiltinGMatch)
+				return RegisterMatchStep(state, first, variables);
+
+			if (items[state + 1].Type != DataType.Table)
+				return -1;
+
 			Table table = (Table)items[state + 1].Object;
 			ref LuaValue key = ref items[state + 2];
 			LuaValue value = default(LuaValue);
@@ -2390,6 +2397,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 								items = m_ValueStack.Items;
 								function = ref items[a];
 							}
+
+							if (callee == null && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0 && function.Type == DataType.ClrFunction
+								&& RegisterLibrary(((CallbackFunction)function.Object).BuiltinId, a + 1, arguments, bp + ins.B, ins.C))
+								continue;
 
 							if (callee == null || (ins.Op == ROp.CallT && (a > m_Script.Options.TailCallOptimizationThreshold
 								|| m_ExecutionStack.Count > m_Script.Options.TailCallOptimizationThreshold)))

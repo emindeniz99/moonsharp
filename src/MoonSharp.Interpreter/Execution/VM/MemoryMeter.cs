@@ -109,6 +109,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Counts an object of the library of <paramref name="bytes"/> bytes, once.
+		/// </summary>
+		internal void Add(object o, long bytes)
+		{
+			if (IsNew(o))
+				Bytes += bytes;
+		}
+
+		/// <summary>
 		/// <see cref="Add(ref LuaValue)"/> for the key of a table's entry <paramref name="entry"/>.
 		/// </summary>
 		internal void AddKey(ref LuaValue key, int entry)

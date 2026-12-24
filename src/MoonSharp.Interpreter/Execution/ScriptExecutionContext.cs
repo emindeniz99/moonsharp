@@ -14,6 +14,8 @@ namespace MoonSharp.Interpreter
 	{
 		Processor m_Processor;
 
+		internal Processor Processor { get { return m_Processor; } }
+
 		// Whether a function that this context calls can wait for C# work.
 		internal bool CanWait { get { return m_Processor.CanWait; } }
 		CallbackFunction m_Callback;

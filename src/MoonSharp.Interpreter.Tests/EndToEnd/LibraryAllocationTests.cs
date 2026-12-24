@@ -64,6 +64,101 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Budget("randomseed", "local f = math.randomseed\nreturn function(n) for i = 1, n do f(1) end end", NoAllocation);
 		}
 
+		[Test]
+		public void Text_AStepOfGMatchAndAPatternUsedAgainAllocateNothing()
+		{
+			// The iterator, once for the 100 characters. Each step had a list of its arguments and the object around it.
+			Budget("gmatch_step", "local s = ('ab '):rep(33)\nreturn function(n) for i = 1, n do for c, d in s:gmatch('((.))') do end end end", 420);
+			Budget("find_pattern", "local s = 'some text = 1'\nreturn function(n) for i = 1, n do local a, b, p = s:find('%s*=()%s*') end end", NoAllocation);
+			Budget("find_same_text", "local s, a, b = 'some text = 1', '%s', '+='\nreturn function(n) for i = 1, n do local x = s:find('[%a]+ t') end end", NoAllocation);
+		}
+
+		// find, match and gmatch from register code write their results where the call wants them.
+		[Test]
+		public void Text_EveryNumberOfResultsIsTheSameAsStackCode()
+		{
+			const string source = @"
+				local s = 'key = value, k2=v2'
+				for _, p in ipairs{ '(%w+)%s*=%s*(%w+)', '%w+', '()=()', 'none', 'e', '', '(k)(e)(y)( )', '^(k)', '(' , '%', '(()' } do
+					local ok, message = pcall(function()
+						local a = s:find(p) log(p, a)
+						local a, b = s:find(p) log(a, b)
+						local a, b, c, d, e = s:find(p, 3) log(a, b, c, d, e)
+						local a, b, c = s:find(p, -4, true) log(a, b, c)
+						local a = s:match(p) log(a)
+						local a, b, c = s:match(p, 5) log(a, b, c)
+						log(s:match(p)) log((s:find(p, 100))) log(s:find(p, 1, 1)) s:find(p) s:match(p)
+						for a in s:gmatch(p) do log(a) end
+						for a, b, c in s:gmatch(p) do log(a, b, c) b = nil end
+						local step = s:gmatch(p) step() for a in step do log(a, (step())) end
+					end)
+					log(ok, message)
+				end
+				for a in s:gmatch('k%w'), {} do log('with a state', a) end
+				for _, i in ipairs{ -30, -2, 0, 1, 3, 18, 19, 1e15, -1e15 } do
+					log(i, s:sub(i), s:sub(i, i), s:sub(2, i), s:byte(i), (s:byte(i, i)), #s, s:len())
+					local a, b = s:sub(i, 4) log(a, b)
+				end
+				log(pcall(s.sub, s)) log(pcall(s.find, s)) log(pcall(function() return s:find({}) end)) log(pcall(function() return (5):x() end))
+				log(('5'):find(5), ('12'):sub('1', '1'))
+				local find = string.find
+				string.find = function(...) return 'mine' end
+				log(s:find('k')) string.find = find log(s:find('k'))";
+
+			string[] results = new string[2];
+
+			for (int registers = 0; registers < 2; registers++)
+			{
+				Script script = new Script(CoreModules.Preset_Complete);
+				script.Options.RegisterVm = registers == 1;
+				results[registers] = script.DoString(LogSource(source)).String;
+			}
+
+			Assert.AreEqual(results[0], results[1]);
+			StringAssert.Contains("|key value|", results[1]);
+		}
+
+		[Test]
+		public void Text_PatternsThatAScriptKeepsAreBoundedAndCounted()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.DoString("for i = 1, 100 do assert(('x' .. i):find('[x]' .. i .. '%f[%z]')) end");
+			long before = script.MeasureMemory();
+			script.MemoryLimit = before + 200000;
+			script.DoString("for i = 1, 20000 do assert(('x' .. i):find('[x]' .. i .. '%f[%z]')) end collectgarbage()");
+			Assert.Less(script.MeasureMemory(), before + 20000);
+
+			// 20,000 sets of 256 characters, of a pattern of 160 KB.
+			script.MemoryLimit = before + 1000000;
+			var error = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local p = ('[ab]'):rep(20000) return ('ab'):find(p)"));
+			StringAssert.Contains("not enough memory", error.Message);
+		}
+
+		[Test]
+		public void Text_AHandlerThatCallsLuaInALongMatchLeavesTheRegistersAlone()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			int calls = 0;
+			DynValue deep = script.DoString("local function deep(n) if n > 0 then return 1 + deep(n - 1) end return ('zz'):find('(z)()') end return deep");
+			script.Options.InterruptHandler = n =>
+			{
+				if (calls++ < 3)
+					script.Call(deep, 3000);
+
+				return false;
+			};
+
+			DynValue r = script.DoString(@"
+				local s = ('ab '):rep(200000) .. 'end'
+				local before, a, b, c, d, after = 1, 0, 0, 0, 0, 2
+				a, b, c, d = s:find('(e)n()d')
+				local n = 0
+				for w, at in s:gmatch('(%w+)()') do n = n + #w end
+				return table.concat({ before, a, b, c, d, after, n }, ' ')");
+			Assert.AreEqual("1 600001 600003 e 600003 2 400003", r.String);
+			Assert.Greater(calls, 3);
+		}
+
 		[Lua52]
 		[Test]
 		public void LibraryResults_Bit32AllocatesNothing()

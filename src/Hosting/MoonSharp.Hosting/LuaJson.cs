@@ -323,14 +323,32 @@ namespace MoonSharp.Hosting
 
 		public void Write(DynValue value, StringBuilder sb)
 		{
-			Write(value, sb, new HashSet<Table>(), "$");
+			m_Path.Clear();
+			Write(value, sb, new HashSet<Table>());
 		}
 
 		// Called every 1024 values: a small table that holds itself twice at each of 60 levels is 2^60 values.
 		internal Action CheckTime;
 		int m_Written;
 
-		void Write(DynValue v, StringBuilder sb, HashSet<Table> visiting, string path)
+		// The keys and the array indexes (with a null key) that lead to the value being written, for errors. As
+		// text it would be copied for every value, and a script chooses how long a key is.
+		readonly List<KeyValuePair<string, int>> m_Path = new List<KeyValuePair<string, int>>();
+
+		HostException OutputError(string message)
+		{
+			var path = new StringBuilder("$");
+
+			foreach (KeyValuePair<string, int> step in m_Path)
+				if (step.Key != null)
+					path.Append('.').Append(step.Key);
+				else
+					path.Append('[').Append(step.Value.ToString(CultureInfo.InvariantCulture)).Append(']');
+
+			return new HostException("output", path + ": " + message);
+		}
+
+		void Write(DynValue v, StringBuilder sb, HashSet<Table> visiting)
 		{
 			if ((++m_Written & 1023) == 0 && CheckTime != null)
 				CheckTime();
@@ -351,18 +369,18 @@ namespace MoonSharp.Hosting
 					sb.Append(v.Boolean ? "true" : "false");
 					return;
 				case DataType.Number:
-					WriteNumber(v.Number, sb, path);
+					WriteNumber(v.Number, sb);
 					return;
 				case DataType.String:
-					CheckSurrogates(v.String, path);
+					CheckSurrogates(v.String);
 					WriteString(v.String, sb);
 					return;
 				case DataType.Tuple:
 					// A function returning several values: the first one is the result, as in Lua assignments.
-					Write(v.Tuple.Length > 0 ? v.Tuple[0] : DynValue.Nil, sb, visiting, path);
+					Write(v.Tuple.Length > 0 ? v.Tuple[0] : DynValue.Nil, sb, visiting);
 					return;
 				case DataType.Table:
-					WriteTable(v.Table, sb, visiting, path);
+					WriteTable(v.Table, sb, visiting);
 					return;
 				case DataType.UserData:
 					if (JsonNull.IsJsonNull(v))
@@ -380,16 +398,16 @@ namespace MoonSharp.Hosting
 					break;
 			}
 
-			throw new HostException("output", string.Format("{0}: a {1} cannot be converted to JSON", path, v.Type.ToLuaTypeString()));
+			throw OutputError("a " + v.Type.ToLuaTypeString() + " cannot be converted to JSON");
 		}
 
-		void WriteTable(Table t, StringBuilder sb, HashSet<Table> visiting, string path)
+		void WriteTable(Table t, StringBuilder sb, HashSet<Table> visiting)
 		{
 			if (!visiting.Add(t))
-				throw new HostException("output", path + ": table contains a reference cycle");
+				throw OutputError("table contains a reference cycle");
 
 			if (visiting.Count > MaxDepth)
-				throw new HostException("output", path + ": nesting deeper than " + MaxDepth);
+				throw OutputError("nesting deeper than " + MaxDepth);
 
 			int length = t.Length;
 			bool isArray = t.MetaTable == m_ArrayMeta || (length > 0 && CountKeys(t) == length);
@@ -401,7 +419,9 @@ namespace MoonSharp.Hosting
 				for (int i = 1; i <= length; i++)
 				{
 					if (i > 1) sb.Append(',');
-					Write(t.Get(i), sb, visiting, path + "[" + i + "]");
+					m_Path.Add(new KeyValuePair<string, int>(null, i));
+					Write(t.Get(i), sb, visiting);
+					m_Path.RemoveAt(m_Path.Count - 1);
 				}
 
 				sb.Append(']');
@@ -417,14 +437,16 @@ namespace MoonSharp.Hosting
 					if (pair.Value.IsNil())
 						continue;
 
-					string key = KeyToString(pair.Key, path);
+					string key = KeyToString(pair.Key);
 
 					if (!first) sb.Append(',');
 					first = false;
 
 					WriteString(key, sb);
 					sb.Append(':');
-					Write(pair.Value, sb, visiting, path + "." + key);
+					m_Path.Add(new KeyValuePair<string, int>(key, 0));
+					Write(pair.Value, sb, visiting);
+					m_Path.RemoveAt(m_Path.Count - 1);
 				}
 
 				sb.Append('}');
@@ -444,24 +466,24 @@ namespace MoonSharp.Hosting
 			return n;
 		}
 
-		static string KeyToString(DynValue key, string path)
+		string KeyToString(DynValue key)
 		{
 			if (key.Type == DataType.String)
 			{
-				CheckSurrogates(key.String, path);
+				CheckSurrogates(key.String);
 				return key.String;
 			}
 
 			if (key.Type == DataType.Number && IsExactInteger(key.Number))
 				return ((long)key.Number).ToString(CultureInfo.InvariantCulture);
 
-			throw new HostException("output", string.Format("{0}: a {1} key cannot be a JSON object key", path, key.Type.ToLuaTypeString()));
+			throw OutputError("a " + key.Type.ToLuaTypeString() + " key cannot be a JSON object key");
 		}
 
-		static void WriteNumber(double d, StringBuilder sb, string path)
+		void WriteNumber(double d, StringBuilder sb)
 		{
 			if (double.IsNaN(d) || double.IsInfinity(d))
-				throw new HostException("output", path + ": NaN and infinity have no JSON representation");
+				throw OutputError("NaN and infinity have no JSON representation");
 
 			if (IsExactInteger(d))
 				sb.Append(((long)d).ToString(CultureInfo.InvariantCulture));
@@ -479,7 +501,7 @@ namespace MoonSharp.Hosting
 		/// UTF-8 cannot encode it and System.Text.Json cannot read its \u escape, so each transport would
 		/// deliver something different; an error is the same everywhere.
 		/// </summary>
-		static void CheckSurrogates(string s, string path)
+		void CheckSurrogates(string s)
 		{
 			for (int i = 0; i < s.Length; i++)
 			{
@@ -492,8 +514,8 @@ namespace MoonSharp.Hosting
 					continue;
 				}
 
-				throw new HostException("output", string.Format(CultureInfo.InvariantCulture,
-					"{0}: a string with an unpaired surrogate at code unit {1} has no JSON representation", path, i + 1));
+				throw OutputError("a string with an unpaired surrogate at code unit " + (i + 1).ToString(CultureInfo.InvariantCulture)
+					+ " has no JSON representation");
 			}
 		}
 

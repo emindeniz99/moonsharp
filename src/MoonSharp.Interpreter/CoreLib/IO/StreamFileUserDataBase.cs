@@ -12,6 +12,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		protected StreamReader m_Reader;
 		protected StreamWriter m_Writer;
 		protected bool m_Closed = false;
+		protected bool m_Binary = false;
 
 
 		protected void Initialize(Stream stream, StreamReader reader, StreamWriter writer)
@@ -42,7 +43,19 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		protected override string ReadLine()
 		{
 			CheckFileIsNotClosed();
-			return m_Reader.ReadLine();
+
+			// StreamReader.ReadLine does not tell "\r", "\r\n", "\n" and the end of the file apart.
+			var line = new StringBuilder();
+			int c = 0;
+
+			while (c != '\n' && (c = m_Reader.Read()) >= 0)
+				line.Append((char)c);
+
+			// As C does on Windows in text mode; here files of Windows are read like that everywhere.
+			if (!m_Binary && c == '\n' && line.Length > 1 && line[line.Length - 2] == '\r')
+				line.Remove(line.Length - 2, 1);
+
+			return line.Length > 0 ? line.ToString() : null;
 		}
 
 		protected override string ReadToEnd()

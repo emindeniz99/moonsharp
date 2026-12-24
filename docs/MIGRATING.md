@@ -3152,6 +3152,19 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 
 **Affected:** nobody whose program worked, unless it relied on more than 200 levels.
 
+## Files: lines, binary mode, append mode and `io.tmpfile`
+
+| | Before | After, as in Lua |
+|---|---|---|
+| `f:read("*L")` of a last line without a line end | a line end was added | the line as it is |
+| `"\r"` inside a line | ended the line and was lost | part of the line |
+| `"\r\n"` in a file opened with `"rb"` | `"*l"` and `"*L"` lost the `"\r"` | kept |
+
+In text mode `"\r\n"` still reads as a line end on every platform. Lua does that on Windows only.
+
+**Affected:** scripts that read files whose lines end in `"\r"` alone, and scripts that rely on the added line end of
+`"*L"`.
+
 ## JSON hosts: stricter input, UTF-8 and lost workers
 
 These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).

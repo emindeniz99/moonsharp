@@ -12,6 +12,8 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		{
 			Stream stream = Script.GlobalOptions.Platform.IO_OpenFile(script, filename, encoding, mode);
 
+			m_Binary = encoding is BinaryEncoding;
+
 			StreamReader reader = (stream.CanRead) ? new StreamReader(stream, encoding) : null;
 			StreamWriter writer = (stream.CanWrite) ? new StreamWriter(stream, encoding) : null;
 

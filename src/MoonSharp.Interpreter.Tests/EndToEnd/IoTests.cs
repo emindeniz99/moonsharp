@@ -395,5 +395,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsFalse(r.Tuple[4].Boolean);
 			Assert.AreEqual("bad argument #2 to 'open' (invalid mode)", r.Tuple[5].String);
 		}
+
+		// "*L" added a line end to a last line without one, and every line ended at a "\r" too, which was lost: a
+		// copy of a binary file by lines was not the file. Text mode still reads the line ends of Windows as "\n".
+		[Test]
+		public void Read_ALineEndsAtLineFeedAndKeepsWhatIsInIt()
+		{
+			DynValue r = InTempDirectory(@"
+				local f = io.open(dir .. 'f', 'wb') f:write('a\rb\r\nc\n\nend') f:close()
+				local function read(mode, format)
+					local t = {}
+					local f = io.open(dir .. 'f', mode)
+					for l in f:lines(format) do t[#t + 1] = l end
+					f:close()
+					return (table.concat(t, '|'):gsub('\r', 'R'):gsub('\n', 'N'))
+				end
+				return read('rb', '*l') .. '; ' .. read('rb', '*L') .. '; ' .. read('r', '*l') .. '; ' .. read('r', '*L')");
+
+			Assert.AreEqual("aRbR|c||end; aRbRN|cN|N|end; aRb|c||end; aRbN|cN|N|end", r.String);
+		}
 	}
 }

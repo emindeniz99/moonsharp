@@ -61,6 +61,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			}, "lines");
 		}
 
+		static string WithoutLineEnd(string line)
+		{
+			return line.EndsWith("\n", StringComparison.Ordinal) ? line.Substring(0, line.Length - 1) : line;
+		}
+
 		// What C's stdio gives for a read from a file opened only for writing, or the reverse: EBADF.
 		static DynValue BadFileDescriptor()
 		{
@@ -85,8 +90,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				if (str == null)
 					return DynValue.Nil;
 
-				str = str.TrimEnd('\n', '\r');
-				return DynValue.NewString(str);
+				return DynValue.NewString(WithoutLineEnd(str));
 			}
 			else
 			{
@@ -135,18 +139,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 						}
 						else if (opt.StartsWith("*l", StringComparison.Ordinal))
 						{
-							string str = ReadLine();
-							str = str.TrimEnd('\n', '\r');
-							v = DynValue.NewString(str);
+							v = DynValue.NewString(WithoutLineEnd(ReadLine()));
 						}
 						else if (opt.StartsWith("*L", StringComparison.Ordinal))
 						{
-							string str = ReadLine();
-
-							str = str.TrimEnd('\n', '\r');
-							str += "\n";
-							
-							v = DynValue.NewString(str);
+							v = DynValue.NewString(ReadLine());
 						}
 						else
 						{
@@ -292,6 +289,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		}
 
 		protected abstract bool Eof();
+		// With its line end, if it has one. null at the end of the file.
 		protected abstract string ReadLine();
 		protected abstract string ReadBuffer(int p);
 		protected abstract string ReadToEnd();

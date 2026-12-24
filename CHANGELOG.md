@@ -287,6 +287,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   that ends in `return dofile(itself)` ran until the memory was gone.
 - `JsonTableConverter.ObjectToJson` of an object that leads back to itself (Unity's `Vector3` does, through
   `normalized`) is an error; it ended the process.
+- Files: a line ends at `"\n"` only and `"*L"` adds none, binary files are read byte for byte, append mode always
+  writes at the end, a read and a write continue where the other ended, and `io.tmpfile` can be read.
 - `debug.debug` ends at the end of its input and with `cont`, as in Lua; without a console it never ended.
 - The `moonsharp` command line tool reports errors with exit code 1 and without a .NET stack trace.
 - `__len` and `__unm` get their operand twice, as in Lua 5.2.

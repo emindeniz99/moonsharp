@@ -19,3 +19,7 @@ Random programs: build `../Lua52/msrun` and `../Lua55/programs/run` there and co
 
 It found one lost write, on 2026-12-24, in the register engine: after `global x = v` of Lua 5.5 the loop went on with the old array
 (`RegisterVm_TheStackCanGrowInEveryInstruction`).
+
+Before each instruction of register code it also does what a checkpoint, a yield or a measurement of the memory may do there: the slots above
+the count of the stack get those values, and the locals that are not in use are dropped. It found the last two of the three faults in
+["Between two instructions"](../../../../docs/research/2026-12-24-register-vm-2.md#between-two-instructions) within a minute, and shows the first.

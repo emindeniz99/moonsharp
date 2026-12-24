@@ -419,5 +419,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.Less(ex.Instructions, 5000, call);
 			}
 		}
+
+		// %b looks for its closing character up to the end of the text, and does so again from every character: one call
+		// over 20,000 characters is 200 million steps.
+		[Test]
+		public void Interrupt_CountsTheTextThatABalancedMatchGoesOver()
+		{
+			Script s = new Script();
+			int calls = 0;
+			s.Options.InterruptHandler = n => { calls++; return false; };
+			s.Globals["s"] = new string('(', 20000);
+			Assert.IsTrue(s.DoString("return s:match('%b()')").IsNil());
+			Assert.Greater(calls, 500);
+		}
 	}
 }

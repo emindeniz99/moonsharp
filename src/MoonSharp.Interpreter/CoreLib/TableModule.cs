@@ -148,7 +148,14 @@ namespace MoonSharp.Interpreter.CoreLib
 					if (a.Type == DataType.Number && b.Type == DataType.Number)
 						return a.Number < b.Number;
 					if (a.Type == DataType.String && b.Type == DataType.String)
-						return string.CompareOrdinal(a.String, b.String) < 0;
+					{
+						string x = a.String, y = b.String;
+
+						if (x != null && y != null && x.Length >= 1024 && y.Length >= 1024)
+							Context.StringWork(Math.Min(x.Length, y.Length));
+
+						return string.CompareOrdinal(x, y) < 0;
+					}
 
 					LuaValue meta = Context.GetLessThanMetamethod(a, b);
 

@@ -261,5 +261,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
 		}
+
+		// A comparison goes over both strings, and next over the places of keys that are gone: one instruction each.
+		[Test]
+		public void Interrupt_CountsComparisonsAndNextOverRemovedKeys()
+		{
+			foreach (string code in new[]
+			{
+				"for i = 1, 1000 do local x = a == b end",
+				"for i = 1, 1000 do if a ~= b then break end end",
+				"for i = 1, 1000 do local x = a < b end",
+				"for i = 1, 1000 do if a >= b then x = i end end",
+				"for i = 1, 100 do table.sort({ a, b, a, b }) end",
+				"for i = 1, 1000 do local x = next(t) end",
+				"for i = 1, 1000 do for k in pairs(t) do break end end",
+			})
+			{
+				Script s = new Script();
+				int calls = 0;
+				s.DoString("a = ('x'):rep(160000) .. '1' b = ('x'):rep(160000) .. '1' t = {} for i = 1, 10000 do t['k' .. i] = 1 end for i = 1, 9999 do t['k' .. i] = nil end");
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString(code);
+				Assert.Greater(calls, 300, code);
+			}
+		}
 	}
 }

@@ -204,3 +204,28 @@ edit("Execution/VM/CallStack.cs",
 				m_Script.Charge(0);
 			}
 """, 1))
+# The two moves that are no push: the stack gives back what a message handler grew into, and it goes back to its old array when an
+# interrupt handler has called Lua in the middle of an instruction.
+edit("Execution/VM/ValueStack.cs",
+("				m_MaxCapacity = value;\n", """				bool lower = value < m_MaxCapacity;
+				m_MaxCapacity = value;
+
+				if (Stress && lower && Items.Length <= 4096)
+					Move(Items.Length);
+""", 1),
+("		public void MoveBack(LuaValue[] items)\n", """		internal void MoveThereAndBack()
+		{
+			if (!Stress || Items.Length > 4096)
+				return;
+
+			LuaValue[] items = Items;
+			Move(items.Length);
+			MoveBack(items);
+		}
+
+		public void MoveBack(LuaValue[] items)
+""", 1))
+edit("Execution/VM/Processor/Processor_InstructionLoop.cs",
+("			DebugContext debug = m_Debug;\n\n			if ((debug.LibraryWork += units) < INTERRUPT_INTERVAL)\n", "			DebugContext debug = m_Debug;\n			m_ValueStack.MoveThereAndBack();\n\n			if ((debug.LibraryWork += units) < INTERRUPT_INTERVAL)\n", 1),
+("			if (length < 1024)\n				return;\n", "			if (length < 1024)\n			{\n				m_ValueStack.MoveThereAndBack(); // as for a long one\n				return;\n			}\n", 1),
+("a != null && a.Length >= 1024 && b != null && b.Length >= 1024", "a != null && b != null", 1))

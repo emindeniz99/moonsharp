@@ -8,6 +8,7 @@ import java.io.Writer;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -111,6 +112,24 @@ class WorkerBehaviourTest {
             String missing = out.readLine();
             assertTrue(missing.contains("'load' needs the field 'module'"), missing);
             assertTrue(out.readLine().contains("\"ok\":true"));
+        } finally {
+            p.destroyForcibly();
+        }
+    }
+
+    // The input ends when a JVM is killed. The worker saw that after the call that ran, so an endless script kept a
+    // processor busy until somebody stopped the process by hand.
+    @Test
+    void anEndlessScriptDoesNotOutliveTheInput() throws Exception {
+        Process p = new ProcessBuilder("dotnet", Fixtures.hostDll(), "worker").start();
+        try (BufferedReader out = p.inputReader(StandardCharsets.UTF_8)) {
+            try (Writer in = p.outputWriter(StandardCharsets.UTF_8)) {
+                in.write("{\"id\":1,\"op\":\"run\",\"source\":\"return 1\"}\n");
+                in.write("{\"id\":2,\"op\":\"run\",\"source\":\"while true do end\"}\n");
+            }
+            assertTrue(out.readLine().startsWith("{\"id\":1,\"result\":{\"ok\":true"));
+            assertTrue(p.waitFor(30, TimeUnit.SECONDS), "the worker runs on");
+            assertEquals(1, p.exitValue());
         } finally {
             p.destroyForcibly();
         }

@@ -3307,6 +3307,10 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   Windows console), so text outside ASCII arrived changed under `LC_ALL=en_US.ISO-8859-1`.
 - The worker takes arguments up to the contract's 128 levels. **Before,** `args` with 63 levels or more were answered
   without the request's id, and the Java pool replaced the worker.
+- A call that still runs 5 to 10 seconds after the end of the worker's input ends the process, with exit code 1. **Before,**
+  the worker saw the end of its input after the call, so an endless script without a limit kept a processor busy after
+  its JVM was killed. A program that writes its requests, closes the pipe and then waits longer than that for one
+  answer has to keep the pipe open until it has the answer.
 - `moonsharp-host run` writes its JSON in UTF-8 too. A file that is not there gives a message and exit code 2, not an
   unhandled exception.
 - `args` deeper than the 128 levels are an `input` error with the request's id, and reading a request takes one pass.

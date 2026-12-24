@@ -339,8 +339,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Hosts: the worker speaks UTF-8 under every locale and takes arguments of 128 levels; `bigint`
   arguments arrive as numbers; calls to a lost browser worker are rejected; the Java pool survives
   a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
-  than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
-  the keys `1` and `"1"` in one table.
+  than 20 million characters. The worker ends within 10 seconds when its JVM is killed; an endless
+  script kept it running. Invalid JSON numbers and escapes are refused, and so is a result with the
+  keys `1` and `"1"` in one table.
 - A Lua function of another `Script` is refused with a script error wherever it would be started
   (calls, metamethods, iterators, `pcall`, `table.sort`, `string.gsub`, `load`, `debug.getinfo`).
   The script ran one of its own functions in its place, or failed with an `IndexOutOfRangeException`.

@@ -3141,6 +3141,17 @@ changes.
 
 **Affected:** hosts with an `IDebugger` of their own.
 
+## `ObjectToJson` of an object that leads back to itself is an error
+
+**Before:** `JsonTableConverter.ObjectToJson` and `ObjectValueConverter.SerializeObjectToDynValue` ended the process with a
+stack overflow for an object that holds itself, and for a type with a property of its own type that makes a new value,
+such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a `NullReferenceException` or a
+`TargetParameterCountException`.
+
+**After:** a `ScriptRuntimeException`, "object nesting exceeds 200 levels". Write-only properties and indexers are left out.
+
+**Affected:** nobody whose program worked, unless it relied on more than 200 levels.
+
 ## JSON hosts: stricter input, UTF-8 and lost workers
 
 These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).

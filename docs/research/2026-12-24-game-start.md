@@ -1,0 +1,134 @@
+# What a phone pays when a game starts
+
+Date: 2026-12-24. Interpreter: `batch/2026-12-24-e` 8f153d10. A survey: nothing here is implemented, but the improvements
+were tried ([patch](2026-12-24-game-start.patch)).
+
+Marks: [C] read in the code, [S] measured here, [U] an estimate or an assumption. **No phone was measured.** IL2CPP means
+Unity 6000.0.85f1's own linker, il2cpp and libil2cpp in a console program on Linux x64, without the engine
+([UnityLocal](../../src/DevTools/Research/UnityLocal/README.md)). How much slower a phone is, is unknown [U]; the order of the
+costs should hold.
+
+## Answer
+
+**Loading the Lua source costs the most, in time, in garbage and in memory.** On IL2CPP, 200 KB of source take 49 ms and 21 MB of
+heap. The same code as bytecode takes 16 ms and 10 MB.
+
+| Step, first time in the process, IL2CPP | Time, ms | Allocated, KB | Kept, KB | Heap grown by, KB |
+|---|---:|---:|---:|---:|
+| `new Script`, hard sandbox | 6.9 | 544 | 468 | 516 |
+| `new Script`, soft sandbox | 8.1 | 636 | 544 | 516 |
+| `new Script`, default | 8.1 | 660 | 572 | 516 |
+| `new Script`, complete | 7.1 | 688 | 596 | 516 |
+| 50 types registered by reflection | 14.5 | 3,352 | 1,620 | 2,248 |
+| 50 types registered by the source generator | 3.7 | 1,204 | 916 | 804 |
+| first use of 50 types, reflection | 2.7 | 24 | 48 | 780 |
+| first use of 50 types, generated | 2.9 | 140 | 260 | 612 |
+| 204 KB of source loaded | 49.4 | 25,776 | 14,940 | 20,648 |
+| the same from bytecode | 15.7 | 9,776 | 9,052 | 10,432 |
+| the same from bytecode without locations | 14.1 | 9,216 | 8,576 | 8,016 |
+| the chunk run (it defines classes and tables), after source | 1.4 | 1,044 | 1,012 | 0 |
+
+All [S]. Medians of 9 processes; "allocated" of 9 others with the collector off. The presets differ by less than the noise.
+
+- A game with the soft sandbox, 50 types and this text spends 76 ms and 24 MB of heap when it registers by reflection and
+  ships source, 31 ms and 12 MB when it uses the source generator and ships bytecode [S, the sums of the rows].
+- "Heap grown by" is the memory that the process takes right after the step. libil2cpp gives a block back that stayed free for
+  several collections (`USE_MUNMAP`) [C]. After ten more collections the source still holds 13.9 MB of its 20.6, the
+  bytecode 8.4 of 10.4 [S].
+- The collector is about 30% of a load: without it the source takes 35 ms, the bytecode 10 ms [S].
+- After source, 6 MB more stay than after bytecode, where the objects that the `Script` holds differ by only 1 MB [S, .NET], and
+  ten more collections do not change it [S]. The collector counts partly free blocks as used [C] and the syntax tree lies
+  between the instructions; that this is the reason is a guess [U].
+- Every later `new Script` costs 0.02 to 0.04 ms, and 26 to 58 KB counted on NativeAOT [S].
+- `Reflection`, `LazyOptimized` and `Preoptimized` are the same on IL2CPP: 14.5 to 14.9 ms [S]. Under a JIT
+  `Preoptimized` takes 0.87 s for these 50 types on .NET 8 and 0.38 s on Mono, in the editor a visible stop [S].
+
+## What the load keeps
+
+By type, `gamestart census source` on .NET 8 (56,429 instructions, 8,197 KB; bytecode 7,192 KB) [S]:
+
+| What | KB | |
+|---|---:|---|
+| `Instruction` objects | 4,849 | 88 bytes each |
+| Text and names | 1,052 | the text once as a string, once as an array of lines, which only the debugger and `GetCodeSnippet` read [C] |
+| Arrays of instructions | 953 | the same list twice: `ByteCode.Code` and the array that the loop reads [C] |
+| Constants | 748 | 19,151 objects for 1,807 different values |
+| Source locations | 320 | |
+| Symbols and lists of them | 228 | |
+
+So a KB of source keeps 40 KB. Of the 20.7 MB that a load allocates, 23% are instructions, 19% `Token` objects of the lexer,
+11% strings, 7% the two arrays while they grow [S, sampled].
+
+## The three cheapest improvements
+
+Each was built into IL2CPP and run 9 times in turn with the others and with a copy of the unchanged program [S]:
+
+| Change | Lines | Before | After |
+|---|---:|---|---|
+| **1. Do not ask reflection what a generated descriptor overrides** | about 10 | first use of 50 generated types: 2.9 to 3.1 ms, 260 KB kept, 612 KB of heap | 0.9 ms, 36 KB, 0 KB |
+| **2. One array of instructions instead of two** | about 30 | bytecode: 15.2 to 15.5 ms, 9,052 KB kept, 10,432 KB of heap | 13.2 ms, 8,536 KB, 8,656 KB |
+| **3. Split the text into lines when somebody asks** | about 5 | source: 14,940 KB kept, 20,648 KB of heap | 14,220 KB, 20,304 KB. No time gained |
+
+1. `DispatchingUserDataDescriptor.FindPlain` calls `GetMethod` up to eight times per type on the first index, 37 of the 42 million
+   instructions of that step on NativeAOT and about as many on IL2CPP. Generated classes override nothing
+   (`Emitter.cs`), so the generator can derive them from a class of the interpreter that says so. The same question about
+   `StandardUserDataDescriptor` has one answer for all types and can be asked once: on IL2CPP it is 33 million instructions for
+   50 types there too. That part was not tried.
+2. An undump knows the number of instructions, so its array has the right size at once. For source the gain in time is
+   within the noise. It touches the same class as the plan for
+   [code arrays per chunk](2026-12-24-chunk-code-plan.md) and the register engine: whoever comes first should do it.
+3. A `SourceCode` of a script that never meets a debugger then keeps its text once.
+
+The prototype of all three (the patch) passes the unit suite on .NET 8, 2,113 of 2,113. It recognises generated descriptors
+by the name of their outer class, which is not how it should be done. The DLL grows by 1,024 bytes with it.
+
+**Cheaper than all three, without a change:** ship bytecode, and use the source generator. [hosting.md](../hosting.md),
+"Precompiled scripts", shows how for the hosts; the README names dumps in one line and does not say what they save a game.
+Bytecode has two costs: it must come from the same version of MoonSharp, and it is not verified, so a game that downloads it
+must know that nobody changed it on the way.
+
+## Looked at and not recommended first
+
+- **One object per constant.** Kept -972 KB after source, -396 KB after bytecode, but bytecode loads 3 ms (19%) slower, because
+  each constant is looked up [S]. A table of constants in the dump would give the memory without the lookup, with a new dump version.
+- **Smaller instructions.** 88 bytes are the largest part. A third of them use `NumVal`, 16% `Symbol`, 3% `SymbolList` [S].
+  The register engine replaces them; not worth it on today's loop.
+- **No `Token` objects.** 4 MB of garbage per load of source. A larger change in the parser, which bytecode makes unnecessary.
+- **`new Script`.** On IL2CPP 30 of its 50 million instructions are one sort of all generic methods inside libil2cpp, at the first
+  use of one that needs it [S]. Every game pays that somewhere, with or without Lua [U].
+
+## Found on the way: programs that use the DLL
+
+Outside Unity's own compilation, the first `Script` asks every type of every loaded assembly whether its name starts with
+`UnityEngine.` (`PlatformAutoDetector.AutoDetectPlatformFlags`) [C]. In a NativeAOT program that is 76 of 123 million
+instructions; when only the names of the assemblies are asked, the first `new Script` takes 3.6 ms instead of 13.1 (medians of
+9) [S]. The Unity package is compiled from source and does not do this [C], so no phone pays it. .NET servers, workers and the CLI do.
+It would change the answer for a program that defines a type `UnityEngine.X` in an assembly of another name.
+
+## Other runtimes
+
+First run, ms (NativeAOT, .NET 8, Mono 6.8; medians of 5) [S]. .NET and Mono compile the interpreter meanwhile.
+
+| Step | NativeAOT | .NET 8 | Mono |
+|---|---:|---:|---:|
+| `new Script`, soft sandbox | 13.7 | 70 | 88 |
+| 50 types, `Reflection` | 15.1 | 13.7 | 22 |
+| 50 types, generated | 1.2 | 31 | 35 |
+| first use, `Reflection` | 1.5 | 24 | 31 |
+| first use, generated | 4.7 | 58 | 76 |
+| source | 24.7 | 123 | 86 |
+| bytecode | 9.1 | 78 | 26 |
+
+NativeAOT, our usual stand-in, misleads about IL2CPP here: a load of source takes half the time, registering generated types
+a third, their first use half as long again.
+
+## Machine and noise
+
+Intel Xeon 2.1 GHz, 4 cores, a shared virtual machine that runs at two speeds. Two copies of the same IL2CPP program differ by up to
+7% in the time of a step, their kept memory by less than 0.1%, their heap growth not at all. The Lua text and the types are
+made up (`inputs.py`): functions, tables of settings, method calls. Another text has another ratio.
+
+**Not measured:** a phone, ARM, Unity itself, its incremental collector, 2021.3 and 2022.3, stripping above Minimal, reading the
+files, `require`, and a load in parts over several frames.
+
+Commands: [GameStart](../../src/DevTools/Research/GameStart/README.md).

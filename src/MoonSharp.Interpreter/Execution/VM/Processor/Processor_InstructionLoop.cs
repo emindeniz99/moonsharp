@@ -869,6 +869,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (ex.DispatchInfo == null)
 				ex.DispatchInfo = ExceptionDispatchInfo.Capture(ex);
 
+			m_Debug.LibraryWork += 1000; // an exception again, see FillDebugData
 			ex.DispatchInfo.Throw();
 			return default(LuaValue);
 		}
@@ -974,6 +975,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptRuntimeException("string length overflow");
 
 			LibraryWork(length >> 4);
+		}
+
+		/// <summary>
+		/// Whether a call from the host runs.
+		/// </summary>
+		internal bool IsInCall
+		{
+			get { return m_Debug.EntryDepth > 0; }
 		}
 
 		/// <summary>
@@ -3510,8 +3519,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (tbl.Type != DataType.Table)
 				throw new InternalErrorException("Unexpected type in table ctor : {0}", tbl);
 
-			// { x = v } has the same key object every time.
-			if (key.Type == DataType.String)
+			// { x = v } has the same key object every time. The cache keeps it, so not { [s] = v } with a long s.
+			if (key.Type == DataType.String && (m_RunningChunk.Fields[i.Ref].Cache != null || ((string)key.Object).Length < 64))
 			{
 				FieldCache cache = InitCache(i.Ref, key.Object);
 
@@ -4160,6 +4169,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintString()));
 					}
+
+					if (m_Script.MemoryLimit != 0)
+						m_Script.ChargeValue(ref v);
 
 					m_ValueStack.Push(v);
 					return instructionPtr;

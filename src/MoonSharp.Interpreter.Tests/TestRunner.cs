@@ -349,7 +349,8 @@ namespace MoonSharp.Interpreter.Tests
 				ex = notInvoked;
 			}
 
-			if (ex is SkipThisTestException)
+			// By name: the builds without NUnit have no IgnoreException, and their Assert.Ignore throws the other one.
+			if (ex is SkipThisTestException || ex.GetType().Name == "IgnoreException")
 			{
 				return new TestResult()
 				{

@@ -15,11 +15,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 		internal static StringSubtype GetStringSubtype(Type desiredType)
 		{
-			if (desiredType == typeof(string))
+			if (desiredType == TypeOf<string>.Value)
 				return StringSubtype.String;
-			else if (desiredType == typeof(StringBuilder))
+			else if (desiredType == TypeOf<StringBuilder>.Value)
 				return StringSubtype.StringBuilder;
-			else if (desiredType == typeof(char))
+			else if (desiredType == TypeOf<char>.Value)
 				return StringSubtype.Char;
 			else
 				return StringSubtype.None;

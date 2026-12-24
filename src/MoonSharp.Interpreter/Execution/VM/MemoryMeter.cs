@@ -14,10 +14,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 	internal sealed class MemoryMeter
 	{
 		// An object with its header and fields, and one element of an array of structs.
-		internal const int TableBytes = 104, ClosureBytes = 72, UpvalueBytes = 64, CoroutineBytes = 800, UserDataBytes = 56,
+		internal const int TableBytes = 104, ClosureBytes = 72, CallbackBytes = 136, UpvalueBytes = 64, CoroutineBytes = 800, UserDataBytes = 56,
 			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 60, InstructionBytes = 36,
-			FieldSiteBytes = 88, SymbolBytes = 56, SourceRefBytes = 64, SourceBytes = 88,
+			FieldSiteBytes = 88, SymbolBytes = 56, SourceRefBytes = 64, SourceBytes = 88, ChunkBytes = 500, NameBytes = 40,
 			TokenBytes = 128; // of the syntax tree while a chunk is compiled, measured: 100 to 170
+
+		// The chunks that the script can reach.
+		internal readonly List<ByteCode> Chunks = new List<ByteCode>();
 
 		internal static long StringBytes(int length)
 		{
@@ -33,7 +36,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (type == DataType.UserData)
 				return UserDataBytes + DynamicModule.BytesOf(o as UserData);
 
-			return ClosureBytes + LuaPatterns.IteratorBytes(o as CallbackFunction);
+			return CallbackBytes + LuaPatterns.IteratorBytes(o as CallbackFunction);
 		}
 
 		// The measurement's number, 1 to 65535: a table keeps the last one that counted it, which is faster than a
@@ -188,6 +191,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 				case ByteCode chunk:
 					Bytes += chunk.Bytes;
+					Chunks.Add(chunk);
+
+					foreach (string s in chunk.LongStrings)
+						Add(s);
 
 					if (!chunk.Text.IsHeldBySource)
 						Bytes += chunk.Text.ChargedBytes;

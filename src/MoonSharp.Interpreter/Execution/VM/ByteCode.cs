@@ -41,6 +41,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal int Count;
 
+		/// <summary>
+		/// The identifiers of the source, each once: the Script keeps them for later chunks while a chunk uses them.
+		/// </summary>
+		internal readonly List<string> Names = new List<string>();
+		// The long strings among the constants, the keys and the names. The script can hold them too, so a measurement
+		// visits them. The bytes of the short ones are the chunk's: when the script holds one too, it counts twice.
+		internal readonly List<string> LongStrings = new List<string>(0);
+		long m_StringBytes;
 		Dictionary<string, DynValue> m_Keys = new Dictionary<string, DynValue>();
 		// Instructions between two counts for the limits of the Script.
 		const int CountInterval = 1024;
@@ -114,6 +122,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal void Seal(int fuseFrom)
 		{
 			Script.CountCode(this);
+
+			Names.TrimExcess();
 
 			// Only a load needs these.
 			m_Keys = null;
@@ -210,6 +220,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 				case OpCode.Meta:
 					slot = i.Value != null ? AddConstant(i.Value) : -1;
+					AddString(i.Name);
 					reference = AddName(i.Name);
 					break;
 				case OpCode.Call:
@@ -217,6 +228,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Nop:
 				case OpCode.Debug:
 				case OpCode.Invalid:
+					AddString(i.Name);
 					reference = AddName(i.Name);
 					break;
 			}
@@ -267,6 +279,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return k;
 			}
 
+			AddString(value.Object as string);
 			Append(ref Constants, ref m_ConstantCount, value);
 			return m_ConstantCount - 1;
 		}
@@ -283,11 +296,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_Keys.TryGetValue(key.String, out same))
 					key = same;
 				else
+				{
+					AddString(key.String);
 					m_Keys.Add(key.String, key);
+				}
 			}
 
 			Append(ref Fields, ref m_FieldCount, new FieldSite() { Key = key });
 			return m_FieldCount - 1;
+		}
+
+		void AddString(string s)
+		{
+			if (s == null)
+				return;
+
+			long bytes = MemoryMeter.StringBytes(s.Length);
+
+			if (s.Length < 64)
+			{
+				m_StringBytes += bytes;
+			}
+			else
+			{
+				Script.Charge(bytes);
+				LongStrings.Add(s);
+			}
 		}
 
 		// { [k] = v } has a cache for the case that k is the same string every time, as in { x = v }.
@@ -404,7 +438,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				return (long)MemoryMeter.InstructionBytes * Count + (long)MemoryMeter.ValueBytes * m_ConstantCount
 					+ (long)MemoryMeter.FieldSiteBytes * m_FieldCount + (long)MemoryMeter.SymbolBytes * (m_SymbolCount + m_SymbolListCount)
-					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount;
+					+ (long)MemoryMeter.SourceRefBytes * m_SourceCount + 8L * m_NameCount + m_StringBytes + MemoryMeter.ChunkBytes + 8L * Names.Count;
 			}
 		}
 

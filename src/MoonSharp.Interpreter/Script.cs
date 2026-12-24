@@ -45,9 +45,10 @@ namespace MoonSharp.Interpreter
 		// The texts that m_Sources holds, and an entry for each chunk ever loaded.
 		long m_SourceBytes;
 
-		// What the syntax trees of the running loads hold, and the code they have made. A closure holds it afterwards.
+		// What the syntax trees of the running loads hold, and the code they make: the interrupt handler can load inside a
+		// load.
 		long m_LoadBytes;
-		long m_NewCodeBytes;
+		readonly List<ByteCode> m_Loading = new List<ByteCode>();
 		int m_SeenByMeter;
 		// With a memory limit: the tables json.parse is filling, which nothing refers to yet.
 		internal List<Table> Unfinished;
@@ -89,6 +90,7 @@ namespace MoonSharp.Interpreter
 			PerformanceStats = new PerformanceStatistics();
 			Registry = new Table(this);
 
+			CompiledNames = new Tree.NameTable(this);
 			m_MainProcessor = new Processor(this, m_GlobalTable);
 			m_GlobalTable = new Table(this).RegisterCoreModules(coreModules);
 		}
@@ -120,7 +122,7 @@ namespace MoonSharp.Interpreter
 		/// different places of the code are the same string and the VM's field caches compare them by
 		/// reference. Created by the first compile.
 		/// </summary>
-		internal Tree.NameTable CompiledNames;
+		internal readonly Tree.NameTable CompiledNames;
 
 		/// <summary>
 		/// Gets the default global table for this script. Unless a different table is intentionally passed (or setfenv has been used)
@@ -163,7 +165,17 @@ namespace MoonSharp.Interpreter
 		MemoryMeter Measure()
 		{
 			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
-			meter.Bytes = m_SourceBytes + m_LoadBytes + m_NewCodeBytes;
+			meter.Bytes = m_SourceBytes + m_LoadBytes;
+
+			// Nothing refers to the code that a load makes.
+			foreach (ByteCode chunk in m_Loading)
+			{
+				meter.Bytes += chunk.CountedBytes;
+
+				foreach (string s in chunk.LongStrings)
+					meter.Add(s);
+			}
+
 			meter.Add(m_GlobalTable);
 			meter.Add(Registry);
 
@@ -180,6 +192,8 @@ namespace MoonSharp.Interpreter
 						meter.Add(source.Text.Chunk);
 
 			m_MainProcessor.Measure(meter);
+			meter.Run();
+			meter.Bytes += CompiledNames.Keep(meter.Chunks, m_Loading, meter);
 			meter.Run();
 			m_SeenByMeter = meter.Seen;
 			return meter;
@@ -209,6 +223,18 @@ namespace MoonSharp.Interpreter
 				CheckMemory(bytes, s);
 
 			MemoryLeft -= bytes;
+		}
+
+		/// <summary>
+		/// <see cref="Charge"/> for a value that C# code gives to the script: a string, a function or a userdata. A table
+		/// has counted itself.
+		/// </summary>
+		internal void ChargeValue(ref LuaValue value)
+		{
+			if (value.Type == DataType.String && value.Object != null)
+				ChargeString((string)value.Object);
+			else if (value.Type == DataType.ClrFunction || value.Type == DataType.UserData)
+				Charge(MemoryMeter.ObjectBytes(value.Type, value.Object));
 		}
 
 		/// <summary>
@@ -390,10 +416,28 @@ namespace MoonSharp.Interpreter
 			long bytes = chunk.Bytes - chunk.CountedBytes;
 			int added = chunk.Count - chunk.CountedInstructions;
 			Charge(bytes);
-			m_NewCodeBytes += bytes;
 			chunk.CountedBytes += bytes;
 			chunk.CountedInstructions += added;
 			m_MainProcessor.CountLoadWork(added);
+		}
+
+		/// <summary>
+		/// What <see cref="Measure"/> does with the names, without looking for the chunks that the script can reach: it
+		/// takes those that the collector has not freed.
+		/// </summary>
+		void DropUnusedNames()
+		{
+			var chunks = new List<ByteCode>();
+
+			foreach (SourceCode source in m_Sources)
+			{
+				SourceText text = source.Text;
+
+				if (text != null && text.Chunk != null)
+					chunks.Add(text.Chunk);
+			}
+
+			CompiledNames.Keep(chunks, m_Loading);
 		}
 
 		/// <summary>
@@ -402,8 +446,13 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		DynValue Load(SourceCode source, Func<ByteCode, DynValue> load)
 		{
+			if (CompiledNames.IsFull)
+				DropUnusedNames();
+
 			ByteCode chunk = new ByteCode(this);
 			DynValue function = null;
+			m_Loading.Add(chunk);
+			List<string> namesBefore = CompiledNames.Use(chunk.Names);
 			// Not for the loads of an interrupt handler that this one calls.
 			bool checkOnly = m_CheckOnly;
 			m_CheckOnly = false;
@@ -417,7 +466,8 @@ namespace MoonSharp.Interpreter
 			}
 			finally
 			{
-				m_NewCodeBytes -= chunk.CountedBytes;
+				m_Loading.RemoveAt(m_Loading.Count - 1);
+				CompiledNames.Use(namesBefore);
 
 				if (function == null)
 				{

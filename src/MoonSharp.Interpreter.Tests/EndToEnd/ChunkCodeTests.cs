@@ -164,6 +164,84 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(5, s.DoString("return 5").Number);
 		}
 
+		const string LongText = "('x'):rep(100000) .. i"; // 200 KB
+		static readonly string[] s_LongParts =
+		{
+			"load(" + LongText + " .. ' = 1')", "load('local ' .. " + LongText + ")", "load('return a.' .. " + LongText + ")",
+			"load('return \"' .. " + LongText + " .. '\"')", "load('= ' .. " + LongText + ")", "load(string.dump(load('return \"' .. " + LongText + " .. '\"')))",
+		};
+
+		[Test]
+		public void Chunk_GivesItsNamesAndConstantsBackToTheMemoryLimit()
+		{
+			foreach (string load in s_LongParts)
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.MemoryLimit = 8 << 20;
+				s.DoString("collectgarbage()");
+				long before = s.MeasureMemory();
+				Assert.AreEqual(300, s.DoString("local n = 0 for i = 1, 300 do local f = " + load + " n = n + 1 end return n").Number, load); // 60 MB
+				Assert.Less(s.MeasureMemory() - before, 100000, load);
+			}
+		}
+
+		// Nothing measures a Script without a limit.
+		[Test]
+		public void Chunk_LeavesNoNamesInAScriptWithoutALimit()
+		{
+			foreach (string load in s_LongParts)
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				long before = GC.GetTotalMemory(true);
+				OnAnotherThread(() => s.DoString("for i = 1, 300 do local f = " + load + " end"));
+				OnAnotherThread(() => s.DoString("return 1"));
+				Assert.Less(GC.GetTotalMemory(true) - before, 20000000, load);
+				GC.KeepAlive(s);
+			}
+		}
+
+		// Chunks that stay share the string of a name, which makes the access to a field of another chunk's table fast.
+		[Test]
+		public void Chunk_SharesItsNamesWithLaterOnes()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.DoString("function keep() return shared_name, _ENV.other end shared_name = 1");
+
+			for (int i = 0; i < 3; i++)
+			{
+				s.DoString("t = {} t.shared_name = 1");
+				string first = s.Globals.Keys.Single(k => k.String == "shared_name").String;
+				Assert.AreSame(first, s.Globals.Get("t").Table.Keys.Single().String, "round " + i);
+				Assert.Greater(s.MeasureMemory(), 0); // forgets the names that no chunk uses
+				s.DoString("for i = 1, 3000 do load('name_' .. i .. ' = 1') end"); // so does a table that is full
+			}
+		}
+
+		// The interrupt handler loads and measures while a chunk with names of its own is read.
+		[Test]
+		public void Chunk_KeepsItsNamesWhenAHandlerLoadsAndMeasures()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			bool inside = false;
+			int calls = 0;
+			s.Options.InterruptHandler = executed =>
+			{
+				if (!inside)
+				{
+					inside = true;
+					Assert.AreEqual(calls, s.DoString("local inner_" + calls + " = " + calls + " return inner_" + calls).Number);
+					Assert.Throws<SyntaxErrorException>(() => s.DoString("wrong_" + calls + " = = 1"));
+					Assert.Greater(s.MeasureMemory(), 0);
+					calls++;
+					inside = false;
+				}
+				return false;
+			};
+			s.Globals["text"] = string.Concat(Enumerable.Range(0, 5000).Select(i => "name_" + i + " = " + i + " ")) + "return function() return name_0 + name_4999 end";
+			Assert.AreEqual(4999, s.DoString("return load(text)()()").Number);
+			Assert.Greater(calls, 3);
+		}
+
 		// The instruction that takes the results of a call is in the chunk of the caller.
 		[Test]
 		public void Chunk_CallsAndResultsBetweenChunks()

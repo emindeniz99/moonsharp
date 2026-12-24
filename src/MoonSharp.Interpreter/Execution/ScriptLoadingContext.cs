@@ -49,6 +49,15 @@ namespace MoonSharp.Interpreter.Execution
 				m_LowestLevel = m_SyntaxDepth;
 		}
 
+		/// <summary>
+		/// Counts the time that an error takes to leave the parser, for the interrupt handler: that of an error at run
+		/// time, and more for each level, which is several calls of C#. A script can load a wrong text in a loop.
+		/// </summary>
+		public void CountFailure()
+		{
+			Script.MainProcessor.CountLoadWork(1000 + 50 * m_SyntaxDepth);
+		}
+
 		public ScriptLoadingContext(Script s)
 		{
 			Script = s;

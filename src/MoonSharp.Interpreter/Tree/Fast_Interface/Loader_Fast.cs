@@ -33,6 +33,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			catch (SyntaxErrorException ex)
 			{
 				ex.DecorateMessage(script);
+				lcontext.CountFailure();
 				ex.Rethrow();
 				throw;
 			}
@@ -48,7 +49,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			{
 				Scope = new BuildTimeScope(),
 				Source = source,
-				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames ?? (script.CompiledNames = new NameTable()), script.MainProcessor, script.Options.LuauFeatures)
+				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames, script.MainProcessor, script.Options.LuauFeatures)
 			};
 		}
 
@@ -94,6 +95,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			catch (SyntaxErrorException ex)
 			{
 				ex.DecorateMessage(script);
+				lcontext.CountFailure();
 				ex.Rethrow();
 				throw;
 			}
@@ -126,6 +128,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			catch (SyntaxErrorException ex)
 			{
 				ex.DecorateMessage(script);
+				lcontext.CountFailure();
 				ex.Rethrow();
 				throw;
 			}

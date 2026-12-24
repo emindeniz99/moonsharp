@@ -233,6 +233,14 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- More holes in the limits, found by random programs under random limits
+  ([docs/MIGRATING.md](docs/MIGRATING.md)). The memory limit counts strings from C#
+  properties and in tables that C# fills (600 MB went under a limit of 8 MB), the
+  constants and names of chunks, and no longer misses the texts of finished
+  `string.gmatch` loops and the names of failed loads. Failed loads, `string.gsub` with an
+  empty pattern and `json.serialize` of a long string let the interrupt handler run.
+- A delegate compiled from an expression tree can be called from Lua in a NativeAOT program of .NET 10. It threw a `TargetException`, because
+  .NET 10 describes such a delegate by a method and a target that do not belong together.
 - Event handlers of scripts (`obj.Event.add(f)`) leave nothing behind when their object is gone. On Mono and IL2CPP a table grew with
   every such object, and every collection read all of it: after three million objects a small collection on Mono took 9 ms instead of 0.3
   ([docs/research/2026-12-24-soak.md](docs/research/2026-12-24-soak.md)).

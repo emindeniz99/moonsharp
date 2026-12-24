@@ -144,9 +144,12 @@ line of an error has to be Lua's, except where MIGRATING.md lists a difference (
 | `programs/lua.sh` | Runs a file on Lua 5.2 and goes on after a program that crashes it |
 | `programs/damage/`, `programs/load.lua` | Changes tokens and characters of programs, loads and runs them, and reports every exception that is no script error; then compares with Lua which of them load |
 | `programs/quick.sh lua5.2 [seed]` | All of it with a few programs of each kind, in about a minute on four cores. Exit 0 when nothing differs, 1 when something does, so it can be a check: without a seed it runs the same programs each time. Use new seeds to look for bugs |
+| `programs/limits.py`, `programs/limits/` | Programs that hold much memory in one of 80 kinds of values or do long work in one instruction, inside a sort, a gsub, a metamethod, a coroutine, a pcall, a C# callback or a load. Each runs free, and then under a random memory limit and stopped at a random instruction, report of work or moment. Checked: the output is a prefix, the same `Script` runs the next program as a new one does and keeps nothing, the managed heap stays under 1.5 times the limit and 1.5 times what `MeasureMemory` says, a stop comes within 50 ms of CPU time, and only script errors and stops reach the host |
+| `programs/limits.sh [seed]` | A few of these programs of each kind, in about a minute on four cores. Needs no Lua. Exit 1 on a finding. CI runs it with seed 1 |
 
 ```sh
 programs/quick.sh lua5.2 42
+programs/limits.sh 42
 
 # One kind at scale. Differences between the ways to run a program come first, then those from Lua
 python3 programs/deep.py 1 1000 fields > /tmp/l52/fields.txt

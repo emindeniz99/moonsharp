@@ -28,7 +28,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public DebuggerCaps GetDebuggerCaps() { return Caps; }
 			public void SetDebugService(DebugService debugService) { Service = debugService ?? Service; }
 			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode); }
-			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; }
+			public string[] ByteCode;
+			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; ByteCode = byteCode; }
 			public bool IsPauseRequested() { return false; }
 			public Action<ScriptRuntimeException> OnException = ex => { };
 			public bool SignalRuntimeException(ScriptRuntimeException ex) { OnException(ex); return OnError(); }
@@ -327,6 +328,21 @@ end)(10)", 4);
 			debugger.OnStop = () => { script.DetachDebugger(); return DebuggerAction.ActionType.StepIn; };
 			Assert.AreEqual(3, script.DoString("local a = 1\nlocal b = 2\nreturn a + b").Number);
 			Assert.AreEqual(1, debugger.Lines.Count);
+		}
+
+		[Test]
+		public void Debugger_GetsTheBytecodeOfALoopInLuausSyntax()
+		{
+			// The name of the instruction that starts the loop is longer than the column of the names, and it has
+			// an operand to print after it.
+			var debugger = new TestDebugger() { Caps = DebuggerCaps.CanDebugByteCode };
+			Script script = ScriptWith(debugger);
+			script.Options.LuauFeatures = LuauFeatures.GeneralizedIteration;
+
+			Assert.AreEqual(3, script.DoString("local n = 0 for k, v in { 1, 2 } do n = n + v end return n").Number);
+			Assert.IsTrue(debugger.ByteCode.Contains("ITERPREPLUAU 1"));
+			Assert.AreEqual(3, script.DoString("local n = 0 for k, v in next, { 1, 2 } do n = n + v end return n").Number);
+			Assert.IsTrue(debugger.ByteCode.Contains("ITERPREPLUAU 3"));
 		}
 
 		[Test]

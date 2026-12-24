@@ -463,14 +463,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static int LongestChain(Table table)
 		{
 			const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public;
-			int[] buckets = (int[])typeof(Table).GetField("m_Buckets", flags).GetValue(table);
 			Array entries = (Array)typeof(Table).GetField("m_Entries", flags).GetValue(table);
 			FieldInfo next = entries.GetType().GetElementType().GetField("Next", flags);
+			FieldInfo key = entries.GetType().GetElementType().GetField("Key", flags);
+			FieldInfo first = key.FieldType.GetField("First", flags); // of the bucket with the number of this entry
 			int longest = 0;
 
-			foreach (int head in buckets)
+			foreach (object entry in entries)
 			{
-				int length = 0;
+				int head = (int)first.GetValue(key.GetValue(entry)), length = 0;
 
 				for (int i = head - 1; i >= 0; i = (int)next.GetValue(entries.GetValue(i)))
 					length++;

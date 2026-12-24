@@ -89,6 +89,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - CI for NativeAOT, the hosts and the corpus, LuaCATS, and a Unity editor and
   IL2CPP matrix for 2021.3, 2022.3 and 6000.0 (waiting for the Unity secrets).
 
+- `Script.CheckString` and `Script.CheckStream` compile a chunk and keep nothing of it, for hosts that check
+  scripts before they store them.
+
 ### Changed
 
 - Loading a script is faster and makes less garbage: the lexer makes no object

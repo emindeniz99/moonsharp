@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.CoreLib.IO;
+using MoonSharp.Interpreter.Interop.UserDataRegistries;
 using MoonSharp.Interpreter.Platforms;
 
 namespace MoonSharp.Interpreter.CoreLib
@@ -25,6 +26,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			meta.Set("__index", __index);
 			ioTable.MetaTable = meta;
 
+			TypeDescriptorRegistry.RegisterLater<FileUserDataBase>(InteropAccessMode.Default, "file");
+
 			// The platform's files are made on first use: most scripts use none, and the type of a file takes longer to
 			// register than the rest of the library.
 			Script script = globalTable.OwnerScript;
@@ -36,13 +39,6 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (stream != null)
 					SetStandardFile(script, file, stream);
 			}
-		}
-
-		// A file for a script. The type is registered here and not with the module.
-		private static DynValue NewFile(FileUserDataBase file)
-		{
-			UserData.RegisterType<FileUserDataBase>(InteropAccessMode.Default, "file");
-			return UserData.Create(file);
 		}
 
 		private static DynValue __index_callback(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -114,7 +110,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			else
 				udb = StandardIOFileUserDataBase.CreateOutputStream(optionsStream);
 
-			R.Set("853BEAAF298648839E2C99D005E1DF94_STD_" + file.ToString(), NewFile(udb));
+			R.Set("853BEAAF298648839E2C99D005E1DF94_STD_" + file.ToString(), UserData.Create(udb));
 		}
 
 
@@ -152,7 +148,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		internal static void SetDefaultFile(Script script, StandardFileType file, FileUserDataBase fileHandle)
 		{
 			Table R = script.Registry;
-			R.Set("853BEAAF298648839E2C99D005E1DF94_" + file.ToString(), NewFile(fileHandle));
+			R.Set("853BEAAF298648839E2C99D005E1DF94_" + file.ToString(), UserData.Create(fileHandle));
 		}
 
 		public static void SetDefaultFile(Script script, StandardFileType file, Stream stream)
@@ -209,7 +205,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count == 0 || args[0].IsNil())
 			{
 				var file = GetDefaultFile(executionContext, defaultFiles);
-				return NewFile(file);
+				return UserData.Create(file);
 			}
 
 			FileUserDataBase inp = null;
@@ -226,7 +222,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			SetDefaultFile(executionContext, defaultFiles, inp);
 
-			return NewFile(inp);
+			return UserData.Create(inp);
 		}
 
 		private static Encoding GetUTF8Encoding()
@@ -248,7 +244,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			// Since Lua 5.4 the file is the fourth value, the one a generic for closes.
 			if (executionContext.Lua55)
-				return DynValue.NewTuple(iterator, DynValue.Nil, DynValue.Nil, NewFile(file));
+				return DynValue.NewTuple(iterator, DynValue.Nil, DynValue.Nil, UserData.Create(file));
 
 			return iterator;
 		}
@@ -323,7 +319,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					e = Encoding.GetEncoding(encoding);
 				}
 
-				return NewFile(Open(executionContext, filename, e, mode));
+				return UserData.Create(Open(executionContext, filename, e, mode));
 			}
 			catch (Exception ex)
 			{
@@ -417,7 +413,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			try
 			{
 				string tmpfilename = Script.GlobalOptions.Platform.IO_OS_GetTempFilename();
-				return NewFile(Open(executionContext, tmpfilename, GetUTF8Encoding(), "w+"));
+				return UserData.Create(Open(executionContext, tmpfilename, GetUTF8Encoding(), "w+"));
 			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{

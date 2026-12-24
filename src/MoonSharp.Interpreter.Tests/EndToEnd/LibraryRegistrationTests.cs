@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using MoonSharp.Interpreter.Interop;
+using MoonSharp.Interpreter.Interop.RegistrationPolicies;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -110,6 +112,136 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				script.Globals.RegisterModuleType<HostModule>();
 				Assert.AreEqual("3|14|true|" + k, script.DoString("return host.add(1, 2) .. '|' .. host.twice(7) .. '|' .. tostring(host.ready) .. '|' .. host.version").String.Replace(".0", ""));
 				Assert.AreEqual(k, HostModule.Inits);
+			}
+		}
+
+		sealed class RecordingPolicy : IRegistrationPolicy
+		{
+			public readonly List<string> Seen = new List<string>();
+
+			public IUserDataDescriptor HandleRegistration(IUserDataDescriptor newDescriptor, IUserDataDescriptor oldDescriptor)
+			{
+				if (newDescriptor != null)
+					Seen.Add(newDescriptor.Name);
+
+				return newDescriptor == null ? null : oldDescriptor ?? newDescriptor;
+			}
+
+			public bool AllowTypeAutoRegistration(Type type)
+			{
+				return false;
+			}
+		}
+
+		private static StandardUserDataDescriptor FileType()
+		{
+			Type type = UserData.GetRegisteredTypes().Single(t => t.Name == "FileUserDataBase");
+			return (StandardUserDataDescriptor)UserData.GetDescriptorForType(type, false);
+		}
+
+		// The types of files and prepared expressions are registered when they are needed. A host sees them as if every
+		// new Script did it: in the list, with the access mode of that time, and at a policy of its own.
+		[Test]
+		public void Library_AHostSeesTheTypesAsRegisteredWithTheScript()
+		{
+			if ((Script.GlobalOptions.Platform.FilterSupportedCoreModules(CoreModules.Preset_Complete) & CoreModules.IO) == 0)
+				return;
+
+			IRegistrationPolicy policy = UserData.RegistrationPolicy;
+			InteropAccessMode mode = UserData.DefaultAccessMode;
+
+			try
+			{
+				UserData.RegistrationPolicy = InteropRegistrationPolicy.Default;
+				new Script(CoreModules.Preset_Complete);
+				UserData.UnregisterType(FileType().Type);
+				Assert.IsFalse(UserData.GetRegisteredTypes().Any(t => t.Name == "FileUserDataBase"));
+
+				UserData.DefaultAccessMode = InteropAccessMode.Preoptimized;
+				Script script = new Script(CoreModules.Preset_Complete);
+				UserData.DefaultAccessMode = InteropAccessMode.Reflection;
+				StandardUserDataDescriptor file = FileType();
+				Assert.AreEqual(Script.GlobalOptions.Platform.IsRunningOnAOT() ? InteropAccessMode.Reflection : InteropAccessMode.Preoptimized, file.AccessMode);
+				Assert.AreEqual("file", file.FriendlyName);
+
+				UserData.UnregisterType(file.Type);
+				new Script(CoreModules.Preset_Complete);
+				var recording = new RecordingPolicy();
+				UserData.RegistrationPolicy = recording;
+				Assert.AreEqual("file", script.DoString("return io.type(io.stdout)").String);
+				Assert.AreEqual("", string.Join(" ", recording.Seen.ToArray()));
+
+				new Script(CoreModules.Preset_Complete);
+				Assert.AreEqual("DynamicExprWrapper FileUserDataBase", string.Join(" ", recording.Seen.Select(n => n.Substring(n.LastIndexOfAny(new[] { '.', '+' }) + 1)).ToArray()));
+			}
+			finally
+			{
+				UserData.RegistrationPolicy = policy;
+				UserData.DefaultAccessMode = mode;
+			}
+		}
+
+		public class Bell
+		{
+			public event Action Rung;
+
+			public void Ring()
+			{
+				Rung?.Invoke();
+			}
+
+			public System.Collections.IEnumerable Tones()
+			{
+				yield return "ding";
+				yield return "dong";
+			}
+		}
+
+		// The library's own types, each registered at the first look.
+		[Test]
+		public void Library_OwnTypesAreWhatTheyWere()
+		{
+			string[] own = { "MoonSharp.Interpreter.Interop.AnonWrapper", "MoonSharp.Interpreter.Interop.EnumerableWrapper",
+				"MoonSharp.Interpreter.Interop.StandardDescriptors.EventFacade", "MoonSharp.Interpreter.Serialization.Json.JsonEmptyArray",
+				"MoonSharp.Interpreter.Serialization.Json.JsonNull" };
+
+			bool wasRegistered = UserData.IsTypeRegistered<Bell>();
+
+			try
+			{
+				UserData.RegisterType<Bell>();
+				Script script = new Script(CoreModules.Preset_Complete);
+				Assert.IsTrue(UserData.IsTypeRegistered(typeof(AnonWrapper)));
+				script.Globals["box"] = UserData.Create(new AnonWrapper<int>(3));
+				script.Globals["bell"] = new Bell();
+				script.Globals["nul"] = MoonSharp.Interpreter.Serialization.Json.JsonNull.Create();
+				Assert.AreEqual("userdata|true|false|true|true|false|null|[]", script.DoString(@"
+					local n, e = json.null(), json.emptyarray and json.emptyarray() or json.parse('[]')
+					return type(n) .. '|' .. tostring(n.isNull()) .. '|' .. tostring(pcall(function() return n.nothing() end)) .. '|'
+						.. tostring(json.isnull(n)) .. '|' .. tostring(n == nul) .. '|' .. tostring(json.isnull(e)) .. '|'
+						.. json.serialize({ n }):sub(2, -2) .. '|' .. json.serialize(e)").String);
+				Assert.AreEqual("ding dong 1 false", script.DoString(@"
+					local words, rings = {}, 0
+					for tone in bell.Tones() do words[#words + 1] = tone end
+					bell.Rung.add(function() rings = rings + 1 end)
+					bell.Ring()
+					return table.concat(words, ' ') .. ' ' .. rings .. ' ' .. tostring(pcall(function() return bell.Rung.other end))").String);
+				Assert.AreEqual("false false", script.DoString(
+					"return tostring(pcall(function() return box.Value end)) .. ' ' .. tostring(pcall(function() box.Value = 1 end))").String);
+
+				var found = UserData.GetRegisteredTypes().Where(t => own.Contains(t.FullName)).Select(t => t.FullName).OrderBy(n => n, StringComparer.Ordinal);
+				Assert.AreEqual(string.Join(" ", own), string.Join(" ", found.ToArray()));
+				var modes = UserData.GetRegisteredTypes().Where(t => own.Contains(t.FullName)).OrderBy(t => t.FullName, StringComparer.Ordinal)
+					.Select(t => UserData.GetDescriptorForType(t, false)).Select(d => d.GetType().Name + (d is StandardUserDataDescriptor s && !Script.GlobalOptions.Platform.IsRunningOnAOT() ? s.AccessMode.ToString() : ""));
+
+				if (!Script.GlobalOptions.Platform.IsRunningOnAOT())
+					Assert.AreEqual("StandardUserDataDescriptorHideMembers AutoDescribingUserDataDescriptor AutoDescribingUserDataDescriptor "
+						+ "StandardUserDataDescriptorReflection StandardUserDataDescriptorReflection", string.Join(" ", modes.ToArray()));
+			}
+			finally
+			{
+				if (!wasRegistered)
+					UserData.UnregisterType<Bell>();
 			}
 		}
 

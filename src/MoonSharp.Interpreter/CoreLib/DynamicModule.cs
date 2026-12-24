@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		public static void MoonSharpInit(Table globalTable, Table stringTable)
 		{
-			// The type of a prepared expression is registered with the first one.
+			Interop.UserDataRegistries.TypeDescriptorRegistry.RegisterLater<DynamicExprWrapper>(InteropAccessMode.HideMembers);
 		}
 
 		// About what the syntax tree of an expression takes per character.
@@ -73,7 +73,6 @@ namespace MoonSharp.Interpreter.CoreLib
 				DynValue vs = args.AsType(0, "dynamic.prepare", DataType.String, false);
 				DynamicExpression expr = executionContext.GetScript().CreateDynamicExpression(vs.String);
 				// counted with the userdata, when it is returned (Processor.ChargeResult)
-				UserData.RegisterType<DynamicExprWrapper>(InteropAccessMode.HideMembers);
 				return UserData.Create(new DynamicExprWrapper() { Expr = expr });
 			}
 			catch (SyntaxErrorException ex)

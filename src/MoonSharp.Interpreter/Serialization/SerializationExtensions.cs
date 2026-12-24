@@ -95,7 +95,7 @@ namespace MoonSharp.Interpreter.Serialization
 			else if (dynValue.Type == DataType.Number && double.IsInfinity(dynValue.Number))
 				return dynValue.Number > 0 ? "1/0" : "-1/0";
 			else if (dynValue.Type == DataType.Number)
-				return NumberFormatting.ToShortestString(dynValue.Number).Replace('E', 'e');
+				return NumberFormatting.ToShortestString(dynValue.Number);
 			else if (dynValue.Type == DataType.Boolean)
 				return dynValue.Boolean ? "true" : "false";
 			else if (dynValue.Type == DataType.String)

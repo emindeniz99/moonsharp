@@ -158,7 +158,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 					if (double.IsNaN(value.Number) || double.IsInfinity(value.Number))
 						sb.Append("null"); // JSON has no text for them; JSON.stringify writes null too
 					else
-						sb.Append(NumberFormatting.ToShortestString(value.Number).Replace('E', 'e'));
+						sb.Append(NumberFormatting.ToShortestString(value.Number));
 					break;
 				case DataType.String:
 					AppendString(sb, value.String ?? "", script);

@@ -81,7 +81,8 @@ loses the call to the full fence and has 233 lines of assembly instead of 236. I
 `SharedStateTests` (in the unit suite): 4 to 8 threads with a `Script` each. Every round registers the types again and lets all threads
 make the first calls at once: overloads, extension methods, operators, an event, an indexer, an enum, a delegate and a generated
 type, on one shared userdata and on their own. The main thread registers another type and sets and removes converters meanwhile.
-1.5 seconds in the suite, `MOONSHARP_THREAD_SECONDS=60` for a minute; [tools/arm64/test.sh](../../tools/arm64/README.md) does that on .NET, NativeAOT and Mono.
+1.5 seconds in the suite, `MOONSHARP_THREAD_SECONDS=60` for a minute. It is not part of the runs on GitHub's ARM64 machines, whose runtimes
+all bring the barrier.
 
 - **Planted faults.** Five stores were moved before the object was filled, with a pause between: `m_Signatures`, a slot of the cache, `Choices`, `m_Members`,
   `m_OperandCallbacks`. The test noticed each in 3 of 3 runs, after 1 to 48 rounds. Two stay in [tools/controls](../../tools/controls/README.md).
@@ -89,14 +90,42 @@ type, on one shared userdata and on their own. The main thread registers another
 - **A second test** stores two plain numbers and counts how often another thread sees the second first. 0 on x64. On ARM64 the
   count says whether the processor reorders at all; it does not test MoonSharp.
 
+## The phone test
+
+[PHONE.md](../../src/Unity/PhoneTest/PHONE.md) has four checks, together about ten seconds, for the one place where a missing barrier shows:
+
+- **a planted fault**: a descriptor gets a member after the scripts have it. The check fails if the test does not notice.
+- **plain stores**: objects given to other threads without a barrier. The number of half-built ones says whether this phone shows the
+  fault at all; 0 of 22 million on .NET, x64.
+- **first calls**, twice: MoonSharp's shared state, as in the unit test.
+
+They ran without a phone on .NET 8 and Mono (`src/TestRunners/PhoneCheck`), and with `Script.WarmUp` as IL2CPP code on x64: Unity 6000.0.85f1, stripping
+High, built with [UnityLocal](../../src/DevTools/Research/UnityLocal/README.md). There the fault was noticed in round 2, 0 of 12.8 million objects were half-built, and
+twice 3,300 rounds of 4 threads passed. Never on a phone.
+
+## Before the threads start: `Script.WarmUp`
+
+Two things are not MoonSharp's stores, and concern every C# program on IL2CPP:
+
+- **Lambdas.** The C# compiler keeps a lambda that captures nothing in a static field at its first use, and IL2CPP stores that plainly: 106
+  places in the package, most of `math.*` among them [C]. Two threads that run the same one for the first time at the same moment could
+  meet a half-built delegate [U].
+- **Static constructors.** The check that IL2CPP writes before a static field reads "finished" and then the field, without a fence
+  (`il2cpp-codegen.h:997`) [C]. Whether a processor shows the old field after the new flag was not tried [U].
+
+So `Script.WarmUp` does both once, before threads start: it runs the static constructors of all types in the library, and a script that
+uses `math`, `bit32`, enum flags, an overloaded method, conversions and formats. Looked at by reflection afterwards on .NET 8, the
+lambdas that were not cached are those that run under the lock of the type registry, compile code (never on IL2CPP), or belong to debuggers,
+`ToString`, Hardwire and calls that only a host makes. All 26 types that the library asks `TypeOf<T>` for were reached.
+
+The first `WarmUp` took 11 ms as that IL2CPP code and 110 ms on .NET 8; a second one 1 and 2 ms. Before, it took 25 ms on .NET 8 and did much less.
+
+**What a second thread can still hit first:** the static constructors of `ClrToScript<T>`, `ScriptToClr<T>` and `TypeOf<T>` for a type of the game
+(typed calls such as `Closure.Call<Enemy, int>`), because `WarmUp` does not know those types.
+
 ## What is left
 
-- **IL2CPP code on a real ARM64 processor.** The unit suite holds the test, so a run of it in a phone build is the proof.
-- **Lambdas.** The C# compiler keeps a lambda that captures nothing in a static field at its first use. IL2CPP stores that plainly too: 106 places in
-  the package, most of `math.*` among them [C]. Two threads that run the same one for the first time at the same moment could meet a
-  half-built delegate [U].
-- **Static constructors.** The check that IL2CPP writes before a static field reads "finished" and then the field, without a fence
-  (`il2cpp-codegen.h:997`) [C]. Whether a processor shows the old field after the new flag was not tried [U]. Both concern every C#
-  program on IL2CPP, not only this one.
-- **`AddMember`, `RemoveMember` and `AddOverload`** change a descriptor in place. A host has to finish a descriptor before scripts on other threads use it.
+- **IL2CPP code on a real ARM64 processor**: the phone test above.
+- **`AddMember`, `RemoveMember` and `AddOverload`** change a descriptor in place. Their documentation and [registration.md](../registration.md) say to finish a
+  descriptor before scripts on other threads use it.
 - **The length of a table without an owner**, read by several threads: [ROADMAP](../ROADMAP.md), from `fix/review-findings-3`.

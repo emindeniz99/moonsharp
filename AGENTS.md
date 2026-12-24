@@ -268,6 +268,7 @@ tools/upm/check-package.sh .upm-staging/org.moonsharp.debugger.vscode
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck -p:UnitySources=true   # compiled as Unity does
 dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly                  # the tests too
+dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly -p:UnityCompiler=3.8.0   # with a compiler as old as Unity's; 4.8.0 too
 dotnet run -c Release --project src/TestRunners/Il2cppInstructions                        # IL that Unity 2021.3 converts
 ```
 

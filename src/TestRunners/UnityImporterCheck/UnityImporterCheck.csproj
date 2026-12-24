@@ -19,6 +19,8 @@
         <DefineConstants Condition="'$(NoLuaImporter)' == 'true'">$(DefineConstants);MOONSHARP_NO_LUA_IMPORTER</DefineConstants>
     </PropertyGroup>
 
+    <Import Project="..\UnityCompiler.props" />
+
     <ItemGroup>
         <Compile Include="..\..\MoonSharp.UnityImporter\*.cs" />
         <Compile Include="..\..\Tools\MoonSharp.LuaCats\*.cs" />

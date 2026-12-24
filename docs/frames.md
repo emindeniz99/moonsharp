@@ -20,7 +20,8 @@ routines.start(open_door, door)                    -- runs to its first wait, th
 The scheduler is [routines.lua](../src/Unity/Samples/Routines/routines.lua) of the sample "Scripts over many frames"
 (Window > Package Manager > MoonSharp > Samples). Copy it into your game: it is a file of the sample and not a part of the
 library, so that you can change what it does. This page says how to use it and what it costs. A script that waits for
-C# work, a download or a file, is another thing: [await.md](await.md).
+C# work, a download or a file, is another thing: [await.md](await.md). A whole small game that uses it:
+[first-game.md](first-game.md).
 
 ## The functions
 

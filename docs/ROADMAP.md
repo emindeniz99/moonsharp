@@ -416,11 +416,11 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 
 ### After `feat/frame-scripts`
 
-- **From the new user's game (`docs/first-game`), not repaired:** `script.Call` of a function that the script does not
-  define is an `ArgumentException` that does not say which name was nil (the README says so now); a C# method called
-  with too few arguments says "cannot convert a void to a clr type System.Int32 (is an argument missing?)" without the
-  method's or the parameter's name; a function that failed has ended, and nothing but the one message says why the
-  game stands still.
+- **From the new user's game:** an argument that a C# method cannot take names the parameter and its type now
+  (`feat/first-errors`), not the method: the conversion does not know which method it works for. Generated code would
+  have to pass the name, a change of `CallbackArguments.ToObject` and of the generator's helpers; the position of the
+  call is in front of the message. `script.Call` of nil stays an `ArgumentException` (three tests have it so), with a
+  hint. A function of the scheduler that failed has ended, and only the one message says why the game stands still.
 
 - **Run the sample in Unity**: "Scripts over many frames" in an editor and an IL2CPP player, with a change of the scene and
   `Destroy` at the end of the frame (the check's stub of Unity calls `OnDestroy` at once).

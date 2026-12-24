@@ -25,11 +25,7 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#scripts-run-as-register
   starts faster and then runs them slower.
 - **Everything while a debugger is attached.** A function that runs when the debugger comes changes over at its next statement and stays
   stack code until it returns.
-- **A function with one of these.** Only that function: the ones inside it and around it keep their register code.
-
-| In the function | Example |
-|---|---|
-| Blocks or expressions nested about 100 deep | |
-| More than 30,000 locals, arguments and values at once | |
+- **A function with more than 30,000 locals, arguments and values at once.** Only that function: the ones inside it and around it keep
+  their register code.
 
 The test `RegisterVm_TheFunctionsThatStayStackCode` holds this list: it fails when a program of the test suite needs another reason.

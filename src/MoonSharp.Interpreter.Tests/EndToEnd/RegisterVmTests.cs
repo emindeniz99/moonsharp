@@ -998,6 +998,48 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The parser takes 200 levels, and makes a chain of operators, fields or calls in a loop, as long as it is.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void RegisterVm_DeepAndLongExpressions(bool lua55)
+		{
+			Func<string, int, string> times = (s, n) => new StringBuilder().Insert(0, s, n).ToString();
+			var programs = new List<string>() {
+				"return " + times("(a + ", 90) + "1" + times(")", 90) + ", " + times("f(", 95) + "2" + times(")", 95) + ", " + times("not ", 95) + "a, " + times("- ", 95) + "a",
+				"local x = a " + times("if x then ", 95) + "x = 8 " + times("else x = 1 end ", 95) + "return x",
+				times("do local z = a ", 95) + "a = a + z " + times("end ", 95) + "return a",
+				"return #" + times("{ ", 95) + times("} ", 95) + ", " + times("t[", 95) + "'t'" + times("]", 95) + ".x",
+				"return " + times("a and (b or (", 45) + "c" + times("))", 45) + ", " + times("(a or b) and (", 45) + "c" + times(")", 45),
+				// A chain in each level.
+				"return " + times("(a + b - f(c) * ", 60) + "1" + times(" + a + f(b) - 1 + t.x)", 60),
+			};
+
+			foreach (int n in new[] { 99, 100, 101, 102, 103, 250, 3000 })
+			{
+				programs.Add("return a" + times(" + a", n) + ", a" + times(" - f(b)", n) + ", a" + times(" .. a", n) + ", 'x'" + times(" .. f('y')", n));
+				programs.Add("return a == 9" + times(" or a == 3", n) + ", a == 5" + times(" and f(a) == 5", n) + ", n" + times(" or n", n) + ", n" + times(" and n or a", n) + ", 1" + times(" and a", n));
+				programs.Add("if a == 9" + times(" or a == 3", n) + " then log('no') elseif a" + times(" and f(b)", n) + " then log('yes') end while n" + times(" or f(n)", n) + " do end return 1");
+				programs.Add("return t" + times(".t", n) + ".x, t" + times("['t']", n) + ".x, t" + times(":m(f(1))", n) + ".x, t" + times(".g()", n) + ".x");
+				programs.Add("t" + times(".t", n) + ".y = 4 t" + times(".t", n) + "[f('z')] = 5 t" + times(".t", n) + ".y = t.y + 1 return t.y, t.z, not (a == 1" + times(" or b", n) + ")");
+			}
+
+			foreach (string program in programs)
+			{
+				string[] results = new string[2];
+
+				for (int k = 0; k < 2; k++)
+				{
+					Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+					s.Options.RegisterVm = k == 1;
+					Assert.IsEmpty(Fallbacks(() => results[k] = Show(s.DoString("local a, b, c, n, out = 5, 1.5, -2, nil, {} local function log(v) out[#out + 1] = tostring(v) end "
+						+ "local function f(x) log(x) return x end local t = { x = 7 } t.t = t t[t] = t t.m = function(self, v) f(v) return self end t.g = function() return t end "
+						+ "local r = table.pack((function() " + program + " end)()) for i = 1, r.n do log(r[i]) end return table.concat(out, ' ')", null, "deep"))), program);
+				}
+
+				Assert.AreEqual(results[0], results[1], program);
+			}
+		}
+
 		// The distance of a jump, a constant and the cache of a name have 16 bits in an instruction. A function with more of them,
 		// as a file of data is, has longer forms.
 		[TestCase(false)]
@@ -1048,13 +1090,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
 			string arguments = string.Join(", ", new string[31000].Select((x, k) => k.ToString()).ToArray());
-			var ifs = new StringBuilder();
-
-			for (int k = 0; k < 110; k++)
-				ifs.Append("if x then ");
-
 			var cases = new[] {
-				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
 				new[] { "too many registers", "return select('#', " + arguments + ")" },
 			};
 

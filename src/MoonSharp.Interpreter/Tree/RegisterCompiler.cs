@@ -48,7 +48,7 @@ namespace MoonSharp.Interpreter.Tree
 		internal static int s_Compiled;
 		internal static readonly Dictionary<string, int> s_Fallbacks = new Dictionary<string, int>();
 
-		const int MaxDepth = 100;
+		const int ChainDepth = 100; // from here on a chain of operators is not a recursion any more
 		const int MaxRegisters = 30000;
 		const int Open = -1; // all the values of a call or '...'
 
@@ -67,6 +67,8 @@ namespace MoonSharp.Interpreter.Tree
 		int m_Caches;
 		int m_Next, m_Max; // registers
 		int m_Depth;
+		Expression m_Done; // the operand that Chain has compiled already, and where it is
+		int m_DoneRegister;
 		int m_Address; // of the stack instruction that the next register instruction stands for
 		readonly List<RScope> m_Scopes = new List<RScope>();
 		readonly List<RNames> m_Names = new List<RNames>();
@@ -554,8 +556,9 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Enter()
 		{
-			if (++m_Depth > MaxDepth)
-				throw new Unsupported("nesting depth");
+			// The parser stops at 200 levels, which are up to three here.
+			if ((++m_Depth & 15) == 0 && !Processor.HasStackLeft(true))
+				throw new SyntaxErrorException(default(Token), "chunk has too many syntax levels");
 		}
 
 		void Block(Statement s, bool endScopes = true)
@@ -1455,7 +1458,9 @@ namespace MoonSharp.Interpreter.Tree
 			BinaryOperatorExpression b = e as BinaryOperatorExpression;
 			LiteralExpression literal = e as LiteralExpression;
 
-			if (u != null && u.m_OpText == "not")
+			if (e == m_Done || (m_Depth >= ChainDepth && b != null && !IsComparison(b.m_Operator)))
+				Jump(ref jumps, jumpIf ? ROp.JmpIf : ROp.JmpIfNot, Expr(e, -1), 0);
+			else if (u != null && u.m_OpText == "not")
 			{
 				Condition(u.m_Exp, !jumpIf, ref jumps);
 			}
@@ -1557,7 +1562,17 @@ namespace MoonSharp.Interpreter.Tree
 			e = Unwrap(e);
 			int r;
 
-			if (e is LiteralExpression)
+			if (e == m_Done)
+			{
+				r = to >= 0 ? to : m_DoneRegister;
+				Move(r, m_DoneRegister);
+				m_Done = null;
+			}
+			else if (m_Depth >= ChainDepth && FirstOperand(e) != null && FirstOperand(e) != m_Done && FirstOperand(FirstOperand(e)) != null)
+			{
+				r = Chain(e, to);
+			}
+			else if (e is LiteralExpression)
 			{
 				r = to >= 0 ? to : Temporary();
 				Load(r, ((LiteralExpression)e).Value);
@@ -1643,6 +1658,46 @@ namespace MoonSharp.Interpreter.Tree
 
 			m_Depth--;
 			return r;
+		}
+
+		/// <summary>
+		/// What is evaluated first and only once in e, when e is one of many in a chain such as 1 + 2 + 3, x or y or z, a.b.c or f()():
+		/// the parser makes those in a loop, as a tree that is as deep as the chain is long.
+		/// </summary>
+		static Expression FirstOperand(Expression e)
+		{
+			BinaryOperatorExpression b = e as BinaryOperatorExpression;
+			IndexExpression i = e as IndexExpression;
+			FunctionCallExpression f = e as FunctionCallExpression;
+			Expression first = b != null ? b.m_Exp1 : i != null ? i.m_BaseExp : f != null ? f.m_Function : null;
+			return first != null ? Unwrap(first) : null;
+		}
+
+		/// <summary>
+		/// <see cref="Expr"/> for such a chain, from its first operand on, without a recursion.
+		/// </summary>
+		int Chain(Expression e, int to)
+		{
+			var chain = new List<Expression>();
+
+			for (Expression x = e; x != null; x = FirstOperand(x))
+				chain.Add(x);
+
+			int register = Temporary();
+			m_Done = null;
+
+			// The last one is no operator, and the one before it needs no help.
+			for (int k = chain.Count - 2; k >= 0; k--)
+			{
+				bool last = k == 0 && to >= 0;
+				Expr(chain[k], last ? to : register);
+				m_Next = register + (last ? 0 : 1);
+				m_Done = chain[k];
+				m_DoneRegister = register;
+			}
+
+			m_Done = null;
+			return to >= 0 ? to : register;
 		}
 
 		void If(IfExpression e, int to)
@@ -1736,12 +1791,7 @@ namespace MoonSharp.Interpreter.Tree
 			switch (e.m_Operator)
 			{
 				case BinaryOperatorExpression.Operator.StrConcat:
-					left = OperandBefore(e.m_Exp1, e.m_Exp2);
-					right = Operand(e.m_Exp2);
-					m_Next = save;
-					int s = to >= 0 ? to : Temporary();
-					Emit(e.Address, ROp.Concat, s, left, right);
-					return s;
+					return Concat(e, to);
 				case BinaryOperatorExpression.Operator.Add: op = 0; break;
 				case BinaryOperatorExpression.Operator.Sub: op = 1; break;
 				case BinaryOperatorExpression.Operator.Mul: op = 2; break;
@@ -1776,6 +1826,38 @@ namespace MoonSharp.Interpreter.Tree
 			m_Next = save;
 			int result = to >= 0 ? to : Temporary();
 			Emit(e.Address, (ROp)((int)(leftConstant ? ROp.AddKR : rightConstant ? ROp.AddRK : ROp.AddRR) + op), result, left, right);
+			return result;
+		}
+
+		/// <summary>
+		/// a .. b .. c is a .. (b .. c): the operands from left to right, then the operators from the last one to the first. Not a
+		/// recursion, since a script can put a page of text together in one expression.
+		/// </summary>
+		int Concat(BinaryOperatorExpression e, int to)
+		{
+			var operators = new List<BinaryOperatorExpression>();
+			var left = new List<int>();
+			var before = new List<int>();
+			Expression right = e;
+
+			for (; e != null && e.m_Operator == BinaryOperatorExpression.Operator.StrConcat; e = right as BinaryOperatorExpression)
+			{
+				operators.Add(e);
+				before.Add(m_Next);
+				right = Unwrap(e.m_Exp2);
+				left.Add(OperandBefore(e.m_Exp1, right));
+			}
+
+			int result = Operand(right);
+
+			for (int k = operators.Count - 1; k >= 0; k--)
+			{
+				m_Next = before[k];
+				int r = k == 0 && to >= 0 ? to : Temporary();
+				Emit(operators[k].Address, ROp.Concat, r, left[k], result);
+				result = r;
+			}
+
 			return result;
 		}
 
@@ -1820,7 +1902,7 @@ namespace MoonSharp.Interpreter.Tree
 			int save = m_Next;
 			int end = -1;
 
-			if (isOr && and != null && and.m_Operator == BinaryOperatorExpression.Operator.And)
+			if (isOr && and != null && left != m_Done && and.m_Operator == BinaryOperatorExpression.Operator.And)
 			{
 				// c and x or y: y when c is false, whatever c is.
 				int otherwise = -1;

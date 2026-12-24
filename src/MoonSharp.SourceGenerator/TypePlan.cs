@@ -259,7 +259,8 @@ namespace MoonSharp.SourceGenerator
 
 				foreach (INamedTypeSymbol nested in m_Type.GetTypeMembers())
 				{
-					if (m_Hidden.Contains(nested.MetadataName) || nested.IsGenericType && nested.TypeArguments.Any(a => a.TypeKind == TypeKind.TypeParameter))
+					// IsGenericType also holds inside a generic type. Reflection gives such a type open and leaves it out.
+					if (m_Hidden.Contains(nested.MetadataName) || nested.IsGenericType)
 						continue;
 
 					bool hasAttr = nested.GetAttributes().Any(a => KnownSymbols.Is(a.AttributeClass, m_Known.UserDataAttribute));

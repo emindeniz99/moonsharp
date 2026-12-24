@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Text;
 using MoonSharp.Interpreter.CoreLib.StringLib;
+using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.CoreLib
 {
@@ -85,22 +86,13 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue @byte(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue vs = args.AsType(0, "byte", DataType.String, false);
-			DynValue vi = args.AsType(1, "byte", DataType.Number, true);
-			DynValue vj = args.AsType(2, "byte", DataType.Number, true);
-
-			return PerformByteLike(vs, vi, vj,
-				i => Unicode2Ascii(i));
+			return PerformByteLike(executionContext, args, "byte", true);
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue unicode(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue vs = args.AsType(0, "unicode", DataType.String, false);
-			DynValue vi = args.AsType(1, "unicode", DataType.Number, true);
-			DynValue vj = args.AsType(2, "unicode", DataType.Number, true);
-
-			return PerformByteLike(vs, vi, vj, i => i);
+			return PerformByteLike(executionContext, args, "unicode", false);
 		}
 
 		internal static int Unicode2Ascii(int i)
@@ -111,18 +103,30 @@ namespace MoonSharp.Interpreter.CoreLib
 			return (int)'?';
 		}
 
-		private static DynValue PerformByteLike(DynValue vs, DynValue vi, DynValue vj, Func<int, int> filter)
+		private static DynValue PerformByteLike(ScriptExecutionContext executionContext, CallbackArguments args, string name, bool ascii)
 		{
-            StringRange range = StringRange.FromLuaRange(vi, vj, null);
-            string s = range.ApplyToString(vs.String);
+			string s = LuaPatterns.CheckString(args, 0, name);
+			int start = LuaPatterns.OptInt(args, 1, name, 1);
+			s = StringRange.Apply(s, start, LuaPatterns.OptInt(args, 2, name, start));
 
-            int length = s.Length;
-			DynValue[] rets = new DynValue[length];
+			if (s.Length == 1)
+				return executionContext.Result(ascii ? Unicode2Ascii(s[0]) : s[0]);
 
-            for (int i = 0; i < length; ++i)
-            {
-                rets[i] = DynValue.NewNumber(filter((int)s[i]));
-            }
+			if (s.Length > 0 && s.Length <= 250 && executionContext != null && executionContext.RunsLibraryFunction)
+			{
+				int first;
+				LuaValue[] results = executionContext.ReserveResults(s.Length, out first);
+
+				for (int i = 0; i < s.Length; i++)
+					results[first + i] = LuaValue.FromNumber(ascii ? Unicode2Ascii(s[i]) : s[i]);
+
+				return ScriptExecutionContext.ResultInContext;
+			}
+
+			DynValue[] rets = new DynValue[s.Length];
+
+			for (int i = 0; i < s.Length; ++i)
+				rets[i] = DynValue.NewNumber(ascii ? Unicode2Ascii(s[i]) : s[i]);
 
 			return DynValue.NewTuple(rets);
 		}
@@ -147,8 +151,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue len(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue vs = args.AsType(0, "len", DataType.String, false);
-			return executionContext.Result(vs.String.Length);
+			return executionContext.Result(LuaPatterns.CheckString(args, 0, "len").Length);
 		}
 
 
@@ -182,11 +185,11 @@ namespace MoonSharp.Interpreter.CoreLib
         [MoonSharpModuleMethod]
         public static DynValue lower(ScriptExecutionContext executionContext, CallbackArguments args)
         {
-            DynValue arg_s = args.AsType(0, "lower", DataType.String, false);
+            string s = LuaPatterns.CheckString(args, 0, "lower");
 
 			try
 			{
-				return executionContext.Result(arg_s.String.ToLowerInvariant());
+				return executionContext.Result(s.ToLowerInvariant());
 			}
 			catch (OutOfMemoryException)
 			{
@@ -197,11 +200,11 @@ namespace MoonSharp.Interpreter.CoreLib
         [MoonSharpModuleMethod]
         public static DynValue upper(ScriptExecutionContext executionContext, CallbackArguments args)
         {
-            DynValue arg_s = args.AsType(0, "upper", DataType.String, false);
+            string s = LuaPatterns.CheckString(args, 0, "upper");
 
 			try
 			{
-				return executionContext.Result(arg_s.String.ToUpperInvariant());
+				return executionContext.Result(s.ToUpperInvariant());
 			}
 			catch (OutOfMemoryException)
 			{
@@ -215,12 +218,10 @@ namespace MoonSharp.Interpreter.CoreLib
         [MoonSharpModuleMethod]
         public static DynValue rep(ScriptExecutionContext executionContext, CallbackArguments args)
         {
-            DynValue arg_s = args.AsType(0, "rep", DataType.String, false);
-            DynValue arg_n = args.AsType(1, "rep", DataType.Number, false);
-			DynValue arg_sep = args.AsType(2, "rep", DataType.String, true);
-
-			string sep = (arg_sep.IsNotNil()) ? arg_sep.String : null;
-			double n = arg_n.Number;
+			string s = LuaPatterns.CheckString(args, 0, "rep");
+			LuaValue arg_n = args.GetLuaValue(1);
+			double n = arg_n.Type == DataType.Number ? arg_n.Number : args.AsType(1, "rep", DataType.Number, false).Number;
+			string sep = args.GetLuaValue(2).Type != DataType.Nil ? LuaPatterns.CheckString(args, 2, "rep") : null;
 
 			// Not n >= 1 is also NaN; Lua 5.2 gives "" for an infinite count too.
 			if (!(n >= 1) || double.IsInfinity(n))
@@ -229,7 +230,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			// The count truncates as Lua 5.2's luaL_checkint does; the separator goes between the copies, so
 			// rep("", 3, ".") is "..".
 			int count = n < int.MaxValue ? (int)n : int.MaxValue;
-			long length = (long)arg_s.String.Length * count + (long)(sep != null ? sep.Length : 0) * (count - 1);
+			long length = (long)s.Length * count + (long)(sep != null ? sep.Length : 0) * (count - 1);
 
 			if (length == 0)
 				return executionContext.Result("");
@@ -249,7 +250,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					if (i != 0 && sep != null)
 						result.Append(sep);
 
-					result.Append(arg_s.String);
+					result.Append(s);
 
 					// Lets the host's interrupt handler stop string.rep('x', 1e9).
 					if ((i & 1023) == 1023)
@@ -284,8 +285,12 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			try
 			{
-				char[] elements = arg_s.String.ToCharArray();
-				Array.Reverse(elements);
+				// Not Array.Reverse: for a char[] it boxes every element on Mono, 300 ns per character.
+				string s = arg_s.String;
+				char[] elements = new char[s.Length];
+
+				for (int i = 0, j = s.Length - 1; j >= 0; i++, j--)
+					elements[i] = s[j];
 
 				return executionContext.Result(new String(elements));
 			}

@@ -99,6 +99,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Goes back to <paramref name="capacity"/> slots when the stack is empty and has grown to many times that.
+		/// </summary>
+		public void Shrink(int capacity)
+		{
+			if (Count == 0 && Items.Length > 16 * capacity)
+				Items = new LuaValue[capacity];
+		}
+
+		/// <summary>
 		/// The value <paramref name="idxofs"/> slots below the top (0 is the top).
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -134,6 +143,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if (Count > p)
 				RemoveLast(Count - p);
+		}
+
+		/// <summary>
+		/// <see cref="CropAtCount"/> for a count that cannot be trusted: after code from a damaged binary chunk
+		/// it can lie below <paramref name="p"/> or past the array.
+		/// </summary>
+		public void RestoreCount(int p)
+		{
+			int used = Math.Min(Count, Items.Length);
+
+			if (used > p)
+				Array.Clear(Items, p, used - p);
+
+			Count = p;
 		}
 
 		public void ClearUsed()

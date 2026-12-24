@@ -52,6 +52,9 @@
         "breakpoints": [
             {
                 "language": "lua"
+            },
+            {
+                "language": "luau"
             }
         ],
         "debuggers": [
@@ -59,7 +62,7 @@
                 "type": "moonsharp-lua",
                 "label": "MoonSharp",
                 "debugServer": 41912,
-                "languages": ["lua"],
+                "languages": ["lua", "luau"],
                 "configurationAttributes": {
                     "attach": {
                         "required": [],

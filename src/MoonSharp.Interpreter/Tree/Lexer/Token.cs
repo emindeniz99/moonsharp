@@ -133,6 +133,7 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.Op_Pwr:
 				case TokenType.Op_Mod:
 				case TokenType.Op_Div:
+				case TokenType.Op_FloorDiv:
 				case TokenType.Op_Mul:
 				case TokenType.Op_MinusOrSub:
 				case TokenType.Op_Add:

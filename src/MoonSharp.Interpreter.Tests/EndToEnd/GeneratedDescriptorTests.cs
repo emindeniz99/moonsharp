@@ -390,6 +390,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// an extension type (no way to unregister it), a delegate descriptor already compiled by
 			// the first run, and a handler on a static event.
 			"Interop_Bound_ExtensionMethodsRegisteredLaterAreFound",
+			"Interop_Cache_AnExtensionMethodRegisteredLateKeepsWinning",
 			"Interop_Cache_SameDelegateBuildsOneDescriptor",
 			"Interop_SEvent_DetachAndReregister",
 			// And these expect that state not to be there yet, so they fail in whichever run is second

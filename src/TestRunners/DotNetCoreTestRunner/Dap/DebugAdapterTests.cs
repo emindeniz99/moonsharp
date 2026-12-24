@@ -1441,21 +1441,29 @@ end");
 		public void Dap_AScriptThatStartsBeforeConfigurationDoneWaitsForItsBreakpoints()
 		{
 			using var host = new DebuggedHost();
-			var script = new Script();
-			host.Server.AttachToScript(script, "new");
-			Task<DynValue> run = null;
 
-			using var client = host.Attach(Obj(("stopOnEntry", false)), c =>
+			// Also for the client after the first one, whose breakpoints would be missed otherwise.
+			foreach (string file in new[] { "new.lua", "newer.lua" })
 			{
-				run = DebuggedHost.Run(() => script.DoString("local a = 1\nlocal b = 2\nreturn a", null, "/work/new.lua"));
-				c.Event("output", b => ((string)b["output"]).Contains("new.lua"));
-				DebuggedHost.SetBreakpoints(c, "/work/new.lua", Obj(("line", 2)));
-			});
+				var script = new Script();
+				host.Server.AttachToScript(script, file);
+				Task<DynValue> run = null;
 
-			client.Stopped(run, "breakpoint");
-			Assert.AreEqual(2, client.Line(2));
-			client.Go("continue", 2);
-			client.Ended(run);
+				using var client = host.Attach(Obj(("stopOnEntry", false)), c =>
+				{
+					run = DebuggedHost.Run(() => script.DoString("local a = 1\nlocal b = 2\nreturn a", null, "/work/" + file));
+					c.Event("output", b => ((string)b["output"]).Contains(file));
+					Assert.IsFalse(run.Wait(100), "the script runs before the client is done");
+					DebuggedHost.SetBreakpoints(c, "/work/" + file, Obj(("line", 2)));
+				});
+
+				int thread = (int)client.Stopped(run, "breakpoint")["threadId"];
+				Assert.AreEqual(2, client.Line(thread));
+				client.Go("continue", thread);
+				client.Ended(run);
+				client.Request("disconnect");
+				client.Closed();
+			}
 		}
 
 		[Test]

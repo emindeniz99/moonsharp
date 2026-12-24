@@ -13,6 +13,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// instruction raised m_RaisedError.
 		const int YIELD_SPECIAL_TRAP = -99;
 		const int ERROR_TRAP = -100;
+		const int RESULTS_TRAP = -101; // several results of a C# function are on the value stack: UseResults
 		const int NOT_FUSED = int.MinValue;
 
 		// The error an instruction raised, on its way from there to Processing_LoopValue. It is thrown only
@@ -125,6 +126,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Div:
 					case OpCode.Mod:
 					case OpCode.Power:
+					case OpCode.FloorDiv:
 					arithmetic:
 						{
 							errorPtr = instructionPtr;
@@ -208,7 +210,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Call:
 					case OpCode.ThisCall:
 						errorPtr = instructionPtr;
-						instructionPtr = ExecCall(i, instructionPtr, code);
+						instructionPtr = ExecCall(i, i.NumVal, instructionPtr, code);
 						goto frame_changed;
 					case OpCode.Scalar:
 						{
@@ -289,6 +291,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.ToNum:
 						errorPtr = instructionPtr;
 						ExecToNum(i);
+						break;
+					case OpCode.ToStr:
+						{
+							errorPtr = instructionPtr;
+							int next = instructionPtr;
+							instructionPtr = ExecToStr(i.NumVal, instructionPtr);
+
+							// A metamethod written in Lua runs in a new frame.
+							if (instructionPtr != next)
+								goto frame_changed;
+						}
 						break;
 					case OpCode.JFor:
 						instructionPtr = ExecJFor(i, instructionPtr);
@@ -499,7 +512,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 							instructionPtr = i.Next;
 						}
 						break;
+					case OpCode.InitFieldF:
+						{
+							// Its two loads cannot fail: the value that belongs to another script fails at TblInitN.
+							errorPtr = instructionPtr + 2;
+							LuaValue constant = default(LuaValue);
+
+							if (i.NumVal3 == InstructionFusion.ValueConst)
+								constant = code[instructionPtr].Value.ToLuaValue();
+
+							(i.Cache ?? (i.Cache = new FieldCache(i.Name))).Add((Table)stack.Peek().Object,
+								i.NumVal3 == InstructionFusion.ValueConst ? constant : stack.Items[basePointer + i.NumVal]);
+							instructionPtr = i.Next;
+						}
+						break;
 					case OpCode.StoreManyF:
+						if (stack.Peek().Object == stack)
+						{
+							StoreVarArgs(i, instructionPtr - 1, code, basePointer);
+							instructionPtr = i.Next;
+							break;
+						}
+
 						for (int k = 0; k < i.NumVal3; k++)
 						{
 							Instruction store = code[instructionPtr - 1 + k];
@@ -512,7 +546,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.ReturnManyF:
 						{
 							errorPtr = instructionPtr;
-							int next = FusedReturnMany(i, code, ref errorPtr);
+							int next = FusedReturnMany(i.NumVal, -1, code, ref errorPtr);
 
 							if (next == NOT_FUSED)
 								goto unfused;
@@ -603,6 +637,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						break;
 					case OpCode.IterPrep:
+					case OpCode.IterPrepLuau:
 						errorPtr = instructionPtr;
 						ExecIterPrep(i);
 						break;
@@ -692,6 +727,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (instructionPtr == ERROR_TRAP)
 				return default(LuaValue);
+
+			if (instructionPtr == RESULTS_TRAP)
+			{
+				instructionPtr = UseResults(m_RootChunk.GetCodeArray(), ref errorPtr);
+				goto frame_changed;
+			}
 
 			LuaValue yieldRequest = m_ValueStack.Pop().ToScalar();
 
@@ -1162,6 +1203,59 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
+		private int ExecToStr(int parts, int instructionPtr)
+		{
+			if (parts == 0)
+			{
+				LuaValue value = m_ValueStack.Peek();
+
+				if (value.Type == DataType.String || value.Type == DataType.Number)
+					return instructionPtr;
+
+				DynValue toString = GetMetamethod(value, "__tostring");
+				m_ValueStack.RemoveLast();
+
+				if (toString == null || toString.IsNil())
+				{
+					m_ValueStack.Push(LuaValue.FromString(value.ToDynValue().ToPrintString()));
+					return instructionPtr;
+				}
+
+				m_ValueStack.Push(toString.ToLuaValue());
+				m_ValueStack.Push(value);
+				return Internal_ExecCall(1, instructionPtr, metamethod: true);
+			}
+
+			long length = 0;
+
+			for (int below = parts - 1; below >= 0; below--)
+			{
+				ref LuaValue value = ref m_ValueStack.Peek(below);
+				string text = value.ToScalar().CastToString();
+
+				if (text == null)
+					throw new ScriptRuntimeException("'__tostring' must return a string");
+
+				value = LuaValue.FromString(text);
+				length += text.Length;
+			}
+
+			if (parts > 1)
+			{
+				NewString((int)Math.Min(length, int.MaxValue));
+				string[] texts = new string[parts];
+
+				for (int k = 0; k < parts; k++)
+					texts[k] = (string)m_ValueStack.Peek(parts - 1 - k).Object;
+
+				m_ValueStack.RemoveLast(parts);
+				m_ValueStack.Push(LuaValue.FromString(CoreLib.StringLib.LongText.Concat(texts, length)));
+			}
+
+			return instructionPtr;
+		}
+
+
 		private void ExecIterUpd(Instruction i)
 		{
 			// stack: iterator state (PushIteratorState), new value of var
@@ -1239,12 +1333,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				key = next;
 				items[basePointer + i.NumVal2] = next;
 			}
-			else
+			else if (id == BuiltinNextIndex)
 			{
-				if (id != BuiltinNextIndex || key.Type != DataType.Number)
+				if (key.Type != DataType.Number)
 					return -1;
 
 				int index = (int)key.Number + 1;
+
+				// From the second value on the index is 2 or more, and the plain cast is exact. Below that it can be
+				// a number of the script's own (f(t, 0/0), "for i, v in f, t, 2^31"), which each processor casts its way.
+				if (index <= 1)
+					index = Interop.Converters.NumericConversions.TruncateToInt32(key.Number) + 1;
+
 				value = table.RawGetValue(index);
 
 				if (value.Type == DataType.Nil)
@@ -1252,6 +1352,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				key.SetNumber(index);
 				items[basePointer + i.NumVal2].SetNumber(index);
+			}
+			else
+			{
+				LuaValue next;
+
+				if (id != BuiltinInOrder || !StepInOrder(state, out next, out value))
+					return -1;
+
+				if (next.Type == DataType.Nil)
+					return i.Target;
+
+				key = next;
+				items[basePointer + i.NumVal2] = next;
 			}
 
 			if (i.NumVal3 >= 0)
@@ -1262,6 +1375,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void ExecIterPrep(Instruction i)
 		{
+			bool luau = i.OpCode == OpCode.IterPrepLuau;
+
+			if (luau && m_ValueStack.Peek().Type == DataType.Table && ((Table)m_ValueStack.Peek().Object).MetaTable == null)
+			{
+				PushTableInOrder(m_ValueStack.Pop());
+				return;
+			}
+
 			DynValue v = m_ValueStack.Pop().ToDynValue();
 
 			if (v.Type != DataType.Tuple)
@@ -1277,9 +1398,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// 1) if f is not a function and has a __iterator metamethod, call __iterator to get the triplet
 			// 2) if f is a table with no __call metamethod, use a default table iterator
 
+			// 3) as Luau, for code that uses its syntax: __iter gives the triplet, and such a table its keys and values
+
 			if (f.Type != DataType.Function && f.Type != DataType.ClrFunction)
 			{
-				DynValue meta = this.GetMetamethod(f, "__iterator");
+				DynValue meta = luau ? this.GetMetamethod(f, "__iter") : null;
+
+				if (meta != null && !meta.IsNil())
+				{
+					v = new ScriptExecutionContext(this, null, s_HostCallLocation).Call(meta, f);
+					DynValue[] results = v.Type == DataType.Tuple ? v.Tuple : new DynValue[] { v };
+					PushIteratorState(results.Length > 0 ? results[0].ToScalar() : DynValue.Nil, results.Length > 1 ? results[1] : DynValue.Nil, results.Length > 2 ? results[2] : DynValue.Nil);
+					return;
+				}
+
+				meta = this.GetMetamethod(f, "__iterator");
 
 				if (meta != null && !meta.IsNil())
 				{
@@ -1298,12 +1431,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 					PushIteratorState(f, s, var);
 					return;
 				}
-				else if (f.Type == DataType.Table)
+				else if (f.Type == DataType.Table || luau)
 				{
 					DynValue callmeta = this.GetMetamethod(f, "__call");
 
 					if (callmeta == null || callmeta.IsNil())
 					{
+						if (luau && f.Type != DataType.Table)
+							throw new ScriptRuntimeException("attempt to iterate over a {0} value", f.Type.ToLuaTypeString());
+
+						if (luau)
+						{
+							PushTableInOrder(f.ToLuaValue());
+							return;
+						}
+
 						DynValue[] wrapper = EnumerableWrapper.ConvertTable(f.Table).Tuple;
 						PushIteratorState(wrapper[0], wrapper[1], wrapper[2]);
 						return;
@@ -1325,8 +1467,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Push(LuaValue.FromObject(DataType.Tuple, state));
 		}
 
-		// Positions in the iterator state.
-		private const int IteratorKey = 2, IteratorValue = 3;
+		private void PushTableInOrder(LuaValue table)
+		{
+			LuaValue[] state = new LuaValue[] { CoreLib.TableIteratorsModule.InOrder.ToLuaValue(), table, LuaValue.Nil, LuaValue.Nil, LuaValue.FromNumber(0) };
+			m_ValueStack.Push(LuaValue.FromObject(DataType.Tuple, state));
+		}
+
+		// Positions in the iterator state; the last one only with BuiltinInOrder (Table.NextInOrder).
+		private const int IteratorKey = 2, IteratorValue = 3, IteratorSequence = 4;
 
 
 		/// <summary>
@@ -1439,6 +1587,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int parameters = i.NumVal3;
 			int locals = i.Target;
 
+			if (parameters < 0)
+				return StartVarArgsFunction(i, ref frame, ~parameters);
+
 			// Arguments without a parameter go, those a parameter has no argument for are nil.
 			stack.Resize(basePointer + locals);
 			LuaValue[] items = stack.Items;
@@ -1465,6 +1616,77 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ChargeStack();
 
 			return basePointer;
+		}
+
+		/// <summary>
+		/// <see cref="StartFunction"/> for a function with '...': its arguments stay below the locals, and those that have
+		/// a parameter are copied. '...' is the others, where they are: no array, no DynValue.
+		/// </summary>
+		private int StartVarArgsFunction(Instruction i, ref CallStackItem frame, int parameters)
+		{
+			ValueStack stack = m_ValueStack;
+			int args = frame.ArgCount;
+			int basePointer = frame.BasePointer;
+			int first = basePointer - args;
+			int locals = i.Target;
+
+			// A call that returned nothing passes no value at the end.
+			if (args > 0 && stack.Items[basePointer - 1].Type == DataType.Void)
+				args--;
+
+			stack.Resize(basePointer + locals);
+			LuaValue[] items = stack.Items;
+
+			for (int k = 0; k < parameters; k++)
+			{
+				if (k >= args)
+					items[basePointer + k] = LuaValue.Nil;
+				else if (items[first + k].IsSingle)
+					items[basePointer + k] = items[first + k];
+				else
+					items[basePointer + k] = ParameterValue(items[first + k]);
+			}
+
+			for (int k = first + parameters; k < first + args; k++)
+			{
+				if (!items[k].IsSingle)
+					items[k] = ParameterValue(items[k]);
+			}
+
+			items[basePointer + parameters] = stack.VarArgs(first + parameters, Math.Max(0, args - parameters));
+
+			for (int k = basePointer + parameters + 1; k < basePointer + locals; k++)
+				items[k].SetUndeclared();
+
+			frame.Debug_Symbols = i.SymbolList;
+
+			if (items.Length != m_ChargedStack)
+				ChargeStack();
+
+			return basePointer;
+		}
+
+		/// <summary>
+		/// local a, b = ...: the stores from <paramref name="address"/> on, and the pop after them.
+		/// </summary>
+		private void StoreVarArgs(Instruction i, int address, Instruction[] code, int basePointer)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			double packed = m_ValueStack.Peek().Number;
+			int first = ValueStack.VarArgsStart(packed);
+			int count = ValueStack.VarArgsCount(packed);
+
+			for (int k = 0; k < i.NumVal3; k++)
+			{
+				Instruction store = code[address + k];
+
+				if (store.NumVal2 < count)
+					items[basePointer + store.Symbol.i_Index] = items[first + store.NumVal2];
+				else
+					items[basePointer + store.Symbol.i_Index] = LuaValue.Nil;
+			}
+
+			m_ValueStack.RemoveLast();
 		}
 
 		private void ExecBeginFn(Instruction i)
@@ -1611,8 +1833,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ref LuaValue v = ref m_ValueStack[k];
 
-				if (v.Type == DataType.Tuple)
-					v = v.ToScalar();
+				if (!v.IsSingle)
+					v = ParameterValue(v);
 			}
 
 			m_ValueStack[basePointer + symbols[fixedCount].i_Index] = m_ValueStack.VarArgs(first, count);
@@ -1635,19 +1857,34 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Runs a Call or ThisCall. The usual one, of a Lua function with one value per argument, needs none of what
 		/// <see cref="Internal_ExecCall"/> looks at.
 		/// </summary>
-		private int ExecCall(Instruction i, int instructionPtr, Instruction[] code)
+		private int ExecCall(Instruction i, int argCount, int instructionPtr, Instruction[] code)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			int top = m_ValueStack.Count;
-			int argCount = i.NumVal;
 			int depth = m_ExecutionStack.Count;
 			ref LuaValue function = ref items[top - argCount - 1];
 			int threshold = m_Script.Options.TailCallOptimizationThreshold;
 
 			if (function.Type != DataType.Function || (argCount > 0 && !items[top - 1].IsSingle) || depth > threshold || top > threshold)
+			{
+				// f(...): the values, or for select what it takes of them.
+				if (argCount > 0 && items[top - 1].Object == m_ValueStack)
+				{
+					if (function.Type == DataType.Function && ValueStack.VarArgsCount(items[top - 1].Number) < 32)
+						return ExecCall(i, ExpandLastArgument(argCount), instructionPtr, code);
+
+					if (argCount == 2 && function.Type == DataType.ClrFunction && SelectVarArgs())
+						return instructionPtr;
+				}
+
 				return Internal_ExecCall(argCount, instructionPtr, null, null, i.OpCode == OpCode.ThisCall, i);
+			}
 
 			Closure closure = (Closure)function.Object;
+
+			if (closure.OwnerScript != m_Script)
+				throw FunctionOfAnotherScript();
+
 			int entryPoint = closure.EntryPointByteCodeLocation;
 			ref CallStackItem frame = ref m_ExecutionStack.Push();
 			frame.BasePointer = top;
@@ -1746,11 +1983,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (callback.BuiltinId >= BuiltinProtectedCall && handlers == null)
 				{
-					int entryPoint = ProtectedCallOfLuaFunction(argsCount, instructionPtr, cCalls,
-						callback.BuiltinId == BuiltinProtectedCallWithMessageHandler);
+					bool withMessageHandler = callback.BuiltinId == BuiltinProtectedCallWithMessageHandler;
+					int next = ProtectedCallOfLuaFunction(argsCount, instructionPtr, cCalls, withMessageHandler);
 
-					if (entryPoint >= 0)
-						return entryPoint;
+					if (next < 0 && call != null)
+						next = ProtectedCallOfClrFunction(callback, argsCount, instructionPtr, cCalls, withMessageHandler, flags);
+
+					if (next != NOT_FUSED)
+						return next;
 				}
 				else if (callback.BuiltinId != 0 && handlers == null
 					&& (callback.BuiltinId < BuiltinNext
@@ -1796,13 +2036,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw TakeRaisedError();
 				}
 
+				bool inContext = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext);
+				LuaValue result = inContext ? ctx.TakeResult() : LuaValue.Nil;
+
 				if (m_Script.MemoryLimit != 0)
-					ChargeResult(ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) ? CallResult : ret.ToLuaValue());
+					ChargeResult(inContext ? result : ret.ToLuaValue());
+
+				// Several results, above the arguments (ReserveResults).
+				if (inContext && result.Object == m_ValueStack)
+				{
+					int first = ValueStack.VarArgsStart(result.Number);
+
+					for (int k = first; k < m_ValueStack.Count; k++)
+						StringWork(ref m_ValueStack[k]);
+
+					if (call != null && handlers == null && instructionPtr >= 0)
+					{
+						m_ExecutionStack.RemoveLast();
+						m_FirstResult = first;
+						m_ResultsFunction = first - argsCount - 1;
+						m_ResultsAddress = instructionPtr;
+						return RESULTS_TRAP;
+					}
+
+					result = TakeResultList(first);
+				}
 
 				m_ValueStack.RemoveLast(argsCount + 1);
 
-				if (ReferenceEquals(ret, ScriptExecutionContext.ResultInContext))
-					m_ValueStack.Push(ctx.TakeResult());
+				if (inContext)
+					m_ValueStack.Push(result);
 				else
 					m_ValueStack.Push(ret);
 
@@ -1818,6 +2081,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (fn.Type == DataType.Function)
 			{
 				Closure closure = (Closure)fn.Object;
+
+				if (closure.OwnerScript != m_Script)
+					throw FunctionOfAnotherScript();
+
 				ref CallStackItem frame = ref m_ExecutionStack.Push();
 				frame.BasePointer = m_ValueStack.Count;
 				frame.ArgCount = argsCount;
@@ -1871,7 +2138,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Counts the strings and tuples that a C# function returned (<see cref="Script.MemoryLimit"/>).
+		/// Counts the string or the list that a C# function returned (<see cref="Script.MemoryLimit"/>). The function
+		/// has counted the strings it wrote to the value stack (LibraryResults.Results).
 		/// </summary>
 		private void ChargeResult(LuaValue result)
 		{
@@ -1919,7 +2187,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// place on the value stack and gets the frame that the tail call request of the library's function
 		/// would give it, with the same handlers (<see cref="CallStackItemHandlers.ProtectedCall"/>, or
 		/// xpcall's with the message handler), so the call allocates no request, argument array, callbacks
-		/// or handlers. Returns f's entry point, or -1 with the stack unchanged when the first argument is
+		/// or handlers. Returns f's entry point, or NOT_FUSED with the stack unchanged when the first argument is
 		/// not a Lua function (a C# function, a value with __call, nothing) or xpcall's second is not a
 		/// function: the library's function handles those.
 		/// </summary>
@@ -1929,14 +2197,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int skip = messageHandler ? 2 : 1;
 
 			if (argsCount < skip)
-				return -1;
+				return NOT_FUSED;
 
 			LuaValue[] items = m_ValueStack.Items;
 			int top = m_ValueStack.Count;
 			int callee = top - argsCount;
 
-			if (items[callee].Type != DataType.Function)
-				return -1;
+			// The general call refuses a function of another script, inside the protected call.
+			if (items[callee].Type != DataType.Function || ((Closure)items[callee].Object).OwnerScript != m_Script)
+				return NOT_FUSED;
 
 			CallStackItemHandlers handlers = CallStackItemHandlers.ProtectedCall;
 
@@ -1945,7 +2214,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				DataType type = items[callee + 1].Type;
 
 				if (type != DataType.Function && type != DataType.ClrFunction)
-					return -1;
+					return NOT_FUSED;
 
 				if (!ReferenceEquals(items[callee + 1].Object, m_MessageHandler))
 				{
@@ -1992,6 +2261,149 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptRuntimeException("C stack overflow").WithoutLuaPosition();
 		}
 
+		// The context for library functions that ProtectedCallOfClrFunction runs; null while one is running.
+		ScriptExecutionContext m_ProtectedContext;
+
+		/// <summary>
+		/// pcall and xpcall of a C# function, as the library's pcall runs it, in the frame of pcall. The arguments are read
+		/// where they are, the results go to the instruction after the call, and an error that a library function
+		/// raises needs no C# exception. Returns NOT_FUSED with nothing changed when the first argument is something else,
+		/// or xpcall's second is not a function.
+		/// </summary>
+		private int ProtectedCallOfClrFunction(CallbackFunction protector, int argsCount, int instructionPtr, int cCalls,
+			bool withMessageHandler, CallStackItemFlags flags)
+		{
+			int skip = withMessageHandler ? 2 : 1;
+			int callee = m_ValueStack.Count - argsCount;
+
+			if (argsCount < skip || m_ValueStack[callee].Type != DataType.ClrFunction)
+				return NOT_FUSED;
+
+			DynValue messageHandler = null;
+
+			if (withMessageHandler)
+			{
+				if (m_ValueStack[callee + 1].Type != DataType.Function && m_ValueStack[callee + 1].Type != DataType.ClrFunction)
+					return NOT_FUSED;
+
+				messageHandler = m_ValueStack[callee + 1].ToDynValue();
+			}
+
+			CallbackFunction callback = (CallbackFunction)m_ValueStack[callee].Object;
+			SourceRef sref = GetCurrentSourceRef(instructionPtr - 1);
+			int depth = m_ExecutionStack.Count;
+			int top = m_ValueStack.Count;
+
+			ref CallStackItem frame = ref m_ExecutionStack.Push();
+			frame.ClrFunction = protector;
+			frame.ReturnAddress = instructionPtr;
+			frame.CallingSourceRef = sref;
+			frame.BasePointer = -1;
+			frame.ArgCount = argsCount;
+			frame.Flags = flags;
+			frame.CCalls = cCalls;
+
+			// Each argument is one value, as the library's pcall reads it (CallbackArguments.RawGet).
+			for (int k = callee + skip; k < top; k++)
+			{
+				if (!m_ValueStack[k].IsSingle)
+					m_ValueStack[k] = ParameterValue(m_ValueStack[k]);
+			}
+
+			ScriptExecutionContext ctx = callback.ReusesContext ? m_ProtectedContext : null;
+
+			if (ctx == null)
+				ctx = new ScriptExecutionContext(this, callback, sref) { LentForProtectedCall = callback.ReusesContext };
+			else
+				ctx.Reuse(callback, sref);
+
+			m_ProtectedContext = null;
+			DynValue ret = null;
+			LuaValue result = LuaValue.Nil;
+			ScriptRuntimeException error = null;
+
+			try
+			{
+				EnterNative();
+
+				try
+				{
+					ret = callback.ReadsArgumentsInPlace
+						? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, callee + skip, argsCount - skip, false)
+						: callback.InvokeFromProcessor(ctx, CreateArgsListForFunctionCall(argsCount - skip), false);
+				}
+				finally
+				{
+					LeaveNative();
+				}
+
+				if (ReferenceEquals(ret, ScriptExecutionContext.ErrorInContext))
+					error = (ScriptRuntimeException)TakeRaisedError();
+				else
+				{
+					result = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) ? ctx.TakeResult() : ret.ToLuaValue();
+
+					if (m_Script.MemoryLimit != 0)
+						ChargeResult(result);
+				}
+			}
+			catch (ScriptRuntimeException ex)
+			{
+				error = ex;
+			}
+			catch (SyntaxErrorException ex)
+			{
+				// A compile error raised while running (require of a broken module) is an error like any other.
+				error = new ScriptRuntimeException(ex.DecoratedMessage ?? ex.Message);
+			}
+
+			if (callback.ReusesContext)
+				m_ProtectedContext = ctx;
+
+			if (error != null)
+			{
+				ctx.PerformMessageDecorationBeforeUnwind(messageHandler, error);
+				LibraryWork(1000); // as FillDebugData counts an error
+				result = error.ErrorValue.ToLuaValue();
+			}
+
+			int first = callee;
+
+			if (error == null && (result.Type == DataType.TailCallRequest || result.Type == DataType.YieldRequest))
+			{
+				m_ValueStack.CropAtCount(callee - 1);
+				m_ValueStack.Push(CoreLib.ErrorHandlingModule.ProtectRequest(m_Script, ret, protector.Name, messageHandler));
+				m_ExecutionStack.RemoveLast();
+				return Internal_CheckForTailRequests(null, instructionPtr);
+			}
+			else if (result.Object == m_ValueStack)
+			{
+				// Several results, above the arguments: the status takes the slot below them.
+				first = ValueStack.VarArgsStart(result.Number) - 1;
+			}
+			else if (result.Type == DataType.Tuple)
+			{
+				m_ValueStack.CropAtCount(callee - 1);
+				m_ValueStack.Push(DynValue.NewTupleNested(DynValue.FromBoolean(error == null), result.ToDynValue()));
+				m_ExecutionStack.RemoveLast();
+				return instructionPtr;
+			}
+			else
+			{
+				m_ValueStack.Resize(result.Type == DataType.Void ? callee + 1 : callee + 2);
+
+				if (result.Type != DataType.Void)
+					m_ValueStack[callee + 1] = result;
+			}
+
+			m_ValueStack[first] = LuaValue.FromBoolean(error == null);
+			m_ExecutionStack.RemoveLast();
+			m_FirstResult = first;
+			m_ResultsFunction = callee - 1;
+			m_ResultsAddress = instructionPtr;
+			return RESULTS_TRAP;
+		}
+
 		/// <summary>
 		/// The function of <see cref="ProtectedCallOfLuaFunction"/> returned: its result on top of the value
 		/// stack becomes (true, results), the tuple the continuation of pcall and xpcall builds
@@ -2000,8 +2412,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void ProtectedCallReturned()
 		{
-			ref LuaValue top = ref m_ValueStack.Peek();
-			DynValue result = top.ToDynValue();
+			DynValue result = m_ValueStack.Peek().ToDynValue();
 			DynValue[] values;
 
 			if (result.Type == DataType.Tuple)
@@ -2024,7 +2435,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (result.Type == DataType.Void)
 			{
 				// No result: true alone, which is one value and no tuple.
-				top = LuaValue.True;
+				m_ValueStack.Peek() = LuaValue.True;
 				return;
 			}
 			else
@@ -2034,7 +2445,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			values[0] = DynValue.True;
-			top = DynValue.NewTuple(values).ToLuaValue();
+			m_ValueStack.Peek() = DynValue.NewTuple(values).ToLuaValue();
 		}
 
 		/// <summary>
@@ -2144,9 +2555,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// return a, b: leaves the function, and every caller that returns this call's results, and gives the values
 		/// to the instruction that takes them. Returns the address after it, or NOT_FUSED with nothing changed when the
-		/// results go to C#, to a frame with handlers or to an instruction that needs them as a tuple.
+		/// results go to C#, to a frame with handlers or to an instruction that needs them as a tuple. The values are the
+		/// top <paramref name="count"/> ones as return lists them when <paramref name="first"/> is negative, else the
+		/// results of a C# function, or '...', from that slot on.
 		/// </summary>
-		private int FusedReturnMany(Instruction i, Instruction[] code, ref int errorPtr)
+		private int FusedReturnMany(int count, int first, Instruction[] code, ref int errorPtr)
 		{
 			int depth = 0;
 
@@ -2171,15 +2584,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			ValueStack stack = m_ValueStack;
-			int count = i.NumVal;
 
-			if (IsLongList(ref stack.Peek()))
-				return NOT_FUSED;
+			if (first < 0)
+			{
+				if (IsLongList(ref stack.Peek()))
+					return NOT_FUSED;
 
-			if (!stack.Peek().IsSingle)
-				count = ExpandLastArgument(count);
+				if (!stack.Peek().IsSingle)
+					count = ExpandLastArgument(count);
 
-			int first = stack.Count - count;
+				first = stack.Count - count;
+			}
+
 			int function = 0;
 			int returnAddress = 0;
 
@@ -2196,6 +2612,76 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return GiveResults(function, first, count, returnAddress, code, ref errorPtr);
+		}
+
+		// What RESULTS_TRAP is about: the first of the results, which end at the top of the stack, the slot of the
+		// function that was called and the address after the call.
+		int m_FirstResult, m_ResultsFunction, m_ResultsAddress;
+
+		/// <summary>
+		/// Room on the value stack for <paramref name="count"/> results of the running library function, from
+		/// <paramref name="first"/> in the array it returns. The function writes all of them and then returns
+		/// ResultInContext.
+		/// </summary>
+		internal LuaValue[] ReserveResults(int count, out int first)
+		{
+			first = m_ValueStack.Count;
+			m_ValueStack.Resize(first + count);
+			CallResult = m_ValueStack.VarArgs(first, count);
+			return m_ValueStack.Items;
+		}
+
+		/// <summary>
+		/// Takes the values from <paramref name="first"/> on off the value stack, as one value with an array of its own.
+		/// </summary>
+		internal LuaValue TakeResultList(int first)
+		{
+			int count = m_ValueStack.Count - first;
+			ValueStack list = new ValueStack(count, count);
+			Array.Copy(m_ValueStack.Items, first, list.Items, 0, count);
+			list.Count = count;
+			m_ValueStack.CropAtCount(first);
+			return list.VarArgs(0, count);
+		}
+
+		/// <summary>
+		/// The result a library function left with Return or ReserveResults, for another C# function.
+		/// </summary>
+		internal LuaValue TakeResultOffStack()
+		{
+			LuaValue result = CallResult;
+			CallResult = default(LuaValue);
+			return result.Object == m_ValueStack ? TakeResultList(ValueStack.VarArgsStart(result.Number)) : result;
+		}
+
+		/// <summary>
+		/// Gives the results of a C# function to the instruction after its call, or to the one after the calls of
+		/// the functions that return them, as <see cref="FusedReturnMany"/> does. Any other instruction gets one
+		/// value that stands for them all.
+		/// </summary>
+		private int UseResults(Instruction[] code, ref int errorPtr)
+		{
+			if (m_Debug.ActiveDebugger == null)
+			{
+				Instruction user = code[m_ResultsAddress];
+				int count = m_ValueStack.Count - m_FirstResult;
+
+				if (TakesResults(user))
+					return GiveResults(m_ResultsFunction, m_FirstResult, count, m_ResultsAddress, code, ref errorPtr);
+
+				if (user.OpCode == OpCode.Ret)
+				{
+					int next = FusedReturnMany(count, m_FirstResult, code, ref errorPtr);
+
+					if (next != NOT_FUSED)
+						return next;
+				}
+			}
+
+			LuaValue list = TakeResultList(m_FirstResult);
+			m_ValueStack.CropAtCount(m_ResultsFunction);
+			m_ValueStack.Push(list);
+			return m_ResultsAddress;
 		}
 
 		/// <summary>
@@ -2226,7 +2712,41 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Pop:
 				case OpCode.TblInitI:
 					return user.NumVal == 1;
-				default:
+
+				// These use the value on top of the stack, one value: the first result.
+				case OpCode.JLt:
+				case OpCode.JLe:
+				case OpCode.JEq:
+				case OpCode.AddF:
+				case OpCode.SubF:
+				case OpCode.MulF:
+				case OpCode.DivF:
+				case OpCode.ModF:
+				case OpCode.PowF:
+					return user.NumVal3 >> InstructionFusion.PopShift > 0;
+				case OpCode.TestF:
+				case OpCode.GetFieldF:
+				case OpCode.GetIndexF:
+				case OpCode.SelfF:
+					return (user.NumVal3 & (InstructionFusion.TableLocal | InstructionFusion.TableUpvalue)) == 0;
+				case OpCode.Scalar:
+				case OpCode.Not:
+				case OpCode.Jf:
+				case OpCode.JfOrPop:
+				case OpCode.JtOrPop:
+				case OpCode.Concat:
+				case OpCode.Less:
+				case OpCode.LessEq:
+				case OpCode.Eq:
+				case OpCode.Add:
+				case OpCode.Sub:
+				case OpCode.Mul:
+				case OpCode.Div:
+				case OpCode.Mod:
+				case OpCode.Power:
+				case OpCode.IndexN:
+					return true;
+				default: // Index too: userdata[f()] passes every result to the indexer
 					return false;
 			}
 		}
@@ -2234,18 +2754,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Runs the instruction at <paramref name="address"/>, which takes the results of a call that has returned:
 		/// <paramref name="count"/> values on the value stack from <paramref name="first"/>, above the slot of the
-		/// function that was called. Each counts as one value. Returns the address after it.
+		/// function that was called; at least one. Each counts as one value. Returns the address after it. For an
+		/// instruction that uses one value, it leaves the first one and returns its address.
 		/// </summary>
 		private int GiveResults(int function, int first, int count, int address, Instruction[] code, ref int errorPtr)
 		{
+			// Every result is copied, as the arguments of a call are. The host's interrupt handler can call Lua, which can
+			// move the stack.
+			if (count >= 64)
+				LibraryWork(count >> 2);
+
 			ValueStack stack = m_ValueStack;
 			LuaValue[] items = stack.Items;
 			int basePointer = CurrentBasePointer();
 			Instruction user = code[address];
-
-			// Every result is copied, as the arguments of a call are.
-			if (count >= 64)
-				LibraryWork(count >> 2);
 
 			for (int k = first; k < first + count; k++)
 			{
@@ -2268,6 +2790,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Pop:
 					stack.CropAtCount(function);
 					return address + 1;
+				case OpCode.TblInitI:
+				case OpCode.Call:
+				case OpCode.ThisCall:
+					break;
+				default:
+					items[function] = items[first];
+					stack.CropAtCount(function + 1);
+					return address;
 			}
 
 			errorPtr = address + 1;
@@ -2276,10 +2806,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// {f()}: the table is below the function.
 				Table table = (Table)items[function - 1].Object;
-
-				for (int k = first; k < first + count; k++)
-					table.InitNextArrayKeys(items[k], true);
-
+				table.InitLastArrayKeys(items, first, count);
 				table.EndArrayKeys();
 				stack.CropAtCount(function);
 				return address + 1;
@@ -2314,6 +2841,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return ReturnValue(ref none);
 				else if (result.IsSingle && result.Type <= DataType.ClrFunction)
 					return ReturnValue(ref result);
+				else if (result.Object == m_ValueStack)
+				{
+					// return ...: the values are in this frame, below its locals.
+					int first = ValueStack.VarArgsStart(result.Number);
+					int count = ValueStack.VarArgsCount(result.Number);
+
+					if (count == 1)
+						return ReturnValue(ref m_ValueStack[first]);
+
+					if (count > 0 && count <= 250 && m_Debug.ActiveDebugger == null)
+					{
+						int next = FusedReturnMany(count, first, code, ref errorPtr);
+
+						if (next != NOT_FUSED)
+							return next;
+					}
+				}
 			}
 
 			if (i.NumVal == 0)
@@ -2509,6 +3053,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: result = ln * rn; break;
 				case OpCode.Div: result = ln / rn; break;
 				case OpCode.Mod: result = Modulo(ln, rn); break;
+				case OpCode.FloorDiv: result = Math.Floor(ln / rn); break;
 				default: result = Math.Pow(ln, rn); break;
 			}
 
@@ -2526,6 +3071,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: return "__mul";
 				case OpCode.Div: return "__div";
 				case OpCode.Mod: return "__mod";
+				case OpCode.FloorDiv: return "__idiv";
 				default: return "__pow";
 			}
 		}
@@ -2539,6 +3085,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Mul: return MetaMul;
 				case OpCode.Div: return MetaDiv;
 				case OpCode.Mod: return MetaMod;
+				case OpCode.FloorDiv: return MetaIDiv;
 				default: return MetaPow;
 			}
 		}
@@ -2784,10 +3331,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (varArgs != null && val.Type == DataType.Tuple && i.NumVal != 0)
 			{
 				// {...}: the values in place, without a tuple.
-				((Table)tbl.Object).ReserveArray(ValueStack.VarArgsCount(val.Number));
-
-				for (int k = 0; k < ValueStack.VarArgsCount(val.Number); k++)
-					((Table)tbl.Object).InitNextArrayKeys(varArgs.VarArg(val.Number, k), true);
+				((Table)tbl.Object).InitLastArrayKeys(varArgs.Items, ValueStack.VarArgsStart(val.Number), ValueStack.VarArgsCount(val.Number));
 			}
 			else if (i.NumVal == 0 || val.Type != DataType.Void) // a last f() that returned nothing adds nothing
 			{
@@ -2807,6 +3351,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (tbl.Type != DataType.Table)
 				throw new InternalErrorException("Unexpected type in table ctor : {0}", tbl);
+
+			// { x = v } has the same key object every time.
+			if (key.Type == DataType.String)
+			{
+				FieldCache cache = i.Cache ?? (i.Cache = new FieldCache((string)key.Object));
+
+				if (cache.IsFor(key.Object))
+				{
+					cache.Add((Table)tbl.Object, val.ToScalar());
+					return;
+				}
+			}
 
 			TableSet((Table)tbl.Object, ref key, val.ToScalar());
 		}
@@ -2935,10 +3491,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else if (obj.Type == DataType.UserData)
 				{
 					UserData ud = (UserData)obj.Object;
+					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
 
-					if (!ud.Descriptor.SetIndex(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex))
+					if (!(dispatching != null
+						? dispatching.SetUserData(this.GetScript(), ud, i.Value, originalIdx, value, isNameIndex)
+						: ud.Descriptor.SetIndex(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), value.ToDynValue(), isNameIndex)))
 					{
-						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String));
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintString()));
 					}
 
 					return instructionPtr;
@@ -3392,7 +3951,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				else if (obj.Type == DataType.UserData)
 				{
 					UserData ud = (UserData)obj.Object;
-					DynValue index = i.Value ?? originalIdx.ToDynValue();
 
 					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
 					LuaValue v = default(LuaValue);
@@ -3400,11 +3958,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (dispatching != null)
 					{
-						found = dispatching.IndexUserData(this.GetScript(), ud, index, isNameIndex, out v);
+						found = isNameIndex
+							? dispatching.IndexUserData(this.GetScript(), ud, i.Value ?? originalIdx.ToDynValue(), out v)
+							: dispatching.IndexUserData(this.GetScript(), ud, i.Value, originalIdx, out v);
 					}
 					else
 					{
-						DynValue d = ud.Descriptor.Index(this.GetScript(), ud.Object, index, isNameIndex);
+						DynValue d = ud.Descriptor.Index(this.GetScript(), ud.Object, i.Value ?? originalIdx.ToDynValue(), isNameIndex);
 						found = d != null;
 
 						if (found)
@@ -3413,7 +3973,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (!found)
 					{
-						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String));
+						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor.Name, idx.String ?? idx.ToDynValue().ToPrintString()));
 					}
 
 					m_ValueStack.Push(v);

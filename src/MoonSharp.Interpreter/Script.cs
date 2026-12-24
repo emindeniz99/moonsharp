@@ -200,6 +200,15 @@ namespace MoonSharp.Interpreter
 				CheckMemory(MemoryMeter.StringBytes(length));
 		}
 
+		/// <summary>
+		/// Reports <paramref name="steps"/> places that one operation on a table looked at, so that the interrupt
+		/// handler can stop a script that makes a table do that again and again.
+		/// </summary>
+		internal void TableWork(int steps)
+		{
+			m_MainProcessor.WorkInCall(steps);
+		}
+
 		void CheckMemory(long bytes)
 		{
 			MemoryMeter meter = Measure();
@@ -399,12 +408,14 @@ namespace MoonSharp.Interpreter
 				SourceCode source = AddSource(codeFriendlyName ?? chunkName,
 					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count));
 
-				bool hasUpvalues;
+				DynValue function;
 				int address = m_ByteCode.Code.Count;
 
 				try
 				{
+					bool hasUpvalues;
 					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
+					function = hasUpvalues ? MakeClosure(address, globalTable ?? m_GlobalTable) : MakeClosure(address);
 				}
 				catch (Exception ex) when (!(ex is InterpreterException))
 				{
@@ -427,10 +438,7 @@ namespace MoonSharp.Interpreter
 				SignalSourceCodeChange(source);
 				SignalByteCodeChange();
 
-				if (hasUpvalues)
-					return MakeClosure(address, globalTable ?? m_GlobalTable);
-				else
-					return MakeClosure(address);
+				return function;
 			}
 		}
 
@@ -684,7 +692,8 @@ namespace MoonSharp.Interpreter
 				DynValue metafunction = m_MainProcessor.GetMetamethod(function, "__call");
 
 				if (metafunction == null)
-					throw new ArgumentException("function is not a function and has no __call metamethod.");
+					throw new ArgumentException("a " + function.Type.ToLuaTypeString() + " value is not a function and has no __call metamethod"
+						+ (function.Type == DataType.Thread ? ", call Coroutine.Resume" : ""), "function");
 
 				return this.CreateDynamicExecutionContext().Call(function, args);
 			}
@@ -740,6 +749,26 @@ namespace MoonSharp.Interpreter
 		{
 			get { return m_MainProcessor; }
 		}
+
+		private ScriptExecutionContext m_MemberContext;
+
+		/// <summary>
+		/// The context of the userdata members that the VM reads or indexes without a call. It has no callback and
+		/// no location, so nothing in it changes, and one serves every member. A member leaves its result in it
+		/// (<see cref="ScriptExecutionContext.Return(double)"/>), and code that may keep a context gets a copy.
+		/// </summary>
+		internal ScriptExecutionContext MemberContext
+		{
+			get
+			{
+				return m_MemberContext ?? (m_MemberContext = new ScriptExecutionContext(m_MainProcessor, null, null, true) { LentByProcessor = true });
+			}
+		}
+
+		/// <summary>
+		/// The arguments of the last finished indexer call, for the next one; null while one runs.
+		/// </summary>
+		internal CallbackArguments.StackArguments FreeIndexerArguments;
 
 		/// <summary>
 		/// Calls the specified function.

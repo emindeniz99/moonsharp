@@ -35,7 +35,7 @@ roadmap and marketing are not part of it.
 |---|---|---|
 | Speed of pure script code | Lua-CSharp (measured in October: 1.2 to 2.4 times on 8 of 11 cases; the fork's loops need 0.70 of the time since then, so measure again). WaaS with Burst for typed code (claim). | PuerTS with V8, Luau with native code. Both need a JIT, so not on iOS. |
 | Calls between script and C# | xlua-ng and everything native | zlua on instance members and structs (measured in October) |
-| Limits | Lunil, WaaS, Luau-Unity: memory. The fork has none. | Nobody found with more than `LuaScript` has |
+| Limits | Lunil, WaaS, Luau-Unity: memory. The fork limits instructions and time only. | Nobody found with more than `LuaScript` has |
 | Debugger | Lua-CSharp: free when idle, and the game keeps running at a stop | Not compared |
 | async and await | Lua-CSharp, ChibiRuby, Luau-Unity | Has `RunAsync` and `RunAwaitable` |
 
@@ -51,7 +51,8 @@ and its IL2CPP test suite together.
 2. **Fork: debugger traps in a private copy of the code** (from Lua-CSharp), so
    a script with an attached debugger runs at full speed until a stop.
 3. **Fork: count instructions once per basic block** (from WaaS). It removes a
-   counter update from every instruction and keeps the count exact.
+   counter update from every instruction. The count stays the same on every
+   machine; the stop can come up to one block earlier.
 4. **Fork: finish the register-code step in WaaS's form.** Translate the stack
    code function by function, keep the old loop as the fallback. Three
    projects report large gains from the same recipe, none of them for Lua in
@@ -60,7 +61,15 @@ and its IL2CPP test suite together.
    (from Luau-Unity). For `ScriptHost` and `LuaScript`, not for `Script` and
    `LuaEnv`.
 
-MEASURED_SUMMARY
+**Measured today:** only our own two engines, on .NET 10, Mono and native. On
+six workloads the fork needs 2.4 times real Lua 5.2.4's time on .NET 10 and 3.3
+times on Mono; xlua-ng's Lua 5.5.1 needs 0.72 of it. Building the other
+engines was not possible in this environment, so no number for them
+is ours. See "Measured".
+
+**Lua 5.5 in the rivals is thinner than their pages say.** Lunil pins the
+official 5.5 test suite but its tests only check the files' hashes. NovaSharp's
+parser has no `global` keyword and no named varargs. See "Integers and Lua 5.5".
 
 ## All projects
 
@@ -73,25 +82,25 @@ project states it.
 
 | Project | Release | Commit | Licence | Stars | Unity, I2 | Limits and sandbox | Speed claim, checkable? |
 |---|---|---|---|---:|---|---|---|
-| [MoonSharp](https://github.com/moonsharp-devs/moonsharp) | 3.0.0-beta.1, 07-04 | 10-14 | BSD-3 | 1.6k | yes, yes | module choice | none |
+| [MoonSharp](https://github.com/moonsharp-devs/moonsharp) (5.2) | 3.0.0-beta.1, 07-04 | 10-14 | BSD-3 | 1.6k | yes, yes | module choice | none |
 | [Lua-CSharp](https://github.com/nuskey8/Lua-CSharp) (Lua 5.2) | 0.5.8, 10-25 | 11-12, 115 commits after the release | MIT | 894 | 2021.3+, yes | count hook only; README says no strict memory limit | yes: harness in the repository; measured here in October |
 | [Lunil](https://github.com/dlqw/Lunil) (5.1 to 5.5) | 0.22.2, 12-16 | 12-16 | MIT | 7 | 2022.3 and 6, yes | memory (counted, 256 MB default), instructions, exact list of C# members | harness in the repository; its interpreter was 0.73 of MoonSharp 2.0.0's speed at 0.8.0 (07-18), "about 1.4 to 2x" faster since 0.21 |
 | [NovaSharp](https://github.com/wallstop/NovaSharp) (MoonSharp fork, 5.1 to 5.5) | none on NuGet | 12-23 | BSD-3 | 3 | 2021.3+, yes; C# binding needs Unity 6 | instructions, memory (not strings, see below), call depth, coroutines | harness in the repository; string work 1.2 to 3.0 times real Lua's time |
-| [MoonFlat](https://github.com/Belodera/MoonFlat) (MoonSharp fork) | none | 11-16 | BSD-3 | 0 | not stated | as MoonSharp | none |
-| [WattleScript](https://github.com/WattleScript/wattlescript) | none new | 11-02 | BSD-3 | 77 | as MoonSharp | as MoonSharp | measured here in October |
+| [MoonFlat](https://github.com/Belodera/MoonFlat) (MoonSharp fork, 5.2) | none | 11-16 | BSD-3 | 0 | not stated | as MoonSharp | none |
+| [WattleScript](https://github.com/WattleScript/wattlescript) (5.2 with extensions) | none new | 11-02 | BSD-3 | 77 | as MoonSharp | as MoonSharp | measured here in October |
 | [Lunette](https://github.com/jcannon98188/Lunette) (5.4) | none | 11-20 | MIT | 0 | no: .NET 11 only | instructions, memory, interrupt | "1.2 to 3x" real Lua's time; harness in the repository |
 | [NuLua](https://github.com/nuskey8/NuLua) (native 5.1 to 5.5, LuaJIT, Luau) | 0.2.0, 10-30 | 10-30 | MIT | 66 | desktop only | ? | none |
-| [NLua](https://github.com/NLua/NLua) and KeraLua | 1.7.9, 05-01; 1.4.11, 10-18 | 09-13; 11-09 | MIT | 2.2k | not a target | none | none |
-| [Luau-Unity](https://github.com/Quantum-Lion-Labs/Luau-Unity) | 0.3.1, 09-05 | 11-10 | MIT | 1 | 6000.3+, yes; Windows, Linux, Android, no iOS | memory, time, sizes, all on by default | none |
-| [Luau](https://github.com/luau-lang/luau) itself | 0.751, 12-18 | 12-18 | MIT | ? | library only | interrupt, memory callback | none in the 2026 recap |
-| [xLua](https://github.com/Tencent/xLua) | 2.1.16 line, 2025 | 2025-11-21 | BSD-3 | 10.3k | yes, yes | none | none |
-| [zlua](https://github.com/focus-creative-games/zlua) | 1.2.0, 11-09 | 12-19 | MIT | 266 | 2022.3 to 6000.3, patches libil2cpp | none stated | yes: public benchmark, 07-28; measured here in October |
+| [NLua](https://github.com/NLua/NLua) and KeraLua (5.4) | 1.7.9, 05-01; 1.4.11, 10-18 | 09-13; 11-09 | MIT | 2.2k | not a target | none | none |
+| [Luau-Unity](https://github.com/Quantum-Lion-Labs/Luau-Unity) (Luau) | 0.3.1, 09-05 | 11-10 | MIT | 1 | 6000.3+, yes; Windows, Linux, Android, no iOS | memory, time, sizes, all on by default | none |
+| [Luau](https://github.com/luau-lang/luau) itself (own dialect, from 5.1) | 0.751, 12-18 | 12-18 | MIT | ? | library only | interrupt, memory callback | none in the 2026 recap |
+| [xLua](https://github.com/Tencent/xLua) (5.3, 5.4, LuaJIT) | 2.1.16 line, 2025 | 2025-11-21 | BSD-3 | 10.3k | yes, yes | none | none |
+| [zlua](https://github.com/focus-creative-games/zlua) (5.1 to 5.5, LuaJIT) | 1.2.0, 11-09 | 12-19 | MIT | 266 | 2022.3 to 6000.3, patches libil2cpp | none stated | yes: public benchmark, 07-28; measured here in October |
 
 ### JavaScript, Python, Ruby and other languages
 
 | Project | Release | Commit | Licence | Stars | Unity, I2 | Limits and sandbox | Speed claim, checkable? |
 |---|---|---|---|---:|---|---|---|
-| [PuerTS](https://github.com/Tencent/puerts) (V8, QuickJS, Node, Lua, Python 3.14) | 3.0.5, 12-03 | 12-22 | BSD-3 | 6.3k | yes, yes | can end a running script | Lua backend measured here in October |
+| [PuerTS](https://github.com/Tencent/puerts) (V8, QuickJS, Node, Lua 5.4, Python 3.14) | 3.0.5, 12-03 | 12-22 | BSD-3 | 6.3k | yes, yes | can end a running script | Lua backend measured here in October |
 | [OneJS](https://github.com/Singtaa/OneJS) (QuickJS, React) | 3.9.22, 12-21 | 12-23 | MIT | 367 | 6000.3+, yes | ? | "zero-alloc" fast paths, not checked |
 | [Jint](https://github.com/sebastienros/jint) | 4.18.2, 11-29 | 12-24 | BSD-2 | 4.8k | not a target; netstandard2.1 builds | time, statements, memory, recursion | "fastest on 12 of 12 scripts among interpreters"; harness in the repository |
 | [Okojo](https://github.com/akeit0/okojo) | 0.2.0-preview.2, 09-21 | 11-19 | MIT | 165 | no: .NET 10 | ? | harness in the repository |
@@ -272,8 +281,8 @@ Size: S is days, M is one to three weeks, L is longer. Gains without
 | # | Idea | From | For | Expected gain | Size | Risk | First step |
 |---|---|---|---|---|---|---|---|
 | 1 | Memory budget: add up the bytes of strings, tables, closures and coroutines where the interpreter creates them. End the call with an error that `pcall` cannot catch. | Lunil, Luau-Unity, WaaS | fork | Closes the last gap in "safe scripts" | M | Memory that a script gives back is hard to credit without an own collector. A budget "allocated per call" avoids that and stops the hostile cases. | Count strings and table growth only, behind an option. Measure with `count.sh`. |
-| 2 | Debugger traps in a private copy of the instructions | Lua-CSharp #400 | fork | IDLE_GAIN | M | Stepping and conditional breakpoints share the slow path today. | Make a breakpoint a special opcode and fall back to the old way for steps. |
-| 3 | Count instructions once per basic block | WaaS | fork | BLOCK_GAIN | S to M | The count at which a script stops moves by up to one block, so `MIGRATING.md` needs a line. Auto-yield needs the exact step. | Write the block length on its first instruction in the fusion pass. |
+| 2 | Debugger traps in a private copy of the instructions | Lua-CSharp #400 | fork | Not measured; see "Measured" | M | Stepping and conditional breakpoints share the slow path today. | Make a breakpoint a special opcode and fall back to the old way for steps. |
+| 3 | Count instructions once per basic block | WaaS | fork | At most 4 to 6% on .NET (measured below, with the counter removed) | S to M | The count at which a script stops moves by up to one block, so `MIGRATING.md` needs a line. Auto-yield needs the exact step. | Write the block length on its first instruction in the fusion pass. |
 | 4 | Register code as a second form, per function, with the stack loop as the fallback | WaaS, WACS | fork | 0.38 to 0.64 of the time on NativeAOT and Mono in the fork's October prototype; the base got faster since | L | Two loops to keep equal. Unknown on IL2CPP. | Repeat the prototype's measurement on today's `next`, on IL2CPP through `unity-il2cpp.sh`, before writing anything. |
 | 5 | Limits on by default for hosts of foreign scripts | Luau-Unity (250 ms, 10 million checks, 64 MB) | both: `ScriptHost`, `LuaScript` | Safe without reading the docs | S | Breaks hosts with long calls. Nothing is released yet for xlua-ng, so now is the cheap time. | Owner decides the numbers and the name of the "no limits" option. |
 | 6 | `await` a C# task from a script | ChibiRuby, Lua-CSharp; xlua-ng has it | fork | Web requests and `Awaitable` without hand-written coroutines | S to M | Reentry while the script waits. The fork's notes say "not planned". | A driver class on `Coroutine`, no change in the VM. Copy the rules of xlua-ng's `RunAsync`. |
@@ -319,10 +328,144 @@ inside libil2cpp) is ruled out by its own rules, and the October notes cover it.
 4. **WaaS 0.5.0 on IL2CPP without Burst**, against the fork on the same machine.
    It says how much register code gives on IL2CPP, which is idea 4's question.
 
-**Not done.** The owner allowed it, and I downloaded the sources of these
-projects, but the permission check of this session refused the step that builds
-them ("Undermining Oversight"). I did not look for a way around it. No other
-project's code was built or run. To allow it, the owner can add a permission
-rule for these builds, or run the builds in his own terminal. The harness, the
-six workloads and the script for the rounds are ready.
-MEASURED
+The programs and every round: `src/DevTools/Research/EngineScan`.
+
+**Not done.** The other engines were read, not built or run: the environment that
+measured did not allow that build. So there is no number of ours for their
+speed, and none for the test suites.
+
+## Integers and Lua 5.5
+
+Two questions came in later: what integers cost these engines, and how real
+their 5.5 support is. Both need the engines to run, so the first has no answer
+for them and the second only an answer from the source.
+
+**Which Lua each one speaks**
+
+| Engine | Lua versions | Integers |
+|---|---|---|
+| the fork, MoonSharp, Lua-CSharp | 5.2 | none: every number is a double, exact up to 2^53 (about 9 quadrillion). Not 32 bits. The fork adds `int64` and `uint64` as opt-in types |
+| xlua-ng | 5.5.1, 5.4, 5.3, LuaJIT 2.1 | 64 bits, built into the language except in LuaJIT |
+| Lunil | 5.1 to 5.5, default 5.4 | 64 bits from 5.3 on |
+| NovaSharp | 5.1 to 5.5 | 64 bits from 5.3 on |
+| Lunette | 5.4 | 64 bits |
+
+**How they store an integer (source).** NovaSharp keeps one extra true/false
+field beside the type, and its value stays at 24 bytes, the size that the
+fork's value has too. Every arithmetic instruction first asks "both integers?"
+and, for scripts in 5.1 and 5.2 mode, a third question on top (`ExecAdd`).
+Lunil marks an integer with a tag object. So memory is not the price. The price
+is one more test per operation, and I could not measure it in a managed engine.
+
+**In native Lua the integers cost nothing I could see.** Same six programs,
+5.3.6 against 5.2.4: 0.97 by best times, 1.07 by medians, which is noise.
+
+**Official test files, from the source of each project's own tests.** "Runs"
+means that its test project starts the file. Whether it passes is the
+project's claim. I ran none of them.
+
+| Official file | Lunil 5.3.4 | Lunil 5.4.8 | Lunil 5.5.0 | NovaSharp, any version |
+|---|---|---|---|---|
+| `math.lua` (integers) | runs | runs | present, not run | not in the repository |
+| `bitwise.lua` | runs | runs | present, not run | not in the repository |
+| `goto.lua` | runs | runs | present, not run | not in the repository |
+| `locals.lua` (`<close>` from 5.4 on) | runs | runs | present, not run | not in the repository |
+| `tpack.lua` (`string.pack`) | runs | runs | present, not run | not in the repository |
+
+- **Lunil 5.4** is the serious one: the unmodified 5.4.8 suite must print
+  "final OK" in its tests.
+- **Lunil 5.5:** the list of files calls them "executed-user-mode", but the same
+  list says "classification for future full runner", and the test only compares
+  hashes. One two-line program runs in 5.5 mode there
+  (`PucMultiVersionConformanceHarnessTests.cs`). The parser does know `global`
+  and named varargs. Other tests of 5.5 exist outside the official suite.
+- **NovaSharp 5.5:** I found no `global` keyword and no named varargs in the
+  parser, and its own 5.5 test file says that `global` "may not yet be
+  implemented". What it has are library changes such as `table.create`. In
+  short: 5.4 with parts of the 5.5 library. It has about 2,600 small
+  test scripts of its own and compares many of them with real Lua. Its page says that `string.pack` is missing;
+  the source has it (`StringPackModule.cs`), so that page is out of date.
+
+**What this means for the fork (opinion).** Integers can go into the fork's
+value without making it larger. The work is in the rules around it: arithmetic,
+comparison, table keys, number text, `for` loops, `string.format`, the C#
+conversions. NovaSharp shows that one engine can offer 5.2 and 5.4 rules side
+by side, at the price of checks in the hottest places. A first step that
+answers the cost question in days: add the integer case to `+`, `<` and the
+numeric `for` on a branch and compare with `count.sh`. No other managed engine
+runs the official 5.5 suite in its tests, as far as I found, so "passes the
+official 5.5 suite" would be a real first.
+
+## Measured
+
+Only our own code. Machine: 4 shared x64 cores, load 12 to 30, one core kept
+for the measurement. The six programs follow the descriptions on WaaS's page
+and were written for this report. Five rounds with changing order, nine runs
+each, CPU time of the thread, milliseconds: best run / median of the rounds.
+.NET ran without tiered compilation. The fork is at `48ef511`, xlua-ng's
+libraries are the ones built from its main (`f39e2c4`).
+
+| Program | Lua 5.2.4 | xlua-ng 5.3.6 | xlua-ng 5.5.1 | xlua-ng LuaJIT | fork .NET 10 | fork Mono 6.8 |
+|---|---:|---:|---:|---:|---:|---:|
+| Lua version | 5.2 | 5.3 | 5.5 | 5.1 with extras | 5.2 | 5.2 |
+| fib(30) | 75 / 83 | 79 / 113 | 54 / 65 | 6 / 6 | 189 / 281 | 256 / 301 |
+| sieve 1M | 55 / 66 | 52 / 80 | 40 / 54 | 11 / 12 | 467 / 678 | 683 / 918 |
+| mandelbrot | 49 / 63 | 56 / 78 | 31 / 46 | 3 / 3 | 113 / 148 | 141 / 216 |
+| strings 20k | 42 / 47 | 39 / 60 | 36 / 67 | 14 / 15 | 70 / 128 | 114 / 144 |
+| sort 200k | 84 / 103 | 88 / 99 | 78 / 113 | 93 / 108 | 87 / 109 | 111 / 132 |
+| map 500k | 41 / 58 | 30 / 35 | 21 / 32 | 13 / 16 | 87 / 120 | 127 / 193 |
+| all, against 5.2.4 (best) | 1.00 | 0.97 | 0.72 | 0.22 | 2.38 | 3.33 |
+| all, against 5.2.4 (median) | 1.00 | 1.07 | 0.86 | 0.20 | 2.82 | 3.64 |
+
+- The medians move by up to 50% because the machine was full. Trust the order
+  and rough sizes, not single percents.
+- **The sieve stands out: 8.5 times real Lua, where the others are 1 to 2.5.**
+  It fills an array of a million elements and overwrites it. That is the
+  fork's weak spot here, and a better target than general loop speed. The
+  cause, found after the measurement: the program fills the array from index 2.
+  The fork's array part takes only keys that follow each other from 1, so all
+  of them go to the hash part. With `t[1] = false` in front, the program takes
+  343 ms in place of 1,081 (.NET 8, best of four). PUC Lua sizes its array part
+  so that more than half of it is used, whatever the first index.
+- An instruction limit made no difference that the noise lets me see.
+- Do not set these beside WaaS's table above as if they were one test. The
+  programs, machine and runtime differ.
+
+**What the instruction counter costs (idea 3).** I built the fork without the
+counter in its loop. Twelve loops from `VmLoops`, .NET 8: 0.96 of the machine
+instructions (0.93 to 0.99), and a median time of 0.94 in five rounds. Counting per
+block keeps part of the cost, so the gain is below that. Best times were too
+noisy to use. Not measured on Mono or IL2CPP.
+
+**Not measured:** the fork with an idle debugger attached (idea 2). The build
+waited in the shared queue for more than half an hour and never started.
+
+## What earlier notes got wrong
+
+These sources do not support some things that were said about the field:
+
+- **"The need nobody meets well" (safe scripts with limits).** Several do now:
+  WaaS 0.4 (10-31) has fuel, memory pages and cancellation, Lunil a memory
+  quota, Luau-Unity limits that are on by default. None has users yet
+  (95, 7 and 1 stars). The gap is a known, trusted product, not a missing idea.
+- **"A second MoonSharp fork exists only to add limits."** There are at least
+  two more: NovaSharp, very active, with the same pitch as ours, and MoonFlat.
+- **HybridCLR:** 10.0.0 of 12-14 supports Unity 6000.7. The ecosystem page of
+  xlua-ng still says that it rejected 6000.6.
+- **PuerTS** is at 3.0.5 (12-03), and since 3.0.4 all its Android plugins
+  support 16 KB pages.
+- **.NET 11** always includes a CoreCLR interpreter in iOS apps. Unity has not
+  said that its mobile players will use it. If they do, C# itself becomes a
+  script language on iOS, which would hurt every Lua. Watch it.
+
+## What I could not check
+
+- Everything about speed, tests and limits of the other engines, see above.
+- GitHub's API and release pages are closed to this session. Release dates are
+  the dates of the commits that the tags point to, or NuGet's.
+- Star counts marked `?`; I did not open those pages.
+- Reddit gave no useful thread. Two Chinese and Japanese searches found only
+  older articles; the Chinese and Japanese projects came from GitHub.
+- OpenUPM: the search found no new script engine from 2026, and I could not
+  read its full list.
+- Whether any of these projects works in Unity 7. None says so.

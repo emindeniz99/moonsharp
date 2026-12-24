@@ -135,12 +135,10 @@ namespace MoonSharp.Interpreter.Platforms
 		/// <returns></returns>
 		public override Stream IO_OpenFile(Script script, string filename, Encoding encoding, string mode)
 		{
-			var stream = new FileStream(filename, ParseFileMode(mode), ParseFileAccess(mode), FileShare.ReadWrite | FileShare.Delete);
+			if (mode.StartsWith("a", StringComparison.Ordinal))
+				return new CoreLib.IO.AppendFileStream(filename, ParseFileAccess(mode));
 
-			if (mode.Replace("b", "") == "a+")
-				stream.Seek(0, SeekOrigin.End);
-
-			return stream;
+			return new FileStream(filename, ParseFileMode(mode), ParseFileAccess(mode), FileShare.ReadWrite | FileShare.Delete);
 		}
 
 		/// <summary>
@@ -240,6 +238,10 @@ namespace MoonSharp.Interpreter.Platforms
 		public override void OS_FileMove(string src, string dst)
 		{
 #if (!UNITY_5) || UNITY_STANDALONE
+			// C's rename replaces the file that is there; File.Move fails.
+			if (File.Exists(dst) && Path.GetFullPath(src) != Path.GetFullPath(dst))
+				File.Replace(src, dst, null);
+			else
 				File.Move(src, dst);
 #endif
 		}

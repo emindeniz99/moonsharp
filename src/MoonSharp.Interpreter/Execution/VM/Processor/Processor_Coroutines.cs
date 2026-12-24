@@ -123,7 +123,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal LuaValue Coroutine_ResumeValue(DynValue[] args)
 		{
-			EnterNative();
+			// A resume that is refused changes nothing: the coroutine may be the one that runs, or one that
+			// waits for the coroutine it resumed.
+			if (m_State != CoroutineState.NotStarted && m_State != CoroutineState.Suspended && m_State != CoroutineState.ForceSuspended)
+				throw ScriptRuntimeException.CannotResumeNotSuspended(m_State);
+
+			if (m_State == CoroutineState.ForceSuspended && args != null && args.Length > 0)
+				throw new ArgumentException("When resuming a force-suspended coroutine, args must be empty.");
+
 			EnterProcessor();
 			bool completed = false;
 			m_AutoYields = AutoYieldCounter > 0;
@@ -137,12 +144,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			try
 			{
-				if (m_State != CoroutineState.NotStarted && m_State != CoroutineState.Suspended && m_State != CoroutineState.ForceSuspended)
-					throw ScriptRuntimeException.CannotResumeNotSuspended(m_State);
-
-				if (m_State == CoroutineState.ForceSuspended && args != null && args.Length > 0)
-					throw new ArgumentException("When resuming a force-suspended coroutine, args must be empty.");
-
 				CoroutineState previous = m_State;
 				m_State = CoroutineState.Running;
 				LuaValue retVal;
@@ -228,7 +229,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_Debug.AutoYielding--;
 
 				LeaveProcessor();
-				t_NativeNesting--;
 			}
 		}
 

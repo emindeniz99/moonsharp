@@ -48,6 +48,20 @@ namespace MoonSharp.CoreClrReloadCheck.Game
 	{
 		// A game keeps such things in static fields; play mode entered twice sees them again.
 		static MoonSharpVsCodeDebugServer s_Server;
+		static Script s_Script;
+
+		/// <summary>Writes a file and closes it, or leaves it open in a script that is dropped or held in a static field.</summary>
+		public static string WriteFile(string how, string path)
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Globals["path"] = path;
+			script.DoString("f = io.open(path, 'w') f:write('text')" + (how == "closed" ? " f:close()" : ""));
+
+			if (how == "held")
+				s_Script = script;
+
+			return how;
+		}
 
 		public static string Play(string options)
 		{

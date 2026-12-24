@@ -236,6 +236,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		public partial struct GenericPair<T>
 		{
+			public class Inner { }
 			public T First;
 			public T Get() { return First; }
 			public void Set(T value) { First = value; }
@@ -246,6 +247,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			int m_Value = 3;
 			public ref int Value { get { return ref m_Value; } }
 			public int Plain { get { return m_Value; } }
+		}
+
+		public ref struct Slice { public int Length; }
+
+		public class SliceReader
+		{
+			public Slice First { get { return new Slice(); } }
+			public Slice Read(int from) { return new Slice(); }
+			public int Plain { get { return 3; } }
+		}
+
+		[MoonSharpUserData]
+		public readonly struct InOperands
+		{
+			public readonly int X;
+			public InOperands(int x) { X = x; }
+			public static InOperands operator +(in InOperands a, in InOperands b) { return new InOperands(a.X + b.X); }
+			public static InOperands operator -(in InOperands a) { return new InOperands(-a.X); }
+			public static implicit operator int(in InOperands a) { return a.X; }
+			public int Plus(in InOperands b) { return X + b.X; }
 		}
 
 		public class Signals
@@ -588,10 +609,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public override object GetValue(object obj, BindingFlags flags, Binder binder, object[] index, CultureInfo culture) { throw new NotSupportedException(); }
 			public override void SetValue(object obj, object value, BindingFlags flags, Binder binder, object[] index, CultureInfo culture) { throw new NotSupportedException(); }
 			public override object[] GetCustomAttributes(bool inherit) { return m_Property.GetCustomAttributes(inherit); }
+			public override IList<CustomAttributeData> GetCustomAttributesData() { return m_Property.GetCustomAttributesData(); } // NativeAOT asks for these
 			public override object[] GetCustomAttributes(Type type, bool inherit) { return m_Property.GetCustomAttributes(type, inherit); }
 			public override bool IsDefined(Type type, bool inherit) { return m_Property.IsDefined(type, inherit); }
-			// NativeAOT reads the attributes of a member through this one.
-			public override IList<CustomAttributeData> GetCustomAttributesData() { return m_Property.GetCustomAttributesData(); }
 		}
 
 		[Test]
@@ -657,6 +677,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Check(typeof(ObsoleteStruct), new Type[0], "(function() o.X = 1 return o:Old(), o.X end)()", "2 2");
 			Check(typeof(GenericPair<int>), new Type[0], "(function() o:Set(3) return o:Get(), o.First end)()", "3 3");
 			Check(typeof(GenericPair<string>), new Type[0], "(function() o.First = 'x' return o:Get(), o.First end)()", "x x");
+			// Reflection sees the open type GenericPair<>.Inner, which cannot be registered.
+			Check(typeof(GenericPair<int>), new Type[0], "T.Inner", "ScriptRuntimeException");
 		}
 
 		[Test]
@@ -674,6 +696,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					string value = Run(s, "o.Value");
 					Assert.IsTrue(value == "3" || value == "NotSupportedException", mode + ": " + value);
 				}
+			}
+		}
+
+		[Test]
+		public void InteropModes_AMemberThatReturnsARefStructDoesNotStopItsType()
+		{
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized })
+			{
+				using (new RegistrySnapshot(typeof(SliceReader)))
+				{
+					UserData.RegisterType<SliceReader>(mode);
+					Script s = new Script();
+					s.Globals["o"] = new SliceReader();
+					Assert.AreEqual("3", Run(s, "o.Plain"), mode.ToString());
+
+					// A ref struct cannot become an object. The compiled call was an InvalidProgramException.
+					foreach (string code in new[] { "o.First", "o:Read(1)" })
+						Assert.AreNotEqual("InvalidProgramException", Run(s, code), mode + ": " + code);
+				}
+			}
+		}
+
+		[Test]
+		public void InteropModes_OperatorsWithInParameters()
+		{
+			// The generated code did not compile.
+			Check(typeof(InOperands), new Type[0],
+				"(T.__new(2) + T.__new(3)).X", "5",
+				"(-T.__new(2)).X", "-2",
+				"(T.__toInt32(T.__new(4)))", "4");
+		}
+
+		public class Named { public string Name(int n) { return "n" + n; } }
+
+		[Test]
+		public void InteropModes_AnExtensionMethodDoesNotChangeTheErrorOfAStaticCall()
+		{
+			UserData.RegisterType<Named>();
+			UserData.RegisterExtensionType(typeof(InteropModesNamedExtensions));
+			Script s = new Script();
+			s.Globals["o"] = new Named();
+			s.Globals["T"] = typeof(Named);
+
+			// The first call of the method on an object looks for its extension methods.
+			for (int i = 0; i < 2; i++)
+			{
+				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("return T.Name(1)"));
+				Assert.AreEqual("attempt to access instance member Name from a static userdata", ex.Message);
+				Assert.AreEqual("n1 ext", Run(s, "o:Name(1), o:Name('x')"));
 			}
 		}
 
@@ -756,6 +827,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		public static string Greet(this InteropModesTests.Overloads o) { return "nobody"; }
 		public static string Greet(this InteropModesTests.Overloads o, int n) { return "n" + n; }
+	}
+
+	public static class InteropModesNamedExtensions
+	{
+		public static string Name(this InteropModesTests.Named o, string s) { return "ext"; }
 	}
 
 	public static class InteropModesGenericExtensions

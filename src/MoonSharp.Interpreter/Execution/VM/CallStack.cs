@@ -48,6 +48,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Array.Resize(ref m_Items, newCapacity);
 		}
 
+		/// <summary>
+		/// Goes back to <paramref name="capacity"/> frames when the stack is empty and has grown to many times that.
+		/// </summary>
+		public void Shrink(int capacity)
+		{
+			if (m_Count == 0 && m_Items.Length > 16 * capacity)
+				m_Items = new CallStackItem[capacity];
+		}
+
 		internal void Measure(MemoryMeter meter)
 		{
 			meter.Bytes += (long)MemoryMeter.FrameBytes * m_Items.Length;
@@ -88,6 +97,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			while (m_Count > count)
 				m_Items[--m_Count] = default(CallStackItem);
+		}
+
+		/// <summary>After <see cref="CropAtCount"/>, for a count that fell below <paramref name="count"/>.</summary>
+		public void RestoreCount(int count)
+		{
+			m_Count = count;
 		}
 
 		public void ClearUsed()

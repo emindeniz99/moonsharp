@@ -4,12 +4,13 @@ using System.Linq;
 using MoonSharp.Hardwire;
 using MoonSharp.Hardwire.Languages;
 using MoonSharp.Interpreter;
+using MoonSharp.Interpreter.Tests.EndToEnd;
 
 namespace MoonSharp.HardwireCheck
 {
 	static class Program
 	{
-		static readonly Type[] Types = { typeof(Defaults), typeof(Money), typeof(Level) };
+		static readonly Type[] Types = new[] { typeof(Defaults), typeof(Money), typeof(Level), typeof(Circle), typeof(Person), typeof(Point) }.Concat(NumberTargets.Types).ToArray();
 
 		// Each call with the result C# gives.
 		static readonly string[] Calls =
@@ -30,6 +31,10 @@ namespace MoonSharp.HardwireCheck
 			"Money.__toString(m)", "12c",
 			"(m + m).Cents, (-m).Cents", "24 -12",
 			"Money.op_Increment(m).Cents, Money.op_Decrement(m).Cents, m.Cents", "13 11 12",
+			"c:Size(1)", "int 1",
+			"Person.__new('n').Name, Person.__new('n').Age", "n 3",
+			"(p + p).X, (-p).X, (p:Plus(p))", "4 -2 4",
+			"select(3, p:PlusAll(p, 5))", "6",
 			"Money.op_True(m), Money.op_False(m)", "true false",
 		};
 
@@ -71,6 +76,9 @@ namespace MoonSharp.HardwireCheck
 				Script s = new Script();
 				s.Globals["o"] = new Defaults();
 				s.Globals["m"] = new Money(12);
+				s.Globals["c"] = new Circle();
+				s.Globals["p"] = new Point(2);
+				s.Globals["Person"] = typeof(Person);
 				s.Globals["Money"] = typeof(Money);
 				s.Globals["Defaults"] = typeof(Defaults);
 
@@ -87,9 +95,15 @@ namespace MoonSharp.HardwireCheck
 						Console.WriteLine(mode + ": " + Calls[i] + " gives " + result + ", not " + Calls[i + 1]);
 					}
 				}
+
+				foreach (string wrong in NumberTargets.Check())
+				{
+					failures++;
+					Console.WriteLine(mode + ": " + wrong);
+				}
 			}
 
-			Console.WriteLine(Calls.Length / 2 + " calls through reflection and Hardwire, " + failures + " wrong");
+			Console.WriteLine(Calls.Length / 2 + " calls and " + NumberTargets.Expected.Length / 2 + " numbers through reflection and Hardwire, " + failures + " wrong");
 			return failures == 0 ? 0 : 1;
 		}
 #endif

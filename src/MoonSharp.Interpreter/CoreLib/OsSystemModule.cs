@@ -28,7 +28,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					int exitCode = Script.GlobalOptions.Platform.OS_Execute(v.String);
 
 					return DynValue.NewTuple(
-						DynValue.Nil,
+						exitCode == 0 ? DynValue.True : DynValue.Nil,
 						DynValue.NewString("exit"),
 						DynValue.NewNumber(exitCode));
 				}
@@ -43,11 +43,19 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue exit(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue v_exitCode = args.AsType(0, "exit", DataType.Number, true);
 			int exitCode = 0;
 
-			if (v_exitCode.IsNotNil())
-				exitCode = Interop.Converters.NumericConversions.TruncateToInt32(v_exitCode.Number);
+			if (args[0].Type == DataType.Boolean)
+			{
+				exitCode = args[0].Boolean ? 0 : 1; // EXIT_SUCCESS and EXIT_FAILURE
+			}
+			else
+			{
+				DynValue v_exitCode = args.AsType(0, "exit", DataType.Number, true);
+
+				if (v_exitCode.IsNotNil())
+					exitCode = Interop.Converters.NumericConversions.TruncateToInt32(v_exitCode.Number);
+			}
 
 			Script.GlobalOptions.Platform.OS_ExitFast(exitCode);
 
@@ -67,6 +75,18 @@ namespace MoonSharp.Interpreter.CoreLib
 				return executionContext.Result(val);
 		}
 
+		// nil, the message and C's error number, as io.open returns them.
+		private static DynValue Failure(string fileName, Exception ex)
+		{
+			return Failure(ex, IoModule.IoExceptionToLuaMessage(ex, fileName));
+		}
+
+		private static DynValue Failure(Exception ex, string message)
+		{
+			return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(message),
+				DynValue.NewNumber(IoModule.IoErrorNumber(ex)));
+		}
+
 		[MoonSharpModuleMethod]
 		public static DynValue remove(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
@@ -81,15 +101,12 @@ namespace MoonSharp.Interpreter.CoreLib
 				}
 				else
 				{
-					return DynValue.NewTuple(
-						DynValue.Nil,
-						DynValue.NewString("{0}: No such file or directory.", fileName),
-						DynValue.NewNumber(-1));
+					return Failure(fileName, new System.IO.FileNotFoundException());
 				}
 			}
 			catch (Exception ex)
 			{
-				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(ex.Message), DynValue.NewNumber(-1));
+				return Failure(fileName, ex);
 			}
 		}
 
@@ -103,9 +120,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				if (!Script.GlobalOptions.Platform.OS_FileExists(fileNameOld))
 				{
-					return DynValue.NewTuple(DynValue.Nil,
-						DynValue.NewString("{0}: No such file or directory.", fileNameOld),
-						DynValue.NewNumber(-1));
+					throw new System.IO.FileNotFoundException();
 				}
 
 				Script.GlobalOptions.Platform.OS_FileMove(fileNameOld, fileNameNew);
@@ -113,7 +128,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (Exception ex)
 			{
-				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(ex.Message), DynValue.NewNumber(-1));
+				return Failure(ex, IoModule.IoErrorText(ex)); // without a name: either file can be the cause
 			}
 		}
 

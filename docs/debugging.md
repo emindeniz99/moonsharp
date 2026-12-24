@@ -69,6 +69,24 @@ named `main` is no file to VS Code. Dispose the server when play mode ends (`OnD
 Domain Reload is turned off. On a phone, forward the port first, for example `adb forward tcp:41912 tcp:41912`. Nobody has
 run this in Unity yet.
 
+### Scripts with Luau's syntax
+
+When the host turns on [Luau's syntax](lua-differences.md#luaus-syntax-as-an-option), VS Code's Lua mode marks `+=`,
+`continue` and types as errors, and so does lua-language-server. Install an extension that knows the language `luau`, such
+as [Luau Language Server](https://marketplace.visualstudio.com/items?itemName=JohnnyMorganz.luau-lsp), and give the
+scripts that mode in `.vscode/settings.json`:
+
+```json
+{
+  "files.associations": { "**/scripts/**/*.lua": "luau" },
+  "luau-lsp.platform.type": "standard"
+}
+```
+
+Files that end in `.luau` have it already. Breakpoints work in both modes, with an extension built from this version. Watches
+and conditions can use the syntax too, for example `` `{x // 2}` ``. That extension's own check knows Luau's library, not the
+functions of your host. Nobody has run this in VS Code yet.
+
 ## Other clients
 
 Connect to the port with TCP and send `initialize`, then `attach` with `path` and `stopOnEntry` as

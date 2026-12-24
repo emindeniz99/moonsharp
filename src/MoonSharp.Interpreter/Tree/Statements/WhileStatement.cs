@@ -24,7 +24,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			//m_Start = BuildSourceRef(context.Start, exp.Stop);
 			//m_End = BuildSourceRef(context.Stop, context.END());
 
-			lcontext.Scope.PushBlock();
+			lcontext.Scope.PushLoopBlock();
 			CheckTokenType(lcontext, TokenType.Do);
 			m_Block = new CompositeStatement(lcontext);
 			m_End = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
@@ -56,6 +56,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			var jumpend = bc.Emit_Jump(OpCode.Jf, -1);
 
 			m_Block.Compile(bc);
+			L.SetContinuePoint(bc);
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_End);

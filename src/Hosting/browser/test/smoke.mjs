@@ -86,6 +86,13 @@ async function smoke(browser, host) {
   console.log(`${workerOk ? "pass" : "FAIL"}  ${host} web worker / eligibility, 2^53+1 rejection, instruction limit, bigint, lost worker`);
   if (!workerOk) { failed++; console.log(JSON.stringify(viaWorker)); }
 
+  const misspelled = await page.evaluate(() => {
+    try { window.moonsharp.runtime.createContext({ memorylimit: 1000000 }); return "no error"; } catch (e) { return String(e); }
+  });
+  const misspelledOk = misspelled.startsWith("TypeError: createContext has no option memorylimit");
+  console.log(`${misspelledOk ? "pass" : "FAIL"}  ${host} a misspelled option of createContext is an error`);
+  if (!misspelledOk) { failed++; console.log(misspelled); }
+
   // Local time is the browser's zone (UTC+9, no daylight saving time); "!" asks for UTC.
   const clock = await page.evaluate(() => window.moonsharp.runtime.createContext()
     .run("clock.lua", "return { os.date('%Y-%m-%d %H:%M', 0), os.date('!%Y-%m-%d %H:%M', 0) }"));

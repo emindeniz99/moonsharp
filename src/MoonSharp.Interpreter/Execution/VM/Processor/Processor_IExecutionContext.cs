@@ -35,7 +35,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// lookup is one AND instead of a hash lookup (Luau's tmcache). 0: not cached.
 		internal const int MetaIndex = 1, MetaNewIndex = 2, MetaEq = 4, MetaLen = 8, MetaCall = 16,
 			MetaConcat = 32, MetaUnm = 64, MetaLt = 128, MetaLe = 256, MetaAdd = 512, MetaSub = 1024,
-			MetaMul = 2048, MetaDiv = 4096, MetaMod = 8192, MetaPow = 16384;
+			MetaMul = 2048, MetaDiv = 4096, MetaMod = 8192, MetaPow = 16384, MetaIDiv = 32768;
 
 		/// <summary>
 		/// The metamethod <paramref name="eventName"/> of <paramref name="metatable"/>; false when it has none.
@@ -59,6 +59,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return true;
 		}
 
+		/// <summary>
+		/// The metamethod of a userdata. With a <paramref name="bit"/> the caller calls it at once on the operands,
+		/// so it need not be bound to the object.
+		/// </summary>
+		private DynValue UserDataMetamethod(UserData ud, string eventName, int bit)
+		{
+			var dispatching = bit != 0 ? ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor : null;
+			return dispatching != null ? dispatching.OperandMetamethod(m_Script, ud.Object, eventName) : ud.Descriptor.MetaIndex(m_Script, ud.Object, eventName);
+		}
+
 		internal bool GetBinaryMetamethod(LuaValue op1, LuaValue op2, string eventName, int bit, out LuaValue meta)
 		{
 			var op1_MetaTable = GetMetatable(op1);
@@ -71,8 +81,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (op1.Type == DataType.UserData)
 			{
-				UserData ud = (UserData)op1.Object;
-				DynValue m = ud.Descriptor.MetaIndex(this.m_Script, ud.Object, eventName);
+				DynValue m = UserDataMetamethod((UserData)op1.Object, eventName, bit);
 
 				if (m != null)
 				{
@@ -83,8 +92,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (op2.Type == DataType.UserData)
 			{
-				UserData ud = (UserData)op2.Object;
-				DynValue m = ud.Descriptor.MetaIndex(this.m_Script, ud.Object, eventName);
+				DynValue m = UserDataMetamethod((UserData)op2.Object, eventName, bit);
 
 				if (m != null)
 				{

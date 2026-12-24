@@ -19,6 +19,8 @@ namespace MoonSharp.Hardwire.Utils
 		public bool IsDefaultValueKnown { get; private set; }
 		public bool IsOut { get; private set; }
 		public bool IsRef { get; private set; }
+		/// <summary>A ref parameter that C# declares as "in": the argument takes no modifier.</summary>
+		public bool IsIn { get; private set; }
 		public string TempVarName { get; private set; }
 
 		public HardwireParameterDescriptor(Table tpar)
@@ -44,6 +46,7 @@ namespace MoonSharp.Hardwire.Utils
 			IsDefaultValueKnown = tpar.Get("defaultcode").Type == DataType.String;
 			IsOut = tpar.Get("out").Boolean;
 			IsRef = tpar.Get("ref").Boolean;
+			IsIn = tpar.Get("in").CastToBool();
 		}
 
 		/// <summary>

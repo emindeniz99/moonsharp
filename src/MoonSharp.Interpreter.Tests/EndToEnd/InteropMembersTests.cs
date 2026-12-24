@@ -7,6 +7,12 @@ using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
+	public static class SpelledExtensions
+	{
+		public static string FirstExtension(this InteropMembersTests.SpelledForExtensions self) { return "first"; }
+		public static string SecondExtension(this InteropMembersTests.SpelledForExtensions self) { return "second"; }
+	}
+
 	/// <summary>
 	/// Members of registered types read, written and called from Lua: the errors a host sees, and what the
 	/// shortcuts past <see cref="DynValue"/> must keep.
@@ -370,6 +376,270 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Globals["o"] = new Values();
 				Assert.AreEqual(70001, s.DoString("o.Wired = o.Wired + 1 return o.Wired").Number);
 				Assert.Throws<ScriptRuntimeException>(() => s.DoString("return o.WiredWriteOnly"));
+			}
+		}
+
+		public class Spelled
+		{
+			public int SomeNumber { get; set; }
+			public string Asked = "";
+		}
+
+		// Takes each spelling the engine tries, and has none of them: its own TryIndex and TrySetIndex send
+		// every access down the path that asks for one spelling after another.
+		sealed class SpellingDescriptor : StandardUserDataDescriptor
+		{
+			public SpellingDescriptor() : base(typeof(Spelled), InteropAccessMode.Reflection) { }
+
+			protected override DynValue TryIndex(Script script, object obj, string indexName)
+			{
+				((Spelled)obj).Asked += indexName + " ";
+				return null;
+			}
+
+			protected override bool TrySetIndex(Script script, object obj, string indexName, DynValue value)
+			{
+				((Spelled)obj).Asked += indexName + " ";
+				return false;
+			}
+		}
+
+		static void WithFuzzyMatching(FuzzySymbolMatchingBehavior flags, Action test)
+		{
+			FuzzySymbolMatchingBehavior before = Script.GlobalOptions.FuzzySymbolMatching;
+
+			try
+			{
+				Script.GlobalOptions.FuzzySymbolMatching = flags;
+				test();
+			}
+			finally
+			{
+				Script.GlobalOptions.FuzzySymbolMatching = before;
+			}
+		}
+
+		[Test]
+		public void Interop_Members_AWriteFindsTheOtherSpellingsToo()
+		{
+			// A script that reads obj.someNumber must be able to write it: a store that skips the other
+			// spellings fails with "cannot assign to field" for a name that reads fine.
+			InEveryMode(typeof(Spelled), (s, mode) =>
+			{
+				Assert.AreEqual(7, s.DoString("obj.someNumber = 7 return obj.SomeNumber").Number, mode);
+				Assert.AreEqual(8, s.DoString("obj.some_number = 8 return obj.some_number").Number, mode);
+				WithFuzzyMatching(FuzzySymbolMatchingBehavior.None, () =>
+					Assert.Throws<ScriptRuntimeException>(() => s.DoString("obj.someNumber = 9")));
+				Assert.AreEqual(8, s.DoString("return obj.SomeNumber").Number, mode);
+			});
+		}
+
+		[Test]
+		public void Interop_Members_EachFuzzyFlagAsksForItsOwnSpelling()
+		{
+			// The host turns spellings on one by one; each must ask a descriptor for its spelling and no other.
+			using (new RegistrySnapshot(typeof(Spelled)))
+			{
+				UserData.RegisterType(new SpellingDescriptor());
+				Script s = new Script();
+				var target = new Spelled();
+				s.Globals["obj"] = target;
+
+				foreach (var spelling in new Dictionary<FuzzySymbolMatchingBehavior, string>
+				{
+					{ FuzzySymbolMatchingBehavior.None, "some_name " },
+					{ FuzzySymbolMatchingBehavior.UpperFirstLetter, "some_name Some_name " },
+					{ FuzzySymbolMatchingBehavior.Camelify, "some_name someName " },
+					{ FuzzySymbolMatchingBehavior.PascalCase, "some_name SomeName " },
+				})
+				{
+					WithFuzzyMatching(spelling.Key, () =>
+					{
+						foreach (string code in new[] { "return obj.some_name", "obj.some_name = 1" })
+						{
+							target.Asked = "";
+							Assert.Throws<ScriptRuntimeException>(() => s.DoString(code));
+							Assert.AreEqual(spelling.Value, target.Asked, code + " with " + spelling.Key);
+						}
+					});
+				}
+			}
+		}
+
+		public class SpelledForExtensions { }
+
+		[Test]
+		public void Interop_Members_AnExtensionMethodIsFoundUnderTheSpellingsTheHostAllows()
+		{
+			using (new RegistrySnapshot(typeof(SpelledForExtensions)))
+			{
+				UserData.RegisterType<SpelledForExtensions>();
+				UserData.RegisterExtensionType(typeof(SpelledExtensions));
+				Script s = new Script();
+				s.Globals["obj"] = new SpelledForExtensions();
+
+				foreach (FuzzySymbolMatchingBehavior flag in new[] { FuzzySymbolMatchingBehavior.None,
+					FuzzySymbolMatchingBehavior.UpperFirstLetter, FuzzySymbolMatchingBehavior.Camelify })
+				{
+					WithFuzzyMatching(flag, () =>
+						Assert.Throws<ScriptRuntimeException>(() => s.DoString("return obj:first_extension()"), flag.ToString()));
+				}
+
+				WithFuzzyMatching(FuzzySymbolMatchingBehavior.UpperFirstLetter, () =>
+					Assert.AreEqual("first", s.DoString("return obj:firstExtension()").String));
+				WithFuzzyMatching(FuzzySymbolMatchingBehavior.PascalCase, () =>
+					Assert.AreEqual("second", s.DoString("return obj:second_extension()").String));
+			}
+		}
+
+		public class WriteOnlyLength
+		{
+			public int Length { set { } }
+			public int Count { get { return 3; } }
+		}
+
+		[Test]
+		public void Interop_Members_TheLengthOperatorPassesALengthItCannotRead()
+		{
+			InEveryMode(typeof(WriteOnlyLength), (s, mode) => Assert.AreEqual(3, s.DoString("return #obj").Number, mode));
+		}
+
+		public class WithHiddenEvent
+		{
+			[MoonSharpHidden]
+			public virtual event Action Changed { add { } remove { } }
+		}
+
+		public class OverridesHiddenEvent : WithHiddenEvent
+		{
+			public override event Action Changed { add { } remove { } }
+		}
+
+		[Test]
+		public void Interop_Members_AnEventHiddenOnTheBaseTypeStaysHiddenOnItsOverride()
+		{
+			InEveryMode(typeof(OverridesHiddenEvent), (s, mode) =>
+				Assert.Throws<ScriptRuntimeException>(() => s.DoString("return obj.Changed.add"), mode));
+		}
+
+		[Test]
+		public void Interop_Members_AMethodThatGivesAPointerIsRefused()
+		{
+			// Scripts have no pointers: the member is left out, and a host that asks for it learns why.
+			System.Reflection.MethodInfo toPointer = typeof(IntPtr).GetMethod("ToPointer");
+			Assert.IsFalse(MethodMemberDescriptor.CheckMethodIsCompatible(toPointer, false));
+			StringAssert.Contains("pointer", Assert.Throws<ArgumentException>(() => MethodMemberDescriptor.CheckMethodIsCompatible(toPointer, true)).Message);
+		}
+
+		[Test]
+		public void Interop_Members_AnyTextBecomesAnIdentifier()
+		{
+			foreach (string[] pair in new[]
+			{
+				new[] { null, "_" }, new[] { "", "_" }, new[] { "_a1", "_a1" }, new[] { "name", "name" },
+				new[] { "1st", "_1st" }, new[] { "a-b c", "a_b_c" }, new[] { "%", "__" },
+			})
+			{
+				Assert.AreEqual(pair[1], DescriptorHelpers.ToValidSimpleIdentifier(pair[0]));
+				Assert.IsTrue(DescriptorHelpers.IsValidSimpleIdentifier(pair[1]));
+			}
+		}
+
+		public class EveryVisibility
+		{
+			public int A() { return 1; }
+			protected int B() { return 1; }
+			internal int C() { return 1; }
+			protected internal int D() { return 1; }
+			private int E() { return J; }
+			public int F = 1;
+			protected int G = 1;
+			internal int H = 1;
+			protected internal int I = 1;
+			private int J = 1;
+		}
+
+		[Test]
+		public void Interop_Members_DescriptorsNameTypesAndVisibilities()
+		{
+			// The visibility decides which members Hardwire writes code for; the short name is for hosts that list types.
+			string all = "";
+
+			foreach (string name in new[] { "A", "B", "C", "D", "E" })
+				all += typeof(EveryVisibility).GetMethod(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public
+					| System.Reflection.BindingFlags.NonPublic).GetClrVisibility() + " ";
+
+			Assert.AreEqual("public protected internal protected-internal private ", all);
+
+			all = "";
+
+			foreach (string name in new[] { "F", "G", "H", "I", "J" })
+				all += typeof(EveryVisibility).GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public
+					| System.Reflection.BindingFlags.NonPublic).GetClrVisibility() + " ";
+
+			Assert.AreEqual("public protected internal protected-internal private ", all);
+
+			var descriptor = new StandardUserDataDescriptor(typeof(EveryVisibility), InteropAccessMode.Reflection);
+			Assert.AreEqual("EveryVisibility", descriptor.FriendlyName);
+			Assert.AreEqual("Shown", new StandardUserDataDescriptor(typeof(EveryVisibility), InteropAccessMode.Reflection, "Shown").FriendlyName);
+		}
+
+		public class AnyOverload
+		{
+			public string Take(params object[] all) { return "many"; }
+			public string Take(int n) { return "int"; }
+			public int SomeNumber { get { return 3; } }
+		}
+
+		[Test]
+		public void Interop_Members_OneFuzzyFlagAfterAnother()
+		{
+			// The spelling found under the flags of before is not one that the flags of now allow.
+			using (new RegistrySnapshot(typeof(AnyOverload)))
+			{
+				UserData.RegisterType<AnyOverload>();
+				Script s = new Script();
+				s.Globals["obj"] = new AnyOverload();
+				DynValue read = s.DoString("return function() return obj.someNumber end");
+				WithFuzzyMatching(FuzzySymbolMatchingBehavior.UpperFirstLetter, () => Assert.AreEqual(3, s.Call(read).Number));
+				WithFuzzyMatching(FuzzySymbolMatchingBehavior.Camelify, () => Assert.Throws<ScriptRuntimeException>(() => s.Call(read)));
+				WithFuzzyMatching(FuzzySymbolMatchingBehavior.UpperFirstLetter, () => Assert.AreEqual(3, s.Call(read).Number));
+			}
+		}
+
+		[Test]
+		public void Interop_Members_WhatADescriptorRemembersIsBounded()
+		{
+			// A descriptor serves every script of the process and no memory limit counts it: scripts that ask for
+			// ever new names, or call with ever new kinds of arguments, must not make it grow.
+			using (new RegistrySnapshot(typeof(AnyOverload)))
+			{
+				UserData.RegisterType<AnyOverload>();
+				IUserDataDescriptor descriptor = UserData.GetDescriptorForType<AnyOverload>(false);
+				Script s = new Script();
+				var target = new AnyOverload();
+				s.Globals["obj"] = target;
+				DynValue calls = s.DoString(@"
+					local kinds = { 1, 1.5, 's', true, print }
+					return function(n)
+						for i = 0, n - 1 do
+							local a, b, c, d, e, f = i % 5, math.floor(i / 5) % 5, math.floor(i / 25) % 5, math.floor(i / 125) % 5, math.floor(i / 625) % 5, math.floor(i / 3125) % 5
+							obj:Take(kinds[a + 1], kinds[b + 1], kinds[c + 1], kinds[d + 1], kinds[e + 1], kinds[f + 1])
+						end
+					end");
+				descriptor.Index(s, target, DynValue.NewString("no such name"), true);
+				s.Call(calls, 1);
+				long before = GC.GetTotalMemory(true);
+
+				for (int i = 0; i < 5000; i++)
+					descriptor.Index(s, target, DynValue.NewString(new string('x', 1000) + i), true);
+
+				long names = GC.GetTotalMemory(true) - before;
+				s.Call(calls, 15625);
+				long signatures = GC.GetTotalMemory(true) - before - names;
+				Assert.Less(names, 5 * 1024 * 1024);
+				Assert.Less(signatures, 200 * 1024);
+				GC.KeepAlive(descriptor);
 			}
 		}
 	}

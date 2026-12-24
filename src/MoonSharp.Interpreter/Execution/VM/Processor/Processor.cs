@@ -92,7 +92,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (coroutinesStack.Count > 0 && coroutinesStack[coroutinesStack.Count - 1] != this)
 				return coroutinesStack[coroutinesStack.Count - 1].Call(function, args, location);
 
-			EnterNative();
 			EnterProcessor();
 
 			int valueStackBase = m_ValueStack.Count;
@@ -121,9 +120,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// shrinks the stack. A finally block, not catch and rethrow: see Processing_Loop.
 					if (!completed)
 					{
-						CloseUpvalues(valueStackBase);
-						m_ValueStack.CropAtCount(valueStackBase);
-						m_ExecutionStack.CropAtCount(executionStackBase);
+						DropFailedCall(valueStackBase, executionStackBase);
 					}
 
 					m_CanYield = canYield;
@@ -135,8 +132,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			finally
 			{
 				LeaveProcessor();
-				t_NativeNesting--;
 			}
+		}
+
+		/// <summary>
+		/// The stacks as they were when a call of the host began, after it failed. Unwinding leaves values above
+		/// that; code from a damaged binary chunk can also have popped more than it pushed, and a count below
+		/// the start (or below zero) would fail every later call of the Script.
+		/// </summary>
+		private void DropFailedCall(int valueStackBase, int executionStackBase)
+		{
+			CloseUpvalues(valueStackBase);
+			m_ValueStack.RestoreCount(valueStackBase);
+			m_ExecutionStack.CropAtCount(executionStackBase);
+			m_ExecutionStack.RestoreCount(executionStackBase);
 		}
 
 		// pushes all what's required to perform a clr-to-script function call. function can be null if it's already
@@ -147,6 +156,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				function = m_ValueStack.Peek().ToDynValue();
 			else
 				m_ValueStack.Push(function);  // func val
+
+			if (function.Function.OwnerScript != m_Script)
+				throw FunctionOfAnotherScript();
 
 			int argCount = PushHostArguments(args);
 
@@ -164,12 +176,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		int m_OwningThreadID = -1;
+		/// <summary>
+		/// A Lua function is an address in the code of its own script. Every place that starts one checks the owner
+		/// first: in another script the address is another function, or lies past the code.
+		/// </summary>
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		internal static ScriptRuntimeException FunctionOfAnotherScript()
+		{
+			return new ScriptRuntimeException("attempt to call a function owned by another script");
+		}
 
 		private void LeaveProcessor()
 		{
 			m_Debug.EntryDepth -= 1;
-			m_OwningThreadID = -1;
+			t_NativeNesting--;
 
 			if (m_Parent != null)
 			{
@@ -183,7 +203,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (attached != null)
 					attached.Debugger.SignalExecutionEnded();
+
+				if (m_Script.MemoryLimit != 0)
+					ShrinkStacks();
 			}
+
+			// Last: from here on another thread may be inside.
+			if (m_Debug.EntryDepth == 0)
+				Volatile.Write(ref m_Debug.OwningThread, 0);
+		}
+
+		/// <summary>
+		/// Gives back the stacks that a deep recursion left: they count towards <see cref="Script.MemoryLimit"/>, and
+		/// up to 12 MB of them would stay for good.
+		/// </summary>
+		private void ShrinkStacks()
+		{
+			m_ValueStack.Shrink(INITIAL_VALUE_STACK_SIZE);
+			m_ExecutionStack.Shrink(INITIAL_EXECUTION_STACK_SIZE);
+			m_ChargedStack = m_ValueStack.Items.Length;
 		}
 
 		int GetThreadId()
@@ -195,13 +233,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			int threadID = GetThreadId();
 
-			if (m_OwningThreadID >= 0 && m_OwningThreadID != threadID && m_Script.Options.CheckThreadAccess)
-			{
-				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}", m_OwningThreadID, threadID);
-				throw new InvalidOperationException(msg);
-			}
+			// Before the thread is written down, so that a refusal here leaves nothing behind.
+			EnterNative();
 
-			m_OwningThreadID = threadID;
+			// One thread at a time is inside a Script, in whichever of its coroutines. The thread of the
+			// outermost call owns it until that call returns: a callback that calls Lua again, or a coroutine
+			// that ends, does not open it for another thread. Taken in one step, because two threads can come
+			// at the same time, and only the owner may touch EntryDepth.
+			if (!m_Script.Options.CheckThreadAccess)
+				m_Debug.OwningThread = threadID;
+			else if (m_Debug.OwningThread != threadID)
+			{
+				int owner = Interlocked.CompareExchange(ref m_Debug.OwningThread, threadID, 0);
+
+				if (owner != 0)
+				{
+					LeaveNative();
+					string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", owner, threadID);
+					throw new InvalidOperationException(msg);
+				}
+			}
 
 			// The host's outermost call into this Script starts a new instruction count; the countdown
 			// at zero makes the first instruction read the interrupt handler and the debugger state.

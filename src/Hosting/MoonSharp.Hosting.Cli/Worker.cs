@@ -14,11 +14,12 @@ namespace MoonSharp.Hosting.Cli
 	/// Each request is one line of JSON:
 	///   { "id": 1, "op": "load", "context": "c1", "module": "offers", "source": "..." }
 	///   { "id": 2, "op": "invoke", "context": "c1", "module": "offers", "function": "select", "args": [ ... ] }
-	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "luau": true, "allowBytecode": true, "instructionLimit": 1000000, "timeLimitMs": 100,
-	///     "memoryLimit": 67108864 }
+	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "luau": true, "lua": "5.2", "allowBytecode": true, "instructionLimit": 1000000,
+	///     "timeLimitMs": 100, "memoryLimit": 67108864 }
 	///   ops: create, load, invoke, run, validate, unload, dispose, version
 	/// "create" makes a context (replacing any context of that name), optionally with the int64 and uint64
-	/// modules and with limits (ScriptHost.InstructionLimit, TimeLimitMs and MemoryLimit). A request that names a
+	/// modules, with the version of the language ("5.5", the default, or "5.2") and with limits
+	/// (ScriptHost.InstructionLimit, TimeLimitMs and MemoryLimit). A request that names a
 	/// context that was not created, or was disposed, is an error. A request without "context" goes to the
 	/// default context, which is there from its first use and has no limits unless "create" without a name
 	/// made it.
@@ -186,7 +187,7 @@ namespace MoonSharp.Hosting.Cli
 		static readonly Dictionary<string, string[]> s_Fields = new Dictionary<string, string[]>
 		{
 			["version"] = Array.Empty<string>(),
-			["create"] = new[] { "int64", "luau", "allowBytecode", "instructionLimit", "timeLimitMs", "memoryLimit" },
+			["create"] = new[] { "int64", "luau", "lua", "allowBytecode", "instructionLimit", "timeLimitMs", "memoryLimit" },
 			["dispose"] = Array.Empty<string>(),
 			["unload"] = new[] { "module" },
 			["load"] = new[] { "module", "source" },
@@ -223,7 +224,7 @@ namespace MoonSharp.Hosting.Cli
 				case "version":
 					return Ok("\"" + ScriptHost.EngineVersion + "\"");
 				case "create":
-					var host = ScriptHost.Create(Flag(r, "int64"), Flag(r, "luau"), Flag(r, "allowBytecode"));
+					var host = ScriptHost.Create(Flag(r, "int64"), Flag(r, "luau"), ScriptHost.ParseLuaVersion(Text(r, "lua")), Flag(r, "allowBytecode"));
 					host.InstructionLimit = Integer(r, "instructionLimit");
 					host.TimeLimitMs = checked((int)Integer(r, "timeLimitMs"));
 					host.MemoryLimit = Integer(r, "memoryLimit");

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using MoonSharp.Hardwire;
@@ -36,13 +37,21 @@ namespace MoonSharp.HardwireCheck
 			"(p + p).X, (-p).X, (p:Plus(p))", "4 -2 4",
 			"select(3, p:PlusAll(p, 5))", "6",
 			"Money.op_True(m), Money.op_False(m)", "true false",
+			"o:Later('x'), o:Soon(), select('#', o:Nothing())", "x! 7 0", // tasks that are done
 		};
 
 #if GENERATE
 		sealed class Logger : ICodeGenerationLogger
 		{
+			public readonly List<string> Copies = new List<string>();
 			public void LogError(string message) { Console.WriteLine(message); }
-			public void LogWarning(string message) { Console.WriteLine(message); }
+			public void LogWarning(string message)
+			{
+				Console.WriteLine(message);
+
+				if (message.Contains("work on a copy"))
+					Copies.Add(message);
+			}
 			public void LogMinor(string message) { }
 		}
 
@@ -52,10 +61,17 @@ namespace MoonSharp.HardwireCheck
 				UserData.RegisterType(t, InteropAccessMode.Reflection);
 
 			HardwireGeneratorRegistry.RegisterPredefined();
-			var generator = new HardwireGenerator("MoonSharp.HardwireCheck", "Hardwired", new Logger(), HardwireCodeGenerationLanguage.CSharp);
+			var logger = new Logger();
+			var generator = new HardwireGenerator("MoonSharp.HardwireCheck", "Hardwired", logger, HardwireCodeGenerationLanguage.CSharp);
 			generator.BuildCodeModel(UserData.GetDescriptionOfRegisteredTypes());
 			File.WriteAllText("obj/Hardwired.cs", generator.GenerateSourceCode());
-			return 0;
+
+			// Money alone has methods that change it.
+			if (logger.Copies.Count == 1 && logger.Copies[0].Contains(typeof(Money).FullName))
+				return 0;
+
+			Console.WriteLine(logger.Copies.Count + " warnings about copies, not one for Money");
+			return 1;
 		}
 #else
 		static int Main()
@@ -96,14 +112,27 @@ namespace MoonSharp.HardwireCheck
 					}
 				}
 
-				foreach (string wrong in NumberTargets.Check())
+				// A task that is not done: the script waits and goes on with its result.
+				Defaults waiting = new Defaults();
+				s.Globals["w"] = waiting;
+				System.Threading.Tasks.Task<DynValue> run = s.DoStringAsync("return w:Wait() .. '?'");
+				bool waited = !run.IsCompleted;
+				waiting.Pending.SetResult("late");
+
+				if (!waited || !run.IsCompleted || run.Result.String != "late?")
+				{
+					failures++;
+					Console.WriteLine(mode + ": w:Wait() did not wait, or gave " + (run.IsCompleted ? run.Result.ToPrintString() : "nothing"));
+				}
+
+				foreach (string wrong in NumberTargets.Check().Concat(NumberTargets.Check(LuaVersion.Lua55)).Concat(NumberTargets.CheckBack(LuaVersion.Lua52)).Concat(NumberTargets.CheckBack(LuaVersion.Lua55)))
 				{
 					failures++;
 					Console.WriteLine(mode + ": " + wrong);
 				}
 			}
 
-			Console.WriteLine(Calls.Length / 2 + " calls and " + NumberTargets.Expected.Length / 2 + " numbers through reflection and Hardwire, " + failures + " wrong");
+			Console.WriteLine(Calls.Length / 2 + " calls and " + (NumberTargets.Expected.Length + NumberTargets.Expected55.Length) / 2 + " numbers through reflection and Hardwire, " + failures + " wrong");
 			return failures == 0 ? 0 : 1;
 		}
 #endif

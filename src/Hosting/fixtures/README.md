@@ -31,12 +31,13 @@ check follows quickjs-ng's test262 runner.
 | `json` | The host's JSON boundary (2^53, null, `json.emptyarray()`, nesting up to the 128 limit, unpaired surrogates) and the `json` module |
 | `int64` | The `int64` and `uint64` modules and `json.parse`'s `"int64"` and `"string"` modes |
 | `luau` | Luau's syntax in a context with the option; that it is off elsewhere |
-| `bytecode`, `no-bytecode` | A dump as text reaches the reader only in a context with `allowBytecode`; without it, the default, it is refused. A script's own `load` refuses dumps in both |
+| `bytecode`, `no-bytecode` | A dump as text reaches the reader only in a context with `allowBytecode`; without it, the default, it is refused. A script's own `load` refuses dumps in both. A dump of the other language version (`lua55` has the counterpart) is refused by its header |
 | `limits` | The per-call instruction limit (`interrupted` errors that `pcall` cannot catch, a usable context afterwards) and the stack guard for recursion through CLR callbacks |
 | `time-limit` | The per-call time limit |
 | `memory-limit` | The memory limit of a context, and of the texts the host makes for it |
 | `hostile` | The attacks of [safe-scripts.md](../../../docs/safe-scripts.md) in one context that sets every limit |
 | `host` | What a context keeps between calls: modules loaded again, printed output, no files or processes for scripts, no module after a load that failed |
+| `lua55` | A Lua 5.5 context (`"lua": "5.5"`): integers in the script and at the JSON boundary, the library and syntax of 5.5, a chunk compiled for Lua 5.2 is refused |
 
 The expectations are what MoonSharp does today on every host. Where that differs
 from reference Lua 5.2, the case has a `note` saying what Lua 5.2 does; some of
@@ -50,7 +51,7 @@ owner decided for the table rewrite (docs/ROADMAP.md).
 {
   "suite": "logic",
   "description": "...",
-  "context": { "int64": true, "luau": true, "allowBytecode": true, "instructionLimit": 1000000, "timeLimitMs": 100, "memoryLimit": 16777216 },
+  "context": { "int64": true, "luau": true, "lua": "5.5", "allowBytecode": true, "instructionLimit": 1000000, "timeLimitMs": 100, "memoryLimit": 16777216 },
   "modules": { "offers": "scripts/offers.lua" },
   "cases": [
     { "name": "...", "module": "offers", "function": "select_offers", "args": [ ... ], "expect": ... },
@@ -65,8 +66,12 @@ owner decided for the table rewrite (docs/ROADMAP.md).
 ```
 
 - Each suite gets one fresh script context. `context.int64` creates it with the
-  int64 and uint64 modules (`ScriptHost.Create(true)`); without it the context has
-  `ScriptHost.PortableModules`. `context.luau` lets its scripts use Luau's syntax, `context.allowBytecode` lets
+  int64 and uint64 modules, which need `"lua": "5.2"`; without it the context has
+  `ScriptHost.PortableModules`. `context.lua` is the version of the language, `"5.5"` when it is missing; a suite that was written for Lua 5.2
+  says `"lua": "5.2"`. A list, `"lua": ["5.2", "5.5"]`, is for a suite whose answers are the same in each version:
+  every host runs it once per version, and reports the runs after the first under the suite's name with `@` and the
+  version (`limits@5.5`), which is also their name in a known-failures file. The suites about limits and the sandbox
+  (`hostile`, `limits`, `memory-limit`, `time-limit`, `no-bytecode`) and `tables` run in both. `context.luau` lets its scripts use Luau's syntax, `context.allowBytecode` lets
   `validate`, `load` and `run` take a dump as text (the bytecode run sets it for every suite that does not say
   `false`). `context.instructionLimit`,
   `context.timeLimitMs` and `context.memoryLimit` set the context's limits

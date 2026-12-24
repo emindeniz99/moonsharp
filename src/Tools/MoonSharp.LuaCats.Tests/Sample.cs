@@ -15,7 +15,7 @@ namespace Sample
 		public static readonly Type[] Types =
 		{
 			typeof(Abilities), typeof(DamageEventArgs), typeof(Entity), typeof(Inventory), typeof(Item),
-			typeof(Player), typeof(Player.Badge), typeof(Team), typeof(Vector2),
+			typeof(Player), typeof(Player.Badge), typeof(Quest), typeof(Team), typeof(Vector2),
 		};
 
 		/// <summary>Classes whose extension methods scripts can call on the types above.</summary>
@@ -23,6 +23,17 @@ namespace Sample
 
 		/// <summary>Creates a script the way the host does. The LuaCATS generator calls this too.</summary>
 		public static Script CreateScript()
+		{
+			return CreateScript(LuaVersion.Lua55);
+		}
+
+		/// <summary>The same host for a game that keeps Lua 5.2.</summary>
+		public static Script CreateLua52Script()
+		{
+			return CreateScript(LuaVersion.Lua52);
+		}
+
+		static Script CreateScript(LuaVersion version)
 		{
 			UserData.RegistrationPolicy = new AllowListRegistrationPolicy(Types);
 
@@ -32,20 +43,26 @@ namespace Sample
 			foreach (Type t in ExtensionTypes)
 				UserData.RegisterExtensionType(t);
 
-			var script = new Script(CoreModules.Preset_SoftSandbox | CoreModules.Int64);
-			script.Options.ExactInt64Interop = true;
+			var script = new Script(CoreModules.Preset_SoftSandbox | CoreModules.Int64, version);
+			script.Options.ExactInt64Interop = true; // both without effect in Lua 5.5
 
 			script.Globals["Player"] = typeof(Player);
 			script.Globals["Vector2"] = typeof(Vector2);
 			script.Globals["Item"] = typeof(Item);
+			script.Globals["Quest"] = typeof(Quest);
 			script.Globals["Team"] = typeof(Team);
 			script.Globals["Abilities"] = typeof(Abilities);
 			script.Globals["hero"] = new Player("hero");
 
 			var game = new Table(script);
 			game["version"] = "1.0";
+			game["lives"] = 3;
+			game["gravity"] = 9.5;
 			game["log"] = (Action<string>)(s => { });
+			game["find"] = (Func<string, bool, Player>)Quest.Find;
 			script.Globals["game"] = game;
+			script.Globals["roll"] = (Func<int, int, int>)((sides, times) => sides * times);
+			script.Globals["raw"] = (Func<ScriptExecutionContext, CallbackArguments, DynValue>)((c, a) => a[0]);
 
 			return script;
 		}
@@ -88,7 +105,7 @@ namespace Sample
 	[Flags]
 	public enum Abilities { None = 0, Jump = 1, Swim = 2, Fly = 4 }
 
-	/// <summary>Not registered: scripts see its values as numbers.</summary>
+	/// <summary>Not registered: scripts see its values as integers, or numbers in Lua 5.2.</summary>
 	public enum Mood { Calm, Angry }
 
 	/// <summary>Not registered: scripts can pass a Player where one is expected.</summary>
@@ -99,6 +116,35 @@ namespace Sample
 
 	/// <summary>Not registered: a member returning it is reported by the generator.</summary>
 	public class Secret { }
+
+#nullable enable
+	/// <summary>Nullable references: the marks of C# are read, for members, parameters, results and delegates.</summary>
+	public class Quest
+	{
+		public delegate string? Namer(Player player, string? title);
+
+		public string Title = "";
+		public string? Hint;
+		public Player? Owner { get; set; }
+		public Namer Name { get; set; } = (player, title) => title ?? player.Name;
+
+		public delegate void Changing(ref int progress);
+
+		public event Action<int>? Progress;
+
+		/// <summary>A script cannot handle it, for its reference; the generator reports it.</summary>
+		public event Changing? Before;
+
+		public void Give(Player? owner, int progress) { Owner = owner; Before?.Invoke(ref progress); Progress?.Invoke(progress); }
+		public string? Reward(string kind, string? currency = null) { return currency == null ? null : kind + " in " + currency; }
+		public static Player? Find(string name, bool create) { return create ? new Player(name) : null; }
+
+		// A script waits for these and gets the result, not the task (docs/await.md).
+		public System.Threading.Tasks.Task<int> Load(string name) { return System.Threading.Tasks.Task.FromResult(name.Length); }
+		public System.Threading.Tasks.Task Save() { return System.Threading.Tasks.Task.CompletedTask; }
+		public System.Threading.Tasks.ValueTask<Player> Winner() { return new System.Threading.Tasks.ValueTask<Player>(new Player("ann")); }
+	}
+#nullable restore
 
 	public struct Vector2
 	{
@@ -120,7 +166,7 @@ namespace Sample
 
 	public class Entity
 	{
-		static long s_NextId = 9007199254740993; // above 2^53: exact only as int64
+		static long s_NextId = 9007199254740993; // above 2^53: exact in Lua 5.5, and as int64 in Lua 5.2
 
 		public Entity()
 		{

@@ -84,7 +84,12 @@ namespace MoonSharp.Interpreter
 			}
 
 			// A callback that returns null means "no value"; the VM would dereference it.
-			return ClrCallback(executionContext, new CallbackArguments(args, isMethodCall) { ColonCall = colonCall }) ?? DynValue.Nil;
+			var arguments = new CallbackArguments(args, isMethodCall) { ColonCall = colonCall };
+
+			if (executionContext != null && executionContext.Lua55)
+				arguments.Lua55 = true;
+
+			return ClrCallback(executionContext, arguments) ?? DynValue.Nil;
 		}
 
 		/// <summary>

@@ -2,8 +2,8 @@
 
 The list of the original project, brought up to date for this fork.
 
-* Lua 5.2, without weak tables and finalizers; the known differences are in [lua-differences.md](lua-differences.md)
-* Support for metalua style anonymous functions (lambda-style)
+* Lua 5.5, or Lua 5.2 by choice for each script ([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)), without weak tables and finalizers; the known differences are in [lua-differences.md](lua-differences.md)
+* Support for metalua style anonymous functions (lambda-style), in Lua 5.2
 * **Debugger** support via Debug Adapter Protocol e.g. Visual Studio Code ([docs/debugging.md](debugging.md))
 * Runs on .NET 4.5, .NET Platform (formerly Core), Mono, Xamarin and Unity
 * Runs on Ahead-of-time platforms like iOS
@@ -12,7 +12,7 @@ The list of the original project, brought up to date for this fork.
 * Interop with CLR objects, with code generated at run time where the platform allows it, and at compile time by the [source generator](source-generator.md)
 * Interop with methods, extension methods, overloads, fields, properties and indexers supported
 * Support for the complete Lua standard library with very few exceptions (mostly located on the 'debug' module) and a few extensions (in the string library, mostly)
-* C# can wait for a script without blocking (`DoStringAsync` and others, in .NET, not in the Unity package); a script cannot wait for a C# `Task`
+* A script waits for C# work without blocking: a call of a method that returns a `Task`, a `ValueTask`, Unity's `Awaitable` or anything else with `GetAwaiter` stops the script until the result is there, and `DoStringAsync` and `CallAsync` run such a script ([await.md](await.md))
 * Supports dumping/loading bytecode for obfuscation and quicker parsing at runtime
 * An embedded JSON parser (with no dependencies) to convert between JSON and Lua tables
 * Opt-out of Lua standard library modules to sandbox what scripts can access

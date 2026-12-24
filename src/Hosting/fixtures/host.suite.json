@@ -1,6 +1,7 @@
 {
   "suite": "host",
   "description": "What a host keeps between calls of one context, and what it must not: modules that are loaded again, printed output, and the modules a script gets.",
+  "context": { "lua": "5.2" },
   "cases": [
     {"name": "a module is loaded", "op": "load", "chunk": "price", "source": "return { get = function() return 10 end, old = function() return 'old' end }", "expect": {"module": "price", "functions": ["get", "old"]}},
     {"name": "its function is called", "module": "price", "function": "get", "args": [], "expect": 10},

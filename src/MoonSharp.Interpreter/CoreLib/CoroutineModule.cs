@@ -38,29 +38,116 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				try
 				{
-					return ctx.Return(v.Coroutine.ResumeFromScript(ctx.GetScript(), a.GetArray()));
+					LuaValue result = v.Coroutine.ResumeFromScript(ctx.GetScript(), a.GetArray());
+
+					if (result.Type == DataType.YieldRequest)
+						return DynValue.NewAwaitReq(new ResumeAgain(v.Coroutine, true, ctx.CallerPosition()));
+
+					return ctx.Return(result);
 				}
 				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 				{
 					error = ex;
 				}
 
-				// Lua 5.2 puts the position of the call in front of the message, which has the position in
-				// the coroutine already. Any other error value is propagated as it is.
-				DynValue value = error.ErrorValue;
-
-				if (value.Type == DataType.String || value.Type == DataType.Number)
-					error.SetErrorValue(DynValue.NewString(ctx.CallerPosition() + value.CastToString()));
-
-				// after the catch block, as in Processor.Processing_Loop
-				(error.DispatchInfo ?? ExceptionDispatchInfo.Capture(error)).Throw();
-				return null;
+				return WrapError(error, ctx.CallerPosition());
 			});
 			// it copies its arguments at once
 			c.Callback.ReadsArgumentsInPlace = true;
 			// only for MemoryMeter, which cannot look into the delegate
 			c.Callback.AdditionalData = v;
 			return c;
+		}
+
+		// Lua 5.2 puts the position of the call in front of the message, which has the position in
+		// the coroutine already. Any other error value is propagated as it is.
+		private static DynValue WrapError(InterpreterException error, string callerPosition)
+		{
+			DynValue value = error.ErrorValue;
+
+			if (value.Type == DataType.String || value.Type == DataType.Number)
+				error.SetErrorValue(DynValue.NewString(callerPosition + value.CastToStringPlain()));
+
+			// after the catch block, as in Processor.Processing_Loop
+			(error.DispatchInfo ?? ExceptionDispatchInfo.Capture(error)).Throw();
+			return null;
+		}
+
+		/// <summary>
+		/// A coroutine that Lua code resumed waits for C# work. The caller of coroutine.resume, or of the function
+		/// of coroutine.wrap, waits for the same work and then resumes the coroutine again: Lua code sees no yield
+		/// that no script asked for, only a resume that takes longer.
+		/// </summary>
+		private sealed class ResumeAgain : ScriptAwaitable
+		{
+			readonly Coroutine m_Coroutine;
+			readonly ScriptAwaitable m_Awaited;
+			readonly bool m_Wrap;
+			readonly string m_CallerPosition;
+
+			public ResumeAgain(Coroutine coroutine, bool wrap, string callerPosition)
+			{
+				m_Coroutine = coroutine;
+				m_Awaited = coroutine.Awaited;
+				m_Wrap = wrap;
+				m_CallerPosition = callerPosition;
+			}
+
+			public override bool IsCompleted { get { return m_Awaited.IsCompleted; } }
+			public override void OnCompleted(System.Action continuation) { m_Awaited.OnCompleted(continuation); }
+
+			public override DynValue GetResult(Script script)
+			{
+				InterpreterException error;
+
+				try
+				{
+					LuaValue result = m_Coroutine.ResumeFromScript(script, DynValue.NoValues);
+
+					if (result.Type == DataType.YieldRequest)
+						return DynValue.NewAwaitReq(new ResumeAgain(m_Coroutine, m_Wrap, m_CallerPosition));
+
+					return m_Wrap ? result.ToDynValue() : ResumeResults(result);
+				}
+				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
+				{
+					error = ex;
+				}
+
+				return m_Wrap ? WrapError(error, m_CallerPosition) : DynValue.NewTuple(DynValue.False, error.ErrorValue);
+			}
+		}
+
+		// What coroutine.resume returns for the values of a yield or a return: true and the values.
+		private static DynValue ResumeResults(LuaValue result)
+		{
+			DynValue ret = result.ToDynValue();
+
+			List<DynValue> retval = new List<DynValue>();
+			retval.Add(DynValue.True);
+
+			if (ret.Type == DataType.Tuple)
+			{
+				for (int i = 0; i < ret.Tuple.Length; i++)
+				{
+					var v = ret.Tuple[i];
+
+					if ((i == ret.Tuple.Length - 1) && (v.Type == DataType.Tuple))
+					{
+						retval.AddRange(v.Tuple);
+					}
+					else
+					{
+						retval.Add(v);
+					}
+				}
+			}
+			else if (ret.Type != DataType.Void)
+			{
+				retval.Add(ret);
+			}
+
+			return DynValue.NewTuple(retval.ToArray());
 		}
 
 		public static DynValue __wrap_wrapper(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -83,36 +170,13 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (result.Type == DataType.Void)
 					return executionContext.Result(true);
 
+				if (result.Type == DataType.YieldRequest)
+					return DynValue.NewAwaitReq(new ResumeAgain(coroutine, false, null));
+
 				if (result.IsSingle)
 					return executionContext.Results(LuaValue.True, result);
 
-				DynValue ret = result.ToDynValue();
-
-				List<DynValue> retval = new List<DynValue>();
-				retval.Add(DynValue.True);
-
-				if (ret.Type == DataType.Tuple)
-				{
-					for (int i = 0; i < ret.Tuple.Length; i++)
-					{
-						var v = ret.Tuple[i];
-
-						if ((i == ret.Tuple.Length - 1) && (v.Type == DataType.Tuple))
-						{
-							retval.AddRange(v.Tuple);
-						}
-						else
-						{
-							retval.Add(v);
-						}
-					}
-				}
-				else if (ret.Type != DataType.Void)
-				{
-					retval.Add(ret);
-				}
-
-				return DynValue.NewTuple(retval.ToArray());
+				return ResumeResults(result);
 			}
 			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{

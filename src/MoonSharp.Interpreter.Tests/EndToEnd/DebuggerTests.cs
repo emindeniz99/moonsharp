@@ -277,6 +277,32 @@ end)(10)", 4);
 			Assert.AreEqual(16, result.Number); // 5 + 10 + 1
 		}
 
+		// DynValue.NewNumber(5) is an integer, which a Lua 5.2 script does not have (NumberEntryTests).
+		[Test]
+		public void Debugger_SetVariableGivesALua52ScriptAFloat()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				var debugger = new TestDebugger();
+				var script = new Script(CoreModules.Preset_Complete, version);
+				script.AttachDebugger(debugger);
+				debugger.OnStop = () =>
+				{
+					foreach (WatchItem item in debugger.Service.GetLocals(0).Concat(debugger.Service.GetUpvalues(0)).Where(i => i.Name == "a" || i.Name == "up"))
+						debugger.Service.SetVariable(item.LValue, DynValue.NewNumber(5), 0);
+
+					return DebuggerAction.ActionType.Run;
+				};
+				DynValue result = debugger.Run(script, @"local up = 1
+local function f(a)
+	return a, up
+end
+return f(1)", 3);
+				Assert.AreEqual("5 5", string.Join(" ", result.Tuple.Select(v => v.Number.ToString()).ToArray()), version.ToString());
+				Assert.IsTrue(result.Tuple.All(v => v.IsInteger == (version == LuaVersion.Lua55)), version.ToString());
+			}
+		}
+
 		[Test]
 		public void Debugger_KnowsWhetherAnErrorIsCaught()
 		{

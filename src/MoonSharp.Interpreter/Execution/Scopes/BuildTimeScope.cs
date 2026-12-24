@@ -63,8 +63,98 @@ namespace MoonSharp.Interpreter.Execution
 		}
 
 
+		// A global declaration of Lua 5.5 was made in this chunk: names are looked up with them in mind.
+		bool m_GlobalDeclarations;
+
+		/// <summary>'global name' in the current block, or 'global *' when <paramref name="name"/> is null.</summary>
+		internal void DeclareGlobal(string name, bool isConst)
+		{
+			m_GlobalDeclarations = true;
+			CurrentBlock.DeclareGlobal(name, isConst);
+		}
+
+		/// <summary>
+		/// <see cref="Find(string)"/> for a name the script wrote: a syntax error when global declarations
+		/// are in scope and none of them covers the name.
+		/// </summary>
+		internal SymbolRef Find(Tree.Token name)
+		{
+			SymbolRef symbol = Find(name.Text);
+
+			if (symbol == null)
+				throw new SyntaxErrorException(name, "variable '{0}' not declared", name.Text);
+
+			return symbol;
+		}
+
+		// Find with global declarations (lparser.c, searchvar and buildvar). Null for an undeclared name.
+		SymbolRef FindWithGlobalDeclarations(string name)
+		{
+			bool declared = false, isConst = false;
+			SymbolRef symbol = null;
+
+			for (int i = m_Frames.Count - 1; i >= 0 && symbol == null && !declared; i--)
+			{
+				symbol = m_Frames[i].Find(name, out declared, out isConst);
+
+				if (symbol != null && i < m_Frames.Count - 1)
+					symbol = CreateUpValue(this, symbol, i, m_Frames.Count - 2);
+			}
+
+			if (symbol != null)
+				return symbol;
+
+			if (!declared)
+			{
+				int collective = 0;
+				bool named = false;
+
+				for (int i = m_Frames.Count - 1; i >= 0 && collective == 0; i--)
+					m_Frames[i].GlobalDeclarations(ref collective, ref named);
+
+				if (collective == 0 && named)
+					return null;
+
+				isConst = collective == 2;
+			}
+
+			SymbolRef global = CreateGlobalReference(name);
+
+			if (isConst)
+				MarkConst(global);
+
+			return global;
+		}
+
+		// The symbols the script cannot assign to (Lua 5.4's <const> and <close>, the control variable of a loop in
+		// Lua 5.5). Kept here and not in the symbol, which a Lua 5.2 script would pay for in every load.
+		HashSet<SymbolRef> m_Consts;
+
+		internal void MarkConst(SymbolRef symbol)
+		{
+			if (m_Consts == null)
+				m_Consts = new HashSet<SymbolRef>();
+
+			m_Consts.Add(symbol);
+		}
+
+		internal bool IsConst(SymbolRef symbol)
+		{
+			return m_Consts != null && m_Consts.Contains(symbol);
+		}
+
+		/// <summary>The table of the named vararg parameter of the function being parsed, or null.</summary>
+		internal SymbolRef CurrentVarArgTable
+		{
+			get { return m_Frames[m_Frames.Count - 1].VarArgTable; }
+			set { m_Frames[m_Frames.Count - 1].VarArgTable = value; }
+		}
+
 		public SymbolRef Find(string name)
 		{
+			if (m_GlobalDeclarations && name != WellKnownSymbols.ENV)
+				return FindWithGlobalDeclarations(name);
+
 			SymbolRef local = m_Frames[m_Frames.Count - 1].Find(name);
 
 			if (local != null)
@@ -126,14 +216,20 @@ namespace MoonSharp.Interpreter.Execution
 			return m_Frames[m_Frames.Count - 1].TryDefineLocal(name);
 		}
 
+		/// <summary>The innermost block of the function being parsed.</summary>
+		internal BuildTimeScopeBlock CurrentBlock
+		{
+			get { return m_Frames[m_Frames.Count - 1].CurrentBlock; }
+		}
+
 		public bool CurrentFunctionHasVarArgs()
 		{
 			return m_Frames[m_Frames.Count - 1].HasVarArgs;
 		}
 
-		internal void DefineLabel(LabelStatement label)
+		internal void DefineLabel(LabelStatement label, bool uniqueInFunction)
 		{
-			m_Frames[m_Frames.Count - 1].DefineLabel(label);
+			m_Frames[m_Frames.Count - 1].DefineLabel(label, uniqueInFunction);
 		}
 
 		internal void RegisterGoto(GotoStatement gotostat)

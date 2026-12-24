@@ -89,7 +89,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string chunk in chunks)
 			{
-				Script s = new Script(CoreModules.Preset_Complete);
+				// Lua 5.5 has no __ipairs.
+				Script s = chunk.Contains("__ipairs") ? new Script(CoreModules.Preset_Complete, LuaVersion.Lua52) : new Script(CoreModules.Preset_Complete);
 				DynValue r = s.DoString("return pcall(function() " + chunk + " end)");
 				Assert.IsFalse(r.Tuple[0].Boolean, chunk);
 				StringAssert.EndsWith("C stack overflow", r.Tuple[1].String, chunk);
@@ -115,27 +116,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("error(setmetatable({}, { __tostring = tostring }))"));
 		}
 
-		// The main thread has 8 MB on Linux, which hid this: a thread of .NET has 1.5 MB, one of Java 1 MB. The error
-		// needs stack on its way out as well, on .NET 9 and later for every rethrow until it is caught.
+		/// <summary>
+		/// Set by a runner that can start a process: runs <see cref="EndlessRecursions"/> there with a stack of that many
+		/// kilobytes, and gives null or what went wrong. A process that runs out of stack ends, and this one goes on.
+		/// </summary>
+		public static System.Func<int, string> RunRecursionsInAProcess;
+
+		// The main thread has 8 MB on Linux, which hides what this finds: a thread of .NET has 1.5 MB, one of Java 1 MB.
+		// The error needs stack on its way out as well, and on .NET 9 and later every catch block on that way that throws
+		// again keeps 15 KB of it until the error is caught.
 		[Test]
-		public void NativeStack_LibraryFunctionsThatCallEachOtherOnASmallStack()
+		public void NativeStack_OnASmallStack()
 		{
-			foreach (int kilobytes in new[] { 1536, 1024, 512, 256 })
+			// IL2CPP does not say how much stack is left (Processor.HasStackLeft), so all 200 levels must fit there.
+			bool il2cpp = RunRecursionsInAProcess == null && Script.GlobalOptions.Platform.IsRunningOnAOT();
+
+			foreach (int kilobytes in il2cpp ? new[] { 2048 } : new[] { 256, 1024 })
 			{
-				System.Exception failure = null;
-				var thread = new System.Threading.Thread(() =>
-				{
-					try
-					{
-						NativeStack_LibraryFunctionsThatCallEachOther();
-					}
-					catch (System.Exception ex)
-					{
-						failure = ex;
-					}
-				}, kilobytes * 1024);
-				thread.Start();
-				thread.Join();
+				string failure = RunRecursionsInAProcess != null ? RunRecursionsInAProcess(kilobytes) : EndlessRecursions.Run(kilobytes, _ => { });
 				Assert.IsNull(failure, kilobytes + " KB: " + failure);
 			}
 		}

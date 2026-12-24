@@ -137,8 +137,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Sub: metamethod = "__sub"; break;
 				case OpCode.Mul: metamethod = "__mul"; break;
 				case OpCode.Div: metamethod = "__div"; break;
-				case OpCode.FloorDiv: metamethod = "__idiv"; break;
-				case OpCode.Mod: metamethod = "__mod"; break;
+				case OpCode.Mod: case OpCode.Mod55: metamethod = "__mod"; break;
+				case OpCode.IDiv: case OpCode.FloorDiv: metamethod = "__idiv"; break;
+				case OpCode.BAnd: metamethod = "__band"; break;
+				case OpCode.BOr: metamethod = "__bor"; break;
+				case OpCode.BXor: metamethod = "__bxor"; break;
+				case OpCode.Shl: metamethod = "__shl"; break;
+				case OpCode.Shr: metamethod = "__shr"; break;
+				case OpCode.BNot: metamethod = "__bnot"; break;
 				case OpCode.Power: metamethod = "__pow"; break;
 				case OpCode.Neg: metamethod = "__unm"; break;
 				case OpCode.Len: metamethod = "__len"; break;

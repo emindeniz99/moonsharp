@@ -60,8 +60,12 @@ namespace MoonSharp.LuaCats
 
 		static readonly HashSet<Type> s_Numeric = new HashSet<Type>
 		{
-			typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint),
-			typeof(long), typeof(ulong), typeof(float), typeof(double), typeof(decimal),
+			typeof(float), typeof(double), typeof(decimal),
+		};
+
+		static readonly HashSet<Type> s_Integral = new HashSet<Type>
+		{
+			typeof(sbyte), typeof(byte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong),
 		};
 
 		readonly Script m_Script;
@@ -71,13 +75,23 @@ namespace MoonSharp.LuaCats
 		List<string> m_ExtensionNames;
 		string m_Context = "";
 
-		/// <summary>int64 and uint64 values can reach scripts: the module is loaded or CLR long/ulong convert exactly.</summary>
+		/// <summary>
+		/// int64 and uint64 values can reach scripts: the module is loaded or CLR long/ulong convert exactly. Never in a
+		/// Lua 5.5 script, whose own integers are 64 bits.
+		/// </summary>
 		internal readonly bool Int64;
+
+		internal readonly bool Lua55;
+
+		// What a whole number is: Lua 5.2 has one kind of number.
+		readonly string m_Integer;
 
 		public Emitter(Script script)
 		{
 			m_Script = script;
-			Int64 = script.Globals.Get("int64").IsNotNil() || script.Options.ExactInt64Interop;
+			Lua55 = script.Options.LanguageVersion == LuaVersion.Lua55;
+			m_Integer = Lua55 ? "integer" : "number";
+			Int64 = !Lua55 && (script.Globals.Get("int64").IsNotNil() || script.Options.ExactInt64Interop);
 		}
 
 		public LuaCatsResult Run()
@@ -108,7 +122,7 @@ namespace MoonSharp.LuaCats
 			foreach (ClassInfo c in m_Classes.Values)
 				files[c.Name + ".lua"] = Header() + EmitClass(c);
 
-			return new LuaCatsResult(files, m_Warnings.ToList(), stdlib.DisabledBuiltins);
+			return new LuaCatsResult(files, m_Warnings.ToList(), stdlib.DisabledBuiltins, Lua55);
 		}
 
 		static string Header()
@@ -261,7 +275,9 @@ namespace MoonSharp.LuaCats
 
 				if (overloaded != null)
 				{
-					IOverloadableMemberDescriptor[] overloads = overloaded.Overloads;
+					// Sorted: calls change the order.
+					IOverloadableMemberDescriptor[] overloads = overloaded.Overloads.Select(o => Reflected(c.Type, o))
+						.OrderBy(o => o.SortDiscriminant, StringComparer.Ordinal).ToArray();
 
 					// Members added for extension methods have no overloads of their own.
 					if (overloads.Length == 0)
@@ -312,6 +328,10 @@ namespace MoonSharp.LuaCats
 			foreach (string meta in dispatching.MetaMembers.Select(p => p.Key))
 				Warn(string.Format("metamethod {0} (from MoonSharpUserDataMetamethod) is not declared", meta));
 
+			foreach (EventInfo e in d.Type.GetEvents())
+				if (!EventMemberDescriptor.CheckEventIsCompatible(e, false) && !e.IsDefined(typeof(MoonSharpHiddenAttribute), true))
+					Warn(string.Format("scripts do not find event {0}: MoonSharp cannot bind it", e.Name));
+
 			functions.AddRange(ExtensionMethods(c, self, dispatching));
 			m_Context = "";
 
@@ -322,6 +342,23 @@ namespace MoonSharp.LuaCats
 			foreach (string f in functions)
 				sb.Append('\n').Append(f);
 			return sb.ToString();
+		}
+
+		/// <summary>
+		/// The C# method of a generated binding, which knows its parameters but not its result; any other overload as it is.
+		/// </summary>
+		static IOverloadableMemberDescriptor Reflected(Type type, IOverloadableMemberDescriptor o)
+		{
+			if (!(o is FunctionMemberDescriptorBase) || o is MethodMemberDescriptor)
+				return o;
+
+			const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.FlattenHierarchy;
+			IEnumerable<MethodBase> methods = (o.Name == "__new") ? type.GetConstructors(all) : type.GetMethods(all).Where(m => m.Name == o.Name).Cast<MethodBase>();
+			MethodBase method = methods.FirstOrDefault(m => m.IsStatic == (o.IsStatic && !m.IsConstructor)
+				&& m.GetParameters().Select(p => p.ParameterType).SequenceEqual(o.Parameters.Select(p => p.OriginalType)));
+
+			return (method != null && MethodMemberDescriptor.CheckMethodIsCompatible(method, false))
+				? new MethodMemberDescriptor(method, InteropAccessMode.Reflection) : o;
 		}
 
 		static bool IsAccessor(IOverloadableMemberDescriptor o)
@@ -338,22 +375,28 @@ namespace MoonSharp.LuaCats
 		{
 			var property = m as PropertyMemberDescriptor;
 			if (property != null)
-				return Out(property.PropertyInfo.PropertyType);
+				return Maybe(Out(property.PropertyInfo.PropertyType), Nullability.Of(property.PropertyInfo));
 
 			var field = m as FieldMemberDescriptor;
 			if (field != null)
-				return Out(field.FieldInfo.FieldType);
+				return Maybe(Out(field.FieldInfo.FieldType), Nullability.Of(field.FieldInfo));
 
 			var ev = m as EventMemberDescriptor;
 			if (ev != null)
 			{
 				string handler = Function(ev.EventInfo.EventHandlerType, true);
+				ParameterInfo[] ps = ev.EventInfo.EventHandlerType.GetMethod("Invoke").GetParameters();
+
+				// MoonSharp converts a function to a delegate for such an event, and otherwise passes up to 16 objects.
+				if (ps.Any(p => p.ParameterType.IsByRef) || (ps.Length > 4 && (ps.Length > EventMemberDescriptor.MAX_ARGS_IN_DELEGATE || ps.Any(p => p.ParameterType.IsValueType))))
+					Warn("a script cannot handle this event: with a number, an enum or a struct a handler has up to 4 parameters, and none by reference");
+
 				return string.Format("{{ add: fun(handler: {0}), remove: fun(handler: {0}) }}", handler);
 			}
 
 			var hardwired = m as HardwiredMemberDescriptor;
 			if (hardwired != null)
-				return Out(hardwired.MemberType);
+				return Maybe(Out(hardwired.MemberType), c.Type.GetMember(hardwired.Name).Any(Nullability.Of));
 
 			var dynValue = m as DynValueMemberDescriptor;
 			if (dynValue != null)
@@ -389,7 +432,7 @@ namespace MoonSharp.LuaCats
 			switch (v.Type)
 			{
 				case DataType.Boolean: return "boolean";
-				case DataType.Number: return "number";
+				case DataType.Number: return v.IsInteger ? "integer" : "number";
 				case DataType.String: return "string";
 				case DataType.Table: return "table";
 				case DataType.Function:
@@ -442,7 +485,7 @@ namespace MoonSharp.LuaCats
 
 		string EnumFunction(ClassInfo c, string self, string name)
 		{
-			string value = c.Name + "|number";
+			string value = c.Name + "|" + m_Integer;
 
 			switch (name)
 			{
@@ -460,8 +503,12 @@ namespace MoonSharp.LuaCats
 		{
 			foreach (string name in ExtensionNames())
 			{
-				// A member of the type wins over an extension method with the same name.
-				if (d.HasMember(name))
+				// A member of the type wins over an extension method with the same name. A member without overloads is what a
+				// script that called the extension method left there.
+				IMemberDescriptor member = d.FindMember(name);
+				var called = member as OverloadedMethodMemberDescriptor;
+
+				if (member != null && (called == null || called.Overloads.Length > 0))
 					continue;
 
 				List<IOverloadableMemberDescriptor> methods = UserData.GetExtensionMethodsByNameAndType(name, c.Type);
@@ -513,18 +560,26 @@ namespace MoonSharp.LuaCats
 			public bool IsStatic;
 			public List<KeyValuePair<string, string>> Params = new List<KeyValuePair<string, string>>();  // name ("x", "x?" or "..."), type
 			public List<KeyValuePair<string, string>> Returns = new List<KeyValuePair<string, string>>(); // type, name or null
+			public bool Waits; // the method returns a task: a script gets the task's result
 		}
 
 		string Function(ClassInfo c, string self, string name, IEnumerable<IOverloadableMemberDescriptor> overloads, bool asExtension)
 		{
-			List<Signature> sigs = overloads
+			return Declaration(c, self, name, overloads
 				.Select(o => Sign(c, o, asExtension))
 				.OrderBy(s => s.Params.Count)
 				.ThenBy(s => Fun(c, s), StringComparer.Ordinal)
-				.ToList();
+				.ToList());
+		}
 
+		/// <summary>Without <paramref name="self"/> it is a function at the path <paramref name="name"/>.</summary>
+		static string Declaration(ClassInfo c, string self, string name, List<Signature> sigs)
+		{
 			Signature main = sigs[0];
 			var sb = new StringBuilder();
+
+			if (main.Waits)
+				sb.Append("---Waits for C#: the script goes on with the result when the work is done.\n");
 
 			foreach (var p in main.Params)
 				sb.Append("---@param ").Append(p.Key).Append(' ').Append(p.Value).Append('\n');
@@ -533,7 +588,10 @@ namespace MoonSharp.LuaCats
 			foreach (string fun in sigs.Skip(1).Select(s => Fun(c, s)).Distinct().Where(f => f != Fun(c, main)))
 				sb.Append("---@overload ").Append(fun).Append('\n');
 
-			sb.Append("function ").Append(self).Append(main.IsStatic ? "." : ":").Append(name).Append('(')
+			if (self != null)
+				name = self + (main.IsStatic ? "." : ":") + name;
+
+			sb.Append("function ").Append(name).Append('(')
 				.Append(string.Join(", ", main.Params.Select(p => p.Key.TrimEnd('?')).ToArray()))
 				.Append(") end\n");
 
@@ -563,6 +621,8 @@ namespace MoonSharp.LuaCats
 			var sig = new Signature { IsStatic = o.IsStatic && !asExtension };
 			var extra = new List<KeyValuePair<string, string>>();
 			ParameterDescriptor[] ps = o.Parameters;
+			var method = o as MethodMemberDescriptor;
+			bool[] nullable = method != null ? method.MethodInfo.GetParameters().Select(Nullability.Of).ToArray() : new bool[ps.Length];
 
 			for (int i = 0; i < ps.Length; i++)
 			{
@@ -583,21 +643,21 @@ namespace MoonSharp.LuaCats
 
 				if (p.IsOut)
 				{
-					extra.Add(new KeyValuePair<string, string>(Out(p.Type), name));
+					extra.Add(new KeyValuePair<string, string>(Maybe(Out(p.Type), nullable[i]), name));
 					continue;
 				}
 
 				if (p.IsRef)
-					extra.Add(new KeyValuePair<string, string>(Out(p.Type), name));
+					extra.Add(new KeyValuePair<string, string>(Maybe(Out(p.Type), nullable[i]), name));
 
 				if (p.IsVarArgs)
 					sig.Params.Add(new KeyValuePair<string, string>("...", In(p.Type.GetElementType())));
 				else
-					sig.Params.Add(new KeyValuePair<string, string>(name + (p.HasDefaultValue ? "?" : ""), In(p.Type)));
+					sig.Params.Add(new KeyValuePair<string, string>(name + (p.HasDefaultValue ? "?" : ""), Maybe(In(p.Type), nullable[i])));
 			}
 
-			Type ret = ReturnType(o);
-			string retType = IsConstructor(o) ? c.Name : Out(ret);
+			Type ret = Awaited(ReturnType(o), out sig.Waits);
+			string retType = IsConstructor(o) ? c.Name : Maybe(Out(ret), method != null && !method.IsConstructor && Nullability.Of(((MethodInfo)method.MethodInfo).ReturnParameter));
 
 			if (retType != null)
 				sig.Returns.Add(new KeyValuePair<string, string>(retType, null));
@@ -621,6 +681,33 @@ namespace MoonSharp.LuaCats
 				return ((MethodInfo)m.MethodInfo).ReturnType;
 
 			return typeof(object);
+		}
+
+		/// <summary>
+		/// What a script gets from a method that returns <paramref name="t"/>: for a task or another type that C#
+		/// can await, the result of the wait (docs/await.md), as the interpreter's AwaitPattern finds it.
+		/// </summary>
+		static Type Awaited(Type t, out bool waits)
+		{
+			waits = false;
+
+			if (t == null || t.IsPrimitive || t.IsEnum || t.IsArray || t.IsByRef || t.IsPointer || t == typeof(void)
+				|| t == typeof(string) || t == typeof(object) || typeof(DynValue).IsAssignableFrom(t))
+				return t;
+
+			MethodInfo getAwaiter = t.GetMethod("GetAwaiter", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+
+			if (getAwaiter == null || !typeof(System.Runtime.CompilerServices.INotifyCompletion).IsAssignableFrom(getAwaiter.ReturnType))
+				return t;
+
+			PropertyInfo isCompleted = getAwaiter.ReturnType.GetProperty("IsCompleted", BindingFlags.Public | BindingFlags.Instance);
+			MethodInfo getResult = getAwaiter.ReturnType.GetMethod("GetResult", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
+
+			if (isCompleted == null || isCompleted.PropertyType != typeof(bool) || getResult == null)
+				return t;
+
+			waits = true;
+			return getResult.ReturnType;
 		}
 
 		static bool IsInjected(Type t)
@@ -654,12 +741,12 @@ namespace MoonSharp.LuaCats
 			var args = new List<string>();
 
 			for (int i = 0; i < ps.Length; i++)
-				args.Add(ParamName(ps[i].Name, i) + ": " + (calledByClr ? Out(ps[i].ParameterType) : In(ps[i].ParameterType)));
+				args.Add(ParamName(ps[i].Name, i) + ": " + Maybe(calledByClr ? Out(ps[i].ParameterType) : In(ps[i].ParameterType), Nullability.Of(ps[i])));
 
 			string fun = "fun(" + string.Join(", ", args.ToArray()) + ")";
 
 			if (invoke.ReturnType != typeof(void))
-				fun += ": " + (calledByClr ? In(invoke.ReturnType) : Out(invoke.ReturnType));
+				fun += ": " + Maybe(calledByClr ? In(invoke.ReturnType) : Out(invoke.ReturnType), Nullability.Of(invoke.ReturnParameter));
 
 			return fun;
 		}
@@ -687,10 +774,13 @@ namespace MoonSharp.LuaCats
 				return "boolean";
 			if (t == typeof(string) || t == typeof(char) || t == typeof(StringBuilder))
 				return "string";
-			if (t == typeof(long) && m_Script.Options.ExactInt64Interop)
+			if (t == typeof(long) && Int64 && m_Script.Options.ExactInt64Interop)
 				return "int64";
-			if (t == typeof(ulong) && m_Script.Options.ExactInt64Interop)
+			if (t == typeof(ulong) && Int64 && m_Script.Options.ExactInt64Interop)
 				return "uint64";
+			// Lua 5.5 gets a ulong above long.MaxValue as a float.
+			if (s_Integral.Contains(t))
+				return t == typeof(ulong) ? "number" : m_Integer;
 			if (s_Numeric.Contains(t))
 				return "number";
 			if (t == typeof(Table))
@@ -698,9 +788,9 @@ namespace MoonSharp.LuaCats
 			if (t == typeof(Closure) || t == typeof(CallbackFunction))
 				return "function";
 			if (t == typeof(LuaInt64))
-				return "int64";
+				return Int64 ? "int64" : "userdata";
 			if (t == typeof(LuaUInt64))
-				return "uint64";
+				return Int64 ? "uint64" : "userdata";
 
 			if (t == typeof(Type))
 				return "any"; // the static userdata of that type
@@ -710,7 +800,7 @@ namespace MoonSharp.LuaCats
 				return ClassOf(d).Name;
 
 			if (t.IsEnum)
-				return "number";
+				return m_Integer;
 			if (typeof(Delegate).IsAssignableFrom(t))
 				return Function(t, false);
 			if (typeof(IList).IsAssignableFrom(t) || IsGeneric(t, typeof(IList<>), typeof(IReadOnlyList<>)))
@@ -749,6 +839,8 @@ namespace MoonSharp.LuaCats
 				return "string";
 			if ((t == typeof(long) || t == typeof(ulong)) && Int64)
 				return "number|int64|uint64";
+			if (s_Integral.Contains(t))
+				return m_Integer;
 			if (s_Numeric.Contains(t))
 				return "number";
 			if (t == typeof(Table))
@@ -756,15 +848,15 @@ namespace MoonSharp.LuaCats
 			if (t == typeof(Closure) || t == typeof(ScriptFunctionDelegate) || t == typeof(CallbackFunction))
 				return "function";
 			if (t == typeof(LuaInt64))
-				return "int64";
+				return Int64 ? "int64" : "userdata";
 			if (t == typeof(LuaUInt64))
-				return "uint64";
+				return Int64 ? "uint64" : "userdata";
 
 			IUserDataDescriptor d = UserData.GetDescriptorForType(t, true);
 			string userdata = (d != null) ? ClassOf(d).Name : null;
 
 			if (t.IsEnum)
-				return (userdata != null) ? userdata + "|number" : "number";
+				return (userdata != null) ? userdata + "|" + m_Integer : m_Integer;
 
 			string table = TableType(t);
 			if (table != null)
@@ -852,6 +944,11 @@ namespace MoonSharp.LuaCats
 			return IsSimple(type) ? type + "[]" : "(" + type + ")[]";
 		}
 
+		static string Maybe(string type, bool nullable)
+		{
+			return nullable && type != "any" ? Optional(type) : type;
+		}
+
 		static string Optional(string type)
 		{
 			return IsSimple(type) ? type + "?" : type + "|nil";
@@ -887,6 +984,18 @@ namespace MoonSharp.LuaCats
 			return sb.ToString();
 		}
 
+		/// <summary>
+		/// The method of a function made from a delegate. A <see cref="CallbackFunction"/> does not have it: it is in the
+		/// closure that calls it, FunctionMemberDescriptorBase.GetCallback.
+		/// </summary>
+		static MethodMemberDescriptor MethodOf(CallbackFunction function)
+		{
+			object closure = function.ClrCallback.Target;
+
+			return closure == null ? null : closure.GetType().GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+				.Select(f => f.GetValue(closure)).OfType<MethodMemberDescriptor>().FirstOrDefault();
+		}
+
 		internal void EmitValue(StringBuilder sb, string path, DynValue v, HashSet<Table> seen)
 		{
 			switch (v.Type)
@@ -894,8 +1003,16 @@ namespace MoonSharp.LuaCats
 				case DataType.Nil:
 				case DataType.Void:
 					return;
-				case DataType.Function:
 				case DataType.ClrFunction:
+					MethodMemberDescriptor method = MethodOf(v.Callback);
+					if (method == null)
+						goto case DataType.Function;
+
+					Signature signature = Sign(null, method, false);
+					signature.IsStatic = true; // the object of a delegate is not a parameter
+					sb.Append(Declaration(null, null, path, new List<Signature> { signature })).Append('\n');
+					return;
+				case DataType.Function:
 					sb.Append("---@param ... any\n---@return any ...\nfunction ").Append(path).Append("(...) end\n\n");
 					return;
 				case DataType.Table:

@@ -10,6 +10,9 @@ Item = nil
 ---@type Sample.Player
 Player = nil
 
+---@type Sample.Quest
+Quest = nil
+
 ---@type Sample.Team
 Team = nil
 
@@ -19,13 +22,32 @@ Vector2 = nil
 ---@class globals.game
 game = {}
 
----@param ... any
----@return any ...
-function game.log(...) end
+---@param name string
+---@param create boolean
+---@return Sample.Player?
+function game.find(name, create) end
+
+---@type number
+game.gravity = nil
+
+---@type integer
+game.lives = nil
+
+---@param s string
+function game.log(s) end
 
 ---@type string
 game.version = nil
 
 ---@type Sample.Player
 hero = nil
+
+---@param ... any
+---@return any ...
+function raw(...) end
+
+---@param sides integer
+---@param times integer
+---@return integer
+function roll(sides, times) end
 

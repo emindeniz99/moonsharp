@@ -74,13 +74,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case SymbolRefType.Local:
 					{
 						ref CallStackItem stackframe = ref m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex));
-						m_ValueStack[stackframe.BasePointer + symref.i_Index] = value.ToLuaValue();
+						m_ValueStack[stackframe.BasePointer + symref.i_Index] = value.ToLuaValue(m_Script);
 					}
 					break;
 				case SymbolRefType.Upvalue:
 					{
 						ref CallStackItem stackframe = ref m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex));
-						stackframe.Upvalues[symref.i_Index].Set(value.ToLuaValue());
+						stackframe.Upvalues[symref.i_Index].Set(value.ToLuaValue(m_Script));
 					}
 					break;
 				case SymbolRefType.DefaultEnv:

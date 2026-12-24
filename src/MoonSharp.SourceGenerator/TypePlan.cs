@@ -35,6 +35,12 @@ namespace MoonSharp.SourceGenerator
 		public int StructId = -1;
 	}
 
+	sealed class EventPlan
+	{
+		public IEventSymbol Symbol;
+		public string Fallback; // why add and remove are called by reflection, or null
+	}
+
 	sealed class ValuePlan
 	{
 		public ISymbol Symbol; // IPropertySymbol or IFieldSymbol
@@ -72,7 +78,7 @@ namespace MoonSharp.SourceGenerator
 		public List<MethodPlan> Methods = new List<MethodPlan>();
 		public List<ValuePlan> Properties = new List<ValuePlan>();
 		public List<ValuePlan> Fields = new List<ValuePlan>();
-		public List<IEventSymbol> Events = new List<IEventSymbol>();
+		public List<EventPlan> Events = new List<EventPlan>();
 		public List<NestedPlan> Nested = new List<NestedPlan>();
 		public int MethodCount, ValueCount, StructMethodCount, StructValueCount;
 
@@ -254,10 +260,15 @@ namespace MoonSharp.SourceGenerator
 					if (m_Hidden.Contains(ei.MetadataName))
 						continue;
 
-					m_Plan.Events.Add(ei);
+					// Reflection leaves these out, and so does its descriptor.
+					if (!IsVisible(ei) || m_Type.IsValueType)
+						continue;
 
-					if (IsVisible(ei) && !m_Type.IsValueType)
-						Report(ei.MetadataName, "events are bound by MoonSharp's event descriptor");
+					var plan = new EventPlan { Symbol = ei, Fallback = WhyEventNotGenerated(ei) };
+					m_Plan.Events.Add(plan);
+
+					if (plan.Fallback != null)
+						Report(ei.MetadataName, plan.Fallback);
 				}
 
 				foreach (INamedTypeSymbol nested in m_Type.GetTypeMembers())
@@ -560,6 +571,16 @@ namespace MoonSharp.SourceGenerator
 				}
 
 				return "a struct method that is not readonly may change the struct, and generated code cannot change a boxed struct in place (declare the struct partial, or the method readonly)";
+			}
+
+			string WhyEventNotGenerated(IEventSymbol e)
+			{
+				if (!e.CanBeReferencedByName)
+					return "its name cannot be written in C#";
+				if (e.AddMethod == null || e.RemoveMethod == null
+					|| new ISymbol[] { e, e.AddMethod, e.RemoveMethod, e.Type, e.ContainingType }.Any(s => !m_Compilation.IsSymbolAccessibleWithin(s, m_Compilation.Assembly)))
+					return "it is not accessible from generated code";
+				return KnownSymbols.IsObsoleteError(e) || KnownSymbols.IsObsoleteError(e.Type) ? "using it is an error (it is obsolete)" : null;
 			}
 
 			string WhyMethodNotGenerated(IMethodSymbol m, bool isCtor)

@@ -139,6 +139,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// separate division operators
 		// ---------------------------------------------------------------
 
+		[Lua52]
 		[Test]
 		[ExpectedException(typeof(SyntaxErrorException))]
 		public void FloorDiv_IsSyntaxErrorWhenDisabled()
@@ -168,6 +169,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			NewScript(LuauFeatures.FloorDivision).DoString("local x = 7; x //= 2; return x;");
 		}
 
+		[Lua52]
 		[Test]
 		[ExpectedException(typeof(SyntaxErrorException))]
 		public void FloorDivAssign_NeedsFloorDivisionToo()
@@ -248,6 +250,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			NewScript(LuauFeatures.None).DoString("return 1 ? 2;");
 		}
 
+		[Lua52]
 		[Test]
 		[ExpectedException(typeof(SyntaxErrorException))]
 		public void Ampersand_IsSyntaxErrorWhenDisabled()

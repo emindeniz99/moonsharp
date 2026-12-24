@@ -57,11 +57,19 @@ namespace MoonSharp.Interpreter
 			{
 				if (containingResource.OwnerScript != null && containingResource.OwnerScript != itemResource.OwnerScript && itemResource.OwnerScript != null)
 				{
-					throw new ScriptRuntimeException("Attempt to perform operations with resources owned by different scripts.");
+					throw new ScriptRuntimeException(itemResource is Closure ? "attempt to use a function owned by another script"
+						: "Attempt to perform operations with resources owned by different scripts.");
 				}
 				else if (containingResource.OwnerScript == null && itemResource.OwnerScript != null)
 				{
 					throw new ScriptRuntimeException("Attempt to perform operations with a script private resource on a shared resource.");
+				}
+				else if (itemResource.OwnerScript == null && itemResource is Table)
+				{
+					if (containingResource.OwnerScript != null)
+						((Table)itemResource).EnterScript(containingResource.OwnerScript);
+					else if (containingResource is Table)
+						((Table)containingResource).Hold((Table)itemResource);
 				}
 			}
 		}

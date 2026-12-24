@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (head == Items.Length)
 				Grow(head + 1);
 
-			Items[head] = item;
+			Items[head].Set(item);
 			Count = head + 1;
 		}
 
@@ -66,6 +66,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			Count = head + 1;
 			return ref Items[head];
+		}
+
+		/// <summary>
+		/// Push(LuaValue.FromObject(type, value)), without a LuaValue in between, whose field has a write barrier too.
+		/// </summary>
+		public void PushObject(DataType type, object value)
+		{
+			ref LuaValue slot = ref PushSlot();
+			slot.StoreObject(value);
+			slot.Number = 0;
+			slot.Type = type;
 		}
 
 		public void Push(DynValue item)
@@ -147,7 +158,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			ref LuaValue slot = ref Items[--Count];
 			LuaValue v = slot;
-			slot.Object = null;
+
+			if (WriteBarrier.IsFree || v.Object != null)
+				slot.Object = null;
+
 			return v;
 		}
 
@@ -160,7 +174,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// Cleared so the stack does not keep popped objects alive.
 			for (int i = newTop; i < oldTop; i++)
-				items[i].Object = null;
+				if (WriteBarrier.IsFree || items[i].Object != null)
+					items[i].Object = null;
 
 			Count = newTop;
 		}
@@ -206,7 +221,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		public LuaValue VarArgs(int start, int count)
 		{
-			LuaValue v;
+			LuaValue v = default(LuaValue);
 			v.Object = this;
 			v.Number = start * VARARGS_SCALE + count;
 			v.Type = DataType.Tuple;

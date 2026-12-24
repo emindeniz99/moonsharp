@@ -21,6 +21,7 @@ or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
 | [UnityEnhancedPoc](UnityEnhancedPoc/README.md) | Experiment A of the moonsharp-unityenhanced review and its probes | unityenhanced.md |
 | [Browser](Browser/README.md) | Lua speed per browser build and cross-build loading | docs/hosting.md |
 | [VmLoops](VmLoops/README.md) | 82 small loops of common operations against Lua 5.2 and between two builds, in time and in instructions, on .NET 8 and Mono | 2026-12-23-values-in-place.md |
+| [Lua55](Lua55/README.md) | Lua 5.5 mode: the cases of the number model with what Lua 5.5.1 gives, and the generator of their unit tests | 2026-12-24-lua-5.5.md |
 | [GameStart](GameStart/README.md) | The first `new Script`, 50 registered types and 200 KB of Lua from source and bytecode, in time, garbage and kept memory, on IL2CPP, NativeAOT, .NET 8 and Mono | 2026-12-24-game-start.md |
 | [CollectionLength](CollectionLength/README.md) | The time of a full collection by kind of object and for the heap of a game, a census of that heap, and the steps of the incremental collector | 2026-12-24-collection-length.md |
 | [FrameGarbage](FrameGarbage/README.md) | A small game written twice: bytes in a frame by part, type and line, and the longest of 10,000 frames, on IL2CPP and .NET 8 | 2026-12-24-frame-garbage.md |
@@ -38,6 +39,7 @@ or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
 | [ClrCalls](ClrCalls/README.md) | 98 kinds of call between Lua and C#, in instructions, time and bytes, per binding mode, on .NET 8, Mono and IL2CPP | 2026-12-24-clr-calls.md, 2026-12-24-host-calls.md |
 | [Review](Review/README.md) | What an independent review of two batches found: shared boxes, NaN as an index, two threads in one `Script`, the memory of one `load` | none |
 | [Loops](Loops/README.md) | The instructions of one pass over eight loops, to compare two builds, on .NET 8 and Mono | 2026-12-24-loops-without-tuples.md |
+| [StackReserve](StackReserve/README.md) | How much stack an endless recursion leaves untouched on .NET 8 and .NET 10 | 2026-12-24-stack-net10.md |
 
 Rules for this folder:
 

@@ -286,7 +286,7 @@ namespace MoonSharp.Interpreter.Interop
 			CheckWrite(obj);
 
 			if (!WriteUnboxed(obj, v.ToLuaValue()))
-				Write(obj, ScriptToClrConversions.DynValueToObjectOfType(v, m_Type, null, false), v.Type);
+				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(script, v.ToLuaValue(), m_Type, Name), v.Type);
 		}
 
 		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue v)
@@ -297,7 +297,7 @@ namespace MoonSharp.Interpreter.Interop
 			CheckWrite(obj);
 
 			if (!WriteUnboxed(obj, v))
-				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(v, m_Type), v.Type);
+				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(script, v, m_Type, Name), (DataType)((int)v.Type & LuaValue.TypeMask));
 
 			return true;
 		}
@@ -346,11 +346,8 @@ namespace MoonSharp.Interpreter.Interop
 				{
 					m_OptimizedSetter(obj, value);
 				}
-				catch (InvalidCastException)
+				catch (InvalidCastException) when (!IsPropertyValue(value))
 				{
-					if (IsPropertyValue(value))
-						throw;
-
 					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(scriptType, PropertyInfo.PropertyType);
 				}
 			}
@@ -359,6 +356,7 @@ namespace MoonSharp.Interpreter.Interop
 				// The array of the last finished call, unless a setter that sets this property again uses it.
 				object[] args = Interlocked.Exchange(ref m_SetterArguments, null) ?? new object[1];
 				args[0] = value;
+				Exception thrown = null;
 
 				try
 				{
@@ -366,12 +364,16 @@ namespace MoonSharp.Interpreter.Interop
 				}
 				catch (TargetInvocationException ex)
 				{
-					ExceptionDispatchInfo.Capture(ex.InnerException ?? ex).Throw();
+					thrown = ex.InnerException ?? ex;
 				}
 				catch (ArgumentException)
 				{
 					throw ScriptRuntimeException.UserDataArgumentTypeMismatch(scriptType, PropertyInfo.PropertyType);
 				}
+
+				// After the catch block: see Processor.HasNoLuaPosition.
+				if (thrown != null)
+					ExceptionDispatchInfo.Capture(thrown).Throw();
 
 				args[0] = null;
 				Volatile.Write(ref m_SetterArguments, args);

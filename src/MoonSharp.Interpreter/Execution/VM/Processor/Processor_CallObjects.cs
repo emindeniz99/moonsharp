@@ -61,7 +61,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (args == null)
 			{
 				m_Script.Charge(CallArgumentsBytes);
-				m_CallArguments[depth] = args = new CallbackArguments.StackArguments(m_ValueStack, 0, 0, false);
+				m_CallArguments[depth] = args = new CallbackArguments.StackArguments(m_ValueStack, 0, 0, false) { Lua55 = m_Lua55 };
 			}
 
 			return args;

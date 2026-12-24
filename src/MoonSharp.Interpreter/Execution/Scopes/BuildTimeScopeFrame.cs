@@ -41,6 +41,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				throw new InternalErrorException("Misaligned scope frames/blocks!");
 
 			m_ScopeFrame.ToFirstBlock = m_ScopeTreeRoot.ScopeBlock.To;
+			m_ScopeFrame.HasToBeClosed = m_ScopeTreeRoot.ScopeBlock.HasToBeClosed;
 
 			return m_ScopeFrame;
 		}
@@ -56,6 +57,46 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			}
 
 			return null;
+		}
+
+		/// <summary>
+		/// <see cref="Find(string)"/> where global declarations exist (Lua 5.5): a 'global name' hides the locals
+		/// of the blocks around it, so the search ends there with <paramref name="declaredGlobal"/> set.
+		/// </summary>
+		internal SymbolRef Find(string name, out bool declaredGlobal, out bool isConst)
+		{
+			declaredGlobal = isConst = false;
+
+			for (var tree = m_ScopeTreeHead; tree != null; tree = tree.Parent)
+			{
+				SymbolRef l = tree.Find(name);
+
+				if (l != null || (declaredGlobal = tree.FindDeclaredGlobal(name, out isConst)))
+					return l;
+			}
+
+			return null;
+		}
+
+		/// <summary>
+		/// For a name that no block declares: the innermost 'global *' of this function (1, or 2 when const)
+		/// in <paramref name="collective"/>, and whether a 'global name' is in scope.
+		/// </summary>
+		internal void GlobalDeclarations(ref int collective, ref bool named)
+		{
+			for (var tree = m_ScopeTreeHead; tree != null && collective == 0; tree = tree.Parent)
+			{
+				collective = tree.CollectiveGlobal;
+				named |= tree.HasNamedGlobal;
+			}
+		}
+
+		/// <summary>The table of a named vararg parameter ('...t', Lua 5.5), or null.</summary>
+		internal SymbolRef VarArgTable { get; set; }
+
+		internal BuildTimeScopeBlock CurrentBlock
+		{
+			get { return m_ScopeTreeHead; }
 		}
 
 		internal SymbolRef DefineLocal(string name)
@@ -92,9 +133,9 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			return m_ScopeFrame.DebugSymbols.Count;
 		}
 
-		internal void DefineLabel(LabelStatement label)
+		internal void DefineLabel(LabelStatement label, bool uniqueInFunction)
 		{
-			m_ScopeTreeHead.DefineLabel(label);
+			m_ScopeTreeHead.DefineLabel(label, uniqueInFunction);
 		}
 
 		/// <summary>

@@ -52,6 +52,8 @@ static class Program
 		Send(rules, "Start");
 		Begins("rules: syntax error", "error: game-rules.lua:(1,");
 
+		UpdatesCheck.Run(Path.Combine(args[0], "ScriptUpdates"), s_Console, Check);
+
 		var players = Add<PlayerScripts>();
 		players.example = Asset(args[0], "PlayerScripts/player-script.lua");
 		players.milliseconds = 60000;

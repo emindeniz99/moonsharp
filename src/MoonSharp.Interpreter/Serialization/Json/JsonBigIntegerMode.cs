@@ -3,6 +3,8 @@ namespace MoonSharp.Interpreter.Serialization.Json
 	/// <summary>
 	/// How JSON parsing represents integer literals that a number (a double) cannot hold exactly,
 	/// that is, those outside +/-(2^53-1). Literals with a fraction or an exponent are always numbers.
+	/// In a Lua 5.5 script a literal that fits a long is an integer in every mode, and <see cref="Int64"/>
+	/// is the same as <see cref="Number"/>.
 	/// </summary>
 	public enum JsonBigIntegerMode
 	{

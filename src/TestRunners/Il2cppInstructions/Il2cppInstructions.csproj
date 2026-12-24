@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Compiles the package and the tests as an IL2CPP player of Unity 2021.3 does (UnityTestSources), and fails
+      when they hold an IL instruction that its il2cpp cannot convert. It needs nothing of Unity's.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\UnityTestSources\UnityTestSources.csproj;..\..\MoonSharp.VsCodeDebugger\MoonSharp.VsCodeDebugger.csproj"
+                          ReferenceOutputAssembly="false"
+                          OutputItemType="None" CopyToOutputDirectory="PreserveNewest" Link="unity\%(Filename).dll" />
+    </ItemGroup>
+
+</Project>

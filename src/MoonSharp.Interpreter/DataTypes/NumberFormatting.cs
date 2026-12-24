@@ -8,7 +8,7 @@ namespace MoonSharp.Interpreter
 	/// Turns numbers into text the same way on every runtime. .NET Core 3.0 and later print the shortest
 	/// text that parses back to the same double; .NET Framework, Mono and Unity (Mono and IL2CPP) stop at
 	/// 15 significant digits and print "0" for negative zero, so the same script printed 9007199254740992
-	/// on one host and 9.00719925474099E+15 on another. This reproduces .NET Core's output everywhere.
+	/// on one host and 9.00719925474099E+15 on another. This gives .NET Core's digits everywhere.
 	/// </summary>
 	internal static class NumberFormatting
 	{
@@ -17,8 +17,8 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// .NET Core's shortest round-trip text in the invariant culture: the fewest significant digits that
 		/// parse back to <paramref name="d"/>, written without an exponent when the decimal exponent is
-		/// between -5 and 17 (exclusive), otherwise as 1.5E+17. For example 0.30000000000000004,
-		/// 10000000000000000, 1E+17, 1E-05, -0. Infinities and NaN are "inf", "-inf" and "nan", as in Lua, but
+		/// between -5 and 17 (exclusive), otherwise as 1.5e+17, with the small e of Lua. For example 0.30000000000000004,
+		/// 10000000000000000, 1e+17, 1e-05, -0. Infinities and NaN are "inf", "-inf" and "nan", as in Lua, but
 		/// without C's "-nan", whose sign depends on the processor.
 		/// </summary>
 		internal static string ToShortestString(double d)
@@ -66,7 +66,68 @@ namespace MoonSharp.Interpreter
 				sb.Append(digits[0]);
 				if (digits.Length > 1)
 					sb.Append('.').Append(digits, 1, digits.Length - 1);
-				sb.Append('E').Append(exponent < 0 ? '-' : '+').Append(Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture));
+				sb.Append('e').Append(exponent < 0 ? '-' : '+').Append(Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture));
+			}
+
+			return sb.ToString();
+		}
+
+		/// <summary>
+		/// A float as Lua 5.5 writes it (tostringbuffFloat in lobject.c): C's "%.15g", or "%.17g" when 15
+		/// digits do not read back as <paramref name="d"/>, and ".0" after a text that looks like an integer.
+		/// </summary>
+		internal static string ToLua55String(double d)
+		{
+			if (double.IsNaN(d))
+				return "nan";
+
+			if (double.IsInfinity(d))
+				return d > 0 ? "inf" : "-inf";
+
+			if (d == 0)
+				return (1 / d) < 0 ? "-0.0" : "0.0";
+
+			// At most six decimals and below 1e9, which is most of what a script prints: the quotient of an
+			// integer of fewer than 16 digits and 1e6 is the double nearest to it, so those digits are "%.15g".
+			double scaled = d * 1e6;
+
+			if (scaled > -1e15 && scaled < 1e15 && Math.Floor(scaled) == scaled && scaled / 1e6 == d && (d >= 1e-4 || d <= -1e-4))
+			{
+				long m = Math.Abs((long)scaled);
+				string whole = (m / 1000000).ToString(CultureInfo.InvariantCulture);
+				string fraction = (m % 1000000).ToString("000000", CultureInfo.InvariantCulture).TrimEnd('0');
+				return (d < 0 ? "-" : "") + whole + "." + (fraction.Length == 0 ? "0" : fraction);
+			}
+
+			int precision = RoundTrips(Scientific(d, 15), d) ? 15 : 17;
+			string sci = Scientific(d, precision);
+			int ePos = sci.IndexOf('E');
+			int start = sci[0] == '-' ? 1 : 0;
+			string digits = sci.Substring(start, ePos - start).Replace(".", "").TrimEnd('0');
+			int exponent = int.Parse(sci.Substring(ePos + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+
+			StringBuilder sb = new StringBuilder(digits.Length + 8);
+			if (start == 1)
+				sb.Append('-');
+
+			if (exponent < -4 || exponent >= precision)
+			{
+				sb.Append(digits[0]);
+				if (digits.Length > 1)
+					sb.Append('.').Append(digits, 1, digits.Length - 1);
+				sb.Append('e').Append(exponent < 0 ? '-' : '+').Append(Math.Abs(exponent).ToString("00", CultureInfo.InvariantCulture));
+			}
+			else if (exponent < 0)
+			{
+				sb.Append("0.").Append('0', -exponent - 1).Append(digits);
+			}
+			else if (digits.Length <= exponent + 1)
+			{
+				sb.Append(digits).Append('0', exponent + 1 - digits.Length).Append(".0");
+			}
+			else
+			{
+				sb.Append(digits, 0, exponent + 1).Append('.').Append(digits, exponent + 1, digits.Length - exponent - 1);
 			}
 
 			return sb.ToString();

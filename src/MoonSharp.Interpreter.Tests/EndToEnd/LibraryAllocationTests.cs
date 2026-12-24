@@ -12,6 +12,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// every result and every element was a DynValue.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class LibraryAllocationTests
 	{
 		// For loops that allocate nothing per iteration, as in AllocationBudgetTests.
@@ -50,6 +51,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// ---------------------------------------------------------------------------------------------
 		// Results: a number, a string or a boolean goes onto the value stack without a DynValue (40 bytes).
 
+		[Lua52]
 		[Test]
 		public void LibraryResults_NumberAndBooleanResultsAllocateNothing()
 		{
@@ -110,6 +112,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(Math.Abs(bytes("a = 1, b = 2, c = 3, d = 4, e = 5") - bytes("a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7, h = 8")) < 1);
 		}
 
+		[Lua52]
 		[Test]
 		public void LibraryResults_StringResultsAllocateTheString()
 		{
@@ -125,6 +128,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Budget("match_one_capture", "local f = string.match\nreturn function(n) for i = 1, n do local x = f('abc 123', '%d+') end end", 32);
 		}
 
+		[Lua52]
 		[Test]
 		public void LibraryResults_SameValuesOnEveryCallPath()
 		{
@@ -238,12 +242,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			+ "|false bad argument #1 to 'next' (table expected, got nil)"
 			+ "|1 4";
 
+		[Lua52]
 		[Test]
 		public void Iteration_SameStepsAndErrorsAsTheLibraryFunctions()
 		{
 			AssertLog(IterationLog, IterationCases);
 		}
 
+		[Lua52]
 		[Test]
 		public void Iteration_FromBytecode()
 		{
@@ -286,6 +292,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// ---------------------------------------------------------------------------------------------
 		// table.unpack and table.sort move LuaValues.
 
+		[Lua52]
 		[Test]
 		public void Unpack_AllocatesOneArray()
 		{
@@ -298,6 +305,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Budget("return_value_and_varargs", "local function f(...) return 1, ... end\nreturn function(n) for i = 1, n do local a, b, c = f(2, 3) end end", 88);
 		}
 
+		[Lua52]
 		[Test]
 		public void Sort_ComparisonsAllocateNothing()
 		{
@@ -315,6 +323,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The log of the next test was recorded with a DynValue per element.
 
+		[Lua52]
 		[Test]
 		public void Unpack_SameValuesOnEveryPath()
 		{
@@ -347,11 +356,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				");
 		}
 
+		[Lua52]
 		[Test]
 		public void Sort_SameOrderAndErrors()
 		{
 			// Lua 5.2.4 gives the same lines but for 1e+300 and 'string.rep'.
-			AssertLog("-2,0,1.5,3,3,1E+300|,B,a10,a9,b|3,2,1|ccc,bb,a|1,2,3|v1,v2,v3|v1,v2,v3|v1|2,2|2,3| one"
+			AssertLog("-2,0,1.5,3,3,1e+300|,B,a10,a9,b|3,2,1|ccc,bb,a|1,2,3|v1,v2,v3|v1,v2,v3|v1|2,2|2,3| one"
 				+ "|false attempt to compare string with number|false attempt to compare two table values|false attempt to compare nil with number"
 				+ "|true nil|false own"
 				+ "|false bad argument #2 to 'sort' (function expected, got number)"
@@ -427,6 +437,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Budget("gsub_table", "local r = { hello = 'x' }\nreturn function(n) for i = 1, n do local s = string.gsub('hello world', '%a+', r) end end", 304);
 		}
 
+		[Lua52]
 		[Test]
 		public void Gsub_SameReplacementsAndErrors()
 		{

@@ -82,6 +82,12 @@ static class Program
 
 	static void Main(string[] args)
 	{
+		// The loops run as Lua 5.2 unless LUA_VERSION=5.5, also in a build whose default is Lua 5.5, so that the
+		// numbers of two builds compare. A build before ScriptOptions.LanguageVersion runs Lua 5.2 anyway.
+		var version = typeof(ScriptOptions).GetProperty("LanguageVersion");
+
+		if (version != null)
+			version.SetValue(Script.DefaultOptions, Enum.ToObject(version.PropertyType, Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? 55 : 52));
 		// REGISTER_VM=1: with register code, on builds that have it.
 		if (Environment.GetEnvironmentVariable("REGISTER_VM") == "1")
 			(typeof(ScriptOptions).GetProperty("RegisterVm") ?? throw new Exception("this build has no register code")).SetValue(Script.DefaultOptions, true, null);

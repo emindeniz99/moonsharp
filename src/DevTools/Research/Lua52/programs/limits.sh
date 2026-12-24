@@ -11,12 +11,12 @@ one() {
 	f=$out/$1-$2; n=$((seed * 100 + $2))
 	python3 limits.py $n "$3" "$1" > "$f.txt"
 	# A program that needs more memory than that fails instead of the machine.
-	DOTNET_GCHeapHardLimit=0x60000000 timeout 300 dotnet limits/bin/Release/net8.0/limits.dll "$f.txt" $n 3 > "$f.out" 2>&1; code=$?
+	DOTNET_GCHeapHardLimit=0x60000000 timeout 1500 dotnet limits/bin/Release/net10.0/limits.dll "$f.txt" $n 3 > "$f.out" 2>&1; code=$?
 	{ echo "== $1 $n"; cat "$f.out"; [ -e "$f.txt.at" ] && echo "ended at program $(cat "$f.txt.at"), exit code $code"; }
 	[ $code = 0 ] || touch "$out/failed"
 }
 export -f one
-printf '%s\n' "hold 1 30" "work 2 15" "hold 3 30" "work 4 15" "hold 5 30" "work 6 15" "hold 7 30" "work 8 15" "small 9 400" "small 10 400" |
+printf '%s\n' "hold 1 30" "work 2 15" "hold 3 30" "work 4 15" "hold 5 30" "work 6 15" "hold 7 30" "work 8 15" "small 9 400" "small 10 400" "close 11 30" "close 12 30" |
 	xargs -P"$(nproc)" -L1 bash -c 'one "$0" "$1" "$2"'
 echo "files: $out"
 [ ! -e "$out/failed" ]

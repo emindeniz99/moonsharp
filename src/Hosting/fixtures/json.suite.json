@@ -1,10 +1,11 @@
 {
   "suite": "json",
   "description": "The JSON boundary of the host contract (docs/hosting.md) and the json module: integer precision, null, empty arrays, nesting limits and Unicode.",
+  "context": { "lua": "5.2" },
   "cases": [
     {"name": "input: 2^53 - 1 and -(2^53 - 1) are exact", "op": "run", "chunk": "json.lua", "source": "return function(t) return { t[1] - 9007199254740990, t[2] + 9007199254740990 } end", "inputJson": "[9007199254740991, -9007199254740991]", "expect": [1, -1]},
     {"name": "input: -(2^53) - 1 is rejected", "op": "run", "chunk": "json.lua", "source": "return function(t) return t end", "inputJson": "[-9007199254740993]", "expectError": {"kind": "input", "messageContains": "integer -9007199254740993 is outside +/-2^53 and would lose precision as a Lua number; send it as a string"}},
-    {"name": "input: a fraction or exponent is a float, even past 2^53", "op": "run", "chunk": "json.lua", "source": "return function(t) return { tostring(t[1]), tostring(t[2]), tostring(t[3]) } end", "inputJson": "[9007199254740993.0, 1e20, 1E2]", "expect": ["9007199254740992", "1E+20", "100"], "note": "only integer literals without a fraction or exponent are range-checked, so 9007199254740993.0 rounds"},
+    {"name": "input: a fraction or exponent is a float, even past 2^53", "op": "run", "chunk": "json.lua", "source": "return function(t) return { tostring(t[1]), tostring(t[2]), tostring(t[3]) } end", "inputJson": "[9007199254740993.0, 1e20, 1E2]", "expect": ["9007199254740992", "1e+20", "100"], "note": "only integer literals without a fraction or exponent are range-checked, so 9007199254740993.0 rounds"},
     {"name": "input: 64-bit ids as strings stay exact", "op": "run", "chunk": "json.lua", "source": "return function(t) return { t.id, #t.id } end", "input": {"id": "18446744073709551615"}, "expect": ["18446744073709551615", 20]},
     {"name": "input: invalid JSON is an input error", "op": "run", "chunk": "json.lua", "source": "return function(t) return t end", "inputJson": "[1,", "expectError": {"kind": "input", "messageContains": "invalid JSON at offset 3: unexpected end of input"}},
     {"name": "input: a number with a leading zero is an input error", "op": "run", "chunk": "json.lua", "source": "return function(t) return t end", "inputJson": "[-01]", "expectError": {"kind": "input", "messageContains": "invalid JSON at offset 1: invalid number '-01'"}},

@@ -15,6 +15,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		private static double Num(string code) { return Run(code).Number; }
 		private static bool IsNil(string code) { return Run(code).IsNil(); }
 
+		[Lua52]
 		[Test]
 		public void Numerals_LiteralTonumberAndArithmeticAgreeOnEveryRuntime()
 		{
@@ -81,6 +82,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(5.0, Num("return tonumber(' +101 ', 2)"));
 		}
 
+		[Lua52]
 		[Test]
 		public void Tonumber_WithBase_CoercesNumberFirstArgument()
 		{
@@ -112,6 +114,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(IsNil("return tonumber('ff', 10)"));
 		}
 
+		[Lua52]
 		[Test]
 		public void Tonumber_WithBase_LargeValuesDoNotThrow()
 		{

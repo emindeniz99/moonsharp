@@ -116,7 +116,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				if (toString != null && !toString.IsNil())
 					throw new DynamicExpressionException("Dynamic Expressions cannot call __tostring.");
 
-				text.Append(value.ToPrintString());
+				text.Append(value.ToPrintString(context.GetScript()));
 			}
 
 			return DynValue.NewString(text.ToString());

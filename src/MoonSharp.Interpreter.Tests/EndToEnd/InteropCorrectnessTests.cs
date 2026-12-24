@@ -24,7 +24,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public class EventSender
 		{
 			public event Action Fired;
-			public void Fire() { if (Fired != null) Fired(); }
+			// Five parameters: too many for a delegate of a function, so one delegate serves a list of handlers.
+			public event Action<string, string, string, string, string> Listed;
+			public void Fire() { if (Fired != null) Fired(); if (Listed != null) Listed("", "", "", "", ""); }
 		}
 
 		public class OverloadA { }
@@ -64,6 +66,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Interop_Overloads_DoubleBeatsDecimal()
 		{
 			UserData.RegisterType<DecimalOverloads>();
@@ -237,12 +240,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// Subscribes a script handler and fires it once; nothing outside keeps the sender or the script.
 		[MethodImpl(MethodImplOptions.NoInlining)]
-		static WeakReference SubscribeThenDrop(out WeakReference script)
+		static WeakReference SubscribeThenDrop(string name, out WeakReference script)
 		{
 			var sender = new EventSender();
 			Script s = new Script();
 			s.Globals["sender"] = sender;
-			s.DoString("count = 0 sender.Fired.add(function() count = count + 1 end)");
+			s.DoString("count = 0 sender." + name + ".add(function() count = count + 1 end)");
 			sender.Fire();
 			Assert.AreEqual(1, s.Globals.Get("count").Number);
 			script = new WeakReference(s);
@@ -252,19 +255,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Interop_Event_SubscribedSenderCanBeCollected()
 		{
+			SubscribedSenderCanBeCollected("Fired");
+		}
+
+		[Test]
+		public void Interop_Event_SubscribedSenderCanBeCollected_ListOfHandlers()
+		{
+			SubscribedSenderCanBeCollected("Listed");
+		}
+
+		static void SubscribedSenderCanBeCollected(string name)
+		{
 			try
 			{
 				UserData.RegisterType<EventSender>();
-				WeakReference script;
-				WeakReference sender = SubscribeThenDrop(out script);
+				// Many: Mono's collector takes whatever is left on the stack for a reference, so it may keep a few.
+				var senders = new List<WeakReference>();
+				var scripts = new List<WeakReference>();
+
+				for (int i = 0; i < 20; i++)
+				{
+					WeakReference script;
+					senders.Add(SubscribeThenDrop(name, out script));
+					scripts.Add(script);
+				}
 
 				GC.Collect();
 				GC.WaitForPendingFinalizers();
 				GC.Collect();
 
 				// The event descriptor is global and used to hold every sender and its handlers forever.
-				Assert.IsFalse(sender.IsAlive, "sender kept alive by the event descriptor");
-				Assert.IsFalse(script.IsAlive, "script kept alive by the event descriptor");
+				Assert.Less(senders.Count(w => w.IsAlive), 5, "senders kept alive by the event descriptor");
+				Assert.Less(scripts.Count(w => w.IsAlive), 5, "scripts kept alive by the event descriptor");
 			}
 			finally
 			{
@@ -319,17 +341,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Call(visit, new EventSender(), i % 2 == 0);
 		}
 
-		const string VisitSenders = "hits = 0 function h() hits = hits + 1 end " +
-			"function visit(sender, remove) sender.Fired.add(h) if remove then sender.Fired.remove(h) end end";
+		static string VisitSenders(string name)
+		{
+			return ("hits = 0 function h() hits = hits + 1 end function drop(sender) sender.Fired.remove(h) end " +
+				"function visit(sender, remove) sender.Fired.add(h) if remove then drop(sender) end end").Replace("Fired", name);
+		}
 
 		[Test]
 		public void Interop_Event_LiveSendersKeepTheirHandlersAmongManyDropped()
+		{
+			LiveSendersKeepTheirHandlersAmongManyDropped("Fired");
+			LiveSendersKeepTheirHandlersAmongManyDropped("Listed");
+		}
+
+		static void LiveSendersKeepTheirHandlersAmongManyDropped(string name)
 		{
 			try
 			{
 				UserData.RegisterType<EventSender>();
 				Script s = new Script();
-				s.DoString(VisitSenders);
+				s.DoString(VisitSenders(name));
 				DynValue visit = s.Globals.Get("visit");
 				var live = new List<EventSender>();
 
@@ -356,7 +387,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 
 				Assert.AreEqual(200, s.Globals.Get("hits").Number);
-				s.DoString("function drop(sender) sender.Fired.remove(h) end");
 
 				foreach (EventSender sender in live)
 				{
@@ -376,6 +406,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Interop_Event_ScriptsOnSeveralThreadsShareTheTable()
 		{
+			ScriptsOnSeveralThreadsShareTheTable("Fired");
+			ScriptsOnSeveralThreadsShareTheTable("Listed");
+		}
+
+		static void ScriptsOnSeveralThreadsShareTheTable(string name)
+		{
 			try
 			{
 				UserData.RegisterType<EventSender>();
@@ -389,7 +425,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						try
 						{
 							Script s = new Script();
-							s.DoString(VisitSenders);
+							s.DoString(VisitSenders(name));
 							DynValue visit = s.Globals.Get("visit");
 
 							for (int i = 0; i < 5000; i++)
@@ -434,7 +470,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				var descriptor = (DispatchingUserDataDescriptor)UserData.RegisterType<EventSender>();
 				Script s = new Script();
-				s.DoString(VisitSenders);
+				s.DoString(VisitSenders("Listed"));
 
 				for (int i = 0; i < 40; i++)
 				{
@@ -442,7 +478,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					GC.Collect();
 				}
 
-				object fired = descriptor.Members.Single(m => m.Key == "Fired").Value;
+				object fired = descriptor.Members.Single(m => m.Key == "Listed").Value;
 				var table = (System.Collections.IDictionary)typeof(EventMemberDescriptor)
 					.GetField("m_Subscriptions", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(fired);
 				Assert.Less(table.Count, 2000, "entries after 20,000 senders, 10,000 of them without a remove");

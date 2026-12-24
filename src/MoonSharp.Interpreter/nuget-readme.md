@@ -1,6 +1,6 @@
 # MoonSharp, a fork
 
-A Lua 5.2 interpreter in C# for .NET and Unity: a fork of [MoonSharp](https://github.com/moonsharp-devs/moonsharp) by
+A Lua interpreter in C# for .NET and Unity, for Lua 5.5 and Lua 5.2: a fork of [MoonSharp](https://github.com/moonsharp-devs/moonsharp) by
 Marco Mastropaolo and contributors, with its namespace and API.
 
 ```csharp

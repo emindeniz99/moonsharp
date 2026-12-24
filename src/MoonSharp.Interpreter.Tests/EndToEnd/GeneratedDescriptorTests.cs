@@ -59,6 +59,8 @@ using NUnit.Framework;
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.CollectionsRegisteredTests.RegCollItem),
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.CollectionsRegisteredTests.RegCollMethods),
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.ExactInt64InteropTests.Int64Api),
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.AwaitService),
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.AwaitItem),
 	typeof(System.Collections.Generic.List<int>),
 	typeof(System.Collections.Generic.List<MoonSharp.Interpreter.Tests.EndToEnd.CollectionsRegisteredTests.RegCollItem>),
 	typeof(System.Collections.Generic.Dictionary<string, int>),
@@ -331,6 +333,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		/// AOT build the reflection side cannot run (the BCL members it would call are trimmed away),
 		/// while the generated descriptor keeps what it calls.
 		/// </summary>
+		[Lua52]
 		[Test]
 		public void Generated_BclTypesBehaveAsReflection()
 		{
@@ -397,12 +400,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// (the NativeAOT build runs the fixtures in another order).
 			"Interop_Bound_CallFormsTreatAsColon",
 			"Interop_SEvent_DetachAndDeregister",
-			// On Mono it passes only the first time it runs in a process, with any descriptor (measured:
-			// reflection, then generated, then reflection again fails the last two), so a second run here
-			// would fail the main run's.
-			"Interop_Event_SubscribedSenderCanBeCollected",
 		};
 
+		[Lua52]
 		[Test]
 		public void Generated_InteropSuites()
 		{

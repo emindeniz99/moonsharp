@@ -22,26 +22,120 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// https://github.com/nuskey8/Lua-CSharp/blob/a8d84c7c5e858a6118e2a9747f08856f5224793a/src/Lua/LuaValue.cs#L23-L37
 	/// https://github.com/WattleScript/wattlescript/commit/abbf807d0aa013a1cfc2292b7be02d23a04886b1
 	/// </summary>
+#if !MOONSHARP_COMPACT_VALUES
+	[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+#endif
 	internal struct LuaValue
 	{
+#if MOONSHARP_COMPACT_VALUES
+		// For builds that run where a reference has four bytes (ARMv7): no explicit layout, so a value takes
+		// 16 bytes there and not 24. The integer is in the bits of the number, which costs a move between two
+		// kinds of registers at each use. Not for 32-bit x86: its x87 registers can change such bits.
 		public object Object;
 		public double Number;
 		public DataType Type;
 
+		public long Integer
+		{
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get { return System.BitConverter.DoubleToInt64Bits(Number); }
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			set { Number = System.BitConverter.Int64BitsToDouble(value); }
+		}
+#else
+		[System.Runtime.InteropServices.FieldOffset(0)] public object Object;
+		[System.Runtime.InteropServices.FieldOffset(8)] public double Number;
+		[System.Runtime.InteropServices.FieldOffset(8)] public long Integer;
+		[System.Runtime.InteropServices.FieldOffset(16)] public DataType Type;
+#endif
+
+		/// <summary>
+		/// The type of a number of the integer subtype, which only scripts of Lua 5.3 and later and
+		/// <see cref="DynValue.NewInteger"/> create. It is not a member of <see cref="DataType"/>: the public
+		/// type of an integer is Number (<see cref="TypeMask"/>). The value is in <see cref="Integer"/>, which
+		/// shares its bytes with <see cref="Number"/>; a test for DataType.Number therefore finds floats only.
+		/// </summary>
+		public const DataType IntegerType = (DataType)(16 | (int)DataType.Number);
+		public const int TypeMask = 15;
+
+#if ENABLE_IL2CPP
+		// Not fields: il2cpp asks in each method of a class with static fields whether the class is initialized. Those
+		// questions were 9% of the instructions of a script.
+		public static LuaValue Nil { get { return default(LuaValue); } }
+		public static LuaValue Void { get { return new LuaValue() { Type = DataType.Void }; } }
+		public static LuaValue True { get { return new LuaValue() { Type = DataType.Boolean, Number = 1 }; } }
+		public static LuaValue False { get { return new LuaValue() { Type = DataType.Boolean, Number = 0 }; } }
+#else
 		public static readonly LuaValue Nil = default(LuaValue);
 		public static readonly LuaValue Void = new LuaValue() { Type = DataType.Void };
 		public static readonly LuaValue True = new LuaValue() { Type = DataType.Boolean, Number = 1 };
 		public static readonly LuaValue False = new LuaValue() { Type = DataType.Boolean, Number = 0 };
+#endif
+
+		/// <summary>
+		/// Object = value, for every slot that a script writes to often. Unity's incremental garbage collector, which is
+		/// on by default, has to hear of each reference that is stored: il2cpp puts a call after the store that marks the
+		/// page with an atomic instruction (a write barrier). It does so for null too, and for each copy of a LuaValue,
+		/// also of a number. That took 40% of the time of a script. So look first: most stores put null where
+		/// null is, and a store of what is there already needs no mark. Other runtimes make cheaper barriers.
+		/// Copy a LuaValue into a slot with Set, not with an assignment; into a local variable an assignment is free.
+		/// <c>VmLoops/barriers.sh</c> counts what is left.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void StoreObject(object value)
+		{
+			if (WriteBarrier.IsFree || !ReferenceEquals(Object, value))
+				Object = value;
+		}
+
+		/// <summary>
+		/// This slot = value, as <see cref="StoreObject"/> says.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void Set(ref LuaValue value)
+		{
+#if ENABLE_IL2CPP
+			StoreObject(value.Object);
+			Number = value.Number;
+			Type = value.Type;
+#else
+			this = value;
+#endif
+		}
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void Set(LuaValue value)
+		{
+#if ENABLE_IL2CPP
+			Set(ref value);
+#else
+			this = value;
+#endif
+		}
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void SetNil()
+		{
+#if ENABLE_IL2CPP
+			StoreObject(null);
+			Number = 0;
+			Type = DataType.Nil;
+#else
+			this = Nil;
+#endif
+		}
 
 		/// <summary>
 		/// Makes this slot the value of a local whose variable is not declared yet or went out of scope: a nil
 		/// whose number is 1. Only the debugger and symbol lookup tell it from nil, to skip locals that are
-		/// not in scope. Every call and every block writes it, and a null object needs no GC write barrier.
+		/// not in scope. Every call and every block writes it.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void SetUndeclared()
 		{
-			Object = null;
+			if (WriteBarrier.IsFree || Object != null)
+				Object = null;
+
 			Number = 1;
 			Type = DataType.Nil;
 		}
@@ -54,8 +148,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public static LuaValue FromNumber(double number)
 		{
+#if ENABLE_IL2CPP
+			// il2cpp marks v.Object = null too. Mono makes a detour for default(LuaValue).
+			LuaValue v = default(LuaValue);
+#else
 			LuaValue v;
 			v.Object = null;
+#if !MOONSHARP_COMPACT_VALUES
+			v.Integer = 0; // the same eight bytes as Number: the compiler wants every field assigned
+#endif
+#endif
 			v.Number = number;
 			v.Type = DataType.Number;
 			return v;
@@ -63,14 +165,45 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Makes this slot a number. Storing field by field writes the slot once, without the copies that
-		/// assigning FromNumber costs on Mono, and storing null needs no GC write barrier.
+		/// assigning FromNumber costs on Mono.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void SetNumber(double number)
 		{
-			Object = null;
+			if (WriteBarrier.IsFree || Object != null)
+				Object = null;
+
 			Number = number;
 			Type = DataType.Number;
+		}
+
+		/// <summary>
+		/// Makes this slot an integer, as <see cref="SetNumber"/> does.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void SetInteger(long number)
+		{
+			if (WriteBarrier.IsFree || Object != null)
+				Object = null;
+
+			Integer = number;
+			Type = IntegerType;
+		}
+
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public static LuaValue FromInteger(long number)
+		{
+#if ENABLE_IL2CPP
+			LuaValue v = default(LuaValue);
+#else
+			LuaValue v;
+			v.Object = null;
+			v.Number = 0; // the same eight bytes as Integer: the compiler wants every field assigned
+			v.Type = IntegerType;
+#endif
+			v.Integer = number;
+			v.Type = IntegerType;
+			return v;
 		}
 
 		/// <summary>
@@ -79,7 +212,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void SetBoolean(bool value)
 		{
-			Object = null;
+			if (WriteBarrier.IsFree || Object != null)
+				Object = null;
+
 			Number = value ? 1 : 0;
 			Type = DataType.Boolean;
 		}
@@ -92,7 +227,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public static LuaValue FromObject(DataType type, object obj)
 		{
-			LuaValue v;
+			LuaValue v = default(LuaValue);
 			v.Object = obj;
 			v.Number = 0;
 			v.Type = type;
@@ -194,6 +329,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (Type == DataType.Number)
 				return Number;
 
+			if (Type == IntegerType)
+				return Integer;
+
 			if (Type == DataType.String)
 			{
 				double num;
@@ -215,6 +353,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (Type == DataType.Number)
 				return NumberFormatting.ToShortestString(Number);
 
+			if (Type == IntegerType)
+				return LuaInteger.ToString(Integer);
+
 			return null;
 		}
 
@@ -225,7 +366,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public static bool RawEquals(ref LuaValue a, ref LuaValue b)
 		{
 			if (a.Type != b.Type)
+			{
+				// An integer and a float are equal when they have the same value (Lua 5.3 and later).
+				if (a.Type == IntegerType)
+					return b.Type == DataType.Number && LuaInteger.Equals(a.Integer, b.Number);
+
+				if (b.Type == IntegerType)
+					return a.Type == DataType.Number && LuaInteger.Equals(b.Integer, a.Number);
+
 				return (a.Type == DataType.Nil && b.Type == DataType.Void) || (a.Type == DataType.Void && b.Type == DataType.Nil);
+			}
 
 			switch (a.Type)
 			{
@@ -235,6 +385,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case DataType.Boolean:
 				case DataType.Number:
 					return a.Number == b.Number;
+				case IntegerType:
+					return a.Integer == b.Integer;
 				case DataType.String:
 					return (string)a.Object == (string)b.Object;
 				case DataType.UserData:

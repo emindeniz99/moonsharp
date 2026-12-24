@@ -156,6 +156,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- The memory limit counts every new string once: not those that the script holds
+  already, and also those from `json.parse` and caught errors, which were free
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - A memory, time or instruction limit stops a long `load` while it is compiled. One
   script could take gigabytes under a limit of 64 MB
   ([docs/MIGRATING.md](docs/MIGRATING.md)).

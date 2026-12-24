@@ -70,7 +70,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertStopped("local s = ('x'):rep(1e5) local t = {} held = t for i = 1, 200 do t[i] = s end print(table.unpack(t))");
 			AssertStopped("local s = ('x'):rep(1e6) local t = {} held = t for i = 1, 1000 do t[i] = s:sub(i) end");
 			AssertStopped("local s = ('x'):rep(1e6) local t = {} held = t for i = 1, 1000 do t[i] = s:upper() end");
-			AssertStopped("local s = ('x'):rep(1e6) local t = {} held = t for i = 1, 1000 do t[i] = { s:find('((x+))') } end");
+			AssertStopped("local s = ('x'):rep(1e6) local t = {} held = t for i = 1, 1000 do t[i] = { s:find('(x(x+))') } end");
 		}
 
 		[Test]
@@ -107,6 +107,128 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("t = { ('x'):rep(5e5), ('y'):rep(5e5), ('z'):rep(5e5) }");
 			s.DoString("for i = 1, 100 do local a, b, c = table.unpack(t) end");
 			s.DoString("local function f(...) for i = 1, 100 do local a, b = select(2, ...) end end f(t[1], t[2], t[3])");
+		}
+
+		// An expression for every library function that gives a new string: i is the round, s has 20,000 characters.
+		static readonly Dictionary<string, string> StringMakers = new Dictionary<string, string>
+		{
+			{ "string.rep", "('x'):rep(20000)" },
+			{ "string.format", "('%s%d'):format(s, i)" },
+			{ "string.gsub", "(s:gsub('x', 'y', 1))" },
+			{ "string.find", "select(3, s:find('x(x+)'))" },
+			{ "string.match", "s:match('x(x+)')" },
+			{ "string.gmatch", "s:gmatch('x(x+)')()" },
+			{ "string.sub", "s:sub(2)" },
+			{ "string.char", "string.char(65, 66, 67, i % 200)" },
+			{ "string.reverse", "s:reverse()" },
+			{ "string.upper", "s:upper()" },
+			{ "string.lower", "upper:lower()" },
+			{ "string.dump", "string.dump(f)" },
+			{ "table.concat", "table.concat({ s, i })" },
+			{ "tostring", "tostring(i + 0.123456)" },
+			{ "os.date", "os.date('%c %c %c', i)" },
+			{ "json.parse", "json.parse(document)[1]" },
+			{ "json.serialize", "json.serialize({ s })" },
+			{ "int64.tostring", "int64.tostring(i)" },
+			{ "uint64.tostring", "uint64.tostring(i)" },
+			{ "dynamic.eval", "dynamic.eval(quoted)" },
+			{ "debug.traceback", "debug.traceback(s)" },
+			{ "debug.getinfo", "debug.getinfo(named).short_src" },
+			{ "load", "select(2, load('x = = ' .. s))" },
+			{ "loadsafe", "select(2, loadsafe('x = = ' .. s))" },
+			{ "loadstring", "select(2, loadstring('x = = ' .. s))" },
+			{ "error", "select(2, pcall(error, s, 2))" },
+			{ "pcall", "select(2, pcall(string.upper, s))" },
+			{ "xpcall", "select(2, xpcall(f, string.reverse, s))" },
+			{ "assert", "select(2, pcall(assert, false, s .. i))" },
+			{ "coroutine.wrap", "coroutine.wrap(string.upper)(s)" },
+			{ "coroutine.resume", "select(2, coroutine.resume(coroutine.create(string.upper), s))" },
+			// written in Lua or by the VM
+			{ "a concatenation", "s .. i" },
+			{ "a metamethod", "tostring(setmetatable({}, { __tostring = function() return s .. i end }))" },
+			{ "a message", "select(2, pcall(function() error(s) end))" },
+			{ "a message handler", "select(2, xpcall(function() error('x') end, function(m) return debug.traceback(s) end))" },
+			{ "a C# function", "host(s)" },
+		};
+
+		// The others give no string, one of a fixed set, one that they got, or an error's.
+		static readonly string[] NoStringMakers = (@"__require_clr_impl collectgarbage dofile getmetatable ipairs loadfile loadfilesafe next pack pairs print
+			rawequal rawget rawlen rawset require select setmetatable tonumber type unpack
+			coroutine.create coroutine.running coroutine.status coroutine.yield
+			debug.debug debug.getmetatable debug.getregistry debug.getupvalue debug.getuservalue debug.setmetatable debug.setupvalue debug.setuservalue
+			debug.upvalueid debug.upvaluejoin dynamic.prepare json.emptyarray json.isemptyarray json.isnull json.null
+			os.clock os.difftime os.execute os.exit os.getenv os.remove os.rename os.setlocale os.time os.tmpname
+			string.byte string.contains string.endsWith string.len string.startsWith string.unicode
+			table.insert table.maxn table.pack table.remove table.sort table.unpack").Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+
+		[Test]
+		public void MemoryLimit_EveryNewStringOfTheLibraryCounts()
+		{
+			foreach (KeyValuePair<string, string> maker in StringMakers)
+			{
+				Script s = new Script(CoreModules.Preset_Complete | CoreModules.Int64);
+				s.Globals["host"] = (Func<string, string>)(text => text.Substring(1));
+
+				// The table has its size already, so that only the strings are new.
+				s.DoString(@"
+					s = ('x'):rep(20000) upper = s:upper()
+					document, quoted = '[' .. string.char(34) .. s .. string.char(34) .. ']', string.char(34) .. s .. string.char(34) .. ' .. 1'
+					named = load('return 1', '@' .. s)
+					f = function(m) error(m, 0) end
+					t = {} for i = 1, 100000 do t[i] = true end");
+				DynValue loop = s.LoadString("return pcall(function() for i = 1, 100000 do t[i] = " + maker.Value + " end end)");
+				s.MemoryLimit = s.MeasureMemory() + MB;
+				DynValue r = s.Call(loop);
+
+				// A caught message is "not enough memory" when it does not fit, and the loop goes on.
+				if (r.Type == DataType.Tuple)
+					StringAssert.EndsWith("not enough memory", r.Tuple[1].String, maker.Key);
+				else
+					Assert.IsTrue(s.DoString("return t[100000] == 'not enough memory'").Boolean, maker.Key + " was not stopped");
+
+				Assert.Less(s.MeasureMemory(), s.MemoryLimit + s.MemoryLimit / 4, maker.Key);
+			}
+		}
+
+		[Test]
+		public void MemoryLimit_EveryLibraryFunctionIsSorted()
+		{
+			// Whoever adds a function says here whether it makes strings; one that does needs a loop above.
+			DynValue names = new Script(CoreModules.Preset_Complete | CoreModules.Int64).DoString(@"
+				local names = {}
+				for module, t in pairs(_G) do
+					if type(t) == 'function' then names[#names + 1] = module end
+					if type(t) == 'table' and module ~= '_G' and module ~= 'package' then
+						for name, f in pairs(t) do if type(f) == 'function' then names[#names + 1] = module .. '.' .. name end end
+					end
+				end
+				return table.concat(names, ' ')");
+
+			foreach (string name in names.String.Split(' '))
+			{
+				bool isNumeric = name.StartsWith("math.") || name.StartsWith("bit32.") || (name.Contains("int64.") && !name.EndsWith("tostring"));
+
+				// io reads files, which the test cannot rely on; its results go through the VM like those of a C# function.
+				Assert.IsTrue(isNumeric || name.StartsWith("io.") || StringMakers.ContainsKey(name) || Array.IndexOf(NoStringMakers, name) >= 0, name);
+			}
+		}
+
+		[Test]
+		public void MemoryLimit_AStringThatTheScriptHoldsCostsNothing()
+		{
+			// 2.4 of 4 MB are held: a second one would not fit, and no expression makes one.
+			foreach (string same in new[] {
+				"rawget(t, 1)", "select(2, next(t))", "table.unpack(t)", "select(1, s, 2)", "(function(...) return (select(2, ...)) end)(1, s)", "tostring(s)", "s:sub(1)", "s:sub(1, -1)", "string.sub(s, -1e9)",
+				"s:match('.*')", "s:match('x*')", "select(2, pcall(rawget, t, 1))", "assert(s)", "s .. ''", "'' .. s", "host(s)", "other()", "coroutine.wrap(function() return s end)()",
+				"select(2, pcall(error, s, 0))", "select(2, pcall(function() error(s, 0) end))", "table.remove({ s })", "getmetatable(setmetatable({}, { __metatable = s }))", "select(2, coroutine.resume(coroutine.create(error), s, 0))",
+			})
+			{
+				Script s = Limited();
+				s.Globals["host"] = (Func<string, string>)(text => text);
+				s.Globals["other"] = DynValue.NewCallback((c, a) => c.GetScript().Globals.Get("s"));
+				s.DoString("s = ('x'):rep(12e5) t = { s }");
+				Assert.AreEqual(1200000, s.DoString("local v for i = 1, 20 do v = " + same + " end return #v").Number, same);
+			}
 		}
 
 		[Test]

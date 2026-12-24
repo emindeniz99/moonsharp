@@ -3784,3 +3784,15 @@ while the interrupt handler runs inside another load".
 
 **Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
 instruction counts, and interrupt handlers that compile Lua code.
+
+## The memory limit counts a string once
+
+**Before:** under `Script.MemoryLimit` a string that a library or C# function returned counted as new, also one that the script held
+already: with 2.4 of 4 MB held in one string, `rawget`, `tostring(s)`, `s:sub(1)` or `s .. ''` raised "not enough memory". Some new
+strings did not count: those inside the tables of `json.parse`, the text of an error that `pcall` or `xpcall` caught, and the `short_src` of
+`debug.getinfo`. A script could keep any number of them.
+
+**After:** a string that the script can reach costs nothing, and every new one counts. When the text of a caught error does not fit, `pcall`
+and `xpcall` return "not enough memory" as the message. The name of a chunk counts with its text.
+
+**Affected:** scripts under a memory limit that handle long strings.

@@ -834,7 +834,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						instructionPtr = csi.ReturnAddress;
 
-						var cbargs = new DynValue[] { ex.ErrorValue };
+						var cbargs = new DynValue[] { m_Script.ChargeErrorValue(ex.ErrorValue) };
 
 						DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);
 
@@ -2049,7 +2049,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				LuaValue result = inContext ? ctx.TakeResult() : LuaValue.Nil;
 
 				if (m_Script.MemoryLimit != 0)
-					ChargeResult(inContext ? result : ret.ToLuaValue());
+					ChargeResult(callback, inContext ? result : ret.ToLuaValue(), argsCount);
 
 				// Several results, above the arguments (ReserveResults).
 				if (inContext && result.Object == m_ValueStack)
@@ -2147,13 +2147,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Counts the string or the list that a C# function returned (<see cref="Script.MemoryLimit"/>). The function
-		/// has counted the strings it wrote to the value stack (LibraryResults.Results).
+		/// Counts the string or the list that <paramref name="callback"/> returned (<see cref="Script.MemoryLimit"/>), while
+		/// its arguments are still the top <paramref name="argsCount"/> values. A library function has counted the strings
+		/// it wrote to the value stack (LibraryResults.Results).
 		/// </summary>
-		private void ChargeResult(LuaValue result)
+		private void ChargeResult(CallbackFunction callback, LuaValue result, int argsCount)
 		{
 			if (result.Type == DataType.String)
-				m_Script.Charge(MemoryMeter.StringBytes(((string)result.Object).Length));
+			{
+				if (callback.MovesValues || (argsCount > 0 && ReferenceEquals(result.Object, m_ValueStack.Peek(argsCount - 1).Object)))
+					return;
+
+				m_Script.ChargeString((string)result.Object);
+			}
 			else if (result.Object is ValueStack)
 				m_Script.Charge((long)MemoryMeter.ValueBytes * ValueStack.VarArgsCount(result.Number));
 			else if (result.Type == DataType.Tuple)
@@ -2162,8 +2168,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Script.Charge((long)MemoryMeter.TupleItemBytes * values.Length);
 
 				foreach (DynValue v in values)
-					if (v.Type == DataType.String)
-						m_Script.Charge(MemoryMeter.StringBytes(v.String.Length));
+					if (v.Type == DataType.String && !callback.MovesValues)
+						m_Script.ChargeString(v.String);
 			}
 		}
 
@@ -2353,7 +2359,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					result = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) ? ctx.TakeResult() : ret.ToLuaValue();
 
 					if (m_Script.MemoryLimit != 0)
-						ChargeResult(result);
+						ChargeResult(callback, result, argsCount - skip);
 				}
 			}
 			catch (ScriptRuntimeException ex)
@@ -2373,7 +2379,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ctx.PerformMessageDecorationBeforeUnwind(messageHandler, error);
 				LibraryWork(1000); // as FillDebugData counts an error
-				result = error.ErrorValue.ToLuaValue();
+				result = m_Script.ChargeErrorValue(error.ErrorValue).ToLuaValue();
 			}
 
 			int first = callee;
@@ -3311,7 +3317,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (rs != null && ls != null)
 			{
-				NewString(ls.Length + rs.Length);
+				// '' .. s is s itself.
+				if (m_Script.MemoryLimit != 0 && (ls.Length == 0 || rs.Length == 0))
+					StringWork(ls.Length + rs.Length);
+				else
+					NewString(ls.Length + rs.Length);
+
 				m_ValueStack.Push(LuaValue.FromString(CoreLib.StringLib.LongText.Concat(ls, rs)));
 				return instructionPtr;
 			}

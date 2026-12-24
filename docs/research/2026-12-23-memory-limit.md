@@ -33,7 +33,9 @@ runs, so the same script fails at the same place every time.
   and there is no second path.
 - Tables charge when they are made and when a part grows; the VM charges closures, coroutines, stacks and concatenated
   strings; the strings and lists that a C# function returns are charged in one place, where the VM takes the
-  result. A list that a Lua function returns is not charged: its values come from the stack or from such a result.
+  result. Since 2026-12-24 a string that does not fit is looked up in the walk below, and costs nothing when the
+  script can reach it; functions that only move values (`rawget`, `next`, `table.remove`) are not charged. Texts of caught errors
+  and strings that `json.parse` puts into tables are charged where they arise. A list that a Lua function returns is not charged: its values come from the stack or from such a result.
 - Functions that build a text larger than their arguments (`rep`, `gsub`, `format`, `concat`, `json.serialize`,
   `print`, a `load` reader) check the size of the buffer while it grows, so one call cannot pass the limit by far.
 - When a charge does not fit, `Script.CheckMemory` walks (`MemoryMeter`) from the globals, the registry, the type

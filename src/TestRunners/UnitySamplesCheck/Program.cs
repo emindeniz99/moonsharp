@@ -1,0 +1,249 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using MoonSharp.Samples;
+using UnityEditor;
+using UnityEngine;
+
+namespace MoonSharp.UnitySamplesCheck
+{
+	/// <summary>
+	/// Plays each sample of the Unity package as a user would: adds the component, presses Play, clicks, edits the
+	/// Lua file, and compares what the Console and the screen show.
+	/// </summary>
+	static class Program
+	{
+		static readonly StringWriter s_Console = new StringWriter();
+		static readonly TextWriter s_Out = Console.Out;
+		static int s_Checks, s_Failed;
+
+		static int Main()
+		{
+			// Decimal commas and the dotless i.
+			CultureInfo.DefaultThreadCurrentCulture = Thread.CurrentThread.CurrentCulture = new CultureInfo("tr-TR");
+			Console.SetOut(s_Console);
+
+			// A copy, since one test edits a file.
+			AssetDatabase.Samples = Directory.CreateTempSubdirectory("unity-samples").FullName;
+			foreach (string file in Directory.GetFiles(Source(), "*.*", SearchOption.AllDirectories))
+			{
+				string copy = Path.Combine(AssetDatabase.Samples, Path.GetRelativePath(Source(), file));
+				Directory.CreateDirectory(Path.GetDirectoryName(copy));
+				File.Copy(file, copy);
+			}
+
+			First();
+			Rules();
+			Players();
+
+			Directory.Delete(AssetDatabase.Samples, true);
+			Console.SetOut(s_Out);
+			Console.WriteLine((s_Failed == 0 ? "UNITY_SAMPLES_PASS: " : "UNITY_SAMPLES_FAIL: " + s_Failed + " of ") + s_Checks + " checks");
+			return s_Failed == 0 ? 0 : 1;
+		}
+
+		static string Source()
+		{
+			string root = AppContext.BaseDirectory;
+			while (!File.Exists(Path.Combine(root, "AGENTS.md")))
+				root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("run it inside the repository");
+			return Path.Combine(root, "src/Unity/Samples");
+		}
+
+		static void First()
+		{
+			var sample = Add<FirstScript>();
+			Send(sample, "Start");
+			Shown("first: start", "Hello from Lua\n");
+
+			Time.deltaTime = 0.5f;
+			for (int i = 0; i < 16; i++)
+				Send(sample, "Update");
+			Shown("first: two rounds", "Once around\nOnce around\n");
+			Check("first: turned", "720", sample.transform.Turned.ToString());
+
+			var update = (Action)Delegate.CreateDelegate(typeof(Action), sample, sample.GetType().GetMethod("Update", Any));
+			Time.deltaTime = 0.00001f;
+			for (int i = 0; i < 100; i++)
+				update();
+			long before = GC.GetAllocatedBytesForCurrentThread();
+			for (int i = 0; i < 1000; i++)
+				update();
+			Check("first: garbage of 1000 frames", "0", (GC.GetAllocatedBytesForCurrentThread() - before).ToString());
+
+			// A mistake in the file, and one that shows in Update: reported once.
+			sample = Add<FirstScript>();
+			sample.luaFile = new TextAsset("x = = 1") { name = "broken" };
+			Send(sample, "Start");
+			Send(sample, "Update");
+			Contains("first: syntax error", "error: broken.lua:(1,");
+			sample = Add<FirstScript>();
+			sample.luaFile = new TextAsset("function update()\n  local a = nothing.here\nend") { name = "broken" };
+			Send(sample, "Start");
+			Send(sample, "Update");
+			Send(sample, "Update");
+			Contains("first: error in update, once", "error: broken.lua:(2,");
+		}
+
+		static void Rules()
+		{
+			var sample = Add<GameRules>();
+			string file = AssetDatabase.GetAssetPath(sample.rules), code = File.ReadAllText(file);
+			Send(sample, "Start");
+			Send(sample, "Update");
+			Drawn("rules: start", sample, null, "Wave 1, 0 gold", "Slime: 10 HP");
+			Drawn("rules: hit", sample, "Hit", "Wave 1, 0 gold", "Slime: 10 HP");
+			Drawn("rules: hit twice", sample, "Hit", "Wave 1, 0 gold", "Slime: 2 HP");
+			Drawn("rules: next wave", sample, null, "Wave 2, 2 gold", "Knight: 30 HP");
+			Shown("rules: the event", "Slime is gone, 2 gold\n");
+
+			// A new number, while it plays. The enemy, the wave and the gold stay.
+			Edit(file, code.Replace("damage = 8", "damage = 33"));
+			Send(sample, "Update");
+			Drawn("rules: new weapon", sample, "Hit", "Wave 2, 2 gold", "Knight: 30 HP");
+			Drawn("rules: new weapon counts", sample, null, "Wave 3, 17 gold", "Slime: 10 HP");
+			Shown("rules: one handler, not two", "Knight is gone, 17 gold\n");
+
+			// A file that does not load leaves the old rules in place, and says where the mistake is.
+			Edit(file, code.Replace("local weapon = {", "local weapon = = {"));
+			Send(sample, "Update");
+			Send(sample, "Update");
+			Contains("rules: syntax error, once", "error: game-rules.lua:(8,");
+			Check("rules: the mistake is on the screen", "True", Draw(sample, null).Last().StartsWith("The rules have a mistake. game-rules.lua:(8,").ToString());
+			Drawn("rules: old rules go on", sample, "Hit", "Wave 3, 17 gold", "Slime: 10 HP", null);
+			Shown("rules: old rules went on", "Slime is gone, 19 gold\n");
+
+			Edit(file, code.Replace("function hit()", "function hit_()"));
+			Send(sample, "Update");
+			Contains("rules: a missing function", "error: game-rules.lua has no function hit");
+
+			// A mistake that shows when it runs ends the click, not the game.
+			Edit(file, code.Replace("weapon.damage", "weapons.damage"));
+			Send(sample, "Update");
+			Draw(sample, "Hit");
+			Contains("rules: error in a click", "error: game-rules.lua:(21,");
+			Drawn("rules: nothing changed", sample, null, "Wave 4, 19 gold", "Knight: 30 HP", null);
+
+			Edit(file, code);
+			Send(sample, "Update");
+			Drawn("rules: mended", sample, "Hit", "Wave 4, 19 gold", "Knight: 30 HP");
+			Drawn("rules: armor", sample, null, "Wave 4, 19 gold", "Knight: 25 HP");
+			Shown("rules: quiet", "");
+		}
+
+		static void Players()
+		{
+			var sample = Add<PlayerScripts>();
+			sample.milliseconds = 60000;
+			Send(sample, "Start");
+			Answer("players: the example", sample, null, "fib(4) = 3\nfib(8) = 21\nfib(12) = 144\nfib(16) = 987\nfib(20) = 6765\nFinished.");
+			Answer("players: instructions", sample, "Endless loop", "Stopped: it ran more than 5000000 instructions.");
+			sample.milliseconds = 1;
+			Answer("players: time", sample, "Endless loop", "Stopped: it ran longer than 1 ms.");
+			sample.milliseconds = 60000;
+			sample.instructions = int.MaxValue;
+			Answer("players: memory", sample, "Too much memory", "Error: script:(2,", "not enough memory");
+			sample.instructions = 5000000;
+			Answer("players: a mistake", sample, "Mistake", "one\nError: script:(2,", "(a nil value)");
+			Answer("players: no files", sample, "Files", "nil\tnil\tnil\tnil\nFinished.");
+			Type("players: limits hold in pcall", sample, "while true do pcall(function() while true do end end) end", "Stopped: it ran more than");
+			Type("players: endless output", sample, "for i = 1, 1000 do print(('x'):rep(1000)) end", "xxx", "x...\nFinished.");
+			Type("players: a long error", sample, "error(('x'):rep(100000))", "Error: ", "xxx...");
+			Type("players: nothing stays", sample, "string.rep = nil shared = 1", "Finished.");
+			Type("players: a new script for each run", sample, "print(string.rep ~= nil, shared)", "true\tnil\nFinished.");
+
+			// Compiled code as text, which DoString takes.
+			var script = new Interpreter.Script();
+			var dump = new MemoryStream();
+			script.Dump(script.LoadString("print('compiled')"), dump);
+			Type("players: no compiled scripts", sample, "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray()), "Only source code, please.");
+			Shown("players: the console", "");
+		}
+
+		const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic;
+
+		static T Add<T>() where T : MonoBehaviour, new()
+		{
+			T sample = new GameObject().AddComponent<T>();
+			Send(sample, "Reset");
+			return sample;
+		}
+
+		static void Send(MonoBehaviour sample, string message)
+		{
+			sample.GetType().GetMethod(message, Any).Invoke(sample, null);
+		}
+
+		static void Edit(string file, string code)
+		{
+			DateTime later = File.GetLastWriteTimeUtc(file).AddSeconds(2);
+			File.WriteAllText(file, code);
+			File.SetLastWriteTimeUtc(file, later);
+		}
+
+		// The labels of one OnGUI. A button that it presses acts at the end of it, so the next one shows the result.
+		static string[] Draw(MonoBehaviour sample, string pressed)
+		{
+			GUILayout.PressedButton = pressed;
+			GUILayout.Drawn.Clear();
+			Send(sample, "OnGUI");
+			GUILayout.PressedButton = null;
+			return GUILayout.Drawn.ToArray();
+		}
+
+		// null: any one text.
+		static void Drawn(string what, MonoBehaviour sample, string pressed, params string[] expected)
+		{
+			string[] drawn = Draw(sample, pressed);
+			for (int i = 0; i < Math.Min(drawn.Length, expected.Length); i++)
+				expected[i] = expected[i] ?? drawn[i];
+			Check(what, string.Join("\n", expected), string.Join("\n", drawn));
+		}
+
+		static void Type(string what, PlayerScripts sample, string code, params string[] parts)
+		{
+			GUILayout.Typed = code;
+			Answer(what, sample, null, parts);
+			GUILayout.Typed = null;
+		}
+
+		// Run, after a click on an example: the answer starts with the first part and holds the others.
+		static void Answer(string what, PlayerScripts sample, string example, params string[] parts)
+		{
+			if (example != null)
+				Draw(sample, example);
+			Draw(sample, "Run");
+			string answer = Draw(sample, null).Last().Replace("\r\n", "\n");
+			Check(what + ": length", "True", (answer.Length < 3000).ToString());
+			Check(what, parts[0], parts.Length == 1 && !parts[0].EndsWith("than") ? answer : answer.Substring(0, Math.Min(answer.Length, parts[0].Length)));
+			foreach (string part in parts.Skip(1))
+				Check(what + ": " + part, part, answer.Contains(part) ? part : answer);
+		}
+
+		static void Shown(string what, string expected)
+		{
+			Check(what, expected, s_Console.ToString().Replace("\r\n", "\n"));
+			s_Console.GetStringBuilder().Clear();
+		}
+
+		// One message in the Console, with this text at its start.
+		static void Contains(string what, string expected)
+		{
+			string text = s_Console.ToString().TrimEnd();
+			Check(what, expected, text.Contains('\n') ? text : text.Substring(0, Math.Min(text.Length, expected.Length)));
+			s_Console.GetStringBuilder().Clear();
+		}
+
+		static void Check(string what, string expected, string actual)
+		{
+			s_Checks++;
+			if (expected == actual)
+				return;
+			s_Failed++;
+			s_Out.WriteLine("WRONG " + what + ": expected\n  " + expected + "\ngot\n  " + actual);
+		}
+	}
+}

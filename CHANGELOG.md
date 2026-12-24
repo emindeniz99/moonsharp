@@ -30,6 +30,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
   importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
   editor yet, only against a stub of Unity's API.
+- Three samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
+  change while the game plays, and scripts from players with limits ([src/Unity/Samples](src/Unity/Samples)). Not run in
+  a Unity editor yet.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)

@@ -339,5 +339,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_ClosingAfterARefusedResume()
+		{
+			Check(new string[]
+			{
+				@"local co = coroutine.create(function() return 1 end) coroutine.resume(co) coroutine.resume(co) return coroutine.close(co)",
+				@"true",
+				@"local co = coroutine.create(function() error(""x"", 0) end) coroutine.resume(co) coroutine.resume(co) local a, b = coroutine.close(co) coroutine.resume(co) return a, b, coroutine.close(co)",
+				@"false x true",
+				@"local co co = coroutine.wrap(function() return 1 end) co() local ok = pcall(co) local co2 = coroutine.create(function() coroutine.yield() end) coroutine.resume(co2) coroutine.close(co2) coroutine.resume(co2) return ok, coroutine.close(co2)",
+				@"false true",
+			});
+		}
+
 	}
 }

@@ -4542,3 +4542,9 @@ index that does not exist is an error (nil in Lua 5.5 mode), and `getupvalue` an
 
 **Affected:** scripts and hosts (`Closure.GetUpvalue`, `SetUpvalue`, `GetUpvalueName`) that skip upvalue 1 or read `_ENV` there: look for the
 name. A chunk from `load` still has `_ENV` as upvalue 1.
+
+## `os.date` reaches the first and the last day that .NET has
+
+**Before:** a time in the first day of year 1 or the last of year 9999 gave nil, and years below 1000 had zeros in front ("0001").
+
+**After:** both days work, unless the time zone leads out of them, and `%Y`, `%F`, `%G` and `%c` write the year as C does ("1").

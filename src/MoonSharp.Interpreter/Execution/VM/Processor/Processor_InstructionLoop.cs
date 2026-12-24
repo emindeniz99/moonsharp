@@ -3206,6 +3206,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.DivF:
 				case OpCode.ModF:
 				case OpCode.PowF:
+				case OpCode.JLtI:
+				case OpCode.JLeI:
+				case OpCode.JEqI:
+				case OpCode.AddI:
+				case OpCode.SubI:
+				case OpCode.MulI:
+				case OpCode.DivI:
+				case OpCode.ModI:
+				case OpCode.PowI:
 					return user.NumVal3 >> InstructionFusion.PopShift > 0;
 				case OpCode.TestF:
 				case OpCode.GetFieldF:

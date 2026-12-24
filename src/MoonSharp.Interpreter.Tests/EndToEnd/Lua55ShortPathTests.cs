@@ -237,5 +237,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				+ "float:0.25,float:1.5,float:-1234.5,float:999999999.999999,float:50.0,float:3.0,float:-0.5,float:0.0001,float:123456.789,float:0.000125,float:1000000000.5 "
 				+ "v2.75,v-0.125,v1e+15,v9007199254740992.0,v0.33333333333333331,v0.30000000000000004,v1e-05", got);
 		}
+
+		// The first of several results of a call is the operand of a fused integer instruction; the others go.
+		[Test]
+		public void Lua55_SeveralResultsIntoAFusedInstruction()
+		{
+			string code = @"
+				local function two(a) return a, 'x' end
+				local function none() end
+				local out = {}
+				local function put(...) local t = {...} for i = 1, #t do t[i] = tostring(t[i]) end out[#out + 1] = table.concat(t, ',') end
+				local k = 3
+				put(two(4) + 1, two(4) - k, two(4) * 2, two(7) // 2, two(7) % 4, two(2) ^ 3, two(7) / 2)
+				put(math.type(two(4) + 1), math.type(two(4.5) + 1), math.type(two(4) + 1.5))
+				put(two(4) < 5, two(5) <= k, two(3) == k, two(3) ~= 3)
+				local n = 0
+				for i = 1, 10 do local x = two(i) + 1 if two(x) < 6 then n = n + 1 end end
+				put(n)
+				put(pcall(function() return none() + 1 end))
+				put(pcall(function() return two('a') < 1 end))
+				put(select('#', two(1) + 1))
+				return table.concat(out, ' ')";
+
+			Assert.AreEqual("5,1,8,3,3,8.0,3.5 integer,float,float true,false,true,false 4"
+				+ " false,chunk_1:(13,25-42): attempt to perform arithmetic on a nil value"
+				+ " false,chunk_1:(14,25-44): attempt to compare string with number 1",
+				new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code).String);
+		}
 	}
 }

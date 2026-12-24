@@ -437,14 +437,14 @@ body +
 
 			switch (t.EnumUnderlyingType.SpecialType)
 			{
-				case SpecialType.System_Int32: min = "-2147483648.0"; max = "2147483647.0"; convert = "ToInt32"; break;
-				case SpecialType.System_UInt32: min = "0.0"; max = "4294967295.0"; convert = "ToUInt32"; break;
-				case SpecialType.System_Int16: min = "-32768.0"; max = "32767.0"; convert = "ToInt16"; break;
-				case SpecialType.System_UInt16: min = "0.0"; max = "65535.0"; convert = "ToUInt16"; break;
-				case SpecialType.System_SByte: min = "-128.0"; max = "127.0"; convert = "ToSByte"; break;
-				case SpecialType.System_Byte: min = "0.0"; max = "255.0"; convert = "ToByte"; break;
-				case SpecialType.System_Int64: min = "-9223372036854775808.0"; max = null; extra = "d < 9223372036854775808.0"; convert = "ToInt64"; break;
-				default: min = "0.0"; max = null; extra = "d < 18446744073709551616.0"; convert = "ToUInt64"; break;
+				case SpecialType.System_Int32: min = "-2147483648.0"; max = "2147483647.0"; convert = "global::System.Convert.ToInt32(d)"; break;
+				case SpecialType.System_UInt32: min = "0.0"; max = "4294967295.0"; convert = "global::System.Convert.ToUInt32(d)"; break;
+				case SpecialType.System_Int16: min = "-32768.0"; max = "32767.0"; convert = "global::System.Convert.ToInt16(d)"; break;
+				case SpecialType.System_UInt16: min = "0.0"; max = "65535.0"; convert = "global::System.Convert.ToUInt16(d)"; break;
+				case SpecialType.System_SByte: min = "-128.0"; max = "127.0"; convert = "global::System.Convert.ToSByte(d)"; break;
+				case SpecialType.System_Byte: min = "0.0"; max = "255.0"; convert = "global::System.Convert.ToByte(d)"; break;
+				case SpecialType.System_Int64: min = "-9223372036854775808.0"; max = null; extra = "d < 9223372036854775808.0"; convert = WholeToInt64; break;
+				default: min = "0.0"; max = null; extra = "d < 18446744073709551616.0"; convert = WholeToUInt64; break;
 			}
 
 			string tests = "d >= " + min + (max != null ? " && d <= " + max : "") + (extra != null ? " && " + extra : "");
@@ -462,7 +462,7 @@ body +
 "			{\n" +
 "				double d = " + number + ";\n" +
 "				if (" + tests + ")\n" +
-"					return (" + type + ")global::System.Convert." + convert + "(d);\n" +
+"					return (" + type + ")" + convert + ";\n" +
 "			}\n" +
 (argument ? "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData)\n				return ToUserDataValue<" + type + ">(args, i);\n" : "") +
 "			return (" + type + ")" + value + ".ToObject(typeof(" + type + "));\n" +

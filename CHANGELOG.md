@@ -360,6 +360,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - An array with two or more dimensions that reaches a script (a field, a return value,
   `DynValue.FromObject`) is a script error that `pcall` catches, "cannot convert clr type
   System.Int32[,]". It threw `ArgumentException` into the host.
+- An `xpcall` message handler written in Lua runs for a "stack overflow" error. Both stacks were
+  full, the handler had no room, and the script got "error in error handling".
 
 ### Removed
 

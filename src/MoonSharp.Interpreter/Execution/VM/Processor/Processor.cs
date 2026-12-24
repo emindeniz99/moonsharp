@@ -15,6 +15,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Slots are 24-byte structs (values) and frames are structs too, so the initial arrays stay small:
 		// 64 values and 8 frames are 1.5 KB and about 0.6 KB, as much as 256 and 64 references were.
 		const int STACK_SIZE = 131072;
+		// What a message handler (xpcall) may use past STACK_SIZE while it handles a stack overflow.
+		const int HANDLER_VALUE_RESERVE = 256;
+		const int HANDLER_FRAME_RESERVE = 64;
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 

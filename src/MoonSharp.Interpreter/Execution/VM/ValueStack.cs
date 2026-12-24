@@ -12,12 +12,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		internal LuaValue[] Items;
 		internal int Count;
-		readonly int m_MaxCapacity;
+		int m_MaxCapacity;
 
 		public ValueStack(int initialCapacity, int maxCapacity)
 		{
 			Items = new LuaValue[initialCapacity];
 			m_MaxCapacity = maxCapacity;
+		}
+
+		/// <summary>
+		/// The number of slots past which a push is a "stack overflow". A message handler runs with a higher
+		/// one; lowering it again gives back the slots it grew into, so that the next overflow is found.
+		/// </summary>
+		public int Limit
+		{
+			get { return m_MaxCapacity; }
+			set
+			{
+				m_MaxCapacity = value;
+
+				if (Items.Length > value && Count <= value)
+					Array.Resize(ref Items, value);
+			}
 		}
 
 		public ref LuaValue this[int index]

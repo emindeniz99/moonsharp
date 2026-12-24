@@ -11,6 +11,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 	internal sealed class BasicLibrary55
 	{
 		bool m_WarningsOn;
+		bool m_Stopped;
 		string m_CollectorMode = "generational";
 
 		public static void Install(Table globals)
@@ -123,12 +124,14 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					return executionContext.Result(GC.GetTotalMemory(false) / 1024.0);
 				case "stop":
 				case "restart":
+					// The collector of .NET runs on; isrunning tells what the script asked for.
+					m_Stopped = option == "stop";
 					return executionContext.Result(0L);
 				case "step":
 					Library55.Optional(args, 1, "collectgarbage", 0);
 					return DynValue.True;
 				case "isrunning":
-					return DynValue.True;
+					return m_Stopped ? DynValue.False : DynValue.True;
 				case "incremental":
 				case "generational":
 					string previous = m_CollectorMode;

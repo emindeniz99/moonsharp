@@ -886,6 +886,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"error: bad argument #2 to 'sort' (function expected, got number)",
 				@"return math.frexp(""-0"")",
 				@"0.0 0",
+				@"local t = setmetatable({""a"", ""b""}, {__ipairs = function() error(""asked"") end, __index = function(_, i) if i == 3 then return ""c"" end end}) local s = """" for i, v in ipairs(t) do s = s .. i .. v end return s",
+				@"1a2b3c",
+				@"local r = {collectgarbage(""isrunning"")} collectgarbage(""stop"") r[2] = collectgarbage(""isrunning"") collectgarbage(""collect"") r[3] = collectgarbage(""isrunning"") collectgarbage(""restart"") r[4] = collectgarbage(""isrunning"") return table.unpack(r)",
+				@"true false false true",
 			});
 		}
 

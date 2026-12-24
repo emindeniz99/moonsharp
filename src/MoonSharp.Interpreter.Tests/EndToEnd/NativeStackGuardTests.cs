@@ -89,7 +89,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string chunk in chunks)
 			{
-				Script s = new Script(CoreModules.Preset_Complete);
+				// Lua 5.5 has no __ipairs.
+				Script s = chunk.Contains("__ipairs") ? new Script(CoreModules.Preset_Complete, LuaVersion.Lua52) : new Script(CoreModules.Preset_Complete);
 				DynValue r = s.DoString("return pcall(function() " + chunk + " end)");
 				Assert.IsFalse(r.Tuple[0].Boolean, chunk);
 				StringAssert.EndsWith("C stack overflow", r.Tuple[1].String, chunk);

@@ -70,7 +70,7 @@ as many instructions as it has `..`.
   `REGISTER_VM=0` 2,501 of 2,503: two new budgets that only register code keeps, which are now set for stack code or skipped there and pass.
 - Corpus 454 of 454 from source, under `tr_TR`, from bytecode and with `REGISTER_VM=0`. HostCheck, ApiCheck, BinaryCompatCheck, the compile with Roslyn 3.8 and
   Il2cppInstructions pass.
-- Against real Lua 5.2.4 and 5.5.1: 480,000 random pattern calls in the two versions (`programs/patterns.py`, seeds 1 to 4, 21 to 24 and 101 to 108), 0 differ. `against-lua.sh 7`: 3,000
+- Against real Lua 5.2.4 and 5.5.1: 480,000 random pattern calls in the two versions (`programs/patterns.py`, seeds 1 to 4, 11, 12, 21 to 24 and 101 to 108; the last 240,000 on the final code), 0 differ. `against-lua.sh 7`: 3,000
   programs, 0 differ. `quick.sh` with Lua 5.2.4 and `limits.sh 7` in both versions: no findings.
 - Against the base build: 60,000 random library calls in each version, written as direct calls: the same output but for the clock and one address.
 - Not run: IL2CPP, `barriers.sh` (it needs Unity's files), ARM64, a phone, the Java tests, the browser builds.

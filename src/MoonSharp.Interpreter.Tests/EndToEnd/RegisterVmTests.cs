@@ -629,6 +629,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// Between two instructions the script can yield, and its memory can be measured, which drops the locals that have no value
 		// yet and all that is above the count of the value stack. (Research/RegisterVm/yields.sh does it with random programs.)
+		// Each block that has ended was looked for among the variables that closures hold, in all of the calls: one measurement
+		// took 1.4 s with 13,000 calls, and no time limit could stop it.
+		[Test]
+		public void RegisterVm_AMeasurementOfADeepRecursionIsFast()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = true;
+			long best = long.MaxValue;
+			s.Globals["measure"] = (Action)(() =>
+			{
+				for (int k = 0; k < 3; k++)
+				{
+					var watch = System.Diagnostics.Stopwatch.StartNew();
+					s.MeasureMemory();
+					best = Math.Min(best, watch.ElapsedMilliseconds);
+				}
+			});
+			Assert.AreEqual(15000, s.DoString(@"
+				local keep
+				local function f(n)
+					do local ended = n keep = function() return ended end end
+					local held = n
+					local g = function() return held end
+					if n == 0 then measure() return 0 end
+					return f(n - 1) + g() - n + 1
+				end
+				return f(15000)").Number);
+			Assert.Less(best, 100);
+		}
+
 		[Test]
 		public void RegisterVm_AYieldAndAMeasurementAtEveryInstruction()
 		{

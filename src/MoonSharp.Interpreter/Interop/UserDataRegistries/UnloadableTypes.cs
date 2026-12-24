@@ -51,7 +51,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				s_Seen.Add(assembly, s_Seen);
 			}
 
-			if (!(bool)s_IsCollectible.GetValue(assembly, null))
+			if (!IsCollectible(assembly))
 				return;
 
 			object context = s_GetLoadContext.Invoke(null, new object[] { assembly });
@@ -60,6 +60,11 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			// Action<AssemblyLoadContext> from a method that takes an object.
 			unloading.AddEventHandler(context, Delegate.CreateDelegate(unloading.EventHandlerType,
 				typeof(UnloadableTypes).GetMethod("ForgetContext", BindingFlags.NonPublic | BindingFlags.Static)));
+		}
+
+		internal static bool IsCollectible(Assembly assembly)
+		{
+			return s_GetLoadContext != null && (bool)s_IsCollectible.GetValue(assembly, null);
 		}
 
 		static void ForgetContext(object context)
@@ -79,6 +84,9 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 				return ReferenceEquals(s_GetLoadContext.Invoke(null, new object[] { type.Assembly }), context);
 			};
+
+			if (unloading(typeof(CoreLib.IO.FileUserData)))
+				CoreLib.IO.FileUserData.CloseAll();
 
 			TypeDescriptorRegistry.Forget(unloading);
 			ExtensionMethodsRegistry.Forget(unloading);

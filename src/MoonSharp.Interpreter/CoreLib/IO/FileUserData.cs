@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using MoonSharp.Interpreter.Interop.UserDataRegistries;
 
 namespace MoonSharp.Interpreter.CoreLib.IO
 {
@@ -22,12 +23,19 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 		static FileUserData()
 		{
-			// As C's exit does for the files that a program did not close.
-			AppDomain.CurrentDomain.ProcessExit += (o, e) =>
-			{
-				foreach (KeyValuePair<Stream, OpenFile> open in OpenFiles())
-					CloseForgotten(open.Key);
-			};
+			// As C's exit does for the files that a program did not close. Unity 7 reloads code by unloading its
+			// AssemblyLoadContext, which a handler of ProcessExit would keep; UnloadableTypes calls CloseAll when
+			// such a context unloads, and .NET unloads it at the end of the process too.
+			if (UnloadableTypes.IsCollectible(typeof(FileUserData).Assembly))
+				UnloadableTypes.Watch(typeof(FileUserData));
+			else
+				AppDomain.CurrentDomain.ProcessExit += (o, e) => CloseAll();
+		}
+
+		internal static void CloseAll()
+		{
+			foreach (KeyValuePair<Stream, OpenFile> open in OpenFiles())
+				CloseForgotten(open.Key);
 		}
 
 		static KeyValuePair<Stream, OpenFile>[] OpenFiles()

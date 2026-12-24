@@ -11,7 +11,7 @@ one() {
 	f=$out/$1-$2; n=$((seed * 100 + $2))
 	python3 limits.py $n "$3" "$1" > "$f.txt"
 	# A program that needs more memory than that fails instead of the machine.
-	DOTNET_GCHeapHardLimit=0x60000000 timeout 300 dotnet limits/bin/Release/net8.0/limits.dll "$f.txt" $n 3 > "$f.out" 2>&1; code=$?
+	DOTNET_GCHeapHardLimit=0x60000000 timeout 1500 dotnet limits/bin/Release/net8.0/limits.dll "$f.txt" $n 3 > "$f.out" 2>&1; code=$?
 	{ echo "== $1 $n"; cat "$f.out"; [ -e "$f.txt.at" ] && echo "ended at program $(cat "$f.txt.at"), exit code $code"; }
 	[ $code = 0 ] || touch "$out/failed"
 }

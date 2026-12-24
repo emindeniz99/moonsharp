@@ -3447,3 +3447,15 @@ answers `false, "attempt to call a nil value"`, and the message handler of `xpca
 got a `ScriptRuntimeException`.
 
 **Affected:** hosts whose callbacks return tail calls to values that scripts supply.
+
+## `ToString()` of a script error says where in the Lua code
+
+`InterpreterException.ToString()` (script, syntax and internal errors) prints `DecoratedMessage` where
+`Exception.ToString()` prints the message: `MoonSharp.Interpreter.ScriptRuntimeException: game:(2,0-10): attempt to
+index local 'x' (a nil value)`, then the C# stack trace as before. `Message` and `DecoratedMessage` are unchanged.
+
+**Before,** the text had the message without the position, so a log made from the exception object did not say which
+script or line had failed.
+
+**Affected:** code that parses the text of `ToString()`. Code that reads `Message` or `DecoratedMessage` sees no
+change.

@@ -95,6 +95,26 @@ namespace MoonSharp.Interpreter
 			get { return ErrorObject != null ? DecoratedMessage : base.Message; }
 		}
 
+		/// <summary>
+		/// The text of <see cref="Exception.ToString"/> with <see cref="DecoratedMessage"/> in the place of the
+		/// message, so that a log shows where in the Lua code the error was raised.
+		/// </summary>
+		public override string ToString()
+		{
+			string text = base.ToString();
+			string decorated = DecoratedMessage, message = Message;
+
+			if (decorated == null || decorated == message)
+				return text;
+
+			string start = GetType().ToString() + ": ";
+
+			if (message != null && text.StartsWith(start + message, StringComparison.Ordinal))
+				return start + decorated + text.Substring(start.Length + message.Length);
+
+			return start + decorated + Environment.NewLine + text;
+		}
+
 		internal void SetErrorValue(DynValue value)
 		{
 			ErrorObject = value.Type == DataType.String ? null : value;

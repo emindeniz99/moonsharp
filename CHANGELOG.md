@@ -350,6 +350,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   value that cannot be called. It passed them, to an outer `pcall` or to the host.
 - A `Script` runs its next call after code from a damaged binary chunk failed. Such code can move
   the stack below or past its array, and every later call failed with `IndexOutOfRangeException`.
+- `ToString()` of a script error has the Lua position (`DecoratedMessage`) in the place of the
+  message, so `Debug.LogError(ex)` and other logs say where in the script it was raised.
 
 ### Removed
 

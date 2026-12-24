@@ -1132,5 +1132,49 @@ coroutine true yafter".Replace("\r", ""), res.String);
 			Assert.AreEqual("plain", script.DoString("return select(2, pcall(describe, {}))").String);
 			Assert.AreEqual(7.0, script.DoString("return select(2, pcall(tailto, setmetatable({}, { __call = function() return 7 end })))").Number);
 		}
+
+		[Test]
+		public void Exception_ToStringSaysWhereInTheLuaCode()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Globals["fail"] = (Action)(() => { throw new ScriptRuntimeException("from C#"); });
+
+			foreach (string code in new[] { "local x = nil\nreturn x.y", "local t = {}\n\nerror('custom')", "error({ code = 1 })", "fail()", "return 1 +" })
+			{
+				InterpreterException ex = null;
+
+				try
+				{
+					script.DoString(code, null, "game");
+				}
+				catch (InterpreterException e)
+				{
+					ex = e;
+				}
+
+				Assert.IsNotNull(ex, code);
+				Assert.IsNotNull(ex.DecoratedMessage, code);
+
+				string text = ex.ToString();
+				StringAssert.StartsWith(ex.GetType().FullName + ": " + ex.DecoratedMessage, text, code);
+
+				// The rest is what every exception prints: the stack trace of the C# side.
+				if (ex.StackTrace != null)
+					StringAssert.Contains(ex.StackTrace, text, code);
+			}
+
+			try
+			{
+				script.DoString("local x = nil\nreturn x.y", null, "game");
+			}
+			catch (ScriptRuntimeException e)
+			{
+				Assert.AreEqual("attempt to index local 'x' (a nil value)", e.Message);
+				StringAssert.Contains("game:(2,", e.ToString());
+			}
+
+			// Not raised by a script: nothing to add.
+			StringAssert.StartsWith("MoonSharp.Interpreter.ScriptRuntimeException: plain", new ScriptRuntimeException("plain").ToString());
+		}
 	}
 }

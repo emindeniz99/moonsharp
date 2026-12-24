@@ -33,6 +33,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 						if (lcontext.Lexer.Current.Type == TokenType.SemiColon)
 							lcontext.Lexer.Next();
 
+						lcontext.LeaveSyntaxLevel();
 						return;
 					}
 

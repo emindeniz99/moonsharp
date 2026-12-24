@@ -2,6 +2,7 @@
 using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution.VM;
+using MoonSharp.Interpreter.Interop.Converters;
 using MoonSharp.Interpreter.Interop.LuaStateInterop;
 
 namespace MoonSharp.Interpreter
@@ -142,6 +143,69 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Several results of the running callback, as <c>return context.Return(x, y, z);</c>: a script reads them with
+		/// <c>local x, y, z = f()</c>. As <see cref="Return(double)"/>, they need no garbage when the VM called the
+		/// callback; otherwise they are a tuple. Each is converted as <see cref="DynValue.FromObject"/> does.
+		/// </summary>
+		public DynValue Return<T1, T2>(T1 result1, T2 result2)
+		{
+			Script script = GetScript();
+			return ReturnSeveral(2, ClrToScript<T1>.ConvertResult(script, result1), ClrToScript<T2>.ConvertResult(script, result2), LuaValue.Nil, LuaValue.Nil, LuaValue.Nil);
+		}
+
+		/// <inheritdoc cref="Return{T1, T2}(T1, T2)"/>
+		public DynValue Return<T1, T2, T3>(T1 result1, T2 result2, T3 result3)
+		{
+			Script script = GetScript();
+			return ReturnSeveral(3, ClrToScript<T1>.ConvertResult(script, result1), ClrToScript<T2>.ConvertResult(script, result2), ClrToScript<T3>.ConvertResult(script, result3), LuaValue.Nil, LuaValue.Nil);
+		}
+
+		/// <inheritdoc cref="Return{T1, T2}(T1, T2)"/>
+		public DynValue Return<T1, T2, T3, T4>(T1 result1, T2 result2, T3 result3, T4 result4)
+		{
+			Script script = GetScript();
+			return ReturnSeveral(4, ClrToScript<T1>.ConvertResult(script, result1), ClrToScript<T2>.ConvertResult(script, result2), ClrToScript<T3>.ConvertResult(script, result3), ClrToScript<T4>.ConvertResult(script, result4), LuaValue.Nil);
+		}
+
+		/// <inheritdoc cref="Return{T1, T2}(T1, T2)"/>
+		public DynValue Return<T1, T2, T3, T4, T5>(T1 result1, T2 result2, T3 result3, T4 result4, T5 result5)
+		{
+			Script script = GetScript();
+			return ReturnSeveral(5, ClrToScript<T1>.ConvertResult(script, result1), ClrToScript<T2>.ConvertResult(script, result2), ClrToScript<T3>.ConvertResult(script, result3), ClrToScript<T4>.ConvertResult(script, result4), ClrToScript<T5>.ConvertResult(script, result5));
+		}
+
+		private DynValue ReturnSeveral(int count, LuaValue a, LuaValue b, LuaValue c, LuaValue d, LuaValue e)
+		{
+			// The context of a member that the VM reads without a call has no callback, and no place for several results.
+			// A DynValue can be a tuple itself.
+			if (!LentByProcessor || m_Callback == null || !a.IsSingle || !b.IsSingle || !c.IsSingle || !d.IsSingle || !e.IsSingle)
+			{
+				var tuple = new DynValue[count];
+				tuple[0] = CompiledAccess.NewDynValue(a);
+				tuple[1] = CompiledAccess.NewDynValue(b);
+				if (count > 2) tuple[2] = CompiledAccess.NewDynValue(c);
+				if (count > 3) tuple[3] = CompiledAccess.NewDynValue(d);
+				if (count > 4) tuple[4] = CompiledAccess.NewDynValue(e);
+				return DynValue.NewTuple(tuple);
+			}
+
+			ChargeResult(ref a);
+			ChargeResult(ref b);
+			ChargeResult(ref c);
+			ChargeResult(ref d);
+			ChargeResult(ref e);
+
+			int first;
+			LuaValue[] results = ReserveResults(count, out first);
+			results[first] = a;
+			results[first + 1] = b;
+			if (count > 2) results[first + 2] = c;
+			if (count > 3) results[first + 3] = d;
+			if (count > 4) results[first + 4] = e;
+			return ResultInContext;
+		}
+
+		/// <summary>
 		/// <see cref="Return(double)"/> for any VM value.
 		/// </summary>
 		internal DynValue Return(LuaValue value)
@@ -154,15 +218,20 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Counts a string that a library function made as one of several results (<see cref="Script.MemoryLimit"/>),
+		/// Counts a string or an object that a function made as one of several results (<see cref="Script.MemoryLimit"/>),
 		/// before the function reserves their slots: a measurement would count it on the value stack again.
 		/// </summary>
 		internal void ChargeResult(ref LuaValue value)
 		{
 			Script script = m_Processor.GetScript();
 
-			if (script.MemoryLimit != 0 && value.Type == DataType.String && !m_Callback.MovesValues)
+			if (script.MemoryLimit == 0 || m_Callback.MovesValues)
+				return;
+
+			if (value.Type == DataType.String)
 				script.ChargeString((string)value.Object);
+			else if (value.Type == DataType.ClrFunction || value.Type == DataType.UserData)
+				script.Charge(MemoryMeter.ObjectBytes(value.Type, value.Object));
 		}
 
 		/// <summary>
@@ -329,7 +398,7 @@ namespace MoonSharp.Interpreter
 		internal LuaValue CallFunction(Closure function, int argCount, LuaValue a1, LuaValue a2 = default(LuaValue),
 			LuaValue a3 = default(LuaValue), LuaValue a4 = default(LuaValue))
 		{
-			return GetScript().MainProcessor.CallFromHost(function, argCount, a1, a2, a3, a4);
+			return GetScript().MainProcessor.CallFromHost(function, argCount, ref a1, ref a2, ref a3, ref a4);
 		}
 
 		/// <summary>
@@ -364,6 +433,15 @@ namespace MoonSharp.Interpreter
 		{
 			if (m_Processor != null)
 				m_Processor.LibraryWork(units);
+		}
+
+		/// <summary>
+		/// <see cref="LibraryWork"/> without a call of the handler, which the next one can make.
+		/// </summary>
+		internal void AddLibraryWork(int units)
+		{
+			if (m_Processor != null)
+				m_Processor.AddLibraryWork(units);
 		}
 
 		/// <summary>

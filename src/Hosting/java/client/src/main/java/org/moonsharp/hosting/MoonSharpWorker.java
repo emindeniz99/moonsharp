@@ -67,7 +67,8 @@ public final class MoonSharpWorker implements MoonSharpHost {
     }
 
     public boolean unload(String context, String moduleId) {
-        return request(op("unload", context).put("module", moduleId)).value().asBoolean();
+        HostResult r = request(op("unload", context).put("module", moduleId));
+        return r.ok() && r.value().asBoolean();
     }
 
     /** Calls a module function. Arguments are serialized with {@link Json#MAPPER}; BigInteger and BigDecimal stay exact. */

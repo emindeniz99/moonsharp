@@ -310,6 +310,25 @@ first +
 "		}\n";
 		}
 
+		/// <summary>
+		/// The results of a method with ref and out parameters, each converted as <see cref="FromClr"/> does.
+		/// </summary>
+		public string ReturnSeveral(string[] values, string prefix)
+		{
+			string[] numbers = values.Select((v, i) => (i + 1).ToString()).ToArray();
+			string name = "Return" + values.Length + "<" + string.Join(", ", numbers.Select(n => "T" + n)) + ">";
+			string code =
+"		internal static global::MoonSharp.Interpreter.DynValue " + name + "(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, "
+	+ string.Join(", ", numbers.Select(n => "T" + n + " x" + n)) + ")\n" +
+"		{\n" +
+"			if (context != null) return context.Return(" + string.Join(", ", numbers.Select(n => "x" + n)) + ");\n" +
+"			return global::MoonSharp.Interpreter.DynValue.NewTuple(" + string.Join(", ", numbers.Select(n => "global::MoonSharp.Interpreter.DynValue.FromObject(script, x" + n + ")")) + ");\n" +
+"		}\n";
+			string call = Use(prefix, name, "context, script, " + string.Join(", ", values), code);
+			// C# finds the types.
+			return call.Replace(name, "Return" + values.Length);
+		}
+
 		static string ReturnObjectHelper()
 		{
 			return

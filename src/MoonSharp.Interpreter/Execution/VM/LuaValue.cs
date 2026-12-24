@@ -22,13 +22,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// https://github.com/nuskey8/Lua-CSharp/blob/a8d84c7c5e858a6118e2a9747f08856f5224793a/src/Lua/LuaValue.cs#L23-L37
 	/// https://github.com/WattleScript/wattlescript/commit/abbf807d0aa013a1cfc2292b7be02d23a04886b1
 	/// </summary>
+#if !MOONSHARP_COMPACT_VALUES
 	[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+#endif
 	internal struct LuaValue
 	{
+#if MOONSHARP_COMPACT_VALUES
+		// For builds that run where a reference has four bytes (ARMv7): no explicit layout, so a value takes
+		// 16 bytes there and not 24. The integer is in the bits of the number, which costs a move between two
+		// kinds of registers at each use. Not for 32-bit x86: its x87 registers can change such bits.
+		public object Object;
+		public double Number;
+		public DataType Type;
+
+		public long Integer
+		{
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get { return System.BitConverter.DoubleToInt64Bits(Number); }
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			set { Number = System.BitConverter.Int64BitsToDouble(value); }
+		}
+#else
 		[System.Runtime.InteropServices.FieldOffset(0)] public object Object;
 		[System.Runtime.InteropServices.FieldOffset(8)] public double Number;
 		[System.Runtime.InteropServices.FieldOffset(8)] public long Integer;
 		[System.Runtime.InteropServices.FieldOffset(16)] public DataType Type;
+#endif
 
 		/// <summary>
 		/// The type of a number of the integer subtype, which only scripts of Lua 5.3 and later and

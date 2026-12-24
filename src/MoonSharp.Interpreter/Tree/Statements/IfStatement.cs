@@ -72,16 +72,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			List<Instruction> endJumps = new List<Instruction>();
+			List<int> endJumps = new List<int>();
 
-			Instruction lastIfJmp = null;
+			int lastIfJmp = -1;
 
 			foreach (var ifblock in m_Ifs)
 			{
 				using (bc.EnterSource(ifblock.Source))
 				{
-					if (lastIfJmp != null)
-						lastIfJmp.NumVal = bc.GetJumpPointForNextInstruction();
+					if (lastIfJmp >= 0)
+						bc.SetNumVal(lastIfJmp, bc.GetJumpPointForNextInstruction());
 
 					ifblock.Exp.Compile(bc);
 					lastIfJmp = bc.Emit_Jump(OpCode.Jf, -1);
@@ -96,7 +96,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				}
 			}
 
-			lastIfJmp.NumVal = bc.GetJumpPointForNextInstruction();
+			bc.SetNumVal(lastIfJmp, bc.GetJumpPointForNextInstruction());
 
 			if (m_Else != null)
 			{
@@ -111,7 +111,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 
 			foreach(var endjmp in endJumps)
-				endjmp.NumVal = bc.GetJumpPointForNextInstruction();
+				bc.SetNumVal(endjmp, bc.GetJumpPointForNextInstruction());
 		}
 
 

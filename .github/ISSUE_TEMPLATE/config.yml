@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/emindeniz99/moonsharp/security/advisories/new
+    about: A script that gets past its limits or reaches what its host did not grant. Report it privately, please.
+  - name: The original MoonSharp
+    url: https://github.com/moonsharp-devs/moonsharp/issues
+    about: This is a fork. Report here only what happens with the fork.

@@ -46,7 +46,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		const byte Alpha = 1, Cntrl = 2, Digit = 4, Lower = 8, Punct = 16, Space = 32, Upper = 64, XDigit = 128;
 
-		static readonly byte[] s_Classes = BuildClasses();
+		static readonly byte[] s_Classes = BuildClasses(256), s_AsciiClasses = BuildClasses(128);
 		static readonly char[] s_Specials = "^$*+?.([%-".ToCharArray();
 
 		[ThreadStatic]
@@ -59,17 +59,18 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		int m_Level;
 		int m_Depth;
 		int m_Steps = StepBatch;
+		byte[] m_Classes = s_Classes;
 		ScriptExecutionContext m_Context;
 		readonly int[] m_CapInit = new int[MaxCaptures];
 		readonly int[] m_CapLen = new int[MaxCaptures];
 		readonly LuaValue[] m_Results = new LuaValue[MaxCaptures + 2];
 		readonly StringBuilder m_Buffer = new StringBuilder();
 
-		static byte[] BuildClasses()
+		static byte[] BuildClasses(int end)
 		{
 			var classes = new byte[256];
 
-			for (int i = 0; i < 256; i++)
+			for (int i = 0; i < end; i++)
 			{
 				char c = (char)i;
 				int f = 0;
@@ -94,6 +95,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			LuaPatterns ms = t_Free ?? new LuaPatterns();
 			t_Free = null;
 			ms.m_Context = executionContext;
+			// Lua 5.5 mode has the classes of C's "C" locale: no letter, space or control character above 127.
+			ms.m_Classes = executionContext.Lua55 ? s_AsciiClasses : s_Classes;
+			executionContext.LibraryWork(0); // the steps that Release left
 			executionContext.StringWork(pat.Length);
 			ms.m_Src = src;
 			ms.m_SrcEnd = src.Length;
@@ -102,8 +106,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return ms;
 		}
 
+		// The state goes to any Script of the thread, its steps stay with this one. The interrupt handler does not run
+		// here: the result of the function is already in the context, and Lua code could replace it.
 		void Release()
 		{
+			m_Context.AddLibraryWork(StepBatch - m_Steps);
+			m_Steps = StepBatch;
 			m_Context = null;
 			m_Src = null;
 			m_Pat = null;
@@ -372,9 +380,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				ms.m_Level = 0;
 				ms.m_Depth = MaxCalls;
 				int e = ms.Match(s, pstart);
-				bool matched = e >= 0 && e != last;
 
-				if (matched)
+				if (e >= 0 && e != last)
 				{
 					n++;
 					b.Append(src, copied, s - copied);
@@ -397,11 +404,24 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 					ms.Step((b.Length - before) >> 4);
 					LongText.CheckLength(b.Length);
+
+					// Lua 5.4 and later go on from the end of the match, also of an empty one.
+					if (last != NoLast)
+					{
+						s = last = e;
+
+						if (anchor)
+							break;
+
+						continue;
+					}
+				}
+				else if (e >= 0)
+				{
+					e = -1; // Lua 5.4 and later: no match ends where the last one did
 				}
 
-				if (last != NoLast && matched)
-					s = last = e;
-				else if (e > s && last == NoLast)
+				if (e > s)
 					s = e;
 				else if (s < ms.m_SrcEnd)
 					s++;
@@ -581,6 +601,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			throw ScriptRuntimeException.LoopInIndex().WithoutLuaPosition();
 		}
 
+		// Lua 5.4 and later name the capture.
+		ScriptRuntimeException InvalidCapture(int i)
+		{
+			return new ScriptRuntimeException(m_Context != null && m_Context.Lua55 ? "invalid capture index %" + (i + 1) : "invalid capture index");
+		}
+
 		// Capture i of the current match, or the whole match s..e when the pattern has no captures.
 		LuaValue Capture(int i, int s, int e)
 		{
@@ -588,7 +614,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			{
 				if (i == 0)
 					return LuaValue.FromString(LongText.Substring(m_Src, s, e - s));
-				throw new ScriptRuntimeException("invalid capture index");
+				throw InvalidCapture(i);
 			}
 
 			int l = m_CapLen[i];
@@ -802,7 +828,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return p;
 		}
 
-		static bool MatchClass(char c, char cl)
+		bool MatchClass(char c, char cl)
 		{
 			int mask;
 
@@ -822,7 +848,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				default: return cl == c;
 			}
 
-			bool res = c < 256 && (s_Classes[c] & mask) != 0;
+			bool res = c < 256 && (m_Classes[c] & mask) != 0;
 			return (cl >= 'a') ? res : !res;
 		}
 

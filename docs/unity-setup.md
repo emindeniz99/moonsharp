@@ -33,6 +33,15 @@ types you name in `UserData.RegisterType<T>()` or `UserData.RegisterType(typeof(
 a player). At Low, Medium and High, a type that scripts get in another way, such as `RegistrationPolicy.Automatic`, needs
 `[Preserve]` on its members or your own `link.xml` under `Assets`.
 
+## Players for 32-bit devices
+
+A value in a table or on the stack takes 24 bytes on a 32-bit device (ARMv7), because its fields are placed for
+64-bit ones. Add `MOONSHARP_COMPACT_VALUES` to Project Settings > Player > Scripting Define Symbols of a build target
+that includes ARMv7 and a value takes 16 bytes there. The same build runs on ARM64, where a value takes 24 bytes with
+or without the define; a Lua 5.5 script then does a little more work per integer (about 1 percent more machine
+instructions over a set of workloads on 64-bit .NET, 6 percent in a loop of integer arithmetic), a Lua 5.2 script
+none. This build has not run on a device yet.
+
 ## Lua files as assets
 
 With the package installed, Unity imports `.lua` files as `TextAsset`s. Scripts no

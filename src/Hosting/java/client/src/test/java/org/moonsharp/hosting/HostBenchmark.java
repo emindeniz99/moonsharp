@@ -100,6 +100,7 @@ public final class HostBenchmark {
         long tj = System.nanoTime();
         MoonSharpHost host = open(variant);
         long t1 = System.nanoTime();
+        host.create("c", ContextOptions.DEFAULT);
         host.load("c", "eligibility", source).valueOrThrow();
         long t2 = System.nanoTime();
         host.invokeJson("c", "eligibility", "eligible", ARGS).valueOrThrow();
@@ -132,6 +133,7 @@ public final class HostBenchmark {
         List<MoonSharpHost> workers = new ArrayList<>();
         MoonSharpHost host = open(variant);
         workers.add(host);
+        host.create("c", ContextOptions.DEFAULT);
         host.load("c", "eligibility", source).valueOrThrow();
 
         for (int i = 0; i < WARMUP; i++) host.invokeJson("c", "eligibility", "eligible", ARGS).valueOrThrow();
@@ -173,6 +175,7 @@ public final class HostBenchmark {
         double[] script = new double[CALLS];
         for (int i = 0; i < CALLS; i++) {
             long t0 = System.nanoTime();
+            host.create("c", ContextOptions.DEFAULT);
             HostResult r = host.invokeJson("c", "eligibility", "eligible", ARGS);
             lat[i] = System.nanoTime() - t0;
             script[i] = r.timing().path("runMs").asDouble() * 1000.0;

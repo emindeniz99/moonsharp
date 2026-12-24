@@ -18,6 +18,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			Library55.Add(table, "remove", remove);
 			Library55.Add(table, "unpack", unpack);
 			Library55.Add(table, "concat", concat);
+			Library55.Add(table, "sort", sort);
 			Library55.Add(table, "move", move);
 			Library55.Add(table, "create", create);
 		}
@@ -28,6 +29,152 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 			// Anything with the metamethods the function needs would do for Lua; tables do here.
 			return t.Type == DataType.Table ? t : args.AsType(index, function, DataType.Table, false);
+		}
+
+		// #t as the library asks for it (luaL_len): what __len gives has to be an integer.
+		static long Length(ScriptExecutionContext executionContext, DynValue t)
+		{
+			DynValue handler = t.Table.MetaTable == null ? null : executionContext.GetMetamethod(t, "__len");
+
+			if (handler == null)
+				return t.Table.Length;
+
+			LuaValue v = executionContext.Call(handler, t, t).ToScalar().ToLuaValue();
+			long length;
+
+			if (v.Type == DataType.String)
+				LuaInteger.TryParseNumber(v.String, out v);
+
+			if (!Library55.TryInteger(ref v, out length))
+				throw new ScriptRuntimeException("object length is not an integer");
+
+			return length;
+		}
+
+		// As Lua 5.2 sorts, but a table with a metatable is read and written through __index and __newindex.
+		static DynValue sort(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			DynValue t = args[0];
+
+			if (t.Type != DataType.Table || t.Table.MetaTable == null)
+				return TableModule.sort(executionContext, args);
+
+			long length = Length(executionContext, t);
+			DynValue order = args[1];
+
+			if (order.Type != DataType.Function && order.Type != DataType.ClrFunction && order.IsNotNil())
+				args.AsType(1, "sort", DataType.Function, true); // this throws
+
+			if (length >= int.MaxValue)
+				throw ScriptRuntimeException.BadArgument(0, "sort", "array too big");
+
+			new MetaSorter { Context = executionContext, List = t, Order = order }.Sort(1, (int)length);
+			return DynValue.Void;
+		}
+
+		// The sort of TableModule (Lua's auxsort, the same comparisons and exchanges in the same order) on a
+		// table that is read and written through its metamethods. A copy, so that the sort of a plain table
+		// stays as it is.
+		struct MetaSorter
+		{
+			public ScriptExecutionContext Context;
+			public DynValue List;
+			public DynValue Order;
+
+			bool LessThan(LuaValue a, LuaValue b)
+			{
+				Context.LibraryWork(1);
+
+				if (Order.IsNotNil())
+					return Context.Call(Order, a.ToDynValue(), b.ToDynValue()).CastToBool();
+
+				if (a.Type == DataType.String && b.Type == DataType.String)
+					return string.CompareOrdinal((string)a.Object, (string)b.Object) < 0;
+
+				return TableModule.LessThanOther(Context, a, b);
+			}
+
+			LuaValue At(int i)
+			{
+				return Get(Context, List, i);
+			}
+
+			void Set(int i, LuaValue vi, int j, LuaValue vj)
+			{
+				TableLibrary55.Set(Context, List, i, vi);
+				TableLibrary55.Set(Context, List, j, vj);
+			}
+
+			public void Sort(int l, int u)
+			{
+				while (l < u)
+				{
+					LuaValue vl = At(l), vu = At(u);
+
+					if (LessThan(vu, vl))
+						Set(l, vu, u, vl);
+
+					if (u - l == 1)
+						break;
+
+					int i = (int)(((long)l + u) / 2);
+					LuaValue pivot = At(i);
+					vl = At(l);
+
+					if (LessThan(pivot, vl))
+						Set(i, vl, l, pivot);
+					else
+					{
+						vu = At(u);
+
+						if (LessThan(vu, pivot))
+							Set(i, vu, u, pivot);
+					}
+
+					if (u - l == 2)
+						break;
+
+					pivot = At(i);
+					Set(i, At(u - 1), u - 1, pivot);
+					i = l;
+					int j = u - 1;
+
+					while (true)
+					{
+						LuaValue vi, vj;
+
+						while (LessThan(vi = At(++i), pivot))
+						{
+							if (i >= u)
+								throw new ScriptRuntimeException("invalid order function for sorting");
+						}
+
+						while (LessThan(pivot, vj = At(--j)))
+						{
+							if (j <= l)
+								throw new ScriptRuntimeException("invalid order function for sorting");
+						}
+
+						if (j < i)
+							break;
+
+						Set(i, vj, j, vi);
+					}
+
+					Set(u - 1, At(i), i, At(u - 1));
+
+					if (i - l < u - i)
+					{
+						Sort(l, i - 1);
+						l = i + 1;
+					}
+					else
+					{
+						Sort(i + 1, u);
+						u = i - 1;
+					}
+				}
+			}
 		}
 
 		static long Optional(CallbackArguments args, int index, string function, long otherwise)
@@ -41,7 +188,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		}
 
 		// t[i], through __index when the table has no such element.
-		static LuaValue Get(ScriptExecutionContext executionContext, DynValue t, long i)
+		internal static LuaValue Get(ScriptExecutionContext executionContext, DynValue t, long i)
 		{
 			LuaValue key = Key(i);
 			LuaValue v = t.Table.RawGetValue(ref key);
@@ -53,7 +200,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		}
 
 		// t[i] = v, through __newindex when the table has no such element.
-		static void Set(ScriptExecutionContext executionContext, DynValue t, long i, LuaValue v)
+		internal static void Set(ScriptExecutionContext executionContext, DynValue t, long i, LuaValue v)
 		{
 			LuaValue key = Key(i);
 
@@ -91,7 +238,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		static DynValue insert(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue t = Checked(args, 0, "insert");
-			long end = (long)TableModule.GetTableLength(executionContext, t) + 1;
+			long end = Length(executionContext, t) + 1;
 			long position = end;
 
 			if (args.Count == 3)
@@ -127,7 +274,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		static DynValue remove(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue t = Checked(args, 0, "remove");
-			long size = TableModule.GetTableLength(executionContext, t);
+			long size = Length(executionContext, t);
 			long position = Optional(args, 1, "remove", size);
 
 			// The position after the last element is allowed, and any position in an empty table that is its size.
@@ -153,11 +300,12 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue unpack(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			long first = Optional(args, 1, "unpack", 1);
 			DynValue t = args[0];
 			bool plain = t.Type == DataType.Table && t.Table.MetaTable == null;
-			long last = args.Count > 2 && args.TypeAt(2) != DataType.Nil ? Library55.Integer(args, 2, "unpack")
-				: TableModule.GetTableLength(executionContext, plain ? t : Checked(args, 0, "unpack"));
+			// Lua asks for the length before it reads the range, also when the range has an end.
+			long length = Length(executionContext, plain ? t : Checked(args, 0, "unpack"));
+			long first = Optional(args, 1, "unpack", 1);
+			long last = Optional(args, 2, "unpack", length);
 
 			// The range of a plain table that fits its positions is what Lua 5.2 unpacks too.
 			if (plain && first >= int.MinValue && last <= int.MaxValue)
@@ -181,13 +329,15 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		static DynValue concat(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			DynValue t = Checked(args, 0, "concat");
+			// In the order of Lua: the length, the separator, the range.
+			long length = Length(executionContext, t);
+			string separator = args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.String(args, 1, "concat") : "";
 			long first = Optional(args, 2, "concat", 1);
-			long last = args.Count > 3 && args.TypeAt(3) != DataType.Nil ? Library55.Integer(args, 3, "concat") : TableModule.GetTableLength(executionContext, t);
+			long last = Optional(args, 3, "concat", length);
 
 			if (t.Table.MetaTable == null && first >= int.MinValue && last <= int.MaxValue)
 				return TableModule.concat(executionContext, args);
 
-			string separator = args.Count > 1 && args.TypeAt(1) != DataType.Nil ? Library55.String(args, 1, "concat") : "";
 			StringBuilder text = new StringBuilder();
 
 			for (long i = first; i <= last; i++)
@@ -196,7 +346,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				string s = v.Type == DataType.Number ? NumberFormatting.ToLua55String(v.Number) : v.CastToString();
 
 				if (s == null)
-					throw new ScriptRuntimeException("invalid value (at index {0}) in table for 'concat'", i);
+					throw new ScriptRuntimeException("invalid value ({1}) at index {0} in table for 'concat'", i, v.Type.ToLuaTypeString());
 
 				LongText.CheckLength(text.Length + (long)s.Length + separator.Length);
 				text.Append(s);

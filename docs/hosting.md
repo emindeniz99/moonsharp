@@ -61,7 +61,10 @@ Every call takes and returns JSON text. A result is an envelope:
 - `runtime`: the script raised an error. When its value is not a string
   (`error({ code = 7 })`, `error()`), `message` is what the value's `__tostring`
   gives, else "(error object is a table value)"; `chunk` and `line` say where it
-  was raised. The value itself is not in the envelope.
+  was raised. The value itself is not in the envelope. `chunk` and `line` are the
+  position that the interpreter gave the error, not a reading of `message`, whose
+  text is the script's: `error("other.lua:(99,1): x", 0)` and a message that a script
+  caught and raises again with level 0 have `null` for both.
 - `input`: the arguments are not valid for the contract (bad JSON, an integer beyond 2^53).
 - `output`: the result cannot be expressed as JSON (a function, a cycle, NaN).
 - `host`: an unknown module or function, or an exception from host code.
@@ -71,12 +74,12 @@ Every call takes and returns JSON text. A result is an envelope:
 
 | Operation | Meaning |
 |---|---|
-| `validate(context, chunk, source)` | Compile only, with the syntax of the context. Use before publishing a script. |
-| `load(moduleId, source)` | Run a module and keep its return value. `require(moduleId)` returns it too. Loading the same id again replaces the module and drops cached functions. |
+| `validate(context, chunk, source)` | Compile only, with the syntax of the context. Use before publishing a script. The context keeps nothing of the source, so one context checks any number of scripts under its memory limit. |
+| `load(moduleId, source)` | Run a module and keep its return value. `require(moduleId)` returns it too. Loading the same id again replaces the module and drops cached functions. A load that answers with an error leaves no module of that id, also when an older version was loaded: `invoke` then answers "module ... is not loaded". |
 | `invoke(moduleId, function, argsJson)` | Call a function of a loaded module. The compiled function is cached. |
 | `run(chunk, source, inputJson)` | Compile and run once. If the chunk returns a function, call it with the input. |
 | `unload(moduleId)`, `dispose(context)` | Free a module or a whole context. |
-| `create(context, options)` | Create a context, replacing one of that name. Contexts are also created on first use, without limits; `create` is for options. With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); `lua` names the version of the language, `"5.2"` (the default) or `"5.5"` (see "Lua 5.5 contexts"); with `allowBytecode` its `validate`, `load` and `run` take a dump as text (see "Precompiled scripts"; never for text that other people wrote); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
+| `create(context, options)` | Create a context, replacing one of that name. A call that names a context that was not created, or was disposed, is an error of the kind `host` ("script context 'c9' does not exist"). With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); `lua` names the version of the language, `"5.2"` (the default) or `"5.5"` (see "Lua 5.5 contexts"); with `allowBytecode` its `validate`, `load` and `run` take a dump as text (see "Precompiled scripts"; never for text that other people wrote); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
 
 A context is one `Script` (one Lua state). Globals and modules are per context.
 Every transport creates it through `ScriptHost.Create(int64, luau, languageVersion, allowBytecode)`, with
@@ -157,6 +160,11 @@ source that the host itself brings with `load`, `run` or `validate` is compiled
 before the call into Lua starts: its time grows with the length of the source,
 and only the memory limit stops it.
 
+The time that a function of the host takes, which a script called, counts only
+at the next check after it returns: a script that calls a function that waits
+30 ms a hundred times runs for 3 s under a 300 ms limit. Give such a function its
+own timeout.
+
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
 statement changes when the compiler does: a numeric `for` loop that adds to a
@@ -186,6 +194,17 @@ misses and what it costs). A script that needs more gets a `runtime` error:
 Unlike `interrupted`, `pcall` catches it, as in Lua, so set a time or
 instruction limit too.
 
+A limit below 0 is refused on every host (`ArgumentOutOfRangeException` from
+`ScriptHost`, a `host` error from the worker, no context from the native
+library, an exception in Java and the browser): a budget that ran out must not
+become a context without a limit.
+
+In .NET a function that the host gave to its scripts may call the same
+`ScriptHost` again (`host.Invoke` from a callback). That call has its own
+output, and the limits of the outermost call go on: it gets no time of its own.
+When it is interrupted, its envelope says so, and the call around it stops at
+its next check.
+
 The texts that the host makes are not values of the script, so they have limits
 of their own:
 
@@ -211,7 +230,10 @@ the later calls on that worker fail until the pool is made again.
 
 Without a limit, a function that builds one long text, such as `string.rep`,
 raises the same error when the runtime has no memory for it. Other allocations
-that fail end the call with a `host` error.
+that fail end the call with a `host` error, or end the process: at
+`DOTNET_GCHeapHardLimit` a table that grew without end ended a worker with "Out
+of memory." So the cap is for the process, and `memoryLimit`, below the cap, for
+the scripts.
 
 ### Value mapping
 
@@ -256,14 +278,25 @@ every MoonSharp host.
 reply per line on stdout, in order:
 
 ```json
-{"id":1,"op":"load","context":"c1","module":"offers","source":"..."}
-{"id":1,"result":{"ok":true,"value":{},"output":"","timing":{"runMs":1.9}}}
-{"id":2,"op":"invoke","context":"c1","module":"offers","function":"select_offers","args":[...]}
+{"id":1,"op":"create","context":"c1","instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}
+{"id":1,"result":{"ok":true,"value":true,"output":"","timing":{}}}
+{"id":2,"op":"load","context":"c1","module":"offers","source":"..."}
+{"id":2,"result":{"ok":true,"value":{},"output":"","timing":{"runMs":1.9}}}
+{"id":3,"op":"invoke","context":"c1","module":"offers","function":"select_offers","args":[...]}
 ```
 
+A context exists from its `create` to its `dispose`. A request that names any
+other context is an error of the kind `host`, so a request that arrives after
+`dispose`, or with a mistake in the name, does not run in a new context without
+limits. A request without `context` goes to the default context, which is there
+from its first use and **has no limits**, unless a `create` without `context`
+made it: do not run a stranger's script there. In Java the default context is
+the name `null`.
+
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
-`inputJson`. A field that an operation does not have is an error of the kind `host`.
-`{"id":3,"op":"create","context":"c2","int64":true,"luau":true,"lua":"5.5","allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
+`inputJson`. A field that an operation does not have is an error of the kind `host`,
+and so is a field that is there twice and a limit below 0.
+`{"id":4,"op":"create","context":"c2","int64":true,"luau":true,"lua":"5.5","allowBytecode":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,
 and replaces a worker that dies.
@@ -348,6 +381,7 @@ MoonSharpHost host = InProcessMoonSharp.nativeAot(
     Path.of("/opt/moonsharp/libmoonsharp_jni.so"),
     Path.of("/opt/moonsharp/MoonSharp.Hosting.Native.so"));
 // or InProcessMoonSharp.coreClr(jniLib, Path.of(".../MoonSharp.Hosting.Native.dll"), null)
+host.create("rules", new ContextOptions(false, false, 0, 100, 64L << 20));
 host.load("rules", "eligibility", source).valueOrThrow();
 HostResult r = host.invokeJson("rules", "eligibility", "eligible", "[{\"level\":12}]");
 ```
@@ -727,16 +761,17 @@ A script that needs more gets the error "not enough memory" where it allocates,
 as in Lua. `pcall` catches it, so set an instruction or time limit too: it stops
 a script that catches the error and tries again.
 
-**What counts.** Tables, strings, functions, coroutines and their stacks, userdata
-(56 bytes each, not the C# object behind it) and compiled code with its text, by
-their size on 64-bit .NET. The text of a chunk that does not compile is not kept.
-The lines of a source (`SourceCode.Lines`) count from the first time a debugger or
-the host reads them. These sizes are constants, so a
-script counts almost the same on every runtime. Memory that the script no longer
-refers to does not count. When a script has allocated as
-much as its limit leaves, MoonSharp walks over everything the script can reach,
-adds it up, and lets the script go on if that fits. A long-running script that
-only makes garbage is never stopped.
+**What counts.** Tables, strings, functions, coroutines and their stacks,
+userdata (56 bytes each, not the C# object behind it) and compiled code with its
+text, by their size on 64-bit .NET. The text of a chunk that does not compile is
+not kept. The lines of a source (`SourceCode.Lines`) count from the first time a
+debugger or the host reads them. These sizes are constants, so a script counts
+almost the same on every runtime. Compiled code counts 36 bytes per instruction
+and what the instructions refer to: about 350 bytes for `a = 1`, 3 KB for an
+average function. Memory that the script no longer refers to does not count.
+When a script has allocated as much as its limit leaves, MoonSharp walks over
+everything the script can reach, adds it up, and lets the script go on if that
+fits. A long-running script that only makes garbage is never stopped.
 
 **What it costs.** Without a limit, 2 to 4% more instructions for a new small
 table or a short `..`, 1 to 3% for a new function and for library functions that
@@ -796,7 +831,7 @@ option only on a context that gets nothing but your own files.
 `moonsharp-host test --bytecode` runs the whole corpus this way (its contexts
 set the option), so CI shows
 that compiled and source chunks give the same results, error lines included.
-Load only dumps you built: MoonSharp does not verify bytecode, and the format
+A dump is trusted input. Load only dumps you built: MoonSharp does not verify bytecode, and the format
 changes with the MoonSharp version. One that somebody changed on purpose can end
 the process. So a script in a `ScriptHost` cannot `load` a dump, with or
 without the option (`Script.Options.BinaryChunks` is `Refused`, and

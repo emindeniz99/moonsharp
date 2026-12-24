@@ -12,10 +12,10 @@ namespace MoonSharp.SourceGenerator
 		public INamedTypeSymbol Object, ValueType, Delegate, ExtensionAttribute;
 
 		/// <summary>
-		/// Whether the library has the members that generated code overrides and calls. The last ones that came are those for the
-		/// integers of Lua 5.5.
+		/// Whether the library has what generated code uses. The last that was added is CallbackArguments.TryGetIntegral, for
+		/// the integers of Lua 5.5.
 		/// </summary>
-		public bool MembersTakeContext;
+		public bool LibraryIsNewEnough;
 
 		public static KnownSymbols Create(Compilation c)
 		{
@@ -41,8 +41,7 @@ namespace MoonSharp.SourceGenerator
 			};
 
 			INamedTypeSymbol member = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMemberDescriptor");
-			k.MembersTakeContext = member != null && member.GetMembers("GetValueImpl").OfType<IMethodSymbol>().Any(m => m.Parameters.Length == 3)
-				&& k.CallbackArguments != null && k.CallbackArguments.GetMembers("TryGetIntegral").Length > 0;
+			k.LibraryIsNewEnough = member != null && k.CallbackArguments != null && k.CallbackArguments.GetMembers("TryGetIntegral").Length > 0;
 
 			// Without the interpreter (or with one that lacks these types) there is nothing to generate
 			// against. MoonSharpUserDataTypesAttribute is optional: older interpreters do not have it.

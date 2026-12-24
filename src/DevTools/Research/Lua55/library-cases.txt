@@ -250,3 +250,53 @@ return ("abc"):gsub("b*", "-"), (("abc"):gsub("", "-")), (("a,b"):gsub("[^,]*", 
 local s = "" for p, m in ("abbc"):gmatch("()(b*)") do s = s .. p .. m .. " " end return s
 local s = "" for m in ("a b c"):gmatch("%a*", 3) do s = s .. "[" .. m .. "]" end return s
 return select("#", string.byte("hello", -10)), select("#", string.byte("hello", 0)), string.byte("hello", -5), select("#", string.byte("hello", -10, 2)), select("#", string.byte("hello", math.mininteger))
+# the length that the table functions ask for, and when
+local log = {} local function mk(len) return setmetatable({}, {__index = function(t, k) log[#log + 1] = "ix" .. k return "v" end, __len = function() log[#log + 1] = "len" return len end}) end local r = {pcall(table.unpack, mk(3), 1, 2)} return table.concat(log, " "), r[1], r[2], r[3]
+local log = {} local function mk(len) return setmetatable({}, {__len = function() log[#log + 1] = "len" return len end}) end local a, b = pcall(table.unpack, mk(3), "x", 2) return #log, b:match("%(.*")
+local function mk(len) return setmetatable({}, {__len = function() return len end}) end return select("#", table.unpack(mk(2.0))), select("#", table.unpack(mk("2"))), pcall(table.unpack, mk(2.5))
+local function mk(len) return setmetatable({}, {__len = function() return len end}) end return pcall(table.unpack, mk("x"), 1, 2)
+local log = {} local t = setmetatable({}, {__len = function() log[#log + 1] = "len" return 2 end}) local a, b = pcall(table.concat, t, {}, 1, 2) return #log, b:match("%(.*")
+local t = setmetatable({}, {__len = function() return "x" end}) return pcall(table.concat, t, "-", 1, 0)
+local t = setmetatable({}, {__len = function() return "x" end}) return pcall(table.insert, t, 1)
+local t = setmetatable({}, {__len = function() return 2.5 end}) return pcall(table.remove, t)
+local t = setmetatable({}, {__len = function() return 2.5 end}) return pcall(table.sort, t)
+return pcall(table.concat, {1, {}, 3})
+return pcall(table.concat, {1, 2, 3}, "-", 1, 5)
+local t = setmetatable({}, {__index = function(t, k) if k == 1 then return "a" end end, __len = function() return 2 end}) return pcall(table.concat, t)
+# sort through __index and __newindex
+local log = {} local u = setmetatable({}, {__index = function(t, k) log[#log + 1] = "ix" .. k return 10 - k end, __newindex = function(t, k, v) log[#log + 1] = "nx" .. k .. "=" .. v end, __len = function() log[#log + 1] = "len" return 3 end}) table.sort(u) return table.concat(log, " ")
+local store = {5, 3, 4, 1, 2} local u = setmetatable({}, {__index = store, __newindex = store, __len = function() return 5 end}) table.sort(u, function(a, b) return a > b end) return table.concat(store, " "), rawlen(u)
+return select(2, pcall(table.sort, setmetatable({3, 2, 1}, {}), 5)):match("%(.*")
+# an exclamation mark alone in pack is an alignment of 16
+return string.packsize("!dI16"), string.packsize("!8I16"), string.packsize("!i1i16"), #string.pack("!bi16", 1, 2)
+return select(2, pcall(string.packsize, "<c0=j!i9")):match("%(.*")
+return select(2, pcall(string.pack, "!i3", 1)):match("%(.*")
+# the flags width and precision that each conversion of format takes
+return pcall(string.format, "%#d", 1)
+return pcall(string.format, "%+x", 1)
+return pcall(string.format, "% s", "a")
+return pcall(string.format, "%05c", 65)
+return pcall(string.format, "%05s", "a")
+return pcall(string.format, "%.3c", 65)
+return pcall(string.format, "%#s", "a")
+return pcall(string.format, "%#i", 1)
+return pcall(string.format, "%10q", "a")
+return pcall(string.format, "%+.3o", 8)
+return pcall(string.format, "%.2p", 1)
+return pcall(string.format, "%100d", 3)
+return pcall(string.format, "%.100f", 3)
+return pcall(string.format, "%u|%-5u|%05u", 3, 4, 5)
+return pcall(string.format, "%+u", 3)
+return string.format("%#x %#o %+d % d %05d %-5d|%5s|%-5s|%.3s|%5.1f|%#g|%+g|% e", 255, 8, 1, 1, 1, 1, "a", "b", "abcdef", 1.25, 1.0, 1.0, 1.0)
+return string.format("%5c|%-5c|%.3d|%0-5d|%#.3X|%-#8x|%.3x|%-5x|%05x|%-.3s|%- 5d|%099d", 65, 66, 5, 5, 255, 255, 1, 2, 3, "abcdef", 3, 3)
+# letters are those of ASCII
+return ("\xE9\xC9az"):upper():byte(1, -1)
+return ("\xE9\xC9AZ"):lower():byte(1, -1)
+return ("\xE9"):find("%a"), ("\xE9"):find("%l"), ("\xA0"):find("%s"), ("\xA1"):find("%p"), ("\x85"):find("%c"), ("\xE9"):find("%w"), ("\xB2"):find("%d"), ("\xC9"):find("%u"), ("\xE9"):find("%g"), ("\xE9"):find("%A")
+return utf8.char(8364):upper() == utf8.char(8364), utf8.char(233):lower() == utf8.char(233), ("abc XYZ 123"):upper(), ("abc XYZ 123"):lower(), string.upper(2.0)
+# messages that name the capture
+return pcall(string.gsub, "abc", "(b)", "%2")
+return pcall(string.gsub, "abc", "b", "%9")
+return pcall(string.find, "abc", "(b)%2")
+# a string as a number in the math functions
+return math.sqrt("16"), math.sqrt("0x10"), math.sqrt("0xffffffffffffffff") ~= math.sqrt("0xffffffffffffffff"), math.exp("0"), math.log("8", "2"), math.log("0x10", 4)

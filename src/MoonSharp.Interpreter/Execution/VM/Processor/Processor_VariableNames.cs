@@ -34,7 +34,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private string VariableName(int address, int depth, int entryPoint, out string kind)
 		{
-			List<Instruction> code = m_RootChunk.Code;
+			CodeInstruction[] code = m_RootChunk.Code;
 			int p = FindProducer(address, depth, entryPoint);
 
 			kind = null;
@@ -42,43 +42,43 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (p < 0)
 				return null;
 
-			Instruction i = code[p];
+			ref CodeInstruction i = ref code[p];
 			string name;
 
 			switch (i.OpCode)
 			{
 				case OpCode.Local:
-					name = i.Symbol.i_Name;
+					name = m_RootChunk.Symbols[i.Ref].i_Name;
 
 					if (name == WellKnownSymbols.VARARGS)
 						return null;
 
 					// A chunk copies its _ENV upvalue to its first local (ChunkStatement).
-					kind = (name == WellKnownSymbols.ENV && i.Symbol.i_Index == 0
+					kind = (name == WellKnownSymbols.ENV && i.Slot == 0
 						&& code[entryPoint].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint) ? "upvalue" : "local";
 					break;
 				case OpCode.Upvalue:
-					name = i.Symbol.i_Name;
+					name = m_RootChunk.Symbols[i.Ref].i_Name;
 					kind = "upvalue";
 					break;
 				case OpCode.Literal:
-					name = StringConstant(i);
+					name = StringConstant(ref i);
 					kind = "constant";
 					break;
 				case OpCode.Index:
 				case OpCode.IndexN:
-					bool constantKey = i.Value != null;
+					bool constantKey = i.Ref >= 0;
 					int table = FindProducer(p, constantKey ? 0 : 1, entryPoint);
 					OpCode op = table < 0 ? OpCode.Invalid : code[table].OpCode;
 
 					int key = constantKey ? p : FindProducer(p, 0, entryPoint);
 
 					// Lua names a key it knows, a string constant, and writes '?' for any other.
-					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(code[key]) : null) ?? "?";
+					name = (key >= 0 && (constantKey || code[key].OpCode == OpCode.Literal) ? StringConstant(ref code[key]) : null) ?? "?";
 
 					if (code[address].OpCode == OpCode.ThisCall)
 						kind = "method";
-					else if ((op == OpCode.Local || op == OpCode.Upvalue) && code[table].Symbol.i_Name == WellKnownSymbols.ENV)
+					else if ((op == OpCode.Local || op == OpCode.Upvalue) && m_RootChunk.Symbols[code[table].Ref].i_Name == WellKnownSymbols.ENV)
 						kind = "global";
 					else
 						kind = "field";
@@ -97,19 +97,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The error of an Index or IndexSet that met a value it cannot index. Only the first value of the
 		/// loop is the instruction's operand; the ones after it come from metatables and have no name.
 		/// </summary>
-		private ScriptRuntimeException IndexError(Instruction i, LuaValue obj, int address, int loopsLeft)
+		private ScriptRuntimeException IndexError(ref CodeInstruction i, LuaValue obj, int address, int loopsLeft)
 		{
 			ScriptRuntimeException named = loopsLeft == MaxIndexLoop - 1
-				? NamedTypeError("index", obj.Type, address, i.Value != null ? 0 : 1) : null;
+				? NamedTypeError("index", obj.Type, address, i.Ref >= 0 ? 0 : 1) : null;
 
 			return named ?? ScriptRuntimeException.IndexType(obj.ToDynValue());
 		}
 
 		const string ArithmeticOperation = "perform arithmetic on";
 
-		private static string StringConstant(Instruction i)
+		// Of a Literal or of the key of an Index.
+		private string StringConstant(ref CodeInstruction i)
 		{
-			return i.Value != null && i.Value.Type == DataType.String ? i.Value.String : null;
+			if (i.OpCode == OpCode.Literal)
+				return m_RootChunk.Constants[i.Ref].Object as string;
+
+			DynValue key = m_RootChunk.Fields[i.Ref].Key;
+			return key.Type == DataType.String ? key.String : null;
 		}
 
 		/// <summary>
@@ -119,12 +124,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int FindProducer(int address, int depth, int entryPoint)
 		{
-			List<Instruction> code = m_RootChunk.Code;
+			CodeInstruction[] code = m_RootChunk.Code;
 			int p = address;
 
 			while (true)
 			{
-				Instruction i = code[--p];
+				ref CodeInstruction i = ref code[--p];
 				int pops = 0;
 				int pushes = 0;
 
@@ -171,13 +176,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case OpCode.Index:
 					case OpCode.IndexN:
 					case OpCode.IndexL:
-						pops = i.Value != null ? 1 : 2;
+						pops = i.Ref >= 0 ? 1 : 2;
 						pushes = 1;
 						break;
 					case OpCode.IndexSet:
 					case OpCode.IndexSetN:
 					case OpCode.IndexSetL:
-						pops = i.Value != null ? 1 : 2;
+						pops = i.Ref >= 0 ? 1 : 2;
 						break;
 					case OpCode.Call:
 					case OpCode.ThisCall:

@@ -60,12 +60,23 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			DynValue table = args[0];
 
-			return CallMetamethod(executionContext, table, "__pairs")
-				?? DynValue.NewTuple(Next, table.CheckType("pairs", DataType.Table, 0), DynValue.Nil);
+			DynValue result = CallMetamethod(executionContext, table, "__pairs");
+
+			if (result != null)
+				return result;
+
+			table.CheckType("pairs", DataType.Table, 0);
+
+			// Lua 5.4 and later: a fourth value, which the loop closes when it ends.
+			return executionContext.Lua55 ? DynValue.NewTuple(Next, table, DynValue.Nil, DynValue.Nil)
+				: DynValue.NewTuple(Next, table, DynValue.Nil);
 		}
 
 		static readonly CallbackFunction s_FirstThree = new CallbackFunction(
 			(executionContext, args) => DynValue.NewTuple(args[0], args[1], args[2]), "pairs");
+
+		static readonly CallbackFunction s_FirstFour = new CallbackFunction(
+			(executionContext, args) => DynValue.NewTuple(args[0], args[1], args[2], args[3]), "pairs");
 
 		/// <summary>
 		/// The call of the metamethod with the table, cut or filled to three results, or null without one.
@@ -77,7 +88,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (meta == null)
 				return null;
 
-			return DynValue.NewTailCallReq(new TailCallData() { Function = meta, Args = new[] { table }, Continuation = s_FirstThree });
+			return DynValue.NewTailCallReq(new TailCallData() { Function = meta, Args = new[] { table }, Continuation = executionContext.Lua55 ? s_FirstFour : s_FirstThree });
 		}
 
 		// next (table [, index])

@@ -25,11 +25,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			top.SetInteger((long)top.Number);
 		}
 
-		// l == constant where one of the two is an integer and the other a number.
-		static bool IntegerEqualsConstant(ref LuaValue l, DynValue constant)
+		// The constant of a fused instruction (InstructionFusion.NoInteger, OtherConst).
+		private LuaValue FusedConstant(int flags, int at)
 		{
-			LuaValue c = constant.ToLuaValue();
-			return LuaValue.RawEquals(ref l, ref c);
+			if ((flags & InstructionFusion.NoInteger) != 0)
+				return m_RootChunk.Constants[at];
+
+			return (flags & InstructionFusion.OtherConst) != 0 ? LuaValue.FromInteger(at) : LuaValue.FromNumber(at);
+		}
+
+		// The same when it is an integer.
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		private bool IntegerConstant(int flags, int at, out long value)
+		{
+			if ((flags & InstructionFusion.NoInteger) == 0)
+			{
+				value = at;
+				return (flags & InstructionFusion.OtherConst) != 0;
+			}
+
+			ref LuaValue constant = ref m_RootChunk.Constants[at];
+			value = constant.Integer;
+			return constant.Type == LuaValue.IntegerType;
 		}
 
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
@@ -109,11 +126,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// and not two floats: the address of the next instruction, or -1 with nothing changed when an operand
 		/// is no number or the operation fails, which the instructions it replaces then report.
 		/// </summary>
-		private int FusedNumberOp(Instruction i, int basePointer)
+		private int FusedNumberOp(ref CodeInstruction i, int basePointer)
 		{
 			if (i.FusedOpCode == OpCode.JEqI)
 			{
-				int equal = FusedEquals(i, basePointer);
+				int equal = FusedEquals(ref i, basePointer);
 				return equal < 0 ? -1 : equal != 0 ? i.Next : i.Target;
 			}
 
@@ -130,8 +147,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if ((!leftConst && !IsNumber(items[leftAt].Type)) || (!rightConst && !IsNumber(items[rightAt].Type)))
 				return -1;
 
-			LuaValue l = leftConst ? i.Value.ToLuaValue() : items[leftAt];
-			LuaValue r = rightConst ? i.Value.ToLuaValue() : items[rightAt];
+			LuaValue l = leftConst ? FusedConstant(flags, i.NumVal) : items[leftAt];
+			LuaValue r = rightConst ? FusedConstant(flags, i.NumVal2) : items[rightAt];
 
 			top -= flags >> InstructionFusion.PopShift;
 			OpCode op;
@@ -403,7 +420,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// integers the number of iterations left, the step and the counter; else the limit, the step and
 		/// the counter as floats. Jumps to NumVal when the loop does not run.
 		/// </summary>
-		private int ExecForPrep(Instruction i, int instructionPtr)
+		private int ExecForPrep(ref CodeInstruction i, int instructionPtr)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			int top = m_ValueStack.Count;
@@ -467,7 +484,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Ends an iteration of a numeric for of Lua 5.5, as the ForLoop instruction does for Lua 5.2: a loop
 		/// over integers counts its iterations down, so its counter never wraps around.
 		/// </summary>
-		private int ExecForLoop55(Instruction i, int instructionPtr, int basePointer)
+		private int ExecForLoop55(ref CodeInstruction i, int instructionPtr, int basePointer)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			int from = i.NumVal2;
@@ -490,7 +507,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				items[top - 3].Integer = unchecked((long)(count - 1));
 				counter.Integer = unchecked(counter.Integer + items[top - 2].Integer);
-				items[basePointer + i.Symbol.i_Index].SetInteger(counter.Integer);
+				items[basePointer + i.Slot].SetInteger(counter.Integer);
 				return i.NumVal;
 			}
 
@@ -500,7 +517,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (step > 0 ? value <= items[top - 3].Number : items[top - 3].Number <= value)
 			{
 				counter.Number = value;
-				items[basePointer + i.Symbol.i_Index].SetNumber(value);
+				items[basePointer + i.Slot].SetNumber(value);
 				return i.NumVal;
 			}
 

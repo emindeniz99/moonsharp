@@ -5,14 +5,18 @@ and C# with numbers, strings and tables allocate nothing when their [bindings ar
 is in how the script is written.
 
 The same small game, once as a tutorial writes it and once with the rules below: 60 objects that move, three events in a
-frame, a score, ten coroutines, timers, 20 bullets a second. Over 10,000 frames, with 200 KB of other Lua code loaded:
+frame, a score, ten coroutines, timers, 20 bullets a second. Over 10,000 frames, with 240 KB of other Lua code loaded.
+"Before" is MoonSharp without the free calls of rules 1, 2 and 3:
 
-| | As usual | With the rules |
-|---|---:|---:|
-| Garbage in a frame | 50 KB | 1.3 KB |
-| Collections | 46 | 1 |
-| A usual frame | 0.5 to 0.8 ms | 0.06 ms |
-| Frames that took over 1 ms longer | 49 to 112 | 1 to 3 |
+| | As usual, before | As usual, now | With the rules, now |
+|---|---:|---:|---:|
+| Garbage in a frame | 50 KB | 37 KB | 1.2 KB |
+| Collections | 17 | 13 to 14 | 0 |
+| A usual frame | 0.5 ms | 0.4 to 0.8 ms | 0.05 to 0.09 ms |
+| Longest frame | 10 to 13 ms | 12 to 20 ms | 0.3 to 1.6 ms |
+| Frames that took over 1 ms longer | 21 to 28 | 15 to 22 | 0 to 1 |
+
+A library can make fewer collections, not shorter ones: how long one takes depends on what the game keeps.
 
 IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop. **Not measured on a phone**, where a collection takes longer,
 and without Unity's engine. How: [research/2026-12-24-frame-garbage.md](research/2026-12-24-frame-garbage.md).
@@ -21,8 +25,8 @@ and without Unity's engine. How: [research/2026-12-24-frame-garbage.md](research
 
 ### 1. Numbers instead of structs
 
-A `Vector3` that comes from C# is two objects for Lua: 95 bytes each time, also for the result of `a - b`. This was two
-thirds of all garbage. Let C# do the step and pass numbers.
+A `Vector3` that comes from C# is two objects for Lua: 95 bytes each time, also for the result of `a - b`. This is nearly nine
+tenths of what is left. Let C# do the step and pass numbers.
 
 ```lua
 -- 287 bytes: two positions and their difference
@@ -32,9 +36,35 @@ if (enemy.Position - player.Position).Length < 3 then near = near + 1 end
 if enemy:DistanceTo(player) < 3 then near = near + 1 end
 ```
 
+When Lua needs the position itself, let a method give its three numbers. With a
+[generated binding](source-generator.md), up to five results of a method cost nothing:
+
+```csharp
+[MoonSharpUserData]
+public class Enemy
+{
+	public float X, Y, Z;
+
+	public float GetPosition(out float y, out float z)
+	{
+		y = Y;
+		z = Z;
+		return X;
+	}
+}
+```
+
+```lua
+local x, y, z = enemy:GetPosition()
+```
+
+A method that returns `void` gives nil first: `local _, x, y, z = enemy:GetPosition()`. A callback writes
+`return context.Return(x, y, z);`. A method that is bound by reflection still makes garbage here.
+
 | Instead of | Bytes | Write | Bytes |
 |---|---:|---|---:|
 | `t.Position = Vec3.__new(x, y, z)` | 95 | `t:SetPosition(x, y, z)` | 0 |
+| `local p = t.Position` | 95 | `local x, y, z = t:GetPosition()` | 0 |
 | `local x = t.Position.X` | 94 | a property `X` of your class | 0 |
 | `local p = world.Player` in each frame | 63 | read it once and keep it in a local | 0 |
 
@@ -44,8 +74,9 @@ Unity's `Vector3`.
 
 ### 2. One call from C# in a frame
 
-`script.Call` with an object and `Time.deltaTime` costs 95 to 188 bytes each time. A delegate costs nothing. Get it once,
-and let Lua go over the objects:
+A call from C# takes time, so let Lua go over the objects. `script.Call(update, self, deltaTime)` with up to four
+numbers, strings, booleans or Lua tables makes no garbage when `update` is a function that you keep; `script.Globals["update"]` in each frame costs 45 bytes. A
+delegate is the fastest:
 
 ```csharp
 [assembly: MoonSharpUserDataTypes(typeof(Action<float>))]
@@ -68,8 +99,8 @@ public class Game
 
 ### 3. Coroutines that sleep
 
-`coroutine.resume(co, dt)` costs 419 bytes. Do not wake a coroutine in each frame to ask whether its time has come. Let it say
-how long it waits:
+`coroutine.resume` with at most one value in and one out makes no garbage. It still takes time, so do not wake a coroutine in
+each frame to ask whether its time has come. Let it say how long it waits:
 
 ```lua
 local running, wake, time = {}, {}, 0
@@ -102,7 +133,7 @@ end
 
 ### 4. Values instead of tables
 
-`{ x = 1, y = 2 }` takes 464 bytes, a table with four fields 719. An event that passes `who, amount` as arguments
+`{ x = 1, y = 2 }` takes 464 bytes, one with four fields the same, one with five 719. An event that passes `who, amount` as arguments
 passes them for nothing.
 What comes and goes, like a bullet, can be used again:
 

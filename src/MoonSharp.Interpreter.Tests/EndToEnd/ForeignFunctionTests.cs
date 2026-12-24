@@ -99,8 +99,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script other = Other(out owner);
 			DynValue f = owner.Globals.Get("f");
 
-			Assert.Throws<ScriptRuntimeException>(() => other.Call(f));
-			Assert.Throws<ScriptRuntimeException>(() => other.CreateCoroutine(f));
+			foreach (Action call in new Action[] { () => other.Call(f), () => other.Call(f, DynValue.True), () => other.Call(f, 1, "x"), () => other.CreateCoroutine(f) })
+				Assert.AreEqual("Attempt to perform operations with resources owned by different scripts.", Assert.Throws<ScriptRuntimeException>(() => call()).Message);
+
 			Assert.AreEqual("ran in the owner", f.Function.Call().String, "a closure calls its own script");
 			Assert.AreEqual(0.0, other.Globals.Get("ran").Number);
 		}

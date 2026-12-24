@@ -27,6 +27,9 @@ python3 src/DevTools/Research/VmLoops/profile.py $WORK/count/old-mono-1234/o.7 $
 lua5.2 src/DevTools/Research/VmLoops/ops.lua "" 5
 ```
 
+[tools/arm64/speed.py](../../../../tools/arm64/README.md) builds two commits, runs these loops and the calls of ClrCalls as NativeAOT
+code and on Mono, and prints one table.
+
 `count.sh` needs gcc, valgrind and its headers. Two runs of one build agree to 0.5% or better, except where a
 garbage collection falls into one of them: repeat a loop that allocates at another scale.
 `sim.sh <build> <core|mono>` is `count.sh` with callgrind's cache and branch simulation: an estimate of cycles

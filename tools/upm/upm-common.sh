@@ -160,6 +160,22 @@ upm_samples_json() {
 JSON
 }
 
+REPO_URL="https://github.com/emindeniz99/moonsharp"
+
+# What Package Manager shows as links. upm-release.yml puts the tag of the release in place of master.
+upm_links_json() {
+  cat <<JSON
+  "documentationUrl": "$REPO_URL/blob/master/README.md#unity-package",
+  "changelogUrl": "$REPO_URL/blob/master/CHANGELOG.md",
+  "licensesUrl": "$REPO_URL/blob/master/LICENSE",
+JSON
+}
+
+# CHANGELOG.md with links that work outside the repository.
+upm_changelog() {
+  sed -E "s#\]\(((docs|src|tools)/[^)]*|README\.md[^)]*)\)#](${REPO_URL}/blob/master/\1)#g" "$REPO_ROOT/CHANGELOG.md"
+}
+
 upm_should_exclude_name() {
   local name="$1"
   local base_no_meta="$name"
@@ -169,13 +185,13 @@ upm_should_exclude_name() {
   fi
 
   case "$name" in
-    *.meta|bin|obj|_Projects|*.csproj|*.sln|*.snk|ILLink.Descriptors.xml|ILLink.Substitutions.xml)
+    *.meta|bin|obj|_Projects|*.csproj|*.sln|*.snk|nuget-readme.md|ILLink.Descriptors.xml|ILLink.Substitutions.xml)
       return 0
       ;;
   esac
 
   case "$base_no_meta" in
-    bin|obj|_Projects|*.csproj|*.sln|*.snk|ILLink.Descriptors.xml|ILLink.Substitutions.xml)
+    bin|obj|_Projects|*.csproj|*.sln|*.snk|nuget-readme.md|ILLink.Descriptors.xml|ILLink.Substitutions.xml)
       return 0
       ;;
     *)
@@ -195,6 +211,7 @@ upm_rsync_filtered() {
     --exclude '*.csproj' \
     --exclude '*.sln' \
     --exclude '*.snk' \
+    --exclude 'nuget-readme.md' \
     --exclude 'ILLink.Descriptors.xml' \
     --exclude 'ILLink.Substitutions.xml' \
     "$src_dir/" \

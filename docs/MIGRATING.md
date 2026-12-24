@@ -2816,6 +2816,74 @@ script.DoString(textFromAPlayer);                 // source only
 script.DoStream(new MemoryStream(myOwnDump));     // the host's dump
 ```
 
+## A `load` of the hosts that fails leaves no module
+
+**Before:** when `load` of a host (`ScriptHost.Load`, the worker, the browser, Java) answered with an error, the
+source stayed registered under the id. The next `invoke` or a `require` of another script ran it again: a module
+whose load was interrupted by the time limit, or whose list of functions could not be written as JSON, answered
+calls although the host had been told that the load failed, and a module that raises an error ran once more with
+every `invoke`.
+
+**After:** the id is not loaded: `invoke` answers with the `host` error "module '...' is not loaded" and `require`
+does not find it. As before, the older version of that id is gone too.
+
+**Affected:** hosts that call `invoke` after a failed `load` and read the module's own error from it.
+
+## The hosts refuse a negative limit, an unknown option bit and a repeated field
+
+**Before:** `InstructionLimit`, `TimeLimitMs` and `MemoryLimit` of a `ScriptHost` below 0 meant no limit, as 0
+does, in .NET, in the worker's `create`, in `moonsharp_context_create` and in the browser's `createContext`; Java's
+`ContextOptions` refused them. `moonsharp_context_create` ignored option bits it does not know. The worker read
+the last of two fields with the same name in a request.
+
+**After:** a negative limit is an `ArgumentOutOfRangeException` in .NET and the browser, a `host` error from the
+worker, and no context (0) from the native library, which also returns 0 for an unknown option bit. The worker
+answers a request with a repeated field with a `host` error.
+
+**Affected:** hosts that passed -1 for "no limit": pass 0.
+
+## The worker and `InProcessMoonSharp` have a context only after `create`
+
+**Before:** a request of the worker, or a call of `InProcessMoonSharp`, that named a context nobody had created
+made one, with the default options and no limits. So did a request that came after `dispose`, and one with a
+mistake in the name: it ran without the limits that the host had given the context it meant. A request without
+`context` used a context with the name `default`. `MoonSharpHost.validate(chunk, source)` used one with the name
+`__validate`.
+
+**After:** such a request gets an error of the kind `host`: "script context 'c9' does not exist". A request without
+`context`, in Java the name `null`, goes to the default context, which is made at its first use, without limits,
+or by a `create` without a name; it has no name, so `"context":"default"` is a context like any other.
+`validate(chunk, source)` uses the default context. `unload` of a context that does not exist is `false` in Java.
+
+**Affected:** clients that never called `create`: call it once for each context, or name none.
+
+## `chunk` and `line` of a host's error come from the interpreter
+
+**Before:** the hosts read `chunk` and `line` of an error envelope from the text of the message, up to the first
+`:(line,`. A script writes that text: `error("other.lua:(99,1): x", 0)` gave `"chunk":"other.lua","line":99`, and so
+did a chunk name of that form. An error that left `coroutine.wrap` had the line of the call of the wrapped
+function.
+
+**After:** they are the position that the interpreter put in front of the message
+(`InterpreterException.ChunkName` and `Line`, new). An error with level 0 has `null` for both, also a message
+with a position that a script caught and raises again with `error(m, 0)`; the message is unchanged. An error in
+a wrapped coroutine has the line where it was raised.
+
+**Affected:** hosts that show `line` for errors that scripts raise again with level 0: the position is still in
+`message`.
+
+## `validate` of a host keeps nothing
+
+**Before:** a `Script` keeps every chunk that it loads, and `validate` loaded one. A source of 24 KB counted 1.6 MB
+of the memory limit for good, so a context with 8 MB answered the sixth `validate` of it with the `runtime` error
+"not enough memory", and every call after it too.
+
+**After:** `validate` compiles with `Script.CheckString` or `Script.CheckStream` (new), which take back the
+source, the code and what they counted. The chunk names of later chunks without a name (`chunk_3`) count on from
+where they were.
+
+**Affected:** nobody who did not rely on the limit being reached.
+
 ## A `ScriptHost` takes a dump only with `allowBytecode`
 
 **Before:** `validate`, `load` and `run` of every host (the .NET `ScriptHost`, the worker, the browser package, the
@@ -3985,6 +4053,44 @@ while the interrupt handler runs inside another load".
 **Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
 instruction counts, and interrupt handlers that compile Lua code.
 
+## Compiled code counts as the memory it holds
+
+**Before:** `Script.MemoryLimit` and `Script.MeasureMemory` counted 116 bytes for each instruction, 70 to 99% of what the code held.
+
+**After:** code holds about half of that memory, and its arrays are counted by their size: 36 bytes per instruction, 88 for each access with
+a constant key (its inline cache included, which it gets when it runs), and the constants, names, locals and source positions. A chunk of
+172 functions counts 490 KB where it counted 806 KB, besides its text.
+
+**Affected:** nobody whose limit held before. `MeasureMemory` returns less, and a script fits more code under its limit.
+
+## Dumps with a wrong instruction count, and streams that cannot seek
+
+**Before:** a damaged dump whose number of instructions was too small, zero or negative loaded, and the call of the function or `Script.Dump`
+raised `IndexOutOfRangeException`. `Script.LoadStream` raised `NotSupportedException` for a stream that cannot seek.
+
+**After:** the dump is refused with "bad binary format (Invalid instruction count)". A stream that cannot seek is read to its end and loaded.
+
+**Affected:** nobody who loads whole dumps from files or memory.
+
+## When the interrupt handler runs during pattern matching
+
+**Before:** the steps of a match that were not reported yet went to the next match on the same thread, in any `Script`. So when
+`ScriptOptions.InterruptHandler` ran depended on what other scripts had matched.
+
+**After:** they stay with their `Script`, and the same script calls the handler at the same places every time.
+
+**Affected:** hosts that compare where the handler was called. Instruction counts do not change.
+
+## A few more or fewer instructions counted at a field access
+
+**Before:** a field access such as `t.x` had two inline caches, one for its fused form and one for the plain instruction it falls back to.
+
+**After:** it has one. An access that meets different kinds of objects finds its field in the cache at other moments, and each time
+it does not, one more instruction counts. 18 of 5,000 random programs count differently, by 1 in 25,572 and 9 in 323,628 in two of them.
+
+**Affected:** hosts that expect an exact number from `ScriptOptions.InterruptHandler`, or a forced yield (`AutoYieldCounter`) at an exact
+instruction. An instruction limit moves by as little.
+
 ## A script cannot resume a coroutine of another `Script`
 
 `coroutine.resume(co)` returns `false, "attempt to resume a coroutine owned by another script"` and a function from
@@ -4113,7 +4219,11 @@ changes, with these exceptions:
 - `DynValue` has `IsInteger`, `Integer` and `NewInteger(long)`. `IsInteger` is false for every value that a Lua
   5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double.
 - The VM's value and `DynValue` place their fields explicitly, so that an integer shares the eight bytes of the
-  double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16.
+  double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16. A build from
+  source with the scripting define `MOONSHARP_COMPACT_VALUES` keeps the 16 bytes: it has no explicit layout and
+  keeps an integer in the bits of the double. Meant for Unity players that include ARMv7; the same build runs on
+  64-bit targets, where a value takes 24 bytes either way. Not for 32-bit x86, whose x87 registers can change
+  such bits. The NuGet package is built without it.
 - `ScriptOptions.WarningHandler` receives the warnings of `warn` in a Lua 5.5 script; when it is null they go to
   `DebugPrint`, each as "Lua warning: " and the message. Warnings are off until the script calls `warn("@on")`.
 
@@ -4149,9 +4259,73 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   (`("x"):rep(1.5)` is an error); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
   use `__index` and `__newindex`; `os.difftime` needs both times; `collectgarbage` has the options of Lua 5.5;
   `io.lines` returns the file as a fourth value;
+- `string.upper`, `string.lower` and the classes of patterns (`%a`, `%l`, `%u`, `%s`, `%p`, `%c`, `%w`, `%g`)
+  know the letters of ASCII only, as Lua does in the "C" locale; a Lua 5.2 script still gets those of Latin-1.
+  `string.format` refuses flags that a conversion does not take (`%#d`, `%+x`, `% s`, `%05c`). `table.sort`
+  uses `__index` and `__newindex` like the other table functions, and they all want an integer from `__len`
+  ("object length is not an integer");
 - `string.pack` writes one byte into each char, with the sizes of a 64-bit C compiler and little-endian as the
-  native order on every platform. `utf8` reads a char below 256 as a byte of UTF-8 and a char from 256 on as one
+  native order on every platform; `"!"` without a number aligns to 16. `utf8` reads a char below 256 as a byte of UTF-8 and a char from 256 on as one
   code point, because a string here is UTF-16 text ([lua-differences.md](lua-differences.md#lua-55-mode)).
+
+## The delegate on an event holds the script's handlers
+
+**Before:** the handlers that scripts add to an object's event (`obj.Event.add(f)`) were in a `ConditionalWeakTable`, which kept them as
+long as the object. On Mono and IL2CPP that table grew with every object that ever had a handler, and every collection read all of it.
+
+**After:** the delegate that MoonSharp adds to the event holds them, as with a handler written in C#. The table that finds them again for
+`add` and `remove` follows the number of objects with handlers. For an object that keeps its delegates nothing changes.
+
+**Affected:** an event whose own `add` keeps only a weak reference to the delegate: the script's handlers now end with the next collection, as
+a C# lambda there does. And an object whose C# code clears the event (`Died = null`): the script's old handlers are gone, as before, but an
+`add` after a collection now works again. Before, it never did until the script had removed every old handler.
+
+## `Script.Call` with up to four arguments is generic
+
+`Script.Call(function, a)` to `Script.Call(function, a, b, c, d)` have overloads with type parameters, and a host that is compiled again uses
+them. They pass the same values to the function, without the array, the boxes and the `DynValue` that `params object[]` needs. A `string[]`, or
+an array of any other class, that is the only argument is the list of the arguments, as C# made it before.
+
+**Before,** all of these calls went to `Call(DynValue, params object[])` or `Call(object, params object[])`. Both are still there, and code
+that is not compiled again calls them.
+
+**Affected:** a generic method of the host that passes a value of its own type parameter `T`, alone, where `T` is an array of a class: the
+array was one argument and is the list now. Pass `(object)value`. IL2CPP compiles one method for each combination of argument types that the
+host uses.
+
+## Several results through `ScriptExecutionContext.Return`
+
+A callback can `return context.Return(x, y, z);`, with two to five values, and a script reads them with `local x, y, z = f()`. Nothing is
+allocated for them. Code from the source generator does this for methods with `ref` and `out` parameters, so a generator of this version needs a
+library of this version: with an older one the build stops with error MSUD004.
+
+**Before,** these methods returned a tuple, 216 bytes for three numbers. Bindings that an older generator wrote still do.
+
+**Affected:** no script. The values are those of `DynValue.FromObject`, as before.
+
+`Return` is the last thing a callback does (`return context.Return(...);`). A callback that does it differently gets no error and no surprise in the
+script: one that calls `Return` and then returns another value gives that other value, one that calls `Return` twice gives the values of the
+second, and a result made with `Return` is still there after the callback called Lua (`Script.Call`, `Closure.Call`) before it returned. The one
+thing that does not work is to call another callback's delegate (`CallbackFunction.ClrCallback`) and to put what it returns into a table or a
+tuple: that value can be the placeholder. `CallbackFunction.Invoke` gives the real value.
+
+## Tables with four or eight fields take less room
+
+A table constructor makes room for the fields it names. **Before,** it made room for one more, so `{ a = 1, b = 2, c = 3, d = 4 }` took the
+memory of eight fields.
+
+**Affected:** `Script.MeasureMemory` and the memory limit count less for these tables, and more once for one that then gets a fifth field.
+
+## The NuGet package brings the source generator
+
+A .NET project that references the package gets generated bindings for its types with `[MoonSharpUserData]`, as Unity projects do. They are
+used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()`
+([source-generator.md](source-generator.md#in-the-nuget-package)).
+
+**Before,** the package had the library alone, and the generator needed the source.
+
+**Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
+as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
 
 ## C# and the integers of Lua 5.5
 

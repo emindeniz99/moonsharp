@@ -1,0 +1,49 @@
+name: Bug report
+description: A script or a C# call does not do what it should
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: With the whole error text. If Lua 5.2 does something else, say what it prints.
+    validations:
+      required: true
+  - type: textarea
+    id: script
+    attributes:
+      label: The smallest script and C# that show it
+      render: csharp
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Of the package, or the commit
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime
+    attributes:
+      label: Where does it run?
+      options:
+        - Unity Editor
+        - Unity player, IL2CPP
+        - Unity player, Mono
+        - .NET
+        - .NET Framework or Mono
+        - Browser or Java host
+    validations:
+      required: true
+  - type: input
+    id: details
+    attributes:
+      label: Unity or .NET version, and the platform
+      placeholder: Unity 6000.3.21f1, Android ARM64
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Anything that is not the default?
+      description: CoreModules, limits, LuauFeatures, InteropAccessMode, Managed Stripping Level

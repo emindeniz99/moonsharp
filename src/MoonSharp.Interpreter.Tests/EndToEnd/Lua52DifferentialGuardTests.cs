@@ -35,6 +35,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			"math\tmath.sin(1e300)", "math\tmath.sin(2^53)", "math\tmath.cos(1e300)", "math\tmath.cos(2^53)",
 		};
 
+		// The expected files come from x64, where 0/0 is a NaN with its sign bit set, which C prints as "-nan". On ARM64
+		// it has none, and Lua prints "nan" there.
+		static double s_Zero = 0;
+		static readonly bool s_NanHasSign = BitConverter.DoubleToInt64Bits(s_Zero / s_Zero) < 0;
+
 		// A run of a case file that executes this many instructions is reported as a hang of its current case.
 		const long InstructionLimit = 200 * 1000 * 1000;
 
@@ -118,6 +123,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 					known.TryGetValue(name, out listed);
 					unseen.Remove(name);
+
+					if (!s_NanHasSign && listed == null && name.EndsWith(" 0/0"))
+						expected[i] = expected[i].Replace("-nan", "nan").Replace("-NAN", "NAN");
 
 					if (!RunsHere(name, sources[i + 1]))
 						continue;

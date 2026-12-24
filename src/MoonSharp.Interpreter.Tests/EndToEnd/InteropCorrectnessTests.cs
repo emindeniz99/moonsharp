@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Interop;
+using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -300,6 +302,150 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				again.DoString("sender.Fired.remove(g)");
 				sender.Fire();
 				Assert.AreEqual(1, again.Globals.Get("n").Number);
+			}
+			finally
+			{
+				UserData.UnregisterType<EventSender>();
+			}
+		}
+
+		// Gives count senders a handler and drops them: every second one without a remove.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static void SubscribeAndDrop(Script s, int count)
+		{
+			DynValue visit = s.Globals.Get("visit");
+
+			for (int i = 0; i < count; i++)
+				s.Call(visit, new EventSender(), i % 2 == 0);
+		}
+
+		const string VisitSenders = "hits = 0 function h() hits = hits + 1 end " +
+			"function visit(sender, remove) sender.Fired.add(h) if remove then sender.Fired.remove(h) end end";
+
+		[Test]
+		public void Interop_Event_LiveSendersKeepTheirHandlersAmongManyDropped()
+		{
+			try
+			{
+				UserData.RegisterType<EventSender>();
+				Script s = new Script();
+				s.DoString(VisitSenders);
+				DynValue visit = s.Globals.Get("visit");
+				var live = new List<EventSender>();
+
+				for (int i = 0; i < 100; i++)
+				{
+					live.Add(new EventSender());
+					s.Call(visit, live[i], false);
+					SubscribeAndDrop(s, 50);
+
+					if (i % 10 == 0)
+						GC.Collect();
+				}
+
+				foreach (EventSender sender in live)
+					sender.Fire();
+
+				Assert.AreEqual(100, s.Globals.Get("hits").Number);
+
+				// add and remove still find what the senders have: a second add and one remove leave one handler.
+				foreach (EventSender sender in live)
+				{
+					s.Call(visit, sender, true);
+					sender.Fire();
+				}
+
+				Assert.AreEqual(200, s.Globals.Get("hits").Number);
+				s.DoString("function drop(sender) sender.Fired.remove(h) end");
+
+				foreach (EventSender sender in live)
+				{
+					s.Call(s.Globals.Get("drop"), sender);
+					sender.Fire();
+				}
+
+				Assert.AreEqual(200, s.Globals.Get("hits").Number);
+			}
+			finally
+			{
+				UserData.UnregisterType<EventSender>();
+			}
+		}
+
+		// One descriptor serves every Script, so its table is shared by threads that have a Script each.
+		[Test]
+		public void Interop_Event_ScriptsOnSeveralThreadsShareTheTable()
+		{
+			try
+			{
+				UserData.RegisterType<EventSender>();
+				var errors = new List<string>();
+				var threads = new List<System.Threading.Thread>();
+
+				for (int t = 0; t < 4; t++)
+				{
+					threads.Add(new System.Threading.Thread(() =>
+					{
+						try
+						{
+							Script s = new Script();
+							s.DoString(VisitSenders);
+							DynValue visit = s.Globals.Get("visit");
+
+							for (int i = 0; i < 5000; i++)
+							{
+								var sender = new EventSender();
+								s.Call(visit, sender, false);
+								sender.Fire();
+								s.Call(visit, sender, i % 2 == 0);
+							}
+
+							if (s.Globals.Get("hits").Number != 5000)
+								throw new InvalidOperationException(s.Globals.Get("hits").Number + " hits");
+						}
+						catch (Exception ex)
+						{
+							lock (errors)
+								errors.Add(ex.ToString());
+						}
+					}));
+				}
+
+				foreach (var thread in threads)
+					thread.Start();
+
+				foreach (var thread in threads)
+					thread.Join();
+
+				Assert.AreEqual("", string.Join("\n", errors.ToArray()));
+			}
+			finally
+			{
+				UserData.UnregisterType<EventSender>();
+			}
+		}
+
+		// The table behind the handlers was a ConditionalWeakTable. Mono's grows with every key it ever had, to
+		// 1.4 million slots, and every collection reads all of them.
+		[Test]
+		public void Interop_Event_DroppedSendersLeaveNoEntries()
+		{
+			try
+			{
+				var descriptor = (DispatchingUserDataDescriptor)UserData.RegisterType<EventSender>();
+				Script s = new Script();
+				s.DoString(VisitSenders);
+
+				for (int i = 0; i < 40; i++)
+				{
+					SubscribeAndDrop(s, 500);
+					GC.Collect();
+				}
+
+				object fired = descriptor.Members.Single(m => m.Key == "Fired").Value;
+				var table = (System.Collections.IDictionary)typeof(EventMemberDescriptor)
+					.GetField("m_Subscriptions", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(fired);
+				Assert.Less(table.Count, 2000, "entries after 20,000 senders, 10,000 of them without a remove");
 			}
 			finally
 			{

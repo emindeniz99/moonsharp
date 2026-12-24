@@ -5,11 +5,13 @@
 #
 #   src/TestRunners/DotNetCoreTestRunner/nativeaot.sh [output directory]
 #
-# Needs the .NET SDK, clang and zlib1g-dev. Linux x64.
+# Needs the .NET SDK, clang and zlib1g-dev, on macOS Xcode's tools and GNU timeout (coreutils). Builds for the
+# system and processor it runs on.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$(mkdir -p "${1:-$here/bin/nativeaot}" && cd "${1:-$here/bin/nativeaot}" && pwd)"
+rid="$(dotnet --info | sed -n 's/^ *RID: *//p')"
 
 # Prints the names of the failed tests in a runner log.
 failed_tests() {
@@ -23,7 +25,7 @@ discovered_tests() {
 
 # The build logs carry the trim and AOT analysis warnings.
 dotnet build "$here" -c Release -nologo > "$out/build.log" 2>&1 || { tail -n 50 "$out/build.log"; exit 1; }
-dotnet publish "$here" -c Release -r linux-x64 -p:NativeAot=true -o "$out" -nologo > "$out/publish.log" 2>&1 || { tail -n 50 "$out/publish.log"; exit 1; }
+dotnet publish "$here" -c Release -r "$rid" -p:NativeAot=true -o "$out" -nologo > "$out/publish.log" 2>&1 || { tail -n 50 "$out/publish.log"; exit 1; }
 
 # The runner reads TestMore/ relative to the working directory. Its exit code is the number of
 # failed tests, at most 100; 1 when no test passed; not 0 when it crashes.

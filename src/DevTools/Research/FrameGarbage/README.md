@@ -18,7 +18,8 @@ dotnet /tmp/framegarbage/framegarbage.dll $d normal times 10000     # and a .lua
 microseconds, the frames that took 1 ms longer than usual, the collections and the KB of heap.
 
 As IL2CPP code, with `U` as in [UnityLocal](../UnityLocal/README.md). `INCREMENTAL=3` builds with Unity's default collector and
-needs a folder of its own. The larger heap was `game.lua` of [GameStart](../GameStart/README.md).
+needs a folder of its own. The larger heap was `game.lua` of [GameStart](../GameStart/README.md), and in the
+table of the page a file of 1,500 small functions.
 
 ```sh
 tools/upm/stage-local-package.sh

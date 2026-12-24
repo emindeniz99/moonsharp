@@ -13,7 +13,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal int DefinedVarsCount { get; private set; }
 		internal string LastDefinedVarName { get; private set; }
 
-		Instruction m_Jump;
+		int m_Jump = -1;
 		int m_LabelAddress = -1;
 
 		// Values that the loops this goto leaves keep on the value stack: the loops around the goto hold
@@ -49,7 +49,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		internal bool IsCompiled
 		{
-			get { return m_Jump != null; }
+			get { return m_Jump >= 0; }
 		}
 
 		internal void SetLabelLoopStackValues(int labelLoopStackValues)
@@ -64,12 +64,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		}
 
 
-		internal void SetAddress(int labelAddress)
+		internal void SetAddress(ByteCode bc, int labelAddress)
 		{
 			m_LabelAddress = labelAddress;
 
-			if (m_Jump != null)
-				m_Jump.NumVal = labelAddress;
+			if (m_Jump >= 0)
+				bc.SetNumVal(m_Jump, labelAddress);
 		}
 
 	}

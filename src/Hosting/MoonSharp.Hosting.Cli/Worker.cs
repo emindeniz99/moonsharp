@@ -17,9 +17,11 @@ namespace MoonSharp.Hosting.Cli
 	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "luau": true, "allowBytecode": true, "instructionLimit": 1000000, "timeLimitMs": 100,
 	///     "memoryLimit": 67108864 }
 	///   ops: create, load, invoke, run, validate, unload, dispose, version
-	/// A context is created on first use; "create" makes a new one (replacing any context of that name),
-	/// optionally with the int64 and uint64 modules and with limits (ScriptHost.InstructionLimit, TimeLimitMs
-	/// and MemoryLimit).
+	/// "create" makes a context (replacing any context of that name), optionally with the int64 and uint64
+	/// modules and with limits (ScriptHost.InstructionLimit, TimeLimitMs and MemoryLimit). A request that names a
+	/// context that was not created, or was disposed, is an error. A request without "context" goes to the
+	/// default context, which is there from its first use and has no limits unless "create" without a name
+	/// made it.
 	/// Each response is one line: { "id": 1, "result": { ...ScriptHost envelope... } }
 	/// The worker answers requests in order. Run several workers for parallelism.
 	/// It ends when its input ends, also when a script runs on after that (Watch).
@@ -29,6 +31,7 @@ namespace MoonSharp.Hosting.Cli
 		readonly TextReader m_In;
 		readonly TextWriter m_Out;
 		readonly Dictionary<string, ScriptHost> m_Contexts = new Dictionary<string, ScriptHost>();
+		ScriptHost m_Default; // of the requests that name no context
 		readonly Queue<string> m_Ahead = new Queue<string>(); // what Watch has read; under the lock of m_In, as every read
 		volatile int m_Step; // odd while a request is handled
 
@@ -145,6 +148,11 @@ namespace MoonSharp.Hosting.Cli
 				int start = (int)reader.TokenStartIndex;
 				bool isNull = reader.TokenType == JsonTokenType.Null;
 				reader.Skip();
+
+				// Two programs that read the same line must not see two requests in it.
+				if (fields.ContainsKey(name))
+					throw new InvalidDataException("the field '" + name + "' is there twice");
+
 				fields[name] = isNull ? null : Encoding.UTF8.GetString(utf8, start, (int)reader.BytesConsumed - start);
 			}
 
@@ -208,7 +216,7 @@ namespace MoonSharp.Hosting.Cli
 		{
 			string op = Text(r, "op");
 			CheckFields(op, r);
-			string contextId = Text(r, "context") ?? "default";
+			string contextId = Text(r, "context");
 
 			switch (op)
 			{
@@ -219,10 +227,20 @@ namespace MoonSharp.Hosting.Cli
 					host.InstructionLimit = Integer(r, "instructionLimit");
 					host.TimeLimitMs = checked((int)Integer(r, "timeLimitMs"));
 					host.MemoryLimit = Integer(r, "memoryLimit");
-					m_Contexts[contextId] = host;
+
+					if (contextId != null)
+						m_Contexts[contextId] = host;
+					else
+						m_Default = host;
+
 					return Ok("true");
 				case "dispose":
-					return Ok(m_Contexts.Remove(contextId) ? "true" : "false");
+					bool was = contextId != null ? m_Contexts.Remove(contextId) : m_Default != null;
+
+					if (contextId == null)
+						m_Default = null;
+
+					return Ok(was ? "true" : "false");
 				case "unload":
 					return Ok(Context(contextId).Unload(Text(r, "module")) ? "true" : "false");
 				case "load":
@@ -245,12 +263,17 @@ namespace MoonSharp.Hosting.Cli
 			return Text(r, name + "Json") ?? r.GetValueOrDefault(name);
 		}
 
+		// The context of a request. A name that no create made is a mistake or a request that came after dispose:
+		// a context made for it here would have none of the limits that the host gave the one it meant.
 		ScriptHost Context(string id)
 		{
+			if (id == null)
+				return m_Default ?? (m_Default = new ScriptHost());
+
 			ScriptHost host;
 
 			if (!m_Contexts.TryGetValue(id, out host))
-				m_Contexts[id] = host = new ScriptHost();
+				throw new InvalidDataException("script context '" + id + "' does not exist: 'create' makes it");
 
 			return host;
 		}

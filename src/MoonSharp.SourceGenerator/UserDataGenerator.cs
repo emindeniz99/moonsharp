@@ -95,7 +95,7 @@ namespace MoonSharp.SourceGenerator
 			if (targets.Count == 0)
 				return;
 
-			if (!known.MembersTakeContext)
+			if (!known.LibraryIsNewEnough)
 			{
 				context.ReportDiagnostic(Diagnostic.Create(Diagnostics.OldLibrary, targets[0].Location, known.Script.ContainingAssembly.Identity.Version));
 				return;

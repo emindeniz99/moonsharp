@@ -68,17 +68,26 @@ namespace DocSamples
 					+ " local enemy = { Position = at, DistanceTo = function() return 1 end } ",
 				After = " print(near)", Unchecked = true, Output = "2",
 			},
-			["frame-garbage.md lua 2"] = new Context
+			["frame-garbage.md lua 3"] = new Context
 			{
 				After = " start(function() wait(0.5) print('half') wait(1) print('done') error('oops', 0) end) for i = 1, 20 do update_coroutines(0.1) end print(#running, #wake)",
 				Unchecked = true, Output = "half\ndone\noops\n0\t0",
 			},
-			["frame-garbage.md lua 3"] = new Context
+			["frame-garbage.md lua 4"] = new Context
 			{
 				After = " shoot(1, 2) shoot(3, 4) update_bullets(0.5) update_bullets(0.6) print(#bullets, #free) shoot(5, 6) print(#bullets, #free, bullets[1].x)",
 				Unchecked = true, Output = "0\t2\n1\t1\t5",
 			},
+			["frame-garbage.md lua 2"] = new Context
+			{
+				Before = "local enemy = { GetPosition = function() return 1, 2, 3 end } ", After = " print(x, y, z)", Unchecked = true, Output = "1\t2\t3",
+			},
 			["frame-garbage.md csharp 1"] = new Context
+			{
+				After = "MoonSharp.Generated.GeneratedUserData.RegisterAll(); var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.Globals[\"enemy\"] = new Enemy { X = 1, Y = 2, Z = 3 }; script.DoString(\"print(enemy:GetPosition())\");",
+				Output = "1\t2\t3",
+			},
+			["frame-garbage.md csharp 2"] = new Context
 			{
 				After = "var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.DoString(\"function update(dt) print(dt) end\"); var game = new Game(); game.Start(script); game.Update(0.5f);",
 				Output = "0.5",

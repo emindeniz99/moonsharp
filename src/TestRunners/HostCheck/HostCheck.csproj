@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Checks of MoonSharp.Hosting that need C#: a ScriptHost whose scripts call functions of the host, and
+      what a context keeps between calls. What a script and a request can do is in src/Hosting/fixtures,
+      which every host runs.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <RootNamespace>MoonSharp.HostCheck</RootNamespace>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Hosting\MoonSharp.Hosting.Cli\MoonSharp.Hosting.Cli.csproj" />
+    </ItemGroup>
+
+</Project>

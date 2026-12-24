@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
+using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.CoreLib
 {
@@ -71,11 +72,21 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue resume(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue handle = args.AsType(0, "resume", DataType.Thread);
+			Coroutine coroutine = args.GetLuaValue(0).Object as Coroutine ?? args.AsType(0, "resume", DataType.Thread).Coroutine;
 
 			try
 			{
-				DynValue ret = handle.Coroutine.ResumeFromScript(executionContext.GetScript(), args.GetArray(1)).ToDynValue();
+				LuaValue result = args.Count == 2
+					? coroutine.ResumeFromScript(executionContext.GetScript(), null, args.GetLuaValue(1))
+					: coroutine.ResumeFromScript(executionContext.GetScript(), args.GetArray(1));
+
+				if (result.Type == DataType.Void)
+					return executionContext.Result(true);
+
+				if (result.IsSingle)
+					return executionContext.Results(LuaValue.True, result);
+
+				DynValue ret = result.ToDynValue();
 
 				List<DynValue> retval = new List<DynValue>();
 				retval.Add(DynValue.True);
@@ -128,15 +139,15 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue status(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue handle = args.AsType(0, "status", DataType.Thread);
+			Coroutine coroutine = args.GetLuaValue(0).Object as Coroutine ?? args.AsType(0, "status", DataType.Thread).Coroutine;
 			Coroutine running = executionContext.GetCallingCoroutine();
-			CoroutineState cs = handle.Coroutine.State;
+			CoroutineState cs = coroutine.State;
 
 			switch (cs)
 			{
 				case CoroutineState.Main:
 				case CoroutineState.Running:
-					return (handle.Coroutine == running) ?
+					return (coroutine == running) ?
 						executionContext.Result("running") :
 						executionContext.Result("normal");
 				case CoroutineState.NotStarted:

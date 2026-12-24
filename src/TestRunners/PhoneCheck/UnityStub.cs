@@ -46,6 +46,23 @@ namespace UnityEngine
 			return null;
 		}
 
+		// Done when the test says that a frame went by.
+		public static readonly List<ResourceRequest> Loading = new List<ResourceRequest>();
+		public static ResourceRequest LoadAsync<T>(string path) where T : Object
+		{
+			var request = new ResourceRequest { Path = path };
+			Loading.Add(request);
+			return request;
+		}
+
+		public static void Frame()
+		{
+			ResourceRequest[] loading = Loading.ToArray();
+			Loading.Clear();
+			foreach (ResourceRequest request in loading)
+				request.Finish(Load<TextAsset>(request.Path));
+		}
+
 		public static Object[] LoadAll(string path, Type type)
 		{
 			var all = new List<Object>();
@@ -55,6 +72,61 @@ namespace UnityEngine
 			return all.ToArray();
 		}
 	}
+
+	public class AsyncOperation
+	{
+		public bool isDone { get; protected set; }
+		public event Action<AsyncOperation> completed;
+		protected void Completed() { isDone = true; if (completed != null) completed(this); }
+	}
+	public class ResourceRequest : AsyncOperation
+	{
+		public string Path;
+		public Object asset { get; private set; }
+		public void Finish(Object loaded) { asset = loaded; Completed(); }
+	}
+
+#if UNITY_2023_1_OR_NEWER
+	// As in the Scripting API of 2023.1: a class with GetAwaiter, and an awaiter that is a struct.
+	public class Awaitable
+	{
+		public static readonly List<Awaitable> Waiting = new List<Awaitable>();
+		float m_Seconds;
+		bool m_Done;
+		Action m_Continuation;
+
+		public static Awaitable WaitForSecondsAsync(float seconds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+		{
+			var awaitable = new Awaitable { m_Seconds = seconds };
+			Waiting.Add(awaitable);
+			return awaitable;
+		}
+
+		public static void Frame(float seconds)
+		{
+			foreach (Awaitable awaitable in Waiting.ToArray())
+			{
+				if ((awaitable.m_Seconds -= seconds) > 0)
+					continue;
+				Waiting.Remove(awaitable);
+				awaitable.m_Done = true;
+				if (awaitable.m_Continuation != null)
+					awaitable.m_Continuation();
+			}
+		}
+
+		public Awaiter GetAwaiter() { return new Awaiter(this); }
+
+		public struct Awaiter : System.Runtime.CompilerServices.INotifyCompletion
+		{
+			readonly Awaitable m_Awaitable;
+			internal Awaiter(Awaitable awaitable) { m_Awaitable = awaitable; }
+			public bool IsCompleted { get { return m_Awaitable.m_Done; } }
+			public void OnCompleted(Action continuation) { m_Awaitable.m_Continuation = continuation; }
+			public void GetResult() { if (!m_Awaitable.m_Done) throw new InvalidOperationException("not done"); }
+		}
+	}
+#endif
 
 	public enum RuntimeInitializeLoadType { SubsystemRegistration = 4 }
 	[AttributeUsage(AttributeTargets.Method)]

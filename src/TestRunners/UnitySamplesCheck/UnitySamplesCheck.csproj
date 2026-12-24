@@ -4,7 +4,8 @@
       Plays the samples of the Unity package (src/Unity/Samples) without Unity, on the few Unity types of
       ..\PhoneCheck\UnityStub.cs and UnityEditorStub.cs. The interpreter is compiled in, as Unity compiles the package.
       With UnityEngineDir=FOLDER it only compiles the samples against the real UnityEngine*.dll of that folder, as an
-      IL2CPP player; with UnityEditorDll=FILE too, as the editor.
+      IL2CPP player; with UnityEditorDll=FILE too, as the editor. With Awaitable=true the stub has Unity 2023.1's
+      Awaitable, and the samples are compiled as that version compiles them.
     -->
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
@@ -17,6 +18,7 @@
         <IsPackable>false</IsPackable>
         <ImplicitUsings>disable</ImplicitUsings>
         <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER</DefineConstants>
+        <DefineConstants Condition="'$(Awaitable)' == 'true'">$(DefineConstants);UNITY_2023_1_OR_NEWER</DefineConstants>
         <DefineConstants Condition="'$(UnityEngineDir)' == '' Or '$(UnityEditorDll)' != ''">$(DefineConstants);UNITY_EDITOR</DefineConstants>
         <DefineConstants Condition="'$(UnityEngineDir)' != '' And '$(UnityEditorDll)' == ''">$(DefineConstants);ENABLE_IL2CPP</DefineConstants>
         <NoWarn>$(NoWarn);0436;0168;1591;1587;0618;SYSLIB0050;SYSLIB0051</NoWarn>

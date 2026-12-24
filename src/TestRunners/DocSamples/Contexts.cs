@@ -119,6 +119,19 @@ namespace DocSamples
 					+ " routines.update(0.25) print(door.Light, door.Sound) routines.update(0.25) print(door.Sound, routines.count())",
 				Unchecked = true, Output = "false\tnil\nnil\ngreen\tnil\nclick\t0",
 			},
+			["frames.md lua 2"] = new Context
+			{
+				Before = Sample("Routines/routines.lua") + " local finish local loader = { Load = function(self, name, done) finish = function() done('text of ' .. name) end end }"
+					+ " local show = print routines.start(function() ",
+				After = " end) routines.update(1) print(routines.count()) finish() routines.update(1) print(routines.count())",
+				Unchecked = true, Output = "1\ntext of level2\n0",
+			},
+			["frames.md csharp 3"] = new Context
+			{
+				Before = "UserData.RegisterType<Loader>(); var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.Globals[\"loader\"] = new Loader();",
+				After = "script.DoString(\"loader:Load('level2', function(text) print(text) end)\");",
+				Output = "the text of level2",
+			},
 			// Unity calls Start, Update and OnDestroy; here the sample does, with half a second in a frame.
 			["frames.md csharp 1"] = new Context
 			{

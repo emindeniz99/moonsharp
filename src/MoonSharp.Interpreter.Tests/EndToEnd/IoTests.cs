@@ -937,6 +937,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			// Lua 5.5: integers stay integers, a float is written as one, io.lines gives the file as a fourth value.
 			Assert.AreEqual("12|16|3.5||line2|line3\n|7 7.0\n|2|4|file", InTempDirectory(code, LuaVersion.Lua55).String);
+
+			// The error number is an integer, and io.type wants an argument.
+			Assert.AreEqual("2 integer integer integer false bad argument #1 to 'type' (value expected)", InTempDirectory(@"
+				local a, b, c = select(3, os.remove('none')), select(3, os.rename('none', 'other')), select(3, io.open('none'))
+				local ok, message = pcall(io.type)
+				return table.concat({ a, math.type(a), math.type(b), math.type(c), tostring(ok), message }, ' ')", LuaVersion.Lua55).String);
 			Assert.AreEqual("integer", InTempDirectory(@"
 				local f = io.open(dir .. 'n', 'w') f:write('12') f:close()
 				f = io.open(dir .. 'n') local n = f:read('n') f:close()

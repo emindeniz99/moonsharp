@@ -361,7 +361,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					repl = args[2];
 					break;
 				default:
-					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(2), "gsub", "string/function/table expected");
+					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(2), "gsub", "string/function/table expected"
+						+ (executionContext.Lua55 ? ", got " + (args.Count > 2 ? args[2].Type.ToErrorTypeString() : "no value") : ""));
 			}
 
 			LuaPatterns ms = Rent(executionContext, src, p);
@@ -479,6 +480,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				return StringRange.ToIndex(executionContext, args, arg, name, ref v);
 			if (v.Type == DataType.Nil)
 				return defaultValue;
+
+			if (executionContext != null && executionContext.Lua55)
+			{
+				v = LuaValue.FromInteger(Lua55.Library55.Integer(args, arg, name));
+				return StringRange.ToIndex(executionContext, args, arg, name, ref v);
+			}
 
 			DynValue d = args.AsType(arg, name, DataType.Number, true);
 			return d.IsNil() ? defaultValue : StringRange.ToIndex(d.Number);

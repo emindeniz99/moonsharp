@@ -281,8 +281,8 @@ Java client reads and writes numbers as `BigInteger`/`BigDecimal`. A rejected
 value is better than a silently different ID.
 
 **Strings.** MoonSharp strings are .NET strings: `#s` counts UTF-16 code units,
-not UTF-8 bytes. `string.byte` returns the code unit when it is 255 or less and
-63 (`?`) otherwise; `string.unicode` returns the code unit. A script that hashes
+not UTF-8 bytes. `string.byte` returns the code unit; in a Lua 5.2 script it returns
+63 (`?`) for one above 255. `string.unicode` returns the code unit in both. A script that hashes
 non-ASCII text gets a different value than standard Lua, but the same value on
 every MoonSharp host.
 

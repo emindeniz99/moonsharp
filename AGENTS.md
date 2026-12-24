@@ -199,7 +199,7 @@ under NativeAOT: add it to `AOT_SKIPLIST` in
 `nativeaot.sh` before you hand back.
 
 **Register code** (changes to the parser, the compiler, the loop, calls, limits): `REGISTER_VM=1` before any of these runners,
-or before the corpus commands below, runs everything with `ScriptOptions.RegisterVm`. Run both settings.
+or before the corpus commands below, runs everything with `ScriptOptions.RegisterVm`, and `REGISTER_VM=0` without. Run both.
 
 **Conformance corpus on .NET** (interpreter and hosting changes), in its three
 modes: from source, under a culture with a decimal comma, and from precompiled

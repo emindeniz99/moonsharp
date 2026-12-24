@@ -35,9 +35,12 @@ namespace MoonSharp.PhoneTest
 
 		static void Add(List<PhoneEngine> all, string name, Func<Script> create)
 		{
-			all.Add(new PhoneEngine(name, create));
 #if PHONE_REGISTER_VM
-			all.Add(new PhoneEngine(name + " registers", () => { Script s = create(); s.Options.RegisterVm = true; return s; }));
+			// the default first, then the other
+			foreach (bool registers in new[] { Script.DefaultOptions.RegisterVm, !Script.DefaultOptions.RegisterVm })
+				all.Add(new PhoneEngine(registers ? name + " registers" : name, () => { Script s = create(); s.Options.RegisterVm = registers; return s; }));
+#else
+			all.Add(new PhoneEngine(name, create));
 #endif
 		}
 	}

@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		internal static LuaValue Convert(Script script, T value)
 		{
 			// A custom converter, registered at any time, wins as in ClrToScriptConversions.
-			if (s_Typed != null && Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(T)) == null)
+			if (s_Typed != null && !Script.GlobalOptions.CustomConverters.HasClrToScript<T>())
 				return s_Typed(script, value);
 
 			LuaValue v = ClrToScriptConversions.ObjectToLuaValue(script, value);
@@ -39,6 +39,16 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			return s_Convert(value);
 		}
 
+		static readonly bool s_IsDynValue = typeof(T) == typeof(DynValue);
+
+		/// <summary>
+		/// The result of a call: the first of several values, or all of them as a <see cref="DynValue"/>.
+		/// </summary>
+		internal static T ConvertResult(LuaValue result)
+		{
+			return s_Convert(s_IsDynValue ? result : result.ToScalar());
+		}
+
 		// Nullable<X> takes the general path: it converts to X first.
 		static readonly bool s_IsNullable = Nullable.GetUnderlyingType(typeof(T)) != null;
 
@@ -51,7 +61,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				UserData ud = (UserData)value.Object;
 				object o = ud.Object;
 
-				if (o is T && Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.UserData, typeof(T)) == null
+				if (o is T && !Script.GlobalOptions.CustomConverters.HasScriptToClr<T>(DataType.UserData)
 					&& ud.Descriptor.IsTypeCompatible(typeof(T), o))
 					return (T)o;
 			}
@@ -149,30 +159,30 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		}
 
 		// Whether no custom converter is registered from this script type to this CLR type.
-		static bool NoConv(DataType from, Type to)
+		static bool NoConv<T>(DataType from)
 		{
-			return Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(from, to) == null;
+			return !Script.GlobalOptions.CustomConverters.HasScriptToClr<T>(from);
 		}
 
 		// The ranges and Convert calls below are NumericConversions.DoubleToType's: a number outside them
 		// takes the general conversion, which reports the error.
 		static double ToDouble(LuaValue v)
 		{
-			if (v.Type == DataType.Number && NoConv(DataType.Number, typeof(double)))
+			if (v.Type == DataType.Number && NoConv<double>(DataType.Number))
 				return v.Number;
 			return ScriptToClr<double>.ToObject(v);
 		}
 
 		static float ToSingle(LuaValue v)
 		{
-			if (v.Type == DataType.Number && NoConv(DataType.Number, typeof(float)))
+			if (v.Type == DataType.Number && NoConv<float>(DataType.Number))
 				return System.Convert.ToSingle(v.Number);
 			return ScriptToClr<float>.ToObject(v);
 		}
 
 		static int ToInt32(LuaValue v)
 		{
-			if (v.Type == DataType.Number && NoConv(DataType.Number, typeof(int)) && v.Number >= -2147483648.0 && v.Number <= 2147483647.0)
+			if (v.Type == DataType.Number && NoConv<int>(DataType.Number) && v.Number >= -2147483648.0 && v.Number <= 2147483647.0)
 				return System.Convert.ToInt32(v.Number);
 			return ScriptToClr<int>.ToObject(v);
 		}
@@ -180,42 +190,42 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		static long ToInt64(LuaValue v)
 		{
 			// 2^63 is an exact double; below it Convert does not overflow.
-			if (v.Type == DataType.Number && NoConv(DataType.Number, typeof(long)) && v.Number >= -9223372036854775808.0 && v.Number < 9223372036854775808.0)
+			if (v.Type == DataType.Number && NoConv<long>(DataType.Number) && v.Number >= -9223372036854775808.0 && v.Number < 9223372036854775808.0)
 				return NumericConversions.ToInt64(v.Number);
 			return ScriptToClr<long>.ToObject(v);
 		}
 
 		static bool ToBoolean(LuaValue v)
 		{
-			if (v.Type == DataType.Boolean && NoConv(DataType.Boolean, typeof(bool)))
+			if (v.Type == DataType.Boolean && NoConv<bool>(DataType.Boolean))
 				return v.Number != 0;
 			return ScriptToClr<bool>.ToObject(v);
 		}
 
 		static string ToStringValue(LuaValue v)
 		{
-			if (v.Type == DataType.String && NoConv(DataType.String, typeof(string)))
+			if (v.Type == DataType.String && NoConv<string>(DataType.String))
 				return (string)v.Object;
 			return ScriptToClr<string>.ToObject(v);
 		}
 
 		static DynValue ToDynValue(LuaValue v)
 		{
-			if (NoConv(v.Type, typeof(DynValue)))
+			if (NoConv<DynValue>(v.Type))
 				return v.ToDynValue();
 			return ScriptToClr<DynValue>.ToObject(v);
 		}
 
 		static Table ToTable(LuaValue v)
 		{
-			if (v.Type == DataType.Table && NoConv(DataType.Table, typeof(Table)))
+			if (v.Type == DataType.Table && NoConv<Table>(DataType.Table))
 				return (Table)v.Object;
 			return ScriptToClr<Table>.ToObject(v);
 		}
 
 		static Closure ToClosure(LuaValue v)
 		{
-			if (v.Type == DataType.Function && NoConv(DataType.Function, typeof(Closure)))
+			if (v.Type == DataType.Function && NoConv<Closure>(DataType.Function))
 				return (Closure)v.Object;
 			return ScriptToClr<Closure>.ToObject(v);
 		}

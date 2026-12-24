@@ -22,16 +22,16 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (obj is DynValue)
 				return (DynValue)obj;
 
-			Type t = obj.GetType();
-
 			if (obj is bool)
 				return DynValue.NewBoolean((bool)obj);
 
 			if (obj is string || obj is StringBuilder || obj is char)
 				return DynValue.NewString(obj.ToString());
 
-			if (NumericConversions.IsNumericType(t))
-				return DynValue.NewNumber(NumericConversions.TypeToDouble(t, obj));
+			double number;
+
+			if (NumericConversions.TryToDouble(obj, out number))
+				return DynValue.NewNumber(number);
 
 			if (obj is Table)
 				return DynValue.NewTable((Table)obj);
@@ -52,16 +52,13 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (obj is DynValue)
 				return (DynValue)obj;
 
-
-			var converter = Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(obj.GetType());
+			var converter = Script.GlobalOptions.CustomConverters.GetClrToScriptOf(obj);
 			if (converter != null)
 			{
 				var v = converter(script, obj);
 				if (v != null)
 					return v;
 			}
-
-			Type t = obj.GetType();
 
 			if (obj is bool)
 				return DynValue.NewBoolean((bool)obj);
@@ -72,17 +69,19 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			if (obj is Closure)
 				return DynValue.NewClosure((Closure)obj);
 
-			if (NumericConversions.IsNumericType(t))
+			double number;
+
+			if (NumericConversions.TryToDouble(obj, out number))
 			{
 				if (script != null && script.Options.ExactInt64Interop)
 				{
-					if (t == typeof(long))
+					if (obj is long)
 						return LuaInt64.NewDynValue((long)obj);
-					if (t == typeof(ulong))
+					if (obj is ulong)
 						return LuaUInt64.NewDynValue((ulong)obj);
 				}
 
-				return DynValue.NewNumber(NumericConversions.TypeToDouble(t, obj));
+				return DynValue.NewNumber(number);
 			}
 
 			if (obj is Table)
@@ -122,22 +121,20 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			// A number, a string or a boolean goes into the value directly: the same result as below without
 			// the DynValue it would be converted from (40 bytes). A custom converter for the type comes
 			// first, as in TryObjectToSimpleDynValue, and so do the 64-bit integers of ExactInt64Interop.
-			if (obj != null && !(obj is DynValue))
+			// "is", not GetType and typeof: on IL2CPP each of those is a lookup under a lock.
+			if (obj != null && !(obj is DynValue) && Script.GlobalOptions.CustomConverters.GetClrToScriptOf(obj) == null)
 			{
-				Type t = obj.GetType();
+				double number;
 
-				if (Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(t) == null)
-				{
-					if (t == typeof(string))
-						return LuaValue.FromString((string)obj);
+				if (obj is string)
+					return LuaValue.FromString((string)obj);
 
-					if (t == typeof(bool))
-						return LuaValue.FromBoolean((bool)obj);
+				if (obj is bool)
+					return LuaValue.FromBoolean((bool)obj);
 
-					if (NumericConversions.IsNumericType(t)
-						&& !((t == typeof(long) || t == typeof(ulong)) && script != null && script.Options.ExactInt64Interop))
-						return LuaValue.FromNumber(NumericConversions.TypeToDouble(t, obj));
-				}
+				if (NumericConversions.TryToDouble(obj, out number)
+					&& !((obj is long || obj is ulong) && script != null && script.Options.ExactInt64Interop))
+					return LuaValue.FromNumber(number);
 			}
 
 			UserData created;
@@ -177,7 +174,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			}
 			else
 			{
-				v = UserData.Create(obj, out created);
+				v = UserData.Create(obj, objType, out created);
 				if (v != null || created != null) return v;
 			}
 

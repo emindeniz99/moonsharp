@@ -23,7 +23,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// code no way had reached: linear in the size of the dump. What the check needs is counted against the memory
 	/// limit, bounded by a multiple of the number of instructions, and the interrupt handler is asked while it runs.
 	/// </summary>
-	internal sealed class DumpCheck
+	internal sealed partial class DumpCheck
 	{
 		// What is known of a value on the stack.
 		const byte Any = 0;      // a value or the results of a call
@@ -46,6 +46,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			public int Start, End, Parent, Upvalues, Locals, VarArgs;
 			public bool Closes; // has a ToClose
+			public bool Registers; // has register code
 		}
 
 		readonly Processor m_Processor;
@@ -78,9 +79,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Walks down the stack are counted: a dump that makes them long is refused, not waited for.
 		long m_Work;
 
-		internal static void Check(Processor processor, ByteCode byteCode, int first, int length, bool hasUpvalues, bool lua55, bool luau)
+		internal static DumpCheck Check(Processor processor, ByteCode byteCode, int first, int length, bool hasUpvalues, bool lua55, bool luau)
 		{
-			new DumpCheck(processor, byteCode, first, length, lua55, luau).Run(hasUpvalues);
+			DumpCheck check = new DumpCheck(processor, byteCode, first, length, lua55, luau);
+			check.Run(hasUpvalues);
+			return check;
 		}
 
 		DumpCheck(Processor processor, ByteCode byteCode, int first, int length, bool lua55, bool luau)

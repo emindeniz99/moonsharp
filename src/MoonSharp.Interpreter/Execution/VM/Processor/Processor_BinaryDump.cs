@@ -294,12 +294,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw new ArgumentException("Invalid instruction count");
 
 				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
-				DumpCheck.Check(this, m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
+				DumpCheck check = DumpCheck.Check(this, m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
 
 				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
 					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
 
-List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, m_RootChunk, baseAddress, len) : null;
+				List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, m_RootChunk, baseAddress, len, check) : null;
 
 				// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
 				if (whole && stream.Position != stream.Length)

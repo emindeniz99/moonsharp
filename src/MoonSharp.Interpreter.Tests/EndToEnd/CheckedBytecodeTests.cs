@@ -13,7 +13,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	// could not have written is refused before any of it runs. Each dump here is one of the compiler with one
 	// change by somebody who knows the format; before the check each of them loaded. Every Script names its version.
 	[TestFixture]
-	public class CheckedBytecodeTests
+	public partial class CheckedBytecodeTests
 	{
 		// A dump as its parts, so that one field changes and the rest stays well formed.
 		class Symbol { public byte Type; public int Index; public string Name; public int Env; }
@@ -57,6 +57,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public List<Symbol> Symbols = new List<Symbol>();
 			public List<Ins> Code = new List<Ins>();
 			byte[] m_Locations;
+
+			// The register code of the functions, of a dump without source locations (CheckedRegisterCodeTests.cs).
+			public RegisterBlock Block;
+
+			public static Dump WithRegisterCode(string source, LuaVersion version, bool luau)
+			{
+				MemoryStream ms = new MemoryStream();
+				Script script = new Script(CoreModules.Preset_Complete, version);
+				script.Options.RegisterVm = true;
+
+				if (luau)
+					script.Options.LuauFeatures = LuauFeatures.All;
+
+				script.Dump(script.LoadString(source), ms, false);
+				ms.Position = 0;
+				return new Dump(ms);
+			}
 
 			public static byte Op(string name) { return (byte)Enum.Parse(s_OpCode, name); }
 
@@ -133,6 +150,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Code.Add(x);
 				}
 
+				if ((Flags & 9) == 8)
+					Block = RegisterBlock.Read(br);
+
 				m_Locations = br.ReadBytes((int)(ms.Length - ms.Position));
 			}
 
@@ -187,6 +207,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 
 				bw.Write(m_Locations);
+
+				if (Block != null)
+					Block.Write(bw);
+
 				bw.Flush();
 				return ms.ToArray();
 			}

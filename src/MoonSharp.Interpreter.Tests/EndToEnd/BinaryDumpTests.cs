@@ -442,8 +442,8 @@ return y;
 				byte[] wo = without.ToArray();
 
 				// The version follows the 8-byte magic as a marker byte (0x7F) and a 16-bit value, and the flags follow it.
-				Assert.AreEqual(0x170, (int)BitConverter.ToInt16(w, 9));
-				Assert.AreEqual(0x170, (int)BitConverter.ToInt16(wo, 9));
+				Assert.AreEqual(0x171, (int)BitConverter.ToInt16(w, 9));
+				Assert.AreEqual(0x171, (int)BitConverter.ToInt16(wo, 9));
 				Assert.AreEqual(1, w[11], "source locations");
 				Assert.AreEqual(0, wo[11]);
 				Assert.Greater(w.Length, wo.Length);
@@ -476,18 +476,68 @@ return y;
 			var stream = new MemoryStream();
 			s.Dump(s.DoString(DivideSource), stream);
 			byte[] dump = stream.ToArray();
-			Assert.AreEqual(0x170, (int)BitConverter.ToInt16(dump, 9), "the version of today");
+			Assert.AreEqual(0x171, (int)BitConverter.ToInt16(dump, 9), "the version of today");
 			Assert.AreEqual(2.5, new Script().LoadStream(new MemoryStream(dump)).Function.Call(5, 2).Number);
 
-			for (int version = 0x151; version <= 0x171; version++)
+			for (int version = 0x151; version <= 0x172; version++)
 			{
-				if (version == 0x170)
+				if (version == 0x171)
 					continue;
 
 				dump[9] = (byte)version;
 				var ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)), version.ToString("X"));
 				Assert.AreEqual(message, ex.Message);
 			}
+		}
+
+		// A game compiles a downloaded source once and keeps the dump. After an update of the game it must see, without an error, that the
+		// dump is of no use any more.
+		[Test]
+		public void BinDump_AHostAsksWhetherADumpIsOfThisVersion()
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			var stream = new MemoryStream();
+			s.Dump(s.LoadString("return 7"), stream);
+			byte[] dump = stream.ToArray();
+
+			stream.Position = 0;
+			Assert.IsTrue(s.CanLoadDump(stream));
+			Assert.AreEqual(0, stream.Position);
+			Assert.AreEqual(7, s.LoadStream(stream).Function.Call().Number);
+			Assert.IsFalse(new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).CanLoadDump(new MemoryStream(dump)), "of Lua 5.5");
+
+			// Another release with the same format
+			int version = 12;
+			while (System.Text.Encoding.ASCII.GetString(dump, version, Script.VERSION.Length) != Script.VERSION)
+				version++;
+
+			byte[] other = (byte[])dump.Clone();
+			other[version]++;
+			Assert.IsFalse(s.CanLoadDump(new MemoryStream(other)));
+			var ex = Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(other)));
+			Assert.AreEqual("bad binary format (the chunk was made by another version of MoonSharp: compile it again)", ex.Message);
+
+			for (int length = 0; length < version + Script.VERSION.Length; length++)
+				Assert.IsFalse(s.CanLoadDump(new MemoryStream(dump, 0, length)), "cut at " + length);
+
+			Assert.IsFalse(s.CanLoadDump(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("return 'a source is no dump'"))));
+		}
+
+		// A dump holds instructions as numbers. Whoever adds, removes or moves one has to change the number of the format too
+		// (DUMP_CHUNK_VERSION, for register code REGISTER_CODE_VERSION), and then the line here.
+		[TestCase("OpCode", "369 6A8B7DCE")]
+		[TestCase("ROp", "1 0A5103A3")]
+		public void BinDump_TheFormatHasANewNumberWhenTheInstructionsChange(string type, string expected)
+		{
+			System.Type processor = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor");
+			string constant = type == "ROp" ? "REGISTER_CODE_VERSION" : "DUMP_CHUNK_VERSION";
+			object format = processor.GetField(constant, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetRawConstantValue();
+			uint hash = 2166136261;
+
+			foreach (char c in string.Join(",", Enum.GetNames(typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM." + type))))
+				hash = unchecked((hash ^ c) * 16777619);
+
+			Assert.AreEqual(expected, format + " " + hash.ToString("X8"), "change " + constant + ", then this");
 		}
 
 		// The byte after the version says what the dump holds. A flag that this version does not know is refused, and
@@ -779,8 +829,8 @@ return y;
 			foreach (bool locations in new[] { true, false })
 			{
 				byte[] dump = DumpOf("local a = 1 return a", locations);
-				// After the mark (8 bytes), the version (2: a marker and a short, or 1) and hasUpvalues.
-				int count = Enumerable.Range(9, 6).First(i => LoadError(s, dump, i, (byte)(dump[i] - 1)) == "bad binary format (Invalid instruction count)");
+				// After the mark (8 bytes), the format (3), the flags, the version of the library and hasUpvalues.
+				int count = Enumerable.Range(12 + Script.VERSION.Length + 1, 6).First(i => LoadError(s, dump, i, (byte)(dump[i] - 1)) == "bad binary format (Invalid instruction count)");
 				Assert.AreEqual("loaded", LoadError(s, dump, count, dump[count]));
 
 				foreach (sbyte wrong in new sbyte[] { 0, 1, (sbyte)(dump[count] - 2), (sbyte)(dump[count] - 1), -1, -100 })

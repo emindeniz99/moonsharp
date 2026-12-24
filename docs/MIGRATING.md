@@ -493,7 +493,7 @@ can be noticed besides the default:
 
 ## Dumps have one format, and a dump of another version is refused
 
-`Script.Dump` and `string.dump` write one format, number 0x170, and after the
+`Script.Dump` and `string.dump` write one format, number 0x171, and after the
 number one byte of flags that says what the dump holds: 1 source locations,
 2 an instruction that only Luau's syntax compiles to, 4 a Lua 5.5 script,
 8 one more block after everything else, with its length in bytes in front,
@@ -507,6 +507,9 @@ own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
   it; ship bytecode with the library that loads it, or ship source
   ([game-start.md](game-start.md)). Earlier versions refuse the new format
   with "Invalid version".
+- After the flags comes `Script.VERSION`. A dump loads only into the release that wrote it, also when two releases have
+  the same format number. `Script.CanLoadDump(stream)` asks for this and for the version of Lua without an exception: a
+  host that keeps dumps compiles its source again when it is false.
 - A flag that this version does not know is "bad binary format (Invalid
   flags)".
 - Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.
@@ -4042,6 +4045,8 @@ code does.
 Wrong arguments for a method without overloads gave the last error too, in the first call after
 `UserData.RegisterExtensionType`. They give the one about the argument now, as in every other call.
 
+The missing argument has another text since: [an argument names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter).
+
 **Affected:** scripts and hosts that compare the whole text.
 
 ## An exception's stack trace has the calls of the script
@@ -4524,7 +4529,11 @@ that register code does not have run as before ([register-code.md](register-code
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
   that the functions on the call stack show their locals as they are.
-- The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it.
+- The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
+  three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
+  `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
+- The first chunk that runs costs .NET about 0.1 s once in a process, to compile the loop. Code that is compiled ahead, IL2CPP and
+  NativeAOT, does not have this. A time limit of some milliseconds on the first script sees it.
 
 ## `setmetatable` runs without a call frame
 
@@ -4971,3 +4980,41 @@ a field of a library table in the globals. A function that a script calls by its
 under `pcall` says `'rep'`), as in Lua, and so do the functions without a library (`setmetatable`) and the functions of a host.
 
 **Affected:** scripts and tests that compare the whole text of such a message.
+
+## `string.byte` refuses a million results
+
+**Before:** `string.byte(s, 1, -1)` made a value for each character of any text. With 50 million characters on a small heap the host got an
+`OutOfMemoryException`, which `pcall` does not catch. `os.date` with a format of millions of conversions ended the same way.
+
+**After:** more than 1,000,000 results are refused before they are made, with Lua's text, "stack overflow (string slice too long)", in both
+language versions; `utf8.codepoint` has the same text now (it said "string slice too long"). `os.date` raises "not enough memory" when its
+result does not fit.
+
+**Affected:** scripts that read a text of more than a million characters with one `string.byte`. Read it in pieces: `s:byte(i, i + 999)`.
+
+## An argument that a C# method cannot take names its parameter
+
+**Before:** a call of a C# method with an argument missing, or with a string, a table or an object where a number belongs, gave
+"cannot convert a void to a clr type System.Int32 (is an argument missing?)" or "cannot convert a string to a clr type System.Int32".
+
+**After:** "bad argument #2 'health' (int expected, got no value)", "... (int expected, got string)", "... (Enemy expected, got Tower)": the
+number of the argument, the name of the parameter, its type as C# code writes it, and what the script gave, with reflection, generated and
+Hardwire bindings alike. It is the form that a fraction for an `int` parameter already had. The position of the call is in front, as before.
+A number that does not fit its type keeps its text, and so do a value for a property or a field (`tower.Reload = "fast"`), an element inside
+a table that is converted, and a method with overloads ("function call doesn't match any overload of Pick"). A reference type or a
+`Nullable` still takes a missing argument as null.
+
+`script.Call` of nil is still an `ArgumentException`, as three tests and the remarks of `Script.Call` have it; its text now ends with
+": does the script define the function that you call, and did the script load?".
+
+**Affected:** scripts and tests that compare the text of these errors.
+
+## Async calls with a token and no arguments have overloads of their own
+
+**Before:** `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` were calls of the overloads
+with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK takes the first; the C# compilers of Unity 2021.3 to 6000.0
+(Roslyn up to 4.8) refuse the call as ambiguous, CS0121.
+
+**After:** three overloads that end with the token. Code compiled before still finds the methods it was compiled against.
+
+**Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.

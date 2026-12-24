@@ -121,6 +121,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (i == j)
 				return executionContext.Result(LuaValue.FromInteger(StringModule.Unicode2Ascii(s[(int)i - 1])));
 
+			// Lua fails when the results do not fit on its stack (LUAI_MAXSTACK slots), before it makes them.
+			if (j - i >= TableModule.MaxUnpackResults)
+				throw new ScriptRuntimeException("stack overflow (string slice too long)");
+
 			int count = (int)(j - i + 1);
 
 			// On the stack of the script that called, as Lua 5.2's string.byte gives them.
@@ -145,6 +149,14 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 		static DynValue @char(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (args.Count == 1)
+			{
+				long one = Library55.Integer(args, 0, "char");
+
+				if (one >= 0 && one <= 255)
+					return executionContext.Result(LongText.OneCharacter((char)one));
+			}
+
 			StringBuilder text = new StringBuilder(args.Count);
 
 			for (int i = 0; i < args.Count; i++)

@@ -73,6 +73,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("at once", host.Script.DoString("return done()").String);
 		}
 
+		// The text that a wait gives is new to the script, as a string that a C# function returns.
+		[Test]
+		public void Await_TheTextOfAWaitCountsForTheMemoryLimit()
+		{
+			Host host = new Host();
+			host.Script.MemoryLimit = host.Script.MeasureMemory() + (1 << 20);
+			Task<DynValue> run = host.Run("local t = {} return pcall(function() for i = 1, 100 do t[i] = get('a') end end)");
+			int waits = 0;
+
+			// 40 KB each: 26 of them fill the megabyte
+			for (; !run.IsCompleted; waits++)
+				host.Pending["a"].SetResult(new string('x', 20000));
+
+			StringAssert.EndsWith("not enough memory", run.Result.Tuple[1].String, "after " + waits + " waits");
+			Assert.Less(waits, 30);
+		}
+
 		[Test]
 		public void Await_SeveralWaitsInLoopsAndInCalledFunctions()
 		{

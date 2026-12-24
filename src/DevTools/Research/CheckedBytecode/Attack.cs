@@ -6,7 +6,7 @@ class Ins { public byte Op; public int N1, N2, N3; public string Name = ""; publ
 	public Ins Clone() { var c = (Ins)MemberwiseClone(); c.Syms = (int[])Syms.Clone(); return c; } }
 class Model
 {
-	public int Version; public byte Flags; public bool HasUpvalues; public int Len; public List<Sym> Syms = new List<Sym>(); public List<Ins> Code = new List<Ins>(); public byte[] Tail; public Block Block;
+	public int Version; public byte Flags; public byte[] Release; // the release that wrote the dump, as text public bool HasUpvalues; public int Len; public List<Sym> Syms = new List<Sym>(); public List<Ins> Code = new List<Ins>(); public byte[] Tail; public Block Block;
 	public static int[] Usage; public static int OpCount;
 	const int SYMBOL = 1, SYMLIST = 2, NAME = 4, VALUE = 8, NUM = 0x10, NUM2 = 0x20, NUM3 = 0x40, ADDR = 0x8010;
 	static Model()
@@ -19,7 +19,7 @@ class Model
 	public static Model Parse(byte[] dump, int blockAt = -1)
 	{
 		var m = new Model(); var ms = new MemoryStream(dump); var br = new BinDumpBinaryReader(ms, Encoding.UTF8);
-		br.ReadUInt64(); m.Version = br.ReadInt32(); m.Flags = br.ReadByte(); m.HasUpvalues = br.ReadBoolean(); m.Len = br.ReadInt32(); int n = br.ReadInt32();
+		br.ReadUInt64(); m.Version = br.ReadInt32(); m.Flags = br.ReadByte(); var rel = new List<byte>(); for (byte c = br.ReadByte(); c != 0; c = br.ReadByte()) rel.Add(c); m.Release = rel.ToArray(); m.HasUpvalues = br.ReadBoolean(); m.Len = br.ReadInt32(); int n = br.ReadInt32();
 		for (int i = 0; i < n; i++) m.Syms.Add(new Sym { Type = br.ReadByte(), Index = br.ReadInt32(), Name = br.ReadString() });
 		for (int i = 0; i < n; i++) m.Syms[i].Env = br.ReadInt32();
 		for (int i = 0; i <= m.Len; i++)
@@ -35,7 +35,7 @@ class Model
 	public byte[] Write()
 	{
 		var ms = new MemoryStream(); var bw = new BinDumpBinaryWriter(ms, Encoding.UTF8);
-		bw.Write(0x1A0D234E4F4F4D1DUL); bw.Write(Version); bw.Write(Flags); bw.Write(HasUpvalues); bw.Write(Len); bw.Write(Syms.Count);
+		bw.Write(0x1A0D234E4F4F4D1DUL); bw.Write(Version); bw.Write(Flags); bw.Write(Release); bw.Write((byte)0); bw.Write(HasUpvalues); bw.Write(Len); bw.Write(Syms.Count);
 		foreach (Sym s in Syms) { bw.Write(s.Type); bw.Write(s.Index); bw.Write(s.Name ?? ""); }
 		foreach (Sym s in Syms) bw.Write(s.Env);
 		foreach (Ins x in Code)
@@ -47,7 +47,7 @@ class Model
 		}
 		bw.Write(Tail); if (Block != null) Block.Write(bw); bw.Flush(); return ms.ToArray();
 	}
-	public Model Clone() { var m = new Model { Version = Version, Flags = Flags, HasUpvalues = HasUpvalues, Len = Len, Tail = Tail, Block = Block == null ? null : Block.Clone() }; foreach (Sym s in Syms) m.Syms.Add(new Sym { Type = s.Type, Index = s.Index, Name = s.Name, Env = s.Env }); foreach (Ins x in Code) m.Code.Add(x.Clone()); return m; }
+	public Model Clone() { var m = new Model { Version = Version, Flags = Flags, Release = Release, HasUpvalues = HasUpvalues, Len = Len, Tail = Tail, Block = Block == null ? null : Block.Clone() }; foreach (Sym s in Syms) m.Syms.Add(new Sym { Type = s.Type, Index = s.Index, Name = s.Name, Env = s.Env }); foreach (Ins x in Code) m.Code.Add(x.Clone()); return m; }
 }
 
 static class Mutate

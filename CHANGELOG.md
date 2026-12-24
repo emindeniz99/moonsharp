@@ -96,7 +96,8 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   functions of a script that run over many frames ([src/Unity/Samples](src/Unity/Samples)). Not run in a Unity editor yet.
 - Scripts over many frames ([docs/frames.md](docs/frames.md)): `routines.lua` of the new sample is a scheduler in Lua with
   `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
-  No garbage in a frame, and none for a start after a function has ended.
+  No garbage in a frame, and none for a start after a function has ended. A wait outside of such a function, and a value
+  where `wait_until` or `routines.start` need a function, are errors in the line of the game's script.
 - `ScriptOptions.RegisterVm` compiles scripts to register code as well, which runs game programs in about 0.7 of the
   time, for more code and time to load. It is new and off by default ([docs/MIGRATING.md](docs/MIGRATING.md)).
   Bytecode made with it holds the register code, which a load checks like the stack code before it runs.
@@ -157,6 +158,10 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 
 ### Changed
 
+- An argument that a C# method cannot take names its parameter: "bad argument #2 'health' (int expected, got no value)"
+  in place of "cannot convert a void to a clr type System.Int32 (is an argument missing?)", with every kind of binding.
+  `script.Call` of nil asks whether the script defines the function and whether it loaded
+  ([MIGRATING](docs/MIGRATING.md#an-argument-that-a-c-method-cannot-take-names-its-parameter)).
 - Two errors that a beginner meets first say what to do: a type with `[MoonSharpUserData]` that is not registered names
   `GeneratedUserData.RegisterAll()`, and a fraction for an integer of C# names the number, `//` and `math.floor`.
 - C# events hold each Lua function as a delegate of its own, as with `+=` in C#: raising `Action<string>` makes no garbage (it was 104 bytes) and
@@ -172,6 +177,11 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   no security fixes any more. The library itself is unchanged.
 - An overload that takes all the arguments of a call comes before one that drops some, in both versions of Lua: `F(string)` beside
   `F(params object[])` with `("a", "b")` lost the `"b"`.
+- Loops with `pairs` or `next` over string keys, metamethods, `math.random`, patterns, `tonumber` and `sub(i, i)` do less
+  work, most of all in IL2CPP code, where each character read from a string is a call: a step of `pairs` hashes no key
+  (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
+  once, a pattern is read from an array, and a string of one character is not allocated again
+  ([measurements](docs/research/2026-12-24-string-scan.md)).
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of
@@ -287,6 +297,11 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 
 ### Fixed
 
+- `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` compile in Unity: its
+  C# compilers (Roslyn up to 4.8) called a call with a token and no other argument ambiguous (CS0121). Each has an
+  overload without `params` now.
+- `string.byte(s, 1, -1)` of a text of many millions of characters and `os.date` with a very long format raise an error that `pcall`
+  catches ("stack overflow (string slice too long)", "not enough memory") instead of an `OutOfMemoryException` of the host.
 - `pcall(string.rep)` names the library in a wrong argument, as Lua does: "bad argument #1 to 'string.rep'", not `'rep'`. The same for
   `xpcall` and for every function of a library table.
 - `json.serialize` of a large table lets the interrupt handler run between values, so a time limit stops it. 200,000 fractions took 0.15 s in
@@ -660,7 +675,8 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 - `Script.LoadString` and `DoString` refuse a dump as text (`MoonSharp_dump_b64::...`) while
   `Options.BinaryChunks` is not `Allowed`: a text can be a player's. `LoadStream` and `LoadFile` take
   the host's own dumps as before.
-- Dumps have one format (0x170, with a byte of flags for source locations, Luau's instructions and
+- `Script.CanLoadDump(stream)` says whether a dump is of this version of MoonSharp and Lua, for a host that keeps dumps of downloaded source.
+- Dumps have one format (0x171, with a byte of flags for source locations, Luau's instructions and
   Lua 5.5). A dump of any other version is refused with "bad binary format (the chunk was made by
   another version of MoonSharp: compile it again)"; before, the formats of earlier versions loaded
   unless they held a generic `for` ([docs/MIGRATING.md](docs/MIGRATING.md)).

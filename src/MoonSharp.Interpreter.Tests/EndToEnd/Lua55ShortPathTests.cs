@@ -399,5 +399,148 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(cases[k, 2], r.String, cases[k, 0]);
 			}
 		}
+
+		// tonumber reads each character of a numeral once and takes the end of the string for a character 0:
+		// a real character 0, a sign or a prefix with nothing behind it and an exponent without digits are no
+		// numerals. The expected lines are what lua 5.5.1 and lua 5.2.4 print for this program (5.2 writes a
+		// number with %.14g).
+		[EveryLuaVersion]
+		[Test]
+		public void Tonumber_NumeralsAtTheirEdges()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			DynValue r = script.DoString(@"
+				local cases = { ""1\0"", ""\0001"", ""0x"", ""-"", ""+"", ""+ 1"", "" 0x10 "", ""1e"", ""1e+"", ""1e+5 "", ""0x1p"", ""0x.8p1"", ""1 \0"", """", "" "", ""0"", ""-0"", ""0x"", ""0xg"", ""0X1F"", ""-0x10"", ""1."", "".5"", ""."", ""1..2"", ""1e5x"", "" 12 "", ""\t7\n"", ""9223372036854775807"", ""9223372036854775808"", ""-9223372036854775808"", ""-9223372036854775809"", ""00012"", ""0x1.8"", ""1E-2"", ""1e"", ""e1"", ""0x10p-1"", ""0xp1"", ""12a"", ""- 1"", ""--1"", ""1 2"", ""0x 1"", ""5\0005"" }
+				local out = {}
+				for i, c in ipairs(cases) do local v = tonumber(c) out[i] = (math.type and v and math.type(v):sub(1,1) or '') .. (v and not math.type and ('%.14g'):format(v) or tostring(v)) end
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual(script.DoString("return math.type ~= nil").Boolean
+				? "nil nil nil nil nil nil i16 nil nil f100000.0 nil f1.0 nil nil nil i0 i0 nil nil i31 i-16 f1.0 f0.5 nil nil nil i12 i7 i9223372036854775807 f9.2233720368547758e+18 i-9223372036854775808 f-9.2233720368547758e+18 i12 f1.5 f0.01 nil nil f8.0 nil nil nil nil nil nil nil"
+				: "nil nil nil nil nil nil 16 nil nil 100000 nil 1 nil nil nil 0 -0 nil nil 31 -16 1 0.5 nil nil nil 12 7 9.2233720368548e+18 9.2233720368548e+18 -9.2233720368548e+18 -9.2233720368548e+18 12 1.5 0.01 nil nil 8 nil nil nil nil nil nil nil", r.String);
+		}
+
+		// A thread remembers where next was last, and a string key that is the same object is found there without
+		// its hash. Loops inside loops, another string with the same text, keys removed on the way, two tables
+		// in step and a table that grew must all go on from the right key. The line is what lua 5.5.1 and
+		// lua 5.2.4 print.
+		[EveryLuaVersion]
+		[Test]
+		public void Next_GoesOnFromTheKeyItIsGiven()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			DynValue r = script.DoString(@"
+				local out = {}
+				local function put(v) out[#out + 1] = tostring(v) end
+				local function fill() local t = { 'a', 'b' } for i = 1, 30 do t['k' .. i] = i end return t end
+				local t = fill()
+				local n = 0
+				for k in pairs(t) do for k2 in pairs(t) do n = n + 1 end end
+				put(n)
+				-- a key with the same text in another string, in the middle of a walk
+				local seven = 'k' .. 7
+				local after = next(t, 'k7')
+				put(next(t, seven) == after)
+				local k1 = next(t, 'a' == 0 or nil) local k2 = next(t, k1) local k3 = next(t, k2)
+				put(next(t, k1) == k2) put(next(t, k2) == k3) put(next(t, k1) == k2)
+				-- every key removed while the loop is at it
+				n = 0
+				for k in pairs(t) do t[k] = nil n = n + 1 end
+				put(n) put(next(t))
+				-- two tables walked in step, with keys that both have
+				local a, b = { x = 1, y = 2, z = 3 }, { z = 1, y = 2, x = 3, w = 4 }
+				local ka, kb, na, nb = nil, nil, 0, 0
+				repeat
+				  if na == 0 or ka ~= nil then ka = next(a, ka) if ka ~= nil then na = na + 1 end end
+				  kb = next(b, kb) if kb ~= nil then nb = nb + 1 end
+				until kb == nil
+				put(na) put(nb)
+				local sa, sb = 0, 0
+				for k in pairs(a) do sb = sb + b[k] for k2 in pairs(b) do if k2 == k then sa = sa + a[k2] end end end
+				put(sa) put(sb)
+				-- the walk goes on from a key after the table has grown and its entries have moved
+				t = fill()
+				local key = next(t, next(t, next(t, 2)))
+				local rest = 0
+				local k = key repeat k = next(t, k) rest = rest + 1 until k == nil
+				for i = 1, 30 do t['k' .. i] = i + 1 end
+				local again = 0
+				k = key repeat k = next(t, k) again = again + 1 until k == nil
+				put(rest == again)
+				put(pcall(next, t, 'no such key'))
+				put(select('#', next({}, nil)))
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("1024 true true true true 32 nil 3 4 6 6 true false 1", r.String);
+
+			// A key that the host removed is gone for next too, also when next gave it last.
+			Table t = script.DoString("return { one = 1, two = 2, three = 3 }").Table;
+			DynValue first = t.NextKey(DynValue.Nil).Value.Key;
+			Assert.IsTrue(t.NextKey(first).HasValue);
+			DynValue second = t.NextKey(first).Value.Key;
+			Assert.IsTrue(t.Remove(second.String));
+			Assert.IsFalse(t.NextKey(second).HasValue);
+
+			int left = 0;
+
+			foreach (TablePair pair in t.Pairs)
+				left++;
+
+			Assert.AreEqual(2, left);
+		}
+
+		// The metamethods that the virtual machine looks up by a bit are found by a hash that was worked out once
+		// for each name: every one of them is found under its own name, a metatable without them says so, and one
+		// that gets them later is asked again. The lines are what lua 5.5.1 and lua 5.2.4 print.
+		[EveryLuaVersion]
+		[Test]
+		public void Metamethods_EachIsFoundUnderItsName()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			DynValue r = script.DoString(@"
+				local names = { 'index', 'newindex', 'eq', 'len', 'call', 'concat', 'unm', 'lt', 'le', 'add', 'sub', 'mul', 'div', 'mod', 'pow', 'idiv' }
+				local seen = {}
+				local mt = {}
+				for _, n in ipairs(names) do mt['__' .. n] = function() seen[#seen + 1] = n return n ~= 'eq' and n ~= 'lt' and n ~= 'le' and n or true end end
+				local a, b = setmetatable({}, mt), setmetatable({}, mt)
+				local x = a.field; a.field = 1; x = a == b; x = #a; x = a(); x = a .. b; x = -a; x = a < b; x = a <= b
+				x = a + b; x = a - b; x = a * b; x = a / b; x = a % b; x = a ^ b
+				if math.type then load('local a, b = ... return a // b')(a, b) end
+				-- a metatable that has none of them remembers that; one that gets them later is asked again
+				local late = {}
+				local c = setmetatable({}, late)
+				local before = { (pcall(function() return c + 1 end)), (pcall(function() return c() end)), c.field == nil, (pcall(function() return c < c end)) }
+				late.__add = function() return 'add' end late.__call = function() return 'call' end late.__index = function() return 'index' end late.__lt = function() return true end
+				return table.concat(seen, ' ') .. ' | ' .. tostring(before[1]) .. ' ' .. tostring(before[2]) .. ' ' .. tostring(before[3]) .. ' ' .. tostring(before[4]) .. ' | ' .. (c + 1) .. ' ' .. c() .. ' ' .. c.field .. ' ' .. tostring(c < c)");
+
+			Assert.AreEqual(script.DoString("return math.type ~= nil").Boolean
+				? "index newindex eq len call concat unm lt le add sub mul div mod pow idiv | false false true false | add call index true"
+				: "index newindex eq len call concat unm lt le add sub mul div mod pow | false false true false | add call index true", r.String);
+		}
+
+		// A string of one character below 256 is made once and given out again: by sub, by char and as a capture.
+		// It is the character that was asked for, also 0, 255 and one that is not below 256, and it is a key and
+		// an operand like any string.
+		[EveryLuaVersion]
+		[Test]
+		public void Strings_OfOneCharacterAreTheirCharacter()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Globals["wide"] = "a\u0416\u20ACz";
+			DynValue r = script.DoString(@"
+				local out = {}
+				local s = 'a\0b\255c'
+				for i = 1, #s do out[#out + 1] = s:sub(i, i):byte() end
+				for i = 1, #s do out[#out + 1] = (s:sub(i, i) == string.char(s:byte(i))) and 'same' or 'other' end
+				local seen = {}
+				for ch in ('hello'):gmatch('.') do seen[ch] = (seen[ch] or 0) + 1 end
+				out[#out + 1] = seen.l .. seen.h .. seen.o
+				out[#out + 1] = ('x'):sub(1, 1) .. ('xy'):sub(2, 2) .. ('xy'):match('(.)y') .. string.char(65)
+				out[#out + 1] = #wide:sub(2, 2) .. (wide:sub(2, 2) == wide:sub(3, 3) and 'equal' or 'differ') .. (wide:sub(2, 2) == wide:match('a(.)') and 'same' or 'other')
+				out[#out + 1] = #('abc'):sub(2, 1) .. ('abc'):sub(3, 3) .. ('abc'):sub(-1)
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("97 0 98 255 99 same same same same same 211 xyxA 1differsame 0cc", r.String);
+		}
 	}
 }

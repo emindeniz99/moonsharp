@@ -468,7 +468,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			// "All the values" of a call lie above the frame, where only the instruction after it finds them.
 			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.The("Call").C = 1));
-			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.Code.Insert(f.At("Call") + 1, f.The("Move").Copy())));
+			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => { f.Code.Insert(f.At("Call") + 1, f.The("Move").Copy()); f.Statements.Clear(); }));
 			StringAssert.Contains("a call where the locals are", Changed("local f, a = ... f(a) return a", f => f.The("Call").A = 0));
 			StringAssert.Contains("no values", Changed("local a, b = ... return `{a}-{b}`", f => f.The("JoinStr").C = 0, luau: true));
 		}
@@ -498,7 +498,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = f.Code.Count));
 			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = -1));
-			StringAssert.Contains("code that runs past its end", Changed(source, f => { f.The("Ret1").Op = RegisterBlock.Op("LoadNil"); f.The("Ret0").Op = RegisterBlock.Op("LoadNil"); }));
+			StringAssert.Contains("code that runs past its end", Changed(source, f => { f.The("Ret1").Op = RegisterBlock.Op("LoadNil"); f.The("Ret0").Op = RegisterBlock.Op("LoadNil"); f.Statements.Clear(); }));
 			StringAssert.Contains("an unknown instruction", Changed(source, f => f.Code[0].Op = 250));
 			StringAssert.Contains("not an instruction of this format", Changed("local a = ... return a + 1", f => f.Code[f.Code.Count - 2].Op = RegisterBlock.Op("AddI")));
 		}

@@ -52,7 +52,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return false;
 			}
 
-			meta = metatable.RawGetValue(eventName);
+			if (bit == 0)
+			{
+				meta = metatable.RawGetValue(eventName);
+				return meta.Type != DataType.Nil;
+			}
+
+			// A name with a bit has its hash here: a string keeps none, and the table would go over its characters.
+			int entry = metatable.FindStringEntry(eventName, s_MetaHashes[((uint)bit * 0x077CB531u) >> 27]);
+			meta = entry >= 0 ? metatable.EntryValue(entry) : LuaValue.Nil;
 
 			if (meta.Type == DataType.Nil)
 			{
@@ -61,6 +69,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return true;
+		}
+
+		// The hashes of the names of Meta*, each at the place that the multiplication above gives its bit (a
+		// de Bruijn sequence: another five bits on top for each power of two).
+		static readonly int[] s_MetaHashes = MetaHashes();
+
+		static int[] MetaHashes()
+		{
+			string[] names = { "__index", "__newindex", "__eq", "__len", "__call", "__concat", "__unm", "__lt", "__le", "__add", "__sub",
+				"__mul", "__div", "__mod", "__pow", "__idiv" };
+			int[] hashes = new int[32];
+
+			for (int i = 0; i < names.Length; i++)
+				hashes[(0x077CB531u << i) >> 27] = Table.StringHash(names[i]);
+
+			return hashes;
 		}
 
 		/// <summary>

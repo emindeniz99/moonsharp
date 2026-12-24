@@ -1,15 +1,16 @@
 # Common operations, one loop each
 
-106 small Lua loops (`ops.lua`): calls, methods, field and array access, arithmetic, closures, varargs,
+110 small Lua loops (`ops.lua`): calls, methods, field and array access, arithmetic, closures, varargs,
 metamethods, `pcall`, coroutines, strings, `table` functions, and nine game-style programs (`game_*`). They run
 in Lua 5.2 as well, so the time per operation can be compared with the reference interpreter. Measured on .NET 8, on Mono
 and as a NativeAOT program. `numeric.lua` holds the seven numeric loops of the register VM notes; `OPS=<file>` runs it instead.
 `vectors.lua` holds `game_vectors` alone, for the share of the garbage collector.
 
 Cited by [2026-12-23-values-in-place.md](../../../../docs/research/2026-12-23-values-in-place.md),
-[2026-12-24-vm-instructions.md](../../../../docs/research/2026-12-24-vm-instructions.md) and
-[2026-12-24-register-vm-2.md](../../../../docs/research/2026-12-24-register-vm-2.md),
-[2026-12-24-collection-length.md](../../../../docs/research/2026-12-24-collection-length.md).
+[2026-12-24-vm-instructions.md](../../../../docs/research/2026-12-24-vm-instructions.md),
+[2026-12-24-collection-length.md](../../../../docs/research/2026-12-24-collection-length.md),
+[2026-12-24-string-scan.md](../../../../docs/research/2026-12-24-string-scan.md) and
+[2026-12-24-register-vm-2.md](../../../../docs/research/2026-12-24-register-vm-2.md).
 
 ## Build and run
 
@@ -30,6 +31,17 @@ src/DevTools/Research/VmLoops/count.sh old mono str_ 0.1 > /tmp/old.txt  # and n
 python3 src/DevTools/Research/VmLoops/compare.py /tmp/old.txt /tmp/new.txt
 python3 src/DevTools/Research/VmLoops/profile.py $WORK/count/old-mono-1234/o.7 $WORK/count/old-mono-1234/map 25 2000
 lua5.2 src/DevTools/Research/VmLoops/ops.lua "" 5
+```
+
+`chars.py` counts the calls of `string`'s indexer per operation, by the method that makes them. IL2CPP code calls a method for
+each character it reads from a string, with a null check and a range check; the JITs read memory, so their counts do not show it.
+Mono without intrinsics and without inlining makes the same calls, and callgrind counts them. With a part of a method's name as the
+last argument it counts the calls of that method instead.
+
+```sh
+f=$(MONO_ENV_OPTIONS="-O=-intrins,-inline" LUA_VERSION=5.5 src/DevTools/Research/VmLoops/count.sh new mono game_parse | awk '{print $3}')
+python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12                    # who reads characters
+python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12 Table:HashString   # who has a string hashed
 ```
 
 `barriers.sh` counts the write barriers that Unity's incremental collector brings into IL2CPP code, per operation of the calls and

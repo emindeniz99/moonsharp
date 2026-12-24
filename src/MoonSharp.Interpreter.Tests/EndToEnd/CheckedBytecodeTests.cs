@@ -108,6 +108,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				br.ReadUInt64();
 				Version = br.ReadInt32();
 				Flags = br.ReadByte();
+				br.ReadBytes(Script.VERSION.Length + 1);
 				HasUpvalues = br.ReadBoolean();
 				Length = br.ReadInt32();
 				int symbols = br.ReadInt32();
@@ -164,6 +165,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				bw.Write(0x1A0D234E4F4F4D1DUL);
 				bw.Write(Version);
 				bw.Write(Flags);
+				bw.Write(Encoding.ASCII.GetBytes(Script.VERSION + "\0"));
 				bw.Write(HasUpvalues);
 				bw.Write(Length);
 				bw.Write(Symbols.Count);
@@ -589,6 +591,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			bw.Write(0x1A0D234E4F4F4D1DUL);
 			bw.Write(dump.Version);
 			bw.Write(dump.Flags);
+			bw.Write(Encoding.ASCII.GetBytes(Script.VERSION + "\0"));
 			bw.Write(true);
 			bw.Write(dump.Length);
 			bw.Write(int.MaxValue); // symbols
@@ -748,6 +751,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			bw.Write(0x1A0D234E4F4F4D1DUL);
 			bw.Write(dump.Version);
 			bw.Write(dump.Flags);
+			bw.Write(Encoding.ASCII.GetBytes(Script.VERSION + "\0"));
 			bw.Write(true);
 			bw.Write(dump.Length);
 			bw.Write(200000); // symbols, with the bytes they need at least

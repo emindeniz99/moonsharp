@@ -194,15 +194,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					named = load('return 1', '@' .. s)
 					f = function(m) error(m, 0) end
 					t = {} for i = 1, 100000 do t[i] = true end");
-				DynValue loop = s.LoadString("return pcall(function() for i = 1, 100000 do t[i] = " + maker.Value + " end end)");
+				// A caught message is "not enough memory" when it does not fit, and the loop goes on: 100 times, because
+				// each time measures all that the script holds.
+				DynValue loop = s.LoadString(@"
+					local caught = 0
+					return pcall(function()
+						for i = 1, 100000 do
+							t[i] = " + maker.Value + @"
+							if t[i] == 'not enough memory' then
+								caught = caught + 1
+								if caught == 100 then return t[i] end
+							end
+						end
+						return 'not stopped'
+					end)");
 				s.MemoryLimit = s.MeasureMemory() + MB;
-				DynValue r = s.Call(loop);
 
-				// A caught message is "not enough memory" when it does not fit, and the loop goes on.
-				if (r.Type == DataType.Tuple)
-					StringAssert.EndsWith("not enough memory", r.Tuple[1].String, maker.Key);
-				else
-					Assert.IsTrue(s.DoString("return t[100000] == 'not enough memory'").Boolean, maker.Key + " was not stopped");
+				StringAssert.EndsWith("not enough memory", s.Call(loop).Tuple[1].String, maker.Key);
 
 				Assert.Less(s.MeasureMemory(), s.MemoryLimit + s.MemoryLimit / 4, maker.Key);
 			}

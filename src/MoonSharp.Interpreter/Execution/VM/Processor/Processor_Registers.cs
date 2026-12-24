@@ -48,17 +48,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_RegisterTop = 0;
 
-			// A callback from C# has ended, or a coroutine waits: the frame below goes on with its registers.
-			for (int level = 0; level < m_ExecutionStack.Count; level++)
+			// The functions that still run go on with their registers. Those of an outer one can end after those of the function that it
+			// called, and nothing says so again when it goes on. One that is 64 calls away would need more than all between them have.
+			for (int level = Math.Min(64, m_ExecutionStack.Count) - 1; level >= 0; level--)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
 				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-				{
-					m_RegisterTop = frame.BasePointer + frame.Function.Register.FrameSize;
-					break;
-				}
+					m_RegisterTop = Math.Max(m_RegisterTop, frame.BasePointer + frame.Function.Register.FrameSize);
 			}
+
+			// Values with an open end can lie after all of them.
+			if (m_RegisterTop != 0)
+				m_RegisterTop = Math.Max(m_RegisterTop, count);
 		}
 
 		/// <summary>
@@ -257,17 +259,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RegisterStringWork(s.Length);
 		}
 
-		/// <summary>
-		/// Drops what the locals of register code held that are not in use now: for a measurement of the memory. A local
-		/// that a closure shares keeps its value.
-		/// </summary>
-		private void ForgetDeadRegisters()
-		{
-			// What calls that have returned left above the running one: it is not counted, so it must not stay.
-			if (m_RegisterTop != 0)
-				ClearRegisters();
+		// A yield and the interrupt check look at so many calls: in a deep recursion all would take longer than what runs between.
+		const int LET_GO_LEVELS = 16;
 
-			for (int level = 0; level < m_ExecutionStack.Count; level++)
+		/// <summary>
+		/// Drops what the locals of register code held that are not in use now, in the last <paramref name="levels"/> calls: stack code
+		/// clears the variables of a block at its end, and a coroutine can wait for long after it.
+		/// </summary>
+		private void ForgetDeadLocals(int levels)
+		{
+			for (int level = Math.Min(levels, m_ExecutionStack.Count) - 1; level >= 0; level--)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
@@ -275,7 +276,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					continue;
 
 				RegisterProto p = frame.Function.Register;
-				SymbolRef[] symbols = m_RootChunk.SymbolLists[p.SymbolList];
 
 				// SavedPc is after the instruction that runs. At a checkpoint that instruction is done, its result
 				// written, and the next one has not begun.
@@ -283,10 +283,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				foreach (RScope s in p.Scopes)
 				{
-					if ((pc <= s.Written || pc > s.To) && !symbols[s.Local].i_Captured)
-						m_ValueStack.Items[frame.BasePointer + s.Local].SetUndeclared();
+					if (pc > s.Written && pc <= s.To)
+						continue;
+
+					// Closures keep the value of a block that has ended. Its Close comes only at the end of the loop.
+					if (m_OpenUpvalues != null)
+						CloseUpvalue(frame.BasePointer + s.Local);
+
+					m_ValueStack.Items[frame.BasePointer + s.Local].SetUndeclared();
 				}
 			}
+		}
+
+		/// <summary>
+		/// For a measurement of the memory: drops what is not in use, and says which registers are not to be counted.
+		/// </summary>
+		private void ForgetDeadRegisters()
+		{
+			// What calls that have returned left above the running one: it is not counted, so it must not stay.
+			if (m_RegisterTop != 0)
+				ClearRegisters();
+
+			ForgetDeadLocals(int.MaxValue);
 
 			// Temporaries of the running instruction: it has read its operands when it asks for memory, and the stack
 			// code has popped them there. Not cleared, only not counted: the instruction can still go on with them.
@@ -347,7 +365,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The register after the results of an instruction, 0 for one that has none.
+		/// The register after the results of an instruction, 0 for one that has none. <paramref name="all"/> is that of a call or
+		/// '...' that leaves all it has.
 		/// </summary>
 		internal static int ResultEnd(ref RInstr i, int all)
 		{
@@ -838,7 +857,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				LuaValue next = default(LuaValue);
 				int steps;
 
-				if (!table.Next(key, ref next, ref value, out steps))
+				if (!table.Next(key, ref next, ref value, out steps, ref NextPosition))
 					return -1;
 
 				if (steps >= 64)
@@ -1116,7 +1135,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue[] items;
 			Upvalue[] upvalues;
 			int bp, pc;
-			int open = 0;       // the number of values that the last instruction left, when it left all of them
+			// The number of values that the last instruction left, when it left all of them. Until one takes them the count of the
+			// stack is their end: a checkpoint can come before every instruction, and what is above the count is gone then.
+			int open = 0;
 			int address;        // where a method of the stack code goes on
 			int first, count;   // the results of a return
 
@@ -2336,7 +2357,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.InitArray:
 						SavePc(pc);
 						RegisterInitArray((Table)items[bp + ins.A].Object, bp + ins.B, ins.C >= 0 ? ins.C : open - 1 - ins.C, ins.C < 0, ins.N != 0);
-						m_ValueStack.Count = bp + p.FrameSize;
+
+						// { f(), [k] = v, ... }: the values of the '...' are there before the f() goes in, and stay until their turn.
+						if (ins.C < 0)
+							m_ValueStack.Count = bp + p.FrameSize;
+
 						continue;
 					case ROp.VarArg:
 						SavePc(pc);
@@ -2740,6 +2765,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_ValueStack.Resize(at + arguments + 1);
 				ChargeStack();
 			}
+
+			// The last argument can come to lie one above the registers, and the call that follows can measure the memory.
+			if (m_ValueStack.Count < at + arguments + 1)
+				m_ValueStack.Count = at + arguments + 1;
 
 			LuaValue[] items = m_ValueStack.Items;
 

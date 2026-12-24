@@ -287,9 +287,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local t = {} while true do table.move({1, 2, 3}, 1, 3, 1, t) end" })
 			{
 				Script script = Lua55();
-				script.Options.InterruptHandler = n => n >= 100000;
+				int looks = 0;
+				script.Options.InterruptHandler = n => ++looks == 10;
 
-				Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
+
+				// The handler looks every 10,000 instructions, and far more often where a call goes over a long string.
+				if (code.Contains("100000"))
+					Assert.Less(ex.Instructions, 5000, code);
 			}
 		}
 
@@ -528,9 +533,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// Every way that Lua code could run while a stop by the host travels up: close handlers, the closing value
 		// of a generic for, message handlers, coroutines that wait or run, nested and mutual, inside library
-		// functions that call back. Stopped at every 1,000th instruction, each run ends at once, and no Lua code
-		// runs after the stop: the first shape, which starts itself again from its handler inside gsub, ran for
-		// minutes when the handlers were still called.
+		// functions that call back. Stopped at the 1st to the 20th look of the handler and at some later ones, each run
+		// ends at once, and no Lua code runs after the stop: the first shape, which starts itself again from its
+		// handler inside gsub, ran for minutes when the handlers were still called.
 		[Test]
 		public void Lua55_NoLuaCodeRunsAfterAStopByTheHost()
 		{
@@ -595,11 +600,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			foreach (string shape in shapes)
 			{
-				for (int at = 1000; at <= 40000; at += 1000)
+				foreach (int at in Enumerable.Range(1, 20).Concat(new[] { 30, 60, 100, 200 }))
 				{
 					Script script = Lua55();
 					bool stop = false;
-					int after = 0, asked = 0;
+					int after = 0, asked = 0, looks = 0;
 					int point = at;
 
 					// From the stop on: what the script does before it is its own time (errors through 100 levels
@@ -611,10 +616,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					{
 						if (stop)
 							asked++;
-						else if (n >= point)
+						else if (++looks == point)
+						{
+							stop = true;
 							watch.Start();
+						}
 
-						return stop = stop || n >= point;
+						return stop;
 					};
 					script.Globals["mark"] = (Action)(() => { if (stop) after++; });
 					script.Globals["host"] = (Action<Closure>)(f => f.Call());
@@ -630,7 +638,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						ended = ex;
 					}
 
-					string where = shape.Substring(0, 60) + " stopped at " + at;
+					string where = shape.Substring(0, 60) + " stopped at look " + at;
 					Assert.IsTrue(ended is ScriptInterruptedException || ended is ScriptRuntimeException, where + ": " + ended);
 					Assert.AreEqual(0, after, where + ": Lua code after the stop");
 					Assert.IsTrue(asked <= 2, where + ": the handler was asked " + asked + " times after it said stop");
@@ -781,8 +789,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// One format number for both (it follows the eight bytes of the mark, as a 0x7F and 16 bits), and
 				// a flag in the byte after it for Lua 5.5 (4), beside the one for source locations (1). Each mode
 				// loads its own.
-				Assert.AreEqual(new byte[] { 0x7F, 0x70, 1, (byte)(locations ? 1 : 0) }, new byte[] { dump52[8], dump52[9], dump52[10], dump52[11] });
-				Assert.AreEqual(new byte[] { 0x7F, 0x70, 1, (byte)(locations ? 5 : 4) }, new byte[] { dump55[8], dump55[9], dump55[10], dump55[11] });
+				Assert.AreEqual(new byte[] { 0x7F, 0x71, 1, (byte)(locations ? 1 : 0) }, new byte[] { dump52[8], dump52[9], dump52[10], dump52[11] });
+				Assert.AreEqual(new byte[] { 0x7F, 0x71, 1, (byte)(locations ? 5 : 4) }, new byte[] { dump55[8], dump55[9], dump55[10], dump55[11] });
 				Assert.AreEqual(2, lua52.Call(lua52.LoadStream(new System.IO.MemoryStream(dump52))).Number);
 				Assert.AreEqual(2, lua55.Call(lua55.LoadStream(new System.IO.MemoryStream(dump55))).Number);
 
@@ -1124,7 +1132,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (bool locations in new bool[] { true, false })
 			{
 				byte[] dump = DumpOf(script, code, locations);
-				Assert.AreEqual(new byte[] { 0x7F, 0x70, 1, (byte)((locations ? 7 : 6) | (script.Options.RegisterVm ? 8 : 0)) }, new byte[] { dump[8], dump[9], dump[10], dump[11] });
+				Assert.AreEqual(new byte[] { 0x7F, 0x71, 1, (byte)((locations ? 7 : 6) | (script.Options.RegisterVm ? 8 : 0)) }, new byte[] { dump[8], dump[9], dump[10], dump[11] });
 
 				// A Lua 5.5 script with the option runs it. One without it refuses the dump as it refuses the source,
 				// and so does a Lua 5.2 script.

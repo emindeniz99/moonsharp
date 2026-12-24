@@ -1564,6 +1564,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_AMeasurementInTheLastInstructionOfABlockKeepsItsLocals()
+		{
+			// So near the limit every few closures or strings measure the memory, before the instruction reads the local.
+			foreach (string body in new[] {
+				"local f do local t = { i } f = function() return t end end if f()[1] ~= i then return i end",
+				"local s do local t = 'x' .. i s = t .. t end if s ~= 'x' .. i .. 'x' .. i then return i end",
+			})
+			{
+				for (int kilobytes = 100; kilobytes < 400; kilobytes += 10)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = true;
+					s.MemoryLimit = kilobytes * 1024;
+					Assert.AreEqual(0, s.DoString("for i = 1, 5000 do " + body + " end return 0").Number, body);
+				}
+			}
+		}
+
+		[Test]
 		public void RegisterVm_AFreeTemporaryDoesNotCountForTheMemoryLimit()
 		{
 			// Each fits with stack code. The strings have 2 MB, the sum of those in use is below the limit.

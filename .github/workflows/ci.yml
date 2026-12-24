@@ -192,6 +192,14 @@ jobs:
           cat src/MoonSharp/ci-smoke.lua | dotnet run --project src/MoonSharp/MoonSharp.csproj -c Release -f net8.0 > moonsharp-cli-smoke.log
           grep -q "24" moonsharp-cli-smoke.log
 
+      # In a process of its own with a heap of 300 MB: a limit set inside the test suite depended on what other
+      # tests had left in memory.
+      - name: Not enough memory is a Lua error
+        run: |
+          set -euo pipefail
+          DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          grep "not enough memory: 16 cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+
       - name: Hardwire codegen smoke (dump -> -W)
         run: |
           set -euo pipefail

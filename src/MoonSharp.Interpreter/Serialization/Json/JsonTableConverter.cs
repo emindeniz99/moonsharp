@@ -152,7 +152,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 						sb.Append(NumberFormatting.ToShortestString(value.Number).Replace('E', 'e'));
 					break;
 				case DataType.String:
-					sb.Append(EscapeString(value.String ?? ""));
+					CoreLib.StringLib.LongText.Append(sb, EscapeString(value.String ?? ""));
 					break;
 				case DataType.Table:
 					TableToJson(sb, value.Table, depth + 1);

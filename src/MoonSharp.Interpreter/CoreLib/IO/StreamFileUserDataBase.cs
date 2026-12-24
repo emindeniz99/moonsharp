@@ -48,15 +48,32 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		protected override string ReadToEnd()
 		{
 			CheckFileIsNotClosed();
-			return m_Reader.ReadToEnd();
+
+			try
+			{
+				return m_Reader.ReadToEnd();
+			}
+			catch (System.OutOfMemoryException)
+			{
+				throw StringLib.LongText.NotEnoughMemory();
+			}
 		}
 
 		protected override string ReadBuffer(int p)
 		{
 			CheckFileIsNotClosed();
-			char[] buffer = new char[p];
-			int length = m_Reader.ReadBlock(buffer, 0, p);
-			return new string(buffer, 0, length);
+			// In parts: read(2^30) asks for what the file has, not for a buffer of 2 GB.
+			var text = new StringBuilder();
+			char[] buffer = new char[System.Math.Min(p, 4096)];
+			int length;
+
+			while (p > 0 && (length = m_Reader.ReadBlock(buffer, 0, System.Math.Min(p, buffer.Length))) > 0)
+			{
+				text.Append(buffer, 0, length);
+				p -= length;
+			}
+
+			return text.ToString();
 		}
 
 		protected override char Peek()
@@ -88,17 +105,15 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			return null;
 		}
 
-		public override bool flush()
+		protected internal override void Flush()
 		{
 			CheckFileIsNotClosed();
 
 			if (m_Writer != null)
 				m_Writer.Flush();
-
-			return true;
 		}
 
-		public override DynValue seek(string whence, long offset = 0)
+		protected override DynValue Seek(string whence, long offset)
 		{
 			CheckFileIsNotClosed();
 
@@ -186,12 +201,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			return 0;
 		}
 
-		public override bool setvbuf(string mode)
+		protected override void SetBuffering(string mode)
 		{
 			CheckFileIsNotClosed();
 			if (m_Writer != null)
 				m_Writer.AutoFlush = (mode == "no" || mode == "line");
-			return true;
 		}
 
 		protected internal override bool isopen()

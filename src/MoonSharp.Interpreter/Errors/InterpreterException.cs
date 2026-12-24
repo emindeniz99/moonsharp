@@ -95,6 +95,12 @@ namespace MoonSharp.Interpreter
 			get { return ErrorObject != null ? DecoratedMessage : base.Message; }
 		}
 
+		/// <summary>
+		/// The key in <see cref="Exception.Data"/> of an exception that a C# function threw, and that passed a script on its
+		/// way: the calls of the script as text, in the form of <see cref="StackTrace"/>. The exception is not changed otherwise.
+		/// </summary>
+		public const string ScriptStackTraceKey = "MoonSharp.ScriptStackTrace";
+
 		// For StackTrace: the script of CallStack, and the first place the error was given.
 		internal Script StackScript;
 		internal SourceRef StackLocation;

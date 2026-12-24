@@ -3637,6 +3637,8 @@ ScriptRuntimeException: attempt to index local 't' (a nil value)
 - `ToString()` has the position once: in the stack trace, or in front of the message on Mono and .NET Framework, whose
   `ToString()` does not use `StackTrace`.
 - Of more than 100 calls it has the first and the last 50.
+- An exception that a C# function threw reaches the host unchanged. Its `Data` has the calls of the script as text, under
+  `InterpreterException.ScriptStackTraceKey`. An exception object that is thrown a second time keeps those of the first.
 
 Three more texts are longer: `require` without any path to search says so, a second thread in a `Script` is told to use
 its own or a lock, and `Script.Call` names the type of a value that is not a function (it was "function is not a

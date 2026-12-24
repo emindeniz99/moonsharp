@@ -41,7 +41,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The errors a new user meets first say what to do: a type that is not registered, a missing
   argument, an async function, `require` without a path, a second thread. The stack
   trace of an error starts with the calls of the script, so an error that nothing catches shows its line, also in
-  Unity's console.
+  Unity's console. An exception of a C# function has them in its `Data`.
 - `InterpreterException.ErrorValue`: the value a script raised with `error`, as
   `pcall` returns it.
 - Read-only tables: `Table.ReadOnly`, and `Script.MakeLibrariesReadOnly()`, after

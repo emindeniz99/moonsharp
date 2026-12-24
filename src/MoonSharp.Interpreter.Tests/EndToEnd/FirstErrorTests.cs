@@ -197,5 +197,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsNull(error.StackTrace);
 			Assert.AreEqual("MoonSharp.Interpreter.ScriptRuntimeException: never thrown", error.ToString());
 		}
+
+		// The exception of a C# function reaches the host as it is, with the calls of the script in its Data.
+		[Test]
+		public void FirstError_ExceptionOfTheHostKnowsTheScript()
+		{
+			var thrown = new InvalidOperationException("db down");
+			Script s = new Script();
+			s.Globals["query"] = DynValue.NewCallback((context, args) => { throw thrown; }, "query");
+
+			Exception caught = Caught(s, "local function load_all()\n  query()\nend\ntable.sort({ 2, 1 }, function() load_all() end)");
+
+			Assert.IsTrue(ReferenceEquals(thrown, caught));
+			Assert.AreEqual("  at query ()\n  at load_all () (at main.lua:2)\n  at <main.lua:4> () (at main.lua:4)\n  at sort ()\n  at main chunk () (at main.lua:4)\n",
+				caught.Data[InterpreterException.ScriptStackTraceKey]);
+		}
 	}
 }

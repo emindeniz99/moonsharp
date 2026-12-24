@@ -3164,6 +3164,8 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 | `f:write` after `f:read` in mode `"r+"` or `"w+"` | at the end of what was read ahead, mostly the end of the file | where the read ended |
 | `f:read` after `f:write` | the text that was there before | what follows the written text |
 | Two handles that append to one file | the second wrote over the text of the first | both at the end |
+| `io.tmpfile()` | could not be read | opened with `"w+"` |
+| `f:lines()` of a file opened with `"w"` | an empty loop | error "Bad file descriptor" |
 
 In text mode `"\r\n"` still reads as a line end on every platform. Lua does that on Windows only.
 

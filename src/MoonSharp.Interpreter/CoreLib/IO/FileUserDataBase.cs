@@ -54,6 +54,10 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				if (first.IsNotNil())
 					return r;
 
+				// nil and a message: the file cannot be read.
+				if (r.Type == DataType.Tuple && r.Tuple.Length > 1)
+					throw new ScriptRuntimeException(r.Tuple[1].String);
+
 				if (closeAtEnd)
 					Close();
 

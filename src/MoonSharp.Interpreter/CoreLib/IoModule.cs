@@ -355,7 +355,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue tmpfile(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			string tmpfilename = Script.GlobalOptions.Platform.IO_OS_GetTempFilename();
-			FileUserDataBase file = Open(executionContext, tmpfilename, GetUTF8Encoding(), "w");
+			FileUserDataBase file = Open(executionContext, tmpfilename, GetUTF8Encoding(), "w+");
 			return UserData.Create(file);
 		}
 

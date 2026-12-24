@@ -471,5 +471,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual("01 4 5 6789 01AB4C6789 0 9!", r.String);
 		}
+
+		// As in Lua: io.tmpfile opens with "w+", and lines raises when the file cannot be read.
+		[Test]
+		public void TmpfileCanBeRead_LinesOfAFileThatCannotIsAnError()
+		{
+			DynValue r = InTempDirectory(@"
+				local t = io.tmpfile() t:write('text') t:seek('set') local s = t:read('*a') t:close()
+				local f = io.open(dir .. 'f', 'w')
+				local ok, e = pcall(function() for l in f:lines() do end end)
+				f:close()
+				return s, ok, e");
+
+			Assert.AreEqual("text", r.Tuple[0].String);
+			Assert.IsFalse(r.Tuple[1].Boolean);
+			StringAssert.EndsWith("Bad file descriptor", r.Tuple[2].String);
+		}
 	}
 }

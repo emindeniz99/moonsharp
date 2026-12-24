@@ -133,6 +133,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					completed = true;
 					return result;
 				}
+				catch (Exception ex) when (NoteLeaving(ex))
+				{
+					throw; // not reached: the filter only keeps the exception for the values that wait to be closed
+				}
 				finally
 				{
 					// On an error, unwinding stops at the entry point frame and leaves the function, its
@@ -163,11 +167,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void DropFailedCall(int valueStackBase, int executionStackBase)
 		{
+			// First, while their frames are still there.
+			if (m_PendingCloseCount > 0)
+				CloseForLeaving(executionStackBase);
+
 			CloseUpvalues(valueStackBase);
 			m_ValueStack.RestoreCount(valueStackBase);
 			m_ExecutionStack.CropAtCount(executionStackBase);
 			m_ExecutionStack.RestoreCount(executionStackBase);
-			DropPendingCloses(executionStackBase);
 		}
 
 		// pushes all what's required to perform a clr-to-script function call. function can be null if it's already

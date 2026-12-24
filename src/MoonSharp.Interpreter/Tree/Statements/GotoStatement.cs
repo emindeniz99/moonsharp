@@ -81,6 +81,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_LabelLoopStackValues = labelLoopStackValues;
 		}
 
+		// How many declarations of globals the block had before the goto.
+		internal int DeclaredGlobals;
+
 		internal void SetDefinedVars(int definedVarsCount, string lastDefinedVarsName)
 		{
 			DefinedVarsCount = definedVarsCount;

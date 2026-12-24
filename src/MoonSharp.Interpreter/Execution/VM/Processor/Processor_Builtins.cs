@@ -367,6 +367,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (steps >= 64)
 				LibraryWork(steps);
 
+			if (m_Lua55)
+				Table.ToIntegerKey(ref key);
+
 			return true;
 		}
 

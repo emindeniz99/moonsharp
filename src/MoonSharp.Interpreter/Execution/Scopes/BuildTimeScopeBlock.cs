@@ -102,8 +102,16 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		internal int CollectiveGlobal { get; private set; }
 
 		/// <summary>'global name', or 'global *' when <paramref name="name"/> is null. Hides a local of the name.</summary>
+		List<string> m_GlobalDeclarations;
+
 		internal void DeclareGlobal(string name, bool isConst)
 		{
+			// In the order of the declarations, for a goto that jumps over one.
+			if (m_GlobalDeclarations == null)
+				m_GlobalDeclarations = new List<string>();
+
+			m_GlobalDeclarations.Add(name ?? "*");
+
 			if (name == null)
 			{
 				CollectiveGlobal = isConst ? 2 : 1;
@@ -205,7 +213,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			}
 
 			m_LocalLabels.Add(label.Label, label);
-			label.SetDefinedVars(m_DefinedNames != null ? m_DefinedNames.Count : 0, m_LastDefinedName);
+			label.SetDefinedVars(m_DefinedNames != null ? m_DefinedNames.Count : 0, m_LastDefinedName, m_GlobalDeclarations != null ? m_GlobalDeclarations.Count : 0);
 		}
 
 		internal void RegisterGoto(GotoStatement gotostat)
@@ -215,6 +223,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 
 			m_PendingGotos.Add(gotostat);
 			gotostat.SetDefinedVars(m_DefinedNames != null ? m_DefinedNames.Count : 0, m_LastDefinedName);
+			gotostat.DeclaredGlobals = m_GlobalDeclarations != null ? m_GlobalDeclarations.Count : 0;
 		}
 
 		internal void ResolveGotos()
@@ -233,6 +242,11 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 							"<goto {0}> at line {1} jumps into the scope of {3}'{2}'", gotostat.Label, 
 							gotostat.GotoToken.FromLine,
 							label.LastDefinedVarName, label.Lua55 ? "" : "local ");
+
+					// The same for a declaration of globals (Lua 5.5), which Lua keeps in one list with the locals.
+					if (label.DeclaredGlobals > gotostat.DeclaredGlobals)
+						throw new SyntaxErrorException(gotostat.GotoToken, "<goto {0}> at line {1} jumps into the scope of '{2}'",
+							gotostat.Label, gotostat.GotoToken.FromLine, m_GlobalDeclarations[gotostat.DeclaredGlobals]);
 
 					label.RegisterGoto(gotostat);
 				}

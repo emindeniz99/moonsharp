@@ -37,8 +37,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.Scope.DefineLabel(this, Lua55);
 		}
 
-		internal void SetDefinedVars(int definedVarsCount, string lastDefinedVarsName)
+		// How many declarations of globals the block had before the label.
+		internal int DeclaredGlobals { get; private set; }
+
+		internal void SetDefinedVars(int definedVarsCount, string lastDefinedVarsName, int declaredGlobals = 0)
 		{
+			DeclaredGlobals = declaredGlobals;
 			DefinedVarsCount = definedVarsCount;
 			LastDefinedVarName = lastDefinedVarsName;
 		}

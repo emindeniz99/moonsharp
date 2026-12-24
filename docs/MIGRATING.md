@@ -4217,7 +4217,11 @@ Before: every script ran Lua 5.2. Now: the same, unless the host asks. For a Lua
 changes, with these exceptions:
 
 - `DynValue` has `IsInteger`, `Integer` and `NewInteger(long)`. `IsInteger` is false for every value that a Lua
-  5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double.
+  5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double. `Integer` of a
+  float gives its value when that is an integer (`3.0`) and throws `InvalidOperationException` otherwise.
+- `DynValue.ToPrintString(Script)` and `CastToString(Script)` give the text that a script of that version
+  shows: `1.0` for a float in a Lua 5.5 script. Without the argument they give the text of Lua 5.2 (`1`), as
+  before, because a value does not know which script made it.
 - The VM's value and `DynValue` place their fields explicitly, so that an integer shares the eight bytes of the
   double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16. A build from
   source with the scripting define `MOONSHARP_COMPACT_VALUES` keeps the 16 bytes: it has no explicit layout and
@@ -4236,18 +4240,25 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   integers give an integer, and a division of integers by zero is an error), and an interpolated string writes a
   float as Lua 5.5 does. `if` expressions, `continue`, type annotations and the generalized `for` are the same
   in both versions, but for one rule: `>>` is an operator of Lua 5.5, so the two `>` that close nested type
-  arguments need a space between them (`Array<Array<number> >`);
+  arguments need a space between them (`Array<Array<number> >`). `<const>` and `<close>` after the type of a
+  local are its attribute (`local f: File <close> = open()`), so no type can have `const` or `close` as its first
+  argument. A binary numeral (`0b101`) is an integer, a loop over a table gives its positions as integers, and a
+  fourth value from `__iter` is closed when the loop ends;
 - `local x <const>` and `local x <close>` are there, with `local <const> a, b` of Lua 5.5 and `coroutine.close`.
   The control variable of a `for` loop is read-only: `for i = 1, 3 do i = 5 end` is a syntax error. A generic
   `for` closes its fourth value when the loop ends, so `for l in io.lines(name) do break end` closes the file. A
   file has `__close`. `__close` runs at the end of the block, at `break`, `goto` and `return`, and when an error
-  unwinds the block; it cannot yield, a coroutine cannot close itself, and an exception that is no script error
-  (an interrupt, an exception of the host that is not a `ScriptRuntimeException`) ends the call without running
-  it. `error()` and `error(nil)` raise the text `<no error object>`, as Lua 5.5 does;
+  unwinds the block; it cannot yield, and a coroutine cannot close itself. An exception that is no script error
+  (an interrupt, an exception of the host that is not a `ScriptRuntimeException`) closes on its way out too, as
+  `using` does in C#: each `__close` gets the exception's message, `pcall` does not catch the exception, and the
+  host gets it unchanged, also when a `__close` raises an error. The limits hold for these handlers: when one of
+  them is interrupted, the ones after it are not run. `error()` and `error(nil)` raise the text `<no error object>`, as Lua 5.5 does;
 - `global` declarations are there: `global x, y`, `global <const> *`, `global x = 1` (an error when `x` is
   already defined) and `global function f`. Where a declaration is in scope, a name that is neither local nor
   declared is a syntax error ("variable 'x' not declared"). `global` stays an ordinary name where no declaration
   starts with it. `function f(...t)` gives the extra arguments as a table with their count in `t.n`;
+- a numeric `for` whose limit, start or step is not a number (`0/0`) does not run; a `goto` cannot jump into the
+  scope of a `global` declaration;
 - a label cannot repeat a label of a block around it; `a <= b` no longer falls back to `not (b < a)` when there
   is no `__le`; `==` calls the `__eq` of either operand, where Lua 5.2 wants both to share it; no parameter can
   follow `...`, which the fork's Lua 5.2 allows;
@@ -4256,7 +4267,8 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   `string.packsize`, `table.move`, `table.create`, `math.type`, `math.tointeger`, `math.ult`, `warn` and
   `coroutine.isyieldable` are there; lengths, counts, positions, `os.time` and the fields of `os.date("*t")` are
   integers; a position or a count has to be an integer or a float with the value of one
-  (`("x"):rep(1.5)` is an error); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
+  (`("x"):rep(1.5)` and `string.format("%d", 3.5)` are errors, whether the number came from the script or from
+  the host); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
   use `__index` and `__newindex`; `os.difftime` needs both times; `collectgarbage` has the options of Lua 5.5;
   `io.lines` returns the file as a fourth value;
 - `string.upper`, `string.lower` and the classes of patterns (`%a`, `%l`, `%u`, `%s`, `%p`, `%c`, `%w`, `%g`)

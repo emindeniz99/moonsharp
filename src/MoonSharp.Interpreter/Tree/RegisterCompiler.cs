@@ -1020,7 +1020,8 @@ namespace MoonSharp.Interpreter.Tree
 			if (m_Lua55)
 				Emit(s.ToCloseAddress, ROp.ToClose, state + 3, 0, 0);
 
-			Emit(ROp.ForEachPrep, state, 0, 0, s.m_Generalized ? 1 : 0);
+			// Lua 5.5: IterPrep comes after the ToClose, where it looks for the key.
+			Emit(m_Lua55 ? s.ToCloseAddress + 1 : m_Address, ROp.ForEachPrep, state, 0, 0, s.m_Generalized ? 1 : 0);
 
 			int start = Here;
 			int end = -1;

@@ -539,7 +539,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The state of a generic for in R(A), from its three values there and above.
 		/// </summary>
-		private void RegisterForEachPrep(int at, bool luau)
+		private void RegisterForEachPrep(int at, bool luau, int next)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			DataType type = items[at].Type;
@@ -553,7 +553,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			CodeInstruction prepare = new CodeInstruction() { OpCode = luau ? OpCode.IterPrepLuau : OpCode.IterPrep };
 			m_ValueStack.Push(DynValue.NewTuple(items[at].ToDynValue(), items[at + 1].ToDynValue(), items[at + 2].ToDynValue()));
-			ExecIterPrep(ref prepare);
+			ExecIterPrep(ref prepare, next); // the address after the stack instruction
 			LuaValue prepared = m_ValueStack.Pop();
 			m_ValueStack.Items[at] = prepared;
 		}
@@ -1985,7 +1985,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.ForEachPrep:
 						m_ExecutionStack.Peek().SavedPc = pc;
-						RegisterForEachPrep(bp + ins.A, ins.N != 0);
+						RegisterForEachPrep(bp + ins.A, ins.N != 0, p.Stack[pc - 1] + 1);
 						items = m_ValueStack.Items;
 						continue;
 					case ROp.ForEach:

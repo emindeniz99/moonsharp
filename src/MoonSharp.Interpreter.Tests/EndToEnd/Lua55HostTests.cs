@@ -294,10 +294,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local x <close> = setmetatable({}, { __close = function() error('closing', 0) end }) error('body', 0)"));
 			Assert.AreEqual("closing", ex.Message);
 
-			// An exception that is no script error ends the call without running script code; what waited is
-			// forgotten, and the script runs on.
-			Assert.Throws<InvalidOperationException>(() => script.DoString("local x <close> = mk('lost') crash()"));
-			Assert.AreEqual("| a:nil", script.DoString("local s = seen() do local a <close> = mk('a') end return s .. '| ' .. seen()").String);
+			// An exception that is no script error closes on its way too, as C#'s using does: the handlers get its
+			// message, the last declared first, through the frames of functions and of pcall, which does not
+			// catch it. The host gets its own exception, also when a handler raises an error.
+			InvalidOperationException crash = Assert.Throws<InvalidOperationException>(() => script.DoString(@"
+				local outer <close> = mk('outer')
+				local function f()
+					local inner <close> = mk('inner')
+					local failing <close> = setmetatable({}, { __close = function() error('in a handler') end })
+					crash()
+				end
+				pcall(f)
+				ran = true"));
+			Assert.AreEqual("not a script error", crash.Message);
+			Assert.AreEqual("inner:not a script error outer:not a script error| a:nil nil",
+				script.DoString("local s = seen() do local a <close> = mk('a') end return s .. '| ' .. seen() .. ' ' .. tostring(ran)").String);
+
+			// In a coroutine, which is dead afterwards.
+			Assert.Throws<InvalidOperationException>(() => script.DoString(@"
+				co = coroutine.create(function() local c <close> = mk('co') coroutine.yield() crash() end)
+				coroutine.resume(co)
+				local main <close> = mk('main')
+				coroutine.resume(co)"));
+			Assert.AreEqual("co:not a script error main:not a script error dead", script.DoString("return seen() .. ' ' .. coroutine.status(co)").String);
+
+			// A Lua function that the host calls directly.
+			DynValue direct = script.DoString("return function() local d <close> = mk('direct') crash() end");
+			Assert.Throws<InvalidOperationException>(() => script.Call(direct));
+			Assert.Throws<InvalidOperationException>(() => direct.Function.Call());
+			Assert.AreEqual("direct:not a script error direct:not a script error", script.DoString("return seen()").String);
 
 			// A function the host calls closes as any other.
 			DynValue f = script.DoString("return function(v) local x <close> = mk('call') return v + 1 end");
@@ -328,6 +353,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// Nothing of the interrupted run is closed later.
 				Assert.AreEqual(1, script.DoString("do local y <close> = nil end return 1").Number, code);
 			}
+
+			// An interrupt closes what waits, and the handlers are under the same limit: one that does not end is
+			// interrupted, and the ones after it are not run.
+			Script stopped = Lua55();
+			int calls = 0;
+			stopped.Options.InterruptHandler = n => { calls++; return n >= 100000; };
+			stopped.DoString(@"
+				log = ''
+				function run()
+					local a <close> = setmetatable({}, { __close = function() log = log .. 'a' end })
+					local b <close> = setmetatable({}, { __close = function() log = log .. 'b' while true do end end })
+					local c <close> = setmetatable({}, { __close = function(_, e) log = log .. 'c' .. tostring(e ~= nil) end })
+					while true do end
+				end");
+			Assert.Throws<ScriptInterruptedException>(() => stopped.DoString("run()"));
+			stopped.Options.InterruptHandler = null;
+			Assert.AreEqual("ctrueb", stopped.DoString("return log").String);
+			Assert.AreEqual(1, stopped.DoString("do local y <close> = nil end return 1").Number);
 
 			// The list of waiting values is counted memory like the stack: a deep recursion that holds one per
 			// frame ends as a stack overflow or as not enough memory, never as a crash of the host.
@@ -552,6 +595,103 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("dead|cannot resume dead coroutine|nil", script.DoString("return coroutine.status(co2) .. '|' .. select(2, coroutine.resume(co2)) .. '|' .. tostring(ran)").String);
 		}
 
+		// With Luau's syntax in a Lua 5.5 script: an attribute after a type, binary literals and the keys of a loop
+		// over a table as integers, and the fourth value of __iter closed.
+		[Test]
+		public void Lua55_LuauFormsFollowLua55()
+		{
+			Script script = Lua55();
+			script.Options.LuauFeatures = LuauFeatures.All;
+
+			DynValue r = script.DoString(@"
+				local closed = 0
+				local function mk() return setmetatable({}, { __close = function() closed += 1 end }) end
+				do local x: any <close> = mk() end
+				do local y: { n: number } <close>, z: Map<string, number> <const> = mk(), 1 end
+				local keys = ''
+				for k, v in { 10, 20, x = 1 } do keys ..= math.type(k) or k end
+				local iterable = setmetatable({}, { __iter = function(t) return next, t, nil, mk() end })
+				for k in iterable do end
+				for k in iterable do break end
+				return closed, keys, math.type(0b101), 0b101, 0b1111111111111111111111111111111111111111111111111111111111111111, math.type(1_000)");
+
+			Assert.AreEqual(4, r.Tuple[0].Integer);
+			Assert.AreEqual("integerintegerx", r.Tuple[1].String);
+			Assert.AreEqual("integer", r.Tuple[2].String);
+			Assert.AreEqual(5, r.Tuple[3].Integer);
+			Assert.AreEqual(-1, r.Tuple[4].Integer);
+			Assert.AreEqual("integer", r.Tuple[5].String);
+
+			Assert.Throws<SyntaxErrorException>(() => script.DoString("local x: number <const> = 1 x = 2"));
+
+			// A Lua 5.2 script reads the same text as type arguments, and its numbers stay floats.
+			var old = new Script();
+			old.Options.LuauFeatures = LuauFeatures.All;
+			Assert.AreEqual(7, old.DoString("local x: Foo<const> = 2 return x + 0b101").Number);
+		}
+
+		// A numeric for whose limit, start or step is not a number does not run. Lua 5.5.1 as released counts
+		// toward the smallest integer with a NaN limit and a negative step.
+		[Test]
+		public void Lua55_ForWithANaNDoesNotRun()
+		{
+			DynValue r = Lua55().DoString(@"
+				local n = 0
+				local nan = 0/0
+				for i = 1, nan do n = n + 1 end
+				for i = 1, nan, -1 do n = n + 1 end
+				for i = 1, 3, nan do n = n + 1 end
+				for i = nan, 3 do n = n + 1 end
+				for i = 1.0, nan do n = n + 1 end
+				for i = 1.0, nan, -1 do n = n + 1 end
+				for i = 1, 2.5 do n = n + 1 end
+				for i = 3, 1.5, -1 do n = n + 1 end
+				for i = 1.0, 2 do n = n + 1 end
+				return n");
+
+			Assert.AreEqual(6, r.Integer);
+		}
+
+		// What C# reads from a number: Integer of a float is its value when it has one, never the bits of the
+		// double, and the text a script's print shows is there for both versions.
+		[Test]
+		public void Lua55_IntegerAndTextOfANumberFromCSharp()
+		{
+			Assert.AreEqual(3, DynValue.NewNumber(3.0).Integer);
+			Assert.AreEqual(-9007199254740992, DynValue.NewNumber(-9007199254740992.0).Integer);
+			Assert.AreEqual(long.MinValue, DynValue.NewNumber(-9223372036854775808.0).Integer);
+			Assert.AreEqual(long.MaxValue, DynValue.NewInteger(long.MaxValue).Integer);
+			Assert.AreEqual(0, DynValue.NewString("7").Integer);
+			Assert.AreEqual(0, DynValue.Nil.Integer);
+
+			foreach (double f in new double[] { 1.5, 9223372036854775808.0, double.NaN, double.PositiveInfinity, -1e300 })
+			{
+				double d = f;
+				Assert.Throws<InvalidOperationException>(() => { long unused = DynValue.NewNumber(d).Integer; });
+			}
+
+			Script old = new Script(), now = Lua55();
+
+			foreach (string[] c in new string[][] {
+				new[] { "1.0", "1", "1.0" }, new[] { "10 / 2", "5", "5.0" }, new[] { "-0.0", "-0", "-0.0" },
+				new[] { "1e100", "1E+100", "1e+100" }, new[] { "2^53", "9007199254740992", "9007199254740992.0" }, new[] { "7", "7", "7" },
+				new[] { "0.1", "0.1", "0.1" }, new[] { "'x'", "x", "x" } })
+			{
+				DynValue a = old.DoString("return " + c[0]), b = now.DoString("return " + c[0]);
+
+				Assert.AreEqual(c[1], a.ToPrintString(old), c[0]);
+				Assert.AreEqual(c[1], a.CastToString(old), c[0]);
+				Assert.AreEqual(c[2], b.ToPrintString(now), c[0]);
+				Assert.AreEqual(c[2], b.CastToString(now), c[0]);
+				Assert.AreEqual(now.DoString("return tostring(" + c[0] + ")").String, b.ToPrintString(now), c[0]);
+				Assert.AreEqual(old.DoString("return tostring(" + c[0] + ")").String, a.ToPrintString(old), c[0]);
+				Assert.AreEqual(a.ToPrintString(), a.ToPrintString(null), c[0]);
+			}
+
+			Assert.AreEqual("nil", DynValue.Nil.ToPrintString(now));
+			Assert.IsNull(DynValue.Nil.CastToString(now));
+		}
+
 		// An integer lives in the bits of the value's double. Bits that are a NaN as a double, signaling ones too,
 		// have to come back unchanged from every place a value passes: a runtime that moved them through a
 		// floating-point register which quiets a NaN would change the integer.
@@ -585,8 +725,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				for (int i = 0; i < results.Length - 1; i++)
 				{
-					Assert.IsTrue(results[i].IsInteger, "result {0} of {1:X}", i, bits);
-					Assert.AreEqual(bits, results[i].Integer, "result {0} of {1:X}", i, bits);
+					Assert.IsTrue(results[i].IsInteger);
+					Assert.AreEqual(bits, results[i].Integer);
 				}
 
 				Assert.IsTrue(results[results.Length - 1].Boolean);

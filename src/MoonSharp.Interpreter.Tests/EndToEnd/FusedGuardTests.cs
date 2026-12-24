@@ -98,7 +98,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s.Call(s.LoadString(Writes), freeze);
 		}
 
-		[Lua52]
+		[EveryLuaVersion]
 		[Test]
 		public void ReadOnly_FusedWritesAreRefusedAsUnfusedOnes()
 		{

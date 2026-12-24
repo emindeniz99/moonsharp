@@ -3,6 +3,7 @@
 
 using System;
 using System.Text;
+using MoonSharp.Interpreter.CoreLib.StringLib;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Loaders;
 
@@ -222,13 +223,14 @@ namespace MoonSharp.Interpreter.CoreLib
 						if (piece.Length == 0)
 							break;
 
-						pieces.Append(piece);
+						LongText.Append(pieces, piece);
+						LongText.CheckLength(pieces.Length);
 
 						// A reader that never ends, such as load(os.date), need not run a single instruction.
 						executionContext.LibraryWork(16 + (piece.Length >> 4));
 					}
 
-					script = pieces.ToString();
+					script = LongText.ToString(pieces);
 				}
 				else if (ld.Type == DataType.String || ld.Type == DataType.Number)
 				{

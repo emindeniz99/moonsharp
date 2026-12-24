@@ -48,7 +48,15 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		protected override string ReadToEnd()
 		{
 			CheckFileIsNotClosed();
-			return m_Reader.ReadToEnd();
+
+			try
+			{
+				return m_Reader.ReadToEnd();
+			}
+			catch (System.OutOfMemoryException)
+			{
+				throw StringLib.LongText.NotEnoughMemory();
+			}
 		}
 
 		protected override string ReadBuffer(int p)

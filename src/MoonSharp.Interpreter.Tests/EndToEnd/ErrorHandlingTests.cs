@@ -845,5 +845,71 @@ end";
 			}), "Exception should retain the original C# throwing method");
 		}
 
+
+		// Runs the action with 300 MB more for .NET than it has. .NET 8 and later can set this, through members that
+		// the target of this project does not know; elsewhere the action does not run.
+		static void WithLittleMemory(Action action)
+		{
+			var refresh = typeof(GC).GetMethod("RefreshMemoryLimit", Type.EmptyTypes);
+			Type appContext = Type.GetType("System.AppContext");
+			var setData = appContext != null ? appContext.GetMethod("SetData", new[] { typeof(string), typeof(object) }) : null;
+
+			if (refresh == null || setData == null)
+				return;
+
+			GC.Collect();
+			object info = typeof(GC).GetMethod("GetGCMemoryInfo", Type.EmptyTypes).Invoke(null, null);
+			long committed = (long)info.GetType().GetProperty("TotalCommittedBytes").GetValue(info, null);
+			setData.Invoke(null, new object[] { "GCHeapHardLimit", (ulong)(committed + 300000000) });
+			refresh.Invoke(null, null);
+
+			try
+			{
+				action();
+			}
+			finally
+			{
+				setData.Invoke(null, new object[] { "GCHeapHardLimit", 0UL });
+				GC.Collect();
+				refresh.Invoke(null, null);
+			}
+		}
+
+		// An OutOfMemoryException passed pcall. Where one text is too large it is Lua's error now, and the Script works.
+		[Test]
+		public void PCall_CatchesNotEnoughMemoryForOneText()
+		{
+			WithLittleMemory(() =>
+			{
+				foreach (string code in new[]
+				{
+					"string.rep(s, 60)",
+					"string.rep('x', 2e8)",
+					"string.format(string.rep('%s', 60), table.unpack(many))",
+					"string.format('%q', string.rep('\\1', 6e7))",
+					"string.gsub(string.rep('a', 1e6), 'a', string.rep('z', 1000))",
+					"string.gsub(string.rep('a', 60), 'a', function() return s end)",
+					"table.concat(many)",
+					"table.concat(many, ',')",
+					"json.serialize(many)",
+					"load(function() return s end)",
+					"(function() local t = {} for i = 1, 60 do t[i] = s .. i end end)()",
+					"(function() local t = {} for i = 1, 60 do t[i] = s:upper() end end)()",
+					"(function() local t, u = {}, s:upper() for i = 1, 60 do t[i] = u:lower() end end)()",
+					"(function() local t = {} for i = 1, 60 do t[i] = s:reverse() end end)()",
+					"(function() local t = {} for i = 1, 60 do t[i] = s:sub(2) end end)()",
+					"(function() local t = {} for i = 1, 60 do t[i] = s:match('x(x+)') end end)()",
+				})
+				{
+					GC.Collect();
+					Script s = new Script(CoreModules.Preset_Complete);
+					s.DoString("s = string.rep('x', 5e6) many = {} for i = 1, 60 do many[i] = s end");
+
+					DynValue r = s.DoString("return select(2, pcall(function() return " + code + " end))");
+					StringAssert.Contains("not enough memory", r.ToPrintString(), code);
+					Assert.AreEqual(5050, s.DoString("local n = 0 for i = 1, 100 do n = n + i end return n").Number);
+				}
+			});
+		}
 	}
 }

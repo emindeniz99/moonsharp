@@ -2686,3 +2686,15 @@ chunk (mode is 't')". What the host loads itself with `LoadString`, `LoadStream`
 
 **Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
 `host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.
+
+## "not enough memory" is a Lua error
+
+**Before:** a text that the runtime had no memory for raised an `OutOfMemoryException`, which `pcall` does not catch.
+So did `f:read(2^31 - 1)`, for any file.
+
+**After:** Lua's error "not enough memory" from `string.rep`, `upper`, `lower`, `reverse`, `sub`, `format`, `gsub`,
+`match` and `find`, `table.concat`, `json.serialize`, `file:read("*a")`, the pieces of `load`, and `..`. `f:read(n)`
+reads what the file has. Other allocations that fail, a table that grows for example, still raise an
+`OutOfMemoryException`: MoonSharp catches it only where a function builds one text and has changed nothing yet.
+
+**Affected:** hosts that catch the `OutOfMemoryException` of these functions.

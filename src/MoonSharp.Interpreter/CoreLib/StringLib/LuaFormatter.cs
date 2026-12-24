@@ -62,9 +62,24 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				t_Builder = sb = new StringBuilder(128);
 			sb.Length = 0;
 
-			FormatInto(executionContext, sb, fmt, args);
+			string result;
 
-			string result = sb.ToString();
+			try
+			{
+				FormatInto(executionContext, sb, fmt, args);
+				result = LongText.ToString(sb);
+			}
+			catch (OutOfMemoryException) when (t_Builder == sb) // no __tostring has run: see ToLuaString
+			{
+				t_Builder = null;
+				throw LongText.NotEnoughMemory();
+			}
+			catch
+			{
+				// The thread must not keep a text that was too long for the memory.
+				t_Builder = null;
+				throw;
+			}
 
 			if (sb.Capacity > 4096)
 				t_Builder = null;
@@ -748,7 +763,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		{
 			if (spec.Precision < 0 && s.Length >= 100)
 			{
-				sb.Append(s);
+				LongText.Append(sb, s);
 				return;
 			}
 

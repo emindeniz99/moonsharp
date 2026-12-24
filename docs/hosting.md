@@ -117,7 +117,9 @@ the interpreter alone). An operation that goes over a string once, such as
 instruction limit alone does not stop such a call. The time limit also stops the
 conversion of a result to JSON. It does not stop the compiler while it reads the
 source that `load`, `run` or `validate` brings, whose time grows with the length
-of the source. Memory is not limited.
+of the source. Memory is not limited. A function that builds one long text, such
+as `string.rep`, raises "not enough memory" when there is none, which `pcall`
+catches; other allocations that fail end the call with a `host` error.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per

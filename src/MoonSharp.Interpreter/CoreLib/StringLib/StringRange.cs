@@ -64,7 +64,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (i > j)
 				return string.Empty;
 
-			return value.Substring(i - 1, j - i + 1);
+			return LongText.Substring(value, i - 1, j - i + 1);
 		}
 
 		public int Length()

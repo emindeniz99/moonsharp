@@ -2149,7 +2149,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (rs != null && ls != null)
 			{
 				StringWork(ls.Length + rs.Length);
-				m_ValueStack.Push(LuaValue.FromString(ls + rs));
+				m_ValueStack.Push(LuaValue.FromString(CoreLib.StringLib.LongText.Concat(ls, rs)));
 				return instructionPtr;
 			}
 			else

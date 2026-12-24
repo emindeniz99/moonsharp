@@ -1,0 +1,15 @@
+Fault: no chunk is the running one when a stop comes before the first instruction of a coroutine
+Test: unit ChunkCodeTests.Chunk_IsTheRunningOneBeforeItsFirstInstruction
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index 9024ff70..f4b1770a 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+@@ -774,7 +774,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				if (m_Debug.LibraryWork >= INTERRUPT_INTERVAL)
+ 				{
+-					EnterTopChunk(); // for the position of an error: the loop has not begun
+ 					LibraryWork(0);
+ 				}
+ 

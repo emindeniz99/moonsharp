@@ -14,7 +14,7 @@ cd "$root" || exit 1
 
 # The failed tests in the log of a test runner, each with all lines of its message.
 failures() {
-  awk '/^[A-Za-z_][A-Za-z0-9_]* - / { failed = !/ - (ok|skipped.*)$/ } /^$/ { failed = 0 } failed' "$1" | head -n 300
+  awk '/^[A-Za-z_][A-Za-z0-9_]* - / { failed = !/ - (ok|skipped.*)$/ } /^OK : / { failed = 0 } failed' "$1" | head -n 300
 }
 
 # step <name> <pattern of the line with the result> <command...>

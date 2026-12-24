@@ -42,7 +42,7 @@ namespace MoonSharp.SourceGenerator
 
 			INamedTypeSymbol member = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMemberDescriptor");
 			k.LibraryIsNewEnough = member != null && member.GetMembers("GetValueImpl").OfType<IMethodSymbol>().Any(m => m.Parameters.Length == 3)
-				&& k.ScriptExecutionContext != null && k.ScriptExecutionContext.GetMembers("Return").OfType<IMethodSymbol>().Any(m => m.TypeParameters.Length == 5);
+				&& k.ScriptExecutionContext != null && k.ScriptExecutionContext.GetMembers("ReturnEnum").Length > 0;
 
 			// Without the interpreter (or with one that lacks these types) there is nothing to generate
 			// against. MoonSharpUserDataTypesAttribute is optional: older interpreters do not have it.

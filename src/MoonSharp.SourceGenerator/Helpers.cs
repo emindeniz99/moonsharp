@@ -410,7 +410,7 @@ body +
 			return
 "		internal static global::MoonSharp.Interpreter.DynValue " + name + "(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, " + type + " x)\n" +
 "		{\n" +
-"			return context != null ? context.Return(TypeOf<" + type + ">.Value, unchecked((long)x)) : global::MoonSharp.Interpreter.DynValue.FromObject(script, x);\n" +
+"			return context != null ? context.ReturnEnum(TypeOf<" + type + ">.Value, unchecked((long)x)) : global::MoonSharp.Interpreter.DynValue.FromObject(script, x);\n" +
 "		}\n";
 		}
 

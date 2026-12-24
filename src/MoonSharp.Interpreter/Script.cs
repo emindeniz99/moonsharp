@@ -700,23 +700,6 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		/// <param name="function">The function.</param>
 		/// <param name="stream">The stream.</param>
-		/// <exception cref="System.ArgumentException">
-		/// function arg is not a function!
-		/// or
-		/// stream is readonly!
-		/// or
-		/// function arg has upvalues other than _ENV
-		/// </exception>
-		public void Dump(DynValue function, Stream stream)
-		{
-			Dump(function, stream, true);
-		}
-
-		/// <summary>
-		/// Dumps on the specified stream.
-		/// </summary>
-		/// <param name="function">The function.</param>
-		/// <param name="stream">The stream.</param>
 		/// <param name="includeSourceLocations">If true, the dump keeps each instruction's source location, so
 		/// errors and the debugger report real line numbers. If false, the dump is smaller and every
 		/// location loads as line 0, as in dumps from older MoonSharp versions.</param>
@@ -727,7 +710,7 @@ namespace MoonSharp.Interpreter
 		/// or
 		/// function arg has upvalues other than _ENV
 		/// </exception>
-		public void Dump(DynValue function, Stream stream, bool includeSourceLocations)
+		public void Dump(DynValue function, Stream stream, bool includeSourceLocations = true)
 		{
 			this.CheckScriptOwnership(function);
 
@@ -1237,6 +1220,8 @@ namespace MoonSharp.Interpreter
 		/// <returns>
 		/// The new coroutine handle.
 		/// </returns>
+		/// <exception cref="InvalidOperationException">The coroutine is not dead or was not made from a Lua function, or
+		/// the new function is not a Lua function.</exception>
 		public DynValue RecycleCoroutine(Coroutine coroutine, DynValue function)
 		{
 			this.CheckScriptOwnership(coroutine);
@@ -1302,7 +1287,6 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Detach the attached debugger. This usually should be called by the debugger itself and not by user code.
 		/// </summary>
-		/// <param name="debugger">The debugger object.</param>
 		public void DetachDebugger()
 		{
 			DebuggerEnabled = false;
@@ -1521,6 +1505,9 @@ namespace MoonSharp.Interpreter
 		/// those cases where the execution engine is not really running - for example for dynamic expression
 		/// or calls from CLR to CLR callbacks
 		/// </summary>
+		/// <param name="func">The callback that gets the context, or null.</param>
+		/// <param name="stackFrameIndex">While a debugger has stopped the script, the frame whose local variables a dynamic
+		/// expression reads (<see cref="Debugging.WatchItem.FrameIndex"/>), or -1 for the innermost.</param>
 		public ScriptExecutionContext CreateDynamicExecutionContext(CallbackFunction func = null, int stackFrameIndex = -1)
 		{
 			return new ScriptExecutionContext(m_MainProcessor, func, null, true, stackFrameIndex);

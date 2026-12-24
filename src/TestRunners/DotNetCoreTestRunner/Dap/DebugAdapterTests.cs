@@ -1311,7 +1311,7 @@ end");
 			using var host = new DebuggedHost(Program);
 			using var second = new MoonSharpVsCodeDebugServer(host.Port);
 			Assert.Throws<SocketException>(() => second.Start());
-			Assert.AreEqual(0, second.GetSessionsByPortAndName().Count());
+			Assert.AreEqual(0, second.Port);
 		}
 
 		[Test]

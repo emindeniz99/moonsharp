@@ -4333,3 +4333,41 @@ a random number: libil2cpp reads memory it did not write. **After:** the call is
 **A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
 the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
 `pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
+
+## What of the public API of MoonSharp 2.0.0 is gone or different
+
+`src/TestRunners/ApiCheck` compares the public members with those of MoonSharp 2.0.0. This is what it finds beside the entries above. The
+original made most of these changes itself in 3.0.0-beta.1; whoever comes from there has them already.
+
+| 2.0.0 | Now |
+|---|---|
+| `JsonTableConverter.JsonToTable(json, script)` | `JsonTableConverter.ParseString(json, script).Table`. JSON can also be an array |
+| `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` | one more optional parameter, `valueForEmptyEnumerable`: compile again |
+| `Script.Dump(function, stream)` | one more optional parameter, `includeSourceLocations`: compile again |
+| `IDebugger.Update(watchType, items)` | `Update(watchType, items, stackFrameIndex)` |
+| `DebugService.ResetBreakPoints(source, HashSet<int>)` | `ResetBreakPoints(source, Dictionary<int, DynamicExpression>)`: a condition for each line, or null |
+| `WatchType.Threads` and `MaxValue`, `DebuggerAction.ActionType.None` | the same names with a number that is 1 higher: compile again |
+| `PlatformAutoDetector.IsPortableFramework` | gone with the portable build |
+| `new MoonSharpVsCodeDebugServer(script, port, sourceFinder)`, `GetDebugger()` | `new MoonSharpVsCodeDebugServer(port)` and `AttachToScript(script, name, sourceFinder)` |
+| `MoonSharpVsCodeDebugServer.Current` and `CurrentId` | gone: a client sees every attached script |
+| `MoonSharp.VsCodeDebugger.SDK` | not public, see below |
+
+**Affected:** C# code that uses one of these.
+
+## The public API before the first release: members that go
+
+A name of a release stays, so what was public without a reason went before the first one.
+
+| Before | Now |
+|---|---|
+| `MoonSharp.VsCodeDebugger.SDK` (`DebugSession`, `ProtocolServer`, the messages, 35 types) and `DebuggerLogic.VariablesScopeState` | internal. They change with each addition to the protocol. The debugger is `MoonSharpVsCodeDebugServer` |
+| `MoonSharpVsCodeDebugServer.GetSessionsByPortAndName()` and `GetListenersByPortAndDebuggerName()` | `Port`: the port on which the server listens, 0 while it does not |
+| `JsonTableConverter.ParseString(json, script, emptyArrays)` and `(json, script, emptyArrays, bigIntegers)` | one method, `bigIntegers` is optional. Sources compile as they are |
+| `ScriptExecutionContext.Return(Type enumType, long value)`, for generated code | `ReturnEnum`. `context.Return(type, 5L)` now returns two results, as every other call with two values does |
+| `LuaInt64.ToDynValue()`, `LuaUInt64.ToDynValue()` | `LuaInt64.NewDynValue(value)`, `LuaUInt64.NewDynValue(value)` |
+| `SourceRef.BreakpointCondition` | internal: `DebugService.ResetBreakPoints` sets it |
+| `AutoDescribingUserDataDescriptor` | internal: `UserData.RegisterType` makes one for a type that implements `IUserDataType` |
+| `Interop.IUserDataMemberDescriptor`, `Interop.UserDataMemberType` | gone: nothing used them. `IMemberDescriptor` is the interface of members |
+
+**Affected:** C# code that uses one of these; no script. A library with `ReturnEnum` needs the source generator of the same version for
+bindings that return an enum, which the packages have.

@@ -238,27 +238,15 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		}
 
 		/// <summary>
-		/// Converts a json string to a table
-		/// </summary>
-		/// <param name="json">The json.</param>
-		/// <param name="script">The script to which the table is assigned (null for prime tables).</param>
-		/// <param name="emptyArrays">Whether empty arrays should be parsed as JsonEmptyArray rather than a Table.</param>
-		/// <returns>A table containing the representation of the given json.</returns>
-		public static DynValue ParseString(string json, Script script = null, bool emptyArrays = false)
-		{
-			return ParseString(json, script, emptyArrays, JsonBigIntegerMode.Number);
-		}
-
-		/// <summary>
-		/// Converts a json string to a table, choosing how integers that a number cannot hold
-		/// exactly are represented.
+		/// Converts a json string, an object or an array, to a table.
 		/// </summary>
 		/// <param name="json">The json.</param>
 		/// <param name="script">The script to which the table is assigned (null for prime tables).</param>
 		/// <param name="emptyArrays">Whether empty arrays should be parsed as JsonEmptyArray rather than a Table.</param>
 		/// <param name="bigIntegers">How to represent integer literals outside +/-(2^53-1).</param>
 		/// <returns>A table containing the representation of the given json.</returns>
-		public static DynValue ParseString(string json, Script script, bool emptyArrays, JsonBigIntegerMode bigIntegers)
+		public static DynValue ParseString(string json, Script script = null, bool emptyArrays = false,
+			JsonBigIntegerMode bigIntegers = JsonBigIntegerMode.Number)
 		{
 			Lexer L = Lexer.ForJson(json, script != null ? script.MainProcessor : null);
 

@@ -35,7 +35,7 @@ using MoonSharp.Interpreter.Serialization;
 
 namespace MoonSharp.VsCodeDebugger.SDK
 {
-	public class ProtocolMessage
+	internal class ProtocolMessage
 	{
 		public int seq;
 		public string type { get; private set; }
@@ -52,7 +52,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class Request : ProtocolMessage
+	internal class Request : ProtocolMessage
 	{
 		public string command;
 		public Table arguments;
@@ -68,12 +68,12 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	 * subclasses of ResponseBody are serialized as the body of a response.
 	 * Don't change their instance variables since that will break the debug protocol.
 	 */
-	public class ResponseBody
+	internal class ResponseBody
 	{
 		// empty
 	}
 
-	public class Response : ProtocolMessage
+	internal class Response : ProtocolMessage
 	{
 		public bool success { get; private set; }
 		public string message { get; private set; }
@@ -102,7 +102,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class Event : ProtocolMessage
+	internal class Event : ProtocolMessage
 	{
 		public string @event { get; private set; }
 		public object body { get; private set; }
@@ -117,7 +117,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	/*
      * The ProtocolServer can be used to implement a server that uses the VSCode debug protocol.
      */
-	public abstract class ProtocolServer
+	internal abstract class ProtocolServer
 	{
 		public bool ClientConnected => _outputStream != null;
 

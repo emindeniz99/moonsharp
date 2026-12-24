@@ -27,7 +27,7 @@ namespace DotNetCoreTestRunner.Dap
 		public DebuggedHost(string code = null, string name = File)
 		{
 			Server.Start();
-			Port = Server.GetSessionsByPortAndName().Single().Key;
+			Port = Server.Port;
 			Server.AttachToScript(Script, "main");
 
 			// A script that has run while no client was there does not stop on entry.

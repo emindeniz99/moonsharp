@@ -169,7 +169,7 @@ their existing conversion.
 ## JSON
 
 `json.parse(text, emptyArrays, bigIntegers)`. In C#,
-`JsonTableConverter.ParseString(json, script, emptyArrays, JsonBigIntegerMode)`.
+`JsonTableConverter.ParseString(json, script, bigIntegers: JsonBigIntegerMode.Int64)`.
 
 | `bigIntegers` | Integer literals outside +/-(2^53-1) |
 |---|---|

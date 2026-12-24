@@ -120,7 +120,7 @@ namespace MoonSharp.Interpreter
 		/// the code that the source generator writes.
 		/// </summary>
 		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-		public DynValue Return(System.Type enumType, long value)
+		public DynValue ReturnEnum(System.Type enumType, long value)
 		{
 			var descriptor = Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(enumType) == null
 				? UserData.GetDescriptorForType(enumType, true) as Interop.StandardEnumUserDataDescriptor

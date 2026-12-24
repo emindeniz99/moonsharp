@@ -6,7 +6,7 @@ Linux server (`ubuntu-24.04-arm`) and Apple silicon (`macos-15`). They run on x6
 
 | Script | What |
 |---|---|
-| `test.sh` | The unit suite on .NET, as NativeAOT code and on Mono, and the conformance corpus in its three modes |
+| `test.sh` | The unit suite on .NET, as NativeAOT code and on Mono, and the conformance corpus in its three modes. A minute of scripts on many threads on each of the three (`SharedStateTests`) |
 | `speed.py` | The time of the loops and games of [VmLoops](../../src/DevTools/Research/VmLoops/README.md) and the calls of [ClrCalls](../../src/DevTools/Research/ClrCalls/README.md), for two commits, as NativeAOT code and on Mono |
 | `install.sh` | Mono and what NativeAOT links with, on a runner of GitHub |
 
@@ -37,6 +37,10 @@ Only the interpreter and the source generator come from the two commits.
   another order each round. The collector runs on the same thread (`DOTNET_gcConcurrent=0`), Mono's partly on its own.
 
 ## What it does not show
+
+A missing barrier before the store of a reference. .NET, NativeAOT and the Mono that is installed here have one of their own, IL2CPP does not
+([research](../../docs/research/2026-12-24-arm64-publication.md)). The line "the second of two plain stores was seen before the first" says how
+often the processor reordered two numbers; that is not a fault.
 
 NativeAOT stands in for IL2CPP. The compiler, the collector and the way a generic method is shared are different, so a ratio
 here is a hint for a phone, not its number. The program is built with .NET 10, because the NativeAOT compiler of .NET 8 cannot

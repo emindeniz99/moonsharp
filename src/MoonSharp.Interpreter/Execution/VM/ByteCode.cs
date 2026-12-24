@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -26,14 +27,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static readonly CodeInstruction[] s_NoCode = new CodeInstruction[0];
 		static readonly int[] s_NoSources = new int[0];
 
-		internal CodeInstruction[] Code = s_NoCode;
+		// The arrays that a load fills, before Seal makes copies of the exact length. They are kept for the next load of the
+		// process, which takes them: a load meanwhile, inside this one or on another thread, finds none. Longer ones go.
+		static CodeInstruction[] s_SpareCode;
+		static int[] s_SpareSources;
+		const int MaxSpare = 3500; // 126 KB and 14 KB
+
+		internal CodeInstruction[] Code = Interlocked.Exchange(ref s_SpareCode, null) ?? s_NoCode;
 		internal LuaValue[] Constants = new LuaValue[4];
 		internal FieldSite[] Fields = new FieldSite[4];
 		internal SymbolRef[] Symbols = new SymbolRef[4];
 		internal SymbolRef[][] SymbolLists = new SymbolRef[4][];
 		string[] m_Names = new string[4];
 		SourceRef[] m_Sources = new SourceRef[4];
-		int[] m_SourceOf = s_NoSources;
+		int[] m_SourceOf = Interlocked.Exchange(ref s_SpareSources, null) ?? s_NoSources;
 		int m_ConstantCount, m_FieldCount, m_SymbolCount, m_SymbolListCount, m_NameCount, m_SourceCount;
 
 		/// <summary>
@@ -188,8 +195,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 			Reserve(ref Code, Count + 1);
-			Trim(ref Code, Count + 1);
-			Trim(ref m_SourceOf, Count);
+			CopyOut(ref Code, Count + 1, ref s_SpareCode);
+			CopyOut(ref m_SourceOf, Count, ref s_SpareSources);
 			Trim(ref Constants, m_ConstantCount);
 			Trim(ref Fields, m_FieldCount);
 			Trim(ref Symbols, m_SymbolCount);
@@ -414,6 +421,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if (count > items.Length)
 				Array.Resize(ref items, Math.Max(count, items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
+		}
+
+		static void CopyOut<T>(ref T[] items, int count, ref T[] spare)
+		{
+			T[] filled = items;
+			items = new T[count];
+			Array.Copy(filled, items, count);
+
+			if (filled.Length <= MaxSpare)
+			{
+				Array.Clear(filled, 0, count);
+				Interlocked.Exchange(ref spare, filled);
+			}
 		}
 
 		// Nothing is added after a chunk is complete, and it can stay as long as the game: the copy is worth the room.

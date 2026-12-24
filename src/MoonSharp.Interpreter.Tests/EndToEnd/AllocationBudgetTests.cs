@@ -817,7 +817,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// 2,778 with a code array that grew from one element. What is left is the tree and the code; whoever
 			// makes those smaller lowers this. The arrays of a chunk get their exact length at its end, a copy. Every chunk
 			// starts with the return addresses of register code, and the nodes have the address of their code.
-			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2940);
+			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2941);
+		}
+
+		// A script that loads short texts one after the other: the arrays that a load fills are those of the one before it.
+		// 596,720 bytes without that.
+		[Test]
+		public void AllocationBudget_ALoadUsesTheArraysOfTheLastOne()
+		{
+			SkipUnlessMeasurable();
+			Script s = new Script(CoreModules.None);
+			s.Options.RegisterVm = false;
+			string source = new System.Text.StringBuilder().Insert(0, "v = f.g(v, 12, 'text')\n", 200).ToString();
+			AssertBudget("load_again", n => { for (long i = 0; i < n; i++) s.LoadString(source); }, 100, 505000);
 		}
 	}
 }

@@ -98,16 +98,18 @@ and converts the result:
 case 4: // int Add(int a, int b)
 {
     int i0 = j++;
-    int a0 = ToInt32(args, i0);
+    int a0 = ToInt32(args, i0, "a");
     int i1 = j++;
-    int a1 = ToInt32(args, i1);
+    int a1 = ToInt32(args, i1, "b");
     var r = ((Calc)obj).Add(a0, a1);
     return ReturnInt32(context, script, r);
 }
 ```
 
 `ToInt32` reads a Lua number in place on the value stack
-(`CallbackArguments.TypeAt` and `NumberAt`) when no custom converter is
+(`CallbackArguments.TypeAt` and `NumberAt`; `TryGetIntegral` for the integers of
+Lua 5.5, whose errors name the parameter: "bad argument #1 'a' (number has no
+integer representation)") when no custom converter is
 registered for it, and otherwise calls `DynValue.ToObject(typeof(int))` on
 `args.RawGet(i, false) ?? DynValue.Void`, the conversion reflection uses.
 Strings, booleans, tables, Lua functions, userdata, enums, `object` parameters
@@ -134,7 +136,7 @@ would copy MoonSharp's weights into the generator and go wrong as soon as a
 host registers a custom converter, which changes the weights at run time.
 Instead the overload set (generated or reflected) keeps a table from
 argument signature to overload: the kinds of the arguments (nil, boolean,
-whole or fractional number, string, Lua or C# function), filled from the
+whole or fractional number, the integral types that hold an integer, string, Lua or C# function), filled from the
 weights on the first call with each signature. While a script-to-CLR
 converter is registered, or an extension method of the same name applies,
 and for table and userdata arguments, it resolves as before (scoring, with a

@@ -78,7 +78,7 @@ reader fills one carrier in place now: 1.036 of the instructions in a new Script
 
 Two causes for the loops. An instruction is found by a shift and an addition where a pointer was loaded, two instructions each time.
 A field access goes through two arrays to its cache, about three. Keys and caches in two arrays instead of one of
-structs changed that by 0.6 points at most and was not kept. ARM64 can fold the shift and the addition into one instruction [U].
+structs changed that by 0.6 points at most and was not kept. ARM64 can fold the shift and the addition into one instruction; on real ARM64 the loops still lose ([below](#on-arm64)).
 
 Calls take less, because a frame no longer stores the location of its call and the names of its locals: `call_0` 0.96 on
 .NET 8.
@@ -87,6 +87,28 @@ Calls take less, because a frame no longer stores the location of its call and t
 row by row. The study before measured 0.96 on Mono and 0.99 as NativeAOT code for the same change on `a14a943`.
 
 The DLL grows from 583,168 to 586,752 bytes, a NativeAOT program with the interpreter from 5,061,680 to 5,086,960.
+
+## On ARM64
+
+Time, `e7e4e67e` against `55e1762d` (batch h), on machines of GitHub: a server with Neoverse N2 and an Apple M1. Each is one run of
+[speed.py](../../tools/arm64/README.md): 4 random orders of the functions per side, best of 10 processes. A/A is the base against itself in
+other orders. NativeAOT is .NET 10. Full tables: [Linux](../../tools/arm64/results/2026-12-24-struct-code-linux.md),
+[Mac](../../tools/arm64/results/2026-12-24-struct-code-mac.md).
+
+| New / old (A/A) | Neoverse N2 | Apple M1 |
+|---|---:|---:|
+| Nine games, Mono | 0.953 (1.001) | 0.922 (1.019) |
+| 96 small loops, Mono | 0.965 (1.003) | 0.954 (0.981) |
+| Nine games, NativeAOT | 1.012 (1.007) | 1.025 (0.993) |
+| 96 small loops, NativeAOT | 1.008 (1.001) | 1.029 (0.995) |
+| 95% of the rows have an A/A within, Mono / NativeAOT | 1.8% / 1.5% | 6.8% / 3.0% |
+
+- **Mono gains**, 5 to 8% in the games. Calls and varargs gain most: `vararg_unused` 0.85 and 0.68, `call_0` 0.86 and 0.93.
+- **NativeAOT code loses a little**: at most 3% in a game on the N2 (`game_inventory` 1.034) and 7% on the M1 (`game_path` 1.066).
+- **ARM64 does not hide the cost of the loops that lose on x64.** On the M1 the shortest loops lose most: `while_loop` 1.24, `div_mod` 1.20,
+  `add_mul_local` 1.18, `compare_if` 1.15; on the N2 `compare_if` 1.08, `dyn_key_get` 1.08, `grid2d_read` 1.06, and `while_loop` 1.01.
+
+IL2CPP, what a phone runs, was not measured on ARM64. For x64 it is in the next section.
 
 ## As IL2CPP code
 
@@ -151,7 +173,7 @@ without the bounds check (Unity's `Il2CppSetOption` on one method; the patch is 
 after this measurement) gains nothing: the games take 1.044 of the time of the base and the loops 1.041. So the check stays. Without it a wrong
 address, from a damaged dump for example, would read memory outside the array.
 
-**Not measured:** ARM64, a phone, the engine, Unity's incremental collector, Unity 2021.3, stripping above Minimal.
+**Not measured:** IL2CPP on ARM64, a phone, the engine, Unity's incremental collector, Unity 2021.3, stripping above Minimal.
 
 ### Repeating it
 

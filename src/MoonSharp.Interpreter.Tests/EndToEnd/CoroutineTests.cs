@@ -513,5 +513,23 @@ checkresume(6, false, 'cannot resume dead coroutine');
 
 			Assert.AreEqual(expected, r.String);
 		}
+
+		[Test]
+		public void Coroutine_AYieldOfMoreValuesThanTheOnesBefore()
+		{
+			// A coroutine keeps one buffer for the values it yields: a yield of more than fit must get a larger one.
+			DynValue r = new Script().DoString(@"
+				local co = coroutine.wrap(function()
+					coroutine.yield(1)
+					coroutine.yield(1, 2, 3, 4, 5)
+					coroutine.yield(table.unpack({ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }))
+					coroutine.yield('last')
+				end)
+				local first = co()
+				local five, twelve = { co() }, { co() }
+				return first .. ' ' .. table.concat(five, ',') .. ' ' .. table.concat(twelve, ',') .. ' ' .. co()");
+
+			Assert.AreEqual("1 1,2,3,4,5 1,2,3,4,5,6,7,8,9,10,11,12 last", r.String);
+		}
 	}
 }

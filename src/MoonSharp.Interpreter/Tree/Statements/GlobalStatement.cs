@@ -14,9 +14,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	/// </summary>
 	class GlobalStatement : Statement
 	{
-		List<SymbolRef> m_Names = new List<SymbolRef>();
-		List<Expression> m_Values;
-		FunctionDefinitionStatement m_Function;
+		internal List<SymbolRef> m_Names = new List<SymbolRef>();
+		internal List<Expression> m_Values;
+		internal FunctionDefinitionStatement m_Function;
+		internal int[] Addresses; // for each name: of its load, its check and its store
 		SourceRef m_Ref;
 
 		/// <summary>
@@ -125,11 +126,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			if (m_Function == null && m_Values == null)
 				return;
 
+			Addresses = new int[3 * m_Names.Count];
+
 			using (bc.EnterSource(m_Ref))
 			{
 				if (m_Function != null)
 				{
-					Check(bc, m_Names[0]);
+					Check(bc, 0);
 					m_Function.Compile(bc);
 					return;
 				}
@@ -140,18 +143,20 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				// As in Lua, the last name is checked and set first.
 				for (int i = m_Names.Count - 1; i >= 0; i--)
 				{
-					Check(bc, m_Names[i]);
+					Check(bc, i);
 					bc.Emit_Store(m_Names[i], System.Math.Max(m_Values.Count - 1 - i, 0), i - System.Math.Min(i, m_Values.Count - 1));
+					Addresses[3 * i + 2] = bc.GetJumpPointForLastInstruction();
 				}
 
 				bc.Emit_Pop(m_Values.Count);
 			}
 		}
 
-		static void Check(ByteCode bc, SymbolRef name)
+		void Check(ByteCode bc, int name)
 		{
-			bc.Emit_Load(name);
-			bc.Emit_GlobalDef(name.i_Name);
+			bc.Emit_Load(m_Names[name]);
+			Addresses[3 * name] = bc.GetJumpPointForLastInstruction();
+			Addresses[3 * name + 1] = bc.Emit_GlobalDef(m_Names[name].i_Name);
 		}
 	}
 }

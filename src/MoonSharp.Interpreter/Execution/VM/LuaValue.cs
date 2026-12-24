@@ -89,16 +89,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Set(FromObject(type, value)), without a LuaValue in between, whose field has a write barrier too.
-		/// </summary>
-		public void SetObject(DataType type, object value)
-		{
-			StoreObject(value);
-			Number = 0;
-			Type = type;
-		}
-
-		/// <summary>
 		/// This slot = value, as <see cref="StoreObject"/> says.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -227,6 +217,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			Number = value ? 1 : 0;
 			Type = DataType.Boolean;
+		}
+
+		/// <summary>
+		/// This slot = FromObject(type, value), without a LuaValue in between, whose field has a write barrier too.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void SetObject(DataType type, object value)
+		{
+			StoreObject(value);
+			Number = 0;
+			Type = type;
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]

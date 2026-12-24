@@ -9,14 +9,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class ForEachLoopStatement : Statement
 	{
-		RuntimeScopeBlock m_StackFrame;
-		SymbolRef[] m_Names;
+		internal RuntimeScopeBlock m_StackFrame;
+		internal SymbolRef[] m_Names;
 		IVariable[] m_NameExps;
-		Expression[] m_RValues;
-		Statement m_Block;
+		internal Expression[] m_RValues;
+		internal Statement m_Block;
+		internal int CallAddress = -1;
 		SourceRef m_RefFor, m_RefEnd;
-		bool m_Lua55;
-		bool m_Generalized;
+		internal bool m_Lua55;
+		internal bool m_Generalized;
+		internal int ToCloseAddress = -1, PrepareAddress = -1;
 
 		public ForEachLoopStatement(ScriptLoadingContext lcontext, Token firstNameToken, Token forToken)
 			: base(lcontext)
@@ -97,9 +99,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					bc.Emit_MkTuple(2);
 
 				if (m_Lua55)
-					bc.Emit_ToCloseLoop(m_StackFrame, false);
+					ToCloseAddress = bc.Emit_ToCloseLoop(m_StackFrame, false);
 
-				bc.Emit_IterPrep(m_Generalized, 1);
+				PrepareAddress = bc.Emit_IterPrep(m_Generalized, 1);
 			}
 			else
 			{
@@ -126,9 +128,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 				// Without a fourth value only what __iter gives can wait, and IterPrep looks for this instruction.
 				if (closing || (m_Lua55 && m_Generalized))
-					bc.Emit_ToCloseLoop(m_StackFrame, closing);
+					ToCloseAddress = bc.Emit_ToCloseLoop(m_StackFrame, closing);
 
-				bc.Emit_IterPrep(m_Generalized, 3);
+				PrepareAddress = bc.Emit_IterPrep(m_Generalized, 3);
 			}
 
 			// Cleared once; each iteration ends with Emit_Leave (see ForLoopStatement).
@@ -144,6 +146,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			// calls f(s, var) - stack : f, s, var, iteration result
 			bc.Emit_Call(2, Processor.IteratorCallName);
+			CallAddress = bc.GetJumpPointForLastInstruction();
 
 			// perform assignment of iteration result- stack : f, s, var, iteration result
 			for (int i = 0; i < m_NameExps.Length; i++)
@@ -169,6 +172,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PushSourceRef(m_RefEnd);
 
 			// loop back again - stack : f, s, var
+			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_Leave(m_StackFrame);
 			bc.Emit_Jump(OpCode.Jump, start);
 

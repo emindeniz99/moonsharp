@@ -17,6 +17,8 @@ namespace MoonSharp.Interpreter
 		// Where ByteCode.Symbols has it, when it does.
 		internal int i_CodeIndex;
 		internal string i_Name;
+		// Register code: a local that a closure captures.
+		internal bool i_Captured;
 
 		/// <summary>
 		/// Gets the type of this symbol reference

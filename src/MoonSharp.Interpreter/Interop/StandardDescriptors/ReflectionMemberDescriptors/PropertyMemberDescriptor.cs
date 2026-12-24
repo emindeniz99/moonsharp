@@ -164,41 +164,33 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns></returns>
 		public DynValue GetValue(Script script, object obj)
 		{
-			LuaValue value;
-			return ReadUnboxed(script, obj, out value) ? CompiledAccess.NewDynValue(value) : ClrToScriptConversions.ObjectToDynValue(script, Read(obj));
+			return HasUnboxedGetter() ? CompiledAccess.NewDynValue(ReadUnboxed(script, obj)) : ClrToScriptConversions.ObjectToDynValue(script, Read(obj));
 		}
 
 		bool IValueMemberDescriptor.TryGetLuaValue(Script script, object obj, out LuaValue value)
 		{
-			value = LuaValue.Nil;
-
 			if (GetType() != typeof(PropertyMemberDescriptor))
+			{
+				value = LuaValue.Nil;
 				return false;
+			}
 
-			if (!ReadUnboxed(script, obj, out value))
-				value = ClrToScriptConversions.ObjectToLuaValue(script, Read(obj));
-
+			value = HasUnboxedGetter() ? ReadUnboxed(script, obj) : ClrToScriptConversions.ObjectToLuaValue(script, Read(obj));
 			return true;
 		}
 
-		private bool ReadUnboxed(Script script, object obj, out LuaValue value)
+		private bool HasUnboxedGetter()
 		{
-			value = LuaValue.Nil;
-
-			if (m_UnboxedGetter == null)
-			{
-				if (AccessMode != InteropAccessMode.LazyOptimized || m_OptimizedGetter != null || !CompiledAccess.IsUnboxed(PropertyInfo.PropertyType))
-					return false;
-
-				if (m_Getter == null)
-					return false;
-
+			if (m_UnboxedGetter == null && m_OptimizedGetter == null && AccessMode == InteropAccessMode.LazyOptimized)
 				OptimizeGetter();
-			}
 
+			return m_UnboxedGetter != null;
+		}
+
+		private LuaValue ReadUnboxed(Script script, object obj)
+		{
 			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
-			value = m_UnboxedGetter(script, obj);
-			return true;
+			return m_UnboxedGetter(script, obj);
 		}
 
 		private object Read(object obj)

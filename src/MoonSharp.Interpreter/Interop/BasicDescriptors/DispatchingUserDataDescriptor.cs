@@ -384,16 +384,15 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// <summary>
 		/// Indexes a userdata by name; false when it has no such member. A method member read again from the same
 		/// userdata returns the bound callback kept on the userdata instead of a new one, and a field or
-		/// property gives its value without a <see cref="DynValue"/> where it can. <paramref name="constant"/> is
-		/// the index when it is a constant of the script, else null.
+		/// property gives its value without a <see cref="DynValue"/> where it can.
 		/// </summary>
-		internal bool IndexUserData(Script script, UserData ud, DynValue constant, LuaValue index, bool isDirectIndexing, out LuaValue result)
+		internal bool IndexUserData(Script script, UserData ud, DynValue index, out LuaValue result)
 		{
 			DynValue v = null;
 
-			if (isDirectIndexing && index.Type == DataType.String && IsPlain(PLAIN_INDEX))
+			if (index.Type == DataType.String && IsPlain(PLAIN_INDEX))
 			{
-				string name = (string)index.Object;
+				string name = index.String;
 				int version = m_MembersVersion;
 				v = ud.FindBoundMember(script, name, version);
 
@@ -418,7 +417,23 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				}
 			}
 
-			if (!isDirectIndexing && IsPlain(PLAIN_INDEXER))
+			// Not a member under any spelling: the slow path also looks for extension methods.
+			if (v == null)
+				v = Index(script, ud.Object, index, true);
+
+			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+			return v != null;
+		}
+
+		/// <summary>
+		/// Indexes a userdata with brackets, as <see cref="IndexUserData(Script, UserData, DynValue, out LuaValue)"/> does by name.
+		/// <paramref name="constant"/> is the index when it is a constant of the script, else null.
+		/// </summary>
+		internal bool IndexUserData(Script script, UserData ud, DynValue constant, LuaValue index, out LuaValue result)
+		{
+			DynValue v;
+
+			if (IsPlain(PLAIN_INDEXER))
 			{
 				OverloadedMethodMemberDescriptor indexer = AsMethod(m_Members.GetOrDefault(SPECIALNAME_INDEXER_GET));
 
@@ -435,17 +450,14 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				}
 			}
 
-			// Not a member under any spelling: the slow path also looks for extension methods.
-			if (v == null)
-				v = Index(script, ud.Object, constant ?? index.ToDynValue(), isDirectIndexing);
-
+			v = Index(script, ud.Object, constant ?? index.ToDynValue(), false);
 			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
 			return v != null;
 		}
 
 		/// <summary>
 		/// <see cref="SetIndex"/> for the VM, without a <see cref="DynValue"/> for the index and the value where the
-		/// member does not need one. <paramref name="constant"/> as in <see cref="IndexUserData"/>.
+		/// member does not need one. <paramref name="constant"/> is the index when it is a constant of the script, else null.
 		/// </summary>
 		internal bool SetUserData(Script script, UserData ud, DynValue constant, LuaValue index, LuaValue value, bool isDirectIndexing)
 		{

@@ -3304,7 +3304,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (dispatching != null)
 					{
-						found = dispatching.IndexUserData(this.GetScript(), ud, i.Value, originalIdx, isNameIndex, out v);
+						found = isNameIndex
+							? dispatching.IndexUserData(this.GetScript(), ud, i.Value ?? originalIdx.ToDynValue(), out v)
+							: dispatching.IndexUserData(this.GetScript(), ud, i.Value, originalIdx, out v);
 					}
 					else
 					{

@@ -3397,7 +3397,10 @@ of failing, `string.char(2^31)` gave another character, `table.unpack(t, 1/0, 3)
 **After:** every runtime gives what x64 gave on .NET 8: such a number counts as the lowest integer. This covers
 `select`, `string.char`, `string.byte` and `string.sub` positions, `table.unpack`, `table.concat`, `table.insert`,
 `table.remove`, the base of `tonumber`, the level of `error`, `debug.traceback` and `debug.getinfo`, upvalue numbers,
-`os.exit`, and `CallbackArguments.AsInt` and `AsLong`.
+`os.exit`, and `CallbackArguments.AsInt` and `AsLong`. It also covers the iterator of `ipairs` when a script calls
+it with a number of its own (`f(t, 0/0)`, `for i, v in f, t, 2^31 do`), and the numbers given to the flag functions of
+an enum (`flagsOr`, `hasAll` and the others). There a negative number stands for its bits in an unsigned enum, so `-1`
+is every flag, where .NET 9 and later and ARM64 read no flag at all; 2^64 and above, and nan, are no flag.
 
 **Affected:** scripts that pass such numbers on ARM64 (phones, Apple Silicon) or on .NET 9 and later. Nothing changes
 on x64 with Mono or .NET 8.

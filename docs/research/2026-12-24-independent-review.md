@@ -49,6 +49,8 @@ Nothing was fixed here. One finding (B12) was fixed on `fix/unity7-coreclr`, bec
 Ranked by harm. "Old" means `origin/master` or upstream has it too; the rest came with the batch or was not
 checked. File and line are of `a14a943`, under `src/MoonSharp.Interpreter/`.
 
+Status on 2026-12-24, after the review: B1, B2, B4, B5 and B7 are fixed, each with a test that fails before and an entry in [MIGRATING.md](../MIGRATING.md). For B4 the coroutine goes on inside the script's resume; the forced yield is not handed on to the host. The rows below describe the code as it was reviewed.
+
 | # | Bug | How to see it | Cause | Smallest fix |
 |---|---|---|---|---|
 | B1 | A function or metatable of Script A, reached in Script B through a callback result or a shared table, runs at A's address in B's bytecode: B runs one of its own functions, or the host gets `IndexOutOfRangeException`. Two scripts from one source give no error at all. | `interop/01-foreign-closure.cs`: "A.greet called in B: B.wipe ran" | A closure is an entry address. `Script.Call` and `Table.Set` check the owner; the frame builder does not (`Execution/VM/Processor/Processor_InstructionLoop.cs:1777`, `:1910`). | Compare `closure.OwnerScript` with `m_Script` where the frame is built, and raise the ownership error. |

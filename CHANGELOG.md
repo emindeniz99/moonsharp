@@ -351,6 +351,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   matches best. It won one call, then the choice cached before it came back, in every `Script`.
 - A number past the integer range (`select(2^31, ...)`, `string.char(1/0)`, `table.unpack(t, 1/0, 3)`) means
   the same on every runtime. .NET 9 and later, and ARM64, gave other results than x64 on .NET 8.
+  The same for the iterator of `ipairs` called with a number of the script's own, and for the numbers
+  given to the flag functions of an enum (`-1` is every flag of an unsigned enum on every runtime).
 - Code that is unloaded can be collected: when a collectible `AssemblyLoadContext` unloads (code reload in
   Unity 7), the registries of types, extension methods, delegate types and custom converters drop its types.
 - In Unity, `UnityAssetsScriptLoader` reads the scripts again in every play session. Without a domain reload

@@ -414,6 +414,9 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   page shows the pattern that works, one `CallAsync` for each ([await.md](await.md#several-scripts-that-wait-side-by-side)).
   A `coroutine.resume` that returns a third kind of result would need a decision about what scripts see.
 - **After the merge of `feat/register-vm`**: the error position of a failed task in register code (section 6 of the note).
+- **`ValueTask<T>` by reflection in an IL2CPP player** is the stripped-awaiter error at every level ([await.md](await.md#in-a-player),
+  measured with Unity's linker). Not tried: Low and Medium, whether link.xml repairs it as the text says, generated bindings.
+  Keeping `ValueTask`1` in the package's link.xml was decided against (no entries for types the library does not use).
 - **A `__close` handler cannot wait**, as it cannot yield: the same gap as under "What Lua 5.5 mode still lacks".
 
 ## Later: features for scripts that a backend delivers

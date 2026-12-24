@@ -264,11 +264,21 @@ From Unity 2022.2 on, `destroyCancellationToken` of the `MonoBehaviour` is such 
 Use the source generator in a player ([unity-setup.md](unity-setup.md)): it compiles `GetAwaiter()`, `IsCompleted` and
 `GetResult()` ahead of time for the type that your method returns. By reflection `Task` and `Task<T>` work as they are.
 Another awaitable (`ValueTask<int>`, `Awaitable`, UniTask) is found by reflection only when its `GetAwaiter` survived
-code stripping. When it did not, the call is the error "Loader.Get returns ...ValueTask`1[System.Int32], whose
-GetAwaiter was removed by code stripping: use generated bindings ([MoonSharpUserData] with the source generator),
-return a Task, or keep the type in link.xml". Measured with NativeAOT, which removes it even when C# code of the
-program awaits the same type (`ValueTaskTests`; there `[DynamicDependency]` on one `ValueTask<T>` keeps it for all); not measured in an IL2CPP
-player. By reflection each call also boxes the awaiter. A `GetAwaiter` that
+code stripping, and **in an IL2CPP player a `ValueTask<T>` of the framework does not survive it at any level**: the
+linker always strips the framework, also at Minimal. The call is then the error "Loader.Get returns
+...ValueTask`1[System.Int32], whose GetAwaiter was removed by code stripping: use generated bindings
+([MoonSharpUserData] with the source generator), return a Task, or keep the type in link.xml".
+
+| Method registered by reflection returns | Stripping level High | Minimal |
+|---|---|---|
+| `Task<int>` | works | works |
+| `ValueTask<int>` | the error above | the error above |
+| an awaitable of the game's own assembly | the error above | works |
+
+Measured with Unity's linker and il2cpp of 2021.3.45f2, 2022.3.62f3 and 6000.0.85f1 on Linux x64, without the engine;
+Low and Medium, the repair by link.xml and generated bindings were not tried there. NativeAOT removes the method too,
+even when C# code of the program awaits the same type (`ValueTaskTests`; there `[DynamicDependency]` on one
+`ValueTask<T>` keeps it for all). By reflection each call also boxes the awaiter. A `GetAwaiter` that
 is an extension method (Unity's `AsyncOperation`) is not found, by reflection or by the generator: return a task or an
 `Awaitable` from a method of your own.
 

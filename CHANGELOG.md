@@ -41,7 +41,7 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
-- A sample for Unity that brings new scripts to an app in the store: signed, never a part of a version, and back to the last one that works
+- A sample for Unity that brings new scripts to an app in the store: signed with one of two keys, for one app, never a part of a version, and back to the last one that works
   ([docs/script-updates.md](docs/script-updates.md)).
 - A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated
   binding that returns a `Task`, a `Task<T>`, a `ValueTask`, Unity's `Awaitable`, UniTask or anything else with `GetAwaiter`
@@ -329,6 +329,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
   2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
   number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
+- With a memory limit, a recursion that called C# functions 5,000 levels deep left 0.3 MB that counted for good, and a deeper one more.
+- `return n, f(n - 1)`, many levels deep, copies the values again at each level, and the interrupt handler was not asked meanwhile: a time
+  limit stopped 20,000 levels up to 0.7 s late. The copies count as work now, as those of arguments do.
 - With a memory limit, `pcall` of an iterator of `string.gmatch` kept its text after the call, one in each coroutine, and nothing
   counted it: 100 coroutines held 600 MB under a limit of 42 MB.
 - More holes in the limits, found by random programs under random limits

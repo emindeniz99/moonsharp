@@ -23,7 +23,13 @@ static class Awaits
 {
 	const long MaxInstructions = 3000000;
 	// load counts 1,024 steps at each 1,024th address of the code, and the addresses differ from Script to Script.
-	static readonly int[] Near = new[] { 0, 1024, -1024, 2048, -2048 }.SelectMany(x => Enumerable.Range(-20, 41).OrderBy(Math.Abs).Select(y => x + y)).Skip(1).ToArray();
+	static int[] Near = Offsets(-20);
+
+	static int[] Offsets(int least)
+	{
+		return new[] { 0, 1024, -1024, 2048, -2048 }.SelectMany(x => Enumerable.Range(least, 21 - least).OrderBy(Math.Abs).Select(y => x + y)).Skip(1).ToArray();
+	}
+
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
 	const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 
@@ -165,16 +171,20 @@ static class Awaits
 		/// <summary>What the Script holds without the code it loaded, which it keeps.</summary>
 		public long Held()
 		{
-			// The long literals of the code are in a list of their own.
-			object code = typeof(Script).GetField("m_ByteCode", Any).GetValue(Script);
-			var literals = (List<string>)code.GetType().GetField("LongStrings", Any).GetValue(code);
+			// The long literals of the code are in a list of their own. Where a chunk goes with its last function, there is
+			// neither the list nor the sum of the code: what is left of a program would be a finding.
+			object code = typeof(Script).GetField("m_ByteCode", Any)?.GetValue(Script);
+			var literals = code == null ? new List<string>() : (List<string>)code.GetType().GetField("LongStrings", Any).GetValue(code);
 			string[] all = literals.ToArray();
 			literals.Clear();
 			long bytes = Script.MeasureMemory();
 			literals.AddRange(all);
 
-			foreach (string field in new[] { "m_SourceBytes", "m_LoadBytes", "m_CodeBytes" })
-				bytes -= Convert.ToInt64(typeof(Script).GetField(field, Any).GetValue(Script));
+			foreach (string name in new[] { "m_SourceBytes", "m_LoadBytes", "m_CodeBytes" })
+			{
+				FieldInfo field = typeof(Script).GetField(name, Any);
+				bytes -= field == null ? 0 : Convert.ToInt64(field.GetValue(Script));
+			}
 
 			return bytes;
 		}
@@ -498,6 +508,16 @@ static class Awaits
 		int seed = args.Length > 2 ? int.Parse(args[2]) : 1, show = args.Length > 3 ? int.Parse(args[3]) : 3, only = args.Length > 4 ? int.Parse(args[4]) - 1 : -1;
 		UserData.RegisterType<Methods>(InteropAccessMode.Reflection);
 		Script.DefaultOptions.UseLuaErrorLocations = false;
+		// REGISTER_VM=1 runs register code, where this interpreter has that option. A wait in "return f()" counts two
+		// instructions more there: a budget ends earlier with waits.
+		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
+
+		if (registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") == "1")
+		{
+			registers.SetValue(Script.DefaultOptions, true, null);
+			Near = Offsets(-300);
+		}
+
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
 		var loop = new Loop();
 		SynchronizationContext.SetSynchronizationContext(loop);

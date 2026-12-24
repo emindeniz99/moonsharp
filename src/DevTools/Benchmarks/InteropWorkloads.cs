@@ -73,7 +73,7 @@ namespace MoonSharp.Benchmarks
 			new Case { Name = "clr_interop_reflection", Iterations = 1000000, Source = CallSource, CalcType = typeof(Calc<Refl>), Mode = "Reflection", Check = "500003500000" },
 			new Case { Name = "clr_interop_preoptimized", Iterations = 1000000, Source = CallSource, CalcType = typeof(Calc<Pre>), Mode = "Preoptimized", Check = "500003500000" },
 			new Case { Name = "clr_interop_hardwired", Iterations = 1000000, Source = CallSource, CalcType = typeof(Calc<Hw>), Mode = null, Check = "500003500000" },
-			new Case { Name = "overload_call", Iterations = 1000000, Source = OverloadSource, CalcType = typeof(Calc<Lazy>), Mode = "Default", Check = "500001000000" },
+			new Case { Name = "overload_call", Iterations = 1000000, Source = OverloadSource, CalcType = typeof(Calc<Lazy>), Mode = "Default", Check = "500001000000.0" },
 			new Case { Name = "enum_push", Iterations = 500000, Source = EnumSource, CalcType = typeof(Calc<Lazy>), Mode = "Default", Check = "500000" },
 			new Case { Name = "delegate_push", Iterations = 20000, Source = DelegateSource, CalcType = typeof(Calc<Lazy>), Mode = "Default", Check = "40000" },
 			new Case { Name = "userdata_keys", Iterations = 100000, Source = KeysSource, CalcType = typeof(Calc<Lazy>), Mode = "Default", Check = "50050000" },

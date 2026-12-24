@@ -16,7 +16,7 @@ one() {
 	[ $code = 0 ] || touch "$out/failed"
 }
 export -f one
-printf '%s\n' "hold 1 30" "work 2 15" "hold 3 30" "work 4 15" "hold 5 30" "work 6 15" "hold 7 30" "work 8 15" "small 9 400" "small 10 400" "close 11 30" "close 12 30" |
+printf '%s\n' "hold 1 30" "work 2 15" "hold 3 30" "work 4 15" "hold 5 30" "work 6 15" "hold 7 30" "work 8 15" "small 9 400" "small 10 400" "close 11 30" "close 12 30" "calls 13 100" "calls 14 100" |
 	xargs -P"$(nproc)" -L1 bash -c 'one "$0" "$1" "$2"'
 echo "files: $out"
 [ ! -e "$out/failed" ]

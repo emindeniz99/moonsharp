@@ -47,25 +47,28 @@ namespace MoonSharp.Interpreter.Interop
 		/// script, like C# code using this type, sees the derived one. Only names in
 		/// <paramref name="shared"/> need the check.
 		/// </summary>
-		private bool IsHiddenByDerivedMember(MemberInfo member, HashSet<string> shared, MemberInfo[] methods, MemberInfo[] data)
+		private bool IsHiddenByDerivedMember(MemberInfo member, Dictionary<string, MemberInfo> shared, MemberInfo[] methods, MemberInfo[] data)
 		{
-			return shared.Contains(member.Name) && (IsHiddenBy(member, data) || (!(member is MethodInfo) && IsHiddenBy(member, methods)));
+			return shared.ContainsKey(member.Name) && (IsHiddenBy(member, data) || (!(member is MethodInfo) && IsHiddenBy(member, methods)));
 		}
 
 		/// <summary>
-		/// The names of properties, fields and events that another member has too.
+		/// The names of properties, fields and events that another member has too, each with one of them. Dictionaries of
+		/// references, because every runtime has their code: that of a HashSet was compiled for this only.
 		/// </summary>
-		private static HashSet<string> GetSharedNames(MemberInfo[] methods, MemberInfo[] data)
+		private static Dictionary<string, MemberInfo> GetSharedNames(MemberInfo[] methods, MemberInfo[] data)
 		{
-			HashSet<string> names = new HashSet<string>(), shared = new HashSet<string>();
+			Dictionary<string, MemberInfo> names = new Dictionary<string, MemberInfo>(), shared = new Dictionary<string, MemberInfo>();
 
 			foreach (MemberInfo member in data)
-				if (!names.Add(member.Name))
-					shared.Add(member.Name);
+				if (names.ContainsKey(member.Name))
+					shared[member.Name] = member;
+				else
+					names.Add(member.Name, member);
 
 			foreach (MemberInfo method in methods)
-				if (names.Contains(method.Name))
-					shared.Add(method.Name);
+				if (names.ContainsKey(method.Name))
+					shared[method.Name] = method;
 
 			return shared;
 		}
@@ -88,7 +91,7 @@ namespace MoonSharp.Interpreter.Interop
 			return false;
 		}
 
-		private void AddDataMember(MemberInfo member, HashSet<string> shared, MemberInfo[] methods, MemberInfo[] data)
+		private void AddDataMember(MemberInfo member, Dictionary<string, MemberInfo> shared, MemberInfo[] methods, MemberInfo[] data)
 		{
 			IMemberDescriptor desc = CreateIfVisible(member);
 
@@ -119,7 +122,7 @@ namespace MoonSharp.Interpreter.Interop
 		private T[] WithInheritedStatics<T>(T[] members, T[] flattenedStatics) where T : MemberInfo
 		{
 			Assembly coreLibrary = typeof(object).Assembly;
-			T[] inherited = flattenedStatics.Where(m => m.DeclaringType != Type && m.DeclaringType.Assembly != coreLibrary).ToArray();
+			T[] inherited = Array.FindAll(flattenedStatics, m => m.DeclaringType != Type && m.DeclaringType.Assembly != coreLibrary);
 			return inherited.Length == 0 ? members : members.Concat(inherited).OrderByDescending(m => Depth(m.DeclaringType)).ToArray();
 		}
 
@@ -169,11 +172,10 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		private void FillMemberList()
 		{
-			HashSet<string> membersToIgnore = new HashSet<string>(
-				Framework.Do.GetCustomAttributes(this.Type, typeof(MoonSharpHideMemberAttribute), true)
-					.OfType<MoonSharpHideMemberAttribute>()
-					.Select(a => a.MemberName)
-				);
+			List<string> membersToIgnore = new List<string>();
+
+			foreach (object attribute in Framework.Do.GetCustomAttributes(this.Type, typeof(MoonSharpHideMemberAttribute), true))
+				membersToIgnore.Add(((MoonSharpHideMemberAttribute)attribute).MemberName);
 
 			Type type = this.Type;
 
@@ -216,8 +218,11 @@ namespace MoonSharp.Interpreter.Interop
 				events = EngineMembers.WithoutHidden(type, events, shown);
 			}
 
-			MemberInfo[] data = properties.Concat<MemberInfo>(fields).Concat(events).ToArray();
-			HashSet<string> shared = GetSharedNames(methods, data);
+			MemberInfo[] data = new MemberInfo[properties.Length + fields.Length + events.Length];
+			properties.CopyTo(data, 0);
+			fields.CopyTo(data, properties.Length);
+			events.CopyTo(data, properties.Length + fields.Length);
+			Dictionary<string, MemberInfo> shared = GetSharedNames(methods, data);
 
 			// add methods to method list and metamethods
 			foreach (MethodInfo mi in methods)
@@ -231,9 +236,6 @@ namespace MoonSharp.Interpreter.Interop
 
 				if (md != null && !IsHiddenByDerivedMember(mi, shared, methods, data))
 				{
-					if (!MethodMemberDescriptor.CheckMethodIsCompatible(mi, false))
-						continue;
-
 					// transform explicit/implicit conversions to a friendlier name.
 					string name = mi.Name;
 					if (mi.IsSpecialName && (mi.Name == SPECIALNAME_CAST_EXPLICIT || mi.Name == SPECIALNAME_CAST_IMPLICIT))
@@ -252,7 +254,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			foreach (PropertyInfo pi in properties)
 			{
-				if (pi.IsSpecialName || pi.GetIndexParameters().Any() || membersToIgnore.Contains(pi.Name))
+				if (pi.IsSpecialName || pi.GetIndexParameters().Length > 0 || membersToIgnore.Contains(pi.Name))
 					continue;
 
 				AddDataMember(pi, shared, methods, data);

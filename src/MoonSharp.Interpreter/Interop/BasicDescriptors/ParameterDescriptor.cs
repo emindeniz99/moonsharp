@@ -133,9 +133,11 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		public ParameterDescriptor(ParameterInfo pi)
 		{
 			Name = pi.Name;
-			Type = pi.ParameterType;
-			HasDefaultValue = !(Framework.Do.IsDbNull(pi.DefaultValue));
-			DefaultValue = GetDefaultValue(pi);
+			// One question each: reflection searches for the answer on some runtimes.
+			Type type = Type = pi.ParameterType;
+			object value = pi.DefaultValue;
+			HasDefaultValue = !(Framework.Do.IsDbNull(value));
+			DefaultValue = GetDefaultValue(type, value);
 #if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
 			// IL2CPP before Unity 6 gives what happens to be on the stack for the default of a nullable enum
 			// (Parameter::GetDefaultParameterValueObject in libil2cpp).
@@ -145,9 +147,9 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				DefaultValue = null;
 			}
 #endif
-			IsOut = pi.IsOut && pi.ParameterType.IsByRef; // [Out] on an array only tells P/Invoke to copy it back
-			IsRef = pi.ParameterType.IsByRef;
-			IsVarArgs = (pi.ParameterType.IsArray && pi.GetCustomAttributes(typeof(ParamArrayAttribute), true).Any());
+			IsOut = type.IsByRef && pi.IsOut; // [Out] on an array only tells P/Invoke to copy it back
+			IsRef = type.IsByRef;
+			IsVarArgs = type.IsArray && pi.IsDefined(typeof(ParamArrayAttribute), true);
 		}
 
 #if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
@@ -157,10 +159,9 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		// The value C# passes. Reflection gives the default of a nullable enum as a number, and Missing for
 		// [Optional] without a value; a call takes neither.
-		private static object GetDefaultValue(ParameterInfo pi)
+		private static object GetDefaultValue(Type type, object value)
 		{
-			object value = pi.DefaultValue;
-			Type t = Nullable.GetUnderlyingType(pi.ParameterType);
+			Type t = Nullable.GetUnderlyingType(type);
 
 			if (value == System.Type.Missing)
 				return null;

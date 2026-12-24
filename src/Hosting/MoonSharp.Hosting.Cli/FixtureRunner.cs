@@ -296,6 +296,11 @@ namespace MoonSharp.Hosting.Cli
 
 		static bool NumbersEqual(string a, string b)
 		{
+			// 0.3333333333333333 and 0.33333333333333331 are the same double: runtimes print it with 16 or 17
+			// digits. Without a fraction every digit counts: the int64 suite has integers that no double holds.
+			if (a.Contains('.') && b.Contains('.'))
+				return double.Parse(a, CultureInfo.InvariantCulture) == double.Parse(b, CultureInfo.InvariantCulture);
+
 			decimal da, db;
 
 			if (decimal.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out da) &&

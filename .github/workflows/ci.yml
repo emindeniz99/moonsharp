@@ -46,7 +46,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The .NET SDK and runtime pinned in mise.toml.
+      # The .NET SDK pinned in mise.toml.
       - name: Setup tools from mise.toml
         uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
         with:
@@ -80,7 +80,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The .NET SDK and runtime pinned in mise.toml.
+      # The .NET SDK pinned in mise.toml.
       - name: Setup tools from mise.toml
         uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
         with:
@@ -104,7 +104,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Node and the .NET SDK and runtime pinned in mise.toml; Java, Maven and
+      # Node and the .NET SDK pinned in mise.toml; Java, Maven and
       # CMake are not needed here.
       - name: Setup tools from mise.toml
         uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
@@ -173,11 +173,11 @@ jobs:
           name: vscode-dap-vsix
           path: src/moonsharp-vscode-debug/*.vsix
 
-      - name: Build MoonSharp CLI (net8.0)
-        run: dotnet build src/MoonSharp/MoonSharp.csproj -c Release -f net8.0 -v minimal
+      - name: Build MoonSharp CLI (net10.0)
+        run: dotnet build src/MoonSharp/MoonSharp.csproj -c Release -f net10.0 -v minimal
 
-      - name: Build DotNetCoreTestRunner (net8.0)
-        run: dotnet build src/TestRunners/DotNetCoreTestRunner/DotNetCoreTestRunner.csproj -c Release -f net8.0 -v minimal
+      - name: Build DotNetCoreTestRunner (net10.0)
+        run: dotnet build src/TestRunners/DotNetCoreTestRunner/DotNetCoreTestRunner.csproj -c Release -f net10.0 -v minimal
 
       # The test sources compiled as Unity compiles them (no NUnit, Unity's default platform);
       # the Unity workflow compares its editor and player runs with this one.
@@ -185,7 +185,7 @@ jobs:
         run: |
           set -euo pipefail
           dotnet build src/TestRunners/EmbeddedTestRunner/EmbeddedTestRunner.csproj -c Release -v minimal
-          dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
+          dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net10.0/EmbeddedTestRunner.dll
 
       # The app and the script of the phone test (src/Unity/PhoneTest) against stubs of Unity, Xcode and adb.
       - name: Phone test without a phone
@@ -195,14 +195,10 @@ jobs:
       - name: Samples of the Unity package
         run: dotnet run -c Release --project src/TestRunners/UnitySamplesCheck
 
-      # What Unity 7 changes for a library (docs/unity7.md), on the .NET 10 runtime of the SDK: the same
-      # suite, because casts and the base library differ from .NET 8, then code reload through a
-      # collectible AssemblyLoadContext and play mode twice, with a game compiled as C# 14.
-      - name: Unity 7 checks on .NET 10
-        run: |
-          set -euo pipefail
-          DOTNET_ROLL_FORWARD=LatestMajor dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
-          dotnet run --project src/TestRunners/CoreClrReloadCheck -c Release -v quiet
+      # What Unity 7 changes for a library (docs/unity7.md): code reload through a collectible AssemblyLoadContext
+      # and play mode twice, with a game compiled as C# 14. The suite before this ran on .NET 10 as well.
+      - name: Unity 7 checks
+        run: dotnet run --project src/TestRunners/CoreClrReloadCheck -c Release -v quiet
 
       # The .lua importer in the UPM package's Editor folder, compiled and run against a stub of Unity's
       # API, with and without the define that turns it off, and with the interpreter compiled as Unity does.
@@ -216,7 +212,7 @@ jobs:
       - name: Smoke test MoonSharp CLI from stdin
         run: |
           set -euo pipefail
-          cat src/MoonSharp/ci-smoke.lua | dotnet run --project src/MoonSharp/MoonSharp.csproj -c Release -f net8.0 > moonsharp-cli-smoke.log
+          cat src/MoonSharp/ci-smoke.lua | dotnet run --project src/MoonSharp/MoonSharp.csproj -c Release -f net10.0 > moonsharp-cli-smoke.log
           grep -q "24" moonsharp-cli-smoke.log
           # The script did not close this file; the end of the process does.
           grep -q "not closed" moonsharp-cli-smoke.txt
@@ -224,7 +220,7 @@ jobs:
       - name: MoonSharp CLI gives a script its arguments and limits
         run: |
           set -euo pipefail
-          moonsharp="dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll"
+          moonsharp="dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll"
           $moonsharp src/MoonSharp/ci-args.lua a "b c" --time-limit | grep -x "arguments: ok"
           echo "local t = {} while true do t[#t + 1] = {} end" > endless.lua
           ! $moonsharp --memory-limit 1000000 endless.lua 2> endless.log
@@ -237,15 +233,15 @@ jobs:
       - name: Not enough memory is a Lua error
         run: |
           set -euo pipefail
-          DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net10.0/MoonSharp.dll src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
           grep "not enough memory: 16 cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
 
       - name: Hardwire codegen smoke (dump -> -W)
         run: |
           set -euo pipefail
           mkdir -p .artifacts/hardwire
-          dotnet run --project src/TestRunners/DotNetCoreTestRunner/DotNetCoreTestRunner.csproj -c Release -- /dump-types .artifacts/hardwire/testdump.lua
-          dotnet run --project src/MoonSharp/MoonSharp.csproj -c Release -f net8.0 -- -W .artifacts/hardwire/testdump.lua .artifacts/hardwire/HardwiredTypesSmoke.cs
+          dotnet run --project src/TestRunners/DotNetCoreTestRunner/DotNetCoreTestRunner.csproj -c Release -f net10.0 -- /dump-types .artifacts/hardwire/testdump.lua
+          dotnet run --project src/MoonSharp/MoonSharp.csproj -c Release -f net10.0 -- -W .artifacts/hardwire/testdump.lua .artifacts/hardwire/HardwiredTypesSmoke.cs
           test -s .artifacts/hardwire/testdump.lua
           test -s .artifacts/hardwire/HardwiredTypesSmoke.cs
           grep -q "StringBuilder" .artifacts/hardwire/testdump.lua
@@ -274,7 +270,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .artifacts/moonsharp-cli/linux-x64
-          dotnet publish src/MoonSharp/MoonSharp.csproj -c Release -f net8.0 -r linux-x64 --self-contained true -o .artifacts/moonsharp-cli/linux-x64 -v minimal
+          dotnet publish src/MoonSharp/MoonSharp.csproj -c Release -f net10.0 -r linux-x64 --self-contained true -o .artifacts/moonsharp-cli/linux-x64 -v minimal
           tar -czf .artifacts/moonsharp-cli/moonsharp-cli-sc-linux-x64.tar.gz -C .artifacts/moonsharp-cli/linux-x64 .
 
       - name: Upload MoonSharp CLI self-contained linux-x64 artifact
@@ -287,7 +283,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .artifacts/moonsharp-cli/osx-arm64
-          dotnet publish src/MoonSharp/MoonSharp.csproj -c Release -f net8.0 -r osx-arm64 --self-contained true -o .artifacts/moonsharp-cli/osx-arm64 -v minimal
+          dotnet publish src/MoonSharp/MoonSharp.csproj -c Release -f net10.0 -r osx-arm64 --self-contained true -o .artifacts/moonsharp-cli/osx-arm64 -v minimal
           tar -czf .artifacts/moonsharp-cli/moonsharp-cli-sc-osx-arm64.tar.gz -C .artifacts/moonsharp-cli/osx-arm64 .
 
       - name: Upload MoonSharp CLI self-contained osx-arm64 artifact
@@ -300,7 +296,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .artifacts/moonsharp-cli/win-x64
-          dotnet publish src/MoonSharp/MoonSharp.csproj -c Release -f net8.0 -r win-x64 --self-contained true -o .artifacts/moonsharp-cli/win-x64 -v minimal
+          dotnet publish src/MoonSharp/MoonSharp.csproj -c Release -f net10.0 -r win-x64 --self-contained true -o .artifacts/moonsharp-cli/win-x64 -v minimal
           (
             cd .artifacts/moonsharp-cli/win-x64
             zip -qr ../moonsharp-cli-sc-win-x64.zip .
@@ -327,7 +323,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mono-runtime
 
-      # The .NET SDK and runtime pinned in mise.toml.
+      # The .NET SDK pinned in mise.toml.
       - name: Setup tools from mise.toml
         uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
         with:
@@ -352,6 +348,10 @@ jobs:
       - name: Compile the test sources as Unity does
         run: dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly
 
+      # One such instruction stops the build of a whole game with Unity 2021.3.
+      - name: No instruction that the il2cpp of Unity 2021.3 cannot convert
+        run: dotnet run -c Release --project src/TestRunners/Il2cppInstructions
+
       - name: Build DevTools VsCodeDebugger_Testbed
         run: dotnet build src/DevTools/VsCodeDebugger_Testbed/VsCodeDebugger_Testbed.csproj -c Release -v minimal
 
@@ -364,5 +364,5 @@ jobs:
         timeout-minutes: 5
         run: |
           dotnet build src/DevTools/Soak/Soak.csproj -c Release -v minimal
-          dotnet src/DevTools/Soak/bin/Release/net8.0/Soak.dll 100000 5000
+          dotnet src/DevTools/Soak/bin/Release/net10.0/Soak.dll 100000 5000
           mono src/DevTools/Soak/bin/Release/net45/Soak.exe 100000 5000

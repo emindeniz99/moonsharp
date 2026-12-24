@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					LuaValue[] results = executionContext.ReserveResults(count, out first);
 
 					for (int i = 0; i < count; i++)
-						results[first + i] = t.RawGetValue(ii + i);
+						results[first + i].Set(t.RawGetValue(ii + i));
 
 					return ScriptExecutionContext.ResultInContext;
 				}
@@ -60,6 +60,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (IsSmallerAsValues(t, ii, count))
 				{
 					// The values as a '...' tuple (ValueStack.VarArgs) over an array of their own.
+					executionContext.CheckBuffer(MemoryMeter.ValueBytes / 2 * count);
 					ValueStack values = new ValueStack(count, count);
 
 					for (int i = 0; i < count; i++)
@@ -73,6 +74,10 @@ namespace MoonSharp.Interpreter.CoreLib
 					return executionContext.Return(values.VarArgs(0, count));
 				}
 			}
+
+			// Before the array is made; in characters. What it holds is counted when the function returns it.
+			if (executionContext != null)
+				executionContext.CheckBuffer(4 * count);
 
 			DynValue[] v = new DynValue[count];
 

@@ -7,7 +7,7 @@
       IL2CPP player; with UnityEditorDll=FILE too, as the editor.
     -->
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <TargetFramework Condition="'$(UnityEngineDir)' != ''">netstandard2.1</TargetFramework>
         <OutputType>Exe</OutputType>
         <OutputType Condition="'$(UnityEngineDir)' != ''">Library</OutputType>
@@ -28,6 +28,8 @@
         <Compile Condition="'$(UnityEngineDir)' != ''" Remove="*.cs" />
         <Compile Condition="'$(UnityEngineDir)' == ''" Include="..\PhoneCheck\UnityStub.cs" />
         <Compile Include="..\..\Unity\Samples\**\*.cs" LinkBase="Samples" />
+        <Compile Include="..\..\Tools\MoonSharp.LuaCats\*.cs" LinkBase="LuaCats" />
+        <Compile Condition="'$(UnityEditorDll)' == ''" Remove="..\..\Tools\MoonSharp.LuaCats\UnityMenu.cs" />
         <Compile Include="..\..\MoonSharp.Interpreter\**\*.cs" Exclude="..\..\MoonSharp.Interpreter\bin\**;..\..\MoonSharp.Interpreter\obj\**" LinkBase="Interpreter" />
         <ProjectReference Include="..\..\MoonSharp.SourceGenerator\MoonSharp.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" SetTargetFramework="TargetFramework=netstandard2.0" SkipGetTargetFrameworkProperties="true" />
         <Reference Condition="'$(UnityEngineDir)' != ''" Include="$(UnityEngineDir)\UnityEngine*.dll" Private="false" />

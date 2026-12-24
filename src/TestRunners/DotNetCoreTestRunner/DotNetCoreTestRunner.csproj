@@ -1,10 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net8.0</TargetFramework>
-        <!-- For ARM64 Linux as NativeAOT code .NET 10: in .NET 8 and 9 a method there loses its doubles when something
-             that it calls catches an exception (src/DevTools/Research/AotExceptions). -->
-        <TargetFramework Condition="'$(NativeAot)' == 'true' and $(RuntimeIdentifier.StartsWith('linux-')) and $(RuntimeIdentifier.EndsWith('-arm64'))">net10.0</TargetFramework>
+        <!-- net8.0: servers of games run .NET 8 for a while after the end of its support, so the unit suite runs there too. -->
+        <TargetFrameworks>net10.0;net8.0</TargetFrameworks>
         <DefineConstants>$(DefineConstants);DOTNET_CORE;EMBEDTEST</DefineConstants>
         <AssemblyName>DotNetCoreTestRunner</AssemblyName>
         <OutputType>Exe</OutputType>
@@ -17,7 +15,7 @@
     <!--
         NativeAOT build of the unit suite, a cheap stand-in for IL2CPP (no run-time code generation,
         only the generic instantiations the compiler saw, trimmed BCL):
-          dotnet publish -c Release -r linux-x64 -p:NativeAot=true src/TestRunners/DotNetCoreTestRunner
+          dotnet publish -c Release -f net10.0 -r linux-x64 -p:NativeAot=true src/TestRunners/DotNetCoreTestRunner
         (NativeAot, not PublishAot: a global PublishAot also reaches the netstandard2.0 projects.)
     -->
     <PropertyGroup Condition="'$(NativeAot)' == 'true'">

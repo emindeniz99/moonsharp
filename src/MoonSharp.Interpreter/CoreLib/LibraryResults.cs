@@ -90,8 +90,8 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int first;
 			LuaValue[] results = executionContext.ReserveResults(2, out first);
-			results[first] = a;
-			results[first + 1] = b;
+			results[first].Set(a);
+			results[first + 1].Set(b);
 			return ScriptExecutionContext.ResultInContext;
 		}
 
@@ -109,9 +109,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int first;
 			LuaValue[] results = executionContext.ReserveResults(3, out first);
-			results[first] = a;
-			results[first + 1] = b;
-			results[first + 2] = c;
+			results[first].Set(a);
+			results[first + 1].Set(b);
+			results[first + 2].Set(c);
 			return ScriptExecutionContext.ResultInContext;
 		}
 
@@ -141,7 +141,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				for (int i = 0; i < count; i++)
 				{
-					results[first + i] = values[i];
+					results[first + i].Set(values[i]);
 					values[i].Object = null;
 				}
 

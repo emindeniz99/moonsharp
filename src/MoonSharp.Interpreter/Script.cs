@@ -47,6 +47,10 @@ namespace MoonSharp.Interpreter
 		long m_MemoryLimit;
 		// The bytes the script may allocate before CheckMemory measures what it holds.
 		internal long MemoryLeft = long.MaxValue;
+		// The last long strings charged since the last measurement (ChargeString). Weak: the script may be done with them.
+		const int REMEMBERED_LENGTH = 1024;
+		WeakReference<string>[] m_Charged;
+		int m_ChargedCount;
 		// The text of the compiled chunks, which m_Sources keeps.
 		long m_SourceBytes;
 
@@ -201,6 +205,7 @@ namespace MoonSharp.Interpreter
 			{
 				m_MemoryLimit = value;
 				MemoryLeft = value > 0 ? 0 : long.MaxValue;
+				m_ChargedCount = 0;
 			}
 		}
 
@@ -250,16 +255,44 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// <see cref="Charge"/> for a string that a function gave. One that the script holds already costs nothing. Only
-		/// a measurement knows, so it uses up the room until the next one.
+		/// a measurement knows, so it uses up the room until the next one. A long one that C# code gives again and again
+		/// uses it up once.
 		/// </summary>
 		internal void ChargeString(string s)
 		{
+			bool remember = s.Length >= REMEMBERED_LENGTH && m_MemoryLimit != 0;
+
+			if (remember && IsCharged(s))
+				return;
+
 			long bytes = MemoryMeter.StringBytes(s.Length);
 
 			if (bytes > MemoryLeft)
 				CheckMemory(bytes, s);
 
 			MemoryLeft -= bytes;
+
+			if (remember)
+				Remember(s);
+		}
+
+		bool IsCharged(string s)
+		{
+			for (int i = Math.Min(m_ChargedCount, 4) - 1; i >= 0; i--)
+				if (m_Charged[i].TryGetTarget(out string charged) && ReferenceEquals(charged, s))
+					return true;
+
+			return false;
+		}
+
+		void Remember(string s)
+		{
+			if (m_Charged == null)
+				m_Charged = new[] { new WeakReference<string>(null), new WeakReference<string>(null), new WeakReference<string>(null), new WeakReference<string>(null) };
+
+			// The oldest goes. The count passes 4 and stays small enough not to overflow.
+			m_Charged[m_ChargedCount & 3].SetTarget(s);
+			m_ChargedCount = m_ChargedCount == 7 ? 4 : m_ChargedCount + 1;
 		}
 
 		/// <summary>
@@ -315,6 +348,7 @@ namespace MoonSharp.Interpreter
 		void CheckMemory(long bytes, string given = null)
 		{
 			MemoryMeter meter = Measure();
+			m_ChargedCount = 0;
 
 			if (given != null && meter.Has(given))
 				bytes = 0;

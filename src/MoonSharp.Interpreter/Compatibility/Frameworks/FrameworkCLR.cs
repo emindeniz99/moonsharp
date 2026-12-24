@@ -21,7 +21,7 @@ namespace MoonSharp.Interpreter.Compatibility.Frameworks
 
 		public override bool StringContainsChar(string str, char chr)
 		{
-			return str.Contains(chr);
+			return str.IndexOf(chr) >= 0;
 		}
 
 		public override Type GetInterface(Type type, string name)

@@ -1,0 +1,9 @@
+# The sources that are loaded, relative to the repository: about 230 KB of Lua written by people.
+src/DevTools/Research/VmLoops/ops.lua
+src/DevTools/Research/Algorithms/cases.lua
+src/DevTools/Research/EngineScan/w.lua
+src/DevTools/Research/Hostile/monkey.lua
+src/DevTools/Research/AfterStop/work.lua
+src/MoonSharp.Interpreter.Tests/TestMore/Modules/Test/Builder.lua
+src/MoonSharp.Interpreter.Tests/TestMore/Modules/Test/More.lua
+src/MoonSharp.Interpreter.Tests/TestMore/*.t

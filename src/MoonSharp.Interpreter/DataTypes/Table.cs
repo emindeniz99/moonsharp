@@ -558,7 +558,7 @@ namespace MoonSharp.Interpreter
 		// Marvin's block (github.com/dotnet/runtime, Marvin.cs, MIT licence): eight operations for two
 		// characters.
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		static void Mix(ref uint p0, ref uint p1)
+		internal static void Mix(ref uint p0, ref uint p1)
 		{
 			p1 ^= p0;
 			p0 = (p0 << 20 | p0 >> 12) + p1;
@@ -574,6 +574,12 @@ namespace MoonSharp.Interpreter
 		// of 2^32 / phi, which spreads consecutive integers evenly.
 		static readonly uint s_BucketMultiplier = 2654435769u & 0xFFFF0000u | (uint)Guid.NewGuid().GetHashCode() & 0xFFFFu | 1;
 		static readonly ulong s_NumberSeed = ((ulong)(uint)Guid.NewGuid().GetHashCode() << 32 | (uint)Guid.NewGuid().GetHashCode()) | 1;
+
+		// For the other hashes of text that a script chooses (Tree.NameTable).
+		internal static ulong HashSeed
+		{
+			get { return s_NumberSeed; }
+		}
 
 		static int HashNumber(double d)
 		{

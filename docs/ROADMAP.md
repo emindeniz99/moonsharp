@@ -181,6 +181,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 | branch `feat/unity-samples` | Three samples in the Unity package, with an Import button in Package Manager ([src/Unity/Samples](../src/Unity/Samples)): a first script, game rules that reload while the game plays, and scripts from players with time, instruction and memory limits. Each is one component without a scene and one `.lua` file. `src/TestRunners/UnitySamplesCheck` plays them on a stub of Unity in CI (53 checks, among them no garbage in 1,000 frames); `check-package.sh` compares the folders with `package.json`, also in the packed tarball. The same checks pass as IL2CPP code, built with Unity 6000.0's tools without the engine. Not run in a Unity editor |
 | branch `docs/phones` | What reflection costs in an IL2CPP player is said where Unity users look: generated bindings are about three times faster, up to six ([measured](research/2026-12-24-clr-calls.md#as-il2cpp-code)). A development build and play mode of an IL2CPP project name the first such type in the Console, with the attribute and the call to add. The warning ran in IL2CPP code without the engine and on the stub of Unity, not in an editor |
 | branch `perf/algorithms` | The cost of every operation as a function of its input, against Lua 5.2, in [research/2026-12-24-algorithms.md](research/2026-12-24-algorithms.md): about 240 doubling tests (`src/DevTools/Research/Algorithms`). Fixed, each with a counter test: a store next to a hole scanned the table (O(n), now O(1), the length is found when asked for); holes made from the end and `Table.Remove` were quadratic (3.1 s for 16,000 keys, now 24 ms for 128,000); number keys chosen for one bucket and, on Mono, strings with one hash made every store walk all keys (secrets chosen per process; a table hashes strings itself where the runtime's hash has no seed); integer keys in a row share one order entry and a table that starts at 2 uses the array part (fills 1.9 to 3 times faster); a plain `string.find` can be stopped on Mono and `string.reverse` is 138 times faster there. 91 loops in instructions: no loop over 1% on .NET 8 or Mono except `new_xyz` at 1.017 on .NET with tiering off. DLL 534,528 to 537,088 bytes. Not run: Unity, IL2CPP, ARM64. |
+| branch `perf/parser` | What a load costs per KB of source and where it goes, in [research/2026-12-24-parser.md](research/2026-12-24-parser.md) (`src/DevTools/Research/Parser`, 239 KB of real scripts). The lexer was 45% of a load on Mono and 23% on .NET 8. Cut, one commit each: names, reserved words and operators without a new string (a table keyed by the characters in the source), the token as a struct, strings, numerals and comments taken from the source instead of built in a `StringBuilder`, `SourceCode.Lines` made when asked for, the parser's scopes without a dictionary and a list per block. Per KB: 1,103,782 to 704,078 instructions on Mono 6.8 (-36%), 1,212,683 to 1,009,432 on .NET 8 (-17%), 94,342 to 64,348 bytes (-32%); in time a load is 5.5 to 3.6 times Lua 5.2 on Mono and 2.0 to 1.5 times on .NET at its best. The dumps and error texts of 53,934 sources (whole, damaged, other line ends, Luau's syntax) are the same as before. Two allocation budgets hold it. DLL 583,168 to 586,240 bytes. Not touched: emitters, instruction loop, fusion. Not run: Unity, IL2CPP, ARM64. |
 
 ## In progress
 
@@ -221,6 +222,19 @@ After the instruction fusion on top of the inline caches (`perf/compiler-fusion`
 (1.5x), function_call 119 vs 81.6 (1.5x), int_math 44 vs 33.1 (1.3x; 35 in an earlier run),
 float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM is now within
 1.7x of Lua-CSharp on these rows, which weakens the case for a register VM; measure calls and table access before deciding.
+
+**Loading, what is left after `perf/parser`** ([research/2026-12-24-parser.md](research/2026-12-24-parser.md), "Left"), per KB of source
+704,078 instructions on Mono 6.8 and 1,009,432 on .NET 8, 3.6 and 1.5 times Lua 5.2's time:
+
+- Emitters: `new Instruction` is 41% of a load on .NET 8 and 43% of its bytes with the arrays (the struct instructions remove it);
+  an object per node for `ByteCode.EnterSource`; a formatted location for every function without a name; a closure per
+  function statement in `Compile`.
+- `InstructionFusion.OpAt` is 6.1% of a load on Mono.
+- `BuildTimeScopeBlock.Find` is 5% of a load on Mono: the hash of the name is computed again for every block around it.
+  A hash kept beside each shared name would save it.
+- The token `..` has the text `.` and `...` the text `..`, so an error at a concatenation says `near '.'`; Lua 5.2 says
+  `near '..'`. Kept, because the branch changed no message.
+- Not measured: IL2CPP and a phone.
 
 ## Next: CLR interop
 

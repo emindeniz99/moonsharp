@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using System.Linq;
 using MoonSharp.Interpreter.Execution.Scopes;
 using MoonSharp.Interpreter.Tree.Statements;
 
@@ -23,13 +22,13 @@ namespace MoonSharp.Interpreter.Execution
 
 		private void CheckContinue(SymbolRef local)
 		{
-			foreach (BuildTimeScopeBlock block in UntilBlocks)
-				block.CheckContinue(local);
+			for (int i = 0; i < UntilBlocks.Count; i++)
+				UntilBlocks[i].CheckContinue(local);
 		}
 
 		public void PushBlock()
 		{
-			m_Frames.Last().PushBlock();
+			m_Frames[m_Frames.Count - 1].PushBlock();
 		}
 
 		/// <summary>
@@ -37,24 +36,24 @@ namespace MoonSharp.Interpreter.Execution
 		/// </summary>
 		public BuildTimeScopeBlock PushLoopBlock()
 		{
-			BuildTimeScopeBlock block = m_Frames.Last().PushBlock();
+			BuildTimeScopeBlock block = m_Frames[m_Frames.Count - 1].PushBlock();
 			block.IsLoop = true;
 			return block;
 		}
 
 		public bool RegisterContinue(Tree.Token token)
 		{
-			return m_Frames.Last().RegisterContinue(token);
+			return m_Frames[m_Frames.Count - 1].RegisterContinue(token);
 		}
 
 		public RuntimeScopeBlock PopBlock()
 		{
-			return m_Frames.Last().PopBlock();
+			return m_Frames[m_Frames.Count - 1].PopBlock();
 		}
 
 		public RuntimeScopeFrame PopFunction()
 		{
-			var last = m_Frames.Last();
+			var last = m_Frames[m_Frames.Count - 1];
 			last.ResolveLRefs();
 			m_Frames.RemoveAt(m_Frames.Count - 1);
 
@@ -66,7 +65,7 @@ namespace MoonSharp.Interpreter.Execution
 
 		public SymbolRef Find(string name)
 		{
-			SymbolRef local = m_Frames.Last().Find(name);
+			SymbolRef local = m_Frames[m_Frames.Count - 1].Find(name);
 
 			if (local != null)
 			{
@@ -119,27 +118,27 @@ namespace MoonSharp.Interpreter.Execution
 
 		public SymbolRef DefineLocal(string name)
 		{
-			return m_Frames.Last().DefineLocal(name);
+			return m_Frames[m_Frames.Count - 1].DefineLocal(name);
 		}
 
 		public SymbolRef TryDefineLocal(string name)
 		{
-			return m_Frames.Last().TryDefineLocal(name);
+			return m_Frames[m_Frames.Count - 1].TryDefineLocal(name);
 		}
 
 		public bool CurrentFunctionHasVarArgs()
 		{
-			return m_Frames.Last().HasVarArgs;
+			return m_Frames[m_Frames.Count - 1].HasVarArgs;
 		}
 
 		internal void DefineLabel(LabelStatement label)
 		{
-			m_Frames.Last().DefineLabel(label);
+			m_Frames[m_Frames.Count - 1].DefineLabel(label);
 		}
 
 		internal void RegisterGoto(GotoStatement gotostat)
 		{
-			m_Frames.Last().RegisterGoto(gotostat);
+			m_Frames[m_Frames.Count - 1].RegisterGoto(gotostat);
 		}
 
 	}

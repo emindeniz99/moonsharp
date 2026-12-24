@@ -18,9 +18,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public FunctionCallExpression(ScriptLoadingContext lcontext, Expression function, Token thisCallName, int line)
 			: base(lcontext)
 		{
-			Token callToken = thisCallName ?? lcontext.Lexer.Current;
+			Token callToken = thisCallName.HasValue ? thisCallName : lcontext.Lexer.Current;
 
-			m_Name = thisCallName != null ? thisCallName.Text : null;
+			m_Name = thisCallName.HasValue ? thisCallName.Text : null;
 			m_DebugErr = function.GetFriendlyDebugName();
 			m_Function = function;
 			m_Line = line;

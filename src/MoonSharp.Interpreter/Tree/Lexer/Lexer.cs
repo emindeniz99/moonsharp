@@ -19,10 +19,12 @@ namespace MoonSharp.Interpreter.Tree
 		Dictionary<string, string> m_Names;
 		// Takes the steps of the lexer, so that load and json.parse of a long text can be interrupted; or null.
 		Execution.VM.Processor m_Processor;
+		LuauFeatures m_Luau;
 
 		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, Dictionary<string, string> names = null,
-			Execution.VM.Processor processor = null)
+			Execution.VM.Processor processor = null, LuauFeatures luau = LuauFeatures.None)
 		{
+			m_Luau = luau;
 			m_Processor = processor;
 			m_Code = scriptContent;
 			m_SourceId = sourceID;
@@ -44,6 +46,14 @@ namespace MoonSharp.Interpreter.Tree
 			return new Lexer(0, json, false, null, processor) { m_Json = true };
 		}
 
+		/// <summary>
+		/// Whether the code that is read can use <paramref name="feature"/>.
+		/// </summary>
+		internal bool Has(LuauFeatures feature)
+		{
+			return (m_Luau & feature) == feature;
+		}
+
 		public Token Current
 		{
 			get
@@ -60,6 +70,9 @@ namespace MoonSharp.Interpreter.Tree
 			while (true)
 			{
 				Token T = ReadToken();
+
+				if (m_Luau != LuauFeatures.None)
+					T = ReadLuauOperator(T);
 
 				//System.Diagnostics.Debug.WriteLine("LEXER : " + T.ToString());
 
@@ -567,6 +580,40 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 
+
+		/// <summary>
+		/// The operator of Luau that starts with the operator <paramref name="t"/>, the token just read, or that token.
+		/// </summary>
+		private Token ReadLuauOperator(Token t)
+		{
+			TokenType type = t.Type;
+			string text = t.Text;
+
+			switch (type)
+			{
+				case TokenType.Op_Add:
+				case TokenType.Op_MinusOrSub:
+				case TokenType.Op_Mul:
+				case TokenType.Op_Div:
+				case TokenType.Op_Mod:
+				case TokenType.Op_Pwr:
+				case TokenType.Op_Concat:
+					if (CursorChar() == '=' && Has(LuauFeatures.CompoundAssignment))
+					{
+						CursorNext();
+						text = (type == TokenType.Op_Concat ? ".." : text) + "=";
+						type = TokenType.Op_CompoundAssignment;
+					}
+					break;
+			}
+
+			if (type == t.Type)
+				return t;
+
+			m_PrevLineTo = m_Line;
+			m_PrevColTo = m_Col;
+			return new Token(type, m_SourceId, t.FromLine, t.FromCol, m_Line, m_Col, t.PrevLine, t.PrevCol) { Text = text };
+		}
 
 		private Token CreateNameToken(string name, int fromLine, int fromCol)
 		{

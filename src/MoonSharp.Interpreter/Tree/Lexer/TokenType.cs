@@ -68,6 +68,9 @@ namespace MoonSharp.Interpreter.Tree
 
 		Brk_Open_Curly_Shared,
 		Op_Dollar,
+
+		// Luau's (LuauFeatures)
+		Op_CompoundAssignment,	// Text says which one
 	}
 
 

@@ -1,0 +1,27 @@
+using System;
+
+namespace MoonSharp.Interpreter
+{
+	/// <summary>
+	/// Parts of Luau's syntax (https://luau.org) that are not in Lua 5.2, for
+	/// <see cref="ScriptOptions.LuauFeatures"/>. All are off by default.
+	/// </summary>
+	[Flags]
+	public enum LuauFeatures
+	{
+		/// <summary>
+		/// Lua 5.2 only.
+		/// </summary>
+		None = 0,
+
+		/// <summary>
+		/// Compound assignment: <c>+= -= *= /= %= ^= ..=</c>, and <c>//=</c> together with FloorDivision.
+		/// </summary>
+		CompoundAssignment = 0x1,
+
+		/// <summary>
+		/// Everything above. Later versions can add to it, so a host that wants a fixed syntax names the features.
+		/// </summary>
+		All = CompoundAssignment,
+	}
+}

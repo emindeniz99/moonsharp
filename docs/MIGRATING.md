@@ -4217,7 +4217,11 @@ Before: every script ran Lua 5.2. Now: the same, unless the host asks. For a Lua
 changes, with these exceptions:
 
 - `DynValue` has `IsInteger`, `Integer` and `NewInteger(long)`. `IsInteger` is false for every value that a Lua
-  5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double.
+  5.2 script makes. An integer has `Type == DataType.Number`, and `Number` gives it as a double. `Integer` of a
+  float gives its value when that is an integer (`3.0`) and throws `InvalidOperationException` otherwise.
+- `DynValue.ToPrintString(Script)` and `CastToString(Script)` give the text that a script of that version
+  shows: `1.0` for a float in a Lua 5.5 script. Without the argument they give the text of Lua 5.2 (`1`), as
+  before, because a value does not know which script made it.
 - The VM's value and `DynValue` place their fields explicitly, so that an integer shares the eight bytes of the
   double. On a 32-bit runtime a value in a table or on the stack takes 24 bytes, where it took 16. A build from
   source with the scripting define `MOONSHARP_COMPACT_VALUES` keeps the 16 bytes: it has no explicit layout and
@@ -4263,7 +4267,8 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   `string.packsize`, `table.move`, `table.create`, `math.type`, `math.tointeger`, `math.ult`, `warn` and
   `coroutine.isyieldable` are there; lengths, counts, positions, `os.time` and the fields of `os.date("*t")` are
   integers; a position or a count has to be an integer or a float with the value of one
-  (`("x"):rep(1.5)` is an error); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
+  (`("x"):rep(1.5)` and `string.format("%d", 3.5)` are errors, whether the number came from the script or from
+  the host); `table.insert`, `table.remove`, `table.concat`, `table.unpack` and `ipairs`
   use `__index` and `__newindex`; `os.difftime` needs both times; `collectgarbage` has the options of Lua 5.5;
   `io.lines` returns the file as a fourth value;
 - `string.upper`, `string.lower` and the classes of patterns (`%a`, `%l`, `%u`, `%s`, `%p`, `%c`, `%w`, `%g`)

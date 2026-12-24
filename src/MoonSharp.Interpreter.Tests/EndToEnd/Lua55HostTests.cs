@@ -652,6 +652,46 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(6, r.Integer);
 		}
 
+		// What C# reads from a number: Integer of a float is its value when it has one, never the bits of the
+		// double, and the text a script's print shows is there for both versions.
+		[Test]
+		public void Lua55_IntegerAndTextOfANumberFromCSharp()
+		{
+			Assert.AreEqual(3, DynValue.NewNumber(3.0).Integer);
+			Assert.AreEqual(-9007199254740992, DynValue.NewNumber(-9007199254740992.0).Integer);
+			Assert.AreEqual(long.MinValue, DynValue.NewNumber(-9223372036854775808.0).Integer);
+			Assert.AreEqual(long.MaxValue, DynValue.NewInteger(long.MaxValue).Integer);
+			Assert.AreEqual(0, DynValue.NewString("7").Integer);
+			Assert.AreEqual(0, DynValue.Nil.Integer);
+
+			foreach (double f in new double[] { 1.5, 9223372036854775808.0, double.NaN, double.PositiveInfinity, -1e300 })
+			{
+				double d = f;
+				Assert.Throws<InvalidOperationException>(() => { long unused = DynValue.NewNumber(d).Integer; });
+			}
+
+			Script old = new Script(), now = Lua55();
+
+			foreach (string[] c in new string[][] {
+				new[] { "1.0", "1", "1.0" }, new[] { "10 / 2", "5", "5.0" }, new[] { "-0.0", "-0", "-0.0" },
+				new[] { "1e100", "1E+100", "1e+100" }, new[] { "2^53", "9007199254740992", "9007199254740992.0" }, new[] { "7", "7", "7" },
+				new[] { "0.1", "0.1", "0.1" }, new[] { "'x'", "x", "x" } })
+			{
+				DynValue a = old.DoString("return " + c[0]), b = now.DoString("return " + c[0]);
+
+				Assert.AreEqual(c[1], a.ToPrintString(old), c[0]);
+				Assert.AreEqual(c[1], a.CastToString(old), c[0]);
+				Assert.AreEqual(c[2], b.ToPrintString(now), c[0]);
+				Assert.AreEqual(c[2], b.CastToString(now), c[0]);
+				Assert.AreEqual(now.DoString("return tostring(" + c[0] + ")").String, b.ToPrintString(now), c[0]);
+				Assert.AreEqual(old.DoString("return tostring(" + c[0] + ")").String, a.ToPrintString(old), c[0]);
+				Assert.AreEqual(a.ToPrintString(), a.ToPrintString(null), c[0]);
+			}
+
+			Assert.AreEqual("nil", DynValue.Nil.ToPrintString(now));
+			Assert.IsNull(DynValue.Nil.CastToString(now));
+		}
+
 		// An integer lives in the bits of the value's double. Bits that are a NaN as a double, signaling ones too,
 		// have to come back unchanged from every place a value passes: a runtime that moved them through a
 		// floating-point register which quiets a NaN would change the integer.

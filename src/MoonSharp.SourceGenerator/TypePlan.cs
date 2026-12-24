@@ -215,7 +215,7 @@ namespace MoonSharp.SourceGenerator
 					if (m_Hidden.Contains(name) || !IsCompatible(mi) || !(Visibility(mi) ?? mi.DeclaredAccessibility == Accessibility.Public))
 						continue;
 
-					if (mi.MethodKind == MethodKind.Conversion)
+					if (name == "op_Implicit" || name == "op_Explicit")
 						name = Names.ConversionMethodName(mi.ReturnType);
 
 					MethodPlan mp = PlanMethod(mi, name, false);
@@ -551,6 +551,10 @@ namespace MoonSharp.SourceGenerator
 					return "it is not accessible from generated code";
 				if (isCtor && m_Type.IsAbstract)
 					return "the type is abstract";
+				if (isCtor && HasRequiredMembers(m_Type) && !HasAttribute(m, "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"))
+					return "the type has required members, which C# sets with the constructor call";
+				if (InheritedAttributes(m).Any(a => a.AttributeClass != null && a.AttributeClass.ToDisplayString() == "System.Diagnostics.ConditionalAttribute"))
+					return "it is conditional: C# leaves the call out when the symbol is not defined";
 				if (m.IsVararg)
 					return "__arglist methods are not supported";
 				if (m.ReturnsByRef || m.ReturnsByRefReadonly)
@@ -583,7 +587,10 @@ namespace MoonSharp.SourceGenerator
 					case MethodKind.PropertyGet:
 					case MethodKind.EventAdd:
 					case MethodKind.EventRemove:
+						break;
 					case MethodKind.Conversion:
+						if (m.MetadataName == "op_CheckedExplicit")
+							return "C# cannot call a checked operator directly";
 						break;
 					default:
 						return "methods of kind " + m.MethodKind + " are not supported";
@@ -597,6 +604,34 @@ namespace MoonSharp.SourceGenerator
 				}
 
 				return null;
+			}
+
+			static bool HasAttribute(ISymbol s, string name)
+			{
+				return s.GetAttributes().Any(a => a.AttributeClass != null && a.AttributeClass.ToDisplayString() == name);
+			}
+
+			/// <summary>
+			/// C# 11 required members. The compiler API this is built against does not know them: a type from
+			/// source has the keyword, a type from another assembly the attribute.
+			/// </summary>
+			static bool HasRequiredMembers(INamedTypeSymbol type)
+			{
+				for (INamedTypeSymbol t = type; t != null; t = t.BaseType)
+				{
+					if (HasAttribute(t, "System.Runtime.CompilerServices.RequiredMemberAttribute"))
+						return true;
+
+					foreach (ISymbol m in t.GetMembers().Where(m => m is IPropertySymbol || m is IFieldSymbol))
+						foreach (SyntaxReference r in m.DeclaringSyntaxReferences)
+						{
+							var decl = r.GetSyntax().FirstAncestorOrSelf<MemberDeclarationSyntax>();
+							if (decl != null && decl.Modifiers.Any(x => x.Text == "required"))
+								return true;
+						}
+				}
+
+				return false;
 			}
 
 			/// <summary>Whether generated code can convert values of the type.</summary>

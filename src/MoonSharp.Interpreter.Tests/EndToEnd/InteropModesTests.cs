@@ -112,6 +112,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int OldValue { get; set; }
 			public dynamic Echo(dynamic x) { return x; }
 			public dynamic Any { get; set; }
+			[Conditional("NEVER_DEFINED")]
+			public void OnlyWhenDefined() { Count++; }
 			[MoonSharpVisible(true)]
 			string Take(NotPublic n = null) { return "taken"; }
 			class NotPublic { }
@@ -237,6 +239,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Check(typeof(HardToGenerate), new Type[0],
 				"o:Old(), (function() o.OldValue = 4 return o.OldValue end)()", "1 4",
 				"o:Echo(1), o:Echo('s'), (function() o.Any = true return o.Any end)()", "1 s true",
+				"(function() o.Count = 0 o:OnlyWhenDefined() return o.Count end)()", "1",
 				"o:Take()", "taken");
 			Check(typeof(ObsoleteStruct), new Type[0], "(function() o.X = 1 return o:Old(), o.X end)()", "2 2");
 			Check(typeof(GenericPair<int>), new Type[0], "(function() o:Set(3) return o:Get(), o.First end)()", "3 3");

@@ -27,6 +27,7 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#register-code-off-unles
 | More than 100 variables in one `for ... in` | |
 | Blocks or expressions nested about 100 deep | |
 | More than 32,767 instructions, such as a file with a very long table | |
+| Parameters after `...`, which only the Lua 5.2 of MoonSharp takes | `function(..., a)` |
 | An environment of its own, from `Script.LoadFunction` with a table | |
 
 The test `RegisterVm_TheFunctionsThatStayStackCode` holds this list: it fails when a program of the test suite needs another reason.

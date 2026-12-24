@@ -716,6 +716,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				new[] { "call with many arguments", "return select('#', " + arguments + ")" },
 				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
+				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },
 				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
 			};
 
@@ -725,7 +726,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				for (int k = 0; k < 2; k++)
 				{
-					Script s = new Script();
+					Script s = new Script(CoreModules.Preset_Complete, c[0] == "order of the parameters" ? LuaVersion.Lua52 : LuaVersion.Lua55);
 					s.Options.RegisterVm = k == 1;
 					var fallbacks = Fallbacks(() => results[k] = Show(s.DoString(c[1])));
 

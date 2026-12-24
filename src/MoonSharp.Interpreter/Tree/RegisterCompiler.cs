@@ -158,7 +158,7 @@ namespace MoonSharp.Interpreter.Tree
 				throw new Unsupported("too many locals");
 
 			for (int k = 0; k < c.Parameters; k++)
-				if (m_Symbols[k].i_Index != k)
+				if (m_Symbols[k].i_Index != k || m_Symbols[k].i_Name == WellKnownSymbols.VARARGS) // Lua 5.2 here takes f(..., a)
 					throw new Unsupported("order of the parameters");
 
 			for (int k = 0; k < c.Parameters + (c.VarArgs >= 0 ? 1 : 0) + (c.IsChunk ? 1 : 0); k++)

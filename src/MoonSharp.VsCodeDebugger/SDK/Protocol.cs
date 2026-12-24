@@ -35,7 +35,7 @@ using MoonSharp.Interpreter.Serialization;
 
 namespace MoonSharp.VsCodeDebugger.SDK
 {
-	public class ProtocolMessage
+	internal class ProtocolMessage
 	{
 		public int seq;
 		public string type { get; private set; }
@@ -52,7 +52,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class Request : ProtocolMessage
+	internal class Request : ProtocolMessage
 	{
 		public string command;
 		public Table arguments;
@@ -68,12 +68,12 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	 * subclasses of ResponseBody are serialized as the body of a response.
 	 * Don't change their instance variables since that will break the debug protocol.
 	 */
-	public class ResponseBody
+	internal class ResponseBody
 	{
 		// empty
 	}
 
-	public class Response : ProtocolMessage
+	internal class Response : ProtocolMessage
 	{
 		public bool success { get; private set; }
 		public string message { get; private set; }
@@ -102,7 +102,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	public class Event : ProtocolMessage
+	internal class Event : ProtocolMessage
 	{
 		public string @event { get; private set; }
 		public object body { get; private set; }
@@ -117,15 +117,12 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	/*
      * The ProtocolServer can be used to implement a server that uses the VSCode debug protocol.
      */
-	public abstract class ProtocolServer
+	internal abstract class ProtocolServer
 	{
 		public bool ClientConnected => _outputStream != null;
 
 		/// <summary>True when the client has disconnected or its connection is being ended.</summary>
 		public bool StopRequested => _stopRequested;
-
-		public bool TRACE;
-		public bool TRACE_RESPONSE;
 
 		protected const int BUFFER_SIZE = 4096;
 		protected const int MAX_HEADER_SIZE = 4096;
@@ -269,9 +266,6 @@ namespace MoonSharp.VsCodeDebugger.SDK
 				Table request = JsonTableConverter.ParseString(req).Table;
 				if (request != null && request["type"].ToString() == "request")
 				{
-					if (TRACE)
-						Console.Error.WriteLine(string.Format("C {0}: {1}", request["command"], req));
-
 					var response = new Response(request);
 					DispatchRequest(request.Get("command").String, request.Get("arguments").Table, response);
 				}
@@ -292,15 +286,6 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 			message.seq = _sequenceNumber++;
 
-			if (TRACE_RESPONSE && message.type == "response")
-			{
-				Console.Error.WriteLine(string.Format(" R: {0}", JsonTableConverter.ObjectToJson(message)));
-			}
-			if (TRACE && message.type == "event")
-			{
-				Event e = (Event)message;
-				Console.Error.WriteLine(string.Format("E {0}: {1}", e.@event, JsonTableConverter.ObjectToJson(e.body)));
-			}
 
 			var data = ConvertToBytes(message);
 

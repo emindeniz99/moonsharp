@@ -62,8 +62,13 @@ namespace MoonSharp.Hosting.Native
 					return 0;
 
 				long id = Interlocked.Increment(ref s_NextId);
-				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0, (options & ContextLuau) != 0,
-					(options & ContextLua52) != 0 ? LuaVersion.Lua52 : LuaVersion.Lua55, (options & ContextAllowBytecode) != 0);
+				ScriptHost host = new ScriptHost(new ScriptHostOptions
+				{
+					Int64 = (options & ContextInt64) != 0,
+					Luau = (options & ContextLuau) != 0,
+					LanguageVersion = (options & ContextLua52) != 0 ? LuaVersion.Lua52 : LuaVersion.Lua55,
+					AllowBytecode = (options & ContextAllowBytecode) != 0,
+				});
 				host.InstructionLimit = instructionLimit;
 				host.TimeLimitMs = timeLimitMs;
 				host.MemoryLimit = memoryLimit;

@@ -38,7 +38,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				try
 				{
-					LuaValue result = v.Coroutine.ResumeFromScript(ctx.GetScript(), a.GetArray());
+					LuaValue result = v.Coroutine.ResumeFromScript(ctx.GetScript(), ctx.CanWait, a.GetArray());
 
 					if (result.Type == DataType.YieldRequest)
 						return DynValue.NewAwaitReq(new ResumeAgain(v.Coroutine, true, ctx.CallerPosition()));
@@ -96,13 +96,19 @@ namespace MoonSharp.Interpreter.CoreLib
 			public override bool IsCompleted { get { return m_Awaited.IsCompleted; } }
 			public override void OnCompleted(System.Action continuation) { m_Awaited.OnCompleted(continuation); }
 
+			// GetResult would run the coroutine on. It ends with the one that resumed it.
+			internal override ScriptAwaitable Abandon()
+			{
+				return m_Coroutine.AbandonWork() ?? m_Awaited.Abandon();
+			}
+
 			public override DynValue GetResult(Script script)
 			{
 				InterpreterException error;
 
 				try
 				{
-					LuaValue result = m_Coroutine.ResumeFromScript(script, DynValue.NoValues);
+					LuaValue result = m_Coroutine.ResumeFromScript(script, true, DynValue.NoValues);
 
 					if (result.Type == DataType.YieldRequest)
 						return DynValue.NewAwaitReq(new ResumeAgain(m_Coroutine, m_Wrap, m_CallerPosition));
@@ -164,8 +170,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			try
 			{
 				LuaValue result = args.Count == 2
-					? coroutine.ResumeFromScript(executionContext.GetScript(), null, args.GetLuaValue(1))
-					: coroutine.ResumeFromScript(executionContext.GetScript(), args.GetArray(1));
+					? coroutine.ResumeFromScript(executionContext.GetScript(), executionContext.CanWait, null, args.GetLuaValue(1))
+					: coroutine.ResumeFromScript(executionContext.GetScript(), executionContext.CanWait, args.GetArray(1));
 
 				if (result.Type == DataType.Void)
 					return executionContext.Result(true);

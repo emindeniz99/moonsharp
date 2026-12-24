@@ -129,6 +129,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// The request of the C# work that this coroutine waits for, or null.
 		DynValue m_AwaitRequest;
+
+		// The script that resumed this coroutine runs where nobody can wait: see Coroutine.ResumeFromScript.
+		internal bool ResumerCannotWait;
+
+		/// <summary>Whether a wait for C# work can leave the code that runs here.</summary>
+		internal bool CanWait { get { return m_CanYield && !ResumerCannotWait; } }
 		// What the interrupt handler's count was when the host's outermost resume ended in a wait, and how many
 		// instructions were left until the handler's next call: none, or less, when steps of the compiler or of a memory
 		// measurement went over it, which count between two instructions. 0 executed for a wait inside coroutine.resume.
@@ -196,7 +202,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// The host stops a coroutine that has not ended: it is dead, and none of its code runs any more, no error
-		/// handler and no close handler. Its stacks stay as they are for the closures that still read them.
+		/// handler and no close handler that is a Lua function. A __close that is a C# function is the host's own
+		/// clean-up and is called, as after any stop by the host (<see cref="CloseForLeaving"/>). Its stacks stay
+		/// as they are for the closures that still read them.
 		/// </summary>
 		internal void Coroutine_Abandon()
 		{
@@ -204,6 +212,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_State = CoroutineState.Dead;
 				m_AwaitRequest = null;
+
+				if (m_PendingCloseCount > 0)
+				{
+					m_Leaving = new OperationCanceledException();
+					CloseForLeaving(-1);
+				}
 			}
 		}
 

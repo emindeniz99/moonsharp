@@ -818,6 +818,109 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// An object whose members call Lua, deep enough for a larger stack.
+		public class DeepCaller
+		{
+			internal Closure Bigger;
+			public Closure F;
+			public int Plain = 5;
+			public string Text = "text";
+			public double Value { get { return Bigger.Call(F).Number; } set { Bigger.Call(F); } }
+			public double Run(int x) { return Bigger.Call(F).Number + x; }
+			public double this[int x] { get { return Bigger.Call(F).Number * x; } }
+		}
+
+		[Test]
+		public void RegisterVm_TheStackCanGrowInEveryInstruction()
+		{
+			// Each of these runs in a coroutine, whose stack is small, with 0 to 140 more arguments, so that every slot is once
+			// the last one before the stack moves to a larger array. big() needs a larger one in any case, and calls change,
+			// which writes to a local of the function that is in the middle of the instruction.
+			string[] bodies = {
+				"a = big(change)", "a, b = big(change)", "a = { big(change) }", "a = { n = big(change), 2 }", "a = (big(change))", "a = { many() } b = #a", "a, b = many()", "a = select('#', many())",
+				"a = none(many()) b = 3", "a = { ... } b = #a", "a = select('#', ..., 1)", "a = tab.key", "a = tab[z]", "a = tab[7]", "tab.key = z", "tab[z] = x", "tab[7] = z", "a = tab:method(z)", "a, tab.key = z, x",
+				"a = tab + 1", "a = 1 + tab", "a = z - tab", "a = tab * tab", "a = tab / 2", "a = tab % z", "a = tab ^ 2", "a = tab .. 'x'", "a = 'x' .. tab", "a = -tab", "a = #tab", "a = tab < other", "a = tab <= other",
+				"a = tab == other", "if tab < other then a = 1 end", "if tab == other then a = 2 end", "a = tab(z)", "a = tostring(tab)", "a = pcall(big, change)", "a = pcall(function() big(change) error('e') end)",
+				"a = xpcall(error, function() big(change) return 4 end)", "a = host(function() return (big(change)) end)", "a = host2(change)", "local t = { 3, 1, 2 } table.sort(t, function(p, q) big(change) return p < q end) a = t[1]",
+				"a = (('abc'):gsub('b', function(s) big(change) return s end))", "for k in function(s, c) big(change) return not c and 1 or nil end do a = k end", "for k, v in pairs(proxy) do a = k b = v end",
+				"for i = 1, (big(change)) - 5 do a = i end", "for k, v in next, { 7, 8 } do a = k z = z + v end", "a = coroutine.wrap(function() big(change) coroutine.yield(4) end)()", "coroutine.yield(big(change)) a = 1",
+				"a = function() return x + z end a = a()", "do local c = 3 b = function() return c end end a = b() b = nil", "a = load('return ...')(big(change))", "local p <close> = setmetatable({}, { __close = function() big(change) end }) a = 6",
+				"do local p <close> = setmetatable({}, { __close = function() big(change) end }) end a = 6", "do global gg = z z = z + 1 x = x + 5 gg = nil end", "do global gg = big(change) x = x + 5 gg = nil end",
+				"a = tab // 2", "a = tab & 1", "a = 1 << tab", "a = ~tab", "a = 7 // z", "a = 3 & z", "a = named(change, 1, 2, 3)",
+				// C# between: one result, no result, a member whose getter or setter calls Lua, a method, an index, surplus arguments
+				"a = call(change)", "call(change)", "a = call(change) + call(change)", "hold = change a = obj.Value", "hold = change a = obj.Value + obj.Value", "hold = change obj.Value = 3",
+				"hold = change a = obj:Run(1)", "hold = change a = obj[2]", "a = obj.Plain", "a = obj.Plain b = obj.Text", "a = call(change, 1, 2, 3, 4, 5, 6, 7, 8, 9)", "a = short(1, 2, 3, 4, 5, 6, 7, 8, 9) big(change)",
+				"hold = change a = 1 + obj.Value",
+			};
+
+			var source = new StringBuilder(@"
+				local steps
+				local function deep(n) local a, b, c, d, e, f = 1, 2, 3, 4, 5, 6 if n == 0 then return 0 end return deep(n - 1) + a end
+				local function big(change) deep(40) change() return 6, 7, 8 end
+				local function many() local t = {} for i = 1, 90 do t[i] = i end return table.unpack(t) end
+				local function none() end
+				local function short(p) return p end
+				local function named(change, ...rest) big(change) return rest.n, ... end
+				local r = {}
+			");
+
+			for (int k = 0; k < bodies.Length; k++)
+			{
+				source.Append("r[" + (k + 1) + @"] = function(...)
+					local x, z, a, b = 1, 5
+					local function change() x = x + 10 z = z + 100 end
+					local function meta() big(change) return 9 end
+					local mt = { __index = function(_, key) if key == 'method' then return meta end return meta() end, __newindex = meta, __call = meta, __concat = meta, __tostring = function() meta() return 'text' end }
+					for _, name in ipairs({ 'add', 'sub', 'mul', 'div', 'mod', 'pow', 'unm', 'len', 'lt', 'le', 'eq', 'idiv', 'band', 'shl', 'bnot' }) do mt['__' .. name] = meta end
+					local tab, other = setmetatable({}, mt), setmetatable({}, mt)
+					local proxy = setmetatable({}, { __pairs = function() return function(_, c) big(change) if not c then return 1, 2 end end end })
+					" + bodies[k] + @"
+					x = x + 1 z = z + x
+					local again = (function() return x * 1000 + z end)()
+					if type(a) == 'table' then a = #a end
+					return x, z, a, b, again
+				end
+				");
+			}
+
+			source.Append(@"return function(k, extra)
+				local args = {} for i = 1, extra do args[i] = i end
+				local co = coroutine.create(function(...) return r[k](...) end)
+				local out = { coroutine.resume(co, table.unpack(args)) }
+				if coroutine.status(co) ~= 'dead' then out = { coroutine.resume(co) } end
+				for i = 1, 6 do out[i] = tostring(out[i]) end
+				return table.concat(out, ' ', 1, 6)
+			end");
+
+			var functions = new Closure[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				UserData.RegisterType<DeepCaller>();
+				s.Globals["host"] = (Func<Closure, DynValue>)(f => f.Call());
+				s.Globals["call"] = DynValue.NewCallback((c, args) => { s.Call(s.Globals["bigger"], args[0]); return DynValue.NewNumber(args.Count); });
+				s.DoString("function bigger(change) local function deep(n) local a, b, c, d = 1, 2, 3, 4 if n == 0 then return 0 end return deep(n - 1) + a end deep(90) change() return 4 end");
+				// hold is set without a push, so that the member is the first to need a slot.
+				s.Globals["obj"] = new DeepCaller() { Bigger = (Closure)s.Globals["bigger"], F = s.DoString("return function() hold() end").Function };
+				s.Globals["host2"] = DynValue.NewCallback((c, args) => { c.Call(args[0]); return DynValue.NewNumber(3); });
+				functions[k] = s.DoString(source.ToString()).Function;
+			}
+
+			for (int k = 0; k < bodies.Length; k++)
+			{
+				for (int extra = 0; extra <= 140; extra++)
+				{
+					string expected = functions[0].Call(k + 1, extra).String;
+					StringAssert.StartsWith("true ", expected, bodies[k]);
+					Assert.AreEqual(expected, functions[1].Call(k + 1, extra).String, bodies[k] + " with " + extra);
+				}
+			}
+
+			Assert.AreEqual("true 12 117 6 nil 12117", functions[1].Call(1, 0).String);
+		}
+
 		[Test]
 		public void RegisterVm_ClosesOnTheLineOfTheStackCode()
 		{

@@ -4,8 +4,8 @@ Test: unit MetamethodCacheTests.MetamethodCache_NewIndexAddedAfterAMiss
 diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
 --- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
 +++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
-@@ -1122,7 +1122,6 @@ namespace MoonSharp.Interpreter
- 		void SetString(string s, int hash, LuaValue key, ref LuaValue value)
+@@ -1465,7 +1465,6 @@ namespace MoonSharp.Interpreter
+ 		void SetString(string s, int hash, ref LuaValue value)
  		{
  			CheckWritable();
 -			MetaAbsent = 0;

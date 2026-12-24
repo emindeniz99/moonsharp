@@ -190,9 +190,13 @@ namespace MoonSharp.Interpreter.Execution
 		}
 
 
-		public void ForceEnvUpValue()
+		/// <summary>
+		/// _ENV as the function that is being parsed has it: the local, or null when it comes from a function around it.
+		/// </summary>
+		internal SymbolRef FindLocalEnv(out IClosureBuilder function)
 		{
-			Find(WellKnownSymbols.ENV);
+			function = m_ClosureBuilders[m_ClosureBuilders.Count - 1];
+			return m_Frames[m_Frames.Count - 1].Find(WellKnownSymbols.ENV);
 		}
 
 		private SymbolRef CreateUpValue(BuildTimeScope buildTimeScope, SymbolRef symb, int closuredFrame, int currentFrame)

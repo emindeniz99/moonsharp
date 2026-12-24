@@ -152,6 +152,8 @@ namespace MoonSharp.Interpreter
 		/// argument array and without a <see cref="DynValue"/> each; a result of type double, float, int, long,
 		/// bool, string, <see cref="Table"/> or <see cref="Closure"/> comes back without a <see cref="DynValue"/>.
 		/// </remarks>
+		/// <exception cref="ScriptRuntimeException">An error of the script, or a result that is no
+		/// <typeparamref name="TResult"/>.</exception>
 		public TResult Call<TResult>()
 		{
 			return ScriptToClr<TResult>.ConvertResult(OwnerScript, OwnerScript.MainProcessor.CallFromHost(this));
@@ -218,8 +220,10 @@ namespace MoonSharp.Interpreter
 		/// code compiled ahead of time: list the type in <c>[assembly: MoonSharpUserDataTypes]</c> and call
 		/// <c>GeneratedUserData.RegisterAll()</c>, or register a factory with
 		/// <see cref="UserData.RegisterDelegateType{TDelegate}"/>. The delegate keeps this function and its
-		/// script alive.
+		/// script alive. <see cref="GetDelegate()"/> is the older way: its delegate takes an object[].
 		/// </remarks>
+		/// <exception cref="ScriptRuntimeException">The delegate type has more parameters or one by reference, or its
+		/// code was not compiled ahead of time.</exception>
 		public TDelegate ToDelegate<TDelegate>() where TDelegate : Delegate
 		{
 			return (TDelegate)ToDelegate(typeof(TDelegate));

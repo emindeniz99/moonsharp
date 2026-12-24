@@ -486,11 +486,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The stack code can have it as one of several targets.
 			CodeInstruction i = m_RootChunk.Code[p.Stack[pc - 1]];
 			i.NumVal = i.NumVal2 = 0;
-			m_ValueStack.PushCopy(ref value);
-			m_ValueStack.PushCopy(ref table);
+			LuaValue k = key;
+			m_ValueStack.PushCopies(ref value, ref table);
 
 			if (i.Ref < 0)
-				m_ValueStack.PushCopy(ref key);
+				m_ValueStack.Push(k);
 
 			return ExecIndexSet(ref i, resume);
 		}
@@ -498,10 +498,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private int RegisterIndex(RegisterProto p, int pc, ref LuaValue table, ref LuaValue key, int resume)
 		{
 			ref CodeInstruction i = ref m_RootChunk.Code[p.Stack[pc - 1]];
-			m_ValueStack.PushCopy(ref table);
 
 			if (i.Ref < 0)
-				m_ValueStack.PushCopy(ref key);
+				m_ValueStack.PushCopies(ref table, ref key);
+			else
+				m_ValueStack.PushCopy(ref table);
 
 			return ExecIndex(ref i, resume);
 		}
@@ -552,7 +553,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-			stack.PushSlot().Set(ref table);
+			stack.PushCopy(ref table); // not PushSlot().Set: growing clears the array that table can be in
 			int address = ExecIndex(ref i, resume);
 
 			if (address != resume || stack.Count != top + 1)
@@ -1681,8 +1682,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref m_ValueStack.Items[bp + ins.C]);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecArithmetic55(OpCode.Power, resume);
 						}
 						goto finish;
@@ -1708,8 +1708,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecLess(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -1735,8 +1734,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecLess(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -1762,8 +1760,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -1789,8 +1786,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -1819,8 +1815,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecEq(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -1872,8 +1867,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref m_ValueStack.Items[bp + ins.C]);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecArithmetic55((OpCode)((int)OpCode.BAnd + ins.N), resume);
 						}
 						goto finish;
@@ -1968,6 +1962,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						SavePc(pc);
 						m_ValueStack.PushCopy(ref items[bp + ins.A]);
 						ExecDeclaration55(ref m_RootChunk.Code[p.Stack[pc - 1]]);
+						items = m_ValueStack.Items;
 						continue;
 
 					case ROp.Unm:
@@ -2018,8 +2013,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (RegisterConcat(ref l, ref r, ref items[bp + ins.A]))
 								continue;
 
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecConcat(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -2079,8 +2073,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecLess(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -2098,8 +2091,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecLess(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -2117,8 +2109,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -2136,8 +2127,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -2170,8 +2160,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								continue;
 							}
 
-							m_ValueStack.PushCopy(ref l);
-							m_ValueStack.PushCopy(ref r);
+							m_ValueStack.PushCopies(ref l, ref r);
 							address = ExecEq(ref m_AnyInstruction, resume);
 						}
 						goto finish;
@@ -2454,7 +2443,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								{
 									int id = ((CallbackFunction)items[a].Object).BuiltinId;
 
-									if (id != 0 && id < BuiltinNext && TryFastCall(id, arguments))
+									if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
 									{
 										address = ins.Op == ROp.CallT ? resume + 2 : resume;
 										goto finish;
@@ -2627,8 +2616,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// Not two numbers: strings, metamethods and errors.
 					int op = ins.Op - ROp.AddRR;
 					SavePc(pc);
-					m_ValueStack.PushCopy(ref (op >= 14 ? ref K[ins.B] : ref items[bp + ins.B]));
-					m_ValueStack.PushCopy(ref (op >= 7 && op < 14 ? ref K[ins.C] : ref m_ValueStack.Items[bp + ins.C]));
+					m_ValueStack.PushCopies(ref (op >= 14 ? ref K[ins.B] : ref items[bp + ins.B]),
+						ref (op >= 7 && op < 14 ? ref K[ins.C] : ref items[bp + ins.C]));
 					address = ExecArithmetic(StackArithmetic(op % 7), resume);
 				}
 				goto finish;
@@ -2645,8 +2634,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 
 					SavePc(pc);
-					m_ValueStack.PushCopy(ref l);
-					m_ValueStack.PushCopy(ref (op >= 6 ? ref K[ins.C] : ref m_ValueStack.Items[bp + ins.C]));
+					m_ValueStack.PushCopies(ref l, ref r);
 					address = ExecArithmetic55(operation, resume);
 				}
 				goto finish;

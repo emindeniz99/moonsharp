@@ -369,7 +369,7 @@ namespace MoonSharp.Interpreter.Tree
 					};
 				default:
 					{
-						if (char.IsLetter(c) || c == '_')
+						if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || (c > '~' && char.IsLetter(c)))
 						{
 							return ReadNameToken(fromLine, fromCol);
 						}
@@ -395,7 +395,6 @@ namespace MoonSharp.Interpreter.Tree
 		private string ReadLongString(int fromLine, int fromCol, string startpattern, string subtypeforerrors)
 		{
 			// here we are at the first '=' or second '['
-			StringBuilder text = new StringBuilder(1024);
 			string end_pattern;
 
 			if (startpattern == null)
@@ -433,33 +432,65 @@ namespace MoonSharp.Interpreter.Tree
 			}
 
 
+			// The text is the source from here to the closing bracket, without its carriage returns.
+			int textStart = m_Cursor + 1;
+			bool carriageReturns = false;
+
 			for (char c = CursorCharNext(); ; c = CursorCharNext())
 			{
 				if (c == '\r') // XXI century and we still debate on how a newline is made. throw new DeveloperExtremelyAngryException.
+				{
+					carriageReturns = true;
 					continue;
+				}
 
 				if (!CursorNotEof())
 				{
 					throw new SyntaxErrorException(
 							InvalidToken(fromLine, fromCol),
-							"unfinished long {0} near '{1}'", subtypeforerrors, text.ToString()) { IsPrematureStreamTermination = true };
+							"unfinished long {0} near '{1}'", subtypeforerrors, LongText(textStart, carriageReturns)) { IsPrematureStreamTermination = true };
 				}
 				else if (c == ']' && CursorMatches(end_pattern))
 				{
+					// nobody reads the text of a comment that is skipped
+					string text = startpattern != null && m_AutoSkipComments ? "" : LongText(textStart, carriageReturns);
+
 					for (int i = 0; i < end_pattern.Length; i++)
 						CursorCharNext();
 
-					return LexerUtils.AdjustLuaLongString(text.ToString());
-				}
-				else
-				{
-					text.Append(c);
+					return LexerUtils.AdjustLuaLongString(text);
 				}
 			}
 		}
 
+		private string LongText(int start, bool carriageReturns)
+		{
+			string text = m_Code.Substring(start, m_Cursor - start);
+			return carriageReturns ? text.Replace("\r", "") : text;
+		}
+
 		private bool ReadNumberToken(int fromLine, int fromCol, bool leadingDot)
 		{
+			if (!leadingDot)
+			{
+				// Digits and nothing else that a numeral can go on with: the text is that of the source.
+				string code = m_Code;
+				int start = m_Cursor, end = start + 1;
+
+				while (end < code.Length && LexerUtils.CharIsDigit(code[end]))
+					end++;
+
+				char next = end < code.Length ? code[end] : '\0';
+
+				if (next != '.' && next != 'e' && next != 'E' && next != '_'
+					&& !(end - start == 1 && code[start] == '0' && (next == 'x' || next == 'X' || next == 'b' || next == 'B')))
+				{
+					m_Col += end - start;
+					m_Cursor = end;
+					return CreateToken(TokenType.Number, fromLine, fromCol, code.Substring(start, end - start));
+				}
+			}
+
 			StringBuilder text = new StringBuilder(32);
 
 			//INT : Digit+
@@ -579,6 +610,31 @@ namespace MoonSharp.Interpreter.Tree
 
 		private bool ReadComment(int fromLine, int fromCol)
 		{
+			// The cursor is at the second '-'. A comment of one line that is skipped: nobody reads its text.
+			if (m_AutoSkipComments)
+			{
+				int first = m_Cursor + 1;
+
+				if (first >= m_Code.Length || (m_Code[first] != '[' && m_Code[first] != '\r'))
+				{
+					int end = m_Code.IndexOf('\n', first);
+
+					if (end < 0)
+					{
+						m_Col += m_Code.Length - m_Cursor;
+						m_Cursor = m_Code.Length;
+					}
+					else
+					{
+						m_Col = 0;
+						m_Line += 1;
+						m_Cursor = end + 1;
+					}
+
+					return CreateToken(TokenType.Comment, fromLine, fromCol, "");
+				}
+			}
+
 			StringBuilder text = new StringBuilder(32);
 
 			bool extraneousFound = false;
@@ -613,8 +669,30 @@ namespace MoonSharp.Interpreter.Tree
 		// Reads up to the separator, or to the first expression in a string between backticks.
 		private bool ReadSimpleStringToken(int fromLine, int fromCol, char separator)
 		{
-			StringBuilder text = new StringBuilder(32);
 			bool interpolated = separator == '`';
+
+			// Without an escape, a line break or an expression, the text is that of the source.
+			{
+				string code = m_Code;
+				int start = m_Cursor, end = start;
+
+				for (; end < code.Length; end++)
+				{
+					char c = code[end];
+
+					if (c == separator || c == '\\' || c == '\n' || c == '\r' || (c == '{' && interpolated))
+						break;
+				}
+
+				if (end < code.Length && code[end] == separator)
+				{
+					m_Col += end + 1 - start;
+					m_Cursor = end + 1;
+					return CreateToken(interpolated ? TokenType.String_Interpolated : TokenType.String, fromLine, fromCol, code.Substring(start, end - start));
+				}
+			}
+
+			StringBuilder text = new StringBuilder(32);
 
 			for (char c = CursorChar(); CursorNotEof(); c = CursorCharNext())
 			{

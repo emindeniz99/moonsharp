@@ -65,11 +65,20 @@ namespace MoonSharp.Interpreter.Tree
 
 			for (int i = m_Buckets[hash & (m_Buckets.Length - 1)] - 1; i >= 0; i = entries[i].Next)
 			{
-				if (entries[i].Hash == hash && entries[i].Name.Length == length
-					&& string.CompareOrdinal(entries[i].Name, 0, code, start, length) == 0)
+				string name = entries[i].Name;
+
+				if (entries[i].Hash == hash && name.Length == length)
 				{
-					type = entries[i].Type;
-					return entries[i].Name;
+					int k = 0;
+
+					while (k < length && name[k] == code[start + k])
+						k++;
+
+					if (k == length)
+					{
+						type = entries[i].Type;
+						return name;
+					}
 				}
 			}
 

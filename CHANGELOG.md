@@ -168,6 +168,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   and field writes are compiled. Indexers, operators and `==` of userdata need no
   callback per use: `list[1]` allocates nothing, 400 bytes before
   ([measurements](docs/research/2026-12-24-clr-calls.md)).
+- Calls from C# into Lua run fewer instructions, most of all as IL2CPP code: 0.16 of them for a call with
+  an object, 0.5 for numbers and strings, 0.77 for a call without arguments; 0.67 to 0.96 on .NET 8 and
+  Mono ([measurements](docs/research/2026-12-24-host-calls.md)).
 - `Script.Call` of a Lua function with up to four arguments, methods with `ref` and
   `out` parameters in generated bindings, `coroutine.resume` with one value and
   `coroutine.status` allocate nothing. A callback returns several results with

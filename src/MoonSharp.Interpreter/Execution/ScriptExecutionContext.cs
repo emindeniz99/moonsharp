@@ -385,7 +385,7 @@ namespace MoonSharp.Interpreter
 		internal LuaValue CallFunction(Closure function, int argCount, LuaValue a1, LuaValue a2 = default(LuaValue),
 			LuaValue a3 = default(LuaValue), LuaValue a4 = default(LuaValue))
 		{
-			return GetScript().MainProcessor.CallFromHost(function, argCount, a1, a2, a3, a4);
+			return GetScript().MainProcessor.CallFromHost(function, argCount, ref a1, ref a2, ref a3, ref a4);
 		}
 
 		/// <summary>

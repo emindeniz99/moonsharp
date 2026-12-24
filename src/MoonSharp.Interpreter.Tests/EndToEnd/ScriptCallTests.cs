@@ -126,6 +126,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<ScriptRuntimeException>(() => other.Call((object)f.Function, 1));
 			Assert.Throws<ScriptRuntimeException>(() => s.Call(f, new Table(other)));
 			Assert.Throws<ScriptRuntimeException>(() => s.Call(f, 1, 2, 3, other.DoString("return {}")));
+
+			// Conversion checks the owner for the generic overloads, not for params: CallClosure asks for each argument.
+			for (int i = 0; i < 4; i++)
+			{
+				object[] args = { 1, 2, 3, 4 };
+				args[i] = new Table(other);
+				Assert.Throws<ScriptRuntimeException>(() => s.Call(f, args), "argument " + (i + 1));
+			}
 		}
 
 		[Test]

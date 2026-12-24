@@ -158,6 +158,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(expected, Message(() => echo.Call<Table, Table>(foreign)));
 			Assert.AreEqual(expected, Message(() => echo.Call<DynValue, Table>(DynValue.NewTable(foreign))));
 			Assert.AreEqual(expected, Message(() => echo.Call<object, Table>(foreign)));
+
+			// A function and a coroutine belong to a script too.
+			Closure function = Fn(other, "return function() end");
+			DynValue coroutine = other.CreateCoroutine(DynValue.NewClosure(function));
+			Assert.AreEqual(expected, Message(() => echo.Call<Closure, object>(function)));
+			Assert.AreEqual(expected, Message(() => echo.Call(function)));
+			Assert.AreEqual(expected, Message(() => echo.Call<DynValue, object>(coroutine)));
+			Assert.AreEqual(expected, Message(() => echo.Call(coroutine)));
+			Assert.AreEqual(expected, Message(() => s.Call(DynValue.NewClosure(echo), new object[] { coroutine })));
 		}
 
 		[Test]

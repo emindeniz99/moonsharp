@@ -133,7 +133,7 @@ def group(program, case):
         return 'game programs' if case.startswith('game_') else 'small loops'
     if case in ('empty_loop', 'lua_call2'):
         return None
-    return 'C# calls Lua' if case.startswith('lua_') else 'Lua calls C#'
+    return 'C# calls Lua' if case.startswith(('lua_', 'host_')) else 'Lua calls C#'
 
 
 def report(best, commits):

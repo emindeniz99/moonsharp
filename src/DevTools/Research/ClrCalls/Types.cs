@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter;
 
-[assembly: MoonSharpUserDataTypes(typeof(Kind), typeof(List<double>), typeof(Dictionary<string, double>))]
+[assembly: MoonSharpUserDataTypes(typeof(Kind), typeof(List<double>), typeof(Dictionary<string, double>), typeof(Action<float>), typeof(Action<Table, float>), typeof(TwoInts), typeof(OneObject), typeof(Func<string, string>))]
+
+public delegate int TwoInts(int a, int b);
+public delegate int OneObject(Obj o);
 
 public enum Kind { A, B, C }
 

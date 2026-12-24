@@ -134,6 +134,31 @@ namespace MoonSharp.Interpreter.Interop
 		}
 
 		/// <summary>
+		/// Whether there is a converter from a script type to <typeparamref name="T"/>. The type comes last: on
+		/// IL2CPP typeof is a lookup under a lock, about 300 instructions.
+		/// </summary>
+		internal bool HasScriptToClr<T>(DataType from)
+		{
+			return m_Script2ClrCount > 0 && GetScriptToClrCustomConversion(from, typeof(T)) != null;
+		}
+
+		/// <summary>
+		/// Whether there is a converter from <typeparamref name="T"/> to a script value (see <see cref="HasScriptToClr"/>).
+		/// </summary>
+		internal bool HasClrToScript<T>()
+		{
+			return m_Clr2Script.Count > 0 && GetClrToScriptCustomConversion(typeof(T)) != null;
+		}
+
+		/// <summary>
+		/// The converter from the type of <paramref name="obj"/> to a script value, or null.
+		/// </summary>
+		internal Func<Script, object, DynValue> GetClrToScriptOf(object obj)
+		{
+			return m_Clr2Script.Count > 0 ? GetClrToScriptCustomConversion(obj.GetType()) : null;
+		}
+
+		/// <summary>
 		/// Gets a custom converter from a script data type to a CLR data type, or null
 		/// </summary>
 		/// <param name="scriptDataType">The script data type</param>

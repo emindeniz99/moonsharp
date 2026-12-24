@@ -122,7 +122,30 @@ def close():
             lambda:f'do local function f(d) local x <close> = setmetatable({{}}, {{__close = function() if d < {n} then pcall(f, d + 1) end end}}) if d < {n} then f(d + 1) end if d == {n} then {b()} end error("deep", 0) end P(pcall(f, 1)) end',
             lambda:f'do local function f(d) local x <close> = setmetatable({{}}, {{__close = function() P("x", d) end}}) if d > 0 then return call(f, d - 1) end {b()} end f({c([3,30])}) end'])()
     return finish([inside(one()) if p(.5) else one() for _ in range(ri(1,3))])
-KINDS=dict(hold=hold,work=work,small=small,close=close)
+def calls():
+    "calls of every kind, deep enough that the call stack or the value stack grows in the middle of one. '--calls' asks limits for many limits"
+    def callee():
+        "a function or an object that calls: f(n) goes n deep"
+        go=lambda:c(['f(n - 1)','f(n - 1)','f(n - 1, n, nil)','f(n - 1, ...)','(f(n - 1))'])
+        body=c([lambda:f'return {go()}',lambda:f'return 1 + (tonumber({go()}) or 0)',lambda:f'local x = {go()} return x',lambda:f'local ok, x = pcall(f, n - 1) return x',lambda:f'return id({go()})',lambda:f'return {go()}, n',lambda:f'local t = {{{go()}}} return t[1]',lambda:f'return n .. "", {go()}',
+            lambda:f'local s = 0 for x in it, n do s = s + (tonumber(x) or 0) end return s',lambda:f'return setmetatable({{}}, {{__index = function(_, k) return {go()} end}}).x',lambda:f'return -setmetatable({{}}, {{__unm = function() return {go()} end}})',lambda:f'return (setmetatable({{}}, {{__eq = function() return {go()} end}}) == setmetatable({{}}, getmetatable({{}}) or {{}}))',
+            lambda:f'return chain({ri(1,3)}, function(...) return {go()} end)(1, 2)',lambda:f'return select(2, 1, {go()})',lambda:f'local a, b = ... f(n - 1, a) return b'])()
+        args=c(['','','','local '+', '.join(f'v{i}' for i in range(c([10,60,150])))+' = n, n ','local big = {n, n, n} '])
+        end_=c(['if n <= 0 then return 0 end ']*4+['']) # some never end
+        return f'function(n, ...) {end_}{args}{body} end'
+    o=[]
+    for _ in range(ri(1,3)):
+        kind=c([0,0,1,2,3,4,5,6]); depth=c([3,40,200,1000,5000,30000,200000])
+        o.append('do local f '+[f'f = {callee()} local it = function(n, k) k = (k or 0) + 1 if k < 3 then f(n - 1) return k end end',
+            f'local g = {callee()} f = setmetatable({{}}, {{__call = function(self, ...) return g(...) end}}) local it = f',
+            f'local g = {callee()} f = chain({ri(1,4)}, function(...) return g((select(-1, 0, ...))) end) local it = chain(2, function() end)',
+            f'local t = setmetatable({{}}, {{}}) getmetatable(t).__call = function(f, ...) {c(["return f()","return 1 + f()","local x = f() return x","return f(...)","return f(1, ...)","return pcall(f)","return f, f()","for x in f do end","return (f())","return {f()}"])} end f = t local it = t',
+            f'local g = {callee()} f = function(n, ...) return g(n, ...) end local it = g',
+            f'local g = {callee()} f = setmetatable({{}}, {{__call = function(self, n, ...) return g(n, ...) end}}) local it = function(n, k) if not k then return f(n - 1) or 1 end end',
+            f'local n = 0 f = setmetatable({{}}, {{__call = chain({ri(0,3)}, function(...) n = n + 1 if n < {depth} then return f(...) end return ... end)}}) local it = f'][kind]
+            +' '+c([f'P(type((f({depth}))))',f'P(select("#", pcall(f, {depth})))',f'P((pcall(function() for x in f, {depth} do break end end)))',f'local co = coroutine.wrap(function(...) coroutine.yield(1) return f(...) end) co({depth}) P(type((co({depth}))))',f'for i = 1, 3 do P((pcall(f, {depth}))) end',f'P(#{{f({depth}), f(2)}})',f'P(type(tostring(f({depth}))))'])+' end')
+    return '--calls\nlocal function id(...) return ... end local function chain(n, f) for i = 1, n do f = setmetatable({}, {__call = f}) end return f end\n'+'\n'.join(inside(x) if p(.2) else x for x in o)
+KINDS=dict(hold=hold,work=work,small=small,close=close,calls=calls)
 if __name__=='__main__':
     ks=sys.argv[3].split(',') if len(sys.argv)>3 else list(KINDS)
     print('\n--@@@\n'.join(KINDS[c(ks)]() for _ in range(int(sys.argv[2]))))

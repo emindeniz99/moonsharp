@@ -95,7 +95,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		const string Expected = "one1 int string bool shared color both string int still quiet own ext 7 held 7 true true true 11 set 8 42 color raised "
 			+ "int string generated 10 41";
 
-		[Lua52]
 		[Test]
 		public void SharedState_FirstCallsOnManyThreads()
 		{

@@ -1,0 +1,236 @@
+== register
+registered True 3.0.0.0 5.5
+== globals
+5	7	2	7
+== game.lua
+require: 42
+division: 5 3.5 3 4 1 2 1000000000000000 9007199254740992 100000000000000
+integer text: 3 3 4 2.5 4 3
+tostring: 3 3 -0 3 3 inf -inf inf
+format: 3  3.14 3 ff "a\
+b"
+format float as d: 3 5
+format fraction as d: 3
+tonumber: 10 10 16 5 35 100 nil
+compare: true false no math.type false
+string arithmetic: 15 12 1020
+random: true true
+bit32: 8 14 16 4
+operators 5.3: ERROR game:(22,32-79): attempt to call a nil value
+math old: 8 1 8 1
+math index: 10 20 30 3
+float key: 1,9007199254740992
+for float: 1 1.5 2 1 2 3 
+for change: 123
+string: HELLO ell 2 x-x-x 5 97 98 99
+patterns: key a#b# %%d 1
+gmatch: one|two|three
+gsub anchor: ERROR game:(32,30-149): invalid capture index
+string.format %s nil: nil true nil
+string compare: true true true
+escapes: ABAB 1
+table: 0,1,2,3,4 4 4 0 1
+unpack: 1 2
+getn: ERROR game:(40,23-48): attempt to call field 'getn' (a nil value)
+sort invalid: 5
+sort mixed: ERROR game:(42,61-64): attempt to compare string with number
+holes: 4 4
+insert position: ERROR game:(44,63-74): bad argument #2 to 'insert' (position out of bounds)
+next after change: 3 nil
+ipairs nil: 2
+pairs order: x 1 2 3 
+concat numbers: 1 2.5 3
+pack: 3 1
+metatables: V3 true 9 5 true true cat false 0
+__index function: zzz! 4
+__gc __mode: true
+__pairs: 1one
+__ipairs: 2
+goto: 3
+varargs: 3 nil 1 nil 3
+closures: 1 3
+multiple assignment: 1 2 nil
+integer division by zero: inf -inf true false true nan
+names: 10
+lambda: 8
+load: 2 4 function: ADDR false false
+load env: 5 nil 1
+setfenv: true true true MoonSharp 3.0.0.0
+error values: 7 msg nil
+error position: game:(67,69-77): boom
+error level 2: game:(68,134-136): needs x
+xpcall: false handled (69,55-60): x
+xpcall args: true 3
+assert: 3 false false assertion failed!
+nil index: ERROR game:(72,36-46): attempt to index local 't' (a nil value)
+nil call: ERROR game:(73,40-58): attempt to call field 'missing' (a nil value)
+nil arithmetic: ERROR game:(74,46-60): attempt to perform arithmetic on field 'a' (a nil value)
+concat nil: ERROR game:(75,42-59): attempt to concatenate field 'b' (a nil value)
+compare mixed: ERROR game:(76,32-46): attempt to compare number with string
+tostring table: string table: string function:
+type: userdata userdata userdata function nil thread
+os: number number 1970 string true true true 1577880000
+date table: 1970 1 2 boolean
+string.dump debug: false true true true
+dynamic: 3
+json: 1 2.5 true 10 {"x":1}
+json list: [1,2,3] {} {"a":[1]}
+coroutine: 2 20 dead false cannot resume dead coroutine
+wrap: 1 2 3
+yield across pcall: true 6
+isyieldable running: nil true
+yield in callback: ERROR game:(90,149-160): game:(90,122-125): attempt to yield across a CLR-call boundary
+properties: Bob 50 Fire (0,0)
+methods: Double:3 Double:3.5 String:s Boolean:True null Table:MoonSharp.Interpreter.Table Hero:Hero
+describe more: Double:5 Double:9.00719925474099E+15 Double:3 Double:3 CallbackFunction:MoonSharp.Interpreter.CallbackFunction
+overloads: double 3 double 3.5 string x two 1 2 double 5
+params out: sum 6 sum 0 true 1
+returns: table 3 3 table 1 9007199254740992 0.5 nil 4
+iterate: sword
+number to int: 100
+number text to int: ERROR game:(100,37-55): cannot convert a string to a clr type System.Int32
+enum: ERROR game:(101,110-121): bad argument #1 'e' (Element expected, got string)
+struct: (1,2)
+delegate in: f(4)=40
+delegate field: true
+indexer: item5
+static: Cy Di CY!
+hidden missing: ERROR game:(107,33-64): cannot access field Secret of userdata<Hero>: it has no public member of that name
+call missing: ERROR game:(108,36-44): cannot access field NoSuch of userdata<Hero>: it has no public member of that name
+camel: Bob Double:1 100
+C# saw Died
+events: 10 -910
+wrong args: ERROR game:(111,29-46): bad argument #1 'damage' (int expected, got no value)
+wrong type: ERROR game:(112,29-48): bad argument #1 'damage' (int expected, got table)
+dot call: Double:1
+userdata tostring: Hero true true function
+config: 3 x 2 1 table
+callbacks: ERROR game:(116,28-88): bad argument #1 'a' (int expected, got string)
+fraction to int: 4
+big: 9007199254740992 9.223372036854776e+18 nil 1e+100 9.223372036854776e+18
+1	2	nil	true	s	true
+print: printed
+!! InvalidOperationException: the hero failed
+== values
+Number 3 -> Double
+Number 2.5 -> Double
+String x -> String
+Table table: ADDR -> Table
+Table table: ADDR -> Table
+Number 5 -> Double
+Number 3 -> Double
+Number 9007199254740992 -> Double
+int 3, list 1,2,3, number 5 5
+a=Double, b=Double
+table 2 5 2 2
+json {"a":[1,2.5,null],"b":{"c":true}}
+== call
+42 10
+1	two	nil 8
+!! ArgumentException: a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?
+Parameter name: function
+== coroutines
+1 Suspended 4
+1,4,9
+auto-yield: more than one resume True, result 4501500
+!! ScriptRuntimeException: cannot resume dead coroutine
+== errors
+other InvalidOperationException: the hero failed
+runtime: errors:(1,5-14): a script error from C#
+runtime: errors:(1,15-25): attempt to index local 't' (a nil value)
+syntax: errors:(1,10): unexpected symbol near '<eof>'
+runtime: (error object is a table value)
+runtime: errors:(1,5-14): plain
+runtime: errors:(1,5-16): bad argument #1 'damage' (int expected, got string)
+runtime: errors:(1,5-14): cannot access field Missing of userdata<Hero>: it has no public member of that name
+runtime: errors:(1,0-9): attempt to get length of a number value
+runtime: errors:(1,0-14): attempt to compare two table values
+runtime: errors:(1,0-20): cannot convert a string to a clr type System.Int32
+ok 1000000000
+== bytecode
+dump True 42
+!! SyntaxErrorException: bad binary format (Invalid version)
+== hardwire
+5	1
+== debuggers
+vscode attached 1 enabled True
+8
+remote True
+log: died Bob
+== static helpers
+2
+nil	file
+nil	file Function 5
+table	function	nil	function	function	function	string	function
+19	true	function	nil
+ERROR chunk_6:(1,0-98): attempt to index global 'debug' (a nil value)
+== module
+10	0	9.81	Game	5/1/True/Number	a/2/True/String
+ERROR chunk_2:(1,0-29): bad argument #1 to 'clamp' (number expected, got string) | ERROR chunk_3:(1,0-23): bad argument #3 to 'clamp' (number expected, got no value) | 1
+== policy and proxy
+unregistered object: ScriptRuntimeException: cannot convert clr type Unregistered: it is not registered, call UserData.RegisterType for it first
+unregistered: ERROR chunk_1:(1,0-10): attempt to index global 'u' (a nil value)
+automatic: 7	8
+proxy: 20 | ERROR chunk_4:(1,0-15): cannot access field Hidden of userdata<Real::proxy>: it has no public member of that name
+bag: 1	two	none:String:True	none:Number:False	2
+money: ERROR chunk_6:(1,47-174): attempt to compare two userdata values
+money errors: ERROR chunk_7:(1,0-25): cannot convert a number to a clr type Money | ERROR chunk_8:(1,0-25): attempt to compare userdata with number | 2
+Reflection: 7	8
+LazyOptimized: 7	8
+Preoptimized: 7	8
+HideMembers: ERROR chunk_13:(1,0-22): cannot access field X of userdata<Unregistered>: it has no public member of that name
+== options
+hard sandbox: nil	nil	nil	nil	nil	table	table	table	nil	nil	nil	nil
+lua locations: ERROR chunk_1:2: attempt to index local 't' (a nil value)
+tail calls: deep, stats True
+!! ArgumentOutOfRangeException: Index and length must refer to a location within the string.
+Parameter name: length
+other thread: ran
+platform: StandardPlatformAccessor std aot False
+limited: ERROR chunk_1:(1,0-51): attempt to call field 'getenv' (a nil value)
+== tables from C#
+3 7 10 20 n f b 1  True
+String=String Double=String Boolean=String
+1 6 True True nil
+assigner: ScriptRuntimeException: Invalid property Width
+assigner: 0  0
+!! ScriptRuntimeException: Table is not a prime table.
+object: nil q 0 Table
+dynvalue: 3 3 3 2.5 12 True True True Number String Nil Number
+!! ScriptRuntimeException: integer 300 is out of range for Byte
+== callbacks
+later(function(x) return x + 1 end) -> 6
+coroutine.wrap(function() return pause() end)() -> paused
+callme(function(x) return x * 3 end) -> 6
+meta({}) -> no meta
+vararg(1, 2, 3) -> ERROR chunk_5:(1,0-22): cannot convert a number to a clr type System.Object[]
+objs(1, 1.5) -> Double,Double
+objs('s', {}) -> String,Table
+objs(nil, function() end) -> null,Closure
+tbl({1, 2}) -> 2
+dict({a = 1, b = 'x', c = 1.5, d = {1}}) -> a:Double,b:String,c:Double,d:Table
+list({1, 'a', true, 2.5}) -> Double,String,Boolean,Double
+arr({1, 2, 3}) -> 6
+arr({1.5, 2}) -> 4
+floats(1, 2, 3) -> 1 2 3
+floats(1.5, 2.5, 3.5) -> 1.5 2.5 3.5
+ints(1, 2, 3, 4) -> 1 2 3 4
+ints(300, 2, 3, 4) -> ERROR chunk_17:(1,0-25): cannot convert a number to a clr type System.Byte
+ints(1, 2, 3, -1) -> ERROR chunk_18:(1,0-24): cannot convert a number to a clr type System.UInt32
+ints(1.7, 2, 3, 4) -> 2 2 3 4
+str(5) -> '5'
+str(nil) -> null
+str(true) -> 'True'
+chr('abc') -> char a
+chr(65) -> ERROR chunk_24:(1,0-14): cannot convert a number to a clr type System.Char
+flag(nil) -> ERROR chunk_25:(1,0-16): bad argument #1 'x' (bool expected, got nil)
+flag(0) -> ERROR chunk_26:(1,0-14): cannot convert a number to a clr type System.Boolean
+flag('x') -> ERROR chunk_27:(1,0-16): bad argument #1 'x' (bool expected, got string)
+tbl(5) -> ERROR chunk_28:(1,0-13): cannot convert a number to a clr type MoonSharp.Interpreter.Table
+str({}) -> ERROR chunk_29:(1,0-14): bad argument #1 'x' (string expected, got table)
+== debugger interface
+one action for each instruction: False, lines seen: 23
+debugger saw: seen
+ERROR chunk_2:(1,5-13): seen
+== repl
+void|10|6|>

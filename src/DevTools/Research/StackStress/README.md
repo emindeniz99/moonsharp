@@ -25,4 +25,8 @@ the count of the stack get those values, and the locals that are not in use are 
 ["Between two instructions"](../../../../docs/research/2026-12-24-register-vm-2.md#between-two-instructions) within a minute, and shows the first. It also looks for objects above
 the place where the registers end, which nobody would clear (`STACK STRESS: nobody clears slot ...`); `BinaryDump_AScriptStaysUsableAfterADamagedChunk` reports some, because damaged code runs there.
 Every charge of memory measures, as it can under a memory limit, and every call replaces the call stack.
-Not simulated: the shrink after a message handler (`ValueStack.Limit`) and `MoveBack` after an interrupt handler.
+Two moves are no push. The stack gives back what a message handler grew into (`ValueStack.Limit`): here it moves each time. And it goes back to its old array
+when an interrupt handler has called Lua in the middle of an instruction (`MoveBack`): here it goes there and back at every count of library or string work, for short strings too.
+A `...` moves the stack at any length; in earnest it does so only when it is longer than the frame has room for. An array of more than 4,096 slots does not move, which would take hours in a deep recursion;
+the next push below 2,048 makes it small again, so that what comes after a stack overflow is looked at too. `../RegisterVm/open.py` has a getter in C# that calls Lua. A review had planted faults
+that the tool did not see: `...` with few values, and a field read after such a getter. It reports both within 60 programs now.

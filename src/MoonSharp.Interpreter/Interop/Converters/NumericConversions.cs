@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace MoonSharp.Interpreter.Interop.Converters
 {
@@ -91,7 +92,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				if (type == TypeOf<long>.Value) return ToInt64(d);
 				if (type == TypeOf<ulong>.Value) return ToUInt64(d);
 				if (type == TypeOf<float>.Value) return Convert.ToSingle(d);
-				if (type == TypeOf<decimal>.Value) return Convert.ToDecimal(d);
+				if (type == TypeOf<decimal>.Value) return ToDecimal(d);
 			}
 			catch (Exception)
 			{
@@ -117,6 +118,17 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				throw new OverflowException();
 
 			return (long)Round(d);
+		}
+
+		// .NET 11 converts exactly: 0.1 is 0.1000000000000000055511151231. Before, and on Mono and IL2CPP, a decimal gets 15
+		// digits, so that a price of 0.1 in a script is 0.1.
+		static readonly bool s_DecimalNeedsRounding = Convert.ToDecimal(0.1) != 0.1m;
+
+		static decimal ToDecimal(double d)
+		{
+			return s_DecimalNeedsRounding
+				? decimal.Parse(d.ToString("G15", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture)
+				: Convert.ToDecimal(d);
 		}
 
 		static ulong ToUInt64(double d)

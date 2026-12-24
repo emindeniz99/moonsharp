@@ -8,6 +8,11 @@ local text = web:Get("https://example.com/news")   -- waits here
 show(text)
 ```
 
+**In an IL2CPP player generate the bindings of types whose methods return `ValueTask`, UniTask or `Awaitable`**
+([source-generator.md](source-generator.md)). By reflection only `Task` and `Task<T>` are safe there: code stripping
+removes what reflection needs of the others, at every stripping level for `ValueTask`, and the call is then an error
+that says so ([In a player](#in-a-player)).
+
 The design, with the reasons, is in [research/2026-12-24-await.md](research/2026-12-24-await.md).
 
 ## C#: a method that returns a task

@@ -209,6 +209,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(('hello'):byte(1, 4)) put(('hello'):byte(2)) put(('hello'):byte(-2, -1)) put(('hello'):byte(4, 2))
 				put(('hello'):byte(10)) put(select('#', ('hello'):byte(1, -1)))
 				put(pcall(function() local a, b, c = ('xyz'):byte(1, 3) return a + b + c end))
+				local function two() return 'p', 'q' end
+				put(select(1, 'a', 'b')) put(select(2, 'a', 'b')) put(select(3, 'a', 'b')) put(select(-1, 'a', 'b'))
+				put(select(2, 'a', two())) put(select(2.0, 'a', 'b')) put(select('2', 'a', 'b')) put((select(2, 'a', 'b', 'c')))
+				put(pcall(select, 0, 'a')) put(pcall(select, 1.5, 'a')) put(pcall(select, -3, 'a')) put(select('#', 'a', nil))
+				put(string.format('%5.1f|%-5d|%05d|%+d|% d|%x|%5s|%.2s|%g', 3.14159, 3, 3, 3, 3, 255, 'a', 'abc', 0.5))
+				put(pcall(string.format, '%05s', 'a')) put(pcall(string.format, '%#d', 1)) put(pcall(string.format, '%123d', 1))
+				put(pcall(string.format, '%.123f', 1)) put(pcall(string.format, '%+x', 1)) put(pcall(string.format, '%z', 1))
+				put(0.25, 1.5, -1234.5, 999999999.999999, 100 / 2, 3.0, -0.5, 1e-4, 123456.789, 0.000125, 1e9 + 0.5)
+				put('v' .. 2.75, 'v' .. -0.125, 'v' .. 1e15, 'v' .. 2^53, 'v' .. 1 / 3, 'v' .. 0.1 + 0.2, 'v' .. 1e-5)
 				return table.concat(r, ' ')");
 
 			Assert.AreEqual("0,1,9,2,3,4,5 integer:5 integer:0 1,9,2,3,4 integer:1,integer:9,integer:2,integer:3,integer:4 "
@@ -219,7 +228,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				+ "number) 1,8,7,9,2,3,4 a b set1,set2 ababab ab-ab   xxx false,bad argument #2 to 'rep' (number has no "
 				+ "integer representation) xx false,bad argument #2 to 'rep' (number expected, got no value) "
 				+ "integer:104,integer:101,integer:108,integer:108 integer:101 integer:108,integer:111   integer:5 "
-				+ "true,integer:363", got);
+				+ "true,integer:363 a,b b  b p,q b b b false,bad argument #1 to 'select' (index out of range) false,bad "
+				+ "argument #1 to 'select' (number has no integer representation) false,bad argument #1 to 'select' "
+				+ "(index out of range) integer:2   3.1|3    |00003|+3| 3|ff|    a|ab|0.5 false,invalid conversion "
+				+ "specification: '%05s' false,invalid conversion specification: '%#d' false,invalid conversion "
+				+ "specification: '%123d' false,invalid conversion specification: '%.123f' false,invalid conversion "
+				+ "specification: '%+x' false,invalid conversion '%z' to 'format' "
+				+ "float:0.25,float:1.5,float:-1234.5,float:999999999.999999,float:50.0,float:3.0,float:-0.5,float:0.0001,float:123456.789,float:0.000125,float:1000000000.5 "
+				+ "v2.75,v-0.125,v1e+15,v9007199254740992.0,v0.33333333333333331,v0.30000000000000004,v1e-05", got);
 		}
 	}
 }

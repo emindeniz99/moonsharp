@@ -352,6 +352,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int ip = Internal_InvokeUnaryMetaMethod(v, op == OpCode.Neg ? "__unm" : "__bnot", op == OpCode.Neg ? MetaUnm : 0, instructionPtr);
 			if (ip != -1) return ip;
 
+			// As the binary operators: the metamethod of strings reports a string that is no numeral.
+			if (op == OpCode.Neg && v.Type == DataType.String)
+				return Raise(new ScriptRuntimeException("attempt to unm a 'string' with a 'string'"));
+
 			string what = op == OpCode.Neg ? ArithmeticOperation : BitwiseOperation;
 			return Raise(NamedTypeError(what, v.Type, instructionPtr - 1, 0)
 				?? new ScriptRuntimeException("attempt to {0} a {1} value", what, v.Type.ToLuaTypeString()));

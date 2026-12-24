@@ -11,6 +11,7 @@ published there.
 | `close-cases.txt` | The same for `<const>`, `<close>`, `coroutine.close` and the read-only loop variables |
 | `syntax-cases.txt` | The same for `global`, named varargs, the label rule and the metamethod rules of 5.3 and 5.4 |
 | `official-suite.md` | The official test suite of Lua 5.5.1 file by file: what passes, where the others stop and why, and how it was run |
+| `generate.py` | `generate.py <count> [seed]` writes small random programs in the form of the case files, for a comparison of the two engines on thousands of them |
 | `expected.lua` | Run by Lua 5.5.1 on the cases: the results of each chunk as `tostring` gives them, or its error |
 | `number-tests.py` | Writes a test class (`Lua55NumberTests.cs`, `Lua55LibraryTests.cs`, `Lua55CloseTests.cs`, `Lua55SyntaxTests.cs` in `src/MoonSharp.Interpreter.Tests/EndToEnd`) from a case file and its expected lines: one test per group |
 
@@ -28,6 +29,16 @@ python3 number-tests.py syntax-cases.txt /tmp/expected.txt ../../../MoonSharp.In
 
 A case whose expected line is not what the fork gives is a bug of the fork or a documented difference; the
 expected line is never edited by hand.
+
+The generated programs are compared in `loose` mode, which leaves out the position and the variable name of
+a message, addresses and the sign of a NaN:
+
+```sh
+python3 generate.py 6000 1 > /tmp/r1.txt
+lua expected.lua /tmp/r1.txt loose > /tmp/r1.lua.txt
+LUA_VERSION=5.5 dotnet msrun.dll expected.lua /tmp/r1.txt loose > /tmp/r1.fork.txt
+diff /tmp/r1.lua.txt /tmp/r1.fork.txt
+```
 
 The existing tools take the mode from the environment: `LUA_VERSION=5.5` for `Lua52/msrun` and for
 `VmLoops` (`count.sh`, `ab.sh`). `msrun` also reads `LUA_LOCATIONS=1` (positions as `chunk:line:`),

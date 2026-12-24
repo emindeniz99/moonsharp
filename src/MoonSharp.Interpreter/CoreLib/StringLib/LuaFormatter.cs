@@ -219,7 +219,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				switch (ch)
 				{
 					case 'c':
-						AppendPadded(sb, ToChar(CheckNumber(args, arg)), spec);
+						// Lua 5.3 and later take an integer, or a float that is one.
+						AppendPadded(sb, lua55 ? ToChar(CheckInteger(args, arg)) : ToChar(CheckNumber(args, arg)), spec);
 						break;
 					case 'd':
 					case 'i':
@@ -291,7 +292,11 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// </summary>
 		static char ToChar(double d)
 		{
-			long l = d >= -TwoPow63 && d < TwoPow63 ? (long)d : 0;
+			return ToChar(d >= -TwoPow63 && d < TwoPow63 ? (long)d : 0);
+		}
+
+		static char ToChar(long l)
+		{
 			return l >= 0 && l <= 0xFFFF ? (char)l : (char)(l & 0xFF);
 		}
 

@@ -507,5 +507,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_WhatTheGeneratedProgramsFound()
+		{
+			Check(new string[]
+			{
+				@"return string.format(""%c"", 64 / 3)",
+				@"error: bad argument #2 to 'format' (number has no integer representation)",
+				@"return string.format(""%c%c"", 65, 66.0)",
+				@"AB",
+				@"return string.format(""%c"", ""x"")",
+				@"error: bad argument #2 to 'format' (number expected, got string)",
+				@"return string.format(""%c"", 1e100)",
+				@"error: bad argument #2 to 'format' (number has no integer representation)",
+				@"return -(""a"" .. 1)",
+				@"error: attempt to unm a 'string' with a 'string'",
+				@"local s = ""abc"" return -s",
+				@"error: attempt to unm a 'string' with a 'string'",
+				@"return -""2"", -""0x10"", -""1.5""",
+				@"-2 -16 -1.5",
+				@"return -{}",
+				@"error: attempt to perform arithmetic on a table value",
+			});
+		}
+
 	}
 }

@@ -16,7 +16,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. One line comes before
 everything else: a new `Script` runs **Lua 5.5**, so set `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` once
 to keep scripts as they ran, or read [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) and move them. Then check these
-ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
+ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour. [docs/upgrading.md](docs/upgrading.md)
+is the list that came from doing it: a host and the tutorials of 2.0.0 on this package, with the text of each error.
 
 1. **Remove the other MoonSharp** from the project (the Asset Store's, a DLL, a package). Two assemblies of one name do not
    load together.
@@ -40,7 +41,7 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
-- A sample for Unity that brings new scripts to an app in the store: signed, never a part of a version, and back to the last one that works
+- A sample for Unity that brings new scripts to an app in the store: signed with one of two keys, for one app, never a part of a version, and back to the last one that works
   ([docs/script-updates.md](docs/script-updates.md)).
 - A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated
   binding that returns a `Task`, a `Task<T>`, a `ValueTask`, Unity's `Awaitable`, UniTask or anything else with `GetAwaiter`
@@ -193,9 +194,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   source: 36% fewer instructions on Mono and 17% on .NET 8, 32% fewer bytes; on
   Mono a load took 5.5 times Lua 5.2's time and takes 3.6 times
   ([docs/research/2026-12-24-parser.md](docs/research/2026-12-24-parser.md)).
-- A game starts faster ([docs/game-start.md](docs/game-start.md)): the first use of a C# type takes a third of the time with
-  generated bindings and half with reflection, a chunk keeps its text once, and a program that uses the DLL no longer reads
-  the names of all types at its first `Script`.
+- A game starts faster ([docs/game-start.md](docs/game-start.md)): the first `Script` finds its library without
+  reflection, the first use of a C# type takes a third of the time with generated bindings and half with reflection, a
+  chunk keeps its text once, and a program that uses the DLL no longer reads the names of all types at its first `Script`.
 - Integer keys stored one after the other take one entry of a table's hash
   part for their place in the order of `pairs`, not one each, also when the
   table has a named field first or starts at 0; a table filled from key 2 on
@@ -307,6 +308,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   `-1207630610.6445313` for `-1207630610.6445312`, `5.000000000000002e+103` for `5.0000000000000016e+103`. The digits
   now come from the exact value by integer arithmetic on every runtime; 20 million numbers give the texts of Lua 5.2.4
   and Lua 5.5.1 themselves on .NET and on Mono ([MIGRATING.md](docs/MIGRATING.md#on-mono-a-number-has-the-digits-that-net-writes)).
+- A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
+  `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
+  without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.
 - `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` compile in Unity: its
   C# compilers (Roslyn up to 4.8) called a call with a token and no other argument ambiguous (CS0121). Each has an
   overload without `params` now.
@@ -336,6 +340,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
   2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
   number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
+- With a memory limit, a recursion that called C# functions 5,000 levels deep left 0.3 MB that counted for good, and a deeper one more.
+- `return n, f(n - 1)`, many levels deep, copies the values again at each level, and the interrupt handler was not asked meanwhile: a time
+  limit stopped 20,000 levels up to 0.7 s late. The copies count as work now, as those of arguments do.
 - With a memory limit, `pcall` of an iterator of `string.gmatch` kept its text after the call, one in each coroutine, and nothing
   counted it: 100 coroutines held 600 MB under a limit of 42 MB.
 - More holes in the limits, found by random programs under random limits

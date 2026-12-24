@@ -1,5 +1,7 @@
 # Research harnesses
 
+Which tool answers which question, with a command for each: [../README.md](../README.md).
+
 The programs and scripts behind the measurements in [docs/research](../../../docs/research/README.md), kept
 so that a later session can reproduce or extend a published number from the repository alone. Each folder
 has a README with what it measures, the note that cites it, its inputs and the exact commands.
@@ -8,9 +10,13 @@ The programs stay on `net8.0`, because most published numbers come from .NET 8, 
 .NET 10 on 2026-12-24. `mise install` does not bring that runtime: install .NET 8 beside the SDK to compare with a published number,
 or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
 
+Scripts run as Lua 5.5 since that became the default on 2026-12-24. A program that names no version measures Lua 5.5 now, where the
+notes from before that change have numbers of Lua 5.2.
+
 | Folder | Measures | Cited by |
 |---|---|---|
 | [LuaCSharp](LuaCSharp/README.md) | MoonSharp against Lua-CSharp on the fork's workloads, Lua-CSharp versions against each other, Lua-CSharp's own BenchmarkDotNet suites | lua-csharp-measured.md, lua-csharp-own-bench.md, wattlescript-measured.md, PLAN.md |
+| [UpgradeFrom2](UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet, then on this library: what differs | [docs/upgrading.md](../../../docs/upgrading.md) |
 | [Rivals](Rivals/README.md) | MoonSharp with both engines, Lua-CSharp, Lunil and NovaSharp in one program, as IL2CPP code and on .NET | its README |
 | [CompileBisect](CompileBisect/README.md) | `Script.LoadString` time and GCs per build; the bisect to `a700bca` | lua-csharp-own-bench.md |
 | [OtherEngines](OtherEngines/README.md) | MoonSharp fork and upstream builds against WattleScript and its history | wattlescript-measured.md, other-managed.md |
@@ -40,6 +46,10 @@ or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
 | [ClrCalls](ClrCalls/README.md) | 98 kinds of call between Lua and C#, in instructions, time and bytes, per binding mode, on .NET 8, Mono and IL2CPP | 2026-12-24-clr-calls.md, 2026-12-24-host-calls.md |
 | [Review](Review/README.md) | What an independent review of two batches found: shared boxes, NaN as an index, two threads in one `Script`, the memory of one `load` | none |
 | [Loops](Loops/README.md) | The instructions of one pass over eight loops, to compare two builds, on .NET 8 and Mono | 2026-12-24-loops-without-tuples.md |
+| [AfterStop](AfterStop/README.md) | Whether a script that was stopped in the middle of random work behaves like a new one | 2026-12-24-errors-and-hosts.md |
+| [HostFuzz](HostFuzz/README.md) | The JSON hosts under broken requests, and their JSON readers against Python's | 2026-12-24-errors-and-hosts.md |
+| [AwaitHarness](AwaitHarness/README.md) | Scripts that wait for C# against the same scripts without a wait | none |
+| [EngineScan](EngineScan/README.md) | Six programs on this library, xLua's library and real Lua | 2026-12-24-unity-scripting-scan.md |
 | [StackReserve](StackReserve/README.md) | How much stack an endless recursion leaves untouched on .NET 8 and .NET 10 | 2026-12-24-stack-net10.md |
 
 Rules for this folder:

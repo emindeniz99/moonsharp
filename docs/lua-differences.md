@@ -12,6 +12,7 @@ real Lua). Each row was run on Lua 5.2.4 and on this interpreter on 2026-12-23. 
 | `{..., n = 3}`, with `a, b, c` as `...` | `a` only: a named field after `...` cuts it to one value | `a`, `b` and `c` |
 | `out[#out + 1] = f()`, where `f` appends to `out` too | the index is computed before the call, so the value of `f` overwrites what `f` appended | the index is computed after the call, so both stay |
 | `{o.x, k = u.x}`, where `__index` can tell which is read first | as written | `u.x` first, then `o.x`: named fields come first, but function calls run as written |
+| `{[k] = 1, {f()}, ["n" .. k] = 2}`, where `k` is nil | "table index is nil", and `f` does not run: each field is stored before the next is read | `f` runs, and the error is the one of `"n" .. k`: with a call between the values, all are computed before they are stored |
 | `tostring(1e15)`, `tostring(2^53)` | `1e+15`, `9.007199254741e+15` (14 digits) | `1000000000000000`, `9007199254740992`: a whole number has all its digits up to 2^53. Other numbers have Lua's 14 digits (`0.1 + 0.2` is `0.3`) |
 | `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters |
 | `string.char(256)` | error, "value out of range" | the character U+0100 |
@@ -97,7 +98,9 @@ These work here and fail in real Lua 5.2, so leave them out of a script that has
 - a comma after the last parameter, as in `function(a, ) end`;
 - `for v in t do` with a table, which goes over its values;
 - `\[`, `\]` and `\/` in a string;
-- a `__call` that is not a function but a table with a `__call` of its own.
+- a `__call` that is not a function but a table with a `__call` of its own;
+- a name or keyword right after a number, as in `return 1and 2`: "malformed number" in Lua. Lua 5.2 takes `x = 4y = 1` and `1or 2`,
+  Lua 5.5 takes none of them.
 
 ## Luau's syntax as an option
 

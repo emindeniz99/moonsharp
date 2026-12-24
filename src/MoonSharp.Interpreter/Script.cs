@@ -48,7 +48,8 @@ namespace MoonSharp.Interpreter
 
 		// What the syntax trees of the running loads hold, and how many instructions the memory limit has counted.
 		long m_LoadBytes;
-		int m_ChargedCode;
+		int m_CountedCode;
+		long m_CodeBytes;
 		int m_SeenByMeter;
 		// With a memory limit: the tables json.parse is filling, which nothing refers to yet.
 		internal List<Table> Unfinished;
@@ -165,7 +166,7 @@ namespace MoonSharp.Interpreter
 		MemoryMeter Measure()
 		{
 			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
-			meter.Bytes = m_SourceBytes + m_LoadBytes + (long)MemoryMeter.InstructionBytes * m_ChargedCode;
+			meter.Bytes = m_SourceBytes + m_LoadBytes + m_CodeBytes;
 			meter.Add(m_GlobalTable);
 			meter.Add(Registry);
 
@@ -285,23 +286,25 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal void CountCode()
 		{
-			int added = m_ByteCode.Code.Count - m_ChargedCode;
-			Charge((long)MemoryMeter.InstructionBytes * added);
-			m_ChargedCode += added;
+			long bytes = m_ByteCode.Bytes;
+			int added = m_ByteCode.GetJumpPointForNextInstruction() - m_CountedCode;
+			Charge(bytes - m_CodeBytes);
+			m_CodeBytes = bytes;
+			m_CountedCode += added;
 			m_MainProcessor.CountLoadWork(added);
 		}
 
 		/// <summary>
-		/// Drops the instructions from <paramref name="first"/> on, of a load that failed.
+		/// Gives back what was counted of a load that failed, whose instructions are gone.
 		/// </summary>
-		internal void DropCode(int first)
+		internal void UncountCode()
 		{
-			m_ByteCode.RemoveFrom(first);
+			m_CountedCode = Math.Min(m_CountedCode, m_ByteCode.Count);
 
-			if (m_ChargedCode > first)
+			if (m_CodeBytes > m_ByteCode.Bytes)
 			{
-				MemoryLeft += (long)MemoryMeter.InstructionBytes * (m_ChargedCode - first);
-				m_ChargedCode = first;
+				MemoryLeft += m_CodeBytes - m_ByteCode.Bytes;
+				m_CodeBytes = m_ByteCode.Bytes;
 			}
 		}
 
@@ -335,7 +338,7 @@ namespace MoonSharp.Interpreter
 		{
 			if (m_Debugger != null && (m_Debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugByteCode) != 0)
 			{
-				m_Debugger.SetByteCode(m_ByteCode.Code.Select(s => s.ToString()).ToArray());
+				m_Debugger.SetByteCode(Enumerable.Range(0, m_ByteCode.Count).Select(i => m_ByteCode.GetInstruction(i).ToString()).ToArray());
 			}
 		}
 
@@ -475,9 +478,9 @@ namespace MoonSharp.Interpreter
 				}
 
 				// The places that can have a breakpoint. For source code, the compiler registers them.
-				for (int i = address; i < m_ByteCode.Code.Count; i++)
+				for (int i = address; i < m_ByteCode.Count; i++)
 				{
-					SourceRef sref = m_ByteCode.Code[i].SourceCodeRef;
+					SourceRef sref = m_ByteCode.SourceOf(i);
 
 					if (sref != null && (source.Refs.Count == 0 || source.Refs[source.Refs.Count - 1] != sref))
 						source.Refs.Add(sref);
@@ -678,14 +681,12 @@ namespace MoonSharp.Interpreter
 
 			if (envTable == null)
 			{
-				Instruction meta = m_MainProcessor.FindMeta(ref address);
-
 				// if we find the meta for a new chunk, we use the value in the meta for the _ENV upvalue
-				if ((meta != null) && (meta.NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint))
+				if (m_MainProcessor.FindMeta(ref address) && m_ByteCode.Code[address].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint)
 				{
 					c = new Closure(this, address,
 						new SymbolRef[] { SymbolRef.Upvalue(WellKnownSymbols.ENV, 0) },
-						new DynValue[] { meta.Value });
+						new DynValue[] { m_ByteCode.MetaValue(address) });
 				}
 				else
 				{

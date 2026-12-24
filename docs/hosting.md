@@ -702,7 +702,9 @@ a script that catches the error and tries again.
 
 **What counts.** Tables, strings, functions, coroutines and their stacks, and
 compiled code, by their size on 64-bit .NET. These sizes are constants, so a
-script counts almost the same on every runtime. Memory that the script no longer
+script counts almost the same on every runtime. Compiled code counts 36 bytes per
+instruction and what the instructions refer to: about 350 bytes for `a = 1`, 3 KB
+for an average function, and the text of the chunk. Memory that the script no longer
 refers to does not count. When a script has allocated as
 much as its limit leaves, MoonSharp walks over everything the script can reach,
 adds it up, and lets the script go on if that fits. A long-running script that

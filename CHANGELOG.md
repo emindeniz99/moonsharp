@@ -104,6 +104,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   catches throws no C# exception. Small loops and game-style programs need about
   0.7 of the time on Mono and .NET 8
   ([measurements](docs/research/2026-12-24-vm-instructions.md)).
+- Loaded code takes about half the memory, 513 KB instead of 982 KB for a chunk of
+  172 functions on .NET 8, and its instructions hold no references for a garbage
+  collector to follow: with 200 such chunks loaded a full collection takes 27 ms
+  instead of 120 or more ([measurements](docs/research/2026-12-24-struct-code.md)).
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value

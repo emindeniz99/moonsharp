@@ -65,8 +65,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (bytecode.EnterSource(null))
 				{
 					int beginIp = compile();
-					script.CountCode();
-					InstructionFusion.Fuse(bytecode, beginIp);
+					bytecode.Seal(beginIp);
 					succeeded = true;
 					return beginIp;
 				}

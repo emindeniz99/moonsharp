@@ -43,4 +43,5 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-first-hour.md](2026-12-24-first-hour.md) | Seven walks of a new user from an empty HOME, ten mistakes of a beginner and what each error says, and what is left, by how many users it stops |
 | [2026-12-24-planted-faults.md](2026-12-24-planted-faults.md) | 545 faults planted in the engine one at a time: what the tests noticed, the 78 holes and the tests that close them, three bugs, dead code |
 | [2026-12-24-algorithms.md](2026-12-24-algorithms.md) | The cost of each operation as its input doubles, against Lua 5.2: what was quadratic or one long instruction (holes in tables, keys built to collide, plain find and reverse on Mono), what was fixed, and the table designs that were tried |
+| [2026-12-24-struct-code.md](2026-12-24-struct-code.md) | Instructions as structs without references: half the memory per chunk, short collections, what each loop pays for it, and what the memory limit counts |
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |

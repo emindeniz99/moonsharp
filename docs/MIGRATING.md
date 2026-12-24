@@ -3842,3 +3842,13 @@ while the interrupt handler runs inside another load".
 
 **Affected:** scripts that call `load` under an instruction limit or a memory limit that only just sufficed, hosts that compare exact
 instruction counts, and interrupt handlers that compile Lua code.
+
+## Compiled code counts as the memory it holds
+
+**Before:** `Script.MemoryLimit` and `Script.MeasureMemory` counted 116 bytes for each instruction, 70 to 99% of what the code held.
+
+**After:** code holds about half of that memory, and its arrays are counted by their size: 36 bytes per instruction, 88 for each access with
+a constant key (its inline cache included, which it gets when it runs), and the constants, names, locals and source positions. A chunk of
+172 functions counts 490 KB where it counted 806 KB, besides its text.
+
+**Affected:** nobody whose limit held before. `MeasureMemory` returns less, and a script fits more code under its limit.

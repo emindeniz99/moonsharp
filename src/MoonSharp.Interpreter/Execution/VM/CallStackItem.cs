@@ -10,8 +10,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 	internal struct CallStackItem
 	{
 		public int Debug_EntryPoint;
-		public SymbolRef[] Debug_Symbols;
+		// The names of the locals: 1 + their place in ByteCode.SymbolLists, 0 before the function has its locals.
+		public int Debug_Symbols;
 
+		// Where the call is, of a call from C# or of a C# function; for others Processor.CallLocation finds it.
 		public SourceRef CallingSourceRef;
 
 		public CallbackFunction ClrFunction;
@@ -42,7 +44,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public void Clear()
 		{
 			Debug_EntryPoint = 0;
-			Debug_Symbols = null;
+			Debug_Symbols = 0;
 			CallingSourceRef = null;
 			ClrFunction = null;
 			Handlers = null;

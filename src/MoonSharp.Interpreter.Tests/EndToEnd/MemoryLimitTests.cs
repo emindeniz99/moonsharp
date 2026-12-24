@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -363,6 +364,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void MeasureMemory_CountsCompiledCode()
+		{
+			// Three and four instructions, and what they refer to. .NET 8 held 372 and 534 bytes, before the 144 of the two
+			// caches that x.y=z gets once it runs; and the text, 2 bytes per character.
+			AssertAboutCode(350, "a=1 ");
+			AssertAboutCode(413 + 144, "x.y=z ");
+		}
+
+		static void AssertAboutCode(double expected, string statement)
+		{
+			const int count = 5000;
+			StringBuilder text = new StringBuilder();
+
+			for (int i = 0; i < count; i++)
+				text.Append(statement);
+
+			Script s = new Script(CoreModules.Preset_Complete);
+			long before = s.MeasureMemory();
+			s.LoadString(text.ToString());
+			double measured = (double)(s.MeasureMemory() - before) / count - 2 * statement.Length;
+			Assert.IsTrue(Math.Abs(measured - expected) <= 0.1 * expected, statement + ": " + measured + " bytes, expected about " + expected);
+		}
+
+		[Test]
 		public void MeasureMemory_FindsWhatOneObjectAloneHolds()
 		{
 			const double MegaString = 2000000;
@@ -377,8 +402,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertAbout(MegaString, "held = setmetatable({}, { " + big + " })");
 			AssertAbout(MegaString, "debug.getregistry().held = " + big);
 			AssertAbout(MegaString, "held = coroutine.create(function() local s = " + big + " coroutine.yield() return s end) coroutine.resume(held)");
-			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 10 KB for the rest
-			AssertAbout(2 * 1024 * 24 + 10000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
+			// the 1,001 arguments of the yield, on the stack and in the buffer the coroutine keeps, and 7 KB for the rest
+			AssertAbout(2 * 1024 * 24 + 7000, "held = coroutine.create(function() coroutine.yield(('x'):byte(1), table.unpack(ones)) end) ones = {} for i = 1, 1000 do ones[i] = 0.5 end coroutine.resume(held) ones = nil");
 			AssertAbout(MegaString, "held = coroutine.create(function(...) coroutine.yield() return ... end) coroutine.resume(held, " + big + ", 1)");
 		}
 

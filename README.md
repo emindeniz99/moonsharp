@@ -30,7 +30,7 @@ Two packages, for Unity 2021.3 and later: `org.moonsharp.moonsharp` (the interpr
 `.lua` importer) and the optional `org.moonsharp.debugger.vscode` ([docs/debugging.md](docs/debugging.md)).
 
 The steps below were checked with the compiler, the assemblies and the linker of Unity 2021.3 and 6000.0, not in an editor
-([what an editor has to show](docs/unity-checklist.md)). For Unity 7 see [docs/unity7.md](docs/unity7.md).
+([what an editor has to show](src/Unity/PhoneTest/PHONE.md#in-the-editor)). For Unity 7 see [docs/unity7.md](docs/unity7.md).
 
 Unity cannot install this fork from a git URL yet, and [upstream's](docs/upstream.md) packages do not have its changes. Copy the
 package into your project instead.

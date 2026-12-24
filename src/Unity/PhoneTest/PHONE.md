@@ -1,7 +1,7 @@
-# The phone test
+# The phone and editor test
 
-You need a Mac, Unity 6 (or 2021.3 and newer) and an iPhone or an Android phone
-with its cable. In this repository, three steps:
+What only a phone and a Unity editor can show; everything else is checked without them. You need a Mac, Unity 6 (or 2021.3 and
+newer) and an iPhone or an Android phone with its cable. In this repository, four steps:
 
 1. **Look what is missing**, as often as you like. For one platform only, add
    `--only ios` or `--only android`.
@@ -46,7 +46,10 @@ with its cable. In this repository, three steps:
    something, such as trusting your own app on an iPhone, for which it needs the
    internet; the command goes on by itself.
 
-3. **Send the file** that the last line names, also when something failed:
+3. **Try the editor** by hand, in a new project: [eight things to do](#in-the-editor). Write down
+   where you see something else.
+
+4. **Send the file** that the last line of the command names, also when something failed, and your notes:
 
    ```text
    SEND THIS FILE: .../moonsharp-phone/results/moonsharp-phone-ios-<time>.txt
@@ -67,7 +70,20 @@ run the other.
 
 To clean up, delete the two apps and `~/moonsharp-phone`.
 
-## What it runs
+## In the editor
+
+| | Do | You should see |
+|---|---|---|
+| 1 | Copy the folder `.upm-staging/org.moonsharp.moonsharp`, which step 2 made in this repository, into `Packages` of the new project and open it | No red line in the Console. Window > Package Manager > In Project: MoonSharp with five samples |
+| 2 | [The script and the type](../../../README.md#2-write-a-script-and-a-type-for-it) of the README, Play | `gold: 5` |
+| 3 | Write `player.Gld` in line 1 of `main.lua`, Play | A red line that starts with `main.lua:(1,` and names `Gld` |
+| 4 | Import each sample, add its component to a cube, Play | The Lua file is in the component's field by itself. The cube turns; the others show buttons or text, and "Go!" at the end of the one that waits |
+| 5 | In Game rules, change `damage = 8` and save while it plays | The next click on Hit takes the new number |
+| 6 | Turn Domain Reload off (Project Settings > Editor). Play, stop, change a script, Play | The new text runs |
+| 7 | [The class with `[LuaCatsScript]`](../../../docs/luacats.md#in-unity), then MoonSharp > Generate LuaCATS Definitions | A folder `LuaTypes` beside `Assets`; Visual Studio Code with the Lua extension offers `Gold` after `player.` |
+| 8 | MoonSharp > Compile Scripts at Build. Write `x =` in a script, then build | A check mark in the menu. The build stops and names the file and `(1,`. After it, Play still runs the source |
+
+## What the command runs
 
 | App | Incremental collector | Stripping |
 |---|---|---|

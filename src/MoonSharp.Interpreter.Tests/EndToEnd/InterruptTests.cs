@@ -62,7 +62,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			calls = 0;
 
 			Assert.IsTrue(s.DoString("return subject:find(pattern, 1, true)").IsNil());
-			Assert.GreaterOrEqual(calls, 10, "interrupt handler calls during the search");
+			Assert.IsTrue(calls >= 10, "interrupt handler calls during the search" + ": " + calls);
 			Assert.AreEqual(199001, s.DoString("return ((subject .. 'b' .. subject):find(pattern, 1, true))").Number);
 			Assert.AreEqual(1, s.DoString("return ((pattern .. subject):find(pattern, 1, true))").Number);
 			Assert.AreEqual(200001, s.DoString("return ((subject .. pattern):find(pattern, 1, true))").Number);
@@ -80,7 +80,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			calls = 0;
 
 			Assert.IsTrue(s.DoString("return subject:find(pattern, 1, true)").IsNil());
-			Assert.GreaterOrEqual(calls, 10, "interrupt handler calls during the search for a long pattern");
+			Assert.IsTrue(calls >= 10, "interrupt handler calls during the search for a long pattern" + ": " + calls);
 			Assert.AreEqual(100001, s.DoString("return ((subject .. pattern):find(pattern, 1, true))").Number);
 			Assert.AreEqual(95001, s.DoString("return ((subject .. 'cb' .. subject):find(pattern, 1, true))").Number);
 			Assert.AreEqual(1, s.DoString("return ((pattern .. subject):find(pattern, 1, true))").Number);

@@ -256,8 +256,11 @@ the first error, dump or debugger. Not built; the lead decides.
 
 ## Left
 
-0. [C] With register code (above): the name of each function at load (2.0%), a dictionary of string constants per function
-   in the register compiler (2.1%), four `ToArray` per function (2.1%).
+0. [C] With register code (above): a dictionary of string constants per function in the register compiler (2.1%) and four
+   `ToArray` per function (2.1%). The name of a function without one of its own is made when it is asked for since
+   `perf/load-speed` (`Emit_FunctionEntry`, `ByteCode.NameOf`): 649,506 to 635,927 instructions per KB on Mono (2.1%),
+   702,076 to 694,827 on .NET 8, 64,484 to 63,278 bytes; the dumps and the errors of every source in 40 damaged forms each
+   are the same bytes (`loads texts`).
 
 1. [C] The reserve of a chunk's arrays (above): 87.7 KB of the 424 KB.
 2. [C] Source references: 361 objects of 56 bytes and 23 KB of arrays per reload, a tenth of what is left. A

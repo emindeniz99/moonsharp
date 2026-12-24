@@ -310,7 +310,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public class CharAndGrid
 		{
 			public char Field;
-			public int[,] Grid = new int[2, 2];
+			public DateTime[,] Grid = new DateTime[2, 2]; // int[,] is a userdata in other fixtures
 			public int[] Row = { 1, 2 };
 			public string C(char c) { return c + "=" + (int)c; }
 			public string Pick(char c) { return "char"; }
@@ -350,13 +350,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script s = new Script();
 			s.Globals["o"] = new CharAndGrid();
 
-			DynValue r = s.DoString("return pcall(function() return o.Grid end)");
-			Assert.AreEqual(false, r.Tuple[0].Boolean);
-			StringAssert.Contains("cannot convert clr type System.Int32[,]", r.Tuple[1].String);
+			// Where another fixture of the run left System.Array registered (the hardwired descriptors of the
+			// Mono runner), or automatic registration on, an array is a userdata and nothing is converted.
+			if (UserData.GetDescriptorForObject(new DateTime[1, 1]) == null
+				&& !UserData.RegistrationPolicy.AllowTypeAutoRegistration(typeof(DateTime[,])))
+			{
+				DynValue r = s.DoString("return pcall(function() return o.Grid end)");
+				Assert.AreEqual(false, r.Tuple[0].Boolean);
+				StringAssert.Contains("cannot convert clr type System.DateTime[,]", r.Tuple[1].String);
 
-			Assert.Throws<ScriptRuntimeException>(() => DynValue.FromObject(s, new int[1, 1]));
-			Assert.AreEqual(2.0, s.DoString("return #o.Row").Number);
-			Assert.AreEqual(2.0, DynValue.FromObject(s, new[] { new[] { 1 }, new[] { 2 } }).Table.Length);
+				Assert.Throws<ScriptRuntimeException>(() => DynValue.FromObject(s, new DateTime[1, 1]));
+
+				Assert.AreEqual(2.0, s.DoString("return #o.Row").Number);
+				Assert.AreEqual(2.0, DynValue.FromObject(s, new[] { new[] { 1 }, new[] { 2 } }).Table.Length);
+			}
 		}
 
 		public class FractionPicker

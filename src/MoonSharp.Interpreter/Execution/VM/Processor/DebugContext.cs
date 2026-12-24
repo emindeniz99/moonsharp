@@ -36,6 +36,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public int OwningThread;
 			// Steps of library loops since the interrupt handler last ran for them (Processor.LibraryWork).
 			public int LibraryWork;
+			// The count at which the interrupt handler or the time limit stopped the call of the host that runs, or -1. It holds until that call
+			// returns, also when a C# function catches the exception.
+			public long StoppedAt = -1;
+			// Calls of C# functions until the next look at the clock, how many there are between two looks, the time of the last
+			// one (Environment.TickCount), and whether the interrupt handler has to be asked because much time has gone by.
+			public int CallsUntilClock = 1;
+			public int CallsPerClock = 1;
+			public int Clock;
+			public bool AskSoon;
 
 			public void Rearm(int countdown)
 			{

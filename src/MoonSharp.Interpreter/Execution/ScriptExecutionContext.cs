@@ -560,6 +560,7 @@ namespace MoonSharp.Interpreter
 		internal DynValue CallClr(DynValue func, DynValue[] args)
 		{
 			DynValue ret = InvokeFromClr(func.Callback, args);
+			m_Processor.CountClrCall();
 
 			if (ret.Type == DataType.YieldRequest)
 				throw (ret.YieldRequest.Awaited != null ? ScriptRuntimeException.CannotWait(false) : ScriptRuntimeException.CannotYield()).WithoutLuaPosition();

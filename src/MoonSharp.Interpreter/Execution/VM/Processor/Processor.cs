@@ -255,6 +255,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 					ShrinkStacks();
 			}
 
+			// The stop was for this call.
+			if (m_Debug.EntryDepth == 0 && m_Debug.StoppedAt >= 0)
+			{
+				m_Debug.StoppedAt = -1;
+				m_Debug.LibraryWork = 0;
+			}
+
 			// Last: from here on another thread may be inside.
 			if (m_Debug.EntryDepth == 0)
 				Volatile.Write(ref m_Debug.OwningThread, 0);
@@ -340,6 +347,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
+			// The host has stopped this call, and a C# function that caught the exception calls the script again.
+			if (m_Debug.StoppedAt >= 0 && m_Debug.EntryDepth > 0)
+			{
+				thread.Nesting--;
+				throw Stop(m_Debug.StoppedAt);
+			}
+
 			// The host's outermost call into this Script starts a new instruction count. The countdown ends when the
 			// interrupt handler is due. A debugger sees the first instruction too; it is asked for last, because one that
 			// is attached from now on sets the countdown itself.
@@ -349,6 +363,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Debug.Deadline = m_Script.TimeLimitMs == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * m_Script.TimeLimitMs / 1000;
 				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
 				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
+				m_Debug.AskSoon = false;
+				m_Debug.CallsUntilClock = 1;
+
+				// The time between two calls of the host is not the script's.
+				if (m_Debug.Deadline != 0 || m_Script.Options.InterruptHandler != null)
+					m_Debug.Clock = Environment.TickCount;
 
 				if (m_Debug.ActiveDebugger != null)
 					m_Debug.Armed = m_Debug.Countdown = 0;

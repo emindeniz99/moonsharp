@@ -51,7 +51,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					throw new InternalErrorException("Unexpected unary operator '{0}'", m_OpText);
 			}
 
-			bc.SetLuaLine(bc.GetLastInstruction(), m_Line);
+			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

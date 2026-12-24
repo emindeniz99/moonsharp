@@ -170,9 +170,9 @@ namespace MoonSharp.Interpreter.Interop
 			m_Closure = closure;
 		}
 
-		LuaValue Run(int argCount, LuaValue a1, LuaValue a2, LuaValue a3, LuaValue a4)
+		void Run(int argCount, ref LuaValue a1, ref LuaValue a2, ref LuaValue a3, ref LuaValue a4)
 		{
-			return m_Closure.OwnerScript.MainProcessor.CallFromHost(m_Closure, argCount, a1, a2, a3, a4);
+			m_Closure.OwnerScript.MainProcessor.CallFromHost(m_Closure, argCount, ref a1, ref a2, ref a3, ref a4);
 		}
 
 		LuaValue Arg<T>(T value)
@@ -180,11 +180,34 @@ namespace MoonSharp.Interpreter.Interop
 			return ClrToScript<T>.Convert(m_Closure.OwnerScript, value);
 		}
 
-		public void Action0() { Run(0, LuaValue.Nil, LuaValue.Nil, LuaValue.Nil, LuaValue.Nil); }
-		public void Action1<T1>(T1 a1) { Run(1, Arg(a1), LuaValue.Nil, LuaValue.Nil, LuaValue.Nil); }
-		public void Action2<T1, T2>(T1 a1, T2 a2) { Run(2, Arg(a1), Arg(a2), LuaValue.Nil, LuaValue.Nil); }
-		public void Action3<T1, T2, T3>(T1 a1, T2 a2, T3 a3) { Run(3, Arg(a1), Arg(a2), Arg(a3), LuaValue.Nil); }
-		public void Action4<T1, T2, T3, T4>(T1 a1, T2 a2, T3 a3, T4 a4) { Run(4, Arg(a1), Arg(a2), Arg(a3), Arg(a4)); }
+		public void Action0()
+		{
+			m_Closure.OwnerScript.MainProcessor.CallFromHost(m_Closure);
+		}
+
+		public void Action1<T1>(T1 a1)
+		{
+			LuaValue v1 = Arg(a1);
+			Run(1, ref v1, ref v1, ref v1, ref v1);
+		}
+
+		public void Action2<T1, T2>(T1 a1, T2 a2)
+		{
+			LuaValue v1 = Arg(a1), v2 = Arg(a2);
+			Run(2, ref v1, ref v2, ref v2, ref v2);
+		}
+
+		public void Action3<T1, T2, T3>(T1 a1, T2 a2, T3 a3)
+		{
+			LuaValue v1 = Arg(a1), v2 = Arg(a2), v3 = Arg(a3);
+			Run(3, ref v1, ref v2, ref v3, ref v3);
+		}
+
+		public void Action4<T1, T2, T3, T4>(T1 a1, T2 a2, T3 a3, T4 a4)
+		{
+			LuaValue v1 = Arg(a1), v2 = Arg(a2), v3 = Arg(a3), v4 = Arg(a4);
+			Run(4, ref v1, ref v2, ref v3, ref v4);
+		}
 
 		public TResult Func0<TResult>() { return m_Closure.Call<TResult>(); }
 		public TResult Func1<T1, TResult>(T1 a1) { return m_Closure.Call<T1, TResult>(a1); }

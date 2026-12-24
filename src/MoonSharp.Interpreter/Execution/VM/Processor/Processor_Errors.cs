@@ -6,13 +6,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		private SourceRef GetCurrentSourceRef(int instructionPtr)
 		{
-			if (instructionPtr >= 0 && instructionPtr < m_RootChunk.Code.Count)
+			if (instructionPtr >= 0 && instructionPtr < m_RootChunk.Count)
 			{
-				return m_RootChunk.Code[instructionPtr].SourceCodeRef;
+				return m_RootChunk.SourceOf(instructionPtr);
 			}
 			return null;
 		}
 
+
+		/// <summary>
+		/// Where the function of a frame was called.
+		/// </summary>
+		private SourceRef CallLocation(ref CallStackItem frame)
+		{
+			return frame.CallingSourceRef ?? GetCurrentSourceRef(frame.ReturnAddress - 1);
+		}
 
 		private void FillDebugData(InterpreterException ex, int ip)
 		{
@@ -29,10 +37,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// A chunk starts with instructions that have no position (BeginFn, then _ENV set up). An error
 			// there, the value stack overflowing as a chunk starts (a cyclic require), is reported at the
 			// chunk's first statement instead of as "bytecode:<n>".
-			if (sref == null && ip >= 0 && ip < m_RootChunk.Code.Count && m_RootChunk.Code[ip].OpCode == OpCode.BeginFn)
+			if (sref == null && ip >= 0 && ip < m_RootChunk.Count && m_RootChunk.Code[ip].OpCode == OpCode.BeginFn)
 			{
-				for (int i = ip + 1; sref == null && i < m_RootChunk.Code.Count && m_RootChunk.Code[i].OpCode != OpCode.Ret; i++)
-					sref = m_RootChunk.Code[i].SourceCodeRef;
+				for (int i = ip + 1; sref == null && i < m_RootChunk.Count && m_RootChunk.Code[i].OpCode != OpCode.Ret; i++)
+					sref = m_RootChunk.SourceOf(i);
 			}
 
 			ex.DecorateMessage(m_Script, sref, ip);

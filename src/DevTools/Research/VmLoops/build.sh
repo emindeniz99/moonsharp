@@ -7,4 +7,4 @@ for f in core:net8.0 mono:net472; do
   dotnet build "$here" -c Release -f "${f#*:}" -p:MoonSharpDll="$out/dll/MoonSharp.Interpreter.dll" \
     -p:BaseIntermediateOutputPath="$WORK/obj/" -o "$out/${f%:*}" -nologo -v q
 done
-gcc -shared -fPIC -o "$out/mono/libcg.so" "$here/cg.c" && cp "$out/mono/libcg.so" "$out/core/" || echo "no libcg.so: count.sh needs gcc and valgrind"
+gcc -O2 -w -shared -fPIC -o "$out/mono/libcg.so" "$here/cg.c" && cp "$out/mono/libcg.so" "$out/core/" || echo "no libcg.so: count.sh needs gcc and valgrind"

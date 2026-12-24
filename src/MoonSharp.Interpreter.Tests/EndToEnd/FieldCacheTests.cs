@@ -34,6 +34,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// An __index function turns the cache of a site off. The entry that a string left there, its place in the string
+		// library, stayed, and every later read tried it in vain and ran one more instruction.
+		[Test]
+		public void FieldCache_TurnedOffAfterAString()
+		{
+			Assert.AreEqual(InstructionsOfReads(""), InstructionsOfReads("get('s') get(f)"));
+		}
+
+		static long InstructionsOfReads(string before)
+		{
+			Script s = new Script();
+			DynValue fn = s.DoString("local function get(o) return o.len end local f = setmetatable({}, { __index = function() return 1 end }) local p = { len = 1 } "
+				+ before + " return function() for i = 1, 1000 do get(p) end end");
+			DynValue co = s.CreateCoroutine(fn);
+			co.Coroutine.AutoYieldCounter = 1;
+			long resumes = 0;
+
+			while (co.Coroutine.State != CoroutineState.Dead)
+			{
+				co.Coroutine.Resume();
+				resumes++;
+			}
+
+			return resumes;
+		}
+
 		[Test]
 		public void FieldCache_FieldRemovedAndAddedAgain()
 		{

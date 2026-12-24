@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Interop;
+using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -182,6 +183,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public Table GetTable() { return Table; }
 			public Color GetColor() { return Color.Green; }
 			public Item GetThing() { return Thing; }
+
+			public void GetPosition(out float x, out float y, out float z) { x = 1000.5f; y = 2000; z = 3000; }
+			public bool TryGet(string key, out int value) { value = 1000 + key.Length; return key != ""; }
+			public string Two(ref string a) { string b = a; a = "x"; return b; }
+			public Color Many(out Item thing, out long big, out char c, out Table table) { thing = Thing; big = 1L << 40; c = 'c'; table = Table; return Color.Green; }
+			public int Six(out int b, out int c, out int d, out int e, out int f) { b = 2; c = 3; d = 4; e = 5; f = 6; return 1; }
+			public void Values(out DynValue none, out DynValue tuple, out object o) { none = null; tuple = DynValue.NewTuple(DynValue.NewNumber(8), DynValue.NewNumber(9)); o = "o"; }
 		}
 
 		static Script GeneratedScript(out GeneratedHost host)
@@ -243,6 +251,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					new object[] { "x = o:GetThing()", 56 }, // the UserData
 					new object[] { "x = o.Thing", 56 },
 					new object[] { "x = o.Place", 88 }, // the UserData and the box
+					new object[] { "local _, a, b, c = o:GetPosition() x = a + b + c", 0 },
+					new object[] { "local ok, v = o:TryGet('abc') x = v", 0 },
+					new object[] { "local a, b = o:Two('a')", 0 },
 				})
 				{
 					Action<long> loop = AllocationBudgetTests.LuaLoop(script,
@@ -250,6 +261,103 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					AllocationBudgetTests.AssertBudget("Generated " + row[0], loop, 1000, (int)row[1]);
 				}
 			}
+		}
+
+		[Test]
+		public void Interop_GeneratedSeveralResults_AreWhatReflectionGives()
+		{
+			using (new RegistrySnapshot(typeof(GeneratedHost), typeof(Item), typeof(Color)))
+			{
+				GeneratedHost host, reflected = new GeneratedHost();
+				Script generated = GeneratedScript(out host);
+				UserData.UnregisterType<GeneratedHost>();
+				UserData.RegisterType<GeneratedHost>(InteropAccessMode.Reflection);
+				Script script = new Script();
+				script.Globals["o"] = reflected;
+				reflected.Thing = host.Thing;
+				reflected.Table = new Table(script);
+
+				string[] calls =
+				{
+					"o:GetPosition()", "o:TryGet('abc')", "o:TryGet('')", "o:Two('b')", "o:Two(nil)", "o:Many()", "o:Six()", "o:Values()",
+					"(o:GetPosition())", "select(2, o:GetPosition())", "select('#', o:GetPosition())", "pcall(o.GetPosition, o)", "pcall(o.Two, o, {})",
+					"xpcall(function() return o:Many() end, print)", "coroutine.wrap(o.GetPosition)(o)", "coroutine.resume(coroutine.create(o.TryGet), o, 'a')",
+					"#{ o:GetPosition() }", "table.unpack({ o:Six() })", "math.max(select(2, o:GetPosition()))", "string.gsub('ab', '%w', function(x) return o:Two(x) end)",
+					"setmetatable({}, { __index = function(t, k) return o:Two(k) end }).key", "setmetatable({}, { __call = o.Two })", "(function(...) return ... end)(o:Six())",
+					"(function() local a, b, c, d, e = o:GetPosition() return e, d, c, b, a end)()", "(function() local t = {} t.a, t.b = o:TryGet('q') return t.a, t.b end)()",
+					"(function() for a, b in o.Two, o, 'c' do return a, b end end)()", "o:TryGet('a') and 1", "1 + select(2, o:TryGet('a'))",
+				};
+
+				for (int converters = 0; converters < 2; converters++)
+				{
+					try
+					{
+						if (converters == 1)
+						{
+							Script.GlobalOptions.CustomConverters.SetClrToScriptCustomConversion<float>((s, x) => DynValue.NewString("f" + (int)x));
+							Script.GlobalOptions.CustomConverters.SetClrToScriptCustomConversion<int>((s, x) => DynValue.NewTuple(DynValue.NewNumber(x), DynValue.NewString("i")));
+							Script.GlobalOptions.CustomConverters.SetClrToScriptCustomConversion<string>((s, x) => DynValue.NewString("s" + x));
+						}
+
+						foreach (string call in calls)
+							Assert.AreEqual(Describe(script, call), Describe(generated, call), call + " with converters: " + converters);
+
+						generated.Options.ExactInt64Interop = script.Options.ExactInt64Interop = true;
+						Assert.AreEqual(Describe(script, "o:Many()"), Describe(generated, "o:Many()"));
+						generated.Options.ExactInt64Interop = script.Options.ExactInt64Interop = false;
+					}
+					finally
+					{
+						Script.GlobalOptions.CustomConverters.Clear();
+					}
+				}
+
+				Assert.AreEqual("nil 1000.5 2000 3000 ", Describe(generated, "o:GetPosition()"));
+
+				// A host that runs the member itself, without a context, gets a tuple.
+				var member = (OverloadedMethodMemberDescriptor)((DispatchingUserDataDescriptor)MoonSharp.Generated.GeneratedUserData.CreateDescriptor(typeof(GeneratedHost))).FindMember("GetPosition");
+				Assert.AreEqual(4, member.GetCallbackFunction(generated, host).Invoke(generated.CreateDynamicExecutionContext(), new DynValue[0]).Tuple.Length);
+			}
+		}
+
+		static string Describe(Script script, string call)
+		{
+			DynValue v;
+
+			try
+			{
+				v = script.DoString("return " + call);
+			}
+			catch (ScriptRuntimeException ex)
+			{
+				return ex.Message;
+			}
+
+			string text = "";
+
+			foreach (DynValue item in v.Type == DataType.Tuple ? v.Tuple : new[] { v })
+				text += (item.Type == DataType.Table ? "table" : item.ToPrintString()) + " ";
+
+			return text;
+		}
+
+		[Test]
+		public void Callback_ReturnsSeveralResults()
+		{
+			Script script = new Script();
+			script.Globals["two"] = DynValue.NewCallback((c, a) => c.Return("a", 2));
+			script.Globals["three"] = DynValue.NewCallback((c, a) => c.Return(1.5, true, (string)null));
+			script.Globals["four"] = DynValue.NewCallback((c, a) => c.Return(1, 2f, 3L, 4u));
+			script.Globals["five"] = DynValue.NewCallback((c, a) => c.Return(1, a.Count, script.Globals, DynValue.Nil, "e"));
+			script.Globals["void"] = DynValue.NewCallback((c, a) => c.Return(1, DynValue.Void));
+
+			Assert.AreEqual("a 2 ", Describe(script, "two()"));
+			Assert.AreEqual("1.5 true nil ", Describe(script, "three()"));
+			Assert.AreEqual("1 2 3 4 ", Describe(script, "four()"));
+			Assert.AreEqual("1 3 table nil e ", Describe(script, "five(7, 8, 9)"));
+			Assert.AreEqual(script.Globals.Get("void").Callback.Invoke(script.CreateDynamicExecutionContext(), new DynValue[0]).Tuple.Length, 2);
+			Assert.AreEqual("true a 2 ", Describe(script, "pcall(two)"));
+			Assert.AreEqual("a", script.Call(script.Globals.Get("two")).Tuple[0].String);
 		}
 
 		[Test]

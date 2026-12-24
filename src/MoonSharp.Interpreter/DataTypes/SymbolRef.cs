@@ -14,6 +14,8 @@ namespace MoonSharp.Interpreter
 		internal SymbolRefType i_Type;
 		internal SymbolRef i_Env;
 		internal int i_Index;
+		// Where ByteCode.Symbols has it, when it does.
+		internal int i_CodeIndex;
 		internal string i_Name;
 
 		/// <summary>

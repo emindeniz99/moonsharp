@@ -23,6 +23,7 @@ class WorkerBehaviourTest {
     @Test
     void reloadingAModuleReplacesItsFunctions() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            w.create("c", ContextOptions.DEFAULT);
             assertTrue(w.load("c", "rules", "return { limit = function() return 5 end }").ok());
             assertEquals(5, w.invoke("c", "rules", "limit").valueOrThrow().asInt());
 
@@ -31,11 +32,41 @@ class WorkerBehaviourTest {
         }
     }
 
+    // A call that names a context nobody created, or one that was disposed, is refused: it would run in a new
+    // context without the limits that the caller gave the one it meant. Without a name it is the default context.
+    @Test
+    void aNamedContextMustHaveBeenCreated() {
+        try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            w.create("gone", ContextOptions.DEFAULT.withInstructionLimit(100_000));
+            assertEquals("interrupted", w.run("gone", "t", "while true do end", null).error().kind());
+            assertTrue(w.dispose("gone"));
+            assertFalse(w.dispose("gone"));
+            for (HostResult r : List.of(w.invoke("gone", "m", "f"), w.run("gone", "t", "for i = 1, 1e6 do end return 1", null),
+                w.load("gone", "m", "return {}"), w.validate("gone", "t", "return 1"), w.run("never made", "t", "return 1", null))) {
+                assertEquals("host", r.error().kind());
+                assertTrue(r.error().message().contains("does not exist"), r.error().message());
+            }
+            assertTrue(w.invoke("gone", "m", "f").error().message().contains("script context 'gone'"));
+            assertFalse(w.unload("gone", "m"));
+
+            assertEquals(3, w.run(null, "t", "x = 3 return x", null).valueOrThrow().asInt());
+            assertEquals(3, w.run(null, "t", "return x", null).valueOrThrow().asInt());
+            assertEquals("host", w.run("default", "t", "return x", null).error().kind());
+            w.create(null, ContextOptions.DEFAULT.withInstructionLimit(100_000));
+            assertEquals("interrupted", w.run(null, "t", "while true do end", null).error().kind());
+            assertTrue(w.dispose(null));
+            assertFalse(w.dispose(null));
+            assertTrue(w.run(null, "t", "return x", null).valueOrThrow().isNull());
+        }
+    }
+
     // Contexts are independent Lua states: globals set in one are invisible in another.
     @Test
     void contextsDoNotShareGlobals() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            w.create("a", ContextOptions.DEFAULT);
             w.load("a", "m", "counter = 41; return { get = function() return counter end }");
+            w.create("b", ContextOptions.DEFAULT);
             w.load("b", "m", "return { get = function() return counter end }");
             assertEquals(41, w.invoke("a", "m", "get").valueOrThrow().asInt());
             assertTrue(w.invoke("b", "m", "get").valueOrThrow().isNull());
@@ -46,6 +77,7 @@ class WorkerBehaviourTest {
     @Test
     void moduleAndFunctionNamesStaySeparate() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            w.create("c", ContextOptions.DEFAULT);
             w.load("c", "a\nb", "return { c = function() return 'first' end }");
             w.load("c", "a", "return { ['b\\nc'] = function() return 'second' end }");
             assertEquals("first", w.invoke("c", "a\nb", "c").valueOrThrow().asText());
@@ -74,6 +106,7 @@ class WorkerBehaviourTest {
     @Test
     void theStackOfAnEndlessRecursionIsCut() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            w.create("c", ContextOptions.DEFAULT);
             HostResult r = w.run("c", "t", "local function f(n) return 1 + f(n) end\nlocal function g() return 1 + f(1) end\nreturn g()", null);
             assertTrue(r.error().message().endsWith("stack overflow"), r.error().message());
             List<String> stack = r.error().stack();
@@ -88,6 +121,7 @@ class WorkerBehaviourTest {
     @Test
     void bigIntegerBeyond2pow53IsRejectedNotRounded() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            w.create("c", ContextOptions.DEFAULT);
             w.load("c", "m", "return { echo = function(x) return x end }");
             assertEquals(new BigInteger("9007199254740992"),
                 w.invoke("c", "m", "echo", new BigInteger("9007199254740992")).valueOrThrow().bigIntegerValue());
@@ -150,6 +184,7 @@ class WorkerBehaviourTest {
         assertTrue(w.validate("luau", "l", source).ok());
         assertEquals("3", w.run("luau", "l", source, null).valueOrThrow().asText());
         assertEquals("syntax", w.validate("l", source).error().kind());
+        w.create("plain", ContextOptions.DEFAULT);
         assertEquals("syntax", w.run("plain", "l", source, null).error().kind());
         }
     }
@@ -158,6 +193,7 @@ class WorkerBehaviourTest {
     @Test
     void createReplacesTheContextWithTheChosenModules() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            w.create("c", ContextOptions.DEFAULT);
             w.load("c", "m", "return { f = function() return 1 end }");
             w.create("c", true);
             assertEquals("host", w.invoke("c", "m", "f").error().kind());
@@ -170,6 +206,7 @@ class WorkerBehaviourTest {
     @Test
     void scriptErrorsDoNotKillTheWorker() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            w.create("c", ContextOptions.DEFAULT);
             w.load("c", "m", "return { fail = function() error('nope') end, ok = function() return true end }");
             for (int i = 0; i < 100; i++)
                 assertEquals("runtime", w.invoke("c", "m", "fail").error().kind());
@@ -234,6 +271,7 @@ class WorkerBehaviourTest {
     @Test
     void mapsAndListsConvertToLuaTables() {
         try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            w.create("c", ContextOptions.DEFAULT);
             w.load("c", "m", "return { count = function(t) return #t.items + t.extra end }");
             assertEquals(5, w.invoke("c", "m", "count", Map.of("items", List.of(1, 2, 3), "extra", 2)).valueOrThrow().asInt());
         }

@@ -45,6 +45,11 @@
         <AllowedOutputExtensionsInPackageBuildOutputFolder>$(AllowedOutputExtensionsInPackageBuildOutputFolder);.pdb</AllowedOutputExtensionsInPackageBuildOutputFolder>
     </PropertyGroup>
 
+    <!-- The released archives of the program are its publish folder. -->
+    <ItemGroup>
+      <Content Include="..\..\LICENSE;..\..\THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+
     <ItemGroup>
       <ProjectReference Include="..\MoonSharp.Hardwire\MoonSharp.Hardwire.csproj" />
       <ProjectReference Include="..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />

@@ -3401,8 +3401,6 @@ before. The playground of the browser host sets 64 MB. Signatures that changed:
 - Java: the record `ContextOptions` has a fourth component, `memoryLimit`. Code that calls its constructor must pass
   it; `ContextOptions.DEFAULT.with...` keeps working.
 - Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.
-**Affected:** hosts that register extension methods or add overloads after scripts have run.
-
 ## Overloads: `double` beats `decimal`
 
 **Before:** a number weighed the same for a `decimal` parameter as for `double`, and the overload that sorts first won,

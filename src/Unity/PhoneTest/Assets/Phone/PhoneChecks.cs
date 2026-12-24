@@ -224,7 +224,7 @@ namespace MoonSharp.PhoneTest
 
 			// No factory: IL2CPP may have no code for this one. Then add says so.
 			string other = Lua(s, "(function() local o, n = Reflected.__new(), 0 local ok, e = pcall(function() o.Unlisted.add(function(m, x) n = x end) end)"
-				+ " o:Score(3) return ok and 'raised ' .. n or e end)()");
+				+ " o:Score(3) return ok and string.format('raised %d', n) or e end)()");
 			True(other == "raised 3" || other.Contains("PhoneReflected.Unlisted: ") && other.Contains("MoonSharpUserDataTypes"), "an event without a factory: " + other);
 			other = Lua(s, "select(2, pcall(function() Reflected.__new().Impossible.add(function() end) end))");
 			True(other.Contains("PhoneReflected.Impossible: "), "an event with a reference: " + other);

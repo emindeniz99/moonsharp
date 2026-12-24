@@ -866,6 +866,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (ex.DispatchInfo == null)
 				ex.DispatchInfo = ExceptionDispatchInfo.Capture(ex);
 
+			m_Debug.LibraryWork += 1000; // an exception again, see FillDebugData
 			ex.DispatchInfo.Throw();
 			return default(LuaValue);
 		}

@@ -583,5 +583,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(s.DoString("return s:match('%b()')").IsNil());
 			Assert.Greater(calls, 500);
 		}
+
+		// An error takes longer to leave many levels of C# calls than ten thousand instructions take to run.
+		[Test]
+		public void Interrupt_ErrorsThatLeaveManyLevelsAreWork()
+		{
+			foreach (string code in new[] {
+				"load('return ' .. ('('):rep(300))",
+				"load(('do '):rep(300))",
+				"load('x x')",
+				"pcall(dynamic.eval, ('('):rep(300))",
+				"local function f() return (('x'):gsub('x', f)) end pcall(f)",
+				"local function f() return coroutine.wrap(f)() end pcall(f)",
+			})
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				int calls = 0;
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString("for i = 1, 40 do " + code + " end");
+				// one instruction of each turn counts for the time of the error
+				Assert.GreaterOrEqual(calls, code.Contains("x x") ? 4 : 35, code);
+			}
+		}
 	}
 }

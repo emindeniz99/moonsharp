@@ -8,14 +8,15 @@ measure on IL2CPP" ("Checked without Unity"):
 | `unity-compile.sh` | Compiles the Unity test bed (`src/Unity/UnityTestBed`) as Unity does: Unity's own Roslyn (`DotNetSdkRoslyn/csc.dll`), C# 9, `netstandard` 2.1 with Unity's shims, Unity's engine assemblies, editor or player defines, the source generator as an analyzer. Output: `MoonSharp.Interpreter.dll`, `MoonSharp.Interpreter.Tests.dll`, `Assembly-CSharp.dll` (and `Assembly-CSharp-Editor.dll` in editor mode) |
 | `unity-link.sh` | Strips the package with Unity's own linker (`il2cpp/build/deploy/UnityLinker`) at one stripping level and says whether the members that only reflection reaches are left |
 | `unity-il2cpp.sh`, `il2cpp/` | Builds a console program from the package with Unity's own linker, il2cpp and libil2cpp, and runs it: the test suite, or a `main.cs` of yours. `il2cpp/EngineStub.cs` stands in for the four engine types the package uses |
+| `il2cpp/build.py`, `il2cpp/Baselib.cpp` | With `ARCH=x64` or `ARCH=arm64`, `unity-il2cpp.sh` compiles il2cpp's C++ with these instead of Unity's build driver |
 | `stack.sh`, `il2cpp/Stack.cs` | The native stack that nested calls into C# take, on a program that `unity-il2cpp.sh DATA OUT il2cpp/Stack.cs gsub 90` built (`OUT/build/app`) |
 | `mono/` | `bench.exe`: the `workloads-tsv` runner of `src/DevTools/Benchmarks` (the same three files the test bed compiles) as a net48 executable, to run on Unity's Mono |
 | `rounds.sh` | Interleaved rounds of `workloads-tsv` on .NET and Unity's Mono for two builds plus an A/A copy; `src/Unity/UnityTestBed/bench-summary.sh` summarizes the files |
 | `registry-manifest.sh` | Prints a `unityci/editor` image manifest from Docker Hub, to find the layers when no Docker daemon is available |
 
 This does not replace the Unity workflow: it shows the code compiles with each editor's compiler and
-references, what stripping removes, and that the code runs on Unity's Mono and IL2CPP on Linux x64. It says nothing
-about the engine, players, phones or the editor.
+references, what stripping removes, and that the code runs on Unity's Mono on Linux x64 and on IL2CPP on Linux x64 and ARM64. It says
+nothing about the engine, players, phones or the editor.
 The project is standalone: no solution, test runner or Dockerfile builds it.
 
 ## Inputs
@@ -51,6 +52,27 @@ The project is standalone: no solution, test runner or Dockerfile builds it.
 - Unity's Mono for `bench.exe`: `unity-mono-linux-2026-02-24.3.tar.gz` from
   <https://github.com/Benjamin-Dobell/unity-mono>, the archive the `Dockerfile` pins, checked against the
   SHA-256 there and unpacked into a private prefix.
+
+## IL2CPP for ARM64
+
+Phones are ARM64. The editor image for Linux has il2cpp and libil2cpp for every platform, but no compiler for ARM64
+Linux and no baselib for it: `Baselib.cpp` has the eleven functions that libil2cpp links to. The rest comes from Ubuntu
+24.04, unpacked into a folder of its own:
+
+```sh
+mkdir -p /tmp/arm64/root && cd /tmp/arm64
+apt-get download libc6-arm64-cross libc6-dev-arm64-cross linux-libc-dev-arm64-cross libgcc-13-dev-arm64-cross \
+  libstdc++-13-dev-arm64-cross libstdc++6-arm64-cross libgcc-s1-arm64-cross qemu-user
+for f in *.deb; do dpkg -x "$f" root; done
+```
+
+```sh
+export ARCH=arm64 CROSS_ROOT=/tmp/arm64/root RUN="/tmp/arm64/root/usr/bin/qemu-aarch64 -L /tmp/arm64/root/usr/aarch64-linux-gnu"
+src/DevTools/Research/UnityLocal/unity-il2cpp.sh <Editor/Data> /tmp/il2cpp-arm64
+```
+
+qemu shows what ARM64 code computes and how much stack it takes. It says nothing about speed.
+Everything that is built this way contains Unity's libil2cpp: keep it on your machine.
 
 ## Build and run
 

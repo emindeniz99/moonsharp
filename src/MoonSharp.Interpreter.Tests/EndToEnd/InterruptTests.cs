@@ -142,7 +142,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string[] chunks =
 			{
 				"s:upper()", "s:lower()", "s:reverse()", "s:sub(2)", "s:rep(1)", "s:byte(1, 2)", "local x = s .. 'x'", "local x = u[s]", "u[s] = 1",
-				"tonumber(n)", "local x = n + 1", "local x = -n", "string.format('%s', s)", "string.format('%q', s)", "s:match('^%a*')", "s:find('x', 1, true)",
+				"tonumber(n)", "local x = n + 1", "local x = -n", "for i = 1, n do break end", "for i = n, 1, -1 do break end", "string.format('%s', s)", "string.format('%q', s)", "s:match('^%a*')", "s:find('x', 1, true)",
 				"b:match('%b()')", "b:find(('a?'):rep(50000))", "('a'):rep(100):gsub('a', p)", "table.insert(t, 1, 1)", "table.remove(t, 1)", "table.unpack(t, 1, 50000)",
 				"select(1, table.unpack(t, 1, 50000))", "local x = { table.unpack(t, 1, 50000) }", "json.serialize(t)", "json.parse(j)", "load(l)", "load('return [' .. b)",
 				"local u, k = u, s local x = u[k]", "local u, k = u, s if u[k] then end", "local u, k = u, s u[k] = 1", "load(os.date)", "load(os.time)", "dynamic.eval(d)", "collectgarbage()", "pcall(function() error(s) end)",
@@ -275,6 +275,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"for i = 1, 100 do table.sort({ a, b, a, b }) end",
 				"for i = 1, 1000 do local x = next(t) end",
 				"for i = 1, 1000 do for k in pairs(t) do break end end",
+				"for i = 1, 1000 do for k, v, w in pairs(t) do break end end",
+				"for i = 1, 1000 do for k in next, t do break end end",
 			})
 			{
 				Script s = new Script();
@@ -344,6 +346,54 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			var clock = System.Diagnostics.Stopwatch.StartNew();
 			new Script().LoadString(code.ToString());
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
+
+		// A host that sets a limit compares the count: a stale one lets a script that alternates library calls and
+		// loops run past it.
+		[Test]
+		public void Interrupt_ALibraryCallReportsTheInstructionsRunSoFar()
+		{
+			Script s = new Script();
+			var seen = new List<long>();
+			s.Options.InterruptHandler = n => { seen.Add(n); return false; };
+			s.Globals["s"] = new string('a', 1000000);
+			s.DoString("local x for i = 1, 3000 do x = i end x = s:upper() for i = 1, 3000 do x = i end x = s:upper()");
+
+			for (int i = 1; i < seen.Count; i++)
+				Assert.IsTrue(seen[i] >= seen[i - 1], "the count goes back");
+
+			Assert.Greater(seen[0], 3000);
+			Assert.Greater(seen[seen.Count - 1], seen[0] + 3000);
+		}
+
+		// A call copies its arguments and a return its results: 50,000 values are no single step.
+		[Test]
+		public void Interrupt_CountsTheValuesACallPassesAndGetsBack()
+		{
+			foreach (string call in new[] { "none(...)", "pcall(none, ...)", "none(back())", "pcall(back)", "coroutine.wrap(none)(...)" })
+			{
+				Script s = new Script();
+				bool armed = false;
+				var values = new DynValue[50000];
+
+				for (int i = 0; i < values.Length; i++)
+					values[i] = DynValue.NewNumber(i);
+
+				DynValue tuple = DynValue.NewTuple(values);
+				s.Options.InterruptHandler = n => armed;
+				s.Globals["arm"] = (System.Action)(() => armed = true);
+				s.Globals["ready"] = DynValue.NewCallback((ctx, args) => tuple);
+				DynValue run = s.DoString(@"
+					local function none() end
+					local function back() return ready() end
+					return function(...)
+						arm()
+						while true do " + call + @" end
+					end");
+
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), call);
+				Assert.Less(ex.Instructions, 5000, call);
+			}
 		}
 	}
 }

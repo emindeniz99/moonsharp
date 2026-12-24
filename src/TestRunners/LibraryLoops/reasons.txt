@@ -32,6 +32,7 @@ JsonTableConverter.cs ParseJsonObject: while (L.Current.Type != TokenType.Brk_Cl
 Library55.cs Install: foreach (string gone in new string[] { "bit32", "unpack", "loadstring" }) | a fixed list in the source
 LibraryResults.cs Results: for (int i = 0; i < count; i++) | values that the VM has counted as arguments or results
 LibraryResults.cs Results: new DynValue[count] | values that the VM has counted as arguments or results
+LuaFormatter.cs Address: foreach (char c in text) | one pass over an argument of its own, which the VM has counted by its length
 LuaFormatter.cs AppendFloat: for (int zeros = decimals - count; zeros > 0; zeros--) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendFloat: while (from < count - decimals) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendFloat: while (from < count) | at most the 99 digits of a width or a precision, or the digits of one number

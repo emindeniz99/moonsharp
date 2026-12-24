@@ -8,6 +8,23 @@ Each row of the first table was run on Lua 5.2.4 and on this interpreter on 2026
 [research/lua52-conformance.md](research/lua52-conformance.md) and
 [research/2026-12-23-lua52-random-programs.md](research/2026-12-23-lua52-random-programs.md).
 
+## Strings are text in UTF-16, for good
+
+A string is a .NET `string`: text in UTF-16 units, not bytes. **This will not change in any version**, because every length and index that a
+script saves depends on it. `#` counts units: `#"é"` is 1 and `#"😀"` is 2, where Lua with a file in UTF-8 gives 2 and 4. `string.sub`,
+`string.reverse` and patterns work on units too, so they can cut an emoji in half. `("é"):upper()` is `É` in a Lua 5.2 script and stays `é` in
+Lua 5.5, which changes only ASCII letters, as Lua does. `utf8` (Lua 5.5) counts characters: `utf8.len("😀")` is 1, `utf8.codepoint("😀")` is
+128512, and its positions are units, the same as those of `string.sub`. `string.byte` is for the units up to 255; above that it gives 63, the `?`.
+
+```lua
+print(#"é", #"😀", utf8.len("é"), utf8.len("😀"))            --> 1 2 1 1
+print(("é"):upper(), ("hello"):upper())                      --> é HELLO
+print(utf8.codepoint("😀"), (utf8.offset("a😀b", 3)))        --> 128512 4
+print(("é"):byte(), ("😀"):byte(), ("a😀b"):sub(1, 1))       --> 233 63 a
+```
+
+Bytes from a file or the network are not text until C# decodes them (`Encoding.UTF8.GetString`).
+
 ## Same script, another result, no error
 
 | Script | Lua 5.2 | Here |
@@ -23,6 +40,7 @@ Each row of the first table was run on Lua 5.2.4 and on this interpreter on 2026
 | `pairs(t)` | any order | the order in which the keys were added. The tests of middleclass, ftcsv, xml2lua, dkjson and luaunit print or compare in Lua's order |
 | In a `pairs` loop: `t[k] = nil` for the current key, then a value for a key that the loop cleared before | goes on (the manual calls a store into a cleared key undefined) | error "invalid key to 'next'": that store forgets every cleared key, the current one too. Clearing alone, and a new value for a key that still has one, are fine |
 | `loadstring == load` | `true` | `false` |
+| `select(2, pcall(assert, nil, "a\0b"))` | `a`: the message of `assert` ends at its first zero (Lua 5.3 and later keep it whole) | `a\0b`, the message as it was given |
 | `_VERSION` | `Lua 5.2` | `MoonSharp 3.0.0.0` in a Lua 5.2 script; `Lua 5.5` in a Lua 5.5 script. A library that asks `_VERSION < "Lua 5.3"` takes the wrong branch in a Lua 5.2 script: one test of luassert |
 | `for k in pairs(io)`, `rawget(io, "stdout")` | `stdin`, `stdout` and `stderr` are fields | they come through `__index`, so that a host can change the stream: `io.stdout` works, `pairs` does not list it. serpent finds the name of `io.stdin` by searching `io` and cannot write it |
 | `io.popen` | starts a program | not there. 18 tests of argparse start the script with it |
@@ -81,7 +99,8 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `pairs(nil)` | `pairs` returns and `next` fails | "table expected" at the call |
 | `table.concat("x")`, `table.unpack(1)`, `table.move` and the others of `table` on a value that is no table | a string has an `__index` and is read; a number fails later | "table expected" at the call |
 | `os.time`, `os.date` with a year before 1 or after 9999 | works | an error, "time result cannot be represented in this installation" (`os.date`: "date result ..."): the limit of .NET's `DateTime` |
-| `string.format("%p", "text")` | the address of the string | a number made from its characters, the same for equal strings |
+| `string.format("%p", "text")` | the address of the string | a number made from its characters, the same for equal strings and in every run |
+| `tostring({})`, `%p` of a table, a function, a coroutine or a C# object | an address | a number that the script counts: 1 for the first object that it shows. Two equal runs print the same |
 | `math.log(3, 2)`, the last digit | as the C library's `log2` gives it | can differ by one in the last place; powers of two are exact |
 | `global _ENV` | accepted; an error at the next global name | "_ENV is global when accessing variable '_ENV'" at the declaration |
 | `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are. The one gap of `<close>`: a closer that has to wait (a coroutine-driven scheduler) cannot |

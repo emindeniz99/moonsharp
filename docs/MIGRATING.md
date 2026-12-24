@@ -12,7 +12,7 @@ made, so a later entry can change what an earlier one says.
 A script sorts the entries by the words in their headings. If you do not find one here, search the page.
 
 <!-- index: python3 tools/check-docs.py --index -->
-<details><summary><b>Unity, IL2CPP and other platforms</b> (26)</summary>
+<details><summary><b>Unity, IL2CPP and other platforms</b> (27)</summary>
 
 - [The Unity package requires Unity 2021.3](#the-unity-package-requires-unity-20213)
 - [NativeAOT counts as an AOT platform](#nativeaot-counts-as-an-aot-platform)
@@ -39,6 +39,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [What of the public API of MoonSharp 2.0.0 is gone or different](#what-of-the-public-api-of-moonsharp-200-is-gone-or-different)
 - [The public API before the first release: members that go](#the-public-api-before-the-first-release-members-that-go)
 - [Scripts do not see what Unity's classes call by name](#scripts-do-not-see-what-unitys-classes-call-by-name)
+- [`new Script()` has no files and no system functions, on .NET as in Unity](#new-script-has-no-files-and-no-system-functions-on-net-as-in-unity)
 - [What the original changed between 2.0.0 and the base of this fork](#what-the-original-changed-between-200-and-the-base-of-this-fork)
 
 </details>
@@ -85,7 +86,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (33)</summary>
+<details><summary><b>Limits, memory and threads</b> (34)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -120,6 +121,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The memory limit counts all strings from C# and what a chunk keeps](#the-memory-limit-counts-all-strings-from-c-and-what-a-chunk-keeps)
 - [Failed loads, empty matches and long JSON strings count as work](#failed-loads-empty-matches-and-long-json-strings-count-as-work)
 - [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
+- [Library calls that worked for seconds now ask the limits](#library-calls-that-worked-for-seconds-now-ask-the-limits)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>
@@ -281,7 +283,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (41)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (42)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -322,6 +324,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Numbers with an exponent have a small e](#numbers-with-an-exponent-have-a-small-e)
 - [`string.byte` refuses a million results](#stringbyte-refuses-a-million-results)
 - [`tostring` writes an address with `0x`](#tostring-writes-an-address-with-0x)
+- [The number in `table: 0x0000001a` is counted by each script](#the-number-in-table-0x0000001a-is-counted-by-each-script)
 - [A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
@@ -350,7 +353,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (23)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (24)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -375,9 +378,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`pcall` of a library function names its library in a wrong argument](#pcall-of-a-library-function-names-its-library-in-a-wrong-argument)
 - [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
 - [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
+- [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (25)</summary>
+<details><summary><b>The language</b> (26)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -404,6 +408,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Luau's syntax can be turned on](#luaus-syntax-can-be-turned-on)
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
 - [A script can run Lua 5.5](#a-script-can-run-lua-55)
+- [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
 
 </details>
 <!-- end of the index -->
@@ -5459,6 +5464,52 @@ these modules; the command line `moonsharp` has them, as before.
 
 **Affected:** .NET hosts whose scripts use files or the system after a plain `new Script()`: one argument for each place. A DLL that was compiled
 against MoonSharp 2.0.0 and does so needs a new build.
+
+## Errors have fields for what tools read from the text
+
+**Before:** an error had `ChunkName` and `Line`; the columns, the kind, the variable and the calls were in texts only. An error whose value
+is not a string and an interrupt had no `ChunkName`. In the JSON of the hosts, "not enough memory" and a `dofile` or `dynamic.eval` of code
+that does not compile were of the kind `runtime`.
+
+**After:** `InterpreterException` has `Kind`, `Column`, `EndLine`, `EndColumn`, `VariableKind`, `VariableName` and `ScriptStack`
+([features.md](features.md#errors-as-data)), and the JSON of an error `column`, `endLine`, `endColumn`, `variable` and `frames`
+([hosting.md](hosting.md#the-contract-version-1)). They do not change after the first release; the texts may.
+
+- `ChunkName` and `Line` of an error with a table (or another value that is not a string) and of an interrupt say where the script was.
+- The JSON kind of "not enough memory" is `memory`, and of code that `dofile` or `dynamic.eval` cannot compile `syntax`. An exception from
+  host code names the chunk and the line of the call.
+- An error that passes through two scripts keeps the calls of the inner one. `StackTrace` of such an error could throw
+  `ArgumentOutOfRangeException`, or name a wrong chunk.
+- A copy (`new ScriptRuntimeException(scriptRuntimeException)`) has all fields of the original.
+- `StackTrace` counts only the frames that it can show in "... 64900 more", and names the main chunk of a dump "main chunk".
+- The exception ID that VS Code shows is `memory` for that kind; it was `runtime`.
+- Java: the record `HostError` has more components.
+
+**Affected:** hosts that ask the JSON for `runtime` to find a lack of memory, and those that took `ChunkName == null` as the sign of an error object.
+
+## `Script.VERSION` and `Script.LUA_VERSION` are fields, not constants
+
+**Before:** `const string`. The compiler copies a constant into the DLL that uses it, so a plugin showed the version that it was compiled
+against and not the one it runs with.
+
+**After:** `static readonly string` with the same names and values. A DLL compiled before still runs, and still has its old copy.
+
+**Affected:** source code that needs a constant there: an argument of an attribute, a `case`, another `const`, a default value of a parameter
+(`CS0182`, `CS0133` and the like). Write the text there, or a `static readonly` field. No use in this repository needed one.
+
+## The number in `table: 0x0000001a` is counted by each script
+
+**Before:** every table, function, coroutine and C# object took a number of the whole process when it was made. `tostring({})` depended on
+everything that had run before, in any script. `%p` of a string was another number in every process, and `%p` of a C# object the last word
+of its `ToString`.
+
+**After:** an object takes the next number of its script when it is first shown: `table: 0x00000001`. Two equal runs print the same, also in one
+process. `%p` of a string is made from its characters alone, and `%p` of a C# object is its number.
+`ReferenceID` in C# is that number, given when first read. An object that belongs to no script (`new Table(null)`, a C# function or object
+that C# asks about first) has a number of the process, and a script that shows it later gives it one of its own.
+
+**Affected:** hosts that use `ReferenceID` as a key for the objects of several scripts: two objects of two scripts can have the same number.
+Use the object as the key.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

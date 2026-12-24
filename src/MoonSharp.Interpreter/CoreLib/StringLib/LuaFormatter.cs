@@ -71,7 +71,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException) when (t_Builder == sb) // no __tostring has run: see ToLuaString
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 			finally
 			{
@@ -99,26 +99,26 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return Lua55.Library55.Float(ref v);
 		}
 
-		// %p: the address in the text of the value (or one made of a string's characters), or "(null)" for a value
+		// %p: the number in the text of the value (or one made of a string's characters), or "(null)" for a value
 		// without one.
-		static string Address(CallbackArguments args, int arg)
+		static string Address(ScriptExecutionContext executionContext, CallbackArguments args, int arg)
 		{
-			DynValue v = args[arg];
+			object o = args.GetLuaValue(arg).Object;
+			string text = o as string;
 
-			switch (v.Type)
+			if (text != null)
 			{
-				case DataType.String:
-					return "0x" + ((uint)v.String.GetHashCode()).ToString("x12", CultureInfo.InvariantCulture);
-				case DataType.Table:
-				case DataType.Function:
-				case DataType.ClrFunction:
-				case DataType.Thread:
-				case DataType.UserData:
-					string text = v.ToPrintStringPlain();
-					return text.Substring(text.LastIndexOf(' ') + 1);
-				default:
-					return "(null)";
+				// Not GetHashCode, which .NET makes another one in every process.
+				uint hash = 2166136261;
+
+				foreach (char c in text)
+					hash = unchecked((hash ^ c) * 16777619);
+
+				return "0x" + hash.ToString("x12", CultureInfo.InvariantCulture);
 			}
+
+			RefIdObject counted = o as RefIdObject;
+			return counted != null ? "0x" + counted.NumberIn(executionContext.GetScript()).ToString("x8", CultureInfo.InvariantCulture) : "(null)";
 		}
 
 		// Lua 5.3 and later: an integer, or a float or a numeral with the value of one.
@@ -424,7 +424,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						AppendFloat(sb, CheckFloat(executionContext, args, arg), ch, spec);
 						break;
 					case 'p' when lua55:
-						AppendStringArg(sb, Address(args, arg), spec);
+						AppendStringArg(sb, Address(executionContext, args, arg), spec);
 						break;
 					case 'q':
 						if (lua55 && args.GetLuaValue(arg).Type != DataType.String)

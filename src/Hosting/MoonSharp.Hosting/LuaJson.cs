@@ -346,7 +346,7 @@ namespace MoonSharp.Hosting
 		void CheckLength(StringBuilder sb)
 		{
 			if (sb.Length > MaxLength)
-				throw new ScriptRuntimeException("not enough memory");
+				throw ScriptRuntimeException.NotEnoughMemory();
 		}
 
 		// The keys and the array indexes (with a null key) that lead to the value being written, for errors. As

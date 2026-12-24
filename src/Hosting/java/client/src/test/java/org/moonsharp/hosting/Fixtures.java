@@ -79,6 +79,14 @@ final class Fixtures {
         if (expectError.has("chunk") && !expectError.get("chunk").asText().equals(r.error().chunk()))
             return "error chunk: expected " + expectError.get("chunk").asText() + ", got " + r.error().chunk();
 
+        // The records have the names of the JSON; "omitted" is 0 in a frame that is one.
+        JsonNode error = Json.MAPPER.valueToTree(r.error());
+        error.path("frames").forEach(f -> { if (f.path("omitted").asInt() == 0) ((com.fasterxml.jackson.databind.node.ObjectNode) f).remove("omitted"); });
+        for (String name : new String[] { "column", "endLine", "endColumn", "variable", "frames" }) {
+            String difference = expectError.has(name) ? diff(expectError.get(name), error.get(name), "error." + name) : null;
+            if (difference != null) return difference;
+        }
+
         return null;
     }
 

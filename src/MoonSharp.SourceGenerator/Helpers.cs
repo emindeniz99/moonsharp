@@ -71,14 +71,14 @@ namespace MoonSharp.SourceGenerator
 
 			bool nullable = t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
 
+			if (KnownSymbols.Is(t, m_Known.DynValue))
+				return UseArgument(prefix, "ToDynValue", n, DynValueArgumentHelper());
+
 			if (t.TypeKind == TypeKind.Class || t.TypeKind == TypeKind.Interface)
 				return UseArgument(prefix, "ToUserData<" + name + ">", n, UserDataArgumentHelper(false));
 
 			if (t.TypeKind == TypeKind.Struct && !nullable && t.SpecialType == SpecialType.None)
 				return UseArgument(prefix, "ToUserDataValue<" + name + ">", n, UserDataArgumentHelper(true));
-
-			if (KnownSymbols.Is(t, m_Known.DynValue))
-				return UseArgument(prefix, "ToDynValue", n, DynValueArgumentHelper());
 
 			// Dynamic, nullable, decimal, char, arrays, delegates: the general conversion. "dynamic" is no type to C#'s typeof.
 			NoConv(); // TypeOf is written with the first helper
@@ -236,7 +236,7 @@ namespace MoonSharp.SourceGenerator
 "		{\n" +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<" + type + ">.Value))\n" +
 "			{\n" +
-(integral != null ? "				long n;\n				if (args.TryGetIntegral(i, " + integral + ", name, out n)) return (" + type + ")n;\n" : "") +
+(integral != null ? "				long n;\n				if (args.MayHaveIntegers && args.TryGetIntegral(i, " + integral + ", name, out n)) return (" + type + ")n;\n" : "") +
 "				double d = args.NumberAt(i);\n" +
 body +
 "			}\n" +
@@ -266,7 +266,7 @@ body +
 "			if (NoConv(type, TypeOf<object>.Value))\n" +
 "			{\n" +
 "				long n;\n" +
-"				if (type == global::MoonSharp.Interpreter.DataType.Number) return args.TryGetInteger(i, out n) ? n : (object)args.NumberAt(i);\n" +
+"				if (type == global::MoonSharp.Interpreter.DataType.Number) return args.MayHaveIntegers && args.TryGetInteger(i, out n) ? n : (object)args.NumberAt(i);\n" +
 "				if (type == global::MoonSharp.Interpreter.DataType.String) return args.StringAt(i);\n" +
 "				if (type == global::MoonSharp.Interpreter.DataType.UserData && args.UserDataAt(i).Object != null) return args.UserDataAt(i).Object;\n" +
 "			}\n" +
@@ -415,7 +415,7 @@ first +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<" + type + ">.Value))\n" +
 "			{\n" +
 "				long n;\n" +
-"				if (args.TryGetIntegral(i, " + range + ", name, out n)) return unchecked((" + type + ")n);\n" +
+"				if (args.MayHaveIntegers && args.TryGetIntegral(i, " + range + ", name, out n)) return unchecked((" + type + ")n);\n" +
 "				double d = args.NumberAt(i);\n" +
 "				if (" + tests + ")\n" +
 "					return (" + type + ")" + convert + ";\n" +

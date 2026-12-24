@@ -20,14 +20,9 @@ namespace MoonSharp.Interpreter
 		bool m_LastIsTuple = false;
 		Flags m_Flags;
 
-		// One byte for them: another field would make every argument object eight bytes larger.
+		// One byte for them: another field would make every argument object eight bytes larger. They are only set, for a new object.
 		[System.Flags]
-		enum Flags : byte { None = 0, SkippedSelf = 1, ColonCall = 2, Lua55 = 4, IsValue = 8 }
-
-		void SetFlag(Flags flag, bool value)
-		{
-			m_Flags = value ? m_Flags | flag : m_Flags & ~flag;
-		}
+		enum Flags : byte { None = 0, SkippedSelf = 1, Lua55 = 2, IsValue = 4 }
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="CallbackArguments" /> class.
@@ -206,7 +201,7 @@ namespace MoonSharp.Interpreter
 		internal bool SkippedSelf
 		{
 			get { return (m_Flags & Flags.SkippedSelf) != 0; }
-			private set { SetFlag(Flags.SkippedSelf, value); }
+			private set { if (value) m_Flags |= Flags.SkippedSelf; }
 		}
 
 		/// <summary>
@@ -215,7 +210,7 @@ namespace MoonSharp.Interpreter
 		internal bool Lua55
 		{
 			get { return (m_Flags & Flags.Lua55) != 0; }
-			set { SetFlag(Flags.Lua55, value); }
+			set { if (value) m_Flags |= Flags.Lua55; }
 		}
 
 		/// <summary>
@@ -224,18 +219,14 @@ namespace MoonSharp.Interpreter
 		internal bool IsValue
 		{
 			get { return (m_Flags & Flags.IsValue) != 0; }
-			set { SetFlag(Flags.IsValue, value); }
+			set { if (value) m_Flags |= Flags.IsValue; }
 		}
 
 		/// <summary>
 		/// Whether the script wrote <c>obj:f(...)</c>, whatever <see cref="ScriptOptions.ColonOperatorClrCallbackBehaviour"/>
 		/// makes of it.
 		/// </summary>
-		internal bool ColonCall
-		{
-			get { return (m_Flags & Flags.ColonCall) != 0; }
-			set { SetFlag(Flags.ColonCall, value); }
-		}
+		internal bool ColonCall { get; set; }
 
 		/// <summary>
 		/// The argument number an error message gives: a colon call does not count the object before the colon
@@ -383,6 +374,17 @@ namespace MoonSharp.Interpreter
 			LuaValue copy = ValueAt(index);
 			value = copy.Integer;
 			return copy.Type == LuaValue.IntegerType;
+		}
+
+		/// <summary>
+		/// For the code of the source generator: whether an argument can be an integer. On the stack of a Lua 5.2 script
+		/// there are none.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public bool MayHaveIntegers
+		{
+			[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+			get { return m_Args != null || (m_Flags & Flags.Lua55) != 0; }
 		}
 
 		/// <summary>

@@ -203,7 +203,11 @@ namespace MoonSharp.Interpreter
 		internal bool NeedsEntering
 		{
 			[MethodImpl(MethodImplOptions.AggressiveInlining)]
-			get { return ((1 << m_TypeCode) & (1 << (int)Execution.VM.LuaValue.IntegerType | 1 << (int)DataType.Tuple | 1 << (int)DataType.Table)) != 0; }
+			get
+			{
+				return ((1 << m_TypeCode) & (1 << (int)Execution.VM.LuaValue.IntegerType | 1 << (int)DataType.Tuple | 1 << (int)DataType.Table)) != 0
+					&& (m_TypeCode != (byte)DataType.Table || ((Table)m_Object).OwnerScript == null);
+			}
 		}
 
 		private static void EnterScript(ref Execution.VM.LuaValue v, Script script)

@@ -42,6 +42,12 @@ static class Program
 	static void Main(string[] args)
 	{
 		string mode = args[2], filter = args[3];
+		// LUA_VERSION=5.2 or 5.5 instead of the default of the build, if it has ScriptOptions.LanguageVersion.
+		var version = typeof(ScriptOptions).GetProperty("LanguageVersion");
+		string lua = Environment.GetEnvironmentVariable("LUA_VERSION");
+
+		if (lua != null && version != null)
+			version.SetValue(Script.DefaultOptions, Enum.ToObject(version.PropertyType, int.Parse(lua.Replace(".", ""))), null);
 
 		if (mode == "Generated")
 			MoonSharp.Generated.GeneratedUserData.RegisterAll();

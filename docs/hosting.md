@@ -68,15 +68,15 @@ Every call takes and returns JSON text. A result is an envelope:
 
 | Operation | Meaning |
 |---|---|
-| `validate(chunk, source)` | Compile only. Use before publishing a script. |
+| `validate(context, chunk, source)` | Compile only, with the syntax of the context. Use before publishing a script. |
 | `load(moduleId, source)` | Run a module and keep its return value. `require(moduleId)` returns it too. Loading the same id again replaces the module and drops cached functions. |
 | `invoke(moduleId, function, argsJson)` | Call a function of a loaded module. The compiled function is cached. |
 | `run(chunk, source, inputJson)` | Compile and run once. If the chunk returns a function, call it with the input. |
 | `unload(moduleId)`, `dispose(context)` | Free a module or a whole context. |
-| `create(context, options)` | Create a context, replacing one of that name. Contexts are also created on first use, without limits; `create` is for options. With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); `instructionLimit` and `timeLimitMs` limit each call (see "Limits"). |
+| `create(context, options)` | Create a context, replacing one of that name. Contexts are also created on first use, without limits; `create` is for options. With `int64` the context has the `int64` and `uint64` modules ([int64.md](int64.md)); with `luau` its scripts can use Luau's syntax ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)); `instructionLimit` and `timeLimitMs` limit each call, `memoryLimit` limits what the scripts hold (see "Limits"). |
 
 A context is one `Script` (one Lua state). Globals and modules are per context.
-Every transport creates it through `ScriptHost.Create(int64)`, with
+Every transport creates it through `ScriptHost.Create(int64, luau)`, with
 `ScriptHost.PortableModules` and, when asked, `CoreModules.Int64`. Returning an
 int64 value to the host is an `output` error for now; return
 `tostring(x)` or `json.serialize` it.
@@ -85,8 +85,9 @@ Java pool gives each worker process its own contexts.
 
 ### Limits
 
-A context can stop a call that runs too long. Both limits are off (0) unless
-`create` sets them, and each applies to every call on its own:
+A context can stop a call that runs too long, and [limit its memory](#memory).
+All limits are off (0) unless `create` sets them. The first two apply to every
+call on its own:
 
 | Option | Stops a call after | Same on every host |
 |---|---|---|
@@ -119,9 +120,7 @@ the interpreter alone). An operation that goes over a string once, such as
 instruction limit alone does not stop such a call. The time limit also stops the
 conversion of a result to JSON. It does not stop the compiler while it reads the
 source that `load`, `run` or `validate` brings, whose time grows with the length
-of the source. Memory is not limited. A function that builds one long text, such
-as `string.rep`, raises "not enough memory" when there is none, which `pcall`
-catches; other allocations that fail end the call with a `host` error.
+of the source.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
@@ -137,6 +136,47 @@ The stack guard needs no option: recursion that passes through C# code (a
 calls Lua) fails with a `runtime` error "C stack overflow" after 200 nested
 calls, or earlier when the thread's stack runs low, and `pcall` catches it as
 in Lua 5.2. The `limits` suite in the corpus checks both on every host.
+
+#### Memory
+
+`memoryLimit` is the number of bytes that the values of the context may take
+(`Script.MemoryLimit`; [Memory limit](#memory-limit) says what counts, what it
+misses and what it costs). A script that needs more gets a `runtime` error:
+
+```json
+{ "ok": false, "error": { "kind": "runtime", "message": "rules:(3,15-27): not enough memory",
+                          "chunk": "rules", "line": 3, "stack": ["fill (local) rules:(3,15-27)"] }, "output": "" }
+```
+
+Unlike `interrupted`, `pcall` catches it, as in Lua, so set a time or
+instruction limit too.
+
+The texts that the host makes are not values of the script, so they have limits
+of their own:
+
+- What one call prints and the JSON of its result may take as many bytes each,
+  at two bytes per character of JSON, and raise the same error.
+- The error of a call (message, chunk and stack) is cut there. A script chooses
+  how long its function names are, and a stack can have 40,000 of them.
+- The arguments become values of the script, which count when it is measured
+  next, not while the host reads them. Their JSON text and the sources of the
+  modules that the host keeps never count.
+- Each text exists several times on its way out (as the reply, as UTF-8). In
+  probes with `memoryLimit` at 64 MB, the worker process peaked at up to 470 MB.
+  So cap the process as well: a container limit for a worker,
+  `DOTNET_GCHeapHardLimit` for a worker or in process.
+
+The limit is for the context, not for a call: globals, loaded modules and
+compiled chunks count until they are gone. `run`, `validate` and a new `load`
+of a module compile a chunk each time, and a context keeps every chunk, so a
+context that serves many of these calls reaches the limit some day. `load` once
+and `invoke`, or create the context again when the error appears.
+`MoonSharpPool` does not do that by itself: a script that fills a global makes
+the later calls on that worker fail until the pool is made again.
+
+Without a limit, a function that builds one long text, such as `string.rep`,
+raises the same error when the runtime has no memory for it. Other allocations
+that fail end the call with a `host` error.
 
 ### Value mapping
 
@@ -188,7 +228,7 @@ reply per line on stdout, in order:
 
 `args` may also be sent as text in `argsJson`, and `input` (for `run`) as
 `inputJson`.
-`{"id":3,"op":"create","context":"c2","int64":true,"instructionLimit":1000000,"timeLimitMs":100}`
+`{"id":3,"op":"create","context":"c2","int64":true,"luau":true,"instructionLimit":1000000,"timeLimitMs":100,"memoryLimit":67108864}`
 creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,
 and replaces a worker that dies.
@@ -503,7 +543,9 @@ option on Linux x64, no longer an experiment, under these conditions:
    for NativeAOT), set before the JVM starts. Without a cap, a script that
    allocates without bound grows the JVM process until the OS ends it; with
    one, it gets a `host` error and the JVM lives on. The cap covers every
-   context in the process.
+   context in the process. A `memoryLimit` for each context stops the script
+   that used the memory before the others notice, but it does not count
+   everything, so keep the cap.
 3. Use a time limit for library-heavy scripts: an instruction limit does not
    count the steps inside one library call (one `gsub` over 20 million
    characters ran 2.6–3.4 s above, before library loops checked the time
@@ -540,6 +582,128 @@ equivalent: creating the `io` module opens stdin, which throws
 `PlatformNotSupportedException` on WebAssembly. One module set everywhere keeps
 a script from passing on the server and failing in the browser. A .NET host can
 still pass `CoreModules.Preset_Complete` to the `ScriptHost` constructor.
+
+## Read-only libraries
+
+[safe-scripts.md](safe-scripts.md) has the settings for scripts that you do not
+trust, and which attack each one stops.
+
+A script can replace `string.format` for every script that runs after it in the
+same `Script`. A .NET or Unity host prevents that with one call:
+
+```csharp
+var script = new Script(CoreModules.Preset_SoftSandbox);
+script.Globals["game"] = gameApi;      // a Table with the host's functions
+script.MakeLibrariesReadOnly();        // after the host has set up its globals
+
+script.DoString("string.format = nil");  // error: attempt to modify a read-only table
+```
+
+`MakeLibrariesReadOnly` sets `Table.ReadOnly` on every table that a global
+holds (`string`, `math`, `game` above), on their metatables and on the
+metatable of strings, so `getmetatable("").__index` is protected too. It is
+Luau's `luaL_sandbox` for these tables. A host can set the property on any
+other table.
+
+Every write to a read-only table raises the error, and `pcall` catches it: an
+assignment, `rawset`, `table.insert`, `table.remove`, `table.sort`,
+`setmetatable`. Writes from C# (`Set`, the indexers, `Remove`, `Clear`,
+`MetaTable`) raise the same `ScriptRuntimeException`, because C# functions that
+a script calls write through them. The host sets `ReadOnly` to false, writes,
+and sets it back; a script has no way to do that. What stays writable:
+
+- The tables inside a read-only table. `package.loaded` and `package.preload`
+  are two of them, since `require` writes there.
+- `script.Globals`, so that scripts can define global functions. A script can
+  therefore still give the global `string` or `print` another value, and the
+  next script that uses the same globals sees it.
+
+To protect the names as well, make `Globals` read-only and give each chunk a
+globals table of its own that falls back to it (Luau's `luaL_sandboxthread`):
+
+```csharp
+script.MakeLibrariesReadOnly();
+script.Globals.ReadOnly = true;
+
+Table NewGlobals()
+{
+    var meta = new Table(script);
+    meta["__index"] = script.Globals;
+    var globals = new Table(script) { MetaTable = meta };
+    globals["_G"] = globals;
+    return globals;
+}
+
+script.DoString(code, NewGlobals());
+```
+
+`load` compiles a chunk for `script.Globals`, not for the globals of its
+caller. With `CoreModules.LoadMethods`, which the sandbox presets leave out, set
+`globals["load"] = script.Globals["loadsafe"]`, which uses the caller's.
+
+Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
+`debug.getregistry` change state that no read-only table protects.
+
+When they have `load`, also set `script.Options.BinaryChunks` to
+`BinaryChunks.FromScriptLoader` or `Refused`: MoonSharp does not check the code
+of a dump, and one that a script changed can end the process.
+
+## Memory limit
+
+`Script.MemoryLimit` bounds the memory that the values of one script take, in
+bytes. It is off (0) by default.
+
+```csharp
+var script = new Script(CoreModules.Preset_SoftSandbox);
+script.MemoryLimit = 64 * 1024 * 1024;
+script.Options.InterruptHandler = instructions => instructions >= 10_000_000;
+
+try { script.DoString(code); }
+catch (ScriptRuntimeException e) { Log(e.DecoratedMessage); }  // rules:(12,4-20): not enough memory
+
+long now = script.MeasureMemory();     // what it holds, for choosing a limit
+```
+
+A script that needs more gets the error "not enough memory" where it allocates,
+as in Lua. `pcall` catches it, so set an instruction or time limit too: it stops
+a script that catches the error and tries again.
+
+**What counts.** Tables, strings, functions, coroutines and their stacks, and
+compiled code, by their size on 64-bit .NET. These sizes are constants, so a
+script counts almost the same on every runtime. Memory that the script no longer
+refers to does not count. When a script has allocated as
+much as its limit leaves, MoonSharp walks over everything the script can reach,
+adds it up, and lets the script go on if that fits. A long-running script that
+only makes garbage is never stopped.
+
+**What it costs.** Without a limit, 2 to 4% more instructions for a new small
+table or a short `..`, 1 to 3% for a new function and for library functions that
+make a string or move elements (`string.sub`, `table.concat`, `table.sort`), and
+at most 1.2% for calls, reads, writes and arithmetic. With one, the walk as
+well: 0.1 to 1 ms per MB that the script holds on .NET 8, up to 2 ms on Mono
+(desktop, not measured on a phone), in one piece, each time the script has
+allocated the rest of its limit. A game loop needed 0 to 2% more time while it
+held up to half of its limit; a loop that does nothing but make tables needed 10
+to 30% more at a quarter. So set the limit to at least four times what the
+script normally holds (`MeasureMemory`). The measurements are in
+[research/2026-12-23-memory-limit.md](research/2026-12-23-memory-limit.md).
+
+**What it misses:**
+
+- C# objects behind userdata, and script values that only C# code refers to.
+- Memory that is used only while a function runs: the compiler's syntax trees, a
+  text that `string.gsub` builds next to its result. A script can use a few times
+  its limit for that moment.
+- Between two walks a script close to its limit can go up to a quarter over it.
+- Garbage: the .NET heap holds it until the collector runs.
+
+So the limit does not replace a cap on the process. It says which script used the
+memory and stops that one.
+
+A script that is over its limit cannot run new code that allocates. To go on with
+the same `Script`, clear the globals that hold the memory from C#, or raise the
+limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. Every chunk that a script compiles counts for good, since a `Script` keeps
+it.
 
 ## Reloading scripts
 
@@ -581,10 +745,10 @@ one, through the operations above.
 - Pass 64-bit IDs as strings. For raw JSON text use `invoke(module, fn, { json })`
   and `runJson(chunk, source, inputJson)`.
 - `runtime.createContext({ int64: true })` creates a context with the int64 and
-  uint64 modules; `instructionLimit` and `timeLimitMs` set the limits. A script
+  uint64 modules, `{ luau: true }` one with Luau's syntax; `instructionLimit`, `timeLimitMs` and `memoryLimit` set the limits. A script
   on the page's main thread blocks the page until it returns, so set a limit
   there, or run it in the Web Worker (`WorkerClient.createContext(options)`).
-  The playground uses a 5 s time limit.
+  The playground uses a 5 s time limit and a 64 MB memory limit.
 
 ## Two browser builds
 

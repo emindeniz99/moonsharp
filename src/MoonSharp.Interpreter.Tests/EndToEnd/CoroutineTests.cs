@@ -513,5 +513,180 @@ checkresume(6, false, 'cannot resume dead coroutine');
 
 			Assert.AreEqual(expected, r.String);
 		}
+	
+
+		[Test]
+		public void Coroutine_ARefusedResumeChangesNothing()
+		{
+			// The lines are those of Lua 5.2.4.
+			string script = @"
+				local out = {}
+				local function log(...) out[#out + 1] = table.concat({...}, ' ') end
+				local function show(ok, v) return tostring(ok) .. ' ' .. tostring(v) end
+
+				local main, ismain = coroutine.running()
+				log(show(coroutine.resume(main)))
+				log(tostring(select(2, coroutine.running())), coroutine.status(main))
+
+				local a
+				a = coroutine.create(function()
+					log(show(coroutine.resume(a)))
+					log('a in a:', coroutine.status(a))
+					local b = coroutine.create(function()
+						log('a in b:', coroutine.status(a))
+						log(show(coroutine.resume(a)))
+						log('a in b:', coroutine.status(a))
+					end)
+					coroutine.resume(b)
+					log(show(coroutine.resume(b)))
+					log('a in a:', coroutine.status(a))
+					log(show(pcall(coroutine.wrap(function() return coroutine.resume(a) end))))
+					log('a in a:', coroutine.status(a))
+					coroutine.yield('y')
+					return 'done'
+				end)
+				log(show(coroutine.resume(a)))
+				log(coroutine.status(a))
+				log(show(coroutine.resume(a)))
+				log(show(coroutine.resume(a)))
+				log(coroutine.status(a))
+				return table.concat(out, '\n')";
+
+			string expected = string.Join("\n", new[] {
+				"false cannot resume non-suspended coroutine",
+				"true running",
+				"false cannot resume non-suspended coroutine",
+				"a in a: running",
+				"a in b: normal",
+				"false cannot resume non-suspended coroutine",
+				"a in b: normal",
+				"false cannot resume dead coroutine",
+				"a in a: running",
+				"true false",
+				"a in a: running",
+				"true y",
+				"suspended",
+				"true done",
+				"false cannot resume dead coroutine",
+				"dead" });
+
+			Assert.AreEqual(expected, new Script(CoreModules.Preset_Complete).DoString(script).String);
+		}
+
+		[Test]
+		public void Coroutine_HostCannotRecycleACoroutineThatRuns()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			DynValue co = null;
+			string seen = null;
+
+			script.Globals["again"] = (Action)(() =>
+			{
+				Assert.Throws<ScriptRuntimeException>(() => co.Coroutine.Resume());
+				seen = co.Coroutine.State.ToString();
+				Assert.Throws<InvalidOperationException>(() => script.RecycleCoroutine(co.Coroutine, script.DoString("return function() end")));
+			});
+
+			co = script.CreateCoroutine(script.DoString("return function(a, b) local x = a + b; again(); coroutine.yield(x); return x + 1 end"));
+
+			Assert.AreEqual(3.0, co.Coroutine.Resume(DynValue.NewNumber(1), DynValue.NewNumber(2)).Number);
+			Assert.AreEqual("Running", seen);
+			Assert.AreEqual(CoroutineState.Suspended, co.Coroutine.State);
+			Assert.AreEqual(4.0, co.Coroutine.Resume().Number);
+			Assert.AreEqual(CoroutineState.Dead, co.Coroutine.State);
+			Assert.Throws<ScriptRuntimeException>(() => co.Coroutine.Resume());
+			Assert.AreEqual(CoroutineState.Dead, co.Coroutine.State);
+		}
+
+		// A coroutine with an AutoYieldCounter that a script resumes: the forced yields are the host's, the
+		// script sees what it sees without a counter.
+		static Script ScriptWithBudget()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Globals["budget"] = (Action<DynValue, int>)((co, n) => co.Coroutine.AutoYieldCounter = n);
+			script.DoString(@"
+				function sum(a)
+					local n = a or 0
+					for i = 1, 1000 do n = n + i end
+					local got = coroutine.yield(n)
+					for i = 1, 1000 do n = n + i end
+					return n, got
+				end");
+			return script;
+		}
+
+		[Test]
+		public void Coroutine_AScriptThatResumesDoesNotSeeForcedYields()
+		{
+			DynValue r = ScriptWithBudget().DoString(@"
+				local co = coroutine.create(sum)
+				budget(co, 50)
+				local ok1, n1 = coroutine.resume(co, 1)
+				local s = coroutine.status(co)
+				local ok2, n2, got = coroutine.resume(co, 'x')
+				local w = coroutine.wrap(sum)
+				return ok1, n1, s, ok2, n2, got, coroutine.status(co), w(1), select(2, w('y'))");
+
+			Assert.AreEqual("True 500501 suspended True 1001001 x dead 500501 y",
+				string.Join(" ", System.Linq.Enumerable.Select(r.Tuple, v => v.ToPrintString().Replace("true", "True"))));
+
+			DynValue viaWrap = ScriptWithBudget().DoString(@"
+				local co
+				local w = coroutine.wrap(function(a) co = coroutine.running() return sum(a) end)
+				local first = w(1)
+				budget(co, 50)
+				return first, w('z')");
+
+			Assert.AreEqual(500501.0, viaWrap.Tuple[0].Number);
+			Assert.AreEqual(1001001.0, viaWrap.Tuple[1].Number);
+			Assert.AreEqual("z", viaWrap.Tuple[2].String);
+		}
+
+		[Test]
+		public void Coroutine_AScriptResumesACoroutineTheHostLeftInAForcedYield()
+		{
+			Script script = ScriptWithBudget();
+			DynValue co = script.CreateCoroutine(script.Globals.Get("sum"));
+			co.Coroutine.AutoYieldCounter = 50;
+			script.Globals["co"] = co;
+
+			Assert.AreEqual(DataType.YieldRequest, co.Coroutine.Resume(DynValue.NewNumber(1)).Type);
+			Assert.AreEqual(CoroutineState.ForceSuspended, co.Coroutine.State);
+
+			// It is not inside coroutine.yield, so the value has no place to go; pcall sees no CLR exception.
+			DynValue r = script.DoString("return pcall(coroutine.resume, co, 'dropped')");
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(true, r.Tuple[1].Boolean);
+			Assert.AreEqual(500501.0, r.Tuple[2].Number);
+			Assert.AreEqual(CoroutineState.Suspended, co.Coroutine.State);
+
+			// The host drives it again, in slices.
+			DynValue last = co.Coroutine.Resume(DynValue.NewString("x"));
+			int slices = 0;
+
+			for (; last.Type == DataType.YieldRequest; last = co.Coroutine.Resume())
+				slices++;
+
+			Assert.IsTrue(slices > 10);
+			Assert.AreEqual(1001001.0, last.Tuple[0].Number);
+			Assert.AreEqual("x", last.Tuple[1].String);
+		}
+
+		[Test]
+		public void Coroutine_AHostDrivenCoroutineResumesOneWithACounter()
+		{
+			Script script = ScriptWithBudget();
+			DynValue outer = script.CreateCoroutine(script.DoString(@"return function()
+				local co = coroutine.create(sum)
+				budget(co, 50)
+				local ok, v = coroutine.resume(co, 1)
+				coroutine.yield('first')
+				return v
+			end"));
+
+			Assert.AreEqual("first", outer.Coroutine.Resume().String);
+			Assert.AreEqual(500501.0, outer.Coroutine.Resume().Number);
+			Assert.AreEqual(CoroutineState.Dead, outer.Coroutine.State);
+		}
 	}
 }

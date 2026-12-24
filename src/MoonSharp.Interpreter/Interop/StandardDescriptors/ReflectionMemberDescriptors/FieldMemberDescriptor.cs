@@ -44,6 +44,9 @@ namespace MoonSharp.Interpreter.Interop
 		object m_ConstValue = null;
 
 		Func<object, object> m_OptimizedGetter = null;
+		Func<Script, object, LuaValue> m_UnboxedGetter = null; // instead, for the types of CompiledAccess
+		Func<object, LuaValue, bool> m_UnboxedSetter = null;
+		Action<object, object> m_OptimizedSetter = null; // for the other types
 
 
 		/// <summary>
@@ -90,6 +93,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (AccessMode == InteropAccessMode.Preoptimized)
 			{
 				this.OptimizeGetter();
+				this.OptimizeSetter();
 			}
 		}
 
@@ -102,14 +106,33 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns></returns>
 		public DynValue GetValue(Script script, object obj)
 		{
-			return ClrToScriptConversions.ObjectToDynValue(script, Read(obj));
+			return HasUnboxedGetter() ? CompiledAccess.NewDynValue(ReadUnboxed(script, obj)) : ClrToScriptConversions.ObjectToDynValue(script, Read(obj));
 		}
 
 		bool IValueMemberDescriptor.TryGetLuaValue(Script script, object obj, out LuaValue value)
 		{
-			bool exact = GetType() == typeof(FieldMemberDescriptor);
-			value = exact ? ClrToScriptConversions.ObjectToLuaValue(script, Read(obj)) : LuaValue.Nil;
-			return exact;
+			if (GetType() != typeof(FieldMemberDescriptor))
+			{
+				value = LuaValue.Nil;
+				return false;
+			}
+
+			value = HasUnboxedGetter() ? ReadUnboxed(script, obj) : ClrToScriptConversions.ObjectToLuaValue(script, Read(obj));
+			return true;
+		}
+
+		private bool HasUnboxedGetter()
+		{
+			if (m_UnboxedGetter == null && m_OptimizedGetter == null && AccessMode == InteropAccessMode.LazyOptimized)
+				OptimizeGetter();
+
+			return m_UnboxedGetter != null;
+		}
+
+		private LuaValue ReadUnboxed(Script script, object obj)
+		{
+			this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
+			return m_UnboxedGetter(script, obj);
 		}
 
 		private object Read(object obj)
@@ -136,7 +159,11 @@ namespace MoonSharp.Interpreter.Interop
 
 			using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
 			{
-				if (IsStatic)
+				if (CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+				{
+					Interlocked.Exchange(ref m_UnboxedGetter, CompiledAccess.CompileGetter(obj => Access(Expression.Convert(obj, FieldInfo.DeclaringType))));
+				}
+				else if (IsStatic)
 				{
 					var paramExp = Expression.Parameter(typeof(object), "dummy");
 					var propAccess = Expression.Field(null, FieldInfo);
@@ -156,6 +183,31 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
+		private Expression Access(Expression instance)
+		{
+			return Expression.Field(IsStatic ? null : instance, FieldInfo);
+		}
+
+		internal void OptimizeSetter()
+		{
+			if (IsConst || IsReadonly)
+				return;
+
+			if (CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+			{
+				OptimizeUnboxedSetter();
+				return;
+			}
+
+			using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
+			{
+				var obj = Expression.Parameter(typeof(object), "obj");
+				var val = Expression.Parameter(typeof(object), "val");
+				var store = Expression.Assign(Access(CompiledAccess.Instance(obj, FieldInfo.DeclaringType)), Expression.Convert(val, FieldInfo.FieldType));
+				Interlocked.Exchange(ref m_OptimizedSetter, Expression.Lambda<Action<object, object>>(store, obj, val).Compile());
+			}
+		}
+
 		/// <summary>
 		/// Sets the value of the property
 		/// </summary>
@@ -164,29 +216,78 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="v">The value to set.</param>
 		public void SetValue(Script script, object obj, DynValue v)
 		{
+			CheckWrite(obj);
+
+			if (!WriteUnboxed(obj, v.ToLuaValue()))
+				Write(obj, ScriptToClrConversions.DynValueToObjectOfType(v, this.FieldInfo.FieldType, null, false), v.Type);
+		}
+
+		bool IValueMemberDescriptor.TrySetLuaValue(Script script, object obj, LuaValue v)
+		{
+			if (GetType() != typeof(FieldMemberDescriptor))
+				return false;
+
+			CheckWrite(obj);
+
+			if (!WriteUnboxed(obj, v))
+				Write(obj, ScriptToClrConversions.LuaValueToObjectOfType(v, this.FieldInfo.FieldType), v.Type);
+
+			return true;
+		}
+
+		private bool WriteUnboxed(object obj, LuaValue v)
+		{
+			if (m_UnboxedSetter == null)
+			{
+				if (AccessMode != InteropAccessMode.LazyOptimized || !CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+					return false;
+
+				OptimizeUnboxedSetter();
+			}
+
+			return m_UnboxedSetter(obj, v);
+		}
+
+		private void OptimizeUnboxedSetter()
+		{
+			using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
+				Interlocked.Exchange(ref m_UnboxedSetter, CompiledAccess.CompileSetter(FieldInfo.FieldType,
+					(obj, x) => Expression.Assign(Access(CompiledAccess.Instance(obj, FieldInfo.DeclaringType)), x)));
+		}
+
+		private void CheckWrite(object obj)
+		{
 			this.CheckAccess(MemberDescriptorAccess.CanWrite, obj);
 
 			if (IsReadonly || IsConst)
 				throw new ScriptRuntimeException("userdata field '{0}.{1}' cannot be written to.", this.FieldInfo.DeclaringType.Name, this.Name);
+		}
 
-			object value = ScriptToClrConversions.DynValueToObjectOfType(v, this.FieldInfo.FieldType, null, false);
-
+		private void Write(object obj, object value, DataType scriptType)
+		{
 			try
 			{
 				if (value is double)
 					value = NumericConversions.DoubleToType(FieldInfo.FieldType, (double)value);
 
-				FieldInfo.SetValue(IsStatic ? null : obj, value);
+				if (AccessMode == InteropAccessMode.LazyOptimized && m_OptimizedSetter == null && !CompiledAccess.IsUnboxed(FieldInfo.FieldType))
+					OptimizeSetter();
+
+				// Reflection also takes a value that it can widen to the type, which a custom converter can give.
+				if (m_OptimizedSetter != null && Framework.Do.IsInstanceOfType(FieldInfo.FieldType, value))
+					m_OptimizedSetter(obj, value);
+				else
+					FieldInfo.SetValue(IsStatic ? null : obj, value);
 			}
 			catch (ArgumentException)
 			{
 				// non-optimized setters fall here
-				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, FieldInfo.FieldType);
+				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(scriptType, FieldInfo.FieldType);
 			}
 			catch (InvalidCastException)
 			{
 				// optimized setters fall here
-				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(v.Type, FieldInfo.FieldType);
+				throw ScriptRuntimeException.UserDataArgumentTypeMismatch(scriptType, FieldInfo.FieldType);
 			}
 			catch (FieldAccessException ex)
 			{
@@ -211,8 +312,11 @@ namespace MoonSharp.Interpreter.Interop
 
 		void IOptimizableDescriptor.Optimize()
 		{
-			if (m_OptimizedGetter == null)
-				this.OptimizeGetter();
+			if (AccessMode == InteropAccessMode.Reflection)
+				return;
+
+			this.OptimizeGetter();
+			this.OptimizeSetter();
 		}
 
 		/// <summary>

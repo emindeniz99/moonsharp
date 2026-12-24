@@ -42,7 +42,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			return ToInt(args.AsType(argNum, funcName, DataType.Number, false).Number);
 		}
 
-		static int ToInt(double d)
+		internal static int ToInt(double d)
 		{
 			return d >= -TwoPow63 && d < TwoPow63 ? unchecked((int)(long)d) : 0;
 		}

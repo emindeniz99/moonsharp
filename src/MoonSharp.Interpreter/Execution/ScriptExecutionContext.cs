@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.LuaStateInterop;
@@ -105,6 +106,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Room for several results of the running library function (<see cref="Processor.ReserveResults"/>), when
+		/// <see cref="RunsLibraryFunction"/>.
+		/// </summary>
+		internal LuaValue[] ReserveResults(int count, out int first)
+		{
+			return m_Processor.ReserveResults(count, out first);
+		}
+
+		/// <summary>
 		/// What <see cref="Raise"/> gives the processor.
 		/// </summary>
 		internal static readonly DynValue ErrorInContext = DynValue.NewNil();
@@ -143,7 +153,7 @@ namespace MoonSharp.Interpreter
 			if (!LentByProcessor)
 				return this;
 
-			CallbackFunction callback = m_Callback.ServesEveryObject ? new CallbackFunction(m_Callback.ClrCallback, m_Callback.Name) : m_Callback;
+			CallbackFunction callback = m_Callback != null && m_Callback.ServesEveryObject ? new CallbackFunction(m_Callback.ClrCallback, m_Callback.Name) : m_Callback;
 			return new ScriptExecutionContext(m_Processor, callback, CallingLocation, IsDynamicExecution, StackFrameIndex);
 		}
 
@@ -166,7 +176,7 @@ namespace MoonSharp.Interpreter
 			if (ReferenceEquals(ret, ErrorInContext))
 				throw m_Processor.TakeRaisedError();
 
-			return ReferenceEquals(ret, ResultInContext) ? TakeResult().ToDynValue() : ret;
+			return ReferenceEquals(ret, ResultInContext) ? m_Processor.TakeResultOffStack().ToDynValue() : ret;
 		}
 
 		/// <summary>
@@ -288,6 +298,17 @@ namespace MoonSharp.Interpreter
 		{
 			if (m_Processor != null)
 				m_Processor.LibraryWork(units);
+		}
+
+		/// <summary>
+		/// Raises "not enough memory" when the text a library function builds is too long for the memory limit
+		/// (<see cref="Script.MemoryLimit"/>). A short one is counted when the function returns it.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		internal void CheckBuffer(int length)
+		{
+			if (length > 4096 && m_Processor != null)
+				m_Processor.GetScript().CheckBuffer(length);
 		}
 
 		/// <summary>

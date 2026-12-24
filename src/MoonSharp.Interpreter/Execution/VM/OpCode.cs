@@ -75,6 +75,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// older opcodes in dumps keep their meaning.
 		ForLoop,	// Ends an iteration of a numeric for: clears the block's locals (NumVal2..NumVal3) as Clean does, adds the step to the counter and, while it is in range, copies it into the loop variable (Symbol) and jumps to NumVal.
 
+		// Of code that uses Luau's syntax: a dump with one of these has a format of its own.
+		ToStr,		// An interpolated string. With NumVal 0, replaces the topmost value by what tostring gives for it, a string or a number as it is; else makes one string of the NumVal topmost ones.
+		FloorDiv,	// Floor division of the two topmost operands on the v-stack
+		IterPrepLuau,	// IterPrep for a table and __iter as Luau goes over them
+
 		// Fused opcodes (see InstructionFusion), never in a dump: what an instruction runs in place of its own
 		// opcode and of the instructions after it, up to Next. NumVal and NumVal2 are the left and the right
 		// operand, NumVal3 says where they are.
@@ -98,6 +103,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		SetFieldF,	// table NumVal, field Name, value Target; and the pop of the statement
 		SetIndexF,	// table NumVal, key NumVal2, value Target; and the pop of the statement
 		SetPopF,	// IndexSet, IndexSetN or IndexSetL and the pop of the statement
+		InitFieldF,	// Name = value in a constructor: the key, a local (NumVal) or a constant, and TblInitN
 		StoreManyF,	// NumVal3 StoreLcl of the results of one call, and Pop
 		ReturnF,	// return local NumVal, or return Value
 		ReturnManyF,	// MkTuple and Ret: return of several values

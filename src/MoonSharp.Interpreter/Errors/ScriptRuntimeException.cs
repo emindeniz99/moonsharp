@@ -354,6 +354,18 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Creates a ScriptRuntimeException with a predefined error message specifying that
+		/// something was written to a table that is read-only (<see cref="Table.ReadOnly"/>).
+		/// </summary>
+		/// <returns>
+		/// The exception to be raised.
+		/// </returns>
+		public static ScriptRuntimeException ReadOnlyTable()
+		{
+			return new ScriptRuntimeException("attempt to modify a read-only table");
+		}
+
+		/// <summary>
+		/// Creates a ScriptRuntimeException with a predefined error message specifying that
 		/// a conversion to number failed.
 		/// </summary>
 		/// <param name="stage">

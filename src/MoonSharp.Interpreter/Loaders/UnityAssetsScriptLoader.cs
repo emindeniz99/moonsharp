@@ -36,6 +36,7 @@ namespace MoonSharp.Interpreter.Loaders
 			ModulePaths = UnpackStringPaths("?.lua;?");
 			assetsPath = assetsPath ?? DEFAULT_PATH;
 #if UNITY_5_3_OR_NEWER
+            m_AssetsPath = assetsPath;
             LoadResourcesUnityNative(assetsPath);
 #else
 			LoadResourcesWithReflection(assetsPath);
@@ -54,6 +55,30 @@ namespace MoonSharp.Interpreter.Loaders
 		}
 
 #if UNITY_5_3_OR_NEWER
+        // A loader in a static field, such as the one of Script.DefaultOptions, lives on when play mode
+        // starts without a reset of static fields: always in Unity 7, and before it with Domain Reload
+        // turned off. It would keep the text of scripts that changed since. So a loader that read
+        // Resources reads them again the first time it is used in a later play session.
+        static int s_PlaySession;
+        int m_PlaySession = s_PlaySession;
+        string m_AssetsPath;
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void PlaySessionStarts()
+        {
+            s_PlaySession++;
+        }
+
+        void ReadAgainInANewPlaySession()
+        {
+            if (m_PlaySession != s_PlaySession && m_AssetsPath != null)
+            {
+                m_PlaySession = s_PlaySession;
+                m_Resources = new Dictionary<string, string>();
+                LoadResourcesUnityNative(m_AssetsPath);
+            }
+        }
+
         void LoadResourcesUnityNative(string assetsPath)
         {
             try
@@ -145,6 +170,9 @@ namespace MoonSharp.Interpreter.Loaders
 		/// <exception cref="System.Exception">UnityAssetsScriptLoader.LoadFile : Cannot load  + file</exception>
 		public override object LoadFile(string file, Table globalContext)
 		{
+#if UNITY_5_3_OR_NEWER
+			ReadAgainInANewPlaySession();
+#endif
 			file = GetFileName(file);
 
 			if (m_Resources.ContainsKey(file))
@@ -167,6 +195,9 @@ your own IScriptLoader (possibly extending ScriptLoaderBase).", file, DEFAULT_PA
 		/// <returns></returns>
 		public override bool ScriptFileExists(string file)
 		{
+#if UNITY_5_3_OR_NEWER
+			ReadAgainInANewPlaySession();
+#endif
 			file = GetFileName(file);
 			return m_Resources.ContainsKey(file);
 		}
@@ -178,6 +209,9 @@ your own IScriptLoader (possibly extending ScriptLoaderBase).", file, DEFAULT_PA
 		/// <returns></returns>
 		public string[] GetLoadedScripts()
 		{
+#if UNITY_5_3_OR_NEWER
+			ReadAgainInANewPlaySession();
+#endif
 			return m_Resources.Keys.ToArray();
 		}
 

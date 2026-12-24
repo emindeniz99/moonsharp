@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using MoonSharp.Generated;
@@ -10,6 +11,7 @@ using MoonSharp.Interpreter.Interop;
 using NUnit.Framework;
 
 [assembly: MoonSharp.Interpreter.MoonSharpUserDataTypes(
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.InteropModesTests.IBag),
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.InteropModesTests.GenericPair<int>),
 	typeof(MoonSharp.Interpreter.Tests.EndToEnd.InteropModesTests.GenericPair<string>))]
 
@@ -174,6 +176,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[MoonSharpUserData]
 		public class LastContainer : StaticContainer { }
 
+		public interface INamed
+		{
+			string Name { get; }
+			string Hello();
+			string Hello(int n);
+			event Action Renamed;
+		}
+
+		public interface ICounted { int Count { get; } int Limit { get; } }
+		public interface ISized { int Count { get; } string Limit(); int Size { get; set; } }
+
+		public interface IBag : INamed, ICounted, ISized
+		{
+			new string Hello();
+			string Own();
+		}
+
+		class Bag : IBag
+		{
+			public string Name { get { return "bag"; } }
+			string INamed.Hello() { return "INamed"; }
+			public string Hello() { return "IBag"; }
+			public string Hello(int n) { return "n" + n; }
+			public event Action Renamed { add { } remove { } }
+			public int Count { get { return 1; } }
+			int ICounted.Limit { get { return 1; } }
+			string ISized.Limit() { return "limit"; }
+			public int Size { get; set; }
+			public string Own() { return "own"; }
+		}
+
 		// Only generated code can get these wrong: each one used to stop the build or the registration.
 		[MoonSharpUserData]
 		public class HardToGenerate
@@ -203,6 +236,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		public partial struct GenericPair<T>
 		{
+			public class Inner { }
 			public T First;
 			public T Get() { return First; }
 			public void Set(T value) { First = value; }
@@ -213,6 +247,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			int m_Value = 3;
 			public ref int Value { get { return ref m_Value; } }
 			public int Plain { get { return m_Value; } }
+		}
+
+		public ref struct Slice { public int Length; }
+
+		public class SliceReader
+		{
+			public Slice First { get { return new Slice(); } }
+			public Slice Read(int from) { return new Slice(); }
+			public int Plain { get { return 3; } }
+		}
+
+		[MoonSharpUserData]
+		public readonly struct InOperands
+		{
+			public readonly int X;
+			public InOperands(int x) { X = x; }
+			public static InOperands operator +(in InOperands a, in InOperands b) { return new InOperands(a.X + b.X); }
+			public static InOperands operator -(in InOperands a) { return new InOperands(-a.X); }
+			public static implicit operator int(in InOperands a) { return a.X; }
+			public int Plus(in InOperands b) { return X + b.X; }
 		}
 
 		public class Signals
@@ -535,6 +589,62 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"o.Secret", "ScriptRuntimeException", "o:Spy()", "ScriptRuntimeException", "o.Shown", "4", "o.Opened, o:Open()", "5 6");
 		}
 
+		// The property of a derived class as IL2CPP shows it: with the private setter of the base class.
+		private class Il2CppProperty : PropertyInfo
+		{
+			const BindingFlags MEMBER = BindingFlags.Instance | BindingFlags.NonPublic;
+			readonly PropertyInfo m_Property = typeof(Vault).GetProperty("Sealed", MEMBER);
+
+			public override MethodInfo GetSetMethod(bool nonPublic) { return typeof(Safe).GetProperty("Sealed", MEMBER).GetSetMethod(nonPublic); }
+			public override MethodInfo GetGetMethod(bool nonPublic) { return m_Property.GetGetMethod(nonPublic); }
+			public override Type ReflectedType { get { return m_Property.ReflectedType; } }
+			public override Type DeclaringType { get { return m_Property.DeclaringType; } }
+			public override Type PropertyType { get { return m_Property.PropertyType; } }
+			public override string Name { get { return m_Property.Name; } }
+			public override PropertyAttributes Attributes { get { return m_Property.Attributes; } }
+			public override bool CanRead { get { return true; } }
+			public override bool CanWrite { get { return true; } }
+			public override MethodInfo[] GetAccessors(bool nonPublic) { return m_Property.GetAccessors(nonPublic); }
+			public override ParameterInfo[] GetIndexParameters() { return m_Property.GetIndexParameters(); }
+			public override object GetValue(object obj, BindingFlags flags, Binder binder, object[] index, CultureInfo culture) { throw new NotSupportedException(); }
+			public override void SetValue(object obj, object value, BindingFlags flags, Binder binder, object[] index, CultureInfo culture) { throw new NotSupportedException(); }
+			public override object[] GetCustomAttributes(bool inherit) { return m_Property.GetCustomAttributes(inherit); }
+			public override object[] GetCustomAttributes(Type type, bool inherit) { return m_Property.GetCustomAttributes(type, inherit); }
+			public override bool IsDefined(Type type, bool inherit) { return m_Property.IsDefined(type, inherit); }
+			// NativeAOT reads the attributes of a member through this one.
+			public override IList<CustomAttributeData> GetCustomAttributesData() { return m_Property.GetCustomAttributesData(); }
+		}
+
+		[Test]
+		public void InteropModes_ThePrivateSetterOfABaseClassIsOutOfReachOnIl2Cpp()
+		{
+			PropertyMemberDescriptor descriptor = PropertyMemberDescriptor.TryCreateIfVisible(new Il2CppProperty(), InteropAccessMode.Reflection);
+
+			Assert.IsTrue(descriptor.CanRead);
+			Assert.IsFalse(descriptor.CanWrite);
+		}
+
+		[Test]
+		public void InteropModes_AnInterfaceHasTheMembersOfTheInterfacesItExtends()
+		{
+			foreach (InteropAccessMode? mode in Modes)
+			{
+				using (new RegistrySnapshot(typeof(IBag)))
+				{
+					Register(typeof(IBag), mode);
+					Script s = new Script();
+					s.Globals["o"] = new Bag();
+
+					Assert.AreEqual("bag n2 own 7", Run(s, "o.Name, o:Hello(2), o:Own(), (function() o.Size = 7 return o.Size end)()"), mode.ToString());
+					Assert.AreEqual("IBag", Run(s, "o:Hello()"), mode.ToString());
+					Assert.AreEqual("userdata", Run(s, "type(o.Renamed)"), mode.ToString());
+					// Two interfaces have them, and neither extends the other: an error in C# as well.
+					Assert.AreEqual("ScriptRuntimeException", Run(s, "o.Count"), mode.ToString());
+					Assert.AreEqual("ScriptRuntimeException", Run(s, "o.Limit"), mode.ToString());
+				}
+			}
+		}
+
 		[Test]
 		public void InteropModes_AListThatContainsItselfIsAScriptError()
 		{
@@ -568,6 +678,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Check(typeof(ObsoleteStruct), new Type[0], "(function() o.X = 1 return o:Old(), o.X end)()", "2 2");
 			Check(typeof(GenericPair<int>), new Type[0], "(function() o:Set(3) return o:Get(), o.First end)()", "3 3");
 			Check(typeof(GenericPair<string>), new Type[0], "(function() o.First = 'x' return o:Get(), o.First end)()", "x x");
+			// Reflection sees the open type GenericPair<>.Inner, which cannot be registered.
+			Check(typeof(GenericPair<int>), new Type[0], "T.Inner", "ScriptRuntimeException");
 		}
 
 		[Test]
@@ -585,6 +697,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					string value = Run(s, "o.Value");
 					Assert.IsTrue(value == "3" || value == "NotSupportedException", mode + ": " + value);
 				}
+			}
+		}
+
+		[Test]
+		public void InteropModes_AMemberThatReturnsARefStructDoesNotStopItsType()
+		{
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized })
+			{
+				using (new RegistrySnapshot(typeof(SliceReader)))
+				{
+					UserData.RegisterType<SliceReader>(mode);
+					Script s = new Script();
+					s.Globals["o"] = new SliceReader();
+					Assert.AreEqual("3", Run(s, "o.Plain"), mode.ToString());
+
+					// A ref struct cannot become an object. The compiled call was an InvalidProgramException.
+					foreach (string code in new[] { "o.First", "o:Read(1)" })
+						Assert.AreNotEqual("InvalidProgramException", Run(s, code), mode + ": " + code);
+				}
+			}
+		}
+
+		[Test]
+		public void InteropModes_OperatorsWithInParameters()
+		{
+			// The generated code did not compile.
+			Check(typeof(InOperands), new Type[0],
+				"(T.__new(2) + T.__new(3)).X", "5",
+				"(-T.__new(2)).X", "-2",
+				"(T.__toInt32(T.__new(4)))", "4");
+		}
+
+		public class Named { public string Name(int n) { return "n" + n; } }
+
+		[Test]
+		public void InteropModes_AnExtensionMethodDoesNotChangeTheErrorOfAStaticCall()
+		{
+			UserData.RegisterType<Named>();
+			UserData.RegisterExtensionType(typeof(InteropModesNamedExtensions));
+			Script s = new Script();
+			s.Globals["o"] = new Named();
+			s.Globals["T"] = typeof(Named);
+
+			// The first call of the method on an object looks for its extension methods.
+			for (int i = 0; i < 2; i++)
+			{
+				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("return T.Name(1)"));
+				Assert.AreEqual("attempt to access instance member Name from a static userdata", ex.Message);
+				Assert.AreEqual("n1 ext", Run(s, "o:Name(1), o:Name('x')"));
 			}
 		}
 
@@ -667,6 +828,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		public static string Greet(this InteropModesTests.Overloads o) { return "nobody"; }
 		public static string Greet(this InteropModesTests.Overloads o, int n) { return "n" + n; }
+	}
+
+	public static class InteropModesNamedExtensions
+	{
+		public static string Name(this InteropModesTests.Named o, string s) { return "ext"; }
 	}
 
 	public static class InteropModesGenericExtensions

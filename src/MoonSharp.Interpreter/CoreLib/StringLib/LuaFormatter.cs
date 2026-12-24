@@ -114,6 +114,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			while (i < n)
 			{
+				executionContext.CheckBuffer(sb.Length);
 				int pct = fmt.IndexOf('%', i);
 				if (pct < 0)
 				{

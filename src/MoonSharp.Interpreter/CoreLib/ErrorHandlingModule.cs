@@ -106,6 +106,11 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				return ErrorResult(executionContext, handlerBeforeUnwind, ScriptRuntimeException.AttemptToCallNonFunc(v.Type));
 			}
+			else if (v.Function.OwnerScript != executionContext.GetScript())
+			{
+				// The call would refuse it before the frame that carries these handlers exists.
+				return ErrorResult(executionContext, handlerBeforeUnwind, Processor.FunctionOfAnotherScript());
+			}
 			else
 			{
 				return DynValue.NewTailCallReq(new TailCallData()

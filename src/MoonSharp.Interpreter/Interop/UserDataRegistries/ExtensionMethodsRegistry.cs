@@ -39,6 +39,8 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		/// <param name="mode">The InteropAccessMode.</param>
 		public static void RegisterExtensionType(Type type, InteropAccessMode mode = InteropAccessMode.Default)
 		{
+			UnloadableTypes.Watch(type);
+
 			lock (s_Lock)
 			{
 				bool changesDone = false;
@@ -66,6 +68,40 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 				if (changesDone)
 					++s_ExtensionMethodChangeVersion;
+			}
+		}
+
+		/// <summary>
+		/// Drops the extension methods that are unloading, and those made for a type that is.
+		/// </summary>
+		internal static void Forget(Func<Type, bool> unloading)
+		{
+			lock (s_Lock)
+			{
+				foreach (string name in s_Registry.Keys.ToArray())
+				{
+					foreach (IOverloadableMemberDescriptor d in s_Registry.Find(name).ToArray())
+					{
+						MethodMemberDescriptor method = d as MethodMemberDescriptor;
+
+						if (unloading(d.ExtensionMethodType) || (method != null && unloading(method.MethodInfo.DeclaringType)))
+							s_Registry.RemoveValue(name, d);
+					}
+				}
+
+				foreach (string name in s_UnresolvedGenericsRegistry.Keys.ToArray())
+				{
+					foreach (UnresolvedGenericMethod ugm in s_UnresolvedGenericsRegistry.Find(name).ToArray())
+					{
+						if (unloading(ugm.Method.DeclaringType))
+							s_UnresolvedGenericsRegistry.RemoveValue(name, ugm);
+						else
+							ugm.AlreadyAddedTypes.RemoveWhere(t => unloading(t));
+					}
+				}
+
+				// Descriptors look their extension methods up again.
+				++s_ExtensionMethodChangeVersion;
 			}
 		}
 

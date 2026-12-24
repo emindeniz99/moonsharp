@@ -397,5 +397,51 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 
 
+
+		public class Named
+		{
+			public string Name;
+			public int Length { get { return Name.Length; } }
+			[MoonSharpUserDataMetamethod("__concat")]
+			public string Join(DynValue a, DynValue b) { return Name + "(" + a.ToPrintString() + "," + b.ToPrintString() + ")"; }
+			public override string ToString() { return Name; }
+		}
+
+		public class Ranked : Named, IComparable
+		{
+			public int CompareTo(object o) { return string.CompareOrdinal(Name, ((Named)o).Name); }
+			public override bool Equals(object o) { return o is Named && ((Named)o).Name.Length == Name.Length; }
+			public override int GetHashCode() { return 0; }
+		}
+
+		// One callback serves every object of a type: each use must find its own object among the operands.
+		[Test]
+		public void Interop_Meta_FindsItsObjectAmongTheOperands()
+		{
+			using (new RegistrySnapshot(typeof(Named), typeof(Ranked)))
+			{
+				UserData.RegisterType<Named>();
+				Script s = new Script();
+				s.Globals["a"] = new Named { Name = "a" };
+				s.Globals["b"] = new Ranked { Name = "b" }; // has the descriptor of Named
+				s.Globals["c"] = new Named { Name = "ccc" };
+				s.Globals["d"] = new Ranked { Name = "dd" };
+
+				foreach (string[] row in new[]
+				{
+					new[] { "return #a .. ' ' .. #c .. ' ' .. #a", "1 3 1" },
+					new[] { "return a .. b", "a(a,b)" },
+					new[] { "return b .. a", "b(b,a)" },
+					new[] { "return 1 .. b", "b(1,b)" },
+					new[] { "return b .. 1", "b(b,1)" },
+					new[] { "return tostring(a == b) .. tostring(b == a) .. tostring(b == c) .. tostring(c == b)", "falsetruefalsefalse" },
+					new[] { "return tostring(a < b) .. tostring(b < a) .. tostring(a <= b) .. tostring(b > a)", "truefalsetruetrue" },
+					new[] { "local r = '' for _, x in ipairs { b, d, b } do r = r .. (x .. x) end return r", "b(b,b)dd(dd,dd)b(b,b)" },
+					new[] { "local t = { d, b } table.sort(t) return tostring(t[1])", "b" },
+					new[] { "return tostring(pcall(function() return a < c end))", "false" },
+				})
+					Assert.AreEqual(row[1], s.DoString(row[0]).String, row[0]);
+			}
+		}
 	}
 }

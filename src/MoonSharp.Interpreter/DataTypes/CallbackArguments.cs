@@ -86,6 +86,52 @@ namespace MoonSharp.Interpreter
 				CountArguments(slots, DataType.Nil, 0);
 			}
 
+			/// <summary>
+			/// The arguments of a userdata indexer, on a stack of their own: the script keeps one for its next
+			/// indexer call (<see cref="Script.FreeIndexerArguments"/>).
+			/// </summary>
+			internal StackArguments()
+				: this(new ValueStack(2, 2), 0, 0, false)
+			{
+			}
+
+			/// <summary>
+			/// Sets the arguments of an indexer: one index or a tuple of them, and the value to assign unless
+			/// <paramref name="value"/> is void. False when the last one is a tuple or void, which counts as
+			/// several arguments or none.
+			/// </summary>
+			internal bool SetIndexer(LuaValue index, LuaValue value)
+			{
+				DynValue[] indices = index.Type == DataType.Tuple ? index.ToDynValue().Tuple : null;
+				int n = indices != null ? indices.Length : 1;
+				bool assigns = value.Type != DataType.Void;
+				int count = assigns ? n + 1 : n;
+				DataType last = assigns ? value.Type : indices == null ? index.Type : n > 0 ? indices[n - 1].Type : DataType.Void;
+
+				if (last == DataType.Tuple || last == DataType.Void)
+					return false;
+
+				if (m_Stack.Items.Length < count)
+					m_Stack = new ValueStack(count, count);
+
+				for (int i = 0; i < n; i++)
+					m_Stack.Items[i] = indices != null ? indices[i].ToLuaValue() : index;
+
+				if (assigns)
+					m_Stack.Items[n] = value;
+
+				Reuse(m_Stack, 0, count, false);
+				return true;
+			}
+
+			/// <summary>
+			/// Lets go of the values of <see cref="SetIndexer"/>.
+			/// </summary>
+			internal void Clear()
+			{
+				System.Array.Clear(m_Stack.Items, 0, m_Stack.Items.Length);
+			}
+
 			// The same value RawGet reads in list mode: a tuple (a call or '...' in the middle of the argument
 			// list) gives its first value, or nil when empty.
 			internal LuaValue Value(int index)
@@ -335,7 +381,7 @@ namespace MoonSharp.Interpreter
 		{
 			DynValue v = AsType(argNum, funcName, DataType.Number, false);
 			double d = v.Number;
-			return (int)d;
+			return Interop.Converters.NumericConversions.TruncateToInt32(d);
 		}
 
 		/// <summary>
@@ -348,7 +394,7 @@ namespace MoonSharp.Interpreter
 		{
 			DynValue v = AsType(argNum, funcName, DataType.Number, false);
 			double d = v.Number;
-			return (long)d;
+			return Interop.Converters.NumericConversions.TruncateToInt64(d);
 		}
 
 

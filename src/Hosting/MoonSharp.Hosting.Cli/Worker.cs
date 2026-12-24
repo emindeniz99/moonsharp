@@ -13,11 +13,12 @@ namespace MoonSharp.Hosting.Cli
 	/// Each request is one line of JSON:
 	///   { "id": 1, "op": "load", "context": "c1", "module": "offers", "source": "..." }
 	///   { "id": 2, "op": "invoke", "context": "c1", "module": "offers", "function": "select", "args": [ ... ] }
-	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "instructionLimit": 1000000, "timeLimitMs": 100 }
+	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "luau": true, "instructionLimit": 1000000, "timeLimitMs": 100,
+	///     "memoryLimit": 67108864 }
 	///   ops: create, load, invoke, run, validate, unload, dispose, version
 	/// A context is created on first use; "create" makes a new one (replacing any context of that name),
-	/// optionally with the int64 and uint64 modules and with limits for each call (ScriptHost.InstructionLimit
-	/// and TimeLimitMs).
+	/// optionally with the int64 and uint64 modules and with limits (ScriptHost.InstructionLimit, TimeLimitMs
+	/// and MemoryLimit).
 	/// Each response is one line: { "id": 1, "result": { ...ScriptHost envelope... } }
 	/// The worker answers requests in order. Run several workers for parallelism.
 	/// </summary>
@@ -113,6 +114,11 @@ namespace MoonSharp.Hosting.Cli
 			return reader.TokenType == JsonTokenType.String ? reader.GetString() : throw new InvalidDataException("'" + name + "' must be a string");
 		}
 
+		static bool Flag(Dictionary<string, string> r, string name)
+		{
+			return bool.Parse(r.GetValueOrDefault(name) ?? "false");
+		}
+
 		static long Integer(Dictionary<string, string> r, string name)
 		{
 			return long.Parse(r.GetValueOrDefault(name) ?? "0", NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
@@ -128,9 +134,10 @@ namespace MoonSharp.Hosting.Cli
 				case "version":
 					return Ok("\"" + ScriptHost.EngineVersion + "\"");
 				case "create":
-					var host = ScriptHost.Create(bool.Parse(r.GetValueOrDefault("int64") ?? "false"));
+					var host = ScriptHost.Create(Flag(r, "int64"), Flag(r, "luau"));
 					host.InstructionLimit = Integer(r, "instructionLimit");
 					host.TimeLimitMs = checked((int)Integer(r, "timeLimitMs"));
+					host.MemoryLimit = Integer(r, "memoryLimit");
 					m_Contexts[contextId] = host;
 					return Ok("true");
 				case "dispose":

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Debugging;
@@ -39,6 +40,14 @@ namespace MoonSharp.Interpreter
 		Table m_GlobalTable;
 		IDebugger m_Debugger;
 		Table[] m_TypeMetatables = new Table[(int)LuaTypeExtensions.MaxMetaTypes];
+		long m_MemoryLimit;
+		// The bytes the script may allocate before CheckMemory measures what it holds.
+		internal long MemoryLeft = long.MaxValue;
+		// The text of the compiled chunks, which m_Sources keeps.
+		long m_SourceBytes;
+		int m_SeenByMeter;
+		// With a memory limit: the tables json.parse is filling, which nothing refers to yet.
+		internal List<Table> Unfinished;
 		// Where the VM last found "__index" in the string metatable: a hint, checked on every use.
 		internal int StringIndexEntry;
 
@@ -121,6 +130,92 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Gets or sets how much memory, in bytes, the values of this script may take: tables, strings, functions,
+		/// coroutines, stacks and compiled code. 0, the default, is no limit. A script that needs more gets the error
+		/// "not enough memory" where it allocates, as in Lua, which pcall can catch. Memory that the script no longer
+		/// refers to does not count: when the script has allocated as much as the limit leaves, MoonSharp measures
+		/// what the script can still reach (<see cref="MeasureMemory"/>) and goes on when that fits. So the limit has
+		/// a cost that depends on the memory the script holds; a limit of four times that or more keeps it low. A
+		/// script close to its limit can go up to a quarter over it between two measurements.
+		/// C# objects behind userdata, and values that only C# code refers to, are not counted.
+		/// </summary>
+		public long MemoryLimit
+		{
+			get { return m_MemoryLimit; }
+			set
+			{
+				m_MemoryLimit = value;
+				MemoryLeft = value > 0 ? 0 : long.MaxValue;
+			}
+		}
+
+		/// <summary>
+		/// Measures the memory, in bytes, that the script holds now, as <see cref="MemoryLimit"/> counts it. It visits
+		/// every table, string and function the script can reach.
+		/// </summary>
+		public long MeasureMemory()
+		{
+			return Measure().Bytes;
+		}
+
+		MemoryMeter Measure()
+		{
+			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
+			meter.Bytes = m_SourceBytes + (long)MemoryMeter.InstructionBytes * m_ByteCode.Code.Count;
+			meter.Add(m_GlobalTable);
+			meter.Add(Registry);
+
+			foreach (Table metatable in m_TypeMetatables)
+				meter.Add(metatable);
+
+			if (Unfinished != null)
+				foreach (Table table in Unfinished)
+					meter.Add(table);
+
+			m_MainProcessor.Measure(meter);
+			meter.Run();
+			m_SeenByMeter = meter.Seen;
+			return meter;
+		}
+
+		/// <summary>
+		/// Counts <paramref name="bytes"/> bytes that the script is about to allocate, or raises "not enough memory".
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		internal void Charge(long bytes)
+		{
+			if (bytes > MemoryLeft)
+				CheckMemory(bytes);
+
+			MemoryLeft -= bytes;
+		}
+
+		/// <summary>
+		/// <see cref="Charge"/> for a buffer that a library function fills: checks that its size fits, each time it
+		/// grew, and leaves the count to the string made from it.
+		/// </summary>
+		internal void CheckBuffer(int length)
+		{
+			if (MemoryMeter.StringBytes(length) > MemoryLeft)
+				CheckMemory(MemoryMeter.StringBytes(length));
+		}
+
+		void CheckMemory(long bytes)
+		{
+			MemoryMeter meter = Measure();
+			long left = m_MemoryLimit - meter.Bytes;
+
+			// The room a script close to its limit gets anyway, so that it is not measured on every allocation.
+			MemoryLeft = bytes > left ? Math.Max(left, 0) : Math.Max(left, m_MemoryLimit / 4);
+
+			// A script that catches the error in a loop is measured every time, so the time counts.
+			m_MainProcessor.CountInstructions(meter.Steps);
+
+			if (bytes > left)
+				throw CoreLib.StringLib.LongText.NotEnoughMemory();
+		}
+
+		/// <summary>
 		/// Loads a string containing a Lua/MoonSharp function.
 		/// </summary>
 		/// <param name="code">The code.</param>
@@ -144,11 +239,25 @@ namespace MoonSharp.Interpreter
 		{
 			string chunkName = string.Format("libfunc_{0}", funcFriendlyName ?? m_Sources.Count.ToString());
 
-			SourceCode source = new SourceCode(chunkName, code, m_Sources.Count, this);
+			return AddSource(chunkName, code);
+		}
 
+		SourceCode AddSource(string name, string code)
+		{
+			// The text, and its lines once more.
+			long bytes = 2 * MemoryMeter.StringBytes(code.Length);
+			Charge(bytes);
+			m_SourceBytes += bytes;
+
+			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
 			m_Sources.Add(source);
-
 			return source;
+		}
+
+		// The code that a chunk added after instruction `first`.
+		void ChargeCode(int first)
+		{
+			Charge((long)MemoryMeter.InstructionBytes * (m_ByteCode.Code.Count - first));
 		}
 
 		/// <summary>
@@ -156,7 +265,9 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal DynValue CompileFunctionSource(SourceCode source, Table globalTable)
 		{
+			int first = m_ByteCode.Code.Count;
 			int address = Loader_Fast.LoadFunction(this, source, m_ByteCode, globalTable != null || m_GlobalTable != null);
+			ChargeCode(first);
 
 			SignalSourceCodeChange(source);
 			SignalByteCodeChange();
@@ -225,13 +336,13 @@ namespace MoonSharp.Interpreter
 
 			string chunkName = string.Format("{0}", codeFriendlyName ?? "chunk_" + m_Sources.Count.ToString());
 
-			SourceCode source = new SourceCode(codeFriendlyName ?? chunkName, code, m_Sources.Count, this);
+			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
 
-			m_Sources.Add(source);
-
+			int first = m_ByteCode.Code.Count;
 			int address = Loader_Fast.LoadChunk(this,
 				source,
 				m_ByteCode);
+			ChargeCode(first);
 
 			SignalSourceCodeChange(source);
 			SignalByteCodeChange();
@@ -285,18 +396,17 @@ namespace MoonSharp.Interpreter
 
 				string chunkName = string.Format("{0}", codeFriendlyName ?? "dump_" + m_Sources.Count.ToString());
 
-				SourceCode source = new SourceCode(codeFriendlyName ?? chunkName,
-					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count),
-					m_Sources.Count, this);
+				SourceCode source = AddSource(codeFriendlyName ?? chunkName,
+					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count));
 
-				m_Sources.Add(source);
-
-				bool hasUpvalues;
+				DynValue function;
 				int address = m_ByteCode.Code.Count;
 
 				try
 				{
+					bool hasUpvalues;
 					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
+					function = hasUpvalues ? MakeClosure(address, globalTable ?? m_GlobalTable) : MakeClosure(address);
 				}
 				catch (Exception ex) when (!(ex is InterpreterException))
 				{
@@ -314,13 +424,12 @@ namespace MoonSharp.Interpreter
 						source.Refs.Add(sref);
 				}
 
+				ChargeCode(address);
+
 				SignalSourceCodeChange(source);
 				SignalByteCodeChange();
 
-				if (hasUpvalues)
-					return MakeClosure(address, globalTable ?? m_GlobalTable);
-				else
-					return MakeClosure(address);
+				return function;
 			}
 		}
 
@@ -631,6 +740,26 @@ namespace MoonSharp.Interpreter
 			get { return m_MainProcessor; }
 		}
 
+		private ScriptExecutionContext m_MemberContext;
+
+		/// <summary>
+		/// The context of the userdata members that the VM reads or indexes without a call. It has no callback and
+		/// no location, so nothing in it changes, and one serves every member. A member leaves its result in it
+		/// (<see cref="ScriptExecutionContext.Return(double)"/>), and code that may keep a context gets a copy.
+		/// </summary>
+		internal ScriptExecutionContext MemberContext
+		{
+			get
+			{
+				return m_MemberContext ?? (m_MemberContext = new ScriptExecutionContext(m_MainProcessor, null, null, true) { LentByProcessor = true });
+			}
+		}
+
+		/// <summary>
+		/// The arguments of the last finished indexer call, for the next one; null while one runs.
+		/// </summary>
+		internal CallbackArguments.StackArguments FreeIndexerArguments;
+
 		/// <summary>
 		/// Calls the specified function.
 		/// </summary>
@@ -870,6 +999,35 @@ namespace MoonSharp.Interpreter
 				m_TypeMetatables[t] = metatable;
 			else
 				throw new ArgumentException("Specified type not supported : " + type.ToString());
+		}
+
+		/// <summary>
+		/// Makes the tables that global variables hold read-only (<see cref="Table.ReadOnly"/>), with their
+		/// metatables and the type metatables, so that a script cannot replace string.format or change what
+		/// ("x"):format() calls. These are the standard library's tables and any table the host put into
+		/// <see cref="Globals"/>: call this after the host has set those up. <see cref="Globals"/> itself stays
+		/// writable, so scripts still define their global variables, and one can give the name "string" or
+		/// "print" another value for the scripts that share the table; docs/hosting.md shows how to give a chunk
+		/// globals of its own. Tables inside these tables (package.loaded) stay writable too.
+		/// </summary>
+		public void MakeLibrariesReadOnly()
+		{
+			foreach (TablePair pair in m_GlobalTable.Pairs)
+			{
+				if (pair.Value.Type != DataType.Table || pair.Value.Table == m_GlobalTable)
+					continue;
+
+				pair.Value.Table.ReadOnly = true;
+
+				if (pair.Value.Table.MetaTable != null)
+					pair.Value.Table.MetaTable.ReadOnly = true;
+			}
+
+			foreach (Table metatable in m_TypeMetatables)
+			{
+				if (metatable != null)
+					metatable.ReadOnly = true;
+			}
 		}
 
 

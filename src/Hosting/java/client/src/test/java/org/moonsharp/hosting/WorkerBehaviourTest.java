@@ -97,6 +97,19 @@ class WorkerBehaviourTest {
         }
     }
 
+    // Luau's syntax is a choice of the context, for validate too; without a context it is Lua 5.2.
+    @Test
+    void luauSyntaxIsAChoiceOfTheContext() {
+        try (MoonSharpWorker w = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+        String source = "local n = 7 n //= 2 return `{n}`";
+        w.create("luau", ContextOptions.DEFAULT.withLuau(true));
+        assertTrue(w.validate("luau", "l", source).ok());
+        assertEquals("3", w.run("luau", "l", source, null).valueOrThrow().asText());
+        assertEquals("syntax", w.validate("l", source).error().kind());
+        assertEquals("syntax", w.run("plain", "l", source, null).error().kind());
+        }
+    }
+
     // create() replaces a context of the same name, and only a context created with int64 has the module.
     @Test
     void createReplacesTheContextWithTheChosenModules() {
@@ -152,6 +165,25 @@ class WorkerBehaviourTest {
                 assertEquals("instruction limit of 100000 exceeded", r.error().message());
                 assertEquals(1, pool.invoke("loop", "ok").valueOrThrow().asInt());
             }
+        }
+    }
+
+    // A script that fills its context stops itself: the other contexts of the process go on, and create gives it a
+    // new one.
+    @Test
+    void aContextOverItsMemoryLimitDoesNotTouchTheOthers() {
+        try (MoonSharpWorker host = MoonSharpWorker.startDll(Fixtures.hostDll())) {
+            ContextOptions options = ContextOptions.DEFAULT.withMemoryLimit(4L << 20).withInstructionLimit(10_000_000);
+            host.create("full", options);
+            host.create("other", options);
+            for (int i = 0; i < 2; i++) {
+                HostResult r = host.run("full", "fill.lua", "held = held or {} while true do held[#held + 1] = {} end", null);
+                assertEquals("runtime", r.error().kind());
+                assertTrue(r.error().message().endsWith("not enough memory"), r.error().message());
+                assertEquals(1000, host.run("other", "small.lua", "local t = {} for i = 1, 1000 do t[i] = {} end return #t", null).valueOrThrow().asInt());
+            }
+            host.create("full", options);
+            assertEquals(2, host.run("full", "after", "return 1 + 1", null).valueOrThrow().asInt());
         }
     }
 

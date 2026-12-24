@@ -259,7 +259,8 @@ namespace MoonSharp.SourceGenerator
 
 				foreach (INamedTypeSymbol nested in m_Type.GetTypeMembers())
 				{
-					if (m_Hidden.Contains(nested.MetadataName) || nested.IsGenericType && nested.TypeArguments.Any(a => a.TypeKind == TypeKind.TypeParameter))
+					// IsGenericType also holds inside a generic type. Reflection gives such a type open and leaves it out.
+					if (m_Hidden.Contains(nested.MetadataName) || nested.IsGenericType)
 						continue;
 
 					bool hasAttr = nested.GetAttributes().Any(a => KnownSymbols.Is(a.AttributeClass, m_Known.UserDataAttribute));
@@ -306,7 +307,7 @@ namespace MoonSharp.SourceGenerator
 				var eventNames = new HashSet<string>();
 				var hidingStatics = new HashSet<string>();
 
-				for (INamedTypeSymbol cur = m_Type; cur != null; cur = m_Type.TypeKind == TypeKind.Interface ? null : cur.BaseType)
+				foreach (INamedTypeSymbol cur in TypeAndBases())
 				{
 					bool own = SymbolEqualityComparer.Default.Equals(cur, m_Type);
 					bool coreLibrary = SymbolEqualityComparer.Default.Equals(cur.ContainingAssembly, m_Known.Object.ContainingAssembly);
@@ -326,7 +327,7 @@ namespace MoonSharp.SourceGenerator
 							continue;
 
 						var prop = m as IPropertySymbol;
-						if (prop != null)
+						if (prop != null && m_Type.TypeKind != TypeKind.Interface)
 						{
 							string sig = prop.Type.ToDisplayString(Names.Fq) + (prop.IsStatic ? " static " : " ") + prop.MetadataName + "(" + string.Join(",", prop.Parameters.Select(p => p.Type.ToDisplayString(Names.Fq))) + ")";
 							if (!own && propertyNames.Contains(sig))
@@ -335,7 +336,7 @@ namespace MoonSharp.SourceGenerator
 						}
 
 						var ev = m as IEventSymbol;
-						if (ev != null)
+						if (ev != null && m_Type.TypeKind != TypeKind.Interface)
 						{
 							if (!own && eventNames.Contains(ev.MetadataName))
 								continue;
@@ -350,9 +351,21 @@ namespace MoonSharp.SourceGenerator
 				}
 			}
 
+			/// <summary>The type and its base classes, or the interfaces it extends, derived ones first.</summary>
+			IEnumerable<INamedTypeSymbol> TypeAndBases()
+			{
+				if (m_Type.TypeKind == TypeKind.Interface)
+					return new[] { m_Type }.Concat(m_Type.AllInterfaces.OrderByDescending(i => i.AllInterfaces.Length));
+
+				var types = new List<INamedTypeSymbol>();
+				for (INamedTypeSymbol t = m_Type; t != null; t = t.BaseType)
+					types.Add(t);
+				return types;
+			}
+
 			/// <summary>
-			/// What a derived member hides a base static by: a static method its signature, a field, property
-			/// or event its name (StandardUserDataDescriptor.IsHiddenBySignature and IsHiddenByDerivedMember).
+			/// What a derived static method hides a base one by: its signature
+			/// (StandardUserDataDescriptor.IsHiddenBySignature). IsHiddenByDerivedMember does the other members.
 			/// </summary>
 			static string HidingKey(ISymbol m)
 			{
@@ -364,12 +377,15 @@ namespace MoonSharp.SourceGenerator
 
 			/// <summary>
 			/// StandardUserDataDescriptor.IsHiddenByDerivedMember: a more derived type declares a visible
-			/// member with the same name, as C# "new" does; methods hide methods by their parameters.
+			/// member with the same name, as C# "new" does; methods hide methods by their parameters. Of two
+			/// interfaces that do not extend each other, both members are left out.
 			/// </summary>
 			bool IsHiddenByDerivedMember(ISymbol m, List<ISymbol> members)
 			{
 				return members.Any(o => o.MetadataName == m.MetadataName && (IsDataMember(o) || IsDataMember(m))
-					&& IsDerivedFrom(o.ContainingType, m.ContainingType) && IsVisible(o));
+					&& (IsDerivedFrom(o.ContainingType, m.ContainingType)
+						|| (m_Type.TypeKind == TypeKind.Interface && !SymbolEqualityComparer.Default.Equals(o.ContainingType, m.ContainingType) && !IsDerivedFrom(m.ContainingType, o.ContainingType)))
+					&& IsVisible(o));
 			}
 
 			static bool IsDataMember(ISymbol m)
@@ -384,7 +400,7 @@ namespace MoonSharp.SourceGenerator
 					if (SymbolEqualityComparer.Default.Equals(t, baseType))
 						return true;
 
-				return false;
+				return type.TypeKind == TypeKind.Interface && type.AllInterfaces.Contains(baseType, SymbolEqualityComparer.Default);
 			}
 
 			bool IsVisible(ISymbol m)

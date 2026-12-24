@@ -13,9 +13,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		CallStackItem[] m_Items;
 		int m_Count;
 		readonly int m_MaxCapacity;
+		readonly Script m_Script;
 
-		public CallStack(int initialCapacity, int maxCapacity)
+		public CallStack(int initialCapacity, int maxCapacity, Script script)
 		{
+			m_Script = script;
 			m_Items = new CallStackItem[initialCapacity];
 			m_MaxCapacity = maxCapacity;
 		}
@@ -41,7 +43,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_Count >= m_MaxCapacity)
 				throw new ScriptRuntimeException("stack overflow");
 
-			Array.Resize(ref m_Items, Math.Max(m_Count + 1, Math.Min(m_Items.Length * 2, m_MaxCapacity)));
+			int newCapacity = Math.Max(m_Count + 1, Math.Min(m_Items.Length * 2, m_MaxCapacity));
+			m_Script.Charge((long)MemoryMeter.FrameBytes * newCapacity);
+			Array.Resize(ref m_Items, newCapacity);
+		}
+
+		/// <summary>
+		/// Goes back to <paramref name="capacity"/> frames when the stack is empty and has grown to many times that.
+		/// </summary>
+		public void Shrink(int capacity)
+		{
+			if (m_Count == 0 && m_Items.Length > 16 * capacity)
+				m_Items = new CallStackItem[capacity];
+		}
+
+		internal void Measure(MemoryMeter meter)
+		{
+			meter.Bytes += (long)MemoryMeter.FrameBytes * m_Items.Length;
+
+			for (int i = 0; i < m_Count; i++)
+				meter.Add(m_Items[i].Function);
 		}
 
 		/// <summary>

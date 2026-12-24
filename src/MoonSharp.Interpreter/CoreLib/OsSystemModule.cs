@@ -54,7 +54,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				DynValue v_exitCode = args.AsType(0, "exit", DataType.Number, true);
 
 				if (v_exitCode.IsNotNil())
-					exitCode = (int)v_exitCode.Number;
+					exitCode = Interop.Converters.NumericConversions.TruncateToInt32(v_exitCode.Number);
 			}
 
 			Script.GlobalOptions.Platform.OS_ExitFast(exitCode);

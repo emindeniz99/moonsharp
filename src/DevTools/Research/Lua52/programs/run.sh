@@ -7,8 +7,7 @@ lua=$(command -v "$1"); msrun=$(realpath "$2"); programs=$(realpath "$3"); show=
 cd "$here" # both use the name of the harness in messages, and Lua shortens a long one
 export LUA_LOCATIONS=1 DOTNET_GCHeapHardLimit=${DOTNET_GCHeapHardLimit:-0x80000000}
 
-# A program can double a string until the memory is gone: both runs have a limit.
-(ulimit -v 2000000; timeout 120 "$lua" harness.lua "$programs" > "$programs.lua.out") || echo "lua: exit $?"
+./lua.sh "$lua" "$programs" "$programs.lua.out"
 timeout 300 dotnet "$msrun" harness.lua "$programs" > "$programs.ms.out" || echo "moonsharp: exit $?"
 timeout 300 dotnet "$msrun" harness.lua "$programs" bc > "$programs.bc.out" || echo "moonsharp from bytecode: exit $?"
 

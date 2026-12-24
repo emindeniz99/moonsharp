@@ -881,8 +881,9 @@ host can see:
   `ScriptOptions.InterruptHandler` calls come after more script work than
   before. A numeric `for` iteration with an empty body was 5 instructions and
   is now 1; the condition `if i < n then` with locals `i` and `n` was 5 and
-  is now 1, and so are `x = x + 1`, `if x then`, `x = t.y`, `t.y = x` and the
-  step of a `pairs` or `ipairs` loop. While a debugger is attached,
+  is now 1, and so are `x = x + 1`, `if x then`, `x = t.y`, `t.y = x`, the
+  step of a `pairs` or `ipairs` loop and a field of a constructor whose value is
+  a local or a constant (`{ x = v, y = 1 }`). While a debugger is attached,
   every instruction runs unfused, so it sees the same instructions
   and stops as before. `-3` and `60 * 60 * 24` are one constant in the
   bytecode, with or without a debugger: the compiler computes `+`, `-`, `*`,
@@ -1512,6 +1513,12 @@ can set the protected `ExecuteKeepsNoContext` when its `Execute` hands the
 context only to a `ScriptExecutionContext` parameter of the member; its calls
 then share the reused context too. Generated descriptors set it.
 
+An indexer (`obj[i]`, `obj[i] = x`) is called the same way: its
+`CallbackArguments` are used again for the next indexer call. This matters only
+to a descriptor class of your own that keeps the arguments after `Execute`
+returns. A C# indexer with a `CallbackArguments` parameter still gets a copy
+that it may keep.
+
 **Affected:** no behaviour changes for host code: every context it can
 receive is its own, as in MoonSharp 2.0. Host callbacks allocate that context
 again on every call.
@@ -1662,6 +1669,7 @@ Conformance entry 23 ([research/lua52-conformance.md](research/lua52-conformance
   with exponent 0 (was a mantissa of magnitude 0.5-0.75 and exponent 1025).
 - `math.ldexp` rounds its exponent to an integer, and an infinite or nan exponent counts as 0:
   `math.ldexp(7, 0.5)` is 7 (was 9.899...), `math.ldexp(2, 1/0)` is 2 (was inf).
+  Later changed: [the fraction is cut](#mathldexp-cuts-its-exponent).
 - `math.max` and `math.min` keep a value only when `>` or `<` picks it, as Lua 5.2 does:
   `math.max(1, 0/0, 3)` is 3 (was nan); a nan first argument still gives nan.
 - `math.random` raises "bad argument #1 to 'random' (interval is empty)" for `m < 1`, the same for
@@ -2148,7 +2156,8 @@ line of each operator, call and index then.
 
 Where the option still differs from Lua: a comparison has the line of its
 operator, and the range or the iterator of a `for` the line of `for`, where Lua
-names the last line it had read. A `goto` without its label and a `break` outside a
+names the last line it had read. An index at the end of a line (`t.x` before `or`, `,` or `)` on the next) has the line
+of the index, where Lua names that of the next token. A `goto` without its label and a `break` outside a
 loop have their own line, where Lua names the end of the block. Names are not cut
 to 60 characters.
 
@@ -2577,7 +2586,8 @@ instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__p
 `Script.LoadStream`.
 
 **After:** a `SyntaxErrorException` "bad binary format (...)", which `load` returns as `nil` and the message, as it
-does for source with an error. MoonSharp still does not verify the code of a dump that it can read
+does for source with an error. (Until 2026-12-24 a wrong value in the byte that says whether the chunk has upvalues was still
+a `NullReferenceException`.) MoonSharp still does not verify the code of a dump that it can read
 ([hosting.md](hosting.md)).
 
 **Affected:** hosts that catch the old exceptions, "Invalid version" for example.
@@ -2613,7 +2623,7 @@ the iterator alone.
 **Before:** Mono's stack check checks nothing. 200 levels of `string.gsub` calling itself take about 1 MB there, so
 on a thread with 1 MB or less the host got a `StackOverflowException`, or the process ended.
 
-**After:** from the eighth level on, MoonSharp makes sure that 128 KB are left and raises "C stack overflow" when
+**After:** from the eighth level on, MoonSharp makes sure that about 100 KB are left and raises "C stack overflow" when
 they are not: after about 120 levels on a thread with 1 MB, 55 with 512 KB. The compiler ("chunk has too many
 syntax levels") and `json` ("json nesting exceeds 200 levels") ask the same question on .NET and Mono. IL2CPP is as
 before.
@@ -3044,14 +3054,16 @@ read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal
 **Affected:** projects that build at Medium or High. The player grows by what was missing. The debugger package, when it
 is installed, stays in such a player whole, also when no code uses it: remove the package for a release build.
 
-## Arrays, large whole numbers and events on IL2CPP
+## Arrays, large whole numbers, events and private setters on IL2CPP
 
 **Before:** in an IL2CPP player,
 
 - `array:Get(i)`, `array:Set(i, v)` and `array:Address(i)` of a registered array type ended the player;
 - odd whole numbers from 2^52 to 2^53 reached `long` and `ulong` parameters as the number next to them, and 2^63 did not
   raise an error for a `long`;
-- `obj.Event.add(f)` raised `MissingMethodException` when the player was built with Managed Stripping Level High.
+- `obj.Event.add(f)` raised `MissingMethodException` when the player was built with Managed Stripping Level High;
+- a script could set `[MoonSharpVisible(true)] int P { get; private set; }` through a class derived from the one that
+  declares it.
 
 **After:** as on .NET and Mono.
 
@@ -3139,6 +3151,33 @@ With the option, these have no position now, as in Lua 5.2. Without it nothing c
 
 **After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
 
+## `UseLuaErrorLocations`: the line of a table field and of a `..` chain
+
+With the option, `table index is nil` (or NaN) of a constructor had the line where the statement starts. It has the line of
+the field now, as in Lua 5.2. An error in a chain of `..` over several lines had the line of the first operator, and has
+that of the last. Without the option nothing changes.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
+## A comment that starts with `--=[` ends with its line
+
+**Before:** `--=[ section ]=--` was taken for the start of a long comment, and the script failed to load with "unfinished
+long comment", or lost the lines up to the next `]=]`.
+
+**After:** a line comment, as in Lua 5.2. Only `--[`, any number of `=` and `[` start a long comment.
+
+**Affected:** no script that Lua 5.2 loads.
+
+## A call through a `__call` that is no function blames the value the script calls
+
+**Before:** after `a = setmetatable({}, {__call = 5})`, `a()` failed with "attempt to call a number value". With
+`UseLuaErrorLocations` the message had no position.
+
+**After:** "attempt to call local 'a' (a table value)" at the call, as in Lua 5.2. A `__call` that is a table with a
+`__call` function of its own still works.
+
+**Affected:** scripts that match on the text.
+
 ## A debugger hears of C# exceptions
 
 **Before:** an exception of a C# function that is not a `ScriptRuntimeException` passed an attached debugger by.
@@ -3150,6 +3189,47 @@ exception then goes on to the host as before: the same object, with its own stac
 changes.
 
 **Affected:** hosts with an `IDebugger` of their own.
+
+## Tables can be read-only
+
+`Table.ReadOnly` and `Script.MakeLibrariesReadOnly()` are new ([hosting.md](hosting.md#read-only-libraries)). Both
+are off unless a host uses them, and a `Script` that does not behaves as before.
+
+**After a host sets it:** every write to the table, from a script or from C#, raises "attempt to modify a read-only
+table" as a `ScriptRuntimeException`. That includes `table.sort` of a table that is sorted already, and
+`debug.setmetatable` of a type whose metatable is read-only.
+
+## A script can have a memory limit
+
+`Script.MemoryLimit` and `Script.MeasureMemory()` are new ([hosting.md](hosting.md#memory-limit)). The limit is off (0)
+unless a host sets it.
+
+**After a host sets it:** an allocation that does not fit raises "not enough memory" as a `ScriptRuntimeException`,
+also in C# code that fills one of the script's tables. The memory that is measured counts as instructions for
+`ScriptOptions.InterruptHandler`, one for each table, string or function. A prime table that the script creates
+(`${ }`) belongs to that `Script`, so another one cannot use it.
+
+## A registered interface has the members of the interfaces it extends
+
+**Before:** a type registered as `interface IBag : INamed` showed only what `IBag` declares itself. `Count` was missing
+from a registered `IList<int>`, because `ICollection<int>` declares it.
+
+**After:** the members of the extended interfaces are there too, by reflection and with the source generator. A property
+or event is left out when two extended interfaces have the name and neither extends the other, as C# cannot tell
+them apart either.
+
+**Affected:** hosts that registered an interface to hide the members of its base interfaces, `Dispose` for example. Put
+`[MoonSharpHideMember("Dispose")]` on the interface to keep one hidden.
+
+## `print` writes to the Unity console
+
+**Before:** in a Unity project that compiles the package, `print` and the output of `debug.debug` went to
+`System.Diagnostics.Debug`, which shows them nowhere, until the host set `ScriptOptions.DebugPrint`.
+
+**After:** they go to `UnityEngine.Debug.Log`. A `DebugPrint` that the host sets wins, as before.
+
+**Affected:** games whose scripts print often. `Debug.Log` collects a stack trace for each line, also in a release
+player. Set `script.Options.DebugPrint = s => { }`, or give the lines to a log of your own.
 
 ## `ObjectToJson` of an object that leads back to itself is an error
 
@@ -3227,3 +3307,270 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   the pool replaced the worker.
 
 **Affected:** callers that sent such JSON, or that caught the old exceptions.
+
+## A Lua function is refused in every script but its own
+
+A Lua function belongs to the `Script` that compiled it. `Script.Call`, `Table.Set` and `Script.Globals` already
+refused one of another script. A function that reached another script as the result of a C# function, as a userdata
+member or inside a table of its own script is now refused where it would be started: a call, a metamethod, an iterator
+of `for`, `pcall` and `xpcall` (function and message handler), `table.sort`, `string.gsub`, `load`, `coroutine.create`
+and `wrap`, `string.dump` and `debug.getinfo`. The error is a script error, `attempt to call a function owned by
+another script`, that `pcall` catches.
+
+**Before,** the script ran the code at that function's address in its own code: another function of its own, without
+an error, or an `IndexOutOfRangeException` or `NullReferenceException` that no `pcall` caught.
+
+**Affected:** hosts that hand Lua functions of one `Script` to another. They never worked. Call the function through
+its own script (`Closure.Call`, or a C# function that calls it), or load the code in the script that uses it.
+
+## A refused `coroutine.resume` leaves the coroutine as it was
+
+`coroutine.resume` of a coroutine that runs, or that waits for a coroutine it resumed, answers
+`false, "cannot resume non-suspended coroutine"`, as before. The coroutine keeps its state: `coroutine.status` goes on
+to say `running` or `normal`, `coroutine.running()` still says that the main coroutine is the main one, and
+`Coroutine.State` in C# is what it was.
+
+**Before,** the refused resume marked the coroutine dead while it went on running. A scheduler that asked for the
+status dropped it, a second resume said `cannot resume dead coroutine`, and `Script.RecycleCoroutine` accepted the
+running coroutine and cleared its stacks, which ended in an `IndexOutOfRangeException` in the host.
+
+**Affected:** nobody whose program relied on the status. A program that resumed the running coroutine by mistake now
+sees the same answer every time.
+
+## A script that resumes a coroutine does not see `AutoYieldCounter`
+
+`Coroutine.AutoYieldCounter` makes a coroutine stop after a number of instructions, so that the host that drives it
+with `Coroutine.Resume` gets control back. When a script resumes such a coroutine with `coroutine.resume` or through
+`coroutine.wrap`, there is no host to hand the forced yield to: the coroutine goes on until it yields or ends, and the
+script gets the same results as without a counter. A coroutine that the host left in a forced yield and a script then
+resumes goes on from where it stopped; the values of that `coroutine.resume` are dropped, because the coroutine is not
+inside a call of `coroutine.yield`. The host's own `Resume` slices as before.
+
+**Before,** `coroutine.resume` returned `true` and an internal value of type `YieldRequest`. Using it raised
+`Unexpected LuaType YieldRequest`; returning it from a coroutine of the host marked that one as force-suspended, and
+its next `Resume` threw `IndexOutOfRangeException`; `coroutine.resume(co, value)` on the coroutine threw an
+`ArgumentException` that `pcall` did not catch.
+
+**Affected:** hosts that set `AutoYieldCounter` on coroutines that scripts resume. The counter does not limit those
+runs; `ScriptOptions.InterruptHandler` does, for every coroutine.
+
+## One thread at a time in a `Script`, in all of its coroutines
+
+With `ScriptOptions.CheckThreadAccess` (the default), a thread that enters a `Script` while another thread is inside
+gets an `InvalidOperationException`. The thread of the outermost call owns the script until that call returns,
+whatever runs in between, and the check covers every way in: `Script.Call`, `DoString`, the typed calls of `Closure`
+and `Coroutine.Resume` of any coroutine of the script.
+
+**Before,** the check was per coroutine, so a second thread could resume a coroutine, or call the script while the
+first thread ran a coroutine. It was also switched off by the first nested call that returned (a C# function that
+calls Lua, `coroutine.resume`, `coroutine.wrap`): two threads then ran on one stack without an error. And every
+refused entry cost that thread one of its 200 levels of nesting into the VM for good: after 200 refusals every
+`Script` on the thread, new ones too, failed with `C stack overflow`.
+
+**Affected:** hosts that use one `Script` from two threads at the same time. That was never safe; they now get the
+exception every time. A thread may still use a script after another thread has left it.
+
+## An extension method registered late keeps its calls
+
+`UserData.RegisterExtensionType` after a method of the same name was called: the calls that the extension method
+matches best go to it from then on, as when the extension type is registered first.
+
+**Before,** it won the first such call. Every later call with the same argument types went back to the overload chosen
+before the registration, in every `Script` of the process.
+
+**Affected:** hosts that register extension types after scripts ran. Calls that reached the old overload by accident
+now reach the extension method.
+
+## A number past the integer range means the same on every runtime
+
+**Before:** where a library function wants an integer, a number outside the range of an `int` (or infinity, or nan)
+went through a C# cast, and that cast differs: x64 gave the lowest integer up to .NET 8 and on Mono, while .NET 9
+and later saturate, as ARM64 always did. On .NET 10, which Unity 7 uses, `select(2^31, ...)` returned nothing instead
+of failing, `string.char(2^31)` gave another character, `table.unpack(t, 1/0, 3)` returned one more `nil`, and
+`table.concat(t, ",", 2^31, 3)` returned `""` instead of failing.
+
+**After:** every runtime gives what x64 gave on .NET 8: such a number counts as the lowest integer. This covers
+`select`, `string.char`, `string.byte` and `string.sub` positions, `table.unpack`, `table.concat`, `table.insert`,
+`table.remove`, the base of `tonumber`, the level of `error`, `debug.traceback` and `debug.getinfo`, upvalue numbers,
+`os.exit`, and `CallbackArguments.AsInt` and `AsLong`.
+
+**Affected:** scripts that pass such numbers on ARM64 (phones, Apple Silicon) or on .NET 9 and later. Nothing changes
+on x64 with Mono or .NET 8.
+
+## `UnityAssetsScriptLoader` reads again in every play session
+
+**Before:** a loader read `Resources` once, when it was created. The loader of `Script.DefaultOptions` is in a
+static field, so in an editor that keeps static fields when play mode starts (Domain Reload turned off; always in
+Unity 7) a changed script ran with its old text until the code was compiled again.
+
+**After:** a loader made from a path reads `Resources` again the first time it is used in a later play session. A
+loader made from a dictionary keeps its dictionary. In a player, and in an editor that reloads the domain, a
+loader lives through one session only and nothing changes. The package does this with
+`[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]`; a prebuilt `MoonSharp.Interpreter.dll` has no reference to
+Unity and behaves as before.
+
+**Affected:** editor code that kept a loader across play sessions and counted on the old text. Not checked in an
+editor: the check runs against a stub of Unity's API (`src/TestRunners/UnityImporterCheck`).
+
+## `error` cuts the fraction of its level
+
+**Before:** a level between 0 and 1 counted as 1, and `pcall(error, "m", 5e-324)` ended the host with an
+`IndexOutOfRangeException`.
+
+**After:** as in Lua 5.2, `error("m", 0.5)` is `error("m", 0)`: no position, and a number stays a number. A level
+that no integer holds (`1/0`) is 0 too.
+
+**Affected:** hosts that run untrusted scripts; scripts that pass a level with a fraction.
+
+## Long numerals with a large exponent
+
+**Before:** a numeral with an exponent beyond 1000 was 0 or infinity, also when its digits bring it back:
+`tonumber("1" .. ("0"):rep(2000) .. "e-2000")` was 0. Beyond 9999 it could be a wrong number.
+
+**After:** 1, as in Lua 5.2. The same for literals, arithmetic on strings and `file:read("*n")`.
+
+**Affected:** scripts that read numerals with hundreds of digits.
+
+## Hexadecimal numerals below 2^-1022
+
+**Before:** a hexadecimal numeral of more than 13 digits below 2^-1022 could be one unit in the last place off.
+
+**After:** the nearest double, as in Lua 5.2.
+
+**Affected:** scripts that write such numbers.
+
+## `tonumber(s, base)` and Unicode spaces
+
+**Before:** `tonumber("7\160", 10)` was 7: every Unicode space around the digits was skipped.
+
+**After:** nil, as `tonumber("7\160")` was already. Only space, `\t`, `\n`, `\v`, `\f` and `\r` are skipped, as in Lua.
+
+**Affected:** scripts that pass text with a no-break space, for example copied from a web page.
+
+## Spaces after `\z` and another escape
+
+**Before:** `"\z\n  b"` was a line end and `b`: the spaces after `\n` were lost, because `\z` still skipped.
+
+**After:** they stay, as in Lua. `\z` skips only the spaces that come right after it.
+
+**Affected:** scripts with `\z` before `\b`, `\f`, `\n`, `\r`, `\t` or `\v` and then a space.
+
+## NUL characters in long strings and comments
+
+**Before:** `load("return [[a\0b]]")` failed with "unfinished long string near 'a'".
+
+**After:** a string of three characters, as in Lua and as with `"a\0b"`.
+
+**Affected:** scripts that generate code with binary data in it.
+
+## `math.ldexp` cuts its exponent
+
+**Before:** `math.ldexp(1, 2.9)` was 8: the exponent was rounded. `math.ldexp(0, 1731)` was nan and
+`math.ldexp(2^1000, -1080)` was 0, because `2^exponent` was computed first.
+
+**After:** 4, 0 and `8.27e-25`, as in Lua 5.2.4. The fraction of the exponent is cut, and the result is infinite or 0
+only when the number itself is.
+
+**Affected:** scripts that pass an exponent with a fraction of .5 or more, or far beyond 1000.
+
+## Positions of `table.concat` beyond 32 bits
+
+**Before:** `table.concat(t, ",", 1e16)` failed with "invalid value (nil) at index -2147483648", and a nan position
+counted as a missing one. On ARM64 and .NET 9 the result could be another one.
+
+**After:** as `table.insert`, `remove` and `unpack`, and as Lua 5.2 on x86-64: the low 32 bits of the number count,
+and an infinity or nan is 0. The same for the length that `__len` returns.
+
+**Affected:** scripts that pass such a number.
+
+## `table.insert(t, v)` with a negative `__len`
+
+**Before:** "bad argument #2 to 'insert' (position out of bounds)", although the script gave no position.
+
+**After:** `v` is stored at `#t + 1`, as in Lua 5.2. `table.insert(t, pos, v)` still checks `pos`.
+
+**Affected:** tables whose `__len` gives a number below 0.
+
+## `string.gsub` with a count of `math.huge`
+
+**Before:** `("aaa"):gsub("a", "b", math.huge)` replaced nothing, as any count from 2^63 on.
+
+**After:** it replaces every match, as in Lua 5.2. A negative count still replaces nothing.
+
+**Affected:** scripts that write `math.huge` for "no limit".
+
+## Missing arguments of `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable`
+
+**Before:** a missing argument was nil: `rawequal(1)` was false and `setmetatable(t)` removed the metatable.
+
+**After:** Lua 5.2's errors: "bad argument #2 to 'rawequal' (value expected)", and "(nil or table expected)" for
+`setmetatable`. A nil that the script passes is still allowed. This holds for `debug.setmetatable` too.
+
+**Affected:** scripts that leave out such an argument. `setmetatable(t, f())` passes none when `f` returns nothing.
+
+## Luau's syntax can be turned on
+
+`ScriptOptions.LuauFeatures` is new ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)): compound
+assignment, `continue`, string interpolation, if expressions, `//`, binary literals, digit separators, type annotations and
+`for k, v in t do`. It is
+`None` unless a host sets it, and then the same code loads, with the same errors and the same bytecode as before.
+
+**After a host sets it:** some texts that were syntax errors are code. Code of Lua 5.2 keeps its meaning. A dump of code with
+`//` or an interpolated string that has an expression is format 0x158, or 0x157 without source locations; versions
+without the feature reject it with "Invalid version". Every other dump stays 0x156 or 0x155.
+
+`for v in t do` over a table gives the values of the table without the flag `GeneralizedIteration`, and with it the
+keys and values, as in Luau: a script that relies on the first needs `for _, v in t do`. A dump of code with a generic
+`for` has the new format too then.
+
+**In the hosts** the option is `luau`, off by default; the version of the contract stays 1. Signatures that changed:
+
+- .NET: `ScriptHost.Create(int64, luau)`, the second optional.
+- C: `moonsharp_context_create` takes `MOONSHARP_CONTEXT_LUAU` (2) in its options.
+- Java: the record `ContextOptions` has the component `luau` after `int64`. `MoonSharpHost` has
+  `validate(context, chunk, source)`, which a class outside this repository that implements the interface must add;
+  `validate(chunk, source)` is a default method that calls it. `MoonSharpPool.validate` compiles with the options of the pool.
+- Browser: the export `CreateContext` takes one more boolean; `createContext(options)` in TypeScript keeps working as before.
+- A host that passes `luau` to an older worker gets a context without it, and syntax errors.
+
+**Affected:** nobody who does not set the option, except for those signatures. The command line has `--luau`.
+
+## Host contexts can limit their memory
+
+`create` takes a `memoryLimit` in bytes ([hosting.md](hosting.md#memory)). Contexts created without it behave as
+before. The playground of the browser host sets 64 MB. Signatures that changed:
+
+- C: `moonsharp_context_create` has a fourth parameter, `int64_t memory_limit`; pass 0 for no limit.
+- Java: the record `ContextOptions` has the component `memoryLimit` at its end. Code that calls its constructor must pass
+  it; `ContextOptions.DEFAULT.with...` keeps working.
+- Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.
+## Overloads: `double` beats `decimal`
+
+**Before:** a number weighed the same for a `decimal` parameter as for `double`, and the overload that sorts first won,
+which is `decimal`. With `System.Math` registered, `Math.Abs(1e300)` failed ("cannot convert a number to a clr type
+System.Decimal") and `Math.Max(0.1 + 0.2, 0)` gave 0.3: a `decimal` holds 15 digits of a `double`.
+
+**After:** `double` wins, which holds every number as it is, and as in C#. `decimal` still wins over `float`, the
+integer types, enums and `string`. It no longer wins over `object` and `DynValue`, which take the number as it is.
+
+**Affected:** hosts with overloads for `decimal` and for one of `double`, `object` and `DynValue`.
+
+## Hardwired code calls the override the script chose
+
+**Before:** for a class with an override of `F(int)` and a method `F(long)` of its own, the code that the hardwire
+generator wrote ran `F(long)` where the script had called `F(int)`: C# leaves overrides out when another method of the
+class fits the arguments.
+
+**After:** generated code calls an override through the class that first declared the method, as the source generator's
+code does.
+
+**Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.
+
+## An interrupt handler that calls Lua
+
+**Before:** when `ScriptOptions.InterruptHandler` called a function of the same `Script`, a call that was just giving 64
+results or more could lose them: the caller got another value, for example the function it had called.
+
+**After:** the results arrive.
+
+**Affected:** hosts whose interrupt handler runs Lua code.

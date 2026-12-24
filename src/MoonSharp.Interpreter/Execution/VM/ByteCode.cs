@@ -254,6 +254,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ToNum, NumVal = stage });
 		}
 
+		public Instruction Emit_ToStr(int parts)
+		{
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ToStr, NumVal = parts });
+		}
+
 		/// <summary>
 		/// The end of a numeric for's iteration: leaves the loop's block (as Emit_Leave), steps the counter
 		/// and, while it is in range, stores it in <paramref name="loopVar"/> and jumps to <paramref name="bodyStart"/>.
@@ -273,9 +278,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.NewTable, NumVal = fields | (shared ? 1 : 0) });
 		}
 
-		public Instruction Emit_IterPrep()
+		public Instruction Emit_IterPrep(bool luau)
 		{
-			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.IterPrep });
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = luau ? OpCode.IterPrepLuau : OpCode.IterPrep });
 		}
 
 		public Instruction Emit_ExpTuple(int stackOffset)

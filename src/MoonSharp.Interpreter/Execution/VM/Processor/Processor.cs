@@ -29,6 +29,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Processor m_Parent = null;
 		CoroutineState m_State;
 		bool m_CanYield = true;
+		// the capacity of the value stack that the memory limit has counted
+		int m_ChargedStack = INITIAL_VALUE_STACK_SIZE;
 		int m_SavedInstructionPtr = -1;
 		DebugContext m_Debug;
 
@@ -39,7 +41,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public Processor(Script script, Table globalContext, ByteCode byteCode)
 		{
 			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
-			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE);
+			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, script);
 			m_CoroutinesStack = new List<Processor>();
 
 			m_Debug = new DebugContext();
@@ -53,7 +55,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private Processor(Processor parentProcessor)
 		{
 			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);
-			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE);
+			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, parentProcessor.m_Script);
 			m_Debug = parentProcessor.m_Debug;
 			m_RootChunk = parentProcessor.m_RootChunk;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
@@ -90,7 +92,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (coroutinesStack.Count > 0 && coroutinesStack[coroutinesStack.Count - 1] != this)
 				return coroutinesStack[coroutinesStack.Count - 1].Call(function, args, location);
 
-			EnterNative();
 			EnterProcessor();
 
 			int valueStackBase = m_ValueStack.Count;
@@ -133,7 +134,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			finally
 			{
 				LeaveProcessor();
-				t_NativeNesting--;
 			}
 		}
 
@@ -145,6 +145,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				function = m_ValueStack.Peek().ToDynValue();
 			else
 				m_ValueStack.Push(function);  // func val
+
+			if (function.Function.OwnerScript != m_Script)
+				throw FunctionOfAnotherScript();
 
 			int argCount = PushHostArguments(args);
 
@@ -162,12 +165,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		int m_OwningThreadID = -1;
+		/// <summary>
+		/// A Lua function is an address in the code of its own script. Every place that starts one checks the owner
+		/// first: in another script the address is another function, or lies past the code.
+		/// </summary>
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		internal static ScriptRuntimeException FunctionOfAnotherScript()
+		{
+			return new ScriptRuntimeException("attempt to call a function owned by another script");
+		}
 
 		private void LeaveProcessor()
 		{
 			m_Debug.EntryDepth -= 1;
-			m_OwningThreadID = -1;
+			t_NativeNesting--;
 
 			if (m_Parent != null)
 			{
@@ -181,7 +192,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (attached != null)
 					attached.Debugger.SignalExecutionEnded();
+
+				if (m_Script.MemoryLimit != 0)
+					ShrinkStacks();
 			}
+		}
+
+		/// <summary>
+		/// Gives back the stacks that a deep recursion left: they count towards <see cref="Script.MemoryLimit"/>, and
+		/// up to 12 MB of them would stay for good.
+		/// </summary>
+		private void ShrinkStacks()
+		{
+			m_ValueStack.Shrink(INITIAL_VALUE_STACK_SIZE);
+			m_ExecutionStack.Shrink(INITIAL_EXECUTION_STACK_SIZE);
+			m_ChargedStack = m_ValueStack.Items.Length;
 		}
 
 		int GetThreadId()
@@ -193,13 +218,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			int threadID = GetThreadId();
 
-			if (m_OwningThreadID >= 0 && m_OwningThreadID != threadID && m_Script.Options.CheckThreadAccess)
+			// One thread at a time is inside a Script, in whichever of its coroutines. The thread of the
+			// outermost call owns it until that call returns: a callback that calls Lua again, or a coroutine
+			// that ends, does not open it for another thread.
+			if (m_Debug.EntryDepth > 0 && m_Debug.OwningThread != threadID && m_Script.Options.CheckThreadAccess)
 			{
-				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}", m_OwningThreadID, threadID);
+				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}", m_Debug.OwningThread, threadID);
 				throw new InvalidOperationException(msg);
 			}
 
-			m_OwningThreadID = threadID;
+			// After the check, and before anything is written: a refused entry leaves no level behind.
+			EnterNative();
+
+			m_Debug.OwningThread = threadID;
 
 			// The host's outermost call into this Script starts a new instruction count; the countdown
 			// at zero makes the first instruction read the interrupt handler and the debugger state.
@@ -264,10 +295,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Whether the thread has the stack for more recursion, in code that is <paramref name="depth"/> levels
 		/// deep: 128 KB on 64-bit .NET. Mono's EnsureSufficientExecutionStack checks nothing, but Mono raises an
 		/// exception when managed code runs out of stack (native code that does ends the process), and lets a
-		/// frame at least 64 KB above catch it. So there a method uses 128 KB, less than 0.1 ms, at every
-		/// fourth level from the eighth on: four levels take less than the 64 KB between. IL2CPP has neither.
+		/// frame at least 64 KB above catch it. So there a method uses 96 KB, less than 0.1 ms, at every
+		/// fourth level from the eighth on: four levels take less than the 32 KB between. IL2CPP has neither.
 		/// </summary>
 		internal static bool HasStackLeft(int depth)
+		{
+			return HasStackLeft(depth >= 8 && (depth & 3) == 0);
+		}
+
+		/// <summary>
+		/// <see cref="HasStackLeft(int)"/> for a recursion that knows itself at which levels Mono needs the probe.
+		/// </summary>
+		internal static bool HasStackLeft(bool probe)
 		{
 			try
 			{
@@ -278,7 +317,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return false;
 			}
 
-			if (depth < 8 || (depth & 3) != 0 || !PlatformAutoDetector.IsRunningOnMono || PlatformAutoDetector.IsRunningOnAOT)
+			if (!probe || !PlatformAutoDetector.IsRunningOnMono || PlatformAutoDetector.IsRunningOnAOT)
 				return true;
 
 			try
@@ -291,7 +330,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		// At least 64 bytes of stack a level.
+		// 48 bytes of stack a level on Mono 6.8, x64.
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		private static long StackProbe(int levels, long a, long b, long c)
 		{
@@ -348,6 +387,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			m_OpenUpvalues = u;
+		}
+
+		/// <summary>
+		/// Adds this processor's stacks to <paramref name="meter"/>, and on the main one those of the running coroutines.
+		/// </summary>
+		internal void Measure(MemoryMeter meter)
+		{
+			meter.Add(m_ValueStack);
+			m_ExecutionStack.Measure(meter);
+
+			if (m_YieldValues != null)
+				meter.Bytes += (long)MemoryMeter.ValueBytes * m_YieldValues.Length; // empty between two yields
+
+			if (m_CoroutinesStack != null)
+				foreach (Processor processor in m_CoroutinesStack)
+					meter.Add(processor.AssociatedCoroutine);
 		}
 
 		internal SourceRef GetCoroutineSuspendedLocation()

@@ -31,6 +31,7 @@ namespace MoonSharp.Interpreter
 			this.ExactInt64Interop = defaults.ExactInt64Interop;
 			this.InterruptHandler = defaults.InterruptHandler;
 			this.BinaryChunks = defaults.BinaryChunks;
+			this.LuauFeatures = defaults.LuauFeatures;
 		}
 
 		/// <summary>
@@ -134,6 +135,13 @@ namespace MoonSharp.Interpreter
 		/// <see cref="Script.LoadFile(string, Table, string)"/> take every dump.
 		/// </summary>
 		public BinaryChunks BinaryChunks { get; set; }
+
+		/// <summary>
+		/// Gets or sets the parts of Luau's syntax that code can use, <see cref="MoonSharp.Interpreter.LuauFeatures.None"/>
+		/// by default. It is read when code is loaded, also by load and require of a script; code that is loaded already
+		/// does not change.
+		/// </summary>
+		public LuauFeatures LuauFeatures { get; set; }
 
 	}
 }

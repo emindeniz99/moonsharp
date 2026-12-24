@@ -104,10 +104,14 @@ namespace MoonSharp.SourceGenerator
 				case SpecialType.System_UInt64: return UseArgument(prefix, "ToUInt64", a, NumberArgumentHelper("ulong", "ToUInt64", "0.0", null, WholeToUInt64, "d < 18446744073709551616.0"));
 				case SpecialType.System_Boolean: return UseArgument(prefix, "ToBoolean", a, SimpleArgument("bool", "ToBoolean", "Boolean", "args.BooleanAt(i)"));
 				case SpecialType.System_String: return UseArgument(prefix, "ToStringValue", a, SimpleArgument("string", "ToStringValue", "String", "args.StringAt(i)"));
+				case SpecialType.System_Object: return UseArgument(prefix, "ToObjectValue", a, ObjectArgumentHelper());
 			}
 
 			if (t.TypeKind == TypeKind.Enum && !KnownSymbols.IsObsoleteError(t))
+			{
+				UseArgument(prefix, "ToUserDataValue", a, UserDataArgumentHelper(true)); // the enum's helper calls it
 				return UseArgument(prefix, EnumHelperName(t), a, EnumHelper((INamedTypeSymbol)t, true));
+			}
 
 			if (KnownSymbols.Is(t, m_Known.Table))
 				return UseArgument(prefix, "ToTable", a, SimpleArgument("global::MoonSharp.Interpreter.Table", "ToTable", "Table", "args.TableAt(i)"));
@@ -122,7 +126,7 @@ namespace MoonSharp.SourceGenerator
 			if (t.TypeKind == TypeKind.Struct && !nullable && t.SpecialType == SpecialType.None)
 				return UseArgument(prefix, "ToUserDataValue<" + name + ">", a, UserDataArgumentHelper(true));
 
-			// DynValue, object, enums, nullable, decimal, char, arrays, delegates: through the DynValue.
+			// DynValue, dynamic, nullable, decimal, char, arrays, delegates: through the DynValue.
 			return ToClr(t, "(" + v + ")", prefix);
 		}
 
@@ -301,6 +305,23 @@ body +
 "		}\n";
 		}
 
+		string ObjectArgumentHelper()
+		{
+			NoConv();
+			return
+"		internal static object ToObjectValue(global::MoonSharp.Interpreter.CallbackArguments args, int i)\n" +
+"		{\n" +
+"			global::MoonSharp.Interpreter.DataType type = args.TypeAt(i);\n" +
+"			if (NoConv(type, typeof(object)))\n" +
+"			{\n" +
+"				if (type == global::MoonSharp.Interpreter.DataType.Number) return args.NumberAt(i);\n" +
+"				if (type == global::MoonSharp.Interpreter.DataType.String) return args.StringAt(i);\n" +
+"				if (type == global::MoonSharp.Interpreter.DataType.UserData && args.UserDataAt(i).Object != null) return args.UserDataAt(i).Object;\n" +
+"			}\n" +
+"			return (args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void).ToObject(typeof(object));\n" +
+"		}\n";
+		}
+
 		string UserDataArgumentHelper(bool valueType)
 		{
 			NoConv();
@@ -443,6 +464,7 @@ body +
 "				if (" + tests + ")\n" +
 "					return (" + type + ")global::System.Convert." + convert + "(d);\n" +
 "			}\n" +
+(argument ? "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData)\n				return ToUserDataValue<" + type + ">(args, i);\n" : "") +
 "			return (" + type + ")" + value + ".ToObject(typeof(" + type + "));\n" +
 "		}\n";
 		}

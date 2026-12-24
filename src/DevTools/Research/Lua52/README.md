@@ -60,6 +60,27 @@ python3 -I src/MoonSharp.Interpreter.Tests/Lua52Differential/suite/soften.py <lu
 `difall.sh` print their usage when called without arguments. Give every run a timeout: a crash or hang is a
 finding.
 
+## Random library calls
+
+`programs/library.py` writes one Lua file with thousands of calls of the standard library, runs it on both
+interpreters and shows what differs, the shortest first
+([the 2026-12-24 note](../../../../docs/research/2026-12-24-lua52-library-calls.md)). Results and error messages both
+count. The kinds are `format`, `pattern`, `string`, `tonumber`, `literal`, `tostring`, `math`, `bit32`, `table`,
+`base`, `os` and `nested` (calls inside calls and callbacks).
+
+```sh
+# Short mode, about a minute: five seeds of 50,000 calls each. A seed always gives the same file.
+for seed in 1 2 3 4 5; do OUT=/tmp/l52 python3 $l/programs/library.py run lua5.2 /tmp/l52/msrun/msrun.dll $seed 50000; done
+
+# Only some kinds, with 20 differences of each; the documented ones too with ALL=1
+SHOW=20 python3 $l/programs/library.py run lua5.2 /tmp/l52/msrun/msrun.dll 6 20000 pattern,nested
+```
+
+The generator leaves out arguments that the two read differently on purpose, such as numbers in places where
+their text would show, and `documented` in the file lists the known differences that remain. An `msrun.exe` (a
+`net45` build of `msrun/Program.cs`) runs on Mono, whose last digits of long numerals and `math.sin` of large
+numbers are ignored. The exit code is 1 when something differs.
+
 ## Random programs
 
 `programs/` compares whole programs, as [the 2026-12-23 note](../../../../docs/research/2026-12-23-lua52-random-programs.md)
@@ -71,6 +92,7 @@ describes:
 | `programs/kinds.py SEED COUNT [kind,...]` | Prints small programs of one kind: `constfold`, `forloop`, `lexprog`, `order`, `va`, `meta`, `scope`, `loadp` |
 | `programs/harness.lua` | Runs each program of a file in its own environment, with a limit on steps, and prints what it did |
 | `programs/run.sh` | Runs a file on Lua, on MoonSharp and on MoonSharp from bytecode, and shows the shortest programs that differ |
+| `programs/pair.sh OLD NEW FIRST LAST` | Random programs of the seeds `FIRST` to `LAST` on two builds of `msrun.dll`, from source and from bytecode, error positions included |
 
 ```sh
 python3 $l/programs/programs.py 1 2000 > /tmp/l52/programs.txt
@@ -78,4 +100,31 @@ $l/programs/run.sh lua5.2 /tmp/l52/msrun/msrun.dll /tmp/l52/programs.txt 10
 ```
 
 The comparison ignores the documented differences in number text and message wording. `NONAMES=1` also ignores
-the variable names in messages, and `NOSYN=1` the text of syntax errors.
+the variable names in messages, and `NOSYN=1` the text of syntax errors. The
+line of an error has to be Lua's, except where MIGRATING.md lists a difference (`same` in `compare.py`).
+
+### Every way to run a program
+
+| File | What it does |
+|---|---|
+| `programs/deep.py SEED COUNT [kind,...]` | Prints programs around what the VM does in one step: `fields`, `results`, `yields`, `gotos`, `closures`, `assign`, `travel`, `tails`, `numbers`, `errors`, `logic`, `big`. A comment above each kind says what it has. `BROKEN=1` breaks statements over several lines |
+| `programs/modes/` | Runs each program in one process from source, from bytecode, without fused instructions, in a coroutine that `AutoYieldCounter` interrupts every few instructions, stopped at a random instruction, with stacks that move at every push, with garbage in the free slots of the stack, and with fused instructions turned on and off at random. All have to print the same, positions with columns included |
+| `programs/luau.py SEED` | Rewrites the programs it reads in Luau's syntax (compound assignment, `continue`, `if` expressions, strings in backticks, `//`, numerals, types) so that they mean the same. With `LUAU=1`, `modes` turns `LuauFeatures.All` on, and the output has to be what Lua 5.2 prints for the original |
+| `programs/lua.sh` | Runs a file on Lua 5.2 and goes on after a program that crashes it |
+| `programs/damage/`, `programs/load.lua` | Changes tokens and characters of programs, loads and runs them, and reports every exception that is no script error; then compares with Lua which of them load |
+| `programs/quick.sh lua5.2 [seed]` | All of it with a few programs of each kind, in about a minute on four cores. Exit 0 when nothing differs, 1 when something does, so it can be a check: without a seed it runs the same programs each time. Use new seeds to look for bugs |
+
+```sh
+programs/quick.sh lua5.2 42
+
+# One kind at scale. Differences between the ways to run a program come first, then those from Lua
+python3 programs/deep.py 1 1000 fields > /tmp/l52/fields.txt
+mise exec -- dotnet build -c Release programs/modes
+programs/lua.sh lua5.2 /tmp/l52/fields.txt /tmp/l52/fields.lua
+mise exec -- dotnet programs/modes/bin/Release/net8.0/modes.dll programs/harness.lua /tmp/l52/fields.txt /tmp/l52/fields.ms 10
+python3 programs/compare.py /tmp/l52/fields.lua /tmp/l52/fields.ms /tmp/l52/fields.txt 10
+```
+
+`programs/modes/bin/Release/net45/modes.exe` does the same on Mono. What is left out of the generated programs, because
+Lua leaves it open or a documented difference would hide others, stands as a comment in `deep.py`. Lua 5.2.4 itself is wrong when
+an `__le` yields and the left operand has none: it negates the result, or crashes.

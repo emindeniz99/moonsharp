@@ -66,7 +66,11 @@ namespace MoonSharp.Interpreter
 		int[] m_Buckets;
 		// entries used, dead and removed ones included
 		int m_Count;
-		int m_Shift;
+		// a byte, so that it and m_ReadOnly take the four bytes of one int and a table does not grow
+		byte m_Shift;
+		bool m_ReadOnly;
+		// the last measurement that counted this table (MemoryMeter)
+		ushort m_Measured;
 		// a border: 0 or a key with a value, and t[m_Length + 1] == nil
 		int m_Length;
 		// Keys that died since the last insert, collected by the next one: an entry index (>= 0), or ~key
@@ -195,7 +199,7 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Replaces the value of number key <paramref name="key"/> with <paramref name="value"/> (not nil) when it is in
-		/// the array part and not nil; else false.
+		/// the array part and not nil; else false, also for a read-only table, whose error the general path raises.
 		/// </summary>
 		internal bool TrySetArrayValue(double key, ref LuaValue value)
 		{
@@ -207,7 +211,7 @@ namespace MoonSharp.Interpreter
 
 			ref LuaValue slot = ref arr[k - 1];
 
-			if (slot.Type == DataType.Nil)
+			if (slot.Type == DataType.Nil || m_ReadOnly)
 				return false;
 
 			CheckOwnership(ref value);
@@ -217,8 +221,9 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Replaces the value of entry <paramref name="entry"/> with <paramref name="value"/> (not nil) when the
-		/// entry holds string key <paramref name="key"/> with a value; false otherwise. A live key is never one
-		/// of the metamethods MetaAbsent lists, so the bits stay.
+		/// entry holds string key <paramref name="key"/> with a value; false otherwise, also for a read-only
+		/// table, whose error the general path raises. A live key is never one of the metamethods MetaAbsent
+		/// lists, so the bits stay.
 		/// </summary>
 		internal bool TrySetEntry(int entry, string key, ref LuaValue value)
 		{
@@ -230,7 +235,7 @@ namespace MoonSharp.Interpreter
 			ref Entry e = ref entries[entry];
 
 			if (e.Value.Type == DataType.Nil || !(object.ReferenceEquals(e.Key.Object, key)
-				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))))
+				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))) || m_ReadOnly)
 				return false;
 
 			CheckOwnership(ref value);
@@ -252,6 +257,7 @@ namespace MoonSharp.Interpreter
 			while (capacity < count)
 				capacity *= 2;
 
+			Charge((long)MemoryMeter.EntryBytes * capacity);
 			Allocate(capacity);
 		}
 
@@ -273,7 +279,10 @@ namespace MoonSharp.Interpreter
 		internal void ReserveArray(int count)
 		{
 			if (m_Array == null && m_Entries == null && count > MinCapacity)
+			{
+				Charge((long)MemoryMeter.ValueBytes * count);
 				m_Array = new LuaValue[count];
+			}
 		}
 
 		/// <summary>
@@ -283,6 +292,54 @@ namespace MoonSharp.Interpreter
 		public Table(Script owner)
 		{
 			m_Owner = owner;
+
+			if (owner != null)
+				owner.Charge(MemoryMeter.TableBytes);
+		}
+
+		// Before anything changes: it can raise "not enough memory".
+		void Charge(long bytes)
+		{
+			if (m_Owner != null)
+				m_Owner.Charge(bytes);
+		}
+
+		/// <summary>
+		/// Adds the table's own memory to <paramref name="meter"/>, and what its keys and values refer to.
+		/// </summary>
+		internal void Measure(MemoryMeter meter)
+		{
+			meter.Bytes += MemoryMeter.TableBytes;
+			meter.Add(m_MetaTable);
+
+			if (m_Array != null)
+			{
+				meter.Bytes += MemoryMeter.ArrayBytes + (long)MemoryMeter.ValueBytes * m_Array.Length;
+				meter.Add(m_Array, m_Array.Length);
+			}
+
+			if (m_Entries != null)
+			{
+				meter.Bytes += 2 * MemoryMeter.ArrayBytes + (long)MemoryMeter.EntryBytes * m_Entries.Length;
+
+				for (int i = 0; i < m_Count; i++)
+				{
+					meter.AddKey(ref m_Entries[i].Key, i);
+					meter.Add(ref m_Entries[i].Value);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Whether measurement <paramref name="number"/> has not counted this table yet; it has then.
+		/// </summary>
+		internal bool IsNewTo(ushort number)
+		{
+			if (m_Measured == number)
+				return false;
+
+			m_Measured = number;
+			return true;
 		}
 
 		/// <summary>
@@ -308,10 +365,32 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Gets or sets a value indicating whether the table is read-only, as Luau's table.freeze makes one.
+		/// Every write to it then raises the error "attempt to modify a read-only table": by a script (an
+		/// assignment, rawset, table.insert, setmetatable and so on) and by the host (<see cref="Set(string, DynValue)"/>,
+		/// the indexers, <see cref="Remove(string)"/>, <see cref="Clear"/>, <see cref="MetaTable"/>), because the
+		/// functions a script calls write through the same methods. Only the host can change this property, so it
+		/// sets it to false, writes, and sets it back. The tables stored in a read-only table stay writable, and an
+		/// assignment to a missing key still goes to the __newindex of its metatable.
+		/// </summary>
+		public bool ReadOnly
+		{
+			get { return m_ReadOnly; }
+			set { m_ReadOnly = value; }
+		}
+
+		void CheckWritable()
+		{
+			if (m_ReadOnly)
+				throw ScriptRuntimeException.ReadOnlyTable();
+		}
+
+		/// <summary>
 		/// Removes all items from the Table.
 		/// </summary>
 		public void Clear()
 		{
+			CheckWritable();
 			MetaAbsent = 0;
 			Shape++;
 			m_Array = null;
@@ -560,7 +639,7 @@ namespace MoonSharp.Interpreter
 			Shape++;
 			m_Entries = new Entry[capacity];
 			m_Buckets = new int[capacity];
-			m_Shift = 32 - log2;
+			m_Shift = (byte)(32 - log2);
 			m_Count = 0;
 		}
 
@@ -597,7 +676,10 @@ namespace MoonSharp.Interpreter
 			Shape++;
 
 			if (m_Entries == null)
+			{
+				Charge(MemoryMeter.EntryBytes * MinCapacity);
 				Allocate(MinCapacity);
+			}
 			else if (m_Count == m_Entries.Length)
 				Rebuild(1);
 
@@ -627,6 +709,7 @@ namespace MoonSharp.Interpreter
 			while (capacity < live + extra)
 				capacity *= 2;
 
+			Charge((long)MemoryMeter.EntryBytes * capacity);
 			Allocate(capacity);
 
 			for (int i = 0; i < oldCount; i++)
@@ -802,6 +885,10 @@ namespace MoonSharp.Interpreter
 			while (capacity < 2 * (moved + oldCount))
 				capacity *= 2;
 
+			// The table has changed already, so this cannot fail: the next allocation does.
+			if (m_Owner != null)
+				m_Owner.MemoryLeft -= (long)MemoryMeter.EntryBytes * capacity;
+
 			Allocate(capacity);
 
 			for (int j = k + 1; j <= oldPrefix; j++)
@@ -881,6 +968,7 @@ namespace MoonSharp.Interpreter
 				}
 			}
 
+			Charge((long)MemoryMeter.ValueBytes * newLen);
 			LuaValue[] grown = new LuaValue[newLen];
 
 			if (len > 0)
@@ -993,6 +1081,8 @@ namespace MoonSharp.Interpreter
 		// differently from 0).
 		void SetInt(int key, ref LuaValue value, double keyNumber)
 		{
+			CheckWritable();
+
 			if (key >= 1)
 			{
 				LuaValue[] arr = m_Array;
@@ -1031,6 +1121,7 @@ namespace MoonSharp.Interpreter
 
 		void SetString(string s, int hash, LuaValue key, ref LuaValue value)
 		{
+			CheckWritable();
 			MetaAbsent = 0;
 			int i = FindString(s, hash);
 
@@ -1076,6 +1167,7 @@ namespace MoonSharp.Interpreter
 						if (double.IsNaN(d))
 							throw ScriptRuntimeException.TableIndexIsNaN();
 
+						CheckWritable();
 						CheckOwnership(ref value);
 						int hash = HashNumber(d);
 						int i = FindNumber(d, hash);
@@ -1097,6 +1189,7 @@ namespace MoonSharp.Interpreter
 					throw ScriptRuntimeException.TableIndexIsNil();
 			}
 
+			CheckWritable();
 			CheckOwnership(ref key);
 			CheckOwnership(ref value);
 
@@ -1412,6 +1505,7 @@ namespace MoonSharp.Interpreter
 		/// <returns><c>true</c> if values was successfully removed; otherwise, <c>false</c>.</returns>
 		public bool Remove(string key)
 		{
+			CheckWritable();
 			MetaAbsent = 0;
 			return RemoveEntry(FindString(key, HashString(key)), 0);
 		}
@@ -1423,6 +1517,7 @@ namespace MoonSharp.Interpreter
 		/// <returns><c>true</c> if values was successfully removed; otherwise, <c>false</c>.</returns>
 		public bool Remove(int key)
 		{
+			CheckWritable();
 			LuaValue[] arr = m_Array;
 
 			if (arr == null || (uint)(key - 1) >= (uint)arr.Length)
@@ -1468,6 +1563,7 @@ namespace MoonSharp.Interpreter
 			if (key.Type == DataType.String)
 				return Remove(key.String);
 
+			CheckWritable();
 			LuaValue lk = key.ToLuaValue();
 			return RemoveEntry(FindKey(ref lk), 0);
 		}
@@ -1611,6 +1707,51 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="Next"/> in Luau's order: 1, 2 and so on up to the first key without a value, then the others in
+		/// this table's order. <paramref name="sequence"/> is the loop's: 0 at the start, then how many keys of the
+		/// first kind it had, complemented once those are done; ~0 when <see cref="Next"/> gives none of them again.
+		/// </summary>
+		internal bool NextInOrder(LuaValue key, ref int sequence, out LuaValue nextKey, out LuaValue value, out int steps)
+		{
+			int pos;
+			steps = 0;
+
+			if (sequence >= 0)
+			{
+				value = RawGetValue(sequence + 1);
+
+				if (value.Type != DataType.Nil)
+				{
+					nextKey = LuaValue.FromNumber(++sequence);
+					return true;
+				}
+
+				pos = Math.Min(sequence, m_Prefix);
+				sequence = sequence <= m_Prefix ? ~0 : ~sequence;
+			}
+			else
+			{
+				pos = PositionOf(ref key) + 1;
+
+				if (pos == 0)
+				{
+					nextKey = value = LuaValue.Nil;
+					return false;
+				}
+			}
+
+			int start = pos;
+
+			while (Advance(ref pos, out nextKey, out value) && nextKey.Type == DataType.Number
+				&& nextKey.Number >= 1 && nextKey.Number <= ~sequence && nextKey.Number == (int)nextKey.Number)
+			{
+			}
+
+			steps = Math.Min(pos, m_Prefix + m_Count) - start;
+			return true;
+		}
+
+		/// <summary>
 		/// Returns the next pair from a value
 		/// </summary>
 		public TablePair? NextKey(DynValue v)
@@ -1701,7 +1842,7 @@ namespace MoonSharp.Interpreter
 		public Table MetaTable
 		{
 			get { return m_MetaTable; }
-			set { this.CheckScriptOwnership(m_MetaTable); m_MetaTable = value; }
+			set { CheckWritable(); this.CheckScriptOwnership(m_MetaTable); m_MetaTable = value; }
 		}
 		private Table m_MetaTable;
 

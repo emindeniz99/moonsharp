@@ -27,7 +27,8 @@ Features:
 * REPL interpreter, plus facilities to easily implement your own REPL in few lines of code
 * Complete XML help, and walkthroughs on http://www.moonsharp.org
 
-For the differences between this fork and standard Lua, see [docs/lua-differences.md](docs/lua-differences.md).
+For the differences between this fork and standard Lua, see [docs/lua-differences.md](docs/lua-differences.md). A host can
+also turn on [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option): `+=`, `continue`, `` `{x}` ``, `//` and types.
 
 Please see http://www.moonsharp.org for downloads, infos, tutorials, etc.
 
@@ -68,6 +69,8 @@ Two packages, for Unity 2021.3 and later: `org.moonsharp.moonsharp` (the interpr
 the assemblies of Unity 2021.3.45f2 and 6000.0.85f1, for the editor and for players, with .NET Standard 2.1 and .NET
 Framework, and Unity's linker keeps what MoonSharp needs at every stripping level
 ([src/DevTools/Research/UnityLocal](src/DevTools/Research/UnityLocal/README.md)).
+
+For Unity 7, which replaces Mono with CoreCLR, see [docs/unity7.md](docs/unity7.md): checked on .NET 10, not in an editor.
 
 This fork has no release and no `upm/...` branches yet, so Unity cannot install it from a git URL, and the packages of
 [upstream](docs/upstream.md) do not have the changes of this fork. Use a tarball.
@@ -115,16 +118,15 @@ public class Main : MonoBehaviour
 	void Start()
 	{
 		var script = new Script();
-		script.Options.DebugPrint = Debug.Log; // without this, print writes nothing to the console
 		script.DoFile("main.lua");
 	}
 }
 ```
 
 Create a `Script` in `Start` or `Awake`, not in a field: the default loader reads `Resources`, which Unity does not allow
-there. It reads them once, for the first `Script`. In the editor with Domain Reload turned off (Project Settings >
-Editor), it keeps the old text of a script you change; `script.Options.ScriptLoader = new UnityAssetsScriptLoader()`
-reads again.
+there. It reads them once in each play session, the first time a script is loaded. A script you change while the game
+plays is read in the next session, also when Domain Reload is turned off or does not exist (Unity 7);
+`script.Options.ScriptLoader = new UnityAssetsScriptLoader()` reads at once.
 
 ### Managed code stripping
 

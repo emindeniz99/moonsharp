@@ -38,7 +38,14 @@ namespace MoonSharp.Interpreter.Compatibility.Frameworks
 
 		public override MethodInfo GetGetMethod(PropertyInfo pi)
 		{
-			return pi.GetGetMethod(true);
+			return OfReflectedType(pi, pi.GetGetMethod(true));
+		}
+
+		// A derived class does not have the private accessor of a property that it inherits. .NET and Mono give
+		// null for it, IL2CPP gives the accessor.
+		private static MethodInfo OfReflectedType(PropertyInfo pi, MethodInfo accessor)
+		{
+			return accessor != null && accessor.IsPrivate && pi.ReflectedType != pi.DeclaringType ? null : accessor;
 		}
 
 		public override Type[] GetInterfaces(Type t)
@@ -78,7 +85,7 @@ namespace MoonSharp.Interpreter.Compatibility.Frameworks
 
 		public override MethodInfo GetSetMethod(PropertyInfo pi)
 		{
-			return pi.GetSetMethod(true);
+			return OfReflectedType(pi, pi.GetSetMethod(true));
 		}
 
 

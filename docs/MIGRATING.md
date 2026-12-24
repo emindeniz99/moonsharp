@@ -3261,6 +3261,11 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 
 In text mode `"\r\n"` still reads as a line end on every platform. Lua does that on Windows only.
 
+A file that a script writes and does not close stayed empty or short, since its last text waited in memory. Now it is
+closed when the garbage collector finds it, when the process ends normally, or when the host calls
+`IoModule.CloseFiles(script)`. A server or a game that is done with a script should call it, so that the file is complete
+at once.
+
 **Affected:** scripts that read files whose lines end in `"\r"` alone, and scripts that rely on the added line end of
 `"*L"`. A host with its own `IPlatformAccessor` keeps the append mode of the stream it returns.
 

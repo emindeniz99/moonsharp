@@ -140,6 +140,18 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		/// <summary>
+		/// Closes the files that a script has opened and not closed, as Lua does at the end of a state. Call it when
+		/// the script is done: text of the last writes can still wait in memory. Without it the files are closed when
+		/// the garbage collector finds them, or when the process ends.
+		/// </summary>
+		/// <param name="script">The script.</param>
+		public static void CloseFiles(Script script)
+		{
+			FileUserData.CloseFiles(script);
+		}
+
+
 		[MoonSharpModuleMethod]
 		public static DynValue close(ScriptExecutionContext executionContext, CallbackArguments args)
 		{

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Platforms;
 using NUnit.Framework;
 
@@ -578,6 +579,58 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 
 			Assert.IsTrue(platform.Files[3].Closed, "a file whose last text does not fit is closed all the same");
+		}
+
+		private static Script WithOpenFile(string file)
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Globals["name"] = file;
+			script.DoString("f = io.open(name, 'w') f:write('text')");
+			return script;
+		}
+
+		// Lua closes the files of a state that ends. Here a file that a script did not close stayed empty: its text
+		// waited in a StreamWriter, which nothing flushed.
+		[Test]
+		public void FilesThatAScriptLeavesOpen_AreClosedWithTheirText()
+		{
+			WithPlatform(new StandardPlatformAccessor(), () =>
+			{
+				string dir = Path.Combine(Path.GetTempPath(), "moonsharp-io-" + Guid.NewGuid().ToString("N"));
+				Directory.CreateDirectory(dir);
+
+				try
+				{
+					Script first = WithOpenFile(Path.Combine(dir, "first")), second = WithOpenFile(Path.Combine(dir, "second"));
+					IoModule.CloseFiles(first);
+
+					Assert.AreEqual("text", File.ReadAllText(Path.Combine(dir, "first")));
+					Assert.AreEqual("closed file false attempt to use a closed file",
+						first.DoString("local ok, e = pcall(f.write, f, 'more') return io.type(f) .. ' ' .. tostring(ok) .. ' ' .. e").String);
+					Assert.AreEqual("file", second.DoString("return io.type(f)").String, "the file of another script");
+					IoModule.CloseFiles(second);
+
+					// Mono's collector may take a number on the stack for a reference, so not every script is found.
+					var thread = new Thread(() =>
+					{
+						for (int i = 0; i < 50; i++)
+							WithOpenFile(Path.Combine(dir, "forgotten" + i));
+					});
+					thread.Start();
+					thread.Join();
+					GC.Collect();
+					GC.WaitForPendingFinalizers();
+
+					int closed = Directory.GetFiles(dir, "forgotten*").Count(f => new FileInfo(f).Length == 4);
+					Assert.IsTrue(closed > 25, closed + " of 50 forgotten files have their text");
+				}
+				finally
+				{
+					GC.Collect();
+					GC.WaitForPendingFinalizers();
+					Directory.Delete(dir, true);
+				}
+			});
 		}
 
 		private class ShellPlatform : StandardPlatformAccessor

@@ -686,6 +686,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// The sizes of 64-bit .NET: 24 bytes per value of an array, 2 per character, 104 for a table.
 			AssertAbout(262144 * 24, "held = {} for i = 1, 200000 do held[i] = i end");
+			AssertAbout(16384 * 24 + 10000 * 160, "held = {} for i = 1, 10000 do held[i] = ('a'):gmatch('a') end"); // with their delegates
 			AssertAbout(2000000, "held = ('x'):rep(1000000)");
 			AssertAbout(16384 * 24 + 10000 * 104, "held = {} for i = 1, 10000 do held[i] = {} end");
 			Assert.Less(Growth("('x'):rep(1000000)"), 5000); // garbage: only the chunk itself is kept

@@ -14,7 +14,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	internal sealed class MemoryMeter
 	{
 		// An object with its header and fields, and one element of an array of structs.
-		internal const int TableBytes = 104, ClosureBytes = 72, UpvalueBytes = 64, CoroutineBytes = 800, UserDataBytes = 56,
+		internal const int TableBytes = 104, ClosureBytes = 72, CallbackBytes = 136, UpvalueBytes = 64, CoroutineBytes = 800, UserDataBytes = 56,
 			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 60, InstructionBytes = 116, ChunkBytes = 500, NameBytes = 40,
 			TokenBytes = 128; // of the syntax tree while a chunk is compiled, measured: 100 to 170
 
@@ -32,7 +32,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (type == DataType.UserData)
 				return UserDataBytes + DynamicModule.BytesOf(o as UserData);
 
-			return ClosureBytes + LuaPatterns.IteratorBytes(o as CallbackFunction);
+			return CallbackBytes + LuaPatterns.IteratorBytes(o as CallbackFunction);
 		}
 
 		// The measurement's number, 1 to 65535: a table keeps the last one that counted it, which is faster than a

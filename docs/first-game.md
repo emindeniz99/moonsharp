@@ -235,7 +235,7 @@ Each of these is one message in the Console, with the file and the line; the gam
 | `wait_until(field.Alive == 0)` | game.lua:(10,14-32): wait_until needs a function, as in wait_until(function() return door.Open end), and got a boolean |
 | `wait(1)` in `buy`, which C# calls | game.lua:(44,8-11): wait outside of a function that routines.start runs |
 | `enemy:Hit(tower.Damage)` when there is no enemy | game.lua:(25,14-31): attempt to index a nil value (local 'enemy') |
-| a missing `end` | game.lua:(54,0): 'end' expected near '\<eof>' |
+| a missing `end` in `shoot` | game.lua:(54,0): 'end' expected (to close 'function' at line 14) near \<eof> |
 
 A function that fails has ended: after an error in `wave` no more goblins come, and `shoot` goes on. An error in a
 function that C# calls ends that call only. After a syntax error nothing of the script is there, so `Call` looks first

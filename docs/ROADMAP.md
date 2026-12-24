@@ -197,7 +197,10 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **JSON hosts:** a script can still decide through `package.preload`, `package.searchers` and a global what a later `load` of the same
   context gets. One context for one stranger, or a `load` that does not ask `package` ([not fixed](research/2026-12-24-host-attack.md)).
 - **Error texts:** at `a .. .. b` the lexer says `near '.'`, Lua `near '..'`. A cyclic `require` reports its stack overflow at the module or
-  inside `require`, Lua at the call. `error("x", 2)` below a tail call names the function that made the tail call, whose frame the VM keeps.
+  inside `require`, Lua at the call. `debug.traceback` and `debug.getinfo` list a function that ended in a tail call, whose frame the VM
+  keeps.
+- **Libraries:** 28 from LuaRocks ran against real Lua ([libraries.md](libraries.md)). Not tried: those with C parts, and four without a
+  source rock (lume, moses, luafun, tween). The run is not in CI, because it downloads from luarocks.org and lua.org.
 - **Tests:** run the official suite of Lua 5.2 in CI, with `suite/workarounds.txt` shrinking. Nothing measures that a coroutine with
   `AutoYieldCounter` gives the fast path back. After one failed assertion, `TestRunner` repeats its message in every later failure.
   `QueueOverGrowingIntegerKeysStaysSmall` failed as NativeAOT code on ARM64 macOS; its next run there prints the number. Dead code in the
@@ -207,14 +210,17 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 
 ### What Lua 5.5 mode still lacks
 
-Found by the reviews and by [the official test suite](../src/DevTools/Research/Lua55/official-suite.md): 12 of its 32 files pass, and most
-of the others stop at one of these. What is different on purpose is in [lua-differences.md](lua-differences.md#lua-55-mode).
+Each line was run against Lua 5.5.1 on 2026-12-24. Of the 32 files of [the official test
+suite](../src/DevTools/Research/Lua55/official-suite.md) 12 pass, and most of the others stop at one of these. What is different on purpose
+is in [lua-differences.md](lua-differences.md#lua-55-mode).
 
 - **`<close>`:** a `__close` handler cannot yield, and a coroutine cannot close itself.
-- **The debug library:** no hooks, no `getlocal` and `setlocal`; `getinfo` without the options `r` and `L`, without `extraargs` and without
-  names inside `__close`; `istailcall` is false after an ordinary tail call; numbers take no metatable.
-- **The rest:** no `io.popen`; a file has no metatable that a script can see; `collectgarbage` takes the options of 5.5, but the collector
-  is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a code point above `10FFFF` is a syntax error.
+- **The debug library:** no hooks, no `getlocal` and `setlocal`; `getinfo` without the options `r` and `L`, without `extraargs`;
+  `istailcall` is false after an ordinary tail call; level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
+  no metatable.
+- **The rest:** no `io.popen`; `pairs(io)` does not list the standard streams; a file has no metatable that a script can see;
+  `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
+  code point above `10FFFF` is a syntax error.
 - **Players for ARMv7:** `MOONSHARP_COMPACT_VALUES` has run on no device.
 
 ## Open: C# types and calls
@@ -273,6 +279,13 @@ answers most of this list.
 - **Browser:** which assumption replaces the 5 s target; budgets for the desktop start from CI's own numbers; measure the download again,
   since it is from October 2026; `WasmEnableSIMD=false` when the Lua workloads change; a cached runtime for repeat visits; whether the exact
   rounding of `string.format` is worth the 25 KB of `System.Runtime.Numerics`.
+- **What an attached debugger costs**, 6 to 12 times the time ([measured](research/2026-12-24-debugger-traps.md)), in this order:
+  1. A local in place of the array that the loop makes for each instruction: 4.6 times in place of 9.5. The note
+     says that this is done on `perf/debugger-no-copy`; no such branch is on GitHub.
+  2. Do not look at each instruction while there is no breakpoint, no step and no pause. A day, and a development build with the server in
+     it runs as without.
+  3. Breakpoints as traps in the code, 2 to 5 days, when a game is too slow to debug with a breakpoint set.
+  4. A stop that suspends a script that can wait and lets the game go on, 2 to 3 weeks, after a release.
 - **Debugger** ([limits](debugging.md#limits)): source maps ([#244](https://github.com/moonsharp-devs/moonsharp/issues/244)); parameters in
   their order; the frames below a coroutine; watches that call functions and read C# objects.
 - **LuaCATS:** `List<string?>` with its mark inside, if somebody needs it; lua-language-server 3.19.2 once its digests have been read.

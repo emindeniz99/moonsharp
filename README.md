@@ -177,6 +177,7 @@ In the order in which a game needs it. Each page stands on its own.
 | start faster | [game-start.md](docs/game-start.md): when to ship bytecode, and how to load without a pause |
 | know how Unity finds `.lua` files, or what code stripping and the incremental collector do | [unity-setup.md](docs/unity-setup.md) |
 | know where a script behaves otherwise than in real Lua | [lua-differences.md](docs/lua-differences.md) |
+| use a Lua library that you know | [libraries.md](docs/libraries.md): 28 that were tried, and what each needs |
 
 ## First steps in a .NET project
 
@@ -260,7 +261,8 @@ Give the version another number each time you pack: NuGet keeps the first packag
 
 - **Lua 5.5** with 64-bit integers, or **Lua 5.2** per script, coroutines and most of the standard library included.
   Scripts written for MoonSharp's Lua 5.2 need [one line or a few changes](docs/lua-5.2-to-5.5.md). [What differs](docs/lua-differences.md) is written down,
-  and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option) is an option.
+  [28 libraries from LuaRocks](docs/libraries.md) were run against real Lua, and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option)
+  is an option.
 - **C# from Lua and Lua from C#** ([docs/csharp-types.md](docs/csharp-types.md)). Scripts reach the types that you name and
   nothing else ([docs/registration.md](docs/registration.md)).
 - **Register code**, a second form of bytecode that the scripts run as: about 0.7 of the time of the engine before it, as IL2CPP

@@ -28,7 +28,7 @@ TOPICS = [
     ("Modules: load and require", r"`(require|load|loadfile|dofile|package)\b"),
     ("C# API: Script, DynValue, Table, exceptions",
      r"script\.call|dynvalue|`closure|tablepair|objecttojson|`serialize`|scriptexecutioncontext|exception|stack trace|callstack|typed calls|decoratedmessage|read-only|colon behaviour"
-     r"|luabase|for hosts|tail call|argument object|function is refused|metatable of another script|of another `script` alone"),
+     r"|luabase|for hosts|(?<!ended in a )tail call|argument object|function is refused|metatable of another script|of another `script` alone"),
     ("Coroutines and tasks", r"coroutine|yield|async|waits for"),
     ("C# types in scripts: members, overloads, conversions",
      r"clr|c#|userdata|overload|descriptor|converter|convert\b|registered|registration|delegate|\bevent|\benum|\bstructs?\b|hardwire|source generator|background optim"

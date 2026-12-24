@@ -122,7 +122,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
 
 </details>
-<details><summary><b>Modules: load and require</b> (9)</summary>
+<details><summary><b>Modules: load and require</b> (10)</summary>
 
 - [`require` is a C# function](#require-is-a-c-function)
 - [`require` follows Lua 5.2: `package.preload`, `package.path` and `package.searchers`](#require-follows-lua-52-packagepreload-packagepath-and-packagesearchers)
@@ -133,6 +133,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`package.path` that is not a string](#packagepath-that-is-not-a-string)
 - [`require` of a file that cannot be read is a Lua error](#require-of-a-file-that-cannot-be-read-is-a-lua-error)
 - [A wrong argument of `require` is reported at its caller](#a-wrong-argument-of-require-is-reported-at-its-caller)
+- [`require` names the module that does not compile](#require-names-the-module-that-does-not-compile)
 
 </details>
 <details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (33)</summary>
@@ -253,7 +254,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An argument that a C# method cannot take names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter)
 
 </details>
-<details><summary><b>Files, os and io</b> (22)</summary>
+<details><summary><b>Files, os and io</b> (23)</summary>
 
 - [Standard streams set after a script is created are used](#standard-streams-set-after-a-script-is-created-are-used)
 - [`io.write` to the standard streams is not buffered](#iowrite-to-the-standard-streams-is-not-buffered)
@@ -277,9 +278,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.time` reads a date table as local time](#ostime-reads-a-date-table-as-local-time)
 - [`assert`, `select` and `io.type` check their arguments as Lua 5.2 does](#assert-select-and-iotype-check-their-arguments-as-lua-52-does)
 - [`os.date` reaches the first and the last day that .NET has](#osdate-reaches-the-first-and-the-last-day-that-net-has)
+- [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (38)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (39)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -319,6 +321,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`string.gsub` with a count of `math.huge`](#stringgsub-with-a-count-of-mathhuge)
 - [Numbers with an exponent have a small e](#numbers-with-an-exponent-have-a-small-e)
 - [`string.byte` refuses a million results](#stringbyte-refuses-a-million-results)
+- [`tostring` writes an address with `0x`](#tostring-writes-an-address-with-0x)
 
 </details>
 <details><summary><b>Tables, pairs and sort</b> (20)</summary>
@@ -345,7 +348,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (21)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (23)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -368,6 +371,8 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`error` cuts the fraction of its level](#error-cuts-the-fraction-of-its-level)
 - [Upvalues have the order of Lua, and `debug.upvaluejoin` changes its first function](#upvalues-have-the-order-of-lua-and-debugupvaluejoin-changes-its-first-function)
 - [`pcall` of a library function names its library in a wrong argument](#pcall-of-a-library-function-names-its-library-in-a-wrong-argument)
+- [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
+- [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
 
 </details>
 <details><summary><b>The language</b> (25)</summary>
@@ -5344,6 +5349,66 @@ A class of the engine that you register itself shows what it declares: `UnityEng
 and `BroadcastMessage`.
 
 **Affected:** scripts that call these methods on a component. Bindings that were generated or hardwired before have to be made again.
+
+## Syntax errors name what is missing, as Lua does
+
+**Before:** most syntax errors said "unexpected symbol near" the token: `if x = 1 then end` gave "unexpected symbol near '='", a block
+without its `end` gave "unexpected symbol near '<eof>'". A closing bracket named its opening one on the same line too
+("')' expected (to close '(' at line 1)"), and `function f(a,) end` loaded.
+
+**After:** the texts of Lua 5.2.4 and 5.5.1, which are the same: "'then' expected near '='", "'do' expected", "<name> expected",
+"'=' or 'in' expected", "function arguments expected near '='", "syntax error near 'x'" for an expression that is no statement,
+"'end' expected (to close 'if' at line 1) near <eof>" for a block (the opening keyword is named when it is on another line, and the end
+of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'" for the comma. `SyntaxErrorException` and its
+`IsPrematureStreamTermination` are as before. A template library that passes the message of `load` on to its user (etlua does) now
+passes Lua's.
+
+**Affected:** scripts, tests and tools that compare the text of a syntax error; a chunk with a comma before the `)` of its parameters.
+
+## The levels of `error` do not count a function that ended in a tail call
+
+**Before:** in `local function raise(m) error(m, 2) end` and `local function check(m) return raise(m) end`, an error raised through
+`check("x")` had the position of the `return` in `check`. In Lua 5.2 and 5.5 `check` has no frame any more after its tail call, so level 2
+is the function that called `check`. Here the frame stays (below `ScriptOptions.TailCallOptimizationThreshold`), and `error` counted it.
+
+**After:** `error` steps over a frame of a script's function whose call of another script's function was `return f(...)`: the position is
+the line that called `check`, or none where Lua has none (the caller is `pcall` or the start of a coroutine). `return error(m, 2)` and
+`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there. `debug.traceback` and `debug.getinfo`
+still list the frame ([docs/lua-differences.md](lua-differences.md)).
+
+**Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.
+
+## `require` names the module that does not compile
+
+**Before:** `require "bad"` of a module with a syntax error raised the syntax error alone: "bad.lua:(1,10-11): unexpected symbol near '='".
+
+**After:** "error loading module 'bad' from file 'bad.lua':", a new line, a tab and that message, as in Lua 5.2 and 5.5 and as a file
+that the loader cannot read already had. The same goes for a module that is a dump while `Options.BinaryChunks` refuses dumps. The
+exception is still a `SyntaxErrorException` with the chunk and the line of the module; only its `DecoratedMessage` is longer.
+
+**Affected:** hosts and tests that compare the whole text of such an error.
+
+## `tostring` writes an address with `0x`
+
+**Before:** `tostring({})` was "table: 000000E9": eight hexadecimal digits in capitals. Lua writes "table: 0x5581e3c0a2b0".
+
+**After:** "table: 0x000000e9", and the same for a function, a coroutine, a userdata without `__tostring`, a file ("file (0x000000e9)")
+and `%p` of `string.format` in a Lua 5.5 script. The number is still a count of objects, not a place in memory, and
+`RefIdObject.FormatTypeString` writes it this way for a host too. Tests of libraries look for the shape: the specs of luassert match
+"table: 0x%x+".
+
+**Affected:** scripts, tests and logs that compare the text of such a value.
+
+## `os.setlocale` answers "C" or nil
+
+**Before:** `os.setlocale` returned "n/a" for every call.
+
+**After:** as Lua does where only the C locale is installed: "C" for a query (`os.setlocale()`), for "C", "POSIX" and the empty string,
+and nil for any other locale; a category that Lua does not know is a "bad argument #2 ... (invalid option ...)". The interpreter never
+follows the locale of the machine, so nothing else changes. A library that tries a locale with a decimal comma and takes a name as
+success (dkjson's tests do) now sees that it cannot have it.
+
+**Affected:** scripts that compared the result with "n/a".
 
 ## What the original changed between 2.0.0 and the base of this fork
 

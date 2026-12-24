@@ -51,6 +51,10 @@ static class Modes
 			m_Slack = slack;
 			Script = new Script(CoreModules.Preset_Complete);
 			Script.Options.UseLuaErrorLocations = !columns;
+
+			if (Environment.GetEnvironmentVariable("LUAU") != null)
+				Script.Options.LuauFeatures = LuauFeatures.All;
+
 			Script.Options.InterruptHandler = Interrupt;
 
 			if (callbacks != null)

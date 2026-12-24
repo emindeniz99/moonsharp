@@ -180,3 +180,63 @@ medians, in brackets the fastest [S]:
   by 5 and 3%: at the edge of the noise, not explained.
 - Source is still the largest cost, 2.5 to 2.8 times the time of bytecode and 1.5 times its heap (3.2 and 2 times before).
 - Ten chunks of 20 KB, the longest: source 10.5 to 5.7 ms, bytecode 4.6 and 4.8 (9 rounds, a noisy hour).
+
+## The first Script
+
+[C] From `7c7e5774`, Linux x64, .NET 8 and Mono 6.8, a process for each run, medians of 21 (NativeAOT) and 7 (Mono). Two thirds of the first
+`new Script` read the attributes of the 19 modules of the library and their 161 functions by reflection. Microseconds of one NativeAOT
+run by part, of 3,676:
+
+| | us |
+|---|---:|
+| Reflection over the modules | 2,420 |
+| The type of a file, for `io` | 458 |
+| `UserData` and the types it registers, for the random numbers of `math` | 381 |
+| Which platform is this | 163 |
+| The type of a prepared expression, for `dynamic` | 110 |
+| Everything else | 144 |
+
+What changed:
+
+- The functions of the library are a list in the code (`ModuleRegister_Library.cs`). A test compares it with the attributes. Modules of a
+  host are read by reflection as before.
+- The seven types that the library registers for itself (events, iterators, JSON's null and empty array, files, prepared expressions,
+  `AnonWrapper`) get their descriptors when something looks for them, or before a host lists the types or sets a policy of its own. So a
+  host sees no difference (`TypeDescriptorRegistry.RegisterLater`). The standard files are made on first use.
+- The random numbers are a field of the `Script` and not a userdata in its registry.
+- The shared values of small numbers are made one by one, and the empty converter tables are one.
+
+[C] A process for each run, in turn, medians of 21 (NativeAOT) and 9 (Mono), against `aaae08b4`. "Half" is the first version, which still
+registered five of the types with the first C# type of the game.
+
+| Microseconds | NativeAOT before | half | now | Mono before | half | now |
+|---|---:|---:|---:|---:|---:|---:|
+| the first `new Script`, default modules | 4,456 | 463 | 472 | 50,200 | 30,700 | 24,300 |
+| the second one | 91 | 49 | 53 | 195 | 125 | 142 |
+| then the first type with a descriptor of its own, as generated bindings have | 34 | 654 | 207 | 116 | 20,500 | 4,600 |
+| then the first type by reflection | 1,959 | 1,931 | 2,256 | 2,600 | 4,700 | 15,900 |
+| the sum of the first `Script` and both types | 6,449 | 3,048 | 2,935 | 52,900 | 55,900 | 44,800 |
+| KB allocated by the first `Script` | 2,028 | 331 | 200 | | | |
+
+**A game that registers by reflection gains little on Mono.** There it is the JIT: with no type of the library at all, the first type by
+reflection cost the same 20 to 25 ms on the first version, because 185 more methods are compiled (14.6 ms) that every such registration
+needs. Generated bindings do not need them.
+
+[S] IL2CPP, the first version, Unity 6000.0, x64, least of 21: the first `Script` 7.1 -> 3.3 ms, and 2.7 to 3.0 ms of it moved to the
+first C# type, which is why the types are registered later now. With that, all three states in turn, microseconds, least of 21 (scripts)
+and of 15 (types), on the same machine later the same evening:
+
+| | Before (aaae08b4) | First version (7eeb0128) | Now (46b496e0) |
+|---|---:|---:|---:|
+| first `Script`, default modules | 6,809 | 3,027 | 2,893 |
+| first `Script`, hard sandbox | 6,454 | 3,039 | 2,497 |
+| later ones, default modules, median | 50.0 | 44.7 | 41.7 |
+| then the types of a game, generated bindings | 3,188 | 5,943 | 4,065 |
+| then the types of a game, `LazyOptimized` | 13,888 | 16,784 | 16,260 |
+| first `Script` and generated types | 9,997 | 8,970 | 6,958 |
+| first `Script` and `LazyOptimized` types | 20,697 | 19,811 | 19,153 |
+
+Half of what the first `Script` still costs is IL2CPP setting up classes at their first use. The sort of all generic methods is not in it
+any more.
+
+The library is 7 KB larger (710,656 bytes).

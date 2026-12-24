@@ -26,7 +26,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			Library55.Add(utf8, "codes", codes);
 			Library55.Add(utf8, "len", len);
 			Library55.Add(utf8, "offset", offset);
-			utf8.Set("charpattern", DynValue.NewString("[^\uDC00-\uDFFF][\uDC00-\uDFFF]*"));
+			// [^\uDC00-\uDFFF][\uDC00-\uDFFF]* made of chars: il2cpp keeps a string of the code as UTF-8, which has no half of a pair.
+			utf8.Set("charpattern", DynValue.NewString(new string(new[] { '[', '^', '\uDC00', '-', '\uDFFF', ']', '[', '\uDC00', '-', '\uDFFF', ']', '*' })));
 			globals.Set("utf8", DynValue.NewTable(utf8));
 		}
 

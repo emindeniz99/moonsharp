@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -7,6 +8,7 @@ using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.RegistrationPolicies;
+using MoonSharp.Interpreter.Interop.StandardDescriptors;
 
 namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 {
@@ -18,7 +20,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		private static object s_Lock = new object();
 		private static Dictionary<Type, IUserDataDescriptor> s_TypeRegistry = new Dictionary<Type, IUserDataDescriptor>();
 		private static Dictionary<Type, IUserDataDescriptor> s_TypeRegistryHistory = new Dictionary<Type, IUserDataDescriptor>();
-		private static InteropAccessMode s_DefaultAccessMode;
+		private static InteropAccessMode s_DefaultAccessMode = InteropAccessMode.LazyOptimized;
 		private static IRegistrationPolicy s_RegistrationPolicy = InteropRegistrationPolicy.Default;
 
 		// Descriptors resolved through base types or interfaces for types that are not registered
@@ -44,6 +46,74 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		private static ObjectType[] s_Recent = new ObjectType[8];
 		private static int s_NextRecent;
 		private static readonly Dictionary<Type, ObjectType> s_ObjectTypes = new Dictionary<Type, ObjectType>();
+
+		/// <summary>
+		/// A type of the library that nothing has asked for yet. Its descriptor needs reflection, which a game with
+		/// generated bindings needs nowhere else at its start. So TryGetRegistered makes it at the first look, with the
+		/// access mode that was the default when the type was named here.
+		/// </summary>
+		private struct Pending
+		{
+			public InteropAccessMode AccessMode;
+			public string FriendlyName;
+		}
+
+		private static readonly Dictionary<Type, Pending> s_Pending = OwnTypes();
+
+		private static Dictionary<Type, Pending> OwnTypes()
+		{
+			var types = new Dictionary<Type, Pending>();
+			AddPending<EventFacade>(types, InteropAccessMode.NoReflectionAllowed);
+			AddPending<AnonWrapper>(types, InteropAccessMode.HideMembers);
+			AddPending<EnumerableWrapper>(types, InteropAccessMode.NoReflectionAllowed);
+			AddPending<Serialization.Json.JsonNull>(types, InteropAccessMode.Reflection);
+			AddPending<Serialization.Json.JsonEmptyArray>(types, InteropAccessMode.Reflection);
+			return types;
+		}
+
+		private static void AddPending<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(Dictionary<Type, Pending> types, InteropAccessMode accessMode, string friendlyName = null)
+		{
+			types.Add(typeof(T), new Pending() { AccessMode = accessMode, FriendlyName = friendlyName });
+		}
+
+		/// <summary>
+		/// Registers a type of the library, which has no MoonSharpUserData attribute, when something asks for it first. A
+		/// host sees no difference: a policy of its own is asked at once.
+		/// </summary>
+		internal static void RegisterLater<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] T>(InteropAccessMode accessMode, string friendlyName = null)
+		{
+			lock (s_Lock)
+			{
+				if (!KeepsFirstDescriptor(s_RegistrationPolicy))
+					RegisterType_Impl(typeof(T), accessMode, friendlyName, null);
+				else if (!s_TypeRegistry.ContainsKey(typeof(T)) && !s_Pending.ContainsKey(typeof(T)))
+					AddPending<T>(s_Pending, accessMode == InteropAccessMode.Default ? s_DefaultAccessMode : accessMode, friendlyName);
+			}
+		}
+
+		// Under s_Lock, as every look into the registry.
+		private static bool TryGetRegistered(Type type, out IUserDataDescriptor descriptor)
+		{
+			if (s_TypeRegistry.TryGetValue(type, out descriptor))
+				return true;
+
+			Pending pending;
+
+			if (s_Pending.Count == 0 || !s_Pending.TryGetValue(type, out pending))
+				return false;
+
+			s_Pending.Remove(type);
+			descriptor = RegisterType_Impl(type, pending.AccessMode, pending.FriendlyName, null);
+			return descriptor != null;
+		}
+
+		private static void RegisterPending()
+		{
+			IUserDataDescriptor descriptor;
+
+			foreach (Type type in s_Pending.Keys.ToArray())
+				TryGetRegistered(type, out descriptor);
+		}
 
 		/// <summary>
 		/// Registers all types marked with a MoonSharpUserDataAttribute that ar contained in an assembly.
@@ -96,7 +166,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		internal static bool IsTypeRegistered(Type type)
 		{
 			lock (s_Lock)
-				return s_TypeRegistry.ContainsKey(type);
+				return s_TypeRegistry.ContainsKey(type) || s_Pending.ContainsKey(type);
 		}
 
 
@@ -111,9 +181,11 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		{
 			lock (s_Lock)
 			{
-				if (s_TypeRegistry.ContainsKey(t))
+				IUserDataDescriptor registered;
+
+				if (TryGetRegistered(t, out registered))
 				{
-					PerformRegistration(t, null, s_TypeRegistry[t]);
+					PerformRegistration(t, null, registered);
 				}
 			}
 		}
@@ -166,12 +238,11 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			lock (s_Lock)
 			{
 				IUserDataDescriptor oldDescriptor = null;
-				s_TypeRegistry.TryGetValue(type, out oldDescriptor);
+				TryGetRegistered(type, out oldDescriptor);
 
 				if (descriptor == null)
 				{
-					// The built-in policies keep the first descriptor, so a repeated registration (the io and
-					// dynamic modules register their types for every new Script) builds none by reflection.
+					// The built-in policies keep the first descriptor, so a repeated registration builds none by reflection.
 					if (oldDescriptor != null && KeepsFirstDescriptor(RegistrationPolicy))
 						return oldDescriptor;
 
@@ -335,7 +406,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				IUserDataDescriptor typeDescriptor = null;
 
 				// if the type has been explicitly registered, return its descriptor as it's complete
-				if (s_TypeRegistry.TryGetValue(type, out typeDescriptor))
+				if (TryGetRegistered(type, out typeDescriptor))
 					return typeDescriptor;
 
 				if (allowAutoRegistration && RegistrationPolicy.AllowTypeAutoRegistration(type))
@@ -401,14 +472,14 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			{
 				IUserDataDescriptor u;
 
-				if (s_TypeRegistry.TryGetValue(t, out u))
+				if (TryGetRegistered(t, out u))
 				{
 					typeDescriptor = u;
 					break;
 				}
 				else if (Framework.Do.IsGenericType(t))
 				{
-					if (s_TypeRegistry.TryGetValue(t.GetGenericTypeDefinition(), out u))
+					if (TryGetRegistered(t.GetGenericTypeDefinition(), out u))
 					{
 						typeDescriptor = u;
 						break;
@@ -439,7 +510,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				{
 					IUserDataDescriptor interfaceDescriptor;
 
-					if (s_TypeRegistry.TryGetValue(interfaceType, out interfaceDescriptor))
+					if (TryGetRegistered(interfaceType, out interfaceDescriptor))
 					{
 						if (interfaceDescriptor is IGeneratorUserDataDescriptor)
 						{
@@ -452,7 +523,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 					}
 					else if (Framework.Do.IsGenericType(interfaceType))
 					{
-						if (s_TypeRegistry.TryGetValue(interfaceType.GetGenericTypeDefinition(), out interfaceDescriptor))
+						if (TryGetRegistered(interfaceType.GetGenericTypeDefinition(), out interfaceDescriptor))
 						{
 							if (interfaceDescriptor is IGeneratorUserDataDescriptor)
 							{
@@ -500,7 +571,14 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		/// </value>
 		public static IEnumerable<KeyValuePair<Type, IUserDataDescriptor>> RegisteredTypes
 		{
-			get { lock (s_Lock) return s_TypeRegistry.ToArray(); }
+			get
+			{
+				lock (s_Lock)
+				{
+					RegisterPending();
+					return s_TypeRegistry.ToArray();
+				}
+			}
 		}
 
 		/// <summary>
@@ -511,7 +589,14 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		/// </value>
 		public static IEnumerable<KeyValuePair<Type, IUserDataDescriptor>> RegisteredTypesHistory
 		{
-			get { lock (s_Lock) return s_TypeRegistryHistory.ToArray(); }
+			get
+			{
+				lock (s_Lock)
+				{
+					RegisterPending();
+					return s_TypeRegistryHistory.ToArray();
+				}
+			}
 		}
 
 
@@ -525,6 +610,10 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 			{
 				lock (s_Lock)
 				{
+					// Another policy is asked about later registrations only.
+					if (value == null || !KeepsFirstDescriptor(value))
+						RegisterPending();
+
 					s_RegistrationPolicy = value;
 					ClearResolvedCache();
 				}

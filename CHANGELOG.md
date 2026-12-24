@@ -300,6 +300,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
   `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
   without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.
+- A script with a debugger attached makes no garbage for its instructions: the loop allocated an array of 56 bytes for
+  each, a third to two thirds of the time of a debugged run.
 - `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` compile in Unity: its
   C# compilers (Roslyn up to 4.8) called a call with a token and no other argument ambiguous (CS0121). Each has an
   overload without `params` now.

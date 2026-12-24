@@ -2683,3 +2683,12 @@ target on .NET and failed on Mono. A script call runs every target now, and gets
 
 When the Lua function returned several values, the delegate threw "cannot convert a tuple to a clr type ...". It
 converts the first one, as the typed calls do. With `DynValue` or `object` as `T` it still gives all of them.
+
+## Event handlers get the event's own arguments
+
+**Before:** a Lua handler was always called with 16 arguments, nils after those of the event, so `select('#', ...)`
+was 16.
+
+**After:** it gets as many arguments as the event's delegate has parameters.
+
+**Affected:** handlers that count `...`.

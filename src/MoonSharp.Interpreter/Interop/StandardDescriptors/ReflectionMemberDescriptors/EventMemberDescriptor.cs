@@ -272,11 +272,7 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
-		private void DispatchEvent(object sender,
-			object o01 = null, object o02 = null, object o03 = null, object o04 = null,
-			object o05 = null, object o06 = null, object o07 = null, object o08 = null,
-			object o09 = null, object o10 = null, object o11 = null, object o12 = null,
-			object o13 = null, object o14 = null, object o15 = null, object o16 = null)
+		private void DispatchEvent(object sender, params object[] args)
 		{
 			Closure[] closures = null;
 			lock (m_Lock)
@@ -291,7 +287,7 @@ namespace MoonSharp.Interpreter.Interop
 
 			foreach (Closure c in closures)
 			{
-				c.Call(o01, o02, o03, o04, o05, o06, o07, o08, o09, o10, o11, o12, o13, o14, o15, o16);
+				c.Call(args);
 			}
 		}
 

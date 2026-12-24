@@ -212,6 +212,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public ref int Value { get { return ref m_Value; } }
 			public int Plain { get { return m_Value; } }
 		}
+		public class Signals
+		{
+			public event Action None;
+			public event Action<string> One;
+			public event Action<string, object> Two;
+			public void Fire()
+			{
+				if (None != null) None();
+				if (One != null) One("a");
+				if (Two != null) Two("a", null);
+			}
+		}
 
 		static readonly InteropAccessMode?[] Modes =
 		{
@@ -530,6 +542,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					string value = Run(s, "o.Value");
 					Assert.IsTrue(value == "3" || value == "NotSupportedException", mode + ": " + value);
 				}
+			}
+		}
+
+		static Script SignalsScript(Signals signals)
+		{
+			Script s = new Script();
+			s.Globals["o"] = signals;
+			s.DoString("log = '' function h(...) log = log .. select('#', ...) end");
+			return s;
+		}
+
+		[Test]
+		public void InteropModes_AnEventPassesItsOwnArguments()
+		{
+			using (new RegistrySnapshot(typeof(Signals)))
+			{
+				UserData.RegisterType<Signals>();
+				Signals signals = new Signals();
+				Script s = SignalsScript(signals);
+				s.DoString("o.None.add(h) o.One.add(h) o.Two.add(h)");
+				signals.Fire();
+				Assert.AreEqual("012", s.Globals.Get("log").String);
 			}
 		}
 

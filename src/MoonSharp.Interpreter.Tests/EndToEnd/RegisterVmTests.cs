@@ -455,7 +455,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Options.RegisterVm = k == 1;
 				s.LoadString("local a = 1");
 				long before = s.MeasureMemory();
-				s.LoadString(string.Concat(System.Linq.Enumerable.Repeat("a = a + b ", 1000)));
+				s.Registry["f"] = s.LoadString(string.Concat(System.Linq.Enumerable.Repeat("a = a + b ", 1000)));
 				held[k] = s.MeasureMemory() - before;
 			}
 
@@ -1432,6 +1432,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					measured()
 					return 1").Number);
 				Assert.AreEqual(0, above, version + ", after a measurement, at a depth of " + depth);
+				AssertNoObjects(s);
+			}
+		}
+
+		// The same when each function has code of its own load, and the load with the large frame came first: no frame of the
+		// Script may be larger than what the search takes for the largest.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void RegisterVm_LetsGoOfTheRegistersOfACallerInAnotherChunk(bool lua55)
+		{
+			string tables = string.Join(", ", System.Linq.Enumerable.Repeat("{}", 100));
+
+			foreach (int depth in new[] { 1, 30, 62, 64, 66, 70, 90, 97, 100, 150, 1000 })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = true;
+				int above = -1;
+				s.Globals["measured"] = (Action)(() =>
+				{
+					s.MeasureMemory();
+					above = ObjectsInSlots(s).FindAll(o => o is Table t && t.Length == 0 && t.MetaTable == null && t != s.Globals).Count;
+				});
+
+				s.DoString("local function f() end function big(n) even(n) f({}, " + tables + ", f({}, " + tables + ")) end");
+				s.DoString("function even(n) if n > 0 then odd(n - 1) else finish() end end");
+				s.DoString("function odd(n) if n > 0 then even(n - 1) else finish() end end");
+				s.DoString("local sort = table.sort function finish() sort({ 2, 1 }, function(a, b) return a < b end) end");
+				s.DoString("big(" + depth + ") measured()");
+				Assert.AreEqual(0, above, "after a measurement, at a depth of " + depth);
 				AssertNoObjects(s);
 			}
 		}

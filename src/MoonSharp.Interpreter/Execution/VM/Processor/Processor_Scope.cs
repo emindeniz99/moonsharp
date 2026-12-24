@@ -133,7 +133,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (stackframe.Debug_Symbols > 0)
 					{
-						SymbolRef[] symbols = m_RootChunk.SymbolLists[stackframe.Debug_Symbols - 1];
+						SymbolRef[] symbols = stackframe.Function.Chunk.SymbolLists[stackframe.Debug_Symbols - 1];
 
 						for (int i = symbols.Length - 1; i >= 0; i--)
 						{

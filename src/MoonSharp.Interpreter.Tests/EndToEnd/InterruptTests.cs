@@ -560,8 +560,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				string expected = null;
 
-				foreach (bool calls in new[] { false, true })
+				foreach (string handler in new[] { "none", "calls", "loads" })
 				{
+					if (handler == "loads" && (depth != 200 || limit != 0))
+						continue; // takes long
+
 					Script s = new Script();
 					bool inside = false;
 					int handled = 0;
@@ -580,9 +583,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						inside = true;
 						handled++;
 
-						if (calls)
+						if (handler != "none")
 							s.Call(grow, depth);
-						else if (s.Globals.Get("onhandler").Type == DataType.Function)
+
+						// The code of the chunk that runs must be the same afterwards, whatever these leave behind.
+						if (handler == "loads")
+							for (int i = 0; i < 40; i++)
+								Assert.AreEqual(i + 1, s.DoString("local v = " + i + " local t = setmetatable({}, { __add = function(_, n) return n + v end }) return t + 1").Number);
+						else if (handler == "none" && s.Globals.Get("onhandler").Type == DataType.Function)
 							s.Call(s.Globals.Get("onhandler"));
 
 						inside = false;
@@ -593,10 +601,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					string result = s.DoString("local t = table.pack(coroutine.wrap(function() " + program
 						+ " end)()) for i = 1, t.n do t[i] = tostring(t[i]) end return table.concat(t, ' ')").String;
 
-					if (!calls)
+					if (handler == "none")
 						expected = result;
 					else
-						Assert.AreEqual(expected, result, program + ", " + depth);
+						Assert.AreEqual(expected, result, program + ", " + depth + ", " + handler);
 
 					Assert.Greater(handled, 0, program);
 				}

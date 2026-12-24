@@ -39,6 +39,11 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The coroutine whose work this is, for the memory limit: nothing else may refer to it.
+		/// </summary>
+		internal virtual Coroutine Coroutine { get { return null; } }
+
+		/// <summary>
 		/// A task without a result.
 		/// </summary>
 		public static ScriptAwaitable FromTask(Task task)

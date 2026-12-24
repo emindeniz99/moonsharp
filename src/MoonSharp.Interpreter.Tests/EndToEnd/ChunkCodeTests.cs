@@ -317,8 +317,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			var debugger = new NoDebugger();
 			s.AttachDebugger(debugger);
-			CollectionAssert.DoesNotContain(debugger.Sources, "x");
-			CollectionAssert.Contains(debugger.Sources, "y");
+			Assert.IsFalse(debugger.Sources.Contains("x"));
+			Assert.IsTrue(debugger.Sources.Contains("y"));
 			GC.KeepAlive(held);
 		}
 

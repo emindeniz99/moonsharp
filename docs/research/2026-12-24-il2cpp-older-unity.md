@@ -73,6 +73,9 @@ itself lacks, such as `System.Reflection.Emit`.
 `src/TestRunners/Il2cppInstructions` searches the interpreter, the tests and the debugger for these five, compiled with the defines of an IL2CPP player
 of 2021.3. CI runs it; it needs nothing of Unity's. There are none today. A planted `__refvalue` fails it.
 
+**When il2cpp itself crashes, run it again first.** With 6000.0.85f1 at High the converter ended once with a segmentation fault inside `memcmp` in the tool.
+The same command on the same files then worked [C], and it did not come back. Why is not known [U].
+
 ## Functions of no size in libil2cpp
 
 A build of a probe ended the whole process in the middle of the suite, always in the same test: an exception that C# catches went through

@@ -274,6 +274,10 @@ jobs:
       - name: Documentation samples compile and run
         run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
 
+      # A plugin that was compiled against the NuGet package MoonSharp 2.0.0 and is not compiled again.
+      - name: A DLL compiled against MoonSharp 2.0.0 runs
+        run: dotnet run --project src/TestRunners/BinaryCompatCheck -c Release -v quiet
+
       # A public name of a release stays, so none comes or goes unseen (src/TestRunners/ApiCheck/Lists).
       - name: Public API against its lists
         run: dotnet run --project src/TestRunners/ApiCheck -c Release -v quiet

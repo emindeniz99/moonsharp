@@ -14,6 +14,11 @@ dotnet /tmp/framegarbage/framegarbage.dll $d normal idioms          # one line o
 dotnet /tmp/framegarbage/framegarbage.dll $d normal times 10000     # and a .lua file to load as well, for a larger heap
 ```
 
+`routines` as the script is the scheduler of the Unity sample ([frames.md](../../../../docs/frames.md),
+`src/Unity/Samples/Routines/routines.lua`, which the program loads first) with the work of the part `coroutines`, and a part
+`conditions` that only it has: ten functions in `wait_until`. On .NET 10, linux-x64: `coroutines` 57.9 bytes in a frame with
+`normal`, 54.7 with `careful`, 0.0 with `routines`; `conditions` 0.0.
+
 `times` prints the script, the collector, the heap, the usual frame, the frame that 1 in 1,000 passes and the longest in
 microseconds, the frames that took 1 ms longer than usual, the collections and the KB of heap.
 

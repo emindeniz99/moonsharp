@@ -91,9 +91,12 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - In Unity, a development build with IL2CPP, and play mode of a project that builds with IL2CPP, write one warning to the
   Console for the first type that scripts reach through reflection: generated bindings are about three
   times faster there, up to six. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
-- Four samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
-  change while the game plays, scripts from players with limits, and a script that waits for C# while it loads
-  ([src/Unity/Samples](src/Unity/Samples)). Not run in a Unity editor yet.
+- Five samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
+  change while the game plays, scripts from players with limits, a script that waits for C# while it loads, and
+  functions of a script that run over many frames ([src/Unity/Samples](src/Unity/Samples)). Not run in a Unity editor yet.
+- Scripts over many frames ([docs/frames.md](docs/frames.md)): `routines.lua` of the new sample is a scheduler in Lua with
+  `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
+  No garbage in a frame, and none for a start after a function has ended.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)

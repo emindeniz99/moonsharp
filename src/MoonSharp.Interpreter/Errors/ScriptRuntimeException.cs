@@ -521,6 +521,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The error of a function that would wait for C# work in a coroutine that a script resumed where that script
+		/// cannot wait: in a plain call of the host, or behind a C# function.
+		/// </summary>
+		public static ScriptRuntimeException CannotWaitResumed()
+		{
+			return new ScriptRuntimeException("attempt to wait for a task in a coroutine that was resumed in a call that cannot wait (use CallAsync for that call)");
+		}
+
+		/// <summary>
 		/// Creates a ScriptRuntimeException with a predefined error message specifying that
 		/// an attempt to yield from the main coroutine was made.
 		/// </summary>

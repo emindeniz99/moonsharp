@@ -3044,14 +3044,16 @@ read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal
 **Affected:** projects that build at Medium or High. The player grows by what was missing. The debugger package, when it
 is installed, stays in such a player whole, also when no code uses it: remove the package for a release build.
 
-## Arrays, large whole numbers and events on IL2CPP
+## Arrays, large whole numbers, events and private setters on IL2CPP
 
 **Before:** in an IL2CPP player,
 
 - `array:Get(i)`, `array:Set(i, v)` and `array:Address(i)` of a registered array type ended the player;
 - odd whole numbers from 2^52 to 2^53 reached `long` and `ulong` parameters as the number next to them, and 2^63 did not
   raise an error for a `long`;
-- `obj.Event.add(f)` raised `MissingMethodException` when the player was built with Managed Stripping Level High.
+- `obj.Event.add(f)` raised `MissingMethodException` when the player was built with Managed Stripping Level High;
+- a script could set `[MoonSharpVisible(true)] int P { get; private set; }` through a class derived from the one that
+  declares it.
 
 **After:** as on .NET and Mono.
 

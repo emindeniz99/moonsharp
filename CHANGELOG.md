@@ -191,6 +191,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Odd whole numbers from 2^52 on reach `long` and `ulong` parameters unchanged on IL2CPP; they
   came as the even number next to them, `9007199254740991` as `9007199254740992`. The same
   for the arguments of `bit32`.
+- The private setter of an inherited property stays out of reach on IL2CPP, as on .NET. A script
+  could set `[MoonSharpVisible(true)] int P { get; private set; }` through a derived class.
 - `obj.Event.add(f)` works in IL2CPP players stripped at High; it raised
   `MissingMethodException`.
 - `UnityAssetsScriptLoader` loads every script when two have one name; it stopped at

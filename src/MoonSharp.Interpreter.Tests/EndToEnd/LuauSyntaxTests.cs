@@ -175,14 +175,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				until stop
 				print(n)");
 
-			// A function in the condition can name the local: it is nil after 'continue'.
+			// Also in a function, at any depth: it would read nil, and luau refuses it. (With optimizations luau
+			// lets a local through that it can replace by a constant, with the constant as the value.)
+			foreach (string condition in new string[] {
+				"(function() print(x) return n >= 4 end)()",
+				"(function() return (function() return x end)() end)()",
+				"(function() repeat local y = 1 until x >= 0 return n > 3 end)()" })
+				Assert.AreEqual("t:3: <continue> at line 3 jumps over the local 'x' that the condition of the loop uses",
+					ErrorOf("local n = 0\nrepeat n = n + 1\nif n == 2 then continue end\nlocal x = n\nuntil " + condition));
+
+			// A local of the function itself, and a loop in it, are its own.
 			Prints("4", @"
 				local n = 0
-				repeat
-					n += 1
-					if n < 9 then continue end
-					local y = 1
-				until (function() return y or n > 3 end)()
+				repeat n += 1 if n == 2 then continue end local x = n
+				until (function() local x = 1 repeat local y = 1 if y then continue end until y return (function() return x + n >= 5 end)() end)()
 				print(n)");
 
 			Assert.AreEqual("t:3: <continue> at line 3 jumps over the local 'y' that the condition of the loop uses",
@@ -489,6 +495,12 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			script.Globals["n"] = 7;
 			Assert.AreEqual(3, script.DoString("return load('local x = n x //= 2 return x')()").Number);
 			Assert.AreEqual("odd 3", script.CreateDynamicExpression("`{if n % 2 == 1 then 'odd' else 'even'} {n // 0b10 :: number}`").Evaluate().String);
+
+			// A dynamic expression runs no metamethods.
+			script.DoString("plain = {} T = setmetatable({}, { __tostring = function() return 'T' end })");
+			StringAssert.StartsWith("table: ", script.CreateDynamicExpression("`{plain}`").Evaluate().String);
+			Assert.Throws<DynamicExpressionException>(() => script.CreateDynamicExpression("`{T}`").Evaluate());
+
 			script.Options.LuauFeatures = LuauFeatures.None;
 			Assert.Throws<SyntaxErrorException>(() => script.CreateDynamicExpression("n // 2"));
 			Assert.AreEqual(LuauFeatures.None, new Script().Options.LuauFeatures);
@@ -513,6 +525,11 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			}
 		}
 
+		public class Named
+		{
+			public override string ToString() { return new string('n', 20); } // a new string each time
+		}
+
 		[Test]
 		public void Luau_LimitsStopTheNewSyntax()
 		{
@@ -533,6 +550,22 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 			Assert.AreEqual("not enough memory", message);
 			message = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local s = 'x' while true do s ..= s end")).Message;
 			Assert.AreEqual("not enough memory", message);
+
+			// The text of one value alone is a new string too. The table without the strings has room.
+			const string fill = "local t = {} for i = 1, 40000 do t[(i - 1) % 16000 + 1] = ";
+			script = NewScript();
+			script.MemoryLimit = 1000000;
+			script.DoString(fill + "true end");
+
+			UserData.RegisterType<Named>();
+			foreach (string value in new string[] { "i + 0.123456789", "({})", "function() end", "object" })
+			{
+				script = NewScript();
+				script.Globals["object"] = new Named();
+				script.MemoryLimit = 1000000;
+				message = Assert.Throws<ScriptRuntimeException>(() => script.DoString(fill + "`{" + value + "}` end")).Message;
+				Assert.AreEqual("not enough memory", message);
+			}
 
 			script = NewScript();
 			message = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local s = string.rep('x', 2 ^ 20) local t = {} s = `{s}{s}{s}{s}` s = `{s}{s}{s}{s}` s = `{s}{s}{s}{s}` for i = 1, 40 do t[i] = '{s}' end return load('local s = ... return `' .. table.concat(t) .. '`')(s)")).Message;

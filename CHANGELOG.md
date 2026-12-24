@@ -35,12 +35,14 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
   with `ScriptExecutionContext.Return` so a C# function can read arguments and
   return values without a `DynValue`.
-- `moonsharp-host run` takes `--memory-limit`, `--time-limit` and `--instruction-limit`. The
+- `moonsharp script.lua a b` gives a script its arguments, in `...` and `arg` as `lua` does.
+- `moonsharp` and `moonsharp-host run` take `--memory-limit`, `--time-limit` and `--instruction-limit`. The
   worker, the browser and the command line refuse an option they do not know; a misspelled
   limit used to be no limit ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - The errors a new user meets first say what to do: a type that is not registered, a missing
-  argument, an async function, `require` without a path, a second thread. The text of an
-  exception that nothing catches has the position in the script.
+  argument, an async function, `require` without a path, a second thread. The stack
+  trace of an error starts with the calls of the script, so an error that nothing catches shows its line, also in
+  Unity's console. An exception of a C# function has them in its `Data`.
 - `InterpreterException.ErrorValue`: the value a script raised with `error`, as
   `pcall` returns it.
 - Read-only tables: `Table.ReadOnly`, and `Script.MakeLibrariesReadOnly()`, after

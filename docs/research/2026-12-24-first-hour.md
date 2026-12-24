@@ -36,7 +36,7 @@ Times include downloads.
 | Too many arguments | nothing, they are dropped | as Lua | the same |
 | `require` without paths | module 'util' not found: no field package.preload['util'] | no | "no path to search: set ModulePaths of the script loader" |
 | `print` in Unity | the Console (read in the code, not run) | yes | written |
-| Script error without `try` | .NET: the message without the line | no | `ToString()` has the line. Unity shows `Message`: written |
+| Script error without `try` | .NET: the message without the line | no | the stack trace has the lines of the script |
 | Coroutine from C#: `Call` of a function that yields | attempt to yield from outside a coroutine | half | the same; written |
 | ... `Call` of a coroutine | function is not a function and has no __call metamethod | no | names the type and `Coroutine.Resume` |
 | Dictionary or list | works on a copy; C# does not see a change | no | the same; written |
@@ -54,14 +54,17 @@ At the start two C# samples did not compile as printed: [safe-scripts.md](../saf
 
 1. **NuGet.** Every .NET user who types `dotnet add package MoonSharp` gets the original project. The packages of this fork
    have the same name and name upstream's repository. A name of its own and a release are the owner's.
-2. **Unity shows an uncaught script error without its line**, since Unity prints `Message` ([C] `StackTraceUtility.ExtractStringFromExceptionInternal` in [Unity's published source](https://github.com/Unity-Technologies/UnityCsReference/blob/2021.3/Runtime/Export/Scripting/StackTrace.cs)). `Message` could be
-   the decorated text; hosts that add the position themselves would show it twice.
+2. *Done on `fix/first-hour-left`.* **Unity showed an uncaught script error without its line**, since Unity prints `Message` and
+   `StackTrace` ([C] `StackTraceUtility.ExtractStringFromExceptionInternal` in
+   [Unity's published source](https://github.com/Unity-Technologies/UnityCsReference/blob/2021.3/Runtime/Export/Scripting/StackTrace.cs)).
+   `StackTrace` starts with the calls of the script now. The console makes a link of `) (at file:line)` ([C]
+   `ConsoleWindow.StacktraceWithHyperlinks` in the same source).
 3. **`require` in a new .NET project finds nothing.** `ModulePaths` could be `?.lua` by default, as in the command line. But then a
    script can load files that the host did not name.
 4. **`UserData.Create` returns null** for a type that is not registered. An exception would show the mistake where it is.
 5. **Lists and dictionaries are copies**, and nothing says so when a script writes to one.
 6. **The source generator is not in the NuGet package.** .NET users on NativeAOT need the source.
-7. **An exception of the host's own function** ("db down") has no position in the script.
-8. **`moonsharp script.lua a b`** takes no arguments for the script, and has no limits.
+7. *Done there.* **An exception of the host's own function** ("db down") had no position in the script; it is in `Exception.Data`.
+8. *Done there.* **`moonsharp script.lua a b`** took no arguments for the script, and had no limits.
 9. **A change to documentation only runs no CI**, so a broken sample shows in the next change of code.
-10. **The playground** has no button that just runs a script, and no choice of Luau's syntax.
+10. *Done there.* **The playground** had no button that just runs a script, and no choice of Luau's syntax.

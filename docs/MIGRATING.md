@@ -3691,20 +3691,34 @@ Wrong arguments for a method without overloads gave the last error too, in the f
 
 **Affected:** scripts and hosts that compare the whole text.
 
-## An exception's text has the position in the script
+## An exception's stack trace has the calls of the script
 
-**Before:** `InterpreterException.ToString()`, which .NET prints for an exception that nothing catches, had the message
-without the position: "MoonSharp.Interpreter.ScriptRuntimeException: attempt to index local 't' (a nil value)".
+**Before:** `StackTrace` of an `InterpreterException` had the methods of the interpreter only. `ToString()`, which .NET prints
+for an exception that nothing catches, and Unity's console, which prints `Message` and `StackTrace`, did not say where in the
+script the error was.
 
-**After:** it has `DecoratedMessage`: "MoonSharp.Interpreter.ScriptRuntimeException: main.lua:(2,5-10): attempt to index
-local 't' (a nil value)". `Message` stays without the position. Unity's console shows `Message`, so catch the exception
-there and log `DecoratedMessage`.
+**After:** `StackTrace` starts with the calls of the script, one a line, and `Message` stays as it was:
+
+```text
+ScriptRuntimeException: attempt to index local 't' (a nil value)
+  at update () (at main.lua:12)
+  at main chunk () (at main.lua:20)
+   at MoonSharp.Interpreter.Execution.VM.Processor...
+```
+
+- Unity makes a link of the part in the last parentheses. It opens the script when the name of the chunk is its path in the
+  project, `Assets/Scripts/main.lua`, which `DoString(text, null, path)` can give. Read in Unity's published source, not
+  tried in an editor.
+- `ToString()` starts with the type and `DecoratedMessage`, and ends with that stack trace.
+- Of more than 100 calls it has the first and the last 50.
+- An exception that a C# function threw reaches the host unchanged. Its `Data` has the calls of the script as text, under
+  `InterpreterException.ScriptStackTraceKey`. An exception object that is thrown a second time keeps those of the first.
 
 Three more texts are longer: `require` without any path to search says so, a second thread in a `Script` is told to use
 its own or a lock, and `Script.Call` names the type of a value that is not a function (it was "function is not a
 function").
 
-**Affected:** hosts that compare these texts, or log `DecoratedMessage` next to `ToString()`.
+**Affected:** hosts that compare these texts, read `StackTrace`, or log `DecoratedMessage` next to `ToString()`.
 
 ## Hosts refuse options they do not know
 
@@ -3721,6 +3735,16 @@ not have, where it made a context without it.
 `MoonSharpWorker.startDll` fails at once when the file does not exist, not in the first call.
 
 **Affected:** programs that send extra fields to the worker, and files of input whose name starts with `--`.
+
+## The command line gives a script its arguments
+
+**Before:** `moonsharp script.lua a` failed with "Wrong syntax", and `--luau` could stand anywhere.
+
+**After:** what follows the script is in `...` and in the table `arg`, whose field 0 is the script, as for `lua`. `--luau` and
+the new `--memory-limit`, `--time-limit` and `--instruction-limit` stand before the script (or `-X`, `-W`). After it they are
+arguments of the script, with a warning on the error stream.
+
+**Affected:** calls such as `moonsharp script.lua --luau`.
 
 ## `pcall` catches a tail call of a value that is no function
 

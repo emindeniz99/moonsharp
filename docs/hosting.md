@@ -167,8 +167,10 @@ of their own:
 The limit is for the context, not for a call: globals, loaded modules and
 compiled chunks count until they are gone. `run`, `validate` and a new `load`
 of a module compile a chunk each time, and a context keeps every chunk, so a
-context that serves many of these calls reaches the limit some day. `load` once and `invoke`, or create the context
-again when the error appears.
+context that serves many of these calls reaches the limit some day. `load` once
+and `invoke`, or create the context again when the error appears.
+`MoonSharpPool` does not do that by itself: a script that fills a global makes
+the later calls on that worker fail until the pool is made again.
 
 Without a limit, a function that builds one long text, such as `string.rep`,
 raises the same error when the runtime has no memory for it. Other allocations

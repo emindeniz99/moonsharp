@@ -37,8 +37,9 @@ from the host.
 - **error**: a `ScriptRuntimeException`, or the kind `runtime`. The script gets the same message from `pcall`.
 - **syntax error**: a `SyntaxErrorException`, or the kind `syntax`. A script that calls `load` gets nil and the message.
 
-After each of these the same `Script` runs the next call, and other scripts are not affected. The row about `load` in a
-loop is the one exception.
+After each of these the same `Script` runs the next call, and other scripts are not affected. Two attacks leave it
+without memory: a script that keeps its table or string in a global (set the global to nil from C#, or make a new
+`Script`), and `load` in a loop (make a new one).
 
 | Attack | What stops it | What script and host see | Test |
 |---|---|---|---|

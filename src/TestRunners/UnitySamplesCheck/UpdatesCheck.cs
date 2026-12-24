@@ -26,8 +26,8 @@ static class UpdatesCheck
 	static int s_Port, s_OwnVersion;
 	static long s_Sent;
 	static bool s_Compiled;
-	static string s_Url, s_Modulus;
-	static RSACryptoServiceProvider s_Key;
+	static string s_Url, s_Modulus, s_Lua;
+	static RSACryptoServiceProvider s_Key, s_SecondKey;
 
 	// What the server has, and what it was asked for.
 	static readonly Dictionary<string, byte[]> s_Files = new Dictionary<string, byte[]>();
@@ -35,7 +35,7 @@ static class UpdatesCheck
 	static volatile string s_Cut, s_Stalled, s_Endless;
 	static ManualResetEvent s_GoOn = new ManualResetEvent(false);
 
-	static string Folder { get { return Path.Combine(Application.persistentDataPath, "scripts"); } }
+	static string Folder { get { return Path.Combine(Application.persistentDataPath, "moonsharp-script-updates"); } }
 
 	public static void Run(string sample, StringWriter console, Action<string, string, string> check, Action more = null)
 	{
@@ -45,6 +45,8 @@ static class UpdatesCheck
 		s_Main = File.ReadAllText(Path.Combine(sample, "main.lua"));
 		s_Text = File.ReadAllText(Path.Combine(sample, "text.lua"));
 		s_Key = new RSACryptoServiceProvider(2048);
+		s_SecondKey = new RSACryptoServiceProvider(2048);
+		s_Lua = Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? "5.5" : "5.2";
 
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
@@ -54,10 +56,14 @@ static class UpdatesCheck
 		NoServer();
 		Changed();
 		Refused();
+		Lines();
+		Keys();
 		CutAndSlow();
 		BadScripts();
+		OutOfTime();
 		Disk();
 		Versions();
+		DamagedFolder();
 		if (more != null)
 			more();
 
@@ -137,7 +143,7 @@ static class UpdatesCheck
 		s_Key = mine;
 		Start("another key", FromApp, "warning: Scripts: the manifest is not used: the signature is wrong");
 
-		foreach (string page in new[] { "", "<html>Log in to this Wi-Fi</html>", "\n\n\n", "AAAA\napi 1\nversion 2\n" })
+		foreach (string page in new[] { "", "<html>Log in to this Wi-Fi</html>", "\n\n\n", "format 1\nAAAA\napp my-game\n" })
 		{
 			s_Files["/1/manifest.txt"] = Bytes(page);
 			Start("no manifest: " + page.Replace("\n", "|"), FromApp, "warning: Scripts: the manifest is not used: ");
@@ -205,7 +211,6 @@ static class UpdatesCheck
 			new[] { "no such module", s_Main.Replace("\"text\"", "\"texts\""), s_Text, "main.lua:(3," },
 			new[] { "a missing function", s_Main.Replace("greeting", "greet"), s_Text, "main.lua has no function greeting" },
 			new[] { "an error in the function", s_Main.Replace("text.welcome", "text.welcom"), s_Text, "main.lua:(8," },
-			new[] { "an endless loop", "while true do end", s_Text, "" },
 			new[] { "too much memory", "local t = {} while true do t[#t + 1] = {} end", s_Text, "main.lua:(1," },
 			new[] { "bytecode", Dump(s_Main), s_Text, "attempt to load a binary chunk" },
 		};
@@ -265,6 +270,35 @@ static class UpdatesCheck
 		File.Delete(Folder);
 	}
 
+	static void DamagedFolder()
+	{
+		// The last good version lost a file on the disk. An old manifest, with its right signature, is still old.
+		Clean();
+		Publish(5, s_Main, s_Text);
+		byte[] old = s_Files["/1/manifest.txt"];
+		Start("version 5", "Scripts: version 5, new");
+		Publish(6, s_Main.Replace("10 * 3", "9"), s_Text);
+		Start("version 6", "Scripts: version 6, new");
+		File.WriteAllText(Path.Combine(Folder, Hash(s_Text)), "return {}");
+		s_Files["/1/manifest.txt"] = old;
+		Start("a damaged file, and an old manifest", FromApp, "warning: Scripts: a file is not what the manifest says: ");
+		Start("the old manifest is not taken at the next start", FromApp, "warning: Scripts: a file is not what the manifest says: ");
+
+		// The same version again repairs the file.
+		Publish(6, s_Main.Replace("10 * 3", "9"), s_Text);
+		Start("version 6 comes again", "Scripts: version 6, new", "warning: Scripts: a file is not what the manifest says: ");
+
+		// The mark "it is being tried" cannot be written: a version that ends the app would end it at every start.
+		Clean();
+		Publish(2, s_Main, s_Text);
+		Start("version 2", "Scripts: version 2, new");
+		Publish(3, s_Main.Replace("10 * 3", "6"), s_Text);
+		Directory.CreateDirectory(Path.Combine(Folder, "failed"));
+		Start("no mark, so version 3 is not tried", "Scripts: version 2, downloaded before", "warning: Scripts: ");
+		Directory.Delete(Path.Combine(Folder, "failed"));
+		Start("with the mark it is", "Scripts: version 3, new");
+	}
+
 	static void Versions()
 	{
 		Clean();
@@ -287,7 +321,103 @@ static class UpdatesCheck
 		Start("an old app", FromApp, "warning: Scripts: no ");
 		Asked("an old app", "manifest.txt");
 		s_Files["/1/manifest.txt"] = s_Files["/2/manifest.txt"];
-		Start("scripts for another app", FromApp, "warning: Scripts: the manifest is not used: it is for api 2, this app has 1");
+		Start("scripts for another app", FromApp, "warning: Scripts: the manifest is not used: it says \"api 2\", this app needs \"api 1\"");
+	}
+
+	// The manifest line by line, each with a right signature.
+	static void Lines()
+	{
+		Clean();
+		string right = Body(2, s_Main, s_Text), files = right.Substring(right.IndexOf("version"));
+		Publish(2, s_Main, s_Text);
+
+		foreach (string[] c in new[]
+		{
+			new[] { "format 2\n" + right.Substring(9), "it says \"format 2\", this app needs \"format 1\"" },
+			new[] { right.Replace("app my-game", "app my-game-test"), "it says \"app my-game-test\", this app needs \"app my-game\"" },
+			new[] { right.Replace("app my-game\n", ""), "it says \"lua " },
+			new[] { right.Replace("lua " + s_Lua, "lua 5.4"), "it says \"lua 5.4\", this app needs \"lua " + s_Lua + "\"" },
+			new[] { right.Replace("lua " + s_Lua + "\n", ""), "it says \"api 1\", this app needs \"lua " + s_Lua + "\"" },
+			new[] { right.Replace("version 2", "version two"), "this app does not know the line \"version two\"" },
+			new[] { right.Replace("version 2", "version -2"), "this app does not know the line \"version -2\"" },
+			new[] { right + "min-app 3\n", "this app does not know the line \"min-app 3\"" },
+			new[] { right + "X-NOTE a\n", "this app does not know the line \"X-NOTE a\"" },
+			new[] { right.Replace("main.lua", "../main.lua"), "this app does not know the line \"" },
+			new[] { right.Replace("main.lua", "main.dll"), "this app does not know the line \"" },
+			new[] { right.Replace("\n", "\r\n"), "it says \"format 1" },
+		})
+		{
+			PublishBody(c[0], s_Key);
+			Start("a line: " + c[1], FromApp, "warning: Scripts: the manifest is not used: " + c[1]);
+		}
+
+		// A tool that changes the ends of the lines, after publish.sh.
+		PublishBody(right, s_Key);
+		s_Files["/1/manifest.txt"] = Bytes(Encoding.UTF8.GetString(s_Files["/1/manifest.txt"]).Replace("\n", "\r\n"));
+		Start("other ends of the lines", FromApp, "warning: Scripts: the manifest is not used: it says \"format 1");
+
+		// Every line is signed, the first and those for later too.
+		PublishBody(right + "x-note one\n", s_Key);
+		s_Files["/1/manifest.txt"] = Bytes(Encoding.UTF8.GetString(s_Files["/1/manifest.txt"]).Replace("x-note one", "x-note two"));
+		Start("a changed x- line", FromApp, "warning: Scripts: the manifest is not used: the signature is wrong");
+
+		PublishBody(right.Substring(0, 9) + "x-from-later 1\n" + right.Substring(9) + "x-note a new line, with version 9\n", s_Key);
+		Start("lines for later", "Scripts: version 2, new");
+	}
+
+	static void Keys()
+	{
+		Clean();
+		Publish(2, s_Main, s_Text);
+		Start("the first key", "Scripts: version 2, new");
+		var first = s_Key;
+		PublishBody(Body(3, s_Main, s_Text), s_SecondKey);
+		Start("the second key", "Scripts: version 3, new");
+
+		// The first key was stolen. The next app knows the second and a new one: nothing that the first signed counts, also not on the disk.
+		PublishBody(Body(999999999, s_Main, s_Text), s_Key);
+		Start("what the thief signed", "Scripts: version 999999999, new");
+		s_Key = new RSACryptoServiceProvider(2048);
+		PublishBody(Body(4, s_Main, s_Text), s_SecondKey);
+		Start("the app after the theft", "Scripts: version 4, new", "warning: Scripts: the manifest is not used: the signature is wrong");
+
+		// The signature is right, the key is one that others can work out.
+		Clean();
+		s_Key = new RSACryptoServiceProvider(1024);
+		Publish(2, s_Main, s_Text);
+		Start("a short key", FromApp, "warning: Scripts: the manifest is not used: a public key has 1024 bits, and needs 2048 or more");
+		s_Key = first;
+	}
+
+	// One second is the time of the phone, which can have been busy.
+	static void OutOfTime()
+	{
+		Clean();
+		Publish(2, s_Main, s_Text);
+		Start("a version", "Scripts: version 2, new");
+		Publish(3, "while true do end", s_Text);
+		Start("out of time", "Scripts: version 2, downloaded before", "error: Scripts, version 3, new: ");
+
+		Start("out of time: once more", "Scripts: version 2, downloaded before", "error: Scripts, version 3, new: ");
+		Start("out of time twice: not again", "Scripts: version 2, downloaded before");
+		Start("out of time twice: never", "Scripts: version 2, downloaded before");
+
+		// A version that was slow only once, as the start before left it.
+		Clean();
+		Publish(2, s_Main, s_Text);
+		s_Url = "http://127.0.0.1:1";
+		Directory.CreateDirectory(Folder);
+		foreach (KeyValuePair<string, byte[]> file in s_Files)
+			File.WriteAllBytes(Path.Combine(Folder, Path.GetFileName(file.Key).Replace("manifest.txt", "new")), file.Value);
+		File.WriteAllText(Path.Combine(Folder, "failed"), "2 was slow");
+		Start("slow once, then it works", "Scripts: version 2, new", "warning: Scripts: no ");
+		Start("it stays", "Scripts: version 2, downloaded before", "warning: Scripts: no ");
+
+		// The second try ended the app.
+		File.WriteAllText(Path.Combine(Folder, "failed"), "3");
+		s_Url = null;
+		Publish(3, s_Main, s_Text);
+		Start("slow, then it ended the app", "Scripts: version 2, downloaded before");
 	}
 
 	/// <summary>One start of the app: what it shows, and the first message in the Console (null: none).</summary>
@@ -313,7 +443,7 @@ static class UpdatesCheck
 		app.ownVersion = s_OwnVersion;
 		app.waitSeconds = seconds;
 		app.url = s_Url ?? "http://127.0.0.1:" + s_Port;
-		app.publicKey = s_Modulus ?? BitConverter.ToString(s_Key.ExportParameters(false).Modulus).Replace("-", "");
+		app.publicKeys = new[] { s_Modulus ?? Modulus(s_Key), Modulus(s_SecondKey) };
 		var start = typeof(ScriptUpdates).GetMethod("Start", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 		app.StartCoroutine((System.Collections.IEnumerator)start.Invoke(app, null));
 		while (Status(app).Length == 0 && MonoBehaviour.Frame())
@@ -357,20 +487,37 @@ static class UpdatesCheck
 
 	// ---- the other side ----------------------------------------------------------------------------------------------
 
+	static string Modulus(RSACryptoServiceProvider key)
+	{
+		return BitConverter.ToString(key.ExportParameters(false).Modulus).Replace("-", "");
+	}
+
 	// What publish.sh does.
 	static void Publish(int version, string main, string text, int api = 1)
 	{
-		string body = "api " + api + "\nversion " + version + "\n" + Hash(main) + " main.lua\n" + Hash(text) + " text.lua\n";
-		byte[] signature;
-		using (SHA256 sha = SHA256.Create())
-			signature = s_Key.SignData(Bytes(body), sha);
-
 		lock (s_Files)
 		{
 			s_Files["/" + api + "/" + Hash(main)] = Bytes(main);
 			s_Files["/" + api + "/" + Hash(text)] = Bytes(text);
-			s_Files["/" + api + "/manifest.txt"] = Bytes(Convert.ToBase64String(signature) + "\n" + body);
 		}
+
+		PublishBody(Body(version, main, text, api), s_Key, api);
+	}
+
+	static string Body(int version, string main, string text, int api = 1)
+	{
+		return "format 1\napp my-game\nlua " + s_Lua + "\napi " + api + "\nversion " + version + "\n" + Hash(main) + " main.lua\n" + Hash(text) + " text.lua\n";
+	}
+
+	static void PublishBody(string body, RSACryptoServiceProvider key, int api = 1)
+	{
+		string signature;
+		using (SHA256 sha = SHA256.Create())
+			signature = Convert.ToBase64String(key.SignData(Bytes(body), sha));
+
+		int first = body.IndexOf('\n') + 1;
+		lock (s_Files)
+			s_Files["/" + api + "/manifest.txt"] = Bytes(body.Substring(0, first) + signature + "\n" + body.Substring(first));
 	}
 
 	static byte[] Bytes(string text)

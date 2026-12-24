@@ -8,45 +8,56 @@ got. The sample **Script updates** (Window > Package Manager > MoonSharp > Sampl
 - **The app always starts.** It has scripts of its own, and it waits for the server for 3 seconds at most. What comes later is for the next start.
 - **Never a part of a version.** A new version counts when all its files are there and checked.
 - **A bad version does no harm.** If one of its scripts does not load, the app runs the last version that did, or its own scripts, and does not
-  try that version again. The same when the app ended while it tried it.
-- **Nobody else's scripts.** The app takes only what is signed with your key.
+  try that version again. The same when the app ended while it tried it. Only a version that was too slow gets a second try, at the next start.
+- **Nobody else's scripts.** The app takes only what is signed with your key: [what this protects against, and what not](#what-this-protects-against-and-what-not).
 
 ## Set it up
 
-1. Make a key, once. Keep the file away from the server and from the repository. Who has it can send scripts to every player; if you lose it, only a
-   new app can take updates again.
+1. Make two keys, once: one to use, and one that replaces it if it is lost or stolen. Each command asks for a password for the file. Keep the second file
+   in another place than the first, and neither on the server or in the repository. **Whoever has a key file is you.**
 
    ```bash
-   openssl genrsa -out scripts-key.pem 3072
-   openssl rsa -in scripts-key.pem -noout -modulus | cut -d= -f2     # the public key: into the field publicKey
+   openssl genrsa -aes256 -out scripts-key.pem 3072
+   openssl genrsa -aes256 -out second-key.pem 3072
+   openssl rsa -in scripts-key.pem -noout -modulus | cut -d= -f2     # the public keys: into the list publicKeys
+   openssl rsa -in second-key.pem -noout -modulus | cut -d= -f2
    ```
 
-2. Publish a version: the number of the API (below), the version, the key, the folder with the `.lua` files, the folder for the result.
+2. Publish a version: the name of the app (the field `appName`), the number of the API (below), the version, the key, the folder with the `.lua` files, the
+   folder for the result. Do it on your own machine, or in a build step that only you start, never on the web server.
 
    ```bash
-   bash publish.sh 1 2 scripts-key.pem Assets/Scripts/Lua public
+   bash publish.sh my-game 1 2 scripts-key.pem Assets/Scripts/Lua public
    ```
 
+   It takes the scripts of subfolders too, prints which other files it leaves out, and refuses a version that is not higher than the last one in `public`.
 3. Upload `public` to any web server or CDN: **the scripts first, `manifest.txt` last.** Tell the server not to let `manifest.txt` be cached
-   (`Cache-Control: no-cache`); the other files never change, since their hash is their name.
+   (`Cache-Control: no-cache`); the other files never change, since their hash is their name. Upload the files as they are: a tool that changes the ends of
+   lines breaks the signature, and the apps then stay with what they have, without a word to you.
 4. Put the address of that folder into the field `url`, with `https`. Phones refuse `http` by
    default, and Unity from 2022 on.
 
-`manifest.txt` is text: the signature in the first line, then what is signed.
+`manifest.txt` is text. The second line is the signature of all the others.
 
 ```
+format 1
 kS0bq3...
+app my-game
+lua 5.5
 api 1
 version 2
 035dd63d87be... main.lua
 9f2c1a40e7d1... text.lua
 ```
 
+An app refuses a manifest with another `app`, `lua` or `api` than its own, and with a line that it does not know. This reader stays on phones for years, so
+there is a place for later: it ignores lines that begin with `x-`.
+
 **A version was bad?** Publish the old scripts again with a higher number. The number may only go up, or somebody could send players an old
 version with its right signature. When you put newer scripts into the app itself, raise `ownVersion`: a download that is not newer is not used.
 
-**Try each version yourself first,** with a second folder on the server and a test app that has its address. Loading is checked on
-the phone, but a wrong price is not a script that fails.
+**Try each version yourself first,** with a second folder on the server and a test app that has its address and another `appName`: then neither app takes
+the versions of the other. Loading is checked on the phone, but a wrong price is not a script that fails.
 
 ## Scripts for old apps
 
@@ -58,24 +69,34 @@ folder are not used.
 - A correction for everybody: publish it for each number that players still have.
 - You want to stop with an old number: do nothing. Those apps stay with their last version.
 
-## HTTPS, hashes and the signature
+## What this protects against, and what not
 
-| | What it gives | What it does not |
-|---|---|---|
-| HTTPS alone | Nobody on the way, such as a Wi-Fi, reads or changes the download. | Whoever can write to your server or CDN, or has its password, sends scripts to all players. |
-| SHA-256 of each file | A file that is cut off, damaged or from another version is noticed. | A hash from the same server proves nothing about who wrote it. |
-| The signature (RSA, SHA-256) | The hashes are yours: a server that was broken into can hold back a version, but not make one. | Secrecy: anyone can read your scripts. Protection from the player, who can change the app itself. |
+Somebody who has your server, but not your key:
 
-One gap is left: a new installation has not seen a version yet, so somebody with your server can give it an old one of yours. If that
-matters, raise `ownVersion` with each app.
+- cannot make the app run a script that you did not sign, cannot mix the files of two versions, and cannot give an app an older version than the newest it stored;
+- can hold back versions, and can give a new installation any version that you signed for this app and `Api` above its `ownVersion`. If that matters, raise
+  `ownVersion` with each app.
 
-The files are checked again at each start, not only after the download.
+Nothing here protects against the player, who can change the app itself, or keeps the scripts secret: anyone can read them. HTTPS is still right, since nobody
+on the way then sees or holds back anything, but alone it would let whoever can write to your server send scripts to all players. The files are checked
+again at each start, not only after the download.
+
+## Replace a key
+
+Either key may sign, and an app knows only the keys that were in it when you built it.
+
+- **Planned, or the first key is lost:** sign with the second key from now on; all apps take it. Make a third key, and put the second and the third into the next app.
+- **Stolen:** the same, at once, and take back your server: the thief needs both. The next app no longer knows the stolen key, so it refuses what the thief signed,
+  also what is on the phone already.
+- **What cannot be repaired:** apps that players do not update take what the thief signed for as long as they can reach them, and after a version with
+  a very high number they take none of yours. And when both keys are lost, only a new app gets updates again.
 
 ## Limits
 
 They are your scripts, but a mistake reaches every phone at once. So the sample gives them what
 [Running scripts you do not trust](safe-scripts.md) recommends: no files and no programs (`Preset_SoftSandbox`), 16 MB, and one second for loading. In your
-game, set the time again before each call. A script that ends the time or the memory while it loads counts as one that fails.
+game, set the time again before each call. The second is time on the clock, so a busy phone or a pause can use it up:
+such a version is tried once more at the next start, and then given up.
 
 An error later, while the game runs, does not bring the old version back: catch it where you call Lua, as the sample **Game rules** does.
 
@@ -121,6 +142,6 @@ The two texts are not the same. Apple answers questions about them, also before 
 ## What was tested
 
 `src/TestRunners/UnitySamplesCheck` runs the sample against a server on the same machine, on a stub of Unity: a changed file, a wrong hash, a wrong
-signature, a cut and a stalled download, no network, scripts with mistakes, a disk that takes nothing, an old manifest and an old app; also a version made by
-`publish.sh`. The same checks ran as IL2CPP code of Unity 2021.3 and 6.0 on Linux. **No phone and no Unity editor ran it yet,** and
+signature, each line of the manifest, both keys, a cut and a stalled download, no network, scripts with mistakes, a disk that takes nothing, an old manifest and
+an old app; also versions made by `publish.sh`, in Lua 5.5 and 5.2. The same checks without `publish.sh` ran as IL2CPP code of Unity 6.0 on Linux. **No phone and no Unity editor ran it yet,** and
 `UnityWebRequest` itself was a stand-in: try it on your devices before you rely on it.

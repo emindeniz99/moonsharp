@@ -218,9 +218,14 @@ registered five of the types with the first C# type of the game.
 | the sum of the first `Script` and both types | 6,449 | 3,048 | 2,935 | 52,900 | 55,900 | 44,800 |
 | KB allocated by the first `Script` | 2,028 | 331 | 200 | | | |
 
-**A game that registers by reflection gains little on Mono.** There it is the JIT: with no type of the library at all, the first type by
-reflection cost the same 20 to 25 ms on the first version, because 185 more methods are compiled (14.6 ms) that every such registration
-needs. Generated bindings do not need them.
+**On Mono the first type by reflection is the JIT.** With no type of the library at all it cost the same 20 to 25 ms on the first version,
+because 180 methods are compiled for it. A third of them were LINQ, the collections beneath it and lambdas. The registration uses plain
+arrays now: 123 methods and 41 KB of machine code instead of 58. The first type by reflection takes 13.6 ms instead of 19.2, the one with
+its own descriptor before it 3.2 instead of 5.4 (medians of 15 in turn; the fastest runs 11.0 for 14.9 and 2.5 for 3.9). The other 123 are
+the breadth of the code. NativeAOT is unchanged: 22.6 million instructions in both.
+
+The shared small numbers have one more null check. In loops as NativeAOT code (`Table.Get`, `Script.Call` with ints, callbacks that return
+numbers, both versions of Lua; 10 rounds in turn, fastest runs) the 14 cases take 0.92 to 1.04 of the time before, 10 of them within 3%.
 
 [S] IL2CPP, the first version, Unity 6000.0, x64, least of 21: the first `Script` 7.1 -> 3.3 ms, and 2.7 to 3.0 ms of it moved to the
 first C# type, which is why the types are registered later now. With that, all three states in turn, microseconds, least of 21 (scripts)
@@ -240,3 +245,26 @@ Half of what the first `Script` still costs is IL2CPP setting up classes at thei
 any more.
 
 The library is 7 KB larger (710,656 bytes).
+
+## Registering fifty types by reflection
+
+[C] The same 50 types as above, `InteropAccessMode.LazyOptimized`, Linux x64. 99% of the 119 million instructions on NativeAOT are in
+`StandardUserDataDescriptor.FillMemberList`: 42% in the questions for `[MoonSharpVisible]` and `[MoonSharpHidden]`, 25% in the check that
+a method has no pointers and no open generic types, 7% in the question for metamethods. Much of it was asked again and again: each
+attribute twice, with and without the inherited ones, and the check three times for a method. Now a member that overrides nothing is
+asked once, a method is checked once, and the type of a parameter or a result is read once.
+
+| 50 types, before -> after | |
+|---|---:|
+| instructions, NativeAOT | 119.0 -> 89.8 million |
+| NativeAOT, medians of 15 in turn | 11.0 -> 8.3 ms |
+| Mono | 23.4 -> 20.1 ms |
+| KB allocated, NativeAOT | 7,951 -> 6,040 |
+
+**What members that wait would bring** [C counted, not built]: of the 90 million that are left, about 70 are questions about single
+members (the check 28, visibility 26, metamethods 6, the descriptors 12), and 20 are the lists of members and their names. A script that
+uses a third of the members would save about half, 4 of the 8 ms here. What it costs:
+
+- A hidden member, or two attributes that contradict each other, would show at the first use and not at the registration.
+- The public `Members`, `MemberNames`, `HasMember` and the other spellings of a name have to settle the members first.
+- Metamethods are found by attributes, so the first `==` or `tostring` of a type would ask all its methods.

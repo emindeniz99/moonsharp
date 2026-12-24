@@ -72,7 +72,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				DynValue vs = args.AsType(0, "dynamic.prepare", DataType.String, false);
 				DynamicExpression expr = executionContext.GetScript().CreateDynamicExpression(vs.String);
-				executionContext.GetScript().Charge(BytesOf(expr));
+				// counted with the userdata, when it is returned (Processor.ChargeResult)
 				return UserData.Create(new DynamicExprWrapper() { Expr = expr });
 			}
 			catch (SyntaxErrorException ex)

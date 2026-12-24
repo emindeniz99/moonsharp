@@ -250,6 +250,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw TwoThreads(owner, GetThreadId());
 		}
 
+		/// <summary>
+		/// True while a call runs on another thread than the caller's.
+		/// </summary>
+		internal bool IsAnotherThreadInside
+		{
+			get
+			{
+				int owner = Volatile.Read(ref m_Debug.OwningThread);
+				return owner != 0 && owner != GetThreadId();
+			}
+		}
+
 		private void EnterProcessor()
 		{
 			int threadID = GetThreadId();

@@ -37,7 +37,7 @@ Bytes from a file or the network are not text until C# decodes them (`Encoding.U
 | `{[k] = 1, {f()}, ["n" .. k] = 2}`, where `k` is nil | "table index is nil", and `f` does not run: each field is stored before the next is read | `f` runs, and the error is the one of `"n" .. k`: with a call between the values, all are computed before they are stored |
 | `tostring(1e15)`, `tostring(2^53)` | `1e+15`, `9.007199254741e+15` (14 digits) | `1000000000000000`, `9007199254740992`: a whole number has all its digits up to 2^53. Other numbers have Lua's 14 digits (`0.1 + 0.2` is `0.3`) |
 | `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters. A library that encodes bytes gives another result for text outside ASCII: one test of basexx and the test of base64 |
-| `string.char(256)` | error, "value out of range" | the character U+0100, in both versions; above 65535 a Lua 5.5 script gets the error. One test of vstruct expects the error |
+| `string.char(256)` | error, "value out of range" | the character U+0100, in both versions, so that `string.char` takes what `string.byte` gives; above 65535 a Lua 5.5 script gets the error. One test of vstruct expects the error |
 | `("aaa"):gsub("a", "b", -1)` | `bbb`; Lua 5.1, 5.3 and later: `aaa` | `aaa` |
 | `pairs(t)` | any order | the order in which the keys were added. The tests of middleclass, ftcsv, xml2lua, dkjson and luaunit print or compare in Lua's order |
 | In a `pairs` loop: `t[k] = nil` for the current key, then a value for a key that the loop cleared before | goes on (the manual calls a store into a cleared key undefined) | error "invalid key to 'next'": that store forgets every cleared key, the current one too. Clearing alone, and a new value for a key that still has one, are fine |
@@ -86,6 +86,7 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | a surrogate without its pair | invalid unless `lax` | the same; the second char of a pair is what a continuation byte is in Lua |
 | `utf8.charpattern` | `[\0-\x7F\xC2-\xFD][\x80-\xBF]*` | `[^\uDC00-\uDFFF][\uDC00-\uDFFF]*`: one char, or a pair |
 | UTF-8 bytes that the script holds, one in each char (`"\xC3\xA9"`, a file read through `io`, `string.char(195, 169)`) | `utf8` decodes them | not decoded: two chars. The host hands over text: `script.Globals["name"] = Encoding.UTF8.GetString(bytes)` |
+| `string.unpack("B", "€")`, and a file of mode `"wb"` that gets `"€"` | the bytes of its UTF-8 | an error, "contains a character above 255": text is no bytes |
 | `string.pack("<i2", 1)` | two bytes | two chars: one byte in each char, so `#` and `string.byte` agree with Lua |
 | `"\u{20AC}"` | the three bytes of its UTF-8 | the one char U+20AC; a code above `10FFFF` is a syntax error |
 | `string.pack("j", 1)` on a big-endian or 32-bit machine | the machine's order and sizes | always little-endian, with the sizes of a 64-bit C compiler |

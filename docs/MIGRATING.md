@@ -281,7 +281,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (43)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (44)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -324,6 +324,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`tostring` writes an address with `0x`](#tostring-writes-an-address-with-0x)
 - [The number in `table: 0x0000001a` is counted by each script](#the-number-in-table-0x0000001a-is-counted-by-each-script)
 - [`string.byte` and `string.char` of a Lua 5.5 script work with UTF-16 units](#stringbyte-and-stringchar-of-a-lua-55-script-work-with-utf-16-units)
+- [Text that is no bytes is an error in `string.unpack` and in a binary file](#text-that-is-no-bytes-is-an-error-in-stringunpack-and-in-a-binary-file)
 - [A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
@@ -5486,6 +5487,16 @@ that it is still "value out of range". `string.unicode` gives integers. **A Lua 
 `string.byte` in their saved data, and another number would lose them without a message.
 
 **Affected:** Lua 5.5 scripts that hash or encode text outside Latin-1, and those that count on the error of `string.char(256)`.
+
+## Text that is no bytes is an error in `string.unpack` and in a binary file
+
+**Before:** `string.unpack("B", "€")` gave 172, the low byte of the character, and a file opened with `"wb"` got that byte.
+
+**After:** in a Lua 5.5 script both are errors that name the place: "bad argument #2 to 'unpack' (contains a character above 255 at position
+1)". `z`, `s` and `c` of `string.pack` still carry any text. A Lua 5.2 script writes the low byte as before; it has no `string.unpack`.
+
+**Affected:** Lua 5.5 scripts that wrote text outside Latin-1 into a binary file and got a file that nobody could read back. Open it as text
+(`"w"`), which writes UTF-8.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

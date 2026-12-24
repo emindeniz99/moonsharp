@@ -345,10 +345,10 @@ namespace MoonSharp.Interpreter
 
 				try
 				{
-					DynValue ret = func.Callback.Invoke(For(func.Callback), args, false);
+					DynValue ret = InvokeFromClr(func.Callback, args);
 
 					if (ret.Type == DataType.YieldRequest)
-						throw ScriptRuntimeException.CannotYield();
+						throw ScriptRuntimeException.CannotYield().WithoutLuaPosition();
 
 					if (ret.Type != DataType.TailCallRequest)
 						return ret;
@@ -372,7 +372,7 @@ namespace MoonSharp.Interpreter
 
 					if (v == null || v.IsNil())
 					{
-						throw ScriptRuntimeException.AttemptToCallNonFunc(func.Type);
+						throw ScriptRuntimeException.AttemptToCallNonFunc(func.Type).WithoutLuaPosition();
 					}
 
 					// __call receives the called value before the arguments.
@@ -389,7 +389,22 @@ namespace MoonSharp.Interpreter
 					}
 				}
 
-				throw ScriptRuntimeException.LoopInCall();
+				throw ScriptRuntimeException.LoopInCall().WithoutLuaPosition();
+			}
+		}
+
+		// Lua gives an error the position of the Lua code that called the C function which raised it. A C#
+		// function that another C# function called (table.sort(t, math.max)) has no such position.
+		private DynValue InvokeFromClr(CallbackFunction callback, DynValue[] args)
+		{
+			try
+			{
+				return callback.Invoke(For(callback), args, false);
+			}
+			catch (ScriptRuntimeException ex) when (ex.DecoratedMessage == null && GetScript().Options.UseLuaErrorLocations)
+			{
+				ex.NoLuaPosition = true;
+				throw;
 			}
 		}
 

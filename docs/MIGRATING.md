@@ -3057,6 +3057,21 @@ is installed, stays in such a player whole, also when no code uses it: remove th
 
 **Affected:** Unity projects that build for IL2CPP. .NET and Mono do what they did.
 
+## `UseLuaErrorLocations`: errors that have no position in Lua
+
+With the option, these have no position now, as in Lua 5.2. Without it nothing changes.
+
+- What the VM reports while a library function runs: `invalid key to 'next'`, `table index is nil` of `rawset`, a
+  comparison in `table.sort`, a `__tostring`, `__pairs`, `__ipairs` or `__len` that cannot be called, a wrong
+  `__index` in `string.gsub`, and "C stack overflow" in a library function.
+- An error of a C# function that another C# function called: `string.gsub("a", "a", math.sin)`, or a host callback
+  that calls a second one with `ScriptExecutionContext.Call`.
+- `dofile` of a file that cannot be opened.
+
+`assert(false, "m")` keeps its position: `c:1: m` is what Lua 5.2 gives. The plain "m" came with Lua 5.3.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
 ## A debugger hears of C# exceptions
 
 **Before:** an exception of a C# function that is not a `ScriptRuntimeException` passed an attached debugger by.

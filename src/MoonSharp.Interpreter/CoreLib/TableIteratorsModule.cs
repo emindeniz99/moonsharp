@@ -91,7 +91,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			int steps;
 
 			if (!table.Table.Next(index.ToLuaValue(), out key, out value, out steps))
-				throw new ScriptRuntimeException("invalid key to 'next'");
+				throw new ScriptRuntimeException("invalid key to 'next'").WithoutLuaPosition();
 
 			executionContext.LibraryWork(steps);
 			return key.Type == DataType.Nil ? DynValue.Nil : DynValue.NewTuple(key.ToDynValue(), value.ToDynValue());

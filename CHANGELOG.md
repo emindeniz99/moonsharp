@@ -281,6 +281,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A generated descriptor no longer lets a script use the private setter of an inherited property
   that `[MoonSharpVisible(true)]` shows.
 - Hardwired code registers enums, nested ones included.
+- `ScriptOptions.UseLuaErrorLocations` leaves out the position where Lua 5.2 has none: `next`,
+  `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
 - The VS Code debugger stops where a C# function throws an exception that is not a script error.
 
 ### Removed

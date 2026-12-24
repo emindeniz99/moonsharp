@@ -41,6 +41,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Marks an error that Lua raises in a C function without a position (<see cref="InterpreterException.NoLuaPosition"/>).
+		/// </summary>
+		internal ScriptRuntimeException WithoutLuaPosition()
+		{
+			NoLuaPosition = true;
+			return this;
+		}
+
+		/// <summary>
 		/// An error whose value is not a string: error called with a table, nil, ...
 		/// </summary>
 		internal ScriptRuntimeException(DynValue errorValue)

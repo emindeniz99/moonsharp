@@ -372,7 +372,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{
-				throw new ScriptRuntimeException(CannotOpen(ex, args[0].String));
+				throw new ScriptRuntimeException(CannotOpen(ex, args[0].String)).WithoutLuaPosition();
 			}
 		}
 

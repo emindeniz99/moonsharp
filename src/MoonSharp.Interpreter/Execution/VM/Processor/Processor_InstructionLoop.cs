@@ -1813,7 +1813,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (call == null)
-				throw ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
+			{
+				ScriptRuntimeException error = ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
+				throw metamethod ? error : error.WithoutLuaPosition(); // a C# function asked for the call
+			}
 
 			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, call.NumVal)
 				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(call.Name) ? null : call.Name));

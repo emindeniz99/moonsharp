@@ -439,6 +439,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="Table.Next"/> from the place that the processor remembers.
+		/// </summary>
+		internal bool Next(Table table, LuaValue key, ref LuaValue nextKey, ref LuaValue value, out int steps)
+		{
+			int position = 0;
+			return table.Next(key, ref nextKey, ref value, out steps, ref (m_Processor != null ? ref m_Processor.NextPosition : ref position));
+		}
+
+		/// <summary>
 		/// <see cref="LibraryWork"/> without a call of the handler, which the next one can make.
 		/// </summary>
 		internal void AddLibraryWork(int units)

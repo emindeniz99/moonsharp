@@ -1703,7 +1703,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				LuaValue next = default(LuaValue);
 				int steps;
 
-				if (!table.Next(key, ref next, ref value, out steps))
+				if (!table.Next(key, ref next, ref value, out steps, ref NextPosition))
 					return -1;
 
 				if (steps >= 64)

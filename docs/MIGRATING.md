@@ -493,7 +493,7 @@ can be noticed besides the default:
 
 ## Dumps have one format, and a dump of another version is refused
 
-`Script.Dump` and `string.dump` write one format, number 0x170, and after the
+`Script.Dump` and `string.dump` write one format, number 0x171, and after the
 number one byte of flags that says what the dump holds: 1 source locations,
 2 an instruction that only Luau's syntax compiles to, 4 a Lua 5.5 script,
 8 one more block after everything else, with its length in bytes in front,
@@ -507,6 +507,9 @@ own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
   it; ship bytecode with the library that loads it, or ship source
   ([game-start.md](game-start.md)). Earlier versions refuse the new format
   with "Invalid version".
+- After the flags comes `Script.VERSION`. A dump loads only into the release that wrote it, also when two releases have
+  the same format number. `Script.CanLoadDump(stream)` asks for this and for the version of Lua without an exception: a
+  host that keeps dumps compiles its source again when it is false.
 - A flag that this version does not know is "bad binary format (Invalid
   flags)".
 - Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.

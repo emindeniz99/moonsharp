@@ -786,6 +786,27 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Whether <paramref name="stream"/> starts with a dump that this version of MoonSharp wrote, for the version of Lua that this
+		/// Script runs. A host that keeps dumps of source code asks this first, and compiles the source again when it is false. Reads
+		/// only the start and goes back to where the stream was. A dump that is damaged further on fails when it is loaded, with a
+		/// <see cref="SyntaxErrorException"/>.
+		/// </summary>
+		/// <param name="stream">A stream that can seek.</param>
+		public bool CanLoadDump(Stream stream)
+		{
+			long start = stream.Position;
+
+			try
+			{
+				return m_MainProcessor.CanLoadDump(new UndisposableStream(stream));
+			}
+			finally
+			{
+				stream.Position = start;
+			}
+		}
+
+		/// <summary>
 		/// Dumps on the specified stream.
 		/// </summary>
 		/// <param name="function">The function.</param>

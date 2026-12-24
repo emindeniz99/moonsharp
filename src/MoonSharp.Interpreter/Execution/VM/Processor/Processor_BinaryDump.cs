@@ -13,9 +13,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const ulong DUMP_CHUNK_MAGIC = 0x1A0D234E4F4F4D1D;
 
 		// One format: a dump belongs to the version of MoonSharp that wrote it, and every other number is refused.
-		// The number changes with anything that changes what the bytes mean. After it comes a byte of flags that
-		// says what the dump holds.
-		const int DUMP_CHUNK_VERSION = 0x170;
+		// The number changes with anything that changes what the bytes mean, also between two releases. After it comes a
+		// byte of flags that says what the dump holds, and Script.VERSION: a release never loads the dump of another one.
+		const int DUMP_CHUNK_VERSION = 0x171;
 
 		const byte DUMP_FLAG_LOCATIONS = 1; // source locations after the instructions
 		const byte DUMP_FLAG_LUAU = 2;      // an opcode that only Luau's syntax uses
@@ -74,6 +74,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				bw.Write(DUMP_CHUNK_MAGIC);
 				bw.Write(DUMP_CHUNK_VERSION);
 				bw.Write(flags);
+
+				foreach (char c in Script.VERSION)
+					bw.Write((byte)c);
+
+				bw.Write((byte)0);
 				bw.Write(hasUpvalues);
 				bw.Write(length);
 
@@ -223,6 +228,49 @@ namespace MoonSharp.Interpreter.Execution.VM
 				symbolMap.Add(s, symbolMap.Count);
 		}
 
+		// Why this Script does not load a dump that starts like this, or null.
+		private string ReadHeader(BinaryReader br, out byte flags)
+		{
+			flags = 0;
+
+			if (br.ReadUInt64() != DUMP_CHUNK_MAGIC)
+				return "Not a MoonSharp chunk";
+
+			const string otherVersion = "the chunk was made by another version of MoonSharp: compile it again";
+
+			if (br.ReadInt32() != DUMP_CHUNK_VERSION)
+				return otherVersion;
+
+			flags = br.ReadByte();
+
+			if ((flags & ~DUMP_FLAGS) != 0)
+				return "Invalid flags";
+
+			for (int i = 0; i <= Script.VERSION.Length; i++)
+				if (br.ReadByte() != (i < Script.VERSION.Length ? Script.VERSION[i] : 0))
+					return otherVersion;
+
+			bool lua55 = (flags & DUMP_FLAG_LUA55) != 0;
+
+			return lua55 == m_Lua55 ? null : string.Format("the chunk was compiled for Lua {0} and this script runs Lua {1}",
+				lua55 ? "5.5" : "5.2", m_Lua55 ? "5.5" : "5.2");
+		}
+
+		internal bool CanLoadDump(Stream stream)
+		{
+			try
+			{
+				byte flags;
+
+				using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
+					return ReadHeader(br, out flags) == null;
+			}
+			catch (Exception ex) when (!(ex is ObjectDisposedException))
+			{
+				return false; // cut or no dump: the reader fails in many ways
+			}
+		}
+
 		internal int Undump(Stream stream, int sourceID, Table envTable, out bool hasUpvalues)
 		{
 			int baseAddress = m_RootChunk.Count;
@@ -230,26 +278,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
 			{
-				ulong headerMark = br.ReadUInt64();
+				byte flags;
+				string refusal = ReadHeader(br, out flags);
 
-				if (headerMark != DUMP_CHUNK_MAGIC)
-					throw new ArgumentException("Not a MoonSharp chunk");
-
-				if (br.ReadInt32() != DUMP_CHUNK_VERSION)
-					throw new ArgumentException("the chunk was made by another version of MoonSharp: compile it again");
-
-				byte flags = br.ReadByte();
-
-				if ((flags & ~DUMP_FLAGS) != 0)
-					throw new ArgumentException("Invalid flags");
+				if (refusal != null)
+					throw new ArgumentException(refusal);
 
 				bool lua55 = (flags & DUMP_FLAG_LUA55) != 0;
 				bool luau = (flags & DUMP_FLAG_LUAU) != 0;
-
-				if (lua55 != m_Lua55)
-					throw new ArgumentException(string.Format("the chunk was compiled for Lua {0} and this script runs Lua {1}",
-						lua55 ? "5.5" : "5.2", m_Lua55 ? "5.5" : "5.2"));
-
 				hasUpvalues = br.ReadBoolean();
 
 				int len = br.ReadInt32();

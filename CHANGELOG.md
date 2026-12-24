@@ -674,7 +674,8 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 - `Script.LoadString` and `DoString` refuse a dump as text (`MoonSharp_dump_b64::...`) while
   `Options.BinaryChunks` is not `Allowed`: a text can be a player's. `LoadStream` and `LoadFile` take
   the host's own dumps as before.
-- Dumps have one format (0x170, with a byte of flags for source locations, Luau's instructions and
+- `Script.CanLoadDump(stream)` says whether a dump is of this version of MoonSharp and Lua, for a host that keeps dumps of downloaded source.
+- Dumps have one format (0x171, with a byte of flags for source locations, Luau's instructions and
   Lua 5.5). A dump of any other version is refused with "bad binary format (the chunk was made by
   another version of MoonSharp: compile it again)"; before, the formats of earlier versions loaded
   unless they held a generic `for` ([docs/MIGRATING.md](docs/MIGRATING.md)).

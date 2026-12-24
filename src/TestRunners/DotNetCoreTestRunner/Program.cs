@@ -82,6 +82,9 @@ namespace DotNetCoreTestRunner
 		// Tests skipped on AOT platforms - known not workings :(
 		static List<string> AOT_SKIPLIST = new List<string>()
 		{
+			// Reads the names of internal enums and a constant by reflection.
+			"BinDump_TheFormatHasANewNumberWhenTheInstructionsChange",
+
 			// They read the embedded ILLink.Descriptors.xml, which the trimmer applies and then removes,
 			// so they cannot pass in any trimmed build. The trimmed builds themselves prove the file.
 			"Descriptor_PreservesEveryModuleType",

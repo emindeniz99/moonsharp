@@ -397,7 +397,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					throw new ScriptRuntimeException("invalid value ({1}) at index {0} in table for 'concat'", i, v.Type.ToLuaTypeString());
 
 				LongText.CheckLength(text.Length + (long)s.Length + separator.Length);
-				text.Append(s);
+				LongText.Append(text, s);
 
 				executionContext.CheckBuffer(text.Length);
 
@@ -405,13 +405,13 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				if (i == last)
 					break;
 
-				text.Append(separator);
+				LongText.Append(text, separator);
 
 				if (((i - first) & 1023) == 1023)
 					executionContext.LibraryWork(1024);
 			}
 
-			return executionContext.Result(text.ToString());
+			return executionContext.Result(LongText.ToString(text));
 		}
 
 		static DynValue move(ScriptExecutionContext executionContext, CallbackArguments args)

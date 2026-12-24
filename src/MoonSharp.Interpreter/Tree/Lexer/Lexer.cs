@@ -19,10 +19,12 @@ namespace MoonSharp.Interpreter.Tree
 		Dictionary<string, string> m_Names;
 		// Takes the steps of the lexer, so that load and json.parse of a long text can be interrupted; or null.
 		Execution.VM.Processor m_Processor;
+		LuauFeatures m_Luau;
 
 		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, Dictionary<string, string> names = null,
-			Execution.VM.Processor processor = null)
+			Execution.VM.Processor processor = null, LuauFeatures luau = LuauFeatures.None)
 		{
+			m_Luau = luau;
 			m_Processor = processor;
 			m_Code = scriptContent;
 			m_SourceId = sourceID;
@@ -44,6 +46,14 @@ namespace MoonSharp.Interpreter.Tree
 			return new Lexer(0, json, false, null, processor) { m_Json = true };
 		}
 
+		/// <summary>
+		/// Whether the code that is read can use <paramref name="feature"/>.
+		/// </summary>
+		internal bool Has(LuauFeatures feature)
+		{
+			return (m_Luau & feature) == feature;
+		}
+
 		public Token Current
 		{
 			get
@@ -61,6 +71,9 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				Token T = ReadToken();
 
+				if (m_Luau != LuauFeatures.None)
+					T = ReadLuauOperator(T);
+
 				//System.Diagnostics.Debug.WriteLine("LEXER : " + T.ToString());
 
 				if ((T.Type != TokenType.Comment && T.Type != TokenType.HashBang) || (!m_AutoSkipComments))
@@ -72,9 +85,24 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			int start = m_Cursor;
 			m_Current = FetchNewToken();
+			CountWork(start);
+		}
 
+		private void CountWork(int start)
+		{
 			if (m_Processor != null)
 				m_Processor.WorkInCall(1 + ((m_Cursor - start) >> 4));
+		}
+
+		/// <summary>
+		/// Goes on with the text of an interpolated string, after the '}' of an expression, the current token.
+		/// </summary>
+		internal Token NextInterpolatedText()
+		{
+			int start = m_Cursor;
+			m_Current = ReadSimpleStringToken(m_Line, m_Col, '`');
+			CountWork(start);
+			return m_Current;
 		}
 
 		public Token PeekNext()
@@ -95,6 +123,34 @@ namespace MoonSharp.Interpreter.Tree
 			return t;
 		}
 
+
+		/// <summary>
+		/// The token after the current one, or with <paramref name="pastName"/> the one after that if it is a name.
+		/// Unlike <see cref="PeekNext"/> it leaves the positions of the tokens that follow as they are without it.
+		/// </summary>
+		internal Token LookAhead(bool pastName = false)
+		{
+			int prevLine = m_PrevLineTo;
+			int prevCol = m_PrevColTo;
+			int cursor = m_Cursor;
+			int line = m_Line;
+			int col = m_Col;
+			Token current = m_Current;
+
+			Next();
+
+			if (pastName && m_Current.Type == TokenType.Name)
+				Next();
+
+			Token next = m_Current;
+			m_Current = current;
+			m_Cursor = cursor;
+			m_Line = line;
+			m_Col = col;
+			m_PrevLineTo = prevLine;
+			m_PrevColTo = prevCol;
+			return next;
+		}
 
 		private void CursorNext()
 		{
@@ -258,7 +314,8 @@ namespace MoonSharp.Interpreter.Tree
 					return PotentiallyDoubleCharOperator(':', TokenType.Colon, TokenType.DoubleColon, fromLine, fromCol);
 				case '"':
 				case '\'':
-					return ReadSimpleStringToken(fromLine, fromCol);
+					CursorCharNext();
+					return ReadSimpleStringToken(fromLine, fromCol, c);
 				case '\0':
 					throw new SyntaxErrorException(CreateToken(TokenType.Invalid, fromLine, fromCol), "unexpected symbol near '{0}'", CursorChar())
 					{
@@ -274,6 +331,15 @@ namespace MoonSharp.Interpreter.Tree
 						else if (LexerUtils.CharIsDigit(c))
 						{
 							return ReadNumberToken(fromLine, fromCol, false);
+						}
+						else if (c == '`' && Has(LuauFeatures.StringInterpolation))
+						{
+							CursorCharNext();
+							return ReadSimpleStringToken(fromLine, fromCol, c);
+						}
+						else if ((c == '?' || c == '&') && Has(LuauFeatures.TypeAnnotations))
+						{
+							return CreateSingleCharToken(c == '?' ? TokenType.Op_Question : TokenType.Op_Ampersand, fromLine, fromCol);
 						}
 					}
 
@@ -383,6 +449,11 @@ namespace MoonSharp.Interpreter.Tree
 					text.Append(CursorChar());
 					CursorCharNext();
 				}
+				else if ((secondChar == 'b' || secondChar == 'B') && Has(LuauFeatures.NumberLiterals))
+				{
+					text.Append('b'); // LexerUtils.ParseNumber
+					CursorCharNext();
+				}
 			}
 
 			for (char c = CursorChar(); CursorNotEof(); c = CursorCharNext())
@@ -412,6 +483,10 @@ namespace MoonSharp.Interpreter.Tree
 					exponentPart = true;
 					exponentSignAllowed = true;
 					dotAdded = true;
+				}
+				else if (c == '_' && Has(LuauFeatures.NumberLiterals))
+				{
+					continue;
 				}
 				else
 				{
@@ -491,12 +566,13 @@ namespace MoonSharp.Interpreter.Tree
 			return CreateToken(TokenType.Comment, fromLine, fromCol, text.ToString());
 		}
 
-		private Token ReadSimpleStringToken(int fromLine, int fromCol)
+		// Reads up to the separator, or to the first expression in a string between backticks.
+		private Token ReadSimpleStringToken(int fromLine, int fromCol, char separator)
 		{
 			StringBuilder text = new StringBuilder(32);
-			char separator = CursorChar();
+			bool interpolated = separator == '`';
 
-			for (char c = CursorCharNext(); CursorNotEof(); c = CursorCharNext())
+			for (char c = CursorChar(); CursorNotEof(); c = CursorCharNext())
 			{
 			redo_Loop:
 
@@ -504,6 +580,13 @@ namespace MoonSharp.Interpreter.Tree
 				{
 					text.Append(c);
 					c = CursorCharNext();
+
+					if (interpolated && (c == '{' || c == '}' || c == '`'))
+					{
+						text[text.Length - 1] = c;
+						continue;
+					}
+
 					text.Append(c);
 
 					if (c == '\r')
@@ -525,6 +608,15 @@ namespace MoonSharp.Interpreter.Tree
 
 						goto redo_Loop;
 					}
+					else if (c == 'u' && interpolated)
+					{
+						c = CursorCharNext();
+
+						if (c != '{')
+							goto redo_Loop;
+
+						text.Append(c); // of the escape, not of an expression
+					}
 				}
 				else if (c == '\n' || c == '\r')
 				{
@@ -535,8 +627,19 @@ namespace MoonSharp.Interpreter.Tree
 				else if (c == separator)
 				{
 					CursorCharNext();
-					Token t = CreateToken(TokenType.String, fromLine, fromCol);
+					Token t = CreateToken(interpolated ? TokenType.String_Interpolated : TokenType.String, fromLine, fromCol);
 					t.Text = m_Json ? LexerUtils.UnescapeJsonString(t, text.ToString()) : LexerUtils.UnescapeLuaString(t, text.ToString());
+					return t;
+				}
+				else if (c == '{' && interpolated)
+				{
+					c = CursorCharNext();
+					Token t = CreateToken(TokenType.String_InterpolatedPart, fromLine, fromCol);
+
+					if (c == '{')
+						throw new SyntaxErrorException(t, "'{{' in an interpolated string, use '\\{' for a brace");
+
+					t.Text = LexerUtils.UnescapeLuaString(t, text.ToString());
 					return t;
 				}
 				else
@@ -567,6 +670,53 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 
+
+		/// <summary>
+		/// The operator of Luau that starts with the operator <paramref name="t"/>, the token just read, or that token.
+		/// </summary>
+		private Token ReadLuauOperator(Token t)
+		{
+			TokenType type = t.Type;
+			string text = t.Text;
+
+			switch (type)
+			{
+				case TokenType.Op_Add:
+				case TokenType.Op_MinusOrSub:
+				case TokenType.Op_Mul:
+				case TokenType.Op_Div:
+				case TokenType.Op_Mod:
+				case TokenType.Op_Pwr:
+				case TokenType.Op_Concat:
+					if (type == TokenType.Op_Div && CursorChar() == '/' && Has(LuauFeatures.FloorDivision))
+					{
+						CursorNext();
+						text = "//";
+						type = TokenType.Op_FloorDiv;
+					}
+
+					if (type == TokenType.Op_MinusOrSub && CursorChar() == '>' && Has(LuauFeatures.TypeAnnotations))
+					{
+						CursorNext();
+						text = "->";
+						type = TokenType.Op_Arrow;
+					}
+					else if (CursorChar() == '=' && Has(LuauFeatures.CompoundAssignment))
+					{
+						CursorNext();
+						text = (type == TokenType.Op_Concat ? ".." : text) + "=";
+						type = TokenType.Op_CompoundAssignment;
+					}
+					break;
+			}
+
+			if (type == t.Type)
+				return t;
+
+			m_PrevLineTo = m_Line;
+			m_PrevColTo = m_Col;
+			return new Token(type, m_SourceId, t.FromLine, t.FromCol, m_Line, m_Col, t.PrevLine, t.PrevCol) { Text = text };
+		}
 
 		private Token CreateNameToken(string name, int fromLine, int fromCol)
 		{

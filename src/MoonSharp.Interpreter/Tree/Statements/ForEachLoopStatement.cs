@@ -30,13 +30,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				lcontext.Lexer.Next();
 				Token name = CheckTokenType(lcontext, TokenType.Name);
 				names.Add(name.Text);
+				TypeAnnotation.SkipAnnotation(lcontext);
 			}
 
 			CheckTokenType(lcontext, TokenType.In);
 
 			m_RValues = new ExprListExpression(Expression.ExprList(lcontext), lcontext);
 
-			lcontext.Scope.PushBlock();
+			lcontext.Scope.PushLoopBlock();
 
 			m_Names = names
 				.Select(n => lcontext.Scope.TryDefineLocal(n))
@@ -110,6 +111,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			// executes the stuff - stack : iterator-tuple
 			m_Block.Compile(bc);
+			L.SetContinuePoint(bc);
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_RefEnd);

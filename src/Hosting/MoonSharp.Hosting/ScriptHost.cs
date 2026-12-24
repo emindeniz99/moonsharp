@@ -155,12 +155,20 @@ namespace MoonSharp.Hosting
 				return m_Script.LoadStream(stream, null, chunkName);
 		}
 
-		/// <summary>Compiles source without running it. Use it to reject scripts with syntax errors before publishing.</summary>
+		/// <summary>
+		/// Compiles source without running it. Use it to reject scripts with syntax errors before publishing. The
+		/// context keeps nothing of it, so it can check any number of scripts under a memory limit.
+		/// </summary>
 		public string Validate(string chunkName, string source)
 		{
 			return Execute(() =>
 			{
-				LoadChunk(source, chunkName);
+				if (!AllowBytecode || !source.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
+					m_Script.CheckString(source, chunkName);
+				else
+					using (var stream = new MemoryStream(Encoding.ASCII.GetBytes(source)))
+						m_Script.CheckStream(stream, chunkName);
+
 				return null;
 			}, true);
 		}

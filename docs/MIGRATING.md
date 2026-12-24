@@ -2833,6 +2833,18 @@ or by a `create` without a name; it has no name, so `"context":"default"` is a c
 
 **Affected:** clients that never called `create`: call it once for each context, or name none.
 
+## `validate` of a host keeps nothing
+
+**Before:** a `Script` keeps every chunk that it loads, and `validate` loaded one. A source of 24 KB counted 1.6 MB
+of the memory limit for good, so a context with 8 MB answered the sixth `validate` of it with the `runtime` error
+"not enough memory", and every call after it too.
+
+**After:** `validate` compiles with `Script.CheckString` or `Script.CheckStream` (new), which take back the
+source, the code and what they counted. The chunk names of later chunks without a name (`chunk_3`) count on from
+where they were.
+
+**Affected:** nobody who did not rely on the limit being reached.
+
 ## A `ScriptHost` takes a dump only with `allowBytecode`
 
 **Before:** `validate`, `load` and `run` of every host (the .NET `ScriptHost`, the worker, the browser package, the

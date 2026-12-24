@@ -371,6 +371,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			})
 				RunsFromItsDump(source, LuaVersion.Lua55, true);
 
+			// The body of a lambda has no statement: its first instruction is at the start of the function.
+			RunsFromItsDump("local function g(z) return |a| a + z end local f = |x, y, z| x * (y + z) return g(3)(2), f(2, 3, 4)", LuaVersion.Lua52, false);
 		}
 
 		[Test]

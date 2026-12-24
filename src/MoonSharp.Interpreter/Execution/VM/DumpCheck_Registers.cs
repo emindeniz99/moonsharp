@@ -211,8 +211,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (op > ROp.LastArgs)
 					throw RBad(pc, "an unknown instruction");
 
-				// Errors, tracebacks and what the loop reads for the instruction: its own function's stack code.
-				if (address <= fn.Start + 1 || address > fn.End || m_FunctionOf[address - m_First] != m_F)
+				// Errors, tracebacks and what the loop reads for the instruction: its own function's stack code. The body of
+				// a lambda starts at the first instruction of its function; what reads an instruction asks for its kind.
+				if (address < fn.Start || address > fn.End || m_FunctionOf[address - m_First] != m_F)
 					throw RBad(pc, "stack code of another function", op);
 
 				switch (op)

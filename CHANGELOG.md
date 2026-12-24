@@ -318,6 +318,10 @@ positions of errors.
   `-1207630610.6445313` for `-1207630610.6445312`, `5.000000000000002e+103` for `5.0000000000000016e+103`. The digits
   now come from the exact value by integer arithmetic on every runtime; 20 million numbers give the texts of Lua 5.2.4
   and Lua 5.5.1 themselves on .NET and on Mono ([MIGRATING.md](docs/MIGRATING.md#on-mono-a-number-has-the-digits-that-net-writes)).
+- **A script could call private C# through a Unity object.** `hero:SendMessage("Secret")`, `Invoke`, `InvokeRepeating`,
+  `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour` and `GameObject`, and the static
+  members of `UnityEngine.Object` with every component. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]`
+  and `UserData.ShowMember` show one ([MIGRATING](docs/MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
 - A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
   `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
   without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.

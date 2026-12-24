@@ -5340,22 +5340,31 @@ with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK tak
 `hero:Invoke("Secret", 0)` and `hero:StartCoroutine("Secret")` ran any method of the object with that name, also a private one, in every
 sandbox. `Hero.Destroy(x)` and the other static members of `UnityEngine.Object` came with each component too.
 
-**After:** a type that derives from a class of Unity does not show what it inherits from there and what
+**After:** a class of Unity that you register, and a type that derives from one, does not show what comes from Unity and
 
 - reaches C# by a name in text: `SendMessage`, `SendMessageUpwards`, `BroadcastMessage`, `Invoke`, `InvokeRepeating`,
-  `StartCoroutine(string)`. For Godot: `Call`, `Callv`, `CallDeferred`, `Get`, `Set`, `EmitSignal`, `Rpc` and their relatives;
-- is static, but for operators: `Destroy`, `Instantiate`, `FindObjectsOfType`, `DontDestroyOnLoad`.
+  `StartCoroutine(string)`. For Godot 3 and 4: `Call`, `Callv`, `CallDeferred`, `Get`, `Set`, `Connect`, `EmitSignal`,
+  `Rpc`, `RpcId`, `Rset`, `PropagateCall`, `CallGroup` of the scene tree and their relatives;
+- is static and inherited, but for operators: `Destroy`, `Instantiate`, `FindObjectsOfType`, `DontDestroyOnLoad`.
 
 `name`, `transform`, `enabled`, `gameObject`, `GetComponent`, `CancelInvoke` and the rest stay. The error names the reason and the way back.
 All ways to bind do the same: reflection, generated bindings, Hardwire. LuaCATS lists the same members.
 
-To show one, write `[MoonSharpShowMember("SendMessage")]` on the class, or a public method of your own that sends what scripts may send.
-A class of the engine that you register itself shows what it declares: `UnityEngine.Object` its `Destroy`, and **`GameObject` its
-`SendMessage`**. Take that away with
-`((DispatchingUserDataDescriptor)UserData.RegisterType<GameObject>()).RemoveMember("SendMessage")`, and the same for `SendMessageUpwards`
-and `BroadcastMessage`.
+`GameObject` hides its `SendMessage` too: through it a script would reach every private method of every component on the object. Its own
+static members, such as `GameObject.Find`, stay, and `UnityEngine.Object` shows its `Destroy` when you register it.
 
-**Affected:** scripts that call these methods on a component. Bindings that were generated or hardwired before have to be made again.
+What it does not know: a class of another package that calls by a name, such as `PhotonView.RPC`, shows it; use `[MoonSharpHideMember]` or do
+not register it. Godot's list is from its documentation, tested with stand-ins only.
+
+To show one, take what fits, best first:
+
+- a public method of your own that sends what scripts may send;
+- `[MoonSharpShowMember("SendMessage")]` on your class;
+- `[assembly: MoonSharpShowMember(typeof(GameObject), "SendMessage")]` for a class that you cannot edit. It holds for derived classes too.
+  With generated bindings it has to be in the assembly they are generated in;
+- `UserData.ShowMember(typeof(GameObject), "SendMessage")` in code, after the registration.
+
+**Affected:** scripts, also those of 2.0.0, that call these methods on a component or a `GameObject`. Bindings that were generated or hardwired before have to be made again.
 
 ## Syntax errors name what is missing, as Lua does
 

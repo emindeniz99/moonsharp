@@ -3,7 +3,7 @@ using System;
 namespace MoonSharp.Interpreter.Interop
 {
 	/// <summary>
-	/// Which inherited members of the classes of a game engine scripts do not see. Only names, because the source
+	/// Which members of the classes of a game engine scripts do not see. Only names, because the source
 	/// generator compiles this file too: it has symbols where the descriptors have reflection.
 	/// </summary>
 	internal static class EngineMemberNames
@@ -29,27 +29,37 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		/// <param name="declaring">The full name of the class that declares the method.</param>
 		/// <param name="method">The name of the method.</param>
-		/// <param name="firstParameter">The full name of the type of its first parameter, or null to ask by name only.</param>
-		internal static bool ReachesByName(string declaring, string method, string firstParameter)
+		internal static bool ReachesByName(string declaring, string method)
 		{
-			if (firstParameter != null && firstParameter != "System.String" && firstParameter != "Godot.StringName" && firstParameter != "Godot.NodePath")
-				return false;
-
 			switch (declaring)
 			{
+				case "UnityEngine.GameObject":
 				case "UnityEngine.Component":
 					return method == "SendMessage" || method == "SendMessageUpwards" || method == "BroadcastMessage";
 				case "UnityEngine.MonoBehaviour":
 					return method == "Invoke" || method == "InvokeRepeating" || method == "StartCoroutine";
 				case "Godot.GodotObject":
+				case "Godot.Object": // Godot 3
 					return method == "Call" || method == "Callv" || method == "CallDeferred" || method == "Get" || method == "GetIndexed"
-						|| method == "Set" || method == "SetIndexed" || method == "SetDeferred" || method == "EmitSignal";
+						|| method == "Set" || method == "SetIndexed" || method == "SetDeferred" || method == "EmitSignal" || method == "Connect";
 				case "Godot.Node":
 					return method == "CallDeferredThreadGroup" || method == "CallThreadSafe" || method == "SetDeferredThreadGroup"
-						|| method == "SetThreadSafe" || method == "PropagateCall" || method == "Rpc" || method == "RpcId";
+						|| method == "SetThreadSafe" || method == "PropagateCall" || method.StartsWith("Rpc", StringComparison.Ordinal)
+						|| method.StartsWith("Rset", StringComparison.Ordinal);
+				case "Godot.SceneTree":
+					return method == "CallGroup" || method == "CallGroupFlags" || method == "SetGroup" || method == "SetGroupFlags";
 				default:
 					return false;
 			}
+		}
+
+		/// <summary>
+		/// Whether a parameter can hold the name: StartCoroutine(IEnumerator) has none.
+		/// </summary>
+		/// <param name="type">The full name of its type.</param>
+		internal static bool IsName(string type)
+		{
+			return type == "System.String" || type == "Godot.StringName" || type == "Godot.NodePath";
 		}
 
 		/// <summary>

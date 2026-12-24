@@ -2935,3 +2935,15 @@ struct parameter or result are left out with a message.
 **After:** a `ScriptRuntimeException`, "collection nesting exceeds 200 levels", also for lists nested that deep.
 
 **Affected:** hosts that pass lists or dictionaries of unregistered types, nested deeper than 200 levels.
+
+## A registered interface has the members of the interfaces it extends
+
+**Before:** a type registered as `interface IBag : INamed` showed only what `IBag` declares itself. `Count` was missing
+from a registered `IList<int>`, because `ICollection<int>` declares it.
+
+**After:** the members of the extended interfaces are there too, by reflection and with the source generator. A property
+or event is left out when two extended interfaces have the name and neither extends the other, as C# cannot tell
+them apart either.
+
+**Affected:** hosts that registered an interface to hide the members of its base interfaces, `Dispose` for example. Put
+`[MoonSharpHideMember("Dispose")]` on the interface to keep one hidden.

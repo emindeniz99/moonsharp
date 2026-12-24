@@ -249,6 +249,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `++`, `--`, `true` and `false` operators and for types with `Span` methods.
 - A C# list or dictionary that contains itself is an error when it is converted to a table; it
   ended the process with a stack overflow.
+- A registered interface shows the members of the interfaces it extends, as C# does.
 
 ### Removed
 

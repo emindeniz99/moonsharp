@@ -265,6 +265,11 @@ Done: cheap fixes, upvalue cells, struct call frames and internal struct values 
 2. **Compiler and dispatch.** Constant operands, fused compare-and-branch and the `for` loop opcode are done (Done table). So are conditions, moves between locals, table reads and writes, method lookups, `pairs` and `ipairs` steps, one counter for debugger and budget, and arguments that stay in place ([research/2026-12-24-vm-instructions.md](research/2026-12-24-vm-instructions.md)). Left: upvalue operands, and the calling location of a frame looked up only when asked.
 3. **More inline caches.** Field caches are keyed by layout since `perf/table-layout`, but have one entry per site: a site that alternates between classes with other layouts goes on with hash lookups from the table where the cached path stops fitting. Two to four entries were measured and dropped ([research/2026-12-22-constants-and-method-caches.md](research/2026-12-22-constants-and-method-caches.md)). Methods of strings (`s:sub()`) are cached since `perf/string-method-cache`. Not covered yet: userdata members (PLAN T7, a descriptor and member cache), and a site that once met an `__index` function stops caching for good. A string metatable whose `__index` is a function is not cached either (the site caches again once `__index` is a table).
 
+**Known numbers: counted, not built** ([research/2026-12-24-known-numbers.md](research/2026-12-24-known-numbers.md)). Instructions without type tests, where one
+function proves that a register holds an integer or a float, would take at most 1% of the instructions off the nine games. Open from the same
+count: in Lua 5.5 a comparison of a float with an integer, such as `hp > 0`, leaves the register loop and takes 543 machine instructions instead of 58.
+Float literals in four comparisons bring `game_entities` to 0.90 of its time. The four compare instructions can ask `NumberLess` and `NumberLessEq` first.
+
 Checkpoint after the struct values, against Lua-CSharp 0.5.8 on the same workloads (ns per
 iteration; Lua-CSharp from the research run, MoonSharp from `workloads 7` on `perf/struct-values`
 5d7e42d; one shared 4-core VM, so about 10% noise): empty_loop 34.2 vs 5.0 (6.8x), function_call

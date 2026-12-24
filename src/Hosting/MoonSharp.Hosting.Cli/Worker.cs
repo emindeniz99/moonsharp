@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace MoonSharp.Hosting.Cli
 {
@@ -57,10 +57,8 @@ namespace MoonSharp.Hosting.Cli
 
 			try
 			{
-				// The default limit of 64 levels is lower than that of the values (LuaJson), and a request that
-				// is not read at all is answered without its id, which a client takes for a broken worker.
-				JsonNode request = JsonNode.Parse(line, null, new JsonDocumentOptions { MaxDepth = int.MaxValue });
-				id = request["id"]?.ToJsonString() ?? "null";
+				Dictionary<string, string> request = ReadRequest(line);
+				id = request.GetValueOrDefault("id") ?? "null";
 				result = Dispatch(request);
 			}
 			catch (Exception ex)
@@ -74,33 +72,79 @@ namespace MoonSharp.Hosting.Cli
 			return "{\"id\":" + id + ",\"result\":" + result + "}";
 		}
 
-		string Dispatch(JsonNode r)
+		/// <summary>
+		/// The fields of a request as JSON text, in one pass. A JsonNode of the line takes time that grows with
+		/// its length times its depth: a line of 2 MB of brackets kept the worker busy for a quarter of an hour.
+		/// The values of args and input are read by LuaJson, which has the depth limit of the contract.
+		/// </summary>
+		static Dictionary<string, string> ReadRequest(string line)
 		{
-			string op = (string)r["op"];
-			string contextId = (string)r["context"] ?? "default";
+			byte[] utf8 = Encoding.UTF8.GetBytes(line);
+			var reader = new Utf8JsonReader(utf8, new JsonReaderOptions { MaxDepth = int.MaxValue });
+			var fields = new Dictionary<string, string>();
+			reader.Read();
+
+			if (reader.TokenType != JsonTokenType.StartObject)
+				throw new InvalidDataException("a request is a JSON object");
+
+			while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+			{
+				string name = reader.GetString();
+				reader.Read();
+				int start = (int)reader.TokenStartIndex;
+				bool isNull = reader.TokenType == JsonTokenType.Null;
+				reader.Skip();
+				fields[name] = isNull ? null : Encoding.UTF8.GetString(utf8, start, (int)reader.BytesConsumed - start);
+			}
+
+			reader.Read(); // nothing may follow the object
+			return fields;
+		}
+
+		static string Text(Dictionary<string, string> r, string name)
+		{
+			string json = r.GetValueOrDefault(name);
+
+			if (json == null)
+				return null;
+
+			var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+			reader.Read();
+			return reader.TokenType == JsonTokenType.String ? reader.GetString() : throw new InvalidDataException("'" + name + "' must be a string");
+		}
+
+		static long Integer(Dictionary<string, string> r, string name)
+		{
+			return long.Parse(r.GetValueOrDefault(name) ?? "0", NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+		}
+
+		string Dispatch(Dictionary<string, string> r)
+		{
+			string op = Text(r, "op");
+			string contextId = Text(r, "context") ?? "default";
 
 			switch (op)
 			{
 				case "version":
 					return Ok("\"" + ScriptHost.EngineVersion + "\"");
 				case "create":
-					var host = ScriptHost.Create((bool?)r["int64"] ?? false);
-					host.InstructionLimit = (long?)r["instructionLimit"] ?? 0;
-					host.TimeLimitMs = (int?)r["timeLimitMs"] ?? 0;
+					var host = ScriptHost.Create(bool.Parse(r.GetValueOrDefault("int64") ?? "false"));
+					host.InstructionLimit = Integer(r, "instructionLimit");
+					host.TimeLimitMs = checked((int)Integer(r, "timeLimitMs"));
 					m_Contexts[contextId] = host;
 					return Ok("true");
 				case "dispose":
 					return Ok(m_Contexts.Remove(contextId) ? "true" : "false");
 				case "unload":
-					return Ok(Context(contextId).Unload((string)r["module"]) ? "true" : "false");
+					return Ok(Context(contextId).Unload(Text(r, "module")) ? "true" : "false");
 				case "load":
-					return Context(contextId).Load((string)r["module"], (string)r["source"]);
+					return Context(contextId).Load(Text(r, "module"), Text(r, "source"));
 				case "invoke":
-					return Context(contextId).Invoke((string)r["module"], (string)r["function"], Raw(r, "args") ?? "[]");
+					return Context(contextId).Invoke(Text(r, "module"), Text(r, "function"), Raw(r, "args") ?? "[]");
 				case "run":
-					return Context(contextId).Run((string)r["chunk"] ?? "chunk", (string)r["source"], Raw(r, "input"));
+					return Context(contextId).Run(Text(r, "chunk") ?? "chunk", Text(r, "source"), Raw(r, "input"));
 				case "validate":
-					return Context(contextId).Validate((string)r["chunk"] ?? "chunk", (string)r["source"]);
+					return Context(contextId).Validate(Text(r, "chunk") ?? "chunk", Text(r, "source"));
 				default:
 					throw new InvalidDataException("unknown op '" + op + "'");
 			}
@@ -108,10 +152,9 @@ namespace MoonSharp.Hosting.Cli
 
 		// Accepts either embedded JSON ("args": [...]) or JSON text ("argsJson": "[...]"). Embedded values
 		// keep their original number text, so integers beyond 2^53 still reach the host's range check.
-		static string Raw(JsonNode r, string name)
+		static string Raw(Dictionary<string, string> r, string name)
 		{
-			string text = (string)r[name + "Json"];
-			return text ?? r[name]?.ToJsonString();
+			return Text(r, name + "Json") ?? r.GetValueOrDefault(name);
 		}
 
 		ScriptHost Context(string id)

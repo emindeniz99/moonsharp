@@ -1,8 +1,12 @@
 package org.moonsharp.hosting;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
+import java.io.BufferedReader;
+import java.io.Writer;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -45,6 +49,23 @@ class WorkerBehaviourTest {
             w.load("c", "a", "return { ['b\\nc'] = function() return 'second' end }");
             assertEquals("first", w.invoke("c", "a\nb", "c").valueOrThrow().asText());
             assertEquals("second", w.invoke("c", "a", "b\nc").valueOrThrow().asText());
+        }
+    }
+
+    // Reading a request took time that grew with the square of the nesting: 7 s at 80,000 levels, outside every limit.
+    @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void deeplyNestedArgumentsAreAnsweredAtOnceWithTheirId() throws Exception {
+        Process p = new ProcessBuilder("dotnet", Fixtures.hostDll(), "worker").start();
+        try (Writer in = p.outputWriter(StandardCharsets.UTF_8); BufferedReader out = p.inputReader(StandardCharsets.UTF_8)) {
+            in.write("{\"op\":\"load\",\"module\":\"m\",\"source\":\"return { f = print }\",\"id\":1}\n");
+            in.write("{\"op\":\"invoke\",\"module\":\"m\",\"function\":\"f\",\"args\":" + "[".repeat(1_000_000) + "]".repeat(1_000_000) + ",\"id\":2}\n");
+            in.flush();
+            assertTrue(out.readLine().startsWith("{\"id\":1,\"result\":{\"ok\":true"));
+            String reply = out.readLine();
+            assertTrue(reply.startsWith("{\"id\":2,\"result\":{\"ok\":false,\"error\":{\"kind\":\"input\""), reply);
+        } finally {
+            p.destroyForcibly();
         }
     }
 

@@ -3162,6 +3162,8 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   without the request's id, and the Java pool replaced the worker.
 - `moonsharp-host run` writes its JSON in UTF-8 too. A file that is not there gives a message and exit code 2, not an
   unhandled exception.
+- `args` deeper than the 128 levels are an `input` error with the request's id, and reading a request takes one pass.
+  **Before,** the time grew with the square of the depth.
 - `01`, `1.` and `"\u 41 "` in the arguments are `input` errors, as in every other JSON reader.
 - A result with the keys `1` and `"1"` in one table is an `output` error. **Before,** the object had the key twice, and
   the reader kept one of the values.

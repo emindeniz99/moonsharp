@@ -83,7 +83,7 @@ the same instructions, but for one instruction of each generic `for`. A script t
 | `LuauFeatures` | Syntax | Rules |
 |---|---|---|
 | `CompoundAssignment` | `+= -= *= /= %= ^= ..=`, and `//=` with `FloorDivision` | A statement with one target and one value. In `t[f()] += 1`, `f` runs once. No metamethods of their own: `__add`, `__index` and `__newindex` run as for `a = a + 1` |
-| `ContinueStatement` | `continue` | The last statement of its block. It must not jump over a local that the condition after `until` reads. `continue` stays a name elsewhere: `continue = 1`, `continue()` |
+| `ContinueStatement` | `continue` | The last statement of its block. It must not jump over a local that the condition after `until` reads, also in a function there. `continue` stays a name elsewhere: `continue = 1`, `continue()` |
 | `StringInterpolation` | `` `{name} has {count + 1}` `` | Values as `tostring` gives them, with `__tostring`. `` \` ``, `\{` and `\}` stand for the character; `{{` is an error. As an argument it needs parentheses: `` f(`x`) `` |
 | `IfExpression` | `if a then b elseif c then d else e` | `else` is required. One value, also of a call. The last part takes the rest of the expression: `if a then 1 else 2 + 3` is 1 or 5 |
 | `FloorDivision` | `a // b` | `math.floor(a / b)`: `-7 // 2` is -4, `1 // 0` is `inf`, `0 // 0` is `nan`. Metamethod `__idiv` |

@@ -175,14 +175,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				until stop
 				print(n)");
 
-			// A function in the condition can name the local: it is nil after 'continue'.
+			// Also in a function, at any depth: it would read nil, and luau refuses it. (With optimizations luau
+			// lets a local through that it can replace by a constant, with the constant as the value.)
+			foreach (string condition in new string[] {
+				"(function() print(x) return n >= 4 end)()",
+				"(function() return (function() return x end)() end)()",
+				"(function() repeat local y = 1 until x >= 0 return n > 3 end)()" })
+				Assert.AreEqual("t:3: <continue> at line 3 jumps over the local 'x' that the condition of the loop uses",
+					ErrorOf("local n = 0\nrepeat n = n + 1\nif n == 2 then continue end\nlocal x = n\nuntil " + condition));
+
+			// A local of the function itself, and a loop in it, are its own.
 			Prints("4", @"
 				local n = 0
-				repeat
-					n += 1
-					if n < 9 then continue end
-					local y = 1
-				until (function() return y or n > 3 end)()
+				repeat n += 1 if n == 2 then continue end local x = n
+				until (function() local x = 1 repeat local y = 1 if y then continue end until y return (function() return x + n >= 5 end)() end)()
 				print(n)");
 
 			Assert.AreEqual("t:3: <continue> at line 3 jumps over the local 'y' that the condition of the loop uses",

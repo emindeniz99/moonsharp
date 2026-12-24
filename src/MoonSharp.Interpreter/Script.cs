@@ -32,9 +32,11 @@ namespace MoonSharp.Interpreter
 		public const string VERSION = "3.0.0.0";
 
 		/// <summary>
-		/// The Lua version being supported
+		/// The version of Lua that a script runs when nobody chose one (<see cref="ScriptOptions.LanguageVersion"/>).
+		/// What a given script runs is in its <see cref="Options"/>, and for the script itself in
+		/// <c>_MOONSHARP.luacompat</c>.
 		/// </summary>
-		public const string LUA_VERSION = "5.2";
+		public const string LUA_VERSION = "5.5";
 
 		Processor m_MainProcessor = null;
 		ByteCode m_ByteCode;
@@ -109,12 +111,25 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Initializes a new instance of the <see cref="Script"/> class that runs the given version of Lua, with
+		/// the default modules.
+		/// </summary>
+		/// <param name="languageVersion">The version of the language (see <see cref="ScriptOptions.LanguageVersion"/>).</param>
+		public Script(LuaVersion languageVersion)
+			: this(CoreModules.Preset_Default, languageVersion)
+		{
+		}
+
+		/// <summary>
 		/// Initializes a new instance of the <see cref="Script"/> class that runs the given version of Lua.
 		/// </summary>
 		/// <param name="coreModules">The core modules to be pre-registered in the default global table.</param>
 		/// <param name="languageVersion">The version of the language (see <see cref="ScriptOptions.LanguageVersion"/>).</param>
 		public Script(CoreModules coreModules, LuaVersion languageVersion)
 		{
+			if (languageVersion != LuaVersion.Lua52 && languageVersion != LuaVersion.Lua55)
+				throw new ArgumentOutOfRangeException("languageVersion");
+
 			Options = new ScriptOptions(DefaultOptions);
 			Options.LanguageVersion = languageVersion;
 			Options.VersionFixed = true;
@@ -1520,7 +1535,7 @@ namespace MoonSharp.Interpreter
 				DynValue.FromObject(script, value);
 
 			values.ToString();
-			values.ToPrintString();
+			values.ToPrintStringPlain();
 			values.ToDebugPrintString();
 			DynValue.NewTupleNested(values, values);
 			ScriptLoaderBase.UnpackStringPaths("?");

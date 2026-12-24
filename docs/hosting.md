@@ -262,8 +262,9 @@ A string with an unpaired surrogate (half of a character outside the BMP, as
 System.Text.Json cannot read its `\u` escape, so each transport would deliver
 something different.
 
-**Large integers.** MoonSharp follows Lua 5.2: every number is a double, which
-holds integers exactly only up to 2^53. The host refuses larger integer literals
+**Large integers.** In a Lua 5.2 context every number is a double, which
+holds integers exactly only up to 2^53 (a Lua 5.5 context takes 64-bit integers
+exactly: "Lua 5.5 and Lua 5.2 contexts"). The host refuses larger integer literals
 instead of rounding them. Send 64-bit IDs as strings. The callers help keep the
 text exact: the TypeScript API writes `bigint` values as exact literals, and the
 Java client reads and writes numbers as `BigInteger`/`BigDecimal`. A rejected

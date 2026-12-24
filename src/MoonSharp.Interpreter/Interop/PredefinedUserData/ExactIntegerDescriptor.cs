@@ -245,7 +245,7 @@ namespace MoonSharp.Interpreter.Interop
 				return v.UserData.Object.ToString();
 
 			// Same conversion as the VM uses for number .. string.
-			return v.CastToString();
+			return v.CastToStringPlain();
 		}
 	}
 }

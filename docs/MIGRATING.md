@@ -15,7 +15,7 @@ line, before it creates its first script:
 
 `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;`
 
-or per script with `new Script(CoreModules.Preset_Default, LuaVersion.Lua52)`,
+or per script with `new Script(LuaVersion.Lua52)`,
 and `moonsharp --lua 5.2` on the command line. Bytecode from `Script.Dump` loads
 only in the version that compiled it. [lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)
 has the table of what an old script and a C# host see and what to write
@@ -32,6 +32,20 @@ while that was the choice were never in a release and are gone. What a
 host notices first: an integer beyond 2^53 in the JSON of a call is no longer
 an `input` error but arrives exactly, and numbers that a script computed with
 `/` leave as JSON floats (`5.0`).
+
+What C# reads about the version follows it:
+
+- `Script.LUA_VERSION` is `"5.5"`, the default, where it was `"5.2"`. A script's own version is
+  `script.Options.LanguageVersion`, and `_MOONSHARP.luacompat` for the script itself, which was `"5.2"` always.
+- `_VERSION` is `Lua 5.5` in a Lua 5.5 script, where libraries look for it; in a Lua 5.2 script it stays
+  `MoonSharp` and the version.
+- `DynValue.CastToString()` and `ToPrintString()`, which know no script, write a float as the default version
+  does: `5.0` where they wrote `5`. With `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` they write
+  what they wrote. `CastToString(script)` and `ToPrintString(script)` follow that script.
+- `script.Options.LanguageVersion = ...` on a script that exists throws `InvalidOperationException`, and the
+  text names the two ways above.
+- The number in "script interrupted by the host after N instructions" of a call that is interrupted after an
+  earlier interrupted call counts that call alone; it started with what the first had left over.
 
 ## One descriptor per CLR type resolved through interfaces
 

@@ -67,11 +67,13 @@ namespace MoonSharp.Interpreter
 			Table m = moonsharp_table.Table;
 
 			table.Set("_G", DynValue.NewTable(table));
-			table.Set("_VERSION", DynValue.NewString(string.Format("MoonSharp {0}", Script.VERSION)));
+			// A Lua 5.5 script gets Lua's own text, which libraries read ("Lua (%d%.%d)"); _MOONSHARP has ours.
+			bool lua55 = Script.RefusesFractions(table.OwnerScript);
+			table.Set("_VERSION", DynValue.NewString(lua55 ? "Lua 5.5" : string.Format("MoonSharp {0}", Script.VERSION)));
 			table.Set("_MOONSHARP", moonsharp_table);
 
 			m.Set("version", DynValue.NewString(Script.VERSION));
-			m.Set("luacompat", DynValue.NewString(Script.LUA_VERSION));
+			m.Set("luacompat", DynValue.NewString(lua55 ? "5.5" : "5.2"));
 			m.Set("platform", DynValue.NewString(Script.GlobalOptions.Platform.GetPlatformName()));
 			m.Set("is_aot", DynValue.NewBoolean(Script.GlobalOptions.Platform.IsRunningOnAOT()));
 			m.Set("is_unity", DynValue.NewBoolean(PlatformAutoDetector.IsRunningOnUnity));

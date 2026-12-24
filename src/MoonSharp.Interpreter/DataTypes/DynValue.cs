@@ -739,7 +739,10 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public string ToPrintString(Script script)
 		{
-			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintString();
+			if (m_TypeCode == (byte)DataType.Tuple && Script.RefusesFractions(script))
+				return string.Join("\t", Tuple.Select(t => t.ToPrintString(script)).ToArray());
+
+			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintStringPlain();
 		}
 
 		/// <summary>
@@ -748,19 +751,27 @@ namespace MoonSharp.Interpreter
 		public string CastToString(Script script)
 		{
 			DynValue rv = ToScalar();
-			return rv.IsLua55Float(script) ? NumberFormatting.ToLua55String(rv.m_Number) : rv.CastToString();
+			return rv.IsLua55Float(script) ? NumberFormatting.ToLua55String(rv.m_Number) : rv.CastToStringPlain();
 		}
 
+		// A float as a Lua 5.5 script writes it ("5.0"); a value without a script follows the default version.
 		private bool IsLua55Float(Script script)
 		{
-			return script != null && script.Lua55 && m_TypeCode == (byte)DataType.Number;
+			return m_TypeCode == (byte)DataType.Number && Script.RefusesFractions(script);
 		}
 
 		/// <summary>
 		/// Returns a string which is what it's expected to be output by the print function applied to this value,
-		/// in a Lua 5.2 script. <see cref="ToPrintString(Script)"/> follows the script's version.
+		/// in a script of the default version of Lua (<see cref="Script.DefaultOptions"/>): a value does not
+		/// know its script. <see cref="ToPrintString(Script)"/> follows that script's version.
 		/// </summary>
 		public string ToPrintString()
+		{
+			return ToPrintString(null);
+		}
+
+		// The text for a Lua 5.2 script, and for every value but a float in a Lua 5.5 script.
+		internal string ToPrintStringPlain()
 		{
 			if (this.m_Object != null && this.m_Object is RefIdObject)
 			{
@@ -784,7 +795,7 @@ namespace MoonSharp.Interpreter
 				case DataType.String:
 					return String;
 				case DataType.Tuple:
-					return string.Join("\t", Tuple.Select(t => t.ToPrintString()).ToArray());
+					return string.Join("\t", Tuple.Select(t => t.ToPrintStringPlain()).ToArray());
 				case DataType.TailCallRequest:
 					return "(TailCallRequest -- INTERNAL!)";
 				case DataType.YieldRequest:
@@ -817,7 +828,7 @@ namespace MoonSharp.Interpreter
 			switch (Type)
 			{
 				case DataType.Tuple:
-					return string.Join("\t", Tuple.Select(t => t.ToPrintString()).ToArray());
+					return string.Join("\t", Tuple.Select(t => t.ToPrintStringPlain()).ToArray());
 				case DataType.TailCallRequest:
 					return "(TailCallRequest)";
 				case DataType.YieldRequest:
@@ -989,11 +1000,18 @@ namespace MoonSharp.Interpreter
 
 
 		/// <summary>
-		/// Casts this DynValue to string, using coercion if the type is number. A float is written as Lua 5.2
-		/// writes it (<c>1</c>); <see cref="CastToString(Script)"/> follows the script's version.
+		/// Casts this DynValue to string, using coercion if the type is number. A float is written as the default
+		/// version of Lua writes it (<see cref="Script.DefaultOptions"/>; <c>1.0</c> in Lua 5.5, <c>1</c> in Lua 5.2):
+		/// a value does not know its script. <see cref="CastToString(Script)"/> follows that script's version.
 		/// </summary>
 		/// <returns>The string representation, or null if not number, not string.</returns>
 		public string CastToString()
+		{
+			return CastToString(null);
+		}
+
+		// The text for a Lua 5.2 script, and for every value but a float in a Lua 5.5 script.
+		internal string CastToStringPlain()
 		{
 			DynValue rv = ToScalar();
 			if (rv.Type == DataType.Number)
@@ -1250,7 +1268,7 @@ namespace MoonSharp.Interpreter
 
 				if (desiredType == DataType.String)
 				{
-					string v = this.CastToString();
+					string v = this.CastToStringPlain();
 					if (v != null)
 						return DynValue.NewString(v);
 				}

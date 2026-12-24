@@ -6,7 +6,7 @@ namespace MoonSharp.Interpreter
 	public enum LuaVersion
 	{
 		/// <summary>
-		/// Lua 5.2, the only version until the fork's 3.0: every number is a double.
+		/// Lua 5.2: every number is a double.
 		/// </summary>
 		Lua52 = 52,
 		/// <summary>

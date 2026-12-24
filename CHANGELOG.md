@@ -16,7 +16,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. One line comes before
 everything else: a new `Script` runs **Lua 5.5**, so set `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` once
 to keep scripts as they ran, or read [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) and move them. Then check these
-ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
+ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour. [docs/upgrading.md](docs/upgrading.md)
+is the list that came from doing it: a host and the tutorials of 2.0.0 on this package, with the text of each error.
 
 1. **Remove the other MoonSharp** from the project (the Asset Store's, a DLL, a package). Two assemblies of one name do not
    load together.
@@ -296,6 +297,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
+  `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
+  without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.
 - `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` compile in Unity: its
   C# compilers (Roslyn up to 4.8) called a call with a token and no other argument ambiguous (CS0121). Each has an
   overload without `params` now.
@@ -325,6 +329,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
   2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
   number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
+- With a memory limit, a recursion that called C# functions 5,000 levels deep left 0.3 MB that counted for good, and a deeper one more.
+- `return n, f(n - 1)`, many levels deep, copies the values again at each level, and the interrupt handler was not asked meanwhile: a time
+  limit stopped 20,000 levels up to 0.7 s late. The copies count as work now, as those of arguments do.
 - With a memory limit, `pcall` of an iterator of `string.gmatch` kept its text after the call, one in each coroutine, and nothing
   counted it: 100 coroutines held 600 MB under a limit of 42 MB.
 - More holes in the limits, found by random programs under random limits

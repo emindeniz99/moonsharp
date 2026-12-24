@@ -427,7 +427,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				");
 		}
 
-		[Lua52]
 		[Test]
 		public void Sort_SameOrderAndErrors()
 		{

@@ -786,6 +786,16 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The signature of MoonSharp 2.0.0, for a DLL that was compiled against it; new code gets the method
+		/// with one more optional parameter.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public void Dump(DynValue function, Stream stream)
+		{
+			Dump(function, stream, true);
+		}
+
+		/// <summary>
 		/// Dumps on the specified stream.
 		/// </summary>
 		/// <param name="function">The function.</param>

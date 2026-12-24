@@ -53,4 +53,5 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-parser.md](2026-12-24-parser.md) | What a load costs per KB of source, by phase, in instructions and bytes, on .NET 8 and Mono against Lua 5.2; the lexer's share cut (a load on Mono: 5.5 to 3.6 times Lua's time), with the same dumps and errors for 53,934 whole and damaged sources |
 | [2026-12-24-host-attack.md](2026-12-24-host-attack.md) | What a stranger's script and request can do to the worker, the native library, a `ScriptHost` with host functions and the browser host: eight things fixed, fourteen listed, what held |
 | [2026-12-24-nativeaot-arm64-doubles.md](2026-12-24-nativeaot-arm64-doubles.md) | .NET loses doubles after a caught exception in NativeAOT code for ARM64: 8 and 9 on Linux, 8 and 10 on macOS; .NET 10 on Linux and IL2CPP do not |
+| [2026-12-24-nativeaot-arm64-report.md](2026-12-24-nativeaot-arm64-report.md) | The text of a report of that to dotnet/runtime, not sent |
 | [landscape/LANDSCAPE.md](landscape/LANDSCAPE.md) | Every way to run server-delivered logic on Unity, browsers and the JVM, compared |

@@ -57,11 +57,5 @@ no version that we ran is safe: a host there uses the CoreCLR component ([hostin
 
 ## For a report to .NET
 
-Nothing was reported. Two facts are not in issue 135616 as it was read on 2026-12-24: Linux ARM64 has the fault with .NET 8.0.32 and 9.0.21 (not
-with 10.0.13), and macOS ARM64 has it with 8.0.32 too, not only with .NET 10. Both 8.0.32 results are from real processors, 9.0.21 is from qemu.
-A report needs `Program.cs`, the table, and:
-
-```sh
-dotnet publish -c Release -f net8.0 -r linux-arm64 -o OUT src/DevTools/Research/AotExceptions    # on an ARM64 machine
-OUT/AotExceptions; echo $?                                                                       # the number of wrong values, 160
-```
+Nothing was reported. The text is ready in [2026-12-24-nativeaot-arm64-report.md](2026-12-24-nativeaot-arm64-report.md), with a program of 49 lines that
+shows the fault for Linux ARM64 with .NET 8.0.32 and 9.0.21. It also has what issue 135616 lacks: Linux, and macOS with .NET 8.

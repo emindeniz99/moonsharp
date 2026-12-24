@@ -24,7 +24,7 @@ static class P
         Script.DefaultOptions.ScriptLoader = new FileSystemScriptLoader();
         var names = new List<string>();
         {
-            var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+            var s = new Script(CoreModules.Preset_Complete);
             foreach (var lib in new[] { "_G", "string", "table", "math", "io", "os", "bit32", "coroutine", "debug", "json", "dynamic" })
             {
                 var t = lib == "_G" ? s.Globals : s.Globals.Get(lib).Table;
@@ -67,7 +67,7 @@ static class P
             {
                 if (s == null || i % 200 == 0)
                 {
-                    s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+                    s = new Script(CoreModules.Preset_Complete);
                     s.Options.Stdin = new MemoryStream(new byte[] { 49, 10, 50 });
                     s.Options.Stdout = Stream.Null;
                     s.DoString("local w = io.open('fuzz.tmp', 'w') w:write('12 ab\\n3\\n') w:close() F = io.open('fuzz.tmp', 'r')");

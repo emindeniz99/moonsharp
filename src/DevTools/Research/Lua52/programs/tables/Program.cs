@@ -254,7 +254,7 @@ static class Tables
 
 	static void Round(Random random, List<string> log, ref long steps, ref long refused)
 	{
-		var script = new Script(CoreModules.Preset_Default, LuaVersion.Lua52);
+		var script = new Script();
 		bool limits = random.Next(3) == 0, handler = random.Next(4) == 0;
 		script.Globals["SHOW"] = (Func<DynValue, string>)(v => Show(v) ?? "nil");
 		Table f = script.DoString(Library).Table;

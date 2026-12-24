@@ -119,5 +119,9 @@ run the same files.
 - **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 637 KB on Linux x64 and 705 KB on ARM64
   ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack) before the register engine). On a smaller stack the player ends. A thread that
   you start yourself for scripts gets 1 MB or more.
+- **The exact moment of a time limit, without a memory limit.** [Stack code](register-code.md#what-still-runs-as-stack-code) does not count the values
+  that `{ ... }`, or `{ f() }` of a C# function, copies. A dump runs as stack code, and a script from source can choose it for a function: one
+  `{ f(), x = g() }` in it is enough. With a time limit of 100 ms a loop over 50,000 such values ended after 1.6 seconds, over 200,000 after 5.2
+  (.NET 10, Linux x64). With `MemoryLimit` too, at 16 MB, it ended after 0.2 seconds. So set both limits, and refuse dumps from strangers.
 
 The tests that the tables name are part of the suite that runs on .NET, Mono, NativeAOT and as IL2CPP code.

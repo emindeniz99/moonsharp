@@ -21,7 +21,8 @@ namespace MoonSharp.Hosting.Cli
   moonsharp-host test [--bytecode] [--host name] [--report out.json] <suite.json | directory>...
                                                   run fixture suites against known-failures/<host>.json; exit 1 on any difference
   moonsharp-host worker                           serve JSON requests on stdin, one per line (see docs/hosting.md)
-  moonsharp-host version";
+  moonsharp-host version
+validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-differences.md)";
 
 		// JSON is UTF-8. Console.In and Console.Out have the encoding of the locale or the Windows code page.
 		static readonly Encoding Utf8 = new UTF8Encoding(false);
@@ -47,14 +48,20 @@ namespace MoonSharp.Hosting.Cli
 				return 2;
 			}
 
+			bool takesLuau = args[0] == "validate" || args[0] == "compile" || args[0] == "run";
+			bool luau = takesLuau && args.Contains("--luau");
+
+			if (luau)
+				args = args.Where(a => a != "--luau").ToArray();
+
 			switch (args[0])
 			{
 				case "validate":
-					return Validate(args.Skip(1).ToArray());
+					return Validate(args.Skip(1).ToArray(), luau);
 				case "compile":
-					return Compile(args.Skip(1).ToArray());
+					return Compile(args.Skip(1).ToArray(), luau);
 				case "run":
-					return Run(args.Skip(1).ToArray());
+					return Run(args.Skip(1).ToArray(), luau);
 				case "test":
 					return FixtureRunner.Run(args.Skip(1).ToArray());
 				case "worker":
@@ -68,7 +75,7 @@ namespace MoonSharp.Hosting.Cli
 			}
 		}
 
-		static int Validate(string[] files)
+		static int Validate(string[] files, bool luau)
 		{
 			if (files.Length == 0)
 			{
@@ -80,7 +87,7 @@ namespace MoonSharp.Hosting.Cli
 
 			foreach (string file in files)
 			{
-				JsonNode result = JsonNode.Parse(new ScriptHost().Validate(Path.GetFileName(file), File.ReadAllText(file)));
+				JsonNode result = JsonNode.Parse(ScriptHost.Create(false, luau).Validate(Path.GetFileName(file), File.ReadAllText(file)));
 
 				if ((bool)result["ok"])
 				{
@@ -96,7 +103,7 @@ namespace MoonSharp.Hosting.Cli
 			return failures == 0 ? 0 : 1;
 		}
 
-		static int Run(string[] args)
+		static int Run(string[] args, bool luau)
 		{
 			if (args.Length < 1 || args.Length > 2)
 			{
@@ -105,7 +112,7 @@ namespace MoonSharp.Hosting.Cli
 			}
 
 			string input = args.Length == 2 ? File.ReadAllText(args[1]) : null;
-			string result = new ScriptHost().Run(Path.GetFileName(args[0]), ReadScript(args[0]), input);
+			string result = ScriptHost.Create(false, luau).Run(Path.GetFileName(args[0]), ReadScript(args[0]), input);
 
 			using (var output = new StreamWriter(Console.OpenStandardOutput(), Utf8))
 				output.WriteLine(result);
@@ -113,7 +120,7 @@ namespace MoonSharp.Hosting.Cli
 			return (bool)JsonNode.Parse(result)["ok"] ? 0 : 1;
 		}
 
-		static int Compile(string[] args)
+		static int Compile(string[] args, bool luau)
 		{
 			if (args.Length != 3 || args[1] != "-o")
 			{
@@ -125,7 +132,7 @@ namespace MoonSharp.Hosting.Cli
 
 			try
 			{
-				dump = Compile(Path.GetFileName(args[0]), File.ReadAllText(args[0]));
+				dump = Compile(Path.GetFileName(args[0]), File.ReadAllText(args[0]), luau ? LuauFeatures.All : LuauFeatures.None);
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -142,9 +149,10 @@ namespace MoonSharp.Hosting.Cli
 		/// Compiles a chunk to a binary dump (Script.Dump) that keeps source locations, so runtime errors still
 		/// name the line. Load it with Script.LoadStream or LoadFile, or pass <see cref="DumpText"/> to a host.
 		/// </summary>
-		public static byte[] Compile(string chunkName, string source)
+		public static byte[] Compile(string chunkName, string source, LuauFeatures luau = LuauFeatures.None)
 		{
 			var script = new Script(CoreModules.None);
+			script.Options.LuauFeatures = luau;
 			DynValue chunk = script.LoadString(source, null, chunkName);
 
 			using (var stream = new MemoryStream())

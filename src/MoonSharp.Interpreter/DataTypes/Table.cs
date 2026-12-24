@@ -1707,6 +1707,51 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="Next"/> in Luau's order: 1, 2 and so on up to the first key without a value, then the others in
+		/// this table's order. <paramref name="sequence"/> is the loop's: 0 at the start, then how many keys of the
+		/// first kind it had, complemented once those are done; ~0 when <see cref="Next"/> gives none of them again.
+		/// </summary>
+		internal bool NextInOrder(LuaValue key, ref int sequence, out LuaValue nextKey, out LuaValue value, out int steps)
+		{
+			int pos;
+			steps = 0;
+
+			if (sequence >= 0)
+			{
+				value = RawGetValue(sequence + 1);
+
+				if (value.Type != DataType.Nil)
+				{
+					nextKey = LuaValue.FromNumber(++sequence);
+					return true;
+				}
+
+				pos = Math.Min(sequence, m_Prefix);
+				sequence = sequence <= m_Prefix ? ~0 : ~sequence;
+			}
+			else
+			{
+				pos = PositionOf(ref key) + 1;
+
+				if (pos == 0)
+				{
+					nextKey = value = LuaValue.Nil;
+					return false;
+				}
+			}
+
+			int start = pos;
+
+			while (Advance(ref pos, out nextKey, out value) && nextKey.Type == DataType.Number
+				&& nextKey.Number >= 1 && nextKey.Number <= ~sequence && nextKey.Number == (int)nextKey.Number)
+			{
+			}
+
+			steps = Math.Min(pos, m_Prefix + m_Count) - start;
+			return true;
+		}
+
+		/// <summary>
 		/// Returns the next pair from a value
 		/// </summary>
 		public TablePair? NextKey(DynValue v)

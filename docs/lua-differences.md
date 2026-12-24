@@ -75,8 +75,10 @@ local function describe(items: { Item }): string
 end
 ```
 
-The command line takes `moonsharp --luau script.lua`. Code of Lua 5.2 means the same with the option and compiles to the
-same instructions. A script that uses the syntax does not run in real Lua or xLua.
+The command line takes `moonsharp --luau script.lua`. In the [hosts](hosting.md) it is `luau` when a context is created:
+`createContext({ luau: true })` in TypeScript, `ContextOptions.DEFAULT.withLuau(true)` in Java, `"luau": true` for the worker,
+and `--luau` for `moonsharp-host validate`, `compile` and `run`. Code of Lua 5.2 means the same with the option and compiles to
+the same instructions, but for one instruction of each generic `for`. A script that uses the syntax does not run in real Lua or xLua.
 
 | `LuauFeatures` | Syntax | Rules |
 |---|---|---|
@@ -87,6 +89,7 @@ same instructions. A script that uses the syntax does not run in real Lua or xLu
 | `FloorDivision` | `a // b` | `math.floor(a / b)`: `-7 // 2` is -4, `1 // 0` is `inf`, `0 // 0` is `nan`. Metamethod `__idiv` |
 | `NumberLiterals` | `0b1010`, `1_000_000`, `0xFF_FF` | `_` can stand anywhere after the first digit. In source only: `tonumber("0b1")` is nil |
 | `TypeAnnotations` | see below | Read and ignored: no check, no conversion, nothing at run time |
+| `GeneralizedIteration` | `for key, value in t do` | Over a table without `pairs`: first 1, 2 and so on up to the first key without a value, then the other keys in the order of `pairs`, as fast as `pairs`. Setting the current key to nil is fine; what else the loop adds or removes may or may not come up. The metamethod `__iter` gives the three values of the loop, else `__call` is the iterator; `__pairs` is not asked. **Without the flag such a loop gives the values of the table only**, an old extension of this interpreter |
 
 Types can stand where Luau has them: `local x: number`, parameters, `...: any`, results (`function f(): (number, string)`),
 loop variables, `function f<T, U...>(x: T)`, `type A<T = string> = {T}`, `export type`, and `value :: type`.
@@ -108,7 +111,6 @@ Not supported:
 | `'\q'`, an escape that does not exist | A syntax error, as in Lua 5.2. Luau reads a `q` |
 | A binary literal of more than 64 digits | A syntax error. Luau rounds it |
 | `goto` as a name | A keyword of Lua 5.2. `x ::name::` is a label, so `x :: T` before another `::` needs parentheses |
-| `for k, v in t do` over a table, and `__iter` | **No error, another result**: `k` is each value and `v` is nil, an old extension of this interpreter. `__iter` is ignored. Write `pairs(t)` |
 | Luau's library (`table.create`, `string.split`, `buffer`, `vector`, `task`) | Lua 5.2's library |
 
 `|x| x + 1`, which only this interpreter has, works with the option too; its parameters cannot have types.
@@ -116,9 +118,9 @@ Not supported:
 `a + f()` with a local `a` that `f` changes gives another result in Luau, with or without the option: this interpreter reads
 from left to right and Luau reads locals last. `x += f()` follows Luau.
 
-A dump of a script (`Script.Dump`, `string.dump`) that uses `//` or `{}` in a string has the format 0x158, or 0x157
-without locations, which older versions refuse. The option is not needed to load it. The JSON host
-([hosting.md](hosting.md)) and the browser and Java packages do not have the option yet. lua-language-server, which
-checks LuaCATS annotations, does not read this syntax; for the editor see [debugging.md](debugging.md#scripts-with-luaus-syntax).
+A dump of a script (`Script.Dump`, `string.dump`) that uses `//`, `{}` in a string or, with `GeneralizedIteration`, any
+`for ... in` loop has the format 0x158, or 0x157
+without locations, which older versions refuse. The option is not needed to load it. LuaCATS
+annotations are comments and can stand beside types, but lua-language-server, which checks them, does not read this syntax; for the editor see [debugging.md](debugging.md#scripts-with-luaus-syntax).
 
-6,000 random programs with this syntax print the same here and in `luau`, from source and from a dump.
+9,000 random programs with this syntax print the same here and in `luau`, from source, from a dump and with a debugger.

@@ -48,11 +48,17 @@ namespace MoonSharp.Hosting
 
 		/// <summary>
 		/// A context with <see cref="PortableModules"/>, plus the int64 and uint64 modules when int64 is true
-		/// (see docs/int64.md). Every transport creates contexts through this method, so they offer the same choice.
+		/// (see docs/int64.md). With luau, scripts can use Luau's syntax (docs/lua-differences.md). Every transport
+		/// creates contexts through this method, so they offer the same choice.
 		/// </summary>
-		public static ScriptHost Create(bool int64)
+		public static ScriptHost Create(bool int64, bool luau = false)
 		{
-			return new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules);
+			var host = new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules);
+
+			if (luau)
+				host.Script.Options.LuauFeatures = LuauFeatures.All;
+
+			return host;
 		}
 
 		public ScriptHost(CoreModules modules)

@@ -13,7 +13,7 @@ namespace MoonSharp.Hosting.Cli
 	/// Each request is one line of JSON:
 	///   { "id": 1, "op": "load", "context": "c1", "module": "offers", "source": "..." }
 	///   { "id": 2, "op": "invoke", "context": "c1", "module": "offers", "function": "select", "args": [ ... ] }
-	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "instructionLimit": 1000000, "timeLimitMs": 100,
+	///   { "id": 3, "op": "create", "context": "c2", "int64": true, "luau": true, "instructionLimit": 1000000, "timeLimitMs": 100,
 	///     "memoryLimit": 67108864 }
 	///   ops: create, load, invoke, run, validate, unload, dispose, version
 	/// A context is created on first use; "create" makes a new one (replacing any context of that name),
@@ -85,7 +85,7 @@ namespace MoonSharp.Hosting.Cli
 				case "version":
 					return Ok("\"" + ScriptHost.EngineVersion + "\"");
 				case "create":
-					var host = ScriptHost.Create((bool?)r["int64"] ?? false);
+					var host = ScriptHost.Create((bool?)r["int64"] ?? false, (bool?)r["luau"] ?? false);
 					host.InstructionLimit = (long?)r["instructionLimit"] ?? 0;
 					host.TimeLimitMs = (int?)r["timeLimitMs"] ?? 0;
 					host.MemoryLimit = (long?)r["memoryLimit"] ?? 0;

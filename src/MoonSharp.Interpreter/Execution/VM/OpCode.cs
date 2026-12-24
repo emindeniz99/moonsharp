@@ -78,6 +78,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Of code that uses Luau's syntax: a dump with one of these has a format of its own.
 		ToStr,		// An interpolated string. With NumVal 0, replaces the topmost value by what tostring gives for it, a string or a number as it is; else makes one string of the NumVal topmost ones.
 		FloorDiv,	// Floor division of the two topmost operands on the v-stack
+		IterPrepLuau,	// IterPrep for a table and __iter as Luau goes over them
 
 		// Fused opcodes (see InstructionFusion), never in a dump: what an instruction runs in place of its own
 		// opcode and of the instructions after it, up to Next. NumVal and NumVal2 are the left and the right

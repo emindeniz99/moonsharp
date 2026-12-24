@@ -2037,34 +2037,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if ((m_ExecutionStack.Count > this.m_Script.Options.TailCallOptimizationThreshold && m_ExecutionStack.Count > 1)
 				|| (m_ValueStack.Count > this.m_Script.Options.TailCallOptimizationThreshold && m_ValueStack.Count > 1))
 			{
-				// and the "will-be" return address is valid (we don't want to crash here)
-				CodeAddress next = ReturnPoint(instructionPtr);
-
-				if (next.Exists)
+				// if the current stack item has no "odd" things pending and neither has the new coming one..
+				// A call of anything but a function keeps the frame for its error.
+				if ((fn.Type == DataType.Function || fn.Type == DataType.ClrFunction)
+					&& continuation == null && unwindHandler == null && handler == null && IsTailCall(instructionPtr))
 				{
-					ref CodeInstruction I = ref next.Chunk.Code[next.Address];
-
-					// and we are followed *exactly* by a RET 1
-					if (I.OpCode == OpCode.Ret && I.NumVal == 1)
-					{
-						ref CallStackItem csi = ref m_ExecutionStack.Peek();
-
-						// if the current stack item has no "odd" things pending and neither has the new coming one..
-						// An entry frame stays: the loop that runs it returns to C# when it returns, and errors
-						// unwind down to it. A call of anything but a function keeps the frame for its error.
-						if ((fn.Type == DataType.Function || fn.Type == DataType.ClrFunction)
-							&& csi.ClrFunction == null && csi.Handlers == null && (csi.Flags & CallStackItemFlags.EntryPoint) == 0
-							&& continuation == null && unwindHandler == null && handler == null)
-						{
-							ScalarizeArguments(argsCount);
-							instructionPtr = PerformTCO(instructionPtr, argsCount);
-							flags |= CallStackItemFlags.TailCall;
-						}
-					}
+					ScalarizeArguments(argsCount);
+					instructionPtr = PerformTCO(instructionPtr, argsCount);
+					flags |= CallStackItemFlags.TailCall;
 				}
 			}
-
-
 
 			if (fn.Type == DataType.ClrFunction)
 			{
@@ -2106,7 +2088,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// instructionPtr - 1: instructionPtr already points to the next instruction at this moment
 				// but we need the current instruction here
-				SourceRef sref = ReturnPoint(instructionPtr - 1).Source;
+				SourceRef sref = CallSource(instructionPtr);
 
 				int depth = m_ExecutionStack.Count;
 				ref CallStackItem frame = ref m_ExecutionStack.Push();
@@ -2412,7 +2394,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				StringWork(ref m_ValueStack[callee + skip]);
 
 			CallbackFunction callback = (CallbackFunction)m_ValueStack[callee].Object;
-			SourceRef sref = ReturnPoint(instructionPtr - 1).Source;
+			SourceRef sref = CallSource(instructionPtr);
 			int depth = m_ExecutionStack.Count;
 			int top = m_ValueStack.Count;
 
@@ -2648,10 +2630,33 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void EnterCallerChunk(int returnAddress, ref int errorPtr)
 		{
 			ByteCode returning = m_RunningChunk;
+			Closure caller = m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().Function : null;
+
+			// The usual case, also after a C# function.
+			if (caller != null && caller.Chunk == returning)
+				return;
+
 			EnterTopChunk();
 
 			if (m_RunningChunk != returning)
 				errorPtr = returnAddress - 1;
+		}
+
+		/// <summary>
+		/// Whether a call that returns to <paramref name="returnAddress"/> can take the frame of its function: a RET 1
+		/// follows *exactly*, and the frame has nothing pending. An entry frame stays: the loop that runs it returns to C#
+		/// when it returns, and errors unwind down to it.
+		/// </summary>
+		private bool IsTailCall(int returnAddress)
+		{
+			CodeAddress next = ReturnPoint(returnAddress);
+
+			// the "will-be" return address is valid (we don't want to crash here)
+			if (!next.Exists || next.Chunk.Code[next.Address].OpCode != OpCode.Ret || next.Chunk.Code[next.Address].NumVal != 1)
+				return false;
+
+			ref CallStackItem csi = ref m_ExecutionStack.Peek();
+			return csi.ClrFunction == null && csi.Handlers == null && (csi.Flags & CallStackItemFlags.EntryPoint) == 0;
 		}
 
 		private int PerformTCO(int instructionPtr, int argsCount)

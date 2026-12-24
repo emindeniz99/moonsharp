@@ -32,6 +32,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// The position of the call that returns to <paramref name="returnAddress"/>: ReturnPoint(returnAddress - 1).Source,
+		/// for every call of a C# function.
+		/// </summary>
+		private SourceRef CallSource(int returnAddress)
+		{
+			if (returnAddress < 1 || m_ExecutionStack.Count == 0)
+				return null;
+
+			Closure caller = m_ExecutionStack.Peek().Function;
+			ByteCode chunk = caller != null ? caller.Chunk : ChunkAt(1);
+			return chunk != null && returnAddress <= chunk.Count ? chunk.SourceOf(returnAddress - 1) : null;
+		}
+
+		/// <summary>
 		/// The chunk of the innermost Lua function from <paramref name="depth"/> frames below the top on, or null.
 		/// </summary>
 		private ByteCode ChunkAt(int depth)

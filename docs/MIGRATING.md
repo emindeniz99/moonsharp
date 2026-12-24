@@ -3140,3 +3140,15 @@ exception then goes on to the host as before: the same object, with its own stac
 changes.
 
 **Affected:** hosts with an `IDebugger` of their own.
+
+## JSON hosts: stricter input, UTF-8 and lost workers
+
+These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
+
+- `01`, `1.` and `"\u 41 "` in the arguments are `input` errors, as in every other JSON reader.
+- The TypeScript API sends a `bigint` as a number, as documented. **Before,** Lua got the string
+  `"\0bigint:123"`.
+- `WorkerClient` rejects the calls that wait when the worker is terminated or its script does not load, and every later
+  call. **Before,** those promises never settled.
+
+**Affected:** callers that sent such JSON, or that caught the old exceptions.

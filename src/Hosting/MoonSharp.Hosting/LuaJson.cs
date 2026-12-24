@@ -220,7 +220,13 @@ namespace MoonSharp.Hosting
 			string text = s.Substring(start, pos - start);
 			double d;
 
-			if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out d) || double.IsInfinity(d))
+			// double.TryParse reads more than JSON allows: "01" and "1.".
+			int digits = text[0] == '-' ? 1 : 0;
+			int point = text.IndexOf('.');
+			bool valid = !(text.Length > digits + 1 && text[digits] == '0' && char.IsDigit(text[digits + 1]))
+				&& !(point >= 0 && (point == digits || point + 1 == text.Length || !char.IsDigit(text[point + 1])));
+
+			if (!valid || !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out d) || double.IsInfinity(d))
 				throw Error(s, start, "invalid number '" + text + "'");
 
 			// Check the text, not the parsed double: 2^53 + 1 parses to exactly 2^53.
@@ -273,7 +279,7 @@ namespace MoonSharp.Hosting
 
 						int code;
 
-						if (!int.TryParse(s.Substring(pos, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out code))
+						if (!int.TryParse(s.Substring(pos, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out code))
 							throw Error(s, pos, "invalid \\u escape");
 
 						sb.Append((char)code);

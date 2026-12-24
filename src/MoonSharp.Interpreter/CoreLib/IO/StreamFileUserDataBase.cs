@@ -45,6 +45,10 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					m_Reader.DiscardBufferedData();
 			}
 
+			// StreamReader leaves out the byte order mark of a text file only the first time.
+			if (!m_HasRead && !m_Binary && m_Reader != null && m_Stream.CanSeek && m_Stream.Position == 0 && m_Reader.Peek() == '\uFEFF')
+				m_Reader.Read();
+
 			m_HasWritten = false;
 			m_HasRead = true;
 		}

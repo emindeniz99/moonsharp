@@ -427,9 +427,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					local f = io.open(dir .. 'f', 'wb') f:write(s) f:close()
 					f = io.open(dir .. 'f', 'rb') out[#out + 1] = tostring(f:read('*a') == s) f:close()
 				end
+				-- Text mode leaves the mark out, also when the file is read again.
+				local f = io.open(dir .. 'f') out[#out + 1] = f:read('*a') f:seek('set') out[#out + 1] = f:read('*a') f:close()
 				return table.concat(out, ' ')");
 
-			Assert.AreEqual("true true true", r.String);
+			Assert.AreEqual("true true true ab ab", r.String);
 		}
 
 		// The first write after a seek went to the new position, over the text that was there, and so did those of a

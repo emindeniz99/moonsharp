@@ -488,5 +488,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(2, left);
 		}
+
+		// The metamethods that the virtual machine looks up by a bit are found by a hash that was worked out once
+		// for each name: every one of them is found under its own name, a metatable without them says so, and one
+		// that gets them later is asked again. The lines are what lua 5.5.1 and lua 5.2.4 print.
+		[EveryLuaVersion]
+		[Test]
+		public void Metamethods_EachIsFoundUnderItsName()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			DynValue r = script.DoString(@"
+				local names = { 'index', 'newindex', 'eq', 'len', 'call', 'concat', 'unm', 'lt', 'le', 'add', 'sub', 'mul', 'div', 'mod', 'pow', 'idiv' }
+				local seen = {}
+				local mt = {}
+				for _, n in ipairs(names) do mt['__' .. n] = function() seen[#seen + 1] = n return n ~= 'eq' and n ~= 'lt' and n ~= 'le' and n or true end end
+				local a, b = setmetatable({}, mt), setmetatable({}, mt)
+				local x = a.field; a.field = 1; x = a == b; x = #a; x = a(); x = a .. b; x = -a; x = a < b; x = a <= b
+				x = a + b; x = a - b; x = a * b; x = a / b; x = a % b; x = a ^ b
+				if math.type then load('local a, b = ... return a // b')(a, b) end
+				-- a metatable that has none of them remembers that; one that gets them later is asked again
+				local late = {}
+				local c = setmetatable({}, late)
+				local before = { (pcall(function() return c + 1 end)), (pcall(function() return c() end)), c.field == nil, (pcall(function() return c < c end)) }
+				late.__add = function() return 'add' end late.__call = function() return 'call' end late.__index = function() return 'index' end late.__lt = function() return true end
+				return table.concat(seen, ' ') .. ' | ' .. tostring(before[1]) .. ' ' .. tostring(before[2]) .. ' ' .. tostring(before[3]) .. ' ' .. tostring(before[4]) .. ' | ' .. (c + 1) .. ' ' .. c() .. ' ' .. c.field .. ' ' .. tostring(c < c)");
+
+			Assert.AreEqual(script.DoString("return math.type ~= nil").Boolean
+				? "index newindex eq len call concat unm lt le add sub mul div mod pow idiv | false false true false | add call index true"
+				: "index newindex eq len call concat unm lt le add sub mul div mod pow | false false true false | add call index true", r.String);
+		}
 	}
 }

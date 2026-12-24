@@ -700,8 +700,11 @@ A script that needs more gets the error "not enough memory" where it allocates,
 as in Lua. `pcall` catches it, so set an instruction or time limit too: it stops
 a script that catches the error and tries again.
 
-**What counts.** Tables, strings, functions, coroutines and their stacks, and
-compiled code, by their size on 64-bit .NET. These sizes are constants, so a
+**What counts.** Tables, strings, functions, coroutines and their stacks, userdata
+(56 bytes each, not the C# object behind it) and compiled code with its text, by
+their size on 64-bit .NET. The text of a chunk that does not compile is not kept.
+The lines of a source (`SourceCode.Lines`) count from the first time a debugger or
+the host reads them. These sizes are constants, so a
 script counts almost the same on every runtime. Memory that the script no longer
 refers to does not count. When a script has allocated as
 much as its limit leaves, MoonSharp walks over everything the script can reach,

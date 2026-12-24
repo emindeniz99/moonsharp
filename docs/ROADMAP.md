@@ -444,8 +444,7 @@ what is left and what "done" means.
 ## Needs the owner
 
 What a first release needs is on a page of its own, with the steps: [release-readiness.md](release-readiness.md).
-
-
+- A public report to dotnet/runtime: NativeAOT of .NET 8 and 9 loses doubles on ARM64 Linux. The text is ready to paste: [research/2026-12-24-nativeaot-arm64-report.md](research/2026-12-24-nativeaot-arm64-report.md). Send it or not.
 - Unity account secrets for `.github/workflows/unity.yml`. Checklist:
   1. On the Unity account (a Personal licence is enough), turn on two-factor sign-in with an authenticator app, not email. Keep the setup key (the base32 text behind the QR code); that is `UNITY_TOTP_KEY`, not a six-digit code.
   2. Add repository secrets `UNITY_EMAIL`, `UNITY_PASSWORD` and `UNITY_TOTP_KEY` (Settings, Secrets and variables, Actions).

@@ -463,14 +463,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.IsFalse(run.Result.String.Contains("One or more errors"), run.Result.String);
 			});
 
-			// An error of a script that C# passes on keeps its text, with the position of the call that waited.
+			// An error of a script that C# passes on keeps its text, with the position of the call that waited; none when
+			// pcall, a C# function, made that call, as without the wait.
 			Script outer = new Script();
 			var source = new TaskCompletionSource<string>();
 			outer.Globals["get"] = DynValue.NewCallback((ctx, args) => ctx.Await(source.Task));
-			Task<DynValue> call = outer.DoStringAsync("return select(2, pcall(get))");
+			Task<DynValue> call = outer.DoStringAsync("return select(2, pcall(function() return get() end))");
 			source.SetException(new ScriptRuntimeException("from below"));
 			StringAssert.EndsWith(": from below", call.Result.String);
 			Assert.IsFalse(call.Result.String.Contains("Exception"), call.Result.String);
+
+			source = new TaskCompletionSource<string>();
+			call = outer.DoStringAsync("return select(2, pcall(get))");
+			source.SetException(new ScriptRuntimeException("from below"));
+			Assert.AreEqual("from below", call.Result.String);
 		}
 	}
 }

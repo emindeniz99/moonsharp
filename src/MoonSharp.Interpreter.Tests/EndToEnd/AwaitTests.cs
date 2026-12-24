@@ -401,6 +401,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(seen, 80000);
 		}
 
+		// The same error text as from a function that throws at once: pcall(f) has no position, f() in the script has one.
+		[Test]
+		public void Await_TheErrorOfATaskHasThePositionOfAnErrorWithoutAWait()
+		{
+			string[] calls = { "pcall(f)", "pcall(function() f() end)", "pcall(function() return f() end)", "pcall(pcall, f)", "xpcall(f, function(m) return m end)",
+				"coroutine.resume(coroutine.create(f))", "pcall(coroutine.wrap(f))", "pcall(tostring, setmetatable({}, { __tostring = f }))",
+				"pcall(function() return setmetatable({}, { __index = f }).x end)", "pcall(ipairs, setmetatable({}, { __ipairs = f }))" };
+
+			foreach (bool luaPositions in new[] { false, true })
+			{
+				foreach (string call in calls)
+				{
+					string[] results = new string[2];
+
+					for (int wait = 0; wait < 2; wait++)
+					{
+						Script s = new Script(CoreModules.Preset_Complete);
+						s.Options.UseLuaErrorLocations = luaPositions;
+						TaskCompletionSource<DynValue> work = new TaskCompletionSource<DynValue>();
+						s.Globals["f"] = DynValue.NewCallback((c, a) =>
+						{
+							if (wait == 0)
+								throw new ScriptRuntimeException("broken");
+
+							return c.Await(work.Task);
+						});
+						Task<DynValue> run = s.DoStringAsync("local t = { " + call + " } for i = 1, #t do t[i] = tostring(t[i]) end return table.concat(t, ' ')");
+
+						if (wait == 1)
+							work.SetException(new ScriptRuntimeException("broken"));
+
+						results[wait] = run.Result.String;
+					}
+
+					Assert.AreEqual(results[0], results[1], call);
+				}
+			}
+		}
+
 		// The function that waits is itself what string.gsub or table.sort calls.
 		[Test]
 		public void Await_AFunctionThatWaitsAsACallbackOfTheLibrary()

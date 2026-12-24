@@ -6,9 +6,11 @@
         <Authors>MoonSharp</Authors>
         <Description>An interpreter for the Lua language</Description>
         <Copyright>Copyright © 2014-2015, Marco Mastropaolo</Copyright>
-        <PackageProjectUrl>https://www.moonsharp.org</PackageProjectUrl>
+        <PackageProjectUrl>https://github.com/emindeniz99/moonsharp</PackageProjectUrl>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageReleaseNotes>https://github.com/emindeniz99/moonsharp/blob/master/CHANGELOG.md</PackageReleaseNotes>
         <PackageLicenseFile>LICENSE</PackageLicenseFile>
-        <RepositoryUrl>https://github.com/moonsharp-devs/moonsharp/</RepositoryUrl>
+        <RepositoryUrl>https://github.com/emindeniz99/moonsharp</RepositoryUrl>
         <PackageId>MoonSharp</PackageId>
         <Title>MoonSharp.Interpreter</Title>
         <SignAssembly>true</SignAssembly>
@@ -24,6 +26,8 @@
 
     <ItemGroup>
         <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
+        <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" />
+        <None Include="nuget-readme.md" Pack="true" PackagePath="README.md" />
         <PackageReference Include="MinVer" Version="7.0.0" PrivateAssets="All" />
     </ItemGroup>
 

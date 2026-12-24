@@ -12,6 +12,9 @@ on:
     paths-ignore:
       - "docs/**"
       - "**/*.md"
+  # For the commit of a release, which changes only CHANGELOG.md: upm-release.yml takes the artifacts of this
+  # workflow for the tagged commit (docs/release-readiness.md).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -340,6 +343,10 @@ jobs:
 
       - name: Run DevTools PerformanceComparison (MoonSharp vs NLua)
         run: dotnet run --project src/DevTools/PerformanceComparison/PerformanceComparison.csproj -c Release
+
+      # The .NET runners reference an interpreter that has more than the Unity package.
+      - name: Compile the test sources as Unity does
+        run: dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly
 
       - name: Build DevTools VsCodeDebugger_Testbed
         run: dotnet build src/DevTools/VsCodeDebugger_Testbed/VsCodeDebugger_Testbed.csproj -c Release -v minimal

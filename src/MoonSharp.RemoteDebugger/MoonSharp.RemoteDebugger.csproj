@@ -43,6 +43,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <EmbeddedResource Include="Resources\*.*" />
       <ProjectReference Include="..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
     </ItemGroup>
 

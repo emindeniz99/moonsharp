@@ -52,7 +52,7 @@ namespace MoonSharp.VsCodeDebugger
 					throw new ArgumentException("Script already attached to this debug server.");
 				}
 
-				var debugger = new AsyncDebugger(script, sourceFinder ?? (s => s.Name), name);
+				var debugger = new AsyncDebugger(script, sourceFinder ?? FindSource, name);
 				if (m_Session != null)
 				{
 					m_Session.AddDebugger(debugger);
@@ -62,6 +62,12 @@ namespace MoonSharp.VsCodeDebugger
 					m_PendingDebuggerList.Add(debugger);
 				}
 			}
+		}
+
+		// Lua's name for a chunk that comes from a file is '@' and the file.
+		static string FindSource(SourceCode source)
+		{
+			return source.Name.StartsWith("@", StringComparison.Ordinal) ? source.Name.Substring(1) : source.Name;
 		}
 
 		/// <summary>
@@ -258,8 +264,9 @@ namespace MoonSharp.VsCodeDebugger
 					throw new InvalidOperationException("Cannot start; server has already been started.");
 				}
 
-				m_Listener = new TcpListener(IPAddress.Loopback, m_Port);
-				m_Listener.Start();
+				var listener = new TcpListener(IPAddress.Loopback, m_Port);
+				listener.Start(); // raises an error when the port is taken
+				m_Listener = listener;
 				int port = ((IPEndPoint)m_Listener.LocalEndpoint).Port;
 				m_Session = new ScriptDebugSession();
 

@@ -2737,6 +2737,50 @@ is a path.
 
 **Affected:** scripts that set `package.path = nil`.
 
+## A dynamic expression is a whole expression
+
+**Before:** `dynamic.eval`, `dynamic.prepare`, `Script.CreateDynamicExpression` and the watches, conditions and new
+values of the debugger stopped reading at the end of the first expression. `dynamic.eval("a = 5")` gave `a`, and a
+breakpoint with the condition `a = 5` stopped whenever `a` was not nil or false.
+
+**After:** text after the expression is a syntax error, "<eof> expected near '='".
+
+**Affected:** code that evaluates text such as `"a; b"` or `"a, b"` and wants only `a`.
+
+## Debugger: files, large values and the older debugger
+
+This changes nothing for a script without a debugger.
+
+- **A file with a lambda** (`|x| x + 1`) can have breakpoints. The client got an error, and when it had set them
+  before the file was loaded, the host's call that loaded it raised a `NullReferenceException`.
+- **A chunk from a dump** can have breakpoints too: it has the line numbers of its source.
+- **A chunk named `@file`**, the way Lua names one, is the file without the `@`.
+- **A pause** stops at the start of a statement. It could stop in the middle of one, where the statement had read its
+  variables: a value that the user changed there was lost.
+- **Large values are cut** in `MoonSharp.VsCodeDebugger`: a client gets the first 10,000 characters of a value, 1,000
+  when it is a field of an opened table, and the first 10,000 fields. Before, a string of 20 MB went to the client at
+  every stop. `#t` and `t[15000]` in a watch still see all of it.
+- **`stackTrace`** gives all frames for a large `levels`. It gave none when `startFrame` was not 0.
+- **Messages leave out** the fields that have no value. They were `null`, which the protocol does not allow.
+- **A connection that is not the debug protocol** ends after 4,096 bytes without a header. The server kept reading, and
+  the time for it grew with the square of the size.
+
+In `MoonSharp.RemoteDebugger`:
+
+- A message that is no valid command ends its connection. Before, it ended the application, and a web page could send
+  one.
+- `Dispose` detaches the scripts, lets a stopped one go on and closes the connections. A script that was stopped
+  waited forever.
+- Each attached script listens at a port of its own: `RpcPortBase`, then the next one. The second `Attach` raised a
+  `SocketException`.
+- `Dispose` works without `HttpPort`. It raised a `NullReferenceException`.
+- `new RemoteDebuggerService()` works. Its web pages were not in the DLL, which raised a `NullReferenceException`. The DLL
+  grows by 1.5 MB. The debugging page needs Flash, which no current browser has.
+- A character that XML does not have, such as `"\0"`, is shown as `?`. It raised an error in the script's call.
+- A client that reads nothing for 10 seconds is dropped. The script waited for it.
+
+**Affected:** clients of the remote debugger that expect several scripts at one port; there was only ever the first.
+
 ## A property override with one accessor keeps the other
 
 **Before:** `override int Size { get { ... } }` of a property with a getter and a setter could not be written by a

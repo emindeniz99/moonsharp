@@ -13,8 +13,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Before you move from MoonSharp 2.0 or 3.0 beta
 
-Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. Check these ten first;
-[docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
+Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. One line comes before
+everything else: a new `Script` runs **Lua 5.5**, so set `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` once
+to keep scripts as they ran, or read [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) and move them. Then check these
+ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
 
 1. **Remove the other MoonSharp** from the project (the Asset Store's, a DLL, a package). Two assemblies of one name do not
    load together.
@@ -46,9 +48,26 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   a script error there, which `pcall` catches. A callback writes `return context.Await(task)`. The host runs such a script
   with `DoStringAsync` or `CallAsync`, now with a `CancellationToken`, or resumes a coroutine itself (`Coroutine.Awaited`,
   `Coroutine.Abandon`). No garbage for a task that is done already, 80 bytes for a wait. Not run in Unity yet.
+- Lua 5.5, and it is what a new `Script` runs; Lua 5.2 is a choice per script (`new Script(modules, LuaVersion.Lua52)`)
+  or for all of them (`Script.DefaultOptions.LanguageVersion`). [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) says
+  what an old script and a C# host see. In it: 64-bit integers as a number subtype (`DynValue.IsInteger`, `Integer`,
+  `NewInteger`), the operators `//`, `&`, `|`, `~`, `<<`, `>>`, the integer `for` loop, table keys and the
+  library of Lua 5.5 (`utf8`, `string.pack`, `table.move`, `warn` with `ScriptOptions.WarningHandler`, integers
+  in every result that is a count or a position), `<const>`, `<close>` with `__close` and `coroutine.close`,
+  read-only loop variables, `global` declarations and named varargs (`function f(...t)`), checked against Lua 5.5.1
+  and its official test suite (the list per file is in `src/DevTools/Research/Lua55/official-suite.md`). The
+  hosts and the command line tools take the version (`"lua": "5.5"` for a context, `moonsharp --lua 5.5`,
+  `moonsharp-host run --lua 5.5`), a compiled chunk names the version it was compiled for and the other
+  version refuses it. A Lua 5.2 script behaves as before; the hosting contract creates Lua 5.5 contexts too unless asked for 5.2
+  ([docs/research/2026-12-24-lua-5.5.md](docs/research/2026-12-24-lua-5.5.md)).
+- Integers between C# and Lua 5.5 scripts: `sbyte` to `long` arrive as integers and come back exactly, a number that the C# type does not
+  hold is a script error that names the parameter, and `DynValue.NewNumber(int)` and `NewNumber(long)` make integers, which a Lua 5.2 script
+  gets as the number it always had. `ScriptExecutionContext.Return(long)` and `CallbackArguments.TryGetInteger`.
 - Typed Lua in Unity: **MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use for lua-language-server, for completion
   and a check of all scripts ([docs/luacats.md](docs/luacats.md#in-unity)). Global functions made from delegates have their types now, and
   `string?` of C# is `string?` in Lua.
+- The tools follow the version of the script: LuaCATS definitions with `integer` and the library of Lua 5.5, `5` and `5.0` apart in the
+  debuggers, watches and conditions with `//` and the bitwise operators, and a shell that names its version and prints as `print` does.
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
   an interpreter build and an AOT build, a Java client with a worker process and
@@ -140,6 +159,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   instead of giving it the task object ([docs/MIGRATING.md](docs/MIGRATING.md#a-script-waits-for-a-c-method-that-returns-a-task)).
 - The hosting worker, the command lines and the CoreCLR component for Java need the .NET 10 runtime instead of .NET 8, which gets
   no security fixes any more. The library itself is unchanged.
+- An overload that takes all the arguments of a call comes before one that drops some, in both versions of Lua: `F(string)` beside
+  `F(params object[])` with `("a", "b")` lost the `"b"`.
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of
@@ -281,6 +302,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
   2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
   number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
+- The message of `assert` has to be a string or a number in Lua 5.2 mode, as in Lua 5.2.4 (a table became the text
+  "table: 0000A1"), `select('#x')` counts as `select('#')` does, and `io.type()` without an argument is an error
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - Event handlers of scripts (`obj.Event.add(f)`) leave nothing behind when their object is gone. On Mono and IL2CPP a table grew with
   every such object, and every collection read all of it: after three million objects a small collection on Mono took 9 ms instead of 0.3
   ([docs/research/2026-12-24-soak.md](docs/research/2026-12-24-soak.md)).

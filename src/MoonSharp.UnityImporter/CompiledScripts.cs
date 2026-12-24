@@ -93,7 +93,7 @@ namespace MoonSharp.UnityImporter
 				// The options that change how a script is compiled, as the game sets them.
 				ScriptOptions options = Script.DefaultOptions;
 				bool lines = !File.ReadAllText(SettingsFile).Replace(" ", "").Contains("lineNumbers=false");
-				string how = lines + "," + options.UseLuaErrorLocations + "," + (int)options.LuauFeatures;
+				string how = lines + "," + options.UseLuaErrorLocations + "," + (int)options.LuauFeatures + "," + (int)options.LanguageVersion;
 				Check(how);
 
 				// The hash has all that the bytecode depends on but the script: the options and the compiler.
@@ -159,7 +159,7 @@ namespace MoonSharp.UnityImporter
 		static string Compile(string source, string file, string how)
 		{
 			string[] options = how.Split(',');
-			var script = new Script(CoreModules.None);
+			var script = new Script(CoreModules.None, (LuaVersion)int.Parse(options[3]));
 			script.Options.LuauFeatures = (LuauFeatures)int.Parse(options[2]);
 			script.Options.UseLuaErrorLocations = bool.Parse(options[1]);
 

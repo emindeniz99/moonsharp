@@ -27,6 +27,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public DebuggerAction GetAction(int ip, SourceRef sourceref) { return new DebuggerAction() { Action = DebuggerAction.ActionType.Run }; }
 		}
 
+		[Test]
+		public void FusedGuard_TheClosingValueOfPairsUnderADebugger()
+		{
+			// pairs has four results in Lua 5.5. With a debugger they are a list, not values on the stack of the VM, where
+			// the loop then found something else as its closing value.
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.AttachDebugger(new IdleDebugger());
+			Assert.AreEqual("1 7 closed 2", s.DoString(@"
+				local a, b, c, d, e = 1, 'x', 3, 4, 5
+				local out, t = {}, { 7 }
+				for k, v in pairs(t) do out[#out + 1] = k .. ' ' .. v end
+				local function mine() return next, t, nil, setmetatable({}, { __close = function() out[#out + 1] = 'closed' end }) end
+				for k in mine() do end
+				out[#out + 1] = select('#', pairs(t)) - 2
+				return table.concat(out, ' ')").String);
+		}
+
 		static Script NewScript(bool fused, long memoryLimit)
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
@@ -98,6 +115,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s.Call(s.LoadString(Writes), freeze);
 		}
 
+		[EveryLuaVersion]
 		[Test]
 		public void ReadOnly_FusedWritesAreRefusedAsUnfusedOnes()
 		{

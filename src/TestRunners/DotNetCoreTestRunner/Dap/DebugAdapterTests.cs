@@ -186,6 +186,7 @@ end
 			client.Ended(run);
 		}
 
+		[MoonSharp.Interpreter.Tests.Lua52]
 		[Test]
 		public void Dap_BreakpointsInAFileWithALambda()
 		{
@@ -758,6 +759,103 @@ end");
 			StringAssert.Contains("(metatable)=", fields);
 			StringAssert.Contains("[true]=1", fields);
 			StringAssert.Contains("[1.5]=\"x\"", fields);
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		// Of a Lua 5.5 script, which DebuggedHost makes.
+		[Test]
+		public void Dap_IntegersAndFloatsAreShownApart()
+		{
+			using var host = new DebuggedHost(LuaVersion.Lua55, @"function f(n, ...)
+	local whole, half, big = 5, 5.0, math.maxinteger
+	local limit <const> = n + 1
+	local t = { 1, 2.0, [3.5] = 1.0 }
+	return whole
+end");
+			using var client = host.Attach(5);
+			Task<DynValue> run = host.Call("f", 1, 2.0, 3);
+			client.Stopped(run, "breakpoint");
+			int scope = client.Scopes(client.FrameId(0))["Local"];
+			JsonArray locals = client.Children(scope);
+			JsonNode Local(string name) => locals.Single(v => (string)v["name"] == name);
+			string Shown(JsonNode v) => v["value"] + " " + v["type"];
+
+			Assert.AreEqual("5 integer", Shown(Local("whole")));
+			Assert.AreEqual("5.0 float", Shown(Local("half")));
+			Assert.AreEqual("9223372036854775807 integer", Shown(Local("big")));
+			Assert.AreEqual("2 integer", Shown(Local("limit")));
+			Assert.AreEqual("2.0\t3", (string)Local("...")["value"]);
+			Assert.AreEqual("[1]=1 [2]=2.0 [3.5]=1.0",
+				string.Join(" ", client.Show((int)Local("t")["variablesReference"]).Split(' ').OrderBy(f => f, StringComparer.Ordinal)));
+
+			// A watch computes as the script does.
+			foreach (var (expression, value) in new[]
+			{
+				("whole // 2", "2"), ("half // 2", "2.0"), ("whole / 5", "1.0"), ("whole & 3 | 8", "9"), ("~whole", "-6"), ("whole ~ 1", "4"),
+				("1 << 40", "1099511627776"), ("big + 1", "-9223372036854775808"), ("-whole", "-5"), ("'a' .. half", "\"a5.0\""), ("big < big + 0.0", "true"),
+			})
+				Assert.AreEqual(value, client.Evaluate(expression), expression);
+
+			JsonNode failed = client.Ask("evaluate", Obj(("expression", "2.5 | 0"), ("frameId", client.FrameId(0))));
+			StringAssert.Contains("number has no integer representation", (string)failed["message"]);
+
+			// What the client writes keeps its subtype.
+			JsonNode set = client.Request("setVariable", Obj(("variablesReference", scope), ("name", "whole"), ("value", "6.0")));
+			Assert.AreEqual("6.0 float", Shown(set));
+			client.Go("continue");
+			client.Ended(run);
+			Assert.IsFalse(run.Result.IsInteger);
+		}
+
+		[Test]
+		public void Dap_ConditionsAndLogPointsUseTheOperatorsOfLua55()
+		{
+			using var host = new DebuggedHost(LuaVersion.Lua55, @"function f(n)
+	for i = 1, n do
+		seen = i
+	end
+	return n / 2
+end");
+			using var client = host.Attach(new JsonObject(), c => DebuggedHost.SetBreakpoints(c, DebuggedHost.File,
+				Obj(("line", 3), ("condition", "i // 2 == 1 and i & 1 == 1")), Obj(("line", 5), ("logMessage", "half {n / 2}, whole {n // 2}"))));
+			Task<DynValue> run = host.Call("f", 6);
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("3", client.Evaluate("i"));
+			client.TakeOutput();
+			client.Go("continue");
+			client.Ended(run);
+			StringAssert.Contains("half 3.0, whole 3", client.TakeOutput());
+		}
+
+		[Test]
+		public void Dap_ToBeClosedVariablesAndTheirHandlers()
+		{
+			using var host = new DebuggedHost(LuaVersion.Lua55, @"function f()
+	local file <close> = setmetatable({ name = 'f' }, { __close = function(v, e)
+		local closing = v.name
+		log = closing
+	end })
+	do
+		local inner <close> = file
+		log = 'inner'
+	end
+	return 1
+end");
+			using var client = host.Attach(4, 8);
+			Task<DynValue> run = host.Call("f");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("file inner", string.Join(" ", client.Children(client.Scopes(client.FrameId(0))["Local"]).Select(v => (string)v["name"])));
+
+			// At the end of the block and at the return: below the handler is the line that closes.
+			foreach (int line in new[] { 9, 10 })
+			{
+				client.Go("continue");
+				client.Stopped(run, "breakpoint");
+				StringAssert.EndsWith(":4 f:" + line, client.Frames());
+				StringAssert.EndsWith("e=nil closing=\"f\"", client.Locals());
+			}
+
 			client.Go("continue");
 			client.Ended(run);
 		}

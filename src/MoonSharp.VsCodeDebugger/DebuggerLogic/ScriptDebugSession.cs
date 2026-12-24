@@ -555,12 +555,12 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 			{
 				if (reference.Kind == ReferenceKind.Value)
 				{
-					VariableInspector.InspectVariable(reference.Value, variables, v => CreateValueReference(reference, v));
+					VariableInspector.InspectVariable(reference.Value, reference.Debugger.Script, variables, v => CreateValueReference(reference, v));
 					return;
 				}
 
 				foreach (WatchItem item in GetVariablesInScope(reference))
-					variables.Add(new Variable(item.Name, VariableInspector.Format(item.Value), item.Value.Type.ToLuaDebuggerString(), CreateValueReference(reference, item.Value)));
+					variables.Add(new Variable(item.Name, VariableInspector.Format(item.Value, reference.Debugger.Script), VariableInspector.TypeOf(item.Value, reference.Debugger.Script), CreateValueReference(reference, item.Value)));
 			});
 
 			SendResponse(response, new VariablesResponseBody(variables));
@@ -591,7 +591,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 
 				if (reference.Kind == ReferenceKind.Value)
 				{
-					VariableInspector.SetField(reference.Value, name, value);
+					VariableInspector.SetField(reference.Value, debugger.Script, name, value);
 				}
 				else
 				{
@@ -606,7 +606,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				valueReference = CreateValueReference(reference, value);
 			});
 
-			SendResponse(response, new SetVariableResponseBody(VariableInspector.Format(value), value.Type.ToLuaDebuggerString(), valueReference));
+			SendResponse(response, new SetVariableResponseBody(VariableInspector.Format(value, debugger.Script), VariableInspector.TypeOf(value, debugger.Script), valueReference));
 		}
 
 		public override void Evaluate(Response response, Table args)
@@ -632,9 +632,9 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				valueReference = CreateValueReference(frame, value);
 			});
 
-			SendResponse(response, new EvaluateResponseBody(VariableInspector.Format(value), valueReference)
+			SendResponse(response, new EvaluateResponseBody(VariableInspector.Format(value, frame.Debugger.Script), valueReference)
 			{
-				type = value.Type.ToLuaDebuggerString()
+				type = VariableInspector.TypeOf(value, frame.Debugger.Script)
 			});
 		}
 

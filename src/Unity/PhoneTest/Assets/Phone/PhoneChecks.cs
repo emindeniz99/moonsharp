@@ -24,7 +24,7 @@ namespace MoonSharp.PhoneTest
 	{
 		static readonly string[] Suites =
 		{
-			"logic", "numbers", "strings", "patterns", "tables", "errors", "json", "int64", "luau", "limits", "time-limit", "memory-limit", "hostile", "host", "bytecode", "no-bytecode",
+			"logic", "numbers", "strings", "patterns", "tables", "errors", "json", "int64", "luau", "limits", "time-limit", "memory-limit", "hostile", "host", "bytecode", "no-bytecode", "lua55",
 		};
 
 		public static List<PhoneCheck> All()
@@ -220,7 +220,7 @@ namespace MoonSharp.PhoneTest
 				Is("7 7", Lua(s, "(function() local o, n = " + type + ".__new(), 0 local function f(x) n = n + x end"
 					+ " o.Scored.add(f) o:Score(7) o.Scored.remove(f) o:Score(7) return n .. ' ' .. n end)()"), "event with an int of " + type);
 			Is("true 3 far true", Lua(s, "(function() local o, r = Api.__new() o.Moved.add(function(m, v, name, fast)"
-				+ " r = tostring(m == Mode.On) .. ' ' .. v.X .. ' ' .. name .. ' ' .. tostring(fast) end) o:Score(3) return r end)()"), "event with an enum and a struct");
+				+ " r = tostring(m == Mode.On) .. ' ' .. string.format('%d', v.X) .. ' ' .. name .. ' ' .. tostring(fast) end) o:Score(3) return r end)()"), "event with an enum and a struct");
 
 			// No factory: IL2CPP may have no code for this one. Then add says so.
 			string other = Lua(s, "(function() local o, n = Reflected.__new(), 0 local ok, e = pcall(function() o.Unlisted.add(function(m, x) n = x end) end)"

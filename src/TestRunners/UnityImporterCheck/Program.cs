@@ -170,7 +170,7 @@ namespace MoonSharp.UnityImporterCheck
 				Equal("no source in it", "False False", bytes.Contains("local secret") + " " + bytes.Contains("return t"));
 				Equal("no folder of the project in it", "False", bytes.Contains("Assets").ToString());
 				Equal("DoFile and require in a build", "util 1", Build(() => Game().DoFile("main.lua").String));
-				Equal("a line in an error", "main.lua:(3,1-13): attempt to index field 'a' (a nil value)", Build(Fail));
+				Equal("a line in an error", "main.lua:(3,1-13): attempt to index a nil value (field 'a')", Build(Fail));
 
 				Equal("play mode after a build has the source", main, AssetDatabase.TextOf(Scripts + "main.lua"));
 				Equal("play mode after a build", "util 1", Game().DoFile("main.lua").String);
@@ -193,7 +193,7 @@ namespace MoonSharp.UnityImporterCheck
 				File.Delete("Assets/b.lua");
 
 				Settings("lineNumbers = false");
-				Equal("without line numbers", "main.lua:(0,0): attempt to index field 'a' (a nil value)", Build(Fail));
+				Equal("without line numbers", "main.lua:(0,0): attempt to index a nil value (field 'a')", Build(Fail));
 				// Two builds in one method of a build script: no frame between them.
 				new CompiledScripts().OnPreprocessBuild(null);
 				string without = AssetDatabase.TextOf(Scripts + "main.lua");
@@ -214,6 +214,29 @@ namespace MoonSharp.UnityImporterCheck
 					return Game().DoFile("luau.lua").String;
 				}));
 				File.Delete(Scripts + "luau.lua");
+
+				// The version of Lua: that of the game, also for a process that imports, and a clear error when a script has another.
+				File.WriteAllText(Scripts + "version.lua", "return tostring(7 // 2)");
+				Equal("Lua 5.5", "3", Build(() => Game().DoFile("version.lua").String));
+				Equal("a script of Lua 5.2 in a build for 5.5", "bad binary format (the chunk was compiled for Lua 5.5 and this script runs Lua 5.2)", Build(() =>
+				{
+					var script = new Script(LuaVersion.Lua52);
+					script.Options.ScriptLoader = new UnityAssetsScriptLoader();
+					try { return script.DoFile("version.lua").String; }
+					catch (SyntaxErrorException ex) { return ex.Message; }
+				}));
+				File.WriteAllText(Scripts + "version.lua", "return tostring(10 / 2)");
+				Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
+				Equal("Lua 5.2", "5", Build(() =>
+				{
+					Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55;
+					File.AppendAllText(Scripts + "version.lua", " ");
+					AssetDatabase.Refresh();
+					var script = new Script(LuaVersion.Lua52);
+					script.Options.ScriptLoader = new UnityAssetsScriptLoader();
+					return script.DoFile("version.lua").String;
+				}));
+				File.Delete(Scripts + "version.lua");
 				File.WriteAllText(Scripts + "lines.lua", "local s = 'a' ..\n{}");
 				string location = Build(() => Error("lines.lua"));
 				Script.DefaultOptions.UseLuaErrorLocations = true;

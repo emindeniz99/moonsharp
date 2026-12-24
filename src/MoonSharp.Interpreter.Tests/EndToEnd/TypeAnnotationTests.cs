@@ -94,6 +94,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertParses("local x: Array<number> = nil");
 		}
 
+		[Lua52]
 		[Test]
 		public void Local_NestedGenericType()
 		{

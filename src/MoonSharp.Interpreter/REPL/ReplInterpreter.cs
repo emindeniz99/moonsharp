@@ -27,7 +27,8 @@ namespace MoonSharp.Interpreter.REPL
 
 		/// <summary>
 		/// Gets or sets a value indicating whether this instances handle inputs starting with a "=" as a 
-		/// non-dynamic expression to evaluate (just like the Lua interpreter does by default).
+		/// non-dynamic expression to evaluate (just like the Lua interpreter does by default). In a Lua 5.5 script the "="
+		/// can be left out, as in the Lua interpreter since 5.3: a first line that is an expression gives its values.
 		/// </summary>
 		public bool HandleClassicExprsSyntax { get; set; }
 
@@ -45,6 +46,21 @@ namespace MoonSharp.Interpreter.REPL
 		/// Gets the classic prompt (">" or ">>") given the current state of the interpreter
 		/// </summary>
 		public virtual string ClassicPrompt { get { return HasPendingCommand ? ">>" : ">"; } }
+
+		DynValue LoadExpression(string code)
+		{
+			if (!m_Script.Lua55)
+				return null;
+
+			try
+			{
+				return m_Script.LoadString("return " + code, null, "stdin");
+			}
+			catch (SyntaxErrorException)
+			{
+				return null; // a statement, or an error that the code as it was typed gives too
+			}
+		}
 
 		/// <summary>
 		/// Evaluate a REPL command.
@@ -83,7 +99,8 @@ namespace MoonSharp.Interpreter.REPL
 				}
 				else
 				{
-					var v = m_Script.LoadString(m_CurrentCommand, null, "stdin");
+					var v = isFirstLine && HandleClassicExprsSyntax ? LoadExpression(m_CurrentCommand) : null;
+					v = v ?? m_Script.LoadString(m_CurrentCommand, null, "stdin");
 					result = m_Script.Call(v);
 				}
 

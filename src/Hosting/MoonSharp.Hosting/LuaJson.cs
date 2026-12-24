@@ -25,10 +25,12 @@ namespace MoonSharp.Hosting
 
 		readonly Script m_Script;
 		readonly Table m_ArrayMeta;
+		readonly bool m_Lua55;
 
 		public LuaJson(Script script)
 		{
 			m_Script = script;
+			m_Lua55 = script.Options.LanguageVersion == LuaVersion.Lua55;
 			m_ArrayMeta = new Table(script);
 			m_ArrayMeta.Set("__jsontype", DynValue.NewString("array"));
 		}
@@ -103,7 +105,7 @@ namespace MoonSharp.Hosting
 					return inArray ? JsonNull.Create() : DynValue.Nil;
 				default:
 					if (c == '-' || (c >= '0' && c <= '9'))
-						return ParseNumber(s, ref pos);
+						return ParseNumber(s, ref pos, m_Lua55);
 
 					throw Error(s, pos, "unexpected character '" + c + "'");
 			}
@@ -194,7 +196,7 @@ namespace MoonSharp.Hosting
 			}
 		}
 
-		static DynValue ParseNumber(string s, ref int pos)
+		static DynValue ParseNumber(string s, ref int pos, bool lua55)
 		{
 			int start = pos;
 			bool integer = true;
@@ -228,6 +230,12 @@ namespace MoonSharp.Hosting
 
 			if (!valid || !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out d) || double.IsInfinity(d))
 				throw Error(s, start, "invalid number '" + text + "'");
+
+			// A Lua 5.5 context reads an integer as one, exactly; beyond 64 bits it is a number, as below.
+			long l;
+
+			if (lua55 && integer && long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out l))
+				return DynValue.NewInteger(l);
 
 			// Check the text, not the parsed double: 2^53 + 1 parses to exactly 2^53.
 			if (integer && Math.Abs(d) >= MaxExactInteger && text.TrimStart('-') != "9007199254740992")
@@ -386,7 +394,12 @@ namespace MoonSharp.Hosting
 					sb.Append(v.Boolean ? "true" : "false");
 					return;
 				case DataType.Number:
-					WriteNumber(v.Number, sb);
+					// An integer of Lua 5.5 with all its digits.
+					if (v.IsInteger)
+						sb.Append(v.Integer.ToString(CultureInfo.InvariantCulture));
+					else
+						WriteNumber(v.Number, sb);
+
 					return;
 				case DataType.String:
 					CheckSurrogates(v.String);
@@ -493,6 +506,9 @@ namespace MoonSharp.Hosting
 				CheckSurrogates(key.String);
 				return key.String;
 			}
+
+			if (key.Type == DataType.Number && key.IsInteger)
+				return key.Integer.ToString(CultureInfo.InvariantCulture);
 
 			if (key.Type == DataType.Number && IsExactInteger(key.Number))
 				return ((long)key.Number).ToString(CultureInfo.InvariantCulture);

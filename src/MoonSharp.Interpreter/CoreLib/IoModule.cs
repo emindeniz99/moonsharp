@@ -34,7 +34,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		private static DynValue __index_callback(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string name = args[1].CastToString();
+			string name = args[1].CastToStringPlain();
 
 			if (name == "stdin")
 				return GetStandardFile(executionContext.GetScript(), StandardFileType.StdIn);
@@ -203,7 +203,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (args[0].Type == DataType.String || args[0].Type == DataType.Number)
 			{
-				string fileName = args[0].CastToString();
+				string fileName = args[0].CastToStringPlain();
 				inp = OpenOrRaise(executionContext, fileName, defaultFiles == StandardFileType.StdIn ? "r" : "w");
 			}
 			else
@@ -227,10 +227,17 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue lines(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			if (args.Count == 0 || args[0].IsNil())
-				return GetDefaultFile(executionContext, StandardFileType.StdIn).CheckIsOpen().LinesIterator(args, 1, false);
+				return GetDefaultFile(executionContext, StandardFileType.StdIn).CheckIsOpen().LinesIterator(args, 1, false, executionContext.Lua55);
 
 			string filename = args.AsType(0, "lines", DataType.String, false).String;
-			return OpenOrRaise(executionContext, filename, "r").LinesIterator(args, 1, true);
+			FileUserDataBase file = OpenOrRaise(executionContext, filename, "r");
+			DynValue iterator = file.LinesIterator(args, 1, true, executionContext.Lua55);
+
+			// Since Lua 5.4 the file is the fourth value, the one a generic for closes.
+			if (executionContext.Lua55)
+				return DynValue.NewTuple(iterator, DynValue.Nil, DynValue.Nil, UserData.Create(file));
+
+			return iterator;
 		}
 
 		// What io.input, io.output and io.lines raise when a file does not open, as Lua 5.2's opencheckfile.
@@ -307,8 +314,8 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (Exception ex)
 			{
-				return DynValue.NewTuple(DynValue.Nil,
-					DynValue.NewString(IoExceptionToLuaMessage(ex, filename)), DynValue.NewNumber(IoErrorNumber(ex)));
+				return Lua55.Library55.Failure(executionContext, DynValue.NewTuple(DynValue.Nil,
+					DynValue.NewString(IoExceptionToLuaMessage(ex, filename)), DynValue.NewNumber(IoErrorNumber(ex))));
 			}
 
 		}
@@ -361,6 +368,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue type(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (args.Count == 0)
+				throw ScriptRuntimeException.BadArgumentValueExpected(0, "type");
+
 			if (args[0].Type != DataType.UserData)
 				return DynValue.Nil;
 
@@ -378,14 +388,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = GetOpenDefaultFile(executionContext, StandardFileType.StdIn);
-			return file.ReadFormats(args);
+			return Lua55.Library55.Failure(executionContext, file.ReadFormats(args, executionContext.Lua55));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue write(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = GetOpenDefaultFile(executionContext, StandardFileType.StdOut);
-			return file.WriteAll(args);
+			return Lua55.Library55.Failure(executionContext, file.WriteAll(args, executionContext.Lua55));
 		}
 
 		[MoonSharpModuleMethod]
@@ -398,7 +408,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{
-				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(IoErrorText(ex)), DynValue.NewNumber(IoErrorNumber(ex)));
+				return Lua55.Library55.Failure(executionContext, DynValue.NewTuple(DynValue.Nil, DynValue.NewString(IoErrorText(ex)), DynValue.NewNumber(IoErrorNumber(ex))));
 			}
 		}
 

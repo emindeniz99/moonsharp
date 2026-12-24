@@ -32,9 +32,11 @@ namespace MoonSharp.Interpreter
 		public const string VERSION = "3.0.0.0";
 
 		/// <summary>
-		/// The Lua version being supported
+		/// The version of Lua that a script runs when nobody chose one (<see cref="ScriptOptions.LanguageVersion"/>).
+		/// What a given script runs is in its <see cref="Options"/>, and for the script itself in
+		/// <c>_MOONSHARP.luacompat</c>.
 		/// </summary>
-		public const string LUA_VERSION = "5.2";
+		public const string LUA_VERSION = "5.5";
 
 		Processor m_MainProcessor = null;
 		ByteCode m_ByteCode;
@@ -61,6 +63,22 @@ namespace MoonSharp.Interpreter
 		internal List<Table> Unfinished;
 		// Where the VM last found "__index" in the string metatable: a hint, checked on every use.
 		internal int StringIndexEntry;
+		// Whether the script runs Lua 5.5 (ScriptOptions.LanguageVersion): numbers have the integer subtype.
+		internal readonly bool Lua55;
+
+		// The same for a number that C# gives. Without a script it stays the integer it is: a table without a script and what
+		// it holds are converted when they enter a Lua 5.2 script (Table.EnterScript).
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		internal static bool HasIntegers(Script script)
+		{
+			return script == null || script.Lua55;
+		}
+
+		// Whether a number with a fraction is refused for an integral type of C#. A value without a script follows the default.
+		internal static bool RefusesFractions(Script script)
+		{
+			return script != null ? script.Lua55 : DefaultOptions.LanguageVersion == LuaVersion.Lua55;
+		}
 
 		/// <summary>
 		/// Initializes the <see cref="Script"/> class.
@@ -92,8 +110,34 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		/// <param name="coreModules">The core modules to be pre-registered in the default global table.</param>
 		public Script(CoreModules coreModules)
+			: this(coreModules, DefaultOptions.LanguageVersion)
 		{
+		}
+
+		/// <summary>
+		/// Initializes a new instance of the <see cref="Script"/> class that runs the given version of Lua, with
+		/// the default modules.
+		/// </summary>
+		/// <param name="languageVersion">The version of the language (see <see cref="ScriptOptions.LanguageVersion"/>).</param>
+		public Script(LuaVersion languageVersion)
+			: this(CoreModules.Preset_Default, languageVersion)
+		{
+		}
+
+		/// <summary>
+		/// Initializes a new instance of the <see cref="Script"/> class that runs the given version of Lua.
+		/// </summary>
+		/// <param name="coreModules">The core modules to be pre-registered in the default global table.</param>
+		/// <param name="languageVersion">The version of the language (see <see cref="ScriptOptions.LanguageVersion"/>).</param>
+		public Script(CoreModules coreModules, LuaVersion languageVersion)
+		{
+			if (languageVersion != LuaVersion.Lua52 && languageVersion != LuaVersion.Lua55)
+				throw new ArgumentOutOfRangeException("languageVersion");
+
 			Options = new ScriptOptions(DefaultOptions);
+			Options.LanguageVersion = languageVersion;
+			Options.VersionFixed = true;
+			Lua55 = languageVersion == LuaVersion.Lua55;
 			PerformanceStats = new PerformanceStatistics();
 			Registry = new Table(this);
 
@@ -130,6 +174,10 @@ namespace MoonSharp.Interpreter
 		/// reference. Created by the first compile.
 		/// </summary>
 		internal Tree.NameTable CompiledNames;
+
+		// The exception with which the host is stopping this script, while the C# __close functions of what it
+		// leaves run: a call into the script is refused then.
+		internal Exception Stopping;
 
 		/// <summary>
 		/// Gets the default global table for this script. Unless a different table is intentionally passed (or setfenv has been used)
@@ -1519,7 +1567,7 @@ namespace MoonSharp.Interpreter
 				DynValue.FromObject(script, value);
 
 			values.ToString();
-			values.ToPrintString();
+			values.ToPrintStringPlain();
 			values.ToDebugPrintString();
 			DynValue.NewTupleNested(values, values);
 			ScriptLoaderBase.UnpackStringPaths("?");

@@ -18,7 +18,7 @@ public interface MoonSharpHost extends AutoCloseable {
      */
     void create(String context, ContextOptions options);
 
-    /** {@link #create(String, ContextOptions)} with only the int64 choice. */
+    /** {@link #create(String, ContextOptions)} with only the int64 choice, which has to be false: the context runs Lua 5.5. */
     default void create(String context, boolean int64) {
         create(context, ContextOptions.DEFAULT.withInt64(int64));
     }
@@ -36,7 +36,8 @@ public interface MoonSharpHost extends AutoCloseable {
 
     HostResult run(String context, String chunk, String source, String inputJson);
 
-    /** Compiles source without running it, as the named context does: with Luau's syntax if it was created with that. */
+    /** Compiles source without running it, as the named context does: in its version of the language, and with Luau's
+     *  syntax if it was created with that. */
     HostResult validate(String context, String chunk, String source);
 
     /** {@link #validate(String, String, String)} in the default context. */

@@ -91,7 +91,9 @@ namespace MoonSharp.Interpreter.Interop
 		private static int ArrayIndex(Array array, CallbackArguments args, int i)
 		{
 			// Without a DynValue for the usual index.
-			int index = args.TypeAt(i) == DataType.Number ? NumericConversions.TruncateToInt32(args.NumberAt(i)) : args.AsInt(i, "userdata_array_indexer");
+			long integer = 0;
+			int index = args.Lua55 && args.TryGetIntegral(i, int.MinValue, int.MaxValue, "index", out integer) ? (int)integer
+				: args.TypeAt(i) == DataType.Number ? NumericConversions.TruncateToInt32(args.NumberAt(i)) : args.AsInt(i, "userdata_array_indexer");
 
 			if (index < array.GetLowerBound(i) || index > array.GetUpperBound(i))
 				throw new ScriptRuntimeException("array index out of range ({0})", index);
@@ -106,7 +108,7 @@ namespace MoonSharp.Interpreter.Interop
 			bool oneIndex = HasOneIndex(array, last);
 			int index = oneIndex ? ArrayIndex(array, args, 0) : 0;
 			int[] indices = oneIndex ? null : BuildArrayIndices(array, args, last);
-			object value = ScriptToClrConversions.ArgumentToObject(args, last, array.GetType().GetElementType(), null, false);
+			object value = ScriptToClrConversions.ArgumentToObject(args, last, array.GetType().GetElementType(), "value", null, false);
 
 			if (oneIndex)
 				array.SetValue(value, index);

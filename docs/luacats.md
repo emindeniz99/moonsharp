@@ -88,10 +88,20 @@ last play session registered are in the definitions too.
 A build machine does the same with
 `-batchmode -quit -executeMethod MoonSharp.LuaCats.UnityMenu.Generate`.
 
-The `.luarc.json` sets `runtime.version` to `Lua 5.2`, lists the definitions
-folder as a library and turns off the LuaLS standard libraries the script
-does not have. Merge it into an existing `.luarc.json` if the workspace has
-one.
+The `.luarc.json` sets `runtime.version` to the version of the script (`Lua 5.5`
+or `Lua 5.2`), so LuaLS accepts and offers what that version has; it lists the
+definitions folder as a library and turns off the LuaLS standard libraries the
+script does not have. For Lua 5.5 it also sets `type.castNumberToInteger` to
+`false`: a C# `int` refuses `2.5` there, so LuaLS then reports a number that can
+have a fraction, such as a `double` field, where an integer is expected. For a
+whole division write `a // b` of two integers, or `math.floor(a / b)`, which gives
+an integer for floats too. To turn the reports off, delete the line
+`"type.castNumberToInteger": false`. Merge the file into an existing `.luarc.json`
+if the workspace has one.
+
+LuaLS 3.19.1, the version that the tests pin, knows Lua 5.5: `//` and the bitwise
+operators, `<const>`, `<close>`, named varargs (`...t`), and `global`. After such a
+declaration it reports every global that the file does not declare, as Lua 5.5 does.
 
 ## Example
 
@@ -101,8 +111,8 @@ From the sample host in `src/Tools/MoonSharp.LuaCats.Tests` (abridged):
 ---@class Sample.Player : Sample.Entity, Sample.IDamageable
 ---@field Damaged { add: fun(handler: fun(sender: any, e: Sample.DamageEventArgs)), remove: fun(handler: fun(sender: any, e: Sample.DamageEventArgs)) }
 ---@field Health number
----@field Id int64 read-only
----@field MaxLevel number static, read-only
+---@field Id integer read-only
+---@field MaxLevel integer static, read-only
 ---@field Shield number?
 ---@field Tags string[] read-only
 ---@field Team Sample.Team
@@ -184,13 +194,14 @@ and properties use what it gives back.
 |---|---|---|
 | `bool` | `boolean` | `boolean` |
 | `string`, `char`, `StringBuilder` | `string` | `string` |
-| `int`, `double` and the other numbers | `number` | `number` |
-| `long`, `ulong` | `number\|int64\|uint64` when int64 values can exist (the `int64` module or `ExactInt64Interop`), else `number` | `int64`/`uint64` with `ExactInt64Interop`, else `number` |
+| `int`, `long`, `byte` and the other whole types | `integer`; in Lua 5.2 `number` | the same; `ulong` is `number`, because a value above `long.MaxValue` is a float |
+| `float`, `double`, `decimal` | `number` | `number` |
+| `long`, `ulong` in a Lua 5.2 script that has int64 values (the `int64` module or `ExactInt64Interop`) | `number\|int64\|uint64` | `int64`/`uint64` with `ExactInt64Interop` |
 | `T?` (`Nullable<T>`) | `T?` | `T?` |
 | `string?`, `Player?` (`#nullable enable`) | `T?` | `T?` |
 | registered class, struct or interface | its class | its class |
-| registered enum | `Enum\|number` | `Enum` |
-| unregistered enum | `number` | `number` |
+| registered enum | `Enum\|integer`; in Lua 5.2 `Enum\|number` | `Enum` |
+| unregistered enum | `integer`; in Lua 5.2 `number` | the same |
 | `List<T>`, `IList<T>`, `IEnumerable<T>`, `T[]` | `T[]` (the table is converted) | `T[]` (a copy) unless the type is registered |
 | `Dictionary<K,V>`, `IDictionary<K,V>` | `table<K, V>` | `table<K, V>` unless registered |
 | other `IEnumerable` | | `fun(): T`, an iterator for `for ... in` |
@@ -255,14 +266,15 @@ from `OS_Time` and `OS_System`. A soft-sandboxed script has `pcall` but not
 `load`, and `os.time` but not `os.execute`. So the generator declares the
 global functions, `os` and `package` function by function for what the
 script has, and turns LuaLS's own versions off. `string`, `table`, `math`,
-`coroutine`, `bit32`, `io` and `debug` come from LuaLS when present and are
-turned off when absent. MoonSharp's additions are declared when present:
+`coroutine`, `io`, `debug`, and `bit32` (Lua 5.2) or `utf8` (Lua 5.5) come from
+LuaLS when present and are turned off when absent. MoonSharp's additions are declared when present:
 `string.contains`, `startsWith`, `endsWith` and `unicode`, `pack`, `unpack`,
 `loadsafe`, `loadfilesafe`, `_MOONSHARP`, `json`, `dynamic`, and `int64` and
 `uint64` with their operators ([int64.md](int64.md)).
 
-The Lua version is set once, by `runtime.version` in the `.luarc.json`. The
-definitions do not repeat it with `---@version`, which LuaLS uses for
+The Lua version is set once, by `runtime.version` in the `.luarc.json`, from the
+version of the script you pass. A game with scripts of both versions generates
+two folders, each with its `.luarc.json`. The definitions do not repeat it with `---@version`, which LuaLS uses for
 libraries shared by several Lua versions.
 
 ## Tests
@@ -273,8 +285,9 @@ covers every mapping above and registers an explicit type list
 
 1. the definitions equal the committed ones in `expected/` (`--update`
    rewrites them for review);
-2. a second run gives the same files;
-3. the warnings are exactly the two the sample makes on purpose;
+2. a second run gives the same files, also after scripts have run;
+3. the warnings are exactly the one the sample makes on purpose, and with all
+   modules the functions LuaLS offers in vain are the five named above;
 4. `scripts/good.lua`, which uses only declared API, runs on the sample
    script;
 5. with `--luals`, LuaLS finds nothing in the definitions or in `good.lua`,
@@ -285,6 +298,11 @@ covers every mapping above and registers an explicit type list
 `src/TestRunners/UnitySamplesCheck -- --luals FILE` checks the samples of the Unity package with LuaLS, and
 `src/TestRunners/UnityImporterCheck` runs the menu item against a stub of Unity. It compiles against the DLLs of Unity 6.0; no
 Unity editor has run it yet.
+
+It does so for the host with Lua 5.5 and once more with Lua 5.2 (definitions in
+`expected-5.2/`), each with a `good-` and a `bad-` script of its own: integers,
+`//`, `utf8`, `<close>` and `global` against `int64`, `bit32` and `unpack`, and a
+fraction for a C# `int`.
 
 ```sh
 dotnet build -c Release src/Tools/MoonSharp.LuaCats.Tests

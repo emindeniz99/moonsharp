@@ -36,6 +36,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s.Call(fn, dargs);
 		}
 
+		[Lua52]
 		[Test]
 		public void ObjectArguments_ArriveAsTheGeneralPathPassesThem()
 		{

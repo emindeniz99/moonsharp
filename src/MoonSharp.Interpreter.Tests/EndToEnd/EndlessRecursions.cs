@@ -30,7 +30,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "print", "return print(setmetatable({}, { __tostring = print }))" },
 			{ "error object", "error(setmetatable({}, { __tostring = tostring }))" },
 			{ "pairs", "return pairs(setmetatable({}, { __pairs = pairs }))" },
-			{ "ipairs", "return ipairs(setmetatable({}, { __ipairs = ipairs }))" },
+			{ "5.2: ipairs", "return ipairs(setmetatable({}, { __ipairs = ipairs }))" },
 			{ "unpack __len", "return table.unpack(setmetatable({}, { __len = function(t) return table.unpack(t) end }))" },
 			{ "concat __len", "return table.concat(setmetatable({}, { __len = function(t) return table.concat(t) end }))" },
 			{ "sort __len", "return table.sort(setmetatable({}, { __len = function(t) return table.sort(t) end }))" },
@@ -65,7 +65,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{ "host exception, gsub", "local function f(s) if not pcall(string.gsub, s, '.', f) then boom() end end f('a')" },
 			{ "interrupt", "local function f(s) if not pcall(string.gsub, s, '.', f) then while true do end end end f('a')" },
 			{ "syntax error", "local function f(s) if not pcall(string.gsub, s, '.', f) then syntax() end end f('a')" },
+			{ "5.5: close", "local function f() local c <close> = setmetatable({}, { __close = f }) end return f()" },
+			{ "5.5: close after an error", "local function f() local c <close> = setmetatable({}, { __close = function() f() end }) error('x') end return f()" },
+			{ "5.5: close of a loop", "local function f() for _ in next, { 1 }, nil, setmetatable({}, { __close = f }) do break end end return f()" },
+			{ "5.5: close of a coroutine", "local function f() local co = coroutine.create(function() local c <close> = setmetatable({}, { __close = f }) coroutine.yield() end) coroutine.resume(co) local ok, e = coroutine.close(co) error(e, 0) end return f()" },
+			// Every level has a close handler that would never end; the host's stop must be the last thing that happens.
+			{ "5.5: interrupt with closes", "local function f(s) local c <close> = setmetatable({}, { __close = function() while true do end end }) if not pcall(string.gsub, s, '.', f) then while true do end end end f('a')" },
 		};
+
+		// A name that starts with a version is a case for scripts of that version only: __ipairs is Lua 5.2's, <close> Lua 5.5's.
+		public static bool IsFor(string name, Script script)
+		{
+			return name[1] != '.' || name.StartsWith(script.Options.LanguageVersion == LuaVersion.Lua55 ? "5.5" : "5.2");
+		}
 
 		public class Node
 		{
@@ -129,8 +141,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							foreach (KeyValuePair<string, string> chunk in Chunks)
 							{
 								string name = chunk.Key + (luaErrorLocations ? ", Lua's error locations, " : ", ") + mode;
-								starting(name);
 								Script s = NewScript(mode, luaErrorLocations);
+
+								if (!IsFor(name, s))
+									continue;
+
+								starting(name);
 
 								try
 								{

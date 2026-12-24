@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using MoonSharp.Hosting;
 using MoonSharp.Hosting.Cli;
+using MoonSharp.Interpreter;
 
 namespace MoonSharp.HostCheck
 {
@@ -16,6 +17,7 @@ namespace MoonSharp.HostCheck
 		static int Main()
 		{
 			CallsInsideACall();
+			Int64NeedsLua52();
 			OutputIsGivenBack();
 			NegativeLimits();
 			RepeatedFields();
@@ -34,6 +36,19 @@ namespace MoonSharp.HostCheck
 
 			s_Failures++;
 			Console.WriteLine("FAILED: " + what + (got != null ? "\n  got " + got : ""));
+		}
+
+		// Lua 5.5 has no int64 module. A context without what its host asked for fails in the first script that uses it.
+		static void Int64NeedsLua52()
+		{
+			string error = "none";
+
+			try { ScriptHost.Create(true); }
+			catch (ArgumentException ex) { error = ex.Message; }
+
+			Check("a Lua 5.5 context refuses int64", error.StartsWith("int64 is for lua: '5.2'"), error);
+			string r = ScriptHost.Create(true, false, LuaVersion.Lua52).Run("c", "return tostring(int64.max)", null);
+			Check("a Lua 5.2 context has it", r.Contains("9223372036854775807"), r);
 		}
 
 		// A function of the host that a script calls can call the host again. That call must not take the
@@ -176,7 +191,7 @@ namespace MoonSharp.HostCheck
 			Check("and leave nothing", host.Script.MeasureMemory() == before, (host.Script.MeasureMemory() - before) + " bytes more");
 
 			var dump = new MemoryStream();
-			var other = new MoonSharp.Interpreter.Script();
+			var other = new MoonSharp.Interpreter.Script(MoonSharp.Interpreter.CoreModules.Preset_Default, host.Script.Options.LanguageVersion);
 			other.Dump(other.LoadString(source.ToString()), dump);
 			string text = MoonSharp.Interpreter.CoreLib.StringModule.BASE64_DUMP_HEADER + Convert.ToBase64String(dump.ToArray());
 			failed = 0;

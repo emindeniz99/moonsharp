@@ -452,13 +452,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					f:write('x') f:seek('end', 5) f:write('y') f:close()
 					out[#out + 1] = at .. get()
 				end
+				put('0123')
+				local f = io.open(dir .. 'f', 'a+') -- C on Linux starts to read at the beginning
+				local start, first = f:seek(), f:read(2)
+				f:write('x') f:close()
+				out[#out + 1] = start .. first .. get()
 				put('')
 				local f, g = io.open(dir .. 'f', 'a'), io.open(dir .. 'f', 'a')
 				f:write('one ') f:flush() g:write('two ') g:flush() f:write('three') f:close() g:close()
 				out[#out + 1] = get()
 				return table.concat(out, ' ')");
 
-			Assert.AreEqual("10123xy 10123xy 10123xy one two three", r.String);
+			Assert.AreEqual("10123xy 10123xy 10123xy 0010123x one two three", r.String);
 		}
 
 		// A write after a read went to the end of what the reader had read ahead, mostly the end of the file, and a

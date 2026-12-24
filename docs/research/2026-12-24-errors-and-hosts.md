@@ -118,7 +118,6 @@ drops text that was written there, MoonSharp keeps it.
 
 ## Seen, not changed
 
-- `io.open(name, "a+")` starts at the end of the file. On Linux C starts reading at the beginning; the standard leaves it open.
 - `os.time{...}` in UTC, as above. A program that wants midnight in UTC may have come to rely on it.
 - An array from the arguments that gets another key loses it in the result: `function(t) t.total = 3 return t end` with
   `[1,2]` gives `[1,2]`. The same table made in Lua gives `{"1":1,"2":2,"total":3}`.

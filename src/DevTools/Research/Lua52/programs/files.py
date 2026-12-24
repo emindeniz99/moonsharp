@@ -182,7 +182,6 @@ def with_mode():
     text = mode + 'b' if binary else mode
     s = ['PUT(%s)' % lua_str(content(binary))] if mode[0] == 'r' or chance(0.7) else []
     s.append('local h = H(io.open(F, "%s"))' % text)
-    if mode[0] == 'a': s.append('h:seek("set")')  # where an append file starts to read is left open by C
     return binary, mode, s
 
 

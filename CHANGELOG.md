@@ -319,7 +319,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `JsonTableConverter.ObjectToJson` of an object that leads back to itself (Unity's `Vector3` does, through
   `normalized`) is an error; it ended the process.
 - Files: a line ends at `"\n"` only and `"*L"` adds none, binary files are read byte for byte, append mode always
-  writes at the end, a read and a write continue where the other ended, and `io.tmpfile` can be read.
+  writes at the end and `"a+"` reads from the beginning, a read and a write continue where the other ended, and
+  `io.tmpfile` can be read.
 - `os.rename` replaces a file that exists, `os.execute` returns true for a command that worked, and `os.exit`
   takes a boolean, as in Lua 5.2.
 - Files that a script leaves open are closed with their text, at the latest when the process ends.

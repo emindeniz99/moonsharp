@@ -28,6 +28,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			Library55.Add(math, "fmod", fmod);
 			Library55.Add(math, "modf", modf);
 			Library55.Add(math, "atan", atan);
+			Library55.Add(math, "log", log);
+			Library55.Add(math, "deg", deg);
 			Library55.Add(math, "random", random);
 			Library55.Add(math, "randomseed", randomseed);
 
@@ -142,7 +144,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		static DynValue frexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			// Without the context the results come as a tuple, not on the stack of the call.
-			DynValue[] parts = MathModule.frexp(null, args).Tuple;
+			LuaValue v = Library55.Number(args, 0, "frexp");
+			DynValue[] parts = MathModule.frexp(null, new CallbackArguments(new DynValue[] { DynValue.NewNumber(Library55.Float(ref v)) }, false)).Tuple;
 			return DynValue.NewTuple(parts[0], DynValue.NewInteger((long)parts[1].Number));
 		}
 
@@ -200,7 +203,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			LuaValue v = Operand(args, 0, "modf");
 
 			if (v.Type == LuaValue.IntegerType)
-				return DynValue.NewTuple(DynValue.NewInteger(v.Integer), DynValue.NewNumber(0));
+				return DynValue.NewTuple(DynValue.NewInteger(v.Integer), DynValue.NewNumber(0.0));
 
 			double d = v.Number;
 			double whole = d < 0 ? Math.Ceiling(d) : Math.Floor(d);
@@ -218,6 +221,54 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			LuaValue x = args.Count > 1 && !args[1].IsNil() ? Library55.Number(args, 1, "atan") : LuaValue.FromNumber(1);
 
 			return executionContext.Result(Math.Atan2(Library55.Float(ref y), Library55.Float(ref x)));
+		}
+
+		// Lua 5.2 divides by the factor of the other direction.
+		static DynValue deg(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			LuaValue v = Library55.Number(args, 0, "deg");
+			return executionContext.Result(Library55.Float(ref v) * (180.0 / Math.PI));
+		}
+
+		static DynValue log(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			LuaValue v = Library55.Number(args, 0, "log");
+			double x = Library55.Float(ref v);
+
+			if (args.Count < 2 || args.TypeAt(1) == DataType.Nil)
+				return executionContext.Result(Math.Log(x));
+
+			v = Library55.Number(args, 1, "log");
+			double b = Library55.Float(ref v);
+			return executionContext.Result(b == 2 ? Log2(x) : b == 10 ? Math.Log10(x) : Math.Log(x) / Math.Log(b));
+		}
+
+		// C's log2, which .NET Standard 2.0 has not: exact for a power of two.
+		static double Log2(double x)
+		{
+			if (!(x > 0) || double.IsInfinity(x))
+				return Math.Log(x);
+
+			int exponent = 0;
+
+			if (x < 2.2250738585072014E-308)
+			{
+				x *= 4503599627370496.0; // 2^52: a subnormal number has no exponent of its own
+				exponent = -52;
+			}
+
+			long bits = BitConverter.DoubleToInt64Bits(x);
+			exponent += (int)(bits >> 52) - 1023;
+			double m = BitConverter.Int64BitsToDouble((bits & 0xFFFFFFFFFFFFF) | 0x3FF0000000000000);
+
+			// Around 1, so that the two parts have the same sign or one of them is 0.
+			if (m > 1.4142135623730951)
+			{
+				m /= 2;
+				exponent++;
+			}
+
+			return exponent + Math.Log(m) * 1.4426950408889634;
 		}
 
 		static DynValue random(ScriptExecutionContext executionContext, CallbackArguments args)

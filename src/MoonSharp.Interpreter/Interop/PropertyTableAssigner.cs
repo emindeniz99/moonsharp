@@ -148,7 +148,7 @@ namespace MoonSharp.Interpreter.Interop
 		}
 
 
-		private bool TryAssignProperty(object obj, string name, DynValue value)
+		private bool TryAssignProperty(object obj, string name, DynValue value, bool lua55)
 		{
 			if (m_PropertyMap.ContainsKey(name))
 			{
@@ -172,7 +172,7 @@ namespace MoonSharp.Interpreter.Interop
 					else
 					{
 						o = Interop.Converters.ScriptToClrConversions.DynValueToObjectOfType(value,
-							pi.PropertyType, null, false);
+							pi.PropertyType, null, false, lua55);
 					}
 
 					setter.InvokeUnwrapped(obj, new object[] { o });
@@ -184,12 +184,12 @@ namespace MoonSharp.Interpreter.Interop
 			return false;
 		}
 
-		private void AssignProperty(object obj, string name, DynValue value)
+		private void AssignProperty(object obj, string name, DynValue value, bool lua55)
 		{
-			if (TryAssignProperty(obj, name, value)) return;
-			if ((Script.GlobalOptions.FuzzySymbolMatching & FuzzySymbolMatchingBehavior.UpperFirstLetter) == FuzzySymbolMatchingBehavior.UpperFirstLetter && TryAssignProperty(obj, DescriptorHelpers.UpperFirstLetter(name), value)) return;
-			if ((Script.GlobalOptions.FuzzySymbolMatching & FuzzySymbolMatchingBehavior.Camelify) == FuzzySymbolMatchingBehavior.Camelify && TryAssignProperty(obj, DescriptorHelpers.Camelify(name), value)) return;
-			if ((Script.GlobalOptions.FuzzySymbolMatching & FuzzySymbolMatchingBehavior.PascalCase) == FuzzySymbolMatchingBehavior.PascalCase && TryAssignProperty(obj, DescriptorHelpers.UpperFirstLetter(DescriptorHelpers.Camelify(name)), value)) return;
+			if (TryAssignProperty(obj, name, value, lua55)) return;
+			if ((Script.GlobalOptions.FuzzySymbolMatching & FuzzySymbolMatchingBehavior.UpperFirstLetter) == FuzzySymbolMatchingBehavior.UpperFirstLetter && TryAssignProperty(obj, DescriptorHelpers.UpperFirstLetter(name), value, lua55)) return;
+			if ((Script.GlobalOptions.FuzzySymbolMatching & FuzzySymbolMatchingBehavior.Camelify) == FuzzySymbolMatchingBehavior.Camelify && TryAssignProperty(obj, DescriptorHelpers.Camelify(name), value, lua55)) return;
+			if ((Script.GlobalOptions.FuzzySymbolMatching & FuzzySymbolMatchingBehavior.PascalCase) == FuzzySymbolMatchingBehavior.PascalCase && TryAssignProperty(obj, DescriptorHelpers.UpperFirstLetter(DescriptorHelpers.Camelify(name)), value, lua55)) return;
 
 			throw new ScriptRuntimeException("Invalid property {0}", name);
 		}
@@ -217,7 +217,7 @@ namespace MoonSharp.Interpreter.Interop
 					throw new ScriptRuntimeException("Invalid property of type {0}", pair.Key.Type.ToErrorTypeString());
 				}
 
-				AssignProperty(obj, pair.Key.String, pair.Value);
+				AssignProperty(obj, pair.Key.String, pair.Value, Script.RefusesFractions(data.OwnerScript));
 			}
 		}
 

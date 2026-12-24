@@ -100,7 +100,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 		public DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return TakeFile(ref args).ReadFormats(args, executionContext.Lua55);
+			return Lua55.Library55.Failure(executionContext, TakeFile(ref args).ReadFormats(args, executionContext.Lua55));
 		}
 
 		internal DynValue ReadFormats(CallbackArguments args, bool lua55)
@@ -209,7 +209,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 		public DynValue write(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return TakeFile(ref args).WriteAll(args, executionContext.Lua55);
+			return Lua55.Library55.Failure(executionContext, TakeFile(ref args).WriteAll(args, executionContext.Lua55));
 		}
 
 		internal DynValue WriteAll(CallbackArguments args, bool lua55)
@@ -265,14 +265,14 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			}
 			catch (Exception ex) when (IsDeviceError(ex))
 			{
-				return Failure(ex);
+				return Lua55.Library55.Failure(executionContext, Failure(ex));
 			}
 		}
 
 
 		public DynValue flush(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return TakeFile(ref args).FlushAll();
+			return Lua55.Library55.Failure(executionContext, TakeFile(ref args).FlushAll());
 		}
 
 		internal DynValue FlushAll()
@@ -308,11 +308,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				if (position.Type == DataType.Number && executionContext.Lua55)
 					return DynValue.NewInteger((long)position.Number);
 
-				return position;
+				return Lua55.Library55.Failure(executionContext, position);
 			}
 			catch (Exception ex) when (IsDeviceError(ex))
 			{
-				return Failure(ex);
+				return Lua55.Library55.Failure(executionContext, Failure(ex));
 			}
 		}
 
@@ -340,11 +340,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				if (flushed.Type != DataType.Tuple)
 					file.SetBuffering(mode);
 
-				return flushed;
+				return Lua55.Library55.Failure(executionContext, flushed);
 			}
 			catch (Exception ex) when (IsDeviceError(ex))
 			{
-				return Failure(ex);
+				return Lua55.Library55.Failure(executionContext, Failure(ex));
 			}
 		}
 

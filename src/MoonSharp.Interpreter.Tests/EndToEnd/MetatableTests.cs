@@ -11,6 +11,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class MetatableTests
 	{
+		[Lua52]
 		[Test]
 		public void TableIPairsWithMetatable()
 		{

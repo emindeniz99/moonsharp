@@ -66,6 +66,7 @@ same table key.
 | `a == b` with different `__eq` | no metamethod is called | the first operand's `__eq`, or the second's |
 | `string.gsub("abc", "%w*", "-")` | `--`, 2: an empty match right after a match | `-`, 1 |
 | `collectgarbage` | the options of 5.2 | the options of 5.5; an unknown one is an error |
+| `__ipairs` in the metatable of a table | `ipairs` calls it | not looked at: `ipairs` reads the table through `__index`. An object from C# with an `__ipairs` keeps it |
 
 Where a Lua 5.5 script here differs from the reference Lua 5.5 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 The one that a design can depend on: a `__close` handler cannot yield ("attempt to yield across a CLR-call
@@ -82,9 +83,33 @@ declarations and `goto continue`-free loops with `<close>` values.
 - `DynValue.ToPrintString()` and `CastToString()` still write a float as Lua 5.2 does (`5` for `10 / 2`), because a
   value does not know its script. `ToPrintString(script)` and `CastToString(script)` give what the script's `print`
   shows (`5.0`).
-- An exception of a C# callback that is no `ScriptRuntimeException`, and an interrupt, now run the `__close`
-  handlers of the `<close>` variables on their way out. The host gets its exception unchanged.
+- An exception of a C# callback that is no `ScriptRuntimeException`, and an interrupt, stop the script: no Lua
+  code runs after them, so a `__close` written in Lua is not called. A `__close` that is a C# function is called,
+  once each, the last declared first; put the clean-up that must happen (a file, a lock) there. A call into the
+  script from it is refused. The host gets its exception unchanged.
 - Code that searches `ScriptRuntimeException.Message` for the texts of Lua 5.2 needs a look (table above).
 
-How C# numbers become integers and floats (`int`, `long`, `double`, lists, JSON) is being built on a branch of its
-own; this section gets its table with that merge.
+**The first thing a host meets:** `(double)value.ToObject()` and `(double)script.Globals["hp"]` throw `InvalidCastException` when
+the value is an integer, because the object is a `long`. Write `value.Number` or `value.ToObject<double>()`.
+
+| C# gives | The script gets |
+|---|---|
+| `int`, `long` and every other integral type, `DynValue.NewNumber(5)`, an enum that is not registered | an integer: `5` |
+| `ulong` above `long.MaxValue` | the nearest float |
+| `float`, `double`, `decimal`, `DynValue.NewNumber(5.0)` | a float: `5.0` |
+| JSON `5`; `5.0` or `5e0` | an integer; a float |
+
+| The script gives | C# gets |
+|---|---|
+| an integer, for `int`, `long`, `byte` and so on, an enum, `decimal`, `string` | exactly that number, or an error that names the parameter: `integer 300 is out of range for Byte` |
+| `3.0`, for an integral type | 3 |
+| `2.5`, for an integral type | an error: `number has no integer representation`. In Lua 5.2 it was rounded to 2 |
+| an integer, for `object` or `ToObject()` | a `long` |
+| the float `1.0`, for JSON | `1`, which is an integer when it is read again |
+
+- Overloads: an integer takes the smallest integral type that holds it, before `double`; a float takes `double`.
+- `ScriptOptions.ExactInt64Interop` and the `int64` module are not needed and have no effect.
+- One callback serves scripts of both versions: a Lua 5.2 script gets the number it always had, also from a table without
+  a script (`new Table(null)`), whose integers become floats when a Lua 5.2 script gets it.
+
+[MIGRATING.md](MIGRATING.md#c-and-the-integers-of-lua-55) has the rest.

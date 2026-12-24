@@ -257,6 +257,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 
 		[Test]
+		[Lua52]
 		public void VInterop_Meta_Equality()
 		{
 			Script S = new Script();
@@ -279,6 +280,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void VInterop_Meta_Comparisons()
 		{
 			Script S = new Script();

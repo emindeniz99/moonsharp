@@ -100,6 +100,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			CollectionAssert.AreEqual(new object[] { "a..-b", "a0b", 1.0, 1.0 }, r.Table.Values.Select(v => v.ToObject()).ToArray());
 		}
 
+		[Lua52]
 		[Test]
 		public void Patterns_ErrorMessagesAreLua52()
 		{

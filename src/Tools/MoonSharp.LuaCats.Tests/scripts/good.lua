@@ -38,12 +38,6 @@ assert(p.Tags[1] == "a")
 p:AddStats({ hp = 1.5 })
 assert(p.Stats.hp == 1.5)
 
--- long parameters take numbers and int64; long values come back as int64.
-p:AddScore(int64("9007199254740993"))
-p:AddScore(1)
-assert(int64.tostring(p.Score) == "9007199254740994")
-assert(int64.is(p.Id))
-
 assert(p.Scaler(2) == 4)
 local hits = 0
 p.Damaged.add(function(sender, e) hits = hits + e.Amount end)

@@ -229,7 +229,8 @@ Take the generator and MoonSharp from the same release.
   compile again, works with a newer MoonSharp.
 
 `src/TestRunners/GeneratorCheck` tests both. `Previous.txt` there is the output
-of the generator before its properties and fields returned through the context.
+of the generator before it knew the integers of Lua 5.5. Such code works in a Lua 5.5
+script as well, but knows only doubles: compile it again.
 
 ## Roslyn version
 

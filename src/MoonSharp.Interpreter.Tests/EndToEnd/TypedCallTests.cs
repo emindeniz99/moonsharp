@@ -49,6 +49,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void TypedCall_ResultsConvertAsToObjectConvertsThem()
 		{
 			Script s = new Script();
@@ -110,6 +111,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void TypedCall_LongFollowsExactInt64Interop()
 		{
 			Script s = new Script(CoreModules.Preset_Complete | CoreModules.Int64);

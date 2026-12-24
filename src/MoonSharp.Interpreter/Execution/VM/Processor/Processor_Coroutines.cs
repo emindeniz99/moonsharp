@@ -186,7 +186,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (isSingle)
 						m_ValueStack.Push(single);
 					else if (previous == CoroutineState.Suspended)
-						m_ValueStack.Push(DynValue.NewTuple(args));
+						PushFromHost(DynValue.NewTuple(args));
 
 					// A C# function that yielded with handlers (pcall(coroutine.yield), a continuation)
 					// left its frame pending: the values go through it first.
@@ -219,7 +219,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (request == m_YieldRequest)
 							request.YieldRequest.ReturnValues = null;
 
-						return DynValue.NewTuple(values).ToLuaValue();
+						DynValue yielded = DynValue.NewTuple(values);
+						LuaValue result = yielded.ToLuaValue();
+
+						if (yielded.NeedsEntering)
+							Enter(yielded, ref result);
+
+						return result;
 					}
 				}
 				else

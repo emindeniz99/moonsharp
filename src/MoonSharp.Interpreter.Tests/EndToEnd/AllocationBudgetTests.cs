@@ -86,6 +86,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			double measured = BytesPerIteration(run, n);
 
+			// CI also saw 3,072 bytes once in 1000 iterations. What the loop allocates is in every measurement, so the
+			// lowest of three hides none of it.
+			for (int again = 0; again < 2 && measured > budget + OneOffAllocations; again++)
+				measured = Math.Min(measured, BytesPerIteration(run, n));
+
 			// MOONSHARP_ALLOC_REPORT=1 prints every measurement, to set budgets after a change.
 			if (Environment.GetEnvironmentVariable("MOONSHARP_ALLOC_REPORT") != null)
 				Console.WriteLine("ALLOC {0}: {1:0.0} bytes per iteration, budget {2:0.0}", workload, measured, budget);

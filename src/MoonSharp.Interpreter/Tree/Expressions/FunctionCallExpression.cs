@@ -24,6 +24,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_DebugErr = function.GetFriendlyDebugName();
 			m_Function = function;
 			m_Line = line;
+			lcontext.CallCount++;
 
 			switch (lcontext.Lexer.Current.Type)
 			{

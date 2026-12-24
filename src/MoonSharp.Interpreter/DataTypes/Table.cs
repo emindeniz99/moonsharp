@@ -27,8 +27,9 @@ namespace MoonSharp.Interpreter
 	/// <item>Assigning nil keeps the key, dead, so <c>next</c> keeps working while a loop clears fields. Dead
 	/// keys are forgotten when the next new key is stored (or by <see cref="CollectDeadKeys"/>), so a key that
 	/// gets a value again after that goes to the end of the order.</item>
-	/// <item><see cref="Length"/> is the first border: the smallest n with t[n + 1] == nil, kept up to date on
-	/// every store.</item>
+	/// <item><see cref="Length"/> is a border, kept up to date on every store: the first one (the smallest n
+	/// with t[n + 1] == nil), except in a table whose constructor listed a nil, which starts with the border
+	/// Lua finds (<see cref="EndArrayKeys"/>).</item>
 	/// </list>
 	/// </remarks>
 	public class Table : RefIdObject, IScriptPrivateResource
@@ -66,7 +67,7 @@ namespace MoonSharp.Interpreter
 		// entries used, dead and removed ones included
 		int m_Count;
 		int m_Shift;
-		// the first border: the smallest n >= 0 with t[n + 1] == nil
+		// a border: 0 or a key with a value, and t[m_Length + 1] == nil
 		int m_Length;
 		// Keys that died since the last insert, collected by the next one: an entry index (>= 0), or ~key
 		// for an array key.
@@ -139,34 +140,79 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// The value of entry <paramref name="entry"/>: nil when its key is dead or was removed.
 		/// </summary>
-		internal LuaValue EntryValue(int entry)
+		internal ref LuaValue EntryValue(int entry)
 		{
-			return m_Entries[entry].Value;
+			return ref m_Entries[entry].Value;
 		}
 
 		/// <summary>
-		/// True when entry <paramref name="entry"/> exists and holds string key <paramref name="key"/>, live or
-		/// dead; <paramref name="value"/> is its value then (nil when dead). An entry index found in one table
-		/// can be tried on any other: tables that got the same keys in the same order agree on it.
+		/// Reads entry <paramref name="entry"/> into <paramref name="value"/> when it exists and holds string key
+		/// <paramref name="key"/> with a value (not nil); else false, with <paramref name="value"/> unchanged.
+		/// An entry index found in one table can be tried on any other: tables that got the same keys in the same
+		/// order agree on it.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		internal bool TryGetEntry(int entry, string key, out LuaValue value)
+		internal bool TryGetEntry(int entry, string key, ref LuaValue value)
 		{
 			Entry[] entries = m_Entries;
 
-			if (entries != null && (uint)entry < (uint)entries.Length)
-			{
-				object k = entries[entry].Key.Object;
+			if (entries == null || (uint)entry >= (uint)entries.Length)
+				return false;
 
-				if (object.ReferenceEquals(k, key) || (entries[entry].Key.Type == DataType.String && string.Equals((string)k, key)))
-				{
-					value = entries[entry].Value;
-					return true;
-				}
-			}
+			ref Entry e = ref entries[entry];
 
-			value = default(LuaValue);
-			return false;
+			if (e.Value.Type == DataType.Nil || !(object.ReferenceEquals(e.Key.Object, key)
+				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))))
+				return false;
+
+			// Field by field: assigning the struct makes t.x 5 to 13% slower on .NET 8.
+			value.Object = e.Value.Object;
+			value.Number = e.Value.Number;
+			value.Type = e.Value.Type;
+			return true;
+		}
+
+		/// <summary>
+		/// Reads the value of number key <paramref name="key"/> into <paramref name="value"/> when it is in the array
+		/// part and not nil; else false, with <paramref name="value"/> unchanged.
+		/// </summary>
+		internal bool TryGetArrayValue(double key, ref LuaValue value)
+		{
+			LuaValue[] arr = m_Array;
+			int k = (int)key;
+
+			if (arr == null || k != key || (uint)(k - 1) >= (uint)arr.Length)
+				return false;
+
+			ref LuaValue slot = ref arr[k - 1];
+
+			if (slot.Type == DataType.Nil)
+				return false;
+
+			value = slot;
+			return true;
+		}
+
+		/// <summary>
+		/// Replaces the value of number key <paramref name="key"/> with <paramref name="value"/> (not nil) when it is in
+		/// the array part and not nil; else false.
+		/// </summary>
+		internal bool TrySetArrayValue(double key, ref LuaValue value)
+		{
+			LuaValue[] arr = m_Array;
+			int k = (int)key;
+
+			if (arr == null || k != key || (uint)(k - 1) >= (uint)arr.Length)
+				return false;
+
+			ref LuaValue slot = ref arr[k - 1];
+
+			if (slot.Type == DataType.Nil)
+				return false;
+
+			CheckOwnership(ref value);
+			slot = value;
+			return true;
 		}
 
 		/// <summary>
@@ -178,19 +224,18 @@ namespace MoonSharp.Interpreter
 		{
 			Entry[] entries = m_Entries;
 
-			if (entries != null && (uint)entry < (uint)entries.Length && entries[entry].Value.Type != DataType.Nil)
-			{
-				object k = entries[entry].Key.Object;
+			if (entries == null || (uint)entry >= (uint)entries.Length)
+				return false;
 
-				if (object.ReferenceEquals(k, key) || (entries[entry].Key.Type == DataType.String && string.Equals((string)k, key)))
-				{
-					CheckOwnership(ref value);
-					entries[entry].Value = value;
-					return true;
-				}
-			}
+			ref Entry e = ref entries[entry];
 
-			return false;
+			if (e.Value.Type == DataType.Nil || !(object.ReferenceEquals(e.Key.Object, key)
+				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))))
+				return false;
+
+			CheckOwnership(ref value);
+			e.Value = value;
+			return true;
 		}
 
 		/// <summary>
@@ -208,6 +253,27 @@ namespace MoonSharp.Interpreter
 				capacity *= 2;
 
 			Allocate(capacity);
+		}
+
+		/// <summary>
+		/// Sizes a new table for what its constructor lists. The named fields are stored first, so that each
+		/// positional value also has an entry in the hash part, for its place in the order.
+		/// </summary>
+		internal void ReserveFields(int named, int positional)
+		{
+			ReserveArray(positional);
+
+			if (named > 0)
+				ReserveHash(named + positional);
+		}
+
+		/// <summary>
+		/// Sizes the array part of a table for <paramref name="count"/> values, if it has no part yet.
+		/// </summary>
+		internal void ReserveArray(int count)
+		{
+			if (m_Array == null && m_Entries == null && count > MinCapacity)
+				m_Array = new LuaValue[count];
 		}
 
 		/// <summary>
@@ -605,7 +671,7 @@ namespace MoonSharp.Interpreter
 					m_Entries[i].Value = LuaValue.Nil;
 
 					if (intKey > 0 && intKey <= m_Length)
-						m_Length = intKey - 1;
+						CutLength(intKey);
 
 					AddPending(i);
 				}
@@ -850,7 +916,7 @@ namespace MoonSharp.Interpreter
 					slot = s_DeadSlot;
 
 					if (key <= m_Length)
-						m_Length = key - 1;
+						CutLength(key);
 
 					AddPending(~key);
 				}
@@ -882,6 +948,21 @@ namespace MoonSharp.Interpreter
 
 				AfterInsert();
 			}
+		}
+
+		// Key key <= m_Length lost its value: the border moves to the last value before it, which is at key - 1
+		// unless the constructor left a nil there.
+		void CutLength(int key)
+		{
+			int n = key - 1;
+
+			while (n > 0 && RawGetValue(n).Type == DataType.Nil)
+			{
+				n--;
+				s_ScanSteps++;
+			}
+
+			m_Length = n;
 		}
 
 		// Key m_Length + 1 got a value: move the border past the run that starts there.
@@ -1319,7 +1400,7 @@ namespace MoonSharp.Interpreter
 			Unlink(i);
 
 			if (wasLive && intKey > 0 && intKey <= m_Length)
-				m_Length = intKey - 1;
+				CutLength(intKey);
 
 			return wasLive;
 		}
@@ -1363,7 +1444,7 @@ namespace MoonSharp.Interpreter
 			}
 
 			if (wasLive && key <= m_Length)
-				m_Length = key - 1;
+				CutLength(key);
 
 			return wasLive;
 		}
@@ -1502,11 +1583,13 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// The pair after <paramref name="key"/> (the first pair for nil); a nil <paramref name="nextKey"/> at
-		/// the end of the table. False when the key is not in the table.
+		/// the end of the table. False when the key is not in the table. <paramref name="steps"/> is how many
+		/// places it looked at: many where a table held keys that are gone.
 		/// </summary>
-		internal bool Next(LuaValue key, out LuaValue nextKey, out LuaValue value)
+		internal bool Next(LuaValue key, out LuaValue nextKey, out LuaValue value, out int steps)
 		{
 			int pos = 0;
+			steps = 0;
 
 			if (key.Type != DataType.Nil && key.Type != DataType.Void)
 			{
@@ -1521,7 +1604,9 @@ namespace MoonSharp.Interpreter
 				pos++;
 			}
 
+			int start = pos;
 			Advance(ref pos, out nextKey, out value);
+			steps = Math.Min(pos, m_Prefix + m_Count) - start;
 			return true;
 		}
 
@@ -1531,8 +1616,9 @@ namespace MoonSharp.Interpreter
 		public TablePair? NextKey(DynValue v)
 		{
 			LuaValue key, value;
+			int steps;
 
-			if (!Next(v.ToLuaValue(), out key, out value))
+			if (!Next(v.ToLuaValue(), out key, out value, out steps))
 				return null;
 
 			return key.Type == DataType.Nil ? TablePair.Nil : new TablePair(key.ToDynValue(), value.ToDynValue());
@@ -1565,6 +1651,8 @@ namespace MoonSharp.Interpreter
 
 				if (tuple != null)
 				{
+					ReserveArray(tuple.Tuple.Length);
+
 					foreach (DynValue v in tuple.Tuple)
 						InitNextArrayKeys(v.ToLuaValue(), true);
 
@@ -1573,6 +1661,38 @@ namespace MoonSharp.Interpreter
 			}
 
 			SetValue(++m_InitArray, val.ToScalar());
+		}
+
+		/// <summary>
+		/// Ends the positional values of a constructor. When one of them is nil, the length is the one Lua 5.2
+		/// gives (luaH_getn on an array of that size): all of them if the last one has a value, else a border
+		/// found by binary search. So #{f()} counts the values of an f that returns nil and a message.
+		/// </summary>
+		internal void EndArrayKeys()
+		{
+			if (m_Length >= m_InitArray)
+				return;
+
+			int i = 0, j = m_InitArray;
+
+			if (RawGetValue(j).Type != DataType.Nil)
+			{
+				m_Length = j;
+				ExtendLength();
+				return;
+			}
+
+			while (j - i > 1)
+			{
+				int m = (i + j) / 2;
+
+				if (RawGetValue(m).Type == DataType.Nil)
+					j = m;
+				else
+					i = m;
+			}
+
+			m_Length = i;
 		}
 
 		/// <summary>

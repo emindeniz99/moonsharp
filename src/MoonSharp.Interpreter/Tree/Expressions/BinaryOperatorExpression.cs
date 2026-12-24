@@ -56,6 +56,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		const Operator COMPARES = Operator.Less | Operator.Greater | Operator.GreaterOrEqual | Operator.LessOrEqual | Operator.Equal | Operator.NotEqual;
 		const Operator LOGIC_AND = Operator.And;
 		const Operator LOGIC_OR = Operator.Or;
+		const Operator FOLDED = Operator.Add | Operator.Sub | Operator.Mul | Operator.Div;
 
 
 		public static object BeginOperatorChain()
@@ -154,7 +155,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				if ((o & operatorsToFind) != 0)
 				{
 					N.Op = Operator.NotAnOperator;
-					N.Expr = new BinaryOperatorExpression(N.Prev.Expr, N.Next.Expr, o, N.Line, lcontext);
+					N.Expr = Create(N.Prev.Expr, N.Next.Expr, o, N.Line, lcontext);
 					N.Prev = N.Prev.Prev;
 					N.Next = N.Next.Next;
 
@@ -185,7 +186,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				if ((o & operatorsToFind) != 0)
 				{
 					N.Op = Operator.NotAnOperator;
-					N.Expr = new BinaryOperatorExpression(N.Prev.Expr, N.Next.Expr, o, N.Line, lcontext);
+					N.Expr = Create(N.Prev.Expr, N.Next.Expr, o, N.Line, lcontext);
 					N.Prev = N.Prev.Prev;
 					N.Next = N.Next.Next;
 
@@ -258,6 +259,25 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_Exp2 = exp2;
 			m_Operator = op;
 			m_Line = line;
+		}
+
+		// The result of + - * / on two number literals is a literal. These round the same on every runtime
+		// (IEEE 754), so a dump gives the results of the source wherever it runs. Not folded: '^', which the
+		// runtime's math library computes, '%', whose steps a C++ compiler (IL2CPP) may contract, and a nan,
+		// whose sign depends on the processor and shows in string.format.
+		private static Expression Create(Expression exp1, Expression exp2, Operator op, int line, ScriptLoadingContext lcontext)
+		{
+			double a, b;
+
+			if ((op & FOLDED) != 0 && LiteralExpression.IsNumber(exp1, out a) && LiteralExpression.IsNumber(exp2, out b))
+			{
+				double result = Arithmetic(op, a, b);
+
+				if (!double.IsNaN(result))
+					return new LiteralExpression(lcontext, DynValue.NewNumber(result).AsReadOnly());
+			}
+
+			return new BinaryOperatorExpression(exp1, exp2, op, line, lcontext);
 		}
 
 		private static bool ShouldInvertBoolean(Operator op)
@@ -421,6 +441,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					}
 
 					v = p.Node.Apply(p.Left, v);
+
+					// A chain of '..' copies its text again for every operand.
+					context.GetScript().MainProcessor.WorkInCall(1 + (v.Type == DataType.String ? v.String.Length >> 4 : 0));
 				}
 			}
 		}
@@ -459,10 +482,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (nd1 == null || nd2 == null)
 				throw new DynamicExpressionException("Attempt to perform arithmetic on non-numbers.");
 
-			double d1 = nd1.Value;
-			double d2 = nd2.Value;
+			return Arithmetic(m_Operator, nd1.Value, nd2.Value);
+		}
 
-			switch (m_Operator)
+		private static double Arithmetic(Operator op, double d1, double d2)
+		{
+			switch (op)
 			{
 				case Operator.Add:
 					return d1 + d2;
@@ -474,8 +499,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					return d1 / d2;
 				case Operator.Mod:
 					return Execution.VM.Processor.Modulo(d1, d2);
+				case Operator.Power:
+					return System.Math.Pow(d1, d2);
 				default:
-					throw new DynamicExpressionException("Unsupported operator {0}", m_Operator);
+					throw new DynamicExpressionException("Unsupported operator {0}", op);
 			}
 		}
 

@@ -26,6 +26,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// A dump that is cut, corrupt or of another version ended the host of a script that loads it: load gives
+		// nil and a message, as Lua does for "truncated precompiled chunk", and the code of the Script is as before.
+		[Test]
+		public void BinDump_BadDumpIsALoadError()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.DoString("good = string.dump(load('local t = { a = 1 } for i = 1, 3 do t[i] = t.a + i end return t[3]'))");
+
+			DynValue r = s.DoString(@"
+				local prefix = 'MoonSharp_dump_b64::'
+				local out = {}
+				for _, dump in ipairs{ prefix .. '!!', prefix .. 'AAA', good:sub(1, 48), good:sub(1, 180), good:sub(1, 20 + 11) .. 'AAAA' .. good:sub(20 + 16) } do
+					local ok, f, e = pcall(load, dump)
+					out[#out + 1] = tostring(ok) .. ' ' .. tostring(f) .. ' ' .. tostring(e and e:match('^bad binary format'))
+				end
+				return table.concat(out, ',')");
+
+			Assert.AreEqual("true nil bad binary format,true nil bad binary format,true nil bad binary format,"
+				+ "true nil bad binary format,true nil bad binary format", r.String);
+			Assert.AreEqual(4, s.DoString("return load(good)()").Number);
+			Assert.Throws<SyntaxErrorException>(() => s.LoadString("MoonSharp_dump_b64::!!"));
+		}
+
 		private DynValue Script_LoadFunc(string script, string funcname)
 		{
 			Script s1 = new Script();
@@ -370,7 +393,7 @@ return y;
 		}
 
 		// A dump without locations, for size-sensitive assets, is the dump with locations without the
-		// location table at its end, under its own version (0x153; 0x154 has locations).
+		// location table at its end, under its own version (0x155; 0x156 has locations).
 		[Test]
 		public void BinDump_WithoutLocationsLeavesOutTheLocationTable()
 		{
@@ -387,8 +410,8 @@ return y;
 				byte[] wo = without.ToArray();
 
 				// The version follows the 8-byte magic as a marker byte (0x7F) and a 16-bit value.
-				Assert.AreEqual(0x154, (int)BitConverter.ToInt16(w, 9));
-				Assert.AreEqual(0x153, (int)BitConverter.ToInt16(wo, 9));
+				Assert.AreEqual(0x156, (int)BitConverter.ToInt16(w, 9));
+				Assert.AreEqual(0x155, (int)BitConverter.ToInt16(wo, 9));
 				Assert.Greater(w.Length, wo.Length);
 
 				for (int i = 11; i < wo.Length; i++)
@@ -409,6 +432,135 @@ return y;
 
 				var ex = Assert.Throws<ScriptRuntimeException>(() => divide.Function.Call(1, 0));
 				StringAssert.StartsWith("old.lua:(0,", ex.DecoratedMessage);
+			}
+		}
+
+		// DivideSource dumped in format 0x154 by 8a3cd0a: it holds fused opcodes, whose numbers changed.
+		const string DivideDump0x154 = "HU1PT04jDRp/VAEBFAMAAAABYgABAQFhAQACBF9FTlb///8VFAEDCzw9KGxvYWQpOjE+ABYCAQIAARcCAQA8BAMAAQMAAAAAAAAAAAA8AwEAAQMAAAAAAAAAAP88AgAAAP8zHBAUAgENAg8BBAQFZXJyb3IFAQQFEGRpdmlzaW9uIGJ5IHplcm8YAQYAAgEUAgEbEEEABP8AAUEAAv8AACgaARoABgEADwYBAQYBAAIOAQEBAQEGAQAJFAEBAQEGAQACAwEGAQACDAEBAQYBAAAD";
+
+		[Test]
+		public void BinDump_RefusesTheFormatWithFusedOpcodes()
+		{
+			byte[] dump = Convert.FromBase64String(DivideDump0x154);
+			var ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)));
+			Assert.AreEqual("bad binary format (Invalid version)", ex.Message);
+
+			dump[9] = 0x53; // the same without locations
+			Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)));
+
+			// A dump of the current version with such an opcode is damaged, not run.
+			dump[9] = 0x56;
+			Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(new MemoryStream(dump)));
+		}
+
+		[Test]
+		public void BinDump_DamagedJumpsEndTheLoadAndLeaveTheScriptUsable()
+		{
+			// Fusing follows the jumps of a dump. One that goes back to itself or out of the code must end with
+			// an error or a chunk, and what the script loads next must not run what is left of it.
+			Script s = new Script();
+			var stream = new MemoryStream();
+			s.Dump(s.LoadString("local a, b, c = 1, 2 while a and b or c do if not (a and b) then goto out end a = nil end ::out:: return a"), stream);
+			byte[] dump = stream.ToArray();
+			int refused = 0, loaded = 0;
+
+			for (int p = 0; p + 4 <= dump.Length; p++)
+			{
+				byte original = dump[p];
+
+				// The low byte of a small number: an operand or a length.
+				if (original > 60 || dump[p + 1] != 0 || dump[p + 2] != 0 || dump[p + 3] != 0)
+					continue;
+
+				for (int v = 0; v <= 60; v++)
+				{
+					dump[p] = (byte)v;
+
+					try
+					{
+						s.LoadStream(new MemoryStream(dump));
+						loaded++;
+					}
+					catch (SyntaxErrorException)
+					{
+						refused++;
+					}
+				}
+
+				// A negative number.
+				dump[p] = dump[p + 1] = dump[p + 2] = dump[p + 3] = 255;
+				Exception ignored = null;
+
+				try { s.LoadStream(new MemoryStream(dump)); }
+				catch (SyntaxErrorException ex) { ignored = ex; refused++; }
+
+				dump[p] = original;
+				dump[p + 1] = dump[p + 2] = dump[p + 3] = 0;
+				Assert.AreEqual(3, s.DoString("local t = { 1, 2 } return t[1] + t[2]").Number, "after damage at " + p + " " + ignored);
+			}
+
+			Assert.Greater(refused, 100);
+			Assert.Greater(loaded, 100);
+		}
+
+		// Gives every file name the same dump.
+		sealed class DumpLoader : Loaders.ScriptLoaderBase
+		{
+			readonly string m_Dump;
+
+			public DumpLoader(string dump) { m_Dump = dump; ModulePaths = new[] { "?" }; }
+			public override object LoadFile(string file, Table globalContext) { return m_Dump; }
+			public override bool ScriptFileExists(string name) { return true; }
+		}
+
+		// MoonSharp does not check the code of a dump, so one that a script builds or changes can end the process.
+		[Test]
+		public void BinDump_HostCanRefuseTheDumpsOfScripts()
+		{
+			string dump = new Script().DoString("return string.dump(load('return 7'))").String;
+			string code = @"
+				local dump = ...
+				local out = {}
+				local function try(name, f, ...)
+					local r = { pcall(f, ...) }
+					if r[1] and type(r[2]) == 'function' then r[2] = r[2]() end
+					out[#out + 1] = name .. ' ' .. tostring(r[2] or r[3]):gsub('^.-:%(.-%): ', '')
+				end
+				try('load', load, dump)
+				try('reader', load, (function() local n = 0 return function() n = n + 1 return dump:sub(n, n) end end)())
+				try('mode', load, dump, 'x', 'b')
+				try('loadstring', loadstring, dump)
+				try('loadsafe', loadsafe, dump)
+				try('loadfile', loadfile, 'f')
+				try('loadfilesafe', loadfilesafe, 'f')
+				try('dofile', dofile, 'f')
+				try('require', require, 'f')
+				try('text', load, 'return 8')
+				return table.concat(out, '; ')";
+
+			const string Refused = " attempt to load a binary chunk (mode is 't'); ";
+			const string Loads = " 7; ";
+
+			foreach (BinaryChunks option in new[] { BinaryChunks.Allowed, BinaryChunks.FromScriptLoader, BinaryChunks.Refused })
+			{
+				Script s = new Script();
+				Assert.AreEqual(BinaryChunks.Allowed, s.Options.BinaryChunks);
+				s.Options.BinaryChunks = option;
+				s.Options.ScriptLoader = new DumpLoader(dump);
+
+				string load = option == BinaryChunks.Allowed ? Loads : Refused;
+				string file = option == BinaryChunks.Refused ? Refused : Loads;
+				string mode = option == BinaryChunks.Allowed ? Loads : " attempt to load a binary chunk (mode is ''); ";
+
+				Assert.AreEqual("load" + load + "reader" + load + "mode" + mode + "loadstring" + load + "loadsafe" + load
+					+ "loadfile" + file + "loadfilesafe" + file + "dofile" + file + "require" + file + "text 8",
+					s.Call(s.LoadString(code), dump).String);
+
+				// The host's own calls load dumps in any case.
+				byte[] bytes = Convert.FromBase64String(dump.Substring("MoonSharp_dump_b64::".Length));
+				Assert.AreEqual(7, s.Call(s.LoadString(dump)).Number);
+				Assert.AreEqual(7, s.Call(s.LoadStream(new MemoryStream(bytes))).Number);
+				Assert.AreEqual(7, s.Call(s.LoadFile("f")).Number);
 			}
 		}
 	}

@@ -269,6 +269,54 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("1970-01-02", r.Tuple[3].String);
 		}
 
+		// The answers of Lua 5.2.4. "%", "%E" and "%O" gave "", and %E or %O in front of any conversion was skipped.
+		[Test]
+		public void OsDate_InvalidConversions()
+		{
+			DynValue r = Run(@"
+				local out = {}
+				for _, f in ipairs { '%', '!a%', '%E', '%O', '%Ea', '%Oa', '%EO', 'x%Qy', '%E%', '%5' } do
+					local ok, e = pcall(os.date, f, 0)
+					out[#out + 1] = tostring(ok) .. ' ' .. e:match('%(.*%)$')
+				end
+				return table.concat(out, '\n'), os.date('!%%|%Ey|%Od|%OH|%EY|%Ex|%EX|%Oe|%C%n%t', 0)");
+
+			string expected = "";
+
+			foreach (string specifier in new[] { "%", "%", "%E", "%O", "%Ea", "%Oa", "%EO", "%Qy", "%E%", "%5" })
+				expected += (expected == "" ? "" : "\n") + "false (invalid conversion specifier '" + specifier + "')";
+
+			Assert.AreEqual(expected, r.Tuple[0].String);
+			Assert.AreEqual("%|70|01|00|1970|01/01/70|00:00:00| 1|19\n\t", r.Tuple[1].String);
+		}
+
+		// os.date used the culture of the device: on a Thai phone the year 2000 was 2543, on a Saudi one 1420, so
+		// a script that builds a key from the date got another key there. The expected text is lua5.2's. The dates
+		// are a leap day and days around New Year, where the ISO year (%G) is not the calendar year.
+		[Test]
+		public void OsDate_IsLuasInEveryCulture()
+		{
+			string[,] expected =
+			{
+				{ "951782400", "2000-02-29 00:00:00|Tue Feb 29 00:00:00 2000|02/29/00 00:00:00|02/29/00 00:00:00 00:00 12:00:00 AM|Tuesday Tue February Feb AM|09 09 09 2000 00|29 060 2 2|+0000 GMT" },
+				{ "1609459200", "2021-01-01 00:00:00|Fri Jan  1 00:00:00 2021|01/01/21 00:00:00|01/01/21 00:00:00 00:00 12:00:00 AM|Friday Fri January Jan AM|00 00 53 2020 20| 1 001 5 5|+0000 GMT" },
+				{ "1704085506", "2024-01-01 05:05:06|Mon Jan  1 05:05:06 2024|01/01/24 05:05:06|01/01/24 05:05:06 05:05 05:05:06 AM|Monday Mon January Jan AM|00 01 01 2024 24| 1 001 1 1|+0000 GMT" },
+				{ "1735603199", "2024-12-30 23:59:59|Mon Dec 30 23:59:59 2024|12/30/24 23:59:59|12/30/24 23:59:59 23:59 11:59:59 PM|Monday Mon December Dec PM|52 53 01 2025 25|30 365 1 1|+0000 GMT" },
+			};
+
+			foreach (string culture in new[] { "", "tr-TR", "ar-SA", "th-TH", "fa-IR" })
+			{
+				for (int i = 0; i < expected.GetLength(0); i++)
+				{
+					string code = "return os.date('!%Y-%m-%d %H:%M:%S|%c|%x %X|%D %T %R %r|%A %a %B %b %p|%U %W %V %G %g|%e %j %u %w|%z %Z', "
+						+ expected[i, 0] + ")";
+					DynValue r = Utils.WithCulture(culture, () => Run(code));
+
+					Assert.AreEqual(expected[i, 1], r.String, "culture '" + culture + "'");
+				}
+			}
+		}
+
 		// Entry 1: the right operand of and/or kept every result of a call or '...' (the left one too when it was
 		// returned): x or f() passed all of f's results on, and nil or f() with no results gave no value.
 		[Test]

@@ -105,6 +105,25 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// What <see cref="Raise"/> gives the processor.
+		/// </summary>
+		internal static readonly DynValue ErrorInContext = DynValue.NewNil();
+
+		/// <summary>
+		/// Raises an error of the running library function, as <c>return context.Raise(error);</c>: the processor
+		/// that called the function goes to the pcall that catches it without a C# exception. Throws the error
+		/// when something else called the function.
+		/// </summary>
+		internal DynValue Raise(ScriptRuntimeException error)
+		{
+			if (!RunsLibraryFunction)
+				throw error;
+
+			m_Processor.Raise(error);
+			return ErrorInContext;
+		}
+
+		/// <summary>
 		/// A context for <paramref name="callback"/>, called from the function this context belongs to (pcall,
 		/// <see cref="Call"/>): the same processor and calling location, with the callee's own
 		/// <see cref="AdditionalData"/>.
@@ -139,10 +158,14 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// <paramref name="ret"/>, or the DynValue of the result a callback left with Return.
+		/// <paramref name="ret"/>, or the DynValue of the result a callback left with Return. Throws the error it
+		/// left with Raise.
 		/// </summary>
 		internal DynValue Resolve(DynValue ret)
 		{
+			if (ReferenceEquals(ret, ErrorInContext))
+				throw m_Processor.TakeRaisedError();
+
 			return ReferenceEquals(ret, ResultInContext) ? TakeResult().ToDynValue() : ret;
 		}
 
@@ -268,6 +291,16 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="LibraryWork"/> for an operation that goes over <paramref name="length"/> characters once.
+		/// The VM counts the first argument and the result of every library function.
+		/// </summary>
+		internal void StringWork(int length)
+		{
+			if (m_Processor != null)
+				m_Processor.StringWork(length);
+		}
+
+		/// <summary>
 		/// Gets the coroutine which is performing the call
 		/// </summary>
 		public Coroutine GetCallingCoroutine()
@@ -308,47 +341,46 @@ namespace MoonSharp.Interpreter
 			}
 			else if (func.Type == DataType.ClrFunction)
 			{
-				while (true)
+				Processor.EnterNative();
+
+				try
 				{
 					DynValue ret = func.Callback.Invoke(For(func.Callback), args, false);
 
 					if (ret.Type == DataType.YieldRequest)
-					{
 						throw ScriptRuntimeException.CannotYield();
-					}
-					else if (ret.Type == DataType.TailCallRequest)
-					{
-						var tail = ret.TailCallData;
 
-						if (tail.Continuation != null || tail.ErrorHandler != null)
-						{
-							return this.GetScript().FinishTailCall(ret);
-						}
-						else
-						{
-							args = tail.Args;
-							func = tail.Function;
-						}
-					}
-					else
-					{
+					if (ret.Type != DataType.TailCallRequest)
 						return ret;
-					}
+
+					TailCallData tail = ret.TailCallData;
+
+					return tail.Continuation != null || tail.ErrorHandler != null
+						? this.GetScript().FinishTailCall(ret)
+						: Call(tail.Function, tail.Args);
+				}
+				finally
+				{
+					Processor.LeaveNative();
 				}
 			}
 			else
 			{
-				int maxloops = 10;
-
-				while (maxloops > 0)
+				for (int maxloops = 10; maxloops > 0; maxloops--)
 				{
 					DynValue v = this.GetMetamethod(func, "__call");
 
-					if (v == null && v.IsNil())
+					if (v == null || v.IsNil())
 					{
 						throw ScriptRuntimeException.AttemptToCallNonFunc(func.Type);
 					}
 
+					// __call receives the called value before the arguments.
+					DynValue[] metaargs = new DynValue[args.Length + 1];
+					metaargs[0] = func;
+					Array.Copy(args, 0, metaargs, 1, args.Length);
+
+					args = metaargs;
 					func = v;
 
 					if (func.Type == DataType.Function || func.Type == DataType.ClrFunction)

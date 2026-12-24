@@ -48,6 +48,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				if (lcontext.Lexer.Current.Type != TokenType.Brk_Open_Round)
 				{
 					m_TableAccessors = new List<string>();
+					var friendlyName = new System.Text.StringBuilder(firstName);
 
 					while (lcontext.Lexer.Current.Type != TokenType.Brk_Open_Round)
 					{
@@ -60,7 +61,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 						Token field = CheckTokenType(lcontext, TokenType.Name);
 
-						m_FriendlyName += separator.Text + field.Text;
+						friendlyName.Append(separator.Text).Append(field.Text);
 						m_SourceRef = funcKeyword.GetSourceRef(field);
 
 						if (separator.Type == TokenType.Colon)
@@ -74,6 +75,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 							m_TableAccessors.Add(field.Text);
 						}
 					}
+
+					m_FriendlyName = friendlyName.ToString();
 
 					if (m_MethodName == null && m_TableAccessors.Count > 0)
 					{
@@ -121,8 +124,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 
 			bc.Emit_IndexSet(0, 0, DynValue.NewString(m_MethodName), true);
+			bc.Emit_Pop();
 
-			return 1 + cnt;
+			return 2 + cnt;
 		}
 
 		private int SetFunction(Execution.VM.ByteCode bc, int numPop)

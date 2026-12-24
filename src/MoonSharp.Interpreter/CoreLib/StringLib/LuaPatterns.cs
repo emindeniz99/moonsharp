@@ -93,6 +93,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			LuaPatterns ms = t_Free ?? new LuaPatterns();
 			t_Free = null;
 			ms.m_Context = executionContext;
+			executionContext.StringWork(pat.Length);
 			ms.m_Src = src;
 			ms.m_SrcEnd = src.Length;
 			ms.m_Pat = pat;
@@ -263,11 +264,24 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					n++;
 					b.Append(src, copied, s - copied);
 					copied = e;
+					int before = b.Length;
 
 					if (replString != null)
-						ms.AddString(b, replString, s, e);
+					{
+						try
+						{
+							ms.AddString(b, replString, s, e);
+						}
+						catch (OutOfMemoryException)
+						{
+							throw LongText.NotEnoughMemory();
+						}
+					}
 					else
 						ms.AddValue(executionContext, b, repl, s, e);
+
+					ms.Step((b.Length - before) >> 4);
+					LongText.CheckLength(b.Length);
 				}
 
 				if (e > s)
@@ -290,7 +304,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			else
 			{
 				b.Append(src, copied, ms.m_SrcEnd - copied);
-				result = b.ToString();
+				result = LongText.ToString(b);
 			}
 
 			b.Length = 0;
@@ -398,7 +412,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (!value.CastToBool())
 				b.Append(m_Src, s, e - s);
 			else if (value.Type == DataType.String)
-				b.Append(value.String);
+				LongText.Append(b, value.String);
 			else if (value.Type == DataType.Number)
 				b.Append(value.CastToString());
 			else
@@ -443,7 +457,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (i >= m_Level)
 			{
 				if (i == 0)
-					return LuaValue.FromString(m_Src.Substring(s, e - s));
+					return LuaValue.FromString(LongText.Substring(m_Src, s, e - s));
 				throw new ScriptRuntimeException("invalid capture index");
 			}
 
@@ -454,7 +468,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (l == CapPosition)
 				return LuaValue.FromNumber(m_CapInit[i] + 1);
 
-			return LuaValue.FromString(m_Src.Substring(m_CapInit[i], l));
+			return LuaValue.FromString(LongText.Substring(m_Src, m_CapInit[i], l));
 		}
 
 		DynValue GetCapture(int i, int s, int e)
@@ -482,16 +496,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (m_Depth-- == 0)
 				throw new ScriptRuntimeException("pattern too complex");
 
-			// Every match attempt and every backtracking step comes through here: count them, so a long
-			// gsub or a pattern that backtracks for minutes can be interrupted.
-			if (--m_Steps == 0)
-			{
-				m_Steps = StepBatch;
-				m_Context.LibraryWork(StepBatch);
-			}
-
 			while (p != m_PatEnd)
 			{
+				// Every match attempt, every backtracking step and every item of the pattern comes through here:
+				// count them, so a long gsub or a pattern that backtracks for minutes can be interrupted.
+				Step(1);
+
 				switch (m_Pat[p])
 				{
 					case '(':
@@ -613,8 +623,23 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return s;
 		}
 
+		// Counts work for the interrupt handler, for 8 characters gone over in a loop as for one step.
+		void Step(int n)
+		{
+			if ((m_Steps -= n) <= 0)
+				ReportSteps();
+		}
+
+		void ReportSteps()
+		{
+			int steps = StepBatch - m_Steps;
+			m_Steps = StepBatch;
+			m_Context.LibraryWork(steps);
+		}
+
 		int ClassEnd(int p)
 		{
+			int start = p;
 			char c = m_Pat[p++];
 
 			if (c == Esc)
@@ -639,6 +664,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				}
 				while (p == m_PatEnd || m_Pat[p] != ']');
 
+				Step((p - start) >> 3);
 				return p + 1;
 			}
 
@@ -737,6 +763,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			{
 				char c = m_Src[s];
 
+				if ((s & 1023) == 0)
+					Step(128);
+
 				if (c == e)
 				{
 					if (--cont == 0)
@@ -755,7 +784,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		{
 			int i = 0;
 			while (SingleMatch(s + i, p, ep))
-				i++;
+			{
+				if ((++i & 63) == 0)
+					Step(8 * Math.Min(ep - p, StepBatch));
+			}
 
 			// Try with the most repetitions first, then one fewer each time.
 			while (i >= 0)

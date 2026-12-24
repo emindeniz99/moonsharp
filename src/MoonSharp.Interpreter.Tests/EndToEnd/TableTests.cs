@@ -12,6 +12,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	public class TableTests
 	{
 		[Test]
+		public void TableConcat_LastPossibleIndex()
+		{
+			DynValue r = new Script().DoString("local t = { } t[2^31 - 1] = 'a' return table.concat(t, ',', 2^31 - 1, 2^31 - 1)");
+			Assert.AreEqual("a", r.String);
+		}
+
+		[Test]
 		public void TableAccessAndEmptyCtor()
 		{
 			string script = @"

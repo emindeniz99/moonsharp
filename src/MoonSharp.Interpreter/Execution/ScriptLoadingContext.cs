@@ -12,19 +12,41 @@ namespace MoonSharp.Interpreter.Execution
 		public bool IsDynamicExpression { get; set; }
 		public Lexer Lexer { get; set; }
 
-		// Nesting of the expressions and blocks being parsed. The caller decrements it on the way out;
-		// after an error the context is dropped, so nothing needs to.
-		public int SyntaxDepth;
+		// Nesting of the expressions and blocks being parsed. After an error the context is dropped, so nothing
+		// needs to leave its level.
+		int m_SyntaxDepth;
+
+		// Levels between two probes of the stack (Processor.HasStackLeft). A level takes up to 0.7 KB on Mono, with the
+		// compiler's own recursion, so these take less than 12 KB of the 32 KB that a probe leaves for them.
+		const int LevelsPerProbe = 16;
+
+		// The lowest level since the last probe. The stack was longer then than it is at that level now, so only
+		// the levels above it are new. Before a first probe at level 8: as if there was one 16 levels below.
+		int m_LowestLevel = 8 - LevelsPerProbe;
 
 		// Values the loops around the statement being parsed keep on the value stack, within the current
 		// function: 3 per numeric for (limit, step, counter), 1 per generic for (its iterator state). A goto
 		// that leaves loops pops the difference (GotoStatement).
 		public int LoopStackValues;
 
+		// Calls parsed so far, without those in the bodies of functions already parsed (TableConstructor).
+		public int CallCount;
+
 		public void EnterSyntaxLevel()
 		{
-			if (++SyntaxDepth > VM.Processor.MAX_NATIVE_NESTING)
+			bool probe = ++m_SyntaxDepth - m_LowestLevel >= LevelsPerProbe;
+
+			if (probe)
+				m_LowestLevel = m_SyntaxDepth;
+
+			if (m_SyntaxDepth > VM.Processor.MAX_NATIVE_NESTING || !VM.Processor.HasStackLeft(probe))
 				throw new SyntaxErrorException(Lexer.Current, "chunk has too many syntax levels");
+		}
+
+		public void LeaveSyntaxLevel()
+		{
+			if (--m_SyntaxDepth < m_LowestLevel)
+				m_LowestLevel = m_SyntaxDepth;
 		}
 
 		public ScriptLoadingContext(Script s)

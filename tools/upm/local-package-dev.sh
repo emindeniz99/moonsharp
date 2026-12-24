@@ -10,6 +10,8 @@ DEV_ROOT="$REPO_ROOT/.upm-dev"
 CORE_SRC_DIR="$REPO_ROOT/src/MoonSharp.Interpreter"
 CORE_OUT_DIR="$DEV_ROOT/org.moonsharp.moonsharp"
 
+IMPORTER_SRC_DIR="$REPO_ROOT/src/MoonSharp.UnityImporter"
+
 DEBUG_SRC_DIR="$REPO_ROOT/src/MoonSharp.VsCodeDebugger"
 DEBUG_OUT_DIR="$DEV_ROOT/org.moonsharp.debugger.vscode"
 
@@ -18,6 +20,7 @@ stage_core_package() {
   mkdir -p "$CORE_OUT_DIR/Runtime"
 
   upm_link_top_level_entries "$CORE_SRC_DIR" "$CORE_OUT_DIR/Runtime"
+  upm_link_top_level_entries "$IMPORTER_SRC_DIR" "$CORE_OUT_DIR/Editor"
 
   # The trimming descriptor embedded in the .NET assembly doubles as Unity's link.xml.
   ln -s "$CORE_SRC_DIR/ILLink.Descriptors.xml" "$CORE_OUT_DIR/Runtime/link.xml"
@@ -62,6 +65,8 @@ Install in Unity \`manifest.json\`:
 README
 
   generate_unity_metas_shallow "$CORE_OUT_DIR/Runtime" "org.moonsharp.moonsharp"
+  # The .meta of every imported .lua file names the importer by its GUID, so it is the released one.
+  generate_unity_metas_shallow "$CORE_OUT_DIR/Editor" "org.moonsharp.moonsharp" "Editor/"
   generate_unity_metas_shallow "$CORE_OUT_DIR" "org.moonsharp.moonsharp"
   upm_add_source_generator "$CORE_OUT_DIR/Runtime" "org.moonsharp.moonsharp"
 
@@ -73,6 +78,7 @@ stage_vscode_debugger_package() {
   mkdir -p "$DEBUG_OUT_DIR/Runtime"
 
   upm_link_top_level_entries "$DEBUG_SRC_DIR" "$DEBUG_OUT_DIR/Runtime"
+  ln -s "$DEBUG_SRC_DIR/ILLink.Descriptors.xml" "$DEBUG_OUT_DIR/Runtime/link.xml"
 
   cat > "$DEBUG_OUT_DIR/package.json" <<JSON
 {

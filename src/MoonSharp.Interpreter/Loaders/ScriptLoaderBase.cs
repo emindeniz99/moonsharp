@@ -85,12 +85,16 @@ namespace MoonSharp.Interpreter.Loaders
 
 			// package.path holds the script's own paths (it starts empty), searched before the host's.
 			DynValue package = globalContext.RawGet("package");
-			DynValue packagePath = (package != null && package.Type == DataType.Table) ? package.Table.RawGet("path") : null;
 
-			if (packagePath == null || packagePath.Type != DataType.String)
+			if (package == null || package.Type != DataType.Table)
 				return paths;
 
-			var all = new List<string>(UnpackStringPaths(packagePath.String));
+			string packagePath = package.Table.Get("path").CastToString();
+
+			if (packagePath == null)
+				throw new ScriptRuntimeException("'package.path' must be a string") { DoNotDecorateMessage = true };
+
+			var all = new List<string>(UnpackStringPaths(packagePath));
 
 			if (paths != null)
 				foreach (string path in paths)

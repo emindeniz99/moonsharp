@@ -28,6 +28,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			Token name = CheckTokenType(lcontext, TokenType.Name);
 
 			SourceRef = GotoToken.GetSourceRef(name);
+			lcontext.Source.Refs.Add(SourceRef);
 
 			Label = name.Text;
 			m_LoopStackValues = lcontext.LoopStackValues;
@@ -37,10 +38,18 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		public override void Compile(ByteCode bc)
 		{
-			if (m_LoopStackValues > m_LabelLoopStackValues)
-				bc.Emit_Pop(m_LoopStackValues - m_LabelLoopStackValues);
+			using (bc.EnterSource(SourceRef))
+			{
+				if (m_LoopStackValues > m_LabelLoopStackValues)
+					bc.Emit_Pop(m_LoopStackValues - m_LabelLoopStackValues);
 
-			m_Jump = bc.Emit_Jump(OpCode.Jump, m_LabelAddress);
+				m_Jump = bc.Emit_Jump(OpCode.Jump, m_LabelAddress);
+			}
+		}
+
+		internal bool IsCompiled
+		{
+			get { return m_Jump != null; }
 		}
 
 		internal void SetLabelLoopStackValues(int labelLoopStackValues)

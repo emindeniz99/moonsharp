@@ -48,8 +48,23 @@ namespace MoonSharp.Interpreter.Interop
 			if (mi == null)
 				return false;
 
-			MoonSharpVisibleAttribute va = mi.GetCustomAttributes(true).OfType<MoonSharpVisibleAttribute>().SingleOrDefault();
-			MoonSharpHiddenAttribute ha = mi.GetCustomAttributes(true).OfType<MoonSharpHiddenAttribute>().SingleOrDefault();
+			// What the member itself has, or else what it overrides has. IsDefined creates no attributes, and
+			// nearly every member has none.
+			bool inherited = !HasVisibility(mi, false);
+
+			if (inherited && mi is PropertyInfo)
+			{
+				// Reflection does not look at overridden properties, or on Mono not at internal ones.
+				PropertyInfo overridden = ((PropertyInfo)mi).GetOverriddenProperty();
+				return overridden == null ? null : overridden.GetVisibilityFromAttributes();
+			}
+
+			if (inherited && !HasVisibility(mi, true))
+				return null;
+
+			Attribute[] attributes = Attribute.GetCustomAttributes(mi, inherited);
+			MoonSharpVisibleAttribute va = attributes.OfType<MoonSharpVisibleAttribute>().SingleOrDefault();
+			MoonSharpHiddenAttribute ha = attributes.OfType<MoonSharpHiddenAttribute>().SingleOrDefault();
 
 			if (va != null && ha != null && va.Visible)
 				throw new InvalidOperationException(string.Format("A member ('{0}') can't have discording MoonSharpHiddenAttribute and MoonSharpVisibleAttribute.", mi.Name));
@@ -59,6 +74,34 @@ namespace MoonSharp.Interpreter.Interop
 				return va.Visible;
 			else
 				return null;
+		}
+
+		private static bool HasVisibility(MemberInfo mi, bool inherit)
+		{
+			// An event does not look at the one it overrides, unless Attribute asks.
+			if (inherit && mi is EventInfo)
+				return Attribute.IsDefined(mi, typeof(MoonSharpVisibleAttribute), true) || Attribute.IsDefined(mi, typeof(MoonSharpHiddenAttribute), true);
+
+			return mi.IsDefined(typeof(MoonSharpVisibleAttribute), inherit) || mi.IsDefined(typeof(MoonSharpHiddenAttribute), inherit);
+		}
+
+		/// <summary>
+		/// The property that a property overrides, or null.
+		/// </summary>
+		internal static PropertyInfo GetOverriddenProperty(this PropertyInfo pi)
+		{
+			MethodInfo accessor = Framework.Do.GetGetMethod(pi) ?? Framework.Do.GetSetMethod(pi);
+
+			if (accessor == null || accessor.GetBaseDefinition().DeclaringType == pi.DeclaringType)
+				return null;
+
+			Type[] indexes = pi.GetIndexParameters().Select(p => p.ParameterType).ToArray();
+			PropertyInfo overridden = null;
+
+			for (Type t = pi.DeclaringType.BaseType; t != null && overridden == null; t = t.BaseType)
+				overridden = t.GetProperty(pi.Name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly, null, pi.PropertyType, indexes, null);
+
+			return overridden;
 		}
 
 		public static bool IsDelegateType(this Type t)

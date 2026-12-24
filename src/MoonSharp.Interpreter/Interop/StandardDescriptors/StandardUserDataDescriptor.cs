@@ -43,12 +43,31 @@ namespace MoonSharp.Interpreter.Interop
 
 		/// <summary>
 		/// Whether a more derived type declares a visible member with the same name, as C# "new"
-		/// does. Reflection returns both members; a script, like C# code using this type, sees the
-		/// derived one. Allocates only when two members share a name.
+		/// does; methods hide methods by their parameters, not here. Reflection returns both members; a
+		/// script, like C# code using this type, sees the derived one. Only names in
+		/// <paramref name="shared"/> need the check.
 		/// </summary>
-		private bool IsHiddenByDerivedMember(MemberInfo member, PropertyInfo[] properties, FieldInfo[] fields, EventInfo[] events)
+		private bool IsHiddenByDerivedMember(MemberInfo member, HashSet<string> shared, MemberInfo[] methods, MemberInfo[] data)
 		{
-			return IsHiddenBy(member, properties) || IsHiddenBy(member, fields) || IsHiddenBy(member, events);
+			return shared.Contains(member.Name) && (IsHiddenBy(member, data) || (!(member is MethodInfo) && IsHiddenBy(member, methods)));
+		}
+
+		/// <summary>
+		/// The names of properties, fields and events that another member has too.
+		/// </summary>
+		private static HashSet<string> GetSharedNames(MemberInfo[] methods, MemberInfo[] data)
+		{
+			HashSet<string> names = new HashSet<string>(), shared = new HashSet<string>();
+
+			foreach (MemberInfo member in data)
+				if (!names.Add(member.Name))
+					shared.Add(member.Name);
+
+			foreach (MemberInfo method in methods)
+				if (names.Contains(method.Name))
+					shared.Add(method.Name);
+
+			return shared;
 		}
 
 		private bool IsHiddenBy(MemberInfo member, MemberInfo[] others)
@@ -64,16 +83,18 @@ namespace MoonSharp.Interpreter.Interop
 			return false;
 		}
 
-		private void AddDataMember(MemberInfo member, PropertyInfo[] properties, FieldInfo[] fields, EventInfo[] events)
+		private void AddDataMember(MemberInfo member, HashSet<string> shared, MemberInfo[] methods, MemberInfo[] data)
 		{
 			IMemberDescriptor desc = CreateIfVisible(member);
 
-			if (desc != null && !IsHiddenByDerivedMember(member, properties, fields, events))
+			if (desc != null && !IsHiddenByDerivedMember(member, shared, methods, data))
 				AddMember(member.Name, desc);
 		}
 
 		private IMemberDescriptor CreateIfVisible(MemberInfo member)
 		{
+			if (member is MethodInfo)
+				return MethodMemberDescriptor.TryCreateIfVisible((MethodInfo)member, this.AccessMode);
 			if (member is PropertyInfo)
 				return PropertyMemberDescriptor.TryCreateIfVisible((PropertyInfo)member, this.AccessMode);
 			if (member is FieldInfo)
@@ -87,13 +108,24 @@ namespace MoonSharp.Interpreter.Interop
 		/// Adds the static members of base classes, which C# finds through a derived type
 		/// (Derived.StaticOfBase()) but reflection returns only with FlattenHierarchy. Those declared
 		/// in the core library (object.ReferenceEquals, object.Equals(a, b), Enum.Parse, ...) stay
-		/// out of every member list (upstream #175).
+		/// out of every member list (upstream #175). Members of derived classes stay in front of those of base
+		/// classes: of two methods with the same parameters, the first one is called.
 		/// </summary>
 		private T[] WithInheritedStatics<T>(T[] members, T[] flattenedStatics) where T : MemberInfo
 		{
 			Assembly coreLibrary = typeof(object).Assembly;
 			T[] inherited = flattenedStatics.Where(m => m.DeclaringType != Type && m.DeclaringType.Assembly != coreLibrary).ToArray();
-			return inherited.Length == 0 ? members : members.Concat(inherited).ToArray();
+			return inherited.Length == 0 ? members : members.Concat(inherited).OrderByDescending(m => Depth(m.DeclaringType)).ToArray();
+		}
+
+		private static int Depth(Type type)
+		{
+			int depth = 0;
+
+			for (Type t = type; t != null; t = t.BaseType)
+				depth++;
+
+			return depth;
 		}
 
 		/// <summary>
@@ -106,8 +138,10 @@ namespace MoonSharp.Interpreter.Interop
 
 			for (Type t = type; t != inherited.DeclaringType; t = t.BaseType)
 			{
-				if (t.GetMethod(inherited.Name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly, null, parameters, null) != null)
-					return true;
+				// Not GetMethod with the types, which also finds parameters that the types convert to.
+				foreach (MethodInfo mi in t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
+					if (mi.Name == inherited.Name && mi.GetParameters().Select(p => p.ParameterType).SequenceEqual(parameters))
+						return true;
 			}
 
 			return false;
@@ -146,8 +180,16 @@ namespace MoonSharp.Interpreter.Interop
 			}
 
 
+			// reflection also returns the inherited members a derived type hides with "new"
+			MethodInfo[] methods = WithInheritedStatics(Framework.Do.GetMethods(type), type.GetMethods(INHERITED_STATICS));
+			PropertyInfo[] properties = WithInheritedStatics(Framework.Do.GetProperties(type), type.GetProperties(INHERITED_STATICS));
+			FieldInfo[] fields = WithInheritedStatics(Framework.Do.GetFields(type), type.GetFields(INHERITED_STATICS));
+			EventInfo[] events = WithInheritedStatics(Framework.Do.GetEvents(type), type.GetEvents(INHERITED_STATICS));
+			MemberInfo[] data = properties.Concat<MemberInfo>(fields).Concat(events).ToArray();
+			HashSet<string> shared = GetSharedNames(methods, data);
+
 			// add methods to method list and metamethods
-			foreach (MethodInfo mi in WithInheritedStatics(Framework.Do.GetMethods(type), type.GetMethods(INHERITED_STATICS)))
+			foreach (MethodInfo mi in methods)
 			{
 				if (mi.DeclaringType != type && mi.IsStatic && IsHiddenBySignature(mi, type))
 					continue;
@@ -156,7 +198,7 @@ namespace MoonSharp.Interpreter.Interop
 
 				MethodMemberDescriptor md = MethodMemberDescriptor.TryCreateIfVisible(mi, this.AccessMode);
 
-				if (md != null)
+				if (md != null && !IsHiddenByDerivedMember(mi, shared, methods, data))
 				{
 					if (!MethodMemberDescriptor.CheckMethodIsCompatible(mi, false))
 						continue;
@@ -177,18 +219,12 @@ namespace MoonSharp.Interpreter.Interop
 				}
 			}
 
-			// properties, fields and events; reflection also returns the inherited members a derived
-			// type hides with "new"
-			PropertyInfo[] properties = WithInheritedStatics(Framework.Do.GetProperties(type), type.GetProperties(INHERITED_STATICS));
-			FieldInfo[] fields = WithInheritedStatics(Framework.Do.GetFields(type), type.GetFields(INHERITED_STATICS));
-			EventInfo[] events = WithInheritedStatics(Framework.Do.GetEvents(type), type.GetEvents(INHERITED_STATICS));
-
 			foreach (PropertyInfo pi in properties)
 			{
 				if (pi.IsSpecialName || pi.GetIndexParameters().Any() || membersToIgnore.Contains(pi.Name))
 					continue;
 
-				AddDataMember(pi, properties, fields, events);
+				AddDataMember(pi, shared, methods, data);
 			}
 
 			foreach (FieldInfo fi in fields)
@@ -196,7 +232,7 @@ namespace MoonSharp.Interpreter.Interop
 				if (fi.IsSpecialName || membersToIgnore.Contains(fi.Name))
 					continue;
 
-				AddDataMember(fi, properties, fields, events);
+				AddDataMember(fi, shared, methods, data);
 			}
 
 			foreach (EventInfo ei in events)
@@ -204,7 +240,7 @@ namespace MoonSharp.Interpreter.Interop
 				if (ei.IsSpecialName || membersToIgnore.Contains(ei.Name))
 					continue;
 
-				AddDataMember(ei, properties, fields, events);
+				AddDataMember(ei, shared, methods, data);
 			}
 
 			// get nested types and create statics

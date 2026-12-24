@@ -33,14 +33,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public static readonly LuaValue True = new LuaValue() { Type = DataType.Boolean, Number = 1 };
 		public static readonly LuaValue False = new LuaValue() { Type = DataType.Boolean, Number = 0 };
 
-		// The value of a local slot whose variable is not declared yet or went out of scope. It reads as nil;
-		// only the debugger and symbol lookup tell it apart, to skip locals that are not in scope.
-		static readonly object s_UndeclaredMarker = new object();
-		public static readonly LuaValue Undeclared = new LuaValue() { Object = s_UndeclaredMarker };
+		/// <summary>
+		/// Makes this slot the value of a local whose variable is not declared yet or went out of scope: a nil
+		/// whose number is 1. Only the debugger and symbol lookup tell it from nil, to skip locals that are
+		/// not in scope. Every call and every block writes it, and a null object needs no GC write barrier.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void SetUndeclared()
+		{
+			Object = null;
+			Number = 1;
+			Type = DataType.Nil;
+		}
 
 		public bool IsUndeclared
 		{
-			get { return Type == DataType.Nil && Object == s_UndeclaredMarker; }
+			get { return Type == DataType.Nil && Number == 1; }
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -51,6 +59,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 			v.Number = number;
 			v.Type = DataType.Number;
 			return v;
+		}
+
+		/// <summary>
+		/// Makes this slot a number. Storing field by field writes the slot once, without the copies that
+		/// assigning FromNumber costs on Mono, and storing null needs no GC write barrier.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void SetNumber(double number)
+		{
+			Object = null;
+			Number = number;
+			Type = DataType.Number;
+		}
+
+		/// <summary>
+		/// Makes this slot a boolean, as <see cref="SetNumber"/> does.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void SetBoolean(bool value)
+		{
+			Object = null;
+			Number = value ? 1 : 0;
+			Type = DataType.Boolean;
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -100,6 +131,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The values of a Tuple, TailCallRequest or YieldRequest that came from a <see cref="DynValue"/>.
 		/// </summary>
 		public DynValue TupleValue { get { return Object as DynValue; } }
+
+		/// <summary>
+		/// Whether this is one value: not a list of them (Tuple) and not the result of a call without results.
+		/// </summary>
+		public bool IsSingle
+		{
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get { return Type != DataType.Tuple && Type != DataType.Void; }
+		}
 
 		public bool IsNil()
 		{

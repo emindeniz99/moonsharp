@@ -16,6 +16,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		private static bool IsNil(string code) { return Run(code).IsNil(); }
 
 		[Test]
+		public void Numerals_LiteralTonumberAndArithmeticAgreeOnEveryRuntime()
+		{
+			CheckNumeral("1e999", double.PositiveInfinity); // Mono: "malformed number", and nil from tonumber
+			CheckNumeral("1.7976931348623157e308", double.MaxValue);
+			CheckNumeral("1e-999", 0.0);
+			CheckNumeral("0x1ffffffffffffffff", 36893488147419103232.0); // was malformed above 64 bits
+			CheckNumeral("0x1p99999999999", double.PositiveInfinity); // threw an OverflowException through load
+			CheckNumeral("0x0p99999999999", 0.0);
+			CheckNumeral("0x10p-1078", double.Epsilon);
+			CheckNumeral("0x20000000000001", 9007199254740992.0); // halfway between two doubles: the even one
+			CheckNumeral("0x2000000000000100001", 9007199254740994.0 * 1048576); // just above halfway
+		}
+
+		private static void CheckNumeral(string numeral, double expected)
+		{
+			DynValue r = Run("return " + numeral + ", tonumber('" + numeral + "'), '" + numeral + "' + 0, tonumber('-" + numeral + "')");
+
+			Assert.AreEqual(expected, r.Tuple[0].Number, numeral + " as a literal");
+			Assert.AreEqual(expected, r.Tuple[1].Number, numeral + " with tonumber");
+			Assert.AreEqual(expected, r.Tuple[2].Number, numeral + " in arithmetic");
+			Assert.AreEqual(1 / -expected, 1 / r.Tuple[3].Number, "-" + numeral); // tells -0 from 0
+		}
+
+		[Test]
 		public void Tonumber_WithBase_NullBackedStringReturnsNilNotCrash()
 		{
 			// A host can hand the interpreter a string DynValue wrapping a null

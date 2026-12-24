@@ -166,7 +166,7 @@ namespace MoonSharp.Interpreter
 
 		private void SignalByteCodeChange()
 		{
-			if (m_Debugger != null)
+			if (m_Debugger != null && (m_Debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugByteCode) != 0)
 			{
 				m_Debugger.SetByteCode(m_ByteCode.Code.Select(s => s.ToString()).ToArray());
 			}
@@ -174,7 +174,7 @@ namespace MoonSharp.Interpreter
 
 		private void SignalSourceCodeChange(SourceCode source)
 		{
-			if (m_Debugger != null)
+			if (m_Debugger != null && (m_Debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugSourceCode) != 0)
 			{
 				m_Debugger.SetSourceCode(source);
 			}
@@ -203,10 +203,20 @@ namespace MoonSharp.Interpreter
 		{
 			this.CheckScriptOwnership(globalTable);
 
-			if (code.StartsWith(StringModule.BASE64_DUMP_HEADER))
+			if (code.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
 			{
 				code = code.Substring(StringModule.BASE64_DUMP_HEADER.Length);
-				byte[] data = Convert.FromBase64String(code);
+				byte[] data;
+
+				try
+				{
+					data = Convert.FromBase64String(code);
+				}
+				catch (FormatException ex)
+				{
+					throw BadBinaryFormat(ex);
+				}
+
 				using (MemoryStream ms = new MemoryStream(data))
 					return LoadStream(ms, globalTable, codeFriendlyName, mode);
 			}
@@ -250,6 +260,11 @@ namespace MoonSharp.Interpreter
 				throw new SyntaxErrorException((Tree.Token)null, "attempt to load a {0} chunk (mode is '{1}')", kind, mode);
 		}
 
+		static SyntaxErrorException BadBinaryFormat(Exception reason)
+		{
+			return new SyntaxErrorException((Tree.Token)null, "bad binary format ({0})", reason.Message);
+		}
+
 		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode)
 		{
 			this.CheckScriptOwnership(globalTable);
@@ -277,7 +292,27 @@ namespace MoonSharp.Interpreter
 				m_Sources.Add(source);
 
 				bool hasUpvalues;
-				int address = m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
+				int address = m_ByteCode.Code.Count;
+
+				try
+				{
+					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
+				}
+				catch (Exception ex) when (!(ex is InterpreterException))
+				{
+					// A dump that is cut, corrupt or of another version: the reader fails in many ways.
+					m_ByteCode.RemoveFrom(address);
+					throw BadBinaryFormat(ex);
+				}
+
+				// The places that can have a breakpoint. For source code, the compiler registers them.
+				for (int i = address; i < m_ByteCode.Code.Count; i++)
+				{
+					SourceRef sref = m_ByteCode.Code[i].SourceCodeRef;
+
+					if (sref != null && (source.Refs.Count == 0 || source.Refs[source.Refs.Count - 1] != sref))
+						source.Refs.Add(sref);
+				}
 
 				SignalSourceCodeChange(source);
 				SignalByteCodeChange();
@@ -538,36 +573,35 @@ namespace MoonSharp.Interpreter
 			{
 				DynValue metafunction = m_MainProcessor.GetMetamethod(function, "__call");
 
-				if (metafunction != null)
-				{
-					DynValue[] metaargs = new DynValue[args.Length + 1];
-					metaargs[0] = function;
-					for (int i = 0; i < args.Length; i++)
-						metaargs[i + 1] = args[i];
-
-					function = metafunction;
-					args = metaargs;
-				}
-				else
-				{
+				if (metafunction == null)
 					throw new ArgumentException("function is not a function and has no __call metamethod.");
-				}
+
+				return this.CreateDynamicExecutionContext().Call(function, args);
 			}
 			else if (function.Type == DataType.ClrFunction)
 			{
-				DynValue ret = function.Callback.ClrCallback(this.CreateDynamicExecutionContext(function.Callback), new CallbackArguments(args, false));
+				Processor.EnterNative();
 
-				// A C# function can end with a plain tail call (dofile, require): finish it rather than
-				// handing the request to the host.
-				if (ret.Type == DataType.TailCallRequest)
+				try
 				{
-					if (ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
-						return Call(ret.TailCallData.Function, ret.TailCallData.Args);
+					DynValue ret = function.Callback.Invoke(this.CreateDynamicExecutionContext(function.Callback), args);
 
-					return FinishTailCall(ret);
+					// A C# function can end with a plain tail call (dofile, require): finish it rather than
+					// handing the request to the host.
+					if (ret.Type == DataType.TailCallRequest)
+					{
+						if (ret.TailCallData.Continuation == null && ret.TailCallData.ErrorHandler == null)
+							return Call(ret.TailCallData.Function, ret.TailCallData.Args);
+
+						return FinishTailCall(ret);
+					}
+
+					return ret;
 				}
-
-				return ret;
+				finally
+				{
+					Processor.LeaveNative();
+				}
 			}
 
 			return m_MainProcessor.Call(function, args);
@@ -731,8 +765,6 @@ namespace MoonSharp.Interpreter
 		/// <param name="debugger">The debugger object.</param>
 		public void AttachDebugger(IDebugger debugger)
 		{
-			DebuggerEnabled = true;
-
 			if (debugger != m_Debugger)
 			{
 				DetachDebugger();
@@ -745,6 +777,8 @@ namespace MoonSharp.Interpreter
 
 				SignalByteCodeChange();
 			}
+
+			DebuggerEnabled = true; // detaching the one before turned it off
 		}
 
 		/// <summary>

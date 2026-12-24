@@ -58,3 +58,23 @@ python3 -I src/MoonSharp.Interpreter.Tests/Lua52Differential/suite/soften.py <lu
 `fmtdiff.lua` takes one conversion letter as an optional argument (`fmtdiff.lua d`). `msrun` and
 `difall.sh` print their usage when called without arguments. Give every run a timeout: a crash or hang is a
 finding.
+
+## Random programs
+
+`programs/` compares whole programs, as [the 2026-12-23 note](../../../../docs/research/2026-12-23-lua52-random-programs.md)
+describes:
+
+| File | What it does |
+|---|---|
+| `programs/programs.py SEED COUNT` | Prints big programs: closures, goto, metamethods, coroutines, errors |
+| `programs/kinds.py SEED COUNT [kind,...]` | Prints small programs of one kind: `constfold`, `forloop`, `lexprog`, `order`, `va`, `meta`, `scope`, `loadp` |
+| `programs/harness.lua` | Runs each program of a file in its own environment, with a limit on steps, and prints what it did |
+| `programs/run.sh` | Runs a file on Lua, on MoonSharp and on MoonSharp from bytecode, and shows the shortest programs that differ |
+
+```sh
+python3 $l/programs/programs.py 1 2000 > /tmp/l52/programs.txt
+$l/programs/run.sh lua5.2 /tmp/l52/msrun/msrun.dll /tmp/l52/programs.txt 10
+```
+
+The comparison ignores the documented differences in number text and message wording. `NONAMES=1` also ignores
+the variable names in messages, and `NOSYN=1` the text of syntax errors.

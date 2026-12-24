@@ -1,0 +1,16 @@
+<linker>
+  <!-- Private members that tests read by reflection, kept only in the NativeAOT build of the tests. -->
+  <assembly fullname="MoonSharp.Interpreter">
+    <!-- ProcessorLoop_LeavesNoObjectInAFreeSlot -->
+    <type fullname="MoonSharp.Interpreter.Script"><field name="m_MainProcessor" /></type>
+    <type fullname="MoonSharp.Interpreter.Execution.VM.Processor"><field name="m_ValueStack" /></type>
+    <type fullname="MoonSharp.Interpreter.Execution.VM.ValueStack" preserve="fields" />
+    <type fullname="MoonSharp.Interpreter.Execution.VM.LuaValue" preserve="fields" />
+    <!-- ProcessorLoop_ClearResetsEveryFieldOfACallFrame -->
+    <type fullname="MoonSharp.Interpreter.Execution.VM.CallStackItem" preserve="all" />
+  </assembly>
+  <!-- ErrorHandlingTests.WithLittleMemory -->
+  <assembly fullname="System.Private.CoreLib">
+    <type fullname="System.GCMemoryInfo"><property name="TotalCommittedBytes" /></type>
+  </assembly>
+</linker>

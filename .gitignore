@@ -173,6 +173,7 @@ $RECYCLE.BIN/
 
 .idea/
 .upm-staging/
+.upm-dev/
 .sourcegen-check/
 
 # Unity mirrored/source-synced trees (generated via src/rsync_unity_projects.sh)
@@ -200,3 +201,4 @@ src/Unity/**/Assets/Plugins/Editor/JetBrains/*.dll
 
 /.artifacts/
 
+__pycache__/

@@ -8,10 +8,13 @@ namespace MoonSharp.Interpreter.Loaders
 {
 	/// <summary>
 	/// A script loader which can load scripts from assets in Unity3D.
-	/// Scripts should be saved as .txt files in a subdirectory of Assets/Resources.
+	/// Scripts should be saved as .lua files (imported by the Unity package) or .txt files in a
+	/// subdirectory of Assets/Resources.
 	///
 	/// When MoonSharp is activated on Unity3D and the default script loader is used,
-	/// scripts should be saved as .txt files in Assets/Resources/MoonSharp/Scripts.
+	/// scripts should be saved in Assets/Resources/MoonSharp/Scripts.
+	///
+	/// "require" finds the scripts by name, without setup: ModulePaths starts as "?" and "?.lua".
 	/// </summary>
 	public class UnityAssetsScriptLoader : ScriptLoaderBase
 	{
@@ -30,8 +33,9 @@ namespace MoonSharp.Interpreter.Loaders
 		/// pass the value "Scripts". If null, "MoonSharp/Scripts" is used. </param>
 		public UnityAssetsScriptLoader(string assetsPath = null)
 		{
+			ModulePaths = UnpackStringPaths("?.lua;?");
 			assetsPath = assetsPath ?? DEFAULT_PATH;
-#if UNITY_5
+#if UNITY_5_3_OR_NEWER
             LoadResourcesUnityNative(assetsPath);
 #else
 			LoadResourcesWithReflection(assetsPath);
@@ -45,10 +49,11 @@ namespace MoonSharp.Interpreter.Loaders
 		/// <param name="scriptToCodeMap">A dictionary mapping filenames to the proper Lua script code.</param>
 		public UnityAssetsScriptLoader(Dictionary<string, string> scriptToCodeMap)
 		{
+			ModulePaths = UnpackStringPaths("?.lua;?");
 			m_Resources = scriptToCodeMap;
 		}
 
-#if UNITY_5
+#if UNITY_5_3_OR_NEWER
         void LoadResourcesUnityNative(string assetsPath)
         {
             try
@@ -62,7 +67,7 @@ namespace MoonSharp.Interpreter.Loaders
                     string name = o.name;
                     string text = o.text;
 
-                    m_Resources.Add(name, text);
+                    m_Resources[name] = text;
                 }
             }
             catch (Exception ex)
@@ -95,7 +100,7 @@ namespace MoonSharp.Interpreter.Loaders
 					string name = textAssetNameGet.Invoke(o, null) as string;
 					string text = textAssetTextGet.Invoke(o, null) as string;
 
-					m_Resources.Add(name, text);
+					m_Resources[name] = text;
 				}
 			}
 			catch (Exception ex)
@@ -112,6 +117,16 @@ namespace MoonSharp.Interpreter.Loaders
 
 			if (b > 0)
 				filename = filename.Substring(b + 1);
+
+			// Unity names an asset after its file without the last extension: util.lua.txt is "util.lua",
+			// an imported util.lua is "util".
+			if (!m_Resources.ContainsKey(filename) && filename.EndsWith(".lua", StringComparison.Ordinal))
+			{
+				string name = filename.Substring(0, filename.Length - 4);
+
+				if (m_Resources.ContainsKey(name))
+					return name;
+			}
 
 			return filename;
 		}
@@ -137,7 +152,7 @@ namespace MoonSharp.Interpreter.Loaders
 			else
 			{
 				var error = string.Format(
-@"Cannot load script '{0}'. By default, scripts should be .txt files placed under a Assets/Resources/{1} directory.
+@"Cannot load script '{0}'. By default, scripts should be .lua or .txt files placed under a Assets/Resources/{1} directory.
 If you want scripts to be put in another directory or another way, use a custom instance of UnityAssetsScriptLoader or implement
 your own IScriptLoader (possibly extending ScriptLoaderBase).", file, DEFAULT_PATH);
 

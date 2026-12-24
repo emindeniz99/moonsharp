@@ -12,14 +12,15 @@ file adds what an agent needs on top of it.
 |---|---|
 | Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and VM), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `HardwireCheck` (compiles and runs what Hardwire generates) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
 | Hosting: JSON contract, CLI, browser, Java, JNI shim | `src/Hosting` ([docs/hosting.md](docs/hosting.md)) |
 | Conformance corpus run by every host | `src/Hosting/fixtures` ([README](src/Hosting/fixtures/README.md)) |
 | LuaCATS generator | `src/Tools/MoonSharp.LuaCats*`, `tools/luals` ([docs/luacats.md](docs/luacats.md)) |
-| Unity test bed, size probe, package | `src/Unity`, `tools/upm` |
+| Unity test bed, size probe, package | `src/Unity`, `tools/upm` (`check-package.sh` checks the staged package) |
+| Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([README](README.md#lua-files-as-assets)) |
 | Benchmarks and other developer tools | `src/DevTools` ([Benchmarks README](src/DevTools/Benchmarks/README.md)) |
 | Size tracking | `tools/size` (ROADMAP, "Size tracking") |
 | Plans, decisions, open work, "Needs the owner" | [docs/ROADMAP.md](docs/ROADMAP.md) |
@@ -225,6 +226,23 @@ rm -rf "$d"
 With a running Docker daemon, `docker build -t moonsharp-ci . && docker run --rm moonsharp-ci`
 runs the whole job, as CI does; without one, the scratch build above is the check.
 
+**Unity package and `.lua` importer** (changes to `tools/upm`, `src/MoonSharp.UnityImporter`
+or `UnityAssetsScriptLoader`; staging needs `rsync`):
+
+```sh
+tools/upm/stage-local-package.sh
+tools/upm/check-package.sh .upm-staging/org.moonsharp.moonsharp
+tools/upm/check-package.sh .upm-staging/org.moonsharp.debugger.vscode
+dotnet run -c Release --project src/TestRunners/UnityImporterCheck
+dotnet run -c Release --project src/TestRunners/UnityImporterCheck -p:UnitySources=true   # compiled as Unity does
+```
+
+**Hardwire** (changes to `src/MoonSharp.Hardwire` or a `PrepareForWiring`), in `src/TestRunners/HardwireCheck`:
+
+```sh
+dotnet run -c Release -p:Generate=true && dotnet run -c Release
+```
+
 **Size:** `tools/size/size.sh` (add `--nativeaot` for the NativeAOT numbers).
 **LuaCATS:** the commands in `.github/workflows/luacats.yml`.
 
@@ -268,7 +286,7 @@ change locally and say what only CI can prove.
 
 | Workflow | Runs | What |
 |---|---|---|
-| `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (Mono and .NET runners in the `Dockerfile` image), `nativeaot-unit`, `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke), `devtools-build` |
+| `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (Mono and .NET runners in the `Dockerfile` image), `nativeaot-unit`, `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` |
 | `hosting.yml` | push to `master`, pull requests | The corpus on .NET (three modes and invariant globalization), both browser builds in three browsers, Java (worker, CoreCLR, NativeAOT), browser load budget (report only) |
 | `luacats.yml` | push to `master`, pull requests | LuaCATS sample definitions up to date and accepted by lua-language-server |
 | `unity.yml` | manual (push to `master` once the Unity secrets exist) | Unity editor and IL2CPP player matrix; skipped without the Unity secrets |

@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Debugging;
+using MoonSharp.Interpreter.Platforms;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -162,11 +163,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 		int m_OwningThreadID = -1;
-		int m_ExecutionNesting = 0;
 
 		private void LeaveProcessor()
 		{
-			m_ExecutionNesting -= 1;
 			m_Debug.EntryDepth -= 1;
 			m_OwningThreadID = -1;
 
@@ -175,10 +174,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Parent.m_CoroutinesStack.RemoveAt(m_Parent.m_CoroutinesStack.Count - 1);
 			}
 
-			if (m_ExecutionNesting == 0 && m_Debug != null && m_Debug.DebuggerEnabled
-				&& m_Debug.DebuggerAttached != null)
+			// The host's call returns: not a callback or a coroutine to Lua code, and not a coroutine that yields to the host.
+			if (m_Debug.EntryDepth == 0 && m_State != CoroutineState.Suspended && m_State != CoroutineState.ForceSuspended)
 			{
-				m_Debug.DebuggerAttached.SignalExecutionEnded();
+				AttachedDebugger attached = m_Debug.ActiveDebugger;
+
+				if (attached != null)
+					attached.Debugger.SignalExecutionEnded();
 			}
 		}
 
@@ -199,14 +201,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_OwningThreadID = threadID;
 
-			m_ExecutionNesting += 1;
-
 			// The host's outermost call into this Script starts a new instruction count; the countdown
 			// at zero makes the first instruction read the interrupt handler and the debugger state.
 			if (m_Debug.EntryDepth++ == 0)
 			{
 				m_Debug.Executed = m_Debug.Armed = m_Debug.Countdown = 0;
-				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL;
+				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1; // after the instruction that reads them
 			}
 
 			if (m_Parent != null)
@@ -224,26 +224,91 @@ namespace MoonSharp.Interpreter.Execution.VM
 		[ThreadStatic]
 		static int t_NativeNesting;
 
+		// The level that had no stack left, since the thread last came through level 8; 0 when none had. To
+		// find it out takes Mono 25 to 100 ms, so a recursion that goes on after the error asks only once.
+		[ThreadStatic]
+		static int t_NativeEnd;
+
 		// Lua calls do not nest on the native stack, but a CLR function that calls back into Lua does
 		// (string.gsub with a function replacement, table.sort with a comparator, a C# __index): each level
 		// runs its own Processing_Loop. Raise a script error while there is still stack to unwind and run
 		// error handlers, instead of letting the runtime end the process with a StackOverflowException.
-		// The stack probe covers hosts that run scripts on a thread with a small stack.
-		private static void EnterNative()
+		// HasStackLeft covers hosts that run scripts on a thread with a small stack.
+		// A C# function that runs another C# function (pcall(pcall, ...), a __tostring that is tostring) nests
+		// too, without a loop of its own, so those calls pass here as well.
+		internal static void EnterNative()
 		{
-			if (t_NativeNesting >= MAX_NATIVE_NESTING)
+			int nesting = t_NativeNesting;
+
+			if (nesting >= MAX_NATIVE_NESTING || !(nesting < 8 ? HasStackLeft(nesting) : DeepLevelHasStackLeft(nesting)))
 				throw new ScriptRuntimeException("C stack overflow");
 
+			t_NativeNesting = nesting + 1;
+		}
+
+		private static bool DeepLevelHasStackLeft(int nesting)
+		{
+			if (nesting == 8)
+				t_NativeEnd = 0;
+			else if (t_NativeEnd != 0 && nesting >= t_NativeEnd)
+				return false;
+
+			if (HasStackLeft(nesting))
+				return true;
+
+			t_NativeEnd = nesting;
+			return false;
+		}
+
+		/// <summary>
+		/// Whether the thread has the stack for more recursion, in code that is <paramref name="depth"/> levels
+		/// deep: 128 KB on 64-bit .NET. Mono's EnsureSufficientExecutionStack checks nothing, but Mono raises an
+		/// exception when managed code runs out of stack (native code that does ends the process), and lets a
+		/// frame at least 64 KB above catch it. So there a method uses 96 KB, less than 0.1 ms, at every
+		/// fourth level from the eighth on: four levels take less than the 32 KB between. IL2CPP has neither.
+		/// </summary>
+		internal static bool HasStackLeft(int depth)
+		{
+			return HasStackLeft(depth >= 8 && (depth & 3) == 0);
+		}
+
+		/// <summary>
+		/// <see cref="HasStackLeft(int)"/> for a recursion that knows itself at which levels Mono needs the probe.
+		/// </summary>
+		internal static bool HasStackLeft(bool probe)
+		{
 			try
 			{
 				RuntimeHelpers.EnsureSufficientExecutionStack();
 			}
 			catch (InsufficientExecutionStackException)
 			{
-				throw new ScriptRuntimeException("C stack overflow");
+				return false;
 			}
 
-			t_NativeNesting++;
+			if (!probe || !PlatformAutoDetector.IsRunningOnMono || PlatformAutoDetector.IsRunningOnAOT)
+				return true;
+
+			try
+			{
+				return StackProbe(2048, 0, 0, 0) >= 0;
+			}
+			catch (StackOverflowException)
+			{
+				return false;
+			}
+		}
+
+		// 48 bytes of stack a level on Mono 6.8, x64.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private static long StackProbe(int levels, long a, long b, long c)
+		{
+			return levels == 0 ? 0 : (StackProbe(levels - 1, b + 1, c + 1, a + 1) + a + b + c) & long.MaxValue;
+		}
+
+		internal static void LeaveNative()
+		{
+			t_NativeNesting--;
 		}
 
 		/// <summary>

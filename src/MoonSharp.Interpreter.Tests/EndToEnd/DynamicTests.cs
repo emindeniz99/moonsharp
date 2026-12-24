@@ -12,6 +12,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	public class DynamicTests
 	{
 		[Test]
+		public void DynamicEval_ArithmeticGivesTheResultsOfTheCode()
+		{
+			Script s = new Script();
+			s.DoString("a, b = 7, -2.5");
+
+			foreach (string op in new[] { "+", "-", "*", "/", "%", "^" })
+			{
+				foreach (string e in new[] { "a {0} b", "b {0} a", "a {0} 2 {0} 3", "-2 {0} 2", "'2' {0} 3" })
+				{
+					string expression = string.Format(e, op);
+					Assert.AreEqual(s.DoString("return " + expression).Number, s.CreateDynamicExpression(expression).Evaluate().Number, expression);
+				}
+			}
+
+			Assert.AreEqual(512, s.CreateDynamicExpression("2 ^ 3 ^ 2").Evaluate().Number);
+		}
+
+		[Test]
 		public void DynamicAccessEval()
 		{
 			string script = @"
@@ -83,6 +101,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(DataType.Nil, res.Type);
 			//Assert.AreEqual(6, res.Number);
+		}
+
+		[Test]
+		public void DynamicExpression_UnsupportedCodeIsAScriptError()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+
+			foreach (string code in new[] { "...", "function() end", "|x| x", "{ function() end }", "a[function() end]" })
+			{
+				Assert.Throws<DynamicExpressionException>(() => s.CreateDynamicExpression(code), code);
+				Assert.IsFalse(s.DoString("return (pcall(dynamic.eval, '" + code + "'))").Boolean, code);
+			}
+
+			DynValue r = s.DoString("local pcall, dynamic, _ENV = pcall, dynamic, 'x' return pcall(dynamic.eval, 'a')");
+			Assert.AreEqual("attempt to index a string value", r.Tuple[1].String);
+		}
+
+		[Test]
+		public void DynamicExpression_TextAfterTheExpressionIsAnError()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+
+			foreach (string code in new[] { "a = 5", "1 2", "a, b", "1; 2", "(1)) + 2" })
+				Assert.Throws<SyntaxErrorException>(() => s.CreateDynamicExpression(code), code);
+
+			DynValue r = s.DoString("a = 1 return pcall(dynamic.eval, 'a = 5')");
+			Assert.AreEqual(false, r.Tuple[0].Boolean);
+			StringAssert.Contains("<eof> expected near '='", r.Tuple[1].String);
+			Assert.AreEqual(3, s.DoString("return dynamic.eval(' (a + 2) -- three')").Number);
 		}
 
 		[Test]

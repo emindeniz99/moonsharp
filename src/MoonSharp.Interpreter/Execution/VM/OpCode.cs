@@ -1,7 +1,7 @@
 ﻿
 namespace MoonSharp.Interpreter.Execution.VM
 {
-	internal enum OpCode
+	internal enum OpCode : byte
 	{
 		// Meta-opcodes
 		Nop,		// Does not perform any operation.
@@ -75,19 +75,42 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// older opcodes in dumps keep their meaning.
 		ForLoop,	// Ends an iteration of a numeric for: clears the block's locals (NumVal2..NumVal3) as Clean does, adds the step to the counter and, while it is in range, copies it into the loop variable (Symbol) and jumps to NumVal.
 
-		// Fused compare-and-branch (see InstructionFusion): replaces the first instruction of a comparison
-		// that a Jf NumVal instructions further on consumes. The right operand is on the stack, a constant
-		// (Value) or a local (Symbol), the left one on the stack or a local (Symbol; the right one is then
-		// the local NumVal3); NumVal2 says which. Numbers and strings compare here and jump; anything else
-		// runs the replaced instruction and continues with the unfused sequence.
-		JLt, JLe, JGt, JGe, JEq, JNe,
+		// Fused opcodes (see InstructionFusion), never in a dump: what an instruction runs in place of its own
+		// opcode and of the instructions after it, up to Next. NumVal and NumVal2 are the left and the right
+		// operand, NumVal3 says where they are.
 
-		// Fused arithmetic (see InstructionFusion), operands as for the fused compares (NumVal2; a right
-		// local of a left local is NumVal). The right operand is a number constant or a local, or with a
-		// store both operands are on the stack. NumVal3 is the local an assignment stores the result in
-		// (the StoreLcl and Pop 1 that follow, skipped), or -1. Numbers compute here; anything else runs
-		// the replaced instruction and continues with the unfused sequence.
+		// Fused compare-and-branch: goes to Next when the condition holds, else to Target.
+		JLt, JLe, JEq,
+
+		// Fused arithmetic. Target is the local an assignment stores the result in, or -1.
 		AddF, SubF, MulF, DivF, ModF, PowF,
+
+		// Values that a local, a constant or a table gives, with what consumes them. NumVal3 says where the
+		// operands are and whether a condition takes the result (Next when it is true, Target when not); else
+		// Target is the local it is stored in, or -1 for the stack.
+		MoveF,		// local = local (NumVal), or the value on top of the stack
+		ConstF,		// local = Value
+		TestF,		// the condition on local NumVal, or on the top of the stack
+		AndOrF,		// local NumVal in 'and' or 'or': goes to Target with it on the stack when it decides the result
+		GetFieldF,	// table NumVal, field Name
+		GetIndexF,	// table NumVal, key NumVal2
+		SelfF,		// the method Name of object NumVal and the object itself, for a ThisCall
+		SetFieldF,	// table NumVal, field Name, value Target; and the pop of the statement
+		SetIndexF,	// table NumVal, key NumVal2, value Target; and the pop of the statement
+		SetPopF,	// IndexSet, IndexSetN or IndexSetL and the pop of the statement
+		StoreManyF,	// NumVal3 StoreLcl of the results of one call, and Pop
+		ReturnF,	// return local NumVal, or return Value
+		ReturnManyF,	// MkTuple and Ret: return of several values
+		ForEachF,	// a step of a generic for over next or the iterator of ipairs: the key into local NumVal2, the
+					// value into local NumVal3 (-1: none), and to Target at the end
+
+		// Instructions that do nothing (Nop, Debug, a Clean of no local) and jumps, up to Next.
+		JumpF,
+		CleanF,		// Clean, then a jump to Next
+
+		// Fused Meta, BeginFn and Args: the start of a function that takes no '...'. NumVal3 parameters, Target
+		// locals in all.
+		FunctionF,
 
 		// Meta
 		Invalid,	// Crashes the executor with an unrecoverable NotImplementedException. This MUST always be the last opcode in enum

@@ -6,6 +6,10 @@
     {"name": "a short call returns", "op": "run", "chunk": "time.lua", "source": "local n = 0\nfor i = 1, 1000 do n = n + i end\nreturn n", "expect": 500500},
     {"name": "an endless loop is interrupted", "op": "run", "chunk": "time.lua", "source": "while true do end", "expectError": {"kind": "interrupted", "messageContains": "time limit of 100 ms exceeded"}},
     {"name": "one long library call is interrupted", "op": "run", "chunk": "time.lua", "source": "return (string.rep('a', 2e7):gsub('a', 'b'))", "expectError": {"kind": "interrupted", "messageContains": "time limit of 100 ms exceeded"}},
+    {"name": "a loop over operations on a long string is interrupted", "op": "run", "chunk": "time.lua", "source": "local s = string.rep('a', 1e6) while true do s:upper() end", "expectError": {"kind": "interrupted", "messageContains": "time limit of 100 ms exceeded", "line": 1}, "note": "ran for seconds: the clock was read every 10,000 instructions only. One line, because a busy machine can need the time for string.rep"},
+    {"name": "json of a table that holds itself twice at 60 levels is interrupted", "op": "run", "chunk": "time.lua", "source": "local t = { 1 }\nfor i = 1, 60 do t = { t, t } end\nreturn json.serialize(t)", "expectError": {"kind": "interrupted", "messageContains": "time limit of 100 ms exceeded", "line": 3}},
+    {"name": "such a table as the result is interrupted", "op": "run", "chunk": "time.lua", "source": "local t = { 1 }\nfor i = 1, 60 do t = { t, t } end\nreturn t", "expectError": {"kind": "interrupted", "messageContains": "time limit of 100 ms exceeded"}, "note": "2^60 values: writing the result never ended"},
+    {"name": "load of a reader that never ends is interrupted", "op": "run", "chunk": "time.lua", "source": "return load(function() return 'x = 1 ' end)", "expectError": {"kind": "interrupted", "messageContains": "time limit of 100 ms exceeded"}},
     {"name": "the context works after an interruption", "op": "run", "chunk": "time.lua", "source": "return 1 + 1", "expect": 2}
   ]
 }

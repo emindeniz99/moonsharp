@@ -24,13 +24,17 @@
     <ItemGroup Condition="'$(NativeAot)' == 'true'">
         <!-- Tests are found by reflection. The interpreter is not rooted: it must survive trimming as an app gets it. -->
         <TrimmerRootAssembly Include="MoonSharp.Interpreter.Tests" />
+        <TrimmerRootAssembly Include="DotNetCoreTestRunner" />
         <TrimmerRootAssembly Include="nunit.framework" />
+        <!-- The private fields that two tests read by name. -->
+        <TrimmerRootDescriptor Include="nativeaot-descriptors.xml" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
         <ProjectReference Include="..\..\MoonSharp.Interpreter.Tests\MoonSharp.Interpreter.Tests.csproj" />
         <ProjectReference Include="..\..\MoonSharp.VsCodeDebugger\MoonSharp.VsCodeDebugger.csproj" />
+        <ProjectReference Include="..\..\MoonSharp.RemoteDebugger\MoonSharp.RemoteDebugger.csproj" />
     </ItemGroup>
 
     <ItemGroup>

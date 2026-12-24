@@ -121,23 +121,29 @@ namespace MoonSharp.VsCodeDebugger.SDK
 	{
 		public bool ClientConnected => _outputStream != null;
 
+		/// <summary>True when the client has disconnected or its connection is being ended.</summary>
+		public bool StopRequested => _stopRequested;
+
 		public bool TRACE;
 		public bool TRACE_RESPONSE;
 
 		protected const int BUFFER_SIZE = 4096;
+		protected const int MAX_HEADER_SIZE = 4096;
 		protected const string TWO_CRLF = "\r\n\r\n";
-		protected static readonly Regex CONTENT_LENGTH_MATCHER = new Regex(@"Content-Length: (\d+)");
+		protected static readonly Regex CONTENT_LENGTH_MATCHER = new Regex(@"\AContent-Length: (\d+)");
+
+		private static readonly Regex CONTROL_CHARACTERS = new Regex("[\0-\x1f]");
 
 		protected static readonly Encoding Encoding = System.Text.Encoding.UTF8;
 
 		private int _sequenceNumber;
 
-		private Stream _outputStream;
+		private volatile Stream _outputStream;
 
 		private ByteBuffer _rawData;
 		private int _bodyLength;
 
-		private bool _stopRequested;
+		private volatile bool _stopRequested;
 
 
 		public ProtocolServer()
@@ -147,31 +153,56 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			_rawData = new ByteBuffer();
 		}
 
-		public void ProcessLoop(Stream inputStream, Stream outputStream)
+		/// <summary>
+		/// Starts the session of a client: nothing is left from the one before. Call ProcessLoop after this.
+		/// The stream is closed when a message cannot be written to it.
+		/// </summary>
+		public void Connect(Stream outputStream)
 		{
-			_outputStream = outputStream;
+			_sequenceNumber = 1;
+			_bodyLength = -1;
+			_rawData = new ByteBuffer();
 			_stopRequested = false;
+			OnConnected();
+			_outputStream = outputStream;
+		}
 
-			byte[] buffer = new byte[BUFFER_SIZE];
-
-			while (!_stopRequested)
+		/// <summary>
+		/// Answers requests until the client disconnects or the connection breaks.
+		/// </summary>
+		public void ProcessLoop(Stream inputStream)
+		{
+			try
 			{
-				var read = inputStream.Read(buffer, 0, buffer.Length);
+				byte[] buffer = new byte[BUFFER_SIZE];
 
-				if (read == 0)
+				while (!_stopRequested)
 				{
-					// end of stream
-					break;
-				}
+					var read = inputStream.Read(buffer, 0, buffer.Length);
 
-				if (read > 0)
-				{
+					if (read == 0)
+					{
+						// end of stream
+						break;
+					}
+
 					_rawData.Append(buffer, read);
 					ProcessData();
 				}
 			}
+			finally
+			{
+				_outputStream = null;
+				OnDisconnected();
+			}
+		}
 
-			_outputStream = null;
+		protected virtual void OnConnected()
+		{
+		}
+
+		protected virtual void OnDisconnected()
+		{
 		}
 
 		public void Stop()
@@ -190,7 +221,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 		private void ProcessData()
 		{
-			while (true)
+			while (!_stopRequested)
 			{
 				if (_bodyLength >= 0)
 				{
@@ -207,20 +238,25 @@ namespace MoonSharp.VsCodeDebugger.SDK
 				}
 				else
 				{
-					string s = _rawData.GetString(Encoding);
-					var idx = s.IndexOf(TWO_CRLF);
+					string s = _rawData.GetStart(MAX_HEADER_SIZE);
+					var idx = s.IndexOf(TWO_CRLF, StringComparison.Ordinal);
 					if (idx != -1)
 					{
+						// The one header field of the protocol comes first. An HTTP request has it too, further
+						// down: a web page can send one to this port, and its body must not be read as a request.
 						Match m = CONTENT_LENGTH_MATCHER.Match(s);
-						if (m.Success && m.Groups.Count == 2)
-						{
-							_bodyLength = Convert.ToInt32(m.Groups[1].ToString());
+						if (!m.Success)
+							throw new InvalidDataException("the client does not speak the Debug Adapter Protocol");
 
-							_rawData.RemoveFirst(idx + TWO_CRLF.Length);
+						_bodyLength = Convert.ToInt32(m.Groups[1].ToString());
 
-							continue;   // try to handle a complete message
-						}
+						_rawData.RemoveFirst(idx + TWO_CRLF.Length);
+
+						continue;   // try to handle a complete message
 					}
+
+					if (_rawData.Length >= MAX_HEADER_SIZE)
+						throw new InvalidDataException("the client does not speak the Debug Adapter Protocol");
 				}
 				break;
 			}
@@ -275,14 +311,26 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			}
 			catch (Exception)
 			{
-				// ignore
+				// The client has gone, or does not read: with a part of a message sent it cannot go on either way.
+				// This also ends the read that ProcessLoop waits in.
+				Stop();
+				outputStream.Dispose();
 			}
 		}
 
 
+		// The converter escapes only the control characters that have a short form. All others are in strings,
+		// since it writes no white space.
+		private static string EscapeControlCharacters(string json)
+		{
+			return CONTROL_CHARACTERS.Replace(json, m => "\\u" + ((int)m.Value[0]).ToString("x4"));
+		}
+
 		private static byte[] ConvertToBytes(ProtocolMessage request)
 		{
-			var asJson = JsonTableConverter.ObjectToJson(request);
+			// Without a value for null: the protocol leaves out what has no value.
+			Table message = ObjectValueConverter.SerializeObjectToDynValue(null, request, null, JsonEmptyArray.Create()).Table;
+			var asJson = EscapeControlCharacters(message.TableToJson());
 			byte[] jsonBytes = Encoding.GetBytes(asJson);
 
 			string header = string.Format("Content-Length: {0}{1}", jsonBytes.Length, TWO_CRLF);
@@ -300,38 +348,31 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 	class ByteBuffer
 	{
-		private byte[] _buffer;
+		private byte[] _buffer = new byte[0];
 
-		public ByteBuffer()
-		{
-			_buffer = new byte[0];
-		}
+		public int Length { get; private set; }
 
-		public int Length
+		/// <summary>The first bytes, at most this many, as ASCII text.</summary>
+		public string GetStart(int most)
 		{
-			get { return _buffer.Length; }
-		}
-
-		public string GetString(Encoding enc)
-		{
-			return enc.GetString(_buffer);
+			return Encoding.ASCII.GetString(_buffer, 0, Math.Min(Length, most));
 		}
 
 		public void Append(byte[] b, int length)
 		{
-			byte[] newBuffer = new byte[_buffer.Length + length];
-			System.Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _buffer.Length);
-			System.Buffer.BlockCopy(b, 0, newBuffer, _buffer.Length, length);
-			_buffer = newBuffer;
+			if (Length + length > _buffer.Length)
+				Array.Resize(ref _buffer, Math.Max(Length + length, _buffer.Length * 2));
+
+			System.Buffer.BlockCopy(b, 0, _buffer, Length, length);
+			Length += length;
 		}
 
 		public byte[] RemoveFirst(int n)
 		{
 			byte[] b = new byte[n];
 			System.Buffer.BlockCopy(_buffer, 0, b, 0, n);
-			byte[] newBuffer = new byte[_buffer.Length - n];
-			System.Buffer.BlockCopy(_buffer, n, newBuffer, 0, _buffer.Length - n);
-			_buffer = newBuffer;
+			Length -= n;
+			System.Buffer.BlockCopy(_buffer, n, _buffer, 0, Length);
 			return b;
 		}
 	}

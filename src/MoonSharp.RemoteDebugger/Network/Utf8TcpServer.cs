@@ -12,6 +12,9 @@ namespace MoonSharp.RemoteDebugger.Network
 {
 	public class Utf8TcpServer : IDisposable 
 	{
+		// A client that reads nothing for this long is dropped: until then, what sends to it waits.
+		const int SEND_TIMEOUT = 10000;
+
 		int m_PortNumber = 1912;
 		IPAddress m_IPAddress;
 		TcpListener m_Listener = null;
@@ -62,17 +65,20 @@ namespace MoonSharp.RemoteDebugger.Network
 		{
 			try
 			{
-				Socket s = m_Listener.EndAcceptSocket(ar);
-				AddNewClient(s);
+				AddNewClient(m_Listener.EndAcceptSocket(ar));
+			}
+			catch (Exception ex) when (ex is SocketException || ex is ObjectDisposedException)
+			{
+				Logger("OnAcceptSocket : " + ex.Message); // this client has gone already, or the server stops
+			}
+
+			try
+			{
 				m_Listener.BeginAcceptSocket(OnAcceptSocket, null);
 			}
-			catch (SocketException ex)
+			catch (Exception ex) when (ex is SocketException || ex is ObjectDisposedException || ex is InvalidOperationException)
 			{
-				Logger("OnAcceptSocket : " + ex.Message);
-			}
-			catch (ObjectDisposedException ex)
-			{
-				Logger("OnAcceptSocket : " + ex.Message);
+				Logger("OnAcceptSocket : " + ex.Message); // the server has stopped
 			}
 		}
 
@@ -96,6 +102,7 @@ namespace MoonSharp.RemoteDebugger.Network
 				}
 			}
 
+			socket.SendTimeout = SEND_TIMEOUT;
 			Utf8TcpPeer peer = new Utf8TcpPeer(this, socket);
 
 			lock (m_PeerListLock)
@@ -188,6 +195,12 @@ namespace MoonSharp.RemoteDebugger.Network
 		public void Dispose()
 		{
 			Stop();
+
+			lock (m_PeerListLock)
+			{
+				foreach (Utf8TcpPeer peer in m_PeerList)
+					peer.Disconnect();
+			}
 		}
 	}
 }

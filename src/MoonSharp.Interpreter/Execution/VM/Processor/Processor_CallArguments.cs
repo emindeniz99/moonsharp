@@ -9,6 +9,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int ExpandLastArgument(int argsCount)
 		{
+			int expanded = PushLastArgumentValues(argsCount);
+
+			// The last argument passed no value. The one before it is last now and still passes one value, the
+			// first or nil: its Tuple or Void must not be read as a last argument again (f(g(), h())).
+			if (expanded == argsCount - 1 && expanded > 0)
+				m_ValueStack.Peek() = ParameterValue(m_ValueStack.Peek());
+
+			return expanded;
+		}
+
+		private int PushLastArgumentValues(int argsCount)
+		{
 			LuaValue last = m_ValueStack.Pop();
 			argsCount--;
 

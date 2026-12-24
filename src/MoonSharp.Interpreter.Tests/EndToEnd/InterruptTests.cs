@@ -133,6 +133,98 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// An operation on a long string or a long table takes long too, and between two looks at the handler
+		// there are 10,000 instructions: upper() of a megabyte, 3,000 times, ran for seconds after a time limit.
+		// Each of these loops must ask the handler long before it has run 10,000 instructions.
+		[Test]
+		public void Interrupt_CountsTheLengthOfWhatACallGoesOver()
+		{
+			string[] chunks =
+			{
+				"s:upper()", "s:lower()", "s:reverse()", "s:sub(2)", "s:rep(1)", "s:byte(1, 2)", "local x = s .. 'x'", "local x = u[s]", "u[s] = 1",
+				"tonumber(n)", "local x = n + 1", "local x = -n", "string.format('%s', s)", "string.format('%q', s)", "s:match('^%a*')", "s:find('x', 1, true)",
+				"b:match('%b()')", "b:find(('a?'):rep(50000))", "('a'):rep(100):gsub('a', p)", "table.insert(t, 1, 1)", "table.remove(t, 1)", "table.unpack(t, 1, 50000)",
+				"select(1, table.unpack(t, 1, 50000))", "local x = { table.unpack(t, 1, 50000) }", "json.serialize(t)", "json.parse(j)", "load(l)", "load('return [' .. b)",
+				"local u, k = u, s local x = u[k]", "local u, k = u, s if u[k] then end", "local u, k = u, s u[k] = 1", "load(os.date)", "load(os.time)", "dynamic.eval(d)", "collectgarbage()", "pcall(function() error(s) end)",
+			};
+
+			foreach (string chunk in chunks)
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				bool armed = false;
+				s.Options.InterruptHandler = n => armed;
+				s.DoString(@"
+					s, n, b, p, u = ('aB'):rep(100000), ('1'):rep(100000), ('('):rep(100000), ('%0'):rep(5000), {}
+					t = {} for i = 1, 100000 do t[i] = i end
+					j, l, d = json.serialize(t), ('x = 1 '):rep(20000), '1' .. ('+1'):rep(20000)");
+				s.Globals["arm"] = (System.Action)(() => armed = true);
+
+				DynValue loop = s.LoadString("arm() while true do " + chunk + " end");
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(loop), chunk);
+				Assert.Less(ex.Instructions, 5000, chunk);
+
+				armed = false;
+				Assert.AreEqual(3, s.DoString("return 1 + 2").Number, chunk);
+			}
+		}
+
+		// Errors caught deep in a recursion cost a stack trace each: a second of them fits between two looks.
+		[Test]
+		public void Interrupt_CountsTheStackTracesOfCaughtErrors()
+		{
+			Script s = new Script();
+			bool armed = false;
+			s.Options.InterruptHandler = n => armed;
+			s.Globals["arm"] = (System.Action)(() => armed = true);
+
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString(@"
+				local function deep(n)
+					if n > 0 then return (deep(n - 1)) end
+					arm()
+					errors = 0
+					while true do errors = errors + 1 pcall(function() return nil + 1 end) end
+				end
+				deep(20000)"));
+
+			Assert.Less(s.Globals.Get("errors").Number, 5);
+		}
+
+		// An exception takes as long as a thousand instructions, more on Mono near the end of a small stack: a
+		// recursion that catches one at every level ran for minutes between two calls of the handler.
+		[Test]
+		public void Interrupt_CountsCaughtErrors()
+		{
+			foreach (string call in new[] { "pcall(error, 'x')", "pcall(function() error('x') end)" })
+			{
+				Script s = new Script();
+				int calls = 0;
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString("for i = 1, 1000 do " + call + " end");
+				Assert.Greater(calls, 89, call);
+			}
+		}
+
+		// Two tables per level, 60 levels: 2^60 values from 61 tables.
+		[Test]
+		public void Interrupt_StopsJsonOfATableThatHoldsItselfTwice()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			int calls = 0;
+			s.Options.InterruptHandler = n => ++calls >= 3;
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("local t = { 1 } for i = 1, 60 do t = { t, t } end return json.serialize(t)"));
+		}
+
+		// A chunk that the host compiles while no script runs is not part of the last call.
+		[Test]
+		public void Interrupt_DoesNotStopAHostThatCompiles()
+		{
+			Script s = WithBudget(Budget);
+			AssertInterrupted(s, "while true do end");
+
+			DynValue f = s.LoadString(string.Concat(System.Linq.Enumerable.Repeat("x = 1 ", 20000)) + "return x");
+			Assert.AreEqual(1, s.Call(f).Number);
+		}
+
 		// table.sort once dropped an interruption raised inside a Lua comparator (List.Sort wrapped it), so the
 		// script went on with a half-sorted table.
 		[Test]
@@ -154,6 +246,104 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Script s = new Script();
 			Assert.AreEqual(2584, s.DoString("local function fib(n) if n < 2 then return n end return fib(n - 1) + fib(n - 2) end return fib(18)").Number);
+		}
+
+		// Both built their text one character or name at a time: about 20 seconds for each.
+		[Test]
+		public void Load_LongBracketsAndLongNamesTakeLinearTime()
+		{
+			string equals = new string('=', 1000000);
+			string names = string.Concat(System.Linq.Enumerable.Repeat(".a", 200000));
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+
+			Assert.AreEqual("x", new Script().DoString("return [" + equals + "[x]" + equals + "]").String);
+			new Script().LoadString("function a" + names + "() end");
+
+			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
+
+		// A comparison goes over both strings, and next over the places of keys that are gone: one instruction each.
+		[Test]
+		public void Interrupt_CountsComparisonsAndNextOverRemovedKeys()
+		{
+			foreach (string code in new[]
+			{
+				"for i = 1, 1000 do local x = a == b end",
+				"for i = 1, 1000 do if a ~= b then break end end",
+				"for i = 1, 1000 do local x = a < b end",
+				"for i = 1, 1000 do if a >= b then x = i end end",
+				"for i = 1, 100 do table.sort({ a, b, a, b }) end",
+				"for i = 1, 1000 do local x = next(t) end",
+				"for i = 1, 1000 do for k in pairs(t) do break end end",
+			})
+			{
+				Script s = new Script();
+				int calls = 0;
+				s.DoString("a = ('x'):rep(160000) .. '1' b = ('x'):rep(160000) .. '1' t = {} for i = 1, 10000 do t['k' .. i] = 1 end for i = 1, 9999 do t['k' .. i] = nil end");
+				s.Options.InterruptHandler = n => { calls++; return false; };
+				s.DoString(code);
+				Assert.Greater(calls, 300, code);
+			}
+		}
+
+		// The same work in the fused instructions: a comparison of locals or with a constant in a condition, and the
+		// step of a loop over pairs. The handler stops it after few instructions, and the error is at its line.
+		[Test]
+		public void Interrupt_InAComparisonOrAStepOfALoopIsAtItsLine()
+		{
+			foreach (string line in new[]
+			{
+				"if a == b then n = 0 end",
+				"if a ~= '" + new string('x', 160000) + "2' then n = n end",
+				"for k in pairs(t) do n = n end",
+				"for k, v in next, t do n = v end",
+			})
+			{
+				Script s = new Script();
+				s.DoString("a = ('x'):rep(160000) .. '1' b = ('x'):rep(160000) .. '1' t = {} for i = 1, 10000 do t['k' .. i] = 1 end for i = 1, 9999 do t['k' .. i] = nil end");
+				s.Options.InterruptHandler = n => true;
+
+				string code = "local a, b, t = a, b, t\nlocal n = 0\nwhile true do\nn = n + 1\n" + line + "\nend";
+				ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.DoString(code), line.Substring(0, 12));
+				Assert.Less(ex.Instructions, 100, line.Substring(0, 12));
+				Assert.AreEqual(5, ex.CallStack[0].Location.FromLine, line.Substring(0, 12));
+			}
+		}
+
+		// The pass that fuses instructions looks ahead: along a condition and along a list of variables. It must not
+		// go to the end of a long one from each of its parts (see Load_ManyUpvalues too).
+		[Test]
+		public void Load_ALongCondition()
+		{
+			var code = new System.Text.StringBuilder("local a = false if a");
+
+			for (int i = 0; i < 40000; i++)
+				code.Append(" and a");
+
+			code.Append(" then return 1 end return 2");
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			Assert.AreEqual(2, new Script().DoString(code.ToString()).Number);
+			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
+
+		// Each name was looked for in the list of the names before it: 2 seconds for 20,000.
+		[Test]
+		public void Load_ManyUpvalues()
+		{
+			var code = new System.Text.StringBuilder("local ");
+
+			for (int i = 0; i < 60000; i++)
+				code.Append(i > 0 ? ",a" : "a").Append(i);
+
+			code.Append(" = 1 return function() return a0");
+
+			for (int i = 1; i < 60000; i++)
+				code.Append(",a").Append(i);
+
+			code.Append(" end");
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			new Script().LoadString(code.ToString());
+			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
 		}
 	}
 }

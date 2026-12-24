@@ -1,8 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
-using MoonSharp.Interpreter.Compatibility;
+using System.Text;
 
 namespace MoonSharp.Interpreter.CoreLib.IO
 {
@@ -11,9 +10,24 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 	/// </summary>
 	internal abstract class FileUserDataBase : RefIdObject
 	{
+		// f.read(f, ...) is f:read(...) in Lua, whose functions take the file as their first argument. Here f.read
+		// knows its f, so a file in front of the arguments of a call without ':' is that argument.
+		FileUserDataBase TakeFile(ref CallbackArguments args)
+		{
+			if (args.SkippedSelf || args.Count == 0 || args[0].Type != DataType.UserData)
+				return this;
+
+			FileUserDataBase file = args[0].UserData.Object as FileUserDataBase;
+
+			if (file != null)
+				args = new CallbackArguments(args.GetArray(1), false);
+
+			return file ?? this;
+		}
+
 		public DynValue lines(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return LinesIterator(args, 0, false);
+			return TakeFile(ref args).LinesIterator(args, 0, false);
 		}
 
 		/// <summary>
@@ -34,7 +48,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				if (!isopen())
 					throw new ScriptRuntimeException("file is already closed");
 
-				DynValue r = read(ctx, new CallbackArguments(formats, false));
+				DynValue r = ReadFormats(new CallbackArguments(formats, false));
 				DynValue first = r.Type == DataType.Tuple ? (r.Tuple.Length > 0 ? r.Tuple[0] : DynValue.Nil) : r;
 
 				if (first.IsNotNil())
@@ -54,6 +68,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		}
 
 		public DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return TakeFile(ref args).ReadFormats(args);
+		}
+
+		internal DynValue ReadFormats(CallbackArguments args)
 		{
 			// The reader of a write-only file is null: a NullReferenceException ended the host.
 			if (isopen() && !CanRead)
@@ -80,13 +99,17 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					if (args[i].Type == DataType.Number)
 					{
 						if (Eof())
-							return DynValue.Nil;
+						{
+							v = DynValue.Nil;
+						}
+						else
+						{
+							double howmany = args[i].Number;
 
-						double howmany = args[i].Number;
-
-						// Lua 5.2 reads up to (size_t)n characters: a negative count reads the rest of the file.
-						string str = howmany >= 0 && howmany <= int.MaxValue ? ReadBuffer((int)howmany) : ReadToEnd();
-						v = DynValue.NewString(str);
+							// Lua 5.2 reads up to (size_t)n characters: a negative count reads the rest of the file.
+							string str = howmany >= 0 && howmany <= int.MaxValue ? ReadBuffer((int)howmany) : ReadToEnd();
+							v = DynValue.NewString(str);
+						}
 					}
 					else 
 					{
@@ -94,9 +117,9 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 						if (Eof())
 						{
-							v = opt.StartsWith("*a") ? DynValue.NewString("") : DynValue.Nil;
+							v = opt.StartsWith("*a", StringComparison.Ordinal) ? DynValue.NewString("") : DynValue.Nil;
 						}
-						else if (opt.StartsWith("*n"))
+						else if (opt.StartsWith("*n", StringComparison.Ordinal))
 						{
 							double? d = ReadNumber();
 
@@ -105,18 +128,18 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 							else
 								v = DynValue.Nil;
 						}
-						else if (opt.StartsWith("*a"))
+						else if (opt.StartsWith("*a", StringComparison.Ordinal))
 						{
 							string str = ReadToEnd();
 							v = DynValue.NewString(str);
 						}
-						else if (opt.StartsWith("*l"))
+						else if (opt.StartsWith("*l", StringComparison.Ordinal))
 						{
 							string str = ReadLine();
 							str = str.TrimEnd('\n', '\r');
 							v = DynValue.NewString(str);
 						}
-						else if (opt.StartsWith("*L"))
+						else if (opt.StartsWith("*L", StringComparison.Ordinal))
 						{
 							string str = ReadLine();
 
@@ -132,6 +155,10 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					}
 
 					rets.Add(v);
+
+					// As in Lua, a format that fails ends the read: its nil comes after the values before it.
+					if (v.IsNil())
+						break;
 				}
 
 				return DynValue.NewTuple(rets.ToArray());
@@ -140,6 +167,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 
 		public DynValue write(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return TakeFile(ref args).WriteAll(args);
+		}
+
+		internal DynValue WriteAll(CallbackArguments args)
 		{
 			if (isopen() && !CanWrite)
 				return BadFileDescriptor();
@@ -169,7 +201,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		{
 			try
 			{
-				string msg = Close();
+				string msg = TakeFile(ref args).Close();
 				if (msg == null)
 					return DynValue.True;
 				else
@@ -186,52 +218,77 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		}
 
 
+		public DynValue flush(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			TakeFile(ref args).Flush();
+			return DynValue.True;
+		}
+
+		public DynValue seek(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			FileUserDataBase file = TakeFile(ref args);
+			return file.Seek(args[0].ToObject<string>(), args[1].IsNil() ? 0 : args[1].ToObject<long>());
+		}
+
+		public DynValue setvbuf(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			TakeFile(ref args).SetBuffering(args[0].ToObject<string>());
+			return DynValue.True;
+		}
+
+		/// <summary>
+		/// Reads a number as Lua 5.2 does, with C's scanf("%lf"): the characters that can still become a numeral,
+		/// one after the other. What it has read stays read when they do not make one ("-x" leaves "x").
+		/// Unlike scanf it does not read "inf" and "nan": tonumber and later Lua versions refuse them, and it would
+		/// take the first letters of other words.
+		/// </summary>
 		double? ReadNumber()
 		{
-			string chr = "";
+			while (!Eof() && BasicModule.IsLuaSpace(Peek()))
+				ReadBuffer(1);
 
-			while (!Eof())
+			var text = new StringBuilder();
+			Accept("+-", text);
+
+			bool hasDigits = Accept("0", text);
+			bool hex = hasDigits && Accept("xX", text);
+			string digits = hex ? "0123456789abcdefABCDEF" : "0123456789";
+
+			if (hex)
+				hasDigits = false;
+
+			while (Accept(digits, text))
+				hasDigits = true;
+
+			if (Accept(".", text))
 			{
-				char c = Peek();
-				if (chr.Length == 0 && char.IsWhiteSpace(c))
-				{
-					ReadBuffer(1);
-				}
-				else if (IsNumericChar(c, chr))
-				{
-					ReadBuffer(1);
-					chr += c;
-				}
-				else break;
+				while (Accept(digits, text))
+					hasDigits = true;
+			}
+
+			// An exponent without digits is read, but does not count: "1e+" is 1.
+			int length = text.Length;
+
+			if (hasDigits && Accept(hex ? "pP" : "eE", text))
+			{
+				Accept("+-", text);
+
+				while (Accept("0123456789", text))
+					length = text.Length;
 			}
 
 			double d;
-
-			if (double.TryParse(chr, NumberStyles.Float, CultureInfo.InvariantCulture, out d))
-			{
-				return d;
-			}
-			else
-			{
-				return null;
-			}
+			return BasicModule.TryParseLuaNumber(text.ToString(0, length), out d) ? d : (double?)null;
 		}
 
-		private bool IsNumericChar(char c, string numAsFar)
+		/// <summary>Moves the next character to <paramref name="text"/> if it is one of these.</summary>
+		bool Accept(string chars, StringBuilder text)
 		{
-			if (char.IsDigit(c))
-				return true;
+			if (Eof() || chars.IndexOf(Peek()) < 0)
+				return false;
 
-			if (c == '-')
-				return numAsFar.Length == 0;
-
-			if (c == '.')
-				return !Framework.Do.StringContainsChar(numAsFar, '.');
-
-			if (c == 'E' || c == 'e')
-				return !(Framework.Do.StringContainsChar(numAsFar, 'E') || Framework.Do.StringContainsChar(numAsFar, 'e'));
-
-			return false;
+			text.Append(ReadBuffer(1));
+			return true;
 		}
 
 		protected abstract bool Eof();
@@ -247,9 +304,9 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		protected abstract bool CanWrite { get; }
 		protected abstract string Close();
 
-		public abstract bool flush();
-		public abstract DynValue seek(string whence, long offset = 0);
-		public abstract bool setvbuf(string mode);
+		protected internal abstract void Flush();
+		protected abstract DynValue Seek(string whence, long offset);
+		protected abstract void SetBuffering(string mode);
 
 		public override string ToString()
 		{

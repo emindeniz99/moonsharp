@@ -1,0 +1,678 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using MoonSharp.Generated;
+using MoonSharp.Interpreter.Interop;
+using NUnit.Framework;
+
+[assembly: MoonSharp.Interpreter.MoonSharpUserDataTypes(
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.InteropModesTests.GenericPair<int>),
+	typeof(MoonSharp.Interpreter.Tests.EndToEnd.InteropModesTests.GenericPair<string>))]
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	/// <summary>
+	/// Values, overloads, events and errors where Lua and C# meet. Unless a test says otherwise, it runs under
+	/// each access mode and under generated descriptors, and the answer is the one C# gives.
+	/// </summary>
+	[TestFixture]
+	public partial class InteropModesTests
+	{
+		public enum Fruit { Apple, Pear, Plum = 5 }
+		public enum Tiny : byte { A = 1 }
+
+		[MoonSharpUserData]
+		public class Numbers
+		{
+			public Fruit? MaybeField;
+			public Fruit? MaybeProperty { get; set; }
+
+			public string One(Fruit f) { return f.ToString(); }
+			public string Small(Tiny t) { return t.ToString(); }
+			public string Maybe(Fruit? f) { return f.HasValue ? f.ToString() : "none"; }
+			public string Many(params Fruit[] fs) { return string.Join("+", fs.Select(f => f.ToString()).ToArray()); }
+			public string List(List<Fruit> fs) { return Many(fs.ToArray()); }
+			public string Keys(Dictionary<Fruit, int> d) { return Many(d.Keys.ToArray()); }
+			public string Buffer([Out] int[] b, int i) { return b[i].ToString(); }
+			public string Letter(char? c) { return c.HasValue ? c.ToString() : "none"; }
+			public string Ages(Dictionary<int, string> d) { return d.Count.ToString(); }
+			public string Default(int a, [Optional] int b, Fruit? f = Fruit.Plum) { return a + f.ToString() + b; }
+		}
+
+		public class Animal { }
+		public class Cat : Animal { }
+		public class Dog : Animal { }
+
+		[MoonSharpUserData]
+		public class Overloads
+		{
+			public string Feed(Cat c) { return "cat"; }
+			public string Feed(Dog d) { return "dog"; }
+			public static string Pair(Overloads a, Overloads b) { return "static pair"; }
+			public string Pair(Overloads a) { return "one"; }
+			public static string Side(object o) { return "static"; }
+			public string Side(Animal a) { return "instance"; }
+			public string Fill(Script s) { return "script"; }
+			public string Fill(int a) { return "int"; }
+			public string Split(out int a, int b) { a = b; return "out"; }
+			public string Split(int a, string b) { return "both"; }
+		}
+
+		public class Chest { }
+		public class Crate { }
+
+		[MoonSharpUserData]
+		public class Tie
+		{
+			public string Open(Crate c) { return "crate"; }
+			public string Open(Chest c) { return "chest"; }
+		}
+
+		[MoonSharpUserData]
+		public class Sources
+		{
+			public Func<int> Several;
+			public List<string> Log = new List<string>();
+
+			public Sources()
+			{
+				Several = () => { Log.Add("first"); return 1; };
+				Several += () => { Log.Add("second"); return 2; };
+			}
+
+			public IEnumerable<int> Iterate() { yield return 1; yield return 2; }
+		}
+
+		[MoonSharpUserData]
+		public class Below : IComparable
+		{
+			// A sign is all that IComparable promises.
+			public int CompareTo(object other) { return int.MinValue; }
+		}
+
+		[MoonSharpUserData]
+		public class Shape
+		{
+			public int Tag = 1;
+			public string Hidden = "base";
+			public string Method() { return "base"; }
+			public string Field = "base";
+			public virtual int Size { get; set; }
+			public virtual string Describe(int x) { return "base int"; }
+			public virtual string this[int i] { get { return "base item"; } }
+			public override string ToString() { return "shape"; }
+		}
+
+		[MoonSharpUserData]
+		public class Box : Shape
+		{
+			public new string Tag = "derived";
+			public new int Hidden { get { return 7; } }
+			public new string Method = "field";
+			public new string Field() { return "method"; }
+			public override int Size { get { return base.Size + 100; } }
+			public override string Describe(int x) { return "int"; }
+			public string Describe(long x) { return "long"; }
+			public override string this[int i] { get { return "item"; } }
+			public string this[long i] { get { return "long item"; } }
+			public override string ToString() { return "box"; }
+			public string ToString(string format = "none") { return "box " + format; }
+		}
+
+		public class Safe
+		{
+			[MoonSharpHidden]
+			public virtual int Secret { get { return 1; } }
+			[MoonSharpHidden]
+			public virtual int Spy() { return 1; }
+			[MoonSharpVisible(true)]
+			internal virtual int Shown { get { return 1; } }
+			[MoonSharpHidden]
+			public virtual int Opened { get { return 1; } }
+			[MoonSharpHidden]
+			public virtual int Open() { return 1; }
+			[MoonSharpVisible(true)]
+			protected int Sealed { get; private set; }
+		}
+
+		[MoonSharpUserData]
+		public class Vault : Safe
+		{
+			public override int Secret { get { return 2; } }
+			public override int Spy() { return 3; }
+			internal override int Shown { get { return 4; } }
+			[MoonSharpVisible(true)]
+			public override int Opened { get { return 5; } }
+			[MoonSharpVisible(true)]
+			public override int Open() { return 6; }
+		}
+
+		public abstract class Container<T>
+		{
+			public virtual T Value { get; set; }
+			public static string Kind(char c) { return "char"; }
+			public string Which() { return "base"; }
+		}
+
+		[MoonSharpUserData]
+		public class IntContainer : Container<int>
+		{
+			public override int Value { set { base.Value = value * 2; } }
+			public static string Kind(int i) { return "int"; }
+		}
+
+		[MoonSharpUserData]
+		public class StaticContainer : IntContainer
+		{
+			public static new string Which() { return "derived"; }
+		}
+
+		[MoonSharpUserData]
+		public class LastContainer : StaticContainer { }
+
+		// Only generated code can get these wrong: each one used to stop the build or the registration.
+		[MoonSharpUserData]
+		public class HardToGenerate
+		{
+			public int Count;
+
+			[Obsolete("an error for C# code", true)]
+			public int Old() { return 1; }
+			[Obsolete("an error for C# code", true)]
+			public int OldValue { get; set; }
+			public dynamic Echo(dynamic x) { return x; }
+			public dynamic Any { get; set; }
+			[Conditional("NEVER_DEFINED")]
+			public void OnlyWhenDefined() { Count++; }
+			[MoonSharpVisible(true)]
+			string Take(NotPublic n = null) { return "taken"; }
+			class NotPublic { }
+		}
+
+		[MoonSharpUserData]
+		public partial struct ObsoleteStruct
+		{
+			public int X;
+			[Obsolete("an error for C# code", true)]
+			public int Old() { return ++X; }
+		}
+
+		public partial struct GenericPair<T>
+		{
+			public T First;
+			public T Get() { return First; }
+			public void Set(T value) { First = value; }
+		}
+
+		public class ByReference
+		{
+			int m_Value = 3;
+			public ref int Value { get { return ref m_Value; } }
+			public int Plain { get { return m_Value; } }
+		}
+
+		public class Signals
+		{
+			public event Action None;
+			public event Action<string> One;
+			public event Action<string, object> Two;
+			int m_Adds, m_Removes;
+			Action<string> m_Handlers;
+
+			public event Action<string> FirstAddFails
+			{
+				add { if (m_Adds++ == 0) throw new InvalidOperationException("add"); m_Handlers += value; }
+				remove { m_Handlers -= value; }
+			}
+
+			public event Action<string> FirstRemoveFails
+			{
+				add { m_Handlers += value; }
+				remove { if (m_Removes++ == 0) throw new InvalidOperationException("remove"); m_Handlers -= value; }
+			}
+
+			public void Fire()
+			{
+				if (None != null) None();
+				if (One != null) One("a");
+				if (Two != null) Two("a", null);
+				if (m_Handlers != null) m_Handlers("x");
+			}
+		}
+
+		static readonly InteropAccessMode?[] Modes =
+		{
+			InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized, null, // null: generated
+		};
+
+		static void Register(Type t, InteropAccessMode? mode)
+		{
+			if (mode.HasValue)
+				UserData.RegisterType(t, mode.Value);
+			else
+				UserData.RegisterType(GeneratedUserData.CreateDescriptor(t));
+		}
+
+		/// <summary>Runs each line in each mode with a new "o" and "T" (its type), twice: the second call uses the caches.</summary>
+		static void Check(Type type, Type[] others, params string[] codeAndExpected)
+		{
+			foreach (InteropAccessMode? mode in Modes)
+			{
+				using (new RegistrySnapshot(others.Concat(new[] { type }).ToArray()))
+				{
+					Register(type, mode);
+
+					foreach (Type t in others)
+						UserData.RegisterType(t);
+
+					for (int i = 0; i < codeAndExpected.Length; i += 2)
+					{
+						Script s = new Script();
+						s.Globals["o"] = UserData.Create(Activator.CreateInstance(type));
+						s.Globals["o2"] = UserData.Create(Activator.CreateInstance(type));
+						s.Globals["T"] = type;
+
+						foreach (Type t in others)
+							s.Globals[t.Name] = t;
+
+						for (int k = 0; k < 2; k++)
+							Assert.AreEqual(codeAndExpected[i + 1], Run(s, codeAndExpected[i]), (mode.HasValue ? mode.ToString() : "generated") + ": " + codeAndExpected[i]);
+					}
+				}
+			}
+		}
+
+		static string Run(Script s, string code)
+		{
+			try
+			{
+				DynValue v = s.DoString("return " + code);
+				return string.Join(" ", (v.Type == DataType.Tuple ? v.Tuple : new[] { v }).Select(x => x.ToPrintString()).ToArray());
+			}
+			catch (Exception ex)
+			{
+				return ex.GetType().Name;
+			}
+		}
+
+		[Test]
+		public void InteropModes_NumbersConvertToEnumsWhereverAnEnumGoes()
+		{
+			Check(typeof(Numbers), new[] { typeof(Fruit) },
+				"o:One(5)", "Plum",
+				"o:Maybe(5)", "Plum",
+				"o:Maybe(Fruit.Pear), o:Maybe(nil)", "Pear none",
+				"o:Many(1, Fruit.Apple, 5)", "Pear+Apple+Plum",
+				"o:List({1, 5})", "Pear+Plum",
+				"o:Keys({[5] = 1})", "Plum",
+				"(function() o.MaybeField = 1 o.MaybeProperty = 5 return o.MaybeField, o.MaybeProperty end)()", "Pear Plum",
+				// A number the enum cannot hold is a script error, which pcall catches.
+				"o:Small(300)", "ScriptRuntimeException",
+				"o:Many(1e30)", "ScriptRuntimeException",
+				"(pcall(function() o.MaybeField = 1e30 end))", "false");
+
+			Script script = new Script();
+			Assert.AreEqual(Fruit.Plum, script.DoString("return 5").ToObject(typeof(Fruit)));
+			Assert.AreEqual(Fruit.Plum, script.DoString("return function() return 5 end").Function.Call<Fruit?>());
+		}
+
+		[Test]
+		public void InteropModes_ANullableCharTakesWhatACharTakes()
+		{
+			Check(typeof(Numbers), new Type[0], "o:Letter('x'), o:Letter(nil)", "x none", "o:Letter({})", "ScriptRuntimeException");
+		}
+
+		[Test]
+		public void InteropModes_TwoTableKeysThatBecomeOneAreAScriptError()
+		{
+			Check(typeof(Numbers), new Type[0], "o:Ages({[1] = 'a', [2] = 'b'})", "2", "(pcall(function() return o:Ages({[1] = 'a', [1.2] = 'b'}) end))", "false");
+		}
+
+		[Test]
+		public void InteropModes_OmittedArgumentsTakeTheDefaultOfCSharp()
+		{
+			Check(typeof(Numbers), new Type[0], "o:Default(1)", "1Plum0", "o:Default(1, 2)", "1Plum2", "o:Default(1, 2, 0)", "1Apple2", "o:Default(1, nil, nil)", "10");
+		}
+
+		[Test]
+		public void InteropModes_AnArrayWithAnOutAttributeIsAnArgument()
+		{
+			Check(typeof(Numbers), new Type[0], "o:Buffer({4, 5}, 1)", "5");
+		}
+
+		[Test]
+		public void InteropModes_CachedOverloadsAreForTheSameKindOfCall()
+		{
+			// Cat and Dog share the descriptor of their registered base class.
+			foreach (InteropAccessMode? mode in Modes)
+			{
+				using (new RegistrySnapshot(typeof(Overloads), typeof(Animal)))
+				{
+					Register(typeof(Overloads), mode);
+					UserData.RegisterType<Animal>();
+					Script s = new Script();
+					s.Globals["o"] = new Overloads();
+					s.Globals["b"] = new Overloads();
+					s.Globals["T"] = typeof(Overloads);
+					s.Globals["cat"] = new Cat();
+					s.Globals["dog"] = new Dog();
+
+					Assert.AreEqual("cat dog cat", Run(s, "o:Feed(cat), o:Feed(dog), o:Feed(cat)"));
+					// Both calls have two userdata arguments, but the object before the colon is not one of them.
+					Assert.AreEqual("one static pair one", Run(s, "o:Pair(b), T.Pair(o, b), o:Pair(b)"));
+					// The same argument without an object, and with one.
+					Assert.AreEqual("static instance static", Run(s, "T.Side(cat), o.Side(cat), T.Side(cat)"));
+				}
+			}
+		}
+
+		[Test]
+		public void InteropModes_AnArgumentCountsAgainstTheParametersAScriptPasses()
+		{
+			UserData.RegisterExtensionType(typeof(InteropModesOverloadsExtensions));
+			Check(typeof(Overloads), new Type[0], "o:Greet(), o:Greet(3)", "nobody n3", "o:Fill(3), o:Fill()", "int script", "o:Split(3), o:Split(3, 'x')", "out both");
+		}
+
+		[Test]
+		public void InteropModes_GenericExtensionMethodsThatDoNotFitAreSkipped()
+		{
+			UserData.RegisterExtensionType(typeof(InteropModesGenericExtensions));
+
+			using (new RegistrySnapshot(typeof(Overloads), typeof(List<int>), typeof(List<string>)))
+			{
+				UserData.RegisterType<Overloads>();
+				UserData.RegisterType<List<int>>();
+				UserData.RegisterType<List<string>>();
+				Script s = new Script();
+				s.Globals["o"] = new Overloads();
+				s.Globals["ints"] = new List<int>();
+				s.Globals["strings"] = new List<string>();
+
+				// "cannot access field", as for any other name the type does not have.
+				Assert.AreEqual("ScriptRuntimeException", Run(s, "o.OfArray"));
+				Assert.AreEqual("ScriptRuntimeException", Run(s, "o.OfAny"));
+				Assert.AreEqual("ScriptRuntimeException", Run(s, "strings.OfStructs"));
+			}
+		}
+
+		[Test]
+		public void InteropModes_EqualOverloadsAreChosenTheSameWayInEveryCulture()
+		{
+			CultureInfo before = Thread.CurrentThread.CurrentCulture;
+
+			try
+			{
+				// Czech sorts "ch" after "h", so Chest comes after Crate.
+				Thread.CurrentThread.CurrentCulture = new CultureInfo("cs-CZ");
+				Check(typeof(Tie), new Type[0], "o:Open(nil)", "chest");
+			}
+			finally
+			{
+				Thread.CurrentThread.CurrentCulture = before;
+			}
+		}
+
+		[Test]
+		public void InteropModes_ScriptsOnSeveralThreadsShareADescriptor()
+		{
+			const int THREADS = 4;
+			UserData.RegisterExtensionType(typeof(InteropModesOverloadsExtensions));
+			var failures = new List<string>();
+
+			using (new RegistrySnapshot(typeof(Overloads), typeof(Animal)))
+			{
+				var scripts = new Script[THREADS];
+				var functions = new DynValue[THREADS];
+
+				for (int i = 0; i < THREADS; i++)
+				{
+					scripts[i] = new Script();
+					functions[i] = scripts[i].DoString(@"return function(o, b, T, cat, dog)
+						for i = 1, 10 do
+							local r = o:Feed(cat) .. o:Feed(dog) .. o:Pair(b) .. T.Pair(o, b) .. o:Greet(i)
+							if r ~= 'catdogonestatic pairn' .. i then return r end
+						end
+						return 'ok'
+					end");
+				}
+
+				for (int round = 0; round < 150 && failures.Count == 0; round++)
+				{
+					// The first calls after a registration sort the overloads and find the extension method.
+					UserData.UnregisterType<Overloads>();
+					UserData.RegisterType<Overloads>();
+					UserData.RegisterType<Animal>();
+					int waiting = THREADS;
+
+					Thread[] threads = Enumerable.Range(0, THREADS).Select(i => new Thread(() =>
+					{
+						object[] args = { new Overloads(), new Overloads(), typeof(Overloads), new Cat(), new Dog() };
+						string result;
+						Interlocked.Decrement(ref waiting);
+						while (Volatile.Read(ref waiting) > 0) { }
+
+						try { result = scripts[i].Call(functions[i], args).String; }
+						catch (Exception ex) { result = ex.GetType().Name + ": " + ex.Message; }
+
+						if (result != "ok")
+							lock (failures) failures.Add(result);
+					})).ToArray();
+
+					foreach (Thread t in threads) t.Start();
+					foreach (Thread t in threads) t.Join();
+				}
+			}
+
+			Assert.AreEqual("", string.Join("\n", failures.ToArray()));
+		}
+
+		[Test]
+		public void InteropModes_ADelegateWithSeveralTargetsCallsThemAll()
+		{
+			Check(typeof(Sources), new[] { typeof(List<string>) }, "(function() o.Log:Clear() local r = o.Several() return r, o.Log.Count, o.Log[0], o.Log[1] end)()", "2 2 first second");
+		}
+
+		[Test]
+		public void InteropModes_AnIteratorMethodEndsOnce()
+		{
+			Check(typeof(Sources), new Type[0], "(function() local n, it = 0, o:Iterate() for x in it do n = n + x end for x in it do n = n + x end return n end)()", "3");
+		}
+
+		[Test]
+		public void InteropModes_ComparisonsUseOnlyTheSignOfCompareTo()
+		{
+			// The object is below 5 whichever side it is on.
+			Check(typeof(Below), new Type[0], "o < 5, 5 > o, 5 < o, o >= 5", "true true false false");
+		}
+
+		[Test]
+		public void InteropModes_DerivedMembersAreTheOnesCSharpCodeSees()
+		{
+			Check(typeof(Box), new Type[0],
+				"o.Tag, o.Hidden, o.Method, o:Field()", "derived 7 field method");
+		}
+
+		[Test]
+		public void InteropModes_TheOverloadMoonSharpChoosesIsTheOneThatRuns()
+		{
+			Check(typeof(Box), new Type[0],
+				// F(int) overridden next to F(long): C# itself would call F(long).
+				"o:Describe(1)", "int",
+				"o[1]", "item",
+				"tostring(o), o:ToString('f')", "box box f");
+		}
+
+		[Test]
+		public void InteropModes_AnOverrideOfOneAccessorKeepsTheOther()
+		{
+			Check(typeof(Box), new Type[0], "(function() o.Size = 5 return o.Size end)()", "105");
+		}
+
+		[Test]
+		public void InteropModes_AnOverrideOfTheSetterAloneCanBeRegistered()
+		{
+			Check(typeof(IntContainer), new Type[0], "(function() o.Value = 4 return o.Value end)()", "8");
+		}
+
+		[Test]
+		public void InteropModes_AStaticMethodHidesOnlyTheSameParameters()
+		{
+			Check(typeof(IntContainer), new Type[0], "T.Kind('s'), T.Kind(1)", "char int");
+			// Of the same parameters, the most derived method.
+			Check(typeof(LastContainer), new Type[0], "o.Which()", "derived");
+		}
+
+		[Test]
+		public void InteropModes_HiddenAndVisibleAttributesAreInherited()
+		{
+			Check(typeof(Vault), new Type[0],
+				// Only Safe itself can set it.
+				"o.Sealed", "0", "(pcall(function() o.Sealed = 1 end))", "false",
+				"o.Secret", "ScriptRuntimeException", "o:Spy()", "ScriptRuntimeException", "o.Shown", "4", "o.Opened, o:Open()", "5 6");
+		}
+
+		[Test]
+		public void InteropModes_AListThatContainsItselfIsAScriptError()
+		{
+			// As a registered type a list stays an object.
+			using (new RegistrySnapshot(RegistrySnapshot.UserTypes()))
+			{
+				var list = new List<object> { 1 };
+				list.Add(new Dictionary<string, object> { { "list", list } });
+				Script s = new Script();
+
+				StringAssert.Contains("200 levels", Assert.Throws<ScriptRuntimeException>(() => DynValue.FromObject(s, list)).Message);
+
+				// Nesting is counted per conversion, and as deep as the limit allows.
+				object nested = 1;
+				for (int i = 0; i < 200; i++)
+					nested = new List<object> { nested };
+
+				for (int i = 0; i < 2; i++)
+					Assert.AreEqual(DataType.Table, DynValue.FromObject(s, nested).Type);
+			}
+		}
+
+		[Test]
+		public void InteropModes_MembersThatAreHardToGenerateWork()
+		{
+			Check(typeof(HardToGenerate), new Type[0],
+				"o:Old(), (function() o.OldValue = 4 return o.OldValue end)()", "1 4",
+				"o:Echo(1), o:Echo('s'), (function() o.Any = true return o.Any end)()", "1 s true",
+				"(function() o.Count = 0 o:OnlyWhenDefined() return o.Count end)()", "1",
+				"o:Take()", "taken");
+			Check(typeof(ObsoleteStruct), new Type[0], "(function() o.X = 1 return o:Old(), o.X end)()", "2 2");
+			Check(typeof(GenericPair<int>), new Type[0], "(function() o:Set(3) return o:Get(), o.First end)()", "3 3");
+			Check(typeof(GenericPair<string>), new Type[0], "(function() o.First = 'x' return o:Get(), o.First end)()", "x x");
+		}
+
+		[Test]
+		public void InteropModes_AReferenceReturningPropertyDoesNotStopItsType()
+		{
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized })
+			{
+				using (new RegistrySnapshot(typeof(ByReference)))
+				{
+					UserData.RegisterType<ByReference>(mode);
+					Script s = new Script();
+					s.Globals["o"] = new ByReference();
+					Assert.AreEqual("3", Run(s, "o.Plain"), mode.ToString());
+					// Mono's reflection cannot call it.
+					string value = Run(s, "o.Value");
+					Assert.IsTrue(value == "3" || value == "NotSupportedException", mode + ": " + value);
+				}
+			}
+		}
+
+		static Script SignalsScript(Signals signals)
+		{
+			Script s = new Script();
+			s.Globals["o"] = signals;
+			s.DoString("log = '' function h(...) log = log .. select('#', ...) end");
+			return s;
+		}
+
+		[Test]
+		public void InteropModes_AnEventPassesItsOwnArguments()
+		{
+			using (new RegistrySnapshot(typeof(Signals)))
+			{
+				UserData.RegisterType<Signals>();
+				Signals signals = new Signals();
+				Script s = SignalsScript(signals);
+				s.DoString("o.None.add(h) o.One.add(h) o.Two.add(h)");
+				signals.Fire();
+				Assert.AreEqual("012", s.Globals.Get("log").String);
+			}
+		}
+
+		[Test]
+		public void InteropModes_AnEventAccessorThatThrowsReachesTheHostAndLeavesNoTrace()
+		{
+			using (new RegistrySnapshot(typeof(Signals)))
+			{
+				UserData.RegisterType<Signals>();
+				Signals signals = new Signals();
+				Script s = SignalsScript(signals);
+
+				// The exception itself, as methods and properties give it, not a TargetInvocationException.
+				Assert.AreEqual("InvalidOperationException", Run(s, "o.FirstAddFails.add(h)"));
+				s.DoString("o.FirstAddFails.add(h)");
+				signals.Fire();
+				Assert.AreEqual("1", s.Globals.Get("log").String, "the handler of the failed add must not run too");
+
+				signals = new Signals();
+				s = SignalsScript(signals);
+				s.DoString("o.FirstRemoveFails.add(h)");
+				Assert.AreEqual("InvalidOperationException", Run(s, "o.FirstRemoveFails.remove(h)"));
+				s.DoString("o.FirstRemoveFails.add(h)");
+				signals.Fire();
+				Assert.AreEqual("1", s.Globals.Get("log").String, "the event still holds the first delegate");
+			}
+		}
+
+		[Test]
+		public void InteropModes_AConverterSetToNullIsRemoved()
+		{
+			var converters = Script.GlobalOptions.CustomConverters;
+
+			try
+			{
+				converters.SetClrToScriptCustomConversion<Version>((s, v) => DynValue.NewString("converted"));
+				Assert.AreEqual("converted", DynValue.FromObject(new Script(), new Version(1, 2)).String);
+				converters.SetClrToScriptCustomConversion<Version>((Func<Script, Version, DynValue>)null);
+				Assert.IsNull(converters.GetClrToScriptCustomConversion(typeof(Version)));
+			}
+			finally
+			{
+				converters.Clear();
+			}
+		}
+
+		[Test]
+		public void InteropModes_ATypedDelegateTakesTheFirstResult()
+		{
+			Closure f = new Script().DoString("return function(a) return a, 'second' end").Function;
+			Assert.AreEqual(3, f.GetDelegate<int>()(3));
+			Assert.AreEqual(DataType.Tuple, f.GetDelegate<DynValue>()(3).Type);
+			Assert.AreEqual(2, ((DynValue[])f.GetDelegate<object>()(3)).Length);
+		}
+	}
+
+	public static class InteropModesOverloadsExtensions
+	{
+		public static string Greet(this InteropModesTests.Overloads o) { return "nobody"; }
+		public static string Greet(this InteropModesTests.Overloads o, int n) { return "n" + n; }
+	}
+
+	public static class InteropModesGenericExtensions
+	{
+		public static string OfArray<T>(this T[] a) { return "array"; }
+		public static string OfAny<T, U>(this InteropModesTests.Overloads o, U u) { return "any"; }
+		public static string OfStructs<T>(this List<T> l) where T : struct { return "structs"; }
+	}
+}

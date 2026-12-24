@@ -118,10 +118,24 @@ jobs:
           cd .upm-staging/org.moonsharp.moonsharp
           npm pack
 
+      - name: Check UPM tarball
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          tar -xzf .upm-staging/org.moonsharp.moonsharp/*.tgz -C "$dir"
+          tools/upm/check-package.sh "$dir/package"
+
       - name: Pack VSCode debugger UPM tarball
         run: |
           cd .upm-staging/org.moonsharp.debugger.vscode
           npm pack
+
+      - name: Check VSCode debugger UPM tarball
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          tar -xzf .upm-staging/org.moonsharp.debugger.vscode/*.tgz -C "$dir"
+          tools/upm/check-package.sh "$dir/package"
 
       - name: Upload UPM tarball artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -170,11 +184,28 @@ jobs:
           dotnet build src/TestRunners/EmbeddedTestRunner/EmbeddedTestRunner.csproj -c Release -v minimal
           dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net8.0/EmbeddedTestRunner.dll
 
+      # The .lua importer in the UPM package's Editor folder, compiled and run against a stub of Unity's
+      # API, with and without the define that turns it off, and with the interpreter compiled as Unity does.
+      - name: Unity .lua importer
+        run: |
+          set -euo pipefail
+          for option in NoLuaImporter=false NoLuaImporter=true UnitySources=true; do
+            dotnet run --project src/TestRunners/UnityImporterCheck -c Release -v quiet -p:"$option"
+          done
+
       - name: Smoke test MoonSharp CLI from stdin
         run: |
           set -euo pipefail
           cat src/MoonSharp/ci-smoke.lua | dotnet run --project src/MoonSharp/MoonSharp.csproj -c Release -f net8.0 > moonsharp-cli-smoke.log
           grep -q "24" moonsharp-cli-smoke.log
+
+      # In a process of its own with a heap of 300 MB: a limit set inside the test suite depended on what other
+      # tests had left in memory.
+      - name: Not enough memory is a Lua error
+        run: |
+          set -euo pipefail
+          DOTNET_GCHeapHardLimit=12000000 dotnet src/MoonSharp/bin/Release/net8.0/MoonSharp.dll src/MoonSharp/ci-little-memory.lua > moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
+          grep "not enough memory: 16 cases caught" moonsharp-little-memory.log || { cat moonsharp-little-memory.log; exit 1; }
 
       - name: Hardwire codegen smoke (dump -> -W)
         run: |
@@ -186,6 +217,13 @@ jobs:
           test -s .artifacts/hardwire/HardwiredTypesSmoke.cs
           grep -q "StringBuilder" .artifacts/hardwire/testdump.lua
           grep -q "StringBuilder" .artifacts/hardwire/HardwiredTypesSmoke.cs
+
+      - name: Compile and run hardwired descriptors
+        working-directory: src/TestRunners/HardwireCheck
+        run: |
+          set -euo pipefail
+          dotnet run -c Release -v quiet -p:Generate=true
+          dotnet run -c Release -v quiet
 
       - name: Publish MoonSharp CLI (self-contained linux-x64)
         run: |

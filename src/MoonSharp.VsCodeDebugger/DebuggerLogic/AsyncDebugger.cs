@@ -2,179 +2,337 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text.RegularExpressions;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 {
-	internal class AsyncDebugger : IDebugger
+	/// <summary>
+	/// Debugs one script for a session. The script's thread calls the IDebugger methods, the session's thread the
+	/// others. The session's one lock guards everything here, so the two cannot wait for each other in a circle.
+	/// While the script is stopped its thread waits in GetAction, and also does the session's work on the script
+	/// (see <see cref="Invoke"/>): C# objects see the thread they always see. When such an object runs Lua code, the
+	/// VM calls the IDebugger methods again, while m_IsStopped is true: that code is not debugged.
+	/// </summary>
+	internal sealed class AsyncDebugger : IDebugger
 	{
-		private static volatile int s_AsyncDebuggerIdCounter = 0;
+		readonly Dictionary<int, LoadedSource> m_Sources = new Dictionary<int, LoadedSource>();
 
-		readonly object m_ClientLock = new object();
-		IAsyncDebuggerClient m_Client;
+		ScriptDebugSession m_Session;
+		bool m_Connected;
+		bool m_IsStopped;
+		string m_StopReason;
+		Action m_Work;
+		Exception m_WorkError;
+		DebuggerAction.ActionType m_LastAction = DebuggerAction.ActionType.None;
+		DebuggerAction.ActionType? m_Resume;
 
-		readonly object m_ActionQueueLock = new object();
-		readonly Queue<DebuggerAction> m_ActionQueue = new Queue<DebuggerAction>();
-
-		int m_PrevInstructionPtr = -1;
-
-		List<WatchItem>[] m_WatchItems;
-		Dictionary<int, SourceCode> m_SourcesMap = new Dictionary<int, SourceCode>();
-		Dictionary<int, string> m_SourcesOverride = new Dictionary<int, string>();
-
-
-
-		public Script Script { get; }
-
-		public Func<SourceCode, string> SourceFinder { get; }
-
-		public string Name { get; set; }
-
-		public DebugService DebugService { get; private set; }
-
-		public Regex ErrorRegex { get; set; }
-
-		public bool PauseRequested { get; set; }
-		public bool IsStopped { get; private set; }
-
-		public int Id { get; }
-
+		// Read at every instruction, without the lock.
+		volatile bool m_PauseRequested;
 
 		public AsyncDebugger(Script script, Func<SourceCode, string> sourceFinder, string name)
 		{
-			Id = Interlocked.Increment(ref s_AsyncDebuggerIdCounter);
-			SourceFinder = sourceFinder;
-			ErrorRegex = new Regex(@"\A.*\Z");
 			Script = script;
-			m_WatchItems = new List<WatchItem>[(int)WatchType.MaxValue];
+			SourceFinder = sourceFinder;
 			Name = name;
-
-			for (int i = 0; i < m_WatchItems.Length; i++)
-				m_WatchItems[i] = new List<WatchItem>(64);
 		}
 
+		public Script Script { get; }
+		public Func<SourceCode, string> SourceFinder { get; }
+		public string Name { get; }
+		public int ThreadId { get; private set; }
 
-		public IAsyncDebuggerClient Client
+		public DebugService DebugService { get; private set; }
+		public IEnumerable<LoadedSource> Sources => m_Sources.Values;
+		public List<WatchItem> CallStack { get; private set; } = new List<WatchItem>();
+		public List<WatchItem> Coroutines { get; private set; } = new List<WatchItem>();
+
+		/// <summary>The error the script stopped at, or null when it stopped for another reason.</summary>
+		public ScriptRuntimeException Error { get; private set; }
+
+		public bool IsStopped => m_IsStopped && m_Resume == null;
+
+		object Sync => m_Session.Sync;
+
+		// ---- called by the session, with its lock held --------------------------------------------------
+
+		public void Attach(ScriptDebugSession session, int threadId)
 		{
-			get => m_Client;
-			set
-			{
-				if (m_Client != value)
-				{
-					lock (m_ClientLock)
-					{
-						IAsyncDebuggerClient previousClient = m_Client;
-
-						m_Client = value;
-
-						previousClient?.Unbind();
-
-						if (m_Client != null)
-						{
-							for (int i = 0; i < Script.SourceCodeCount; i++)
-								if (m_SourcesMap.ContainsKey(i))
-									m_Client.OnSourceCodeChanged(i);
-						}
-					}
-				}
-			}
+			m_Session = session;
+			ThreadId = threadId;
+			Script.AttachDebugger(this);
 		}
 
-		DebuggerAction IDebugger.GetAction(int ip, SourceRef sourceref)
+		public void Detach()
 		{
-			var pauseRequested = PauseRequested;
+			Disconnect();
+			Script.DetachDebugger();
+		}
 
-			PauseRequested = false;
-			IsStopped = true;
+		public void Connect()
+		{
+			m_Connected = true;
+		}
 
-			if (pauseRequested || ip != m_PrevInstructionPtr)
+		/// <summary>
+		/// Forgets what a client asked for. A stopped script goes on.
+		/// </summary>
+		public void Disconnect()
+		{
+			m_Connected = false;
+			m_PauseRequested = false;
+
+			// The step that the script may be in belongs to the client that left.
+			if (m_LastAction != DebuggerAction.ActionType.None)
+				m_LastAction = DebuggerAction.ActionType.Run;
+
+			foreach (LoadedSource source in m_Sources.Values)
+				SetBreakpointLines(source, new int[0]);
+
+			Monitor.PulseAll(Sync);
+		}
+
+		public void RequestPause()
+		{
+			if (!IsStopped)
+				m_PauseRequested = true;
+		}
+
+		public LoadedSource GetSource(int sourceId)
+		{
+			m_Sources.TryGetValue(sourceId, out LoadedSource source);
+			return source;
+		}
+
+		public void SetBreakpointLines(LoadedSource source, IEnumerable<int> lines)
+		{
+			var breakpoints = new Dictionary<int, DynamicExpression>();
+
+			foreach (int line in lines)
+				breakpoints[line] = null;
+
+			DebugService.ResetBreakPoints(source.Code, breakpoints);
+		}
+
+		public void Resume(DebuggerAction.ActionType action)
+		{
+			m_Resume = action;
+			Monitor.PulseAll(Sync);
+		}
+
+		/// <summary>
+		/// Runs <paramref name="work"/> on the thread of the stopped script and waits for it.
+		/// </summary>
+		public void Invoke(Action work)
+		{
+			if (!IsStopped)
+				throw new InvalidOperationException("the script is not stopped");
+
+			m_Work = work;
+			Monitor.PulseAll(Sync);
+
+			while (m_Work != null)
+				Monitor.Wait(Sync);
+
+			Exception error = m_WorkError;
+			m_WorkError = null;
+
+			if (error != null)
+				ExceptionDispatchInfo.Capture(error).Throw();
+		}
+
+		// ---- called on the script's thread --------------------------------------------------------------
+
+		/// <param name="frameIndex">The <see cref="WatchItem.FrameIndex"/> of a frame, or -1 for the innermost script function.</param>
+		public DynValue Evaluate(string expression, int frameIndex)
+		{
+			DynValue value = Script.CreateDynamicExpression(expression).Evaluate(Script.CreateDynamicExecutionContext(null, frameIndex));
+			return value.Type == DataType.Void ? DynValue.Nil : value;
+		}
+
+		DebuggerAction IDebugger.GetAction(int ip, SourceRef sourceRef)
+		{
+			lock (Sync)
 			{
-				lock (m_ActionQueue)
-				{
-					var nonExecutionActions = m_ActionQueue.Where(a => a.Action > DebuggerAction.ActionType.Run);
-					m_ActionQueue.Clear();
-
-					foreach (var action in nonExecutionActions)
-					{
-						m_ActionQueue.Enqueue(action);
-					}
-				}
-
-				m_PrevInstructionPtr = ip;
-
-				lock (m_ClientLock)
-				{
-					Client?.SendStopEvent();
-				}
-			}
-
-			while (true)
-			{
-				if (Client == null || PauseRequested)
-				{
-					IsStopped = false;
+				if (m_IsStopped)
 					return new DebuggerAction { Action = DebuggerAction.ActionType.Run };
-				}
 
-				lock (m_ActionQueueLock)
+				if (m_LastAction == DebuggerAction.ActionType.None && m_StopReason == null)
 				{
-					if (m_ActionQueue.Count > 0)
-					{
-						var action = m_ActionQueue.Dequeue();
-						IsStopped = action.Action != DebuggerAction.ActionType.Run;
-
-						if (!IsStopped)
-						{
-							m_PrevInstructionPtr = -1;
-						}
-
-						return action;
-					}
+					// Without a wait the VM has asked for this breakpoint already, and asking counts as a hit.
+					if (WaitForConfiguration() && m_Connected && !m_Session.StopOnEntry && sourceRef != null && sourceRef.Breakpoint && m_Session.IsBreakpointHit(this, sourceRef))
+						m_StopReason = "breakpoint";
 				}
 
-				IsStopped = true;
-				Sleep(10);
+				string reason = m_StopReason;
+				m_StopReason = null;
+
+				if (reason == null && m_PauseRequested)
+					reason = "pause";
+				else if (reason == null && m_LastAction < DebuggerAction.ActionType.Run)
+					reason = "step";
+				else if (reason == null && m_LastAction == DebuggerAction.ActionType.None && m_Session.StopOnEntry)
+					reason = "entry";
+
+				m_PauseRequested = false;
+				m_LastAction = DebuggerAction.ActionType.Run;
+
+				if (reason != null && m_Connected)
+					m_LastAction = WaitForResume(reason);
+
+				Error = null;
+				return new DebuggerAction { Action = m_LastAction };
 			}
 		}
 
-
-		public void QueueAction(DebuggerAction action)
+		/// <summary>
+		/// Before the first statement of a script: the client may still be sending its breakpoints. True when it was.
+		/// </summary>
+		bool WaitForConfiguration()
 		{
-			lock (m_ActionQueueLock)
+			bool waited = false;
+
+			while (m_Connected && !m_Session.IsConfigured)
 			{
-				m_ActionQueue.Enqueue(action);
+				waited = true;
+				Monitor.Wait(Sync);
 			}
+
+			return waited;
 		}
 
-		private void Sleep(int v)
+		DebuggerAction.ActionType WaitForResume(string reason)
 		{
-			System.Threading.Thread.Sleep(10);
-		}
+			m_IsStopped = true;
 
-		private DynamicExpression CreateDynExpr(string code)
-		{
 			try
 			{
-				return Script.CreateDynamicExpression(code);
+				m_Session.OnStopped(this, reason);
+
+				while (m_Connected)
+				{
+					if (m_Work != null)
+					{
+						try
+						{
+							m_Work();
+						}
+						catch (Exception ex)
+						{
+							m_WorkError = ex;
+						}
+
+						m_Work = null;
+						Monitor.PulseAll(Sync);
+					}
+					else if (m_Resume != null)
+					{
+						return m_Resume.Value;
+					}
+					else
+					{
+						Monitor.Wait(Sync);
+					}
+				}
+
+				return DebuggerAction.ActionType.Run;
 			}
-			catch (ScriptRuntimeException ex)
+			finally
 			{
-				return Script.CreateConstantDynamicExpression(code, DynValue.NewString(ex.Message));
+				m_IsStopped = false;
+				m_Resume = null;
+
+				if (m_Work != null)
+				{
+					m_Work = null;
+					m_WorkError = new InvalidOperationException("the script is not stopped");
+					Monitor.PulseAll(Sync);
+				}
 			}
+		}
+
+		bool IDebugger.IsPauseRequested()
+		{
+			return m_PauseRequested;
+		}
+
+		bool IsBreakpointHit(SourceRef sourceRef)
+		{
+			lock (Sync)
+			{
+				if (m_LastAction == DebuggerAction.ActionType.None)
+					WaitForConfiguration();
+
+				if (m_IsStopped || !m_Connected || !m_Session.IsBreakpointHit(this, sourceRef))
+					return false;
+
+				m_StopReason = "breakpoint";
+				return true;
+			}
+		}
+
+		bool IDebugger.SignalRuntimeException(ScriptRuntimeException ex)
+		{
+			lock (Sync)
+			{
+				if (m_IsStopped || !m_Connected || !(m_Session.StopOnAllErrors || (m_Session.StopOnUncaughtErrors && !DebugService.IsErrorCaught())))
+					return false;
+
+				m_StopReason = "exception";
+				Error = ex;
+				return true;
+			}
+		}
+
+		void IDebugger.SetSourceCode(SourceCode sourceCode)
+		{
+			string file = SourceFinder(sourceCode);
+
+			lock (Sync)
+			{
+				var source = new LoadedSource(sourceCode, string.IsNullOrEmpty(file) ? sourceCode.Name : file);
+				m_Sources[sourceCode.SourceID] = source;
+
+				if (m_Connected)
+					m_Session.OnSourceLoaded(this, source);
+			}
+		}
+
+		void IDebugger.SignalExecutionEnded()
+		{
+			lock (Sync)
+			{
+				if (m_Connected)
+					m_Session.OnExecutionEnded(this);
+			}
+		}
+
+		void IDebugger.Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex)
+		{
+			if (m_IsStopped)
+				return;
+
+			if (watchType == WatchType.CallStack)
+				CallStack = new List<WatchItem>(items);
+			else if (watchType == WatchType.Threads)
+				Coroutines = new List<WatchItem>(items);
+		}
+
+		void IDebugger.SetDebugService(DebugService debugService)
+		{
+			// Null when the script is detached. The session's thread may still use the last one.
+			if (debugService == null)
+				return;
+
+			DebugService = debugService;
+			debugService.BreakpointFilter = IsBreakpointHit;
 		}
 
 		List<DynamicExpression> IDebugger.GetWatchItems()
 		{
 			return new List<DynamicExpression>();
-		}
-
-		bool IDebugger.IsPauseRequested()
-		{
-			return PauseRequested;
 		}
 
 		void IDebugger.RefreshBreakpoints(IEnumerable<SourceRef> refs)
@@ -183,134 +341,6 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 
 		void IDebugger.SetByteCode(string[] byteCode)
 		{
-
-		}
-
-		void IDebugger.SetSourceCode(SourceCode sourceCode)
-		{
-			m_SourcesMap[sourceCode.SourceID] = sourceCode;
-			m_SourcesOverride.Remove(sourceCode.SourceID);
-
-			string file = SourceFinder(sourceCode);
-			if (!string.IsNullOrEmpty(file) && file != sourceCode.Name)
-			{
-				m_SourcesOverride[sourceCode.SourceID] = file;
-			}
-
-			lock (m_ClientLock)
-			{
-				Client?.OnSourceCodeChanged(sourceCode.SourceID);
-			}
-		}
-
-		public string GetSourceFile(int sourceId)
-		{
-			if (m_SourcesOverride.ContainsKey(sourceId))
-				return m_SourcesOverride[sourceId];
-			else if (m_SourcesMap.ContainsKey(sourceId))
-				return m_SourcesMap[sourceId].Name;
-			return null;
-		}
-
-		public bool IsSourceOverride(int sourceId)
-		{
-			return (m_SourcesOverride.ContainsKey(sourceId));
-		}
-
-
-		void IDebugger.SignalExecutionEnded()
-		{
-			lock (m_ClientLock)
-			{
-				Client?.OnExecutionEnded();
-			}
-		}
-
-		bool IDebugger.SignalRuntimeException(ScriptRuntimeException ex)
-		{
-			lock (m_ClientLock)
-			{
-				if (Client == null)
-				{
-					return false;
-				}
-
-				Client.OnException(ex);
-			}
-
-			if (!ErrorRegex.IsMatch(ex.Message))
-			{
-				return false;
-			}
-
-			lock (m_ActionQueue)
-			{
-				var nonExecutionActions = m_ActionQueue.Where(a => a.Action > DebuggerAction.ActionType.Run);
-				m_ActionQueue.Clear();
-
-				foreach (var action in nonExecutionActions)
-				{
-					m_ActionQueue.Enqueue(action);
-				}
-			}
-
-			PauseRequested = true;
-			return PauseRequested;
-
-		}
-
-		void IDebugger.Update(WatchType watchType, IEnumerable<WatchItem> items, int stackFrameIndex)
-		{
-			var list = m_WatchItems[(int)watchType];
-
-			list.Clear();
-			list.AddRange(items);
-
-			lock (m_ClientLock)
-			{
-				Client?.OnWatchesUpdated(watchType, stackFrameIndex);
-			}
-		}
-
-
-		public List<WatchItem> GetWatches(WatchType watchType)
-		{
-			return m_WatchItems[(int)watchType];
-		}
-
-		public SourceCode GetSource(int id)
-		{
-			if (m_SourcesMap.ContainsKey(id))
-				return m_SourcesMap[id];
-
-			return null;
-		}
-
-		public SourceCode FindSourceByName(string path)
-		{
-			// we use case insensitive match - be damned if you have files which differ only by
-			// case in the same directory on Unix.
-			path = path.Replace('\\', '/').ToUpperInvariant();
-
-			foreach (var kvp in m_SourcesOverride)
-			{
-				if (kvp.Value.Replace('\\', '/').ToUpperInvariant() == path)
-					return m_SourcesMap[kvp.Key];
-			}
-
-			return m_SourcesMap.Values.FirstOrDefault(s => s.Name.Replace('\\', '/').ToUpperInvariant() == path);
-		}
-
-		void IDebugger.SetDebugService(DebugService debugService)
-		{
-			DebugService = debugService;
-		}
-
-		public DynValue Evaluate(string expression, int stackFrameIndex)
-		{
-			var expr = CreateDynExpr(expression);
-			var context = expr.OwnerScript.CreateDynamicExecutionContext(null, stackFrameIndex);
-			return expr.Evaluate(context);
 		}
 
 		DebuggerCaps IDebugger.GetDebuggerCaps()

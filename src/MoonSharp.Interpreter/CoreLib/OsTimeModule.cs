@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 
 namespace MoonSharp.Interpreter.CoreLib
@@ -146,7 +147,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			bool isDst = false;
 
-			if (format.StartsWith("!"))
+			if (format.StartsWith("!", StringComparison.Ordinal))
 			{
 				format = format.Substring(1);
 			}
@@ -188,6 +189,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		private static string StrFTime(string format, DateTime d)
 		{
 			// ref: http://www.cplusplus.com/reference/ctime/strftime/
+			// Names, separators and the calendar are those of the C locale, as in Lua: under the culture of the
+			// device, %Y would be 2543 in Thailand for the year 2000.
 
 			Dictionary<char, string> STANDARD_PATTERNS = new Dictionary<char, string>()
 			{
@@ -195,71 +198,65 @@ namespace MoonSharp.Interpreter.CoreLib
 				{ 'A', "dddd" },
 				{ 'b', "MMM" },
 				{ 'B', "MMMM" },
-				{ 'c', "f" },
 				{ 'd', "dd" },
 				{ 'D', "MM/dd/yy" },
 				{ 'F', "yyyy-MM-dd" },
-				{ 'g', "yy" },
-				{ 'G', "yyyy" },
 				{ 'h', "MMM" },
 				{ 'H', "HH" },
 				{ 'I', "hh" },
 				{ 'm', "MM" },
 				{ 'M', "mm" },
 				{ 'p', "tt" },
-				{ 'r', "h:mm:ss tt" },
+				{ 'r', "hh:mm:ss tt" },
 				{ 'R', "HH:mm" },
 				{ 'S', "ss" },
 				{ 'T', "HH:mm:ss" },
 				{ 'y', "yy" },
 				{ 'Y', "yyyy" },
-				{ 'x', "d" },
-				{ 'X', "T" },
-				{ 'z', "zzz" },
-				{ 'Z', "zzz" },
+				{ 'x', "MM/dd/yy" },
+				{ 'X', "HH:mm:ss" },
 			};
 
 
 			StringBuilder sb = new StringBuilder();
 
-			bool isEscapeSequence = false;
-
 			for (int i = 0; i < format.Length; i++)
 			{
 				char c = format[i];
 
-				if (c == '%')
-				{
-					if (isEscapeSequence)
-					{
-						sb.Append('%');
-						isEscapeSequence = false;
-					}
-					else
-						isEscapeSequence = true;
-
-					continue;
-				}
-
-				if (!isEscapeSequence)
+				if (c != '%')
 				{
 					sb.Append(c);
 					continue;
 				}
 
-				if (c == 'O' || c == 'E') continue; // no modifiers
+				// Lua 5.2's LUA_STRFTIMEOPTIONS. The modifiers E and O change nothing in the C locale.
+				int start = i++;
+				string conversions = "aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ%";
 
-				isEscapeSequence = false;
+				if (i < format.Length && (format[i] == 'E' || format[i] == 'O'))
+					conversions = format[i++] == 'E' ? "cCxXyY" : "deHImMSuUVwWy";
 
-				if (STANDARD_PATTERNS.ContainsKey(c))
+				if (i == format.Length || conversions.IndexOf(format[i]) < 0)
+					throw new ScriptRuntimeException("bad argument #1 to 'date' (invalid conversion specifier '{0}')", format.Substring(start));
+
+				c = format[i];
+
+				if (c == '%')
 				{
-					sb.Append(d.ToString(STANDARD_PATTERNS[c]));
+					sb.Append('%');
+				}
+				else if (STANDARD_PATTERNS.ContainsKey(c))
+				{
+					sb.Append(d.ToString(STANDARD_PATTERNS[c], CultureInfo.InvariantCulture));
+				}
+				else if (c == 'c')
+				{
+					sb.Append(StrFTime("%a %b %e %H:%M:%S %Y", d));
 				}
 				else if (c == 'e')
 				{
-					string s = d.ToString("%d");
-					if (s.Length < 2) s = " " + s;
-					sb.Append(s);
+					sb.Append(d.Day.ToString(CultureInfo.InvariantCulture).PadLeft(2));
 				}
 				else if (c == 'n')
 				{
@@ -293,21 +290,31 @@ namespace MoonSharp.Interpreter.CoreLib
 				else if (c == 'U')
 				{
 					// Week number with the first Sunday as the first day of week one (00-53)
-					sb.Append("??");
-				}
-				else if (c == 'V')
-				{
-					// ISO 8601 week number (00-53)
-					sb.Append("??");
+					sb.Append(((d.DayOfYear + 6 - (int)d.DayOfWeek) / 7).ToString("00", CultureInfo.InvariantCulture));
 				}
 				else if (c == 'W')
 				{
 					// Week number with the first Monday as the first day of week one (00-53)
-					sb.Append("??");
+					sb.Append(((d.DayOfYear + 6 - ((int)d.DayOfWeek + 6) % 7) / 7).ToString("00", CultureInfo.InvariantCulture));
 				}
-				else
+				else if (c == 'V' || c == 'G' || c == 'g')
 				{
-					throw new ScriptRuntimeException("bad argument #1 to 'date' (invalid conversion specifier '{0}')", format);
+					// ISO 8601: a week belongs to the year of its Thursday (weeks 01-53)
+					DateTime thursday = d.AddDays(3 - ((int)d.DayOfWeek + 6) % 7);
+
+					if (c == 'V')
+						sb.Append(((thursday.DayOfYear + 6) / 7).ToString("00", CultureInfo.InvariantCulture));
+					else
+						sb.Append(thursday.ToString(c == 'G' ? "yyyy" : "yy", CultureInfo.InvariantCulture));
+				}
+				else if (c == 'Z' && d.Kind == DateTimeKind.Utc)
+				{
+					sb.Append("GMT");
+				}
+				else // 'z', or 'Z' in local time
+				{
+					// .NET has no abbreviation of the local time zone for %Z
+					sb.Append(d.ToString("zzz", CultureInfo.InvariantCulture).Replace(":", ""));
 				}
 			}
 

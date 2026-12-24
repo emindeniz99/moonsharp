@@ -36,8 +36,13 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		private static void TableToJson(StringBuilder sb, Table table, int depth)
 		{
 			// Deep or cyclic tables would otherwise recurse until the process dies.
-			if (depth > Execution.VM.Processor.MAX_NATIVE_NESTING)
+			if (depth > Execution.VM.Processor.MAX_NATIVE_NESTING || !Execution.VM.Processor.HasStackLeft(depth))
 				throw new ScriptRuntimeException("json nesting exceeds {0} levels", Execution.VM.Processor.MAX_NATIVE_NESTING);
+
+			// A small table that holds itself twice at each of 60 levels is 2^60 values: let the interrupt handler
+			// of the script that is running stop it.
+			if (table.OwnerScript != null)
+				table.OwnerScript.MainProcessor.WorkInCall(4 + table.Length);
 
 			bool first = true;
 
@@ -94,8 +99,15 @@ namespace MoonSharp.Interpreter.Serialization.Json
 
 			foreach (TablePair pair in table.Pairs)
 			{
-				if (!pair.Value.IsNil())
-					++keys;
+				if (pair.Value.IsNil())
+					continue;
+
+				double key = pair.Key.Type == DataType.Number ? pair.Key.Number : 0;
+
+				if (key < 1 || key > length || key != Math.Floor(key))
+					return false;
+
+				++keys;
 			}
 
 			return keys == length;
@@ -140,7 +152,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 						sb.Append(NumberFormatting.ToShortestString(value.Number).Replace('E', 'e'));
 					break;
 				case DataType.String:
-					sb.Append(EscapeString(value.String ?? ""));
+					CoreLib.StringLib.LongText.Append(sb, EscapeString(value.String ?? ""));
 					break;
 				case DataType.Table:
 					TableToJson(sb, value.Table, depth + 1);
@@ -169,6 +181,14 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			s = s.Replace("\n", @"\n");
 			s = s.Replace("\r", @"\r");
 			s = s.Replace("\t", @"\t");
+
+			// JSON has no short form for the other control characters, and does not allow them as they are.
+			for (int i = 0; i < s.Length; i++)
+			{
+				if (s[i] < ' ')
+					s = s.Replace(s[i].ToString(), "\\u" + ((int)s[i]).ToString("x4"));
+			}
+
 			return "\"" + s + "\"";
 		}
 
@@ -205,7 +225,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		/// <returns>A table containing the representation of the given json.</returns>
 		public static DynValue ParseString(string json, Script script, bool emptyArrays, JsonBigIntegerMode bigIntegers)
 		{
-			Lexer L = Lexer.ForJson(json);
+			Lexer L = Lexer.ForJson(json, script != null ? script.MainProcessor : null);
 
 			if (L.Current.Type == TokenType.Brk_Open_Curly)
 				return ParseJsonObject(L, script, emptyArrays, bigIntegers, 1);
@@ -223,7 +243,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		// Deeply nested input would otherwise recurse until the process dies.
 		private static void CheckDepth(Lexer L, int depth)
 		{
-			if (depth > Execution.VM.Processor.MAX_NATIVE_NESTING)
+			if (depth > Execution.VM.Processor.MAX_NATIVE_NESTING || !Execution.VM.Processor.HasStackLeft(depth))
 				throw new SyntaxErrorException(L.Current, "json nesting exceeds {0} levels", Execution.VM.Processor.MAX_NATIVE_NESTING);
 		}
 

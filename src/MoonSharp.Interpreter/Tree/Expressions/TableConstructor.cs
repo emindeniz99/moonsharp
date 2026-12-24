@@ -8,6 +8,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		bool m_Shared = false;
 		List<Expression> m_PositionalValues = new List<Expression>();
 		List<KeyValuePair<Expression, Expression>> m_CtorArgs = new List<KeyValuePair<Expression, Expression>>();
+		List<int> m_PositionalBefore = new List<int>(); // for each of m_CtorArgs, the positional values written before it
+
+		// Lua evaluates the fields as they are written. The code below evaluates and stores the named ones first
+		// (pairs gives that order), unless a call could tell the difference, as in { f(), x = g() }.
+		bool m_EvaluateAsWritten;
+		bool m_PositionalCall, m_PositionalVariable;
 
 		public TableConstructor(ScriptLoadingContext lcontext, bool shared)
 			: base(lcontext)
@@ -19,6 +25,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			while (lcontext.Lexer.Current.Type != TokenType.Brk_Close_Curly)
 			{
+				int callsBefore = lcontext.CallCount;
+
 				switch (lcontext.Lexer.Current.Type)
 				{
 					case TokenType.Name:
@@ -26,16 +34,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 							Token assign = lcontext.Lexer.PeekNext();
 
 							if (assign.Type == TokenType.Op_Assignment)
-								StructField(lcontext);
+								StructField(lcontext, callsBefore);
 							else
-								ArrayField(lcontext);
+								ArrayField(lcontext, callsBefore);
 						}
 						break;
 					case TokenType.Brk_Open_Square:
-						MapField(lcontext);
+						MapField(lcontext, callsBefore);
 						break;
 					default:
-						ArrayField(lcontext);
+						ArrayField(lcontext, callsBefore);
 						break;
 				}
 
@@ -54,7 +62,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			CheckTokenType(lcontext, TokenType.Brk_Close_Curly);
 		}
 
-		private void MapField(ScriptLoadingContext lcontext)
+		private void MapField(ScriptLoadingContext lcontext, int callsBefore)
 		{
 			lcontext.Lexer.Next(); // skip '['
 
@@ -66,10 +74,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			Expression value = Expr(lcontext);
 
-			m_CtorArgs.Add(new KeyValuePair<Expression, Expression>(key, value));
+			AddNamedField(key, value, lcontext.CallCount != callsBefore);
 		}
 
-		private void StructField(ScriptLoadingContext lcontext)
+		private void StructField(ScriptLoadingContext lcontext, int callsBefore)
 		{
 			Expression key = new LiteralExpression(lcontext, DynValue.NewString(lcontext.Lexer.Current.Text));
 			lcontext.Lexer.Next();
@@ -78,20 +86,38 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			Expression value = Expr(lcontext);
 
-			m_CtorArgs.Add(new KeyValuePair<Expression, Expression>(key, value));
+			AddNamedField(key, value, lcontext.CallCount != callsBefore);
 		}
 
 
-		private void ArrayField(ScriptLoadingContext lcontext)
+		private void AddNamedField(Expression key, Expression value, bool hasCall)
+		{
+			m_CtorArgs.Add(new KeyValuePair<Expression, Expression>(key, value));
+			m_PositionalBefore.Add(m_PositionalValues.Count);
+
+			if ((hasCall && m_PositionalVariable) || (m_PositionalCall && !(key.IsConstant && value.IsConstant)))
+				m_EvaluateAsWritten = true;
+		}
+
+		private void ArrayField(ScriptLoadingContext lcontext, int callsBefore)
 		{
 			Expression e = Expr(lcontext);
 			m_PositionalValues.Add(e);
+
+			m_PositionalCall |= lcontext.CallCount != callsBefore;
+			m_PositionalVariable |= !e.IsConstant;
 		}
 
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			bc.Emit_NewTable(m_Shared);
+			bc.Emit_NewTable(m_Shared, m_CtorArgs.Count, m_PositionalValues.Count);
+
+			if (m_EvaluateAsWritten)
+			{
+				CompileAsWritten(bc);
+				return;
+			}
 
 			foreach (var kvp in m_CtorArgs)
 			{
@@ -105,6 +131,52 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				m_PositionalValues[i].Compile(bc);
 				bc.Emit_TblInitI(i == m_PositionalValues.Count - 1);
 			}
+		}
+
+
+		/// <summary>
+		/// Evaluates every field as it is written and keeps the values on the stack, then stores them in the order
+		/// of Compile.
+		/// </summary>
+		private void CompileAsWritten(Execution.VM.ByteCode bc)
+		{
+			int positional = 0;
+
+			for (int i = 0; i <= m_CtorArgs.Count; i++)
+			{
+				int before = i < m_CtorArgs.Count ? m_PositionalBefore[i] : m_PositionalValues.Count;
+
+				while (positional < before)
+					m_PositionalValues[positional++].Compile(bc);
+
+				if (i < m_CtorArgs.Count)
+				{
+					m_CtorArgs[i].Key.Compile(bc);
+					m_CtorArgs[i].Value.Compile(bc);
+				}
+			}
+
+			int values = m_PositionalValues.Count + 2 * m_CtorArgs.Count;
+			bc.Emit_Copy(values); // the table, above its values
+
+			for (int i = 0; i < m_CtorArgs.Count; i++)
+			{
+				// The key is at values - (m_PositionalBefore[i] + 2 * i); each copy puts one more value above it.
+				bc.Emit_Copy(values - m_PositionalBefore[i] - 2 * i);
+				bc.Emit_Copy(values - m_PositionalBefore[i] - 2 * i);
+				bc.Emit_TblInitN();
+			}
+
+			for (int i = 0, named = 0; i < m_PositionalValues.Count; i++)
+			{
+				while (named < m_CtorArgs.Count && m_PositionalBefore[named] <= i)
+					named++;
+
+				bc.Emit_Copy(values - i - 2 * named);
+				bc.Emit_TblInitI(i == m_PositionalValues.Count - 1);
+			}
+
+			bc.Emit_Pop(values + 1);
 		}
 
 

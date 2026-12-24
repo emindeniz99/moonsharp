@@ -26,6 +26,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   ([docs/int64.md](docs/int64.md)).
 - A Roslyn source generator that writes userdata descriptors at compile time,
   shipped in the Unity package ([docs/source-generator.md](docs/source-generator.md)).
+- The Unity package imports `.lua` files as `TextAsset`s, so scripts need no `.txt`
+  extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
+  importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
+  editor yet, only against a stub of Unity's API.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
@@ -41,6 +45,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `table.maxn` and `math.log10`; `collectgarbage` with Lua 5.2's options.
 - `debug.getinfo` as in Lua 5.2, without `activelines`; like the rest of the
   `debug` module, only in `Preset_Complete`.
+- The debug server (`MoonSharp.VsCodeDebugger`) has breakpoint conditions, hit
+  counts and log points, breakpoints in files that are not loaded yet, changing
+  variables, exception filters, `stopOnEntry`, and one thread per attached script
+  ([docs/debugging.md](docs/debugging.md)). `DebugService` has what it needs for
+  that: `GetBreakpointLines`, `BreakpointFilter`, `GetLocals`, `GetUpvalues`,
+  `SetVariable` and `IsErrorCaught`.
 - Benchmarks in `src/DevTools/Benchmarks` (lifecycle, A/B comparison of two
   builds, workloads shared with native Lua) and size tracking in `tools/size`.
 - CI for NativeAOT, the hosts and the corpus, LuaCATS, and a Unity editor and
@@ -56,13 +66,21 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   keep insertion order for `pairs` and JSON.
 - Fused instructions, inline caches for fields, globals, metamethods and methods
   of strings (`s:sub()`), and library functions called without a call frame. The
-  dump format is now 0x154; 0x152 and 0x151 dumps still load.
+  dump format is now 0x156; 0x152 and 0x151 dumps still load. Arithmetic on
+  number literals (`-3`, `60 * 60`) is done by the compiler, and one field read
+  or method call over objects of several classes misses its cache less.
+- Conditions, assignments, table reads and writes, `pairs` and `ipairs` loops and
+  the start of a call take one instruction each. A script error that a `pcall`
+  catches throws no C# exception. Small loops and game-style programs need about
+  0.7 of the time on Mono and .NET 8
+  ([measurements](docs/research/2026-12-24-vm-instructions.md)).
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
   stack, `...` and coroutine yields copy nothing, generated interop calls
-  allocate nothing, and `pcall` and `xpcall` of a Lua function allocate only
-  their result tuple. Calls from C# with objects of registered types as arguments
+  allocate nothing, and neither do `pcall` and `xpcall` of a Lua function or
+  `local a, b = f()`. Table constructors size the table once. Calls from C# with
+  objects of registered types as arguments
   (`Script.Call` with up to four arguments, typed calls, delegates from
   `ToDelegate`) allocate about half as much. Methods, properties and fields
   that Lua uses through reflection need no `DynValue` for arguments, results
@@ -98,12 +116,44 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Overload resolution: a fractional number picks a floating-point overload, an
   exact type match beats a custom converter, and derived types expose their base
   classes' static members.
+- `require` finds scripts in Unity without setup: the `ModulePaths` of
+  `UnityAssetsScriptLoader` starts as `?.lua` and `?` instead of empty.
+- `UnityAssetsScriptLoader` finds an asset named `util` as `util.lua` too, so `DoFile`
+  and `?.lua` module paths work with `.lua` and `.txt` files.
 - Number text, JSON and string case no longer depend on the process culture.
+- `math.random` gives the same numbers for a seed on every runtime, those of
+  Lua 5.4 (xoshiro256**) instead of `System.Random`'s. Every existing seed gives
+  other numbers than before.
 - The Unity package requires Unity 2021.3. NativeAOT counts as an AOT platform,
   and trimmed apps keep the standard library and the members of registered types.
 
 ### Fixed
 
+- The debug server works from end to end, with tests that drive it over TCP. It
+  reported every breakpoint as a pause, columns from 0 and invalid JSON for control
+  characters; it refused breakpoints on lines without code, showed no locals under
+  `pcall` and wrong ones out of scope, stepped into coroutines on "step over",
+  stopped on errors that `pcall` catches, and left a script stopped forever when
+  its client vanished ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- The debug server takes breakpoints in files with a lambda (loading one could
+  raise an error in the host), in chunks from bytecode and in chunks named
+  `@file`. It cuts off huge strings and tables, and a pause stops between
+  statements.
+- The older `MoonSharp.RemoteDebugger` no longer ends the application on a
+  message that is not XML or leaves a script stopped forever after `Dispose`, and
+  it can attach more than one script.
+- `dynamic.eval` and the debugger's watches and conditions refuse text after the
+  expression: `a = 5` was read as `a`.
+- `IDebugger.SetSourceCode` and `SetByteCode` are called only when
+  `GetDebuggerCaps()` asks for them.
+- `Script.DebuggerEnabled = false` turns an attached debugger off, and
+  `IDebugger.SignalExecutionEnded` is called. The VM ignored the property.
+- Wrong results that random programs showed against Lua 5.2.4: `function t.f() end`
+  in a loop ended the loop, closures made in a `goto` loop shared their locals,
+  a table constructor and a numeric `for` called their functions out of order, a
+  call without a result changed how many values the call before it gave, and a
+  `__call` that leads back to itself ended the host process
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - A `Script` stays usable after a failed call or a stack overflow.
 - Script calls no longer end the host process with a CLR exception (`pcall()`,
   missing files, `table.unpack`, out-of-range `os.time` and `string.rep`, and
@@ -114,9 +164,14 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `math.frexp` of zero, infinities and nan, `math.ldexp` with a fractional
   exponent, `math.max`/`math.min` with nan and `math.random`'s argument checks
   follow Lua 5.2.
+- `math.random` keeps to bounds past 2^31; it returned numbers outside them.
 - `file:seek()` gives the position after what the script read, not after the
   reader's buffer; `io.open` returns an error number as its third value;
   `file:read("*n")` stops at the white space after a number.
+- `file:read("*n")` and `io.read("*n")` read `+5`, `1e-2`, hexadecimal numbers and
+  the rest of what Lua 5.2 reads, and stop where it stops.
+- `file:read`, `io.read` and `lines` with several formats return the values before
+  the first one that fails, and one nil. `f:read("*l", 5)` lost the last line.
 - `debug.setuservalue` works; it read its table from argument 1 and refused
   every userdata.
 - C# methods called through compiled code (`LazyOptimized`, `Preoptimized`) work
@@ -124,7 +179,27 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   and the `Get`, `Set` and `Address` methods of arrays, which also stopped
   `Preoptimized` from registering an array type. Hardwired arrays get the length
   that `__new` asks for; `Ints.__new(4)` made an array of one element.
+- The default script loader finds scripts in IL2CPP players. It looked up Unity's `Resources` by
+  name, which stripping removes at every level, so `DoFile` and `require` failed with "Cannot
+  load script". The Unity package calls Unity's API itself now
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- IL2CPP players built with Managed Stripping Level Medium or High keep the standard library
+  and the debug server's messages. Unity does not read a `link.xml` inside a package; editor
+  code of the package now passes it to the build.
+- `array:Get`, `array:Set` and `array:Address` of a registered array type work in IL2CPP
+  players. A call ended the player with a segmentation fault.
+- Odd whole numbers from 2^52 on reach `long` and `ulong` parameters unchanged on IL2CPP; they
+  came as the even number next to them, `9007199254740991` as `9007199254740992`. The same
+  for the arguments of `bit32`.
+- `obj.Event.add(f)` works in IL2CPP players stripped at High; it raised
+  `MissingMethodException`.
+- `UnityAssetsScriptLoader` loads every script when two have one name; it stopped at
+  the second and left out the scripts after it.
 - The lexer reads `1e15+0.5` as a sum, not as one malformed number.
+- Literals, `tonumber`, arithmetic on strings and `file:read("*n")` read a number
+  the same way on every runtime. On Mono and .NET Framework, `1e999` was an error and
+  `tonumber("-0")` lost its sign; everywhere, `0x1p99999999999` threw a CLR exception
+  through `load`, and a hexadecimal literal above 64 bits was an error.
 - `f()()` calls the first value when `f` returns several.
 - Errors of `coroutine.resume` and `coroutine.wrap` keep their position; they and
   `xpcall` message handlers catch compile errors (`require` of a broken module), and
@@ -135,15 +210,77 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   (`debug.getinfo`, `debug.traceback`).
 - Metamethods and C# recursion stop at 200 levels with an error, and long
   library calls (`gsub`, `string.rep`, `table.sort`) honour the interrupt limits.
+- Scripts could still end or hang the host: library functions that call each other
+  (`__tostring = tostring`, `pcall(pcall, ...)`), recursion on a thread with a small
+  stack under Mono, damaged binary chunks, and loops over long strings, `load` and
+  `json` under a time limit ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- `pcall(tostring, t)` with a `__tostring` that cannot be called keeps the values
+  before it, and `string.format` works in a `__tostring` that `string.format` calls.
+- `pcall` and `load` now catch what were exceptions for the host: a bad `\u{...}`
+  escape, a wrong index of a C# array, a comparison of a host object with another
+  type, metamethods that cannot be called, `...` in `dynamic.eval`.
+- A metamethod that is `coroutine.yield` yields, as in Lua, instead of an error.
+- "not enough memory" is a Lua error when `string.rep`, `table.concat`, `..` and other
+  functions that build one long text have no memory for it.
+- `os.date` refuses a wrong conversion such as `%E`, `f.read(f)` works, and `require`
+  says that `package.path` must be a string.
+- `string.startsWith` and `string.endsWith` do not depend on the culture.
 - Keys set to nil are forgotten, and hosts no longer see them.
 - `json.parse` reads nested arrays and string escapes; `json.serialize` keeps
-  every key of a mixed table.
+  every key of a mixed table and escapes all control characters.
 - The `io` module works on browser WebAssembly; standard streams set after a
   script is created are used.
 - Binary dumps keep source locations.
+- Dynamic expressions (`dynamic.eval`, watches) compute `^`; it was an error.
 - What a property setter throws reaches the host, also an `ArgumentException`,
   and `new Script()` copies `ColonOperatorClrCallbackBehaviour` from the default
   options.
+- An override of a property with one accessor keeps the other one of the base class,
+  and `Preoptimized` registers classes that override a setter alone.
+- Types whose members hide inherited methods with `new`, or whose methods hide inherited
+  fields, properties or events, can be registered.
+- An override of a property marked `[MoonSharpHidden]` stays hidden from scripts, as an
+  override of a method does.
+- The source generator accepts members that hide inherited ones, `[Obsolete("...", true)]`
+  members, `dynamic`, generic partial structs, records, `required` members and checked
+  operators; each of them stopped the build, the registration or was skipped.
+- A number converts to an enum for `Enum?`, `params Enum[]`, `ref Enum`, lists and dictionaries
+  too, and one that does not fit is a script error instead of a CLR exception.
+- `char?` takes a string, as `char` does.
+- An omitted argument with a nullable enum default, or an `[Optional]` one without a default,
+  no longer throws `ArgumentException`.
+- Array parameters marked `[Out]` get the script's argument instead of null.
+- The overload chosen for a call no longer depends on earlier calls with a related argument
+  type, or without the colon.
+- Overload resolution does not count `out` parameters, the object of an extension method or a
+  `Script` parameter as places for a script's arguments, so it no longer drops an argument
+  that another overload takes.
+- Calls of overloaded methods from scripts on several threads no longer run a wrong overload or
+  throw, and equal overloads are chosen in the same order under every culture.
+- A property that returns a reference no longer stops its type from being registered with
+  `Preoptimized`, or a script from reading it with `LazyOptimized`.
+- A table with two keys that convert to the same dictionary key is a script error, not an
+  `ArgumentException`.
+- Generic extension methods on arrays, or with constraints the type does not meet, are skipped
+  instead of throwing for every userdata that is asked for their name.
+- `SetClrToScriptCustomConversion<T>(null)` removes the converter, as documented.
+- A second loop over the enumerator of a C# iterator method ends instead of throwing
+  `NotSupportedException`.
+- Comparisons work with a `CompareTo` that returns `int.MinValue`.
+- A script call of a delegate with several targets runs them all.
+- `Closure.GetDelegate<T>` converts the first of several results.
+- Lua event handlers get the arguments of the event, not 16 values padded with nil.
+- What the `add` or `remove` of an event throws reaches the host as it is, and a failed one
+  leaves MoonSharp's list of handlers as the event's.
+- `PropertyTableAssigner` passes on what a setter throws, names a property without a setter in a
+  script error, and `SetSubassignerForType(type, null)` removes the subassigner.
+- Hardwired code gets the default values of optional parameters, and compiles for conversion,
+  `++`, `--`, `true` and `false` operators and for types with `Span` methods.
+- A C# list or dictionary that contains itself is an error when it is converted to a table; it
+  ended the process with a stack overflow.
+- A generated descriptor no longer lets a script use the private setter of an inherited property
+  that `[MoonSharpVisible(true)]` shows.
+- Hardwired code registers enums, nested ones included.
 
 ### Removed
 

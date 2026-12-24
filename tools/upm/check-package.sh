@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Checks what Unity needs of the UPM packages, which no editor opens in CI: a .meta file for every file and
+# folder, unique GUIDs, the GUIDs that projects refer to, the link.xml that PackageLinkXml.cs gives to
+# stripping, and, for the interpreter, importer code that stays in the editor.
+# Usage: check-package.sh PACKAGE_DIR (a folder of .upm-staging, or an unpacked tarball)
+set -euo pipefail
+
+cd "$1"
+status=0
+
+fail() {
+  echo "check-package: $1"
+  status=1
+}
+
+guid_of() {
+  sed -n 's/^guid: //p' "$1"
+}
+
+while IFS= read -r path; do
+  if [ ! -f "${path}.meta" ]; then
+    fail "no .meta file for ${path}"
+  elif ! guid_of "${path}.meta" | grep -Eqx '[0-9a-f]{32}'; then
+    fail "no GUID in ${path}.meta"
+  fi
+done < <(find . -mindepth 1 ! -name '*.meta')
+
+while IFS= read -r meta; do
+  [ -e "${meta%.meta}" ] || fail "${meta} belongs to no file"
+done < <(find . -name '*.meta')
+
+duplicates="$(find . -name '*.meta' -exec sed -n 's/^guid: //p' {} + | sort | uniq -d)"
+[ -z "${duplicates}" ] || fail "GUIDs used twice: ${duplicates}"
+
+name="$(jq -r .name package.json)"
+case "${name}" in
+  org.moonsharp.moonsharp) assembly="MoonSharp.Interpreter" ;;
+  org.moonsharp.debugger.vscode) assembly="MoonSharp.VsCodeDebugger" ;;
+  *) fail "unknown package ${name}"; exit 1 ;;
+esac
+
+[ "$(jq -r .unity package.json)" = "2021.3" ] || fail "package.json does not declare Unity 2021.3"
+grep -Fq "<assembly fullname=\"${assembly}\"" Runtime/link.xml || fail "Runtime/link.xml does not name ${assembly}"
+
+# Projects store these GUIDs: the .meta of every imported .lua file names LuaImporter.cs, and assembly
+# definitions refer to others by GUID. They must be the same in every release.
+while read -r package guid path; do
+  [ "${package}" = "${name}" ] || continue
+  if [ ! -f "${path}.meta" ]; then
+    fail "${path} is missing"
+  elif [ "$(guid_of "${path}.meta")" != "${guid}" ]; then
+    fail "${path} has GUID $(guid_of "${path}.meta"), released packages have ${guid}"
+  fi
+done <<'GUIDS'
+org.moonsharp.moonsharp b853308904cd452e2d727af5319566ce Runtime/MoonSharp.Interpreter.asmdef
+org.moonsharp.moonsharp 2919d037465f7823d5d15e59afdb0f2f Editor/MoonSharp.UnityImporter.asmdef
+org.moonsharp.moonsharp feebf2c81a46cd9946ec832429bd7412 Editor/LuaImporter.cs
+org.moonsharp.debugger.vscode 9b15041abfbc787cccbe1fb0aa1c24b9 Runtime/MoonSharp.VsCodeDebugger.asmdef
+GUIDS
+
+if [ "${name}" = org.moonsharp.moonsharp ]; then
+  [ -f Editor/PackageLinkXml.cs ] || fail "Editor/PackageLinkXml.cs is missing: stripping would not see link.xml"
+  # UnityEditor does not exist in a player.
+  [ "$(jq -c .includePlatforms Editor/MoonSharp.UnityImporter.asmdef)" = '["Editor"]' ] ||
+    fail "the importer assembly is not limited to the editor"
+fi
+
+[ "${status}" -ne 0 ] || echo "check-package: $(find . -name '*.meta' | wc -l) files and folders, all with a .meta file"
+exit "${status}"

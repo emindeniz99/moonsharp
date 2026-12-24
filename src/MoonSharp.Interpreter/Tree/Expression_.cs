@@ -18,6 +18,14 @@ namespace MoonSharp.Interpreter.Tree
 		public abstract DynValue Eval(ScriptExecutionContext context);
 
 		/// <summary>
+		/// Whether the value is the same before and after any call: a literal or a function body.
+		/// </summary>
+		internal bool IsConstant
+		{
+			get { return this is LiteralExpression || this is FunctionDefinitionExpression; }
+		}
+
+		/// <summary>
 		/// The expression a suffix (a.b, a[i], f(), o:m()) applies to; null for other expressions.
 		/// </summary>
 		internal virtual Expression SuffixBase
@@ -139,7 +147,7 @@ namespace MoonSharp.Interpreter.Tree
 					}
 				}
 
-				e = new UnaryOperatorExpression(lcontext, e, unaryOp);
+				e = UnaryOperatorExpression.Create(lcontext, e, unaryOp);
 			}
 			else
 			{
@@ -166,7 +174,7 @@ namespace MoonSharp.Interpreter.Tree
 				e = BinaryOperatorExpression.CommitOperatorChain(chain, lcontext);
 			}
 
-			lcontext.SyntaxDepth--;
+			lcontext.LeaveSyntaxLevel();
 			return e;
 		}
 
@@ -269,7 +277,11 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.Brk_Open_Round:
 					lcontext.Lexer.Next();
 					Expression e = Expr(lcontext);
-					e = new AdjustmentExpression(lcontext, e);
+
+					// A literal is one value already.
+					if (!(e is LiteralExpression))
+						e = new AdjustmentExpression(lcontext, e);
+
 					CheckMatch(lcontext, T, TokenType.Brk_Close_Round, ")");
 					return e;
 				case TokenType.Name:

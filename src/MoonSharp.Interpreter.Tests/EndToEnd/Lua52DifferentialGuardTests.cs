@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading;
 using MoonSharp.Interpreter.Loaders;
 using NUnit.Framework;
 
@@ -28,15 +27,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		};
 
 		/// <summary>
-		/// Cases whose result is Math.Sin, Math.Cos or double.Parse of the runtime. Mono 6.8 computes sines of large
-		/// numbers differently and refuses numbers past the range of a double, so only .NET is held to them.
+		/// Cases whose result is Math.Sin or Math.Cos of the runtime. Mono 6.8 computes them differently for large
+		/// numbers, so only .NET is held to them. (Mono is the runtime whose double.TryParse refuses "1e400".)
 		/// </summary>
 		static readonly HashSet<string> RuntimeResults = new HashSet<string>
 		{
 			"math\tmath.sin(1e300)", "math\tmath.sin(2^53)", "math\tmath.cos(1e300)", "math\tmath.cos(2^53)",
-			"math\tnumber literal big",
-			"tonumber\ttonumber \"1e400\"", "tonumber\tarith \"1e400\"",
-			"tonumber\ttonumber \"-1e400\"", "tonumber\tarith \"-1e400\"",
 		};
 
 		// A run of a case file that executes this many instructions is reported as a hang of its current case.
@@ -47,18 +43,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua52Differential_EveryCaseMatchesLua52OrAKnownDifference()
 		{
-			// lua5.2 ran in the C locale; os.date takes its names from the current culture.
-			CultureInfo culture = Thread.CurrentThread.CurrentCulture;
-			Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
-
-			try
-			{
-				CompareAll();
-			}
-			finally
-			{
-				Thread.CurrentThread.CurrentCulture = culture;
-			}
+			CompareAll();
 		}
 
 		/// <summary>

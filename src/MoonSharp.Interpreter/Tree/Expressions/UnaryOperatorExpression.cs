@@ -9,7 +9,20 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		string m_OpText;
 		int m_Line;
 
-		public UnaryOperatorExpression(ScriptLoadingContext lcontext, Expression subExpression, Token unaryOpToken)
+		/// <summary>
+		/// The operator applied to <paramref name="subExpression"/>, or its value when it negates a number literal.
+		/// </summary>
+		internal static Expression Create(ScriptLoadingContext lcontext, Expression subExpression, Token unaryOpToken)
+		{
+			double number;
+
+			if (unaryOpToken.Type == TokenType.Op_MinusOrSub && LiteralExpression.IsNumber(subExpression, out number))
+				return new LiteralExpression(lcontext, DynValue.NewNumber(-number).AsReadOnly());
+
+			return new UnaryOperatorExpression(lcontext, subExpression, unaryOpToken);
+		}
+
+		private UnaryOperatorExpression(ScriptLoadingContext lcontext, Expression subExpression, Token unaryOpToken)
 			: base(lcontext)
 		{
 			m_OpText = unaryOpToken.Text;

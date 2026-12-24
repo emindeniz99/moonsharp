@@ -125,12 +125,16 @@ namespace MoonSharp.SourceGenerator
 			return plan;
 		}
 
-		/// <summary>Whether the type and every type containing it are declared partial in this compilation.</summary>
+		/// <summary>
+		/// Whether the type and every type containing it are declared partial in this compilation. Not for a
+		/// generic type: a partial declaration is shared by all its closed types, and the members written for
+		/// one of them do not compile for the others.
+		/// </summary>
 		static bool IsPartialChain(INamedTypeSymbol type)
 		{
 			for (INamedTypeSymbol t = type; t != null; t = t.ContainingType)
 			{
-				if (t.TypeKind != TypeKind.Class && t.TypeKind != TypeKind.Struct)
+				if ((t.TypeKind != TypeKind.Class && t.TypeKind != TypeKind.Struct) || t.TypeParameters.Length > 0)
 					return false;
 
 				bool partial = t.DeclaringSyntaxReferences.Any(r =>
@@ -176,7 +180,8 @@ namespace MoonSharp.SourceGenerator
 
 			public void Fill()
 			{
-				List<ISymbol> members = ReflectionMembers().ToList();
+				List<ISymbol> all = ReflectionMembers().ToList();
+				List<ISymbol> members = all.Where(m => !IsHiddenByDerivedMember(m, all)).ToList();
 				bool isDelegate = m_Type.TypeKind == TypeKind.Delegate;
 
 				if (!isDelegate)
@@ -210,7 +215,7 @@ namespace MoonSharp.SourceGenerator
 					if (m_Hidden.Contains(name) || !IsCompatible(mi) || !(Visibility(mi) ?? mi.DeclaredAccessibility == Accessibility.Public))
 						continue;
 
-					if (mi.MethodKind == MethodKind.Conversion)
+					if (name == "op_Implicit" || name == "op_Explicit")
 						name = Names.ConversionMethodName(mi.ReturnType);
 
 					MethodPlan mp = PlanMethod(mi, name, false);
@@ -248,10 +253,7 @@ namespace MoonSharp.SourceGenerator
 
 					m_Plan.Events.Add(ei);
 
-					bool visible = Visibility(ei) ?? (ei.AddMethod != null && ei.AddMethod.DeclaredAccessibility == Accessibility.Public
-						&& ei.RemoveMethod != null && ei.RemoveMethod.DeclaredAccessibility == Accessibility.Public);
-
-					if (visible && !m_Type.IsValueType)
+					if (IsVisible(ei) && !m_Type.IsValueType)
 						Report(ei.MetadataName, "events are bound by MoonSharp's event descriptor");
 				}
 
@@ -326,7 +328,7 @@ namespace MoonSharp.SourceGenerator
 						var prop = m as IPropertySymbol;
 						if (prop != null)
 						{
-							string sig = prop.MetadataName + "(" + string.Join(",", prop.Parameters.Select(p => p.Type.ToDisplayString(Names.Fq))) + ")";
+							string sig = prop.Type.ToDisplayString(Names.Fq) + (prop.IsStatic ? " static " : " ") + prop.MetadataName + "(" + string.Join(",", prop.Parameters.Select(p => p.Type.ToDisplayString(Names.Fq))) + ")";
 							if (!own && propertyNames.Contains(sig))
 								continue;
 							propertyNames.Add(sig);
@@ -355,11 +357,60 @@ namespace MoonSharp.SourceGenerator
 			static string HidingKey(ISymbol m)
 			{
 				var method = m as IMethodSymbol;
-				if (method != null)
-					return method.IsStatic && method.MethodKind == MethodKind.Ordinary
-						? method.MetadataName + "(" + string.Join(",", method.Parameters.Select(p => p.Type.ToDisplayString(Names.Fq))) + ")"
-						: null;
-				return m is IFieldSymbol || m is IPropertySymbol || m is IEventSymbol ? m.MetadataName : null;
+				return method != null && method.IsStatic
+					? method.MetadataName + "(" + string.Join(",", method.Parameters.Select(p => p.Type.ToDisplayString(Names.Fq))) + ")"
+					: null;
+			}
+
+			/// <summary>
+			/// StandardUserDataDescriptor.IsHiddenByDerivedMember: a more derived type declares a visible
+			/// member with the same name, as C# "new" does; methods hide methods by their parameters.
+			/// </summary>
+			bool IsHiddenByDerivedMember(ISymbol m, List<ISymbol> members)
+			{
+				return members.Any(o => o.MetadataName == m.MetadataName && (IsDataMember(o) || IsDataMember(m))
+					&& IsDerivedFrom(o.ContainingType, m.ContainingType) && IsVisible(o));
+			}
+
+			static bool IsDataMember(ISymbol m)
+			{
+				var prop = m as IPropertySymbol;
+				return prop != null ? !prop.IsIndexer : m is IFieldSymbol || m is IEventSymbol;
+			}
+
+			static bool IsDerivedFrom(INamedTypeSymbol type, INamedTypeSymbol baseType)
+			{
+				for (INamedTypeSymbol t = type.BaseType; t != null; t = t.BaseType)
+					if (SymbolEqualityComparer.Default.Equals(t, baseType))
+						return true;
+
+				return false;
+			}
+
+			bool IsVisible(ISymbol m)
+			{
+				var method = m as IMethodSymbol;
+
+				if (method != null && !IsCompatible(method))
+					return false;
+
+				var prop = m as IPropertySymbol;
+
+				if (prop != null)
+				{
+					bool canRead, canWrite;
+					PropertyAccess(prop, out canRead, out canWrite);
+					return canRead || canWrite;
+				}
+
+				var ev = m as IEventSymbol;
+				return Visibility(m) ?? (ev != null ? IsPublicEvent(ev) : m.DeclaredAccessibility == Accessibility.Public);
+			}
+
+			static bool IsPublicEvent(IEventSymbol e)
+			{
+				return e.AddMethod != null && e.AddMethod.DeclaredAccessibility == Accessibility.Public
+					&& e.RemoveMethod != null && e.RemoveMethod.DeclaredAccessibility == Accessibility.Public;
 			}
 
 			static ISymbol Overridden(ISymbol m)
@@ -394,16 +445,15 @@ namespace MoonSharp.SourceGenerator
 			/// </summary>
 			bool? Visibility(ISymbol m)
 			{
-				foreach (AttributeData a in InheritedAttributes(m))
+				// Fields do not inherit attributes; methods, properties and events walk their overrides.
+				for (ISymbol s = m; s != null; s = (m is IFieldSymbol) ? null : Overridden(s))
 				{
-					if (KnownSymbols.Is(a.AttributeClass, m_Known.HiddenAttribute))
+					if (s.GetAttributes().Any(a => KnownSymbols.Is(a.AttributeClass, m_Known.HiddenAttribute)))
 						return false;
-				}
 
-				foreach (AttributeData a in InheritedAttributes(m))
-				{
-					if (KnownSymbols.Is(a.AttributeClass, m_Known.VisibleAttribute) && a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is bool)
-						return (bool)a.ConstructorArguments[0].Value;
+					foreach (AttributeData a in s.GetAttributes())
+						if (KnownSymbols.Is(a.AttributeClass, m_Known.VisibleAttribute) && a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is bool)
+							return (bool)a.ConstructorArguments[0].Value;
 				}
 
 				return null;
@@ -411,8 +461,7 @@ namespace MoonSharp.SourceGenerator
 
 			static IEnumerable<AttributeData> InheritedAttributes(ISymbol m)
 			{
-				// Fields do not inherit attributes; methods, properties and events walk their overrides.
-				for (ISymbol s = m; s != null; s = (m is IFieldSymbol) ? null : Overridden(s))
+				for (ISymbol s = m; s != null; s = Overridden(s))
 					foreach (AttributeData a in s.GetAttributes())
 						yield return a;
 			}
@@ -444,12 +493,21 @@ namespace MoonSharp.SourceGenerator
 			string ChooseReceiver(IMethodSymbol m, bool readOnly, out Receiver receiver, out ITypeSymbol receiverType)
 			{
 				INamedTypeSymbol declaring = m.ContainingType;
-				receiverType = declaring;
 				receiver = Receiver.Reference;
 
 				// Classes and interfaces: through the declaring type, so a base method hidden by a derived
-				// one with the same signature is still the one called, as reflection calls it.
-				if (!m_Type.IsValueType)
+				// one with the same signature is still the one called, as reflection calls it. An override
+				// goes through the type that first declared the method: C# does not consider an override when
+				// another method of its type fits the arguments (F(long) next to an override of F(int)).
+				IMethodSymbol first = m;
+				while (first.OverriddenMethod != null)
+					first = first.OverriddenMethod;
+
+				bool sameReturn = SymbolEqualityComparer.Default.Equals(first.ReturnType, m.ReturnType);
+				receiverType = sameReturn ? first.ContainingType : declaring;
+
+				// A struct overrides only methods of object and ValueType: a virtual call on the box.
+				if (!m_Type.IsValueType || !SymbolEqualityComparer.Default.Equals(first, m))
 					return null;
 
 				if (!SymbolEqualityComparer.Default.Equals(declaring, m_Type))
@@ -466,16 +524,6 @@ namespace MoonSharp.SourceGenerator
 					receiver = Receiver.Copy;
 					receiverType = m_Type;
 					return null;
-				}
-
-				// An override of object or ValueType, called as a virtual call on the box.
-				for (IMethodSymbol o = m.OverriddenMethod; o != null; o = o.OverriddenMethod)
-				{
-					if (o.OverriddenMethod == null)
-					{
-						receiverType = o.ContainingType;
-						return null;
-					}
 				}
 
 				// An implicit interface implementation, called through the interface on the box.
@@ -503,6 +551,10 @@ namespace MoonSharp.SourceGenerator
 					return "it is not accessible from generated code";
 				if (isCtor && m_Type.IsAbstract)
 					return "the type is abstract";
+				if (isCtor && HasRequiredMembers(m_Type) && !HasAttribute(m, "System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute"))
+					return "the type has required members, which C# sets with the constructor call";
+				if (InheritedAttributes(m).Any(a => a.AttributeClass != null && a.AttributeClass.ToDisplayString() == "System.Diagnostics.ConditionalAttribute"))
+					return "it is conditional: C# leaves the call out when the symbol is not defined";
 				if (m.IsVararg)
 					return "__arglist methods are not supported";
 				if (m.ReturnsByRef || m.ReturnsByRefReadonly)
@@ -535,7 +587,10 @@ namespace MoonSharp.SourceGenerator
 					case MethodKind.PropertyGet:
 					case MethodKind.EventAdd:
 					case MethodKind.EventRemove:
+						break;
 					case MethodKind.Conversion:
+						if (m.MetadataName == "op_CheckedExplicit")
+							return "C# cannot call a checked operator directly";
 						break;
 					default:
 						return "methods of kind " + m.MethodKind + " are not supported";
@@ -549,6 +604,34 @@ namespace MoonSharp.SourceGenerator
 				}
 
 				return null;
+			}
+
+			static bool HasAttribute(ISymbol s, string name)
+			{
+				return s.GetAttributes().Any(a => a.AttributeClass != null && a.AttributeClass.ToDisplayString() == name);
+			}
+
+			/// <summary>
+			/// C# 11 required members. The compiler API this is built against does not know them: a type from
+			/// source has the keyword, a type from another assembly the attribute.
+			/// </summary>
+			static bool HasRequiredMembers(INamedTypeSymbol type)
+			{
+				for (INamedTypeSymbol t = type; t != null; t = t.BaseType)
+				{
+					if (HasAttribute(t, "System.Runtime.CompilerServices.RequiredMemberAttribute"))
+						return true;
+
+					foreach (ISymbol m in t.GetMembers().Where(m => m is IPropertySymbol || m is IFieldSymbol))
+						foreach (SyntaxReference r in m.DeclaringSyntaxReferences)
+						{
+							var decl = r.GetSyntax().FirstAncestorOrSelf<MemberDeclarationSyntax>();
+							if (decl != null && decl.Modifiers.Any(x => x.Text == "required"))
+								return true;
+						}
+				}
+
+				return false;
 			}
 
 			/// <summary>Whether generated code can convert values of the type.</summary>
@@ -568,14 +651,27 @@ namespace MoonSharp.SourceGenerator
 				return true;
 			}
 
-			ValuePlan PlanProperty(IPropertySymbol pi)
+			/// <summary>
+			/// The getter or setter of a property: an override may declare only one, and C# finds the other in the
+			/// property it overrides. Reflection does not see a private accessor of a base class.
+			/// </summary>
+			IMethodSymbol Accessor(IPropertySymbol pi, bool setter)
 			{
-				IMethodSymbol getter = pi.GetMethod, setter = pi.SetMethod;
+				IMethodSymbol accessor = null;
+
+				for (IPropertySymbol p = pi; p != null && accessor == null; p = p.OverriddenProperty)
+					accessor = setter ? p.SetMethod : p.GetMethod;
+
+				return accessor != null && accessor.DeclaredAccessibility == Accessibility.Private
+					&& !SymbolEqualityComparer.Default.Equals(accessor.ContainingType, m_Type) ? null : accessor;
+			}
+
+			void PropertyAccess(IPropertySymbol pi, out bool canRead, out bool canWrite)
+			{
+				IMethodSymbol getter = Accessor(pi, false), setter = Accessor(pi, true);
 				bool? pvisible = Visibility(pi);
 				bool? gvisible = getter == null ? false : Visibility(getter);
 				bool? svisible = setter == null ? false : Visibility(setter);
-
-				bool canRead, canWrite;
 
 				if (pvisible.HasValue)
 				{
@@ -587,6 +683,13 @@ namespace MoonSharp.SourceGenerator
 					canRead = getter != null && (gvisible ?? getter.DeclaredAccessibility == Accessibility.Public);
 					canWrite = setter != null && (svisible ?? setter.DeclaredAccessibility == Accessibility.Public);
 				}
+			}
+
+			ValuePlan PlanProperty(IPropertySymbol pi)
+			{
+				IMethodSymbol getter = Accessor(pi, false), setter = Accessor(pi, true);
+				bool canRead, canWrite;
+				PropertyAccess(pi, out canRead, out canWrite);
 
 				if (!canRead && !canWrite)
 					return null;

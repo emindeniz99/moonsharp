@@ -1,0 +1,57 @@
+local R=string.rep local U=table.unpack local G=_G local pcall,tostring,select,wrap,yield,setmetatable,concat,sub=pcall,tostring,select,coroutine.wrap,coroutine.yield,setmetatable,table.concat,string.sub local function T(f,...) local r={pcall(f,...)} for i=1,#r do local _,x=pcall(tostring,r[i]) _,x=pcall(sub,x,1,80) r[i]=x or "?" end return concat(r,'|') end
+--- env nil
+return T(function() local _ENV=nil return x end)..T(function() local _ENV=nil x=1 end)..T(function() local _ENV=nil function f() end end)
+--- env odd
+local out='' for _,e in ipairs{1,'x',true,print,function() end,coroutine.create(print),Host} do out=out..T(function() local _ENV=e return x end)..T(function() local _ENV=e x=1 end)..T(function() local _ENV=e return x.y.z() end) end return out
+--- env odd dynamic
+local dynamic,load,ipairs,require,dofile,json=dynamic,load,ipairs,require,dofile,json local out='' for _,e in ipairs{1,'x',true,print,function() end,Host,setmetatable({},{__index=function(t,k) return t[k] end})} do local _ENV=e out=out..T(dynamic.eval,'x')..T(dynamic.eval,'x.y')..T(dynamic.prepare,'x')..T(load,'return x')..T(load('return x') or T)..T(require,'zz')..T(dofile,'zz') end return out
+--- env metatable
+return T(function() local _ENV=setmetatable({},{__index=function(t,k) return k..'!' end,__newindex=function() error('no') end}) return x..y end)..T(function() local _ENV=setmetatable({},{__newindex=function(t,k,v) t[k]=v end}) x=1 end)
+--- global metatable loop
+setmetatable(_G,{__index=function(t,k) return t[k] end,__newindex=function(t,k,v) t[k]=v end}) return T(function() return nope end)..T(function() nope=1 end)..T(G.load,'return nope')
+--- library removed
+string.rep=nil string.format=nil table.unpack=nil table.concat=nil return T(function() return ('x'):rep(3) end)..T(G.require,'x')..T(string.gsub,'a','a','b')
+--- library replaced
+for k,t in pairs(_G) do if type(t)=='table' and t~=_G then for n in pairs(t) do t[n]=function(...) return ... end end end end return T(G.require,'x')..T(function() return ('x'):rep(3) end)..T(G.tostring,1)
+--- registry
+local r=debug.getregistry and debug.getregistry() if type(r)=='table' then for k in pairs(r) do r[k]=nil end end return T(require or T,'x')
+--- metamethods that are wraps
+local ops={function(a) return a.x end,function(a) a.x=1 end,function(a) return a() end,function(a) return a+a end,function(a) return a..a end,function(a) return #a end,function(a) return -a end,function(a) return a<a end,function(a) return a<=a end,function(a) return tostring(a) end,function(a) for k in pairs(a) do end end,function(a) for k in ipairs(a) do end end,function(a) for k in a do end end,function(a) return a==setmetatable({},getmetatable(a)) end}
+local names={'__index','__newindex','__call','__add','__concat','__len','__unm','__lt','__le','__tostring','__pairs','__ipairs','__iterator','__eq'} local out={}
+for _,make in ipairs{function() return wrap(function(...) yield(...) yield() error('end') end) end,function() return yield end,function() return wrap end,function() return coroutine.resume end,function() return pcall end,function() return error end,function() return setmetatable({},{__call=function(self,...) return ... end}) end,function() return select end,function() return next end} do for i,op in ipairs(ops) do local mt={} mt[names[i]]=make() local a=setmetatable({},mt) for k=1,3 do out[#out+1]=T(op,a) out[#out+1]=T(wrap(op),a) end end end return #concat(out)>0
+--- wrap closures that call each other
+local a,b a=wrap(function() while true do yield(b and pcall(b)) end end) b=wrap(function() while true do yield(pcall(a)) end end) return T(a)..T(b)..T(a)
+--- traceback odd
+return T(debug.traceback,nil,1e300)..T(debug.traceback,'x',-5)..T(debug.traceback,{},1)..T(debug.traceback,coroutine.create(print),'x',1e9)..T(debug.traceback,R('x',1e6),0)..T(debug.traceback,'x',0/0)
+--- getinfo of everything
+local n=0 for k,v in pairs(G) do if type(v)=='table' then for _,f in pairs(v) do if type(f)=='function' then for _,w in ipairs{'n','S','l','u','f','L','t',nil} do pcall(debug.getinfo,f,w) n=n+1 end end end end end return n
+--- uservalue and metatables
+return T(debug.setuservalue or T,Host,{})..T(debug.getuservalue or T,1)..T(debug.getmetatable or T,'')..T(debug.setmetatable or T,'',nil)..T(function() return ('x'):upper() end)
+--- string metatable gone
+debug.setmetatable('',nil) return T(function() return ('x'):upper() end)..T(function() return #'x' end)..T(string.format,'%s','x')
+--- gsub with a looping table
+local t=setmetatable({},{__index=function(t,k) return t[k] end}) return T(string.gsub,'abc','.',t)..T(string.gsub,'abc','.',setmetatable({},{__index=string.gsub}))..T(string.gsub,'abc','.',setmetatable({},{__index=error}))
+--- pattern limits
+return T(string.find,'a',R('(a?)',33))..T(string.find,'a',R('(',1e5))..T(string.find,'a',R('%',1e5))..T(string.find,'a','%f')..T(string.find,'a','[')..T(string.find,'a','[%')..T(string.find,'a','%b')..T(string.find,'a','%bx')..T(string.find,'a','[a-')..T(string.find,'a','(()')..T(string.find,'a','%9')..T(string.find,'abc','b',1e300)..T(string.find,'abc','b',-1e300)..T(string.find,'abc','b',0/0)..T(string.gsub,'abc','b','%2')..T(string.gsub,'abc','b','%')..T(string.gsub,'abc','b','x',-1e300)..T(string.gsub,'abc','(b)()','%2%1%0')
+--- gmatch reuse
+local f=('abc'):gmatch('.') local g=wrap(function() for c in f do yield(c) end end) return T(f)..T(g)..T(f)..T(f)..T(g)..T(f)
+--- closures of loops
+local t={} for i=1,1e5 do t[i]=function() i=i+1 return i end end for i=1,1e5 do t[i]() end return t[1e5]()
+--- goto in closures
+local t={} for i=1,1000 do do local x=i t[#t+1]=function() return x end if i%2==0 then goto continue end t[#t+1]=function() x=x+1 return x end end ::continue:: end local s=0 for _,f in ipairs(t) do s=s+f() end return s
+--- collectgarbage odd
+local out='' for _,o in ipairs{'collect','stop','restart','count','step','isrunning','generational','incremental','setpause','setstepmul','nope',1,{}} do for _,a in ipairs{0,-1,1e300,0/0,'x'} do out=out..T(collectgarbage,o,a) end end return #out
+--- error in every callback
+local E=function() error(setmetatable({},{__tostring=function() error('x') end})) end return T(string.gsub,'abc','.',E)..T(table.sort,{3,2,1},E)..T(load,E)..T(xpcall,E,E)..T(wrap(E))..T(tostring,setmetatable({},{__tostring=E}))..T(string.format,'%s',setmetatable({},{__tostring=E}))..T(pairs,setmetatable({},{__pairs=E}))
+--- xpcall handler odd
+local out='' for _,h in ipairs{1,'x',{},print,error,xpcall,pcall,yield,coroutine.resume,setmetatable({},{__call=print}),debug.traceback,select,next,load,Host} do out=out..T(xpcall,error,h,'m')..T(xpcall,function() local x=nil+1 end,h)..T(wrap(xpcall),error,h,'m') end return #out>0
+--- dynamic odd
+local out='' for _,c in ipairs{'','1','1 1','(','x','x.y','x[','#x','-{}','not','nil..nil','1<{}','{}=={}','print()','print(1)','(function() end)()','x=1','return 1','a:b()','"x":rep(3)','{1,2,[nil]=1}','{[0/0]=1}','1 and 2 or 3','2^1024',"'\\u{'",R('(',1e4)..'1'..R(')',1e4),R('-',1e5)..'1',R('1..',1e3)..'1',R('{',1e4)} do out=out..T(dynamic.eval,c) end return #out>0
+--- script in script limits
+return T(function() local function f(n) if n==0 then return 0 end return 1+f(n-1) end local a=pcall(f,3e4) local b=pcall(f,1e6) local c=pcall(f,3e4) return tostring(a)..tostring(b)..tostring(c) end)
+--- stack overflow then work
+local function f() return 1+f() end for i=1,20 do pcall(f) end local t={} for i=1,1e5 do t[i]=i end return select('#',U(t,1,1e4))
+--- stack overflow in coroutines
+local function f() return 1+f() end local out={} for i=1,20 do out[i]=T(wrap(f)) end return out[20]
+--- coroutine that dies in a sort in a gsub
+local c=wrap(function() string.gsub('abc','.',function() table.sort({3,2,1},function() error('dead') end) end) end) return T(c)..T(c)

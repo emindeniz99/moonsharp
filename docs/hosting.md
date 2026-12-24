@@ -108,11 +108,18 @@ the function, and `run` the chunk and then, with its own budget, the function
 the chunk returns. The time limit covers the whole operation.
 
 Long library calls are checked too: the pattern functions, `string.rep`,
-`table.concat` and `table.sort` ask the same handler every 10,000 steps, so
-`string.rep('a', 2e7):gsub('a', 'b')`, which runs for 0.6–2.6 s in one call,
-stops after 103 ms under a 100 ms time limit (.NET 8, measured with the
-interpreter alone). These steps do not add to the instruction count, so an
-instruction limit alone does not stop such a call. Memory is not limited.
+`table.concat`, `table.sort`, `load` and `json` ask the same handler every
+10,000 steps, so `string.rep('a', 2e7):gsub('a', 'b')`, which runs for 0.6–2.6 s
+in one call, stops after 103 ms under a 100 ms time limit (.NET 8, measured with
+the interpreter alone). An operation that goes over a string once, such as
+`upper`, `..` or a table access with that string as the key, is a step for every
+16 characters. These steps do not add to the instruction count, so an
+instruction limit alone does not stop such a call. The time limit also stops the
+conversion of a result to JSON. It does not stop the compiler while it reads the
+source that `load`, `run` or `validate` brings, whose time grows with the length
+of the source. Memory is not limited. A function that builds one long text, such
+as `string.rep`, raises "not enough memory" when there is none, which `pcall`
+catches; other allocations that fail end the call with a `host` error.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
@@ -386,10 +393,12 @@ internally; the trimmer matches them by name.
 
 What NativeAOT does not prove about IL2CPP: IL2CPP keeps reflection data for
 every method it keeps and, from Unity 2022.1, shares generic code across value
-types, so the constructor and member failures above may never occur there,
-while UnityLinker's handling of the annotations at higher stripping levels is
-unmeasured. The enum, exception and allocation fixes do not depend on the
-runtime. Only a Unity player run can confirm either.
+types, so the constructor and member failures above may never occur there.
+The enum, exception and allocation fixes do not depend on the runtime.
+UnityLinker keeps the members that the annotations name, at every stripping
+level. That, and the suite as IL2CPP code without the engine, are in
+[research/2026-12-23-il2cpp-without-unity.md](research/2026-12-23-il2cpp-without-unity.md).
+A Unity player has not run.
 
 ### Measurements
 
@@ -551,7 +560,10 @@ source (`validate`, `load`, `run`) also takes a dump as text:
 `moonsharp-host test --bytecode` runs the whole corpus this way, so CI shows
 that compiled and source chunks give the same results, error lines included.
 Load only dumps you built: MoonSharp does not verify bytecode, and the format
-changes with the MoonSharp version.
+changes with the MoonSharp version. One that somebody changed on purpose can end
+the process. So a script in a `ScriptHost` cannot `load` a dump
+(`Script.Options.BinaryChunks` is `FromScriptLoader`); only the host can bring
+one, through the operations above.
 
 ## Browser notes
 

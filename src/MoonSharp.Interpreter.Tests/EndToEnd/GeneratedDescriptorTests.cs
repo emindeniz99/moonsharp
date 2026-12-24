@@ -132,6 +132,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			typeof(InteropParityTests.ParityStruct),
 			typeof(InteropParityTests.ForeignVector),
 			typeof(InteropParityTests.ForeignPoint),
+			typeof(InteropModesTests.Numbers),
+			typeof(InteropModesTests.Overloads),
+			typeof(InteropModesTests.Shape),
+			typeof(InteropModesTests.Box),
+			typeof(InteropModesTests.Vault),
+			typeof(InteropModesTests.IntContainer),
+			typeof(InteropModesTests.LastContainer),
+			typeof(InteropModesTests.HardToGenerate),
+			typeof(InteropModesTests.ObsoleteStruct),
+			typeof(InteropModesTests.GenericPair<int>),
 		};
 
 		/// <summary>

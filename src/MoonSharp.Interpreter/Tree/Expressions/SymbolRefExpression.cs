@@ -14,14 +14,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			if (T.Type == TokenType.VarArgs)
 			{
+				if (lcontext.IsDynamicExpression)
+					throw new DynamicExpressionException("cannot use '...' in a dynamic expression.");
+
 				IsVarArgs = true;
 				m_Ref = lcontext.Scope.Find(WellKnownSymbols.VARARGS);
 
 				if (!lcontext.Scope.CurrentFunctionHasVarArgs())
 					throw new SyntaxErrorException(T, "cannot use '...' outside a vararg function near '...'");
-
-				if (lcontext.IsDynamicExpression)
-					throw new DynamicExpressionException("cannot use '...' in a dynamic expression.");
 			}
 			else
 			{

@@ -58,6 +58,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Budget("band", "local f = bit32.band\nreturn function(n) for i = 1, n do local x = f(255, 3) end end", NoAllocation);
 			Budget("os_clock", "local f = os.clock\nreturn function(n) for i = 1, n do local x = f() end end", NoAllocation);
 			Budget("rawequal", "local f = rawequal\nreturn function(n) for i = 1, n do local x = f(1, 2) end end", NoAllocation);
+			Budget("random", "local f = math.random\nreturn function(n) for i = 1, n do local x = f() end end", NoAllocation);
+			Budget("random_range", "local f = math.random\nreturn function(n) for i = 1, n do local x = f(1, 100) end end", NoAllocation);
+			// A new System.Random with its wrapper and userdata, 424 bytes, before.
+			Budget("randomseed", "local f = math.randomseed\nreturn function(n) for i = 1, n do f(1) end end", NoAllocation);
 		}
 
 		[Test]
@@ -300,9 +304,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Sort_SameOrderAndErrors()
 		{
-			// Lua 5.2.4 gives the same lines but for 1e+300, the table with a hole (#t is 3 there) and 'string.rep'.
+			// Lua 5.2.4 gives the same lines but for 1e+300 and 'string.rep'.
 			AssertLog("-2,0,1.5,3,3,1E+300|,B,a10,a9,b|3,2,1|ccc,bb,a|1,2,3|v1,v2,v3|v1,v2,v3|v1|2,2|2,3| one"
-				+ "|false attempt to compare string with number|false attempt to compare two table values|true nil"
+				+ "|false attempt to compare string with number|false attempt to compare two table values|false attempt to compare nil with number"
 				+ "|true nil|false own"
 				+ "|false bad argument #2 to 'sort' (function expected, got number)"
 				+ "|false attempt to compare nil with number|true nil"

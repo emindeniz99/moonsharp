@@ -7,19 +7,19 @@ It requires the application to be embedding MoonSharp 1.8.0.0 (or later) and exp
 
 ## Features supported
 
-* Connect to one script object embedded in an application
-* Supports breakpoints, watches, local variables, `self` inspection
+* All the scripts that the application attached, each as a thread of its own
+* Breakpoints, with conditions, hit counts and log messages
+* Stops on errors: all of them, or those that no `pcall` catches
 * Call stack, with visualization of current coroutine
-* Watches can contain free formed expressions, as long they are side-effects free
-* Inspection of values including internal ids and table contents
+* Local variables, upvalues, globals, `self` and table contents, which can be changed
+* Watches can contain free formed expressions, as long they do not call functions
+* Inspection of values including internal ids
 
 
 ## Features not supported
 
-* Debugging of multiple script objects from the same vscode instance
-* Editing of values not supported
-* No checks are made for file contents changes
-* Due to how vscode works, token-based breakpoints are not supported
+* Column breakpoints: a line has one breakpoint
+* Reloading a file in the application when it changes in the editor
 
 
 ## Screenshot
@@ -36,17 +36,21 @@ It requires the application to be embedding MoonSharp 1.8.0.0 (or later) and exp
 ```
 {
     "version": "0.2.0",
-    "debugServer" : 41912,
     "configurations": [
         {
             "name": "MoonSharp Attach",
-            "type": "moonsharp-debug",
+            "type": "moonsharp-lua",
             "request": "attach",
-            "HELP": "Please set 'debugServer':41912 (or whatever port you ar connecting to) right after the 'version' field in this json."
+            "debugServer": 41912,
+            "path": "${workspaceFolder}",
+            "stopOnEntry": false
         }
     ]
 }
 ```
+
+`debugServer` is the port that the application listens on. `path` is the folder that relative
+names of scripts start from.
 
 ## Development
 

@@ -58,8 +58,8 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				if (type == typeof(ushort)) return Convert.ToUInt16(d);
 				if (type == typeof(int)) return Convert.ToInt32(d);
 				if (type == typeof(uint)) return Convert.ToUInt32(d);
-				if (type == typeof(long)) return Convert.ToInt64(d);
-				if (type == typeof(ulong)) return Convert.ToUInt64(d);
+				if (type == typeof(long)) return ToInt64(d);
+				if (type == typeof(ulong)) return ToUInt64(d);
 				if (type == typeof(float)) return Convert.ToSingle(d);
 				if (type == typeof(decimal)) return Convert.ToDecimal(d);
 			}
@@ -69,6 +69,34 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			}
 
 			return d;
+		}
+
+		/// <summary>
+		/// Rounds to the nearest whole number, halves to even. From 2^52 on every double is whole, and IL2CPP's
+		/// Math.Round makes an odd one even there, because it adds 0.5 first.
+		/// </summary>
+		internal static double Round(double d)
+		{
+			return Math.Abs(d) < 4503599627370496.0 ? Math.Round(d) : d;
+		}
+
+		// Convert.ToInt64 and ToUInt64, which use Math.Round. IL2CPP also misses the overflow at exactly 2^63 and 2^64.
+		internal static long ToInt64(double d)
+		{
+			if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0))
+				throw new OverflowException();
+
+			return (long)Round(d);
+		}
+
+		static ulong ToUInt64(double d)
+		{
+			d = Round(d);
+
+			if (!(d >= 0 && d < 18446744073709551616.0))
+				throw new OverflowException();
+
+			return checked((ulong)d);
 		}
 
 		/// <summary>

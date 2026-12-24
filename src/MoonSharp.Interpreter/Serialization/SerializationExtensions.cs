@@ -20,6 +20,10 @@ namespace MoonSharp.Interpreter.Serialization
 			if (table.OwnerScript != null)
 				throw new ScriptRuntimeException("Table is not a prime table.");
 
+			// A script can make a prime table that holds itself: ${ } is one.
+			if (tabs > Execution.VM.Processor.MAX_NATIVE_NESTING || !Execution.VM.Processor.HasStackLeft(tabs))
+				throw new ScriptRuntimeException("table nesting exceeds {0} levels", Execution.VM.Processor.MAX_NATIVE_NESTING);
+
 			string tabstr = new string('\t', tabs);
 			StringBuilder sb = new StringBuilder();
 

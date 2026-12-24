@@ -90,12 +90,8 @@ namespace MoonSharp.Interpreter.Tree
 
 		public double GetNumberValue()
 		{
-			if (this.Type == TokenType.Number)
+			if (this.Type == TokenType.Number || this.Type == TokenType.Number_Hex || this.Type == TokenType.Number_HexFloat)
 				return LexerUtils.ParseNumber(this);
-			else if (this.Type == TokenType.Number_Hex)
-				return LexerUtils.ParseHexInteger(this);
-			else if (this.Type == TokenType.Number_HexFloat)
-				return LexerUtils.ParseHexFloat(this);
 			else
 				throw new NotSupportedException("GetNumberValue is supported only on numeric tokens");
 		}

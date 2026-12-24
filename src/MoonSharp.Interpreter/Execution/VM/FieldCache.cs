@@ -18,6 +18,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal const int MaxDepth = 4;
 
 		const string IndexKey = "__index";
+		static readonly int s_IndexHash = Table.StringHash(IndexKey);
 
 		// A table that did not hold the key: the lookup went on to the table its metatable's __index names.
 		internal struct Level
@@ -78,33 +79,46 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// The value of a lookup of the key starting at <paramref name="t"/> when it takes the cached path to a
-		/// live value; false on a miss.
+		/// The value of a lookup of the key starting at <paramref name="t"/>, through tables only: raw reads and
+		/// __index tables. It follows the cached path; where the path does not fit, the lookup goes on from the
+		/// table it reached and caches what it finds. False, with <paramref name="value"/> unchanged, when it meets
+		/// something the cache does not cover: the caller then runs the general lookup.
 		/// </summary>
-		internal bool TryGet(Table t, out LuaValue value)
+		internal bool TryGet(Table t, ref LuaValue value)
+		{
+			// With nothing cached (depth -1) the entry is tried on t itself: the check is exact anyway.
+			if (m_Depth <= 0 && t.TryGetEntry(m_Entry, m_Key, ref value))
+				return true;
+
+			return Follow(t, ref value);
+		}
+
+		bool Follow(Table t, ref LuaValue value)
 		{
 			int depth = m_Depth;
+			int k = 0;
 
-			for (int k = 0; k < depth; k++)
+			for (; k < depth; k++)
 			{
 				ref Level l = ref m_Levels[k];
 
-				if (t.Shape == l.Shape)
-				{
-					// the same table, unchanged: only its dead entry for the key can have got a value
-					if (l.DeadEntry >= 0 && t.EntryValue(l.DeadEntry).Type != DataType.Nil)
-						goto miss;
-				}
-				else
-				{
-					int e = t.FindStringEntry(m_Key, m_Hash);
+				// The same table, unchanged, still has its dead entry for the key, or none.
+				int e = (t.Shape == l.Shape) ? l.DeadEntry : t.FindStringEntry(m_Key, m_Hash);
 
-					if (e >= 0 && t.EntryValue(e).Type != DataType.Nil)
-						goto miss;
+				if (e >= 0)
+				{
+					ref LuaValue v = ref t.EntryValue(e);
+
+					if (v.Type != DataType.Nil)
+					{
+						value = v;
+						SetHolder(k, e);
+						return true;
+					}
 				}
 
 				Table m = t.MetaTable;
-				LuaValue h;
+				LuaValue h = default(LuaValue);
 
 				if (m == null)
 					goto miss;
@@ -112,7 +126,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// The same metatable, unchanged, still has "__index" in that entry; another one is checked.
 				if (m.Shape == l.MetaShape)
 					h = m.EntryValue(l.IndexEntry);
-				else if (!m.TryGetEntry(l.IndexEntry, IndexKey, out h))
+				else if (!m.TryGetEntry(l.IndexEntry, IndexKey, ref h))
 					goto miss;
 
 				if (h.Type != DataType.Table)
@@ -121,13 +135,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 				t = (Table)h.Object;
 			}
 
-			// With nothing cached (depth -1) the entry is tried on t itself: the check is exact anyway.
-			if (t.TryGetEntry(m_Entry, m_Key, out value) && value.Type != DataType.Nil)
+			if (depth > 0 && t.TryGetEntry(m_Entry, m_Key, ref value))
 				return true;
 
 			miss:
-			value = default(LuaValue);
-			return false;
+			return Lookup(t, k, ref value);
+		}
+
+		/// <summary>
+		/// The part of <see cref="TrySet"/> without a hash lookup: the cached entry only.
+		/// </summary>
+		internal bool TrySetCached(Table t, ref LuaValue value)
+		{
+			return t.TrySetEntry(m_Entry, m_Key, ref value);
 		}
 
 		/// <summary>
@@ -162,34 +182,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal bool Disabled;
 
-		/// <summary>
-		/// Looks the key up from <paramref name="t"/> through tables only (raw reads, __index tables) and
-		/// caches the path. True with the value (nil when no table has it and the last has no __index); false
-		/// when the path reaches something the cache does not cover: the caller then runs the general lookup
-		/// from <paramref name="last"/>, the table whose __index it could not follow.
-		/// </summary>
-		internal bool Lookup(Table t, out Table last, out LuaValue value)
+		// The rest of a lookup that reached t after `depth` levels: hash lookups, and caches the path. True with
+		// the value (nil when no table has it and the last has no __index).
+		bool Lookup(Table t, int depth, ref LuaValue value)
 		{
-			for (int depth = 0; ; depth++)
+			for (; !Disabled; depth++)
 			{
 				int e = t.FindStringEntry(m_Key, m_Hash);
 
 				if (e >= 0)
 				{
-					value = t.EntryValue(e);
+					ref LuaValue v = ref t.EntryValue(e);
 
-					if (value.Type != DataType.Nil)
+					if (v.Type != DataType.Nil)
 					{
+						value = v;
 						SetHolder(depth, e);
-						last = t;
 						return true;
 					}
 				}
 
 				Table m = t.MetaTable;
-				int ie = (m != null) ? m.FindStringEntry(IndexKey) : -1;
+				int ie = (m != null) ? m.FindStringEntry(IndexKey, s_IndexHash) : -1;
 				LuaValue h = (ie >= 0) ? m.EntryValue(ie) : LuaValue.Nil;
-				last = t;
 
 				if (h.Type == DataType.Nil)
 				{
@@ -202,8 +217,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					m_Depth = -1;
 					Disabled = true;
-					value = default(LuaValue);
-					return false;
+					break;
 				}
 
 				if (m_Levels == null)
@@ -217,6 +231,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				t = (Table)h.Object;
 			}
+
+			return false;
 		}
 
 		void SetHolder(int depth, int entry)

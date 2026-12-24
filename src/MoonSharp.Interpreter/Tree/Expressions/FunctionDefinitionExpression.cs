@@ -14,6 +14,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		Statement m_Statement;
 		RuntimeScopeFrame m_StackFrame;
 		List<SymbolRef> m_Closure = new List<SymbolRef>();
+		// The index of each name in m_Closure, once there are more than 32: looking through the list took seconds for
+		// a function with 50,000 upvalues.
+		Dictionary<string, int> m_ClosureIndex;
 		bool m_HasVarArgs = false;
 		Instruction m_ClosureInstruction = null;
 
@@ -35,6 +38,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		private FunctionDefinitionExpression(ScriptLoadingContext lcontext, bool pushSelfParam, bool usesGlobalEnv, bool isLambda)
 			: base(lcontext)
 		{
+			if (lcontext.IsDynamicExpression)
+				throw new DynamicExpressionException("Dynamic Expressions cannot define new functions.");
+
 			if (m_UsesGlobalEnv = usesGlobalEnv)
 				CheckTokenType(lcontext, TokenType.Function);
 
@@ -63,6 +69,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			// A goto cannot leave the function, so its loops count from zero.
 			int loopStackValues = lcontext.LoopStackValues;
 			lcontext.LoopStackValues = 0;
+			int callCount = lcontext.CallCount;
 
 			if(isLambda)
 				m_Statement = CreateLambdaBody(lcontext);
@@ -70,11 +77,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				m_Statement = CreateBody(lcontext);
 
 			lcontext.LoopStackValues = loopStackValues;
+			lcontext.CallCount = callCount;
 
 			m_StackFrame = lcontext.Scope.PopFunction();
 
 			lcontext.Source.Refs.Add(m_Begin);
-			lcontext.Source.Refs.Add(m_End);
+
+			if (m_End != null) // |x| x has no end
+				lcontext.Source.Refs.Add(m_End);
 
 		}
 
@@ -163,20 +173,40 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				if (!names.Add(paramnames[i]))
 					paramnames[i] = paramnames[i] + "@" + i.ToString();
-
-				ret[i] = lcontext.Scope.DefineLocal(paramnames[i]);
 			}
+
+			// The first locals, in order: a call leaves the arguments where they are (Processor.StartFunction).
+			for (int i = 0; i < ret.Length; i++)
+				ret[i] = lcontext.Scope.DefineLocal(paramnames[i]);
 
 			return ret;
 		}
 
 		public SymbolRef CreateUpvalue(BuildTimeScope scope, SymbolRef symbol)
 		{
-			for (int i = 0; i < m_Closure.Count; i++)
+			int index;
+
+			if (m_ClosureIndex != null)
 			{
-				if (m_Closure[i].i_Name == symbol.i_Name)
+				if (m_ClosureIndex.TryGetValue(symbol.i_Name, out index))
+					return SymbolRef.Upvalue(symbol.i_Name, index);
+
+				m_ClosureIndex.Add(symbol.i_Name, m_Closure.Count);
+			}
+			else
+			{
+				for (index = 0; index < m_Closure.Count; index++)
 				{
-					return SymbolRef.Upvalue(symbol.i_Name, i);
+					if (m_Closure[index].i_Name == symbol.i_Name)
+						return SymbolRef.Upvalue(symbol.i_Name, index);
+				}
+
+				if (index == 32)
+				{
+					m_ClosureIndex = new Dictionary<string, int> { { symbol.i_Name, index } };
+
+					for (int i = 0; i < index; i++)
+						m_ClosureIndex.Add(m_Closure[i].i_Name, i);
 				}
 			}
 

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Standalone: not part of any solution. See README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net45</TargetFrameworks>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../MoonSharp.VsCodeDebugger/MoonSharp.VsCodeDebugger.csproj" />
+    <ProjectReference Include="../../../MoonSharp.RemoteDebugger/MoonSharp.RemoteDebugger.csproj" />
+  </ItemGroup>
+</Project>

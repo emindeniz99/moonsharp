@@ -63,6 +63,7 @@ namespace MoonSharp.RemoteDebugger
 			lock (m_Lock)
 			{
 				DebugServer d = new DebugServer(scriptName, S, m_RpcPortMax, m_Options.NetworkOptions, freeRunAfterAttach);
+				++m_RpcPortMax; // each script has a port of its own
 				S.AttachDebugger(d);
 				m_DebugServers.Add(d);
 			}
@@ -84,8 +85,14 @@ namespace MoonSharp.RemoteDebugger
 
         public void Dispose()
         {
-            m_HttpServer.Dispose();
-            m_DebugServers.ForEach(s => s.Dispose());
+            if (m_HttpServer != null)
+                m_HttpServer.Dispose();
+
+            lock (m_Lock)
+            {
+                m_DebugServers.ForEach(s => s.Dispose());
+                m_DebugServers.Clear();
+            }
         }
 
         public string HttpUrlStringLocalHost

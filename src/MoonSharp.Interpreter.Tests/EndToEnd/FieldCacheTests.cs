@@ -582,6 +582,86 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(s.DoString("return get()").IsNil());
 		}
 
+		[Test]
+		public void FieldCache_OneSiteOverObjectsThatFindTheKeyAtEveryDepth()
+		{
+			// Where the cached path does not fit an object, the lookup goes on from the table it reached
+			// (FieldCache.Lookup with the depth): one site reads every pair of objects in turn, before and
+			// after changes to the tables on the way, and must agree with a lookup that has no cache. A chain
+			// longer than the cache follows ends the caching, so it comes last.
+			DynValue r = Run(@"
+				local function class(parent, fields)
+					local c = fields or {}
+					c.__index = c
+					return setmetatable(c, parent)
+				end
+				local Base = class(nil, { k = 'base' })
+				local Mid = class(Base, { other = 1 })
+				local Late = class(Mid, { a = 1, b = 2, k = 'late' })
+				local Empty = class(nil, { other = 1 })
+				local list = {
+					{ k = 'plain' }, { a = 1, b = 2, k = 'third' }, {},
+					setmetatable({ k = 'own' }, Mid), setmetatable({}, Base), setmetatable({ z = 1 }, Mid),
+					setmetatable({}, Late), setmetatable({}, class(Late)), setmetatable({}, Empty),
+					setmetatable({}, { x = 1, __index = Mid }),
+				}
+				local dead = setmetatable({ k = 'dying' }, Late) dead.k = nil
+				list[#list + 1] = dead
+
+				local function find(t)
+					while t do
+						local v = rawget(t, 'k')
+						if v ~= nil then return v end
+						local mt = getmetatable(t)
+						t = mt and rawget(mt, '__index')
+					end
+				end
+				local function get(o) return o.k end
+				local checked, wrong = 0, {}
+				local function check()
+					for i, a in ipairs(list) do
+						for j, b in ipairs(list) do
+							for _, o in ipairs({ a, b, a }) do
+								checked = checked + 1
+								if get(o) ~= find(o) then wrong[#wrong + 1] = i .. '/' .. j .. ' ' .. tostring(get(o)) end
+							end
+						end
+					end
+				end
+
+				check()
+				Mid.k = 'mid' check()
+				Late.k = nil check()
+				rawset(dead, 'k', 'alive') check()
+				Mid.k = nil Base.k = 'base2' check()
+				Late.__index = Empty check()
+				Empty.k = 'empty' check()
+
+				local deep = setmetatable({}, class(class(class(class(class(Base))))))
+				list[#list + 1] = deep
+				check()
+				return checked, table.concat(wrong, ', ')");
+
+			AssertValues(r, 7 * 11 * 11 * 3 + 12 * 12 * 3, "");
+		}
+
+		[Test]
+		public void FieldCache_ChainPastTheLimitFailsOnTheFirstReadToo()
+		{
+			// Lua 5.2 follows 100 values. The first read of an instruction used to count from the table where
+			// the cache gave up, so it passed where the second one failed.
+			DynValue r = Run(@"
+				local function read(n)
+					local t = { k = 'end' }
+					for i = 1, n do t = setmetatable({}, { __index = t }) end
+					local get = load('local t = ... return t.k')
+					return tostring(pcall(get, t)) .. ' ' .. tostring(pcall(get, t))
+				end
+				return read(99), read(100)");
+
+			AssertValues(r, "true true", "false false");
+		}
+
 		// Methods of strings (s:sub()) are read from the table the string metatable's __index names, through
 		// the same cache. A script can change every table on that path.
 
@@ -687,6 +767,126 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual("elxxx5 <hello>xxx5 elxxx5", fromSource);
 				Assert.AreEqual(fromSource, s2.Call(s2.LoadStream(ms)).String);
 			}
+		}
+
+		[Test]
+		public void FieldCache_IndexInstructionsAgreeWithRawAccess()
+		{
+			// t[k], t.x and their stores read and replace a live value without the general path, and rawget and
+			// rawset always take it. Every key and value here must give what those give, or go to the
+			// metamethod when the key has no value.
+			string code = @"
+				local log
+				local mt = {
+					__index = function(t, k) return 'index ' .. tostring(k) end,
+					__newindex = function(t, k, v) log = tostring(k) .. '=' .. tostring(v) end }
+				local function new()
+					local t = { 10, 20, nil, 40, 50, x = 'x', y = false }
+					t[5] = nil
+					t[1.5] = 'float' t[-1] = 'minus' t[0] = 'zero' t[2^31] = 'big' t[2^32 + 1] = 'wraps to 1' t['1'] = 'string'
+					t[true] = 'bool'
+					return t
+				end
+				local keys = { 1, 2, 3, 4, 5, 6, 100, 0, -0.0, -1, -2, 1.5, 2.5, 1 + 2^-40, 2^31, -2^31, 2^32 + 1, 2^32 + 2, 2^53,
+					1/0, -1/0, '1', '2', 'x', 'y', 'z', true, false }
+				local values = { 7, 's', false, true, {}, print }
+
+				local function read(t, k, what)
+					local v, raw = t[k], rawget(t, k)
+					if raw == nil and getmetatable(t) then raw = 'index ' .. tostring(k) end
+					if v ~= raw or type(v) ~= type(raw) then error('read ' .. tostring(k) .. ' ' .. what) end
+				end
+				local function write(k, v, meta)
+					local t, u = new(), new()
+					if meta then setmetatable(t, mt) end
+					local had = rawget(t, k) ~= nil
+					log = nil
+					t[k] = v
+					if had or not meta then
+						rawset(u, k, v)
+						if log then error('__newindex for ' .. tostring(k)) end
+					elseif log ~= tostring(k) .. '=' .. tostring(v) then
+						error('no __newindex for ' .. tostring(k))
+					end
+					if #t ~= #u then error('length after ' .. tostring(k)) end
+					local a, b = next(t), next(u)
+					while a ~= nil or b ~= nil do
+						if a ~= b or rawget(t, a) ~= rawget(u, b) then error('order after ' .. tostring(k)) end
+						a, b = next(t, a), next(u, b)
+					end
+				end
+
+				local n = 0
+				for _, meta in ipairs { false, true } do
+					local t = new()
+					if meta then setmetatable(t, mt) end
+					for i = 1, #keys do
+						read(t, keys[i], tostring(meta))
+						for j = 1, #values + 1 do
+							write(keys[i], values[j], meta)
+							n = n + 1
+						end
+					end
+				end
+				if new()[0/0] ~= nil then error('nan') end
+				return n";
+
+			Assert.AreEqual(2 * 28 * 7, Run(code).Number);
+		}
+
+		[Test]
+		public void FieldCache_AStoreTakesOneValueOfACall()
+		{
+			// Only one value is stored in place: of several results the first or the one that belongs to the
+			// assignment's target, and none or nil removes the key.
+			DynValue r = Run(@"
+				local function none() end
+				local function two() return 'a', 'b' end
+				local out = {}
+				local i, j, k = 1, 2, 3
+				-- a stored list of values would count as several, and a stored 'no value' as none
+				local function counts(t)
+					out[#out + 1] = select('#', t[i]) .. select('#', t[j]) .. select('#', t[k])
+						.. select('#', t.x) .. select('#', t.y) .. select('#', t.z)
+				end
+				for round = 1, 2 do
+					local t = { 1, 2, 3, x = 1, y = 2, z = 3 }
+					t[i] = two()
+					t[j], t[k] = two()
+					t.x = two()
+					t.y, t.z = two()
+					out[#out + 1] = t[i] .. t[j] .. t[k] .. t.x .. t.y .. t.z
+					counts(t)
+					t[k] = none()
+					t.x = none()
+					t[j], t[i] = 'c'
+					t.y, t.z = 'd'
+					out[#out + 1] = tostring(t[i]) .. t[j] .. tostring(t[k]) .. tostring(t.x) .. t.y .. tostring(t.z)
+					counts(t)
+					local keys = 0
+					for _ in pairs(t) do keys = keys + 1 end
+					out[#out + 1] = keys
+				end
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("aabaab 111111 nilcnilnildnil 111111 2 aabaab 111111 nilcnilnildnil 111111 2", r.String);
+		}
+
+		[Test]
+		public void FieldCache_AStoreOverAValueChecksTheOwner()
+		{
+			// A table without an owner is shared between scripts, so it may not get a table of one of them.
+			Script s = new Script();
+			s.Globals["t"] = DynValue.NewPrimeTable();
+			s.DoString("k = 1 t.x = 1 t[k] = 1 function field(v) t.x = v end function element(v) t[k] = v end field(2) element(2)");
+
+			foreach (string f in new[] { "field", "element" })
+			{
+				ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString(f + "({})"));
+				Assert.AreEqual("Attempt to perform operations with a script private resource on a shared resource.", ex.Message);
+			}
+
+			AssertValues(s.DoString("return t.x, t[1]"), 2, 2);
 		}
 	}
 }

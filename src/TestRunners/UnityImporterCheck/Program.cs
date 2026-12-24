@@ -1,0 +1,141 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using MoonSharp.Interpreter;
+using MoonSharp.Interpreter.Loaders;
+using MoonSharp.Interpreter.Platforms;
+using MoonSharp.UnityImporter;
+using UnityEditor.AssetImporters;
+using UnityEditor.Build;
+using UnityEngine;
+using PackageInfo = UnityEditor.PackageManager.PackageInfo;
+
+namespace MoonSharp.UnityImporterCheck
+{
+	/// <summary>
+	/// Imports .lua files from disk and loads them as a game does, and asks for the link.xml files as a build
+	/// does. The exit code is the number of failed checks.
+	/// </summary>
+	static class Program
+	{
+		static int s_Failures;
+
+		static int Main()
+		{
+			string dir = Directory.CreateTempSubdirectory("moonsharp-importer-").FullName;
+			try
+			{
+				Claims();
+				Loader(dir);
+				Text(dir);
+				LinkXml(new InterpreterLinkXml(), "org.moonsharp.moonsharp", dir);
+				LinkXml(new DebuggerLinkXml(), "org.moonsharp.debugger.vscode", dir);
+			}
+			finally
+			{
+				Directory.Delete(dir, true);
+			}
+
+			Console.WriteLine(s_Failures == 0 ? "UnityImporterCheck: passed" : "UnityImporterCheck: " + s_Failures + " check(s) failed");
+			return s_Failures;
+		}
+
+		// Claiming "lua" twice, here and in another package, makes Unity reject both importers.
+		static void Claims()
+		{
+			var attribute = (ScriptedImporterAttribute)Attribute.GetCustomAttribute(typeof(LuaImporter), typeof(ScriptedImporterAttribute));
+			string claimed = string.Join(",", attribute.fileExtensions);
+			string offered = string.Join(",", attribute.overrideFileExtensions ?? new string[0]);
+#if MOONSHARP_NO_LUA_IMPORTER
+			Equal("extensions with MOONSHARP_NO_LUA_IMPORTER", "claims '', offered for 'lua'", $"claims '{claimed}', offered for '{offered}'");
+#else
+			Equal("extensions", "claims 'lua', offered for ''", $"claims '{claimed}', offered for '{offered}'");
+#endif
+		}
+
+		static void Text(string dir)
+		{
+			const string code = "#!/usr/bin/env lua\r\nlocal s = 'gün, 日本, 😀'\r\n\treturn s, #'a\\r\\n'\n\n";
+
+			foreach (bool mark in new[] { false, true })
+			{
+				string name = mark ? "UTF-8 with a byte order mark" : "UTF-8";
+				TextAsset asset = Import(dir, "text.lua", code, new UTF8Encoding(mark));
+				Equal(name, code, asset.text);
+				Equal(name + ", run", "gün, 日本, 😀", new Script().DoString(asset.text).Tuple[0].String);
+			}
+
+			Equal("empty file", "", Import(dir, "empty.lua", "", new UTF8Encoding(false)).text);
+		}
+
+		static void Loader(string dir)
+		{
+			var utf8 = new UTF8Encoding(false);
+			Resources.Assets.Add(Import(dir, "main.lua", "return require('game.util').name", utf8));
+			Resources.Assets.Add(Import(dir, "util.lua", "return { name = ... }", utf8));
+
+			// What the user gets without choosing a loader: MoonSharp finds Unity's types and reads Resources.
+			var loader = Script.DefaultOptions.ScriptLoader as UnityAssetsScriptLoader;
+#if UNITY_5_3_OR_NEWER
+			// The package calls Unity's API itself: stripping removes what only reflection uses.
+			Equal("compiled in Unity", true.ToString(), PlatformAutoDetector.IsUnityNative.ToString());
+#endif
+			Equal("default loader", "main,util", loader == null ? "not UnityAssetsScriptLoader" : string.Join(",", loader.GetLoadedScripts()));
+
+			foreach (string paths in new[] { "?", "?.lua", "scripts/?.lua" })
+				foreach (string file in new[] { "main", "main.lua" })
+					Equal($"DoFile(\"{file}\") that requires with the path {paths}", "game.util", RunFile(file, paths));
+
+			// A project that kept a .txt copy next to its .lua file has two assets with one name.
+			Resources.Assets.Insert(1, new TextAsset("return 'copy'") { name = "main" });
+			Equal("scripts after two with one name", "main,util", string.Join(",", new UnityAssetsScriptLoader().GetLoadedScripts().OrderBy(n => n)));
+		}
+
+		// Unity passes this path to its linker, which keeps the standard library because of it. Null is skipped.
+		static void LinkXml(IUnityLinkerProcessor processor, string package, string folder)
+		{
+			Equal("link.xml without the package " + package, null, processor.GenerateAdditionalLinkXmlFile(null, null));
+
+			PackageInfo.Installed.Add(package, folder);
+			Equal("link.xml of " + package, Path.Combine(folder, "Runtime", "link.xml"), processor.GenerateAdditionalLinkXmlFile(null, null));
+			PackageInfo.Installed.Clear();
+		}
+
+		static string RunFile(string file, string paths)
+		{
+			try
+			{
+				var script = new Script();
+				script.Options.ScriptLoader = new UnityAssetsScriptLoader { ModulePaths = ScriptLoaderBase.UnpackStringPaths(paths) };
+				return script.DoFile(file).String;
+			}
+			catch (Exception ex)
+			{
+				return ex.GetType().Name + ": " + ex.Message;
+			}
+		}
+
+		static TextAsset Import(string dir, string file, string text, Encoding encoding)
+		{
+			string path = Path.Combine(dir, file);
+			File.WriteAllText(path, text, encoding);
+
+			var ctx = new AssetImportContext(path);
+			new LuaImporter().OnImportAsset(ctx);
+			return (TextAsset)ctx.mainObject;
+		}
+
+		static void Equal(string check, string expected, string actual)
+		{
+			if (expected == actual)
+			{
+				Console.WriteLine("ok   " + check);
+				return;
+			}
+
+			s_Failures++;
+			Console.WriteLine($"FAIL {check}\n     expected: {expected}\n     actual:   {actual}");
+		}
+	}
+}

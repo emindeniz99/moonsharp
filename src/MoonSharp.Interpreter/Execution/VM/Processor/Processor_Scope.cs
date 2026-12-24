@@ -17,8 +17,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_OpenUpvalues != null)
 					CloseUpvalues(basePointer + from);
 
+				LuaValue[] items = m_ValueStack.Items;
+
 				for (int k = from; k <= to; k++)
-					m_ValueStack[basePointer + k] = LuaValue.Undeclared;
+					items[basePointer + k].SetUndeclared();
 			}
 		}
 
@@ -48,7 +50,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private DynValue GetGlobalSymbol(DynValue dynValue, string name)
 		{
 			if (dynValue.Type != DataType.Table)
-				throw new InvalidOperationException(string.Format("_ENV is not a table but a {0}", dynValue.Type));
+				throw ScriptRuntimeException.IndexType(dynValue); // local _ENV = 1 and dynamic.eval("x")
 
 			return dynValue.Table.Get(name);
 		}

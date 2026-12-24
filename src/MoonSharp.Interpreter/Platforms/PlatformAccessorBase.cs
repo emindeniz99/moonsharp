@@ -29,7 +29,7 @@ namespace MoonSharp.Interpreter.Platforms
 			{
 				if (PlatformAutoDetector.IsUnityNative)
 				{
-					suffix = "unity." + GetUnityPlatformName().ToLower() + "." + GetUnityRuntimeName();
+					suffix = "unity." + GetUnityPlatformName().ToLowerInvariant() + "." + GetUnityRuntimeName();
 				}
 				else
 				{

@@ -66,8 +66,13 @@
                         "properties": {
                             "path": {
                                 "type": "string",
-                                "description": "File or directory path.",
+                                "description": "The folder that relative names of scripts start from.",
                                 "default": ""
+                            },
+                            "stopOnEntry": {
+                                "type": "boolean",
+                                "description": "Stop at the first statement of a script that has not run yet.",
+                                "default": true
                             }
                         }
                     }

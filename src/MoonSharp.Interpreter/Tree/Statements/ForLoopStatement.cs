@@ -14,6 +14,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		SymbolRef m_VarName;
 		Expression m_Start, m_End, m_Step;
 		SourceRef m_RefFor, m_RefEnd;
+		bool m_EvaluateAsWritten; // a call in one of the three values could change or see what another one reads
 
 		public ForLoopStatement(ScriptLoadingContext lcontext, Token nameToken, Token forToken)
 			: base(lcontext)
@@ -23,6 +24,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			// lexer already at the '=' ! [due to dispatching vs for-each]
 			CheckTokenType(lcontext, TokenType.Op_Assignment);
 
+			int callsBefore = lcontext.CallCount;
 			m_Start = Expression.Expr(lcontext);
 			CheckTokenType(lcontext, TokenType.Comma);
 			m_End = Expression.Expr(lcontext);
@@ -36,6 +38,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				m_Step = new LiteralExpression(lcontext, DynValue.NewNumber(1));
 			}
+
+			int constants = (m_Start.IsConstant ? 1 : 0) + (m_End.IsConstant ? 1 : 0) + (m_Step.IsConstant ? 1 : 0);
+			m_EvaluateAsWritten = lcontext.CallCount != callsBefore && constants < 2;
 
 			lcontext.Scope.PushBlock();
 			m_VarName = lcontext.Scope.DefineLocal(nameToken.Text);
@@ -62,12 +67,26 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.LoopTracker.Loops.Push(L);
 
-			m_End.Compile(bc);
-			bc.Emit_ToNum(3);
-			m_Step.Compile(bc);
-			bc.Emit_ToNum(2);
-			m_Start.Compile(bc);
-			bc.Emit_ToNum(1);
+			// The loop keeps its limit, step and counter on the stack, in this order.
+			if (m_EvaluateAsWritten)
+			{
+				m_Start.Compile(bc);
+				m_End.Compile(bc);
+				m_Step.Compile(bc);
+				bc.Emit_Swap(0, 2);
+				bc.Emit_ToNum(1);
+				bc.Emit_Swap(0, 1);
+				bc.Emit_ToNum(3);
+				bc.Emit_Swap(0, 2);
+				bc.Emit_ToNum(2);
+				bc.Emit_Swap(0, 1);
+			}
+			else
+			{
+				CompileNumber(bc, m_End, 3);
+				CompileNumber(bc, m_Step, 2);
+				CompileNumber(bc, m_Start, 1);
+			}
 
 			// The block's slots are cleared once here; every iteration ends with ForLoop, which closes and
 			// clears them again (as Emit_Leave does), so the next iteration starts with a fresh local.
@@ -100,5 +119,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PopSourceRef();
 		}
 
+		static void CompileNumber(ByteCode bc, Expression e, int stage)
+		{
+			double number;
+			e.Compile(bc);
+
+			if (!LiteralExpression.IsNumber(e, out number))
+				bc.Emit_ToNum(stage);
+		}
 	}
 }

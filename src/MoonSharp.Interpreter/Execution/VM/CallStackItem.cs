@@ -21,7 +21,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// function's locals (BeginFn reserves one slot per local symbol), then its temporaries. BasePointer
 		// is the index of the first local, just past the last argument. -1 for a C# function, whose
 		// function and ArgCount arguments are the top of the value stack while it runs; once it has
-		// returned a tail call or a yield, and waits for its result (a pending frame), ArgCount is -1.
+		// returned a tail call or a yield, and waits for its result (a pending frame), ArgCount is -1 and
+		// BasePointer is -2 - n, where n is the height of the value stack its result goes to.
 		public int BasePointer;
 		public int ReturnAddress;
 		public int ArgCount;
@@ -34,6 +35,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// The running closure and its upvalues (the same array; kept here to save a load per access).
 		public Closure Function;
 		public Upvalue[] Upvalues;
+
+		/// <summary>
+		/// Resets every field, one by one: assigning default(CallStackItem) goes through a temporary on Mono.
+		/// </summary>
+		public void Clear()
+		{
+			Debug_EntryPoint = 0;
+			Debug_Symbols = null;
+			CallingSourceRef = null;
+			ClrFunction = null;
+			Handlers = null;
+			BasePointer = 0;
+			ReturnAddress = 0;
+			ArgCount = 0;
+			Flags = CallStackItemFlags.None;
+			CCalls = 0;
+			Function = null;
+			Upvalues = null;
+		}
 
 		public CallbackFunction Continuation { get { return Handlers != null ? Handlers.Continuation : null; } }
 		public CallbackFunction ErrorHandler { get { return Handlers != null ? Handlers.ErrorHandler : null; } }

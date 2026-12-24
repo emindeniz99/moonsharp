@@ -1689,10 +1689,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 						{
 							ref LuaValue v = ref items[bp + ins.B];
 
-							if (v.Type != DataType.Table || ((Table)v.Object).MetaTable != null)
+							if (v.Type == DataType.Table && ((Table)v.Object).MetaTable == null)
+								items[bp + ins.A].SetInteger(((Table)v.Object).Length);
+							else if (v.Type == DataType.String)
+								items[bp + ins.A].SetInteger(((string)v.Object).Length);
+							else
 								goto case ROp.Len;
-
-							items[bp + ins.A].SetInteger(((Table)v.Object).Length);
 						}
 						continue;
 					case ROp.GetTableI:
@@ -1849,6 +1851,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (v.Type == DataType.Table && ((Table)v.Object).MetaTable == null)
 							{
 								items[bp + ins.A].SetNumber(((Table)v.Object).Length);
+								continue;
+							}
+
+							if (v.Type == DataType.String && ins.Op == ROp.Len)
+							{
+								items[bp + ins.A].SetNumber(((string)v.Object).Length);
 								continue;
 							}
 

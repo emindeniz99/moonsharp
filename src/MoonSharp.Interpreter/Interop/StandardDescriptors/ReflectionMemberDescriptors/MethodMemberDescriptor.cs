@@ -365,6 +365,7 @@ namespace MoonSharp.Interpreter.Interop
 			foreach (var p in Parameters)
 			{
 				DynValue pt = DynValue.NewPrimeTable();
+				pt.Table.Set("in", DynValue.NewBoolean(IsInParameter(this.MethodInfo.GetParameters()[i])));
 				pars.Table.Set(++i, pt);
 				p.PrepareForWiring(pt.Table);
 			}
@@ -380,6 +381,11 @@ namespace MoonSharp.Interpreter.Interop
 		internal static bool CanBeObject(Type type)
 		{
 			return !type.IsByRef && !(Framework.Do.IsValueType(type) && !type.IsPrimitive && IsByRefLike(type));
+		}
+
+		private static bool IsInParameter(ParameterInfo p)
+		{
+			return p.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute");
 		}
 
 		private static bool IsByRefLike(Type type)

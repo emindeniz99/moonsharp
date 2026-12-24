@@ -122,7 +122,9 @@ namespace MoonSharp.Hardwire.Generators
 					string varName = GenerateRefParamVariable(refparCount++);
 					var vd = new CodeVariableDeclarationStatement(P.ParamType, varName, paramExp);
 					m.Statements.Add(vd);
-					paramExp = new CodeDirectionExpression(FieldDirection.Ref, new CodeVariableReferenceExpression(varName));
+					paramExp = new CodeVariableReferenceExpression(varName);
+					if (!P.IsIn)
+						paramExp = new CodeDirectionExpression(FieldDirection.Ref, paramExp);
 				}
 
 				paramExps.Add(paramExp);

@@ -346,6 +346,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   with `System.Math` registered, `Math.Abs(1e300)` failed and `Math.Max(0.1 + 0.2, 0)` lost digits.
 - Hardwired code runs an override of `F(int)`, not a method `F(long)` of the same class, when a
   script calls the first.
+- Hardwired code compiles for types with `in` parameters, operators included.
 - "cannot access field ... of userdata" names a key that is not a string, such as `o[1]`.
 - The source generator accepts operators with `in` parameters; the code it wrote for them did not
   compile.

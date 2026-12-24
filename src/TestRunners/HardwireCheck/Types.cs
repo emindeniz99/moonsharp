@@ -37,6 +37,16 @@ namespace MoonSharp.HardwireCheck
 		public string Size(long x) { return "long " + x; }
 	}
 
+	public readonly struct Point
+	{
+		public readonly int X;
+		public Point(int x) { X = x; }
+		public int Plus(in Point other) { return X + other.X; }
+		public int PlusAll(in Point other, ref int more) { return X + other.X + more++; }
+		public static Point operator +(in Point a, in Point b) { return new Point(a.X + b.X); }
+		public static Point operator -(in Point a) { return new Point(-a.X); }
+	}
+
 	public struct Money
 	{
 		public int Cents;

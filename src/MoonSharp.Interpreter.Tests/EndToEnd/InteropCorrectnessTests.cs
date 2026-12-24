@@ -110,6 +110,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void Interop_Wiring_TellsInFromRef()
+		{
+			var table = new Table(null);
+			new StandardUserDataDescriptor(typeof(InteropModesTests.InOperands), InteropAccessMode.Reflection).PrepareForWiring(table);
+			Table parameter = table.Get("members").Table.Get("Plus").Table.Get("overloads").Table.Get(1).Table.Get("params").Table.Get(1).Table;
+
+			Assert.IsTrue(parameter.Get("ref").Boolean);
+			Assert.IsTrue(parameter.Get("in").Boolean);
+		}
+
+		[Test]
 		public void Interop_Hash_DistinctUserDataHashApart()
 		{
 			try

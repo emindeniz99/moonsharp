@@ -2,13 +2,17 @@
 
 The measurements in [register-vm-spike.md](../../../../docs/research/register-vm-spike.md). The spike
 lives on the branch `spike/register-vm` (`6e8c79b` prototype and tests, `2a1e221` coverage counters), on
-`next` `48fca10`.
+`next` `48fca10`. The second prototype, all of Lua, is on `spike/register-vm-2`:
+[2026-12-24-register-vm-2.md](../../../../docs/research/2026-12-24-register-vm-2.md). It uses `il2cpp.sh`, `load/`, `t1 coverage`
+and [VmLoops](../VmLoops/README.md).
 
 | Folder | Measures | Section of the note |
 |---|---|---|
 | `bench/` | Every build in one process, each MoonSharp build in its own `AssemblyLoadContext`, plus Lua-CSharp; 7 workloads; rounds with a rotating engine order | "Measurements" |
 | `b1/` | One engine per process, built per engine for NativeAOT (`net8.0`) or Mono (`net48`); `run.sh` interleaves the processes, `agg.py` aggregates; `result.txt` is the aggregate the note quotes | "NativeAOT and Unity Mono" |
 | `t1/` | Instructions per iteration (the `InterruptHandler` count), bytes per execution (`alloc`), register code of a function (`dump`), and compile coverage (`coverage <files>`) | instruction counts, "Coverage of real code" |
+| `il2cpp.sh`, `Il2Cpp.cs` | The stack VM and the register VM as IL2CPP code through Unity's own tools, without the engine: times, noise and sizes in one report. The script says how to call it | second note, "Before the decision: IL2CPP" |
+| `load/` | Time of `load` and the memory a chunk keeps, with and without register code | second note, "What it costs today" |
 
 `numeric-loop` and `nbody` come from Lua-CSharp's benchmark; the projects compile them from
 `src/DevTools/Benchmarks/LuaCSharpScripts.cs`, which carries the MIT notice. The projects are standalone:

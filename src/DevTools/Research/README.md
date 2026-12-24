@@ -9,14 +9,14 @@ has a README with what it measures, the note that cites it, its inputs and the e
 | [LuaCSharp](LuaCSharp/README.md) | MoonSharp against Lua-CSharp on the fork's workloads, Lua-CSharp versions against each other, Lua-CSharp's own BenchmarkDotNet suites | lua-csharp-measured.md, lua-csharp-own-bench.md, wattlescript-measured.md, PLAN.md |
 | [CompileBisect](CompileBisect/README.md) | `Script.LoadString` time and GCs per build; the bisect to `a700bca` | lua-csharp-own-bench.md |
 | [OtherEngines](OtherEngines/README.md) | MoonSharp fork and upstream builds against WattleScript and its history | wattlescript-measured.md, other-managed.md |
-| [RegisterVm](RegisterVm/README.md) | The register VM spike on .NET, NativeAOT and Unity's Mono; instruction counts and coverage | register-vm-spike.md |
+| [RegisterVm](RegisterVm/README.md) | The register VM spike on .NET, NativeAOT and Unity's Mono; instruction counts and coverage; both VMs as IL2CPP code without the engine, and the cost of `load` | register-vm-spike.md, 2026-12-24-register-vm-2.md |
 | [UnityLocal](UnityLocal/README.md) | The Unity test bed compiled with Unity's own compiler; workloads on Unity's Mono | register-vm-spike.md |
 | [Profile](Profile/README.md) | CPU samples and allocation sites per workload; the prototype A/B | moonsharp-profile.md, PLAN.md |
 | [TableOrder](TableOrder/README.md) | Table iteration order: probes, fuzzers, variant builds and A/B runs | table-order.md, PLAN.md |
 | [Lua52](Lua52/README.md) | Lua 5.2 conformance: the runner, the library fuzzer, format and `bit32` diffs | lua52-conformance.md |
 | [UnityEnhancedPoc](UnityEnhancedPoc/README.md) | Experiment A of the moonsharp-unityenhanced review and its probes | unityenhanced.md |
 | [Browser](Browser/README.md) | Lua speed per browser build and cross-build loading | docs/hosting.md |
-| [VmLoops](VmLoops/README.md) | 82 small loops of common operations against Lua 5.2 and between two builds, in time and in instructions, on .NET 8 and Mono | 2026-12-23-values-in-place.md |
+| [VmLoops](VmLoops/README.md) | 91 small loops of common operations against Lua 5.2 and between two builds, in time and in instructions, on .NET 8, Mono and NativeAOT | 2026-12-23-values-in-place.md, 2026-12-24-vm-instructions.md, 2026-12-24-register-vm-2.md |
 | [Hostile](Hostile/README.md) | Scripts that try to end, hang or break the host: written cases, random library calls, changed sources and dumps, on any stack size | 2026-12-23-hostile-scripts.md |
 | [ChunkGrowth](ChunkGrowth/README.md) | The memory a `Script` keeps for each chunk it compiled, by part | 2026-12-23-chunk-memory.md |
 | [Debugger](Debugger/README.md) | The debug servers from another process: scenarios, random requests, and every test and program with a debugger attached | 2026-12-24-debuggers.md |

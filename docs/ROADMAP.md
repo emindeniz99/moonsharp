@@ -171,7 +171,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 |---|---|
 | Measured comparison with Lua-CSharp on the same workloads | report pending |
 | Comparison of other engines (Lua-CSharp, Luau, Jint, xLua, xlua-ng, WattleScript, UniLua and others) and a profile of MoonSharp | to be published under `docs/research/` |
-| The register VM prototype measured in a Unity IL2CPP player, for speed and size (decision 2026-10-29) | branches `ci/unity-il2cpp-bench` (benchmark mode of the test bed, `unity.yml` inputs `bench` and `bench_baseline`) and `spike/register-vm-unity` (the prototype with those merged in); waits for the Unity secrets, see "Needs the owner" and [register-vm-spike.md](research/register-vm-spike.md#how-to-measure-on-il2cpp) |
+| The register VM prototype measured in a Unity IL2CPP player, for speed and size (decision 2026-10-29) | branches `ci/unity-il2cpp-bench` (benchmark mode of the test bed, `unity.yml` inputs `bench` and `bench_baseline`) and `spike/register-vm-unity` (the prototype with those merged in); waits for the Unity secrets, see "Needs the owner" and [register-vm-spike.md](research/register-vm-spike.md#how-to-measure-on-il2cpp). A second prototype covers all of Lua (branch `spike/register-vm-2`): the game programs take 0.63 of the time on Mono and 0.70 as NativeAOT code, for 61 KB of DLL. `src/DevTools/Research/RegisterVm/il2cpp.sh` compares it with the stack VM as IL2CPP code without an engine or a licence: [2026-12-24-register-vm-2.md](research/2026-12-24-register-vm-2.md) |
 
 ## Next: the VM, in order
 

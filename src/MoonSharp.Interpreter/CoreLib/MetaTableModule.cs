@@ -115,7 +115,8 @@ namespace MoonSharp.Interpreter.CoreLib
 				throw ScriptRuntimeException.TableIndexIsNaN().WithoutLuaPosition();
 
 			executionContext.KeyWork(index);
-			table.Table.Set(index, args[2]);
+			Execution.VM.LuaValue key = index.ToLuaValue();
+			table.Table.SetValue(ref key, args[2].ToLuaValue());
 
 			return table;
 		}

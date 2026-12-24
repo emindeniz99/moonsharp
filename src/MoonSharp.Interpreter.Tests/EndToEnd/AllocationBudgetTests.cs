@@ -28,8 +28,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static readonly Func<long> s_AllocatedBytes = FindAllocatedBytesCounter();
 
-		static Func<long> FindAllocatedBytesCounter()
+		/// <summary>null where the runtime does not count.</summary>
+		internal static Func<long> FindAllocatedBytesCounter()
 		{
+#if ENABLE_IL2CPP
+			// It is there, but libil2cpp has no code for it: a call runs into whatever function comes next.
+			return null;
+#else
 			// Not in the netstandard2.0 surface, so bind it at run time.
 			MethodInfo mi = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
 
@@ -37,6 +42,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return null;
 
 			return (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), mi);
+#endif
 		}
 
 		internal static long AllocatedBytes()
@@ -111,6 +117,62 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			public int Value { get; set; } = 1;
 			public int Add(int a, int b) { return a + b; }
+		}
+
+		// ---------------------------------------------------------------------------------------------
+		// A generic for keeps its iterator, its state and its control variable in three places on the value stack,
+		// as Lua does: a loop over pairs or ipairs made a tuple and an array, 240 to 290 bytes, however it ended.
+
+		static readonly string[,] GenericForLoops =
+		{
+			{ "pairs", "for k, v in pairs(map) do s = s + v end" },
+			{ "ipairs", "for j, v in ipairs(list) do s = s + v end" },
+			{ "next", "for k, v in next, map do s = s + v end" },
+			{ "one variable", "for k in pairs(map) do s = s + 1 end" },
+			{ "three variables", "for k, v, w in pairs(map) do s = s + v end" },
+			{ "break", "for k, v in pairs(map) do s = s + v break end" },
+			{ "break in ipairs", "for j, v in ipairs(list) do if j == 2 then break end end" },
+			{ "goto", "for k, v in pairs(map) do goto out end ::out::" },
+			{ "return", "s = s + first(map)" },
+			{ "nested", "for j, v in ipairs(list) do for k, w in pairs(map) do s = s + w end end" },
+			{ "empty", "for k, v in pairs(none) do s = s + v end" },
+			{ "a Lua iterator", "for j in count, 3, 0 do s = s + j end" },
+			{ "Luau: a table", "for k, v in map do s = s + v end" },
+			{ "Luau: a list and break", "for j, v in list do if j == 2 then break end end" },
+		};
+
+		[Test]
+		public void AllocationBudget_AGenericForMakesNoGarbage()
+		{
+			SkipUnlessMeasurable();
+
+			var over = new System.Collections.Generic.List<string>();
+
+			for (int c = 0; c < GenericForLoops.GetLength(0); c++)
+			{
+				Script script = new Script();
+
+				if (GenericForLoops[c, 0].StartsWith("Luau"))
+					script.Options.LuauFeatures = LuauFeatures.GeneralizedIteration;
+
+				Action<long> loop = LuaLoop(script, @"
+					local map, list, none = { a = 1, b = 2, c = 3 }, { 1, 2, 3 }, {}
+					local function first(t) for k, v in pairs(t) do return v end end
+					local function count(to, j) if j < to then return j + 1 end end
+					return function(n)
+						local s = 0
+						for i = 1, n do " + GenericForLoops[c, 1] + @" end
+						return s
+					end");
+
+				// the lowest of three, as AssertBudget takes it
+				double bytes = Math.Min(BytesPerIteration(loop, N), Math.Min(BytesPerIteration(loop, N), BytesPerIteration(loop, N)));
+
+				if (bytes > OneOffAllocations)
+					over.Add(GenericForLoops[c, 0] + " " + bytes.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+			}
+
+			Assert.AreEqual(0, over.Count, "bytes per loop: " + string.Join(", ", over.ToArray()));
 		}
 
 		// ---------------------------------------------------------------------------------------------

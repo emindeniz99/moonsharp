@@ -30,7 +30,7 @@ namespace MoonSharp.Soak
 		{
 			Entry("objects", () => new Objects()), Entry("coroutines", () => new Coroutines()), Entry("events", () => new Events()),
 			Entry("errors", () => new Errors()), Entry("values", () => new Values()), Entry("scripts", () => new Scripts()),
-			Entry("reload", () => new Reload()),
+			Entry("reload", () => new Reload()), Entry("heap", () => new Heap()),
 		};
 
 		static KeyValuePair<string, Func<Part>> Entry(string name, Func<Part> make)
@@ -53,10 +53,10 @@ namespace MoonSharp.Soak
 				return 2;
 			}
 
-			// reload grows by design (docs/ROADMAP.md): only when it is asked for.
-			var parts = s_Parts.Where(p => names.Length == 0 ? p.Key != "reload" : names.Contains(p.Key)).Select(p => p.Value()).ToArray();
+			// reload grows by design (docs/ROADMAP.md), and heap is only company for the others: when they are asked for.
+			var parts = s_Parts.Where(p => names.Length == 0 ? p.Key != "reload" && p.Key != "heap" : names.Contains(p.Key)).Select(p => p.Value()).ToArray();
 			Console.WriteLine("{0}, {1:N0} frames of {2}", Type.GetType("Mono.Runtime") != null ? "Mono" : ".NET " + Environment.Version, frames,
-				names.Length == 0 ? "every part but reload" : string.Join(", ", names));
+				names.Length == 0 ? "every part but reload and heap" : string.Join(", ", names));
 			Console.WriteLine("| Frame | Managed bytes | Script bytes | Process MB | us per frame |");
 			Console.WriteLine("|---:|---:|---:|---:|---:|");
 

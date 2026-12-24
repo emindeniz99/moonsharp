@@ -374,6 +374,14 @@ cmake --build src/Hosting/native/build
 cd src/Hosting/java && mvn test -Dmoonsharp.inprocess.required=true
 ```
 
+**ARM64 Linux needs .NET 10 for the NativeAOT library.** In .NET 8 and 9 a method there can lose a `double` when something it
+calls catches an exception ([why](research/2026-12-24-nativeaot-arm64-doubles.md)). With `-r linux-arm64` the project takes
+.NET 10 by itself, and the library is in `bin/Release/net10.0`.
+
+**Do not use the NativeAOT library on ARM64 macOS.** There a method can lose a `double` after a caught error with every .NET that we
+ran, 8.0.32 and 10.0.13, and the fix waits in [dotnet/runtime 135616](https://github.com/dotnet/runtime/issues/135616). Use the
+CoreCLR component, which is compiled by the JIT and not affected. Publishing the library for `osx-arm64` gives a warning.
+
 Without `-Dmoonsharp.inprocess.required=true`, the in-process tests are skipped
 when the native files are missing, so `mvn test` still works with only the
 worker built.
@@ -765,8 +773,8 @@ a script that catches the error and tries again.
 
 **What counts.** Tables, strings, functions, coroutines and their stacks,
 userdata (56 bytes each, not the C# object behind it) and compiled code with its
-text, by their size on 64-bit .NET. The text of a chunk that does not compile is
-not kept. The lines of a source (`SourceCode.Lines`) count from the first time a
+text, by their size on 64-bit .NET. A chunk counts its string
+constants and names too, and one that does not compile leaves nothing behind. The lines of a source (`SourceCode.Lines`) count from the first time a
 debugger or the host reads them. These sizes are constants, so a script counts
 almost the same on every runtime. Compiled code counts 36 bytes per instruction
 and what the instructions refer to: about 350 bytes for `a = 1`, 3 KB for an

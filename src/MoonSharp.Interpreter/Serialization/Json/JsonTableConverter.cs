@@ -59,9 +59,9 @@ namespace MoonSharp.Interpreter.Serialization.Json
 						if (!first)
 							sb.Append(',');
 
-						sb.Append(EscapeString(key));
+						AppendString(sb, key, table.OwnerScript);
 						sb.Append(':');
-						ValueToJson(sb, pair.Value, depth);
+						ValueToJson(sb, pair.Value, depth, table.OwnerScript);
 
 						first = false;
 					}
@@ -80,7 +80,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 						if (!first)
 							sb.Append(',');
 
-						ValueToJson(sb, value, depth);
+						ValueToJson(sb, value, depth, table.OwnerScript);
 
 						first = false;
 					}
@@ -141,13 +141,13 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		{
 			DynValue v = ObjectValueConverter.SerializeObjectToDynValue(null, obj, JsonNull.Create(), JsonEmptyArray.Create());
 			StringBuilder sb = new StringBuilder();
-			ValueToJson(sb, v, 0);
+			ValueToJson(sb, v, 0, null);
 			return sb.ToString();
 		}
 
 
 
-		private static void ValueToJson(StringBuilder sb, DynValue value, int depth)
+		private static void ValueToJson(StringBuilder sb, DynValue value, int depth, Script script)
 		{
 			switch (value.Type)
 			{
@@ -161,7 +161,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 						sb.Append(NumberFormatting.ToShortestString(value.Number).Replace('E', 'e'));
 					break;
 				case DataType.String:
-					CoreLib.StringLib.LongText.Append(sb, EscapeString(value.String ?? ""));
+					AppendString(sb, value.String ?? "", script);
 					break;
 				case DataType.Table:
 					TableToJson(sb, value.Table, depth + 1);
@@ -180,25 +180,51 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			}
 		}
 
-		private static string EscapeString(string s)
+		/// <summary>
+		/// Appends <paramref name="s"/> in quotes. The text can become six times as long, so a long one asks the limits
+		/// of the <paramref name="script"/>, when there is one, on its way.
+		/// </summary>
+		private static void AppendString(StringBuilder sb, string s, Script script)
 		{
-			s = s.Replace(@"\", @"\\");
-			s = s.Replace(@"/", @"\/");
-			s = s.Replace("\"", "\\\"");
-			s = s.Replace("\f", @"\f");
-			s = s.Replace("\b", @"\b");
-			s = s.Replace("\n", @"\n");
-			s = s.Replace("\r", @"\r");
-			s = s.Replace("\t", @"\t");
+			const int Piece = 1 << 14;
+			int copied = 0;
+			sb.Append('"');
 
-			// JSON has no short form for the other control characters, and does not allow them as they are.
 			for (int i = 0; i < s.Length; i++)
 			{
-				if (s[i] < ' ')
-					s = s.Replace(s[i].ToString(), "\\u" + ((int)s[i]).ToString("x4"));
+				string escaped = Escaped(s[i]);
+
+				if (escaped != null)
+				{
+					sb.Append(s, copied, i - copied).Append(escaped);
+					copied = i + 1;
+				}
+
+				if ((i & (Piece - 1)) == Piece - 1 && script != null)
+				{
+					script.MainProcessor.WorkInCall(Piece / 8);
+					script.CheckBuffer(sb.Length + i + 1 - copied);
+				}
 			}
 
-			return "\"" + s + "\"";
+			sb.Append(s, copied, s.Length - copied).Append('"');
+		}
+
+		private static string Escaped(char c)
+		{
+			switch (c)
+			{
+				case '\\': return @"\\";
+				case '/': return @"\/";
+				case '"': return "\\\"";
+				case '\f': return @"\f";
+				case '\b': return @"\b";
+				case '\n': return @"\n";
+				case '\r': return @"\r";
+				case '\t': return @"\t";
+				// JSON has no short form for the other control characters, and does not allow them as they are.
+				default: return c < ' ' ? "\\u" + ((int)c).ToString("x4") : null;
+			}
 		}
 
 		private static bool IsValueJsonCompatible(DynValue value)
@@ -309,14 +335,6 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			return emptyArray && t.Length == 0 ? JsonEmptyArray.Create() : array;
 		}
 
-		private static string NewString(Lexer L, Script script)
-		{
-			if (script != null)
-				script.ChargeString(L.Current.Text);
-
-			return L.Current.Text;
-		}
-
 		private static DynValue ParseJsonObject(Lexer L, Script script, bool emptyArray, JsonBigIntegerMode bigIntegers, int depth)
 		{
 			CheckDepth(L, depth);
@@ -327,7 +345,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			while (L.Current.Type != TokenType.Brk_Close_Curly)
 			{
 				AssertToken(L, TokenType.String);
-				string key = NewString(L, script);
+				string key = L.Current.Text;
 				L.Next();
 				AssertToken(L, TokenType.Colon);
 				L.Next();
@@ -354,7 +372,7 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			}
 			else if (L.Current.Type == TokenType.String)
 			{
-				return DynValue.NewString(NewString(L, script));
+				return DynValue.NewString(L.Current.Text);
 			}
 			else if (L.Current.Type == TokenType.Number || L.Current.Type == TokenType.Op_MinusOrSub)
 			{

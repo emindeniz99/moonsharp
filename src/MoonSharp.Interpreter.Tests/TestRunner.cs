@@ -352,36 +352,42 @@ namespace MoonSharp.Interpreter.Tests
 				if (everyVersion)
 					during = "as Lua 5.2: ";
 
-				object o = Activator.CreateInstance(t);
-				object returned = mi.Invoke(o, testCase == null ? new object[0] : CaseArguments(mi, testCase));
-
-				if (everyVersion)
+#if NETSTANDARD2_0 && !(EMBEDTEST || UNITY_5_3_OR_NEWER || UNITY_EDITOR || UNITY_STANDALONE)
+				// Without a context of its own a test's message also has every failure of the tests before it (since NUnit 3.6).
+				using (new NUnit.Framework.Internal.TestExecutionContext.IsolatedContext())
+#endif
 				{
-					during = "as Lua 5.5: ";
-					Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55;
-					returned = mi.Invoke(Activator.CreateInstance(t), testCase == null ? new object[0] : CaseArguments(mi, testCase));
-				}
+					object o = Activator.CreateInstance(t);
+					object returned = mi.Invoke(o, testCase == null ? new object[0] : CaseArguments(mi, testCase));
 
-				if (testCase != null && testCase.HasExpectedResult)
-					Assert.AreEqual(testCase.ExpectedResult, returned);
-
-				if (expectedEx != null)
-				{
-					return new TestResult()
+					if (everyVersion)
 					{
-						TestName = name,
-						Message = string.Format("Exception {0} expected", expectedEx.ExpectedException),
-						Type = TestResultType.Fail
-					};
-				}
-				else
-				{
-					return new TestResult()
+						during = "as Lua 5.5: ";
+						Script.DefaultOptions.LanguageVersion = LuaVersion.Lua55;
+						returned = mi.Invoke(Activator.CreateInstance(t), testCase == null ? new object[0] : CaseArguments(mi, testCase));
+					}
+
+					if (testCase != null && testCase.HasExpectedResult)
+						Assert.AreEqual(testCase.ExpectedResult, returned);
+
+					if (expectedEx != null)
 					{
-						TestName = name,
-						Message = "ok",
-						Type = TestResultType.Ok
-					};
+						return new TestResult()
+						{
+							TestName = name,
+							Message = string.Format("Exception {0} expected", expectedEx.ExpectedException),
+							Type = TestResultType.Fail
+						};
+					}
+					else
+					{
+						return new TestResult()
+						{
+							TestName = name,
+							Message = "ok",
+							Type = TestResultType.Ok
+						};
+					}
 				}
 			}
 			catch (TargetInvocationException tiex)
@@ -399,7 +405,8 @@ namespace MoonSharp.Interpreter.Tests
 				Script.DefaultOptions.LanguageVersion = libraryDefault;
 			}
 
-			if (ex is SkipThisTestException)
+			// By name: the builds without NUnit have no IgnoreException, and their Assert.Ignore throws the other one.
+			if (ex is SkipThisTestException || ex.GetType().Name == "IgnoreException")
 			{
 				return new TestResult()
 				{

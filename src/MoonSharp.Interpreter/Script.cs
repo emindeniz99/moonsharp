@@ -10,8 +10,10 @@ using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Diagnostics;
 using MoonSharp.Interpreter.Execution.VM;
+using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.Interop.Converters;
 using MoonSharp.Interpreter.IO;
+using MoonSharp.Interpreter.Loaders;
 using MoonSharp.Interpreter.Platforms;
 using MoonSharp.Interpreter.Tree.Expressions;
 using MoonSharp.Interpreter.Tree.Fast_Interface;
@@ -188,6 +190,9 @@ namespace MoonSharp.Interpreter
 			foreach (Table metatable in m_TypeMetatables)
 				meter.Add(metatable);
 
+			foreach (string s in m_ByteCode.LongStrings)
+				meter.Add(s);
+
 			if (Unfinished != null)
 				foreach (Table table in Unfinished)
 					meter.Add(table);
@@ -222,6 +227,18 @@ namespace MoonSharp.Interpreter
 				CheckMemory(bytes, s);
 
 			MemoryLeft -= bytes;
+		}
+
+		/// <summary>
+		/// <see cref="Charge"/> for a value that C# code gives to the script: a string, a function or a userdata. A table
+		/// has counted itself.
+		/// </summary>
+		internal void ChargeValue(ref LuaValue value)
+		{
+			if (value.Type == DataType.String && value.Object != null)
+				ChargeString((string)value.Object);
+			else if (value.Type == DataType.ClrFunction || value.Type == DataType.UserData)
+				Charge(MemoryMeter.ObjectBytes(value.Type, value.Object));
 		}
 
 		/// <summary>
@@ -316,7 +333,7 @@ namespace MoonSharp.Interpreter
 				m_MainProcessor.CheckLoadingThread();
 
 			// The text, and the name with the two instructions that hold it. The lines are counted when they are made.
-			long bytes = MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
+			long bytes = MemoryMeter.ChunkBytes + MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
 			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
 			ChargeSource(source, bytes);
 			m_Sources.Add(source);
@@ -383,6 +400,19 @@ namespace MoonSharp.Interpreter
 			m_CodeBytes = bytes;
 			m_CountedCode += added;
 			m_MainProcessor.CountLoadWork(added);
+		}
+
+		/// <summary>
+		/// Counts the names that a load added, from number <paramref name="first"/> on.
+		/// </summary>
+		internal void CountNames(SourceCode source, int first)
+		{
+			long bytes = 0;
+
+			for (int i = first; i < CompiledNames.Count; i++)
+				bytes += MemoryMeter.NameBytes + m_ByteCode.CountString(CompiledNames[i]);
+
+			ChargeSource(source, bytes);
 		}
 
 		/// <summary>
@@ -479,6 +509,10 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public void CheckString(string code, string codeFriendlyName = null)
 		{
+			if (CompiledNames == null)
+				CompiledNames = new Tree.NameTable();
+
+			int names = CompiledNames.Count;
 			m_CheckOnly = true;
 
 			try
@@ -488,6 +522,7 @@ namespace MoonSharp.Interpreter
 			finally
 			{
 				m_CheckOnly = false;
+				CompiledNames.RemoveFrom(names);
 			}
 		}
 
@@ -1401,13 +1436,75 @@ namespace MoonSharp.Interpreter
 
 
 		/// <summary>
-		/// Warms up the parser/lexer structures so that MoonSharp operations start faster.
+		/// Does once what otherwise the first scripts do: runs the static constructors of the library and creates and
+		/// runs a <see cref="Script"/> with every module, so that what is cached on first use is there. Later scripts
+		/// start faster. Call it before threads of your own run scripts: with IL2CPP on ARM64 a thread could otherwise
+		/// find what another thread has just cached before it is complete.
 		/// </summary>
 		public static void WarmUp()
 		{
-			Script s = new Script(CoreModules.Basic);
-			s.LoadString("return 1;");
+			foreach (Type type in typeof(Script).Assembly.SafeGetTypes())
+			{
+				// By name: the sources may be compiled into the assembly of a game, whose constructors are its own business.
+				if (type.ContainsGenericParameters || !(type.Namespace ?? "").StartsWith("MoonSharp.Interpreter", StringComparison.Ordinal))
+					continue;
+
+				try { RuntimeHelpers.RunClassConstructor(type.TypeHandle); }
+				catch (NotSupportedException) { } // NativeAOT made no code for the type
+			}
+
+			var script = new Script(CoreModules.Preset_Complete);
+
+			// Descriptors that are not registered, so that no type becomes known to scripts.
+			script.Globals["signed"] = UserData.CreateStatic(new StandardEnumUserDataDescriptor(typeof(SignedFlags)));
+			script.Globals["unsigned"] = UserData.CreateStatic(new StandardEnumUserDataDescriptor(typeof(UnsignedFlags)));
+			script.Globals["reflected"] = CallbackFunction.FromDelegate(script, (Func<int, int>)(x => x), InteropAccessMode.Reflection);
+
+			// Two overloads: more than one are sorted.
+			script.Globals["overloaded"] = new OverloadedMethodMemberDescriptor("overloaded", typeof(Script),
+				new[] { new ObjectCallbackMemberDescriptor("overloaded"), new ObjectCallbackMemberDescriptor("overloaded") }).GetValue(script, script);
+
+			DynValue values = script.DoString(@"
+				for _, library in ipairs { math, bit32 } do
+					for _, f in pairs(library) do
+						if type(f) == 'function' then pcall(f, 1, 1) end
+					end
+				end
+
+				for _, name in ipairs { 'flagsAnd', 'flagsOr', 'flagsXor', 'flagsNot', 'hasAll', 'hasAny' } do
+					pcall(signed[name], 1, 1)
+					pcall(unsigned[name], 1, 1)
+				end
+
+				reflected(1)
+				overloaded()
+				do goto done end
+				::done::
+				return {}, 1, 'a', true, print, function() end, signed, string.format('%5.1f %s', 1.5, {}), ('a b'):gsub('%w', '%0')");
+
+			foreach (Type type in new[] { typeof(object), typeof(Dictionary<object, object>), typeof(Dictionary<DynValue, DynValue>), typeof(List<object>), typeof(List<DynValue>), typeof(object[]),
+				typeof(DynValue[]), typeof(string), typeof(int), typeof(double?), typeof(StringBuilder), typeof(DataType), typeof(Func<DynValue, DynValue>) })
+			{
+				foreach (DynValue value in values.Tuple)
+				{
+					try { value.ToObject(type); }
+					catch (ScriptRuntimeException) { }
+				}
+			}
+
+			// Only what never becomes userdata: a policy may register every type that a script gets.
+			foreach (object value in new object[] { 1, 1.5m, 'a', "a", true, new StringBuilder(), values })
+				DynValue.FromObject(script, value);
+
+			values.ToString();
+			values.ToPrintString();
+			values.ToDebugPrintString();
+			DynValue.NewTupleNested(values, values);
+			ScriptLoaderBase.UnpackStringPaths("?");
 		}
+
+		[Flags] private enum SignedFlags { }
+		[Flags] private enum UnsignedFlags : uint { }
 
 
 		/// <summary>

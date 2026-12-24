@@ -10,6 +10,9 @@
     -->
     <PropertyGroup>
         <TargetFramework>net8.0</TargetFramework>
+        <!-- For ARM64 Linux as NativeAOT code .NET 10: in .NET 8 and 9 a method there loses its doubles when something
+             that it calls catches an exception (src/DevTools/Research/AotExceptions). -->
+        <TargetFramework Condition="'$(NativeAot)' == 'true' and $(RuntimeIdentifier.StartsWith('linux-')) and $(RuntimeIdentifier.EndsWith('-arm64'))">net10.0</TargetFramework>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <Nullable>disable</Nullable>
         <IsPackable>false</IsPackable>
@@ -31,5 +34,9 @@
     <ItemGroup>
         <ProjectReference Include="..\MoonSharp.Hosting\MoonSharp.Hosting.csproj" />
     </ItemGroup>
+
+    <Target Name="WarnOfLostDoubles" BeforeTargets="PrepareForPublish" Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'osx-arm64'">
+        <Warning Text="NativeAOT code on ARM64 macOS can lose doubles after a caught error (dotnet/runtime issue 135616). Use the CoreCLR component there: docs/hosting.md." />
+    </Target>
 
 </Project>

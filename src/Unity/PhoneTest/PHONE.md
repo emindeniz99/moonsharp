@@ -60,7 +60,7 @@ On a Mac, in this repository, with your iPhone and your Android phone.
    on top at the end. It works when the command prints, for each app:
 
    ```text
-   MOONSHARP_PHONE_RESULT PASS 31 passed, 0 failed, stripping High, <phone>, build <id>
+   MOONSHARP_PHONE_RESULT PASS 35 passed, 0 failed, stripping High, <phone>, build <id>
    ```
 
 5. **Send** the four files that the commands name at the end (in
@@ -75,4 +75,10 @@ A check that ends the app counts as FAIL: the app starts again, leaves that
 check out and runs the others. The BENCH lines are the time of one call from Lua
 to C#, or of one round of a game program: the median, then the lowest and
 highest of 7 runs. To print the commands without running them, add `--dry-run`.
+
+The `Threads` checks look for a memory barrier that MoonSharp forgot, which only
+IL2CPP code on a phone can show. "Threads: plain stores" always passes. Its
+number of half-built objects says whether this phone would show the fault: with
+0 the other two prove less.
+
 To clean up, delete the two apps and `../moonsharp-phone`.

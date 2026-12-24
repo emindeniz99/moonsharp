@@ -12,15 +12,15 @@ script you change while the game plays is read in the next session, also when Do
 ## Generated bindings and reflection
 
 In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` instead
-of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to six. As
+of `[MoonSharpUserData]` is reached through reflection. Generated bindings are about three times faster, up to five. As
 IL2CPP code on Linux x64, not on a phone, in nanoseconds
-([measured](research/2026-12-24-clr-calls.md#as-il2cpp-code)):
+([measured](research/2026-12-24-clr-calls.md#third-part-no-search-for-a-type)):
 
 | Lua | Generated | Reflection |
 |---|---:|---:|
-| a static method | 166 | 840 |
-| a method with two `int`s | 282 | 1,616 |
-| set an `int` property | 203 | 899 |
+| a static method | 146 | 424 |
+| a method with two `int`s | 208 | 804 |
+| set an `int` property | 145 | 580 |
 
 In a development build, and in play mode when the project builds with IL2CPP, the Console names the first type that goes
 through reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns that off. The rest is in

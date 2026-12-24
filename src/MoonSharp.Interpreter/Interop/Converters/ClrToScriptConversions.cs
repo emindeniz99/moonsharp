@@ -235,7 +235,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 
 			// unregistered enums go as integers
 			if (obj is Enum)
-				return DynValue.NewNumber(NumericConversions.TypeToDouble(Enum.GetUnderlyingType(obj.GetType()), obj));
+				return DynValue.NewNumber(Convert.ToDouble(obj));
 
 			if (v != null) return v;
 

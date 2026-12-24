@@ -2578,7 +2578,8 @@ instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__p
 `Script.LoadStream`.
 
 **After:** a `SyntaxErrorException` "bad binary format (...)", which `load` returns as `nil` and the message, as it
-does for source with an error. MoonSharp still does not verify the code of a dump that it can read
+does for source with an error. (Until 2026-12-24 a wrong value in the byte that says whether the chunk has upvalues was still
+a `NullReferenceException`.) MoonSharp still does not verify the code of a dump that it can read
 ([hosting.md](hosting.md)).
 
 **Affected:** hosts that catch the old exceptions, "Invalid version" for example.

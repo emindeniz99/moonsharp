@@ -288,6 +288,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
 - A wrong argument of `require` is reported at the call of `require`, not inside it.
 - The VS Code debugger stops where a C# function throws an exception that is not a script error.
+- A binary chunk with a wrong value where it says whether it has upvalues is a load error; it ended the host with a
+  `NullReferenceException`.
 - `--=[ text ]=--` is a line comment, not the start of a long one.
 - A call through a `__call` that is no function names the value the script calls, at the call, as in Lua 5.2.
 - `pcall(error, "m", 5e-324)` ended the host; `error` cuts the fraction of its level.

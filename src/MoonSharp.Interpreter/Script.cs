@@ -291,12 +291,14 @@ namespace MoonSharp.Interpreter
 
 				m_Sources.Add(source);
 
-				bool hasUpvalues;
+				DynValue function;
 				int address = m_ByteCode.Code.Count;
 
 				try
 				{
+					bool hasUpvalues;
 					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
+					function = hasUpvalues ? MakeClosure(address, globalTable ?? m_GlobalTable) : MakeClosure(address);
 				}
 				catch (Exception ex) when (!(ex is InterpreterException))
 				{
@@ -317,10 +319,7 @@ namespace MoonSharp.Interpreter
 				SignalSourceCodeChange(source);
 				SignalByteCodeChange();
 
-				if (hasUpvalues)
-					return MakeClosure(address, globalTable ?? m_GlobalTable);
-				else
-					return MakeClosure(address);
+				return function;
 			}
 		}
 

@@ -42,9 +42,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			get { return m_Debug.DebuggerEnabled; }
 			set
 			{
-				if (value && !m_Debug.DebuggerEnabled && m_Debug.DebuggerAttached != null)
+				AttachedDebugger attached = m_Debug.DebuggerAttached;
+
+				if (value && !m_Debug.DebuggerEnabled && attached != null)
 				{
-					m_Debug.DebuggerAttached.ForgetTraces();
+					attached.ForgetTraces();
 					m_Debug.Rearm(0); // as when a debugger is attached
 				}
 
@@ -426,7 +428,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal bool Debugger_IsErrorCaught()
 		{
-			if (m_Debug.ActiveDebugger != null && m_Debug.ActiveDebugger.InClrException)
+			AttachedDebugger attached = m_Debug.ActiveDebugger;
+
+			if (attached != null && attached.InClrException)
 				return false;
 
 			for (int c = m_CoroutinesStack.Count; c >= 0; c--)

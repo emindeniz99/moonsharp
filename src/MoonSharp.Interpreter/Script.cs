@@ -505,9 +505,15 @@ namespace MoonSharp.Interpreter
 			{
 				chunk.Text = text;
 				text.Chunk = chunk;
-				HoldText(source, m_Debugger != null);
-				SignalSourceCodeChange(source);
-				SignalByteCodeChange(chunk);
+				// Read once: another thread can detach it now.
+				IDebugger debugger = m_Debugger;
+				HoldText(source, debugger != null);
+
+				if (debugger != null)
+				{
+					SignalSourceCodeChange(debugger, source);
+					SignalByteCodeChange(debugger, chunk);
+				}
 			}
 
 			return function;
@@ -535,19 +541,19 @@ namespace MoonSharp.Interpreter
 				Loader_Fast.LoadFunction(this, source, chunk, globalTable != null || m_GlobalTable != null), globalTable ?? m_GlobalTable));
 		}
 
-		private void SignalByteCodeChange(ByteCode chunk)
+		private void SignalByteCodeChange(IDebugger debugger, ByteCode chunk)
 		{
-			if (m_Debugger != null && (m_Debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugByteCode) != 0)
+			if ((debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugByteCode) != 0)
 			{
-				m_Debugger.SetByteCode(Enumerable.Range(0, chunk.Count).Select(i => chunk.GetInstruction(i).ToString()).ToArray());
+				debugger.SetByteCode(Enumerable.Range(0, chunk.Count).Select(i => chunk.GetInstruction(i).ToString()).ToArray());
 			}
 		}
 
-		private void SignalSourceCodeChange(SourceCode source)
+		private void SignalSourceCodeChange(IDebugger debugger, SourceCode source)
 		{
-			if (m_Debugger != null && (m_Debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugSourceCode) != 0)
+			if ((debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugSourceCode) != 0)
 			{
-				m_Debugger.SetSourceCode(source);
+				debugger.SetSourceCode(source);
 			}
 		}
 
@@ -1315,10 +1321,10 @@ namespace MoonSharp.Interpreter
 					if (!src.HoldsText)
 						continue; // gone
 
-					SignalSourceCodeChange(src);
+					SignalSourceCodeChange(debugger, src);
 
 					if (src.TextOrNull.Chunk != null)
-						SignalByteCodeChange(src.TextOrNull.Chunk);
+						SignalByteCodeChange(debugger, src.TextOrNull.Chunk);
 				}
 
 				m_MainProcessor.ForgetBreakpoints(b => !m_Sources[b.SourceIdx].HoldsText);

@@ -544,6 +544,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(i, s.GetSourceCode(i).SourceID);
 		}
 
+		// Another thread can detach it at any moment: here it goes when it is asked what it wants to know.
+		[Test]
+		public void Chunk_ADebuggerDetachesWhileALoadTellsIt()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			var debugger = new NoDebugger();
+			s.AttachDebugger(debugger);
+			debugger.Asked = s.DetachDebugger;
+			Assert.AreEqual(1, s.DoString("return 1").Number);
+			Assert.AreEqual(2, s.DoString("return 2").Number);
+		}
+
 		// require is compiled when it is called first, so until then only the Script has its text.
 		[Test]
 		public void Chunk_ADetachedDebuggerLeavesTheTextsWithoutCode()
@@ -747,7 +759,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		sealed class NoDebugger : IDebugger
 		{
-			public DebuggerCaps GetDebuggerCaps() { return DebuggerCaps.CanDebugSourceCode; }
+			public Action Asked = () => { };
+			public DebuggerCaps GetDebuggerCaps() { Asked(); return DebuggerCaps.CanDebugSourceCode; }
 			public void SetDebugService(DebugService debugService) { }
 			public readonly System.Collections.Generic.List<string> Sources = new System.Collections.Generic.List<string>();
 			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode.Name); }

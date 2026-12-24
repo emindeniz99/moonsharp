@@ -57,7 +57,7 @@ namespace MoonSharp.SourceGenerator
 			if (KnownSymbols.Is(t, m_Known.Closure))
 				return Use(prefix, "ToClosure", v, Simple("global::MoonSharp.Interpreter.Closure", "ToClosure", "Function", "v.Function"));
 
-			if (t.TypeKind == TypeKind.Enum)
+			if (t.TypeKind == TypeKind.Enum && !KnownSymbols.IsObsoleteError(t))
 				return Use(prefix, EnumHelperName(t), v, EnumHelper((INamedTypeSymbol)t));
 
 			bool nullable = t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
@@ -100,7 +100,7 @@ namespace MoonSharp.SourceGenerator
 				case SpecialType.System_String: return UseArgument(prefix, "ToStringValue", a, SimpleArgument("string", "ToStringValue", "String", "args.StringAt(i)"));
 			}
 
-			if (t.TypeKind == TypeKind.Enum)
+			if (t.TypeKind == TypeKind.Enum && !KnownSymbols.IsObsoleteError(t))
 				return UseArgument(prefix, EnumHelperName(t), a, EnumHelper((INamedTypeSymbol)t, true));
 
 			if (KnownSymbols.Is(t, m_Known.Table))
@@ -123,6 +123,10 @@ namespace MoonSharp.SourceGenerator
 		/// <summary>CLR -> script: an expression converting <paramref name="x"/> as ClrToScriptConversions.ObjectToDynValue does.</summary>
 		public string FromClr(ITypeSymbol t, string x, string prefix)
 		{
+			// Without the cast C# would bind the conversion at run time.
+			if (t.TypeKind == TypeKind.Dynamic)
+				x = "(object)" + x;
+
 			switch (t.SpecialType)
 			{
 				case SpecialType.System_Boolean: return Use(prefix, "FromBoolean", "script, " + x, FromHelper("bool", "FromBoolean", "(x ? global::MoonSharp.Interpreter.DynValue.True : global::MoonSharp.Interpreter.DynValue.False)"));

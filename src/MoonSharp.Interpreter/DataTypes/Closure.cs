@@ -274,7 +274,12 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public ScriptFunctionDelegate<T> GetDelegate<T>()
 		{
-			return args => this.Call(args).ToObject<T>();
+			return args =>
+			{
+				DynValue result = this.Call(args);
+				// The first of several results, as the typed calls give it; DynValue and object hold them all.
+				return (typeof(T) == typeof(DynValue) || typeof(T) == typeof(object) ? result : result.ToScalar()).ToObject<T>();
+			};
 		}
 
 		/// <summary>

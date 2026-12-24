@@ -173,7 +173,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="converter">The converter, or null.</param>
 		public void SetClrToScriptCustomConversion<T>(Func<Script, T, DynValue> converter = null)
 		{
-			SetClrToScriptCustomConversion(typeof(T), (s, o) => converter(s, (T)o));
+			SetClrToScriptCustomConversion(typeof(T), converter == null ? null : (Func<Script, object, DynValue>)((s, o) => converter(s, (T)o)));
 		}
 
 
@@ -194,7 +194,7 @@ namespace MoonSharp.Interpreter.Interop
 		[Obsolete("This method is deprecated. Use the overloads accepting functions with a Script argument.")]
 		public void SetClrToScriptCustomConversion(Type clrDataType, Func<object, DynValue> converter = null)
 		{
-			SetClrToScriptCustomConversion(clrDataType, (s, o) => converter(o));
+			SetClrToScriptCustomConversion(clrDataType, converter == null ? null : (Func<Script, object, DynValue>)((s, o) => converter(o)));
 		}
 
 		/// <summary>
@@ -205,7 +205,7 @@ namespace MoonSharp.Interpreter.Interop
 		[Obsolete("This method is deprecated. Use the overloads accepting functions with a Script argument.")]
 		public void SetClrToScriptCustomConversion<T>(Func<T, DynValue> converter = null)
 		{
-			SetClrToScriptCustomConversion(typeof(T), o => converter((T)o));
+			SetClrToScriptCustomConversion(typeof(T), converter == null ? null : (Func<Script, object, DynValue>)((s, o) => converter((T)o)));
 		}
 
 

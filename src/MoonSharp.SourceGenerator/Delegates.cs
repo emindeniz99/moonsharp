@@ -23,6 +23,8 @@ namespace MoonSharp.SourceGenerator
 				return "not a delegate type";
 			if (!compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
 				return "it is not accessible from generated code";
+			if (KnownSymbols.IsObsoleteError(type))
+				return "using it is an error (it is obsolete)";
 			if (type.TypeArguments.Any(a => a.TypeKind == TypeKind.TypeParameter))
 				return "open generic types are not generated; list closed types with [assembly: MoonSharpUserDataTypes(typeof(...))]";
 

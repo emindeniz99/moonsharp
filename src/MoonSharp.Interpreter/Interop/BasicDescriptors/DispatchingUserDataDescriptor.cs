@@ -458,8 +458,14 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			{
 				var ext = new OverloadedMethodMemberDescriptor(indexName, this.Type);
 				ext.SetExtensionMethodsSnapshot(UserData.GetExtensionMethodsChangeVersion(), methods);
-				m_Members.Add(indexName, ext);
-				m_MembersVersion++;
+
+				// A new dictionary, as scripts on other threads may be reading this one.
+				lock (m_FuzzyNamesLock)
+				{
+					m_Members = new Dictionary<string, IMemberDescriptor>(m_Members) { [indexName] = ext };
+					m_MembersVersion++;
+				}
+
 				return CallbackFunction.NewInternal(ext.GetCallback(script, obj));
 			}
 
@@ -767,7 +773,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 					if (object.ReferenceEquals(obj, p1))
 						return comp.CompareTo(p2);
 					else if (object.ReferenceEquals(obj, p2))
-						return -comp.CompareTo(p1);
+						return -Math.Sign(comp.CompareTo(p1)); // int.MinValue has no opposite
 				}
 				catch (ArgumentException)
 				{

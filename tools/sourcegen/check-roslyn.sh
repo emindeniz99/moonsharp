@@ -3,7 +3,8 @@
 # MoonSharp.SourceGenerator as an analyzer: 3.8.0 (the version the Unity 2021.3 and 2022.3
 # manuals require) and 4.3.1 (what 2021.3.45f2 to Unity 6000.3 ship). Sample.cs calls
 # GeneratedUserData.RegisterAll(), which exists only if the generator loaded and ran, so a
-# successful compile is the check. The compiler packages are pinned by SHA-256.
+# successful compile is the check, with a look for the descriptor of the record, which the generator could skip
+# without an error. The compiler packages are pinned by SHA-256.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -33,6 +34,7 @@ check() {
   csc="$(find "$dir/tasks" -path '*bincore/csc.dll' | grep -v net472 | head -n 1)"
   dotnet "$csc" -nologo -t:library -langversion:9 -nostdlib -out:"$WORK/Sample-$version.dll" \
     -r:"$NETSTANDARD" -r:"$INTERPRETER" -analyzer:"$GENERATOR" -nowarn:MSUD001 "$REPO_ROOT/tools/sourcegen/Sample.cs"
+  grep -aqE 'D[0-9]+_Note' "$WORK/Sample-$version.dll" || { echo "Roslyn $version: no descriptor for the record"; exit 1; }
   echo "Roslyn $version: generated and compiled"
 }
 

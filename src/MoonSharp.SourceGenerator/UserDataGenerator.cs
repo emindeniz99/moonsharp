@@ -21,7 +21,7 @@ namespace MoonSharp.SourceGenerator
 			context.RegisterForSyntaxNotifications(() => new Receiver());
 		}
 
-		/// <summary>Collects class and struct declarations that carry attributes.</summary>
+		/// <summary>Collects class, struct and record declarations that carry attributes.</summary>
 		sealed class Receiver : ISyntaxReceiver
 		{
 			public readonly List<TypeDeclarationSyntax> Candidates = new List<TypeDeclarationSyntax>();
@@ -30,7 +30,7 @@ namespace MoonSharp.SourceGenerator
 			{
 				var decl = node as TypeDeclarationSyntax;
 
-				if (decl != null && decl.AttributeLists.Count > 0 && (decl is ClassDeclarationSyntax || decl is StructDeclarationSyntax))
+				if (decl != null && decl.AttributeLists.Count > 0 && (decl is ClassDeclarationSyntax || decl is StructDeclarationSyntax || decl is RecordDeclarationSyntax))
 					Candidates.Add(decl);
 			}
 		}

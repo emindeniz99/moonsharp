@@ -104,14 +104,13 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 		/// <returns></returns>
 		public static List<IOverloadableMemberDescriptor> GetExtensionMethodsByNameAndType(string name, Type extendedType)
 		{
-			List<UnresolvedGenericMethod> unresolvedGenerics = null;
-
 			lock (s_Lock)
-			{
-				unresolvedGenerics = s_UnresolvedGenericsRegistry.Find(name).ToList();
-			}
+				return FindByNameAndType(name, extendedType);
+		}
 
-			foreach (UnresolvedGenericMethod ugm in unresolvedGenerics)
+		private static List<IOverloadableMemberDescriptor> FindByNameAndType(string name, Type extendedType)
+		{
+			foreach (UnresolvedGenericMethod ugm in s_UnresolvedGenericsRegistry.Find(name))
 			{
 				ParameterInfo[] args = ugm.Method.GetParameters();
 				if (args.Length == 0) continue;
@@ -154,6 +153,11 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				{
 					return mi.MakeGenericMethod(tdefs);
 				}
+				catch (ArgumentException)
+				{
+					// The type does not meet the method's constraints (where T : struct).
+					return null;
+				}
 				catch (NotSupportedException)
 				{
 					// NativeAOT has no code for an instantiation it did not see at build time. Skip this
@@ -167,7 +171,8 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 		private static Type GetGenericMatch(Type extensionType, Type extendedType)
 		{
-			if (!extensionType.IsGenericParameter)
+			// Not generic: 'this T', 'this T[]', or a type parameter that only other parameters use.
+			if (Framework.Do.IsGenericType(extensionType))
 			{
 				extensionType = extensionType.GetGenericTypeDefinition();
 

@@ -234,7 +234,10 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - From `fix/hostile-scripts` ([research/2026-12-23-hostile-scripts.md](research/2026-12-23-hostile-scripts.md)):
   - A damaged dump can still end the process. `ScriptOptions.BinaryChunks` lets a host refuse the dumps of its scripts, and `ScriptHost` does (`fix/binary-chunks`); a verifier would let scripts load their own again.
   - On IL2CPP only the count of 200 levels protects a small stack. Measure the stack a level takes in a player, then lower the count or document the thread size a host needs.
-- Event accessors (`EventMemberDescriptor.cs`, `m_Add.Invoke` and `m_Remove.Invoke`) and the setters `PropertyTableAssigner` calls still wrap what they throw in `TargetInvocationException`; methods, getters and setters of userdata no longer do. Read in the code, not reproduced.
+- From `fix/clr-interop-hunt` ([research/2026-12-23-clr-interop-hunt.md](research/2026-12-23-clr-interop-hunt.md)):
+  - Owner decisions: `params` overloads against overloads that drop arguments, and equal scores (`F(object)` or `F(string)`).
+  - Hardwire: nested enums are not registered with their type, so a script gets a number where reflection gives the enum. A write to a struct does nothing and members that are not public are left out; Hardwire warns about both.
+  - A type registered by a derived interface does not show the members of the interfaces it extends.
 - `PlatformAutoDetector` and `UnityAssetsScriptLoader` test `UNITY_5`, which Unity 2017 and later no longer define, so the package always takes the reflection path (`IsUnityNative` is false). The Unity test bed checks the default loader; replace the checks with `UNITY_5_3_OR_NEWER` if it fails or once the matrix is green.
 - Upstream bugs that reproduce in `string.format`, the VM core and the compiler: each has an ignored test in `UpstreamIssueTests.cs` that fails without the `Ignore` (list in [upstream-issues.md](upstream-issues.md)). Remove the `Ignore` with the fix.
 - Found by the conformance corpus; each is a case with a `note`, so a fix updates its expectation. The owner decides which are bugs to fix (in `legacy` too) and which stay as documented differences:

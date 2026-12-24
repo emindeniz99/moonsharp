@@ -6,8 +6,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
 	public static class BoundProbeExtensions
 	{
-		public static string Twice(this InteropBoundMethodTests.BoundProbe p) { return "twice"; }
-		public static string Scale(this InteropBoundMethodTests.BoundProbe p, string s) { return "ext:" + s; }
+		public static string Twice(this InteropBoundMethodTests.LateProbe p) { return "twice"; }
+		public static string Scale(this InteropBoundMethodTests.LateProbe p, string s) { return "ext:" + s; }
 	}
 
 	/// <summary>
@@ -24,6 +24,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int Scale(int x) { return x * Factor; }
 			public int Value { get { return Factor; } }
 		}
+
+		// Extension methods stay registered, so the test that adds some has its own type: the other tests
+		// may run after it.
+		public class LateProbe : BoundProbe { }
 
 		[Flags]
 		public enum BoundFlags { None = 0, A = 1, B = 2, C = 4 }
@@ -125,9 +129,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			try
 			{
-				UserData.RegisterType<BoundProbe>();
+				UserData.RegisterType<LateProbe>();
 				Script s = new Script();
-				s.Globals["obj"] = new BoundProbe();
+				s.Globals["obj"] = new LateProbe();
 
 				Assert.AreEqual(6, s.DoString("return obj:Scale(2)").Number);
 				Assert.IsFalse(s.DoString("return pcall(function() return obj:Twice() end)").Boolean);
@@ -141,7 +145,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 			finally
 			{
-				Unregister(typeof(BoundProbe));
+				Unregister(typeof(LateProbe));
 			}
 		}
 

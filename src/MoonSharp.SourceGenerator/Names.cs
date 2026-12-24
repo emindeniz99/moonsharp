@@ -14,7 +14,8 @@ namespace MoonSharp.SourceGenerator
 
 		public static string Of(ITypeSymbol t)
 		{
-			return t.ToDisplayString(Fq);
+			// typeof(dynamic) is an error, and an argument of type dynamic would bind the call at run time.
+			return t.TypeKind == TypeKind.Dynamic ? "object" : t.ToDisplayString(Fq);
 		}
 
 		public static string Sanitize(string s)

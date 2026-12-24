@@ -98,4 +98,30 @@ $l/programs/run.sh lua5.2 /tmp/l52/msrun/msrun.dll /tmp/l52/programs.txt 10
 ```
 
 The comparison ignores the documented differences in number text and message wording. `NONAMES=1` also ignores
-the variable names in messages, and `NOSYN=1` the text of syntax errors.
+the variable names in messages, and `NOSYN=1` the text of syntax errors. The
+line of an error has to be Lua's, except where MIGRATING.md lists a difference (`same` in `compare.py`).
+
+### Every way to run a program
+
+| File | What it does |
+|---|---|
+| `programs/deep.py SEED COUNT [kind,...]` | Prints programs around what the VM does in one step: `fields`, `results`, `yields`, `gotos`, `closures`, `assign`, `travel`, `tails`, `numbers`, `errors`, `logic`, `big`. A comment above each kind says what it has. `BROKEN=1` breaks statements over several lines |
+| `programs/modes/` | Runs each program in one process from source, from bytecode, without fused instructions, in a coroutine that `AutoYieldCounter` interrupts every few instructions, stopped at a random instruction, with stacks that move at every push, with garbage in the free slots of the stack, and with fused instructions turned on and off at random. All have to print the same, positions with columns included |
+| `programs/lua.sh` | Runs a file on Lua 5.2 and goes on after a program that crashes it |
+| `programs/damage/`, `programs/load.lua` | Changes tokens and characters of programs, loads and runs them, and reports every exception that is no script error; then compares with Lua which of them load |
+| `programs/quick.sh lua5.2 [seed]` | All of it with a few programs of each kind, in about a minute on four cores. Exit 0 when nothing differs, 1 when something does, so it can be a check: without a seed it runs the same programs each time. Use new seeds to look for bugs |
+
+```sh
+programs/quick.sh lua5.2 42
+
+# One kind at scale. Differences between the ways to run a program come first, then those from Lua
+python3 programs/deep.py 1 1000 fields > /tmp/l52/fields.txt
+mise exec -- dotnet build -c Release programs/modes
+programs/lua.sh lua5.2 /tmp/l52/fields.txt /tmp/l52/fields.lua
+mise exec -- dotnet programs/modes/bin/Release/net8.0/modes.dll programs/harness.lua /tmp/l52/fields.txt /tmp/l52/fields.ms 10
+python3 programs/compare.py /tmp/l52/fields.lua /tmp/l52/fields.ms /tmp/l52/fields.txt 10
+```
+
+`programs/modes/bin/Release/net45/modes.exe` does the same on Mono. What is left out of the generated programs, because
+Lua leaves it open or a documented difference would hide others, stands as a comment in `deep.py`. Lua 5.2.4 itself is wrong when
+an `__le` yields and the left operand has none: it negates the result, or crashes.

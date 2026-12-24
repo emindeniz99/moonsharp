@@ -1,7 +1,7 @@
--- usage: harness.lua cases.txt [bc]   cases separated by lines "--@@@"
-local fh=assert(io.open(arg[1],"rb")); local all=fh:read("*a"); fh:close()
-local BC=arg[2]=="bc"
-local only=tonumber(arg[3])
+-- usage: harness.lua cases.txt [bc|source] [first case]   cases separated by lines "--@@@"
+-- With HOST set, a function to call before a program starts, it returns its functions instead (modes/Program.cs).
+local BC=not HOST and arg[2]=="bc"
+local HOST=HOST
 local sfmt,pcall,type,tostring,concat,next,error,select,rawget,floor=string.format,pcall,type,tostring,table.concat,next,error,select,rawget,math.floor
 local real_tostring=tostring
 local sort,getmt,rawlen=table.sort,debug.getmetatable,rawlen
@@ -9,7 +9,7 @@ local out,fuel,seen
 local function show(v,d)
   local t=type(v)
   if t=="number" then if v~=v then return "nan" end return sfmt("%.14g",v)
-  elseif t=="string" then if #v>200 then v=v:sub(1,200).."<cut>" end return '"'..v:gsub("[%c\\]",function(x) return "\\"..x:byte().."," end)..'"'
+  elseif t=="string" then if #v>200 then v=v:sub(1,200).."<cut>" end v=v:gsub("(%a+): 0?x?%x%x%x%x%x%x%x%x+","%1: ADDR") return '"'..v:gsub("[%c\\]",function(x) return "\\"..x:byte().."," end)..'"'
   elseif t=="table" then
     if d>2 or seen[v] then return "{..}" end
     seen[v]=true
@@ -35,6 +35,7 @@ local function copy(t) local r={} for k,v in next,t do r[k]=v end return r end
 local base=_G
 local function newenv()
   local e={P=P,B=B}
+  if WRAP then e.P,e.B=WRAP(P),WRAP(B) end
   for _,n in ipairs{"assert","error","getmetatable","ipairs","load","next","pairs","pcall","rawequal","rawget","rawlen","rawset","select","setmetatable","tonumber","type","xpcall"} do e[n]=base[n] end
   for _,n in ipairs{"string","table","math","coroutine","bit32"} do e[n]=copy(base[n]) end
   e.debug={traceback=debug.traceback,getinfo=debug.getinfo}
@@ -43,29 +44,33 @@ local function newenv()
   e.loadbc=function(s,n,m,...) local f,er=load(s,n,m,...) if not f then return f,er end if BC then return load(string.dump(f),n,nil,...) end return f end
   return e
 end
-local id=0
-for src in (all.."--@@@\n"):gmatch("(.-)%-%-@@@\n") do
-  id=id+1
-  if not only or only==id then
+local function lines() return #out>0 and concat(out,"\n").."\n" or "" end
+local function run(src,bc)
+  local self=not HOST and debug.getinfo(1,"f").func
+  if HOST then BC=bc end
   out={} fuel=400 seen={}
   local env=newenv()
   local f,e=load(src,"=c","t",env)
   if f and BC then f,e=load(string.dump(f),"=c","b",env) end
-  io.write("#",id,"\n")
-  if not f then io.write("SYNTAX ",(e:gsub("%c","?")),"\n")
-  else
-    local hooked
-    if debug.sethook then
-      local function h() hooked=true debug.sethook(h,"",1) error("HOOKTIME",0) end
-      debug.sethook(h,"",300000)
-    end
-    local r=table.pack(pcall(f,"A",2,nil,"z"))
-    if debug.sethook then debug.sethook() end
-    if hooked then out={"HOOKTIME"} r={n=0} end
-    seen={}
-    for i=1,r.n do r[i]=show(r[i],0) end
-    for i=1,#out do io.write(out[i],"\n") end
-    io.write("END ",concat(r," ",1,r.n),"\n")
-  end
-  end
+  if not f then return "SYNTAX "..e:gsub("%c","?").."\n" end
+  local hooked
+  if debug.sethook then
+    -- Again at every instruction, until no pcall of the program is left to catch it.
+    local function h() if debug.getinfo(2,"f").func==self then debug.sethook() return end hooked=true debug.sethook(h,"",1) error("HOOKTIME",0) end
+    debug.sethook(h,"",300000)
+  elseif HOST then HOST() end
+  local r=table.pack(pcall(f,"A",2,nil,"z"))
+  if debug.sethook then debug.sethook() end
+  if hooked then out={"HOOKTIME"} r={n=0} end
+  seen={}
+  for i=1,r.n do r[i]=show(r[i],0) end
+  return lines().."END "..concat(r," ",1,r.n).."\n"
+end
+if HOST then return {run=run,partial=lines} end
+local fh=assert(io.open(arg[1],"rb")); local all=fh:read("*a"); fh:close()
+local first=tonumber(arg[3]) or 1
+local id=0
+for src in (all.."--@@@\n"):gmatch("(.-)%-%-@@@\n") do
+  id=id+1
+  if id>=first then io.write("#",id,"\n",run(src)) io.flush() end
 end

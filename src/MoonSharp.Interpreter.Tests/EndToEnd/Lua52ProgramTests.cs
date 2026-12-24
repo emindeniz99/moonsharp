@@ -216,6 +216,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(pcall(b))", true);
 		}
 
+		// Any '=' before a '[' started a long comment: "unfinished long comment".
+		[Test]
+		public void Comment_ThatStartsWithAnEqualsSign_EndsWithItsLine()
+		{
+			Check("1|2|3|4", @"
+				--=[ section ]=--
+				put(1)
+				--=[[
+				put(2)
+				--==[=[ a
+				put(3) --[==[ ]=]
+				]] ]==] put(4)");
+		}
+
 		// The library's calls of a value with __call looped forever or raised a NullReferenceException.
 		[Test]
 		public void LibraryCall_OfAValueWithCallMetamethod()

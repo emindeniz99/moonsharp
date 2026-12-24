@@ -39,12 +39,13 @@ namespace MoonSharp.Hosting.Native
 		public const int ContextLuau = 2;
 
 		/// <summary>
-		/// Creates a script context with the given options (<see cref="ContextInt64"/> and <see cref="ContextLuau"/>, or 0) and limits for each
-		/// call (<see cref="ScriptHost.InstructionLimit"/>, <see cref="ScriptHost.TimeLimitMs"/>; 0 for none) and
+		/// Creates a script context with the given options (<see cref="ContextInt64"/> and <see cref="ContextLuau"/>, or 0) and limits
+		/// (<see cref="ScriptHost.InstructionLimit"/> and <see cref="ScriptHost.TimeLimitMs"/> for each call,
+		/// <see cref="ScriptHost.MemoryLimit"/> for the context; 0 for none) and
 		/// returns its id (never 0), or 0 if it could not be created.
 		/// </summary>
 		[UnmanagedCallersOnly(EntryPoint = "moonsharp_managed_context_create")]
-		public static long ContextCreate(int options, long instructionLimit, int timeLimitMs)
+		public static long ContextCreate(int options, long instructionLimit, int timeLimitMs, long memoryLimit)
 		{
 			try
 			{
@@ -52,6 +53,7 @@ namespace MoonSharp.Hosting.Native
 				ScriptHost host = ScriptHost.Create((options & ContextInt64) != 0, (options & ContextLuau) != 0);
 				host.InstructionLimit = instructionLimit;
 				host.TimeLimitMs = timeLimitMs;
+				host.MemoryLimit = memoryLimit;
 				s_Contexts[id] = host;
 				return id;
 			}

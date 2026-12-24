@@ -2149,7 +2149,8 @@ line of each operator, call and index then.
 
 Where the option still differs from Lua: a comparison has the line of its
 operator, and the range or the iterator of a `for` the line of `for`, where Lua
-names the last line it had read. A `goto` without its label and a `break` outside a
+names the last line it had read. An index at the end of a line (`t.x` before `or`, `,` or `)` on the next) has the line
+of the index, where Lua names that of the next token. A `goto` without its label and a `break` outside a
 loop have their own line, where Lua names the end of the block. Names are not cut
 to 60 characters.
 
@@ -2578,7 +2579,8 @@ instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__p
 `Script.LoadStream`.
 
 **After:** a `SyntaxErrorException` "bad binary format (...)", which `load` returns as `nil` and the message, as it
-does for source with an error. MoonSharp still does not verify the code of a dump that it can read
+does for source with an error. (Until 2026-12-24 a wrong value in the byte that says whether the chunk has upvalues was still
+a `NullReferenceException`.) MoonSharp still does not verify the code of a dump that it can read
 ([hosting.md](hosting.md)).
 
 **Affected:** hosts that catch the old exceptions, "Invalid version" for example.
@@ -3132,6 +3134,23 @@ With the option, these have no position now, as in Lua 5.2. Without it nothing c
 
 **After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
 
+## `UseLuaErrorLocations`: the line of a table field and of a `..` chain
+
+With the option, `table index is nil` (or NaN) of a constructor had the line where the statement starts. It has the line of
+the field now, as in Lua 5.2. An error in a chain of `..` over several lines had the line of the first operator, and has
+that of the last. Without the option nothing changes.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
+## A comment that starts with `--=[` ends with its line
+
+**Before:** `--=[ section ]=--` was taken for the start of a long comment, and the script failed to load with "unfinished
+long comment", or lost the lines up to the next `]=]`.
+
+**After:** a line comment, as in Lua 5.2. Only `--[`, any number of `=` and `[` start a long comment.
+
+**Affected:** no script that Lua 5.2 loads.
+
 ## A call through a `__call` that is no function blames the value the script calls
 
 **Before:** after `a = setmetatable({}, {__call = 5})`, `a()` failed with "attempt to call a number value". With
@@ -3380,10 +3399,20 @@ keys and values, as in Luau: a script that relies on the first needs `for _, v i
 
 - .NET: `ScriptHost.Create(int64, luau)`, the second optional.
 - C: `moonsharp_context_create` takes `MOONSHARP_CONTEXT_LUAU` (2) in its options.
-- Java: the record `ContextOptions` has the component `luau`; the constructor with three arguments stays. `MoonSharpHost` has
+- Java: the record `ContextOptions` has the component `luau` after `int64`. `MoonSharpHost` has
   `validate(context, chunk, source)`, which a class outside this repository that implements the interface must add;
   `validate(chunk, source)` is a default method that calls it. `MoonSharpPool.validate` compiles with the options of the pool.
 - Browser: the export `CreateContext` takes one more boolean; `createContext(options)` in TypeScript keeps working as before.
 - A host that passes `luau` to an older worker gets a context without it, and syntax errors.
 
 **Affected:** nobody who does not set the option, except for those signatures. The command line has `--luau`.
+
+## Host contexts can limit their memory
+
+`create` takes a `memoryLimit` in bytes ([hosting.md](hosting.md#memory)). Contexts created without it behave as
+before. The playground of the browser host sets 64 MB. Signatures that changed:
+
+- C: `moonsharp_context_create` has a fourth parameter, `int64_t memory_limit`; pass 0 for no limit.
+- Java: the record `ContextOptions` has the component `memoryLimit` at its end. Code that calls its constructor must pass
+  it; `ContextOptions.DEFAULT.with...` keeps working.
+- Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.

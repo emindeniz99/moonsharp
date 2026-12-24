@@ -44,13 +44,16 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A memory limit per `Script`: `Script.MemoryLimit` raises "not enough memory" in a
   script whose tables, strings, functions and coroutines take more, and does not
   count garbage. `Script.MeasureMemory()` says how much a script holds
-  ([docs/hosting.md](docs/hosting.md#memory-limit)).
+  ([docs/hosting.md](docs/hosting.md#memory-limit)). Every host of the JSON contract
+  takes it as `memoryLimit` when it creates a context.
 - Luau's syntax as an option, `ScriptOptions.LuauFeatures`, off by default: `+=` and the
   like, `continue`, `` `{x}` ``, if expressions, `//`, `0b1010`, `1_000`, `for k, v in t do` with
   `__iter`, and type annotations, which are read and ignored. `moonsharp --luau` on the command
   line and `luau: true` for a context in the .NET, browser and Java hosts. Ported from
   the original project's `luau` branch by Max Hayman
   ([docs/lua-differences.md](docs/lua-differences.md#luaus-syntax-as-an-option)).
+- [docs/safe-scripts.md](docs/safe-scripts.md): the settings for scripts that a host
+  does not trust, a table of attacks with the test for each, and what is not protected.
 - LuaCATS definitions generated from a configured `Script`
   (`moonsharp-luacats`), and documented explicit type registration
   ([docs/luacats.md](docs/luacats.md), [docs/registration.md](docs/registration.md)).
@@ -324,6 +327,10 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   Unity 7), the registries of types, extension methods, delegate types and custom converters drop its types.
 - In Unity, `UnityAssetsScriptLoader` reads the scripts again in every play session. Without a domain reload
   (Unity 7, or Domain Reload turned off) the default loader ran the old text of a changed script.
+- A binary chunk with a wrong value where it says whether it has upvalues is a load error; it ended the host with a
+  `NullReferenceException`.
+- `ScriptOptions.UseLuaErrorLocations` gives a wrong key in a table constructor the line of its field.
+- `--=[ text ]=--` is a line comment, not the start of a long one.
 - A call through a `__call` that is no function names the value the script calls, at the call, as in Lua 5.2.
 - `pcall(error, "m", 5e-324)` ended the host; `error` cuts the fraction of its level.
 - A numeral with hundreds of digits and an exponent beyond 1000 is no longer 0 or infinity.

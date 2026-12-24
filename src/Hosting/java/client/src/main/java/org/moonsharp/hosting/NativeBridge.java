@@ -55,7 +55,7 @@ final class NativeBridge {
 
     /** Returns a context id, or 0 on failure. options is 0 or a sum of {@link #CONTEXT_INT64} and
      *  {@link #CONTEXT_LUAU}; a limit of 0 means none. */
-    static native long contextCreate(int options, long instructionLimit, int timeLimitMs);
+    static native long contextCreate(int options, long instructionLimit, int timeLimitMs, long memoryLimit);
 
     static native boolean contextDispose(long context);
 

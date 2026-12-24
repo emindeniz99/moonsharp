@@ -49,6 +49,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<SyntaxErrorException>(() => s.LoadString("MoonSharp_dump_b64::!!"));
 		}
 
+		// The function of the dump was made after the part that turns a failure into a load error: a wrong value in one
+		// byte raised a NullReferenceException, which no pcall catches.
+		[Test]
+		public void BinDump_AnyWrongByteIsALoadErrorOrLoads()
+		{
+			Script s = new Script();
+			var stream = new MemoryStream();
+			s.Dump(s.LoadString("local a = 1 return a"), stream);
+			byte[] dump = stream.ToArray();
+			int refused = 0;
+
+			for (int p = 0; p < dump.Length; p++)
+			{
+				byte original = dump[p];
+
+				foreach (byte v in new byte[] { 0, 1, 2, 60, 255 })
+				{
+					dump[p] = v;
+
+					try { s.LoadStream(new MemoryStream(dump)); }
+					catch (SyntaxErrorException) { refused++; }
+				}
+
+				dump[p] = original;
+			}
+
+			Assert.Greater(refused, 0);
+			Assert.AreEqual(3, s.DoString("return 1 + 2").Number);
+		}
+
 		private DynValue Script_LoadFunc(string script, string funcname)
 		{
 			Script s1 = new Script();

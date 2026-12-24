@@ -262,6 +262,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_Exp2 = exp2;
 			m_Operator = op;
 			m_Line = line;
+
+			// Lua joins a chain of '..' in one instruction, which has the line of the last operator.
+			var right = exp2 as BinaryOperatorExpression;
+
+			if (op == Operator.StrConcat && right != null && right.m_Operator == Operator.StrConcat)
+				m_Line = right.m_Line;
 		}
 
 		// The result of + - * / // on two number literals is a literal. These round the same on every runtime

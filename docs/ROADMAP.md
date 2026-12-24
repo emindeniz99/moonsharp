@@ -460,6 +460,24 @@ What a first release needs is on a page of its own, with the steps: [release-rea
 - From the first hour of a new user ([research/2026-12-24-first-hour.md](research/2026-12-24-first-hour.md#left-by-how-many-users-it-stops)): a NuGet name of its own for this fork, since `dotnet add package MoonSharp` installs the original; whether `require` finds `?.lua` in a new .NET project; whether `UserData.Create` throws for a type that is not registered.
 - Approval before any upstream pull request.
 - Per-script type registries (#181), postponed; details in [upstream-issues.md](upstream-issues.md#decisions-for-the-owner).
+- What Lua 5.5 mode still lacks, in one place (2026-12-24; details in [lua-differences.md](lua-differences.md#lua-55-mode)
+  and `src/DevTools/Research/Lua55/official-suite.md`):
+  - **Language:** a `__close` handler cannot yield, the one gap of `<close>`. Nothing else of the syntax is missing.
+  - **Library:** the debug library has no hooks (`debug.sethook`, `gethook`) and no `extraargs` or names inside
+    `__close` in `debug.getinfo`, and `debug.upvaluejoin` has no effect; `string.format("%p")`; `collectgarbage`
+    takes the options of 5.5 but the collector is .NET's, so `"param"`, `"step"` and the generational mode change
+    nothing and `"count"` is the memory the limit counts; numbers have no metatable through `debug.setmetatable`
+    until the host branch; a code point above `10FFFF` in `"\u{...}"` is a syntax error (strings are UTF-16).
+  - **Kept different on purpose:** a coroutine that dies of an error closes its variables at once; a numeric `for`
+    with NaN does not run; `-0.0 - 0` is `-0.0`; error positions carry columns and the chunk name as given; `tostring`
+    of `-nan` is `nan`; some message texts (`near '<eof>'`, the `require` search list).
+  - **Speed and garbage:** as IL2CPP code a Lua 5.5 script takes 1.04 of the time of the same script as Lua 5.2
+    (up to 1.09 per program; the branch `perf/lua55-loops` works on it); constant integer arithmetic is not folded;
+    `table.unpack`, `string.upper`, a sort of strings and two interop paths allocate more than their budgets.
+  - **Hosts:** a C# `int` or `long` still reaches a Lua 5.5 script as a float (the host branch); ten of the sixteen
+    older corpus suites run only as Lua 5.2; the browser build has not run with the new default.
+  - **Official test suite of 5.5.1:** 12 of 32 files pass to the end, 18 stop at a check that belongs to one of the
+    lines above, one waits for the collector and one fills the memory.
 - Lua 5.5 as the default, open after the flip of the library (2026-12-24): the hosting contract makes Lua 5.5 contexts by
   default too, and of the 16 corpus suites that were written for Lua 5.2, ten say so and six run in both versions (454 cases
   in all); the ten are to be read case by case for what also holds in Lua 5.5. The browser build and its tests did not

@@ -21,9 +21,10 @@ New / old, x86-64 instructions; the base is `fe811043`. IL2CPP is Unity 6000.0's
 | The same, another chunk | 1.041 | 1.062 | |
 | Function of a loaded module, `m.add(1)` | 1.006 | 1.012 | |
 | `load` of one short line | 1.151 | 1.148 | 1.043 |
-| Call from C#, 13 kinds | 1.014 to 1.042 | | |
+| Call from C#, 13 kinds | 0.990 to 1.036 | | |
 
-A call from C# takes about 27 instructions more on IL2CPP. The game that sorts with a function of its own (`inventory`) pays for that: 1.022 there. The game
+A call from C# takes about 19 instructions more on IL2CPP: 10 save and restore the running chunk, 4 are in the loop. It was 27 until
+`Closure.OwnerScript`, which reads the chunk now, was inlined again; the games were counted before that. The game that sorts with a function of its own (`inventory`) pays for that: 1.022 there. The game
 with several results per call is at 1.020 to 1.030. Not measured: time, and ARM.
 
 What one chunk keeps, in bytes on .NET 8 (`ChunkGrowth`) [S]:

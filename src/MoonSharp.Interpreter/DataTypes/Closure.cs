@@ -41,7 +41,12 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Gets the script owning this function
 		/// </summary>
-		public Script OwnerScript { get { return Chunk.Script; } }
+		public Script OwnerScript
+		{
+			// IL2CPP inlines the getter of a field, and this one only when it is told to.
+			[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+			get { return Chunk.Script; }
+		}
 
 		internal readonly ByteCode Chunk;
 

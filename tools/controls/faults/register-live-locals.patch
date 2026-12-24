@@ -1,0 +1,17 @@
+Fault: register code: a measurement of the memory drops a local that the last instruction of its block still reads
+Test: unit RegisterVmTests.RegisterVm_AMeasurementInTheLastInstructionOfABlockKeepsItsLocals REGISTER_VM=1
+Test: unit RegisterVmTests.RegisterVm_AMeasurementInTheLastInstructionOfABlockKeepsItsLocals REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..3f43b561 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -291,7 +291,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				foreach (RScope s in p.Scopes)
+ 				{
+-					if (pc > s.Written && pc <= s.To)
++					if (pc > s.Written && pc < s.To)
+ 						continue;
+ 
+ 					// Closures keep the value of a block that has ended. Its Close comes only at the end of the loop.

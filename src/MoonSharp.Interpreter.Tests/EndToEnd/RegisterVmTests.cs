@@ -803,6 +803,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"if i == 2 then attach() break end", "if i == 2 then attach() return i end", "if i == 2 then return attach() end",
 				"local z <close> = setmetatable({}, { __close = function() attach() log('z' .. i) end })",
 				"fs[#fs + 1] = function() i = i + 1 return i end attach()", "pcall(function() local z <close> = c('z') attach() error('x') end)",
+				"do local q = i * 10 fs[#fs + 1] = function() return q end end attach()", // register code closes q at the end of the loop
 				"",
 			};
 			int programs = 0;
@@ -1138,6 +1139,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"a = call(change)", "call(change)", "a = call(change) + call(change)", "hold = change a = obj.Value", "hold = change a = obj.Value + obj.Value", "hold = change obj.Value = 3",
 				"hold = change a = obj:Run(1)", "hold = change a = obj[2]", "a = obj.Plain", "a = obj.Plain b = obj.Text", "a = call(change, 1, 2, 3, 4, 5, 6, 7, 8, 9)", "a = short(1, 2, 3, 4, 5, 6, 7, 8, 9) big(change)",
 				"hold = change a = 1 + obj.Value",
+				// an iterator that is no function, and a return of more values than the stack takes one by one
+				"for k in setmetatable({}, { __call = function(_, s, c) return not c and z or nil end }) do a = k end", "a = { hundreds() } b = #a",
 			};
 
 			var source = new StringBuilder(@"
@@ -1145,6 +1148,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function deep(n) local a, b, c, d, e, f = 1, 2, 3, 4, 5, 6 if n == 0 then return 0 end return deep(n - 1) + a end
 				local function big(change) deep(40) change() return 6, 7, 8 end
 				local function many() local t = {} for i = 1, 90 do t[i] = i end return table.unpack(t) end
+				local function hundreds() local t = {} for i = 1, 300 do t[i] = i end return table.unpack(t) end
 				local function none() end
 				local function short(p) return p end
 				local function named(change, ...rest) big(change) return rest.n, ... end
@@ -1557,6 +1561,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 
 				Assert.AreEqual(0, result.Number, "every " + every);
+			}
+		}
+
+		[Test]
+		public void RegisterVm_AMeasurementInTheLastInstructionOfABlockKeepsItsLocals()
+		{
+			// So near the limit every few closures or strings measure the memory, before the instruction reads the local.
+			foreach (string body in new[] {
+				"local f do local t = { i } f = function() return t end end if f()[1] ~= i then return i end",
+				"local s do local t = 'x' .. i s = t .. t end if s ~= 'x' .. i .. 'x' .. i then return i end",
+			})
+			{
+				for (int kilobytes = 100; kilobytes < 400; kilobytes += 10)
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = true;
+					s.MemoryLimit = kilobytes * 1024;
+					Assert.AreEqual(0, s.DoString("for i = 1, 5000 do " + body + " end return 0").Number, body);
+				}
 			}
 		}
 

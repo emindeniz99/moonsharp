@@ -1,5 +1,5 @@
 Fault: a return does not close the upvalues of the function, so a closure sees values of a later call
-Test: unit ClosureTests.ClosuresShareAnUpvalue
+Test: unit ClosureTests.ClosuresShareAnUpvalue REGISTER_VM=0
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs

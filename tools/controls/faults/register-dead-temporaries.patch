@@ -1,0 +1,17 @@
+Fault: register code: registers that no instruction reads again count for the memory limit
+Test: unit RegisterVmTests.RegisterVm_AFreeTemporaryDoesNotCountForTheMemoryLimit REGISTER_VM=1
+Test: unit RegisterVmTests.RegisterVm_AFreeTemporaryDoesNotCountForTheMemoryLimit REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..823bad04 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -328,7 +328,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				if (frame.SavedPc > 0 && frame.Results == 0)
+ 				{
+-					m_ValueStack.DeadFrom = frame.BasePointer + UsedRegisters(p, frame.SavedPc - 1);
++					m_ValueStack.DeadFrom = frame.BasePointer + p.FrameSize;
+ 					m_ValueStack.DeadTo = Math.Max(m_ValueStack.DeadFrom, frame.BasePointer + p.FrameSize);
+ 				}
+ 			}

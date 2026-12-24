@@ -346,7 +346,7 @@ tools/sourcegen/check-nuget.sh
 ```
 
 **Standing controls** (when you rewrite a test, move a check or add a fast path around one): plants known faults in a
-scratch copy and fails when their tests do not notice; about a minute.
+scratch copy and fails when their tests do not notice; two to three minutes.
 
 ```sh
 python3 tools/controls/check.py

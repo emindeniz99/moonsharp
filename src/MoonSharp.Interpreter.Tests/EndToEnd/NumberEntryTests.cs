@@ -305,6 +305,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(wrong.Count == 0, string.Join("; ", wrong.ToArray()));
 		}
 
+		// From the first Lua 5.2 script on it is a table of Lua 5.2: what C# writes becomes a float at once, and no later call
+		// walks the table again.
+		[Test]
+		public void NumberEntry_ATableThatALua52ScriptHasHoldsFloats()
+		{
+			foreach (bool filled in new[] { true, false })
+			{
+				Table t = filled ? SharedTable(DynValue.NewNumber(5), DynValue.NewNumber(9007199254740993)) : new Table(null);
+
+				if (filled)
+					t = t.Get("inner").Table;
+
+				Assert.IsFalse(t.ReadOnly);
+				var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+				s.Globals["t"] = t;
+
+				var inner = new Table(null);
+				inner["a"] = 7;
+				inner["deep"] = new Table(null);
+				inner.Get("deep").Table["a"] = 7;
+				var meta = new Table(null);
+				meta["a"] = 7;
+
+				t["frame"] = 7;
+				t.Set(DynValue.NewNumber(9007199254740993), DynValue.True);
+				t.Append(DynValue.NewNumber(7));
+				t["new"] = inner;
+				t.MetaTable = meta;
+				inner["later"] = 7;
+
+				foreach (DynValue v in new[] { t.Get("frame"), t.Get(t.Length), inner.Get("a"), inner.Get("later"), inner.Get("deep").Table.Get("a"), meta.Get("a") })
+					Assert.IsTrue(v.Number == 7 && !v.IsInteger, filled.ToString());
+
+				Assert.IsTrue(t.Pairs.All(p => !p.Key.IsInteger && !p.Value.IsInteger));
+				Assert.AreEqual("7 7 7 true", s.DoString("return t.frame .. ' ' .. t.new.later .. ' ' .. t.new.deep.a .. ' ' .. tostring(t[9007199254740992])").String);
+			}
+		}
+
 		// Filled or made by a Lua 5.5 script, and given to one of Lua 5.2 after it.
 		[Test]
 		public void NumberEntry_ATableThatALua55ScriptFilled()

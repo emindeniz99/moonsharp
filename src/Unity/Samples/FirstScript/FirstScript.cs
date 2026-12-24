@@ -22,8 +22,7 @@ namespace MoonSharp.Samples
 		{
 			MoonSharp.Generated.GeneratedUserData.RegisterAll();
 
-			var script = new Script();
-			script.Globals["turner"] = new Turner(transform);
+			Script script = CreateScript(new Turner(transform));
 
 			try
 			{
@@ -38,6 +37,14 @@ namespace MoonSharp.Samples
 			{
 				Debug.LogError(e.DecoratedMessage, this);
 			}
+		}
+
+		/// <summary>A script with all that it can use. The definitions for lua-language-server are made from it too.</summary>
+		public static Script CreateScript(Turner turner)
+		{
+			var script = new Script();
+			script.Globals["turner"] = turner;
+			return script;
 		}
 
 		void Update()

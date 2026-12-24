@@ -18,6 +18,8 @@ namespace MoonSharp.PhoneTest
 		public int Prop { get; set; }
 		public string Name { get; private set; }
 		public event EventHandler<EventArgs> Changed;
+		public event Action<int> Scored;
+		public event PhoneMove Moved;
 
 		public PhoneApi() : this("phone") { }
 		public PhoneApi(string name) { Name = name; }
@@ -38,7 +40,11 @@ namespace MoonSharp.PhoneTest
 		public static int Fail(int x) { throw new ScriptRuntimeException("phone-fail-" + x); }
 		public static int Crash(int x) { throw new InvalidOperationException("phone-crash-" + x); }
 		public void Raise() { if (Changed != null) Changed(this, EventArgs.Empty); }
+		public void Score(int n) { if (Scored != null) Scored(n); if (Moved != null) Moved(PhoneMode.On, new PhoneVec { X = n }, "far", true); }
 	}
+
+	public delegate void PhoneMove(PhoneMode mode, PhoneVec to, string name, bool fast);
+	public delegate void PhoneRef(ref int value);
 
 	[MoonSharpUserData]
 	public partial struct PhoneVec
@@ -55,6 +61,10 @@ namespace MoonSharp.PhoneTest
 	{
 		public int Value = 5;
 		public string Text { get; set; }
+		public event Action<int> Scored;
+		public event Action<PhoneMode, float> Unlisted;
+		public event PhoneRef Impossible;
+		public void Score(int n) { if (Scored != null) Scored(n); if (Unlisted != null) Unlisted(PhoneMode.On, n); if (Impossible != null) Impossible(ref n); }
 		public PhoneReflected() { }
 		public PhoneReflected(int v) { Value = v; }
 		public int Plus(int x) { return Value + x; }

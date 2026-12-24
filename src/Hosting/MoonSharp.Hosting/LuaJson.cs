@@ -508,7 +508,7 @@ namespace MoonSharp.Hosting
 			if (IsExactInteger(d))
 				sb.Append(((long)d).ToString(CultureInfo.InvariantCulture));
 			else
-				sb.Append(d.ToString("R", CultureInfo.InvariantCulture));
+				sb.Append(d.ToString("R", CultureInfo.InvariantCulture).Replace('E', 'e'));
 		}
 
 		static bool IsExactInteger(double d)

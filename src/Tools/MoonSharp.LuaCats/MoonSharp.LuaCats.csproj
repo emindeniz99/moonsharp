@@ -11,6 +11,8 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <!-- For the editor; the Unity package compiles this folder as MoonSharp.LuaCats.asmdef. -->
+        <Compile Remove="UnityMenu.cs" />
         <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
     </ItemGroup>
 

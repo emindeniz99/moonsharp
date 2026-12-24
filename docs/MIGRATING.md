@@ -4264,6 +4264,23 @@ used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()
 **Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
 as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.
 
+
+
+## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
+
+All three are about types without generated bindings, in a player.
+
+**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
+player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
+as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+
+**A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
+a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
+
+**A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
+the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
+`pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
+
 ## A generic `for` keeps three values on the stack; dump format 0x15E
 
 **Before:** `for k, v in pairs(t) do` made 248 bytes of garbage each time it started, on 64-bit .NET (288 with `ipairs`, 280 with
@@ -4332,13 +4349,16 @@ the SDK is not needed) and change paths that contain `net8.0`. A machine with bo
 library, which needs no .NET on the machine, and the interpreter itself, which stays `netstandard2.0` and `net45` and is still
 tested on .NET 8.
 
-## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
+## Numbers with an exponent have a small e
 
-All three are about types without generated bindings, in a player.
+`tostring(1e21)` and `1e21 .. ""` gave `1E+21`, .NET's way. Lua writes `1e+21`, as `string.format` and `json.serialize` did here already.
+Now every text of a number has the small e: `tostring`, `..`, `print`, `table.concat`, a number for a `string` parameter of C#,
+`DynValue.ToString`, `ToPrintString` and `CastToString`, the JSON of the hosting contract. The digits are as before.
 
-**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
-player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
-as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+**Affected:** numbers of 1e17 and more, or below 0.0001, that a script or a host turns into text and compares with stored text.
+`tonumber` and `double.Parse` read both.
+
+
 
 **A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
 a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
@@ -4346,3 +4366,32 @@ a random number: libil2cpp reads memory it did not write. **After:** the call is
 **A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
 the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
 `pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
+
+## Numbers as `decimal` on .NET 11
+
+.NET 11 changed its conversion from `double` to `decimal`: it is exact, so `(decimal)0.1` is 0.1000000000000000055511151231. MoonSharp keeps
+the 15 digits of the other runtimes: 0.1 in a script is 0.1 in a `decimal` parameter, field or property on every one of them.
+
+**Affected:** nobody who used MoonSharp on .NET 10 or older, on Mono or on IL2CPP. C# code of your own that casts a `double` from a script
+to `decimal` gets .NET 11's digits there.
+
+## Events with numbers, enums and structs
+
+**Before:** an event such as `event Action<int> ScoreChanged` was not registered: `obj.ScoreChanged` was an unknown member, and nothing said
+why. The same for an event whose handler returns a value or has a `ref` parameter.
+
+**After:** `obj.ScoreChanged.add(f)` and `remove(f)` work, for handlers with up to four parameters, with a result too: the last handler's goes
+to the C# code that raises the event. Each Lua function is on the event as a delegate of its own, as with `+=` in C#. Raising it makes no
+garbage, but for a struct or enum that becomes userdata. The rules are those of other events: a function added twice runs twice, `remove`
+takes one and does nothing for a function that is not there, and an error in a handler reaches the C# code that raised the event.
+When a function was added twice with another one between, `remove` takes the last of the two, as in C#; other events take the first.
+
+Where a Lua function cannot be such a handler, `add` is a script error that names the event and the reason: more than four parameters, a `ref`
+or `out` parameter, or, on IL2CPP and NativeAOT, a type without generated bindings whose delegate has no compiled code. For the last,
+list the delegate type in `[assembly: MoonSharpUserDataTypes(typeof(...))]` and call `GeneratedUserData.RegisterAll()`.
+
+With generated bindings, `add` and `remove` of every accessible event are compiled code, and warning MSUD001 is gone for them.
+
+**Affected:** a script that asks whether such an event exists (`obj.ScoreChanged` was an error), and code that calls
+`EventMemberDescriptor.CheckEventIsCompatible` to find such events: it accepts them now. Generated bindings need this version of the
+interpreter; those made by an older generator still work.

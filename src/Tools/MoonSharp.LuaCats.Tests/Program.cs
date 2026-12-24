@@ -27,6 +27,7 @@ namespace MoonSharp.LuaCats.Tests
 		static readonly string[] ExpectedWarnings =
 		{
 			"Sample.Player.GetSecret: Sample.Secret is not registered: a script that reads one gets an error (\"cannot convert clr type\"); declared as any",
+			"Sample.Quest.Before: a script cannot handle this event: with a number, an enum or a struct a handler has up to 4 parameters, and none by reference",
 		};
 
 		static int s_Failures;
@@ -52,6 +53,7 @@ namespace MoonSharp.LuaCats.Tests
 			CheckDeterministic(result);
 			CheckWarnings(result);
 			CheckGoodScriptRuns();
+			Check(LuaCatsGenerator.Generate(SampleApi.CreateScript()).Files.SequenceEqual(result.Files), "the same files after a script has used the types");
 
 			if (luals >= 0 && luals + 1 < args.Length)
 				CheckWithLanguageServer(result, args[luals + 1]);

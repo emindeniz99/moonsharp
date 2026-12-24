@@ -26,6 +26,10 @@ Only the interpreter and the source generator come from the two commits.
 - **The order of the functions in a program changes its speed**, by several percent in a single loop. So each side is built
   `--layouts` times as NativeAOT code, each time with its functions in another random order, and the geometric mean of the
   builds counts. The second base has orders of its own, so A/A shows this noise too, not only that of the machine.
+  No better order was found (`d7d59103`, 105 loops and games on x64, best of 8 processes, against the mean of 8 random
+  orders at 0.990 to 1.011): the 931 functions with 99.9% of the instructions side by side 0.997, the mean of 6 orders among
+  themselves (0.984 to 1.008); the same sorted by cost 0.990. The compiler's own order has 0.978, and every normal build
+  has it already.
 - On Mono A/A is the same files in other processes.
 - **Noise of a row**: 95% of the rows have an A/A within it. A ratio outside of it is bold. About one bold row in twenty is
   chance.

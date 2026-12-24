@@ -202,6 +202,30 @@ end
 		}
 
 		[Test]
+		public void Dap_BreakpointsInAChunkFromADump()
+		{
+			var compiler = new Script();
+			var dump = new MemoryStream();
+			compiler.Dump(compiler.LoadString(Program, null, DebuggedHost.File), dump);
+			dump.Position = 0;
+
+			using var host = new DebuggedHost();
+			using var client = host.Attach(Obj(("stopOnEntry", false)), c => DebuggedHost.SetBreakpoints(c, 11));
+			client.Ended(DebuggedHost.Run(() => host.Script.DoStream(dump, null, DebuggedHost.File)));
+			JsonArray lines = DebuggedHost.SetBreakpoints(client, 3, 8, 11, 99);
+			Assert.AreEqual("3 9 11 99", string.Join(" ", lines.Select(l => l["line"])));
+			DebuggedHost.SetBreakpoints(client, 3, 11);
+			Task<DynValue> run = host.Call("main");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("main:11", client.Frames());
+			client.Go("continue");
+			client.Stopped(run, "breakpoint");
+			Assert.AreEqual("add:4 main:11", client.Frames());
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
 		public void Dap_BreakpointOnALineWithSeveralStatements()
 		{
 			using var host = new DebuggedHost(@"function f()

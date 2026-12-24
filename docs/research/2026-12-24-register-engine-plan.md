@@ -115,6 +115,19 @@ cases, `Call` and `Ret1` among them, had become calls. The slow paths save their
 those are inlined again. Both together took the 105 loops as NativeAOT code from 0.797 to 0.775 of the stack engine (Lua 5.2 mode) and from 0.788
 to 0.772 (5.5 mode). To look: `DOTNET_JitDisasm=RegisterLoop` with `DOTNET_TieredCompilation=0`, and search it for calls of these methods.
 
+**What Lua 5.5 costs a 5.2 script on the stack engine** [S], 105 loops counted against the version before it. NativeAOT: 3.4% more
+instructions. 2.6 of these points come from the layout of `LuaValue`: `Integer` and `Number` share their bytes, and .NET does not keep the
+fields of such a struct in registers, so every copy goes through memory. The form without that, `MOONSHARP_COMPACT_VALUES`, takes 0.7% more.
+It changes the other cases so (compact against shared bytes; Lua 5.5 mode, all loops):
+
+| | stack engine | register engine |
+|---|---|---|
+| NativeAOT | 0.975 | 0.996 |
+| Mono | 1.010 | 1.014 (numeric loops up to 1.09) |
+
+Mono shows no cost for 5.2 scripts in either form (0.993). IL2CPP, which decides, is not measured: its C++ compiler can treat both
+forms otherwise. Two sharp edges of the compact form: it converts bits through `BitConverter`, and 32-bit x86 may change them.
+
 ## Three costs to fix (step 2)
 
 Instructions per operation on Mono [S]:

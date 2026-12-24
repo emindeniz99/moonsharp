@@ -1406,15 +1406,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The same for a caller with more registers than all the calls between it and the checkpoint together. The place where they end was
 		// looked for in the last 64 calls: at a depth of 66 the script kept 64 tables, which no measurement counted.
-		[TestCase(false)]
-		[TestCase(true)]
-		public void RegisterVm_LetsGoOfTheRegistersOfACallerFarAway(bool lua55)
+		[Test]
+		public void RegisterVm_LetsGoOfTheRegistersOfACallerFarAway()
 		{
 			string tables = string.Join(", ", System.Linq.Enumerable.Repeat("{}", 100));
 
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 			foreach (int depth in new[] { 1, 30, 62, 64, 66, 70, 90, 97, 100, 150, 1000 })
 			{
-				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				Script s = new Script(CoreModules.Preset_Complete, version);
 				s.Options.RegisterVm = true;
 				int above = -1;
 				s.Globals["measured"] = (Action)(() =>
@@ -1431,7 +1431,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					big()
 					measured()
 					return 1").Number);
-				Assert.AreEqual(0, above, "after a measurement, at a depth of " + depth);
+				Assert.AreEqual(0, above, version + ", after a measurement, at a depth of " + depth);
 				AssertNoObjects(s);
 			}
 		}

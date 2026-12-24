@@ -2,14 +2,14 @@ Fault: a call from C# to a function of another chunk leaves that chunk as the ru
 Test: unit ChunkCodeTests.Chunk_IsTheRunningOneAgainAfterACallFromCSharp
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
-index ecb19979..a1752bc4 100755
+index fc5edf2b..d8c208ab 100755
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
-@@ -130,8 +130,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -133,8 +133,6 @@ namespace MoonSharp.Interpreter.Execution.VM
  
  					m_CanYield = canYield;
  
--					if (m_RunningChunk != running)
+-					if (executionStackBase > 0 && m_RunningChunk != running)
 -						m_RunningChunk = running;
  
  					if (stopwatch != null)

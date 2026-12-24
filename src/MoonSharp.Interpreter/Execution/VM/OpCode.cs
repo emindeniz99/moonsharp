@@ -105,9 +105,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// two floats. They follow the others directly, so that one jump table covers both.
 		JLtI, JLeI, JEqI, AddI, SubI, MulI, DivI, ModI, PowI,
 
-		// Add, Sub or Mul (the OpCode says which) in a Lua 5.5 chunk, with both operands on the stack: two
-		// integers first, then what the opcode does.
-		ArithI,
+		// Add, Sub, Mul or Less (the OpCode says which) in a Lua 5.5 chunk, with both operands on the stack:
+		// two integers first, then what the opcode does.
+		StackI,
 
 		// Values that a local, a constant or a table gives, with what consumes them. NumVal3 says where the
 		// operands are and whether a condition takes the result (Next when it is true, Target when not); else

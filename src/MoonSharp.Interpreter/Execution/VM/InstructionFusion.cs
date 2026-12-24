@@ -140,7 +140,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.PowF: i.FusedOpCode = OpCode.PowI; break;
 				case OpCode.Add:
 				case OpCode.Sub:
-				case OpCode.Mul: i.FusedOpCode = OpCode.ArithI; break;
+				case OpCode.Mul:
+				case OpCode.Less: i.FusedOpCode = OpCode.StackI; break;
 			}
 		}
 

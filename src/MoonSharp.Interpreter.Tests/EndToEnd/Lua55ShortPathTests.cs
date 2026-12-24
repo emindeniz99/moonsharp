@@ -33,11 +33,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(t.meta + t.one) put(t.one - t.meta) put(t.meta * t.meta)
 				put(t.one + two()) put(two() - t.one) put(two() * two())
 				put(pcall(function() return t.one + t.none end)) put(pcall(function() return t.text * t.meta.x end))
+
+				-- A comparison whose result is a value, and a negation.
+				local lt = setmetatable({}, { __lt = function() return 'yes' end, __unm = function() return 'unm' end })
+				local function less(a, b) return a < b end
+				local function more(a, b) return a > b end
+				local function neg(a) return -a end
+				put(less(t.one, t.three)) put(less(t.three, t.one)) put(more(t.three, t.one)) put(less(t.min, t.max))
+				put(less(t.one, t.half)) put(less(t.half, t.one)) put(less(t.max, 2^63)) put(less('a', 'b')) put(less(lt, lt))
+				put(pcall(less, t.one, t.text)) put((less(two(), t.three)))
+				put(neg(t.one)) put(neg(t.min) == t.min) put(neg(t.half)) put(neg(t.text)) put(neg(lt)) put(pcall(neg, {}))
 				return table.concat(r, ' ')");
 
 			Assert.AreEqual("integer:4 integer:-2 integer:9 true true integer:1 integer:0 "
 				+ "float:3.5 float:1.5 float:7.5 float:5.0 integer:11 integer:-9 integer:100 "
-				+ "add sub mul integer:6 integer:4 integer:25 false false", got);
+				+ "add sub mul integer:6 integer:4 integer:25 false false "
+				+ "true false true true true false true true true false false "
+				+ "integer:-1 true float:-2.5 integer:-10 unm false", got);
 		}
 
 		[Test]

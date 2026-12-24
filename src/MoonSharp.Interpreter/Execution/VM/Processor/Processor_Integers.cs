@@ -337,6 +337,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int ExecUnary55(OpCode op, int instructionPtr)
 		{
+			ref LuaValue top = ref m_ValueStack.Peek();
+
+			if (op == OpCode.Neg && top.Type == LuaValue.IntegerType)
+			{
+				top.Integer = unchecked(-top.Integer);
+				return instructionPtr;
+			}
+
 			LuaValue v = m_ValueStack.Pop().ToScalar();
 			LuaValue n = v;
 			long i;

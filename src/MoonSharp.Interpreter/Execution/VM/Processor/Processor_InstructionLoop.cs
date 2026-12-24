@@ -677,6 +677,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 								goto frame_changed;
 						}
 						break;
+					case OpCode.ArithI:
+						{
+							LuaValue[] items = stack.Items;
+							int top = stack.Count;
+							ref LuaValue l = ref items[top - 2];
+
+							if (l.Type != LuaValue.IntegerType || items[top - 1].Type != LuaValue.IntegerType)
+								goto arithmetic;
+
+							// In place, as ExecArithmetic does it: an integer holds no object to clear.
+							long r = items[top - 1].Integer;
+							l.Integer = unchecked(i.OpCode == OpCode.Add ? l.Integer + r : i.OpCode == OpCode.Sub ? l.Integer - r : l.Integer * r);
+							stack.Count = top - 1;
+						}
+						break;
 					case OpCode.ForLoop55:
 						{
 							// stack: the iterations left, step, counter (integers), or limit, step, counter (floats)
@@ -3059,6 +3074,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Div:
 				case OpCode.Mod:
 				case OpCode.Power:
+				case OpCode.ArithI:
 				case OpCode.IndexN:
 					return true;
 				default: // Index too: userdata[f()] passes every result to the indexer

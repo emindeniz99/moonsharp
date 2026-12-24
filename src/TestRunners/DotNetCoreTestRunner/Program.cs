@@ -8,8 +8,10 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using MoonSharp.Interpreter.Tests;
+using MoonSharp.Interpreter.Tests.EndToEnd;
 using NUnit.Framework;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text.RegularExpressions;
 using MoonSharp.Interpreter;
@@ -172,6 +174,27 @@ namespace DotNetCoreTestRunner
 			}
 		}
 
+		// NumberTargetsTests reaches these members by name only. NativeAOT compiles a generic base class for a value
+		// type only where the code names it; a game that registers such a class needs the same line.
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<sbyte>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<byte>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<short>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<ushort>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<int>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<uint>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<long>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<ulong>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<float>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<decimal>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<double>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<NumberTargets.SByteEnum>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<NumberTargets.ByteEnum>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<NumberTargets.Int16Enum>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<NumberTargets.UInt16Enum>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<NumberTargets.Int32Enum>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<NumberTargets.UInt32Enum>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<NumberTargets.Int64Enum>))]
+		[DynamicDependency(DynamicallyAccessedMemberTypes.All, typeof(NumberTargets.Target<NumberTargets.UInt64Enum>))]
 		static int TestMain(string[] args)
 		{
 			Console.ForegroundColor = ConsoleColor.Magenta;

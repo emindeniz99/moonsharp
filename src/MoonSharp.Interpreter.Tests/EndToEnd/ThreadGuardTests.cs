@@ -86,6 +86,53 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Threads that enter at the same moment: one gets in and has its own result, the others are refused, and
+		// afterwards the script is free. The check once read and wrote the owner in separate steps: two threads ran
+		// on one stack, and the lost count kept every later thread out for good.
+		[Test]
+		public void ThreadGuard_ThreadsThatEnterAtOnce()
+		{
+			Script script = new Script(CoreModules.None);
+			DynValue f = script.DoString("return function(a) return a + 1 end");
+			int entered = 0;
+			Exception failure = null;
+			System.Diagnostics.Stopwatch time = System.Diagnostics.Stopwatch.StartNew();
+
+			// By time: a machine with one core takes longer to get two threads into the same moment.
+			ThreadStart work = () =>
+			{
+				for (int i = 0; failure == null && time.ElapsedMilliseconds < 1500; i++)
+				{
+					try
+					{
+						double result = script.Call(f, DynValue.NewNumber(i)).Number;
+						Interlocked.Increment(ref entered);
+
+						if (result != i + 1)
+							failure = new Exception("f(" + i + ") gave " + result);
+					}
+					catch (InvalidOperationException)
+					{
+						// refused
+					}
+					catch (Exception ex)
+					{
+						failure = ex;
+					}
+				}
+			};
+
+			Thread first = new Thread(work), second = new Thread(work);
+			first.Start();
+			second.Start();
+			first.Join();
+			second.Join();
+
+			Assert.IsNull(failure, failure != null ? failure.ToString() : "");
+			Assert.Greater(entered, 0);
+			Assert.AreEqual(1.0, script.DoString("return 1").Number);
+		}
+
 		[Test]
 		public void ThreadGuard_ARefusedEntryLeavesNoLevelBehind()
 		{

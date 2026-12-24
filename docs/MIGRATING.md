@@ -3388,7 +3388,8 @@ and `Coroutine.Resume` of any coroutine of the script.
 first thread ran a coroutine. It was also switched off by the first nested call that returned (a C# function that
 calls Lua, `coroutine.resume`, `coroutine.wrap`): two threads then ran on one stack without an error. And every
 refused entry cost that thread one of its 200 levels of nesting into the VM for good: after 200 refusals every
-`Script` on the thread, new ones too, failed with `C stack overflow`.
+`Script` on the thread, new ones too, failed with `C stack overflow`. Two threads that entered at the same moment
+could both get in.
 
 **Affected:** hosts that use one `Script` from two threads at the same time. That was never safe; they now get the
 exception every time. A thread may still use a script after another thread has left it.

@@ -353,6 +353,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The check for two threads in one `Script` holds until the outermost call returns and covers the
   script's coroutines. A nested call switched it off, and each refused entry used up one of the
   thread's 200 nesting levels for good.
+- Two threads that enter one `Script` at the same moment: one gets in and the other is refused. Both
+  could get in, and the script could then refuse every thread for good.
 - An extension method registered after the first call of a method goes on to win the calls it
   matches best. It won one call, then the choice cached before it came back, in every `Script`.
 - A number past the integer range (`select(2^31, ...)`, `string.char(1/0)`, `table.unpack(t, 1/0, 3)`) means

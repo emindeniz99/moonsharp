@@ -16,14 +16,15 @@ namespace MoonSharp.Interpreter
 	/// booleans and small integers); changing a <see cref="DynValue"/> after storing it does not change the
 	/// table.</item>
 	/// <item>A key goes to the array part when it is at most max(2 * capacity, 4) and at most 4096 past the
-	/// capacity, and when more than half of the grown array would hold values; on growth, hash keys in the new
+	/// capacity, and when at least half of the grown array would hold values; on growth, hash keys in the new
 	/// range move into the array.</item>
 	/// <item>The hash part is a compact dictionary: entries are appended in insertion order and chained from
 	/// bucket heads. Tables that got the same keys in the same order keep each key in the same entry, which
 	/// the VM's field caches use (<see cref="TryGetEntry"/>).</item>
 	/// <item><c>next</c>, <c>pairs</c> and <see cref="Pairs"/> return keys in insertion order across both parts.
 	/// Keys 1..m_Prefix, appended in order while the hash part was empty, come first; every other array key
-	/// has a pointer entry in the hash part that marks its place. A key of the prefix that was forgotten
+	/// has a pointer entry in the hash part that marks its place, except the keys of the run: array keys
+	/// stored one after the other share one entry, the last one, until another key follows them. A key of the prefix that was forgotten
 	/// leaves a hole there; when it gets a value again it goes to the end of the order, and the keys from
 	/// it on leave the prefix (<see cref="LeavePrefix"/>).</item>
 	/// <item>Assigning nil keeps the key, dead, so <c>next</c> keeps working while a loop clears fields. Dead
@@ -78,6 +79,9 @@ namespace MoonSharp.Interpreter
 		const byte ReadOnlyFlag = 1;
 		// Key m_Length + 1 may have a value: the border is at m_Length or after it (FindBorder).
 		const byte LengthOpenFlag = 2;
+		// The last entry is a run: array keys Hash..Next, stored one after the other, follow in the order
+		// without an entry each. It is in no bucket chain.
+		const byte RunFlag = 4;
 
 		// 0 or a key with a value. It is the border, t[m_Length + 1] == nil, unless LengthOpenFlag is set.
 		int m_Length;
@@ -270,15 +274,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Sizes a new table for what its constructor lists. The named fields are stored first, so that each
-		/// positional value also has an entry in the hash part, for its place in the order.
+		/// Sizes a new table for what its constructor lists. The named fields are stored first, so the
+		/// positional values share one entry in the hash part, for their place in the order.
 		/// </summary>
 		internal void ReserveFields(int named, int positional)
 		{
 			ReserveArray(positional);
 
 			if (named > 0)
-				ReserveHash(named + positional);
+				ReserveHash(named + 1);
 		}
 
 		/// <summary>
@@ -407,7 +411,7 @@ namespace MoonSharp.Interpreter
 			m_Buckets = null;
 			m_Count = 0;
 			m_Length = 0;
-			m_Flags &= unchecked((byte)~LengthOpenFlag);
+			m_Flags &= unchecked((byte)~(LengthOpenFlag | RunFlag));
 			m_Pending = null;
 			m_GrowSkip = 0;
 		}
@@ -698,10 +702,77 @@ namespace MoonSharp.Interpreter
 				Charge(MemoryMeter.EntryBytes * MinCapacity);
 				Allocate(MinCapacity);
 			}
-			else if (m_Count == m_Entries.Length)
-				Rebuild(1);
+			else
+			{
+				if ((m_Flags & RunFlag) != 0)
+					CloseRun();
+
+				if (m_Count == m_Entries.Length)
+					Rebuild(1);
+			}
 
 			AppendEntry(ref key, hash, ref value);
+		}
+
+		// Array key key, new and not the next one of the prefix or of the run, starts a run at the end of the
+		// order.
+		void StartRun(int key)
+		{
+			LuaValue nil = LuaValue.Nil, pointer = LuaValue.Void;
+			AddEntry(nil, key, ref pointer);
+			// AppendEntry put it into a bucket chain as its first entry
+			ref Entry e = ref m_Entries[m_Count - 1];
+			m_Buckets[Bucket(key)] = e.Next + 1;
+			e.Next = key;
+			m_Flags |= RunFlag;
+		}
+
+		bool IsAbsent(int key)
+		{
+			return m_Array[key - 1].Type == DataType.Nil && m_Array[key - 1].Object == null;
+		}
+
+		// Another key comes after the run: each of its keys gets a pointer entry, the first one in the run's
+		// own entry. The work is in proportion to the keys the run got, and each is in one run only.
+		void CloseRun()
+		{
+			int last = m_Count - 1;
+			int first = m_Entries[last].Hash, end = m_Entries[last].Next;
+
+			if (end > first)
+			{
+				int others = 0;
+
+				for (int k = first + 1; k <= end; k++)
+					if (!IsAbsent(k))
+						others++;
+
+				s_ScanSteps += end - first;
+
+				// Before anything changes: it can raise "not enough memory".
+				if (m_Count + others > m_Entries.Length)
+				{
+					Rebuild(others);
+					last = m_Count - 1;
+				}
+			}
+
+			m_Flags &= unchecked((byte)~RunFlag);
+
+			if (IsAbsent(first))
+			{
+				m_Entries[last].Value = LuaValue.Nil;
+			}
+			else
+			{
+				int b = Bucket(first);
+				m_Entries[last].Next = m_Buckets[b] - 1;
+				m_Buckets[b] = last + 1;
+			}
+
+			for (int k = first + 1; k <= end; k++)
+				if (!IsAbsent(k))
+					AppendPointer(k);
 		}
 
 		// Drops dead and removed entries, keeping the order; doubles the capacity when more than half of it
@@ -713,7 +784,9 @@ namespace MoonSharp.Interpreter
 
 			Entry[] old = m_Entries;
 			int oldCount = m_Count;
-			int live = 0;
+			// the entry of a run is kept as it is, last
+			int live = (m_Flags & RunFlag) >> 2;
+			oldCount -= live;
 
 			for (int i = 0; i < oldCount; i++)
 				if (IsLive(ref old[i]))
@@ -737,6 +810,9 @@ namespace MoonSharp.Interpreter
 				else if (old[i].Value.Type == DataType.Void)
 					m_Array[old[i].Hash - 1] = LuaValue.Nil;
 			}
+
+			if ((m_Flags & RunFlag) != 0)
+				m_Entries[m_Count++] = old[oldCount];
 		}
 
 		// Takes an entry out of its bucket chain; it stays in the entry list as a hole until the next Rebuild.
@@ -871,6 +947,9 @@ namespace MoonSharp.Interpreter
 		// key leaves once. Entry indices move by the number of new entries; pending entry indices follow.
 		void LeavePrefix(int key)
 		{
+			if ((m_Flags & RunFlag) != 0)
+				CloseRun();
+
 			int oldPrefix = m_Prefix;
 			int first = Math.Max(1, Math.Min(key, oldPrefix - m_Count + 1));
 			int moved = 0;
@@ -948,7 +1027,9 @@ namespace MoonSharp.Interpreter
 			if (key > newLen || key - len > MaxArrayGap)
 				return false;
 
-			// Lua's rule: grow only when more than half of the new size would hold values. A queue over ever
+			// Lua's rule, with "at least" for its "more than": grow only when half of the new size would hold
+			// values. So a table filled from key 2 on grows like one filled from 1; Lua finds room for it
+			// when its hash part is full, which here would cost an entry for each key. A queue over ever
 			// growing integer keys would otherwise grow the array without bound while few slots are live.
 			// A full sequence (the keys known to have values cover the array) needs no count; after a refusal
 			// the next len checks are skipped, so the count stays amortised O(1) per insert.
@@ -969,7 +1050,7 @@ namespace MoonSharp.Interpreter
 						live++;
 				}
 
-				if (live + 1 <= newLen / 2)
+				if (live + 1 < newLen / 2)
 				{
 					m_GrowSkip = len;
 					return false;
@@ -1027,14 +1108,11 @@ namespace MoonSharp.Interpreter
 					LeavePrefix(key);
 
 				if (m_Count == 0 && key == m_Prefix + 1)
-				{
 					m_Prefix = key;
-				}
+				else if ((m_Flags & RunFlag) != 0 && m_Entries[m_Count - 1].Next == key - 1)
+					m_Entries[m_Count - 1].Next = key;
 				else
-				{
-					LuaValue nil = LuaValue.Nil, pointer = LuaValue.Void;
-					AddEntry(nil, key, ref pointer);
-				}
+					StartRun(key);
 			}
 
 			// AddEntry may rebuild the hash part, which writes m_Array but never moves it
@@ -1555,7 +1633,13 @@ namespace MoonSharp.Interpreter
 			bool wasLive = arr[key - 1].Type != DataType.Nil;
 
 			if (key > m_Prefix)
-				Unlink(FindPointer(key));
+			{
+				// a key of the run has no entry
+				int p = FindPointer(key);
+
+				if (p >= 0)
+					Unlink(p);
+			}
 
 			arr[key - 1] = LuaValue.Nil;
 
@@ -1625,7 +1709,7 @@ namespace MoonSharp.Interpreter
 		#region Iteration
 
 		// Finds the first live key at a position >= pos. Positions [0, m_Prefix) are the prefix keys, the
-		// rest are entries.
+		// rest are entries and, from the entry of the run on, its keys.
 		bool Advance(ref int pos, out LuaValue key, out LuaValue value)
 		{
 			int head = m_Prefix;
@@ -1643,8 +1727,10 @@ namespace MoonSharp.Interpreter
 			}
 
 			Entry[] entries = m_Entries;
+			int run = (m_Flags & RunFlag) >> 2;
+			int count = m_Count - run;
 
-			for (int i = pos - head; i < m_Count; i++)
+			for (int i = pos - head; i < count; i++)
 			{
 				DataType t = entries[i].Value.Type;
 
@@ -1671,6 +1757,23 @@ namespace MoonSharp.Interpreter
 				return true;
 			}
 
+			if (run != 0)
+			{
+				// the keys of the run take the positions from its entry's on
+				int first = entries[count].Hash, end = entries[count].Next;
+
+				for (int k = first + Math.Max(0, pos - head - count); k <= end; k++)
+				{
+					if (arr[k - 1].Type != DataType.Nil)
+					{
+						key = LuaValue.FromNumber(k);
+						value = arr[k - 1];
+						pos = head + count + k - first + 1;
+						return true;
+					}
+				}
+			}
+
 			key = LuaValue.Nil;
 			value = LuaValue.Nil;
 			pos = int.MaxValue;
@@ -1688,6 +1791,14 @@ namespace MoonSharp.Interpreter
 				{
 					if (idx <= m_Prefix)
 						return (m_Array[idx - 1].Type != DataType.Nil || m_Array[idx - 1].Object != null) ? idx - 1 : -1;
+
+					if ((m_Flags & RunFlag) != 0)
+					{
+						int first = m_Entries[m_Count - 1].Hash;
+
+						if (idx >= first && idx <= m_Entries[m_Count - 1].Next)
+							return IsAbsent(idx) ? -1 : m_Prefix + m_Count - 1 + idx - first;
+					}
 
 					int p = FindPointer(idx);
 					return (p >= 0) ? m_Prefix + p : -1;
@@ -1723,7 +1834,17 @@ namespace MoonSharp.Interpreter
 
 			int start = pos;
 			Advance(ref pos, out nextKey, out value);
-			steps = Math.Min(pos, m_Prefix + m_Count) - start;
+
+			if (pos == int.MaxValue)
+			{
+				// the end: every place that was left
+				pos = m_Prefix + m_Count;
+
+				if ((m_Flags & RunFlag) != 0)
+					pos += m_Entries[m_Count - 1].Next - m_Entries[m_Count - 1].Hash;
+			}
+
+			steps = pos - start;
 			return true;
 		}
 

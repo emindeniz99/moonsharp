@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -291,7 +291,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				var dead = new HashSet<object>();
 				int size = 3 + random.Next(30);
 
-				for (int k = 1; k <= size; k++) { table.Set(k, DynValue.True); order.Add(k); }
+				// every third table starts with a field, every third one at key 2: their keys are a run
+				if (round % 3 == 1) { table.Set("first", DynValue.True); order.Add("first"); }
+
+				for (int k = (round % 3 == 2) ? 2 : 1; k <= size; k++) { table.Set(k, DynValue.True); order.Add(k); }
 
 				for (int step = 0; step < 200; step++)
 				{
@@ -390,6 +393,50 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					}
 				}
 			}
+		}
+
+		static int EntriesOf(Table table)
+		{
+			return (int)typeof(Table).GetField("m_Count", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(table);
+		}
+
+		// Integer keys stored one after the other need no entry each in the hash part for their place in the
+		// order, also when the table does not start at 1 or has other keys first.
+		[Test]
+		public void IntegerKeysInARowShareOneEntry()
+		{
+			Script script = new Script();
+			script.DoString(@"
+				from2, from0, field, listed = {}, {}, { n = 0 }, { name = 'x', 1, 2, 3, 4, 5, 6, 7, 8 }
+				for i = 2, 10000 do from2[i] = true end
+				for i = 0, 10000 do from0[i] = i end
+				for i = 1, 10000 do field[i] = i; field.n = i end
+				for i = 9, 10000 do listed[i] = i end
+			");
+
+			Assert.AreEqual(1, EntriesOf(script.Globals.Get("from2").Table));
+			Assert.AreEqual(2, EntriesOf(script.Globals.Get("from0").Table));
+			Assert.AreEqual(2, EntriesOf(script.Globals.Get("field").Table));
+			Assert.AreEqual(2, EntriesOf(script.Globals.Get("listed").Table));
+
+			DynValue order = script.DoString(@"
+				local out = {}
+				from0.last = true
+				from0[5] = nil
+				from0.more = true        -- forgets key 5
+				from0[5] = 'back'        -- so it goes to the end
+				from0[10001] = 'new'
+				local n = 0
+				for k, v in pairs(from0) do
+					n = n + 1
+					if n <= 6 or n > 9998 then out[#out + 1] = tostring(k) end
+				end
+				out[#out + 1] = tostring(n)
+				out[#out + 1] = tostring(next(from0, 10000))
+				out[#out + 1] = tostring(next(listed, 'name')) .. tostring(next(listed, 8)) .. tostring(next(listed, 10000))
+				return table.concat(out, ' ')");
+
+			Assert.AreEqual("0 1 2 3 4 6 9999 10000 last more 5 10001 10004 last 19nil", order.String);
 		}
 
 		// The longest chain of entries that share a bucket of the hash part, read by reflection.

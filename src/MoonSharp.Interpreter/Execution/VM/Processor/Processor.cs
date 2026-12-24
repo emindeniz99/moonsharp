@@ -253,12 +253,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-			// The host's outermost call into this Script starts a new instruction count; the countdown
-			// at zero makes the first instruction read the interrupt handler and the debugger state.
+			// The host's outermost call into this Script starts a new instruction count. The countdown ends when the
+			// interrupt handler is due. A debugger sees the first instruction too; it is asked for last, because one that
+			// is attached from now on sets the countdown itself.
 			if (m_Debug.EntryDepth++ == 0)
 			{
-				m_Debug.Executed = m_Debug.Armed = m_Debug.Countdown = 0;
-				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1; // after the instruction that reads them
+				m_Debug.Executed = 0;
+				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
+				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
+
+				if (m_Debug.ActiveDebugger != null)
+					m_Debug.Armed = m_Debug.Countdown = 0;
 			}
 
 			if (m_Parent != null)

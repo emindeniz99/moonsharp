@@ -36,6 +36,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- Typed Lua in Unity: **MoonSharp > Generate LuaCATS Definitions** writes what your scripts can use for lua-language-server, for completion
+  and a check of all scripts ([docs/luacats.md](docs/luacats.md#in-unity)). Global functions made from delegates have their types now, and
+  `string?` of C# is `string?` in Lua.
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET
   CLI worker, a browser package (.NET WebAssembly, TypeScript API, Web Worker) in
   an interpreter build and an AOT build, a Java client with a worker process and

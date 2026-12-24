@@ -15,7 +15,7 @@ namespace Sample
 		public static readonly Type[] Types =
 		{
 			typeof(Abilities), typeof(DamageEventArgs), typeof(Entity), typeof(Inventory), typeof(Item),
-			typeof(Player), typeof(Player.Badge), typeof(Team), typeof(Vector2),
+			typeof(Player), typeof(Player.Badge), typeof(Quest), typeof(Team), typeof(Vector2),
 		};
 
 		/// <summary>Classes whose extension methods scripts can call on the types above.</summary>
@@ -38,6 +38,7 @@ namespace Sample
 			script.Globals["Player"] = typeof(Player);
 			script.Globals["Vector2"] = typeof(Vector2);
 			script.Globals["Item"] = typeof(Item);
+			script.Globals["Quest"] = typeof(Quest);
 			script.Globals["Team"] = typeof(Team);
 			script.Globals["Abilities"] = typeof(Abilities);
 			script.Globals["hero"] = new Player("hero");
@@ -45,7 +46,10 @@ namespace Sample
 			var game = new Table(script);
 			game["version"] = "1.0";
 			game["log"] = (Action<string>)(s => { });
+			game["find"] = (Func<string, bool, Player>)Quest.Find;
 			script.Globals["game"] = game;
+			script.Globals["roll"] = (Func<int, int, int>)((sides, times) => sides * times);
+			script.Globals["raw"] = (Func<ScriptExecutionContext, CallbackArguments, DynValue>)((c, a) => a[0]);
 
 			return script;
 		}
@@ -99,6 +103,26 @@ namespace Sample
 
 	/// <summary>Not registered: a member returning it is reported by the generator.</summary>
 	public class Secret { }
+
+#nullable enable
+	/// <summary>Nullable references: the marks of C# are read, for members, parameters, results and delegates.</summary>
+	public class Quest
+	{
+		public delegate string? Namer(Player player, string? title);
+
+		public string Title = "";
+		public string? Hint;
+		public Player? Owner { get; set; }
+		public Namer Name { get; set; } = (player, title) => title ?? player.Name;
+
+		/// <summary>Scripts do not find it, for its number; the generator reports it.</summary>
+		public event Action<int>? Progress;
+
+		public void Give(Player? owner, int progress) { Owner = owner; Progress?.Invoke(progress); }
+		public string? Reward(string kind, string? currency = null) { return currency == null ? null : kind + " in " + currency; }
+		public static Player? Find(string name, bool create) { return create ? new Player(name) : null; }
+	}
+#nullable restore
 
 	public struct Vector2
 	{

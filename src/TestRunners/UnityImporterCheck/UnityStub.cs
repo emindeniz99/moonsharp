@@ -88,9 +88,40 @@ namespace UnityEngine
 			Logged.Add(message);
 		}
 
+		public static void LogWarning(object message)
+		{
+			Logged.Add("warning: " + message);
+		}
+
 		public static void LogErrorFormat(string format, params object[] args)
 		{
 			Console.WriteLine("LogError: " + format, args);
+		}
+	}
+}
+
+namespace UnityEditor
+{
+	[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+	public sealed class MenuItem : Attribute
+	{
+		public MenuItem(string itemName)
+		{
+			menuItem = itemName;
+		}
+
+		public string menuItem;
+	}
+
+	public static class TypeCache
+	{
+		/// <summary>The class whose marked methods the project has.</summary>
+		public static Type Project;
+
+		public static IList<System.Reflection.MethodInfo> GetMethodsWithAttribute<T>() where T : Attribute
+		{
+			const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+			return Project.GetMethods(all).Where(m => m.IsDefined(typeof(T), false)).ToList();
 		}
 	}
 }

@@ -81,7 +81,8 @@ namespace MoonSharp.SourceGenerator
 				return UseArgument(prefix, "ToDynValue", n, DynValueArgumentHelper());
 
 			// Dynamic, nullable, decimal, char, arrays, delegates: the general conversion. "dynamic" is no type to C#'s typeof.
-			return "((" + name + ")args.ToObject(" + i + ", typeof(" + (t.TypeKind == TypeKind.Dynamic ? "object" : name) + "), \"" + parameter + "\"))";
+			NoConv(); // TypeOf is written with the first helper
+			return "((" + name + ")args.ToObject(" + i + ", " + prefix + "TypeOf<" + (t.TypeKind == TypeKind.Dynamic ? "object" : name) + ">.Value, \"" + parameter + "\"))";
 		}
 
 		/// <summary>CLR -> script: an expression converting <paramref name="x"/> as ClrToScriptConversions.ObjectToDynValue does.</summary>
@@ -179,7 +180,7 @@ namespace MoonSharp.SourceGenerator
 				? "(" + type + " == global::MoonSharp.Interpreter.DataType.Void || " + type + " == global::MoonSharp.Interpreter.DataType.Nil)"
 				: type + " == global::MoonSharp.Interpreter.DataType.Void";
 
-			return "(" + test + " && " + prefix + "NoConv(" + type + ", typeof(" + Names.Of(t) + ")))";
+			return "(" + test + " && " + prefix + "NoConv(" + type + ", " + prefix + "TypeOf<" + Names.Of(t) + ">.Value))";
 		}
 
 		// Argument helpers overload the DynValue ones by name, so they are kept under their own key.
@@ -233,13 +234,13 @@ namespace MoonSharp.SourceGenerator
 			return
 "		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
 "		{\n" +
-"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(" + type + ")))\n" +
+"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<" + type + ">.Value))\n" +
 "			{\n" +
 (integral != null ? "				long n;\n				if (args.TryGetIntegral(i, " + integral + ", name, out n)) return (" + type + ")n;\n" : "") +
 "				double d = args.NumberAt(i);\n" +
 body +
 "			}\n" +
-"			return (" + type + ")args.ToObject(i, typeof(" + type + "), name);\n" +
+"			return (" + type + ")args.ToObject(i, TypeOf<" + type + ">.Value, name);\n" +
 "		}\n";
 		}
 
@@ -249,9 +250,9 @@ body +
 			return
 "		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
 "		{\n" +
-"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType." + dataType + " && NoConv(global::MoonSharp.Interpreter.DataType." + dataType + ", typeof(" + type + ")))\n" +
+"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType." + dataType + " && NoConv(global::MoonSharp.Interpreter.DataType." + dataType + ", TypeOf<" + type + ">.Value))\n" +
 "				return " + read + ";\n" +
-"			return (" + type + ")args.ToObject(i, typeof(" + type + "), name);\n" +
+"			return (" + type + ")args.ToObject(i, TypeOf<" + type + ">.Value, name);\n" +
 "		}\n";
 		}
 
@@ -262,14 +263,14 @@ body +
 "		internal static object ToObjectValue(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
 "		{\n" +
 "			global::MoonSharp.Interpreter.DataType type = args.TypeAt(i);\n" +
-"			if (NoConv(type, typeof(object)))\n" +
+"			if (NoConv(type, TypeOf<object>.Value))\n" +
 "			{\n" +
 "				long n;\n" +
 "				if (type == global::MoonSharp.Interpreter.DataType.Number) return args.TryGetInteger(i, out n) ? n : (object)args.NumberAt(i);\n" +
 "				if (type == global::MoonSharp.Interpreter.DataType.String) return args.StringAt(i);\n" +
 "				if (type == global::MoonSharp.Interpreter.DataType.UserData && args.UserDataAt(i).Object != null) return args.UserDataAt(i).Object;\n" +
 "			}\n" +
-"			return args.ToObject(i, typeof(object), name);\n" +
+"			return args.ToObject(i, TypeOf<object>.Value, name);\n" +
 "		}\n";
 		}
 
@@ -281,14 +282,14 @@ body +
 			return
 "		internal static T " + name + "<T>(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name) where T : " + constraint + "\n" +
 "		{\n" +
-"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, typeof(T)))\n" +
+"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, TypeOf<T>.Value))\n" +
 "			{\n" +
 "				global::MoonSharp.Interpreter.UserData ud = args.UserDataAt(i);\n" +
 "				object o = ud.Object;\n" +
-"				if (o is T && ud.Descriptor.IsTypeCompatible(typeof(T), o))\n" +
+"				if (o is T && ud.Descriptor.IsTypeCompatible(TypeOf<T>.Value, o))\n" +
 "					return (T)o;\n" +
 "			}\n" +
-"			return (T)args.ToObject(i, typeof(T), name);\n" +
+"			return (T)args.ToObject(i, TypeOf<T>.Value, name);\n" +
 "		}\n";
 		}
 
@@ -298,7 +299,7 @@ body +
 			return
 "		internal static global::MoonSharp.Interpreter.DynValue " + name + "(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, " + type + " x)\n" +
 "		{\n" +
-"			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(" + type + "));\n" +
+"			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<" + type + ">.Value);\n" +
 "			if (conv != null)\n" +
 "			{\n" +
 "				var r = conv(script, x);\n" +
@@ -343,7 +344,7 @@ first +
 			return
 "		internal static global::MoonSharp.Interpreter.DynValue " + name + "(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, " + type + " x)\n" +
 "		{\n" +
-"			return context != null ? context.Return(typeof(" + type + "), unchecked((long)x)) : global::MoonSharp.Interpreter.DynValue.FromObject(script, x);\n" +
+"			return context != null ? context.Return(TypeOf<" + type + ">.Value, unchecked((long)x)) : global::MoonSharp.Interpreter.DynValue.FromObject(script, x);\n" +
 "		}\n";
 		}
 
@@ -353,7 +354,7 @@ first +
 "		internal static global::MoonSharp.Interpreter.DynValue ReturnString(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, string x)\n" +
 "		{\n" +
 "			if (x == null) return global::MoonSharp.Interpreter.DynValue.Nil;\n" +
-"			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(string));\n" +
+"			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<string>.Value);\n" +
 "			if (conv != null)\n" +
 "			{\n" +
 "				var r = conv(script, x);\n" +
@@ -370,7 +371,7 @@ first +
 "		internal static global::MoonSharp.Interpreter.DynValue ToDynValue(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
 "		{\n" +
 "			global::MoonSharp.Interpreter.DynValue v = args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void;\n" +
-"			return NoConv(v.Type, typeof(global::MoonSharp.Interpreter.DynValue)) ? v : (global::MoonSharp.Interpreter.DynValue)args.ToObject(i, typeof(global::MoonSharp.Interpreter.DynValue), name);\n" +
+"			return NoConv(v.Type, TypeOf<global::MoonSharp.Interpreter.DynValue>.Value) ? v : (global::MoonSharp.Interpreter.DynValue)args.ToObject(i, TypeOf<global::MoonSharp.Interpreter.DynValue>.Value, name);\n" +
 "		}\n";
 		}
 
@@ -411,7 +412,7 @@ first +
 			return
 "		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
 "		{\n" +
-"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, typeof(" + type + ")))\n" +
+"			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.Number && NoConv(global::MoonSharp.Interpreter.DataType.Number, TypeOf<" + type + ">.Value))\n" +
 "			{\n" +
 "				long n;\n" +
 "				if (args.TryGetIntegral(i, " + range + ", name, out n)) return unchecked((" + type + ")n);\n" +
@@ -421,7 +422,7 @@ first +
 "			}\n" +
 "			if (args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData)\n" +
 "				return ToUserDataValue<" + type + ">(args, i, name);\n" +
-"			return (" + type + ")args.ToObject(i, typeof(" + type + "), name);\n" +
+"			return (" + type + ")args.ToObject(i, TypeOf<" + type + ">.Value, name);\n" +
 "		}\n";
 		}
 
@@ -431,7 +432,7 @@ first +
 			return
 "		internal static global::MoonSharp.Interpreter.DynValue " + name + "(global::MoonSharp.Interpreter.Script script, " + type + " x)\n" +
 "		{\n" +
-"			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(" + type + "));\n" +
+"			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<" + type + ">.Value);\n" +
 "			if (conv != null)\n" +
 "			{\n" +
 "				var r = conv(script, x);\n" +
@@ -447,7 +448,7 @@ first +
 "		internal static global::MoonSharp.Interpreter.DynValue FromString(global::MoonSharp.Interpreter.Script script, string x)\n" +
 "		{\n" +
 "			if (x == null) return global::MoonSharp.Interpreter.DynValue.Nil;\n" +
-"			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(typeof(string));\n" +
+"			var conv = global::MoonSharp.Interpreter.Script.GlobalOptions.CustomConverters.GetClrToScriptCustomConversion(TypeOf<string>.Value);\n" +
 "			if (conv != null)\n" +
 "			{\n" +
 "				var r = conv(script, x);\n" +

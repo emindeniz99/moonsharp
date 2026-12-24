@@ -413,7 +413,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 					// Binding an overload set to an object has no side effect and gives an equivalent callable
 					// every time; overloads and extension methods are resolved when it is called.
-					if (v != null && desc.GetType() == typeof(OverloadedMethodMemberDescriptor))
+					if (v != null && AsMethod(desc) != null)
 					{
 						v = v.AsReadOnly();
 						ud.StoreBoundMember(script, name, version, v);
@@ -513,10 +513,10 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			return called;
 		}
 
-		// Not a subclass, which may have a GetValue of its own.
 		private static OverloadedMethodMemberDescriptor AsMethod(IMemberDescriptor desc)
 		{
-			return desc != null && desc.GetType() == typeof(OverloadedMethodMemberDescriptor) ? (OverloadedMethodMemberDescriptor)desc : null;
+			OverloadedMethodMemberDescriptor method = desc as OverloadedMethodMemberDescriptor;
+			return method != null && !method.IsSubclass ? method : null;
 		}
 
 		private IMemberDescriptor FindMemberFuzzy(string name)
@@ -958,7 +958,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		{
 			UserData ud = args.UserDataAt(index);
 
-			return ud != null && ud.Object != null && Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.UserData, typeof(object)) == null
+			return ud != null && ud.Object != null && Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.UserData, TypeOf<object>.Value) == null
 				? ud.Object
 				: args[index].ToObject();
 		}

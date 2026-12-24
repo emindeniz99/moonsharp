@@ -681,6 +681,15 @@ namespace MoonSharp.SourceGenerator
 ");
 			}
 
+			if (helpers.Code.Any())
+				w.Append(@"
+		// typeof(T) once: on IL2CPP the operator is a search in a hash table under a lock.
+		internal static class TypeOf<T>
+		{
+			public static readonly global::System.Type Value = typeof(T);
+		}
+");
+
 			foreach (string code in helpers.Code)
 				w.Append("\n").Append(code);
 

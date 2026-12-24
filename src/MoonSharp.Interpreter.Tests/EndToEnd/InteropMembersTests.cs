@@ -583,5 +583,64 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("EveryVisibility", descriptor.FriendlyName);
 			Assert.AreEqual("Shown", new StandardUserDataDescriptor(typeof(EveryVisibility), InteropAccessMode.Reflection, "Shown").FriendlyName);
 		}
+
+		public class AnyOverload
+		{
+			public string Take(params object[] all) { return "many"; }
+			public string Take(int n) { return "int"; }
+			public int SomeNumber { get { return 3; } }
+		}
+
+		[Test]
+		public void Interop_Members_OneFuzzyFlagAfterAnother()
+		{
+			// The spelling found under the flags of before is not one that the flags of now allow.
+			using (new RegistrySnapshot(typeof(AnyOverload)))
+			{
+				UserData.RegisterType<AnyOverload>();
+				Script s = new Script();
+				s.Globals["obj"] = new AnyOverload();
+				DynValue read = s.DoString("return function() return obj.someNumber end");
+				WithFuzzyMatching(FuzzySymbolMatchingBehavior.UpperFirstLetter, () => Assert.AreEqual(3, s.Call(read).Number));
+				WithFuzzyMatching(FuzzySymbolMatchingBehavior.Camelify, () => Assert.Throws<ScriptRuntimeException>(() => s.Call(read)));
+				WithFuzzyMatching(FuzzySymbolMatchingBehavior.UpperFirstLetter, () => Assert.AreEqual(3, s.Call(read).Number));
+			}
+		}
+
+		[Test]
+		public void Interop_Members_WhatADescriptorRemembersIsBounded()
+		{
+			// A descriptor serves every script of the process and no memory limit counts it: scripts that ask for
+			// ever new names, or call with ever new kinds of arguments, must not make it grow.
+			using (new RegistrySnapshot(typeof(AnyOverload)))
+			{
+				UserData.RegisterType<AnyOverload>();
+				IUserDataDescriptor descriptor = UserData.GetDescriptorForType<AnyOverload>(false);
+				Script s = new Script();
+				var target = new AnyOverload();
+				s.Globals["obj"] = target;
+				DynValue calls = s.DoString(@"
+					local kinds = { 1, 1.5, 's', true, print }
+					return function(n)
+						for i = 0, n - 1 do
+							local a, b, c, d, e, f = i % 5, math.floor(i / 5) % 5, math.floor(i / 25) % 5, math.floor(i / 125) % 5, math.floor(i / 625) % 5, math.floor(i / 3125) % 5
+							obj:Take(kinds[a + 1], kinds[b + 1], kinds[c + 1], kinds[d + 1], kinds[e + 1], kinds[f + 1])
+						end
+					end");
+				descriptor.Index(s, target, DynValue.NewString("no such name"), true);
+				s.Call(calls, 1);
+				long before = GC.GetTotalMemory(true);
+
+				for (int i = 0; i < 5000; i++)
+					descriptor.Index(s, target, DynValue.NewString(new string('x', 1000) + i), true);
+
+				long names = GC.GetTotalMemory(true) - before;
+				s.Call(calls, 15625);
+				long signatures = GC.GetTotalMemory(true) - before - names;
+				Assert.Less(names, 5 * 1024 * 1024);
+				Assert.Less(signatures, 200 * 1024);
+				GC.KeepAlive(descriptor);
+			}
+		}
 	}
 }

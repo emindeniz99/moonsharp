@@ -11,6 +11,7 @@ CORE_SRC_DIR="$REPO_ROOT/src/MoonSharp.Interpreter"
 CORE_OUT_DIR="$DEV_ROOT/org.moonsharp.moonsharp"
 
 IMPORTER_SRC_DIR="$REPO_ROOT/src/MoonSharp.UnityImporter"
+SAMPLES_SRC_DIR="$REPO_ROOT/src/Unity/Samples"
 
 DEBUG_SRC_DIR="$REPO_ROOT/src/MoonSharp.VsCodeDebugger"
 DEBUG_OUT_DIR="$DEV_ROOT/org.moonsharp.debugger.vscode"
@@ -21,6 +22,7 @@ stage_core_package() {
 
   upm_link_top_level_entries "$CORE_SRC_DIR" "$CORE_OUT_DIR/Runtime"
   upm_link_top_level_entries "$IMPORTER_SRC_DIR" "$CORE_OUT_DIR/Editor"
+  ln -s "$SAMPLES_SRC_DIR" "$CORE_OUT_DIR/Samples~"
 
   # The trimming descriptor embedded in the .NET assembly doubles as Unity's link.xml.
   ln -s "$CORE_SRC_DIR/ILLink.Descriptors.xml" "$CORE_OUT_DIR/Runtime/link.xml"
@@ -35,7 +37,8 @@ stage_core_package() {
   "author": {
     "name": "MoonSharp Contributors"
   },
-  "license": "BSD-3-Clause"
+  "license": "BSD-3-Clause",
+  "samples": $(upm_samples_json)
 }
 JSON
 

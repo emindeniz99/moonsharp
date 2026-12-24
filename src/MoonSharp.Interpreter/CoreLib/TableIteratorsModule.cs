@@ -28,6 +28,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		static DynValue Iterator(Func<ScriptExecutionContext, CallbackArguments, DynValue> function, int builtinId)
 		{
 			DynValue v = CallbackFunction.NewInternal(function);
+			v.Callback.MovesValues = true;
 			v.Callback.BuiltinId = builtinId;
 			return v.AsReadOnly();
 		}

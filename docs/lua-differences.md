@@ -11,6 +11,7 @@ real Lua). Each row was run on Lua 5.2.4 and on this interpreter on 2026-12-23. 
 |---|---|---|
 | `{..., n = 3}`, with `a, b, c` as `...` | `a` only: a named field after `...` cuts it to one value | `a`, `b` and `c` |
 | `out[#out + 1] = f()`, where `f` appends to `out` too | the index is computed before the call, so the value of `f` overwrites what `f` appended | the index is computed after the call, so both stay |
+| `{o.x, k = u.x}`, where `__index` can tell which is read first | as written | `u.x` first, then `o.x`: named fields come first, but function calls run as written |
 | `tostring(0.1 + 0.2)`, `tostring(1e15)` | `0.3`, `1e+15` (14 digits) | `0.30000000000000004`, `1000000000000000` (enough digits to read the number back) |
 | `#"é"`, `string.byte("é")` | `2` and `195`: strings are bytes | `1` and `233`: strings are UTF-16 characters |
 | `string.char(256)` | error, "value out of range" | the character U+0100 |

@@ -3894,3 +3894,26 @@ one, and its errors and yields crossed both.
 
 **Affected:** hosts that pass coroutines between scripts for the scripts to resume. Resume them from C#
 (`Coroutine.Resume`), which is unchanged, or keep each coroutine in the script that made it.
+
+## The memory limit counts a string once
+
+**Before:** under `Script.MemoryLimit` a string that a library or C# function returned counted as new, also one that the script held
+already: with 2.4 of 4 MB held in one string, `rawget`, `tostring(s)`, `s:sub(1)` or `s .. ''` raised "not enough memory". Some new
+strings did not count: those inside the tables of `json.parse`, the text of an error that `pcall` or `xpcall` caught, and the `short_src` of
+`debug.getinfo`. A script could keep any number of them.
+
+**After:** a string that the script can reach costs nothing, and every new one counts. When the text of a caught error does not fit, `pcall`
+and `xpcall` return "not enough memory" as the message. The name of a chunk counts with its text.
+
+**Affected:** scripts under a memory limit that handle long strings.
+
+## Unity: a warning for types bound by reflection
+
+**Before:** `UserData.RegisterType<T>()` without a generated descriptor said nothing.
+
+**After:** in a development build with IL2CPP, and in play mode of a project that builds with IL2CPP, the first such type gives one
+warning in the Console, with what to add: in an IL2CPP player generated bindings are about three times faster, up to six
+([source-generator.md](source-generator.md)). Release builds and projects that build with Mono say nothing.
+
+**Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the
+warning off.

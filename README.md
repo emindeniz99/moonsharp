@@ -186,6 +186,30 @@ tools/upm/stage-local-package.sh 3.0.0-local
 This writes `org.moonsharp.moonsharp-3.0.0-local.tgz` and `org.moonsharp.debugger.vscode-3.0.0-local.tgz` into the two
 folders.
 
+### Bind your types with generated code
+
+In an IL2CPP player (every iOS game, every 64-bit Android game) a type registered with `UserData.RegisterType<T>()` is reached
+through reflection. Generated bindings are about three times faster, up to six. As IL2CPP code on Linux x64, not on a
+phone, in nanoseconds ([measured](docs/research/2026-12-24-clr-calls.md#as-il2cpp-code)):
+
+| Lua | Generated | Reflection |
+|---|---:|---:|
+| a static method | 166 | 840 |
+| a method with two `int`s | 282 | 1,616 |
+| set an `int` property | 203 | 899 |
+
+The generator is in the package. Mark the type, and register once before anything else does:
+
+```csharp
+[MoonSharpUserData] public class Player { public int Gold { get; set; } }
+
+MoonSharp.Generated.GeneratedUserData.RegisterAll();
+```
+
+[docs/source-generator.md](docs/source-generator.md) has the rest, with types that are not yours. In a development build,
+and in play mode when the project builds with IL2CPP, the Console names the first type that goes through reflection. The
+scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns that off.
+
 ### Install in Unity
 
 1. Remove another copy of MoonSharp from the project first, such as the one from the Asset Store: Unity does not accept
@@ -197,7 +221,12 @@ folders.
 3. The debugger, if you want it, in the same way and after the interpreter. It names the interpreter as a dependency,
    and Unity finds it only in the project.
 
-Then write `Assets/Resources/MoonSharp/Scripts/main.lua`, and put this component on an object of the scene:
+The package has three samples, under Samples in Window > Package Manager > MoonSharp: a first script, game rules in Lua
+that change while the game plays, and scripts from players with limits. Import one and add its component to an object
+([source](src/Unity/Samples)).
+
+For a script of your own, write `Assets/Resources/MoonSharp/Scripts/main.lua`, and put this component on an object of the
+scene:
 
 ```csharp
 using MoonSharp.Interpreter;

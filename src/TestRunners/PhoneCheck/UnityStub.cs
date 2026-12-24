@@ -1,4 +1,5 @@
-// The parts of UnityEngine that the phone test app and UnityAssetsScriptLoader use, written from the 2021.3
+// The parts of UnityEngine that the phone test app, the samples of the package (UnitySamplesCheck) and
+// UnityAssetsScriptLoader use, written from the 2021.3
 // Scripting API. PhoneCheck.csproj also compiles the app against real UnityEngine assemblies. This is no engine:
 // what OnGUI draws goes to GUILayout.Drawn, and Resources reads the folder Resources next to the program.
 using System;
@@ -10,9 +11,19 @@ namespace UnityEngine
 	public class Object { public string name { get; set; } }
 	public class GameObject : Object
 	{
+		public readonly Transform transform = new Transform();
 		public T AddComponent<T>() where T : Component, new() { return new T { gameObject = this }; }
 	}
-	public class Component : Object { public GameObject gameObject { get; set; } }
+	public class Component : Object
+	{
+		public GameObject gameObject { get; set; }
+		public Transform transform { get { return gameObject.transform; } }
+	}
+	public class Transform : Component
+	{
+		public float Turned;
+		public void Rotate(float x, float y, float z) { Turned += y; }
+	}
 	public class Behaviour : Component { }
 	public class MonoBehaviour : Behaviour { }
 
@@ -38,7 +49,8 @@ namespace UnityEngine
 		public static Object[] LoadAll(string path, Type type)
 		{
 			var all = new List<Object>();
-			foreach (string file in Directory.GetFiles(Path.Combine(Application.dataPath, "Resources", path)))
+			string folder = Path.Combine(Application.dataPath, "Resources", path);
+			foreach (string file in Directory.Exists(folder) ? Directory.GetFiles(folder) : new string[0])
 				all.Add(new TextAsset(File.ReadAllText(file)) { name = Path.GetFileNameWithoutExtension(file) });
 			return all.ToArray();
 		}
@@ -55,7 +67,9 @@ namespace UnityEngine
 	{
 		public static bool isDebugBuild { get { return false; } }
 		public static void Log(object message) { Console.WriteLine(message); }
+		public static void LogWarning(object message) { Console.WriteLine("warning: " + message); }
 		public static void LogError(object message) { Console.WriteLine("error: " + message); }
+		public static void LogError(object message, Object context) { LogError(message); }
 		public static void LogErrorFormat(string format, params object[] args) { LogError(string.Format(format, args)); }
 		public static void LogException(Exception exception) { Console.WriteLine("exception: " + exception); }
 	}
@@ -67,6 +81,8 @@ namespace UnityEngine
 		public static string unityVersion { get { return "2021.3.0f1"; } }
 		public static int targetFrameRate { get; set; }
 	}
+
+	public static class Time { public static float deltaTime { get; set; } }
 
 	public struct Vector2
 	{
@@ -150,6 +166,11 @@ namespace UnityEngine
 	{
 		public static readonly List<string> Drawn = new List<string>();
 		public static bool Pressed;
+		public static string PressedButton, Typed;
+		public static void Label(string text, params GUILayoutOption[] options) { Drawn.Add(text); }
+		public static bool Button(string text, params GUILayoutOption[] options) { return text == PressedButton; }
+		public static string TextArea(string text, int maxLength, params GUILayoutOption[] options) { return Typed ?? text; }
+		public static GUILayoutOption Width(float width) { return new GUILayoutOption(); }
 		public static void BeginArea(Rect rect) { }
 		public static void EndArea() { }
 		public static void Label(string text, GUIStyle style, params GUILayoutOption[] options) { Drawn.Add(text); }

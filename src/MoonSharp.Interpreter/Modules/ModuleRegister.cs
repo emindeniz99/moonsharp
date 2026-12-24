@@ -105,6 +105,7 @@ namespace MoonSharp.Interpreter
 						cb.Callback.ReadsArgumentsInPlace = m.IsLibrary;
 						cb.Callback.ReusesContext = m.IsLibrary;
 						cb.Callback.BuiltinId = m.BuiltinId;
+						cb.Callback.MovesValues = m.MovesValues;
 						table.Set(m.Name, cb);
 						break;
 					case ModuleMemberKind.Init:
@@ -148,6 +149,7 @@ namespace MoonSharp.Interpreter
 			// A function of this assembly's standard library, which reads its arguments in place.
 			public bool IsLibrary;
 			public int BuiltinId;
+			public bool MovesValues;
 			public MethodInfo Method;
 			public FieldInfo Field;
 		}
@@ -215,7 +217,7 @@ namespace MoonSharp.Interpreter
 
 					var func = (Func<ScriptExecutionContext, CallbackArguments, DynValue>)Delegate.CreateDelegate(typeof(Func<ScriptExecutionContext, CallbackArguments, DynValue>), mi);
 					string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : mi.Name;
-					members.Add(new ModuleMember { Kind = ModuleMemberKind.Callback, Name = name, Callback = func, IsLibrary = t.Assembly == typeof(ModuleRegister).Assembly, BuiltinId = Execution.VM.Processor.BuiltinId(t, name) });
+					members.Add(new ModuleMember { Kind = ModuleMemberKind.Callback, Name = name, Callback = func, IsLibrary = t.Assembly == typeof(ModuleRegister).Assembly, BuiltinId = Execution.VM.Processor.BuiltinId(t, name), MovesValues = Execution.VM.Processor.MovesValues(t, name) });
 				}
 				else if (mi.Name == "MoonSharpInit")
 				{

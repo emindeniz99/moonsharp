@@ -633,8 +633,8 @@ namespace MoonSharp.Interpreter
 					try
 					{
 						bool hasUpvalues;
-						m_MainProcessor.Undump(chunk, codeStream, source.SourceID, globalTable ?? m_GlobalTable, out hasUpvalues);
-						function = hasUpvalues ? MakeClosure(chunk, 0, globalTable ?? m_GlobalTable) : MakeClosure(chunk, 0);
+						int address = m_MainProcessor.Undump(chunk, codeStream, source.SourceID, globalTable ?? m_GlobalTable, out hasUpvalues);
+						function = hasUpvalues ? MakeClosure(chunk, address, globalTable ?? m_GlobalTable) : MakeClosure(chunk, address);
 					}
 					catch (Exception ex) when (!(ex is InterpreterException))
 					{

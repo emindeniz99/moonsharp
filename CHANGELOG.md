@@ -347,6 +347,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Hardwired code runs an override of `F(int)`, not a method `F(long)` of the same class, when a
   script calls the first.
 - "cannot access field ... of userdata" names a key that is not a string, such as `o[1]`.
+- The source generator accepts operators with `in` parameters; the code it wrote for them did not
+  compile.
 
 ### Removed
 

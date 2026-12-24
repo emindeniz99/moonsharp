@@ -248,6 +248,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int Plain { get { return m_Value; } }
 		}
 
+		[MoonSharpUserData]
+		public readonly struct InOperands
+		{
+			public readonly int X;
+			public InOperands(int x) { X = x; }
+			public static InOperands operator +(in InOperands a, in InOperands b) { return new InOperands(a.X + b.X); }
+			public static InOperands operator -(in InOperands a) { return new InOperands(-a.X); }
+			public static implicit operator int(in InOperands a) { return a.X; }
+			public int Plus(in InOperands b) { return X + b.X; }
+		}
+
 		public class Signals
 		{
 			public event Action None;
@@ -675,6 +686,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Assert.IsTrue(value == "3" || value == "NotSupportedException", mode + ": " + value);
 				}
 			}
+		}
+
+		[Test]
+		public void InteropModes_OperatorsWithInParameters()
+		{
+			// The generated code did not compile.
+			Check(typeof(InOperands), new Type[0],
+				"(T.__new(2) + T.__new(3)).X", "5",
+				"(-T.__new(2)).X", "-2",
+				"(T.__toInt32(T.__new(4)))", "4");
 		}
 
 		static Script SignalsScript(Signals signals)

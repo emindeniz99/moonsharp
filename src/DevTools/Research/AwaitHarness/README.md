@@ -40,8 +40,8 @@ Both read private fields of `Script` by reflection to see the stacks, so they fo
 
 ## The two engines
 
-`REGISTER_VM=1` in the environment runs the commands above with register code. The corpus and `close.lua` give the
-same lines as without it.
+`REGISTER_VM=0` in the environment runs the commands above without register code. The corpus and `close.lua` give the
+same lines as with it.
 
 **`Engines.cs`** with **`positions.lua`** compares the stack engine and register code, program by program: 76
 programs, each with a wait where another kind of result goes (a local, an upvalue, a global, a table field and key,

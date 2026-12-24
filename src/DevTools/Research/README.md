@@ -39,6 +39,7 @@ or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
 | [Review](Review/README.md) | What an independent review of two batches found: shared boxes, NaN as an index, two threads in one `Script`, the memory of one `load` | none |
 | [Loops](Loops/README.md) | The instructions of one pass over eight loops, to compare two builds, on .NET 8 and Mono | 2026-12-24-loops-without-tuples.md |
 | [StackReserve](StackReserve/README.md) | How much stack an endless recursion leaves untouched on .NET 8 and .NET 10 | 2026-12-24-stack-net10.md |
+| [WeakTables](WeakTables/README.md) | What `WeakReference` and `ConditionalWeakTable` give a weak table on .NET, Mono and IL2CPP, and one collection's time | 2026-12-24-weak-tables.md |
 
 Rules for this folder:
 

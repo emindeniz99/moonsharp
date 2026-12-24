@@ -122,5 +122,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				UserData.UnregisterType<SignedWideFlags>();
 			}
 		}
+
+		[Test]
+		public void OutOfRange_ArrayIndexIsRefused()
+		{
+			Script script = new Script();
+			script.Globals["a"] = UserData.Create(new int[] { 10, 20 }, new Interop.StandardUserDataDescriptor(typeof(int[]), InteropAccessMode.Reflection));
+
+			// The plain cast gives 0 for NaN on .NET 9 and ARM64, which is an element.
+			foreach (string n in new[] { "2^31", "2^32", "1e300", "1/0", "-1/0", "0/0" })
+			{
+				string expected = "array index out of range (" + int.MinValue + ")";
+				Assert.AreEqual(expected, script.DoString("return select(2, pcall(function() return a[" + n + "] end)):match(': (.*)')").String, "read " + n);
+				Assert.AreEqual(expected, script.DoString("return select(2, pcall(function() a[" + n + "] = 1 end)):match(': (.*)')").String, "write " + n);
+			}
+		}
 	}
 }

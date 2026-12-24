@@ -69,9 +69,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// As in Call: drop what a failed call left on the stacks.
 					if (!completed)
 					{
-						CloseUpvalues(valueStackBase);
-						m_ValueStack.CropAtCount(valueStackBase);
-						m_ExecutionStack.CropAtCount(executionStackBase);
+						DropFailedCall(valueStackBase, executionStackBase);
 					}
 
 					m_CanYield = canYield;

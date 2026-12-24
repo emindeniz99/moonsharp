@@ -12,17 +12,26 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 	{
 		// f.read(f, ...) is f:read(...) in Lua, whose functions take the file as their first argument. Here f.read
 		// knows its f, so a file in front of the arguments of a call without ':' is that argument.
+		// It has to be open, whatever else is wrong with the arguments.
 		FileUserDataBase TakeFile(ref CallbackArguments args)
 		{
-			if (args.SkippedSelf || args.Count == 0 || args[0].Type != DataType.UserData)
-				return this;
+			FileUserDataBase file = null;
 
-			FileUserDataBase file = args[0].UserData.Object as FileUserDataBase;
+			if (!args.SkippedSelf && args.Count > 0 && args[0].Type == DataType.UserData)
+				file = args[0].UserData.Object as FileUserDataBase;
 
 			if (file != null)
 				args = new CallbackArguments(args.GetArray(1), false);
 
-			return file ?? this;
+			return (file ?? this).CheckIsOpen();
+		}
+
+		internal FileUserDataBase CheckIsOpen()
+		{
+			if (!isopen())
+				throw new ScriptRuntimeException("attempt to use a closed file");
+
+			return this;
 		}
 
 		public DynValue lines(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -145,13 +154,20 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					}
 					else 
 					{
-						string opt = args.AsType(i, "read", DataType.String, false).String;
+						string opt = args[i].Type == DataType.String ? args[i].String : "";
+						char format = opt.Length > 1 ? opt[1] : '\0';
+
+						if (opt.Length == 0 || opt[0] != '*')
+							throw ScriptRuntimeException.BadArgument(i, "read", "invalid option");
+
+						if ("nalL".IndexOf(format) < 0)
+							throw ScriptRuntimeException.BadArgument(i, "read", "invalid format");
 
 						if (Eof())
 						{
-							v = opt.StartsWith("*a", StringComparison.Ordinal) ? DynValue.NewString("") : DynValue.Nil;
+							v = format == 'a' ? DynValue.NewString("") : DynValue.Nil;
 						}
-						else if (opt.StartsWith("*n", StringComparison.Ordinal))
+						else if (format == 'n')
 						{
 							double? d = ReadNumber();
 
@@ -160,22 +176,18 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 							else
 								v = DynValue.Nil;
 						}
-						else if (opt.StartsWith("*a", StringComparison.Ordinal))
+						else if (format == 'a')
 						{
 							string str = ReadToEnd();
 							v = DynValue.NewString(str);
 						}
-						else if (opt.StartsWith("*l", StringComparison.Ordinal))
+						else if (format == 'l')
 						{
 							v = DynValue.NewString(WithoutLineEnd(ReadLine()));
 						}
-						else if (opt.StartsWith("*L", StringComparison.Ordinal))
-						{
-							v = DynValue.NewString(ReadLine());
-						}
 						else
 						{
-							throw ScriptRuntimeException.BadArgument(i, "read", "invalid option");
+							v = DynValue.NewString(ReadLine());
 						}
 					}
 
@@ -198,7 +210,8 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 		internal DynValue WriteAll(CallbackArguments args)
 		{
-			if (isopen() && !CanWrite)
+			// Without arguments nothing is written, so nothing fails.
+			if (!CanWrite && args.Count > 0)
 				return BadFileDescriptor();
 
 			try
@@ -256,23 +269,55 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		public DynValue seek(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = TakeFile(ref args);
-			string whence = args[0].ToObject<string>();
-			long offset = args[1].IsNil() ? 0 : args[1].ToObject<long>();
+			string whence = Option(args, "seek", "cur", "set", "cur", "end");
+			DynValue voffset = args.AsType(1, "seek", DataType.Number, true);
+			double offset = voffset.IsNil() ? 0 : voffset.Number;
+
+			if (!(offset >= long.MinValue && offset < -(double)long.MinValue && Math.Floor(offset) == offset))
+				throw ScriptRuntimeException.BadArgument(1, "seek", "not an integer in proper range");
+
 			DynValue flushed = file.FlushAll();
 
-			return flushed.Type == DataType.Tuple ? flushed : file.Seek(whence, offset);
+			try
+			{
+				return flushed.Type == DataType.Tuple ? flushed : file.Seek(whence, (long)offset);
+			}
+			catch (Exception ex) when (IsDeviceError(ex))
+			{
+				return Failure(ex);
+			}
+		}
+
+		// luaL_checkoption for the first argument, which only an optional one may leave out.
+		static string Option(CallbackArguments args, string funcName, string defaultValue, params string[] options)
+		{
+			DynValue v = args.AsType(0, funcName, DataType.String, defaultValue != null);
+			string option = v.IsNil() ? defaultValue : v.String;
+
+			if (Array.IndexOf(options, option) < 0)
+				throw ScriptRuntimeException.BadArgument(0, funcName, "invalid option '" + option + "'");
+
+			return option;
 		}
 
 		public DynValue setvbuf(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = TakeFile(ref args);
-			string mode = args[0].ToObject<string>();
+			string mode = Option(args, "setvbuf", null, "no", "full", "line");
+			args.AsType(1, "setvbuf", DataType.Number, true); // the size: a .NET stream gets its own when it opens
 			DynValue flushed = file.FlushAll();
 
-			if (flushed.Type != DataType.Tuple)
-				file.SetBuffering(mode);
+			try
+			{
+				if (flushed.Type != DataType.Tuple)
+					file.SetBuffering(mode);
 
-			return flushed;
+				return flushed;
+			}
+			catch (Exception ex) when (IsDeviceError(ex))
+			{
+				return Failure(ex);
+			}
 		}
 
 		/// <summary>

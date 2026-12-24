@@ -8,6 +8,9 @@ until the host sets them.
 A .NET or Unity host that uses `Script`:
 
 ```csharp
+using System.Diagnostics;
+using MoonSharp.Interpreter;
+
 var script = new Script(CoreModules.Preset_SoftSandbox);   // no files, no processes, no load
 long end = 0;
 script.Options.InterruptHandler = instructions => Stopwatch.GetTimestamp() >= end;   // the time limit
@@ -23,6 +26,9 @@ catch (InterpreterException e) { Log(e.DecoratedMessage); }
 When the scripts need `load`, add `CoreModules.LoadMethods` and set `script.Options.BinaryChunks = BinaryChunks.Refused`.
 The same module has `dofile`, `loadfile` and `require`, which read through `script.Options.ScriptLoader`: set a
 loader that knows only your scripts.
+
+`os.execute`, in `CoreModules.OS_System`, which `Preset_Default` has, starts no program on .NET Core and later, in Unity, or on Mono
+under Linux and macOS: it returns nil. On the .NET Framework and on Mono under Windows it runs the command with `cmd.exe`.
 
 The JSON hosts (command line worker, browser, Java) take `timeLimitMs`, `instructionLimit` and `memoryLimit` when they
 create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it, and read modules only

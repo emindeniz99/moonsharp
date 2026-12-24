@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""The phone test (src/Unity/PhoneTest/PHONE.md) without a phone, Unity or a Mac.
+
+    python3 src/TestRunners/PhoneCheck/check.py [--mono] [--unity-engine DIR]...
+
+Runs the app on stubs of UnityEngine, on .NET and with --mono on Mono: every
+check must pass, and after a run that ended inside a check the next start must
+count it as failed and run the others. Then runs phone.py's own tests.
+--unity-engine compiles the same files against the UnityEngine*.dll of a folder,
+as an iOS and an Android player; give it once per Unity version. What this cannot
+show: IL2CPP, stripping, the phone's own stacks.
+"""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+PHONE = HERE.parents[1] / "Unity/PhoneTest"
+sys.path.insert(0, str(PHONE))
+import phone  # noqa: E402
+
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+p.add_argument("--mono", action="store_true", help="also run on Mono (the net48 build)")
+p.add_argument("--unity-engine", type=Path, action="append", default=[], help="a folder with UnityEngine*.dll")
+a = p.parse_args()
+
+
+def run(cmd, start="", env=None):
+    r = subprocess.run([str(c) for c in cmd], cwd=str(HERE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                       timeout=900, env=dict(os.environ, **(env or {})))
+    if r.returncode:
+        sys.exit("%s\n%s failed" % (r.stdout[-6000:], " ".join(str(c) for c in cmd)))
+    print("\n".join(l for l in r.stdout.splitlines() if start and l.startswith(start)) or "ok: " + " ".join(str(c) for c in cmd[-3:]), flush=True)
+
+
+for engine in a.unity_engine:
+    if not list(engine.glob("UnityEngine*.dll")):
+        sys.exit("no UnityEngine*.dll in %s" % engine)
+    for player in ["UNITY_IOS", "UNITY_ANDROID"]:
+        run(["dotnet", "build", "-c", "Release", "-nologo", "-p:UnityEngineDir=" + str(engine.resolve()), "-p:Player=" + player])
+hosts = [("net8.0", ["dotnet", "PhoneCheck.dll"])] + ([("net48", ["mono", "PhoneCheck.exe"])] if a.mono else [])
+for framework, command in hosts:
+    run(["dotnet", "build", "-c", "Release", "-nologo", "-f", framework])
+    out = HERE / "bin/Release" / framework
+    phone.write_scripts(out / "Resources")
+    run([command[0], out / command[1]], ("MOONSHARP_PHONE_RESULT", "MOONSHARP_PHONE_CHECK"))
+run([sys.executable, PHONE / "test_phone.py"])

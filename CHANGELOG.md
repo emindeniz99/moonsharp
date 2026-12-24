@@ -35,6 +35,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
   with `ScriptExecutionContext.Return` so a C# function can read arguments and
   return values without a `DynValue`.
+- `moonsharp-host run` takes `--memory-limit`, `--time-limit` and `--instruction-limit`. The
+  worker, the browser and the command line refuse an option they do not know; a misspelled
+  limit used to be no limit ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- The errors a new user meets first say what to do: a type that is not registered, a missing
+  argument, an async function, `require` without a path, a second thread. The text of an
+  exception that nothing catches has the position in the script.
 - `InterpreterException.ErrorValue`: the value a script raised with `error`, as
   `pcall` returns it.
 - Read-only tables: `Table.ReadOnly`, and `Script.MakeLibrariesReadOnly()`, after
@@ -347,6 +353,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - The check for two threads in one `Script` holds until the outermost call returns and covers the
   script's coroutines. A nested call switched it off, and each refused entry used up one of the
   thread's 200 nesting levels for good.
+- Two threads that enter one `Script` at the same moment: one gets in and the other is refused. Both
+  could get in, and the script could then refuse every thread for good.
 - An extension method registered after the first call of a method goes on to win the calls it
   matches best. It won one call, then the choice cached before it came back, in every `Script`.
 - A number past the integer range (`select(2^31, ...)`, `string.char(1/0)`, `table.unpack(t, 1/0, 3)`) means
@@ -386,6 +394,25 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A generated descriptor of a closed generic type shows no nested types, as reflection does not.
 - `Type.Method()` for a method that needs an object always says so; after a call on an object that
   has an extension method of that name it said that no overload matches.
+- `io.open(name, "a")` opens a pipe or a terminal, such as `/dev/stderr`.
+- `file:seek` takes `"2"` for 2 and refuses 1.5, which it rounded.
+- `file:read` refuses a wrong format such as `"l"` at the end of a file too.
+- `io.close(nil)` is an error; it closed the default output.
+- `io.output(f)`, `io.input(f)` and `f:lines()` refuse a closed file.
+- `os.rename("./x", "x")` succeeds.
+- On Mono, `f:read`, `f:flush` and another `f:read` on a file opened with `"r+"` left out a part of it.
+- `\z` in a string skips the whitespace right after it only, not the blanks after a
+  later escape such as `\n`.
+- `string.find` with a long pattern without special characters counts towards a time limit.
+- `UserData.RegisterDelegateType` after a script has called an overloaded method changes the
+  overload that the next call chooses.
+- `pcall` and `xpcall` catch the error when the C# function they call returns a tail call of a
+  value that cannot be called. It passed them, to an outer `pcall` or to the host.
+- A `Script` runs its next call after code from a damaged binary chunk failed. Such code can move
+  the stack below or past its array, and every later call failed with `IndexOutOfRangeException`.
+- `os.time(table)` reads the fields as local time, as Lua does and as `os.date("*t")` writes
+  them, so `os.time(os.date("*t", t))` is `t` in every time zone. It read them as UTC. `os.time`
+  also gives whole seconds, and a negative number for a date before 1970 instead of `nil`.
 
 ### Removed
 

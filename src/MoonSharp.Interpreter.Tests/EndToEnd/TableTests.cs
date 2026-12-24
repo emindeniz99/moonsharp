@@ -584,5 +584,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual("A B I a b i", res.String, culture);
 			}
 		}
+
+		[Test]
+		public void Table_EveryKindOfKeyRefusesAValueOfAnotherScript()
+		{
+			// Two scripts that share a table can reach each other's globals and run on two threads at once:
+			// each way to store a value has to refuse one that another script owns.
+			DynValue foreign = DynValue.NewTable(new Table(new Script()));
+			DynValue key = DynValue.NewTable(new Table((Script)null));
+
+			foreach (DynValue k in new[] { DynValue.NewNumber(1), DynValue.NewNumber(9), DynValue.NewNumber(1.5), DynValue.NewNumber(-1),
+				DynValue.NewString("k"), DynValue.True, key })
+			{
+				Script s = new Script();
+				s.Globals["k"] = k;
+				s.Globals["foreign"] = DynValue.NewCallback((ctx, args) => foreign);
+
+				foreach (string code in new[] { "t = {} t[k] = foreign()", "t = { [k] = 1 } t[k] = foreign()", "t = { [k] = foreign() }",
+					"t = {} rawset(t, k, foreign())" })
+				{
+					Assert.Throws<ScriptRuntimeException>(() => s.DoString(code), k + ": " + code);
+				}
+
+				Assert.Throws<ScriptRuntimeException>(() => new Table(s).Set(k, foreign), k + " from the host");
+			}
+
+			// The key itself can be the other script's, too.
+			Script own = new Script();
+			own.Globals["foreign"] = DynValue.NewCallback((ctx, args) => foreign);
+			Assert.Throws<ScriptRuntimeException>(() => own.DoString("t = {} t[foreign()] = 1"));
+			Assert.Throws<ScriptRuntimeException>(() => own.DoString("t = { [foreign()] = 1 }"));
+			Assert.Throws<ScriptRuntimeException>(() => own.DoString("rawset({}, foreign(), 1)"));
+		}
 	}
 }

@@ -38,6 +38,8 @@ grep -m3 -E 'DIFFERENT|^SYNTAX' "$out/pairs.ms" && touch "$out/failed"
 cat "$out"/{gotos,errors,results}.txt > "$out/damage.txt"
 dotnet build -v q -nologo -clp:ErrorsOnly -c Release scripts >> "$out/build.log"
 dotnet scripts/bin/Release/net8.0/scripts.dll "$seed" 100 || touch "$out/failed"
+dotnet build -v q -nologo -clp:ErrorsOnly -c Release -p:TargetFrameworks=net8.0 tables >> "$out/build.log"
+dotnet tables/bin/Release/net8.0/tables.dll "$seed" 300 || touch "$out/failed"
 dotnet damage/bin/Release/net8.0/damage.dll "$out/damage.txt" "$seed" 10 || touch "$out/failed"
 echo "files: $out"
 [ ! -e "$out/failed" ]

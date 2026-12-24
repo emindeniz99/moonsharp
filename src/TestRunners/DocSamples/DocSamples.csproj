@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Compiles and runs the code samples of README.md and docs/*.md (AGENTS.md, "Documentation samples"):
+          dotnet run -c Release                      all of them
+          dotnet run -c Release safe-scripts          those of the files with that text in the name
+    -->
+    <PropertyGroup>
+        <TargetFramework>net8.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <!-- The version that the source generator is built for. Its C# 9 is what Unity compiles. -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="[3.8.0]" />
+        <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
+        <ProjectReference Include="..\..\MoonSharp.SourceGenerator\MoonSharp.SourceGenerator.csproj" />
+        <ProjectReference Include="..\..\MoonSharp.VsCodeDebugger\MoonSharp.VsCodeDebugger.csproj" />
+        <ProjectReference Include="..\..\Tools\MoonSharp.LuaCats\MoonSharp.LuaCats.csproj" />
+    </ItemGroup>
+
+</Project>

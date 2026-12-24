@@ -1,5 +1,7 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -22,7 +24,8 @@ namespace MoonSharp.Hosting.Cli
                                                   run fixture suites against known-failures/<host>.json; exit 1 on any difference
   moonsharp-host worker                           serve JSON requests on stdin, one per line (see docs/hosting.md)
   moonsharp-host version
-validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-differences.md)";
+validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-differences.md)
+run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> (docs/hosting.md, ""Limits"")";
 
 		// JSON is UTF-8. Console.In and Console.Out have the encoding of the locale or the Windows code page.
 		static readonly Encoding Utf8 = new UTF8Encoding(false);
@@ -48,11 +51,45 @@ validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-
 				return 2;
 			}
 
+			if (args[0] == "--help" || args[0] == "-h" || args[0] == "help")
+			{
+				Console.WriteLine(Usage);
+				return 0;
+			}
+
 			bool takesLuau = args[0] == "validate" || args[0] == "compile" || args[0] == "run";
 			bool luau = takesLuau && args.Contains("--luau");
 
 			if (luau)
 				args = args.Where(a => a != "--luau").ToArray();
+
+			var limits = new Dictionary<string, long> { ["--memory-limit"] = 0, ["--time-limit"] = 0, ["--instruction-limit"] = 0 };
+
+			for (int i = 1; args[0] == "run" && i < args.Length; i++)
+			{
+				if (!limits.ContainsKey(args[i]))
+					continue;
+
+				if (i + 1 == args.Length || !int.TryParse(args[i + 1], NumberStyles.None, CultureInfo.InvariantCulture, out int limit))
+				{
+					Console.Error.WriteLine(args[i] + " needs a whole number, at most " + int.MaxValue);
+					return 2;
+				}
+
+				limits[args[i]] = limit;
+				args = args.Where((a, at) => at != i && at != i + 1).ToArray();
+				i--;
+			}
+
+			// A misspelled option is not the name of a file.
+			string unknown = takesLuau ? args.Skip(1).FirstOrDefault(a => a.StartsWith("--", StringComparison.Ordinal)) : null;
+
+			if (unknown != null)
+			{
+				Console.Error.WriteLine(args[0] + " has no option " + unknown);
+				Console.Error.WriteLine(Usage);
+				return 2;
+			}
 
 			switch (args[0])
 			{
@@ -61,7 +98,7 @@ validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-
 				case "compile":
 					return Compile(args.Skip(1).ToArray(), luau);
 				case "run":
-					return Run(args.Skip(1).ToArray(), luau);
+					return Run(args.Skip(1).ToArray(), luau, limits);
 				case "test":
 					return FixtureRunner.Run(args.Skip(1).ToArray());
 				case "worker":
@@ -103,7 +140,7 @@ validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-
 			return failures == 0 ? 0 : 1;
 		}
 
-		static int Run(string[] args, bool luau)
+		static int Run(string[] args, bool luau, Dictionary<string, long> limits)
 		{
 			if (args.Length < 1 || args.Length > 2)
 			{
@@ -112,7 +149,11 @@ validate, compile and run take --luau, for scripts with Luau's syntax (docs/lua-
 			}
 
 			string input = args.Length == 2 ? File.ReadAllText(args[1]) : null;
-			string result = ScriptHost.Create(false, luau).Run(Path.GetFileName(args[0]), ReadScript(args[0]), input);
+			ScriptHost host = ScriptHost.Create(false, luau);
+			host.MemoryLimit = limits["--memory-limit"];
+			host.TimeLimitMs = (int)limits["--time-limit"];
+			host.InstructionLimit = limits["--instruction-limit"];
+			string result = host.Run(Path.GetFileName(args[0]), ReadScript(args[0]), input);
 
 			using (var output = new StreamWriter(Console.OpenStandardOutput(), Utf8))
 				output.WriteLine(result);

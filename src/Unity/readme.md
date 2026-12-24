@@ -1,11 +1,14 @@
 # Unity
 
-Two Unity projects:
+Three Unity projects:
 
 - `UnityTestBed` runs the MoonSharp test suite in CI (`.github/workflows/unity.yml`), in the
   editor (Mono) and in a Linux IL2CPP player, on Unity 2021.3, 2022.3 and 6000.0. It uses the
   UPM package as users get it and compiles the test sources itself. It also loads two `.lua`
   files (written by `sync.sh`) through the package's importer.
+- `PhoneTest` is the test on an iPhone and an Android phone: `phone.py` prepares, builds, installs
+  and runs an app that shows PASS or FAIL per check ([PHONE.md](PhoneTest/PHONE.md)).
+  `src/TestRunners/PhoneCheck/check.py` runs the same app without Unity.
 - `MoonSharp` is for trying things by hand: a test runner scene, a debugger scene and a custom
   test scene, with the interpreter, debugger and test sources copied in by `ResynchAssets.sh`.
 

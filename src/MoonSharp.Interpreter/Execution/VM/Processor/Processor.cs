@@ -120,9 +120,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// shrinks the stack. A finally block, not catch and rethrow: see Processing_Loop.
 					if (!completed)
 					{
-						CloseUpvalues(valueStackBase);
-						m_ValueStack.CropAtCount(valueStackBase);
-						m_ExecutionStack.CropAtCount(executionStackBase);
+						DropFailedCall(valueStackBase, executionStackBase);
 					}
 
 					m_CanYield = canYield;
@@ -135,6 +133,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				LeaveProcessor();
 			}
+		}
+
+		/// <summary>
+		/// The stacks as they were when a call of the host began, after it failed. Unwinding leaves values above
+		/// that; code from a damaged binary chunk can also have popped more than it pushed, and a count below
+		/// the start (or below zero) would fail every later call of the Script.
+		/// </summary>
+		private void DropFailedCall(int valueStackBase, int executionStackBase)
+		{
+			CloseUpvalues(valueStackBase);
+			m_ValueStack.RestoreCount(valueStackBase);
+			m_ExecutionStack.CropAtCount(executionStackBase);
+			m_ExecutionStack.RestoreCount(executionStackBase);
 		}
 
 		// pushes all what's required to perform a clr-to-script function call. function can be null if it's already
@@ -196,6 +207,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_Script.MemoryLimit != 0)
 					ShrinkStacks();
 			}
+
+			// Last: from here on another thread may be inside.
+			if (m_Debug.EntryDepth == 0)
+				Volatile.Write(ref m_Debug.OwningThread, 0);
 		}
 
 		/// <summary>
@@ -218,19 +233,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			int threadID = GetThreadId();
 
-			// One thread at a time is inside a Script, in whichever of its coroutines. The thread of the
-			// outermost call owns it until that call returns: a callback that calls Lua again, or a coroutine
-			// that ends, does not open it for another thread.
-			if (m_Debug.EntryDepth > 0 && m_Debug.OwningThread != threadID && m_Script.Options.CheckThreadAccess)
-			{
-				string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}", m_Debug.OwningThread, threadID);
-				throw new InvalidOperationException(msg);
-			}
-
-			// After the check, and before anything is written: a refused entry leaves no level behind.
+			// Before the thread is written down, so that a refusal here leaves nothing behind.
 			EnterNative();
 
-			m_Debug.OwningThread = threadID;
+			// One thread at a time is inside a Script, in whichever of its coroutines. The thread of the
+			// outermost call owns it until that call returns: a callback that calls Lua again, or a coroutine
+			// that ends, does not open it for another thread. Taken in one step, because two threads can come
+			// at the same time, and only the owner may touch EntryDepth.
+			if (!m_Script.Options.CheckThreadAccess)
+				m_Debug.OwningThread = threadID;
+			else if (m_Debug.OwningThread != threadID)
+			{
+				int owner = Interlocked.CompareExchange(ref m_Debug.OwningThread, threadID, 0);
+
+				if (owner != 0)
+				{
+					LeaveNative();
+					string msg = string.Format("Cannot enter the same MoonSharp processor from two different threads : {0} and {1}. Use one Script for each thread, or a lock", owner, threadID);
+					throw new InvalidOperationException(msg);
+				}
+			}
 
 			// The host's outermost call into this Script starts a new instruction count; the countdown
 			// at zero makes the first instruction read the interrupt handler and the debugger state.

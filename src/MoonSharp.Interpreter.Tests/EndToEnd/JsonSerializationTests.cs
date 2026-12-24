@@ -281,5 +281,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("2.25", lua);
 			StringAssert.DoesNotContain("2,25", lua);
 		}
+
+		[Test]
+		public void JsonSerialization_KeysThatAreNoExactIntegersAreLeftOut()
+		{
+			// From 2^53 on a double stands for several integers, so its digits would name a key nobody wrote.
+			Assert.AreEqual("[\"{}\",\"{\\\"9007199254740991\\\":1}\",\"{\\\"-9007199254740991\\\":1}\",\"{}\",\"{}\"]", new Script(CoreModules.Preset_Complete).DoString(@"
+				local out = {}
+				for i, k in ipairs{ 2^53, 2^53 - 1, 1 - 2^53, 1.5, 1e300 } do out[i] = json.serialize({ [k] = 1 }) end
+				return json.serialize(out)").String);
+		}
 	}
 }

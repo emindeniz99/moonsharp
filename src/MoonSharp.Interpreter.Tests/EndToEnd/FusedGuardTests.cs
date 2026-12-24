@@ -152,8 +152,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static string RunAllocations(string statement, bool fused)
 		{
 			const long Limit = 4 * 1024 * 1024;
-			Script s = NewScript(fused, Limit);
-			DynValue r = s.DoString(@"
+			Script s = NewScript(fused, 0);
+
+			// Without the limit: compiling the longest constructor takes more than it allows.
+			DynValue chunk = s.LoadString(@"
 				held = {}
 				local n
 				local text = ('x'):rep(1000)
@@ -161,6 +163,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function nothing(n) return table.unpack({}, 1, n) end
 				local ok, message = pcall(function() for i = 1, 1e6 do n = i " + statement + @" end end)
 				return ok, message, n", null, "c");
+			s.MemoryLimit = Limit;
+			DynValue r = s.Call(chunk);
 
 			Assert.IsFalse(r.Tuple[0].Boolean, statement);
 			Assert.Less(s.MeasureMemory(), Limit + Limit / 4, statement); // with what 'held' still holds

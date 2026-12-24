@@ -156,6 +156,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ### Fixed
 
+- A memory, time or instruction limit stops a long `load` while it is compiled. One
+  script could take gigabytes under a limit of 64 MB
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - A call that gives 64 results or more keeps them when the host's interrupt handler
   calls Lua ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - The debug server works from end to end, with tests that drive it over TCP. It

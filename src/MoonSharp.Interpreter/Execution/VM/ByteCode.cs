@@ -132,10 +132,49 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Code[Code.Count - 1];
 		}
 
-		private Instruction AppendInstruction(Instruction c)
+		// Instructions between two counts for the limits of the Script.
+		const int CountInterval = 1024;
+		int m_UntilCount = CountInterval;
+		bool m_IsLoading;
+
+		internal Instruction AppendInstruction(Instruction c)
 		{
 			Code.Add(c);
+
+			if (--m_UntilCount == 0)
+			{
+				m_UntilCount = CountInterval;
+				Script.CountCode();
+			}
+
 			return c;
+		}
+
+		/// <summary>
+		/// Starts to add the instructions of a chunk, and returns the address of the first one. The interrupt handler
+		/// can run meanwhile. Lua code that it calls runs, but it cannot load any, whose instructions would come between.
+		/// </summary>
+		internal int BeginLoad()
+		{
+			if (m_IsLoading)
+				throw new ScriptRuntimeException("cannot load a chunk while the interrupt handler runs inside another load");
+
+			m_IsLoading = true;
+			return Code.Count;
+		}
+
+		/// <summary>
+		/// Ends what <see cref="BeginLoad"/> started at <paramref name="first"/>. A load that failed leaves nothing.
+		/// </summary>
+		internal void EndLoad(int first, bool succeeded)
+		{
+			m_IsLoading = false;
+
+			if (!succeeded)
+			{
+				LoopTracker = new LoopTracker();
+				Script.DropCode(first);
+			}
 		}
 
 		/// <summary>

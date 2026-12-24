@@ -3944,6 +3944,7 @@ code does.
 | Mistake | Before | Now |
 |---|---|---|
 | An object of a type that is not registered | cannot convert clr type Player | cannot convert clr type Player: it is not registered, call UserData.RegisterType for it first |
+| The same, when the type has `[MoonSharpUserData]` | the same | cannot convert clr type Player: it has [MoonSharpUserData] but is not registered, call MoonSharp.Generated.GeneratedUserData.RegisterAll() once at the start, or UserData.RegisterType for it |
 | `typeof(Player)` of such a type | cannot convert clr type System.RuntimeType | the same as for an object |
 | A C# function that returns a task | cannot convert clr type System.Runtime.CompilerServices.AsyncTaskMethodBuilder... | cannot convert clr type System.Threading.Tasks.Task: a script cannot wait for an async function, return the result instead of the task |
 | A missing argument | cannot convert a void to a clr type System.Int32 | cannot convert a void to a clr type System.Int32 (is an argument missing?) |
@@ -4437,7 +4438,7 @@ In a Lua 5.5 script:
 | an integer, for `object`, or `value.ToObject()` | a `long` |
 | an integer, for `string` or `decimal` | all its digits |
 | a float with the value of an integer (`3.0`), for an integral type | that number |
-| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number has no integer representation)` |
+| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number 2.5 has no integer representation: use // or math.floor)` |
 | any number, for `double` or `float` | the nearest one |
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only

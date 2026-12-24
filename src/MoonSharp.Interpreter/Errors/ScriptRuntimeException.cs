@@ -411,7 +411,12 @@ namespace MoonSharp.Interpreter
 				return new ScriptRuntimeException("cannot convert clr type {0}: a script waits for a task that a method returns, not for one that is a value",
 					typeof(System.Threading.Tasks.Task));
 
-			return new ScriptRuntimeException("cannot convert clr type {0}: it is not registered, call UserData.RegisterType for it first", obj as Type ?? obj.GetType());
+			Type type = obj as Type ?? obj.GetType();
+
+			return new ScriptRuntimeException(type.IsDefined(typeof(MoonSharpUserDataAttribute), false)
+				? "cannot convert clr type {0}: it has [MoonSharpUserData] but is not registered, call MoonSharp.Generated.GeneratedUserData.RegisterAll() "
+					+ "once at the start, or UserData.RegisterType for it"
+				: "cannot convert clr type {0}: it is not registered, call UserData.RegisterType for it first", type);
 		}
 
 		/// <summary>

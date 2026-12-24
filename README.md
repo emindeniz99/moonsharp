@@ -115,9 +115,8 @@ Press Play. The Console shows `gold: 5`.
 
 - **"The name 'Generated' does not exist in the namespace 'MoonSharp'"**: no type has `[MoonSharpUserData]` yet, or the
   type is in another assembly definition than this code.
-- **"cannot convert clr type Player: it is not registered"**: `RegisterAll()` did not run before, or the type has no
-  `[MoonSharpUserData]`.
-- **"number has no integer representation"**: `player.Gold` is an `int`, and `player.Gold / 2` can be 2.5. Write `player.Gold // 2`.
+- **"number 2.5 has no integer representation"**: `player.Gold` is an `int`, and `/` gives a fraction for every odd number. Write
+  `player.Gold // 2`.
 - **Types of Unity** go into a list, in any file of yours: `[assembly: MoonSharpUserDataTypes(typeof(GameObject),
   typeof(Transform), typeof(Vector3))]`. A script then reaches all their public members. Warning MSUD003 names the few that
   stay slower; the script can use them.

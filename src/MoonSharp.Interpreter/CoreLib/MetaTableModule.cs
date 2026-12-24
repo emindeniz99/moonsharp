@@ -96,6 +96,12 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue table = args.AsType(0, "rawset", DataType.Table);
 			DynValue index = args[1];
 
+			if (index.IsNil())
+				throw ScriptRuntimeException.TableIndexIsNil().WithoutLuaPosition();
+
+			if (index.Type == DataType.Number && double.IsNaN(index.Number))
+				throw ScriptRuntimeException.TableIndexIsNaN().WithoutLuaPosition();
+
 			table.Table.Set(index, args[2]);
 
 			return table;

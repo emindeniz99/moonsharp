@@ -160,7 +160,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					LuaValue meta = Context.GetLessThanMetamethod(a, b);
 
 					if (meta.Type == DataType.Nil)
-						throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue());
+						throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue()).WithoutLuaPosition();
 
 					if (meta.Type == DataType.Function)
 						return Context.CallFunction(meta.Function, 2, a, b).ToScalar().CastToBool();
@@ -431,7 +431,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (__len != null)
 			{
-				DynValue lenv = executionContext.Call(__len, vlist);
+				DynValue lenv = executionContext.Call(__len, vlist, vlist);
 
 				double? len = lenv.CastToNumber();
 

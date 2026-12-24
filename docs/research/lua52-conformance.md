@@ -295,6 +295,7 @@ owner. "Plain bug" means Lua 5.2 behaviour is the only sensible one; it still go
     `xpcall` cases of `errors.lua` do [C].
 12. **`print` returns one value, `tostring` of a `__tostring` returning `nil` returns none, `__unm` gets
     one operand, `rawequal(1)` returns false instead of raising** [C]. S each. Low.
+    **Fixed** on `fix/errors-and-debugger` (2026-12-24): `__unm`, and `__len`, get the operand twice [C].
 13. **Error messages** (message-only, 142 cases plus `errors.lua`) [C]:
     - positions are `chunk:(line,col-col):` instead of `chunk:line:`, so scripts that strip them with
       `gsub("^.-:%d+: ", "")` keep them;
@@ -562,7 +563,7 @@ Measured 2026-12-22 on that branch, after a merge of `next` with `math.huge` as 
   variable names, 21 more from its case files `getinfo` and `varnames`. `fix/error-positions` leaves 234: a
   message handler sees the line of a failing operator.
 - Not done: `loadstring == load` stays false. An alias would name `load` in the errors of `loadstring`,
-  where 5.2 names the function as the script called it. `rawequal` and `__unm` differences are listed as
+  where 5.2 names the function as the script called it. `rawequal` differences are listed as
   open in the known-differences file.
 
 ## What this survey does not cover

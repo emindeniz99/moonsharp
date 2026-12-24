@@ -294,8 +294,24 @@ end
 			DynValue res = script.DoString(scriptCode);
 		}
 
+		[Test]
+		public void UnaryMetamethodsGetTheirOperandTwice()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			script.Globals["count"] = DynValue.NewCallback((c, args) => DynValue.NewNumber(args.Count * 10));
 
-
-
+			// Lua 5.2 calls them as it calls the binary ones.
+			Assert.AreEqual("2 true 2 true 20 20", script.DoString(@"
+				local n, same
+				local function f(a, ...) n, same = 1 + select('#', ...), rawequal(a, (...)) return n end
+				local t = setmetatable({}, { __len = f, __unm = f })
+				local r = #t .. ' ' .. tostring(same) .. ' ' .. -t .. ' ' .. tostring(same)
+				local c = setmetatable({}, { __len = count, __unm = count })
+				return r .. ' ' .. #c .. ' ' .. -c").String);
+			Assert.AreEqual(2, script.DoString(@"
+				local n
+				table.concat(setmetatable({}, { __len = function(...) n = select('#', ...) return 0 end }))
+				return n").Number);
+		}
 	}
 }

@@ -241,7 +241,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int nesting = t_NativeNesting;
 
 			if (nesting >= MAX_NATIVE_NESTING || !(nesting < 8 ? HasStackLeft(nesting) : DeepLevelHasStackLeft(nesting)))
-				throw new ScriptRuntimeException("C stack overflow");
+				throw new ScriptRuntimeException("C stack overflow").WithoutLuaPosition();
 
 			t_NativeNesting = nesting + 1;
 		}

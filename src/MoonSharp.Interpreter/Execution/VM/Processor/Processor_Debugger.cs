@@ -387,8 +387,50 @@ namespace MoonSharp.Interpreter.Execution.VM
 			get { return m_CoroutinesStack.Count > 0 ? m_CoroutinesStack[m_CoroutinesStack.Count - 1] : this; }
 		}
 
+		/// <summary>
+		/// The exception filter of the loop, for what is not an InterpreterException: a C# function that threw
+		/// a NullReferenceException, say. A filter runs before anything unwinds, so the debugger can stop at the
+		/// call with the frames as they were. It always returns false: the exception goes on to the host as
+		/// if nobody had looked.
+		/// </summary>
+		private bool ShowClrException(Exception thrown, int instructionPtr)
+		{
+			AttachedDebugger attached = m_Debug.ActiveDebugger;
+
+			// The outer loops, and a callback that throws it again, bring the same object.
+			if (attached == null || thrown is InterpreterException || ReferenceEquals(thrown, attached.ClrException))
+				return false;
+
+			attached.ClrException = thrown;
+			var ex = new ScriptRuntimeException(thrown, thrown.GetType().Name + ": " + thrown.Message);
+			FillDebugData(ex, instructionPtr);
+
+			if (ex.InstructionPtr < 0 || ex.InstructionPtr >= m_RootChunk.Code.Count)
+				return false;
+
+			bool stop;
+			attached.InClrException = true;
+
+			try
+			{
+				stop = attached.Debugger.SignalRuntimeException(ex);
+			}
+			finally
+			{
+				attached.InClrException = false;
+			}
+
+			if (stop)
+				BreakInDebugger(attached, m_RootChunk.Code[ex.InstructionPtr], ex.InstructionPtr);
+
+			return false;
+		}
+
 		internal bool Debugger_IsErrorCaught()
 		{
+			if (m_Debug.ActiveDebugger != null && m_Debug.ActiveDebugger.InClrException)
+				return false;
+
 			for (int c = m_CoroutinesStack.Count; c >= 0; c--)
 			{
 				CallStack frames = (c > 0 ? m_CoroutinesStack[c - 1] : this).m_ExecutionStack;

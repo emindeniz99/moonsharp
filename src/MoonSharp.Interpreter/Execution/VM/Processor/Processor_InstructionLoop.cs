@@ -746,6 +746,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ex = thrown;
 			}
+			catch (Exception thrown) when (ShowClrException(thrown, instructionPtr))
+			{
+				throw; // not reached: the filter only looks
+			}
 
 			bool isNew = ex.CallStack == null; // not from a nested loop, which has shown it to the debugger
 			FillDebugData(ex, instructionPtr);
@@ -1737,6 +1741,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				frame.Flags = flags;
 				frame.CCalls = cCalls;
 
+				if (handler != null)
+					CountProtectedCall(ref frame);
+
 				ScriptExecutionContext ctx = CallContext(depth, callback, sref);
 				var ret = args == null
 					? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, m_ValueStack.Count - argsCount, argsCount, thisCall)
@@ -1781,6 +1788,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				frame.Handlers = CallStackItemHandlers.Create(continuation, handler, unwindHandler, metamethod, returnsToPending);
 				frame.Flags = flags;
 				frame.CCalls = cCalls;
+
+				if (handler != null)
+					CountProtectedCall(ref frame);
+
 				return closure.EntryPointByteCodeLocation;
 			}
 
@@ -1809,7 +1820,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (call == null)
-				throw ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
+			{
+				ScriptRuntimeException error = ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
+				throw metamethod ? error : error.WithoutLuaPosition(); // a C# function asked for the call
+			}
 
 			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, call.NumVal)
 				?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type, string.IsNullOrEmpty(call.Name) ? null : call.Name));
@@ -1900,7 +1914,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.Handlers = handlers;
 			frame.Flags = CallStackItemFlags.None;
 			frame.CCalls = cCalls;
+			CountProtectedCall(ref frame);
 			return closure.EntryPointByteCodeLocation;
+		}
+
+		/// <summary>
+		/// Counts the call of pcall's or xpcall's function, which Lua makes from C, against the same limit as
+		/// the metamethods. Without it "local function f() return pcall(f) end" filled the stack, and then
+		/// each of its 65,000 pcalls copied a result one value longer than the last. The new frame is on
+		/// the stack, so this pcall catches the error, as in Lua.
+		/// </summary>
+		private void CountProtectedCall(ref CallStackItem frame)
+		{
+			if (++frame.CCalls >= MAX_NATIVE_NESTING)
+				throw new ScriptRuntimeException("C stack overflow").WithoutLuaPosition();
 		}
 
 		/// <summary>

@@ -36,6 +36,8 @@ namespace MoonSharp.Interpreter.Debugging
 		/// The debugger can return true to signal the engine that it wants to break 
 		/// into the source of the error. If it does so, it should also return true 
 		/// to subsequent calls to IsPauseRequested().
+		/// An exception that is not an InterpreterException (a C# function threw a NullReferenceException) comes
+		/// as the InnerException of <paramref name="ex"/>. After this call it goes on to the host: no pcall catches it.
 		/// </summary>
 		/// <param name="ex">The runtime exception.</param>
 		/// <returns>True if this error should break execution.</returns>

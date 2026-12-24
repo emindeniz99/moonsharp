@@ -3056,3 +3056,58 @@ is installed, stays in such a player whole, also when no code uses it: remove th
 **After:** as on .NET and Mono.
 
 **Affected:** Unity projects that build for IL2CPP. .NET and Mono do what they did.
+
+## `pcall` and `xpcall` nest up to 200 levels
+
+**Before:** a function that called itself through `pcall` or `xpcall` went on to the end of the stack, 65,000 levels.
+Each level then caught an error and copied a result one value longer than the level below, or its call stack, so
+`local function f() return pcall(f) end f()` did not end in a time that anybody waits for.
+
+**After:** Lua 5.2's limit: the 200th nested call is the error "C stack overflow", which the innermost `pcall` returns.
+Calls of metamethods count towards the same 200, as they do in Lua.
+
+**Affected:** scripts that recurse through `pcall` more than about 190 levels deep. They fail in Lua 5.2 too.
+`pcall` around a deep recursion of plain calls is as before.
+
+## `__len` and `__unm` get their operand twice
+
+**Before:** the metamethods of `#t` and `-t` got one argument.
+
+**After:** two, both the operand, as in Lua 5.2. This holds for C# functions as well, and for the `__len` that
+`table.concat`, `table.sort` and the other table functions call.
+
+**Affected:** metamethods that count their arguments (`...`, `CallbackArguments.Count`) or give a second parameter a
+meaning of its own: `__len = function(t, raw)` saw nil and now sees the table.
+
+## `UseLuaErrorLocations`: errors that have no position in Lua
+
+With the option, these have no position now, as in Lua 5.2. Without it nothing changes.
+
+- What the VM reports while a library function runs: `invalid key to 'next'`, `table index is nil` of `rawset`, a
+  comparison in `table.sort`, a `__tostring`, `__pairs`, `__ipairs` or `__len` that cannot be called, a wrong
+  `__index` in `string.gsub`, and "C stack overflow" in a library function.
+- An error of a C# function that another C# function called: `string.gsub("a", "a", math.sin)`, or a host callback
+  that calls a second one with `ScriptExecutionContext.Call`.
+- `dofile` of a file that cannot be opened.
+
+`assert(false, "m")` keeps its position: `c:1: m` is what Lua 5.2 gives. The plain "m" came with Lua 5.3.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
+## A wrong argument of `require` is reported at its caller
+
+**Before:** `require({})` failed with a position inside MoonSharp: `libfunc_require:(3,31-55): bad argument #1 ...`.
+
+**After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
+
+## A debugger hears of C# exceptions
+
+**Before:** an exception of a C# function that is not a `ScriptRuntimeException` passed an attached debugger by.
+
+**After:** `IDebugger.SignalRuntimeException` gets it, once, as the `InnerException` of a `ScriptRuntimeException` with
+the type and the message, while the script's frames are still there. The VS Code debugger stops at the calling line
+when "Uncaught errors" or "All errors" is on; no `pcall` catches such an exception, so it is always an uncaught one. The
+exception then goes on to the host as before: the same object, with its own stack trace. Without a debugger nothing
+changes.
+
+**Affected:** hosts with an `IDebugger` of their own.

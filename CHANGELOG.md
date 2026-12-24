@@ -281,6 +281,13 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A generated descriptor no longer lets a script use the private setter of an inherited property
   that `[MoonSharpVisible(true)]` shows.
 - Hardwired code registers enums, nested ones included.
+- Recursion through `pcall` or `xpcall` ends with "C stack overflow" at 200 levels, as in Lua 5.2;
+  `local function f() return pcall(f) end f()` did not end.
+- `__len` and `__unm` get their operand twice, as in Lua 5.2.
+- `ScriptOptions.UseLuaErrorLocations` leaves out the position where Lua 5.2 has none: `next`,
+  `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
+- A wrong argument of `require` is reported at the call of `require`, not inside it.
+- The VS Code debugger stops where a C# function throws an exception that is not a script error.
 
 ### Removed
 

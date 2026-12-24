@@ -437,7 +437,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				if (h == null || h.IsNil())
 				{
 					if (obj.Type != DataType.Table)
-						throw ScriptRuntimeException.IndexType(obj);
+						throw ScriptRuntimeException.IndexType(obj).WithoutLuaPosition();
 
 					return DynValue.Nil;
 				}
@@ -448,7 +448,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				obj = h;
 			}
 
-			throw ScriptRuntimeException.LoopInIndex();
+			throw ScriptRuntimeException.LoopInIndex().WithoutLuaPosition();
 		}
 
 		// Capture i of the current match, or the whole match s..e when the pattern has no captures.

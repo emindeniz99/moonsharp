@@ -372,7 +372,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{
-				throw new ScriptRuntimeException(CannotOpen(ex, args[0].String));
+				throw new ScriptRuntimeException(CannotOpen(ex, args[0].String)).WithoutLuaPosition();
 			}
 		}
 
@@ -409,7 +409,16 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue __require_clr_impl(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			Script S = executionContext.GetScript();
-			DynValue name = args.AsType(0, "require", DataType.String, false);
+			DynValue name;
+
+			try
+			{
+				name = args.AsType(0, "require", DataType.String, false);
+			}
+			catch (ScriptRuntimeException ex)
+			{
+				throw RequireError(executionContext, ex.Message);
+			}
 
 			DynValue package = (executionContext.CurrentGlobalEnv ?? S.Globals).Get("package");
 

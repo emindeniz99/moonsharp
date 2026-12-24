@@ -68,13 +68,22 @@ async function smoke(browser, host) {
     const big = await w.invoke(ctx, "eligibility", "eligible", { json: "[9007199254740993]" });
     const limited = await w.createContext({ instructionLimit: 100000 });
     const loop = await w.run(limited, "loop.lua", "while true do end");
+    // bigint arguments are exact integers: one that a double holds, one that it does not.
+    const kept = await w.run(ctx, "big.lua", "return function(x) return type(x) .. ' ' .. x end", 9007199254740992n);
+    const refused = await w.run(ctx, "big.lua", "return function(x) return x end", [9007199254740993n]);
+    // No call waits for an answer that cannot come.
+    const outcome = p => Promise.race([p.then(() => "answered", e => e.message), new Promise(r => setTimeout(r, 10000, "waits"))]);
+    const running = outcome(w.run(ctx, "forever.lua", "while true do end"));
     w.terminate();
-    return { r, big, loop };
+    const missing = outcome(WorkerClient.start("./js/no-such-worker.js").version());
+    return { r, big, loop, kept, refused, lost: [await running, await outcome(w.version()), await missing] };
   });
 
   const workerOk = viaWorker.r.ok && viaWorker.r.value === true && !viaWorker.big.ok && viaWorker.big.error.kind === "input"
-    && !viaWorker.loop.ok && viaWorker.loop.error.kind === "interrupted";
-  console.log(`${workerOk ? "pass" : "FAIL"}  ${host} web worker / eligibility, 2^53+1 rejection, instruction limit`);
+    && !viaWorker.loop.ok && viaWorker.loop.error.kind === "interrupted"
+    && viaWorker.kept.value === "number 9.007199254741e+15" && !viaWorker.refused.ok && viaWorker.refused.error.kind === "input"
+    && viaWorker.lost.join() === "the MoonSharp worker was terminated,the MoonSharp worker was terminated,the MoonSharp worker failed: its script did not load";
+  console.log(`${workerOk ? "pass" : "FAIL"}  ${host} web worker / eligibility, 2^53+1 rejection, instruction limit, bigint, lost worker`);
   if (!workerOk) { failed++; console.log(JSON.stringify(viaWorker)); }
 
   // Local time is the browser's zone (UTC+9, no daylight saving time); "!" asks for UTC.

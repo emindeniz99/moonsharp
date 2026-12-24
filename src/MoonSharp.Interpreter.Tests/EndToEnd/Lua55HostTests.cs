@@ -447,6 +447,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsFalse(r.Tuple[0].Boolean);
 		}
 
+		// A value that is opened at the last level of the native stack is closed like the others when its handler is
+		// a C# function: a recursion through gsub opened 200 and closed 199, and a file or a lock of the host stayed
+		// open. On a small stack the last level is the one that the stack allows.
+		[Test]
+		public void Lua55_ACSharpCloseRunsAtTheLastNativeLevel()
+		{
+			foreach (int kilobytes in new[] { 0, 256 })
+			{
+				string result = null;
+				int closed = 0;
+
+				var thread = new System.Threading.Thread(() =>
+				{
+					Script script = Lua55();
+					script.Globals["hostClose"] = DynValue.NewCallback((c, a) => { closed++; return DynValue.Nil; });
+					result = script.DoString(@"
+						local opened, mt = 0, { __close = hostClose }
+						local function f(s)
+							opened = opened + 1
+							local c <close> = setmetatable({}, mt)
+							return (s:gsub('.', f))
+						end
+						local ok, e = pcall(f, 'a')
+						return opened .. ' ' .. tostring(ok) .. ' ' .. tostring(e):match('C stack overflow')").String;
+				}, kilobytes * 1024);
+
+				thread.Start();
+				thread.Join();
+				Assert.AreEqual(closed + " false C stack overflow", result, kilobytes + " KB");
+				Assert.Greater(closed, 10, kilobytes + " KB");
+			}
+		}
+
 		// Every way that Lua code could run while a stop by the host travels up: close handlers, the closing value
 		// of a generic for, message handlers, coroutines that wait or run, nested and mutual, inside library
 		// functions that call back. Stopped at every 1,000th instruction, each run ends at once, and no Lua code

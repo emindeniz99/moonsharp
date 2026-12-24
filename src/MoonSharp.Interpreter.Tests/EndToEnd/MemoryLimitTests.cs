@@ -190,15 +190,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					named = load('return 1', '@' .. s)
 					f = function(m) error(m, 0) end
 					t = {} for i = 1, 100000 do t[i] = true end");
-				DynValue loop = s.LoadString("return pcall(function() for i = 1, 100000 do t[i] = " + maker.Value + " end end)");
+				// A caught message is "not enough memory" when it does not fit, and the loop goes on: 100 times, because
+				// each time measures all that the script holds.
+				DynValue loop = s.LoadString(@"
+					local caught = 0
+					return pcall(function()
+						for i = 1, 100000 do
+							t[i] = " + maker.Value + @"
+							if t[i] == 'not enough memory' then
+								caught = caught + 1
+								if caught == 100 then return t[i] end
+							end
+						end
+						return 'not stopped'
+					end)");
 				s.MemoryLimit = s.MeasureMemory() + MB;
-				DynValue r = s.Call(loop);
 
-				// A caught message is "not enough memory" when it does not fit, and the loop goes on.
-				if (r.Type == DataType.Tuple)
-					StringAssert.EndsWith("not enough memory", r.Tuple[1].String, maker.Key);
-				else
-					Assert.IsTrue(s.DoString("return t[100000] == 'not enough memory'").Boolean, maker.Key + " was not stopped");
+				StringAssert.EndsWith("not enough memory", s.Call(loop).Tuple[1].String, maker.Key);
 
 				Assert.Less(s.MeasureMemory(), s.MemoryLimit + s.MemoryLimit / 4, maker.Key);
 			}
@@ -536,6 +544,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return alive()").Number;
 			// 60 texts of 200 KB under a limit of 4 MB
 			Assert.Less(alive, 30);
+		}
+
+		// What a C# function at that depth used stayed for good and counted: 0.3 MB for 5,000 levels, 3 MB for 50,000.
+		[Test]
+		public void MemoryLimit_ADeepRecursionLeavesNothing()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.MemoryLimit = 100 * MB;
+			s.DoString("function f(n) if n == 0 then return 0 end return 1 + tonumber(f(n - 1)) end f(10)");
+			DynValue call = s.LoadString("return f(20000)");
+			long before = s.MeasureMemory();
+			Assert.AreEqual(20000, s.Call(call).Number);
+			Assert.Less(s.MeasureMemory() - before, 10000);
 		}
 
 		// The same for the context that pcall of a C# function uses again: each coroutine has one, so a script held as many

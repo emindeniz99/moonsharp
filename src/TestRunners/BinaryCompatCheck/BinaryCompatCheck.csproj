@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      Runs a DLL that was compiled against the NuGet package MoonSharp 2.0.0 (Plugin) with the interpreter of this
+      repository in its place, as a game does that keeps a plugin and changes the library. A method that such a DLL
+      calls and that is gone or has another signature ends the run with MissingMethodException.
+      Run it with "dotnet run -c Release" in this folder.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <LangVersion>9.0</LangVersion>
+        <IsPackable>false</IsPackable>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Program.cs" />
+        <ProjectReference Include="..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
+        <ProjectReference Include="Plugin\Plugin.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
+    </ItemGroup>
+
+    <Target Name="CopyPlugin" AfterTargets="Build">
+        <Copy SourceFiles="Plugin\bin\$(Configuration)\net45\Plugin.dll" DestinationFolder="$(OutDir)" />
+    </Target>
+
+</Project>

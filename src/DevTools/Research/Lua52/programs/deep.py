@@ -415,7 +415,7 @@ local function drive(f, ...) DRIVEN = {} local co = coroutine.create(f) local r 
 
 # --- lists: what is computed after the first values of a list are there: constructors, arguments, returns and assignments that
 # end in ... or a call, loops over an iterator of any kind. Operands are locals, so a value waits in a register. No length of a
-# table that can have holes, and no fraction that .NET writes with more digits
+# table that can have holes, no nil as a key of a constructor (lua-differences.md: the error can be another), and no fraction that .NET writes with more digits
 def lists():
     V=os.environ.get('LUA_VERSION')=='5.5'; L=['a','b','d','e','t','s']; n=lambda:c(['1','2','3','9','a','b']); k=lambda:c(['a','b','s','d','e'])
     def one(d=0):
@@ -435,7 +435,7 @@ def lists():
         return c([lambda:'...',lambda:'...',lambda:f'id({args(d+1)})',lambda:f'O:m({args(d+1)})',lambda:f't.id({args(d+1)})',lambda:'two()',lambda:'none()',lambda:f'select(2, {args(d+1)})',lambda:f'pcall(id, {args(d+1)})',lambda:f'tail({args(d+1)})',lambda:f'O({args(d+1)})',lambda:f'table.unpack({table(d+1)}, 1, {ri(0,4)})',lambda:f'coroutine.wrap(id)({args(d+1)})']+([lambda:f'(function(...tt) local x = {one(d+1)} {c(["","tt[1] = x","tt.n = 2","local h = tt","P(tt.n, tt[2])"])} return {c(["tt[1], tt.n","...","x, ...","#tt, tt[2], ...","tt"])} end)({args(d+1)})'] if V else []))()
     def args(d=0): return ', '.join([one(d) for _ in range(c([0,1,1,2,3]))]+[many(d) if p(.8) else one(d)])
     def table(d=0):
-        f=[c([lambda:one(d),lambda:one(d),lambda:f'[{c([num(d+1),"s","d","id(s)","s .. 1","true"])} or 0] = {one(d)}' if p(.3) else f'[{k()}] = {one(d)}',lambda:f'x = {one(d)}',lambda:f'[{one(d+1)} or 1] = {ri(1,9)}'])() for _ in range(c([0,1,2,3,3,4]))]
+        f=[c([lambda:one(d),lambda:one(d),lambda:f'[{c([num(d+1),"s","d","id(s)","s .. 1","true"])} or 0] = {one(d)}' if p(.3) else f'[{k()} or 0] = {one(d)}',lambda:f'x = {one(d)}',lambda:f'[{one(d+1)} or 1] = {ri(1,9)}'])() for _ in range(c([0,1,2,3,3,4]))]
         return '{'+c([', ','; '] if d>1 else [', ']).join(f+([many(d)] if p(.75) else []))+'}'
     def vs(m): return ', '.join(r.sample(L,m))
     def bare():

@@ -19,6 +19,7 @@ clones are named by repository and commit, not by a local path.
 | [wattlescript-measured.md](wattlescript-measured.md) | WattleScript measured against the fork and Lua-CSharp, plus its history checkpoints |
 | [puerts-quickjs.md](puerts-quickjs.md) | Binding and interpreter techniques from PuerTS and QuickJS |
 | [moonsharp-profile.md](moonsharp-profile.md) | Where MoonSharp spends time and allocations |
+| [UpgradeFrom2](../../src/DevTools/Research/UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet and on this library, 2026-12-24: what [upgrading.md](../upgrading.md) lists |
 | [table-order.md](table-order.md) | Table array part and `pairs` order, measured |
 | [register-vm-spike.md](register-vm-spike.md) | Register VM prototype (branch `spike/register-vm`): gain over fusion and Lua-CSharp, coverage, what a rewrite needs |
 | [lua52-conformance.md](lua52-conformance.md) | Where the fork differs from Lua 5.2.4: the official test suite and 5,710 differential cases, with causes, fix sizes and a top 10 |
@@ -40,6 +41,7 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-24-il2cpp-arm64.md](2026-12-24-il2cpp-arm64.md) | The test suite as IL2CPP code for ARM64 under an emulator: 2,001 tests passed, 6 failed, and why each of them did; what that does not say about a phone |
 | [2026-12-23-il2cpp-without-unity.md](2026-12-23-il2cpp-without-unity.md) | The package through Unity's own linker and il2cpp, without the engine: what stripping removes, the test suite, the debug server and the native stack as IL2CPP code, and the five faults this found |
 | [2026-12-24-clr-calls.md](2026-12-24-clr-calls.md) | What 85 kinds of call between Lua and C# cost per binding mode, in instructions and bytes, and what was removed: callbacks per indexer and operator, boxes, `DynValue`s |
+| [2026-12-24-string-scan.md](2026-12-24-string-scan.md) | Characters that IL2CPP code reads with one call each: where they were (the pattern of a match, numerals, the hash of a key that `next`, a metamethod or `math.random` asks for), what was cut, what is left and why `fixed` is not proposed |
 | [2026-12-24-host-calls.md](2026-12-24-host-calls.md) | What a call from C# into Lua costs, part by part, on IL2CPP, .NET and Mono: `typeof` is a lookup under a lock on IL2CPP, and why callgrind's counts for .NET were wrong |
 | [2026-12-24-vm-instructions.md](2026-12-24-vm-instructions.md) | Fewer and shorter VM instructions: the loop without a try block, errors without exceptions, fused table accesses and loops, several results without a tuple |
 | [2026-12-24-load-and-results.md](2026-12-24-load-and-results.md) | A cheaper stack check in `load` on Mono, constructor fields in one instruction, library functions with several results without a tuple |

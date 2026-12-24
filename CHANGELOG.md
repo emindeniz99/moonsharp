@@ -16,7 +16,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. One line comes before
 everything else: a new `Script` runs **Lua 5.5**, so set `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52` once
 to keep scripts as they ran, or read [docs/lua-5.2-to-5.5.md](docs/lua-5.2-to-5.5.md) and move them. Then check these
-ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
+ten; [docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour. [docs/upgrading.md](docs/upgrading.md)
+is the list that came from doing it: a host and the tutorials of 2.0.0 on this package, with the text of each error.
 
 1. **Remove the other MoonSharp** from the project (the Asset Store's, a DLL, a package). Two assemblies of one name do not
    load together.
@@ -96,7 +97,8 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   functions of a script that run over many frames ([src/Unity/Samples](src/Unity/Samples)). Not run in a Unity editor yet.
 - Scripts over many frames ([docs/frames.md](docs/frames.md)): `routines.lua` of the new sample is a scheduler in Lua with
   `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
-  No garbage in a frame, and none for a start after a function has ended.
+  No garbage in a frame, and none for a start after a function has ended. A wait outside of such a function, and a value
+  where `wait_until` or `routines.start` need a function, are errors in the line of the game's script.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
@@ -154,6 +156,10 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Changed
 
+- An argument that a C# method cannot take names its parameter: "bad argument #2 'health' (int expected, got no value)"
+  in place of "cannot convert a void to a clr type System.Int32 (is an argument missing?)", with every kind of binding.
+  `script.Call` of nil asks whether the script defines the function and whether it loaded
+  ([MIGRATING](docs/MIGRATING.md#an-argument-that-a-c-method-cannot-take-names-its-parameter)).
 - Two errors that a beginner meets first say what to do: a type with `[MoonSharpUserData]` that is not registered names
   `GeneratedUserData.RegisterAll()`, and a fraction for an integer of C# names the number, `//` and `math.floor`.
 - C# events hold each Lua function as a delegate of its own, as with `+=` in C#: raising `Action<string>` makes no garbage (it was 104 bytes) and
@@ -167,6 +173,11 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   no security fixes any more. The library itself is unchanged.
 - An overload that takes all the arguments of a call comes before one that drops some, in both versions of Lua: `F(string)` beside
   `F(params object[])` with `("a", "b")` lost the `"b"`.
+- Loops with `pairs` or `next` over string keys, metamethods, `math.random`, patterns, `tonumber` and `sub(i, i)` do less
+  work, most of all in IL2CPP code, where each character read from a string is a call: a step of `pairs` hashes no key
+  (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
+  once, a pattern is read from an array, and a string of one character is not allocated again
+  ([measurements](docs/research/2026-12-24-string-scan.md)).
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of
@@ -282,6 +293,14 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
+  `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
+  without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.
+- `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` compile in Unity: its
+  C# compilers (Roslyn up to 4.8) called a call with a token and no other argument ambiguous (CS0121). Each has an
+  overload without `params` now.
+- `string.byte(s, 1, -1)` of a text of many millions of characters and `os.date` with a very long format raise an error that `pcall`
+  catches ("stack overflow (string slice too long)", "not enough memory") instead of an `OutOfMemoryException` of the host.
 - `pcall(string.rep)` names the library in a wrong argument, as Lua does: "bad argument #1 to 'string.rep'", not `'rep'`. The same for
   `xpcall` and for every function of a library table.
 - `json.serialize` of a large table lets the interrupt handler run between values, so a time limit stops it. 200,000 fractions took 0.15 s in
@@ -306,6 +325,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 - Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
   2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
   number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
+- With a memory limit, a recursion that called C# functions 5,000 levels deep left 0.3 MB that counted for good, and a deeper one more.
+- `return n, f(n - 1)`, many levels deep, copies the values again at each level, and the interrupt handler was not asked meanwhile: a time
+  limit stopped 20,000 levels up to 0.7 s late. The copies count as work now, as those of arguments do.
 - With a memory limit, `pcall` of an iterator of `string.gmatch` kept its text after the call, one in each coroutine, and nothing
   counted it: 100 coroutines held 600 MB under a limit of 42 MB.
 - More holes in the limits, found by random programs under random limits

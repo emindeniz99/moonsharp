@@ -32,14 +32,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new Script(CoreModules.Preset_Complete).DoString(code, null, name).ToPrintString();
 		}
 
-		[Lua52]
 		[Test]
 		public void GetInfo_DescribesTheRunningFunctions()
 		{
 			Assert.AreEqual("=c c Lua 8 11 9 f field 2 true function|=c c main 0 0 12 nil  0 true function|true", Run(Levels, "=c"));
 		}
 
-		[Lua52]
 		[Test]
 		public void GetInfo_FromBytecode()
 		{
@@ -61,7 +59,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		[Lua52]
 		[Test]
 		public void GetInfo_FunctionsAHostCompiles()
 		{

@@ -12,7 +12,7 @@ file adds what an agent needs on top of it.
 |---|---|
 | Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and VM), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `Il2cppInstructions` (searches those assemblies for IL that Unity 2021.3's il2cpp cannot convert), `UnityImporterCheck` (the `.lua` importer and the LuaCATS menu item against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `ApiCheck` (the public API against its lists), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `Il2cppInstructions` (searches those assemblies for IL that Unity 2021.3's il2cpp cannot convert), `UnityImporterCheck` (the `.lua` importer and the LuaCATS menu item against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `ApiCheck` (the public API against its lists), `BinaryCompatCheck` (a DLL compiled against MoonSharp 2.0.0 from NuGet, run with this library), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
@@ -268,6 +268,7 @@ tools/upm/check-package.sh .upm-staging/org.moonsharp.debugger.vscode
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck -p:UnitySources=true   # compiled as Unity does
 dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly                  # the tests too
+dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly -p:UnityCompiler=3.8.0   # with a compiler as old as Unity's; 4.3.0 too
 dotnet run -c Release --project src/TestRunners/Il2cppInstructions                        # IL that Unity 2021.3 converts
 ```
 
@@ -321,6 +322,13 @@ anew with `-- update`, in the same commit. `-- compare` shows what is new, chang
 
 ```sh
 dotnet run -c Release --project src/TestRunners/ApiCheck
+```
+
+**A plugin of 2.0.0** (when a public member that MoonSharp 2.0.0 had gets a parameter, another type or goes): a DLL compiled against the NuGet
+package 2.0.0 must still find it; 3 seconds.
+
+```sh
+dotnet run -c Release --project src/TestRunners/BinaryCompatCheck
 ```
 
 **NuGet package with the source generator** (changes to the packing in `MoonSharp.Interpreter.csproj`, `nuget.targets` or the
@@ -389,14 +397,14 @@ change locally and say what only CI can prove.
 
 | Workflow | Runs | What |
 |---|---|---|
-| `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (Mono and .NET runners in the `Dockerfile` image), `nativeaot-unit`, `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` |
+| `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (the unit suite on Mono, .NET 11 and .NET 8 in the `Dockerfile` image), `nativeaot-unit` (the same on .NET 10 and NativeAOT), `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` |
 | `hosting.yml` | push to `master`, pull requests | The corpus on .NET (three modes and invariant globalization), both browser builds in three browsers, Java (worker, CoreCLR, NativeAOT), browser load budget (report only) |
 | `luacats.yml` | push to `master`, pull requests | LuaCATS sample definitions up to date and accepted by lua-language-server |
 | `arm64.yml` | manual | On ARM64 Linux and Apple silicon: the unit suite (.NET, NativeAOT, Mono) and the corpus, or the speed of two commits ([tools/arm64](tools/arm64/README.md)) |
 | `unity.yml` | manual (push to `master` once the Unity secrets exist) | Unity editor and IL2CPP player matrix; skipped without the Unity secrets |
 | `upm-release.yml` | `v*` tags | NuGet and UPM branch publishing; tags are the owner's |
 
-Documentation-only changes skip CI. Every workflow costs runner minutes. The owner
+A new push to a pull request ends the runs of the one before it. Documentation-only changes skip CI. Every workflow costs runner minutes. The owner
 allowed manual runs (`workflow_dispatch`) of test workflows on 2026-12-24, a few per
 day; never start a release or publish workflow.
 

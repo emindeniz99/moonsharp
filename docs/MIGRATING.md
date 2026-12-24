@@ -4,6 +4,9 @@ Changes in this fork that a script or a host can observe, newest last. Each
 entry says what changed, what it was before and who is affected. The one change
 that every host meets comes first.
 
+Coming from MoonSharp 2.0.0? [upgrading.md](upgrading.md) has one page of what a game meets first, with the symptom and
+the remedy of each.
+
 ## Lua 5.5 is the default
 
 `new Script()` runs Lua 5.5: numbers are 64-bit integers or floats, `10 / 2`
@@ -3954,6 +3957,8 @@ code does.
 Wrong arguments for a method without overloads gave the last error too, in the first call after
 `UserData.RegisterExtensionType`. They give the one about the argument now, as in every other call.
 
+The missing argument has another text since: [an argument names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter).
+
 **Affected:** scripts and hosts that compare the whole text.
 
 ## An exception's stack trace has the calls of the script
@@ -4793,9 +4798,9 @@ original made most of these changes itself in 3.0.0-beta.1; whoever comes from t
 | 2.0.0 | Now |
 |---|---|
 | `JsonTableConverter.JsonToTable(json, script)` | still there, with a warning of the compiler: `JsonTableConverter.ParseString(json, script).Table` |
-| `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` | one more optional parameter, `valueForEmptyEnumerable`: compile again |
-| `Script.Dump(function, stream)` | one more optional parameter, `includeSourceLocations`: compile again |
-| `DoStringAsync`, `DoStreamAsync`, `DoFileAsync` | one more optional parameter, `cancellationToken`: compile again |
+| `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` | one more optional parameter, `valueForEmptyEnumerable` |
+| `Script.Dump(function, stream)` | one more optional parameter, `includeSourceLocations` |
+| `DoStringAsync`, `DoStreamAsync`, `DoFileAsync` | one more optional parameter, `cancellationToken` |
 | `Script.LUA_VERSION` is "5.2" | "5.5", the version of a new `Script`. That of one script is `script.Options.LanguageVersion` |
 | `IDebugger.Update(watchType, items)` | `Update(watchType, items, stackFrameIndex)` |
 | `DebugService.ResetBreakPoints(source, HashSet<int>)` | `ResetBreakPoints(source, Dictionary<int, DynamicExpression>)`: a condition for each line, or null |
@@ -4805,7 +4810,8 @@ original made most of these changes itself in 3.0.0-beta.1; whoever comes from t
 | `MoonSharpVsCodeDebugServer.Current` and `CurrentId` | gone: a client sees every attached script |
 | `MoonSharp.VsCodeDebugger.SDK` | not public, see below |
 
-**Affected:** C# code that uses one of these.
+**Affected:** C# code that uses one of these. A DLL that was compiled against 2.0.0 and is not compiled again finds the five methods of the
+second to fourth row: each still has its signature of 2.0.0, hidden from the editor's list (`src/TestRunners/BinaryCompatCheck` runs such a DLL).
 
 ## The public API before the first release: members that go
 
@@ -4845,3 +4851,55 @@ a field of a library table in the globals. A function that a script calls by its
 under `pcall` says `'rep'`), as in Lua, and so do the functions without a library (`setmetatable`) and the functions of a host.
 
 **Affected:** scripts and tests that compare the whole text of such a message.
+
+## `string.byte` refuses a million results
+
+**Before:** `string.byte(s, 1, -1)` made a value for each character of any text. With 50 million characters on a small heap the host got an
+`OutOfMemoryException`, which `pcall` does not catch. `os.date` with a format of millions of conversions ended the same way.
+
+**After:** more than 1,000,000 results are refused before they are made, with Lua's text, "stack overflow (string slice too long)", in both
+language versions; `utf8.codepoint` has the same text now (it said "string slice too long"). `os.date` raises "not enough memory" when its
+result does not fit.
+
+**Affected:** scripts that read a text of more than a million characters with one `string.byte`. Read it in pieces: `s:byte(i, i + 999)`.
+
+## An argument that a C# method cannot take names its parameter
+
+**Before:** a call of a C# method with an argument missing, or with a string, a table or an object where a number belongs, gave
+"cannot convert a void to a clr type System.Int32 (is an argument missing?)" or "cannot convert a string to a clr type System.Int32".
+
+**After:** "bad argument #2 'health' (int expected, got no value)", "... (int expected, got string)", "... (Enemy expected, got Tower)": the
+number of the argument, the name of the parameter, its type as C# code writes it, and what the script gave, with reflection, generated and
+Hardwire bindings alike. It is the form that a fraction for an `int` parameter already had. The position of the call is in front, as before.
+A number that does not fit its type keeps its text, and so do a value for a property or a field (`tower.Reload = "fast"`), an element inside
+a table that is converted, and a method with overloads ("function call doesn't match any overload of Pick"). A reference type or a
+`Nullable` still takes a missing argument as null.
+
+`script.Call` of nil is still an `ArgumentException`, as three tests and the remarks of `Script.Call` have it; its text now ends with
+": does the script define the function that you call, and did the script load?".
+
+**Affected:** scripts and tests that compare the text of these errors.
+
+## Async calls with a token and no arguments have overloads of their own
+
+**Before:** `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` were calls of the overloads
+with `params DynValue[]` and `params object[]`. The compiler of the .NET SDK takes the first; the C# compilers of Unity 2021.3 to 6000.0
+(Roslyn up to 4.8) refuse the call as ambiguous, CS0121.
+
+**After:** three overloads that end with the token. Code compiled before still finds the methods it was compiled against.
+
+**Affected:** nobody has to change code; a game in Unity can drop the `new DynValue[0]` it had to pass.
+
+## What the original changed between 2.0.0 and the base of this fork
+
+The entries above start at the fork's base, the original's `master` of 2020. A game that comes from the release 2.0.0 of 2016 also meets what
+the original changed in between. Found by running one host on both ([upgrading.md](upgrading.md),
+`src/DevTools/Research/UpgradeFrom2`):
+
+| 2.0.0 | Now |
+|---|---|
+| a fraction for an `int`, `long`, `byte` or another integral type of C# was cut off: 99.9 gave 99, 2.5 gave 2 | rounded, halves to the even number: 100 and 2 (3.5 gives 4). A Lua 5.5 script gets an error instead |
+| a number outside the type wrapped: 300 for a `byte` gave 44, -1 for a `uint` 4294967295 | a script error, `cannot convert a number to a clr type System.Byte` |
+| strings compared by the rules of the device's culture: `"Z" < "a"` was false, and a sorted list was `_x a A b B` | by their characters, as Lua does in the C locale: true, and `A B _x a b` |
+
+**Affected:** scripts that give fractions to integers of C#, and scripts that sort or compare text.

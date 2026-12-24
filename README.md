@@ -11,13 +11,15 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 
 - **Unity game:** [put the package into your project](#1-get-the-package), then
   [one script and one type](#2-write-a-script-and-a-type-for-it) and [the build for a phone](#3-build-for-a-phone).
+  [A small game, whole](docs/first-game.md): a tower, waves and a shop in 54 lines of Lua.
 - **.NET application:** [first steps](#first-steps-in-a-net-project).
 - **Not sure that it is the right library?** [MoonSharp or xLua-NG](docs/choosing.md), which runs Lua in C, side by side with
   measured numbers.
 
 **Coming from MoonSharp 2.0 or from an earlier build of this fork?** A new `Script` runs Lua 5.5, not 5.2.
 [From Lua 5.2 to 5.5](docs/lua-5.2-to-5.5.md) has the one line that keeps your scripts as they are, and what changes
-if you move them.
+if you move them. [Upgrading from MoonSharp 2.0.0](docs/upgrading.md) is one page of what such a game meets, each with its
+symptom and its remedy, most frequent first.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
 [Android phone](docs/comparison-xlua-ng.md) in October 2026. Since then its tests run as IL2CPP code of Unity 2021.3, 2022.3 and
@@ -123,6 +125,9 @@ Press Play. The Console shows `gold: 5`.
   stay slower; the script can use them.
 - `print` writes to the Console. Without the `try`, Unity logs the error too, with the lines of the script in the
   stack trace.
+- **C# calls a function of the script** with `script.Call(script.Globals["on_hit"], enemy, 5)`, inside the same `try`. A name
+  that the script does not define is nil there, and calling it is an `ArgumentException`, not an `InterpreterException`:
+  that happens to every function of a script that did not load. For a call in each frame see [docs/frames.md](docs/frames.md).
 - Code in an assembly definition of its own must list `MoonSharp.Interpreter` under Assembly Definition References, and
   `MoonSharp.VsCodeDebugger` for the debugger. Without one, scripts under `Assets` see both.
 - With `using UnityEngine` and `using MoonSharp.Interpreter` in one file, write `UnityEngine.Coroutine` in full: both have

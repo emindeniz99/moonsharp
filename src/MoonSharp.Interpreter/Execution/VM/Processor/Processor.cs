@@ -35,6 +35,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// the capacity of the value stack that the memory limit has counted
 		int m_ChargedStack = INITIAL_VALUE_STACK_SIZE;
 		int m_SavedInstructionPtr = -1;
+		// Where next or a loop with pairs was last, in whichever table (Table.Next): the loop goes on there.
+		internal int NextPosition;
 		DebugContext m_Debug;
 
 		// Open upvalues of this processor's stack, sorted by stack index, highest first (lfunc.c's openupval).
@@ -242,6 +244,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Shrink(INITIAL_VALUE_STACK_SIZE);
 			m_ExecutionStack.Shrink(INITIAL_EXECUTION_STACK_SIZE);
 			m_ChargedStack = m_ValueStack.Items.Length;
+
+			// They grow with the depth of the calls too.
+			if (m_CallContexts != null && m_CallContexts.Length > INITIAL_VALUE_STACK_SIZE)
+				m_CallContexts = null;
+
+			if (m_CallArguments != null && m_CallArguments.Length > INITIAL_VALUE_STACK_SIZE)
+				m_CallArguments = null;
 		}
 
 		static InvalidOperationException TwoThreads(int owner, int threadID)

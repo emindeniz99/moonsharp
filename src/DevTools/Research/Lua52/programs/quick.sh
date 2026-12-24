@@ -32,6 +32,9 @@ printf '%s\n' "fields 60" "results 60" "yields 60" "gotos 60" "closures 60" "ass
 	"errors 120 broken" "assign 120 broken" "results 60 broken" "yields 60 broken" \
 	"gotos 40 luau" "results 40 luau" "yields 40 luau" "logic 40 luau" "assign 40 luau" "numbers 40 luau" |
 	xargs -P"$(nproc)" -L1 bash -c 'one "$0" "$1" "${2:-}"'
+python3 luau_pairs.py "$seed" 60 > "$out/pairs.txt"
+LUAU=1 dotnet modes/bin/Release/net8.0/modes.dll harness.lua "$out/pairs.txt" "$out/pairs.ms" 3 "$seed" || touch "$out/failed"
+grep -m3 -E 'DIFFERENT|^SYNTAX' "$out/pairs.ms" && touch "$out/failed"
 cat "$out"/{gotos,errors,results}.txt > "$out/damage.txt"
 dotnet damage/bin/Release/net8.0/damage.dll "$out/damage.txt" "$seed" 10 || touch "$out/failed"
 echo "files: $out"

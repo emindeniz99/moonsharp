@@ -4251,6 +4251,8 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   already defined) and `global function f`. Where a declaration is in scope, a name that is neither local nor
   declared is a syntax error ("variable 'x' not declared"). `global` stays an ordinary name where no declaration
   starts with it. `function f(...t)` gives the extra arguments as a table with their count in `t.n`;
+- a numeric `for` whose limit, start or step is not a number (`0/0`) does not run; a `goto` cannot jump into the
+  scope of a `global` declaration;
 - a label cannot repeat a label of a block around it; `a <= b` no longer falls back to `not (b < a)` when there
   is no `__le`; `==` calls the `__eq` of either operand, where Lua 5.2 wants both to share it; no parameter can
   follow `...`, which the fork's Lua 5.2 allows;

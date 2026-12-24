@@ -587,6 +587,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(7, old.DoString("local x: Foo<const> = 2 return x + 0b101").Number);
 		}
 
+		// A numeric for whose limit, start or step is not a number does not run. Lua 5.5.1 as released counts
+		// toward the smallest integer with a NaN limit and a negative step.
+		[Test]
+		public void Lua55_ForWithANaNDoesNotRun()
+		{
+			DynValue r = Lua55().DoString(@"
+				local n = 0
+				local nan = 0/0
+				for i = 1, nan do n = n + 1 end
+				for i = 1, nan, -1 do n = n + 1 end
+				for i = 1, 3, nan do n = n + 1 end
+				for i = nan, 3 do n = n + 1 end
+				for i = 1.0, nan do n = n + 1 end
+				for i = 1.0, nan, -1 do n = n + 1 end
+				for i = 1, 2.5 do n = n + 1 end
+				for i = 3, 1.5, -1 do n = n + 1 end
+				for i = 1.0, 2 do n = n + 1 end
+				return n");
+
+			Assert.AreEqual(6, r.Integer);
+		}
+
 		// An integer lives in the bits of the value's double. Bits that are a NaN as a double, signaling ones too,
 		// have to come back unchanged from every place a value passes: a runtime that moved them through a
 		// floating-point register which quiets a NaN would change the integer.

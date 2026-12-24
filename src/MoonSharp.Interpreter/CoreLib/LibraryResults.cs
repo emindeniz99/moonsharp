@@ -44,6 +44,9 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (executionContext == null || !executionContext.RunsLibraryFunction)
 				return DynValue.NewTuple(NewResult(a), NewResult(b));
 
+			executionContext.ChargeResult(ref a);
+			executionContext.ChargeResult(ref b);
+
 			int first;
 			LuaValue[] results = executionContext.ReserveResults(2, out first);
 			results[first] = a;
@@ -69,6 +72,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			if (executionContext != null && executionContext.RunsLibraryFunction)
 			{
+				for (int i = 0; i < count; i++)
+					executionContext.ChargeResult(ref values[i]);
+
 				int first;
 				LuaValue[] results = executionContext.ReserveResults(count, out first);
 

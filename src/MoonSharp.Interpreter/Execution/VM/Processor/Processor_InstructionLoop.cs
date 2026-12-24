@@ -736,6 +736,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 				LibraryWork(units);
 		}
 
+		/// <summary>
+		/// <see cref="StringWork(int)"/> for a comparison of two strings.
+		/// </summary>
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		private void CompareWork(string a, string b)
+		{
+			// The string of a value can be null (DynValue.NewString).
+			if (a != null && a.Length >= 1024 && b != null && b.Length >= 1024)
+				StringWork(Math.Min(a.Length, b.Length));
+		}
+
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+		private bool StringEquals(string a, string b)
+		{
+			if (ReferenceEquals(a, b))
+				return true;
+
+			CompareWork(a, b);
+			return a == b;
+		}
+
 		private void StringWork(ref LuaValue value)
 		{
 			string s = value.Object as string;
@@ -1057,7 +1078,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// is involved.
 		/// </summary>
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		private static int FusedCompare(OpCode op, ref LuaValue l, ref LuaValue r)
+		private int FusedCompare(OpCode op, ref LuaValue l, ref LuaValue r)
 		{
 			if (op == OpCode.JEq || op == OpCode.JNe)
 			{
@@ -1068,7 +1089,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (l.Type == DataType.Table || l.Type == DataType.UserData || l.Type == DataType.Tuple)
 						return -1;
 
-					eq = LuaValue.RawEquals(ref l, ref r);
+					eq = l.Type == DataType.String
+						? StringEquals((string)l.Object, (string)r.Object)
+						: LuaValue.RawEquals(ref l, ref r);
 				}
 				else
 				{
@@ -1097,7 +1120,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else if (l.Type == DataType.String && r.Type == DataType.String)
 			{
-				c = string.CompareOrdinal((string)l.Object, (string)r.Object);
+				string a = (string)l.Object, b = (string)r.Object;
+				CompareWork(a, b);
+				c = string.CompareOrdinal(a, b);
 			}
 			else
 			{
@@ -1985,7 +2010,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// Same type, not a table or userdata: no metamethod can apply.
 			if (r.Type == l.Type && r.Type != DataType.Table && r.Type != DataType.UserData)
 			{
-				m_ValueStack.Push(LuaValue.FromBoolean(LuaValue.RawEquals(ref l, ref r)));
+				m_ValueStack.Push(LuaValue.FromBoolean(r.Type == DataType.String
+					? StringEquals((string)l.Object, (string)r.Object)
+					: LuaValue.RawEquals(ref l, ref r)));
 				return instructionPtr;
 			}
 
@@ -2068,6 +2095,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else if (ls.Type == DataType.String && rs.Type == DataType.String)
 			{
+				CompareWork((string)ls.Object, (string)rs.Object);
 				m_ValueStack.Push(LuaValue.FromBoolean(string.CompareOrdinal((string)ls.Object, (string)rs.Object) < 0));
 			}
 			else
@@ -2094,6 +2122,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else if (l.Type == DataType.String && r.Type == DataType.String)
 			{
+				CompareWork((string)l.Object, (string)r.Object);
 				m_ValueStack.Push(LuaValue.False);
 				m_ValueStack.Push(LuaValue.FromBoolean(string.CompareOrdinal((string)l.Object, (string)r.Object) <= 0));
 			}
@@ -2149,7 +2178,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (rs != null && ls != null)
 			{
 				StringWork(ls.Length + rs.Length);
-				m_ValueStack.Push(LuaValue.FromString(ls + rs));
+				m_ValueStack.Push(LuaValue.FromString(CoreLib.StringLib.LongText.Concat(ls, rs)));
 				return instructionPtr;
 			}
 			else

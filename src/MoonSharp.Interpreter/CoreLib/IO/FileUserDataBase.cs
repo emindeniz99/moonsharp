@@ -10,9 +10,24 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 	/// </summary>
 	internal abstract class FileUserDataBase : RefIdObject
 	{
+		// f.read(f, ...) is f:read(...) in Lua, whose functions take the file as their first argument. Here f.read
+		// knows its f, so a file in front of the arguments of a call without ':' is that argument.
+		FileUserDataBase TakeFile(ref CallbackArguments args)
+		{
+			if (args.SkippedSelf || args.Count == 0 || args[0].Type != DataType.UserData)
+				return this;
+
+			FileUserDataBase file = args[0].UserData.Object as FileUserDataBase;
+
+			if (file != null)
+				args = new CallbackArguments(args.GetArray(1), false);
+
+			return file ?? this;
+		}
+
 		public DynValue lines(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return LinesIterator(args, 0, false);
+			return TakeFile(ref args).LinesIterator(args, 0, false);
 		}
 
 		/// <summary>
@@ -33,7 +48,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				if (!isopen())
 					throw new ScriptRuntimeException("file is already closed");
 
-				DynValue r = read(ctx, new CallbackArguments(formats, false));
+				DynValue r = ReadFormats(new CallbackArguments(formats, false));
 				DynValue first = r.Type == DataType.Tuple ? (r.Tuple.Length > 0 ? r.Tuple[0] : DynValue.Nil) : r;
 
 				if (first.IsNotNil())
@@ -53,6 +68,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		}
 
 		public DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return TakeFile(ref args).ReadFormats(args);
+		}
+
+		internal DynValue ReadFormats(CallbackArguments args)
 		{
 			// The reader of a write-only file is null: a NullReferenceException ended the host.
 			if (isopen() && !CanRead)
@@ -97,9 +117,9 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 						if (Eof())
 						{
-							v = opt.StartsWith("*a") ? DynValue.NewString("") : DynValue.Nil;
+							v = opt.StartsWith("*a", StringComparison.Ordinal) ? DynValue.NewString("") : DynValue.Nil;
 						}
-						else if (opt.StartsWith("*n"))
+						else if (opt.StartsWith("*n", StringComparison.Ordinal))
 						{
 							double? d = ReadNumber();
 
@@ -108,18 +128,18 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 							else
 								v = DynValue.Nil;
 						}
-						else if (opt.StartsWith("*a"))
+						else if (opt.StartsWith("*a", StringComparison.Ordinal))
 						{
 							string str = ReadToEnd();
 							v = DynValue.NewString(str);
 						}
-						else if (opt.StartsWith("*l"))
+						else if (opt.StartsWith("*l", StringComparison.Ordinal))
 						{
 							string str = ReadLine();
 							str = str.TrimEnd('\n', '\r');
 							v = DynValue.NewString(str);
 						}
-						else if (opt.StartsWith("*L"))
+						else if (opt.StartsWith("*L", StringComparison.Ordinal))
 						{
 							string str = ReadLine();
 
@@ -147,6 +167,11 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 
 		public DynValue write(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return TakeFile(ref args).WriteAll(args);
+		}
+
+		internal DynValue WriteAll(CallbackArguments args)
 		{
 			if (isopen() && !CanWrite)
 				return BadFileDescriptor();
@@ -176,7 +201,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		{
 			try
 			{
-				string msg = Close();
+				string msg = TakeFile(ref args).Close();
 				if (msg == null)
 					return DynValue.True;
 				else
@@ -192,6 +217,24 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			}
 		}
 
+
+		public DynValue flush(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			TakeFile(ref args).Flush();
+			return DynValue.True;
+		}
+
+		public DynValue seek(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			FileUserDataBase file = TakeFile(ref args);
+			return file.Seek(args[0].ToObject<string>(), args[1].IsNil() ? 0 : args[1].ToObject<long>());
+		}
+
+		public DynValue setvbuf(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			TakeFile(ref args).SetBuffering(args[0].ToObject<string>());
+			return DynValue.True;
+		}
 
 		/// <summary>
 		/// Reads a number as Lua 5.2 does, with C's scanf("%lf"): the characters that can still become a numeral,
@@ -261,9 +304,9 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		protected abstract bool CanWrite { get; }
 		protected abstract string Close();
 
-		public abstract bool flush();
-		public abstract DynValue seek(string whence, long offset = 0);
-		public abstract bool setvbuf(string mode);
+		protected internal abstract void Flush();
+		protected abstract DynValue Seek(string whence, long offset);
+		protected abstract void SetBuffering(string mode);
 
 		public override string ToString()
 		{

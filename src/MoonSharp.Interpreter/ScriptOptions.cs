@@ -30,6 +30,7 @@ namespace MoonSharp.Interpreter
 			this.CheckThreadAccess = defaults.CheckThreadAccess;
 			this.ExactInt64Interop = defaults.ExactInt64Interop;
 			this.InterruptHandler = defaults.InterruptHandler;
+			this.BinaryChunks = defaults.BinaryChunks;
 		}
 
 		/// <summary>
@@ -124,6 +125,15 @@ namespace MoonSharp.Interpreter
 		/// 10,000 steps, with the count unchanged: their steps are not instructions.
 		/// </summary>
 		public Func<long, bool> InterruptHandler { get; set; }
+
+		/// <summary>
+		/// Gets or sets which dumps the functions of a script (load, loadfile, dofile, require and their variants)
+		/// load. A script gets the error of load's mode argument for a refused one, "attempt to load a binary chunk
+		/// (mode is 't')". The host's own calls of <see cref="Script.LoadString(string, Table, string)"/>,
+		/// <see cref="Script.LoadStream(Stream, Table, string)"/> and
+		/// <see cref="Script.LoadFile(string, Table, string)"/> take every dump.
+		/// </summary>
+		public BinaryChunks BinaryChunks { get; set; }
 
 	}
 }

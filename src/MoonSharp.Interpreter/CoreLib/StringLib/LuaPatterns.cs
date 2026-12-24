@@ -267,11 +267,21 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					int before = b.Length;
 
 					if (replString != null)
-						ms.AddString(b, replString, s, e);
+					{
+						try
+						{
+							ms.AddString(b, replString, s, e);
+						}
+						catch (OutOfMemoryException)
+						{
+							throw LongText.NotEnoughMemory();
+						}
+					}
 					else
 						ms.AddValue(executionContext, b, repl, s, e);
 
 					ms.Step((b.Length - before) >> 4);
+					LongText.CheckLength(b.Length);
 				}
 
 				if (e > s)
@@ -294,7 +304,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			else
 			{
 				b.Append(src, copied, ms.m_SrcEnd - copied);
-				result = b.ToString();
+				result = LongText.ToString(b);
 			}
 
 			b.Length = 0;
@@ -402,7 +412,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (!value.CastToBool())
 				b.Append(m_Src, s, e - s);
 			else if (value.Type == DataType.String)
-				b.Append(value.String);
+				LongText.Append(b, value.String);
 			else if (value.Type == DataType.Number)
 				b.Append(value.CastToString());
 			else
@@ -447,7 +457,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (i >= m_Level)
 			{
 				if (i == 0)
-					return LuaValue.FromString(m_Src.Substring(s, e - s));
+					return LuaValue.FromString(LongText.Substring(m_Src, s, e - s));
 				throw new ScriptRuntimeException("invalid capture index");
 			}
 
@@ -458,7 +468,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (l == CapPosition)
 				return LuaValue.FromNumber(m_CapInit[i] + 1);
 
-			return LuaValue.FromString(m_Src.Substring(m_CapInit[i], l));
+			return LuaValue.FromString(LongText.Substring(m_Src, m_CapInit[i], l));
 		}
 
 		DynValue GetCapture(int i, int s, int e)

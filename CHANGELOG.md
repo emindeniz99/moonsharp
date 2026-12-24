@@ -205,6 +205,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   escape, a wrong index of a C# array, a comparison of a host object with another
   type, metamethods that cannot be called, `...` in `dynamic.eval`.
 - A metamethod that is `coroutine.yield` yields, as in Lua, instead of an error.
+- "not enough memory" is a Lua error when `string.rep`, `table.concat`, `..` and other
+  functions that build one long text have no memory for it.
+- `os.date` refuses a wrong conversion such as `%E`, `f.read(f)` works, and `require`
+  says that `package.path` must be a string.
+- `string.startsWith` and `string.endsWith` do not depend on the culture.
 - Keys set to nil are forgotten, and hosts no longer see them.
 - `json.parse` reads nested arrays and string escapes; `json.serialize` keeps
   every key of a mixed table and escapes all control characters.

@@ -434,5 +434,66 @@ return y;
 				StringAssert.StartsWith("old.lua:(0,", ex.DecoratedMessage);
 			}
 		}
+
+		// Gives every file name the same dump.
+		sealed class DumpLoader : Loaders.ScriptLoaderBase
+		{
+			readonly string m_Dump;
+
+			public DumpLoader(string dump) { m_Dump = dump; ModulePaths = new[] { "?" }; }
+			public override object LoadFile(string file, Table globalContext) { return m_Dump; }
+			public override bool ScriptFileExists(string name) { return true; }
+		}
+
+		// MoonSharp does not check the code of a dump, so one that a script builds or changes can end the process.
+		[Test]
+		public void BinDump_HostCanRefuseTheDumpsOfScripts()
+		{
+			string dump = new Script().DoString("return string.dump(load('return 7'))").String;
+			string code = @"
+				local dump = ...
+				local out = {}
+				local function try(name, f, ...)
+					local r = { pcall(f, ...) }
+					if r[1] and type(r[2]) == 'function' then r[2] = r[2]() end
+					out[#out + 1] = name .. ' ' .. tostring(r[2] or r[3]):gsub('^.-:%(.-%): ', '')
+				end
+				try('load', load, dump)
+				try('reader', load, (function() local n = 0 return function() n = n + 1 return dump:sub(n, n) end end)())
+				try('mode', load, dump, 'x', 'b')
+				try('loadstring', loadstring, dump)
+				try('loadsafe', loadsafe, dump)
+				try('loadfile', loadfile, 'f')
+				try('loadfilesafe', loadfilesafe, 'f')
+				try('dofile', dofile, 'f')
+				try('require', require, 'f')
+				try('text', load, 'return 8')
+				return table.concat(out, '; ')";
+
+			const string Refused = " attempt to load a binary chunk (mode is 't'); ";
+			const string Loads = " 7; ";
+
+			foreach (BinaryChunks option in new[] { BinaryChunks.Allowed, BinaryChunks.FromScriptLoader, BinaryChunks.Refused })
+			{
+				Script s = new Script();
+				Assert.AreEqual(BinaryChunks.Allowed, s.Options.BinaryChunks);
+				s.Options.BinaryChunks = option;
+				s.Options.ScriptLoader = new DumpLoader(dump);
+
+				string load = option == BinaryChunks.Allowed ? Loads : Refused;
+				string file = option == BinaryChunks.Refused ? Refused : Loads;
+				string mode = option == BinaryChunks.Allowed ? Loads : " attempt to load a binary chunk (mode is ''); ";
+
+				Assert.AreEqual("load" + load + "reader" + load + "mode" + mode + "loadstring" + load + "loadsafe" + load
+					+ "loadfile" + file + "loadfilesafe" + file + "dofile" + file + "require" + file + "text 8",
+					s.Call(s.LoadString(code), dump).String);
+
+				// The host's own calls load dumps in any case.
+				byte[] bytes = Convert.FromBase64String(dump.Substring("MoonSharp_dump_b64::".Length));
+				Assert.AreEqual(7, s.Call(s.LoadString(dump)).Number);
+				Assert.AreEqual(7, s.Call(s.LoadStream(new MemoryStream(bytes))).Number);
+				Assert.AreEqual(7, s.Call(s.LoadFile("f")).Number);
+			}
+		}
 	}
 }

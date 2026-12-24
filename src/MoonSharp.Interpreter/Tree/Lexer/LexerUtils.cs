@@ -44,9 +44,9 @@ namespace MoonSharp.Interpreter.Tree
 
 		public static string AdjustLuaLongString(string str)
 		{
-			if (str.StartsWith("\r\n"))
+			if (str.StartsWith("\r\n", StringComparison.Ordinal))
 				str = str.Substring(2);
-			else if (str.StartsWith("\n"))
+			else if (str.StartsWith("\n", StringComparison.Ordinal))
 				str = str.Substring(1);
 
 			return str;

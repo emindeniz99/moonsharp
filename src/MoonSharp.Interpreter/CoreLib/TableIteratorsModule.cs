@@ -87,12 +87,14 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue table = args.AsType(0, "next", DataType.Table);
 			DynValue index = args[1];
 
-			TablePair? pair = table.Table.NextKey(index);
+			LuaValue key, value;
+			int steps;
 
-			if (pair.HasValue)
-				return pair.Value.Key.IsNil() ? DynValue.Nil : DynValue.NewTuple(pair.Value.Key, pair.Value.Value);
-			else
+			if (!table.Table.Next(index.ToLuaValue(), out key, out value, out steps))
 				throw new ScriptRuntimeException("invalid key to 'next'");
+
+			executionContext.LibraryWork(steps);
+			return key.Type == DataType.Nil ? DynValue.Nil : DynValue.NewTuple(key.ToDynValue(), value.ToDynValue());
 		}
 
 		// __next_i (table [, index])

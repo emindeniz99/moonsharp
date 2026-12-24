@@ -96,6 +96,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void AddRegisterCode(int meta, RegisterProto code)
 		{
+			Script.LargestFrame = Math.Max(Script.LargestFrame, code.FrameSize);
 			Append(ref Registers, ref m_RegisterCount, code);
 			m_RegisterBytes += code.Bytes;
 			Code[meta].FusedOpCode = OpCode.RegEnter;

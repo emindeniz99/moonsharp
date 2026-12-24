@@ -1,5 +1,5 @@
 Fault: the instruction that takes several results is read in the chunk of the function that returns, not in that of its caller
-Test: unit ChunkCodeTests.Chunk_CallsAndResultsBetweenChunks
+Test: unit ChunkCodeTests.Chunk_CallsAndResultsBetweenChunks REGISTER_VM=0
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 index 086cd177..7a12b534 100644

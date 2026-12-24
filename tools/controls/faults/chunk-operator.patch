@@ -1,5 +1,5 @@
 Fault: an operator gives the address where its metamethod begins, which can be the address after the operator in another chunk
-Test: unit ChunkCodeTests.Chunk_AMetamethodAtTheAddressAfterTheOperator
+Test: unit ChunkCodeTests.Chunk_AMetamethodAtTheAddressAfterTheOperator REGISTER_VM=0
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 index c7738520..86cee819 100644

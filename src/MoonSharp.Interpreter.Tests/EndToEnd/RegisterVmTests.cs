@@ -602,7 +602,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			items.SetValue(nothing, 0);
 			items.SetValue(varArgs(0, 2), 1); // of nothing and itself
 			items.SetValue(varArgs(3, 2), 2); // of two values
-			nothing.GetType().GetField("Number", any).SetValue(nothing, 7.0);
+			nothing.GetType().GetField("Number", any).SetValue(nothing, 7.5);
 			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Number);
 			items.SetValue(nothing, 3);
 			nothing.GetType().GetField("Type", any).SetValue(nothing, DataType.Boolean);
@@ -611,7 +611,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			stack.GetType().GetField("Count", any).SetValue(stack, 6);
 
 			var view = (List<WatchItem>)processor.GetType().GetMethod("Debugger_RefreshVStack", any).Invoke(processor, null);
-			Assert.AreEqual("nil true 7.0 7.0,true nil nil", string.Join(" ", view.Select(i => i.Value.Type == DataType.Tuple ? string.Join(",", i.Value.Tuple.Select(v => v.ToPrintString()).ToArray()) : i.Value.ToPrintString()).ToArray()));
+			Assert.AreEqual("nil true 7.5 7.5,true nil nil", string.Join(" ", view.Select(i => i.Value.Type == DataType.Tuple ? string.Join(",", i.Value.Tuple.Select(v => v.ToPrintString()).ToArray()) : i.Value.ToPrintString()).ToArray()));
 		}
 
 		// The call stack has entries that are no frame, with the index -1. To ask for their variables left a position where the next
@@ -629,6 +629,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// Between two instructions the script can yield, and its memory can be measured, which drops the locals that have no value
 		// yet and all that is above the count of the value stack. (Research/RegisterVm/yields.sh does it with random programs.)
+		// Each block that has ended was looked for among the variables that closures hold, in all of the calls: one measurement
+		// took 1.4 s with 13,000 calls, and no time limit could stop it.
+		[Test]
+		public void RegisterVm_AMeasurementOfADeepRecursionIsFast()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = true;
+			long best = long.MaxValue;
+			s.Globals["measure"] = (Action)(() =>
+			{
+				for (int k = 0; k < 3; k++)
+				{
+					var watch = System.Diagnostics.Stopwatch.StartNew();
+					s.MeasureMemory();
+					best = Math.Min(best, watch.ElapsedMilliseconds);
+				}
+			});
+			Assert.AreEqual(15000, s.DoString(@"
+				local keep
+				local function f(n)
+					do local ended = n keep = function() return ended end end
+					local held = n
+					local g = function() return held end
+					if n == 0 then measure() return 0 end
+					return f(n - 1) + g() - n + 1
+				end
+				return f(15000)").Number);
+			Assert.Less(best, 100);
+		}
+
 		[Test]
 		public void RegisterVm_AYieldAndAMeasurementAtEveryInstruction()
 		{
@@ -799,7 +829,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					for (int at = 0; at <= calls; at++)
 						for (int k = at == 0 ? 0 : 1; k < 2; k++)
 						{
-							Script s = new Script();
+							Script s = new Script(CoreModules.Preset_Default, LuaVersion.Lua55);
 							s.Options.RegisterVm = k == 1;
 							int count = 0;
 							s.Globals["attach"] = (Func<bool>)(() =>
@@ -1372,6 +1402,67 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("function small() for i = 1, 30000 do end end function big() local a = 1 do local p, q, r, s, t, u, v small() p, q, r, s, t, u, v = {}, {}, {}, {}, {}, {}, {} end return a end function run() return big() + 1 end");
 			Assert.AreEqual(2, s.Call(s.Globals["run"]).Number);
 			AssertNoObjects(s);
+		}
+
+		// The same for a caller with more registers than all the calls between it and the checkpoint together. The place where they end was
+		// looked for in the last 64 calls: at a depth of 66 the script kept 64 tables, which no measurement counted.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void RegisterVm_LetsGoOfTheRegistersOfACallerFarAway(bool lua55)
+		{
+			string tables = string.Join(", ", System.Linq.Enumerable.Repeat("{}", 100));
+
+			foreach (int depth in new[] { 1, 30, 62, 64, 66, 70, 90, 97, 100, 150, 1000 })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = true;
+				int above = -1;
+				s.Globals["measured"] = (Action)(() =>
+				{
+					s.MeasureMemory();
+					above = ObjectsInSlots(s).FindAll(o => o is Table t && t.Length == 0 && t.MetaTable == null && t != s.Globals).Count;
+				});
+
+				Assert.AreEqual(1, s.DoString(@"
+					local sort = table.sort
+					local function r(n) if n > 0 then r(n - 1) else sort({ 2, 1 }, function(a, b) return a < b end) end end
+					local function f() end
+					local function big() r(" + depth + ") f({}, " + tables + ", f({}, " + tables + @")) end
+					big()
+					measured()
+					return 1").Number);
+				Assert.AreEqual(0, above, "after a measurement, at a depth of " + depth);
+				AssertNoObjects(s);
+			}
+		}
+
+		// The same when each function has code of its own load, and the load with the large frame came first: no frame of the
+		// Script may be larger than what the search takes for the largest.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void RegisterVm_LetsGoOfTheRegistersOfACallerInAnotherChunk(bool lua55)
+		{
+			string tables = string.Join(", ", System.Linq.Enumerable.Repeat("{}", 100));
+
+			foreach (int depth in new[] { 1, 30, 62, 64, 66, 70, 90, 97, 100, 150, 1000 })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = true;
+				int above = -1;
+				s.Globals["measured"] = (Action)(() =>
+				{
+					s.MeasureMemory();
+					above = ObjectsInSlots(s).FindAll(o => o is Table t && t.Length == 0 && t.MetaTable == null && t != s.Globals).Count;
+				});
+
+				s.DoString("local function f() end function big(n) even(n) f({}, " + tables + ", f({}, " + tables + ")) end");
+				s.DoString("function even(n) if n > 0 then odd(n - 1) else finish() end end");
+				s.DoString("function odd(n) if n > 0 then even(n - 1) else finish() end end");
+				s.DoString("local sort = table.sort function finish() sort({ 2, 1 }, function(a, b) return a < b end) end");
+				s.DoString("big(" + depth + ") measured()");
+				Assert.AreEqual(0, above, "after a measurement, at a depth of " + depth);
+				AssertNoObjects(s);
+			}
 		}
 
 		[Test]

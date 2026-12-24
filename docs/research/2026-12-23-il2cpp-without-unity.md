@@ -46,17 +46,21 @@ The test sources that `src/TestRunners/EmbeddedTestRunner` runs on .NET, in a co
 | | Passed | Failed | Skipped |
 |---|---:|---:|---:|
 | IL2CPP 6000.0.85f1, before the fixes | ended by a segmentation fault, 4 tests had failed by then | | |
-| .NET 8 (EmbeddedTestRunner), with `next` `ab46dd5` | 1378 | 0 | 3 |
-| IL2CPP 6000.0.85f1, with `next` `ab46dd5` | 1318 | 2 | 61 |
 | IL2CPP 2021.3.45f2, with `next` `ab46dd5` | 1317 | 3 | 61 |
+| IL2CPP 6000.0.85f1, with `next` `ab46dd5` | 1318 | 2 | 61 |
+| IL2CPP 6000.0.85f1, with `next` `345f57b` | 1353 | 3 | 61 |
+| .NET 8 (EmbeddedTestRunner), with `next` `345f57b` | 1414 | 0 | 3 |
 
-What still fails is no fault of the interpreter:
+What still fails comes from the runtime or the test:
 
 - `Interop_Event_SubscribedSenderCanBeCollected`: Boehm's collector scans the stack conservatively and keeps the sender.
 - `StringFormat_MatchesGoldenFile`: the sign of nan, `nan` for `-nan`. The bits of a nan depend on the compiler.
 - 2021.3 only, `Issue291_CompiledExpressionDelegateIsCallable`: the test compiles an expression tree itself.
+- With `345f57b`, `InteropModes_GenericExtensionMethodsThatDoNotFitAreSkipped`: IL2CPP's `MakeGenericMethod` does not
+  check constraints. A script sees `OfStructs<T>(this List<T>) where T : struct` on a `List<string>`, where .NET and
+  Mono say that the name does not exist. What a call does there was not tried.
 
-`.github/workflows/unity.yml` will report these three as failures. 52 of the 61 skipped tests count allocated bytes,
+`.github/workflows/unity.yml` will report these four as failures. 52 of the 61 skipped tests count allocated bytes,
 which IL2CPP does not report. Three of the others are skipped on .NET too.
 
 ## The debug server
@@ -69,7 +73,7 @@ script went on with the new value, and it also went on when the client died at a
 
 57 results over the standard library, registered classes, structs, enums, events, delegates in both directions, typed
 calls, table conversions, JSON, coroutines and bytecode: the same as from the same program on Mono, after the fix for
-events. 6000.0 only.
+events, also with `next` `345f57b`. 6000.0 only.
 
 ## Native stack
 
@@ -87,6 +91,8 @@ nothing there, so only the limit of 200 nested C# levels protects the player. Me
 | `coroutine.wrap` | 1.3 KB | 338 KB |
 | `ScriptExecutionContext.Call` | 1.0 KB | 294 KB |
 | `pcall(string.gsub, ...)`, two levels each | 2.0 KB for both | 283 KB |
+
+`stack.sh` measured it again with `next` `345f57b`: 605 KB for the delegate, none more than 11 KB away from the table.
 
 The program without recursion needs 87 KB of that. The parser and JSON at their limits need no more than 99 KB, and
 `tostring`, `xpcall` and `require` of a Lua function do not nest in C#.

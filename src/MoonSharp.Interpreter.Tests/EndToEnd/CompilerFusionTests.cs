@@ -18,6 +18,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static int InstructionsFor(string chunk, int n)
 		{
 			Script s = new Script(CoreModules.TableIterators);
+			s.Options.RegisterVm = false; // this counts instructions of the stack code
 			DynValue fn = s.DoString(chunk);
 			DynValue co = s.CreateCoroutine(fn);
 			co.Coroutine.AutoYieldCounter = 1;
@@ -174,6 +175,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static string StepLines(string code)
 		{
 			Script s = new Script(CoreModules.None);
+			s.Options.RegisterVm = false; // this counts instructions of the stack code
 			var debugger = new StepInDebugger();
 			s.AttachDebugger(debugger);
 			s.DoString(code);

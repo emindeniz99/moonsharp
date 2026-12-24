@@ -836,6 +836,7 @@ return y;
 			foreach (bool dumped in new[] { false, true })
 			{
 				Script s = new Script();
+				s.Options.RegisterVm = false; // a dump has no register code
 				long last = 0;
 				s.Options.InterruptHandler = n => { last = n; return false; };
 				DynValue chunk = dumped ? s.LoadStream(new MemoryStream(DumpOf(source))) : s.LoadString(source);

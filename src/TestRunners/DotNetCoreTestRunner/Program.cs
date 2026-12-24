@@ -96,6 +96,11 @@ namespace DotNetCoreTestRunner
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
 			"SourceLines_AreSplitWhenSomebodyAsks",
 			"Interop_Event_DroppedSendersLeaveNoEntries",
+			"RegisterVm_KeepsNoObjectAfterTheCall",
+			"RegisterVm_LetsGoOfObjectsWhileTheCallRuns", "RegisterVm_LetsGoOfWhatBlocksHeld", "RegisterVm_LetsGoOfTheRegistersOfTheCallerToo", "RegisterVm_LetsGoOfTheRegistersOfACallerFarAway", "RegisterVm_TheViewOfTheStackShowsWhatCallsLeft",
+			"RegisterVm_CompilesEveryConstruct",
+			"RegisterVm_CompilesLua55",
+			"RegisterVm_TheFunctionsThatStayStackCode",
 			"MemoryLimit_PairsAndIpairsCountNoFunction",
 			// It builds assemblies at run time.
 			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",
@@ -123,6 +128,12 @@ namespace DotNetCoreTestRunner
 
 		static int Main(string[] args)
 		{
+			// REGISTER_VM=1 or 0 runs everything with register code or without (ScriptOptions.RegisterVm).
+			string registerVm = System.Environment.GetEnvironmentVariable("REGISTER_VM");
+
+			if (!string.IsNullOrEmpty(registerVm))
+				Script.DefaultOptions.RegisterVm = registerVm == "1";
+
 			if (args.Length == 2 && args[0] == "/recursions")
 			{
 				string failure = EndlessRecursions.Run(int.Parse(args[1]), Console.WriteLine);

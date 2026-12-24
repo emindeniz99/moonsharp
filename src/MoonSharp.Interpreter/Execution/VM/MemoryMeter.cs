@@ -205,10 +205,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					Bytes += CoroutineBytes;
 					coroutine.Processor.Measure(this);
 					break;
-				case LuaValue[] values: // the state of a generic for
-					Bytes += (long)ValueBytes * values.Length;
-					Add(values, values.Length);
-					break;
 				case DynValue value: // a tuple, a tail call or a yield
 					Add(value);
 					break;

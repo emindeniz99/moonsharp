@@ -113,6 +113,50 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// ---------------------------------------------------------------------------------------------
+		// A generic for keeps its iterator, its state and its control variable in three places on the value stack,
+		// as Lua does: the loop made an array for them, 120 bytes, and a tuple of what the expressions gave.
+
+		static readonly string[,] GenericForLoops =
+		{
+			{ "next", "for k, v in next, map do s = s + v end" },
+			{ "next and break", "for k, v in next, map do s = s + v break end" },
+			{ "next and goto", "for k, v in next, map do goto out end ::out::" },
+			{ "next and return", "s = s + first(map)" },
+			{ "nested", "for k, v in next, map do for j, w in next, list do s = s + w end end" },
+			{ "three variables", "for k, v, w in next, map do s = s + v end" },
+			{ "a Lua iterator", "for j in count, 3, 0 do s = s + j end" },
+		};
+
+		[Test]
+		public void AllocationBudget_AGenericForMakesNoGarbage()
+		{
+			SkipUnlessMeasurable();
+
+			var over = new System.Collections.Generic.List<string>();
+
+			for (int c = 0; c < GenericForLoops.GetLength(0); c++)
+			{
+				Action<long> loop = LuaLoop(new Script(), @"
+					local map, list, none = { a = 1, b = 2, c = 3 }, { 1, 2, 3 }, {}
+					local function first(t) for k, v in next, t do return v end end
+					local function count(to, j) if j < to then return j + 1 end end
+					return function(n)
+						local s = 0
+						for i = 1, n do " + GenericForLoops[c, 1] + @" end
+						return s
+					end");
+
+				// the lowest of three, as AssertBudget takes it
+				double bytes = Math.Min(BytesPerIteration(loop, N), Math.Min(BytesPerIteration(loop, N), BytesPerIteration(loop, N)));
+
+				if (bytes > OneOffAllocations)
+					over.Add(GenericForLoops[c, 0] + " " + bytes.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+			}
+
+			Assert.AreEqual(0, over.Count, "bytes per loop: " + string.Join(", ", over.ToArray()));
+		}
+
+		// ---------------------------------------------------------------------------------------------
 		// The harness itself
 
 		[Test]

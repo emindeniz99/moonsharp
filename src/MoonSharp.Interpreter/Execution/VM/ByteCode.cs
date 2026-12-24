@@ -589,14 +589,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Emit(OpCode.NewTable, fields | (shared ? 1 : 0));
 		}
 
-		public int Emit_IterPrep(bool luau)
+		/// <summary>
+		/// The start of a generic for, with what its expressions left on the stack: three values, or one that can
+		/// stand for several.
+		/// </summary>
+		public int Emit_IterPrep(bool luau, int values)
 		{
-			return Emit(luau ? OpCode.IterPrepLuau : OpCode.IterPrep);
-		}
-
-		public int Emit_ExpTuple(int stackOffset)
-		{
-			return Emit(OpCode.ExpTuple, stackOffset);
+			return Emit(luau ? OpCode.IterPrepLuau : OpCode.IterPrep, values);
 		}
 
 		public int Emit_IterUpd()

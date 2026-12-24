@@ -35,4 +35,8 @@
         <ProjectReference Include="..\MoonSharp.Hosting\MoonSharp.Hosting.csproj" />
     </ItemGroup>
 
+    <Target Name="WarnOfLostDoubles" BeforeTargets="PrepareForPublish" Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'osx-arm64'">
+        <Warning Text="NativeAOT code on ARM64 macOS can lose doubles after a caught error (dotnet/runtime issue 135616). Use the CoreCLR component there: docs/hosting.md." />
+    </Target>
+
 </Project>

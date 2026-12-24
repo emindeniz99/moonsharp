@@ -103,6 +103,11 @@ namespace MoonSharp.Interpreter.Tests.Units
 			// a case that fails is a failed test of its own
 			Assert.AreEqual(TestResultType.Fail, results["Sum(2, 2, 5)"].Type);
 			Assert.AreEqual(TestResultType.Fail, results["Square(3)"].Type);
+
+			// and says nothing of the other
+			foreach (string failed in new[] { "Sum(2, 2, 5)", "Square(3)" })
+				Assert.IsFalse(results[failed].Message.Contains("Multiple failures"), results[failed].Message);
+
 			Assert.AreEqual(TestResultType.Skipped, results["Ignored"].Type);
 			Assert.AreEqual(TestResultType.Skipped, results["IgnoresItself"].Type);
 

@@ -56,6 +56,12 @@ namespace MoonSharp.Interpreter.Interop
 					values[i] = Enum.Parse(this.Type, names[i]);
 			}
 
+			// Now, before other threads can use this object. An enum without members would not get them below.
+			if (IsUnsigned)
+				CreateUnsignedConversionFunctions();
+			else
+				CreateSignedConversionFunctions();
+
 			FillMemberList(names, values);
 		}
 

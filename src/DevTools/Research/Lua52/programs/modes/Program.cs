@@ -56,7 +56,7 @@ static class Modes
 			m_Toggle = toggle;
 
 			m_Slack = slack;
-			Script = new Script(CoreModules.Preset_Complete);
+			Script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
 			Script.Options.UseLuaErrorLocations = !columns;
 
 			if (Environment.GetEnvironmentVariable("LUAU") != null)

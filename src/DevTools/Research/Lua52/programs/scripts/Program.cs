@@ -132,7 +132,7 @@ static class Scripts
 
 	static Script NewScript(List<DynValue> pool)
 	{
-		var script = new Script(CoreModules.Preset_Complete);
+		var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
 		script.Options.DebugPrint = s => { };
 		// Work inside a library function, such as a load whose reader never ends, does not count as instructions: the calls
 		// of the handler do.

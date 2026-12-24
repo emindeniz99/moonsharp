@@ -130,7 +130,7 @@ static class Damage
 	static Script NewScript()
 	{
 		// No files and no processes: the programs are random.
-		var script = new Script(CoreModules.Preset_HardSandbox | CoreModules.Metatables | CoreModules.ErrorHandling | CoreModules.Coroutine | CoreModules.LoadMethods);
+		var script = new Script(CoreModules.Preset_HardSandbox | CoreModules.Metatables | CoreModules.ErrorHandling | CoreModules.Coroutine | CoreModules.LoadMethods, LuaVersion.Lua52);
 		script.Globals["P"] = (Action<DynValue>)(v => { });
 		script.Globals["B"] = (Action)(() => { });
 		script.Options.InterruptHandler = n => n > 200000;

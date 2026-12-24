@@ -4349,21 +4349,6 @@ the SDK is not needed) and change paths that contain `net8.0`. A machine with bo
 library, which needs no .NET on the machine, and the interpreter itself, which stays `netstandard2.0` and `net45` and is still
 tested on .NET 8.
 
-## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
-
-All three are about types without generated bindings, in a player.
-
-**A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
-player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
-as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
-
-**A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
-a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
-
-**A generic extension method whose constraints the type does not meet** (`where T : struct` on a `List<string>`), every version. **Before:**
-the script saw the method, and the call ended with an `ExecutionEngineException`, `MethodAccessException` or `MissingMethodException`, which
-`pcall` does not catch. **After:** the method does not exist for that type, as on every other platform.
-
 ## Numbers with an exponent have a small e
 
 `tostring(1e21)` and `1e21 .. ""` gave `1E+21`, .NET's way. Lua writes `1e+21`, as `string.format` and `json.serialize` did here already.

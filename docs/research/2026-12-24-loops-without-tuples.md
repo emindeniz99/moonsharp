@@ -46,7 +46,7 @@ base). And the three values after `in` arrived as a tuple: 128 bytes from `pairs
 ## Instructions
 
 x86-64 instructions of one pass over a loop, by callgrind, as the difference between runs of n and 2n passes
-([Loops](../../src/DevTools/Research/Loops/README.md): `build.sh`, then `count.sh <build> core` or `mono`); .NET without tiered
+(`src/DevTools/Research/Loops`, removed since, last in `a67f02f9`: `build.sh`, then `count.sh <build> core` or `mono`); .NET without tiered
 compilation. Base `f3093699`, new `6176128`. A second run of the new build gave 53,079 and 31,860 for the first two rows on .NET 8: two runs of one build differ by up to 1.2%
 (where a collection falls), so the gains of 2 to 3% in the table are at the edge of what it shows and the others are not [C].
 

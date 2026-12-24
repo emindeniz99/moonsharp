@@ -12,6 +12,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		internal LuaValue[] Items;
 		internal int Count;
+
+		// A measurement for the memory limit does not count these slots, registers that the running instruction is
+		// done with (Processor.ForgetDeadRegisters).
+		internal int DeadFrom, DeadTo;
 		int m_MaxCapacity;
 
 		public ValueStack(int initialCapacity, int maxCapacity)
@@ -69,6 +73,49 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// <see cref="Push(LuaValue)"/> for a caller that must not hold a copy (Processor.RegisterLoop). The value can
+		/// be one of this stack: it is read before the stack grows, which clears the old array.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		public void PushCopy(ref LuaValue item)
+		{
+			int head = Count;
+
+			if (head < Items.Length)
+			{
+				Items[head].Set(ref item);
+				Count = head + 1;
+			}
+			else
+			{
+				LuaValue copy = item;
+				Push(copy);
+			}
+		}
+
+		/// <summary>
+		/// <see cref="PushCopy"/> for two values. After the first push a reference to the second would be into the old array.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		public void PushCopies(ref LuaValue first, ref LuaValue second)
+		{
+			int head = Count;
+
+			if (head + 1 < Items.Length)
+			{
+				Items[head].Set(ref first);
+				Items[head + 1].Set(ref second);
+				Count = head + 2;
+			}
+			else
+			{
+				LuaValue copy1 = first, copy2 = second;
+				Push(copy1);
+				Push(copy2);
+			}
+		}
+
+		/// <summary>
 		/// Pushes an object, as <see cref="LuaValue.SetObject"/> says.
 		/// </summary>
 		public void PushObject(DataType type, object value)
@@ -119,7 +166,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptRuntimeException("stack overflow");
 
 			int newCapacity = Math.Max(requiredCapacity, Math.Min(Items.Length * 2, m_MaxCapacity));
-			Array.Resize(ref Items, newCapacity);
+			LuaValue[] old = Items;
+			LuaValue[] items = new LuaValue[newCapacity];
+			Array.Copy(old, items, old.Length);
+			Items = items;
+
+			// Nobody reads it any more (src/DevTools/Research/StackStress), but a reference to it can be left in a frame of the
+			// processor's native stack, and the collectors of Mono and IL2CPP keep all that they find there.
+			Array.Clear(old, 0, old.Length);
 		}
 
 		/// <summary>
@@ -209,9 +263,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// that function's frame is on this stack: the VM resolves it before the frame goes (a call expands it
 		// in place, return turns it into a DynValue, a store reads one of its values), and DynValue.FromLuaValue
 		// copies it into a DynValue tuple.
-		const double VARARGS_SCALE = 262144; // 2^18, more than the maximum stack size
+		const double VARARGS_SCALE = MaxSize;
 
-		public const int MaxVarArgs = (int)VARARGS_SCALE - 1;
+		/// <summary>
+		/// More than any stack can hold: Processor.STACKS_FIT.
+		/// </summary>
+		internal const int MaxSize = 1 << 21;
 
 		/// <summary>
 		/// A Tuple holding the <paramref name="count"/> values from <paramref name="start"/>.

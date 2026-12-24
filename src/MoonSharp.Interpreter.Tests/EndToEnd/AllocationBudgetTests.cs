@@ -306,7 +306,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void AllocationBudget_ClosureCreateCall()
 		{
-			AssertLuaBudget("closure_create_call", "return function(n) local s = 0 for i = 1, n do local f = function() return i end s = s + f() end return s end", 152);
+			// 160, was 152. Closure carries the register code (Closure.Register, 8 bytes).
+			AssertLuaBudget("closure_create_call", "return function(n) local s = 0 for i = 1, n do local f = function() return i end s = s + f() end return s end", 160);
 		}
 
 		[Test]
@@ -428,7 +429,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// A handler made per call: its closure, new handlers for the frame and the handler's DynValue
 			// (960 bytes before).
-			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 168);
+			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 176); // 168 before Closure.Register
 		}
 
 		[Test]
@@ -792,7 +793,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				if (!sources.TryGetValue(n, out source))
 					sources[n] = source = new System.Text.StringBuilder().Insert(0, line, (int)n).ToString();
 
-				new Script(CoreModules.None).LoadString(source);
+				Script s = new Script(CoreModules.None);
+				s.Options.RegisterVm = false;
+				s.LoadString(source);
 			};
 		}
 
@@ -812,8 +815,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// 4,071 bytes before: an object of 56 bytes for each of the ten tokens, a string for each name and
 			// operator, and a StringBuilder for the numeral and for the string. 2,816 with an object per instruction,
 			// 2,778 with a code array that grew from one element. What is left is the tree and the code; whoever
-			// makes those smaller lowers this.
-			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2321);
+			// makes those smaller lowers this. 2,321 before the nodes had the address of their code, for register code.
+			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2369);
 		}
 	}
 }

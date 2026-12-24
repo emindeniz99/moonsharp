@@ -37,7 +37,7 @@ namespace MoonSharp.Interpreter
 	/// looked at when the length is asked for, so a store next to a hole does not scan the table.</item>
 	/// </list>
 	/// </remarks>
-	public class Table : RefIdObject, IScriptPrivateResource
+	public sealed class Table : RefIdObject, IScriptPrivateResource
 	{
 		struct Entry
 		{
@@ -294,6 +294,50 @@ namespace MoonSharp.Interpreter
 
 			if (named > 0)
 				ReserveHash(positional > 0 ? named + 1 : named);
+		}
+
+		/// <summary>
+		/// Stores the named fields of a constructor in this new table: <paramref name="keys"/>, which are different
+		/// strings, with their hashes, and the values from <paramref name="first"/> on. <paramref name="positional"/>
+		/// others follow.
+		/// </summary>
+		internal void InitFields(string[] keys, int[] hashes, LuaValue[] values, int first, int positional)
+		{
+			int capacity = MinCapacity;
+
+			while (capacity < keys.Length + (positional > 0 ? 1 : 0)) // as ReserveFields
+				capacity *= 2;
+
+			ReserveArray(positional);
+			Charge((long)MemoryMeter.EntryBytes * capacity);
+			Allocate(capacity);
+			Entry[] entries = m_Entries;
+			int[] buckets = m_Buckets;
+			int count = 0;
+
+			for (int k = 0; k < keys.Length; k++)
+			{
+				ref LuaValue value = ref values[first + k];
+
+				if (value.Type == DataType.Nil)
+					continue;
+
+				if (value.Object != null && value.Type != DataType.String)
+					CheckOwnership(ref value);
+
+				ref Entry e = ref entries[count];
+				ref int bucket = ref buckets[Bucket(hashes[k])];
+				e.Key.Object = keys[k];
+				e.Key.Type = DataType.String;
+				e.Value.StoreObject(value.Object);
+				e.Value.Number = value.Number;
+				e.Value.Type = value.Type;
+				e.Hash = hashes[k];
+				e.Next = bucket - 1;
+				bucket = ++count;
+			}
+
+			m_Count = count;
 		}
 
 		/// <summary>
@@ -689,10 +733,13 @@ namespace MoonSharp.Interpreter
 				return;
 			}
 
-			IScriptPrivateResource resource = value.Object as IScriptPrivateResource;
+			// The type and the usual owner first: il2cpp answers "as" of an interface with a search.
+			if (!ScriptPrivateResource_Extension.IsPrivate(value.Type)
+				|| (value.Type == DataType.Table && m_Owner != null && ((Table)value.Object).m_Owner == m_Owner)
+				|| (value.Type == DataType.Function && m_Owner != null && ((Closure)value.Object).OwnerScript == m_Owner))
+				return;
 
-			if (resource != null)
-				this.CheckScriptOwnership(resource);
+			this.CheckScriptOwnership((IScriptPrivateResource)value.Object);
 		}
 
 		#region Hash part
@@ -2288,7 +2335,7 @@ namespace MoonSharp.Interpreter
 					if (values[first + k].Object != null)
 						CheckOwnership(ref values[first + k]);
 
-					array[k] = values[first + k];
+					array[k].Set(ref values[first + k]);
 				}
 
 				m_InitArray = m_Prefix = m_Length = k;

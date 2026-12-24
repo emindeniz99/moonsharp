@@ -41,12 +41,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal const int ToBranch = 64;    // a condition takes the result
 
 		/// <summary>
+		/// Fuses the instructions of the function whose Meta is at <paramref name="meta"/>, without those of the functions
+		/// inside it. For a function without register code: the others run as stack code only for a debugger, unfused.
+		/// </summary>
+		internal static void FuseFunction(ByteCode bc, int meta)
+		{
+			int from = meta, end = meta + bc.Code[meta].NumVal + 1;
+
+			for (int p = meta + 1; p < end; p++)
+			{
+				if (bc.Code[p].OpCode == OpCode.Meta)
+				{
+					Fuse(bc, from, p);
+					p += bc.Code[p].NumVal;
+					from = p + 1;
+				}
+			}
+
+			Fuse(bc, from, end);
+		}
+
+		/// <summary>
 		/// Fuses the instructions from <paramref name="from"/> on.
 		/// </summary>
-		internal static void Fuse(ByteCode bc, int from)
+		internal static void Fuse(ByteCode bc, int from, int count)
 		{
 			CodeInstruction[] code = bc.Code;
-			int count = bc.Count;
 
 			for (int p = from; p < count; p++)
 			{

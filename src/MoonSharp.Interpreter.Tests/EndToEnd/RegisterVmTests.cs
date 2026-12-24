@@ -1374,6 +1374,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertNoObjects(s);
 		}
 
+		// The same for a caller with more registers than all the calls between it and the checkpoint together. The place where they end was
+		// looked for in the last 64 calls: at a depth of 66 the script kept 64 tables, which no measurement counted.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void RegisterVm_LetsGoOfTheRegistersOfACallerFarAway(bool lua55)
+		{
+			string tables = string.Join(", ", System.Linq.Enumerable.Repeat("{}", 100));
+
+			foreach (int depth in new[] { 1, 30, 62, 64, 66, 70, 90, 97, 100, 150, 1000 })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = true;
+				int above = -1;
+				s.Globals["measured"] = (Action)(() =>
+				{
+					s.MeasureMemory();
+					above = ObjectsInSlots(s).FindAll(o => o is Table t && t.Length == 0 && t.MetaTable == null && t != s.Globals).Count;
+				});
+
+				Assert.AreEqual(1, s.DoString(@"
+					local sort = table.sort
+					local function r(n) if n > 0 then r(n - 1) else sort({ 2, 1 }, function(a, b) return a < b end) end end
+					local function f() end
+					local function big() r(" + depth + ") f({}, " + tables + ", f({}, " + tables + @")) end
+					big()
+					measured()
+					return 1").Number);
+				Assert.AreEqual(0, above, "after a measurement, at a depth of " + depth);
+				AssertNoObjects(s);
+			}
+		}
+
 		[Test]
 		public void RegisterVm_LetsGoOfObjectsWhileTheCallRuns()
 		{

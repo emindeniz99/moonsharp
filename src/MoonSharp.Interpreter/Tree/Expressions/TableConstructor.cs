@@ -9,6 +9,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		List<Expression> m_PositionalValues = new List<Expression>();
 		List<KeyValuePair<Expression, Expression>> m_CtorArgs = new List<KeyValuePair<Expression, Expression>>();
 		List<int> m_PositionalBefore = new List<int>(); // for each of m_CtorArgs, the positional values written before it
+		List<int> m_Lines = new List<int>(); // where the last token of each of m_CtorArgs is: the line of its error in Lua
 
 		// Lua evaluates the fields as they are written. The code below evaluates and stores the named ones first
 		// (pairs gives that order), unless a call could tell the difference, as in { f(), x = g() }.
@@ -74,7 +75,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			Expression value = Expr(lcontext);
 
-			AddNamedField(key, value, lcontext.CallCount != callsBefore);
+			AddNamedField(key, value, lcontext.CallCount != callsBefore, lcontext.Lexer.Current.PrevLine);
 		}
 
 		private void StructField(ScriptLoadingContext lcontext, int callsBefore)
@@ -86,14 +87,15 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			Expression value = Expr(lcontext);
 
-			AddNamedField(key, value, lcontext.CallCount != callsBefore);
+			AddNamedField(key, value, lcontext.CallCount != callsBefore, lcontext.Lexer.Current.PrevLine);
 		}
 
 
-		private void AddNamedField(Expression key, Expression value, bool hasCall)
+		private void AddNamedField(Expression key, Expression value, bool hasCall, int line)
 		{
 			m_CtorArgs.Add(new KeyValuePair<Expression, Expression>(key, value));
 			m_PositionalBefore.Add(m_PositionalValues.Count);
+			m_Lines.Add(line);
 
 			if ((hasCall && m_PositionalVariable) || (m_PositionalCall && !(key.IsConstant && value.IsConstant)))
 				m_EvaluateAsWritten = true;
@@ -119,11 +121,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				return;
 			}
 
-			foreach (var kvp in m_CtorArgs)
+			for (int i = 0; i < m_CtorArgs.Count; i++)
 			{
-				kvp.Key.Compile(bc);
-				kvp.Value.Compile(bc);
-				bc.Emit_TblInitN();
+				m_CtorArgs[i].Key.Compile(bc);
+				m_CtorArgs[i].Value.Compile(bc);
+				bc.SetLuaLine(bc.Emit_TblInitN(), m_Lines[i]);
 			}
 
 			for (int i = 0; i < m_PositionalValues.Count; i++ )
@@ -164,7 +166,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				// The key is at values - (m_PositionalBefore[i] + 2 * i); each copy puts one more value above it.
 				bc.Emit_Copy(values - m_PositionalBefore[i] - 2 * i);
 				bc.Emit_Copy(values - m_PositionalBefore[i] - 2 * i);
-				bc.Emit_TblInitN();
+				bc.SetLuaLine(bc.Emit_TblInitN(), m_Lines[i]);
 			}
 
 			for (int i = 0, named = 0; i < m_PositionalValues.Count; i++)

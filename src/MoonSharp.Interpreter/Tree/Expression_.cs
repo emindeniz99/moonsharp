@@ -26,6 +26,25 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 		/// <summary>
+		/// Whether it is a call or '...', which give all their values unless something cuts them to one.
+		/// </summary>
+		internal bool IsMultiValue
+		{
+			get { return this is FunctionCallExpression || (this is SymbolRefExpression && ((SymbolRefExpression)this).IsVarArgs); }
+		}
+
+		/// <summary>
+		/// Compiles the expression to one value.
+		/// </summary>
+		internal void CompileScalar(Execution.VM.ByteCode bc)
+		{
+			Compile(bc);
+
+			if (IsMultiValue)
+				bc.Emit_Scalar();
+		}
+
+		/// <summary>
 		/// The expression a suffix (a.b, a[i], f(), o:m()) applies to; null for other expressions.
 		/// </summary>
 		internal virtual Expression SuffixBase
@@ -152,6 +171,9 @@ namespace MoonSharp.Interpreter.Tree
 			else
 			{
 				e = SimpleExp(lcontext);
+
+				if (lcontext.Lexer.Current.Type == TokenType.DoubleColon && TypeAnnotation.SkipAssertion(lcontext) && e.IsMultiValue)
+					e = new AdjustmentExpression(lcontext, e); // f() :: number is one value
 			}
 
 			T = lcontext.Lexer.Current;
@@ -193,6 +215,9 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.True:
 				case TokenType.False:
 					return new LiteralExpression(lcontext, t);
+				case TokenType.String_Interpolated:
+				case TokenType.String_InterpolatedPart:
+					return InterpolatedStringExpression.Create(lcontext);
 				case TokenType.VarArgs:
 					return new SymbolRefExpression(t, lcontext);
 				case TokenType.Brk_Open_Curly:
@@ -203,6 +228,10 @@ namespace MoonSharp.Interpreter.Tree
 					return new FunctionDefinitionExpression(lcontext, false, false);
 				case TokenType.Lambda:
 					return new FunctionDefinitionExpression(lcontext, false, true);
+				case TokenType.If:
+					if (lcontext.Lexer.Has(LuauFeatures.IfExpression))
+						return new IfExpression(lcontext);
+					goto default;
 				default:
 					return PrimaryExp(lcontext);
 			}

@@ -166,6 +166,7 @@ Not measured yet: an Android ARM64 APK and `libil2cpp.so` (follow-up below), an 
 | branch `fix/unity-package` | The Unity package checked with Unity's own compiler, linker and il2cpp ([research/2026-12-23-il2cpp-without-unity.md](research/2026-12-23-il2cpp-without-unity.md)) and fixed: the default script loader found nothing in IL2CPP players; the packages' `link.xml` was never read, so Medium and High stripping removed the standard library; `array:Set` ended the player; odd numbers above 2^52 reached `long` parameters as the number next to them; events failed at High. The README installs this fork from a tarball. Not run in Unity. |
 | branch `perf/vm-instructions` | Fewer and shorter instructions, in [research/2026-12-24-vm-instructions.md](research/2026-12-24-vm-instructions.md): the loop outside its try block, script errors without a C# exception, arguments in place, fused conditions, table accesses and `pairs` steps, several results without a tuple, constructors that size their table. Dump format 0x156, with the original instructions only, so later fusions need no new one. 91 small loops need 0.71 of the time on Mono and 0.70 on .NET 8, nine game-style programs 0.61 on both. |
 | branch `fix/unity7-coreclr` | What Unity 7 (CoreCLR, .NET 10, C# 14) changes for the library, checked on plain .NET 10 ([unity7.md](unity7.md)): the registries let go of types whose `AssemblyLoadContext` unloads, `UnityAssetsScriptLoader` reads again in every play session, and numbers past the integer range give one result on every runtime (.NET 9 and later saturate the cast). `src/TestRunners/CoreClrReloadCheck` reloads the library and a game compiled as C# 14, and CI runs it and the embedded suite on the .NET 10 runtime. Not run in an editor. |
+| branch `feat/luau-syntax` | Luau's syntax behind `ScriptOptions.LuauFeatures`, off by default, ported from the original project's `luau` branch: compound assignment, `continue`, string interpolation, if expressions, `//`, binary literals, digit separators and ignored type annotations ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)). Two opcodes (`ToStr`, `FloorDiv`); dumps without them keep their format. Off: 2,528 loads give the same dumps or errors as before, and the 91 loops of [VmLoops](../src/DevTools/Research/VmLoops/README.md) run 0.9997 (Mono) and 0.9991 (.NET 8) of the instructions; `load` of a small script runs 1.006 and 1.012. On: 6,000 random programs print the same as `luau`. `MoonSharp.Interpreter.dll` (netstandard2.0 Release) 533,504 to 544,768 bytes. |
 
 ## In progress
 
@@ -241,7 +242,7 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - A damaged dump can still end the process. `ScriptOptions.BinaryChunks` lets a host refuse the dumps of its scripts, and `ScriptHost` does (`fix/binary-chunks`); a verifier would let scripts load their own again.
   - On IL2CPP only the count of 200 levels protects a small stack. The 200 need up to 637 KB on Linux x64 ([measured](research/2026-12-24-vm-instructions.md#il2cpp)), so a thread of 512 KB is too small. Lower the count there, or document the thread size a host needs. ARM64 is not measured.
 - From `fix/clr-interop-hunt` ([research/2026-12-23-clr-interop-hunt.md](research/2026-12-23-clr-interop-hunt.md)):
-  - Owner decisions: `params` overloads against overloads that drop arguments, and equal scores (`F(object)` or `F(string)`).
+  - Owner decisions: `params` overloads against overloads that drop arguments, and equal scores (`F(object)` or `F(string)`). Questions 5 to 10 of the note, from `fuzz/interop`: left out arguments and lossy numbers in overloads, comparison of proxied types, numbers in the flags functions, optional parameters of delegates.
   - Owner decision: whether a registered interface shows the members of the interfaces it extends. `feat/base-interface-members` has it ready; it would show scripts more than before.
   - Hardwire: a write to a struct does nothing and members that are not public are left out; it warns about both.
 - Upstream bugs that reproduce in `string.format`, the VM core and the compiler: each has an ignored test in `UpstreamIssueTests.cs` that fails without the `Ignore` (list in [upstream-issues.md](upstream-issues.md)). Remove the `Ignore` with the fix.
@@ -249,6 +250,8 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
   - `tostring` writes shortest round-trip digits where Lua 5.2 writes `%.14g`. Decided 2026-12-22: the digits stay, as Lua 5.5 and Luau print enough digits to read back too, and `string.char` keeps taking code points above 255.
 
 ## Later, and ideas
+
+- Luau's syntax: the hosting contract, the browser and the Java client have no way to turn it on; `for k, v in t do` over a table gives the values, an old extension of MoonSharp, where Luau gives keys and values, and `__iter` is ignored; an error in `a.b.c(if x then 1 else 2)` does not name `c`, since the search for the name stops at a branch.
 
 - Pattern follow-ups: a `gsub` whose function is a C# function, or takes more than four captures, still builds a `DynValue[]` and a `DynValue` per capture for each call of it.
 
@@ -277,7 +280,6 @@ float_math 71 vs 42.6 (1.7x), fib_recursive 54 vs 40.8 us (1.3x). The stack VM i
 - Publish per-host corpus results over time, as JsonLogic's compat tables do.
 - Hosting limits follow-ups ([hosting.md](hosting.md), "Limits"):
   - steps inside library calls are not instructions, so an instruction limit alone does not stop one long `gsub` or `sort` (a time limit does since `fix/vm-correctness`, and what goes over a long string or table counts since `fix/hostile-scripts`);
-  - no memory limit per context: in process one capped .NET heap serves every context;
   - cancelling a running call from another thread (for example a Java `Future.cancel` reaching the context), on top of the time limit;
   - in-process builds for macOS and Windows, which the default would need.
 - Browser budget ([hosting.md](hosting.md), "Browser budget"): `InvariantTimezone` stays off, so `os.date` keeps the user's local time (owner, 2026-10-29; it would save 67 KB brotli). Still open: which assumption replaces the 5 s target, which the 1.10 MB download alone misses (5.2 s at 1.6 Mbit/s).
@@ -325,8 +327,11 @@ what is left and what "done" means.
      Read-only tables (`Table.ReadOnly`, `Script.MakeLibrariesReadOnly()`) and a memory limit per `Script`
      (`Script.MemoryLimit`; [research/2026-12-23-memory-limit.md](research/2026-12-23-memory-limit.md)), both
      `feat/script-sandbox` and both off by default.
-   - Left: the hosting contract has no option for either, so the CLI worker, the browser and the Java hosts
-     cannot use them. The cost of a memory measurement on a phone (IL2CPP) is not measured [U].
+     The hosting contract has the memory limit as `memoryLimit` on every host (`feat/hosting-memory-limit`).
+     The attacks, what stops each and the test for it: [safe-scripts.md](safe-scripts.md), with the `hostile` suite
+     of the corpus for the JSON hosts.
+   - Left: the hosting contract has no option for read-only libraries, so the CLI worker, the browser and the
+     Java hosts cannot use them. The cost of a memory measurement on a phone (IL2CPP) is not measured [U].
    - Done when: a suite of hostile scripts (replace library functions, grow a table forever, build a
      huge string, recurse deeply, loop forever) ends each with a catchable error and leaves the host and
      its other contexts working, on every host.

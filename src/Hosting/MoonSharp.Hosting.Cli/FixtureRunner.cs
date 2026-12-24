@@ -104,6 +104,7 @@ namespace MoonSharp.Hosting.Cli
 			var host = ScriptHost.Create((bool?)context?["int64"] ?? false);
 			host.InstructionLimit = (long?)context?["instructionLimit"] ?? 0;
 			host.TimeLimitMs = (int?)context?["timeLimitMs"] ?? 0;
+			host.MemoryLimit = (long?)context?["memoryLimit"] ?? 0;
 			var cases = new JsonArray();
 
 			foreach (var module in suite["modules"]?.AsObject() ?? new JsonObject())
@@ -130,7 +131,13 @@ namespace MoonSharp.Hosting.Cli
 
 				try
 				{
-					detail = Check(c, JsonNode.Parse(Execute(host, c, bytecode), null, Deep));
+					string envelope = Execute(host, c, bytecode);
+
+					// The result and what the script printed take half of the characters each.
+					if (host.MemoryLimit > 0 && envelope.Length > host.MemoryLimit + 1000)
+						detail = "the reply has " + envelope.Length + " characters, more than the memory limit allows";
+					else
+						detail = Check(c, JsonNode.Parse(envelope, null, Deep));
 				}
 				catch (Exception ex) when (ex is JsonException || ex is InvalidOperationException || ex is ArgumentException)
 				{

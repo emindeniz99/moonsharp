@@ -279,7 +279,9 @@ namespace MoonSharp.SourceGenerator
 				else
 					EmitArgument(w, p, local, helpers, prefix, indent, true);
 
-				string modifier = p.RefKind == RefKind.Ref ? "ref " : p.RefKind == RefKind.Out ? "out " : p.RefKind == RefKind.In ? "in " : "";
+				// The operands of an operator take no modifier.
+				bool isOperand = s.MethodKind == MethodKind.UserDefinedOperator || s.MethodKind == MethodKind.Conversion;
+				string modifier = p.RefKind == RefKind.Ref ? "ref " : p.RefKind == RefKind.Out ? "out " : p.RefKind == RefKind.In && !isOperand ? "in " : "";
 				args.Add(modifier + local);
 			}
 

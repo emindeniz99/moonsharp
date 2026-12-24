@@ -29,6 +29,7 @@ namespace MoonSharp.Hosting
 		readonly InMemoryScriptLoader m_Loader = new InMemoryScriptLoader();
 		// By module, then by function.
 		readonly Dictionary<string, Dictionary<string, DynValue>> m_FunctionCache = new Dictionary<string, Dictionary<string, DynValue>>();
+		// What the scripts printed, as it stands in the JSON of the envelope.
 		readonly StringBuilder m_Output = new StringBuilder();
 		long m_Deadline;
 		string m_Interruption;
@@ -58,7 +59,7 @@ namespace MoonSharp.Hosting
 		{
 			m_Script = new Script(modules);
 			m_Script.Options.ScriptLoader = m_Loader;
-			m_Script.Options.DebugPrint = s => m_Output.Append(s).Append('\n');
+			m_Script.Options.DebugPrint = Print;
 			m_Script.Options.InterruptHandler = CheckLimits;
 			// The loader holds only what the host passed to Load, which can be a dump.
 			m_Script.Options.BinaryChunks = BinaryChunks.FromScriptLoader;
@@ -79,6 +80,17 @@ namespace MoonSharp.Hosting
 		/// table.concat, table.sort).
 		/// </summary>
 		public int TimeLimitMs { get; set; }
+
+		/// <summary>
+		/// Bytes the values of the context may take, or 0 for no limit: <see cref="Interpreter.Script.MemoryLimit"/>.
+		/// What a call prints and the JSON of its result may take as much each, and an error is cut there. A script
+		/// that needs more gets the runtime error "not enough memory", which pcall catches.
+		/// </summary>
+		public long MemoryLimit
+		{
+			get { return m_Script.MemoryLimit; }
+			set { m_Script.MemoryLimit = value; }
+		}
 
 		/// <summary>The underlying script, for hosts that also expose CLR objects or call functions directly.</summary>
 		public Script Script { get { return m_Script; } }
@@ -247,10 +259,31 @@ namespace MoonSharp.Hosting
 				throw new HostException("interrupted", m_Interruption);
 		}
 
+		// The characters that one text of an envelope may take. The interpreter does not count these texts: they are
+		// not values of the script.
+		int MaxText
+		{
+			get { return MemoryLimit > 0 ? (int)Math.Min(MemoryLimit / sizeof(char), int.MaxValue) : int.MaxValue; }
+		}
+
+		void Print(string s)
+		{
+			int before = m_Output.Length;
+			LuaJson.Escape(s, m_Output, MaxText);
+			m_Output.Append("\\n");
+
+			if (m_Output.Length > MaxText)
+			{
+				m_Output.Length = before;
+				throw new ScriptRuntimeException("not enough memory");
+			}
+		}
+
 		string Execute(Func<DynValue> action, bool compileOnly)
 		{
 			m_Output.Length = 0;
 			m_Interruption = null;
+			m_Json.MaxLength = MaxText;
 			var sb = new StringBuilder();
 			long start = Stopwatch.GetTimestamp();
 			m_Deadline = TimeLimitMs > 0 ? start + TimeLimitMs * Stopwatch.Frequency / 1000 : 0;
@@ -279,8 +312,7 @@ namespace MoonSharp.Hosting
 
 		void AppendOutput(StringBuilder sb)
 		{
-			sb.Append(",\"output\":");
-			LuaJson.WriteString(m_Output.ToString(), sb);
+			sb.Append(",\"output\":\"").Append(m_Output.ToString()).Append('"');
 		}
 
 		void AppendError(StringBuilder sb, Exception ex)
@@ -290,6 +322,8 @@ namespace MoonSharp.Hosting
 			string chunk = null;
 			int line = -1;
 			var stack = new List<string>();
+			int stackLength = 0;
+			int max = Math.Max(MaxText, 4096); // room for the message when the limit itself is the mistake
 
 			var interpreterEx = ex as InterpreterException;
 			var hostEx = ex as HostException;
@@ -307,7 +341,14 @@ namespace MoonSharp.Hosting
 
 				if (interpreterEx.CallStack != null)
 					foreach (var frame in interpreterEx.CallStack)
+					{
+						// A script chooses how long the names of its functions and chunks are, and there can be 40,000 frames.
+						if (stackLength > max)
+							break;
+
 						stack.Add((frame.Name ?? "?") + " " + (frame.Location != null ? frame.Location.FormatLocation(m_Script) : "[clr]"));
+						stackLength += stack[stack.Count - 1].Length;
+					}
 
 				// The interruption message has no position; report where the script was stopped. Neither has an
 				// error object (error with a table or nil); report where it was raised.
@@ -332,11 +373,11 @@ namespace MoonSharp.Hosting
 			sb.Append("{\"ok\":false,\"error\":{\"kind\":");
 			LuaJson.WriteString(kind, sb);
 			sb.Append(",\"message\":");
-			LuaJson.WriteString(message, sb);
+			LuaJson.WriteString(message, sb, max);
 			sb.Append(",\"chunk\":");
 
 			if (chunk != null)
-				LuaJson.WriteString(chunk, sb);
+				LuaJson.WriteString(chunk, sb, max);
 			else
 				sb.Append("null");
 
@@ -346,7 +387,7 @@ namespace MoonSharp.Hosting
 			for (int i = 0; i < stack.Count; i++)
 			{
 				if (i > 0) sb.Append(',');
-				LuaJson.WriteString(stack[i], sb);
+				LuaJson.WriteString(stack[i], sb, max);
 			}
 
 			sb.Append("]}");

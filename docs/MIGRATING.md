@@ -2149,7 +2149,8 @@ line of each operator, call and index then.
 
 Where the option still differs from Lua: a comparison has the line of its
 operator, and the range or the iterator of a `for` the line of `for`, where Lua
-names the last line it had read. A `goto` without its label and a `break` outside a
+names the last line it had read. An index at the end of a line (`t.x` before `or`, `,` or `)` on the next) has the line
+of the index, where Lua names that of the next token. A `goto` without its label and a `break` outside a
 loop have their own line, where Lua names the end of the block. Names are not cut
 to 60 characters.
 
@@ -2578,7 +2579,8 @@ instead of 1 and 2. The same happened with `pairs` and `ipairs` and a wrong `__p
 `Script.LoadStream`.
 
 **After:** a `SyntaxErrorException` "bad binary format (...)", which `load` returns as `nil` and the message, as it
-does for source with an error. MoonSharp still does not verify the code of a dump that it can read
+does for source with an error. (Until 2026-12-24 a wrong value in the byte that says whether the chunk has upvalues was still
+a `NullReferenceException`.) MoonSharp still does not verify the code of a dump that it can read
 ([hosting.md](hosting.md)).
 
 **Affected:** hosts that catch the old exceptions, "Invalid version" for example.
@@ -3132,6 +3134,23 @@ With the option, these have no position now, as in Lua 5.2. Without it nothing c
 
 **After:** the position of the call, with and without `UseLuaErrorLocations`. `pcall(require, {})` has none.
 
+## `UseLuaErrorLocations`: the line of a table field and of a `..` chain
+
+With the option, `table index is nil` (or NaN) of a constructor had the line where the statement starts. It has the line of
+the field now, as in Lua 5.2. An error in a chain of `..` over several lines had the line of the first operator, and has
+that of the last. Without the option nothing changes.
+
+**Affected:** hosts that set the option and read the line out of such a message.
+
+## A comment that starts with `--=[` ends with its line
+
+**Before:** `--=[ section ]=--` was taken for the start of a long comment, and the script failed to load with "unfinished
+long comment", or lost the lines up to the next `]=]`.
+
+**After:** a line comment, as in Lua 5.2. Only `--[`, any number of `=` and `[` start a long comment.
+
+**Affected:** no script that Lua 5.2 loads.
+
 ## A call through a `__call` that is no function blames the value the script calls
 
 **Before:** after `a = setmetatable({}, {__call = 5})`, `a()` failed with "attempt to call a number value". With
@@ -3360,3 +3379,46 @@ and an infinity or nan is 0. The same for the length that `__len` returns.
 `setmetatable`. A nil that the script passes is still allowed. This holds for `debug.setmetatable` too.
 
 **Affected:** scripts that leave out such an argument. `setmetatable(t, f())` passes none when `f` returns nothing.
+
+## Luau's syntax can be turned on
+
+`ScriptOptions.LuauFeatures` is new ([lua-differences.md](lua-differences.md#luaus-syntax-as-an-option)): compound
+assignment, `continue`, string interpolation, if expressions, `//`, binary literals, digit separators and type annotations. It is
+`None` unless a host sets it, and then the same code loads, with the same errors and the same bytecode as before.
+
+**After a host sets it:** some texts that were syntax errors are code. Code of Lua 5.2 keeps its meaning. A dump of code with
+`//` or an interpolated string that has an expression is format 0x158, or 0x157 without source locations; versions
+without the feature reject it with "Invalid version". Every other dump stays 0x156 or 0x155.
+
+**Affected:** nobody who does not set the option. The command line has `--luau`.
+
+## Host contexts can limit their memory
+
+`create` takes a `memoryLimit` in bytes ([hosting.md](hosting.md#memory)). Contexts created without it behave as
+before. The playground of the browser host sets 64 MB. Signatures that changed:
+
+- C: `moonsharp_context_create` has a fourth parameter, `int64_t memory_limit`; pass 0 for no limit.
+- Java: the record `ContextOptions` has a fourth component, `memoryLimit`. Code that calls its constructor must pass
+  it; `ContextOptions.DEFAULT.with...` keeps working.
+- Browser: the export `CreateContext` takes one more number; `createContext(options)` in TypeScript keeps working.
+## Overloads: `double` beats `decimal`
+
+**Before:** a number weighed the same for a `decimal` parameter as for `double`, and the overload that sorts first won,
+which is `decimal`. With `System.Math` registered, `Math.Abs(1e300)` failed ("cannot convert a number to a clr type
+System.Decimal") and `Math.Max(0.1 + 0.2, 0)` gave 0.3: a `decimal` holds 15 digits of a `double`.
+
+**After:** `double` wins, which holds every number as it is, and as in C#. `decimal` still wins over `float`, the
+integer types, enums and `string`. It no longer wins over `object` and `DynValue`, which take the number as it is.
+
+**Affected:** hosts with overloads for `decimal` and for one of `double`, `object` and `DynValue`.
+
+## Hardwired code calls the override the script chose
+
+**Before:** for a class with an override of `F(int)` and a method `F(long)` of its own, the code that the hardwire
+generator wrote ran `F(long)` where the script had called `F(int)`: C# leaves overrides out when another method of the
+class fits the arguments.
+
+**After:** generated code calls an override through the class that first declared the method, as the source generator's
+code does.
+
+**Affected:** hosts with hardwired types of that shape. Generate the code again to get the fix.

@@ -27,7 +27,8 @@ Features:
 * REPL interpreter, plus facilities to easily implement your own REPL in few lines of code
 * Complete XML help, and walkthroughs on http://www.moonsharp.org
 
-For the differences between this fork and standard Lua, see [docs/lua-differences.md](docs/lua-differences.md).
+For the differences between this fork and standard Lua, see [docs/lua-differences.md](docs/lua-differences.md). A host can
+also turn on [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option): `+=`, `continue`, `` `{x}` ``, `//` and types.
 
 Please see http://www.moonsharp.org for downloads, infos, tutorials, etc.
 

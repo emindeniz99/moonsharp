@@ -41,6 +41,19 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		internal override void CompileSuffix(ByteCode bc)
 		{
+			if (!HasConstantKey)
+				m_IndexExp.Compile(bc);
+
+			EmitIndex(bc);
+		}
+
+		bool HasConstantKey
+		{
+			get { return m_Name != null || m_IndexExp is LiteralExpression; }
+		}
+
+		void EmitIndex(ByteCode bc)
+		{
 			if (m_Name != null)
 			{
 				bc.Emit_Index(DynValue.NewString(m_Name), true);
@@ -52,7 +65,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 			else
 			{
-				m_IndexExp.Compile(bc);
 				bc.Emit_Index(isExpList: (m_IndexExp is ExprListExpression));
 			}
 
@@ -65,6 +77,46 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			EmitIndexSet(bc, stackofs, tupleidx);
 		}
 
+		public int CompileCompoundAssignment(ByteCode bc, OpCode op, Expression value, int line)
+		{
+			// Locals are read again for the store, as in Luau: t.x += v is t.x = t.x + v.
+			bool again = SymbolRefExpression.IsLocal(m_BaseExp) && (HasConstantKey || SymbolRefExpression.IsLocal(m_IndexExp));
+			int slots = 0;
+
+			if (again)
+			{
+				Compile(bc);
+			}
+			else
+			{
+				slots = CompileTarget(bc);
+
+				for (int i = 0; i < slots; i++)
+					bc.Emit_Copy(slots - 1);
+
+				EmitIndex(bc);
+			}
+
+			value.Compile(bc);
+			bc.SetLuaLine(bc.Emit_Operator(op), line);
+
+			if (again)
+			{
+				bc.Emit_Literal(DynValue.Nil); // the scratch slot of AssignmentStatement
+				CompileAssignment(bc, 1, 0);
+				return 2;
+			}
+
+			// The result goes below the table and the key. It is its own scratch slot: nothing reads it after the store.
+			bc.Emit_Swap(0, slots);
+
+			if (slots == 2)
+				bc.Emit_Swap(0, 1);
+
+			EmitIndexSet(bc, 0, 0);
+			return 1;
+		}
+
 		/// <summary>
 		/// Pushes the table, and the key unless it is a name or a literal; returns how many values that is. A
 		/// multiple assignment evaluates every target this way before its values (Lua 5.2, 3.3.3).
@@ -73,7 +125,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			CompileSuffixBase(bc, m_BaseExp);
 
-			if (m_Name != null || m_IndexExp is LiteralExpression)
+			if (HasConstantKey)
 				return 1;
 
 			m_IndexExp.Compile(bc);
@@ -86,7 +138,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		/// </summary>
 		internal void CompileAssignmentFromTarget(ByteCode bc, int depth, int stackofs, int tupleidx)
 		{
-			int slots = (m_Name != null || m_IndexExp is LiteralExpression) ? 1 : 2;
+			int slots = HasConstantKey ? 1 : 2;
 
 			// Each copy pushes one value, so the second slot is the same distance down as the first.
 			for (int i = 0; i < slots; i++)

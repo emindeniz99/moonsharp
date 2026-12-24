@@ -254,6 +254,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ToNum, NumVal = stage });
 		}
 
+		public Instruction Emit_ToStr(int parts)
+		{
+			return AppendInstruction(new Instruction(m_CurrentSourceRef) { OpCode = OpCode.ToStr, NumVal = parts });
+		}
+
 		/// <summary>
 		/// The end of a numeric for's iteration: leaves the loop's block (as Emit_Leave), steps the counter
 		/// and, while it is in range, stores it in <paramref name="loopVar"/> and jumps to <paramref name="bodyStart"/>.

@@ -4934,3 +4934,14 @@ and `%p` of `string.format` in a Lua 5.5 script. The number is still a count of 
 "table: 0x%x+".
 
 **Affected:** scripts, tests and logs that compare the text of such a value.
+
+## `os.setlocale` answers "C" or nil
+
+**Before:** `os.setlocale` returned "n/a" for every call.
+
+**After:** as Lua does where only the C locale is installed: "C" for a query (`os.setlocale()`), for "C", "POSIX" and the empty string,
+and nil for any other locale; a category that Lua does not know is a "bad argument #2 ... (invalid option ...)". The interpreter never
+follows the locale of the machine, so nothing else changes. A library that tries a locale with a decimal comma and takes a name as
+success (dkjson's tests do) now sees that it cannot have it.
+
+**Affected:** scripts that compared the result with "n/a".

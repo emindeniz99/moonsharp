@@ -486,6 +486,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"error: field 'month' is not an integer",
 				@"return math.type(os.difftime(10, 5)), os.difftime(10, 5), os.difftime(10), type(os.getenv(""HOME_NOT_SET_XYZ"")), type(os.tmpname) ",
 				@"error: bad argument #2 to 'difftime' (number expected, got no value)",
+				@"return os.setlocale(), os.setlocale(nil, 'numeric'), os.setlocale('C'), os.setlocale(''), os.setlocale('xx_YY.UTF8'), os.setlocale('xx_YY.UTF8', 'numeric'), pcall(os.setlocale, 'C', 'nonsense')",
+				@"C C C C nil nil false bad argument #2 to 'os.setlocale' (invalid option 'nonsense')",
 				@"return os.time({year = 2020, month = 14, day = 35, hour = 12}) == os.time({year = 2021, month = 3, day = 7, hour = 12})",
 				@"true",
 			});

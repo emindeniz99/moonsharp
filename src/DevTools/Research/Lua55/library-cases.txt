@@ -200,6 +200,7 @@ return os.date("%Ez", 0)
 return os.time({year = 2020})
 return os.time({year = 2020, month = 1.5, day = 1})
 return math.type(os.difftime(10, 5)), os.difftime(10, 5), os.difftime(10), type(os.getenv("HOME_NOT_SET_XYZ")), type(os.tmpname) 
+return os.setlocale(), os.setlocale(nil, 'numeric'), os.setlocale('C'), os.setlocale(''), os.setlocale('xx_YY.UTF8'), os.setlocale('xx_YY.UTF8', 'numeric'), pcall(os.setlocale, 'C', 'nonsense')
 return os.time({year = 2020, month = 14, day = 35, hour = 12}) == os.time({year = 2021, month = 3, day = 7, hour = 12})
 # what the official suite found
 return string.gsub("a b cd", " *", "-")

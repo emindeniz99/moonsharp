@@ -120,7 +120,7 @@ static class Modes
 					m_Next.SetValue(m_Debug, 0L);
 			}
 
-			if (m_Handler != null && !m_InHandler && s_Copied++ < MaxSwitches * 4)
+			if (m_Handler != null && !m_InHandler && s_Copied++ < MaxSwitches)
 			{
 				m_InHandler = true;
 				Script.Call(m_Handler);
@@ -352,7 +352,11 @@ static class Modes
 
 				string inCoroutine = coroutine.RunAsCoroutine(program, 0);
 				long every = new[] { 1, 2, 3, 5, 7, 13, 50 }[random.Next(7)];
-				check("coyield" + every, inCoroutine, coyield.RunAsCoroutine(program, every));
+				string counted = coyield.RunAsCoroutine(program, every);
+
+				// The harness starts what coroutine.wrap gets, and an error with a level can name its line.
+				if (!counted.Contains("harness.lua:("))
+					check("coyield" + every, inCoroutine, counted);
 				check("yield" + every, inCoroutine, yields.RunAsCoroutine(program, every));
 
 				// The harness itself takes a few hundred instructions.

@@ -530,10 +530,19 @@ namespace MoonSharp.Interpreter
 			return (((int)DataType.String) << 27) ^ s.GetHashCode();
 		}
 
+		// Chosen when the process starts. The bucket of a number depends on them, so a script cannot work out
+		// numbers that all share one bucket, which makes every store walk all the others. They do not
+		// show in the order of pairs, which is the order of insertion. The multiplier keeps the high half
+		// of 2^32 / phi, which spreads consecutive integers evenly.
+		static readonly uint s_BucketMultiplier = 2654435769u & 0xFFFF0000u | (uint)Guid.NewGuid().GetHashCode() & 0xFFFFu | 1;
+		static readonly ulong s_NumberSeed = ((ulong)(uint)Guid.NewGuid().GetHashCode() << 32 | (uint)Guid.NewGuid().GetHashCode()) | 1;
+
 		static int HashNumber(double d)
 		{
 			int i = (int)d;
-			return (i == d) ? i : d.GetHashCode();
+
+			// Not double.GetHashCode: it is the same for every p * (2^32 + 1), with and without a fraction.
+			return (i == d) ? i : (int)(((ulong)BitConverter.DoubleToInt64Bits(d) * s_NumberSeed) >> 32);
 		}
 
 		// The hash of a key that is neither a string nor a number, consistent with LuaValue.RawEquals.
@@ -559,7 +568,7 @@ namespace MoonSharp.Interpreter
 		int Bucket(int hash)
 		{
 			// Fibonacci hashing: integral keys hash to themselves, so mix before taking the top bits
-			return (int)(((uint)hash * 2654435769u) >> m_Shift);
+			return (int)(((uint)hash * s_BucketMultiplier) >> m_Shift);
 		}
 
 		int FindString(string s, int hash)

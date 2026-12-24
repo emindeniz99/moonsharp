@@ -11,6 +11,29 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 
 ## Unreleased
 
+### Before you move from MoonSharp 2.0 or 3.0 beta
+
+Scripts and C# mostly run as they are: the namespace, the API and the assembly name are the same. Check these ten first;
+[docs/MIGRATING.md](docs/MIGRATING.md) has each change with the old and the new behaviour.
+
+1. **Remove the other MoonSharp** from the project (the Asset Store's, a DLL, a package). Two assemblies of one name do not
+   load together.
+2. **Unity 2021.3** is the oldest that works.
+3. **`math.random` gives other numbers for a seed** than before. A level or a loot table made from a stored seed changes.
+4. **Error texts are Lua 5.2's** and name the variable: "attempt to index field 'x' (a nil value)". Code that searches in
+   `Message` needs a look.
+5. **`string.sub` needs its start index, `%` with a negative divisor and `and`/`or` with several results** follow Lua 5.2
+   now, as many library functions do in rare cases.
+6. **Values that the VM gives to C# are read-only.** `DynValue.Assign` on one of them, or on what `Closure.GetUpvalue`
+   returns, does not work any more. Set the table field, or use `Closure.SetUpvalue`.
+7. **Overloads: a fraction picks `double` or `float`**, not `int`, and an exact type wins over a custom converter. Check
+   overloaded methods that scripts call with numbers.
+8. **A number for a `char` parameter is refused**; it arrived as the first digit.
+9. **`os.time(table)` reads local time**, as Lua does. It read UTC.
+10. **Two threads in one `Script`** are refused more reliably. Give each thread its own.
+
+Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump of today keeps the positions of errors.
+
 ### Added
 
 - Hosting ([docs/hosting.md](docs/hosting.md)): a JSON host contract with a .NET

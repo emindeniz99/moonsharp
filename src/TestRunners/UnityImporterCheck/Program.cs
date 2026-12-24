@@ -29,6 +29,9 @@ namespace MoonSharp.UnityImporterCheck
 				Claims();
 				Loader(dir);
 				Text(dir);
+#if UNITY_5_3_OR_NEWER
+				Print();
+#endif
 				LinkXml(new InterpreterLinkXml(), "org.moonsharp.moonsharp", dir);
 				LinkXml(new DebuggerLinkXml(), "org.moonsharp.debugger.vscode", dir);
 			}
@@ -68,6 +71,21 @@ namespace MoonSharp.UnityImporterCheck
 
 			Equal("empty file", "", Import(dir, "empty.lua", "", new UTF8Encoding(false)).text);
 		}
+
+#if UNITY_5_3_OR_NEWER
+		static void Print()
+		{
+			var script = new Script();
+			script.DoString("print('one', 2, nil) print() print('{0}')");
+			Equal("print, in the console", "one\t2\tnil||{0}", string.Join("|", Debug.Logged));
+
+			Debug.Logged.Clear();
+			string own = "";
+			script.Options.DebugPrint = s => own += s;
+			script.DoString("print('one', 2)");
+			Equal("print with a DebugPrint of the host", "one\t2, console: 0", own + ", console: " + Debug.Logged.Count);
+		}
+#endif
 
 		static void Loader(string dir)
 		{

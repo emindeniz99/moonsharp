@@ -1568,9 +1568,7 @@ MoonSharp rejected them from Lua functions too before), a table or a boolean
 is the error "'tostring' must return a string".
 
 **Affected:** C# `__tostring` functions that return values other than
-strings, numbers and nil. `Script.Call(pcall, ...)` from C# still hands
-the host the tail call request when the called function has a continuation
-(docs/ROADMAP.md).
+strings, numbers and nil.
 
 ## Metamethods nest 200 levels deep and return one value
 
@@ -1723,8 +1721,7 @@ to even, so the text is the same on every runtime: before, .NET Framework,
 Mono and Unity printed `%.2f` of 1.005 as `1.01` and `%.0f` of 2.5 as `3`,
 where Lua and .NET Core print `1.00` and `2`.
 
-Kept on purpose: `%s` and `%q` of a number use MoonSharp's `tostring` text
-(an open question for the owner, see docs/ROADMAP.md); `%c` of 256 to 65535
+Kept on purpose: `%s` and `%q` of a number use MoonSharp's `tostring` text; `%c` of 256 to 65535
 gives that UTF-16 character, where Lua gives the low byte (other values give
 the low byte, as in Lua: `%c` of -1 is `"\255"`); `%#g` keeps its zeros
 after a rounding carry ("1.00000e+06" for 999999.5), as C specifies, where

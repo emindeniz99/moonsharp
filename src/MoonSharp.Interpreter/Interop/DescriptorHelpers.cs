@@ -64,12 +64,12 @@ namespace MoonSharp.Interpreter.Interop
 				return overridden == null ? null : overridden.GetVisibilityFromAttributes();
 			}
 
-			if (inherited && !HasVisibility(mi, true))
+			if (inherited && !(MayInheritAttributes(mi) && HasVisibility(mi, true)))
 				return null;
 
 			Attribute[] attributes = Attribute.GetCustomAttributes(mi, inherited);
-			MoonSharpVisibleAttribute va = attributes.OfType<MoonSharpVisibleAttribute>().SingleOrDefault();
-			MoonSharpHiddenAttribute ha = attributes.OfType<MoonSharpHiddenAttribute>().SingleOrDefault();
+			MoonSharpVisibleAttribute va = attributes.Only<MoonSharpVisibleAttribute>();
+			MoonSharpHiddenAttribute ha = attributes.Only<MoonSharpHiddenAttribute>();
 
 			if (va != null && ha != null && va.Visible)
 				throw new InvalidOperationException(string.Format("A member ('{0}') can't have discording MoonSharpHiddenAttribute and MoonSharpVisibleAttribute.", mi.Name));
@@ -79,6 +79,41 @@ namespace MoonSharp.Interpreter.Interop
 				return va.Visible;
 			else
 				return null;
+		}
+
+		/// <summary>
+		/// The attribute of a type, or null: OfType and SingleOrDefault. What the registration of a type runs uses no
+		/// LINQ, which was a third of the code that the JIT compiles for the first one, in Unity's editor too.
+		/// </summary>
+		internal static T Only<T>(this object[] attributes) where T : Attribute
+		{
+			T found = null;
+
+			foreach (object attribute in attributes)
+			{
+				T t = attribute as T;
+
+				if (t != null && found != null)
+					throw new InvalidOperationException("Sequence contains more than one element");
+
+				found = t ?? found;
+			}
+
+			return found;
+		}
+
+		/// <summary>
+		/// Whether a member may override another, so that a question about inherited attributes can have another answer
+		/// than one about its own. Each question is a search, and a type has many members.
+		/// </summary>
+		private static bool MayInheritAttributes(MemberInfo mi)
+		{
+			MethodInfo method = mi as MethodInfo;
+
+			if (method != null)
+				return method.IsVirtual && (method.Attributes & MethodAttributes.NewSlot) == 0;
+
+			return !(mi is FieldInfo) && !(mi is ConstructorInfo);
 		}
 
 		private static bool HasVisibility(MemberInfo mi, bool inherit)
@@ -100,7 +135,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (accessor == null || accessor.GetBaseDefinition().DeclaringType == pi.DeclaringType)
 				return null;
 
-			Type[] indexes = pi.GetIndexParameters().Select(p => p.ParameterType).ToArray();
+			Type[] indexes = Array.ConvertAll(pi.GetIndexParameters(), p => p.ParameterType);
 			PropertyInfo overridden = null;
 
 			for (Type t = pi.DeclaringType.BaseType; t != null && overridden == null; t = t.BaseType)
@@ -214,10 +249,15 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns></returns>
 		public static List<string> GetMetaNamesFromAttributes(this MethodInfo mi)
 		{
-			return mi.GetCustomAttributes(typeof(MoonSharpUserDataMetamethodAttribute), true)
-				.OfType<MoonSharpUserDataMetamethodAttribute>()
-				.Select(a => a.Name)
-				.ToList();
+			var names = new List<string>();
+
+			if (!MayInheritAttributes(mi) && !mi.IsDefined(typeof(MoonSharpUserDataMetamethodAttribute), false))
+				return names;
+
+			foreach (object attribute in mi.GetCustomAttributes(typeof(MoonSharpUserDataMetamethodAttribute), true))
+				names.Add(((MoonSharpUserDataMetamethodAttribute)attribute).Name);
+
+			return names;
 		}
 
 		/// <summary>

@@ -161,6 +161,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		// A function of another Script, which a C# function of the host can hand over, is not this script's to
+		// change: its upvalues would hold values of this script, or share one with a function here.
+		static void CheckOwner(ScriptExecutionContext executionContext, Closure fn)
+		{
+			if (fn.OwnerScript != executionContext.GetScript())
+				throw new ScriptRuntimeException("attempt to change an upvalue of a function owned by another script");
+		}
+
 		[MoonSharpModuleMethod]
 		public static DynValue setupvalue(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
@@ -174,6 +182,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (index < 0 || index >= fn.GetUpvaluesCount())
 				return DynValue.Nil;
 
+			CheckOwner(executionContext, fn);
 			fn.SetUpvalue(index, args[2]);
 
 			return DynValue.NewString(fn.GetUpvalueName(index));
@@ -190,6 +199,8 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			Closure c1 = f1.Function;
 			Closure c2 = f2.Function;
+			CheckOwner(executionContext, c1);
+			CheckOwner(executionContext, c2);
 
 			if (n1 < 0 || n1 >= c1.GetUpvaluesCount())
 				throw ScriptRuntimeException.BadArgument(1, "upvaluejoin", "invalid upvalue index");

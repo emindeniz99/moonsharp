@@ -2754,6 +2754,16 @@ chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile
 **Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
 `host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.
 
+## `debug.setupvalue` and `debug.upvaluejoin` leave the functions of another `Script` alone
+
+**Before:** a script that got a function of another `Script` from a C# function of the host could set its upvalues
+or join them with its own. The other script then held a value of this one, or shared a variable with it.
+
+**After:** both raise "attempt to change an upvalue of a function owned by another script", as a call of such a
+function is refused. `debug.getupvalue` still reads.
+
+**Affected:** hosts that pass functions between scripts and give those scripts the `debug` module.
+
 ## A text from the host is a dump only where dumps are allowed
 
 **Before:** `Script.LoadString` and `DoString` (and `LoadStringAsync`, `DoStringAsync`) ran a compiled chunk when the

@@ -2533,3 +2533,11 @@ cannot be called raises "attempt to call a number value" as a `ScriptRuntimeExce
   message, as in Lua. It was a position alone, `"t:1: "`.
 - `a, (b) = 1` and `(a) = 1` report `unexpected symbol near '=' - not a l-value`. The message had the debug text of
   the token: `near 'Op_Assignment     - 1:7-1:8    - '=''`.
+
+## A property override with one accessor keeps the other
+
+**Before:** `override int Size { get { ... } }` of a property with a getter and a setter could not be written by a
+script ("cannot be assigned to"). `InteropAccessMode.Preoptimized` threw `ArgumentException` when it registered a
+class that overrides a setter alone.
+
+**After:** the accessor that the override leaves out is the one of the base class, as in C#.

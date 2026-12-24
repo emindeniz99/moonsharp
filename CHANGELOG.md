@@ -191,6 +191,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - What a property setter throws reaches the host, also an `ArgumentException`,
   and `new Script()` copies `ColonOperatorClrCallbackBehaviour` from the default
   options.
+- An override of a property with one accessor keeps the other one of the base class,
+  and `Preoptimized` registers classes that override a setter alone.
 
 ### Removed
 

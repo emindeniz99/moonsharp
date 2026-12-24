@@ -61,6 +61,25 @@ namespace MoonSharp.Interpreter.Interop
 				return null;
 		}
 
+		/// <summary>
+		/// The property that a property overrides, or null.
+		/// </summary>
+		internal static PropertyInfo GetOverriddenProperty(this PropertyInfo pi)
+		{
+			MethodInfo accessor = Framework.Do.GetGetMethod(pi) ?? Framework.Do.GetSetMethod(pi);
+
+			if (accessor == null || accessor.GetBaseDefinition().DeclaringType == pi.DeclaringType)
+				return null;
+
+			Type[] indexes = pi.GetIndexParameters().Select(p => p.ParameterType).ToArray();
+			PropertyInfo overridden = null;
+
+			for (Type t = pi.DeclaringType.BaseType; t != null && overridden == null; t = t.BaseType)
+				overridden = t.GetProperty(pi.Name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly, null, pi.PropertyType, indexes, null);
+
+			return overridden;
+		}
+
 		public static bool IsDelegateType(this Type t)
 		{
 			return Framework.Do.IsAssignableFrom(typeof(Delegate), t);

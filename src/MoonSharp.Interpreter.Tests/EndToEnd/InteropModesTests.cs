@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using MoonSharp.Generated;
+using MoonSharp.Interpreter.Interop;
+using NUnit.Framework;
+
+namespace MoonSharp.Interpreter.Tests.EndToEnd
+{
+	/// <summary>
+	/// Values, overloads, events and errors where Lua and C# meet. Unless a test says otherwise, it runs under
+	/// each access mode and under generated descriptors, and the answer is the one C# gives.
+	/// </summary>
+	[TestFixture]
+	public partial class InteropModesTests
+	{
+		[MoonSharpUserData]
+		public class Shape
+		{
+			public virtual int Size { get; set; }
+			public virtual string Describe(int x) { return "base int"; }
+			public virtual string this[int i] { get { return "base item"; } }
+			public override string ToString() { return "shape"; }
+		}
+
+		[MoonSharpUserData]
+		public class Box : Shape
+		{
+			public override int Size { get { return base.Size + 100; } }
+			public override string Describe(int x) { return "int"; }
+			public string Describe(long x) { return "long"; }
+			public override string this[int i] { get { return "item"; } }
+			public string this[long i] { get { return "long item"; } }
+			public override string ToString() { return "box"; }
+			public string ToString(string format = "none") { return "box " + format; }
+		}
+
+		public abstract class Container<T>
+		{
+			public virtual T Value { get; set; }
+			public static string Kind(char c) { return "char"; }
+			public string Which() { return "base"; }
+		}
+
+		[MoonSharpUserData]
+		public class IntContainer : Container<int>
+		{
+			public override int Value { set { base.Value = value * 2; } }
+			public static string Kind(int i) { return "int"; }
+		}
+
+		static readonly InteropAccessMode?[] Modes =
+		{
+			InteropAccessMode.Reflection, InteropAccessMode.LazyOptimized, InteropAccessMode.Preoptimized, null, // null: generated
+		};
+
+		static void Register(Type t, InteropAccessMode? mode)
+		{
+			if (mode.HasValue)
+				UserData.RegisterType(t, mode.Value);
+			else
+				UserData.RegisterType(GeneratedUserData.CreateDescriptor(t));
+		}
+
+		/// <summary>Runs each line in each mode with a new "o" and "T" (its type), twice: the second call uses the caches.</summary>
+		static void Check(Type type, Type[] others, params string[] codeAndExpected)
+		{
+			foreach (InteropAccessMode? mode in Modes)
+			{
+				using (new RegistrySnapshot(others.Concat(new[] { type }).ToArray()))
+				{
+					Register(type, mode);
+
+					foreach (Type t in others)
+						UserData.RegisterType(t);
+
+					for (int i = 0; i < codeAndExpected.Length; i += 2)
+					{
+						Script s = new Script();
+						s.Globals["o"] = UserData.Create(Activator.CreateInstance(type));
+						s.Globals["o2"] = UserData.Create(Activator.CreateInstance(type));
+						s.Globals["T"] = type;
+
+						foreach (Type t in others)
+							s.Globals[t.Name] = t;
+
+						for (int k = 0; k < 2; k++)
+							Assert.AreEqual(codeAndExpected[i + 1], Run(s, codeAndExpected[i]), (mode.HasValue ? mode.ToString() : "generated") + ": " + codeAndExpected[i]);
+					}
+				}
+			}
+		}
+
+		static string Run(Script s, string code)
+		{
+			try
+			{
+				DynValue v = s.DoString("return " + code);
+				return string.Join(" ", (v.Type == DataType.Tuple ? v.Tuple : new[] { v }).Select(x => x.ToPrintString()).ToArray());
+			}
+			catch (Exception ex)
+			{
+				return ex.GetType().Name;
+			}
+		}
+
+		[Test]
+		public void InteropModes_AnOverrideOfOneAccessorKeepsTheOther()
+		{
+			Check(typeof(Box), new Type[0], "(function() o.Size = 5 return o.Size end)()", "105");
+		}
+
+		[Test]
+		public void InteropModes_AnOverrideOfTheSetterAloneCanBeRegistered()
+		{
+			Check(typeof(IntContainer), new Type[0], "(function() o.Value = 4 return o.Value end)()", "8");
+		}
+	}
+}

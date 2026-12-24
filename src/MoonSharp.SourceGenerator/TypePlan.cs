@@ -568,14 +568,27 @@ namespace MoonSharp.SourceGenerator
 				return true;
 			}
 
-			ValuePlan PlanProperty(IPropertySymbol pi)
+			/// <summary>
+			/// The getter or setter of a property: an override may declare only one, and C# finds the other in the
+			/// property it overrides. Reflection does not see a private accessor of a base class.
+			/// </summary>
+			IMethodSymbol Accessor(IPropertySymbol pi, bool setter)
 			{
-				IMethodSymbol getter = pi.GetMethod, setter = pi.SetMethod;
+				IMethodSymbol accessor = null;
+
+				for (IPropertySymbol p = pi; p != null && accessor == null; p = p.OverriddenProperty)
+					accessor = setter ? p.SetMethod : p.GetMethod;
+
+				return accessor != null && accessor.DeclaredAccessibility == Accessibility.Private
+					&& !SymbolEqualityComparer.Default.Equals(accessor.ContainingType, m_Type) ? null : accessor;
+			}
+
+			void PropertyAccess(IPropertySymbol pi, out bool canRead, out bool canWrite)
+			{
+				IMethodSymbol getter = Accessor(pi, false), setter = Accessor(pi, true);
 				bool? pvisible = Visibility(pi);
 				bool? gvisible = getter == null ? false : Visibility(getter);
 				bool? svisible = setter == null ? false : Visibility(setter);
-
-				bool canRead, canWrite;
 
 				if (pvisible.HasValue)
 				{
@@ -587,6 +600,13 @@ namespace MoonSharp.SourceGenerator
 					canRead = getter != null && (gvisible ?? getter.DeclaredAccessibility == Accessibility.Public);
 					canWrite = setter != null && (svisible ?? setter.DeclaredAccessibility == Accessibility.Public);
 				}
+			}
+
+			ValuePlan PlanProperty(IPropertySymbol pi)
+			{
+				IMethodSymbol getter = Accessor(pi, false), setter = Accessor(pi, true);
+				bool canRead, canWrite;
+				PropertyAccess(pi, out canRead, out canWrite);
 
 				if (!canRead && !canWrite)
 					return null;

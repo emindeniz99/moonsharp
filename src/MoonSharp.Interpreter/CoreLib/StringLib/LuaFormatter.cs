@@ -97,8 +97,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// Lua 5.3 and later: an integer, or a float or a numeral with the value of one.
 		static long CheckInteger(CallbackArguments args, int arg)
 		{
-			LuaValue v = Lua55.Library55.Number(args, arg, "format");
+			LuaValue v = args.GetLuaValue(arg);
 			long i;
+
+			if (v.Type == LuaValue.IntegerType)
+				return v.Integer;
+
+			v = Lua55.Library55.Number(args, arg, "format");
 
 			if (!Lua55.Library55.TryInteger(ref v, out i))
 				throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "number has no integer representation");

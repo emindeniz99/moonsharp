@@ -143,5 +143,5 @@ The two texts are not the same. Apple answers questions about them, also before 
 
 `src/TestRunners/UnitySamplesCheck` runs the sample against a server on the same machine, on a stub of Unity: a changed file, a wrong hash, a wrong
 signature, each line of the manifest, both keys, a cut and a stalled download, no network, scripts with mistakes, a disk that takes nothing, an old manifest and
-an old app; also versions made by `publish.sh`, in Lua 5.5 and 5.2. An earlier state of the sample ran as IL2CPP code of Unity 2021.3 and 6.0 on Linux, this one not yet. **No phone and no Unity editor ran it yet,** and
+an old app; also versions made by `publish.sh`, in Lua 5.5 and 5.2. The same checks without `publish.sh` ran as IL2CPP code of Unity 6.0 on Linux. **No phone and no Unity editor ran it yet,** and
 `UnityWebRequest` itself was a stand-in: try it on your devices before you rely on it.

@@ -304,6 +304,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(r.Tuple[3].IsNil());
 		}
 
+		// A key that was forgotten comes back and takes the keys after it out of the ordered prefix: each gets an entry,
+		// which is several times the memory of its value.
+		[Test]
+		public void MemoryLimit_AKeyThatComesBack()
+		{
+			Script s = Limited(2 << 20);
+			DynValue r = s.DoString(@"
+				t = {}
+				for i = 1, 20000 do t[i] = i end
+				t[1] = nil
+				t.x = 1
+				local ok, message = pcall(function() t[1] = 1 end)
+				return ok, message, t[1], t[2], t.x, #t");
+
+			Assert.IsFalse(r.Tuple[0].Boolean);
+			StringAssert.Contains("not enough memory", r.Tuple[1].String);
+			Assert.IsTrue(r.Tuple[2].IsNil());
+			Assert.AreEqual(2, r.Tuple[3].Number);
+			Assert.AreEqual(1, r.Tuple[4].Number);
+		}
+
 		[Test]
 		public void MemoryLimit_InstructionLimitStopsAScriptThatCatchesTheError()
 		{

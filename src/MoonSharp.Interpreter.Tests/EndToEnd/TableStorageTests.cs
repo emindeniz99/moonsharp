@@ -241,6 +241,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AKeyThatIsGoneHasNoNextKey()
+		{
+			// Its place is still there: a hole in the ordered prefix, or a place in the run after a field. A loop that
+			// went on from it would hide that its key is no longer valid.
+			foreach (string code in new[] { "return { 1, 2, 3, 4, 5 }", "return { x = 1, 1, 2, 3, 4, 5 }" })
+			{
+				Table t = new Script().DoString(code).Table;
+				Assert.IsTrue(t.Remove(3));
+				Assert.IsNull(t.NextKey(DynValue.NewNumber(3)), code);
+				Assert.AreEqual(4, t.NextKey(DynValue.NewNumber(2)).Value.Key.Number, code);
+
+				// Set to nil, it stays until the table gets a new key.
+				t.Set(4, DynValue.Nil);
+				Assert.AreEqual(5, t.NextKey(DynValue.NewNumber(4)).Value.Key.Number, code);
+				t.Set("new", DynValue.True);
+				Assert.IsNull(t.NextKey(DynValue.NewNumber(4)), code);
+			}
+		}
+
+		[Test]
+		public void VarArgsInAConstructorRefuseAValueOfAnotherScript()
+		{
+			Script s = new Script();
+			s.Globals["f"] = DynValue.NewCallback((c, a) => DynValue.NewTable(new Table(new Script())));
+			Assert.Throws<ScriptRuntimeException>(() => s.DoString("local function g(...) return { ... } end return g(f())"));
+		}
+
+		[Test]
 		public void KeysThatComeBackFromTheEndDoLinearWork()
 		{
 			// A forgotten key that gets a value again takes the keys after it out of the ordered prefix. At

@@ -2670,3 +2670,19 @@ stack of the VM, and an `IndexOutOfRangeException` reached the host.
 **After:** they yield, as in Lua 5.2, and the value of the next `resume` is the result of the operation.
 
 **Affected:** scripts that got the error.
+
+## A host can refuse the dumps that its scripts load
+
+**Before:** a script could `load` what `string.dump` gave, also after it had changed the bytes. MoonSharp does not check
+the code of a dump, so such a script could end the process.
+
+**After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
+`loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
+loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
+chunk (mode is 't')". What the host loads itself with `LoadString`, `LoadStream` and `LoadFile` is not limited.
+
+`ScriptHost` uses `FromScriptLoader`. Modules that the host passes to `Load` can still be dumps, as can the source of
+`Run` and `Validate`.
+
+**Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
+`host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.

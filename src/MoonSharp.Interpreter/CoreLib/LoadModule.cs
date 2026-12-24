@@ -123,10 +123,20 @@ namespace MoonSharp.Interpreter.CoreLib
 					: "\n\tno module '" + name + "' in " + loader.GetType().Name);
 			}
 
-			return DynValue.NewTuple(S.LoadFile(file, null, file), DynValue.NewString(file));
+			return DynValue.NewTuple(S.LoadFile(file, null, file, ChunkMode(S, null, BinaryChunks.FromScriptLoader)), DynValue.NewString(file));
 		}
 
 
+
+		// load's mode argument for a chunk that a script loads: without its 'b' when the host allows dumps less than
+		// this function needs.
+		static string ChunkMode(Script script, string mode, BinaryChunks needs)
+		{
+			if (script.Options.BinaryChunks <= needs)
+				return mode;
+
+			return mode == null ? "t" : mode.Replace("b", "");
+		}
 
 		// load (ld [, source [, mode [, env]]])
 		// ----------------------------------------------------------------
@@ -245,7 +255,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				DynValue fn = S.LoadString(script,
 					hasEnv && env.Type == DataType.Table ? env.Table : defaultEnv,
-					chunkName, mode.String);
+					chunkName, ChunkMode(S, mode.String, BinaryChunks.Allowed));
 
 				if (hasEnv && env.Type != DataType.Table)
 					fn.Function.SetUpvalue(0, env);
@@ -307,7 +317,8 @@ namespace MoonSharp.Interpreter.CoreLib
 				bool hasEnv = args.Count > 2;
 				DynValue env = args[2];
 
-				DynValue fn = S.LoadFile(filename.String, hasEnv && env.Type == DataType.Table ? env.Table : defaultEnv, null, mode.String);
+				DynValue fn = S.LoadFile(filename.String, hasEnv && env.Type == DataType.Table ? env.Table : defaultEnv, null,
+					ChunkMode(S, mode.String, BinaryChunks.FromScriptLoader));
 
 				if (hasEnv && env.Type != DataType.Table)
 					fn.Function.SetUpvalue(0, env);
@@ -348,7 +359,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				Script S = executionContext.GetScript();
 				DynValue v = args.AsType(0, "dofile", DataType.String, false);
 
-				DynValue fn = S.LoadFile(v.String);
+				DynValue fn = S.LoadFile(v.String, null, null, ChunkMode(S, null, BinaryChunks.FromScriptLoader));
 
 				return DynValue.NewTailCallReq(fn); // tail call to dofile
 			}

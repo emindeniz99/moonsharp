@@ -811,6 +811,39 @@ end");
 		}
 
 		[Test]
+		public void Dap_LargeValuesAreCut()
+		{
+			using var host = new DebuggedHost(@"function f(...)
+	local text = string.rep('x', 1000000)
+	local fields = {}
+	for i = 1, 20000 do fields[i] = text end
+	return #text
+end");
+			using var client = host.Attach(5);
+			Task<DynValue> run = host.Call("f", Enumerable.Range(0, 15000).Cast<object>().ToArray());
+			client.Stopped(run, "breakpoint");
+			JsonArray locals = client.Children(client.Scopes(client.FrameId(0))["Local"]);
+			JsonNode Local(string name) => locals.Single(v => (string)v["name"] == name);
+
+			string text = (string)Local("text")["value"];
+			Assert.Less(text.Length, 11000);
+			StringAssert.EndsWith("xxx... (1000002 characters)", text);
+			Assert.Less(((string)Local("...")["value"]).Length, 11000);
+
+			foreach (string name in new[] { "fields", "..." })
+			{
+				JsonArray shown = client.Children((int)Local(name)["variablesReference"]);
+				Assert.AreEqual(10001, shown.Count);
+				Assert.AreEqual("...=only the first 10000 are shown", shown.Last()["name"] + "=" + shown.Last()["value"]);
+			}
+
+			// The rest is there for who asks for it.
+			Assert.AreEqual("1000000", client.Evaluate("#fields[20000]"));
+			client.Go("continue");
+			client.Ended(run);
+		}
+
+		[Test]
 		public void Dap_SetVariable()
 		{
 			using var host = new DebuggedHost(@"local up = 'old'

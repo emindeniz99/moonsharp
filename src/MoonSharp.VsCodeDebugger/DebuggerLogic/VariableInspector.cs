@@ -2,6 +2,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
 using MoonSharp.Interpreter;
 using MoonSharp.VsCodeDebugger.SDK;
@@ -10,24 +12,50 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 {
 	internal static class VariableInspector
 	{
-		private static readonly Regex s_Name = new Regex(@"^[A-Za-z_][A-Za-z0-9_]*$");
+		// A client asks for the locals at every stop. A string of 20 MB or a table of a million fields would keep the
+		// script, the connection and the editor busy for seconds each time.
+		private const int MAX_TEXT = 10000;
+		private const int MAX_FIELDS = 10000;
+
+		private static readonly Regex s_Name = new Regex(@"\A[A-Za-z_][A-Za-z0-9_]*\z");
+
+		/// <summary>
+		/// A value as the client shows it. A string that is cut off has no quote at the end: the client offers this
+		/// text when the user edits the value, and it must not be taken for the whole string.
+		/// </summary>
+		internal static string Format(DynValue v)
+		{
+			if (v.Type == DataType.Tuple)
+			{
+				string values = string.Join("\t", v.Tuple.Take(100).Select(i => Shorten((i ?? DynValue.Void).ToPrintString())).ToArray());
+				return v.Tuple.Length > 100 ? values + "\t..." : values;
+			}
+
+			return Shorten(v.ToDebugPrintString());
+		}
+
+		private static string Shorten(string text)
+		{
+			return text.Length <= MAX_TEXT ? text
+				: text.Substring(0, MAX_TEXT) + "... (" + text.Length.ToString(CultureInfo.InvariantCulture) + " characters)";
+		}
 
 		/// <param name="reference">Gives the variablesReference of a value, 0 when it has nothing to show.</param>
 		internal static void InspectVariable(DynValue v, List<Variable> variables, Func<DynValue, int> reference)
 		{
 			if (v.Type != DataType.Table && v.Type != DataType.Tuple)
 			{
-				variables.Add(new Variable("(value)", v.ToPrintString(), v.Type.ToLuaDebuggerString()));
+				variables.Add(new Variable("(value)", Shorten(v.ToPrintString()), v.Type.ToLuaDebuggerString()));
 				variables.Add(new Variable("(val #id)", v.ReferenceID.ToString(), null));
 			}
 
 			switch (v.Type)
 			{
 				case DataType.Tuple:
-					for (int i = 0; i < v.Tuple.Length; i++)
+					for (int i = 0; i < v.Tuple.Length && !IsFull(variables); i++)
 					{
 						DynValue value = v.Tuple[i] ?? DynValue.Void;
-						variables.Add(new Variable("[" + (i + 1) + "]", value.ToDebugPrintString(), value.Type.ToLuaDebuggerString(), reference(value)));
+						variables.Add(new Variable("[" + (i + 1) + "]", Format(value), value.Type.ToLuaDebuggerString(), reference(value)));
 					}
 					break;
 				case DataType.Function:
@@ -79,14 +107,26 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 
 			foreach (TablePair p in table.Pairs)
 			{
-				variables.Add(new Variable(GetFieldName(p.Key), p.Value.ToDebugPrintString(), p.Value.Type.ToLuaDebuggerString(), reference(p.Value)));
+				if (IsFull(variables))
+					break;
+
+				variables.Add(new Variable(GetFieldName(p.Key), Format(p.Value), p.Value.Type.ToLuaDebuggerString(), reference(p.Value)));
 			}
+		}
+
+		private static bool IsFull(List<Variable> variables)
+		{
+			if (variables.Count < MAX_FIELDS)
+				return false;
+
+			variables.Add(new Variable("...", "only the first " + MAX_FIELDS.ToString(CultureInfo.InvariantCulture) + " are shown", null));
+			return true;
 		}
 
 		// A key as Lua code writes it: x, ["not a name"], [1], [true].
 		private static string GetFieldName(DynValue key)
 		{
-			return key.Type == DataType.String && s_Name.IsMatch(key.String) ? key.String : "[" + key.ToDebugPrintString() + "]";
+			return key.Type == DataType.String && s_Name.IsMatch(key.String) ? key.String : "[" + Format(key) + "]";
 		}
 
 		internal static bool HasChildren(DynValue v)

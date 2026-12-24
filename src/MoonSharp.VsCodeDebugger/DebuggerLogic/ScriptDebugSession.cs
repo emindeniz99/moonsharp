@@ -560,7 +560,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				}
 
 				foreach (WatchItem item in GetVariablesInScope(reference))
-					variables.Add(new Variable(item.Name, item.Value.ToDebugPrintString(), item.Value.Type.ToLuaDebuggerString(), CreateValueReference(reference, item.Value)));
+					variables.Add(new Variable(item.Name, VariableInspector.Format(item.Value), item.Value.Type.ToLuaDebuggerString(), CreateValueReference(reference, item.Value)));
 			});
 
 			SendResponse(response, new VariablesResponseBody(variables));
@@ -606,7 +606,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				valueReference = CreateValueReference(reference, value);
 			});
 
-			SendResponse(response, new SetVariableResponseBody(value.ToDebugPrintString(), value.Type.ToLuaDebuggerString(), valueReference));
+			SendResponse(response, new SetVariableResponseBody(VariableInspector.Format(value), value.Type.ToLuaDebuggerString(), valueReference));
 		}
 
 		public override void Evaluate(Response response, Table args)
@@ -632,7 +632,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				valueReference = CreateValueReference(frame, value);
 			});
 
-			SendResponse(response, new EvaluateResponseBody(value.ToDebugPrintString(), valueReference)
+			SendResponse(response, new EvaluateResponseBody(VariableInspector.Format(value), valueReference)
 			{
 				type = value.Type.ToLuaDebuggerString()
 			});

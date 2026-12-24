@@ -494,6 +494,8 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   ended with a `NullReferenceException` as a table key, under `#` and in other places.
 - `debug.setupvalue` and `debug.upvaluejoin` refuse a function of another `Script` ("attempt to
   change an upvalue of a function owned by another script").
+- The hosts (`ScriptHost`, worker, browser, Java) refuse a dump as text in `validate`, `load` and
+  `run` unless the context was created with the new option `allowBytecode`.
 - `Script.LoadString` and `DoString` refuse a dump as text (`MoonSharp_dump_b64::...`) while
   `Options.BinaryChunks` is not `Allowed`: a text can be a player's, and nothing checks the code of a
   dump. `LoadStream` and `LoadFile` take the host's own dumps as before.

@@ -2321,6 +2321,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				messageHandler = m_ValueStack[callee + 1].ToDynValue();
 			}
 
+			// As in the call without pcall: most functions over a string go over their first argument or the result once.
+			if (argsCount > skip)
+				StringWork(ref m_ValueStack[callee + skip]);
+
 			CallbackFunction callback = (CallbackFunction)m_ValueStack[callee].Object;
 			SourceRef sref = GetCurrentSourceRef(instructionPtr - 1);
 			int depth = m_ExecutionStack.Count;
@@ -2426,6 +2430,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (result.Type != DataType.Void)
 					m_ValueStack[callee + 1] = result;
+
+				StringWork(ref result);
 			}
 
 			m_ValueStack[first] = LuaValue.FromBoolean(error == null);

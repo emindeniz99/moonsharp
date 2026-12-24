@@ -2748,8 +2748,8 @@ the code of a dump, so such a script could end the process.
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
 chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is not limited.
 
-`ScriptHost` uses `FromScriptLoader`. Modules that the host passes to `Load` can still be dumps, as can the source of
-`Run` and `Validate`.
+`ScriptHost` uses `Refused`, and `FromScriptLoader` when the context was created with `allowBytecode` (see "A
+`ScriptHost` takes a dump only with `allowBytecode`").
 
 **Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
 `host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.
@@ -2792,8 +2792,21 @@ script.DoString(textFromAPlayer);                 // source only
 script.DoStream(new MemoryStream(myOwnDump));     // the host's dump
 ```
 
-`ScriptHost` still takes a dump as text in `Validate`, `Load` and `Run`: that is its documented way for precompiled
-scripts, and it reads it as a stream.
+## A `ScriptHost` takes a dump only with `allowBytecode`
+
+**Before:** `validate`, `load` and `run` of every host (the .NET `ScriptHost`, the worker, the browser package, the
+Java client) took a dump as text, `MoonSharp_dump_b64::...`, wherever they took source. A host that passed on a
+text from somebody else ran that person's bytecode, which nothing checks.
+
+**After:** they refuse it with the syntax error "attempt to load a binary chunk (mode is 't')", unless the context
+was created with the new option: `ScriptHost.Create(int64, luau, allowBytecode: true)` or `host.AllowBytecode = true`,
+`"allowBytecode": true` in the worker's `create`, `ContextOptions.withAllowBytecode(true)` in Java (the record has a
+third component; the constructor with five arguments still exists), `createContext({ allowBytecode: true })` in the
+browser, option bit 4 of `moonsharp_context_create`. The browser's `CreateContext` export has a third parameter.
+`moonsharp-host run file.luac` and `moonsharp-host test --bytecode` set the option themselves.
+
+**Affected:** hosts that load precompiled scripts through a `ScriptHost`: set the option on those contexts, and
+give them only your own files.
 
 **Affected:** hosts that set `BinaryChunks` and pass their own dump as text to `LoadString` or `DoString`. Use
 `LoadStream` or `LoadFile`.
@@ -3910,7 +3923,19 @@ by `pcall` itself and went on to the next one.
 
 **After:** that `pcall` returns false and the message.
 
-**Affected:** scripts under a memory limit.
+Two more things changed with it, since the VM runs the C# function in the frame of `pcall`:
+
+- A `pcall` or `xpcall` of a C# function is one instruction less. A host that gives a script an exact number of
+  instructions (`InterruptHandler` with `n => n >= limit`) sees such a script get a little further.
+- Several results of the function are written on the value stack above the arguments before they move down. A
+  script at the very edge of the value stack can get "stack overflow" from such a `pcall` where the results fitted
+  before.
+
+The first argument and a single string result of the function count as work for the interrupt handler, as in a call
+without `pcall` (they did not while the VM ran it; a loop over `pcall(string.upper, long)` kept the handler waiting
+twelve times as long).
+
+**Affected:** scripts under a memory limit; hosts with exact instruction budgets.
 
 ## A static field of a type whose static constructor throws
 

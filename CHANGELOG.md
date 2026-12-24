@@ -391,6 +391,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `file:read` refuses a wrong format such as `"l"` at the end of a file too.
 - `io.close(nil)` is an error; it closed the default output.
 - `io.output(f)`, `io.input(f)` and `f:lines()` refuse a closed file.
+- `os.rename("./x", "x")` succeeds.
 
 ### Removed
 

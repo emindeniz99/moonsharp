@@ -818,5 +818,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(f:write('x'))
 				f:close()");
 		}
+
+		// File.Replace refuses two names of one file; C's rename does nothing then.
+		[Test]
+		public void Rename_ToAnotherNameOfTheSameFileDoesNothing()
+		{
+			CheckLua("true|true|abcdef", @"
+				local folder, name = path:match('^(.*[/\\])(.-)$')
+				put(os.rename(path, folder .. './' .. name))
+				put(os.rename(path, path))
+				local f = io.open(path) put(f:read('*a')) f:close()");
+		}
 	}
 }

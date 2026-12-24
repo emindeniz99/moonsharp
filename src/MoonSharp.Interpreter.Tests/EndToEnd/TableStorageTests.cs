@@ -1277,5 +1277,51 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(100000, r.Number);
 			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
 		}
+
+		[Test]
+		public void AKeyThatCannotComeBackForMemoryChangesNothing()
+		{
+			// A forgotten key of the ordered prefix that gets a value again moves the keys after it into
+			// entries. When the memory limit refuses those entries, the table is as it was.
+			var script = new Script();
+			var t = new Table(script);
+			DynValue tv = DynValue.NewTable(t);
+			DynValue pairsToString = script.DoString(PairsToString);
+			DynValue set = script.DoString("return function(t, k, v) t[k] = v end");
+
+			for (int k = 1; k <= 5000; k++)
+				t.Set(k, DynValue.NewNumber(k));
+
+			t.Set(2, DynValue.Nil);
+			t.Set("x", DynValue.True);
+
+			string before = script.Call(pairsToString, tv).String;
+			script.MemoryLimit = script.MeasureMemory() + 1024;
+
+			var e = Assert.Throws<ScriptRuntimeException>(() => script.Call(set, tv, DynValue.NewNumber(2), DynValue.NewNumber(2)));
+			StringAssert.Contains("not enough memory", e.Message);
+
+			script.MemoryLimit = 0;
+			Assert.AreEqual(before, script.Call(pairsToString, tv).String);
+			Assert.AreEqual(1, t.Length);
+			Assert.IsTrue(t.Get(2).IsNil());
+
+			script.Call(set, tv, DynValue.NewNumber(2), DynValue.NewNumber(2));
+			string after = script.Call(pairsToString, tv).String;
+			Assert.IsTrue(after.StartsWith("1=1,3=3,") && after.EndsWith(",5000=5000,x=true,2=2"), after.Substring(after.Length - 40));
+			Assert.AreEqual(5000, t.Length);
+		}
+
+		[Test]
+		public void LengthOfALongConstructorWithNilsKeepsTheRule()
+		{
+			// Lua 5.2 rounds the array of a constructor up from 17 values on, so it gives 0 and 8 here. The
+			// rule of the shorter ones holds for every size: all the values when the last one is not nil.
+			var script = new Script();
+
+			Assert.AreEqual(17, script.DoString("return #{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 17}").Number);
+			Assert.AreEqual(17, script.DoString("return #{1, 2, 3, 4, 5, 6, 7, 8, nil, 10, 11, 12, 13, 14, 15, 16, 17}").Number);
+			Assert.AreEqual(16, script.DoString("return #{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, 16}").Number);
+		}
 	}
 }

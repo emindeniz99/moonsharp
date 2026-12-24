@@ -241,6 +241,10 @@ creates a context with options. Run several workers for parallel
 calls: `MoonSharpPool` keeps a fixed set, loads every module into each of them,
 and replaces a worker that dies.
 
+The worker ends when its input ends, so it does not outlive a JVM that is killed. It first answers the requests that it
+got. A call that still runs 5 seconds after the end of the input ends the process too, with exit code 1 and a message on
+stderr. The worker looks every 5 seconds, so a script without a limit runs on for up to 10 seconds after the kill.
+
 The client is not in a Maven repository. Install it from the source, and build the worker:
 
 ```sh

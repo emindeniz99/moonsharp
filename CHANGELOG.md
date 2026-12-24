@@ -324,12 +324,14 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `JsonTableConverter.ObjectToJson` of an object that leads back to itself (Unity's `Vector3` does, through
   `normalized`) is an error; it ended the process.
 - Files: a line ends at `"\n"` only and `"*L"` adds none, binary files are read byte for byte, append mode always
-  writes at the end, a read and a write continue where the other ended, and `io.tmpfile` can be read.
+  writes at the end and `"a+"` reads from the beginning, a read and a write continue where the other ended, and
+  `io.tmpfile` can be read.
 - `os.rename` replaces a file that exists, `os.execute` returns true for a command that worked, and `os.exit`
   takes a boolean, as in Lua 5.2.
 - Files that a script leaves open are closed with their text, at the latest when the process ends.
   `IoModule.CloseFiles(script)` closes them at once.
-- A full disk or a failing device is nil and a message in `f:flush`, `f:seek` and `f:read`; it ended the host.
+- A full disk or a failing device is nil and a message in `f:flush`, `f:seek` and `f:read`, and a Lua error in
+  `os.tmpname`; it ended the host.
 - `require` makes a Lua error of an exception of the script loader, as `dofile` does.
 - `debug.debug` ends at the end of its input and with `cont`, as in Lua; without a console it never ended.
 - The `moonsharp` command line tool reports errors with exit code 1 and without a .NET stack trace.
@@ -344,8 +346,9 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - Hosts: the worker speaks UTF-8 under every locale and takes arguments of 128 levels; `bigint`
   arguments arrive as numbers; calls to a lost browser worker are rejected; the Java pool survives
   a dead worker during `load`, an interrupt and `close()` during a call, and reads strings of more
-  than 20 million characters. Invalid JSON numbers and escapes are refused, and so is a result with
-  the keys `1` and `"1"` in one table.
+  than 20 million characters. The worker ends within 10 seconds when its JVM is killed; an endless
+  script kept it running. Invalid JSON numbers and escapes are refused, and so is a result with the
+  keys `1` and `"1"` in one table.
 - A Lua function of another `Script` is refused with a script error wherever it would be started
   (calls, metamethods, iterators, `pcall`, `table.sort`, `string.gsub`, `load`, `debug.getinfo`).
   The script ran one of its own functions in its place, or failed with an `IndexOutOfRangeException`.

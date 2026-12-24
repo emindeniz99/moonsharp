@@ -141,7 +141,14 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue tmpname(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return DynValue.NewString(Script.GlobalOptions.Platform.IO_OS_GetTempFilename());
+			try
+			{
+				return DynValue.NewString(Script.GlobalOptions.Platform.IO_OS_GetTempFilename());
+			}
+			catch (Exception ex) when (!(ex is InterpreterException))
+			{
+				throw new ScriptRuntimeException("unable to generate a unique filename");
+			}
 		}
 	}
 }

@@ -3269,11 +3269,13 @@ such as Unity's `Vector3.normalized`. A write-only property or an indexer gave a
 | `"\r\n"` in a file opened with `"rb"` | `"*l"` and `"*L"` lost the `"\r"` | kept |
 | A `"rb"` file that begins with the bytes FF FE, FE FF or EF BB BF | read as UTF-16, or without them | the bytes of the file |
 | A write after `f:seek("set")` in mode `"a"` or `"a+"` | `"a"`: the seek failed; `"a+"`: wrote over the text there | goes to the end |
+| `f:read` of a file just opened with `"a+"` | nil: it started at the end | starts at the beginning, as C does on Linux |
 | `f:write` after `f:read` in mode `"r+"` or `"w+"` | at the end of what was read ahead, mostly the end of the file | where the read ended |
 | `f:read` after `f:write` | the text that was there before | what follows the written text |
 | Two handles that append to one file | the second wrote over the text of the first | both at the end |
 | `io.tmpfile()` | could not be read | opened with `"w+"` |
 | `f:flush`, `f:seek`, `f:setvbuf` or `f:read` when the device fails, a full disk for example | the exception went through `pcall` to the host | nil, the message and C's error number: `nil, "No space left on device", 28`; `f:lines()` raises it |
+| `os.tmpname()` when no file can be made | the exception went through `pcall` to the host | error "unable to generate a unique filename" |
 | `f:close()` of a file whose last text does not fit | nil and a message; the file stayed open | nil, the message and the number; the file is closed |
 | `f:lines()` of a file opened with `"w"` | an empty loop | error "Bad file descriptor" |
 
@@ -3307,6 +3309,10 @@ These concern the hosts in `src/Hosting` ([hosting.md](hosting.md)).
   Windows console), so text outside ASCII arrived changed under `LC_ALL=en_US.ISO-8859-1`.
 - The worker takes arguments up to the contract's 128 levels. **Before,** `args` with 63 levels or more were answered
   without the request's id, and the Java pool replaced the worker.
+- A call that still runs 5 to 10 seconds after the end of the worker's input ends the process, with exit code 1. **Before,**
+  the worker saw the end of its input after the call, so an endless script without a limit kept a processor busy after
+  its JVM was killed. A program that writes its requests, closes the pipe and then waits longer than that for one
+  answer has to keep the pipe open until it has the answer.
 - `moonsharp-host run` writes its JSON in UTF-8 too. A file that is not there gives a message and exit code 2, not an
   unhandled exception.
 - `args` deeper than the 128 levels are an `input` error with the request's id, and reading a request takes one pass.

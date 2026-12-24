@@ -4352,8 +4352,9 @@ Affected: hosts on 32-bit targets (memory) and hosts that turn the new mode on. 
   uses `__index` and `__newindex` like the other table functions, and they all want an integer from `__len`
   ("object length is not an integer");
 - `string.pack` writes one byte into each char, with the sizes of a 64-bit C compiler and little-endian as the
-  native order on every platform; `"!"` without a number aligns to 16. `utf8` reads a char below 256 as a byte of UTF-8 and a char from 256 on as one
-  code point, because a string here is UTF-16 text ([lua-differences.md](lua-differences.md#lua-55-mode)).
+  native order on every platform; `"!"` without a number aligns to 16. `utf8` works on text, because a string here is UTF-16: a code point is one char or a
+  surrogate pair, `utf8.char(233)` is `"é"`, and positions count chars. UTF-8 bytes that a script holds itself are not
+  decoded; the host hands over text ([lua-differences.md](lua-differences.md#lua-55-mode)).
 
 ## The delegate on an event holds the script's handlers
 

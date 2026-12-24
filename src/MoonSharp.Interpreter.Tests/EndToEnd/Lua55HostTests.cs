@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -214,21 +215,66 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void Lua55_Utf8ReadsBytesAndText()
+		public void Lua55_Utf8ReadsText()
 		{
 			Script script = Lua55();
 
-			// What utf8.char writes is UTF-8, one byte in each char.
-			Assert.AreEqual("\u00E2\u0082\u00AC", script.DoString("return utf8.char(0x20AC)").String);
-			Assert.AreEqual(3, script.DoString("return #utf8.char(0x20AC)").Integer);
+			// What utf8.char writes is the character, as a literal and a text from C# have it.
+			Assert.AreEqual("\u20AC", script.DoString("return utf8.char(0x20AC)").String);
+			Assert.AreEqual(1, script.DoString("return #utf8.char(0x20AC)").Integer);
 
-			// Text from the host and from a literal is UTF-16: a char from 256 on is one code point, a
-			// surrogate pair is one, and a char below 256 is a byte.
-			script.Globals["text"] = "a\u20AC\U0001F600";
-			Assert.AreEqual("3 97 8364 128512", script.DoString("return utf8.len(text) .. ' ' .. table.concat({ utf8.codepoint(text, 1, -1) }, ' ')").String);
-			Assert.AreEqual("1:97 2:8364 3:128512 ", script.DoString("local r = '' for p, c in utf8.codes(text) do r = r .. p .. ':' .. c .. ' ' end return r").String);
-			Assert.AreEqual(DataType.Nil, script.DoString("return utf8.len('\u00E9')").Tuple[0].Type);
+			// A char is one code point, a surrogate pair is one.
+			script.Globals["text"] = "a\u20AC\U0001F600\u00E9";
+			Assert.AreEqual("4 97 8364 128512 233", script.DoString("return utf8.len(text) .. ' ' .. table.concat({ utf8.codepoint(text, 1, -1) }, ' ')").String);
+			Assert.AreEqual("1:97 2:8364 3:128512 5:233 ", script.DoString("local r = '' for p, c in utf8.codes(text) do r = r .. p .. ':' .. c .. ' ' end return r").String);
+			Assert.AreEqual(1, script.DoString("return utf8.len('\u00E9')").Integer);
 			Assert.AreEqual(1, script.DoString(@"return utf8.len('\u{20AC}')").Integer);
+
+			// UTF-8 bytes from a file or a socket: the host decodes them, the script gets text.
+			script.Globals["decoded"] = System.Text.Encoding.UTF8.GetString(new byte[] { 0xC3, 0xA9, 0xE2, 0x82, 0xAC });
+			Assert.AreEqual("2 233 8364", script.DoString("return utf8.len(decoded) .. ' ' .. table.concat({ utf8.codepoint(decoded, 1, -1) }, ' ')").String);
+
+			// The rest of the library on text. Lua 5.5.1 gives other results for these, since its strings are
+			// bytes; what is the same in both is in Lua55LibraryTests. The last one: UTF-8 bytes that a script
+			// holds, one in each char, are chars of their own.
+			string[] cases =
+			{
+				@"local s = utf8.char(72, 228, 8364, 0x10FFFF) return #s, utf8.codepoint(s, 1, -1)",
+				@"5 72 228 8364 1114111",
+				@"return utf8.codepoint(utf8.charpattern, 1, -1, true)",
+				@"91 94 56320 45 57343 93 91 56320 45 57343 93 42",
+				@"return utf8.char(0xe9) == ""\u{e9}"", utf8.char(0xe9) == ""é"", #utf8.char(0x1F600), utf8.char(0x1F600) == ""\u{1F600}"", pcall(utf8.char, 0x110000)",
+				@"true true 2 true false bad argument #1 to 'char' (value out of range)",
+				@"return utf8.len(""h\u{e4}l\u{20AC}""), utf8.len(utf8.char(0xD800)), utf8.len(""h\u{e4}l"", -1), utf8.len(""\u{1F600}x"", 2)",
+				@"4 nil 1 nil 2",
+				@"return utf8.codepoint(""h\u{e4}l\u{20AC}\u{1F600}"", 1, -1)",
+				@"104 228 108 8364 128512",
+				@"return pcall(utf8.codepoint, utf8.char(0xDC00))",
+				@"false invalid UTF-8 code",
+				@"return utf8.codepoint(utf8.char(0xDC00), 1, 1, true), utf8.len(utf8.char(0xD800), 1, -1, true), utf8.len(""\u{D800}\u{DC00}""), ""\u{D800}\u{DC00}"" == utf8.char(0x10000)",
+				@"56320 1 1 true",
+				@"local s = ""h\u{1F600}l\u{e4}"" return utf8.offset(s, 3), utf8.offset(s, -1), utf8.offset(s, 0, 3), utf8.offset(s, 2)",
+				@"4 5 2 2 3",
+				@"return pcall(utf8.offset, ""h\u{1F600}"", 1, 3)",
+				@"false initial position is a continuation byte",
+				@"local t = {} for p, c in utf8.codes(""h\u{e4}\u{1F600}x"") do t[#t + 1] = p .. "":"" .. c end return table.concat(t, "" "")",
+				@"1:104 2:228 3:128512 5:120",
+				@"return select(2, pcall(function() for p, c in utf8.codes(""a"" .. utf8.char(0xD800) .. ""b"") do end end)):match(""invalid UTF%-8 code$"")",
+				@"invalid UTF-8 code",
+				@"local n = 0 for p, c in utf8.codes(""a"" .. utf8.char(0xD800) .. ""b"", true) do n = n + c end return n",
+				@"55491",
+				@"local t = {} for ch in (""h\u{e4}\u{1F600}x""):gmatch(utf8.charpattern) do t[#t + 1] = #ch end return table.concat(t, "" "")",
+				@"1 1 2 1",
+				@"return utf8.len(""\xC3\xA9""), utf8.codepoint(""\xC3\xA9"", 1, -1)",
+				@"2 195 169",
+			};
+
+			for (int i = 0; i < cases.Length; i += 2)
+			{
+				DynValue v = script.DoString(cases[i]);
+				string got = string.Join(" ", (v.Type == DataType.Tuple ? v.Tuple : new[] { v }).Select(x => x.ToPrintString(script)).ToArray());
+				Assert.AreEqual(cases[i + 1], got, cases[i]);
+			}
 		}
 
 		[Test]

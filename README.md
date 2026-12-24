@@ -169,6 +169,12 @@ step that compiles the scripts, what to know before a game downloads bytecode, a
 A script written as usual can make 37 KB of garbage in a frame, and the same game 1.2 KB (IL2CPP code on Linux x64, not on a phone).
 [docs/frame-garbage.md](docs/frame-garbage.md) has the rules, by what they save.
 
+### A script over many frames
+
+`wait(2)` and `wait_until(condition)` in a function of a script, several such functions side by side, and the ones of an
+object that end with it: a scheduler of 150 lines of Lua in the sample "Scripts over many frames", one call from C# in a
+frame, no garbage. [docs/frames.md](docs/frames.md) has how to use it.
+
 ### Managed code stripping
 
 The packages keep what they need at every Managed Stripping Level. Types that you do not name in code may need `[Preserve]`

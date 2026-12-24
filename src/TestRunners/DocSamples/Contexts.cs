@@ -20,6 +20,25 @@ namespace DocSamples
 
 	static class Contexts
 	{
+		// The file of a sample of the Unity package.
+		static string Sample(string path)
+		{
+			string root = System.AppContext.BaseDirectory;
+			while (!System.IO.File.Exists(System.IO.Path.Combine(root, "AGENTS.md")))
+				root = System.IO.Path.GetDirectoryName(root);
+			return System.IO.File.ReadAllText(System.IO.Path.Combine(root, "src/Unity/Samples", path));
+		}
+
+		// What the samples of frames.md use of Unity, and routines.lua as Sample.Text.
+		static readonly string FramesUnity = "namespace UnityEngine { public class Object { public string name = \"game\"; public static void DontDestroyOnLoad(Object o) { } }"
+			+ " public class GameObject : Object { } public class MonoBehaviour : Object { public GameObject gameObject; }"
+			+ " public class TextAsset : Object { public string text; public TextAsset(string t) { text = t; } }"
+			+ " public static class Time { public static float deltaTime = 0.5f; }"
+			+ " public static class Debug { public static void LogError(object m, object o) { System.Console.WriteLine(m); } } }"
+			+ " static class Sample { public static string Text = " + Microsoft.CodeAnalysis.CSharp.SyntaxFactory.Literal(Sample("Routines/routines.lua")).ToString() + "; }";
+
+		const string FramesSend = " static void Send(object o, string m) { o.GetType().GetMethod(m, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(o, null); }";
+
 		public static readonly Dictionary<string, Context> All = new Dictionary<string, Context>
 		{
 			["README.md csharp 2"] = new Context { Output = "Ann\t6\n1\n" },
@@ -95,6 +114,33 @@ namespace DocSamples
 				Output = "stopped",
 			},
 			["features.md csharp 1"] = new Context { After = "Console.WriteLine(MoonSharpFactorial());", Output = "120" },
+			// The scheduler of the Unity sample, then twelve frames of a quarter of a second.
+			["frames.md lua 1"] = new Context
+			{
+				Before = Sample("Routines/routines.lua") + " local door = { Locked = true } ",
+				After = " print(door.Locked, door.Light) for i = 1, 8 do routines.update(0.25) end door.Open = true print(door.Light)"
+					+ " routines.update(0.25) print(door.Light, door.Sound) routines.update(0.25) print(door.Sound, routines.count())",
+				Unchecked = true, Output = "false\tnil\nnil\ngreen\tnil\nclick\t0",
+			},
+			// Unity calls Start, Update and OnDestroy; here the sample does, with half a second in a frame.
+			["frames.md csharp 1"] = new Context
+			{
+				Types = FramesUnity,
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				After = "var r = new Routines { scheduler = new TextAsset(Sample.Text), game = new TextAsset(\"routines.start(function() print('a') wait(1) print('b') end)\") };"
+					+ " Send(r, \"Start\"); Send(r, \"Update\"); Send(r, \"Update\");" + FramesSend,
+				Output = "a\nb",
+			},
+			["frames.md csharp 2"] = new Context
+			{
+				With = "frames.md csharp 1",
+				Types = FramesUnity + " [MoonSharpUserData] public class Lamp { public bool On { get; set; } }",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine; UserData.RegisterType<Lamp>();",
+				After = "var r = new Routines { scheduler = new TextAsset(Sample.Text), game = new TextAsset(\"function blink(lamp) while true do lamp.On = not lamp.On print(lamp.On) wait(1) end end\") };"
+					+ " Send(r, \"Start\"); var lamp = new LampObject { routines = r }; Send(lamp, \"Start\"); Send(r, \"Update\"); Send(r, \"Update\");"
+					+ " Send(lamp, \"OnDestroy\"); Send(r, \"Update\"); Send(r, \"Update\");" + FramesSend,
+				Output = "true\nfalse",
+			},
 			["frame-garbage.md lua 1"] = new Context
 			{
 				Before = "local at = setmetatable({ Length = 1 }, { __sub = function(a, b) return a end }) local near, player = 0, { Position = at }"

@@ -382,6 +382,18 @@ namespace MoonSharp.UnitySamplesCheck
 				return table.concat(log, ' ')");
 			Check("frames: the scheduler", "a0 b0 e c1 d0 |5 e d1 error: boom |3 stopped |1 a1 |1 |1 |1 |1 a2 |1 a3 |0 |0 error: no |0 |0", log.String);
 
+			// A C# function that returns a task cannot be waited for here: the function that calls it fails, in its
+			// line, and the others go on.
+			script.Globals["load"] = DynValue.NewCallback((context, args) => context.Await(new System.Threading.Tasks.TaskCompletionSource<int>().Task));
+			DynValue task = script.DoString(@"
+				local log = {}
+				routines.on_error = function(m) log[#log + 1] = tostring(m):gsub('^.-: ', '') end
+				routines.start(function() wait(1) log[#log + 1] = 'other' end)
+				routines.start(function() wait(0.5) load() log[#log + 1] = 'never' end)
+				routines.update(0.5) routines.update(0.5)
+				return table.concat(log, ', ') .. ', ' .. routines.count()");
+			Check("frames: a task in a routine", "attempt to wait for a task in a coroutine that was resumed in a call that cannot wait (use CallAsync for that call), other, 0", task.String);
+
 			// A function that has ended leaves its coroutine to the next one.
 			DynValue made = script.DoString(@"
 				local create, n = coroutine.create, 0

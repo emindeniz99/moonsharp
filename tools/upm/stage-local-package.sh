@@ -76,7 +76,7 @@ In IL2CPP players, bind your types with generated code: put \`[MoonSharpUserData
 \`UserData.RegisterType<T>()\` alone, up to six.
 
 Five samples, in Window > Package Manager > MoonSharp > Samples: a first script, game rules in Lua, scripts from players, new
-scripts for an app that is in the store, a script that waits for C#.
+scripts for an app that is in the store, a script that waits for C#, functions of a script that run over many frames.
 README
 
   generate_unity_metas_recursive "$CORE_OUT_DIR" "org.moonsharp.moonsharp"

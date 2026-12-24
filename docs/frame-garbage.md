@@ -132,6 +132,10 @@ end
 
 `coroutine.create` takes 3.4 KB. For a delay, a list of times and functions is enough.
 
+[frames.md](frames.md) has this scheduler grown up, as a file of a sample: it also waits for a condition, stops the
+coroutines of an object that is destroyed, and uses the coroutine of a function that has ended for the next one, so
+that a start takes nothing either.
+
 ### 4. Values instead of tables
 
 `{ x = 1, y = 2 }` takes 464 bytes, one with four fields the same, one with five 719. An event that passes `who, amount` as arguments

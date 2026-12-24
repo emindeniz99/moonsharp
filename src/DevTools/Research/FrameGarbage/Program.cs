@@ -7,7 +7,7 @@ using MoonSharp.Interpreter;
 
 [assembly: MoonSharpUserDataTypes(typeof(TickFunction), typeof(HitFunction), typeof(MoveFunction))]
 
-// framegarbage <folder of the scripts> <normal|careful> bytes|types|times|idioms <parts> [frames] [ballast.lua]
+// framegarbage <folder of the scripts> <normal|careful|routines> bytes|types|times|idioms <parts> [frames] [ballast.lua]
 // bytes: what each part and all of them allocate in a frame. types: the same by type, .NET only.
 // idioms: what one line of a script allocates, from idioms.lua.
 // times: the longest frame, with the collector on.

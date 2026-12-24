@@ -105,7 +105,6 @@ checks; nobody has tried either in 6.7. OpenUPM can follow later: a
 | The README's step 1 without git, .NET and Node: a download from the release (text below) | 15 min | The release |
 | `upm-release.yml` with NuGet's trusted publishing | 1 hour | The first version on NuGet |
 | One dry run on GitHub, before the day | 20 min | The merge to `master`; it is a release workflow, so the owner starts it |
-| The source generator in the NuGet package (today only in Unity's) | 1 day | Nothing; can come after 0.1.0 |
 | Unity CI (`unity.yml`), which opens the package in three editors | 1 hour | The Unity secrets ([ROADMAP.md](ROADMAP.md#needs-the-owner)) |
 
 ## Texts that change on the day

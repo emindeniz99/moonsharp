@@ -279,6 +279,13 @@ member that generated code calls):
 dotnet run -c Release --project src/TestRunners/GeneratorCheck
 ```
 
+**NuGet package with the source generator** (changes to the packing in `MoonSharp.Interpreter.csproj`, `nuget.targets` or the
+generator's project), with every .NET SDK on the machine; needs clang:
+
+```sh
+tools/sourcegen/check-nuget.sh
+```
+
 **Standing controls** (when you rewrite a test, move a check or add a fast path around one): plants known faults in a
 scratch copy and fails when their tests do not notice; about a minute.
 

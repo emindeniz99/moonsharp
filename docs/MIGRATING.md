@@ -4153,3 +4153,14 @@ A table constructor makes room for the fields it names. **Before,** it made room
 memory of eight fields.
 
 **Affected:** `Script.MeasureMemory` and the memory limit count less for these tables, and more once for one that then gets a fifth field.
+
+## The NuGet package brings the source generator
+
+A .NET project that references the package gets generated bindings for its types with `[MoonSharpUserData]`, as Unity projects do. They are
+used once the project calls `MoonSharp.Generated.GeneratedUserData.RegisterAll()`
+([source-generator.md](source-generator.md#in-the-nuget-package)).
+
+**Before,** the package had the library alone, and the generator needed the source.
+
+**Affected:** a project with such types compiles more code, and gets warning MSUD001 for a member that only reflection can call. With warnings
+as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageReference` leaves the generator out.

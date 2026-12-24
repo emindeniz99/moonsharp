@@ -523,5 +523,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_FloatsAsTextInTheStringFunctions()
+		{
+			Check(new string[]
+			{
+				@"return string.len(2.0), string.upper(1e100), string.lower(2.0), string.reverse(2.5), string.rep(2.0, 2), (""x""):rep(3, 1.0), string.format(2.0), table.concat({1.0, 2}, 1.0), string.format(""%q"", 2.0)",
+				@"3 1E+100 2.0 5.2 2.02.0 x1.0x1.0x 2.0 1.01.02 0x1p+1",
+				@"return (""abc""):gsub(""b"", 2.0), (""a1.0""):find(1.0, 1, true), string.match(10.0, ""%.%d""), string.gsub(2.0, ""%."", ""-""), string.len(2), string.upper(10), select(""#"", string.byte(2.0, 1, -1))",
+				@"a2.0c 2 .0 2-0 1 10 3",
+				@"local s = """" for d in string.gmatch(1.5, ""."") do s = s .. ""["" .. d .. ""]"" end return s",
+				@"[1][.][5]",
+			});
+		}
+
 	}
 }

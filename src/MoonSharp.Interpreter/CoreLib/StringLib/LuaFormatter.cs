@@ -55,7 +55,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		internal static DynValue Format(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string fmt = CheckString(args, 0);
+			string fmt = LuaPatterns.CheckString(executionContext, args, 0, "format");
 
 			StringBuilder sb = t_Builder;
 			if (sb == null)
@@ -134,12 +134,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				default:
 					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), "format", "value has no literal form");
 			}
-		}
-
-		static string CheckString(CallbackArguments args, int arg)
-		{
-			LuaValue v = args.GetLuaValue(arg);
-			return v.Type == DataType.String ? (string)v.Object : args.AsType(arg, "format", DataType.String).String;
 		}
 
 		static bool IsDigit(char c)
@@ -273,7 +267,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 							break;
 						}
 
-						AppendQuoted(sb, CheckString(args, arg));
+						AppendQuoted(sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
 						break;
 					case 's':
 						AppendStringArg(sb, ToLuaString(executionContext, args, arg), spec);

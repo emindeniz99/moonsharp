@@ -358,7 +358,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue vend = args.AsType(3, "concat", DataType.Number, true);
 
 			Table list = vlist.Table;
-			string sep = vsep.IsNil() ? "" : vsep.String;
+			string sep = vsep.IsNil() ? "" : StringLib.LuaPatterns.CheckString(executionContext, args, 1, "concat");
 			int start = vstart.IsNilOrNan() ? 1 : (int)vstart.Number;
 			int end; 
 

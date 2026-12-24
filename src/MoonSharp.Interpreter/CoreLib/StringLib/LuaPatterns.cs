@@ -116,8 +116,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		internal static DynValue Find(ScriptExecutionContext executionContext, CallbackArguments args, bool find)
 		{
 			string name = find ? "find" : "match";
-			string s = CheckString(args, 0, name);
-			string p = CheckString(args, 1, name);
+			string s = CheckString(executionContext, args, 0, name);
+			string p = CheckString(executionContext, args, 1, name);
 			int ls = s.Length;
 
 			int init = OptInt(executionContext, args, 2, name, 1);
@@ -213,8 +213,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		internal static DynValue GMatch(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string s = CheckString(args, 0, "gmatch");
-			string p = CheckString(args, 1, "gmatch");
+			string s = CheckString(executionContext, args, 0, "gmatch");
+			string p = CheckString(executionContext, args, 1, "gmatch");
 			int start = 0;
 
 			// Lua 5.4 added the position to start at.
@@ -245,8 +245,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		internal static DynValue GSub(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string src = CheckString(args, 0, "gsub");
-			string p = CheckString(args, 1, "gsub");
+			string src = CheckString(executionContext, args, 0, "gsub");
+			string p = CheckString(executionContext, args, 1, "gsub");
 			DataType replType = args.TypeAt(2);
 			int maxN = OptInt(executionContext, args, 3, "gsub", src.Length + 1);
 
@@ -259,7 +259,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			{
 				case DataType.Number:
 				case DataType.String:
-					replString = CheckString(args, 2, "gsub");
+					replString = CheckString(executionContext, args, 2, "gsub");
 					break;
 				case DataType.Table:
 				case DataType.Function:
@@ -342,9 +342,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		}
 
 		// Strings and numbers are read without creating a DynValue; anything else converts or fails as before.
-		static string CheckString(CallbackArguments args, int arg, string name)
+		internal static string CheckString(ScriptExecutionContext executionContext, CallbackArguments args, int arg, string name)
 		{
 			LuaValue v = args.GetLuaValue(arg);
+
+			// "2.0", which is "2" in Lua 5.2
+			if (v.Type == DataType.Number && executionContext != null && executionContext.Lua55)
+				return NumberFormatting.ToLua55String(v.Number);
+
 			return v.Type == DataType.String ? (string)v.Object : args.AsType(arg, name, DataType.String).String;
 		}
 

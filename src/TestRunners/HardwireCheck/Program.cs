@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using MoonSharp.Hardwire;
@@ -41,8 +42,15 @@ namespace MoonSharp.HardwireCheck
 #if GENERATE
 		sealed class Logger : ICodeGenerationLogger
 		{
+			public readonly List<string> Copies = new List<string>();
 			public void LogError(string message) { Console.WriteLine(message); }
-			public void LogWarning(string message) { Console.WriteLine(message); }
+			public void LogWarning(string message)
+			{
+				Console.WriteLine(message);
+
+				if (message.Contains("work on a copy"))
+					Copies.Add(message);
+			}
 			public void LogMinor(string message) { }
 		}
 
@@ -52,10 +60,17 @@ namespace MoonSharp.HardwireCheck
 				UserData.RegisterType(t, InteropAccessMode.Reflection);
 
 			HardwireGeneratorRegistry.RegisterPredefined();
-			var generator = new HardwireGenerator("MoonSharp.HardwireCheck", "Hardwired", new Logger(), HardwireCodeGenerationLanguage.CSharp);
+			var logger = new Logger();
+			var generator = new HardwireGenerator("MoonSharp.HardwireCheck", "Hardwired", logger, HardwireCodeGenerationLanguage.CSharp);
 			generator.BuildCodeModel(UserData.GetDescriptionOfRegisteredTypes());
 			File.WriteAllText("obj/Hardwired.cs", generator.GenerateSourceCode());
-			return 0;
+
+			// Money alone has methods that change it.
+			if (logger.Copies.Count == 1 && logger.Copies[0].Contains(typeof(Money).FullName))
+				return 0;
+
+			Console.WriteLine(logger.Copies.Count + " warnings about copies, not one for Money");
+			return 1;
 		}
 #else
 		static int Main()

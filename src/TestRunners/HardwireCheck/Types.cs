@@ -54,6 +54,9 @@ namespace MoonSharp.HardwireCheck
 	{
 		public int Cents;
 		public Money(int cents) { Cents = cents; }
+		public void Add(int cents) { Cents += cents; } // two that change it, and one that does not
+		public void Clear() { Cents = 0; }
+		public readonly int Twice() { return Cents * 2; }
 		public static implicit operator int(Money m) { return m.Cents; }
 		public static explicit operator string(Money m) { return m.Cents + "c"; }
 		public static Money operator +(Money a, Money b) { return new Money(a.Cents + b.Cents); }

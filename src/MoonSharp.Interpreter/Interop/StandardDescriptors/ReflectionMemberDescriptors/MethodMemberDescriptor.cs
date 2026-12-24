@@ -419,6 +419,10 @@ namespace MoonSharp.Interpreter.Interop
 			t.Set("static", DynValue.NewBoolean(this.IsStatic));
 			t.Set("extension", DynValue.NewBoolean(this.ExtensionMethodType != null));
 
+			// Generated code calls it on a copy: the generator warns once for each struct.
+			if (!this.IsConstructor && !this.IsStatic && this.ExtensionMethodType == null && first == this.MethodInfo.DeclaringType && CanChangeStruct(this.MethodInfo))
+				t.Set("changes", DynValue.NewBoolean(true));
+
 			var pars = DynValue.NewPrimeTable();
 
 			t.Set("params", pars);
@@ -463,7 +467,18 @@ namespace MoonSharp.Interpreter.Interop
 
 		private static bool IsInParameter(ParameterInfo p)
 		{
-			return p.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute");
+			return IsReadOnly(p.GetCustomAttributesData());
+		}
+
+		private static bool CanChangeStruct(MethodBase method)
+		{
+			return Framework.Do.IsValueType(method.DeclaringType) && !method.Name.StartsWith("get_", StringComparison.Ordinal)
+				&& !IsReadOnly(method.GetCustomAttributesData()) && !IsReadOnly(method.DeclaringType.GetCustomAttributesData());
+		}
+
+		private static bool IsReadOnly(IList<CustomAttributeData> attributes)
+		{
+			return attributes.Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute");
 		}
 
 		private static bool IsByRefLike(Type type)

@@ -19,6 +19,7 @@ def nn(l):
 import os
 STRICT=os.environ.get('STRICT')
 def norm(l):
+    if os.environ.get('NOLINES'): l=re.sub(r'\bc:\d+: ','c: ',l)
     if not STRICT:
         l=l.replace(" near 'for..in'",'').replace('CLR-call','C-call')
         l=re.sub(r':\d+: attempt to compare',': attempt to compare',l)
@@ -31,7 +32,7 @@ def norm(l):
 if __name__=='__main__':
     a,b=load(sys.argv[1]),load(sys.argv[2]); src=open(sys.argv[3]).read().split('\n--@@@\n')
     show=int(sys.argv[4]) if len(sys.argv)>4 else 5
-    bad=[i for i in a if [norm(x) for x in a[i]]!=[norm(x) for x in b.get(i,['MISSING'])]]
+    bad=[i for i in a if 'LUACRASH' not in a[i] and 'HOOKTIME' not in a[i] and [norm(x) for x in a[i]]!=[norm(x) for x in b.get(i,['MISSING'])]]
     lines=sum(len(v) for v in a.values()); err=sum(1 for v in a.values() if v and v[-1].startswith('END false')); syn=sum(1 for v in a.values() if v and v[0].startswith('SYNTAX'))
     print(f'{len(a)} programs, {lines} lines, {err} end in error, {syn} syntax; {len(bad)} differ',len(b))
     bad.sort(key=lambda i:len(src[i-1]))

@@ -707,8 +707,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private bool RegisterConcat(ref LuaValue l, ref LuaValue r, ref LuaValue result)
 		{
-			string ls = m_Lua55 && l.Type == DataType.Number ? NumberFormatting.ToLua55String(l.Number) : l.CastToString();
-			string rs = m_Lua55 && r.Type == DataType.Number ? NumberFormatting.ToLua55String(r.Number) : r.CastToString();
+			string ls = RegisterText(ref l);
+			string rs = RegisterText(ref r);
 
 			if (ls == null || rs == null)
 				return false;
@@ -1983,6 +1983,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						goto finish;
 					case ROp.Concat:
+						if (ins.N != 0)
+						{
+							SavePc(pc);
+
+							if (RegisterJoin(p, pc, bp))
+							{
+								// The instructions that it did count as before.
+								debug.Countdown -= ins.N;
+								pc += ins.N;
+								continue;
+							}
+						}
+
 						{
 							l = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 							r = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);

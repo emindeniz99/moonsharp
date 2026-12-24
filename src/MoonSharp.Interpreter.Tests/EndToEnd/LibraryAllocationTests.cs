@@ -73,6 +73,25 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Budget("find_same_text", "local s, a, b = 'some text = 1', '%s', '+='\nreturn function(n) for i = 1, n do local x = s:find('[%a]+ t') end end", NoAllocation);
 		}
 
+		[Test]
+		public void Text_AChainOfConcatenationsMakesOneString()
+		{
+			// 5 strings of 20 characters: 224 bytes. The three in between were 392 more.
+			Budget("join", "local a, b = ('a'):rep(20), ('b'):rep(20)\nreturn function(n) for i = 1, n do local x = a .. b .. a .. b .. a end end", 224);
+			AssertLog("a1b2c3d4e5|x <T,y z>|<a,T>b", @"
+				local join = { __concat = function(a, b) return '<' .. (a == T and 'T' or a) .. ',' .. (b == T and 'T' or b) .. '>' end }
+				T = setmetatable({}, join)
+				local a, b, y = 'a', 'b', 'y'
+				log(a .. '1' .. b .. '2c' .. 3 .. 'd4' .. 'e5')
+				log('x ' .. T .. y .. ' z')
+				log((a .. T) .. b)");
+			AssertLog("local 'none' nil value|local 'none' nil value", @"
+				local a, b = 'a', 'b'
+				local function fails(f) local ok, e = pcall(f) log(e:match('local .none.'), e:match('nil value')) end
+				fails(function() local none return a .. none .. b .. a end)
+				fails(function() local none return a .. b .. a .. none end)");
+		}
+
 		// find, match and gmatch from register code write their results where the call wants them.
 		[Test]
 		public void Text_EveryNumberOfResultsIsTheSameAsStackCode()
@@ -132,6 +151,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			script.MemoryLimit = before + 1000000;
 			var error = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local p = ('[ab]'):rep(20000) return ('ab'):find(p)"));
 			StringAssert.Contains("not enough memory", error.Message);
+		}
+
+		[Test]
+		public void Text_AJoinCountsAsManyInstructionsAsItsParts()
+		{
+			long seen = 0;
+			Script script = new Script(CoreModules.Preset_Complete);
+			script.Options.InterruptHandler = n => { seen = n; return false; };
+			script.DoString("local a, x = 'a' for i = 1, 100000 do x = a .. a .. a .. a .. a end");
+			Assert.Greater(seen, 400000);
 		}
 
 		[Test]

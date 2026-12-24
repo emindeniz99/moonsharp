@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Unm,        // R(A) = -R(B)
 		Not,        // R(A) = not R(B)
 		Len,        // R(A) = #R(B)
-		Concat,     // R(A) = RK(B) .. RK(C)
+		Concat,     // R(A) = RK(B) .. RK(C); the next N are Concats too, each with the result of the one before as its R(C)
 		ToStr,      // R(A) = `{R(B)}`, a string or a number as it is
 		JoinStr,    // R(A) = the string of the C values from R(B) on
 

@@ -142,6 +142,60 @@ namespace MoonSharp.Interpreter.Execution.VM
 			RegisterStringWork(s.Length);
 		}
 
+		// The most values that one join takes: N of its first instruction and two.
+		internal const int MaxJoin = 8;
+
+		string[] m_JoinedTexts;
+
+		private string RegisterText(ref LuaValue v)
+		{
+			return m_Lua55 && v.Type == DataType.Number ? NumberFormatting.ToLua55String(v.Number) : v.CastToString();
+		}
+
+		/// <summary>
+		/// a .. b .. c: the Concat before <paramref name="pc"/> and the N after it, which only put their left operand before
+		/// the result of the one before, as one string. False with nothing changed when a value is no string or number, and
+		/// when the string would be one of the values or too long.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private bool RegisterJoin(RegisterProto p, int pc, int bp)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			string[] texts = m_JoinedTexts ?? (m_JoinedTexts = new string[MaxJoin]);
+			ref RInstr last = ref p.Code[pc - 1];
+			int more = last.N;
+			long length = 0;
+			bool joins = true;
+
+			for (int k = more + 1; k >= 0 && joins; k--)
+			{
+				int from = k > more ? last.C : p.Code[pc - 1 + more - k].B;
+				string text = RegisterText(ref (from >= 0 ? ref items[bp + from] : ref p.K[~from]));
+				joins = text != null;
+
+				if (joins)
+				{
+					texts[k] = text;
+					length += text.Length;
+				}
+			}
+
+			for (int k = more + 1; k >= 0 && joins; k--)
+				joins = texts[k].Length != length;
+
+			if (joins && length <= StringModule.MaxStringLength)
+			{
+				m_Script.Charge(MemoryMeter.StringBytes((int)length));
+				RegisterStringWork((int)length);
+				items[bp + p.Code[pc - 1 + more].A].SetObject(DataType.String, LongText.Concat(texts, length));
+			}
+			else
+				joins = false;
+
+			System.Array.Clear(texts, 0, more + 2);
+			return joins;
+		}
+
 		// A step of a generic for over an iterator of gmatch, as RegisterForEach.
 		private int RegisterMatchStep(int state, int first, int variables)
 		{

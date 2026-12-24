@@ -7,7 +7,7 @@ measure on IL2CPP" ("Checked without Unity"):
 |---|---|
 | `unity-compile.sh` | Compiles the Unity test bed (`src/Unity/UnityTestBed`) as Unity does: Unity's own Roslyn (`DotNetSdkRoslyn/csc.dll`), C# 9, `netstandard` 2.1 with Unity's shims, Unity's engine assemblies, editor or player defines, the source generator as an analyzer. Output: `MoonSharp.Interpreter.dll`, `MoonSharp.Interpreter.Tests.dll`, `Assembly-CSharp.dll` (and `Assembly-CSharp-Editor.dll` in editor mode) |
 | `unity-link.sh` | Strips the package with Unity's own linker (`il2cpp/build/deploy/UnityLinker`) at one stripping level and says whether the members that only reflection reaches are left |
-| `unity-il2cpp.sh`, `il2cpp/` | Builds a console program from the package with Unity's own linker, il2cpp and libil2cpp, and runs it: the test suite, or a `main.cs` of yours. `il2cpp/EngineStub.cs` stands in for the four engine types the package uses |
+| `unity-il2cpp.sh`, `il2cpp/` | Builds a console program from the package with Unity's own linker, il2cpp and libil2cpp, and runs it: the test suite, or a `main.cs` of yours. `il2cpp/EngineStub.cs` stands in for the engine types the package uses |
 | `il2cpp/build.py`, `il2cpp/Baselib.cpp` | With `ARCH=x64` or `ARCH=arm64`, `unity-il2cpp.sh` compiles il2cpp's C++ with these instead of Unity's build driver |
 | `stack.sh`, `il2cpp/Stack.cs` | The native stack that nested calls into C# take, on a program that `unity-il2cpp.sh DATA OUT il2cpp/Stack.cs gsub 90` built (`OUT/build/app`) |
 | `mono/` | `bench.exe`: the `workloads-tsv` runner of `src/DevTools/Benchmarks` (the same three files the test bed compiles) as a net48 executable, to run on Unity's Mono |

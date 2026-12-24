@@ -103,6 +103,8 @@ positions of errors.
 - A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. A chunk takes more
   memory for its code, and a chunk from bytecode still runs on the old engine. `ScriptOptions.RegisterVm = false` turns it off
   ([docs/register-code.md](docs/register-code.md)).
+- In a Lua 5.5 script a float and an integer together are nearly as fast as two of one kind: `hp > 0` with a float in `hp` took nine
+  times the instructions. So are loops with a step other than 1.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)

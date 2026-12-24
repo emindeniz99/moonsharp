@@ -2,6 +2,7 @@
 #pragma warning disable 1591
 
 using System;
+using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop;
 
 namespace MoonSharp.Interpreter.CoreLib
@@ -19,7 +20,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 		private const string RANDOM_KEY = "F61E3AA7247D4D1EB7A45430B0C8C9BB_MATH_RANDOM";
 
-		private static Xoshiro256 GetRandom(Script s)
+		internal static Xoshiro256 GetRandom(Script s)
 		{
 			// Table.Get would create a DynValue per call.
 			UserData ud = (UserData)s.Registry.RawGetValue(RANDOM_KEY).Object;
@@ -39,24 +40,32 @@ namespace MoonSharp.Interpreter.CoreLib
 
 
 
+		// A string in a Lua 5.5 script is read as that version reads a numeral: "0xffffffffffffffff" is -1.
+		private static double Argument(ScriptExecutionContext executionContext, CallbackArguments args, int index, string funcName)
+		{
+			if (executionContext.Lua55 && args.TypeAt(index) == DataType.String)
+			{
+				Execution.VM.LuaValue v = Lua55.Library55.Number(args, index, funcName);
+				return v.Type == Execution.VM.LuaValue.IntegerType ? v.Integer : v.Number;
+			}
+
+			return args.AsType(index, funcName, DataType.Number, false).Number;
+		}
+
 		private static DynValue exec1(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, Func<double, double> func)
 		{
-			DynValue arg = args.AsType(0, funcName, DataType.Number, false);
-			return executionContext.Result(func(arg.Number));
+			return executionContext.Result(func(Argument(executionContext, args, 0, funcName)));
 		}
 
 		private static DynValue exec2(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, Func<double, double, double> func)
 		{
-			DynValue arg = args.AsType(0, funcName, DataType.Number, false);
-			DynValue arg2 = args.AsType(1, funcName, DataType.Number, false);
-			return executionContext.Result(func(arg.Number, arg2.Number));
+			double x = Argument(executionContext, args, 0, funcName);
+			return executionContext.Result(func(x, Argument(executionContext, args, 1, funcName)));
 		}
 		private static DynValue exec2n(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, double defVal, Func<double, double, double> func)
 		{
-			DynValue arg = args.AsType(0, funcName, DataType.Number, false);
-			DynValue arg2 = args.AsType(1, funcName, DataType.Number, true);
-
-			return executionContext.Result(func(arg.Number, arg2.IsNil() ? defVal : arg2.Number));
+			double x = Argument(executionContext, args, 0, funcName);
+			return executionContext.Result(func(x, args.Count < 2 || args.TypeAt(1) == DataType.Nil ? defVal : Argument(executionContext, args, 1, funcName)));
 		}
 		private static DynValue execaccum(ScriptExecutionContext executionContext, CallbackArguments args, string funcName, Func<double, double, double> func)
 		{
@@ -158,15 +167,16 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue frexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			// http://stackoverflow.com/questions/389993/extracting-mantissa-and-exponent-from-double-in-c-sharp
+			return Frexp(executionContext, args.AsType(0, "frexp", DataType.Number, false).Number);
+		}
 
-			DynValue arg = args.AsType(0, "frexp", DataType.Number, false);
-			
-			double d = arg.Number;
+		internal static DynValue Frexp(ScriptExecutionContext executionContext, double d)
+		{
+			// http://stackoverflow.com/questions/389993/extracting-mantissa-and-exponent-from-double-in-c-sharp
 
 			// C's frexp: zero (with its sign), infinities and nan come back as they are, with exponent 0.
 			if (d == 0 || double.IsInfinity(d) || double.IsNaN(d))
-				return executionContext.Results(d, 0);
+				return executionContext.Results(LuaValue.FromNumber(d), LibraryResults.Integer(executionContext, 0));
 
 			// Translate the double into sign, exponent and mantissa.
 			long bits = BitConverter.DoubleToInt64Bits(d);
@@ -195,7 +205,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (mantissa == 0) 
 			{
-				return DynValue.NewTuple(DynValue.NewNumber(0), DynValue.NewNumber(0));
+				return DynValue.NewTuple(DynValue.NewNumber(0.0), DynValue.NewNumber(0.0));
 			}
 
 			/* Normalize */
@@ -206,21 +216,23 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 
 			double m = (double)mantissa;
-			double e = (double)exponent;
 			while( m >= 1 )
 			{
 				m /= 2.0;
-				e += 1.0;
+				exponent++;
 			}
 
 			if( negative ) m = -m;
 
-			return executionContext.Results(m, e);
+			return executionContext.Results(LuaValue.FromNumber(m), LibraryResults.Integer(executionContext, exponent));
 		}
 
 		[MoonSharpModuleMethod]
 		public static DynValue ldexp(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (executionContext.Lua55)
+				return executionContext.Result(ScaleByPowerOfTwo(Argument(executionContext, args, 0, "ldexp"), unchecked((int)Lua55.Library55.Integer(args, 1, "ldexp"))));
+
 			return exec2(executionContext, args, "ldexp", ScaleByPowerOfTwo);
 		}
 

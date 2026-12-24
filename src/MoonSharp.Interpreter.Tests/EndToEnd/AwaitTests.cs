@@ -340,6 +340,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(3, host.Script.DoString("return 1 + 2").Number);
 		}
 
+		// The indexer of Globals gives an object, and a token beside it was an argument of the Lua function.
+		[Test]
+		public void Await_ATokenIsNeverAnArgumentOfTheScript()
+		{
+			Script script = new Host().Script;
+			script.DoString("function count(...) return select('#', ...) end co = coroutine.create(count)");
+			var cancel = new CancellationTokenSource();
+
+			Assert.AreEqual(0, script.CallAsync(script.Globals["count"], cancel.Token).Result.Number);
+			Assert.AreEqual(2, script.CallAsync(script.Globals["count"], cancel.Token, 1, "a").Result.Number);
+			Assert.AreEqual(2, script.CallAsync(script.Globals.Get("count"), cancel.Token, 1, "a").Result.Number);
+			Assert.AreEqual(2, script.Globals.Get("count").Function.CallAsync(cancel.Token, 1, "a").Result.Number);
+			Assert.AreEqual(2, script.Globals.Get("co").Coroutine.ResumeAsync(cancel.Token, 1, "a").Result.Number);
+
+			cancel.Cancel();
+			Assert.IsTrue(script.CallAsync(script.Globals["count"], cancel.Token).IsCanceled);
+		}
+
 		[Test]
 		public void Await_ATokenThatIsCancelledStartsNothing()
 		{
@@ -407,17 +425,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			string[] calls = { "pcall(f)", "pcall(function() f() end)", "pcall(function() return f() end)", "pcall(pcall, f)", "xpcall(f, function(m) return m end)",
 				"coroutine.resume(coroutine.create(f))", "pcall(coroutine.wrap(f))", "pcall(tostring, setmetatable({}, { __tostring = f }))",
-				"pcall(function() return setmetatable({}, { __index = f }).x end)", "pcall(ipairs, setmetatable({}, { __ipairs = f }))" };
+				"pcall(function() return setmetatable({}, { __index = f }).x end)", "pcall(ipairs, setmetatable({}, { __ipairs = f }))" }; // the last one: Lua 5.5 has no __ipairs
 
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 			foreach (bool luaPositions in new[] { false, true })
 			{
-				foreach (string call in calls)
+				foreach (string call in version == LuaVersion.Lua52 ? calls : calls.Take(calls.Length - 1))
 				{
 					string[] results = new string[2];
 
 					for (int wait = 0; wait < 2; wait++)
 					{
-						Script s = new Script(CoreModules.Preset_Complete);
+						Script s = new Script(CoreModules.Preset_Complete, version);
 						s.Options.UseLuaErrorLocations = luaPositions;
 						TaskCompletionSource<DynValue> work = new TaskCompletionSource<DynValue>();
 						s.Globals["f"] = DynValue.NewCallback((c, a) =>

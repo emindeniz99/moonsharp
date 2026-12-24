@@ -5,6 +5,7 @@ when C# answers at once.
 
 ```sh
 dotnet run -c Release --project src/DevTools/Research/AwaitHarness -- src/DevTools/Research/AwaitHarness/corpus.lua
+dotnet run -c Release --project src/DevTools/Research/AwaitHarness -- src/DevTools/Research/AwaitHarness/close.lua
 dotnet run -c Release --project src/DevTools/Research/AwaitHarness -- src/DevTools/Research/AwaitHarness/boundary.lua boundary
 dotnet run -c Release --project src/DevTools/Research/AwaitHarness -p:Targeted=true
 ```
@@ -18,9 +19,15 @@ Then an exception is planted in the first, second, ... fortieth C# call, in each
 stacks of the script are not empty afterwards, when `GetResult` is called before completion or twice, or
 `OnCompleted` twice.
 
-Known differences, 60 of 1,974 runs: `pcall(clrFunction)` of a failing task has a position in its message that the
-synchronous exception lacks (programs 12, 15, 19, 40); an `xpcall` message handler cannot wait (program 18); program
-40 also prints the class name, which differs between the two sample classes.
+Known differences, 27 of 1,974 runs: an `xpcall` message handler cannot wait (program 18, 13 runs); program 40 prints
+the class name, which differs between the two sample classes (14 runs).
+
+**`close.lua`** (10 programs, 302 runs, no difference) is the same check for Lua 5.5's variables to be closed: a scope
+that ends after a wait, a return, a `break` and a `goto` past one, an error of the task with variables waiting, a
+`__close` that raises, `coroutine.close` and a closing value of a generic `for` around `coroutine.wrap`.
+
+Every command runs the scripts as Lua 5.5; with `LUA=5.2` in the environment as Lua 5.2. The corpus gives the same 27
+in both, and the targeted cases the same lines but for the measured sizes.
 
 **`boundary.lua`** prints, without a verdict, what a wait gives where C# is between the script and the callback
 (`table.sort`, `string.gsub`, `script.Call` inside a callback).

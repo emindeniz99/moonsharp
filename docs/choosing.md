@@ -1,6 +1,6 @@
 # MoonSharp or xLua-NG
 
-- **MoonSharp** (this repository) is a Lua 5.2 interpreter written in C#. It has no native code.
+- **MoonSharp** (this repository) is a Lua interpreter written in C#: Lua 5.5, or 5.2 by choice. It has no native code.
 - **[xLua-NG](https://github.com/emindeniz99/xlua-ng)** is Lua in C (5.5.1; 5.4, 5.3 or LuaJIT by choice) with a bridge to
   C#. It needs a native library for each platform.
 
@@ -116,7 +116,6 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
 **MoonSharp**
 
 - `__gc`, and weak tables that empty themselves: they do when a script or the game asks for it ([hosting.md](hosting.md#weak-tables)).
-- Integers above 2^53 as plain numbers; they need the `int64` library ([int64.md](int64.md)).
 - Strings of bytes: a string is UTF-16 characters, so `#"é"` is 1.
 - Load Lua modules written in C.
 
@@ -128,5 +127,5 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
   Windows and Linux cannot load.
 - Pass a string without a copy: each Lua string that reaches C# is a new C# string.
 
-A script moves from one to the other when it stays within what both have. `10 / 2` prints `5` in MoonSharp and `5.0` in Lua
-5.3 and later, and Lua 5.5 does not let a loop change its own counter.
+A script moves from one to the other when it stays within what both have. Both run Lua 5.5 unless you choose another version;
+[lua-5.2-to-5.5.md](lua-5.2-to-5.5.md) has the differences between the versions.

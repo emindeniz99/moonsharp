@@ -10,6 +10,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// What must stay is counted exactly. Of what must go, a few of 200 may stay: Mono and IL2CPP take any old word on the stack for a reference.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class WeakTableTests
 	{
 		const int N = 200, Few = 10;

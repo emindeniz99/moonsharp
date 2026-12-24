@@ -431,7 +431,13 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			if (v == null)
 				v = Index(script, ud.Object, index, true);
 
-			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+			if (v == null)
+				result = LuaValue.Nil;
+			else if (v.NeedsEntering)
+				result = v.ToLuaValue(script);
+			else
+				result = v.ToLuaValue();
+
 			return v != null;
 		}
 
@@ -455,13 +461,25 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 						return true;
 					}
 
-					result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+					if (v == null)
+						result = LuaValue.Nil;
+					else if (v.NeedsEntering)
+						result = v.ToLuaValue(script);
+					else
+						result = v.ToLuaValue();
+
 					return v != null;
 				}
 			}
 
 			v = Index(script, ud.Object, constant ?? index.ToDynValue(), false);
-			result = (v != null) ? v.ToLuaValue() : LuaValue.Nil;
+			if (v == null)
+				result = LuaValue.Nil;
+			else if (v.NeedsEntering)
+				result = v.ToLuaValue(script);
+			else
+				result = v.ToLuaValue();
+
 			return v != null;
 		}
 
@@ -508,7 +526,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		private static bool TryCallIndexer(OverloadedMethodMemberDescriptor indexer, Script script, object obj, LuaValue index, LuaValue value, out DynValue result)
 		{
 			// An indexer that runs a script may get here again: that call finds null and makes its own.
-			CallbackArguments.StackArguments args = script.FreeIndexerArguments ?? new CallbackArguments.StackArguments();
+			CallbackArguments.StackArguments args = script.FreeIndexerArguments ?? new CallbackArguments.StackArguments() { Lua55 = script.Lua55 };
 			script.FreeIndexerArguments = null;
 
 			bool called = args.SetIndexer(index, value);
@@ -787,7 +805,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				}
 			}
 
-			CallbackArguments args = new CallbackArguments(values, false);
+			CallbackArguments args = new CallbackArguments(values, false) { Lua55 = script.Lua55 };
 			ScriptExecutionContext execCtx = script.CreateDynamicExecutionContext();
 
 			DynValue v = mdesc.GetValue(script, obj);

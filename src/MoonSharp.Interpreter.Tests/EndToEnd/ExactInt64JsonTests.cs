@@ -35,6 +35,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Json_Default_StillParsesNumbers()
 		{
 			// Without the option nothing changes for existing scripts, including the rounding.
@@ -47,6 +48,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Json_Int64Mode_KeepsLargeIntegersExact()
 		{
 			Script s = NewScript();
@@ -75,6 +77,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Json_Int64Mode_RejectsIntegersBeyond64Bits()
 		{
 			// Rounding these to a double would be the silent loss the mode exists to prevent.
@@ -86,6 +89,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Json_StringMode_KeepsDigits()
 		{
 			// For scripts that only pass ids through, a string needs no int64 module at all.
@@ -109,6 +113,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Json_SerializeWritesExactLiterals()
 		{
 			Script s = NewScript();

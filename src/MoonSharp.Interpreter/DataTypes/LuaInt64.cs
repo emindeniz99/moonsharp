@@ -41,7 +41,7 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Creates a script value (an <c>int64</c> userdata) holding this integer.
 		/// </summary>
-		public DynValue ToDynValue()
+		internal DynValue ToDynValue()
 		{
 			return UserData.Create(this, ExactIntegerDescriptor.Int64);
 		}
@@ -117,7 +117,7 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Creates a script value (a <c>uint64</c> userdata) holding this integer.
 		/// </summary>
-		public DynValue ToDynValue()
+		internal DynValue ToDynValue()
 		{
 			return UserData.Create(this, ExactIntegerDescriptor.UInt64);
 		}

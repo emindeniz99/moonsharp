@@ -41,11 +41,12 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			Table pkg = package.Table;
 			DynValue searchers = DynValue.NewTable(script);
-			searchers.Table.Set(1, CallbackFunction.NewInternal((context, args) => SearchPreload(pkg, args), "searcher_preload"));
+			searchers.Table.Set(1, CallbackFunction.NewInternal((context, args) => SearchPreload(context, pkg, args), "searcher_preload"));
 			searchers.Table.Set(2, CallbackFunction.NewInternal(SearchLoader, "searcher_loader"));
 			package.Table.Set("searchers", searchers);
 			// The Lua 5.1 name, which Lua 5.2 keeps for compatibility.
-			package.Table.Set("loaders", searchers);
+			if (!script.Lua55)
+				package.Table.Set("loaders", searchers);
 
 			// No C libraries: an empty cpath, and loadlib answers as a Lua 5.2 built without them does.
 			package.Table.Set("cpath", DynValue.NewString(""));
@@ -97,13 +98,16 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 		// package.searchers[1]: the loader stored in package.preload[modname].
-		static DynValue SearchPreload(Table package, CallbackArguments args)
+		static DynValue SearchPreload(ScriptExecutionContext executionContext, Table package, CallbackArguments args)
 		{
 			string name = args.AsType(0, "require", DataType.String, false).String;
 			DynValue preload = package.Get("preload");
 			DynValue loader = preload.Type == DataType.Table ? preload.Table.Get(name) : DynValue.Nil;
 
-			return loader.IsNil() ? DynValue.NewString("\n\tno field package.preload['" + name + "']") : loader;
+			if (loader.IsNil())
+				return DynValue.NewString("\n\tno field package.preload['" + name + "']");
+
+			return executionContext.Lua55 ? DynValue.NewTuple(loader, DynValue.NewString(":preload:")) : loader;
 		}
 
 		// package.searchers[2]: a Lua chunk found by the script loader (through package.path and
@@ -229,7 +233,7 @@ namespace MoonSharp.Interpreter.CoreLib
 						if (ret.Type != DataType.String && ret.Type != DataType.Number)
 							return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(executionContext.CallerPosition() + "reader function must return a string"));
 
-						string piece = ret.CastToString();
+						string piece = ret.CastToStringPlain();
 
 						if (piece.Length == 0)
 							break;
@@ -246,7 +250,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				}
 				else if (ld.Type == DataType.String || ld.Type == DataType.Number)
 				{
-					script = ld.CastToString();
+					script = ld.CastToStringPlain();
 				}
 				else
 				{
@@ -380,7 +384,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			catch (SyntaxErrorException ex)
 			{
 				// the position in the file, not that of the call of dofile
-				throw new ScriptRuntimeException(ex) { DecoratedMessage = ex.DecoratedMessage, ChunkName = ex.ChunkName, Line = ex.Line };
+				throw new ScriptRuntimeException(ex) { DecoratedMessage = ex.Decoration, ChunkName = ex.ChunkName, Line = ex.Line };
 			}
 			catch (Exception ex) when (!(ex is InterpreterException))
 			{
@@ -409,7 +413,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		//how it got the loader. If the loader returns any non-nil value, require assigns the returned value to
 		//package.loaded[modname]. If the loader does not return a non-nil value and has not assigned any value to
 		//package.loaded[modname], then require assigns true to this entry. In any case, require returns the final
-		//value of package.loaded[modname].
+		//value of package.loaded[modname]. Only that, also in Lua 5.5 mode, where Lua returns the extra value too: hosts
+		//read the result of "return require 'm'" (docs/lua-differences.md).
 		//
 		//If there is any error loading or running the module, or if it cannot find any loader for the module, then require
 		//signals an error.

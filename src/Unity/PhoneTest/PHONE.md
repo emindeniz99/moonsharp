@@ -82,6 +82,8 @@ is left, so the two builds also test both levels. To leave no doubt about the sp
 
 - **Checks.** Each is a line, PASS or FAIL. A check that ends the app counts as
   FAIL: the app starts again, leaves that check out and runs the others.
+- **"Scripts from Resources"** answers a question that needs a real Unity: both apps are built with **MoonSharp > Compile Scripts at Build**
+  turned on, and the line must end with "they are bytecode". With "FAIL" the menu item does not work, and the message says so.
 - **BENCH.** The time of one call from Lua to C#, of one call from C# to Lua, or of
   one round of a game program: the median, then the lowest and highest of 5 runs.
   The three `C# stores` lines run no Lua. A stored object has a write barrier

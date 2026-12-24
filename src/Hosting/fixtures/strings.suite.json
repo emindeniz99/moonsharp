@@ -1,6 +1,7 @@
 {
   "suite": "strings",
   "description": "String length, bytes and case. MoonSharp strings are UTF-16 .NET strings: # counts code units and string.byte maps code units above 255 to 63 ('?').",
+  "context": { "lua": "5.2" },
   "cases": [
     {"name": "length counts UTF-16 code units", "op": "run", "chunk": "strings.lua", "source": "return { #'abc', #'', #'ğ', #'👋', ('é'):len(), #'a\\0b' }", "expect": [3, 0, 1, 2, 1, 3], "note": "Lua 5.2 counts UTF-8 bytes: 3, 0, 2, 4, 2, 3"},
     {"name": "string.byte: Latin-1 range and above", "op": "run", "chunk": "strings.lua", "source": "return { string.byte('A'), string.byte('é'), string.byte('ğ'), string.unicode('ğ'), string.byte('abc', 10) == nil }", "expect": [65, 233, 63, 287, true], "note": "Lua 5.2: 65, 195, 196 (first UTF-8 bytes)"},

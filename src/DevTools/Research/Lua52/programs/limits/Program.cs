@@ -140,7 +140,7 @@ static class Limits
 				return function()
 					local e = {}
 					for k, v in next, base do e[k] = v end
-					for _, n in ipairs{'string', 'table', 'math', 'coroutine', 'bit32', 'json', 'dynamic', 'os'} do local t = {} for k, v in next, base[n] do t[k] = v end e[n] = t end
+					for _, n in ipairs{'string', 'table', 'math', 'coroutine', 'bit32', 'json', 'dynamic', 'os'} do if base[n] then local t = {} for k, v in next, base[n] do t[k] = v end e[n] = t end end
 					e.debug = {traceback = debug.traceback, getinfo = debug.getinfo}
 					e.tostring = function(v) local t = type(v) if (t == 'table' and not (getmt(v) and getmt(v).__tostring)) or t == 'function' or t == 'thread' then return '<' .. t .. '>' end return real(v) end
 					e._G, e.env, e.loadbc = e, e, load

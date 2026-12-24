@@ -113,7 +113,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// and not the script or a metamethod: as without the wait. A filter: see HasNoLuaPosition.
 		private bool HasNoPosition(ScriptRuntimeException ex)
 		{
-			if (!PendingFrameOnTop() || ex.DecoratedMessage != null)
+			if (!PendingFrameOnTop() || ex.Decoration != null)
 				return false;
 
 			CallStackItemHandlers handlers = m_ExecutionStack.Peek().Handlers;
@@ -196,7 +196,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// The host stops a coroutine that has not ended: it is dead, and none of its code runs any more, no error
-		/// handler and no close handler. Its stacks stay as they are for the closures that still read them.
+		/// handler and no close handler that is a Lua function. A __close that is a C# function is the host's own
+		/// clean-up and is called, as after any stop by the host (<see cref="CloseForLeaving"/>). Its stacks stay
+		/// as they are for the closures that still read them.
 		/// </summary>
 		internal void Coroutine_Abandon()
 		{
@@ -204,6 +206,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_State = CoroutineState.Dead;
 				m_AwaitRequest = null;
+
+				if (m_PendingCloseCount > 0)
+				{
+					m_Leaving = new OperationCanceledException();
+					CloseForLeaving(-1);
+				}
 			}
 		}
 
@@ -241,7 +249,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return m_AwaitRequest.ToLuaValue();
 
 			NativeThread thread = EnterProcessor();
-			bool completed = false;
+			bool completed = false, started = false;
 
 			if (m_AwaitRequest != null && m_Debug.EntryDepth == 1)
 				ContinueCount();
@@ -259,6 +267,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				CoroutineState previous = m_State;
 				m_State = CoroutineState.Running;
+				started = true;
 				LuaValue retVal;
 
 				if (previous == CoroutineState.NotStarted && m_ValueStack.Peek().Type == DataType.ClrFunction)
@@ -282,7 +291,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					// A C# body that yielded (coroutine.create(coroutine.yield)) has nothing left to run:
 					// the values of this resume are its results, or the result of the work it waited for.
-					retVal = (m_AwaitRequest != null ? TakeAwaited() : DynValue.NewTuple(args)).ToLuaValue();
+					DynValue taken = m_AwaitRequest != null ? TakeAwaited() : DynValue.NewTuple(args);
+					retVal = taken.ToLuaValue();
+
+					if (taken.NeedsEntering)
+						Enter(taken, ref retVal);
 				}
 				else if (m_AwaitRequest != null)
 				{
@@ -297,7 +310,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (isSingle)
 						m_ValueStack.Push(single);
 					else if (previous == CoroutineState.Suspended)
-						m_ValueStack.Push(DynValue.NewTuple(args));
+						PushFromHost(DynValue.NewTuple(args));
 
 					// A C# function that yielded with handlers (pcall(coroutine.yield), a continuation)
 					// left its frame pending: the values go through it first.
@@ -334,7 +347,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (request == m_YieldRequest)
 							request.YieldRequest.ReturnValues = null;
 
-						return DynValue.NewTuple(values).ToLuaValue();
+						DynValue yielded = DynValue.NewTuple(values);
+						LuaValue result = yielded.ToLuaValue();
+
+						if (yielded.NeedsEntering)
+							Enter(yielded, ref result);
+
+						return result;
 					}
 				}
 				else
@@ -343,12 +362,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return retVal;
 				}
 			}
+			catch (InterpreterException error) when (started && RememberDeathError(error)) // not of a resume that is refused
+			{
+				throw; // not reached: the filter only keeps the error for coroutine.close
+			}
+			catch (Exception ex) when (NoteLeaving(ex))
+			{
+				throw; // not reached, as in Call
+			}
 			finally
 			{
 				// An unhandled exception leaves the coroutine dead. A finally block, not catch and rethrow:
 				// see Processing_Loop.
 				if (!completed)
+				{
+					if (m_PendingCloseCount > 0)
+						CloseForLeaving(-1);
+
 					m_State = CoroutineState.Dead;
+				}
 
 				if (m_AutoYields)
 					m_Debug.AutoYielding--;

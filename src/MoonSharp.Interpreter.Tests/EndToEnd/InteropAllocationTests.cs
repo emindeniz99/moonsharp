@@ -15,6 +15,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// <see cref="AllocationBudgetTests"/> does. MOONSHARP_ALLOC_REPORT=1 prints every row.
 	/// </summary>
 	[TestFixture]
+	[EveryLuaVersion]
 	public class InteropAllocationTests
 	{
 		public class Item { public int A = 1; }
@@ -336,7 +337,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string text = "";
 
 			foreach (DynValue item in v.Type == DataType.Tuple ? v.Tuple : new[] { v })
-				text += (item.Type == DataType.Table ? "table" : item.ToPrintString()) + " ";
+				text += (item.Type == DataType.Table ? "table" : item.Type == DataType.Number ? item.Number.ToString(System.Globalization.CultureInfo.InvariantCulture) : item.ToPrintString()) + " "; // the number, whichever way the version writes it
 
 			return text;
 		}

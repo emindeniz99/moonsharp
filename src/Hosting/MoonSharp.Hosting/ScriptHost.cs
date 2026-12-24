@@ -47,51 +47,48 @@ namespace MoonSharp.Hosting
 		/// </summary>
 		public const CoreModules PortableModules = CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods;
 
+		/// <summary>A context with the default options.</summary>
 		public ScriptHost()
-			: this(PortableModules)
+			: this(new ScriptHostOptions())
 		{
 		}
 
 		/// <summary>
-		/// A context with <see cref="PortableModules"/>, plus the int64 and uint64 modules when int64 is true
-		/// (see docs/int64.md). With luau, scripts can use Luau's syntax (docs/lua-differences.md). With
-		/// allowBytecode, <see cref="AllowBytecode"/> is set. Every transport
-		/// creates contexts through this method, so they offer the same choice.
+		/// A context. Every transport makes its options into a <see cref="ScriptHostOptions"/>, so they offer the same choice.
 		/// </summary>
-		public static ScriptHost Create(bool int64, bool luau = false, bool allowBytecode = false)
+		public ScriptHost(ScriptHostOptions options)
 		{
-			var host = new ScriptHost(int64 ? PortableModules | CoreModules.Int64 : PortableModules);
-			host.AllowBytecode = allowBytecode;
+			// The modules would not be there, and the script's first int64.new would say so only then.
+			if (options.Int64 && options.LanguageVersion == LuaVersion.Lua55)
+				throw new ArgumentException("int64 is for lua: '5.2'; Lua 5.5 has 64-bit integers of its own, leave the option out");
 
-			if (luau)
-				host.Script.Options.LuauFeatures = LuauFeatures.All;
-
-			return host;
-		}
-
-		public ScriptHost(CoreModules modules)
-		{
-			m_Script = new Script(modules);
+			m_Script = new Script(options.Int64 ? options.Modules | CoreModules.Int64 : options.Modules, options.LanguageVersion);
 			m_Script.Options.ScriptLoader = m_Loader;
 			m_Script.Options.DebugPrint = Print;
 			m_Script.Options.InterruptHandler = CheckLimits;
-			m_Script.Options.BinaryChunks = BinaryChunks.Refused;
+			m_Script.Options.LuauFeatures = options.Luau ? LuauFeatures.All : LuauFeatures.None;
+			// The loader holds only what the host passed to Load.
+			m_Script.Options.BinaryChunks = options.AllowBytecode ? BinaryChunks.FromScriptLoader : BinaryChunks.Refused;
 			m_Json = new LuaJson(m_Script) { CheckTime = CheckTime };
 			m_Require = m_Script.Globals.Get("require");
 		}
 
 		/// <summary>
-		/// Whether validate, load and run take a dump as text (docs/hosting.md, "Precompiled scripts") in place of
-		/// source. False by default: nothing checks the code of a dump, and a changed one can end the process, so
-		/// a host that passes on text from other people must not set it. A script's own load refuses dumps
-		/// either way.
+		/// The language version as the transports name it: "5.5", which is also what a missing option means,
+		/// or "5.2".
 		/// </summary>
-		public bool AllowBytecode
+		public static LuaVersion ParseLuaVersion(string text)
 		{
-			// The loader holds only what the host passed to Load.
-			get { return m_Script.Options.BinaryChunks == BinaryChunks.FromScriptLoader; }
-			set { m_Script.Options.BinaryChunks = value ? BinaryChunks.FromScriptLoader : BinaryChunks.Refused; }
+			if (text == null || text == "5.5")
+				return LuaVersion.Lua55;
+
+			if (text == "5.2")
+				return LuaVersion.Lua52;
+
+			throw new ArgumentException("unknown Lua version '" + text + "' (5.2 or 5.5)");
 		}
+
+		bool AllowBytecode { get { return m_Script.Options.BinaryChunks == BinaryChunks.FromScriptLoader; } }
 
 		/// <summary>
 		/// Instructions one call into the script may run, or 0 for no limit. Every operation that runs Lua counts

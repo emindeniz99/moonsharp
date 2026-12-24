@@ -17,7 +17,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		internal const int BuiltinAbs = 1, BuiltinCeil = 2, BuiltinFloor = 3, BuiltinSqrt = 4, BuiltinSin = 5,
 			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinLen = 10, BuiltinSub = 11,
-			BuiltinByte = 12, BuiltinType = 13, BuiltinSelect = 14, BuiltinInsert = 15;
+			BuiltinByte = 12, BuiltinSelect = 13;
+
+		// These two do the same in every version of the language; the ones before them have integers in Lua 5.5.
+		internal const int BuiltinType = 14, BuiltinInsert = 15;
 
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
 		internal const int BuiltinNext = 16, BuiltinNextIndex = 17, BuiltinInOrder = 18;
@@ -291,6 +294,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (steps >= 64)
 					LibraryWork(steps);
+
+				if (m_Lua55)
+					Table.ToIntegerKey(ref key);
 			}
 			else if (id == BuiltinInOrder)
 			{
@@ -321,8 +327,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return instructionPtr;
 			}
 
-			st[first] = key;
-			st[first + 1] = value;
+			st[first].Set(ref key);
+			st[first + 1].Set(ref value);
 			m_FirstResult = first;
 			m_ResultsFunction = first - 1;
 			m_ResultsAddress = instructionPtr;
@@ -350,6 +356,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (steps >= 64)
 				LibraryWork(steps);
 
+			if (m_Lua55)
+				Table.ToIntegerKey(ref key);
+
 			return true;
 		}
 
@@ -368,12 +377,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int count = ValueStack.VarArgsCount(packed);
 
 			if (selector.Type == DataType.String && (string)selector.Object == "#")
-				return FastResult(2, LuaValue.FromNumber(count));
+				return FastResult(2, m_Lua55 ? LuaValue.FromInteger(count) : LuaValue.FromNumber(count));
 
-			if (selector.Type != DataType.Number)
+			int n;
+
+			if (selector.Type == DataType.Number && !m_Lua55)
+				n = Interop.Converters.NumericConversions.TruncateToInt32(selector.Number);
+			else if (selector.Type == LuaValue.IntegerType && selector.Integer >= -count && selector.Integer <= count)
+				n = (int)selector.Integer; // a float is for the library of Lua 5.5, which wants a whole one
+			else
 				return false;
-
-			int n = Interop.Converters.NumericConversions.TruncateToInt32(selector.Number);
 
 			if (n < 0)
 				n += count + 1;

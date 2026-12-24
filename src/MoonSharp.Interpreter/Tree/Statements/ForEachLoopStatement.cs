@@ -15,6 +15,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		Expression[] m_RValues;
 		Statement m_Block;
 		SourceRef m_RefFor, m_RefEnd;
+		bool m_Lua55;
 		bool m_Generalized;
 
 		public ForEachLoopStatement(ScriptLoadingContext lcontext, Token firstNameToken, Token forToken)
@@ -44,6 +45,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			for (int i = 0; i < m_Names.Length; i++)
 				m_Names[i] = lcontext.Scope.TryDefineLocal(names[i]);
+
+			// Lua 5.5: the control variable is read-only, and the loop holds a value to close (its fourth).
+			m_Lua55 = lcontext.Script.Lua55;
+
+			if (m_Lua55)
+				lcontext.Scope.MarkConst(m_Names[0]);
+
+			lcontext.Scope.CurrentBlock.InsideToBeClosed |= m_Lua55;
 
 			for (int i = 0; i < m_Names.Length; i++)
 				m_NameExps[i] = new SymbolRefExpression(lcontext, m_Names[i]);
@@ -87,6 +96,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				if (m_RValues.Length == 2)
 					bc.Emit_MkTuple(2);
 
+				if (m_Lua55)
+					bc.Emit_ToCloseLoop(m_StackFrame, false);
+
 				bc.Emit_IterPrep(m_Generalized, 1);
 			}
 			else
@@ -99,12 +111,22 @@ namespace MoonSharp.Interpreter.Tree.Statements
 						bc.Emit_Literal(DynValue.Nil);
 				}
 
-				// more than three: evaluated, and dropped
-				for (int i = 3; i < m_RValues.Length; i++)
+				// In Lua 5.5 the fourth waits to be closed; ToClose takes it from the stack after the rest.
+				bool closing = m_Lua55 && m_RValues.Length > 3;
+
+				if (closing)
+					m_RValues[3].CompileScalar(bc);
+
+				// more than that: evaluated, and dropped
+				for (int i = closing ? 4 : 3; i < m_RValues.Length; i++)
 				{
 					m_RValues[i].Compile(bc);
 					bc.Emit_Pop();
 				}
+
+				// Without a fourth value only what __iter gives can wait, and IterPrep looks for this instruction.
+				if (closing || (m_Lua55 && m_Generalized))
+					bc.Emit_ToCloseLoop(m_StackFrame, closing);
 
 				bc.Emit_IterPrep(m_Generalized, 3);
 			}
@@ -156,6 +178,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Leave(m_StackFrame);
 
 			int exitpointBreaks = bc.GetJumpPointForNextInstruction();
+
+			// The closing value, and after a break what the body left to close.
+			if (m_Lua55)
+				bc.Emit_Close(2 * m_StackFrame.From);
 
 			bc.Emit_Pop(3);
 

@@ -1,6 +1,7 @@
 {
   "suite": "errors",
   "description": "Error kinds, messages and lines. Messages use MoonSharp's 'chunk:(line,from-to): text' position; Lua 5.2 writes 'chunk:line:' and names the variable.",
+  "context": { "lua": "5.2" },
   "cases": [
     {"name": "arithmetic on nil", "op": "run", "chunk": "errors.lua", "source": "local x\nreturn x + 1", "expectError": {"kind": "runtime", "messageContains": "errors.lua:(2,0-12): attempt to perform arithmetic on local 'x' (a nil value)", "line": 2}},
     {"name": "arithmetic on a table", "op": "run", "chunk": "errors.lua", "source": "return {} + 1", "expectError": {"kind": "runtime", "messageContains": "errors.lua:(1,0-13): attempt to perform arithmetic on a table value", "line": 1}},

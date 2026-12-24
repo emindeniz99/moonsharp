@@ -187,11 +187,25 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Ends a coroutine that is suspended or has not started: it is dead from now on, and none of its code runs
-		/// any more, no error handler either. Work that it waits for is not stopped.
+		/// any more, no error handler either. Of the variables to be closed that it has waiting (Lua 5.5), those whose
+		/// __close is a C# function are closed, on the thread of this call. Work that it waits for is not stopped.
 		/// </summary>
 		public void Abandon()
 		{
+			AbandonWork();
+		}
+
+		/// <summary>
+		/// <see cref="Abandon"/>, also for the coroutines that this one resumed and that wait for the same work. Returns
+		/// the work, or null when there is none.
+		/// </summary>
+		internal ScriptAwaitable AbandonWork()
+		{
+			// The coroutines that this one resumed first: their variables to be closed were declared last.
+			ScriptAwaitable awaited = Awaited;
+			ScriptAwaitable work = awaited == null ? null : awaited.Abandon();
 			m_Processor.Coroutine_Abandon();
+			return work;
 		}
 
 		/// <summary>

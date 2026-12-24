@@ -2,6 +2,8 @@
 #pragma warning disable 1591
 
 
+using MoonSharp.Interpreter.Execution.VM;
+
 namespace MoonSharp.Interpreter.CoreLib.StringLib
 {
 	internal class StringRange
@@ -35,6 +37,25 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// so an index past the int range does the same as the nearest int. What is outside the 64-bit range (an
 		// infinity) or not a number gives the most negative integer, as lua5.2 does on x86-64. A plain (int) cast
 		// wraps on .NET 8 and saturates from .NET 9.
+		/// <summary>
+		/// A position or a count that a script gave as the number <paramref name="v"/>. A Lua 5.5 script has to
+		/// give an integer, or a float with the value of one.
+		/// </summary>
+		internal static int ToIndex(ScriptExecutionContext executionContext, CallbackArguments args, int arg, string name, ref LuaValue v)
+		{
+			if (v.Type == LuaValue.IntegerType)
+				return v.Integer <= int.MinValue ? int.MinValue : v.Integer >= int.MaxValue ? int.MaxValue : (int)v.Integer;
+
+			int index = ToIndex(v.Number);
+			long whole;
+
+			// Only a number that is not the index it gives can be a fraction; then the version decides.
+			if (index != v.Number && executionContext != null && executionContext.Lua55 && !LuaInteger.TryFromDouble(v.Number, out whole))
+				throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), name, "number has no integer representation");
+
+			return index;
+		}
+
 		internal static int ToIndex(double d)
 		{
 			if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0) || d <= int.MinValue)

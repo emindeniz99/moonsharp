@@ -1,3 +1,4 @@
+using MoonSharp.Interpreter;
 using System.Collections.Generic;
 using System.Runtime.InteropServices.JavaScript;
 
@@ -21,10 +22,16 @@ namespace MoonSharp.Hosting.Browser
 
 		[JSExport]
 		public static int CreateContext(bool int64, bool luau, bool allowBytecode, [JSMarshalAs<JSType.Number>] long instructionLimit, int timeLimitMs,
-			[JSMarshalAs<JSType.Number>] long memoryLimit)
+			[JSMarshalAs<JSType.Number>] long memoryLimit, bool lua52)
 		{
 			int id = s_NextId++;
-			ScriptHost host = ScriptHost.Create(int64, luau, allowBytecode);
+			ScriptHost host = new ScriptHost(new ScriptHostOptions
+			{
+				Int64 = int64,
+				Luau = luau,
+				LanguageVersion = lua52 ? LuaVersion.Lua52 : LuaVersion.Lua55,
+				AllowBytecode = allowBytecode,
+			});
 			host.InstructionLimit = instructionLimit;
 			host.TimeLimitMs = timeLimitMs;
 			host.MemoryLimit = memoryLimit;

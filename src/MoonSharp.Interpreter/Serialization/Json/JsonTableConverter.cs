@@ -137,6 +137,9 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			if (key.Type == DataType.String)
 				return key.String;
 
+			if (key.IsInteger)
+				return key.ToPrintStringPlain();
+
 			if (key.Type == DataType.Number && Math.Floor(key.Number) == key.Number && Math.Abs(key.Number) < 9007199254740992.0)
 				return ((long)key.Number).ToString(CultureInfo.InvariantCulture);
 
@@ -148,7 +151,8 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		/// </summary>
 		public static string ObjectToJson(object obj)
 		{
-			DynValue v = ObjectValueConverter.SerializeObjectToDynValue(null, obj, JsonNull.Create(), JsonEmptyArray.Create());
+			// Integers: only their text is wanted, and a long is not rounded for it.
+			DynValue v = ObjectValueConverter.Convert(null, obj, JsonNull.Create(), JsonEmptyArray.Create(), true, 1);
 			StringBuilder sb = new StringBuilder();
 			ValueToJson(sb, v, 0, null);
 			return sb.ToString();
@@ -168,7 +172,9 @@ namespace MoonSharp.Interpreter.Serialization.Json
 					if (script != null)
 						script.MainProcessor.WorkInCall(3);
 
-					if (double.IsNaN(value.Number) || double.IsInfinity(value.Number))
+					if (value.IsInteger)
+						sb.Append(value.ToPrintStringPlain());
+					else if (double.IsNaN(value.Number) || double.IsInfinity(value.Number))
 						sb.Append("null"); // JSON has no text for them; JSON.stringify writes null too
 					else
 						sb.Append(NumberFormatting.ToShortestString(value.Number));
@@ -254,27 +260,27 @@ namespace MoonSharp.Interpreter.Serialization.Json
 		}
 
 		/// <summary>
-		/// Converts a json string to a table
+		/// The name of <see cref="ParseString"/> in MoonSharp 2.0.
 		/// </summary>
 		/// <param name="json">The json.</param>
 		/// <param name="script">The script to which the table is assigned (null for prime tables).</param>
-		/// <param name="emptyArrays">Whether empty arrays should be parsed as JsonEmptyArray rather than a Table.</param>
 		/// <returns>A table containing the representation of the given json.</returns>
-		public static DynValue ParseString(string json, Script script = null, bool emptyArrays = false)
+		[Obsolete("Use JsonTableConverter.ParseString(json, script).Table")]
+		public static Table JsonToTable(string json, Script script = null)
 		{
-			return ParseString(json, script, emptyArrays, JsonBigIntegerMode.Number);
+			return ParseString(json, script).Table;
 		}
 
 		/// <summary>
-		/// Converts a json string to a table, choosing how integers that a number cannot hold
-		/// exactly are represented.
+		/// Converts a json string, an object or an array, to a table.
 		/// </summary>
 		/// <param name="json">The json.</param>
 		/// <param name="script">The script to which the table is assigned (null for prime tables).</param>
 		/// <param name="emptyArrays">Whether empty arrays should be parsed as JsonEmptyArray rather than a Table.</param>
 		/// <param name="bigIntegers">How to represent integer literals outside +/-(2^53-1).</param>
 		/// <returns>A table containing the representation of the given json.</returns>
-		public static DynValue ParseString(string json, Script script, bool emptyArrays, JsonBigIntegerMode bigIntegers)
+		public static DynValue ParseString(string json, Script script = null, bool emptyArrays = false,
+			JsonBigIntegerMode bigIntegers = JsonBigIntegerMode.Number)
 		{
 			Lexer L = Lexer.ForJson(json, script != null ? script.MainProcessor : null);
 
@@ -429,12 +435,24 @@ namespace MoonSharp.Interpreter.Serialization.Json
 			{
 				throw new SyntaxErrorException(L.Current, "Unexpected token : '{0}'", L.Current.Text);
 			}
-			if (bigIntegers != JsonBigIntegerMode.Number && IsDigits(L.Current.Text))
+			// In a Lua 5.5 script an integer is one, whatever the mode; what 64 bits do not hold is a float.
+			bool lua55 = Script.HasIntegers(script);
+			// Without a script the host says with the mode what it wants for an integer that no double holds.
+			bool modeFirst = script == null && bigIntegers == JsonBigIntegerMode.Int64;
+			long integer;
+
+			if (lua55 && !modeFirst && IsDigits(L.Current.Text) && Execution.VM.LuaInteger.TryParse(negative ? "-" + L.Current.Text : L.Current.Text, out integer))
+				return DynValue.NewInteger(integer).AsReadOnly();
+
+			if ((lua55 && !modeFirst ? bigIntegers == JsonBigIntegerMode.String : bigIntegers != JsonBigIntegerMode.Number) && IsDigits(L.Current.Text))
 			{
 				DynValue big = ParseBigInteger(L.Current, negative, bigIntegers);
 				if (big != null)
 					return big;
 			}
+			if (modeFirst && IsDigits(L.Current.Text) && Execution.VM.LuaInteger.TryParse(negative ? "-" + L.Current.Text : L.Current.Text, out integer))
+				return DynValue.NewInteger(integer).AsReadOnly();
+
 			var numberValue = L.Current.GetNumberValue();
 			if (negative)
 			{

@@ -101,6 +101,7 @@ namespace MoonSharp.Interpreter
 				case DataType.Boolean:
 					return "boolean";
 				case DataType.Number:
+				case Execution.VM.LuaValue.IntegerType:
 					return "number";
 				case DataType.String:
 					return "string";
@@ -151,6 +152,7 @@ namespace MoonSharp.Interpreter
 				case DataType.Boolean:
 					return "boolean";
 				case DataType.Number:
+				case Execution.VM.LuaValue.IntegerType:
 					return "number";
 				case DataType.String:
 					return "string";

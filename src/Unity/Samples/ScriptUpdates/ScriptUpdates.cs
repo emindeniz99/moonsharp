@@ -79,7 +79,7 @@ namespace MoonSharp.Samples
 				// It stays when the app ends here, so no version can end it twice.
 				Write("failed", Encoding.UTF8.GetBytes(fresh.Version.ToString()));
 
-				if (Run(fresh.Texts, fresh.Version + ", new"))
+				if (Run(fresh.Texts, false, fresh.Version + ", new"))
 				{
 					Delete("failed");
 					if (Write("good", fresh.Manifest))
@@ -88,21 +88,21 @@ namespace MoonSharp.Samples
 				}
 			}
 
-			if (good != null && good.Version > ownVersion && Run(good.Texts, good.Version + ", downloaded before"))
+			if (good != null && good.Version > ownVersion && Run(good.Texts, false, good.Version + ", downloaded before"))
 				return;
 
-			Run(ownScripts.ToDictionary(s => s.name, s => s.text), ownVersion + ", from the app");
+			Run(ownScripts.ToDictionary(s => s.name, s => s.text), true, ownVersion + ", from the app");
 		}
 
-		bool Run(Dictionary<string, string> texts, string version)
+		bool Run(Dictionary<string, string> texts, bool own, string version)
 		{
 			try
 			{
-				Script script = CreateScript(texts);
+				Script script = CreateScript(texts, own);
 
 				// All of them, so that a mistake in a file that main.lua needs only later shows now.
-				foreach (KeyValuePair<string, string> file in texts)
-					script.LoadString(file.Value, null, file.Key + ".lua");
+				foreach (string name in texts.Keys)
+					script.LoadFile(name + ".lua");
 
 				script.DoFile("main.lua");
 
@@ -125,13 +125,14 @@ namespace MoonSharp.Samples
 
 		/// <summary>
 		/// A script with all that it can use, and limits: docs/safe-scripts.md. A game sets the time again before each call;
-		/// here everything together has one second.
+		/// here everything together has one second. Only the app's own scripts may be bytecode, as MoonSharp > Compile Scripts
+		/// at Build makes them.
 		/// </summary>
-		public static Script CreateScript(Dictionary<string, string> texts)
+		public static Script CreateScript(Dictionary<string, string> texts, bool own)
 		{
 			var script = new Script(CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods);
 			script.Options.ScriptLoader = new UnityAssetsScriptLoader(texts); // require finds these and nothing else
-			script.Options.BinaryChunks = BinaryChunks.Refused;
+			script.Options.BinaryChunks = own ? BinaryChunks.FromScriptLoader : BinaryChunks.Refused;
 			script.MemoryLimit = 16 * 1024 * 1024;
 
 			long end = Stopwatch.GetTimestamp() + Stopwatch.Frequency;

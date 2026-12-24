@@ -106,6 +106,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Table t = JsonTableConverter.ParseString(json).Table;
 			AssertTableValues(t);
+#pragma warning disable 618 // the name of 2.0, for games that come from there
+			AssertTableValues(JsonTableConverter.JsonToTable(json));
+#pragma warning restore 618
 		}
 
 		[Test]
@@ -283,6 +286,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void JsonSerialization_KeysThatAreNoExactIntegersAreLeftOut()
 		{
 			// From 2^53 on a double stands for several integers, so its digits would name a key nobody wrote.

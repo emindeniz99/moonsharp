@@ -8,6 +8,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// for the same script, unless a comment says otherwise.
 	/// </summary>
 	[TestFixture]
+	[Lua52]
 	public class Lua52LibraryTests
 	{
 		// put(...) writes its arguments, numbers with every digit; fail(f, ...) writes the message of an error.

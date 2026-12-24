@@ -186,42 +186,17 @@ namespace MoonSharp.VsCodeDebugger
 		}
 
 		/// <summary>
-		/// Gets a list of the listening sessions by port and debugger name
+		/// Gets the port on which the server listens, or 0 while it does not. With 0 as the port of the constructor, the
+		/// system chooses a free one, and this is it.
 		/// </summary>
-		public IEnumerable<KeyValuePair<int, string>> GetSessionsByPortAndName()
+		public int Port
 		{
-			lock (m_Lock)
+			get
 			{
-				if (m_Listener == null)
+				lock (m_Lock)
 				{
-					return new List<KeyValuePair<int, string>>();
+					return m_Listener != null ? ((IPEndPoint)m_Listener.LocalEndpoint).Port : 0;
 				}
-
-				return new List<KeyValuePair<int, string>>
-				{
-					new KeyValuePair<int, string>(((IPEndPoint)m_Listener.LocalEndpoint).Port, "MoonSharp")
-				};
-			}
-		}
-
-		/// <summary>
-		/// Gets a list of the attached listeners by port and debugger summary
-		/// </summary>
-		public IEnumerable<KeyValuePair<int, string>> GetListenersByPortAndDebuggerName()
-		{
-			lock (m_Lock)
-			{
-				if (m_Listener == null)
-				{
-					return new List<KeyValuePair<int, string>>();
-				}
-
-				int count = m_Session?.GetAttachedDebuggersByIdAndName().Count() ?? m_PendingDebuggerList.Count;
-
-				return new List<KeyValuePair<int, string>>
-				{
-					new KeyValuePair<int, string>(((IPEndPoint)m_Listener.LocalEndpoint).Port, $"{count} script(s)")
-				};
 			}
 		}
 

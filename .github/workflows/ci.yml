@@ -229,6 +229,9 @@ jobs:
           grep "not enough memory" endless.log
           ! $moonsharp --time-limit 200 endless.lua 2> endless.log
           grep "time limit of 200 ms exceeded" endless.log
+          # The shell says its version, and prints what a script of that version prints.
+          echo "10 / 2" | $moonsharp | grep -x "lua 5.5> 5.0"
+          echo "=10 / 2" | $moonsharp --lua 5.2 | grep -x "lua 5.2> 5"
 
       # In a process of its own with a heap of 300 MB: a limit set inside the test suite depended on what other
       # tests had left in memory.
@@ -253,6 +256,10 @@ jobs:
       # documentation does not run this workflow: run it locally (AGENTS.md, "Documentation samples").
       - name: Documentation samples compile and run
         run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
+
+      # A public name of a release stays, so none comes or goes unseen (src/TestRunners/ApiCheck/Lists).
+      - name: Public API against its lists
+        run: dotnet run --project src/TestRunners/ApiCheck -c Release -v quiet
 
       - name: Source generator and library in different versions
         run: dotnet run --project src/TestRunners/GeneratorCheck -c Release -v quiet

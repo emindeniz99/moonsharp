@@ -255,6 +255,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 
 		[Test]
+		[Lua52]
 		public void Interop_Meta_Equality()
 		{
 			Script S = new Script();
@@ -277,6 +278,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		[Lua52]
 		public void Interop_Meta_Comparisons()
 		{
 			Script S = new Script();
@@ -415,6 +417,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// One callback serves every object of a type: each use must find its own object among the operands.
+		[Lua52]
 		[Test]
 		public void Interop_Meta_FindsItsObjectAmongTheOperands()
 		{

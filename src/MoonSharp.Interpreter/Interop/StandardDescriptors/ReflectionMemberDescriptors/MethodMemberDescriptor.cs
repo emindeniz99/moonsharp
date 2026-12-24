@@ -459,7 +459,7 @@ namespace MoonSharp.Interpreter.Interop
 			else
 				t.Set("ret", DynValue.NewString(((MethodInfo)this.MethodInfo).ReturnType.FullName));
 
-			// The generated call hands its result to ScriptAwaitable.Wait.
+			// The generated call hands its result to ScriptAwaitable.Return.
 			if (m_Await != null)
 				t.Set("awaits", DynValue.True);
 

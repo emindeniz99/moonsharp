@@ -20,7 +20,7 @@ namespace MoonSharp
 {
 	class Program
 	{
-		static readonly string[] s_Options = { "--luau", "--memory-limit", "--time-limit", "--instruction-limit" };
+		static readonly string[] s_Options = { "--luau", "--lua", "--memory-limit", "--time-limit", "--instruction-limit" };
 		static int s_MemoryLimit, s_TimeLimit, s_InstructionLimit; // of a script on the command line; 0 for none
 
 		[STAThread]
@@ -34,6 +34,23 @@ namespace MoonSharp
 			while (args.Length > 0 && s_Options.Contains(args[0]))
 			{
 				int limit = 0;
+
+				// The version of the language for the scripts of this run, those of the shell's commands too.
+				if (args[0] == "--lua")
+				{
+					string version = args.Length > 1 ? args[1] : "";
+
+					if (version != "5.2" && version != "5.5")
+					{
+						Console.Error.WriteLine("unknown Lua version '{0}' (5.2 or 5.5)", version);
+						Environment.ExitCode = 1;
+						return;
+					}
+
+					Script.DefaultOptions.LanguageVersion = version == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
+					args = args.Skip(2).ToArray();
+					continue;
+				}
 
 				if (args[0] != "--luau" && (args.Length == 1 || !int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out limit)))
 				{
@@ -61,7 +78,7 @@ namespace MoonSharp
 			if (CheckArgs(args, new ShellContext(script)))
 				return;
 
-			Banner();
+			Banner(script);
 
 			ReplInterpreter interpreter = new ReplInterpreter(script)
 			{
@@ -92,7 +109,8 @@ namespace MoonSharp
 
 		private static bool InterpreterLoop(ReplInterpreter interpreter, ShellContext shellContext)
 		{
-			Console.Write(interpreter.ClassicPrompt + " ");
+			// lua 5.5> or lua 5.5>>, since the two versions print and accept different things.
+			Console.Write("lua " + VersionOf(shellContext.Script) + interpreter.ClassicPrompt + " ");
 
 			string s = Console.ReadLine();
 
@@ -112,7 +130,7 @@ namespace MoonSharp
 				DynValue result = interpreter.Evaluate(s);
 
 				if (result != null && result.Type != DataType.Void)
-					Console.WriteLine("{0}", result);
+					Print(shellContext.Script, result);
 			}
 			catch (InterpreterException ex)
 			{
@@ -126,10 +144,27 @@ namespace MoonSharp
 			return true;
 		}
 
-		private static void Banner()
+		// With the script's print, as the lua command does: 5.0 and not 5 in Lua 5.5, and __tostring is called.
+		private static void Print(Script script, DynValue result)
+		{
+			DynValue print = script.Globals.Get("print");
+
+			if (print.IsNil())
+				Console.WriteLine(result.ToPrintString(script));
+			else
+				script.Call(print, result.Type == DataType.Tuple ? result.Tuple : new[] { result });
+		}
+
+		private static string VersionOf(Script script)
+		{
+			return script.Options.LanguageVersion == LuaVersion.Lua55 ? "5.5" : "5.2";
+		}
+
+		private static void Banner(Script script)
 		{
 			Console.WriteLine(Script.GetBanner("Console"));
 			Console.WriteLine();
+			Console.WriteLine("This is Lua " + VersionOf(script) + "; start with --lua " + (VersionOf(script) == "5.5" ? "5.2" : "5.5") + " for the other version.");
 			Console.WriteLine("Type Lua code to execute it or type !help to see help on commands.\n");
 			Console.WriteLine("Welcome.\n");
 		}
@@ -282,6 +317,7 @@ namespace MoonSharp
 			Console.WriteLine();
 			Console.WriteLine("options, before the rest:");
 			Console.WriteLine("--luau : accepts Luau's syntax (ScriptOptions.LuauFeatures)");
+			Console.WriteLine("--lua <version> : the version of the language, 5.5 (the default) or 5.2");
 			Console.WriteLine("--memory-limit <bytes>, --time-limit <ms>, --instruction-limit <n> : stop a <script> that needs more");
 			Console.WriteLine();
 		}

@@ -8,6 +8,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	/// that back to a long parameter failed; values between 2^53 and 2^63 came back changed.
 	/// </summary>
 	[TestFixture]
+	[Lua52]
 	public class ExactInt64InteropTests
 	{
 		public class Int64Api

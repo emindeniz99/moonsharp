@@ -75,6 +75,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertNumber(4294967295, "return 0b" + new string('1', 32) + ";");
 		}
 
+		[Lua52]
 		[Test]
 		public void Binary_SixtyFourBitsIsTheLimit()
 		{
@@ -101,6 +102,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertNumber(7, "local t = {}; t[0b10] = 7; return t[2];");
 		}
 
+		[Lua52]
 		[Test]
 		public void Binary_WithBit32()
 		{

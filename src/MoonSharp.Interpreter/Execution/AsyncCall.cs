@@ -29,6 +29,8 @@ namespace MoonSharp.Interpreter.Execution
 		readonly Action m_Continuation;
 		CancellationTokenRegistration m_Registration;
 		int m_State;
+		// The work that a cancelled call waited for, until its result is taken.
+		ScriptAwaitable m_Late;
 
 		private AsyncCall(Coroutine coroutine, bool yieldIsResult, CancellationToken token)
 		{
@@ -162,9 +164,31 @@ namespace MoonSharp.Interpreter.Execution
 
 		private void Resume()
 		{
-			// Done: the call was cancelled meanwhile. The result of the work is nobody's.
 			if (Interlocked.CompareExchange(ref m_State, Running, Waiting) == Waiting)
 				Drive(null);
+			else
+				TakeLate(); // Done: the call was cancelled meanwhile
+		}
+
+		/// <summary>
+		/// Takes the result of work whose call was cancelled, once, and drops it: a task's exception is observed
+		/// (nobody else will ask for it), and a pooled source gets the one GetResult that gives it back.
+		/// </summary>
+		private void TakeLate()
+		{
+			ScriptAwaitable late = Volatile.Read(ref m_Late);
+
+			if (late == null || !late.IsCompleted || Interlocked.CompareExchange(ref m_Late, null, late) != late)
+				return;
+
+			try
+			{
+				late.GetResult(m_Coroutine.OwnerScript);
+			}
+			catch (Exception)
+			{
+				// the call it belonged to has ended as cancelled
+			}
 		}
 
 		// The token was cancelled: on whichever thread did it.
@@ -185,9 +209,13 @@ namespace MoonSharp.Interpreter.Execution
 			if (Interlocked.CompareExchange(ref m_State, Done, Waiting) != Waiting)
 				return;
 
-			m_Coroutine.Abandon();
+			ScriptAwaitable late = m_Coroutine.AbandonWork();
 			m_Registration.Dispose();
 			m_Task.TrySetCanceled();
+
+			// The work goes on, and its continuation comes here when it is done.
+			Volatile.Write(ref m_Late, late);
+			TakeLate();
 		}
 	}
 }

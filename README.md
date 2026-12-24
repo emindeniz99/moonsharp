@@ -15,6 +15,10 @@ what is different, and http://www.moonsharp.org has the documentation of the ori
 - **Not sure that it is the right library?** [MoonSharp or xLua-NG](docs/choosing.md), which runs Lua in C, side by side with
   measured numbers.
 
+**Coming from MoonSharp 2.0 or from an earlier build of this fork?** A new `Script` runs Lua 5.5, not 5.2.
+[From Lua 5.2 to 5.5](docs/lua-5.2-to-5.5.md) has the one line that keeps your scripts as they are, and what changes
+if you move them.
+
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. It ran on an
 [Android phone](docs/comparison-xlua-ng.md) in October 2026. Since then it is built and run as IL2CPP code with Unity 2021.3,
 2022.3 and 6000.0, without the engine, on Linux: 3 to 5 of about 2,000 tests fail on x64, for reasons outside the library
@@ -157,8 +161,8 @@ of `[MoonSharpUserData]` is reached through reflection. Generated bindings are a
 ### Ship bytecode
 
 Loading the source of its scripts is the largest part of a game's start. As bytecode, 200 KB of Lua load in 16 ms instead of
-45 and take two thirds of the memory (IL2CPP code on Linux x64, not on a phone). [docs/game-start.md](docs/game-start.md) has the build
-step that compiles the scripts, what to know before a game downloads bytecode, and how to load without a pause.
+45 and take two thirds of the memory (IL2CPP code on Linux x64, not on a phone). **MoonSharp > Compile Scripts at Build** turns it on.
+[docs/game-start.md](docs/game-start.md) has what it does, what to know before a game downloads bytecode, and how to load without a pause.
 
 ### Little garbage in each frame
 
@@ -255,14 +259,15 @@ Give the version another number each time you pack: NuGet keeps the first packag
 
 ## What you get
 
-- **Lua 5.2**, coroutines and most of the standard library included. [What differs](docs/lua-differences.md) is written down,
+- **Lua 5.5** with 64-bit integers, or **Lua 5.2** per script, coroutines and most of the standard library included.
+  Scripts written for MoonSharp's Lua 5.2 need [one line or a few changes](docs/lua-5.2-to-5.5.md). [What differs](docs/lua-differences.md) is written down,
   and [Luau's syntax](docs/lua-differences.md#luaus-syntax-as-an-option) is an option.
 - **C# from Lua and Lua from C#.** Scripts reach the types that you name and nothing else
   ([docs/registration.md](docs/registration.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
 - **Limits** on time, instructions and memory for scripts you do not trust ([docs/safe-scripts.md](docs/safe-scripts.md)).
-- **Bytecode**, which loads 200 KB of Lua in 15 ms in place of 52 ([docs/game-start.md](docs/game-start.md)).
+- **Bytecode**, which loads 200 KB of Lua in 16 ms in place of 45 ([docs/game-start.md](docs/game-start.md)).
 - **A debugger** for Visual Studio Code ([docs/debugging.md](docs/debugging.md)).
 
 The whole list is in [docs/features.md](docs/features.md).

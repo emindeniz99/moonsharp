@@ -2,6 +2,7 @@
 #pragma warning disable 1591
 
 using System;
+using MoonSharp.Interpreter.Execution.VM;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
@@ -16,7 +17,24 @@ namespace MoonSharp.Interpreter.CoreLib
 	{
 		static DateTime Time0 = DateTime.UtcNow;
 		static DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-		const double MinUnixTime = -62135596800.0 + 86400.0, MaxUnixTime = 253402300799.0 - 86400.0;
+		const double MinUnixTime = -62135596800.0, MaxUnixTime = 253402300799.0;
+
+		// In the first and the last hours that DateTime holds, the time zone can lead out of them.
+		static bool HasLocalTime(double t)
+		{
+			if (t >= MinUnixTime + 86400 && t <= MaxUnixTime - 86400)
+				return true;
+
+			try
+			{
+				double local = t + TimeZoneInfo.Local.GetUtcOffset(FromUnixTime(t)).TotalSeconds;
+				return local >= MinUnixTime && local <= MaxUnixTime;
+			}
+			catch (TimeZoneNotFoundException)
+			{
+				return true; // as UTC, see ToLocal
+			}
+		}
 
 		private static DateTime FromUnixTime(double unixtime)
 		{
@@ -33,6 +51,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue difftime(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
+			if (executionContext.Lua55)
+				return executionContext.Result((double)((decimal)Lua55.Library55.Integer(args, 0, "difftime") - Lua55.Library55.Integer(args, 1, "difftime")) + 0.0); // not -0.0
+
 			DynValue t2 = args.AsType(0, "difftime", DataType.Number, false);
 			DynValue t1 = args.AsType(1, "difftime", DataType.Number, true);
 
@@ -52,23 +73,37 @@ namespace MoonSharp.Interpreter.CoreLib
 				DynValue vt = args.AsType(0, "time", DataType.Table, true);
 				if (vt.Type == DataType.Table)
 				{
-					DateTime? parsed = ParseTimeTable(vt.Table);
+					DateTime? parsed = ParseTimeTable(vt.Table, executionContext.Lua55);
 
-					// A date DateTime cannot hold: nil, as Lua 5.2 returns when mktime fails.
+					if (parsed != null)
+						parsed = LocalToUtc(parsed.Value, vt.Table.Get("isdst"));
+
+					// A date DateTime cannot hold: nil, as Lua 5.2 returns when mktime fails, and an error since Lua 5.3.
 					if (parsed == null)
-						return DynValue.Nil;
+					{
+						if (executionContext.Lua55)
+							throw new ScriptRuntimeException("time result cannot be represented in this installation");
 
-					parsed = LocalToUtc(parsed.Value, vt.Table.Get("isdst"));
-
-					if (parsed == null)
 						return DynValue.Nil;
+					}
 
 					date = parsed.Value;
+
+					// Since Lua 5.3 the table gets the fields of that time: month 13 becomes January.
+					if (executionContext.Lua55)
+					{
+						bool isDst;
+						DateTime local = ToLocal(date, out isDst);
+						SetFields(executionContext, vt.Table, local, isDst);
+					}
 				}
 			}
 
 			// Whole seconds, as C's time_t; before 1970 they are negative, as os.date reads them.
-			return executionContext.Result(Math.Floor((date - Epoch).TotalSeconds));
+			double seconds = Math.Floor((date - Epoch).TotalSeconds);
+
+			// An integer since Lua 5.3.
+			return executionContext.Lua55 ? executionContext.Result((long)seconds) : executionContext.Result(seconds);
 		}
 
 		/// <summary>
@@ -113,8 +148,34 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 		}
 
-		static DateTime? ParseTimeTable(Table t)
+		static DateTime? ParseTimeTable(Table t, bool lua55)
 		{
+			// Lua 5.3 and later read the year first and want integers.
+			if (lua55)
+			{
+				foreach (string field in s_DateFields)
+				{
+					DynValue v = t.Get(field);
+					LuaValue number = v.ToLuaValue();
+					long whole = 0;
+
+					if (v.Type == DataType.String && !LuaInteger.TryParseNumber(v.String, out number))
+						number = LuaValue.Nil;
+
+					if (v.IsNil() && (field == "year" || field == "month" || field == "day"))
+						throw new ScriptRuntimeException("field '{0}' missing in date table", field);
+
+					if (v.IsNotNil() && !Processor.ToInteger(ref number, out whole))
+						throw new ScriptRuntimeException("field '{0}' is not an integer", field);
+
+					// C keeps the years from 1900 and the months from 0, each in an int.
+					long offset = field == "year" ? 1900 : field == "month" ? 1 : 0;
+
+					if (v.IsNotNil() && (whole >= 0 ? whole - offset > int.MaxValue : whole < int.MinValue + offset))
+						throw new ScriptRuntimeException("field '{0}' is out-of-bound", field);
+				}
+			}
+
 			int sec = GetTimeTableField(t, "sec") ?? 0;
 			int min = GetTimeTableField(t, "min") ?? 0;
 			int hour = GetTimeTableField(t, "hour") ?? 12;
@@ -148,6 +209,21 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		static void SetFields(ScriptExecutionContext executionContext, Table t, DateTime time, bool isDst)
+		{
+			t.Set("year", executionContext.Whole(time.Year));
+			t.Set("month", executionContext.Whole(time.Month));
+			t.Set("day", executionContext.Whole(time.Day));
+			t.Set("hour", executionContext.Whole(time.Hour));
+			t.Set("min", executionContext.Whole(time.Minute));
+			t.Set("sec", executionContext.Whole(time.Second));
+			t.Set("wday", executionContext.Whole(((int)time.DayOfWeek) + 1));
+			t.Set("yday", executionContext.Whole(time.DayOfYear));
+			t.Set("isdst", DynValue.NewBoolean(isDst));
+		}
+
+		static readonly string[] s_DateFields = { "year", "month", "day", "hour", "min", "sec" };
+
 		private static int? GetTimeTableField(Table t, string key)
 		{
 			DynValue v = t.Get(key);
@@ -158,6 +234,23 @@ namespace MoonSharp.Interpreter.CoreLib
 				return d.Value > int.MinValue && d.Value <= int.MaxValue ? (int)d.Value : int.MinValue;
 
 			return null;
+		}
+
+		static DateTime ToLocal(DateTime utc, out bool isDst)
+		{
+			try
+			{
+				// Asked with the UTC time: in the hour that comes twice the local time does not tell on .NET 11.
+				isDst = TimeZoneInfo.Local.IsDaylightSavingTime(utc);
+				return TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local);
+			}
+			catch (TimeZoneNotFoundException)
+			{
+				// this catches a weird mono bug: https://bugzilla.xamarin.com/show_bug.cgi?id=11817
+				// however the behavior is definitely not correct. damn.
+				isDst = false;
+				return utc;
+			}
 		}
 
 		[MoonSharpModuleMethod]
@@ -174,10 +267,18 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				double t = vtime.Number;
 
-				// Not a time DateTime holds, with a day to spare for the time zone (or NaN): nil, as Lua 5.2
-				// returns for a time gmtime and localtime cannot convert.
-				if (!(t >= MinUnixTime && t <= MaxUnixTime))
+				if (Math.Floor(t) != t && executionContext.Lua55)
+					throw ScriptRuntimeException.BadArgument(1, "date", "number has no integer representation");
+
+				// Not a time DateTime holds, in the time zone asked for (or NaN): nil, as Lua 5.2 returns for a time
+				// gmtime and localtime cannot convert, and an error since Lua 5.3.
+				if (!(t >= MinUnixTime && t <= MaxUnixTime) || !(format.StartsWith("!", StringComparison.Ordinal) || HasLocalTime(t)))
+				{
+					if (executionContext.Lua55)
+						throw new ScriptRuntimeException("date result cannot be represented in this installation");
+
 					return DynValue.Nil;
+				}
 
 				reference = FromUnixTime(t);
 			}
@@ -190,17 +291,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			else
 			{
-				try
-				{
-					// Asked with the UTC time: in the hour that comes twice the local time does not tell on .NET 11.
-					isDst = TimeZoneInfo.Local.IsDaylightSavingTime(reference);
-					reference = TimeZoneInfo.ConvertTimeFromUtc(reference, TimeZoneInfo.Local);
-				}
-				catch (TimeZoneNotFoundException)
-				{
-					// this catches a weird mono bug: https://bugzilla.xamarin.com/show_bug.cgi?id=11817
-					// however the behavior is definitely not correct. damn.
-				}
+				reference = ToLocal(reference, out isDst);
 			}
 
 
@@ -208,15 +299,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				Table t = new Table(executionContext.GetScript());
 
-				t.Set("year", DynValue.NewNumber(reference.Year));
-				t.Set("month", DynValue.NewNumber(reference.Month));
-				t.Set("day", DynValue.NewNumber(reference.Day));
-				t.Set("hour", DynValue.NewNumber(reference.Hour));
-				t.Set("min", DynValue.NewNumber(reference.Minute));
-				t.Set("sec", DynValue.NewNumber(reference.Second));
-				t.Set("wday", DynValue.NewNumber(((int)reference.DayOfWeek) + 1));
-				t.Set("yday", DynValue.NewNumber(reference.DayOfYear));
-				t.Set("isdst", DynValue.NewBoolean(isDst));
+				SetFields(executionContext, t, reference, isDst);
 
 				return DynValue.NewTable(t);
 			}
@@ -238,7 +321,6 @@ namespace MoonSharp.Interpreter.CoreLib
 				{ 'B', "MMMM" },
 				{ 'd', "dd" },
 				{ 'D', "MM/dd/yy" },
-				{ 'F', "yyyy-MM-dd" },
 				{ 'h', "MMM" },
 				{ 'H', "HH" },
 				{ 'I', "hh" },
@@ -250,7 +332,6 @@ namespace MoonSharp.Interpreter.CoreLib
 				{ 'S', "ss" },
 				{ 'T', "HH:mm:ss" },
 				{ 'y', "yy" },
-				{ 'Y', "yyyy" },
 				{ 'x', "MM/dd/yy" },
 				{ 'X', "HH:mm:ss" },
 			};
@@ -287,6 +368,14 @@ namespace MoonSharp.Interpreter.CoreLib
 				else if (STANDARD_PATTERNS.ContainsKey(c))
 				{
 					sb.Append(d.ToString(STANDARD_PATTERNS[c], CultureInfo.InvariantCulture));
+				}
+				else if (c == 'Y' || c == 'F')
+				{
+					// Year 1 is "1" in C, and "0001" in .NET.
+					sb.Append(d.Year.ToString(CultureInfo.InvariantCulture));
+
+					if (c == 'F')
+						sb.Append(d.ToString("-MM-dd", CultureInfo.InvariantCulture));
 				}
 				else if (c == 'c')
 				{
@@ -343,7 +432,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					if (c == 'V')
 						sb.Append(((thursday.DayOfYear + 6) / 7).ToString("00", CultureInfo.InvariantCulture));
 					else
-						sb.Append(thursday.ToString(c == 'G' ? "yyyy" : "yy", CultureInfo.InvariantCulture));
+						sb.Append(c == 'G' ? thursday.Year.ToString(CultureInfo.InvariantCulture) : thursday.ToString("yy", CultureInfo.InvariantCulture));
 				}
 				else if (c == 'Z' && d.Kind == DateTimeKind.Utc)
 				{

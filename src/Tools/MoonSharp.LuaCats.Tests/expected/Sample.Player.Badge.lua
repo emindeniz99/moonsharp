@@ -9,7 +9,7 @@ local Sample_Player_Badge = {}
 ---@return boolean
 function Sample_Player_Badge:Equals(obj) end
 
----@return number
+---@return integer
 function Sample_Player_Badge:GetHashCode() end
 
 ---@return any

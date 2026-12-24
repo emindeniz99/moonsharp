@@ -233,7 +233,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.DoString("sink:ParamStrings(none(), 'a')");
 				Assert.AreEqual(",a", string.Join(",", (string[])sink.Got));
 				s.DoString("sink:Int(1)");
-				Assert.AreEqual("cannot convert a void to a clr type System.Int32",
+				Assert.AreEqual("cannot convert a void to a clr type System.Int32 (is an argument missing?)",
 					Assert.Throws<ScriptRuntimeException>(() => s.DoString("sink:Int()")).Message);
 
 				s.DoString("sink:Dyn('x')");

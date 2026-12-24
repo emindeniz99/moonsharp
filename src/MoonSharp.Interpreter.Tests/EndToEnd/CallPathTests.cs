@@ -758,5 +758,44 @@ nilnilnil".Replace("\r", ""), r.String);
 				Assert.AreEqual(1, keeper.Kept[0].CallingLocation.FromLine);
 			}
 		}
+
+		[Test]
+		public void CallPath_ResultsAsTheLastArguments()
+		{
+			// f(g(), h()): g gives one value however many it returns, also when h returns none and g's is the last.
+			DynValue r = new Script().DoString(@"
+				local function count(...) return select('#', ...) .. tostring((...)) end
+				local function pass(...) return ... end
+				local function two() return 'a', 'b' end
+				local function none() end
+				local out = {}
+				for i = 1, 2 do
+					out[#out + 1] = count(two(), pass())
+					out[#out + 1] = count(two(), none())
+					out[#out + 1] = count(pass(), pass())
+					out[#out + 1] = count(two(), two(), pass())
+					out[#out + 1] = count(two(), pass('c', 'd'))
+					out[#out + 1] = count(pass())
+				end
+				return table.concat(out, ' ')");
+
+			const string expected = "1a 1a 1nil 2a 3a 0nil";
+			Assert.AreEqual(expected + " " + expected, r.String);
+		}
+
+		[Test]
+		public void CallPath_AFunctionReturnsMoreValuesThanTheStackHolds()
+		{
+			// The values of a long table.unpack stay off the value stack, whose size is limited.
+			DynValue r = new Script().DoString(@"
+				local t = {}
+				for i = 1, 300000 do t[i] = i end
+				local function many() return 0, table.unpack(t) end
+				local all = { many() }
+				local first, second = many()
+				return #all .. ' ' .. all[300001] .. ' ' .. first .. second");
+
+			Assert.AreEqual("300001 300000 01", r.String);
+		}
 	}
 }

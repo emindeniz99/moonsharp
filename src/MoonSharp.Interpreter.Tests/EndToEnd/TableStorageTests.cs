@@ -1142,5 +1142,53 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsFalse(r.Tuple[3].Boolean);
 			StringAssert.Contains("wrong number of arguments to 'insert'", r.Tuple[4].String);
 		}
+
+		[Test]
+		public void NextGoesOnAfterAKeyClearedBeforeAnotherWasRemoved()
+		{
+			// The host stands on key 5, clears it, and removes key 2: the keys after 2 move to another form of
+			// storage, and the cleared one must move along, or the walk cannot go on from it.
+			Table t = new Script().DoString("local t = {} for i = 1, 8 do t[i] = i * 10 end return t").Table;
+			t.Set(5, DynValue.Nil);
+			Assert.IsTrue(t.Remove(2));
+
+			string seen = "";
+
+			for (TablePair? p = t.NextKey(DynValue.NewNumber(5)); p.Value.Key.IsNotNil(); p = t.NextKey(p.Value.Key))
+				seen += p.Value.Key.Number + "=" + p.Value.Value.Number + " ";
+
+			Assert.AreEqual("6=60 7=70 8=80 ", seen);
+		}
+
+		[Test]
+		public void KeysOverASparseArrayDoLinearWork()
+		{
+			// The array part grows only for more than half of its new size: a refusal must not be decided again, over
+			// the whole array, for each of the keys that follow.
+			DynValue res;
+			long steps = ScanStepsOf(new Script(), @"
+				local t = {}
+				for i = 1, 4096 do t[i] = i end
+				for i = 1, 4000 do t[i] = nil end
+				for i = 4097, 8000 do t[i] = i t[i] = nil end
+				return t[4096]", out res);
+			Assert.AreEqual(4096, res.Number);
+			Assert.Less(steps, 100000);
+		}
+
+		[Test]
+		public void FractionalKeysCloseToEachOtherAreFoundFast()
+		{
+			// With one hash for all fractions of an integer, a script could make the table a list: 100,000 keys took
+			// 5 billion steps that no limit counts.
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			DynValue r = new Script().DoString(@"
+				local t, sum = {}, 0
+				for i = 1, 100000 do t[i / 100001] = 1 end
+				for i = 1, 100000 do sum = sum + t[i / 100001] end
+				return sum");
+			Assert.AreEqual(100000, r.Number);
+			Assert.Less(clock.Elapsed.TotalSeconds, 5.0);
+		}
 	}
 }

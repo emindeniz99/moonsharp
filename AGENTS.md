@@ -12,7 +12,7 @@ file adds what an agent needs on top of it.
 |---|---|
 | Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and VM), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityImporterCheck` (the `.lua` importer against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `DocSamples` (compiles and runs the samples of the documentation) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
@@ -23,6 +23,7 @@ file adds what an agent needs on top of it.
 | Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([README](README.md#lua-files-as-assets)) |
 | Benchmarks and other developer tools | `src/DevTools` ([Benchmarks README](src/DevTools/Benchmarks/README.md)) |
 | Size tracking | `tools/size` (ROADMAP, "Size tracking") |
+| Standing controls: planted faults that a test must notice | `tools/controls` ([README](tools/controls/README.md)) |
 | Plans, decisions, open work, "Needs the owner" | [docs/ROADMAP.md](docs/ROADMAP.md) |
 | Every change a script or host can observe | [docs/MIGRATING.md](docs/MIGRATING.md) |
 | Upstream relationship and upstream issues | [docs/upstream.md](docs/upstream.md), [docs/upstream-issues.md](docs/upstream-issues.md) |
@@ -257,6 +258,13 @@ python3 src/TestRunners/PhoneCheck/check.py --mono
 dotnet run -c Release -p:Generate=true && dotnet run -c Release
 ```
 
+**Standing controls** (when you rewrite a test, move a check or add a fast path around one): plants known faults in a
+scratch copy and fails when their tests do not notice; about a minute.
+
+```sh
+python3 tools/controls/check.py
+```
+
 **Size:** `tools/size/size.sh` (add `--nativeaot` for the NativeAOT numbers).
 **LuaCATS:** the commands in `.github/workflows/luacats.yml`.
 
@@ -264,6 +272,15 @@ dotnet run -c Release -p:Generate=true && dotnet run -c Release
 Linux IL2CPP player on 2021.3, 2022.3 and 6000.0. It needs the Unity secrets
 (ROADMAP, "Needs the owner") and cannot run locally without a Unity licence.
 State in your report that Unity was not run.
+
+**Documentation samples** (a code block in README.md or `docs/*.md`, or an API that one uses). The runner compiles and
+runs the C# and Lua samples, reads the JSON and checks the paths in shell commands; what a sample leaves out is in its
+`Contexts.cs`. CI does not run on changes to documentation only, so run it before you push one (add a part of a file
+name to run that file's samples):
+
+```sh
+dotnet run -c Release --project src/TestRunners/DocSamples
+```
 
 ### Process hygiene
 

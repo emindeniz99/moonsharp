@@ -35,6 +35,12 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
   with `ScriptExecutionContext.Return` so a C# function can read arguments and
   return values without a `DynValue`.
+- `moonsharp-host run` takes `--memory-limit`, `--time-limit` and `--instruction-limit`. The
+  worker, the browser and the command line refuse an option they do not know; a misspelled
+  limit used to be no limit ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- The errors a new user meets first say what to do: a type that is not registered, a missing
+  argument, an async function, `require` without a path, a second thread. The text of an
+  exception that nothing catches has the position in the script.
 - `InterpreterException.ErrorValue`: the value a script raised with `error`, as
   `pcall` returns it.
 - Read-only tables: `Table.ReadOnly`, and `Script.MakeLibrariesReadOnly()`, after
@@ -386,6 +392,11 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
 - A generated descriptor of a closed generic type shows no nested types, as reflection does not.
 - `Type.Method()` for a method that needs an object always says so; after a call on an object that
   has an extension method of that name it said that no overload matches.
+- `\z` in a string skips the whitespace right after it only, not the blanks after a
+  later escape such as `\n`.
+- `string.find` with a long pattern without special characters counts towards a time limit.
+- `UserData.RegisterDelegateType` after a script has called an overloaded method changes the
+  overload that the next call chooses.
 
 ### Removed
 

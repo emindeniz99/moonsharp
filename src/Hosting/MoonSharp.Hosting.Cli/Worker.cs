@@ -124,9 +124,40 @@ namespace MoonSharp.Hosting.Cli
 			return long.Parse(r.GetValueOrDefault(name) ?? "0", NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
 		}
 
+		// What each operation reads, besides id, op and context.
+		static readonly Dictionary<string, string[]> s_Fields = new Dictionary<string, string[]>
+		{
+			["version"] = Array.Empty<string>(),
+			["create"] = new[] { "int64", "luau", "instructionLimit", "timeLimitMs", "memoryLimit" },
+			["dispose"] = Array.Empty<string>(),
+			["unload"] = new[] { "module" },
+			["load"] = new[] { "module", "source" },
+			["invoke"] = new[] { "module", "function", "args", "argsJson" },
+			["run"] = new[] { "chunk", "source", "input", "inputJson" },
+			["validate"] = new[] { "chunk", "source" },
+		};
+
+		// A field that nothing reads is an error: a context without the limit that "memorylimit" was meant to
+		// set looks the same as one with it.
+		static void CheckFields(string op, Dictionary<string, string> r)
+		{
+			if (op == null || !s_Fields.TryGetValue(op, out string[] known))
+				throw new InvalidDataException("unknown op '" + op + "'");
+
+			foreach (string name in r.Keys)
+				if (name != "id" && name != "op" && name != "context" && Array.IndexOf(known, name) < 0)
+					throw new InvalidDataException("'" + op + "' has no field '" + name + "'"
+						+ (known.Length > 0 ? ", its fields are " + string.Join(", ", known) : ""));
+
+			foreach (string name in new[] { "module", "source", "function" })
+				if (Array.IndexOf(known, name) >= 0 && r.GetValueOrDefault(name) == null)
+					throw new InvalidDataException("'" + op + "' needs the field '" + name + "'");
+		}
+
 		string Dispatch(Dictionary<string, string> r)
 		{
 			string op = Text(r, "op");
+			CheckFields(op, r);
 			string contextId = Text(r, "context") ?? "default";
 
 			switch (op)

@@ -233,6 +233,11 @@ jobs:
           grep -q "StringBuilder" .artifacts/hardwire/testdump.lua
           grep -q "StringBuilder" .artifacts/hardwire/HardwiredTypesSmoke.cs
 
+      # A change of the API that breaks a sample of README.md or docs/*.md. A pull request that changes only
+      # documentation does not run this workflow: run it locally (AGENTS.md, "Documentation samples").
+      - name: Documentation samples compile and run
+        run: dotnet run --project src/TestRunners/DocSamples -c Release -v quiet
+
       - name: Compile and run hardwired descriptors
         working-directory: src/TestRunners/HardwireCheck
         run: |

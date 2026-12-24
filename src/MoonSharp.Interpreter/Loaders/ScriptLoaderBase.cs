@@ -116,12 +116,13 @@ namespace MoonSharp.Interpreter.Loaders
 				foreach (string path in paths)
 					sb.Append("\n\tno file '").Append(ExpandPath(path, modname)).Append('\'');
 
-			return sb.ToString();
+			return sb.Length > 0 ? sb.ToString() : "\n\tno path to search: set ModulePaths of the script loader, to { \"?.lua\" } for example";
 		}
 
 		/// <summary>
-		/// Gets or sets the modules paths used by the "require" function. If null, the default paths are used (using
-		/// environment variables etc.). 
+		/// Gets or sets the paths that the "require" function searches, with "?" in the place of the module's name: "scripts/?.lua".
+		/// If null, the default, only package.path and the global LUA_PATH are searched, which a new script does not have.
+		/// <see cref="GetDefaultEnvironmentPaths"/> gives "?;?.lua" or the paths of the environment variables.
 		/// </summary>
 		public string[] ModulePaths { get; set; }
 

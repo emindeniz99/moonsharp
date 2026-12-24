@@ -888,5 +888,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			AssertValues(s.DoString("return t.x, t[1]"), 2, 2);
 		}
+
+		[Test]
+		public void FieldCache_MetatablesWithTheSameHistoryLengthButIndexInAnotherEntry()
+		{
+			// Two keys each, in the other order: as many changes, other entries.
+			DynValue r = Run(@"
+				local A, B, other = { k = 'A' }, { k = 'B' }, { k = 'other' }
+				local m1, m2 = {}, {}
+				m1.other = other m1.__index = A
+				m2.__index = B m2.other = other
+				local o1, o2 = setmetatable({}, m1), setmetatable({}, m2)
+				local function get(o) return o.k end
+				return get(o1), get(o2), get(o1)");
+
+			AssertValues(r, "A", "B", "A");
+		}
 	}
 }

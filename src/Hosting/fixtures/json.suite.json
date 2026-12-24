@@ -39,6 +39,8 @@
     {"name": "json module: empty arrays survive a round trip only when asked", "op": "run", "chunk": "json.lua", "source": "return { json.serialize(json.parse('{\"a\":[]}')), json.serialize(json.parse('{\"a\":[]}', true)) }", "expect": ["{\"a\":{}}", "{\"a\":[]}"]},
     {"name": "json module: number formatting", "op": "run", "chunk": "json.lua", "source": "return json.serialize({ 1, 1.5, 0.1 + 0.2, 1e300, -0.0, 2^53 })", "expect": "[1,1.5,0.30000000000000004,1e+300,-0,9007199254740992]"},
     {"name": "json module: nesting of 128 arrays round-trips", "op": "run", "chunk": "json.lua", "source": "local s = string.rep('[ ', 128) .. '1' .. string.rep(' ]', 128) return json.serialize(json.parse(s)) == (s:gsub(' ', ''))", "expect": true},
-    {"name": "json module: invalid JSON is a runtime error", "op": "run", "chunk": "json.lua", "source": "return json.parse('{\"a\":')", "expectError": {"kind": "runtime", "messageContains": "json.lua:(1,0-26): Unexpected token : '<eof>'", "line": 1}}
+    {"name": "json module: invalid JSON is a runtime error", "op": "run", "chunk": "json.lua", "source": "return json.parse('{\"a\":')", "expectError": {"kind": "runtime", "messageContains": "json.lua:(1,0-26): Unexpected token : '<eof>'", "line": 1}},
+    {"name": "arguments that are not an array are refused", "module": "config", "function": "echo", "argsJson": "{\"1\": \"a\"}", "expectError": {"kind": "input", "messageContains": "arguments must be a JSON array"}},
+    {"name": "one argument without its array is refused", "module": "config", "function": "echo", "argsJson": "5", "expectError": {"kind": "input", "messageContains": "arguments must be a JSON array"}}
   ]
 }

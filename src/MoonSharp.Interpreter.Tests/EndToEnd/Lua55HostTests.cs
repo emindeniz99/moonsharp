@@ -488,6 +488,70 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("float", r.Tuple[1].String);
 		}
 
+		// pairs gives four values since Lua 5.4; the fourth, from __pairs, is closed when the loop ends.
+		[Test]
+		public void Lua55_PairsGivesTheValueToClose()
+		{
+			DynValue r = Lua55().DoString(@"
+				local closed = 0
+				local closer = setmetatable({}, { __close = function() closed = closed + 1 end })
+				local t = setmetatable({}, { __pairs = function(t) return next, t, nil, closer end })
+				for k, v in pairs(t) do end
+				for k, v in pairs(t) do break end
+				return closed, select('#', pairs({})), select('#', pairs(t)), select('#', ipairs({}))");
+
+			Assert.AreEqual(2, r.Tuple[0].Integer);
+			Assert.AreEqual(4, r.Tuple[1].Integer);
+			Assert.AreEqual(4, r.Tuple[2].Integer);
+			Assert.AreEqual(3, r.Tuple[3].Integer);
+
+			Assert.AreEqual(3, new Script().DoString("return select('#', pairs(setmetatable({}, { __pairs = function(t) return next, t, nil, 4 end })))").Number);
+		}
+
+		// While coroutine.close runs the handlers, the coroutine cannot be resumed or closed again, and it is
+		// dead afterwards whatever left the handlers.
+		[Test]
+		public void Lua55_ACoroutineBeingClosedCannotBeResumed()
+		{
+			Script script = Lua55();
+
+			DynValue r = script.DoString(@"
+				local log = {}
+				local function mk(f) return setmetatable({}, { __close = f }) end
+				local co
+				co = coroutine.create(function()
+					local a <close> = mk(function()
+						log[#log + 1] = coroutine.status(co)
+						log[#log + 1] = tostring(select(2, coroutine.resume(co)))
+						log[#log + 1] = tostring(pcall(coroutine.close, co))
+					end)
+					coroutine.yield()
+					log[#log + 1] = 'resumed!'
+				end)
+				coroutine.resume(co)
+				log[#log + 1] = tostring(coroutine.close(co))
+				log[#log + 1] = coroutine.status(co)
+				log[#log + 1] = tostring(select(2, coroutine.resume(co)))
+				return table.concat(log, '|')");
+
+			// Lua says "running" where this says "normal": the handlers run on the thread that called close.
+			Assert.AreEqual("normal|cannot resume non-suspended coroutine|false|true|dead|cannot resume dead coroutine", r.String);
+
+			// An exception of the host in the middle of the handlers.
+			script.Globals["fail"] = (System.Action)(() => { throw new System.InvalidOperationException("host"); });
+			script.DoString(@"
+				co2 = coroutine.create(function()
+					local a <close> = setmetatable({}, { __close = function() ran = true end })
+					local b <close> = setmetatable({}, { __close = function() fail() end })
+					coroutine.yield()
+					ran = 'body'
+				end)
+				coroutine.resume(co2)");
+
+			Assert.Throws<System.InvalidOperationException>(() => script.DoString("coroutine.close(co2)"));
+			Assert.AreEqual("dead|cannot resume dead coroutine|nil", script.DoString("return coroutine.status(co2) .. '|' .. select(2, coroutine.resume(co2)) .. '|' .. tostring(ran)").String);
+		}
+
 		// An integer lives in the bits of the value's double. Bits that are a NaN as a double, signaling ones too,
 		// have to come back unchanged from every place a value passes: a runtime that moved them through a
 		// floating-point register which quiets a NaN would change the integer.

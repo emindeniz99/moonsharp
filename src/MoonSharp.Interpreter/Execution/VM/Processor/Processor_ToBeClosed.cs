@@ -162,24 +162,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 			DynValue error = m_DeathError;
 			m_DeathError = null;
 
-			while (m_PendingCloseCount > 0)
-			{
-				LuaValue value = TakePendingClose();
+			// Not resumable from the first __close on: a handler that resumed it would run the rest of a body
+			// whose variables are half closed. Dead afterwards, also when an interrupt or an exception of the
+			// host leaves in the middle.
+			m_State = CoroutineState.Running;
 
-				try
+			try
+			{
+				while (m_PendingCloseCount > 0)
 				{
-					CallClose(caller, value, error);
-				}
-				catch (InterpreterException raised) when (raised is ScriptRuntimeException || raised is SyntaxErrorException)
-				{
-					error = raised.ErrorValue;
+					LuaValue value = TakePendingClose();
+
+					try
+					{
+						CallClose(caller, value, error);
+					}
+					catch (InterpreterException raised) when (raised is ScriptRuntimeException || raised is SyntaxErrorException)
+					{
+						error = raised.ErrorValue;
+					}
 				}
 			}
+			finally
+			{
+				m_State = CoroutineState.Dead;
+				DropPendingCloses(-1);
+				CloseUpvalues(0);
+				m_ValueStack.ClearUsed();
+				m_ExecutionStack.ClearUsed();
+			}
 
-			m_State = CoroutineState.Dead;
-			CloseUpvalues(0);
-			m_ValueStack.ClearUsed();
-			m_ExecutionStack.ClearUsed();
 			return error;
 		}
 	}

@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Interop.RegistrationPolicies;
+using MoonSharp.Interpreter.Interop.StandardDescriptors;
 using MoonSharp.Interpreter.Interop.UserDataRegistries;
 
 namespace MoonSharp.Interpreter.Interop.Converters
@@ -93,7 +94,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			// A type check, not d.Method: reading Method throws on NativeAOT and IL2CPP for a delegate
 			// compiled from an expression tree, and the old signature check cast any other delegate
 			// type with the same signature, which threw InvalidCastException.
-			var callback = obj as Func<ScriptExecutionContext, CallbackArguments, DynValue>;
+			var callback = obj is Delegate ? obj as Func<ScriptExecutionContext, CallbackArguments, DynValue> : null;
 			if (callback != null)
 				return DynValue.NewCallback(callback);
 
@@ -135,6 +136,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 				if (NumericConversions.TryToDouble(obj, out number)
 					&& !((obj is long || obj is ulong) && script != null && script.Options.ExactInt64Interop))
 					return LuaValue.FromNumber(number);
+
+				TypeDescriptorRegistry.ObjectType known = TypeDescriptorRegistry.RecentObjectType(obj.GetType());
+
+				if (known != null && known.BecomesUserData)
+					return LuaValue.FromObject(DataType.UserData, UserData.New(obj, known.Descriptor));
 			}
 
 			UserData created;
@@ -175,6 +181,16 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			else
 			{
 				v = UserData.Create(obj, objType, out created);
+
+				if (created != null)
+				{
+					// The next object of this type skips all that. Not an enum, whose named values share one userdata.
+					TypeDescriptorRegistry.ObjectType known = TypeDescriptorRegistry.RecentObjectType(objType);
+
+					if (known != null && known.Descriptor == created.Descriptor && !(created.Descriptor is StandardEnumUserDataDescriptor))
+						known.BecomesUserData = true;
+				}
+
 				if (v != null || created != null) return v;
 			}
 

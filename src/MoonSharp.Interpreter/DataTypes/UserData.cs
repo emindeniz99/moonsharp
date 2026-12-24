@@ -328,7 +328,7 @@ namespace MoonSharp.Interpreter
 		{
 			created = null;
 
-			var descr = TypeDescriptorRegistry.GetDescriptorForType(type, true);
+			var descr = TypeDescriptorRegistry.GetDescriptorForObjectType(type);
 			if (descr == null)
 			{
 				if (o is Type)

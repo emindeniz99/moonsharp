@@ -128,8 +128,11 @@ namespace DotNetCoreTestRunner
 
 		static int Main(string[] args)
 		{
-			// REGISTER_VM=1 runs everything with register code (ScriptOptions.RegisterVm).
-			Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") == "1";
+			// REGISTER_VM=1 or 0 runs everything with register code or without (ScriptOptions.RegisterVm).
+			string registerVm = System.Environment.GetEnvironmentVariable("REGISTER_VM");
+
+			if (!string.IsNullOrEmpty(registerVm))
+				Script.DefaultOptions.RegisterVm = registerVm == "1";
 
 			if (args.Length == 2 && args[0] == "/recursions")
 			{

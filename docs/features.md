@@ -14,6 +14,7 @@ The list of the original project, brought up to date for this fork.
 * Support for the complete Lua standard library with very few exceptions (mostly located on the 'debug' module) and a few extensions (in the string library, mostly)
 * A script waits for C# work without blocking: a call of a method that returns a `Task`, a `ValueTask`, Unity's `Awaitable` or anything else with `GetAwaiter` stops the script until the result is there, and `DoStringAsync` and `CallAsync` run such a script ([await.md](await.md))
 * Functions of a script that run over many frames (`wait(2)`, `wait_until(condition)`), without garbage in a frame: a scheduler in Lua in a sample of the Unity package ([frames.md](frames.md))
+* Scripts run as register code; `ScriptOptions.RegisterVm = false` runs them on the stack engine ([register-code.md](register-code.md))
 * Supports dumping/loading bytecode for obfuscation and quicker parsing at runtime
 * An embedded JSON parser (with no dependencies) to convert between JSON and Lua tables
 * Opt-out of Lua standard library modules to sandbox what scripts can access

@@ -26,6 +26,8 @@ if [ "$suite" != mono ]; then
   dotnet build -c Release src/TestRunners/DotNetCoreTestRunner/DotNetCoreTestRunner.csproj
   (cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net10.0 &&
     DOTNET_ROOT=/opt/dotnet-11 DOTNET_ROLL_FORWARD=Major /opt/dotnet-11/dotnet DotNetCoreTestRunner.dll /unit)
+  # Without register code: bytecode, debugged scripts and some functions run as stack code.
+  (cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net10.0 && REGISTER_VM=0 dotnet DotNetCoreTestRunner.dll /unit)
   # As Lua 5.2 here, so that the old language stays proven: the tests run in the default version otherwise, Lua 5.5
   (cd src/TestRunners/DotNetCoreTestRunner/bin/Release/net8.0 && MOONSHARP_TEST_LUA=5.2 dotnet DotNetCoreTestRunner.dll /unit)
 fi

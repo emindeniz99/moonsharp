@@ -33,6 +33,10 @@ namespace MoonSharp.Interpreter.CoreLib
 			{
 				string s = script.Options.DebugInput(interpreter.ClassicPrompt + " ");
 
+				// As in Lua. A platform without a console, such as Unity, gives null at once.
+				if (s == null || (s == "cont" && !interpreter.HasPendingCommand))
+					return DynValue.Void;
+
 				try
 				{
 					DynValue result = interpreter.Evaluate(s);
@@ -40,11 +44,11 @@ namespace MoonSharp.Interpreter.CoreLib
 					if (result != null && result.Type != DataType.Void)
 						script.Options.DebugPrint(string.Format("{0}", result));
 				}
-				catch (InterpreterException ex)
+				catch (InterpreterException ex) when (!(ex is ScriptInterruptedException))
 				{
 					script.Options.DebugPrint(string.Format("{0}", ex.DecoratedMessage ?? ex.Message));
 				}
-				catch (Exception ex)
+				catch (Exception ex) when (!(ex is ScriptInterruptedException))
 				{
 					script.Options.DebugPrint(string.Format("{0}", ex.Message));
 				}

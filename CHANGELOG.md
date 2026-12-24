@@ -285,6 +285,7 @@ the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
   `local function f() return pcall(f) end f()` did not end.
 - `dofile` and `require` end with "C stack overflow" at 200 nested levels, as in Lua 5.2; a file
   that ends in `return dofile(itself)` ran until the memory was gone.
+- `debug.debug` ends at the end of its input and with `cont`, as in Lua; without a console it never ended.
 - `__len` and `__unm` get their operand twice, as in Lua 5.2.
 - `ScriptOptions.UseLuaErrorLocations` leaves out the position where Lua 5.2 has none: `next`,
   `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.

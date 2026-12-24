@@ -1045,6 +1045,37 @@ coroutine true yafter".Replace("\r", ""), res.String);
 			Assert.AreEqual("done", script.DoString("n = 150 return dofile('down')").String);
 		}
 
+		// debug.debug reads until the end of the input or "cont". Unity has no console: its input is null at once,
+		// and debug.debug asked for it forever. An interrupt must end it too, not be printed as an error.
+		[Test]
+		public void DebugDebug_EndsWithTheInputWithContAndWithAnInterrupt()
+		{
+			Assert.AreEqual("x = 1|done", DebugConsole("x = 1", "print('x = ' .. x)"));
+			Assert.AreEqual("stdin:1: oops|2|done", DebugConsole("error('oops')", "= 1 +", "1", "cont", "print('not read')"));
+
+			var script = new Script(CoreModules.Preset_Complete);
+			bool stop = false;
+			script.Options.InterruptHandler = executed => stop;
+			script.Options.DebugInput = prompt => { Assert.IsFalse(stop, "asked again after the interrupt"); stop = true; return "while true do end"; };
+			Assert.Throws<ScriptInterruptedException>(() => script.DoString("debug.debug()"));
+		}
+
+		private static string DebugConsole(params string[] lines)
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			var printed = new List<string>();
+			int next = 0;
+			script.Options.UseLuaErrorLocations = true;
+			script.Options.DebugPrint = printed.Add;
+			script.Options.DebugInput = prompt =>
+			{
+				Assert.IsTrue(next <= lines.Length, "asked again after the end of the input");
+				return next++ < lines.Length ? lines[next - 1] : null;
+			};
+			script.DoString("debug.debug() print('done')");
+			return string.Join("|", printed.ToArray());
+		}
+
 		private static void AssertOriginalExceptionFrame(Exception exception, Type declaringType)
 		{
 			var frames = new StackTrace(exception).GetFrames();

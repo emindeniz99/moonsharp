@@ -3079,6 +3079,15 @@ behind. Modules that require each other loaded their files 15,000 times and more
 **Affected:** a program that restarts itself with `return dofile(...)` more than 200 times. A loop around `dofile` works, in
 Lua as well.
 
+## `debug.debug` ends with its input
+
+**Before:** `debug.debug()` asked for the next line for ever. In Unity, where `ScriptOptions.DebugInput` gives null at
+once, that froze the game. It also printed the interrupt of `InterruptHandler` as an error and went on.
+
+**After:** null from `DebugInput` ends it, and so does the line `cont`, as in Lua. An interrupt ends the script.
+
+**Affected:** nobody that reads from a console, except for a script variable called `cont`: `= cont` still prints it.
+
 ## `__len` and `__unm` get their operand twice
 
 **Before:** the metamethods of `#t` and `-t` got one argument.

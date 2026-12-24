@@ -2,10 +2,12 @@ using System;
 using System.Runtime.CompilerServices;
 
 // Does a method keep its locals when something that it calls throws and catches an exception?
-// Prints a line per kind of throw; the exit code is 1 when a local was wrong.
+// Prints each wrong value and a line per kind of throw; the exit code is the number of wrong values (on Linux modulo 256).
+// C# 9 and nothing but the base library, so that Unity can compile it too.
 static class Program
 {
-	const int Rounds = 50;
+	const int Rounds = 5, Calls = 4;
+	static int s_Wrong;
 	static int s_Finally;
 	static object s_Garbage;
 
@@ -49,6 +51,17 @@ static class Program
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
+	static void ThrowAnother(int k, int depth)
+	{
+		try
+		{
+			try { Throw(k, depth); }
+			catch (InvalidOperationException e) { throw new ArgumentException("another", e); }
+		}
+		catch (ArgumentException) { }
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
 	static void Collect(int k, int depth)
 	{
 		try
@@ -59,45 +72,98 @@ static class Program
 		catch (InvalidOperationException) { s_Garbage = new byte[1000]; GC.Collect(); }
 	}
 
-	static bool Test(string name, Action<int, int> call, int depth)
+	// The expected value is made in here, where no register of the caller can spoil it.
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	static int Check(int i, double value) { return Check(Number(i), value); }
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	static int Check(int i, long value) { return Check(Integer(i), value); }
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	static int Check(int i, string value) { return Check(Text(i), value); }
+
+	static int Check(object expected, object value)
+	{
+		if (expected.Equals(value))
+			return 0;
+
+		Console.WriteLine("  {0} instead of {1}", value, expected);
+		s_Wrong++;
+		return 1;
+	}
+
+	// The loop makes the compiler keep the locals in registers: a value that is used once goes to the stack, which is safe.
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	static int Doubles(Action<int, int> call, int k, int depth)
+	{
+		double a = Number(k), b = Number(k + 1);
+		int wrong = 0;
+
+		for (int i = 0; i < Calls; i++)
+		{
+			call(k, depth);
+			wrong += Check(k, a) + Check(k + 1, b);
+		}
+
+		return wrong;
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	static int Integers(Action<int, int> call, int k, int depth)
+	{
+		long a = Integer(k), b = Integer(k + 1);
+		int wrong = 0;
+
+		for (int i = 0; i < Calls; i++)
+		{
+			call(k, depth);
+			wrong += Check(k, a) + Check(k + 1, b);
+		}
+
+		return wrong;
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	static int References(Action<int, int> call, int k, int depth)
+	{
+		string a = Text(k), b = Text(k + 1);
+		int wrong = 0;
+
+		for (int i = 0; i < Calls; i++)
+		{
+			call(k, depth);
+			wrong += Check(k, a) + Check(k + 1, b);
+		}
+
+		return wrong;
+	}
+
+	static void Test(string name, Action<int, int> call, int depth)
 	{
 		int doubles = 0, integers = 0, references = 0;
 
 		for (int k = 0; k < Rounds; k++)
 		{
-			double a = Number(k), b = Number(k + 1), c = Number(k + 2), d = Number(k + 3);
-			long x = Integer(k), y = Integer(k + 1), z = Integer(k + 2);
-			string text = Text(k);
-			double[] array = { 0.2, 0.5, 0.8 };
-			call(k, depth);
-
-			if (a != k + 0.5 || b != k + 1.5 || c != k + 2.5 || d != k + 3.5)
-				doubles++;
-
-			if (x != k * 1000003L || y != (k + 1) * 1000003L || z != (k + 2) * 1000003L)
-				integers++;
-
-			if (text != "text " + k || array[0] != 0.2 || array[1] != 0.5 || array[2] != 0.8)
-				references++;
+			doubles += Doubles(call, k, depth);
+			integers += Integers(call, k, depth);
+			references += References(call, k, depth);
 		}
 
-		Console.WriteLine("{0} {1}, {2} frames: of {3} calls wrong: doubles {4}, integers {5}, references {6}",
-			Environment.Version, name, depth + 1, Rounds, doubles, integers, references);
-		return doubles + integers + references == 0;
+		Console.WriteLine("{0} {1}, {2} frames: wrong of {3}: doubles {4}, integers {5}, references {6}",
+			Environment.Version, name, depth + 1, 2 * Calls * Rounds, doubles, integers, references);
 	}
 
 	static int Main()
 	{
-		bool right = true;
-
 		foreach (int depth in new[] { 0, 19 })
 		{
-			right &= Test("no exception", Nothing, depth);
-			right &= Test("catch", Catch, depth);
-			right &= Test("finally and catch", Finally, depth);
-			right &= Test("collections", Collect, depth);
+			Test("no exception", Nothing, depth);
+			Test("catch", Catch, depth);
+			Test("finally and catch", Finally, depth);
+			Test("another exception", ThrowAnother, depth);
+			Test("collections", Collect, depth);
 		}
 
-		return right ? 0 : 1;
+		return s_Wrong;
 	}
 }

@@ -142,6 +142,55 @@ A method that returns a task always waits. To give a script the task itself, dec
 Everything runs on the main thread. The sample "A script that waits" of the package loads a text in the background, shows
 it and counts down, with `Awaitable` from Unity 2023.1 on and a task before that.
 
+### An object that is destroyed while its script waits
+
+Give the call a token and cancel it in `OnDestroy`. The script then stops where it waits and never runs again, and
+the `await` in your method throws an `OperationCanceledException`: catch it there. Without the token the script goes on
+when the task is done, after its object is gone, and its next call into Unity fails as a script error. Without the
+`catch`, Unity logs the exception of an `async void` method as unhandled.
+
+```csharp
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using MoonSharp.Interpreter;
+using UnityEngine;
+
+public class Shop : MonoBehaviour
+{
+    readonly CancellationTokenSource destroyed = new CancellationTokenSource();
+
+    async void Start()
+    {
+        var script = new Script();
+        script.Globals["wait"] = DynValue.NewCallback((context, args) => context.Await(Task.Delay(1000)));
+
+        try
+        {
+            await script.DoStringAsync("wait() print('a second later')", null, "shop.lua", destroyed.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Destroyed while the script waited: nothing of the script ran after that.
+        }
+        catch (InterpreterException e)
+        {
+            Debug.LogError(e.DecoratedMessage ?? e.Message, this);
+        }
+    }
+
+    void OnDestroy()
+    {
+        destroyed.Cancel();
+    }
+}
+```
+
+From Unity 2022.2 on, `destroyCancellationToken` of the `MonoBehaviour` is such a token without the field and without
+`OnDestroy`.
+
+### In a player
+
 Use the source generator in a player ([unity-setup.md](unity-setup.md)): it compiles `GetAwaiter()`, `IsCompleted` and
 `GetResult()` ahead of time for the type that your method returns. By reflection `Task` and `Task<T>` work as they are.
 Another awaitable (`ValueTask<int>`, `Awaitable`, UniTask) is found by reflection only when its `GetAwaiter` survived

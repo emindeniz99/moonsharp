@@ -314,29 +314,35 @@ namespace MoonSharp.Interpreter.Tests
 
 			try
 			{
-				object o = Activator.CreateInstance(t);
-				object returned = mi.Invoke(o, testCase == null ? new object[0] : CaseArguments(mi, testCase));
-
-				if (testCase != null && testCase.HasExpectedResult)
-					Assert.AreEqual(testCase.ExpectedResult, returned);
-
-				if (expectedEx != null)
+#if NETSTANDARD2_0 && !(EMBEDTEST || UNITY_5_3_OR_NEWER || UNITY_EDITOR || UNITY_STANDALONE)
+				// Without a context of its own a test's message also has every failure of the tests before it (since NUnit 3.6).
+				using (new NUnit.Framework.Internal.TestExecutionContext.IsolatedContext())
+#endif
 				{
-					return new TestResult()
+					object o = Activator.CreateInstance(t);
+					object returned = mi.Invoke(o, testCase == null ? new object[0] : CaseArguments(mi, testCase));
+
+					if (testCase != null && testCase.HasExpectedResult)
+						Assert.AreEqual(testCase.ExpectedResult, returned);
+
+					if (expectedEx != null)
 					{
-						TestName = name,
-						Message = string.Format("Exception {0} expected", expectedEx.ExpectedException),
-						Type = TestResultType.Fail
-					};
-				}
-				else
-				{
-					return new TestResult()
+						return new TestResult()
+						{
+							TestName = name,
+							Message = string.Format("Exception {0} expected", expectedEx.ExpectedException),
+							Type = TestResultType.Fail
+						};
+					}
+					else
 					{
-						TestName = name,
-						Message = "ok",
-						Type = TestResultType.Ok
-					};
+						return new TestResult()
+						{
+							TestName = name,
+							Message = "ok",
+							Type = TestResultType.Ok
+						};
+					}
 				}
 			}
 			catch (TargetInvocationException tiex)

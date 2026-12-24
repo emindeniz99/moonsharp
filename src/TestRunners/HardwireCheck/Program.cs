@@ -9,7 +9,7 @@ namespace MoonSharp.HardwireCheck
 {
 	static class Program
 	{
-		static readonly Type[] Types = { typeof(Defaults), typeof(Money), typeof(Level), typeof(Circle), typeof(Point) };
+		static readonly Type[] Types = { typeof(Defaults), typeof(Money), typeof(Level), typeof(Circle), typeof(Person), typeof(Point) };
 
 		// Each call with the result C# gives.
 		static readonly string[] Calls =
@@ -31,6 +31,7 @@ namespace MoonSharp.HardwireCheck
 			"(m + m).Cents, (-m).Cents", "24 -12",
 			"Money.op_Increment(m).Cents, Money.op_Decrement(m).Cents, m.Cents", "13 11 12",
 			"c:Size(1)", "int 1",
+			"Person.__new('n').Name, Person.__new('n').Age", "n 3",
 			"(p + p).X, (-p).X, (p:Plus(p))", "4 -2 4",
 			"select(3, p:PlusAll(p, 5))", "6",
 			"Money.op_True(m), Money.op_False(m)", "true false",
@@ -76,6 +77,7 @@ namespace MoonSharp.HardwireCheck
 				s.Globals["m"] = new Money(12);
 				s.Globals["c"] = new Circle();
 				s.Globals["p"] = new Point(2);
+				s.Globals["Person"] = typeof(Person);
 				s.Globals["Money"] = typeof(Money);
 				s.Globals["Defaults"] = typeof(Defaults);
 

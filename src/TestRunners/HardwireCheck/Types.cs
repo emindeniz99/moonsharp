@@ -37,6 +37,9 @@ namespace MoonSharp.HardwireCheck
 		public string Size(long x) { return "long " + x; }
 	}
 
+	// Its copy method is named <Clone>$, and C# sets its properties in an initializer only.
+	public record Person(string Name) { public int Age { get; init; } = 3; }
+
 	public readonly struct Point
 	{
 		public readonly int X;

@@ -373,6 +373,8 @@ namespace MoonSharp.Interpreter.Interop
 			// Arguments and results pass as objects, which a Span cannot be.
 			if (this.MethodInfo.GetParameters().Any(p => IsByRefLike(p.ParameterType)) || (!this.IsConstructor && IsByRefLike(((MethodInfo)this.MethodInfo).ReturnType)))
 				t.Set("error", DynValue.NewString("a ref struct cannot pass between a script and C#"));
+			else if (IsInitOnly(this.MethodInfo as MethodInfo))
+				t.Set("error", DynValue.NewString("C# sets an init-only property in an initializer only"));
 		}
 
 		/// <summary>
@@ -381,6 +383,11 @@ namespace MoonSharp.Interpreter.Interop
 		internal static bool CanBeObject(Type type)
 		{
 			return !type.IsByRef && !(Framework.Do.IsValueType(type) && !type.IsPrimitive && IsByRefLike(type));
+		}
+
+		internal static bool IsInitOnly(MethodInfo setter)
+		{
+			return setter != null && setter.ReturnParameter.GetRequiredCustomModifiers().Any(m => m.FullName == "System.Runtime.CompilerServices.IsExternalInit");
 		}
 
 		private static bool IsInParameter(ParameterInfo p)

@@ -356,7 +356,7 @@ namespace MoonSharp.Interpreter.Interop
 			t.Set("name", DynValue.NewString(this.Name));
 			t.Set("static", DynValue.NewBoolean(this.IsStatic));
 			t.Set("read", DynValue.NewBoolean(this.CanRead));
-			t.Set("write", DynValue.NewBoolean(this.CanWrite));
+			t.Set("write", DynValue.NewBoolean(this.CanWrite && !MethodMemberDescriptor.IsInitOnly(m_Setter)));
 			t.Set("decltype", DynValue.NewString(this.PropertyInfo.DeclaringType.FullName));
 			t.Set("declvtype", DynValue.NewBoolean(Framework.Do.IsValueType(this.PropertyInfo.DeclaringType)));
 			Type type = this.PropertyInfo.PropertyType;

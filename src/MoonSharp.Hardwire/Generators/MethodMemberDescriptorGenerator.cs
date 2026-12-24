@@ -42,6 +42,13 @@ namespace MoonSharp.Hardwire.Generators
 					return null;
 			}
 
+			// The compiler gives some methods names that code cannot write, such as the <Clone>$ of a record.
+			if (!table.Get("ctor").Boolean && !System.CodeDom.Compiler.CodeGenerator.IsValidLanguageIndependentIdentifier(memberName))
+			{
+				generator.Warning("Method '{0}' cannot be hardwired because its name is not an identifier (stack = {1}).", memberName, generator.GetStackTrace());
+				return null;
+			}
+
 			// Create the descriptor class
 			string className = m_Prefix + "_" + Guid.NewGuid().ToString("N");
 

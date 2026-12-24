@@ -759,7 +759,30 @@ namespace MoonSharp.Interpreter.Interop
 			// Argument conversion reads the arguments during the call only; a CallbackArguments parameter gets
 			// a copy (CallbackArguments.SkipMethodCall).
 			// The overload that runs gets a context of its own if it may keep it (see Execute).
-			return new CallbackFunction(GetCallback(script, obj), this.Name) { UsesArgumentsOnlyDuringCall = true, ReusesContext = true };
+			var bound = new Bound(this, script, obj);
+			return new CallbackFunction(bound.Call, this.Name) { UsesArgumentsOnlyDuringCall = true, ReusesContext = true, Method = bound };
+		}
+
+		/// <summary>
+		/// The overloads with the object and the script of a call.
+		/// </summary>
+		internal sealed class Bound
+		{
+			internal readonly OverloadedMethodMemberDescriptor Overloads;
+			internal readonly Script Script;
+			internal readonly object Object;
+
+			internal Bound(OverloadedMethodMemberDescriptor overloads, Script script, object obj)
+			{
+				Overloads = overloads;
+				Script = script;
+				Object = obj;
+			}
+
+			internal DynValue Call(ScriptExecutionContext context, CallbackArguments args)
+			{
+				return Overloads.PerformOverloadedCall(Script, Object, context, args);
+			}
 		}
 
 		private CallbackFunction m_MethodCallback;
@@ -781,7 +804,7 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			var callback = new CallbackFunction(
 				(context, args) => PerformOverloadedCall(context.GetScript(), args.UserDataAt(0).Object, context, args), this.Name)
-				{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true, Method = this };
+				{ UsesArgumentsOnlyDuringCall = true, ReusesContext = true, ServesEveryObject = true, Method = new Bound(this, null, null) };
 
 			Volatile.Write(ref m_MethodCallback, callback);
 			return callback;

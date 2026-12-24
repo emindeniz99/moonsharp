@@ -128,9 +128,10 @@ namespace MoonSharp.Interpreter
 		internal bool ServesEveryObject;
 
 		/// <summary>
-		/// The overloads that such a function calls, so that the VM can call them without this function.
+		/// What a function calls that is a method of a C# object, so that the VM can call it without this function. For the
+		/// object in the first argument when the function <see cref="ServesEveryObject"/>.
 		/// </summary>
-		internal Interop.OverloadedMethodMemberDescriptor Method;
+		internal Interop.OverloadedMethodMemberDescriptor.Bound Method;
 
 		/// <summary>
 		/// A MoonSharp-internal callback as a DynValue, with <see cref="ReusesContext"/> set: the callback must
@@ -162,6 +163,16 @@ namespace MoonSharp.Interpreter
 		internal DynValue InvokeOnStack(ScriptExecutionContext executionContext, CallbackArguments.StackArguments args,
 			Execution.VM.ValueStack stack, int first, int count, bool isMethodCall)
 		{
+			SetArguments(executionContext, args, stack, first, count, isMethodCall);
+			return ClrCallback(executionContext, args) ?? DynValue.Nil;
+		}
+
+		/// <summary>
+		/// Gives <paramref name="args"/> the values of a call, for <see cref="InvokeOnStack"/>.
+		/// </summary>
+		internal void SetArguments(ScriptExecutionContext executionContext, CallbackArguments.StackArguments args,
+			Execution.VM.ValueStack stack, int first, int count, bool isMethodCall)
+		{
 			args.ColonCall = isMethodCall;
 
 			if (isMethodCall)
@@ -175,7 +186,6 @@ namespace MoonSharp.Interpreter
 			}
 
 			args.Reuse(stack, first, count, isMethodCall);
-			return ClrCallback(executionContext, args) ?? DynValue.Nil;
 		}
 
 		/// <summary>

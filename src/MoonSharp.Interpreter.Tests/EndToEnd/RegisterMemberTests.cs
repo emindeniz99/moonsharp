@@ -45,6 +45,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public object Null() { return null; }
 			public Probe Self() { return this; }
 			public int Count(params int[] values) { return values.Length; }
+			public int Count(Table t) { return 1; }
 			public static int Twice(int n) { return n * 2; }
 		}
 
@@ -107,6 +108,88 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual("1", Run(script, "local p = p local x = p.Pair return x"), mode);
 				Assert.AreEqual("nil", Run(script, "local p = p local x = p.None return x"), mode);
 				Assert.AreEqual("text nil", Run(script, "local p = p p.Text = 'text' local a = p.Text p.Text = nil return a, p.Text"), mode);
+			});
+		}
+
+		// Functions bound to a class or an object, called with '.' and ':' and from other places.
+		[Test]
+		public void RegisterMembers_BoundFunctions()
+		{
+			InBothEngines((mode, script, p) =>
+			{
+				script.Globals["P"] = UserData.CreateStatic<Probe>();
+				Assert.AreEqual("8 8 8 5 5", Run(script, "local P, p, f = P, p, P.Twice return P.Twice(4), f(4), p.Twice(4), p.Add(2, 3), p:Add(2, 3)"), mode);
+				Assert.AreEqual("180", Run(script, "local P, n = P, 0 for i = 1, 9 do n = n + P.Twice(i) + P.Twice(i) end return n"), mode);
+
+				foreach (ColonOperatorBehaviour colon in new[] { ColonOperatorBehaviour.TreatAsColon, ColonOperatorBehaviour.TreatAsDot, ColonOperatorBehaviour.TreatAsDotOnUserData })
+				{
+					script.Options.ColonOperatorClrCallbackBehaviour = colon;
+					string[] outcomes = new string[4];
+					string[] codes = { "return p:Add(2, 3)", "local t = { Add = p.Add } return t.Add(2, 3)", "local t = { Add = p.Add } return t:Add(3)", "local P = P return P:Twice(4)" };
+
+					for (int k = 0; k < codes.Length; k++)
+					{
+						try { outcomes[k] = Run(script, codes[k]); }
+						catch (ScriptRuntimeException ex) { outcomes[k] = ex.Message; }
+					}
+
+					string key = mode.Substring(0, mode.LastIndexOf(' ')) + colon, expected;
+
+					if (s_Colon.TryGetValue(key, out expected))
+						Assert.AreEqual(expected, string.Join("|", outcomes), mode + colon);
+					else
+						s_Colon.Add(key, string.Join("|", outcomes));
+				}
+			});
+
+			s_Colon.Clear();
+		}
+
+		static readonly Dictionary<string, string> s_Colon = new Dictionary<string, string>();
+
+		// A coroutine that yields in a Lua function which C# asked the VM to call, and one that C# calls itself.
+		[Test]
+		public void RegisterMembers_InsideACoroutine()
+		{
+			InBothEngines((mode, script, p) =>
+			{
+				Assert.AreEqual("7 40 9", Run(script, @"local p = p local co = coroutine.wrap(function(a) local x = p:Tail(function(n) local r = coroutine.yield(a) return n * r end)
+					coroutine.yield(x) return p:Add(4, 5) end) return co(7), co(10), co()"), mode);
+				Assert.AreEqual("false", Run(script, "local p = p local co = coroutine.create(function() p:Call(1) end) p.Function = function() coroutine.yield() end return (coroutine.resume(co))"), mode);
+				Assert.AreEqual("5", Run(script, "return p:Add(2, 3)"), mode);
+			});
+		}
+
+		// The handler is asked and the count goes on in and after calls of C#.
+		[Test]
+		public void RegisterMembers_CanBeInterrupted()
+		{
+			InBothEngines((mode, script, p) =>
+			{
+				script.Options.InterruptHandler = n => n > 100000;
+				Assert.Throws<ScriptInterruptedException>(() => Run(script, "local p = p while true do p:Add(1, 2) p.Hp = p.Hp end"), mode);
+				script.Options.InterruptHandler = null;
+				Assert.AreEqual("5", Run(script, "return p:Add(2, 3)"), mode);
+			});
+		}
+
+		// What a call was given and gave can be collected when nothing of the script has it.
+		[Test]
+		public void RegisterMembers_LetGoOfArgumentsAndResults()
+		{
+			InBothEngines((mode, script, p) =>
+			{
+				var weak = new List<WeakReference>();
+				script.Globals["make"] = DynValue.NewCallback((c, a) => { var t = new Table(script); weak.Add(new WeakReference(t)); return DynValue.NewTable(t); });
+				script.Globals["count"] = DynValue.NewCallback((c, a) =>
+				{
+					GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+					int alive = 0;
+					foreach (WeakReference w in weak) if (w.IsAlive) alive++;
+					return DynValue.NewNumber(alive);
+				});
+				double alive1 = double.Parse(Run(script, "local p = p for i = 1, 50 do p:Count(make()) end return count()"));
+				Assert.LessOrEqual(alive1, 3, mode);
 			});
 		}
 

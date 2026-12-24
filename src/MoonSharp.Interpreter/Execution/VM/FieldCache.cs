@@ -104,6 +104,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_Hash = Table.StringHash(key);
 		}
 
+		internal string Key
+		{
+			get { return m_Key; }
+		}
+
 		/// <summary>
 		/// Whether <paramref name="key"/> is the string this cache was made for, the same object.
 		/// </summary>

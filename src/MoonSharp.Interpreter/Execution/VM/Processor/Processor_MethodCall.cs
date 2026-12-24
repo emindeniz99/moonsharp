@@ -11,14 +11,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int NOT_READ = -103;
 
 		/// <summary>
-		/// object:Method(...) of register code: <see cref="Internal_ExecCall"/> for the callback that serves every object
-		/// (OverloadedMethodMemberDescriptor.MethodCallback), whose frame has no handlers. One result goes from the C#
-		/// function to its register, where the way for every call copies it three times. Everything else ends in
-		/// <see cref="ClrCallReturned"/>, as every call. The function is at <paramref name="at"/>, the object after it.
+		/// object:Method(...) and Class.Function(...) of register code: <see cref="Internal_ExecCall"/> for a function that is a
+		/// method of C# (CallbackFunction.Method), whose frame has no handlers. One result goes from the C# function to its
+		/// register, where the way for every call copies it three times. Everything else ends in <see cref="ClrCallReturned"/>,
+		/// as every call. The function is at <paramref name="at"/>, the arguments after it.
 		/// </summary>
 		private int RegisterMethodCall(CallbackFunction callback, int at, int argsCount, int instructionPtr, int call, ref RInstr ins, int bp, int frameTop)
 		{
-			UserData self = (UserData)m_ValueStack.Items[at + 1].Object;
+			LuaValue[] items = m_ValueStack.Items;
+			object self = callback.ServesEveryObject ? ((UserData)items[at + 1].Object).Object : callback.Method.Object;
+			bool thisCall = m_RootChunk.Code[call].OpCode == OpCode.ThisCall;
+
+			// Most functions over a string go over it once.
+			for (int k = at + 1; k <= at + argsCount; k++)
+			{
+				if (items[k].Type == DataType.String)
+				{
+					StringWork(ref items[k]);
+					items = m_ValueStack.Items; // an interrupt handler can call Lua
+				}
+			}
+
 			Debugging.SourceRef sref = GetCurrentSourceRef(call);
 			int depth = m_ExecutionStack.Count;
 			int cCalls = m_ExecutionStack.Peek().CCalls;
@@ -29,18 +42,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.CallingSourceRef = sref;
 			frame.BasePointer = -1;
 			frame.ArgCount = argsCount;
-			frame.Flags = CallStackItemFlags.MethodCall;
+			frame.Flags = thisCall ? CallStackItemFlags.MethodCall : CallStackItemFlags.None;
 			frame.CCalls = cCalls;
 
 			ScriptExecutionContext context = CallContext(depth, callback, sref);
 			CallbackArguments.StackArguments args = CallArguments(depth);
 			int top = m_ValueStack.Count;
 
-			// As CallbackFunction.InvokeOnStack: the first argument is a userdata here.
-			args.ColonCall = true;
-			args.Reuse(m_ValueStack, at + 1, argsCount, m_Script.Options.ColonOperatorClrCallbackBehaviour != ColonOperatorBehaviour.TreatAsColon);
+			callback.SetArguments(context, args, m_ValueStack, at + 1, argsCount, thisCall);
 
-			DynValue ret = callback.Method.PerformOverloadedCall(m_Script, self.Object, context, args) ?? DynValue.Nil;
+			DynValue ret = callback.Method.Overloads.PerformOverloadedCall(m_Script, self, context, args) ?? DynValue.Nil;
 
 			bool none = ReferenceEquals(ret, DynValue.Void);
 
@@ -72,17 +83,31 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int site = p.Code[pc - 1].C;
 			FieldCache cache = p.Caches[site] ?? RegisterCache(p, pc, site);
 			Interop.BasicDescriptors.IValueMemberDescriptor member = cache.ValueOf(ud);
+			LuaValue value;
 
 			if (member == null)
 			{
 				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
-				member = descriptor != null ? cache.LookupValue(descriptor, false) : null;
-			}
 
-			LuaValue value;
+				if (descriptor == null)
+					return NOT_READ;
+
+				// Class.Function: the userdata keeps the function that the general path made.
+				DynValue bound = descriptor.FindBoundMember(m_Script, ud, cache.Key);
+
+				if (bound != null)
+				{
+					value = bound.ToLuaValue();
+					goto found;
+				}
+
+				member = cache.LookupValue(descriptor, false);
+			}
 
 			if (member == null || !member.TryGetLuaValue(m_Script, ud.Object, out value))
 				return NOT_READ;
+
+		found:
 
 			if (m_Script.MemoryLimit != 0)
 				m_Script.ChargeValue(ref value);

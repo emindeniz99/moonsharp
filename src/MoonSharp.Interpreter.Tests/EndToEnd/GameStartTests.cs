@@ -1,7 +1,9 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using MoonSharp.Generated;
+using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using NUnit.Framework;
@@ -9,7 +11,8 @@ using NUnit.Framework;
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
 	/// <summary>
-	/// What the first script of a program does not do: look for overrides that cannot be there.
+	/// What the first script of a program does not do: look for overrides that cannot be there, and split texts into lines
+	/// that nobody reads.
 	/// </summary>
 	[TestFixture]
 	public class GameStartTests
@@ -118,6 +121,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				// 0 here, about 1,400 with a look for overrides.
 				Assert.IsTrue(more <= 100, make().GetType().Name + ": " + more + " bytes more");
 			}
+		}
+
+		[Test]
+		public void SourceLines_AreSplitWhenSomebodyAsks()
+		{
+			Script s = new Script();
+			s.LoadString("local a = 1\n\nreturn a\r\n", null, "two\nlines");
+			SourceCode source = s.GetSourceCode(s.SourceCodeCount - 1);
+			FieldInfo kept = typeof(SourceCode).GetField("m_Lines", Private);
+
+			Assert.IsNull(kept.GetValue(source));
+
+			string[][] seen = new string[8][];
+			Thread[] threads = Enumerable.Range(0, seen.Length).Select(i => new Thread(() => seen[i] = source.Lines)).ToArray();
+
+			foreach (Thread t in threads) t.Start();
+			foreach (Thread t in threads) t.Join();
+
+			// The first line names the chunk, whatever its name holds.
+			CollectionAssert.AreEqual(new string[] { "-- Begin of chunk : two\nlines ", "local a = 1", "", "return a\r", "" }, seen[0]);
+			Assert.IsTrue(seen.All(lines => ReferenceEquals(lines, seen[0])));
+			Assert.AreSame(seen[0], source.Lines);
+		}
+
+		[Test]
+		public void SourceLines_TheMemoryLimitCountsTheTextOnce()
+		{
+			Script s = new Script();
+			s.MemoryLimit = 3000000;
+			// 2 MB of text.
+			Assert.AreEqual(1, s.DoString("--" + new string('x', 1000000) + "\nreturn 1").Number);
 		}
 	}
 }

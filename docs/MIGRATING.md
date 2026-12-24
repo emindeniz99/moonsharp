@@ -3918,6 +3918,15 @@ warning in the Console, with what to add: in an IL2CPP player generated bindings
 **Affected:** Unity projects that register types by reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns the
 warning off.
 
+## The memory limit counts the text of a chunk once
+
+**Before:** a `Script` kept the text of each chunk twice, as a string and as an array of lines, and `Script.MemoryLimit` counted both.
+
+**After:** the lines are made when `SourceCode.Lines` or `GetCodeSnippet` is called for the first time, on any thread, and the limit counts
+the text once. A script under a limit can load more text.
+
+**Affected:** hosts that rely on the exact size at which a chunk is refused.
+
 ## Generated descriptors have a class of their own
 
 **Before:** the source generator derived descriptors from `DispatchingUserDataDescriptor`.

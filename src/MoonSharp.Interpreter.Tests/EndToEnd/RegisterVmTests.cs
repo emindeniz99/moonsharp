@@ -1357,6 +1357,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The variables of a block that has ended: a coroutine that yields for the rest of the game, or a loop without an end, must
+		// not keep what they held. Stack code clears them at the end of the block.
+		[Test]
+		public void RegisterVm_LetsGoOfWhatBlocksHeld()
+		{
+			string[] programs = {
+				"do local t = new() use(t) end WAIT", "use(new(), new()) WAIT", "for i = 1, 3 do local t = new() use(t) end WAIT", "for k, v in pairs({ new(), new() }) do use(v) end WAIT",
+				"do local t = new() keep = function() return t end end keep = nil WAIT", "if new() then local a, b = new(), new() use(a, b) end WAIT",
+				"local function late() WAIT end do local t = new() end late()", "local function middle() do local t = new() end WAIT end middle()", "local t = new() t = nil local n = #{ new(), x = new() } WAIT",
+				"local function deep(n) local t = new() if n > 0 then deep(n - 1) end end deep(20) local a, b, c = 1 WAIT",
+				"repeat local t = new() local f = function() return t end until f() WAIT",
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (string program in programs)
+					foreach (string wait in new[] { "coroutine.yield()", "for i = 1, 30000 do end look()", "measure() look()" })
+					{
+						Script s = new Script(CoreModules.Preset_Complete, version);
+						s.Options.RegisterVm = true;
+						var made = new List<Table>();
+						Coroutine co = null;
+						int held = -1;
+						Action look = () => held = ObjectsInSlots(co).FindAll(o => o is Table && made.Contains((Table)o)).Count;
+						s.Globals["new"] = (Func<Table>)(() => { var t = new Table(s); made.Add(t); return t; });
+						s.Globals["use"] = DynValue.NewCallback((c, a) => DynValue.Nil);
+						s.Globals["measure"] = (Action)(() => s.MeasureMemory());
+						s.Globals["look"] = look;
+						co = s.CreateCoroutine(s.LoadString(program.Replace("WAIT", wait))).Coroutine;
+						co.Resume();
+
+						if (co.State == CoroutineState.Suspended)
+							look();
+
+						Assert.Greater(made.Count, 0);
+						Assert.AreEqual(0, held, program.Replace("WAIT", wait) + ", " + version);
+					}
+		}
+
 		[Test]
 		public void RegisterVm_AMeasurementBetweenTwoInstructionsKeepsWhatTheFirstWrote()
 		{
@@ -1440,10 +1478,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(0, ObjectsInSlots(s).Count);
 		}
 
-		private static System.Collections.Generic.List<object> ObjectsInSlots(Script s)
+		private static System.Collections.Generic.List<object> ObjectsInSlots(object owner)
 		{
 			var fields = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-			object processor = typeof(Script).GetField("m_MainProcessor", fields).GetValue(s);
+			object processor = owner.GetType().GetField(owner is Script ? "m_MainProcessor" : "m_Processor", fields).GetValue(owner); // or of a coroutine
 			object stack = processor.GetType().GetField("m_ValueStack", fields).GetValue(processor);
 			Array items = (Array)stack.GetType().GetField("Items", fields).GetValue(stack);
 

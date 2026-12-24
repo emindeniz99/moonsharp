@@ -228,7 +228,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			thread.Nesting--;
 
 			if (m_RegisterTop != 0)
+			{
 				ClearRegisters();
+
+				if (m_State == CoroutineState.Suspended || m_State == CoroutineState.ForceSuspended)
+					ForgetDeadLocals(LET_GO_LEVELS);
+			}
 
 			if (m_Parent != null)
 			{

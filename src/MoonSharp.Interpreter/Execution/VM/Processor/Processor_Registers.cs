@@ -257,17 +257,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RegisterStringWork(s.Length);
 		}
 
-		/// <summary>
-		/// Drops what the locals of register code held that are not in use now: for a measurement of the memory. A local
-		/// that a closure shares keeps its value.
-		/// </summary>
-		private void ForgetDeadRegisters()
-		{
-			// What calls that have returned left above the running one: it is not counted, so it must not stay.
-			if (m_RegisterTop != 0)
-				ClearRegisters();
+		// A yield and the interrupt check look at so many calls: in a deep recursion all would take longer than what runs between.
+		const int LET_GO_LEVELS = 16;
 
-			for (int level = 0; level < m_ExecutionStack.Count; level++)
+		/// <summary>
+		/// Drops what the locals of register code held that are not in use now, in the last <paramref name="levels"/> calls: stack code
+		/// clears the variables of a block at its end, and a coroutine can wait for long after it.
+		/// </summary>
+		private void ForgetDeadLocals(int levels)
+		{
+			for (int level = Math.Min(levels, m_ExecutionStack.Count) - 1; level >= 0; level--)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
@@ -275,7 +274,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 					continue;
 
 				RegisterProto p = frame.Function.Register;
-				SymbolRef[] symbols = m_RootChunk.SymbolLists[p.SymbolList];
 
 				// SavedPc is after the instruction that runs. At a checkpoint that instruction is done, its result
 				// written, and the next one has not begun.
@@ -283,10 +281,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				foreach (RScope s in p.Scopes)
 				{
-					if ((pc <= s.Written || pc > s.To) && !symbols[s.Local].i_Captured)
-						m_ValueStack.Items[frame.BasePointer + s.Local].SetUndeclared();
+					if (pc > s.Written && pc <= s.To)
+						continue;
+
+					// Closures keep the value of a block that has ended. Its Close comes only at the end of the loop.
+					if (m_OpenUpvalues != null)
+						CloseUpvalue(frame.BasePointer + s.Local);
+
+					m_ValueStack.Items[frame.BasePointer + s.Local].SetUndeclared();
 				}
 			}
+		}
+
+		/// <summary>
+		/// For a measurement of the memory: drops what is not in use, and says which registers are not to be counted.
+		/// </summary>
+		private void ForgetDeadRegisters()
+		{
+			// What calls that have returned left above the running one: it is not counted, so it must not stay.
+			if (m_RegisterTop != 0)
+				ClearRegisters();
+
+			ForgetDeadLocals(int.MaxValue);
 
 			// Temporaries of the running instruction: it has read its operands when it asks for memory, and the stack
 			// code has popped them there. Not cleared, only not counted: the instruction can still go on with them.

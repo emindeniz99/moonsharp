@@ -61,6 +61,18 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		}
 
 		/// <summary>
+		/// The cast (ulong)d in the same way: a negative number gives the bits of the long (-1 is every bit),
+		/// and 2^64 and above, or NaN, give 0.
+		/// </summary>
+		internal static ulong TruncateToUInt64(double d)
+		{
+			if (d < 9223372036854775808.0)
+				return unchecked((ulong)TruncateToInt64(d));
+
+			return d < 18446744073709551616.0 ? (ulong)d : 0;
+		}
+
+		/// <summary>
 		/// Converts a double to another type
 		/// </summary>
 		internal static object DoubleToType(Type type, double d)

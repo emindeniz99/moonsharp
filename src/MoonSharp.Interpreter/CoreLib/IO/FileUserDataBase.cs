@@ -76,12 +76,36 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			return DynValue.NewTuple(DynValue.Nil, DynValue.NewString("Bad file descriptor"), DynValue.NewNumber(9));
 		}
 
+		// The device or the host's stream failed: a full disk, a lost network drive. Lua returns nil, the message
+		// and a number.
+		static bool IsDeviceError(Exception ex)
+		{
+			return !(ex is InterpreterException || ex is OutOfMemoryException);
+		}
+
+		static DynValue Failure(Exception ex)
+		{
+			return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(IoModule.IoErrorText(ex)), DynValue.NewNumber(IoModule.IoErrorNumber(ex)));
+		}
+
 		public DynValue read(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			return TakeFile(ref args).ReadFormats(args);
 		}
 
 		internal DynValue ReadFormats(CallbackArguments args)
+		{
+			try
+			{
+				return ReadAll(args);
+			}
+			catch (Exception ex) when (IsDeviceError(ex))
+			{
+				return Failure(ex);
+			}
+		}
+
+		DynValue ReadAll(CallbackArguments args)
 		{
 			// The reader of a write-only file is null: a NullReferenceException ended the host.
 			if (isopen() && !CanRead)
@@ -188,13 +212,9 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 				return UserData.Create(this);
 			}
-			catch (ScriptRuntimeException)
+			catch (Exception ex) when (IsDeviceError(ex))
 			{
-				throw;
-			}
-			catch (Exception ex)
-			{
-				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(ex.Message));
+				return Failure(ex);
 			}
 		}
 
@@ -208,33 +228,51 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 				else
 					return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(msg));
 			}
-			catch (ScriptRuntimeException)
+			catch (Exception ex) when (IsDeviceError(ex))
 			{
-				throw;
-			}
-			catch (Exception ex)
-			{
-				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(ex.Message));
+				return Failure(ex);
 			}
 		}
 
 
 		public DynValue flush(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			TakeFile(ref args).Flush();
-			return DynValue.True;
+			return TakeFile(ref args).FlushAll();
+		}
+
+		internal DynValue FlushAll()
+		{
+			try
+			{
+				Flush();
+				return DynValue.True;
+			}
+			catch (Exception ex) when (IsDeviceError(ex))
+			{
+				return Failure(ex);
+			}
 		}
 
 		public DynValue seek(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase file = TakeFile(ref args);
-			return file.Seek(args[0].ToObject<string>(), args[1].IsNil() ? 0 : args[1].ToObject<long>());
+			string whence = args[0].ToObject<string>();
+			long offset = args[1].IsNil() ? 0 : args[1].ToObject<long>();
+			DynValue flushed = file.FlushAll();
+
+			return flushed.Type == DataType.Tuple ? flushed : file.Seek(whence, offset);
 		}
 
 		public DynValue setvbuf(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			TakeFile(ref args).SetBuffering(args[0].ToObject<string>());
-			return DynValue.True;
+			FileUserDataBase file = TakeFile(ref args);
+			string mode = args[0].ToObject<string>();
+			DynValue flushed = file.FlushAll();
+
+			if (flushed.Type != DataType.Tuple)
+				file.SetBuffering(mode);
+
+			return flushed;
 		}
 
 		/// <summary>

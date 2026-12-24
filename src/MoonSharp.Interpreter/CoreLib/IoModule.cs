@@ -140,6 +140,18 @@ namespace MoonSharp.Interpreter.CoreLib
 		}
 
 
+		/// <summary>
+		/// Closes the files that a script has opened and not closed, as Lua does at the end of a state. Call it when
+		/// the script is done: text of the last writes can still wait in memory. Without it the files are closed when
+		/// the garbage collector finds them, or when the process ends.
+		/// </summary>
+		/// <param name="script">The script.</param>
+		public static void CloseFiles(Script script)
+		{
+			FileUserData.CloseFiles(script);
+		}
+
+
 		[MoonSharpModuleMethod]
 		public static DynValue close(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
@@ -151,8 +163,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		public static DynValue flush(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			FileUserDataBase outp = args.AsUserData<FileUserDataBase>(0, "close", true) ?? GetDefaultFile(executionContext, StandardFileType.StdOut);
-			outp.Flush();
-			return DynValue.True;
+			return outp.FlushAll();
 		}
 
 
@@ -354,9 +365,15 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue tmpfile(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string tmpfilename = Script.GlobalOptions.Platform.IO_OS_GetTempFilename();
-			FileUserDataBase file = Open(executionContext, tmpfilename, GetUTF8Encoding(), "w+");
-			return UserData.Create(file);
+			try
+			{
+				string tmpfilename = Script.GlobalOptions.Platform.IO_OS_GetTempFilename();
+				return UserData.Create(Open(executionContext, tmpfilename, GetUTF8Encoding(), "w+"));
+			}
+			catch (Exception ex) when (!(ex is InterpreterException))
+			{
+				return DynValue.NewTuple(DynValue.Nil, DynValue.NewString(IoErrorText(ex)), DynValue.NewNumber(IoErrorNumber(ex)));
+			}
 		}
 
 		private static FileUserDataBase Open(ScriptExecutionContext executionContext, string filename, Encoding encoding, string mode)

@@ -45,6 +45,10 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 					m_Reader.DiscardBufferedData();
 			}
 
+			// StreamReader leaves out the byte order mark of a text file only the first time.
+			if (!m_HasRead && !m_Binary && m_Reader != null && m_Stream.CanSeek && m_Stream.Position == 0 && m_Reader.Peek() == '\uFEFF')
+				m_Reader.Read();
+
 			m_HasWritten = false;
 			m_HasRead = true;
 		}
@@ -135,15 +139,20 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		{
 			CheckFileIsNotClosed();
 
-			if (m_Writer != null)
-				m_Writer.Dispose();
+			m_Closed = true; // also when the last text does not fit on the disk
 
-			if (m_Reader != null)
-				m_Reader.Dispose();
+			try
+			{
+				if (m_Writer != null)
+					m_Writer.Dispose();
+			}
+			finally
+			{
+				if (m_Reader != null)
+					m_Reader.Dispose();
 
-			m_Stream.Dispose();
-
-			m_Closed = true;
+				m_Stream.Dispose();
+			}
 
 			return null;
 		}
@@ -176,9 +185,6 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 
 			try
 			{
-				if (m_Writer != null)
-					m_Writer.Flush();
-
 				if (origin == SeekOrigin.Current && m_HasRead)
 					SeekToReadPosition();
 

@@ -57,13 +57,19 @@ def fields():
     return pre+'\n'.join(o)+'\n'+names+'\nlocal function raw(t) local x = {} for k, v in next, t do x[k] = nm(v) end return x end\nlocal function R(f, ...) local x = table.pack(pcall(f, ...)) for i = 1, x.n do x[i] = nm(x[i]) end return table.unpack(x, 1, x.n) end\nlocal F = {}\n'+'\n'.join(S)+'\n'+'\n'.join(ops)
 
 # --- results: lists of 0 to 300 values through every producer and every consumer
-def results():
+def results(library=False):
     cnt=lambda:c([0,0,1,1,2,2,3,4,5]+([62,63,64,65,249,250,251,300] if p(.15) else []))
     def lst(n=None):
         n=cnt() if n is None else n
         if n>5: return f'table.unpack(big, 1, {n})'
         return ', '.join(c(['1','nil','false','"x"','2','T','...','(...)','one()','two()']) for _ in range(n))
+    def libf(d):
+        n=cnt(); i=ri(1,3)
+        return c([lambda:f'("k=v,a=b"):find("(%w)=(%w)"{c(["",", 3",", 99",", -3"])})',lambda:'("abc"):find("b", 1, true)',lambda:f'("key=val"):match("{c(["(%w+)=(%w+)","(k)(e)(y)()","()","x","(.)"+"(.?)"*6])}")',lambda:'("abc"):gsub("%w", "%0%0")',lambda:'("abc"):gsub("b", {b = false})',lambda:'("a b"):gmatch("(%w)()")()',lambda:f'table.unpack(big, {i}, {i+n})',lambda:f'table.unpack({{{lst()}}}, 1, {n})',
+            lambda:f'table.unpack({{{lst()}}})',lambda:f'select({ri(1,4)}, {producer(d+1) if d<2 else "two()"})',lambda:f'select(-1, 1, {producer(d+1) if d<2 else "two()"})',lambda:f'select("#", {producer(d+1) if d<2 else "two()"})',lambda:f'next({{{c(["5","a = 6",""])}}})',lambda:'next(big, 3)',lambda:'math.modf(-3.5)',lambda:'math.frexp(10)',lambda:'("abc"):byte(1, -1)',lambda:f'table.unpack(big, 2, {ri(1,4)})',
+            lambda:f'pcall({c(["next, {7}","string.find, "+chr(34)+"abc"+chr(34)+", "+chr(34)+"(b)"+chr(34),"table.unpack, big, 1, "+str(n),"select, 2, 1, 2, 3","math.modf, 2.5","select, 0"])})',lambda:'(function(...) return select(2, ...) end)(1, 2, nil)',lambda:'(function() return ("x"):find("x") end)()',lambda:f'(function(t) return table.unpack(t, 1, {n}) end)(big)',lambda:'coroutine.wrap(function() return next({9}) end)()',lambda:'coroutine.wrap(next)({8})',lambda:'LX.x',lambda:'(LX + 1)',lambda:'LX(1)'])()
     def producer(d=0):
+        if library and p(.75): return libf(d)
         return c([lambda:f'none()',lambda:'one()',lambda:'two()',lambda:'three()',lambda:'...',lambda:f'id({lst()})',lambda:f'tail({lst()})',lambda:f'O({lst()})',lambda:f'O:m({lst()})',lambda:f'T.two()',lambda:f'pcall({c(["none","one","two","three","id","err","O"])}{", "+x if (x:=lst()) else ""})',
           lambda:f'select({ri(1,3)}, {lst(ri(1,4))})',lambda:f'table.unpack({{{lst()}}})',lambda:f'(function(...) return {lst()} end)({lst()})',lambda:f'(function(...) local a, b = ... return b, {lst(ri(1,3))} end)({lst()})',lambda:f'xpcall({c(["none","one","two","three","err","id"])}, H{", "+x if (x:=lst()) else ""})',
           lambda:f'coroutine.wrap(function(...) coroutine.yield({lst()}) end)({lst()})',lambda:f'coroutine.wrap(id)({lst()})',lambda:'("k=v"):find("(%w)=(%w)")',lambda:'("abc"):byte(1, -1)',lambda:f'deep({ri(0,3)}, {lst(ri(1,3))})',lambda:f'pcall(pcall, {c(["two","err","none"])})',
@@ -79,7 +85,7 @@ def results():
           lambda:f'local a, b, c, d = {P0()} local function g() return a, b, c, d end a = 1 P(g())',lambda:f'table.insert(T, {P0()}) P(#T)'if 0 else f'P(table.pack({P0()}).n)',lambda:f'P(math.max({P0()}))',lambda:f'local a, b = 5 a, b = {P0()} P(a, b) a = {P0()} P(a)',lambda:f'({P0()}):x()' if p(.2) else f'P({P0()})'])()
     body='\n'.join(f'P(pcall(function(...) {consumer()} end{", "+x if (x:=j(lambda:c(["1","nil",chr(34)+"v"+chr(34),"false"]),0,4)) else ""}))' for _ in range(ri(4,10)))
     return '''local big = {} for i = 1, 300 do big[i] = i end
-local T, O = {} local u1, u2 local g1, g2, g3
+local LX = setmetatable({}, {__index = function() return select(2, 1, 2, 3) end, __add = function() return ("q"):find("q") end, __call = function(self, ...) return select(1, ...) end}) local T, O = {} local u1, u2 local g1, g2, g3
 local function none() end local function one() return 11 end local function two() return 21, 22 end local function three() return 31, nil, 33 end
 local function it(f, ...) if type(f) == "table" and f ~= O then return nil, ... end return f, ... end
 local function id(...) return ... end local function tail(...) return id(...) end local function err(...) error("E") end local function H(m) return m, 2 end
@@ -368,7 +374,8 @@ def broken(text):
         elif x==' ' and p(q): x='\n'
         o.append(x)
     return ''.join(o)
-K=dict(fields=fields,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big)
+def library(): return results(True)
+K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big)
 if __name__=='__main__':
     ks=kinds or list(K)
     def program():

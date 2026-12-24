@@ -21,7 +21,7 @@ file adds what an agent needs on top of it.
 | LuaCATS generator | `src/Tools/MoonSharp.LuaCats*`, `tools/luals` ([docs/luacats.md](docs/luacats.md)) |
 | Unity test bed, size probe, package | `src/Unity`, `tools/upm` (`check-package.sh` checks the staged package) |
 | Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([README](README.md#lua-files-as-assets)) |
-| Benchmarks and other developer tools | `src/DevTools` ([Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |
+| Benchmarks and other developer tools | `src/DevTools` ([which tool answers which question](src/DevTools/README.md), [Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |
 | Size tracking | `tools/size` (ROADMAP, "Size tracking") |
 | Tests and speed of two commits on ARM64 machines (or on any other) | `tools/arm64` ([README](tools/arm64/README.md)) |
 | Standing controls: planted faults that a test must notice | `tools/controls` ([README](tools/controls/README.md)) |
@@ -167,6 +167,9 @@ in a shell where mise is active. `mise -C <dir> exec` also runs the command insi
 Run the suites that cover your change, each with a timeout. All commands run from
 the repository root; prefix them with `mise exec --` where mise is not active.
 
+**Before every push**, `tools/quick-check.sh` (3 to 4 minutes on 4 cores): the unit suite as Lua 5.5 and as Lua 5.2, the corpus, the public
+API, the LuaCATS samples, the sources compiled as Unity does, the soak and the phone test. It does not replace the suites below.
+
 **Unit suite** (every change to `src/`). The runner reads `TestMore/` relative to
 its working directory, so run it from its output folder:
 
@@ -272,7 +275,7 @@ dotnet run -c Release --project src/TestRunners/UnityImporterCheck
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck -p:UnitySources=true   # compiled as Unity does
 dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly                  # the tests too
 dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly -p:UnityCompiler=3.8.0   # with a compiler as old as Unity's; 4.3.0 too
-dotnet run -c Release --project src/TestRunners/Il2cppInstructions                        # IL that Unity 2021.3 converts
+dotnet run -c Release --project src/TestRunners/Il2cppInstructions                        # IL and strings that il2cpp converts
 ```
 
 **Unity 7 on .NET 10** (changes to static fields, registries, threads or number conversions in the interpreter
@@ -348,6 +351,13 @@ scratch copy and fails when their tests do not notice; about a minute.
 python3 tools/controls/check.py
 ```
 
+**Developer tools** (changes to `src/DevTools`, to the language version or to a public name): builds every project there and runs
+each program with a small input, 40 seconds. A new project needs a run in the script, or a reason in its `SKIPPED`.
+
+```sh
+python3 tools/check-devtools.py
+```
+
 **Size:** `tools/size/size.sh` (add `--nativeaot` for the NativeAOT numbers).
 **LuaCATS** (also after a change to a `.lua` file of `src/Unity/Samples`): the commands in `.github/workflows/luacats.yml`.
 
@@ -400,7 +410,7 @@ change locally and say what only CI can prove.
 
 | Workflow | Runs | What |
 |---|---|---|
-| `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (the unit suite on Mono, .NET 11 and .NET 8 in the `Dockerfile` image), `nativeaot-unit` (the same on .NET 10 and NativeAOT), `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` |
+| `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (the unit suite on Mono, .NET 11 and .NET 8 in the `Dockerfile` image), `nativeaot-unit` (the same on .NET 10 and NativeAOT), `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` (Unity's compilers, random programs, the soak, the phone test), `developer-tools` (every program of `src/DevTools`, the binding matrix, the standing controls) |
 | `hosting.yml` | push to `master`, pull requests | The corpus on .NET (three modes and invariant globalization), both browser builds in three browsers, Java (worker, CoreCLR, NativeAOT), browser load budget (report only) |
 | `luacats.yml` | push to `master`, pull requests | LuaCATS sample definitions up to date and accepted by lua-language-server |
 | `arm64.yml` | manual | On ARM64 Linux and Apple silicon: the unit suite (.NET, NativeAOT, Mono) and the corpus, or the speed of two commits ([tools/arm64](tools/arm64/README.md)) |

@@ -1,6 +1,6 @@
 # Common operations, one loop each
 
-110 small Lua loops (`ops.lua`): calls, methods, field and array access, arithmetic, closures, varargs,
+111 small Lua loops (`ops.lua`): calls, methods, field and array access, arithmetic, closures, varargs,
 metamethods, `pcall`, coroutines, strings, `table` functions, and nine game-style programs (`game_*`). They run
 in Lua 5.2 as well, so the time per operation can be compared with the reference interpreter. Measured on .NET 8, on Mono
 and as a NativeAOT program. `numeric.lua` holds the seven numeric loops of the register VM notes; `OPS=<file>` runs it instead.

@@ -39,9 +39,12 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Added
 
+- `Script.CreateSandboxed()` makes a script for code you do not trust in one line: few modules, no bytecode, read-only libraries, no
+  files for `require`, 100 ms for each call and 16 MB, each limit by name ([docs/safe-scripts.md](docs/safe-scripts.md)).
+- `Script.TimeLimitMs` stops a call that runs too long, without an `InterruptHandler` of your own and a clock to set before each call.
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
-- A sample for Unity that brings new scripts to an app in the store: signed, never a part of a version, and back to the last one that works
+- A sample for Unity that brings new scripts to an app in the store: signed with one of two keys, for one app, never a part of a version, and back to the last one that works
   ([docs/script-updates.md](docs/script-updates.md)).
 - A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated
   binding that returns a `Task`, a `Task<T>`, a `ValueTask`, Unity's `Awaitable`, UniTask or anything else with `GetAwaiter`
@@ -188,9 +191,9 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
   source: 36% fewer instructions on Mono and 17% on .NET 8, 32% fewer bytes; on
   Mono a load took 5.5 times Lua 5.2's time and takes 3.6 times
   ([docs/research/2026-12-24-parser.md](docs/research/2026-12-24-parser.md)).
-- A game starts faster ([docs/game-start.md](docs/game-start.md)): the first use of a C# type takes a third of the time with
-  generated bindings and half with reflection, a chunk keeps its text once, and a program that uses the DLL no longer reads
-  the names of all types at its first `Script`.
+- A game starts faster ([docs/game-start.md](docs/game-start.md)): the first `Script` finds its library without
+  reflection, the first use of a C# type takes a third of the time with generated bindings and half with reflection, a
+  chunk keeps its text once, and a program that uses the DLL no longer reads the names of all types at its first `Script`.
 - Integer keys stored one after the other take one entry of a table's hash
   part for their place in the order of `pairs`, not one each, also when the
   table has a named field first or starts at 0; a table filled from key 2 on
@@ -297,6 +300,10 @@ Compile bytecode (`Script.Dump`) again: only the newest formats load, and a dump
 
 ### Fixed
 
+- **A script could call private C# through a Unity component.** `hero:SendMessage("Secret")`, `Invoke`, `InvokeRepeating`,
+  `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour`, and so did the static members of
+  `UnityEngine.Object`. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]` shows one
+  ([MIGRATING](docs/MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
 - A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
   `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
   without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.

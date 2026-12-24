@@ -62,10 +62,12 @@ static class Program
 
 				if (now != probe)
 					problem = "the probe gives\n" + now;
-				else if (s_CompareMemory && script.MeasureMemory() != bytes)
+				// The arrays for the calls of C# functions go after a deep call and come back as they are needed. One script
+				// lives through all rounds, so what a stop leaves behind adds up to more.
+				else if (s_CompareMemory && Math.Abs(script.MeasureMemory() - bytes) > 8192)
 					problem = script.MeasureMemory() + " bytes instead of " + bytes;
-				else if (s_CompareMemory && Room(script) != room)
-					problem = "not " + room + " tables fit into a megabyte";
+				else if (s_CompareMemory && Math.Abs(Room(script) - room) > 100)
+					problem = "not about " + room + " tables fit into a megabyte";
 				else if (!s_CompareMemory)
 				{
 					if (!outputs.TryGetValue(program, out string expected))

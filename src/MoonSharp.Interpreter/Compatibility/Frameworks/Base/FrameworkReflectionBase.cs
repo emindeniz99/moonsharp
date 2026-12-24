@@ -57,12 +57,12 @@ namespace MoonSharp.Interpreter.Compatibility.Frameworks
 
 		public override Attribute[] GetCustomAttributes(Type t, bool inherit)
 		{
-			return GetTypeInfoFromType(t).GetCustomAttributes(inherit).OfType<Attribute>().ToArray();
+			return Array.ConvertAll(GetTypeInfoFromType(t).GetCustomAttributes(inherit), a => (Attribute)a);
 		}
 
 		public override Attribute[] GetCustomAttributes(Type t, Type at, bool inherit)
 		{
-			return GetTypeInfoFromType(t).GetCustomAttributes(at, inherit).OfType<Attribute>().ToArray();
+			return Array.ConvertAll(GetTypeInfoFromType(t).GetCustomAttributes(at, inherit), a => (Attribute)a);
 		}
 
 

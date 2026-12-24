@@ -45,6 +45,7 @@ namespace MoonSharp.Interpreter
 		IDebugger m_Debugger;
 		Table[] m_TypeMetatables = new Table[(int)LuaTypeExtensions.MaxMetaTypes];
 		long m_MemoryLimit;
+		int m_TimeLimitMs;
 		// The bytes the script may allocate before CheckMemory measures what it holds.
 		internal long MemoryLeft = long.MaxValue;
 		// The last long strings charged since the last measurement (ChargeString). Weak: the script may be done with them.
@@ -148,6 +149,42 @@ namespace MoonSharp.Interpreter
 
 
 		/// <summary>
+		/// Creates a <see cref="Script"/> for code that you do not trust: a mod, a level from a player, a script from a
+		/// server. It has no files, no programs and no bytecode, its libraries are read-only (<see cref="MakeLibrariesReadOnly"/>),
+		/// and a call that runs too long or takes too much memory ends with an error. A script then reaches only this
+		/// and what you put into <see cref="Globals"/>: a table that you add there stays writable until you set its
+		/// <see cref="Table.ReadOnly"/>. docs/safe-scripts.md says what is not protected.
+		/// </summary>
+		/// <param name="modules">The modules of the script. <see cref="CoreModules.Preset_SoftSandbox"/> adds pcall,
+		/// metatables, coroutines, the time and json. With <see cref="CoreModules.LoadMethods"/> set
+		/// <see cref="ScriptOptions.ScriptLoader"/> too: until then require, dofile and loadfile find nothing, and neither does
+		/// <see cref="DoFile"/>. IO, OS_System and Debug are refused.</param>
+		/// <param name="timeLimitMs"><see cref="TimeLimitMs"/>, 0 for none. The default is for loading a script. Set a few
+		/// milliseconds before you call a function of it in each frame.</param>
+		/// <param name="memoryLimit"><see cref="MemoryLimit"/> in bytes, 0 for none.</param>
+		/// <param name="languageVersion">The version of Lua, or null for that of <see cref="DefaultOptions"/>.</param>
+		public static Script CreateSandboxed(CoreModules modules = CoreModules.Preset_HardSandbox, int timeLimitMs = 100,
+			long memoryLimit = 16 * 1024 * 1024, LuaVersion? languageVersion = null)
+		{
+			const CoreModules unsafeModules = CoreModules.IO | CoreModules.OS_System | CoreModules.Debug;
+
+			if ((modules & unsafeModules) != 0)
+				throw new ArgumentException("A sandboxed script cannot have the modules " + (modules & unsafeModules) + ". For a script that you trust use new Script(modules).", "modules");
+
+			if (memoryLimit < 0)
+				throw new ArgumentOutOfRangeException("memoryLimit", "a limit is 0 (none) or positive");
+
+			var script = new Script(modules, languageVersion ?? DefaultOptions.LanguageVersion);
+			script.Options.BinaryChunks = BinaryChunks.Refused;
+			// The one of DefaultOptions reads the files of the machine.
+			script.Options.ScriptLoader = new UnityAssetsScriptLoader(new Dictionary<string, string>());
+			script.MakeLibrariesReadOnly();
+			script.TimeLimitMs = timeLimitMs;
+			script.MemoryLimit = memoryLimit;
+			return script;
+		}
+
+		/// <summary>
 		/// Gets or sets the script loader which will be used as the value of the
 		/// ScriptLoader property for all newly created scripts.
 		/// </summary>
@@ -174,6 +211,9 @@ namespace MoonSharp.Interpreter
 		/// reference. Created by the first compile.
 		/// </summary>
 		internal Tree.NameTable CompiledNames;
+
+		// The generator of math.random and math.randomseed. Null without the math module.
+		internal CoreLib.Xoshiro256 Random;
 
 		// The exception with which the host is stopping this script, while the C# __close functions of what it
 		// leaves run: a call into the script is refused then.
@@ -206,6 +246,28 @@ namespace MoonSharp.Interpreter
 				m_MemoryLimit = value;
 				MemoryLeft = value > 0 ? 0 : long.MaxValue;
 				m_ChargedCount = 0;
+			}
+		}
+
+		/// <summary>
+		/// Gets or sets how many milliseconds one call from the host may run Lua code: a DoString, a Call, a resume of a
+		/// coroutine. 0, the default, is no limit. The clock starts when the call begins, and goes on through a callback
+		/// that calls the script again. A script that runs longer ends with <see cref="ScriptInterruptedException"/>, which
+		/// pcall cannot catch, and the next call has the whole time again. The clock is looked at where
+		/// <see cref="ScriptOptions.InterruptHandler"/> is called, which a host can use as well: every 10,000 instructions
+		/// or steps of a library function. A new value holds from the next call on. Compiling the text of DoString comes
+		/// before its call and is not limited by time, but by <see cref="MemoryLimit"/>.
+		/// </summary>
+		public int TimeLimitMs
+		{
+			get { return m_TimeLimitMs; }
+			set
+			{
+				// A budget that ran out must not mean "no limit".
+				if (value < 0)
+					throw new ArgumentOutOfRangeException("value", "a limit is 0 (none) or positive");
+
+				m_TimeLimitMs = value;
 			}
 		}
 

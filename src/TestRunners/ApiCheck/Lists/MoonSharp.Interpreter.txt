@@ -1200,6 +1200,9 @@ MoonSharp.Interpreter.MoonSharpPropertyAttribute..ctor(): public constructor
 MoonSharp.Interpreter.MoonSharpPropertyAttribute..ctor(string name): public constructor
 MoonSharp.Interpreter.MoonSharpPropertyAttribute.Name: public string { get; }
 MoonSharp.Interpreter.MoonSharpPropertyAttribute: sealed class : Attribute
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute..ctor(string memberName): public constructor
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute.MemberName: public string { get; }
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute: sealed class : Attribute
 MoonSharp.Interpreter.MoonSharpUserDataAttribute..ctor(): public constructor
 MoonSharp.Interpreter.MoonSharpUserDataAttribute.AccessMode: public InteropAccessMode { get; set; }
 MoonSharp.Interpreter.MoonSharpUserDataAttribute: sealed class : Attribute
@@ -1343,6 +1346,7 @@ MoonSharp.Interpreter.Script.CreateCoroutine(DynValue function): public DynValue
 MoonSharp.Interpreter.Script.CreateCoroutine(object function): public DynValue
 MoonSharp.Interpreter.Script.CreateDynamicExecutionContext(CallbackFunction func = null, int stackFrameIndex = -1): public ScriptExecutionContext
 MoonSharp.Interpreter.Script.CreateDynamicExpression(string code): public DynamicExpression
+MoonSharp.Interpreter.Script.CreateSandboxed(CoreModules modules = 1387, int timeLimitMs = 100, long memoryLimit = 16777216, LuaVersion? languageVersion = null): public static Script
 MoonSharp.Interpreter.Script.DebuggerEnabled: public bool { get; set; }
 MoonSharp.Interpreter.Script.DefaultOptions: public static ScriptOptions { get; }
 MoonSharp.Interpreter.Script.DetachDebugger(): public void
@@ -1373,6 +1377,7 @@ MoonSharp.Interpreter.Script.RunFile(string filename): public static DynValue
 MoonSharp.Interpreter.Script.RunString(string code): public static DynValue
 MoonSharp.Interpreter.Script.SetTypeMetatable(DataType type, Table metatable): public void
 MoonSharp.Interpreter.Script.SourceCodeCount: public int { get; }
+MoonSharp.Interpreter.Script.TimeLimitMs: public int { get; set; }
 MoonSharp.Interpreter.Script.VERSION: public const field string = "3.0.0.0"
 MoonSharp.Interpreter.Script.WarmUp(): public static void
 MoonSharp.Interpreter.Script: class : IScriptPrivateResource

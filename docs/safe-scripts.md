@@ -1,42 +1,69 @@
 # Running scripts you do not trust
 
-What a script can try against its host, what stops it, and the test that proves it on .NET. All limits are off
-until the host sets them.
+What a script can try against its host, what stops it, and the test that proves it on .NET. `new Script()` has files (not in
+Unity), `load` and no limits: it is for your own scripts. For a stranger's there is one call.
 
 ## Settings
 
 A .NET or Unity host that uses `Script`:
 
 ```csharp
-using System.Diagnostics;
 using MoonSharp.Interpreter;
 
-var script = new Script(CoreModules.Preset_SoftSandbox);   // no files, no processes, no load
-long end = 0;
-script.Options.InterruptHandler = instructions => Stopwatch.GetTimestamp() >= end;   // the time limit
-script.MemoryLimit = 64 * 1024 * 1024;
-script.MakeLibrariesReadOnly();                            // after the host has set its own globals
+var script = Script.CreateSandboxed();
 
-end = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 10; // 100 ms, before every call
 try { script.DoString(code); }
 catch (ScriptInterruptedException) { Log("out of time"); }
 catch (InterpreterException e) { Log(e.DecoratedMessage); }
 ```
 
-When the scripts need `load`, add `CoreModules.LoadMethods` and set `script.Options.BinaryChunks = BinaryChunks.Refused`.
-Set it too when the text you give to `DoString` or `LoadString` comes from a player: a text from a player is source,
-never bytecode, and with the default `Allowed` a text that starts with `MoonSharp_dump_b64::` runs as a dump.
+What it sets, and how to name another value:
+
+| | Default | Why, and when to change it |
+|---|---|---|
+| `modules` | `Preset_HardSandbox`: the basic functions, `string`, `table`, `math`, `pairs` | The least that is useful. Many mods want `pcall`, `setmetatable`, coroutines, `os.time` and `json` too: `CreateSandboxed(CoreModules.Preset_SoftSandbox)`, which every attack below was tried on. `IO`, `OS_System` and `Debug` are refused with an exception |
+| `timeLimitMs` | 100 for each call from C# | Long enough to load a mod, short enough that a player sees a hitch and not a frozen game. **A frame has 16 ms:** set `script.TimeLimitMs = 5` once the script is loaded and you call its functions in each frame. 0 is no limit |
+| `memoryLimit` | 16 MB | Far more than a mod's own tables take, and little enough for a phone: the attacks below took a process from 37 to 84 MB at most, with 64 MB to 195. A text of 100,000 characters compiles, one of a million does not. 0 is no limit |
+| `languageVersion` | that of `Script.DefaultOptions` | |
+
+```csharp
+var mod = Script.CreateSandboxed(CoreModules.Preset_SoftSandbox, timeLimitMs: 500, memoryLimit: 32 * 1024 * 1024);
+mod.DoString(code);        // half a second for loading
+mod.TimeLimitMs = 5;       // from the next call on
+```
+
+What cannot be named, because a sandbox without it has a hole. Each is a property that you can change on the script afterwards:
+
+- **No bytecode**, `Options.BinaryChunks = BinaryChunks.Refused`.
+- **Read-only libraries**, `MakeLibrariesReadOnly()`. A table that you add to `Globals` later is writable for the script. Set its
+  `ReadOnly`, or call `MakeLibrariesReadOnly()` again after you have added your tables.
+- **No files for `require`.** With `CoreModules.LoadMethods` a script has `load`, `require`, `dofile` and `loadfile`, and they find no
+  file until you set `script.Options.ScriptLoader` to a loader that knows only your scripts
+  (`new UnityAssetsScriptLoader(dictionary)`). The loader of `new Script()` reads the disk on .NET. `script.DoFile` uses the same one.
+
+What it costs on .NET 10 ([measured](../src/DevTools/Research/Sandbox/README.md)): nothing in the instructions, 30 ns more for a call
+from C#, 2 µs more to create the script. The memory limit costs nothing that we could measure while a script holds little. One that holds
+more than half of its limit and makes garbage all the time took three times as long, because its memory is measured again and again: give it four times what it
+holds. On a phone nothing of this is measured yet.
+
+The same limits are there for a script that you create yourself: `TimeLimitMs`, `MemoryLimit`. `Options.InterruptHandler` is for
+what they cannot say, such as a number of instructions, which is the same on every device, or a button "stop". It works next to the time limit. A script that [waits for C#](await.md) has the whole time again when it goes on.
+
+**Bytecode.** A text from a player is source, never bytecode, and with the default `Allowed` a text that starts with `MoonSharp_dump_b64::` runs as a dump.
 `Refused` holds for your own `DoFile`, `LoadFile`, `LoadStream` and `RequireModule` too. If you ship bytecode, `FromScriptLoader` allows it there,
 and to `require`, `dofile` and `loadfile` of a script.
 **A dump is trusted input:** in a test, 296 of 9,576 dumps with one changed byte loaded and then failed with a .NET exception.
 A host that loads dumps it did not make itself has no protection: MoonSharp does not check the code of a dump, and
 `pcall` and the limits do not catch what broken code does, because it fails inside the interpreter (wrong stack
 slots, jumps to anywhere) and not as a Lua error.
-The same module has `dofile`, `loadfile` and `require`, which read through `script.Options.ScriptLoader`: set a
-loader that knows only your scripts.
 
 `os.execute`, in `CoreModules.OS_System`, which `Preset_Default` has, starts no program on .NET Core and later, in Unity, or on Mono
 under Linux and macOS: it returns nil. On the .NET Framework and on Mono under Windows it runs the command with `cmd.exe`.
+
+**The types you register are the other half.** A script calls every public member of a registered type, with any argument. Unity's
+components do not show it the methods that call C# by a name in text ([which](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)),
+but a `GameObject` that you register shows its own `SendMessage`. Do not register `System.Type`, `MethodInfo` or another class of
+`System.Reflection`: `Type.InvokeMember` and `MethodInfo.Invoke` call anything.
 
 The JSON hosts (command line worker, browser, Java) take `timeLimitMs`, `instructionLimit` and `memoryLimit` when they
 create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it and from the host (unless the context was created with `allowBytecode`), and read modules only
@@ -44,7 +71,7 @@ from the host.
 
 ## Attacks
 
-"Time" is the time limit, "memory" is `MemoryLimit`. The host sees one of three things:
+"Time" is `TimeLimitMs`, "memory" is `MemoryLimit`; `CreateSandboxed` sets both. The host sees one of three things:
 
 - **stopped**: `ScriptInterruptedException`, or the error kind `interrupted` from a JSON host. The script sees nothing,
   because `pcall`, `xpcall` and `coroutine.resume` do not catch it.
@@ -98,6 +125,8 @@ run the same files.
   ([hosting.md](hosting.md#memory)).
 - **Your own functions.** A C# function that a script can call has no limits. Memory behind userdata does not count. An
   exception that is not a `ScriptRuntimeException` passes `pcall` and reaches the host as it is.
+- **The time to compile the text of `DoString`.** It comes before the call that the time limit measures, so only the memory limit
+  ends it: with 16 MB after 60 ms at most here, with 64 MB after 0.3 s.
 - **The size of one long `load`.** Compiling is counted while it runs, so the limits of memory, time and instructions stop
   it. But it takes far more than its text: 110 to 210 bytes per character at its peak, and it keeps 60 to 120. With 64 MB, texts of
   0.3 to 0.6 million characters still compile, in 0.3 s, and the managed heap goes to 80 to 140 MB (.NET 8, Linux x64).

@@ -1,5 +1,7 @@
 # Research harnesses
 
+Which tool answers which question, with a command for each: [../README.md](../README.md).
+
 The programs and scripts behind the measurements in [docs/research](../../../docs/research/README.md), kept
 so that a later session can reproduce or extend a published number from the repository alone. Each folder
 has a README with what it measures, the note that cites it, its inputs and the exact commands.
@@ -7,6 +9,9 @@ has a README with what it measures, the note that cites it, its inputs and the e
 The programs stay on `net8.0`, because most published numbers come from .NET 8, while the rest of the repository moved to
 .NET 10 on 2026-12-24. `mise install` does not bring that runtime: install .NET 8 beside the SDK to compare with a published number,
 or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
+
+Scripts run as Lua 5.5 since that became the default on 2026-12-24. A program that names no version measures Lua 5.5 now, where the
+notes from before that change have numbers of Lua 5.2.
 
 | Folder | Measures | Cited by |
 |---|---|---|
@@ -30,17 +35,18 @@ or set `DOTNET_ROLL_FORWARD=Major` to run them on .NET 10.
 | [Hostile](Hostile/README.md) | Scripts that try to end, hang or break the host: written cases, random library calls, changed sources and dumps, on any stack size | 2026-12-23-hostile-scripts.md |
 | [Algorithms](Algorithms/README.md) | Doubling tests: the time of about 240 operations at n, 2n, 4n and 8n with the fitted exponent, against Lua 5.2, and the longest time without a call of the interrupt handler | 2026-12-24-algorithms.md |
 | [Parser](Parser/README.md) | What a load costs per KB of source: instructions by phase, bytes by type, time against Lua 5.2; and the dumps and errors of whole and damaged sources, to compare two builds | 2026-12-24-parser.md |
-| [ChunkGrowth](ChunkGrowth/README.md) | The memory a `Script` keeps for each chunk it compiled, by part | 2026-12-23-chunk-memory.md |
 | [Debugger](Debugger/README.md) | The debug servers from another process: scenarios, random requests, and every test and program with a debugger attached | 2026-12-24-debuggers.md |
 | [ClrInterop](ClrInterop/README.md) | Random C# classes and the scripts that use them, compared between the binding modes, .NET and Mono, and with C# | 2026-12-23-clr-interop-hunt.md |
+| [Sandbox](Sandbox/README.md) | What the defaults of `Script.CreateSandboxed` cost, when they stop a script, and the memory of the process until then | docs/safe-scripts.md |
 | [AotExceptions](AotExceptions/README.md) | Whether a method keeps its locals across a caught exception in NativeAOT code; on ARM64 with .NET 8 it loses doubles | 2026-12-24-nativeaot-arm64-doubles.md |
-| [OneTest](OneTest/README.md) | Nothing: runs single tests of the unit suite | none |
 | [MemoryLimit](MemoryLimit/README.md) | `Script.MeasureMemory` against the managed heap, and the time a memory limit costs | 2026-12-23-memory-limit.md |
 | [Interop](Interop/README.md) | Random snippets on random C# types: call forms, warm call sites, binding modes, threads and conversions compared; the overloads C# picks | 2026-12-23-clr-interop-hunt.md |
 | [WhichOne](WhichOne/README.md) | The nine game programs and calls to and from C# on this interpreter and on xLua-NG, both as IL2CPP code on one machine | choosing.md |
 | [ClrCalls](ClrCalls/README.md) | 98 kinds of call between Lua and C#, in instructions, time and bytes, per binding mode, on .NET 8, Mono and IL2CPP | 2026-12-24-clr-calls.md, 2026-12-24-host-calls.md |
-| [Review](Review/README.md) | What an independent review of two batches found: shared boxes, NaN as an index, two threads in one `Script`, the memory of one `load` | none |
-| [Loops](Loops/README.md) | The instructions of one pass over eight loops, to compare two builds, on .NET 8 and Mono | 2026-12-24-loops-without-tuples.md |
+| [AfterStop](AfterStop/README.md) | Whether a script that was stopped in the middle of random work behaves like a new one | 2026-12-24-errors-and-hosts.md |
+| [HostFuzz](HostFuzz/README.md) | The JSON hosts under broken requests, and their JSON readers against Python's | 2026-12-24-errors-and-hosts.md |
+| [AwaitHarness](AwaitHarness/README.md) | Scripts that wait for C# against the same scripts without a wait | none |
+| [EngineScan](EngineScan/README.md) | Six programs on this library, xLua's library and real Lua | 2026-12-24-unity-scripting-scan.md |
 | [StackReserve](StackReserve/README.md) | How much stack an endless recursion leaves untouched on .NET 8 and .NET 10 | 2026-12-24-stack-net10.md |
 
 Rules for this folder:

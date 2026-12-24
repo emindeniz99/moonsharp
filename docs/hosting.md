@@ -706,8 +706,8 @@ still pass `CoreModules.Preset_Complete` to the `ScriptHost` constructor.
 
 ## Read-only libraries
 
-[safe-scripts.md](safe-scripts.md) has the settings for scripts that you do not
-trust, and which attack each one stops.
+For scripts that you do not trust `Script.CreateSandboxed()` does this and sets the limits;
+[safe-scripts.md](safe-scripts.md) says which attack each one stops.
 
 A script can replace `string.format` for every script that runs after it in the
 same `Script`. A .NET or Unity host prevents that with one call:

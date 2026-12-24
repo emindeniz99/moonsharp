@@ -438,7 +438,20 @@ def lists():
         f=[c([lambda:one(d),lambda:one(d),lambda:f'[{c([num(d+1),"s","d","id(s)","s .. 1","true"])} or 0] = {one(d)}' if p(.3) else f'[{k()} or 0] = {one(d)}',lambda:f'x = {one(d)}',lambda:f'[{one(d+1)} or 1] = {ri(1,9)}'])() for _ in range(c([0,1,2,3,3,4]))]
         return '{'+c([', ','; '] if d>1 else [', ']).join(f+([many(d)] if p(.75) else []))+'}'
     def vs(m): return ', '.join(r.sample(L,m))
+    def bare():
+        "a loop whose body neither begins nor ends with a call, as most loops of real scripts"
+        x=lambda:c(['x','x','a','b','u'])
+        one_=lambda:c([lambda:f'u = u + {x()}',lambda:f'u = u - {c("123")}',lambda:f'u = {c("123")} - u',lambda:f'u = {c("12")} + {x()}',lambda:f'a, b = b, a',lambda:f'if #s < 30 then s = s .. {x()} end',lambda:f'w = "w" .. {x()}',lambda:f'w = {x()} .. ""',lambda:f'l[x] = {x()}',lambda:f'l[{x()}] = x',lambda:f't.x = {x()}',lambda:f'up = {x()}',lambda:f'gl = {x()}',lambda:f'up = up == x',
+            lambda:f'if x {c(["==","~=","<",">=","<=",">"])} {x()} then u = u + 1 end',lambda:f'if x == {c("123")} then u = u + 2 else w = x end',lambda:f'if e then e = false end',lambda:f'if not w then w = x end',lambda:f'local z = x {c(["==","~=","<"])} {x()} w = z',lambda:f'local z = w or {x()} w = z',lambda:f'w = {c(["w","e"])} and {x()}',lambda:f'e = not e',lambda:f'local z = O:g(x) u = z',lambda:f'O:g(x)',lambda:f'w = O:g(x)',lambda:f'f(x)',
+            lambda:f'w = function() return x, a end',lambda:f'w = {{x, {x()}}}',lambda:f'w = {{x, ...}}',lambda:f'w = {{y = x}}',lambda:f'w = {{[x] = {x()}, x}}',lambda:f'local z, y = ... w = y',lambda:f'w = ...',lambda:f'w = l[x]',lambda:f'w = l[{x()}]',lambda:f'w = t.x',lambda:f'w = #l',lambda:f'w = -x',lambda:f'u = up == nil and 1 or u',lambda:f'w = nil',lambda:f'w = 5',lambda:f'w = "c"',lambda:f'w = up',lambda:f'w = gl',
+            lambda:f'if x == {c("23")} then break end',lambda:f'if x == 2 then return {c(["u","u - 1","w, u","...","x == a","s .. x","t","{x, ...}","not e","-u","#l","l[x]","up"])} end',lambda:f'for y = 1, 2 do u = u + y end',lambda:f'while u > 50 do u = u - 40 end',lambda:f'repeat u = u + 1 until u % 2 == 0',lambda:f'local z = x w = function() z = z + 1 return z end']+([lambda:f'u = u // 2',lambda:f'u = u ~ x',lambda:f'u = u & 7 | x'] if V else []))()
+        body=' '.join((lambda z:z+' do end' if 0 else z)(one_()) for _ in range(ri(1,3)))
+        if c([0,0,0,1]): body=f'if x == {c("12")} then goto next end do {body} end ::next::'
+        elif ' return ' in body and 'break end' not in body: body='do '+body+' end'
+        head=c([f'for x = 1, {ri(2,6)} do',f'for x = {ri(3,6)}, 1, -1 do',f'for x, y in ipairs({{3, 1, 2}}) do',f'for y, x in ipairs({{3, 1, 2}}) do',f'for x in it(3) do',f'for y, x in next, {{2, 1, 3}} do',f'for x in ("123"):gmatch("%d") do x = x + 0',f'for x = 1.5, 3 do'])
+        return f'do local e, w, l, u = true, nil, {{1, 2, 3, 4, 5, 6}}, 0 {head} {body} end P(a, b, s, t.x, up, gl, u, e, type(w) == "function" and "f" or w) end'
     def loop(d):
+        if p(.5): return bare()
         b=st(d+1) if d<2 else 'P(x)'
         return c([lambda:f'for x in it({ri(1,4)}) do {b} P(x) end',lambda:f'for x, y in it({ri(1,4)}, {one()}) do {b} P(x, y) end',lambda:f'for x, y, z in it({ri(1,3)}, {args()}) do P(x, y, z) {b} end',lambda:f'for x in coroutine.wrap(function() for i = 1, {ri(1,4)} do coroutine.yield({args()}) end end) do P(x) {b} end',lambda:f'for x, y in O, {n()}, {ri(0,3)} do P(x, y) {b} end',
             lambda:f'for x, y in next, {table()} do u = u + 1 end P(u)',lambda:f'for x, y in ipairs({table()}) do P(x, y) {b} end',lambda:f'for x = {n()}, {num(2)}, {c(["1","2","a"])} do {b} if x > 4 then break end end',lambda:f'for x in ("a,b;c"):gmatch("%w") do {b} P(x) end'])()

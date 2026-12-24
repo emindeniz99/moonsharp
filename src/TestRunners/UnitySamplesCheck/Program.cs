@@ -223,8 +223,26 @@ namespace MoonSharp.UnitySamplesCheck
 				return;
 			}
 
-			Check("updates: publish.sh runs", "", Shell(folder, "bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' 1 2 key.pem 'my scripts' out 2>&1"));
+			// A folder in the folder, and what is no script.
+			Directory.CreateDirectory(Path.Combine(scripts, "ui"));
+			File.Move(Path.Combine(scripts, "text.lua"), Path.Combine(scripts, "ui/text.lua"));
+			File.WriteAllText(Path.Combine(scripts, "notes.txt"), "");
+			File.WriteAllText(Path.Combine(scripts, "main.lua.meta"), "");
+			string publish = "LUA=" + (Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? "5.5" : "5.2") + " bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' my-game 1 ", rest = " key.pem 'my scripts' out 2>&1";
+
+			Check("updates: publish.sh runs", "Not published, no .lua file: my scripts/notes.txt\n", Shell(folder, publish + 2 + rest));
 			UpdatesCheck.Published(Path.Combine(folder, "out"), modulus.Trim());
+
+			foreach (string version in new[] { "2", "1", "0", "-3", "two", "''", "1234567890" })
+				Check("updates: publish.sh refuses version " + version, "publish.sh: version " + version.Trim('\'') + " is no number above 2, the last one in out/1\n",
+					Shell(folder, publish + version + rest));
+			File.WriteAllText(Path.Combine(scripts, "ui/main.lua"), "");
+			Check("updates: publish.sh: two files with one name", "publish.sh: two files have the name main.lua\n", Shell(folder, publish + 3 + rest));
+			Check("updates: publish.sh: nothing written", "version 2\n", Shell(folder, "grep -h version out/1/manifest.txt; ls out/1 | grep tmp"));
+			File.Delete(Path.Combine(scripts, "ui/main.lua"));
+			File.Delete(Path.Combine(scripts, "notes.txt"));
+			Check("updates: publish.sh: the next version", "", Shell(folder, publish + 3 + rest));
+			Check("updates: publish.sh: the next version is there", "version 3\n", Shell(folder, "grep -h version out/1/manifest.txt"));
 		}
 
 		static string Shell(string folder, string command)
@@ -264,7 +282,8 @@ namespace MoonSharp.UnitySamplesCheck
 			Type("players: limits hold in pcall", sample, "while true do pcall(function() while true do end end) end", "Stopped: it ran more than");
 			Type("players: endless output", sample, "for i = 1, 1000 do print(('x'):rep(1000)) end", "xxx", "x...\nFinished.");
 			Type("players: a long error", sample, "error(('x'):rep(100000))", "Error: ", "xxx...");
-			Type("players: nothing stays", sample, "string.rep = nil shared = 1", "Finished.");
+			Type("players: libraries are read-only", sample, "string.rep = nil", "Error: script:(1,", "attempt to modify a read-only table");
+			Type("players: nothing stays", sample, "shared = 1", "Finished.");
 			Type("players: a new script for each run", sample, "print(string.rep ~= nil, shared)", "true\tnil\nFinished.");
 
 			// Compiled code as text, which DoString takes.

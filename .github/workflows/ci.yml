@@ -25,9 +25,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The unit suite on Unity's Mono, .NET 11 and .NET 8. On .NET 10 nativeaot-unit runs it.
+  # The unit suite on Unity's Mono, and on .NET 11 and .NET 8 (ci.sh), each on a machine of its own because some tests
+  # measure time. On .NET 10 nativeaot-unit runs it.
   docker-ci:
+    name: docker-ci (${{ matrix.suite }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [mono, dotnet]
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -38,7 +45,7 @@ jobs:
         run: docker build --platform linux/amd64 -t moonsharp-ci .
 
       - name: Run CI
-        run: docker run --rm --platform linux/amd64 moonsharp-ci
+        run: docker run --rm --platform linux/amd64 moonsharp-ci ${{ matrix.suite }}
 
   # The unit suite compiled with NativeAOT, a stand-in for IL2CPP until Unity CI runs: no code
   # generation at run time, only the generic instantiations seen at build time, a trimmed class
@@ -193,10 +200,6 @@ jobs:
           set -euo pipefail
           dotnet build src/TestRunners/EmbeddedTestRunner/EmbeddedTestRunner.csproj -c Release -v minimal
           dotnet src/TestRunners/EmbeddedTestRunner/bin/Release/net10.0/EmbeddedTestRunner.dll
-
-      # The app and the script of the phone test (src/Unity/PhoneTest) against stubs of Unity, Xcode and adb.
-      - name: Phone test without a phone
-        run: python3 src/TestRunners/PhoneCheck/check.py
 
       # Adds, plays, clicks and edits the samples of the Unity package (src/Unity/Samples) on a stub of Unity.
       - name: Samples of the Unity package
@@ -360,19 +363,6 @@ jobs:
           version: 2026.10.11
           install_args: dotnet
 
-      - name: Build DevTools Playground
-        run: dotnet build src/DevTools/Playground/Playground.csproj -c Release -v minimal
-
-      - name: Run DevTools Playground
-        run: mono bin/Release/net45/Playground.exe
-        working-directory: src/DevTools/Playground
-
-      - name: Build DevTools PerformanceComparison
-        run: dotnet build src/DevTools/PerformanceComparison/PerformanceComparison.csproj -c Release -v minimal
-
-      - name: Run DevTools PerformanceComparison (MoonSharp vs NLua)
-        run: dotnet run --project src/DevTools/PerformanceComparison/PerformanceComparison.csproj -c Release
-
       # The .NET runners reference an interpreter that has more than the Unity package.
       # Also with C# compilers as old as Unity's: they refuse code that the SDK's compiler takes
       # (src/TestRunners/UnityCompiler.props).
@@ -384,11 +374,8 @@ jobs:
           dotnet build src/TestRunners/UnityTestSources -c Release -clp:ErrorsOnly -p:UnityCompiler=4.3.0
 
       # One such instruction stops the build of a whole game with Unity 2021.3.
-      - name: No instruction that the il2cpp of Unity 2021.3 cannot convert
+      - name: No instruction or string that il2cpp cannot convert
         run: dotnet run -c Release --project src/TestRunners/Il2cppInstructions
-
-      - name: Build DevTools VsCodeDebugger_Testbed
-        run: dotnet build src/DevTools/VsCodeDebugger_Testbed/VsCodeDebugger_Testbed.csproj -c Release -v minimal
 
       # Memory that the limit does not see, work that never asks the handler, a Script that a stop leaves in disorder.
       - name: Random programs under random limits
@@ -403,6 +390,12 @@ jobs:
         timeout-minutes: 5
         run: src/DevTools/Research/Lua55/programs/against-lua.sh 1
 
+      # The app and the script of the phone test (src/Unity/PhoneTest) against stubs of Unity, Xcode and adb, on .NET
+      # and Mono.
+      - name: Phone test without a phone
+        timeout-minutes: 6
+        run: python3 src/TestRunners/PhoneCheck/check.py --mono
+
       # A short run of a program for hours: src/DevTools/Soak/README.md.
       - name: Run DevTools Soak
         timeout-minutes: 5
@@ -410,3 +403,38 @@ jobs:
           dotnet build src/DevTools/Soak/Soak.csproj -c Release -v minimal
           dotnet src/DevTools/Soak/bin/Release/net10.0/Soak.dll 100000 5000
           mono src/DevTools/Soak/bin/Release/net45/Soak.exe 100000 5000
+
+  # Whether the checks still check, whether every way to bind a C# member agrees, and whether the programs of
+  # src/DevTools still work: nothing else runs these.
+  developer-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      # The .NET SDK pinned in mise.toml.
+      - name: Setup tools from mise.toml
+        uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
+        with:
+          # A mise release older than seven days.
+          version: 2026.10.11
+          install_args: dotnet
+
+      # Builds every project and runs each program with a small input.
+      - name: Developer tools build and run
+        run: python3 tools/check-devtools.py
+
+      # 3 seconds instead of 10 for each kind of descriptor on 8 threads.
+      - name: Binding matrix
+        if: ${{ !cancelled() }}
+        env:
+          MATRIX_THREAD_SECONDS: "3"
+        run: src/DevTools/BindingMatrix/run.sh
+
+      # Plants known faults, each of which a test has to notice (tools/controls).
+      - name: Standing controls
+        if: ${{ !cancelled() }}
+        run: python3 tools/controls/check.py

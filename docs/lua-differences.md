@@ -98,7 +98,9 @@ These work here and fail in real Lua 5.2, so leave them out of a script that has
 - a comma after the last parameter, as in `function(a, ) end`;
 - `for v in t do` with a table, which goes over its values;
 - `\[`, `\]` and `\/` in a string;
-- a `__call` that is not a function but a table with a `__call` of its own.
+- a `__call` that is not a function but a table with a `__call` of its own;
+- a name or keyword right after a number, as in `return 1and 2`: "malformed number" in Lua. Lua 5.2 takes `x = 4y = 1` and `1or 2`,
+  Lua 5.5 takes none of them.
 
 ## Luau's syntax as an option
 

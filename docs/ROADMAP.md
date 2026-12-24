@@ -498,6 +498,18 @@ What a first release needs is on a page of its own, with the steps: [release-rea
     takes the options of 5.5 but the collector is .NET's, so `"param"`, `"step"` and the generational mode change
     nothing and `"count"` is the memory the limit counts; numbers have no metatable through `debug.setmetatable`
     until the host branch; a code point above `10FFFF` in `"\u{...}"` is a syntax error (strings are UTF-16).
+    Found by the reviews of 2026-12-24, none decided: `debug.getupvalue` and `setupvalue` count `_ENV` as upvalue 1
+    (in Lua 5.2 mode too) and `setupvalue` takes a call without a value; `debug.getlocal`, `setlocal`, `io.popen`
+    and `os.setlocale` are missing, and `debug.getinfo` has no `'r'` and no `activelines`; `file:read('n')` reads
+    more than 200 characters; `os.time` does not normalise the fields of its table and `os.date` takes years that
+    Lua refuses; `require` gives a `package.preload` loader no second argument; a file has no metatable that a
+    script can see; `coroutine.close` of the running coroutine, and arithmetic on strings through the string
+    metatable's metamethods; texts: `load` puts a position before its message (`=(load):(1,24-25):`), and an
+    argument error of a string function names `format` where Lua says `string.format`.
+  - **Limits:** at the last native level a `__close` handler is refused with "C stack overflow" and its value
+    stays open: a C# handler is skipped (1 of 201 in a plain `gsub` recursion), and `coroutine.close` reports
+    success. Lua keeps some C levels above its limit for error handling; a few levels for close handlers would do
+    the same.
   - **Kept different on purpose:** a coroutine that dies of an error closes its variables at once; a numeric `for`
     with NaN does not run; `-0.0 - 0` is `-0.0`; error positions carry columns and the chunk name as given; `tostring`
     of `-nan` is `nan`; some message texts (`near '<eof>'`, the `require` search list).

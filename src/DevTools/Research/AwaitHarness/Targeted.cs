@@ -34,7 +34,7 @@ static class P
 	static string Async(Script s, string code) { return Drive(s, s.DoStringAsync(code)); }
 	static int Main()
 	{
-		if (Environment.GetEnvironmentVariable("LUA") == "5.2") Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52; 
+		if (Environment.GetEnvironmentVariable("LUA") == "5.2") Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52; Script.DefaultOptions.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") == "1"; 
 		Console.WriteLine("== tail calls from a callback (point 4)");
 		Case("tailplain, inner waits", s => Async(s, "return tailplain(function(a) return get(a) + 1 end, 41)"));
 		Case("tailplain, inner waits then fails", s => Async(s, "return tailplain(function(a) local x = get(a) error('boom ' .. x) end, 41)"));

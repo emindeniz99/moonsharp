@@ -503,6 +503,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		private sealed class Watcher : IDebugger
 		{
 			public readonly System.Text.StringBuilder Text = new System.Text.StringBuilder();
+			public bool AsksForNoFrame;
 			DebugService m_Service;
 			int m_Line;
 
@@ -519,6 +520,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			public DebuggerAction GetAction(int ip, SourceRef sourceref)
 			{
+				if (AsksForNoFrame)
+				{
+					Assert.AreEqual(0, m_Service.GetLocals(-1).Count);
+					Assert.AreEqual(0, m_Service.GetUpvalues(-1).Count);
+				}
+
 				if (sourceref.FromLine != m_Line)
 				{
 					m_Line = sourceref.FromLine;
@@ -577,6 +584,100 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The call stack has entries that are no frame, with the index -1. To ask for their variables left a position where the next
+		// call has its frame, and that call then seemed to come from there.
+		[Test]
+		public void RegisterVm_ADebuggerThatAsksForNoFrameChangesNothing()
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = true;
+			s.Globals["attach"] = (Action)(() => s.AttachDebugger(new Watcher() { AsksForNoFrame = true }));
+			string text = s.DoString("local function deep()\nlocal t = debug.traceback('')\nreturn t\nend\nlocal function last() attach() end local function f()\n\nlast()\nlocal a = 1\nlocal t = deep()\nreturn t\nend\nlocal t = f()\nreturn t", null, "program").String;
+			string lines = string.Join(" ", System.Text.RegularExpressions.Regex.Matches(text, @"program:\(?(\d+)").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).ToArray());
+			Assert.AreEqual("2 9 12", lines, text);
+		}
+
+		// The stack code goes on where the register code stops: a block that ends there still closes its variables, once and in order.
+		[Test]
+		public void RegisterVm_ADebuggerThatAttachesAtTheEndOfABlock()
+		{
+			string[][] blocks = {
+				new[] { "for i = 1, 3 do", "end" }, new[] { "for i = 1.5, 3.5 do", "end" }, new[] { "for i = 3, 1, -1 do", "end" },
+				new[] { "for _, i in ipairs({ 1, 2, 3 }) do", "end" }, new[] { "for i in next, { 1, 2, 3 }, nil, c('loop') do", "end" },
+				new[] { "local i = 0 while i < 3 do i = i + 1", "end" }, new[] { "local i = 0 repeat i = i + 1", "until i >= 3" },
+				new[] { "local i = 1 do", "end" }, new[] { "local i = 1 if i == 1 then", "else log('no') end" },
+				new[] { "for h = 1, 2 do for i = 1, 2 do", "end end" }, new[] { "for h = 1, 2 do local x <close> = c('x' .. h) for i = 1, 2 do", "end end" },
+			};
+			string[] ends = {
+				"attach()", "local v = attach()", "if attach() then end", "if attach() then goto continue end log('not') ::continue::",
+				"do local z <close> = c('z') attach() end", "if attach() then local z <close> = c('z') attach() end",
+				"while true do local z <close> = c('z') attach() break end", "repeat local z <close> = c('z') attach() until attach()",
+				"for j = 1, 2 do local z <close> = c('z' .. j) attach() end", "for j in next, { 1, 2 }, nil, c('inner') do attach() end",
+				"for j = 1, 2 do local z <close> = c('z' .. j) for k = 1, 2 do local w <close> = c('w' .. k) attach() if k == 2 then goto continue end end end ::continue::",
+				"for j = 1, 2 do for k = 1, 2 do local w <close> = c('w' .. k) attach() if k == 1 then break end end attach() end",
+				"if i == 2 then attach() break end", "if i == 2 then attach() return i end", "if i == 2 then return attach() end",
+				"local z <close> = setmetatable({}, { __close = function() attach() log('z' .. i) end })",
+				"fs[#fs + 1] = function() i = i + 1 return i end attach()", "pcall(function() local z <close> = c('z') attach() error('x') end)",
+				"",
+			};
+			int programs = 0;
+
+			foreach (string[] block in blocks)
+				foreach (string end in ends)
+				{
+					string source = @"
+						local text, fs = {}, {}
+						local function log(s) text[#text + 1] = s end
+						local function c(name) return setmetatable({}, { __close = function() log(name) end }) end
+						local function run()
+							" + block[0] + " local y <close> = c('y' .. i) fs[#fs + 1] = function() return i end " + end + " " + block[1] + @"
+							log('after') attach()
+						end
+						log(tostring((run())))
+						for k = 1, #fs do log(tostring(fs[k]())) end
+						return table.concat(text, ' ')";
+
+					string expected = null;
+					int calls = 1;
+
+					// Without a debugger, then with one that comes at each call of attach. The first of all is the stack engine.
+					for (int at = 0; at <= calls; at++)
+						for (int k = at == 0 ? 0 : 1; k < 2; k++)
+						{
+							Script s = new Script();
+							s.Options.RegisterVm = k == 1;
+							int count = 0;
+							s.Globals["attach"] = (Func<bool>)(() =>
+							{
+								if (++count == at)
+									s.AttachDebugger(new Watcher());
+
+								return true;
+							});
+
+							DynValue f;
+
+							try
+							{
+								f = s.LoadString(source);
+							}
+							catch (SyntaxErrorException) // break outside a loop, or a label before 'until'
+							{
+								at = calls;
+								break;
+							}
+
+							string result = f.Function.Call().String;
+							Assert.AreEqual(expected ?? result, result, block[0] + " " + end + " " + block[1] + ", at call " + at + (k == 1 ? "" : ", stack code"));
+							expected = result;
+							calls = count;
+							programs++;
+						}
+				}
+
+			Assert.Greater(programs, 1000);
+		}
+
 		private static Dictionary<string, int> Fallbacks(Action compile)
 		{
 			var all = (Dictionary<string, int>)typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Tree.RegisterCompiler")
@@ -615,6 +716,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				new[] { "call with many arguments", "return select('#', " + arguments + ")" },
 				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
+				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },
 				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
 			};
 
@@ -624,7 +726,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				for (int k = 0; k < 2; k++)
 				{
-					Script s = new Script();
+					Script s = new Script(CoreModules.Preset_Complete, c[0] == "order of the parameters" ? LuaVersion.Lua52 : LuaVersion.Lua55);
 					s.Options.RegisterVm = k == 1;
 					var fallbacks = Fallbacks(() => results[k] = Show(s.DoString(c[1])));
 

@@ -164,6 +164,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			Text = text;
 			Anchors = anchors;
 			IsPlain = HasNoSpecials(text);
+			script.TableWork(text.Length >> 3);
 			script.PatternBytes = 0;
 			Take(script, 160 + 2L * text.Length + ItemBytes * items.Length);
 
@@ -275,7 +276,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 							break;
 						}
 
-						p = Bracket(ref item, p, lua55, ref Error);
+						p = Bracket(script, ref item, p, ref Error);
 
 						if (Error != null)
 							break;
@@ -311,7 +312,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				}
 				else if (c == '[')
 				{
-					p = Bracket(ref item, p - 1, lua55, ref Error);
+					p = Bracket(script, ref item, p - 1, ref Error);
 
 					if (Error != null)
 						break;
@@ -391,8 +392,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		}
 
 		// The set whose '[' is at start. Returns the place after its ']'.
-		int Bracket(ref Item item, int start, bool lua55, ref string error)
+		int Bracket(Script script, ref Item item, int start, ref string error)
 		{
+			bool lua55 = script.Lua55;
 			int end = start + 1;
 
 			if (end < Text.Length && Text[end] == '^')
@@ -429,6 +431,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					if (IsClass(from))
 					{
 						bool[] members = ClassSet(from, lua55);
+						script.TableWork(16); // 256 steps of the loop below
 
 						for (int c = 0; c < set.Length; c++)
 							set[c] |= members[c];
@@ -443,6 +446,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				}
 
 				far |= to >= 256;
+
+				if (to - from >= 64)
+					script.TableWork(16);
 
 				for (int c = from; c <= to && c < set.Length; c++)
 					set[c] = true;

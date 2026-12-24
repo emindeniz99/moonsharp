@@ -126,7 +126,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		const int MaxPlainWork = 1 << 24;
 		const int MaxPlainPattern = 1 << 12;
 
-		static int IndexOfPlain(Processor processor, string s, string p, int start)
+		internal static int IndexOfPlain(Processor processor, string s, string p, int start)
 		{
 			long places = (long)s.Length - p.Length - start + 1;
 
@@ -632,6 +632,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				else if (c == '0')
 				{
 					b.Append(m_Src, s, e - s);
+					LongText.CheckLength(b.Length);
+					Step(1 + ((e - s) >> 4));
 				}
 				else
 				{
@@ -643,6 +645,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						b.Append(m_Src, s, e - s);
 					else
 						b.Append(GetCapture(k, s, e).ToPrintStringPlain());
+
+					// Many captures of a long text: before the next one, not after the whole replacement.
+					LongText.CheckLength(b.Length);
+					Step(1 + (k < m_Level && m_CapLen[k] >= 0 ? m_CapLen[k] >> 4 : 0));
 				}
 
 				i++;
@@ -817,7 +823,16 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				return false;
 
 			char c = m_Src[s];
-			return item.Set == null ? c == item.First : c < 256 ? item.Set[c] : m_Code.HasFar(ref item, c);
+			return item.Set == null ? c == item.First : c < 256 ? item.Set[c] : HasFar(ref item, c);
+		}
+
+		// A set with characters from 256 on is looked through for each of those; the table answers for the others.
+		bool HasFar(ref LuaPatternCode.Item item, char c)
+		{
+			if (item.Far == LuaPatternCode.Far.Look)
+				Step((item.End - item.Index) >> 3);
+
+			return m_Code.HasFar(ref item, c);
 		}
 
 		// The first place from s on whose character the item takes, or (want false) does not take, or the end.
@@ -843,7 +858,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					{
 						char c = src[s];
 
-						if ((c < 256 ? set[c] : m_Code.HasFar(ref item, c)) != want)
+						if ((c < 256 ? set[c] : HasFar(ref item, c)) != want)
 							break;
 
 						s++;
@@ -1005,6 +1020,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					case LuaPatternCode.Kind.Back:
 						// A position capture has no text and never matches.
 						int from = m_CapInit[item.Index], length = m_CapLen[item.Index];
+						if (length > 0)
+							Step(length >> 4);
 						if (length < 0 || m_SrcEnd - s < length || string.CompareOrdinal(m_Src, from, m_Src, s, length) != 0)
 							return -1;
 						s += length;
@@ -1024,7 +1041,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		bool HasOrEnd(ref LuaPatternCode.Item item, int s)
 		{
 			char c = s < 0 || s >= m_SrcEnd ? '\0' : m_Src[s];
-			return c < 256 ? item.Set[c] : m_Code.HasFar(ref item, c);
+			return c < 256 ? item.Set[c] : HasFar(ref item, c);
 		}
 
 		int MatchBalance(int s, char b, char e)

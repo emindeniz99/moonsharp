@@ -57,7 +57,7 @@ namespace JsEngine.Editor
 		}, Heap = new Module
 		{
 			Name = "CountHeap and WhoKeeps in release builds too", Symbol = "JSENGINE_HEAP",
-			Text = "to look for a leak in a finished game. The editor and development builds have them without this tick"
+			Text = "to look for a leak in a finished game. With the stripping level High only a game that calls them grows. The editor and development builds have them without this tick"
 		};
 
 		static IEnumerable<Module> Every { get { return Parts.Concat(All).Append(Debugger).Append(Heap); } }

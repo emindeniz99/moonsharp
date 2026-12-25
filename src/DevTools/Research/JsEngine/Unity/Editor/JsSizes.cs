@@ -21,6 +21,7 @@ namespace JsEngine.Editor
 				case "SMALL": return isHigh ? 130 : 135;
 				case "JSENGINE_TEMPORAL": return isHigh ? 94 : 97;
 				case "JSENGINE_DEBUGGER": return isHigh ? 158 : 156;
+				case "JSENGINE_HEAP": return isHigh ? 0 : 30;
 				default: return 0;
 			}
 		}

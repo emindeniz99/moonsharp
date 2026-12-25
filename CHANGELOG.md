@@ -483,6 +483,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   without limits, and is an error now; `validate` no longer counts against the memory limit of its context;
   a script that gives `require` another value no longer changes what the host loads; `chunk` and `line` of an
   error are the interpreter's, not read from the message ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- Hosts: `timeLimitMs` also stops the compiling of a long source that the host passes to `run` or `validate`, in the worker, the browser
+  and Java alike.
+- Hosts: `ScriptHost` stopped a call that the host made itself through `ScriptHost.Script` with the clock of the operation before it.
 - Hosts: a `ScriptHost` whose scripts call a function of the host that calls the host again kept neither the
   output nor the time limit of the outer call; a context held the buffer of its longest output for good; a
   `load` that answered with an error could run later; a negative limit meant no limit

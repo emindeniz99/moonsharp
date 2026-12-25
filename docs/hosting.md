@@ -171,10 +171,10 @@ conversion of a result to JSON.
 
 The compiler asks the handler too, for each 1,024 tokens it reads and instructions
 it writes, when a script calls `load`, `require` or `dynamic.eval`. These do
-count as instructions, so an instruction limit stops a long `load` as well. The
-source that the host itself brings with `load`, `run` or `validate` is compiled
-before the call into Lua starts: its time grows with the length of the source
-(7 MB took 2.2 s on a 4-core Linux x64 machine), and only the memory limit stops it.
+count as instructions, so an instruction limit stops a long `load` as well, that of
+the host too. The source that the host brings with `run` or `validate` is compiled
+before the call into Lua starts: the time limit stops that as well, with the same
+`interrupted` error, whose `chunk` and `line` are `null`. The instruction limit does not.
 
 A function of the host that a script called is not stopped while it runs; its time
 counts when it returns. A script that calls a function that waits 30 ms a hundred
@@ -1205,7 +1205,7 @@ cached runtime for repeat visits, or a smaller engine for the web.
 
 ## Status
 
-The record of 2026-10-28 and 29, on a 4-core Intel Xeon 2.1 GHz cloud VM, Ubuntu 24.04. The corpus has 458 cases since, all pass on
+The record of 2026-10-28 and 29, on a 4-core Intel Xeon 2.1 GHz cloud VM, Ubuntu 24.04. The corpus has 464 cases since, all pass on
 .NET 10 (2026-12-25), and CI runs them on every host.
 
 | Check | Result |

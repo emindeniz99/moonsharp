@@ -27,7 +27,7 @@ namespace JsEngine
 		/// </summary>
 		public static EngineOptions Options { get; } = new EngineOptions
 		{
-			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = e => Report(e, null), ModuleLoader = Load,
+			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = e => { if (!IsGone(e)) Report(e, null); }, ModuleLoader = Load,
 			Libraries =
 			{
 				JsLibrary.TypedArrays,
@@ -155,6 +155,7 @@ namespace JsEngine
 			foreach (Action<Engine> add in s_Exports)
 				add(engine);
 
+			AddWaits(engine);
 #if UNITY_EDITOR
 			engine.Registry.Copied = Hint;
 			engine.Used.ReloadsWhole = true;
@@ -281,7 +282,8 @@ namespace JsEngine
 				s_Engine.Dispose();
 
 			s_Engine = engine;
-			s_Extends = default(JsValue);
+			s_Extends = s_Gone = s_NewController = default(JsValue);
+			s_Waits.Clear();
 			Starting.Clear();
 		}
 
@@ -289,6 +291,8 @@ namespace JsEngine
 		{
 			try
 			{
+				LookAtWaits();
+
 				if (s_Engine != null)
 					s_Engine.Tick(Time.deltaTime);
 			}

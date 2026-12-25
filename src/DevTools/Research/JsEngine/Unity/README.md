@@ -71,6 +71,11 @@ own classes in every script, and underline what is wrong. The file is written an
   Such a `p` is a new object of 112 bytes each time. Without garbage: `t.position.x`, `const { x, y } = t.position`, or `t.getPosition(p)`, which writes into a `p` that you keep. The editor says it once
   when a script makes such objects in every frame.
 - **`import { x } from "./other"`** finds `.ts` and `.js` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
+- **Waiting:** `await this.wait(2)` for two seconds of the game, `this.waitUnscaled(2)` for real ones, `this.waitFrame()` until the next frame, `this.waitUntil(() => door.open)` until it is true. In a loop:
+  `while (true) { await this.wait(1); this.blink(); }`. These waits end with the component: when it is destroyed, the function goes no further, but its `finally` runs. They go on while the component is only
+  switched off. Code without a component says `JsBehaviour.wait(2)`, which nothing ends. Hundreds that wait make no garbage; an `async update()` makes some in each frame, so begin in `start()`.
+- **To stop waiting,** each takes an `AbortSignal` as its last argument: `const c = new AbortController(); this.wait(5, c.signal)`, and `c.abort()` ends it with an error, `AbortError`, that you can catch. `this.destroyed` is the signal
+  of the component, for functions of yours.
 - **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
 - **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` need `JsGame.Options.Libraries.Add(JsLibrary.BigIntegers);` before
   the first script.

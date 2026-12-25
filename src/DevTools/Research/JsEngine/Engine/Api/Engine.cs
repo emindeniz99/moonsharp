@@ -47,6 +47,7 @@ namespace JsEngine
 			}
 
 			r.SetupTimers();
+			r.SetupAbort();
 
 			foreach (JsLibrary library in options.Libraries)
 				library.Install(r);
@@ -426,6 +427,8 @@ namespace JsEngine
 
 		internal void Settle(JsObject promise, bool ok, JsValue value) { Outside(ok ? Doing.Resolve : Doing.Reject, Value.Of(promise), Value.Undefined, 1, null, value); }
 
+		internal void RejectWith(JsObject promise, JsValue reason) { Outside(Doing.Throw, Value.Of(promise), Value.Undefined, 1, null, reason); }
+
 		internal string[] KeysOf(Value o)
 		{
 			var names = new Rows<Value>();
@@ -455,7 +458,7 @@ namespace JsEngine
 			return state != PromiseState.Pending;
 		}
 
-		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach, Reload, Task }
+		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Throw, Attach, Reload, Task }
 
 		// The one way into the runtime for whatever can run code of a script. o is what it is done to: the object, the function, the promise. With more than three
 		// arguments they are in `more`.
@@ -504,6 +507,10 @@ namespace JsEngine
 							break;
 						case Doing.Reject:
 							r.RejectPromise((JsObject)o.Object, r.NewError(r.TextOf(r.Stack[at + 1])));
+							ok = true;
+							break;
+						case Doing.Throw:
+							r.RejectPromise((JsObject)o.Object, r.Stack[at + 1]);
 							ok = true;
 							break;
 						case Doing.Attach:

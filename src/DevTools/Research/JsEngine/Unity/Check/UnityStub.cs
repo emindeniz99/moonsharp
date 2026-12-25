@@ -322,6 +322,8 @@ namespace UnityEngine
 		public static float unscaledDeltaTime { get { return deltaTime; } }
 		public static float fixedDeltaTime { get; set; } = 0.02f;
 		public static float time { get; set; }
+		public static double timeAsDouble { get; internal set; }
+		public static double unscaledTimeAsDouble { get; internal set; }
 		public static float realtimeSinceStartup { get; set; }
 		public static float timeScale { get; set; } = 1;
 		public static int frameCount { get; set; }
@@ -415,6 +417,9 @@ namespace UnityEngine
 		public static void Frame()
 		{
 			Time.realtimeSinceStartup += Time.deltaTime;
+			Time.timeAsDouble += Time.deltaTime * Time.timeScale;
+			Time.unscaledTimeAsDouble += Time.deltaTime;
+			Time.frameCount++;
 			Start();
 			Each(0);
 			Start();

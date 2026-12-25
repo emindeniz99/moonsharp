@@ -74,7 +74,7 @@ static class UnityTests
 		js("t.rotate(0, 90, 0); t.eulerAngles.y", "90"); js("cube.name + cube.tag + cube.compareTag('Player') + cube.getComponent(Transform).childCount", "cubeUntaggedfalse0");
 		js("const child = new GameObject('child'); child.transform.setParent(t); [t.childCount, t.getChild(0).gameObject === child, t.find('child') === child.transform, child.transform.parent === t].join()", "1,true,true,true");
 		js("child.transform.setParent(null); child.transform.parent", "null"); js("const copy = UnityObject.instantiate(cube, p, Quaternion.identity); copy.name + copy.transform.position.x", "cube(Clone)10");
-		js("[Time.deltaTime, Time.frameCount, Input.getAxis('Horizontal'), Input.getKey('space'), Input.getMousePosition(q).y].join()", "0.25,0,0.5,false,20");
+		js("[Time.deltaTime, Time.frameCount > 0, Input.getAxis('Horizontal'), Input.getKey('space'), Input.getMousePosition(q).y].join()", "0.25,true,0.5,false,20");
 		js("Debug.log('hi'); Debug.log(5); Debug.logWarning({a: 1}); Debug.drawLine(p, q, Color.red); 0", "0"); Equal("log", Lines(), "hi; 5; Warning: { a: 1 }; line 10 1");
 		js("[Debug.isAlive(child), UnityObject.destroy(child), Debug.isAlive(null)].join()", "true,,false"); Scene.Frame(); js("Debug.isAlive(child)", "false"); js("child.name", "Error: The object of type 'GameObject' has been destroyed but you are still trying to access it.");
 		js("new Transform()", "TypeError: Transform cannot be made by a script"); js("new Time()", "TypeError: Time cannot be made by a script"); js("Object.keys({a: 1}).length + typeof UnityObject.find", "1undefined");
@@ -284,6 +284,80 @@ static class UnityTests
 		Scene.Frame(); Equal("tick", Lines(), "later"); Scene.Frame(); Equal("tick", Lines(), ""); Scene.Frame(); Equal("tick", Lines(), "timer");
 		Scene.Stop();
 		Equal("the end", Lines() + JsGame.Behaviours.Count, "0");
+	}
+
+	// this.wait and the like. A frame is a quarter of a second.
+	static void Waits()
+	{
+		Scene.Play(); Lines();
+		Func<string, JsBehaviour> make = body => { var b = JsBehaviour.Create(new GameObject("w"), JsGame.Engine.Run("(class W extends JsBehaviour { " + body + " })")); Scene.Frame(); return b; };
+		Func<int, string> frames = n => { for (int k = 0; k < n; k++) Scene.Frame(); return Lines(); };
+
+		make("async start() { console.log('a'); await this.wait(0.5); console.log('b'); await this.waitFrame(); console.log('c'); }");
+		Equal("half a second", Lines() + "|" + frames(1) + "|" + frames(1) + "|" + frames(1) + "|" + frames(3), "a||b|c|");
+		make("async start() { for (let k = 0; k < 3; k++) { await this.wait(0); console.log(k); } }");
+		Equal("no time at all, once per frame", Lines() + "|" + frames(1) + "|" + frames(1) + "|" + frames(1), "0|1|2|");
+		JsBehaviour each = make("async update() { if (this.once) return; this.once = 1; await this.waitFrame(); console.log('next'); }");
+		Equal("a frame from update", Lines() + "|" + frames(1), "|next");
+		UnityEngine.Object.Destroy(each.gameObject); // an async update makes a promise in each frame
+
+		Time.timeScale = 0;
+		make("async start() { this.waitUnscaled(0.5).then(() => console.log('real')); this.waitFrame().then(() => console.log('frame')); await this.wait(0.5); console.log('scaled'); }");
+		Equal("a paused game", Lines() + "|" + frames(1) + "|" + frames(1) + "|" + frames(4), "|frame|real|");
+		Time.timeScale = 1;
+		Equal("goes on", frames(1) + "|" + frames(1), "|scaled");
+
+		JsGame.Engine.Run("globalThis.door = { open: 0, asked: 0 }");
+		make("async start() { await this.waitUntil(() => (door.asked++, door.open)); console.log('in'); await this.waitUntil(() => door.open); console.log('at once'); }");
+		string before = frames(3);
+		JsGame.Engine.Run("door.open = 'yes'");
+		Equal("until", before + "|" + frames(1) + "|" + JsGame.Engine.Run("door.asked"), "|in; at once|6");
+		make("async start() { try { await this.waitUntil(() => door.lock.open); } catch (e) { console.log(e.name); } this.waitUntil(() => { if (door.open === 2) null.x; }); }");
+		Equal("a test that fails", Lines(), "TypeError");
+		JsGame.Engine.Run("door.open = 2");
+		Equal("later, and nobody catches", frames(2).StartsWith("JsException: TypeError: Cannot read properties of null"), true);
+
+		// The end of the component, and what it does not end
+		JsBehaviour gone = make("async start() { this.destroyed.addEventListener('abort', () => console.log('signal')); try { await this.wait(1); console.log('never'); } finally { console.log('finally ' + this.destroyed.aborted); } }");
+		JsBehaviour other = make("async start() { await this.wait(0.75); console.log('other'); JsBehaviour.wait(0.5).then(() => console.log('nobodys')); }");
+		UnityEngine.Object.Destroy(gone.gameObject);
+		Equal("destroyed", Lines() + "|" + frames(1) + "|" + frames(1), "|signal|finally true");
+		Equal("another one", frames(1), "other");
+		UnityEngine.Object.Destroy(other.gameObject);
+		Equal("a wait of nobody", frames(4), "nobodys");
+		make("onDestroy() { this.wait(1).catch(e => console.log(e.name + ': ' + e.message)); }");
+		UnityEngine.Object.Destroy(Scene.Objects[Scene.Objects.Count - 1]);
+		Equal("a wait in the end", frames(2), "AbortError: the component was destroyed");
+
+		// Signals
+		JsGame.Engine.Run("globalThis.c = new AbortController()");
+		make("async start() { try { await this.wait(9, c.signal); } catch (e) { console.log(e.name); } try { await this.waitFrame(c.signal); } catch (e) { console.log('again ' + (e === c.signal.reason)); } }");
+		before = frames(2);
+		JsGame.Engine.Run("c.abort()");
+		Equal("a signal", before + "|" + frames(1), "|AbortError; again true");
+		make("start() { this.waitUntil(() => false, AbortSignal.any([this.destroyed, AbortSignal.timeout(400)])).catch(e => console.log(e.name)); this.wait(5, AbortSignal.abort('why')).catch(e => console.log(e)); }");
+		Equal("any and timeout", Lines() + "|" + frames(1) + "|" + frames(2), "why||TimeoutError");
+		Equal("wrong ones", JsGame.Engine.Run("[() => JsBehaviour.wait(), () => JsBehaviour.wait('2'), () => JsBehaviour.waitUntil(true), () => (0, JsBehaviour.wait)(1), () => JsBehaviour.wait(1, {}), () => new AbortSignal()].map(f => { try { f(); return 'nothing'; } catch (e) { return e.message.split(':')[0]; } }).join()").ToString(),
+			"wait needs the seconds, a number,wait needs the seconds, a number,waitUntil needs a function,wait is a method,wait,Illegal constructor");
+
+		// Hundreds that wait, and no garbage
+		make("start() { for (let k = 0; k < 400; k++) { this.wait(1e6); this.waitUnscaled(1e6, c2.signal); this.waitUntil(() => door.open === 3); } } constructor() { super(); globalThis.c2 = new AbortController(); }");
+		for (int k = 0; k < 100; k++) Scene.Frame();
+		Bytes(Scene.Frame);
+		Equal("bytes in a frame while 1,200 wait", Bytes(Scene.Frame), 0L);
+		double best = double.MaxValue;
+
+		for (int k = 0; k < 200; k++)
+		{
+			long start = System.Diagnostics.Stopwatch.GetTimestamp();
+			Scene.Frame();
+			best = Math.Min(best, (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1e6 / System.Diagnostics.Stopwatch.Frequency);
+		}
+
+		Console.WriteLine("  1,200 waits: " + best.ToString("F0") + " us for a frame");
+		Lines();
+		Scene.Stop();
+		Equal("the end of the game", Lines(), "");
 	}
 
 	static void Later()
@@ -657,6 +731,7 @@ static class UnityTests
 #endif
 		Behaviours();
 		Later();
+		Waits();
 		Hint();
 		Messages();
 		Hits();

@@ -50,7 +50,7 @@ namespace JsEngine.Editor
 			var text = new StringBuilder("// Written by the package JavaScript Engine whenever C# was compiled.\n\n");
 
 			// The engine's own, and what UnityTypes adds by hand.
-			foreach (string file in new[] { "engine", "timers", "unity" })
+			foreach (string file in new[] { "engine", "timers", "abort", "unity" })
 				text.Append(AssetDatabase.LoadAssetAtPath<JsFile>(Own + file + ".d.ts").Code).Append('\n');
 
 			var there = new HashSet<string>();

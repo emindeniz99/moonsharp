@@ -402,16 +402,57 @@ with s as c:
     c.event("stopped")
     check("code from texts has no stops", c.where(), ("(main.js)", 1))
 
+# ---- a breakpoint is only in its own file ----
+
+s = Script("debugger;\nlet n = 1;\nn++;\nn")
+with s as c:
+    c.event("stopped")
+    check("the file of another name", c.get("setBreakpoints", source={"path": os.path.join(FOLDER, "big-main.js")}, breakpoints=[{"line": 3}])["breakpoints"][0]["verified"], False)
+    c.get("continue", threadId=1)
+    check("does not stop there", s.end(), "2")
+
+# ---- an editor that counts from 0 ----
+
+s = Script("let n = 1;\ndebugger;\nn++;\nn++;\nn")
+with s as c:
+    c.event("stopped")
+    c.get("initialize", adapterID="js", linesStartAt1=False, columnsStartAt1=False)
+    check("lines and columns from 0", [(f["line"], f["column"]) for f in c.frames()], [(1, 0)])
+    check("also of a breakpoint", [(b["line"], b["column"]) for b in s.set(3)], [(3, 0)])
+    check("and it stops there", (c.go(), c.where()[1]), ("breakpoint", 3))
+
+# ---- a step out of a generator ----
+
+s = Script("function* g() {\n  let a = 1;\n  a++;\n  yield a;\n  yield 9;\n}\nlet sum = 0;\nfor (const v of g()) {\n  sum += v;\n}\nsum", [2])
+with s as c:
+    c.event("stopped")
+    check("goes to who asked it", (c.go("stepOut"), c.where()[1]), ("step", 9))
+
+# ---- a block has ended ----
+
+s = Script("function f() {\n  let x = 1;\n  { let x = 2, inner = 3; x + inner; }\n  debugger;\n  return x;\n}\nf()")
+with s as c:
+    c.event("stopped")
+    check("what was in it is gone", {k: v for k, v in c.values().items() if k != "this"}, {"x": "1"})
+
+# ---- an error in the first instruction of a try, which has a breakpoint ----
+
+s = Script("let got = '';\ntry {\n  nothing;\n} catch (e) {\n  got = e.name;\n}\ngot", [3])
+with s as c:
+    check("stops in the try", c.event("stopped")["reason"], "breakpoint")
+    c.get("continue", threadId=1)
+    check("and its catch has the error", s.end(), "ReferenceError")
+
 # ---- the time limit does not count a stop ----
 
 LIMITS = ["600"]
-s = Script("debugger;\nlet n = 0;\nfor (let i = 0; i < 1000; i++) n++;\nn")
+s = Script("debugger;\nlet n = 0;\nfor (let i = 0; i < 1000000; i++) n++;\nn")
 with s as c:
     c.event("stopped")
     time.sleep(1)
     c.evaluate("(() => { while (true); })()")
     c.get("continue", threadId=1)
-    check("time limit", s.end(), "1000")
+    check("time limit", s.end(), "1000000")
 s = Script("while (true) { }")
 with s as c:
     check("the limit is an error", c.event("stopped")["reason"], "exception")

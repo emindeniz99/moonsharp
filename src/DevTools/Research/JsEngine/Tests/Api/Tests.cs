@@ -233,7 +233,7 @@ static class Tests
 		Check.Same("12abcdixy", log());
 		engine.Tick(double.NaN);
 		engine.Tick(-5);
-		Check.Same("12abcdixyi", log().Substring(0, 10));
+		Check.Same("12abcdixyi", log()); // once more for all that it missed, and not once for each
 		engine.Tick(1);
 		engine.Tick(1);
 		Check.Same("12abcdixyii", log());

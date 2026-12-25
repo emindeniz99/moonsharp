@@ -155,15 +155,3 @@ is needed: no `link.xml`, no plugin, no permission.
 
 In the editor of Unity 2022.3.62 and on an Android phone, both samples. With 2021.3 and 6000.0 the package is compiled with Unity's own compilers and assemblies, and its samples and tests run
 as code of the il2cpp of 2022.3 and 6000.0. Not tried: iOS, WebGL, HDRP (the samples' cubes are for the built-in pipeline and URP).
-
-## What of .NET it uses
-
-`members.txt` has the 604 types and members of .NET that the package uses, with their whole signatures. Each is in the class libraries of Unity 2021.3.45f2, 2022.3.62f3
-and 6000.0.85f1, those of the editor and of players (`unityjit-linux` and `unityaot-linux`; those for other systems were not looked at). `check.sh` fails when the code uses
-one that is not in the list. A compiler with the references of `netstandard2.1` does not see this: they say what a runtime should have, and Mono 6.8 of Debian has the indexer
-of `ReadOnlySpan` with another signature. To write the list anew, take the folders out of the editors' images (`../../UnityLocal/README.md`) and run
-
-```sh
-D=opt/unity/Editor/Data/MonoBleedingEdge/lib/mono
-UNITY_LIBRARIES=2021.3/$D/unityaot-linux,2022.3/$D/unityaot-linux,6000.0/$D/unityaot-linux check.sh
-```

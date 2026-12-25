@@ -13,7 +13,7 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 ```
 
 **For a game: [API.md](API.md)**, the public types with samples. They are a thin layer in `Engine/Api`; everything else is internal. `cd Tests/Api && dotnet run -c Release` tests them, runs the samples and
-compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.sh` stages it and checks it without Unity.
+compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.sh` stages it and checks it without Unity. It fails for a member of .NET that nobody looked for in the class libraries of Unity ([how](Unity/Members/README.md)).
 
 ## What is there
 
@@ -305,7 +305,7 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 239 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 87 faults, one at a time, and says which test notices each.
+`limits.sh` has 239 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 145 faults, one at a time, and says which test notices each.
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:
 

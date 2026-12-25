@@ -247,6 +247,7 @@ static class InteropTests
 		// structs
 		Js("v = new Vector3(1, 2, 3); v.x += 1; [v.x, v.y, v.z].join()", "2,2,3");
 		Js("e.position = v; v.x = 50; e.position.x", "2");
+		Js("const other = {x: 1, name: 'mine'}; const r = e.getPosition(other); r === other || other.x + other.name", "1mine"); Js("const bits = e.allBits(); typeof bits + (bits !== bits)", "numbertrue");
 		Js("const into = new Vector3(); e.position = {x: 7, y: 8, z: 9}; e.getPosition(into) === into && into.z + e.getPosition().x", "16"); Js("e.position = {x: 2, y: 2, z: 3}; into.x + typeof Vector3.getUp", "7undefined");
 		Js("e.move({x: 1, y: 1, z: 1}).x", "3"); Js("Vector3.dot(v, Vector3.up)", "2");
 		Js("Vector3.add(v, v).x + Vector3.multiply(v, 2).y", "104");

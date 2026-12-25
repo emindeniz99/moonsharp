@@ -28,7 +28,7 @@ fi
 dotnet build "$repo/src/TestRunners/Il2cppInstructions" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/il"
 dlls="$(find "$work/unity/player" "$work/old-4.3.0" -name 'JsEngine*.dll' ! -name '*Generator*' 2> /dev/null || true)"
 dotnet "$work/il/Il2cppInstructions.dll" $dlls || bad=1
-# Every member of .NET that the package uses, against members.txt; with UNITY_LIBRARIES, against the class libraries of Unity, which writes that list (README.md).
+# Every member of .NET that the package uses, against members.txt; with UNITY_LIBRARIES, against the class libraries of Unity, which writes that list (Members/README.md).
 for player in false true; do for part in Physics Physics2D; do build $part "std-$player" -p:Player=$player -p:Library=netstandard2.1 > /dev/null || bad=1; done; done
 dotnet build "$here/Members" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/members"
 dotnet "$work/members/Members.dll" ${UNITY_LIBRARIES:+--update} "$here/members.txt" ${UNITY_LIBRARIES:+"$UNITY_LIBRARIES"} "$work"/std-*/JsEngine*.dll $dlls || bad=1

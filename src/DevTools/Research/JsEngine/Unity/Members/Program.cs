@@ -45,7 +45,7 @@ static class Program
 				Console.WriteLine("not known to be in Unity's class libraries: " + name + " (used by " + used[name].By + ")");
 			}
 
-			Console.WriteLine("{0} types and members of .NET, {1} that nobody looked for in Unity's class libraries{2}", used.Count, bad, bad > 0 ? ": run Unity/check.sh with UNITY_LIBRARIES (Unity/README.md)" : "");
+			Console.WriteLine("{0} types and members of .NET, {1} that nobody looked for in Unity's class libraries{2}", used.Count, bad, bad > 0 ? ": run Unity/check.sh with UNITY_LIBRARIES (Unity/Members/README.md)" : "");
 			return bad == 0 && used.Count > 0 ? 0 : 1;
 		}
 

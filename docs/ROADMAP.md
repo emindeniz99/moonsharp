@@ -133,8 +133,9 @@ the days, the risk, and the cheapest experiment that could stop it.
 
 1. **Register code in dumps, checked at load.** Until then a script that arrives as bytecode runs on the stack engine, and a game that
    compiles its scripts in the build loses the speed ([game-start.md](game-start.md#what-must-match)).
-2. **Register against stack engine on real ARM64 processors**: measured on 2026-12-24 with `arm64.yml`. The nine games take 0.61 to 0.64 of the
-   stack engine's time on a Neoverse N2 and 0.65 to 0.67 on an Apple M1. A phone is still to run.
+2. **Register against stack engine on real ARM64 processors**: measured on 2026-12-25 with `arm64.yml`
+   ([results](../tools/arm64/results/2026-12-25-games.md)). The nine games take 0.61 to 0.64 of the stack engine's time on a Neoverse N2 and
+   0.65 to 0.67 on an Apple M1. A phone is still to run.
 3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in both engines and in later versions.
 4. **The call from register code into C#** without the way through the stack engine: on two branches, see above.
 5. **No stack code at load**: it is 21% of the work and 35% of the memory of a load, and none of it runs when each function has register

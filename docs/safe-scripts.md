@@ -45,7 +45,9 @@ function that breaks one is refused with the dump
 and tested by one author, with 5.9 million changed dumps; the author of the engine read them, and nobody else has read the
 engine's instruction loop against them. The check is new, and two readings after its author's attacks still found faults that the attacks
 could not see (a check that took seconds, memory that was not counted, a `<close>` variable left unclosed; all
-repaired): keep `Refused` where scripts need no dumps.
+repaired): keep `Refused` where scripts need no dumps. One call loads a dump without the check, `Script.LoadVerifiedDump`: only the
+host can call it, for one stream, and it is for bytes whose signature or signed hash the host has checked itself
+([script-updates.md](script-updates.md#limits)). Nothing that a script calls and no option of a `Script` turns the check off.
 The same module has `dofile`, `loadfile` and `require`, which read through `script.Options.ScriptLoader`: set a
 loader that knows only your scripts.
 

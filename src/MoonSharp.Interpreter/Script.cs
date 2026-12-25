@@ -773,6 +773,25 @@ namespace MoonSharp.Interpreter
 			return LoadStream(stream, globalTable, codeFriendlyName, null);
 		}
 
+		/// <summary>
+		/// Loads a dump (<see cref="Dump(DynValue, Stream)"/>, string.dump) whose bytes the host has verified itself, without the
+		/// check of its code: the load is faster by what the check takes. Only for bytes that are proved to be what this
+		/// version of MoonSharp wrote, by a signature or by a hash that came on a way no player can write to. Code that
+		/// somebody changed runs here as it is: it can read and write the values of the host and of other scripts, fail with
+		/// any exception and go around the limits of the Script. A file beside the game is not verified, and neither is one
+		/// that came over HTTPS alone. Every other load checks a dump; nothing turns the check off for them.
+		/// Source is refused, and so is every dump while <see cref="ScriptOptions.BinaryChunks"/> is
+		/// <see cref="BinaryChunks.Refused"/>. This will not close the stream.
+		/// </summary>
+		/// <param name="stream">The stream with the dump, and nothing after it.</param>
+		/// <param name="globalTable">The global table to bind to this chunk.</param>
+		/// <param name="codeFriendlyName">Name of the code - used to report errors, etc.</param>
+		/// <returns>A function that runs the loaded code.</returns>
+		public DynValue LoadVerifiedDump(Stream stream, Table globalTable = null, string codeFriendlyName = null)
+		{
+			return LoadStream(stream, globalTable, codeFriendlyName, "b", false, true, true);
+		}
+
 		// Lua 5.2's checkmode (ldo.c).
 		static void CheckMode(string mode, string kind)
 		{
@@ -786,7 +805,7 @@ namespace MoonSharp.Interpreter
 		}
 
 		// whole: the stream holds one chunk and nothing else, as a string or a file does.
-		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false, bool whole = false)
+		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false, bool whole = false, bool verified = false)
 		{
 			this.CheckScriptOwnership(globalTable);
 
@@ -803,6 +822,9 @@ namespace MoonSharp.Interpreter
 
 			if (!Processor.IsDumpStream(codeStream))
 			{
+				if (verified)
+					throw new SyntaxErrorException(default(Tree.Token), "attempt to load a text chunk (mode is 'b')");
+
 				using (StreamReader sr = new StreamReader(codeStream))
 				{
 					string scriptCode = sr.ReadToEnd();
@@ -830,7 +852,7 @@ namespace MoonSharp.Interpreter
 					try
 					{
 						bool hasUpvalues;
-						int address = m_MainProcessor.Undump(chunk, stream, source.SourceID, globalTable ?? m_GlobalTable, whole, out hasUpvalues);
+						int address = m_MainProcessor.Undump(chunk, stream, source.SourceID, globalTable ?? m_GlobalTable, whole, verified, out hasUpvalues);
 						function = hasUpvalues ? MakeClosure(chunk, address, globalTable ?? m_GlobalTable) : MakeClosure(chunk, address);
 					}
 					catch (Exception ex) when (!(ex is InterpreterException))

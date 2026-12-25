@@ -39,6 +39,9 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 
 ### Added
 
+- `Script.LoadVerifiedDump(stream)` loads bytecode without the check of its code, for bytes that the host has verified itself (a signature,
+  a hash from a signed manifest): 12.5 ms instead of 20.3 for 836 KB of dumps. Every other load checks a dump, and nothing a script calls
+  reaches this one. [docs/script-updates.md](docs/script-updates.md#limits) has the order: signature, hash, load.
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
 - A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.

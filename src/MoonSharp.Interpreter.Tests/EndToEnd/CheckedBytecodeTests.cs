@@ -352,6 +352,48 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				" + then).String;
 		}
 
+		// One way in has no check: Script.LoadVerifiedDump, for bytes that the host has proved to be its own (a signature, a
+		// hash from a signed list). The host calls it by name for one stream; no option of a Script and nothing a script can
+		// call turns the check off.
+		[Test]
+		public void Checked_OnlyTheHostsVerifiedBytesGoUnchecked()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (bool registers in new[] { false, true })
+			{
+				const string source = "local t = {} for i = 1, 5 do t[#t + 1] = i * i end local function f(a, ...) return a .. select('#', ...) end return f(table.concat(t, ','), 1, 2)";
+				Script script = new Script(CoreModules.Preset_Complete, version);
+				script.Options.RegisterVm = registers;
+				MemoryStream dump = new MemoryStream();
+				script.Dump(script.LoadString(source), dump);
+				string expected = script.DoString(source).String;
+
+				Assert.AreEqual(expected, script.Call(script.LoadVerifiedDump(new MemoryStream(dump.ToArray()))).String);
+				Assert.AreEqual(expected, script.Call(script.LoadStream(new MemoryStream(dump.ToArray()))).String);
+
+				// Source is not a dump, and a Script that takes no dumps takes none this way.
+				var text = Assert.Throws<SyntaxErrorException>(() => script.LoadVerifiedDump(new MemoryStream(Encoding.UTF8.GetBytes("return 1"))));
+				StringAssert.Contains("attempt to load a text chunk", text.Message);
+				script.Options.BinaryChunks = BinaryChunks.Refused;
+				Assert.Throws<SyntaxErrorException>(() => script.LoadVerifiedDump(new MemoryStream(dump.ToArray())));
+				Assert.AreEqual(3.0, script.DoString("return 1 + 2").Number);
+			}
+
+			// What the check refuses loads here, which is the whole difference: a store outside the frame in code that never
+			// runs. The same dump through every other way in is refused.
+			Dump dead = new Dump("do return 7 end local a = 2 return a");
+			dead.Symbols[dead.SymbolNamed("a")].Index = 50;
+			byte[] bytes = dead.Write();
+
+			Script host = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			StringAssert.StartsWith("bad binary format (", Assert.Throws<SyntaxErrorException>(() => host.LoadStream(new MemoryStream(bytes))).Message);
+			host.Options.BinaryChunks = BinaryChunks.Allowed;
+			host.Globals["dump"] = DynValue.NewString("MoonSharp_dump_b64::" + Convert.ToBase64String(bytes));
+			StringAssert.StartsWith("bad binary format (", host.DoString("return select(2, load(dump))").String);
+			StringAssert.StartsWith("bad binary format (", Assert.Throws<SyntaxErrorException>(() => host.DoString("MoonSharp_dump_b64::" + Convert.ToBase64String(bytes))).Message);
+			Assert.AreEqual(7.0, host.Call(host.LoadVerifiedDump(new MemoryStream(bytes))).Number);
+		}
+
 		// The reason for the check, first: one changed byte, the place of a local. Without the check the dump below wrote
 		// into the frame of the host's function that loaded it (2 places down, the local 'found' was a number
 		// afterwards; 10 places down, its _ENV), and a read in place of the store gave it "a local of the host" at 8

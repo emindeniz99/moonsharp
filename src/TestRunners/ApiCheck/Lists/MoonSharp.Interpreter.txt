@@ -1375,6 +1375,7 @@ MoonSharp.Interpreter.Script.LoadFile(string filename, Table globalContext = nul
 MoonSharp.Interpreter.Script.LoadFunction(string code, Table globalTable = null, string funcFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.LoadStream(Stream stream, Table globalTable = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.LoadString(string code, Table globalTable = null, string codeFriendlyName = null): public DynValue
+MoonSharp.Interpreter.Script.LoadVerifiedDump(Stream stream, Table globalTable = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.MakeLibrariesReadOnly(): public void
 MoonSharp.Interpreter.Script.MeasureMemory(): public long
 MoonSharp.Interpreter.Script.MemoryLimit: public long { get; set; }

@@ -42,7 +42,7 @@ namespace JsEngine
 			ZoneRules rules = ZoneRules.OfUtc(name) ?? m_Source?.Find(name);
 
 			if (rules == null)
-				return FailRange("The time zone '" + Runtime.Shortened(name) + "' is not known here. The game can give time zones with JsTemporal.With");
+				return FailRange("The time zone '" + Runtime.Shortened(name) + "' is not known" + JsZones.Advice(m_Source));
 
 			R.Charge(rules.Bytes);
 			m_Zones[name] = zone = new NamedZone(rules);

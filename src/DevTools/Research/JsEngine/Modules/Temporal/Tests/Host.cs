@@ -71,12 +71,12 @@ static class Host
 		Check("one with the times of another", "+01:00[Test/Other] false", () => Run(library, "const z = new Temporal.ZonedDateTime(0n, 'Test/Other'); z.toString().slice(19) + ' ' + z.equals(z.withTimeZone('Test/Zone'))"));
 		Check("an old name", "Test/Zone_Old +01:00 true", () => Run(library, "const z = new Temporal.ZonedDateTime(0n, 'test/zone_OLD'); z.timeZoneId + ' ' + z.offset + ' ' + z.equals(z.withTimeZone('Test/Other'))"));
 		Check("names that begin alike", "Zone UTC Etc/GMT0", () => Run(library, "['zone', 'utc', 'etc/gmt0'].map(n => new Temporal.ZonedDateTime(0n, n).timeZoneId).join(' ')"));
-		const string unknown = " is not known here. The game can give time zones with JsTemporal.With";
+		const string add = ". Add the file zones.txt to the game, and JsZones.Read(text) where the engine is made", ofSystem = " is not known: TimeZoneInfo of this device does not have it" + add;
 
 		foreach (string name in new[] { "Test/None", "Test/Zon", "Test/Zone_", "Test", "A", "Zz" })
-			Check("no zone: " + name, "RangeError: The time zone '" + name + "'" + unknown, () => Run(library, "new Temporal.ZonedDateTime(0n, '" + name + "')"));
+			Check("no zone: " + name, "RangeError: The time zone '" + name + "' is not known: zones.txt does not have it", () => Run(library, "new Temporal.ZonedDateTime(0n, '" + name + "')"));
 
-		Check("without zones", "RangeError: The time zone 'Europe/Paris'" + unknown, () => Run(JsTemporal.Library, "new Temporal.ZonedDateTime(0n, 'Europe/Paris')"));
+		Check("without zones", "RangeError: The time zone 'Europe/Paris' is not known: the game has given no zones with names" + add, () => Run(JsTemporal.Library, "new Temporal.ZonedDateTime(0n, 'Europe/Paris')"));
 
 		foreach (string wrong in new[] { "", "x", "JsEngine zones 1 ", "JsEngine zones 2 811c9dc5\n", ZoneFile("A=0 A0 ").Replace("A0", "A1"), ZoneFile("A=0 A0 ").Replace("\n", "\r\n"), ZoneFile("A=0 A0 ").Substring(0, 40) })
 			Check("a damaged zones.txt", true, () => { try { JsZones.Read(wrong); return false; } catch (ArgumentException) { return true; } });
@@ -85,13 +85,19 @@ static class Host
 			Check("no name leads to a file of the system: " + name, true, () => Run(JsTemporal.With(JsZones.OfSystem), "new Temporal.ZonedDateTime(0n, '" + name + "')").StartsWith("RangeError"));
 
 		Check("TimeZoneInfo", "1970-01-01T01:00:00+01:00[Europe/Paris]", () => Run(JsTemporal.With(JsZones.OfSystem), "new Temporal.ZonedDateTime(0n, 'europe/paris').toString()"));
-		Check("TimeZoneInfo, not there", "RangeError: The time zone 'Europe/Nowhere'" + unknown, () => Run(JsTemporal.With(JsZones.OfSystem), "new Temporal.ZonedDateTime(0n, 'Europe/Nowhere')"));
+		Check("TimeZoneInfo, not there", "RangeError: The time zone 'Europe/Nowhere'" + ofSystem, () => Run(JsTemporal.With(JsZones.OfSystem), "new Temporal.ZonedDateTime(0n, 'Europe/Nowhere')"));
 
 		// ---- the zone of Now ----
 
 		Check("Now is in UTC", "UTC", () => Run(JsTemporal.Library, "Temporal.Now.timeZoneId()"));
 		Check("or in the zone of Date", "-03:30 -03:30", () => Run(JsTemporal.Library, "Temporal.Now.timeZoneId() + ' ' + Temporal.Now.zonedDateTimeISO().offset", o => o.TimeZoneMinutes = -210));
 		Check("or in one with a name", "Asia/Tokyo +09:00", () => Run(JsTemporal.With(JsZones.OfSystem, "Asia/Tokyo"), "Temporal.Now.timeZoneId() + ' ' + Temporal.Now.zonedDateTimeISO().offset", o => o.TimeZoneMinutes = -210));
+
+		Check("no such zone for Now, and what to do", true, () =>
+		{
+			try { return Run(JsTemporal.With(JsZones.OfSystem, "Asia/Nowhere"), "1"); }
+			catch (ArgumentException e) { return e.Message.StartsWith("The time zone 'Asia/Nowhere'" + ofSystem); }
+		});
 
 		foreach (string wrong in new[] { "Asia/Nowhere", "", "x y", "Asia/Tokyo " })
 			Check("no such zone for Now: " + wrong, true, () =>

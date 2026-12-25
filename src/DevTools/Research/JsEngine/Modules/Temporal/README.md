@@ -18,8 +18,8 @@ did not, instead of failing in the middle of a script. It does not matter which 
 UTC, its other names (`GMT`, `Etc/UTC` ..) and offsets such as `+05:30` are always there. Zones with a name come from [Zones](../Zones/README.md), which says what each way costs:
 
 ```cs
-JsTemporal.With(JsZones.Read(zones.text), "Europe/Paris") // zones.txt, the same on every device, and Temporal.Now is there
-JsTemporal.With(JsZones.OfSystem)                         // TimeZoneInfo of .NET, for a server
+JsTemporal.With(JsZones.Read(zones.text), "Europe/Paris") // zones.txt, the same on every device: for Unity. Temporal.Now is there
+JsTemporal.With(JsZones.OfSystem)                         // TimeZoneInfo of .NET, for a server only
 ```
 
 Without the second argument `Temporal.Now` has the offset `EngineOptions.TimeZoneMinutes`, as `Date` has it. A name that nobody knows is a `RangeError` in a script, and an `ArgumentException` when the game gave it for `Now`.
@@ -62,7 +62,7 @@ PROGRAM=". ../Zones" ../../Tests/il2cpp.sh DATA OUT     # the tests as an IL2CPP
 
 ## What is open
 
-- **How much history `zones.txt` has:** the lead decides, with the sizes in [Zones](../Zones/README.md). Then the file is committed, `stage.sh` puts it into the package, and a line in `THIRD-PARTY-NOTICES.md` says that it is IANA's and in the public domain.
+- **Why `TimeZoneInfo` does not know `Europe/Istanbul` in Unity 2022.3 on macOS** is being looked at there. On Linux only a missing folder of zones gives that message; long and short files are both read.
 - **`toLocaleString` in the player's language** is the work of `Intl`, with `TemporalValue.cs` of [Zones](../Zones/README.md): 374 runs of test262 wait for that or for other calendars.
 - **The runner of `research/javascript-conformance`** knows no modules yet. `Tests/test262.sh` gives it Temporal from outside. When it compiles `Modules/**/*.cs` itself, `feature Temporal` goes out of `left-out/new-engine.txt`.
 - **On a phone** nothing was run yet: neither the times nor the way to the player's zone in [guide.md](guide.md).

@@ -69,7 +69,7 @@ namespace JsEngine
 		public void Setup(string here)
 		{
 			if (here != null && (!new IsoReader(here).ReadZoneAlone() || !FindZone(here, out m_Here)))
-				throw new ArgumentException("The time zone '" + here + "' is not known", nameof(here));
+				throw new ArgumentException("The time zone '" + here + "' is not known" + JsZones.Advice(m_Source), nameof(here));
 
 			JsObject temporal = R.NewProto();
 			R.Define(R.Global, R.NameOf("Temporal", true), Flags.Writable | Flags.Configurable, Value.Of(temporal));

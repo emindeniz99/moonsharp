@@ -59,7 +59,7 @@ Temporal both ways: our [C# module](../Temporal/README.md) and `temporal-polyfil
 | can come later, or be repaired without the store | no | yes |
 | first use | 0.03 ms, 1.1 in a program that has run nothing yet | 8 ms, 18 in a program that has run nothing yet |
 | test262, 9,242 runs | 9,242 | 9,180 |
-| time zones | of the system or files of the game | what `Intl.DateTimeFormat` knows; without one a stand-in with UTC, `Tests/before-temporal.js` |
+| time zones | `zones.txt`, 9 KB from 2000 on, or those of the system on a server: [what works where](../Zones/README.md) | what `Intl.DateTimeFormat` knows; without one a stand-in with UTC, `Tests/before-temporal.js` |
 | `Temporal.PlainDate.from('2024-02-29')` | 0.21 µs | 7.3 µs |
 | `date.add({ days: 40 })` | 0.63 µs | 8.3 µs |
 | `date.until(other).days` | 0.38 µs | 9.0 µs |

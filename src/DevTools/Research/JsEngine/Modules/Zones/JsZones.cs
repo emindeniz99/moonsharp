@@ -11,7 +11,7 @@ namespace JsEngine
 		internal JsZones() { }
 
 		/// <summary>
-		/// The zones of <see cref="TimeZoneInfo"/>: good on a server with .NET. In Unity they depend on the system, and may not be there on a phone. .NET rounds offsets to minutes, which matters for some
+		/// The zones of <see cref="TimeZoneInfo"/>: for a server with .NET. Not for Unity, where some devices have none: a Mac did not know Europe/Istanbul. .NET rounds offsets to minutes, which matters for some
 		/// before 1972.
 		/// </summary>
 		public static JsZones OfSystem { get { return new SystemZones(); } }
@@ -53,6 +53,15 @@ namespace JsEngine
 
 		// The zone with this name in any capitals, or null.
 		internal abstract ZoneRules Find(string name);
+
+		// Behind "The time zone 'x' is not known": why, and what the game can do. zones: what it has given, or null.
+		internal static string Advice(JsZones zones)
+		{
+			if (zones is FileZones)
+				return ": zones.txt does not have it";
+
+			return (zones == null ? ": the game has given no zones with names" : ": TimeZoneInfo of this device does not have it") + ". Add the file zones.txt to the game, and JsZones.Read(text) where the engine is made";
+		}
 	}
 
 	// Two classes, so that a game that never names one of them does not have it.

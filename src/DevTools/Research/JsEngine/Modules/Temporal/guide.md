@@ -69,9 +69,12 @@ function secondsUntil(ready, now = Temporal.Now.instant()) {
 **2.** Before the first script:
 
 ```csharp
-JsGame.Options.Libraries.Add(JsTemporal.Library);                                          // with UTC and offsets
-JsGame.Options.Libraries.Add(JsTemporal.With(JsZones.Read(zones.text), PlayerZone.Name));  // or with all time zones: zones is a TextAsset with zones.txt
+JsGame.Options.Libraries.Add(JsTemporal.With(JsZones.Read(zones.text), PlayerZone.Name));  // zones is a TextAsset, the file zones.txt
+JsGame.Options.Libraries.Add(JsTemporal.Library);                                          // or without the file: only UTC and offsets such as +03:00
 ```
+
+You write `zones.txt` once, with [a tool](../Zones/README.md#zonestxt) of the repository, `Modules/Zones/Tool/zones.sh 2000`: 36 KB with all zones and their changes since 2000, 9 to download. Before 2000 a zone keeps its offset of 2000-01-01, so noon in July 1995 can be an hour off; a `PlainDate`
+has no zone and is always right. Do not take `JsZones.OfSystem` in Unity: it asks the device, and on a Mac that did not know `Europe/Istanbul`. It is for servers.
 
 An engine of your own takes the same in `new EngineOptions { Libraries = { .. } }`.
 

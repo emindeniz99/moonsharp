@@ -66,7 +66,10 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   hands `arguments` out, other than with `apply`, `call` or `...`, pays for it with parameters in cells. `arguments.js` has 20 lines.
 - **Private methods** stay in the prototype; an object gets one hidden property, the brand, whose value is that prototype. A class with private names that is made a second time gets a copy of its code with new
   names, so the first one, which is all that most programs have, pays nothing (`private.js`).
-- **Old code** (`old.js`): a function declared in a block is a `var` outside it too, `this` is an object, `delete x`, `with` is not there.
+- **Direct `eval` and `with`** (`Compiler.Eval.cs`, `eval.js`). A call of `eval` by its name keeps the parser's scopes; the text is parsed with them around it and compiled like an arrow function there, so names,
+  `this`, `super` and `#x` are what they are at the call. Variables that such a text can see are in cells. A name that a `with` or a `var` of such a text can take first asks a hidden object. Code without the
+  two has no instruction more. An `eval` costs a parse each time and one of the 200 levels of C# calls.
+- **Old code** (`old.js`): a function declared in a block is a `var` outside it too, `this` is an object, `delete x`.
 - **Big integers**, if the host calls `Library.BigInts.Install(runtime)`: literals in all bases, all operators, comparisons with numbers and texts, `BigInt()`, `asIntN`, `asUintN`, `toString` in every base
   (`Library/BigInt.cs`, `Library/BigIntMath.cs`, `bigint.js`). [Below](#big-integers) is what they cost. Without the call `BigInt` is not defined and a literal is a syntax error.
 
@@ -80,8 +83,11 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   have waiting with `RunJobs()` and hears of rejections that nobody handles through `UnhandledRejection`. `iterators.js` compares the order of all of it with Node.
 - **TypeScript.** Types are dropped; `enum`, `namespace`, `import a = N.b` and parameter fields have code (`Compiler.TypeScript.cs`), with the output of `tsc` for ES2022 as the judge
   (`typescript.sh`). Types are read by the grammar of TypeScript 5.9's parser, so a wrong one is refused with its line and column; what only its checker finds is not looked for. In 64,000 random texts
-  no valid one was refused, and TypeScript's own test cases are read to 99.4% and run as in Node to 98.8% ([cases.md](Tests/typescript-cases/cases.md)); of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
+  no valid one was refused, and TypeScript's own test cases are read to 99.4% and run as in Node to 98.9% ([cases.md](Tests/typescript-cases/cases.md)); of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
   no code uses is not loaded. Decorators are those of the standard (TypeScript 5 without a flag); the older kind, `experimentalDecorators`, is not there, and a parameter with a decorator is refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
+
+- **A debugger** for editors, over a socket, which costs the loop nothing: [Debugger/README.md](Debugger/README.md). Code that looks at an instruction of a function can meet `Op.Trap` there, but not at
+  the one that runs now or that called something.
 
 - **`using` and `await using`**, with `DisposableStack`, `AsyncDisposableStack` and `SuppressedError` (`Library/Disposable.cs`). A block with one is a `try` with a `finally` whose end is an instruction. Node 22
   does not have them, so `using.txt` was checked by hand, and test262 has 700 runs.
@@ -96,11 +102,11 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   into pieces. Everything else in a function is limited to 32,767 instructions, constants and registers, since a field of an instruction has 16 bits; beyond that is a SyntaxError.
 - **JSON** reads and writes without calling itself, so a text of 100,000 levels works. The language says that a setter of `Date` reads the time before it asks for its arguments; V8 does it after.
 
-Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, `with` and direct `eval`, `Array.fromAsync`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
+Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
 
 test262, with the runner of `research/javascript-conformance`: 73,321 of 82,908 runs pass (88%), under `language` 40,347 of 43,780 (92%), and none ends in an exception of C#; 5,076 need something of the list above.
 
-Known gaps: a boxed value or a `Map` cannot have elements (`Object(1)[0] = 1` is an error); a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 
 - **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the
@@ -237,6 +243,11 @@ marks more: a text that is not joined yet has a reference to its runtime.
 
 Errors, messages and console: 478 to 508 KB for JsEngine.dll, and the nine games take 1.00 of the time of the core at fd8c4199, `more.js` 0.99 (that core again: 1.00 and 1.01; ten rounds).
 
+**The steps of the standard** in the library (`Tests/library`, 1,650 lines that Node gives too, and `LEFT-OUT.md`): what a proxy, a getter or an odd argument sees. JsEngine.dll went from 697 to 708 KB and the
+NativeAOT program from 8,092 to 8,110 KB (against 0dcd77b7). The nine games take 0.997 of the time before, that program again 1.000, `more.js` 0.998 and 0.999 (25 rounds, x64); an element of a typed array costs what it did; the loop executes the same number of instructions in `game_vectors` and `game_entities`.
+`Array.prototype` is an array and `Function.prototype` a function now, and the caches of the loop read from a `PlainObject` that shares their values, so a call of a method costs what it did.
+`Array.fromAsync` is a script inside the library (`Scripted.cs`), compiled when somebody calls it. These changes have not been run against test262 yet: the number above is older.
+
 Before the other groups of the library JsEngine.dll with the parser had 390 KB (`netstandard2.1`, Release), of which regular expressions and texts are 156 and their tables of Unicode about 65.
 
 ## Typed arrays
@@ -275,7 +286,7 @@ test in the loop as for arrays, writing took 23 instead of 27 and reading no les
 and `DataView` ask for the prototype of `new.target` after their arguments and not before the memory (8 runs), and the rest needs `with`, `new Number` or a global `this` in strict code.
 
 **Not there:** `BigInt64Array`, `BigUint64Array` and the four methods of `DataView` for them: `ElementView` gives a `double`. `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
-An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is an error that says "not there yet".
+An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is a property, as in every other engine.
 
 ## Big integers
 

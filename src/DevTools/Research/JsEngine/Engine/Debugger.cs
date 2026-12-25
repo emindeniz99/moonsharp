@@ -4,6 +4,9 @@ using System.Diagnostics;
 using System.Text;
 using JsEngine.Parsing;
 
+// The program with the debug server sets these fields; the Unity package has none, where a warning would be a line in the Console of every game.
+#pragma warning disable 0649
+
 namespace JsEngine
 {
 	enum StepKind { None, Into, Over, Out }
@@ -109,7 +112,7 @@ namespace JsEngine
 
 			public override void Catch(int target) { m_Catches.Add(target); }
 
-			public override DebugInfo Finish(Rows<Instr> code, List<int> positions, Rows<Handler> handlers, List<Variable> cells, List<Variable> values)
+			public override DebugInfo Finish(Rows<Instr> code, Rows<int> positions, Rows<Handler> handlers, Many<Variable> cells, Many<Variable> values)
 			{
 				int count = m_Pcs.Count;
 
@@ -131,8 +134,8 @@ namespace JsEngine
 				{
 					Instr i = code.Items[info.Pcs[k]];
 					info.Ops[k] = i.Op;
-					positions.Add(positions[info.Pcs[k]]);
-					positions.Add(positions[info.Pcs[k]]);
+					positions.Add(positions.Items[info.Pcs[k]]);
+					positions.Add(positions.Items[info.Pcs[k]]);
 					code.Add(i);
 					code.Add(new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) });
 				}
@@ -181,6 +184,9 @@ namespace JsEngine
 			// A file was compiled, or some of its breakpoints found their places. On the thread of the script.
 			public Action<string> FileLoaded;
 			public volatile bool StopsAtAll, StopsAtUncaught;
+			// Another thread works on a request: the script waits for it, up to 20 ms at each Look. With IL2CPP a thread that finds the lock of the collector taken sleeps up to 17 ms, and
+			// each collection wakes it while the lock is still taken: a script that allocates without a pause kept the thread with the request from running for more than 20 seconds.
+			public volatile bool GivesWay;
 
 			public ScriptDebugger(Runtime runtime)
 			{
@@ -310,6 +316,9 @@ namespace JsEngine
 			{
 				if (m_IsBusy)
 					return;
+
+				for (int k = 0; k < 20 && GivesWay; k++)
+					System.Threading.Thread.Sleep(1);
 
 				if (isCall)
 				{

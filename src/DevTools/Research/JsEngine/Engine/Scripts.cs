@@ -26,10 +26,11 @@ namespace JsEngine
 				throw new JsError("SyntaxError: Identifier '" + name + "' has already been declared") { Name = "SyntaxError", Text = "SyntaxError: Identifier '" + name + "' has already been declared" };
 		}
 
-		public void Declare(List<ScriptVariable> added)
+		public void Declare(Many<ScriptVariable> added)
 		{
-			foreach (ScriptVariable v in added)
+			for (int k = 0; k < added.Count; k++)
 			{
+				ScriptVariable v = added[k];
 				m_ScriptVariables[v.Variable.Name] = v;
 
 				// It hides a property of the global object: what found that one by its place has to look again.

@@ -90,7 +90,7 @@ namespace JsEngine
 			while (m_Jobs.Count > 0 || AddCleanups())
 			{
 				Job job = m_Jobs.Take();
-				m_Kept.Clear();
+				m_Kept?.Clear();
 
 				m_Reaction = job.Reaction;
 
@@ -459,7 +459,7 @@ namespace JsEngine
 		}
 
 		// promise.then(ok, failed) as a script would call it.
-		bool InvokeThen(Value promise, JsFunction ok, JsFunction failed, int to)
+		bool InvokeThen(Value promise, Value ok, Value failed, int to, int count = 2)
 		{
 			int own, before;
 
@@ -472,9 +472,9 @@ namespace JsEngine
 			if (went)
 			{
 				Stack[own].Set(ref promise);
-				Stack[own + 1] = ok != null ? Value.Of(ok) : Value.Undefined;
-				Stack[own + 2] = failed != null ? Value.Of(failed) : Value.Undefined;
-				went = then.IsFunction ? Call((JsFunction)then.Object, own, 2, to) : FailType(TextOf(then) + " is not a function");
+				Stack[own + 1] = ok;
+				Stack[own + 2] = failed;
+				went = then.IsFunction ? Call((JsFunction)then.Object, own, count, to) : FailType(TextOf(then) + " is not a function");
 			}
 
 			m_NativeTop = before;
@@ -624,7 +624,7 @@ namespace JsEngine
 					failed = collect("rejected");
 			}
 
-			return InvokeThen(Stack[own + 2], ok, failed, own + 2);
+			return InvokeThen(Stack[own + 2], ok != null ? Value.Of(ok) : Value.Undefined, failed != null ? Value.Of(failed) : Value.Undefined, own + 2);
 		}
 
 		bool Complete(Combined state, Combination kind)
@@ -658,6 +658,9 @@ namespace JsEngine
 				if (n < 1 || !r.Stack[at + 1].IsFunction)
 					return r.FailType("Promise resolver " + r.TextOf(r.Argument(at, n, 0)) + " is not a function");
 
+				if (!r.ReadPrototype(r.PromiseProto))
+					return false;
+
 				executor = (JsFunction)r.Stack[at + 1].Object;
 				JsObject p = r.NewPromise();
 				r.ResolvingFunctions(p, out resolve, out reject);
@@ -678,8 +681,7 @@ namespace JsEngine
 			m_PromiseThen = Method(PromiseProto, "then", 2, (r, at, n, to) => r.Then(at, n, to));
 			Method(PromiseProto, "catch", 1, (r, at, n, to) =>
 			{
-				Value f = r.Argument(at, n, 0);
-				return r.InvokeThen(r.Stack[at], null, f.IsFunction ? (JsFunction)f.Object : null, to);
+				return r.InvokeThen(r.Stack[at], Value.Undefined, r.Argument(at, n, 0), to);
 			});
 			Method(PromiseProto, "finally", 1, (r, at, n, to) =>
 			{
@@ -692,9 +694,9 @@ namespace JsEngine
 					return false;
 
 				if (!f.IsFunction)
-					return r.InvokeThen(self, null, null, to);
+					return r.InvokeThen(self, f, f, to);
 
-				return r.InvokeThen(self, Finally((JsFunction)f.Object, c, true), Finally((JsFunction)f.Object, c, false), to);
+				return r.InvokeThen(self, Value.Of(Finally((JsFunction)f.Object, c, true)), Value.Of(Finally((JsFunction)f.Object, c, false)), to);
 			});
 			Method(m_Promise, "resolve", 1, (r, at, n, to) => r.Stack[at].HasProperties ? r.PromiseResolve(r.Stack[at], r.Argument(at, n, 0), to) : r.FailType("PromiseResolve called on non-object"));
 			Method(m_Promise, "reject", 1, (r, at, n, to) =>
@@ -705,22 +707,22 @@ namespace JsEngine
 			Method(m_Promise, "try", 1, (r, at, n, to) =>
 			{
 				Capability made;
+				Value f = r.Argument(at, n, 0);
 				int c;
 
-				if (!r.NewCapability(r.Stack[at], out made) || !r.Reserve(n + 1, out c))
+				if (!r.Stack[at].HasProperties)
+					return r.FailType("Promise.try called on non-object");
+
+				if (!r.NewCapability(r.Stack[at], out made) || !r.Reserve(Math.Max(1, n), out c))
 					return false;
+
+				r.Stack[c].SetEmpty(Tag.Undefined);
 
 				for (int k = 1; k < n; k++)
 					r.Stack[c + k].Set(ref r.Stack[at + 1 + k]);
 
-				JsFunction f;
-				bool ok = r.FunctionArgument(at, n, 0, out f) && r.Call(f, c, n - 1, c);
-
-				if (!ok && r.m_Stopped)
-					return false;
-
-				Value result = ok ? r.Stack[c] : r.Error;
-				return r.Settle(ref made, ok, result) && r.Return(to, ValueOf(made.Promise));
+				bool ok = f.IsFunction ? r.Call((JsFunction)f.Object, c, Math.Max(0, n - 1), c) : r.FailType(r.TextOf(f) + " is not a function");
+				return (ok || !r.m_Stopped) && r.Settle(ref made, ok, ok ? r.Stack[c] : r.Error) && r.Return(to, ValueOf(made.Promise));
 			});
 			Method(m_Promise, "withResolvers", 0, (r, at, n, to) =>
 			{
@@ -779,7 +781,7 @@ namespace JsEngine
 							return false;
 						}
 					};
-					return r.InvokeThen(r.Stack[own], pass, null, to);
+					return r.InvokeThen(r.Stack[own], Value.Of(pass), Value.Undefined, to, 1);
 				}
 			};
 		}

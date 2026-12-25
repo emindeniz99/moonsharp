@@ -15,7 +15,7 @@ namespace JsEngine
 			public bool HasMethods, HasStaticMethods; // decorated ones, whose addInitializer runs before the fields
 		}
 
-		readonly Dictionary<Node, Decorated> m_Decorated; // one for all functions of a script
+		Dictionary<Node, Decorated> m_Decorated; // null until a class has decorators
 
 		static Decorator[] DecoratorsOf(Node member)
 		{
@@ -85,7 +85,7 @@ namespace JsEngine
 			m_Next = save + 1;
 			NewVariable(state);
 			WriteVariable(state, f, true);
-			m_Decorated.Add(c, d);
+			(m_Decorated = m_Decorated ?? new Dictionary<Node, Decorated>()).Add(c, d);
 			return d;
 		}
 

@@ -94,6 +94,11 @@ namespace JsEngine.Parsing
 	{
 		/// <summary>The expression stood in parentheses: (a, b), (a) = 1, (function () {})().</summary>
 		public bool Parenthesized;
+		// Of an Identifier. Here they fill the 8 bytes of Parenthesized; there they would be 8 bytes more for the most frequent node.
+		/// <summary>The parser's note that this use is the target of an assignment, until the variable is known.</summary>
+		internal bool Written;
+		/// <summary>A with or a direct eval may answer this name first when the script runs.</summary>
+		public bool Dynamic;
 
 		protected Expression(NodeKind kind) : base(kind) { }
 	}
@@ -140,6 +145,8 @@ namespace JsEngine.Parsing
 		public bool Used;
 		/// <summary>TypeScript: import or import a = N.b, which can stand for a type and then stands beside a value of its name.</summary>
 		internal bool IsImport;
+		/// <summary>For the compiler: it is in a cell that a script, a module or a debugger holds; or a property of the global object.</summary>
+		public bool IsExternal, IsGlobal;
 		/// <summary>TypeScript: it is a property of the object in this variable: what a namespace exports, a member of an enum.</summary>
 		public Variable Holder;
 		/// <summary>For the compiler: a register, or the place in a cell.</summary>
@@ -153,6 +160,8 @@ namespace JsEngine.Parsing
 		/// </summary>
 		public Variable StartsAs;
 		public bool StartsAsArguments;
+		/// <summary>A var or function of a text of eval: it is one of the function around the call, or of the global object, and no name finds it here.</summary>
+		public bool IsOutside;
 		internal Variable Body; // of a parameter: the one that has it in StartsAs
 	}
 
@@ -183,6 +192,13 @@ namespace JsEngine.Parsing
 		public int FunctionCount;
 		/// <summary>A direct call of eval inside, here or deeper: names cannot be resolved ahead.</summary>
 		public bool HasEval;
+		/// <summary>Function scopes: a direct eval of code that is not strict, in the function itself, can add variables to it.</summary>
+		public bool DeclaresByEval;
+		/// <summary>The scope of a text that a direct eval runs: its Parent is a scope of the code with the call, and EvalAt the place there.</summary>
+		public bool IsEval;
+		public int EvalAt;
+		/// <summary>For the compiler: what a `with` looks into, or the object with the variables that an eval added to a function.</summary>
+		public Variable Dynamic;
 		/// <summary>Function scopes: `arguments`, `this`, `new.target` or `super` is used here or in an arrow function inside; an arrow function has them set when it must capture them.</summary>
 		public bool UsesArguments, UsesThis, UsesNewTarget, UsesSuper;
 		/// <summary>Function scopes: how often `arguments` is used other than to read arguments[i] and arguments.length or to pass it on with apply, call or `...`: who has it can write to it.</summary>
@@ -196,6 +212,20 @@ namespace JsEngine.Parsing
 		Dictionary<string, Variable> m_ByName; // from the ninth variable on
 
 		/// <summary>The variable of the body beside a parameter of the same name. No name finds it: the parser gives it to the uses in the body.</summary>
+		internal void OpenToEval()
+		{
+			for (int i = 0; i < Count; i++)
+				OpenToEval(Variables[i]);
+		}
+
+		// A text can read and write it at any time.
+		internal static void OpenToEval(Variable v)
+		{
+			v.Captured = v.Assigned = v.Used = true;
+			v.Writes = 2;
+			v.NeedsCheck |= v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Class;
+		}
+
 		internal Variable Split(Variable parameter)
 		{
 			var v = new Variable { Name = parameter.Name, Kind = VariableKind.Var, Scope = this, Captured = true, Assigned = true, Writes = 2, StartsAs = parameter };
@@ -333,6 +363,7 @@ namespace JsEngine.Parsing
 	{
 		public Expression Object;
 		public Statement Body;
+		public Scope Scope;
 		public WithStatement() : base(NodeKind.WithStatement) { }
 	}
 
@@ -526,10 +557,6 @@ namespace JsEngine.Parsing
 		public string Name;
 		/// <summary>After the parse: the variable that a use or a declaration names. Null: a global, a property name or a label.</summary>
 		public Variable Variable;
-		/// <summary>The parser's note that this use is the target of an assignment, until the variable is known.</summary>
-		internal bool Written;
-		/// <summary>A with or a direct eval may answer this name first when the script runs.</summary>
-		public bool Dynamic;
 		public Identifier() : base(NodeKind.Identifier) { }
 	}
 
@@ -754,6 +781,8 @@ namespace JsEngine.Parsing
 		public Expression[] Arguments;
 		/// <summary>f?.()</summary>
 		public bool Optional;
+		/// <summary>Of eval(..), called by its name; else null.</summary>
+		public EvalPlace Eval;
 		public CallExpression(NodeKind kind) : base(kind) { }
 	}
 
@@ -808,6 +837,14 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>import(source, options)</summary>
+	/// <summary>What a direct eval has to know of the place where it stands.</summary>
+	internal sealed class EvalPlace
+	{
+		public int At;
+		public bool InClassField, NewTarget, SuperProperty;
+		public NameTable Names;
+	}
+
 	internal sealed class ImportExpression : Expression
 	{
 		public Expression Source, Options;

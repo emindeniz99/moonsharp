@@ -392,7 +392,7 @@ namespace JsEngine
 			start = -1;
 			end = SkipBack(s, end);
 
-			if (end == 0 || depth > 20)
+			if (end <= 0 || depth > 20)
 				return Something;
 
 			char last = s[end - 1];
@@ -599,7 +599,10 @@ namespace JsEngine
 				if (name != null)
 					for (; k < s.Length && s[k] != '}'; k++)
 						if (s[k] == '{' || s[k] == '[' || s[k] == '(')
-							k = Behind(s, k) - 1;
+						{
+							int end = Behind(s, k);
+							k = end < 0 ? s.Length : end - 1; // -1: a quote in a pattern has led it astray
+						}
 
 				for (k = name != null ? k + 1 : k; k < s.Length && IsBlank(s[k]); k++) { }
 

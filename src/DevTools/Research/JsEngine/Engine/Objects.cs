@@ -27,13 +27,17 @@ namespace JsEngine
 		public readonly bool IsPrivate; // #name
 		public Name Brand; // of a private method or accessor of objects: the hidden property of each object with the prototype that has it
 		public readonly int Hash;
+		public readonly int Place; // in the index of a shape: another one for each name, so that no script can choose names that collide there
 		public Name Next; // in the table of the runtime
 		public PlainObject Entries; // of a symbol that is a key of a WeakMap: what an object has in itself
 
 		public const int Bytes = 48;
 
-		public Name(string text, string description, int hash, bool isPrivate = false)
+		public Name(string text, string description, int hash, bool isPrivate = false) : this(text, description, hash, hash, isPrivate) { }
+
+		public Name(string text, string description, int hash, int place, bool isPrivate)
 		{
+			Place = place;
 			IsPrivate = isPrivate;
 			Text = text;
 			Description = description;
@@ -51,6 +55,7 @@ namespace JsEngine
 		Name m_LastName;
 		Name[] m_Buckets = new Name[256];
 		int m_Count;
+		public int Steps; // of a search that was long; who sees it counts them and sets it to 0
 
 		// add: make it if there is none; else null then.
 		public Name Find(string text, bool add)
@@ -64,9 +69,13 @@ namespace JsEngine
 			if (ReferenceEquals(m_LastText, text))
 				return m_LastName;
 
-			int hash = text.GetHashCode();
+			int hash = text.GetHashCode(), steps = 0;
 
 			for (Name n = m_Buckets[hash & (m_Buckets.Length - 1)]; n != null; n = n.Next)
+			{
+				if (++steps > 32)
+					Steps = steps;
+
 				if (n.Hash == hash && string.Equals(n.Text, text))
 				{
 					if (ReferenceEquals(n.Text, text))
@@ -81,6 +90,7 @@ namespace JsEngine
 
 					return n;
 				}
+			}
 
 			if (!add)
 				return null;
@@ -98,7 +108,7 @@ namespace JsEngine
 					}
 			}
 
-			var name = new Name(text, null, hash);
+			var name = new Name(text, null, hash, unchecked(m_Count * (int)2654435769), false);
 			Put(name);
 			return name;
 		}
@@ -124,7 +134,7 @@ namespace JsEngine
 
 		bool IEqualityComparer<object>.Equals(object a, object b) { return ReferenceEquals(a, b); }
 		bool IEqualityComparer<Name>.Equals(Name a, Name b) { return ReferenceEquals(a, b); }
-		int IEqualityComparer<Name>.GetHashCode(Name n) { return n.Hash; }
+		int IEqualityComparer<Name>.GetHashCode(Name n) { return n.Place; }
 		int IEqualityComparer<object>.GetHashCode(object o) { return RuntimeHelpers.GetHashCode(o); }
 	}
 
@@ -147,7 +157,7 @@ namespace JsEngine
 		readonly Flags m_Flags;
 		Name[] m_Keys;
 		Flags[] m_AllFlags;
-		int[] m_Index; // slot + 1 of a name at the place that its hash gives, or at the next free one
+		int[] m_Index; // slot + 1 of a name at its Place, or at the next free one
 		// The shapes with one name more: the last one used, and all by their name. Those with the same name and other flags hang on m_Other.
 		Shape m_Next, m_Other;
 		Dictionary<Name, Shape> m_More;
@@ -290,7 +300,7 @@ namespace JsEngine
 			{
 				int[] index = m_Index ?? MakeIndex();
 
-				for (int at = name.Hash; ; at++)
+				for (int at = name.Place; ; at++)
 				{
 					int slot = index[at & (index.Length - 1)] - 1;
 
@@ -326,7 +336,7 @@ namespace JsEngine
 
 		void Index(int slot)
 		{
-			int at = m_Keys[slot].Hash;
+			int at = m_Keys[slot].Place;
 
 			while (m_Index[at & (m_Index.Length - 1)] != 0)
 				at++;

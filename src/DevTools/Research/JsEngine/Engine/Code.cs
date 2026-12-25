@@ -89,7 +89,7 @@ namespace JsEngine
 		Method,     // the function R(C) becomes R(A)[RK(B)]; N: MemberKind, 4: static, 8: R(A) is a literal and not a class
 		SetProto,   // the prototype of the literal R(A) = R(B)
 		CopyProperties, // ...R(B) in the literal R(A)
-		RestProperties, // R(A) = what R(B) has but for the N keys from R(C) on
+		RestProperties, // R(A) = what R(B) has but for the N keys from R(C) on; N < 0: their number is in R(C), before them
 		CheckObject, // an error if R(A) is undefined or null
 		IteratorNext, // R(B) = the next value of the iterator R(A), or undefined
 		IteratorRest, // R(B) = an array of those that are left
@@ -252,6 +252,17 @@ namespace JsEngine
 		public int Arguments; // the register for `arguments`, or -1
 		public bool HasPlainArguments; // `arguments` is not tied to the parameters, and arguments.callee is an error
 		public int Length; // as a script sees it: the parameters before the first with a default
+
+		// A script can make functions out of texts, as many and as long as it likes.
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + Places.Length + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length);
+			meter.Add(Source);
+			meter.Add(K, K.Length);
+
+			foreach (FunctionCode inner in Functions)
+				meter.Add(inner);
+		}
 		public DebugInfo Debug; // null if there was no debugger when it was compiled
 	}
 }

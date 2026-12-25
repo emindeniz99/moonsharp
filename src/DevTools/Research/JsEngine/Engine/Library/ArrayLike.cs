@@ -359,7 +359,7 @@ namespace JsEngine
 
 				Value wanted = Argument(at, n, 0);
 
-				if (there && (Value.StrictEquals(ref Stack[c], ref wanted) || includes && wanted.IsNumber && double.IsNaN(wanted.Number) && Stack[c].IsNumber && double.IsNaN(Stack[c].Number)))
+				if (there && (AreSame(ref Stack[c], ref wanted) || includes && wanted.IsNumber && double.IsNaN(wanted.Number) && Stack[c].IsNumber && double.IsNaN(Stack[c].Number)))
 					return Return(to, includes ? Value.Of(true) : Value.Of(k));
 			}
 

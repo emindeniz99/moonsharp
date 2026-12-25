@@ -153,8 +153,13 @@ namespace JsEngine
 				if (!r.Work(o.Length >> 2))
 					return false;
 
-				while (k >= 0 && !Value.StrictEquals(ref o.Items[k], ref wanted))
+				while (k >= 0 && !r.AreSame(ref o.Items[k], ref wanted))
+				{
 					k--;
+
+					if (r.CountedOut())
+						return false;
+				}
 
 				r.Stack[to].SetNumber(Math.Max(k, -1));
 				return true;
@@ -689,14 +694,15 @@ namespace JsEngine
 			if (n > 0)
 				count = n == 1 ? length - from : (int)Math.Max(0, Math.Min(d, length - from));
 
-			// The arguments can have taken items away.
+			// The arguments can have taken items away, and so can the class of what it gives.
 			Value before = Value.Of((double)length);
 
 			if (o.Length != length && !r.SetLength(o, ref before))
 				return false;
 
 			int made;
-			return r.Reserve(1, out made) && r.OpenSpecies(at, count, made) && r.Part(o, from, count, out gone) && r.FillSpecies(made, gone, true, to) && r.PutIn(o, from, count, at + 3, Math.Max(0, n - 2));
+			return r.Reserve(1, out made) && r.OpenSpecies(at, count, made) && r.Part(o, from, count, out gone) && r.FillSpecies(made, gone, true, to)
+				&& (o.Length == length || r.SetLength(o, ref before)) && r.PutIn(o, from, count, at + 3, Math.Max(0, n - 2));
 		}
 
 		static bool CopyWithin(Runtime r, int at, int n, int to)
@@ -851,8 +857,11 @@ namespace JsEngine
 			{
 				ref Value item = ref o.Items[k];
 
-				if (Value.StrictEquals(ref item, ref wanted) || nothing && item.IsHole || nan && item.IsNumber && double.IsNaN(item.Number))
+				if (AreSame(ref item, ref wanted) || nothing && item.IsHole || nan && item.IsNumber && double.IsNaN(item.Number))
 					found = k;
+
+				if (CountedOut())
+					return false;
 			}
 
 			// An argument took the last ones away.
@@ -890,7 +899,7 @@ namespace JsEngine
 				return false;
 
 			var parts = new string[o.Length];
-			long length = 0;
+			long length = 0, held = m_HeldBytes;
 			m_Joining.Add(o);
 			bool ok = true;
 
@@ -898,19 +907,20 @@ namespace JsEngine
 			{
 				Value item = Item(o, k);
 				parts[k] = "";
-				ok = item.IsNullish || ToText(ref item, out parts[k]);
+				ok = item.IsNullish || ToText(ref item, out parts[k]) && (item.IsText || HoldText(parts[k]));
 
 				if (ok)
 					length += parts[k].Length + separator.Length;
 			}
 
 			m_Joining.Remove(o);
+			ok = ok && RoomForText(length);
+			m_HeldBytes = held;
 
-			if (!ok || !RoomForText(length))
-				return false;
+			if (ok)
+				text = string.Join(separator, parts);
 
-			text = string.Join(separator, parts);
-			return true;
+			return ok;
 		}
 
 		// ---- sort ----
@@ -924,6 +934,14 @@ namespace JsEngine
 		// Sorts the array at Stack[at]: what is undefined after everything else, holes at the end. Two lists of places are merged, so nothing gets lost whatever the
 		// function says, and equal ones stay in their order.
 		bool Sort(int at, int count)
+		{
+			long held = m_HeldBytes;
+			bool ok = SortItems(at, count);
+			m_HeldBytes = held;
+			return ok;
+		}
+
+		bool SortItems(int at, int count)
 		{
 			JsFunction f = null;
 			Value by = Argument(at, count, 0);
@@ -966,7 +984,7 @@ namespace JsEngine
 				{
 					Value item = items[k];
 
-					if (!ToText(ref item, out texts[k]) || !Room(item.IsText ? 0 : 24 + 2 * texts[k].Length) || !Work(1))
+					if (!ToText(ref item, out texts[k]) || !item.IsText && !HoldText(texts[k]) || !Work(1))
 						return false;
 				}
 			}
@@ -1031,7 +1049,7 @@ namespace JsEngine
 		{
 			after = false;
 
-			if (!Work(1))
+			if (!Work(f == null ? 1 + (Math.Min(texts[a].Length, texts[b].Length) >> 6) : 1))
 				return false;
 
 			if (f == null)

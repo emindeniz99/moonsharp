@@ -412,9 +412,6 @@ For app or game logic that a server sends and every client runs. The owner wante
   project, and should `UserData.Create` throw for a type that is not registered?
 - **Unity 7:** should the package dispose debug servers by itself when a play session starts or code unloads? Should `UserData` get a call
   that forgets the types of an assembly?
-- **The debug server in release players.** At the stripping levels Minimal (the default) and Low, Unity keeps the code of the debugger package, 75 KB
-  of IL, in every player ([debugging.md](debugging.md#in-unity)). `#if UNITY_EDITOR || DEVELOPMENT_BUILD` inside the package would take it out of every release build
-  without work for the developer. The price: a server in a release build, which works today, would need a define.
 - **What to delete:** the remote debugger, Hardwire, old folders ([review](research/2026-12-24-independent-review.md)).
 - **How Unity users get the package after a release.** From 6.7 on Unity blocks unsigned tarballs and registry packages by default, and a
   signature of ours would not help. A git URL and a folder in `Packages` are not in the list of what it checks

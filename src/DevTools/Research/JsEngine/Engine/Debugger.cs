@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using JsEngine.Parsing;
+#pragma warning disable 0649 // DebugServer, in an assembly of its own, sets these fields
 
 namespace JsEngine
 {

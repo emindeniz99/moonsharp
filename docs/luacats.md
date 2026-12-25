@@ -232,7 +232,7 @@ MoonSharp's fuzzy name matching (`p:heal()` for `Heal`) is not declared
 either; scripts should use the C# names.
 
 A global function, or one in a global table, that the host made from a delegate has the parameters and the result of its method:
-`script.Globals["roll"] = (Func<int, int>)(sides => ...)` is `fun(sides: number): number`. One that takes `CallbackArguments` itself is
+`script.Globals["roll"] = (Func<int, int>)(sides => ...)` is `fun(sides: integer): integer` (in Lua 5.2 `number`). One that takes `CallbackArguments` itself is
 `fun(...): any`, and so is a Lua function.
 
 C# marks of nullable references are read for the type itself: `List<string?>` is `string[]`. A type without `#nullable enable` has none, so

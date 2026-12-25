@@ -108,7 +108,7 @@ without memory: a script that keeps its table or string in a global (set the glo
 | Attack | What stops it | What script and host see | Test |
 |---|---|---|---|
 | Endless loop | time | stopped | `Hostile_EndlessLoop` |
-| Endless recursion | nothing to set; memory, when the stack does not fit (up to 12 MB) | error "stack overflow" or "not enough memory" | `Hostile_EndlessRecursion` |
+| Endless recursion | nothing to set; memory, when the stack does not fit (up to 33 MB) | error "stack overflow" or "not enough memory" | `Hostile_EndlessRecursion` |
 | Endless tail recursion | time; memory, when the stack does not fit | stopped, or error "not enough memory" | `Hostile_EndlessRecursion` |
 | Endless recursion through `gsub`, `table.sort` and other C# functions | nothing to set: 200 levels | error "C stack overflow" | `Hostile_EndlessRecursion` |
 | Table that grows forever | memory | error "not enough memory" | `Hostile_GrowingTable` |

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using MoonSharp.Hosting;
 
 namespace MoonSharp.PhoneTest
@@ -87,14 +88,20 @@ namespace MoonSharp.PhoneTest
 				case "invoke":
 					return host.Invoke(c.Str("module"), c.Str("function"), c.Str("argsJson") ?? (c["args"] == null ? "[]" : c["args"].Raw));
 				case "load":
-					return host.Load(chunk, c.Str("source"));
+					return host.Load(chunk, Source(c));
 				case "validate":
-					return host.Validate(chunk, c.Str("source"));
+					return host.Validate(chunk, Source(c));
 				case "run":
-					return host.Run(chunk, c.Str("source"), c.Str("inputJson") ?? (c["input"] == null ? null : c["input"].Raw));
+					return host.Run(chunk, Source(c), c.Str("inputJson") ?? (c["input"] == null ? null : c["input"].Raw));
 				default:
 					throw new ArgumentException("unknown op '" + op + "'");
 			}
+		}
+
+		// "repeat" makes a long source of a short one.
+		static string Source(PhoneJson c)
+		{
+			return new StringBuilder().Insert(0, c.Str("source"), Math.Max(1, (int)c.Long("repeat"))).ToString();
 		}
 
 		static string Check(PhoneJson c, PhoneJson envelope)

@@ -326,7 +326,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			LuaValue removed = Get(executionContext, t, position);
 			LuaValue nil = LuaValue.Nil;
 
-			if (position < size)
+			if (position < size && !t.Table.CanLose(size))
 				t.Table.LeaveListFor(ref nil);
 
 			for (; position < size; position++)
@@ -396,7 +396,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return executionContext.Result("");
 
 			if (plain != null && IsPosition(args, 2, first) && IsPosition(args, 3, last))
-				return TableModule.concat(executionContext, args);
+				return TableModule.Join(executionContext, plain, separator, (int)first, (int)last);
 
 			t = t ?? args[0];
 
@@ -467,11 +467,14 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		}
 
 		// A value of another kind ends the form in which the target keeps a list of numbers, and that takes memory. So it comes before
-		// the first store: a refusal in the middle would have overwritten values. table.move(t, 2, #t + 1, 1) stores a nil last.
+		// the first store: a refusal in the middle would have overwritten values. The nil that table.move(t, 2, #t + 1, 1) stores last takes none.
 		static void LeaveListFor(ScriptExecutionContext executionContext, Table target, long to, Table source, long from, long count)
 		{
 			long length = target.Length;
 			bool gap = false;
+
+			// A key below 1 is one beside the list, which cannot lose its last value then.
+			bool loses = to >= 1 && target.CanLose(length);
 
 			if (to > length || to + (count - 1) < 1)
 				return;
@@ -482,7 +485,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				LuaValue value = source.RawGetValue(ref key);
 
 				// Behind the list a nil changes nothing, but any value after it ends the form. An __index can give one of any kind.
-				if (to + k > length && value.Type == DataType.Nil && source.MetaTable == null)
+				if ((to + k > length || (loses && to + k == length)) && value.Type == DataType.Nil && source.MetaTable == null)
 				{
 					gap = true;
 				}

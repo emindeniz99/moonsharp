@@ -162,7 +162,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			LuaValue meta = context.GetLessThanMetamethod(a, b);
 
 			if (meta.Type == DataType.Nil)
-				throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue()).WithoutLuaPosition();
+				throw ScriptRuntimeException.CompareInvalidType(a.ToDynValue(), b.ToDynValue(), context.Lua55).WithoutLuaPosition();
 
 			if (meta.Type == DataType.Function)
 				return context.CallFunction(meta.Function, 2, a, b).ToScalar().CastToBool();
@@ -389,7 +389,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue ret = list.Get(pos);
 			LuaValue nil = LuaValue.Nil;
 
-			if (pos < len)
+			if (pos < len && !list.CanLose(len))
 				list.LeaveListFor(ref nil);
 
 			for (; pos < len; pos++)
@@ -412,16 +412,20 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue concat(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			DynValue vlist = args.AsType(0, "concat", DataType.Table, false);
-			DynValue vsep = args.AsType(1, "concat", DataType.String, true);
-			DynValue vstart = args.AsType(2, "concat", DataType.Number, true);
-			DynValue vend = args.AsType(3, "concat", DataType.Number, true);
-
-			Table list = vlist.Table;
-			string sep = vsep.IsNil() ? "" : StringLib.LuaPatterns.CheckString(executionContext, args, 1, "concat");
+			// Without a DynValue for the usual arguments: a table, a string and no range.
+			Table list = args.TableAt(0) ?? args.AsType(0, "concat", DataType.Table, false).Table;
+			string sep = args.GetLuaValue(1).Object as string ?? args.AsType(1, "concat", DataType.String, true).String ?? "";
+			DynValue vstart = args.Count > 2 ? args.AsType(2, "concat", DataType.Number, true) : DynValue.Nil;
+			DynValue vend = args.Count > 3 ? args.AsType(3, "concat", DataType.Number, true) : DynValue.Nil;
 			int start = vstart.IsNil() ? 1 : Bit32Module.ToInt(vstart.Number);
-			int end = vend.IsNil() ? GetTableLength(executionContext, vlist) : Bit32Module.ToInt(vend.Number);
+			int end = vend.IsNil() ? GetTableLength(executionContext, list) : Bit32Module.ToInt(vend.Number);
 
+			return Join(executionContext, list, sep, start, end);
+		}
+
+		// What table.concat does with its arguments, in both versions of Lua.
+		internal static DynValue Join(ScriptExecutionContext executionContext, Table list, string sep, int start, int end)
+		{
 			if (end < start)
 				return executionContext.Result(string.Empty);
 

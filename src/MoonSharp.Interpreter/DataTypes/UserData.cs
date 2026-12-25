@@ -117,6 +117,11 @@ namespace MoonSharp.Interpreter
 			}
 		}
 
+		internal bool IsComparedByReference
+		{
+			get { return Object != null && HashSourceOf(Object.GetType()) == HashSource.Identity; }
+		}
+
 		/// <summary>
 		/// The userdata that a table keeps as a new key: for a struct a copy, because a script can change the fields of
 		/// the one it has.
@@ -271,7 +276,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="accessMode">The access mode.</param>
 		/// <param name="friendlyName">A friendly name for the descriptor.</param>
 		/// <returns></returns>
-		public static IUserDataDescriptor RegisterProxyType<TProxy, TTarget>(Func<TTarget, TProxy> wrapDelegate, InteropAccessMode accessMode = InteropAccessMode.Default, string friendlyName = null)
+		public static IUserDataDescriptor RegisterProxyType<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TProxy, TTarget>(Func<TTarget, TProxy> wrapDelegate, InteropAccessMode accessMode = InteropAccessMode.Default, string friendlyName = null)
 			where TProxy : class
 			where TTarget : class
 		{

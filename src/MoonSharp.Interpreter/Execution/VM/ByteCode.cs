@@ -379,6 +379,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		void AddString(string s)
 		{
+			if (s == "__mode")
+				Script.HasWeakTables = true;
+
 			if (s == null)
 				return;
 

@@ -170,8 +170,8 @@ namespace MoonSharp.Interpreter.Interop
 			if (!EngineMemberNames.IsEngine(declaring.Namespace))
 				return false;
 
-			if (IsStatic(member))
-				return declaring != type && !EngineMemberNames.IsOperator(member.Name);
+			if (declaring != type && IsStatic(member))
+				return !EngineMemberNames.IsOperator(member.Name);
 
 			MethodInfo method = member as MethodInfo;
 

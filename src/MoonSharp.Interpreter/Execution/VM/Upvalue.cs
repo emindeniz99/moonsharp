@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace MoonSharp.Interpreter.Execution.VM
 {
 	/// <summary>
@@ -58,6 +60,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal ref LuaValue Slot
 		{
+#if ENABLE_IL2CPP // il2cpp compiles each file of C++ alone, so without this it is a call
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 			get
 			{
 				if (m_Stack != null)

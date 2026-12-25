@@ -114,7 +114,23 @@ needs no GC write barrier"; on IL2CPP that is not so.
 | Instructions, 105 loops | 1 | 1.20 | not counted |
 
 With the collector switched off (`GC_DONT_GC=1`) the games take the same 1.77: it is the barriers, not collections. Five instructions in six are the same, so the time is in
-the atomic operation. What that costs on a phone's processor is unknown and decides how much this is worth there [U].
+the atomic operation. What that costs on a phone's processor decides how much this is worth there [U].
+
+One store of a reference on two ARM64 processors, in ns, `src/DevTools/Research/VmLoops/barrier-cost.c` with plain flags, 8 slots, measured on
+2026-12-25 on GitHub's machines [S]:
+
+| | Neoverse N2, gcc 13.3 | Apple M1 (virtual, macOS), Apple clang 17 |
+|---|---:|---:|
+| The store alone | 1.05 | 1.01 |
+| Store and mark (relaxed) | 4.82 | 2.30 |
+| Store and mark (sequentially consistent) | 6.24 | 7.52 |
+| Store, look at the bit, mark if it is clear | 1.96 | 1.35 |
+| Compare first, the same reference: no store | 1.06 | 1.10 |
+| Compare first, another reference: store and mark | 4.94 | 2.27 |
+
+So a store with a relaxed mark costs 3.8 and 1.3 ns more than one without, and to compare first costs nothing that can be measured. With 4 MB
+of slots instead of 8, or with `-march=armv8.1-a`, no number moved by more than 0.5 ns. Neither is a phone, and both compilers can use one
+instruction for the mark where clang writes a loop for a phone [U].
 
 ## Three proposals
 

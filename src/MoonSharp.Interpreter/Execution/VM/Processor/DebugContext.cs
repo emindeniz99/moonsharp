@@ -28,8 +28,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
-			// How many SourceRefs have a breakpoint that Processor.SetBreakpoint has set.
-			public int Breakpoints;
+			// The chunks whose breakpoints have changed, until the script's thread sets their traps (Processor.ApplyTraps).
+			// Any thread adds one, under the lock of the list.
+			// Weak: a chunk can go before its turn comes.
+			public readonly List<WeakReference<ByteCode>> StaleTraps = new List<WeakReference<ByteCode>>();
+			public volatile bool TrapsStale;
+			// Whether the last checkpoint showed its instruction to the debugger.
+			public bool Listened;
 			public List<SourceRef> BreakPoints = new List<SourceRef>();
 
 			// The loop decrements Countdown on every instruction and takes the slow path
@@ -147,6 +152,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public SourceRef Header;
 			// The header had a breakpoint when the function was called: it is for the first statement.
 			public bool HeaderBreakpoint;
+			// Header is that of the frame. It is not for a frame that the debugger did not see from its start.
+			public bool HasHeader;
 		}
 	}
 }

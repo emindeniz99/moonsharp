@@ -117,8 +117,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (ExecutionCheckpoint(instructionPtr))
 						return DynValue.NewForcedYieldReq().ToLuaValue();
 
-					// The debugger sees every instruction that a fused one replaces.
-					if (debug.Watcher != null)
+					// The debugger sees every instruction that a fused one replaces. One that it has seen does not run its
+					// trap as well, also when the debugger rests from here on.
+					if (debug.Listened)
 					{
 						// A copy with the instruction's own opcode, in a local variable: an array for each instruction was
 						// a third to two thirds of the time of a debugged script.
@@ -137,6 +138,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				switch (i.FusedOpCode)
 				{
+					case OpCode.Trap:
+						--instructionPtr;
+						errorPtr = instructionPtr;
+						StackTrap(instructionPtr);
+						plain = code[instructionPtr];
+						plain.FusedOpCode = plain.OpCode;
+						i = ref plain;
+						goto dispatch;
 					case OpCode.Nop:
 					case OpCode.Debug:
 					case OpCode.Meta:
@@ -1396,7 +1405,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw new ScriptInterruptedException(debug.Executed);
 			}
 
+			if (debug.TrapsStale)
+				ApplyTraps();
+
 			AttachedDebugger attached = debug.ActiveDebugger;
+			debug.Listened = false;
 
 			// One that rests asks here whether a breakpoint or a pause has come; one that looks, now and then, whether
 			// the last breakpoint has gone.
@@ -1407,8 +1420,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				// Register code comes with the address after its RegCont, which is no statement (RegisterCheckpoint).
 				if (instructionPtr != ByteCode.RegisterContinue)
+				{
+					debug.Listened = true;
 					ListenDebugger(attached, instructionPtr);
+				}
 			}
+
+			// Breakpoints that were set during a stop.
+			if (debug.TrapsStale)
+				ApplyTraps();
 
 			// Also after a stop whose answer was to run, with no breakpoint left.
 			if ((attached == null || !attached.Watching) && debug.AutoYielding == 0)

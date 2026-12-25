@@ -96,13 +96,10 @@ end
 			client.Stopped(run, "step");
 			Assert.AreEqual(6, client.Line());
 
+			// The caller is register code: a step stops where its next statement starts, not in the rest of line 11.
 			client.Go("stepOut");
 			client.Stopped(run, "step");
-			Assert.AreEqual("main:11", client.Frames());
-
-			client.Go("next");
-			client.Stopped(run, "step");
-			Assert.AreEqual(12, client.Line());
+			Assert.AreEqual("main:12", client.Frames());
 
 			JsonArray locals = client.Children(client.Scopes(client.FrameId(0))["Local"]);
 			Assert.AreEqual("t,r", string.Join(",", locals.Select(v => (string)v["name"])));
@@ -324,6 +321,36 @@ end");
 			client.Stopped(run, "breakpoint");
 			client.Go("continue");
 			client.Ended(run);
+		}
+
+		// A breakpoint is a trap in the code of a function. A file that is loaded again is new code: the breakpoint,
+		// which the client set by file and line, is in it too. The function of the file as it was before, which a script
+		// still holds, keeps its own.
+		[Test]
+		public void Dap_BreakpointInAFunctionOfAFileThatIsLoadedAgain()
+		{
+			using var host = new DebuggedHost();
+			using var client = host.Attach(Obj(("stopOnEntry", false)));
+			DebuggedHost.SetBreakpoints(client, "/work/module.lua", Obj(("line", 3)));
+
+			foreach (int add in new[] { 1, 2, 3 })
+			{
+				Task<DynValue> run = DebuggedHost.Run(() => host.Script.DoString("old = f\nfunction f(a)\n\treturn a + " + add + "\nend", null, "/work/module.lua"));
+				client.Ended(run);
+				run = host.Call("f", 10);
+				client.Stopped(run, "breakpoint");
+				Assert.AreEqual(3, client.Line());
+				Assert.AreEqual("a=10", client.Locals());
+				client.Go("continue");
+				client.Ended(run);
+				Assert.AreEqual(10 + add, run.Result.Number);
+			}
+
+			Task<DynValue> old = host.Call("old", 10);
+			client.Stopped(old, "breakpoint");
+			client.Go("continue");
+			client.Ended(old);
+			Assert.AreEqual(12, old.Result.Number);
 		}
 
 		[Test]
@@ -589,14 +616,10 @@ end");
 			Assert.AreEqual(2, client.Line());
 			Assert.AreEqual("a=1", client.Locals());
 
-			// Over the yield: back in the function that resumed the coroutine.
+			// Over the yield: back in the function that resumed the coroutine, at its next statement.
 			client.Go("next");
 			client.Stopped(run, "step");
-			Assert.AreEqual("f:6", client.Frames());
-
-			client.Go("next");
-			client.Stopped(run, "step");
-			Assert.AreEqual(7, client.Line());
+			Assert.AreEqual("f:7", client.Frames());
 			client.Go("stepIn");
 			client.Stopped(run, "step");
 			Assert.AreEqual(2, client.Line(), "the rest of the line with the yield");
@@ -653,7 +676,7 @@ end");
 
 			client.Go("stepOut");
 			client.Stopped(run, "step");
-			Assert.AreEqual("outer:3", client.Frames());
+			Assert.AreEqual("outer:4", client.Frames());
 			client.Go("continue");
 			client.Ended(run);
 		}

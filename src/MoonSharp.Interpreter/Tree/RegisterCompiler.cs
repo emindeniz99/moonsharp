@@ -63,6 +63,7 @@ namespace MoonSharp.Interpreter.Tree
 		int m_Next, m_Max; // registers
 		int m_Depth;
 		int m_Address; // of the stack instruction that the next register instruction stands for
+		int m_Marked;  // of the statement that is compiled
 		readonly List<RScope> m_Scopes = new List<RScope>();
 		readonly List<RNames> m_Names = new List<RNames>();
 		int m_Breaks, m_Continues; // the lists of jumps out of the innermost loop, and to the end of its iteration
@@ -129,6 +130,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_Stack.Clear();
 			m_K.Clear();
 			m_Statements.Clear();
+			m_Marked = -1;
 			m_Scopes.Clear();
 			m_Names.Clear();
 			m_Numbers.Clear();
@@ -186,9 +188,12 @@ namespace MoonSharp.Interpreter.Tree
 			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Caches > short.MaxValue)
 				throw new Unsupported("too long");
 
+			RInstr[] code = m_Code.ToArray();
+
 			return new RegisterProto()
 			{
-				Code = m_Code.ToArray(),
+				Code = code,
+				Run = code,
 				Stack = m_Stack.ToArray(),
 				K = m_K.ToArray(),
 				Caches = new FieldCache[m_Caches],
@@ -432,7 +437,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		void Declare(int local, int written = -1)
 		{
-			m_Scopes.Add(new RScope() { Local = local, From = Here, To = int.MaxValue, Written = written >= 0 ? written : Here });
+			m_Scopes.Add(new RScope() { Local = local, From = Here, To = int.MaxValue, Written = written >= 0 ? written : Here, FromAddress = m_Marked });
 		}
 
 		/// <summary>
@@ -476,6 +481,7 @@ namespace MoonSharp.Interpreter.Tree
 				if (s.To == int.MaxValue)
 				{
 					s.To = Here;
+					s.ToAddress = m_Marked;
 					m_Scopes[k] = s;
 				}
 			}
@@ -483,7 +489,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Mark(int address)
 		{
-			m_Address = address;
+			m_Address = m_Marked = address;
 			m_Statements.Add(new RStatement() { Pc = Here, Address = address, Temporaries = m_Next - m_Locals });
 		}
 

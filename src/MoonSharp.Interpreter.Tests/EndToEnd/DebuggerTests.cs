@@ -197,6 +197,277 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(debugger.PauseAsked, 200);
 		}
 
+		const string Loop = "function f(n)\n  local sum = 0\n  for i = 1, n do\n    local twice = i * 2\n    sum = sum + twice\n  end\n  return sum\nend";
+
+		// The breakpoint is a trap in the code: the debugger does not look at the instructions, and f is register code
+		// (or fused stack code) before and after each stop.
+		[TestCase(true)]
+		[TestCase(false)]
+		public void Debugger_ABreakpoint_IsHitWhileTheDebuggerRests(bool registers)
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.Options.RegisterVm = registers;
+			script.DoString(Loop);
+
+			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 5, null } });
+			var seen = new List<string>();
+			debugger.PauseAsked = 0;
+			debugger.Lines.Clear();
+			debugger.OnStop = () =>
+			{
+				seen.Add(string.Join(" ", debugger.Service.GetLocals(0).Where(l => l.Value != null).Select(l => l.Name + "=" + l.Value.ToPrintString()))
+					+ " in " + debugger.Shown[WatchType.CallStack][0].Name);
+
+				// The third stop changes a local, the fourth takes the breakpoint away.
+				if (seen.Count == 3)
+					debugger.Service.SetVariable(debugger.Service.GetLocals(0).First(l => l.Name == "sum").LValue, DynValue.NewNumber(1000), 0);
+
+				if (seen.Count == 4)
+					debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>());
+
+				return DebuggerAction.ActionType.Run;
+			};
+
+			DynValue result = script.Call(script.Globals["f"], 100000);
+
+			Assert.AreEqual("n=100000 sum=0 i=1 twice=2 in f|n=100000 sum=2 i=2 twice=4 in f|n=100000 sum=6 i=3 twice=6 in f|n=100000 sum=1006 i=4 twice=8 in f",
+				string.Join("|", seen));
+			Assert.AreEqual("5,5,5,5", string.Join(",", debugger.Lines));
+			Assert.AreEqual(100000.0 * 100001 + 1000 - 6, result.Number);
+			// 300,000 instructions and more: the debugger was asked every 10,000, not before each.
+			Assert.Less(debugger.PauseAsked, 200);
+		}
+
+		// Steps from a stop at a trap. One difference between the engines: after the return of g, stack code stops once more
+		// in the rest of line 7, where the result is stored; register code stops where a statement starts.
+		[TestCase(true, "7,7,2,8,9,7,8,9,7")]
+		[TestCase(false, "7,7,2,7,8,9,7,8,9")]
+		public void Debugger_AStepFromABreakpoint_GoesOn(bool registers, string lines)
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.Options.RegisterVm = registers;
+			script.DoString("local function g(x)\n  return x + 1\nend\nfunction f(n)\n  local sum = 0\n  for i = 1, n do\n    sum = g(sum)\n    sum = sum + i\n  end\n  return sum\nend");
+			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 7, null } });
+			debugger.Lines.Clear();
+			int stops = 0;
+			debugger.OnStop = () =>
+			{
+				// From the second stop on only steps stop it.
+				if (++stops == 2)
+					debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>());
+
+				return stops == 1 || stops > 8 ? DebuggerAction.ActionType.Run : stops < 6 ? DebuggerAction.ActionType.StepIn : DebuggerAction.ActionType.StepOver;
+			};
+			Assert.AreEqual(1325.0, script.Call(script.Globals["f"], 50).Number);
+			Assert.AreEqual(lines, string.Join(",", debugger.Lines));
+		}
+
+		// Every kind of statement, and lines that begin in more than one way.
+		const string Statements = @"local function add(a, b) return a + b end
+local function each(t, f)
+	for k, v in pairs(t) do
+		f(k, v)
+	end
+end
+local Point = {}
+Point.__index = Point
+function Point.new(x)
+	return setmetatable({ x = x }, Point)
+end
+function Point:move(d)
+	self.x = self.x + d
+	return self
+end
+function run(n)
+	local sum, i = 0, 0
+	while i < n do
+		i = i + 1
+		if i % 2 == 0 then
+			sum = add(sum, i)
+		elseif i == 3 then
+			goto continue
+		else
+			sum = sum - 1
+		end
+		for j = 1, 2 do if j == 2 then break end sum = sum + j end
+		::continue::
+	end
+	repeat sum = sum + 1 until sum > 10
+	local p = Point.new(1)
+	p:move(2):move(3)
+	each({ 1, 2 }, function(k, v)
+		sum = sum + k * v
+	end)
+	local co = coroutine.wrap(function(a)
+		while true do
+			a = a + coroutine.yield(a)
+		end
+	end)
+	sum = sum + co(1) + co(2)
+	local ok = pcall(function()
+		error('x')
+	end)
+	local t = {
+		first = add(1, 2),
+		second = ok,
+	}
+	do
+		local inner = t.first
+		sum = sum + inner
+	end
+	return sum
+end";
+
+		// A debugger that asks for a pause all the time stops where each line begins, and it looks at every instruction to
+		// do so. A breakpoint on a line, which is a trap, must stop as often as that debugger came to the line.
+		[TestCase(true, ByLine)]
+		[TestCase(false, ByLine)]
+		[TestCase(true, ByStatement)]
+		[TestCase(false, ByStatement)]
+		public void Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins(bool registers, DebuggerCaps caps)
+		{
+			Func<int?, List<int>> stops = line =>
+			{
+				var debugger = new TestDebugger() { Caps = caps };
+				Script script = ScriptWith(debugger);
+				script.Options.RegisterVm = registers;
+				script.DoString(Statements);
+
+				if (line != null)
+					debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { line.Value, null } });
+				else
+					debugger.OnPause = () => true;
+
+				debugger.Lines.Clear();
+				Assert.AreEqual(28.0, script.Call(script.Globals["run"], 6).Number);
+				return debugger.Lines;
+			};
+
+			List<int> all = stops(null);
+			var differences = new List<string>();
+
+			foreach (int line in all.Distinct().OrderBy(l => l))
+			{
+				List<int> hit = stops(line);
+				int here = hit.Count(l => l == line);
+
+				if (here != all.Count(l => l == line))
+					differences.Add(line + ": " + here + " for " + all.Count(l => l == line));
+
+				if (here != hit.Count)
+					differences.Add(line + ": also " + string.Join(" ", hit.Where(l => l != line)));
+			}
+
+			Assert.Greater(all.Distinct().Count(), 30);
+			// The lines of the three functions without a name: such a breakpoint is also hit at the function's first statement.
+			Assert.AreEqual("33: also 34 34, 36: also 37, 42: also 43", string.Join(", ", differences), string.Join(" ", all));
+		}
+
+		// The breakpoint comes while the function runs: its frame takes the trap at its next checkpoint.
+		[TestCase(true)]
+		[TestCase(false)]
+		public void Debugger_ABreakpointSetWhileItsFunctionRuns_IsHit(bool registers)
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.Options.RegisterVm = registers;
+			int calls = 0;
+			script.Globals["host"] = (Action)(() =>
+			{
+				if (++calls == 3)
+					debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 5, null } });
+			});
+			script.DoString("function f(n)\n  local sum = 0\n  for i = 1, n do\n    host()\n    sum = sum + i\n  end\n  return sum\nend");
+			var seen = new List<string>();
+			debugger.Lines.Clear();
+			debugger.OnStop = () =>
+			{
+				seen.Add(debugger.Service.GetLocals(0).First(l => l.Name == "i").Value.ToPrintString());
+				return DebuggerAction.ActionType.Run;
+			};
+
+			Assert.AreEqual(15.0, script.Call(script.Globals["f"], 5).Number);
+			Assert.AreEqual("3,4,5", string.Join(",", seen));
+			Assert.AreEqual("5,5,5", string.Join(",", debugger.Lines));
+		}
+
+		[TestCase(true)]
+		[TestCase(false)]
+		public void Debugger_ABreakpointInACoroutine_IsHit(bool registers)
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.Options.RegisterVm = registers;
+			script.DoString("function body(a)\n  while true do\n    local got = coroutine.yield(a)\n    a = a + got\n  end\nend\nfunction f()\n  local co = coroutine.create(body)\n  local _, x = coroutine.resume(co, 1)\n  _, x = coroutine.resume(co, 10)\n  _, x = coroutine.resume(co, 100)\n  return x\nend");
+			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 4, null } });
+			var seen = new List<string>();
+			debugger.Lines.Clear();
+			debugger.OnStop = () =>
+			{
+				seen.Add(string.Join(" ", debugger.Service.GetLocals(0).Where(l => l.Value != null).Select(l => l.Name + "=" + l.Value.ToPrintString()))
+					+ " in " + string.Join("<", debugger.Shown[WatchType.CallStack].Select(w => w.Name)));
+				return DebuggerAction.ActionType.Run;
+			};
+
+			Assert.AreEqual(111.0, script.Call(script.Globals["f"]).Number);
+			Assert.AreEqual("a=1 got=10 in body|a=11 got=100 in body", string.Join("|", seen));
+		}
+
+		// A breakpoint on the line of a function is hit once in each call, at its first statement, also when a loop
+		// starts there and comes back to it.
+		[TestCase(true)]
+		[TestCase(false)]
+		public void Debugger_ABreakpointOnAFunctionsLine_IsHitOnceInACall(bool registers)
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.Options.RegisterVm = registers;
+			script.DoString("function f(n)\n  while n > 0 do\n    n = n - 1\n  end\n  return n\nend");
+			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 1, null } });
+			debugger.Lines.Clear();
+			script.Call(script.Globals["f"], 3);
+			script.Call(script.Globals["f"], 3);
+			Assert.AreEqual("2,2", string.Join(",", debugger.Lines));
+		}
+
+		// A trap is in what the loop runs, and nowhere else: not in a dump, not in the memory that a script is charged,
+		// and not in the code once the breakpoint or the debugger has gone.
+		[TestCase(true)]
+		[TestCase(false)]
+		public void Debugger_ABreakpoint_IsSeenByNothingButTheLoop(bool registers)
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.Options.RegisterVm = registers;
+			script.DoString(Loop);
+			Func<string> dump = () => script.DoString("return string.dump(f)").String;
+			Func<double> run = () => script.Call(script.Globals["f"], 10).Number;
+			string before = dump();
+			run();
+			long memory = script.MeasureMemory();
+			debugger.Lines.Clear();
+
+			debugger.Service.ResetBreakPoints(debugger.Sources.First(c => c.Code.Contains("twice")), new Dictionary<int, DynamicExpression>() { { 5, null } });
+			Assert.AreEqual(110.0, run());
+			Assert.AreEqual(10, debugger.Lines.Count);
+			Assert.AreEqual(memory, script.MeasureMemory());
+			Assert.AreEqual(before, dump());
+
+			// What is loaded from the dump has no breakpoint.
+			debugger.Lines.Clear();
+			Assert.AreEqual(110.0, script.Call(script.LoadString(before), 10).Number + 0 * run());
+			Assert.AreEqual(10, debugger.Lines.Count);
+
+			debugger.Lines.Clear();
+			script.DetachDebugger();
+			Assert.AreEqual(110.0, run());
+			script.AttachDebugger(debugger);
+			Assert.AreEqual(110.0, run());
+			Assert.AreEqual(10, debugger.Lines.Count(l => l == 5), "the breakpoint is in the source: it is there again for the debugger that comes back");
+		}
+
 		[Test]
 		public void Debugger_AStepFromAnErrorStopWhileItRests_StopsInTheNextLine()
 		{

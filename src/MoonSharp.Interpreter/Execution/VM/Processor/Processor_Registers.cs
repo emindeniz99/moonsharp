@@ -178,6 +178,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Whether the statement that starts at <paramref name="pc"/> and has the stack code at <paramref name="address"/>
+		/// can name the local.
+		/// </summary>
+		private static bool IsInScope(RegisterProto p, int local, int pc, int address)
+		{
+			foreach (RScope s in p.Scopes)
+			{
+				if (s.Local == local)
+					return (s.From < pc || (s.From == pc && s.FromAddress < address)) && (pc < s.To || (pc == s.To && address <= s.ToAddress));
+			}
+
+			return false;
+		}
+
+		/// <summary>
 		/// Whether local <paramref name="index"/> of a script function's frame has a value now.
 		/// </summary>
 		private bool IsDeclared(ref CallStackItem frame, int index)
@@ -205,33 +220,69 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_ExecutionStack.Peek().Results = 0;
 
-			if (m_Debug.Watcher != null)
+			return m_Debug.Watcher != null ? LeaveRegisters(p, pc) : NO_ADDRESS;
+		}
+
+		/// <summary>
+		/// Makes the frame of register code, which is at the start of a statement, a frame of stack code. Returns the
+		/// address to go on at, or NO_ADDRESS when no statement starts at <paramref name="pc"/>.
+		/// </summary>
+		private int LeaveRegisters(RegisterProto p, int pc)
+		{
+			foreach (RStatement s in p.Statements)
 			{
-				foreach (RStatement s in p.Statements)
+				if (s.Pc == pc)
 				{
-					if (s.Pc == pc)
+					AttachedDebugger attached = m_Debug.DebuggerAttached;
+
+					if (attached != null)
+						attached.InStatement = false;
+
+					ref CallStackItem frame = ref CompleteFrame(0);
+					frame.Flags &= ~(CallStackItemFlags.RegisterFrame | CallStackItemFlags.RegisterCall);
+					m_ValueStack.CropAtCount(frame.BasePointer + p.Locals + s.Temporaries);
+
+					for (int k = 0; k < p.Locals; k++)
 					{
-						m_Debug.DebuggerAttached.InStatement = false;
-						frame = ref CompleteFrame(0);
-						frame.Flags &= ~(CallStackItemFlags.RegisterFrame | CallStackItemFlags.RegisterCall);
-						m_ValueStack.CropAtCount(frame.BasePointer + p.Locals + s.Temporaries);
+						if (IsInScope(p, k, pc, s.Address))
+							continue;
 
-						for (int k = 0; k < p.Locals; k++)
-						{
-							if (IsInScope(p, k, pc))
-								continue;
-
-							// A closure can still share a local of a block that has ended: register code closes it at the end of
-							// the loop, stack code at the end of the block.
-							CloseUpvalue(frame.BasePointer + k);
-							m_ValueStack.Items[frame.BasePointer + k].SetUndeclared();
-						}
-
-						return s.Address;
+						// A closure can still share a local of a block that has ended: register code closes it at the end of
+						// the loop, stack code at the end of the block.
+						CloseUpvalue(frame.BasePointer + k);
+						m_ValueStack.Items[frame.BasePointer + k].SetUndeclared();
 					}
+
+					return s.Address;
 				}
 			}
 
+			return NO_ADDRESS;
+		}
+
+		/// <summary>
+		/// A statement is about to start in register code of a function with a breakpoint. The debugger can stop
+		/// here: the frame stays a register frame, and the views read it as they read one for an error. A step that the
+		/// user asks for goes on in stack code from the next statement, through <see cref="RegisterCheckpoint"/>.
+		/// </summary>
+		private int RegisterTrap(RegisterProto p, int pc, int open)
+		{
+			int[] addresses = p.TrapAddress;
+			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+
+			// The traps have gone meanwhile, or two statements start here.
+			if (addresses == null || addresses[pc] < 0)
+			{
+				frame.SavedPc = pc;
+				return addresses == null ? NO_ADDRESS : LeaveRegisters(p, pc);
+			}
+
+			// As in a call that this instruction makes: the views take the instruction before SavedPc for the place and
+			// for the locals that have a value (IsDeclared, StackAddress).
+			frame.SavedPc = pc + 1;
+			frame.Results = Math.Max(open, 0) + 1;
+			TrapNote(addresses[pc], pc == p.FirstTrap);
+			m_ExecutionStack.Peek().Results = 0;
 			return NO_ADDRESS;
 		}
 
@@ -1236,7 +1287,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				pc = frame.SavedPc;
 				open = frame.Results - 1;
 				frame.Results = 0;
-				code = p.Code;
+				code = p.Run;
 				K = p.K;
 				items = m_ValueStack.Items;
 				upvalues = frame.Function.Upvalues;
@@ -1253,12 +1304,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return address;
 
 					items = m_ValueStack.Items;
+					code = p.Run; // a breakpoint may have come
 				}
 
 				ref RInstr ins = ref code[pc++];
 
+			traps_done:
 				switch (ins.Op)
 				{
+					case ROp.Trap:
+						address = RegisterTrap(p, pc - 1, open);
+
+						if (address != NO_ADDRESS)
+							return address;
+
+						items = m_ValueStack.Items;
+						code = p.Run;
+						ins = ref p.Code[pc - 1];
+						goto traps_done;
 					case ROp.Move:
 						items[bp + ins.A].Set(ref items[bp + ins.B]);
 						continue;
@@ -2561,7 +2624,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							EnterChunk(closure);
 							bp = a + 1;
 							p = callee;
-							code = p.Code;
+							code = p.Run;
 							K = p.K;
 							pc = 0;
 							upvalues = closure.Upvalues;
@@ -2609,7 +2672,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							p = frame.Function.Register;
 							pc = frame.SavedPc;
 							bp = frame.BasePointer;
-							code = p.Code;
+							code = p.Run;
 							K = p.K;
 							upvalues = frame.Function.Upvalues;
 							m_ValueStack.Count = bp + p.FrameSize;
@@ -2728,7 +2791,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					p = frame.Function.Register;
 					pc = frame.SavedPc;
 					bp = frame.BasePointer;
-					code = p.Code;
+					code = p.Run;
 					K = p.K;
 					upvalues = frame.Function.Upvalues;
 				}
@@ -2808,7 +2871,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				p = frame.Function.Register;
 				bp = frame.BasePointer;
 				pc = frame.SavedPc;
-				code = p.Code;
+				code = p.Run;
 				K = p.K;
 				upvalues = frame.Function.Upvalues;
 			}

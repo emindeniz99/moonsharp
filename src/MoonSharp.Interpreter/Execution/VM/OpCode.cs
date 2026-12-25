@@ -141,6 +141,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		RegCont,
 		// Register code: the fused opcode of the Meta of a function that has register code.
 		RegEnter,
+		// A breakpoint: the fused opcode of the instruction where its line begins (BreakpointTraps). Asks the debugger,
+		// then runs the instruction's own opcode.
+		Trap,
 
 		// Meta
 		Invalid,	// Crashes the executor with an unrecoverable NotImplementedException. This MUST always be the last opcode in enum

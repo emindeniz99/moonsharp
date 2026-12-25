@@ -23,4 +23,5 @@ log("for-in", () => { const a = []; const o = { a: 1, b: 2, c: 3 }; for (const k
 log("large numbers as keys", () => { const o = {}; o[1234567890] = 1; o[999999999] = 2; return [o["1234567890"], o["999999999"], 1234567890 in o, delete o[1234567890], Object.keys(o)]; });
 log("remainder", () => [1 / (-0 % 1), 5.5 % 1, 1 / (0 % 1), 1 / (-1 % 1)].map(String));
 log("prototypes of generators", () => { const G = Object.getPrototypeOf(function* () { }), A = Object.getPrototypeOf(async function () { }), g = G.constructor("a", "yield a; yield 2")(1); return [G.constructor.name, A.constructor.name, String(G), [...g], Object.getPrototypeOf(G) === Function.prototype]; });
+log("a call as the target of a loop", () => { const seen = [], t = s => { try { return (0, eval)(s); } catch (e) { return e.name + ": " + e.message; } }; globalThis.f1 = () => { seen.push("f"); return {}; }; const r = [t("for (f1() of [1, 2]) ;"), t("for (f1() in { a: 1 }) ;"), t("for (f1() of []) ; 'none'"), seen.length]; delete globalThis.f1; return r; });
 out.join("\n");

@@ -194,7 +194,8 @@ namespace JsEngine
 				if (Stack[c].IsNumber)
 					length = Stack[c].Number;
 
-				length = double.IsNaN(length) ? 0 : Math.Max(0, Math.Truncate(length) - count);
+				length = Math.Truncate(length) - count;
+				length = length > 0 ? length : 0; // neither NaN nor -0, which Math.Max of IL2CPP gives
 			}
 
 			Define(f, NameLength, Flags.Configurable, Value.Of(length));

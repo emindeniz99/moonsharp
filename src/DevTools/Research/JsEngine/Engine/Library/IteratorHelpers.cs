@@ -2,24 +2,24 @@ using System;
 
 namespace JsEngine
 {
-	// Iterator, its methods from ES2025, and Iterator.from.
+	// Iterator, its methods, and Iterator.from.
 	sealed partial class Runtime
 	{
-		enum HelperKind : byte { Map, Filter, Take, Drop, FlatMap }
+		enum HelperKind : byte { Map, Filter, Take, Drop, FlatMap, Chunks, Windows }
 
 		JsFunction m_Iterator;
 		JsObject m_HelperProto, m_WrapProto;
 
-		// What map, filter, take, drop and flatMap give.
-		sealed class HelperIterator : LibraryIterator
+		// An iterator that the library gives for others: what next() and return() do with it. A generator of the standard.
+		abstract class Helper : LibraryIterator
 		{
-			public HelperKind Kind;
-			public Value Source, Next;
-			public JsFunction Function;
-			public double Left; // of take and drop
-			Value m_Inner = Value.Undefined, m_InnerNext = Value.Undefined; // of flatMap: what the last item gave
-			double m_Count;
-			bool m_Runs, m_Done;
+			bool m_Runs, m_Started, m_Done;
+
+			// The next value into c + 2: 1, or 0 at the end, or -1 for an error. Six registers.
+			protected abstract int Advance(Runtime r, int c);
+			// Closes what is open, with four registers. It has ended before that.
+			protected abstract bool CloseAll(Runtime r, int c);
+			protected virtual void End() { m_Done = true; }
 
 			public override int Step(Runtime r, int to)
 			{
@@ -35,13 +35,11 @@ namespace JsEngine
 				if (r.IsTooDeep)
 					return r.Fail("RangeError", "Maximum call stack size exceeded") ? 1 : -1;
 
-				m_Runs = true;
+				m_Runs = m_Started = true;
 				r.m_NativeDepth++;
 
 				if (r.Hold(6, out c, out before))
 				{
-					r.Stack[c].Set(ref Source);
-					r.Stack[c + 1].Set(ref Next);
 					step = Advance(r, c);
 					r.Stack[to].Set(ref r.Stack[c + 2]);
 					r.m_NativeTop = before;
@@ -56,16 +54,57 @@ namespace JsEngine
 				return step;
 			}
 
-			void End()
+			public bool Close(Runtime r)
 			{
+				int c, before;
+
+				if (m_Runs)
+					return r.FailType("Generator is already running");
+
+				if (m_Done)
+					return true;
+
+				if (!r.Hold(4, out c, out before))
+					return false;
+
 				m_Done = true;
+				m_Runs = m_Started;
+				bool ok = CloseAll(r, c);
+				m_Runs = false;
+				r.m_NativeTop = before;
+				return ok;
+			}
+		}
+
+		// What map, filter, take, drop, flatMap, chunks and windows give.
+		sealed class HelperIterator : Helper
+		{
+			public HelperKind Kind;
+			public Value Source, Next;
+			public JsFunction Function;
+			public double Left; // of take and drop; how many a chunk or a window has
+			public bool TakesPart; // of windows: one that has less than that, if there is no other
+			Value m_Inner = Value.Undefined, m_InnerNext = Value.Undefined; // of flatMap: what the last item gave
+			JsArray m_Window; // the last one, or the chunk that grows
+			double m_Count;
+
+			protected override void End()
+			{
+				base.End();
 				Source = Next = m_Inner = m_InnerNext = Value.Undefined;
 				Function = null;
+				m_Window = null;
 			}
 
 			// The next value into c + 2. The source is in c and c + 1; a call has the three from c + 3 on and what comes after them.
-			int Advance(Runtime r, int c)
+			protected override int Advance(Runtime r, int c)
 			{
+				r.Stack[c].Set(ref Source);
+				r.Stack[c + 1].Set(ref Next);
+
+				if (Kind >= HelperKind.Chunks)
+					return Group(r, c);
+
 				if (Kind == HelperKind.Take)
 				{
 					if (Left <= 0)
@@ -88,7 +127,7 @@ namespace JsEngine
 							return inner > 0 || r.CloseIterator(c, true) ? 1 : -1;
 					}
 
-					int step = r.StepIterator(c, c + 2);
+					int step = r.StepIterator(c, c + 2, false, Kind == HelperKind.Drop && Left > 0);
 
 					if (step <= 0)
 						return step;
@@ -130,30 +169,80 @@ namespace JsEngine
 				}
 			}
 
-			public bool Close(Runtime r)
+			// A chunk or a window as an array.
+			int Group(Runtime r, int c)
 			{
-				int c, before;
+				if (Source.IsUndefined)
+					return 0; // the last one was shorter
 
-				if (m_Runs)
-					return r.FailType("Generator is already running");
+				if (m_Window == null)
+				{
+					r.Charge(JsArray.Bytes);
+					m_Window = r.MakeArray(Array.Empty<Value>(), 0);
+				}
 
-				if (m_Done)
-					return true;
+				while (true)
+				{
+					int step = r.StepIterator(c, c + 2);
 
-				if (!r.Hold(4, out c, out before))
-					return false;
+					if (step < 0)
+						return -1;
 
+					// An array counts its place here.
+					Next.Set(ref r.Stack[c + 1]);
+
+					if (step == 0)
+					{
+						Source = Value.Undefined;
+
+						if (m_Window.Length == 0 || Kind == HelperKind.Windows && (!TakesPart || m_Window.Length >= Left))
+							return 0;
+
+						r.Stack[c + 2] = Value.Of(m_Window);
+						return 1;
+					}
+
+					if (m_Window.Length >= Left)
+					{
+						Array.Copy(m_Window.Items, 1, m_Window.Items, 0, m_Window.Length - 1);
+						m_Window.Items[m_Window.Length - 1].Set(ref r.Stack[c + 2]);
+					}
+					else if (!r.SetItem(m_Window, m_Window.Length, ref r.Stack[c + 2]))
+						return -1;
+
+					if (!r.Work(1))
+						return -1;
+
+					if (m_Window.Length < Left)
+						continue;
+
+					r.Stack[c + 2] = Value.Of(m_Window);
+
+					if (Kind == HelperKind.Chunks)
+						m_Window = null;
+					else
+					{
+						if (!r.Room(JsArray.Bytes + 16L * m_Window.Length) || !r.Work(m_Window.Length >> 3))
+							return -1;
+
+						var items = new Value[m_Window.Length];
+						Array.Copy(m_Window.Items, items, items.Length);
+						r.Stack[c + 2] = Value.Of(r.MakeArray(items, items.Length));
+					}
+
+					return 1;
+				}
+			}
+
+			protected override bool CloseAll(Runtime r, int c)
+			{
 				r.Stack[c].Set(ref Source);
 				r.Stack[c + 1].Set(ref Next);
 				r.Stack[c + 2].Set(ref m_Inner);
 				r.Stack[c + 3].Set(ref m_InnerNext);
 				End();
-				m_Runs = true;
 				bool ok = r.CloseIterator(c + 2, false);
-				ok = r.CloseIterator(c, !ok);
-				m_Runs = false;
-				r.m_NativeTop = before;
-				return ok;
+				return r.CloseIterator(c, !ok);
 			}
 
 			public override void Visit(MemoryMeter meter)
@@ -164,6 +253,7 @@ namespace JsEngine
 				meter.Add(m_Inner.Object);
 				meter.Add(m_InnerNext.Object);
 				meter.Add(Function);
+				meter.Add(m_Window);
 			}
 		}
 
@@ -238,7 +328,7 @@ namespace JsEngine
 			m_HelperProto = NewIteratorProto("Iterator Helper");
 			Method(m_HelperProto, "return", 0, (r, at, n, to) =>
 			{
-				HelperIterator h;
+				Helper h;
 
 				if (!r.ThisData(at, "return of an iterator", out h) || !h.Close(r))
 					return false;
@@ -299,6 +389,11 @@ namespace JsEngine
 			Lazy("take", HelperKind.Take);
 			Lazy("drop", HelperKind.Drop);
 			Lazy("flatMap", HelperKind.FlatMap);
+			Method(IteratorProto, "chunks", 1, (r, at, n, to) => r.Grouped(at, n, to, HelperKind.Chunks));
+			Method(IteratorProto, "windows", 1, (r, at, n, to) => r.Grouped(at, n, to, HelperKind.Windows));
+			Method(IteratorProto, "includes", 1, (r, at, n, to) => r.IteratorIncludes(at, n, to));
+			Method(IteratorProto, "join", 1, (r, at, n, to) => r.IteratorJoin(at, n, to));
+			SetupIteratorZip();
 
 			Eager("forEach");
 			Eager("some");
@@ -415,6 +510,136 @@ namespace JsEngine
 				r.Charge(160);
 				return r.Return(to, r.MakeIterator(r.m_HelperProto, new HelperIterator { Kind = kind, Source = r.Stack[c], Next = r.Stack[c + 1], Function = f, Left = Math.Truncate(left) }));
 			});
+		}
+
+		// What is wrong with an argument closes the iterator. False.
+		bool RefuseArgument(int at, string error, string message)
+		{
+			int c;
+			Fail(error, message);
+
+			if (!Reserve(2, out c))
+				return false;
+
+			Stack[c].Set(ref Stack[at]);
+			return CloseIterator(c, true);
+		}
+
+		bool Grouped(int at, int n, int to, HelperKind kind)
+		{
+			Value size = Argument(at, n, 0), rest = kind == HelperKind.Windows ? Argument(at, n, 1) : Value.Undefined;
+			JsFunction f;
+			int c;
+
+			if (Stack[at].HasProperties)
+			{
+				if (!size.IsNumber || double.IsInfinity(size.Number) || size.Number != Math.Floor(size.Number))
+					return RefuseArgument(at, "TypeError", ReceiverText(size) + " is not a whole number");
+
+				if (size.Number < 1 || size.Number > uint.MaxValue)
+					return RefuseArgument(at, "RangeError", ReceiverText(size) + " is not between 1 and 4294967295");
+
+				if (!rest.IsUndefined && (!rest.IsText || Rope.TextOf(rest.Object) != "only-full" && Rope.TextOf(rest.Object) != "allow-partial"))
+					return RefuseArgument(at, "TypeError", "The second argument is not one of: only-full, allow-partial");
+			}
+
+			if (!ThisIterator(at, n, kind == HelperKind.Chunks ? "chunks" : "windows", false, 2, out c, out f))
+				return false;
+
+			Charge(160);
+			return Return(to, MakeIterator(m_HelperProto, new HelperIterator { Kind = kind, Source = Stack[c], Next = Stack[c + 1], Left = size.Number, TakesPart = rest.IsText && Rope.TextOf(rest.Object) == "allow-partial" }));
+		}
+
+		bool IteratorIncludes(int at, int n, int to)
+		{
+			Value wanted = Argument(at, n, 0), skipped = Argument(at, n, 1);
+			double left = skipped.IsNumber ? skipped.Number : 0;
+			JsFunction f;
+			int c, step;
+
+			if (Stack[at].HasProperties && !skipped.IsUndefined)
+			{
+				if (!skipped.IsNumber || double.IsNaN(left) || left != Math.Floor(left))
+					return RefuseArgument(at, "TypeError", ReceiverText(skipped) + " is not a whole number");
+
+				if (left < 0 || left > 9007199254740991 && !double.IsInfinity(left))
+					return RefuseArgument(at, "RangeError", ReceiverText(skipped) + " must be positive");
+			}
+
+			if (!ThisIterator(at, n, "includes", false, 3, out c, out f))
+				return false;
+
+			while ((step = StepIterator(c, c + 2)) > 0)
+			{
+				if (!Work(1))
+					return false;
+
+				if (left > 0)
+					left--;
+				else if (Value.Same(ref Stack[c + 2], ref wanted) || Stack[c + 2].IsNumber && wanted.IsNumber && Stack[c + 2].Number == wanted.Number)
+					return CloseIterator(c, false) && Return(to, true);
+			}
+
+			return step == 0 && Return(to, false);
+		}
+
+		bool IteratorJoin(int at, int n, int to)
+		{
+			string separator = ",";
+			JsFunction f;
+			int c, own, step;
+
+			if (Stack[at].HasProperties && n > 0 && !Stack[at + 1].IsUndefined && (separator = ToText(ref Stack[at + 1])) == null)
+			{
+				if (!Reserve(2, out own))
+					return false;
+
+				Stack[own].Set(ref Stack[at]);
+				return CloseIterator(own, true);
+			}
+
+			if (!ThisIterator(at, n, "join", false, 3, out c, out f))
+				return false;
+
+			var b = new System.Text.StringBuilder();
+			bool isFirst = true;
+			long held = m_HeldBytes; // the meter does not see the text that grows
+
+			while ((step = StepIterator(c, c + 2)) > 0)
+			{
+				string text = "";
+
+				if (!Stack[c + 2].IsNullish && (text = ToText(ref Stack[c + 2])) == null)
+				{
+					m_HeldBytes = held;
+					return CloseIterator(c, true);
+				}
+
+				long more = text.Length + (isFirst ? 0 : separator.Length);
+
+				if (b.Length + more > MaxText && Fail("RangeError", "Invalid string length") || b.Length + more > MaxText)
+				{
+					m_HeldBytes = held;
+					return CloseIterator(c, true);
+				}
+
+				m_HeldBytes += 2 * more;
+
+				if (!Room(2 * more) || !Work(1))
+				{
+					m_HeldBytes = held;
+					return false;
+				}
+
+				if (!isFirst)
+					b.Append(separator);
+
+				b.Append(text);
+				isFirst = false;
+			}
+
+			m_HeldBytes = held;
+			return step == 0 && RoomForText(b.Length) && Return(to, b.ToString());
 		}
 
 		void Eager(string name)

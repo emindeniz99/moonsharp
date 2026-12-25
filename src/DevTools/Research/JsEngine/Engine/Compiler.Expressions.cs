@@ -1033,10 +1033,10 @@ namespace JsEngine
 		}
 
 		// f() = 1, which is an error only when it runs.
-		int NoTarget(Expression call, int to)
+		int NoTarget(Expression call, int to, string where = "assignment")
 		{
 			Effect(call);
-			Emit(Op.Fail, Constant(Value.Of("Invalid left-hand side in assignment")), 0, 0, 1);
+			Emit(Op.Fail, Constant(Value.Of("Invalid left-hand side in " + where)), 0, 0, 1);
 			return to < 0 ? Temporary() : to;
 		}
 

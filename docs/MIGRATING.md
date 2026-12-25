@@ -416,7 +416,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An error that a script catches has no list of its calls](#an-error-that-a-script-catches-has-no-list-of-its-calls)
 
 </details>
-<details><summary><b>The language</b> (37)</summary>
+<details><summary><b>The language</b> (38)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [No name has a meaning for the interpreter](#no-name-has-a-meaning-for-the-interpreter)
@@ -441,6 +441,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Metamethods that cannot be called](#metamethods-that-cannot-be-called)
 - [A text is never bytecode unless the host says so](#a-text-is-never-bytecode-unless-the-host-says-so)
 - [A dynamic expression is a whole expression](#a-dynamic-expression-is-a-whole-expression)
+- [LazyOptimized compiles a member when it is used often](#lazyoptimized-compiles-a-member-when-it-is-used-often)
 - [A comment that starts with `--=[` ends with its line](#a-comment-that-starts-with----ends-with-its-line)
 - [Luau's syntax can be turned on](#luaus-syntax-can-be-turned-on)
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
@@ -3773,6 +3774,17 @@ not allow: such a read can fail or miss an entry.
 `ref T Prop { get; }` made `Preoptimized` fail to register its type, and `LazyOptimized`, the default, threw
 `ArgumentException` when a script read it. It is read by reflection in every mode now. Mono's reflection cannot call
 it and throws `NotSupportedException`.
+
+## LazyOptimized compiles a member when it is used often
+
+**Before:** `InteropAccessMode.LazyOptimized`, the default, compiled a method, property or field at its first use. On Mono, in the editor for
+example, the first script that used five members of a new type waited 55 ms.
+
+**After:** reflection serves the first 31 uses of each member, and the next one compiles it. The same script waits 8 ms. A use through reflection
+takes up to a few microseconds, and the results are the same.
+
+**Affected:** a program that measures the first uses, or that counts `PerformanceCounter.AdaptersCompilation`. `Preoptimized` compiles at the registration,
+as before. IL2CPP and NativeAOT compile nothing in any mode.
 
 ## Two table keys that convert to one dictionary key
 

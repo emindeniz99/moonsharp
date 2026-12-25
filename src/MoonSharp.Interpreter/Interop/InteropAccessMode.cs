@@ -17,8 +17,8 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		Reflection,
 		/// <summary>
-		/// Optimization is done on the fly the first time a member is accessed.
-		/// This saves memory for all members that are never accessed, at the cost of an increased script execution time.
+		/// Optimization is done on the fly for a member that has been accessed 32 times; reflection serves it until then.
+		/// This saves time and memory for all members that are never accessed, or only while a program loads.
 		/// </summary>
 		LazyOptimized,
 		/// <summary>

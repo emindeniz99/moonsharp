@@ -6,6 +6,7 @@ class Host:
         mono=os.environ.get('MONO') if mono is None else mono
         base=B
         cmd=['mono',base+'mono/DebuggedHost.exe'] if mono else ['dotnet',base+'core/DebuggedHost.dll']
+        if os.environ.get('DBG_HOST'): cmd=os.environ['DBG_HOST'].split()   # another build of the host, such as a NativeAOT one
         s.p=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         s.lines=[];s.c=threading.Condition();s.err=[]
         def rd():

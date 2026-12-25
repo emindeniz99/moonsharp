@@ -139,7 +139,7 @@ namespace DotNetCoreTestRunner
 			"SourceLines_AreSplitWhenSomebodyAsks",
 			"Interop_Event_DroppedSendersLeaveNoEntries",
 			"RegisterVm_KeepsNoObjectAfterTheCall",
-			"RegisterVm_LetsGoOfObjectsWhileTheCallRuns", "RegisterVm_LetsGoOfWhatBlocksHeld", "RegisterVm_LetsGoOfTheRegistersOfTheCallerToo", "RegisterVm_LetsGoOfTheRegistersOfACallerFarAway", "RegisterVm_TheViewOfTheStackShowsWhatCallsLeft",
+			"RegisterVm_LetsGoOfObjectsWhileTheCallRuns", "RegisterVm_LetsGoOfWhatBlocksHeld", "RegisterVm_LetsGoOfTheRegistersOfTheCallerToo", "RegisterVm_LetsGoOfTheRegistersOfACallerFarAway", "RegisterVm_TheViewOfTheStackShowsWhatCallsLeft", "RegisterVm_AnIntegerAndAFloatNeedNoStackCode",
 			"RegisterVm_CompilesEveryConstruct",
 			"RegisterVm_ADumpHoldsTheRegisterCode", "RegisterVm_ADumpChangesNoInstruction",
 			"RegisterVm_CompilesLua55",

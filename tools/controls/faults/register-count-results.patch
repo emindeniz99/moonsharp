@@ -1,0 +1,18 @@
+Fault: register code: a return of many values counts as one step, so a recursion copies millions between two checks
+Test: unit InterruptTests.Interrupt_CountsTheValuesThatAReturnCopies REGISTER_VM=1
+Test: unit InterruptTests.Interrupt_CountsTheValuesThatAReturnCopies REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..e465ef35 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -2637,9 +2637,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 					int function = bp - frame.ArgCount - 1;
+ 
+ 					// As ExecRet: return n, f(n - 1) copies all of them again at every level.
+-					if (count >= 64)
+-						RegisterWork(count >> 2);
+-
+ 					for (int k = 0; k < count; k++)
+ 						items[function + k].Set(ref items[first + k]);
+ 

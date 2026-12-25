@@ -71,7 +71,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException) when (t_Builder == sb) // no __tostring has run: see ToLuaString
 			{
-				throw LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 			finally
 			{
@@ -99,26 +99,26 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return Lua55.Library55.Float(ref v);
 		}
 
-		// %p: the address in the text of the value (or one made of a string's characters), or "(null)" for a value
+		// %p: the number in the text of the value (or one made of a string's characters), or "(null)" for a value
 		// without one.
-		static string Address(CallbackArguments args, int arg)
+		static string Address(ScriptExecutionContext executionContext, CallbackArguments args, int arg)
 		{
-			DynValue v = args[arg];
+			object o = args.GetLuaValue(arg).Object;
+			string text = o as string;
 
-			switch (v.Type)
+			if (text != null)
 			{
-				case DataType.String:
-					return "0x" + ((uint)v.String.GetHashCode()).ToString("x12", CultureInfo.InvariantCulture);
-				case DataType.Table:
-				case DataType.Function:
-				case DataType.ClrFunction:
-				case DataType.Thread:
-				case DataType.UserData:
-					string text = v.ToPrintStringPlain();
-					return text.Substring(text.LastIndexOf(' ') + 1);
-				default:
-					return "(null)";
+				// Not GetHashCode, which .NET makes another one in every process.
+				uint hash = 2166136261;
+
+				foreach (char c in text)
+					hash = unchecked((hash ^ c) * 16777619);
+
+				return "0x" + hash.ToString("x12", CultureInfo.InvariantCulture);
 			}
+
+			RefIdObject counted = o as RefIdObject;
+			return counted != null ? "0x" + counted.NumberIn(executionContext.GetScript()).ToString("x8", CultureInfo.InvariantCulture) : "(null)";
 		}
 
 		// Lua 5.3 and later: an integer, or a float or a numeral with the value of one.
@@ -412,7 +412,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						AppendFloat(sb, CheckFloat(executionContext, args, arg), ch, spec);
 						break;
 					case 'p' when lua55:
-						AppendStringArg(sb, Address(args, arg), spec);
+						AppendStringArg(sb, Address(executionContext, args, arg), spec);
 						break;
 					case 'q':
 						if (lua55 && args.GetLuaValue(arg).Type != DataType.String)
@@ -552,6 +552,35 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 
 			double ad = Math.Abs(d);
+
+			if (conv == 'f')
+			{
+				// %.2f, the most frequent of them: from the digits to the field, without a builder between.
+				int decimals = spec.Precision < 0 ? 6 : spec.Precision;
+				int count = RoundedDigits(ad, -decimals);
+				char[] digits = t_Digits;
+				char[] text = Scratch(count + decimals + 2);
+				int n = 0, from = 0;
+
+				if (count <= decimals)
+					text[n++] = '0';
+
+				while (from < count - decimals)
+					text[n++] = digits[from++];
+
+				if (decimals > 0 || spec.Alternate)
+					text[n++] = '.';
+
+				for (int zeros = decimals - count; zeros > 0; zeros--)
+					text[n++] = '0';
+
+				while (from < count)
+					text[n++] = digits[from++];
+
+				AppendField(sb, sign, text, 0, n, spec, spec.Zero);
+				return;
+			}
+
 			StringBuilder body = t_Body;
 			if (body == null)
 				t_Body = body = new StringBuilder(64);
@@ -560,9 +589,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			switch (conv)
 			{
-				case 'f':
-					AppendFixed(body, ad, spec.Precision < 0 ? 6 : spec.Precision, spec.Alternate);
-					break;
 				case 'e':
 				case 'E':
 					AppendExponential(body, ad, spec.Precision < 0 ? 6 : spec.Precision, spec.Alternate, conv);
@@ -580,12 +606,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			char[] buf = Scratch(body.Length);
 			body.CopyTo(0, buf, 0, body.Length);
 			AppendField(sb, prefix, buf, 0, body.Length, spec, spec.Zero);
-		}
-
-		/// <summary>%f: <paramref name="ad"/> rounded to <paramref name="precision"/> decimals.</summary>
-		static void AppendFixed(StringBuilder sb, double ad, int precision, bool alternate)
-		{
-			AppendWithPoint(sb, RoundedDigits(ad, -precision), precision, alternate);
 		}
 
 		// The <count> digits of round(ad * 10^decimals) in t_Digits, with a decimal point before the last
@@ -806,6 +826,37 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// </summary>
 		static int RoundedDigits(double ad, int k)
 		{
+			ulong q;
+			BigInteger big;
+
+			if (TryRounded(ad, k, out q, out big))
+				return WriteDigits(q);
+
+			string text = big.ToString(CultureInfo.InvariantCulture);
+			text.CopyTo(0, DigitBuffer(text.Length), 0, text.Length);
+			return text.Length;
+		}
+
+		/// <summary>
+		/// round(<paramref name="ad"/> / 10^<paramref name="k"/>) as <see cref="RoundedDigits"/> rounds it, for a
+		/// result that the caller knows to be below 2^64.
+		/// </summary>
+		internal static ulong Rounded(double ad, int k)
+		{
+			ulong q;
+			BigInteger big;
+			return TryRounded(ad, k, out q, out big) ? q : (ulong)big;
+		}
+
+		internal static ulong Pow10(int exponent)
+		{
+			return s_Pow10[exponent];
+		}
+
+		// The rounded quotient in q when 128 bits are enough for it, otherwise in big.
+		static bool TryRounded(double ad, int k, out ulong q, out BigInteger big)
+		{
+			big = default(BigInteger);
 			long bits = BitConverter.DoubleToInt64Bits(ad);
 			int biased = (int)(bits >> 52) & 0x7FF;
 			ulong m = (ulong)bits & 0xFFFFFFFFFFFFFUL;
@@ -821,8 +872,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				e = biased - 1075;
 			}
 
+			q = 0;
+
 			if (m == 0)
-				return WriteDigits(0);
+				return true;
 
 			while ((m & 1) == 0)
 			{
@@ -830,9 +883,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				e++;
 			}
 
-			ulong q;
 			if (TryRoundSmall(m, e, k, out q))
-				return WriteDigits(q);
+				return true;
 
 			// ad = m * 2^e: num / den = ad / 10^k.
 			BigInteger num = new BigInteger(m), den = BigInteger.One;
@@ -850,9 +902,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (c > 0 || (c == 0 && !quot.IsEven))
 				quot += BigInteger.One;
 
-			string text = quot.ToString(CultureInfo.InvariantCulture);
-			text.CopyTo(0, DigitBuffer(text.Length), 0, text.Length);
-			return text.Length;
+			big = quot;
+			return false;
 		}
 
 		static int WriteDigits(ulong v)

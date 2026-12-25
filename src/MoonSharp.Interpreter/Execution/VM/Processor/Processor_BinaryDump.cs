@@ -40,16 +40,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
-		internal int Dump(Stream stream, int baseAddress, bool hasUpvalues, bool includeSourceLocations = true)
+		internal int Dump(Stream stream, ByteCode chunk, int baseAddress, bool hasUpvalues, bool includeSourceLocations = true)
 		{
 			using (BinDumpBinaryWriter bw = new BinDumpBinaryWriter(stream, Encoding.UTF8))
 			{
 				Dictionary<SymbolRef, int> symbolMap = new Dictionary<SymbolRef, int>();
 
-				if (!FindMeta(ref baseAddress))
+				if (!chunk.FindMeta(ref baseAddress))
 					throw new ArgumentException("baseAddress");
 
-				int length = m_RootChunk.Code[baseAddress].NumVal;
+				int length = chunk.Code[baseAddress].NumVal;
 				byte flags = includeSourceLocations ? DUMP_FLAG_LOCATIONS : (byte)0;
 
 				if (m_Lua55)
@@ -57,7 +57,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				for (int i = 0; i <= length; i++)
 				{
-					OpCode op = m_RootChunk.Code[baseAddress + i].OpCode;
+					OpCode op = chunk.Code[baseAddress + i].OpCode;
 
 					if (op >= OpCode.ToStr && op <= OpCode.IterPrepLuau)
 					{
@@ -66,7 +66,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
-				int registers = CountRegisterCode(baseAddress, length);
+				int registers = CountRegisterCode(chunk, baseAddress, length);
 
 				if (registers != 0)
 					flags |= DUMP_FLAG_BLOCK;
@@ -87,7 +87,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					SymbolRef[] symbolList;
 					SymbolRef symbol;
 
-					m_RootChunk.GetInstruction(baseAddress + i).GetSymbolReferences(out symbolList, out symbol);
+					chunk.GetInstruction(baseAddress + i).GetSymbolReferences(out symbolList, out symbol);
 
 					if (symbol != null)
 						AddSymbolToMap(symbolMap, symbol);
@@ -119,13 +119,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 					sym.WriteBinaryEnv(bw, symbolMap);
 
 				for (int i = 0; i <= length; i++)
-					m_RootChunk.GetInstruction(baseAddress + i).WriteBinary(bw, baseAddress, symbolMap);
+					chunk.GetInstruction(baseAddress + i).WriteBinary(bw, baseAddress, symbolMap);
 
 				if (includeSourceLocations)
-					WriteSourceRefs(bw, baseAddress, length);
+					WriteSourceRefs(chunk, bw, baseAddress, length);
 
 				if (registers != 0)
-					WriteRegisterCode(bw, baseAddress, length, registers);
+					WriteRegisterCode(chunk, bw, baseAddress, length, registers);
 
 				return length + baseAddress + 1;
 			}
@@ -133,16 +133,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// A location, and how many more instructions have it: a byte with the flags and that number, or LOCATION_MANY and then the
 		// number. The lines follow when they are not those of the location before, and the columns always.
-		private void WriteSourceRefs(BinaryWriter bw, int baseAddress, int count)
+		private void WriteSourceRefs(ByteCode chunk, BinaryWriter bw, int baseAddress, int count)
 		{
 			int line = 0;
 
 			for (int i = 0; i <= count; )
 			{
-				SourceRef sref = m_RootChunk.SourceOf(baseAddress + i);
+				SourceRef sref = chunk.SourceOf(baseAddress + i);
 				int first = i++;
 
-				while (i <= count && SameLocation(sref, m_RootChunk.SourceOf(baseAddress + i)))
+				while (i <= count && SameLocation(sref, chunk.SourceOf(baseAddress + i)))
 					i++;
 
 				int more = i - first - 1;
@@ -277,9 +277,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		internal int Undump(Stream stream, int sourceID, Table envTable, bool whole, out bool hasUpvalues)
+		internal int Undump(ByteCode chunk, Stream stream, int sourceID, Table envTable, bool whole, out bool hasUpvalues)
 		{
-			int baseAddress = m_RootChunk.Count;
+			int baseAddress = chunk.Count;
 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
 
 			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8, true))
@@ -313,37 +313,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// An instruction takes a byte or more.
 				if (len > 0 && len < stream.Length - stream.Position)
-					m_RootChunk.Reserve(len + 1 + 8); // and what register code returns to (ByteCode.EmitRegisterReturns): one more made it grow by half
+					chunk.Reserve(len + 1);
 
-				using (m_RootChunk.EnterSource(sourceRef))
+				using (chunk.EnterSource(sourceRef))
 				{
 					Instruction instruction;
 
 					for (int i = 0; i <= len; i++)
 					{
 						Instruction.ReadBinary(out instruction, br, baseAddress, envTable, allSymbs);
-						m_RootChunk.Add(ref instruction);
+						chunk.Add(ref instruction);
 					}
 				}
 
 				// The first instruction says how long the function is, too. With another count the code would end in
 				// its middle or go on after it.
-				if (len < 1 || m_RootChunk.Code[baseAddress].OpCode != OpCode.Meta || m_RootChunk.Code[baseAddress].NumVal != len)
+				if (len < 1 || chunk.Code[baseAddress].OpCode != OpCode.Meta || chunk.Code[baseAddress].NumVal != len)
 					throw new ArgumentException("Invalid instruction count");
 
 				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
-				DumpCheck check = DumpCheck.Check(this, m_RootChunk, baseAddress, len, hasUpvalues, lua55, luau);
+				DumpCheck check = DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau);
 
 				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
-					ReadSourceRefs(br, m_RootChunk, baseAddress, len, sourceID);
+					ReadSourceRefs(br, chunk, baseAddress, len, sourceID);
 
-				List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, m_RootChunk, baseAddress, len, check) : null;
+				List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, chunk, baseAddress, len, check) : null;
 
 				// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
 				if (whole && stream.Position != stream.Length)
 					throw new ArgumentException("Bytes after the end of the chunk");
 
-				m_RootChunk.Seal(baseAddress, functions);
+				chunk.Seal(baseAddress, functions);
 
 				return baseAddress;
 			}

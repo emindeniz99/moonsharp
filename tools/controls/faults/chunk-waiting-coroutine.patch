@@ -1,0 +1,16 @@
+Fault: the memory limit does not see a coroutine that waits for C# work inside another one
+Test: unit ChunkCodeTests.Chunk_WaitingCoroutinesDoNotGetAroundTheMemoryLimit
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
+index 4d308946..6f85befa 100755
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
+@@ -519,7 +519,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				m_Kept.Frames.Measure(meter);
+ 
+ 			if (m_AwaitRequest != null)
+-				meter.Add(Awaited.Coroutine);
++				{ }
+ 
+ 			meter.Add(m_DeathError);
+ 

@@ -78,7 +78,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return;
 
 			if (GetMetamethod(value, "__close") == null)
-				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", m_RootChunk.NameOf(ref i));
+				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", m_RunningChunk.NameOf(ref i));
 
 			if (m_PendingCloses == null)
 			{
@@ -163,6 +163,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				LuaValue value = TakePendingClose();
 				InterpreterException raised = null;
+				KeptStack kept = m_Kept;
 
 				try
 				{
@@ -176,8 +177,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (raised != null)
 				{
 					error = raised;
-					RunMessageHandlers(error);
+					// Its address is in the chunk of the __close.
+					RunMessageHandlers(error, error.CallStack != null && error.CallStack.Count > 0 ? error.CallStack[0].Location : null);
 				}
+
+				// debug.traceback shows the first error, as Lua, which closes when coroutine.close asks for it. The
+				// __close can have had errors of its own.
+				m_Kept = kept;
+
+				if (kept.Error != null)
+					m_Kept.Error = error;
 			}
 
 			return error;
@@ -288,9 +297,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_State = CoroutineState.Dead;
 				DropPendingCloses(-1);
-				CloseUpvalues(0);
-				m_ValueStack.ClearUsed();
-				m_ExecutionStack.ClearUsed();
+				LetGo(false);
 			}
 
 			return error;

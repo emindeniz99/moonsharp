@@ -86,20 +86,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		private int CountRegisterCode(int first, int length)
+		private static int CountRegisterCode(ByteCode chunk, int first, int length)
 		{
 			int functions = 0;
 
 			for (int i = first; i <= first + length; i++)
 			{
-				if (m_RootChunk.RegisterCodeAt(i) != null)
+				if (chunk.RegisterCodeAt(i) != null)
 					functions++;
 			}
 
 			return functions;
 		}
 
-		private void WriteRegisterCode(BinDumpBinaryWriter bw, int baseAddress, int length, int functions)
+		private static void WriteRegisterCode(ByteCode chunk, BinDumpBinaryWriter bw, int baseAddress, int length, int functions)
 		{
 			using (MemoryStream block = new MemoryStream())
 			using (MemoryStream function = new MemoryStream())
@@ -111,7 +111,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				for (int meta = baseAddress; meta <= baseAddress + length; meta++)
 				{
-					RegisterProto p = m_RootChunk.RegisterCodeAt(meta);
+					RegisterProto p = chunk.RegisterCodeAt(meta);
 
 					if (p == null)
 						continue;
@@ -290,7 +290,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Reads what <see cref="WriteRegisterCode(BinDumpBinaryWriter, int, int, int)"/> wrote: the functions by the address of their
+		/// Reads what <see cref="WriteRegisterCode(ByteCode, BinDumpBinaryWriter, int, int, int)"/> wrote: the functions by the address of their
 		/// Meta. What is read here can neither ask for more memory than the dump has bytes nor point out of the chunk;
 		/// <see cref="DumpCheck.CheckRegisterCode"/> checks what the instructions do.
 		/// </summary>

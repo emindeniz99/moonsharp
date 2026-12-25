@@ -15,7 +15,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	class GlobalStatement : Statement
 	{
 		internal List<SymbolRef> m_Names = new List<SymbolRef>();
-		internal List<Expression> m_Values;
+		internal Expression[] m_Values;
 		internal FunctionDefinitionStatement m_Function;
 		internal int[] Addresses; // for each name: of its load, its check and its store
 		SourceRef m_Ref;
@@ -144,11 +144,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				for (int i = m_Names.Count - 1; i >= 0; i--)
 				{
 					Check(bc, i);
-					bc.Emit_Store(m_Names[i], System.Math.Max(m_Values.Count - 1 - i, 0), i - System.Math.Min(i, m_Values.Count - 1));
+					bc.Emit_Store(m_Names[i], System.Math.Max(m_Values.Length - 1 - i, 0), i - System.Math.Min(i, m_Values.Length - 1));
 					Addresses[3 * i + 2] = bc.GetJumpPointForLastInstruction();
 				}
 
-				bc.Emit_Pop(m_Values.Count);
+				bc.Emit_Pop(m_Values.Length);
 			}
 		}
 

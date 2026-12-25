@@ -204,6 +204,16 @@ namespace MoonSharp.Interpreter.Interop
 			PropertyInfo[] properties = WithBaseInterfaces(WithInheritedStatics(Framework.Do.GetProperties(type), type.GetProperties(INHERITED_STATICS)), Framework.Do.GetProperties);
 			FieldInfo[] fields = WithInheritedStatics(Framework.Do.GetFields(type), type.GetFields(INHERITED_STATICS));
 			EventInfo[] events = WithBaseInterfaces(WithInheritedStatics(Framework.Do.GetEvents(type), type.GetEvents(INHERITED_STATICS)), Framework.Do.GetEvents);
+
+			if (EngineMembers.IsOfEngine(type))
+			{
+				List<string> shown = EngineMembers.ShownBy(type);
+				methods = EngineMembers.WithoutHidden(type, methods, shown);
+				properties = EngineMembers.WithoutHidden(type, properties, shown);
+				fields = EngineMembers.WithoutHidden(type, fields, shown);
+				events = EngineMembers.WithoutHidden(type, events, shown);
+			}
+
 			MemberInfo[] data = new MemberInfo[properties.Length + fields.Length + events.Length];
 			properties.CopyTo(data, 0);
 			fields.CopyTo(data, properties.Length);

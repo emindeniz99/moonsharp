@@ -2,16 +2,22 @@
 
 What a game pays before its first frame of Lua, and what to do about it. Two things matter most:
 
-1. **Ship bytecode instead of source.** 200 KB of Lua load in 16 ms instead of 45, and take two thirds of the memory.
-2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types register in 4 ms instead of 14.
+1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua load in 16 ms instead of 45, and take two thirds of
+   the memory. **The price: bytecode runs on the older engine for now,** which takes about 1.4 times as long for the work of a script
+   ([register-code.md](register-code.md)). A game whose Lua fills much of each frame ships source.
+2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types are ready in 5 ms instead of 17.
 
 Measured on IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without the engine. **Not measured on a phone**,
 where everything takes longer. The first time in a process, medians of 25. "Before" is the package before the changes of
-2026-12-24:
+2026-12-24. The first row was measured later that day, the fastest of 21 runs. The rows about loading are from before the register engine. A load of source
+with it takes about as many instructions ([counted](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)) and leaves more code in
+memory, about 0.7 KB for each function ([measured](research/2026-12-24-register-vm-2.md)):
+
+<!-- LEAD: new numbers of the final engine for the two rows about loading, time and memory (src/DevTools/Research/GameStart). -->
 
 | | Time, ms, before | Now | Memory taken, MB, before | Now |
 |---|---:|---:|---:|---:|
-| the first `new Script`, with any preset | 8 | 8 | 0.5 | 0.5 |
+| the first `new Script`, with any preset | 7 | 3 | 0.5 | not measured again |
 | register 50 types by reflection, and use each once | 18 | 17 | 3.0 | 2.3 |
 | register 50 types with generated bindings, and use each once | 7 | 5 | 1.4 | 0.8 |
 | load 200 KB of source | 52 | 45 | 21 | 15 |

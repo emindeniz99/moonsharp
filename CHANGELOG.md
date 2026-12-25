@@ -6,8 +6,8 @@ yet; the "Unreleased" section covers everything since the fork point, upstream
 commit `fbd0367` (2026-10-14, after MoonSharp `v3.0.0-beta.1`).
 
 Each change that a script or a host can observe, with what it was before and who
-is affected, is in [docs/MIGRATING.md](docs/MIGRATING.md). The measurements behind
-the performance work are in [docs/ROADMAP.md](docs/ROADMAP.md) ("Done").
+is affected, is in [docs/MIGRATING.md](docs/MIGRATING.md), with an index by topic. The
+measurements behind the performance work are in [docs/research](docs/research/README.md).
 
 ## Unreleased
 
@@ -23,8 +23,8 @@ is the list that came from doing it: a host and the tutorials of 2.0.0 on this p
    load together.
 2. **Unity 2021.3** is the oldest that works.
 3. **`math.random` gives other numbers for a seed** than before. A level or a loot table made from a stored seed changes.
-4. **Error texts are Lua 5.2's** and name the variable: "attempt to index field 'x' (a nil value)". Code that searches in
-   `Message` needs a look.
+4. **Error texts are Lua's** and name the variable: "attempt to index field 'x' (a nil value)" in a Lua 5.2 script, "attempt to index a nil
+   value (field 'x')" in a Lua 5.5 script. Code that searches in `Message` needs a look.
 5. **`string.sub` needs its start index, `%` with a negative divisor and `and`/`or` with several results** follow Lua 5.2
    now, as many library functions do in rare cases.
 6. **Values that the VM gives to C# are read-only.** `DynValue.Assign` on one of them, or on what `Closure.GetUpvalue`
@@ -39,10 +39,13 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 
 ### Added
 
+- Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
+  out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
+- A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.
+- Lua 5.5 scripts: `string.byte` gives the UTF-16 unit above 255 too, and `string.char` takes it. Lua 5.2 scripts keep 63.
+- `tostring({})` and `%p` count the objects of each script from 1, when they are first shown: two equal runs print the same.
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
-- A sample for Unity that brings new scripts to an app in the store: signed with one of two keys, for one app, never a part of a version, and back to the last one that works
-  ([docs/script-updates.md](docs/script-updates.md)).
 - A script waits for C# work ([docs/await.md](docs/await.md)): a call of a registered method, a delegate or a generated
   binding that returns a `Task`, a `Task<T>`, a `ValueTask`, Unity's `Awaitable`, UniTask or anything else with `GetAwaiter`
   stops the script in that line, without blocking and without a thread, and goes on with the result; the task's exception is
@@ -85,16 +88,18 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   shipped in the Unity and the NuGet package ([docs/source-generator.md](docs/source-generator.md)).
 - The Unity package imports `.lua` files as `TextAsset`s, so scripts need no `.txt`
   extension. `MOONSHARP_NO_LUA_IMPORTER` turns it off, for projects with another
-  importer for `.lua` ([README.md](README.md#lua-files-as-assets)). Not run in a Unity
+  importer for `.lua` ([docs/unity-setup.md](docs/unity-setup.md#lua-files-as-assets)). Not run in a Unity
   editor yet, only against a stub of Unity's API.
 - The source generator gives one warning (MSUD003) for a type of another assembly, such as `Vector3`, whose members it cannot
   all bind, in place of one for each member (MSUD001) with advice that only the author of the type can follow.
 - In Unity, a development build with IL2CPP, and play mode of a project that builds with IL2CPP, write one warning to the
   Console for the first type that scripts reach through reflection: generated bindings are about three
-  times faster there, up to six. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
-- Five samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
-  change while the game plays, scripts from players with limits, a script that waits for C# while it loads, and
-  functions of a script that run over many frames ([src/Unity/Samples](src/Unity/Samples)). Not run in a Unity editor yet.
+  times faster there, up to five. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
+- Six samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
+  change while the game plays, scripts from players with limits, a script that waits for C# while it loads,
+  functions of a script that run over many frames, and new scripts for an app in the store, signed with one of two keys, never a part of a
+  version, and back to the last one that works ([docs/script-updates.md](docs/script-updates.md)). Their source is in
+  [src/Unity/Samples](src/Unity/Samples). Not run in a Unity editor yet.
 - Scripts over many frames ([docs/frames.md](docs/frames.md)): `routines.lua` of the new sample is a scheduler in Lua with
   `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
   No garbage in a frame, and none for a start after a function has ended. A wait outside of such a function, and a value
@@ -102,6 +107,8 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 - A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. A chunk takes more
   memory for its code. `ScriptOptions.RegisterVm = false` turns it off ([docs/register-code.md](docs/register-code.md)).
   Bytecode holds the register code too, which a load checks like the stack code before it runs.
+- In a Lua 5.5 script a float and an integer together are nearly as fast as two of one kind: `hp > 0` with a float in `hp` took nine
+  times the instructions. So are loops with a step other than 1.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
   converted to delegates (`Closure.ToDelegate`), without boxing.
 - `Closure.SetUpvalue`, and `CallbackArguments` readers (`TypeAt`, `NumberAt`)
@@ -159,6 +166,16 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 
 ### Changed
 
+- A number becomes text with no garbage but the string, and in fewer steps: `'score ' .. n` makes one string (the text
+  of a whole number from 0 to 1023 is kept), `tostring(n)` no array, and the digits of a float no longer go through the
+  runtime's formatter and parser. On Mono `'x ' .. i / 3` takes 2,180 instructions where it took 4,162, and in a Lua 5.5
+  script 2,680 where it took 26,658; `string.format('%.2f', x)` 4,506 where it took 5,488
+  ([research](docs/research/2026-12-24-number-text.md)).
+- A Lua 5.2 script writes a number that is not whole as Lua 5.2 does, with 14 digits (`%.14g`): `100 * 1.1` is `110`
+  and `1 / 3` is `0.33333333333333`, where they were `110.00000000000001` and `0.3333333333333333`. MoonSharp 2.0.0 on
+  Unity printed `110` too. A whole number keeps all its digits up to 2^53; JSON, `Table.Serialize` and
+  `DynValue.ToString` keep the digits that read back; Lua 5.5 scripts write what Lua 5.5.1 writes
+  ([MIGRATING](docs/MIGRATING.md#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)).
 - An argument that a C# method cannot take names its parameter: "bad argument #2 'health' (int expected, got no value)"
   in place of "cannot convert a void to a clr type System.Int32 (is an argument missing?)", with every kind of binding.
   `script.Call` of nil asks whether the script defines the function and whether it loaded
@@ -183,6 +200,13 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   (19% fewer instructions on Mono, 13% on .NET 8), a metamethod's name and the key of the random generator are hashed
   once, a pattern is read from an array, and a string of one character is not allocated again
   ([measurements](docs/research/2026-12-24-string-scan.md)).
+- A load makes fewer objects: the lists of the tree are arrays of their exact
+  length, a block keeps its locals in an array, an operator chain is parsed and
+  compiled over shared stacks, and the lexer reads a character of the source
+  1.39 times instead of 2.76. A reload of a 4.9 KB script allocates 19% fewer
+  bytes on .NET 8 and a third fewer objects (counted on Mono); a load takes 9%
+  fewer instructions
+  ([measurements](docs/research/2026-12-24-load-garbage.md)).
 - Loading a script is faster and makes less garbage: the lexer makes no object
   for a token and no string for a name it has seen, a reserved word, an operator
   or a comment, and a source is split into lines only for a debugger. Per KB of
@@ -219,6 +243,11 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   172 functions on .NET 8, and its instructions hold no references for a garbage
   collector to follow: with 200 such chunks loaded a full collection takes 27 ms
   instead of 120 or more ([measurements](docs/research/2026-12-24-struct-code.md)).
+- A chunk is freed with its last function, coroutine or call: code and text. A `Script` that
+  reloads its modules, or loads short texts in a loop, no longer grows by all of them
+  ([measurements](docs/research/2026-12-24-chunk-code-structs.md)). `Script.GetSourceCode` of a
+  chunk that is gone has its name and no text, and `Script.MemoryLimit` counts the chunks that
+  something holds.
 - Lua patterns run a port of Lua 5.2.4's matcher; `string.format` follows Lua 5.2
   and C's printf with exact digits on every runtime.
 - Fewer allocations per call: C# functions read their arguments on the value
@@ -298,9 +327,25 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 
 ### Fixed
 
+- **A script could call private C# through a Unity component.** `hero:SendMessage("Secret")`, `Invoke`, `InvokeRepeating`,
+  `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour`, and so did the static members of
+  `UnityEngine.Object`. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]` shows one
+  ([MIGRATING](docs/MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+- On Mono and in Unity a float of a Lua 5.5 script and a number as JSON have the digits that .NET writes. The runtime's
+  formatter rounded a tie at the seventeenth digit away from zero and misread numbers below 2.2e-308:
+  `-1207630610.6445313` for `-1207630610.6445312`, `5.000000000000002e+103` for `5.0000000000000016e+103`. The digits
+  now come from the exact value by integer arithmetic on every runtime; 20 million numbers give the texts of Lua 5.2.4
+  and Lua 5.5.1 themselves on .NET and on Mono ([MIGRATING.md](docs/MIGRATING.md#on-mono-a-number-has-the-digits-that-net-writes)).
+- **A script could call private C# through a Unity object.** `hero:SendMessage("Secret")`, `Invoke`, `InvokeRepeating`,
+  `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour` and `GameObject`, and the static
+  members of `UnityEngine.Object` with every component. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]`
+  and `UserData.ShowMember` show one ([MIGRATING](docs/MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+- `debug.traceback(co, err)` shows the calls of a coroutine that died of an error, as Lua does. It showed none.
 - A DLL that was compiled against MoonSharp 2.0.0 and is not compiled again finds `Script.Dump(function, stream)`,
   `ObjectValueConverter.SerializeObjectToDynValue(script, o, valueForNulls)` and `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`
   without a token: each got an optional parameter since, and such a DLL ended with `MissingMethodException`.
+- A script with a debugger attached makes no garbage for its instructions: the loop allocated an array of 56 bytes for
+  each, a third to two thirds of the time of a debugged run.
 - `closure.CallAsync(token)`, `script.CallAsync(function, token)` and `coroutine.ResumeAsync(token)` compile in Unity: its
   C# compilers (Roslyn up to 4.8) called a call with a token and no other argument ambiguous (CS0121). Each has an
   overload without `params` now.
@@ -330,6 +375,8 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
 - Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
   2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
   number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
+- In Lua 5.5 mode an optional argument that is a call without a result, as in `s:sub(2, f(), 3)`, is left out, as in Lua. It was the error
+  "number expected, got nil" in `string.byte`, `string.sub`, `table.concat`, `table.unpack`, `utf8.len` and others.
 - With a memory limit, a recursion that called C# functions 5,000 levels deep left 0.3 MB that counted for good, and a deeper one more.
 - `return n, f(n - 1)`, many levels deep, copies the values again at each level, and the interrupt handler was not asked meanwhile: a time
   limit stopped 20,000 levels up to 0.7 s late. The copies count as work now, as those of arguments do.
@@ -343,9 +390,6 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   empty pattern and `json.serialize` of a long string let the interrupt handler run.
 - A delegate compiled from an expression tree can be called from Lua in a NativeAOT program of .NET 10. It threw a `TargetException`, because
   .NET 10 describes such a delegate by a method and a target that do not belong together.
-- Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
-  2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
-  number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.
 - The message of `assert` has to be a string or a number in Lua 5.2 mode, as in Lua 5.2.4 (a table became the text
   "table: 0000A1"), `select('#x')` counts as `select('#')` does, and `io.type()` without an argument is an error
   ([docs/MIGRATING.md](docs/MIGRATING.md)).
@@ -699,6 +743,18 @@ Compile bytecode (`Script.Dump`) again: a dump loads only in the version that wr
   `MoonSharp_dump_b64::` is a dump or an error, never source. What the check of a dump needs counts
   against `MemoryLimit`, and `InterruptHandler` can stop it in a script's `load`
   ([docs/MIGRATING.md](docs/MIGRATING.md)).
+  `Options.BinaryChunks` is not `Allowed`: a text can be a player's, and nothing checks the code of a
+  dump. `LoadStream` and `LoadFile` take the host's own dumps as before.
+- **Syntax errors say what is missing**, in Lua's words: "'then' expected near '='", "'end' expected (to close 'if' at line 1)
+  near <eof>". Most of them said "unexpected symbol". `function f(a,) end` is refused, as in Lua.
+- `error(msg, 2)` names the caller that Lua names when the function between them ended in a tail call
+  (`return raise(msg)`): the levels do not count a function whose frame Lua has given away. The JSON library lunajson
+  reports its parse errors that way.
+- `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- `tostring` of a table, a function, a coroutine or a file writes its number as Lua writes an address: "table: 0x000000e9",
+  where it was "table: 000000E9". Tests that look for "0x%x+" find it.
+- `os.setlocale` answers "C" for the C locale and nil for any other, as Lua does where no other locale is installed. It said
+  "n/a" to everything, which a library read as success.
 
 ### Removed
 

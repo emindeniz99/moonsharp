@@ -56,8 +56,10 @@ through reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns
 ## The incremental garbage collector
 
 Player Settings > Other Settings > "Use incremental GC" is on in a new project. It splits a collection over several frames, and makes
-C# code that stores references slower, MoonSharp's too. As IL2CPP code on Linux x64, not on a phone
-([measured](research/2026-12-24-collection-length.md#implemented-write-barriers)):
+C# code that stores references slower, MoonSharp's too. As IL2CPP code on Linux x64, not on a phone, before the
+[register engine](register-code.md) ([measured](research/2026-12-24-collection-length.md#implemented-write-barriers)):
+
+<!-- LEAD: new numbers of the final engine for the first row: nine games, collector on against off. -->
 
 | | On | Off |
 |---|---|---|

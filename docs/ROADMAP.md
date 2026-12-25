@@ -120,6 +120,7 @@ As of 2026-12-25, 04:00 UTC. The branch has the documents.
 | `feat/register-dumps-2` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-register-code` | The code of a dump is checked when it is loaded, stack code and register code; `Script.LoadVerifiedDump` for bytes whose signature the host has checked |
 | `feat/registers-own-frames` | Register code without the stack engine's frames, a step to the end of the stack engine |
+| `feat/registers-own-caches` | The next step: register code reads and stores a field with its own key and cache, and knows a colon call, without the stack instruction. What it still reads there is in [the list of readers](research/2026-12-25-stack-code-readers.md) |
 | `feat/debugger-traps` | Breakpoints that cost nothing where there is none |
 | `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |
 

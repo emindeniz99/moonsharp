@@ -149,6 +149,13 @@ compiler itself.
   `{ [k] = v }` with a text key, whose cache is the stack site's because the instruction has no operand for a
   number; `global` and `<close>` of Lua 5.5 (`ExecDeclaration55`, `ExecClose`, the mark of `ToClose`); the address
   after the preparation of a generic `for`.
+- Time of A, not shown [U]. `ab` of `src/DevTools/Benchmarks`, 11 rounds, .NET 10.0.13 on the x64 virtual machine
+  of the table below, 79b0ebc5 against the batch at 1207449f, under the benchmark lock. The same build against itself
+  gave medians from 0.95 to 1.13 for the programs that run scripts, and quartiles 10 to 30 percent apart: other work
+  ran on the machine. A against the batch gave 0.92 to 1.11 with the same spread, so this run can show no difference
+  of 1 percent in either direction. What A changed in a path that runs in every instruction is one read: "written
+  as a name" from the register instruction in place of the stack instruction. The run has to be repeated on a
+  quiet machine before the branch goes into a batch.
 
 ## What C costs at a load
 

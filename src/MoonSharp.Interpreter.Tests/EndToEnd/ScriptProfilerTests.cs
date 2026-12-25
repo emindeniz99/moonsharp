@@ -222,7 +222,9 @@ function after() local x = 0 for i = 1, 500 do x = x + i % 7 end call(print_noth
 function print_nothing() end
 bad() for i = 1, 1000 do after() end");
 
-				Assert.Greater(Find(profiler, "after").SelfMilliseconds, Find(profiler, "call").SelfMilliseconds, profiler.ToString());
+				// On a fast machine no look falls into call: then it is not in the list.
+				double inCall = profiler.GetFunctions().Where(f => f.FunctionName == "call").Sum(f => f.SelfMilliseconds);
+				Assert.Greater(Find(profiler, "after").SelfMilliseconds, inCall, profiler.ToString());
 
 				double sum = profiler.GetFunctions().Sum(f => f.SelfMilliseconds);
 				Assert.Less(Math.Abs(profiler.TotalMilliseconds - sum), profiler.TotalMilliseconds / 10 + 0.1, "all time has a function");

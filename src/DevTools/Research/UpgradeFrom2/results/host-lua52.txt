@@ -183,8 +183,7 @@ HideMembers: ERROR chunk_13:(1,0-22): cannot access field X of userdata<Unregist
 hard sandbox: nil	nil	nil	nil	nil	table	table	table	nil	nil	nil	nil
 lua locations: ERROR chunk_1:2: attempt to index local 't' (a nil value)
 tail calls: deep, stats True
-!! ArgumentOutOfRangeException: Index and length must refer to a location within the string.
-Parameter name: length
+recursion: ERROR chunk_3:1: stack overflow
 other thread: ran
 platform: StandardPlatformAccessor std aot False
 limited: ERROR chunk_1:(1,0-51): attempt to call field 'getenv' (a nil value): MoonSharp has no files and no system functions (os) on this platform

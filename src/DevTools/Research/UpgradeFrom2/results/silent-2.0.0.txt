@@ -31,6 +31,16 @@ sort numbers | 3, 2, 1
 format numbers | '  3.1|42|7|00042|ff|FF|10'
 format %g %e | '0.1 1e+20 100000 1.234568e+004'
 format %d of a fraction | '3', '-3'
+fractions for whole numbers in the library | 'xx'
+fraction for math.random | 1
+fraction as a position | 'hel'
+fraction for select | 'a', 'b'
+fraction in table.concat | '1,2'
+fraction as a character | 'H'
+names that are gone, unpack | 1
+names that are gone, loadstring | nil
+names that are gone, math.pow | 8
+names that are gone, bit32 | 1
 format %x of a negative number | 'ffffffffffffffff'
 format %s | ERROR chunk_1:(1,0-65): bad argument #3 to 'format' (string expected, got boolean)
 format %s of a float | '5', '0.1'
@@ -177,6 +187,13 @@ rounding | 3, '1', '2', '3', '1.01', '0.3'
 C# fraction to an int field | 99, 2, 4
 C# fraction to an int argument | '3 5 d'
 C# number too large for a byte | 44
+C# number for a char | '6'
+C# text for a char | 'a'
+C# number for a char, ToObject | 6
+C# type that is not registered | ERROR 
+C# result of a type that is not registered | ERROR chunk_1:(1,0-21): cannot convert clr type System.Random
+C# exception of an error object | bad argument #1 to 'error' (string expected, got table) / chunk_1:(1,5-19): bad argument #1 to 'error' (string expected, got table)
+C# exception of an error object with __tostring | bad argument #1 to 'error' (string expected, got table)
 C# negative number to a uint | 4294967295
 C# overload for a fraction | 'int 1', 'int 2', 'int 5'
 C# overload for a number or a text | 'int 5', 'string 5', 'string x'

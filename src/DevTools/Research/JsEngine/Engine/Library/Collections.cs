@@ -55,6 +55,22 @@ namespace JsEngine
 				return 1;
 			}
 
+			public override int StepPair(Runtime r, int key, int value)
+			{
+				if (Kind != IterationKind.Entries)
+					return NoPair;
+
+				if (Place == null || !Place.Next())
+				{
+					Place = null;
+					return 0;
+				}
+
+				r.Stack[key].Set(ref Of.Keys[Place.At]);
+				r.Stack[value].Set(ref (Of.IsMap ? ref Of.Values[Place.At] : ref Of.Keys[Place.At]));
+				return 1;
+			}
+
 			public override void Visit(MemoryMeter meter)
 			{
 				meter.Count(100);
@@ -92,8 +108,12 @@ namespace JsEngine
 				Method(proto, "add", 1, (r, at, n, to) =>
 				{
 					Table t;
-					Value key = r.Argument(at, n, 0), none = default(Value);
-					return (t = r.ThisTable(at, true, "add")) != null && t.Set(r, ref key, ref none) && r.Return(to, r.Stack[at]);
+
+					if ((t = r.ThisTable(at, true, "add")) == null || !t.Set(r, ref r.ArgumentAt(at, n, 0), ref r.m_Missing))
+						return false;
+
+					r.Stack[to].Set(ref r.Stack[at]);
+					return true;
 				});
 			else
 			{
@@ -104,8 +124,7 @@ namespace JsEngine
 					if ((t = r.ThisTable(at, false, "get")) == null)
 						return false;
 
-					Value none = Value.Undefined;
-					int k = t.Find(r, ref (n > 0 ? ref r.Stack[at + 1] : ref none));
+					int k = t.Find(r, ref r.ArgumentAt(at, n, 0));
 
 					if (k < 0)
 						r.Stack[to].SetEmpty(Tag.Undefined);
@@ -114,6 +133,8 @@ namespace JsEngine
 
 					return true;
 				});
+				Method(proto, "getOrInsert", 2, (r, at, n, to) => r.GetOrInsert(at, n, to, false));
+				Method(proto, "getOrInsertComputed", 2, (r, at, n, to) => r.GetOrInsert(at, n, to, true));
 				Method(proto, "set", 2, (r, at, n, to) =>
 				{
 					Table t;
@@ -142,14 +163,12 @@ namespace JsEngine
 			Method(proto, "has", 1, (r, at, n, to) =>
 			{
 				Table t;
-				Value key = r.Argument(at, n, 0);
-				return (t = r.ThisTable(at, isSet, "has")) != null && r.Return(to, t.Find(r, ref key) >= 0);
+				return (t = r.ThisTable(at, isSet, "has")) != null && r.Return(to, t.Find(r, ref r.ArgumentAt(at, n, 0)) >= 0);
 			});
 			Method(proto, "delete", 1, (r, at, n, to) =>
 			{
 				Table t;
-				Value key = r.Argument(at, n, 0);
-				return (t = r.ThisTable(at, isSet, "delete")) != null && r.Return(to, t.Remove(r, ref key));
+				return (t = r.ThisTable(at, isSet, "delete")) != null && r.Return(to, t.Remove(r, ref r.ArgumentAt(at, n, 0)));
 			});
 			Method(proto, "clear", 0, (r, at, n, to) =>
 			{
@@ -195,9 +214,10 @@ namespace JsEngine
 
 		Table ThisTable(int at, bool isSet, string method)
 		{
-			Table t = Stack[at].IsObject ? ((JsObject)Stack[at].Object).Data as Table : null;
+			ref Value self = ref Stack[at];
+			Table t = self.IsObject ? ((PlainObject)self.Object).Data as Table : null;
 
-			if (t != null && t.IsMap == !isSet)
+			if (t != null && t.IsMap != isSet)
 				return t;
 
 			string name = isSet ? "Set" : "Map";
@@ -301,26 +321,44 @@ namespace JsEngine
 			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(name));
 
 			if (!isSet)
+			{
+				Method(proto, "getOrInsert", 2, (r, at, n, to) => r.GetOrInsertWeak(at, n, to, false));
+				Method(proto, "getOrInsertComputed", 2, (r, at, n, to) => r.GetOrInsertWeak(at, n, to, true));
+			}
+
+			if (!isSet)
 				Method(proto, "get", 1, (r, at, n, to) =>
 				{
-					JsObject key;
-					int slot;
-					return r.FindWeak(at, n, name, "get", out key, out slot) && r.Return(to, slot < 0 ? Value.Undefined : key.Slot(slot));
+					Weak weak = r.ThisWeak(at, isSet, name, "get");
+
+					if (weak == null)
+						return false;
+
+					JsObject key = r.WeakKey(at, n);
+					int slot = PlaceIn(weak, key);
+
+					if (slot < 0)
+						r.Stack[to].SetEmpty(Tag.Undefined);
+					else
+						r.Stack[to].Set(ref key.Slot(slot));
+
+					return true;
 				});
 
 			Method(proto, "has", 1, (r, at, n, to) =>
 			{
-				JsObject key;
-				int slot;
-				return r.FindWeak(at, n, name, "has", out key, out slot) && r.Return(to, slot >= 0);
+				Weak weak = r.ThisWeak(at, isSet, name, "has");
+				return weak != null && r.Return(to, PlaceIn(weak, r.WeakKey(at, n)) >= 0);
 			});
 			Method(proto, "delete", 1, (r, at, n, to) =>
 			{
-				JsObject key;
-				int slot;
+				Weak weak = r.ThisWeak(at, isSet, name, "delete");
 
-				if (!r.FindWeak(at, n, name, "delete", out key, out slot))
+				if (weak == null)
 					return false;
+
+				JsObject key = r.WeakKey(at, n);
+				int slot = PlaceIn(weak, key);
 
 				// The place stays: a name less would mean another shape.
 				if (slot >= 0)
@@ -330,50 +368,126 @@ namespace JsEngine
 			});
 			Method(proto, adds.Text, isSet ? 1 : 2, (r, at, n, to) =>
 			{
-				JsObject key;
-				int slot;
+				Weak weak = r.ThisWeak(at, isSet, name, adds.Text);
 
-				if (!r.FindWeak(at, n, name, adds.Text, out key, out slot))
+				if (weak == null)
 					return false;
+
+				JsObject key = r.WeakKey(at, n);
 
 				if (key == null)
 					return r.FailType(isSet ? "Invalid value used in weak set" : "Invalid value used as weak map key");
 
-				Name entry = ((Weak)((JsObject)r.Stack[at].Object).Data).Entry;
-				Value value = isSet ? Value.Of(true) : r.Argument(at, n, 1);
-				slot = key.Shape.Find(entry);
+				int slot = key.Shape.Find(weak.Entry);
 
-				if (slot >= 0)
-					key.Slot(slot).Set(ref value);
+				if (slot < 0)
+					r.AddProperty(key, weak.Entry, Flags.Writable, isSet ? Value.Of(true) : r.Argument(at, n, 1));
+				else if (isSet)
+					key.Slot(slot).SetBoolean(true);
 				else
-					r.AddProperty(key, entry, Flags.Writable, value);
+					key.Slot(slot).Set(ref r.ArgumentAt(at, n, 1));
 
-				return r.Return(to, r.Stack[at]);
+				r.Stack[to].Set(ref r.Stack[at]);
+				return true;
 			});
 		}
 
-		// The object that is the first argument, or null, and where it has the entry of this weak collection, or -1.
-		bool FindWeak(int at, int count, string name, string method, out JsObject key, out int slot)
+		// The value of a key of a Map, which gets the second argument, or what that function gives for the key, if it has none.
+		bool GetOrInsert(int at, int n, int to, bool isComputed)
 		{
-			var weak = Stack[at].IsObject ? ((JsObject)Stack[at].Object).Data as Weak : null;
-			key = null;
-			slot = -1;
+			Table t;
+			Value key = Argument(at, n, 0), value = Argument(at, n, 1);
 
-			if (weak == null || weak.IsSet != (name == "WeakSet"))
-				return FailType("Method " + name + ".prototype." + method + " called on incompatible receiver " + ReceiverText(Stack[at]));
+			if ((t = ThisTable(at, false, isComputed ? "getOrInsertComputed" : "getOrInsert")) == null || isComputed && !value.IsFunction && !FailType(TextOf(value) + " is not a function"))
+				return false;
 
-			Value v = Argument(at, count, 0);
-			key = CanBeWeak(ref v) ? v.Is(Tag.Symbol) ? EntriesOf((Name)v.Object) : ObjectOf(ref v) : null;
+			if (key.IsNumber && key.Number == 0)
+				key = Value.Of(0.0);
 
-			if (key != null)
+			int k = t.Find(this, ref key);
+
+			if (k >= 0)
+				return Return(to, t.Values[k]);
+
+			if (isComputed)
 			{
-				slot = key.Shape.Find(weak.Entry);
+				int c;
 
-				if (slot >= 0 && key.Slot(slot).IsHole)
-					slot = -1;
+				if (!Reserve(1, out c) || !CallWith((JsFunction)value.Object, Value.Undefined, 1, key, c))
+					return false;
+
+				value = Stack[c];
 			}
 
-			return true;
+			return t.Set(this, ref key, ref value) && Return(to, value);
+		}
+
+		bool GetOrInsertWeak(int at, int n, int to, bool isComputed)
+		{
+			int c;
+			Weak weak = ThisWeak(at, false, "WeakMap", isComputed ? "getOrInsertComputed" : "getOrInsert");
+
+			if (weak == null)
+				return false;
+
+			JsObject key = WeakKey(at, n);
+
+			if (key == null)
+				return FailType("Invalid value used as weak map key");
+
+			int slot = PlaceIn(weak, key);
+
+			Value value = Argument(at, n, 1);
+
+			if (isComputed && !value.IsFunction)
+				return FailType(TextOf(value) + " is not a function");
+
+			if (slot >= 0)
+				return Return(to, key.Slot(slot));
+
+			if (isComputed)
+			{
+				if (!Reserve(1, out c) || !CallWith((JsFunction)value.Object, Value.Undefined, 1, Stack[at + 1], c))
+					return false;
+
+				value = Stack[c];
+			}
+
+			// The function can have set it.
+			slot = key.Shape.Find(weak.Entry);
+
+			if (slot >= 0)
+				key.Slot(slot).Set(ref value);
+			else
+				AddProperty(key, weak.Entry, Flags.Writable, value);
+
+			return Return(to, value);
+		}
+
+		Weak ThisWeak(int at, bool isSet, string name, string method)
+		{
+			ref Value self = ref Stack[at];
+			Weak weak = self.IsObject ? ((PlainObject)self.Object).Data as Weak : null;
+
+			if (weak != null && weak.IsSet == isSet)
+				return weak;
+
+			FailType("Method " + name + ".prototype." + method + " called on incompatible receiver " + ReceiverText(self));
+			return null;
+		}
+
+		// The object that is the first argument, or null.
+		JsObject WeakKey(int at, int count)
+		{
+			ref Value v = ref ArgumentAt(at, count, 0);
+			return v.IsObject ? (PlainObject)v.Object : CanBeWeak(ref v) ? v.Is(Tag.Symbol) ? EntriesOf((Name)v.Object) : ObjectOf(ref v) : null;
+		}
+
+		// Where a key has the entry of a weak collection, or -1.
+		static int PlaceIn(Weak weak, JsObject key)
+		{
+			int slot = key != null ? key.Shape.Find(weak.Entry) : -1;
+			return slot >= 0 && key.Slot(slot).IsHole ? -1 : slot;
 		}
 
 		JsObject EntriesOf(Name symbol)
@@ -464,7 +578,7 @@ namespace JsEngine
 
 			int hash = HashOf(ref key), steps = 0, k = m_Buckets[(hash ^ (int)((uint)hash >> 16)) & (m_Buckets.Length - 1)];
 
-			for (; k >= 0 && !(m_Hashes[k] == hash && Same(ref Keys[k], ref key)); k = m_Next[k])
+			for (; k >= 0 && !(m_Hashes[k] == hash && (key.Object != null && ReferenceEquals(Keys[k].Object, key.Object) || Same(ref Keys[k], ref key))); k = m_Next[k])
 				steps++;
 
 			// A long text has to be read, and a script can choose keys whose hashes collide.

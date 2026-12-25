@@ -107,6 +107,21 @@ namespace JsEngine
 			return Save(g, code, bp, i.A);
 		}
 
+		// Array.Copy is five calls and marks all of it for the collector; most registers of a generator have the object that they had at the last yield.
+		static void CopyRegisters(Value[] from, int at, Value[] to, int place, int count)
+		{
+			if (count > 24)
+			{
+				Array.Copy(from, at, to, place, count);
+				return;
+			}
+
+			Span<Value> source = from.AsSpan(at, count), target = to.AsSpan(place, count);
+
+			for (int k = 0; k < target.Length; k++)
+				target[k].Set(ref source[k]);
+		}
+
 		bool Save(Generator g, FunctionCode code, int bp, int target)
 		{
 			if (g.Registers == null)
@@ -117,7 +132,7 @@ namespace JsEngine
 				g.Registers = new Value[code.FrameSize];
 			}
 
-			Array.Copy(Stack, bp, g.Registers, 0, code.FrameSize);
+			CopyRegisters(Stack, bp, g.Registers, 0, code.FrameSize);
 			g.Pc = m_Frames[m_FrameCount - 1].Pc;
 			g.Target = target;
 
@@ -148,7 +163,7 @@ namespace JsEngine
 				return false;
 			}
 
-			if (m_NativeDepth >= MaxNativeDepth)
+			if (IsTooDeep)
 				return Fail("RangeError", "Maximum call stack size exceeded");
 
 			int at = Top(), top = m_NativeTop;
@@ -156,7 +171,7 @@ namespace JsEngine
 			if (!Enter(g.Function, at, 0, 0, true, false))
 				return false;
 
-			Array.Copy(g.Registers, 0, Stack, at, g.Registers.Length);
+			CopyRegisters(g.Registers, 0, Stack, at, g.Registers.Length);
 			m_Frames[m_FrameCount - 1].Pc = g.Pc;
 
 			if (g.State != GeneratorState.Start && mode != ResumeMode.Throw)

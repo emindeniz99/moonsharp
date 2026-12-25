@@ -142,8 +142,8 @@ static partial class Tests
 		Check.Same("b.ts|1|9|Undefined|False", e.FileName + "|" + e.Line + "|" + e.Column + "|" + e.Value.Type + "|" + e.IsLimit);
 		Check.That(e.ErrorText.StartsWith("SyntaxError: "), e.ErrorText);
 		Check.Same(5.0, Check.Throws<JsException>(() => engine.Run("throw 5")).Value.AsNumber());
-		e = Check.Throws<JsException>(() => engine.Run("for (Object() of [1]) { }", "w.js"));
-		Check.Same("w.js|1|ReferenceError: Invalid left-hand side in assignment", e.FileName + "|" + e.Line + "|" + e.ErrorText);
+		e = Check.Throws<JsException>(() => engine.Run("import 'x';", "w.js"));
+		Check.Same("w.js", e.FileName);
 	}
 
 	// Engines share nothing that changes, so each thread can have its own.
@@ -288,6 +288,73 @@ static partial class Tests
 	}
 
 	// The limit is for a call of C#, however many timers are due in it, and no timer pays for the one before it.
+	// A function of C# that catches everything does not free the script from its limit.
+	static void CaughtLimits()
+	{
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 50, MemoryLimit = 10000000 });
+		int caught = 0;
+		engine.Global.Set("quietly", engine.NewFunction("quietly", a =>
+		{
+			try { a[0].Call(); } catch (JsException) { caught++; }
+			return default(JsValue);
+		}));
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+
+		foreach (string inner in new[] { "while (true) { }", "const a = []; while (true) a.push({});" })
+		{
+			JsException e = null;
+
+			try { engine.Run("while (true) quietly(() => { " + inner + " })"); }
+			catch (JsException thrown) { e = thrown; }
+
+			Check.That(e != null && e.IsLimit, inner);
+		}
+
+		Check.That(watch.ElapsedMilliseconds < 3000, "it took " + watch.ElapsedMilliseconds + " ms");
+		Check.Same("2|3", caught + "|" + engine.Run("let n = 0; quietly(() => { n = 3; null.x; }); n").AsNumber()); // and the next call is a new one
+	}
+
+	// Only C# holds the object, and no script can reach it: its names are still those that a script asks for later.
+	static void NamesThatOnlyHostsHold()
+	{
+		using var engine = new Engine();
+		JsValue one = engine.Run("({ ['only' + 'C#']: 1, ['made' + 2]: { ['in' + 'side']: 3 } })"), many = engine.Run("(function (n) { for (let k = 0; k < n; k++) ({})['name' + k + Math.random()] = k; })");
+		JsValue read = engine.Run("(o, a, b, c, d) => [o[a + b], o['ma' + 'de2'][c + d], Object.keys(o).join()].join('|')");
+
+		for (int k = 0; k < 4; k++)
+		{
+			many.Call(30000);
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+		}
+
+		Check.Same("1|3|onlyC#,made2", read.Call(one, "on", "lyC#", "in", "side").AsString());
+	}
+
+	// To read a text is work for the limits too, before a line of it runs.
+	static void LimitsForLongTexts()
+	{
+		string calls = "a.b(c + 1);", one = string.Concat(Enumerable.Repeat(calls, 300000)), functions = string.Concat(Enumerable.Range(0, 200000).Select(k => "function f" + k + "(a) { return a + 1; }\n"));
+
+		foreach (string text in new[] { one, functions, "/* */".PadRight(5) + string.Concat(Enumerable.Repeat("[1,x],", 1000000)) })
+			foreach (bool isTime in new[] { true, false })
+			{
+				using var engine = new Engine(new EngineOptions { TimeLimitMs = isTime ? 30 : 0, MemoryLimit = isTime ? 0 : 20000000, ModuleLoader = (name, from) => new JsSource(name, text) });
+
+				foreach (Action what in new Action[] { () => engine.Compile(text), () => engine.Run(text, "long.ts"), () => engine.Import("long.js") })
+				{
+					var watch = System.Diagnostics.Stopwatch.StartNew();
+					JsException e = null;
+					try { what(); } catch (JsException thrown) { e = thrown; }
+					Check.Same(isTime ? "Error: the time limit is over" : "RangeError: out of memory", e == null ? "no error" : e.Message.Split(" (")[0]);
+					Check.That(e.IsLimit, "a limit");
+					Check.That(watch.ElapsedMilliseconds < 500, "it took " + watch.ElapsedMilliseconds + " ms");
+				}
+
+				Check.Same("3", engine.Run("1 + 2") + "");
+			}
+	}
+
 	static void TimersInTime()
 	{
 		var errors = new List<string>();

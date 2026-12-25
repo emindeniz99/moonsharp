@@ -27,6 +27,19 @@ stops "$T" 200 $all 'const o = { get x() { return 1; } }; while (true) o.x;'
 stops "$T" 200 $all 'while (true) { using a = null; }'
 stops "$T" 200 $all 'let a = 1; while (true) eval("a")'
 stops "$T" 200 $all 'with ({ a: 1 }) while (true) a;'
+stops "$T" 200 $all 'const e = { next: () => ({ value: 1 }), __proto__: Iterator.prototype }, i = () => ({ __proto__: e, [Symbol.iterator]() { return this; } }); i().includes(2);'
+stops "$T" 200 $all 'const e = { next: () => ({ value: 1 }), __proto__: Iterator.prototype }, i = () => ({ __proto__: e, [Symbol.iterator]() { return this; } }); Math.sumPrecise(i());'
+stops "$T" 200 $all 'const e = { next: () => ({ value: 1 }), __proto__: Iterator.prototype }, i = () => ({ __proto__: e, [Symbol.iterator]() { return this; } }); for (const x of Iterator.zip([i(), i()])) { }'
+stops "$T" 200 $all 'const e = { next: () => ({ value: 1 }), __proto__: Iterator.prototype }, i = () => ({ __proto__: e, [Symbol.iterator]() { return this; } }); for (const x of i().windows(3)) { }'
+stops "$T" 200 $all 'const e = { next: () => ({ value: 1 }), __proto__: Iterator.prototype }, i = () => ({ __proto__: e, [Symbol.iterator]() { return this; } }); for (const x of Iterator.concat(i())) { }'
+stops "$T" 200 $all 'const none = () => ({ [Symbol.iterator]: () => ({ next: () => ({ done: true }), __proto__: Iterator.prototype }) }); while (true) Iterator.concat(none(), none()).next();'
+stops "$M" 20000 $all 'const e = { next: () => ({ value: 1 }), __proto__: Iterator.prototype }, i = () => ({ __proto__: e, [Symbol.iterator]() { return this; } }); i().chunks(4294967295).next();'
+stops "$M" 20000 $all 'const e = { next: () => ({ value: 1 }), __proto__: Iterator.prototype }, i = () => ({ __proto__: e, [Symbol.iterator]() { return this; } }); i().join("0123456789".repeat(100));'
+stops "$M" 20000 $all 'const e = { next: () => ({ value: 1 }), __proto__: Iterator.prototype }, i = () => ({ __proto__: e, [Symbol.iterator]() { return this; } }); Iterator.zip({ [Symbol.iterator]: () => ({ next: () => ({ value: [] }) }) });'
+stops "$T" 200 $all 'const s = "Zg==".repeat(0) + "Zm9v".repeat(1000000); while (true) Uint8Array.fromBase64(s);'
+stops "$T" 200 $all 'const a = new Uint8Array(4000000); while (true) a.toHex();'
+stops "$M" 20000 $all 'const s = "[" + "1,".repeat(3000000) + "1]"; JSON.parse(s, (k, v) => v);'
+stops "$T" 200 $all 'const s = "[" + "1,".repeat(1000) + "1]"; while (true) JSON.parse(s, (k, v) => v);'
 # The console and the stack: what they print has an end, and a getter or a circle does not matter.
 stops "$T" 200 $all 'const a = []; for (let i = 0; i < 100; i++) a.push([1, 2, 3, { a: a }]); while (true) console.log(a);'
 stops "$T" 200 $all 'const o = {}; for (let i = 0; i < 20000; i++) o["k" + i] = i; while (true) console.log("%o", o, o);'
@@ -246,6 +259,10 @@ stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n += JSON.parse(JSON.stringify([{ a: 1 }]))[0].a; } n;'
+# Names that nobody has any more are not memory either, and those that an object has stay.
+stops "200000" 9000 10000000 'let n = 0; for (let t = 0; t < 200000; t++) { const o = {}; o["name" + t] = 1; n += o["name" + t]; } n;'
+stops "20000" 9000 9000000 'const all = {}; for (let t = 0; t < 20000; t++) all["k" + t] = t; for (let t = 0; t < 100000; t++) ({})["x" + t] = 1; let n = 0; for (let t = 0; t < 20000; t++) n += all["k" + t] === t; n;'
+stops "$M" 9000 10000000 'const all = {}; for (let t = 0; ; t++) all["k" + t] = t;'
 # The collector tells a registry what is gone.
 printf '%s' 'let n = 0; const r = new FinalizationRegistry(x => n += x); function f() { for (let i = 0; i < 1000; i++) r.register({ i }, 1); } f();
 let p = Promise.resolve(); for (let i = 0; i < 300; i++) p = p.then(() => { let a = []; for (let k = 0; k < 20000; k++) a.push({ k }); }); () => n > 900 && n <= 1000;' > "$file"
@@ -311,4 +328,10 @@ stops "$T" 200 $all 'const a = new BigInt64Array(1000); while (true) a.sort((x, 
 stops "$T" 200 $all 'const a = Array.from({ length: 100000 }, (_, k) => BigInt(k)); while (true) new BigInt64Array(a);'
 stops "$T" 200 $all 'const d = new DataView(new ArrayBuffer(8)); while (true) d.setBigInt64(0, d.getBigUint64(0) + 5n);'
 stops "$M" 9000 10000000 'const a = new BigInt64Array(100000).fill(-1n); const l = []; while (true) l.push(a.slice());'
-rm -f "$file"; exit $bad
+# TypeScript computes what it knows while it compiles, and a block of a namespace knows the names of the other ones.
+script="$file"; file="$file.ts"
+stops "$M" 9000 10000000 "$(python3 -c 'print("const a0 = \"xxxxxxxxxx\";" + "".join("const a%d = a%d + a%d;" % (k, k - 1, k - 1) for k in range(1, 40)))')"
+stops "$M" 9000 10000000 "$(python3 -c 'print("enum E { a0 = \"xxxxxxxxxx\"" + "".join(", a%d = \x60\x24{a%d}\x24{a%d}\x60" % (k, k - 1, k - 1) for k in range(1, 40)) + "}")')"
+stops "too many" 9000 $all "$(python3 -c 'print("".join("namespace N { export let a%d = 1 } " % k for k in range(3000)))')"
+stops "4950" 9000 $all "$(python3 -c 'print("".join("namespace N { export let a%d = %d } " % (k, k) for k in range(100)) + "let n = 0; for (const k in N) n += N[k]; n")')"
+rm -f "$file" "$script"; exit $bad

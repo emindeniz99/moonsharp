@@ -327,19 +327,17 @@ namespace JsEngine
 			text.Append(name.Length > 0 ? name + " (" + place + ")" : place);
 		}
 
-		// The name of the function that made an object, by its prototype, or what it calls itself: JSON.
+		// The name of the function that made an object, by its prototype, or what it calls itself: JSON. The nearest of both, since a class can extend one with a tag.
 		string TypeName(JsObject o)
 		{
-			string tag = PlainText(o, SymbolToStringTag, "");
-
-			if (tag.Length > 0)
-				return tag;
-
-			for (JsObject p = o.Kind == ObjectKind.Function ? null : o.Shape.Proto; p != null; p = Above(p))
+			for (JsObject p = o; p != null; p = Above(p))
 			{
-				int slot = p.Shape.Find(NameConstructor);
+				int slot = p.Shape.Find(SymbolToStringTag);
 
-				if (slot >= 0)
+				if (slot >= 0 && p.Slot(slot).IsText)
+					return Rope.TextOf(p.Slot(slot).Object);
+
+				if (p != o && o.Kind != ObjectKind.Function && (slot = p.Shape.Find(NameConstructor)) >= 0)
 					return p.Slot(slot).IsFunction ? ((JsFunction)p.Slot(slot).Object).Name ?? "Object" : "Object";
 			}
 
@@ -636,7 +634,7 @@ namespace JsEngine
 			}
 		}
 
-		static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
+		internal static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
 
 		// An object by its class: #<Object>, or [object Date] if it has a toString of its own.
 		string ClassOf(JsObject o)
@@ -746,7 +744,7 @@ namespace JsEngine
 		// A text that a script asked for and that is wrong. False.
 		bool FailRefused(JsError e)
 		{
-			Fail("SyntaxError", e.Message.Substring("SyntaxError: ".Length));
+			Fail("SyntaxError", (e.Text ?? e.Message).Substring("SyntaxError: ".Length)); // the place is in its stack
 			var trace = (Error.Object as JsObject)?.Data as Trace;
 
 			if (trace != null)
@@ -767,13 +765,13 @@ namespace JsEngine
 			if (trace != null && trace.Refused != null)
 			{
 				m_ThrownIn = null;
-				m_Stopped = false;
+				m_Stopped &= m_NativeDepth > 0;
 				return trace.Refused;
 			}
 
 			JsFunction f = m_ThrownIn;
 			int pc = m_ThrownPc;
-			bool isLimit = m_Stopped && trace != null;
+			bool isLimit = m_Stopped && trace != null, isStopped = m_Stopped && m_NativeDepth > 0; // a script waits below: it ends too
 			m_Stopped = false;
 
 			// The error of a limit has no time and no memory left for a method.
@@ -781,6 +779,8 @@ namespace JsEngine
 
 			if (text == null)
 				text = "an error without a text";
+
+			m_Stopped = isStopped;
 
 			if (trace != null)
 			{

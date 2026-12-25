@@ -301,7 +301,7 @@ namespace JsEngine
 		{
 			const string file = "<anonymous>";
 			ParseError error;
-			Program program = Parser.Parse(source, new ParserOptions { Outer = site.Scope, Place = site.Place, Names = site.Place.Names, PrivateNames = site.Private != null ? site.Private.Keys : null }, out error);
+			Program program = Parser.Parse(source, new ParserOptions { GoesOn = runtime.CompilesOn, Outer = site.Scope, Place = site.Place, Names = site.Place.Names, PrivateNames = site.Private != null ? site.Private.Keys : null }, out error);
 
 			if (program == null)
 				throw Refused(error, file);
@@ -429,7 +429,7 @@ namespace JsEngine
 			Dictionary<Variable, ScriptVariable> bindings;
 			FunctionCode code;
 
-			if (!Room(20L * source.Length))
+			if (!MayCompile(source))
 				return false;
 
 			try
@@ -438,7 +438,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return Fail("SyntaxError", e.Text != null && e.Text.StartsWith("SyntaxError: ") ? e.Text.Substring(13) : e.Message);
+				return !m_Stopped && Fail("SyntaxError", e.Text != null && e.Text.StartsWith("SyntaxError: ") ? e.Text.Substring(13) : e.Message);
 			}
 			catch (NotSupportedException e)
 			{

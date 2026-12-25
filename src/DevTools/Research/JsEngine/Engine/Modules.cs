@@ -276,7 +276,7 @@ namespace JsEngine
 			if (m_Modules.TryGetValue(key, out m))
 				return true;
 
-			if (!Room(TreeBytes(source.Text)))
+			if (!MayCompile(source.Text))
 				return false;
 
 			m = new Module { Name = source.Name };

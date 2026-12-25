@@ -147,6 +147,19 @@ namespace JsEngine
 		void Rebuild(JsObject o, JsObject proto, int slot, bool remove, Flags flags)
 		{
 			Shape old = o.Shape;
+
+			// An object that is used as a map: delete units[id].
+			if (remove && old.IsOwn && old.Count > Shape.MostShared / 2)
+			{
+				int last = old.Count - 1;
+				Charge(Shape.Bytes);
+				m_Countdown -= last >> 5;
+				o.Shape = old.Without(slot);
+				o.CloseSlot(slot, last);
+				Changed(o);
+				return;
+			}
+
 			Charge(Shape.Bytes + 40 * old.Count);
 			m_Countdown -= old.Count;
 			Shape shape = proto == old.Proto ? old.Root : NewRoot(proto);
@@ -184,7 +197,7 @@ namespace JsEngine
 		}
 
 		// The shape without names of objects with this prototype.
-		Shape NewRoot(JsObject proto)
+		internal Shape NewRoot(JsObject proto)
 		{
 			if (proto != null && !proto.IsProto)
 			{

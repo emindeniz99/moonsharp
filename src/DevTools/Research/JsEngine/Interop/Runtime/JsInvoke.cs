@@ -3,12 +3,12 @@ using System;
 namespace JsEngine.Generated
 {
 	// A function of a script, held by C#.
-	public sealed class JsFunctionHandle
+	public sealed class JsFunctionHandle : IHeldByHost
 	{
 		public JsRegistry Registry { get; }
-		internal readonly Runtime Runtime;
-		internal JsFunction Function; // null: a listener whose engine is gone
-		internal readonly PlainObject This;
+		internal Runtime Runtime { get; private set; } // these are null when the engine is gone
+		internal JsFunction Function { get; private set; }
+		internal PlainObject This { get; private set; }
 		Func<JsFunctionHandle, Delegate> m_Make;
 		Delegate m_Delegate;
 		readonly bool m_IsListener;
@@ -21,10 +21,18 @@ namespace JsEngine.Generated
 			Runtime = registry.Runtime;
 			This = self;
 			m_IsListener = isListener;
+			registry.Note(this);
+		}
+
+		void IHeldByHost.LetGo()
+		{
+			Runtime = null;
+			Function = null;
+			This = null;
 		}
 
 		// The engine was disposed: a function that C# still has, in an event for example, does nothing any more and gives default. Else a script that is loaded again would answer twice.
-		public bool IsGone { get { return Registry.Engine.IsDisposed; } }
+		public bool IsGone { get { return Runtime == null; } }
 
 		internal bool IsListener { get { return m_IsListener; } }
 
@@ -36,12 +44,7 @@ namespace JsEngine.Generated
 			while (h.m_IsListener != isListener || !ReferenceEquals(h.m_Make, make) && h.m_Make != null)
 			{
 				if (h.m_Next == null)
-				{
 					h.m_Next = new JsFunctionHandle(Registry, Function, This, isListener);
-
-					if (isListener)
-						Registry.Listen(h.m_Next);
-				}
 
 				h = h.m_Next;
 			}
@@ -69,6 +72,10 @@ namespace JsEngine.Generated
 		{
 			m_Handle = f;
 			m_Count = count;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+			f.Registry.Engine.HoldForCall();
+			m_IsHeld = true;
+#endif
 			Runtime r = f.Registry.Engine.Used;
 			m_Entry = r.Open();
 
@@ -156,7 +163,26 @@ namespace JsEngine.Generated
 			return e;
 		}
 
-		public void End() { m_Handle.Runtime.Close(ref m_Entry); }
+		public void End()
+		{
+			m_Handle.Runtime.Close(ref m_Entry);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+			LetGo();
+#endif
+		}
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+		bool m_IsHeld;
+
+		// Also what generated code does after an exception, wherever it was.
+		public void LetGo()
+		{
+			if (m_IsHeld)
+				m_Handle.Registry.Engine.LetGoOfCall();
+
+			m_IsHeld = false;
+		}
+#endif
 
 		// null or undefined: then it is the end of the call too.
 		public bool EndsWithNothing()

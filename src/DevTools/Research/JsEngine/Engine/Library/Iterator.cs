@@ -7,6 +7,8 @@ namespace JsEngine
 	abstract class LibraryIterator : IHeld
 	{
 		public abstract int Step(Runtime r, int to); // 1: a value in r.Stack[to], 0: the end, -1: an error
+		// The same for one that gives pairs, without the pair: its two items in r.Stack[key] and r.Stack[value]. NoPair: it gives something else.
+		public virtual int StepPair(Runtime r, int key, int value) { return Runtime.NoPair; }
 		public abstract void Visit(MemoryMeter meter);
 	}
 
@@ -20,7 +22,22 @@ namespace JsEngine
 			public IterationKind Kind;
 			double m_At;
 
-			public override int Step(Runtime r, int to)
+			public override int Step(Runtime r, int to) { return Step(r, to, Kind == IterationKind.Entries); }
+
+			public override int StepPair(Runtime r, int key, int value)
+			{
+				if (Kind != IterationKind.Entries)
+					return NoPair;
+
+				int step = Step(r, value, false);
+
+				if (step > 0)
+					r.Stack[key].SetNumber(m_At - 1);
+
+				return step;
+			}
+
+			int Step(Runtime r, int to, bool asPair)
 			{
 				if (Of.IsUndefined)
 					return 0;
@@ -56,7 +73,7 @@ namespace JsEngine
 				if (!r.ReadElement(ref Of, ref key, to))
 					return -1;
 
-				if (Kind == IterationKind.Entries)
+				if (asPair)
 				{
 					r.Charge(JsArray.Bytes + 32);
 					var pair = new Value[2];
@@ -203,7 +220,7 @@ namespace JsEngine
 		// an error the first one is undefined.
 
 		// Registers for the engine itself, which has no Reserve: nested calls stay above them until m_NativeTop is `before` again.
-		bool Hold(int count, out int at, out int before)
+		internal bool Hold(int count, out int at, out int before)
 		{
 			before = m_NativeTop;
 
@@ -290,12 +307,43 @@ namespace JsEngine
 
 		// 1: the next value is in Stack[to], 0: there is none, -1: an error. After the last two nothing has to be closed. At the end Stack[to] is the value that a
 		// generator returned.
-		int StepIterator(int at, int to, bool ofEnd = false)
+		int StepIterator(int at, int to, bool ofEnd = false, bool isDropped = false)
 		{
-			int step = StepOnce(at, to, ofEnd);
+			int step = StepOnce(at, to, ofEnd, isDropped);
 
 			if (step <= 0)
 				ForgetIterator(at);
+
+			return step;
+		}
+
+		public const int NoPair = -2;
+
+		// A round of for (const [key, value] of map): the two go to their registers, and nobody makes the array of them.
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		int StepPair(ref Instr i, PatternCode pattern, int bp)
+		{
+			int at = bp + i.A;
+
+			if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
+				return NoPair;
+
+			var iterator = ((PlainObject)Stack[at].Object).Data as LibraryIterator;
+
+			if (iterator == null)
+				return NoPair;
+
+			// What the pattern has no name for goes where the pair would be.
+			int[] registers = pattern.Registers;
+			int none = bp + i.B, key = registers[0] >= 0 ? bp + registers[0] : none, value = registers.Length > 1 && registers[1] >= 0 ? bp + registers[1] : none;
+			int step = iterator.StepPair(this, key, value);
+
+			if (step == 0 || step == -1)
+				ForgetIterator(at);
+
+			for (int k = 2; step > 0 && k < registers.Length; k++)
+				if (registers[k] >= 0)
+					Stack[bp + registers[k]].SetEmpty(Tag.Undefined);
 
 			return step;
 		}
@@ -307,7 +355,7 @@ namespace JsEngine
 			return ReadElement(ref self, ref key, to);
 		}
 
-		int StepOnce(int at, int to, bool ofEnd)
+		int StepOnce(int at, int to, bool ofEnd, bool isDropped = false)
 		{
 			if (Stack[at + 1].IsNumber)
 			{
@@ -359,11 +407,11 @@ namespace JsEngine
 			if (!CallWith(next, Stack[at], 0, default(Value), to))
 				return -1;
 
-			return ReadResult(to, out done, ofEnd) ? done ? 0 : 1 : -1;
+			return ReadResult(to, out done, ofEnd, isDropped) ? done ? 0 : 1 : -1;
 		}
 
 		// Stack[to], the result object of a next, becomes its value. A loop does not ask for that of the end.
-		bool ReadResult(int to, out bool done, bool ofEnd = true)
+		bool ReadResult(int to, out bool done, bool ofEnd = true, bool isDropped = false)
 		{
 			done = false;
 
@@ -377,7 +425,7 @@ namespace JsEngine
 
 			done = Stack[to].Truthy;
 
-			if (done && !ofEnd)
+			if (done ? !ofEnd : isDropped)
 				return Return(to, Value.Undefined);
 
 			return Get(ref result, NameValue, to);

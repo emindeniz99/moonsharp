@@ -45,7 +45,8 @@ public void OnDestroy()
 ```
 
 `Tick` runs what promises have waiting, then the callbacks of `setTimeout` and `setInterval` whose time has come. Nothing of that happens at another time, so a script never runs where the game does
-not expect it. A game that is paused gives 0 seconds.
+not expect it. A game that is paused gives 0 seconds. Each callback has `TimeLimitMs` for itself, but none
+starts once a `Tick` has run that long: it waits for the next one. So a `Tick` takes at most twice the limit, however many timers a script sets.
 
 A call with up to three arguments makes no garbage, nor do `Get`, `Set`, `Tick` and a call from the script into C#: 0 bytes in 20,000 rounds of all of them (a test). With more arguments, keep the array.
 
@@ -203,7 +204,23 @@ script.Run();
 double runs = script.Run().AsNumber();
 ```
 
-`Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Today only the typed arrays can be left out that way.
+`Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Larger
+parts are [modules](Modules/README.md), assemblies of their own: `Libraries = { JsTemporal.Library }`.
+
+## Which function takes the time?
+
+```csharp
+JsProfile profile = engine.StartProfiling();
+
+for (int frame = 0; frame < 300; frame++)
+	update.Call(0.016);
+
+profile.Stop();
+Debug.Log(profile.ToString(10));                                         // the ten most expensive functions, with their lines
+System.IO.File.WriteAllText(path + ".cpuprofile", profile.ToCpuProfile()); // for VS Code, or Chrome's page Performance
+```
+
+It looks at the scripts about a thousand times a second and costs next to nothing; before `StartProfiling` and after `Stop` it costs nothing at all. [Profiler.md](Profiler.md) says how to read the numbers.
 
 ## Threads
 
@@ -279,12 +296,14 @@ with `UNITY_DATA` also with Unity's own compilers and assemblies, which are neve
 - **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the public types below, and `JsEngine.Editor` with the importer.
 - **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
 - **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
-- **`JsBehaviour`**, the component: one object of the file's default class for each. A class that extends it is the component for the script, by `Attach`. One loop calls them all.
+- **A saved file in the editor** goes through `Reload`. The rule of the package is that the game then behaves as after a new start, but for the variables. What `Reload` leaves as it was, such as a field that only
+  the next `new` gets, would be an edit without an effect, so there all scripts start again and the Console says why. `start()` is such a case only when its own text has changed. A game in the store always
+  starts new scripts from the beginning (`JsGame.Start`).
+- **`JsBehaviour`**, the component: one object of the file's default class for each, `export default class Player extends JsBehaviour`. The object is the component for the script, by `Attach`. There is no second form, such as a constructor that gets the component: two forms would only be a question for whoever begins, and this one is `MonoBehaviour` in JavaScript. One loop calls them all.
 - **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often, and `getComponent`. `JsPhysics` and `JsPhysics2D` add collisions; they are assemblies of their own, so that a game without the line does not keep
   Unity's physics.
 - **`JsScripts` and `JsGame.Start(scripts, done)`**: files with a version, a hash and a signature, in place of those of the build. When they fail in their first frame, those of the build start again.
 - **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
-- **A changed file starts all scripts again** in a new engine, once all files are read without a mistake. Keeping the variables of the old ones would bring back exactly the numbers that somebody has just changed.
 
 ## What it costs
 
@@ -322,22 +341,23 @@ Engine.Dispose(): public void
 Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
-Engine.Reload(string name): public bool
 Engine.NewArray(): public JsValue
 Engine.NewBytes(ArraySegment<byte> bytes): public JsValue
 Engine.NewFunction(string name, JsCallback callback): public JsValue
 Engine.NewObject(): public JsValue
 Engine.NewPromise(): public JsPromise
+Engine.Reload(string name): public bool
 Engine.Run(string code, string fileName = "script.js"): public JsValue
 Engine.StartDebugger(int port = 0): public int
+Engine.StartProfiling(): public JsProfile
 Engine.Tick(double deltaSeconds = 0): public void
 Engine.WaitForDebugger(int milliseconds): public bool
 Engine: sealed class : IDisposable
 EngineOptions..ctor(): public constructor
 EngineOptions.Console: public Action<ConsoleLevel, string> { get; set; }
+EngineOptions.HotReload: public bool { get; set; }
 EngineOptions.Libraries: public IList<JsLibrary> { get; }
 EngineOptions.MemoryLimit: public long { get; set; }
-EngineOptions.HotReload: public bool { get; set; }
 EngineOptions.ModuleLoader: public Func<string, string, JsSource> { get; set; }
 EngineOptions.RandomSeed: public long? { get; set; }
 EngineOptions.TimeLimitMs: public int { get; set; }
@@ -375,6 +395,12 @@ JsLibrary: sealed class
 JsNameAttribute..ctor(string name): public constructor
 JsNameAttribute.Name: public string { get; }
 JsNameAttribute: sealed class : Attribute
+JsProfile.Milliseconds: public double { get; }
+JsProfile.Stop(): public void
+JsProfile.ToCpuProfile(string folder = null): public string
+JsProfile.ToString(): public override string
+JsProfile.ToString(int count): public string
+JsProfile: sealed class
 JsPromise.Reject(string message): public void
 JsPromise.Resolve(JsValue result = default): public void
 JsPromise.Value: public JsValue { get; }

@@ -133,8 +133,8 @@ test more.js
 == limit-jump: a loop that goes back does not look at the time
 file Engine/Runtime.cs
 test limits.sh
-- if (i.Target < pc && --m_Countdown <= 0 && !Interrupt())
-+ if (i.Target < pc && --m_Countdown == int.MinValue && !Interrupt())
+- return m_Countdown <= 0 && !Interrupt(pc) || target != (short)target && target < pc && --m_Countdown <= 0 && !Interrupt(pc) ? -1 : target;
++ m_Countdown = 1; return target;
 
 == limit-caught: a script can catch the end of its time
 file Engine/Runtime.cs
@@ -148,8 +148,8 @@ test limits.sh
 == limit-memory-item: what a big text needs is asked of the limit but not taken from it
 file Engine/Runtime.cs
 test limits.sh
-- return (m_MemoryLeft -= bytes) >= 0 || Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
-+ return m_MemoryLeft - bytes >= 0 || Interrupt() && (m_MemoryLeft - bytes >= 0 || Stop("RangeError", "out of memory"));
+- return (m_MemoryLeft -= bytes) >= 0 || NoRoom(bytes);
++ return m_MemoryLeft - bytes >= 0 || NoRoom(bytes);
 
 == limit-native-depth: calls through the library have no end
 file Engine/Runtime.cs
@@ -827,9 +827,8 @@ test border
 == border-listener: an event keeps the engine after its end
 file Interop/Runtime/JsInvoke.cs
 test border
-- if (isListener)
-- Registry.Listen(h.m_Next);
-+
+- registry.Note(this);
++ 
 
 == border-listener-error: an error in a listener is not reported
 file Interop/Runtime/JsInvoke.cs
@@ -894,15 +893,15 @@ test api
 == api-abandon: an exception of the host in a script leaves its frames
 file Engine/Api/Engine.cs
 test api
-- if (!returned)
 - r.Abandon(ref entry);
-+
+- LetGo();
++ LetGo();
 
 == api-limit: the end of the time can be caught after it went through C#
 file Engine/Api/Outside.cs
 test api
-- m_Stopped = isLimit;
-+
+- m_Stopped |= isLimit;
++ 
 
 # ---- the debugger ----
 
@@ -1016,8 +1015,8 @@ test unity
 == update-twice: of two calls of Start in a frame the first one never answers
 file Unity/Components/JsGame.Start.cs
 test unity
-- Tell(new OperationCanceledException("JsGame.Start was called again"));
-+
+- before(new OperationCanceledException("JsGame.Start was called again"));
++ before = null;
 
 == update-failure: scripts that fail in their first frame stay
 file Unity/Components/JsGame.Start.cs
@@ -1164,14 +1163,17 @@ test api
 == api-compiles: a second thread can use an engine that reads a script
 file Engine/Api/Engine.cs
 test api
+- int thread = m_Thread;
 - m_Thread = Environment.CurrentManagedThreadId;
 - 
 - try
 - {
-- return new CompiledScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
+- if (r.MayCompile(code))
++ int thread = m_Thread;
++ 
 + try
 + {
-+ return new CompiledScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
++ if (r.MayCompile(code))
 
 == reload-pattern: a change behind /https?:\/\// on the same line is taken for one of a comment
 file Engine/Reload.cs
@@ -1182,7 +1184,145 @@ test api
 == reload-loader: a loader that throws in Reload leaves modules that are half there
 file Engine/Reload.cs
 test api
-- if (!prepared)
+- if (!isReady || ReloadsWhole && WhyNot != null)
 - foreach (string name in added)
-+ if (!prepared && m == null)
++ if (ReloadsWhole && WhyNot != null)
 + foreach (string name in added)
+
+# ---- short ways of the speed work ----
+
+== speed-instance-own: instanceof forgets a Symbol.hasInstance that the class or a base has
+file Engine/Properties.cs
+test instances.js
+- if (o.Shape.Find(SymbolHasInstance) >= 0)
++ if (o == null)
+
+== speed-instance-epoch: instanceof does not notice that a class got a Symbol.hasInstance later
+file Engine/Properties.cs
+test instances.js
+- if (ReferenceEquals(known.First.Shape, type.Shape) && known.Kind == CacheKind.Instance && known.First.Epoch == Epoch)
++ if (ReferenceEquals(known.First.Shape, type.Shape) && known.Kind == CacheKind.Instance)
+
+== speed-second-epoch: a place that knows several shapes misses a change of a prototype
+file Engine/Properties.cs
+test classes.js
+- if (!ReferenceEquals(second.First.Shape, shape) || !ReferenceEquals(second.Name, name) || second.Kind != kind || second.First.Epoch != Epoch)
++ if (!ReferenceEquals(second.First.Shape, shape) || !ReferenceEquals(second.Name, name) || second.Kind != kind)
+
+== speed-unpack-hole: [a, b] = [, 2] with an item in the prototype
+file Engine/Runtime.cs
+test pairs.js
+- if (items[k].IsHole)
+- return false;
++ if (items[k].IsHole)
++ break;
+
+== speed-unpack-result: the result of a call before it goes into [a, b] = list
+file Engine/Runtime.cs
+test pairs.js
+- return next.Op == Op.Unpack && next.C == 0 ? code.Patterns[next.B] : null;
++ return next.Op == Op.Unpack ? code.Patterns[next.B] : null;
+
+== speed-unpack-iterator: [a, b] of an array with an iterator of its own
+file Engine/Runtime.cs
+test pairs.js
+- if (pattern.Keys != null || !IteratesPlainly(o))
++ if (pattern.Keys != null)
+
+== speed-pair-iterator: for (const [k, v] of map) after a change of how arrays are iterated
+file Engine/Library/Iterator.cs
+test pairs.js
+- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
++ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext))
+
+== speed-pair-next: for (const [k, v] of map) after a change of the iterator's next
+file Engine/Library/Iterator.cs
+test pairs.js
+- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
++ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
+
+== speed-pair-third: the third variable of a pair keeps what its register had
+file Engine/Library/Iterator.cs
+test pairs.js
+- for (int k = 2; step > 0 && k < registers.Length; k++)
++ for (int k = 3; step > 0 && k < registers.Length; k++)
+
+== speed-math-changed: Math.floor that the script has replaced
+file Engine/Library/Math.cs
+test mathcalls.js
+- && Global.At(m_MathPlace).Object == m_Math && m_Math.At(m_MathPlaces[math]).Object == m_MathFunctions[math];
++ && Global.At(m_MathPlace).Object == m_Math;
+
+== speed-math-zero: Math.max(-0, 0)
+file Engine/Library/Math.cs
+test mathcalls.js
+- case 16: return x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN;
++ case 16: return x > y ? x : y > x ? y : x == y ? x : double.NaN;
+
+== speed-math-hypot: hypot with a number that is none and one without an end
+file Engine/Library/Math.cs
+test mathcalls.js
+- if (double.IsInfinity(x) || double.IsInfinity(y))
++ if (double.IsInfinity(x) && double.IsInfinity(y))
+
+== speed-math-operands: the first argument of Math.max changes while the second is computed
+file Engine/Compiler.Expressions.cs
+test mathcalls.js
+- int a = arguments.Length == 0 ? 0 : arguments.Length == 1 ? Operand(arguments[0]) : OperandBefore(arguments[0], arguments[1]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
++ int a = arguments.Length == 0 ? 0 : Operand(arguments[0]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+
+== speed-each-kept: find gives what the function made of its parameter
+file Engine/Library/Array.cs
+test records.js
+- bool keeps = walk == Walk.Filter || walk == Walk.Find || walk == Walk.FindLast; // the item: the function can change its parameter
++ bool keeps = walk == Walk.Filter;
+
+== speed-each-seen: the callback of forEach does not get the array
+file Engine/Library/Array.cs
+test records.js
+- if (seen > 2)
+- Stack[call + 3].Set(ref Stack[at]);
++ if (seen > 3)
++ Stack[call + 3].Set(ref Stack[at]);
+
+== speed-enter-count: a parameter without an argument keeps what its register had
+file Engine/Runtime.cs
+test calls.js
+- if (count != code.PlainCount || k >= frames.Length || end >= Stack.Length)
++ if (code.PlainCount < 0 || k >= frames.Length || end >= Stack.Length)
+
+== speed-new-constructs: a constructor that gives back a number
+file Engine/Runtime.cs
+test classes.js
+- made.Constructs = true;
++ made.Constructs = false;
+
+== speed-jump-far: a jump beyond instruction 32,767
+file Engine/Runtime.cs
+test far-jumps.js
+- target &= 0xffff;
++ target &= 0x7fff;
+
+== speed-weak-place: a WeakMap has a key that is gone
+file Engine/Library/Collections.cs
+test collections.js
+- return slot >= 0 && key.Slot(slot).IsHole ? -1 : slot;
++ return slot;
+
+== speed-same-bits: null === undefined
+file Engine/Runtime.cs
+test language.js
+- stack[bp + i.A].SetBoolean((l.IsNumber && r.IsNumber ? l.Number == r.Number : ReferenceEquals(l.Object, r.Object) ? Value.SameBits(ref l, ref r) : AreSame(ref l, ref r)) != (i.N != 0));
++ stack[bp + i.A].SetBoolean((l.IsNumber && r.IsNumber ? l.Number == r.Number : ReferenceEquals(l.Object, r.Object) || AreSame(ref l, ref r)) != (i.N != 0));
+
+== speed-generator-registers: a generator loses its this at a yield
+file Engine/Generators.cs
+test iterators.js
+- for (int k = 0; k < target.Length; k++)
++ for (int k = 1; k < target.Length; k++)
+
+== speed-math-fround: Math.fround keeps all bits
+file Engine/Library/Math.cs
+test known-math.js
+- case 14: return (float)x;
++ case 14: return x;

@@ -2,6 +2,7 @@
 - `robust.sh PROGRAM...`: about a minute in four processes. Random functions with generators, `async`, private names, patterns, `finally`, `eval`, `with`, proxies and big integers inside each other (`fuzz_mixed.py`) against Node; the texts of
   the tests cut, doubled and mixed by characters and bytes, which must be a `SyntaxError` where Node says so and may never be an exception of .NET, a hang or too much memory; and C# that uses engines from callbacks, after `Dispose`, from a second
   thread and with scripts that throw in every getter; and modules that get new texts while their objects live, against an engine that begins with the newest text (`Robust/`). `SCALE=100` is a hundred times as much and `FROM=5000` others; every line of a fault has the seed that makes it again. `shrink.py PROGRAM SEED K` makes the function K of a file of `fuzz.py mixed` as small as it gets.
+- `review.js`: what [the review](../../../../../docs/research/2026-12-25-javascript-review.md) found, one line for each fault. `check.sh` runs it like the other files here.
 - `limits.sh PROGRAM...`: endless loops and endless memory, stopped by the host's limits.
 - `bench.sh ROUNDS NAME=PROGRAM...`: medians.
 - `typescript-compiler/`: the compiler of TypeScript itself in the engine: `app tsc` of the host and `node.cjs` check a folder, or a list of test cases, and must say the same.

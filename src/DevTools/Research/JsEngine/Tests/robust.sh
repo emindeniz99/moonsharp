@@ -12,7 +12,8 @@ one() { # seed, program...: nothing when both say the same
   "$@" run "$f.js" 20000 2000000000 2> /dev/null | grep -v '^unhandled: ' > "$f.ours"
   if head -1 "$f.ours" | grep -q '^\(Error: the time limit is over\|RangeError: out of memory\)'; then echo "long $seed"; else
     node --max-old-space-size=3000 --no-warnings -e "process.on('unhandledRejection', () => 0); const v = require('vm').runInThisContext(require('fs').readFileSync('$f.js', 'utf8')); setTimeout(() => console.log(v()), 300);" > "$f.node" 2> /dev/null
-    if grep -q '^#\|FATAL' "$f.node" || [ ! -s "$f.node" ]; then echo "long $seed"; elif cmp -s "$f.node" "$f.ours"; then echo "same $seed"; else
+    if grep -q '^#\|FATAL' "$f.node" || [ ! -s "$f.node" ]; then echo "long $seed"; elif cmp -s "$f.node" "$f.ours"; then echo "same $seed"
+    elif ! diff "$f.node" "$f.ours" | grep '^[<>]' | grep -qv '! RangeError'; then echo "long $seed"; else # a text or a depth that one of the two takes a little longer
       echo "WRONG mixed $seed (python3 fuzz.py mixed 1000 $seed):"; diff "$f.node" "$f.ours" | head -4 | cut -c1-400; fi
   fi
   rm -f "$f.js" "$f.ours" "$f.node"

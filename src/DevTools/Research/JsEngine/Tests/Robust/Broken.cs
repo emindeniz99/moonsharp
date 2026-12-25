@@ -159,6 +159,9 @@ sealed class Broken
 		}
 		catch (JsException e)
 		{
+			if (e.IsLimit && text.Length > 5000)
+				return "limit";
+
 			if (!e.ErrorText.StartsWith("SyntaxError: "))
 				throw new Exception("refused with " + e.ErrorText + "\n" + Show(text), e);
 
@@ -170,7 +173,8 @@ sealed class Broken
 		if (seed % 4 == 0)
 			try { engine.Import("main"); engine.Tick(1); } catch (JsException e) { Look(e); }
 
-		// And the engine still works. The time is that of the clock, so a collection of the garbage of all four threads can use it up: not three times.
+		// And the engine still works. The time is that of the clock, so a collection of the garbage of all four threads can use it up: not three times, but where the script left a
+		// million objects, which the limit for memory counts then.
 		for (int k = 0; ; k++)
 			try
 			{
@@ -179,7 +183,11 @@ sealed class Broken
 
 				break;
 			}
-			catch (JsException e) when (e.IsLimit && k < 2) { }
+			catch (JsException e) when (e.IsLimit && (k < 2 || how == "limit"))
+			{
+				if (k > 1)
+					break;
+			}
 
 		return how;
 	}

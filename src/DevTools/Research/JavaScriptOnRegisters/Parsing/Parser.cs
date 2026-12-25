@@ -4,6 +4,7 @@
 // its recursion and Parse returns null with the first error. Nothing is thrown for a wrong script.
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace JsEngine.Parsing
 {
@@ -24,6 +25,8 @@ namespace JsEngine.Parsing
 		public bool TypeScript;
 		/// <summary>How deep statements and expressions may nest. An error beyond it, not a stack overflow.</summary>
 		public int MaxDepth = 200;
+		/// <summary>Asked after each 1,024 words and signs. False: the time or the memory is over, and the parse ends with an error.</summary>
+		public Func<bool> GoesOn;
 		/// <summary>The engine's names. Without one the parse has its own.</summary>
 		public NameTable Names = null;
 		/// <summary>For the text of a direct eval: the scope with the call, the place there, and the private names that are known there.</summary>
@@ -70,7 +73,7 @@ namespace JsEngine.Parsing
 		Parser(string source, ParserOptions options)
 		{
 			m_Names = options.Names ?? new NameTable();
-			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript };
+			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
 			m_Refs = new Identifier[source.Length / 8 + 16]; // about as many as a script that is not minified has
 			m_RefScopes = new Scope[m_Refs.Length];
 			m_TS = options.TypeScript;
@@ -187,10 +190,13 @@ namespace JsEngine.Parsing
 
 		bool Enter()
 		{
-			if (++m_Depth <= m_MaxDepth)
+			bool isTooDeep = ++m_Depth > m_MaxDepth;
+
+			// eval deep in a recursion can have little of the stack left.
+			if (!isTooDeep && ((m_Depth & 15) != 0 || RuntimeHelpers.TryEnsureSufficientExecutionStack()))
 				return true;
 
-			Fail("The script nests too deep (more than " + m_MaxDepth + " levels)");
+			Fail(isTooDeep ? "The script nests too deep (more than " + m_MaxDepth + " levels)" : "The script nests too deep for what is left of the stack");
 			return false;
 		}
 
@@ -474,7 +480,7 @@ namespace JsEngine.Parsing
 			if (m_Holders != null)
 				ResolveHolders();
 
-			for (int i = 0; i < m_RefCount; i++)
+			for (int i = 0; i < m_RefCount && !Failed; i++)
 			{
 				Identifier id = m_Refs[i];
 

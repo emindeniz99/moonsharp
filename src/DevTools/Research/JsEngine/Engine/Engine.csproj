@@ -13,5 +13,6 @@
     <Compile Include="../Interop/Runtime/*.cs" LinkBase="Interop" />
     <Compile Include="../Debugger/*.cs" LinkBase="Debugger" />
     <InternalsVisibleTo Include="app" />
+    <InternalsVisibleTo Include="JsEngine.Temporal" />
   </ItemGroup>
 </Project>

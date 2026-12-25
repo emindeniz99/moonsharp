@@ -196,7 +196,7 @@ namespace JsEngine
 		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
 		{
 			ParseError error;
-			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript }, out error);
+			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn }, out error);
 
 			if (program == null)
 				throw Refused(error, file);
@@ -796,7 +796,7 @@ namespace JsEngine
 			if (v.IsNumber && v.Number != 0 && !double.IsNaN(v.Number) && v.Object == null)
 			{
 				for (k = 0; k < m_K.Count && k < Searched; k++)
-					if (m_K.Items[k].IsNumber && m_K.Items[k].Number == v.Number)
+					if (m_K.Items[k].IsNumber && m_K.Items[k].Number == v.Number && m_K.Items[k].Object == null) // the -1 of ~ is another one
 						return k;
 
 				return k < Searched ? NewConstant(v) : Constant(BitsOf(v.Number), v);
@@ -807,7 +807,7 @@ namespace JsEngine
 				string s = m_Runtime.NameOf((string)v.Object, true).Text;
 
 				for (k = 0; k < m_K.Count && k < Searched; k++)
-					if ((object)s == m_K.Items[k].Object)
+					if ((object)s == m_K.Items[k].Object && m_K.Items[k].IsText)
 						return k;
 
 				return k < Searched ? NewConstant(Value.Of(s)) : Constant("t" + s, Value.Of(s));
@@ -1450,7 +1450,7 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.CallExpression:
-					NoTarget((Expression)target, Unused); // for (f() of list)
+					NoTarget((Expression)target, 0, "for-loop"); // for (f() of list): elsewhere the parser refuses it
 					break;
 				default:
 					throw NotYet("an assignment to " + target.Kind);
@@ -1961,11 +1961,13 @@ namespace JsEngine
 
 		static bool IsCall(Op op) { return op >= Op.Call && op <= Op.CallValue; }
 
-		// The same for [a, b].
+		// The same for [a, b], and not only after a call: any array has its items taken at once, and a loop gives the two of a pair without the pair.
 		PatternCode UnpackItems(Node[] elements, int from, bool declares)
 		{
-			if (elements.Length == 0 || m_Code.Count == 0 || !IsCall(m_Code.Items[m_Code.Count - 1].Op) || m_Code.Items[m_Code.Count - 1].B != from)
+			if (elements.Length == 0 || from < 0)
 				return null;
+
+			bool isResult = m_Code.Count > 0 && IsCall(m_Code.Items[m_Code.Count - 1].Op) && m_Code.Items[m_Code.Count - 1].B == from;
 
 			var pattern = new PatternCode { Registers = new int[elements.Length] };
 
@@ -1980,7 +1982,7 @@ namespace JsEngine
 			}
 
 			m_Patterns.Add(pattern);
-			Emit(Op.Unpack, from, m_Patterns.Count - 1, 0);
+			Emit(Op.Unpack, from, m_Patterns.Count - 1, isResult ? 0 : 1);
 			return pattern;
 		}
 

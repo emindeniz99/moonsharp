@@ -75,6 +75,7 @@ namespace JsEngine
 		readonly FunctionCode m_Code, m_OldCode;
 		public readonly List<TopItem> Items;
 		public readonly Reloading Next = new Reloading();
+		public string Why; // objects that live are not as new ones would be; null: they are
 
 		// code: of the new text, compiled once to see what it has. unfinished: what the last time did not come to its end.
 		public ReloadPlan(FunctionCode oldCode, Program old, FunctionCode code, Reloading notes, HashSet<string> unfinished)
@@ -95,7 +96,15 @@ namespace JsEngine
 
 				if (one.Runs)
 					changed.UnionWith(one.Names);
+
+				if (one.Class != null && one.Old != null && Why == null)
+					Why = one.Old.Text != one.Text ? "the class " + one.Names[0] + " has another parent or other computed names" : NewIn(one);
 			}
+
+			TopItem gone = before.Find(o => o.Class != null);
+
+			if (gone != null && Why == null)
+				Why = "the class " + gone.Names[0] + " is gone";
 
 			for (bool again = true; again;)
 			{
@@ -127,6 +136,60 @@ namespace JsEngine
 				if (c.Privates != null)
 					foreach (Name name in c.Privates)
 						Next.Privates[c.Name + name.Description] = name;
+		}
+
+		// What only a new object gets: from a field, the constructor or start(). The functions in them are not looked at, since those that live get their new code.
+		string NewIn(TopItem one)
+		{
+			Dictionary<string, string> before = OnlyOnce(one.Old, m_OldSource, m_OldCode);
+
+			foreach (KeyValuePair<string, string> now in OnlyOnce(one, m_Source, m_Code))
+			{
+				string was;
+
+				if (!before.TryGetValue(now.Key, out was) || was != now.Value)
+					return now.Key + " of " + one.Names[0] + (was == null ? " is new" : " has changed");
+
+				before.Remove(now.Key);
+			}
+
+			foreach (string name in before.Keys)
+				if (name.EndsWith("()", StringComparison.Ordinal)) // a field that is gone harms nobody
+					return name + " of " + one.Names[0] + " is gone";
+
+			return null;
+		}
+
+		static Dictionary<string, string> OnlyOnce(TopItem one, string source, FunctionCode code)
+		{
+			var all = new Dictionary<string, string>();
+			FunctionCode constructor = null; // it has the functions in the fields
+
+			foreach (ClassCode c in code.Classes)
+			{
+				FunctionCode f = code.Functions[c.Constructor];
+
+				if (f.Start >= one.Start && f.Start < one.End && (constructor == null || f.Start < constructor.Start))
+					constructor = f;
+			}
+
+			foreach (Node n in one.Class.Body)
+			{
+				var m = n as MethodDefinition;
+				var p = n as PropertyDefinition;
+
+				if (p != null && !p.Static)
+					all["the field " + source.Substring(p.Key.Start, p.Key.End - p.Key.Start)] = Plain(source, p.Start, p.End, constructor);
+				else if (m != null && !m.Static && !m.Computed)
+				{
+					string name = source.Substring(m.Key.Start, m.Key.End - m.Key.Start);
+
+					if (name == "constructor" || name == "start" && one.Class.SuperClass != null)
+						all[name + "()"] = Plain(source, m.Key.End, m.Value.End, Array.Find(code.Functions, f => f.End == m.Value.End && f.Start >= m.Start) ?? constructor);
+				}
+			}
+
+			return all;
 		}
 
 		// Static fields and blocks that are as before.
@@ -328,6 +391,8 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		public bool HotReload;
+		public bool ReloadsWhole; // Reload changes nothing if WhyNot has a reason then
+		public string WhyNot;     // of the last Reload: why objects that live would not be as new ones
 
 		public bool HasModule(string name)
 		{
@@ -339,6 +404,7 @@ namespace JsEngine
 		{
 			Module m;
 			JsObject promise = null;
+			WhyNot = null;
 
 			foreach (string type in new[] { "json", "text" })
 				if (m_Modules.TryGetValue(source.Name + " as " + type, out m))
@@ -363,6 +429,12 @@ namespace JsEngine
 			if (!m_Modules.TryGetValue(source.Name, out m) || m.Code == null || m.Code.Source == source.Text && m.State != ModuleState.Failed && m.Unfinished == null)
 				return Return(to, promise != null ? Value.Of(promise) : Value.Undefined);
 
+			if (m.State == ModuleState.Running && ReloadsWhole)
+			{
+				WhyNot = m.Name + " still waits at its top";
+				return Return(to, Value.Undefined);
+			}
+
 			if (m.State == ModuleState.Running)
 				return Fail("Error", "The module " + m.Name + " still waits at its top");
 
@@ -370,22 +442,25 @@ namespace JsEngine
 			ReloadPlan plan;
 			Module next;
 
-			bool prepared = false;
+			bool isReady = false;
 
 			try
 			{
-				prepared = Prepare(m, source, added, out next, out plan);
+				isReady = Prepare(m, source, added, out next, out plan);
+
+				if (isReady && m.State == ModuleState.Done && m.Unfinished == null)
+					WhyNot = plan.Why;
 			}
 			finally
 			{
 				// As in Import, also after an exception of the host's loader.
-				if (!prepared)
+				if (!isReady || ReloadsWhole && WhyNot != null)
 					foreach (string name in added)
 						m_Modules.Remove(name);
 			}
 
-			if (!prepared)
-				return false;
+			if (!isReady || ReloadsWhole && WhyNot != null)
+				return isReady && Return(to, Value.Undefined);
 
 			// From here on it is the new one.
 			FunctionCode old = m.Code;
@@ -626,7 +701,7 @@ namespace JsEngine
 				Variable v = next.Captured[k];
 
 				if (v.IsExternal ? !top.TryGetValue(v.Name, out cells[k]) : !FindCell(from, v.Name, out cells[k]) && !(v.Scope != null && v.Scope.Kind == ScopeKind.Class && top.TryGetValue("class " + v.Name, out cells[k])))
-					return false;
+					return StaysOld(next, v.Name);
 			}
 
 			for (int k = 0; k < values.Length; k++)
@@ -634,7 +709,7 @@ namespace JsEngine
 				Cell cell;
 
 				if (!FindCell(from, next.Taken[k].Name, out cell) || cell.Value.IsHole)
-					return false;
+					return StaysOld(next, next.Taken[k].Name);
 
 				values[k] = cell.Value;
 			}
@@ -644,6 +719,12 @@ namespace JsEngine
 			f.Values = values;
 			next.Living.Add(f);
 			return true;
+		}
+
+		bool StaysOld(FunctionCode next, string variable)
+		{
+			WhyNot = WhyNot ?? "a function that is held " + (string.IsNullOrEmpty(next.Name) ? "" : "(" + next.Name + ") ") + "never saw the variable " + variable + ", which it wants now";
+			return false;
 		}
 
 		static bool FindCell(JsFunction[] from, string name, out Cell cell)

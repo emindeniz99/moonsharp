@@ -1,0 +1,18 @@
+{
+  "name": "org.moonsharp.jsengine",
+  "version": "0.0.1",
+  "displayName": "JavaScript Engine",
+  "description": "Runs JavaScript and TypeScript in Unity, in managed code only: Mono and IL2CPP, with limits on time and memory.",
+  "unity": "2021.3",
+  "author": {
+    "name": "MoonSharp Contributors"
+  },
+  "license": "BSD-3-Clause",
+  "samples": [
+    {
+      "displayName": "First script",
+      "description": "Add FirstScript to a cube and press Play: a TypeScript file and the module that it imports turn it, called in every frame without garbage.",
+      "path": "Samples~/FirstScript"
+    }
+  ]
+}

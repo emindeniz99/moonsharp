@@ -144,7 +144,7 @@ The engine opens no file. If a module waits for something at its top, `Import` g
 ```csharp
 using var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays } });
 
-JsScript script = engine.Compile("var runs = (globalThis.runs || 0) + 1; new Uint8Array(runs).length", "count.js");
+CompiledScript script = engine.Compile("var runs = (globalThis.runs || 0) + 1; new Uint8Array(runs).length", "count.js");
 script.Run();
 double runs = script.Run().AsNumber();
 ```
@@ -182,10 +182,31 @@ Each can come later without a change to what is here; none can go once it is in.
 | `new` from C# | `engine.Run("(...a) => new Player(...a)")`, once, and call that |
 | `Task` and `Awaitable` for promises | `TryGetResult` in a coroutine |
 | `Delete`, `Has`, symbols as keys | `engine.Global.Get("Reflect").Invoke("deleteProperty", o, "name")` |
-| Objects of C# with their methods | a generator is on its way (`research/javascript-interop`): `engine.Register` is kept free for it |
 | Sharing compiled scripts between engines | the code has names of its engine in it |
 | Turning `eval` and `new Function` off | `engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function")` |
 | How much memory is used | |
+
+## Room for the classes of a game
+
+`research/javascript-interop` (read at `4cafca6b`) writes the code that gives C# classes to scripts, with a stand-in for the engine that is called `JsScript` there. Joined, `Engine` takes its place.
+Nothing of this is public yet; proposed are three members and no more, beside the attributes `JsExport`, `JsHidden` and `JsName`:
+
+| There | Joined |
+|---|---|
+| `JsExports.AddTo(script)`, generated | `JsExports.AddTo(engine)`: what `engine.Register` was to be |
+| `script.Set("boss", boss)` | `engine.Global.Set("boss", engine.Export(boss))` |
+| `script.Function<Damage>("damage")` | `engine.Global.Get("damage").To<Damage>()`, and `To<Enemy>()` gives the C# object back |
+| `Run`, `RunJobs`, the limits, `JsException` | those of `Engine`; both have a `JsException` for the same thing, and one goes |
+
+What only generated code calls (`JsCall`, `JsInvoke`, `JsClass` ..) has to be public for the compiler. It should stand in a namespace of its own, `JsEngine.Generated`, that this page does not promise.
+
+## In Unity
+
+[Unity](Unity) has the package: `Unity/stage.sh OUT` writes it with all sources, and a game names that folder in `Packages/manifest.json`. `Unity/check.sh` checks it without Unity.
+
+- One assembly, `JsEngine`, that does not refer to the engine of Unity, and one for the editor, which imports `.ts`, `.mts`, `.mjs` and `.cjs` files as text assets. `.js` is only offered for single files.
+- No `link.xml`: the engine uses no reflection, so stripping may take whatever no code names.
+- The sample `FirstScript` turns a cube with a TypeScript file and the module that it imports.
 
 ## What it costs
 
@@ -207,6 +228,8 @@ Each can come later without a change to what is here; none can go once it is in.
 <!-- surface -->
 
 ```text
+CompiledScript.Run(): public JsValue
+CompiledScript: sealed class
 ConsoleLevel.Debug:  = 0
 ConsoleLevel.Error:  = 4
 ConsoleLevel.Info:  = 2
@@ -215,7 +238,7 @@ ConsoleLevel.Warn:  = 3
 ConsoleLevel: enum : int
 Engine..ctor(): public constructor
 Engine..ctor(EngineOptions options): public constructor
-Engine.Compile(string code, string fileName = "script.js"): public JsScript
+Engine.Compile(string code, string fileName = "script.js"): public CompiledScript
 Engine.Dispose(): public void
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
@@ -257,8 +280,6 @@ JsPromise.Reject(string message): public void
 JsPromise.Resolve(JsValue result = default): public void
 JsPromise.Value: public JsValue { get; }
 JsPromise: sealed class
-JsScript.Run(): public JsValue
-JsScript: sealed class
 JsSource..ctor(string name, string code): public constructor
 JsSource.Code: public string { get; }
 JsSource.Name: public string { get; }

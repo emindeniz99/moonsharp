@@ -27,6 +27,9 @@ namespace JsEngine
 
 		public JsFunction JobRunner { get { return m_RunJobs; } }
 
+		// Something for the job runner: a job, or an object that is gone and that a FinalizationRegistry waits for.
+		public bool HasWork { get { return HasJobs || m_Registries.Count > 0; } }
+
 		public bool IsStopped { get { return m_Stopped; } }
 
 		public Entry Open()
@@ -35,9 +38,12 @@ namespace JsEngine
 
 			if (entry.IsOutermost)
 			{
-				m_Stopped = false;
 				m_HeldBytes = 0;
-				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
+				m_Kept.Clear();
+				StartClock();
+
+				if (m_Debugger != null)
+					m_Debugger.Look(true);
 			}
 
 			return entry;

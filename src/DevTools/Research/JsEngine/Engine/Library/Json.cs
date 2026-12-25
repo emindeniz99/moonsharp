@@ -738,7 +738,7 @@ namespace JsEngine
 			// What toJSON and the replacer make of the value.
 			bool Resolve(Value holder, Value key)
 			{
-				if (R.Stack[m_Value].HasProperties)
+				if (R.Stack[m_Value].HasProperties || R.Stack[m_Value].Is(Tag.BigInt))
 				{
 					if (!R.Get(ref R.Stack[m_Value], R.m_NameToJson, m_Call))
 						return false;
@@ -757,7 +757,7 @@ namespace JsEngine
 				double d = 0;
 				string s = null;
 
-				if (!v.IsObject || !inside.IsNumber && !inside.IsText && !inside.IsBoolean)
+				if (!v.IsObject || !inside.IsNumber && !inside.IsText && !inside.IsBoolean && !inside.Is(Tag.BigInt))
 					return true;
 
 				if (inside.IsNumber ? !R.ToNumber(ref self, out d) : inside.IsText && !R.ToText(ref self, out s))
@@ -795,6 +795,9 @@ namespace JsEngine
 
 				if (v.IsText)
 					return Quote(Rope.TextOf(v.Object));
+
+				if (v.Is(Tag.BigInt))
+					return R.FailType("Do not know how to serialize a BigInt");
 
 				if (!v.HasItems)
 					return Write(v.IsBoolean ? v.IsTrue ? "true" : "false" : "null");

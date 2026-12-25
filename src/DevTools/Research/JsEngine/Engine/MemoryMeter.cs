@@ -101,6 +101,9 @@ namespace JsEngine
 					Add(f.Home);
 					Add(f.Instance);
 
+					if (f.Code != null)
+						m_Bytes += f.Code.CopiedBytes;
+
 					if (f.Values != null)
 						Add(f.Values, f.Values.Length);
 

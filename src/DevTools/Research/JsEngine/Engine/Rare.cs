@@ -90,15 +90,15 @@ namespace JsEngine
 						int at;
 						Name name;
 
+						JsObject from = self.Home.Shape.Proto;
+
 						if (!KeyOf(ref c, true, out at, out name))
 							return false;
 
-						JsObject above = self.Home.Shape.Proto;
-
-						if (above == null)
+						if (from == null)
 							return FailType("Cannot read properties of null (reading '" + KeyText(at, name) + "')");
 
-						return at >= 0 ? GetKey(above, at, null, b, a) : GetFrom(above, b, name, a);
+						return at >= 0 ? GetKey(from, at, null, b, a) : GetFrom(from, b, name, a);
 					}
 				case Op.SetSuper:
 					{
@@ -106,13 +106,15 @@ namespace JsEngine
 						Name name;
 						bool done;
 
+						JsObject from = self.Home.Shape.Proto;
+
 						if (!KeyOf(ref b, true, out at, out name))
 							return false;
 
-						if (self.Home.Shape.Proto == null)
+						if (from == null)
 							return FailType("Cannot set properties of null (setting '" + KeyText(at, name) + "')");
 
-						return SetWithReceiver(self.Home.Shape.Proto, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + KeyText(at, name) + "' of object"));
+						return SetWithReceiver(from, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + KeyText(at, name) + "' of object"));
 					}
 				case Op.CheckResult:
 					return b.HasProperties || b.IsUndefined || FailType("Derived constructors may only return object or undefined");
@@ -293,6 +295,23 @@ namespace JsEngine
 
 						return true;
 					}
+				case Op.Brand:
+					{
+						JsObject o = ObjectOf(ref Stack[a]);
+						Name brand = function.Names[i.B];
+
+						if (o.Shape.Find(brand) >= 0)
+							return FailType("Cannot initialize private methods of class " + (self.IsClass ? self.Name + " " : "") + "twice on the same object");
+
+						if (o.IsClosed)
+							return FailType("Cannot define private methods, object is not extensible");
+
+						AddProperty(o, brand, Flags.None, ValueOf(self.Home));
+						return true;
+					}
+				case Op.MemberClosure:
+					Stack[a].SetObject(Tag.Function, MakeClosure(CodeFor(function.Functions[i.B], c.Object as Dictionary<Name, Name>), bp, self.Cells, self));
+					return true;
 				case Op.StartAsync:
 					Stack[bp + function.Generator].SetObject(Tag.Literal, new Generator { Function = self, State = GeneratorState.Running, Promise = NewPromise() });
 					return true;
@@ -521,7 +540,7 @@ namespace JsEngine
 
 			Charge(100 + 16 * items.Count);
 			Value from = Stack[at];
-			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = new KeyIterator { From = from, Keys = items, Deletes = m_Deletes } });
+			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = new KeyIterator { From = from, Keys = items, Deletes = m_Deletes, Length = from.IsArray ? ((JsArray)from.Object).Length : 0 } });
 			Stack[at + 1] = Value.Of(m_StepLibrary);
 			return true;
 		}
@@ -533,7 +552,7 @@ namespace JsEngine
 		{
 			public Value From;
 			public Rows<Value> Keys;
-			public int Deletes;
+			public int Deletes, Length; // of an array: it can become shorter in other ways
 			int m_Next;
 
 			public override int Step(Runtime r, int to)
@@ -542,7 +561,7 @@ namespace JsEngine
 				{
 					r.Stack[to].Set(ref Keys.Items[m_Next++]);
 
-					if (Deletes == r.m_Deletes || !From.HasProperties)
+					if (Deletes == r.m_Deletes && (!From.IsArray || ((JsArray)From.Object).Length >= Length) || !From.HasProperties)
 						return 1;
 
 					int at;

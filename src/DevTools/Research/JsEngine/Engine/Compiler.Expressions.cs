@@ -92,6 +92,7 @@ namespace JsEngine
 				case NodeKind.Identifier:
 					return !assigns && ((Identifier)e).Variable == v;
 				case NodeKind.NumericLiteral:
+				case NodeKind.BigIntLiteral:
 				case NodeKind.StringLiteral:
 				case NodeKind.BooleanLiteral:
 				case NodeKind.NullLiteral:
@@ -493,7 +494,12 @@ namespace JsEngine
 					}
 					break;
 				case Operator.BitNot:
-					Emit(Op.Bits, to, Register(u.Argument), ~Constant(-1), 2);
+					{
+						// x ^ -1, but for a big integer that would mix two kinds: the text beside this -1 says that it is none of the script.
+						Value ones = Value.Of(-1);
+						ones.Object = "~";
+						Emit(Op.Bits, to, Register(u.Argument), ~Constant(ones), 2);
+					}
 					break;
 				default:
 					Emit(u.Operator == Operator.Not ? Op.Not : u.Operator == Operator.Minus ? Op.Neg : Op.ToNumber, to, Register(u.Argument), 0);
@@ -693,13 +699,14 @@ namespace JsEngine
 			public bool IsSuper, IsMade;
 		}
 
-		static string KeyText(Expression key)
+		string KeyText(Expression key)
 		{
 			switch (key.Kind)
 			{
 				case NodeKind.Identifier: return ((Identifier)key).Name;
 				case NodeKind.StringLiteral: return ((StringLiteral)key).Value;
 				case NodeKind.NumericLiteral: return Numerals.ToText(((NumericLiteral)key).Value);
+				case NodeKind.BigIntLiteral: return m_Runtime.TextOf(BigIntOf((BigIntLiteral)key));
 				case NodeKind.PrivateIdentifier: return "#" + ((PrivateIdentifier)key).Name;
 				default: throw NotYet("a key of the kind " + key.Kind);
 			}
@@ -953,7 +960,7 @@ namespace JsEngine
 			int old = same ? Temporary() : to;
 
 			if (!effect && !u.Prefix)
-				Emit(Op.ToNumber, old, r, 0);
+				Emit(Op.ToNumber, old, r, 0, 1);
 
 			Emit(Op.Inc, r, 0, 0, by);
 
@@ -1311,7 +1318,9 @@ namespace JsEngine
 
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
-			int made = Temporary(), heritage = -1;
+			int made = Temporary(2), heritage = -1;
+			Name brand = null;
+			var own = new List<Name>();
 			m_Private = privates != null ? new Dictionary<string, Name>(privates) : new Dictionary<string, Name>();
 			FunctionNode constructor = null;
 			var names = new List<Name>();
@@ -1326,8 +1335,8 @@ namespace JsEngine
 				var p = n as PropertyDefinition;
 				Expression key = m != null ? m.Key : p != null ? p.Key : null;
 
-				if (m != null && m.Value.Start > m.Start)
-					m.Value.Start = m.Start; // for its toString
+				if (m != null && m.Value.Start > m.NameStart)
+					m.Value.Start = m.NameStart; // for its toString
 
 				if (key != null && key.Kind == NodeKind.PrivateIdentifier)
 				{
@@ -1336,7 +1345,15 @@ namespace JsEngine
 
 					// A getter and a setter are one.
 					if (!m_Private.TryGetValue(text, out known) || privates != null && privates.ContainsKey(text) && privates[text] == known)
-						m_Private[text] = new Name(null, "#" + text, text.GetHashCode(), true);
+						own.Add(m_Private[text] = new Name(null, "#" + text, text.GetHashCode(), true));
+
+					if (m != null && !m.Static)
+					{
+						if (brand == null)
+							own.Add(brand = new Name(null, "a private method", c.Start, true));
+
+						m_Private[text].Brand = brand;
+					}
 				}
 
 				if (m != null && m.MethodKind == PropertyKind.Constructor)
@@ -1367,7 +1384,11 @@ namespace JsEngine
 			var code = new ClassCode { Name = name };
 
 			if (constructor != null)
+			{
 				code.Constructor = Function(constructor, name, c);
+				m_Functions[code.Constructor].Start = c.Start; // its toString is the whole class
+				m_Functions[code.Constructor].End = c.End;
+			}
 			else
 			{
 				var inner = new Compiler(m_Runtime, this, new Scope { Strict = true, Kind = ScopeKind.Function }, c.SuperClass != null ? FunctionKind.DerivedConstructor : FunctionKind.Constructor) { m_Class = c, m_Position = c.Start };
@@ -1416,13 +1437,15 @@ namespace JsEngine
 			code.Functions = functions.ToArray();
 			code.Kinds = kinds.ToArray();
 			code.Statics = statics.ToArray();
+			code.Privates = own.Count > 0 ? own.ToArray() : null;
 			m_Classes.Add(code);
-			Emit(Op.Class, made, m_Classes.Count - 1, heritage);
+			Emit(Op.Class, made, m_Classes.Count - 1, heritage, own.Count > 0 ? 1 : 0);
+			Op closure = own.Count > 0 ? Op.MemberClosure : Op.Closure;
 
 			foreach (MethodDefinition m in later)
 			{
 				int save = m_Next, key = m.Computed ? Expr(m.Key, Temporary()) : ~Constant(Value.Of(KeyText(m.Key))), f = Temporary();
-				Emit(Op.Closure, f, Function(m.Value, m.Computed ? "" : Prefix(m.MethodKind) + KeyText(m.Key)), 0);
+				Emit(closure, f, Function(m.Value, m.Computed ? "" : Prefix(m.MethodKind) + KeyText(m.Key)), made + 1);
 				Emit(Op.Method, made, key, f, (int)Member(m.MethodKind) | (m.Static ? 4 : 0));
 				m_Next = save;
 			}
@@ -1435,7 +1458,7 @@ namespace JsEngine
 			if (init >= 0)
 			{
 				int f = Temporary(2);
-				Emit(Op.Closure, f, init, 0);
+				Emit(closure, f, init, made + 1);
 				Emit(Op.SetHome, f, made, 0);
 				Move(f + 1, made);
 				Emit(Op.Call, f, f, 0, 0);

@@ -1,5 +1,6 @@
 // games.js of VmLoops with this trial's engine. The commands, the timing and the output are those of Rivals/src/Jint.cs.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -82,6 +83,25 @@ static class App
 				Console.WriteLine(e.Message);
 				return 1;
 			}
+		}
+
+		if (args[0] == "game") // FOLDER ENTRY: a game of several modules. The names in errors are those of the files in the folder.
+		{
+			var texts = new Dictionary<string, string>();
+
+			foreach (string path in Directory.GetFiles(args[1], "*.*", SearchOption.AllDirectories))
+				texts[Path.GetRelativePath(args[1], path).Replace('\\', '/')] = File.ReadAllText(path);
+
+			runtime.ModuleLoader = new GameFiles(texts).Load;
+			runtime.UnhandledRejection = v => Console.WriteLine(runtime.ErrorFor(v).Message);
+			JsObject main = runtime.ImportModule(args[2]);
+			runtime.RunJobs();
+			Value value;
+
+			if (runtime.StateOf(main, out value) == PromiseState.Pending)
+				Console.WriteLine("it still waits");
+
+			return 0;
 		}
 
 		if (args[0] == "error") // what C# gets for the error of a script

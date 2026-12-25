@@ -127,7 +127,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return Fail("SyntaxError", e.Message);
+				return FailRefused(e);
 			}
 			catch (NotSupportedException e)
 			{

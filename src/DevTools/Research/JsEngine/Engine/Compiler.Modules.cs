@@ -99,7 +99,7 @@ namespace JsEngine
 						{
 							Variable v = scope.FindHere(NameOf(one.Local));
 							External(v);
-							links[v] = new ModuleImport { From = from, Name = one.Kind == NodeKind.ImportNamespaceSpecifier ? null : one.Kind == NodeKind.ImportDefaultSpecifier ? "default" : NameOf(one.Imported ?? one.Local) };
+							links[v] = new ModuleImport { From = from, Name = one.Kind == NodeKind.ImportNamespaceSpecifier ? null : one.Kind == NodeKind.ImportDefaultSpecifier ? "default" : NameOf(one.Imported ?? one.Local), At = one.Start };
 						}
 					}
 					break;
@@ -126,7 +126,7 @@ namespace JsEngine
 							ModuleImport link;
 
 							if (v == null)
-								throw new JsError(module.Name + ": SyntaxError: Export '" + local + "' is not defined in module");
+								Refuse("Export '" + local + "' is not defined in module", one.Start, m_Source, module.Name);
 
 							module.Exports[name] = links.TryGetValue(v, out link) ? link : OwnExport(External(v));
 						}

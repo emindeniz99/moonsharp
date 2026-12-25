@@ -18,6 +18,7 @@ namespace JsEngine
 	{
 		public string Header; // the first line, with the name and the message of the time when somebody read it first
 		public TraceFrame[] Frames;
+		public JsError Refused; // the text of a module or of new Function that could not be read: the place is in there, not in what ran
 		public bool IsOpen; // the first frame does not know its instruction yet: Unwind does
 
 		public void Visit(MemoryMeter meter)
@@ -671,11 +672,34 @@ namespace JsEngine
 			});
 		}
 
-		// What C# gets for an error that no script caught.
-		JsError ErrorFor(Value error)
+		// A text that a script asked for and that is wrong. False.
+		bool FailRefused(JsError e)
+		{
+			Fail("SyntaxError", e.Message.Substring("SyntaxError: ".Length));
+			var trace = (Error.Object as JsObject)?.Data as Trace;
+
+			if (trace != null)
+			{
+				trace.Header = e.ScriptStack;
+				trace.Refused = e;
+			}
+
+			return false;
+		}
+
+		// What C# gets for an error that no script caught, or that UnhandledRejection told the host about.
+		public JsError ErrorFor(Value error)
 		{
 			string text, name = null, stack = null;
 			var trace = (error.Object as JsObject)?.Data as Trace;
+
+			if (trace != null && trace.Refused != null)
+			{
+				m_ThrownIn = null;
+				m_Stopped = false;
+				return trace.Refused;
+			}
+
 			JsFunction f = m_ThrownIn;
 			int pc = m_ThrownPc;
 			m_Stopped = false;

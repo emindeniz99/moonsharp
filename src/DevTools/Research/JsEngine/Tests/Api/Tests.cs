@@ -308,6 +308,35 @@ static partial class Tests
 			}
 	}
 
+	// The profiler has a thread, which is not what holds the engine.
+	static void ForgottenProfiles()
+	{
+		WeakReference[] Forget()
+		{
+			return Enumerable.Range(0, 3).Select(k =>
+			{
+				var engine = new Engine();
+				var held = new object[1];
+				engine.Global.Set("f", engine.NewFunction("f", c => { held[0] = held; return default; }));
+				engine.StartProfiling();
+				engine.Run("let s = 0; for (let k = 0; k < 100000; k++) s += k;");
+				return new WeakReference(held);
+			}).ToArray();
+		}
+
+		WeakReference[] all = Forget();
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+
+		while (all.Any(w => w.IsAlive) && watch.ElapsedMilliseconds < 5000)
+		{
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			System.Threading.Thread.Sleep(2);
+		}
+
+		Check.Same(0, all.Count(w => w.IsAlive));
+	}
+
 	static void TimersInTime()
 	{
 		var errors = new List<string>();

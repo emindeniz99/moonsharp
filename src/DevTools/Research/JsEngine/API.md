@@ -354,6 +354,7 @@ Engine.Run(string code, string fileName = "script.js"): public JsValue
 Engine.StartDebugger(int port = 0): public int
 Engine.StartProfiling(): public JsProfile
 Engine.Tick(double deltaSeconds = 0): public void
+Engine.Version: public static Version { get; }
 Engine.WaitForDebugger(int milliseconds): public bool
 Engine: sealed class : IDisposable
 EngineOptions..ctor(): public constructor
@@ -408,6 +409,12 @@ JsPromise.Reject(string message): public void
 JsPromise.Resolve(JsValue result = default): public void
 JsPromise.Value: public JsValue { get; }
 JsPromise: sealed class
+JsScripts..ctor(string version, IEnumerable<KeyValuePair<string, string>> files): public constructor
+JsScripts.Files: public IReadOnlyDictionary<string, string> { get; }
+JsScripts.Read(byte[] data, Func<byte[], byte[], bool> isSigned = null): public static JsScripts
+JsScripts.ToBytes(Func<byte[], byte[]> sign = null): public byte[]
+JsScripts.Version: public string { get; }
+JsScripts: sealed class
 JsSource..ctor(string name, string code): public constructor
 JsSource.Code: public string { get; }
 JsSource.Name: public string { get; }

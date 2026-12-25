@@ -511,7 +511,7 @@ namespace JsEngine
 			return ok && (c.IsFunction && ((JsFunction)c.Object).IsConstructor || FailType("Symbol.species is not a constructor"));
 		}
 
-		bool Then(int at, int count, int to)
+		internal bool Then(int at, int count, int to)
 		{
 			PromiseData data = PromiseOf(Stack[at]);
 			Value c, ok = Argument(at, count, 0), failed = Argument(at, count, 1);

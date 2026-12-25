@@ -1,0 +1,159 @@
+# Planted faults for ../../Temporal/Tests/faults.py Package, in the format of ../../../Tests/faults/faults.txt.
+
+== original-live: a read gives what the object has now
+file Originals.cs
+- int slot = m_Copies.TryGetValue(o, out copy) ? copy.Shape.Find(name) : -1;
++ int slot = -1; copy = null;
+
+== original-large: what a prototype has is remembered for an object whose shape can get names in place
+file Originals.cs
+- bool isKept = o == start ? holder == o || start.Shape.IsOwn : !start.Shape.IsOwn && holder is PlainObject;
++ bool isKept = holder == o || holder is PlainObject;
+
+== original-globals: globals are read when the package runs
+file Originals.cs
+- else if (i.Op == Op.GetGlobal || i.Op == Op.GetGlobalOr)
++ else if (i.Op == Op.GetGlobalOr)
+
+== original-inner: only the outermost function of a package gets the originals
+file Originals.cs
+- foreach (FunctionCode inner in code.Functions)
+- PutInto(inner);
++
+
+== original-let: a let of a script hides a global from a package
+file PackageGlobal.cs
+- R.IsPackage = true;
++ R.IsPackage = false;
+
+== global-again: after a failure the global is gone
+file PackageGlobal.cs
+- Offer(); // what went wrong can be a limit, and the next call has a new one
++
+
+== global-host: an exception while the text is read goes through the script
+file PackageGlobal.cs
+- try { text = m_Text(); }
+- catch (Exception e) { return R.FailFor(e); }
++ text = m_Text();
+
+== download-twice: each import starts a download
+file JsPackage.cs
+- m_IsOnTheWay = true;
+-
+- try
++ try
+
+== download-one: only the first import that waits goes on
+file JsPackage.cs
+- foreach (JsObject promise in waiting)
++ foreach (JsObject promise in new[] { waiting[0] })
+
+== loader-lost: the loader of the game is not asked any more
+file JsPackage.cs
+- return before != null ? before(specifier, referrer) : null;
++ return null;
+
+== parts-hash: only the length of a part is looked at
+file JsParts.cs
+- static bool IsRight(JsPart part, byte[] bytes) { return bytes != null && bytes.Length == part.Size && JsPartList.NameOf(bytes) == part.File; }
++ static bool IsRight(JsPart part, byte[] bytes) { return bytes != null && bytes.Length == part.Size; }
+
+== parts-slot: the state is always written over the one that counts
+file JsParts.cs
+- int slot = 1 - m_Slot;
++ int slot = m_Slot;
+
+== parts-read-back: nobody looks whether the disk kept it
+file JsParts.cs
+- if (kept == null || !JsScripts.Same(kept, bytes))
++ if (kept == null)
+
+== parts-early: the new list counts before its parts are there
+file JsParts.cs
+- Save(new PartsState(m_State) { Known = known, Old = old });
++ Save(new PartsState(m_State) { Known = known, Old = old, Now = set });
+
+== parts-forgotten: a file is on the disk before the state knows it
+file JsParts.cs
+- if (known.Count > m_State.Known.Count || old.Count < m_State.Old.Count)
++ if (known.Count < 0)
+
+== parts-kept-old: what nobody needs stays for ever
+file PartsState.cs
+- Old.RemoveAll(Uses);
++ Old.Clear();
+
+== parts-delete-before: the list before loses its files
+file PartsState.cs
+- public bool Uses(string file) { return Uses(Now, file) || Uses(Before, file); }
++ public bool Uses(string file) { return Uses(Now, file); }
+
+== parts-number: an older list is taken
+file JsParts.cs
+- if (list.Number > Math.Max(m_State.Highest, m_NewerThan))
++ if (list.Number != Number)
+
+== parts-back-again: the list that was bad comes back
+file JsParts.cs
+- if (list.Number > Math.Max(m_State.Highest, m_NewerThan))
++ if (list.Number > Math.Max(Number, m_NewerThan))
+
+== parts-app: the list of another app is taken
+file JsParts.cs
+- if (list.App != m_App)
++ if (list.App.Length < 0)
+
+== parts-key: what is on the device needs no signature
+file PartsState.cs
+- JsPartList from = JsPartList.Read(bytes, isSigned);
++ JsPartList from = JsPartList.Read(bytes, null);
+
+== parts-second-answer: a second answer is heard
+file JsParts.cs
+- m_Fetch(file, bytes => { if (ticket == m_Ticket) Step(true, bytes); });
++ m_Fetch(file, bytes => { if (m_IsBusy) Step(true, bytes); });
+
+== parts-back-late: Back does not begin again what is on its way
+file JsParts.cs
+- if (m_IsBusy)
+- Start();
+-
+- return true;
++ return true;
+
+== parts-needs: what a part needs does not come with it
+file JsPartList.cs
+- open.Add(other);
++ if (other.Length == 0) open.Add(other);
+
+== parts-engine: a part for a newer engine is taken
+file JsPartList.cs
+- if (p.Name == name && p.Engine <= engine && (found == null || p.Engine > found.Engine))
++ if (p.Name == name && (found == null || p.Engine > found.Engine))
+
+== parts-two-versions: an engine mixes two versions of a part
+file PartsOfEngine.cs
+- if (m_Own.TryGetValue(part.Name, out other) && other.File != part.File)
++ if (m_Own.TryGetValue(part.Name, out other) && other.File == "")
+
+== parts-original: a library does not get the originals
+file PartsOfEngine.cs
+- return new ModuleSource { Name = module, Text = files.Files[file], IsTypeScript = Engine.IsTypeScript(file), Compiled = part.Kind == "library" ? m_Originals.PutInto : (Action<FunctionCode>)null };
++ return new ModuleSource { Name = module, Text = files.Files[file], IsTypeScript = Engine.IsTypeScript(file) };
+
+== parts-damaged: a part that was lost is not fetched again
+file JsParts.cs
+- if (!m_Damaged.Contains(part.File))
+- m_Damaged.Add(part.File);
++
+
+== parts-locked: a disk that cannot be read is written over
+file JsParts.cs
+- m_CannotRead = e;
++ m_CannotRead = null;
+
+== original-late: a function that is compiled at its first call reads what the game has put there
+file Originals.cs
+- code.Late.File.Compiled = PutInto;
++

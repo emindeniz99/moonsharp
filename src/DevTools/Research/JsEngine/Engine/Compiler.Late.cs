@@ -14,6 +14,9 @@ namespace JsEngine
 		public readonly string Source, Name;
 		public readonly string Module; // the name for import(), null in a script
 		public readonly ParserOptions Options;
+#if JSENGINE_PACKAGE
+		public Action<FunctionCode> Compiled; // of a package: what is done with its code (ModuleSource.Compiled), here at the first call
+#endif
 
 		public LateFile(string source, string name, string module, ParserOptions options)
 		{
@@ -248,6 +251,11 @@ namespace JsEngine
 
 			code.Become(c.Body(f, code.Name));
 
+#if JSENGINE_PACKAGE
+			if (file.Compiled != null)
+				file.Compiled(code);
+
+#endif
 			foreach (FunctionCode inner in code.Functions)
 				SetSource(inner, file.Source, file.Name);
 

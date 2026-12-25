@@ -8,8 +8,9 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 
 | Module | Line | Symbol in Unity | |
 |---|---|---|---|
-| [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
+| [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times: [how a game uses it](Temporal/guide.md) |
 | [SourceMaps](SourceMaps/README.md) | `JsSourceMaps.Library` | `JSENGINE_SOURCEMAPS` | errors, profiles and the debugger name the files before the bundler |
+| [Package](Package/README.md) | `JsPackage.Global(name, () => text)` | `JSENGINE_PACKAGE` | libraries in JavaScript, such as those of npm, as a part of the engine: in the game or downloaded, and [parts](Package/parts.md) that a game installs after it was opened |
 
 **In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The tick is all
 that a game needs: `JsGame` gives the module to its engine. Without it a script that says `Temporal` gets an error, and the Console says which tick is missing. The line above is for an engine of one's own,
@@ -17,7 +18,7 @@ and code that has to compile without the tick stands in `#if JSENGINE_TEMPORAL`.
 
 ## What it costs
 
-ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there.
+ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there. `Temporal` is of the core at 0ba9b52c, and `Package` of that at af2250a8.
 
 **Without a module** a finished game is the same as before the modules came, against the core at 61ba9ca6 and in a game with `UnityEngine`: 9,605,360 bytes of machine code, 18,164,512 of the stripped file and
 2,997,112 of metadata at Minimal, 8,449,168, 16,177,264 and 2,481,036 at High. The download is 27 and 22 bytes larger, since the metadata says of some methods that they are internal and not private.
@@ -26,8 +27,11 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Tempor
 
 | | machine code, High | download | machine code, Minimal | download |
 |---|---:|---:|---:|---:|
-| `Temporal`, all of it, with the big integers and zones from `TimeZoneInfo` | 155,668 | 109,248 | 136,640 | 95,487 |
+| `Temporal`, all of it, with the big integers and five calendars | 160,284 | 116,054 | 148,176 | 105,317 |
+| its reader of `zones.txt` ([Zones](Zones/README.md)) more; the file from 2000 on is 9 KB with deflate | 6,816 | 3,588 | in it | in it |
 | `SourceMaps` | 29,476 | 18,020 | 21,440 | 14,380 |
+| `Package`, without the text of a library, with the big integers | 59,196 | 33,624 | 95,624 | 59,196 |
+| the installer in it, `JsParts` ([parts](Package/parts.md)), more | 87,368 | 57,856 | in it | in it |
 
 At High the big integers are in the number (20 KB of code, 16 KB of download): without the module that game has none. At Minimal the engine's assembly has them in any case.
 

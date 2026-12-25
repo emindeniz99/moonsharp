@@ -11,3 +11,6 @@ using System.Runtime.CompilerServices;
 #if JSENGINE_SOURCEMAPS
 [assembly: InternalsVisibleTo("JsEngine.SourceMaps")]
 #endif
+#if JSENGINE_PACKAGE
+[assembly: InternalsVisibleTo("JsEngine.Package")]
+#endif

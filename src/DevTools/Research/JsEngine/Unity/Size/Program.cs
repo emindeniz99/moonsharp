@@ -22,6 +22,9 @@ static class Program
 			JsGame.Add(JsPhysics.AddTo);
 			JsGame.Add(JsPhysics2D.AddTo);
 #endif
+#if WITH_PACKAGE // no code of the package names it, so a game that does not either has only the hooks for it
+			JsGame.Options.Libraries.Add(new JsParts("a", (d, s) => true, (f, done) => done(null), f => null, (f, b) => { }).Library);
+#endif
 			JsBehaviour.Create(new GameObject(), JsGame.Engine.Run("class A extends JsBehaviour { } A"));
 #elif !UNITY
 			var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays }, ModuleLoader = (name, from) => null, TimeLimitMs = 2000 });

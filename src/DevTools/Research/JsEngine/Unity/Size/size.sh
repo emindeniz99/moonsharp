@@ -14,10 +14,12 @@ for one in "$@"; do
   kind="${one%-*}"; lib="$out/lib-$one"; rm -rf "$lib"; mkdir -p "$lib/analyzers"
   # Unity gives UnityLinker the assemblies that the game refers to, and what they refer to.
   case "$kind" in unity) dlls="";; engine) dlls="JsEngine";; physics) dlls="JsEngine JsEngine.Unity JsEngine.Unity.Physics JsEngine.Unity.Physics2D";; *) dlls="JsEngine JsEngine.Unity";; esac
-  for dll in $dlls ${MODULE:+JsEngine.$MODULE}; do from="$out/dll/player"; [ -n "${MODULE:-}" ] && case "$dll" in JsEngine | "JsEngine.$MODULE") from="$from/$MODULE";; JsEngine.Unity) from="$from/$MODULE/unity";; esac; cp "$from/$dll.dll" "$lib/"; done
+  # A module and those that it uses.
+  [ -z "${MODULE:-}" ] || cp "$out/dll/player/$MODULE"/JsEngine.*.dll "$lib/"
+  for dll in $dlls; do from="$out/dll/player"; [ -n "${MODULE:-}" ] && case "$dll" in JsEngine) from="$from/$MODULE";; JsEngine.Unity) from="$from/$MODULE/unity";; esac; cp "$from/$dll.dll" "$lib/"; done
   refs="$data/NetStandard/ref/2.1.0:$data/NetStandard/compat/2.1.0/shims/netfx:$lib"
   # shellcheck disable=SC2086 # several parts
   if [ -n "${WITHOUT:-}" ]; then REFERENCES="$refs" dotnet "${PARTSIZE:?}" "$lib/JsEngine.dll" "$here/parts.txt" $WITHOUT; fi
-  { echo "#define ${kind^^}"; cat "$here/Program.cs"; } > "$out/$one.cs"
+  { echo "#define ${kind^^}"; [ -z "${MODULE:-}" ] || echo "#define WITH_${MODULE^^}"; cat "$here/Program.cs"; } > "$out/$one.cs"
   LIBRARY="$lib" "$here/../../../UnityLocal/size.sh" "$data" "$out" "$one" arm64 "${one#*-}" "$out/$one.cs"
 done

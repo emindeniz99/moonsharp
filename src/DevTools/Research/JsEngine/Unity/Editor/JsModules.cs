@@ -49,6 +49,7 @@ namespace JsEngine.Editor
 				Error = "ReferenceError: Temporal is not defined" },
 			new Module { Name = "SourceMaps", Symbol = "JSENGINE_SOURCEMAPS", Globals = new string[0], Text = "errors, the profiler and the debugger name the files that a bundler or a minifier made a script from",
 				Error = "no error, but the places are those in the bundle" },
+			new Module { Name = "Packages and parts", Symbol = "JSENGINE_PACKAGE", Globals = new string[0], Text = "libraries of npm as a part of the engine, and parts of the game that come after it was opened. Your C# adds them: JsPackage, JsParts" },
 		};
 
 		// A part of the engine's own assembly: Engine/Api/Engine.Debugger.cs.

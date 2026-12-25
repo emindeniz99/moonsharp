@@ -2,7 +2,7 @@
 
 `size.sh` measures what the package adds to a game, and `ticks.sh` what each tick of *Project Settings > JavaScript Engine* is worth: it compiles the game with and without the symbol and writes the difference
 into `../Editor/JsSizes.cs`, where the page has its KB from. KB are 1,000 bytes of download: IL2CPP of Unity 2022.3.62f3 for ARM64 with `-Os`, the whole program with .NET, without Unity's own C++. The game is a
-component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,881 at High.
+component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,881 at High. The rows of Temporal and of packages and parts are the difference in the same game with Unity 6000.0.85f1.
 
 | Tick | Minimal | High |
 |---|---:|---:|
@@ -17,7 +17,8 @@ component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,88
 | `\p{..}` in regular expressions | 35 | 27 |
 | TypeScript | 21 | 26 |
 | **Small**: the first seven off | **135** | **130** |
-| Temporal, which a new project does not have | 97 | 94 |
+| Temporal, which a new project does not have | 111 | 97 |
+| Packages and parts, with the installer in use | 66 | 77 |
 | Debugger and profiler in release builds | 156 | 158 |
 
 [PartSize](../../../PartSize/README.md) (`WITHOUT="proxy eval"` with [parts.txt](parts.txt)) empties the methods of a part instead. It needs no change in the engine and is good for a first look: before the ticks

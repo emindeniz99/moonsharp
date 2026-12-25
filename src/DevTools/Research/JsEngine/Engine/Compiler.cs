@@ -861,6 +861,18 @@ namespace JsEngine
 			return m_Private[((PrivateIdentifier)key).Name];
 		}
 
+		int m_Low; // the first temporary of this statement
+
+		// Where the registers of a method call begin: some places above the numbers of this statement, and each call of a function in one of four places. So a loop finds
+		// the function and the object of its last round there; one object over another, or a number over it, is a write barrier.
+		void LeaveRoom()
+		{
+			int low = m_Low + 3 | 3;
+			m_Next = m_Next > low ? m_Next | 3 : low + 4 * (m_Calls++ & 3);
+		}
+
+		int m_Calls;
+
 		int Temporary(int count = 1)
 		{
 			int r = m_Next;
@@ -1610,6 +1622,7 @@ namespace JsEngine
 
 		void Statement(Statement n)
 		{
+			m_Low = m_Next;
 			int save = m_Next;
 			bool holds = n.Kind >= NodeKind.WhileStatement && n.Kind <= NodeKind.ForOfStatement && Hold(n);
 			int after = m_Next;

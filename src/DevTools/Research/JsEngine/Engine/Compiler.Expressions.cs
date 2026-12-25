@@ -376,6 +376,7 @@ namespace JsEngine
 					break;
 				case NodeKind.NewExpression:
 					{
+						LeaveRoom();
 						int f = Temporary(2);
 
 						if (m_Reload != null && m_Parent == null)
@@ -1249,6 +1250,9 @@ namespace JsEngine
 		// template: that of a tag, whose texts are the first argument.
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
+			if (callee.Kind == NodeKind.MemberExpression)
+				LeaveRoom();
+
 			// Before the arguments: behind them stand those that a ... has more of.
 			int special = eval != null ? Temporary(4) : 0, f = Temporary(2), place, math = template == null && !optional && eval == null ? MathOf(callee, arguments) : -1;
 			Op known;

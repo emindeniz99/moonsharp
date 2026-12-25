@@ -110,7 +110,7 @@ namespace MoonSharp.Interpreter
 
 		// m_Array[i] holds key i + 1: absent (nil, not placed in the order), s_DeadSlot, or the value.
 		LuaValue[] m_Array;
-		// A list that only ever got numbers of one kind, one after the other: the bits (LuaValue.Integer) of the values of
+		// A list that only ever got numbers of one kind, one after the other, and lost only its last one: the bits (LuaValue.Integer) of the values of
 		// keys 1..m_Prefix, all floats or, with the IntegerListFlag, all integers. m_Array is null then, m_Length is
 		// m_Prefix, and no key above it is in the hash part. A third of the memory, and nothing in it for the collector to look at.
 		// Anything else moves the values to m_Array, once (LeaveList).
@@ -146,7 +146,7 @@ namespace MoonSharp.Interpreter
 		// for an array key.
 		List<int> m_Pending;
 		// array growth checks to skip after the array was found too sparse to grow; or, negative, the size that the array
-		// part gets when it is made (ReserveArray)
+		// part gets when it is made (ReserveArray). With m_List: the highest key that it has lost since it got the last new one, or 0
 		int m_GrowSkip;
 
 		readonly Script m_Owner;
@@ -444,7 +444,7 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Stores <paramref name="value"/> (not nil) under integer key <paramref name="key"/> when that is the next one of a table
-		/// whose keys all came one after the other, and there is room: t[#t + 1] = v. Else false, and nothing is changed.
+		/// whose keys all came one after the other, and there is room or it is the first: t[#t + 1] = v. Else false, and nothing is changed.
 		/// The caller has looked for __newindex.
 		/// </summary>
 		internal bool TryAppend(long key, ref LuaValue value)
@@ -471,15 +471,20 @@ namespace MoonSharp.Interpreter
 			{
 				long[] list = m_List;
 
-				if (list == null || key > list.Length || value.Type != ListType)
+				if (list == null)
+					AddFirst(ref value);
+				else if (key > list.Length || value.Type != ListType)
 					return false;
-
-				list[(int)key - 1] = value.Integer;
+				else
+				{
+					list[(int)key - 1] = value.Integer;
+					m_GrowSkip = 0;
+				}
 			}
 
 			m_Prefix = (int)key;
 
-			// No key is above it, so it is the border, and the next #t need not look.
+			// m_Count is 0, so no key is above it: it is the border, and the next #t need not look.
 			if (m_Length == (int)key - 1)
 			{
 				m_Length = (int)key;
@@ -1636,6 +1641,21 @@ namespace MoonSharp.Interpreter
 			return value.Type == DataType.Number || value.Type == LuaValue.IntegerType;
 		}
 
+		// Gives a table without an array and without a list its first value, with key 1. The caller sets the prefix.
+		void AddFirst(ref LuaValue value)
+		{
+			if (IsNumber(ref value))
+			{
+				StartList(value.Type, 0);
+				m_List[0] = value.Integer;
+				return;
+			}
+
+			CheckOwnership(ref value);
+			TryGrowArrayFor(1);
+			m_Array[0].Set(ref value);
+		}
+
 		// The first value of the table is a number, with key 1.
 		void StartList(DataType type, int count)
 		{
@@ -1667,11 +1687,23 @@ namespace MoonSharp.Interpreter
 
 				m_List[key - 1] = value.Integer;
 				m_Prefix = m_Length = key;
+				m_GrowSkip = 0;
 				return true;
 			}
 
-			if (key > m_Prefix && value.IsNil())
-				return true;
+			if (value.IsNil())
+			{
+				if (key > m_Prefix)
+					return true;
+
+				// The last one is gone. With other keys in the table it is dead in its place in the order instead.
+				if (CanLose(key))
+				{
+					m_GrowSkip = Math.Max(m_GrowSkip, key);
+					m_Prefix = m_Length = key - 1;
+					return true;
+				}
+			}
 
 			LeaveList();
 			return false;
@@ -1693,6 +1725,14 @@ namespace MoonSharp.Interpreter
 			CheckWritable();
 			LeaveList();
 			return true;
+		}
+
+		/// <summary>
+		/// Whether a nil for <paramref name="key"/> makes m_List shorter by one, which needs no memory.
+		/// </summary>
+		internal bool CanLose(long key)
+		{
+			return m_List != null && key == m_Prefix && m_Count == 0;
 		}
 
 		/// <summary>
@@ -1718,6 +1758,16 @@ namespace MoonSharp.Interpreter
 
 			m_Array = array;
 			m_List = null;
+
+			// The keys that it has lost are dead ones of the array: a loop over the table can be at one.
+			int lost = m_Count == 0 ? m_GrowSkip : 0;
+			m_GrowSkip = 0;
+
+			while (m_Prefix < lost)
+			{
+				array[m_Prefix++] = s_DeadSlot;
+				AddPending(~m_Prefix);
+			}
 		}
 
 		bool TryGrowArrayFor(int key)
@@ -2611,7 +2661,8 @@ namespace MoonSharp.Interpreter
 			{
 				int idx = GetIntegralKey(key.Number);
 
-				if (idx > 0 && idx <= m_Prefix)
+				// The keys that it has lost are known until a new one comes, as dead keys are.
+				if (idx > 0 && (idx <= m_Prefix || (m_Count == 0 && idx <= m_GrowSkip)))
 					return idx - 1;
 			}
 			else if (key.Type == DataType.Number && m_Array != null)
@@ -2691,7 +2742,7 @@ namespace MoonSharp.Interpreter
 			if (pos == int.MaxValue)
 			{
 				// the end: every place that was left
-				pos = m_Prefix + m_Count;
+				pos = Math.Max(start, m_Prefix + m_Count);
 
 				if ((m_Flags & RunFlag) != 0)
 					pos += m_Entries[m_Count - 1].Next - m_Entries[m_Count - 1].Hash;

@@ -389,7 +389,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue ret = list.Get(pos);
 			LuaValue nil = LuaValue.Nil;
 
-			if (pos < len)
+			if (pos < len && !list.CanLose(len))
 				list.LeaveListFor(ref nil);
 
 			for (; pos < len; pos++)

@@ -106,8 +106,9 @@ namespace JsEngine
 		AsyncValue, // R(B), awaited, = the value; R(A + 3) = whether that was the end
 		AsyncClose, // R(B) = what to await when the loop is left
 		KeysIn,     // R(A) = the array of the names that for (x in R(A)) visits
-		AddList,    // ...R(B) at the end of the array R(A)
+		AddList,    // ...R(B) at the end of the array R(A); N = 1: R(B) is an array of the engine, whose iterator nobody asks for
 		Import,     // R(A) = import(R(B), R(B + 1)) in the module with the name K[C]
+		Data,       // R(A) = a copy of the DataLiteral K[B]
 		Power,      // R(A) = R(B) ** R(C)
 		Using,      // R(A) = what collects the values of `using` in a block; N = 1, 2: R(B) goes into it, 2: with await; 3: the error R(B) does
 		UsingEnd,   // a step of disposing of what is in R(A): R(A + 1) = whether R(C) has to be awaited; R(B) is that of the finally

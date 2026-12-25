@@ -327,11 +327,13 @@ namespace JsEngine
 					return CloseAsync(a, bp + i.B);
 				case Op.KeysIn:
 					return KeysIn(a);
+				case Op.Data:
+					return CopyData((DataLiteral)function.K[i.B].Object, a);
 				case Op.AddList:
 					{
 						var list = (JsArray)Stack[a].Object;
 
-						if (!ToList(bp + i.B))
+						if (i.N == 0 && !ToList(bp + i.B))
 							return false;
 
 						var from = (JsArray)Stack[bp + i.B].Object;

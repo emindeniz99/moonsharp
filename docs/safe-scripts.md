@@ -109,6 +109,7 @@ run the same files.
 - **Scripts that share a `Script` or a context.** They share its memory: one that fills it leaves nothing for the
   others. Read-only libraries protect functions, not globals or your own tables inside tables. Use one `Script` for
   each author.
+  One of them can also decide what a later one gets ([hosting.md](hosting.md#scripts-that-do-not-trust-each-other)).
 - **Library functions in the JSON hosts.** They have no option for read-only libraries, so a script can replace
   `string.format` for later calls in its context.
 - **What `print` writes in a plain `Script`.** It goes to `Options.DebugPrint`, call by call. The JSON hosts limit it.

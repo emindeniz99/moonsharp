@@ -295,7 +295,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue pow(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			return exec2(executionContext, args, "pow", (d1, d2) => Math.Pow(d1, d2));
+			return exec2(executionContext, args, "pow", (d1, d2) => Execution.VM.Processor.Power(d1, d2));
 		}
 
 		[MoonSharpModuleMethod]

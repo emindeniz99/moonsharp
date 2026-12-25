@@ -94,6 +94,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				put(load('return --[==[ \0 ]==] 2')())");
 		}
 
+		// Math.Pow of Unity's Mono and IL2CPP gives nan or 0 here. The names keep the compiler from computing it.
+		[Test]
+		public void Power_OfNanInfinityAndMinusZeroIsThatOfC()
+		{
+			Check("1 1 1 1 1|-inf -inf inf -inf|1 1 1 -inf|nan nan inf 0", @"
+				local nan, inf, one, zero = 0/0, 1/0, 1, -0.0
+				local function s(x) return x ~= x and 'nan' or x end
+				put(one ^ nan, nan ^ 0, nan ^ zero, (-one) ^ inf, (-one) ^ -inf)
+				put(1 / zero ^ 1, 1 / zero ^ 3, 1 / zero ^ 2, 1 / (-inf) ^ -3)
+				put(math.pow and math.pow(one, nan) or 1, math.pow and math.pow(nan, 0) or 1, 1 ^ nan, 1 / zero ^ one)
+				put(s(nan ^ 1), s((-one) ^ 0.5), zero ^ -2, (-inf) ^ -2)");
+		}
+
 		// The exponent was rounded, not cut; 2^exponent was computed first, so 0 * 2^1731 was nan and
 		// 2^1000 * 2^-1080 was 0.
 		[Test]

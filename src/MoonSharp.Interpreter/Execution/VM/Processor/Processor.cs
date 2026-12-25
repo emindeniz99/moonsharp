@@ -230,6 +230,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void LeaveProcessor(NativeThread thread)
 		{
+			if (m_Debug.Profiler != null)
+				LeaveProfiler();
+
 			m_Debug.EntryDepth -= 1;
 			thread.Nesting--;
 
@@ -406,7 +409,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (m_Debug.ActiveDebugger != null)
 					m_Debug.Armed = m_Debug.Countdown = 0;
+
+				m_Debug.ArmProfiler();
 			}
+
+			if (m_Debug.Profiler != null)
+				m_Debug.Profiler.Enter(m_Debug.EntryDepth);
 
 			if (m_Parent != null)
 			{

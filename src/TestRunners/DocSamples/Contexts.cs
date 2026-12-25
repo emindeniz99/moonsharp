@@ -97,6 +97,7 @@ namespace DocSamples
 			{
 				Before = "local web = { Get = function(self, url) return 'news' end } local show = print ", Unchecked = true, Output = "news",
 			},
+			["profiling.md csharp 1"] = new Context { Output = "near (game.lua:2)" },
 			["await.md csharp 1"] = new Context { Output = "32" },
 			["await.md csharp 2"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "later" },
 			["await.md csharp 3"] = new Context { Output = "6 8" },

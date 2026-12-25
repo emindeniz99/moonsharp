@@ -50,6 +50,8 @@ positions of errors.
 - `Script.TimeLimitMs` stops a call, or the compiling of a text, that takes too long, without an `InterruptHandler` of your own and a clock to set before each call.
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
+- `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in game programs while it is on; a Unity sample writes the
+  ten most expensive ones to the Console ([docs/profiling.md](docs/profiling.md)).
 - A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.
 - Lua 5.5 scripts: `string.byte` gives the UTF-16 unit above 255 too, and `string.char` takes it. Lua 5.2 scripts keep 63.
 - Lua 5.5 scripts: `string.unpack` and a binary file refuse a character above 255; they took its low byte.
@@ -349,6 +351,9 @@ positions of errors.
   `require` and `package.searchpath` with long names and paths, patterns with very long sets, `os.date` with a long format, and any function with a long
   string as its second argument ([MIGRATING](docs/MIGRATING.md#library-calls-that-worked-for-seconds-now-ask-the-limits)). A check in CI
   (`src/TestRunners/LibraryLoops`) now reads every loop of the library.
+- **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to
+  index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does. Register code only
+  ([MIGRATING](docs/MIGRATING.md#scripts-run-as-register-code)).
 - **A script could call private C# through a Unity component.** `hero:SendMessage("Secret")`, `Invoke`, `InvokeRepeating`,
   `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour`, and so did the static members of
   `UnityEngine.Object`. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]` shows one

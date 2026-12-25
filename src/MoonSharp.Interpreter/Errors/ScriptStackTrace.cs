@@ -31,15 +31,21 @@ namespace MoonSharp.Interpreter
 				if (call.FrameIndex < 0 || (isLua && !IsUserCode(script, call.Location)))
 					continue;
 
-				// "f (local)" is the name of a local function. Only a chunk from a dump gives its name.
-				string name = call.Name == Tree.Statements.ChunkStatement.ROOT_NAME ? null : call.Name;
-				int kind = name != null && name.Length > 0 && name[0] != '<' ? name.IndexOf(" (", System.StringComparison.Ordinal) : -1;
-
 				// A C# function has the location of its call.
-				frames.Add(new ScriptStackFrame(kind > 0 ? name.Substring(0, kind) : name, script, isLua ? call.Location : null));
+				frames.Add(new ScriptStackFrame(FunctionName(call.Name), script, isLua ? call.Location : null));
 			}
 
 			return frames.ToArray();
+		}
+
+		/// <summary>The name for people: "f (local)" is that of a local function, and only a chunk from a dump gives its name.</summary>
+		internal static string FunctionName(string name)
+		{
+			if (string.IsNullOrEmpty(name) || name[0] == '<')
+				return name == Tree.Statements.ChunkStatement.ROOT_NAME ? null : name;
+
+			int kind = name.IndexOf(" (", System.StringComparison.Ordinal);
+			return kind > 0 ? name.Substring(0, kind) : name;
 		}
 
 		/// <summary>Whether a location is in a chunk of the script, and not in C#, the library or a dynamic expression.</summary>

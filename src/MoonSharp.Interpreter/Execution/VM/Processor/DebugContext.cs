@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Debugging;
+using MoonSharp.Interpreter.Diagnostics;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -48,6 +49,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public int CallsPerClock = 1;
 			public int Clock;
 			public bool AskSoon;
+
+			// Null while no profiler is on.
+			public ScriptProfiler Profiler;
+
+			// The next look of the profiler can come before the next call of the interrupt handler.
+			public void ArmProfiler()
+			{
+				if (Profiler != null && Profiler.Due - Executed < Countdown)
+					Armed = Countdown = (int)Math.Max(1, Profiler.Due - Executed);
+			}
 
 			public void Rearm(int countdown)
 			{

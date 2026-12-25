@@ -361,8 +361,8 @@ For app or game logic that a server sends and every client runs. The owner wante
    the app, the language and the API. Left: the same for the other hosts, and for bytecode, once it is checked. Which signature algorithms
    Unity, the browser and Java all have is not looked up [U].
 4. **Finding faults on players' devices.** In place: errors that name the variable, tracebacks as in Lua. Left: the frames of a coroutine
-   that died of an error (`perf/chunk-code` keeps them), and a profiler that says the time of each Lua function and is cheap enough for a
-   development build.
+   that died of an error (`perf/chunk-code` keeps them); the profiler ([profiling.md](profiling.md)) on IL2CPP and on a phone, where neither its
+   cost nor its result is measured.
 5. **Memory against Lua-CSharp.** `coroutines` and `strings` of its own suite took 4 to 15 times its bytes in October 2026
    ([numbers](research/lua-csharp-own-bench.md)). Run that suite again before choosing what to cut.
 

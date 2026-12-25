@@ -40,7 +40,8 @@ Processor:RegisterGetTable 1
 Processor:RegisterIndex 1
 Processor:RegisterIndexMany 1
 Processor:RegisterIndexSelf 1
-Processor:RegisterIndexSet 2
+Processor:RegisterIndexSet 1
+Processor:RegisterIndexSetField 1
 Processor:RegisterIndexSetMany 1
 Processor:RegisterInitArray 1
 Processor:RegisterInitField 1

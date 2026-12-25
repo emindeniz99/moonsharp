@@ -107,6 +107,8 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `tostring({})`, `%p` of a table, a function, a coroutine or a C# object | an address | a number that the script counts: 1 for the first object that it shows. Two equal runs print the same |
 | `math.log(3, 2)`, the last digit | as the C library's `log2` gives it | can differ by one in the last place; powers of two are exact |
 | `global _ENV = 1`, `global a, _ENV = 1, 2` | compiles; the second is "global '_ENV' already defined" when it runs | a syntax error: "_ENV is global when accessing variable '_ENV'". `global _ENV` without a value is as in Lua |
+| `debug.getlocal(level, n)`, `debug.setlocal` | also lists what has no name in the source: `(for state)`, `(temporary)`, `(vararg table)`; a negative `n` is a vararg | the named locals in scope, in the order of their declarations; nil for a negative `n`. A loop over `n` until nil that skips names with `(` sees the same in both |
+| `debug.getinfo(f, "L").activelines`, `debug.getinfo(1, "t").extraargs` | the lines with code; the count of `__call` values before the arguments | nil |
 | A chain of more than 15 `__call` | "'__call' chain too long" | followed up to 100; then "attempt to call a table value" |
 | `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are. The one gap of `<close>`: a closer that has to wait (a coroutine-driven scheduler) cannot |
 | `coroutine.close()` or `coroutine.close(coroutine.running())` inside a coroutine | closes the coroutine, which ends there | "cannot close a running coroutine" |

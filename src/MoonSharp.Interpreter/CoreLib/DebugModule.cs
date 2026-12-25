@@ -364,6 +364,11 @@ namespace MoonSharp.Interpreter.CoreLib
 						break;
 					case 'L':
 						break;
+					case 'r' when executionContext.Lua55:
+						// What a hook is told about the values of a call or a return; there are no hooks.
+						t.Set("ftransfer", DynValue.NewInteger(0));
+						t.Set("ntransfer", DynValue.NewInteger(0));
+						break;
 					default:
 						throw ScriptRuntimeException.BadArgument(arg + 1, "getinfo", "invalid option");
 				}
@@ -372,53 +377,60 @@ namespace MoonSharp.Interpreter.CoreLib
 			return DynValue.NewTable(t);
 		}
 
-		//[MoonSharpModuleMethod]
-		//public static DynValue getlocal(ScriptExecutionContext executionContext, CallbackArguments args)
-		//{
-		//	Coroutine c;
-		//	int funcIdx;
-		//	Closure f;
-		//	int nextArg = ParseComplexArgs("getlocal", executionContext, args, out c, out f, out funcIdx);
+		// getlocal ([thread,] f, local): the name and the value of the local-th variable in scope of the function
+		// at level f, or the name of a parameter of the function f.
+		[MoonSharpModuleMethod]
+		public static DynValue getlocal(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return Local(executionContext, args, "getlocal", false);
+		}
 
-		//	int localIdx = args.AsInt(nextArg, "getlocal");
+		// setlocal ([thread,] level, local, value): the name of the variable, or nothing when there is none.
+		[MoonSharpModuleMethod]
+		public static DynValue setlocal(ScriptExecutionContext executionContext, CallbackArguments args)
+		{
+			return Local(executionContext, args, "setlocal", true);
+		}
 
-		//	if (f != null)
-		//	{
-				
-		//	}
-		//	else
-		//	{
+		private static DynValue Local(ScriptExecutionContext executionContext, CallbackArguments args, string name, bool set)
+		{
+			Processor processor = executionContext.GetCallingCoroutine().Processor;
+			int arg = 0;
 
-		//	}
+			if (args[0].Type == DataType.Thread)
+			{
+				processor = args[0].Coroutine.Processor;
+				arg = 1;
+			}
 
+			DynValue f = args[arg];
+			int n = args.AsInt(arg + 1, name);
+			DynValue value = null;
+			string local;
+			CallInfo call = default(CallInfo);
 
+			if (!set && (f.Type == DataType.Function || f.Type == DataType.ClrFunction))
+			{
+				local = f.Type == DataType.Function ? processor.ParameterName(f.Function, n) : null;
+			}
+			else
+			{
+				int level = args.AsInt(arg, name);
 
-		//}
+				// Level 0 of a coroutine that waits is yield in Lua, and its function here.
+				if (arg == 1 && processor.State == CoroutineState.Suspended)
+					level--;
 
-		//private static int ParseComplexArgs(string funcname, ScriptExecutionContext executionContext, CallbackArguments args, out Coroutine c, out Closure f, out int funcIdx)
-		//{
-		//	DynValue arg1 = args[0];
-		//	int argbase = 0;
-		//	c = null;
+				if (level >= 0 && !processor.GetCallInfo(level, out call))
+					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), name, "level out of range");
 
-		//	if (arg1.Type == DataType.Thread)
-		//	{
-		//		c = arg1.Coroutine;
-		//		argbase = 1;
-		//	}
+				local = level < 0 ? null : processor.Local(call.Frame, n, out value, set ? args[arg + 2] : null);
+			}
 
-		//	if (args[argbase].Type == DataType.Number)
-		//	{
-		//		funcIdx = (int)args[argbase].Number;
-		//		f = null;
-		//	}
-		//	else
-		//	{
-		//		funcIdx = -1;
-		//		f = args.AsType(argbase, funcname, DataType.Function, false).Function;
-		//	}
+			if (local == null)
+				return DynValue.Nil;
 
-		//	return argbase + 1;
-		//}
+			return value == null || set ? DynValue.NewString(local) : DynValue.NewTuple(DynValue.NewString(local), value);
+		}
 	}
 }

@@ -259,8 +259,7 @@ what actually works and lists the rest in `Warnings` (the CLI prints them):
 - a standard function LuaLS still offers although the script lacks it.
   LuaLS can only switch whole libraries; the generator declares the global
   functions, `os` and `package` itself, but keeps LuaLS's `io` and `debug`.
-  MoonSharp has no `io.popen` and no `debug.getlocal`, `setlocal`,
-  `gethook` or `sethook`.
+  MoonSharp has no `io.popen` and no `debug.gethook` or `sethook`.
 
 ## Standard library
 

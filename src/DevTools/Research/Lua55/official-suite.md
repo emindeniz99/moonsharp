@@ -86,7 +86,7 @@ that ends it. `goto.lua` and `math.lua` were two of the three that one repair wo
 | `db.lua` | from line 16 | Hooks, then `debug.getlocal` and `setlocal` | A feature each |
 | `files.lua` | 1, then an error at 43 | `io.stdin.close()` without a file; then `getmetatable(io.stdin).__name` | A file would need a metatable that scripts see |
 | `calls.lua` | 5, then an error at 425 | `debug.getinfo(1, "t").extraargs`; a chain of more than 15 `__call` is "'__call' chain too long" (here 100 are followed, by a call and by `pcall`, and a longer one is "attempt to call a table value"); `debug.getinfo(f).source` of `load(s, "modname")`; `string.dump` of a function with upvalues | A few lines each but the last, which is refused on purpose |
-| `errors.lua` | 14, then an error at 663 | A light userdata (1); `FILE*` as the type of a file in the message of a wrong argument (2: `math.sin(io.input())`, `io.input(XX)`) and the metatable of a file (1); `?:?:` for a function without debug information (2); the name in `t:bbb()` after many constants, "bad self" and "'table.sort'" in three messages; the length of a chunk name in a message (2); the line of an error inside a statement of several lines (3) | One by one, and the file passes only with all of them |
+| `errors.lua` | 14 less the two of `FILE*` in a wrong argument, which are repaired and not counted again; then an error at 663 | A light userdata (1); the metatable of a file (1); `?:?:` for a function without debug information (2); the name in `t:bbb()` after many constants, "bad self" and "'table.sort'" in three messages; the length of a chunk name in a message (2); the line of an error inside a statement of several lines (3) | One by one, and the file passes only with all of them |
 
 ## With the register engine on and off
 
@@ -135,7 +135,8 @@ What the run found and the fork now does as Lua 5.5 does, each with a case in `l
 - `global _ENV` is no error, and the first global that is used after it is, by its name;
 - "number (field 'huge') has no integer representation" names the variable;
 - the string `__name` of a table's metatable is its type in the messages of operators, comparisons, `for` and wrong
-  arguments, and a file is a `FILE*` in those of operators, comparisons and `for`.
+  arguments, and a file is a `FILE*` there;
+- `debug.getlocal` and `debug.setlocal` exist, for the named locals (`db.lua` still stops before it gets to them, at `debug.gethook`).
 
 And one in both modes, with a unit test: a `coroutine.resume` that is refused ("cannot resume non-suspended
 coroutine") left the coroutine marked dead, so after `coroutine.resume(coroutine.running())` the main

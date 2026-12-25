@@ -374,7 +374,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (25)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (26)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -400,10 +400,11 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
 - [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
 - [`debug.getinfo` does not count a function that ended in a tail call](#debuggetinfo-does-not-count-a-function-that-ended-in-a-tail-call)
+- [`debug.getlocal` and `debug.setlocal` exist](#debuggetlocal-and-debugsetlocal-exist)
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (32)</summary>
+<details><summary><b>The language</b> (33)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -432,6 +433,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
 - [A script can run Lua 5.5](#a-script-can-run-lua-55)
 - [A chunk goes with its last function](#a-chunk-goes-with-its-last-function)
+- [A wrong argument is named as Lua names it: `FILE*` and `__name`](#a-wrong-argument-is-named-as-lua-names-it-file-and-__name)
 - [Four more things of a Lua 5.5 script that the official tests found](#four-more-things-of-a-lua-55-script-that-the-official-tests-found)
 - [Seven small things of a Lua 5.5 script that the official tests found](#seven-small-things-of-a-lua-55-script-that-the-official-tests-found)
 - [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
@@ -5601,6 +5603,37 @@ of an error looks for. The same with register code and on the stack engine, and 
 **Affected:** scripts that read a level of `debug.getinfo` through such a call: a helper written for Lua that reports "the caller's line"
 now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
 `(tail call)` at the end of some lines.
+
+## `debug.getlocal` and `debug.setlocal` exist
+
+**Before:** both were nil. An error handler of a mod, or a test framework such as busted or luaunit, could not print the locals
+of the function that failed.
+
+**After:** `debug.getlocal([thread,] level, n)` returns the name and the value of the `n`-th local variable that is in scope at
+that level, in the order of the declarations, and nil when there are fewer; `debug.getlocal(f, n)` returns the name of the
+`n`-th parameter of a function; `debug.setlocal([thread,] level, n, value)` assigns and returns the name. A level that does not
+exist is "bad argument #1 to 'getlocal' (level out of range)". It is so in a Lua 5.2 and in a Lua 5.5 script, with register code
+and without, and the levels are those of `debug.getinfo`: through `pcall`, `xpcall` and its handler, a function that
+`table.sort` or `string.gsub` calls, a metamethod, a coroutine. They are part of the `debug` module, which only
+`CoreModules.Preset_Complete` includes: with `setlocal` a script changes the variables of every function that waits on the
+stack, as it could change their upvalues with `debug.setupvalue`.
+
+Where an answer differs from Lua: only variables with a name in the source are listed, so the numbers after a `for` loop's
+variables are smaller than Lua's, which also counts `(for state)` and `(temporary)`; a negative `n` gives nil where Lua gives a
+vararg. `debug.getinfo(level, "r")` of a Lua 5.5 script has `ftransfer` and `ntransfer`, both 0, since there are no hooks.
+
+**Affected:** scripts that test `debug.getlocal` before they use it now take that path under `Preset_Complete`.
+
+## A wrong argument is named as Lua names it: `FILE*` and `__name`
+
+**Before:** `math.sin(io.stdout)` said "number expected, got userdata", `io.close({})` said "userdata expected, got table", and
+`("x"):rep(t)` said "got table" for a table whose metatable has a `__name`.
+
+**After:** a function that expects a file says "FILE* expected", in both versions of Lua. In a Lua 5.5 script the value that came
+is a "FILE*" when it is a file and has the string `__name` of its metatable when it is a table, in every function of the
+library, and in the comparisons of `math.max`, `math.min` and `table.sort` ("attempt to compare number with My Type").
+
+**Affected:** scripts and tests that compare these texts.
 
 ## Four more things of a Lua 5.5 script that the official tests found
 

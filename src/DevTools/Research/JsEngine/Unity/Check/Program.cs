@@ -67,6 +67,36 @@ static class SampleCheck
 		Is("the end of a script", Lines(), "end of Cube");
 		Is("the end", Lines() + JsGame.Behaviours.Count + (JsGame.Current == null), "0True");
 
+#if UNITY_EDITOR
+		// The debugger, which stays when a file changes and goes with the game
+		Scene.Play();
+		var debugged = new GameObject("Debugged").AddComponent<JsBehaviour>();
+		typeof(JsBehaviour).GetField("debugger", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(debugged, true);
+		File.WriteAllText("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tthis.all = seconds;\n\t}\n}");
+		debugged.Script = (JsFile)Scene.Import("Assets/Stop.js");
+		int port = int.Parse(System.Text.RegularExpressions.Regex.Match(Lines(), "port ([0-9]+)").Groups[1].Value);
+
+		using (var editor = new CodeEditor(port, "Assets/Stop.js", 3))
+		{
+			Scene.Frame();
+			Is("a stop", string.Join(" ", editor.Stops), "update:3");
+			Change("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tconsole.log('changed');\n\t}\n}");
+			Frames(3);
+			editor.Stops.Clear();
+			Scene.Frame();
+			Is("a stop in the changed file", string.Join(" ", editor.Stops) + " " + editor.Output.Contains("changed"), "update:3 True");
+			Change("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tconsole.log('wrong);\n\t}\n}");
+			Frames(3);
+			editor.Stops.Clear();
+			Scene.Frame();
+			Is("a stop in the old one, since the new one has a mistake", string.Join(" ", editor.Stops), "update:3");
+			Scene.Stop();
+			Is("the port is closed", System.Threading.SpinWait.SpinUntil(() => editor.IsClosed, 5000), true);
+		}
+
+		Lines();
+#endif
+
 		// TypeScript, a module, a class of C#
 		Scene.Play();
 		new GameObject("Sample").AddComponent<ArenaSample>();

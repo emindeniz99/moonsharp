@@ -1,0 +1,76 @@
+using System;
+using JsEngine.Debugging;
+
+namespace JsEngine
+{
+	public sealed partial class Engine
+	{
+		DebugServer m_Debugger;
+
+		/// <summary>
+		/// Lets a code editor stop the scripts of this engine, step through them and look at their variables: the Debug Adapter Protocol over a socket of this machine. Call it
+		/// before the first script is read, and only in development: who can connect can run any code in the game. Until somebody connects, scripts run as fast as without.
+		/// While a script is stopped, the thread that called it waits. <see cref="Dispose"/> closes the port. A program that never calls this method need not contain the debugger.
+		/// </summary>
+		/// <param name="port">The port, 0 for a free one.</param>
+		/// <returns>The port.</returns>
+		public int StartDebugger(int port = 0)
+		{
+			Runtime r = Used;
+
+			if (m_Debugger != null)
+				throw new InvalidOperationException("the engine has a debugger");
+
+			m_Debugger = new DebugServer(r, port);
+			Print(r);
+			return m_Debugger.Port;
+		}
+
+		/// <summary>Waits until a code editor has connected and sent its breakpoints, for scripts that run at the start. False: the time is over.</summary>
+		public bool WaitForDebugger(int milliseconds) { return m_Debugger != null ? m_Debugger.WaitForClient(milliseconds) : throw new InvalidOperationException("StartDebugger comes first"); }
+
+		internal bool HasDebugger { get { return m_Debugger != null; } }
+
+		// The next engine takes over the server with the editor that is connected, before it reads a script.
+		internal void HandDebuggerTo(Engine next)
+		{
+			if (m_Debugger == null)
+				return;
+
+			m_Debugger.Follow(next.Used);
+
+			next.m_Debugger = m_Debugger;
+			m_Debugger = null;
+			next.Print(next.Used);
+		}
+
+		bool m_Prints;
+
+		// console.log goes to the editor too.
+		void Print(Runtime r)
+		{
+			if (m_Prints)
+				return;
+
+			Action<ConsoleLevel, string> host = r.Console;
+			m_Prints = true;
+
+			r.Console = (level, text) =>
+			{
+				if (host != null)
+					host(level, text);
+
+				if (m_Debugger != null)
+					m_Debugger.Print(text);
+			};
+		}
+
+		void CloseDebugger()
+		{
+			if (m_Debugger != null)
+				m_Debugger.Dispose();
+
+			m_Debugger = null;
+		}
+	}
+}

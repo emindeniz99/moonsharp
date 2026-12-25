@@ -233,7 +233,7 @@ A source generator writes the code that gives C# classes to scripts ([Interop](I
 
 [JsExport] public partial class Enemy { .. }
 
-JsExports.AddTo(engine);                                 // everything that this assembly exports; generated, in JsEngine.Generated
+JsExports.AddTo(engine);                                 // everything that this assembly exports; generated
 engine.Global.Set("boss", engine.Export(boss));          // the object for a script
 var damage = engine.Run("damage").To<Damage>();          // a function of a script as a delegate: the fastest call, and no garbage
 var target = engine.Run("boss.target").To<Enemy>();      // and an object of C# back
@@ -244,15 +244,21 @@ var target = engine.Run("boss.target").To<Enemy>();      // and an object of C# 
 - **After `Dispose`** a delegate that C# still holds, in an event for example, does nothing and gives `default`. Otherwise a script that was loaded again would be called twice.
 - What only generated code calls is public for the compiler, and in `JsEngine.Generated`. This page does not promise it: it goes with the generator of the same version.
 
+## A debugger
+
+`engine.StartDebugger(port)`, before the first script is read, lets VS Code stop the scripts, over the Debug Adapter Protocol and a socket of this machine; `Dispose` closes it. It is a method and no option
+of `EngineOptions`, so a game that does not call it does not contain the code. `engine.WaitForDebugger(ms)` is for scripts that run at the start.
+
 ## In Unity
 
 [Unity](Unity) is the package; its [README](Unity/README.md) is what a game's author reads. `Unity/stage.sh OUT ZIP` writes it, as a folder and as a zip for `Packages`. `Unity/check.sh` checks it,
 with `UNITY_DATA` also with Unity's own compilers and assemblies, which are never in the repository.
 
-- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the three public types below, and `JsEngine.Editor` with the importer.
+- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the public types below, and `JsEngine.Editor` with the importer.
 - **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
 - **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
 - **`JsBehaviour`**, the component: one object of the file's default class for each.
+- **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` gives to its engine: what games call often of Unity's types, and `getComponent`.
 - **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
 - **A changed file starts all scripts again** in a new engine, once all files are read without a mistake. Keeping the variables of the old ones would bring back exactly the numbers that somebody has just changed.
 
@@ -296,7 +302,9 @@ Engine.NewFunction(string name, JsCallback callback): public JsValue
 Engine.NewObject(): public JsValue
 Engine.NewPromise(): public JsPromise
 Engine.Run(string code, string fileName = "script.js"): public JsValue
+Engine.StartDebugger(int port = 0): public int
 Engine.Tick(double deltaSeconds = 0): public void
+Engine.WaitForDebugger(int milliseconds): public bool
 Engine: sealed class : IDisposable
 EngineOptions..ctor(): public constructor
 EngineOptions.Console: public Action<ConsoleLevel, string> { get; set; }

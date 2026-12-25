@@ -129,6 +129,7 @@ namespace UnityEngine
 
 	public static class Resources
 	{
+		public static T[] FindObjectsOfTypeAll<T>() { return Scene.Objects.SelectMany(o => o.Components).OfType<T>().ToArray(); }
 		public static T Load<T>(string path) where T : Object
 		{
 			string file = Directory.GetFiles("Assets", path + ".*", SearchOption.AllDirectories).Single();

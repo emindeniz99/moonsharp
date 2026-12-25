@@ -36,6 +36,9 @@ namespace JsEngine
 				if (s_Engine == null)
 				{
 					s_Engine = NewEngine();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+					StartDebugger();
+#endif
 
 					if (Runner == null && Application.isPlaying)
 					{
@@ -93,6 +96,30 @@ namespace JsEngine
 
 			return engine;
 		}
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+		const int DebuggerPort = 4711;
+
+		// If a component has the switch, also one that is not awake yet: the engine writes down what the debugger needs only while it reads the scripts.
+		static void StartDebugger()
+		{
+			if (!Array.Exists(Resources.FindObjectsOfTypeAll<JsBehaviour>(), b => b.HasDebugger))
+				return;
+
+			int port;
+
+			try
+			{
+				port = s_Engine.StartDebugger(DebuggerPort);
+			}
+			catch (System.Net.Sockets.SocketException)
+			{
+				port = s_Engine.StartDebugger(); // another game has it
+			}
+
+			Debug.Log("JavaScript: a code editor can connect to port " + port + " of this device");
+		}
+#endif
 
 		static JsSource Load(string specifier, string importer)
 		{
@@ -225,6 +252,7 @@ namespace JsEngine
 			try
 			{
 				engine = NewEngine();
+				old.HandDebuggerTo(engine);
 
 				foreach (JsBehaviour b in Behaviours)
 					if (b.Script != null)
@@ -235,7 +263,10 @@ namespace JsEngine
 				Report(e, null);
 
 				if (engine != null)
+				{
+					engine.HandDebuggerTo(old);
 					engine.Dispose();
+				}
 
 				return;
 			}

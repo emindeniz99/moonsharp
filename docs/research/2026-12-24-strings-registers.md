@@ -83,7 +83,8 @@ taking a pattern apart its length and 256 characters for each class in a set. Fo
 - **`string.format`** is 1.3 times Lua. Reading the format is about 14% of a call [C]; a format taken
   apart once would give perhaps half of that [U]. Not done: small for its size.
 - **The instruction loop**: 80 instructions for a step of an empty `for`, 20 of them to fetch and dispatch [C]. It is 45% of `text_json` and `text_bytes`.
-- **`gsub`, `upper`, `char`, `table.concat`, `table.insert(t, v)`** keep the general call or the fast call of stack code.
+- **`gsub`, `upper`, `char`, `table.concat`, `table.insert(t, v)`** keep the general call or the fast call of stack code. The general call is
+  two fifths shorter [since](2026-12-25-library-calls.md).
 - **Tables**: about 40% of the garbage of `text_csv` are the rows and their growth [U].
 - **Numbers as text** in `..` and `format`: another branch.
 - `#s` and `s:byte(i)` as instructions: not worth it by the counts. The loop does `#s` itself, and of the 660 instructions of `s:byte(2)` 118 are the function; the rest

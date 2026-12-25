@@ -2558,19 +2558,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 								{
 									int id = ((CallbackFunction)items[a].Object).BuiltinId;
 
-									if (id >= BuiltinLen && id < BuiltinNext && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0)
+									if (id >= BuiltinLen && id < BuiltinNext && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0
+										&& RegisterLibrary(id, a + 1, arguments, bp + ins.B, ins.C))
 									{
-										if (RegisterLibrary(id, a + 1, arguments, bp + ins.B, ins.C))
-										{
-											m_ValueStack.Count = bp + p.FrameSize;
-											continue;
-										}
+										m_ValueStack.Count = bp + p.FrameSize;
+										continue;
 									}
-									else if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
+
+									address = RegisterClrFunction(p, pc, bp, a, arguments, resume);
+
+									if (address == CALL_DONE)
 									{
-										address = ins.Op == ROp.CallT ? resume + 2 : resume;
+										items = m_ValueStack.Items;
+										continue;
+									}
+
+									if (address != NOT_DIRECT)
 										goto finish;
-									}
 								}
 
 								int call = p.Stack[pc - 1];

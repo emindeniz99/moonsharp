@@ -2622,64 +2622,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, m_ValueStack.Count - argsCount, argsCount, thisCall)
 					: callback.InvokeFromProcessor(ctx, args, thisCall);
 
-				if (ReferenceEquals(ret, ScriptExecutionContext.ErrorInContext))
-				{
-					// Only the loop's own call instruction can go on with the address of no instruction.
-					if (call != NO_CALL)
-						return ERROR_TRAP;
-
-					throw TakeRaisedError();
-				}
-
-				bool inContext = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext);
-				LuaValue result = inContext ? ctx.TakeResult() : LuaValue.Nil;
-
-				// Several results begin where the arguments end. Anything else above the arguments is what a callback
-				// reserved with Return(x, y) and then did not return.
-				if (m_ValueStack.Count > top && !(inContext && result.Object == m_ValueStack && ValueStack.VarArgsStart(result.Number) == top))
-					result = DropAbandonedResults(top, inContext, result);
-
-				if (m_Script.MemoryLimit != 0)
-					ChargeResult(callback, inContext ? result : ret.ToLuaValue(), argsCount);
-
-				if (!inContext && ret.NeedsEntering)
-					EnterResult(ref ret, ref result, ref inContext);
-
-				// Several results, above the arguments (ReserveResults).
-				if (inContext && result.Object == m_ValueStack)
-				{
-					int first = ValueStack.VarArgsStart(result.Number);
-
-					for (int k = first; k < m_ValueStack.Count; k++)
-						StringWork(ref m_ValueStack[k]);
-
-					if (call != NO_CALL && handlers == null && instructionPtr >= 0)
-					{
-						m_ExecutionStack.RemoveLast();
-						m_FirstResult = first;
-						m_ResultsFunction = first - argsCount - 1;
-						m_ResultsAddress = instructionPtr;
-						return RESULTS_TRAP;
-					}
-
-					result = TakeResultList(first);
-				}
-
-				m_ValueStack.RemoveLast(argsCount + 1);
-
-				if (inContext)
-					m_ValueStack.Push(result);
-				else
-					m_ValueStack.Push(ret);
-
-				StringWork(ref m_ValueStack.Peek());
-
-				if (handlers != null)
-					return ClrCallWithHandlersReturned(instructionPtr);
-
-				m_ExecutionStack.RemoveLast();
-
-				return Internal_CheckForTailRequests(instructionPtr);
+				return ClrCallReturned(callback, ctx, ret, top, argsCount, instructionPtr, call, handlers);
 			}
 			else if (fn.Type == DataType.Function)
 			{

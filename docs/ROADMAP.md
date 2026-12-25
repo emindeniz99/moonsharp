@@ -197,8 +197,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   of a loop as a tuple.
 - **`rawget` and `rawset`** take 1.2% more instructions since they count their key for the time limit; most of it is not explained.
 - **`a .. b .. c`** is one string in register code, up to eight values at a time. Stack code (a dump, a debugger) still joins two at a time.
-- **The general call of a library function** costs about 1,000 instructions of NativeAOT code, which `string.format`, `gsub`, `upper` and
-  `table.concat` pay ([strings-registers](research/2026-12-24-strings-registers.md#what-is-left)).
+- **The general call of a library function** costs about 490 instructions of NativeAOT code beside those of the loop, 830 in `return f(x)` and
+  `g(f(x))`. `rawequal`, `table.concat` and `tostring` make a `DynValue` ([library-calls](research/2026-12-25-library-calls.md#what-is-left)).
 - **Inline caches**: a site that once met an `__index` function stops caching for good. Members of C# objects have no cache. Two to four
   entries for each site were measured and dropped ([note](research/2026-12-22-constants-and-method-caches.md)).
 - **Lua 5.5 against 5.2**: `string.format("%02d:%02d")` takes 1.14 of the instructions; `string.rep`, `table.unpack`, `assert` and

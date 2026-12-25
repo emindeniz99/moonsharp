@@ -89,7 +89,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger is asked for a pause less often](#a-debugger-is-asked-for-a-pause-less-often)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (40)</summary>
+<details><summary><b>Limits, memory and threads</b> (41)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -129,6 +129,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Two threads that load into one `Script` at the same time are refused](#two-threads-that-load-into-one-script-at-the-same-time-are-refused)
 - [`Table.CollectDeadKeys` needs no memory and gives some back](#tablecollectdeadkeys-needs-no-memory-and-gives-some-back)
 - [A message handler that runs out of memory leaves the error as it was](#a-message-handler-that-runs-out-of-memory-leaves-the-error-as-it-was)
+- [A pattern counts towards the memory limit](#a-pattern-counts-towards-the-memory-limit)
 - [The limits see the time in C# functions](#the-limits-see-the-time-in-c-functions)
 - [A script can go on after a recursion that ran out of memory](#a-script-can-go-on-after-a-recursion-that-ran-out-of-memory)
 
@@ -5810,6 +5811,15 @@ name "... 130872 more" and no location, in `ScriptStack` one whose `Omitted` is 
 `Coroutine.GetStackTrace` still see every call.
 
 **Affected:** hosts that count the items of `CallStack` to know the depth, or that expect a `Location` or a function in each.
+
+## A pattern counts towards the memory limit
+
+**Before:** `string.find`, `match`, `gmatch` and `gsub` read the text of the pattern at every place they looked at. That took no memory.
+
+**After:** they take the pattern apart first, and a script keeps up to 32 patterns of at most 128 characters for the next call. That counts: 48 bytes for each item
+of a pattern and 280 for each set, such as `[a-z]`. With 2 MB left, `string.find('x', ('[a-z]'):rep(40000))` raises "not enough memory".
+
+**Affected:** scripts under `Script.MemoryLimit` that build patterns of tens of thousands of characters.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

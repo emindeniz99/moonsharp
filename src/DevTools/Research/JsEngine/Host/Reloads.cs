@@ -48,7 +48,7 @@ static class Reloads
 		}
 
 		Console.WriteLine("{0} as after a new start, {1} that need one and say so, {2} wrong", same, told, wrong);
-		return wrong == 0 && same > 0 ? 0 : 1;
+		return wrong == 0 && same > 4 * told ? 0 : 1; // about one of ten needs a new start; more: something old is still held, or seems to be
 	}
 
 	static Engine Make(Func<string> text)

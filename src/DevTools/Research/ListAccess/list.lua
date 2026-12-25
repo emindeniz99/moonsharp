@@ -17,3 +17,12 @@ CASE("append_twenty", function(n) local t for i = 1, n do t = {} for k = 1, 20 d
 CASE("append_twenty_numbers", function(n) local t for i = 1, n do t = {} for k = 1, 20 do t[#t + 1] = k end end return t end, N / 10)
 CASE("fill_fields", function(n) local t for i = 1, n do t = {} t.x = 1 t.y = 2 end return t end, N)
 CASE("sum_numbers", function(n) local t, s = {}, 0 for i = 1, 64 do t[i] = i end for i = 1, n // 64 do for k = 1, #t do s = s + t[k] end end return s end, N)
+-- One operation is a push and a pop (table.remove, a queue: the same). "new": of a table made for each 100.
+CASE("push_pop_new", function(n) for i = 1, n // 100 do local t = {} for k = 1, 100 do t[#t + 1] = k end for k = 1, 100 do t[#t] = nil end end end, N)
+CASE("push_pop_100", function(n) local t = {} for i = 1, n // 100 do for k = 1, 100 do t[#t + 1] = k end for k = 1, 100 do t[#t] = nil end end end, N)
+CASE("push_pop_one", function(n) local t = {1, 2, 3} for i = 1, n do t[#t + 1] = i t[#t] = nil end end, N)
+CASE("push_pop_text", function(n) local t = {} for i = 1, n // 100 do for k = 1, 100 do t[#t + 1] = "d" end for k = 1, 100 do t[#t] = nil end end end, N)
+CASE("push_remove", function(n) local t = {} for i = 1, n // 100 do for k = 1, 100 do t[#t + 1] = k end for k = 1, 100 do table.remove(t) end end end, N)
+CASE("remove_first", function(n) local t = {} for i = 1, 20 do t[i] = i end for i = 1, n do t[#t + 1] = table.remove(t, 1) end end, N / 10)
+CASE("queue", function(n) local t, a, b = {}, 1, 1 for i = 1, n do t[b] = i b = b + 1 if i > 20 then t[a] = nil a = a + 1 end end end, N)
+CASE("stack_read", function(n) local t = {} for i = 1, 100 do t[i] = i end t[#t] = nil local s = 0 for i = 1, n do s = s + t[i % 99 + 1] end return s end, N)

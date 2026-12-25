@@ -76,10 +76,31 @@ Three candidates on top of it. Machine instructions, NativeAOT, x64, without the
 | one append with room, 8-byte list | 636 | 640 | 653 | 637 |
 
 - **`perf/list-numbers`**: the read of an 8-byte list is part of the loop too. 22 of the 109 instructions were in the called method. The array is asked for first, so its read does not pay.
-  Not timed as IL2CPP code yet.
+  As IL2CPP code [S]: the games 0.998, the text programs 0.998, inside the noise of up to 4% a line. **Left out.**
 - **`perf/list-access-d`**: `TryAppend` starts and grows the list itself. Before, the first value of a new table went through it (38 instructions and 10 for the call), found no room, and took the general way
   as well. As IL2CPP code on top of C [S]: `write_new` 0.96, `write_append_tables` and `write_tables` 0.97, but `write_append`, which adds numbers, 1.08, and the games 1.009. **Left out.**
 - **`perf/list-access-f`**: only the first value takes the new way, in a method of its own; an append with room keeps its two lines. Not timed as IL2CPP code yet.
+
+## A stack of numbers
+
+A list of numbers became an ordinary table with the first `t[#t] = nil`. On `perf/list-pop` it gets shorter by one, when the table has no other keys. The highest key that it has lost is kept until a new
+one comes, so `next` goes on from it. Machine instructions, NativeAOT, x64, without the loop around, for one push and one pop, against `35e9c917` [S]:
+
+| | before | after |
+|---|---:|---:|
+| 100 of each, a new table every time | 1,142 | 975 |
+| 100 of each, one table | 1,115 | 931 |
+| one of each, one table | 1,265 | 847 |
+| 100 of each, `table.remove(t)` | 3,022 | 2,861 |
+| `t[#t + 1] = table.remove(t, 1)`, 20 values | 6,953 | 6,487 |
+| the same as the second, with texts | 1,115 | 1,117 |
+| a queue, `t[a] = nil a = a + 1` | 1,663 | 1,661 |
+
+The games 0.9999, the other loops 0.9997. A queue loses its first value, not its last, and is an ordinary table as before. The larger gain is memory: 8 bytes a value for good instead of 24. Not timed as IL2CPP
+code yet.
+
+`ListOfNumbers_IsLikeAnyOtherTableAfterRandomSteps` does the same random steps on a list and on a table that never was one, and asks both `next` for every key after each. With the tests beside it, it notices each of
+eleven planted faults.
 
 ## Proof
 

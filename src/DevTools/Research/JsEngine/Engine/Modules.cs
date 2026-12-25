@@ -11,6 +11,7 @@ namespace JsEngine
 		public string Own;        // for the module itself: its variable
 		public bool StartsEmpty;  // undefined and not an error before it is declared
 		public bool IsMeta;       // import.meta
+		public int At;            // where the source names it
 	}
 
 	enum ModuleState : byte { New, Linked, Running, Done, Failed }
@@ -134,7 +135,11 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return Fail("SyntaxError", e.Message);
+				return FailRefused(e);
+			}
+			catch (NotSupportedException e)
+			{
+				return Fail("SyntaxError", e.Message + " (" + m.Name + ")");
 			}
 
 			m_Modules[m.Name] = m;
@@ -223,7 +228,7 @@ namespace JsEngine
 
 			bool twice = false;
 			cell = Resolve(from, c.Name, new HashSet<Module>(), ref twice);
-			return cell != null || Fail("SyntaxError", "The requested module '" + m.Requests[c.From] + "' " + (twice ? "contains conflicting star exports for name '" + c.Name + "'" : "does not provide an export named '" + c.Name + "'"));
+			return cell != null || FailRefused(Compiler.RefusedAt("The requested module '" + m.Requests[c.From] + "' " + (twice ? "contains conflicting star exports for name '" + c.Name + "'" : "does not provide an export named '" + c.Name + "'"), c.At, m.Code.Source, m.Name));
 		}
 
 		// The variable that a module exports as this, wherever it is from.

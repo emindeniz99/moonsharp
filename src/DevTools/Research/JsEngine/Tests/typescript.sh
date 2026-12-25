@@ -12,6 +12,8 @@ get rxjs 7.8.2 2312f8ffd9726ffd7bd53ea12c5f13663d09a3dc3326f448c70b88f5ef6fac82 
 bad=0
 node "$here/typescript.cjs" run "$dir/typescript" "$here/typescript" -- "$@" || bad=1
 node "$here/typescript.cjs" errors "$dir/typescript" "$here/typescript/errors.txt" -- "$@" || bad=1
+node "$here/typescript.cjs" game "$dir/typescript" "$here/typescript/game" "$here/typescript/game-errors.txt" -- "$@" || bad=1
+if node "$here/typescript-library.cjs" "$dir/typescript" "$here/.." -- "$@" | diff "$here/typescript-library.txt" -; then echo "types/: what the engine has, but for $(grep -c . "$here/typescript-library.txt") names"; else bad=1; fi
 node "$here/typescript.cjs" parse "$dir/typescript" "$here" "$dir/typescript/lib" "$dir/rxjs" -- "$@" || bad=1
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-2} - 1))); do SHOW=3 node "$here/typescript.cjs" random "$dir/typescript" "$seed" 500 -- "$@" || bad=1; done
 exit $bad

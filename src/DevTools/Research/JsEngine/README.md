@@ -65,7 +65,7 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 - **TypeScript.** Types are dropped; `enum`, `namespace`, `import a = N.b` and parameter fields have code (`Compiler.TypeScript.cs`), with the output of `tsc` for ES2022 as the judge
   (`typescript.sh`). Types are read by the grammar of TypeScript 5.9's parser, so a wrong one is refused with its line and column; what only its checker finds is not looked for. In 64,000 random texts
   no valid one was refused; of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
-  no code uses is not loaded. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
+  no code uses is not loaded. Decorators are refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
 
 - **Modules.** The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
   that the importing functions hold like a captured variable, so an import costs what a closure costs. `import()`, `import.meta.url`, cycles and `await` at the top work (`Tests/modules/`).
@@ -125,6 +125,10 @@ two groups share is in neither.
 What cost much and gave nothing: `Uri.IsHexDigit` for `0x` numbers brought 90 KB of `System.Uri`. A `List`, `Queue` or `Dictionary` of a struct is compiled again for each struct, 13 to 21 KB of machine code
 each: `Rows<T>` is the list and the queue here and has three methods, and in place of nine lists, two queues and a dictionary it made the engine 66,152 bytes smaller to download and 209,940 in machine code.
 One array of pairs in `Math` was 14 KB of machine code.
+
+TypeScript, its types and what has code, is 56,848 bytes of the machine code and 28,738 of the download, 5% and 4% of the engine with the whole library, in the same measure: against a copy whose parser has
+`const bool m_TS = false`, without the cases of the compiler for it. The grammar of the types costs plain JavaScript nothing: 1,574,697 instructions to parse `games.js` instead of 1,629,151, and 53.23 million instead of 53.20
+for 222 KB of the tests as one file (5.3 ms and 4.6 MB of garbage, before 5.2 and the same; NativeAOT, x64). 204 KB of TypeScript take 4.8 ms and 3.0 MB, 5% and 1% more than when brackets in types were skipped.
 
 ## Writing a library function
 

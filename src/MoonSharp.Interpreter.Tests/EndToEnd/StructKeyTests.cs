@@ -36,6 +36,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int X, Y;
 			public override bool Equals(object other) { return other is NoHash && ((NoHash)other).X == X; }
 		}
+
+		// .NET takes the hash of such a struct from its first field, which this one does not compare.
+		public struct ByLastField
+		{
+			public int X, Y;
+			public override bool Equals(object other) { return other is ByLastField && ((ByLastField)other).Y == Y; }
+		}
 #pragma warning restore 659
 
 		public enum Color { Red, Green }
@@ -50,7 +57,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static Script NewScript(bool registers)
 		{
-			foreach (Type type in new[] { typeof(Cell), typeof(Plain), typeof(NoHash), typeof(Color), typeof(Named) })
+			foreach (Type type in new[] { typeof(Cell), typeof(Plain), typeof(NoHash), typeof(ByLastField), typeof(Color), typeof(Named) })
 				UserData.RegisterType(type);
 
 			var s = new Script();
@@ -58,6 +65,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals["cell"] = (Func<int, int, Cell>)((x, y) => new Cell(x, y));
 			s.Globals["plain"] = (Func<int, int, Plain>)((x, y) => new Plain { X = x, Y = y });
 			s.Globals["nohash"] = (Func<int, int, NoHash>)((x, y) => new NoHash { X = x, Y = y });
+			s.Globals["bylast"] = (Func<int, int, ByLastField>)((x, y) => new ByLastField { X = x, Y = y });
 			s.Globals["named"] = (Func<string, Named>)(name => new Named { Name = name });
 			s.Globals["Color"] = typeof(Color);
 			return s;
@@ -186,6 +194,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(42, t.Get(new Cell(42, 42)).Number);
 			Assert.AreEqual(DynValue.FromObject(s, new Cell(1, 2)).GetHashCode(), DynValue.FromObject(s, new Cell(1, 2)).GetHashCode());
 			Assert.AreEqual(DynValue.FromObject(s, new Cell(1, 2)), DynValue.FromObject(s, new Cell(1, 2)));
+		}
+
+		// The entry holds a copy of the struct, with the value that debug.setuservalue gave the one of the script.
+		[Test]
+		public void StructKeys_TheCopyHasTheUserValue()
+		{
+			NewScript(true); // registers the types
+			var s = new Script(CoreModules.Preset_Complete);
+			s.Globals["c"] = new Cell(1, 2);
+			Assert.AreEqual("x", s.DoString("debug.setuservalue(c, { 'x' }) local t = { [c] = 1 } return debug.getuservalue((next(t)))[1]").String);
+		}
+
+		[Test]
+		public void StructKeys_AStructWithoutAHashIsFoundByItsEquals()
+		{
+			Assert.AreEqual(50, NewScript(true).DoString(@"
+				local t, n = {}, 0
+				for i = 1, 50 do t[bylast(i, i)] = i end
+				for i = 1, 50 do if t[bylast(i + 1000, i)] == i then n = n + 1 end end
+				return n").Number);
 		}
 	}
 }

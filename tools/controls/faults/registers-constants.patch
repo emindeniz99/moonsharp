@@ -1,0 +1,17 @@
+Fault: register code: the constants of a function are not found again once the buckets have grown
+Test: unit RegisterVmTests.RegisterVm_AFunctionHoldsEachConstantOnce
+
+diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+--- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
++++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+@@ -324,9 +324,9 @@ namespace MoonSharp.Interpreter.Tree
+ 				m_Buckets = new int[2 * m_Buckets.Length];
+ 
+ 				for (int k = 0; k < added; k++)
+ 					if (m_K[k].Type == DataType.String || m_K[k].Type == DataType.Number || m_K[k].Type == LuaValue.IntegerType)
+-						Link(k, Bucket(ref m_K[k]));
++						{ }
+ 
+ 				bucket = Bucket(ref v);
+ 			}
+ 

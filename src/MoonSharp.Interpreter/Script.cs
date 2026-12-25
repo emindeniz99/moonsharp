@@ -327,6 +327,62 @@ namespace MoonSharp.Interpreter
 			return Measure().Bytes;
 		}
 
+		// Weak tables that only C# reaches, through a function that it holds, are not found from the globals.
+		readonly List<WeakReference> m_WeakTables = new List<WeakReference>();
+		int m_WeakTablesLimit = 16;
+
+		/// <summary>
+		/// Whether the code of this script, or a metatable that a table got, has the word __mode.
+		/// </summary>
+		internal bool HasWeakTables;
+
+		internal void AddWeakTable(Table table)
+		{
+			HasWeakTables = true;
+
+			if (m_WeakTables.Count >= m_WeakTablesLimit)
+				ForgetWeakTables();
+
+			m_WeakTables.Add(new WeakReference(table));
+		}
+
+		void ForgetWeakTables()
+		{
+			m_WeakTables.RemoveAll(t => !t.IsAlive);
+			m_WeakTablesLimit = Math.Max(16, m_WeakTables.Count * 2);
+		}
+
+		/// <summary>
+		/// Removes the entries of weak tables (a metatable with <c>__mode</c>) whose key or value nothing else holds, neither a script nor
+		/// C#. A weak table keeps them until this call or until a script calls <c>collectgarbage()</c>. When there is an entry to decide
+		/// about, this is a full garbage collection of the whole process that blocks the thread, and 2 microseconds or so for each such
+		/// entry: call it where a pause does not show, at a change of level or in a menu.
+		/// </summary>
+		/// <returns>How many entries went.</returns>
+		public int CollectWeakTablesBlocking()
+		{
+			return Math.Max(CollectWeakTables(), 0);
+		}
+
+		/// <summary>
+		/// The same, or -1 when there was no entry to decide about, and so no collection.
+		/// </summary>
+		internal int CollectWeakTables()
+		{
+			bool entered = m_MainProcessor.EnterLoad(); // no other thread may see the tables without the entries in question
+
+			try
+			{
+				int gone = WeakEntries.Collect(this, m_WeakTables);
+				ForgetWeakTables();
+				return gone;
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
+		}
+
 		// Kept for the next load, with the room of its lists.
 		internal Tree.RegisterCompiler RegisterCompiler;
 
@@ -339,6 +395,17 @@ namespace MoonSharp.Interpreter
 		}
 
 		MemoryMeter Measure()
+		{
+			MemoryMeter meter = NewMeter();
+			meter.Run();
+			meter.Bytes += CompiledNames.Keep(meter.Chunks, m_Loading, meter);
+			meter.Run();
+			m_SeenByMeter = meter.Seen;
+			return meter;
+		}
+
+		// With all that the script can reach from, not yet followed.
+		internal MemoryMeter NewMeter()
 		{
 			LetGoOfTexts();
 			m_MainProcessor.ForgetLastChunk();
@@ -371,10 +438,6 @@ namespace MoonSharp.Interpreter
 						meter.Add(source.TextOrNull.Chunk);
 
 			m_MainProcessor.Measure(meter);
-			meter.Run();
-			meter.Bytes += CompiledNames.Keep(meter.Chunks, m_Loading, meter);
-			meter.Run();
-			m_SeenByMeter = meter.Seen;
 			return meter;
 		}
 

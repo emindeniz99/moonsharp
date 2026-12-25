@@ -1,0 +1,16 @@
+Fault: string.pack takes the memory for a long string before the limit is asked
+Test: unit LibraryLimitTests.Limits_AFunctionAsksForMemoryBeforeItTakesIt
+
+diff --git a/src/MoonSharp.Interpreter/CoreLib/Lua55/PackLibrary55.cs b/src/MoonSharp.Interpreter/CoreLib/Lua55/PackLibrary55.cs
+--- a/src/MoonSharp.Interpreter/CoreLib/Lua55/PackLibrary55.cs
++++ b/src/MoonSharp.Interpreter/CoreLib/Lua55/PackLibrary55.cs
+@@ -263,9 +263,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
+ 						if (s.IndexOf('\0') >= 0)
+ 							throw ScriptRuntimeException.BadArgument(arg, "pack", "string contains zeros");
+ 
+ 						LongText.CheckLength((long)sb.Length + s.Length + 1);
+-						executionContext.CheckBuffer(sb.Length + s.Length + 1);
+ 						sb.Append(s).Append('\0');
+ 						break;
+ 					}
+ 					default:

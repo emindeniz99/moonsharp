@@ -5747,7 +5747,7 @@ a read took 7 µs on .NET 10, and 18 µs for a struct without an `Equals` of its
 changed `p.X` after `t[p] = 1` changed the key too, and ten writes with a changed `p` made one entry.
 
 **After:** the hash comes from the struct's `GetHashCode`, and a read takes 0.5 µs for any number of keys. The table keeps a copy of a new key, so ten
-values make ten entries, as in a `Dictionary` of C#. That is 88 bytes more for a new key. A struct with its own `Equals` and no `GetHashCode` of
+values make ten entries, as in a `Dictionary` of C#. That is 88 bytes more for a new `Vector3` key, which `MemoryLimit` counts at once. A struct with its own `Equals` and no `GetHashCode` of
 its own breaks the rule of C# and works as before. So do classes: the ones with their own `Equals` still share one hash.
 
 **Affected:** scripts that changed a struct after they used it as a key and looked it up by the new value, and scripts that change `k` in

@@ -4,6 +4,7 @@ namespace JsEngine
 	{
 		void SetupBoolean()
 		{
+			((PlainObject)BooleanProto).Data = new Boxed { Value = Value.Of(false) }; // it is a Boolean itself
 			Constructor("Boolean", 1, BooleanProto, (r, at, n, to) =>
 			{
 				Value v = Value.Of(r.Argument(at, n, 0).Truthy);

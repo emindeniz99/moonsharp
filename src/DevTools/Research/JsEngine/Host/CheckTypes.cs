@@ -40,7 +40,7 @@ static class CheckTypes
 
 			if (isList) // of test cases, each checked alone: cases.js
 			{
-				var one = (JsFunction)runtime.Evaluate(File.ReadAllText(Path.Combine(Path.GetDirectoryName(args[4]), "cases.js")), false, "cases.js").Object;
+				var one = (JsFunction)runtime.Evaluate(File.ReadAllText(Path.Combine(Path.GetDirectoryName(args[4]), "../Tests/typescript-compiler/cases.js")), false, "cases.js").Object;
 
 				foreach (string path in File.ReadAllLines(folder))
 					Console.WriteLine(runtime.TextOf(runtime.CallFunction(one, Value.Undefined, Value.Of(path))));

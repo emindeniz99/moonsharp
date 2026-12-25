@@ -30,15 +30,29 @@ namespace JsEngine.TypeCheck
 				Check(names);
 		}
 
-		// A reload of the C# code ends the compiler. One that had something to do begins again.
+		// A reload of the C# code ends the compiler, and so does Play. What it had to do, or what changed since, is checked afterwards.
 		[InitializeOnLoadMethod]
 		static void AfterReload()
 		{
 			AssemblyReloadEvents.beforeAssemblyReload += End;
 			EditorApplication.quitting += End;
 
+			// The compiler holds more than 100 MB, and each collection of a game that runs would look at them.
+			EditorApplication.playModeStateChanged += state =>
+			{
+				if (state == PlayModeStateChange.ExitingEditMode)
+					End();
+				else if (state == PlayModeStateChange.EnteredEditMode)
+					GoOn();
+			};
+
+			EditorApplication.delayCall += GoOn;
+		}
+
+		static void GoOn()
+		{
 			if (SessionState.GetBool(Waiting, false))
-				EditorApplication.delayCall += () => Check(new List<string>());
+				Check(new List<string>());
 		}
 
 		static bool IsScript(string path) { return path.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".mts", StringComparison.OrdinalIgnoreCase); }
@@ -55,12 +69,20 @@ namespace JsEngine.TypeCheck
 
 		static void Check(List<string> names)
 		{
+			SessionState.SetBool(Waiting, true);
+
+			if (EditorApplication.isPlayingOrWillChangePlaymode)
+				return;
+
 			if (s_Checker == null)
 			{
 				string package = Package(), config = "Assets/tsconfig.json", script = AssetDatabase.GUIDToAssetPath("b7f1c86f5c0e4b6c9b0c1f3a3f6f0a51"); // of check.js.txt
 
 				if (package == null)
+				{
+					SessionState.EraseBool(Waiting);
 					return;
+				}
 
 				package = Path.GetFullPath(package);
 				string root = Path.GetFullPath(".");
@@ -77,7 +99,6 @@ namespace JsEngine.TypeCheck
 				EditorApplication.update += Look;
 			}
 
-			SessionState.SetBool(Waiting, true);
 			s_Checker.Check(names);
 		}
 

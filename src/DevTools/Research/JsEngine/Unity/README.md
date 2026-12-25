@@ -171,5 +171,5 @@ Unity also keeps its native code for physics when C# of the game names a collisi
 
 ## What was tried
 
-In the editor of Unity 2022.3.62 and on an Android phone, both samples. With 2021.3 and 6000.0 the package is compiled with Unity's own compilers and assemblies, and its samples and tests run
+In the editor of Unity 2022.3.62 and on an Android phone, the samples Spinner and Arena of an earlier state: not yet a saved file that keeps the variables, the collisions, the sample Update and the debugger. With 2021.3 and 6000.0 the package is compiled with Unity's own compilers and assemblies, and its samples and tests run
 as code of the il2cpp of 2022.3 and 6000.0. Not tried: iOS, WebGL, HDRP (the samples' cubes are for the built-in pipeline and URP).

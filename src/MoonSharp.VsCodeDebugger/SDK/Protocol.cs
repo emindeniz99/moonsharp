@@ -164,6 +164,12 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		/// <summary>True when the client has disconnected or its connection is being ended.</summary>
 		public bool StopRequested => _stopRequested;
 
+		/// <summary>
+		/// True while a thread of the server works on something that came from a client. A running script waits for it a
+		/// little (AsyncDebugger.GiveWay).
+		/// </summary>
+		public bool IsWorking { get => _isWorking; set => _isWorking = value; }
+
 		protected const int BUFFER_SIZE = 4096;
 		protected const int MAX_HEADER_SIZE = 4096;
 		protected const string TWO_CRLF = "\r\n\r\n";
@@ -181,6 +187,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		private int _bodyLength;
 
 		private volatile bool _stopRequested;
+		private volatile bool _isWorking;
 
 
 		public ProtocolServer()
@@ -205,9 +212,10 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 
 		/// <summary>
-		/// Answers requests until the client disconnects or the connection breaks.
+		/// Answers requests until the client disconnects or the connection breaks. <paramref name="wait"/> waits a while for
+		/// something to read and says whether there is.
 		/// </summary>
-		public void ProcessLoop(Stream inputStream)
+		public void ProcessLoop(Stream inputStream, Func<bool> wait)
 		{
 			try
 			{
@@ -215,6 +223,15 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 				while (!_stopRequested)
 				{
+					IsWorking = false;
+
+					while (!wait())
+					{
+						if (_stopRequested)
+							return;
+					}
+
+					IsWorking = true;
 					var read = inputStream.Read(buffer, 0, buffer.Length);
 
 					if (read == 0)
@@ -231,6 +248,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			{
 				_outputStream = null;
 				OnDisconnected();
+				IsWorking = false;
 			}
 		}
 

@@ -32,7 +32,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | 2026-12-24 | A debugger runs stack code. Debugging on register code itself (decided on 2026-10-29) waits until the stack code is to go. | While the stack code exists it brings the user nothing ([plan](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)). |
 | 2026-12-25 | A debugger debugs register code where it is: breakpoints are traps, and a step or a pause stops where a statement starts. This replaces the row above. | The owner wants the stack engine deleted once everything runs on register code, and the debugger was what still needed it ([design](research/2026-12-24-debugger-registers.md)). The coarser stops are those of Lua's line hook. |
 | 2026-12-24 | Lua 5.5 is the default, Lua 5.2 is one setting. This replaces "64-bit integers are a library type" of 2026-10-28; that type stays for Lua 5.2 scripts ([int64.md](int64.md)). | A 5.2 script pays almost nothing for it, and a new script gets integers ([lua-5.5](research/2026-12-24-lua-5.5.md)). |
-| 2026-10-29 | A value takes 24 bytes in a table. A 16-byte value is not tried yet. | Tables of fractions, strings and tables shrank by a third, tables of small integers grew to 1.9 times. The smaller value costs a type test at every read ([row A](research/2026-12-24-next-engine-verdict.md)). |
+| 2026-10-29 | A value takes 24 bytes in a table. A 16-byte value brings the JavaScript core nothing over one of 24 ([measured](research/2026-12-25-what-the-javascript-core-does-better.md#numbers)). | Tables of fractions, strings and tables shrank by a third, tables of small integers grew to 1.9 times. The smaller value costs a type test at every read ([row A](research/2026-12-24-next-engine-verdict.md)). |
 | 2026-10-28 | Modernise MoonSharp in place, one measured step at a time, and do not start again from Lua-CSharp. | Lua-CSharp cannot call C# types that you do not own, and had no debugger and no synchronous coroutines. |
 | standing | Safe C# only, no `unsafe` and no `Unsafe`. Public Unity mechanisms only. | A bug must stay an exception and not become memory corruption. The `Unsafe` package also fails to load in some Unity 6 setups ([Lua-CSharp#337](https://github.com/nuskey8/Lua-CSharp/issues/337)). |
 
@@ -190,6 +190,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 
 ### Tables
 
+- **Tables with a shape** and an array of values, as the JavaScript core has: about 5% of a program that makes many small objects, for a second form of
+  `Table` and 2 to 4 days ([what is left for it](research/2026-12-25-what-the-javascript-core-does-better.md#what-was-built)).
 - The array part never shrinks: an array of a million elements that is emptied keeps 28 MB until the script takes a new table. Shrinking
   where Lua does was tried, and a table with one named field then grew and shrank in every cycle.
 - An array with a named field allocates when it is emptied and filled again: 61 KB in a cycle of 1,000 elements.

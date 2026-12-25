@@ -17,6 +17,11 @@
     <!-- Interop_Members_WhatADescriptorRemembersIsBounded -->
     <type fullname="MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor"><field name="m_FuzzyNames" /></type>
     <type fullname="MoonSharp.Interpreter.Interop.OverloadedMethodMemberDescriptor"><field name="m_Signatures" /></type>
+    <!-- CheckedBytecodeTests.Dump -->
+    <type fullname="MoonSharp.Interpreter.Execution.VM.OpCode" preserve="all" />
+    <type fullname="MoonSharp.Interpreter.Execution.InstructionFieldUsage_Extensions"><method name="GetFieldUsage" /></type>
+    <type fullname="MoonSharp.Interpreter.Execution.VM.ROp" preserve="all" />
+    <type fullname="MoonSharp.Interpreter.Execution.VM.Processor"><method name="OperandsOf" /></type>
   </assembly>
   <!-- ErrorHandlingTests.WithLittleMemory -->
   <assembly fullname="System.Private.CoreLib">

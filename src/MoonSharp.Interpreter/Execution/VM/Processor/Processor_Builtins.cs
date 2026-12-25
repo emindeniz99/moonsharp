@@ -30,7 +30,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
 		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
-		internal const int BuiltinProtectedCall = 24, BuiltinProtectedCallWithMessageHandler = 25;
+		internal const int BuiltinProtectedCall = 26, BuiltinProtectedCallWithMessageHandler = 27;
+
+		// pairs and ipairs of a table without a metatable, where a call names the registers for their results (RegisterLoopStart).
+		internal const int BuiltinPairs = 24, BuiltinIndexPairs = 25;
 
 		/// <summary>
 		/// <see cref="CallbackFunction.MovesValues"/> of library function <paramref name="name"/> of module
@@ -104,9 +107,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				return BuiltinSetMetatable;
 			}
-			else if (module == typeof(TableIteratorsModule) && name == "next")
+			else if (module == typeof(TableIteratorsModule))
 			{
-				return BuiltinNext;
+				switch (name)
+				{
+					case "next": return BuiltinNext;
+					case "pairs": return BuiltinPairs;
+					case "ipairs": return BuiltinIndexPairs;
+				}
 			}
 			else if (module == typeof(ErrorHandlingModule))
 			{

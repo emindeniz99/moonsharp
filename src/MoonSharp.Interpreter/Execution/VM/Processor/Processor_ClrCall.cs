@@ -24,6 +24,33 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int id = callback.BuiltinId;
 			bool toRegisters = ins.Op == ROp.Call && ins.C >= 0;
 
+			// setmetatable(t, mt) of a table without a metatable, which is how a class makes an object. TryFastCall has the others.
+			if (id == BuiltinSetMetatable && arguments == 2)
+			{
+				ref LuaValue table = ref m_ValueStack.Items[at + 1];
+
+				if (table.Type == DataType.Table && m_ValueStack.Items[at + 2].Type == DataType.Table && ((Table)table.Object).MetaTable == null
+					&& !((Table)table.Object).ReadOnly && (!toRegisters || ins.C == 1))
+				{
+					((Table)table.Object).MetaTable = (Table)m_ValueStack.Items[at + 2].Object;
+					m_ValueStack.Items[toRegisters ? bp + ins.B : at].Set(ref table);
+					int left = toRegisters ? frameTop : at + 1;
+					m_ValueStack.CropAtCount(left);
+					m_ValueStack.Count = left;
+					return toRegisters ? CALL_DONE : ins.Op == ROp.CallT ? resume + 2 : resume;
+				}
+			}
+
+			bool starts = id == BuiltinPairs || id == BuiltinIndexPairs;
+
+			if (starts && toRegisters && RegisterLoopStart(id, at + 1, arguments, bp + ins.B, ins.C))
+			{
+				// The argument can lie above the registers of this function, where nothing else would let go of it.
+				m_ValueStack.CropAtCount(frameTop);
+				m_ValueStack.Count = frameTop;
+				return CALL_DONE;
+			}
+
 			// The loop has tried RegisterLibrary for those that it has.
 			if (id != 0 && id < BuiltinNext && !(id >= BuiltinLen && toRegisters && ins.N >= 0)
 				&& (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
@@ -50,7 +77,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			bool method = callback.Method != null && (callback.ServesEveryObject
 				? arguments > 0 && m_ValueStack.Items[at + 1].Type == DataType.UserData : callback.Method.Script == m_Script);
 
-			if (!toRegisters || !(method || callback.ReadsArgumentsInPlace) || id >= BuiltinNext || arguments >= 64 || m_Debug.Profiler != null)
+			if (!toRegisters || !(method || callback.ReadsArgumentsInPlace) || (id >= BuiltinNext && !starts) || arguments >= 64 || m_Debug.Profiler != null)
 				return NOT_DIRECT;
 
 			ArgumentWork(arguments);
@@ -132,6 +159,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.CropAtCount(frameTop);
 			m_ValueStack.Count = frameTop;
 			return CALL_DONE;
+		}
+
+		/// <summary>
+		/// pairs or ipairs of the table in register <paramref name="from"/>, for the <paramref name="wanted"/> registers from
+		/// <paramref name="to"/> on. False with nothing changed for what has a metatable or is no table.
+		/// </summary>
+		private bool RegisterLoopStart(int id, int from, int count, int to, int wanted)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+
+			if (count != 1 || wanted < 3 || items[from].Type != DataType.Table || ((Table)items[from].Object).MetaTable != null)
+				return false;
+
+			// The table first: the results can lie over the function and its argument.
+			items[to + 1].Set(ref items[from]);
+
+			if (id == BuiltinPairs)
+			{
+				items[to].Set(CoreLib.TableIteratorsModule.Next.ToLuaValue());
+				items[to + 2].SetNil();
+			}
+			else
+			{
+				items[to].Set(CoreLib.TableIteratorsModule.NextIndex.ToLuaValue());
+				SetWhole(ref items[to + 2], 0);
+			}
+
+			for (int k = 3; k < wanted; k++)
+				items[to + k].SetNil();
+
+			return true;
 		}
 
 		/// <summary>

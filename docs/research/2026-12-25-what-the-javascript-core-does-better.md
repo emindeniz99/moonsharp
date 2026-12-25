@@ -1,7 +1,7 @@
 # What the JavaScript core does better than our Lua, and what of it Lua can have
 
-Analysis only, 2026-12-25: nothing is built. Compared: `perf/caught-errors` (8c1829b7: batch h with one change to errors, which the games do not use) and the engine of
-`src/DevTools/Research/JsEngine` on `research/javascript-on-registers` (24df7518), a study that is not in this branch. Both as IL2CPP code of Unity 6000.0 on x86-64 with the
+2026-12-25. The analysis is of the engine before the changes; [what was built from it](#what-was-built) is at the end. Compared: `perf/caught-errors` (8c1829b7: batch h with one change to errors, which the games do not use) and the engine of
+`src/DevTools/Research/JsEngine` on `research/javascript-on-registers` (24df7518). Both as IL2CPP code of Unity 6000.0 on x86-64 with the
 incremental collector, Lua 5.5 with register code. The nine games are the same programs. Marks as in the [README](README.md). Not run: a phone.
 
 ## The answer
@@ -93,3 +93,41 @@ What this cannot say: no phone was measured. The ratios on the older phone core 
 `Rivals/javascript.sh` built `js16`, `js24` and `jsnoinline`; the Lua programs are those of [VmLoops](../../src/DevTools/Research/VmLoops/README.md). Four link orders, all programs in turns on
 one core under the lock. Instructions: callgrind, for JavaScript the difference between five calls of a game and one, divided by four; for Lua the harness's own marks. Sizes: the
 structs that il2cpp wrote, in the collector's steps of 16 bytes with one byte more than was asked for. A second series of times gave 0.750 for the mean.
+
+## What was built
+
+Proposals 1 to 5, on `perf/smaller-tables`, each measured on its own as IL2CPP code: x86-64, incremental collector, Lua 5.5, four link orders in turns, the least of 5 runs in each of
+4 rounds (the games 8). Fractions of the time at d3572750, each column with the ones before it [C]:
+
+| | 1 and 2 | and 5 | and 3 | and 4 |
+|---|---:|---:|---:|---:|
+| `{x, y}` | 0.80 | 0.79 | 0.82 | 0.79 |
+| five names | 0.73 | 0.73 | 0.73 | 0.74 |
+| `{x, y}`, then a third key | 1.43 | 0.99 | 0.98 | 0.98 |
+| `setmetatable({x, y}, C)` | 0.84 | 0.86 | 0.85 | 0.78 |
+| the same and a method of it | 0.88 | 0.87 | 0.86 | 0.82 |
+| `ipairs` over nothing / over four values | 1.00 / 1.00 | 1.00 / 1.00 | 0.32 / 0.47 | 0.33 / 0.48 |
+| `pairs` over four fields | 0.98 | 0.99 | 0.66 | 0.67 |
+| `game_vectors` | 0.93 | 0.91 | 0.91 | 0.90 |
+| `game_path` | 0.95 | 0.95 | 0.82 | 0.82 |
+| `game_inventory` | 0.92 | 0.94 | 0.94 | 0.93 |
+| **the nine games** | **0.974** | **0.975** | **0.959** | **0.958** |
+
+The noise is 0.02 to 0.03 for one game: `game_behaviour`, `game_events`, `game_entities`, `game_particles`, `game_parse` and `game_results` show nothing. The first column is from an
+earlier series. The DLL grew by 1,536 bytes.
+
+What came out otherwise than proposed:
+
+- **1:** exact room makes the next key dear, 1.43 of the time. So a constructor learns: when one of its tables got another key, the next ones have room (`ConstructorSites`).
+- **5** needs no new field: `Table.Shape` is the number of the constructor, negative, until the entries change. `game_entities` gained nothing where 5 to 10% were expected. Its objects are made
+  with `target = nil` and get `target` later, which takes them off the shape. Shapes that follow a table from key to key repaired that, for 2.5% fewer instructions of the game and no time
+  that could be measured, so they are not in.
+- **3 and 4** are paths of the call, not new instructions, so dumps, the debugger and the limits did not have to learn them. 3 covers `pairs` too.
+- **4** shows in the calls themselves (0.91 of the time), and in no game beyond the noise.
+
+**The barriers of `game_behaviour`** (40 for one step, 5.8 calls) [C]: 12 are the function in the frame, set by the call and cleared by the return. 25 are objects copied into registers, the
+closures and `w`, where another object was before. JavaScript does not clear its frame at the return, which would save 6 here. That belongs to proposal 7.
+
+**What is left for 6**, tables with a shape and an array of values [U, from sizes and counts]: `{x, y}` takes 256 bytes now and would take 208. A table of six fields would go from 448 to 304. The
+collector's part of `game_vectors` is 2,873 of 10,706 instructions now, so about 5% are left there instead of 15 to 20. `game_inventory`, where it is half, could gain about 10%. The searches on
+the way to `__index` that a shape would save are gone for most objects. For 2 to 4 days, a second form of `Table` and 50 KB or more of a player, I would not build it now.

@@ -197,9 +197,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (string make in new[] { "cell(0, 0)", "large()" })
 			{
 				FillWithStructKeys(make); // what the first script of its kind leaves
-				long before = GC.GetTotalMemory(true);
+				long before = AllocationBudgetTests.LiveBytes();
 				Script s = FillWithStructKeys(make);
-				long held = GC.GetTotalMemory(true) - before;
+				long held = AllocationBudgetTests.LiveBytes() - before;
 				scripts.Add(s);
 				Assert.Less(held, LIMIT * 5L / 4, make);
 				Assert.Less(Math.Abs(s.MeasureMemory() - held), 1 << 20, make + ": measured " + s.MeasureMemory() + ", held " + held);

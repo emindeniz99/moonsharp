@@ -50,6 +50,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s_AllocatedBytes();
 		}
 
+		/// <summary>
+		/// The bytes that objects hold after a full collection. GC.GetTotalMemory is not that with .NET's older collector, which macOS
+		/// has (DOTNET_GCName=libclrgc.so on Linux): it said 10 MB of a heap that had 6.
+		/// </summary>
+		internal static long LiveBytes()
+		{
+			long total = GC.GetTotalMemory(true);
+			MethodInfo mi = typeof(GC).GetMethod("GetGCMemoryInfo", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+
+			if (mi == null)
+				return total;
+
+			object info = mi.Invoke(null, null);
+			return (long)info.GetType().GetProperty("HeapSizeBytes").GetValue(info, null) - (long)info.GetType().GetProperty("FragmentedBytes").GetValue(info, null);
+		}
+
 		internal static void SkipUnlessMeasurable()
 		{
 			bool coreClr64 = Environment.Version.Major >= 8 && IntPtr.Size == 8 && Type.GetType("Mono.Runtime") == null;

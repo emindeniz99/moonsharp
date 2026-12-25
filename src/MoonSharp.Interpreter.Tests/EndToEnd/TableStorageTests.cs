@@ -1147,9 +1147,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			for (int again = 0; again < 3 && retained >= 64 * 1024; again++)
 			{
-				long before = GC.GetTotalMemory(true);
+				long before = AllocationBudgetTests.LiveBytes();
 				DynValue q = script.Call(fill, 200000);
-				retained = Math.Min(retained, GC.GetTotalMemory(true) - before);
+				retained = Math.Min(retained, AllocationBudgetTests.LiveBytes() - before);
 				GC.KeepAlive(q);
 
 				Assert.AreEqual(32, q.Table.Pairs.Count());

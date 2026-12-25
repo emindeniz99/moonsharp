@@ -1,10 +1,540 @@
+using System;
+using System.Runtime.CompilerServices;
+
 namespace JsEngine
 {
+	// Map, Set, WeakMap, WeakSet.
 	sealed partial class Runtime
 	{
-		// Map, Set, WeakMap, WeakSet: not there yet.
+		JsObject m_MapProto, m_SetProto;
+		Name m_NameSet, m_NameAdd;
+
 		void SetupCollections()
 		{
+			m_NameSet = NameOf("set", true);
+			m_NameAdd = NameOf("add", true);
+			SetupTable("Map", m_MapProto = NewProto(), false);
+			SetupTable("Set", m_SetProto = NewProto(), true);
+			SetupWeak("WeakMap", NewProto(), m_NameSet);
+			SetupWeak("WeakSet", NewProto(), m_NameAdd);
+		}
+
+		void SetupTable(string name, JsObject proto, bool isSet)
+		{
+			JsFunction f = Constructor(name, 0, proto, (r, at, n, to) => r.NewCollection(at, n, to, name, new Table(!isSet), isSet ? r.m_NameAdd : r.m_NameSet));
+			Getter(f, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
+			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(name));
+
+			if (isSet)
+				Method(proto, "add", 1, (r, at, n, to) =>
+				{
+					Table t;
+					Value key = r.Argument(at, n, 0), none = default(Value);
+					return r.ThisTable(at, true, "add", out t) && t.Set(r, ref key, ref none) && r.Return(to, r.Stack[at]);
+				});
+			else
+			{
+				Method(proto, "get", 1, (r, at, n, to) =>
+				{
+					Table t;
+
+					if (!r.ThisTable(at, false, "get", out t))
+						return false;
+
+					Value key = r.Argument(at, n, 0);
+					int k = t.Find(ref key);
+					return r.Return(to, k < 0 ? Value.Undefined : t.Values[k]);
+				});
+				Method(proto, "set", 2, (r, at, n, to) =>
+				{
+					Table t;
+					Value key = r.Argument(at, n, 0), value = r.Argument(at, n, 1);
+					return r.ThisTable(at, false, "set", out t) && t.Set(r, ref key, ref value) && r.Return(to, r.Stack[at]);
+				});
+			}
+
+			Method(proto, "has", 1, (r, at, n, to) =>
+			{
+				Table t;
+				Value key = r.Argument(at, n, 0);
+				return r.ThisTable(at, isSet, "has", out t) && r.Return(to, Value.Of(t.Find(ref key) >= 0));
+			});
+			Method(proto, "delete", 1, (r, at, n, to) =>
+			{
+				Table t;
+				Value key = r.Argument(at, n, 0);
+				return r.ThisTable(at, isSet, "delete", out t) && r.Return(to, Value.Of(t.Remove(ref key)));
+			});
+			Method(proto, "clear", 0, (r, at, n, to) =>
+			{
+				Table t;
+
+				if (!r.ThisTable(at, isSet, "clear", out t))
+					return false;
+
+				t.Clear();
+				return r.Return(to, Value.Undefined);
+			});
+			Getter(proto, "size", (r, at, n, to) =>
+			{
+				Table t;
+				return r.ThisTable(at, isSet, "size", out t) && r.Return(to, Value.Of((double)t.Count));
+			});
+			Method(proto, "forEach", 1, (r, at, n, to) =>
+			{
+				Table t;
+				JsFunction each;
+				int c;
+
+				if (!r.ThisTable(at, isSet, "forEach", out t) || !r.FunctionArgument(at, n, 0, out each) || !r.Reserve(4, out c))
+					return false;
+
+				Value self = r.Argument(at, n, 1);
+				var place = new TablePlace(t);
+
+				while (place.Next())
+				{
+					r.Stack[c].Set(ref self);
+					r.Stack[c + 1].Set(ref (isSet ? ref t.Keys[place.At] : ref t.Values[place.At]));
+					r.Stack[c + 2].Set(ref t.Keys[place.At]);
+					r.Stack[c + 3].Set(ref r.Stack[at]);
+
+					if (!r.Call(each, c, 3, c) || !r.Work(1))
+						return false;
+				}
+
+				return r.Return(to, Value.Undefined);
+			});
+		}
+
+		bool ThisTable(int at, bool isSet, string method, out Table t)
+		{
+			t = Stack[at].IsObject ? ((JsObject)Stack[at].Object).Data as Table : null;
+
+			if (t != null && t.IsMap == !isSet)
+				return true;
+
+			string name = isSet ? "Set" : "Map";
+			return FailType("Method " + (method == "size" ? "get " : "") + name + ".prototype." + method + " called on incompatible receiver " + ReceiverText(Stack[at]));
+		}
+
+		string ReceiverText(Value v)
+		{
+			if (!v.HasProperties || v.IsFunction)
+				return TextOf(v);
+
+			if (v.IsArray)
+				return "[object Array]";
+
+			// The name of its class, without asking a getter.
+			for (JsObject o = ObjectOf(ref v); o != null; o = o.Shape.Proto)
+			{
+				int slot = o.Shape.Find(NameConstructor);
+
+				if (slot >= 0)
+					return "#<" + (o.Slot(slot).IsFunction ? ((JsFunction)o.Slot(slot).Object).Name : "Object") + ">";
+			}
+
+			return "#<Object>";
+		}
+
+		// new Map(items) and the other three: `set` or `add` of the new object for each item.
+		bool NewCollection(int at, int count, int to, string name, object data, Name adds)
+		{
+			JsFunction target = NewTarget;
+
+			if (target == null)
+				return FailType("Constructor " + name + " requires 'new'");
+
+			int c;
+			Charge(PlainObject.Bytes + Table.Bytes);
+
+			// Of the class that new was used with from the start, because its own `set` is called here.
+			if (!Reserve(7, out c))
+				return false;
+
+			Value made = Value.Of(new PlainObject(target.Instance ?? MakeInstance(target)) { Data = data }), items = Argument(at, count, 0);
+			Stack[c].Set(ref made);
+
+			if (items.IsNullish)
+				return Return(to, made);
+
+			if (!Get(ref made, adds, c + 1))
+				return false;
+
+			if (!Stack[c + 1].IsFunction)
+				return FailType("'" + TextOf(Stack[c + 1]) + "' returned for property '" + adds + "' of object '" + ReceiverText(made) + "' is not a function");
+
+			var add = (JsFunction)Stack[c + 1].Object;
+			Stack[c + 2].Set(ref items);
+
+			if (!ToList(c + 2))
+				return false;
+
+			var list = (JsArray)Stack[c + 2].Object;
+
+			for (int k = 0; k < list.Length; k++)
+			{
+				Stack[c + 3].Set(ref made);
+				Stack[c + 4].Set(ref Item(list, k));
+
+				if (adds == m_NameSet)
+				{
+					Value pair = Stack[c + 4], zero = Value.Of(0.0), one = Value.Of(1.0);
+
+					if (!pair.HasProperties)
+						return FailType("Iterator value " + TextOf(pair) + " is not an entry object");
+
+					if (!ReadElement(ref pair, ref zero, c + 4) || !ReadElement(ref pair, ref one, c + 5))
+						return false;
+				}
+
+				if (!Call(add, c + 3, adds == m_NameSet ? 2 : 1, c + 3) || !Work(1))
+					return false;
+			}
+
+			return Return(to, made);
+		}
+
+		// ---- weak ones ----
+
+		// The entry of a key is a private property of the key itself, so it goes when the key goes, whatever the value holds, and the meter of the memory needs to know
+		// nothing about it. The other way round is the price: the values of a WeakMap that is gone stay as long as their keys.
+		void SetupWeak(string name, JsObject proto, Name adds)
+		{
+			bool isSet = adds == m_NameAdd;
+			Constructor(name, 0, proto, (r, at, n, to) =>
+			{
+				Name own = r.NewSymbol(name);
+				r.Charge(Name.Bytes);
+				return r.NewCollection(at, n, to, name, new Weak { Entry = new Name(null, name, own.Hash, true), IsSet = isSet }, adds);
+			});
+			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(name));
+
+			if (!isSet)
+				Method(proto, "get", 1, (r, at, n, to) =>
+				{
+					JsObject key;
+					int slot;
+					return r.FindWeak(at, n, name, "get", out key, out slot) && r.Return(to, slot < 0 ? Value.Undefined : key.Slot(slot));
+				});
+
+			Method(proto, "has", 1, (r, at, n, to) =>
+			{
+				JsObject key;
+				int slot;
+				return r.FindWeak(at, n, name, "has", out key, out slot) && r.Return(to, Value.Of(slot >= 0));
+			});
+			Method(proto, "delete", 1, (r, at, n, to) =>
+			{
+				JsObject key;
+				int slot;
+
+				if (!r.FindWeak(at, n, name, "delete", out key, out slot))
+					return false;
+
+				// The place stays: a name less would mean another shape.
+				if (slot >= 0)
+					key.Slot(slot).SetEmpty(Tag.Hole);
+
+				return r.Return(to, Value.Of(slot >= 0));
+			});
+			Method(proto, adds.Text, isSet ? 1 : 2, (r, at, n, to) =>
+			{
+				JsObject key;
+				int slot;
+
+				if (!r.FindWeak(at, n, name, adds.Text, out key, out slot))
+					return false;
+
+				if (key == null)
+					return r.FailType(isSet ? "Invalid value used in weak set" : "Invalid value used as weak map key");
+
+				Name entry = ((Weak)((JsObject)r.Stack[at].Object).Data).Entry;
+				Value value = isSet ? Value.Of(true) : r.Argument(at, n, 1);
+				slot = key.Shape.Find(entry);
+
+				if (slot >= 0)
+					key.Slot(slot).Set(ref value);
+				else
+					r.AddProperty(key, entry, Flags.Writable, value);
+
+				return r.Return(to, r.Stack[at]);
+			});
+		}
+
+		// The object that is the first argument, or null, and where it has the entry of this weak collection, or -1.
+		bool FindWeak(int at, int count, string name, string method, out JsObject key, out int slot)
+		{
+			var weak = Stack[at].IsObject ? ((JsObject)Stack[at].Object).Data as Weak : null;
+			key = null;
+			slot = -1;
+
+			if (weak == null || weak.IsSet != (name == "WeakSet"))
+				return FailType("Method " + name + ".prototype." + method + " called on incompatible receiver " + ReceiverText(Stack[at]));
+
+			key = count > 0 ? ObjectOf(ref Stack[at + 1]) : null;
+
+			if (key != null)
+			{
+				slot = key.Shape.Find(weak.Entry);
+
+				if (slot >= 0 && key.Slot(slot).IsHole)
+					slot = -1;
+			}
+
+			return true;
+		}
+
+		sealed class Weak
+		{
+			public Name Entry;
+			public bool IsSet;
+		}
+	}
+
+	// The entries of a Map or a Set in the order in which they came: Keys[k] and Values[k], a key that is gone being a hole. Chains by the hash of the key.
+	sealed class Table : IHeld
+	{
+		public Value[] Keys = None;
+		public Value[] Values; // null for a Set
+		public int Count, End; // without and with the holes
+		public readonly bool IsMap;
+		int[] m_Next = new int[0], m_Hashes = new int[0]; // m_Next: the next one with the same bucket, or -1
+		int[] m_Buckets = { -1 };
+		// What the next squeeze will write into. A walk holds the one that was current when it last looked, and follows from there.
+		public Squeeze Last = new Squeeze();
+
+		public const int Bytes = 120;
+		static readonly Value[] None = new Value[0];
+
+		public Table(bool isMap)
+		{
+			IsMap = isMap;
+			Values = isMap ? None : null;
+		}
+
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(Bytes + 12L * m_Next.Length);
+			meter.Add(Keys, End);
+
+			if (IsMap)
+				meter.Add(Values, End);
+		}
+
+		static int HashOf(ref Value v)
+		{
+			if (v.IsNumber)
+			{
+				double d = v.Number;
+				int n = (int)d;
+
+				if (n == d)
+					return n * -1640531535;
+
+				long bits = double.IsNaN(d) ? 1 : BitConverter.DoubleToInt64Bits(d);
+				return ((int)bits ^ (int)(bits >> 32)) * -1640531535;
+			}
+
+			if (v.IsString)
+				return ((string)v.Object).GetHashCode();
+
+			if (v.Object != null)
+				return RuntimeHelpers.GetHashCode(v.Object);
+
+			return v.IsBoolean && v.IsTrue ? 1 : (int)v.Type + 1;
+		}
+
+		static bool Same(ref Value a, ref Value b)
+		{
+			return Value.StrictEquals(ref a, ref b) || a.IsNumber && b.IsNumber && double.IsNaN(a.Number) && double.IsNaN(b.Number);
+		}
+
+		// The place of a key, or -1. The key becomes a text if it is a rope.
+		public int Find(ref Value key)
+		{
+			if (key.Is(Tag.Rope))
+				key.SetObject(Tag.String, Rope.TextOf(key.Object));
+
+			if (Count == 0)
+				return -1;
+
+			int hash = HashOf(ref key);
+
+			for (int k = m_Buckets[(hash ^ (int)((uint)hash >> 16)) & (m_Buckets.Length - 1)]; k >= 0; k = m_Next[k])
+				if (m_Hashes[k] == hash && Same(ref Keys[k], ref key))
+					return k;
+
+			return -1;
+		}
+
+		public bool Set(Runtime runtime, ref Value key, ref Value value)
+		{
+			int k = Find(ref key);
+
+			if (k < 0)
+			{
+				if (End == Keys.Length && !Grow(runtime))
+					return false;
+
+				k = End++;
+				Count++;
+
+				if (key.IsNumber && key.Number == 0)
+					key.SetNumber(0); // no -0
+
+				Keys[k].Set(ref key);
+				m_Hashes[k] = HashOf(ref key);
+				Link(k);
+			}
+
+			if (IsMap)
+				Values[k].Set(ref value);
+
+			return true;
+		}
+
+		void Link(int k)
+		{
+			ref int first = ref m_Buckets[(m_Hashes[k] ^ (int)((uint)m_Hashes[k] >> 16)) & (m_Buckets.Length - 1)];
+			m_Next[k] = first;
+			first = k;
+		}
+
+		// Room for one more: the holes go if they are many, or the table gets twice as large.
+		bool Grow(Runtime runtime)
+		{
+			int size = Count > End / 2 || End < 8 ? Math.Max(8, 2 * End) : End;
+
+			if (!runtime.Room((IsMap ? 44L : 28L) * size - (size == End ? 0 : (IsMap ? 44L : 28L) * End)) || !runtime.Work(End >> 1))
+				return false;
+
+			var keys = new Value[size];
+			Value[] values = IsMap ? new Value[size] : null;
+			int[] hashes = new int[size], gone = Count < End ? new int[End - Count] : null;
+			int to = 0;
+
+			for (int k = 0; k < End; k++)
+			{
+				if (Keys[k].IsHole)
+				{
+					gone[k - to] = k;
+					continue;
+				}
+
+				keys[to].Set(ref Keys[k]);
+				hashes[to] = m_Hashes[k];
+
+				if (IsMap)
+					values[to].Set(ref Values[k]);
+
+				to++;
+			}
+
+			Keys = keys;
+			Values = values;
+			m_Hashes = hashes;
+			m_Next = new int[size];
+			End = to;
+
+			if (gone != null)
+				Last = Last.Becomes(gone);
+
+			if (m_Buckets.Length < size)
+				m_Buckets = new int[size];
+
+			for (int k = 0; k < m_Buckets.Length; k++)
+				m_Buckets[k] = -1;
+
+			for (int k = 0; k < End; k++)
+				Link(k);
+
+			return true;
+		}
+
+		public bool Remove(ref Value key)
+		{
+			int k = Find(ref key);
+
+			if (k < 0)
+				return false;
+
+			ref int from = ref m_Buckets[(m_Hashes[k] ^ (int)((uint)m_Hashes[k] >> 16)) & (m_Buckets.Length - 1)];
+
+			while (from != k)
+				from = ref m_Next[from];
+
+			from = m_Next[k];
+			Keys[k].SetEmpty(Tag.Hole);
+
+			if (IsMap)
+				Values[k].SetEmpty(Tag.Undefined);
+
+			Count--;
+			return true;
+		}
+
+		public void Clear()
+		{
+			Keys = None;
+			Values = IsMap ? None : null;
+			m_Next = m_Hashes = new int[0];
+			m_Buckets = new[] { -1 };
+			Count = End = 0;
+			Last = Last.Becomes(null);
+		}
+	}
+
+	// Which places were holes when a table was made smaller, in order; null: everything went. Nobody but walks that began before holds an old one.
+	sealed class Squeeze
+	{
+		public int[] Gone;
+		public Squeeze Next;
+
+		public Squeeze Becomes(int[] gone)
+		{
+			Gone = gone;
+			return Next = new Squeeze();
+		}
+	}
+
+	// A walk over a table that can change on the way: what comes is seen, what goes before its turn is not.
+	sealed class TablePlace
+	{
+		readonly Table m_Table;
+		Squeeze m_Seen;
+		public int At = -1;
+
+		public TablePlace(Table table)
+		{
+			m_Table = table;
+			m_Seen = table.Last;
+		}
+
+		public bool Next()
+		{
+			for (; m_Seen.Next != null; m_Seen = m_Seen.Next)
+			{
+				int before = 0;
+
+				if (m_Seen.Gone == null)
+				{
+					At = -1;
+					continue;
+				}
+
+				while (before < m_Seen.Gone.Length && m_Seen.Gone[before] <= At)
+					before++;
+
+				At -= before;
+			}
+
+			while (++At < m_Table.End)
+				if (!m_Table.Keys[At].IsHole)
+					return true;
+
+			return false;
 		}
 	}
 }

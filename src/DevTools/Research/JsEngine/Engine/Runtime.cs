@@ -70,7 +70,8 @@ namespace JsEngine
 		// Before an allocation whose size the script chooses.
 		public bool Room(long bytes)
 		{
-			return (m_MemoryLeft -= bytes) >= 0 || Interrupt();
+			// What the walk finds is without the new one.
+			return (m_MemoryLeft -= bytes) >= 0 || Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
 		}
 
 		// A library function or a regular expression has done as much work as so many instructions.

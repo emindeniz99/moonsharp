@@ -133,8 +133,8 @@ test more.js
 == limit-jump: a loop that goes back does not look at the time
 file Engine/Runtime.cs
 test limits.sh
-- if (i.C < pc && --m_Countdown <= 0 && !Interrupt())
-+ if (i.C < pc && --m_Countdown == int.MinValue && !Interrupt())
+- if (i.C < pc && (i.C < 0 || --m_Countdown <= 0))
++ if (i.C < pc && i.C < 0)
 
 == limit-caught: a script can catch the end of its time
 file Engine/Runtime.cs
@@ -148,8 +148,8 @@ test limits.sh
 == limit-memory-item: what a big text needs is asked of the limit but not taken from it
 file Engine/Runtime.cs
 test limits.sh
-- return (m_MemoryLeft -= bytes) >= 0 || Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
-+ return m_MemoryLeft - bytes >= 0 || Interrupt() && (m_MemoryLeft - bytes >= 0 || Stop("RangeError", "out of memory"));
+- return (m_MemoryLeft -= bytes) >= 0 || NoRoom(bytes);
++ return m_MemoryLeft - bytes >= 0 || NoRoom(bytes);
 
 == limit-native-depth: calls through the library have no end
 file Engine/Runtime.cs
@@ -768,16 +768,16 @@ test eval.js
 # ---- decorators and accessor ----
 
 == decorator-member: a decorator of a field is left out without a word
-file Engine/Compiler.Expressions.cs
-test failing/decorator-field.ts
-- RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : member is PropertyDefinition ? ((PropertyDefinition)member).Decorators : null);
-+ RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : null);
+file Engine/Compiler.Decorators.cs
+test api
+- Decorator[] all = DecoratorsOf(n);
++ Decorator[] all = n is PropertyDefinition ? null : DecoratorsOf(n);
 
 == decorator-class: a decorator of a class is left out without a word
-file Engine/Compiler.Expressions.cs
-test syntax.js
-- RefuseDecorators(c.Decorators);
-+
+file Engine/Compiler.Decorators.cs
+test api
+- Emit(Op.Call, f, f, 1, 1 + 2 * count);
++ Emit(Op.Call, f, f, 1, 1);
 
 == decorator-parameter: a decorator of a parameter is left out without a word
 file Engine/Compiler.cs
@@ -827,8 +827,7 @@ test border
 == border-listener: an event keeps the engine after its end
 file Interop/Runtime/JsInvoke.cs
 test border
-- if (isListener)
-- Registry.Listen(h.m_Next);
+- registry.Note(this);
 +
 
 == border-listener-error: an error in a listener is not reported
@@ -894,14 +893,14 @@ test api
 == api-abandon: an exception of the host in a script leaves its frames
 file Engine/Api/Engine.cs
 test api
-- if (!returned)
 - r.Abandon(ref entry);
-+
+- LetGo();
++ LetGo();
 
 == api-limit: the end of the time can be caught after it went through C#
-file Engine/Api/Outside.cs
-test api
-- m_Stopped = isLimit;
+file Engine/Errors.cs
+test border
+- m_Stopped = isStopped;
 +
 
 # ---- the debugger ----
@@ -1008,16 +1007,16 @@ test unity
 + Tell(error);
 
 == update-trial: the trial ends with the first update, before fixedUpdate
-file Unity/Components/JsGame.Start.cs
+file Unity/Components/JsBehaviour.cs
 test unity
-- if (!HadUpdate || !HadFixedUpdate && Time.timeScale > 0 || Behaviours.Exists(b => b.IsWaiting))
-+ if (!HadUpdate || Behaviours.Exists(b => b.IsWaiting))
+- internal bool IsStillToRun(bool hasTime) { return IsWaiting || !HadUpdate || !HadLateUpdate || hasTime && !HadFixedUpdate; }
++ internal bool IsStillToRun(bool hasTime) { return IsWaiting || !HadUpdate || !HadLateUpdate; }
 
 == update-twice: of two calls of Start in a frame the first one never answers
 file Unity/Components/JsGame.Start.cs
 test unity
-- Tell(new OperationCanceledException("JsGame.Start was called again"));
-+
+- before(new OperationCanceledException("JsGame.Start was called again"));
++ { }
 
 == update-failure: scripts that fail in their first frame stay
 file Unity/Components/JsGame.Start.cs
@@ -1131,14 +1130,14 @@ test pairs.js
 == speed-math-changed: Math.floor that the script has replaced
 file Engine/Library/Math.cs
 test mathcalls.js
-- if (o == null || !ReferenceEquals(o.Shape, own.Shape) || own.Holder != null || own.Slot < 0 || !ReferenceEquals(o.At(own.Slot).Object, m_MathFunctions[i.N]))
-+ if (o == null || !ReferenceEquals(o.Shape, own.Shape) || own.Holder != null || own.Slot < 0)
+- && Global.At(m_MathPlace).Object == m_Math && m_Math.At(m_MathPlaces[math]).Object == m_MathFunctions[math];
++ && Global.At(m_MathPlace).Object == m_Math;
 
 == speed-math-zero: Math.max(-0, 0)
 file Engine/Library/Math.cs
 test mathcalls.js
-- case 16: d = x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN; break;
-+ case 16: d = x > y ? x : y > x ? y : x == y ? x : double.NaN; break;
+- case 16: return x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN;
++ case 16: return x > y ? x : y > x ? y : x == y ? x : double.NaN;
 
 == speed-math-hypot: hypot with a number that is none and one without an end
 file Engine/Library/Math.cs
@@ -1205,5 +1204,23 @@ test iterators.js
 == speed-math-fround: Math.fround keeps all bits
 file Engine/Library/Math.cs
 test known-math.js
-- case 14: d = (float)x; break;
-+ case 14: d = x; break;
+- case 14: return (float)x;
++ case 14: return x;
+
+== math-order: Math is asked for after arguments that change it
+file Engine/Compiler.Expressions.cs
+test review.js
+- if (!IsTame(e, 0))
++ if (e.Kind == NodeKind.SpreadElement)
+
+== array-far-place: a place beyond 10^9 is a name, and the length stays
+file Engine/Properties.cs
+test limits.sh
+- return name.Text != null && name.Text.Length == 10 && name.Text[0] > '0' && uint.TryParse(name.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out place) && place < uint.MaxValue;
++ return false;
+
+== profile-far-jump: the profiler reads the place of a jump with a sign
+file Engine/Profiler.cs
+test api
+- Back(top, pc, r.m_Check == Check.InLoop && IsJump(here.Op) && here.Target <= pc ? here.Target : 0);
++ Back(top, pc, r.m_Check == Check.InLoop && IsJump(here.Op) && here.C <= pc ? here.C : 0);

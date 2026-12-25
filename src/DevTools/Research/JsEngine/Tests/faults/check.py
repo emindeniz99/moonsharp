@@ -86,7 +86,7 @@ def run_suite(tree, name, fault=None):
         try:
             if at:
                 shutil.copyfile(engine / fault["file"], copy)
-            wrong = build(tree, "Unity/Check/Check.csproj", "play", f"-p:Package={package}", f"-p:Work={tree}/work", "-p:Player=true")
+            wrong = build(tree, "Unity/Check/Check.csproj", "play", f"-p:Package={package}", f"-p:Work={tree}/work", "-p:Player=true", "-p:Symbols=" + "%3B".join(f"JSENGINE_{m.name.upper()}" for m in sorted((package / "Modules").iterdir()) if m.is_dir()))
             shutil.rmtree(tree / "project", ignore_errors=True)
             (tree / "project").mkdir()
             return wrong, not wrong and run(["dotnet", tree / "play/JsEngine.Editor.dll", package, tree / "project"], 60)[1] == 0

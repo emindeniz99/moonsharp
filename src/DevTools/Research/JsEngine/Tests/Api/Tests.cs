@@ -337,6 +337,22 @@ static partial class Tests
 		Check.Same(0, all.Count(w => w.IsAlive));
 	}
 
+	// As TypeScript 5.9.3 has it: a static field without a value comes after the decorators of the class, and with declare there is none.
+	static void DecoratorsOfAClass()
+	{
+		foreach (string declare in new[] { "", "declare " })
+		{
+			using var engine = new Engine();
+			Check.Same("class Unit,method hit,field life / 6 11 " + (declare == "" ? "undefined" : "seen"), engine.Run(@"
+				const told = [], tell = (v, c) => { told.push(c.kind + ' ' + c.name); };
+				const plus = (v, c) => { tell(v, c); return c.kind === 'method' ? function () { return v.call(this) + 1; } : x => x + 1; };
+				const seen = (v, c) => { told.unshift(c.kind + ' ' + c.name); v.mark = 'seen'; };
+				@seen class Unit { @plus hit() { return 5; } @plus life = 10; " + declare + @"static mark: string; }
+				const u = new Unit(); `${told} / ${u.hit()} ${u.life} ${Unit.mark}`", "unit.ts").ToString());
+		}
+	}
+
+
 	// The loop stands behind more than 32,767 instructions, which take no time.
 	static void ProfileOfALongFunction()
 	{

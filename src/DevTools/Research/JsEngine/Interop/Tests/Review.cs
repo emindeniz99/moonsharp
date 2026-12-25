@@ -64,6 +64,8 @@ static class Review
 		equal("C# catches the error of the limit", Try(Make(part, 100), "while (true) p.safely(() => { while (true) { } })") + part.Swallowed, "Error: the time limit is over, a limitJsException");
 		equal("so does an error of the script after it", Try(Make(part, 100), "let n = 0; try { p.safely(() => { while (true) { } }); null.x; } catch { n = 1; } n"), "Error: the time limit is over, a limit");
 		equal("one of the memory", Try(Make(part, 0, 5000000), "while (true) p.safely(() => { const a = []; while (true) a.push({}); })"), "RangeError: out of memory, a limit");
+		// Nothing was made, and neither the time nor the memory is over then: only the engine's own mark says that it has to end.
+		equal("one of a text that is too large", Try(Make(part, 0, 5000000), "p.safely(() => 'x'.repeat(100000000)); 7"), "RangeError: out of memory, a limit");
 		equal("a million numbers in each step", Try(Make(part, 100, 100000000), "while (true) p.many"), "Error: the time limit is over, a limit");
 		equal("deep through C#", Try(Make(part, 5000), "const f = () => p.within(f); f()"), "RangeError: Maximum call stack size exceeded");
 		// One that has ended is settled in the call, and the script ends right after it.

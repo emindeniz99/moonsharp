@@ -180,6 +180,8 @@ With `research.patch`, two more things are seen:
 | a shorter run with new seeds after `batch/2026-12-25-d` came in (`f68e1bca`) | 410,258 | 0, and no flag; 1,302,726 compared, none differs |
 | with the frames of register code joined in by hand (`d21652eb` and `71eb3259`, before the branch existed) | 1,300,298 | 0; one "slow" flag of the known kind (an interrupted script over the harness's 2 s); 3,998,101 compared, none differs |
 | after the reader that takes a dump in blocks and the compiler's repair of long constructors (`966863b5`), with 450,000 of random bytes for the reader | 1,500,298 | 0; one "slow" flag of the same kind; 4,120,378 compared, none differs |
+| with `batch/2026-12-25-e` (calls from C#, lists, weak tables) and the frames joined in (`1207449f`) | 1,500,298 | 0; two "slow" flags of the same kind (one seed script, interrupted, with every instruction measured: 2.4 and 2.5 s); 4,090,622 compared, none differs |
+| a function of one script given to another, `1207449f`, nine ways (`Script.Call`, an argument, a value returned by C#, `pcall`, a coroutine, a metamethod, an iterator, a callback, a dump loaded in the other script), each engine on each side | 40 calls | 0: each is refused as "owned by another script" before any code of it runs; a dump loaded in a second script runs there |
 
 Of the dumps of the last two rounds about a third run: a change that breaks no rule is another program, or the same
 one (a scope that ends later, a statement less).

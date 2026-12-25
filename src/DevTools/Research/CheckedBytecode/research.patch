@@ -1,8 +1,8 @@
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-index be4feaa7..b05f4bcc 100755
+index 9a1821e9..ec1cdabf 100755
 --- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-@@ -187,6 +187,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -196,6 +196,11 @@ namespace MoonSharp.Interpreter.Execution.VM
  		/// RegisterCompiler follows, and fuses the functions that stay stack code. A dump brings its
  		/// <paramref name="registers"/>, by the address of the function.
  		/// </summary>
@@ -81,7 +81,7 @@ index 5575fa18..c02bd320 100644
  			m_P = p;
  			m_R = p.Code;
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
-index e535fe16..7510be46 100644
+index b0dbeb23..e6c07505 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs
 @@ -277,6 +277,9 @@ namespace MoonSharp.Interpreter.Execution.VM
@@ -94,7 +94,7 @@ index e535fe16..7510be46 100644
  		internal int Undump(ByteCode chunk, Stream stream, int sourceID, Table envTable, bool whole, bool verified, out bool hasUpvalues)
  		{
  			int baseAddress = chunk.Count;
-@@ -331,18 +334,26 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -331,20 +334,28 @@ namespace MoonSharp.Interpreter.Execution.VM
  				if (len < 1 || chunk.Code[baseAddress].OpCode != OpCode.Meta || chunk.Code[baseAddress].NumVal != len)
  					throw new ArgumentException("Invalid instruction count");
  
@@ -114,7 +114,9 @@ index e535fe16..7510be46 100644
 +				functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, chunk, baseAddress, len, check) : null;
  
  				// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
- 				if (whole && stream.Position != stream.Length)
+ 				br.Position = br.Position;
+ 
+ 				if (whole && br.Left != 0)
  					throw new ArgumentException("Bytes after the end of the chunk");
 +				}
 +				catch
@@ -126,7 +128,7 @@ index e535fe16..7510be46 100644
  				chunk.Seal(baseAddress, functions);
  
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-index c1782967..404ee995 100644
+index 879d549f..7d5eeaca 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 @@ -134,6 +134,10 @@ namespace MoonSharp.Interpreter.Execution.VM
@@ -140,7 +142,7 @@ index c1782967..404ee995 100644
  				++instructionPtr;
  
  				switch (i.FusedOpCode)
-@@ -1396,7 +1400,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -1401,7 +1405,8 @@ namespace MoonSharp.Interpreter.Execution.VM
  		}
  
  		// Instructions between two calls of ScriptOptions.InterruptHandler (QuickJS polls as often).
@@ -151,7 +153,7 @@ index c1782967..404ee995 100644
  		/// <summary>
  		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index 0e9c4373..baaffbec 100644
+index 3e8a0a3e..dd1eab60 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 @@ -130,6 +130,17 @@ namespace MoonSharp.Interpreter.Execution.VM
@@ -172,17 +174,17 @@ index 0e9c4373..baaffbec 100644
  		private void RegisterStart(RegisterProto p)
  		{
  			ref CallStackItem frame = ref m_ExecutionStack.Peek();
-@@ -145,6 +156,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -146,6 +157,9 @@ namespace MoonSharp.Interpreter.Execution.VM
  			int parameters = p.Parameters;
- 			int given = Math.Min(arguments, parameters);
+ 			int parameter = 0;
  
 +			if (ValueStack.Poison)
-+				PoisonRegisters(items, from != bp ? bp : bp + given, top);
++				PoisonRegisters(items, from != bp ? bp : bp + Math.Min(arguments, parameters), top);
 +
- 			for (int k = 0; k < given; k++)
+ 			for (; parameter < arguments && parameter < parameters; parameter++)
  			{
- 				if (from != bp || !items[from + k].IsSingle)
-@@ -2682,6 +2696,9 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				if (varArgs || !items[from + parameter].IsSingle)
+@@ -2650,6 +2664,9 @@ namespace MoonSharp.Interpreter.Execution.VM
  							pc = 0;
  							upvalues = closure.Upvalues;
  
@@ -227,10 +229,10 @@ index e56bd232..a23887d6 100644
  		}
  
 diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
-index a88ff51c..919c696f 100755
+index 9bd29689..deeef630 100755
 --- a/src/MoonSharp.Interpreter/Script.cs
 +++ b/src/MoonSharp.Interpreter/Script.cs
-@@ -780,8 +780,10 @@ namespace MoonSharp.Interpreter
+@@ -863,8 +863,10 @@ namespace MoonSharp.Interpreter
  		/// </summary>
  		internal DynValue CompileFunctionSource(SourceCode source, Table globalTable)
  		{
@@ -242,7 +244,7 @@ index a88ff51c..919c696f 100755
  		}
  
  		private void SignalByteCodeChange(IDebugger debugger, ByteCode chunk)
-@@ -817,6 +819,83 @@ namespace MoonSharp.Interpreter
+@@ -900,6 +902,83 @@ namespace MoonSharp.Interpreter
  			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
  		}
  
@@ -326,7 +328,7 @@ index a88ff51c..919c696f 100755
  		/// <summary>
  		/// Compiles a chunk as <see cref="LoadString(string, Table, string)"/> does, and keeps nothing of it: the
  		/// source, the code and what they count of <see cref="MemoryLimit"/> are taken back, as for a chunk that does
-@@ -875,7 +954,9 @@ namespace MoonSharp.Interpreter
+@@ -958,7 +1037,9 @@ namespace MoonSharp.Interpreter
  
  			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
  

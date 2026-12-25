@@ -35,6 +35,7 @@ namespace JsEngine
 		}
 	}
 
+#if JSENGINE_SOURCEMAPS || JSENGINE_DEBUGGER || UNITY_EDITOR || DEVELOPMENT_BUILD || !UNITY_5_3_OR_NEWER // else nothing sets Runtime.MapOf
 	// Where the code of a file stands in the files that a person wrote, when a bundler or a minifier made it: a module reads such maps (Modules/SourceMaps), and only when somebody asks
 	// for the text of an error, for a profile or with a debugger.
 	abstract class SourceMap
@@ -47,6 +48,7 @@ namespace JsEngine
 		// The text of a file, if the map has it, else null. On any thread.
 		public abstract string TextOf(int file);
 	}
+#endif
 
 	// Where the instructions of a function stand in its source: a byte for each place that is another one than that of the instruction before. 2 bits say how
 	// many instructions further, 1 to 3, and 6 bits how much further in the text, -32 to 31. When that is not enough, 0 and both numbers in 7 bits a byte.
@@ -151,6 +153,7 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
+#if JSENGINE_SOURCEMAPS || JSENGINE_DEBUGGER || UNITY_EDITOR || DEVELOPMENT_BUILD || !UNITY_5_3_OR_NEWER
 		public Func<FunctionCode, SourceMap> MapOf; // null without the module; gives null for a file that has no map
 
 		// The place of code as a person knows it.
@@ -203,6 +206,16 @@ namespace JsEngine
 
 			return caller != null && ReferenceEquals(caller.Source, code.Source) && map.Find(Places.Find(caller.Places, Math.Max(pc, 0)), out k, out line, out column, out name) ? name : null;
 		}
+
+#else
+		static void PlaceOf(FunctionCode code, int position, out string file, out int line, out int column)
+		{
+			file = code.File;
+			Places.LineOf(code.Source, position, out line, out column);
+		}
+
+		static string WrittenName(FunctionCode code, FunctionCode caller, int pc) { return null; }
+#endif
 
 		const int MostTraced = 100;
 		readonly TraceFrame[] m_Traced = new TraceFrame[MostTraced + 1]; // for Frames, empty outside

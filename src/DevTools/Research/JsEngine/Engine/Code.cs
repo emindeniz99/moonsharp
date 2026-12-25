@@ -54,8 +54,15 @@ namespace JsEngine
 		NewArray,   // R(A) = [the C values from R(B) on]
 		AddItems,   // the C values from R(B) on go to the end of the array R(A)
 		RegExp,     // R(A) = the literal K[B]
-		ForOfPrep,  // R(A) is an array, R(A + 1) = 0
-		ForOf,      // R(B) = the next element, or to C
+		ForOfPrep,  // R(A), R(A + 1) = an iterator of R(A), see Library/Iterator.cs; N = 1: R(A) is an array of KeysIn
+		ForOf,      // R(B) = the next value of the iterator R(A), or to C
+
+		// These leave the function; Generators.cs.
+		StartGenerator, // the call ends with a generator that goes on after this
+		Yield,      // yield R(B); then R(A) = what next() got and R(A + 1) the ResumeMode
+		Await,      // R(A) = await R(B)
+		AsyncReturn, // the promise of this async function gets RK(A)
+		AsyncFail,  // and the error R(A)
 
 		// What Runtime.Rare does, outside the loop.
 		SloppyThis, // R(0) = the global object if it is undefined or null
@@ -74,8 +81,15 @@ namespace JsEngine
 		CopyProperties, // ...R(B) in the literal R(A)
 		RestProperties, // R(A) = what R(B) has but for the N keys from R(C) on
 		CheckObject, // an error if R(A) is undefined or null
-		ToList,     // R(A) = an array of what R(A) gives one after the other
-		RestItems,  // R(A) = the elements of the array R(B) from K on
+		IteratorNext, // R(B) = the next value of the iterator R(A), or undefined
+		IteratorRest, // R(B) = an array of those that are left
+		IteratorClose, // the iterator R(A) is not needed any more; N = 1: because of the error R(B), which goes on
+		StartAsync, // makes the promise of this async function
+		Delegate,   // a step of yield* over the iterator R(A) with R(B), R(B + 1) as Yield left them; R(B + 2) = whether it has ended
+		AsyncOpen,  // R(A) to R(A + 3) = an iterator for `for await`
+		AsyncNext,  // R(B) = what to await for the next value of R(A)
+		AsyncValue, // R(B), awaited, = the value; R(A + 3) = whether that was the end
+		AsyncClose, // R(B) = what to await when the loop is left
 		KeysIn,     // R(A) = the array of the names that for (x in R(A)) visits
 		AddList,    // ...R(B) at the end of the array R(A)
 		Power,      // R(A) = R(B) ** R(C)
@@ -154,6 +168,8 @@ namespace JsEngine
 		public int FrameSize;
 		public Parsing.FunctionKind Kind;
 		public bool Strict;
+		public bool IsAsync, IsGenerator;
+		public int Generator; // the register with the state of a generator or an async function, or -1
 		public int Arguments; // the register for `arguments`, or -1
 		public int Length; // as a script sees it: the parameters before the first with a default
 	}

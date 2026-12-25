@@ -33,7 +33,12 @@ namespace JsEngine
 				AddProperty(f, NameLength, Flags.Configurable, Value.Of((double)(f.Code != null ? f.Code.Length : f.Length)));
 				AddProperty(f, NameName, Flags.Configurable, Value.Of(f.Name ?? ""));
 
-				if (f.Code != null && f.IsConstructor)
+				if (f.Code != null && f.Code.IsGenerator)
+				{
+					Charge(PlainObject.Bytes);
+					AddProperty(f, NamePrototype, Flags.Writable, Value.Of(new PlainObject(NewRoot(f.Code.IsAsync ? AsyncGeneratorProto : GeneratorProto))));
+				}
+				else if (f.Code != null && f.IsConstructor)
 				{
 					Charge(PlainObject.Bytes + 100);
 					var proto = new PlainObject(ObjectShape);

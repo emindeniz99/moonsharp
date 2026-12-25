@@ -436,7 +436,7 @@ namespace JsEngine
 
 		public const int Bytes = 112;
 
-		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
+		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
 	}

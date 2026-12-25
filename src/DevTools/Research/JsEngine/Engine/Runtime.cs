@@ -195,6 +195,55 @@ namespace JsEngine
 			return Call(f, at, count, to);
 		}
 
+		// new f(..) from a library function: count arguments from Stack[at + 1] on.
+		public bool Construct(JsFunction f, int at, int count, int to)
+		{
+			if (!f.IsConstructor)
+				return FailType(f.Name + " is not a constructor");
+
+			if (m_NativeDepth >= MaxNativeDepth)
+				return Fail("RangeError", "Maximum call stack size exceeded");
+
+			int top = m_NativeTop;
+			bool ok;
+			m_NativeDepth++;
+
+			if (f.Native != null)
+			{
+				m_NativeTop = at + 1 + count;
+				NewTarget = f;
+				ok = f.Native(this, at, count, to);
+			}
+			else
+			{
+				Shape shape = f.Code.Kind == Parsing.FunctionKind.DerivedConstructor ? null : f.Instance ?? MakeInstance(f);
+
+				if (shape == null)
+					Stack[at].SetEmpty(Tag.Hole);
+				else
+				{
+					Charge(PlainObject.Bytes);
+					Stack[at].SetObject(Tag.Object, new PlainObject(shape));
+				}
+
+				m_NativeTop = 0;
+				ok = Enter(f, at, count, 0, true, true);
+
+				if (ok)
+				{
+					m_Frames[m_FrameCount - 1].NewTarget = f;
+					ok = Run();
+				}
+
+				if (ok)
+					Stack[to].Set(ref m_Result);
+			}
+
+			m_NativeDepth--;
+			m_NativeTop = top;
+			return ok;
+		}
+
 		// For C# code outside: an error that no try caught is a JsError.
 		public Value CallFunction(JsFunction f, Value self, params Value[] arguments)
 		{
@@ -1413,15 +1462,37 @@ namespace JsEngine
 						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((RegExpProgram)K[i.B].Object));
 						continue;
 					case Op.ForOfPrep:
-						if (!ToList(bp + i.A))
+						if (i.N != 0)
+						{
+							stack[bp + i.A + 1].SetNumber(0);
+							continue;
+						}
+
+						if (!OpenIterator(bp + i.A))
 							goto raise;
 
-						stack[bp + i.A + 1].SetNumber(0);
+						stack = Stack;
 						continue;
 					case Op.ForOf:
 						{
-							JsArray o = (JsArray)stack[bp + i.A].Object;
 							ref Value at = ref stack[bp + i.A + 1];
+
+							if (!at.IsNumber)
+							{
+								int step = StepIterator(bp + i.A, bp + i.B);
+
+								if (step < 0 || --m_Countdown <= 0 && !Interrupt())
+									goto raise;
+
+								stack = Stack;
+
+								if (step == 0)
+									pc = i.C;
+
+								continue;
+							}
+
+							JsArray o = (JsArray)stack[bp + i.A].Object;
 							int k = (int)at.Number;
 
 							if (k < o.Length)
@@ -1444,6 +1515,25 @@ namespace JsEngine
 						}
 						continue;
 
+					case Op.StartGenerator:
+					case Op.Yield:
+					case Op.Await:
+					case Op.AsyncReturn:
+					case Op.AsyncFail:
+						{
+							m_Frames[m_FrameCount - 1].Pc = pc;
+
+							if (!Suspend(ref i, function, bp))
+								goto raise;
+
+							ref Frame frame = ref m_Frames[--m_FrameCount];
+
+							if (frame.FromHost)
+								return true;
+
+							Stack[m_Frames[m_FrameCount - 1].Base + frame.Result].Set(ref m_Result);
+						}
+						goto enter;
 					default:
 						if (!Rare(ref i, function, bp))
 							goto raise;

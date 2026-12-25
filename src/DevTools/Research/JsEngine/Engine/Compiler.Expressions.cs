@@ -306,7 +306,7 @@ namespace JsEngine
 					GetMember(MakeReference((MemberExpression)e, null), to);
 					break;
 				case NodeKind.CallExpression:
-					Call((CallExpression)e, to);
+					Call(((CallExpression)e).Callee, ((CallExpression)e).Arguments, ((CallExpression)e).Optional, to);
 					break;
 				case NodeKind.NewExpression:
 					{
@@ -348,6 +348,21 @@ namespace JsEngine
 					break;
 				case NodeKind.RegExpLiteral:
 					Emit(Op.RegExp, to, Constant(Value.Of(Tag.Literal, new RegExpProgram(((RegExpLiteral)e).Pattern, ((RegExpLiteral)e).Flags))), 0);
+					break;
+				case NodeKind.YieldExpression:
+					Yield((YieldExpression)e, to);
+					break;
+				case NodeKind.AwaitExpression:
+					if (!m_IsAsync)
+						throw NotYet("await outside of a function");
+
+					Emit(Op.Await, to, Register(((YieldExpression)e).Argument), 0);
+					break;
+				case NodeKind.TaggedTemplateExpression:
+					{
+						var t = (TaggedTemplateExpression)e;
+						Call(t.Tag, t.Quasi.Expressions, false, to, t.Quasi);
+					}
 					break;
 				case NodeKind.MetaProperty:
 					if (((MetaProperty)e).Property != "target" || m_Kind == FunctionKind.Arrow)
@@ -816,10 +831,10 @@ namespace JsEngine
 			return ~plain;
 		}
 
-		void Call(CallExpression c, int to)
+		// template: that of a tag, whose texts are the first argument.
+		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null)
 		{
 			int f = Temporary(2);
-			Expression callee = c.Callee;
 
 			if (callee.Kind == NodeKind.Super)
 			{
@@ -828,7 +843,7 @@ namespace JsEngine
 
 				// The object goes to register 0, after the check that there is none yet.
 				Emit(Op.SuperConstructor, f, 0, 0);
-				int count = Arguments(c.Arguments), made = Temporary();
+				int count = Arguments(arguments), made = Temporary();
 				Emit(Op.New, f, made, 1, count);
 				Emit(Op.SetThis, 0, made, 0);
 				bool before = m_ThisIsThere;
@@ -870,11 +885,190 @@ namespace JsEngine
 			else
 				Expr(callee, f);
 
-			if (c.Optional)
+			if (optional)
 				m_Chain.Add(Emit(Op.JmpNullish, f, 0, 0));
 
-			int n = Arguments(c.Arguments);
+			if (template != null)
+				Emit(Op.LoadK, Temporary(), Constant(m_Runtime.TemplateObject(template.Cooked, template.Raw)), 0);
+
+			int n = Arguments(arguments);
+
+			if (template != null)
+				n++;
+
 			Emit(Op.Call, f, to, m == null ? 1 : 0, n);
+		}
+
+		void Yield(YieldExpression y, int to)
+		{
+			int state = y.Delegate ? Temporary(2) : 0, t = Temporary(3);
+
+			if (y.Delegate)
+			{
+				if (m_IsAsync)
+					throw NotYet("yield* in an async generator");
+
+				Expr(y.Argument, state);
+				Emit(Op.ForOfPrep, state, 0, 0);
+				Emit(Op.LoadK, t, Constant(Value.Undefined), 0);
+				Emit(Op.LoadK, t + 1, Constant((int)ResumeMode.Next), 0);
+				int begin = Here;
+				Emit(Op.Delegate, state, t, 0);
+				int ended = Emit(Op.JmpT, t + 2, 0, 0);
+				int from = Here;
+				Emit(Op.Yield, t, t, 0);
+				int over = Emit(Op.Jmp, 0, 0, begin);
+				// throw() goes to the inner iterator first.
+				m_Handlers.Add(new Handler { From = from, To = over, Target = Here, Register = t });
+				Emit(Op.LoadK, t + 1, Constant((int)ResumeMode.Throw), 0);
+				Emit(Op.Jmp, 0, 0, begin);
+				Patch(ended, Here);
+			}
+			else
+			{
+				if (y.Argument == null)
+					Emit(Op.LoadK, t, Constant(Value.Undefined), 0);
+				else
+					Expr(y.Argument, t);
+
+				if (m_IsAsync)
+					Emit(Op.Await, t, t, 0);
+
+				Emit(Op.Yield, t, t, 0);
+			}
+
+			// return() on the generator: a return here, with every finally around it.
+			int next = Emit(Op.EqJf, t + 1, ~Constant((int)ResumeMode.Return), 0);
+
+			if (m_IsAsync)
+				Emit(Op.Await, t, t, 0);
+
+			Leave(new Exit { Kind = ExitKind.Return }, t);
+			Patch(next, Here);
+			Move(to, t);
+		}
+
+		// ---- TypeScript ----
+
+		// The object of an enum or a namespace: the one that there is, or a new one. In a register.
+		int SharedObject(Identifier id)
+		{
+			int o = Read(id, Temporary()), save = m_Next;
+			int over = Emit(Op.JmpT, o, 0, 0);
+			m_Objects.Add(new ObjectLiteral { Keys = new Name[0] });
+			Emit(Op.NewObject, o, 0, m_Objects.Count - 1);
+			Write(id, o, true);
+			Patch(over, Here);
+			m_Next = save;
+			return o;
+		}
+
+		void Enum(TSEnumDeclaration e)
+		{
+			int o = SharedObject(e.Id), last = -1; // the register of the member before
+			EnterScope(e.Scope);
+
+			foreach (TSEnumMember m in e.Members)
+			{
+				string name = KeyText(m.Key);
+				int value = Temporary();
+				Value k;
+				bool isText = m.Initializer != null && IsText(m.Initializer);
+
+				if (m.Initializer != null)
+					Expr(m.Initializer, value);
+				else if (last < 0)
+					Emit(Op.LoadK, value, Constant(0), 0);
+				else
+					Emit(Op.AddRK, value, last, Constant(1));
+
+				if (m.Initializer != null && IsConstant(m.Initializer, out k))
+					isText = k.IsText;
+
+				Variable v = e.Scope != null ? e.Scope.FindHere(name) : null;
+
+				if (v != null)
+					WriteVariable(v, value, true);
+
+				Emit(Op.DefineElem, o, ~Constant(Value.Of(name)), value);
+
+				if (!isText)
+					Emit(Op.DefineElem, o, value, ~Constant(Value.Of(name)));
+
+				last = value;
+			}
+		}
+
+		// namespace N { .. } is a function that is called with the object of N. What it exports is written there after its declaration.
+		void Namespace(TSModuleDeclaration n)
+		{
+			int o = SharedObject(n.Id), f = Temporary(3);
+			var inner = new Compiler(m_Runtime, this, n.Scope, FunctionKind.Function) { m_Position = n.Start };
+			int target = inner.Temporary();
+
+			for (int k = 0; k < n.Scope.Count; k++)
+				n.Scope.Variables[k].Slot = -1;
+
+			inner.Prologue(n.Scope);
+
+			foreach (Statement s in n.Body)
+			{
+				var e = s as ExportNamedDeclaration;
+
+				if (e == null)
+				{
+					inner.Statement(s);
+					continue;
+				}
+
+				if (e.Declaration == null)
+					throw NotYet("a list of exports in a namespace");
+
+				inner.Statement(e.Declaration);
+				inner.Export(e.Declaration, target);
+			}
+
+			inner.Emit(Op.Ret, ~inner.Constant(Value.Undefined), 0, 0);
+			m_Functions.Add(inner.Finish(n.Id.Name, 1, false));
+			Emit(Op.Closure, f, m_Functions.Count - 1, 0);
+			Move(f + 2, o);
+			Emit(Op.Call, f, f, 1, 1);
+		}
+
+		void Export(Statement s, int target)
+		{
+			switch (s.Kind)
+			{
+				case NodeKind.VariableDeclaration:
+					foreach (VariableDeclarator d in ((VariableDeclaration)s).Declarations)
+					{
+						if (d.Id.Kind != NodeKind.Identifier)
+							throw NotYet("a pattern that a namespace exports");
+
+						Export((Identifier)d.Id, target);
+					}
+
+					break;
+				case NodeKind.DeclarationStatement:
+					{
+						Expression d = ((DeclarationStatement)s).Declaration;
+						Export(d is ClassNode ? ((ClassNode)d).Id : ((FunctionNode)d).Id, target);
+					}
+					break;
+				case NodeKind.TSEnumDeclaration:
+					Export(((TSEnumDeclaration)s).Id, target);
+					break;
+				case NodeKind.TSModuleDeclaration:
+					Export(((TSModuleDeclaration)s).Id, target);
+					break;
+			}
+		}
+
+		void Export(Identifier id, int target)
+		{
+			int save = m_Next;
+			Emit(Op.SetField, target, Cache(id.Name), Read(id, -1));
+			m_Next = save;
 		}
 
 		// ---- literals ----

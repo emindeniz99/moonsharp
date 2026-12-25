@@ -66,6 +66,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// The position of the register instruction that runs or waits for a call in the frame at <paramref name="level"/>
+		/// or the first register frame below, when <paramref name="address"/> is one of the return addresses of register
+		/// code or the one before it; else null. Nothing of the stack code is read for it.
+		/// </summary>
+		private SourceRef RegisterSource(int address, int level = 0)
+		{
+			if ((uint)address >= ByteCode.RegisterReturns)
+				return null;
+
+			for (; level < m_ExecutionStack.Count; level++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
+
+				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+					return frame.Function.Chunk.SourceAt(frame.Function.Register.Sources[Math.Max(frame.SavedPc - 1, 0)]);
+			}
+
+			return null;
+		}
+
+		/// <summary>
 		/// The address of the stack instruction that register code stands for at <paramref name="address"/>, when that
 		/// is one of the return addresses of register code (ByteCode.EmitRegisterReturns) or the one before it; else
 		/// <paramref name="address"/>. The frame is the one at <paramref name="level"/> or the first script function below.
@@ -101,7 +122,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// CallLocation looks at the frame on top for the address of register code.
 			if (frame.CallingSourceRef == null && (uint)frame.ReturnAddress < ByteCode.RegisterReturns)
-				frame.CallingSourceRef = ChunkAt(level + 1).SourceOf(StackAddress(0, level + 1));
+				frame.CallingSourceRef = RegisterSource(0, level + 1) ?? ChunkAt(level + 1).SourceOf(StackAddress(0, level + 1));
 
 			return ref frame;
 		}

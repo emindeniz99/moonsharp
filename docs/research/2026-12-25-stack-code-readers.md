@@ -97,8 +97,13 @@ compiler itself.
   for the key of a cache site. Both ways ran side by side over the unit suite, the corpus, `Lua52/programs/quick.sh` (seeds 42
   and 7) and 3,000 programs of `tracebacks.py` (seeds 3 and 4): no other name anywhere, a name where stack code has none
   126 times, no difference in the name of a called function, and the tracebacks are those of Lua 5.2.4.
-- Still stack code in B: positions (`SourceOf` through `RegisterProto.Stack`), `NameOf` of a call for a C# function
-  (`P_InstructionLoop.cs:2737`), `debug.getinfo`, the name of a function in a traceback.
+- B, positions: `RegisterProto.Sources` has the number of the source reference of each instruction, and
+  `RegisterSource` (`P_Registers.cs`) answers for a register frame where `SourceOf(StackAddress(..))` did: the position of
+  an error, of a call, of a C# function's caller and of a suspended coroutine. 4 bytes an instruction until `Stack` goes.
+- Still stack code in B: `InterpreterException.InstructionPtr` and `WatchItem.Address`, which are public and are stack
+  addresses (C decides what they become); `NameOf` of a call for the name of a C# function and `IsMethodCall`
+  (`P_InstructionLoop.cs`, the latter reads the `Copy` and `Swap` around a field read); `debug.getinfo`'s lines; the name of
+  a function in a traceback.
 
 ## Order
 

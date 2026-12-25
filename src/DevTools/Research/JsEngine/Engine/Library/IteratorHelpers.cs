@@ -84,7 +84,8 @@ namespace JsEngine
 		sealed class HelperIterator : Helper
 		{
 			public HelperKind Kind;
-			public Value Source, Next;
+			public Value Source;
+			public new Value Next;
 			public JsFunction Function;
 			public double Left; // of take and drop; how many a chunk or a window has
 			public bool TakesPart; // of windows: one that has less than that, if there is no other

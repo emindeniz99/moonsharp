@@ -21,7 +21,7 @@
     () => beside(2 ** (below(2098) - 1074), below(7) - 3),
     () => bits() * 2 ** below(40) + below(1000), // whole
     () => 9007199254740992 + below(2000) - 1000,
-    () => bits() / 7 * 10 ** (below(40) - 20) + below(100), // what arithmetic leaves
+    () => bits() / 7 * Number('1e' + (below(40) - 20)) + below(100), // what arithmetic leaves
     () => Math.fround(below(1000000) / 1000),
     () => below(2000) - 1000,
   ];

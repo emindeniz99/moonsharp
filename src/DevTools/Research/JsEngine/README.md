@@ -187,6 +187,7 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 12. A group that few scripts need is a nested class of `Runtime` that `Library.<Group>.Install(runtime)` makes, as `Buffers.cs` does. The core may name only an abstract class of `Objects.cs`
    (`ElementView`), never the group: then the linker takes it out of a program that does not call Install.
 13. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
+    A `double` becomes 8 or 16 bits only by way of `int`: `(short)d` of a larger number is another one on ARM64. Numbers become texts through `r.NumberText` and `Numerals`, never `ToString`.
 14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 23 libraries of npm, each one file, against Node: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
     mathjs, decimal.js and others. `packages.txt` has version, file and hash; they are downloaded into a cache, never committed, and install nothing. Run it after a change of properties, shapes or the compiler: it found what test262 does not.
 
@@ -295,8 +296,8 @@ those of real phones, whose Android has its own version. Expect the same of them
 - `RandomSeed`, and no `Date.now()`, `performance.now()` or timers in what must repeat;
 - no numbers from Unity that are not the same either: `Mathf.Sin`, physics, `Time.deltaTime`.
 
-**The group** is fdlibm, which V8 has compiled in, so all but the power also give what Node 24 gives (V8 can be built with glibc's `sin` and `cos` instead). V8 asks the device for the power. That of
-fdlibm misses the nearest double in 8.7% of 20,000 cases, `10 ** -5` among them, which would show as 0.000009999999999999999. The last step is therefore another here: 0.19%, at most 0.52 of a last place, glibc 0.05% and
+**The group** is fdlibm, which V8 has compiled in, so all but the power also give what Node 24 gives (V8 can be built with glibc's `sin` and `cos` instead). V8 13 of Node 24 asks the device for the power. That of
+fdlibm, which Node 22 still has, misses the nearest double in 8.7% of 20,000 cases, `10 ** -5` among them, which shows as 0.000009999999999999999. The last step is therefore another here: 0.19%, at most 0.52 of a last place, glibc 0.05% and
 0.50, and all `10 ** k` from -200 to 200 are right. Checked against V8's C++ text, with the same last step, bit by bit: 460,000 usual arguments, 420,000 odd ones and 60,000 angles up to 1.8e308 with the 3,006 nearest to
 multiples of pi/2, on .NET, NativeAOT, Unity's Mono and as IL2CPP code for x64 and ARM64 (qemu). `Tests/same-math.js` keeps it so.
 

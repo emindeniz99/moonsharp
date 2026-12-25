@@ -14,7 +14,7 @@ for (let k = -320; k <= 308; k++) {
   for (let by = -1; by <= 1; by++) { beside[0] = +("1e" + k); low32[0] += by; const x = beside[0]; s = s + " " + [x, x.toPrecision(17), x.toExponential(15), x.toPrecision(16), x.toPrecision(1), x.toExponential(20)].join(" "); }
   p("beside 1e" + k, s);
 }
-for (let places = 0; places <= 20; places++) for (const x of [0.24, 0.26, 0.49, 0.5, 0.51, 0.99, 1.5, 24.5]) p("last place", (x * 10 ** -places).toFixed(places), (-x * 10 ** -places).toFixed(places));
+for (let places = 0; places <= 20; places++) for (const x of [0.24, 0.26, 0.49, 0.5, 0.51, 0.99, 1.5, 24.5]) p("last place", (x * +("1e-" + places)).toFixed(places), (-x * +("1e-" + places)).toFixed(places)); // 10 ** -5 is another number in Node 22
 for (const x of [4e18, 5e18, 9.3e18, 1.8e19, 1.9e19, 1e20, 9.99e20, 4e14, 9.3e14]) p("64 bits", x.toFixed(0), x.toFixed(1), x.toFixed(4), x.toFixed(17), x.toFixed(18));
 for (let k = 0; k < 22; k++) p("halves", (25 * 10 ** k).toPrecision(1), (35 * 10 ** k).toExponential(0), (125 * 10 ** k).toPrecision(2), (1.5 * 2 ** k).toPrecision(1), (2 ** -k * 5).toExponential(3), (2 ** -k).toFixed(k > 0 ? k - 1 : 0));
 // in every base

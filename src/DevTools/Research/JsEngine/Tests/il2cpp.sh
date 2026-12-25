@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # il2cpp.sh UNITY_DATA OUT: the host as an IL2CPP program for Linux x64, OUT/app, for check.sh and limits.sh: faults that .NET hides show there. No engine and no
 # licence; UNITY_DATA and what it needs are in ../../UnityLocal/README.md. RULE_SET: the stripping level, default Aggressive, which is High in the editor.
+# ARCH=arm64, with CROSS_ROOT and RUN as that page has them: the same for the processor of phones, whose C++ is not the same everywhere; OUT/app starts it with qemu.
 set -euo pipefail
+arch="${ARCH:-x64}"
 here="$(cd "$(dirname "$0")" && pwd)"; research="$here/../.."; unity="$(cd "$1" && pwd)"; mkdir -p "$2"; out="$(cd "$2" && pwd)"; in="$out/in"
 rm -rf "$in" "$out/linked" "$out/cpp" "$out/build"; mkdir -p "$in" "$out/build"
 baselib="$unity/il2cpp/build/baselib/release_linux64/baselib.a"
@@ -22,8 +24,10 @@ args=(--out="$out/linked" --search-directory="$in" --include-directory="$in" --d
 for dll in "$in"/*; do args+=(--allowed-assembly="$dll"); done
 "$unity/il2cpp/build/deploy/UnityLinker" "${args[@]}" > "$out/link.log"
 "$unity/il2cpp/build/deploy/il2cpp" --convert-to-cpp --directory="$out/linked" --generatedcppdir="$out/cpp" --data-folder="$out/build/Data" \
-  --dotnetprofile=unityaot-linux --platform=Linux --architecture=x64 --emit-null-checks --enable-array-bounds-check > "$out/build.log" 2>&1
+  --dotnetprofile=unityaot-linux --platform=Linux --architecture="$arch" --emit-null-checks --enable-array-bounds-check > "$out/build.log" 2>&1
 # IL2CPP cuts a quotient of ulong to 32 bits when it stands in a ? : of C#.
 if grep -nE 'G_B[0-9]+_[0-9]+ = \(\(int32_t\)\(\(\(int64_t\)\(\(uint64_t\).*[/%]' "$out"/cpp/app*.cpp; then echo "a quotient of 64 bits in a ? :, which IL2CPP cuts"; exit 1; fi
-python3 "$research/UnityLocal/il2cpp/build.py" "$unity/il2cpp" "$out/cpp" "$out/build" x64 >> "$out/build.log" 2>&1 || { grep -m 5 -A 3 'error:' "$out/build.log"; exit 1; }
-printf '#!/bin/sh\nexec "%s" "$@"\n' "$out/build/app" > "$out/app"; chmod +x "$out/app"
+# A double that does not fit 8 or 16 bits becomes another number on ARM64.
+if grep -nE 'cast_double_to_int<int(8|16)_t|cast_floating_point<uint16_t' "$out"/cpp/app*.cpp; then echo "a cast from double to 16 bits: cast to int before"; exit 1; fi
+python3 "$research/UnityLocal/il2cpp/build.py" "$unity/il2cpp" "$out/cpp" "$out/build" "$arch" ${CROSS_ROOT:+"$CROSS_ROOT"} >> "$out/build.log" 2>&1 || { grep -m 5 -A 3 'error:' "$out/build.log"; exit 1; }
+printf '#!/bin/sh\nexec %s "%s" "$@"\n' "${RUN:-}" "$out/build/app" > "$out/app"; chmod +x "$out/app"

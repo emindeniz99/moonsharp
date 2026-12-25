@@ -8,7 +8,8 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		readonly Name NameLength, NamePrototype, NameConstructor, NameToString, NameValueOf, NameMessage, NameName;
-		public readonly JsObject ObjectProto, FunctionProto, ArrayProto, StringProto, SymbolProto, NumberProto, BooleanProto, RegExpProto;
+		public readonly JsObject ObjectProto, FunctionProto, ArrayProto, SymbolProto, NumberProto, BooleanProto, RegExpProto;
+		public readonly PlainObject StringProto;
 		public readonly PlainObject Global;
 		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
@@ -32,7 +33,7 @@ namespace JsEngine
 			FunctionProto = new JsFunction { Name = "", Native = (r, at, n, to) => r.Return(to, Value.Undefined), Shape = ObjectShape, IsProto = true };
 			FunctionShape = new Shape(FunctionProto);
 			ArrayProto = new JsArray(ObjectShape, new Value[0], 0) { IsProto = true };
-			StringProto = NewProto();
+			StringProto = (PlainObject)NewProto();
 			SymbolProto = NewProto();
 			NumberProto = NewProto();
 			BooleanProto = NewProto();

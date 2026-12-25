@@ -470,6 +470,13 @@ namespace JsEngine
 
 		bool ReadField(ref Value v, ref PropertyCache c, Name name, int to)
 		{
+			// A method of a text: the loop looks at objects only.
+			if (v.IsString && StringProto.Shape == c.Shape && c.Holder == null && c.Epoch == Epoch && c.Slot >= 0)
+			{
+				Stack[to].Set(ref StringProto.At(c.Slot));
+				return true;
+			}
+
 			if (IsRemembered(ref v, ref c))
 				return CallGetter((Accessor)c.Holder.At(c.Slot).Object, v, to);
 
@@ -478,7 +485,7 @@ namespace JsEngine
 			if (start == null)
 				return false;
 
-			// The cache of a method of a text or a function: the loop looks at objects only.
+			// The same for a function.
 			if (start.Shape == c.Shape && c.Epoch == Epoch && c.Slot >= 0)
 			{
 				Stack[to].Set(ref (c.Holder != null ? ref c.Holder.At(c.Slot) : ref start.Slot(c.Slot)));

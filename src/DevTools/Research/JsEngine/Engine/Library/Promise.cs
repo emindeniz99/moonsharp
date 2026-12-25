@@ -51,7 +51,7 @@ namespace JsEngine
 			public JsFunction Function; // or: Function.call(This, Value), or with Promise: its then with the functions that resolve Promise
 			public JsObject Promise;
 			public Value This, Value;
-			public bool Ok;
+			public bool Ok, HasValue; // a Function without a Promise that gets Value
 		}
 
 		public JsObject PromiseProto;
@@ -59,6 +59,7 @@ namespace JsEngine
 		Shape PromiseShape;
 		Name NameThen;
 		readonly Rows<Job> m_Jobs = new Rows<Job>();
+		Reaction m_Reaction; // whose job runs now, for the stack of an error
 		readonly List<JsObject> m_Unhandled = new List<JsObject>();
 
 		// ---- for C# outside ----
@@ -86,14 +87,21 @@ namespace JsEngine
 
 		bool RunAll()
 		{
-			while (m_Jobs.Count > 0)
+			while (m_Jobs.Count > 0 || AddCleanups())
 			{
 				Job job = m_Jobs.Take();
+				m_Kept.Clear();
+
+				m_Reaction = job.Reaction;
 
 				if (!Work(16) || !RunJob(ref job))
+				{
+					m_Reaction = null;
 					return false;
+				}
 			}
 
+			m_Reaction = null;
 			return true;
 		}
 
@@ -158,7 +166,7 @@ namespace JsEngine
 
 			if (job.Reaction == null)
 			{
-				if (CallWith(job.Function, job.This, 0, default(Value), Top()) || m_Stopped)
+				if (CallWith(job.Function, job.This, job.HasValue ? 1 : 0, job.Value, Top()) || m_Stopped)
 					return !m_Stopped;
 
 				RejectPromise(NewPromise(), Error); // an error in queueMicrotask, which nobody can catch
@@ -496,6 +504,7 @@ namespace JsEngine
 		{
 			public JsArray Values;
 			public int Left = 1;
+			public Combination Kind;
 			public Capability Target;
 
 			public void Visit(MemoryMeter meter)
@@ -514,7 +523,7 @@ namespace JsEngine
 			if (!NewCapability(c, out target))
 				return false;
 
-			var state = new Combined { Target = target, Values = MakeArray(new Value[0], 0) };
+			var state = new Combined { Kind = kind, Target = target, Values = MakeArray(new Value[0], 0) };
 			bool ok = CombineAll(c, Argument(at, count, 0), state, kind);
 
 			if (!ok && (m_Stopped || !Settle(ref target, false, Error)))
@@ -583,7 +592,8 @@ namespace JsEngine
 				bool called = false;
 				Func<string, JsFunction> collect = status => new JsFunction
 				{
-					Name = "", Length = 1, Data = state, Native = (r, at, n, to) =>
+					// InstanceSlots is free here: new never calls it. The stack of an error says the place.
+					Name = "", Length = 1, Data = state, InstanceSlots = k, Native = (r, at, n, to) =>
 					{
 						if (called)
 							return r.Return(to, Value.Undefined);

@@ -6,8 +6,8 @@ namespace JsEngine
 	// Map, Set, WeakMap, WeakSet.
 	sealed partial class Runtime
 	{
-		JsObject m_MapIteratorProto, m_SetIteratorProto;
-		Name m_NameSet, m_NameAdd;
+		JsObject m_MapIteratorProto, m_SetIteratorProto, m_MapProto, m_SetProto;
+		Name m_NameSet, m_NameAdd, m_NameHas;
 
 		void SetupCollections()
 		{
@@ -15,8 +15,10 @@ namespace JsEngine
 			m_NameAdd = NameOf("add", true);
 			m_MapIteratorProto = NewIteratorProto("Map Iterator");
 			m_SetIteratorProto = NewIteratorProto("Set Iterator");
-			SetupTable("Map", NewProto(), false);
-			SetupTable("Set", NewProto(), true);
+			m_NameHas = NameOf("has", true);
+			SetupTable("Map", m_MapProto = NewProto(), false);
+			SetupTable("Set", m_SetProto = NewProto(), true);
+			SetupSetMethods(m_SetProto);
 			SetupWeak("WeakMap", NewProto(), m_NameSet);
 			SetupWeak("WeakSet", NewProto(), m_NameAdd);
 		}
@@ -79,9 +81,12 @@ namespace JsEngine
 				Iterates(proto, "keys", isSet, IterationKind.Keys);
 
 			Define(proto, SymbolIterator, Flags.Writable | Flags.Configurable, Value.Of(isSet ? values : entries));
-			JsFunction f = Constructor(name, 0, proto, (r, at, n, to) => r.NewCollection(at, n, to, name, new Table(!isSet), isSet ? r.m_NameAdd : r.m_NameSet));
+			JsFunction f = Constructor(name, 0, proto, (r, at, n, to) => r.NewCollection(at, n, to, name, new Table(!isSet), isSet ? r.m_NameAdd : r.m_NameSet, proto));
 			Getter(f, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
 			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(name));
+
+			if (!isSet)
+				SetupGroupBy(f);
 
 			if (isSet)
 				Method(proto, "add", 1, (r, at, n, to) =>
@@ -197,7 +202,7 @@ namespace JsEngine
 		}
 
 		// new Map(items) and the other three: `set` or `add` of the new object for each item.
-		bool NewCollection(int at, int count, int to, string name, object data, Name adds)
+		bool NewCollection(int at, int count, int to, string name, object data, Name adds, JsObject proto)
 		{
 			JsFunction target = NewTarget;
 
@@ -211,7 +216,12 @@ namespace JsEngine
 			if (!Reserve(7, out c))
 				return false;
 
-			Value made = Value.Of(new PlainObject(target.Instance ?? MakeInstance(target)) { Data = data }), items = Argument(at, count, 0);
+			Shape shape = target.Instance ?? MakeInstance(target, proto);
+
+			if (shape == null)
+				return false;
+
+			Value made = Value.Of(new PlainObject(shape) { Data = data }), items = Argument(at, count, 0);
 			Stack[c].Set(ref made);
 
 			if (items.IsNullish)
@@ -262,7 +272,7 @@ namespace JsEngine
 			{
 				Name own = r.NewSymbol(name);
 				r.Charge(Name.Bytes);
-				return r.NewCollection(at, n, to, name, new Weak { Entry = new Name(null, name, own.Hash, true), IsSet = isSet }, adds);
+				return r.NewCollection(at, n, to, name, new Weak { Entry = new Name(null, name, own.Hash, true), IsSet = isSet }, adds, proto);
 			});
 			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(name));
 
@@ -328,7 +338,8 @@ namespace JsEngine
 			if (weak == null || weak.IsSet != (name == "WeakSet"))
 				return FailType("Method " + name + ".prototype." + method + " called on incompatible receiver " + ReceiverText(Stack[at]));
 
-			key = count > 0 ? ObjectOf(ref Stack[at + 1]) : null;
+			Value v = Argument(at, count, 0);
+			key = CanBeWeak(ref v) ? v.Is(Tag.Symbol) ? EntriesOf((Name)v.Object) : ObjectOf(ref v) : null;
 
 			if (key != null)
 			{
@@ -339,6 +350,14 @@ namespace JsEngine
 			}
 
 			return true;
+		}
+
+		JsObject EntriesOf(Name symbol)
+		{
+			if (symbol.Entries == null)
+				Charge(PlainObject.Bytes);
+
+			return symbol.Entries ?? (symbol.Entries = new PlainObject(ObjectShape));
 		}
 
 		sealed class Weak

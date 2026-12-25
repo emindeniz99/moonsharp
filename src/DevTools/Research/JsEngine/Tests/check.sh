@@ -13,9 +13,9 @@ for f in "$games" "$here/more.js"; do
   node -e "const g=(0,eval)(require('fs').readFileSync('$f','utf8'));for(const k in g){const r=g[k](Math.max(1,Math.floor(g[k].steps*0.05)));console.log(k+'\t'+(r===undefined?'nil':Number(r.toPrecision(10))))}" > "$tmp/node"
   "${app[@]}" check "$f" > "$tmp/ours"; if cmp -s "$tmp/node" "$tmp/ours"; then echo "$(basename "$f"): $(wc -l < "$tmp/node") the same"; else echo "$(basename "$f"): differs"; diff "$tmp/node" "$tmp/ours" | head -4; bad=1; fi
 done
-for f in "$here"/*.js; do case "$(basename "$f")" in more.js | stack.js | mistakes.js | console.js) continue ;; esac; lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; done
+for f in "$here"/*.js; do case "$(basename "$f")" in more.js | stack.js | async-stack.js | mistakes.js | console.js) continue ;; esac; lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; done
 # With the names of files and lines. NAME.txt has the lines that are another on purpose: what Node says and what this engine says.
-for f in stack mistakes console; do
+for f in stack async-stack mistakes console; do
   node "$here/named.cjs" "$here/$f.js" > "$tmp/node" 2>&1; "${app[@]}" run "$here/$f.js" > "$tmp/ours" 2>&1; diff "$tmp/node" "$tmp/ours" | grep '^[<>]' > "$tmp/diff"
   [ -n "${UPDATE:-}" ] && cp "$tmp/diff" "$here/$f.txt"
   if cmp -s "$tmp/diff" "$here/$f.txt"; then echo "$f.js: $(wc -l < "$tmp/node") lines, $(grep -c '^<' "$here/$f.txt") other ones on purpose"; else echo "$f.js: differs"; diff "$here/$f.txt" "$tmp/diff" | head -8; bad=1; fi
@@ -35,4 +35,7 @@ lines=0
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/arrays-fuzz.py" 1000 "$seed" > "$tmp/f.js"; compare "arrays $seed" "$tmp/f.js"; done
 echo "random calls of arrays and maps: $lines lines the same"
 "$here/chains.sh" "${app[@]}" 2> /dev/null > "$tmp/ours" && echo "long texts: $(wc -l < "$tmp/ours") end well" || { grep -v "^ok" "$tmp/ours"; bad=1; }
+for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do # nothing may end the host
+  python3 "$here/hostile.py" "$seed" 20000 > "$tmp/f.js"; got=$("${app[@]}" run "$tmp/f.js" 20000 500000000 2>&1 | grep -v "^unhandled" | tail -1); [ "$got" = "done true" ] || { echo "hostile $seed: ${got:0:300}"; bad=1; }
+done; echo "hostile calls: ${SEEDS:-5} times 20,000"
 exit $bad

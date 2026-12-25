@@ -67,8 +67,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				}
 				else
 				{
-					List<Token> names = new List<Token>();
-					List<bool> constant = new List<bool>();
+					var names = new DataStructs.GrowingArray<Token>();
+					var constant = new DataStructs.GrowingArray<bool>();
 
 					while (true)
 					{

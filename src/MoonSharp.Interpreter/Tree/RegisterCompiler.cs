@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Execution.Scopes;
 using MoonSharp.Interpreter.Execution.VM;
@@ -49,13 +50,14 @@ namespace MoonSharp.Interpreter.Tree
 
 		readonly ByteCode m_Bc;
 		readonly bool m_Lua55;
-		readonly List<RInstr> m_Code = new List<RInstr>();
+		readonly GrowingArray<RInstr> m_Code = new GrowingArray<RInstr>();
 		readonly List<int> m_Stack = new List<int>();
-		readonly List<LuaValue> m_K = new List<LuaValue>();
-		readonly List<RStatement> m_Statements = new List<RStatement>();
-		readonly Dictionary<double, int> m_Numbers = new Dictionary<double, int>();
-		readonly Dictionary<long, int> m_Integers = new Dictionary<long, int>();
-		readonly Dictionary<string, int> m_Strings = new Dictionary<string, int>();
+		readonly GrowingArray<LuaValue> m_K = new GrowingArray<LuaValue>();
+		// The constants by their hash: for each bucket the index of one, plus 1, and for each constant the index of the next.
+		// Three dictionaries, for numbers, integers and strings, were 34 KB of code in an IL2CPP player.
+		int[] m_Buckets = new int[32];
+		readonly List<int> m_NextConstant = new List<int>();
+		readonly GrowingArray<RStatement> m_Statements = new GrowingArray<RStatement>();
 		int m_Nil, m_True, m_False;
 		SymbolRef[] m_Symbols;
 		int m_Locals;
@@ -63,8 +65,8 @@ namespace MoonSharp.Interpreter.Tree
 		int m_Next, m_Max; // registers
 		int m_Depth;
 		int m_Address; // of the stack instruction that the next register instruction stands for
-		readonly List<RScope> m_Scopes = new List<RScope>();
-		readonly List<RNames> m_Names = new List<RNames>();
+		readonly GrowingArray<RScope> m_Scopes = new GrowingArray<RScope>();
+		readonly GrowingArray<RNames> m_Names = new GrowingArray<RNames>();
 		int m_Breaks, m_Continues; // the lists of jumps out of the innermost loop, and to the end of its iteration
 
 		RegisterCompiler(ByteCode bc)
@@ -132,9 +134,11 @@ namespace MoonSharp.Interpreter.Tree
 			m_Statements.Clear();
 			m_Scopes.Clear();
 			m_Names.Clear();
-			m_Numbers.Clear();
-			m_Integers.Clear();
-			m_Strings.Clear();
+
+			if (m_NextConstant.Count > 0)
+				Array.Clear(m_Buckets, 0, m_Buckets.Length);
+
+			m_NextConstant.Clear();
 			m_Symbols = null;
 		}
 
@@ -244,10 +248,9 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			while (jumps >= 0)
 			{
-				RInstr i = m_Code[jumps];
+				ref RInstr i = ref m_Code[jumps];
 				int next = i.C;
 				i.C = (short)target;
-				m_Code[jumps] = i;
 				jumps = next;
 			}
 		}
@@ -268,32 +271,14 @@ namespace MoonSharp.Interpreter.Tree
 
 		int Constant(DynValue v)
 		{
-			int k;
-
 			switch (v.Type)
 			{
 				case DataType.Number:
-					if (v.IsInteger)
-					{
-						if (!m_Integers.TryGetValue(v.Integer, out k))
-							m_Integers[v.Integer] = k = AddConstant(LuaValue.FromInteger(v.Integer));
-
-						return k;
-					}
-
-					// 0 and -0 are one key of a dictionary, and a nan is found again.
-					if (v.Number == 0)
-						return AddConstant(LuaValue.FromNumber(v.Number));
-
-					if (!m_Numbers.TryGetValue(v.Number, out k))
-						m_Numbers[v.Number] = k = AddConstant(LuaValue.FromNumber(v.Number));
-
-					return k;
+					LuaValue number = v.IsInteger ? LuaValue.FromInteger(v.Integer) : LuaValue.FromNumber(v.Number);
+					return FindConstant(ref number);
 				case DataType.String:
-					if (!m_Strings.TryGetValue(v.String, out k))
-						m_Strings[v.String] = k = AddConstant(LuaValue.FromString(v.String));
-
-					return k;
+					LuaValue text = LuaValue.FromString(v.String);
+					return FindConstant(ref text);
 				case DataType.Nil:
 					return m_Nil >= 0 ? m_Nil : m_Nil = AddConstant(LuaValue.Nil);
 				case DataType.Boolean:
@@ -309,7 +294,50 @@ namespace MoonSharp.Interpreter.Tree
 		int AddConstant(LuaValue v)
 		{
 			m_K.Add(v);
+			m_NextConstant.Add(-1);
 			return m_K.Count - 1;
+		}
+
+		// A number by its bits: 0 and -0 are two, and a nan is found again.
+		int FindConstant(ref LuaValue v)
+		{
+			int bucket = Bucket(ref v);
+
+			for (int k = m_Buckets[bucket] - 1; k >= 0; k = m_NextConstant[k])
+			{
+				ref LuaValue other = ref m_K[k];
+
+				if (other.Type == v.Type && other.Integer == v.Integer && string.Equals((string)other.Object, (string)v.Object))
+					return k;
+			}
+
+			int added = AddConstant(v);
+
+			if (added >= m_Buckets.Length)
+			{
+				m_Buckets = new int[2 * m_Buckets.Length];
+
+				for (int k = 0; k < added; k++)
+					if (m_K[k].Type == DataType.String || m_K[k].Type == DataType.Number || m_K[k].Type == LuaValue.IntegerType)
+						Link(k, Bucket(ref m_K[k]));
+
+				bucket = Bucket(ref v);
+			}
+
+			Link(added, bucket);
+			return added;
+		}
+
+		int Bucket(ref LuaValue v)
+		{
+			int hash = v.Type == DataType.String ? Interpreter.Table.StringHash((string)v.Object) : (int)(((ulong)v.Integer * Interpreter.Table.HashSeed) >> 32);
+			return hash & (m_Buckets.Length - 1);
+		}
+
+		void Link(int constant, int bucket)
+		{
+			m_NextConstant[constant] = m_Buckets[bucket] - 1;
+			m_Buckets[bucket] = constant + 1;
 		}
 
 		void Load(int register, DynValue v)
@@ -458,13 +486,10 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			for (int k = first; k < m_Scopes.Count; k++)
 			{
-				RScope s = m_Scopes[k];
+				ref RScope s = ref m_Scopes[k];
 
 				if (s.To == int.MaxValue)
-				{
 					s.To = Here;
-					m_Scopes[k] = s;
-				}
 			}
 		}
 
@@ -974,7 +999,8 @@ namespace MoonSharp.Interpreter.Tree
 			LoopJumps save = EnterLoop(s.m_StackFrame);
 
 			// The loop comes back to where it began. A debugger that attaches there is in the body, not before the loop.
-			m_Statements.RemoveAll(m => m.Pc == start);
+			while (m_Statements.Count > 0 && m_Statements[m_Statements.Count - 1].Pc == start)
+				m_Statements.RemoveLast();
 
 			// The condition sees the locals of the block.
 			int scopes = m_Scopes.Count;
@@ -1702,14 +1728,14 @@ namespace MoonSharp.Interpreter.Tree
 		static string[] Names(TableConstructor e)
 		{
 			// More of them would make a large frame.
-			if (e.m_EvaluateAsWritten || e.m_CtorArgs.Count == 0 || e.m_CtorArgs.Count > 32)
+			if (e.m_EvaluateAsWritten || e.m_Keys.Count == 0 || e.m_Keys.Count > 32)
 				return null;
 
-			string[] names = new string[e.m_CtorArgs.Count];
+			string[] names = new string[e.m_Keys.Count];
 
 			for (int k = 0; k < names.Length; k++)
 			{
-				LiteralExpression key = e.m_CtorArgs[k].Key as LiteralExpression;
+				LiteralExpression key = e.m_Keys[k] as LiteralExpression;
 
 				if (key == null || key.Value.Type != DataType.String || Array.IndexOf(names, key.Value.String) >= 0)
 					return null;
@@ -1722,7 +1748,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Constructor(TableConstructor e, int table, string[] names)
 		{
-			if (e.m_CtorArgs.Count > 30000 || e.m_PositionalValues.Count > 30000)
+			if (e.m_Keys.Count > 30000 || e.m_PositionalValues.Count > 30000)
 				throw new Unsupported("long constructor");
 
 			int save = m_Next;
@@ -1734,7 +1760,7 @@ namespace MoonSharp.Interpreter.Tree
 				for (int k = 0; k < names.Length; k++)
 				{
 					hashes[k] = Interpreter.Table.StringHash(names[k]);
-					Expr(e.m_CtorArgs[k].Value, Temporary());
+					Expr(e.m_Fields[k], Temporary());
 				}
 
 				Emit(e.FieldAddresses[names.Length - 1], ROp.NewObject, table, save, m_Names.Count, e.m_Shared ? 1 : 0);
@@ -1743,7 +1769,7 @@ namespace MoonSharp.Interpreter.Tree
 			}
 			else
 			{
-				Emit(e.Address, ROp.NewTable, table, e.m_CtorArgs.Count, e.m_PositionalValues.Count, e.m_Shared ? 1 : 0);
+				Emit(e.Address, ROp.NewTable, table, e.m_Keys.Count, e.m_PositionalValues.Count, e.m_Shared ? 1 : 0);
 			}
 
 			if (e.m_EvaluateAsWritten)
@@ -1753,10 +1779,10 @@ namespace MoonSharp.Interpreter.Tree
 				return;
 			}
 
-			for (int k = 0; k < e.m_CtorArgs.Count && names == null; k++)
+			for (int k = 0; k < e.m_Keys.Count && names == null; k++)
 			{
-				int key = OperandBefore(e.m_CtorArgs[k].Key, e.m_CtorArgs[k].Value);
-				int value = Operand(e.m_CtorArgs[k].Value);
+				int key = OperandBefore(e.m_Keys[k], e.m_Fields[k]);
+				int value = Operand(e.m_Fields[k]);
 
 				if (key < 0 && ~key <= sbyte.MaxValue && m_K[~key].Type == DataType.String)
 					Emit(e.FieldAddresses[k], ROp.InitName, table, m_Caches++, value, ~key);
@@ -1794,7 +1820,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		void ConstructAsWritten(TableConstructor e, int table)
 		{
-			int named = e.m_CtorArgs.Count;
+			int named = e.m_Keys.Count;
 			List<Expression> values = e.m_PositionalValues;
 			int[] keys = new int[named], fields = new int[named];
 			int positional = 0;
@@ -1820,8 +1846,8 @@ namespace MoonSharp.Interpreter.Tree
 
 				if (k < named)
 				{
-					keys[k] = Expr(e.m_CtorArgs[k].Key, Temporary());
-					fields[k] = Expr(e.m_CtorArgs[k].Value, Temporary());
+					keys[k] = Expr(e.m_Keys[k], Temporary());
+					fields[k] = Expr(e.m_Fields[k], Temporary());
 				}
 			}
 

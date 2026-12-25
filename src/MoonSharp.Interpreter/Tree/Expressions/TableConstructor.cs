@@ -7,10 +7,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	{
 		internal bool m_Shared = false;
 		internal List<Expression> m_PositionalValues = new List<Expression>();
-		internal List<KeyValuePair<Expression, Expression>> m_CtorArgs = new List<KeyValuePair<Expression, Expression>>();
-		internal List<int> m_PositionalBefore = new List<int>(); // for each of m_CtorArgs, the positional values written before it
-		internal int[] FieldAddresses; // of the TblInitN of each of m_CtorArgs
-		List<int> m_Lines = new List<int>(); // where the last token of each of m_CtorArgs is: the line of its error in Lua
+		internal List<Expression> m_Keys = new List<Expression>();
+		internal List<Expression> m_Fields = new List<Expression>(); // the value of each of m_Keys
+		internal List<int> m_PositionalBefore = new List<int>(); // for each of m_Keys, the positional values written before it
+		internal int[] FieldAddresses; // of the TblInitN of each of m_Keys
+		List<int> m_Lines = new List<int>(); // where the last token of each of m_Keys is: the line of its error in Lua
 
 		// Lua evaluates the fields as they are written. The code below evaluates and stores the named ones first
 		// (pairs gives that order), unless a call could tell the difference, as in { f(), x = g() }.
@@ -94,7 +95,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		private void AddNamedField(Expression key, Expression value, bool hasCall, int line)
 		{
-			m_CtorArgs.Add(new KeyValuePair<Expression, Expression>(key, value));
+			m_Keys.Add(key);
+			m_Fields.Add(value);
 			m_PositionalBefore.Add(m_PositionalValues.Count);
 			m_Lines.Add(line);
 
@@ -114,9 +116,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			bc.Emit_NewTable(m_Shared, m_CtorArgs.Count, m_PositionalValues.Count);
+			bc.Emit_NewTable(m_Shared, m_Keys.Count, m_PositionalValues.Count);
 			Address = bc.GetJumpPointForLastInstruction();
-			FieldAddresses = new int[m_CtorArgs.Count];
+			FieldAddresses = new int[m_Keys.Count];
 
 			if (m_EvaluateAsWritten)
 			{
@@ -124,10 +126,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				return;
 			}
 
-			for (int i = 0; i < m_CtorArgs.Count; i++)
+			for (int i = 0; i < m_Keys.Count; i++)
 			{
-				m_CtorArgs[i].Key.Compile(bc);
-				m_CtorArgs[i].Value.Compile(bc);
+				m_Keys[i].Compile(bc);
+				m_Fields[i].Compile(bc);
 				bc.SetLuaLine(FieldAddresses[i] = bc.Emit_TblInitN(), m_Lines[i]);
 			}
 
@@ -147,24 +149,24 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			int positional = 0;
 
-			for (int i = 0; i <= m_CtorArgs.Count; i++)
+			for (int i = 0; i <= m_Keys.Count; i++)
 			{
-				int before = i < m_CtorArgs.Count ? m_PositionalBefore[i] : m_PositionalValues.Count;
+				int before = i < m_Keys.Count ? m_PositionalBefore[i] : m_PositionalValues.Count;
 
 				while (positional < before)
 					m_PositionalValues[positional++].Compile(bc);
 
-				if (i < m_CtorArgs.Count)
+				if (i < m_Keys.Count)
 				{
-					m_CtorArgs[i].Key.Compile(bc);
-					m_CtorArgs[i].Value.Compile(bc);
+					m_Keys[i].Compile(bc);
+					m_Fields[i].Compile(bc);
 				}
 			}
 
-			int values = m_PositionalValues.Count + 2 * m_CtorArgs.Count;
+			int values = m_PositionalValues.Count + 2 * m_Keys.Count;
 			bc.Emit_Copy(values); // the table, above its values
 
-			for (int i = 0; i < m_CtorArgs.Count; i++)
+			for (int i = 0; i < m_Keys.Count; i++)
 			{
 				// The key is at values - (m_PositionalBefore[i] + 2 * i); each copy puts one more value above it.
 				bc.Emit_Copy(values - m_PositionalBefore[i] - 2 * i);
@@ -174,7 +176,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			for (int i = 0, named = 0; i < m_PositionalValues.Count; i++)
 			{
-				while (named < m_CtorArgs.Count && m_PositionalBefore[named] <= i)
+				while (named < m_Keys.Count && m_PositionalBefore[named] <= i)
 					named++;
 
 				bc.Emit_Copy(values - i - 2 * named);
@@ -201,10 +203,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				t.Set(++idx, e.Eval(context));
 			}
 
-			foreach (KeyValuePair<Expression, Expression> kvp in this.m_CtorArgs)
-			{
-				t.Set(kvp.Key.Eval(context), kvp.Value.Eval(context));
-			}
+			for (int i = 0; i < m_Keys.Count; i++)
+				t.Set(m_Keys[i].Eval(context), m_Fields[i].Eval(context));
 
 			return tval;
 		}

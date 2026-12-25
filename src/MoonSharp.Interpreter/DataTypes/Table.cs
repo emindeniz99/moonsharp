@@ -750,7 +750,7 @@ namespace MoonSharp.Interpreter
 
 		void DropOwnIntegers(HashSet<Table> seen, Stack<Table> open)
 		{
-			List<KeyValuePair<LuaValue, LuaValue>> integerKeys = null;
+			DataStructs.GrowingArray<LuaValue> integerKeys = null; // and their values
 			AddSharedTable(m_MetaTable, seen, open);
 
 			if ((m_Flags & IntegerListFlag) != 0 && m_List != null)
@@ -777,10 +777,11 @@ namespace MoonSharp.Interpreter
 
 				if (e.Key.Type == LuaValue.IntegerType && e.Value.Type != DataType.Nil)
 				{
-					integerKeys = integerKeys ?? new List<KeyValuePair<LuaValue, LuaValue>>();
+					integerKeys = integerKeys ?? new DataStructs.GrowingArray<LuaValue>();
 					LuaValue key = default(LuaValue);
 					e.Key.Get(ref key);
-					integerKeys.Add(new KeyValuePair<LuaValue, LuaValue>(key, e.Value));
+					integerKeys.Add(key);
+					integerKeys.Add(e.Value);
 				}
 			}
 
@@ -791,12 +792,12 @@ namespace MoonSharp.Interpreter
 			byte readOnly = (byte)(m_Flags & ReadOnlyFlag);
 			m_Flags &= unchecked((byte)~ReadOnlyFlag);
 
-			foreach (KeyValuePair<LuaValue, LuaValue> pair in integerKeys)
+			for (int i = 0; i < integerKeys.Count; i += 2)
 			{
-				LuaValue key = pair.Key;
+				LuaValue key = integerKeys[i];
 				RemoveEntry(FindKey(ref key), 0);
 				key.SetNumber(key.Integer);
-				SetValue(ref key, pair.Value);
+				SetValue(ref key, integerKeys[i + 1]);
 			}
 
 			m_Flags |= readOnly;

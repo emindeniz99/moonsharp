@@ -398,14 +398,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			var pending = new System.Collections.Generic.Stack<Pending>();
+			var pending = new DataStructs.GrowingArray<Pending>();
 			Expression e = this;
 
 			while (true)
 			{
 				for (var b = e as BinaryOperatorExpression; b != null; b = e as BinaryOperatorExpression)
 				{
-					pending.Push(new Pending { Node = b });
+					pending.Add(new Pending { Node = b });
 					e = b.m_Exp1;
 				}
 
@@ -416,7 +416,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					if (pending.Count == 0)
 						return;
 
-					Pending p = pending.Pop();
+					Pending p = pending.RemoveLast();
 
 					if (!p.LeftDone)
 					{
@@ -430,7 +430,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 						}
 
 						p.LeftDone = true;
-						pending.Push(p);
+						pending.Add(p);
 						e = p.Node.m_Exp2;
 						break;
 					}
@@ -478,14 +478,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
-			var pending = new System.Collections.Generic.Stack<Pending>();
+			var pending = new DataStructs.GrowingArray<Pending>();
 			Expression e = this;
 
 			while (true)
 			{
 				for (var b = e as BinaryOperatorExpression; b != null; b = e as BinaryOperatorExpression)
 				{
-					pending.Push(new Pending { Node = b });
+					pending.Add(new Pending { Node = b });
 					e = b.m_Exp1;
 				}
 
@@ -496,7 +496,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					if (pending.Count == 0)
 						return v;
 
-					Pending p = pending.Pop();
+					Pending p = pending.RemoveLast();
 
 					if (!p.LeftDone)
 					{
@@ -506,7 +506,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 						p.LeftDone = true;
 						p.Left = v;
-						pending.Push(p);
+						pending.Add(p);
 						e = p.Node.m_Exp2;
 						break;
 					}

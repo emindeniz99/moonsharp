@@ -86,8 +86,8 @@ namespace MoonSharp.Interpreter
 
 
 
-		// Types whose Equals(object) is Object.Equals, that is reference equality.
-		private static readonly Dictionary<Type, bool> s_ReferenceEqualityTypes = new Dictionary<Type, bool>();
+		// 1 for types whose Equals(object) is Object.Equals, that is reference equality, else 0. Not a bool: BuildTimeScopeBlock.
+		private static readonly Dictionary<Type, int> s_ReferenceEqualityTypes = new Dictionary<Type, int>();
 
 		/// <summary>
 		/// A hash code consistent with DynValue.Equals for userdata, which requires the same descriptor
@@ -109,17 +109,17 @@ namespace MoonSharp.Interpreter
 		{
 			lock (s_ReferenceEqualityTypes)
 			{
-				bool result;
+				int result;
 
 				if (!s_ReferenceEqualityTypes.TryGetValue(t, out result))
 				{
 					MethodInfo equals = Framework.Do.GetMethod(t, "Equals", new Type[] { typeof(object) });
-					result = equals != null && equals.DeclaringType == typeof(object);
+					result = equals != null && equals.DeclaringType == typeof(object) ? 1 : 0;
 					UnloadableTypes.Watch(t);
 					s_ReferenceEqualityTypes[t] = result;
 				}
 
-				return result;
+				return result != 0;
 			}
 		}
 

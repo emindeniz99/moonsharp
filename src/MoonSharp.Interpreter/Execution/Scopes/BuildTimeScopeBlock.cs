@@ -96,8 +96,8 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		}
 
 		// The global declarations of Lua 5.5 in this block: the names of 'global x', each with whether it is
-		// const; whether one was ever made here; and the last 'global *' (1) or 'global <const> *' (2).
-		Dictionary<string, bool> m_Globals;
+		// const, 1 or 0 (as a bool it would be 18 KB of code in an IL2CPP player); whether one was ever made here; and the last 'global *' (1) or 'global <const> *' (2).
+		Dictionary<string, int> m_Globals;
 		internal bool HasNamedGlobal { get; private set; }
 		internal int CollectiveGlobal { get; private set; }
 
@@ -122,17 +122,19 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				Rename(name);
 
 			if (m_Globals == null)
-				m_Globals = new Dictionary<string, bool>();
+				m_Globals = new Dictionary<string, int>();
 
-			m_Globals[name] = isConst;
+			m_Globals[name] = isConst ? 1 : 0;
 			HasNamedGlobal = true;
 		}
 
 		/// <summary>Whether the name is declared global in this block, and const.</summary>
 		internal bool FindDeclaredGlobal(string name, out bool isConst)
 		{
-			isConst = false;
-			return m_Globals != null && m_Globals.TryGetValue(name, out isConst);
+			int constant = 0;
+			bool found = m_Globals != null && m_Globals.TryGetValue(name, out constant);
+			isConst = constant != 0;
+			return found;
 		}
 
 		internal SymbolRef Define(string name)

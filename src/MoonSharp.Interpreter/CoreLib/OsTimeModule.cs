@@ -320,35 +320,56 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 		}
 
+		// What .NET writes for a conversion, or null.
+		private static string StandardPattern(char conversion)
+		{
+			switch (conversion)
+			{
+				case 'a':
+					return "ddd";
+				case 'A':
+					return "dddd";
+				case 'b':
+				case 'h':
+					return "MMM";
+				case 'B':
+					return "MMMM";
+				case 'd':
+					return "dd";
+				case 'D':
+				case 'x':
+					return "MM/dd/yy";
+				case 'H':
+					return "HH";
+				case 'I':
+					return "hh";
+				case 'm':
+					return "MM";
+				case 'M':
+					return "mm";
+				case 'p':
+					return "tt";
+				case 'r':
+					return "hh:mm:ss tt";
+				case 'R':
+					return "HH:mm";
+				case 'S':
+					return "ss";
+				case 'T':
+				case 'X':
+					return "HH:mm:ss";
+				case 'y':
+					return "yy";
+				default:
+					return null;
+			}
+		}
+
 		private static string StrFTime(string format, DateTime d)
 		{
 			// ref: http://www.cplusplus.com/reference/ctime/strftime/
 			// Names, separators and the calendar are those of the C locale, as in Lua: under the culture of the
 			// device, %Y would be 2543 in Thailand for the year 2000.
-
-			Dictionary<char, string> STANDARD_PATTERNS = new Dictionary<char, string>()
-			{
-				{ 'a', "ddd" },
-				{ 'A', "dddd" },
-				{ 'b', "MMM" },
-				{ 'B', "MMMM" },
-				{ 'd', "dd" },
-				{ 'D', "MM/dd/yy" },
-				{ 'h', "MMM" },
-				{ 'H', "HH" },
-				{ 'I', "hh" },
-				{ 'm', "MM" },
-				{ 'M', "mm" },
-				{ 'p', "tt" },
-				{ 'r', "hh:mm:ss tt" },
-				{ 'R', "HH:mm" },
-				{ 'S', "ss" },
-				{ 'T', "HH:mm:ss" },
-				{ 'y', "yy" },
-				{ 'x', "MM/dd/yy" },
-				{ 'X', "HH:mm:ss" },
-			};
-
 
 			StringBuilder sb = new StringBuilder();
 
@@ -378,9 +399,9 @@ namespace MoonSharp.Interpreter.CoreLib
 				{
 					sb.Append('%');
 				}
-				else if (STANDARD_PATTERNS.ContainsKey(c))
+				else if (StandardPattern(c) != null)
 				{
-					sb.Append(d.ToString(STANDARD_PATTERNS[c], CultureInfo.InvariantCulture));
+					sb.Append(d.ToString(StandardPattern(c), CultureInfo.InvariantCulture));
 				}
 				else if (c == 'Y' || c == 'F')
 				{

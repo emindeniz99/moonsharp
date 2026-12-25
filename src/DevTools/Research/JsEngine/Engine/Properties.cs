@@ -87,7 +87,7 @@ namespace JsEngine
 						int pc;
 
 						// The N of an instruction that takes a value apart is 1.
-						if (what == "read" && Running(out code, out pc) && code.OpAt(pc) == Op.GetField && code.Code[pc].N == 1)
+						if (what == "read" && Running(out code, out pc) && code.Code[pc].Op == Op.GetField && code.Code[pc].N == 1)
 						{
 							NotTakenApart(ref v, name.Text);
 							return null;

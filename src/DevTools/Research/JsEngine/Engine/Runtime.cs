@@ -373,7 +373,7 @@ namespace JsEngine
 			ref Frame caller = ref m_Frames[m_FrameCount - 2];
 			FunctionCode code = caller.Function.Code;
 			ref Instr next = ref code.Code[caller.Pc];
-			return code.OpAt(caller.Pc) == Op.Unpack ? code.Patterns[next.B] : null;
+			return next.Op == Op.Unpack ? code.Patterns[next.B] : null;
 		}
 
 		// The same for [..] and [a, b], as long as nobody has changed how arrays are iterated.
@@ -556,7 +556,6 @@ namespace JsEngine
 			{
 				ref Instr i = ref code[pc++];
 
-				trapped:
 				switch (i.Op)
 				{
 					case Op.Move:
@@ -1702,11 +1701,6 @@ namespace JsEngine
 						}
 						continue;
 
-					case Op.Trap:
-						i = ref Trapped(function, pc);
-						stack = Stack;
-						goto trapped;
-
 					default:
 						switch (Outside(ref i, function, bp, pc))
 						{
@@ -1746,17 +1740,6 @@ namespace JsEngine
 
 				goto enter;
 			}
-		}
-
-		// The debugger has its turn. Then the instruction that belongs here, in an array of its own: it can call functions that come to other traps.
-		[MethodImpl(MethodImplOptions.NoInlining)]
-		ref Instr Trapped(FunctionCode function, int pc)
-		{
-			m_Frames[m_FrameCount - 1].Pc = m_Pc = pc;
-			var one = new[] { function.Code[pc - 1] };
-			one[0].Op = function.OpAt(pc - 1);
-			m_Debugger.Reached(function, pc);
-			return ref one[0];
 		}
 
 		bool NotAFunction(FunctionCode function, int pc, ref Value callee, string what)

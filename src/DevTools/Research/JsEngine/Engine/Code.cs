@@ -66,6 +66,7 @@ namespace JsEngine
 		Yield,      // yield R(B); then R(A) = what next() got and R(A + 1) the ResumeMode
 		Await,      // R(A) = await R(B)
 		AsyncReturn, // the promise of this async function gets RK(A)
+		Trap,       // a debugger wants to see this statement; the instruction that belongs here is in an island: DebugInfo
 		AsyncFail,  // and the error R(A)
 
 		// What Runtime.Rare does, outside the loop.
@@ -104,7 +105,6 @@ namespace JsEngine
 		AddList,    // ...R(B) at the end of the array R(A)
 		Import,     // R(A) = import(R(B)) in the module with the name K[C]
 		Power,      // R(A) = R(B) ** R(C)
-		Trap,       // a debugger wants to see this statement: DebugInfo has the instruction that belongs here
 	}
 
 	struct Instr
@@ -200,8 +200,5 @@ namespace JsEngine
 		public int Arguments; // the register for `arguments`, or -1
 		public int Length; // as a script sees it: the parameters before the first with a default
 		public DebugInfo Debug; // null if there was no debugger when it was compiled
-
-		// The one that the compiler wrote, also under a trap.
-		public Op OpAt(int pc) { return Code[pc].Op != Op.Trap ? Code[pc].Op : Debug.Original(pc); }
 	}
 }

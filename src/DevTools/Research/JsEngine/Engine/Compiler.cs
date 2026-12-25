@@ -565,16 +565,19 @@ namespace JsEngine
 			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Max > short.MaxValue)
 				throw new NotSupportedException("a function as long as this");
 
+			DebugInfo debug = null;
+
 			if (m_Notes != null)
+			{
 				m_Notes.EndOfVariables(0, Here);
+				debug = m_Notes.Finish(m_Code, m_Positions, m_Handlers, m_Captured, m_TakenVariables);
+			}
 
 			bool onStack = rest && m_Rest != null && !m_RestIsRead;
 
-			Instr[] code = m_Code.ToArray();
 			return new FunctionCode
 			{
-				Debug = m_Notes != null ? m_Notes.Finish(code, m_Captured, m_TakenVariables) : null,
-				Name = name ?? "", Code = code, K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
+				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
 				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 				Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,

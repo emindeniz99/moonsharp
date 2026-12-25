@@ -45,8 +45,11 @@ namespace JsEngine
 			public Variable[] Cells, Values; // what JsFunction.Cells and .Values are
 			public int[] Catches;
 
+			public int Islands; // where the first one is, two instructions each
+
 			public int IndexOf(int pc) { return Array.BinarySearch(Pcs, pc); }
-			public override Op Original(int pc) { return Ops[IndexOf(pc)]; }
+			// Where an instruction of an island belongs.
+			public int Home(int pc) { return pc >= Islands ? Pcs[(pc - Islands) / 2] : pc; }
 
 			public void Arm(FunctionCode code, bool isOn, bool all)
 			{
@@ -106,22 +109,46 @@ namespace JsEngine
 
 			public override void Catch(int target) { m_Catches.Add(target); }
 
-			public override DebugInfo Finish(Instr[] code, List<Variable> cells, List<Variable> values)
+			public override DebugInfo Finish(Rows<Instr> code, List<int> positions, Rows<Handler> handlers, List<Variable> cells, List<Variable> values)
 			{
 				int count = m_Pcs.Count;
 
 				// A statement without an instruction at the end of the function.
-				while (count > 0 && m_Pcs[count - 1] >= code.Length)
+				while (count > 0 && m_Pcs[count - 1] >= code.Count)
 					count--;
+
+				// A jump has 15 bits: a function that is so long has no stops.
+				if (code.Count + 2 * count > short.MaxValue)
+					count = 0;
 
 				var info = new Info
 				{
 					Pcs = m_Pcs.GetRange(0, count).ToArray(), Positions = m_Positions.GetRange(0, count).ToArray(), IsDebugger = m_IsDebugger.GetRange(0, count).ToArray(), Ops = new Op[count],
-					Locals = m_Locals.ToArray(), Cells = cells.ToArray(), Values = values.ToArray(), Catches = m_Catches.ToArray()
+					Locals = m_Locals.ToArray(), Cells = cells.ToArray(), Values = values.ToArray(), Catches = m_Catches.ToArray(), Islands = code.Count
 				};
 
 				for (int k = 0; k < count; k++)
-					info.Ops[k] = code[info.Pcs[k]].Op;
+				{
+					Instr i = code.Items[info.Pcs[k]];
+					info.Ops[k] = i.Op;
+					positions.Add(positions[info.Pcs[k]]);
+					positions.Add(positions[info.Pcs[k]]);
+					code.Add(i);
+					code.Add(new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) });
+				}
+
+				// An error in an island goes where it would go at home. The innermost handler still comes first.
+				Handler[] all = handlers.ToArray();
+				handlers.Count = 0;
+
+				foreach (Handler h in all)
+				{
+					handlers.Add(h);
+
+					for (int k = 0; k < count; k++)
+						if (info.Pcs[k] >= h.From && info.Pcs[k] < h.To)
+							handlers.Add(new Handler { From = info.Islands + 2 * k, To = info.Islands + 2 * k + 1, Target = h.Target, Register = h.Register });
+				}
 
 				return info;
 			}
@@ -342,13 +369,22 @@ namespace JsEngine
 					Arm(root, inner, breakpoints);
 			}
 
-			public override void Reached(FunctionCode code, int pc)
+			public override int Reached(FunctionCode code, int pc)
 			{
-				if (m_IsBusy || !m_IsOn)
-					return;
-
 				var info = (Info)code.Debug;
 				int k = info.IndexOf(pc - 1);
+
+				if (!m_IsBusy && m_IsOn)
+				{
+					m_Runtime.m_Pc = pc;
+					Reached(code, info, k);
+				}
+
+				return info.Islands + 2 * k;
+			}
+
+			void Reached(FunctionCode code, Info info, int k)
+			{
 				Breakpoint b = info.At != null ? info.At[k] : null;
 
 				if (info.IsDebugger[k])
@@ -512,7 +548,7 @@ namespace JsEngine
 				var info = code.Debug as Info;
 
 				foreach (Handler h in code.Handlers)
-					if (pc > h.From && pc <= h.To && code.OpAt(h.Target) != Op.AsyncFail && (info == null || Array.IndexOf(info.Catches, h.Target) >= 0))
+					if (pc > h.From && pc <= h.To && code.Code[h.Target].Op != Op.AsyncFail && (info == null || Array.IndexOf(info.Catches, h.Target) >= 0))
 						return true;
 
 				return false;
@@ -584,7 +620,7 @@ namespace JsEngine
 				if (info == null)
 					return all;
 
-				int pc = Math.Max(0, f.Pc - 1), position = PositionOf(index);
+				int pc = info.Home(Math.Max(0, f.Pc - 1)), position = PositionOf(index);
 				var seen = new HashSet<string>();
 
 				// The innermost of a name comes last.

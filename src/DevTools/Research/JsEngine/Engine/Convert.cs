@@ -91,7 +91,7 @@ namespace JsEngine
 					return true;
 				case Tag.String:
 				case Tag.Rope:
-					d = ParseNumber(Rope.TextOf(v.Object));
+					d = Numerals.ToNumber(Rope.TextOf(v.Object));
 					return true;
 				case Tag.Symbol:
 					return FailType("Cannot convert a Symbol value to a number");
@@ -99,82 +99,6 @@ namespace JsEngine
 					Value simple;
 					return ToPrimitive(ref v, false, out simple) && ToNumber(ref simple, out d);
 			}
-		}
-
-		// StringToNumber.
-		static double ParseNumber(string s)
-		{
-			int from = 0, to = s.Length;
-
-			while (from < to && char.IsWhiteSpace(s[from])) from++;
-			while (to > from && char.IsWhiteSpace(s[to - 1])) to--;
-
-			if (from == to)
-				return 0;
-
-			int at = from, digits = 0;
-			long whole = 0;
-
-			if (to - from > 2 && s[from] == '0' && char.IsLetter(s[from + 1]))
-			{
-				char kind = char.ToLowerInvariant(s[from + 1]);
-				int radix = kind == 'x' ? 16 : kind == 'o' ? 8 : kind == 'b' ? 2 : 0;
-				double value = 0;
-
-				for (int k = from + 2; k < to && radix > 0; k++)
-				{
-					int letter = s[k] | 0x20; // not Uri.FromHex: all of System.Uri would come into a player with it, 90 KB of a download
-					int digit = s[k] >= '0' && s[k] <= '9' ? s[k] - '0' : letter >= 'a' && letter <= 'f' ? letter - 'a' + 10 : 99;
-
-					if (digit >= radix)
-						return double.NaN;
-
-					value = radix * value + digit;
-				}
-
-				if (radix > 0)
-					return value;
-			}
-
-			bool negative = s[at] == '-';
-
-			if (s[at] == '-' || s[at] == '+')
-				at++;
-
-			int start = at;
-
-			for (; at < to && s[at] >= '0' && s[at] <= '9'; at++, digits++)
-				if (digits < 18)
-					whole = 10 * whole + (s[at] - '0');
-
-			if (at == to && digits > 0 && digits < 16)
-				return negative ? -(double)whole : whole;
-
-			if (to - start == 8 && string.CompareOrdinal(s, start, "Infinity", 0, 8) == 0)
-				return negative ? double.NegativeInfinity : double.PositiveInfinity;
-
-			if (at < to && s[at] == '.')
-				for (at++; at < to && s[at] >= '0' && s[at] <= '9'; at++)
-					digits++;
-
-			if (digits == 0)
-				return double.NaN;
-
-			if (at < to && (s[at] == 'e' || s[at] == 'E'))
-			{
-				at++;
-
-				if (at < to && (s[at] == '-' || s[at] == '+'))
-					at++;
-
-				if (at == to)
-					return double.NaN;
-
-				while (at < to && s[at] >= '0' && s[at] <= '9')
-					at++;
-			}
-
-			return at < to ? double.NaN : double.Parse(from == 0 && to == s.Length ? s : s.Substring(from, to - from), NumberStyles.Float, CultureInfo.InvariantCulture);
 		}
 
 		public bool ToText(ref Value v, out string text)
@@ -222,50 +146,7 @@ namespace JsEngine
 				return m_Numbers[n] ?? (m_Numbers[n] = n.ToString(CultureInfo.InvariantCulture));
 			}
 
-			return NumberToText(d);
-		}
-
-		public static string NumberToText(double d)
-		{
-			if ((int)d == d)
-				return ((int)d).ToString(CultureInfo.InvariantCulture);
-
-			if (double.IsNaN(d))
-				return "NaN";
-
-			if (double.IsInfinity(d))
-				return d > 0 ? "Infinity" : "-Infinity";
-
-			// The shortest digits that give the number again, then the form that Number::toString wants.
-			string e = Shortest(d);
-			bool negative = e[0] == '-';
-			int mark = e.IndexOf('E');
-			string digits = e.Substring(negative ? 1 : 0, mark - (negative ? 1 : 0)).Replace(".", "").TrimEnd('0');
-			int point = int.Parse(e.Substring(mark + 1), CultureInfo.InvariantCulture) + 1;
-			string text;
-
-			if (point > 0 && point <= 21)
-				text = digits.Length <= point ? digits.PadRight(point, '0') : digits.Substring(0, point) + "." + digits.Substring(point);
-			else if (point > -6 && point <= 0)
-				text = "0." + new string('0', -point) + digits;
-			else
-				text = digits.Substring(0, 1) + (digits.Length > 1 ? "." + digits.Substring(1) : "") + "e" + (point > 0 ? "+" : "-") + Math.Abs(point - 1);
-
-			return negative ? "-" + text : text;
-		}
-
-		static string Shortest(double d)
-		{
-			// Numbers near zero have fewer digits: the least one is 5e-324.
-			for (int k = Math.Abs(d) < 1e-300 ? 0 : 14; k < 16; k++)
-			{
-				string s = d.ToString("E" + k, CultureInfo.InvariantCulture);
-
-				if (double.Parse(s, CultureInfo.InvariantCulture) == d)
-					return s;
-			}
-
-			return d.ToString("E16", CultureInfo.InvariantCulture);
+			return Numerals.ToText(d);
 		}
 
 		static int ToInt32(double d)
@@ -316,7 +197,7 @@ namespace JsEngine
 				case 7: x = ToInt32(x) ^ ToInt32(y); break;
 				case 8: x = ToInt32(x) << (ToInt32(y) & 31); break;
 				case 9: x = ToInt32(x) >> (ToInt32(y) & 31); break;
-				case 11: x = double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y) ? double.NaN : Math.Pow(x, y); break;
+				case 11: x = Power(x, y); break;
 				default: x = (uint)ToInt32(x) >> (ToInt32(y) & 31); break;
 			}
 

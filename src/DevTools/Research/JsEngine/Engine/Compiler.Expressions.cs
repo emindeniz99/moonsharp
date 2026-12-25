@@ -588,7 +588,7 @@ namespace JsEngine
 			{
 				case NodeKind.Identifier: return ((Identifier)key).Name;
 				case NodeKind.StringLiteral: return ((StringLiteral)key).Value;
-				case NodeKind.NumericLiteral: return Runtime.NumberToText(((NumericLiteral)key).Value);
+				case NodeKind.NumericLiteral: return Numerals.ToText(((NumericLiteral)key).Value);
 				case NodeKind.PrivateIdentifier: return "#" + ((PrivateIdentifier)key).Name;
 				default: throw NotYet("a key of the kind " + key.Kind);
 			}

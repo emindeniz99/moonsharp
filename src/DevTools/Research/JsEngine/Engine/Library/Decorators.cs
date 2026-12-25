@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_DECORATORS // a tick of a Unity game: LeftOut.cs
 using System.Collections.Generic;
 
 namespace JsEngine
@@ -392,3 +393,4 @@ namespace JsEngine
 		void Access(JsObject o, string name, int length, Native f) { Define(o, NameOf(name, true), Flags.All, Value.Of(new JsFunction { Name = name, Length = length, Native = f })); }
 	}
 }
+#endif

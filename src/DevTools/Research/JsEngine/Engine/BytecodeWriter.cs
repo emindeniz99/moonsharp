@@ -24,7 +24,7 @@ namespace JsEngine
 		// module: null for a script.
 		public static byte[] Write(Runtime runtime, FunctionCode top, Module module, JsBytecode parts)
 		{
-			if (top.Debug != null || top.Living != null)
+			if (top.Debug != null || top.From == null && runtime.HotReload)
 				throw new InvalidOperationException("The code of an engine with a debugger or HotReload cannot be saved: compile it in one without");
 
 			if (top.From != null && ((BytecodeFile)top.From).Parts < parts)

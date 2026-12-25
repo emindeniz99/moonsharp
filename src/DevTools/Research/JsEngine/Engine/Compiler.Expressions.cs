@@ -7,12 +7,6 @@ namespace JsEngine
 {
 	sealed partial class Compiler
 	{
-		Pattern PatternOf(RegExpLiteral e)
-		{
-			try { return new Pattern(e.Pattern, e.Flags); }
-			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw Refused(error.Message); }
-		}
-
 		// ---- conditions ----
 
 		// Jumps when the truth of e is `when`.
@@ -602,36 +596,80 @@ namespace JsEngine
 			return b != null && b.Operator == Operator.Add && depth <= DeepLook && (IsText(b.Right, depth + 1) || IsText(b.Left, depth + 1));
 		}
 
+		// Whether an expression can give more than a number, a text and such.
+		static bool CanBeObject(Expression e)
+		{
+			switch (e.Kind)
+			{
+				case NodeKind.StringLiteral:
+				case NodeKind.NumericLiteral:
+				case NodeKind.BigIntLiteral:
+				case NodeKind.BooleanLiteral:
+				case NodeKind.NullLiteral:
+				case NodeKind.TemplateLiteral:
+				case NodeKind.UnaryExpression:
+				case NodeKind.UpdateExpression:
+				case NodeKind.BinaryExpression:
+					return false;
+				default:
+					return true;
+			}
+		}
+
+		// Whether an expression neither calls nor changes anything, nor sees a change.
+		bool IsQuiet(Expression e, int depth = 0)
+		{
+			switch (e.Kind)
+			{
+				case NodeKind.StringLiteral:
+				case NodeKind.NumericLiteral:
+				case NodeKind.BigIntLiteral:
+				case NodeKind.BooleanLiteral:
+				case NodeKind.NullLiteral:
+				case NodeKind.ThisExpression:
+					return true;
+				case NodeKind.Identifier:
+					{
+						Variable v = Of((Identifier)e);
+						return v != null && !((Identifier)e).Dynamic && !InCell(v) && IsOwn(v);
+					}
+				case NodeKind.BinaryExpression:
+					{
+						var b = (BinaryExpression)e;
+						return depth < 6 && !CanBeObject(b.Left) && !CanBeObject(b.Right) && IsQuiet(b.Left, depth + 1) && IsQuiet(b.Right, depth + 1);
+					}
+				default:
+					return false;
+			}
+		}
+
 		// Texts and other values as one text. asText: as in a template, where an object is asked for its text and not for its value.
 		void Join(List<Expression> parts, int to, bool asText)
 		{
-			int first = m_Next, count = 0;
+			int first = m_Next, count = 0, active = parts.Count - 1;
 
-			// a + b + c(): a and b are no objects any more when c, which can see that or change them, is called.
-			var open = new Rows<int>();
+			while (active > 0 && IsQuiet(parts[active]))
+				active--;
 
 			for (int k = 0; k < parts.Count; k++)
 			{
-				if (k > (asText ? 0 : 1) && !IsWithoutCalls(parts[k], 0))
+				Expr(parts[k], Temporary());
+
+				// `${list} ${list.sort()}`: an object is asked for its text before the next part runs, and the first two of a sum after both are there.
+				if (k < active && (asText || k > 0))
 				{
-					for (int i = 0; i < open.Count; i++)
-						Emit(Op.Primitive, open.Items[i], asText ? 1 : 0, 0);
+					if (!asText && k == 1 && CanBeObject(parts[0]))
+						Emit(Op.ToOperand, m_Next - 2, 0, 0);
 
-					open.Clear();
+					if (CanBeObject(parts[k]))
+						Emit(Op.ToOperand, m_Next - 1, asText ? 1 : 0, 0);
 				}
-
-				int r = Temporary();
-				Expr(parts[k], r);
-
-				if (!IsSimple(parts[k]))
-					open.Add(r);
 
 				if (++count == 60)
 				{
 					Emit(Op.Concat, first, first, count, asText ? 1 : 0);
 					m_Next = first + 1;
 					count = 1;
-					open.Clear();
 				}
 			}
 
@@ -1263,12 +1301,30 @@ namespace JsEngine
 				return -1;
 
 			foreach (Expression e in arguments)
-				if (e.Kind == NodeKind.SpreadElement)
+				if (!IsTame(e, 0))
 					return -1;
 
 			return math;
 		}
 
+		// Nothing in it can change Math before the call.
+		bool IsTame(Node e, int depth)
+		{
+			if (depth > 6)
+				return false;
+
+			switch (e.Kind)
+			{
+				case NodeKind.UnaryExpression:
+					return ((UnaryExpression)e).Operator == Operator.Minus && IsTame(((UnaryExpression)e).Argument, depth + 1);
+				case NodeKind.BinaryExpression:
+					return IsTame(((BinaryExpression)e).Left, depth + 1) && IsTame(((BinaryExpression)e).Right, depth + 1);
+				case NodeKind.CallExpression:
+					return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
+				default:
+					return IsWithoutCalls(e, depth);
+			}
+		}
 		void MathCall(MemberExpression callee, Expression[] arguments, int math, int f, int to)
 		{
 			// The operands stand above the places that the call wants.
@@ -1447,6 +1503,14 @@ namespace JsEngine
 				int ended = Emit(Op.JmpT, m_IsAsync ? state + 3 : t + 2, 0, 0);
 				int from = Here;
 				Emit(Op.Yield, t, t, 0, m_IsAsync ? 0 : 1);
+
+				// return(p) waits for p before the inner iterator hears of it.
+				if (m_IsAsync)
+				{
+					Emit(Op.EqJf, t + 1, ~Constant((int)ResumeMode.Return), begin);
+					Emit(Op.Await, t, t, 0);
+				}
+
 				int over = Emit(Op.Jmp, 0, 0, begin);
 				// throw() goes to the inner iterator first.
 				m_Handlers.Add(new Handler { From = from, To = over, Target = Here, Register = t });
@@ -1708,10 +1772,10 @@ namespace JsEngine
 		static MemberKind Member(PropertyKind k) { return k == PropertyKind.Get ? MemberKind.Getter : k == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method; }
 
 		// Of a class at the top of a module that gets another text: the one that its objects have already.
-		Name PrivateName(string ofClass, string text, int hash)
+		Name PrivateName(int classStart, string text, int hash)
 		{
 			Name known;
-			return m_Reload != null && m_Parent == null && m_Reload.Privates.TryGetValue(ofClass + text, out known) ? known : new Name(null, text, hash, true);
+			return m_Reload != null && m_Parent == null && m_Reload.Privates.TryGetValue(classStart + text, out known) ? known : new Name(null, text, hash, true);
 		}
 
 		void Class(ClassNode c, string name, int to)
@@ -1747,12 +1811,12 @@ namespace JsEngine
 
 					// A getter and a setter are one.
 					if (!m_Private.TryGetValue(text, out known) || privates != null && privates.ContainsKey(text) && privates[text] == known)
-						own.Add(m_Private[text] = PrivateName(name, "#" + text, text.GetHashCode()));
+						own.Add(m_Private[text] = PrivateName(c.Start, "#" + text, text.GetHashCode()));
 
 					if (m != null && !m.Static)
 					{
 						if (brand == null)
-							own.Add(brand = PrivateName(name, "a private method", c.Start));
+							own.Add(brand = PrivateName(c.Start, "a private method", c.Start));
 
 						m_Private[text].Brand = brand;
 					}

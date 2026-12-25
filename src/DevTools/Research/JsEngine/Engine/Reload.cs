@@ -22,12 +22,14 @@ namespace JsEngine
 		public readonly List<Identifier> Reads = new List<Identifier>(); // by the code at the top
 		public readonly List<int> News = new List<int>(); // where it says new
 		public readonly HashSet<int> Skips = new HashSet<int>(); // where statements, declarators and static fields begin that do not run again
-		public readonly Dictionary<string, Name> Privates = new Dictionary<string, Name>(); // the private names of the classes at the top: those of the objects that live
+		public readonly Dictionary<string, Name> Privates = new Dictionary<string, Name>(); // by the place of a class at the top: those of the objects that live
 	}
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD // not in a finished game: Engine.Reload
 	// The functions with one code that are still there.
 	sealed class Living
 	{
+		public Living Waiting; // the copies that generators and async functions have, or null (JsFunction.ForLater)
 		readonly List<WeakReference<JsFunction>> m_All = new List<WeakReference<JsFunction>>();
 		int m_Most = 32;
 
@@ -42,6 +44,8 @@ namespace JsEngine
 
 			m_All.Add(new WeakReference<JsFunction>(f));
 		}
+
+		public bool IsAny { get { return Now().Count > 0; } }
 
 		public List<JsFunction> Now()
 		{
@@ -63,8 +67,9 @@ namespace JsEngine
 		public string Key;      // what it declares; null: only its text says which one it is
 		public string Text;     // without the texts of the functions in it
 		public string[] Names;
-		public ClassNode Class;
-		public bool IsFunction;
+		public ClassNode Class; // that it declares, or that is the value of its variable
+		public bool IsFunction, IsHeld; // IsHeld: its value is a function
+		public readonly List<int> Classes = new List<int>(), OldClasses = new List<int>(); // each and the one before that it stands for, in FunctionCode.Classes
 		public TopItem Old;     // the one before that it stands for
 		public bool Runs;
 	}
@@ -73,13 +78,16 @@ namespace JsEngine
 	{
 		readonly string m_Source, m_OldSource;
 		readonly FunctionCode m_Code, m_OldCode;
+		readonly Action m_Collect;
 		public readonly List<TopItem> Items;
 		public readonly Reloading Next = new Reloading();
 		public string Why; // objects that live are not as new ones would be; null: they are
 
 		// code: of the new text, compiled once to see what it has. unfinished: what the last time did not come to its end.
-		public ReloadPlan(FunctionCode oldCode, Program old, FunctionCode code, Reloading notes, HashSet<string> unfinished)
+		// collect: only the collector knows what nobody holds. Somebody has saved a file, and waits for a tenth of a second.
+		public ReloadPlan(FunctionCode oldCode, Program old, FunctionCode code, Reloading notes, HashSet<string> unfinished, Action collect)
 		{
+			m_Collect = collect;
 			m_Code = code;
 			m_OldCode = oldCode;
 			m_Source = code.Source;
@@ -94,8 +102,20 @@ namespace JsEngine
 				before.Remove(one.Old);
 				one.Runs = one.Old == null || !one.IsFunction && one.Old.Text != one.Text || unfinished != null && unfinished.Contains(one.Key ?? one.Text);
 
+				// What a function computed that nobody holds, as in LEVELS.map(l => l * 2), is as old as the function.
+				if (!one.Runs && one.Class == null && !one.IsFunction && !one.IsHeld && RanAtOnce(one.Old.Start, one.Old.End, m_OldCode, one.Start, one.End, m_Code))
+				{
+					if (one.Key != null)
+						one.Runs = true;
+					else
+						Why = Why ?? "a function has changed that the top of the module calls";
+				}
+
 				if (one.Runs)
 					changed.UnionWith(one.Names);
+
+				if (one.Old != null)
+					Pair(one);
 
 				if (one.Class != null && one.Old != null && Why == null)
 					Why = one.Old.Text != one.Text ? "the class " + one.Names[0] + " has another parent or other computed names" : NewIn(one);
@@ -132,10 +152,78 @@ namespace JsEngine
 						Statics(one);
 				}
 
-			foreach (ClassCode c in oldCode.Classes)
-				if (c.Privates != null)
-					foreach (Name name in c.Privates)
-						Next.Privates[c.Name + name.Description] = name;
+			foreach (TopItem one in Items)
+				for (int k = 0; k < one.Classes.Count; k++)
+				{
+					Name[] names = m_OldCode.Classes[one.OldClasses[k]].Privates;
+
+					if (names != null)
+						foreach (Name name in names)
+							Next.Privates[m_Code.Functions[m_Code.Classes[one.Classes[k]].Constructor].Start + name.Description] = name;
+				}
+		}
+
+		// Two classes in one statement can have one name: the first is the first.
+		void Pair(TopItem one)
+		{
+			List<int> before = ClassesIn(one.Old, m_OldCode);
+
+			foreach (int c in ClassesIn(one, m_Code))
+			{
+				int at = before.FindIndex(b => m_OldCode.Classes[b].Name == m_Code.Classes[c].Name);
+
+				if (at < 0)
+					continue;
+
+				one.Classes.Add(c);
+				one.OldClasses.Add(before[at]);
+				before.RemoveAt(at);
+			}
+		}
+
+		static List<int> ClassesIn(TopItem one, FunctionCode code)
+		{
+			var all = new List<int>();
+
+			for (int k = 0; k < code.Classes.Length; k++)
+			{
+				int start = code.Functions[code.Classes[k].Constructor].Start;
+
+				if (start >= one.Start && start < one.End)
+					all.Add(k);
+			}
+
+			all.Sort((a, b) => code.Functions[code.Classes[a].Constructor].Start - code.Functions[code.Classes[b].Constructor].Start);
+			return all;
+		}
+
+		bool m_HasCollected;
+
+		// A function in this piece of code has another text now, or is gone, and nobody holds it: its work is done, with the old text.
+		bool RanAtOnce(int from, int to, FunctionCode old, int start, int end, FunctionCode next)
+		{
+			var texts = new HashSet<string>();
+
+			foreach (FunctionCode f in next.Functions)
+				if (f.End > f.Start && f.Start >= start && f.End <= end)
+					texts.Add(m_Source.Substring(f.Start, f.End - f.Start));
+
+			foreach (FunctionCode f in old.Functions)
+			{
+				if (f.End <= f.Start || f.Start < from || f.End > to || texts.Contains(m_OldSource.Substring(f.Start, f.End - f.Start)))
+					continue;
+
+				if (f.Living.IsAny && !m_HasCollected)
+				{
+					m_HasCollected = true;
+					m_Collect();
+				}
+
+				if (!f.Living.IsAny)
+					return true;
+			}
+
+			return false;
 		}
 
 		// What only a new object gets: from a field, the constructor or start(). The functions in them are not looked at, since those that live get their new code.
@@ -177,6 +265,10 @@ namespace JsEngine
 			{
 				var m = n as MethodDefinition;
 				var p = n as PropertyDefinition;
+
+				// Each new object is marked for all of them together.
+				if (m != null && !m.Static && m.Key.Kind == NodeKind.PrivateIdentifier)
+					all["a private method"] = "";
 
 				if (p != null && !p.Static)
 					all["the field " + source.Substring(p.Key.Start, p.Key.End - p.Key.Start)] = Plain(source, p.Start, p.End, constructor);
@@ -245,7 +337,8 @@ namespace JsEngine
 					foreach (VariableDeclarator d in ((VariableDeclaration)inner).Declarations)
 					{
 						string[] names = Compiler.NamesIn(d.Id);
-						all.Add(new TopItem { Start = d.Start, End = d.End, Names = names, Key = "variable " + string.Join(",", names), Text = Plain(source, d.Start, d.End, code) });
+						var value = d.Id is Identifier ? d.Init as ClassNode : null;
+						all.Add(new TopItem { Start = d.Start, End = d.End, Names = names, Key = "variable " + string.Join(",", names), Class = value, IsHeld = d.Init is FunctionNode, Text = value != null ? HeadOf(value, source) : Plain(source, d.Start, d.End, code) });
 					}
 				}
 				else if (f != null && f.Kind == NodeKind.FunctionDeclaration && f.Id != null)
@@ -256,7 +349,7 @@ namespace JsEngine
 					all.Add(new TopItem { Start = isDefault || inner != s ? s.Start : inner.Start, End = c.End, Names = new[] { name }, Key = "class " + name, Class = c, Text = HeadOf(c, source) });
 				}
 				else
-					all.Add(new TopItem { Start = s.Start, End = s.End, Names = Compiler.NamesIn(inner), Key = isDefault ? "default" : null, Text = Plain(source, s.Start, s.End, code) });
+					all.Add(new TopItem { Start = s.Start, End = s.End, Names = Compiler.NamesIn(inner), Key = isDefault ? "default" : null, IsHeld = f != null, Text = Plain(source, s.Start, s.End, code) });
 			}
 
 			return all;
@@ -313,25 +406,13 @@ namespace JsEngine
 
 				char c = source[k];
 
-				if (c == '"' || c == '\'' || c == '`')
+				if (IsComment(source, k, to))
+					k = After(source, k, to) - 1;
+				else if (c == '"' || c == '\'' || c == '`' || c == '/')
 				{
-					int start = k;
-
-					for (k++; k < to && source[k] != c; k++)
-						if (source[k] == '\\')
-							k++;
-
-					b.Append(source, start, Math.Min(k + 1, to) - start);
-				}
-				else if (c == '/' && k + 1 < to && source[k + 1] == '/')
-				{
-					while (k < to && source[k] != '\n')
-						k++;
-				}
-				else if (c == '/' && k + 1 < to && source[k + 1] == '*')
-				{
-					k = source.IndexOf("*/", k + 2, StringComparison.Ordinal);
-					k = k < 0 ? to : k + 1;
+					int end = After(source, k, to);
+					b.Append(source, k, end - k);
+					k = end - 1;
 				}
 				else if (!char.IsWhiteSpace(c))
 					b.Append(c);
@@ -341,6 +422,63 @@ namespace JsEngine
 
 			return b.ToString().Trim();
 		}
+
+		static bool IsComment(string s, int k, int to) { return s[k] == '/' && k + 1 < to && (s[k + 1] == '/' || s[k + 1] == '*'); }
+
+		// The place behind the comment, the text, the template, the pattern or else the character at k, in a text that the parser took.
+		static int After(string s, int k, int to)
+		{
+			char c = s[k];
+
+			if (IsComment(s, k, to))
+			{
+				int end = s[k + 1] == '/' ? s.IndexOf('\n', k) : s.IndexOf("*/", k + 2, StringComparison.Ordinal) + 2;
+				return end < k + 2 || end > to ? to : end;
+			}
+
+			if (c != '"' && c != '\'' && c != '`' && (c != '/' || !IsPattern(s, k)))
+				return k + 1;
+
+			bool inClass = false; // [/] in a pattern
+
+			for (k++; k < to; k++)
+			{
+				if (s[k] == '\\')
+					k++;
+				else if (s[k] == c && !inClass)
+					return k + 1;
+				else if (c == '/' && (s[k] == '[' || s[k] == ']'))
+					inClass = s[k] == '[';
+				else if (c == '`' && s[k] == '$' && k + 1 < to && s[k + 1] == '{')
+				{
+					int open = 1;
+
+					for (k += 2; k < to && open > 0; k = After(s, k, to))
+						open += s[k] == '{' ? 1 : s[k] == '}' ? -1 : 0;
+
+					k--;
+				}
+			}
+
+			return to;
+		}
+
+		// Whether the / at k begins a pattern: not after a value, which it divides.
+		static bool IsPattern(string s, int k)
+		{
+			while (k > 0 && char.IsWhiteSpace(s[k - 1]))
+				k--;
+
+			int end = k;
+
+			while (k > 0 && (char.IsLetterOrDigit(s[k - 1]) || s[k - 1] == '_' || s[k - 1] == '$'))
+				k--;
+
+			if (k < end)
+				return Array.IndexOf(new[] { "return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "instanceof", "yield", "await", "else", "do" }, s.Substring(k, end - k)) >= 0;
+
+			return k == 0 || ")]}\"'`.".IndexOf(s[k - 1]) < 0 && !(k > 1 && s[k - 1] == s[k - 2] && (s[k - 1] == '+' || s[k - 1] == '-'));
+		}
 	}
 
 	sealed partial class Runtime
@@ -348,6 +486,9 @@ namespace JsEngine
 		public bool HotReload;
 		public bool ReloadsWhole; // Reload changes nothing if WhyNot has a reason then
 		public string WhyNot;     // of the last Reload: why objects that live would not be as new ones
+		readonly List<FunctionCode> m_InnerClasses = new List<FunctionCode>(); // the constructors of classes that are not themselves at the top, of the old text
+		readonly List<FunctionCode> m_Replaced = new List<FunctionCode>(); // with ReloadsWhole: the old texts since the last WhyOld
+		readonly HashSet<FunctionCode> m_AsBefore = new HashSet<FunctionCode>(); // the functions in them whose text is the same in the new one
 
 		public bool HasModule(string name)
 		{
@@ -408,18 +549,25 @@ namespace JsEngine
 			ReloadPlan plan;
 			Module next;
 
-			bool isReady = Prepare(m, source, added, out next, out plan);
+			bool isReady = false;
 
-			if (isReady && m.State == ModuleState.Done && m.Unfinished == null)
-				WhyNot = plan.Why;
+			try
+			{
+				isReady = Prepare(m, source, added, out next, out plan);
+
+				if (isReady && m.State == ModuleState.Done && m.Unfinished == null)
+					WhyNot = plan.Why;
+			}
+			finally
+			{
+				// As in Import, also after an exception of the host's loader.
+				if (!isReady || ReloadsWhole && WhyNot != null)
+					foreach (string name in added)
+						m_Modules.Remove(name);
+			}
 
 			if (!isReady || ReloadsWhole && WhyNot != null)
-			{
-				foreach (string name in added)
-					m_Modules.Remove(name);
-
 				return isReady && Return(to, Value.Undefined);
-			}
 
 			// From here on it is the new one.
 			FunctionCode old = m.Code;
@@ -441,6 +589,9 @@ namespace JsEngine
 
 			var top = new Dictionary<string, Cell>();
 			var statics = new List<JsFunction>();
+
+			if (ReloadsWhole)
+				m_Replaced.Add(old);
 
 			for (int k = 0; k < m.Code.Captured.Length; k++)
 				top[m.Code.Captured[k].Name] = m.Function.Cells[k];
@@ -479,6 +630,95 @@ namespace JsEngine
 			return Return(to, promise);
 		}
 
+		// After files were reloaded, and the host has let go of what it does not want any more: why the game is not as after a new start, or null. Somebody runs with a text that is
+		// no more, a function that something holds and that has no successor or one that waits in its middle; or a file imports what the other one does not export any more.
+		public string WhyOld()
+		{
+			string why = LeftBehind();
+
+			if (why != null)
+			{
+				Collect(); // most of them are nobody's any more
+				why = LeftBehind();
+			}
+
+			m_Replaced.Clear();
+			m_InnerClasses.Clear();
+			m_AsBefore.Clear();
+			return why ?? MissingImport();
+		}
+
+		string LeftBehind()
+		{
+			// Their methods have the new code, but nothing else of them: a method that is new, a field, a parent.
+			foreach (FunctionCode c in m_InnerClasses)
+				if (!m_AsBefore.Contains(c) && c.Living.IsAny)
+					return "the class " + c.Name + ", which a function or a call makes, has changed";
+
+			foreach (FunctionCode top in m_Replaced)
+			{
+				string who = LeftIn(top);
+
+				if (who != null)
+					return who + " (" + top.File + ")";
+			}
+
+			return null;
+		}
+
+		void Collect()
+		{
+			ForgetFrames();
+			GC.Collect();
+		}
+
+		string LeftIn(FunctionCode code)
+		{
+			foreach (FunctionCode f in code.Functions)
+			{
+				string name = f.Name.Length > 0 ? " (" + f.Name + ")" : "", who;
+
+				if (!m_AsBefore.Contains(f))
+				{
+					if (f.Living.Now().Exists(x => x.Code == f))
+						return "a function" + name + " that is held is not in the new text";
+
+					if (f.Living.Waiting != null && f.Living.Waiting.IsAny)
+						return "a function" + name + " waits in its middle, with the old text";
+				}
+
+				if ((who = LeftIn(f)) != null)
+					return who;
+			}
+
+			return null;
+		}
+
+		string MissingImport()
+		{
+			foreach (Module m in m_Modules.Values)
+			{
+				string missing = Missing(m, m.Checks) ?? Missing(m, m.Cells) ?? Missing(m, m.Exports.Values);
+
+				if (missing != null)
+					return missing;
+			}
+
+			return null;
+		}
+
+		string Missing(Module m, IEnumerable<ModuleImport> all)
+		{
+			bool twice = false;
+
+			if (all != null && m.Imported != null)
+				foreach (ModuleImport c in all)
+					if (c.From >= 0 && !c.IsMeta && c.Name != null && Resolve(m.Imported[c.From], c.Name, new HashSet<string>(), ref twice) == null)
+						return m.Name + " imports " + c.Name + ", which " + m.Imported[c.From].Name + " does not have any more";
+
+			return null;
+		}
+
 		bool RunStatics(List<JsFunction> all)
 		{
 			int own, before;
@@ -510,7 +750,7 @@ namespace JsEngine
 				Compiler.CompileModule(this, next, source.Text, source.IsTypeScript, notes);
 				ParseError error;
 				Program old = Parser.Parse(m.Code.Source, new ParserOptions { TypeScript = source.IsTypeScript, Module = true }, out error);
-				plan = new ReloadPlan(m.Code, old, next.Code, notes, m.Unfinished);
+				plan = new ReloadPlan(m.Code, old, next.Code, notes, m.Unfinished, Collect);
 
 				if (m.State != ModuleState.Done)
 					plan.Next.Skips.Clear(); // it never ran to its end
@@ -578,18 +818,11 @@ namespace JsEngine
 		{
 			var done = new HashSet<FunctionCode>();
 
-			foreach (ClassCode c in next.Classes)
-			{
-				int start = next.Functions[c.Constructor].Start;
+			for (int k = one.Class != null ? 1 : 0; k < one.OldClasses.Count && ReloadsWhole; k++)
+				m_InnerClasses.Add(old.Functions[old.Classes[one.OldClasses[k]].Constructor]);
 
-				if (start < one.Start || start >= one.End)
-					continue;
-
-				ClassCode before = Array.Find(old.Classes, b => b.Name == c.Name && old.Functions[b.Constructor].Start >= one.Old.Start && old.Functions[b.Constructor].Start < one.Old.End);
-
-				if (before != null)
-					FollowClass(before, old, c, next, top, statics, done);
-			}
+			for (int k = 0; k < one.Classes.Count; k++)
+				FollowClass(old.Classes[one.OldClasses[k]], old, next.Classes[one.Classes[k]], next, top, one.Class != null ? statics : null, done);
 
 			FollowAll(Inside(old, one.Old.Start, one.Old.End, done), old.Source, Inside(next, one.Start, one.End, done), next.Source, top);
 		}
@@ -625,10 +858,7 @@ namespace JsEngine
 
 				int endOld = same < 0 ? old.Count : same, endNew = same < 0 ? next.Count : at;
 
-				if (endOld - o == endNew - n)
-					for (int k = 0; k < endOld - o; k++)
-						if (old[o + k].Name == next[n + k].Name && old[o + k].Kind == next[n + k].Kind)
-							FollowOne(old[o + k], oldSource, next[n + k], source, top);
+				Between(old.GetRange(o, endOld - o), oldSource, next.GetRange(n, endNew - n), source, top);
 
 				if (same >= 0)
 					FollowOne(old[same], oldSource, next[at], source, top);
@@ -638,10 +868,49 @@ namespace JsEngine
 			}
 		}
 
+		// Those with a name that is there once go by it, and the others by their place, if there are as many as before.
+		void Between(List<FunctionCode> old, string oldSource, List<FunctionCode> next, string source, Dictionary<string, Cell> top)
+		{
+			foreach (FunctionCode f in old.ToArray())
+			{
+				List<FunctionCode> to = next.FindAll(x => x.Name == f.Name && x.Kind == f.Kind);
+
+				if (f.Name.Length == 0 || to.Count != 1 || old.FindAll(x => x.Name == f.Name && x.Kind == f.Kind).Count != 1)
+					continue;
+
+				FollowOne(f, oldSource, to[0], source, top);
+				old.Remove(f);
+				next.Remove(to[0]);
+			}
+
+			if (old.Count == next.Count)
+				for (int k = 0; k < old.Count; k++)
+					if (old[k].Name == next[k].Name && old[k].Kind == next[k].Kind)
+						FollowOne(old[k], oldSource, next[k], source, top);
+		}
+
 		static string TextOf(FunctionCode f, string source) { return source.Substring(f.Start, f.End - f.Start); }
+
+		// Generators and async functions that wait go on with the old code: it is the same if the text is.
+		void Compare(FunctionCode old, string oldSource, FunctionCode next, string source)
+		{
+			if (TextOf(old, oldSource) != TextOf(next, source))
+				return;
+
+			next.Living.Waiting = old.Living.Waiting;
+
+			if (ReloadsWhole)
+				m_AsBefore.Add(old);
+		}
 
 		void FollowOne(FunctionCode old, string oldSource, FunctionCode next, string source, Dictionary<string, Cell> top)
 		{
+			Compare(old, oldSource, next, source);
+
+			if (ReloadsWhole)
+				foreach (ClassCode c in old.Classes)
+					m_InnerClasses.Add(old.Functions[c.Constructor]);
+
 			foreach (JsFunction f in old.Living.Now())
 				if (f.Code == old)
 					GoOnAs(f, next, top, f);
@@ -659,16 +928,19 @@ namespace JsEngine
 			{
 				Variable v = next.Captured[k];
 
-				if (v.IsExternal ? !top.TryGetValue(v.Name, out cells[k]) : !FindCell(from, v.Name, out cells[k]) && !(v.Scope != null && v.Scope.Kind == ScopeKind.Class && top.TryGetValue("class " + v.Name, out cells[k])))
-					return StaysOld(next, v.Name);
+				if (v.IsExternal ? !top.TryGetValue(v.Name, out cells[k]) : !FindCell(from, v.Name, out cells[k], false) && !(v.Scope != null && v.Scope.Kind == ScopeKind.Class && top.TryGetValue("class " + v.Name, out cells[k])))
+				{
+					Cell value;
+					return StaysOld(next, v.Name, FindCell(from, v.Name, out value, true));
+				}
 			}
 
 			for (int k = 0; k < values.Length; k++)
 			{
 				Cell cell;
 
-				if (!FindCell(from, next.Taken[k].Name, out cell) || cell.Value.IsHole)
-					return StaysOld(next, next.Taken[k].Name);
+				if (!FindCell(from, next.Taken[k].Name, out cell, true) || cell.Value.IsHole)
+					return StaysOld(next, next.Taken[k].Name, false);
 
 				values[k] = cell.Value;
 			}
@@ -680,13 +952,15 @@ namespace JsEngine
 			return true;
 		}
 
-		bool StaysOld(FunctionCode next, string variable)
+		// isValue: the function has the value of a variable that nobody changed. Other ones have it too, and nothing says which of them would have to see a change.
+		bool StaysOld(FunctionCode next, string variable, bool isValue)
 		{
-			WhyNot = WhyNot ?? "a function that is held " + (string.IsNullOrEmpty(next.Name) ? "" : "(" + next.Name + ") ") + "never saw the variable " + variable + ", which it wants now";
+			WhyNot = WhyNot ?? "a function that is held " + (string.IsNullOrEmpty(next.Name) ? "" : "(" + next.Name + ") ") + (isValue ? "wants to share the variable " + variable + " now, which it had for itself"
+				: "never saw the variable " + variable + ", which it wants now");
 			return false;
 		}
 
-		static bool FindCell(JsFunction[] from, string name, out Cell cell)
+		static bool FindCell(JsFunction[] from, string name, out Cell cell, bool orValue)
 		{
 			foreach (JsFunction f in from)
 			{
@@ -697,7 +971,7 @@ namespace JsEngine
 						return true;
 					}
 
-				for (int k = 0; k < f.Code.Taken.Length; k++)
+				for (int k = 0; k < f.Code.Taken.Length && orValue; k++)
 					if (f.Code.Taken[k].Name == name)
 					{
 						cell = new Cell { Value = f.Values[k] };
@@ -720,6 +994,16 @@ namespace JsEngine
 
 			foreach (int k in c.Functions)
 				done.Add(top.Functions[k]);
+
+			Compare(before, oldTop.Source, after, top.Source);
+
+			for (int k = 0; k < c.Names.Length; k++)
+			{
+				int was = MemberIn(old, c.Names[k], c.Kinds[k], c.Statics[k]);
+
+				if (was >= 0)
+					Compare(oldTop.Functions[old.Functions[was]], oldTop.Source, top.Functions[c.Functions[k]], top.Source);
+			}
 
 			foreach (JsFunction f in before.Living.Now())
 			{
@@ -769,7 +1053,7 @@ namespace JsEngine
 				{
 					var init = new JsFunction { Home = f, Name = "" };
 
-					if (GoOnAs(init, top.Functions[c.Init], variables, from))
+					if (statics != null && GoOnAs(init, top.Functions[c.Init], variables, from))
 						statics.Add(init);
 				}
 			}
@@ -815,4 +1099,10 @@ namespace JsEngine
 			return kind == MemberKind.Getter ? pair.Getter : kind == MemberKind.Setter ? pair.Setter : null;
 		}
 	}
+#else
+	sealed partial class Runtime
+	{
+		public bool HotReload { get { return false; } }
+	}
+#endif
 }

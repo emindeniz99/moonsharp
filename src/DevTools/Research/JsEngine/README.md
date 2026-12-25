@@ -120,7 +120,7 @@ Not there: daylight saving time, the languages of `Intl` and `Temporal`. `NotSup
 Of the draft of December 2026 all functions are there that work without a second thread: `Iterator.concat`, `zip`, `zipKeyed`, `chunks`, `windows`, `includes` and `join`, `getOrInsert`, base64 and hex of `Uint8Array`,
 `Math.sumPrecise`, `JSON.rawJSON` and the source text for a reviver (`Tests/library-2027.js`). Left out: immutable buffers, `Promise.allKeyed` and what else is still a proposal.
 
-test262, with the runner of `research/javascript-conformance`: its [own.md](../JavaScriptConformance/own.md) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
+test262, with the runner of `research/javascript-conformance`: its own.md (`own.md` on the branch `research/javascript-conformance`) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
 
 Left out on purpose: `f.caller` and `f.arguments` say what the standard lets every engine say, a TypeError, also for a function that is not strict, where browsers give the caller or null. `caller` would let any
 script walk up to the functions of the game that called it, and both need a look at the frames while they run: a frame has neither the arguments that were passed nor a way to it from the function. `arguments` and
@@ -375,7 +375,8 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 299 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 176 faults, one at a time, and says which test notices each.
+`limits.sh` has 324 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 200 faults, one at a time, and says which test notices each.
+`robust.sh` runs a minute of random programs against Node, broken texts and hosts that call at the wrong time; its first run, over some hundred thousand of each, is in [Tests](Tests/README.md#what-the-random-programs-found).
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:
 

@@ -101,6 +101,16 @@ static class App
 			return 0;
 		}
 
+		if (args[0] == "run-file") // FILE: a script that `save` wrote, maybe by an engine with other parts
+		{
+			using var engine = new Engine(new EngineOptions { Console = (level, text) => Console.WriteLine(text), Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers } });
+
+			try { Console.WriteLine(engine.Load(File.ReadAllBytes(args[1])).Run()); }
+			catch (JsException e) { Console.WriteLine(e.ErrorText); }
+
+			return 0;
+		}
+
 		if (args[0] == "loads") // FILE BYTECODE ROUNDS: what a script costs until it is ready and until its top has run, from its text and from a file, each time in a new engine. And WAY: none, text, text-run, file, file-run or file-all alone
 			return args.Length > 4 ? ThroughBytecode.Do(args[1], args[2], int.Parse(args[3]), args[4]) : ThroughBytecode.Times(args[1], args[2], int.Parse(args[3]));
 
@@ -155,6 +165,9 @@ static class App
 			if (!server.WaitForClient(120000))
 				return 3;
 		}
+
+		if (args[0] == "reload")
+			return Reloads.Run(args[1]);
 
 		if (args[0] == "typecheck")
 			return JsEngine.TypeCheck.Trial.Run(args);

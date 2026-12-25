@@ -124,10 +124,10 @@ namespace JsEngine
 		Using,      // R(A) = what collects the values of `using` in a block; N = 1, 2: R(B) goes into it, 2: with await; 3: the error R(B) does
 		FindName,   // R(A) = the object R(B) if it has the name C, for with and eval, else undefined
 		GetHeld,    // R(A) = the name C of the object R(B) that FindName found; N = 1: no error when it is gone
+		ToOperand,  // R(A) as an operand of +: an object is asked for its value; B = 1: as a text, for a template
 		SetHeld,    // the name B of the object R(A) = RK(C)
 		HeldThis,   // R(A) = the object R(B) if it is that of a with, else undefined: the this of a call
 		ToObject,   // R(A) as an object
-		Primitive,  // R(A) as what is no object, for a text that is made later; B = 1: as a text, for a template
 		EvalVariables, // R(A) = a new object for the variables that eval declares
 		DeclareIn,  // the variable B in that object R(A); N = 1: = R(C), a function
 		IsEval,     // R(A) = whether R(B) is the eval of the language
@@ -271,7 +271,9 @@ namespace JsEngine
 		}
 
 		// For Reload.cs, else null: the functions with this code, and the variables behind their Cells and Values.
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 		public Living Living;
+#endif
 		public Parsing.Variable[] Captured, Taken;
 		public string Name;
 		public Instr[] Code;

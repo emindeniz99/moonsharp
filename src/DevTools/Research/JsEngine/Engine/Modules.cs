@@ -96,6 +96,7 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		Dictionary<string, Module> m_Modules; // null until there is one
+		bool m_IsLoading; // the host's loader runs
 		const int MostModulesDeep = 400; // each that imports the next one nests C# calls, and the last one has to be compiled there
 
 		// The host's: the module that `specifier` means in the module `referrer`, or null. Text is asked for only the first time that a Name comes.
@@ -142,7 +143,8 @@ namespace JsEngine
 
 			try
 			{
-				ok = Load(specifier, type, referrer, added, 0, out m);
+				ok = (!m_IsLoading || Fail("Error", "Cannot import '" + specifier + "' while the module loader runs: it gives the text of a module, and the engine imports the rest"))
+					&& Load(specifier, type, referrer, added, 0, out m);
 			}
 			finally
 			{
@@ -250,7 +252,21 @@ namespace JsEngine
 			if (type != null && type != "json" && type != "text")
 				return FailType("Import attribute type '" + type + "' is not supported");
 
-			ModuleSource source = ModuleLoader != null ? ModuleLoader(specifier, referrer) : null;
+			ModuleSource source = null;
+
+			if (ModuleLoader != null)
+			{
+				// What the loader does with the engine is inside of this call, and it must not see modules that are there without what they import.
+				m_IsLoading = true;
+				m_NativeDepth++;
+
+				try { source = ModuleLoader(specifier, referrer); }
+				finally
+				{
+					m_IsLoading = false;
+					m_NativeDepth--;
+				}
+			}
 
 			if (source == null)
 				return Fail("Error", "Cannot find module '" + specifier + "'" + (referrer.Length > 0 ? " imported from " + referrer : ""));

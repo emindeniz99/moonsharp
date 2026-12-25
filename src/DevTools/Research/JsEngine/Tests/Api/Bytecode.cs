@@ -259,7 +259,7 @@ Error: This is no bytecode$"), all);
 		byte[] bytes = Saved("[12345678901234567890123n, -(2n ** 70n), 5n].join()", "big.js", JsBytecode.Places, false, with);
 		using var without = new Engine();
 		using var engine = new Engine(with);
-		Check.Same("Error: This has big integers, and the engine does not: JsLibrary.BigIntegers in EngineOptions.Libraries", Fails(() => without.Load(bytes)).ErrorText);
+		Check.Same("Error: This has big integers, and the engine does not: JsLibrary.BigIntegers in EngineOptions.Libraries (BigInt is not available)", Fails(() => without.Load(bytes)).ErrorText);
 		Check.Same("12345678901234567890123,-1180591620717411303424,5", engine.Load(bytes).Run().AsString());
 	}
 

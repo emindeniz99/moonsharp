@@ -133,9 +133,11 @@ static class Damage
 			JsValue all = engine.Run(Functions), usual = engine.Run(Usual).Call();
 			engine.Used.TimeLimitMs = TimeLimit;
 			engine.Used.HasBytecode = true;
+			Pattern pattern;
+			engine.Used.MakePattern("a", "g", out pattern);
 			var hidden = new List<Value>
 			{
-				Value.Of(Tag.Hole, null), Value.Of(Tag.Cell, new Cell()), Value.Of(Tag.Cell, new Cell { Value = Value.Of("a") }), Value.Of(Tag.Literal, new Pattern("a", "g")), Value.Of(Tag.Literal, new DataLiteral { Items = new Value[2], Count = 3 }),
+				Value.Of(Tag.Hole, null), Value.Of(Tag.Cell, new Cell()), Value.Of(Tag.Cell, new Cell { Value = Value.Of("a") }), Value.Of(Tag.Literal, pattern), Value.Of(Tag.Literal, new DataLiteral { Items = new Value[2], Count = 3 }),
 				Value.Of(Tag.Literal, new Generator()), Value.Of(Tag.Object, null), Value.Of(Tag.String, null), Value.Of(Tag.Symbol, new Name(null, "#p", 1, true)),
 			};
 			int count = (int)all.Get("length").AsNumber();

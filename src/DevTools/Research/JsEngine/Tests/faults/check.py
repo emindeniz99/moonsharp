@@ -91,7 +91,7 @@ def run_suite(tree, name, fault=None):
         try:
             if at:
                 shutil.copyfile(engine / fault["file"], copy)
-            wrong = build(tree, "Unity/Check/Check.csproj", "play", f"-p:Package={package}", f"-p:Work={tree}/work", "-p:Player=true")
+            wrong = build(tree, "Unity/Check/Check.csproj", "play", f"-p:Package={package}", f"-p:Work={tree}/work", "-p:Player=true", "-p:Symbols=" + "%3B".join(f"JSENGINE_{m.parent.name.upper()}" for m in sorted(package.glob("Modules/*/*.asmdef"))))
             shutil.rmtree(tree / "project", ignore_errors=True)
             (tree / "project").mkdir()
             return wrong, not wrong and run(["dotnet", tree / "play/JsEngine.Editor.dll", package, tree / "project"], 60)[1] == 0
@@ -116,7 +116,7 @@ def make_tests(folder):
         tests.append(("library/" + f.name, ["run", whole, 20000, 2000000000], 40, None))
     tests += [("failing/" + f.name, ["error", f], 30, None) for f in sorted((TESTS / "failing").glob("*.*s"))]
     tests += [("types.ts", ["run", TESTS / "types.ts"], 30, None), ("modules", ["run", TESTS / "modules/main.mjs"], 30, None)]
-    scripts = [("fuzz.py", [kind, 2000], kind) for kind in ("programs", "regexp", "numbers", "dates", "strings", "bigints")] + [("arrays-fuzz.py", [1000], "arrays")]
+    scripts = [("fuzz.py", [kind, 2000], kind) for kind in ("programs", "regexp", "numbers", "dates", "strings", "bigints", "mixed")] + [("arrays-fuzz.py", [1000], "arrays")]
     for seed in range(1, REPEATS + 1):
         for script, words, kind in scripts:
             f = folder / f"{kind}{seed}.js"

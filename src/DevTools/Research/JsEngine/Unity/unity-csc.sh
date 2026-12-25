@@ -20,10 +20,13 @@ for kind in editor player; do
   csc "$o/JsEngine.Unity.dll" "$package/Components" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll"
   [ $kind = editor ] && csc "$o/JsEngine.Editor.dll" "$package/Editor" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   for pack in Physics Physics2D; do csc "$o/JsEngine.Unity.$pack.dll" "$package/$pack" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"; done
+  # A development build, and the tick for the debugger
+  if [ $kind = player ]; then for more in DEVELOPMENT_BUILD JSENGINE_DEBUGGER; do mkdir -p "$o/$more"; csc "$o/$more/JsEngine.dll" "$package/Runtime" "-define:$d;$more"; done; fi
   # A module in a folder of its own, with the engine as a project has it whose settings have the module's tick.
   for module in "$package"/Modules/*/; do
     name="$(basename "$module")"; symbol="$(grep -o 'JSENGINE_[A-Z_]*' "$module/JsEngine.$name.asmdef")"; mkdir -p "$o/$name"
     csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbol"; csc "$o/$name/JsEngine.$name.dll" "$module" "-define:$d;$symbol" "-r:$o/$name/JsEngine.dll"
+    mkdir -p "$o/$name/unity"; csc "$o/$name/unity/JsEngine.Unity.dll" "$package/Components" "-define:$d;$symbol" "${r[@]}" "-r:$o/$name/JsEngine.dll" "-r:$o/$name/JsEngine.$name.dll"
   done
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"

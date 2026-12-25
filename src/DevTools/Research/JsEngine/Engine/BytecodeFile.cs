@@ -56,7 +56,7 @@ namespace JsEngine
 			m_Kind = bytes[6];
 
 			if ((m_Kind & Bytecode.HasBigIntegers) != 0 && runtime.BigInts == null)
-				throw new DamagedException((name ?? "This") + " has big integers, and the engine does not: JsLibrary.BigIntegers in EngineOptions.Libraries");
+				throw new DamagedException((name ?? "This") + " has big integers, and the engine does not: JsLibrary.BigIntegers in EngineOptions.Libraries (" + Library.BigInts.Missing + ")");
 
 			m_At = Bytecode.Header;
 			runtime.CountOnly(bytes.Length >> 5);

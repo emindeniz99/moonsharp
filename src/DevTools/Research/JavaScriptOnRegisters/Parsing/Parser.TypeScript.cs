@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_TYPESCRIPT // a tick of a Unity game: LeftOut.cs
 // TypeScript: a type is read and dropped in the same pass, and nothing of it reaches the tree. What has code gets a
 // node: enum, namespace, a parameter that is a field, import = and export =.
 //
@@ -1836,3 +1837,58 @@ namespace JsEngine.Parsing
 		}
 	}
 }
+#else // left out
+using System.Collections.Generic;
+
+namespace JsEngine.Parsing
+{
+	// Parse refuses a TypeScript file, so m_TS is never set and nothing here runs.
+	internal sealed partial class Parser
+	{
+#pragma warning disable 0649
+		// No name of a text is one of these.
+		const string n_abstract = "abstract?", n_implements = "implements?", n_interface = "interface?", n_satisfies = "satisfies?";
+		readonly string m_TriedError;
+		readonly int m_TriedErrorAt, m_TriedAt;
+		readonly HashSet<string> m_TypeNames;
+		readonly List<Identifier> m_Holders;
+		int m_Ambient;
+#pragma warning restore 0649
+
+		void InternTypeScriptNames() { }
+		void CanBeType(Statement s) { throw LeftOut.Never(); }
+		void FindTypes() { throw LeftOut.Never(); }
+		void ResolveHolders() { throw LeftOut.Never(); }
+		void SkipHeritage() { throw LeftOut.Never(); }
+		void SkipReturnType() { throw LeftOut.Never(); }
+		void SkipType() { throw LeftOut.Never(); }
+		void SkipTypeAnnotation() { throw LeftOut.Never(); }
+		void SkipTypeArguments() { throw LeftOut.Never(); }
+		void SkipTypeParameters() { throw LeftOut.Never(); }
+		void TrySkipArrowReturnType() { throw LeftOut.Never(); }
+		bool SkipTypeOnlySpecifier() { throw LeftOut.Never(); }
+		bool SkipTypeScriptModifiers() { throw LeftOut.Never(); }
+		bool TrySkipArrowTypeParameters() { throw LeftOut.Never(); }
+		bool TrySkipTypeArgumentsInExpression() { throw LeftOut.Never(); }
+		bool IsIndexSignature() { throw LeftOut.Never(); }
+		bool IsOverload() { throw LeftOut.Never(); }
+		bool IsTypeScriptStatement() { throw LeftOut.Never(); }
+		Expression ParseConsequent() { throw LeftOut.Never(); }
+		Expression TryGenericArrow(int start) { throw LeftOut.Never(); }
+		Node ParseTypeScriptParameter() { throw LeftOut.Never(); }
+		Statement ParseTypeScriptStatement() { throw LeftOut.Never(); }
+
+		bool TryTypeScriptExport(int start, out Statement statement)
+		{
+			statement = null;
+			return false;
+		}
+
+		bool TryTypeScriptImport(int start, out Statement statement)
+		{
+			statement = null;
+			return false;
+		}
+	}
+}
+#endif

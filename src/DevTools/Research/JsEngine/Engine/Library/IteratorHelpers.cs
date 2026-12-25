@@ -84,7 +84,8 @@ namespace JsEngine
 		sealed class HelperIterator : Helper
 		{
 			public HelperKind Kind;
-			public Value Source, SourceNext;
+			public Value Source;
+			public new Value Next; // of the source
 			public JsFunction Function;
 			public double Left; // of take and drop; how many a chunk or a window has
 			public bool TakesPart; // of windows: one that has less than that, if there is no other
@@ -95,7 +96,7 @@ namespace JsEngine
 			protected override void End()
 			{
 				base.End();
-				Source = SourceNext = m_Inner = m_InnerNext = Value.Undefined;
+				Source = Next = m_Inner = m_InnerNext = Value.Undefined;
 				Function = null;
 				m_Window = null;
 			}
@@ -104,7 +105,7 @@ namespace JsEngine
 			protected override int Advance(Runtime r, int c)
 			{
 				r.Stack[c].Set(ref Source);
-				r.Stack[c + 1].Set(ref SourceNext);
+				r.Stack[c + 1].Set(ref Next);
 
 				if (Kind >= HelperKind.Chunks)
 					return Group(r, c);
@@ -193,7 +194,7 @@ namespace JsEngine
 						return -1;
 
 					// An array counts its place here.
-					SourceNext.Set(ref r.Stack[c + 1]);
+					Next.Set(ref r.Stack[c + 1]);
 
 					if (step == 0)
 					{
@@ -241,7 +242,7 @@ namespace JsEngine
 			protected override bool CloseAll(Runtime r, int c)
 			{
 				r.Stack[c].Set(ref Source);
-				r.Stack[c + 1].Set(ref SourceNext);
+				r.Stack[c + 1].Set(ref Next);
 				r.Stack[c + 2].Set(ref m_Inner);
 				r.Stack[c + 3].Set(ref m_InnerNext);
 				End();
@@ -253,7 +254,7 @@ namespace JsEngine
 			{
 				meter.Count(160);
 				meter.Add(Source.Object);
-				meter.Add(SourceNext.Object);
+				meter.Add(Next.Object);
 				meter.Add(m_Inner.Object);
 				meter.Add(m_InnerNext.Object);
 				meter.Add(Function);
@@ -264,7 +265,8 @@ namespace JsEngine
 		// Iterator.from makes one for an iterator that does not inherit from Iterator.prototype.
 		sealed class WrappedIterator : IHeld
 		{
-			public Value Source, Next;
+			public Value Source;
+			public Value Next;
 
 			public void Visit(MemoryMeter meter)
 			{
@@ -512,7 +514,7 @@ namespace JsEngine
 					return false;
 
 				r.Charge(160);
-				return r.Return(to, r.MakeIterator(r.m_HelperProto, new HelperIterator { Kind = kind, Source = r.Stack[c], SourceNext = r.Stack[c + 1], Function = f, Left = Math.Truncate(left) }));
+				return r.Return(to, r.MakeIterator(r.m_HelperProto, new HelperIterator { Kind = kind, Source = r.Stack[c], Next = r.Stack[c + 1], Function = f, Left = Math.Truncate(left) }));
 			});
 		}
 
@@ -551,7 +553,7 @@ namespace JsEngine
 				return false;
 
 			Charge(160);
-			return Return(to, MakeIterator(m_HelperProto, new HelperIterator { Kind = kind, Source = Stack[c], SourceNext = Stack[c + 1], Left = size.Number, TakesPart = rest.IsText && Rope.TextOf(rest.Object) == "allow-partial" }));
+			return Return(to, MakeIterator(m_HelperProto, new HelperIterator { Kind = kind, Source = Stack[c], Next = Stack[c + 1], Left = size.Number, TakesPart = rest.IsText && Rope.TextOf(rest.Object) == "allow-partial" }));
 		}
 
 		bool IteratorIncludes(int at, int n, int to)

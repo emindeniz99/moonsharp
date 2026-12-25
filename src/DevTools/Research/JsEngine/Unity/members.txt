@@ -155,6 +155,7 @@ System.Collections.Generic.IEqualityComparer`1::Boolean Equals(!0, !0)
 System.Collections.Generic.IEqualityComparer`1::Int32 GetHashCode(!0)
 System.Collections.Generic.IList`1
 System.Collections.Generic.IReadOnlyDictionary`2
+System.Collections.Generic.IReadOnlyDictionary`2::Boolean TryGetValue(!0, !1&)
 System.Collections.Generic.KeyValuePair`2
 System.Collections.Generic.KeyValuePair`2::!0 get_Key()
 System.Collections.Generic.KeyValuePair`2::!1 get_Value()
@@ -170,11 +171,13 @@ System.Collections.Generic.List`1::!0[] ToArray()
 System.Collections.Generic.List`1::Boolean Contains(!0)
 System.Collections.Generic.List`1::Boolean Exists(System.Predicate`1<!0>)
 System.Collections.Generic.List`1::Boolean Remove(!0)
+System.Collections.Generic.List`1::Int32 FindIndex(System.Predicate`1<!0>)
 System.Collections.Generic.List`1::Int32 IndexOf(!0)
 System.Collections.Generic.List`1::Int32 RemoveAll(System.Predicate`1<!0>)
 System.Collections.Generic.List`1::Int32 get_Count()
 System.Collections.Generic.List`1::System.Collections.Generic.List`1+Enumerator<!0> GetEnumerator()
 System.Collections.Generic.List`1::System.Collections.Generic.List`1<!!0> ConvertAll`1(System.Converter`2<!0, !!0>)
+System.Collections.Generic.List`1::System.Collections.Generic.List`1<!0> FindAll(System.Predicate`1<!0>)
 System.Collections.Generic.List`1::System.Collections.Generic.List`1<!0> GetRange(Int32, Int32)
 System.Collections.Generic.List`1::Void .ctor()
 System.Collections.Generic.List`1::Void .ctor(System.Collections.Generic.IEnumerable`1<!0>)
@@ -228,6 +231,7 @@ System.DateTime
 System.DateTime::Int64 get_Ticks()
 System.DateTime::System.DateTime AddMilliseconds(Double)
 System.DateTime::Void .ctor(Int32, Int32, Int32, Int32, Int32, Int32, System.DateTimeKind)
+System.DateTime::Void .ctor(Int64, System.DateTimeKind)
 System.DateTime::static Boolean op_Equality(System.DateTime, System.DateTime)
 System.DateTime::static Boolean op_GreaterThan(System.DateTime, System.DateTime)
 System.DateTime::static Boolean op_Inequality(System.DateTime, System.DateTime)
@@ -345,6 +349,7 @@ System.InvalidCastException
 System.InvalidCastException::Void .ctor(String)
 System.InvalidOperationException
 System.InvalidOperationException::Void .ctor(String)
+System.InvalidTimeZoneException
 System.Linq.Enumerable
 System.Linq.Enumerable::static !!0 Single`1(System.Collections.Generic.IEnumerable`1<!!0>)
 System.Linq.Enumerable::static !!0[] ToArray`1(System.Collections.Generic.IEnumerable`1<!!0>)
@@ -580,6 +585,7 @@ System.String::static String Join(String, System.Collections.Generic.IEnumerable
 System.String::static System.ReadOnlySpan`1<Char> op_Implicit(String)
 System.StringComparer
 System.StringComparer::static System.StringComparer get_Ordinal()
+System.StringComparer::static System.StringComparer get_OrdinalIgnoreCase()
 System.StringComparison
 System.StringSplitOptions
 System.Text.Encoding
@@ -619,10 +625,14 @@ System.Threading.Monitor::static Boolean Wait(Object, Int32)
 System.Threading.Monitor::static Void Enter(Object, Boolean&)
 System.Threading.Monitor::static Void Exit(Object)
 System.Threading.Monitor::static Void PulseAll(Object)
+System.Threading.ParameterizedThreadStart
+System.Threading.ParameterizedThreadStart::Void .ctor(Object, IntPtr)
 System.Threading.Thread
 System.Threading.Thread::Boolean Join(Int32)
+System.Threading.Thread::Void .ctor(System.Threading.ParameterizedThreadStart)
 System.Threading.Thread::Void .ctor(System.Threading.ThreadStart)
 System.Threading.Thread::Void Start()
+System.Threading.Thread::Void Start(Object)
 System.Threading.Thread::Void set_IsBackground(Boolean)
 System.Threading.Thread::Void set_Name(String)
 System.Threading.Thread::Void set_Priority(System.Threading.ThreadPriority)
@@ -640,6 +650,11 @@ System.Threading.Volatile::static Void Write(Int64&, Int64)
 System.Threading.Volatile::static Void Write(UInt64&, UInt64)
 System.TimeSpan
 System.TimeSpan::Double get_TotalMilliseconds()
+System.TimeSpan::Int64 get_Ticks()
+System.TimeZoneInfo
+System.TimeZoneInfo::System.TimeSpan GetUtcOffset(System.DateTime)
+System.TimeZoneInfo::static System.TimeZoneInfo FindSystemTimeZoneById(String)
+System.TimeZoneNotFoundException
 System.Type
 System.Type::Boolean IsAssignableFrom(System.Type)
 System.Type::Boolean IsInstanceOfType(Object)

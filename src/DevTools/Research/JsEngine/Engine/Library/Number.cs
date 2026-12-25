@@ -6,14 +6,25 @@ namespace JsEngine
 	{
 		void SetupNumber()
 		{
+			((PlainObject)NumberProto).Data = new Boxed { Value = Value.Of(0.0) }; // it is a number itself
 			JsObject number = PropertiesOf(Constructor("Number", 1, NumberProto, (r, at, n, to) =>
 			{
 				double d = 0;
 
 				bool boxed = r.NewTarget != null;
 
-				if (n > 0 && !r.ToNumber(ref r.Stack[at + 1], out d))
-					return false;
+				if (n > 0)
+				{
+					Value v = r.Stack[at + 1];
+
+					if (v.HasProperties && !r.ToPrimitive(ref r.Stack[at + 1], false, out v))
+						return false;
+
+					if (v.Is(Tag.BigInt))
+						d = r.BigInts.ToNumber((BigInt)v.Object);
+					else if (!r.ToNumber(ref v, out d))
+						return false;
+				}
 
 				return boxed ? r.Room(PlainObject.Bytes + 40) && r.Return(to, Value.Of(r.Box(Value.Of(d), r.NumberProto))) : r.Return(to, Value.Of(d));
 			}));

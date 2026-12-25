@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+using JsEngine;
+
+// The code of ../../API.md. Each ```csharp block there has to stand in this file, but for its indentation; the program compares them and runs these.
+static class Samples
+{
+	static readonly List<string> s_Log = new List<string>();
+
+	static class Debug
+	{
+		public static void Log(object text) { s_Log.Add("log " + text); }
+		public static void LogError(object text) { s_Log.Add("error " + text); }
+	}
+
+	public static void Start()
+	{
+		using var engine = new Engine(new EngineOptions
+		{
+			TimeLimitMs = 100,
+			MemoryLimit = 32 * 1024 * 1024,
+			Console = (level, text) => Debug.Log(text),
+			UnhandledError = e => Debug.LogError(e.Message),
+		});
+
+		engine.Run("function add(a, b) { return a + b; }", "math.js");
+		double five = engine.Global.Get("add").Call(2, 3).AsNumber();
+
+		Check.Same(5.0, five);
+	}
+
+	sealed class Game
+	{
+		Engine m_Engine;
+		JsValue m_Update;
+
+		public void Awake(string code)
+		{
+			m_Engine = new Engine(new EngineOptions { TimeLimitMs = 50, UnhandledError = e => Debug.LogError(e.Message) });
+			m_Engine.Run(code, "game.ts");
+			m_Update = m_Engine.Global.Get("update");
+		}
+
+		public void Update(float deltaTime)
+		{
+			m_Update.Call(deltaTime);
+			m_Engine.Tick(deltaTime);
+		}
+
+		public void OnDestroy()
+		{
+			m_Engine.Dispose();
+		}
+
+		public double Seconds { get { return m_Engine.Global.Get("seconds").AsNumber(); } }
+	}
+
+	public static void Frames()
+	{
+		var game = new Game();
+		game.Awake("var seconds: number = 0; function update(dt: number): void { seconds += dt; }");
+
+		for (int k = 0; k < 4; k++)
+			game.Update(0.25f);
+
+		Check.Same(1.0, game.Seconds);
+		game.OnDestroy();
+	}
+
+	public static void Values()
+	{
+		using var engine = new Engine();
+
+		JsValue player = engine.NewObject();
+		player.Set("name", "Ada");
+		player.Set("hp", 100);
+		JsValue items = engine.NewArray();
+		items.Set(0, "sword");
+		player.Set("items", items);
+		engine.Global.Set("player", player);
+
+		engine.Run("player.hp -= 30; player.items.push('shield');");
+		double hp = player.Get("hp").AsNumber();
+		double count = items.Get("length").AsNumber();
+		string second = items.Get(1).AsString();
+
+		foreach (string name in player.Keys())
+			Debug.Log(name + ": " + player.Get(name));
+
+		string json = engine.Global.Get("JSON").Invoke("stringify", player).AsString();
+
+		Check.Same(70.0, hp);
+		Check.Same(2.0, count);
+		Check.Same("shield", second);
+		Check.Same("log name: Ada|log hp: 70|log items: [ 'sword', 'shield' ]", string.Join("|", s_Log));
+		Check.Same("{\"name\":\"Ada\",\"hp\":70,\"items\":[\"sword\",\"shield\"]}", json);
+	}
+
+	public static void Functions()
+	{
+		using var engine = new Engine();
+		var sounds = new List<string>();
+
+		engine.Global.Set("playSound", engine.NewFunction("playSound", arguments =>
+		{
+			sounds.Add(arguments[0].AsString());
+			return default;
+		}));
+		engine.Run("playSound('hit')");
+
+		Check.Same("hit", string.Join(",", sounds));
+	}
+
+	public static void Errors()
+	{
+		using var engine = new Engine();
+
+		try
+		{
+			engine.Run("function f() {\n  return missing.name;\n}\nf();", "enemy.js");
+		}
+		catch (JsException e)
+		{
+			Debug.LogError(e.Message);                       // ReferenceError: missing is not defined (enemy.js:2:10)
+			Debug.Log(e.FileName + " " + e.Line);            // enemy.js 2
+			Debug.Log(e.ScriptStack);                        // with "at f (enemy.js:2:10)" and "at enemy.js:4:1"
+		}
+
+		Check.Same("error ReferenceError: missing is not defined (enemy.js:2:10)", s_Log[0]);
+		Check.Same("log enemy.js 2", s_Log[1]);
+		Check.That(s_Log[2].Contains("at f (enemy.js:2:10)") && s_Log[2].Contains("at enemy.js:4:1"), s_Log[2]);
+	}
+
+	public static void Promises()
+	{
+		using var engine = new Engine();
+		JsPromise download = null;
+
+		engine.Global.Set("load", engine.NewFunction("load", arguments =>
+		{
+			download = arguments.Engine.NewPromise();
+			return download.Value;
+		}));
+		JsValue level = engine.Run("async function start() { return 'level ' + await load('one.json'); } start()");
+
+		// In the frame in which it is there
+		download.Resolve("one");
+
+		// Every frame
+		engine.Tick(0.016);
+		if (level.TryGetResult(out JsValue name))
+			Debug.Log(name.AsString());
+
+		Check.Same("log level one", s_Log[0]);
+	}
+
+	public static void Modules()
+	{
+		var files = new Dictionary<string, string>
+		{
+			["./main.ts"] = "import { hit } from './enemy.js'; export function start(): number { return hit(10); }",
+			["./enemy.js"] = "export function hit(n) { return n * 2; }",
+		};
+		using var engine = new Engine(new EngineOptions
+		{
+			ModuleLoader = (specifier, importer) => files.TryGetValue(specifier, out string code) ? new JsSource(specifier, code) : null,
+		});
+
+		JsValue main = engine.Import("./main.ts");
+		double damage = main.Invoke("start").AsNumber();
+
+		Check.Same(20.0, damage);
+	}
+
+	public static void Compiled()
+	{
+		using var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays } });
+
+		CompiledScript script = engine.Compile("var runs = (globalThis.runs || 0) + 1; new Uint8Array(runs).length", "count.js");
+		script.Run();
+		double runs = script.Run().AsNumber();
+
+		Check.Same(2.0, runs);
+	}
+
+	public static void RunAll()
+	{
+		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled })
+		{
+			s_Log.Clear();
+			Check.Run("sample " + sample.Method.Name, sample);
+		}
+	}
+}

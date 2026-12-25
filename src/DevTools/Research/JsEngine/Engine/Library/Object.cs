@@ -313,7 +313,7 @@ namespace JsEngine
 			Method(o, "is", 2, (r, at, n, to) =>
 			{
 				Value a = r.Argument(at, n, 0), b = r.Argument(at, n, 1);
-				return r.Return(to, Value.Of(SameValue(ref a, ref b)));
+				return r.Return(to, Value.Of(a.IsNumber ? SameValue(ref a, ref b) : r.AreSame(ref a, ref b)));
 			});
 
 			SetupObjectProto();
@@ -342,7 +342,7 @@ namespace JsEngine
 				else if (v.IsObject)
 				{
 					x = (JsObject)v.Object;
-					kind = x.Kind == ObjectKind.Error ? "Error" : x.Kind == ObjectKind.RegExp ? "RegExp" : x.Data is DateData ? "Date" : kind;
+					kind = x.Kind == ObjectKind.Error ? "Error" : x.Kind == ObjectKind.Arguments ? "Arguments" : x.Kind == ObjectKind.RegExp ? "RegExp" : x.Data is DateData ? "Date" : kind;
 				}
 
 				if (!r.Reserve(1, out c) || !r.Get(ref v, r.SymbolToStringTag, c))
@@ -721,9 +721,12 @@ namespace JsEngine
 			var all = new Rows<KeyValuePair<Value, Descriptor>>();
 			int c;
 
-			if (!ToObject(from, out x) || !Reserve(1, out c) || !OwnKeysOf(x, keys, true, true))
+			if (!ToObject(from, out x) || !Reserve(2, out c) || !OwnKeysOf(x, keys, true, true))
 				return false;
 
+			// The values stand in a register too, where the meter of the memory sees them: a getter can have made each.
+			JsArray held = MakeArray(new Value[0], 0);
+			Stack[c + 1].SetObject(Tag.Array, held);
 			Value self = Value.Of(x);
 			int place;
 			Name name;
@@ -746,7 +749,7 @@ namespace JsEngine
 				if (!found || (d.Flags & Flags.Enumerable) == 0)
 					continue;
 
-				if (!ReadElement(ref self, ref key, c) || !ReadDescriptor(Stack[c], out d))
+				if (!ReadElement(ref self, ref key, c) || !ReadDescriptor(Stack[c], out d) || !SetItem(held, held.Length, ref d.Value))
 					return false;
 
 				all.Add(new KeyValuePair<Value, Descriptor>(key, d));

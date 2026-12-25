@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace JavaScriptRegExp
 {
 	/// <summary>The part for \p{...}: an engine without this file and UnicodeTables.cs refuses it.</summary>
-	public static class RegExpUnicode
+	static class RegExpUnicode
 	{
 		/// <summary>Call it once, before the first pattern.</summary>
 		public static void Use() { RegExpProgram.Properties = new UnicodeProperties(); }

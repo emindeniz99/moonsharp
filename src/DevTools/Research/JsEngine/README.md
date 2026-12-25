@@ -12,6 +12,9 @@ dotnet publish Host -c Release -r linux-x64 -p:NativeAot=true                # N
 Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # the best of 30 short processes, in a new order each round
 ```
 
+**For a game: [API.md](API.md)**, the public types with samples. They are a thin layer in `Engine/Api`; everything else is internal. `cd Tests/Api && dotnet run -c Release` tests them, runs the samples and
+compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.sh` stages it and checks it without Unity.
+
 ## What is there
 
 - **Errors.** An error is a state and a jump: a method that finds one puts it in `Runtime.Error` and returns false, and the loop looks for the innermost `try` in a table of ranges.
@@ -20,10 +23,17 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   the functions that were running, at most `Error.stackTraceLimit` (10, up to 100) and 32 bytes each, and the text is made when somebody reads it. C# gets a `JsError` with `Text`, `Name`, `File`, `Line`,
   `Column` and `ScriptStack`; `Evaluate` takes the name of the file. The places of the instructions are packed: 1.3 to 1.4 bytes for an instruction, where an `int` for each was 4. A function that
   C# code calls from the loop has no frame, so its name comes from the instruction that called it; one that another library function calls is not in the stack.
+  After an `await` the functions that wait follow, `at async f (file.js:4:9)`, through `Promise.all` and its like too (`async-stack.js`). They are found when the error is made, since they wait no
+  longer when somebody reads it: up to ten steps from promise to promise. A program without errors pays 16 instructions of 3,051 for each `await`.
 - **Messages** are those of V8: `o.nested.b is not a function`, `Cannot destructure property 'a' of 'u' as it is undefined.` The names are read from the source when the error happens. `mistakes.js` has 151
   mistakes: 126 give the same message, line and column as Node, and `mistakes.txt` shows both sides of the other 25, 21 of which differ only in the column.
 - **console.** `Runtime.Console` is one delegate, `(level, text)`; without it nothing is formatted. `log`, `info`, `warn`, `error`, `debug`, `trace`, `assert`, `count`, `time`, `group`, `dir` and `table` print objects as Node
-  does (`console.js`, 314 lines the same) and call no getter. `ConsoleDepth` is 2, `ConsoleLength` cuts a call at 100,000 characters.
+  does (`console.js`, 345 lines the same) and call no getter. `ConsoleDepth` is 2; `ConsoleLength` cuts a call at 100,000 characters and `ConsoleObjectLength` an object at about 10,000. `app log Tests/big.js`
+  prints a million numbers, a circle of objects, 100,000 names and such: 0.001 to 0.5 ms on NativeAOT, up to 0.9 on Mono, and the first call up to 2 (7 to 12 for a text of 5 MB that is not joined yet).
+  With `Console` null 12,000 calls make no garbage.
+- **In Unity** `Debug.LogException(e)` shows the text of a `JsError` and its `StackTrace`, which begins with lines such as `Enemy.aim () (at Assets/enemy.ts:8)`. The Console makes links of them that open the
+  file at the line, if `Evaluate` and `ModuleSource.Name` get the path in the project. The link has no column. In a message of its own nothing is a link, so give the texts of `console.error` through
+  `JsError.WithLinks(text)`, in the editor only. This follows Unity's published source (2021.3 and 6000.0); nobody has clicked it in an editor yet.
 - **Library functions** are `bool Native(Runtime, int at, int count, int to)`: `this` and the arguments are registers from `at` on, the result goes to `Stack[to]`, false is an error, and
   `NewTarget` is the function after `new`.
 - **Limits.** `TimeLimitMs` and `MemoryLimit`. Each jump back, each call, each loop of the library and each step of a regular expression counts down to one check. Each allocation is
@@ -52,6 +62,14 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   (`Library/Buffers.cs`, `buffers.js`). [Below](#typed-arrays) is what they cost.
 
   time: a host that does not want that deletes `Function` and its `constructor`. A bound function takes one of the 200 levels of C# calls.
+- **`arguments`** is an object with its elements in an array. In code that is not strict it is tied to the parameters, as `arguments[0] = 1` and `a = 1` can show it: only a function that assigns to a parameter or
+  hands `arguments` out, other than with `apply`, `call` or `...`, pays for it with parameters in cells. `arguments.js` has 20 lines.
+- **Private methods** stay in the prototype; an object gets one hidden property, the brand, whose value is that prototype. A class with private names that is made a second time gets a copy of its code with new
+  names, so the first one, which is all that most programs have, pays nothing (`private.js`).
+- **Old code** (`old.js`): a function declared in a block is a `var` outside it too, `this` is an object, `delete x`, `with` is not there.
+- **Big integers**, if the host calls `Library.BigInts.Install(runtime)`: literals in all bases, all operators, comparisons with numbers and texts, `BigInt()`, `asIntN`, `asUintN`, `toString` in every base
+  (`Library/BigInt.cs`, `Library/BigIntMath.cs`, `bigint.js`). [Below](#big-integers) is what they cost. Without the call `BigInt` is not defined and a literal is a syntax error.
+
 - **Attributes of elements.** `Object.freeze([1, 2])` or a getter at `a[0]` gives the array an `OddItems` (`Descriptors.cs`). The values stay in `Items`, so reading is as fast as before; the loop leaves
   writing to an array that has one to `SetElement`.
 
@@ -63,46 +81,77 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 - **TypeScript.** Types are dropped; `enum`, `namespace`, `import a = N.b` and parameter fields have code (`Compiler.TypeScript.cs`), with the output of `tsc` for ES2022 as the judge
   (`typescript.sh`). Types are read by the grammar of TypeScript 5.9's parser, so a wrong one is refused with its line and column; what only its checker finds is not looked for. In 64,000 random texts
   no valid one was refused; of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
-  no code uses is not loaded. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
+  no code uses is not loaded. Decorators are refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
 
 - **A debugger** for editors, over a socket, which costs the loop nothing: [Debugger/README.md](Debugger/README.md). Code that looks at an instruction of a function can meet `Op.Trap` there, but not at
   the one that runs now or that called something.
 
-- **Modules.** The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
+- **`using` and `await using`**, with `DisposableStack`, `AsyncDisposableStack` and `SuppressedError` (`Library/Disposable.cs`). A block with one is a `try` with a `finally` whose end is an instruction. Node 22
+  does not have them, so `using.txt` was checked by hand, and test262 has 700 runs.
+
+- **Modules.** `import x from "./x.json" with { type: "json" }` reads JSON. The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
   that the importing functions hold like a captured variable, so an import costs what a closure costs. `import()`, `import.meta.url`, cycles and `await` at the top work (`Tests/modules/`).
 
 - **Numbers and dates.** No runtime reads or writes a number for the engine: Mono misreads some and throws for `1e999`. `Numerals.cs`, beside the parser, finds the shortest digits, exact ones for
   `toFixed` and its like, and the nearest number of a text. Local time is one fixed zone that the host sets, `TimeZoneMinutes` and `TimeZoneName`, UTC if it does not; `RandomSeed` makes
   `Math.random` repeat itself. `toLocaleString` of numbers and dates writes American English whatever is asked for, and knows `minimumFractionDigits` and `maximumFractionDigits` only.
+- **Long literals** (`Data.cs`). A list or an object of 32 and more numbers, texts and other such literals is one constant that one instruction copies: 100,000 items are no problem, and mixed lists are cut
+  into pieces. Everything else in a function is limited to 32,767 instructions, constants and registers, since a field of an instruction has 16 bits; beyond that is a SyntaxError.
 - **JSON** reads and writes without calling itself, so a text of 100,000 levels works. The language says that a setter of `Date` reads the time before it asks for its arguments; V8 does it after.
 
-Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, big integers, `with` and direct `eval`, `using`, `Iterator` with its helpers. `NotSupportedException` says so while it compiles where it is syntax.
+Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, `with` and direct `eval`, `Array.fromAsync`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
 
-test262, with the runner of `research/javascript-conformance`: 64,304 of 82,908 runs pass (77%), under `language` 40,103 of 43,780 (91%), and none ends in an exception of C#; 13,339 need something of the list above. Different from the standard on purpose so far: private methods are found through the prototype, not added to each object; a class that is evaluated twice has the same private names; `arguments` has the values of the call, also after an assignment to a parameter; a `var` of the body with the name of a parameter is that parameter, also for functions in defaults.
+test262, with the runner of `research/javascript-conformance`: 73,321 of 82,908 runs pass (88%), under `language` 40,347 of 43,780 (92%), and none ends in an exception of C#; 5,076 need something of the list above.
 
-Known gaps: `push`, `pop` and the other methods of arrays do not ask yet whether an element or the length is fixed, except where they add; a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
-cycle is there only when that module starts; generators inside generators go 200 deep; a function declared in a block is not
-visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
+Known gaps: a boxed value or a `Map` cannot have elements (`Object(1)[0] = 1` is an error); a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+cycle is there only when that module starts; generators inside generators go 200 deep; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 
-- **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2020, and `at`, `findLast`, `toSorted`, `toReversed`, `toSpliced`, `with`. The methods with a function read `this` item by item; the others work
-  on an array, and what is only like one is copied and written back. The sort merges places in a list, so it is stable and loses nothing when the function lies. The entry of a weak collection is a private
-  property of its key: the values of a `WeakMap` that is gone stay as long as their keys. `array.js`, `array-iterate.js` and `collections.js` have 214 lines, `arrays-fuzz.py` makes random calls.
-  Not as in Node: `Array.prototype` is no array itself, an array of more than 67 million items is refused, `next` of one kind of library iterator works on another, and what a method calls
-  with an object that is only like an array can come in another order.
+- **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the
+  items of a plain array (`IsPlainArray`); an array with fixed elements or getters, one whose prototype has elements and what is only like an array go step by step as the standard says
+  (`ArrayLike.cs`). The sort merges places in a list, so it is stable and loses nothing when the function lies. The entry of a weak collection is a private property of its key, an object or a symbol:
+  the values of a `WeakMap` that is gone stay as long as their keys. `arrays-fuzz.py` makes random calls.
+  Not as in Node: `Array.prototype` is no array itself, an array of more than 67 million items is refused, `next` of one kind of library iterator works on another, and what `join`, `flat` and the
+  methods that copy ask of an object that is only like an array can come in another order.
+- **`Iterator`** with `map`, `filter`, `take`, `drop`, `flatMap`, `reduce`, `toArray`, `forEach`, `some`, `every`, `find` and `Iterator.from`. An argument that is wrong closes the iterator, as the standard
+  says since 2025 and Node 22 does not. Helpers of helpers go 200 deep.
+- **`WeakRef` and `FinalizationRegistry`** see what the collector of .NET does. An object that a job has seen stays until the next job or the next call from C#. A cleanup function runs in `RunJobs()`, when
+  the collector has run since the last look, so a host that never calls it never hears of anything. Unity's collector looks at the stack without knowing what is a pointer there and may keep an
+  object for any time: nothing in a game should need the call.
+- **`encodeURI`, `decodeURI`**, both with `Component`, `escape`, `unescape`, without `System.Uri`.
+- **Hostile calls.** `Tests/hostile.py` calls every function a script can reach with frozen arrays, iterators that lie, getters that throw and the like, 20,000 calls for each seed. Only an exception of .NET
+  or a hang is a failure; 60 seeds have none.
 
 ## Size
 
-ARM64 code of IL2CPP, `-Os`, stripping level High, compressed, what it adds to an empty program (`UnityLocal/size.sh` with `LIBRARY`, 2026-12-25), without the rest of the library:
+ARM64 code of IL2CPP, `-Os`, stripping level High, compressed, what it adds to an empty program (`UnityLocal/size.sh` with `LIBRARY`, 2026-12-25). A group is what goes when its `Setup` method is empty; what
+two groups share is in neither.
 
 | | download | machine code |
 |---|---:|---:|
-| the engine with its parser | 391,941 | 714,420 |
-| of it the methods of arrays | 20,274 | 33,692 |
-| of it `Map`, `Set` and the weak ones | 11,474 | 17,620 |
+| the engine with its parser and all groups | 647,009 | 973,868 |
+| `String` | 50,469 | 43,712 |
+| of it `normalize`, with the tables of .NET | 29,827 | 9,996 |
+| `RegExp` | 39,062 | 30,128 |
+| `Array` | 25,059 | 46,756 |
+| `Object` and `Reflect` | 19,650 | 40,456 |
+| `Map`, `Set` and the weak ones | 11,644 | 24,124 |
+| of it the methods of `Set` from 2025 and `groupBy` | 3,839 | 7,216 |
+| `Promise` | 9,613 | 18,696 |
+| `JSON` | 8,175 | 18,360 |
+| `Math` | 7,963 | 17,088 |
+| `Number` | 7,131 | 15,768 |
+| `Iterator` with its helpers | 6,522 | 12,892 |
+| `WeakRef`, `FinalizationRegistry` | 5,023 | 9,136 |
+| `Function` | 4,112 | 7,080 |
+| `encodeURI` and the like | 2,699 | 5,324 |
 
-One call of `Uri.IsHexDigit` for `0x` numbers had brought 90 KB of `System.Uri` with it. A `List`, `Queue` or `Dictionary` of a struct costs 13 to 21 KB of machine code
-for each struct, since all its methods are compiled again for it. `Rows<T>` is the list and the queue here and has three methods: with it in place of nine lists, two queues and a dictionary the engine
-with the whole library is 66,152 bytes smaller to download and 209,940 in machine code.
+What cost much and gave nothing: `Uri.IsHexDigit` for `0x` numbers brought 90 KB of `System.Uri`. A `List`, `Queue` or `Dictionary` of a struct is compiled again for each struct, 13 to 21 KB of machine code
+each: `Rows<T>` is the list and the queue here and has three methods, and in place of nine lists, two queues and a dictionary it made the engine 66,152 bytes smaller to download and 209,940 in machine code.
+One array of pairs in `Math` was 14 KB of machine code.
+
+TypeScript, its types and what has code, is 56,848 bytes of the machine code and 28,738 of the download, 5% and 4% of the engine with the whole library, in the same measure: against a copy whose parser has
+`const bool m_TS = false`, without the cases of the compiler for it. The grammar of the types costs plain JavaScript nothing: 1,574,697 instructions to parse `games.js` instead of 1,629,151, and 53.23 million instead of 53.20
+for 222 KB of the tests as one file (5.3 ms and 4.6 MB of garbage, before 5.2 and the same; NativeAOT, x64). 204 KB of TypeScript take 4.8 ms and 3.0 MB, 5% and 1% more than when brackets in types were skipped.
 
 ## Writing a library function
 
@@ -134,6 +183,10 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 
 ## Measured
 
+The fixes for test262 (`research/javascript-fixes` at 31c8485c against the core at 12c6e681, with what other branches brought in between), NativeAOT, x64, the best of 10 short processes: games 1.005, `more.js` 1.008; the
+old program twice 1.011 and 1.002. `missing_name` takes 1.16. In loops of a million, three processes: a function that adds up its `arguments` takes about 0.05 µs more for a call, `new` of a class with a private method
+0.03 µs more, and calls of the method no more.
+
 `Object`, `Function`, `Reflect` and `Boolean` against f86a4d2f, NativeAOT, x64, the best of 12 short processes, three times: the nine games take 1.04 to 1.07, `more.js` 1.04 (the same program twice: 1.00). It is not
 work: by callgrind over `games.js` the loop runs 5,789,064 instructions instead of 5,784,589 and `Enter` as many as before, and the old engine with nothing new but the test for `Odd` takes 1.00 to 1.01. What
 is left is where the code lies. Not measured as IL2CPP code. The program grows from 4.96 to 5.10 MB.
@@ -155,6 +208,22 @@ time has to be looked up in the table of names first.
 
 With the own parser in place of Acornima (both at the commit that brought it in) the NativeAOT program has 4.9 MB instead of 9.7, `games.js` is parsed and compiled in 0.29 ms instead of 0.46, and the
 nine games take 1.04 (the program before, twice: 0.993) and `more.js` 0.98 (0.976). By instruction counts `game_events` and `game_vectors` need 2% more, in calls: `arguments` and `new.target`.
+
+**What an error costs.** `Tests/throw.js` and the same loops in Lua, `throw.lua`: ns for one error that is thrown and caught, or one `try` or `pcall` without. IL2CPP code (Unity 6000.0, x64, incremental
+collector, stripping level Minimal), the best of two rounds of four link orders; the engine twice gave the same to 6%. C Lua is 5.5.1 with clang `-O2`. Garbage in bytes, from .NET 10.
+
+| | this engine | garbage | our Lua engine | garbage | C Lua |
+|---|---|---|---|---|---|
+| `no_error`: a `try` around a call | 26 | 0 | 152 | 0 | 45 |
+| `value`: `throw a` | 37 | 0 | 2,970 | 1,378 | 168 |
+| `error`: `throw new Error("x")`; `error("x")` in Lua | 438 | 224 | 5,834 | 2,664 | 419 |
+| `mistake`: a field of undefined | 735 | 440 | 4,774 | 1,880 | 578 |
+| `error_deep`: 20 calls down | 1,326 | 416 | 13,594 | 6,888 | 979 |
+| `value_deep`: 20 calls down | 566 | 0 | 7,816 | 3,280 | 693 |
+| `no_error_deep`: 20 calls | 696 | 0 | 1,501 | 0 | 558 |
+| `stack`: the error and its stack as a text; `xpcall` with `debug.traceback` | 6,213 | 1,104 | 12,813 | 5,712 | 9,216 |
+
+QuickJS-ng is not in the table: its source could not be fetched where this was measured. An error here is a value and a jump, while the Lua engine throws a .NET exception.
 
 As IL2CPP code (Unity 6000.0, x64, six rounds of four link orders), times our Lua engine over the nine games:
 
@@ -208,5 +277,49 @@ test in the loop as for arrays, writing took 23 instead of 27 and reading no les
 `ArrayBuffer` and `DataView` pass. 1,909 of the others need big integers, 176 `SharedArrayBuffer`, 44 the proposal for buffers that cannot change, 24 a second realm, 6 `Proxy`. 13 are left: `ArrayBuffer`
 and `DataView` ask for the prototype of `new.target` after their arguments and not before the memory (8 runs), and the rest needs `with`, `new Number` or a global `this` in strict code.
 
-**Not there:** `BigInt64Array` and `BigUint64Array`, because the engine has no big integers. `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
+**Not there:** `BigInt64Array`, `BigUint64Array` and the four methods of `DataView` for them: `ElementView` gives a `double`. `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
 An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is an error that says "not there yet".
+
+## Big integers
+
+**A value** is the tag `BigInt` and an object with its digits, a `uint[]` that never changes, and the sign. The arithmetic is our own, because `System.Numerics.BigInteger` costs about 60 KB of machine code in
+a Unity game. The core knows the class and `BigIntRules`, five abstract methods; the loop has no case for big integers. Its slow paths ask when an operand is no number, and `-x`, `x++` and the counter of a
+loop went from the loop into two methods, so it has fewer instructions than before.
+
+**Plain numbers pay nothing.** By callgrind over the nine games (a third of their steps) the program runs 106,613,594 instructions instead of 106,717,696, the loop 62,993,958 instead of 63,071,943, and `Enter` as many as
+before. In time (NativeAOT, x64, the best of 40 short processes) the games take 1.02 and `more.js` 0.99, the program before, twice, 1.00: with the old loop in the new program it is 1.01, so that is where the code lies.
+
+**Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
+time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
+`limits.sh` has 45 cases.
+
+**Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:
+
+| digits | 48 | 64 | 128 | 512 | 4,096 | 16,384 |
+|---|---:|---:|---:|---:|---:|---:|
+| rows alone | 2,589 | 4,561 | 18,092 | 302,632 | 19,000,000 | 305,000,000 |
+| with Karatsuba | 2,707 | 4,147 | 12,336 | 118,421 | 3,000,000 | 29,000,000 |
+
+**In a script**, ns with a round of the loop, of which the empty loop is 4 (NativeAOT, x64, 2026-12-25):
+
+| | |
+|---|---:|
+| `a + 1` with numbers | 7 |
+| `a + b`, `a & b`, `a % b` of up to 64 bits | 43 to 47 |
+| `a * b` of 64 bits, `a++` | 65 to 75 |
+| `a / b` of 128 by 64 bits, `BigInt.asIntN(64, a)` | 108 to 143 |
+| `a === b`, `a < b`, `a < 5` | 11, 30, 56 |
+| `String(a)` and `BigInt("..")` with 19 digits | 210, 133 |
+| 10,000 decimal digits: `*` by as many, `/` by 5,000, to a text, from a text | 385,000, 525,000, 2,500,000, 480,000 |
+
+**Size.** ARM64 code of IL2CPP, `-Os`, stripping High (`UnityLocal/size.sh`): a program that calls `Install` has 20,340 bytes of machine code more, 15,625 to download, and without the call 3,088 and 2,327
+stay in the core. NativeAOT, x64: 25 KB and 3.7 KB. JsEngine.dll has 600 KB instead of 586.
+
+**As IL2CPP code** `bigint.js` and 32,000 random expressions gave the same as Node, under qemu for ARM64 with Unity 6000.0.85f1, once a fault that neither .NET nor NativeAOT shows was found: il2cpp cuts the quotient
+of two `ulong` to 32 bits when it is one side of a `?:`. So write such a division as a statement of its own.
+
+**Judged** by Node: `bigint.js` has 664 lines, among them all pairs of 22 lengths up to 1,601 digits, and `fuzz.py bigints` makes random expressions with sizes around the borders of a digit, in all bases, beside
+numbers and texts: 900,000 agree. Of 24 faults planted in the arithmetic the two find 23, and the last one changes no result. test262 (`own.sh` of `research/javascript-conformance`): 152 of the 154 runs under
+`built-ins/BigInt` pass, the other two want a second realm; in all 70,805 instead of 70,187, and none got worse. 1,944 more need `BigInt64Array` or `DataView` with it.
+
+**Different from Node:** `toLocaleString` is `toString`, without the commas of a language, and `2n ** -1n` says "Exponent must be non-negative".

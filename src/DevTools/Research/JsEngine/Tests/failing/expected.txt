@@ -8,24 +8,56 @@ TypeError: Cannot read properties of undefined (reading 'at')
     at enemy.ts:16:28
     at Array.forEach (<anonymous>)
     at enemy.ts:16:5
+--- Unity
+  at Enemy.aim () (at enemy.ts:8)
+  at update () (at enemy.ts:12)
+  at step () (at enemy.ts:15)
+  at script () (at enemy.ts:16)
+  at Array.forEach (<anonymous>)
+  at script () (at enemy.ts:16)
+TypeError: Cannot read properties of undefined (reading 'at')
+    at Enemy.aim (<a href="enemy.ts" line="8">enemy.ts:8</a>:57)
+    at update (<a href="enemy.ts" line="12">enemy.ts:12</a>:26)
+    at step (<a href="enemy.ts" line="15">enemy.ts:15</a>:36)
+    at <a href="enemy.ts" line="16">enemy.ts:16</a>:28
+    at Array.forEach (<anonymous>)
+    at <a href="enemy.ts" line="16">enemy.ts:16</a>:5
 == object.js
 my own (object.js:1:16)
 |my own|object.js|1|16
 my own
     at object.js:1:16
+--- Unity
+  at script () (at object.js:1)
+my own
+    at <a href="object.js" line="1">object.js:1</a>:16
 == own.js
 Lost: no level (own.js:2:57)
 Lost|Lost: no level|own.js|2|57
 Lost: no level
     at load (own.js:2:57)
     at own.js:3:1
+--- Unity
+  at load () (at own.js:2)
+  at script () (at own.js:3)
+Lost: no level
+    at load (<a href="own.js" line="2">own.js:2</a>:57)
+    at <a href="own.js" line="3">own.js:3</a>:1
 == pattern.js
 SyntaxError: Invalid regular expression: /(a/g: Unterminated group (pattern.js:2:13)
 SyntaxError|SyntaxError: Invalid regular expression: /(a/g: Unterminated group|pattern.js|2|13
 SyntaxError: Invalid regular expression: /(a/g: Unterminated group
     at pattern.js:2:13
+--- Unity
+  at script () (at pattern.js:2)
+SyntaxError: Invalid regular expression: /(a/g: Unterminated group
+    at <a href="pattern.js" line="2">pattern.js:2</a>:13
 == syntax.js
 SyntaxError: Unexpected token '*' (syntax.js:2:12)
 SyntaxError|SyntaxError: Unexpected token '*'|syntax.js|2|12
 SyntaxError: Unexpected token '*'
     at syntax.js:2:12
+--- Unity
+  at script () (at syntax.js:2)
+SyntaxError: Unexpected token '*'
+    at <a href="syntax.js" line="2">syntax.js:2</a>:12

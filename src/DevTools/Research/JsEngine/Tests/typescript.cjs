@@ -13,12 +13,34 @@ const say = (file, text) => { if (++bad <= (process.env.SHOW || 20)) console.log
 if (mode === 'errors') { // texts after the message that they must give, with the line and column of the text as written
   let right = 0;
   fs.readFileSync(files[0], 'utf8').split(/^=== /m).slice(1).forEach((x, k) => {
-    const at = x.indexOf('\n'), expected = x.slice(0, at), file = path.join(tmp, k + '.ts');
+    const at = x.indexOf('\n'), expected = x.slice(0, at), file = path.join(tmp, 'a.ts');
     fs.writeFileSync(file, x.slice(at + 1));
     const got = ours(['run', file]).trimEnd();
     if (got === expected) right++; else say(files[0] + ' ' + (k + 1), '\n  expected ' + expected + '\n  got      ' + got);
   });
   console.log('typescript errors: ' + right + ' as expected, ' + bad + ' differ');
+} else if (mode === 'game') { // FOLDER ERRORS: a game of several modules against Node, tsc's checker on it with types/, and small ones that are wrong after the text that they must print
+  const folder = path.resolve(files[0]), types = path.join(__dirname, '../types'), read = f => fs.readFileSync(f, 'utf8');
+  const hooks = `const m = require('module'), fs = require('fs'), ts = require(${JSON.stringify(path.resolve(dir))}), { fileURLToPath: at, pathToFileURL: url } = require('url'), path = require('path');
+    m.registerHooks({ resolve(s, c, next) {
+        const base = s.startsWith('.') ? path.resolve(path.dirname(at(c.parentURL)), s) : s;
+        const file = [base, base + '.ts', base + '.js', base + '/index.ts', base.replace(/\\.js$/, '.ts')].find(f => path.isAbsolute(f) && fs.statSync(f, { throwIfNoEntry: false })?.isFile());
+        return file ? { url: url(file).href, format: 'module', shortCircuit: true } : next(s, c); },
+      load(u, c, next) { return u.endsWith('.ts') ? { format: 'module', shortCircuit: true, source: ts.transpileModule(fs.readFileSync(at(u), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText } : next(u, c); } });
+    import(${JSON.stringify(path.join(folder, 'main.ts'))});`;
+  const expected = spawnSync('node', ['--no-warnings', '-e', hooks], { encoding: 'utf8' }), got = ours(['game', folder, './main']);
+  if (expected.stderr || got !== expected.stdout) say(folder, '\n  theirs ' + expected.stdout + expected.stderr + '\n  ours   ' + got);
+  const options = ts.convertCompilerOptionsFromJson(ts.readConfigFile(path.join(types, 'tsconfig.json'), ts.sys.readFile).config.compilerOptions, folder).options;
+  const found = ts.getPreEmitDiagnostics(ts.createProgram([path.join(types, 'engine.d.ts'), path.join(types, 'timers.d.ts'), ...walk(folder)], options));
+  if (found.length) say(folder, 'the checker of TypeScript: ' + ts.formatDiagnostics(found, { getCurrentDirectory: () => folder, getCanonicalFileName: f => f, getNewLine: () => '\n' }));
+  let right = 0;
+  read(files[1]).split(/^=== /m).slice(1).forEach((x, k) => {
+    const [answer, ...parts] = x.split(/^--- /m), at = path.join(tmp, String(k));
+    for (const p of parts) { const n = p.indexOf('\n'), f = path.join(at, p.slice(0, n)); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, p.slice(n + 1)); }
+    const got = ours(['game', at, './main']);
+    if (got === answer) right++; else say(files[1] + ' ' + (k + 1), '\n  expected ' + answer + '  got      ' + got);
+  });
+  console.log('typescript game: ' + got.split('\n').length + ' lines, ' + right + ' errors in files as expected, ' + bad + ' differ');
 } else if (mode !== 'run') {
   let all;
   if (mode === 'random') { // texts that are right, and the same with one token changed
@@ -44,7 +66,7 @@ if (mode === 'errors') { // texts after the message that they must give, with th
   console.log('typescript ' + mode + ': ' + taken + ' taken by both, ' + refused + ' refused by both, ' + (early ? early + ' refused by ours for a reason that TypeScript names later, ' : '') + bad + ' differ');
 } else {
   let lines = 0;
-  for (const file of files.flatMap(walk).filter(f => /\.ts$|main\.mts$/.test(f))) {
+  for (const file of files.flatMap(walk).filter(f => !/[\\/]game[\\/]/.test(f) && /\.ts$|main\.mts$/.test(f))) {
     const text = fs.readFileSync(file, 'utf8'), options = /^\/\/ options (\{.*\})/.exec(text); // the first line can change the options, as {"target": 8} for ES2021
     const js = ts.transpileModule(text, { fileName: file, reportDiagnostics: true, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None, ...(options && JSON.parse(options[1])) } });
     const out = path.join(tmp, path.basename(file) + '.js'), isModule = file.endsWith('.mts');

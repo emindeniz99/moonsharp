@@ -5,7 +5,7 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		public readonly Name SymbolIterator, SymbolAsyncIterator, SymbolHasInstance, SymbolToPrimitive, SymbolToStringTag, SymbolSpecies, SymbolIsConcatSpreadable, SymbolUnscopables,
-			SymbolMatch, SymbolMatchAll, SymbolReplace, SymbolSearch, SymbolSplit;
+			SymbolMatch, SymbolMatchAll, SymbolReplace, SymbolSearch, SymbolSplit, SymbolDispose, SymbolAsyncDispose;
 		readonly Dictionary<string, Name> m_SymbolsByKey = new Dictionary<string, Name>(); // Symbol.for
 		int m_SymbolCount;
 
@@ -29,7 +29,7 @@ namespace JsEngine
 			});
 
 			foreach (Name known in new[] { SymbolIterator, SymbolAsyncIterator, SymbolHasInstance, SymbolToPrimitive, SymbolToStringTag, SymbolSpecies, SymbolIsConcatSpreadable, SymbolUnscopables,
-				SymbolMatch, SymbolMatchAll, SymbolReplace, SymbolSearch, SymbolSplit })
+				SymbolMatch, SymbolMatchAll, SymbolReplace, SymbolSearch, SymbolSplit, SymbolDispose, SymbolAsyncDispose })
 				Define(symbol, NameOf(known.Description.Substring("Symbol.".Length), true), Flags.None, Value.Of(Tag.Symbol, known));
 
 			Method(symbol, "for", 1, (r, at, n, to) =>
@@ -37,7 +37,7 @@ namespace JsEngine
 				string key = "undefined";
 				Name found;
 
-				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out key))
+				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out key) || !r.Work(key.Length >> 3))
 					return false;
 
 				if (!r.m_SymbolsByKey.TryGetValue(key, out found))
@@ -56,18 +56,18 @@ namespace JsEngine
 				Name found;
 				return r.Return(to, name.Description != null && r.m_SymbolsByKey.TryGetValue(name.Description, out found) && found == name ? Value.Of(name.Description) : Value.Undefined);
 			});
-			Method(SymbolProto, "toString", 0, (r, at, n, to) => r.Stack[at].Is(Tag.Symbol) ? r.Return(to, Value.Of(r.Stack[at].Object.ToString())) : r.FailType("Symbol.prototype.toString was called on something else"));
-			Method(SymbolProto, "valueOf", 0, (r, at, n, to) => r.Stack[at].Is(Tag.Symbol) ? r.Return(to, r.Stack[at]) : r.FailType("Symbol.prototype.valueOf was called on something else"));
+			Method(SymbolProto, "toString", 0, (r, at, n, to) => Unbox(r.Stack[at]).Is(Tag.Symbol) ? r.Return(to, Value.Of(Unbox(r.Stack[at]).Object.ToString())) : r.FailType("Symbol.prototype.toString was called on something else"));
+			Method(SymbolProto, "valueOf", 0, (r, at, n, to) => Unbox(r.Stack[at]).Is(Tag.Symbol) ? r.Return(to, Unbox(r.Stack[at])) : r.FailType("Symbol.prototype.valueOf was called on something else"));
 			Getter(SymbolProto, "description", (r, at, n, to) =>
 			{
-				if (!r.Stack[at].Is(Tag.Symbol))
+				if (!Unbox(r.Stack[at]).Is(Tag.Symbol))
 					return r.FailType("Symbol.prototype.description was asked of something else");
 
-				string description = ((Name)r.Stack[at].Object).Description;
+				string description = ((Name)Unbox(r.Stack[at]).Object).Description;
 				return r.Return(to, description == null ? Value.Undefined : Value.Of(description));
 			});
 			Define(SymbolProto, SymbolToStringTag, Flags.Configurable, Value.Of("Symbol"));
-			Method(SymbolProto, SymbolToPrimitive, "[Symbol.toPrimitive]", 1, (r, at, n, to) => r.Stack[at].Is(Tag.Symbol) ? r.Return(to, r.Stack[at]) : r.FailType("Symbol.prototype[Symbol.toPrimitive] was called on something else"),
+			Method(SymbolProto, SymbolToPrimitive, "[Symbol.toPrimitive]", 1, (r, at, n, to) => Unbox(r.Stack[at]).Is(Tag.Symbol) ? r.Return(to, Unbox(r.Stack[at])) : r.FailType("Symbol.prototype[Symbol.toPrimitive] was called on something else"),
 				Flags.Configurable);
 		}
 	}

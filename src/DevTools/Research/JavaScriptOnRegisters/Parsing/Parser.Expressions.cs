@@ -415,6 +415,9 @@ namespace JsEngine.Parsing
 			var n = new CallExpression(NodeKind.NewExpression);
 			int at = L.Start;
 
+			if (!Enter())
+				return n;
+
 			if (L.Kind == T.Import && Peek() == T.LParen)
 				Fail("Cannot use new with import");
 
@@ -435,6 +438,7 @@ namespace JsEngine.Parsing
 				n.Arguments = Array.Empty<Expression>();
 			}
 
+			m_Depth--;
 			return Finish(n, start);
 		}
 
@@ -596,6 +600,12 @@ namespace JsEngine.Parsing
 
 							CheckCover(at);
 							var call = new CallExpression(NodeKind.CallExpression) { Callee = e, Arguments = arguments };
+							var callee = e as MemberExpression;
+
+							// f.apply(this, arguments), slice.call(arguments), f(...arguments): nobody writes to it.
+							foreach (Expression a in arguments)
+								if (a is SpreadElement s0 ? IsArguments(s0.Argument) : IsArguments(a) && callee != null && !callee.Computed && (callee.Name == "apply" || callee.Name == "call"))
+									ArgumentsGoOut(-1);
 
 							if (name != null && (object)name.Name == n_eval && !name.Parenthesized)
 							{
@@ -841,6 +851,9 @@ namespace JsEngine.Parsing
 							m_RefCount = refMark;
 							return ParseArrow(start, new Expression[] { id }, false, refMark, scopeMark);
 						}
+
+						if ((object)id.Name == n_arguments && L.Kind != T.Dot && L.Kind != T.LBracket)
+							ArgumentsGoOut(1);
 
 						return id;
 					}
@@ -1411,8 +1424,23 @@ namespace JsEngine.Parsing
 		// f() = 1 is an error when it runs, not when it is read, in code that is not strict: old pages rely on it
 		bool CallAsTarget(Expression e) { return !m_Strict && e.Kind == NodeKind.CallExpression; }
 
+		bool IsArguments(Node n) { return n is Identifier id && (object)id.Name == n_arguments && !id.Parenthesized; }
+
+		void ArgumentsGoOut(int times)
+		{
+			Scope f = m_Scope.Function;
+
+			while (f.Kind == ScopeKind.Arrow && f.Parent != null)
+				f = f.Parent.Function;
+
+			f.ArgumentsGoOut += times;
+		}
+
 		Expression CheckSimpleTarget(Expression e)
 		{
+			if (e is MemberExpression m && IsArguments(m.Object))
+				ArgumentsGoOut(1);
+
 			if (e.Kind == NodeKind.Identifier)
 			{
 				var id = (Identifier)e;
@@ -1453,6 +1481,9 @@ namespace JsEngine.Parsing
 				case NodeKind.MemberExpression:
 					if (binding)
 						FailAt("Invalid destructuring assignment target", n.Start);
+
+					if (IsArguments(((MemberExpression)n).Object))
+						ArgumentsGoOut(1);
 
 					return n;
 				case NodeKind.ObjectExpression:

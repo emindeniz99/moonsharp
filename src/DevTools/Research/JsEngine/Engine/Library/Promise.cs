@@ -51,15 +51,15 @@ namespace JsEngine
 			public JsFunction Function; // or: Function.call(This, Value), or with Promise: its then with the functions that resolve Promise
 			public JsObject Promise;
 			public Value This, Value;
-			public bool Ok;
+			public bool Ok, HasValue; // a Function without a Promise that gets Value
 		}
 
 		public JsObject PromiseProto;
 		JsFunction m_Promise, m_PromiseThen, m_RunJobs;
 		Shape PromiseShape;
 		Name NameThen;
-		Reaction m_Reaction; // that runs, only for a debugger
 		readonly Rows<Job> m_Jobs = new Rows<Job>();
+		Reaction m_Reaction; // whose job runs now, for the stack of an error and for a debugger
 		readonly List<JsObject> m_Unhandled = new List<JsObject>();
 
 		// ---- for C# outside ----
@@ -67,7 +67,7 @@ namespace JsEngine
 		public bool HasJobs { get { return m_Jobs.Count > 0; } }
 
 		// Gets the reason of each promise that was rejected and that nobody asks, when RunJobs has done everything.
-		public Action<Value> UnhandledRejection;
+		public Action<Value> UnhandledRejection = null;
 
 		// Runs what promises have waiting, until nothing is left. The host calls it, after a script and after it settled a promise.
 		public void RunJobs()
@@ -87,17 +87,21 @@ namespace JsEngine
 
 		bool RunAll()
 		{
-			while (m_Jobs.Count > 0)
+			while (m_Jobs.Count > 0 || AddCleanups())
 			{
 				Job job = m_Jobs.Take();
+				m_Kept.Clear();
 
-				if (m_Debugger != null)
-					m_Reaction = job.Reaction;
+				m_Reaction = job.Reaction;
 
 				if (!Work(16) || !RunJob(ref job))
+				{
+					m_Reaction = null;
 					return false;
+				}
 			}
 
+			m_Reaction = null;
 			return true;
 		}
 
@@ -162,7 +166,7 @@ namespace JsEngine
 
 			if (job.Reaction == null)
 			{
-				if (CallWith(job.Function, job.This, 0, default(Value), Top()) || m_Stopped)
+				if (CallWith(job.Function, job.This, job.HasValue ? 1 : 0, job.Value, Top()) || m_Stopped)
 					return !m_Stopped;
 
 				RejectPromise(NewPromise(), Error); // an error in queueMicrotask, which nobody can catch
@@ -500,6 +504,7 @@ namespace JsEngine
 		{
 			public JsArray Values;
 			public int Left = 1;
+			public Combination Kind;
 			public Capability Target;
 
 			public void Visit(MemoryMeter meter)
@@ -518,7 +523,7 @@ namespace JsEngine
 			if (!NewCapability(c, out target))
 				return false;
 
-			var state = new Combined { Target = target, Values = MakeArray(new Value[0], 0) };
+			var state = new Combined { Kind = kind, Target = target, Values = MakeArray(new Value[0], 0) };
 			bool ok = CombineAll(c, Argument(at, count, 0), state, kind);
 
 			if (!ok && (m_Stopped || !Settle(ref target, false, Error)))
@@ -587,7 +592,8 @@ namespace JsEngine
 				bool called = false;
 				Func<string, JsFunction> collect = status => new JsFunction
 				{
-					Name = "", Length = 1, Data = state, Native = (r, at, n, to) =>
+					// InstanceSlots is free here: new never calls it. The stack of an error says the place.
+					Name = "", Length = 1, Data = state, InstanceSlots = k, Native = (r, at, n, to) =>
 					{
 						if (called)
 							return r.Return(to, Value.Undefined);
@@ -695,6 +701,26 @@ namespace JsEngine
 			{
 				Capability made;
 				return r.NewCapability(r.Stack[at], out made) && r.Settle(ref made, false, r.Argument(at, n, 0)) && r.Return(to, ValueOf(made.Promise));
+			});
+			Method(m_Promise, "try", 1, (r, at, n, to) =>
+			{
+				Capability made;
+				int c;
+
+				if (!r.NewCapability(r.Stack[at], out made) || !r.Reserve(n + 1, out c))
+					return false;
+
+				for (int k = 1; k < n; k++)
+					r.Stack[c + k].Set(ref r.Stack[at + 1 + k]);
+
+				JsFunction f;
+				bool ok = r.FunctionArgument(at, n, 0, out f) && r.Call(f, c, n - 1, c);
+
+				if (!ok && r.m_Stopped)
+					return false;
+
+				Value result = ok ? r.Stack[c] : r.Error;
+				return r.Settle(ref made, ok, result) && r.Return(to, ValueOf(made.Promise));
 			});
 			Method(m_Promise, "withResolvers", 0, (r, at, n, to) =>
 			{

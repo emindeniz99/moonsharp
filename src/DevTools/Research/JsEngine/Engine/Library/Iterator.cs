@@ -99,6 +99,8 @@ namespace JsEngine
 			}
 		}
 
+		readonly JsFunction m_StepLibrary = new JsFunction { Name = "next", Native = s_LibraryNext };
+
 		static readonly Native s_LibraryNext = (r, at, n, to) =>
 		{
 			LibraryIterator i;
@@ -168,6 +170,7 @@ namespace JsEngine
 				return r.ThisText(at, out s) && r.Return(to, r.MakeIterator(r.TextIteratorProto, new TextIterator { Text = s }));
 			});
 
+			m_ArgumentsIterator = Value.Of(m_ArrayValues);
 			GeneratorProto = new PlainObject(NewRoot(IteratorProto)) { IsProto = true };
 			Method(GeneratorProto, "next", 1, s_GeneratorNext);
 			Method(GeneratorProto, "return", 1, (r, at, n, to) => r.GeneratorStep(at, n, to, ResumeMode.Return));
@@ -179,6 +182,9 @@ namespace JsEngine
 			Method(AsyncGeneratorProto, "return", 1, (r, at, n, to) => r.AsyncGeneratorStep(at, n, to, ResumeMode.Return));
 			Method(AsyncGeneratorProto, "throw", 1, (r, at, n, to) => r.AsyncGeneratorStep(at, n, to, ResumeMode.Throw));
 			Define(AsyncGeneratorProto, SymbolToStringTag, Flags.Configurable, Value.Of("AsyncGenerator"));
+			SetupSpecial(1, "GeneratorFunction", "function*", GeneratorProto);
+			SetupSpecial(2, "AsyncFunction", "async function", null);
+			SetupSpecial(3, "AsyncGeneratorFunction", "async function*", AsyncGeneratorProto);
 		}
 
 		bool IterateArray(int at, int to, IterationKind kind)
@@ -282,9 +288,9 @@ namespace JsEngine
 
 		// 1: the next value is in Stack[to], 0: there is none, -1: an error. After the last two nothing has to be closed. At the end Stack[to] is the value that a
 		// generator returned.
-		int StepIterator(int at, int to)
+		int StepIterator(int at, int to, bool ofEnd = false)
 		{
-			int step = StepOnce(at, to);
+			int step = StepOnce(at, to, ofEnd);
 
 			if (step <= 0)
 				ForgetIterator(at);
@@ -299,7 +305,7 @@ namespace JsEngine
 			return ReadElement(ref self, ref key, to);
 		}
 
-		int StepOnce(int at, int to)
+		int StepOnce(int at, int to, bool ofEnd)
 		{
 			if (Stack[at + 1].IsNumber)
 			{
@@ -351,11 +357,11 @@ namespace JsEngine
 			if (!CallWith(next, Stack[at], 0, default(Value), to))
 				return -1;
 
-			return ReadResult(to, out done) ? done ? 0 : 1 : -1;
+			return ReadResult(to, out done, ofEnd) ? done ? 0 : 1 : -1;
 		}
 
-		// Stack[to], the result object of a next, becomes its value.
-		bool ReadResult(int to, out bool done)
+		// Stack[to], the result object of a next, becomes its value. A loop does not ask for that of the end.
+		bool ReadResult(int to, out bool done, bool ofEnd = true)
 		{
 			done = false;
 
@@ -368,6 +374,10 @@ namespace JsEngine
 				return false;
 
 			done = Stack[to].Truthy;
+
+			if (done && !ofEnd)
+				return Return(to, Value.Undefined);
+
 			return Get(ref result, NameValue, to);
 		}
 

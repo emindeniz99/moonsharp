@@ -29,7 +29,10 @@ namespace JsEngine
 			Method(json, "stringify", 3, (r, at, n, to) =>
 			{
 				var writer = new JsonWriter(r);
-				return writer.Prepare(r.Argument(at, n, 1), r.Argument(at, n, 2)) && writer.Run(r.Argument(at, n, 0), to);
+				long held = r.m_HeldBytes;
+				bool ok = writer.Prepare(r.Argument(at, n, 1), r.Argument(at, n, 2));
+				r.m_HeldBytes = held; // the writer shows them to the meter itself now
+				return ok && writer.Run(r.Argument(at, n, 0), to);
 			});
 			Define(json, SymbolToStringTag, Flags.Configurable, Value.Of("JSON"));
 			Define(Global, NameOf("JSON", true), Flags.Writable | Flags.Configurable, Value.Of(json));
@@ -606,7 +609,12 @@ namespace JsEngine
 							return false;
 
 						if (text != null && seen.Add(text))
+						{
 							names.Add(Value.Of(text));
+
+							if (!R.HoldText(text))
+								return false;
+						}
 					}
 
 					m_Names = names.ToArray();
@@ -730,7 +738,7 @@ namespace JsEngine
 			// What toJSON and the replacer make of the value.
 			bool Resolve(Value holder, Value key)
 			{
-				if (R.Stack[m_Value].HasProperties)
+				if (R.Stack[m_Value].HasProperties || R.Stack[m_Value].Is(Tag.BigInt))
 				{
 					if (!R.Get(ref R.Stack[m_Value], R.m_NameToJson, m_Call))
 						return false;
@@ -749,7 +757,7 @@ namespace JsEngine
 				double d = 0;
 				string s = null;
 
-				if (!v.IsObject || !inside.IsNumber && !inside.IsText && !inside.IsBoolean)
+				if (!v.IsObject || !inside.IsNumber && !inside.IsText && !inside.IsBoolean && !inside.Is(Tag.BigInt))
 					return true;
 
 				if (inside.IsNumber ? !R.ToNumber(ref self, out d) : inside.IsText && !R.ToText(ref self, out s))
@@ -787,6 +795,9 @@ namespace JsEngine
 
 				if (v.IsText)
 					return Quote(Rope.TextOf(v.Object));
+
+				if (v.Is(Tag.BigInt))
+					return R.FailType("Do not know how to serialize a BigInt");
 
 				if (!v.HasItems)
 					return Write(v.IsBoolean ? v.IsTrue ? "true" : "false" : "null");

@@ -60,6 +60,7 @@ A step into or a pause puts a trap on every statement of all files until the nex
 ## Known gaps
 
 - Tested with a client of its own, not with VS Code itself. An editor needs an extension that names a debugger of the type and connects it to the port.
+- Not in the public face yet: `DebugServer` is internal and takes a `Runtime`, not an `Engine` of `API.md`.
 - One runtime for a server. No code from `new Function` or `eval`: it runs without stops.
 - A frame shows only those variables of the functions around it that its function uses, and one that a closure holds as a value has a copy in each closure.
 - A step out of an async function that has waited goes to the function that awaits it, if that one waits already; else the script runs on.

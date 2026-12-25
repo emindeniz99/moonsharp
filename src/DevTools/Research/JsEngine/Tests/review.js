@@ -1,0 +1,44 @@
+// What an independent reading found, each once: where the work of two parts of the engine meets.
+(function () {
+	const out = [];
+	const t = (name, f) => { let v; try { v = f(); } catch (e) { v = "throws " + (e && e.name) + " " + (e && e.message); } out.push(name + ": " + (typeof v === "object" ? JSON.stringify(v) : String(v))); };
+	const names = n => Array.from({ length: n }, (_, k) => "k" + k);
+
+	// A literal with more than 64 names: each object is one of its own.
+	const large = new Function("return {" + names(70).map((k, n) => k + ":" + n).join() + "};");
+	t("large literal", () => { const x = large(), y = large(); x.z = 1; x.w = 2; delete x.k3; return ["z" in y, y.k3, y.z, Object.keys(x).length, Object.keys(y).length, JSON.stringify(y).length]; });
+	t("large literal frozen", () => { const x = Object.freeze(large()), y = large(); y.k0 = 5; return [Object.isFrozen(x), Object.isFrozen(y), x.k0, y.k0]; });
+
+	// The first name of a pattern is the variable that holds the object.
+	t("var from itself", () => { function f(o) { var { o, p } = o; return [o, p]; } return f({ o: 1, p: 2 }); });
+	t("var from itself, assigned", () => { var a, { a, b } = (a = { a: 1, b: 2 }); return [a, b]; });
+	t("var list from itself", () => { var a = [1, 2]; var [a, b] = a; return [a, b]; });
+
+	// A function that is made before the first round does not see the variables of the rounds.
+	t("closure in the init", () => { const r = []; for (let i = 0, f = () => i; i < 30; i++) { i += 10; r.push(f()); } return r; });
+	t("closure in init and body", () => { const fs = []; for (let i = 0, f = () => i++; i < 3; i++) { fs.push(() => i); f(); if (i === 1) i++; fs.push(f); } return fs.map(f => f()); });
+	t("closure in a class of the init", () => { const r = []; for (let i = 0, c = class { static at() { return i; } }; i < 3; i++) { i += 1; r.push(c.at()); } return r; });
+
+	// More names before ...rest than an operand of an instruction can say.
+	for (const n of [126, 127, 128, 129, 300])
+		t("rest after " + n, () => { const o = {}; for (const k of names(n + 3)) o[k] = 1; return Object.keys(new Function("o", "const {" + names(n).join() + ", ...rest} = o; return rest;")(o)); });
+
+	// super[..]: elements, getters, a proxy above, and a prototype that is null.
+	t("super elements", () => { const o = { __proto__: { 0: "zero", get 1() { return "one" + this.n; } }, n: 5, m(k) { return super[k]; } }; return [o.m(0), o.m("0"), o.m(1), String(o.m(2))]; });
+	t("super of a class", () => { class B { } B.prototype[0] = "b0"; class A extends B { m() { return super[0]; } } return new A().m(); });
+	t("super through a proxy", () => { const o = { __proto__: new Proxy({}, { get: (x, k) => "got " + String(k) }), m(k) { return super[k]; } }; return [o.m("never" + "seen"), o.m(3)]; });
+	t("super above null", () => { class A { m(k) { return super[k]; } } Object.setPrototypeOf(A.prototype, null); return new A().m("un" + "known"); });
+	t("super above null, set", () => { class A { m(k) { super[k] = 1; } } Object.setPrototypeOf(A.prototype, null); return new A().m(7); });
+
+	// The class of the result changes the array.
+	t("splice of an array that shrinks", () => { const a = [1, 2, 3, 4, 5]; a.constructor = { [Symbol.species]: function () { a.length = 0; return []; } }; return [a.splice(1, 2).length, a.length, String(a)]; });
+	t("splice of an array that grows", () => { const a = [1, 2, 3]; a.constructor = { [Symbol.species]: function () { a.push(8, 9); return []; } }; return [a.splice(1, 1).length, a.length]; });
+
+	// The length of a typed array is remembered, but not when somebody gives it another getter.
+	t("another getter for length", () => { const T = Object.getPrototypeOf(Uint8Array.prototype), old = Object.getOwnPropertyDescriptor(T, "length"), a = new Uint8Array(3), f = x => x.length;
+		const before = [f(a), f(a)]; Object.defineProperty(T, "length", { get() { return 42; } }); const after = [f(a), f(a)]; Object.defineProperty(T, "length", old); return [before, after, f(a)]; });
+
+	// Texts of all lengths compare alike.
+	t("long texts", () => { const a = "x".repeat(5000), b = a + "y", c = "x".repeat(5001), d = a + "y"; return [b === c, b === d, b == d, b < c, b > c, b <= d, Object.is(b, d), [c, b].indexOf(d), [c, b].lastIndexOf(d), [b].includes(c), new Set([b, c, d]).size, +"1".repeat(1500), { [b]: 1 }[d]]; });
+	return out.join("\n");
+})()

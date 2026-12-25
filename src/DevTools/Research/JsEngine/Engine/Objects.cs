@@ -990,10 +990,11 @@ namespace JsEngine
 	sealed class BigInt : IHeld
 	{
 		public readonly ulong Low, High;
-		public readonly LongDigits Long;
+		public readonly uint[] Long; // all digits of more than 128 bits, 32 bits each, the lowest first and the highest one not 0
+		readonly Runtime m_Runtime; // of a long one: whose time it takes to compare it
 		public readonly bool IsNegative; // 0 is not
 
-		public const int Bytes = 48;
+		public const int Bytes = 56;
 
 		public BigInt(ulong high, ulong low, bool isNegative)
 		{
@@ -1002,11 +1003,12 @@ namespace JsEngine
 			IsNegative = isNegative && (high | low) != 0;
 		}
 
-		public BigInt(LongDigits digits, bool isNegative)
+		public BigInt(Runtime runtime, uint[] digits, bool isNegative)
 		{
+			m_Runtime = runtime;
 			Long = digits;
-			High = (ulong)digits.Items[3] << 32 | digits.Items[2];
-			Low = (ulong)digits.Items[1] << 32 | digits.Items[0];
+			High = (ulong)digits[3] << 32 | digits[2];
+			Low = (ulong)digits[1] << 32 | digits[0];
 			IsNegative = isNegative;
 		}
 
@@ -1017,37 +1019,12 @@ namespace JsEngine
 
 		public static bool Same(BigInt a, BigInt b)
 		{
-			return a.Low == b.Low && a.High == b.High && a.IsNegative == b.IsNegative && (a.Long == b.Long || a.Long != null && b.Long != null && a.Long.IsSame(b.Long));
+			return a.Low == b.Low && a.High == b.High && a.IsNegative == b.IsNegative && (a.Long == b.Long || a.Long != null && b.Long != null && a.IsSameLong(b.Long));
 		}
 
-		// For a table: equal ones have the same.
-		public int Hash()
+		bool IsSameLong(uint[] y)
 		{
-			ulong hash = Low * 0x9E3779B97F4A7C15 ^ High * 0xC2B2AE3D27D4EB4F ^ (IsNegative ? 1u : 0);
-			return (int)(hash ^ hash >> 32) ^ (Long != null ? Long.Hash() : 0);
-		}
-
-		public void Visit(MemoryMeter meter) { meter.Count(Bytes + (Long != null ? LongDigits.BytesOf(Long.Items.Length) : 0)); }
-	}
-
-	// All digits of a big integer of more than 128 bits, 32 bits each, the lowest first and the highest one not 0.
-	sealed class LongDigits
-	{
-		public readonly uint[] Items;
-		readonly Runtime m_Runtime; // whose time it takes to compare two of them
-
-		public LongDigits(Runtime runtime, uint[] items)
-		{
-			m_Runtime = runtime;
-			Items = items;
-		}
-
-		// With the array.
-		public static int BytesOf(int count) { return 56 + 4 * count; }
-
-		public bool IsSame(LongDigits other)
-		{
-			uint[] x = Items, y = other.Items;
+			uint[] x = Long;
 
 			if (x.Length != y.Length)
 				return false;
@@ -1061,16 +1038,27 @@ namespace JsEngine
 			return true;
 		}
 
+		// With the array.
+		public static int BytesOf(int count) { return Bytes + 24 + 4 * count; }
+
+		// For a table: equal ones have the same.
 		public int Hash()
 		{
-			uint hash = 0;
-			m_Runtime.CountOnly(Items.Length >> 3);
+			ulong hash = Low * 0x9E3779B97F4A7C15 ^ High * 0xC2B2AE3D27D4EB4F ^ (IsNegative ? 1u : 0);
+			uint digits = 0;
 
-			foreach (uint digit in Items)
-				hash = (hash ^ digit) * 2654435769;
+			if (Long != null)
+			{
+				m_Runtime.CountOnly(Long.Length >> 3);
 
-			return (int)hash;
+				foreach (uint digit in Long)
+					digits = (digits ^ digit) * 2654435769;
+			}
+
+			return (int)(hash ^ hash >> 32) ^ (int)digits;
 		}
+
+		public void Visit(MemoryMeter meter) { meter.Count(Long != null ? BytesOf(Long.Length) : Bytes); }
 	}
 
 	// What the core asks when a value is a big integer: Runtime.BigInts, null without Library.BigInts.Install. false: an error.

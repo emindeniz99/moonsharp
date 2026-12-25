@@ -10,11 +10,13 @@ namespace JsEngine
 		{
 			const int MostDigits = 1 << 25; // 2 ** 30 bits, as in V8
 			const int Least = 48; // digits from which on Multiply takes numbers apart
+			const int MostKept = 260; // digits
+			uint[] m_Rest, m_Divisor;
 			const uint Billion = 1000000000; // the nine decimal digits that fit into one here
 			const string Characters = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 			// Those of any number. Nobody may write to them.
-			uint[] DigitsOf(BigInt n) { return n.Long != null ? n.Long.Items : Of(n.High, n.Low); }
+			uint[] DigitsOf(BigInt n) { return n.Long != null ? n.Long : Of(n.High, n.Low); }
 
 			uint[] Of(ulong high, ulong low)
 			{
@@ -33,8 +35,11 @@ namespace JsEngine
 				if (length > MostDigits + 1)
 					return TooLarge();
 
-				return R.Room(LongDigits.BytesOf((int)length)) && R.Work((int)length >> 3) ? new uint[length] : null;
+				return R.Room(BigInt.BytesOf((int)length)) && R.Work((int)length >> 3) ? new uint[length] : null;
 			}
+
+			// For what a calculation keeps in between, with anything in it: mostly the same array again, and longer than asked for then.
+			uint[] Space(ref uint[] kept, int length) { return length > MostKept ? Make(length) : kept ?? (kept = new uint[MostKept]); }
 
 			uint[] TooLarge()
 			{
@@ -71,8 +76,7 @@ namespace JsEngine
 
 				if (n <= MostDigits)
 				{
-					R.Charge(BigInt.Bytes);
-					return new BigInt(new LongDigits(R, Trim(digits)), isNegative);
+					return new BigInt(R, Trim(digits), isNegative);
 				}
 
 				TooLarge();
@@ -355,7 +359,7 @@ namespace JsEngine
 				if (!HasBits(a, size - 1))
 					return Finish(ShiftLeft(new uint[] { 1 }, (size - 1L) * times), isNegative);
 
-				if (!R.Room(LongDigits.BytesOf((int)(bits / 32))))
+				if (!R.Room(BigInt.BytesOf((int)(bits / 32))))
 					return null;
 
 				for (int k = BitsOf(times) - 2; k >= 0 && result != null; k--)
@@ -407,11 +411,12 @@ namespace JsEngine
 				// Knuth, The Art of Computer Programming, 4.3.1, algorithm D: the highest bit of v is set, so the first two digits of what is left and the first of v give a
 				// digit of the quotient that is at most two too large, and with one digit more of each almost never one.
 				int shift = 32 - BitsOf(b[m - 1]);
-				uint[] u = Make(n + 1), v = u != null ? Make(m) : null;
+				uint[] u = Space(ref m_Rest, n + 1), v = u != null ? Space(ref m_Divisor, m) : null;
 
 				if (v == null)
 					return null;
 
+				u[n] = 0;
 				ShiftInto(u, a, shift);
 				ShiftInto(v, b, shift);
 				ulong first = v[m - 1], second = v[m - 2];
@@ -454,7 +459,10 @@ namespace JsEngine
 						return null;
 				}
 
-				return wantsRest ? ShiftRight(Trim(u), shift) : quotient;
+				while (m > 0 && u[m - 1] == 0)
+					m--;
+
+				return !wantsRest ? quotient : m == 0 ? new uint[0] : ShiftRight(u, shift, m);
 			}
 
 			// ---- bits ----
@@ -485,12 +493,15 @@ namespace JsEngine
 				return to;
 			}
 
-			uint[] ShiftRight(uint[] a, int by)
+			uint[] ShiftRight(uint[] a, int by) { return ShiftRight(a, by, a.Length); }
+
+			// Of the first count digits, the highest of them not 0.
+			uint[] ShiftRight(uint[] a, int by, int count)
 			{
-				uint[] to = Make(BitsOf(a) - by + 31 >> 5);
+				uint[] to = Make(32 * (count - 1) + BitsOf(a[count - 1]) - by + 31 >> 5);
 
 				for (int k = 0, from = by >> 5; to != null && k < to.Length; k++, from++)
-					to[k] = (uint)((a[from] | (from + 1 < a.Length ? (ulong)a[from + 1] << 32 : 0)) >> (by & 31));
+					to[k] = (uint)((a[from] | (from + 1 < count ? (ulong)a[from + 1] << 32 : 0)) >> (by & 31));
 
 				return to;
 			}

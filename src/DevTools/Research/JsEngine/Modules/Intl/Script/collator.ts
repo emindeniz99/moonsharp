@@ -1,4 +1,4 @@
-// Intl.Collator and localeCompare: the Unicode Collation Algorithm (https://www.unicode.org/reports/tr10/) with sort.txt and the rules of the languages, whose form ../README.md describes. The same as ../Order.cs and
+// Intl.Collator and localeCompare: the Unicode Collation Algorithm (https://www.unicode.org/reports/tr10/) with sort.txt and the rules of the languages, whose form ../README.md describes. The same as ../LetterOrder.cs, ../LetterForms.cs and
 // ../Collator.cs. A letter is one number, its weight: ((primary * 2^14 + secondary) * 2^11 + tertiary) * 4 + 0 for a small letter, 2 for a capital and 1 for both, as "Ch". A mark has the primary 0.
 (own: Own) => {
 	"use strict";

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using JavaScriptRegExp;
 
 namespace JsEngine
 {
@@ -376,10 +377,18 @@ namespace JsEngine
 
 		static readonly char[] s_Signs = { '<', '=' };
 
+		// By the engine's own table: .NET does not know the small letter of İ, and Unity not that of ẞ.
 		static int CaseOf(string text)
 		{
-			text = text.Replace('İ', 'I'); // which .NET leaves as it is
-			return text == text.ToLowerInvariant() ? 0 : text == text.ToUpperInvariant() ? 2 : 1;
+			bool hasSmall = false, hasCapital = false;
+
+			foreach (char c in text)
+			{
+				hasSmall |= CaseRules.Look(CaseMappings.Upper, c) != c;
+				hasCapital |= CaseRules.Look(CaseMappings.Lower, c) != c;
+			}
+
+			return !hasCapital ? 0 : hasSmall ? 1 : 2;
 		}
 
 		// As it is and in its parts, since a text can have both.

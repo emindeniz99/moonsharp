@@ -14,6 +14,7 @@ p("kinds", S(new C()), S(/x/g), S(new Error("e")), S([1, , 3]), S(Object.create(
 const hidden = { a: 1 }; Object.defineProperty(hidden, "b", { value: 2, enumerable: false }); Object.defineProperty(hidden, "c", { get() { return 3; }, enumerable: true }); p("flags", S(hidden));
 const named = [1, 2]; named.extra = 3; p("array with a name", S(named));
 const wide = {}; for (let i = 0; i < 100; i++) wide["k" + i] = i; wide[5] = "five"; delete wide.k7; p("wide", S(wide), S(P(S(wide))) === S(wide));
+p("odd places", S({ z: 1, get 3() { return "three"; }, 1: "one" }), S({ get 2() { return this.b; }, b: 5 }, ["2"]));
 // indent
 const tree = { a: [1, [2, { b: null }], []], c: {}, d: { e: "x" } };
 for (const space of [0, 1, 2, 4, 10, 11, -1, 2.9, NaN, "", "--", "0123456789abc", null, true, {}, "\t"]) p("indent " + space, S(tree, null, space));

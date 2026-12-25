@@ -540,13 +540,7 @@ namespace JsEngine
 				if (!R.KeyOf(ref key, true, out place, out found))
 					return false;
 
-				JsObject o = R.ObjectOf(ref holder);
-
-				if (place >= 0)
-					return R.SetElement(o, place, ref R.Stack[m_Call]);
-
-				R.Define(o, found, Flags.All, R.Stack[m_Call]);
-				return true;
+				return R.DefineOwn(R.ObjectOf(ref holder), place, found, Flags.All, R.Stack[m_Call]);
 			}
 		}
 
@@ -775,7 +769,7 @@ namespace JsEngine
 					level.Keys = m_Names;
 					level.Count = m_Names.Length;
 				}
-				else if (o.Shape.IsOwn || ElementsOf(o) != null)
+				else if (o.Shape.IsOwn || o.HasOdd || ElementsOf(o) != null)
 				{
 					if (!ReadKeys(level))
 						return false;

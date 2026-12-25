@@ -24,6 +24,49 @@ package is not in these numbers.
 A first measurement gave 1,455,836 for the first row. 77 KB of it were not the library's: the stand-in for UnityEngine reads files in
 `Resources.LoadAll`, which in Unity is a method of the engine. `size.sh` builds it without that body.
 
+### Its parts
+
+Machine code on ARM64, Minimal, from the symbols of the two programs, by the folder of a class. [C] Add tables and metadata, and
+compress, and a byte of code is about 0.65 bytes of download on average.
+
+| Of the library's own 1,380,660 bytes | |
+|---|---:|
+| the two engines | 336,840 |
+| access to C# types | 242,156 |
+| the standard library, without the four below | 187,708 |
+| parser and compiler | 162,368 |
+| values and tables | 111,288 |
+| the direct list of all library functions (`ModuleRegister`) | 34,548 |
+| `io` | 29,648 |
+| exact 64-bit integers | 20,472 |
+| `os` | 18,856 |
+| `json` | 13,144 |
+| `debug` | 10,420 |
+| interface for debuggers, profiler | 15,540 |
+| the rest: hosts, options, errors, closures and helpers | 197,672 |
+
+| Of the 750,904 bytes outside of it | |
+|---|---:|
+| generic classes and methods, il2cpp's copies for structs | 524,204 |
+| of them LINQ | 111,292 |
+| of them `Array` and its enumerators, for each array of a struct | 96,760 |
+| .NET's base library | 73,024 |
+| tables to call by reflection (`Il2CppInvokerTable`) | 59,724 |
+| big integers, for exact digits of numbers | 43,452 |
+| `System.Diagnostics.Process`, for `os.execute` | 32,672 |
+
+- **A game without `io`, `os`, `json` and `debug`** would save their 72,068 bytes and most of `Process`: about 100 KB of code, 4 to 5%
+  of it, and by the average above 65 KB of download [U]. There is no way to leave them out today. `link.xml` is not it: without the lines
+  for a module the program was the same but for 0.6 KB, at High, because `ModuleRegister` names each function in code, for a fast first
+  `Script`. It needs a symbol that takes them out when the package is compiled.
+- **Nothing in `link.xml` keeps more than it should**: without those for all four modules, 572 bytes of code less.
+- **LINQ** is imported in 48 files of the library. Loops instead would change no behaviour. How much goes then is not measured, and a
+  game that uses LINQ itself keeps a part of it.
+- High instead of Minimal takes 125 KB of code out of the library itself, but only 34 KB of download from its share: the empty program
+  shrinks too, and what the library needs of .NET counts for the library then.
+
+Nothing of this is changed here.
+
 ## The game, as IL2CPP code
 
 50 types with 23 members each: properties and fields of five types, methods with zero to two parameters, one overload. Stripping

@@ -308,6 +308,18 @@ namespace JsEngine
 			return k >= count || ToNumber(ref Stack[at + 1 + k], out d);
 		}
 
+		// Without its fraction; 0 for one that is missing or no number.
+		bool WholeArgument(int at, int count, int k, out double d)
+		{
+			d = 0;
+
+			if (k < count && !ToNumber(ref Stack[at + 1 + k], out d))
+				return false;
+
+			d = double.IsNaN(d) ? 0 : Math.Truncate(d);
+			return true;
+		}
+
 		// A place between 0 and length; with fromEnd negative ones count from the end.
 		bool PlaceArgument(int at, int count, int k, int missing, int length, bool fromEnd, out int place)
 		{
@@ -317,7 +329,7 @@ namespace JsEngine
 			if (k >= count || Stack[at + 1 + k].IsUndefined)
 				return true;
 
-			if (!ToNumber(ref Stack[at + 1 + k], out d))
+			if (!WholeArgument(at, count, k, out d))
 				return false;
 
 			if (fromEnd && d < 0)
@@ -342,7 +354,14 @@ namespace JsEngine
 		bool FunctionArgument(int at, int count, int k, out JsFunction f)
 		{
 			f = k < count && Stack[at + 1 + k].IsFunction ? (JsFunction)Stack[at + 1 + k].Object : null;
-			return f != null || FailType((k < count ? TypeOf(ref Stack[at + 1 + k]) : "undefined") + " is not a function");
+			return f != null || FailType((k < count ? Describe(Stack[at + 1 + k]) : "undefined") + " is not a function");
+		}
+
+		// A value as errors about arguments call it: number 5, string "a", object.
+		string Describe(Value v)
+		{
+			string type = TypeOf(ref v);
+			return v.IsUndefined || v.HasProperties || v.Is(Tag.Symbol) ? type : type + " " + (v.IsText ? "\"" + TextOf(v) + "\"" : TextOf(v));
 		}
 
 		bool ObjectArgument(int at, int count, int k, out JsObject o)

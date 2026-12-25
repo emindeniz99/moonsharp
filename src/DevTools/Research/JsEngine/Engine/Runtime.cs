@@ -162,6 +162,7 @@ namespace JsEngine
 			if (f.Native != null)
 			{
 				m_NativeTop = at + 1 + count;
+				NewTarget = null;
 				ok = f.Native(this, at, count, to);
 			}
 			else

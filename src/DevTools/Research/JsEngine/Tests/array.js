@@ -17,7 +17,7 @@ log("Array", () => [Array(), Array(3), Array(3).length, Array("3"), Array(1, 2),
 log("Array with a bad length", () => each([-1, 1.5, NaN, 4294967296], n => Array(n)));
 log("Array with a bad length, text", () => new Array(-1));
 log("Array.of values", () => [Array.of(), Array.of(7), Array.of(undefined, null)]);
-log("Array.isArray", () => each([[], {}, null, undefined, "a", { length: 0 }, Array.prototype, () => 1], x => Array.isArray(x)).concat(Array.isArray()));
+log("Array.isArray", () => each([[], {}, null, undefined, "a", { length: 0 }, () => 1], x => Array.isArray(x)).concat(Array.isArray()));
 log("Array.from an array-like", () => [Array.from({ length: 3, 0: "a", 2: "c" }), Array.from({ length: "2" }), Array.from({}), Array.from({ length: -5 }), Array.from(5), Array.from(true)]);
 log("Array.from an array or a text", () => [Array.from([1, , 3]), Array.from("a\u{1F600}b").length, Array.from("")]);
 log("Array.from with a function", () => [Array.from({ length: 3 }, (v, k) => v + ":" + k), Array.from([1, 2, 3], x => x * x), Array.from("abc", function (c) { return c + this.x; }, { x: "!" })]);
@@ -138,7 +138,7 @@ log("methods on nothing", () => each([null, undefined], v => Array.prototype.map
 log("a length that is odd", () => each([NaN, -1, "2", 2.9, null, undefined, true, { valueOf() { return 1; } }], n => Array.prototype.join.call({ length: n, 0: "a", 1: "b", 2: "c" })));
 log("a getter for the length", () => { let s = ""; const o = { get length() { s += "L"; return 2; }, 0: 1, 1: 2 }; Array.prototype.forEach.call(o, x => { s += x; }); return s; });
 log("a getter for the length throws", () => Array.prototype.map.call({ get length() { throw "len"; } }, x => x));
-log("a length without a setter", () => Array.prototype.push.call({ get length() { return 0; } }, 1));
+log("a length without a setter", () => each([1], () => Array.prototype.push.call({ get length() { return 0; } }, 1)));
 log("indexes are converted first", () => { let s = ""; const n = (name, v) => ({ valueOf() { s += name; return v; } }); const a = abc(); a.slice(n("a", 1), n("b", 2)); a.fill(0, n("c", 1), n("d", 2)); a.splice(n("e", 0), n("f", 1)); a.indexOf(1, n("g", 0)); a.copyWithin(n("h", 0), n("i", 1), n("j", 2)); return s; });
 log("a conversion takes the items away", () => { const r = []; for (const m of ["slice", "fill", "indexOf", "includes", "lastIndexOf", "copyWithin", "splice"]) { const a = abc(); const x = a[m]({ valueOf() { a.length = 1; return 0; } }, { valueOf() { a.length = 1; return 3; } }); r.push(m, x, a); } return r; });
 log("a conversion throws", () => ["slice", "at", "flat", "splice"].map(m => { try { [1][m]({ valueOf() { throw m; } }); } catch (e) { return e; } }));

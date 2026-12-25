@@ -77,6 +77,9 @@ static class App
 			return 0; // the build script starts what it built
 
 		long began = Stopwatch.GetTimestamp();
+		if (args[0] == "cases") // FILE FIRST: Tests/typescript-cases
+			return Cases.Run(args[1], int.Parse(args[2]));
+
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);
 		Library.BigInts.Install(runtime);

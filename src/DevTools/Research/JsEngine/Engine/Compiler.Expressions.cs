@@ -163,6 +163,9 @@ namespace JsEngine
 			if (register == 0)
 				return null;
 
+			if (m_Held.Count > 0 && register >= m_FirstHeld && register < m_FirstHeld + m_Held.Count)
+				return m_Held[register - m_FirstHeld];
+
 			for (int k = m_InRegisters.Count - 1; k >= 0; k--)
 				if (m_InRegisters[k].Slot == register)
 					return m_InRegisters[k];
@@ -453,6 +456,47 @@ namespace JsEngine
 		// For OrJmp: when the left side is the value.
 		static int ShortCut(Operator o) { return o == Operator.Or ? 1 : o == Operator.And ? 0 : 2; }
 
+		void Delete(Expression target, int to)
+		{
+			if (target.Kind == NodeKind.Identifier && ((Identifier)target).Dynamic)
+			{
+				DeleteDynamic((Identifier)target, to);
+				return;
+			}
+
+			if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && (((Identifier)target).Name != "arguments" || !HasArguments()))
+			{
+				// A property of the global object.
+				int global = Temporary();
+				Emit(Op.LoadK, global, Constant(Value.Of(m_Runtime.Global)), 0);
+				Emit(Op.Delete, to, global, ~Constant(Value.Of(((Identifier)target).Name)));
+				return;
+			}
+
+			if (target.Kind == NodeKind.Identifier)
+			{
+				Emit(Op.LoadK, to, Constant(Value.Of(false)), 0);
+				return;
+			}
+
+			if (target.Kind != NodeKind.MemberExpression)
+			{
+				Effect(target);
+				Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
+				return;
+			}
+
+			Reference r = MakeReference((MemberExpression)target, null);
+
+			if (r.IsSuper)
+			{
+				Emit(Op.Fail, Constant(Value.Of("Unsupported reference to 'super'")), 0, 0, 1);
+				return;
+			}
+
+			Emit(Op.Delete, to, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key);
+		}
+
 		void Unary(UnaryExpression u, int to)
 		{
 			switch (u.Operator)
@@ -466,48 +510,23 @@ namespace JsEngine
 					break;
 				case Operator.Delete:
 					{
-						Expression target = u.Argument;
+						var chain = u.Argument as ChainExpression;
 
-						if (target.Kind == NodeKind.ChainExpression)
-							throw NotYet("delete of a chain with ?.");
-
-						if (target.Kind == NodeKind.Identifier && ((Identifier)target).Dynamic)
+						if (chain == null)
 						{
-							DeleteDynamic((Identifier)target, to);
+							Delete(u.Argument, to);
 							break;
 						}
 
-						if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && !((Identifier)target).Dynamic && (((Identifier)target).Name != "arguments" || !HasArguments()))
-						{
-							// A property of the global object.
-							int global = Temporary();
-							Emit(Op.LoadK, global, Constant(Value.Of(m_Runtime.Global)), 0);
-							Emit(Op.Delete, to, global, ~Constant(Value.Of(((Identifier)target).Name)));
-							break;
-						}
-
-						if (target.Kind == NodeKind.Identifier)
-						{
-							Emit(Op.LoadK, to, Constant(Value.Of(false)), 0);
-							break;
-						}
-
-						if (target.Kind != NodeKind.MemberExpression)
-						{
-							Effect(target);
-							Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
-							break;
-						}
-
-						Reference r = MakeReference((MemberExpression)target, null);
-
-						if (r.IsSuper)
-						{
-							Emit(Op.Fail, Constant(Value.Of("Unsupported reference to 'super'")), 0, 0, 1);
-							break;
-						}
-
-						Emit(Op.Delete, to, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key);
+						// delete a?.b is true when there is no a.
+						Rows<int> outer = m_Chain;
+						m_Chain = new Rows<int>();
+						Delete(chain.Expression, to);
+						int over = Emit(Op.Jmp, 0, 0, 0);
+						Patch(m_Chain, Here);
+						Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
+						Patch(over, Here);
+						m_Chain = outer;
 					}
 					break;
 				case Operator.BitNot:
@@ -1171,7 +1190,7 @@ namespace JsEngine
 			}
 			else if (isHeld)
 				DynamicCallee((Identifier)callee, f);
-			else if (template == null && !optional && (known = Known(callee, out place)) != Op.Call)
+			else if (template == null && !optional && eval == null && (known = Known(callee, out place)) != Op.Call)
 			{
 				int given = Arguments(arguments);
 				m_Position = callee.Start;
@@ -1416,6 +1435,76 @@ namespace JsEngine
 
 		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
 
+		// `accessor x = 1` is a field that only the class sees, with a getter and a setter for it: they take its place in the body. The computed names, by field; null without one.
+		static Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>> Accessors(ClassNode c)
+		{
+			Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>> names = null;
+			List<Node> body = null;
+
+			for (int k = 0; k < c.Body.Length; k++)
+			{
+				var p = c.Body[k] as PropertyDefinition;
+
+				if (p == null || !p.Accessor)
+				{
+					if (body != null)
+						body.Add(c.Body[k]);
+
+					continue;
+				}
+
+				if (body == null)
+				{
+					body = new List<Node>();
+
+					for (int i = 0; i < k; i++)
+						body.Add(c.Body[i]);
+				}
+
+				Expression key = p.Key;
+				var storage = new PrivateIdentifier { Name = "accessor " + p.Start, Start = p.Start, End = p.End };
+				var field = new PropertyDefinition { Key = storage, Value = p.Value, Scope = p.Scope, Static = p.Static, Start = p.Start, End = p.End };
+
+				if (p.Computed)
+				{
+					var v = new Variable { Name = "a name of an accessor", Kind = VariableKind.Const, Captured = true };
+					key = new Identifier { Name = v.Name, Variable = v, Start = p.Start, End = p.End };
+					names = names ?? new Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>>();
+					names.Add(field, new KeyValuePair<Expression, Variable>(p.Key, v));
+				}
+
+				var value = new Variable { Name = "value", Kind = VariableKind.Parameter };
+				var argument = new Identifier { Name = "value", Variable = value, Start = p.Start, End = p.End };
+				var target = new MemberExpression { Object = new ThisExpression { Start = p.Start }, Property = storage, Start = p.Start, End = p.End };
+				var assignment = new AssignmentExpression { Operator = Operator.Assign, Left = target, Right = argument, Start = p.Start, End = p.End };
+				body.Add(field);
+				body.Add(AccessorMethod(p, key, PropertyKind.Get, new Node[0], new ReturnStatement { Argument = target, Start = p.Start }, null));
+				body.Add(AccessorMethod(p, key, PropertyKind.Set, new Node[] { argument }, new ExpressionStatement { Expression = assignment, Start = p.Start }, value));
+			}
+
+			if (body != null)
+				c.Body = body.ToArray();
+
+			return names;
+		}
+
+		static MethodDefinition AccessorMethod(PropertyDefinition p, Expression key, PropertyKind kind, Node[] parameters, Statement body, Variable parameter)
+		{
+			var scope = new Scope { Kind = ScopeKind.Function, Strict = true, UsesThis = true };
+			scope.Function = scope;
+
+			if (parameter != null)
+			{
+				parameter.Scope = scope;
+				scope.Variables = new[] { parameter };
+				scope.Count = 1;
+			}
+
+			var f = new FunctionNode(NodeKind.FunctionExpression) { FunctionKind = kind == PropertyKind.Get ? FunctionKind.Getter : FunctionKind.Setter, Params = parameters, SimpleParameters = true, Scope = scope, Start = p.Start, End = p.End };
+			f.Body = new BlockStatement { Body = new[] { body }, Start = p.Start, End = p.End };
+			return new MethodDefinition { Key = key, Computed = p.Computed, Static = p.Static, MethodKind = kind, Value = f, Start = p.Start, End = p.End };
+		}
+
 		void RefuseDecorators(Decorator[] all)
 		{
 			if (all != null && all.Length > 0)
@@ -1433,6 +1522,7 @@ namespace JsEngine
 			foreach (Node member in c.Body)
 				RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : member is PropertyDefinition ? ((PropertyDefinition)member).Decorators : null);
 
+			Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>> accessors = Accessors(c);
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
 			int made = Temporary(2), heritage = -1;
@@ -1485,17 +1575,26 @@ namespace JsEngine
 			foreach (Node n in c.Body)
 			{
 				var p = n as PropertyDefinition;
+				KeyValuePair<Expression, Variable> named;
+				Variable key;
 
-				if (p == null || !p.Computed)
+				if (p != null && accessors != null && accessors.TryGetValue(p, out named))
+					key = named.Value;
+				else if (p != null && p.Computed)
+				{
+					key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
+					named = new KeyValuePair<Expression, Variable>(p.Key, key);
+					(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
+				}
+				else
 					continue;
 
-				var key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
+				key.Scope = m_Scope;
 				NewVariable(key);
-				int save = m_Next, value = Expr(p.Key, Temporary());
+				int save = m_Next, value = Expr(named.Key, Temporary());
 				Emit(Op.ToKey, value, 0, 0);
 				WriteVariable(key, value, true);
 				m_Next = save;
-				(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
 			}
 
 			var code = new ClassCode { Name = name };
@@ -1503,8 +1602,6 @@ namespace JsEngine
 			if (constructor != null)
 			{
 				code.Constructor = Function(constructor, name, c);
-				m_Functions[code.Constructor].Start = c.Start; // its toString is the whole class
-				m_Functions[code.Constructor].End = c.End;
 			}
 			else
 			{
@@ -1528,7 +1625,7 @@ namespace JsEngine
 				code.Constructor = m_Functions.Count - 1;
 			}
 
-			m_Functions[code.Constructor].Start = c.Start;
+			m_Functions[code.Constructor].Start = c.Start; // its toString is the whole class
 			m_Functions[code.Constructor].End = c.End;
 
 			foreach (Node n in c.Body)

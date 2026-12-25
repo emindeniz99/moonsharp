@@ -16,6 +16,8 @@ namespace JsEngine
 			return new Name(null, description, unchecked(++m_SymbolCount * (int)2654435769));
 		}
 
+		bool SymbolText(Name symbol, int to) { return RoomForText(symbol.Description?.Length ?? 0) && Return(to, Value.Of(symbol.ToString())); }
+
 		void SetupSymbol()
 		{
 			JsFunction symbol = Constructor("Symbol", 0, SymbolProto, (r, at, n, to) =>
@@ -25,7 +27,7 @@ namespace JsEngine
 				if (r.NewTarget != null)
 					return r.FailType("Symbol is not a constructor");
 
-				return (n == 0 || r.Stack[at + 1].IsUndefined || r.ToText(ref r.Stack[at + 1], out description)) && r.Return(to, Value.Of(Tag.Symbol, r.NewSymbol(description)));
+				return (n == 0 || r.Stack[at + 1].IsUndefined || (description = r.ToText(ref r.Stack[at + 1])) != null) && r.Return(to, Value.Of(Tag.Symbol, r.NewSymbol(description)));
 			});
 
 			foreach (Name known in new[] { SymbolIterator, SymbolAsyncIterator, SymbolHasInstance, SymbolToPrimitive, SymbolToStringTag, SymbolSpecies, SymbolIsConcatSpreadable, SymbolUnscopables,
@@ -37,7 +39,7 @@ namespace JsEngine
 				string key = "undefined";
 				Name found;
 
-				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out key) || !r.Work(key.Length >> 3))
+				if (n > 0 && (key = r.ToText(ref r.Stack[at + 1])) == null || !r.Work(key.Length >> 3))
 					return false;
 
 				r.m_SymbolsByKey = r.m_SymbolsByKey ?? new Dictionary<string, Name>();
@@ -58,7 +60,7 @@ namespace JsEngine
 				Name found;
 				return r.Return(to, name.Description != null && r.m_SymbolsByKey != null && r.m_SymbolsByKey.TryGetValue(name.Description, out found) && found == name ? Value.Of(name.Description) : Value.Undefined);
 			});
-			Method(SymbolProto, "toString", 0, (r, at, n, to) => Unbox(r.Stack[at]).Is(Tag.Symbol) ? r.Return(to, Value.Of(Unbox(r.Stack[at]).Object.ToString())) : r.FailType("Symbol.prototype.toString was called on something else"));
+			Method(SymbolProto, "toString", 0, (r, at, n, to) => Unbox(r.Stack[at]).Is(Tag.Symbol) ? r.SymbolText((Name)Unbox(r.Stack[at]).Object, to) : r.FailType("Symbol.prototype.toString was called on something else"));
 			Method(SymbolProto, "valueOf", 0, (r, at, n, to) => Unbox(r.Stack[at]).Is(Tag.Symbol) ? r.Return(to, Unbox(r.Stack[at])) : r.FailType("Symbol.prototype.valueOf was called on something else"));
 			Getter(SymbolProto, "description", (r, at, n, to) =>
 			{

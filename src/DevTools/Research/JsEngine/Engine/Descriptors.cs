@@ -346,14 +346,14 @@ namespace JsEngine
 				return true;
 			}
 
-			var far = elements.Data as Dictionary<int, Value>;
+			var far = elements.Data as Dictionary<int, Cell>;
 
 			if (far != null && far.ContainsKey(at))
 			{
 				if (value.IsHole)
 					far.Remove(at);
 				else
-					far[at] = value;
+					far[at].Value.Set(ref value);
 
 				return true;
 			}
@@ -431,7 +431,7 @@ namespace JsEngine
 		{
 			handled = true;
 
-			for (JsObject x = o; x != null && x.Kind != ObjectKind.View; x = x.Shape.Proto)
+			for (JsObject x = o; x != null && x.Kind != ObjectKind.View; x = Above(x))
 			{
 				Descriptor d;
 
@@ -442,7 +442,10 @@ namespace JsEngine
 					return d.Setter != null ? CallWith(d.Setter, Value.Of(o), 1, value, Top()) : Refuse("Cannot set property " + at + " of " + NameOfObject(o) + " which has only a getter");
 
 				if ((d.Flags & Flags.Writable) == 0)
-					return Refuse("Cannot assign to read only property '" + at + "' of object '" + NameOfObject(o) + "'");
+				{
+					Value self = Value.Of(o);
+					return Refuse(ReadOnly(at, ref self));
+				}
 
 				if (x == o)
 					return PlaceItem(o, at, ref value);
@@ -528,7 +531,7 @@ namespace JsEngine
 				if (!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null)
 					places.Add(k);
 
-			var far = elements.Data as Dictionary<int, Value>;
+			var far = elements.Data as Dictionary<int, Cell>;
 
 			if (far != null)
 			{

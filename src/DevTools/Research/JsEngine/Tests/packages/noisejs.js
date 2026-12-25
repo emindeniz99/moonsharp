@@ -1,0 +1,1 @@
+const n = new (lib.Noise || lib)(0.4); log("noise", () => [[0.1, 0.2, 0.3], [5.5, -3.2, 9.9], [100.01, 0, 1]].map(([x, y, z]) => [n.simplex2(x, y), n.simplex3(x, y, z), n.perlin2(x, y), n.perlin3(x, y, z)]));

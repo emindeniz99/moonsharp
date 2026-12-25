@@ -1,6 +1,3 @@
-+ BigInt
-+ BigInt.asIntN
-+ BigInt.asUintN
 + Date.prototype.getYear
 + Date.prototype.setYear
 + Date.prototype.toGMTString
@@ -36,5 +33,4 @@
 - RegExp.lastParen
 - RegExp.leftContext
 - RegExp.rightContext
-- SuppressedError.prototype.error
-- SuppressedError.prototype.suppressed
+- SuppressedError.prototype.cause

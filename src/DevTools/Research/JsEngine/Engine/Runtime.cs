@@ -81,6 +81,9 @@ namespace JsEngine
 		// Before an allocation whose size the script chooses.
 		public bool Room(long bytes)
 		{
+			// To fill it takes time, also for a host without a limit for memory. The next jump back or call asks.
+			m_Countdown -= (int)Math.Min(bytes >> 6, 1 << 20);
+
 			// What the walk finds is without the new one.
 			return (m_MemoryLeft -= bytes) >= 0 || Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
 		}
@@ -94,6 +97,19 @@ namespace JsEngine
 		// The same for what cannot stop itself: the next jump back or call asks.
 		public void CountOnly(int units) { m_Countdown -= units; }
 
+		// While Engine.Tick calls a timer and then what promises have waiting: when the time for both is over. Without a limit, and at other times, the largest number.
+		public long TaskDeadline = long.MaxValue;
+
+		public long NewDeadline { get { return TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue; } }
+
+		// The next one of the prototypes. There can be a million, so each is a step.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		JsObject Above(JsObject o)
+		{
+			m_Countdown--;
+			return o.Shape.Proto;
+		}
+
 		// The time for what C# asks for begins now, if it does not ask from inside a script.
 		public void StartClock()
 		{
@@ -101,7 +117,7 @@ namespace JsEngine
 				return;
 
 			m_Stopped = false;
-			m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
+			m_Deadline = Math.Min(NewDeadline, TaskDeadline);
 		}
 
 		// True: go on.
@@ -143,6 +159,7 @@ namespace JsEngine
 		// Error = new kind(message). Returns false, for `return Fail(..)`.
 		public bool Fail(string kind, string message)
 		{
+			CountOnly(message.Length >> 4); // it can have a text of the script in it, of any length
 			JsObject error = MakeError(ErrorProto(kind), message);
 			((Trace)error.Data).IsOpen = m_NativeTop == 0;
 			Error = Value.Of(Tag.Object, error);
@@ -315,7 +332,10 @@ namespace JsEngine
 		bool CallLibrary(JsFunction f, JsFunction target, int at, int count, int to)
 		{
 			m_NativeTop = at + 1 + count;
-			NewTarget = target;
+
+			if (!ReferenceEquals(NewTarget, target))
+				NewTarget = target;
+
 			bool ok = f.Native(this, at, count, to);
 			m_NativeTop = 0;
 			return ok;
@@ -1285,12 +1305,20 @@ namespace JsEngine
 					case Op.Jmp:
 						goto jump;
 					case Op.JmpT:
-						if (stack[bp + i.A].Truthy)
-							goto jump;
+						{
+							ref Value v = ref stack[bp + i.A];
+
+							if (!v.IsJustFalse && (v.IsJustTrue || v.Truthy))
+								goto jump;
+						}
 						continue;
 					case Op.JmpF:
-						if (!stack[bp + i.A].Truthy)
-							goto jump;
+						{
+							ref Value v = ref stack[bp + i.A];
+
+							if (v.IsJustFalse || !v.IsJustTrue && !v.Truthy)
+								goto jump;
+						}
 						continue;
 					case Op.JmpNullish:
 						if (stack[bp + i.A].IsNullish)

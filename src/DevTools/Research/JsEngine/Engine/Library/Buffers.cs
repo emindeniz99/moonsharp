@@ -436,7 +436,7 @@ namespace JsEngine
 				runtime.Method(runtime.PropertiesOf(m_BufferClass), "isView", 1, (r, at, n, to) =>
 				{
 					Value v = r.Argument(at, n, 0);
-					return r.Return(to, Value.Of(DataOf<TypedView>(v) != null || DataOf<DataView>(v) != null));
+					return r.Return(to, DataOf<TypedView>(v) != null || DataOf<DataView>(v) != null);
 				});
 				BufferGetter(runtime, "byteLength", b => Value.Of((double)b.Bytes.Length));
 				BufferGetter(runtime, "maxByteLength", b => Value.Of((double)(b.Most < 0 || b.IsDetached ? b.Bytes.Length : b.Most)));
@@ -663,7 +663,7 @@ namespace JsEngine
 
 					var items = new Value[list.Length];
 					Array.Copy(list.Items, items, items.Length);
-					return r.Return(own, Value.Of(r.MakeArray(items, items.Length)));
+					return r.Return(own, r.MakeArray(items, items.Length));
 				}
 
 				return LengthOf(r, own, out length);
@@ -993,12 +993,12 @@ namespace JsEngine
 				JsFunction f;
 				int own;
 
-				if (!This(r, at, out view) || !r.FunctionArgument(at, count, 0, out f) || !r.Reserve(6, out own))
+				if (!This(r, at, out view) || (f = r.FunctionArgument(at, count, 0)) == null || !r.Reserve(6, out own))
 					return false;
 
 				int length = view.Length, call = own + 2;
 				Value self = r.Argument(at, count, 1);
-				var kept = how == Visit.Filter ? new List<double>() : null;
+				var kept = how == Visit.Filter ? new Rows<double>() : null;
 
 				if (how == Visit.Map && !ConstructLike(r, at, view, own, length, out made))
 					return false;
@@ -1034,12 +1034,12 @@ namespace JsEngine
 							break;
 						case Visit.Every:
 							if (!yes)
-								return r.Return(to, Value.Of(false));
+								return r.Return(to, false);
 
 							break;
 						case Visit.Some:
 							if (yes)
-								return r.Return(to, Value.Of(true));
+								return r.Return(to, true);
 
 							break;
 						case Visit.Find:
@@ -1051,7 +1051,7 @@ namespace JsEngine
 						case Visit.FindIndex:
 						case Visit.FindLastIndex:
 							if (yes)
-								return r.Return(to, Value.Of((double)k));
+								return r.Return(to, (double)k);
 
 							break;
 					}
@@ -1063,7 +1063,7 @@ namespace JsEngine
 						return false;
 
 					for (int k = 0; k < kept.Count; k++)
-						made.Set(k, kept[k]);
+						made.Set(k, kept.Items[k]);
 
 					if (!r.Work(kept.Count >> 2))
 						return false;
@@ -1079,7 +1079,7 @@ namespace JsEngine
 				JsFunction f;
 				int own, step = 0;
 
-				if (!This(r, at, out view) || !r.FunctionArgument(at, count, 0, out f) || !r.Reserve(6, out own))
+				if (!This(r, at, out view) || (f = r.FunctionArgument(at, count, 0)) == null || !r.Reserve(6, out own))
 					return false;
 
 				int length = view.Length;
@@ -1162,7 +1162,7 @@ namespace JsEngine
 
 				// A length that became smaller meanwhile leaves undefined behind.
 				if (includes && wanted.IsUndefined && from < length && there < length)
-					return r.Return(to, Value.Of(true));
+					return r.Return(to, true);
 
 				if (wanted.IsNumber && from >= 0 && from < length)
 				{
@@ -1182,6 +1182,16 @@ namespace JsEngine
 
 			static bool Join(Runtime r, int at, int to, Value by, bool local)
 			{
+				long held = r.m_HeldBytes;
+				string text;
+				bool ok = JoinTexts(r, at, by, local, out text);
+				r.m_HeldBytes = held;
+				return ok && r.Return(to, Value.Of(text));
+			}
+
+			static bool JoinTexts(Runtime r, int at, Value by, bool local, out string text)
+			{
+				text = null;
 				TypedView view;
 				string separator = ",";
 				int own;
@@ -1191,7 +1201,7 @@ namespace JsEngine
 
 				int length = view.Length;
 
-				if (!by.IsUndefined && !r.ToText(ref by, out separator) || !r.Reserve(2, out own) || !r.Room(24 + 8L * length) || !r.Work(length))
+				if (!by.IsUndefined && (separator = r.ToText(ref by)) == null || !r.Reserve(2, out own) || !r.Room(24 + 8L * length) || !r.Work(length))
 					return false;
 
 				var parts = new string[length];
@@ -1213,19 +1223,24 @@ namespace JsEngine
 							if (!r.Stack[own].IsFunction)
 								return r.FailType("toLocaleString is not a function");
 
-							if (!r.CallWith((JsFunction)r.Stack[own].Object, item, 0, default(Value), own) || !r.ToText(ref r.Stack[own], out parts[k]))
+							if (!r.CallWith((JsFunction)r.Stack[own].Object, item, 0, default(Value), own) || (parts[k] = r.ToText(ref r.Stack[own])) == null)
 								return false;
 						}
 						else
 							parts[k] = r.NumberText(item.Number);
 
-						r.Charge(24 + 2 * parts[k].Length);
+						if (!r.HoldText(parts[k]))
+							return false;
 					}
 
 					size += parts[k].Length + separator.Length;
 				}
 
-				return r.RoomForText(size) && r.Work((int)Math.Min(int.MaxValue, size >> 4)) && r.Return(to, Value.Of(string.Join(separator, parts)));
+				if (!r.RoomForText(size) || !r.Work((int)Math.Min(int.MaxValue, size >> 4)))
+					return false;
+
+				text = string.Join(separator, parts);
+				return true;
 			}
 
 			static bool Reverse(Runtime r, TypedView view)
@@ -1488,7 +1503,7 @@ namespace JsEngine
 					return r.Fail("RangeError", "Invalid DataView length " + length);
 
 				r.Charge(PlainObject.Bytes + TypedView.Size);
-				return r.Return(to, Value.Of(new PlainObject(m_DataShape) { Data = new DataView { Buffer = buffer, Offset = (int)from, Count = (int)length } }));
+				return r.Return(to, new PlainObject(m_DataShape) { Data = new DataView { Buffer = buffer, Offset = (int)from, Count = (int)length } });
 			}
 
 			void SetupData(Runtime runtime)

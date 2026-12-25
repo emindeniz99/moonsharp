@@ -3,6 +3,7 @@
 // An error stops the lexer, which then gives EOF for ever; every loop here ends at EOF, so the parser falls out of
 // its recursion and Parse returns null with the first error. Nothing is thrown for a wrong script.
 using System;
+using System.Collections.Generic;
 
 namespace JsEngine.Parsing
 {
@@ -137,6 +138,9 @@ namespace JsEngine.Parsing
 
 		void Unexpected()
 		{
+			if (Failed)
+				return; // the lexer said it already, and its token can have no end
+
 			if (L.Kind == T.EOF)
 				Fail("Unexpected end of input");
 			else
@@ -284,6 +288,16 @@ namespace JsEngine.Parsing
 			m_RefScopes[m_RefCount++] = m_Scope;
 		}
 
+		bool m_IsAlias; // import a = N.b is read
+		List<Identifier> m_Twins; // the variable that has the name after an import and something else had it
+
+		// What `declare` says can be said again.
+		void FailTwice(string name, int at)
+		{
+			if (m_Ambient == 0)
+				FailAt("Identifier '" + name + "' has already been declared", at);
+		}
+
 		Variable Declare(Identifier id, VariableKind kind)
 		{
 			string name = id.Name;
@@ -299,7 +313,7 @@ namespace JsEngine.Parsing
 
 			// the parameter of a catch and the declarations of its block are one scope for this
 			if ((lexical || kind == VariableKind.Function) && scope.Kind == ScopeKind.Block && scope.Parent != null && scope.Parent.Kind == ScopeKind.Catch && scope.Parent.FindHere(name) != null)
-				FailAt("Identifier '" + name + "' has already been declared", id.Start);
+				FailTwice(name, id.Start);
 
 			Variable caught = null;
 
@@ -311,7 +325,7 @@ namespace JsEngine.Parsing
 					Variable inner = scope.FindHere(name);
 
 					if (inner != null && inner.Kind != VariableKind.Var && !(inner.Kind == VariableKind.CatchParameter))
-						FailAt("Identifier '" + name + "' has already been declared", id.Start);
+						FailTwice(name, id.Start);
 
 					if (caught == null && inner != null && inner.Kind == VariableKind.CatchParameter)
 						caught = inner;
@@ -324,10 +338,24 @@ namespace JsEngine.Parsing
 				Variable passed = scope.Function.FindHere(name);
 
 				if (passed != null && passed.LastVar >= scope.Start)
-					FailAt("Identifier '" + name + "' has already been declared", id.Start);
+					FailTwice(name, id.Start);
 			}
 
 			Variable v = scope.FindHere(name);
+
+			if (v != null && m_TS && (kind == VariableKind.Import || m_IsAlias || v.IsImport))
+			{
+				// If the import is a type, no code uses it and it is dropped. The name is that of the value.
+				var other = new Variable { Name = name, Kind = kind, Scope = scope, Declared = id.Start, IsImport = kind == VariableKind.Import || m_IsAlias };
+				id.Variable = other;
+
+				if (!other.IsImport)
+					scope.Replace(v, other);
+
+				m_Twins ??= new List<Identifier>();
+				m_Twins.Add(new Identifier { Name = name, Start = id.Start, Variable = other.IsImport ? v : other });
+				return other;
+			}
 
 			if (v != null)
 			{
@@ -345,7 +373,7 @@ namespace JsEngine.Parsing
 				}
 				else if (!(varLike && newVarLike))
 				{
-					FailAt("Identifier '" + name + "' has already been declared", id.Start);
+					FailTwice(name, id.Start);
 				}
 				else
 				{
@@ -360,6 +388,7 @@ namespace JsEngine.Parsing
 			{
 				v = scope.Add(name, kind, id.Start);
 				v.PlainFunction = kind == VariableKind.Function && m_PlainFunction;
+				v.IsImport = m_TS && (kind == VariableKind.Import || m_IsAlias);
 			}
 
 			if (kind == VariableKind.Var)
@@ -455,6 +484,9 @@ namespace JsEngine.Parsing
 				Resolve(id, m_RefScopes[i]);
 			}
 
+			if (m_TS)
+				FindTypes();
+
 			// The names that the body has for itself.
 			for (int i = 0; i < m_BodyVarCount; i++)
 				ToBody(m_BodyVars[i]);
@@ -527,6 +559,8 @@ namespace JsEngine.Parsing
 								v.NeedsCheck = outer == null || !outer.ClassMember; // its own name in extends and in computed keys
 							else if (outer == null)
 								v.NeedsCheck = id.Start < v.Declared;
+							else if (v.Kind == VariableKind.Parameter)
+								v.NeedsCheck = outer.Start < s.BodyStart; // only a function among the parameters can run before they all have their values
 							else
 								v.NeedsCheck = outer.Hoisted || outer.Start < v.Declared;
 						}
@@ -608,12 +642,15 @@ namespace JsEngine.Parsing
 
 			for (int i = 0; i < m_ExportRefCount && !Failed; i++)
 			{
-				if (program.Scope.FindHere(m_ExportRefs[i].Name) == null)
+				if (program.Scope.FindHere(m_ExportRefs[i].Name) == null && !(m_TypeNames != null && m_TypeNames.Contains(m_ExportRefs[i].Name)))
 					FailAt("Export '" + m_ExportRefs[i].Name + "' is not defined", m_ExportRefs[i].Start);
 			}
 
 			if (!Failed)
 				ResolveReferences();
+				program.Uses = m_Refs;
+				program.UsedIn = m_RefScopes;
+				program.UseCount = m_RefCount;
 
 			return program;
 		}
@@ -624,7 +661,7 @@ namespace JsEngine.Parsing
 			var e = s as ExpressionStatement;
 			var text = e == null ? null : e.Expression as StringLiteral;
 
-			if (text == null || text.Parenthesized)
+			if (text == null || text.Parenthesized || Failed)
 				return false;
 
 			e.Directive = L.Source.Substring(text.Start + 1, text.End - text.Start - 2);
@@ -694,7 +731,27 @@ namespace JsEngine.Parsing
 
 					return ParseExport();
 				case T.At:
-					return new DeclarationStatement(ParseClass(NodeKind.ClassDeclaration, true));
+					{
+						m_Decorators = ParseDecorators();
+
+						if (m_TS && IsName(n_abstract) && PeekSameLine() == T.Class)
+							L.Next();
+
+						if (L.Kind != T.Export)
+							return new DeclarationStatement(ParseClass(NodeKind.ClassDeclaration, true));
+
+						if (m_Scope != m_ItemScope)
+							Fail("'import' and 'export' may only appear at the top level");
+
+						// @a export class: those of the class behind the export
+						int at = L.Start;
+						Statement export = ParseExport();
+
+						if (m_Decorators != null && !Failed)
+							FailAt("Decorators are not valid here", at);
+
+						return export;
+					}
 				case T.Name:
 					if (IsName(n_let) && IsLetDeclaration())
 						return ParseVariableStatement(DeclarationKind.Let);
@@ -1187,7 +1244,7 @@ namespace JsEngine.Parsing
 					v.Init = ParseMaybeAssign(forHead);
 					CheckCover(valueAt);
 				}
-				else if (!forHead || !(L.Kind == T.In || IsName(n_of)))
+				else if (m_Ambient == 0 && (!forHead || !(L.Kind == T.In || IsName(n_of))))
 				{
 					if (kind >= DeclarationKind.Using || kind == DeclarationKind.Const && !m_TS)
 						Fail("Missing initializer in const declaration");
@@ -1513,19 +1570,26 @@ namespace JsEngine.Parsing
 		// private names: those that the classes around declare, and the uses that no class has answered yet
 		string[] m_PrivateNames = new string[8];
 		byte[] m_PrivateKinds = new byte[8];
+		int[] m_PrivateBefore = new int[8]; // the place of the same name in a class around, or -1
+		Dictionary<string, int> m_PrivatePlaces; // of the innermost one of each name
 		int m_PrivateCount, m_ClassDepth;
 		PrivateIdentifier[] m_PrivateUses = new PrivateIdentifier[8];
 		int m_PrivateUseCount;
 
 		const byte PrivateGetter = 1, PrivateSetter = 2, PrivateOther = 3, PrivateStatic = 4;
 
+		int PrivatePlace(string name)
+		{
+			int place;
+			return m_PrivatePlaces != null && m_PrivatePlaces.TryGetValue(name, out place) ? place : -1;
+		}
+
 		void DeclarePrivate(string name, byte kind, int from, int at)
 		{
-			for (int i = from; i < m_PrivateCount; i++)
-			{
-				if ((object)m_PrivateNames[i] != name)
-					continue;
+			int i = PrivatePlace(name);
 
+			if (i >= from)
+			{
 				byte had = m_PrivateKinds[i];
 
 				if ((had & PrivateStatic) == (kind & PrivateStatic) && (had & 3) + (kind & 3) == 3 && (had & 3) != 3 && (kind & 3) != 3)
@@ -1540,8 +1604,12 @@ namespace JsEngine.Parsing
 			{
 				Array.Resize(ref m_PrivateNames, m_PrivateCount * 2);
 				Array.Resize(ref m_PrivateKinds, m_PrivateCount * 2);
+				Array.Resize(ref m_PrivateBefore, m_PrivateCount * 2);
 			}
 
+			m_PrivatePlaces = m_PrivatePlaces ?? new Dictionary<string, int>();
+			m_PrivatePlaces[name] = m_PrivateCount;
+			m_PrivateBefore[m_PrivateCount] = i;
 			m_PrivateNames[m_PrivateCount] = name;
 			m_PrivateKinds[m_PrivateCount++] = kind;
 		}
@@ -1554,12 +1622,8 @@ namespace JsEngine.Parsing
 			for (int i = uses; i < m_PrivateUseCount; i++)
 			{
 				PrivateIdentifier use = m_PrivateUses[i];
-				bool found = false;
 
-				for (int k = names; k < m_PrivateCount && !found; k++)
-					found = (object)m_PrivateNames[k] == use.Name;
-
-				if (found)
+				if (PrivatePlace(use.Name) >= names)
 					continue;
 
 				if (m_ClassDepth == 1 && IsPrivateAround(use.Name))
@@ -1575,7 +1639,12 @@ namespace JsEngine.Parsing
 				m_PrivateUses[i] = null;
 
 			m_PrivateUseCount = keep;
-			m_PrivateCount = names;
+
+			while (m_PrivateCount > names)
+			{
+				m_PrivateCount--;
+				m_PrivatePlaces[m_PrivateNames[m_PrivateCount]] = m_PrivateBefore[m_PrivateCount];
+			}
 		}
 
 		Outer EnterFunction(bool isAsync, bool generator, bool arrow)
@@ -1634,6 +1703,7 @@ namespace JsEngine.Parsing
 			Expect(T.Function);
 			f.Generator = Eat(T.Star);
 			Identifier name = null;
+			bool isNew = false; // for TypeScript: the name was not there before
 
 			if (kind == NodeKind.FunctionDeclaration)
 			{
@@ -1641,7 +1711,17 @@ namespace JsEngine.Parsing
 				{
 					// the name belongs to the scope around: there yield and await mean what they mean around
 					m_PlainFunction = !isAsync && !f.Generator;
-					name = ParseBindingIdentifier(VariableKind.Function);
+					isNew = m_TS && m_Scope.FindHere(L.Value) == null;
+
+					if (m_TS && !isNew && IsOverload())
+					{
+						name = new Identifier { Name = L.Value };
+						L.Next();
+					}
+					else
+					{
+						name = ParseBindingIdentifier(VariableKind.Function);
+					}
 				}
 				else if (nameRequired)
 				{
@@ -1688,6 +1768,9 @@ namespace JsEngine.Parsing
 				}
 
 				// an overload: the declaration that follows has the body
+				if (isNew)
+					m_Scope.RemoveLast();
+
 				Semicolon();
 				return null;
 			}
@@ -1794,8 +1877,14 @@ namespace JsEngine.Parsing
 					break;
 				}
 
+				if (m_TS && L.Kind == T.At)
+				{
+					f.DecoratorAt = L.Start;
+					ParseDecorators();
+				}
+
 				Node p = m_TS ? ParseTypeScriptParameter() : ParseBindingElement(VariableKind.Parameter);
-				simple = simple && p.Kind == NodeKind.Identifier;
+				simple = simple && (p.Kind == NodeKind.Identifier || p is TSParameterProperty && ((TSParameterProperty)p).Parameter.Kind == NodeKind.Identifier);
 				Push(p);
 
 				if (L.Kind != T.RParen)
@@ -1932,8 +2021,8 @@ namespace JsEngine.Parsing
 			if (!Enter())
 				return c;
 
-			if (L.Kind == T.At)
-				c.Decorators = ParseDecorators();
+			c.Decorators = L.Kind == T.At ? ParseDecorators() : m_Decorators;
+			m_Decorators = null;
 
 			Expect(T.Class);
 			bool strict = m_Strict;
@@ -2021,6 +2110,8 @@ namespace JsEngine.Parsing
 
 			return c;
 		}
+
+		Decorator[] m_Decorators; // before the export of the class that comes
 
 		Decorator[] ParseDecorators()
 		{
@@ -2286,7 +2377,7 @@ namespace JsEngine.Parsing
 
 		ImportAttribute[] ParseImportAttributes()
 		{
-			if (L.Kind != T.With)
+			if (L.Kind != T.With && !(m_TS && L.Kind == T.Name && L.Value == "assert" && !L.NewlineBefore))
 				return null;
 
 			L.Next();
@@ -2329,6 +2420,9 @@ namespace JsEngine.Parsing
 
 			if (m_TS && TryTypeScriptImport(start, out Statement special))
 				return special;
+
+			if (m_Scope.Parent != null && m_Ambient == 0)
+				FailAt("An import in a namespace cannot name a module", start);
 
 			if (L.Kind == T.String)
 			{
@@ -2533,6 +2627,10 @@ namespace JsEngine.Parsing
 				{
 					int at = L.Start;
 					d.Declaration = ParseMaybeAssign(false);
+
+					if (m_TS)
+						CanBeType(d);
+
 					CheckCover(at);
 					Semicolon();
 				}

@@ -713,17 +713,41 @@ namespace JsEngine.Parsing
 					return ParseVariableStatement(DeclarationKind.Var);
 				case T.If:
 					{
-						var n = new IfStatement();
-						L.Next();
-						Expect(T.LParen);
-						n.Test = ParseExpression();
-						Expect(T.RParen);
-						n.Consequent = ParseSubStatement();
+						// else if … else if …: a chain as long as the author likes, without a level each
+						IfStatement first = null, last = null;
 
-						if (Eat(T.Else))
-							n.Alternate = ParseSubStatement();
+						for (; ; )
+						{
+							var n = new IfStatement { Start = L.Start };
+							L.Next();
+							Expect(T.LParen);
+							n.Test = ParseExpression();
+							Expect(T.RParen);
+							n.Consequent = ParseSubStatement();
+							n.End = L.LastEnd;
 
-						return Finish(n, start);
+							if (last == null)
+								first = n;
+							else
+								last.Alternate = n;
+
+							last = n;
+
+							if (!Eat(T.Else))
+								break;
+
+							if (L.Kind != T.If)
+							{
+								n.Alternate = ParseSubStatement();
+								break;
+							}
+						}
+
+						// each if of the chain ends where the chain ends
+						for (IfStatement n = first; n != null; n = n.Alternate as IfStatement)
+							n.End = L.LastEnd;
+
+						return first;
 					}
 				case T.For:
 					return ParseFor();
@@ -1661,6 +1685,10 @@ namespace JsEngine.Parsing
 		BlockStatement ParseFunctionBody(FunctionNode f)
 		{
 			var block = new BlockStatement();
+
+			if (!Enter())
+				return block;
+
 			int start = L.Start;
 			bool strictBefore = m_Strict;
 
@@ -1697,6 +1725,7 @@ namespace JsEngine.Parsing
 			m_Scope.Strict = m_Strict;
 			f.ContainsYield = m_ContainsYield;
 			f.ContainsAwait = m_ContainsAwait;
+			m_Depth--;
 			Expect(T.RBrace);
 			return Finish(block, start);
 		}
@@ -1758,6 +1787,9 @@ namespace JsEngine.Parsing
 		{
 			int start = L.Start;
 			var c = new ClassNode(kind);
+
+			if (!Enter())
+				return c;
 
 			if (L.Kind == T.At)
 				c.Decorators = ParseDecorators();
@@ -1840,6 +1872,7 @@ namespace JsEngine.Parsing
 			Expect(T.RBrace);
 			c.Scope = CloseScope();
 			m_Strict = strict;
+			m_Depth--;
 			Finish(c, start);
 
 			if (kind == NodeKind.ClassDeclaration && outerName != null && outerName.Variable != null)

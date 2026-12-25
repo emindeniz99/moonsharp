@@ -103,6 +103,7 @@ namespace JsEngine
 			if (parent != null)
 			{
 				m_Private = parent.m_Private;
+				m_Depth = parent.m_Depth;
 				m_Types = parent.m_Types;
 				m_FieldKeys = parent.m_FieldKeys;
 			}
@@ -575,7 +576,7 @@ namespace JsEngine
 		FunctionCode Finish(string name, int parameters, bool rest)
 		{
 			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Max > short.MaxValue)
-				throw new NotSupportedException("a function as long as this");
+				throw Refused("The function is too long: " + m_Code.Count + " instructions, " + m_K.Count + " constants and " + m_Max + " registers, of 32767 each");
 
 			bool onStack = rest && m_Rest != null && !m_RestIsRead;
 
@@ -1254,6 +1255,7 @@ namespace JsEngine
 			int save = m_Next;
 			Scope outer = m_Scope;
 			m_Position = n.Start;
+			Enter();
 
 			switch (n.Kind)
 			{
@@ -1321,23 +1323,30 @@ namespace JsEngine
 					break;
 				case NodeKind.IfStatement:
 					{
-						var i = (IfStatement)n;
-						var no = new List<int>();
-						Condition(i.Test, false, no);
-						m_Next = save;
-						Statement(i.Consequent);
+						var over = new List<int>();
 
-						if (i.Alternate != null)
+						// else if after else if is a chain, not a nest.
+						for (var i = (IfStatement)n; i != null;)
 						{
-							int over = Ends(i.Consequent) ? -1 : Emit(Op.Jmp, 0, 0, 0);
-							Patch(no, Here);
-							Statement(i.Alternate);
+							var no = new List<int>();
+							m_Position = i.Start;
+							Condition(i.Test, false, no);
+							m_Next = save;
+							Statement(i.Consequent);
 
-							if (over >= 0)
-								Patch(over, Here);
-						}
-						else
+							if (i.Alternate != null && !Ends(i.Consequent))
+								over.Add(Emit(Op.Jmp, 0, 0, 0));
+
 							Patch(no, Here);
+							var next = i.Alternate as IfStatement;
+
+							if (i.Alternate != null && next == null)
+								Statement(i.Alternate);
+
+							i = next;
+						}
+
+						Patch(over, Here);
 					}
 					break;
 				case NodeKind.BlockStatement:
@@ -1434,6 +1443,7 @@ namespace JsEngine
 			}
 
 			m_Scope = outer;
+			m_Depth--;
 			m_Next = save;
 		}
 
@@ -1856,8 +1866,11 @@ namespace JsEngine
 			if (f.Await)
 			{
 				int value = Temporary();
+				position = m_Position;
+				m_Position = f.Right.Start;
 				Emit(Op.AsyncNext, state, value, 0);
 				Emit(Op.Await, value, value, 0);
+				m_Position = position;
 				Emit(Op.AsyncValue, state, value, 0);
 				loop.Breaks.Add(Emit(Op.JmpT, state + 3, 0, 0));
 				Move(to, value);

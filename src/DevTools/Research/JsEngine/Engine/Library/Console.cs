@@ -820,7 +820,8 @@ namespace JsEngine
 
 				if (columns != null)
 					for (int k = 0; k < columns.Length && k < MostItems; k++)
-						names.Add(R.TextOf(columns.Items[k]));
+						if (!columns.Items[k].IsHole)
+							names.Add(R.TextOf(columns.Items[k]));
 
 				for (int k = 0; k < count + keys.Count && !IsFull; k++)
 				{
@@ -842,7 +843,8 @@ namespace JsEngine
 					JsArray items = ElementsOf(inner);
 
 					for (int j = 0; items != null && j < items.Length && j < MostItems; j++)
-						Add(names, row, j.ToString(), Cell(ref items.Items[j]), columns != null);
+						if (!items.Items[j].IsHole)
+							Add(names, row, j.ToString(), Cell(ref items.Items[j]), columns != null);
 
 					foreach (int slot in Keys(inner))
 						if (names.Count <= MostItems)

@@ -27,6 +27,7 @@ namespace JsParserCheck
 				else if (a == "--time") time = true;
 				else if (a == "--quiet") quiet = true;
 				else if (a == "--test262") test262 = true;
+				else if (a == "--deep") return Deep.Run(args);
 				else if (test262 && files == 0)
 				{
 					files++;

@@ -154,8 +154,10 @@ namespace JsEngine
 		public Name[] Keys; // null for const [a, b] = f()
 		public int[] Registers; // -1 for const [, b]
 		public int After; // the instruction after those that take an object apart
-		public ObjectLiteral Last; // the literal that Places is for: where it has each key, or null if it lacks one
-		public int[] Places;
+		// The literals that came last, since f can return one here and one there, and where each has the keys: null if it lacks one.
+		public readonly ObjectLiteral[] Literals = new ObjectLiteral[4];
+		public readonly int[][] Places = new int[4][];
+		public int Next;
 	}
 
 	enum MemberKind : byte { Method, Getter, Setter }

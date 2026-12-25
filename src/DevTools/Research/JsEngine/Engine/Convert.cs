@@ -135,6 +135,9 @@ namespace JsEngine
 				case Tag.Symbol:
 					text = null;
 					return FailType("Cannot convert a Symbol value to a string");
+				case Tag.Hole:
+					text = "undefined"; // the element that is not there
+					return true;
 				default:
 					Value simple;
 					text = null;

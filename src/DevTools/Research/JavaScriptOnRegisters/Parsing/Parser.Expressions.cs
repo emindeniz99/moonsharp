@@ -415,6 +415,9 @@ namespace JsEngine.Parsing
 			var n = new CallExpression(NodeKind.NewExpression);
 			int at = L.Start;
 
+			if (!Enter())
+				return n;
+
 			if (L.Kind == T.Import && Peek() == T.LParen)
 				Fail("Cannot use new with import");
 
@@ -435,6 +438,7 @@ namespace JsEngine.Parsing
 				n.Arguments = Array.Empty<Expression>();
 			}
 
+			m_Depth--;
 			return Finish(n, start);
 		}
 

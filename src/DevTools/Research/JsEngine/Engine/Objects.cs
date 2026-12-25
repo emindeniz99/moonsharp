@@ -27,6 +27,7 @@ namespace JsEngine
 		public readonly bool IsPrivate; // #name
 		public readonly int Hash;
 		public Name Next; // in the table of the runtime
+		public PlainObject Entries; // of a symbol that is a key of a WeakMap: what an object has in itself
 
 		public const int Bytes = 48;
 

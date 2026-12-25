@@ -469,6 +469,9 @@ namespace JsEngine.Parsing
 			if (!start && (cp == 0xb7 || cp == 0x387 || (cp >= 0x1369 && cp <= 0x1371) || cp == 0x19da || cp == 0x30fb || cp == 0xff65))
 				return true;
 
+			if (cp >= 0xd800 && cp < 0xe000)
+				return false; // half a pair
+
 			string s = char.ConvertFromUtf32(cp);
 			return IsNameCategory(CharUnicodeInfo.GetUnicodeCategory(s, 0), start) || IsNewerName != null && IsNewerName(cp, start);
 		}

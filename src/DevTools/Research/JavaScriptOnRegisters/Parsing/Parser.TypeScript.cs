@@ -1099,6 +1099,9 @@ namespace JsEngine.Parsing
 		{
 			var n = new TSModuleDeclaration();
 
+			if (!Enter())
+				return Finish(n, start);
+
 			if (IsName(n_namespace) || IsName(n_module))
 				L.Next();
 
@@ -1136,6 +1139,7 @@ namespace JsEngine.Parsing
 			m_Scope = scope.Parent;
 			m_ItemScope = items;
 			n.Scope = scope;
+			m_Depth--;
 			AddHolder(n, start);
 			return n;
 		}

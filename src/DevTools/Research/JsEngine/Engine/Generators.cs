@@ -348,7 +348,7 @@ namespace JsEngine
 
 			if (mode == ResumeMode.Next && received.IsUndefined && Stack[state + 1].IsFunction && ((JsFunction)Stack[state + 1].Object).Native != null || Stack[state + 1].IsNumber && mode == ResumeMode.Next)
 			{
-				int step = StepIterator(state, value);
+				int step = StepIterator(state, value, true);
 
 				if (step == 0)
 				{
@@ -422,7 +422,7 @@ namespace JsEngine
 
 			if (mode == ResumeMode.Next && next.IsNumber)
 			{
-				int step = StepIterator(state, value);
+				int step = StepIterator(state, value, true);
 				Stack[state + 3].SetBoolean(step == 0);
 				return step >= 0;
 			}

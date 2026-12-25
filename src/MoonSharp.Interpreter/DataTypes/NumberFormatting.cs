@@ -1,5 +1,4 @@
 using System;
-using System.Numerics;
 using System.Threading;
 using MoonSharp.Interpreter.CoreLib.StringLib;
 
@@ -363,25 +362,31 @@ namespace MoonSharp.Interpreter
 
 			// The decimal, the number and the distance to the next double, all times 10^-scale and 2^-binary
 			// where those are fractions.
-			BigInteger tens = BigInteger.Pow(10, Math.Abs(scale));
-			BigInteger text = digits, number = mantissa, step = BigInteger.One;
+			BigNatural text = new BigNatural(digits), number = new BigNatural((ulong)mantissa), step = new BigNatural(1);
 
-			if (scale >= 0) text *= tens;
-			else { number *= tens; step = tens; }
+			if (scale >= 0) text.MultiplyByPowerOf10(scale);
+			else { number.MultiplyByPowerOf10(-scale); step.MultiplyByPowerOf10(-scale); }
 
-			if (binary >= 0) { number <<= binary; step <<= binary; }
-			else text <<= -binary;
+			if (binary >= 0) { number.ShiftLeft(binary); step.ShiftLeft(binary); }
+			else text.ShiftLeft(-binary);
 
-			BigInteger off = text - number;
+			int order = text.CompareTo(number);
 
-			if (off.Sign == 0)
+			if (order == 0)
 				return true;
 
-			// Below a power of two the doubles are half as far apart.
-			if (off.Sign < 0 && mantissa == 1L << 52 && biased > 1)
-				return BigInteger.Abs(off) * 4 <= step;
+			BigNatural off = order > 0 ? text : number;
+			off.Subtract(order > 0 ? number : text);
+			off.ShiftLeft(1);
 
-			int side = (BigInteger.Abs(off) * 2).CompareTo(step);
+			// Below a power of two the doubles are half as far apart.
+			if (order < 0 && mantissa == 1L << 52 && biased > 1)
+			{
+				off.ShiftLeft(1);
+				return off.CompareTo(step) <= 0;
+			}
+
+			int side = off.CompareTo(step);
 			return side < 0 || (side == 0 && (mantissa & 1) == 0);
 		}
 

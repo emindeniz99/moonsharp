@@ -28,6 +28,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
+			// The chunks whose breakpoints have changed, until the script's thread sets their traps (Processor.ApplyTraps).
+			// Any thread adds one, under the lock of the list.
+			// Weak: a chunk can go before its turn comes.
+			public readonly List<WeakReference<ByteCode>> StaleTraps = new List<WeakReference<ByteCode>>();
+			public volatile bool TrapsStale;
+			// Whether the last checkpoint showed its instruction to the debugger.
+			public bool Listened;
+			// Register code runs the instruction of a trap; the checkpoint that follows is only there to read Run again.
+			public bool AfterTrap;
+
 			// While Processor.BeginRecovery gives its reserve: one for the Script, not for each coroutine.
 			public bool Recovering;
 
@@ -88,6 +98,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			/// <summary>
+			/// Lets the loop run one instruction, which is counted already, and take its checkpoint at the next one.
+			/// </summary>
+			public void PassTrap()
+			{
+				Executed += Armed - Countdown;
+				Armed = 1;
+				Countdown = 2;
+				AfterTrap = true;
+			}
+
+			/// <summary>
 			/// Makes a running loop take its checkpoint at the next instruction. Any thread: another thread than the
 			/// script's only writes the countdown, which the loop can overwrite in the same moment (the checkpoint then
 			/// comes with the interval, at most INTERRUPT_INTERVAL instructions later), and the instructions that were
@@ -96,7 +117,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public void Wake()
 			{
 				if (CurrentThread().Id == System.Threading.Volatile.Read(ref OwningThread))
+				{
+					AfterTrap = false;
 					Rearm(0);
+				}
 				else
 					Countdown = 0;
 			}
@@ -190,6 +214,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public SourceRef Header;
 			// The header had a breakpoint when the function was called: it is for the first statement.
 			public bool HeaderBreakpoint;
+			// Header is that of the frame. It is not for a frame that the debugger did not see from its start.
+			public bool HasHeader;
 		}
 	}
 }

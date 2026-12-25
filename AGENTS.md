@@ -245,9 +245,10 @@ locally one build in one browser is the minimum:
 
 ```sh
 cd src/Hosting/browser
-npm ci && npx tsc -p tsconfig.json && dotnet publish -c Release
+npm ci && npm run build && dotnet publish -c Release
 npx playwright install --with-deps chromium
 timeout 900 node test/smoke.mjs bin/Release/net10.0/publish/wwwroot ../fixtures chromium
+timeout 300 node test/editor.mjs bin/Release/net10.0/publish/wwwroot ../fixtures chromium   # the editor of the playground
 ```
 
 **Dockerfile COPY check.** The `docker-ci` job builds from a copy of the folders

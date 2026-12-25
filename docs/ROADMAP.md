@@ -30,6 +30,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | 2026-12-24 | The goal is to run scripts that arrive at run time, as source or as bytecode, for example from a server. Lua is not translated to C# in the build, not even as a trial. | Code that is made in the build cannot do that ([verdict](research/2026-12-24-next-engine-verdict.md)). |
 | 2026-12-24 | The register engine is the default. `ScriptOptions.RegisterVm = false` turns it off, and CI keeps running the stack engine. This replaces "not now" of 2026-10-29. | It passes every suite in both versions of Lua, and nine game programs take 0.65 to 0.72 of the stack engine's time as IL2CPP code ([plan](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)). |
 | 2026-12-24 | A debugger runs stack code. Debugging on register code itself (decided on 2026-10-29) waits until the stack code is to go. | While the stack code exists it brings the user nothing ([plan](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)). |
+| 2026-12-25 | A debugger debugs register code where it is: breakpoints are traps, and a step or a pause stops where a statement starts. This replaces the row above. | The owner wants the stack engine deleted once everything runs on register code, and the debugger was what still needed it ([design](research/2026-12-24-debugger-registers.md)). The coarser stops are those of Lua's line hook. |
 | 2026-12-24 | Lua 5.5 is the default, Lua 5.2 is one setting. This replaces "64-bit integers are a library type" of 2026-10-28; that type stays for Lua 5.2 scripts ([int64.md](int64.md)). | A 5.2 script pays almost nothing for it, and a new script gets integers ([lua-5.5](research/2026-12-24-lua-5.5.md)). |
 | 2026-10-29 | A value takes 24 bytes in a table. A 16-byte value is not tried yet. | Tables of fractions, strings and tables shrank by a third, tables of small integers grew to 1.9 times. The smaller value costs a type test at every read ([row A](research/2026-12-24-next-engine-verdict.md)). |
 | 2026-10-28 | Modernise MoonSharp in place, one measured step at a time, and do not start again from Lua-CSharp. | Lua-CSharp cannot call C# types that you do not own, and had no debugger and no synchronous coroutines. |
@@ -98,7 +99,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | `MoonSharp.Interpreter.dll`, `netstandard2.0` Release, as `tools/size/size.sh` builds it | Job `size` of `ci.yml`. It warns when the size is more than 512 bytes away from `tools/size/interpreter-dll.baseline` |
 | What MoonSharp adds to a NativeAOT program: `tools/size/probe` against `tools/size/hello` | The same job, a report without a baseline |
 | What MoonSharp adds to a Linux IL2CPP player, for each Unity version: `src/Unity/SizeProbe` | `unity.yml`. **Not run yet**, it needs the Unity secrets |
-| What the library, or a binding, adds to an IL2CPP program for x64 or ARM64: `src/DevTools/Research/UnityLocal/size.sh` | By hand, with Unity's il2cpp on the machine ([1.38 MB compressed on ARM64](research/2026-12-25-binding-size.md#the-library)) |
+| What the library, or a binding, adds to an IL2CPP program for x64 or ARM64: `src/DevTools/Research/UnityLocal/size.sh` | By hand, with Unity's il2cpp on the machine ([1.27 MB compressed on ARM64](research/2026-12-25-binding-size.md#the-library)) |
 | The generic code in an IL2CPP program, by class and by type: `tools/size/il2cpp-generics.py` | By hand, with Unity's il2cpp on the machine ([what it found](research/2026-12-25-il2cpp-generics.md)). `src/TestRunners/Il2cppInstructions` looks for new collections of structs in CI |
 
 The sections of a DLL are padded to 512 bytes, so the size moves in such steps. Two builds of one source are the same byte for byte.
@@ -122,6 +123,7 @@ As of 2026-12-25, 04:00 UTC. The branch has the documents.
 | `feat/checked-register-code` | The code of a dump is checked when it is loaded, stack code and register code; `Script.LoadVerifiedDump` for bytes whose signature the host has checked |
 | `feat/registers-own-frames` | Register code without the stack engine's frames, a step to the end of the stack engine |
 | `feat/debugger-traps` | Breakpoints that cost nothing where there is none |
+| `feat/debugger-register-steps` | Steps and a pause in register code, where statements start: a step over a long call takes 3.4 times as long as the call, not 9.6 ([as built](research/2026-12-24-debugger-registers.md#step-2-as-built)) |
 | `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |
 
 ## Next: the engine
@@ -144,8 +146,10 @@ the days, the risk, and the cheapest experiment that could stop it.
    and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
 4. **The call from register code into C#** without the way through the stack engine: on two branches, see above.
 5. **No stack code at load**: it is 21% of the work and 35% of the memory of a load, and none of it runs when each function has register
-   code. Errors, the debugger and dumps read it today. It is 44% of what a script holds of its source, and four smaller changes
-   take another quarter ([ranked](research/2026-12-25-kept-by-a-load.md)).
+   code. Errors, the debugger and dumps read it today. It is 44% of what a script holds of its source, and other changes
+   take another fifth ([ranked](research/2026-12-25-kept-by-a-load.md)): positions as numbers first, then symbols as numbers. An option that drops the
+   text of a source after its load would save 1 KB for each KB of ASCII; it is not built, because then a debugger that attaches later, or a host
+   that shows the line of an error, has no text.
 6. **Reading again on a phone**: `self.pos.x` as one instruction (branch `perf/register-paths`) takes 119 of the 405 write barriers out of
    `game_entities` and gains less than 3% on x64, and a shorter Lua call (`perf/register-calls`) 2.6% over the nine games, which is what
    the layout of the code moves by itself. Neither is built. A phone on which a barrier or a call costs more would change that.
@@ -254,6 +258,10 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
   another value (`io.stdout.write(t)`) says what the method takes and not "FILE* expected"; a call follows a chain of `__call` in a Lua 5.2 script too, where
   Lua 5.2 looks once (`pcall` does as 5.2 does);
   `debug.getinfo` inside a `__close` handler after an error still sees the function that failed.
+- **From the official tests, by price:** [what each of the 14 files that stop would
+  need](../src/DevTools/Research/Lua55/official-suite.md#for-the-owner-what-it-would-cost), every failed check of each and not only the first.
+  In the order proposed there: a metatable for files that scripts see; `string.dump` of a function with upvalues; hooks, with a plan of
+  their own; then the small ones (an error in a message handler calls it again, "bad self", the `source` of a chunk of `load`).
 - **Players for ARMv7:** `MOONSHARP_COMPACT_VALUES` has run on no device.
 
 ## Open: C# types and calls
@@ -306,9 +314,11 @@ answers most of this list.
 - **Browser:** which assumption replaces the 5 s target; budgets for the desktop start from CI's own numbers; measure the download again,
   since it is from October 2026; `WasmEnableSIMD=false` when the Lua workloads change; a cached runtime for repeat visits; whether the exact
   rounding of `string.format` is worth the 25 KB of `System.Runtime.Numerics`.
-- **What a debugger that looks costs**, 6 times the time ([measured](research/2026-12-24-debugger-traps.md)); at rest it costs nothing since `perf/debugger-idle`. In this order:
-  1. Breakpoints as traps in the code, 2 to 5 days: with a breakpoint set in any file every script still takes 6 times as long.
-  2. A stop that suspends a script that can wait and lets the game go on, 2 to 3 weeks, after a release.
+- **What a debugger that looks costs**, 6 times the time ([measured](research/2026-12-24-debugger-traps.md)); at rest it costs nothing since `perf/debugger-idle`, and a breakpoint only its function since `feat/debugger-traps`. During a step and from a pause to its stop it is asked at each statement of register code since `feat/debugger-register-steps`, 3 times the time. In this order ([design](research/2026-12-24-debugger-registers.md)):
+  1. No way out of register code for a debugger, 1 to 2 days, so that the debugger needs no stack engine. Two things still take it, and both need a decision: a breakpoint on a line where no statement starts (`else`, `repeat`, the `end` of an `if` or `do`; move it to the next statement and tell the client the line, as other debuggers do), and the `ByteCodeStep` actions of `DebuggerAction` (no server sends them; make them steps by statement, or take them away with the stack engine).
+  2. While a debugger looks, every instruction of register code goes through the checkpoint to find the next statement: a flag per instruction, or a countdown to the next statement, would take most of the 3 times away.
+  3. The condition of a breakpoint costs a microsecond each time: compile it once instead of walking its tree, when somebody has a conditional breakpoint in a hot loop.
+  4. A stop that suspends a script that can wait and lets the game go on, 2 to 3 weeks, after a release.
 - **Debugger** ([limits](debugging.md#limits)): source maps ([#244](https://github.com/moonsharp-devs/moonsharp/issues/244)); parameters in
   their order; the frames below a coroutine; watches that call functions and read C# objects.
 - **LuaCATS:** `List<string?>` with its mark inside, if somebody needs it; lua-language-server 3.19.2 once its digests have been read.

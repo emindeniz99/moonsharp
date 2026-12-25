@@ -2,26 +2,24 @@
 
 What a game pays before its first frame of Lua, and what to do about it. Two things matter most:
 
-1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua loaded in 16 ms instead of 45, and took two thirds of
-   the memory, when that was last measured (below). Bytecode holds the code of the [register engine](register-code.md) since then, so its scripts
-   run on the same engine as source.
-2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types are ready in 5 ms instead of 17.
+1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua load in 24 ms instead of 41, and take half
+   the memory. The scripts run on the same [engine](register-code.md) as source.
+2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types are ready in 5.5 ms instead of 16.
 
-Measured on IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without the engine. **Not measured on a phone**,
-where everything takes longer. The first time in a process, medians of 25. "Before" is the package before the changes of
-2026-12-24. The first row was measured later that day, the fastest of 21 runs. The rows about loading are from before the register engine. A load of source
-with it takes about as many instructions ([counted](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)) and leaves more code in
-memory, about 0.7 KB for each function ([measured](research/2026-12-24-register-vm-2.md)):
+Measured on 2026-12-25 on IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without the engine, with the incremental collector on.
+**Not measured on a phone**, where everything takes longer. The first time in a process, medians of 21. "At first" is the package before the
+changes of 2026-12-24, measured that day with the incremental collector off.
 
-<!-- LEAD: new numbers of the final engine for the two rows about loading, time and memory (src/DevTools/Research/GameStart). -->
-
-| | Time, ms, before | Now | Memory taken, MB, before | Now |
+| | Time, ms, at first | Now | Memory taken, MB, at first | Now |
 |---|---:|---:|---:|---:|
-| the first `new Script`, with any preset | 7 | 3 | 0.5 | not measured again |
-| register 50 types by reflection, and use each once | 18 | 17 | 3.0 | 2.3 |
-| register 50 types with generated bindings, and use each once | 7 | 5 | 1.4 | 0.8 |
-| load 200 KB of source | 52 | 45 | 21 | 15 |
-| load the same as bytecode | 16 | 16 to 18 | 10 | 10 |
+| the first `new Script`, with any preset | 7 | 2.4 to 3.0 | 0.5 | 0.2 to 0.3 |
+| register 50 types by reflection, and use each once | 18 | 16 | 3.0 | 1.6 |
+| register 50 types with generated bindings, and use each once | 7 | 5.5 | 1.4 | 0.6 |
+| load 200 KB of source | 52 | 41 | 21 | 17 |
+| load the same as bytecode | 16 | 24 | 10 | 7.5 |
+
+Bytecode takes longer to load than at first because it holds the code of the register engine too, and each function of it is
+[checked](safe-scripts.md) before it runs. In return its scripts run in about two thirds of the time.
 
 Two copies of one program differed by up to 7%.
 

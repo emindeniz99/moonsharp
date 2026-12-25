@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Execution.VM;
@@ -310,7 +309,20 @@ namespace MoonSharp.Interpreter.Interop
 			{
 				if (m_Unsorted)
 				{
-					Volatile.Write(ref m_Overloads, m_Overloads.OrderBy(o => o.SortDiscriminant, StringComparer.InvariantCulture).ToList());
+					var sorted = new List<IOverloadableMemberDescriptor>(m_Overloads.Count);
+
+					// Not List.Sort, which can change the order of equal ones.
+					foreach (IOverloadableMemberDescriptor overload in m_Overloads)
+					{
+						int at = sorted.Count;
+
+						while (at > 0 && StringComparer.InvariantCulture.Compare(sorted[at - 1].SortDiscriminant, overload.SortDiscriminant) > 0)
+							at--;
+
+						sorted.Insert(at, overload);
+					}
+
+					Volatile.Write(ref m_Overloads, sorted);
 					m_Unsorted = false;
 				}
 
@@ -740,8 +752,8 @@ namespace MoonSharp.Interpreter.Interop
 		void IOptimizableDescriptor.Optimize()
 		{
 			// A copy: this can run on a background thread while the first call sorts the list.
-			foreach (var d in m_Overloads.ToArray().OfType<IOptimizableDescriptor>())
-				d.Optimize();
+			foreach (IOverloadableMemberDescriptor d in m_Overloads.ToArray())
+				(d as IOptimizableDescriptor)?.Optimize();
 		}
 
 		/// <summary>
@@ -835,7 +847,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// <exception cref="System.NotImplementedException"></exception>
 		public bool IsStatic
 		{
-			get { return m_Overloads.Any(o => o.IsStatic); }
+			get { return m_Overloads.Exists(o => o.IsStatic); }
 		}
 
 		/// <summary>

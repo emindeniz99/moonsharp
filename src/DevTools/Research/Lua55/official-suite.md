@@ -66,27 +66,86 @@ without; the third, on `fix/lua55-small`, had `goto.lua` stopping at 321, `math.
 
 ## What is behind each stop, and what a repair would cost
 
-For this list `assert` was replaced by a function that prints the line of a failed check and goes on, so a file runs
-until an error ends it. "Checks" are the failed ones on that way; a file with a few may hide more behind the error
-that ends it. `goto.lua` and `math.lua` were two of the three that one repair would let pass, and pass now; the third is
-`attrib.lua`.
+On 2026-12-25, on the branch `fix/lua55-official-suite`, each of the 14 files that stop was run to its end: the line that
+stops it was commented out and the file run again, until nothing stopped it, once with the suite's `assert` and once with an
+`assert` that prints the line and the lines that called it. So the list has every check that fails and not only the first.
+Each was then run alone on `lua` 5.5.1 and here, with both engines. Hooks were given two empty functions for this, so that
+a file gets past `debug.sethook`. Lines are those of the suite's files.
 
-| File | Checks | What is behind them | Price |
-|---|---|---|---|
-| `attrib.lua` | 1 | `require`'s message lists `package.path` and not `package.cpath` | 3 lines, but it would list a search for C libraries that nothing does, and the check compares the whole text, so no sentence can say so. Left as it is |
-| `strings.lua` | 2 | `string.char(256)`; `%p` of two equal long strings | On purpose; and a string has no address |
-| `pm.lua` | 4 | Three match UTF-8 bytes with `utf8.charpattern`; one is `%p` | On purpose: a string is UTF-16 |
-| `literals.lua`, `utf8.lua` | | A code point above `10FFFF` ends the compilation | On purpose |
-| `gengc.lua`, `closure.lua` | 1 | What a collection frees, and when | .NET's collector decides |
-| `gc.lua` | 2, then an error at 249 | `collectgarbage("param", name)` does not give back what was set; then a table with weak keys | 10 lines for the first; the second is the collector's |
-| `sort.lua` | 3, then an error at 83 | `collectgarbage("count")` after `table.create` (2), the text "table overflow", then `table.unpack(0)` with a metatable for numbers | Memory is counted by the limit, not reported; numbers take no metatable |
-| `vararg.lua` | 0 or 1 | 594 bytes a call for `...v` | Not building the table when only `v[i]` and `#v` read it: a change to the compiler |
-| `coroutine.lua` | 1, then `debug.sethook` at 410 | `debug.getinfo(2).what` inside `__close` after an error | Needs hooks to get further |
-| `locals.lua` | 5, then `debug.sethook` at 842 | What `__close` handlers see after an error (4), `debug.getinfo(2).name == "pcall"` among it: here the function that failed is still the caller; "in metamethod 'close'" in a traceback (1) | The first is how an error unwinds here; then hooks |
-| `db.lua` | from line 16 | Hooks, then `debug.getlocal` and `setlocal` | A feature each |
-| `files.lua` | 1, then an error at 43 | `io.stdin.close()` without a file; then `getmetatable(io.stdin).__name` | A file would need a metatable that scripts see |
-| `calls.lua` | 5, then an error at 425 | `debug.getinfo(1, "t").extraargs`; a chain of more than 15 `__call` is "'__call' chain too long" (here 100 are followed, by a call and by `pcall`, and a longer one is "attempt to call a table value"); `debug.getinfo(f).source` of `load(s, "modname")`; `string.dump` of a function with upvalues | A few lines each but the last, which is refused on purpose |
-| `errors.lua` | 14 less the two of `FILE*` in a wrong argument, which are repaired and not counted again; then an error at 663 | A light userdata (1); the metatable of a file (1); `?:?:` for a function without debug information (2); the name in `t:bbb()` after many constants, "bad self" and "'table.sort'" in three messages; the length of a chunk name in a message (2); the line of an error inside a statement of several lines (3) | One by one, and the file passes only with all of them |
+15 of 29 files pass, before and after: no file stops for one reason alone, except `attrib.lua`, and what is left in each is
+either on purpose or has a price that the owner decides.
+
+### Repaired on that branch, each with a unit test
+
+| File, lines | What a script saw | Now |
+|---|---|---|
+| `files.lua` 552 to 561 | A file whose first line starts with `#` and not with `#!` was "unexpected symbol near '#'" for `loadfile`, `dofile` and `require` | The line is skipped, as `lua` does |
+| `errors.lua` 427 to 431 | An error of a call over several lines had the first line of the expression (Lua 5.2's line) | A Lua 5.5 script gets the line where the arguments start |
+| `coroutine.lua` 532, `locals.lua` 1050 | `error(111)` through `coroutine.wrap` arrived as the string `c:1: 111` (Lua 5.2's result) | A Lua 5.5 script gets the number |
+| `db.lua` 260 | `debug.setlocal(-1, 1, v)` and `debug.getlocal(-1, 1)` answered nil | "level out of range" |
+| `literals.lua` 88, 91, 104 to 107 | `"\x5"`, `'abc\u'` and `'\u{11'` were "unfinished string" | "hexadecimal digit expected", "'{' expected", "'}' missing" |
+
+### On purpose, each with a row in [lua-differences](../../../../docs/lua-differences.md#lua-55-mode)
+
+| File | Lines | Why |
+|---|---|---|
+| `attrib.lua` | 67 | `require`'s message lists no `package.cpath`: there are no C libraries. The one file that three lines would let pass; they would list a search that nothing does |
+| `calls.lua` | 510 to 566, 582 | The format of real Lua's dump: its header, a dump cut short, strings that a dump holds once |
+| | 599 | "too many returns" for 255 values in one `return`: a limit of Lua's instructions |
+| `errors.lua` | 264 | `debug.upvalueid` gives a number, not a light userdata |
+| | 309, 316 | A dump without debug information still has its lines and names here: `?:?:` in Lua |
+| | 331 | `t:bbb()` in a function with more than 255 constants: "method 'bbb'" here, "field 'bbb'" in Lua, which cannot use its method instruction there |
+| | 412 to 418 | A chunk name of more than 60 characters is cut in Lua's messages |
+| | 432 | A `for ... in` whose value is no function: the line of `for` and "near 'for..in'" |
+| | 724 to 743, 768, 778 | 500 locals, 500 values in an assignment, 255 upvalues, 260 arguments: Lua's limits of 200, 255 and 255. Nesting has a limit here too ("chunk has too many syntax levels") |
+| `files.lua` | 24 with 80 | `load(s, name, "B")` is "invalid mode" in Lua 5.5; here a mode is asked for `t` and `b` |
+| | 101, and 257 to 330 after it | A file left open is written out when .NET finalizes it, not at `collectgarbage()`, so the next reads see less |
+| | 295 | More than 250 formats for `io.lines` |
+| | 447 to 461 | The check looks for the local `(for state)` with `debug.getlocal` |
+| | 479 | `close` after a `flush` that failed on `/dev/full` |
+| | 552, 565 to 567 | Only in this run: `MS_BYTES` reads a byte order mark as three chars. From a file as a host loads it, the mark is skipped |
+| | 598, 632 | `#` line and then a dump of real Lua; `"\27 return"` in mode `t` is "a binary chunk" in Lua and text here |
+| | 710, 712 | `setvbuf("line")` |
+| `coroutine.lua` | 478 | A weak table is cleared when .NET's collector has run |
+| `locals.lua` | 544 | "in metamethod 'close'" in a traceback: the words of Lua 5.2 stay (decided) |
+| `gc.lua` | 33, 34, then it does not end | `collectgarbage("param")`; from line 90 on the file waits for a `__gc`, which never runs |
+| `gengc.lua` | 122 | What a minor collection frees |
+| `sort.lua` | 22, 35, 41 | `collectgarbage("count")` after `table.create`; "table overflow" for a size of 2^31 - 1, which is a hint here |
+| | 83 | `debug.setmetatable(0, mt)`: numbers take no metatable |
+| `literals.lua` | 65 to 78 | A string is UTF-16: `"\u{7FF}"` is one char and no two bytes, and a code above `10FFFF` is a syntax error |
+| | 85 to 122, the others | The text after "near" of a lexical error: Lua gives the token as far as it was read, `'"abc\x'`; here the escape, `'\x'`. An unfinished string says near what it started, not `near <eof>` |
+| | 127, 128 | Letters outside ASCII are letters of a name |
+| | 233 | `%p` of a string: no address |
+| `strings.lua` | 102, 200 | `string.char(256)`; `%p` of two equal strings |
+| `pm.lua` | 102, 160, 171, 448 | `utf8.charpattern` on UTF-16; `%p` |
+| `utf8.lua` | 134, 192, 251 to 259 | Code points above `10FFFF` |
+| `db.lua` | 286 to 295, 359 to 424 | `debug.getlocal` lists the named locals: no `(vararg)` at negative numbers, no `(temporary)`, `(C temporary)`, so the numbers of the others differ |
+| | 587, 589, 724 to 740 | Every Lua function has `_ENV` as its last upvalue here, also one that reads no global: `debug.getupvalue(f, n + 1)` gives it and `nups` counts it. `debug.getinfo(f, "u")` of a C# function has no `nups` of its closure |
+| | 434, 597 | `debug.setuservalue(io.stdin, 10)` is an error, not nil; a C# function has no upvalue `""` |
+| | 77 | `short_src` of a long chunk name, as `errors.lua` 412 |
+| | 750, 753 | `debug.traceback(co, nil, 1)`: level 0 of a waiting coroutine is its function here and `yield` in Lua, so level 1 is empty |
+| | 892 to 904 | The name of a metamethod's frame in `debug.getinfo` (decided: nil) |
+
+### For the owner: what it would cost
+
+| File, lines | What | Price, and who would notice |
+|---|---|---|
+| `db.lua` 16 to 57, 219 to 222, 308 to 328, 365 to 381, 491 to 530, 603 to 701, 784 to 808; `coroutine.lua` 413; `locals.lua` 625, 627, 842 on | **Hooks:** `debug.sethook` and `gethook` (line, call, return, count), and `activelines` with them | The largest. Call, return and count can sit where the debugger and the instruction limit already look, at no cost while no hook is set; a line hook needs the line of each instruction as Lua counts lines, which the compiler does not record (`else`, `end`, expressions over lines). A coverage tool and a profiler written in Lua need it; a host has the debugger and the limits. Days, and a sandbox question: a hook sees every call of the script |
+| `files.lua` 34, 43; `errors.lua` 368; `calls.lua` none | **A metatable for files:** `getmetatable(io.stdout)` with `__name`, `__index`, `__close`, `__gc`, `__tostring`; then `io.stdin.close()` without a file is an error | A day. One table for all files of a script, as in Lua, so a script can add a method to every file or take one away, also for the files of other scripts' code in the same `Script`: a host that hands out files decides whether it wants that. A library that adds methods to files, or asks `getmetatable(f) == getmetatable(io.stdout)`, needs it |
+| `calls.lua` 425 to 492 | **`string.dump` of a function with upvalues:** Lua dumps it and the loaded function has fresh upvalues; here it is refused | Half a day in the dump and the loader, nothing in the loop. Serializers that send functions meet it. The refusal was chosen so that no function silently loses its variables |
+| `locals.lua` 858 to 1028 | **A `__close` handler that yields** | In the roadmap already: the handler is called as a metamethod, across a C# frame. Needs the close of a block to become resumable; days, in both engines |
+| `coroutine.lua` 249; `locals.lua` 480 to 514 | **Unwinding before `__close`:** inside a handler that an error runs, `debug.getinfo(2)` is `pcall` in Lua and the failed function here | Changes when frames are taken off in both engines. Nobody but a debugger written in Lua sees it. Not worth it |
+| `errors.lua` 636, 640 | **An error in a message handler calls the handler again**, until "C stack overflow" | A loop in `xpcall`'s error path with a depth limit; an hour. A handler that fails once and works the second time would now work; one that always fails is called until Lua's limit of nested calls instead of once |
+| `calls.lua` 229 to 237 | **A chain of more than 15 `__call`** is "'__call' chain too long" | Five lines where a call that is no function is resolved, outside the loop. A chain of 16 to 100 that works today would fail |
+| `calls.lua` 212, 217 | **`extraargs`** in `debug.getinfo(1, "t")` | A count in every frame, written at each call through `__call`: the one item that costs the call path. Not worth it |
+| `calls.lua` 344 | **`debug.getinfo(f).source` of a chunk of `load`:** the name as given (`modname`), or the code itself; here `=[string "modname"]` | A few lines in `debug.getinfo`. A tool that tells files by a leading `@` sees no change; one that prints `source` prints the code of a chunk without a name |
+| `errors.lua` 380, 384 | **"calling 'sub' on bad self"**, and the name of a function that the caller holds in a local (`'table.sort'` in Lua, the local's name here) | The first: seven places that write "bad argument", an hour, and tests of hosts that compare the text. The second needs a search of the loaded modules for the function, as Lua does, on the error path only |
+| `locals.lua` (found beside it) | **A coroutine that dies of an error keeps its `<close>` variables open** until `coroutine.close` in Lua; here they close at the error | On purpose so far (a row in lua-differences): what Lua does loses the close when a script forgets `coroutine.close` |
+
+What to do first: the metatable for files, then `string.dump` with upvalues. Both are things a library can ask for, and neither
+touches the instruction loop. Hooks are the
+largest gap and the only one that tools in Lua are built on, but they are days and a decision about the sandbox, so they
+come third and with a plan of their own.
 
 ## With the register engine on and off
 

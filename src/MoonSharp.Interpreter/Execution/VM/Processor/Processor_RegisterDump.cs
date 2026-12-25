@@ -424,6 +424,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			p.Locals = br.ReadInt32();
 			p.FrameSize = br.ReadInt32();
 			p.Code = new RInstr[Count(br)];
+			p.Run = p.Code;
 			p.Stack = new int[p.Code.Length];
 			p.Statements = new RStatement[Count(br)];
 			p.Scopes = new RScope[Count(br)];
@@ -497,6 +498,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			int from = 0, to = p.Code.Length, local = -1;
+			int[] last = LastStatements(p);
 
 			for (int i = 0; i < p.Scopes.Length; i++)
 			{
@@ -513,6 +515,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					From = from,
 					To = to,
 					Written = (packed & SCOPE_WRITTEN) != 0 ? from + br.ReadInt32() : from,
+					FromAddress = AddressBefore(p, last, from),
+					ToAddress = to == int.MaxValue ? 0 : AddressBefore(p, last, to),
 				};
 			}
 
@@ -532,6 +536,38 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return p;
+		}
+
+		/// <summary>
+		/// For each instruction the last statement that starts before it or with it, -1 for none: the compiler notes for
+		/// a scope the statement that had started when it wrote the first and the last instruction of the scope
+		/// (RScope.FromAddress, ToAddress), for a debugger at a statement without code, and a dump does not hold that.
+		/// One scope in 13,000 differs: the last statement of its block has no code, as a label. There a debugger of a
+		/// dump does not show the locals of the block.
+		/// </summary>
+		private static int[] LastStatements(RegisterProto p)
+		{
+			int[] last = new int[p.Code.Length + 1];
+
+			for (int pc = 0; pc < last.Length; pc++)
+				last[pc] = -1;
+
+			for (int k = 0; k < p.Statements.Length; k++)
+			{
+				if ((uint)p.Statements[k].Pc < (uint)last.Length)
+					last[p.Statements[k].Pc] = k;
+			}
+
+			for (int pc = 1; pc < last.Length; pc++)
+				last[pc] = Math.Max(last[pc], last[pc - 1]);
+
+			return last;
+		}
+
+		private static int AddressBefore(RegisterProto p, int[] last, int pc)
+		{
+			int statement = pc <= 0 ? -1 : last[Math.Min(pc, last.Length) - 1];
+			return statement < 0 ? -1 : p.Statements[statement].Address;
 		}
 
 		private static ArgumentException InvalidRegisterCode()

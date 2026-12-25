@@ -48,6 +48,7 @@ says; those without were not tried on that day.
 | Is `MeasureMemory` right? | [MemoryLimit](Research/MemoryLimit/README.md), `sizes` | 15 s |
 | How much stack is left when a recursion is stopped? | [StackReserve](Research/StackReserve/README.md) | 10 s |
 | How large are the DLL and a NativeAOT program? | `tools/size/size.sh --nativeaot` | 18 s |
+| What does a part of the library add to an IL2CPP program? | [PartSize](Research/PartSize/README.md) | 1 minute for each part, with Unity's files |
 | What does a bound C# type or member add to a program? | `python3 $r/BindingSize/size.py $o/size game 'int property'` | 70 s |
 
 ## Against other engines, and in Unity

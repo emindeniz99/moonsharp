@@ -145,7 +145,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			foreach (RNames names in p.Names)
 			{
 				// The table is made with one entry for each: twice the same name would be two entries.
-				HashSet<string> keys = new HashSet<string>();
+				var keys = new DataStructs.KeySet<string>();
 				RWork(0, names.Keys.Length);
 
 				foreach (string key in names.Keys)

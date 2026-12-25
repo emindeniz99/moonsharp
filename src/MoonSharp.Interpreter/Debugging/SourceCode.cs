@@ -108,6 +108,9 @@ namespace MoonSharp.Interpreter.Debugging
 
 		// A library function that is C in Lua and Lua here: require. Its lines are not for a user's eyes.
 		internal bool IsLibraryCode;
+
+		// Read by LoadFile: see Lexer.File.
+		internal bool IsFile;
 		/// <summary>
 		/// Gets the source identifier inside a script
 		/// </summary>
@@ -125,7 +128,7 @@ namespace MoonSharp.Interpreter.Debugging
 		internal SourceCode(string name, string code, int sourceID, Script ownerScript)
 		{
 			Name = name;
-			m_Text = new SourceText { Code = code, IsHeldBySource = true };
+			m_Text = new SourceText(code) { IsHeldBySource = true };
 			OwnerScript = ownerScript;
 			SourceID = sourceID;
 		}
@@ -216,7 +219,72 @@ namespace MoonSharp.Interpreter.Debugging
 	/// </summary>
 	internal sealed class SourceText
 	{
-		internal string Code;
+		// A string, or its characters as bytes (Pack). A string that was made of them again stays as long as someone has it.
+		private object m_Code;
+		private WeakReference m_Made;
+
+		internal SourceText(string code)
+		{
+			m_Code = code;
+		}
+
+		internal string Code
+		{
+			get
+			{
+				object code = Volatile.Read(ref m_Code);
+				string text = code as string;
+
+				if (text != null)
+					return text;
+
+				lock (this) // two threads get the same string: a debugger can ask on its own
+				{
+					text = m_Made != null ? (string)m_Made.Target : null;
+
+					if (text == null)
+					{
+						text = Encoding.UTF8.GetString((byte[])code);
+						m_Made = new WeakReference(text);
+					}
+
+					return text;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Holds a text of ASCII characters as bytes from now on. After a load only a debugger or a host asks for it.
+		/// Returns how many bytes less that is.
+		/// </summary>
+		internal long Pack()
+		{
+			string code = (string)m_Code;
+
+			if (code.Length < 64)
+				return 0;
+
+			// Each part has room for three bytes a character, the most there can be: so one pass is enough to see whether all are
+			// ASCII. With two, or with Encoding.ASCII, which is slow on Mono, a load took 1.4 and 2.7% longer.
+			byte[] bytes = new byte[code.Length];
+			int done = 0, part;
+
+			for (; (part = (code.Length - done) / 3) > 16; done += part)
+				if (Encoding.UTF8.GetBytes(code, done, part, bytes, done) != part)
+					return 0;
+
+			for (; done < code.Length; done++)
+			{
+				if (code[done] > 127)
+					return 0;
+
+				bytes[done] = (byte)code[done];
+			}
+
+			Volatile.Write(ref m_Code, bytes);
+			return MemoryMeter.StringBytes(code.Length) - MemoryMeter.ArrayBytes - code.Length;
+		}
+
 		internal string[] Lines;
 
 		// The code; null while it is made.

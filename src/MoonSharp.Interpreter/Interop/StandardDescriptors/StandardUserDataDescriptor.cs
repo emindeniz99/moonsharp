@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
@@ -144,7 +143,13 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			Assembly coreLibrary = typeof(object).Assembly;
 			T[] inherited = Array.FindAll(flattenedStatics, m => m.DeclaringType != Type && m.DeclaringType.Assembly != coreLibrary);
-			return inherited.Length == 0 ? members : members.Concat(inherited).OrderByDescending(m => Depth(m.DeclaringType)).ToArray();
+
+			if (inherited.Length == 0)
+				return members;
+
+			var all = new List<T>(members);
+			all.AddRange(inherited);
+			return HighestFirst(all, m => Depth(m.DeclaringType));
 		}
 
 		/// <summary>
@@ -156,7 +161,35 @@ namespace MoonSharp.Interpreter.Interop
 			if (!Type.IsInterface)
 				return members;
 
-			return members.Concat(Type.GetInterfaces().OrderByDescending(i => i.GetInterfaces().Length).SelectMany(get)).ToArray();
+			var all = new List<T>(members);
+
+			foreach (Type type in HighestFirst(Type.GetInterfaces(), i => i.GetInterfaces().Length))
+				all.AddRange(get(type));
+
+			return all.ToArray();
+		}
+
+		// Not Array.Sort, which can change the order of equal ones.
+		private static T[] HighestFirst<T>(IList<T> items, Func<T, int> rank)
+		{
+			var sorted = new T[items.Count];
+			var ranks = new int[items.Count];
+
+			for (int i = 0; i < sorted.Length; i++)
+			{
+				int at = i, own = rank(items[i]);
+
+				for (; at > 0 && ranks[at - 1] < own; at--)
+				{
+					sorted[at] = sorted[at - 1];
+					ranks[at] = ranks[at - 1];
+				}
+
+				sorted[at] = items[i];
+				ranks[at] = own;
+			}
+
+			return sorted;
 		}
 
 		private static int Depth(Type type)
@@ -175,17 +208,29 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		private static bool IsHiddenBySignature(MethodInfo inherited, Type type)
 		{
-			Type[] parameters = inherited.GetParameters().Select(p => p.ParameterType).ToArray();
+			ParameterInfo[] parameters = inherited.GetParameters();
 
 			for (Type t = type; t != inherited.DeclaringType; t = t.BaseType)
 			{
 				// Not GetMethod with the types, which also finds parameters that the types convert to.
 				foreach (MethodInfo mi in t.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
-					if (mi.Name == inherited.Name && mi.GetParameters().Select(p => p.ParameterType).SequenceEqual(parameters))
+					if (mi.Name == inherited.Name && HaveSameTypes(mi.GetParameters(), parameters))
 						return true;
 			}
 
 			return false;
+		}
+
+		private static bool HaveSameTypes(ParameterInfo[] a, ParameterInfo[] b)
+		{
+			if (a.Length != b.Length)
+				return false;
+
+			for (int i = 0; i < a.Length; i++)
+				if (a[i].ParameterType != b[i].ParameterType)
+					return false;
+
+			return true;
 		}
 
 		/// <summary>

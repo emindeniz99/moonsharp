@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -407,7 +406,7 @@ namespace MoonSharp.Interpreter.Interop
 			return m_OwnsArguments && ExtensionMethodType == null && VarArgsArrayType == null
 				&& declaring != null && !declaring.IsArray && (methodInfo != null || !declaring.IsAbstract)
 				&& (methodInfo == null || !IsByRefLike(methodInfo.ReturnType))
-				&& !Parameters.Any(p => p.Type == typeof(Script) || p.Type == typeof(ScriptExecutionContext) || p.Type == typeof(CallbackArguments) || IsByRefLike(p.Type));
+				&& !Array.Exists(Parameters, p => p.Type == typeof(Script) || p.Type == typeof(ScriptExecutionContext) || p.Type == typeof(CallbackArguments) || IsByRefLike(p.Type));
 		}
 
 		/// <summary>
@@ -511,7 +510,7 @@ namespace MoonSharp.Interpreter.Interop
 			}
 
 			// Arguments and results pass as objects, which a Span cannot be.
-			if (this.MethodInfo.GetParameters().Any(p => IsByRefLike(p.ParameterType)) || (!this.IsConstructor && IsByRefLike(((MethodInfo)this.MethodInfo).ReturnType)))
+			if (Array.Exists(this.MethodInfo.GetParameters(), p => IsByRefLike(p.ParameterType)) || (!this.IsConstructor && IsByRefLike(((MethodInfo)this.MethodInfo).ReturnType)))
 				t.Set("error", DynValue.NewString("a ref struct cannot pass between a script and C#"));
 			else if (IsInitOnly(this.MethodInfo as MethodInfo))
 				t.Set("error", DynValue.NewString("C# sets an init-only property in an initializer only"));
@@ -529,7 +528,7 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			try
 			{
-				return setter != null && setter.ReturnParameter.GetRequiredCustomModifiers().Any(m => m.FullName == "System.Runtime.CompilerServices.IsExternalInit");
+				return setter != null && Array.Exists(setter.ReturnParameter.GetRequiredCustomModifiers(), m => m.FullName == "System.Runtime.CompilerServices.IsExternalInit");
 			}
 			catch (NotSupportedException)
 			{
@@ -551,12 +550,21 @@ namespace MoonSharp.Interpreter.Interop
 
 		private static bool IsReadOnly(IList<CustomAttributeData> attributes)
 		{
-			return attributes.Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsReadOnlyAttribute");
+			return HasAttribute(attributes, "System.Runtime.CompilerServices.IsReadOnlyAttribute");
 		}
 
 		private static bool IsByRefLike(Type type)
 		{
-			return Framework.Do.IsValueType(type) && type.GetCustomAttributesData().Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsByRefLikeAttribute");
+			return Framework.Do.IsValueType(type) && HasAttribute(type.GetCustomAttributesData(), "System.Runtime.CompilerServices.IsByRefLikeAttribute");
+		}
+
+		private static bool HasAttribute(IList<CustomAttributeData> attributes, string name)
+		{
+			foreach (CustomAttributeData attribute in attributes)
+				if (attribute.AttributeType.FullName == name)
+					return true;
+
+			return false;
 		}
 	}
 }

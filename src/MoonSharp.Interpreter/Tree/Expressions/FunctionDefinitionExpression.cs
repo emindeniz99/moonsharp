@@ -197,7 +197,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			string[] paramnames = lcontext.Names.Take(firstParam);
 			SymbolRef[] ret = new SymbolRef[paramnames.Length];
-			HashSet<string> names = paramnames.Length > ComparedOneByOne ? new HashSet<string>() : null;
+			var names = paramnames.Length > ComparedOneByOne ? new DataStructs.KeySet<string>() : null;
 
 			// A parameter that a later one of its name hides is "name@" and its number.
 			for (int i = paramnames.Length - 1; i >= 0; i--)

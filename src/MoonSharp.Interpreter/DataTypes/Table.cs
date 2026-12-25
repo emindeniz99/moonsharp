@@ -283,10 +283,12 @@ namespace MoonSharp.Interpreter
 			value.Number = e.Value.Number;
 			value.Type = e.Value.Type;
 
+#pragma warning disable 162 // a constant: one of the two branches is never taken
 			if (WriteBarrier.IsFree)
 				value.Object = o;
 			else if (!ReferenceEquals(value.Object, o))
 				return value.Replace(o);
+#pragma warning restore 162
 
 			return true;
 		}
@@ -1130,18 +1132,19 @@ namespace MoonSharp.Interpreter
 				if ((m_Flags & FloatsFlag) != 0)
 					return;
 
-				var seen = new HashSet<Table>() { this };
-				var open = new Stack<Table>(seen);
+				var seen = new DataStructs.KeySet<Table>(this);
+				var open = new Stack<Table>();
+				open.Push(this);
 
 				while (open.Count > 0)
 					open.Pop().DropOwnIntegers(seen, open);
 
-				foreach (Table t in seen)
+				foreach (Table t in seen.ToList())
 					Volatile.Write(ref t.m_Flags, (byte)((t.m_Flags | FloatsFlag) & ~IntegersFlag));
 			}
 		}
 
-		void DropOwnIntegers(HashSet<Table> seen, Stack<Table> open)
+		void DropOwnIntegers(DataStructs.KeySet<Table> seen, Stack<Table> open)
 		{
 			DataStructs.GrowingArray<LuaValue> integerKeys = null; // and their values
 			AddSharedTable(m_MetaTable, seen, open);
@@ -1196,7 +1199,7 @@ namespace MoonSharp.Interpreter
 			m_Flags |= readOnly;
 		}
 
-		static void DropInteger(ref LuaValue value, HashSet<Table> seen, Stack<Table> open)
+		static void DropInteger(ref LuaValue value, DataStructs.KeySet<Table> seen, Stack<Table> open)
 		{
 			if (value.Type == LuaValue.IntegerType)
 				value.SetNumber(value.Integer);
@@ -1204,7 +1207,7 @@ namespace MoonSharp.Interpreter
 				AddSharedTable((Table)value.Object, seen, open);
 		}
 
-		static void AddSharedTable(Table table, HashSet<Table> seen, Stack<Table> open)
+		static void AddSharedTable(Table table, DataStructs.KeySet<Table> seen, Stack<Table> open)
 		{
 			if (table != null && table.m_Owner == null && seen.Add(table))
 				open.Push(table);
@@ -1246,7 +1249,7 @@ namespace MoonSharp.Interpreter
 		// Marvin with a seed written in mscorlib) and the .NET Framework's has none, so a script can hold
 		// strings with one hash, worked out elsewhere, and every store of such a key walks all the others.
 		// There the table hashes strings itself, with Marvin's mixing and its own seed.
-		static readonly bool s_OwnStringHash = typeof(object).Assembly.GetName().Name != "System.Private.CoreLib";
+		static readonly bool s_OwnStringHash = !typeof(object).Assembly.FullName.StartsWith("System.Private.CoreLib,", StringComparison.Ordinal);
 
 		internal static int HashString(string s)
 		{

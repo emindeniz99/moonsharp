@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -56,7 +57,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | c:2: c:1: x", "local co = coroutine.create(function() local g = coroutine.wrap(function() error('x') end)\n g() end) return coroutine.resume(co)");
 			LikeLua("false | c:2: c:1: gen", "local f = coroutine.wrap(function() coroutine.yield(1) error('gen') end) return pcall(function()\n for x in f do end end)");
 			LikeLua("false | c:1: x", "local f = coroutine.wrap(function() error('x', 0) end) return pcall(function() f() end)");
-			LikeLua("false | c:1: 42 | string", "local f = coroutine.wrap(function() error(42, 0) end) local ok, m = pcall(function() f() end) return ok, m, type(m)");
+			// Lua 5.5 leaves the number alone.
+			LikeLua(Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? "false | 42 | number" : "false | c:1: 42 | string", "local f = coroutine.wrap(function() error(42, 0) end) local ok, m = pcall(function() f() end) return ok, m, type(m)");
 			LikeLua("false | c:1: cannot resume dead coroutine", "local f = coroutine.wrap(function() end) f() return pcall(function() f() end)");
 			LikeLua("false | Hc:1: c:1: x", "local f = coroutine.wrap(function() error('x') end) return xpcall(function() f() end, function(m) return 'H' .. m end)");
 		}
@@ -94,6 +96,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | nil", "local f = coroutine.wrap(function() error() end) return pcall(function() f() end)");
 		}
 
+		// coroutine.wrap puts the position of its call in front of a message. For Lua 5.2 a number is a message
+		// (lua_isstring), for Lua 5.5 only a string is: error(111) arrives as the number. Values of lua 5.2.4 and 5.5.1.
+		[Test]
+		public void CoroutineWrap_PassesANumberOnAsTheNumberInLua55()
+		{
+			string code = @"
+				local function t(v) return type(v) .. ' ' .. tostring(v) end
+				local a = t(select(2, pcall(coroutine.wrap(function() error(111) end))))
+				local b = t(select(2, pcall(function() coroutine.wrap(function() error(1.5, 2) end)() end)))
+				local c = t(select(2, pcall(function() coroutine.wrap(function() error('s', 0) end)() end)))
+				local f = coroutine.wrap(function() error(42, 0) end)
+				local d = t(select(2, pcall(function() f() end)))
+				return a, b, c, d";
+
+			foreach (bool lua55 in new[] { true, false })
+			{
+				var script = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				script.Options.UseLuaErrorLocations = true;
+				DynValue[] r = script.DoString(code, null, "=c").Tuple;
+
+				Assert.AreEqual(lua55 ? "number 111 | number 1.5 | string c:5: s | number 42" : "string c:3: 111 | string c:4: 1.5 | string c:5: s | string c:7: 42",
+					r[0].String + " | " + r[1].String + " | " + r[2].String + " | " + r[3].String);
+			}
+		}
+
 		// The error comes from Lua code below the C# function that pcall calls.
 		[Test]
 		public void Pcall_OfACSharpFunctionKeepsThePosition()
@@ -118,6 +145,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			var script = new Script(CoreModules.Preset_Complete);
 			var ex = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local f = coroutine.wrap(function() error('x') end)\nf()", null, "c"));
 			Assert.AreEqual("c:(2,1-3): c:(1,41-46): x", ex.DecoratedMessage);
+		}
+
+		// coroutine.wrap puts a position before a text; in Lua 5.5 not before a number, which it leaves one, or before a memory error, which has its own already.
+		[Test]
+		public void WrappedCoroutine_ErrorsThatAreNoText()
+		{
+			const string CODE = @"local out = {}
+local function try(f) local _, e = pcall(function() local x = coroutine.wrap(f)() return x end) out[#out + 1] = type(e) .. ' ' .. tostring(e) end
+try(function() error(2.5) end)
+try(function() error('x', 0) end)
+try(function() error(true) end)
+try(function() local s = ('x'):rep(1e7) end)
+return table.concat(out, '|')";
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				var script = new Script(CoreModules.Preset_Complete, version) { MemoryLimit = 4 << 20 };
+				Assert.AreEqual(version == LuaVersion.Lua55 ? "number 2.5|string c:(2,52-81): x|boolean true|string c:(6,15-39): not enough memory"
+					: "string c:(2,52-81): c:(3,20-25): 2.5|string c:(2,52-81): x|boolean true|string c:(2,52-81): c:(6,15-39): not enough memory", script.DoString(CODE, null, "c").String);
+			}
 		}
 
 		// broken() raises the SyntaxErrorException of a module that does not compile, as require does.
@@ -349,6 +396,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				script.Options.UseLuaErrorLocations = true;
 				Assert.AreEqual(name[1] + ":2: x", Assert.Throws<ScriptRuntimeException>(() => script.DoString("\nerror('x')", null, name[0])).DecoratedMessage);
 				Assert.AreEqual(name[1] + ":2: unexpected symbol near '='", Assert.Throws<SyntaxErrorException>(() => script.DoString("\nx = =", null, name[0])).DecoratedMessage);
+			}
+		}
+
+		// Lua 5.5 gives a call the line where its arguments start, Lua 5.2 the line where the expression starts:
+		// in `local r = t` / `:y()` / `:z()` the call of z is on line 4 and on line 2. The lines of lua 5.5.1 and 5.2.4.
+		[Test]
+		public void LuaLocations_ACallOverSeveralLinesHasTheLineOfItsVersion()
+		{
+			string[] code =
+			{
+				"a\n(\n23)",
+				"local t = {y = function(s) return s end}\nlocal r = t\n  :y()\n  :z()\n",
+				"local f = nil\nlocal x = f(\n1,\n2\n)",
+				"local a = {x = 13}\na\n.\nx\n(\n23\n)\n",
+				"local f\nf\n'x'",
+				"local function g() error('e', 2) end\nlocal function f()\n  g\n  (\n  )\nend\nf()",
+			};
+
+			foreach (bool lua55 in new[] { true, false })
+			{
+				var script = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				script.Options.UseLuaErrorLocations = true;
+				var lines = new List<string>();
+
+				foreach (string chunk in code)
+				{
+					string message = Assert.Throws<ScriptRuntimeException>(() => script.DoString(chunk, null, "=c"), chunk).DecoratedMessage;
+					lines.Add(message.Substring(0, message.IndexOf(' ')));
+				}
+
+				Assert.AreEqual(lua55 ? "c:2: c:4: c:2: c:5: c:3: c:4:" : "c:1: c:2: c:2: c:2: c:2: c:3:", string.Join(" ", lines));
 			}
 		}
 

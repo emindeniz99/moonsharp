@@ -7,7 +7,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	class LabelStatement : Statement
 	{
 		public string Label { get; private set; }
-		public int Address { get; private set; }
 		public SourceRef SourceRef { get; private set; }
 		public Token NameToken { get; private set; }
 
@@ -63,10 +62,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			CleanFrom = jumpedBackTo ? m_StackFrame.From + DefinedVarsCount : m_StackFrame.To + 1;
 			bc.Emit_Clean(m_StackFrame, CleanFrom);
 
-			Address = bc.GetJumpPointForLastInstruction();
+			int address = bc.GetJumpPointForLastInstruction();
 
 			foreach (var gotostat in m_Gotos)
-				gotostat.SetAddress(bc, this.Address);
+				gotostat.SetAddress(bc, address);
 		}
 
 		internal void SetScope(RuntimeScopeBlock runtimeScopeBlock)

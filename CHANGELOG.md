@@ -810,6 +810,12 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   that reads `debug.getinfo(2, "Sl")` finds the line that Lua finds. `debug.traceback` keeps the line of that function and writes
   `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- A file whose first line starts with `#` loads, whatever follows the `#`; only `#!` did. In a Lua 5.5 script an error of a call
+  over several lines names the line of that call (the fourth line of a chain, not the line where the statement starts), and
+  `coroutine.wrap` passes `error(404)` on as the number. All three from the official tests of Lua 5.5.1, of which 15 of 29 files
+  pass; [the list](src/DevTools/Research/Lua55/official-suite.md) says for each other file what stops it and what is behind that.
+  A string that ends inside an escape (`"\x5"`, `'\u{41'`) names the escape and is no "unfinished string"; a negative level is
+  "level out of range" for `debug.getlocal` and `debug.setlocal`.
 - `debug.getlocal` and `debug.setlocal`, in both versions of Lua: the named locals of a level, the parameters of a function. An
 - `debug.getinfo` gives the `source` of a file as `@` and its name with `UseLuaErrorLocations`, as Lua does. busted reads it to find the line
   of a failed test, and gave a line of its own code before. luaunit 3.4 and busted's core print what they print in Lua

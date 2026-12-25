@@ -187,7 +187,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An exception keeps 200 calls of a deep stack](#an-exception-keeps-200-calls-of-a-deep-stack)
 
 </details>
-<details><summary><b>Coroutines and tasks</b> (13)</summary>
+<details><summary><b>Coroutines and tasks</b> (14)</summary>
 
 - [Userdata and coroutines no longer share one hash code](#userdata-and-coroutines-no-longer-share-one-hash-code)
 - [Coroutines can run C# functions](#coroutines-can-run-c-functions)
@@ -202,6 +202,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A coroutine that an error ended keeps its stack](#a-coroutine-that-an-error-ended-keeps-its-stack)
 - [A script waits for a C# method that returns a task](#a-script-waits-for-a-c-method-that-returns-a-task)
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
+- [`coroutine.wrap` passes an error that is a number on as the number, in a Lua 5.5 script](#coroutinewrap-passes-an-error-that-is-a-number-on-as-the-number-in-a-lua-55-script)
 
 </details>
 <details><summary><b>C# types in scripts: members, overloads, conversions</b> (64)</summary>
@@ -272,7 +273,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Automatic registration leaves reflection out](#automatic-registration-leaves-reflection-out)
 
 </details>
-<details><summary><b>Files, os and io</b> (24)</summary>
+<details><summary><b>Files, os and io</b> (25)</summary>
 
 - [Standard streams set after a script is created are used](#standard-streams-set-after-a-script-is-created-are-used)
 - [`io.write` to the standard streams is not buffered](#iowrite-to-the-standard-streams-is-not-buffered)
@@ -297,10 +298,11 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`assert`, `select` and `io.type` check their arguments as Lua 5.2 does](#assert-select-and-iotype-check-their-arguments-as-lua-52-does)
 - [`os.date` reaches the first and the last day that .NET has](#osdate-reaches-the-first-and-the-last-day-that-net-has)
 - [`debug.getinfo` gives the source of a file with its `@`](#debuggetinfo-gives-the-source-of-a-file-with-its-)
+- [A file may start with a line that starts with `#`](#a-file-may-start-with-a-line-that-starts-with-)
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (45)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (46)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -341,6 +343,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`string.gsub` with a count of `math.huge`](#stringgsub-with-a-count-of-mathhuge)
 - [Numbers with an exponent have a small e](#numbers-with-an-exponent-have-a-small-e)
 - [`string.byte` refuses a million results](#stringbyte-refuses-a-million-results)
+- [A string that ends inside an escape names the escape](#a-string-that-ends-inside-an-escape-names-the-escape)
 - [`tostring` writes an address with `0x`](#tostring-writes-an-address-with-0x)
 - [The number in `table: 0x0000001a` is counted by each script](#the-number-in-table-0x0000001a-is-counted-by-each-script)
 - [`string.byte` and `string.char` of a Lua 5.5 script work with UTF-16 units](#stringbyte-and-stringchar-of-a-lua-55-script-work-with-utf-16-units)
@@ -375,7 +378,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (26)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (27)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -401,11 +404,12 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
 - [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
 - [`debug.getinfo` does not count a function that ended in a tail call](#debuggetinfo-does-not-count-a-function-that-ended-in-a-tail-call)
+- [`debug.getlocal` and `debug.setlocal` refuse a negative level](#debuggetlocal-and-debugsetlocal-refuse-a-negative-level)
 - [`debug.getlocal` and `debug.setlocal` exist](#debuggetlocal-and-debugsetlocal-exist)
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (33)</summary>
+<details><summary><b>The language</b> (34)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -434,6 +438,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
 - [A script can run Lua 5.5](#a-script-can-run-lua-55)
 - [A chunk goes with its last function](#a-chunk-goes-with-its-last-function)
+- [A call over several lines has the line of Lua 5.5 in a Lua 5.5 script](#a-call-over-several-lines-has-the-line-of-lua-55-in-a-lua-55-script)
 - [A wrong argument is named as Lua names it: `FILE*` and `__name`](#a-wrong-argument-is-named-as-lua-names-it-file-and-__name)
 - [Four more things of a Lua 5.5 script that the official tests found](#four-more-things-of-a-lua-55-script-that-the-official-tests-found)
 - [Seven small things of a Lua 5.5 script that the official tests found](#seven-small-things-of-a-lua-55-script-that-the-official-tests-found)
@@ -5615,6 +5620,56 @@ before, a name that the host gave with `@` or `=` is as before, and so is the `s
 Who is affected: a script that reads `debug.getinfo(...).source`. busted compares it with its own folder to leave its
 frames out of what a failed test shows, and found none before: every failure had line 149 of its `core.lua`. A script that
 took `source` for a file name must take off the `@`, as it must in Lua; `short_src` never had it.
+
+## A file may start with a line that starts with `#`
+
+`loadfile`, `dofile`, `require` and the host's `LoadFile` and `DoFile` skip the first line of a file when it starts with `#`, whatever
+follows, as `lua` does: `#!/usr/bin/lua`, and `# made by a tool`. Only `#!` was skipped before, and any other such line was
+"unexpected symbol near '#'". The line still counts, so the second line is line 2 in a message.
+
+Who is affected: nobody whose files loaded. Text that `load`, `LoadString` or `DoString` get is as before: `#!` is skipped there, and
+`#t` at the start is the length of `t`.
+
+## A call over several lines has the line of Lua 5.5 in a Lua 5.5 script
+
+With `ScriptOptions.UseLuaErrorLocations`, an error of a call names the line where the call's arguments start, as Lua 5.5 does. It
+named the line where the expression starts, as Lua 5.2 does and as a Lua 5.2 script still gets it:
+
+```lua
+local r = t      -- line 2
+  :first()
+  :second()      -- line 4: "attempt to call a nil value (method 'second')"
+```
+
+| | Before, and a Lua 5.2 script | A Lua 5.5 script |
+|---|---|---|
+| The chain above, `second` is nil | `c:2:` | `c:4:` |
+| `f` on line 1, `(` on line 2, `f` is nil | `c:1:` | `c:2:` |
+| `error("x", 2)` in a function called that way | the line of `f` | the line of `(` |
+
+Who is affected: a test that compares the line of such a message. Without the option a position has its columns as before.
+
+## `coroutine.wrap` passes an error that is a number on as the number, in a Lua 5.5 script
+
+`error(404)` inside the function of `coroutine.wrap` arrived at the caller as the string `c:1: 404`: the position of the call in
+front of the number, which is what Lua 5.2 does and what a Lua 5.2 script still gets. Lua 5.5 puts the position in front of a
+string only. A Lua 5.5 script now gets the number, so `if err == 404` holds, as it did with `coroutine.resume` already.
+
+Who is affected: a Lua 5.5 script that read the position out of such a message. A string message has its position as before.
+
+## A string that ends inside an escape names the escape
+
+`'abc\x'`, `"\x5"`, `'abc\u'` and `'abc\u{11'` have their closing quote and an escape that lacks something. The message was
+"unfinished string near ..."; it is "hexadecimal digit expected near '\x5'", "'{' expected near '\u'" and "'}' missing, or unicode
+code point too large after '\u'", the messages that the same escapes had in the middle of a string. A string without its quote
+is "unfinished string" as before.
+
+Who is affected: a test that compares the message of such a string.
+
+## `debug.getlocal` and `debug.setlocal` refuse a negative level
+
+`debug.getlocal(-1, 1)` and `debug.setlocal(-1, 1, v)` are "bad argument #1 to 'getlocal' (level out of range)", as in Lua and as
+for a level that is too high. They answered nil.
 
 ## `debug.getlocal` and `debug.setlocal` exist
 

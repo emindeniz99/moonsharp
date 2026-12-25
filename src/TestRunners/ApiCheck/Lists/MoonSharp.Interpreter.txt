@@ -59,8 +59,12 @@ MoonSharp.Interpreter.CallbackArguments.SkipMethodCall(): public CallbackArgumen
 MoonSharp.Interpreter.CallbackArguments.StringAt(int index): public string
 MoonSharp.Interpreter.CallbackArguments.TableAt(int index): public Table
 MoonSharp.Interpreter.CallbackArguments.ToObject(int index, Type type, string parameter): public object
+MoonSharp.Interpreter.CallbackArguments.TryGetDouble(int index, out double value): public bool
+MoonSharp.Interpreter.CallbackArguments.TryGetInt32(int index, out int value): public bool
+MoonSharp.Interpreter.CallbackArguments.TryGetInt64(int index, out long value): public bool
 MoonSharp.Interpreter.CallbackArguments.TryGetInteger(int index, out long value): public bool
 MoonSharp.Interpreter.CallbackArguments.TryGetIntegral(int index, long min, long max, string parameter, out long value): public bool
+MoonSharp.Interpreter.CallbackArguments.TryGetObject(int index, DataType type): public object
 MoonSharp.Interpreter.CallbackArguments.TypeAt(int index): public DataType
 MoonSharp.Interpreter.CallbackArguments.UserDataAt(int index): public UserData
 MoonSharp.Interpreter.CallbackArguments: class

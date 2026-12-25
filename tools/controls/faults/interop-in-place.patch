@@ -1,0 +1,16 @@
+Fault: a generated binding reads an argument in place although a custom converter takes such values
+Test: unit InPlaceArgumentsTests.InPlaceArguments_AskTheConvertersOfNow
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/CallbackArguments.cs b/src/MoonSharp.Interpreter/DataTypes/CallbackArguments.cs
+index 904d2730..cad0d123 100644
+--- a/src/MoonSharp.Interpreter/DataTypes/CallbackArguments.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/CallbackArguments.cs
+@@ -165,7 +165,7 @@ namespace MoonSharp.Interpreter
+ 			/// </summary>
+ 			internal bool Unconverted(int index, DataType type)
+ 			{
+-				return index < m_Count && !m_Options.CustomConverters.ConvertsFrom(type);
++				return index < m_Count;
+ 			}
+ 
+ 			// The value where it lies, which may be a tuple.

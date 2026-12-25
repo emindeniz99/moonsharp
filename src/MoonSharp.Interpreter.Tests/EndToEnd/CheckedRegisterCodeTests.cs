@@ -661,18 +661,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const string source = "local t, n = ..., 0 for k, v in pairs(t) do n = n + v end return n";
 
 			StringAssert.Contains("without the call of its iterator", Changed(source, f => f.The("IterCall").Op = RegisterBlock.Op("LoadNil")));
-			StringAssert.Contains("the call of an iterator outside its loop", Changed(source, f =>
-			{
-				int at = f.At("IterTest") + 1;
-				f.Code.Insert(at, f.The("IterCall").Copy());
-
-				// The statements behind it start where they did: the checker looks at them first.
-				foreach (var statement in f.Statements)
-				{
-					if (statement.Pc >= at)
-						statement.Pc++;
-				}
-			}));
+			StringAssert.Contains("the call of an iterator outside its loop", Changed(source, f => f.Code.Insert(f.At("IterTest") + 1, f.The("IterCall").Copy())));
 		}
 
 		[Test]

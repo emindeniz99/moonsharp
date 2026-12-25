@@ -25,6 +25,7 @@ namespace JsEngine
 			NameValueOf = NameOf("valueOf", true);
 			NameMessage = NameOf("message", true);
 			NameName = NameOf("name", true);
+			NameValue = NameOf("value", true);
 
 			ObjectProto = new PlainObject(new Shape(null)) { IsProto = true };
 			ObjectShape = new Shape(ObjectProto);
@@ -95,6 +96,9 @@ namespace JsEngine
 			VisitJobs(meter);
 			VisitWeak(meter);
 			VisitModules(meter);
+
+			foreach (ScriptVariable v in m_ScriptVariables.Values)
+				meter.Add(v.Cell);
 		}
 
 		// ---- for C# outside ----
@@ -103,7 +107,30 @@ namespace JsEngine
 
 		public Value Evaluate(string source, bool typeScript = false)
 		{
-			return CallFunction(new JsFunction { Code = Compiler.Compile(this, source, typeScript), Name = "" }, Value.Undefined);
+			return CallFunction(Compiler.CompileScript(this, source, typeScript, false), Value.Of(Global));
+		}
+
+		// The let, const and class at the top of all scripts, which are no properties of the global object.
+		readonly Dictionary<string, ScriptVariable> m_ScriptVariables = new Dictionary<string, ScriptVariable>();
+
+		// A script inside a running one, such as what eval(..) called through another name runs. Its value goes to Stack[to].
+		bool EvaluateInside(string source, int to)
+		{
+			JsFunction f;
+
+			if (!Room(20L * source.Length))
+				return false;
+
+			try
+			{
+				f = Compiler.CompileScript(this, source, false, true);
+			}
+			catch (JsError e)
+			{
+				return Fail("SyntaxError", e.Message);
+			}
+
+			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}
 
 		// The text of a value, for C#; "[object]" if a script's toString fails.

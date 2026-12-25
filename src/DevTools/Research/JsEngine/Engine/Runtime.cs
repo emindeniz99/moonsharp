@@ -200,50 +200,7 @@ namespace JsEngine
 		// new f(..) from a library function: count arguments from Stack[at + 1] on.
 		public bool Construct(JsFunction f, int at, int count, int to)
 		{
-			if (!f.IsConstructor)
-				return FailType(f.Name + " is not a constructor");
-
-			if (m_NativeDepth >= MaxNativeDepth)
-				return Fail("RangeError", "Maximum call stack size exceeded");
-
-			int top = m_NativeTop;
-			bool ok;
-			m_NativeDepth++;
-
-			if (f.Native != null)
-			{
-				m_NativeTop = at + 1 + count;
-				NewTarget = f;
-				ok = f.Native(this, at, count, to);
-			}
-			else
-			{
-				Shape shape = f.Code.Kind == Parsing.FunctionKind.DerivedConstructor ? null : f.Instance ?? MakeInstance(f);
-
-				if (shape == null)
-					Stack[at].SetEmpty(Tag.Hole);
-				else
-				{
-					Charge(PlainObject.Bytes);
-					Stack[at].SetObject(Tag.Object, new PlainObject(shape));
-				}
-
-				m_NativeTop = 0;
-				ok = Enter(f, at, count, 0, true, true);
-
-				if (ok)
-				{
-					m_Frames[m_FrameCount - 1].NewTarget = f;
-					ok = Run();
-				}
-
-				if (ok)
-					Stack[to].Set(ref m_Result);
-			}
-
-			m_NativeDepth--;
-			m_NativeTop = top;
-			return ok;
+			return f.IsConstructor ? Construct(f, at, count, f, to) : FailType(f.Name + " is not a constructor");
 		}
 
 		// For C# code outside: an error that no try caught is a JsError.
@@ -387,6 +344,60 @@ namespace JsEngine
 			return new JsArray(ArrayShape, items, count);
 		}
 
+		// Instead of returning the literal whose values are in the registers from `first` on: they go to the variables that the caller takes them apart into, and
+		// the frame ends. False: the caller wants the object.
+		bool HandOver(ObjectLiteral literal, int first)
+		{
+			ref Frame frame = ref m_Frames[m_FrameCount - 1];
+
+			if (frame.FromHost || frame.Constructs)
+				return false;
+
+			ref Frame caller = ref m_Frames[m_FrameCount - 2];
+			FunctionCode code = caller.Function.Code;
+			ref Instr next = ref code.Code[caller.Pc];
+
+			if (next.Op != Op.Unpack)
+				return false;
+
+			PatternCode pattern = code.Patterns[next.B];
+
+			if (!ReferenceEquals(pattern.Last, literal))
+				Match(pattern, literal);
+
+			int[] places = pattern.Places;
+
+			if (places == null)
+				return false;
+
+			for (int k = 0; k < places.Length; k++)
+				Stack[caller.Base + pattern.Registers[k]].Set(ref Stack[first + places[k]]);
+
+			caller.Pc = pattern.After;
+			m_FrameCount--;
+			return true;
+		}
+
+		static void Match(PatternCode pattern, ObjectLiteral literal)
+		{
+			var places = new int[pattern.Keys.Length];
+
+			for (int k = 0; k < places.Length; k++)
+			{
+				places[k] = Array.IndexOf(literal.Keys, pattern.Keys[k]);
+
+				// It is not there, but the prototype can have it.
+				if (places[k] < 0)
+				{
+					places = null;
+					break;
+				}
+			}
+
+			pattern.Places = places;
+			pattern.Last = literal;
+		}
+
 		// The arguments under the frame into the registers from a on; their end, or -1.
 		int SpreadRest(int a)
 		{
@@ -506,7 +517,37 @@ namespace JsEngine
 							{
 								if (!ReadGlobal(ref c, function.Names[i.C], bp + i.A))
 									goto raise;
+
+								stack = Stack;
 							}
+						}
+						continue;
+					case Op.SetGlobal:
+						{
+							ref PropertyCache c = ref caches[i.B];
+							ref Value value = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+
+							if (Global.Shape == c.Shape && c.Slot >= 0)
+								Global.At(c.Slot).Set(ref value);
+							else
+							{
+								if (!WriteGlobal(ref c, function.Names[i.B], value, function.Strict))
+									goto raise;
+
+								stack = Stack;
+							}
+						}
+						continue;
+					case Op.ToKey:
+						if (stack[bp + i.A].HasProperties)
+						{
+							Value key;
+
+							if (!ToPrimitive(ref stack[bp + i.A], true, out key))
+								goto raise;
+
+							stack = Stack;
+							stack[bp + i.A].Set(ref key);
 						}
 						continue;
 					case Op.GetUp:
@@ -1295,7 +1336,7 @@ namespace JsEngine
 								goto raise;
 							}
 
-							JsFunction f = (JsFunction)callee.Object, target = i.C != 0 ? m_Frames[m_FrameCount - 1].NewTarget : f;
+							JsFunction f = (JsFunction)callee.Object, target = i.C == 0 ? f : i.C < 0 ? m_Frames[m_FrameCount - 1].NewTarget : (JsFunction)stack[bp + i.C].Object;
 							m_Frames[m_FrameCount - 1].Pc = pc;
 
 							if (f.Native != null)
@@ -1426,9 +1467,15 @@ namespace JsEngine
 
 						stack = Stack;
 						continue;
+					case Op.Unpack:
+						continue;
 					case Op.NewObject:
 						{
 							ObjectLiteral literal = function.Objects[i.C];
+
+							if (i.N != 0 && HandOver(literal, bp + i.B))
+								goto enter;
+
 							var o = new PlainObject(literal.Shape ?? MakeLiteral(literal));
 							int count = literal.Keys.Length;
 
@@ -1518,31 +1565,19 @@ namespace JsEngine
 						}
 						continue;
 
-					case Op.StartGenerator:
-					case Op.Yield:
-					case Op.Await:
-					case Op.AsyncReturn:
-					case Op.AsyncFail:
-						{
-							m_Frames[m_FrameCount - 1].Pc = pc;
-
-							if (!Suspend(ref i, function, bp))
-								goto raise;
-
-							ref Frame frame = ref m_Frames[--m_FrameCount];
-
-							if (frame.FromHost)
-								return true;
-
-							Stack[m_Frames[m_FrameCount - 1].Base + frame.Result].Set(ref m_Result);
-						}
-						goto enter;
 					default:
-						if (!Rare(ref i, function, bp))
-							goto raise;
+						switch (Outside(ref i, function, bp, pc))
+						{
+							case Went.On:
+								stack = Stack;
+								continue;
+							case Went.Wrong:
+								goto raise;
+							case Went.Out:
+								return true;
+						}
 
-						stack = Stack;
-						continue;
+						goto enter;
 
 					not_yet:
 						{

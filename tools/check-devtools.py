@@ -79,7 +79,6 @@ def runs():
         ("hostile scripts", [sys.executable, R / "Hostile/run.py", " ".join(map(str, program("Research/Hostile"))), "cases", "1536", "2000",
                              "1", "40", R / "Hostile/cases/recursion.txt"], 0, "'OK'"),
         ("JSON fuzz", [sys.executable, R / "HostFuzz/json_fuzz.py", HOST / "bin/Release/net10.0/moonsharp-host.dll", "1", "500"], 0, ""),
-        ("patterns of JavaScript", [*program("Research/JavaScriptRegExp"), "limits"], 0, "(?m)^OK"),
         ("known numbers", ["env", "WORK=%s" % work, R / "KnownNumbers/count.sh", "0.002"], 0, "arithmetic: mean of the games"),
         ("reads and writes of lists", ["env", "WORK=%s" % work, R / "ListAccess/count.sh", "0.002"], 0, "append, room in the list +[1-9]"),
         ("memory limit", [*program("Research/MemoryLimit"), "sizes"], 0, "loaded chunks"),

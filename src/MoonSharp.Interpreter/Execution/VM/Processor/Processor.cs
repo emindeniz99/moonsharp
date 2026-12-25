@@ -429,11 +429,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_Debug.Deadline != 0 || m_Script.Options.InterruptHandler != null)
 					m_Debug.Clock = Environment.TickCount;
 
-				m_Debug.AfterTrap = false;
-
-				if (m_Debug.TrapsStale)
-					ApplyTraps();
-
 				AttachedDebugger attached = m_Debug.ActiveDebugger;
 
 				if (attached != null)

@@ -172,12 +172,15 @@ namespace JsEngine
 			Root = from.Root;
 			Count = from.Count;
 			IsOwn = true;
-			m_Keys = new Name[2 * Count];
+			m_Keys = new Name[2 * Count + 4];
 			Array.Copy(from.Keys, m_Keys, Count);
-			m_AllFlags = new Flags[2 * Count];
+			m_AllFlags = new Flags[2 * Count + 4];
 			Array.Copy(from.m_AllFlags, m_AllFlags, Count);
 			MakeIndex();
 		}
+
+		// The same for one object, but another shape for everybody who remembers this one.
+		public Shape Copy() { return new Shape(this); }
 
 		public Shape With(Name key, Flags flags = Flags.All)
 		{

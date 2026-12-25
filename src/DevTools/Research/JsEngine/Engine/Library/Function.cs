@@ -263,10 +263,9 @@ namespace JsEngine
 			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !CanRead("(function anonymous(" + parameters + "\n) {\n})") || !CanRead("(function anonymous(\n) {\n" + body + "\n})") || !CanRead(source))
 				return false;
 
-			var f = new JsFunction { Code = Compiler.Compile(this, source, false), Name = "" };
 			int c;
 
-			if (!Reserve(1, out c) || !Call(f, c, 0, c))
+			if (!Reserve(1, out c) || !EvaluateInside(source, c))
 				return false;
 
 			var made = (JsFunction)Stack[c].Object;

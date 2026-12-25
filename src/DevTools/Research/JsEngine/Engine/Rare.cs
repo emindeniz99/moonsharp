@@ -13,6 +13,29 @@ namespace JsEngine
 			return at + count <= Stack.Length || Grow(at + count);
 		}
 
+		// On: the next instruction; Wrong: an error; To: another frame goes on; Out: the frame that C# called has ended.
+		enum Went { On, Wrong, To, Out }
+
+		Went Outside(ref Instr i, FunctionCode function, int bp, int pc)
+		{
+			if (i.Op > Op.AsyncFail)
+				return Rare(ref i, function, bp) ? Went.On : Went.Wrong;
+
+			// Those that leave the function.
+			m_Frames[m_FrameCount - 1].Pc = pc;
+
+			if (!Suspend(ref i, function, bp))
+				return Went.Wrong;
+
+			ref Frame frame = ref m_Frames[--m_FrameCount];
+
+			if (frame.FromHost)
+				return Went.Out;
+
+			Stack[m_Frames[m_FrameCount - 1].Base + frame.Result].Set(ref m_Result);
+			return Went.To;
+		}
+
 		bool Rare(ref Instr i, FunctionCode function, int bp)
 		{
 			int a = bp + i.A;
@@ -31,13 +54,11 @@ namespace JsEngine
 					return Return(a, Value.Of(self));
 				case Op.CheckThis:
 					return !Stack[bp].IsHole || Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
-				case Op.SetThis:
-					return Stack[bp].IsHole ? Return(bp, b) : Fail("ReferenceError", "Super constructor may only be called once");
 				case Op.SetHome:
 					((JsFunction)Stack[a].Object).Home = ObjectOf(ref b);
 					return true;
 				case Op.SuperConstructor:
-					return Return(a, ValueOf(self.Shape.Proto));
+					return Return(a, ValueOf((i.N != 0 ? (JsFunction)b.Object : self).Shape.Proto));
 				case Op.GetNewTarget:
 					{
 						ref Frame frame = ref m_Frames[m_FrameCount - 1];
@@ -55,29 +76,63 @@ namespace JsEngine
 					}
 				case Op.GetGlobalOr:
 					{
-						int slot = Global.Shape.Find(function.Names[i.C]);
-						return Return(a, slot >= 0 ? Global.At(slot) : Value.Undefined);
+						Name name = function.Names[i.C];
+						bool found = m_ScriptVariables.ContainsKey(name.Text);
+
+						for (JsObject o = Global; o != null && !found; o = o.Shape.Proto)
+							found = o.Shape.Find(name) >= 0;
+
+						return found ? ReadGlobal(ref function.Caches[i.C], name, a) : Return(a, Value.Undefined);
 					}
-				case Op.SetGlobal:
+				case Op.DeclareGlobal:
 					{
 						Name name = function.Names[i.B];
 						int slot = Global.Shape.Find(name);
 
-						if (slot < 0)
+						if (i.N == 0)
 						{
-							if (function.Strict)
-								return Fail("ReferenceError", name + " is not defined");
+							if (slot < 0)
+							{
+								if (Global.IsClosed)
+									return FailType("Cannot declare global variable '" + name + "'");
 
-							AddProperty(Global, name, Flags.All, c);
+								AddProperty(Global, name, function.Eval ? Flags.All : Flags.Writable | Flags.Enumerable, Value.Undefined);
+							}
+
 							return true;
 						}
 
-						if ((Global.Shape.FlagsOf(slot) & Flags.Writable) == 0)
-							return Refuse("Cannot assign to read only property '" + name + "' of object");
+						Flags flags = slot >= 0 ? Global.Shape.FlagsOf(slot) : Flags.All;
 
-						Global.At(slot).Set(ref c);
+						if (slot < 0 && Global.IsClosed || slot >= 0 && (flags & Flags.Configurable) == 0 && (flags & (Flags.Accessor | Flags.Writable | Flags.Enumerable)) != (Flags.Writable | Flags.Enumerable))
+							return FailType("Cannot declare global function '" + name + "'");
+
+						if ((flags & Flags.Configurable) != 0)
+							flags = function.Eval ? Flags.All : Flags.Writable | Flags.Enumerable;
+
+						Define(Global, name, flags, c);
 						return true;
 					}
+				case Op.SetThis:
+					{
+						// 0: R(0); 1: also the cell R(C), for arrow functions; 2: in such an arrow, the variable C of the closure.
+						Cell cell = i.N == 0 ? null : i.N == 1 ? (Cell)c.Object : self.Cells[i.C];
+
+						if (cell != null ? !cell.Value.IsHole : !Stack[bp].IsHole)
+							return Fail("ReferenceError", "Super constructor may only be called once");
+
+						if (cell != null)
+							cell.Value.Set(ref b);
+
+						return i.N == 2 || Return(bp, b);
+					}
+				case Op.ThisBack:
+					Stack[bp].Set(ref ((Cell)b.Object).Value);
+					return true;
+				case Op.AsyncDelegate:
+					return DelegateAsync(a, bp + i.B);
+				case Op.AsyncDelegated:
+					return DelegatedAsync(a, bp + i.B);
 				case Op.DefineElem:
 					return DefineElement(ObjectOf(ref Stack[a]), ref b, ref c);
 				case Op.Method:
@@ -97,6 +152,10 @@ namespace JsEngine
 						if (at >= 0)
 						{
 							f.Home = target;
+
+							if (string.IsNullOrEmpty(f.Name))
+								f.Name = NumberText(at);
+
 							bool isMethod = (i.N & 3) == (int)MemberKind.Method, isGetter = (i.N & 3) == (int)MemberKind.Getter, done;
 							var d = new Descriptor { Flags = Flags.Configurable | (isMethod ? Flags.Writable : 0) | ((i.N & 8) != 0 ? Flags.Enumerable : 0) };
 							d.Has = Parts.Configurable | Parts.Enumerable | (isMethod ? Parts.Writable | Parts.Value : isGetter ? Parts.Getter : Parts.Setter);

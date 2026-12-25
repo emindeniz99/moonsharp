@@ -10,10 +10,12 @@ namespace JsEngine
 			{
 				double d = 0;
 
-				if (r.NewTarget != null)
-					return r.FailType("new Number is not there yet");
+				bool boxed = r.NewTarget != null;
 
-				return (n == 0 || r.ToNumber(ref r.Stack[at + 1], out d)) && r.Return(to, Value.Of(d));
+				if (n > 0 && !r.ToNumber(ref r.Stack[at + 1], out d))
+					return false;
+
+				return boxed ? r.Room(PlainObject.Bytes + 40) && r.Return(to, Value.Of(r.Box(Value.Of(d), r.NumberProto))) : r.Return(to, Value.Of(d));
 			}));
 			const double MaxSafe = 9007199254740991;
 			Define(number, NameOf("MAX_SAFE_INTEGER", true), Flags.None, Value.Of(MaxSafe));
@@ -127,7 +129,10 @@ namespace JsEngine
 		bool ThisNumber(int at, string name)
 		{
 			Value v = Unbox(Stack[at]);
-			Stack[at].Set(ref v);
+
+			if (v.IsNumber)
+				Stack[at].Set(ref v);
+
 			return v.IsNumber || FailType("Number.prototype." + name + " requires that 'this' be a Number");
 		}
 

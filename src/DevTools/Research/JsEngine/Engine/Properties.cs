@@ -264,17 +264,70 @@ namespace JsEngine
 
 		// ---- reading ----
 
+		// A name that nothing in the program declares: a let of another script, or a property of the global object.
 		bool ReadGlobal(ref PropertyCache c, Name name, int to)
 		{
+			ScriptVariable other;
+
+			if (m_ScriptVariables.TryGetValue(name.Text, out other))
+				return other.Cell.Value.IsHole ? Fail("ReferenceError", "Cannot access '" + name + "' before initialization") : Return(to, other.Cell.Value);
+
 			int slot = Global.Shape.Find(name);
 
-			if (slot < 0)
+			if (slot < 0 || (Global.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
+			{
+				for (JsObject o = Global; o != null; o = o.Shape.Proto)
+					if (o.Shape.Find(name) >= 0)
+						return GetFrom(o, Value.Of(Global), name, to);
+
 				return Fail("ReferenceError", name + " is not defined");
+			}
 
 			c.Shape = Global.Shape;
 			c.Slot = slot;
 			Stack[to].Set(ref Global.Slot(slot));
 			return true;
+		}
+
+		bool WriteGlobal(ref PropertyCache c, Name name, Value value, bool strict)
+		{
+			ScriptVariable other;
+
+			if (m_ScriptVariables.TryGetValue(name.Text, out other))
+			{
+				if (other.Cell.Value.IsHole)
+					return Fail("ReferenceError", "Cannot access '" + name + "' before initialization");
+
+				if (other.IsConstant)
+					return FailType("Assignment to constant variable.");
+
+				other.Cell.Value.Set(ref value);
+				return true;
+			}
+
+			int slot = Global.Shape.Find(name);
+
+			if (slot >= 0 && (Global.Shape.FlagsOf(slot) & (Flags.Accessor | Flags.Writable)) == Flags.Writable)
+			{
+				c.Shape = Global.Shape;
+				c.Slot = slot;
+				Global.Slot(slot).Set(ref value);
+				return true;
+			}
+
+			if (slot < 0 && strict)
+			{
+				bool found = false;
+
+				for (JsObject o = Global; o != null && !found; o = o.Shape.Proto)
+					found = o.Shape.Find(name) >= 0;
+
+				if (!found)
+					return Fail("ReferenceError", name + " is not defined");
+			}
+
+			Value self = Value.Of(Global);
+			return Put(ref self, name, ref value);
 		}
 
 		static void Remember(ref PropertyCache c, Shape shape, PlainObject holder, int slot, Shape next, int epoch)

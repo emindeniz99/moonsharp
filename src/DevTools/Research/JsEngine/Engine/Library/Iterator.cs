@@ -139,7 +139,6 @@ namespace JsEngine
 		{
 			NameNext = NameOf("next", true);
 			NameDone = NameOf("done", true);
-			NameValue = NameOf("value", true);
 			NameReturn = NameOf("return", true);
 			NameThrow = NameOf("throw", true);
 			ResultShape = ObjectShape.With(NameValue).With(NameDone);
@@ -250,7 +249,6 @@ namespace JsEngine
 			return ReadNext(at);
 		}
 
-		// The next of the iterator in Stack[at] goes behind it. A number there would mean an array, so one that a script gave becomes a text, which is as little a function.
 		bool ReadNext(int at)
 		{
 			Value self = Stack[at];
@@ -258,8 +256,9 @@ namespace JsEngine
 			if (!Get(ref self, NameNext, at + 1))
 				return false;
 
+			// A number there would mean an array.
 			if (Stack[at + 1].IsNumber)
-				Stack[at + 1] = Value.Of(NumberText(Stack[at + 1].Number));
+				Stack[at + 1].SetEmpty(Tag.Null);
 
 			return true;
 		}
@@ -462,8 +461,7 @@ namespace JsEngine
 					if (!Stack[at].HasProperties)
 						return FailType("Result of the Symbol.asyncIterator method is not an object");
 
-					self = Stack[at];
-					return Get(ref self, NameNext, at + 1);
+					return ReadNext(at);
 				}
 			}
 

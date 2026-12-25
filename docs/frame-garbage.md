@@ -5,22 +5,25 @@ and C# with numbers, strings and tables allocate nothing when their [bindings ar
 is in how the script is written.
 
 The same small game, once as a tutorial writes it and once with the rules below: 60 objects that move, three events in a
-frame, a score, ten coroutines, timers, 20 bullets a second. Over 10,000 frames, with 209 KB of other Lua code loaded, measured on 2026-12-25 with
-the [register engine](register-code.md):
+frame, a score, ten coroutines, timers, 20 bullets a second. Over 10,000 frames, with 240 KB of other Lua code loaded.
+"Before" is MoonSharp without the free calls of rules 1, 2 and 3. Both are from before the [register engine](register-code.md), which makes the
+same garbage and needs less time for a frame:
 
-| | As usual | With the rules |
-|---|---:|---:|
-| Garbage in a frame | 34 KB | 0.3 KB |
-| A usual frame, of the script | 0.13 to 0.17 ms | 0.03 to 0.06 ms |
-| Longest frame, Unity's incremental collector on (its default) | 2.2 to 3.1 ms | 0.5 to 1.0 ms |
-| Longest frame, incremental collector off | 3.0 to 3.4 ms | 0.15 to 0.24 ms |
-| Frames that took over 1 ms longer than usual, on; off | 14 to 17; 56 to 58 | 0; 0 |
+<!-- LEAD: new numbers of the final engine for the rows about frames (src/DevTools/Research/FrameGarbage). -->
 
-A library can make fewer collections, not shorter ones: how long one takes depends on what the game keeps. A larger game than this one has longer
-pauses with the setting off. Lua takes about 1.2 times as long with it on: [which setting to take](unity-setup.md#the-incremental-garbage-collector).
+| | As usual, before | As usual, now | With the rules, now |
+|---|---:|---:|---:|
+| Garbage in a frame | 50 KB | 37 KB | 1.2 KB |
+| Collections | 17 | 13 to 14 | 0 |
+| A usual frame | 0.5 ms | 0.4 to 0.8 ms | 0.05 to 0.09 ms |
+| Longest frame | 10 to 13 ms | 12 to 20 ms | 0.3 to 1.6 ms |
+| Frames that took over 1 ms longer | 21 to 28 | 15 to 22 | 0 to 1 |
 
-IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without Unity's engine. On a Moto G Play (2024) the script of the phone test, written
-as usual, makes 34 KB in a frame and takes 1.74 ms (median), 23 ms in its longest frame. How: [research/2026-12-24-frame-garbage.md](research/2026-12-24-frame-garbage.md).
+A library can make fewer collections, not shorter ones: how long one takes depends on what the game keeps. Unity's incremental
+collector splits them, and Lua takes about 1.2 times as long with it: [which setting to take](unity-setup.md#the-incremental-garbage-collector).
+
+IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop. **Not measured on a phone**, where a collection takes longer,
+and without Unity's engine. How: [research/2026-12-24-frame-garbage.md](research/2026-12-24-frame-garbage.md).
 
 ## The rules, by what they save
 

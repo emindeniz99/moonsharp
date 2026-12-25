@@ -5,7 +5,7 @@ using JavaScriptRegExp;
 
 namespace JsEngine
 {
-	// Texts. Not there: String objects (new String). localeCompare has the order of ICU's root for ASCII and
+	// Texts. localeCompare has the order of ICU's root for ASCII and
 	// goes by code units for the rest; toLocaleUpperCase and toLocaleLowerCase know no languages.
 	sealed partial class Runtime
 	{
@@ -23,9 +23,17 @@ namespace JsEngine
 				if (r.NewTarget == null && r.Argument(at, n, 0).Is(Tag.Symbol))
 					return r.Return(to, Value.Of(r.Stack[at + 1].Object.ToString()));
 
-				return (n == 0 || r.ToText(ref r.Stack[at + 1], out s)) && r.Return(to, Value.Of(s));
+				bool boxed = r.NewTarget != null;
+
+				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out s))
+					return false;
+
+				if (!boxed)
+					return r.Return(to, Value.Of(s));
+
+				PlainObject box = r.Box(Value.Of(s), r.StringProto);
+				return box != null && r.Return(to, Value.Of(box));
 			});
-			constructor.Constructs = false;
 			PropertiesOf(constructor);
 			Method(constructor, "fromCharCode", 1, (r, at, n, to) =>
 			{
@@ -73,8 +81,8 @@ namespace JsEngine
 			});
 			Method(constructor, "raw", 1, Raw);
 
-			Method(StringProto, "toString", 0, (r, at, n, to) => r.Stack[at].IsText ? r.Return(to, r.Stack[at]) : r.FailType("String.prototype.toString requires that 'this' be a String"));
-			Method(StringProto, "valueOf", 0, (r, at, n, to) => r.Stack[at].IsText ? r.Return(to, r.Stack[at]) : r.FailType("String.prototype.valueOf requires that 'this' be a String"));
+			Method(StringProto, "toString", 0, (r, at, n, to) => Unbox(r.Stack[at]).IsText ? r.Return(to, Unbox(r.Stack[at])) : r.FailType("String.prototype.toString requires that 'this' be a String"));
+			Method(StringProto, "valueOf", 0, (r, at, n, to) => Unbox(r.Stack[at]).IsText ? r.Return(to, Unbox(r.Stack[at])) : r.FailType("String.prototype.valueOf requires that 'this' be a String"));
 
 			// ---- characters ----
 

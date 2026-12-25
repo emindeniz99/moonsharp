@@ -987,6 +987,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			items[bp + ins.A].SetObject(DataType.Table, table);
 		}
 
+		[MethodImpl(MethodImplOptions.NoInlining)] // rare: not in the loop
 		private void RegisterInitField(Table table, ref LuaValue key, ref LuaValue value)
 		{
 			RegisterStringWork(ref key);

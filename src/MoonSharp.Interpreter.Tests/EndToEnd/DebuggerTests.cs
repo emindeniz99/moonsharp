@@ -142,7 +142,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual(300000, result.Number);
 			// The stop is where the next statement starts, one of the loop's.
-			CollectionAssert.Contains(new[] { "1,2", "1,3", "1,4" }, string.Join(",", debugger.Lines));
+			string lines = string.Join(",", debugger.Lines);
+			Assert.IsTrue(lines == "1,2" || lines == "1,3" || lines == "1,4", lines);
 			Assert.Less(debugger.PauseAsked, 200); // and it rests again after the stop
 		}
 

@@ -1452,3 +1452,15 @@ file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
 test late-around.js
 -if (function.DeclaresByEval && m_LateCount > 0 && m_Lates[m_LateCount - 1].At >= start)
 +if (function.DeclaresByEval && start < 0)
+
+== speed-reuse-mark: the end of a late function gives nodes back that the functions around it still have
+file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
+test late.js
+-BackTo(mark);
++BackTo(0);
+
+== speed-reuse-field: a property that is used again is computed or a method as the last one was
+file ../JavaScriptOnRegisters/Parsing/Parser.Reuse.cs
+test late.js
+-n.Computed = n.Shorthand = n.Method = false;
++n.Computed = n.Shorthand = false;

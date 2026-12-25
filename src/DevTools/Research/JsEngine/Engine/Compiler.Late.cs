@@ -204,13 +204,15 @@ namespace JsEngine
 			return made;
 		}
 
-		public static void CompileLate(Runtime runtime, FunctionCode code, char[] chars)
+		public static void CompileLate(Runtime runtime, FunctionCode code)
 		{
 			LateCode late = code.Late;
 			LateFile file = late.File;
 			ParseError error;
 			Program uses;
-			FunctionNode f = Parser.ParseLate(file.Source, late.Function, file.Options, late.Around, chars, out uses, out error);
+			ParserRoom room = file.Options.Room = runtime.TakeParserRoom();
+			FunctionNode f = Parser.ParseLate(file.Source, late.Function, file.Options, late.Around, out uses, out error);
+			file.Options.Room = null;
 
 			if (f == null)
 				throw Refused(error, file.Name);
@@ -234,6 +236,7 @@ namespace JsEngine
 				SetSource(inner, file.Source, file.Name);
 
 			LetGoOfTree(code);
+			runtime.GiveBack(room);
 		}
 
 		// The variables that late functions take lead to the scopes around them, and those to the trees of other functions. Of all that only the kind of the scope is asked for later.

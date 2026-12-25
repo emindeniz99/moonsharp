@@ -167,11 +167,13 @@ namespace JsEngine.Parsing
 		public bool HtmlComments;
 		bool m_AnyToken;
 
-		public Lexer(string source, NameTable names)
+		/// <summary>chars: an array of another one, long enough for this text and one more; or null.</summary>
+		public Lexer(string source, NameTable names, char[] chars)
 		{
 			m_Src = source;
-			m_Chars = new char[source.Length + 1];
+			m_Chars = chars ?? new char[source.Length + 1];
 			source.CopyTo(0, m_Chars, 0, source.Length);
+			m_Chars[source.Length] = '\0';
 			m_End = source.Length;
 			m_Names = names;
 

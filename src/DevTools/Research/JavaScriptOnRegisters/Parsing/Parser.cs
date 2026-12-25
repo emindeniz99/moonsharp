@@ -36,6 +36,8 @@ namespace JsEngine.Parsing
 
 		/// <summary>Functions inside are only checked: each leaves a LateFunction in place of its body.</summary>
 		public bool Late;
+		/// <summary>For a tree that nobody looks at after the compiler, else null.</summary>
+		public ParserRoom Room;
 
 		// A Unity game can leave out eval and with. Then a call of eval is one like any other, whose function says so.
 		internal static bool HasEval
@@ -89,7 +91,7 @@ namespace JsEngine.Parsing
 		Parser(string source, ParserOptions options)
 			: this(options, options.Names ?? new NameTable(), source.Length)
 		{
-			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
+			L = new Lexer(source, m_Names, options.Room != null ? options.Room.CharsFor(source) : null) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
 			m_Strict = options.Module;
 			m_MakesLate = options.Late;
 
@@ -108,16 +110,17 @@ namespace JsEngine.Parsing
 		}
 
 		// Of one function that was read before.
-		Parser(string source, LateFunction late, ParserOptions options, char[] chars)
+		Parser(string source, LateFunction late, ParserOptions options)
 			: this(options, options.Names, late.End - late.At)
 		{
-			L = new Lexer(source, m_Names, chars, late.At, late.End) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
+			L = new Lexer(source, m_Names, options.Room.CharsFor(source), late.At, late.End) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
 		}
 
 		Parser(ParserOptions options, NameTable names, int length)
 		{
 			m_Names = names;
-			m_Refs = new Identifier[length / 8 + 16]; // about as many as a script that is not minified has
+			m_Room = options.Room;
+			m_Refs = new Identifier[options.Late ? Math.Min(length / 8 + 16, 1024) : length / 8 + 16]; // about as many as a script that is not minified has
 			m_RefScopes = new Scope[m_Refs.Length];
 			m_TS = options.TypeScript;
 			m_Module = options.Module;
@@ -160,6 +163,7 @@ namespace JsEngine.Parsing
 			if (p.m_NeedsWhole)
 			{
 				options.Late = false;
+				options.Room.Reset();
 				p = new Parser(source, options);
 				program = p.ParseProgram();
 			}
@@ -983,7 +987,8 @@ namespace JsEngine.Parsing
 
 						for (; ; )
 						{
-							var n = new IfStatement { Start = L.Start };
+							IfStatement n = NewIf();
+							n.Start = L.Start;
 							L.Next();
 							Expect(T.LParen);
 							n.Test = ParseExpression();
@@ -1043,7 +1048,7 @@ namespace JsEngine.Parsing
 						if (!m_InFunction || m_InStaticBlock)
 							Fail("Illegal return statement");
 
-						var n = new ReturnStatement();
+						ReturnStatement n = NewReturn();
 						L.Next();
 
 						if (L.Kind != T.Semicolon && L.Kind != T.RBrace && L.Kind != T.EOF && !L.NewlineBefore)
@@ -1150,7 +1155,7 @@ namespace JsEngine.Parsing
 			}
 
 			CheckCover(start);
-			var statement = new ExpressionStatement { Expression = e };
+			ExpressionStatement statement = NewStatement(e);
 			Semicolon();
 			return Finish(statement, start);
 		}
@@ -1183,7 +1188,7 @@ namespace JsEngine.Parsing
 
 		BlockStatement ParseBlock(ScopeKind kind)
 		{
-			var block = new BlockStatement();
+			BlockStatement block = NewBlock();
 			int start = L.Start;
 			Expect(T.LBrace);
 
@@ -1340,7 +1345,7 @@ namespace JsEngine.Parsing
 		// The token is var, let or const. In the head of a for statement `in` ends an initializer.
 		VariableDeclaration ParseVariableDeclaration(DeclarationKind kind, bool forHead)
 		{
-			var d = new VariableDeclaration { DeclarationKind = kind };
+			VariableDeclaration d = NewDeclaration(kind);
 			int start = L.Start;
 
 			if (kind == DeclarationKind.AwaitUsing)
@@ -1355,7 +1360,7 @@ namespace JsEngine.Parsing
 
 			do
 			{
-				var v = new VariableDeclarator();
+				VariableDeclarator v = NewDeclarator();
 				int at = L.Start;
 				Scope scope = m_Scope;
 				int declaredBefore = scope.Count;
@@ -1505,7 +1510,7 @@ namespace JsEngine.Parsing
 
 		Identifier ParseBindingIdentifier(VariableKind kind)
 		{
-			var id = new Identifier { Name = L.Value ?? "" };
+			Identifier id = NewIdentifier(L.Value ?? "");
 			int start = L.Start;
 
 			if (L.Kind != T.Name)
@@ -1608,7 +1613,7 @@ namespace JsEngine.Parsing
 						break;
 					}
 
-					var p = new Property();
+					Property p = NewProperty();
 					bool wasName = L.Kind == T.Name;
 					bool escaped = L.Escaped;
 					p.Key = ParsePropertyName(out p.Computed);
@@ -1628,7 +1633,9 @@ namespace JsEngine.Parsing
 							break;
 						}
 
-						var id = new Identifier { Name = key.Name, Start = key.Start, End = key.End };
+						Identifier id = NewIdentifier(key.Name);
+						id.Start = key.Start;
+						id.End = key.End;
 						L.Escaped = escaped;
 						CheckBindingName(id.Name, id.Start);
 						Declare(id, kind);
@@ -1693,8 +1700,8 @@ namespace JsEngine.Parsing
 		// What a function saves of the function around it.
 		struct Outer
 		{
-			public bool Strict, InFunction, Async, Generator, InClassField, InStaticBlock, ContainsYield, ContainsAwait, SuperCall, SuperProperty, NewTarget, InParameters;
-			public int Loops, Breakables, LabelCount, LabelBase, DuplicateParameterAt, LastYieldAt, LastAwaitAt;
+			public bool Strict, InFunction, Async, Generator, InClassField, InStaticBlock, ContainsYield, ContainsAwait, SuperCall, SuperProperty, NewTarget, InParameters, InCall;
+			public int Loops, Breakables, LabelCount, LabelBase, DuplicateParameterAt, LastYieldAt, LastAwaitAt, Mark;
 		}
 
 		int m_LabelBase;
@@ -1791,7 +1798,7 @@ namespace JsEngine.Parsing
 				InStaticBlock = m_InStaticBlock, ContainsYield = m_ContainsYield, ContainsAwait = m_ContainsAwait,
 				SuperCall = m_AllowSuperCall, SuperProperty = m_AllowSuperProperty, NewTarget = m_AllowNewTarget, InParameters = m_InParameters,
 				Loops = m_Loops, Breakables = m_Breakables, LabelCount = m_LabelCount, LabelBase = m_LabelBase,
-				DuplicateParameterAt = m_DuplicateParameterAt, LastYieldAt = m_LastYieldAt, LastAwaitAt = m_LastAwaitAt,
+				DuplicateParameterAt = m_DuplicateParameterAt, LastYieldAt = m_LastYieldAt, LastAwaitAt = m_LastAwaitAt, Mark = Mark(), InCall = m_InCall,
 			};
 
 			m_DuplicateParameterAt = -1;
@@ -1806,6 +1813,7 @@ namespace JsEngine.Parsing
 			m_InClassField |= m_InStaticBlock; // an arrow function there has no arguments either, but `await` is a name in it
 			m_InStaticBlock = false;
 			m_InParameters = false;
+			m_InCall = false;
 
 			if (!arrow)
 			{
@@ -1821,7 +1829,7 @@ namespace JsEngine.Parsing
 		{
 			m_Strict = o.Strict; m_InFunction = o.InFunction; m_Async = o.Async; m_Generator = o.Generator; m_InClassField = o.InClassField;
 			m_InStaticBlock = o.InStaticBlock; m_ContainsYield = o.ContainsYield; m_ContainsAwait = o.ContainsAwait;
-			m_InParameters = o.InParameters; m_AllowSuperCall = o.SuperCall; m_AllowSuperProperty = o.SuperProperty; m_AllowNewTarget = o.NewTarget;
+			m_MarkCount = o.Mark; m_InCall = o.InCall; m_InParameters = o.InParameters; m_AllowSuperCall = o.SuperCall; m_AllowSuperProperty = o.SuperProperty; m_AllowNewTarget = o.NewTarget;
 			m_Loops = o.Loops; m_Breakables = o.Breakables; m_LabelCount = o.LabelCount; m_LabelBase = o.LabelBase; m_DuplicateParameterAt = o.DuplicateParameterAt;
 			m_LastYieldAt = o.LastYieldAt; m_LastAwaitAt = o.LastAwaitAt; // those of the function are not in the parameters of an arrow function around it
 		}
@@ -1896,7 +1904,7 @@ namespace JsEngine.Parsing
 			Finish(f, start);
 
 			if (hasBody)
-				MakeLate(f, from, refMark, scopeMark);
+				MakeLate(f, from, refMark, scopeMark, outer.Mark);
 
 			if (!hasBody)
 			{
@@ -2059,7 +2067,7 @@ namespace JsEngine.Parsing
 
 		BlockStatement ParseFunctionBody(FunctionNode f)
 		{
-			var block = new BlockStatement();
+			BlockStatement block = NewBlock();
 
 			if (!Enter())
 				return block;
@@ -2152,7 +2160,7 @@ namespace JsEngine.Parsing
 			Finish(f, start);
 
 			if (hasBody && !constructor) // what a constructor does to the fields is with their class
-				MakeLate(f, from, refMark, scopeMark);
+				MakeLate(f, from, refMark, scopeMark, outer.Mark);
 
 			if (!hasBody)
 			{
@@ -2515,7 +2523,7 @@ namespace JsEngine.Parsing
 
 		StringLiteral ParseStringLiteral()
 		{
-			var s = new StringLiteral { Value = L.Value ?? "", LegacyOctal = L.LegacyOctal };
+			StringLiteral s = NewString(L.Value ?? "", L.LegacyOctal);
 			int start = L.Start;
 
 			if (L.Kind != T.String)

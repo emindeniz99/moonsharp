@@ -105,7 +105,7 @@ namespace JsEngine.Parsing
 			if (L.Kind < T.Assign || L.Kind > T.QuestionQuestionAssign)
 				return left;
 
-			var n = new AssignmentExpression { Operator = AssignOp(L.Kind) };
+			AssignmentExpression n = NewAssignment(AssignOp(L.Kind));
 
 			if (CallAsTarget(left) && n.Operator < Operator.Assign + (byte)Operator.And)
 				n.Left = left;
@@ -168,7 +168,7 @@ namespace JsEngine.Parsing
 			}
 
 			CheckCover(start);
-			var n = new ConditionalExpression { Test = test };
+			ConditionalExpression n = NewConditional(test);
 			L.Next();
 			int at = L.Start;
 			int paren = m_ParenDepthForOptional;
@@ -259,7 +259,7 @@ namespace JsEngine.Parsing
 				if (logical && (MixesNullish(op, left) || MixesNullish(op, right)))
 					FailAt("Nullish coalescing operator(??) requires parens when mixing with logical operators", leftStart);
 
-				var n = new BinaryExpression(logical ? NodeKind.LogicalExpression : NodeKind.BinaryExpression) { Operator = op, Left = left, Right = right };
+				BinaryExpression n = NewBinary(logical ? NodeKind.LogicalExpression : NodeKind.BinaryExpression, op, left, right);
 				left = Finish(n, leftStart);
 			}
 		}
@@ -306,7 +306,7 @@ namespace JsEngine.Parsing
 			if (op != Operator.None)
 			{
 				bool update = op >= Operator.Increment;
-				var n = new UnaryExpression(update ? NodeKind.UpdateExpression : NodeKind.UnaryExpression) { Operator = op, Prefix = true };
+				UnaryExpression n = NewUnary(update ? NodeKind.UpdateExpression : NodeKind.UnaryExpression, op, true);
 				L.Next();
 				int at = m_CalledAt = L.Start;
 				n.Argument = ParseUnary(true);
@@ -381,7 +381,8 @@ namespace JsEngine.Parsing
 				if (!CallAsTarget(e))
 					CheckSimpleTarget(e);
 
-				var n = new UnaryExpression(NodeKind.UpdateExpression) { Operator = L.Kind == T.PlusPlus ? Operator.Increment : Operator.Decrement, Argument = e };
+				UnaryExpression n = NewUnary(NodeKind.UpdateExpression, L.Kind == T.PlusPlus ? Operator.Increment : Operator.Decrement, false);
+				n.Argument = e;
 				L.Next();
 				e = Finish(n, start);
 			}
@@ -422,7 +423,7 @@ namespace JsEngine.Parsing
 				return Finish(new MetaProperty { Meta = n_new, Property = n_target }, start);
 			}
 
-			var n = new CallExpression(NodeKind.NewExpression);
+			CallExpression n = NewCall(NodeKind.NewExpression);
 			int at = L.Start;
 
 			if (!Enter())
@@ -500,7 +501,7 @@ namespace JsEngine.Parsing
 						{
 							CheckCover(start);
 							L.Next();
-							var m = new MemberExpression { Object = e };
+							MemberExpression m = NewMember(e, false);
 
 							if (L.Kind == T.PrivateName && e.Kind == NodeKind.Super)
 								Fail("Unexpected private field");
@@ -560,7 +561,8 @@ namespace JsEngine.Parsing
 							CheckCover(start);
 							L.Next();
 							int at = L.Start;
-							var m = new MemberExpression { Object = e, Computed = true, Property = ParseExpression() };
+							MemberExpression m = NewMember(e, true);
+							m.Property = ParseExpression();
 							CheckCover(at);
 							Expect(T.RBracket);
 							e = Finish(m, start);
@@ -582,8 +584,10 @@ namespace JsEngine.Parsing
 								m_ParenDepthForOptional++;
 
 							int typedAt = -1;
-							bool commaAtEnd = false;
+							bool commaAtEnd = false, inCall = m_InCall;
+							m_InCall |= e.Kind == NodeKind.FunctionExpression;
 							Expression[] arguments = maybeAsyncArrow ? ParseParenItems(out commaAtEnd, out _, out typedAt, true) : ParseArguments();
+							m_InCall = inCall;
 
 							if (maybeAsyncArrow)
 							{
@@ -618,7 +622,9 @@ namespace JsEngine.Parsing
 							}
 
 							CheckCover(at);
-							var call = new CallExpression(NodeKind.CallExpression) { Callee = e, Arguments = arguments };
+							CallExpression call = NewCall(NodeKind.CallExpression);
+							call.Callee = e;
+							call.Arguments = arguments;
 							var callee = e as MemberExpression;
 
 							// f.apply(this, arguments), slice.call(arguments), f(...arguments): nobody writes to it.
@@ -737,7 +743,7 @@ namespace JsEngine.Parsing
 
 		Identifier ParseIdentifierName()
 		{
-			var id = new Identifier { Name = L.Value ?? "" };
+			Identifier id = NewIdentifier(L.Value ?? "");
 			int start = L.Start;
 
 			if (L.Kind != T.Name && !(L.Kind >= T.Break && L.Kind <= T.With))
@@ -777,7 +783,7 @@ namespace JsEngine.Parsing
 
 		Identifier ParseIdentifierReference()
 		{
-			var id = new Identifier { Name = L.Value ?? "" };
+			Identifier id = NewIdentifier(L.Value ?? "");
 			int start = L.Start;
 
 			if (L.Kind != T.Name)
@@ -834,7 +840,7 @@ namespace JsEngine.Parsing
 
 		Expression ParseNumber()
 		{
-			var n = new NumericLiteral { Value = L.Number };
+			NumericLiteral n = NewNumber(L.Number);
 			int start = L.Start;
 
 			if (L.LegacyOctal && (m_Strict || m_TS))
@@ -929,7 +935,7 @@ namespace JsEngine.Parsing
 				case T.This:
 					L.Next();
 					MarkOwner(UseThis);
-					return Finish(new ThisExpression(), start);
+					return Finish(NewThis(), start);
 				case T.Super:
 					{
 						L.Next();
@@ -1107,7 +1113,7 @@ namespace JsEngine.Parsing
 				}
 				else
 				{
-					var p = new Property();
+					Property p = NewProperty();
 					bool isAsync = false, generator = false;
 
 					if (IsName(n_async) && !EndsKey(PeekSameLine()))
@@ -1177,7 +1183,9 @@ namespace JsEngine.Parsing
 							break;
 						}
 
-						var id = new Identifier { Name = key.Name, Start = key.Start, End = key.End };
+						Identifier id = NewIdentifier(key.Name);
+						id.Start = key.Start;
+						id.End = key.End;
 						bool nowEscaped = L.Escaped;
 						L.Escaped = escaped;
 						CheckBindingName(id.Name, id.Start);
@@ -1453,7 +1461,7 @@ namespace JsEngine.Parsing
 
 			// super, new.target and a field's `this` come from the compiler of the function around.
 			if (!f.Scope.UsesSuper && !f.Scope.UsesNewTarget && !outer.InClassField && !outer.InStaticBlock)
-				MakeLate(f, start, refMark, scopeMark);
+				MakeLate(f, start, refMark, scopeMark, outer.Mark);
 
 			return f;
 		}

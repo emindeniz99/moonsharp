@@ -62,6 +62,7 @@ namespace JsEngine.Parsing
 		bool m_NeedsWhole;
 		int m_LastWholeAt = -1; // the last place that keeps the functions around it from being late
 		int m_CalledAt = -1; // after a ( or a !: a function there is called at once, and is no late one
+		bool m_InCall; // among what a function gets that is called where it stands: a library gives itself what it is made of
 		LateFunction[] m_Lates = new LateFunction[4];
 		int m_LateCount;
 
@@ -86,9 +87,9 @@ namespace JsEngine.Parsing
 		}
 
 		// f was read, from its first character on or from its parameters.
-		void MakeLate(FunctionNode f, int from, int refMark, int scopeMark)
+		void MakeLate(FunctionNode f, int from, int refMark, int scopeMark, int mark)
 		{
-			if (!m_MakesLate || Failed || f.End - f.Start < ShortestLate || m_LastWholeAt >= f.Start || m_CalledAt == f.Start)
+			if (!m_MakesLate || m_InCall || Failed || f.End - f.Start < ShortestLate || m_LastWholeAt >= f.Start || m_CalledAt == f.Start)
 				return;
 
 			Scope scope = f.Scope;
@@ -125,6 +126,7 @@ namespace JsEngine.Parsing
 			m_Lates[m_LateCount++] = late;
 			f.Late = late;
 			f.Body = null;
+			BackTo(mark);
 		}
 
 		LateFunction[] TakeInner(int start)
@@ -162,7 +164,7 @@ namespace JsEngine.Parsing
 					continue;
 
 				one.Uses |= use;
-				m_Refs[keep] = id;
+				m_Refs[keep] = id.IsKept || m_Room == null ? id : new Identifier { Name = id.Name, Start = id.Start, End = id.End, Written = id.Written, PassesCatch = id.PassesCatch, IsKept = true };
 				m_RefScopes[keep++] = scope;
 			}
 
@@ -221,10 +223,10 @@ namespace JsEngine.Parsing
 
 		// ---- the second time ---------------------------------------------------------------------------------------
 
-		/// <summary>The tree of one function. around: what the names mean that it takes from outside. chars: as long as the source and one more.</summary>
-		public static FunctionNode ParseLate(string source, LateFunction late, ParserOptions options, Variable[] around, char[] chars, out Program uses, out ParseError error)
+		/// <summary>The tree of one function. around: what the names mean that it takes from outside.</summary>
+		public static FunctionNode ParseLate(string source, LateFunction late, ParserOptions options, Variable[] around, out Program uses, out ParseError error)
 		{
-			var p = new Parser(source, late, options, chars);
+			var p = new Parser(source, late, options);
 			var scope = new Scope { Kind = ScopeKind.Function, IsAroundLate = true };
 			scope.Function = scope;
 			scope.Hold(around);

@@ -18,6 +18,7 @@ namespace JsEngine
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 			options.Late &= reload == null && !runtime.HotReload; // what is new is compared with the whole of what was there
 #endif
+			options.Room = options.Late ? runtime.TakeParserRoom() : null;
 			Program program = Parser.Parse(source, options, out error);
 
 			if (program == null)
@@ -79,6 +80,11 @@ namespace JsEngine
 				runtime.Debugger.Loaded(code);
 
 			LetGoOfTree(code);
+
+			if (options.Room != null)
+				runtime.GiveBack(options.Room);
+
+			options.Room = null;
 			module.Cells = new ModuleImport[c.m_Captured.Count];
 
 			for (int k = 0; k < module.Cells.Length; k++)

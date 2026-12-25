@@ -207,6 +207,7 @@ namespace JsEngine
 		{
 			ParseError error;
 			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && frame == null, Names = new NameTable() };
+			options.Room = options.Late ? runtime.TakeParserRoom() : null;
 			Program program = Parser.Parse(source, options, out error);
 
 			if (program == null)
@@ -265,6 +266,11 @@ namespace JsEngine
 				runtime.Debugger.Loaded(code);
 
 			LetGoOfTree(code);
+
+			if (options.Room != null)
+				runtime.GiveBack(options.Room);
+
+			options.Room = null;
 			return new JsFunction { Code = code, Cells = cells, Name = "" };
 		}
 

@@ -84,7 +84,7 @@ namespace JsEngine.Parsing
 
 	internal abstract class Node
 	{
-		public readonly NodeKind Kind;
+		public NodeKind Kind;
 		public int Start, End;
 
 		protected Node(NodeKind kind) { Kind = kind; }
@@ -101,6 +101,8 @@ namespace JsEngine.Parsing
 		public bool Dynamic;
 		/// <summary>The parser's: the variable outside that a function of a block gives its value to, which is never the parameter of a catch.</summary>
 		internal bool PassesCatch;
+		/// <summary>The parser's: it is a use in LateFunction.Uses, and no node of a tree.</summary>
+		internal bool IsKept;
 
 		protected Expression(NodeKind kind) : base(kind) { }
 	}

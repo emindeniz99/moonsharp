@@ -78,6 +78,10 @@
     return [r.source, t, "}", '\'}', 4 / 2 / 1, () => { /* } ............................................................................... */ return /}/.test("}"); }]; } log("braces", ...braces().map(x => typeof x === "function" ? x() : x));
   const list = [x => { /* ..................................................................................................................... */ return x + 1; }, (x) => ({ /* ....................................................................................... */ x }), x => x ? y => { /* .......................................................................... */ return x + y; } : null]; log("list", list[0](1), list[1](2), list[2](3)(4));
 
+  // the nodes of a function that is only read are those of the next one
+  function never(a) { /* ...................................................................................................................... */ "use strict"; a?.b?.c?.[1]?.(2); if ((a.b) && (!a)) { const x = { get y() { return 1; }, a, [a]: 1 }; return (x), -x++, typeof x; } else return `x`; }
+  const next = (() => { let o = { p: { q: [4] } }, n = null; const y = 2; var u = 5; if (o.p.q[0]) n = [o.p.q[0], y - -u, !u, { u, y: o }.u]; else return 1; o.p = null; return [n, typeof o.p, (() => { try { return o.p.q; } catch (e) { return e.name; } })(), u++, ++u]; })(); log("after a late one", next);
+
   // the errors come at the load, though nobody calls the function
   const wrong = ["let a; let a;", "let a; var a;", "return 1 +;", "if (x) { ", "break;", "yield 1; yield = 2; 'use strict'; let let = 1;", "x = { __proto__: 1, __proto__: 2 };", "(a, a) => 1;", "await 1;", "super();", "({ a = 1 });", "for (const x;;) ;",
     "continue nowhere;", "/[/;", "'use strict'; with (x) ;", "'use strict'; 010;", "function f() { 'use strict'; arguments = 1; }", "class A { #a; #a; }", "class A { m() { return this.#nobody; } }", "class A { constructor() {} constructor() {} }", "class A { x = arguments; }",

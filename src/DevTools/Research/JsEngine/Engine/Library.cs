@@ -158,7 +158,28 @@ namespace JsEngine
 		}
 
 		public object CompilerLists; // the compiler's, from one function to the next
-		WeakReference m_LateChars; // where the text of a late function is read, as long as the collector lets it be
+		WeakReference m_ParserRoom; // as long as the collector lets it be
+
+		public Parsing.ParserRoom TakeParserRoom()
+		{
+			var room = m_ParserRoom != null ? (Parsing.ParserRoom)m_ParserRoom.Target : null;
+
+			if (room == null)
+				return new Parsing.ParserRoom();
+
+			m_ParserRoom.Target = null; // another parse has its own
+			return room;
+		}
+
+		public void GiveBack(Parsing.ParserRoom room)
+		{
+			room.Reset();
+
+			if (m_ParserRoom == null)
+				m_ParserRoom = new WeakReference(room);
+			else
+				m_ParserRoom.Target = room;
+		}
 
 		// The first call of a function. Its text was right when it was loaded, so it can only fail for the limits.
 		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
@@ -166,17 +187,12 @@ namespace JsEngine
 		{
 			LateCode late = code.Late;
 
-			if (!Room(TreeBytes(late.File.Source, late.Function.At, late.Function.End)))
+			if (!Room(40L * (late.Function.End - late.Function.At)))
 				return false;
-
-			char[] chars = m_LateChars != null ? (char[])m_LateChars.Target : null;
-
-			if (chars == null || chars.Length <= late.File.Source.Length)
-				m_LateChars = new WeakReference(chars = new char[late.File.Source.Length + 1]);
 
 			try
 			{
-				Compiler.CompileLate(this, code, chars);
+				Compiler.CompileLate(this, code);
 				return true;
 			}
 			catch (JsError e)
@@ -204,16 +220,13 @@ namespace JsEngine
 		public int Compiled; // statements and expressions
 
 		// What compiling a source takes for a while: some 80 bytes for each word and each sign.
-		static long TreeBytes(string source) { return TreeBytes(source, 0, source.Length); }
-
-		static long TreeBytes(string source, int from, int to)
+		static long TreeBytes(string source)
 		{
-			long bytes = 20L * (to - from);
+			long bytes = 20L * source.Length;
 			bool inWord = false;
 
-			for (int k = from; k < to; k++)
+			foreach (char c in source.AsSpan())
 			{
-				char c = source[k];
 				bool isWord = c >= '0' && c <= '9' || (c | 32) >= 'a' && (c | 32) <= 'z';
 
 				if (c > ' ' && !(isWord && inWord))

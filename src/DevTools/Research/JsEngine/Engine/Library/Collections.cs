@@ -133,6 +133,8 @@ namespace JsEngine
 
 					return true;
 				});
+				Method(proto, "getOrInsert", 2, (r, at, n, to) => r.GetOrInsert(at, n, to, false));
+				Method(proto, "getOrInsertComputed", 2, (r, at, n, to) => r.GetOrInsert(at, n, to, true));
 				Method(proto, "set", 2, (r, at, n, to) =>
 				{
 					Table t;
@@ -319,6 +321,12 @@ namespace JsEngine
 			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(name));
 
 			if (!isSet)
+			{
+				Method(proto, "getOrInsert", 2, (r, at, n, to) => r.GetOrInsertWeak(at, n, to, false));
+				Method(proto, "getOrInsertComputed", 2, (r, at, n, to) => r.GetOrInsertWeak(at, n, to, true));
+			}
+
+			if (!isSet)
 				Method(proto, "get", 1, (r, at, n, to) =>
 				{
 					Weak weak = r.ThisWeak(at, isSet, name, "get");
@@ -382,6 +390,78 @@ namespace JsEngine
 				r.Stack[to].Set(ref r.Stack[at]);
 				return true;
 			});
+		}
+
+		// The value of a key of a Map, which gets the second argument, or what that function gives for the key, if it has none.
+		bool GetOrInsert(int at, int n, int to, bool isComputed)
+		{
+			Table t;
+			Value key = Argument(at, n, 0), value = Argument(at, n, 1);
+
+			if ((t = ThisTable(at, false, isComputed ? "getOrInsertComputed" : "getOrInsert")) == null || isComputed && !value.IsFunction && !FailType(TextOf(value) + " is not a function"))
+				return false;
+
+			if (key.IsNumber && key.Number == 0)
+				key = Value.Of(0.0);
+
+			int k = t.Find(this, ref key);
+
+			if (k >= 0)
+				return Return(to, t.Values[k]);
+
+			if (isComputed)
+			{
+				int c;
+
+				if (!Reserve(1, out c) || !CallWith((JsFunction)value.Object, Value.Undefined, 1, key, c))
+					return false;
+
+				value = Stack[c];
+			}
+
+			return t.Set(this, ref key, ref value) && Return(to, value);
+		}
+
+		bool GetOrInsertWeak(int at, int n, int to, bool isComputed)
+		{
+			int c;
+			Weak weak = ThisWeak(at, false, "WeakMap", isComputed ? "getOrInsertComputed" : "getOrInsert");
+
+			if (weak == null)
+				return false;
+
+			JsObject key = WeakKey(at, n);
+
+			if (key == null)
+				return FailType("Invalid value used as weak map key");
+
+			int slot = PlaceIn(weak, key);
+
+			Value value = Argument(at, n, 1);
+
+			if (isComputed && !value.IsFunction)
+				return FailType(TextOf(value) + " is not a function");
+
+			if (slot >= 0)
+				return Return(to, key.Slot(slot));
+
+			if (isComputed)
+			{
+				if (!Reserve(1, out c) || !CallWith((JsFunction)value.Object, Value.Undefined, 1, Stack[at + 1], c))
+					return false;
+
+				value = Stack[c];
+			}
+
+			// The function can have set it.
+			slot = key.Shape.Find(weak.Entry);
+
+			if (slot >= 0)
+				key.Slot(slot).Set(ref value);
+			else
+				AddProperty(key, weak.Entry, Flags.Writable, value);
+
+			return Return(to, value);
 		}
 
 		Weak ThisWeak(int at, bool isSet, string name, string method)

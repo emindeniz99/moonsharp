@@ -87,6 +87,32 @@ namespace JsEngine
 			Method(math, "min", 2, (r, at, n, to) => r.Extreme(at, n, to, true));
 			Method(math, "hypot", 2, Hypot);
 			Method(math, "random", 0, (r, at, n, to) => r.Return(to, r.NextRandom()));
+			Method(math, "sumPrecise", 1, (r, at, n, to) =>
+			{
+				int c, step;
+				var sum = new ExactSum();
+
+				if (!r.Reserve(3, out c))
+					return false;
+
+				r.Stack[c] = r.Argument(at, n, 0);
+
+				if (!r.OpenIterator(c))
+					return false;
+
+				while ((step = r.StepIterator(c, c + 2)) > 0)
+				{
+					if (!r.Stack[c + 2].IsNumber)
+						return r.FailType(r.ReceiverText(r.Stack[c + 2]) + " is not a number") || r.CloseIterator(c, true);
+
+					sum.Add(r.Stack[c + 2].Number);
+
+					if (!r.Work(1))
+						return false;
+				}
+
+				return step == 0 && r.Return(to, sum.Result());
+			});
 			Define(math, SymbolToStringTag, Flags.Configurable, Value.Of("Math"));
 
 			for (int k = 0; k < m_MathFunctions.Length; k++)
@@ -199,6 +225,123 @@ namespace JsEngine
 			return Math.Sqrt(total) * most;
 		}
 
+		// A sum of doubles without any rounding: one whole number over 2^-1074, in digits of 32 bits with 31 more for carries.
+		sealed class ExactSum
+		{
+			readonly long[] m_Digits = new long[70];
+			double m_Special; // the infinities, or NaN
+			int m_Adds;
+			bool m_HasSpecial, m_IsMinusZero = true;
+
+			public void Add(double d)
+			{
+				if (double.IsNaN(d) || double.IsInfinity(d))
+				{
+					m_Special = m_HasSpecial ? m_Special + d : d;
+					m_HasSpecial = true;
+					return;
+				}
+
+				long bits = BitConverter.DoubleToInt64Bits(d);
+
+				if (bits == long.MinValue)
+					return;
+
+				m_IsMinusZero = false;
+				int exponent = (int)(bits >> 52) & 2047;
+				long fraction = bits & (1L << 52) - 1;
+
+				if (exponent > 0)
+				{
+					fraction |= 1L << 52;
+					exponent--;
+				}
+
+				// fraction * 2^exponent, over three digits.
+				int k = exponent >> 5, shift = exponent & 31;
+				long low = (fraction & 0xFFFFFFFF) << shift, high = (fraction >> 32) << shift, sign = bits < 0 ? -1 : 1;
+				m_Digits[k] += sign * (low & 0xFFFFFFFF);
+				long middle = (low >> 32 & 0xFFFFFFFF) + (high & 0xFFFFFFFF);
+				m_Digits[k + 1] += sign * middle;
+				m_Digits[k + 2] += sign * (high >> 32);
+
+				if (++m_Adds == 1 << 29)
+					Carry();
+			}
+
+			// All digits but the last between 0 and 2^32.
+			void Carry()
+			{
+				m_Adds = 1;
+
+				for (int k = 0; k < m_Digits.Length - 1; k++)
+				{
+					long carry = m_Digits[k] >> 32;
+					m_Digits[k] &= 0xFFFFFFFF;
+					m_Digits[k + 1] += carry;
+				}
+			}
+
+			public double Result()
+			{
+				if (m_HasSpecial)
+					return m_Special;
+
+				if (m_IsMinusZero)
+					return -0.0;
+
+				Carry();
+				bool isNegative = m_Digits[m_Digits.Length - 1] < 0;
+
+				if (isNegative)
+				{
+					for (int k = 0; k < m_Digits.Length; k++)
+						m_Digits[k] = -m_Digits[k];
+
+					Carry();
+				}
+
+				int top = m_Digits.Length - 1;
+
+				while (top >= 0 && m_Digits[top] == 0)
+					top--;
+
+				if (top < 0)
+					return 0;
+
+				// The place of the highest bit, and the lowest one that a double keeps.
+				int bit = 32 * top;
+
+				for (long d = m_Digits[top] >> 1; d != 0; d >>= 1)
+					bit++;
+
+				int from = Math.Max(bit - 52, 0);
+				long fraction = 0;
+
+				for (int k = bit; k >= from; k--)
+					fraction = fraction << 1 | BitAt(k);
+
+				if (from > 0 && BitAt(from - 1) != 0)
+				{
+					bool isMore = (m_Digits[from - 1 >> 5] & (1L << (from - 1 & 31)) - 1) != 0;
+
+					for (int k = (from - 1 >> 5) - 1; k >= 0 && !isMore; k--)
+						isMore = m_Digits[k] != 0;
+
+					// A half goes to the even one.
+					if (isMore || (fraction & 1) != 0)
+						fraction++;
+				}
+
+				// The bits of a double are such that a fraction that has become one longer raises the exponent.
+				long bits = fraction + (from == 0 ? 0 : (long)from << 52);
+				double result = bits >= 2047L << 52 ? double.PositiveInfinity : BitConverter.Int64BitsToDouble(bits);
+				return isNegative ? -result : result;
+			}
+
+			long BitAt(int k) { return m_Digits[k >> 5] >> (k & 31) & 1; }
+		}
+
 		double NextRandom()
 		{
 			ulong a = m_Random0, b = m_Random1;
@@ -232,6 +375,9 @@ namespace JsEngine
 		static double ToHalf(double d)
 		{
 			int exponent = (int)(BitConverter.DoubleToInt64Bits(d) >> 52 & 2047) - 1023;
+
+			if (d == 0)
+				return d; // Math.Round of IL2CPP makes 0 of -0
 
 			if (exponent > 15)
 				return exponent == 1024 ? d : d > 0 ? double.PositiveInfinity : double.NegativeInfinity;

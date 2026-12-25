@@ -27,7 +27,14 @@ namespace JsEngine
 		/// </summary>
 		public static EngineOptions Options { get; } = new EngineOptions
 		{
-			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = e => Report(e, null), ModuleLoader = Load, Libraries = { JsLibrary.TypedArrays }
+			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = e => Report(e, null), ModuleLoader = Load,
+			Libraries =
+			{
+				JsLibrary.TypedArrays,
+#if JSENGINE_TEMPORAL // a tick in Project Settings > JavaScript Engine; a module that is added here is in all games with its tick
+				JsTemporal.Library,
+#endif
+			}
 		};
 
 		/// <summary>The engine. When the scripts start again it is another one, so ask each time.</summary>
@@ -220,10 +227,22 @@ namespace JsEngine
 			s_Errors[place] = ++count;
 
 			if (count == 1)
+			{
 				Debug.LogException(e, context);
+#if UNITY_EDITOR
+				string part = error != null && PartFor != null ? PartFor(error.ErrorText) : null;
+
+				if (part != null)
+					Debug.LogWarning("JavaScript: this game does not contain " + part + ". Project Settings > JavaScript Engine has a tick for it", context);
+#endif
+			}
 			else if (IsPowerOfTen(count))
 				Debug.LogError(count + " times: " + e.Message, context);
 		}
+
+#if UNITY_EDITOR
+		internal static Func<string, string> PartFor; // the part of the language that an error is about and that is off, or null: Editor/JsModules.cs
+#endif
 
 		static bool IsPowerOfTen(int n)
 		{

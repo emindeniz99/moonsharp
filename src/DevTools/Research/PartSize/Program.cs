@@ -22,6 +22,7 @@ static class Program
 		foreach (string folder in (Environment.GetEnvironmentVariable("REFERENCES") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries))
 			resolver.AddSearchDirectory(folder);
 
+		// All of a method: the constructor of a partial class has the fields of each of its files.
 		int emptied = 0, calls = 0;
 		using (var dll = AssemblyDefinition.ReadAssembly(args[0], new ReaderParameters { ReadSymbols = files.Length > 0, ReadWrite = true, InMemory = true, AssemblyResolver = resolver }))
 		{
@@ -34,20 +35,12 @@ static class Program
 					if (method.Name == ".cctor")
 						continue;
 
-					if (names.Any(p => p.IsMatch(name)) || files.Any(f => method.DebugInformation.SequencePoints.Any(s => s.Document.Url.EndsWith(f))) || uses.Any(u => u != "System.Linq.Enumerable" && Uses(method, u)))
+					if (names.Any(p => p.IsMatch(name)) || files.Any(f => method.DebugInformation.SequencePoints.Count > 0 && method.DebugInformation.SequencePoints.All(s => s.Document.Url.EndsWith(f))) || uses.Any(u => u != "System.Linq.Enumerable" && Uses(method, u)))
 					{
 						method.Body = new MethodBody(method);
 						ILProcessor il = method.Body.GetILProcessor();
-
-						// High stripping takes what comes after a call that always throws for dead code. So a setup of a part that is named by its file returns.
-						if (files.Length > 0 && method.ReturnType.FullName == "System.Void")
-							il.Emit(OpCodes.Ret);
-						else
-						{
-							il.Emit(OpCodes.Ldnull);
-							il.Emit(OpCodes.Throw);
-						}
-
+						il.Emit(OpCodes.Ldnull);
+						il.Emit(OpCodes.Throw);
 						emptied++;
 					}
 					else if (uses.Contains("System.Linq.Enumerable"))

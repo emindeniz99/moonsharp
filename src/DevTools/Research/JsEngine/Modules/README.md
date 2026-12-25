@@ -10,8 +10,9 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 |---|---|---|---|
 | [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
 
-**In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The line above
-is still needed, and code that has to compile without the tick stands in `#if JSENGINE_TEMPORAL`.
+**In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The tick is all
+that a game needs: `JsGame` gives the module to its engine. Without it a script that says `Temporal` gets an error, and the Console says which tick is missing. The line above is for an engine of one's own,
+and code that has to compile without the tick stands in `#if JSENGINE_TEMPORAL`.
 
 ## What it costs
 
@@ -40,7 +41,8 @@ The module `NAME`, whose folder, assembly and symbol follow from it: `size.sh`, 
 3. `public static class JsNAME { public static JsLibrary Library { get { return new JsLibrary(Install); } } }`, where `Install` gets the `Runtime`. It is a property that makes a new object each time: a static
    field would keep the module in every program.
 4. `Engine/Friends.cs`: `InternalsVisibleTo("JsEngine.NAME")` in `#if JSENGINE_NAME`, and in `Engine.csproj` without a condition.
-5. `Unity/Editor/JsModules.cs`: a line in `All`, with what the module adds in KB. `Unity/check.sh` fails without it.
+5. In `Unity/`: a line in `All` of `Editor/JsModules.cs`, with what the module adds in KB and the names that scripts know it by; a line in `Options` of `Components/JsGame.cs`; and its assembly in the references
+   of `Components/JsEngine.Unity.asmdef`, which Unity skips while the tick is off. `Unity/check.sh` fails without the first and the last.
 6. What the module calls in the engine has to be `internal`. Make a **method** internal that was private: it costs nothing. A **field** can cost: one `internal readonly Name` was a type record more, 88 bytes in
    every game. `NameOf("prototype", true)` gives the same name.
 7. The state of a module is one object that its functions hold, as `TemporalLibrary` is, and never a static field. It may add others: `JsTemporal` installs the big integers when the host did not.

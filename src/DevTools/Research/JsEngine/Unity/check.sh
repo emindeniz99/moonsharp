@@ -11,9 +11,10 @@ twice="$(find "$package" -name '*.meta' -exec sed -n 's/^guid: //p' {} + | sort 
 for json in "$package"/package.json "$package"/*/*.asmdef; do python3 -m json.tool "$json" > /dev/null || bad=1; done
 for sample in "$package"/Samples~/*/; do grep -q "Samples~/$(basename "$sample")\"" "$package/package.json" || { echo "package.json does not name $sample"; bad=1; }; done
 build() { dotnet build "$here/Check/$1.csproj" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" "-p:Package=$package" "-p:Work=$work" -o "$work/$2" "${@:3}"; }
+symbols="$(grep -oh 'JSENGINE_[A-Z_]*' "$package"/Modules/*/*.asmdef | paste -sd ' ' | sed 's/ /%3B/g')"
 for player in false true; do
   mkdir "$work/project-$player"
-  build Check "play-$player" -p:Player=$player && dotnet "$work/play-$player/JsEngine.Editor.dll" "$package" "$work/project-$player" || bad=1
+  build Check "play-$player" -p:Player=$player "-p:Symbols=$symbols" && dotnet "$work/play-$player/JsEngine.Editor.dll" "$package" "$work/project-$player" || bad=1
 done
 if [ -n "${UNITY_DATA:-}" ]; then
   for data in $UNITY_DATA; do
@@ -23,7 +24,6 @@ if [ -n "${UNITY_DATA:-}" ]; then
   done
 else
   echo "not compiled with an editor's own compiler: no UNITY_DATA"
-  symbols="$(grep -oh 'JSENGINE_[A-Z_]*' "$package"/Modules/*/*.asmdef | paste -sd ' ' | sed 's/ /%3B/g')"
   for compiler in 3.8.0 4.3.0; do
     build Old "old-$compiler" "-p:UnityCompiler=$compiler" "-p:Symbols=$symbols" && echo "compiled with $compiler" || bad=1
     for module in "$package"/Modules/*/; do build OldModule "old-$compiler" "-p:UnityCompiler=$compiler" "-p:Module=$(basename "$module")" && echo "$(basename "$module") too" || bad=1; done

@@ -154,13 +154,9 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 ## Parts that are off
 
-*Project Settings > JavaScript Engine* has a tick for each part of the language that most games do not need. Without the tick nothing of it is compiled. With it the game also adds the part, before the first script:
-
-```csharp
-JsGame.Options.Libraries.Add(JsTemporal.Library); // Temporal: dates and times
-```
-
-A tick is a scripting define symbol, `JSENGINE_TEMPORAL`, for all platforms.
+*Project Settings > JavaScript Engine* has a tick for each part of JavaScript that most games do not need, with what it adds to a download. With the tick all scripts of the game have it. Without it nothing of
+it is compiled, and a script that uses it gets an error that says where the tick is. A tick is a scripting define symbol for all platforms, `JSENGINE_TEMPORAL` for example. An engine of your own gets such a part
+with `Libraries = { JsTemporal.Library }`.
 
 ## On a phone
 

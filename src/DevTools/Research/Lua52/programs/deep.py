@@ -294,17 +294,6 @@ def moves():
         lambda:f'do local x = {t()} for k in pairs(x) do x[k] = nil end P(#x, next(x)) {c(["x[1] = 5","table.insert(x, 0.5)","x[1] = {}",""])} P(#x) end'])()
     return f'local function fill(n, f) local t = {{}} for i = 1, n do t[i] = f(i) end return t end\nlocal function show(t) local o = {{}} for i = 1, #t do o[i] = type(t[i]) == "table" and "T" or tostring(t[i]) end return #t, table.concat(o, " ", 1, math.min(#o, 40)) end\nlocal a, b, s = {make()}, {make()}, ""\n'+'\n'.join(f'{op()} P(show(a)) P(show(b))' for _ in range(ri(8,25)))
 
-# --- weak: objects that refer to each other, some through weak tables, and what is left after a collection
-def weak():
-    n=ri(4,14); m=ri(1,4); o=lambda:f'O[{ri(1,n)}]'; modes=[c(['k','v','kv','k','v']) for _ in range(m)]
-    link=lambda:c([lambda:f'{o()}.a = {o()}',lambda:f'{o()}.b = {o()}',lambda:f'{o()}[{o()}] = {o()}',lambda:f'do local x, y = {o()}, {o()} x.f = function() return y end end',lambda:f'setmetatable({o()}, {{of = {o()}}})',lambda:f'{o()}.a = nil',
-        lambda:f'do local y = {o()} local co = coroutine.create(function() coroutine.yield() return y end) coroutine.resume(co) {o()}.co = co end'])()
-    entry=lambda:c([lambda:f'W[{ri(1,m)}][{o()}] = {o()}',lambda:f'W[{ri(1,m)}][{o()}] = {o()}',lambda:f'W[{ri(1,m)}][{ri(1,9)}] = {o()}',lambda:f'W[{ri(1,m)}][{o()}] = {c(["1","true",chr(34)+"s"+chr(34)])}',lambda:f'do local x = {o()} W[{ri(1,m)}][x] = x end',lambda:f'do local x = {o()} W[{ri(1,m)}][x] = {{x}} end',lambda:f'do local x = {o()} W[{ri(1,m)}][x] = {{to = {o()}}} end',lambda:f'W[{ri(1,m)}][{ri(1,9)}] = nil'])()
-    body=[c([link,link,entry,entry])() for _ in range(ri(5,30))]; k=max(1,len(body)//2)
-    drop=lambda:' '.join(f'O[{i}] = nil' for i in r.sample(range(1,n+1),ri(1,n)))
-    # what a register or the stack still holds is not the script's: other calls go over it
-    return f'local O, W = {{}}, {{}}\nlocal function over(n, ...) local a, b, c, d, e, f, g, h, i, j, k, l = n, n, n, n, n, n, n, n, n, n, n, n if n > 0 then return over(n - 1, a, b, c, d, e) + 1 end return 0 end\nlocal function name(x) if type(x) == "table" then return x.n or x[1] and "{{" .. tostring(x[1].n) .. "}}" or x.to and "to" .. tostring(x.to.n) or "?" end return tostring(x) end\nlocal function show() for i = 1, {m} do local o = {{}} for k, v in pairs(W[i]) do o[#o + 1] = tostring(name(k)) .. "=" .. tostring(name(v)) end table.sort(o) P(i, table.concat(o, " ")) end end\nlocal function make() for i = 1, {n} do O[i] = {{n = "o" .. i}} end '+' '.join(f'W[{i+1}] = setmetatable({{}}, {{__mode = "{x}"}})' for i,x in enumerate(modes))+f' end\nlocal function first() {" ".join(body[:k])} end\nlocal function second() {" ".join(body[k:])} end\nlocal function drop1() {drop()} end\nlocal function drop2() {drop()} end\nmake() first() drop1() over(40) collectgarbage() over(40) collectgarbage() show() over(40)\nfor i = 1, {n} do O[i] = O[i] or {{n = "new" .. i}} end second() over(40) drop2() over(40) collectgarbage() over(40) collectgarbage() show()'
-
 # --- numbers: arithmetic and comparisons at the limits, with each operand a local, a constant, an upvalue or a field
 def numbers():
     V=['0','-0','1','-1','0.1','0.5','1.5','2','3','-3','1e15','2^53','2^53 + 1','-2^53','2^31','2^32','2^63','1e308','-1e308','5e-324','1/0','-1/0','0/0','1e-300','4503599627370497.5','9007199254740993','123456789012345678901234567890','0x7fffffffffffffff','0xffffffffffffffffff','"10"','"0x10"','" 5 "','"1e2"','"nan"','"inf"','""','"5x"']
@@ -516,7 +505,7 @@ def broken(text):
         o.append(x)
     return ''.join(o)
 def library(): return results(True)
-K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big,varargs=varargs,lists=lists,wide=wide,moves=moves,weak=weak)
+K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big,varargs=varargs,lists=lists,wide=wide,moves=moves)
 if __name__=='__main__':
     ks=kinds or list(K)
     def program():

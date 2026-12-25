@@ -82,10 +82,8 @@ own classes in every script, and underline what is wrong. The file is written an
   changes.
 - **When you save a file in Play mode**, its new code goes into the running game: objects keep their variables, and `start()` does not run again. The Console says so in one line. A line at the top of a file
   runs again only if you changed it.
-- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class, the first `#private` method.
-  The same is true for an `async` function that waits in its middle and has another text now, and for an import that the other file does not export any more. Then all scripts start again, with `onDisable()`,
+- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class. Then all scripts start again, with `onDisable()`,
   `onDestroy()`, a new object, `onEnable()` and `start()`, and the Console says why. What was in their variables is gone then; what is in C# stays.
-- One thing changes without a word: an object that a function made with `{ .. }` keeps its values, and does not get a function that is new in it. Its other functions have the new code. Stop and play again there.
 - With a mistake in a file the old code goes on until it is repaired.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
@@ -98,7 +96,7 @@ own classes in every script, and underline what is wrong. The file is written an
 1. Copy the folder `VSCode~` of the package to `.vscode/extensions/jsengine-debug` in your home folder and start VS Code again. It is a description without code. Or build a file with
    `src/DevTools/Research/JsEngine/Unity/vsix.sh jsengine-debug.vsix` in the repository and choose *Extensions: Install from VSIX* in VS Code.
 2. Switch *Debugger* on at one *JavaScript* component. It counts in the editor and in development builds, for all scripts of the game. A finished game does not
-   contain the debugger, and says so in its log; [the settings](#how-much-of-javascript-the-game-contains) have a tick for it, to look for a fault there. Take it out again: who can connect can run any code in the game.
+   contain the debugger, and says so in its log; *Project Settings > JavaScript Engine* has a tick for it, to look for a fault there. Take it out again: who can connect can run any code in the game.
 3. Press Play. The Console says the port, mostly 4711. In VS Code, with the folder of the project open, choose *Run > Add Configuration > JavaScript in Unity*, and start it.
 
 Breakpoints, steps, variables and errors work in `.js` and `.ts` files, and the connection stays when a file changes. Unity stands still while a script is stopped. For a phone on a cable:
@@ -176,7 +174,7 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 `Documentation~/API.md` has everything that is public, with what it costs.
 
-## How much of JavaScript the game contains
+## Parts that are off
 
 *Project Settings > JavaScript Engine* says how much of JavaScript the game contains:
 

@@ -139,11 +139,11 @@ namespace JsEngine
 		}
 	}
 
-	// For the lines of stacks in a long text, such as a bundle of megabytes: the line at each 16,384th character, and where it begins.
+	// For the lines of stacks in a long text, such as a bundle of megabytes: the line at each 1,024th character, and where it begins.
 	sealed class LineMarks
 	{
-		const int Step = 1 << 14;
-		public const int Shortest = 2 * Step;
+		const int Step = 1 << 10;
+		public const int Shortest = 8 * Step;
 		public readonly string Source;
 		readonly int[] m_Lines, m_Starts;
 

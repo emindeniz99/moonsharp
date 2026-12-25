@@ -4,7 +4,7 @@ var console = { said: 0, log() { this.said++; }, warn() { }, error() { }, info()
 // Without a clock: what waits runs after what promises have waiting.
 var setTimeout = (f, ms, ...x) => { Promise.resolve().then(() => f(...x)); return 1; }, clearTimeout = () => { }, setInterval = () => 1, clearInterval = () => { };
 var queueMicrotask = f => { Promise.resolve().then(f); };
-var JetStream = { isInBrowser: false, isD8: false, preload: {}, resources: {}, getString: async path => readText(path), getBinary: async path => { const hex = readText(path + '.hex'), all = new Int8Array(hex.length / 2); for (let k = 0; k < all.length; k++) all[k] = parseInt(hex.substr(2 * k, 2), 16); return all; } };
+var JetStream = { isInBrowser: false, isD8: false, preload: {}, resources: {}, getString: async path => readText(path), getBinary: async path => { const text = readText(path + '.text'), all = new Int8Array(text.length); for (let k = 0; k < all.length; k++) all[k] = text.charCodeAt(k); return all; } };
 { // the numbers of both suites
 	const first = 49734321; let seed = first;
 	Math.random = () => {

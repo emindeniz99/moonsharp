@@ -21,7 +21,7 @@ for (const b of all.flatMap(b => b.benchmarks || [b])) {
 	if (why) { left.push(b.name + '\t' + why); continue; }
 	const name = b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), preloads = Object.fromEntries(b.preloadEntries);
 	const files = b.files.map(f => { const p = path.join(js, f); if (f.endsWith('.z')) fs.writeFileSync(p.slice(0, -2), zlib.inflateSync(fs.readFileSync(p))); return f.endsWith('.z') ? p.slice(0, -2) : p; });
-	const kept = {}; for (const [k, f] of Object.entries(preloads)) { const p = path.join(js, f); if (!fs.existsSync(p)) continue; kept[k] = p; if (/\.(glb|bin|png)$/.test(f)) fs.writeFileSync(p + '.hex', fs.readFileSync(p).toString('hex')); }
+	const kept = {}; for (const [k, f] of Object.entries(preloads)) { const p = path.join(js, f); if (!fs.existsSync(p)) continue; kept[k] = p; if (/\.(glb|bin|png)$/.test(f)) fs.writeFileSync(p + '.text', fs.readFileSync(p).toString('latin1')); }
 	fs.writeFileSync(path.join(out, name + '.start.js'), 'Object.assign(JetStream.preload, ' + JSON.stringify(kept) + '); Object.assign(JetStream.resources, ' + JSON.stringify(Object.fromEntries(Object.entries(kept).map(([k, p]) => [preloads[k], p]))) + ');');
 	write(name, [path.join(out, name + '.start.js'), ...files], fill('jetstream.js', { ROUNDS: rounds.get(name) ?? 2, ARGUMENTS: JSON.stringify({ ...b._arguments, iterationCount: rounds.get(name) ?? 2 }), WAITS: isAsync(b), RESET: !!b._deterministicRandom }));
 }

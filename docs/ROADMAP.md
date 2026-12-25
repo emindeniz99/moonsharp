@@ -113,13 +113,12 @@ Open:
 
 ## On branches, not merged
 
-As of 2026-12-25, 02:20 UTC. The branch has the documents.
+As of 2026-12-25, 04:00 UTC. The branch has the documents.
 
 | Branch | What it brings |
 |---|---|
 | `feat/register-dumps-2` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-register-code` | The code of a dump is checked when it is loaded, stack code and register code; `Script.LoadVerifiedDump` for bytes whose signature the host has checked |
-| `perf/library-calls` | Methods of strings from the register loop: a text for a score in 0.54 of the time on IL2CPP |
 | `feat/registers-own-frames` | Register code without the stack engine's frames, a step to the end of the stack engine |
 | `feat/debugger-traps` | Breakpoints that cost nothing where there is none |
 | `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |

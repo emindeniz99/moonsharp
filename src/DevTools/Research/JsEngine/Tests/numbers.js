@@ -22,6 +22,7 @@ p("carry", (9.995).toFixed(2), (99.99).toFixed(1), (999.9).toPrecision(3), (99.9
 for (const k of [-1, 101, 1e10, -1 / 0]) p("no digits " + k, t(() => (1).toFixed(k)), t(() => (1).toPrecision(k)), t(() => (1).toExponential(k)), t(() => NaN.toFixed(k)), NaN.toPrecision(k), NaN.toExponential(k));
 p("odd digits", (1.25).toFixed("1"), (1.25).toFixed(1.9), (1.25).toFixed(-0.9), (1.25).toFixed(NaN), (1.25).toFixed(null), t(() => (1.25).toPrecision(0.9)), t(() => (1.25).toPrecision(NaN)), (1.25).toExponential(null));
 p("order", t(() => (1).toString({ valueOf() { throw new RangeError("x"); } })), t(() => (1).toFixed({ valueOf() { return 2; } })));
+p("the prototype", Number.prototype.toFixed(2), Number.prototype + 1, Object.prototype.toString.call(Number.prototype));
 const self = [(1).toString, (1).toFixed, (1).toExponential, (1).toPrecision, (1).valueOf, (1).toLocaleString];
 for (const f of self) p("wrong this", t(() => f.call("1")), t(() => f.call({})), t(() => f.call(undefined)), f.name, f.length);
 // as American English writes them

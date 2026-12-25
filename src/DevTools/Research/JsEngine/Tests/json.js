@@ -45,6 +45,7 @@ const a = P("[1,2,3]"); a.push(4); p("arrays", Array.isArray(a), a.length, a, P(
 seen = ""; p("reviver", S(P('{"a":1,"b":[2,{"c":3}],"1":4}', function (k, v) { seen += "(" + k + "," + typeof k + "," + S(v) + "," + S(this) + ")"; return typeof v === "number" ? v + 1 : v; })), seen);
 p("reviver takes out", S(P('{"a":1,"b":2}', (k, v) => k === "a" ? undefined : v)), S(P("[1,2,3]", (k, v) => k === "1" ? undefined : v)), P("1", () => undefined), P("5", (k, v) => v + 1), S(P('{"a":[1]}', (k, v) => k === "0" ? { n: 1 } : v)), t(() => P("[1]", () => { throw new RangeError("x"); })), S(P("[1]", 5)));
 p("reviver changes", S(P('{"a":1,"b":2,"c":3}', function (k, v) { if (k === "a") { this.b = { d: 4 }; delete this.c; } return v; })), S(P("[1,[2],3]", function (k, v) { if (k === "0" && this.length === 3) this[1] = [7, 8]; return v; })));
+p("reviver and what stays", S(P('{"a":1,"b":2}', function (k, v) { if (k === "a") Object.defineProperty(this, "b", { configurable: false }); return k === "b" ? undefined : v; })));
 // deep and long. Where Node runs out of stack an answer is as good as a RangeError.
 const N = 100000; let open = "[", close = "]", names = '{"a":', ends = "}"; while (open.length < N) { open += open; close += close; names += names; ends += ends; } const width = open.length;
 function levels(v) { let n = 0; while (v !== null && typeof v === "object") { n++; v = Array.isArray(v) ? v[0] : v.a; } return n; }

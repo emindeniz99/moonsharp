@@ -531,14 +531,18 @@ namespace JsEngine
 					return true;
 				}
 
-				if (R.Stack[m_Call].IsUndefined)
-					return R.DeleteElement(ref holder, ref key, m_Call);
-
 				int place;
 				Name found;
 
 				if (!R.KeyOf(ref key, true, out place, out found))
 					return false;
+
+				if (R.Stack[m_Call].IsUndefined)
+				{
+					// What cannot be deleted stays, and that is no error.
+					Descriptor old;
+					return R.GetOwn(R.ObjectOf(ref holder), place, found, out old) && (old.Flags & Flags.Configurable) == 0 || R.DeleteElement(ref holder, ref key, m_Call);
+				}
 
 				bool done;
 				var all = new Descriptor { Has = Parts.Writable | Parts.Enumerable | Parts.Configurable | Parts.Value, Flags = Flags.All, Value = R.Stack[m_Call] };

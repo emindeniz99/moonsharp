@@ -224,6 +224,8 @@ namespace MoonSharp.Interpreter.Debugging
 		// A string, or its characters as bytes (Pack). A string that was made of them again stays as long as someone has it.
 		private object m_Code;
 		private WeakReference m_Made;
+		private byte[] m_Bytes; // while it is loaded
+		private bool m_IsAscii;
 
 		internal SourceText(string code)
 		{
@@ -256,35 +258,61 @@ namespace MoonSharp.Interpreter.Debugging
 		}
 
 		/// <summary>
-		/// Holds a text of ASCII characters as bytes from now on. After a load only a debugger or a host asks for it.
+		/// The text for the lexer (<see cref="ToBytes"/>), until <see cref="Pack"/> or <see cref="DropBytes"/>.
+		/// </summary>
+		internal byte[] Bytes()
+		{
+			return m_Bytes = ToBytes((string)m_Code, out m_IsAscii);
+		}
+
+		internal void DropBytes()
+		{
+			m_Bytes = null;
+		}
+
+		/// <summary>
+		/// Holds a text of ASCII characters as its bytes from now on. After a load only a debugger or a host asks for it.
 		/// Returns how many bytes less that is.
 		/// </summary>
 		internal long Pack()
 		{
-			string code = (string)m_Code;
+			byte[] bytes = m_Bytes ?? Bytes(); // no lexer has read the text of bytecode (ScriptCache)
+			DropBytes();
 
-			if (code.Length < 64)
+			if (!m_IsAscii || bytes.Length < 64)
 				return 0;
 
-			// Each part has room for three bytes a character, the most there can be: so one pass is enough to see whether all are
-			// ASCII. With two, or with Encoding.ASCII, which is slow on Mono, a load took 1.4 and 2.7% longer.
+			Volatile.Write(ref m_Code, bytes);
+			return MemoryMeter.StringBytes(bytes.Length) - MemoryMeter.ArrayBytes - bytes.Length;
+		}
+
+		/// <summary>
+		/// A byte for each character, 128 for one that is not ASCII.
+		/// </summary>
+		internal static byte[] ToBytes(string code, out bool isAscii)
+		{
 			byte[] bytes = new byte[code.Length];
-			int done = 0, part;
+			isAscii = true;
 
-			for (; (part = (code.Length - done) / 3) > 16; done += part)
-				if (Encoding.UTF8.GetBytes(code, done, part, bytes, done) != part)
-					return 0;
-
-			for (; done < code.Length; done++)
+			for (int done = 0, end; done < code.Length; done = end)
 			{
-				if (code[done] > 127)
-					return 0;
+				// Each part has room for three bytes a character, the most there can be: so one pass is enough to see whether all are
+				// ASCII. With two, or with Encoding.ASCII, which is slow on Mono, a load took 1.4 and 2.7% longer.
+				int part = Math.Min((code.Length - done) / 3, 4096);
+				end = part > 16 ? done + part : code.Length;
 
-				bytes[done] = (byte)code[done];
+				if (part > 16 && Encoding.UTF8.GetBytes(code, done, part, bytes, done) == part)
+					continue;
+
+				for (int k = done; k < end; k++)
+				{
+					char c = code[k];
+					isAscii &= c < 128;
+					bytes[k] = c < 128 ? (byte)c : (byte)128;
+				}
 			}
 
-			Volatile.Write(ref m_Code, bytes);
-			return MemoryMeter.StringBytes(code.Length) - MemoryMeter.ArrayBytes - code.Length;
+			return bytes;
 		}
 
 		internal string[] Lines;

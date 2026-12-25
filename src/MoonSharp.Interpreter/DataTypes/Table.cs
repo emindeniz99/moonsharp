@@ -1295,12 +1295,23 @@ namespace MoonSharp.Interpreter
 		// show in the order of pairs, which is the order of insertion. The multiplier keeps the high half
 		// of 2^32 / phi, which spreads consecutive integers evenly.
 		static readonly uint s_BucketMultiplier = 2654435769u & 0xFFFF0000u | (uint)Guid.NewGuid().GetHashCode() & 0xFFFFu | 1;
-		static readonly ulong s_NumberSeed = ((ulong)(uint)Guid.NewGuid().GetHashCode() << 32 | (uint)Guid.NewGuid().GetHashCode()) | 1;
+		static readonly ulong s_NumberSeed = NewSeed();
+		static readonly ulong s_SecondSeed = NewSeed();
+
+		static ulong NewSeed()
+		{
+			return ((ulong)(uint)Guid.NewGuid().GetHashCode() << 32 | (uint)Guid.NewGuid().GetHashCode()) | 1;
+		}
 
 		// For the other hashes of text that a script chooses (Tree.NameTable).
 		internal static ulong HashSeed
 		{
 			get { return s_NumberSeed; }
+		}
+
+		internal static ulong HashSeed2
+		{
+			get { return s_SecondSeed; }
 		}
 
 		static int HashNumber(double d)

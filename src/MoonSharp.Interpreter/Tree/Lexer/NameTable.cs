@@ -10,11 +10,18 @@ namespace MoonSharp.Interpreter.Tree
 	/// token types. A name is looked up by its characters in the source, so one that was seen before, or a
 	/// reserved word, costs no new string. The hash has the secret of the tables (<see cref="Table.Mix"/>):
 	/// a source cannot be written so that its names share one chain.
+	/// <para>
+	/// The key of a name of up to sixteen ASCII characters is these characters, a byte each, in two numbers: equal keys are equal names, and
+	/// no string is compared. Any other name has the key 0, and its characters are.
+	/// </para>
 	/// </summary>
 	sealed class NameTable
 	{
+		internal const int KeyLength = 16;
+
 		struct Entry
 		{
+			public ulong Key, Key2;
 			public string Name;
 			public int Hash;
 			// next entry of the chain, -1 at the end
@@ -24,8 +31,11 @@ namespace MoonSharp.Interpreter.Tree
 			public int Load;
 		}
 
-		// 1-based index of the first entry of each chain, 0 = empty
+		// 1-based index of the first entry of each chain, 0 = empty. The place of a hash is in its upper bits: those of a product, as
+		// Hash gives it, depend on every character of the key.
 		int[] m_Buckets = new int[128];
+		int m_Shift = 25;
+		readonly ulong m_Factor = Table.HashSeed, m_Factor2 = Table.HashSeed2;
 		Entry[] m_Entries = new Entry[64];
 		int m_Count;
 		int m_Load;
@@ -48,7 +58,35 @@ namespace MoonSharp.Interpreter.Tree
 			m_Script = script;
 
 			foreach (string word in s_Reserved)
-				Add(word, Hash(word, 0, word.Length), Token.GetReservedTokenType(word).Value);
+				Add(word, Token.GetReservedTokenType(word).Value);
+		}
+
+		// The key of a string that is a name, as Lexer.ReadNameToken takes it while it reads one. Returns the hash.
+		int KeyOf(string name, out ulong key, out ulong key2)
+		{
+			key = key2 = 0;
+
+			for (int k = 0; k < name.Length; k++)
+			{
+				if (name[k] > '~' || k == KeyLength)
+				{
+					key = key2 = 0;
+					return Hash(name, 0, name.Length);
+				}
+
+				if (k < 8)
+					key = key << 8 | name[k];
+				else
+					key2 = key2 << 8 | name[k];
+			}
+
+			return Hash(key, key2);
+		}
+
+		// A secret factor for each number: whatever two keys are, few pairs of factors bring them to one place.
+		int Hash(ulong key, ulong key2)
+		{
+			return (int)((key * m_Factor + key2 * m_Factor2) >> 32);
 		}
 
 		static int Hash(string code, int start, int length)
@@ -71,36 +109,31 @@ namespace MoonSharp.Interpreter.Tree
 
 		/// <summary>
 		/// The string of the name at <paramref name="start"/> of <paramref name="code"/>, and its token type:
-		/// that of a reserved word, or <see cref="TokenType.Name"/>. <paramref name="hash"/> is what
-		/// <see cref="Hash"/> gives for the name; the lexer takes it while it reads the name.
+		/// that of a reserved word, or <see cref="TokenType.Name"/>. The keys are those of the name, 0 for one that has none.
 		/// </summary>
-		public string Get(string code, int start, int length, int hash, out TokenType type)
+		public string Get(string code, int start, int length, ulong key, ulong key2, out TokenType type)
 		{
+			int hash = key != 0 ? Hash(key, key2) : Hash(code, start, length);
 			Entry[] entries = m_Entries;
 
-			for (int i = m_Buckets[hash & (m_Buckets.Length - 1)] - 1; i >= 0; i = entries[i].Next)
+			for (int i = m_Buckets[(int)((uint)hash >> m_Shift)] - 1; i >= 0; i = entries[i].Next)
 			{
-				string name = entries[i].Name;
+				ref Entry e = ref entries[i];
 
-				if (entries[i].Hash == hash && name.Length == length)
+				if (e.Key == key && e.Key2 == key2
+					&& (key != 0 || (e.Hash == hash && e.Name.Length == length && string.CompareOrdinal(e.Name, 0, code, start, length) == 0)))
 				{
-					// One call for the name, not two reads for each of its characters.
-					int k = string.CompareOrdinal(name, 0, code, start, length) == 0 ? length : 0;
+					type = e.Type;
 
-					if (k == length)
+					if (e.Load != m_Load)
 					{
-						type = entries[i].Type;
+						e.Load = m_Load;
 
-						if (entries[i].Load != m_Load)
-						{
-							entries[i].Load = m_Load;
-
-							if (type == TokenType.Name && m_Used != null)
-								m_Used.Add(name);
-						}
-
-						return name;
+						if (type == TokenType.Name && m_Used != null)
+							m_Used.Add(e.Name);
 					}
+
+					return e.Name;
 				}
 			}
 
@@ -108,7 +141,7 @@ namespace MoonSharp.Interpreter.Tree
 			// It is not given back when the load fails or the chunk goes: the next measurement finds out. It can come now,
 			// and make this table anew.
 			m_Script.Charge(BytesOf(length));
-			string added = Add(code.Substring(start, length), hash, TokenType.Name);
+			string added = Add(code.Substring(start, length), TokenType.Name);
 
 			if (m_Used != null)
 				m_Used.Add(added);
@@ -116,13 +149,16 @@ namespace MoonSharp.Interpreter.Tree
 			return added;
 		}
 
-		string Add(string name, int hash, TokenType type)
+		string Add(string name, TokenType type)
 		{
 			if (m_Count == m_Entries.Length)
 				Resize(m_Count * 2);
 
-			int bucket = hash & (m_Buckets.Length - 1);
-			m_Entries[m_Count] = new Entry { Name = name, Hash = hash, Next = m_Buckets[bucket] - 1, Type = type, Load = m_Load };
+			Entry e = new Entry { Name = name, Type = type, Load = m_Load };
+			e.Hash = KeyOf(name, out e.Key, out e.Key2);
+			int bucket = (int)((uint)e.Hash >> m_Shift);
+			e.Next = m_Buckets[bucket] - 1;
+			m_Entries[m_Count] = e;
 			m_Buckets[bucket] = ++m_Count;
 			m_Bytes += BytesOf(name.Length);
 			return name;
@@ -133,9 +169,11 @@ namespace MoonSharp.Interpreter.Tree
 			Array.Resize(ref m_Entries, size);
 			m_Buckets = new int[size * 2];
 
+			for (m_Shift = 32; 1L << 32 - m_Shift < m_Buckets.Length; m_Shift--) { }
+
 			for (int i = 0; i < m_Count; i++)
 			{
-				int b = m_Entries[i].Hash & (m_Buckets.Length - 1);
+				int b = (int)((uint)m_Entries[i].Hash >> m_Shift);
 				m_Entries[i].Next = m_Buckets[b] - 1;
 				m_Buckets[b] = i + 1;
 			}
@@ -219,8 +257,9 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			foreach (string name in names)
 			{
-				int hash = Hash(name, 0, name.Length);
-				int i = m_Buckets[hash & (m_Buckets.Length - 1)] - 1;
+				ulong key, key2;
+				int hash = KeyOf(name, out key, out key2);
+				int i = m_Buckets[(int)((uint)hash >> m_Shift)] - 1;
 
 				while (i >= 0 && !(m_Entries[i].Hash == hash && m_Entries[i].Name == name))
 					i = m_Entries[i].Next;
@@ -228,7 +267,7 @@ namespace MoonSharp.Interpreter.Tree
 				if (i >= 0)
 					m_Entries[i].Load = m_Load;
 				else
-					Add(name, hash, TokenType.Name);
+					Add(name, TokenType.Name);
 			}
 		}
 	}

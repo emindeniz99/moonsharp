@@ -577,6 +577,8 @@ System.Text.StringBuilder::Void .ctor(String, Int32, Int32, Int32)
 System.Text.StringBuilder::Void set_Length(Int32)
 System.ThreadStaticAttribute
 System.ThreadStaticAttribute::Void .ctor()
+System.Threading.Interlocked
+System.Threading.Interlocked::static Int32 CompareExchange(Int32&, Int32, Int32)
 System.Threading.Monitor
 System.Threading.Monitor::static Boolean Wait(Object)
 System.Threading.Monitor::static Boolean Wait(Object, Int32)
@@ -594,6 +596,7 @@ System.Threading.ThreadStart
 System.Threading.ThreadStart::Void .ctor(Object, IntPtr)
 System.Threading.Volatile
 System.Threading.Volatile::static UInt64 Read(UInt64&)
+System.Threading.Volatile::static Void Write(Int32&, Int32)
 System.Threading.Volatile::static Void Write(UInt64&, UInt64)
 System.TimeSpan
 System.TimeSpan::Double get_TotalMilliseconds()

@@ -64,15 +64,30 @@ new list for an array of a script; one wrong element is a `TypeError` that names
 
 `null` is `null` for `int?`, `Vector3?` and the others, for a list, a text and an object. `undefined` counts as an argument that is missing.
 
-## What to know before scripts of others get it
+## What to know about the border
 
 - The limits count what scripts do. What C# makes for them is not counted: the memory of a `new Enemy()` or of a list that a method builds, and the time in a method. When C# catches the error of a
   limit, the script ends all the same with its next step.
 - An exported object takes no new properties: `enemy.tag = 1` is a TypeError in a module, and in a script without `'use strict'` nothing happens, as in every such object of JavaScript. A `WeakMap` with the
   object as its key, or a class that extends it, keeps what belongs to it, as long as C# or a script has the object.
 - An enum takes each whole number that fits its type, as a cast does in C#: check it before it is a place in an array.
-- One thread at a time. An event that another thread raises while a script runs is an `InvalidOperationException` there, but this is no lock: two calls can still meet, and then the results are wrong.
-  Raise it on the thread of the scripts. A `Task` may end anywhere.
+- One thread at a time: raise events and call functions of scripts on the thread of the scripts. A `Task` may end anywhere. In the editor and in development builds (`UNITY_EDITOR`, `DEVELOPMENT_BUILD`, or
+  `JS_THREADS` outside of Unity) a second thread that meets the first gets an `InvalidOperationException` that names both, before it changes anything. A release build only looks, and has no lock: most
+  calls that meet are refused there, but not all, and then the results are wrong.
+
+## Before players' scripts are allowed
+
+The engine is for scripts of the game's own team. Before a game runs scripts of players it needs an attack test from outside, and an answer to each of these. The last column is what a game can do today.
+
+| What | Why | Today |
+|---|---|---|
+| Memory that C# takes | `new Texture2D(8192, 8192)` or `Instantiate` in a loop fills the phone under any `MemoryLimit`: it counts what the engine makes | do not export what makes something large. Export a method of your own that counts, and throws an exception when it is too much |
+| Time in C# | the time limit is asked between two steps of a script, so a method of C# that takes a second takes it | the same: no method whose time a script chooses, such as one that takes a length or a count |
+| `GameObject.find`, `UnityObject.destroy` | `JsGame` gives them to every script, which reaches each object of the scene with them, also the one that runs all scripts | an `Engine` of its own for players, without `UnityTypes.AddTo`. `JsExports.AddTo` gives the exports of one assembly: put what players may use into an assembly of its own |
+| The thread check | a release build has no lock (above) | call the engine of the players on the main thread only, also from callbacks of the network and of ads |
+| 200 calls through C# | a function that calls itself through `forEach`, `sort`, a getter or `eval` ends after 200 levels with a RangeError. It protects the stack of a phone, 272 KB of it on x64; a method of the game that needs much stack in each call comes on top | give scripts no method that calls back into scripts with large local data. For deep searches a list and a loop |
+| Values | an enum takes every number of its type, and a text can be as long as the memory limit | check arguments in C# as for a message from the network |
+| Messages of exceptions | a script reads the `message` of an exception of C# | no paths, keys or names of servers in them |
 
 ## ref, out and Task
 

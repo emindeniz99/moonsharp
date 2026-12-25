@@ -76,6 +76,7 @@ namespace JsEngine
 			if (code == null || fileName == null)
 				throw new ArgumentNullException(code == null ? nameof(code) : nameof(fileName));
 
+			Hold();
 			Runtime r = Used;
 			Entry entry = r.Open();
 			JsError refused = null;
@@ -100,6 +101,7 @@ namespace JsEngine
 					limit = r.ExceptionFor(this, r.Error, true);
 
 				r.Close(ref entry);
+				LetGo();
 			}
 
 			throw limit ?? new JsException(refused, default(JsValue), false, null);
@@ -114,6 +116,12 @@ namespace JsEngine
 			if (specifier == null)
 				throw new ArgumentNullException(nameof(specifier));
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+			Hold();
+
+			try
+			{
+#endif
 			Runtime r = Used;
 			Value promise = Outside(Doing.Import, Value.Undefined, Value.Undefined, 0, specifier);
 			JsValue result = new JsValue(this, promise);
@@ -125,6 +133,13 @@ namespace JsEngine
 				r.SetHandled(promise, false); // from now on it is as any other
 
 			return result;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+			}
+			finally
+			{
+				LetGo();
+			}
+#endif
 		}
 
 		/// <summary>
@@ -138,6 +153,12 @@ namespace JsEngine
 			if (name == null)
 				throw new ArgumentNullException(nameof(name));
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+			Hold();
+
+			try
+			{
+#endif
 			Runtime r = Used;
 
 			if (!r.HotReload)
@@ -162,6 +183,13 @@ namespace JsEngine
 				r.SetHandled(promise, false);
 
 			return true;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
+			}
+			finally
+			{
+				LetGo();
+			}
+#endif
 		}
 
 		/// <summary>
@@ -172,6 +200,7 @@ namespace JsEngine
 		/// <param name="deltaSeconds">How far the clock of setTimeout and setInterval goes on. A paused game gives 0.</param>
 		public void Tick(double deltaSeconds = 0)
 		{
+			Hold();
 			Runtime r = Used;
 			JsException first = null;
 			r.Advance(deltaSeconds);
@@ -191,6 +220,7 @@ namespace JsEngine
 			finally
 			{
 				r.TaskDeadline = long.MaxValue; // also after an exception of the host's own code
+				LetGo();
 			}
 
 			if (first != null)
@@ -273,14 +303,29 @@ namespace JsEngine
 			if (name == null || callback == null)
 				throw new ArgumentNullException(name == null ? nameof(name) : nameof(callback));
 
-			return new JsValue(this, Used.MakeFunction(name, (r, at, n, to) => CallBack(callback, at, n, to)));
+			Hold();
+			var f = new JsValue(this, Used.MakeFunction(name, (r, at, n, to) => CallBack(callback, at, n, to)));
+			LetGo();
+			return f;
 		}
 
 		/// <summary>An empty object: {}.</summary>
-		public JsValue NewObject() { return new JsValue(this, Used.EmptyObject()); }
+		public JsValue NewObject()
+		{
+			Hold();
+			var o = new JsValue(this, Used.EmptyObject());
+			LetGo();
+			return o;
+		}
 
 		/// <summary>An empty array: []. <see cref="JsValue.Set(int, JsValue)"/> fills it.</summary>
-		public JsValue NewArray() { return new JsValue(this, Used.EmptyArray()); }
+		public JsValue NewArray()
+		{
+			Hold();
+			var a = new JsValue(this, Used.EmptyArray());
+			LetGo();
+			return a;
+		}
 
 		/// <summary>
 		/// A Uint8Array over these bytes, such as a packet from the network: no copy, so scripts and C# see what the other writes. A byte[] can stand here, or a part of one:
@@ -293,11 +338,20 @@ namespace JsEngine
 			if (bytes.Array == null)
 				throw new ArgumentNullException(nameof(bytes));
 
-			return Used.ViewBytes(bytes, out view) ? new JsValue(this, view) : throw new InvalidOperationException("the engine has no typed arrays: JsLibrary.TypedArrays in EngineOptions.Libraries");
+			Hold();
+			bool isMade = Used.ViewBytes(bytes, out view);
+			LetGo();
+			return isMade ? new JsValue(this, view) : throw new InvalidOperationException("the engine has no typed arrays: JsLibrary.TypedArrays in EngineOptions.Libraries");
 		}
 
 		/// <summary>A promise that C# settles later, for a function of C# that takes its time.</summary>
-		public JsPromise NewPromise() { return new JsPromise(this, Used.NewPromise()); }
+		public JsPromise NewPromise()
+		{
+			Hold();
+			var p = new JsPromise(this, Used.NewPromise());
+			LetGo();
+			return p;
+		}
 
 		/// <summary>Lets go of everything. The engine and its objects cannot be used any more; numbers and texts can.</summary>
 		public void Dispose()
@@ -305,11 +359,14 @@ namespace JsEngine
 			if (m_Thread != 0)
 				throw new InvalidOperationException("the engine is running a script");
 
+			Hold();
+
 			if (m_Registry != null)
 				m_Registry.Dispose();
 
 			CloseDebugger();
 			m_Runtime = null;
+			LetGo();
 		}
 
 		// ---- for the other types ----
@@ -372,7 +429,9 @@ namespace JsEngine
 		internal bool ResultOf(Value v, ref JsValue result)
 		{
 			Value given;
+			Hold();
 			PromiseState state = Used.Ask(v, out given);
+			LetGo();
 
 			if (state == PromiseState.Rejected)
 				throw m_Runtime.ExceptionFor(this, given, false);
@@ -389,6 +448,7 @@ namespace JsEngine
 		// arguments they are in `more`.
 		Value Outside(Doing doing, Value o, Value key, int count, object more, JsValue a = default(JsValue), JsValue b = default(JsValue), JsValue c = default(JsValue))
 		{
+			Hold();
 			Runtime r = Used;
 			Entry entry = r.Open();
 			int thread = m_Thread, at = entry.At;
@@ -460,12 +520,16 @@ namespace JsEngine
 
 				// An exception of the host's console or loader: what was running is gone.
 				if (!returned)
+				{
 					r.Abandon(ref entry);
+					LetGo();
+				}
 			}
 
 			JsException e = ok ? null : r.ExceptionFor(this, r.Error, r.IsStopped);
 			Value result = ok ? r.Stack[at] : Value.Undefined;
 			r.Close(ref entry);
+			LetGo();
 			return e == null ? result : throw e;
 		}
 

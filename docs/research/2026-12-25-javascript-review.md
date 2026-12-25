@@ -98,13 +98,13 @@ exported and not.
 | What keeps C# objects alive, or loses one? | The object of C# holds the one of the script and the other way, and both go together. 200,000 objects that only C# held, with collections in between: no key of a `WeakMap` and no field of a script's class was lost, and all memory came back when C# let go [C]. A `Task` that never ends holds the engine until then |
 | C# throws in the middle? | It is an error of the script that `catch` gets, and the engine goes on: 1,000 of 1,000 with the right message and the right variables [C] |
 | Script calls C# calls script? | 200 levels, then a RangeError [C] |
-| Another thread? | An `InvalidOperationException` in nearly all of 350,000 calls. **It is no lock**: within a second of racing a few calls met and gave wrong results [C]. The README says to raise events on the thread of the scripts |
+| Another thread? | An `InvalidOperationException` in nearly all of 350,000 calls. **It was no lock**: within a second of racing a few calls met and gave wrong results [C]. In the editor and in development builds it is one now (`Engine.Threads.cs`), and says which thread met which; release builds are the same to the byte |
 | A destroyed object of Unity? | An `Error` with Unity's text when it is used; `Debug.isAlive(o)` asks. A stub of Unity says so [C], a real editor was not tried [U] |
 | Sets of scripts: `../x`, signature, two starts? | A name is only a key in a table, so `../x` reaches no file in a player. The signature is checked over the version and all files before anything of them is compiled [C]. An old set that was signed stays valid: a game that must not go back compares versions itself |
 | The server of the debugger? | 6,449 damaged messages in 84 connections: it still answers, and the script ends as it should [C]. It listens on this machine only. Who reaches it can run code in the scripts, as with every debugger |
 
 **For a game with mods** [C]: the limits count what scripts do, not the memory and the time of C# that they call; an enum takes every whole number of its type; a script of `JsGame` can destroy the
-object that runs all scripts. The [README](../../src/DevTools/Research/JsEngine/Interop/README.md#what-to-know-before-scripts-of-others-get-it) has the rules.
+object that runs all scripts. The README has [the list of what is open](../../src/DevTools/Research/JsEngine/Interop/README.md#before-players-scripts-are-allowed).
 
 ## The stack as IL2CPP code
 
@@ -177,9 +177,9 @@ By weight. Three that stood here first are repaired: the names, the limits for c
 
 1. **Few levels.** 200 calls through C# are few for a game: a flood fill with `neighbours.forEach(fill)` ends there with a RangeError, where V8 goes about 10,000 deep. With 272 KB for all of them
    ([measured](#the-stack-as-il2cpp-code)) there would be room for more on a main thread, not on a thread with 512 KB. The better way is `forEach`, `map` and `sort` in the main loop, without a call of C#.
-2. **Two threads at once.** The check for a second thread is no lock. A real one costs an interlocked operation in each call from C# (about 5 to 20 ns [U]); a development build could have it.
-3. **What C# does for a script is not counted**, neither its memory nor its time: `new Texture2D(8192, 8192)` in a loop fills the phone under any limit. Right: a method can say its price, such as
-   `[JsExport(Cost = 1000)]`, or `JsArguments.Charge(bytes)`.
+2. **Two threads at once in a release build.** The check there is no lock, by decision: a development build has one.
+3. **What C# does for a script is not counted**, neither its memory nor its time: `new Texture2D(8192, 8192)` in a loop fills the phone under any limit. A price for a method was decided against for now, since scripts
+   are those of the game's own team. It stands in [the list](../../src/DevTools/Research/JsEngine/Interop/README.md#before-players-scripts-are-allowed) of what comes before scripts of players.
 4. **`JsGame` is not for mods.** Every script has `GameObject.find`, `destroy` and all that the game exports. A game with mods needs a second engine with a list of what is allowed.
 5. **`Engine.Compile` takes the names of a script at once.** `Compile("let x")` twice is a SyntaxError, and after one that never ran, `typeof x` is a ReferenceError [C]. The language
    does this when a script starts. A host that compiles all its scripts first can meet it.

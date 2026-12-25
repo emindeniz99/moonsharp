@@ -70,10 +70,10 @@ static class App
 
 		for (int g = 0; g < games.Shape.Count; g++)
 		{
-			var name = (string)games.Shape.KeyOf(g);
-			var f = (JsFunction)games.Slot(games.Shape.Find(name)).Object;
+			string name = games.Shape.KeyOf(g).Text;
+			var f = (JsFunction)games.Slot(g).Object;
 			JsObject properties = runtime.PropertiesOf(f);
-			string steps = runtime.NameOf("steps", true);
+			Name steps = runtime.NameOf("steps", true);
 			double n = Math.Max(1, Math.Floor(properties.Slot(properties.Shape.Find(steps)).Number * scale));
 			Value result = runtime.CallFunction(f, Value.Undefined, Value.Of(n));
 

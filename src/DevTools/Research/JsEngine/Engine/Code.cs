@@ -71,7 +71,7 @@ namespace JsEngine
 	{
 		public Shape Shape;
 		public Shape Next;
-		public JsObject Holder;
+		public PlainObject Holder;
 		public int Slot;
 		public int Epoch;
 	}
@@ -90,7 +90,7 @@ namespace JsEngine
 
 	sealed class ObjectLiteral
 	{
-		public object[] Keys;
+		public Name[] Keys;
 		public Shape Shape;
 	}
 
@@ -100,7 +100,7 @@ namespace JsEngine
 	{
 		public int Constructor = -1;
 		public string Name;
-		public object[] Names;
+		public Name[] Names;
 		public int[] Functions;
 		public MemberKind[] Kinds;
 		public bool[] Statics;
@@ -111,7 +111,7 @@ namespace JsEngine
 		public string Name;
 		public Instr[] Code;
 		public Value[] K;
-		public object[] Names; // of the caches
+		public Name[] Names; // of the caches
 		public PropertyCache[] Caches;
 		public int[] Positions; // of each instruction, in the source
 		public Handler[] Handlers;

@@ -39,7 +39,7 @@ namespace JsEngine
 		readonly List<Value> m_K = new List<Value>();
 		readonly Dictionary<double, int> m_Numbers = new Dictionary<double, int>();
 		readonly Dictionary<string, int> m_Strings = new Dictionary<string, int>();
-		readonly List<object> m_Names = new List<object>();
+		readonly List<Name> m_Names = new List<Name>();
 		readonly List<FunctionCode> m_Functions = new List<FunctionCode>();
 		readonly List<Capture> m_Captures = new List<Capture>();
 		readonly List<Variable> m_Captured = new List<Variable>();
@@ -157,7 +157,7 @@ namespace JsEngine
 
 			if (v.IsText)
 			{
-				string s = m_Runtime.NameOf((string)v.Object, true);
+				string s = m_Runtime.NameOf((string)v.Object, true).Text;
 
 				if (!m_Strings.TryGetValue(s, out k))
 				{
@@ -672,7 +672,7 @@ namespace JsEngine
 		void Class(ClassDeclaration c)
 		{
 			var code = new ClassCode { Name = c.Id.Name };
-			var names = new List<object>();
+			var names = new List<Name>();
 			var kinds = new List<MemberKind>();
 			var functions = new List<int>();
 			var statics = new List<bool>();
@@ -1070,7 +1070,7 @@ namespace JsEngine
 				case ObjectExpression o:
 					{
 						int first = m_Next, count = 0;
-						var keys = new List<object>();
+						var keys = new List<Name>();
 
 						while (count < o.Properties.Count && o.Properties[count] is Property && ((Property)o.Properties[count]).Kind == PropertyKind.Init)
 							count++;
@@ -1080,7 +1080,7 @@ namespace JsEngine
 							var p = (Property)o.Properties[x];
 							string key = p.Computed ? null : p.Key is Identifier ? ((Identifier)p.Key).Name : p.Key is StringLiteral ? ((StringLiteral)p.Key).Value : null;
 
-							if (key == null || keys.Contains(key) || key == "__proto__" || key.Length > 0 && key[0] >= '0' && key[0] <= '9')
+							if (key == null || keys.Exists(n => n.Text == key) || key == "__proto__" || key.Length > 0 && key[0] >= '0' && key[0] <= '9')
 								throw new NotSupportedException("a key like this in an object literal");
 
 							keys.Add(m_Runtime.NameOf(key, true));
@@ -1128,14 +1128,25 @@ namespace JsEngine
 
 		void Member(MemberExpression m, int o, int to)
 		{
-			if (m.Computed)
+			string name = NameIn(m);
+
+			if (name == null)
 			{
 				Emit(Op.GetElem, to, o, Operand(m.Property));
 				return;
 			}
 
-			string name = ((Identifier)m.Property).Name;
 			Emit(name == "length" ? Op.GetLength : Op.GetField, to, o, Cache(name));
+		}
+
+		// o.name and o["name"], unless it is the place of an element.
+		static string NameIn(MemberExpression m)
+		{
+			if (!m.Computed)
+				return ((Identifier)m.Property).Name;
+
+			var s = m.Property as StringLiteral;
+			return s != null && Runtime.IndexOf(s.Value) < 0 ? s.Value : null;
 		}
 
 		static bool IsText(Node e)
@@ -1314,7 +1325,8 @@ namespace JsEngine
 				throw new NotSupportedException("an assignment to a pattern");
 
 			int o = RegisterBefore(m.Object, m.Computed ? (Node)new SequenceExpression(NodeList.From(new[] { m.Property as Expression, a.Right })) : a.Right);
-			int key = m.Computed ? OperandBefore(m.Property, a.Right) : Cache(((Identifier)m.Property).Name);
+			string name = NameIn(m);
+			int key = name == null ? OperandBefore(m.Property, a.Right) : Cache(name);
 			int value;
 
 			if (op >= 0)
@@ -1326,7 +1338,7 @@ namespace JsEngine
 			else
 				value = Operand(a.Right);
 
-			if (m.Computed)
+			if (name == null)
 				Emit(Op.SetElem, o, key, value);
 			else
 				Emit(Op.SetField, o, key, value);

@@ -262,13 +262,13 @@ namespace JsEngine
 			if (code.HasRest)
 			{
 				int rest = Math.Max(0, count - code.Parameters), first = at + 1 + code.Parameters;
-				Charge(JsObject.Bytes + 24 + 16 * rest);
+				Charge(JsArray.Bytes + 16 * rest);
 				var items = new Value[rest];
 
 				for (int k = 0; k < rest; k++)
 					items[k].Set(ref Stack[first + k]);
 
-				Stack[first].SetObject(Tag.Array, new JsObject(ArrayShape, items, rest));
+				Stack[first].SetObject(Tag.Array, new JsArray(ArrayShape, items, rest));
 			}
 
 			ref Frame frame = ref m_Frames[m_FrameCount++];
@@ -380,7 +380,7 @@ namespace JsEngine
 							ref PropertyCache c = ref caches[i.C];
 
 							if (Global.Shape == c.Shape && c.Slot >= 0)
-								stack[bp + i.A].Set(ref Global.Slot(c.Slot));
+								stack[bp + i.A].Set(ref Global.At(c.Slot));
 							else
 							{
 								if (!ReadGlobal(ref c, function.Names[i.C], bp + i.A))
@@ -454,7 +454,7 @@ namespace JsEngine
 
 							if (v.IsArray)
 							{
-								stack[bp + i.A].SetNumber(((JsObject)v.Object).Length);
+								stack[bp + i.A].SetNumber(((JsArray)v.Object).Length);
 								continue;
 							}
 
@@ -470,22 +470,22 @@ namespace JsEngine
 							ref Value v = ref stack[bp + i.B];
 							ref PropertyCache c = ref caches[i.C];
 
-							if (v.HasItems)
+							if (v.IsObject)
 							{
-								JsObject o = (JsObject)v.Object;
+								PlainObject o = (PlainObject)v.Object;
 
 								if (o.Shape == c.Shape)
 								{
 									if (c.Holder == null && c.Slot >= 0)
 									{
-										stack[bp + i.A].Set(ref o.Slot(c.Slot));
+										stack[bp + i.A].Set(ref o.At(c.Slot));
 										continue;
 									}
 
 									if (c.Epoch == Epoch)
 									{
 										if (c.Slot >= 0)
-											stack[bp + i.A].Set(ref c.Holder.Slot(c.Slot));
+											stack[bp + i.A].Set(ref c.Holder.At(c.Slot));
 										else
 											stack[bp + i.A].SetEmpty(Tag.Undefined);
 
@@ -505,16 +505,30 @@ namespace JsEngine
 							ref Value v = ref stack[bp + i.B];
 							ref PropertyCache c = ref caches[i.C];
 
-							if (v.HasItems)
+							if (v.IsObject)
 							{
-								JsObject o = (JsObject)v.Object;
+								PlainObject o = (PlainObject)v.Object;
 
 								if (o.Shape == c.Shape && c.Holder != null && c.Epoch == Epoch)
 								{
 									if (i.B != i.A + 1)
 										stack[bp + i.A + 1].Set(ref v);
 
-									stack[bp + i.A].Set(ref c.Holder.Slot(c.Slot));
+									stack[bp + i.A].Set(ref c.Holder.At(c.Slot));
+									continue;
+								}
+							}
+
+							else if (v.IsArray)
+							{
+								JsArray o = (JsArray)v.Object;
+
+								if (o.Shape == c.Shape && c.Holder != null && c.Epoch == Epoch)
+								{
+									if (i.B != i.A + 1)
+										stack[bp + i.A + 1].Set(ref v);
+
+									stack[bp + i.A].Set(ref c.Holder.At(c.Slot));
 									continue;
 								}
 							}
@@ -534,22 +548,22 @@ namespace JsEngine
 							ref Value value = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
 							ref PropertyCache c = ref caches[i.B];
 
-							if (v.HasItems)
+							if (v.IsObject)
 							{
-								JsObject o = (JsObject)v.Object;
+								PlainObject o = (PlainObject)v.Object;
 
 								if (o.Shape == c.Shape)
 								{
 									if (c.Next == null)
 									{
-										o.Slot(c.Slot).Set(ref value);
+										o.At(c.Slot).Set(ref value);
 										continue;
 									}
 
 									// Objects of one shape can have room for different numbers of values: a constructor makes them as large as its last ones became.
 									if (c.Epoch == Epoch && c.Slot < o.Room && !o.IsProto && !o.IsClosed)
 									{
-										o.Slot(c.Slot).Set(ref value);
+										o.At(c.Slot).Set(ref value);
 										o.Shape = c.Next;
 										continue;
 									}
@@ -567,9 +581,11 @@ namespace JsEngine
 							ref Value v = ref stack[bp + i.B];
 							ref Value key = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
 
-							if (key.IsNumber && v.HasItems)
+							// An object keeps its elements in an array of its own.
+							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).Data as JsArray : null : null;
+
+							if (o != null)
 							{
-								JsObject o = (JsObject)v.Object;
 								int at = (int)key.Number;
 								Value[] items = o.Items;
 
@@ -598,9 +614,11 @@ namespace JsEngine
 							ref Value key = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
 							ref Value value = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
 
-							if (key.IsNumber && v.HasItems)
+							// An object keeps its elements in an array of its own.
+							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).Data as JsArray : null : null;
+
+							if (o != null)
 							{
-								JsObject o = (JsObject)v.Object;
 								int at = (int)key.Number;
 
 								if (at == key.Number && (uint)at < (uint)o.Length)
@@ -1155,8 +1173,8 @@ namespace JsEngine
 							if (--m_Countdown <= 0 && !Interrupt())
 								goto raise;
 
-							var o = new JsObject(f.Instance ?? MakeInstance(f));
-							Charge(JsObject.Bytes + 24 + 16 * f.InstanceSlots);
+							var o = new PlainObject(f.Instance ?? MakeInstance(f));
+							Charge(PlainObject.Bytes + 16 * f.InstanceSlots);
 							o.Make(f.InstanceSlots);
 							stack[a + 1].SetObject(Tag.Object, o);
 
@@ -1184,7 +1202,7 @@ namespace JsEngine
 							{
 								ref Value self = ref stack[bp];
 								JsFunction f = frame.Function;
-								int slots = ((JsObject)self.Object).Shape.Count;
+								int slots = ((PlainObject)self.Object).Shape.Count;
 
 								if (slots > f.InstanceSlots)
 									f.InstanceSlots = slots;
@@ -1229,32 +1247,32 @@ namespace JsEngine
 					case Op.NewObject:
 						{
 							ObjectLiteral literal = function.Objects[i.C];
-							var o = new JsObject(literal.Shape ?? MakeLiteral(literal));
+							var o = new PlainObject(literal.Shape ?? MakeLiteral(literal));
 							int count = literal.Keys.Length;
 
-							Charge(JsObject.Bytes + 24 + 16 * count);
+							Charge(PlainObject.Bytes + 16 * count);
 							o.Make(count);
 
 							for (int k = 0; k < count; k++)
-								o.Slot(k).Set(ref stack[bp + i.B + k]);
+								o.At(k).Set(ref stack[bp + i.B + k]);
 
 							stack[bp + i.A].SetObject(Tag.Object, o);
 						}
 						continue;
 					case Op.NewArray:
 						{
-							Charge(JsObject.Bytes + 24 + 16 * i.C);
+							Charge(JsArray.Bytes + 16 * i.C);
 							var items = new Value[i.C];
 
 							for (int k = 0; k < items.Length; k++)
 								items[k].Set(ref stack[bp + i.B + k]);
 
-							stack[bp + i.A].SetObject(Tag.Array, new JsObject(ArrayShape, items, items.Length));
+							stack[bp + i.A].SetObject(Tag.Array, new JsArray(ArrayShape, items, items.Length));
 						}
 						continue;
 					case Op.AddItems:
 						{
-							JsObject o = (JsObject)stack[bp + i.A].Object;
+							JsArray o = (JsArray)stack[bp + i.A].Object;
 
 							for (int k = 0; k < i.C; k++)
 								if (!SetItem(o, o.Length, ref stack[bp + i.B + k]))
@@ -1275,7 +1293,7 @@ namespace JsEngine
 						continue;
 					case Op.ForOf:
 						{
-							JsObject o = (JsObject)stack[bp + i.A].Object;
+							JsArray o = (JsArray)stack[bp + i.A].Object;
 							ref Value at = ref stack[bp + i.A + 1];
 							int k = (int)at.Number;
 
@@ -1331,7 +1349,7 @@ namespace JsEngine
 				Instr w = function.Code[k];
 
 				if (w.A == a && (w.Op == Op.Self || w.Op == Op.GetField || w.Op == Op.GetGlobal))
-					return FailType(NameText(function.Names[w.C]) + " is not " + what);
+					return FailType(function.Names[w.C] + " is not " + what);
 			}
 
 			return FailType(TypeOf(ref callee) + " is not " + what);

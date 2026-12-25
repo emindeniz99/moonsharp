@@ -6,71 +6,56 @@ namespace JsEngine
 	// Properties: names, reading, writing, defining. Whatever changes what a cache of a prototype relies on is in this file and ends in Changed.
 	sealed partial class Runtime
 	{
-		// One string object for each name that some object has: shapes and caches compare references.
-		readonly Dictionary<string, string> m_Names = new Dictionary<string, string>(StringComparer.Ordinal);
-		string m_LastName, m_LastText; // the text that became a name last, for loops over one key
+		readonly Names m_Names = new Names();
 
 		// The name with this text. With add false null when no object ever had it: then no object has it now.
-		public string NameOf(string text, bool add)
+		public Name NameOf(string text, bool add)
 		{
-			if ((object)text == (object)m_LastText)
-				return m_LastName;
+			Name name = m_Names.Find(text, false);
 
-			string name;
-
-			if (!m_Names.TryGetValue(text, out name))
+			if (name == null && add)
 			{
-				if (!add)
-					return null;
-
-				Charge(80 + 2 * text.Length);
-				m_Names[text] = name = text;
+				Charge(Name.Bytes + 24 + 2 * text.Length);
+				name = m_Names.Find(text, true);
 			}
 
-			m_LastText = text;
-			return m_LastName = name;
-		}
-
-		static string NameText(object name)
-		{
-			var symbol = name as Symbol;
-			return symbol != null ? "Symbol(" + symbol.Description + ")" : (string)name;
+			return name;
 		}
 
 		// ---- objects and values ----
 
 		public JsObject PropertiesOf(JsFunction f)
 		{
-			if (f.Properties == null)
+			if (f.Shape == null)
 			{
-				Charge(JsObject.Bytes + 160);
-				f.Properties = new JsObject(new Shape(FunctionProto)) { Kind = ObjectKind.OfFunction, Data = f };
+				f.Shape = FunctionShape;
 
 				if (f.Code != null)
 				{
-					var proto = new JsObject(ObjectShape);
+					Charge(PlainObject.Bytes + 100);
+					var proto = new PlainObject(ObjectShape);
 					AddProperty(proto, NameConstructor, Flags.Writable | Flags.Configurable, Value.Of(f));
-					AddProperty(f.Properties, NamePrototype, f.IsClass ? Flags.None : Flags.Writable, Value.Of(proto));
+					AddProperty(f, NamePrototype, f.IsClass ? Flags.None : Flags.Writable, Value.Of(proto));
 				}
 			}
 
-			return f.Properties;
+			return f;
 		}
 
 		// The object that has the properties of a value of a script that is one, else null.
 		public JsObject ObjectOf(ref Value v)
 		{
-			return v.HasItems ? (JsObject)v.Object : v.IsFunction ? PropertiesOf((JsFunction)v.Object) : null;
+			return v.IsFunction ? PropertiesOf((JsFunction)v.Object) : v.HasProperties ? (JsObject)v.Object : null;
 		}
 
 		// The value that a script sees for an object: the other way round.
 		public static Value ValueOf(JsObject o)
 		{
-			return o == null ? Value.Null : o.Kind == ObjectKind.OfFunction ? Value.Of((JsFunction)o.Data) : Value.Of(o.Kind == ObjectKind.Array ? Tag.Array : Tag.Object, o);
+			return o == null ? Value.Null : Value.Of(o);
 		}
 
 		// Where the search for a property of a value begins, or null and an error.
-		JsObject StartOf(ref Value v, object name, string what)
+		JsObject StartOf(ref Value v, Name name, string what)
 		{
 			switch (v.Type)
 			{
@@ -87,7 +72,7 @@ namespace JsEngine
 				case Tag.Boolean:
 					return BooleanProto;
 				default:
-					FailType("Cannot " + what + " properties of " + (v.Is(Tag.Null) ? "null" : "undefined") + " (" + (what == "set" ? "setting" : "reading") + " '" + NameText(name) + "')");
+					FailType("Cannot " + what + " properties of " + (v.Is(Tag.Null) ? "null" : "undefined") + " (" + (what == "set" ? "setting" : "reading") + " '" + name + "')");
 					return null;
 			}
 		}
@@ -101,11 +86,11 @@ namespace JsEngine
 				Epoch++;
 		}
 
-		public void AddProperty(JsObject o, object name, Flags flags, Value value)
+		public void AddProperty(JsObject o, Name name, Flags flags, Value value)
 		{
 			int k = o.Shape.Count;
 
-			if (k == o.Room)
+			if (k == o.Places)
 			{
 				int length = o.Slots.Length < 4 ? 4 : 2 * o.Slots.Length;
 				Charge(16 * (length - o.Slots.Length) + 24);
@@ -181,7 +166,7 @@ namespace JsEngine
 			return true;
 		}
 
-		public void Define(JsObject o, object name, Flags flags, Value value)
+		public void Define(JsObject o, Name name, Flags flags, Value value)
 		{
 			int slot = o.Shape.Find(name);
 
@@ -199,13 +184,13 @@ namespace JsEngine
 		}
 
 		// new f() makes objects of another prototype from now on.
-		static void Forget(JsObject o, object name)
+		void Forget(JsObject o, Name name)
 		{
-			if (o.Kind == ObjectKind.OfFunction && (name as string) == "prototype")
-				((JsFunction)o.Data).Instance = null;
+			if (o.Kind == ObjectKind.Function && name == NamePrototype)
+				((JsFunction)o).Instance = null;
 		}
 
-		void DefineAccessors(ref Value v, object name, ref Value getter, ref Value setter, Flags flags)
+		void DefineAccessors(ref Value v, Name name, ref Value getter, ref Value setter, Flags flags)
 		{
 			JsObject o = ObjectOf(ref v);
 			int slot = o.Shape.Find(name);
@@ -235,12 +220,12 @@ namespace JsEngine
 
 		// ---- reading ----
 
-		bool ReadGlobal(ref PropertyCache c, object name, int to)
+		bool ReadGlobal(ref PropertyCache c, Name name, int to)
 		{
 			int slot = Global.Shape.Find(name);
 
 			if (slot < 0)
-				return Fail("ReferenceError", NameText(name) + " is not defined");
+				return Fail("ReferenceError", name + " is not defined");
 
 			c.Shape = Global.Shape;
 			c.Slot = slot;
@@ -248,7 +233,7 @@ namespace JsEngine
 			return true;
 		}
 
-		static void Remember(ref PropertyCache c, Shape shape, JsObject holder, int slot, Shape next, int epoch)
+		static void Remember(ref PropertyCache c, Shape shape, PlainObject holder, int slot, Shape next, int epoch)
 		{
 			c.Shape = shape;
 			c.Holder = holder;
@@ -257,7 +242,7 @@ namespace JsEngine
 			c.Epoch = epoch;
 		}
 
-		bool ReadField(ref Value v, ref PropertyCache c, object name, int to)
+		bool ReadField(ref Value v, ref PropertyCache c, Name name, int to)
 		{
 			JsObject start = StartOf(ref v, name, "read");
 
@@ -284,8 +269,10 @@ namespace JsEngine
 				if ((o.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
 					return CallGetter((Accessor)o.Slot(slot).Object, v, to);
 
-				if (o == start || !start.Shape.IsOwn)
-					Remember(ref c, start.Shape, o == start ? null : o, slot, null, Epoch);
+				var holder = o as PlainObject;
+
+				if (o == start || !start.Shape.IsOwn && holder != null)
+					Remember(ref c, start.Shape, o == start ? null : holder, slot, null, Epoch);
 
 				Stack[to].Set(ref o.Slot(slot));
 				return true;
@@ -298,12 +285,12 @@ namespace JsEngine
 			return true;
 		}
 
-		bool ReadLength(ref Value v, object name, int to)
+		bool ReadLength(ref Value v, Name name, int to)
 		{
-			if (name != (object)NameLength || !v.IsArray && !v.IsText)
+			if (name != NameLength || !v.IsArray && !v.IsText)
 				return false;
 
-			Stack[to].SetNumber(v.IsArray ? ((JsObject)v.Object).Length : Rope.LengthOf(v.Object));
+			Stack[to].SetNumber(v.IsArray ? ((JsArray)v.Object).Length : Rope.LengthOf(v.Object));
 			return true;
 		}
 
@@ -317,9 +304,9 @@ namespace JsEngine
 		}
 
 		// v[name], without a cache. name can be null: no object has it.
-		public bool Get(ref Value v, object name, int to)
+		public bool Get(ref Value v, Name name, int to)
 		{
-			JsObject start = StartOf(ref v, name ?? "?", "read");
+			JsObject start = StartOf(ref v, name, "read");
 
 			if (start == null)
 				return false;
@@ -349,7 +336,7 @@ namespace JsEngine
 		}
 
 		// "12" is the same key as 12.
-		static int IndexOf(string key)
+		public static int IndexOf(string key)
 		{
 			if (key.Length == 0 || key.Length > 9 || key[0] < '0' || key[0] > '9' || (key[0] == '0' && key.Length > 1))
 				return -1;
@@ -368,7 +355,7 @@ namespace JsEngine
 		}
 
 		// A key as a script has it: a place among the elements, or else a name. With add false name is null for one that no object has.
-		bool KeyOf(ref Value key, bool add, out int at, out object name)
+		bool KeyOf(ref Value key, bool add, out int at, out Name name)
 		{
 			name = null;
 			at = -1;
@@ -381,7 +368,7 @@ namespace JsEngine
 
 			if (key.Is(Tag.Symbol))
 			{
-				name = key.Object;
+				name = (Name)key.Object;
 				return true;
 			}
 
@@ -398,8 +385,19 @@ namespace JsEngine
 			return true;
 		}
 
-		static bool FindItem(JsObject o, int at, out Value value)
+		// The elements of an object, or null.
+		static JsArray ElementsOf(JsObject o) { return o as JsArray ?? o.Data as JsArray; }
+
+		static bool FindItem(JsObject from, int at, out Value value)
 		{
+			JsArray o = ElementsOf(from);
+
+			if (o == null)
+			{
+				value = Value.Undefined;
+				return false;
+			}
+
 			if (at < o.Length)
 			{
 				value = o.Items[at];
@@ -416,12 +414,12 @@ namespace JsEngine
 		bool ReadElement(ref Value v, ref Value key, int to)
 		{
 			int at;
-			object name;
+			Name name;
 
 			if (v.IsNullish)
 			{
 				string text;
-				return ToText(ref key, out text) && StartOf(ref v, text, "read") != null;
+				return ToText(ref key, out text) && StartOf(ref v, NameOf(text, true), "read") != null;
 			}
 
 			Value self = v;
@@ -444,7 +442,7 @@ namespace JsEngine
 				return true;
 			}
 
-			for (JsObject o = StartOf(ref self, "", "read"); o != null; o = o.Shape.Proto)
+			for (JsObject o = StartOf(ref self, null, "read"); o != null; o = o.Shape.Proto)
 			{
 				Value found;
 
@@ -471,12 +469,12 @@ namespace JsEngine
 
 			bool isArray = v.IsArray;
 			int at;
-			object name;
+			Name name;
 
 			if (!KeyOf(ref key, false, out at, out name))
 				return false;
 
-			bool found = isArray && name == (object)NameLength;
+			bool found = isArray && name == NameLength;
 
 			for (; o != null && !found; o = o.Shape.Proto)
 			{
@@ -490,7 +488,7 @@ namespace JsEngine
 
 		// ---- writing ----
 
-		bool WriteField(ref Value v, ref PropertyCache c, object name, ref Value value)
+		bool WriteField(ref Value v, ref PropertyCache c, Name name, ref Value value)
 		{
 			JsObject o = StartOf(ref v, name, "set");
 
@@ -501,7 +499,7 @@ namespace JsEngine
 			int epoch = Epoch;
 			int slot = before.Find(name);
 
-			if (slot >= 0 && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == (object)NameLength))
+			if (slot >= 0 && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength))
 			{
 				Remember(ref c, before, null, slot, null, epoch);
 				o.Slot(slot).Set(ref value);
@@ -519,15 +517,15 @@ namespace JsEngine
 		}
 
 		// v[name] = value.
-		public bool Put(ref Value v, object name, ref Value value)
+		public bool Put(ref Value v, Name name, ref Value value)
 		{
 			JsObject start = StartOf(ref v, name, "set");
 
 			if (start == null)
 				return false;
 
-			if (v.IsArray && name == (object)NameLength)
-				return SetLength(start, ref value);
+			if (v.IsArray && name == NameLength)
+				return SetLength((JsArray)start, ref value);
 
 			for (JsObject o = start; o != null; o = o.Shape.Proto)
 			{
@@ -543,13 +541,13 @@ namespace JsEngine
 					var pair = (Accessor)o.Slot(slot).Object;
 
 					if (pair.Setter == null)
-						return FailType("Cannot set property " + NameText(name) + " of an object which has only a getter");
+						return FailType("Cannot set property " + name + " of an object which has only a getter");
 
 					return CallWith(pair.Setter, v, 1, value, Top());
 				}
 
 				if ((flags & Flags.Writable) == 0)
-					return FailType("Cannot assign to read only property '" + NameText(name) + "' of object");
+					return FailType("Cannot assign to read only property '" + name + "' of object");
 
 				if (o != start)
 					break;
@@ -560,16 +558,16 @@ namespace JsEngine
 			}
 
 			if (!v.HasProperties)
-				return FailType("Cannot create property '" + NameText(name) + "' on a " + TypeOf(ref v));
+				return FailType("Cannot create property '" + name + "' on a " + TypeOf(ref v));
 
 			if (start.IsClosed)
-				return FailType("Cannot add property " + NameText(name) + ", object is not extensible");
+				return FailType("Cannot add property " + name + ", object is not extensible");
 
 			AddProperty(start, name, Flags.All, value);
 			return true;
 		}
 
-		bool SetLength(JsObject o, ref Value value)
+		bool SetLength(JsArray o, ref Value value)
 		{
 			double d;
 
@@ -599,8 +597,27 @@ namespace JsEngine
 			return true;
 		}
 
-		// The element at a place that is not among those that there are, or on a hole.
-		public bool SetItem(JsObject o, int at, ref Value value)
+		bool SetElement(JsObject o, int at, ref Value value)
+		{
+			JsArray elements = ElementsOf(o);
+
+			if (elements == null)
+			{
+				if (o.Data != null)
+					return FailType("elements of an object of this kind are not there yet");
+
+				if (o.IsClosed)
+					return FailType("Cannot add property " + at + ", object is not extensible");
+
+				Charge(JsArray.Bytes);
+				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0);
+			}
+
+			return SetItem(elements, at, ref value, o == elements);
+		}
+
+		// The element at a place that is not among those that there are, or on a hole. Far ones are for objects only: isArray says that o is no part of one.
+		public bool SetItem(JsArray o, int at, ref Value value, bool isArray = true)
 		{
 			if (o.IsClosed && at >= o.Length)
 				return FailType("Cannot add property " + at + ", object is not extensible");
@@ -609,7 +626,7 @@ namespace JsEngine
 			{
 				if (at > 1024 && at > 4L * o.Length)
 				{
-					if (o.Kind == ObjectKind.Array)
+					if (isArray)
 						return Fail("RangeError", "arrays with holes as large as this are not there yet");
 
 					Charge(64);
@@ -624,7 +641,7 @@ namespace JsEngine
 					return false;
 
 				Array.Resize(ref o.Items, length);
-				return SetItem(o, at, ref copy); // value can have been in the old array
+				return SetItem(o, at, ref copy, isArray); // value can have been in the old array
 			}
 
 			for (; o.Length < at; o.Length++)
@@ -641,7 +658,7 @@ namespace JsEngine
 		bool WriteElement(ref Value v, ref Value key, ref Value value)
 		{
 			int at;
-			object name;
+			Name name;
 			Value self = v, copy = value; // the key can call a script, and the stack can move
 
 			if (!KeyOf(ref key, true, out at, out name))
@@ -650,13 +667,13 @@ namespace JsEngine
 			if (at < 0 || !self.HasProperties)
 				return Put(ref self, name ?? NameOf(NumberText(at), true), ref copy);
 
-			return SetItem(ObjectOf(ref self), at, ref copy);
+			return SetElement(ObjectOf(ref self), at, ref copy);
 		}
 
 		bool DeleteElement(ref Value v, ref Value key, int to)
 		{
 			int at;
-			object name;
+			Name name;
 			Value self = v;
 
 			if (!KeyOf(ref key, false, out at, out name))
@@ -666,18 +683,19 @@ namespace JsEngine
 
 			if (o == null)
 			{
-				if (StartOf(ref self, name ?? "", "read") == null)
+				if (StartOf(ref self, name, "read") == null)
 					return false;
 			}
 			else if (at >= 0)
 			{
-				var far = o.Data as Dictionary<int, Value>;
+				JsArray elements = ElementsOf(o);
+				var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
 
 				if (far != null)
 					far.Remove(at);
 
-				if (at < o.Length)
-					o.Items[at].SetEmpty(Tag.Hole);
+				if (elements != null && at < elements.Length)
+					elements.Items[at].SetEmpty(Tag.Hole);
 			}
 			else if (name != null)
 			{
@@ -686,7 +704,7 @@ namespace JsEngine
 				if (slot >= 0)
 				{
 					if ((o.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
-						return FailType("Cannot delete property '" + NameText(name) + "'");
+						return FailType("Cannot delete property '" + name + "'");
 
 					Rebuild(o, o.Shape.Proto, slot, true, 0);
 				}

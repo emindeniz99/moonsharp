@@ -35,6 +35,15 @@ namespace JsEngine
 					Add(values[k].Object);
 		}
 
+		void AddFields(JsObject o)
+		{
+			if (o.Slots.Length > 0)
+				Add(o.Slots, o.Slots.Length);
+
+			Add(o.Data);
+			Add(o.Shape);
+		}
+
 		void Follow(object one)
 		{
 			switch (one)
@@ -42,12 +51,22 @@ namespace JsEngine
 				case string s:
 					m_Bytes += 24 + 2L * s.Length;
 					break;
-				case JsObject o:
-					m_Bytes += JsObject.Bytes;
-					Add(o.Slots, o.Slots.Length);
+				case PlainObject o:
+					m_Bytes += PlainObject.Bytes;
+
+					for (int k = 0; k < PlainObject.Inline; k++)
+						Add(o.At(k).Object);
+
+					AddFields(o);
+					break;
+				case JsArray o:
+					m_Bytes += JsArray.Bytes;
 					Add(o.Items, o.Length);
-					Add(o.Data);
-					Add(o.Shape);
+					AddFields(o);
+					break;
+				case Name name:
+					m_Bytes += Name.Bytes;
+					Add(name.Text);
 					break;
 				case Shape shape:
 					m_Bytes += Shape.Bytes + (shape.IsOwn ? 80 * shape.Count : 0);
@@ -62,7 +81,7 @@ namespace JsEngine
 					break;
 				case JsFunction f:
 					m_Bytes += JsFunction.Bytes;
-					Add(f.Properties);
+					AddFields(f);
 					Add(f.Instance);
 
 					if (f.Cells != null)

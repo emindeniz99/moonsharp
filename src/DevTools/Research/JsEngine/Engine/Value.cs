@@ -33,6 +33,7 @@ namespace JsEngine
 
 		// An object or an array.
 		public bool HasItems { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return (m_Type & ~(Tag)1) == Tag.Object; } }
+		public bool IsObject { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return Is(Tag.Object); } }
 		public bool HasProperties { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Type >= Tag.Object; } }
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -59,6 +60,7 @@ namespace JsEngine
 		public bool Is(Tag type) { return m_Bits == (Tags | (ulong)type << 32); }
 
 		public bool HasItems { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return (m_Bits & ~(1UL << 32)) == (Tags | (ulong)Tag.Object << 32); } }
+		public bool IsObject { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return Is(Tag.Object); } }
 		public bool HasProperties { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Bits >= (Tags | (ulong)Tag.Object << 32); } }
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -146,8 +148,7 @@ namespace JsEngine
 		public static Value Of(double n) { Value v = default(Value); v.SetNumberOnly(n); return v; }
 		public static Value Of(bool b) { Value v = default(Value); v.SetPlain(Tag.Boolean, b ? 1u : 0u); return v; }
 		public static Value Of(string s) { return Of(Tag.String, s); }
-		public static Value Of(JsFunction f) { return Of(Tag.Function, f); }
-		public static Value Of(JsObject o) { return Of(o.Kind == ObjectKind.Array ? Tag.Array : Tag.Object, o); }
+		public static Value Of(JsObject o) { return Of(o.Kind == ObjectKind.Array ? Tag.Array : o.Kind == ObjectKind.Function ? Tag.Function : Tag.Object, o); }
 		public static Value Of(Tag type, object o) { Value v = default(Value); v.Object = o; v.SetPlain(type, 0); return v; }
 		public static Value Undefined { get { Value v = default(Value); v.SetPlain(Tag.Undefined, 0); return v; } }
 		public static Value Null { get { Value v = default(Value); v.SetPlain(Tag.Null, 0); return v; } }

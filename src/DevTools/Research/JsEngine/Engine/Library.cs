@@ -7,12 +7,12 @@ namespace JsEngine
 	// What the loop makes, and the part of the standard library that is there.
 	sealed partial class Runtime
 	{
-		readonly string NameLength, NamePrototype, NameConstructor, NameToString, NameValueOf, NameMessage, NameName;
+		readonly Name NameLength, NamePrototype, NameConstructor, NameToString, NameValueOf, NameMessage, NameName;
 		public readonly JsObject ObjectProto, FunctionProto, ArrayProto, StringProto, NumberProto, BooleanProto, RegExpProto;
-		public readonly JsObject Global;
-		readonly Shape ObjectShape, ArrayShape, RegExpShape, MatchShape;
+		public readonly PlainObject Global;
+		readonly Shape ObjectShape, FunctionShape, ArrayShape, RegExpShape, MatchShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
-		readonly List<JsObject> m_Joining = new List<JsObject>();
+		readonly List<JsArray> m_Joining = new List<JsArray>();
 		readonly string[] m_Numbers = new string[1024];
 		readonly string[] m_Characters = new string[128];
 
@@ -26,9 +26,10 @@ namespace JsEngine
 			NameMessage = NameOf("message", true);
 			NameName = NameOf("name", true);
 
-			ObjectProto = new JsObject(new Shape(null)) { IsProto = true };
+			ObjectProto = new PlainObject(new Shape(null)) { IsProto = true };
 			ObjectShape = new Shape(ObjectProto);
 			FunctionProto = NewProto();
+			FunctionShape = new Shape(FunctionProto);
 			ArrayProto = NewProto();
 			StringProto = NewProto();
 			NumberProto = NewProto();
@@ -37,7 +38,7 @@ namespace JsEngine
 			ArrayShape = new Shape(ArrayProto);
 			RegExpShape = new Shape(RegExpProto).With(NameOf("lastIndex", true), Flags.Writable);
 			MatchShape = ArrayShape.With(NameOf("index", true)).With(NameOf("input", true)).With(NameOf("groups", true));
-			Global = new JsObject(ObjectShape);
+			Global = new PlainObject(ObjectShape);
 
 			AddObjects();
 			AddErrors();
@@ -56,8 +57,7 @@ namespace JsEngine
 			for (int k = 0; k < m_FrameCount; k++)
 				meter.Add(m_Frames[k].Function);
 
-			foreach (string name in m_Names.Keys)
-				meter.Add(name);
+			m_Names.Visit(meter);
 		}
 
 		// ---- for C# outside ----
@@ -78,7 +78,7 @@ namespace JsEngine
 
 		// ---- what the instructions make ----
 
-		JsObject NewProto() { return new JsObject(ObjectShape) { IsProto = true }; }
+		JsObject NewProto() { return new PlainObject(ObjectShape) { IsProto = true }; }
 
 		JsFunction Define(JsObject o, string name, Native native)
 		{
@@ -142,7 +142,7 @@ namespace JsEngine
 		{
 			Shape s = ObjectShape;
 
-			foreach (object key in literal.Keys)
+			foreach (Name key in literal.Keys)
 				s = s.With(key);
 
 			return literal.Shape = s;
@@ -150,16 +150,16 @@ namespace JsEngine
 
 		JsObject MakeRegExp(RegExpProgram program)
 		{
-			Charge(JsObject.Bytes + 40);
-			var o = new JsObject(RegExpShape) { Data = program, Kind = ObjectKind.RegExp };
+			Charge(PlainObject.Bytes + 40);
+			var o = new PlainObject(RegExpShape, ObjectKind.RegExp) { Data = program };
 			o.Make(1);
 			o.Slot(0).SetNumber(0);
 			return o;
 		}
 
-		JsObject MakeArray(Value[] items, int count)
+		JsArray MakeArray(Value[] items, int count)
 		{
-			return new JsObject(ArrayShape, items, count);
+			return new JsArray(ArrayShape, items, count);
 		}
 
 		// The end of the items, which begin at a, or -1.
@@ -171,7 +171,7 @@ namespace JsEngine
 				return -1;
 			}
 
-			JsObject o = (JsObject)Stack[a].Object;
+			JsArray o = (JsArray)Stack[a].Object;
 
 			if (a + o.Length + 1 > Stack.Length && !Grow(a + o.Length + 1))
 				return -1;
@@ -186,7 +186,7 @@ namespace JsEngine
 		Value m_Undefined = Value.Undefined;
 
 		// An element as a script reads it, for the methods of arrays: a hole is undefined. (No prototype with elements is asked.)
-		ref Value Item(JsObject o, int k)
+		ref Value Item(JsArray o, int k)
 		{
 			if (k >= o.Length || o.Items[k].IsHole)
 				return ref m_Undefined;
@@ -227,9 +227,9 @@ namespace JsEngine
 			return true;
 		}
 
-		bool ThisArray(int at, out JsObject o)
+		bool ThisArray(int at, out JsArray o)
 		{
-			o = Stack[at].IsArray ? (JsObject)Stack[at].Object : null;
+			o = Stack[at].IsArray ? (JsArray)Stack[at].Object : null;
 			return o != null || FailType("the methods of arrays are there for arrays only");
 		}
 
@@ -255,7 +255,7 @@ namespace JsEngine
 
 		void AddObjects()
 		{
-			JsObject o = PropertiesOf(DefineConstructor("Object", ObjectProto, (r, at, n, to) => r.Return(to, n > 0 && r.Stack[at + 1].HasProperties ? r.Stack[at + 1] : Value.Of(new JsObject(r.ObjectShape)))));
+			JsObject o = PropertiesOf(DefineConstructor("Object", ObjectProto, (r, at, n, to) => r.Return(to, n > 0 && r.Stack[at + 1].HasProperties ? r.Stack[at + 1] : Value.Of(new PlainObject(r.ObjectShape)))));
 			DefineConstructor("Function", FunctionProto, (r, at, n, to) => r.FailType("a function from a text is not there yet"));
 			Define(o, "keys", (r, at, n, to) => r.Keys(at, n, to));
 			Define(o, "getPrototypeOf", (r, at, n, to) =>
@@ -277,8 +277,8 @@ namespace JsEngine
 				if (n < 1 || !r.Stack[at + 1].Is(Tag.Null) && !r.Stack[at + 1].HasProperties)
 					return r.FailType("Object prototype may only be an Object or null");
 
-				r.Charge(JsObject.Bytes + 100);
-				return r.Return(to, Value.Of(new JsObject(r.NewRoot(r.ObjectOf(ref r.Stack[at + 1])))));
+				r.Charge(PlainObject.Bytes + 100);
+				return r.Return(to, Value.Of(new PlainObject(r.NewRoot(r.ObjectOf(ref r.Stack[at + 1])))));
 			});
 			Define(o, "freeze", (r, at, n, to) =>
 			{
@@ -286,7 +286,7 @@ namespace JsEngine
 
 				if (x != null)
 				{
-					if (x.Length > 0)
+					if (ElementsOf(x) != null)
 						return r.FailType("Object.freeze of an object with elements is not there yet");
 
 					for (int k = 0; k < x.Shape.Count; k++)
@@ -306,14 +306,14 @@ namespace JsEngine
 			{
 				Value key = n > 0 ? r.Stack[at + 1] : Value.Undefined;
 				int place;
-				object name;
+				Name name;
 				Value item;
 
 				if (!r.KeyOf(ref key, false, out place, out name))
 					return false;
 
 				JsObject x = r.ObjectOf(ref r.Stack[at]);
-				return r.Return(to, Value.Of(x != null && (place >= 0 ? FindItem(x, place, out item) : name != null && (x.Shape.Find(name) >= 0 || x.Kind == ObjectKind.Array && name == (object)r.NameLength))));
+				return r.Return(to, Value.Of(x != null && (place >= 0 ? FindItem(x, place, out item) : name != null && (x.Shape.Find(name) >= 0 || x.Kind == ObjectKind.Array && name == r.NameLength))));
 			});
 			Define(FunctionProto, "toString", (r, at, n, to) => r.Return(to, Value.Of("function " + (r.Stack[at].IsFunction ? ((JsFunction)r.Stack[at].Object).Name : "") + "() { [code] }")));
 			Define(FunctionProto, "call", (r, at, n, to) =>
@@ -343,7 +343,7 @@ namespace JsEngine
 			}));
 			Define(number, "isNaN", (r, at, n, to) => r.Return(to, Value.Of(n > 0 && r.Stack[at + 1].IsNumber && double.IsNaN(r.Stack[at + 1].Number))));
 
-			var math = new JsObject(ObjectShape);
+			var math = new PlainObject(ObjectShape);
 			Define(math, "floor", (r, at, n, to) =>
 			{
 				double d;
@@ -364,16 +364,24 @@ namespace JsEngine
 		{
 			JsObject o;
 
-			if (!ObjectArgument(at, count, 0, out o) || !Room(JsObject.Bytes + 16L * (o.Length + o.Shape.Count)))
+			if (!ObjectArgument(at, count, 0, out o) || !Room(JsArray.Bytes + 16L * o.Shape.Count))
 				return false;
+
+			JsArray elements = ElementsOf(o);
 
 			var items = new List<Value>();
 
-			for (int k = 0; k < o.Length; k++)
-				if (!o.Items[k].IsHole)
-					items.Add(Value.Of(NumberText(k)));
+			for (int k = 0; elements != null && k < elements.Length; k++)
+				if (!elements.Items[k].IsHole)
+				{
+					if ((k & 1023) == 0 && !Work(1024))
+						return false;
 
-			var far = o.Data as Dictionary<int, Value>;
+					Charge(48);
+					items.Add(Value.Of(NumberText(k)));
+				}
+
+			var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
 
 			if (far != null)
 			{
@@ -385,8 +393,8 @@ namespace JsEngine
 			}
 
 			for (int k = 0; k < o.Shape.Count; k++)
-				if ((o.Shape.FlagsOf(k) & Flags.Enumerable) != 0 && o.Shape.KeyOf(k) is string)
-					items.Add(Value.Of((string)o.Shape.KeyOf(k)));
+				if ((o.Shape.FlagsOf(k) & Flags.Enumerable) != 0 && o.Shape.KeyOf(k).Text != null)
+					items.Add(Value.Of(o.Shape.KeyOf(k).Text));
 
 			return Work(items.Count) && Return(to, Value.Of(MakeArray(items.ToArray(), items.Count)));
 		}
@@ -395,19 +403,19 @@ namespace JsEngine
 		{
 			JsObject o, description;
 			int place;
-			object name;
+			Name name;
 
 			if (!ObjectArgument(at, count, 0, out o) || !ObjectArgument(at, count, 2, out description) || !KeyOf(ref Stack[at + 2], true, out place, out name))
 				return false;
 
-			if (place >= 0 || o.Kind == ObjectKind.Array && name == (object)NameLength)
+			if (place >= 0 || o.Kind == ObjectKind.Array && name == NameLength)
 				return FailType("Object.defineProperty for an element or the length of an array is not there yet");
 
 			int slot = o.Shape.Find(name);
 			Flags before = slot >= 0 ? o.Shape.FlagsOf(slot) : Flags.None, flags = before;
 
 			if (slot < 0 && o.IsClosed || slot >= 0 && (before & Flags.Configurable) == 0)
-				return FailType("Cannot redefine property: " + NameText(name));
+				return FailType("Cannot redefine property: " + name);
 
 			// Its value, getter and setter follow the arguments: the frame of a library function is as long as it wants, up to Top.
 			int end = Top();
@@ -421,7 +429,7 @@ namespace JsEngine
 
 			for (int k = 0; k < 6; k++)
 			{
-				string key = NameOf(names[k], true);
+				Name key = NameOf(names[k], true);
 
 				for (JsObject x = description; x != null && !has[k]; x = x.Shape.Proto)
 					has[k] = x.Shape.Find(key) >= 0;
@@ -463,7 +471,7 @@ namespace JsEngine
 			foreach (string kind in new[] { "Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError" })
 			{
 				string name = kind;
-				JsObject proto = name == "Error" ? NewProto() : new JsObject(NewRoot(m_ErrorProtos["Error"])) { IsProto = true };
+				JsObject proto = name == "Error" ? NewProto() : new PlainObject(NewRoot(m_ErrorProtos["Error"])) { IsProto = true };
 				m_ErrorProtos[name] = proto;
 				DefineConstructor(name, proto, (r, at, n, to) =>
 				{
@@ -491,13 +499,13 @@ namespace JsEngine
 
 		JsObject MakeError(JsObject proto, string message)
 		{
-			Charge(JsObject.Bytes + 100);
+			Charge(PlainObject.Bytes + 100);
 			Shape shape;
 
 			if (!m_ErrorShapes.TryGetValue(proto, out shape))
 				m_ErrorShapes[proto] = shape = new Shape(proto).With(NameMessage, Flags.Writable | Flags.Configurable);
 
-			var o = new JsObject(shape) { Kind = ObjectKind.Error };
+			var o = new PlainObject(shape, ObjectKind.Error);
 			o.Make(1);
 			o.Slot(0).SetObject(Tag.String, message);
 			return o;
@@ -513,7 +521,7 @@ namespace JsEngine
 			Define(PropertiesOf(array), "isArray", (r, at, n, to) => r.Return(to, Value.Of(n > 0 && r.Stack[at + 1].IsArray)));
 			Define(ArrayProto, "push", (r, at, n, to) =>
 			{
-				JsObject o;
+				JsArray o;
 
 				if (!r.ThisArray(at, out o))
 					return false;
@@ -527,7 +535,7 @@ namespace JsEngine
 			});
 			Define(ArrayProto, "pop", (r, at, n, to) =>
 			{
-				JsObject o;
+				JsArray o;
 
 				if (!r.ThisArray(at, out o))
 					return false;
@@ -541,7 +549,7 @@ namespace JsEngine
 			});
 			Define(ArrayProto, "slice", (r, at, n, to) =>
 			{
-				JsObject o;
+				JsArray o;
 				int from, end;
 
 				if (!r.ThisArray(at, out o) || !r.PlaceArgument(at, n, 0, 0, o.Length, true, out from) || !r.PlaceArgument(at, n, 1, o.Length, o.Length, true, out end))
@@ -549,7 +557,7 @@ namespace JsEngine
 
 				int count = Math.Max(0, Math.Min(end, o.Length) - from);
 
-				if (!r.Room(JsObject.Bytes + 24 + 16L * count) || !r.Work(count >> 3))
+				if (!r.Room(JsArray.Bytes + 16L * count) || !r.Work(count >> 3))
 					return false;
 
 				var items = new Value[count];
@@ -558,7 +566,7 @@ namespace JsEngine
 			});
 			Define(ArrayProto, "indexOf", (r, at, n, to) =>
 			{
-				JsObject o;
+				JsArray o;
 
 				if (!r.ThisArray(at, out o))
 					return false;
@@ -581,7 +589,7 @@ namespace JsEngine
 
 		bool Each(int at, int count, int to, bool collects)
 		{
-			JsObject o, result = null;
+			JsArray o, result = null;
 			JsFunction f;
 
 			if (!ThisArray(at, out o) || !FunctionArgument(at, count, 0, out f))
@@ -592,7 +600,7 @@ namespace JsEngine
 
 			if (collects)
 			{
-				if (!Room(JsObject.Bytes + 24 + 16L * length))
+				if (!Room(JsArray.Bytes + 16L * length))
 					return false;
 
 				result = MakeArray(new Value[length], length);
@@ -635,7 +643,7 @@ namespace JsEngine
 
 		static bool Join(Runtime r, int at, int count, int to)
 		{
-			JsObject o;
+			JsArray o;
 			string separator = ",", text;
 
 			if (!r.ThisArray(at, out o) || count > 0 && !r.Stack[at + 1].IsUndefined && !r.ToText(ref r.Stack[at + 1], out separator))
@@ -644,7 +652,7 @@ namespace JsEngine
 			return r.JoinItems(o, separator, out text) && r.Return(to, Value.Of(text));
 		}
 
-		bool JoinItems(JsObject o, string separator, out string text)
+		bool JoinItems(JsArray o, string separator, out string text)
 		{
 			text = "";
 
@@ -747,7 +755,7 @@ namespace JsEngine
 			if (program.Global)
 				o.Slot(0).SetNumber(places[1]);
 
-			r.Charge(JsObject.Bytes + 100 + 40 * program.Groups);
+			r.Charge(JsArray.Bytes + 80 + 40 * program.Groups);
 			var items = new Value[program.Groups];
 
 			for (int k = 0; k < items.Length; k++)
@@ -761,8 +769,7 @@ namespace JsEngine
 					items[k].SetEmpty(Tag.Undefined);
 			}
 
-			var result = new JsObject(r.MatchShape, items, items.Length);
-			result.Make(3);
+			var result = new JsArray(r.MatchShape, items, items.Length) { Slots = new Value[3] };
 			result.Slot(0).SetNumber(places[0]);
 			result.Slot(1).SetObject(Tag.String, s);
 			result.Slot(2).SetEmpty(Tag.Undefined);

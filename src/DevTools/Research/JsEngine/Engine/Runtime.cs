@@ -1419,7 +1419,7 @@ namespace JsEngine
 						{
 							ref Value l = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
 							ref Value r = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
-							stack[bp + i.A].SetBoolean(AreSame(ref l, ref r) != (i.N != 0));
+							stack[bp + i.A].SetBoolean((l.IsNumber && r.IsNumber ? l.Number == r.Number : ReferenceEquals(l.Object, r.Object) ? Value.SameBits(ref l, ref r) : AreSame(ref l, ref r)) != (i.N != 0));
 						}
 						continue;
 
@@ -1558,7 +1558,7 @@ namespace JsEngine
 						{
 							ref Value l = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
 							ref Value r = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
-							bool equal = l.IsNumber && r.IsNumber ? l.Number == r.Number : AreSame(ref l, ref r);
+							bool equal = l.IsNumber && r.IsNumber ? l.Number == r.Number : ReferenceEquals(l.Object, r.Object) ? Value.SameBits(ref l, ref r) : AreSame(ref l, ref r); // null, true .. have no object
 
 							if (equal == (i.Op == Op.EqJt))
 								goto jump;

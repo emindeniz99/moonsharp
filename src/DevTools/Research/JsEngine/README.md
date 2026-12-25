@@ -47,6 +47,10 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   with Node.
 
 - **`Object`, `Function`, `Reflect`, `Boolean`**, in full. `objects.js` has 149 lines that agree with Node. `new Function` compiles a text at run
+
+- **Typed arrays**, if the host calls `Library.Buffers.Install(runtime)`: `ArrayBuffer` with `resize` and `transfer`, the ten kinds from `Int8Array` to `Float64Array` with `Float16Array`, and `DataView`
+  (`Library/Buffers.cs`, `buffers.js`). [Below](#typed-arrays) is what they cost.
+
   time: a host that does not want that deletes `Function` and its `constructor`. A bound function takes one of the 200 levels of C# calls.
 - **Attributes of elements.** `Object.freeze([1, 2])` or a getter at `a[0]` gives the array an `OddItems` (`Descriptors.cs`). The values stay in `Items`, so reading is as fast as before; the loop leaves
   writing to an array that has one to `SetElement`.
@@ -69,7 +73,7 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   `Math.random` repeat itself. `toLocaleString` of numbers and dates writes American English whatever is asked for, and knows `minimumFractionDigits` and `maximumFractionDigits` only.
 - **JSON** reads and writes without calling itself, so a text of 100,000 levels works. The language says that a setter of `Date` reads the time before it asks for its arguments; V8 does it after.
 
-Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, typed arrays, big integers, `with` and direct `eval`, `using`, `Iterator` with its helpers. `NotSupportedException` says so while it compiles where it is syntax.
+Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, big integers, `with` and direct `eval`, `using`, `Iterator` with its helpers. `NotSupportedException` says so while it compiles where it is syntax.
 
 test262, with the runner of `research/javascript-conformance`: 64,304 of 82,908 runs pass (77%), under `language` 40,103 of 43,780 (91%), and none ends in an exception of C#; 13,339 need something of the list above. Different from the standard on purpose so far: private methods are found through the prototype, not added to each object; a class that is evaluated twice has the same private names; `arguments` has the values of the call, also after an assignment to a parameter; a `var` of the body with the name of a parameter is that parameter, also for functions in defaults.
 
@@ -121,7 +125,9 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
    For what a script may forbid use `Descriptors.cs`: `GetOwn` and `DefineOwn` with a `Descriptor`, `OwnKeysOf`, `CreateProperty`, `PutKey` (a write as strict code does it), `ToObject`, `Box` and `Unbox` for
    `new Number(5)`, `Construct` for what `new` does. **An array whose `Odd` is not null can be frozen: write to it with `SetElement` or `PutKey`, never into `Items`**, and a hole in it can be an accessor.
 11. Names: `NameOf(text, true)` for a name that is kept, `KeyOf(ref value, add, out at, out name)` for a key of a script, which is a place (`at >= 0`) or a name. No state in static fields.
-12. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
+12. A group that few scripts need is a nested class of `Runtime` that `Library.<Group>.Install(runtime)` makes, as `Buffers.cs` does. The core may name only an abstract class of `Objects.cs`
+   (`ElementView`), never the group: then the linker takes it out of a program that does not call Install.
+13. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
 
 ## Measured
 
@@ -163,3 +169,41 @@ marks more: a text that is not joined yet has a reference to its runtime.
 Errors, messages and console: 478 to 508 KB for JsEngine.dll, and the nine games take 1.00 of the time of the core at fd8c4199, `more.js` 0.99 (that core again: 1.00 and 1.01; ten rounds).
 
 Before the other groups of the library JsEngine.dll with the parser had 390 KB (`netstandard2.1`, Release), of which regular expressions and texts are 156 and their tables of Unicode about 65.
+
+## Typed arrays
+
+**Safe.** The data is one `byte[]`. A number is read and written through a span of its own few bytes, whose bounds .NET and IL2CPP check, or through an index; there is no `Unsafe` and no
+`MemoryMarshal`. If the engine is wrong about a length, a script gets other bytes of its own buffer or a .NET exception. A NaN that comes out of a buffer is always the plain one: the tag of a
+`Value` is in the bits of a NaN, and a script can write any bits, so without this it could make an "object" out of a number. `buffers.js` tries this through each way to read.
+
+**One representation is enough.** An array of the kind itself (`double[]`) beside the bytes would save a nanosecond or two. ns for one access, not inlined, 2026-12-25, x64, one core:
+
+| | NativeAOT | IL2CPP, Unity 6000.0 |
+|---|---:|---:|
+| read a double: `double[]`, `BinaryPrimitives`, `BitConverter`, shifts | 2.8, 2.8, 2.9, 3.7 | 4.4, 4.4, 4.4, 4.8 |
+| write a double: `double[]`, `BinaryPrimitives`, shifts | 2.8, 3.7, 7.5 | 1.2, 3.4, 3.6 |
+| read a float: `float[]`, `BinaryPrimitives`, `BitConverter`, shifts | 3.2, 4.1, 5.2, 6.0 | 4.3, 4.2, 4.3, 4.2 |
+
+**In a script**, ns for a round of `for (let i = 0; i < 1000; i++)`, of which the empty loop is 8:
+
+| | plain array | `Float64Array` | `Float32Array` | `Uint8Array` |
+|---|---:|---:|---:|---:|
+| `s += a[i]`, NativeAOT | 19 | 24 | 25 | 25 |
+| `a[i] = i`, NativeAOT | 16 | 27 | 28 | 29 |
+| `i < a.length`, NativeAOT | 14 | 26 | | |
+| `s += a[i]`, IL2CPP | 17 | 27 | 29 | 25 |
+| `a[i] = i`, IL2CPP | 13 | 27 | 28 | 27 |
+| `i < a.length`, IL2CPP | 13 | 27 | | |
+
+So a typed array saves memory (8 bytes or less for an element instead of 16) and rounds as the language says, and is not faster than a plain one. The loop does not know typed arrays. With the same
+test in the loop as for arrays, writing took 23 instead of 27 and reading no less, and programs without typed arrays needed 1% (games) and 2% (`more.js`) more instructions: left out.
+
+**Without the call** the core has 4 KB more NativeAOT code than before. Installing takes 480,000 instructions, about 0.1 ms, and adds 75 KB of NativeAOT code; as IL2CPP code (x64, `-O3`, stripping High) 125 KB,
+6 KB of data and 18 KB of metadata. Without it nothing of the group is in the program.
+
+**test262** (`own.sh` of `research/javascript-conformance`, with the branches for objects, arrays, numbers and texts merged): 3,726 of the 5,898 runs in `TypedArray`, `TypedArrayConstructors`,
+`ArrayBuffer` and `DataView` pass. 1,909 of the others need big integers, 176 `SharedArrayBuffer`, 44 the proposal for buffers that cannot change, 24 a second realm, 6 `Proxy`. 13 are left: `ArrayBuffer`
+and `DataView` ask for the prototype of `new.target` after their arguments and not before the memory (8 runs), and the rest needs `with`, `new Number` or a global `this` in strict code.
+
+**Not there:** `BigInt64Array` and `BigUint64Array`, because the engine has no big integers. `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
+An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is an error that says "not there yet".

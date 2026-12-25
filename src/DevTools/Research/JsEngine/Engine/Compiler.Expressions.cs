@@ -649,7 +649,7 @@ namespace JsEngine
 
 			if (!m.Computed)
 				r.Name = m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true);
-			else if (m.Property.Kind == NodeKind.StringLiteral && Runtime.IndexOf(((StringLiteral)m.Property).Value) < 0)
+			else if (m.Property.Kind == NodeKind.StringLiteral && Runtime.IndexOf(((StringLiteral)m.Property).Value) < 0 && !m_Runtime.IsNumeral(((StringLiteral)m.Property).Value))
 				r.Name = m_Runtime.NameOf(((StringLiteral)m.Property).Value, true);
 			else
 			{

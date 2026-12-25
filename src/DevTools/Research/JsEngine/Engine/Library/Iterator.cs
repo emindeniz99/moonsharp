@@ -27,8 +27,14 @@ namespace JsEngine
 
 				double length;
 				var array = Of.IsArray ? (JsArray)Of.Object : null;
+				var view = Of.IsObject && ((JsObject)Of.Object).Kind == ObjectKind.View ? (ElementView)((JsObject)Of.Object).Data : null;
 
-				if (array != null)
+				if (view != null && view.IsOut)
+					return r.FailType("the buffer of the typed array is detached or too short") ? 1 : -1;
+
+				if (view != null)
+					length = view.Length;
+				else if (array != null)
 					length = array.Length;
 				else if (!r.Get(ref Of, r.NameLength, to) || !r.ToNumber(ref r.Stack[to], out length))
 					return -1;

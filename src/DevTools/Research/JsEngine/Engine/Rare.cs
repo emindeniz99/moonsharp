@@ -311,6 +311,9 @@ namespace JsEngine
 			if (at >= 0)
 				return SetElement(o, at, ref value);
 
+			if (o.Kind == ObjectKind.View && IsNumeral(name))
+				return FailType("Invalid typed array index");
+
 			if (!CanDefine(o, name))
 				return false;
 
@@ -333,7 +336,14 @@ namespace JsEngine
 		bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
 			JsArray elements = ElementsOf(o);
-			int before = items.Count;
+			int before = items.Count, viewed = o.Kind == ObjectKind.View ? ((ElementView)o.Data).Length : 0;
+
+			if (viewed > 0 && (!Room(48L * viewed) || !Work(viewed)))
+				return false;
+
+			for (int k = 0; k < viewed; k++)
+				if (seen == null || seen.Add(NumberText(k)))
+					items.Add(Value.Of(NumberText(k)));
 
 			if (m_HasProxy && ProxyOf(o) != null)
 				return EnumerableKeys(o, items, seen);

@@ -267,6 +267,9 @@ namespace JsEngine
 				if (r.m_HasProxy && ProxyOf(r.ObjectOf(ref v)) != null)
 					return r.RestrictProxy(r.ObjectOf(ref v), false) && r.Return(to, v);
 
+				if (v.HasProperties && !r.MayRestrict(r.ObjectOf(ref v), "seal"))
+					return false;
+
 				if (v.HasProperties)
 					r.Restrict(r.ObjectOf(ref v), Flags.Enumerable | Flags.Writable);
 
@@ -278,6 +281,9 @@ namespace JsEngine
 
 				if (r.m_HasProxy && ProxyOf(r.ObjectOf(ref v)) != null)
 					return r.RestrictProxy(r.ObjectOf(ref v), true) && r.Return(to, v);
+
+				if (v.HasProperties && !r.MayRestrict(r.ObjectOf(ref v), "freeze"))
+					return false;
 
 				if (v.HasProperties)
 					r.Restrict(r.ObjectOf(ref v), Flags.Enumerable);

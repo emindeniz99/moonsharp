@@ -121,6 +121,15 @@ namespace JsEngine
 		{
 			d = default(Descriptor);
 
+			if (o.Kind == ObjectKind.View && (at >= 0 || IsNumeral(name)))
+			{
+				if (at < 0 || !FindItem(o, at, out d.Value))
+					return false;
+
+				Describe(ref d, Flags.All, null);
+				return true;
+			}
+
 			if (at >= 0)
 			{
 				JsArray elements = ElementsOf(o);
@@ -175,6 +184,17 @@ namespace JsEngine
 
 			if (at < 0 && o.Kind == ObjectKind.Array && name == NameLength)
 				return DefineLength((JsArray)o, ref d, mustDo, out done);
+
+			// An element of a typed array has a value and nothing else to choose.
+			if (o.Kind == ObjectKind.View && (at >= 0 || IsNumeral(name)))
+			{
+				done = at >= 0 && at < ((ElementView)o.Data).Length && !d.IsAccessor && ((Flags)(d.Has & (Parts)Flags.All) & ~d.Flags) == 0;
+
+				if (!done)
+					return !mustDo || FailType("Cannot redefine property: " + KeyText(at, name));
+
+				return (d.Has & Parts.Value) == 0 || WriteView(o, at, ref d.Value);
+			}
 
 			Descriptor old;
 			bool exists = GetOwn(o, at, name, out old);
@@ -359,7 +379,7 @@ namespace JsEngine
 		{
 			handled = true;
 
-			for (JsObject x = o; x != null; x = x.Shape.Proto)
+			for (JsObject x = o; x != null && x.Kind != ObjectKind.View; x = x.Shape.Proto)
 			{
 				Descriptor d;
 
@@ -433,6 +453,19 @@ namespace JsEngine
 		{
 			JsArray elements = ElementsOf(o);
 
+			if (o.Kind == ObjectKind.View)
+			{
+				int length = ((ElementView)o.Data).Length;
+
+				if (!Room(48L * length) || !Work(length))
+					return false;
+
+				for (int k = 0; k < length; k++)
+					places.Add(k);
+
+				return true;
+			}
+
 			if (elements == null)
 				return true;
 
@@ -477,6 +510,9 @@ namespace JsEngine
 			}
 		}
 
+		// The elements of a typed array stay as they are.
+		bool MayRestrict(JsObject o, string what) { return o.Kind != ObjectKind.View || ((ElementView)o.Data).Length == 0 || FailType("Cannot " + what + " array buffer views with elements"); }
+
 		// Object.seal keeps Writable and Enumerable, Object.freeze only Enumerable.
 		void Restrict(JsObject o, Flags keep)
 		{
@@ -508,6 +544,9 @@ namespace JsEngine
 			}
 
 			JsArray elements = ElementsOf(o);
+
+			if (o.Kind == ObjectKind.View)
+				return ((ElementView)o.Data).Length == 0;
 
 			if (elements == null)
 				return true;

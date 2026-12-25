@@ -149,6 +149,13 @@ namespace JsEngine
 					return ProxySet(ProxyOf(o), place, name, value, receiver, out done);
 
 				found = GetOwn(o, place, name, out d);
+
+				// A typed array has a word on every number.
+				if (o.Kind == ObjectKind.View && (place >= 0 || IsNumeral(name)) && (!found || receiver.Object == o))
+				{
+					done = true;
+					return receiver.Object != o || WriteView(o, place, ref value);
+				}
 			}
 
 			if (d.IsAccessor)

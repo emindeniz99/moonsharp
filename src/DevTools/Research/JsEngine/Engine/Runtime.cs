@@ -202,6 +202,12 @@ namespace JsEngine
 		}
 
 		// Calls f from C#: this and count arguments are at Stack[at], the result goes to Stack[to].
+		// Of so many arguments that the library has for a function, those that it can see: (item, index, array) => .. is rare, item => .. is not.
+		static int Seen(JsFunction f, int count)
+		{
+			return f.Code == null || f.Code.PlainCount < 0 || f.Code.PlainCount > count ? count : f.Code.PlainCount;
+		}
+
 		public bool Call(JsFunction f, int at, int count, int to)
 		{
 			if (m_NativeDepth >= MaxNativeDepth)
@@ -213,16 +219,16 @@ namespace JsEngine
 			m_NativeDepth++;
 
 			// The function for each item of an array, for one: Enter and RunInside without what it does not need.
-			if (code != null && code.IsPlain && !f.IsClass && m_FrameCount > 0 && m_FrameCount < m_Frames.Length)
+			if (code != null && code.PlainCount >= 0 && !f.IsClass && m_FrameCount > 0 && m_FrameCount < m_Frames.Length)
 			{
-				int end = at + (code.FrameSize > count + 1 ? code.FrameSize : count + 1);
+				int end = at + code.FrameSize;
 
-				if (end + 1 <= Stack.Length)
+				if (end < Stack.Length)
 				{
 					if (end > m_Used)
 						m_Used = end;
 
-					for (int k = count; k < code.Parameters; k++)
+					for (int k = count; k < code.PlainCount; k++)
 						Stack[at + 1 + k].SetEmpty(Tag.Undefined);
 
 					m_Frames[m_FrameCount - 1].Pc = m_Pc;

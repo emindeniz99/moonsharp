@@ -6,6 +6,8 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; research="$here/../.."; repo="$(cd "$research/../../.." && pwd)"; mkdir -p "$2"; out="$(cd "$2" && pwd)"
 [ -d "$repo/.upm-staging" ] || "$repo/tools/upm/stage-local-package.sh" > /dev/null
 "$here/stage.sh" "$out/package"
+# A game with the tick of each module
+DEFINES="${DEFINES:-}$(grep -oh 'JSENGINE_[A-Z_]*' "$out"/package/Modules/*/*.asmdef | sed 's/^/;/' | tr -d '\n')"; export DEFINES="${DEFINES#;}"
 what=("$out/package" "$here/Check" "$here/../Tests/Api")
 {
   echo "-analyzer:\"$out/package/Runtime/Analyzers/JsEngine.Generator.dll\""; echo "-main:All"

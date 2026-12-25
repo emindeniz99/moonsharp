@@ -45,7 +45,8 @@ public partial class Purse : MonoBehaviour
 }
 ```
 
-Add `Purse` to the same object. In a script it is `const purse = this.getComponent(Purse); purse.pay(5);`: members begin with a small letter there. `[JsName("Wallet")]` at the class gives it another name for
+Add `Purse` to the same object. In a script it is `const purse = this.getComponent(Purse)!; purse.pay(5);`: members begin with a small letter there, and
+the `!` tells TypeScript that the component is there; leave it out in a `.js` file. `[JsName("Wallet")]` at the class gives it another name for
 scripts, also for `getComponent`. The sample *Arena* does all this in TypeScript, with an event and a second file.
 
 **6. Let your code editor help.** *Assets > Create > JavaScript Types for Code Editors* writes `Assets/JsEngine.d.ts` and `Assets/tsconfig.json`. VS Code and others then know `Transform`, `Vector3` and your
@@ -82,8 +83,10 @@ own classes in every script, and underline what is wrong. The file is written an
   changes.
 - **When you save a file in Play mode**, its new code goes into the running game: objects keep their variables, and `start()` does not run again. The Console says so in one line. A line at the top of a file
   runs again only if you changed it.
-- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class. Then all scripts start again, with `onDisable()`,
+- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class, the first `#private` method.
+  The same is true for an `async` function that waits in its middle and has another text now, and for an import that the other file does not export any more. Then all scripts start again, with `onDisable()`,
   `onDestroy()`, a new object, `onEnable()` and `start()`, and the Console says why. What was in their variables is gone then; what is in C# stays.
+- One thing changes without a word: an object that a function made with `{ .. }` keeps its values, and does not get a function that is new in it. Its other functions have the new code. Stop and play again there.
 - With a mistake in a file the old code goes on until it is repaired.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
@@ -95,7 +98,8 @@ own classes in every script, and underline what is wrong. The file is written an
 
 1. Copy the folder `VSCode~` of the package to `.vscode/extensions/jsengine-debug` in your home folder and start VS Code again. It is a description without code. Or build a file with
    `src/DevTools/Research/JsEngine/Unity/vsix.sh jsengine-debug.vsix` in the repository and choose *Extensions: Install from VSIX* in VS Code.
-2. Switch *Debugger* on at one *JavaScript* component. It counts in the editor and in development builds only, for all scripts of the game.
+2. Switch *Debugger* on at one *JavaScript* component. It counts in the editor and in development builds, for all scripts of the game. A finished game does not
+   contain the debugger, and says so in its log; *Project Settings > JavaScript Engine* has a tick for it, to look for a fault there. Take it out again: who can connect can run any code in the game.
 3. Press Play. The Console says the port, mostly 4711. In VS Code, with the folder of the project open, choose *Run > Add Configuration > JavaScript in Unity*, and start it.
 
 Breakpoints, steps, variables and errors work in `.js` and `.ts` files, and the connection stays when a file changes. Unity stands still while a script is stopped. For a phone on a cable:
@@ -113,15 +117,19 @@ byte[] bytes = ScriptExport.All("1.0.1").ToBytes(Sign);
 JsGame.Start(JsScripts.Read(bytes, IsSigned), error =>
 {
     if (error == null)
-        File.WriteAllBytes(kept, bytes); // they work: give them to JsGame.Start at the next start of the game, before the first script
+        File.WriteAllBytes(kept, bytes); // they work
 });
+
+// and at each later start of the game, before the first script of any scene; Awake can be too late
+[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+static void StartKept() { .. JsGame.Start(JsScripts.Read(File.ReadAllBytes(kept), IsSigned)); }
 ```
 
 - **`JsScripts.Read`** finds a damaged download by its hash, and with a function of yours a wrong signature: an `InvalidDataException`.
 - **`JsGame.Start`** reads all files first. A mistake in the syntax of one is a `JsException`, and nothing has changed. Else all scripts start again with the next frame, with nothing kept:
   what was in their variables is gone, what is in C# stays.
-- **If a script fails in its first frame**, the constructor, `start()`, the first `update()` or `fixedUpdate()`, an endless loop included, the scripts of the build start again, and `error` says why. What
-  the first frame has done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
+- **If a script fails at its start**, in the constructor, `start()`, or its first `update()`, `lateUpdate()` or `fixedUpdate()`, an endless loop included, the scripts of the build start again. `error` and the Console say which
+  script and why. A script that failed with the scripts before too does not count. What the new scripts have done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
 - **A file replaces the one with the same path** in the project. The set need not have all files, and can have new ones that others import. A new component, scene or C# class needs a new build.
 - **Keep the version of the build in the name of the file**, as the sample *Update* does. Else old scripts from your server hide newer ones of the next build.
 - **Sign them.** HTTPS protects the way, not the server. The private key stays with you, never in the game:
@@ -143,7 +151,7 @@ static bool IsSigned(byte[] data, byte[] signature)
 ## Which script takes the time?
 
 - **Unity's Profiler** shows each script's `update` by the name of its class, in the editor and in development builds.
-- **Which function, and which line:** a profile over some seconds, from C#:
+- **Which function, and which line:** a profile over some seconds, from C#, in the editor and in development builds (a finished game needs the same tick as the debugger):
 
 ```csharp
 JsProfile profile = JsGame.Engine.StartProfiling();
@@ -169,20 +177,23 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 ## Parts that are off
 
-*Project Settings > JavaScript Engine* has a tick for each part of the language that most games do not need. Without the tick nothing of it is compiled. With it the game also adds the part, before the first script:
+*Project Settings > JavaScript Engine* has a tick for each part of JavaScript that most games do not need, with what it adds to a download. With the tick all scripts of the game have it. Without it nothing of
+it is compiled, and a script that uses it gets an error that says where the tick is. A tick is a scripting define symbol for all platforms, `JSENGINE_TEMPORAL` for example. An engine of your own gets such a part
+with `Libraries = { JsTemporal.Library }`.
 
 ```csharp
-JsGame.Options.Libraries.Add(JsTemporal.Library); // Temporal: dates and times
-JsGame.Options.Libraries.Add(JsIntl.For("tr-TR", turkish.text)); // Intl: 1.234.567,89, prices and plurals in the player's language
+JsGame.Options.Libraries.Add(JsIntl.For("tr-TR", turkish.text)); // 1.234.567,89, prices and plurals in the player's language
 ```
 
-A tick is a scripting define symbol, `JSENGINE_TEMPORAL` or `JSENGINE_INTL`, for all platforms. `Intl` knows English by itself. The other languages are files in `Modules/Intl/Languages`: `turkish` above is `tr.txt` in a field of the
-type `TextAsset`. Unity puts only files into the game that something refers to.
+`Intl` knows English by itself, and that is all the tick gives. The other languages are files in `Modules/Intl/Languages`: `turkish` above is `tr.txt` in a field of the type `TextAsset`. Unity puts only files into the game that
+something refers to.
 
 ## On a phone
 
 **Android:** a new project builds with Mono for 32 bits. Choose in *Project Settings > Player > Android > Other Settings* the *Scripting Backend* **IL2CPP**, and under *Target Architectures* **ARM64**. Nothing else
 is needed: no `link.xml`, no plugin, no permission.
+
+**iOS:** a new project of Unity 2022.3 is for iOS 12, which today's Xcode refuses. Set *Project Settings > Player > iOS > Other Settings > Target minimum iOS Version* to **15.0**.
 
 ## What it adds to a game
 

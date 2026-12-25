@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_TYPED_ARRAYS // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -669,7 +670,7 @@ namespace JsEngine
 			}
 
 			// Stack[own] becomes something with a length: a list if it can be iterated, else what it was. Stack[own + 1] is used.
-			static bool ListOf(Runtime r, int own, out double length)
+			static bool ListOf(Runtime r, int own, out double length, bool copies = false)
 			{
 				Value v = r.Stack[own];
 				length = 0;
@@ -682,7 +683,7 @@ namespace JsEngine
 
 				if (!r.Stack[own + 1].IsNullish)
 				{
-					if (!r.ToList(own))
+					if (!r.ToList(own, true))
 						return false;
 
 					var list = (JsArray)r.Stack[own].Object;
@@ -692,7 +693,7 @@ namespace JsEngine
 					for (int k = 0; k < list.Length && isPlain; k++)
 						isPlain = list.Items[k].IsNumber;
 
-					if (isPlain)
+					if (isPlain && !copies)
 						return r.Work(list.Length >> 3);
 
 					// It can be the array of the script itself, and making a number of an element can change the others.
@@ -700,7 +701,10 @@ namespace JsEngine
 						return false;
 
 					var items = new Value[list.Length];
-					Array.Copy(list.Items, items, items.Length);
+
+					for (int k = 0; k < items.Length; k++)
+						items[k] = r.Item(list, k);
+
 					return r.Return(own, r.MakeArray(items, items.Length));
 				}
 
@@ -998,7 +1002,7 @@ namespace JsEngine
 
 				r.Stack[own] = r.Argument(at, count, 0);
 
-				if (!ListOf(r, own, out length))
+				if (!ListOf(r, own, out length, map.IsFunction))
 					return false;
 
 				r.Stack[own + 3].SetNumber(length);
@@ -1698,3 +1702,49 @@ namespace JsEngine
 		}
 	}
 }
+#else // left out
+using System;
+
+namespace JsEngine
+{
+	static partial class Library
+	{
+		public static class Buffers
+		{
+			public static void Install(Runtime runtime) { }
+		}
+	}
+
+	enum ElementType : byte { Int8, Uint8, Uint8Clamped, Int16, Uint16, Int32, Uint32, Float16, Float32, Float64, BigInt64, BigUint64 }
+
+	sealed class ByteBuffer : IHeld
+	{
+		public readonly byte[] Bytes = null;
+		public readonly bool IsDetached = false;
+		public void Visit(MemoryMeter meter) { }
+	}
+
+	abstract class TypedView : ElementView
+	{
+		TypedView() : base(ElementType.Int8, null, 0, 0, 0, null) { }
+	}
+
+	sealed class DataView
+	{
+		public readonly ByteBuffer Buffer = null;
+		public readonly int Offset = 0, Length = 0;
+		public readonly bool IsOut = true;
+	}
+
+	sealed partial class Runtime
+	{
+		public bool ViewBytes(ArraySegment<byte> bytes, out Value view) { throw new NotSupportedException(LeftOut.Why("a typed array")); }
+
+		public static bool BytesOf(Value v, out ArraySegment<byte> bytes)
+		{
+			bytes = default(ArraySegment<byte>);
+			return false;
+		}
+	}
+}
+#endif

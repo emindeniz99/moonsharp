@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using JavaScriptRegExp;
 
@@ -659,10 +660,30 @@ namespace JsEngine
 			return true;
 		}
 
+		// A game can leave Unicode's tables out. Then .NET knows it, but for a few rare letters.
+		bool HasCase(int c)
+		{
+			if (m_Cased != null)
+				return m_Cased.Contains(c);
+
+			UnicodeCategory kind = c < 0xD800 || c > 0xDFFF ? CharUnicodeInfo.GetUnicodeCategory(char.ConvertFromUtf32(c), 0) : UnicodeCategory.Surrogate;
+			return kind == UnicodeCategory.UppercaseLetter || kind == UnicodeCategory.LowercaseLetter || kind == UnicodeCategory.TitlecaseLetter;
+		}
+
+		bool IsPassed(int c)
+		{
+			if (m_CaseIgnorable != null)
+				return m_CaseIgnorable.Contains(c);
+
+			UnicodeCategory kind = c < 0xD800 || c > 0xDFFF ? CharUnicodeInfo.GetUnicodeCategory(char.ConvertFromUtf32(c), 0) : UnicodeCategory.Surrogate;
+			return kind == UnicodeCategory.NonSpacingMark || kind == UnicodeCategory.EnclosingMark || kind == UnicodeCategory.Format || kind == UnicodeCategory.ModifierLetter || kind == UnicodeCategory.ModifierSymbol
+				|| c == '\'' || c == '.' || c == ':' || c == 0xB7 || c == 0x2019;
+		}
+
 		// The last letter of a word: a letter with a case before it, and none after it, with marks and the like passed over.
 		bool IsFinalSigma(string s, int at, out bool final)
 		{
-			if (m_Cased == null)
+			if (m_Cased == null && RegExpProgram.Properties != null)
 			{
 				List<int[]> none;
 				RegExpProgram.Properties.Find("Cased", null, false, out m_Cased, out none);
@@ -676,10 +697,10 @@ namespace JsEngine
 			{
 				int c = k > 0 && char.IsLowSurrogate(s[k]) && char.IsHighSurrogate(s[k - 1]) ? char.ConvertToUtf32(s[--k], s[k + 1]) : s[k];
 
-				if (m_CaseIgnorable.Contains(c))
+				if (IsPassed(c))
 					continue;
 
-				final = m_Cased.Contains(c);
+				final = HasCase(c);
 				break;
 			}
 
@@ -692,10 +713,10 @@ namespace JsEngine
 				if (c > 0xFFFF)
 					k++;
 
-				if (m_CaseIgnorable.Contains(c))
+				if (IsPassed(c))
 					continue;
 
-				final = !m_Cased.Contains(c);
+				final = !HasCase(c);
 				break;
 			}
 
@@ -1044,6 +1065,180 @@ namespace JsEngine
 
 			parts.Items[parts.Length++].Set(ref v);
 			return Work(2);
+		}
+
+		// ---- for texts and patterns ----
+
+		static readonly string[] None = new string[0];
+
+		// White space and line ends, as trim and \s have them.
+		static bool IsSpace(char c)
+		{
+			return c == ' ' || c >= 9 && c <= 13 || c >= 0xA0 && (c == 0xA0 || c == 0x1680 || c >= 0x2000 && c <= 0x200A || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0xFEFF);
+		}
+
+		// The last short pieces, by their length and three of their characters. Who takes texts apart gets the same words again and again: then there is
+		// nothing to allocate, and a piece that is the name of a property is the very text of the name, which is found at once.
+		const int LongestPiece = 12;
+		readonly string[] m_Pieces = new string[256];
+		int m_PieceLuck, m_PieceTurn; // so often in a row there may be a new one: after that only one of 64 pieces looks, until one is known
+
+		string ShortPiece(string s, int from, int length)
+		{
+			ReadOnlySpan<char> all = s;
+			uint hash = (uint)(((all[from] * 31 + all[from + (length >> 1)]) * 31 + all[from + length - 1]) * 31 + length) * 2654435761;
+			ref string known = ref m_Pieces[hash >> 24];
+
+			if (known != null && known.Length == length)
+			{
+				ReadOnlySpan<char> old = known;
+				int k = 0;
+
+				while (k < old.Length && old[k] == all[from + k])
+					k++;
+
+				if (k == length)
+				{
+					m_PieceLuck = 64;
+					return known;
+				}
+			}
+
+			m_PieceLuck--;
+			Charge(24 + 2 * length);
+			string piece = s.Substring(from, length);
+			Name name = NameOf(piece, false);
+			return known = name != null ? name.Text : piece;
+		}
+
+		// A part of a text as a text, without a copy where there is one.
+		string Piece(string s, int from, int end)
+		{
+			int length = end - from;
+
+			if (length <= 1)
+				return length <= 0 ? "" : Character(s[from]);
+
+			if (length == s.Length)
+				return s;
+
+			if (length <= LongestPiece && (m_PieceLuck > 0 || (++m_PieceTurn & 63) == 0))
+				return ShortPiece(s, from, length);
+
+			Charge(24 + 2 * length);
+			return s.Substring(from, length);
+		}
+
+		bool GetLength(int of, Name name, int free, out double length)
+		{
+			Value v = Stack[of];
+			length = 0;
+
+			if (!Get(ref v, name, free) || !ToNumber(ref Stack[free], out length))
+				return false;
+
+			length = length > 0 ? Math.Min(Math.Floor(length), 9007199254740991) : 0;
+			return true;
+		}
+
+		// The text of the k-th argument; "undefined" when there is none.
+		string TextArgument(int at, int count, int k)
+		{
+			return k >= count ? "undefined" : ToText(ref Stack[at + 1 + k]);
+		}
+
+		// Symbol.match decides, then what it is.
+		bool IsRegExp(Value v, out bool result)
+		{
+			int c;
+			result = false;
+
+			if (!v.HasProperties)
+				return true;
+
+			if (!Reserve(1, out c) || !Get(ref v, SymbolMatch, c))
+				return false;
+
+			result = Stack[c].IsUndefined ? ((JsObject)v.Object).Data is Pattern : Stack[c].Truthy;
+			return true;
+		}
+
+		// GetSubstitution. The groups are those of the last match of program, or without one an array of texts and an object with the names. free: a register.
+		bool AppendTemplate(StringBuilder b, string template, string s, int start, int end, string[] groups, RegExpProgram program, Value names, int free, string matched = null)
+		{
+			int count = program != null ? program.GroupCount - 1 : groups.Length;
+
+			for (int k = 0; ; )
+			{
+				int mark = template.IndexOf('$', k);
+
+				if (mark < 0 || mark == template.Length - 1)
+					return AppendPart(b, template, k, template.Length);
+
+				if (!AppendPart(b, template, k, mark))
+					return false;
+
+				char c = template[mark + 1];
+				k = mark + 2;
+				bool ok = true;
+
+				if (c == '$')
+					ok = AppendPart(b, "$", 0, 1);
+				else if (c == '&')
+					ok = matched != null ? AppendPart(b, matched, 0, matched.Length) : AppendPart(b, s, start, end);
+				else if (c == '`')
+					ok = AppendPart(b, s, 0, start);
+				else if (c == '\'')
+					ok = AppendPart(b, s, Math.Min(end, s.Length), s.Length);
+				else if (c >= '0' && c <= '9')
+				{
+					int group = c - '0';
+
+					if (k < template.Length && template[k] >= '0' && template[k] <= '9')
+					{
+						if (10 * group + template[k] - '0' <= count)
+							group = 10 * group + template[k++] - '0';
+					}
+
+					if (group < 1 || group > count)
+						ok = AppendPart(b, template, mark, k);
+					else if (program == null)
+						ok = groups[group - 1] == null || AppendPart(b, groups[group - 1], 0, groups[group - 1].Length);
+					else if (m_Matcher.End(group) >= 0)
+						ok = AppendPart(b, s, m_Matcher.Start(group), m_Matcher.End(group));
+				}
+				else
+				{
+					int close = c == '<' && (program != null ? program.GroupNames.Length > 0 : !names.IsUndefined) ? template.IndexOf('>', k) : -1;
+
+					if (close < 0)
+					{
+						k = mark + 1;
+						ok = AppendPart(b, "$", 0, 1);
+					}
+					else
+					{
+						string name = template.Substring(k, close - k), text;
+						k = close + 1;
+
+						if (program == null)
+						{
+							if (!Get(ref names, NameOf(name, true), free))
+								return false;
+
+							if (!Stack[free].IsUndefined)
+								ok = (text = ToText(ref Stack[free])) != null && AppendPart(b, text, 0, text.Length);
+						}
+						else
+							for (int n = 0; n < program.GroupNames.Length && ok; n++)
+								if (program.GroupNames[n] == name && m_Matcher.End(program.GroupNumbers[n]) >= 0)
+									ok = AppendPart(b, s, m_Matcher.Start(program.GroupNumbers[n]), m_Matcher.End(program.GroupNumbers[n]));
+					}
+				}
+
+				if (!ok || !Work(4))
+					return false;
+			}
 		}
 	}
 }

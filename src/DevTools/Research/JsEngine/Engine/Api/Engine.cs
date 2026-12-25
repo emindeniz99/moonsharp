@@ -27,8 +27,11 @@ namespace JsEngine
 			m_UnhandledError = options.UnhandledError;
 			var r = new Runtime
 			{
-				TimeLimitMs = options.TimeLimitMs, Console = options.Console, TimeZoneMinutes = options.TimeZoneMinutes, TimeZoneName = options.TimeZoneName ?? "", HotReload = options.HotReload
+				TimeLimitMs = options.TimeLimitMs, Console = options.Console, TimeZoneMinutes = options.TimeZoneMinutes, TimeZoneName = options.TimeZoneName ?? ""
 			};
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
+			r.HotReload = options.HotReload;
+#endif
 
 			if (options.RandomSeed != null)
 				r.RandomSeed = options.RandomSeed.Value;
@@ -81,6 +84,8 @@ namespace JsEngine
 			Entry entry = r.Open();
 			JsError refused = null;
 			JsException limit = null;
+			int thread = m_Thread;
+			m_Thread = Environment.CurrentManagedThreadId;
 
 			try
 			{
@@ -101,6 +106,7 @@ namespace JsEngine
 					limit = r.ExceptionFor(this, r.Error, true);
 
 				r.Close(ref entry);
+				m_Thread = thread;
 				LetGo();
 			}
 
@@ -145,7 +151,8 @@ namespace JsEngine
 		/// <summary>
 		/// Gives a module that was imported the text that <see cref="EngineOptions.ModuleLoader"/> has for it now, while its objects live. Functions and
 		/// methods get their new code, wherever they are held, also by C#. What did not change at the top of the module does not run again, so its variables keep their
-		/// values. False: it is as before. An exception: nothing changed, unless code at its top threw it. It needs <see cref="EngineOptions.HotReload"/>.
+		/// values. False: it is as before. An exception: nothing changed, unless code at its top threw it. It needs <see cref="EngineOptions.HotReload"/>, and in
+		/// Unity the editor or a development build: a finished game does not contain it.
 		/// </summary>
 		/// <param name="name">The name of the module, <see cref="JsSource.Name"/>.</param>
 		public bool Reload(string name)
@@ -153,6 +160,7 @@ namespace JsEngine
 			if (name == null)
 				throw new ArgumentNullException(nameof(name));
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 #if UNITY_EDITOR || DEVELOPMENT_BUILD || JS_THREADS
 			Hold();
 
@@ -189,6 +197,9 @@ namespace JsEngine
 			{
 				LetGo();
 			}
+#endif
+#else
+			throw new NotSupportedException("Engine.Reload is only in the editor and in development builds");
 #endif
 		}
 
@@ -286,10 +297,9 @@ namespace JsEngine
 			if (r.HasWork)
 				Outside(Doing.Call, Value.Of(r.JobRunner), Value.Undefined, 0, null);
 
-			for (Value reason; r.TakeUnhandled(out reason);)
-			{
+			// UnhandledError can dispose of the engine.
+			for (Value reason; m_Runtime != null && r.TakeUnhandled(out reason);)
 				Tell(r.ExceptionFor(this, reason, false), ref first);
-			}
 
 			if (first != null)
 				throw first;
@@ -477,15 +487,18 @@ namespace JsEngine
 							ok = r.WriteElement(ref o, ref key, ref r.Stack[at + 1]);
 							break;
 						case Doing.Keys:
-							ok = r.OwnKeys(r.ObjectOf(ref o), (Rows<Value>)more, null);
+							JsObject from;
+							ok = r.ToObject(o, out from) && r.OwnKeys(from, (Rows<Value>)more, null);
 							break;
 						case Doing.Import:
 							ok = r.Import((string)more, null, "", at);
 							break;
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 						case Doing.Reload:
 							ModuleSource source = r.ModuleLoader((string)more, "");
 							ok = source != null && source.Name == (string)more ? r.Reload(source, at) : r.Fail("Error", "Cannot find module '" + (string)more + "'");
 							break;
+#endif
 						case Doing.Resolve:
 							ok = r.ResolvePromise((JsObject)o.Object, r.Stack[at + 1]);
 							break;

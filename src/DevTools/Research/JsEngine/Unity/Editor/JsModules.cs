@@ -14,15 +14,30 @@ namespace JsEngine.Editor
 		internal sealed class Module
 		{
 			public string Name, Symbol, Text;
+			public int KB; // more to download with it: IL2CPP for ARM64, with stripping High
+			public string[] Globals; // the names that scripts know it by
 		}
 
 		// A line for each folder in Modules of the package. The sizes are those of Modules/README.md in the repository.
 		internal static readonly Module[] All =
 		{
-			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Text = "Temporal, new dates and times: 95 to 110 KB more to download. In C#: Libraries.Add(JsTemporal.Library)" },
-			new Module { Name = "Intl", Symbol = "JSENGINE_INTL", Text = "Intl, numbers, prices, dates and plurals in each language: 150 to 165 KB more to download. In C#: Libraries.Add(JsIntl.For(locale, files))" },
-			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", Text = "Packages, libraries of npm as a part of the engine. In C#: Libraries.Add(JsPackage.Global(name, () => text))" },
+			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", KB = 109, Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date" },
+			new Module { Name = "Intl", Symbol = "JSENGINE_INTL", KB = 150, Globals = new[] { "Intl" }, Text = "numbers, prices, dates and plurals in the player's language; English alone until the game adds files" },
+			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", KB = 22, Globals = new string[0], Text = "libraries of npm as a part of the engine, by Libraries.Add(JsPackage.Global(name, () => text))" },
 		};
+
+#if UNITY_EDITOR // the tests compile this for a player too
+		// An error about a name that a module has says where its tick is.
+		[InitializeOnLoadMethod]
+		static void NameParts()
+		{
+			JsGame.PartFor = error =>
+			{
+				Module m = Array.Find(All, one => Array.Exists(one.Globals, name => error == "ReferenceError: " + name + " is not defined"));
+				return m == null || IsOn(m, NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup)) ? null : m.Name;
+			};
+		}
+#endif
 
 		[SettingsProvider]
 		internal static SettingsProvider Page()
@@ -30,17 +45,29 @@ namespace JsEngine.Editor
 			return new SettingsProvider("Project/JavaScript Engine", SettingsScope.Project, new[] { "JavaScript", "TypeScript", "Temporal", "Intl", "module" }) { guiHandler = search => Show() };
 		}
 
+		// No module but a part of the engine's own assembly: Engine/Api/Engine.Debugger.cs.
+		internal static readonly Module Debugger = new Module
+		{
+			Name = "Debugger and profiler in release builds too", Symbol = "JSENGINE_DEBUGGER", KB = 0,
+			Text = "to look for a fault in a finished game. Who can connect to its port can run any code in the game. The editor and development builds have them without this tick"
+		};
+
 		static void Show()
 		{
-			EditorGUILayout.LabelField("Parts of the language that only games with the tick contain. Without it nothing of them is compiled.", EditorStyles.wordWrappedLabel);
+			EditorGUILayout.LabelField("Parts of JavaScript that only games with the tick contain. KB is what each adds to the download of a phone. Unity compiles after each change.", EditorStyles.wordWrappedLabel);
 
 			foreach (Module m in All)
-			{
-				bool isOn = IsOn(m, NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup));
+				Show(m);
 
-				if (EditorGUILayout.ToggleLeft(m.Text, isOn) != isOn)
-					Set(m, !isOn);
-			}
+			Show(Debugger);
+		}
+
+		static void Show(Module m)
+		{
+			bool isOn = IsOn(m, NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup));
+
+			if (EditorGUILayout.ToggleLeft(m.Name + ": " + m.Text + (m.KB > 0 ? ". " + m.KB + " KB" : ""), isOn) != isOn)
+				Set(m, !isOn);
 		}
 
 		static bool IsOn(Module m, NamedBuildTarget target)

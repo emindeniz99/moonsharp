@@ -10,7 +10,9 @@ namespace JsEngine
 		const int MaxText = 1 << 28;
 
 		public BigIntRules BigInts;
+#pragma warning disable 0649 // a game can leave big integers out
 		JsObject m_BigIntProto;
+#pragma warning restore 0649
 
 		public static string TypeOf(ref Value v)
 		{
@@ -306,7 +308,8 @@ namespace JsEngine
 		// After AreSame or a search in a table, in a loop: whether a limit ends it.
 		bool CountedOut() { return m_Countdown <= 0 && !Interrupt(); }
 
-		// The instructions Neg and ToNumber, for what is no number. ToNumber with N = 1 is the value of x++, which can be a big integer; +x cannot.
+		// The instructions Neg and ToNumber, for what is no number. ToNumber with N = 1 is the value of x++, which can be a big integer; +x cannot. That one goes
+		// into the register R(B) that it comes from too, so that the step after it does not ask an object again.
 		bool Unary(Op op, int n, ref Value v, int to)
 		{
 			Value a;
@@ -314,6 +317,10 @@ namespace JsEngine
 
 			if (!ToNumeric(ref v, out a))
 				return false;
+
+			// i++: what is one more next is this number, and not the object again.
+			if (n != 0)
+				v = a;
 
 			if (!a.IsNumber && op == Op.Neg)
 				return BigInts.Arithmetic(BigIntRules.Negative, ref a, ref a, to);
@@ -392,8 +399,9 @@ namespace JsEngine
 			if (!ToPrimitive(ref l, false, out a, "default") || !ToPrimitive(ref r, false, out b, "default"))
 				return -1;
 
-			if (a.IsText && b.IsText || a.Is(Tag.Symbol) || b.Is(Tag.Symbol))
-				return AreSame(ref a, ref b) ? 1 : 0;
+			// Null of an object is no number.
+			if (a.IsNullish || b.IsNullish || a.IsText && b.IsText || a.Is(Tag.Symbol) || b.Is(Tag.Symbol))
+				return a.IsNullish && b.IsNullish ? 1 : AreSame(ref a, ref b) ? 1 : 0;
 
 			if (a.Is(Tag.BigInt) || b.Is(Tag.BigInt))
 			{

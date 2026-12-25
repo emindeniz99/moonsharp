@@ -20,6 +20,7 @@ namespace JsEngine
 		NextCell,   // R(A) = a cell with the value of the cell R(A): the next iteration has its own
 		GetField,   // R(A) = R(B).name, with cache C
 		GetLength,  // the same for length
+		Through,    // the N reads behind it are list[i].pos.x: done at once if each finds what is usual, and nothing is stored that only the next one reads
 		SetField,   // R(A).name = RK(C), with cache B; N = 1: it is the field of a class, which asks no prototype
 		GetElem,    // R(A) = R(B)[RK(C)]
 		SetElem,    // R(A)[RK(B)] = RK(C)
@@ -123,6 +124,7 @@ namespace JsEngine
 		Using,      // R(A) = what collects the values of `using` in a block; N = 1, 2: R(B) goes into it, 2: with await; 3: the error R(B) does
 		FindName,   // R(A) = the object R(B) if it has the name C, for with and eval, else undefined
 		GetHeld,    // R(A) = the name C of the object R(B) that FindName found; N = 1: no error when it is gone
+		ToOperand,  // R(A) as an operand of +: an object is asked for its value; B = 1: as a text, for a template
 		SetHeld,    // the name B of the object R(A) = RK(C)
 		HeldThis,   // R(A) = the object R(B) if it is that of a with, else undefined: the this of a call
 		ToObject,   // R(A) as an object
@@ -260,7 +262,9 @@ namespace JsEngine
 		}
 
 		// For Reload.cs, else null: the functions with this code, and the variables behind their Cells and Values.
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 		public Living Living;
+#endif
 		public Parsing.Variable[] Captured, Taken;
 		public string Name;
 		public Instr[] Code;
@@ -289,6 +293,18 @@ namespace JsEngine
 		public int FrameSize;
 		public Parsing.FunctionKind Kind;
 		public bool Strict;
+		public int[] StrictPlaces; // of a function that is not: the instructions of the classes in it, from and to; null without one
+
+		// Whether the instruction before pc is strict code. Only asked when something went wrong.
+		public bool IsStrictAt(int pc)
+		{
+			bool isStrict = Strict;
+
+			for (int k = 0; StrictPlaces != null && k < StrictPlaces.Length; k += 2)
+				isStrict |= pc > StrictPlaces[k] && pc <= StrictPlaces[k + 1];
+
+			return isStrict;
+		}
 		public bool Eval; // from eval(..)
 		public bool IsAsync, IsGenerator;
 		public int Generator; // the register with the state of a generator or an async function, or -1

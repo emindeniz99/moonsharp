@@ -33,6 +33,18 @@ namespace JsEngine.Parsing
 		public Scope Outer;
 		public EvalPlace Place;
 		public System.Collections.Generic.ICollection<string> PrivateNames;
+		/// <summary>Whether a function of a block in the text cannot be a var around the call, because of a let of that name.</summary>
+		public Func<string, bool> IsTaken;
+
+		// A Unity game can leave out eval and with. Then a call of eval is one like any other, whose function says so.
+		internal static bool HasEval
+		{
+#if JSENGINE_NO_EVAL
+			get { return false; }
+#else
+			get { return true; }
+#endif
+		}
 	}
 
 	internal sealed partial class Parser
@@ -40,6 +52,7 @@ namespace JsEngine.Parsing
 		readonly Lexer L;
 		readonly NameTable m_Names;
 		readonly bool m_TS, m_Module;
+		readonly Func<string, bool> m_IsTaken;
 		readonly int m_MaxDepth;
 		int m_Depth;
 
@@ -84,12 +97,14 @@ namespace JsEngine.Parsing
 			if (options.Outer != null)
 			{
 				m_Place = options.Place;
+				m_IsTaken = options.IsTaken;
 				m_PrivatesAround = options.PrivateNames;
 				m_Scope = options.Outer;
 				m_Strict = options.Outer.Strict;
 				m_InClassField = m_Place.InClassField;
 				m_AllowNewTarget = m_Place.NewTarget;
 				m_AllowSuperProperty = m_Place.SuperProperty;
+				m_AllowSuperCall = m_Place.SuperCall;
 			}
 
 			n_let = m_Names.Intern("let"); n_static = m_Names.Intern("static"); n_async = m_Names.Intern("async");
@@ -111,6 +126,13 @@ namespace JsEngine.Parsing
 		/// <summary>The tree of a file, or null and the error.</summary>
 		public static Program Parse(string source, ParserOptions options, out ParseError error)
 		{
+#if JSENGINE_NO_TYPESCRIPT
+			if (options != null && options.TypeScript)
+			{
+				error = new ParseError { Message = LeftOut.Why("TypeScript (.ts)"), Line = 1, Column = 1 };
+				return null;
+			}
+#endif
 			var p = new Parser(source, options ?? new ParserOptions());
 			Program program = p.ParseProgram();
 
@@ -276,6 +298,14 @@ namespace JsEngine.Parsing
 		{
 			Scope s = m_Scope;
 			m_Scope = s.Parent;
+			// A text of eval among the defaults reads the parameter, and one in the body the variable of the same name.
+			for (int k = 0; s.HasEval && s.BodyStart > 0 && k < s.Count; k++)
+				if (s.Variables[k].Kind == VariableKind.Parameter && s.Variables[k].LastVar >= 0 && s.Variables[k].Body == null)
+				{
+					m_HasSplit = true;
+					s.Split(s.Variables[k]);
+				}
+
 			if (s.HasEval)
 				s.OpenToEval();
 
@@ -294,7 +324,9 @@ namespace JsEngine.Parsing
 			m_RefScopes[m_RefCount++] = m_Scope;
 		}
 
+#pragma warning disable 0649 // a game can leave TypeScript out
 		bool m_IsAlias; // import a = N.b is read
+#pragma warning restore 0649
 		List<Identifier> m_Twins; // the variable that has the name after an import and something else had it
 
 		// What `declare` says can be said again.
@@ -349,6 +381,9 @@ namespace JsEngine.Parsing
 
 			Variable v = scope.FindHere(name);
 
+			if (v != null && v.Kind == VariableKind.FunctionName && v.Body != null)
+				v = v.Body;
+
 			if (v != null && m_TS && (kind == VariableKind.Import || m_IsAlias || v.IsImport))
 			{
 				// If the import is a type, no code uses it and it is dropped. The name is that of the value.
@@ -371,7 +406,21 @@ namespace JsEngine.Parsing
 
 				if (v.Kind == VariableKind.FunctionName)
 				{
-					v.Kind = kind;
+					// The parameters see the function itself.
+					if (scope.BodyStart > 0)
+					{
+						m_HasSplit = true;
+						scope.Split(v);
+						v.Body.Kind = kind;
+						v.Body.StartsAs = null;
+						v.Body.Captured = v.Body.Assigned = false;
+						v.Body.Writes = 0;
+						v.Body.Declared = id.Start;
+						ForBody(id);
+						v = v.Body;
+					}
+					else
+						v.Kind = kind;
 				}
 				else if (v.Kind == VariableKind.Function && kind == VariableKind.Function && !top && v.PlainFunction && m_PlainFunction && (m_TS || !m_Strict))
 				{
@@ -386,7 +435,16 @@ namespace JsEngine.Parsing
 					if (kind == VariableKind.Parameter && v.Kind == VariableKind.Parameter)
 						m_DuplicateParameterAt = id.Start;
 
-					if (kind == VariableKind.Function)
+					if (kind == VariableKind.Function && v.Kind == VariableKind.Parameter && v.Scope.BodyStart > 0)
+					{
+						m_HasSplit = true;
+
+						if (v.Body == null)
+							v.Scope.Split(v);
+
+						ForBody(id);
+					}
+					else if (kind == VariableKind.Function)
 						v.Kind = kind;
 				}
 			}
@@ -402,12 +460,7 @@ namespace JsEngine.Parsing
 				v.LastVar = id.Start;
 
 				if (v.Kind == VariableKind.Parameter && v.Scope.BodyStart > 0)
-				{
-					if (m_BodyVarCount == m_BodyVars.Length)
-						Array.Resize(ref m_BodyVars, 2 * m_BodyVarCount);
-
-					m_BodyVars[m_BodyVarCount++] = id;
-				}
+					ForBody(id);
 
 				if ((object)name == n_arguments && v.Kind == VariableKind.Var && scope.Kind == ScopeKind.Function)
 				{
@@ -451,11 +504,14 @@ namespace JsEngine.Parsing
 				scope.Variables[i].Declared = end;
 		}
 
+		int m_LastMarkAt = -1;
 		const int UseThis = 1, UseNewTarget = 2, UseSuper = 4;
 
 		// this, new.target and super belong to the nearest function that is no arrow function; the arrows between capture them.
 		void MarkOwner(int what)
 		{
+			m_LastMarkAt = L.Start;
+
 			for (Scope f = m_Scope.Function; ; f = f.Parent.Function)
 			{
 				if ((what & UseThis) != 0) f.UsesThis = true;
@@ -501,6 +557,14 @@ namespace JsEngine.Parsing
 				ToBody(m_Refs[i]);
 		}
 
+		void ForBody(Identifier id)
+		{
+			if (m_BodyVarCount == m_BodyVars.Length)
+				Array.Resize(ref m_BodyVars, 2 * m_BodyVarCount);
+
+			m_BodyVars[m_BodyVarCount++] = id;
+		}
+
 		Identifier[] m_BodyVars = new Identifier[4]; // var x in the body of a function with a parameter x
 		int m_BodyVarCount;
 		bool m_HasSplit;
@@ -527,7 +591,7 @@ namespace JsEngine.Parsing
 				{
 					Variable v = s.FindHere(name);
 
-					if (v != null && v.IsOutside)
+					if (v != null && (v.IsOutside || v.Kind == VariableKind.FunctionName && (object)name == n_arguments || v.Kind == VariableKind.CatchParameter && id.PassesCatch))
 						v = null;
 
 					if (v != null && v.Body != null && inEval && at >= s.BodyStart)
@@ -541,11 +605,11 @@ namespace JsEngine.Parsing
 						if (outer != null && !inEval && v.Kind == VariableKind.Parameter && v.LastVar >= 0 && id.Start < s.BodyStart && v.Body == null)
 						{
 							m_HasSplit = true;
-							v.Body = s.Split(v);
+							s.Split(v);
 						}
 
 						id.Variable = v;
-						id.Dynamic = dynamic;
+						id.Dynamic = dynamic || s.DeclaresByEval && (v.Kind == VariableKind.FunctionName || v.Kind == VariableKind.Parameter && v.Body == null && s.BodyStart > 0 && at >= s.BodyStart);
 						v.Used = true;
 
 						if (outer != null)
@@ -692,6 +756,12 @@ namespace JsEngine.Parsing
 		int m_LastArrowAt = -1; // the start of the last arrow function whose => was read
 		// where `arguments` stands in a field's value or a static block, which is an error unless it is a label
 		int m_ArgumentsAt = -1;
+
+		void NoteArguments(string name, int at)
+		{
+			if ((object)name == n_arguments && (m_InClassField || m_InStaticBlock) && m_ArgumentsAt < 0)
+				m_ArgumentsAt = at;
+		}
 
 		void CheckArguments(int from)
 		{
@@ -957,6 +1027,9 @@ namespace JsEngine.Parsing
 					{
 						if (m_Strict)
 							Fail("Strict mode code may not include a with statement");
+#if JSENGINE_NO_EVAL
+						Fail(LeftOut.Why("with"));
+#endif
 
 						var n = new WithStatement();
 						L.Next();
@@ -1133,7 +1206,11 @@ namespace JsEngine.Parsing
 
 				if (Eat(T.LParen))
 				{
-					c.Param = ParseBindingTarget(L.Kind == T.Name ? VariableKind.CatchParameter : VariableKind.Let);
+					bool isName = L.Kind == T.Name;
+					c.Param = ParseBindingTarget(isName ? VariableKind.CatchParameter : VariableKind.Let);
+
+					if (!isName)
+						DeclaredUpTo(m_Scope, 0, L.Start);
 
 					if (m_TS && L.Kind == T.Colon)
 						SkipTypeAnnotation();
@@ -1308,10 +1385,14 @@ namespace JsEngine.Parsing
 			}
 			else
 			{
+				bool isLet = IsName(n_let);
 				Expression e = ParseExpressionNoIn();
 
 				if (L.Kind == T.In || IsName(n_of))
 				{
+					if (isLet && L.Kind != T.In)
+						FailAt("The left-hand side of a for-of loop may not be 'let'", initAt);
+
 					init = CallAsTarget(e) ? e : ToAssignable(e, false);
 
 					if (init.Kind == NodeKind.AssignmentPattern || e.Parenthesized && init.Kind != NodeKind.Identifier && init.Kind != NodeKind.MemberExpression)
@@ -1673,6 +1754,7 @@ namespace JsEngine.Parsing
 			m_Generator = generator;
 			m_ContainsYield = m_ContainsAwait = false;
 			m_Loops = m_Breakables = 0;
+			m_InClassField |= m_InStaticBlock; // an arrow function there has no arguments either, but `await` is a name in it
 			m_InStaticBlock = false;
 			m_InParameters = false;
 
@@ -1806,6 +1888,9 @@ namespace JsEngine.Parsing
 			string name = f.Id.Name;
 			Scope s = f.Id.Variable.Scope, function = s.Function;
 
+			if (function.IsEval && !function.Strict && m_IsTaken != null && m_IsTaken(name))
+				return;
+
 			for (s = s.Parent; s != function; s = s.Parent)
 			{
 				Variable inner = s.FindHere(name);
@@ -1835,7 +1920,7 @@ namespace JsEngine.Parsing
 			{
 				v.IsOutside = true;
 				f.Outer.Variable = null;
-				f.Outer.Written = true;
+				f.Outer.Written = f.Outer.PassesCatch = true;
 				AddRef(f.Outer);
 				m_RefScopes[m_RefCount - 1] = function;
 			}

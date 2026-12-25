@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_PROXY // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Collections.Generic;
 
@@ -97,7 +98,13 @@ namespace JsEngine
 
 			Value handler = ValueOf(p.Handler);
 
-			if (!Work(4) || !Spare(1, out own) || !Get(ref handler, NameOf(what, true), own))
+			if (!Work(4) || !Spare(1, out own))
+				return false;
+
+			// The handler can be a proxy too.
+			m_NativeDepth++;
+
+			if (!Deeper(Get(ref handler, NameOf(what, true), own)))
 				return false;
 
 			if (p.Handler == null)
@@ -154,6 +161,9 @@ namespace JsEngine
 
 				if (GetOwn(o, at, name, out d))
 					return d.Getter != null ? CallWith(d.Getter, receiver, 0, default(Value), to) : Return(to, d.Value);
+
+				if (o.Kind == ObjectKind.View && (at >= 0 || IsNumeral(name)))
+					break;
 			}
 
 			return Return(to, Value.Undefined);
@@ -363,6 +373,9 @@ namespace JsEngine
 
 			if (!IsCompatible(ref d, there, ref old, open) || (d.Flags & Flags.Configurable) == 0 && (!there || (old.Flags & Flags.Configurable) != 0 || !d.IsAccessor && (d.Flags & Flags.Writable) == 0 && (old.Flags & Flags.Writable) != 0))
 				return Wrong("getOwnPropertyDescriptor", at, name, "trap returned a descriptor that does not fit the target");
+
+			if ((d.Has & Parts.Value) == 0)
+				d.Value = Value.Undefined;
 
 			d.Has = Parts.Enumerable | Parts.Configurable | (d.IsAccessor ? Parts.Getter | Parts.Setter : Parts.Value | Parts.Writable);
 			return found = true;
@@ -782,3 +795,99 @@ namespace JsEngine
 		}
 	}
 }
+#else // left out
+namespace JsEngine
+{
+	sealed class ProxyTarget
+	{
+		public readonly JsObject Target = null, Handler = null;
+	}
+
+	// No object is a proxy: what is left is what each does with any other object.
+	sealed partial class Runtime
+	{
+		bool m_HasProxy { get { return false; } }
+		void SetupProxy() { }
+		static ProxyTarget ProxyOf(JsObject o) { return null; }
+		bool EndsAtProxy(JsObject o) { return false; }
+		bool PutThrough(JsObject start, int at, Name name, Value value, Value receiver) { throw LeftOut.Never(); }
+		bool ProxySet(ProxyTarget p, int at, Name name, Value value, Value receiver, out bool done) { throw LeftOut.Never(); }
+		bool ProxyDefine(ProxyTarget p, int at, Name name, ref Descriptor d, bool mustDo, out bool done) { throw LeftOut.Never(); }
+		bool ProxyKeys(ProxyTarget p, Rows<Value> keys) { throw LeftOut.Never(); }
+		bool RestrictProxy(JsObject o, bool frozen) { throw LeftOut.Never(); }
+		bool IsProxyRestricted(JsObject o, bool frozen, out bool yes) { throw LeftOut.Never(); }
+
+		bool GetKey(JsObject start, int at, Name name, Value receiver, int to)
+		{
+			Descriptor d;
+
+			for (JsObject o = start; o != null; o = Above(o))
+				if (GetOwn(o, at, name, out d))
+					return d.Getter != null ? CallWith(d.Getter, receiver, 0, default(Value), to) : Return(to, d.Value);
+
+			return Return(to, Value.Undefined);
+		}
+
+		bool HasKey(JsObject start, int at, Name name, out bool found)
+		{
+			Descriptor d;
+			found = false;
+
+			for (JsObject o = start; o != null && !found; o = Above(o))
+				found = GetOwn(o, at, name, out d);
+
+			return true;
+		}
+
+		bool DeleteKey(JsObject o, int at, Name name, out bool done)
+		{
+			Descriptor d;
+			int own;
+			done = false;
+
+			if (GetOwn(o, at, name, out d) && (d.Flags & Flags.Configurable) == 0)
+				return true;
+
+			done = true;
+			Value self = ValueOf(o), key = at >= 0 ? Value.Of(NumberText(at)) : KeyValue(name);
+			return Spare(1, out own) && DeleteElement(ref self, ref key, own);
+		}
+
+		bool FindOwn(JsObject o, int at, Name name, out Descriptor d, out bool found)
+		{
+			found = GetOwn(o, at, name, out d);
+			return true;
+		}
+
+		bool PrototypeOf(JsObject o, out JsObject proto)
+		{
+			proto = o.Shape.Proto;
+			return true;
+		}
+
+		bool ChangePrototype(JsObject o, JsObject proto, out bool done)
+		{
+			done = CanHavePrototype(o, proto);
+			return !done || SetPrototype(o, proto);
+		}
+
+		bool IsExtensible(JsObject o, out bool open)
+		{
+			open = !o.IsClosed;
+			return true;
+		}
+
+		bool PreventExtensions(JsObject o, out bool done)
+		{
+			Close(o);
+			return done = true;
+		}
+
+		bool IsList(Value v, out bool yes)
+		{
+			yes = v.IsArray;
+			return true;
+		}
+	}
+}
+#endif

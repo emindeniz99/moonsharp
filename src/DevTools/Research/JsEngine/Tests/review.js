@@ -78,5 +78,12 @@
 		return [n, seen.join(), Object.keys(o).length, o.fixed, (() => { "use strict"; try { delete o.fixed; } catch (e) { return e.name; } })(), cached, JSON.stringify({ ...o }).length];
 	});
 	t("delete the names of a class or a function", () => { function f() { } class A { } const r = []; for (const o of [f, A, [], Object.create({ inherited: 1 })]) { for (let k = 0; k < 200; k++) o["n" + k] = k; for (let k = 0; k < 200; k += 3) delete o["n" + k]; r.push(o.n1, o.n3, o.n199, Object.keys(o).length); } return r; });
+
+	// Math.floor(x) is one instruction. What the argument does to Math comes too late for this call and counts for the next one.
+	t("Math changed in its own argument", () => { const o = Math.floor, r = []; for (let k = 0; k < 3; k++) { r.push(Math.floor((Math.floor = () => 7, 1.5)), Math.floor(1.5)); Math.floor = o; r.push(Math.floor(2.5)); } return r; });
+	t("Math put back in its own argument", () => { const o = Math.max, r = []; Math.max = () => "mine"; r.push(Math.max((Math.max = o, 1), 2), Math.max(1, 2)); return r; });
+	t("Math as a whole changed in an argument", () => { const M = Math, back = () => { globalThis.Math = M; return 2.5; }; globalThis.Math = { floor: () => "mine" }; return [Math.floor(back()), Math.floor(2.5)]; });
+	t("a pattern reads and writes in turns", () => { const a = [1, 2]; [a[1], a[0]] = a; const b = [1]; const [p, q = b.push(9), r] = b; return [a, p, q, r]; });
+	t("push meets a setter", () => { const r = []; Object.defineProperty(Array.prototype, "1", { set(v) { r.push("set " + v); }, configurable: true }); const a = [0]; a.push("x"); delete Array.prototype[1]; return [r, a.length, a.hasOwnProperty(1)]; });
 	return out.join("\n");
 })()

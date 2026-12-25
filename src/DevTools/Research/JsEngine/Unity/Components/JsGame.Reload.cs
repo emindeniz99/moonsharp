@@ -25,7 +25,7 @@ namespace JsEngine
 		}
 
 		static readonly Dictionary<string, DateTime> s_Files = new Dictionary<string, DateTime>(); // also those that are not there yet
-		static readonly HashSet<string> s_Failed = new HashSet<string>(); // whose new text has a mistake
+		static readonly HashSet<string> s_Wrong = new HashSet<string>(); // whose new text has a mistake
 		static string s_Why; // the scripts have to start again, and could not because of a mistake
 
 		static bool ReadFile(string path, out string code)
@@ -67,7 +67,7 @@ namespace JsEngine
 				return;
 
 			s_Errors.Clear();
-			bool isIncomplete = s_Failed.Count > 0 || Behaviours.Exists(b => b.IsIdle);
+			bool isIncomplete = s_Wrong.Count > 0 || Behaviours.Exists(b => b.HasFailedToBegin);
 
 			foreach (string path in changed)
 			{
@@ -83,7 +83,7 @@ namespace JsEngine
 			{
 				var before = new Dictionary<string, DateTime>(s_Files);
 				s_Files.Clear();
-				s_Failed.Clear();
+				s_Wrong.Clear();
 				s_Why = why;
 
 				if (Restart(null) == null)
@@ -108,7 +108,7 @@ namespace JsEngine
 			var errors = new List<JsException>();
 			var taken = new List<string>();
 			var left = new HashSet<string>(changed);
-			left.UnionWith(s_Failed);
+			left.UnionWith(s_Wrong);
 			why = null;
 
 			// A file can need what is new in another one, so what failed has another try after one that went well.
@@ -142,8 +142,8 @@ namespace JsEngine
 				again &= errors.Count > 0;
 			}
 
-			s_Failed.Clear();
-			s_Failed.UnionWith(left);
+			s_Wrong.Clear();
+			s_Wrong.UnionWith(left);
 
 			foreach (JsException e in errors)
 				Report(e, null);
@@ -154,6 +154,9 @@ namespace JsEngine
 					why = b.Script.Path + " exports another class";
 					return false;
 				}
+
+			if (taken.Count > 0 && left.Count == 0 && (why = s_Engine.Used.WhyOld()) != null)
+				return false;
 
 			if (taken.Count > 0)
 				Debug.Log("JavaScript: took the new code of " + string.Join(", ", taken) + ". Variables stay, and start() does not run again");

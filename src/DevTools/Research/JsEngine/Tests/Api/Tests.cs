@@ -186,6 +186,53 @@ static partial class Tests
 		Check.Same("later", late);
 	}
 
+	// What a host does at the wrong time ends in an exception with words, and the engine goes on. ../Robust does much more of it at random.
+	static void WrongTime()
+	{
+		// UnhandledError disposes of the engine, and another error waits behind the first.
+		Engine gone = null;
+		int errors = 0;
+		gone = new Engine(new EngineOptions { UnhandledError = e => { errors++; gone.Dispose(); } });
+		gone.Run("Promise.reject(1); Promise.reject(2); setTimeout(() => { throw 3; }, 0);");
+		gone.Tick(1);
+		Check.Same(1, errors);
+		Check.That(Check.Throws<ObjectDisposedException>(() => gone.Tick()).Message.Contains("Engine"), "after Dispose");
+
+		using var engine = new Engine();
+		using var ids = new Engine(new EngineOptions { Libraries = { JsLibrary.BigIntegers } });
+		Check.Same("", string.Join(",", ids.Run("5n").Keys()));
+		Check.That(Check.Throws<InvalidOperationException>(() => engine.Run("'ab'").Keys()).Message.Contains("ab and no object"), "the keys of a text");
+
+		// The loader gives texts; it cannot import, not even what is being loaded just now.
+		Engine loads = null;
+		string words = "";
+		loads = new Engine(new EngineOptions { ModuleLoader = (name, from) =>
+		{
+			if (name == "b")
+			{
+				words = Check.Throws<JsException>(() => loads.Import("a")).Message;
+				Check.Same(3.0, loads.Run("1 + 2").AsNumber());
+			}
+
+			return new JsSource(name, name == "a" ? "import { b } from 'b'; export const a = b + 1;" : "export const b = 1;");
+		} });
+		Check.Same(2.0, loads.Import("a").Get("a").AsNumber());
+		Check.That(words.StartsWith("Error: Cannot import 'a' while the module loader runs"), words);
+
+		// A second thread while the first one reads a long script
+		string big = string.Concat(Enumerable.Repeat("f(function (a) { return [a, a + 1, { b: a }].map(x => x + a).filter(y => y !== a); });\n", 20000));
+		var reads = new System.Threading.Thread(() => engine.Compile(big));
+		reads.Start();
+		string refused = null;
+
+		while (refused == null && reads.IsAlive)
+			try { engine.Global.ToString(); engine.NewObject(); }
+			catch (InvalidOperationException e) { refused = e.Message; }
+
+		reads.Join();
+		Check.Same("another thread is using this engine", refused);
+	}
+
 	// Math.floor is an instruction: not when another script has a Math of its own.
 	static void AnotherMath()
 	{
@@ -198,6 +245,14 @@ static partial class Tests
 		host.Run("var f = x => Math.floor(x); f(1.5)");
 		host.Global.Get("Math").Set("floor", host.NewFunction("floor", a => "of C#"));
 		Check.Same("of C#", host.Run("f(1.5)").ToString());
+	}
+
+	// The jump back that meets the limit is the place.
+	static void PlaceOfALimit()
+	{
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 30 });
+		JsException e = Check.Throws<JsException>(() => engine.Run("let a = 1;\n\nwhile (true)\n  a = a + 1;", "loop.js"));
+		Check.That(e.Message.Contains("loop.js:3") || e.Message.Contains("loop.js:4"), e.Message);
 	}
 
 	static void ElementsOf64Bits()
@@ -306,6 +361,35 @@ static partial class Tests
 
 				Check.Same("3", engine.Run("1 + 2") + "");
 			}
+	}
+
+	// The profiler has a thread, which is not what holds the engine.
+	static void ForgottenProfiles()
+	{
+		WeakReference[] Forget()
+		{
+			return Enumerable.Range(0, 3).Select(k =>
+			{
+				var engine = new Engine();
+				var held = new object[1];
+				engine.Global.Set("f", engine.NewFunction("f", c => { held[0] = held; return default; }));
+				engine.StartProfiling();
+				engine.Run("let s = 0; for (let k = 0; k < 100000; k++) s += k;");
+				return new WeakReference(held);
+			}).ToArray();
+		}
+
+		WeakReference[] all = Forget();
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+
+		while (all.Any(w => w.IsAlive) && watch.ElapsedMilliseconds < 5000)
+		{
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			System.Threading.Thread.Sleep(2);
+		}
+
+		Check.Same(0, all.Count(w => w.IsAlive));
 	}
 
 	static void TimersInTime()
@@ -430,6 +514,7 @@ static partial class Tests
 		Check.Throws<JsException>(() => new Engine().Run("1n"));
 	}
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
 	static void Debugger()
 	{
 		var engine = new Engine();
@@ -442,6 +527,15 @@ static partial class Tests
 		engine.Dispose();
 		Check.Throws<System.Net.Sockets.SocketException>(() => new System.Net.Sockets.TcpClient("127.0.0.1", port));
 	}
+#else
+	static void Debugger()
+	{
+		using var engine = new Engine();
+		Check.That(Check.Throws<NotSupportedException>(() => engine.StartDebugger()).Message.Contains("Project Settings > JavaScript Engine"), "where the tick is");
+		Check.Throws<NotSupportedException>(() => engine.StartProfiling());
+		Check.Throws<NotSupportedException>(() => new Engine(new EngineOptions { HotReload = true }).Reload("m"));
+	}
+#endif
 
 	static void Finalizers()
 	{

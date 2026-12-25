@@ -30,9 +30,11 @@ namespace JsEngine
 		int m_Used; // how far registers were used, to let go of objects
 		internal int m_NativeTop; // while a library function runs: the end of its arguments
 		int m_NativeDepth;
+#pragma warning disable 0169, 0649 // a finished game has no debugger and no profiler
 		DebugHook m_Debugger;
 		Watcher m_Watcher; // the debugger, the profiler, or null
 		long m_StoppedTime; // in the debugger: no time of a script
+#pragma warning restore 0169, 0649
 		Check m_Check;
 
 		// Who looks after the limits: the loop at a jump back or before it calls a function of a script; the loop after a function of C#; or something else, and then m_Pc can be an old one.
@@ -152,6 +154,13 @@ namespace JsEngine
 			return ok;
 		}
 
+		// Without arguments, for Run, which has noted the place in m_Pc: one more there takes a register from the whole loop, 5% of the time of the smallest ones as IL2CPP code.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool InterruptInLoop() { return Interrupt(m_Pc); }
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool InterruptAfterCSharp() { return Interrupt(m_Pc, Check.AfterCSharp); }
+
 		// True: go on.
 		bool Interrupt()
 		{
@@ -167,6 +176,7 @@ namespace JsEngine
 			if (m_MemoryLeft < 0)
 			{
 				long held;
+				ForgetFrames();
 
 				if (!new MemoryMeter().Measure(this, m_Deadline, out held))
 					return Stop("Error", "the time limit is over");
@@ -195,6 +205,9 @@ namespace JsEngine
 			return true;
 		}
 
+		// The places above the last frame still have the functions that ran there. The memory limit does not count them, and the collector cannot take them.
+		void ForgetFrames() { Array.Clear(m_Frames, m_FrameCount, m_Frames.Length - m_FrameCount); }
+
 		bool Stop(string kind, string message)
 		{
 			Fail(kind, message);
@@ -221,7 +234,7 @@ namespace JsEngine
 		// What code that is not strict passes over in silence.
 		bool Refuse(string message)
 		{
-			return m_NativeTop == 0 && m_FrameCount > 0 && !m_Frames[m_FrameCount - 1].Function.Code.Strict || FailType(message);
+			return m_NativeTop == 0 && m_FrameCount > 0 && !m_Frames[m_FrameCount - 1].Function.Code.IsStrictAt(m_Pc) || FailType(message);
 		}
 
 		public bool FailType(string message) { return Fail("TypeError", message); }
@@ -587,6 +600,41 @@ namespace JsEngine
 			return m_Countdown <= 0 && !Interrupt(pc) || target != (short)target && target < pc && --m_Countdown <= 0 && !Interrupt(pc) ? -1 : target;
 		}
 
+		int FailedAt(int pc)
+		{
+			m_Pc = pc; // what was called has had its own
+			return -1;
+		}
+
+		// Op.ForOf, for all but an array's item that is there. Where it goes on, or -1.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int NextOf(ref Instr i, int bp, int pc)
+		{
+			FunctionCode function = m_Frames[m_FrameCount - 1].Function.Code;
+			ref Instr next = ref function.Code[pc];
+			m_Pc = pc;
+
+			if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
+			{
+				int pair = StepPair(ref i, function.Patterns[next.B], bp);
+
+				if (pair != NoPair)
+					return pair < 0 || --m_Countdown <= 0 && !Interrupt(pc) ? FailedAt(pc) : pair == 0 ? i.Target : function.Patterns[next.B].After;
+			}
+
+			Value last = Stack[bp + i.B];
+			int step = StepIterator(bp + i.A, bp + i.B);
+
+			if (step < 0 || --m_Countdown <= 0 && !Interrupt(pc))
+				return FailedAt(pc);
+
+			if (step > 0)
+				return pc;
+
+			Stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
+			return i.Target;
+		}
+
 		JsFunction m_Push, m_CharCodeAt; // for Op.KnownCall
 
 		// Out of the loop, as everything that not every script does all the time.
@@ -623,13 +671,61 @@ namespace JsEngine
 			return 1;
 		}
 
+		// Op.Through: how many of the reads from pc on are done with, all or none. They look at the usual cases only.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int Through(Instr[] code, FunctionCode function, int bp, int pc, int count)
+		{
+			ref Value v = ref Stack[bp + code[pc].B];
+
+			for (int k = 1; ; k++, pc++)
+			{
+				ref Instr get = ref code[pc];
+
+				if (v.IsObject && get.Op != Op.GetElem)
+				{
+					ref PropertyCache c = ref function.Caches[get.C];
+					PlainObject o = (PlainObject)v.Object;
+
+					if (!ReferenceEquals(o.Shape, c.Shape) || c.Holder != null || c.Slot < 0)
+						return 0;
+
+					v = ref o.At(c.Slot);
+				}
+				else if (v.IsArray && get.Op == Op.GetElem)
+				{
+					ref Value key = ref (get.C >= 0 ? ref Stack[bp + get.C] : ref function.K[~get.C]);
+					var o = (JsArray)v.Object;
+					Value[] items = o.Items;
+					int at = (int)key.Number;
+
+					if (!key.IsNumber || at != key.Number || (uint)at >= (uint)o.Length || (uint)at >= (uint)items.Length || items[at].IsHole)
+						return 0;
+
+					v = ref items[at];
+				}
+				else if (v.IsArray && get.Op == Op.GetLength && k == count)
+				{
+					Stack[bp + get.A].SetNumber(((JsArray)v.Object).Length);
+					return count;
+				}
+				else
+					return 0;
+
+				if (k == count)
+				{
+					Stack[bp + get.A].Set(ref v);
+					return count;
+				}
+			}
+		}
+
 		// const [a, b] = an array that is iterated as arrays are. False: its iterator has to say what it has.
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		bool TakeItems(PatternCode pattern, JsArray o, int bp)
 		{
 			int[] registers = pattern.Registers;
 
-			if (pattern.Keys != null || !IteratesPlainly(o))
+			if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
 				return false;
 
 			Value[] items = o.Items;
@@ -659,7 +755,7 @@ namespace JsEngine
 		{
 			PatternCode pattern = Wanted();
 
-			if (pattern == null || pattern.Keys != null || !ArraysIteratePlainly())
+			if (pattern == null || pattern.Keys != null || !ArraysIteratePlainly() || HasReturn())
 				return false;
 
 			int to = m_Frames[m_FrameCount - 2].Base;
@@ -742,6 +838,16 @@ namespace JsEngine
 			ref Frame frame = ref m_Frames[m_FrameCount - 1];
 			int count = frame.Extra, from = frame.Base - count, end = a + count;
 
+			// The constructor that a class has without one passes on what it got, whatever became of the iterators of arrays.
+			if (!ArraysIteratePlainly() && frame.Function.Code.Code[m_Pc - 1].C == 0)
+			{
+				var items = new Value[count];
+				Charge(JsArray.Bytes + 16 * count);
+				Array.Copy(Stack, from, items, 0, count);
+				Stack[a].SetObject(Tag.Array, MakeArray(items, count));
+				return SpreadItems(a);
+			}
+
 			if (count > 256 && !Work(count >> 2))
 				return -1;
 
@@ -783,7 +889,7 @@ namespace JsEngine
 			{
 				ref Frame frame = ref m_Frames[m_FrameCount - 1];
 
-				if (!m_Stopped)
+				if (!m_Stopped && !m_Leaves)
 				{
 					foreach (Handler h in frame.Function.Code.Handlers)
 					{
@@ -796,12 +902,15 @@ namespace JsEngine
 					}
 				}
 
+				m_Leaves = false;
 				m_FrameCount--;
 
 				if (frame.FromHost)
 					return false;
 			}
 		}
+
+		bool m_Leaves; // the error is one of what a constructor gave back: no try in it catches that
 
 		// Run for a call that came from C#: the frame under it goes on afterwards.
 		bool RunInside()
@@ -976,13 +1085,16 @@ namespace JsEngine
 						}
 						continue;
 
+					case Op.Through:
+						pc += Through(code, function, bp, pc, i.N);
+						continue;
 					case Op.GetLength:
 						{
 							ref Value v = ref stack[bp + i.B];
 
 							if (v.IsArray)
 							{
-								stack[bp + i.A].SetNumber(((JsArray)v.Object).Length);
+								stack[bp + i.A].SetNumber((uint)((JsArray)v.Object).Length);
 								continue;
 							}
 
@@ -1777,7 +1889,9 @@ namespace JsEngine
 									goto raise;
 								}
 
-								if (--m_Countdown <= 0 && !Interrupt(pc))
+								m_Pc = pc;
+
+								if (--m_Countdown <= 0 && !InterruptInLoop())
 									goto raise;
 
 								m_Frames[m_FrameCount - 1].Pc = pc;
@@ -1790,7 +1904,7 @@ namespace JsEngine
 
 							m_Pc = pc;
 
-							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !Interrupt(pc, Check.AfterCSharp))
+							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !InterruptAfterCSharp())
 								goto raise;
 
 							stack = Stack;
@@ -1828,7 +1942,7 @@ namespace JsEngine
 								continue;
 							}
 
-							if (--m_Countdown <= 0 && !Interrupt(pc))
+							if (--m_Countdown <= 0 && !InterruptInLoop())
 								goto raise;
 
 							if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
@@ -1864,6 +1978,7 @@ namespace JsEngine
 					case Op.Spread:
 						{
 							int end;
+							m_Pc = pc;
 
 							if (i.N != 0 && function.RestOnStack)
 								end = SpreadRest(bp + i.A);
@@ -1872,7 +1987,6 @@ namespace JsEngine
 								if (i.N != 0)
 									stack[bp + i.A].Set(ref stack[bp + i.B]);
 
-								m_Pc = pc;
 								end = SpreadItems(bp + i.A);
 							}
 
@@ -1900,6 +2014,7 @@ namespace JsEngine
 								{
 									if (self.IsHole)
 									{
+										m_Leaves = true;
 										Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
 										goto raise;
 									}
@@ -2012,68 +2127,45 @@ namespace JsEngine
 						{
 							ref Value at = ref stack[bp + i.A + 1];
 
+							// (Written so, with two calls of NextOf, the loop reads arrays 6% faster as IL2CPP code than with one.)
 							if (!at.IsNumber)
 							{
-								m_Pc = pc;
-								ref Instr next = ref code[pc];
+								int to = NextOf(ref i, bp, pc);
 
-								if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
-								{
-									int pair = StepPair(ref i, function.Patterns[next.B], bp);
-
-									if (pair != NoPair)
-									{
-										if (pair < 0 || --m_Countdown <= 0 && !Interrupt(pc))
-											goto raise;
-
-										stack = Stack;
-										pc = pair == 0 ? i.Target : function.Patterns[next.B].After;
-										continue;
-									}
-								}
-
-								Value last = stack[bp + i.B];
-								int step = StepIterator(bp + i.A, bp + i.B);
-
-								if (step < 0 || --m_Countdown <= 0 && !Interrupt(pc))
+								if (to < 0)
 									goto raise;
 
+								pc = to;
 								stack = Stack;
-
-								if (step == 0)
-								{
-									stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
-									goto jump;
-								}
-
 								continue;
 							}
 
 							JsArray o = (JsArray)stack[bp + i.A].Object;
 							int k = (int)at.Number;
 
-							if (k < o.Length)
-							{
-								at.Number = k + 1;
-								ref Value item = ref o.Items[k];
-
-								if (!item.IsHole)
-									stack[bp + i.B].Set(ref item);
-								else
-								{
-									if (!ReadHole(bp + i.A, k, bp + i.B))
-										goto raise;
-
-									stack = Stack;
-								}
-
-								if (--m_Countdown <= 0 && !Interrupt(pc))
-									goto raise;
-							}
-							else
-							{
+							if ((uint)k >= (uint)o.Length)
 								goto jump;
+
+							Value[] items = o.Items;
+
+							if ((uint)k >= (uint)items.Length || items[k].IsHole)
+							{
+								int to = NextOf(ref i, bp, pc);
+
+								if (to < 0)
+									goto raise;
+
+								pc = to;
+								stack = Stack;
+								continue;
 							}
+
+							at.Number = k + 1;
+							stack[bp + i.B].Set(ref items[k]);
+							m_Pc = pc;
+
+							if (--m_Countdown <= 0 && !InterruptInLoop())
+								goto raise;
 						}
 						continue;
 
@@ -2116,7 +2208,7 @@ namespace JsEngine
 				continue;
 
 				raise:
-				m_Frames[m_FrameCount - 1].Pc = pc;
+				m_Frames[m_FrameCount - 1].Pc = pc < 0 ? m_Pc : pc; // JumpBack and NextOf say -1
 
 				if (!Unwind())
 					return false;

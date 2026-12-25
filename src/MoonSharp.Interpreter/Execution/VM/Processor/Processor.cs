@@ -259,6 +259,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 					ShrinkStacks();
 			}
 
+			// The stop was for this call.
+			if (m_Debug.EntryDepth == 0 && m_Debug.StoppedAt >= 0)
+			{
+				m_Debug.StoppedAt = -1;
+				m_Debug.LibraryWork = 0;
+			}
+
 			if (m_Debug.EntryDepth == 0 && m_Script.HasWeakTables)
 			{
 				// Not after each short call: a script that has one weak table would pay for it in every Update.
@@ -291,6 +298,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (m_CallArguments != null && m_CallArguments.Length > INITIAL_VALUE_STACK_SIZE)
 				m_CallArguments = null;
+		}
+
+		/// <summary>
+		/// The same when a script catches an error, as Lua does: with the empty stacks of a recursion that ran out of memory
+		/// still counted, nothing after the pcall could allocate.
+		/// </summary>
+		private void ShrinkStacksAfterError()
+		{
+			m_ExecutionStack.ShrinkToUsed(INITIAL_EXECUTION_STACK_SIZE);
+			int length = m_ValueStack.Items.Length;
+
+			if (length <= 16 * INITIAL_VALUE_STACK_SIZE || m_ValueStack.Count >= length / 4)
+				return;
+
+			int used = m_ValueStack.Count;
+
+			// Register code goes on to the end of its frame without a check.
+			for (int i = 0; i < m_ExecutionStack.Count; i++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(i);
+
+				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+					used = Math.Max(used, frame.BasePointer + frame.Function.Register.FrameSize);
+			}
+
+			if (used >= length / 4)
+				return;
+
+			m_ValueStack.ShrinkTo(Math.Max(INITIAL_VALUE_STACK_SIZE, 2 * used));
+			m_RegisterTop = Math.Min(m_RegisterTop, m_ValueStack.Items.Length);
 		}
 
 		static InvalidOperationException TwoThreads(int owner, int threadID)
@@ -369,17 +406,38 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
+			// The host has stopped this call, and a C# function that caught the exception calls the script again.
+			if (m_Debug.StoppedAt >= 0 && m_Debug.EntryDepth > 0)
+			{
+				thread.Nesting--;
+				throw Stop(m_Debug.StoppedAt);
+			}
+
 			// The host's outermost call into this Script starts a new instruction count. The countdown ends when the
 			// interrupt handler is due. A debugger sees the first instruction too; it is asked for last, because one that
 			// is attached from now on sets the countdown itself.
 			if (m_Debug.EntryDepth++ == 0)
 			{
 				m_Debug.Executed = 0;
+				m_Debug.Deadline = DeadlineFromNow();
 				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
 				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
+				m_Debug.AskSoon = false;
+				m_Debug.CallsUntilClock = 1;
 
-				if (m_Debug.ActiveDebugger != null)
-					m_Debug.Armed = m_Debug.Countdown = 0;
+				// The time between two calls of the host is not the script's.
+				if (m_Debug.Deadline != 0 || m_Script.Options.InterruptHandler != null)
+					m_Debug.Clock = Environment.TickCount;
+
+				AttachedDebugger attached = m_Debug.ActiveDebugger;
+
+				if (attached != null)
+				{
+					LookOrRest(attached);
+
+					if (attached.Watching)
+						m_Debug.Armed = m_Debug.Countdown = 0;
+				}
 
 				m_Debug.ArmProfiler();
 			}
@@ -413,6 +471,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The level that had no stack left, since the thread last came through level 8; 0 when none had. To
 			// find it out takes Mono 25 to 100 ms, so a recursion that goes on after the error asks only once.
 			public int End;
+
+			// On Mono for ARM64 the size of the stack and the levels that fit in it (MonoArm64Stack); elsewhere 0 and all.
+			public readonly int StackKilobytes = MonoArm64Stack.Kilobytes();
+			public readonly int Levels;
+
+			public NativeThread()
+			{
+				Levels = StackKilobytes == 0 ? MAX_NATIVE_NESTING : Math.Min(MAX_NATIVE_NESTING, MonoArm64Stack.Levels(StackKilobytes));
+			}
 		}
 
 		[ThreadStatic]
@@ -439,7 +506,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			int nesting = thread.Nesting;
 
-			if (nesting >= MAX_NATIVE_NESTING || !(nesting < 8 ? HasStackLeft(nesting) : DeepLevelHasStackLeft(thread)))
+			if (nesting >= thread.Levels || !(nesting < 8 ? HasStackLeft(nesting) : DeepLevelHasStackLeft(thread)))
 				throw new ScriptRuntimeException("C stack overflow").WithoutLuaPosition();
 
 			thread.Nesting = nesting + 1;
@@ -454,7 +521,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (thread.End != 0 && nesting >= thread.End)
 				return false;
 
-			if (HasStackLeft(nesting))
+			if (thread.StackKilobytes != 0 || HasStackLeft(nesting))
 				return true;
 
 			thread.End = nesting;
@@ -465,18 +532,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Whether the thread has the stack for more recursion, in code that is <paramref name="depth"/> levels
 		/// deep: 128 KB on 64-bit .NET. Mono's EnsureSufficientExecutionStack checks nothing, but Mono raises an
 		/// exception when managed code runs out of stack (native code that does ends the process), and lets a
-		/// frame at least 64 KB above catch it. So there a method uses 96 KB, less than 0.1 ms, at every
+		/// frame at least 64 KB above catch it, except on ARM64 (<see cref="MonoArm64Stack"/>). So there a method uses 96 KB, less than 0.1 ms, at every
 		/// fourth level from the eighth on: four levels take less than the 32 KB between. IL2CPP has neither.
 		/// </summary>
 		internal static bool HasStackLeft(int depth)
 		{
-			return HasStackLeft(depth >= 8 && (depth & 3) == 0);
+			return HasStackLeft(depth >= 8 && (depth & 3) == 0, depth);
 		}
 
 		/// <summary>
 		/// <see cref="HasStackLeft(int)"/> for a recursion that knows itself at which levels Mono needs the probe.
 		/// </summary>
-		internal static bool HasStackLeft(bool probe)
+		internal static bool HasStackLeft(bool probe, int depth)
 		{
 			try
 			{
@@ -489,6 +556,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (!probe || !PlatformAutoDetector.IsRunningOnMono || PlatformAutoDetector.IsRunningOnAOT)
 				return true;
+
+			NativeThread thread = CurrentThread();
+
+			if (thread.StackKilobytes != 0)
+				return MonoArm64Stack.Fits(thread.StackKilobytes, thread.Nesting, depth);
 
 			try
 			{

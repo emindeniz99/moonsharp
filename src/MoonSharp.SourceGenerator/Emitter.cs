@@ -662,7 +662,7 @@ namespace MoonSharp.SourceGenerator
 			return w.ToString();
 		}
 
-		public static string EmitRegistry(List<TypePlan> plans, List<Target> reflection, List<INamedTypeSymbol> delegates, Helpers helpers)
+		public static string EmitRegistry(List<TypePlan> plans, List<Target> reflection, List<INamedTypeSymbol> delegates, IEnumerable<string> collections, Helpers helpers)
 		{
 			var w = new StringBuilder();
 			w.Append(Header);
@@ -700,12 +700,16 @@ namespace MoonSharp.SourceGenerator
 		/// Registers how Lua functions become delegates of the types this assembly's generated members take
 		/// and of the delegate types listed with MoonSharpUserDataTypes, without reflection (RegisterAll
 		/// calls it; call it once when you register with CreateDescriptor). Empty when there are none.
+		/// A list or dictionary that is made here has native code on AOT platforms, for a table that becomes one.
 		/// </summary>
 		public static void RegisterDelegateTypes()
 		{
 ");
 			foreach (INamedTypeSymbol d in delegates)
 				w.Append("\t\t\t").Append(Delegates.EmitRegistration(d)).Append("\n");
+
+			foreach (string c in collections)
+				w.Append("\t\t\tnew ").Append(c).Append("();\n");
 
 			w.Append("\t\t}\n");
 

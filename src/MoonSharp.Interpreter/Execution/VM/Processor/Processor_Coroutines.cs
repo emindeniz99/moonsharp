@@ -136,6 +136,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>Whether a wait for C# work can leave the code that runs here.</summary>
 		internal bool CanWait { get { return m_CanYield && !ResumerCannotWait; } }
+
+		// False while a C# function that cannot be resumed (string.gsub, table.sort, a host's call) runs a script function.
+		internal bool CanYield { get { return m_CanYield; } }
 		// What the interrupt handler's count was when the host's outermost resume ended in a wait, and how many
 		// instructions were left until the handler's next call: none, or less, when steps of the compiler or of a memory
 		// measurement went over it, which count between two instructions. 0 executed for a wait inside coroutine.resume.
@@ -171,7 +174,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_Debug.Executed = m_WaitExecuted;
 			m_Debug.NextInterruptCheck = m_WaitExecuted + m_WaitRemaining;
 
-			if (m_Debug.ActiveDebugger == null)
+			if (m_Debug.Watcher == null)
 				m_Debug.Armed = m_Debug.Countdown = (int)Math.Max(0, m_WaitRemaining);
 
 			if (m_Debug.Profiler != null)

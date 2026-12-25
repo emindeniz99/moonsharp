@@ -138,7 +138,7 @@ namespace MoonSharp.Interpreter.Interop
 			m_Type = pi.PropertyType;
 
 			// An expression tree cannot read a property that returns a reference, a pointer or a ref struct.
-			if (Script.GlobalOptions.Platform.IsRunningOnAOT() || (accessMode != InteropAccessMode.Reflection && !MethodMemberDescriptor.CanBeObject(m_Type)))
+			if (CompiledAccess.IsOff || (accessMode != InteropAccessMode.Reflection && !MethodMemberDescriptor.CanBeObject(m_Type)))
 				accessMode = InteropAccessMode.Reflection;
 
 			this.PropertyInfo = pi;
@@ -216,6 +216,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		internal void OptimizeGetter()
 		{
+#if !ENABLE_IL2CPP // CompiledAccess.IsOff
 			using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
 			{
 				if (m_Getter != null)
@@ -244,10 +245,12 @@ namespace MoonSharp.Interpreter.Interop
 					}
 				}
 			}
+#endif
 		}
 
 		internal void OptimizeSetter()
 		{
+#if !ENABLE_IL2CPP // CompiledAccess.IsOff
 			using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
 			{
 				if (m_Setter != null && !(Framework.Do.IsValueType(PropertyInfo.DeclaringType)))
@@ -273,6 +276,7 @@ namespace MoonSharp.Interpreter.Interop
 					}
 				}
 			}
+#endif
 		}
 
 		/// <summary>
@@ -317,9 +321,11 @@ namespace MoonSharp.Interpreter.Interop
 
 		private void OptimizeUnboxedSetter()
 		{
+#if !ENABLE_IL2CPP // CompiledAccess.IsOff
 			using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
 				Interlocked.Exchange(ref m_UnboxedSetter, CompiledAccess.CompileSetter(PropertyInfo.PropertyType,
 					(obj, x) => Expression.Call(IsStatic ? null : CompiledAccess.Instance(obj, m_Setter.DeclaringType), m_Setter, x)));
+#endif
 		}
 
 		private void CheckWrite(object obj)

@@ -100,6 +100,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Dumps keep the symbols, with and without source locations.
+		// The iterator of a generic loop has no name in 5.2. Register code said "global 'print'": the value that the same
+		// register had held before. Lua 5.2.4 names nothing either.
+		[Lua52]
+		[Test]
+		public void VariableNames_AnIteratorHasNone()
+		{
+			foreach (string code in new[] { "for k in nil do end", "G = {a = nil, b = {c = print}} for k in nil do end", "local t = {f = {}} for k in t.f.x do end" })
+			{
+				Script script = new Script();
+				Assert.AreEqual("attempt to call a nil value near 'for..in'", MessageOf(script, script.LoadString(code)), code);
+			}
+		}
+
 		// Register code names an operand by its register, as Lua does, so the code of the other operand does not
 		// matter. Stack code walks back over the instructions and gives up at a comparison or a jump: it has no name
 		// here. The messages are the output of lua 5.2.4.
@@ -115,6 +128,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				{ "local a, b = {}; a.x.y = (b ~= 1)", "attempt to index field 'x' (a nil value)" },
 				{ "g1 = nil; return g1 .. ((g1 == nil) and 'a' or 'b')", "attempt to concatenate global 'g1' (a nil value)" },
 				{ "local s = {}; return #s.n + ((s == nil) and 1 or 2)", "attempt to get length of field 'n' (a nil value)" },
+				{ "local n, a, b; n[1], a, b = 1, 2, 3, tostring(1)", "attempt to index local 'n' (a nil value)" }, // a call without a result
+				{ "local a, n; n[1], a = 1, tostring(1)", "attempt to index local 'n' (a nil value)" }, // one with its result below
 			};
 
 			if (!Script.DefaultOptions.RegisterVm)

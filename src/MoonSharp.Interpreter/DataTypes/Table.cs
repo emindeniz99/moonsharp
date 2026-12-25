@@ -1083,7 +1083,7 @@ namespace MoonSharp.Interpreter
 
 		void DropOwnIntegers(HashSet<Table> seen, Stack<Table> open)
 		{
-			List<KeyValuePair<LuaValue, LuaValue>> integerKeys = null;
+			DataStructs.GrowingArray<LuaValue> integerKeys = null; // and their values
 			AddSharedTable(m_MetaTable, seen, open);
 
 			if ((m_Flags & IntegerListFlag) != 0 && m_List != null)
@@ -1110,10 +1110,11 @@ namespace MoonSharp.Interpreter
 
 				if (e.Key.Type == LuaValue.IntegerType && e.Value.Type != DataType.Nil)
 				{
-					integerKeys = integerKeys ?? new List<KeyValuePair<LuaValue, LuaValue>>();
+					integerKeys = integerKeys ?? new DataStructs.GrowingArray<LuaValue>();
 					LuaValue key = default(LuaValue);
 					e.Key.Get(ref key);
-					integerKeys.Add(new KeyValuePair<LuaValue, LuaValue>(key, e.Value));
+					integerKeys.Add(key);
+					integerKeys.Add(e.Value);
 				}
 			}
 
@@ -1124,12 +1125,12 @@ namespace MoonSharp.Interpreter
 			byte readOnly = (byte)(m_Flags & ReadOnlyFlag);
 			m_Flags &= unchecked((byte)~ReadOnlyFlag);
 
-			foreach (KeyValuePair<LuaValue, LuaValue> pair in integerKeys)
+			for (int i = 0; i < integerKeys.Count; i += 2)
 			{
-				LuaValue key = pair.Key;
+				LuaValue key = integerKeys[i];
 				RemoveEntry(FindKey(ref key), 0);
 				key.SetNumber(key.Integer);
-				SetValue(ref key, pair.Value);
+				SetValue(ref key, integerKeys[i + 1]);
 			}
 
 			m_Flags |= readOnly;
@@ -1827,6 +1828,19 @@ namespace MoonSharp.Interpreter
 			return false;
 		}
 
+		/// <summary>
+		/// For a library function that moves values of the list and stores <paramref name="last"/> after that. When that store ends
+		/// m_List, it ends here: it needs memory, and a refusal after the move would leave one value twice and another one lost.
+		/// </summary>
+		internal void LeaveListFor(ref LuaValue last)
+		{
+			if (m_List == null || last.Type == ListType)
+				return;
+
+			CheckWritable();
+			LeaveList();
+		}
+
 		void LeaveList()
 		{
 			long[] list = m_List;
@@ -2178,7 +2192,12 @@ namespace MoonSharp.Interpreter
 			}
 			else if (!value.IsNil())
 			{
-				AddEntry(key, h, ref value);
+				LuaValue kept = key;
+
+				if (key.Type == DataType.UserData)
+					kept.Object = ((UserData)key.Object).ToKey();
+
+				AddEntry(kept, h, ref value);
 				AfterInsert();
 			}
 		}
@@ -2614,6 +2633,9 @@ namespace MoonSharp.Interpreter
 
 		// Finds the first live key at a position >= pos. Positions [0, m_Prefix) are the prefix keys, the
 		// rest are entries and, from the entry of the run on, its keys.
+		// The places that Advance looks at for all pairs: also those of keys that are gone.
+		internal int Places { get { return m_Prefix + m_Count; } }
+
 		bool Advance(ref int pos, ref LuaValue key, ref LuaValue value)
 		{
 			int head = m_Prefix;
@@ -2749,6 +2771,19 @@ namespace MoonSharp.Interpreter
 			}
 
 			int i = FindKey(ref key);
+
+			// A loop can change the struct that is its key: the hash is another one, the object is the same.
+			for (int k = position - 1 - m_Prefix, left = m_Count; i < 0 && key.Type == DataType.UserData && left > 0; left--, k++)
+			{
+				if ((uint)k >= (uint)m_Count)
+					k = 0;
+
+				if (ReferenceEquals(m_Entries[k].Key.Object, key.Object))
+					i = k;
+
+				steps++;
+			}
+
 			return (i >= 0) ? m_Prefix + i : -1;
 		}
 

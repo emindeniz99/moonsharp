@@ -88,47 +88,87 @@ namespace MoonSharp.Interpreter
 
 
 
-		// Types whose Equals(object) is Object.Equals, that is reference equality.
-		private static readonly Dictionary<Type, bool> s_ReferenceEqualityTypes = new Dictionary<Type, bool>();
+		// What a hash code of an object comes from.
+		private enum HashSource
+		{
+			Descriptor,
+			Identity, // Equals(object) is Object.Equals
+			Value, // a struct or an enum
+		}
+
+		// The values are of HashSource. Not that type itself: BuildTimeScopeBlock.
+		private static readonly Dictionary<Type, int> s_HashSources = new Dictionary<Type, int>();
 
 		/// <summary>
 		/// A hash code consistent with DynValue.Equals for userdata, which requires the same descriptor
-		/// and objects that are Equals. An object compared by reference hashes by identity; any other
-		/// object hashes by its descriptor only, because its Equals may follow state that changes while
-		/// the value is a table key.
+		/// and objects that are Equals. An object compared by reference hashes by identity, a struct by its
+		/// value; any other object hashes by its descriptor only, because its Equals may follow state that
+		/// changes while the value is a table key. A table keeps a copy of a struct (<see cref="ToKey"/>).
 		/// </summary>
 		internal int GetHashCodeForEquals()
 		{
-			return RuntimeHelpers.GetHashCode(IsComparedByReference ? Object : Descriptor);
+			object o = Object;
+
+			switch (o != null ? HashSourceOf(o.GetType()) : HashSource.Descriptor)
+			{
+				case HashSource.Identity: return RuntimeHelpers.GetHashCode(o);
+				case HashSource.Value: return o.GetHashCode();
+				default: return RuntimeHelpers.GetHashCode(Descriptor);
+			}
 		}
 
 		internal bool IsComparedByReference
 		{
-			get { return Object != null && UsesReferenceEquality(Object.GetType()); }
+			get { return Object != null && HashSourceOf(Object.GetType()) == HashSource.Identity; }
 		}
 
-		private static bool UsesReferenceEquality(Type t)
+		/// <summary>
+		/// The userdata that a table keeps as a new key: for a struct a copy, because a script can change the fields of
+		/// the one it has.
+		/// </summary>
+		internal UserData ToKey()
 		{
-			lock (s_ReferenceEqualityTypes)
-			{
-				bool result;
+			object o = Object;
 
-				if (!s_ReferenceEqualityTypes.TryGetValue(t, out result))
+			if (!(o is ValueType) || o is Enum || HashSourceOf(o.GetType()) != HashSource.Value)
+				return this;
+
+			return new UserData { Object = RuntimeHelpers.GetObjectValue(o), Descriptor = Descriptor, UserValue = UserValue };
+		}
+
+		private static HashSource HashSourceOf(Type t)
+		{
+			lock (s_HashSources)
+			{
+				int result;
+
+				if (!s_HashSources.TryGetValue(t, out result))
 				{
 					MethodInfo equals = Framework.Do.GetMethod(t, "Equals", new Type[] { typeof(object) });
-					result = equals != null && equals.DeclaringType == typeof(object);
+
+					if (equals != null && equals.DeclaringType == typeof(object))
+						result = (int)HashSource.Identity;
+					else if (equals != null && Framework.Do.IsValueType(t))
+					{
+						// A struct that has an Equals of its own and no GetHashCode breaks the rule that equal values have equal hashes.
+						MethodInfo hash = Framework.Do.GetMethod(t, "GetHashCode", new Type[0]);
+
+						if (hash != null && hash.DeclaringType == equals.DeclaringType)
+							result = (int)HashSource.Value;
+					}
+
 					UnloadableTypes.Watch(t);
-					s_ReferenceEqualityTypes[t] = result;
+					s_HashSources[t] = result;
 				}
 
-				return result;
+				return (HashSource)result;
 			}
 		}
 
 		internal static void ForgetReferenceEquality(Func<Type, bool> unloading)
 		{
-			lock (s_ReferenceEqualityTypes)
-				UnloadableTypes.Forget(s_ReferenceEqualityTypes, unloading);
+			lock (s_HashSources)
+				UnloadableTypes.Forget(s_HashSources, unloading);
 		}
 
 		/// <summary>

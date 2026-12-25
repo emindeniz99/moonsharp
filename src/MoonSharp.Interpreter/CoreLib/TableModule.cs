@@ -41,7 +41,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (executionContext != null)
 				executionContext.LibraryWork((count & (Piece - 1)) / 4);
 
-			int unshared = count > 250 ? UnsharedValues(t, ii, count) : 0;
+			int unshared = count > 250 ? UnsharedValues(executionContext, t, ii, count) : 0;
 
 			if (executionContext != null && executionContext.RunsLibraryFunction)
 			{
@@ -99,12 +99,15 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// How many of the values need a DynValue of their own: nil, booleans and small integers have a shared one. An array
 		/// of LuaValues takes 24 bytes for each value, one of DynValue references 8, and a DynValue 40.
 		/// </summary>
-		private static int UnsharedValues(Table t, int first, int count)
+		private static int UnsharedValues(ScriptExecutionContext executionContext, Table t, int first, int count)
 		{
 			int unshared = 0;
 
 			for (int i = 0; i < count; i++)
 			{
+				if ((i & 4095) == 4095 && executionContext != null)
+					executionContext.LibraryWork(1024);
+
 				LuaValue v = t.RawGetValue(first + i);
 
 				if (v.Type != DataType.Nil && v.Type != DataType.Boolean && !(v.Type == DataType.Number && DynValue.IsSharedNumber(v.Number)))
@@ -348,6 +351,11 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count == 3 && (pos > len + 1 || pos < 1))
 				throw new ScriptRuntimeException("bad argument #2 to 'insert' (position out of bounds)");
 
+			LuaValue value = vvalue.ToLuaValue();
+
+			if (pos <= len)
+				list.LeaveListFor(ref value);
+
 			for (int i = len; i >= pos; i--)
 			{
 				list.SetValue(i + 1, list.RawGetValue(i));
@@ -356,7 +364,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					executionContext.LibraryWork(1024);
 			}
 
-			list.SetValue(pos, vvalue.ToLuaValue());
+			list.SetValue(pos, value);
 
 			return DynValue.Void;
 		}
@@ -379,6 +387,10 @@ namespace MoonSharp.Interpreter.CoreLib
 				throw new ScriptRuntimeException("bad argument #1 to 'remove' (position out of bounds)");
 
 			DynValue ret = list.Get(pos);
+			LuaValue nil = LuaValue.Nil;
+
+			if (pos < len)
+				list.LeaveListFor(ref nil);
 
 			for (; pos < len; pos++)
 			{
@@ -388,7 +400,7 @@ namespace MoonSharp.Interpreter.CoreLib
 					executionContext.LibraryWork(1024);
 			}
 
-			list.SetValue(pos, LuaValue.Nil);
+			list.SetValue(pos, nil);
 			return ret;
 		}
 
@@ -441,7 +453,10 @@ namespace MoonSharp.Interpreter.CoreLib
 					sb.Append(s);
 
 					if (s != null && s.Length > longValue)
+					{
+						executionContext.StringWork(s.Length + sep.Length);
 						executionContext.CheckBuffer(sb.Length);
+					}
 
 					// Lets the host's interrupt handler stop a concatenation of millions of values.
 					if (((i - start) & 1023) == 1023)
@@ -472,6 +487,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			Table t = args.AsType(0, "maxn", DataType.Table, false).Table;
 			double max = 0;
 			int n = 0;
+			executionContext.LibraryWork(t.Places >> 3); // the places of keys that are gone have no key
 
 			foreach (DynValue key in t.Keys)
 			{

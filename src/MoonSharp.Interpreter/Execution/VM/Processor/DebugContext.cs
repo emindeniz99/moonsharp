@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Diagnostics;
 
@@ -16,6 +15,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public AttachedDebugger DebuggerAttached = null;
 			// The attached debugger, or null while Script.DebuggerEnabled is false.
 			public AttachedDebugger ActiveDebugger { get { return DebuggerEnabled ? DebuggerAttached : null; } }
+
+			// The active debugger while it has to see every instruction: until its first statement, during a step, while
+			// a pause is asked for, and as long as the script has a breakpoint. Otherwise null, and the script runs as
+			// without a debugger (Processor.LookOrRest); errors still go to ActiveDebugger.
+			public AttachedDebugger Watcher
+			{
+				get
+				{
+					AttachedDebugger attached = DebuggerAttached;
+					return attached != null && attached.Watching && DebuggerEnabled ? attached : null;
+				}
+			}
+
+			// While Processor.BeginRecovery gives its reserve: one for the Script, not for each coroutine.
+			public bool Recovering;
+
+			// How many SourceRefs have a breakpoint that Processor.SetBreakpoint has set.
+			public int Breakpoints;
 			public List<SourceRef> BreakPoints = new List<SourceRef>();
 
 			// The loop decrements Countdown on every instruction and takes the slow path
@@ -29,6 +46,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// In the calls of the host since the last WeakEntries.WipeStack.
 			public long SinceWipe;
 			public long NextInterruptCheck;
+			// When that call has run for Script.TimeLimitMs, as Stopwatch.GetTimestamp counts. 0 without a limit.
+			public long Deadline;
+			// The same for a load that the host starts outside a call (Processor.BeginLoad), and its steps since the last look.
+			public long LoadDeadline;
+			public int LoadWork;
 			// Coroutines with an AutoYieldCounter that run now: every instruction takes the slow path.
 			public int AutoYielding;
 			// Calls into the Script that have not returned yet (host calls, callbacks, resumes).
@@ -37,6 +59,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public int OwningThread;
 			// Steps of library loops since the interrupt handler last ran for them (Processor.LibraryWork).
 			public int LibraryWork;
+			// The count at which the interrupt handler or the time limit stopped the call of the host that runs, or -1. It holds until that call
+			// returns, also when a C# function catches the exception.
+			public long StoppedAt = -1;
+			// Calls of C# functions until the next look at the clock, how many there are between two looks, the time of the last
+			// one (Environment.TickCount), and whether the interrupt handler has to be asked because much time has gone by.
+			public int CallsUntilClock = 1;
+			public int CallsPerClock = 1;
+			public int Clock;
+			public bool AskSoon;
 
 			// Null while no profiler is on.
 			public ScriptProfiler Profiler;
@@ -53,6 +84,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Executed += Armed - Countdown;
 				Armed = Countdown = countdown;
 			}
+
+			/// <summary>
+			/// Makes a running loop take its checkpoint at the next instruction. Any thread: another thread than the
+			/// script's only writes the countdown, which the loop can overwrite in the same moment (the checkpoint then
+			/// comes with the interval, at most INTERRUPT_INTERVAL instructions later), and the instructions that were
+			/// left of the interval count as run.
+			/// </summary>
+			public void Wake()
+			{
+				if (CurrentThread().Id == System.Threading.Volatile.Read(ref OwningThread))
+					Rearm(0);
+				else
+					Countdown = 0;
+			}
 		}
 
 		// What exists only while a debugger is attached.
@@ -64,6 +109,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public readonly bool LineBased;
 
 			public DebuggerAction.ActionType CurrentAction = DebuggerAction.ActionType.None;
+			// See DebugContext.Watcher. Another thread can ask for a pause or set a breakpoint: the script's thread sees it
+			// when a call of the host begins and every INTERRUPT_INTERVAL instructions.
+			public bool Watching = true;
+			// After a rest nobody knows whether the statement that runs has begun: it counts as begun, so that a pause
+			// waits for the next one. Register code only changes over where a statement starts and takes this back.
+			public bool InStatement;
+			// DebugService.RequestPause, from any thread, until the stop.
+			public volatile bool PauseRequested;
 			public CodeAddress ByteCodeTarget;
 			// The frame a step started in: a processor and its number of frames.
 			public Processor StepProcessor;
@@ -74,7 +127,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public Exception ClrException;
 			public bool InClrException;
 
-			ConditionalWeakTable<Processor, FrameTraces> m_Traces = new ConditionalWeakTable<Processor, FrameTraces>();
+			// What the traces that hold now were made for. Each coroutine has its own and takes them with it.
+			object m_TracesFor = new object();
 			Processor m_TracedProcessor;
 			FrameTraces m_TracedFrames;
 
@@ -88,7 +142,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// After a while without the debugger, a frame can be another one than the one traced at its depth.
 			public void ForgetTraces()
 			{
-				m_Traces = new ConditionalWeakTable<Processor, FrameTraces>();
+				m_TracesFor = new object();
 				m_TracedProcessor = null;
 			}
 
@@ -96,7 +150,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				if (processor != m_TracedProcessor)
 				{
-					m_TracedFrames = m_Traces.GetValue(processor, _ => new FrameTraces());
+					if (processor.m_FrameTraces == null || processor.m_FrameTraces.For != m_TracesFor)
+						processor.m_FrameTraces = new FrameTraces(m_TracesFor);
+
+					m_TracedFrames = processor.m_FrameTraces;
 					m_TracedProcessor = processor;
 				}
 
@@ -109,9 +166,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
+		FrameTraces m_FrameTraces;
+
 		private class FrameTraces
 		{
+			public readonly object For;
 			public FrameTrace[] Items = new FrameTrace[8];
+
+			public FrameTraces(object tracesFor)
+			{
+				For = tracesFor;
+			}
 		}
 
 		// Where one frame was when the debugger last saw it.

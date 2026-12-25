@@ -365,3 +365,51 @@ return math.frexp("-0")
 local t = setmetatable({"a", "b"}, {__ipairs = function() error("asked") end, __index = function(_, i) if i == 3 then return "c" end end}) local s = "" for i, v in ipairs(t) do s = s .. i .. v end return s
 local r = {collectgarbage("isrunning")} collectgarbage("stop") r[2] = collectgarbage("isrunning") collectgarbage("collect") r[3] = collectgarbage("isrunning") collectgarbage("restart") r[4] = collectgarbage("isrunning") return table.unpack(r)
 return os.date("!%Y-%m-%d %H:%M:%S", 253402300799), os.date("!%F %T %G %c", -62135596800), os.date("!*t", -62135596800).year
+
+# what the official tests of Lua found in a line or two
+local a = setmetatable({}, {__add = 34}) a = a + 1
+local a = setmetatable({}, {__lt = {}}) return a > a
+local a = setmetatable({}, {__le = false}) return a <= a
+local a = setmetatable({}, {__concat = 5}) return a .. "x"
+local a = setmetatable({}, {__unm = true}) return -a
+local a = setmetatable({}, {__eq = 1}) return a == setmetatable({}, getmetatable(a))
+local a = setmetatable({}, {__len = 1}) return #a
+local a = setmetatable({}, {__idiv = "s"}) return 1 // a
+local a = setmetatable({}, {__band = 1.5}) return a & 1
+local a = setmetatable({}, {__shl = 1}) return 1 << a
+local a = setmetatable({}, {__bnot = 1}) return ~a
+local a = setmetatable({}, {__pow = 1}) return a ^ 2
+local a = setmetatable({}, {__mod = 1}) return a % 2
+local a = setmetatable({}, {__add = setmetatable({}, {__call = function() return "called" end})}) return a + 1
+local a = setmetatable({}, {__close = 5}) local x <close> = a
+return tostring(setmetatable({}, {__tostring = function() return {} end}))
+return tostring(setmetatable({}, {__tostring = function() end}))
+return print(setmetatable({}, {__tostring = function() return true end}))
+return tostring(setmetatable({}, {__tostring = function() return 5 end})), tostring(setmetatable({}, {__tostring = function() return "s", 2 end}))
+return pcall(string.format, "%--d", 42)
+return pcall(string.format, "%-----------d", 42)
+return pcall(string.format, "%--------------------d", 42)
+return pcall(string.format, "%---------------------d", 42)
+return pcall(string.format, "%00000000000000000000d", 42)
+return pcall(string.format, "%000000000000000000000d", 42)
+return pcall(string.format, "[%-0000000000000000005d]", 42)
+return pcall(string.format, "%-00000000000000000005d", 42)
+return pcall(string.format, "%000000000000000005.2f", 42)
+return pcall(string.format, "%-#+ 0-#+ 0-#+ 05.3f", 42)
+return pcall(string.format, "[%-------------------5s]", 42)
+return pcall(string.format, "%--------------------5s", 42)
+return pcall(string.format, "%1" .. ("0"):rep(600) .. ".3d", 10)
+return pcall(string.format, "%10.1" .. ("0"):rep(600) .. "004d", 10)
+local f = ipairs{} return f({[math.mininteger] = 10}, math.maxinteger)
+local f = ipairs{} return f({[1 << 40] = "x"}, (1 << 40) - 1)
+local f = ipairs{} return f({[1 << 40] = "x"}, 1 << 40)
+local f = ipairs{} return f(setmetatable({}, {__index = function(_, k) return k end}), math.maxinteger - 1)
+local f = ipairs{} return f({10, 20}, 1), f({10, 20}, 2), f({10, 20}, 1.0)
+local co co = coroutine.create(function() local x <close> = setmetatable({}, {__close = function() coroutine.close(co) end}) coroutine.yield(20) end) local a, b = coroutine.resume(co) local c, d = coroutine.close(co) return a, b, c, d, coroutine.status(co)
+local log = {} local co co = coroutine.create(function() local y <close> = setmetatable({}, {__close = function() log[#log + 1] = "y" end}) local x <close> = setmetatable({}, {__close = function() log[#log + 1] = "x" coroutine.close(co) end}) coroutine.yield() end) coroutine.resume(co) local ok, e = coroutine.close(co) return ok, e, table.concat(log), coroutine.status(co), coroutine.close(co)
+local other = coroutine.create(function() coroutine.yield() end) coroutine.resume(other) local co co = coroutine.create(function() local x <close> = setmetatable({}, {__close = function() assert(coroutine.close(other)) end}) coroutine.yield() end) coroutine.resume(co) return coroutine.close(co), coroutine.status(other)
+local m = setmetatable({}, {__name = "hi"}) return (string.format("%s|%.4s|%6.2s|", m, m, m):gsub("0x%x+", "P"))
+return (string.format("%s %s", setmetatable({}, {__name = 5}), setmetatable({}, {__name = "a", __tostring = function() return "T" end})):gsub("0x%x+", "P"))
+return coroutine.isyieldable(), coroutine.wrap(function() return coroutine.isyieldable(), (string.gsub("a", ".", function() return tostring(coroutine.isyieldable()) end)) end)()
+return coroutine.wrap(function() local r = {} table.sort({2, 1}, function(a, b) r[1] = coroutine.isyieldable() return a < b end) r[2] = select(2, pcall(coroutine.isyieldable)) r[3] = coroutine.isyieldable() return r[1], r[2], r[3] end)()
+local co = coroutine.create(function() coroutine.yield() end) local a = coroutine.isyieldable(co) coroutine.resume(co) return a, coroutine.isyieldable(co)

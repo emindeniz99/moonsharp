@@ -223,12 +223,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_ExecutionStack.Peek().Results = 0;
 
-			if (m_Debug.ActiveDebugger != null)
+			if (m_Debug.Watcher != null)
 			{
 				foreach (RStatement s in p.Statements)
 				{
 					if (s.Pc == pc)
 					{
+						m_Debug.DebuggerAttached.InStatement = false;
 						frame = ref CompleteFrame(0);
 						frame.Flags &= ~(CallStackItemFlags.RegisterFrame | CallStackItemFlags.RegisterCall);
 						m_ValueStack.CropAtCount(frame.BasePointer + p.Locals + s.Temporaries);
@@ -593,6 +594,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (!descriptor.IndexUserData(m_Script, ud, name, out member))
 						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
 
+					if (--m_Debug.CallsUntilClock <= 0)
+						LookAtClock();
+
 					if (m_Script.MemoryLimit != 0)
 						m_Script.ChargeValue(ref member);
 
@@ -647,9 +651,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					DynValue name = m_RunningChunk.Fields[i.Ref].Key;
 
-					return descriptor.SetUserData(m_Script, ud, name, name.ToLuaValue(), value, true)
-						? NO_ADDRESS
-						: Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
+					if (!descriptor.SetUserData(m_Script, ud, name, name.ToLuaValue(), value, true))
+						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
+
+					if (--m_Debug.CallsUntilClock <= 0)
+						LookAtClock();
+
+					return NO_ADDRESS;
 				}
 			}
 
@@ -2597,7 +2605,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
 								errorPtr = resume;
 
-								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.ActiveDebugger == null)
+								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.Watcher == null)
 								{
 									// The results of a C# function are above its arguments.
 									first = m_FirstResult;
@@ -2887,7 +2895,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					RegisterProto entered = m_ExecutionStack.Peek().Function.Chunk.RegisterCodeAt(address);
 
-					if (entered != null && debug.ActiveDebugger == null)
+					if (entered != null && debug.Watcher == null)
 					{
 						errorPtr = resume;
 						RegisterStart(entered);

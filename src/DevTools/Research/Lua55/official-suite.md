@@ -35,9 +35,9 @@ The suite's files are not changed and nothing in them is skipped.
 | `attrib.lua` | stops | 67 | The text of `require`'s "module not found" error lists the fork's search, not `package.path` and `package.cpath` |
 | `calls.lua` | stops | 212 | `debug.getinfo(1, 't').extraargs`: the debug library does not have it |
 | `closure.lua` | does not end | 48 on | Waits in a loop for the collector to clear a weak table; .NET's collector decides when |
-| `coroutine.lua` | stops | 184 | `coroutine.close(co)` inside the `__close` handler that the same `coroutine.close(co)` runs: "cannot close a normal coroutine", where Lua closes it |
+| `coroutine.lua` | stops | 249 | `debug.getinfo(2).what` inside a `__close` handler that an error runs: "C" in Lua, where `pcall` is the caller by then; here the function that failed |
 | `db.lua` | stops | 16 | `debug.gethook`: no hooks in the debug library |
-| `errors.lua` | stops | 175 | "attempt to call a number value" for a `__add` that is no function: Lua adds `(metamethod 'add')` |
+| `errors.lua` | stops | 254 | `for i = io.stdin, 10 do end`: Lua's message calls the value a `FILE*`, by the `__name` of its metatable; here it is a userdata |
 | `files.lua` | stops | 34 | `io.stdin.close()` without a file is an error in Lua; here a file function knows its file |
 | `gc.lua` | stops | 33 | `collectgarbage("param", ...)` does not keep parameters: the collector is .NET's |
 | `gengc.lua` | stops | 122 | Checks which objects a minor collection frees |
@@ -47,18 +47,47 @@ The suite's files are not changed and nothing in them is skipped.
 | `locals.lua` | stops | 514 | `debug.getinfo(2).name` inside `__close` |
 | `main.lua` | not run | | Tests the stand-alone `lua` program and its options |
 | `math.lua` | stops | 312 | "number (field 'huge') has no integer representation": the message does not name the variable |
-| `nextvar.lua` | stops | 121 | The iterator of `ipairs` called by hand with `math.maxinteger` wraps to `math.mininteger` in Lua; an array index is an `int` here |
+| `nextvar.lua` | passes | | |
 | `pm.lua` | stops | 102 | The suite rewrites a pattern with `utf8.charpattern` for UTF-8 bytes; here that pattern matches one character of a UTF-16 string |
 | `sort.lua` | stops | 22 | `collectgarbage("count")` has to grow by the size of `table.create(N)`: memory is counted by the limit, not reported there |
-| `strings.lua` | stops | 200 | `string.format("%p")` of two equal long strings must differ: a string has no address here |
+| `strings.lua` | stops | 102 | `string.char(256)` is an error in Lua; here it is a character, because a string holds UTF-16 units ([lua-differences](../../../../docs/lua-differences.md#lua-55-mode)) |
 | `utf8.lua` | stops | 134 | `"\u{110000}"`, as in `literals.lua` |
 
-12 of 32 files pass, 18 stop at a check, one does not end and one ends the process. The table is that of the second run,
-on 2026-12-25 (below); the first, on 2026-12-24, had `vararg.lua` passing and `events.lua` stopping at 475.
+13 of 32 files pass, 17 stop at a check (`vararg.lua` by chance: it passed in the last run), one does not end and one ends
+the process. The table is that of the third run, on 2026-12-25 on the branch `fix/lua55-small`, with register code and
+without; the first, on 2026-12-24, had `events.lua` stopping at 475, and the second had `nextvar.lua` stopping at 121,
+`coroutine.lua` at 184, `errors.lua` at 175 and `strings.lua` at 200.
+
+## What is behind each stop, and what a repair would cost
+
+For this list `assert` was replaced by a function that prints the line of a failed check and goes on, so a file runs
+until an error ends it. "Checks" are the failed ones on that way; a file with a few may hide more behind the error
+that ends it. Three files would pass after one repair: `goto.lua`, `math.lua` and `attrib.lua`.
+
+| File | Checks | What is behind them | Price |
+|---|---|---|---|
+| `goto.lua` | 1 | `global _ENV` is refused where it is declared; Lua refuses the first global that is read after it and names that one | About 15 lines in the scopes of the compiler. The file passes then |
+| `math.lua` | 1 | "number has no integer representation" does not name the variable | About 10 lines: the name that an arithmetic error already finds, in both engines. The file passes then |
+| `attrib.lua` | 1 | `require`'s message lists `package.path` and not `package.cpath` | 3 lines, but it would list a search for C libraries that nothing does |
+| `strings.lua` | 2 | `string.char(256)`; `%p` of two equal long strings | On purpose; and a string has no address |
+| `pm.lua` | 4 | Three match UTF-8 bytes with `utf8.charpattern`; one is `%p` | On purpose: a string is UTF-16 |
+| `literals.lua`, `utf8.lua` | | A code point above `10FFFF` ends the compilation | On purpose |
+| `gengc.lua`, `closure.lua` | 1 | What a collection frees, and when | .NET's collector decides |
+| `gc.lua` | 2, then an error at 249 | `collectgarbage("param", name)` does not give back what was set; then a table with weak keys | 10 lines for the first; the second is the collector's |
+| `sort.lua` | 3, then an error at 83 | `collectgarbage("count")` after `table.create` (2), the text "table overflow", then `table.unpack(0)` with a metatable for numbers | Memory is counted by the limit, not reported; numbers take no metatable |
+| `vararg.lua` | 0 or 1 | 594 bytes a call for `...v` | Not building the table when only `v[i]` and `#v` read it: a change to the compiler |
+| `coroutine.lua` | 1, then `debug.sethook` at 410 | `debug.getinfo(2).what` inside `__close` after an error | Needs hooks to get further |
+| `locals.lua` | 5, then `debug.sethook` at 842 | What `__close` handlers see after an error (4), `debug.getinfo(2).name == "pcall"` among it: here the function that failed is still the caller; "in metamethod 'close'" in a traceback (1) | The first is how an error unwinds here; then hooks |
+| `db.lua` | from line 16 | Hooks, then `debug.getlocal` and `setlocal` | A feature each |
+| `files.lua` | 1, then an error at 43 | `io.stdin.close()` without a file; then `getmetatable(io.stdin).__name` | A file would need a metatable that scripts see |
+| `calls.lua` | 5, then an error at 425 | `debug.getinfo(1, "t").extraargs`; a chain of more than 15 `__call` is "'__call' chain too long", and `pcall(t)` does not follow a chain at all where `t()` does; `debug.getinfo(f).source` of `load(s, "modname")`; `string.dump` of a function with upvalues | A few lines each but the last, which is refused on purpose |
+| `errors.lua` | 20, then an error at 663 | The `__name` of a metatable as the type in messages (9, with `FILE*`) and the metatable of a file (1); `?:?:` for a function without debug information (2); the name in `t:bbb()` after many constants, "bad self" and "'table.sort'" in three messages; the length of a chunk name in a message (2); the line of an error inside a statement of several lines (3) | About 15 lines for `__name` in messages; the others one by one, and the file passes only with all of them |
 
 ## With the register engine on and off
 
-The same run on 2026-12-25 with the two engines, `REGISTER_VM=1` and `REGISTER_VM=0`, on the branch
+On `fix/lua55-small` 14 files end without an error with each engine (the 13 and `vararg.lua`), and the output of each file
+is the same but for the depth in `cstack.lua` and random numbers that `constructs.lua` and `nextvar.lua` print. The first
+comparison, the same run on 2026-12-25 with the two engines, `REGISTER_VM=1` and `REGISTER_VM=0`, on the branch
 `test/libraries-register`: the register engine (`b0048b0e`) merged with the batch that has the library repairs
 (`e1421ca4`), and beside it that batch alone, which has no register engine.
 
@@ -91,7 +120,12 @@ What the run found and the fork now does as Lua 5.5 does, each with a case in `l
 - `error(23)` keeps the number;
 - `return;;` is a syntax error: one `;` may follow a `return`;
 - the message of a `goto` into the scope of a local has no "local";
-- `coroutine.isyieldable(co)` takes its argument.
+- `coroutine.isyieldable(co)` takes its argument, and is false inside a function that `string.gsub` or `table.sort` calls;
+- a metamethod that is no function is named: "attempt to call a number value (metamethod 'add')";
+- `tostring` refuses a `__tostring` that returns no string; `%s` and `print` use `__name` as `tostring` does;
+- `string.format` takes repeated flags and says "invalid format (too long)" from 21 characters on;
+- `coroutine.close(co)` inside the `__close` handler that the same close runs answers true (Lua ends the handler there);
+- the iterator of `ipairs`, called by hand, counts beyond 32 bits.
 
 And one in both modes, with a unit test: a `coroutine.resume` that is refused ("cannot resume non-suspended
 coroutine") left the coroutine marked dead, so after `coroutine.resume(coroutine.running())` the main

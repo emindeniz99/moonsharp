@@ -319,6 +319,9 @@ namespace JsEngine
 
 		bool Concat(int at, int count, int to, bool textFirst)
 		{
+			if (count == 2 && !Stack[at].HasProperties && !Stack[at + 1].HasProperties)
+				return Join(ref Stack[at], ref Stack[at + 1], to);
+
 			// What is an object becomes a text or a number first, and then nothing here can call a script. The first two are a sum of their own when neither is a
 			// text: (1 + 2) + "x" is not compiled to this instruction.
 			long length = 0;
@@ -354,9 +357,7 @@ namespace JsEngine
 				return false;
 
 			if (count == 2)
-			{
 				s = string.Concat(a, b);
-			}
 			else if (count == 3)
 			{
 				if (!ToText(ref Stack[at + 2], out c))

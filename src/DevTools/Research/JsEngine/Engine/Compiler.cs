@@ -1934,6 +1934,12 @@ namespace JsEngine
 				}
 				else if (v != null && !InCell(v) && !isVar)
 					Named(one.Init, id.Name, v.Slot); // nothing in the value can read it
+				else if (id.Dynamic)
+				{
+					// Whose variable it is, is known before the value is.
+					int holder = Holder(id);
+					WriteTo(holder, id, Named(one.Init, id.Name, -1), true);
+				}
 				else
 					Write(id, Named(one.Init, id.Name, -1), true);
 

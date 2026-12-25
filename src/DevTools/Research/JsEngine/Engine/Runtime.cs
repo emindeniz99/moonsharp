@@ -623,6 +623,19 @@ namespace JsEngine
 			return 1;
 		}
 
+		// A round of for-of over an array behind the items that are near. At the end the variable of the loop keeps its value.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int StepFar(int at, int to)
+		{
+			Value last = Stack[to];
+			int step = StepIterator(at, to);
+
+			if (step == 0)
+				Stack[to].Set(ref last);
+
+			return step;
+		}
+
 		// const [a, b] = an array that is iterated as arrays are. False: its iterator has to say what it has.
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		bool TakeItems(PatternCode pattern, JsArray o, int bp)
@@ -2027,70 +2040,81 @@ namespace JsEngine
 						{
 							ref Value at = ref stack[bp + i.A + 1];
 
-							if (at.IsNumber)
+							if (!at.IsNumber)
 							{
-								JsArray o = (JsArray)stack[bp + i.A].Object;
-								Value[] items = o.Items;
-								int k = (int)at.Number;
+								m_Pc = pc;
+								ref Instr next = ref code[pc];
 
-								if ((uint)k < (uint)items.Length && k < o.Length)
+								if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
 								{
-									at.Number = k + 1;
-									ref Value item = ref items[k];
+									int pair = StepPair(ref i, function.Patterns[next.B], bp);
 
-									if (!item.IsHole)
-										stack[bp + i.B].Set(ref item);
-									else
+									if (pair != NoPair)
 									{
-										m_Pc = pc;
-
-										if (!ReadHole(bp + i.A, k, bp + i.B))
+										if (pair < 0 || --m_Countdown <= 0 && !Interrupt(pc))
 											goto raise;
 
 										stack = Stack;
+										pc = pair == 0 ? i.Target : function.Patterns[next.B].After;
+										continue;
 									}
-
-									if (--m_Countdown <= 0 && !Interrupt(pc))
-										goto raise;
-
-									continue;
 								}
 
-								// Of a sparse array there is more.
-								if (o.Data == null)
+								Value last = stack[bp + i.B];
+								int step = StepIterator(bp + i.A, bp + i.B);
+
+								if (step < 0 || --m_Countdown <= 0 && !Interrupt(pc))
+									goto raise;
+
+								stack = Stack;
+
+								if (step == 0)
+								{
+									stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
 									goto jump;
+								}
+
+								continue;
 							}
 
-							m_Pc = pc;
-							ref Instr next = ref code[pc];
+							JsArray o = (JsArray)stack[bp + i.A].Object;
+							int k = (int)at.Number;
 
-							if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B && !at.IsNumber)
+							if (k < o.Length && (uint)k < (uint)o.Items.Length)
 							{
-								int pair = StepPair(ref i, function.Patterns[next.B], bp);
+								at.Number = k + 1;
+								ref Value item = ref o.Items[k];
 
-								if (pair != NoPair)
+								if (!item.IsHole)
+									stack[bp + i.B].Set(ref item);
+								else
 								{
-									if (pair < 0 || --m_Countdown <= 0 && !Interrupt(pc))
+									m_Pc = pc;
+
+									if (!ReadHole(bp + i.A, k, bp + i.B))
 										goto raise;
 
 									stack = Stack;
-									pc = pair == 0 ? i.Target : function.Patterns[next.B].After;
-									continue;
 								}
+
+								if (--m_Countdown <= 0 && !Interrupt(pc))
+									goto raise;
 							}
-
-							Value last = stack[bp + i.B];
-							int step = StepIterator(bp + i.A, bp + i.B);
-
-							if (step < 0 || --m_Countdown <= 0 && !Interrupt(pc))
-								goto raise;
-
-							stack = Stack;
-
-							if (step == 0)
-							{
-								stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
+							else if (o.Data == null)
 								goto jump;
+							else
+							{
+								// Of a sparse array there is more.
+								m_Pc = pc;
+								int step = StepFar(bp + i.A, bp + i.B);
+
+								if (step < 0 || --m_Countdown <= 0 && !Interrupt(pc))
+									goto raise;
+
+								stack = Stack;
+
+								if (step == 0)
+									goto jump;
 							}
 						}
 						continue;

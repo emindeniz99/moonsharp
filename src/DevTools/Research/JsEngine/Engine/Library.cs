@@ -12,7 +12,7 @@ namespace JsEngine
 		public readonly PlainObject Global;
 		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
-		readonly List<JsArray> m_Joining = new List<JsArray>();
+		readonly List<JsObject> m_Joining = new List<JsObject>();
 		readonly string[] m_Numbers = new string[1024];
 		readonly string[] m_Characters = new string[128];
 
@@ -29,9 +29,9 @@ namespace JsEngine
 
 			ObjectProto = new PlainObject(new Shape(null)) { IsProto = true };
 			ObjectShape = new Shape(ObjectProto);
-			FunctionProto = NewProto();
+			FunctionProto = new JsFunction { Name = "", Native = (r, at, n, to) => r.Return(to, Value.Undefined), Shape = ObjectShape, IsProto = true };
 			FunctionShape = new Shape(FunctionProto);
-			ArrayProto = NewProto();
+			ArrayProto = new JsArray(ObjectShape, new Value[0], 0) { IsProto = true };
 			StringProto = NewProto();
 			SymbolProto = NewProto();
 			NumberProto = NewProto();
@@ -56,6 +56,8 @@ namespace JsEngine
 			SymbolSearch = NewSymbol("Symbol.search");
 			SymbolSplit = NewSymbol("Symbol.split");
 
+			Define(FunctionProto, NameLength, Flags.Configurable, Value.Of(0.0));
+			Define(FunctionProto, NameName, Flags.Configurable, Value.Of(""));
 			SetupObject();
 			SetupFunction();
 			SetupReflect();

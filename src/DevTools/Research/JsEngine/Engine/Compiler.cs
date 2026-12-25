@@ -2108,6 +2108,14 @@ namespace JsEngine
 			m_Next = save;
 		}
 
+		// What a promise that is rejected does which an iterator gave that is not async: it closes the iterator. Nothing falls into this code.
+		void CloseAfterWait(int state, int wait, int error, int kind)
+		{
+			m_Handlers.Add(new Handler { From = wait, To = wait + 1, Target = Here, Register = error });
+			Emit(Op.AsyncClose, state, error, kind);
+			Emit(Op.Throw, error, 0, 0, 1);
+		}
+
 		void ForEach(ForEachStatement f)
 		{
 			int state = Temporary(f.Await ? 4 : 2);
@@ -2150,13 +2158,14 @@ namespace JsEngine
 			bool direct = id != null && !id.Dynamic && Of(id) != null && !InCell(Of(id)) && IsOwn(Of(id)) && (declaration != null || InRegister(id) != null);
 			int to = direct ? Of(id).Slot : Temporary();
 
+			int value = f.Await ? Temporary() : -1, wait = -1;
+
 			if (f.Await)
 			{
-				int value = Temporary();
 				position = m_Position;
 				m_Position = f.Right.Start;
 				Emit(Op.AsyncNext, state, value, 0);
-				Emit(Op.Await, value, value, 0);
+				wait = Emit(Op.Await, value, value, 0);
 				m_Position = position;
 				Emit(Op.AsyncValue, state, value, 0);
 				loop.Breaks.Add(Emit(Op.JmpT, state + 3, 0, 0));
@@ -2193,6 +2202,13 @@ namespace JsEngine
 			if (!isIn)
 			{
 				CloseOnError(state, start, end, f.Await);
+			}
+
+			if (wait >= 0)
+			{
+				int over = Emit(Op.Jmp, 0, 0, 0);
+				CloseAfterWait(state, wait, value, 1);
+				Patch(over, Here);
 			}
 
 			Close(loop);

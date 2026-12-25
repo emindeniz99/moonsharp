@@ -327,7 +327,7 @@ namespace JsEngine
 				case Op.AsyncValue:
 					return ValueAsync(a, bp + i.B);
 				case Op.AsyncClose:
-					return CloseAsync(a, bp + i.B);
+					return i.C == 0 ? CloseAsync(a, bp + i.B) : CloseRejected(a, i.C == 2 ? bp + i.B + 1 : -1);
 				case Op.KeysIn:
 					return KeysIn(a);
 				case Op.Data:

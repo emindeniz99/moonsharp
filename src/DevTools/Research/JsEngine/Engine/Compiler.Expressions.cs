@@ -1185,6 +1185,7 @@ namespace JsEngine
 
 			if (y.Delegate)
 			{
+				int waits = -1;
 				Expr(y.Argument, state);
 				Emit(m_IsAsync ? Op.AsyncOpen : Op.ForOfPrep, state, 0, 0);
 				Emit(Op.LoadK, t, Constant(Value.Undefined), 0);
@@ -1194,7 +1195,7 @@ namespace JsEngine
 				if (m_IsAsync)
 				{
 					Emit(Op.AsyncDelegate, state, t, 0);
-					Emit(Op.Await, t, t, 0);
+					waits = Emit(Op.Await, t, t, 0);
 					Emit(Op.AsyncDelegated, state, t, 0);
 				}
 				else
@@ -1208,6 +1209,10 @@ namespace JsEngine
 				m_Handlers.Add(new Handler { From = from, To = over, Target = Here, Register = t });
 				Emit(Op.LoadK, t + 1, Constant((int)ResumeMode.Throw), 0);
 				Emit(Op.Jmp, 0, 0, begin);
+
+				if (waits >= 0)
+					CloseAfterWait(state, waits, t, 2);
+
 				Patch(ended, Here);
 			}
 			else
@@ -1501,6 +1506,9 @@ namespace JsEngine
 				m_Functions.Add(inner.Finish(name, 0, c.SuperClass != null));
 				code.Constructor = m_Functions.Count - 1;
 			}
+
+			m_Functions[code.Constructor].Start = c.Start;
+			m_Functions[code.Constructor].End = c.End;
 
 			foreach (Node n in c.Body)
 			{

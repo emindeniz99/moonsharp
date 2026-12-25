@@ -12,7 +12,7 @@ namespace JavaScriptRegExp
 	/// <summary>A compiled pattern. It does not change, so contexts and threads can share it.</summary>
 	public sealed class RegExpProgram
 	{
-		internal static IUnicodeProperties Properties;
+		internal static IUnicodeProperties Properties = null;
 
 		internal readonly int[] Code, Data;
 		internal readonly int Registers, StartSet, StartChar, SecondChar;

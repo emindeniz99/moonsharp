@@ -124,6 +124,7 @@ As of 2026-12-25, 04:00 UTC. The branch has the documents.
 | `feat/registers-own-frames` | Register code without the stack engine's frames, a step to the end of the stack engine |
 | `feat/debugger-traps` | Breakpoints that cost nothing where there is none |
 | `feat/debugger-register-steps` | Steps and a pause in register code, where statements start: a step over a long call takes 3.4 times as long as the call, not 9.6 ([as built](research/2026-12-24-debugger-registers.md#step-2-as-built)) |
+| `research/javascript-regexp` | Regular expressions of ECMAScript 2025 for the JavaScript engine to come, in `src/DevTools` ([note](research/2026-12-25-javascript-regexp.md)). Open: test262, a real phone, instruction counts as IL2CPP code |
 | `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |
 
 ## Next: the engine

@@ -1,0 +1,19 @@
+# What a bound C# type costs
+
+`size.py` writes a game of 50 classes with members of one kind, compiles it as NativeAOT code with and without generated
+bindings, and prints the difference for each type or member. Without bindings the program calls every member itself, so both
+contain the classes. The numbers come from the object file of the compiler: no runtime, no order of the linker, so two runs
+give the same. It is not IL2CPP; the two write different code for the same C#, so read the numbers as proportions.
+
+```sh
+export WORK=/tmp/bindingsize   # a scratch folder, several hundred MB
+python3 src/DevTools/Research/BindingSize/size.py $WORK --size                     # all kinds, 9 minutes
+python3 src/DevTools/Research/BindingSize/size.py $WORK --size game 'int property'  # some
+python3 src/DevTools/Research/BindingSize/size.py $WORK --size --rid linux-arm64 game
+python3 src/DevTools/Research/BindingSize/size.py $WORK-old --size --root ../other-checkout game
+```
+
+`game` is 50 types with 23 members each of all kinds. ARM64 needs no ARM64 machine and no cross linker: the script takes the
+object file and does not mind that the link fails. Needs the .NET SDK, clang and `readelf`.
+
+Cited by [2026-12-25-binding-size.md](../../../../docs/research/2026-12-25-binding-size.md).

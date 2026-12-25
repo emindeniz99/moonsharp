@@ -6,16 +6,15 @@ using Microsoft.CodeAnalysis;
 namespace MoonSharp.SourceGenerator
 {
 	/// <summary>
-	/// Writes the C# for a <see cref="TypePlan"/>: one descriptor class per type with one method class and
-	/// one field/property class, each dispatching on a member number with a switch, so a type costs
-	/// three classes however many members it has. The code is C# 7.3 so every Unity line compiles it.
+	/// Writes the C# for a <see cref="TypePlan"/>: one descriptor class per type, with a text that lists its members and
+	/// three methods that call, read and write a member by its number with a switch. What does not depend on the
+	/// member is in GeneratedUserDataDescriptor: a game has a thousand of them. The code is C# 7.3 so every Unity line compiles it.
 	/// </summary>
 	static class Emitter
 	{
 		const string MS = "global::MoonSharp.Interpreter.";
 		const string MSI = "global::MoonSharp.Interpreter.Interop.";
 		const string MSB = "global::MoonSharp.Interpreter.Interop.BasicDescriptors.";
-		const string MemberBase = "global::MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMemberDescriptor";
 		const string Registry = "global::MoonSharp.Generated.GeneratedUserData.";
 		const string Flags = "global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.NonPublic | global::System.Reflection.BindingFlags.Instance | global::System.Reflection.BindingFlags.Static | global::System.Reflection.BindingFlags.DeclaredOnly";
 		const string Mode = MS + "InteropAccessMode.Default";
@@ -38,52 +37,156 @@ namespace MoonSharp.SourceGenerator
 			w.Append("\t\tinternal sealed class ").Append(plan.ClassName).Append(" : ").Append(MSB).Append("GeneratedUserDataDescriptor\n\t\t{\n");
 			w.Append("\t\t\tpublic ").Append(plan.ClassName).Append("() : base(typeof(").Append(type).Append("), 1)\n\t\t\t{\n");
 
-			EmitRegistration(w, plan, all);
+			new Registration(w, plan, all).Emit();
 
 			w.Append("\t\t\t}\n");
 
-			if (plan.Constructors.Concat(plan.Methods).Any(m => m.Fallback == null))
-				EmitMethodClass(w, plan, helpers, known);
-
-			if (plan.Properties.Concat(plan.Fields).Any(v => v.Fallback == null))
-				EmitValueClass(w, plan, helpers);
+			EmitMethods(w, plan, helpers, known);
+			EmitValues(w, plan, helpers);
 
 			w.Append("\t\t}\n\t}\n}\n");
 			return w.ToString();
 		}
 
-		static void EmitRegistration(StringBuilder w, TypePlan plan, List<TypePlan> all)
+		/// <summary>
+		/// The constructor of a descriptor: the members in the order of StandardUserDataDescriptor. Members that generated
+		/// code handles are lines of a text (GeneratedUserDataDescriptor.AddMembers), and code for another ends the text.
+		/// </summary>
+		sealed class Registration
 		{
-			string type = Names.Of(plan.Type);
+			readonly StringBuilder w, m_Lines = new StringBuilder(), m_Code = new StringBuilder();
+			readonly TypePlan m_Plan;
+			readonly List<TypePlan> m_All;
+			readonly List<string> m_Types = new List<string>();
 
-			foreach (MethodPlan m in plan.Constructors)
-				w.Append("\t\t\t\tAddMember(\"__new\", ").Append(MethodDescriptor(m, plan)).Append(");\n");
-
-			if (plan.ValueTypeDefaultCtor)
-				w.Append("\t\t\t\tAddMember(\"__new\", new ").Append(MSI).Append("ValueTypeDefaultCtorMemberDescriptor(typeof(").Append(type).Append(")));\n");
-
-			foreach (MethodPlan m in plan.Methods)
+			public Registration(StringBuilder writer, TypePlan plan, List<TypePlan> all)
 			{
-				if (m.MetaNames.Count == 0)
-				{
-					w.Append("\t\t\t\tAddMember(").Append(Names.Literal(m.Name)).Append(", ").Append(MethodDescriptor(m, plan)).Append(");\n");
-					continue;
-				}
-
-				// The same descriptor is also a metamethod, as in StandardUserDataDescriptor.
-				w.Append("\t\t\t\t{\n\t\t\t\t\tvar md = ").Append(MethodDescriptor(m, plan)).Append(";\n");
-				w.Append("\t\t\t\t\tAddMember(").Append(Names.Literal(m.Name)).Append(", md);\n");
-				foreach (string meta in m.MetaNames)
-					w.Append("\t\t\t\t\tAddMetaMember(").Append(Names.Literal(meta)).Append(", md);\n");
-				w.Append("\t\t\t\t}\n");
+				w = writer;
+				m_Plan = plan;
+				m_All = all;
 			}
 
-			foreach (ValuePlan v in plan.Properties)
-				w.Append("\t\t\t\tAddMember(").Append(Names.Literal(v.Name)).Append(", ").Append(ValueDescriptor(plan, v, true)).Append(");\n");
+			public void Emit()
+			{
+				string type = Names.Of(m_Plan.Type);
 
-			foreach (ValuePlan v in plan.Fields)
-				w.Append("\t\t\t\tAddMember(").Append(Names.Literal(v.Name)).Append(", ").Append(ValueDescriptor(plan, v, false)).Append(");\n");
+				foreach (MethodPlan m in m_Plan.Constructors)
+					Add("__new", m);
 
+				if (m_Plan.ValueTypeDefaultCtor)
+					Code("AddMember(\"__new\", new " + MSI + "ValueTypeDefaultCtorMemberDescriptor(typeof(" + type + ")));");
+
+				foreach (MethodPlan m in m_Plan.Methods)
+					Add(m.Name, m);
+
+				foreach (ValuePlan v in m_Plan.Properties)
+					Add(v, true);
+
+				foreach (ValuePlan v in m_Plan.Fields)
+					Add(v, false);
+
+				EndText();
+
+				if (m_Code.ToString().Contains("AddMembers("))
+					w.Append("\t\t\t\tvar types = new global::System.Type[] { ").Append(string.Join(", ", m_Types)).Append(" };\n");
+
+				w.Append(m_Code);
+				EmitOthers(w, m_Plan, m_All);
+			}
+
+			void Add(string name, MethodPlan m)
+			{
+				if (m.Fallback != null && m.MetaNames.Count > 0)
+				{
+					// The same descriptor is also a metamethod, as in StandardUserDataDescriptor.
+					Code("{ var md = " + ReflectionMethod(m) + "; AddMember(" + Names.Literal(name) + ", md); "
+						+ string.Concat(m.MetaNames.Select(meta => "AddMetaMember(" + Names.Literal(meta) + ", md); ")) + "}");
+					return;
+				}
+
+				if (m.Fallback != null)
+				{
+					Code("AddMember(" + Names.Literal(name) + ", " + ReflectionMethod(m) + ");");
+					return;
+				}
+
+				ValuePlan v = m.AccessorOf;
+
+				if (v != null)
+				{
+					Line((m.Symbol.MethodKind == MethodKind.PropertyGet ? "g" : "w") + TypeNumber(TypeOf(v.ValueType)) + (v.IsStatic ? "4" : "0") + v.Name + "\t" + v.Id);
+				}
+				else
+				{
+					string kind = m.IsConstructor ? "c" : IsExtension(m) ? "e" + name : m.Symbol.IsStatic ? "s" + name : "i" + name;
+
+					if (!m.IsConstructor && m.Symbol.MetadataName != name)
+						kind += "\v" + m.Symbol.MetadataName;
+
+					Line(kind + string.Concat(m.Symbol.Parameters.Select(p => "\t" + Parameter(p))));
+				}
+
+				foreach (string meta in m.MetaNames)
+					Code("AddMetaMember(" + Names.Literal(meta) + ", LastMember);");
+			}
+
+			/// <summary>The ParameterDescriptor reflection would build from the ParameterInfo.</summary>
+			string Parameter(IParameterSymbol p)
+			{
+				bool varArgs = p.IsParams && p.Type.TypeKind == TypeKind.Array;
+				int flags = (p.IsOptional ? 1 : 0) + (p.RefKind == RefKind.Out ? 2 : 0) + (p.RefKind != RefKind.None ? 4 : 0) + (varArgs ? 8 : 0);
+				return TypeNumber(ParameterType(p)).ToString() + (char)('0' + flags) + p.MetadataName;
+			}
+
+			void Add(ValuePlan v, bool property)
+			{
+				if (v.Fallback != null)
+				{
+					Code("AddMember(" + Names.Literal(v.Name) + ", " + ReflectionValue(m_Plan, v, property) + ");");
+					return;
+				}
+
+				Line("v" + TypeNumber(TypeOf(v.ValueType)) + (char)('0' + (v.CanRead ? 1 : 0) + (v.CanWrite ? 2 : 0) + (v.IsStatic ? 4 : 0)) + v.Name);
+
+				if (v.SetFallback != null)
+					Code("WriteBy(" + ReflectionValue(m_Plan, v, property) + ");");
+			}
+
+			char TypeNumber(string type)
+			{
+				int k = m_Types.IndexOf(type);
+
+				if (k < 0)
+				{
+					k = m_Types.Count;
+					m_Types.Add(type);
+				}
+
+				return (char)('0' + k);
+			}
+
+			void Line(string line)
+			{
+				m_Lines.Append(m_Lines.Length > 0 ? "\n" : "").Append(line);
+			}
+
+			void Code(string code)
+			{
+				EndText();
+				m_Code.Append("\t\t\t\t").Append(code).Append("\n");
+			}
+
+			void EndText()
+			{
+				if (m_Lines.Length > 0)
+					m_Code.Append("\t\t\t\tAddMembers(").Append(Names.Literal(m_Lines.ToString())).Append(", types);\n");
+
+				m_Lines.Clear();
+			}
+		}
+
+		static void EmitOthers(StringBuilder w, TypePlan plan, List<TypePlan> all)
+		{
 			foreach (EventPlan ep in plan.Events)
 			{
 				IEventSymbol e = ep.Symbol;
@@ -126,41 +229,19 @@ namespace MoonSharp.SourceGenerator
 			return "typeof(" + Names.Of(outer) + ").GetNestedType(" + Names.Literal(nested.MetadataName) + ", global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.NonPublic)";
 		}
 
-		static string MethodDescriptor(MethodPlan m, TypePlan plan)
+		static string ReflectionMethod(MethodPlan m)
 		{
-			if (m.Fallback != null)
-			{
-				string declaring = Names.Of(m.Symbol.ContainingType);
-				string types = "new global::System.Type[] { " + string.Join(", ", m.Symbol.Parameters.Select(ParameterType)) + " }";
-				string lookup = m.IsConstructor
-					? "typeof(" + declaring + ").GetConstructor(" + Flags + ", null, " + types + ", null)"
-					: "typeof(" + declaring + ").GetMethod(" + Names.Literal(m.Symbol.MetadataName) + ", " + Flags + ", null, " + types + ", null)";
-				return "new " + MSI + "MethodMemberDescriptor(" + lookup + ", " + Mode + ")";
-			}
-
-			bool isStatic = m.IsConstructor || m.Symbol.IsStatic;
-			string name = m.IsConstructor ? ".ctor" : m.Symbol.MetadataName;
-			bool ext = IsExtension(m);
-			string pars = m.Symbol.Parameters.Length == 0
-				? "new " + MSB + "ParameterDescriptor[0]"
-				: "new " + MSB + "ParameterDescriptor[] { " + string.Join(", ", m.Symbol.Parameters.Select(ParameterDescriptor)) + " }";
-
-			return "new M(" + m.Id + ", " + Names.Literal(name) + ", " + Bool(isStatic) + ", " + pars + ", " + Bool(ext) + ")";
+			string declaring = Names.Of(m.Symbol.ContainingType);
+			string types = "new global::System.Type[] { " + string.Join(", ", m.Symbol.Parameters.Select(ParameterType)) + " }";
+			string lookup = m.IsConstructor
+				? "typeof(" + declaring + ").GetConstructor(" + Flags + ", null, " + types + ", null)"
+				: "typeof(" + declaring + ").GetMethod(" + Names.Literal(m.Symbol.MetadataName) + ", " + Flags + ", null, " + types + ", null)";
+			return "new " + MSI + "MethodMemberDescriptor(" + lookup + ", " + Mode + ")";
 		}
 
 		static bool IsExtension(MethodPlan m)
 		{
 			return !m.IsConstructor && m.Symbol.IsExtensionMethod;
-		}
-
-		static string ValueDescriptor(TypePlan plan, ValuePlan v, bool property)
-		{
-			if (v.Fallback != null)
-				return ReflectionValue(plan, v, property);
-
-			string access = MSB + "MemberDescriptorAccess." + (v.CanRead && v.CanWrite ? "CanRead | " + MSB + "MemberDescriptorAccess.CanWrite" : v.CanRead ? "CanRead" : "CanWrite");
-			string setFallback = v.SetFallback != null ? ReflectionValue(plan, v, property) : "null";
-			return "new V(" + v.Id + ", " + TypeOf(v.ValueType) + ", " + Names.Literal(v.Name) + ", " + Bool(v.IsStatic) + ", " + access + ", " + setFallback + ")";
 		}
 
 		static string ReflectionValue(TypePlan plan, ValuePlan v, bool property)
@@ -196,61 +277,35 @@ namespace MoonSharp.SourceGenerator
 			return named != null && named.ContainingType != null ? TypeOf(named, named.ContainingType) : "typeof(" + Names.Of(t) + ")";
 		}
 
-		/// <summary>The ParameterDescriptor reflection would build from the ParameterInfo.</summary>
-		static string ParameterDescriptor(IParameterSymbol p)
+		static void EmitMethods(StringBuilder w, TypePlan plan, Helpers helpers, KnownSymbols known)
 		{
-			bool varArgs = p.IsParams && p.Type.TypeKind == TypeKind.Array;
-			return "new " + MSB + "ParameterDescriptor(" + Names.Literal(p.MetadataName) + ", " + ParameterType(p) + ", " + Bool(p.IsOptional) + ", null, "
-				+ Bool(p.RefKind == RefKind.Out) + ", " + Bool(p.RefKind != RefKind.None) + ", " + Bool(varArgs) + ")";
-		}
+			if (plan.MethodCount == 0)
+				return;
 
-		static string Bool(bool b)
-		{
-			return b ? "true" : "false";
-		}
-
-		static void EmitMethodClass(StringBuilder w, TypePlan plan, Helpers helpers, KnownSymbols known)
-		{
 			w.Append(@"
-			sealed class M : " + MSI + @"FunctionMemberDescriptorBase
+			protected override " + MS + "DynValue CallMember(int id, " + MS + "Script script, object obj, " + MS + "ScriptExecutionContext context, " + MS + @"CallbackArguments args, int j)
 			{
-				readonly int m_Id;
-
-				public M(int id, string name, bool isStatic, " + MSB + @"ParameterDescriptor[] parameters, bool isExtensionMethod)
+				switch (id)
 				{
-					m_Id = id;
-					Initialize(name, isStatic, parameters, isExtensionMethod);
-					// Execute hands the context only to a ScriptExecutionContext parameter.
-					ExecuteKeepsNoContext = true;
-				}
-
-				public override " + MS + "DynValue Execute(" + MS + "Script script, object obj, " + MS + "ScriptExecutionContext context, " + MS + @"CallbackArguments args)
-				{
-					" + MSB + "MemberDescriptor.CheckAccess(this, " + MSB + @"MemberDescriptorAccess.CanExecute, obj);
-					int j = args.IsMethodCall ? 1 : 0;
-
-					switch (m_Id)
-					{
 ");
 			foreach (MethodPlan m in plan.Constructors.Concat(plan.Methods))
 			{
-				if (m.Fallback != null)
+				if (m.Fallback != null || m.AccessorOf != null)
 					continue;
 
 				w.Append("\t\t\t\t\t\tcase ").Append(m.Id).Append(":\n\t\t\t\t\t\t{\n");
 
 				if (m.Receiver == Receiver.StructAccess)
-					w.Append("\t\t\t\t\t\t\treturn ((IStructMembers)obj).Call(").Append(m.StructId).Append(", script, context, args);\n");
+					w.Append("\t\t\t\t\t\t\treturn ((IStructMembers)obj).Call(").Append(m.StructId).Append(", script, context, args, j);\n");
 				else
 					EmitCallBody(w, m, plan, helpers, known, "", "\t\t\t\t\t\t\t");
 
 				w.Append("\t\t\t\t\t\t}\n");
 			}
 
-			w.Append(@"					}
+			w.Append(@"				}
 
-					throw new global::System.InvalidOperationException(""no generated member "" + m_Id);
-				}
+				return base.CallMember(id, script, obj, context, args, j);
 			}
 ");
 		}
@@ -480,74 +535,59 @@ namespace MoonSharp.SourceGenerator
 			}
 		}
 
-		static void EmitValueClass(StringBuilder w, TypePlan plan, Helpers helpers)
+		static void EmitValues(StringBuilder w, TypePlan plan, Helpers helpers)
 		{
-			w.Append(@"
-			sealed class V : " + MemberBase + @"
-			{
-				readonly int m_Id;
-				readonly " + MSB + @"IMemberDescriptor m_SetFallback;
+			IEnumerable<ValuePlan> values = plan.Properties.Concat(plan.Fields).Where(v => v.Fallback == null);
 
-				public V(int id, global::System.Type type, string name, bool isStatic, " + MSB + "MemberDescriptorAccess access, " + MSB + @"IMemberDescriptor setFallback)
-					: base(type, name, isStatic, access)
+			if (values.Any(v => v.CanRead))
+			{
+				w.Append(@"
+			protected override " + MS + "DynValue GetMember(int id, " + MS + "Script script, object obj, " + MS + @"ScriptExecutionContext context)
+			{
+				switch (id)
 				{
-					m_Id = id;
-					m_SetFallback = setFallback;
+");
+				foreach (ValuePlan v in values.Where(v => v.CanRead))
+				{
+					w.Append("\t\t\t\t\tcase ").Append(v.Id).Append(":\n\t\t\t\t\t\treturn ");
+
+					if (v.GetReceiver == Receiver.StructAccess)
+						w.Append("((IStructMembers)obj).Get(").Append(v.StructGetId).Append(", script, context);\n");
+					else
+						w.Append(helpers.FromClrResult(v.ValueType, ValueTarget(v, v.GetReceiver, plan), "")).Append(";\n");
 				}
 
-				protected override " + MS + "DynValue GetValueImpl(" + MS + "Script script, object obj, " + MS + @"ScriptExecutionContext context)
-				{
-					switch (m_Id)
-					{
+				w.Append(@"				}
+
+				return base.GetMember(id, script, obj, context);
+			}
 ");
-			foreach (ValuePlan v in plan.Properties.Concat(plan.Fields))
-			{
-				if (v.Fallback != null || !v.CanRead)
-					continue;
-
-				w.Append("\t\t\t\t\t\tcase ").Append(v.Id).Append(":\n");
-
-				if (v.GetReceiver == Receiver.StructAccess)
-					w.Append("\t\t\t\t\t\t\treturn ((IStructMembers)obj).Get(").Append(v.StructGetId).Append(", script, context);\n");
-				else
-					w.Append("\t\t\t\t\t\t\treturn ").Append(helpers.FromClrResult(v.ValueType, ValueTarget(v, v.GetReceiver, plan), "")).Append(";\n");
 			}
 
-			w.Append(@"					}
+			if (!values.Any(v => v.CanWrite && v.SetFallback == null))
+				return;
 
-					throw new global::System.InvalidOperationException(""no generated member "" + m_Id);
-				}
-
-				protected override void SetValueImpl(" + MS + "Script script, object obj, " + MS + @"CallbackArguments args)
-				{
-					if (m_SetFallback != null)
-					{
-						m_SetFallback.SetValue(script, obj, args.RawGet(0, false) ?? " + MS + @"DynValue.Void);
-						return;
-					}
-
-					switch (m_Id)
-					{
-");
-			foreach (ValuePlan v in plan.Properties.Concat(plan.Fields))
+			w.Append(@"
+			protected override void SetMember(int id, " + MS + "Script script, object obj, " + MS + @"CallbackArguments args, int i, string name)
 			{
-				if (v.Fallback != null || !v.CanWrite || v.SetFallback != null)
-					continue;
-
-				w.Append("\t\t\t\t\t\tcase ").Append(v.Id).Append(":\n");
+				switch (id)
+				{
+");
+			foreach (ValuePlan v in values.Where(v => v.CanWrite && v.SetFallback == null))
+			{
+				w.Append("\t\t\t\t\tcase ").Append(v.Id).Append(":\n\t\t\t\t\t\t");
 
 				if (v.SetReceiver == Receiver.StructAccess)
-					w.Append("\t\t\t\t\t\t\t((IStructMembers)obj).Set(").Append(v.StructSetId).Append(", script, args);\n");
+					w.Append("((IStructMembers)obj).Set(").Append(v.StructSetId).Append(", script, args, i, name);\n");
 				else
-					w.Append("\t\t\t\t\t\t\t").Append(ValueTarget(v, v.SetReceiver, plan)).Append(" = ").Append(helpers.ToClrArgument(v.ValueType, "0", "", v.Symbol.Name)).Append(";\n");
+					w.Append(ValueTarget(v, v.SetReceiver, plan)).Append(" = ").Append(helpers.ToClrArgument(v.ValueType, "i", "", null)).Append(";\n");
 
-				w.Append("\t\t\t\t\t\t\treturn;\n");
+				w.Append("\t\t\t\t\t\treturn;\n");
 			}
 
-			w.Append(@"					}
+			w.Append(@"				}
 
-					throw new global::System.InvalidOperationException(""no generated member "" + m_Id);
-				}
+				base.SetMember(id, script, obj, args, i, name);
 			}
 ");
 		}
@@ -606,9 +646,8 @@ namespace MoonSharp.SourceGenerator
 			string sig = ObsoleteContext + " " + MS + "DynValue " + Registry + "IStructMembers.";
 
 			// Calls
-			w.Append(indent).Append(sig).Append("Call(int id, ").Append(MS).Append("Script script, ").Append(MS).Append("ScriptExecutionContext context, ").Append(MS).Append("CallbackArguments args)\n");
+			w.Append(indent).Append(sig).Append("Call(int id, ").Append(MS).Append("Script script, ").Append(MS).Append("ScriptExecutionContext context, ").Append(MS).Append("CallbackArguments args, int j)\n");
 			w.Append(indent).Append("{\n");
-			w.Append(indent).Append("\tint j = args.IsMethodCall ? 1 : 0;\n");
 			w.Append(indent).Append("\tswitch (id)\n").Append(indent).Append("\t{\n");
 			foreach (MethodPlan m in plan.Constructors.Concat(plan.Methods))
 			{
@@ -637,14 +676,14 @@ namespace MoonSharp.SourceGenerator
 			w.Append(indent).Append("}\n\n");
 
 			// Writes
-			w.Append(indent).Append(ObsoleteContext).Append(" void ").Append(Registry).Append("IStructMembers.Set(int id, ").Append(MS).Append("Script script, ").Append(MS).Append("CallbackArguments args)\n");
+			w.Append(indent).Append(ObsoleteContext).Append(" void ").Append(Registry).Append("IStructMembers.Set(int id, ").Append(MS).Append("Script script, ").Append(MS).Append("CallbackArguments args, int i, string name)\n");
 			w.Append(indent).Append("{\n").Append(indent).Append("\tswitch (id)\n").Append(indent).Append("\t{\n");
 			foreach (ValuePlan v in plan.Properties.Concat(plan.Fields))
 			{
 				if (v.Fallback != null || v.StructSetId < 0)
 					continue;
 				w.Append(indent).Append("\t\tcase ").Append(v.StructSetId).Append(": this.").Append(Names.Escape(v.Symbol.Name)).Append(" = ")
-					.Append(helpers.ToClrArgument(v.ValueType, "0", Registry, v.Symbol.Name)).Append("; return;\n");
+					.Append(helpers.ToClrArgument(v.ValueType, "i", Registry, null)).Append("; return;\n");
 			}
 			w.Append(indent).Append("\t}\n");
 			w.Append(indent).Append("\tthrow new global::System.InvalidOperationException(\"no generated member \" + id);\n");
@@ -730,9 +769,9 @@ namespace MoonSharp.SourceGenerator
 		/// <summary>Implemented by partial structs, so their members change the boxed value in place.</summary>
 		internal interface IStructMembers
 		{
-			" + MS + "DynValue Call(int id, " + MS + "Script script, " + MS + "ScriptExecutionContext context, " + MS + @"CallbackArguments args);
+			" + MS + "DynValue Call(int id, " + MS + "Script script, " + MS + "ScriptExecutionContext context, " + MS + @"CallbackArguments args, int j);
 			" + MS + "DynValue Get(int id, " + MS + "Script script, " + MS + @"ScriptExecutionContext context);
-			void Set(int id, " + MS + "Script script, " + MS + @"CallbackArguments args);
+			void Set(int id, " + MS + "Script script, " + MS + @"CallbackArguments args, int i, string name);
 		}
 ");
 			}

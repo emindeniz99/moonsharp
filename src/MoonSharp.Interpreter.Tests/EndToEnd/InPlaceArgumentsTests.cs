@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using MoonSharp.Generated;
 using MoonSharp.Interpreter.Interop;
+using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -132,6 +133,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual("", string.Join("\n", wrong.ToArray()));
 				Assert.AreEqual(4 * (s_Methods.Length * s_Values.Length + s_Values.Length - 1), got.Count);
 			}
+		}
+
+		// get_Value and set_Value run the code of the property, under their own name and that of their parameter. The members
+		// themselves are the same; a runtime gives them in an order of its own.
+		[Test]
+		public void InPlaceArguments_AccessorsAndMembersAreThoseOfReflection()
+		{
+			var results = new List<string>[] { new List<string>(), new List<string>() };
+
+			using (new RegistrySnapshot(typeof(Taker), typeof(Spot)))
+			{
+				for (int k = 0; k < 2; k++)
+				{
+					Register(k == 1);
+					List<string> list = results[k];
+
+					foreach (Type type in new[] { typeof(Taker), typeof(Spot) })
+						foreach (KeyValuePair<string, IMemberDescriptor> m in ((DispatchingUserDataDescriptor)UserData.GetDescriptorForType(type, false)).Members)
+							list.Add(type.Name + "." + m.Key + ": " + m.Value.Name + " " + m.Value.IsStatic + " " + m.Value.MemberAccess);
+
+					list.Sort(string.CompareOrdinal);
+
+					InEveryWay((script, mode) =>
+					{
+						Fill(script);
+
+						foreach (string code in new[] { "me:get_Value()", "me.get_Value(me)", "me.get_Value()", "me:set_Value(3)", "me:set_Value(3, 4)", "me:set_Value()", "me:set_Value(nil)",
+							"me:set_Value('x')", "me:set_Value(2.5)", "me:set_Value(2^40)", "me.set_Value(5)", "me:set_Value({})", "me.Value", "Taker.get_Value()", "Taker.Value", "spot.X", "Spot.X" })
+						{
+							script.Globals["Taker"] = UserData.CreateStatic(typeof(Taker));
+							script.Globals["Spot"] = UserData.CreateStatic(typeof(Spot));
+							list.Add(mode + ": " + code + " = " + script.DoString("local t = table.pack(pcall(function() return " + code + " end)) for i = 1, t.n do t[i] = tostring(t[i]) end return table.concat(t, ' ') .. ' ' .. me.Value", null, "c").String);
+						}
+					});
+				}
+			}
+
+			Assert.AreEqual(string.Join("\n", results[0].ToArray()), string.Join("\n", results[1].ToArray()));
 		}
 
 		static void Forget(CustomConvertersCollection converters)

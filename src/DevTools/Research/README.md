@@ -21,6 +21,7 @@ notes from before that change have numbers of Lua 5.2.
 | [CompileBisect](CompileBisect/README.md) | `Script.LoadString` time and GCs per build; the bisect to `a700bca` | lua-csharp-own-bench.md |
 | [OtherEngines](OtherEngines/README.md) | MoonSharp fork and upstream builds against WattleScript and its history | wattlescript-measured.md, other-managed.md |
 | [RegisterVm](RegisterVm/README.md) | The register VM spike on .NET, NativeAOT and Unity's Mono; instruction counts and coverage | register-vm-spike.md |
+| [BindingSize](BindingSize/README.md) | Bytes of program for each bound type and kind of member | 2026-12-25-binding-size.md |
 | [UnityLocal](UnityLocal/README.md) | The Unity test bed compiled with Unity's own compiler; workloads on Unity's Mono | register-vm-spike.md |
 | [Profile](Profile/README.md) | CPU samples and allocation sites per workload; the prototype A/B | moonsharp-profile.md, PLAN.md |
 | [TableOrder](TableOrder/README.md) | Table iteration order: probes, fuzzers, variant builds and A/B runs | table-order.md, PLAN.md |

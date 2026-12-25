@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishAot>true</PublishAot>
+    <BaseOutputPath>$(BaseIntermediateOutputPath)bin/</BaseOutputPath>
+    <IlcGenerateMstatFile>true</IlcGenerateMstatFile>
+    <IlcGenerateMapFile>true</IlcGenerateMapFile>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <StripSymbols>false</StripSymbols>
+    <NoWarn>$(NoWarn);CS1591;IL2026;IL3050;IL2104;IL3053</NoWarn>
+    <!-- size.py gives the folder with the program it wrote, and the checkout whose generator and library to use -->
+    <Root Condition="'$(Root)' == ''">$(MSBuildThisFileDirectory)../../../..</Root>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Game)/*.cs" />
+    <Reference Include="$(Library)" />
+    <Analyzer Include="$(Generator)" />
+  </ItemGroup>
+</Project>

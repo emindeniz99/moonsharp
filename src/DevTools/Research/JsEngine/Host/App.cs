@@ -136,6 +136,9 @@ static class App
 		if (args[0] == "typecheck-play")
 			return JsEngine.TypeCheck.Trial.Play(args);
 
+		if (args[0] == "reload")
+			return Reloads.Run(args[1]);
+
 		if (args[0] == "typecheck")
 			return JsEngine.TypeCheck.Trial.Run(args);
 

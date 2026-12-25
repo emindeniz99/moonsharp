@@ -77,8 +77,7 @@ own classes in every script, and underline what is wrong. The file is written an
 - **To stop waiting,** each takes an `AbortSignal` as its last argument: `const c = new AbortController(); this.wait(5, c.signal)`, and `c.abort()` ends it with an error, `AbortError`, that you can catch. `this.destroyed` is the signal
   of the component, for functions of yours.
 - **`await`, `setTimeout`, `setInterval`, `AbortController`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
-- **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` need `JsGame.Options.Libraries.Add(JsLibrary.BigIntegers);` before
-  the first script.
+- **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` too.
 - **Types are left out, not checked,** when a script runs. Your code editor checks them (step 6), and Unity itself if you [switch that on](#type-errors-in-the-console). `enum` and `constructor(private x)` work.
 
 ## When something is wrong
@@ -88,8 +87,10 @@ own classes in every script, and underline what is wrong. The file is written an
   changes.
 - **When you save a file in Play mode**, its new code goes into the running game: objects keep their variables, and `start()` does not run again. The Console says so in one line. A line at the top of a file
   runs again only if you changed it.
-- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class. Then all scripts start again, with `onDisable()`,
+- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class, the first `#private` method.
+  The same is true for an `async` function that waits in its middle and has another text now, and for an import that the other file does not export any more. Then all scripts start again, with `onDisable()`,
   `onDestroy()`, a new object, `onEnable()` and `start()`, and the Console says why. What was in their variables is gone then; what is in C# stays.
+- One thing changes without a word: an object that a function made with `{ .. }` keeps its values, and does not get a function that is new in it. Its other functions have the new code. Stop and play again there.
 - With a mistake in a file the old code goes on until it is repaired.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
@@ -207,11 +208,20 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 `Documentation~/API.md` has everything that is public, with what it costs.
 
-## Parts that are off
+## How much of JavaScript a game contains
 
-*Project Settings > JavaScript Engine* has a tick for each part of JavaScript that most games do not need, with what it adds to a download. With the tick all scripts of the game have it. Without it nothing of
-it is compiled, and a script that uses it gets an error that says where the tick is. A tick is a scripting define symbol for all platforms, `JSENGINE_TEMPORAL` for example. An engine of your own gets such a part
-with `Libraries = { JsTemporal.Library }`.
+*Project Settings > JavaScript Engine* says how much of JavaScript the game contains:
+
+- **Full**: all of it. A new project begins with this.
+- **Small**: without what most games never use: typed arrays, objects in `console.log`, `WeakRef` and `using`, `Proxy`, big integers, decorators, `eval` and `with`. The page says how much smaller the download is.
+- **Custom**: a tick for each of these, and for regular expressions, `\p{..}` in them and TypeScript, with what each adds to the download, what it is for, and the error that a script gets without it.
+
+Nothing of a part without its tick is compiled. A script that uses it gets an error that names the tick, in the editor too: `Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine,
+tick "Proxy"`. For syntax, such as `10n`, a decorator or a pattern, the error comes when the file is imported. `console.log` shows objects in the editor and in development builds whatever the tick says.
+
+Below that is what a new project does not have: **Temporal**, and the debugger in release builds. **Apply** writes all changes at once, as scripting define symbols for all platforms, and Unity compiles once. A
+build script can set them too: `JSENGINE_NO_PROXY`, `JSENGINE_TEMPORAL` and so on. What has no tick stays: nearly every script needs it, or it is a few KB that nobody should have to think about. An engine of your
+own gets Temporal with `Libraries = { JsTemporal.Library }`.
 
 ## On a phone
 
@@ -226,9 +236,10 @@ C# of an Android game (ARM64, IL2CPP, `-Os`) in KB, against the same game withou
 
 | | code, stripping High | download | code, Minimal | download |
 |---|---:|---:|---:|---:|
-| the engine | 1,320 | 856 | 1,527 | 998 |
-| this package around it: components, Unity's types, new scripts | 265 | 170 | 203 | 121 |
-| `JsPhysics` and `JsPhysics2D` | 13 | 9 | 12 | 11 |
+| the engine | 1,322 | 869 | 1,430 | 959 |
+| this package around it: components, Unity's types, big integers | 231 | 155 | 217 | 136 |
+| `JsPhysics` and `JsPhysics2D` | 12 | 8 | 11 | 9 |
+| with **Small** instead of Full | | −130 | | −135 |
 
 Unity also keeps its native code for physics when C# of the game names a collision. That is why these two are assemblies of their own. How much that is was not measured.
 

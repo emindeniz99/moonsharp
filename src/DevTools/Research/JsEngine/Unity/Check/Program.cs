@@ -16,6 +16,9 @@ static class SampleCheck
 
 	internal static int Main(string[] args)
 	{
+		if (args.Length > 2 && args[2] == "none")
+			return LeftOut();
+
 		Directory.SetCurrentDirectory(args[1]);
 		Scene.Assemblies.Add(typeof(SampleCheck).Assembly);
 		Scene.Import = path =>
@@ -164,19 +167,7 @@ static class SampleCheck
 			Is(line, types.Contains("\n" + line), true);
 #endif
 
-		// The page with the modules in the project's settings: a tick is a scripting define symbol for every platform.
-		PlayerSettings.Defines["Android"] = new[] { "MINE" };
-		SettingsProvider page = JsEngine.Editor.JsModules.Page();
-		page.guiHandler("");
-		string temporal = EditorGUILayout.Shown.Find(l => l.StartsWith("[ ] Temporal"));
-		Is("a module is off", temporal != null, true);
-		EditorGUILayout.Click = temporal.Substring(4);
-		page.guiHandler("");
-		Is("a module is on", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))),
-			"Android:MINE,JSENGINE_TEMPORAL Server:JSENGINE_TEMPORAL Standalone:JSENGINE_TEMPORAL WebGL:JSENGINE_TEMPORAL iPhone:JSENGINE_TEMPORAL");
-		page.guiHandler("");
-		Is("and off again", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))), "Android:MINE Server: Standalone: WebGL: iPhone:");
-		Is("the tick for the debugger", EditorGUILayout.Shown.Exists(l => l.StartsWith("[ ] Debugger and profiler in release builds too")), true);
+		SettingsPage();
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
 			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), 1);
 
@@ -192,6 +183,9 @@ static class SampleCheck
 #else
 		Is("a tick", Lines(), "function");
 #endif
+#if !JSENGINE_NO_BIG_INTEGERS || JSENGINE_TEMPORAL
+		Is("big integers without a line of C#", JsGame.Engine.Run("String(2n ** 70n)").ToString(), "1180591620717411303424");
+#endif
 		Scene.Stop();
 
 #if UNITY_EDITOR
@@ -199,6 +193,77 @@ static class SampleCheck
 #endif
 		s_Bad += UnityTests.RunAll();
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");
+		return s_Bad;
+	}
+
+	// How much of JavaScript the game has: each tick is a scripting define symbol for every platform, and Apply writes them.
+	static void SettingsPage()
+	{
+		string[] before = PlayerSettings.Defines.TryGetValue("Android", out before) ? before : null;
+		PlayerSettings.Defines["Android"] = new[] { "MINE" };
+		SettingsProvider page = JsEngine.Editor.JsModules.Page();
+		Func<string> android = () => string.Join(" ", PlayerSettings.Defines["Android"]), iphone = () => PlayerSettings.Defines.ContainsKey("iPhone") ? string.Join(" ", PlayerSettings.Defines["iPhone"]) : "-";
+		Func<string, bool> shows = line => EditorGUILayout.Shown.Exists(l => l.StartsWith(line));
+		Action look = () => { EditorGUILayout.Shown.Clear(); page.guiHandler(""); };
+		Action<string> tick = name => { look(); EditorGUILayout.Click = EditorGUILayout.Shown.Find(l => l.Substring(Math.Min(4, l.Length)).StartsWith(name)).Substring(4); page.guiHandler(""); EditorGUILayout.Click = null; look(); };
+		Action apply = () => { GUILayout.Press = "Apply: Unity compiles again"; page.guiHandler(""); GUILayout.Press = null; look(); };
+		const string small = "JSENGINE_NO_TYPED_ARRAYS JSENGINE_NO_CONSOLE_TEXT JSENGINE_NO_WEAKREF JSENGINE_NO_PROXY JSENGINE_NO_BIG_INTEGERS JSENGINE_NO_DECORATORS JSENGINE_NO_EVAL";
+
+		look();
+		Is("a new project has all", shows("JavaScript in the game: Full") + " " + shows("[x] Proxy") + " " + shows("[ ] Temporal") + " " + shows("[ ] Debugger and profiler in release builds too"), "True False True True");
+		tick("Temporal");
+		Is("nothing before Apply", android() + iphone(), "MINE-");
+		apply();
+		Is("a module is on", android() + "," + iphone(), "MINE JSENGINE_TEMPORAL,JSENGINE_TEMPORAL");
+		tick("Temporal"); apply();
+		Is("and off again", android() + "," + iphone(), "MINE,");
+		EditorGUILayout.Choose = 1; look(); apply();
+		Is("Small", android() + "," + iphone(), "MINE " + small + "," + small);
+		Is("Small stays chosen", shows("JavaScript in the game: Small") + " " + shows("A download of " + JsEngine.Editor.JsSizes.Of("SMALL", false) + " KB less"), "True True");
+		EditorGUILayout.Choose = 2; look();
+		Is("Custom opens the ticks", shows("[ ] Proxy") + " " + shows("[x] TypeScript"), "True True");
+		tick("TypeScript"); tick("Proxy"); apply();
+		Is("Custom", iphone(), small.Replace(" JSENGINE_NO_PROXY", "") + " JSENGINE_NO_TYPESCRIPT");
+		tick("Temporal");
+		Is("what Temporal needs", EditorGUILayout.Shown.Exists(l => l.Contains("whole numbers") && l.EndsWith("It stays in the game, because Temporal needs it.")), true);
+		tick("Temporal");
+		EditorGUILayout.Choose = 0; look(); apply();
+		Is("Full again", android() + "," + iphone(), "MINE,");
+
+		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.Parts.Concat(JsEngine.Editor.JsModules.All).Append(JsEngine.Editor.JsModules.Debugger))
+			Is(m.Name + " has its KB", JsEngine.Editor.JsSizes.Of(m.Symbol, false) > 0, true);
+
+		if (before != null)
+			PlayerSettings.Defines["Android"] = before;
+	}
+
+	// A game without any of the parts. What the page says that a script gets is what it gets, and the file is refused when it is imported.
+	static int LeftOut()
+	{
+		var scripts = new Dictionary<string, string>
+		{
+			{ "TYPED_ARRAYS", "new Uint8Array(1)" }, { "CONSOLE_TEXT", "console.log({ a: 1 })" }, { "WEAKREF", "{ using a = null; }" }, { "PROXY", "new Proxy({}, {})" }, { "BIG_INTEGERS", "1 + 10n" },
+			{ "DECORATORS", "@f class A { }" }, { "EVAL", "eval('1')" }, { "REGEXP", "/a/.test('a')" }, { "UNICODE_PATTERNS", "/\\p{L}/u" }, { "TYPESCRIPT", "let a: number;" }
+		};
+
+		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.Parts)
+		{
+			string key = m.Symbol.Substring("JSENGINE_NO_".Length), got, where = "Project Settings > JavaScript Engine, tick \"" + m.Name + "\"";
+			string line = null;
+			var engine = new Engine(new EngineOptions { Console = (level, text) => line = text });
+
+			try { engine.Run(scripts[key], key == "TYPESCRIPT" ? "a.ts" : "a.js"); got = line; }
+			catch (JsException e) { got = e.Message; }
+
+			if (key == "CONSOLE_TEXT")
+				Is(m.Name, got, "[object Object]");
+			else if (key == "UNICODE_PATTERNS") // the patterns are out too, so only the compiler of the page's text can be asked: Tests/left-out.sh does it for each part alone
+				continue;
+			else
+				Is(m.Name, got.StartsWith(m.Error) && got.Contains(where) ? "" : got, "");
+		}
+
+		Console.WriteLine(s_Bad == 0 ? "LEFT_OUT_PASS" : "LEFT_OUT_FAIL");
 		return s_Bad;
 	}
 

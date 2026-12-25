@@ -184,6 +184,7 @@ namespace JsEngine
 			if (m_MemoryLeft < 0)
 			{
 				long held;
+				ForgetFrames();
 
 				if (!new MemoryMeter().Measure(this, m_Deadline, out held))
 					return Stop("Error", "the time limit is over");
@@ -211,6 +212,9 @@ namespace JsEngine
 
 			return true;
 		}
+
+		// The places above the last frame still have the functions that ran there. The memory limit does not count them, and the collector cannot take them.
+		void ForgetFrames() { Array.Clear(m_Frames, m_FrameCount, m_Frames.Length - m_FrameCount); }
 
 		bool Stop(string kind, string message)
 		{
@@ -729,7 +733,7 @@ namespace JsEngine
 		{
 			int[] registers = pattern.Registers;
 
-			if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
+			if (pattern.Keys != null || o.Data != null || !IteratesPlainly(o) || HasReturn()) // Data: of a sparse array there is more
 				return false;
 
 			Value[] items = o.Items;
@@ -1586,6 +1590,12 @@ namespace JsEngine
 						continue;
 					case Op.KnownCall:
 						pc += KnownCall(ref i, bp);
+						continue;
+					case Op.MathStart:
+						pc = StartMath(ref i, bp, pc);
+						continue;
+					case Op.MathEnd:
+						pc = EndMath(ref i, bp, pc);
 						continue;
 					case Op.Concat:
 						m_Pc = pc;

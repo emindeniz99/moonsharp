@@ -1,0 +1,4 @@
+import * as b from './hoisted2.mjs';
+import { twice } from './hoisted2.mjs';
+console.log('c', typeof b.twice, twice(1), Object.getOwnPropertyNames(b).join());
+for (const f of [() => Object.keys(b), () => b.K, () => ({ ...b }), () => Object.hasOwn(b, 'K'), () => Object.getOwnPropertyDescriptor(b, 'K'), () => b.propertyIsEnumerable('K'), () => { for (const k in b) console.log(k); }, () => Object.freeze(b), () => { b.twice = 1; }, () => Reflect.set(b, 'twice', 1), () => { delete b.twice; }, () => Reflect.deleteProperty(b, 'twice'), () => delete b[7], () => Reflect.defineProperty(b, 'twice', { value: twice }), () => Reflect.defineProperty(b, 'twice', { value: 1 }), () => Reflect.defineProperty(b, 'twice', { enumerable: false }), () => Reflect.ownKeys(b).map(String), ()=>JSON.stringify(Object.getOwnPropertyDescriptor(b,'twice'))]) try { console.log(String(f)); console.log(f()); } catch (e) { console.log(e.name); }

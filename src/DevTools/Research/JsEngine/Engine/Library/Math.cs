@@ -317,6 +317,33 @@ namespace JsEngine
 			return 3 + count;
 		}
 
+		int StartMath(ref Instr i, int bp, int pc)
+		{
+			if (!IsMath(i.N))
+				return pc;
+
+			Stack[bp + i.A].SetNumber(0);
+			return i.Target;
+		}
+		// After arguments that can have changed Math: StartMath has looked before them. If the call is to do nevertheless, its function is here now.
+		int EndMath(ref Instr i, int bp, int pc)
+		{
+			int f = bp + i.A;
+			ref Value x = ref Stack[f + 2], y = ref Stack[i.N < FirstOfTwo ? f + 2 : f + 3];
+
+			if (!Stack[f].IsNumber)
+				return pc;
+
+			if (x.IsNumber && y.IsNumber)
+			{
+				Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
+				return i.Target;
+			}
+
+			Stack[f] = Value.Of((JsFunction)m_MathFunctions[i.N]);
+			Stack[f + 1] = Value.Of(m_Math);
+			return pc;
+		}
 		double OfMath(int math, double x, double y)
 		{
 			switch (math)
@@ -392,6 +419,10 @@ namespace JsEngine
 			if (y == 0)
 				return 1;
 
+			// The nearest number, which Math.Pow misses at times.
+			if (y == 2)
+				return x * x;
+
 			if (double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y))
 				return double.NaN;
 
@@ -429,12 +460,24 @@ namespace JsEngine
 
 		static double ExpLess1(double d)
 		{
-			double e = Math.Exp(d);
+			if (!(Math.Abs(d) < 700))
+				return Math.Exp(d) - 1;
 
-			if (e == 1)
-				return d;
+			// d is times * ln 2 + part, with ln 2 in two pieces, and lost is what part lacks. e ** part - 1 is its series.
+			double times = Math.Floor(d / 0.6931471805599453 + 0.5), high = d - times * 0.6931471803691238, low = times * 1.9082149292705877e-10;
+			double part = high - low, lost = (high - part) - low, half = part * part / 2, rest = 0;
 
-			return Math.Abs(d) > 1 ? e - 1 : (e - 1) * (d / Math.Log(e));
+			for (int k = 15; k > 2; k--)
+				rest = (rest + 1) * part / k;
+
+			rest = rest * half + lost * (1 + part);
+
+			if (times == 0)
+				return d == 0 ? d : part + (half + rest);
+
+			double power = BitConverter.Int64BitsToDouble((long)times + 1023 << 52), sum = part + half, over = half - (sum - part);
+			double whole = power - 1, big = power * sum, all = whole + big, kept = all - whole;
+			return all + (((whole - (all - kept)) + (big - kept)) + power * (over + rest));
 		}
 
 		// Exact for the powers of two.

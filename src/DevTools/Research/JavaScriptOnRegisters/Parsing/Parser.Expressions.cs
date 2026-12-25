@@ -69,10 +69,15 @@ namespace JsEngine.Parsing
 			if (!Enter())
 				return Bad();
 
+			bool around = m_NoIn;
+			m_NoIn = noIn;
 			Expression e = ParseMaybeAssignInner(noIn);
+			m_NoIn = around;
 			m_Depth--;
 			return e;
 		}
+
+		bool m_NoIn; // for the body of an arrow function: in the head of a for its `in` is that of the for
 
 		static bool IsArrow(Expression e) { return e.Kind == NodeKind.ArrowFunctionExpression && !e.Parenthesized; }
 
@@ -1423,7 +1428,7 @@ namespace JsEngine.Parsing
 				if (!simple)
 					m_Scope.BodyStart = at;
 
-				f.Body = ParseMaybeAssign(false);
+				f.Body = ParseMaybeAssign(m_NoIn);
 				CheckCover(at);
 				f.ContainsAwait = m_ContainsAwait;
 			}

@@ -243,7 +243,7 @@ namespace JsEngine
 		}
 
 		// Stack[at], anything iterable, becomes an iterator in Stack[at] and Stack[at + 1].
-		bool OpenIterator(int at)
+		internal bool OpenIterator(int at)
 		{
 			if (Stack[at].IsArray && IteratesPlainly((JsArray)Stack[at].Object))
 			{
@@ -290,7 +290,7 @@ namespace JsEngine
 
 		// 1: the next value is in Stack[to], 0: there is none, -1: an error. After the last two nothing has to be closed. At the end Stack[to] is the value that a
 		// generator returned.
-		int StepIterator(int at, int to, bool ofEnd = false, bool isDropped = false)
+		internal int StepIterator(int at, int to, bool ofEnd = false, bool isDropped = false)
 		{
 			int step = StepOnce(at, to, ofEnd, isDropped);
 
@@ -384,7 +384,7 @@ namespace JsEngine
 		}
 
 		// When nobody wants the rest. failed: because of an error, which stays the error.
-		bool CloseIterator(int at, bool failed)
+		internal bool CloseIterator(int at, bool failed)
 		{
 			Value self = Stack[at], error = Error;
 			bool plain = self.IsUndefined || Stack[at + 1].IsNumber, isNew = m_IsNew;

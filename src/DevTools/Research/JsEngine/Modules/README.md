@@ -9,6 +9,7 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 | Module | Line | Symbol in Unity | |
 |---|---|---|---|
 | [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
+| [Intl](Intl/README.md) | `JsIntl.For("tr-TR", files)` | `JSENGINE_INTL` | numbers, prices, dates and plurals in each language |
 
 **In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The line above
 is still needed, and code that has to compile without the tick stands in `#if JSENGINE_TEMPORAL`.

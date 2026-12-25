@@ -158,9 +158,11 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 ```csharp
 JsGame.Options.Libraries.Add(JsTemporal.Library); // Temporal: dates and times
+JsGame.Options.Libraries.Add(JsIntl.For("tr-TR", turkish.text)); // Intl: 1.234.567,89, prices and plurals in the player's language
 ```
 
-A tick is a scripting define symbol, `JSENGINE_TEMPORAL`, for all platforms.
+A tick is a scripting define symbol, `JSENGINE_TEMPORAL` or `JSENGINE_INTL`, for all platforms. `Intl` knows English by itself. The other languages are files in `Modules/Intl/Languages`: `turkish` above is `tr.txt` in a field of the
+type `TextAsset`. Unity puts only files into the game that something refers to.
 
 ## On a phone
 

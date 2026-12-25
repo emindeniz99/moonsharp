@@ -202,7 +202,7 @@ namespace JsEngine
 		}
 
 		// done is false when the property or the object does not allow it; with mustDo that is an error.
-		bool DefineOwn(JsObject o, int at, Name name, ref Descriptor d, bool mustDo, out bool done)
+		internal bool DefineOwn(JsObject o, int at, Name name, ref Descriptor d, bool mustDo, out bool done)
 		{
 			done = false;
 
@@ -651,7 +651,7 @@ namespace JsEngine
 		bool PutKey(Value v, Value key, Value value) { return WriteElement(ref v, ref key, ref value); }
 
 		// ToObject.
-		bool ToObject(Value v, out JsObject o)
+		internal bool ToObject(Value v, out JsObject o)
 		{
 			o = ObjectOf(ref v);
 
@@ -700,7 +700,7 @@ namespace JsEngine
 		}
 
 		// The value in new Number(5), or the value itself.
-		static Value Unbox(Value v)
+		internal static Value Unbox(Value v)
 		{
 			if (!v.IsObject)
 				return v;

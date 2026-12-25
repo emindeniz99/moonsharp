@@ -20,12 +20,13 @@ namespace JsEngine.Editor
 		internal static readonly Module[] All =
 		{
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Text = "Temporal, new dates and times. In C#: Libraries.Add(JsTemporal.Library)" },
+			new Module { Name = "Intl", Symbol = "JSENGINE_INTL", Text = "Intl, numbers, prices and plurals in each language. In C#: Libraries.Add(JsIntl.For(locale, files))" },
 		};
 
 		[SettingsProvider]
 		internal static SettingsProvider Page()
 		{
-			return new SettingsProvider("Project/JavaScript Engine", SettingsScope.Project, new[] { "JavaScript", "TypeScript", "Temporal", "module" }) { guiHandler = search => Show() };
+			return new SettingsProvider("Project/JavaScript Engine", SettingsScope.Project, new[] { "JavaScript", "TypeScript", "Temporal", "Intl", "module" }) { guiHandler = search => Show() };
 		}
 
 		static void Show()

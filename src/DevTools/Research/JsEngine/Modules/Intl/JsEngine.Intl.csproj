@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A module: an assembly of its own that uses the inside of the engine (../README.md). Unity compiles it with JsEngine.Intl.asmdef. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>JsEngine.Intl</AssemblyName>
+    <RootNamespace>JsEngine</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Tests/**" />
+    <ProjectReference Include="../../Engine/Engine.csproj" />
+  </ItemGroup>
+</Project>

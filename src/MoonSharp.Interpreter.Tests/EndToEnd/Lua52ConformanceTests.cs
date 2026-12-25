@@ -385,7 +385,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 				foreach (bool registers in new[] { false, true })
-					Assert.AreEqual(expected, RunIn(version, registers, code), version + (registers ? ", registers" : ", stack"));
+				{
+					string how = version + (registers ? ", registers" : ", stack");
+					Assert.AreEqual(expected, RunIn(version, registers, code), how);
+					Assert.AreEqual(expected, RunDump(version, registers, code), how + ", from a dump");
+				}
+		}
+
+		static string RunDump(LuaVersion version, bool registers, string code)
+		{
+			var from = new Script(CoreModules.Preset_Complete, version);
+			from.Options.RegisterVm = registers;
+			var to = new Script(CoreModules.Preset_Complete, version);
+			to.Options.RegisterVm = registers;
+			to.Options.BinaryChunks = BinaryChunks.Allowed;
+
+			using (var stream = new System.IO.MemoryStream())
+			{
+				from.Dump(from.LoadString(code, null, "c"), stream);
+				stream.Position = 0;
+				return to.DoStream(stream).String;
+			}
 		}
 
 		// A single assignment evaluated its value first, then the table and the key of the target. The expected texts are Lua 5.2's

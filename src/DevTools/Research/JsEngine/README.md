@@ -52,6 +52,8 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   (`Library/Buffers.cs`, `buffers.js`). [Below](#typed-arrays) is what they cost.
 
   time: a host that does not want that deletes `Function` and its `constructor`. A bound function takes one of the 200 levels of C# calls.
+- **`arguments`** is an object with its elements in an array. In code that is not strict it is tied to the parameters, as `arguments[0] = 1` and `a = 1` can show it: only a function that assigns to a parameter or
+  hands `arguments` out, other than with `apply`, `call` or `...`, pays for it with parameters in cells. `arguments.js` has 20 lines.
 - **Attributes of elements.** `Object.freeze([1, 2])` or a getter at `a[0]` gives the array an `OddItems` (`Descriptors.cs`). The values stay in `Items`, so reading is as fast as before; the loop leaves
   writing to an array that has one to `SetElement`.
 
@@ -78,9 +80,9 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 
 Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, big integers, `with` and direct `eval`, `Iterator` with its helpers. `NotSupportedException` says so while it compiles where it is syntax.
 
-test262, with the runner of `research/javascript-conformance`: 64,304 of 82,908 runs pass (77%), under `language` 40,103 of 43,780 (91%), and none ends in an exception of C#; 13,339 need something of the list above. Different from the standard on purpose so far: private methods are found through the prototype, not added to each object; a class that is evaluated twice has the same private names; `arguments` has the values of the call, also after an assignment to a parameter; a `var` of the body with the name of a parameter is that parameter, also for functions in defaults.
+test262, with the runner of `research/javascript-conformance`: 64,304 of 82,908 runs pass (77%), under `language` 40,103 of 43,780 (91%), and none ends in an exception of C#; 13,339 need something of the list above. Different from the standard on purpose so far: private methods are found through the prototype, not added to each object; a class that is evaluated twice has the same private names.
 
-Known gaps: `push`, `pop` and the other methods of arrays do not ask yet whether an element or the length is fixed, except where they add; a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+Known gaps: `push`, `pop` and the other methods of arrays do not ask yet whether an element or the length is fixed, except where they add; a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; a function declared in a block is not
 visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 

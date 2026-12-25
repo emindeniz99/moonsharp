@@ -135,7 +135,12 @@ namespace JsEngine
 				JsArray elements = ElementsOf(o);
 				Accessor pair = elements != null && elements.Odd != null ? elements.Odd.AccessorAt(at) : null;
 
-				if (pair == null && !FindItem(o, at, out d.Value))
+				if (pair != null && pair.Cell != null)
+				{
+					d.Value = pair.Cell.Value;
+					pair = null;
+				}
+				else if (pair == null && !FindItem(o, at, out d.Value))
 					return false;
 
 				Describe(ref d, elements.Odd != null ? elements.Odd.FlagsOf(at) : Flags.All, pair);
@@ -245,6 +250,23 @@ namespace JsEngine
 			if (isAccessor != old.IsAccessor && exists)
 				flags &= isAccessor ? ~Flags.Writable : (given & Parts.Writable) != 0 ? Flags.All : ~Flags.Writable;
 
+			Accessor mapped = m_HasOdd && at >= 0 ? AccessorAt(o, at) : null;
+
+			// What ties an element of `arguments` to a parameter ends when it gets a getter or cannot be written any more.
+			if (mapped != null && mapped.Cell != null)
+			{
+				if (!isAccessor && (d.Has & Parts.Value) != 0)
+					mapped.Cell.Value = d.Value;
+
+				if (!isAccessor && (flags & Flags.Writable) != 0)
+				{
+					ElementsOf(o).Odd.Set(at, flags, mapped);
+					return true;
+				}
+
+				ElementsOf(o).Odd.Remove(at);
+			}
+
 			if (isAccessor)
 			{
 				Charge(32);
@@ -308,7 +330,13 @@ namespace JsEngine
 
 			if (at < elements.Length)
 			{
-				elements.Items[at].Set(ref value);
+				Accessor pair = elements.Odd != null ? elements.Odd.AccessorAt(at) : null;
+
+				if (pair != null && pair.Cell != null)
+					pair.Cell.Value = value;
+				else
+					elements.Items[at].Set(ref value);
+
 				return true;
 			}
 

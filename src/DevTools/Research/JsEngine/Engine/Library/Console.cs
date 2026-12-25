@@ -426,7 +426,7 @@ namespace JsEngine
 				}
 
 				JsArray elements = ElementsOf(o);
-				bool isList = o.Kind == ObjectKind.Array;
+				bool isArguments = o.Kind == ObjectKind.Arguments, isList = o.Kind == ObjectKind.Array || isArguments;
 				var table = o.Data as Table;
 				string name = ClassName(o), front = "", tag = Tagged(o, name);
 				string prefix = (name ?? "[" + (isList ? "Array" : "Object") + (isList ? "(" + elements.Length + ")" : "") + ": null prototype]") + (name != null && isList ? "(" + elements.Length + ")" : table != null ? "(" + table.Count + ")" : "") + tag + " ";
@@ -441,7 +441,7 @@ namespace JsEngine
 				int items = elements != null ? elements.Length : 0;
 
 				if (isList)
-					front = name == "Array" && tag.Length == 0 ? "" : prefix;
+					front = isArguments ? "[Arguments] " : name == "Array" && tag.Length == 0 ? "" : prefix;
 				else if (o is JsFunction)
 					front = Function((JsFunction)o, name);
 				else if (o.Kind == ObjectKind.RegExp && o.Data is Pattern)
@@ -572,7 +572,11 @@ namespace JsEngine
 					if (k > from)
 						output.Add("<" + (k - from) + " empty item" + (k - from > 1 ? "s" : "") + ">");
 					else
-						output.Add(a.Items[k].IsHole ? Accessors(a.Odd.AccessorAt(k++)) : Show(ref a.Items[k++], depth + 1));
+					{
+						Accessor pair = a.Items[k].IsHole ? a.Odd.AccessorAt(k) : null;
+						output.Add(pair == null ? Show(ref a.Items[k], depth + 1) : pair.Cell != null ? Show(ref pair.Cell.Value, depth + 1) : Accessors(pair));
+						k++;
+					}
 				}
 
 				m_Indentation -= 2;

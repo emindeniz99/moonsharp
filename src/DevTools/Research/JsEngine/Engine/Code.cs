@@ -92,6 +92,7 @@ namespace JsEngine
 		IteratorNext, // R(B) = the next value of the iterator R(A), or undefined
 		IteratorRest, // R(B) = an array of those that are left
 		IteratorClose, // the iterator R(A) is not needed any more; N = 1: because of the error R(B), which goes on
+		MapArguments, // the elements of the arguments object R(A) are the cells in the C registers from R(B) on
 		StartAsync, // makes the promise of this async function
 		AsyncDelegate, // the same in an async generator: R(B) = what to await, for an iterator of AsyncOpen
 		AsyncDelegated, // R(B), awaited, = the value; R(A + 3) = whether it has ended
@@ -199,6 +200,7 @@ namespace JsEngine
 		public bool IsAsync, IsGenerator;
 		public int Generator; // the register with the state of a generator or an async function, or -1
 		public int Arguments; // the register for `arguments`, or -1
+		public bool HasPlainArguments; // `arguments` is not tied to the parameters, and arguments.callee is an error
 		public int Length; // as a script sees it: the parameters before the first with a default
 	}
 }

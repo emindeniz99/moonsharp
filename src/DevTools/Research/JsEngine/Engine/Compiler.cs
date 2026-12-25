@@ -224,6 +224,7 @@ namespace JsEngine
 			return m_Functions.Count - 1;
 		}
 
+		bool m_Tangled; // defaults, patterns or a rest among the parameters
 		HashSet<Variable> m_Waiting; // the parameters, and the variables of a loop, that have no value yet where the code is
 
 		static bool IsPlain(Expression e) { return e.Kind == NodeKind.NumericLiteral || e.Kind == NodeKind.StringLiteral || e.Kind == NodeKind.BooleanLiteral || e.Kind == NodeKind.NullLiteral || e.Kind == NodeKind.Identifier || e.Kind == NodeKind.MemberExpression && !((MemberExpression)e).Computed && (((MemberExpression)e).Object.Kind == NodeKind.ThisExpression || IsPlain(((MemberExpression)e).Object)); }
@@ -233,6 +234,7 @@ namespace JsEngine
 			m_Position = f.Start;
 			m_ThisIsThere = m_Kind != FunctionKind.DerivedConstructor;
 			int count = f.Params.Length;
+			m_Tangled = !f.SimpleParameters;
 
 			// constructor(private x): a parameter that becomes a field.
 			for (int k = 0; k < count; k++)
@@ -291,6 +293,23 @@ namespace JsEngine
 						f.Scope.Variables[k].NeedsCheck = true;
 			}
 
+			// In code that is not strict arguments[0] is the first parameter itself: if both can be seen, the parameters are in cells and the object holds these.
+			bool mapped = m_Arguments >= 0 && m_Kind != FunctionKind.Arrow && !m_Strict && f.SimpleParameters && count > 0;
+
+			if (mapped)
+			{
+				bool changes = f.Scope.ArgumentsGoOut > 0;
+
+				for (int k = 0; k < f.Scope.Count; k++)
+					changes |= f.Scope.Variables[k].Kind == VariableKind.Parameter && (f.Scope.Variables[k].Assigned || f.Scope.Variables[k].LastVar >= 0);
+
+				mapped = changes;
+
+				for (int k = 0; k < f.Scope.Count && mapped; k++)
+					if (f.Scope.Variables[k].Kind == VariableKind.Parameter)
+						f.Scope.Variables[k].Captured = f.Scope.Variables[k].Assigned = true;
+			}
+
 			for (int k = 0; k < count; k++)
 			{
 				Node p = Target(f.Params[k]);
@@ -342,6 +361,9 @@ namespace JsEngine
 					if (v.Slot >= 0 && InCell(v))
 						Emit(Op.CellFrom, v.Slot, 0, 0);
 				}
+
+				if (mapped)
+					Emit(Op.MapArguments, m_Arguments, first, count);
 			}
 
 			Prologue(f.Scope, () =>
@@ -356,6 +378,19 @@ namespace JsEngine
 					int save = m_Next;
 					Node p = f.Params[k];
 					Assign(p.Kind == NodeKind.RestElement ? ((SpreadElement)p).Argument : p, first + k, true);
+					m_Next = save;
+				}
+
+				for (int k = 0; k < f.Scope.Count; k++)
+				{
+					Variable v = f.Scope.Variables[k];
+
+					if (v.StartsAs == null)
+						continue;
+
+					int save = m_Next;
+					Variable p = v.StartsAs;
+					WriteVariable(v, InCell(p) ? ReadVariable(p, Temporary()) : p.Slot, true);
 					m_Next = save;
 				}
 			});
@@ -432,6 +467,10 @@ namespace JsEngine
 				parameters();
 
 			EnterScope(scope, true);
+
+			for (int k = 0; k < scope.Count; k++)
+				if (scope.Variables[k].StartsAsArguments && scope.Variables[k].Kind == VariableKind.Var)
+					WriteVariable(scope.Variables[k], m_Arguments, true);
 		}
 
 		// One function for the static fields and the static blocks of a class, called once with the class as this.
@@ -523,7 +562,7 @@ namespace JsEngine
 			m_Position = p.Start;
 
 			if (p.Computed)
-				Emit(Op.DefineElem, self, key, value);
+				Emit(Op.DefineElem, self, key, value, IsNameless(p.Value) ? 1 : 0);
 			else if (Runtime.IndexOf(text) >= 0)
 				Emit(Op.DefineElem, self, ~Constant(Value.Of(text)), value);
 			else
@@ -545,7 +584,7 @@ namespace JsEngine
 				Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
 				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
-				Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
+				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
 			};
 		}
 
@@ -1793,18 +1832,14 @@ namespace JsEngine
 			}
 
 			Expr(f.Right, state);
+			bool isIn = f.Kind == NodeKind.ForInStatement;
 
 			for (int k = 0; f.Scope != null && k < f.Scope.Count; k++)
 				m_Waiting.Remove(f.Scope.Variables[k]);
 
-			bool isIn = f.Kind == NodeKind.ForInStatement;
-
-			if (isIn)
-				Emit(Op.KeysIn, state, 0, 0);
-
 			int position = m_Position;
 			m_Position = f.Right.Start;
-			Emit(f.Await ? Op.AsyncOpen : Op.ForOfPrep, state, 0, 0, isIn ? 1 : 0);
+			Emit(isIn ? Op.KeysIn : f.Await ? Op.AsyncOpen : Op.ForOfPrep, state, 0, 0);
 			m_Position = position;
 			Loop loop = Open(true, false);
 			loop.Iterator = isIn ? -1 : state;

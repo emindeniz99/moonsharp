@@ -145,6 +145,13 @@ namespace JsEngine.Parsing
 		/// <summary>The parser's: where the last var of this name stands, and whether a plain function declared it.</summary>
 		internal int LastVar = -1;
 		internal bool PlainFunction;
+		/// <summary>
+		/// For a var of the body with the name of a parameter that a function in a default holds: it is another variable, and this is the parameter
+		/// whose value it starts with. StartsAsArguments: the same for `arguments`.
+		/// </summary>
+		public Variable StartsAs;
+		public bool StartsAsArguments;
+		internal Variable Body; // of a parameter: the one that has it in StartsAs
 	}
 
 	/// <summary>Names are one string each, so two names are equal when they are the same object.</summary>
@@ -176,11 +183,27 @@ namespace JsEngine.Parsing
 		public bool HasEval;
 		/// <summary>Function scopes: `arguments`, `this`, `new.target` or `super` is used here or in an arrow function inside; an arrow function has them set when it must capture them.</summary>
 		public bool UsesArguments, UsesThis, UsesNewTarget, UsesSuper;
+		/// <summary>Function scopes: how often `arguments` is used other than to read arguments[i] and arguments.length or to pass it on with apply, call or `...`: who has it can write to it.</summary>
+		public int ArgumentsGoOut;
+		/// <summary>Function scopes with defaults or patterns: where the body begins, whose names the parameters do not see; else 0.</summary>
+		public int BodyStart;
 		/// <summary>On the function that owns them: an arrow function inside uses this, new.target or super.</summary>
 		public bool ArrowsUseThis;
 		public bool Strict;
 
 		Dictionary<string, Variable> m_ByName; // from the ninth variable on
+
+		/// <summary>The variable of the body beside a parameter of the same name. No name finds it: the parser gives it to the uses in the body.</summary>
+		internal Variable Split(Variable parameter)
+		{
+			var v = new Variable { Name = parameter.Name, Kind = VariableKind.Var, Scope = this, Captured = true, Assigned = true, Writes = 2, StartsAs = parameter };
+
+			if (Count == Variables.Length)
+				System.Array.Resize(ref Variables, Count * 2);
+
+			Variables[Count++] = v;
+			return v;
+		}
 
 		public Variable FindHere(string name)
 		{

@@ -53,6 +53,15 @@ namespace JsEngine
 				case Op.SloppyThis:
 					if (Stack[bp].IsNullish)
 						Stack[bp].SetObject(Tag.Object, Global);
+					else if (!Stack[bp].HasProperties)
+					{
+						JsObject boxed;
+
+						if (!ToObject(Stack[bp], out boxed))
+							return false;
+
+						Stack[bp] = Value.Of(boxed);
+					}
 
 					return true;
 				case Op.Callee:
@@ -158,7 +167,21 @@ namespace JsEngine
 				case Op.AsyncDelegated:
 					return DelegatedAsync(a, bp + i.B);
 				case Op.DefineElem:
-					return DefineElement(ObjectOf(ref Stack[a]), ref b, ref c);
+					{
+						int at;
+						Name name;
+
+						if (i.N == 1)
+						{
+							if (!KeyOf(ref b, true, out at, out name))
+								return false;
+
+							NameFunction((JsFunction)c.Object, at, name, "");
+							b = at >= 0 ? Value.Of((double)at) : KeyValue(name);
+						}
+
+						return DefineElement(ObjectOf(ref Stack[a]), ref b, ref c);
+					}
 				case Op.Method:
 					{
 						JsObject target = ObjectOf(ref Stack[a]);
@@ -176,10 +199,7 @@ namespace JsEngine
 						if (at >= 0)
 						{
 							f.Home = target;
-
-							if (string.IsNullOrEmpty(f.Name))
-								f.Name = NumberText(at);
-
+							NameFunction(f, at, null, s_Prefixes[i.N & 3]);
 							bool isMethod = (i.N & 3) == (int)MemberKind.Method, isGetter = (i.N & 3) == (int)MemberKind.Getter, done;
 							var d = new Descriptor { Flags = Flags.Configurable | (isMethod ? Flags.Writable : 0) | ((i.N & 8) != 0 ? Flags.Enumerable : 0) };
 							d.Has = Parts.Configurable | Parts.Enumerable | (isMethod ? Parts.Writable | Parts.Value : isGetter ? Parts.Getter : Parts.Setter);
@@ -192,9 +212,7 @@ namespace JsEngine
 						if (!CanDefine(target, name))
 							return false;
 
-						if (string.IsNullOrEmpty(f.Name))
-							f.Name = name.Text ?? "[" + name.Description + "]";
-
+						NameFunction(f, -1, name, s_Prefixes[i.N & 3]);
 						AddMethod(target, name, f, (MemberKind)(i.N & 3), (i.N & 8) != 0 ? Flags.Enumerable : Flags.None);
 						return true;
 					}
@@ -241,6 +259,31 @@ namespace JsEngine
 					Error = b;
 					m_IsNew = false;
 					return CloseIterator(a, true);
+				case Op.MapArguments:
+					{
+						var o = (JsArray)((PlainObject)Stack[a].Object).Data;
+						int count = Math.Min(i.C, o.Length);
+
+						if (count == 0)
+							return true;
+
+						Charge(80 * count);
+						OddItems odd = MakeOdd(o);
+
+						// Of two parameters with one name the last has the cell.
+						for (int k = 0; k < count; k++)
+						{
+							var cell = Stack[bp + i.B + k].Object as Cell;
+
+							if (cell == null || !Stack[bp + i.B + k].Is(Tag.Cell))
+								continue;
+
+							o.Items[k].SetEmpty(Tag.Hole);
+							odd.Set(k, Flags.All, new Accessor { Cell = cell });
+						}
+
+						return true;
+					}
 				case Op.StartAsync:
 					Stack[bp + function.Generator].SetObject(Tag.Literal, new Generator { Function = self, State = GeneratorState.Running, Promise = NewPromise() });
 					return true;
@@ -309,6 +352,26 @@ namespace JsEngine
 				default: // Op.Power
 					return Arithmetic(11, ref b, ref c, a);
 			}
+		}
+
+		static readonly string[] s_Prefixes = { "", "get ", "set " };
+
+		// What has no name gets that of its key. A class can have a static `name` already.
+		void NameFunction(JsFunction f, int at, Name key, string prefix)
+		{
+			if (!string.IsNullOrEmpty(f.Name))
+				return;
+
+			string text = prefix + (at >= 0 ? NumberText(at) : key.Text ?? (key.Description != null ? "[" + key.Description + "]" : ""));
+			int slot = f.Shape != null ? f.Shape.Find(NameName) : -1;
+
+			if (slot >= 0 && (f.Shape.FlagsOf(slot) != Flags.Configurable || !f.Slot(slot).IsText))
+				return;
+
+			f.Name = text;
+
+			if (slot >= 0)
+				Define(f, NameName, Flags.Configurable, Value.Of(text));
 		}
 
 		bool DefineElement(JsObject o, ref Value key, ref Value value)
@@ -447,7 +510,54 @@ namespace JsEngine
 						return false;
 			}
 
-			return Return(at, Value.Of(MakeArray(items.ToArray(), items.Count)));
+			Charge(100 + 16 * items.Count);
+			Value from = Stack[at];
+			Stack[at] = Value.Of(new PlainObject(ObjectShape) { Data = new KeyIterator { From = from, Keys = items, Deletes = m_Deletes } });
+			Stack[at + 1] = Value.Of(m_StepLibrary);
+			return true;
+		}
+
+		int m_Deletes; // how many times a script deleted a property
+
+		// The names that for-in visits: one that is deleted before its turn does not come.
+		sealed class KeyIterator : LibraryIterator
+		{
+			public Value From;
+			public Rows<Value> Keys;
+			public int Deletes;
+			int m_Next;
+
+			public override int Step(Runtime r, int to)
+			{
+				while (m_Next < Keys.Count)
+				{
+					r.Stack[to].Set(ref Keys.Items[m_Next++]);
+
+					if (Deletes == r.m_Deletes || !From.HasProperties)
+						return 1;
+
+					int at;
+					Name name;
+					bool found;
+
+					if (!r.KeyOf(ref r.Stack[to], true, out at, out name) || !r.HasKey(r.ObjectOf(ref From), at, name, out found))
+						return -1;
+
+					if (found)
+						return 1;
+				}
+
+				return 0;
+			}
+
+			public override void Visit(MemoryMeter meter)
+			{
+				meter.Count(100 + 16 * Keys.Items.Length);
+				meter.Add(From.Object);
+
+				for (int k = m_Next; k < Keys.Count; k++)
+					meter.Add(Keys.Items[k].Object);
+			}
 		}
 
 		// The own enumerable properties of a value into another object, but for some names.

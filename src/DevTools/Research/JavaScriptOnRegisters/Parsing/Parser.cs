@@ -332,7 +332,23 @@ namespace JsEngine.Parsing
 			}
 
 			if (kind == VariableKind.Var)
+			{
 				v.LastVar = id.Start;
+
+				if (v.Kind == VariableKind.Parameter && v.Scope.BodyStart > 0)
+				{
+					if (m_BodyVarCount == m_BodyVars.Length)
+						Array.Resize(ref m_BodyVars, 2 * m_BodyVarCount);
+
+					m_BodyVars[m_BodyVarCount++] = id;
+				}
+
+				if ((object)name == n_arguments && v.Kind == VariableKind.Var && scope.Kind == ScopeKind.Function)
+				{
+					scope.UsesArguments = true;
+					v.StartsAsArguments = true;
+				}
+			}
 
 			id.Variable = v;
 			return v;
@@ -378,7 +394,34 @@ namespace JsEngine.Parsing
 				if (id.Variable != null)
 					continue; // it turned out to be a parameter of an arrow function
 
-				Scope from = m_RefScopes[i];
+				Resolve(id, m_RefScopes[i]);
+			}
+
+			// The names that the body has for itself.
+			for (int i = 0; i < m_BodyVarCount; i++)
+				ToBody(m_BodyVars[i]);
+
+			for (int i = 0; i < m_RefCount && m_HasSplit; i++)
+				ToBody(m_Refs[i]);
+		}
+
+		Identifier[] m_BodyVars = new Identifier[4]; // var x in the body of a function with a parameter x
+		int m_BodyVarCount;
+		bool m_HasSplit;
+
+		void ToBody(Identifier id)
+		{
+			Variable v = id.Variable;
+
+			if (v == null || v.Body == null || id.Start < v.Scope.BodyStart)
+				return;
+
+			id.Variable = v.Body;
+		}
+
+		void Resolve(Identifier id, Scope from)
+		{
+			{
 				string name = id.Name;
 				Scope outer = null; // the outermost function between the use and the declaration
 				bool dynamic = false;
@@ -387,8 +430,18 @@ namespace JsEngine.Parsing
 				{
 					Variable v = s.FindHere(name);
 
+					// A default does not see what the body declares.
+					if (v != null && s.BodyStart > id.Start && v.Kind != VariableKind.Parameter && v.Kind != VariableKind.FunctionName && v.Declared >= s.BodyStart)
+						v = null;
+
 					if (v != null)
 					{
+						if (outer != null && v.Kind == VariableKind.Parameter && v.LastVar >= 0 && id.Start < s.BodyStart && v.Body == null)
+						{
+							m_HasSplit = true;
+							v.Body = s.Split(v);
+						}
+
 						id.Variable = v;
 						id.Dynamic = dynamic;
 						v.Used = true;
@@ -1610,6 +1663,10 @@ namespace JsEngine.Parsing
 			var block = new BlockStatement();
 			int start = L.Start;
 			bool strictBefore = m_Strict;
+
+			if (!f.SimpleParameters)
+				m_Scope.BodyStart = start;
+
 			Expect(T.LBrace);
 			int mark = m_Sp, octalAt = -1;
 			bool directives = true, sawBefore = m_SawUseStrict;

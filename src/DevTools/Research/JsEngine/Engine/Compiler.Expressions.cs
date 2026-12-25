@@ -48,8 +48,8 @@ namespace JsEngine
 				{
 					case Operator.Less: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, left, right, 0)); break;
 					case Operator.LessEqual: jumps.Add(Emit(when ? Op.LeJt : Op.LeJf, left, right, 0)); break;
-					case Operator.Greater: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, right, left, 0)); break;
-					case Operator.GreaterEqual: jumps.Add(Emit(when ? Op.LeJt : Op.LeJf, right, left, 0)); break;
+					case Operator.Greater: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, right, left, 0, 2)); break;
+					case Operator.GreaterEqual: jumps.Add(Emit(when ? Op.LeJt : Op.LeJf, right, left, 0, 2)); break;
 					case Operator.StrictEqual: jumps.Add(Emit(when ? Op.EqJt : Op.EqJf, left, right, 0)); break;
 					case Operator.StrictNotEqual: jumps.Add(Emit(when ? Op.EqJf : Op.EqJt, left, right, 0)); break;
 					case Operator.Equal: jumps.Add(Emit(when ? Op.LooseJt : Op.LooseJf, left, right, 0)); break;
@@ -199,10 +199,15 @@ namespace JsEngine
 		// With the name that a function or class without one gets from what it is assigned to. As Operand when to is -1.
 		int Named(Expression e, string name, int to)
 		{
-			if (e.Kind == NodeKind.ArrowFunctionExpression || e.Kind == NodeKind.FunctionExpression && ((FunctionNode)e).Id == null || e.Kind == NodeKind.ClassExpression && ((ClassNode)e).Id == null)
+			if (IsNameless(e))
 				m_NameHint = name;
 
 			return to < 0 ? Operand(e) : Expr(e, to);
+		}
+
+		static bool IsNameless(Node e)
+		{
+			return e != null && (e.Kind == NodeKind.ArrowFunctionExpression || e.Kind == NodeKind.FunctionExpression && ((FunctionNode)e).Id == null || e.Kind == NodeKind.ClassExpression && ((ClassNode)e).Id == null);
 		}
 
 		string TakeName(Identifier id)
@@ -428,10 +433,25 @@ namespace JsEngine
 						if (target.Kind == NodeKind.ChainExpression)
 							throw NotYet("delete of a chain with ?.");
 
+						if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && !((Identifier)target).Dynamic && (((Identifier)target).Name != "arguments" || !HasArguments()))
+						{
+							// A property of the global object.
+							int global = Temporary();
+							Emit(Op.LoadK, global, Constant(Value.Of(m_Runtime.Global)), 0);
+							Emit(Op.Delete, to, global, ~Constant(Value.Of(((Identifier)target).Name)));
+							break;
+						}
+
+						if (target.Kind == NodeKind.Identifier)
+						{
+							Emit(Op.LoadK, to, Constant(Value.Of(false)), 0);
+							break;
+						}
+
 						if (target.Kind != NodeKind.MemberExpression)
 						{
 							Effect(target);
-							Emit(Op.LoadK, to, Constant(Value.Of(target.Kind != NodeKind.Identifier)), 0);
+							Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
 							break;
 						}
 
@@ -552,8 +572,8 @@ namespace JsEngine
 				{
 					case Operator.Less: Emit(Op.CmpLt, to, l, r); return;
 					case Operator.LessEqual: Emit(Op.CmpLe, to, l, r); return;
-					case Operator.Greater: Emit(Op.CmpLt, to, r, l); return;
-					case Operator.GreaterEqual: Emit(Op.CmpLe, to, r, l); return;
+					case Operator.Greater: Emit(Op.CmpLt, to, r, l, 2); return;
+					case Operator.GreaterEqual: Emit(Op.CmpLe, to, r, l, 2); return;
 					case Operator.StrictEqual: Emit(Op.CmpEq, to, l, r); return;
 					case Operator.StrictNotEqual: Emit(Op.CmpEq, to, l, r, 1); return;
 				}
@@ -1171,10 +1191,15 @@ namespace JsEngine
 					}
 
 					int key = text != null ? ~Constant(Value.Of(text)) : Expr(p.Key, Temporary());
+
+					// An object as the key becomes a text before the value is looked at.
+					if (text == null && !IsPlain((Expression)p.Value) && p.Key.Kind != NodeKind.StringLiteral && p.Key.Kind != NodeKind.NumericLiteral && !(p.Value is FunctionNode))
+						Emit(Op.ToKey, key, 0, 0);
+
 					int value = p.PropertyKind == PropertyKind.Init && !UsesSuper(p.Value) ? Named((Expression)p.Value, text, -1) : Register((Expression)p.Value);
 
 					if (p.PropertyKind == PropertyKind.Init && !UsesSuper(p.Value))
-						Emit(Op.DefineElem, made, key, value);
+						Emit(Op.DefineElem, made, key, value, text == null && IsNameless(p.Value) ? 1 : 0);
 					else
 						Emit(Op.Method, made, key, value, (int)Member(p.PropertyKind) | 8);
 				}
@@ -1193,6 +1218,8 @@ namespace JsEngine
 		}
 
 		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
+
+		static string Prefix(PropertyKind k) { return k == PropertyKind.Get ? "get " : k == PropertyKind.Set ? "set " : ""; }
 
 		static MemberKind Member(PropertyKind k) { return k == PropertyKind.Get ? MemberKind.Getter : k == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method; }
 
@@ -1296,7 +1323,7 @@ namespace JsEngine
 				}
 
 				names.Add(m.Key.Kind == NodeKind.PrivateIdentifier ? Private(m.Key) : m_Runtime.NameOf(text, true));
-				functions.Add(Function(m.Value, text));
+				functions.Add(Function(m.Value, Prefix(m.MethodKind) + text));
 				kinds.Add(Member(m.MethodKind));
 				statics.Add(m.Static);
 			}
@@ -1311,7 +1338,7 @@ namespace JsEngine
 			foreach (MethodDefinition m in later)
 			{
 				int save = m_Next, key = m.Computed ? Expr(m.Key, Temporary()) : ~Constant(Value.Of(KeyText(m.Key))), f = Temporary();
-				Emit(Op.Closure, f, Function(m.Value, m.Computed ? "" : KeyText(m.Key)), 0);
+				Emit(Op.Closure, f, Function(m.Value, m.Computed ? "" : Prefix(m.MethodKind) + KeyText(m.Key)), 0);
 				Emit(Op.Method, made, key, f, (int)Member(m.MethodKind) | (m.Static ? 4 : 0));
 				m_Next = save;
 			}

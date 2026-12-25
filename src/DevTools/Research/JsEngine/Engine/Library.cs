@@ -308,7 +308,8 @@ namespace JsEngine
 
 			JsArray made = MakeArray(a, a.Length), written = MakeArray(b, b.Length);
 			Define(made, NameOf("raw", true), Flags.None, Value.Of(written));
-			made.IsClosed = written.IsClosed = true;
+			Restrict(written, Flags.Enumerable);
+			Restrict(made, Flags.Enumerable);
 			return Value.Of(made);
 		}
 

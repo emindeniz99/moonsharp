@@ -204,7 +204,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
 
 </details>
-<details><summary><b>C# types in scripts: members, overloads, conversions</b> (62)</summary>
+<details><summary><b>C# types in scripts: members, overloads, conversions</b> (63)</summary>
 
 - [One descriptor per CLR type resolved through interfaces](#one-descriptor-per-clr-type-resolved-through-interfaces)
 - [Overloaded methods called with many userdata signatures](#overloaded-methods-called-with-many-userdata-signatures)
@@ -268,6 +268,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An overload that drops arguments comes last](#an-overload-that-drops-arguments-comes-last)
 - [An argument that a C# method cannot take names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter)
 - [A struct of C# as a table key is found by its value, and the table keeps a copy](#a-struct-of-c-as-a-table-key-is-found-by-its-value-and-the-table-keeps-a-copy)
+- [A property of a userdata is one value](#a-property-of-a-userdata-is-one-value)
 
 </details>
 <details><summary><b>Files, os and io</b> (23)</summary>
@@ -5994,3 +5995,12 @@ them; `u[f()] = 1` is unchanged.
 
 **Affected:** scripts written for MoonSharp whose value changes what the target reads: mostly functions that add to the same list. Take the value into a
 local first: `local entry = sub() log[#log + 1] = entry`. Scripts that ran on real Lua get what they had there.
+
+## A property of a userdata is one value
+
+**Before:** a getter that returned a `DynValue` with several values gave all of them where a list ends (`return u.Both`, `f(u.Both)`, `{u.Both}`), and
+one that returned `DynValue.Void` gave none. Only the stack engine did so; register code, the default, gave one value.
+
+**After:** in both the first value, and nil for none, as each index in Lua.
+
+**Affected:** properties and indexers that return a tuple. Make them a method.

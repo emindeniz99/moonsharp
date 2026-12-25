@@ -5156,7 +5156,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (--m_Debug.CallsUntilClock <= 0)
 						LookAtClock();
 
-					m_ValueStack.Push(v);
+					// One value, whatever the getter gives: none is nil, and of several it is the first.
+					if (!v.IsSingle)
+						v = v.ToScalar();
+
+					m_ValueStack.Push(v.Type == DataType.Void ? LuaValue.Nil : v);
 					return instructionPtr;
 				}
 				else

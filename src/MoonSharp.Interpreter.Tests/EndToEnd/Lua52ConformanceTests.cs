@@ -537,6 +537,31 @@ return table.concat(names, ',') .. '\n' .. table.concat(out, '\n')";
 			}
 		}
 
+		public class ManyValues
+		{
+			public DynValue None { get { return DynValue.Void; } }
+			public DynValue Two { get { return DynValue.NewTuple(DynValue.NewString("a"), DynValue.NewString("b")); } }
+			public DynValue this[int i] { get { return i == 0 ? None : Two; } }
+		}
+
+		// The stack engine gave a list as many values as the getter returned.
+		[Test]
+		public void Index_OfAUserDataIsOneValue()
+		{
+			UserData.RegisterType<ManyValues>();
+
+			foreach (bool registers in new[] { false, true })
+			{
+				var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				script.Options.RegisterVm = registers;
+				script.Globals["u"] = new ManyValues();
+				Assert.AreEqual("1nil,1a,1nil,1a", script.DoString(@"
+					local function count(...) return select('#', ...) .. tostring((...)) end
+					local function get(f) return count(f()) end
+					return table.concat({ get(function() return u.None end), get(function() return u.Two end), count(u[0]), count(u[1]) }, ',')").String);
+			}
+		}
+
 		// Entry 4: goto to a label at the end of a block was rejected after a local ("jumps into the scope of
 		// local"); Lua 5.2 treats such a label as outside the block's locals, except before 'until'.
 		[Test]

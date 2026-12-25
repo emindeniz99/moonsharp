@@ -366,6 +366,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 - An assignment evaluates its table and key before the value, as Lua does: `log[#log + 1] = f()`, where `f` adds to `log`, and `t[next()] = next()`
   gave other results than in Lua ([MIGRATING](docs/MIGRATING.md#a-single-assignment-evaluates-its-target-first)).
+- A property whose getter gives no value or several is one value in the stack engine too
+  ([MIGRATING](docs/MIGRATING.md#a-property-of-a-userdata-is-one-value)).
 - **The log of a game on Unity 2021.3 or 2022.3 names the C# method that threw**, when the exception went out through a script. The stack
   trace began at `Script.Call` in an IL2CPP player.
 - The exception of an endless recursion keeps 200 calls and 17 to 35 KB; it kept 131,072 calls and 10 to 20 MB, which no memory limit counted

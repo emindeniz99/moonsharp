@@ -670,6 +670,7 @@ System.ThreadStaticAttribute
 System.ThreadStaticAttribute::Void .ctor()
 System.Threading.Interlocked
 System.Threading.Interlocked::static Int32 CompareExchange(Int32&, Int32, Int32)
+System.Threading.Interlocked::static Int32 Exchange(Int32&, Int32)
 System.Threading.Interlocked::static Int32 Increment(Int32&)
 System.Threading.Monitor
 System.Threading.Monitor::static Boolean Wait(Object)
@@ -695,7 +696,6 @@ System.Threading.ThreadPriority
 System.Threading.ThreadStart
 System.Threading.ThreadStart::Void .ctor(Object, IntPtr)
 System.Threading.Volatile
-System.Threading.Volatile::static Int32 Read(Int32&)
 System.Threading.Volatile::static Int64 Read(Int64&)
 System.Threading.Volatile::static UInt64 Read(UInt64&)
 System.Threading.Volatile::static Void Write(Int32&, Int32)

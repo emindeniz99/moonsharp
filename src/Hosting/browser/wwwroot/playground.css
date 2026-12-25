@@ -29,6 +29,14 @@ textarea.short { min-height: 90px; }
 button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--fg); cursor: pointer; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 button:disabled { cursor: progress; opacity: 0.6; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.tabs button { border-color: transparent; border-radius: 6px 6px 0 0; background: none; color: var(--muted); }
+.tabs button[aria-selected=true] { border-color: var(--border); border-bottom-color: var(--bg); margin-bottom: -1px; background: var(--bg); color: var(--fg); font-weight: 600; }
+.hint { color: var(--muted); margin: 8px 0; }
+#files { margin-top: 8px; }
+#suite { white-space: pre; overflow: auto; height: 260px; min-height: 90px; margin-bottom: 8px; }
+#test-summary { margin: 8px 0; font-weight: 600; } #test-summary.ok { color: var(--ok); } #test-summary.bad { color: var(--bad); }
+#test-report td:first-child { width: 4em; font-weight: 600; } #test-report code { color: var(--bad); word-break: break-word; }
 pre { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 8px; overflow: auto; white-space: pre-wrap; word-break: break-word; min-height: 2em; margin: 0; }
 .status.ok { color: var(--ok); } .status.bad { color: var(--bad); }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }

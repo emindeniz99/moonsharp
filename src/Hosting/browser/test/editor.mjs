@@ -98,8 +98,12 @@ for (const name of names.length ? names : ["chromium"]) {
     await page.locator(".parameter-hints-widget.visible").waitFor({ timeout: 10000 });
     check(`${name} help for a call`, (await page.locator(".parameter-hints-widget .signature").textContent()).includes("rep(s: string, n: integer, sep?: string): string"), "");
     await type(page, "print(math.floor(1.5))");
-    await page.locator(".view-line span", { hasText: "floor" }).last().hover();
-    await page.locator(".monaco-hover:visible").first().waitFor({ timeout: 10000 });
+    // The colours come a moment after the text, and a word that is drawn anew under a mouse at rest shows nothing.
+    for (let i = 0; i < 5 && await page.locator(".monaco-hover:visible").count() === 0; i++) {
+      await page.mouse.move(5, 5);
+      await page.locator(".view-line span", { hasText: "floor" }).last().hover();
+      await page.locator(".monaco-hover:visible").first().waitFor({ timeout: 2000 }).catch(() => {});
+    }
     const hover = await page.locator(".monaco-hover:visible").first().textContent();
     check(`${name} hover`, hover.includes("floor(x: number): integer") && hover.includes("The largest integer"), hover);
 
@@ -122,8 +126,63 @@ for (const name of names.length ? names : ["chromium"]) {
       return { missing: run.value.filter(n => !known.includes(n) && !n.startsWith("__")), tooMany: known.filter(n => !run.value.includes(n)) };
     });
     check(`${name} the names of the library are those of a context`, differences.missing.length + differences.tooMany.length === 0, differences);
+    // The tab "Tests": every sample's own suite is green, a changed rule is red with the difference, and Stop ends a loop.
+    const report = async () => {
+      await page.locator("#run-tests").click();
+      await page.waitForFunction(() => /passed|Not run|Stopped/.test(document.getElementById("test-summary").textContent), null, { timeout: 30000 });
+      return [await page.locator("#test-summary").textContent(), await page.locator("#test-report .fail").count(), await page.locator("#test-report code").allTextContents()];
+    };
+    await page.locator("#luau").uncheck();
+    await page.locator("#tab-tests").click();
+    const greens = [];
+    for (const sample of await page.locator("#sample option").allTextContents()) {
+      await page.locator("#sample").selectOption(sample);
+      await page.waitForFunction(game => document.getElementById("suite").value.includes('"healing"') === game, sample.includes("tests"));
+      greens.push((await report())[0]);
+    }
+    check(`${name} the suite of each sample passes`, greens.join() === [...Array(5).fill("1 passed, 0 failed"), "6 passed, 0 failed"].join(), greens);
+    // The files of the last sample, and the names of the game.
+    const rule = await page.evaluate(() => window.playground.editor.value);
+    await page.evaluate(() => { const e = window.playground.editor; e.value = e.value.replace("40 or 20", "30 or 20"); });
+    const red = await report();
+    check(`${name} a changed rule is red, with the difference`, red[0] === "5 passed, 1 failed" && red[1] === 1 && red[2][0] === "$.healed: expected 40, got 30", red);
+    await page.locator("#file").selectOption("scripts/healing_standins.lua");
+    const other = await page.evaluate(() => window.playground.editor.value);
+    await page.locator("#file").selectOption("scripts/healing.lua");
+    check(`${name} each file keeps its changes`, other.includes("function Player:Heal") && (await page.evaluate(() => window.playground.editor.value)).includes("30 or 20"), other);
+    await type(page, "---@param p Sample.Player\nlocal function f(p)\n");
+    await page.keyboard.type("p.Hea");
+    await page.locator(".suggest-widget.visible").waitFor({ timeout: 10000 });
+    check(`${name} the names of the game complete`, (await shown()).some(r => r.startsWith("Health")), await shown());
+    await page.keyboard.press("Escape");
+    await page.evaluate(text => { window.playground.editor.value = text.replace("local M = {}", "local M = {} while true do end"); }, rule);
+    const suite = await page.locator("#suite").inputValue();
+    const limited = await report();
+    check(`${name} the limits of the suite hold`, limited[1] === 8 && limited[2][0] === "interrupted error: instruction limit of 1000000 exceeded", limited);
+    await page.locator("#suite").fill(suite.replace(/"context": .*\n/, "\n"));
+    await page.locator("#run-tests").click();
+    await page.waitForTimeout(1500);
+    const busy = await page.locator("#test-summary").textContent();
+    await page.locator("#stop-tests").click();
+    await page.waitForFunction(() => document.getElementById("test-summary").textContent === "Stopped.", null, { timeout: 5000 });
+    check(`${name} without limits Stop ends the run`, busy === "Running…" && await page.locator("#run-tests").isEnabled(), busy);
+    for (const [text, says] of [["{ ", "Not run: "], ["{}", 'Not run: "suite", the name, is missing'], ['{ "suite": "x", "modules": { "a": "none.lua" }, "cases": [] }', "Not run: the page has no file none.lua"],
+      ['{ "suite": "x", "context": { "memorylimit": 1 }, "cases": [] }', "createContext has no option memorylimit"]]) {
+      await page.locator("#suite").fill(text);
+      const seen = (await report())[0];
+      check(`${name} what is wrong with a suite: ${says}`, seen.includes(says), seen);
+    }
     check(`${name} no error in the page`, page.errors.length === 0, page.errors);
-    if (shots) { await type(page, "local n = 1\nif n = 2 then\n  print(n)\nend\n"); await problemIs(page, "Line 2"); await page.screenshot({ path: `${shots}/editor-${name}.png` }); }
+    if (shots) {
+      await page.locator("#sample").selectOption(await page.locator("#sample option").last().textContent());
+      await page.waitForFunction(() => document.getElementById("suite").value.includes("healing"));
+      await page.evaluate(() => { const e = window.playground.editor; e.value = e.value.replace("40 or 20", "30 or 20"); });
+      await report();
+      await page.evaluate(() => { const e = window.playground.editor; e.value = e.value.replace("return 0 end", "return 0"); });
+      await page.waitForFunction(() => document.getElementById("problem").textContent !== "");
+      await page.mouse.move(5, 5);
+      await page.screenshot({ path: `${shots}/editor-${name}.png`, fullPage: true });
+    }
     await page.context().close();
 
     // Without Monaco: the page works as before, and the message is below the text.

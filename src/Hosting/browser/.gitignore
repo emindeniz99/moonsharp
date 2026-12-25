@@ -2,3 +2,4 @@ node_modules/
 wwwroot/js/
 wwwroot/monaco/
 wwwroot/api/
+wwwroot/example/

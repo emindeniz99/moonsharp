@@ -14,6 +14,12 @@ const made = "../../Tools/MoonSharp.LuaCats.Tests/expected";
 writeApi("wwwroot/api/library.json", "api/library.lua", `${made}/_stdlib.lua`);
 writeApi("wwwroot/api/game.json", "api/library.lua", made);
 
+// The example with tests: the same files as the .NET and Java hosts run.
+fs.rmSync("wwwroot/example", { recursive: true, force: true });
+fs.mkdirSync("wwwroot/example/scripts", { recursive: true });
+fs.copyFileSync("../fixtures/healing.suite.json", "wwwroot/example/healing.suite.json");
+for (const script of Object.values(JSON.parse(fs.readFileSync("../fixtures/healing.suite.json", "utf8")).modules)) fs.copyFileSync(`../fixtures/${script}`, `wwwroot/example/${script}`);
+
 fs.rmSync("wwwroot/monaco", { recursive: true, force: true });
 await build({
   entryPoints: { monaco: "monaco/monaco.ts", "editor.worker": "node_modules/monaco-editor/esm/vs/editor/editor.worker.js" },

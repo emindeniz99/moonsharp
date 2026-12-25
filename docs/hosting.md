@@ -957,6 +957,7 @@ operations above.
   The playground uses a 5 s time limit and a 64 MB memory limit. Its button Run runs a script as it is, and a switch turns on
   Luau's syntax. Its editor is Monaco, which the page loads once the runtime is ready (0.8 MB brotli); the package has no part of it. `npx tsc -p tsconfig.json`
   alone builds the package and a playground with a plain text box.
+  [browser-editor.md](browser-editor.md) says how to have such an editor, with completion and tests, in a page of your own.
 
 ## Two browser builds
 

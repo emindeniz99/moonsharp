@@ -87,7 +87,7 @@ for (const url of files) {
 }
 
 const editorBytes = (fs.existsSync(path.join(root, "monaco")) ? fs.readdirSync(path.join(root, "monaco")) : [])
-  .filter(f => /\.(js|css|ttf)\.br$/.test(f)).reduce((sum, f) => sum + size(path.join(root, "monaco", f)), 0);
+  .filter(f => /\.(js|css|ttf)$/.test(f)).map(f => path.join(root, "monaco", f)).reduce((sum, f) => sum + (size(f + ".br") || size(f)), 0);
 
 starts.sort((a, b) => a - b);
 paints.sort((a, b) => a - b);

@@ -67,6 +67,7 @@ static partial class Tests
 		engine.Run(@"
 			const grow = n => { const o = new Array(100000).fill(n); return n > 0 ? grow(n - 1) + o[0] : ((...x) => x.length)(...new Array(50000).fill(0)); };
 			(async () => { await 0; [1].forEach(() => { grow(30); for (let i = 0; i < 100000; i++) ; look(); }); })();");
+		engine.Tick();
 		Check.That(held < 20 << 20, (held >> 20) + " MB");
 	}
 

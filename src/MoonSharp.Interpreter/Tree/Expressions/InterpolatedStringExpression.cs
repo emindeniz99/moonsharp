@@ -9,7 +9,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	/// <summary>
 	/// Luau's `text {expression} text`: each expression as tostring gives it.
 	/// </summary>
-	class InterpolatedStringExpression : Expression
+	sealed class InterpolatedStringExpression : Expression
 	{
 		// Texts, which are never empty, and expressions.
 		internal List<Expression> m_Parts;
@@ -20,15 +20,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// runs, as in Luau.
 		internal bool m_ConvertLast;
 
-		private InterpolatedStringExpression(ScriptLoadingContext lcontext)
-			: base(lcontext)
-		{ }
-
 		internal static Expression Create(ScriptLoadingContext lcontext)
 		{
 			Token text = lcontext.Lexer.Current;
 			var parts = new List<Expression>();
-			var result = new InterpolatedStringExpression(lcontext) { m_Parts = parts, m_Line = text.FromLine };
+			var result = new InterpolatedStringExpression { m_Parts = parts, m_Line = text.FromLine };
 			int expressions = 0;
 
 			while (true)
@@ -36,7 +32,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				if (text.Text.Length > 0)
 				{
 					result.m_Lines.Add(text.FromLine);
-					parts.Add(new LiteralExpression(lcontext, DynValue.NewString(text.Text)));
+					parts.Add(new LiteralExpression(text.Text));
 				}
 
 				if (text.Type == TokenType.String_Interpolated)
@@ -65,13 +61,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (expressions > 0)
 				return result;
 
-			return parts.Count > 0 ? parts[0] : new LiteralExpression(lcontext, DynValue.NewString(""));
+			return parts.Count > 0 ? parts[0] : new LiteralExpression("");
 		}
 
 		internal static bool IsText(Expression part)
 		{
 			LiteralExpression literal = part as LiteralExpression;
-			return literal != null && (literal.Value.Type == DataType.String || literal.Value.Type == DataType.Number);
+			LuaValue number;
+			return LiteralExpression.IsNumeral(part, out number) || (literal != null && literal.Value.Type == DataType.String);
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

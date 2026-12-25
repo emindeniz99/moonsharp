@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// exactly one result.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.NoInlining)]
-		private bool RegisterLibrary(int id, int from, int count, int to, int wanted)
+		private bool CallLibrary(int id, int from, int count, int to, int wanted)
 		{
 			bool one = wanted < 0;
 
@@ -100,7 +100,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						if (one || j - i >= 256)
 							return false;
 
-						RegisterStringWork(s.Length);
+						StringWorkLater(s.Length);
 					}
 
 					for (int k = 0; k < wanted; k++)
@@ -124,7 +124,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (m_Lua55 || !ReferenceEquals(part, s))
 						m_Script.Charge(MemoryMeter.StringBytes(part.Length));
 
-					RegisterStringWork(part.Length);
+					StringWorkLater(part.Length);
 
 					if (wanted > 0)
 						items[to].SetObject(DataType.String, part);
@@ -137,7 +137,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						|| (count > 2 && items[from + 2].Type != DataType.Nil && !IsPosition(ref items[from + 2], out i)))
 						return false;
 
-					RegisterStringWork(s.Length);
+					StringWorkLater(s.Length);
 					return LuaPatterns.FindInto(this, items, s, (string)items[from + 1].Object, i, id == BuiltinFind,
 						id == BuiltinFind && count > 3 && items[from + 3].CastToBool(), to, wanted);
 
@@ -175,7 +175,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// tostring of a number, unless numbers have a metatable. Null for anything else.
 		private string NumberText(ref LuaValue v)
 		{
-			return IsNumber(v.Type) && m_Script.GetTypeMetatable(DataType.Number) == null ? RegisterText(ref v) : null;
+			return IsNumber(v.Type) && m_Script.GetTypeMetatable(DataType.Number) == null ? TextOf(ref v) : null;
 		}
 
 		private static string CharacterOf(ref LuaValue v)
@@ -224,7 +224,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private bool CompareTexts(string l, string r, bool orEqual)
 		{
 			if (l != null && r != null)
-				RegisterStringWork(System.Math.Min(l.Length, r.Length));
+				StringWorkLater(System.Math.Min(l.Length, r.Length));
 
 			int order = string.CompareOrdinal(l, r);
 			return orEqual ? order <= 0 : order < 0;
@@ -235,7 +235,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (text == null)
 				return false;
 
-			RegisterStringWork(text.Length);
+			StringWorkLater(text.Length);
 
 			if (m_Lua55)
 				return LuaInteger.TryParseNumber(text, out number);
@@ -283,7 +283,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_Script.MemoryLimit != 0)
 				m_Script.ChargeString(s);
 
-			RegisterStringWork(s.Length);
+			StringWorkLater(s.Length);
 		}
 
 		// The most values that one join takes: N of its first instruction and two.
@@ -291,13 +291,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		string[] m_JoinedTexts;
 
-		private string RegisterText(ref LuaValue v)
+		private string TextOf(ref LuaValue v)
 		{
 			return m_Lua55 && v.Type == DataType.Number ? NumberFormatting.ToLua55String(v.Number) : v.CastToString();
 		}
 
 		// Value k from the left of the chain that begins with the Concat before pc.
-		private static ref LuaValue JoinedValue(RegisterProto p, LuaValue[] items, int pc, int bp, int k)
+		private static ref LuaValue JoinedValue(FunctionCode p, LuaValue[] items, int pc, int bp, int k)
 		{
 			int more = p.Code[pc - 1].N;
 			int from = k > more ? p.Code[pc - 1].C : p.Code[pc - 1 + more - k].B;
@@ -310,7 +310,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// when the string would be one of the values or too long.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.NoInlining)]
-		private bool RegisterJoin(RegisterProto p, int pc, int bp)
+		private bool JoinTexts(FunctionCode p, int pc, int bp)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			int more = p.Code[pc - 1].N;
@@ -338,7 +338,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			for (int k = more + 1; k >= 0 && joins; k--)
 			{
-				string text = RegisterText(ref JoinedValue(p, items, pc, bp, k));
+				string text = TextOf(ref JoinedValue(p, items, pc, bp, k));
 				joins = text != null;
 
 				if (joins)
@@ -352,7 +352,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (joins && longest < length && length <= StringModule.MaxStringLength)
 			{
 				m_Script.Charge(MemoryMeter.StringBytes((int)length));
-				RegisterStringWork((int)length);
+				StringWorkLater((int)length);
 				items[bp + p.Code[pc - 1 + more].A].SetObject(DataType.String,
 					more <= 2 && length < LongText.Long ? string.Concat(texts[0], texts[1], texts[2], texts[3]) : LongText.Concat(texts, length));
 			}
@@ -364,8 +364,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return joins;
 		}
 
-		// A step of a generic for over an iterator of gmatch, as RegisterForEach.
-		private int RegisterMatchStep(int state, int first, int variables)
+		// A step of a generic for over an iterator of gmatch, as ForEachStep.
+		private int MatchStep(int state, int first, int variables)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 			int step = LuaPatterns.StepInto((CallbackFunction)items[state].Object, this, items, first, variables);

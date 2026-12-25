@@ -19,7 +19,7 @@
     <type fullname="MoonSharp.Interpreter.Interop.OverloadedMethodMemberDescriptor"><field name="m_Signatures" /></type>
     <!-- RegisterVmTests.IsRegisterCode -->
     <type fullname="MoonSharp.Interpreter.Closure"><field name="Chunk" /></type>
-    <type fullname="MoonSharp.Interpreter.Execution.VM.ByteCode"><field name="Registers" /></type>
+    <type fullname="MoonSharp.Interpreter.Execution.VM.ByteCode"><field name="Functions" /></type>
     <!-- CheckedBytecodeTests.RegisterDump -->
     <type fullname="MoonSharp.Interpreter.Execution.VM.ROp" preserve="all" />
     <type fullname="MoonSharp.Interpreter.Execution.VM.Processor"><method name="OperandsOf" /></type>

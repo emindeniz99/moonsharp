@@ -2,10 +2,10 @@ Fault: register code: a local is read after the call to its right, which can cha
 Test: unit RegisterVmTests.RegisterVm_ProgramsMatchTheStackVm
 Test: unit RegisterVmTests.RegisterVm_ProgramsMatchTheStackVm MOONSHARP_TEST_LUA=5.2
 
-diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+diff --git a/src/MoonSharp.Interpreter/Tree/Compiler.cs b/src/MoonSharp.Interpreter/Tree/Compiler.cs
 index 38f5bef4..d0609080 100644
---- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
-+++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+--- a/src/MoonSharp.Interpreter/Tree/Compiler.cs
++++ b/src/MoonSharp.Interpreter/Tree/Compiler.cs
 @@ -375,7 +375,7 @@ namespace MoonSharp.Interpreter.Tree
  			SymbolRef local = LocalOf(e);
  

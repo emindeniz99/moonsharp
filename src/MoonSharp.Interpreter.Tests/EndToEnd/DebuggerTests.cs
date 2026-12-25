@@ -1019,6 +1019,21 @@ return f(1)", 3);
 			Assert.AreEqual(stops[0], stops[2]);
 		}
 
+		// 'global x' only tells the compiler of a name. A breakpoint there was taken and never hit; now it moves on, as from an empty line.
+		[Test]
+		public void Debugger_ADeclarationWithoutCodeIsNoPlaceForABreakpoint()
+		{
+			var debugger = new TestDebugger();
+			var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			script.AttachDebugger(debugger);
+			DynValue chunk = script.LoadString("global x, y\nglobal <const> *\nglobal z = 1\nlocal function f()\n\treturn 1 end x = f() ; y = 2\nlocal b");
+			Assert.AreEqual("3,4,5,6", string.Join(",", debugger.Service.GetBreakpointLines(debugger.Sources.Last()).Select(l => l.ToString()).ToArray()));
+
+			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression> { { 1, null }, { 3, null }, { 6, null } });
+			script.Call(chunk);
+			Assert.AreEqual("3,6", string.Join(",", debugger.Lines.Select(l => l.ToString()).ToArray()));
+		}
+
 		[Test]
 		public void Debugger_ALocalOfTheLastIterationIsNotShownBeforeItIsDeclaredAgain()
 		{

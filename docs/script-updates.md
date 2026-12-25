@@ -161,6 +161,16 @@ changes with each build of your program; or give two functions, `new ScriptCache
 
 At the first start the cache also writes: 7 ms of another thread for 200 KB, three seconds after the load.
 
+**When it does not help.** Each script is a file of its own in the cache, so what counts is the size of each script too:
+
+- **Scripts below 4 KB get nothing from it,** however many there are. Put small ones together into one text if their load is what players wait for.
+- **Many scripts of about 5 KB on slow storage can start later than without it.** One of them saves 0.2 ms. If opening its file takes longer than that, right after the
+  phone was switched on for example, the cache costs time. Scripts of 10 KB and more save at least twice that. Measure on your slowest phone.
+- **The first start, and the first one after an update,** takes about a tenth longer for the scripts that changed. The others still come from the cache.
+
+**What it writes:** nothing at a start where no script changed. After an update, about as many bytes as the changed scripts have. Old versions stay until all
+entries together have 16 MB; set `MaxBytes` lower if that is much for your game.
+
 - **A changed script is another entry.** An entry is found by the SHA-256 of the text, of the version of the bytecode, of the Lua version and options, and of the version
   that you give. Give one that changes with each build: another MoonSharp can compile the same text to other code.
 - **Anything wrong means compile the text,** without a word: no entry, a damaged or cut file, a full disk. `Hits` and `Misses` of the cache count what happened.

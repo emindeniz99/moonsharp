@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -16,7 +15,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			string kind, name, of;
 			bool negation;
-			name = RegisterOperandName(RegisterFunction(), depth, out kind, out negation, out of);
+			name = OperandName(TopFunction(), depth, out kind, out negation, out of);
 
 			// The operands of a + b can be constants of the function in Lua, which have no name.
 			if (name == null || (kind == "constant" && operation == ArithmeticOperation && !negation))
@@ -45,14 +44,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		static readonly string[] s_SystemFunctions = { "execute", "exit", "getenv", "remove", "rename", "setlocale", "tmpname" };
-		// The function of the register frame on top, as RegisterSource finds it.
-		private Closure RegisterFunction()
+		// The function of the register frame on top, as SourceOfFrame finds it.
+		private Closure TopFunction()
 		{
 			for (int level = 0; level < m_ExecutionStack.Count; level++)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
-				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+				if ((frame.Flags & CallStackItemFlags.HasRegisters) != 0)
 				{
 					m_NamePc = Math.Max(frame.SavedPc - 1, 0);
 					return frame.Function;
@@ -68,9 +67,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The name of the operand of the register instruction that failed: the left one of two for
 		/// <paramref name="depth"/> 1. Lua's varinfo.
 		/// </summary>
-		private string RegisterOperandName(Closure function, int depth, out string kind, out bool negation, out string of)
+		private string OperandName(Closure function, int depth, out string kind, out bool negation, out string of)
 		{
-			RegisterProto p = function.Register;
+			FunctionCode p = function.Code;
 			int pc = m_NamePc;
 			RInstr i = p.Code[pc];
 			int r;
@@ -132,14 +131,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// runs: a local, or for a temporary the instruction that wrote it last. Lua's getobjname.
 		/// <paramref name="of"/> as for VariableName.
 		/// </summary>
-		private string RegisterName(Closure function, RegisterProto p, int pc, int r, out string kind, out string of)
+		private string RegisterName(Closure function, FunctionCode p, int pc, int r, out string kind, out string of)
 		{
 			string name;
 			kind = of = null;
 
 			if (r < p.Locals)
 			{
-				name = function.Chunk.SymbolLists[p.SymbolList][r].i_Name;
+				name = p.Symbols[r].i_Name;
 
 				if (name == WellKnownSymbols.VARARGS)
 					return null;
@@ -197,7 +196,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		// The last instruction before pc that wrote register r, or -1 when a jump can have gone around it (Lua's findsetreg).
-		private static int FindWriter(RegisterProto p, int pc, int r)
+		private static int FindWriter(FunctionCode p, int pc, int r)
 		{
 			RInstr[] code = p.Code;
 			int writer = -1, target = 0;
@@ -266,7 +265,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			string kind, of;
 			bool negation;
-			string name = RegisterOperandName(RegisterFunction(), depth, out kind, out negation, out of);
+			string name = OperandName(TopFunction(), depth, out kind, out negation, out of);
 
 			return name == null || kind == "constant" ? new ScriptRuntimeException("number has no integer representation")
 				: new ScriptRuntimeException("number ({0} '{1}') has no integer representation", kind, name) { VariableKind = kind, VariableName = name == UnknownKey ? null : name };

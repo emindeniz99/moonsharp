@@ -1,21 +1,23 @@
-﻿using MoonSharp.Interpreter.Tree.Statements;
+﻿using MoonSharp.Interpreter.Tree.Expressions;
+using MoonSharp.Interpreter.Tree.Statements;
 
 namespace MoonSharp.Interpreter.Execution.Scopes
 {
-	internal class BuildTimeScopeFrame
+	internal sealed class BuildTimeScopeFrame
 	{
 		BuildTimeScopeBlock m_ScopeTreeRoot;
 		BuildTimeScopeBlock m_ScopeTreeHead;
-		RuntimeScopeFrame m_ScopeFrame = new RuntimeScopeFrame();
+		internal readonly FunctionDefinitionExpression Function;
 		readonly BuildTimeScope m_Scope;
 		// The locals that the blocks define, and how many of them have their slot (ResolveLRefs).
 		int m_Defined, m_Allocated;
 
-		public bool HasVarArgs { get; private set;}
+		internal readonly bool HasVarArgs;
 
-		internal BuildTimeScopeFrame(BuildTimeScope scope, bool hasVarArgs)
+		internal BuildTimeScopeFrame(BuildTimeScope scope, FunctionDefinitionExpression function, bool hasVarArgs)
 		{
 			m_Scope = scope;
+			Function = function;
 			HasVarArgs = hasVarArgs;
 			m_ScopeTreeHead = m_ScopeTreeRoot = scope.NewBlock(null);
 		}
@@ -37,18 +39,6 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				throw new InternalErrorException("Can't pop block - stack underflow");
 
 			return tree.ScopeBlock;
-		}
-
-		internal RuntimeScopeFrame GetRuntimeFrameData()
-		{
-			if (m_ScopeTreeHead != m_ScopeTreeRoot)
-				throw new InternalErrorException("Misaligned scope frames/blocks!");
-
-			m_ScopeFrame.HasToBeClosed = m_ScopeTreeRoot.ScopeBlock.HasToBeClosed;
-
-			// The function is parsed: nobody asks its blocks any more.
-			m_Scope.Free(m_ScopeTreeRoot);
-			return m_ScopeFrame;
 		}
 
 		internal SymbolRef Find(string name)
@@ -132,23 +122,25 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			return m_ScopeTreeHead.Define(name);
 		}
 
-		internal SymbolRef TryDefineLocal(string name)
+		/// <summary>
+		/// The function is parsed: its locals get their slots, and nobody asks its blocks any more.
+		/// </summary>
+		internal void End()
 		{
-			return DefineLocal(name);
-		}
+			if (m_ScopeTreeHead != m_ScopeTreeRoot)
+				throw new InternalErrorException("Misaligned scope frames/blocks!");
 
-		internal void ResolveLRefs()
-		{
 			m_ScopeTreeRoot.ResolveGotos();
-
-			m_ScopeFrame.DebugSymbols = m_Defined > 0 ? new SymbolRef[m_Defined] : DataStructs.NoItems<SymbolRef>.Array;
+			Function.Locals = m_Defined > 0 ? new SymbolRef[m_Defined] : DataStructs.NoItems<SymbolRef>.Array;
 			m_ScopeTreeRoot.ResolveLRefs(this);
+			Function.Closes = m_ScopeTreeRoot.ScopeBlock.HasToBeClosed;
+			m_Scope.Free(m_ScopeTreeRoot);
 		}
 
-		internal int AllocVar(SymbolRef var)
+		internal void AllocVar(SymbolRef var)
 		{
-			m_ScopeFrame.DebugSymbols[m_Allocated] = var;
-			return var.i_Index = m_Allocated++;
+			Function.Locals[m_Allocated] = var;
+			var.i_Index = m_Allocated++;
 		}
 
 		internal int GetPosForNextVar()

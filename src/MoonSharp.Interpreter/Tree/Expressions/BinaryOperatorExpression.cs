@@ -4,44 +4,8 @@ using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Tree.Expressions
 {
-	/// <summary>
-	///
-	/// </summary>
-	class BinaryOperatorExpression : Expression
+	sealed class BinaryOperatorExpression : Expression
 	{
-		[Flags]
-		internal enum Operator
-		{
-			NotAnOperator = 0,
-
-			Or = 0x1,
-			And = 0x2,
-			Less = 0x4,
-			Greater = 0x8,
-			LessOrEqual = 0x10,
-
-			GreaterOrEqual = 0x20,
-			NotEqual = 0x40,
-			Equal = 0x80,
-			StrConcat = 0x100,
-			Add = 0x200,
-			Sub = 0x400,
-			FloorDiv = 0x800,
-			Mul = 0x1000,
-			Div = 0x2000,
-			Mod = 0x4000,
-			Power = 0x8000,
-
-			// Lua 5.5 scripts only
-			IDiv = 0x10000,
-			BAnd = 0x20000,
-			BOr = 0x40000,
-			BXor = 0x80000,
-			Shl = 0x100000,
-			Shr = 0x200000,
-		}
-
-
 		/// <summary>
 		/// An operand or an operator of the chain that is being parsed: a + b * c is five of them. They stand in one
 		/// buffer of the load (<see cref="ScriptLoadingContext.Chain"/>), those of a chain inside an operand above
@@ -54,28 +18,43 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			public int Line;
 		}
 
-		const Operator POWER = Operator.Power;
-		const Operator MUL_DIV_MOD = Operator.Mul | Operator.Div | Operator.FloorDiv | Operator.Mod | Operator.IDiv;
-		const Operator SHIFTS = Operator.Shl | Operator.Shr;
-		const Operator ADD_SUB = Operator.Add | Operator.Sub;
-		const Operator STRCAT = Operator.StrConcat;
-		const Operator COMPARES = Operator.Less | Operator.Greater | Operator.GreaterOrEqual | Operator.LessOrEqual | Operator.Equal | Operator.NotEqual;
-		const Operator LOGIC_AND = Operator.And;
-		const Operator LOGIC_OR = Operator.Or;
-		const Operator FOLDED = Operator.Add | Operator.Sub | Operator.Mul | Operator.Div | Operator.FloorDiv;
+		// Sets of operators, a bit for each.
+		const int POWER = 1 << (int)Operator.Power;
+		const int MUL_DIV_MOD = 1 << (int)Operator.Mul | 1 << (int)Operator.Div | 1 << (int)Operator.FloorDiv | 1 << (int)Operator.Mod;
+		const int SHIFTS = 1 << (int)Operator.Shl | 1 << (int)Operator.Shr;
+		const int ADD_SUB = 1 << (int)Operator.Add | 1 << (int)Operator.Sub;
+		const int STRCAT = 1 << (int)Operator.Concat;
+		const int BAND = 1 << (int)Operator.BAnd;
+		const int BXOR = 1 << (int)Operator.BXor;
+		const int BOR = 1 << (int)Operator.BOr;
+		const int COMPARES = 1 << (int)Operator.Less | 1 << (int)Operator.Greater | 1 << (int)Operator.GreaterOrEqual | 1 << (int)Operator.LessOrEqual
+			| 1 << (int)Operator.Equal | 1 << (int)Operator.NotEqual;
+		const int LOGIC_AND = 1 << (int)Operator.And;
+		const int LOGIC_OR = 1 << (int)Operator.Or;
+		const int FOLDED = 1 << (int)Operator.Add | 1 << (int)Operator.Sub | 1 << (int)Operator.Mul | 1 << (int)Operator.Div | 1 << (int)Operator.FloorDiv;
 
+		static bool IsIn(Operator op, int operators)
+		{
+			return (1 << (int)op & operators) != 0;
+		}
+
+		internal static bool IsComparison(Operator op)
+		{
+			return IsIn(op, COMPARES);
+		}
 
 		public static void AddExpressionToChain(ScriptLoadingContext lcontext, Expression exp)
 		{
 			AddItem(lcontext).Expr = exp;
 		}
 
-		/// <summary>Adds the operator and returns it, for the mask of the chain's operators.</summary>
-		public static Operator AddOperatorToChain(ScriptLoadingContext lcontext, Token op)
+		/// <summary>Adds the operator and returns its bit, for the set of the chain's operators.</summary>
+		public static int AddOperatorToChain(ScriptLoadingContext lcontext, Token op)
 		{
 			ref ChainItem item = ref AddItem(lcontext);
 			item.Line = op.FromLine;
-			return item.Op = ParseBinaryOperator(op);
+			item.Op = ParseBinaryOperator(op);
+			return 1 << (int)item.Op;
 		}
 
 		static ref ChainItem AddItem(ScriptLoadingContext lcontext)
@@ -90,17 +69,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return ref item;
 		}
 
-		public static Expression CreatePowerExpression(Expression op1, Expression op2, int line, ScriptLoadingContext lcontext)
+		public static Expression CreatePowerExpression(Expression op1, Expression op2, int line)
 		{
-			return new BinaryOperatorExpression(op1, op2, Operator.Power, line, lcontext);
+			return new BinaryOperatorExpression(op1, op2, Operator.Power, line);
 		}
-
 
 		/// <summary>
 		/// Makes the tree of the chain that begins at item <paramref name="first"/> and has the operators of
 		/// <paramref name="opfound"/>, and takes its items from the buffer.
 		/// </summary>
-		public static Expression CommitOperatorChain(ScriptLoadingContext lcontext, int first, Operator opfound)
+		public static Expression CommitOperatorChain(ScriptLoadingContext lcontext, int first, int opfound)
 		{
 			if ((opfound & POWER) != 0)
 				PrioritizeRightAssociative(lcontext, first, POWER);
@@ -117,14 +95,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if ((opfound & SHIFTS) != 0)
 				PrioritizeLeftAssociative(lcontext, first, SHIFTS);
 
-			if ((opfound & Operator.BAnd) != 0)
-				PrioritizeLeftAssociative(lcontext, first, Operator.BAnd);
+			if ((opfound & BAND) != 0)
+				PrioritizeLeftAssociative(lcontext, first, BAND);
 
-			if ((opfound & Operator.BXor) != 0)
-				PrioritizeLeftAssociative(lcontext, first, Operator.BXor);
+			if ((opfound & BXOR) != 0)
+				PrioritizeLeftAssociative(lcontext, first, BXOR);
 
-			if ((opfound & Operator.BOr) != 0)
-				PrioritizeLeftAssociative(lcontext, first, Operator.BOr);
+			if ((opfound & BOR) != 0)
+				PrioritizeLeftAssociative(lcontext, first, BOR);
 
 			if ((opfound & COMPARES) != 0)
 				PrioritizeLeftAssociative(lcontext, first, COMPARES);
@@ -145,7 +123,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 		// Replaces each "a op b" of the chain, from the left, by its expression.
-		private static void PrioritizeLeftAssociative(ScriptLoadingContext lcontext, int first, Operator operatorsToFind)
+		private static void PrioritizeLeftAssociative(ScriptLoadingContext lcontext, int first, int operatorsToFind)
 		{
 			ChainItem[] chain = lcontext.Chain;
 			int count = lcontext.ChainCount, kept = first;
@@ -154,9 +132,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				Operator o = chain[i].Op;
 
-				if ((o & operatorsToFind) != 0)
+				if (IsIn(o, operatorsToFind))
 				{
-					chain[kept].Expr = Create(chain[kept].Expr, chain[i + 1].Expr, o, chain[i].Line, lcontext);
+					chain[kept].Expr = Create(chain[kept].Expr, chain[i + 1].Expr, o, chain[i].Line);
 				}
 				else
 				{
@@ -169,7 +147,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 		// The same from the right: a .. b .. c is a .. (b .. c).
-		private static void PrioritizeRightAssociative(ScriptLoadingContext lcontext, int first, Operator operatorsToFind)
+		private static void PrioritizeRightAssociative(ScriptLoadingContext lcontext, int first, int operatorsToFind)
 		{
 			ChainItem[] chain = lcontext.Chain;
 			int count = lcontext.ChainCount, kept = count - 1;
@@ -178,9 +156,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				Operator o = chain[i].Op;
 
-				if ((o & operatorsToFind) != 0)
+				if (IsIn(o, operatorsToFind))
 				{
-					chain[kept].Expr = Create(chain[i - 1].Expr, chain[kept].Expr, o, chain[i].Line, lcontext);
+					chain[kept].Expr = Create(chain[i - 1].Expr, chain[kept].Expr, o, chain[i].Line);
 				}
 				else
 				{
@@ -200,7 +178,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			Array.Clear(lcontext.Chain, count, oldCount - count);
 			lcontext.ChainCount = count;
 		}
-
 
 		private static Operator ParseBinaryOperator(Token token)
 		{
@@ -223,7 +200,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case TokenType.Op_Equal:
 					return Operator.Equal;
 				case TokenType.Op_Concat:
-					return Operator.StrConcat;
+					return Operator.Concat;
 				case TokenType.Op_Add:
 					return Operator.Add;
 				case TokenType.Op_MinusOrSub:
@@ -238,8 +215,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					return Operator.Mod;
 				case TokenType.Op_Pwr:
 					return Operator.Power;
-				case TokenType.Op_IDiv:
-					return Operator.IDiv;
 				case TokenType.Op_BAnd:
 					return Operator.BAnd;
 				case TokenType.Op_BOr:
@@ -255,17 +230,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 		}
 
-
-
-
 		internal Expression m_Exp1, m_Exp2;
 		internal Operator m_Operator;
 		internal int m_Line;
 
-
-
-		private BinaryOperatorExpression(Expression exp1, Expression exp2, Operator op, int line, ScriptLoadingContext lcontext)
-			: base (lcontext)
+		private BinaryOperatorExpression(Expression exp1, Expression exp2, Operator op, int line)
 		{
 			m_Exp1 = exp1;
 			m_Exp2 = exp2;
@@ -275,7 +244,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			// Lua joins a chain of '..' in one instruction, which has the line of the last operator.
 			var right = exp2 as BinaryOperatorExpression;
 
-			if (op == Operator.StrConcat && right != null && right.m_Operator == Operator.StrConcat)
+			if (op == Operator.Concat && right != null && right.m_Operator == Operator.Concat)
 				m_Line = right.m_Line;
 		}
 
@@ -283,69 +252,18 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// (IEEE 754), so a dump gives the results of the source wherever it runs. Not folded: '^', which the
 		// runtime's math library computes, '%', whose steps a C++ compiler (IL2CPP) may contract, and a nan,
 		// whose sign depends on the processor and shows in string.format.
-		private static Expression Create(Expression exp1, Expression exp2, Operator op, int line, ScriptLoadingContext lcontext)
+		private static Expression Create(Expression exp1, Expression exp2, Operator op, int line)
 		{
-			double a, b;
-			long ia, ib;
-			bool integer1 = LiteralExpression.IsInteger(exp1, out ia), integer2 = LiteralExpression.IsInteger(exp2, out ib);
+			LuaValue l, r, result = default(LuaValue);
 
-			// Two integers of a Lua 5.5 chunk give an integer that wraps, except with '/'. A division by zero is
-			// an error for the script to meet when it runs.
-			if (integer1 && integer2 && (op & (FOLDED & ~Operator.Div)) != 0)
-			{
-				if (op != Operator.FloorDiv)
-					return new LiteralExpression(lcontext, DynValue.FromInteger(unchecked(op == Operator.Add ? ia + ib : op == Operator.Sub ? ia - ib : ia * ib)));
+			// Two integers of a Lua 5.5 chunk give an integer that wraps, except with '/'. A division by zero is an error for the script to
+			// meet when it runs. An integer beside a float is the float nearest to it.
+			if (IsIn(op, FOLDED) && LiteralExpression.IsNumeral(exp1, out l) && LiteralExpression.IsNumeral(exp2, out r)
+				&& Processor.NumberArithmetic(op, ref l, ref r, ref result) && !(result.Type == DataType.Number && double.IsNaN(result.Number)))
+				return new LiteralExpression(result);
 
-				if (ib != 0)
-					return new LiteralExpression(lcontext, DynValue.FromInteger(Execution.VM.LuaInteger.FloorDivide(ia, ib)));
-			}
-			else if ((op & FOLDED) != 0 && (integer1 | LiteralExpression.IsNumber(exp1, out a)) && (integer2 | LiteralExpression.IsNumber(exp2, out b)))
-			{
-				// An integer beside a float is the float nearest to it, as when the script runs.
-				double result = Arithmetic(op, integer1 ? ia : a, integer2 ? ib : b);
-
-				if (!double.IsNaN(result))
-					return new LiteralExpression(lcontext, DynValue.NewNumber(result).AsReadOnly());
-			}
-
-			return new BinaryOperatorExpression(exp1, exp2, op, line, lcontext);
+			return new BinaryOperatorExpression(exp1, exp2, op, line);
 		}
-
-		private static OpCode OperatorToOpCode(Operator op)
-		{
-			switch (op)
-			{
-				case Operator.Add:
-					return OpCode.Add;
-				case Operator.Sub:
-					return OpCode.Sub;
-				case Operator.Mul:
-					return OpCode.Mul;
-				case Operator.Div:
-					return OpCode.Div;
-				case Operator.FloorDiv:
-					return OpCode.FloorDiv;
-				case Operator.Mod:
-					return OpCode.Mod;
-				case Operator.Power:
-					return OpCode.Power;
-				case Operator.IDiv:
-					return OpCode.IDiv;
-				case Operator.BAnd:
-					return OpCode.BAnd;
-				case Operator.BOr:
-					return OpCode.BOr;
-				case Operator.BXor:
-					return OpCode.BXor;
-				case Operator.Shl:
-					return OpCode.Shl;
-				case Operator.Shr:
-					return OpCode.Shr;
-				default:
-					throw new InternalErrorException("Unsupported operator {0}", op);
-			}
-		}
-
 
 		// An operator chain such as 1+1+...+1 or a..b..c parses in a loop into a tree as deep as the chain.
 		// Eval walks such trees with this explicit stack instead of recursing, so a chain of
@@ -406,11 +324,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				return v2;
 			}
-			else if ((m_Operator & COMPARES) != 0)
+			else if (IsComparison(m_Operator))
 			{
 				return DynValue.NewBoolean(EvalComparison(v1, v2, m_Operator));
 			}
-			else if (m_Operator == Operator.StrConcat)
+			else if (m_Operator == Operator.Concat)
 			{
 				string s1 = v1.CastToString(script);
 				string s2 = v2.CastToString(script);
@@ -428,7 +346,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				if (!TryGetNumber55(v1, !bitwise, out l) || !TryGetNumber55(v2, !bitwise, out r))
 					throw new DynamicExpressionException("Attempt to perform arithmetic on non-numbers.");
 
-				string error = Processor.NumberOperator55(m_Operator == Operator.Mod ? OpCode.Mod55 : OperatorToOpCode(m_Operator), ref l, ref r, ref result);
+				string error = Processor.NumberOperator55(m_Operator == Operator.Mod ? Operator.Mod55 : m_Operator, ref l, ref r, ref result);
 
 				if (error != null)
 					throw new DynamicExpressionException(error);
@@ -437,7 +355,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 			else
 			{
-				return DynValue.NewNumber(EvalArithmetic(v1, v2));
+				return EvalArithmetic(v1, v2);
 			}
 		}
 
@@ -448,7 +366,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return v.Type == DataType.Number || (orString && v.Type == DataType.String && LuaInteger.TryParseNumber(v.String, out number));
 		}
 
-		private double EvalArithmetic(DynValue v1, DynValue v2)
+		private DynValue EvalArithmetic(DynValue v1, DynValue v2)
 		{
 			double? nd1 = v1.CastToNumber();
 			double? nd2 = v2.CastToNumber();
@@ -456,30 +374,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (nd1 == null || nd2 == null)
 				throw new DynamicExpressionException("Attempt to perform arithmetic on non-numbers.");
 
-			return Arithmetic(m_Operator, nd1.Value, nd2.Value);
-		}
-
-		private static double Arithmetic(Operator op, double d1, double d2)
-		{
-			switch (op)
-			{
-				case Operator.Add:
-					return d1 + d2;
-				case Operator.Sub:
-					return d1 - d2;
-				case Operator.Mul:
-					return d1 * d2;
-				case Operator.Div:
-					return d1 / d2;
-				case Operator.FloorDiv:
-					return Math.Floor(d1 / d2);
-				case Operator.Mod:
-					return Execution.VM.Processor.Modulo(d1, d2);
-				case Operator.Power:
-					return Execution.VM.Processor.Power(d1, d2);
-				default:
-					throw new DynamicExpressionException("Unsupported operator {0}", op);
-			}
+			LuaValue l = LuaValue.FromNumber(nd1.Value), r = LuaValue.FromNumber(nd2.Value);
+			Processor.NumberArithmetic(m_Operator, ref l, ref r, ref l);
+			return DynValue.NewNumber(l.Number);
 		}
 
 		private static bool Less(DynValue l, DynValue r, bool orEqual)

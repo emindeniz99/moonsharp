@@ -7,9 +7,9 @@ index ecc283c0..241c461c 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 @@ -2490,7 +2490,7 @@ namespace MoonSharp.Interpreter.Execution.VM
- 								frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
+ 								frame.ReturnAddress = ins.Op == ROp.CallT ? resume + 2 : resume;
  								frame.Function = closure;
- 								frame.Flags = CallStackItemFlags.RegisterCall | CallStackItemFlags.RegisterFrame;
+ 								frame.Flags = CallStackItemFlags.CalledByLua | CallStackItemFlags.HasRegisters;
 -								frame.CCalls = cCalls;
 +								frame.CCalls = 0;
  

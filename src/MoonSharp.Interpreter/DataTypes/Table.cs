@@ -204,11 +204,6 @@ namespace MoonSharp.Interpreter
 			return FindString(key, hash);
 		}
 
-		internal int FindStringEntry(string key)
-		{
-			return FindString(key, HashString(key));
-		}
-
 		/// <summary>
 		/// Stores a string key with its hash already computed.
 		/// </summary>

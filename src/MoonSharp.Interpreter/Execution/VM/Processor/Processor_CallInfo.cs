@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -97,8 +96,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						ref CallStackItem callerFrame = ref m_ExecutionStack.Peek(i + 1);
 
-						if ((callerFrame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-							info.Name = RegisterCalleeName(callerFrame.Function, Math.Max(callerFrame.SavedPc - 1, 0), ref info.NameWhat);
+						if ((callerFrame.Flags & CallStackItemFlags.HasRegisters) != 0)
+							info.Name = CalleeName(callerFrame.Function, Math.Max(callerFrame.SavedPc - 1, 0), ref info.NameWhat);
 					}
 
 					return true;
@@ -147,41 +146,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return levels;
 		}
 
-		// In the order of AddRR .. FloorDivRR; no array, a static field costs every method of this class a check on il2cpp.
-		private static string ArithmeticEvent(int op)
-		{
-			switch (op)
-			{
-				case 0: return "__add";
-				case 1: return "__sub";
-				case 2: return "__mul";
-				case 3: return "__div";
-				case 4: return "__mod";
-				case 5: return "__pow";
-				default: return "__idiv";
-			}
-		}
-
-		// In the order of the N of Bits.
-		private static string BitEvent(int op)
-		{
-			switch (op)
-			{
-				case 0: return "__band";
-				case 1: return "__bor";
-				case 2: return "__bxor";
-				case 3: return "__shl";
-				default: return "__shr";
-			}
-		}
-
 		/// <summary>
 		/// The name of the function that the register instruction at <paramref name="pc"/> of <paramref name="function"/>
 		/// called, or null: CalleeName for register code.
 		/// </summary>
-		private string RegisterCalleeName(Closure function, int pc, ref string kind)
+		private string CalleeName(Closure function, int pc, ref string kind)
 		{
-			RegisterProto p = function.Register;
+			FunctionCode p = function.Code;
 			RInstr i = p.Code[pc];
 			string metamethod;
 
@@ -207,7 +178,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.EqJf: case ROp.EqJt: case ROp.EqIJf: case ROp.EqIJt: metamethod = "__eq"; break;
 				case ROp.LtJf: case ROp.LtJt: case ROp.LtIJf: case ROp.LtIJt: metamethod = "__lt"; break;
 				case ROp.LeJf: case ROp.LeJt: case ROp.LeIJf: case ROp.LeIJt: metamethod = "__le"; break;
-				case ROp.Bits: metamethod = BitEvent(i.N); break;
+				case ROp.Bits: metamethod = ArithmeticEvent((Operator)((int)Operator.BAnd + i.N)); break;
 				case ROp.BitNot: metamethod = "__bnot"; break;
 				case ROp.PowI: metamethod = "__pow"; break;
 				case ROp.Unm: metamethod = "__unm"; break;
@@ -216,9 +187,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.ToStr: case ROp.JoinStr: metamethod = "__tostring"; break;
 				default:
 					if (i.Op >= ROp.AddRR && i.Op <= ROp.FloorDivKR)
-						metamethod = ArithmeticEvent((i.Op - ROp.AddRR) % 7);
+						metamethod = ArithmeticEvent((Operator)((i.Op - ROp.AddRR) % 7));
 					else if (i.Op >= ROp.AddI && i.Op <= ROp.FloorDivIK)
-						metamethod = ArithmeticEvent((i.Op - ROp.AddI) % 6 == 5 ? 6 : (i.Op - ROp.AddI) % 6); // these have no power
+						metamethod = ArithmeticEvent(OperatorOfIntegers((i.Op - ROp.AddI) % 6));
 					else
 						return null;
 					break;
@@ -237,10 +208,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int address = returnAddress - 1;
 			string kind = null, name;
 
-			if (!m_Lua55 || (uint)address >= ByteCode.RegisterReturns || (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) == 0)
+			if (!m_Lua55 || (uint)address >= ByteCode.FirstFunction || (m_ExecutionStack.Peek().Flags & CallStackItemFlags.HasRegisters) == 0)
 				return null;
 
-			name = RegisterCalleeName(m_ExecutionStack.Peek().Function, Math.Max(m_ExecutionStack.Peek().SavedPc - 1, 0), ref kind);
+			name = CalleeName(m_ExecutionStack.Peek().Function, Math.Max(m_ExecutionStack.Peek().SavedPc - 1, 0), ref kind);
 
 			return kind != "metamethod" ? null
 				: new ScriptRuntimeException("attempt to call a {0} value (metamethod '{1}')", type.ToErrorTypeString(), name.Substring(2));
@@ -248,24 +219,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal FunctionSource GetFunctionSource(Closure closure)
 		{
-			RegisterProto p = closure.Register;
+			if (closure.OwnerScript != m_Script)
+				throw FunctionOfAnotherScript();
 
+			FunctionCode p = closure.Code;
+			SourceRef start = closure.Chunk.SourceAt(p.FirstSource);
+
+			return new FunctionSource()
 			{
-				if (closure.OwnerScript != m_Script)
-					throw FunctionOfAnotherScript();
-
-				SourceRef start = closure.Chunk.SourceAt(p.FirstSource);
-
-				return new FunctionSource()
-				{
-					What = p.IsChunk ? "main" : "Lua",
-					Name = start != null ? m_Script.GetSourceCode(start.SourceIdx).Name : "=?",
-					Begin = start,
-					FirstLine = p.IsChunk ? 0 : LineOf(start),
-					LastLine = p.IsChunk ? 0 : LineOf(closure.Chunk.SourceAt(p.LastSource)),
-				};
-			}
-
+				What = p.IsChunk ? "main" : "Lua",
+				Name = start != null ? m_Script.GetSourceCode(start.SourceIdx).Name : "=?",
+				Begin = start,
+				FirstLine = p.IsChunk ? 0 : LineOf(start),
+				LastLine = p.IsChunk ? 0 : LineOf(closure.Chunk.SourceAt(p.LastSource)),
+			};
 		}
 
 		// -1, Lua's "no line", in C# and in bytecode dumped without locations, which loads as line 0.
@@ -276,15 +243,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal int GetParameterCount(Closure closure, out bool isVarArg)
 		{
-			{
-				if (closure.OwnerScript != m_Script)
-					throw FunctionOfAnotherScript();
+			if (closure.OwnerScript != m_Script)
+				throw FunctionOfAnotherScript();
 
-				isVarArg = closure.Register.VarArgs >= 0;
-				return closure.Register.Parameters;
-			}
-
-
+			isVarArg = closure.Code.VarArgs >= 0;
+			return closure.Code.Parameters;
 		}
 	}
 }

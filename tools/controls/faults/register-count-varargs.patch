@@ -14,7 +14,7 @@ index 5849776d..f0d2d380 100644
  				}
  
 -				if (count >= 64)
--					RegisterWork(count >> 2);
+-					WorkLater(count >> 2);
  			}
  
  			LuaValue[] items = m_ValueStack.Items;

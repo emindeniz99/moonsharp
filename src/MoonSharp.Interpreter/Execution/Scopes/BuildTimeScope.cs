@@ -1,19 +1,17 @@
 ﻿using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Execution.Scopes;
+using MoonSharp.Interpreter.Tree.Expressions;
 using MoonSharp.Interpreter.Tree.Statements;
 
 namespace MoonSharp.Interpreter.Execution
 {
-	internal class BuildTimeScope
+	internal sealed class BuildTimeScope
 	{
 		readonly GrowingArray<BuildTimeScopeFrame> m_Frames = new GrowingArray<BuildTimeScopeFrame>();
-		readonly GrowingArray<IClosureBuilder> m_ClosureBuilders = new GrowingArray<IClosureBuilder>();
 
-
-		public void PushFunction(IClosureBuilder closureBuilder, bool hasVarArgs)
+		public void PushFunction(FunctionDefinitionExpression function, bool hasVarArgs)
 		{
-			m_ClosureBuilders.Add(closureBuilder);
-			m_Frames.Add(new BuildTimeScopeFrame(this, hasVarArgs));
+			m_Frames.Add(new BuildTimeScopeFrame(this, function, hasVarArgs));
 		}
 
 		// The blocks of the functions that are parsed, for the next ones: a block takes 200 bytes with its first locals.
@@ -77,17 +75,14 @@ namespace MoonSharp.Interpreter.Execution
 			return m_Frames[m_Frames.Count - 1].PopBlock();
 		}
 
-		public RuntimeScopeFrame PopFunction()
+		/// <summary>
+		/// The end of a function, which gets its locals.
+		/// </summary>
+		public void PopFunction()
 		{
-			var last = m_Frames[m_Frames.Count - 1];
-			last.ResolveLRefs();
+			m_Frames[m_Frames.Count - 1].End();
 			m_Frames.RemoveLast();
-
-			m_ClosureBuilders.RemoveLast();
-
-			return last.GetRuntimeFrameData();
 		}
-
 
 		// A global declaration of Lua 5.5 was made in this chunk: names are looked up with them in mind.
 		bool m_GlobalDeclarations;
@@ -142,7 +137,7 @@ namespace MoonSharp.Interpreter.Execution
 				symbol = m_Frames[i].Find(name, out declared, out isConst);
 
 				if (symbol != null && i < m_Frames.Count - 1)
-					symbol = CreateUpValue(this, symbol, i, m_Frames.Count - 2);
+					symbol = CreateUpValue(symbol, i, m_Frames.Count - 2);
 			}
 
 			if (symbol != null)
@@ -207,10 +202,7 @@ namespace MoonSharp.Interpreter.Execution
 				if (symb != null)
 				{
 					CheckContinue(symb);
-					symb = CreateUpValue(this, symb, i, m_Frames.Count - 2);
-						
-					if (symb != null)
-						return symb;
+					return CreateUpValue(symb, i, m_Frames.Count - 2);
 				}
 			}
 
@@ -226,35 +218,27 @@ namespace MoonSharp.Interpreter.Execution
 			return SymbolRef.Global(name, env);
 		}
 
-
 		/// <summary>
 		/// _ENV as the function that is being parsed has it: the local, or null when it comes from a function around it.
 		/// </summary>
-		internal SymbolRef FindLocalEnv(out IClosureBuilder function)
+		internal SymbolRef FindLocalEnv(out FunctionDefinitionExpression function)
 		{
-			function = m_ClosureBuilders[m_ClosureBuilders.Count - 1];
+			function = m_Frames[m_Frames.Count - 1].Function;
 			return m_Frames[m_Frames.Count - 1].Find(WellKnownSymbols.ENV);
 		}
 
-		private SymbolRef CreateUpValue(BuildTimeScope buildTimeScope, SymbolRef symb, int closuredFrame, int currentFrame)
+		private SymbolRef CreateUpValue(SymbolRef symb, int closuredFrame, int currentFrame)
 		{
-			// it's a 0-level upvalue. Just create it and we're done.
-			if (closuredFrame == currentFrame)
-				return m_ClosureBuilders[currentFrame + 1].CreateUpvalue(this, symb);
+			// Of the function around it, which has it as an upvalue itself unless it is its own.
+			if (closuredFrame != currentFrame)
+				symb = CreateUpValue(symb, closuredFrame, currentFrame - 1);
 
-			SymbolRef upvalue = CreateUpValue(buildTimeScope, symb, closuredFrame, currentFrame - 1);
-
-			return m_ClosureBuilders[currentFrame + 1].CreateUpvalue(this, upvalue);
+			return m_Frames[currentFrame + 1].Function.CreateUpvalue(this, symb);
 		}
 
 		public SymbolRef DefineLocal(string name)
 		{
 			return m_Frames[m_Frames.Count - 1].DefineLocal(name);
-		}
-
-		public SymbolRef TryDefineLocal(string name)
-		{
-			return m_Frames[m_Frames.Count - 1].TryDefineLocal(name);
 		}
 
 		/// <summary>The innermost block of the function being parsed.</summary>
@@ -283,6 +267,5 @@ namespace MoonSharp.Interpreter.Execution
 		{
 			m_Frames[m_Frames.Count - 1].RegisterGoto(gotostat);
 		}
-
 	}
 }

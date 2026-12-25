@@ -9,10 +9,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// </summary>
 	internal struct CallStackItem
 	{
-		public int Debug_EntryPoint;
-		// The names of the locals: 1 + their place in ByteCode.SymbolLists, 0 before the function has its locals.
-		public int Debug_Symbols;
-
 		// Where the call is, of a call from C# or of a C# function; for others Processor.CallLocation finds it.
 		public SourceRef CallingSourceRef;
 
@@ -40,23 +36,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// the top of the value stack is the result.
 		public int Results;
 
-		// The running closure and its upvalues (the same array; kept here to save a load per access, but on IL2CPP a store
-		// of a reference costs more than many loads).
+		// The Lua function that runs, or null.
 		public Closure Function;
-#if ENABLE_IL2CPP
-		public Upvalue[] Upvalues { get { return Function.Upvalues; } }
-#else
-		public Upvalue[] Upvalues;
-#endif
-
-		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-		public void SetFunction(Closure function)
-		{
-			Function = function;
-#if !ENABLE_IL2CPP
-			Upvalues = function.Upvalues;
-#endif
-		}
 
 		/// <summary>
 		/// Resets every field, one by one: assigning default(CallStackItem) goes through a temporary on Mono, and has a
@@ -64,9 +45,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		public void Clear()
 		{
-			Debug_EntryPoint = 0;
-			Debug_Symbols = 0;
-
 			if (WriteBarrier.IsFree || CallingSourceRef != null)
 				CallingSourceRef = null;
 
@@ -86,9 +64,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			CCalls = 0;
 			SavedPc = 0;
 			Results = 0;
-#if !ENABLE_IL2CPP
-			Upvalues = null;
-#endif
 		}
 
 		public CallbackFunction Continuation { get { return Handlers != null ? Handlers.Continuation : null; } }

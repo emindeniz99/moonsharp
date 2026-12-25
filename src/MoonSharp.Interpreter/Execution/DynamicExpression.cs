@@ -1,4 +1,4 @@
-﻿using MoonSharp.Interpreter.Tree.Expressions;
+﻿using MoonSharp.Interpreter.Tree;
 
 namespace MoonSharp.Interpreter
 {
@@ -7,7 +7,7 @@ namespace MoonSharp.Interpreter
 	/// </summary>
 	public class DynamicExpression : IScriptPrivateResource
 	{
-		DynamicExprExpression m_Exp;
+		Expression m_Exp;
 		DynValue m_Constant;
 
 		/// <summary>
@@ -15,7 +15,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public readonly string ExpressionCode;
 
-		internal DynamicExpression(Script S, string strExpr, DynamicExprExpression expr)
+		internal DynamicExpression(Script S, string strExpr, Expression expr)
 		{
 			ExpressionCode = strExpr;
 			OwnerScript = S;

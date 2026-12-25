@@ -1,16 +1,9 @@
 ﻿using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Tree
 {
 	abstract class NodeBase
 	{
-		// A node keeps nothing of the load: a source of 5 KB makes 2,500 of them.
-		public NodeBase(ScriptLoadingContext lcontext)
-		{
-		}
-
-
 		protected static Token UnexpectedTokenType(Token t)
 		{
 			throw new SyntaxErrorException(t, "unexpected symbol near {0}", Near(t))
@@ -73,8 +66,6 @@ namespace MoonSharp.Interpreter.Tree
 
 			return t;
 		}
-
-
 
 		protected static Token CheckTokenType(ScriptLoadingContext lcontext, TokenType tokenType1, TokenType tokenType2)
 		{

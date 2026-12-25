@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using MoonSharp.Interpreter.DataStructs;
@@ -14,14 +13,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// coroutine does not hold two arrays of this size.
 		// Slots are 24-byte structs (values) and frames are structs too, so the initial arrays stay small:
 		// 64 values and 8 frames are 1.5 KB and about 0.6 KB, as much as 256 and 64 references were.
-		const int STACK_SIZE = 131072;
+		const int MAX_FRAMES = 131072;
 		// The registers of a call are all on the value stack, as in Lua (LUAI_MAXSTACK).
-		const int REGISTER_STACK_SIZE = 1000000;
-		// What a message handler (xpcall) may use past STACK_SIZE while it handles a stack overflow.
+		const int MAX_VALUES = 1000000;
+		// What a message handler (xpcall) may use past those while it handles a stack overflow.
 		const int HANDLER_VALUE_RESERVE = 256;
 		const int HANDLER_FRAME_RESERVE = 64;
 		// Handlers in handlers each add to the limit, 200 at most (C stack overflow). Does not compile when the number is negative.
-		const uint STACKS_FIT = ValueStack.MaxSize - REGISTER_STACK_SIZE - 200 * HANDLER_VALUE_RESERVE;
+		const uint STACKS_FIT = ValueStack.MaxSize - MAX_VALUES - 200 * HANDLER_VALUE_RESERVE;
 		const int INITIAL_VALUE_STACK_SIZE = 64;
 		const int INITIAL_EXECUTION_STACK_SIZE = 8;
 
@@ -50,8 +49,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public Processor(Script script, Table globalContext)
 		{
-			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script);
-			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, script);
+			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, MAX_VALUES, script);
+			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, MAX_FRAMES, script);
 			m_CoroutinesStack = new GrowingArray<Processor>();
 
 			m_Debug = new DebugContext();
@@ -62,18 +61,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			DynValue.NewCoroutine(new Coroutine(this)); // creates an associated coroutine for the main processor
 		}
 
-		/// <summary>
-		/// The first register code has been compiled.
-		/// </summary>
-		internal void AllowRegisters()
-		{
-			m_ValueStack.Limit = REGISTER_STACK_SIZE;
-		}
-
 		private Processor(Processor parentProcessor)
 		{
-			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script);
-			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, parentProcessor.m_Script);
+			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, MAX_VALUES, parentProcessor.m_Script);
+			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, MAX_FRAMES, parentProcessor.m_Script);
 			m_Debug = parentProcessor.m_Debug;
 			m_GlobalTable = parentProcessor.m_GlobalTable;
 			m_Script = parentProcessor.m_Script;
@@ -220,9 +211,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ref CallStackItem frame = ref m_ExecutionStack.Push();
 			frame.BasePointer = m_ValueStack.Count;
 			frame.ArgCount = argCount;
-			frame.Debug_EntryPoint = closure.EntryPointByteCodeLocation;
 			frame.ReturnAddress = -1;
-			frame.SetFunction(closure);
+			frame.Function = closure;
 			frame.CallingSourceRef = s_HostCallLocation;
 			frame.Flags = flags;
 
@@ -255,7 +245,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_State == CoroutineState.Suspended || m_State == CoroutineState.ForceSuspended)
 					ForgetDeadLocals(LET_GO_LEVELS);
 
-				if (m_State == CoroutineState.ForceSuspended && m_SavedInstructionPtr == ByteCode.RegisterContinue)
+				if (m_State == CoroutineState.ForceSuspended && m_SavedInstructionPtr == ByteCode.Continue)
 					ForgetDeadTemporaries();
 			}
 
@@ -336,8 +326,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(i);
 
-				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-					used = Math.Max(used, frame.BasePointer + frame.Function.Register.FrameSize);
+				if ((frame.Flags & CallStackItemFlags.HasRegisters) != 0)
+					used = Math.Max(used, frame.BasePointer + frame.Function.Code.FrameSize);
 			}
 
 			if (used >= length / 4)
@@ -680,9 +670,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Adds this processor's stacks to <paramref name="meter"/>, and on the main one those of the running coroutines.
-		/// </summary>
-		/// <summary>
 		/// Lets go of the chunk that ran last when nothing runs: before a load and a measurement, so that no more than one
 		/// chunk stays without a function.
 		/// </summary>
@@ -692,6 +679,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_RunningChunk = null;
 		}
 
+		/// <summary>
+		/// Adds this processor's stacks to <paramref name="meter"/>, and on the main one those of the running coroutines.
+		/// </summary>
 		internal void Measure(MemoryMeter meter)
 		{
 			ForgetDeadRegisters();
@@ -723,7 +713,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef GetCoroutineSuspendedLocation()
 		{
-			return m_State == CoroutineState.Dead ? m_Kept.Location : RegisterSource(m_SavedInstructionPtr) ?? ReturnPoint(PlaceAddress(m_SavedInstructionPtr)).Source;
+			return m_State == CoroutineState.Dead ? m_Kept.Location : SourceOfFrame(m_SavedInstructionPtr);
 		}
 	}
 }

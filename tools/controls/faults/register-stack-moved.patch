@@ -8,11 +8,11 @@ diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Register
 @@ -2420,15 +2420,14 @@ namespace MoonSharp.Interpreter.Execution.VM
  
  							if (table.Type == DataType.Table
- 								&& (p.Caches[ins.C] ?? RegisterCache(p, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
+ 								&& (p.Caches[ins.C] ?? CacheAt(p, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
  								continue;
  
  							SavePc(pc);
- 							address = RegisterMember(p, pc, bp + ins.A, ref table, resume);
+ 							address = GetMember(p, pc, bp + ins.A, ref table, resume);
 -							items = m_ValueStack.Items; // a getter can call Lua, which can need a larger stack
  
  							if (address == NO_ADDRESS)

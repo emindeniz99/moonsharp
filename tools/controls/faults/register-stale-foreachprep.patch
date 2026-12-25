@@ -1,4 +1,4 @@
-Fault: register code: after the start of a generic for over a callable table the loop reads the array that the value stack has left
+Fault: register code: after an __iterator that calls Lua the loop reads the array that the value stack has left
 Test: unit RegisterVmTests.RegisterVm_TheStackCanGrowInEveryInstruction
 Test: unit RegisterVmTests.RegisterVm_TheStackCanGrowInEveryInstruction MOONSHARP_TEST_LUA=5.2
 
@@ -12,12 +12,12 @@ diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Register
  						continue;
  					case ROp.ForEachPrep:
  						SavePc(pc);
- 						RegisterForEachPrep(bp + ins.A, ins.N != 0, ins.B);
+ 						ForEachPrep(bp + ins.A, ins.N != 0, ins.B);
 -						items = m_ValueStack.Items;
  						continue;
  					case ROp.ForEach:
  						{
  							m_ExecutionStack.Peek().SavedPc = pc;
  							int state = bp + ins.A;
- 							int step = RegisterForEach(state, bp + ins.B, ins.N);
+ 							int step = ForEachStep(state, bp + ins.B, ins.N);
  

@@ -28,7 +28,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | Date | Decision | Reason |
 |---|---|---|
 | 2026-12-24 | The goal is to run scripts that arrive at run time, as source or as bytecode, for example from a server. Lua is not translated to C# in the build, not even as a trial. | Code that is made in the build cannot do that ([verdict](research/2026-12-24-next-engine-verdict.md)). |
-| 2026-12-24 | The register engine is the default. This replaces "not now" of 2026-10-29. | It passes every suite in both versions of Lua, and nine game programs take 0.65 to 0.72 of the stack engine's time as IL2CPP code ([plan](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)). |
+| 2026-12-24 | Scripts run as register code by default, and since 2026-12-25 in no other way. This replaces "not now" of 2026-10-29. | It passes every suite in both versions of Lua, and nine game programs take 0.65 to 0.72 of the stack engine's time as IL2CPP code ([plan](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)). |
 | 2026-12-25 | A debugger debugs register code where it is: breakpoints are traps, and a step or a pause stops where a statement starts. | The owner wants the stack engine deleted once everything runs on register code, and the debugger was what still needed it ([design](research/2026-12-24-debugger-registers.md)). The coarser stops are those of Lua's line hook. |
 | 2026-12-24 | Lua 5.5 is the default, Lua 5.2 is one setting. This replaces "64-bit integers are a library type" of 2026-10-28; that type stays for Lua 5.2 scripts ([int64.md](int64.md)). | A 5.2 script pays almost nothing for it, and a new script gets integers ([lua-5.5](research/2026-12-24-lua-5.5.md)). |
 | 2026-10-29 | A value takes 24 bytes in a table. A 16-byte value brings the JavaScript core nothing over one of 24 ([measured](research/2026-12-25-what-the-javascript-core-does-better.md#numbers)). | Tables of fractions, strings and tables shrank by a third, tables of small integers grew to 1.9 times. The smaller value costs a type test at every read ([row A](research/2026-12-24-next-engine-verdict.md)). |
@@ -104,7 +104,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 The sections of a DLL are padded to 512 bytes, so the size moves in such steps. Two builds of one source are the same byte for byte.
 `size.sh` turns off the version stamp and maps the paths of the sources, because both change the bytes.
 
-The DLL had 371,712 bytes at the fork point, 452,608 when the phone was measured in October 2026, and has 837,120 on 2026-12-25 without the stack engine.
+The DLL had 371,712 bytes at the fork point, 452,608 when the phone was measured in October 2026, and has 863,744 on 2026-12-25 with one engine, Lua 5.5 and the cache for bytecode.
 
 Open:
 
@@ -126,32 +126,27 @@ like `perf/register-paths` in these documents is such a branch. What somebody ca
 The plan is [the verdict](research/2026-12-24-next-engine-verdict.md#3-one-plan) on three studies. It has for each item what a player gets,
 the days, the risk, and the cheapest experiment that could stop it.
 
-**One engine:** done, the stack engine is deleted
-([which lines and tests went, what a player saves and what a host sees](research/2026-12-25-one-engine.md)). `ScriptOptions.RegisterVm`, which only
+**One engine:** done. The stack engine is deleted
+([which lines and tests went, what a player saves and what a host sees](research/2026-12-25-one-engine.md)), and so is what existed only because there were
+two ([what that was, and what a load costs now](research/2026-12-25-after-one-engine.md)). `ScriptOptions.RegisterVm`, which only
 gives a clear error, and the same for `REGISTER_VM=0` in the test runners go with the version after the first release.
 
 **Calls from C# into Lua** (`gsub` with a function, `table.sort`, events): 1,100 instructions to enter and leave, spread over a dozen methods
 ([where they are](research/2026-12-25-start-and-text.md#left)). It belongs to a smaller call frame, after the branch above.
 
 1. **Register code in dumps, checked at load:** done ([rules and attack](research/2026-12-24-checked-register-code.md)). A chunk from a dump runs as fast as one
-   from source. The load is 0.7 of the one from source as IL2CPP code (209 KB of source: 20.9 ms of 29.4, the best of 30) before the reader took the dump in
-   blocks; on NativeAOT that made it 0.81 instead of 0.93 (164 KB: 6.9 ms of 8.5), and 3.6 ms with `Script.LoadVerifiedDump`, which checks nothing.
-   The check takes 1.9 ms there. Since then a dump holds
-   register code alone, 0.56 of the file, with one check. A game keeps the dump of a downloaded script
-   ([script-updates.md](script-updates.md)) when that is there and measured.
-2. **Register against stack engine on real ARM64 processors**: measured on 2026-12-25 with `arm64.yml`
-   ([results](../tools/arm64/results/2026-12-25-games.md)). The nine games take 0.61 to 0.64 of the stack engine's time on a Neoverse N2 and
-   0.65 to 0.67 on an Apple M1. A phone is still to run.
-3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in later versions.
+   from source and loads in half of the time as IL2CPP code (204 KB of source: 7.9 ms of 15.9,
+   [measured](../src/DevTools/Research/PageNumbers/results-2026-12-25-start.md)), less with `Script.LoadVerifiedDump`, which checks nothing.
+   A game keeps the dump of a downloaded script ([script-updates.md](script-updates.md)) when that is there and measured.
+2. **One unit for limits**: counted for each block and weighted, so that a budget means the same in later versions.
    In speed it gives an IL2CPP game 3.5% fewer instructions at most (x64; [measured](research/2026-12-25-il2cpp-inlining.md#tried-and-not-kept)),
    and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
-4. **The call from register code into C#** without the way through the stack engine: done (`RegisterClrFunction`).
-5. **No stack code at load**: done; a load takes half the time and its code holds half the memory
-   ([numbers](MIGRATING.md#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)). Other changes take another fifth of what a script holds of
-   its source ([ranked](research/2026-12-25-kept-by-a-load.md)): positions as numbers first, then symbols as numbers. An option that drops the
+3. **A load that allocates less**: about a third of it is the collector and a third the lexer
+   ([where it goes](research/2026-12-25-after-one-engine.md#what-a-load-costs-now)). What a script holds of its source can shrink by another
+   fifth ([ranked](research/2026-12-25-kept-by-a-load.md)): positions as numbers first, then symbols as numbers. An option that drops the
    text of a source after its load would save 1 KB for each KB of ASCII; it is not built, because then a debugger that attaches later, or a host
    that shows the line of an error, has no text.
-6. **Reading again on a phone**: `self.pos.x` as one instruction (`perf/register-paths`, `6c2e5c09`) takes 119 of the 405 write barriers out of
+4. **Reading again on a phone**: `self.pos.x` as one instruction (`perf/register-paths`, `6c2e5c09`) takes 119 of the 405 write barriers out of
    `game_entities` and gains less than 3% on x64, and a shorter Lua call (`perf/register-calls`, `283195fc`) 2.6% over the nine games, which is what
    the layout of the code moves by itself. Neither is built. A phone on which a barrier or a call costs more would change that.
 
@@ -160,7 +155,7 @@ pairs, Lua functions inlined into Lua functions.
 
 ### Smaller costs that are known
 
-Measured before the register engine unless a line says otherwise. Bytes are for 64-bit .NET.
+Measured before scripts ran as register code unless a line says otherwise. Bytes are for 64-bit .NET.
 
 - A name that is found through `__index` keeps 152 bytes more for its cache (`FieldCache.m_Levels`, always four levels), and the memory limit does
   not count them: the heap of a script that does nothing else is 1.37 times its measure. An array as long as the lookup is deep would be 48 bytes for
@@ -210,7 +205,7 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   ([MIGRATING](MIGRATING.md#a-chunk-goes-with-its-last-function)). Without a memory limit the names wait until they are twice what the last
   clean-up left, so 300 loads with names of 100,000 characters held up to 40 MB.
 - **Small stacks on IL2CPP.** Only the count of 200 levels protects a thread there. 200 levels need up to 637 KB on x64 and 705 KB on ARM64
-  ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack), before the register engine). Lower the count there, or tell hosts the size
+  ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack), before scripts ran as register code). Lower the count there, or tell hosts the size
   that a thread needs.
 - **Memory limit:** `dynamic.prepare` counts about three times what it takes. A `table.move` whose target has to grow on the way can be refused with a
   part of the values written, as can `table.remove` of Lua 5.5 when `__len` says more than there is. Lua promises nothing for either.
@@ -304,8 +299,8 @@ answers most of this list.
 
 - The package in an editor: import, samples, the `.lua` importer, **Compile Scripts at Build** (does the refresh inside `OnPreprocessBuild`
   reach the player of the same build, and is the source back after a build that failed), **Generate LuaCATS Definitions**, the debugger.
-- Any speed on a phone since October 2026: the register engine, Lua 5.5, both settings of the incremental collector, a measurement of the
-  memory limit, `routines.lua`.
+- On a phone, beyond [the nine games](register-code.md): both settings of the incremental collector, a measurement of the memory limit,
+  `routines.lua`.
 - The checks for threads, which only a phone's processor can fail.
 - The sample for script updates with a real server, `UnityWebRequest` and two devices.
 - `Awaitable` and UniTask through the generator and by reflection, in a player. Whether IL2CPP needs the typed delegate factories from
@@ -344,7 +339,7 @@ For app or game logic that a server sends and every client runs. The owner wante
 2. **Limits and a sandbox.** In place: [safe-scripts.md](safe-scripts.md), with a test for each attack and the suite `hostile` on every
    host. Left: read-only libraries in the JSON hosts.
 3. **Compiled once on the device.** In place: [`ScriptCache`](script-updates.md#compile-a-script-once-on-each-device). Left: a phone, whose flash and processor decide
-   from which size it pays; the browser; and a load without the check of the code (6.5 ms of 17 for 200 KB), which needs a key made on each device
+   from which size it pays; one file for all entries, since 100 scripts of 5 KB can start slower from a slow disk and those below 4 KB get nothing; the browser; and a load without the check of the code (6.5 ms of 17 for 200 KB), which needs a key made on each device
    and kept where no other app reads it ([note](research/2026-12-25-script-cache.md#decisions)).
 4. **Signed bundles.** In place for Unity: the sample of [script-updates.md](script-updates.md), source with a signed manifest that names
    the app, the language and the API. Left: the same for the other hosts, and for bytecode, once it is checked. Which signature algorithms

@@ -1,6 +1,6 @@
 using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Reflection; using MoonSharp.Interpreter;
 
-// A dump of register code as its parts, after the header (Processor_RegisterDump.cs), so that one field of it can be changed and the
+// A dump of register code as its parts, after the header (Processor_CodeDump.cs), so that one field of it can be changed and the
 // rest stays well formed.
 class RPos { public byte Flags; public int Line, ToLine, From, To; }
 class RIns { public byte Op; public bool Flagged; public int Pos, A, N, B, C; public RIns Clone() { return (RIns)MemberwiseClone(); } }

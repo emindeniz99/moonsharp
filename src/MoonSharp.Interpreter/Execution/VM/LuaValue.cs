@@ -1,5 +1,4 @@
-﻿using System;
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -135,26 +134,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 #endif
 		}
 
-		/// <summary>
-		/// Makes this slot the value of a local whose variable is not declared yet or went out of scope: a nil
-		/// whose number is 1. Only the debugger and symbol lookup tell it from nil, to skip locals that are
-		/// not in scope. Every call and every block writes it.
-		/// </summary>
-		[MethodImpl(MethodImplOptions.AggressiveInlining)]
-		public void SetUndeclared()
-		{
-			if (WriteBarrier.IsFree || Object != null)
-				Object = null;
-
-			Number = 1;
-			Type = DataType.Nil;
-		}
-
-		public bool IsUndeclared
-		{
-			get { return Type == DataType.Nil && Number == 1; }
-		}
-
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public static LuaValue FromNumber(double number)
 		{
@@ -278,9 +257,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		public string String { get { return Object as string; } }
-		public Table Table { get { return Object as Table; } }
 		public Closure Function { get { return Object as Closure; } }
-		public CallbackFunction Callback { get { return Object as CallbackFunction; } }
 		public UserData UserData { get { return Object as UserData; } }
 
 		/// <summary>
@@ -302,11 +279,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Type == DataType.Nil || Type == DataType.Void;
 		}
 
-		public bool IsNotNil()
-		{
-			return Type != DataType.Nil && Type != DataType.Void;
-		}
-
 		/// <summary>
 		/// The first value of a tuple (void for an empty one); any other value itself.
 		/// </summary>
@@ -320,7 +292,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// By reference, see ValueStack.VarArg.
 			if (stack != null)
-				return stack.VarArg(Number, 0);
+				return stack.FirstVarArg(Number);
 
 			DynValue[] values = ((DynValue)Object).Tuple;
 

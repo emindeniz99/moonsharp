@@ -6,7 +6,7 @@ index dbff941e..e7aaf626 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 @@ -1990,7 +1990,6 @@ namespace MoonSharp.Interpreter.Execution.VM
- 							if (RegisterJoin(p, pc, bp))
+ 							if (JoinTexts(p, pc, bp))
  							{
  								// The instructions that it did count as before.
 -								debug.Countdown -= ins.N;

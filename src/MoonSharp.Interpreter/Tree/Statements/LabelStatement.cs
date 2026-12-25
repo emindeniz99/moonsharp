@@ -4,7 +4,7 @@ using MoonSharp.Interpreter.Execution;
 
 namespace MoonSharp.Interpreter.Tree.Statements
 {
-	class LabelStatement : Statement
+	sealed class LabelStatement : Statement
 	{
 		public string Label { get; private set; }
 		public SourceRef SourceRef { get; private set; }
@@ -13,13 +13,12 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal int DefinedVarsCount { get; private set; }
 		internal string LastDefinedVarName { get; private set; }
 
-		internal List<GotoStatement> m_Gotos = new List<GotoStatement>();
+		internal readonly List<GotoStatement> m_Gotos = new List<GotoStatement>();
 		internal RuntimeScopeBlock m_StackFrame;
 
 		internal bool Lua55 { get; private set; }
 
 		public LabelStatement(ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
 			CheckTokenType(lcontext, TokenType.DoubleColon);
 			NameToken = CheckTokenType(lcontext, TokenType.Name);
@@ -52,7 +51,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_StackFrame = runtimeScopeBlock;
 
 			foreach (var gotostat in m_Gotos)
-				gotostat.SetCloseFromKey(2 * (runtimeScopeBlock.From + DefinedVarsCount));
+				gotostat.m_CloseFromKey = 2 * (runtimeScopeBlock.From + DefinedVarsCount);
 		}
 	}
 }

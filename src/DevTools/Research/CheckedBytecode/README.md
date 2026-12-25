@@ -1,6 +1,6 @@
 # Checked bytecode
 
-Proves and attacks the check of a dump's code (`Execution/VM/RegisterCheck.cs`): that every dump the compiler writes passes, what loading costs with it, and that a changed
+Proves and attacks the check of a dump's code (`Execution/VM/CodeCheck.cs`): that every dump the compiler writes passes, what loading costs with it, and that a changed
 dump does nothing a script could not do.
 
 Cited by [2026-12-24-checked-bytecode.md](../../../../docs/research/2026-12-24-checked-bytecode.md) and

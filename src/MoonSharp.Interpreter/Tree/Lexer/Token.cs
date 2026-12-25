@@ -36,7 +36,6 @@ namespace MoonSharp.Interpreter.Tree
 			PrevLine = prevLine;
 		}
 
-
 		public override string ToString()
 		{
 			string tokenTypeString = (Type.ToString() + "                                                      ").Substring(0, 16);
@@ -109,7 +108,6 @@ namespace MoonSharp.Interpreter.Tree
 				throw new NotSupportedException("GetNumberValue is supported only on numeric tokens");
 		}
 
-
 		public bool IsEndOfBlock()
 		{
 			switch (Type)
@@ -150,7 +148,6 @@ namespace MoonSharp.Interpreter.Tree
 				case TokenType.Op_Mul:
 				case TokenType.Op_MinusOrSub:
 				case TokenType.Op_Add:
-				case TokenType.Op_IDiv:
 				case TokenType.Op_BAnd:
 				case TokenType.Op_BOr:
 				case TokenType.Op_BXorOrNot:
@@ -161,7 +158,6 @@ namespace MoonSharp.Interpreter.Tree
 					return false;
 			}
 		}
-
 
 		internal Debugging.SourceRef GetSourceRef(bool isStepStop = true)
 		{

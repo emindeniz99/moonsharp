@@ -10,7 +10,7 @@ using NUnit.Framework;
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
 	// The code of a dump is checked at every load, by rules of its own
-	// (RegisterCheck.cs). Each test takes the dump of a program, changes one thing in the register code of a
+	// (CodeCheck.cs). Each test takes the dump of a program, changes one thing in the register code of a
 	// function and expects the load to refuse it with the rule that the change breaks.
 	public partial class CheckedBytecodeTests
 	{
@@ -65,7 +65,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// A dump of register code without source locations as Processor_RegisterDump.cs writes it; written here with every step in its
+		// A dump of register code without source locations as Processor_CodeDump.cs writes it; written here with every step in its
 		// long form.
 		class RegisterDump
 		{

@@ -9,7 +9,7 @@ diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Register
  			m_RegisterTop = Math.Max(m_RegisterTop, m_ValueStack.Count);
  
 -			if (arguments >= 64)
--				RegisterWork(arguments >> 2);
+-				WorkLater(arguments >> 2);
 -
  			return arguments;
  		}

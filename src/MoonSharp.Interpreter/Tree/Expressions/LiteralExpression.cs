@@ -1,26 +1,23 @@
 ﻿using MoonSharp.Interpreter.Execution;
+using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Tree.Expressions
 {
-	class LiteralExpression : Expression
+	sealed class LiteralExpression : Expression
 	{
-		DynValue m_Value;
+		internal LuaValue Value;
 
-		public DynValue Value
+		public LiteralExpression(LuaValue value)
 		{
-			get { return m_Value; }
+			Value = value;
 		}
 
-
-		public LiteralExpression(ScriptLoadingContext lcontext, DynValue value)
-			: base(lcontext)
+		public LiteralExpression(string text)
 		{
-			m_Value = value;
+			Value.SetObject(DataType.String, text);
 		}
-
 
 		public LiteralExpression(ScriptLoadingContext lcontext, Token t)
-			: base(lcontext)
 		{
 			switch (t.Type)
 			{
@@ -33,60 +30,47 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 						// Lua 5.5: a numeral without a fraction or an exponent is an integer, unless it is a decimal one
 						// too large for 64 bits, which is a float.
-						if (lcontext.Script.Lua55 && t.Type != TokenType.Number_HexFloat && Execution.VM.LuaInteger.TryParse(t.Text, out integer))
-							m_Value = DynValue.FromInteger(integer);
+						if (lcontext.Script.Lua55 && t.Type != TokenType.Number_HexFloat && LuaInteger.TryParse(t.Text, out integer))
+							Value.SetInteger(integer);
 						else if (lcontext.Script.Lua55 && t.Type == TokenType.Number && LexerUtils.TryParseBinary(t.Text, out bits))
-							m_Value = DynValue.FromInteger(unchecked((long)bits)); // Luau's 0b101, which wraps as a hexadecimal one does
+							Value.SetInteger(unchecked((long)bits)); // Luau's 0b101, which wraps as a hexadecimal one does
 						else
-							m_Value = DynValue.FromNumber(t.GetNumberValue());
+							Value.SetNumber(t.GetNumberValue());
 					}
 					break;
 				case TokenType.String:
 				case TokenType.String_Long:
-					m_Value = DynValue.NewString(t.Text).MakeReadOnly();
+					Value.SetObject(DataType.String, t.Text);
 					break;
 				case TokenType.True:
-					m_Value = DynValue.True;
+					Value.SetBoolean(true);
 					break;
 				case TokenType.False:
-					m_Value = DynValue.False;
+					Value.SetBoolean(false);
 					break;
 				case TokenType.Nil:
-					m_Value = DynValue.Nil;
 					break;
 				default:
 					throw new InternalErrorException("type mismatch");
 			}
 
-			if (m_Value == null)
-				throw new SyntaxErrorException(t, "unknown literal format near '{0}'", t.Text);
-
 			lcontext.Lexer.Next();
 		}
 
 		/// <summary>
-		/// The number <paramref name="e"/> is a literal of, for constant folding.
+		/// Whether <paramref name="e"/> is a number that the text has, and which.
 		/// </summary>
-		internal static bool IsNumber(Expression e, out double number)
+		internal static bool IsNumeral(Expression e, out LuaValue number)
 		{
 			LiteralExpression literal = e as LiteralExpression;
-			bool isNumber = literal != null && literal.m_Value.Type == DataType.Number && !literal.m_Value.IsInteger;
-			number = isNumber ? literal.m_Value.Number : 0;
-			return isNumber;
-		}
-
-		// An integer literal, which only a Lua 5.5 chunk has.
-		internal static bool IsInteger(Expression e, out long integer)
-		{
-			LiteralExpression literal = e as LiteralExpression;
-			bool isInteger = literal != null && literal.m_Value.IsInteger;
-			integer = isInteger ? literal.m_Value.Integer : 0;
-			return isInteger;
+			bool isNumeral = literal != null && (literal.Value.Type == DataType.Number || literal.Value.Type == LuaValue.IntegerType);
+			number = isNumeral ? literal.Value : default(LuaValue);
+			return isNumeral;
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
-			return m_Value;
+			return Value.ToDynValue();
 		}
 	}
 }

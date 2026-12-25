@@ -2,9 +2,9 @@ Fault: register code: the register with the result of a call is given to the nex
 Test: unit CallPathTests.CallPath_ResultsAsTheLastArguments
 Test: unit CallPathTests.CallPath_ResultsAsTheLastArguments MOONSHARP_TEST_LUA=5.2
 
-diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
---- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
-+++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+diff --git a/src/MoonSharp.Interpreter/Tree/Compiler.cs b/src/MoonSharp.Interpreter/Tree/Compiler.cs
+--- a/src/MoonSharp.Interpreter/Tree/Compiler.cs
++++ b/src/MoonSharp.Interpreter/Tree/Compiler.cs
 @@ -2525,12 +2525,12 @@ namespace MoonSharp.Interpreter.Tree
  				to = function;
  

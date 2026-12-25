@@ -174,9 +174,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(text, New(cache).DoString("local s = '" + text + "' " + s_Text.Replace("return total()", "return s")).String);
 			}
 
+			int used = 0;
+#if UNITY_5_3_OR_NEWER && !UNITY_EDITOR && !DEVELOPMENT_BUILD && !MOONSHARP_HOT_RELOAD
+			used = 1; // no hot reload in a release build of Unity (NoReload.cs), so the option changes nothing there
+#endif
 			cache.Save();
-			AssertHits(cache, 0, 0);
-			Assert.AreEqual(0, memory.Entries.Count);
+			AssertHits(cache, 0, used);
+			Assert.AreEqual(used, memory.Entries.Count);
 		}
 
 		[Test]

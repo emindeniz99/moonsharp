@@ -59,8 +59,8 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal Upvalue[] Upvalues;
 
-		// The register code of the function, or null: set where the closure is made, or when the stack loop enters it.
-		internal Execution.VM.RegisterProto Register;
+		// The code of the function.
+		internal Execution.VM.FunctionCode Code;
 
 		// The upvalue symbols of the function prototype (a SymbolRef[]), shared by every closure made from it;
 		// only the debugger and the debug library read their names. Once ToDelegate has made a delegate, a
@@ -88,11 +88,12 @@ namespace MoonSharp.Interpreter
 		/// <param name="idx">The index.</param>
 		/// <param name="symbols">The symbols.</param>
 		/// <param name="resolvedLocals">The resolved locals.</param>
-		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, DynValue[] resolvedLocals)
+		internal Closure(ByteCode chunk, int idx, FunctionCode code, SymbolRef[] symbols, DynValue[] resolvedLocals)
 		{
 			Chunk = chunk;
 
 			EntryPointByteCodeLocation = idx;
+			Code = code;
 
 			Upvalues = resolvedLocals.Length > 0 ? new Upvalue[resolvedLocals.Length] : s_NoUpvalues;
 
@@ -106,10 +107,11 @@ namespace MoonSharp.Interpreter
 		/// Initializes a new instance of the <see cref="Closure"/> class over captured upvalues, one per
 		/// symbol.
 		/// </summary>
-		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, Upvalue[] upvalues)
+		internal Closure(ByteCode chunk, int idx, FunctionCode code, SymbolRef[] symbols, Upvalue[] upvalues)
 		{
 			Chunk = chunk;
 			EntryPointByteCodeLocation = idx;
+			Code = code;
 			Upvalues = upvalues ?? s_NoUpvalues;
 			m_SymbolsOrDelegates = symbols ?? s_NoSymbols;
 		}
@@ -117,11 +119,11 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Gives this function the code of another text (HotFile). Whoever holds it calls that from now on. No symbols: those it has.
 		/// </summary>
-		internal void Exchange(ByteCode chunk, int address, Execution.VM.RegisterProto code, SymbolRef[] symbols, Upvalue[] upvalues)
+		internal void Exchange(ByteCode chunk, int address, Execution.VM.FunctionCode code, SymbolRef[] symbols, Upvalue[] upvalues)
 		{
 			Chunk = chunk;
 			EntryPointByteCodeLocation = address;
-			Register = code;
+			Code = code;
 			Upvalues = upvalues;
 			DelegateCache cache = m_SymbolsOrDelegates as DelegateCache;
 

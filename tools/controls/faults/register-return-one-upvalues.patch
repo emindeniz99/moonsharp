@@ -14,5 +14,5 @@ index ecc283c0..ca7c5620 100644
 -								CloseUpvalues(bp);
 -
  							int function = bp - frame.ArgCount - 1;
- 							m_ExecutionStack.RemoveRegisterCall();
+ 							m_ExecutionStack.RemoveLuaCall();
  							frame = ref m_ExecutionStack.Peek();

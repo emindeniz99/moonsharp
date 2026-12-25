@@ -403,15 +403,10 @@ namespace MoonSharp.Interpreter
 		}
 
 		// Kept for the next load, with the room of its lists.
-		internal Tree.RegisterCompiler RegisterCompiler;
+		internal Tree.Compiler Compiler;
 
 		// No function of any chunk has more registers, also of those that are gone (Processor.ClearRegisters).
 		internal int LargestFrame;
-
-		internal void AllowRegisters()
-		{
-			m_MainProcessor.AllowRegisters();
-		}
 
 		MemoryMeter Measure()
 		{
@@ -745,15 +740,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Counts the instructions that a load has added to <paramref name="chunk"/> since the last time.
+		/// Counts what a load has added to <paramref name="chunk"/> since the last time, and a step for each function.
 		/// </summary>
 		internal void CountCode(ByteCode chunk)
 		{
 			long bytes = chunk.Bytes - chunk.CountedBytes;
-			int added = chunk.Count - chunk.CountedInstructions;
+			int added = chunk.Count - chunk.CountedFunctions;
 			Charge(bytes);
 			chunk.CountedBytes += bytes;
-			chunk.CountedInstructions += added;
+			chunk.CountedFunctions += added;
 			m_MainProcessor.CountLoadWork(added);
 		}
 
@@ -1221,11 +1216,6 @@ namespace MoonSharp.Interpreter
 					LoadBytes = held;
 				}
 
-				// The places that can have a breakpoint. For source code, the compiler registers them.
-				var places = new GrowingArray<SourceRef>();
-				chunk.AddPlacesTo(places);
-				source.Refs = places.ToArray();
-
 				return function;
 			}, checkOnly);
 		}
@@ -1288,7 +1278,7 @@ namespace MoonSharp.Interpreter
 
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_HOT_RELOAD
 			// The chunk of a file that can be reloaded has variables around it: its text is compiled as without the option.
-			if (function.Function.Chunk.Hot != null && function.Function.Register.IsChunk)
+			if (function.Function.Chunk.Hot != null && function.Function.Code.IsChunk)
 			{
 				string text = function.Function.Chunk.Hot.Text;
 				function = LoadString(text.StartsWith("#", StringComparison.Ordinal) ? "--" + text : text, null, function.Function.Chunk.Hot.File.Name, "t");
@@ -1456,20 +1446,21 @@ namespace MoonSharp.Interpreter
 		private DynValue MakeClosure(ByteCode chunk, int address, Table envTable = null)
 		{
 			this.CheckScriptOwnership(envTable);
+			FunctionCode code = chunk.FunctionAt(address);
 			Closure c;
 
 			if (envTable == null)
 			{
 				// if we find the meta for a new chunk, we use the value in the meta for the _ENV upvalue
-				if (chunk.RegisterCodeAt(address).IsChunk)
+				if (code.IsChunk)
 				{
-					c = new Closure(chunk, address,
+					c = new Closure(chunk, address, code,
 						new SymbolRef[] { SymbolRef.Upvalue(WellKnownSymbols.ENV, 0) },
 						new DynValue[1]);
 				}
 				else
 				{
-					c = new Closure(chunk, address, new SymbolRef[0], new DynValue[0]);
+					c = new Closure(chunk, address, code, new SymbolRef[0], new DynValue[0]);
 				}
 			}
 			else
@@ -1482,11 +1473,8 @@ namespace MoonSharp.Interpreter
 					DynValue.NewTable(envTable)
 				};
 
-				c = new Closure(chunk, address, syms, vals);
+				c = new Closure(chunk, address, code, syms, vals);
 			}
-
-			// A call from C# enters the register code by the function, not by its first instruction.
-			c.Register = chunk.RegisterCodeAt(address);
 
 			return DynValue.NewClosure(c);
 		}
@@ -2110,7 +2098,7 @@ namespace MoonSharp.Interpreter
 
 			try
 			{
-				DynamicExprExpression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
+				Tree.Expression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
 				return new DynamicExpression(this, code, dee);
 			}
 			finally

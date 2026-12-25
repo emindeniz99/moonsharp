@@ -119,20 +119,12 @@ namespace MoonSharp.Interpreter.Debugging
 		/// </summary>
 		public int SourceID { get; private set; }
 
-		internal SourceRef[] Refs
+		/// <summary>The places that can have a breakpoint, for a debugger.</summary>
+		internal List<SourceRef> Places()
 		{
-			get
-			{
-				SourceText text = TextOrNull;
-				return text != null ? text.Refs : DataStructs.NoItems<SourceRef>.Array;
-			}
-			set
-			{
-				SourceText text = TextOrNull;
-
-				if (text != null)
-					text.Refs = value;
-			}
+			SourceText text = TextOrNull;
+			ByteCode chunk = text != null ? text.Chunk : null;
+			return chunk != null ? chunk.Places() : new List<SourceRef>();
 		}
 
 		internal SourceCode(string name, string code, int sourceID, Script ownerScript)
@@ -299,7 +291,6 @@ namespace MoonSharp.Interpreter.Debugging
 
 		// The code; null while it is made.
 		internal ByteCode Chunk;
-		internal SourceRef[] Refs = DataStructs.NoItems<SourceRef>.Array;
 
 		// What the Script counts for this text (Script.MemoryLimit).
 		internal long ChargedBytes;

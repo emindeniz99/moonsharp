@@ -1,10 +1,10 @@
 Fault: a dump with a constant of an unknown type loads, with nil in its place
 Test: unit CheckedBytecodeTests.CheckedRegisters_ConstantsAndUpvaluesExist
 
-diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterDump.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterDump.cs
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CodeDump.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CodeDump.cs
 index 7a3e598f..172c77c1 100644
---- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterDump.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterDump.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CodeDump.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CodeDump.cs
 @@ -532,17 +532,17 @@ namespace MoonSharp.Interpreter.Execution.VM
  					case K_NIL: break;
  					case K_FALSE: p.K[i] = LuaValue.FromBoolean(false); break;
@@ -14,7 +14,7 @@ index 7a3e598f..172c77c1 100644
  					case K_SMALL_INTEGER: p.K[i] = LuaValue.FromInteger(br.ReadInt32()); break;
  					case K_INTEGER: p.K[i] = LuaValue.FromInteger(br.ReadInt64()); break;
  					case K_STRING: p.K[i] = LuaValue.FromString(br.ReadString()); chunk.AddKey((string)p.K[i].Object); break;
--					default: throw InvalidRegisterCode();
+-					default: throw InvalidCode();
 +					default: break;
  				}
  			}

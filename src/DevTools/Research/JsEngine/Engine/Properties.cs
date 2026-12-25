@@ -81,6 +81,8 @@ namespace JsEngine
 					return NumberProto;
 				case Tag.Boolean:
 					return BooleanProto;
+				case Tag.BigInt:
+					return m_BigIntProto;
 				default:
 					{
 						FunctionCode code;

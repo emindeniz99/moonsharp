@@ -581,7 +581,7 @@ namespace JsEngine
 		{
 			int k;
 
-			if (v.IsNumber && v.Number != 0 && !double.IsNaN(v.Number))
+			if (v.IsNumber && v.Number != 0 && !double.IsNaN(v.Number) && v.Object == null)
 			{
 				if (!m_Numbers.TryGetValue(BitsOf(v.Number), out k))
 				{
@@ -668,6 +668,7 @@ namespace JsEngine
 			switch (e.Kind)
 			{
 				case NodeKind.NumericLiteral: v = Value.Of(((NumericLiteral)e).Value); return true;
+				case NodeKind.BigIntLiteral: v = BigIntOf((BigIntLiteral)e); return true;
 				case NodeKind.StringLiteral: v = Value.Of(((StringLiteral)e).Value); return true;
 				case NodeKind.BooleanLiteral: v = Value.Of(((BooleanLiteral)e).Value); return true;
 				case NodeKind.NullLiteral: v = Value.Null; return true;
@@ -696,6 +697,21 @@ namespace JsEngine
 			}
 
 			return false;
+		}
+
+		Value BigIntOf(BigIntLiteral e)
+		{
+			if (m_Runtime.BigInts == null)
+				throw NotYet("a big integer without Library.BigInts.Install");
+
+			// A long one takes time and memory, and a script can compile a text.
+			m_Runtime.StartClock();
+			BigInt n = m_Runtime.BigInts.Read(e.Digits);
+
+			if (n == null)
+				throw new JsError(m_Runtime.TextOf(m_Runtime.Error));
+
+			return Value.Of(Tag.BigInt, n);
 		}
 
 		// ---- variables ----

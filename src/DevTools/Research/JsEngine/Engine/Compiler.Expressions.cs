@@ -78,6 +78,7 @@ namespace JsEngine
 				case NodeKind.Identifier:
 					return !assigns && ((Identifier)e).Variable == v;
 				case NodeKind.NumericLiteral:
+				case NodeKind.BigIntLiteral:
 				case NodeKind.StringLiteral:
 				case NodeKind.BooleanLiteral:
 				case NodeKind.NullLiteral:
@@ -436,7 +437,12 @@ namespace JsEngine
 					}
 					break;
 				case Operator.BitNot:
-					Emit(Op.Bits, to, Register(u.Argument), ~Constant(-1), 2);
+					{
+						// x ^ -1, but for a big integer that would mix two kinds: the text beside this -1 says that it is none of the script.
+						Value ones = Value.Of(-1);
+						ones.Object = "~";
+						Emit(Op.Bits, to, Register(u.Argument), ~Constant(ones), 2);
+					}
 					break;
 				default:
 					Emit(u.Operator == Operator.Not ? Op.Not : u.Operator == Operator.Minus ? Op.Neg : Op.ToNumber, to, Register(u.Argument), 0);
@@ -592,13 +598,14 @@ namespace JsEngine
 			public bool IsSuper, IsMade;
 		}
 
-		static string KeyText(Expression key)
+		string KeyText(Expression key)
 		{
 			switch (key.Kind)
 			{
 				case NodeKind.Identifier: return ((Identifier)key).Name;
 				case NodeKind.StringLiteral: return ((StringLiteral)key).Value;
 				case NodeKind.NumericLiteral: return Numerals.ToText(((NumericLiteral)key).Value);
+				case NodeKind.BigIntLiteral: return m_Runtime.TextOf(BigIntOf((BigIntLiteral)key));
 				case NodeKind.PrivateIdentifier: return "#" + ((PrivateIdentifier)key).Name;
 				default: throw NotYet("a key of the kind " + key.Kind);
 			}
@@ -852,7 +859,7 @@ namespace JsEngine
 			int old = same ? Temporary() : to;
 
 			if (!effect && !u.Prefix)
-				Emit(Op.ToNumber, old, r, 0);
+				Emit(Op.ToNumber, old, r, 0, 1);
 
 			Emit(Op.Inc, r, 0, 0, by);
 

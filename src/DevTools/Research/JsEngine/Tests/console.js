@@ -22,5 +22,6 @@ console.log(map, new Set([1, "b"]), new Map(), new Set(), new M([[1, 2]]), { map
 console.log(map, new Number(5), new String("ab"), new Boolean(false), [new Number(-0)], new Map([["a", new Map([["b", new Map([["c", new Map([[1, 2]])]])]])]]));
 console.log(big, Object.assign(new String("ab"), { q: 1 }), Math, JSON); const holes = [1, 2, 3]; Object.defineProperty(holes, 1, { get() { throw 1; } }); console.log(holes, Object.freeze([1, 2]));
 map.set("me", map); console.log(map); console.log("%s", new Map([[1, 2]]));
+console.log(1n, [5n, -2n], { a: 0n }, Object(5n), Object.assign(Object(7n), { q: 1 }), new Map([[1n, 2n]])); console.log("%d|%i|%f|%s|%o|%j|%O", 5n, 6n, 7n, 8n, 9n, 10, 11n); console.log("" + 12n, `${13n}`);
 return "end";
 })()

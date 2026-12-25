@@ -134,7 +134,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return Fail("SyntaxError", e.Message);
+				return !m_Stopped && Fail("SyntaxError", e.Message);
 			}
 
 			m_Modules[m.Name] = m;

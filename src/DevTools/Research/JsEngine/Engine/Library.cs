@@ -126,7 +126,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return Fail("SyntaxError", e.Message);
+				return !m_Stopped && Fail("SyntaxError", e.Message); // a big integer in it can meet a limit
 			}
 			catch (NotSupportedException e)
 			{
@@ -140,6 +140,7 @@ namespace JsEngine
 		public string TextOf(Value v)
 		{
 			string text;
+			StartClock();
 			return ToText(ref v, out text) ? text : "[object]";
 		}
 

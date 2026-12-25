@@ -176,7 +176,7 @@ namespace JsEngine
 			if (m_Indentation.Length > 0)
 				text = m_Indentation + text.Replace("\n", "\n" + m_Indentation);
 
-			if (!Work(100 + text.Length))
+			if (m_Stopped || !Work(100 + text.Length))
 				return false;
 
 			Console(level, text);
@@ -262,7 +262,15 @@ namespace JsEngine
 				case 'd':
 				case 'i':
 				case 'f':
-					if (v.Is(Tag.Symbol) || v.HasProperties && c != 'd')
+					if (v.Is(Tag.BigInt) && c != 'f')
+					{
+						b.Append(new Inspector(this, 0).Show(v));
+						return true;
+					}
+
+					if (v.Is(Tag.BigInt))
+						d = BigInts.ToNumber((BigInt)v.Object);
+					else if (v.Is(Tag.Symbol) || v.HasProperties && c != 'd')
 						d = double.NaN;
 					else if (c != 'd' && v.IsText)
 						d = NumberAtStart(Rope.TextOf(v.Object), c == 'f');
@@ -345,6 +353,7 @@ namespace JsEngine
 					case Tag.String: case Tag.Rope: text = Text(Rope.TextOf(v.Object)); break;
 					case Tag.Object: case Tag.Array: case Tag.Function: return Object((JsObject)v.Object, depth);
 					case Tag.Symbol: text = v.Object.ToString(); break;
+					case Tag.BigInt: text = R.TextOf(v) + "n"; break;
 					default: text = R.TextOf(v); break;
 				}
 
@@ -450,7 +459,7 @@ namespace JsEngine
 					front = Error(o, keys);
 				else if (isBox)
 				{
-					string kind = inside.IsNumber ? "Number" : inside.IsText ? "String" : inside.IsBoolean ? "Boolean" : "Symbol";
+					string kind = inside.IsNumber ? "Number" : inside.IsText ? "String" : inside.IsBoolean ? "Boolean" : inside.Is(Tag.BigInt) ? "BigInt" : "Symbol";
 					front = "[" + kind + (name != null && name != kind ? " (" + name + ")" : "") + ": " + Show(ref inside, 0) + "]";
 				}
 				else

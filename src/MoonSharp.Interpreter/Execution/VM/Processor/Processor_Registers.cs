@@ -1521,7 +1521,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (l.Type == DataType.Number && r.Type == DataType.Number)
 							{
-								items[bp + ins.A].SetNumber(Math.Pow(l.Number, r.Number));
+								items[bp + ins.A].SetNumber(Power(l.Number, r.Number));
 								continue;
 							}
 						}
@@ -1599,7 +1599,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (l.Type == DataType.Number)
 							{
-								items[bp + ins.A].SetNumber(Math.Pow(l.Number, K[ins.C].Number));
+								items[bp + ins.A].SetNumber(Power(l.Number, K[ins.C].Number));
 								continue;
 							}
 						}
@@ -1676,7 +1676,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (r.Type == DataType.Number)
 							{
-								items[bp + ins.A].SetNumber(Math.Pow(K[ins.B].Number, r.Number));
+								items[bp + ins.A].SetNumber(Power(K[ins.B].Number, r.Number));
 								continue;
 							}
 						}
@@ -1895,7 +1895,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							if (IsNumber(l.Type) && IsNumber(r.Type))
 							{
-								items[bp + ins.A].SetNumber(Math.Pow(ToFloat(ref l), ToFloat(ref r)));
+								items[bp + ins.A].SetNumber(Power(ToFloat(ref l), ToFloat(ref r)));
 								continue;
 							}
 

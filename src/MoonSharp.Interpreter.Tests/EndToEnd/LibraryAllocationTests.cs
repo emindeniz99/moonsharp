@@ -342,11 +342,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// As many entries as there are names, 2 at least: 4 at least before, in powers of two.
 			double two = bytes("{ a = 1, b = 2 }"), entry = bytes("{ a = 1, b = 2, c = 3 }") - two;
 			Assert.IsTrue(entry > 40 && entry < 60, "bytes of an entry: " + entry);
-			Assert.IsTrue(Math.Abs(two - bytes("{ a = 1 }")) < 1);
-			Assert.IsTrue(Math.Abs(two + 3 * entry - bytes("{ a = 1, b = 2, c = 3, d = 4, e = 5 }")) < 1);
+			Near(two, bytes("{ a = 1 }"), 1);
+			Near(two + 3 * entry, bytes("{ a = 1, b = 2, c = 3, d = 4, e = 5 }"), 1);
 
 			// The tables of a constructor get room for another key once one of them got one: 4 entries, not 2 and then 4.
-			Assert.IsTrue(Math.Abs(two + 2 * entry - bytes("{ a = 1, b = 2 } t.c = 3")) < 2);
+			Near(two + 2 * entry, bytes("{ a = 1, b = 2 } t.c = 3"), 2);
+		}
+
+		// The NUnit of Unity's package has no AreEqual with a tolerance.
+		static void Near(double expected, double bytes, double by)
+		{
+			Assert.IsTrue(Math.Abs(bytes - expected) <= by, "expected " + expected + " bytes, got " + bytes);
 		}
 
 		[Test]

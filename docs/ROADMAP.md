@@ -10,7 +10,7 @@ off is written here, so that nothing lives only in a chat or a pull request.
 1. [Decisions](#decisions)
 2. [Where it runs](#where-it-runs)
 3. [Size tracking](#size-tracking)
-4. [On branches, not merged](#on-branches-not-merged)
+4. [Not merged, and kept](#not-merged-and-kept)
 5. [Next: the engine](#next-the-engine)
 6. [Open: correctness and safety](#open-correctness-and-safety)
 7. [Open: C# types and calls](#open-c-types-and-calls)
@@ -113,19 +113,16 @@ Open:
   hand for one Unity version is the cheap way; iOS needs a Mac with Xcode.
 - A baseline for the NativeAOT number, once CI gives the same number as a local build.
 
-## On branches, not merged
+## Not merged, and kept
 
-As of 2026-12-25, 04:00 UTC. The branch has the documents.
+As of 2026-12-25. The branch `archive/old-work` holds the commits of branches that are gone, and its `docs/OLD-WORK.md` says what each of them was. A name
+like `perf/register-paths` in these documents is such a branch. What somebody can still take from there:
 
-| Branch | What it brings |
+| Commit | What it brings |
 |---|---|
-| `feat/register-dumps-2` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
-| `feat/checked-register-code` | The code of a dump is checked when it is loaded, stack code and register code; `Script.LoadVerifiedDump` for bytes whose signature the host has checked |
-| `feat/registers-own-frames` | Register code without the stack engine's frames, a step to the end of the stack engine |
-| `feat/debugger-traps` | Breakpoints that cost nothing where there is none |
-| `feat/debugger-register-steps` | Steps and a pause in register code, where statements start: a step over a long call takes 3.4 times as long as the call, not 9.6 ([as built](research/2026-12-24-debugger-registers.md#step-2-as-built)) |
-| `feat/debugger-no-way-out` | No debugger takes a function out of register code; `else`, `repeat` and the `end` of an `if` or `do` are no places for a breakpoint in either kind of code ([as built](research/2026-12-24-debugger-registers.md#step-3-as-built)) |
-| `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |
+| `3384f790` (`feat/registers-every-function`) | Register code for functions of more than 32,767 instructions, such as a file with a very long table: far jumps, and constants past the 32,768th. `refactor/one-engine` has done the other shapes of that branch its own way, and this one is what it still leaves to the stack engine |
+| `076a9810` (the same branch) | A Lua 5.5 script gets one value for a call or `...` that a named field follows: `{ f(), x = 1 }`, as in Lua 5.5.1. Here it gets all of them ([lua-differences.md](lua-differences.md)). A breaking change of 13 lines, before a release if at all |
+| `b92084f7` (`feat/typescript-definitions`, with the trial `ca1eee3e`) | `moonsharp-luacats --typescript`: declarations for TypeScriptToLua, with a page for users. It answers the trial that was planned on 2026-10-28. The LuaCATS generator has changed since, so it is a day of work and not a merge |
 
 ## Next: the engine
 
@@ -148,14 +145,14 @@ the days, the risk, and the cheapest experiment that could stop it.
 3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in both engines and in later versions.
    In speed it gives an IL2CPP game 3.5% fewer instructions at most (x64; [measured](research/2026-12-25-il2cpp-inlining.md#tried-and-not-kept)),
    and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
-4. **The call from register code into C#** without the way through the stack engine: on two branches, see above.
+4. **The call from register code into C#** without the way through the stack engine: done (`RegisterClrFunction`).
 5. **No stack code at load**: it is 21% of the work and 35% of the memory of a load, and none of it runs when each function has register
    code. Errors, the debugger and dumps read it today. It is 44% of what a script holds of its source, and other changes
    take another fifth ([ranked](research/2026-12-25-kept-by-a-load.md)): positions as numbers first, then symbols as numbers. An option that drops the
    text of a source after its load would save 1 KB for each KB of ASCII; it is not built, because then a debugger that attaches later, or a host
    that shows the line of an error, has no text.
-6. **Reading again on a phone**: `self.pos.x` as one instruction (branch `perf/register-paths`) takes 119 of the 405 write barriers out of
-   `game_entities` and gains less than 3% on x64, and a shorter Lua call (`perf/register-calls`) 2.6% over the nine games, which is what
+6. **Reading again on a phone**: `self.pos.x` as one instruction (`perf/register-paths`, `6c2e5c09`) takes 119 of the 405 write barriers out of
+   `game_entities` and gains less than 3% on x64, and a shorter Lua call (`perf/register-calls`, `283195fc`) 2.6% over the nine games, which is what
    the layout of the code moves by itself. Neither is built. A phone on which a barrier or a call costs more would change that.
 
 Not done, with the reasons there: C# from Lua in the build, a value of 16 bytes, a heap of our own, lists of numbers as `double[]`, fused

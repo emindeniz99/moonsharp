@@ -398,6 +398,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Fixed
 
+- Powers of nan, 1, -1, infinity and -0.0 are those of C in Unity too: `nan ^ 0`, `1 ^ nan` and `(-1) ^ math.huge` gave nan there, as its `Math.Pow` does.
+  `x ^ 2` is `x * x`, as in real Lua, and takes about half of the time.
 - An assignment evaluates its table and key before the value, as Lua does: `log[#log + 1] = f()`, where `f` adds to `log`, and `t[next()] = next()`
   gave other results than in Lua ([MIGRATING](docs/MIGRATING.md#a-single-assignment-evaluates-its-target-first)).
 - A property whose getter gives no value or several is one value in the stack engine too
@@ -726,6 +728,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 - `ScriptOptions.UseLuaErrorLocations` leaves out the position where Lua 5.2 has none: `next`,
   `rawset`, comparisons in `table.sort`, C# functions called by C# functions, and others.
 - A wrong argument of `require` is reported at the call of `require`, not inside it.
+- In an IL2CPP player the debug server answers while a script allocates without a pause: the collector kept the server's thread waiting for
+  seconds, so a pause in an endless loop came late. A program that ends without `Dispose()` of the server ends: it hung.
 - The VS Code debugger stops where a C# function throws an exception that is not a script error.
 - A registered interface shows the members of the interfaces it extends, as C# does.
 - `print` writes to the Unity console in a project that compiles the package. It wrote nowhere until

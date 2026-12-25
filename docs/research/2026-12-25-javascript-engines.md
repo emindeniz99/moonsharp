@@ -180,7 +180,7 @@ what works on texts 6 to 20%; `game_vectors`, `game_results` and `game_entities`
 
 - `game_results` returns two values as an object, where Lua returns two values. Nearly all of the difference is that object. QuickJS-ng takes the same 300 ns.
 - `game_events` calls `emit(name, ...args)`, and each call makes an array that is only spread again. Lua keeps them on the stack. A compiler that sees that a rest parameter is only spread could do the same [U].
-- `game_parse` allocates twice as much as Lua, by the results of `exec` among others, and spends more in the loop.
+- `game_parse` spends twice as much as Lua on allocation and the collector, and 1.7 times as much in the loop. Which objects they are was not counted.
 
 **What allocation costs under Unity's incremental collector.** At each slice the collector copies and clears tables of 256 KB, however small the heap is. Timed in the program that is 6 to 7% of the run in `game_results`, `game_events` and `game_parse`
 of our core, and 0.5 to 2.7% in the Lua engine, which allocates less there [C]. callgrind shows it as 33 to 39%, because it counts `rep stosb` once per byte: leave `memset` and `memcpy` out of such a profile. The share for "copying" and

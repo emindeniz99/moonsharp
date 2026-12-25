@@ -1,0 +1,90 @@
+What packages.cjs expects JsPackages.Collect to find: "=== the files, and lines with bundle: for mistakes", then "--- file" and its text. ./main.mjs is what the game imports.
+
+=== main.mjs
+node_modules/a/index.js
+node_modules/a/lib/x.js
+node_modules/a/lib/y/index.js
+node_modules/a/package.json
+--- main.mjs
+import "a";
+--- node_modules/a/package.json
+{ "main": "index" }
+--- node_modules/a/index.js
+exports.x = require("./lib/x"), exports.y = require /* here */ ( './lib/y', 1);
+--- node_modules/a/lib/x.js
+--- node_modules/a/lib/y/index.js
+--- node_modules/a/lib/z.js
+--- node_modules/a/README.md
+--- node_modules/b/index.js
+=== main.mjs
+node_modules/a/index.js
+node_modules/a/production.js
+node_modules/b/one.js
+node_modules/b/package.json
+node_modules/b/three.js
+--- main.mjs
+import "a"; import "b";
+--- node_modules/a/index.js
+'use strict';
+if (process.env.NODE_ENV === 'production') { module.exports = require('./production.js'); } else { module.exports = require('./development.js'); }
+--- node_modules/a/production.js
+--- node_modules/a/development.js
+--- node_modules/b/package.json
+{ "main": "one.js" }
+--- node_modules/b/one.js
+if ("production" !== process.env.NODE_ENV) require("./two"); else if (!(process.env.NODE_ENV == "test")) { require("./three"); }
+--- node_modules/b/two.js
+--- node_modules/b/three.js
+=== main.mjs
+node_modules/a/index.js
+node_modules/a/one.js
+node_modules/a/three.js
+node_modules/a/two.js
+--- main.mjs
+import "a";
+--- node_modules/a/index.js
+if (process.env.OTHER === "production") require("./one"); else require("./two");
+function f(process) { if (process.env.NODE_ENV !== "production") require("./three"); }
+function g(require) { require("./four"); }
+"require('./four')"; ({ require: 1 }).require("./four");
+--- node_modules/a/one.js
+--- node_modules/a/two.js
+--- node_modules/a/three.js
+--- node_modules/a/four.js
+=== main.mjs
+node_modules/a/data.json
+node_modules/a/later.mjs
+node_modules/a/main.mjs
+node_modules/a/more.cjs
+node_modules/a/package.json
+--- main.mjs
+export * from "a";
+--- node_modules/a/package.json
+{ "type": "module", "exports": { ".": { "require": "./main.cjs", "import": "./main.mjs" } }, "imports": { "#data": "./data.json" } }
+--- node_modules/a/main.mjs
+import data from "#data";
+const later = () => import(`./later.mjs`), none = name => import("./" + name + ".mjs");
+--- node_modules/a/main.cjs
+--- node_modules/a/data.json
+{}
+--- node_modules/a/later.mjs
+import "./more.cjs"; import "a";
+--- node_modules/a/more.cjs
+--- node_modules/a/other.mjs
+=== bundle: Cannot find module 'b' imported from node_modules/a/index.mjs
+bundle: SyntaxError: Unexpected token ')' (node_modules/a/wrong.mjs:1:3)
+main.mjs
+node_modules/a/index.mjs
+node_modules/a/maybe.cjs
+node_modules/a/package.json
+node_modules/a/wrong.mjs
+--- main.mjs
+import "a";
+--- node_modules/a/package.json
+{ "main": "index.mjs" }
+--- node_modules/a/index.mjs
+import "b"; import "./wrong.mjs"; import "./maybe.cjs";
+--- node_modules/a/wrong.mjs
+1 )
+--- node_modules/a/maybe.cjs
+try { require("not-there"); } catch { }

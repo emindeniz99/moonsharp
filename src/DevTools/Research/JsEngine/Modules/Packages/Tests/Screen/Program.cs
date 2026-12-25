@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using JsEngine;
 
-// screen PACKAGES APP: runs app/APP.tsx with the folder PACKAGES that has node_modules, touches the buttons of what it draws, and writes the screen after each. test.py compares.
+// screen PACKAGES APP [SIZE]: runs app/APP.tsx with the folder PACKAGES that has node_modules, touches the buttons of what it draws, and writes the screen after each. screen.sh compares.
 static class Program
 {
 	static int Main(string[] args)
@@ -12,11 +14,27 @@ static class Program
 		var source = new JsPackages(path => File.Exists(Path.Combine(app, path)) || File.Exists(Path.Combine(packages, path)),
 			path => File.ReadAllText(File.Exists(Path.Combine(app, path)) ? Path.Combine(app, path) : Path.Combine(packages, path)));
 		source.NodeEnv = Environment.GetEnvironmentVariable("NODE_ENV") ?? "production";
-		using var engine = new Engine(new EngineOptions
+		var options = new EngineOptions
 		{
 			Console = (level, text) => Console.WriteLine(text), UnhandledError = e => Console.WriteLine("unhandled: " + e.Message), TimeLimitMs = 5000, MemoryLimit = 128 * 1024 * 1024,
 			Libraries = { JsJsx.From(args[1]), source.Library }, // app.tsx says nothing: its elements are of preact or react
-		});
+		};
+		string entry = "./" + args[1] + ".tsx";
+		IDictionary<string, string> files;
+
+		// As a game that is built: only the files that the app reaches.
+		using (var first = new Engine(new EngineOptions { Libraries = { JsJsx.From(args[1]), source.Library } }))
+		{
+			var mistakes = new List<string>();
+			files = source.Collect(first, new[] { entry }, mistakes);
+			mistakes.ForEach(Console.WriteLine);
+		}
+
+		if (args.Length > 2)
+			Console.Error.WriteLine(args[1] + ": " + files.Count + " files, " + files.Values.Sum(f => f.Length) / 1000 + " KB");
+
+		options.Libraries[1] = new JsPackages(files.ContainsKey, path => files[path]) { NodeEnv = source.NodeEnv }.Library;
+		using var engine = new Engine(options);
 		JsExports.AddTo(engine);
 		var screen = new Box("screen");
 		engine.Global.Set("screen", engine.Export(screen));
@@ -24,7 +42,7 @@ static class Program
 
 		try
 		{
-			main = engine.Import("./" + args[1] + ".tsx");
+			main = engine.Import(entry);
 		}
 		catch (JsException e)
 		{

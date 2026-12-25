@@ -7,7 +7,7 @@ namespace JsEngine
 	// has run, so a name that is not there is a mistake of who imports it just before that one runs.
 	sealed class CommonJs : ModuleBody
 	{
-		static readonly string[] s_Parameters = { "exports", "require", "module", "__filename", "__dirname" };
+		public static readonly string[] Parameters = { "exports", "require", "module", "__filename", "__dirname" };
 
 		readonly PackageLoader m_Loader;
 		readonly string m_Path;
@@ -30,7 +30,7 @@ namespace JsEngine
 		{
 			try
 			{
-				m_Script = Compiler.CompileScript(r, text, false, false, m_Path, null, s_Parameters);
+				m_Script = Compiler.CompileScript(r, text, false, false, m_Path, null, Parameters);
 			}
 			catch (JsError e)
 			{

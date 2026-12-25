@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """run.py [NAME]... -- PROGRAM...: packages of npm as they come, in this engine and in Node 24: which files run is found by Modules/Packages. packages.txt has name, version and
 hash of each and what it needs; they are downloaded once into JS_PACKAGES (~/.cache/js-packages) and never run a script of their own to install. NAME.js here uses the library as
-`lib` and says what it finds with log(name, f). Each library comes by require() and by import, whose files are often others, and ours by import once more without the condition
-"node". Both engines get the same clock, timers and random numbers. TIMES=1 prints how long each takes, NODE is another node."""
+`lib` and says what it finds with log(name, f). Each library comes by require() and by import, whose files are often others, ours by import once more without the condition
+"node", and by import with only those files that JsPackages.Collect finds. Both engines get the same clock, timers and random numbers. TIMES=1 prints how long each takes, NODE is another node."""
 import base64, hashlib, io, os, subprocess, sys, tarfile, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 here = os.path.dirname(os.path.abspath(__file__)); cache = os.environ.get('JS_PACKAGES', os.path.expanduser('~/.cache/js-packages'))
@@ -46,16 +46,16 @@ def one(name, program):
     write('import.mjs', "import './common.cjs'; import * as all from '%s'; globalThis.library = all.default ?? all; await import('./script.cjs');\n" % name)
     env, node = dict(os.environ, TZ='UTC', NODE_ENV='development'), [os.environ.get('NODE', 'node'), '--no-warnings', '--preserve-symlinks', '--preserve-symlinks-main']
     ours = program + ['packages', folder]
-    commands = {'node require': node + ['require.cjs'], 'node import': node + ['import.mjs'], 'require': ours + ['./require.cjs', 'node'], 'import': ours + ['./import.mjs', 'node'], 'import without "node"': ours + ['./import.mjs']}
+    commands = {'node require': node + ['require.cjs'], 'node import': node + ['import.mjs'], 'require': ours + ['./require.cjs', 'node'], 'import': ours + ['./import.mjs', 'node'], 'import without "node"': ours + ['./import.mjs'], 'bundle': ours + ['./import.mjs', 'node']}
     texts, times = {}, {}
     for kind, command in commands.items():
         start = time.time()
-        try: got = subprocess.run(command, cwd=folder, capture_output=True, timeout=120, env=env); texts[kind] = (got.stdout + got.stderr).decode('utf-8', 'replace').rstrip().split('\n')
+        try: got = subprocess.run(command, cwd=folder, capture_output=True, timeout=120, env=dict(env, JS_BUNDLE='1') if kind == 'bundle' else env); texts[kind] = (got.stdout + got.stderr).decode('utf-8', 'replace').rstrip().split('\n')
         except subprocess.TimeoutExpired: texts[kind] = ['it takes more than two minutes']
         times[kind] = time.time() - start
     said, bad = [], False
-    for kind in ('require', 'import', 'import without "node"'):
-        theirs, mine = texts['node ' + kind.split()[0]], texts[kind]
+    for kind in ('require', 'import', 'import without "node"', 'bundle'):
+        theirs, mine = texts['node ' + ('require' if kind == 'require' else 'import')], texts[kind]
         other = [k for k in range(max(len(theirs), len(mine))) if (theirs[k] if k < len(theirs) else None) != (mine[k] if k < len(mine) else None)]
         if name in STRICT and len(other) == STRICT[name] and kind.endswith('"'): other = []
         bad |= bool(other); said.append('%s %d lines%s' % (kind, len(theirs), ' the same' if not other else ', %d differ' % len(other)) + (' (%.2f s)' % times[kind] if os.environ.get('TIMES') else ''))

@@ -9,7 +9,7 @@ namespace JsEngine
 	{
 		public readonly PackageFiles Files;
 		readonly Runtime m_Runtime;
-		readonly Func<string, string, ModuleSource> m_Host; // or null
+		public readonly Func<string, string, ModuleSource> Host; // or null
 		readonly Dictionary<JsObject, JsObject> m_ForRequire = new Dictionary<JsObject, JsObject>();
 		string m_Direct; // the path that require() found: Load gives this file
 
@@ -17,7 +17,7 @@ namespace JsEngine
 		{
 			m_Runtime = runtime;
 			Files = files;
-			m_Host = host;
+			Host = host;
 		}
 
 		// What files that were written for bundlers and Node ask for.
@@ -49,10 +49,15 @@ namespace JsEngine
 			}
 
 			bool isOurs = PackageFiles.IsInPackages(importer);
-			ModuleSource source = isOurs || m_Host == null ? null : m_Host(specifier, importer);
+			ModuleSource source = isOurs || Host == null ? null : Host(specifier, importer);
 
 			if (source != null)
+			{
+				if (source.Body == null && Ends(source.Name, ".json"))
+					source.Body = new CommonJs(this, source.Name, source.Text, null);
+
 				return source;
+			}
 
 			string path = Files.Find(specifier, importer, false), mistake = Files.Mistake;
 
@@ -60,7 +65,7 @@ namespace JsEngine
 				return SourceOf(path);
 
 			// What a package wants from outside, such as react-native, the host can have.
-			if (isOurs && m_Host != null && (source = m_Host(specifier, importer)) != null)
+			if (isOurs && Host != null && (source = Host(specifier, importer)) != null)
 				return source;
 
 			return mistake != null ? new ModuleSource { Name = specifier, Mistake = mistake } : null;
@@ -70,7 +75,7 @@ namespace JsEngine
 
 		static bool Ends(string path, string ending) { return path.EndsWith(ending, StringComparison.OrdinalIgnoreCase); }
 
-		ModuleSource SourceOf(string path)
+		public ModuleSource SourceOf(string path)
 		{
 			Module there;
 
@@ -188,12 +193,12 @@ namespace JsEngine
 			if (path == null)
 			{
 				// As in Load.
-				if (r.IsStopped || m_Host == null || count == 0 || !r.Stack[at + 1].IsText)
+				if (r.IsStopped || Host == null || count == 0 || !r.Stack[at + 1].IsText)
 					return false;
 
 				string specifier = r.TextOf(r.Stack[at + 1]);
 				Value error = r.Error;
-				ModuleSource other = m_Host(specifier, importer);
+				ModuleSource other = Host(specifier, importer);
 
 				if (other == null)
 				{

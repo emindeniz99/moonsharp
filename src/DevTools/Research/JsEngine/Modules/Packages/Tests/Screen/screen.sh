@@ -3,7 +3,7 @@
 # shows, preact.diff where Preact's differs: it draws at once and so before the first frame. UPDATE=1 writes both. The packages come from ../../../../Tests/packages/run.py, by hash.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT; bad=0
-dotnet build "$here" -c Release -v q -nologo -clp:ErrorsOnly -o "$out/screen"
+dotnet build "$here" -c Release -v q -nologo -clp:"ErrorsOnly;NoSummary" -o "$out/screen"
 python3 - "$here/../../../../Tests/packages" "$out/packages" <<'PY'
 import sys; sys.path.insert(0, sys.argv[1]); import run; run.install(['preact', 'react', 'react-reconciler'], sys.argv[2])
 PY

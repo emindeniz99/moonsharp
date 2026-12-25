@@ -8,7 +8,7 @@ namespace JsEngine
 	/// It reads nothing itself: two functions of the host say which files there are and what is in them, such as those of a folder, of an asset or of a download.
 	/// <code>Libraries = { new JsPackages(File.Exists, File.ReadAllText).Library }</code>
 	/// </summary>
-	public sealed class JsPackages
+	public sealed partial class JsPackages
 	{
 		readonly Func<string, bool> m_Exists;
 		readonly Func<string, string> m_Read;

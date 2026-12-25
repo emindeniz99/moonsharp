@@ -17,14 +17,39 @@ static class Packages
 		return packages;
 	}
 
-	// packages FOLDER ENTRY [CONDITIONS]: runs a module with what it imports, and timers.
+	// packages FOLDER ENTRY [CONDITIONS]: runs a module with what it imports, and timers. With JS_BUNDLE=1 only the files that JsPackages.Collect finds are there.
 	public static int Run(Runtime runtime, string[] args)
 	{
+		JsPackages packages = From(args[1], args.Length > 3 ? args[3] : "");
 		var options = new EngineOptions
 		{
 			Console = (level, text) => Console.WriteLine(text), UnhandledError = e => Console.WriteLine("unhandled " + e.Message), TimeLimitMs = 60000, MemoryLimit = 1L << 31,
-			Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsJsx.From(Environment.GetEnvironmentVariable("JS_JSX") ?? "react"), From(args[1], args.Length > 3 ? args[3] : "").Library },
+			Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsJsx.From(Environment.GetEnvironmentVariable("JS_JSX") ?? "react"), packages.Library },
 		};
+
+		if (Environment.GetEnvironmentVariable("JS_BUNDLE") != null)
+		{
+			var mistakes = new List<string>();
+			IDictionary<string, string> files;
+
+			using (var first = new Engine(options))
+				files = packages.Collect(first, new[] { args[2] }, mistakes);
+
+			foreach (string mistake in mistakes)
+				Console.WriteLine("bundle: " + mistake);
+
+			if (Environment.GetEnvironmentVariable("JS_BUNDLE") == "list")
+				foreach (KeyValuePair<string, string> file in files)
+					Console.Error.WriteLine(file.Value.Length + " " + file.Key);
+
+			var bundle = new JsPackages(files.ContainsKey, path => files[path]) { NodeEnv = packages.NodeEnv };
+
+			foreach (string one in packages.Conditions)
+				bundle.Conditions.Add(one);
+
+			options.Libraries[options.Libraries.Count - 1] = bundle.Library;
+		}
+
 		using var engine = new Engine(options);
 
 		try

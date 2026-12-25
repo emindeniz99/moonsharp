@@ -2,7 +2,7 @@
 
 `size.sh` measures what the package adds to a game; `WITHOUT="proxy eval"` leaves out parts of [parts.txt](parts.txt) with [PartSize](../../../PartSize/README.md). Below is what a game would save, in KB
 of 1,000 bytes: IL2CPP of Unity 2022.3.62f3 for ARM64 with `-Os`, against 6,688 KB of machine code and 4,714 KB of download at Minimal, and 5,569 and 3,951 at High (the whole program with .NET, without
-Unity's own C++). The program is a component with one script (`game` in `Program.cs`), of the package at 57e5109f and later at 4ebe529e. Two runs of the same input gave the same bytes.
+Unity's own C++). The program is a component with one script (`game` in `Program.cs`), of the package at 4ebe529e. Two runs of the same input gave the same bytes.
 
 | Part | code, Minimal | download | code, High | download | A script that uses it without it |
 |---|---:|---:|---:|---:|---|

@@ -1,0 +1,16 @@
+Fault: a table that lost a key still counts as the others of its constructor
+Test: unit FieldCacheTests.FieldCache_TablesOfOneConstructorGetOtherKeys
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -1670,9 +1670,6 @@ namespace MoonSharp.Interpreter
+ 			ClearKey(i);
+ 			m_Entries[i].Value = LuaValue.Nil;
+ 
+-			// The other tables of the constructor still have the key. For a shape of one table a removed entry is a dead one.
+-			if (Shape < 0)
+-				Shape = 0;
+ 		}
+ 
+ 		void ClearKey(int i)

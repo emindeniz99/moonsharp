@@ -149,6 +149,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public string[] Keys;
 		public int[] Hashes;
 		public int Positional; // how many other values follow
+		public int Site; // ConstructorSites; 0 until the first table
 	}
 
 	internal sealed class RegisterProto

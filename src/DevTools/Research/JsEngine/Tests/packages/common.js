@@ -23,6 +23,9 @@
     let state = 1; const pick = (l) => { state = Math.imul(state ^ state >>> 15, 1 | state) + 0x6D2B79F5 | 0; return l[(state >>> 0) % l.length]; };
     for (const k of Object.keys(o).sort()) { if (typeof o[k] !== "function" || but.includes(k)) continue; const all = []; for (let n = 0; n < times; n++) { const values = make(), args = Array.from({ length: pick([0, 1, 1, 2, 2, 2, 3, 3, 4]) }, () => pick(values)); let s; try { s = show(o[k](...args)); } catch (e) { s = "threw " + (e && e.name); } all.push(s.length > 300 ? s.slice(0, 300) + s.length : s); } out.push(name + "." + k + ": " + all.join(" | ")); }
   }
+  // Of the host too, and some libraries make one while they load.
+  globalThis.TextEncoder ??= class { encode(s = "") { const b = []; for (const c of String(s)) { let p = c.codePointAt(0); if (p >= 0xD800 && p < 0xE000) p = 0xFFFD; if (p < 128) b.push(p); else if (p < 2048) b.push(192 | p >> 6, 128 | p & 63); else if (p < 65536) b.push(224 | p >> 12, 128 | p >> 6 & 63, 128 | p & 63); else b.push(240 | p >> 18, 128 | p >> 12 & 63, 128 | p >> 6 & 63, 128 | p & 63); } return new Uint8Array(b); } };
+  globalThis.TextDecoder ??= class { decode(b = []) { return decodeURIComponent(Array.from(b, x => "%" + (x + 256).toString(16).slice(1)).join("")); } };
   const module = { exports: {} };
   (function (module, exports, require, process, global, window, self, define) {
 /*LIBRARY*/

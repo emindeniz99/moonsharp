@@ -137,7 +137,7 @@ namespace JsEngine
 		// The items from a length on go. Whether they may is asked before.
 		bool Shorten(JsArray o, double length)
 		{
-			int near = o.Near;
+			int near = o.Near, work = near - (int)Math.Min(length, near) >> 3;
 			var far = o.Data as FarItems;
 
 			for (int k = (int)Math.Min(length, near); k < near; k++)
@@ -145,6 +145,9 @@ namespace JsEngine
 
 			if (far != null)
 			{
+				m_Deletes++; // for (k in list) sees a hole among the near places by itself, and not that a far one is gone
+				work += far.Count + (o.Size > 1e9 ? o.Shape.Count : 0);
+
 				if (o.Size - length < far.Count)
 					for (double k = Math.Max(length, near); k < Math.Min(o.Size, int.MaxValue); k++)
 						far.Remove((int)k);
@@ -164,7 +167,7 @@ namespace JsEngine
 			if (far != null && length <= o.Items.Length)
 				EndSparse(o);
 
-			return Work(near - (int)Math.Min(length, near) >> 3);
+			return Work(work);
 		}
 
 		// The value of an item of a result, at a place that can be a name.

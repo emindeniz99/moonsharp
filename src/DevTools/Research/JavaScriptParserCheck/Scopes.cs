@@ -18,7 +18,7 @@ namespace JsParserCheck
 			"let a = 1; function f() { return a } a = 2;", "a:can f:",
 			"let a = 1; const g = () => a;", "a:c g:",
 			"let x = x;", "x:n",
-			"{ f(); let y = 1; function f() { return y } }", "y:cn f:",
+			"{ f(); let y = 1; function f() { return y } }", "y:cn f: f:a", // a function in a block sets a var outside of it too
 			"switch (v) { case 0: let s = 1; break; case 1: s; }", "s:n",
 			"function f(a, b = a) { return () => a + b }", "f: a:c b:c",
 			"function f(a = b, b) {}", "f: a: b:n",
@@ -27,7 +27,7 @@ namespace JsParserCheck
 			"class C { [C.name]() {} }", "C:n C:",
 			"var o = { m() { return this } }; const h = () => this;", "o: <t <t h:",
 			"function f() { with (o) { return q } } var q", "f: q? q:c",
-			"function f() { eval('1'); return () => z } let z;", "f: <e eval? z? z:cn",
+			"function f() { eval('1'); return () => z } let z;", "f:ca <tge eval? z? z:can", // the text can use this and arguments, and read and write each variable around it
 			"for (let i = 0; i < 3; i++) { fs.push(() => i) }", "i:ca",
 			"function f() { return arguments.length } const g = () => arguments;", "f: <g <g g:",
 			"function f() { const g = () => arguments[0]; return g }", "f: <g <g g:",

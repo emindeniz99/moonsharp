@@ -38,11 +38,13 @@ def stat(d=0):
     if c < .6: return 'r.push(show(%s.%s))' % (P(['l', 'l.slice()', 'sub', '[a, b, 3]', '[1, , 3]', 'Array.from(m.keys())']), P(['map', 'filter', 'find', 'findIndex', 'some', 'every', 'forEach', 'findLast', 'flatMap']) + '(' + cb() + ')')
     if c < .66: return 'r.push(show(%s.%s(%s, %s)))' % (P(['l', '[a, b, 3]']), P(['reduce', 'reduceRight']), P(['(x, y) => x + "," + y', '(x, y, i) => i', 'function () { return arguments.length }', '(...z) => z.length', 'Math.max']), lit())
     if c < .74: return 'r.push(show(%s.push(%s)), show(l))' % (P(['l', 'l', 'sub', '[1]', 'frozen']), ', '.join(lit() for _ in range(P([1, 1, 1, 0, 2]))))
+    if c < .76: return 'r.push(show(Math.%s))' % P(['floor((%s, %s))' % (late(), num()), 'max(%s, (%s, %s))' % (num(), late(), num()), 'max((%s, %s), %s)' % (late(), num(), num()), 'round((%s, 2.5))' % late()])
     if c < .82: return 'r.push(show(Math.%s))' % P(['floor(%s)' % lit(), 'max(%s, %s)' % (num(), lit()), 'min(%s, %s)' % (num(), num()), 'round(%s)' % num(), 'pow(%s, %s).toFixed(9)' % (num(), num()), 'trunc(%s)' % num(), 'sign(%s)' % num(), 'abs(%s)' % lit(), 'hypot(3, 4)', 'atan2(%s, %s).toFixed(9)' % (num(), num()), 'imul(%s, 3)' % num()])
     if c < .87: return 'r.push(%s %s %s, show("abc".charCodeAt(%s)))' % (lit(), P(['===', '!==']), lit(), num())
     if c < .91: return 'r.push(ask(%s, %s)); %s' % (P(['inst', 'sub', 'l', 'o', 'a']), P(['A', 'B', 'Array', 'Sub', 'Object']), P(['', 'Object.setPrototypeOf(inst, %s.prototype);' % P(['A', 'B', 'Array']), 'Object.defineProperty(A, Symbol.hasInstance, { value: x => x === a, configurable: true });', 'delete A[Symbol.hasInstance];', 'B.prototype.z = a;']))
     if c < .95: return P(['w.set(o, a)', 'w.set(l, b)', 'w.delete(o)', 'w.set(frozen, r.length)']) + '; r.push(show(w.get(o)), w.has(l), show(w.get(frozen)))'
     return patch() if d else 'for (let k = 0; k < 4; k++) { %s; if (k === %d) { %s } }' % (stat(1), R.randrange(4), stat(1))
+def late(): k = P([5, 6, 5, 6, 7]); return '%s = %s' % (patches[k][0], P(['old[%d]' % k, '(%s)' % patches[k][1]])) # in the arguments of the call that it changes
 def patch(): k = R.randrange(len(patches)); t, f = patches[k]; return P(['%s = %s;' % (t, f), '%s = old[%d];' % (t, k)])
 HEAD = '''const oAI = Object.getPrototypeOf([][Symbol.iterator]()).next, oMI = Object.getPrototypeOf(new Map().entries()).next, AI = Object.getPrototypeOf([][Symbol.iterator]()), MI = Object.getPrototypeOf(new Map().entries());
 const old = [%s];

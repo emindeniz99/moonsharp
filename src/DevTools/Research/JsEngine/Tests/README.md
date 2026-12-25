@@ -8,6 +8,7 @@
 - `typescript-compiler/`: the compiler of TypeScript itself in the engine: `app tsc` of the host and `node.cjs` check a folder, or a list of test cases, and must say the same.
 - `unity-mono.sh UNITY_DATA OUT`: the host on Unity's own Mono, `OUT/app`; with `DEBUG=1` as an editor whose Code Optimization is Debug.
 - `debugger.py`, `debugger-fuzz.py`, `vscode.sh` and `JS_DEBUG=step check.sh`: the debugger, see [its page](../Debugger/README.md#tests).
+- `profiler.py`: the profiler against the times that a script measures itself, and its files, see [its page](../Profiler.md#tests). `JS_PROFILE=/dev/null check.sh` runs all tests with it.
 - `typescript-cases/cases.sh`: the test cases of TypeScript itself, with a table by folder: [README](typescript-cases/README.md).
 - `typescript.sh PROGRAM...`: the `.ts` files of `typescript/` against `transpileModule` of the package `typescript` and Node, and what our parser takes against its parser. `errors.txt` holds wrong texts after the message, line and column that they must give. `game/` is a game of 14 files, against Node and TypeScript's checker with `../types`, and `game-errors.txt` small ones that are wrong. `typescript-library.cjs` compares `../types` with what the engine has, name by name; `typescript-library.txt` is the difference. `typescript-random.cjs` writes random texts for the last part, valid ones and the same with one token changed (`SEEDS`, `FROM`). It downloads the package once, by hash.
 - `Api/`: `dotnet run -c Release` there: the public types, the samples of `../API.md`, and that the page names every public member.
@@ -40,3 +41,6 @@ modules with six new texts each. After the last repair the last 300 files gave n
 What the maker leaves out, because the engines differ there on purpose or Node is wrong: `localeCompare` and `normalize` beyond ASCII, the names `stack` of errors, `Math.floor(await x)` while somebody replaces `Math.floor`, and `{ a, ...rest }` of an object with a getter `a`, which Node
 22 reads twice. "With one that has no end" are files whose lists or texts grow until Node or this engine gives up, or where one of them ends with a `RangeError` for what the
 other still takes: a call with 90,000 arguments, a text of 500 MB, getters that call themselves.
+- `declarations-fuzz.py COUNT SEED`: random functions of declarations with several parts, calls, patterns and assignments that use each other's values, which read every variable at the end. `check.sh` runs 2,000 for each seed.
+  It was written after `let i = f(), { x } = i` had left nothing in `i`: test262 has patterns by the thousand, but reads what they declare and not again what they were given, and `fuzz.py mixed` made its values new for
+  each pattern. On that engine 5% of these functions are wrong; on the repaired one 3,772,000 were the same as in Node.

@@ -255,7 +255,7 @@ static partial class Tests
 			const enemies = new Map();
 			say('runs');
 			export class Enemy {
-				#hp = 10; static count = 0; static LIMIT = 3;
+				static count = 0; #hp = 10; static LIMIT = 3; // no # at the start of a line: it stands in a C# #if
 				constructor(name) { this.name = name; Enemy.count++; this.shout = () => this.name + '!'; }
 				hit() { this.#hp -= damage(1); return this.#hp; }
 				get text() { return this.name; }

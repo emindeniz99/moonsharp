@@ -1226,7 +1226,8 @@ namespace JsEngine
 			}
 
 			// A name was added, and nothing else happened: the next object of this shape can do the same.
-			if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
+			// (The length of an array takes names from 10^9 on away, and `before` is no shape any more then if it was the array's own.)
+			if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && !before.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
 			{
 				Remember(ref c, before, null, before.Count, o.Shape, epoch);
 				RememberSecond(ref c, before, name, kind);
@@ -1503,9 +1504,7 @@ namespace JsEngine
 					far.Remove(o.Length);
 				}
 				else
-				{
 					o.Items[o.Length].SetEmpty(Tag.Hole);
-				}
 			}
 
 			if (far != null)

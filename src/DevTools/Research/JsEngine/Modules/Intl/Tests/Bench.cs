@@ -1,7 +1,6 @@
-// intl-tests bench FILE.ts..: how long the parts in C# take and these in TypeScript in place of them.
+// intl-tests bench --text FILE: how long the kind in C# takes and the one in TypeScript.
 using System;
 using System.Diagnostics;
-using System.IO;
 using JsEngine;
 
 static class Bench
@@ -15,17 +14,12 @@ static class Bench
 		"new Intl.DateTimeFormat('tr')", "new Intl.DateTimeFormat('de', { dateStyle: 'full', timeStyle: 'short' })"
 	};
 
-	public static int Run(string[] files, string[] scripts)
+	// The second one can be null.
+	public static int Run(JsLibrary native, JsLibrary text)
 	{
-		var both = new string[files.Length + scripts.Length];
-		files.CopyTo(both, 0);
-
-		for (int k = 0; k < scripts.Length; k++)
-			both[files.Length + k] = File.ReadAllText(scripts[k]);
-
-		foreach (string[] way in new[] { files, both })
+		foreach (JsLibrary way in text == null ? new[] { native } : new[] { native, text })
 		{
-			Console.WriteLine(way == files ? "C#" : "TypeScript");
+			Console.WriteLine(way == native ? "C#" : "TypeScript");
 			double made = double.MaxValue, first = double.MaxValue;
 
 			for (int round = 0; round < 10; round++)
@@ -44,6 +38,7 @@ static class Bench
 
 			Console.WriteLine("  new Engine " + made.ToString("F2") + " ms, first use " + first.ToString("F2") + " ms");
 			using Engine engine = New(way);
+			engine.Run("Intl");
 			engine.Run(Make);
 
 			foreach (string call in s_Calls)
@@ -65,5 +60,5 @@ static class Bench
 		return 0;
 	}
 
-	static Engine New(string[] files) { return new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsIntl.For("en-US", files) } }); }
+	static Engine New(JsLibrary intl) { return new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, intl } }); }
 }

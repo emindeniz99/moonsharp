@@ -1,4 +1,3 @@
-// JsIntl 1 script
 // Upper and lower case of a language, and toLocaleString of arrays and big integers. The same as ../Texts.cs.
 (own: Own) => {
 	"use strict";
@@ -23,6 +22,7 @@
 		return (isUpper ? upper : lower).call(s);
 	};
 
+	const method = "toLocaleString"; // by this name in brackets a package gets the one that is there now, and by a point the one from before all scripts
 	const joining: object[] = []; // arrays whose toLocaleString runs now: one in itself is empty
 
 	const joined = (self: any, length: number, locales: any, options: any) => {
@@ -36,7 +36,7 @@
 
 			for (let k = 0; k < length; k++) {
 				const item = self[k];
-				text += (k ? "," : "") + (item === undefined || item === null ? "" : item.toLocaleString(locales, options));
+				text += (k ? "," : "") + (item === undefined || item === null ? "" : item[method](locales, options));
 			}
 
 			return text;

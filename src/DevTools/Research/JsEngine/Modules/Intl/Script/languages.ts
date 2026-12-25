@@ -1,4 +1,3 @@
-// JsIntl 1 shared 1
 // Reads the data files, the same ones as ../LanguageData.cs, whose texts it gets: English, what belongs to no language, and those that the game gave. A line is looked for in the text itself, so nothing is made of a file
 // but where its regions begin.
 (own: Own) => {
@@ -9,9 +8,6 @@
 	const damaged = (what: string) => new RangeError("The data file of Intl is damaged at " + what);
 
 	const add = (text: string) => {
-		if (!text.startsWith(head))
-			throw new RangeError(`This is no data file of this version of Intl: it has to begin with "${head}"`);
-
 		text = text.replace(/\r/g, "");
 		const [kind, name] = text.slice(head.length, text.indexOf("\n")).split(" ") as ["language" | "names" | "calendars", string], first = text.indexOf("\n\n") + 1;
 
@@ -70,9 +66,14 @@
 		return keys;
 	};
 
-	const files = own.files();
+	const files = own.files;
 	single.shared = { text: "\n" + files[0] + "\n", from: 1, end: files[0].length + 2 };
-	files.slice(1).map(text => text.endsWith("\n") ? text : text + "\n").sort((a, b) => +b.startsWith(head + "language") - +a.startsWith(head + "language")).forEach(add);
+	files.slice(1).map(text => {
+		if (!text.startsWith(head))
+			throw new RangeError(`This is no data file of this version of Intl: it has to begin with "${head}"`);
+
+		return text.endsWith("\n") ? text : text + "\n";
+	}).sort((a, b) => +b.startsWith(head + "language") - +a.startsWith(head + "language")).forEach(add);
 
 	const available = (locale: string): string | undefined => {
 		while (!all.has(locale)) {
@@ -87,7 +88,7 @@
 		return locale;
 	};
 
-	const kinds: Record<string, "names" | "calendars" | undefined> = { na: "names", ca: "calendars" }, singles: Record<string, string | undefined> = { sh: "shared", tg: "tags" };
+	const kinds: Record<string, "names" | "calendars" | undefined> = { na: "names", ca: "calendars" }, singles: Record<string, string | undefined> = { sh: "shared", tg: "tags", zo: "zones" };
 	const split = (key: string) => key[2] === "." && (key.slice(0, 2) in kinds || key.slice(0, 2) in singles) ? [key.slice(0, 2), key.slice(3)] : ["", key];
 	const languageOf = (locale: string) => all.get(available(locale.replace(/-[a-z\d]-.*/, "")) ?? own.player);
 	const found = new Map<string, string | undefined>(); // of the last lines that were asked for

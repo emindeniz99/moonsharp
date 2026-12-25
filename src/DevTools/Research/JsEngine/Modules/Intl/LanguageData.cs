@@ -360,18 +360,12 @@ namespace JsEngine
 
 		public static string KindOf(string file)
 		{
-			if (file != null && file.StartsWith("// " + Head, StringComparison.Ordinal))
-				return "script";
-
 			if (file == null || !file.StartsWith(Head, StringComparison.Ordinal))
 				throw new ArgumentException("This is no data file of this version of Intl: it has to begin with \"" + Head + "\"");
 
 			int end = file.IndexOfAny(s_Ends, Head.Length);
 			return end < 0 ? "" : file.Substring(Head.Length, end - Head.Length);
 		}
-
-		// Of the texts in TypeScript, Script/shared.ts.
-		public static bool IsShared(string script) { return script.StartsWith("// " + Head + "shared", StringComparison.Ordinal); }
 
 		static readonly char[] s_Ends = { ' ', '\r', '\n' };
 

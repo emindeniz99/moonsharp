@@ -1,4 +1,3 @@
-// JsIntl 1 script
 // Intl.Locale, getCanonicalLocales and supportedValuesOf. The same as ../LocaleClass.cs.
 (own: Own) => {
 	"use strict";

@@ -1,4 +1,3 @@
-// JsIntl 1 script
 // Intl.ListFormat: "A, B, and C". The same as ../ListFormat.cs.
 (own: Own) => {
 	"use strict";

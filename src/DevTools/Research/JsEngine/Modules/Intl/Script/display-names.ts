@@ -1,4 +1,3 @@
-// JsIntl 1 script
 // Intl.DisplayNames: the names of languages, regions, scripts, currencies, calendars and parts of a date. The same as ../DisplayNames.cs.
 (own: Own) => {
 	"use strict";

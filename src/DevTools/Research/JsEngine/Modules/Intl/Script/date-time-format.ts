@@ -1,9 +1,8 @@
-// JsIntl 1 script
 // Intl.DateTimeFormat, and toLocaleString of dates and of values of Temporal. The same as ../DateTimeFormat.cs, ../DatePatterns.cs, ../DateTimeFormatter.cs and ../TemporalDates.cs: what is odd here has its reason
 // there.
 (own: Own) => {
 	"use strict";
-	const { find, keys, zone, temporal, looseOptions, option, labelled, legacy, replace, add, join, localesOf, typeOption, resolve, parse, regionOf, groupOf, digitsOf, systems, matchers } = own;
+	const { find, keys, zone, temporal, looseOptions, option, labelled, legacy, replace, add, join, localesOf, typeOption, resolve, parse, regionOf, groupOf, digitsOf, systems, matchers, temporalKinds: kinds } = own;
 	type Skeleton = { letters: string[], lengths: number[], types: number[] };
 	type Entry = { pattern: string, skeleton: Skeleton, isNamed: boolean };
 	type Clock = { time: number, era: number, year: number, yearOfEra: number, month: number, day: number, weekday: number, hour: number, minute: number, second: number, milli: number, offset: number }; // offset: in seconds
@@ -88,8 +87,13 @@
 		lines = new Map<string, string[] | undefined>();
 		missing = 0; // of nearest
 		extra = 0;
+		locale: string;
+		calendar: string;
 
-		constructor(public locale: string, public calendar: string) {
+		constructor(locale: string, calendar: string) {
+			this.locale = locale;
+			this.calendar = calendar;
+
 			for (const letter of "GyMEdaHmsSv")
 				this.add(letter);
 
@@ -802,7 +806,6 @@
 	// ---- values of Temporal: ../TemporalDates.cs ----
 
 	// By kind, without ZonedDateTime: the letters of a pattern that it has, and the parts that it is written with when a script asks for none.
-	const kinds = ["PlainDate", "PlainDateTime", "PlainYearMonth", "PlainMonthDay", "ZonedDateTime", "PlainTime", "Instant"];
 	const kindLetters = [/[^GyMLEcd]/g, /[zOv]/g, /[^GyML]/g, /[^MLd]/g, /^/, /[^aBhHKkmsS]/g, /^/], kindDefaults = ["yMd", "yMdhms", "yM", "Md", "", "hms", "yMdhms"];
 
 	const forTemporal = (f: Formatter, [kind, , calendar]: [number, number, string, string]): Formatter => {
@@ -984,7 +987,7 @@
 	});
 
 	kinds.forEach((name, kind) => {
-		const proto = (globalThis as any).Temporal?.[name].prototype, wants = kind === 5 ? 2 : kind === 0 || kind === 2 || kind === 3 ? 1 : 3;
+		const proto = Object.getOwnPropertyDescriptor(globalThis, "Temporal")?.value?.[name].prototype, wants = kind === 5 ? 2 : kind === 0 || kind === 2 || kind === 3 ? 1 : 3;
 		const functions = {
 			toLocaleString(this: any, locales: any = undefined, options: any = undefined) {
 				const value = temporal(this);

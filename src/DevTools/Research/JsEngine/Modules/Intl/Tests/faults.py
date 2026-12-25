@@ -3,7 +3,7 @@
 
     faults.py [WORD...]         those with one of these words in the name, or all
 
-A fault in a file of Script runs with these in place of the C# classes, which has to give the same lines.
+A fault in a file of Script runs with the kind in TypeScript, which has to give the same lines as the one in C#.
 A fault is noticed when one of the files here gives other lines than without it, or when the limits fail; the file that the fault names comes first. Node is not
 needed: run check.sh before, which judges the unbroken program. Ends with 1 when a fault is not noticed, is no longer in the sources or does not compile.
 """
@@ -35,11 +35,17 @@ def main():
 
         def result(tree, name, has_scripts=False):
             arguments, timeout = steps[name]
-            scripts = ["--script", *sorted((tree / "JsEngine" / MODULE / "Script").glob("*.ts"))] if has_scripts else []
-            text, code = check.run(["dotnet", tree / "intl/intl-tests.dll", *arguments, *scripts], timeout)
+            text, code = check.run(["dotnet", tree / "intl/intl-tests.dll", *arguments, *(["--text", tree / "intl.js"] if has_scripts else [])], timeout)
             return code if name == "limits" else (text, code)  # the limits print times when one is wrong
 
         build = lambda tree: check.build(tree, MODULE + "/Tests", "intl")
+
+        def script(tree):  # one text of the kind in TypeScript
+            module = tree / "JsEngine" / MODULE
+            text, code = check.run(["node", "--no-warnings", module / "Script/build.mjs", *sorted((module / "Languages").glob("*.txt")), check.UTF8["ZONES"]], 30)
+            (tree / "intl.js").write_bytes(text)
+            return "build.mjs does not come to its end" if code else None
+
         with ThreadPoolExecutor(JOBS) as pool:
             wrong = [w for w in pool.map(build, list(trees.queue)) if w]
             if wrong:
@@ -56,7 +62,7 @@ def main():
             path = tree / "JsEngine" / fault["file"]
             before, is_script = path.read_bytes(), path.suffix == ".ts"
             try:
-                wrong = check.plant(tree, fault) or not is_script and build(tree)
+                wrong = check.plant(tree, fault) or (script if is_script else build)(tree)
                 if wrong:
                     return "broken", wrong
                 order = sorted(steps, key=lambda name: (name != fault["test"], name == "limits"))

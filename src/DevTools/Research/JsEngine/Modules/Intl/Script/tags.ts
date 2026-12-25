@@ -1,8 +1,7 @@
-// JsIntl 1 shared 3
 // Tags of languages, en-US-u-hc-h12, in their parts and in the one form that the standard wants, and which language fits. The same as ../LanguageTag.cs and the end of ../IntlLibrary.cs.
 (own: Own) => {
 	"use strict";
-	const { find, available, player, option } = own;
+	const { find, available, option } = own;
 	const most = 32; // variants: each of them is compared with all others
 	const isType = (s: string) => /^[a-z\d]{3,8}(-[a-z\d]{3,8})*$/i.test(s), tagged = (key: string) => find("", "tg." + key), byCode = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 	const start = /^([a-z]{2,3}|[a-z]{5,8})(?:-([a-z]{4}))?(?:-([a-z]{2}|\d{3}))?((?:-(?:[a-z\d]{5,8}|\d[a-z\d]{3}))*)(?=-|$)/;
@@ -280,6 +279,15 @@
 	const groups = new Map<string, string[][]>();
 
 	return {
+		// The language that a script gets when it names none, from the one that the game says.
+		playerOf(locale = "en-US"): string {
+			const tag = parse(locale);
+
+			if (!tag)
+				throw new RangeError(`"${locale}" is no language tag such as en-US`);
+
+			return available(tag.base()) ?? "en-US";
+		},
 		Tag, parse, tagsOf, isType, localesOf,
 
 		// An option such as numberingSystem, which has the form of a value in a tag, in the one form that it has.
@@ -298,7 +306,7 @@
 		// ResolveLocale. keys: for each key of a tag that counts what the options say, the usual value, and whether another one is known. Gives the locale that has data, that with the wishes of the tag that count, and
 		// the values.
 		resolve(requested: string[], keys: Record<string, [string | undefined, (data: string) => string | undefined, (data: string, value: string) => boolean]> = {}) {
-			const first = requested.find(locale => available(locale) !== undefined), data = first === undefined ? player : available(first)!, tag = first && first.length > data.length ? parse(first)! : undefined;
+			const first = requested.find(locale => available(locale) !== undefined), data = first === undefined ? own.player : available(first)!, tag = first && first.length > data.length ? parse(first)! : undefined;
 			let extension = "";
 			const values = Object.entries(keys).map(([key, [wish, usual, knows]]) => {
 				const wanted = tag?.keys.get(key);

@@ -38,6 +38,53 @@ static class Files
 		Console.WriteLine("FILES: " + what + " is not refused with \"" + message + "\"");
 	}
 
+	// The other kind: text is that of ../Script/build.mjs. Its data are in it as JSON.
+	static void InTypeScript(string text)
+	{
+		void Is(string script, string expected, string intl)
+		{
+			string got;
+
+			try
+			{
+				using var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsPackage.Global("Intl", () => intl) }, TimeZoneMinutes = 60 });
+				got = engine.Run(script).ToString().Replace('\u202f', ' ').Replace('\u00a0', ' ');
+			}
+			catch (JsException e)
+			{
+				got = e.Message;
+			}
+
+			if (got.Contains(expected))
+				return;
+
+			s_Bad++;
+			Console.WriteLine("FILES: in TypeScript " + script.Substring(0, Math.Min(script.Length, 100)) + " gives " + got.Substring(0, Math.Min(got.Length, 200)) + " and not " + expected);
+		}
+
+		const string Player = "new Intl.NumberFormat().resolvedOptions().locale + ' ' + new Intl.DateTimeFormat().resolvedOptions().timeZone + ' ' + new Date(1.8e12).toLocaleTimeString()";
+		Is(Player, "en-US +01:00 9:00:00 AM", text);
+		Is("intlPlayer = { locale: 'tr-TR', timeZone: 'europe/ISTANBUL' }; " + Player, "tr-TR Europe/Istanbul 11:00:00", text);
+		Is("intlPlayer = { locale: 'xx' }; " + Player, "en-US +01:00", text);
+		Is("intlPlayer = { locale: '?' }; Intl", "\"?\" is no language tag such as en-US", text);
+		Is("intlPlayer = { timeZone: 'Europe/Nowhere' }; Intl", "Invalid time zone specified: Europe/Nowhere: zones.txt does not have it", text);
+		Is("Intl", "This is no data file of this version of Intl", text.Replace("JsIntl 1 language tr\\n", "JsIntl 0 language tr\\n"));
+		Is("Intl", "Intl got the calendars of ja, and needs the language file ja.txt too", text.Replace("JsIntl 1 language ja\\n", "JsIntl 1 language jq\\n"));
+		Is("Intl", "The data file of Intl is damaged at tr-CY qq", text.Replace("[tr-CY tr]", "[tr-CY qq]"));
+		Is("Intl", "this is no zones.txt of this version", text.Replace("zoneText: \"JsEngine zones 1 ", "zoneText: \"JsEngine zones 2 "));
+		// A script that breaks the library does not break the text, whether it does it before the first touch or after. What the engine itself calls stays: ../../Package/README.md.
+		const string Break = "{ const all = [], keep = {}; for (const key of ['constructor', 'length', 'exec', 'set', 'add', 'join', 'toString', 'valueOf', 'flags', 'call', 'apply', '__proto__', 'toLocaleString', 'toLocaleUpperCase']) keep['$' + key] = true; "
+			+ "for (const type of [Array, String, Number, RegExp, Map, WeakMap, Set, Date, Function, Object, Math]) for (const key of Object.getOwnPropertyNames(type.prototype ?? type)) if (!keep['$' + key]) all.push([type.prototype ?? type, key]); "
+			+ "for (let k = 0; k < all.length; k++) try { all[k][0][all[k][1]] = () => { throw new Error('broken ' + all[k][1]) } } catch (e) { } }",
+			Use = "[new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }).format(1234.5), new Intl.DateTimeFormat('tr', { dateStyle: 'full', timeStyle: 'long', timeZone: 'America/New_York' }).format(1.8e12), new Intl.RelativeTimeFormat('en').format(-3, 'day'), "
+			+ "new Intl.ListFormat('en').format(['a', 'b', 'c']), new Intl.DisplayNames('fr', { type: 'region' }).of('DE'), new Intl.DurationFormat('en').format({ hours: 1, minutes: 5 }), new Intl.PluralRules('ar').select(11), new Intl.Locale('tr').maximize() + '', 'i'.toLocaleUpperCase('tr')] + ''",
+			Good = "1.234,50 €,15 Ocak 2027 Cuma 03:00:00 GMT-5,3 days ago,a, b, and c,Allemagne,1 hr, 5 min,many,tr-Latn-TR,İ";
+		Is("Intl; " + Use, Good, text);
+		Is("Intl; " + Break + "; " + Use, Good, text);
+		Is("Intl; " + Use + "; " + Break + "; " + Use, Good, text);
+		Is(Break + "; Intl; " + Use, Good, text);
+	}
+
 	static string Zone(JsZones zones, string here, string script, params string[] names)
 	{
 		try
@@ -77,7 +124,7 @@ static class Files
 		Is(Zone(zones, null, "const all = Intl.supportedValuesOf('timeZone'); all.length > 300 && all.includes('Asia/Kolkata') && !all.includes('Asia/Calcutta') && all.join() === [...all].sort().join()"), "true");
 	}
 
-	public static int Run(JsZones zones)
+	public static int Run(JsZones zones, string text)
 	{
 		if (zones != null)
 			Zones(zones);
@@ -99,6 +146,10 @@ static class Files
 		IsRefused("an older file", "This is no data file", Text("tr").Replace("JsIntl 1 ", "JsIntl 0 "));
 		IsRefused("a file without lines", "it has no lines", "JsIntl 1 language tr\nCLDR");
 		IsRefused("a region of nothing", "is damaged at tr-XX qq", Text("tr") + "[tr-XX qq]\n");
+
+		if (text != null)
+			InTypeScript(text);
+
 		Console.WriteLine(s_Bad == 0 ? "FILES_PASS" : "FILES_FAIL " + s_Bad);
 		return s_Bad == 0 ? 0 : 1;
 	}

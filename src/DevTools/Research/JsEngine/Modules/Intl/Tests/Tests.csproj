@@ -12,6 +12,7 @@
     <Compile Include="*.cs" />
     <Content Include="../Languages/*.txt" LinkBase="Languages" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../JsEngine.Intl.csproj" />
+    <ProjectReference Include="../../Package/JsEngine.Package.csproj" />
     <ProjectReference Include="../../Temporal/JsEngine.Temporal.csproj" />
   </ItemGroup>
 </Project>

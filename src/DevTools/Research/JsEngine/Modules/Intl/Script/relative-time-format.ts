@@ -1,4 +1,3 @@
-// JsIntl 1 script
 // Intl.RelativeTimeFormat: "in 3 days", "yesterday". The same as ../RelativeTimeFormat.cs.
 (own: Own) => {
 	"use strict";

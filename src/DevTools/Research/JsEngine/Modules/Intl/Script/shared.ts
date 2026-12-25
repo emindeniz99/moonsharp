@@ -1,4 +1,3 @@
-// JsIntl 1 shared 2
 // What the other texts here have in common. It gets an object with what C# gives them and puts the functions beside it.
 (own: Own) => {
 	"use strict";

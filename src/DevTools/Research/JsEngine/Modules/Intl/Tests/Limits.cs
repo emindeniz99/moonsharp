@@ -64,30 +64,31 @@ static class Limits
 	};
 
 	// Only every count-th case from the first on: the parts can run at the same time.
-	public static int Run(string[] files, int first, int count)
+	public static int Run(JsLibrary intl, int first, int count)
 	{
 		int bad = 0, done = 0;
 
 		// What .NET compiles first is not what is asked here.
-		using (var warm = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsIntl.For("en-US", files) } }))
-			warm.Run(Head + "new Intl.DateTimeFormat('de').format(0) + (1).toLocaleString('hi')");
+		using (var warm = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, intl } }))
+			warm.Run("Intl; " + Head + "new Intl.DateTimeFormat('de').format(0) + (1).toLocaleString('hi')");
 
 		for (int k = first; k < s_Endless.Length + s_Large.Length; k += count, done++)
-			bad += k < s_Endless.Length ? Check(files, s_Endless[k], Ms, "the time limit is over") : Check(files, s_Large[k - s_Endless.Length], 20000, "out of memory");
+			bad += k < s_Endless.Length ? Check(intl, s_Endless[k], Ms, "the time limit is over") : Check(intl, s_Large[k - s_Endless.Length], 20000, "out of memory");
 
 		Console.WriteLine(bad == 0 ? "LIMITS_PASS " + done : "LIMITS_FAIL " + bad);
 		return bad == 0 ? 0 : 1;
 	}
 
 	// The limit counts for the preparation too, which takes 20 ms and on a busy machine more than all.
-	static Engine Prepared(string[] files, int ms)
+	static Engine Prepared(JsLibrary intl, int ms)
 	{
 		for (int tries = 0; ; tries++)
 		{
-			var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsIntl.For("en-US", files) }, TimeLimitMs = ms, MemoryLimit = Bytes });
+			var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, intl }, TimeLimitMs = ms, MemoryLimit = Bytes });
 
 			try
 			{
+				engine.Run("Intl"); // the kind in TypeScript comes at the first touch
 				engine.Run(Head);
 				return engine;
 			}
@@ -98,9 +99,9 @@ static class Limits
 		}
 	}
 
-	static int Check(string[] files, string script, int ms, string expected)
+	static int Check(JsLibrary intl, string script, int ms, string expected)
 	{
-		using Engine engine = Prepared(files, ms);
+		using Engine engine = Prepared(intl, ms);
 		string got = "nothing";
 		long before = GC.GetTotalMemory(true);
 		var watch = Stopwatch.StartNew();

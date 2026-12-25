@@ -1,4 +1,3 @@
-// JsIntl 1 script
 // Intl.DurationFormat: "1 hr, 5 min", "1:05:00". The same as ../DurationFormat.cs.
 (own: Own) => {
 	"use strict";
@@ -231,5 +230,17 @@
 		}
 	}
 
-	return { DurationFormat: finish(DurationFormat, "DurationFormat") };
+	const DurationType = finish(DurationFormat, "DurationFormat"), proto = Object.getOwnPropertyDescriptor(globalThis, "Temporal")?.value?.Duration.prototype;
+
+	if (proto) {
+		const sign = Object.getOwnPropertyDescriptor(proto, "sign")!.get!;
+		own.replace(proto, {
+			toLocaleString(this: any, locales: any = undefined, options: any = undefined) {
+				sign.call(this); // refuses what is no Temporal.Duration
+				return new DurationFormat(locales, options).format(this);
+			}
+		});
+	}
+
+	return { DurationFormat: DurationType };
 }

@@ -1,4 +1,3 @@
-// JsIntl 1 script
 // Intl.PluralRules. The same as ../PluralFormat.cs.
 (own: Own) => {
 	"use strict";

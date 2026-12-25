@@ -1,4 +1,3 @@
-// JsIntl 1 script
 // Intl.NumberFormat, and toLocaleString of numbers. The same as ../NumberFormat.cs.
 (own: Own) => {
 	"use strict";

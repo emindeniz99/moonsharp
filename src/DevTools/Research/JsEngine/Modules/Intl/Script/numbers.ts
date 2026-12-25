@@ -1,4 +1,3 @@
-// JsIntl 1 shared 4
 // Decimal digits, plural rules, and a number as text in one language. The same as ../Digits.cs, ../PluralRule.cs and ../NumberFormatter.cs.
 (own: Own) => {
 	"use strict";
@@ -310,7 +309,14 @@
 		from = ""; digits: string[] = []; symbols: string[] = []; decimal = ""; group = ""; currencyText: string | undefined; pattern!: Pattern; least = 1; largest = 14; compacts: Record<string, string[] | undefined> = {}; patterns: Record<string, Pattern | undefined> = {};
 		names: Record<string, string> = {}; around: Record<string, string[] | undefined> = {}; isLatin = true;
 
-		constructor(public data: string, public system: string, public rules = PluralRules.of(data, false)) { super(); }
+		data: string; system: string; rules: any;
+
+		constructor(data: string, system: string, rules = PluralRules.of(data, false)) {
+			super();
+			this.data = data;
+			this.system = system;
+			this.rules = rules;
+		}
 
 		// A percent sign as the unit of a compact number, "5 Mio. %", or the usual pattern for the unit percent.
 		get isPercentUnit() { return this.style === "unit" && this.unit === "percent" && this.unitDisplay !== "long"; }

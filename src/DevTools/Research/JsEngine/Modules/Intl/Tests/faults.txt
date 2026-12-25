@@ -379,3 +379,69 @@ file Script/shared.ts
 test durations
 - for (let k = "lsn".indexOf(width[0]); k >= 0; k--) {
 + for (let k = "lsn".indexOf(width[0]); k >= 0; k -= 2) {
+
+== script-half-even: halfEven looks at no neighbour
+file Script/numbers.ts
+test rounding
+- const isUp = mode === "ceil" || half === 0 && mode === "halfCeil" ? !this.isNegative : mode === "floor" || half === 0 && mode === "halfFloor" ? this.isNegative : mode === "expand" || mode !== "trunc" && (half > 0 || half === 0 && (mode === "halfExpand" || mode === "halfEven" && ((last - over) / increment & 1) === 1));
++ const isUp = mode === "ceil" || half === 0 && mode === "halfCeil" ? !this.isNegative : mode === "floor" || half === 0 && mode === "halfFloor" ? this.isNegative : mode === "expand" || mode !== "trunc" && (half > 0 || half === 0 && (mode === "halfExpand" || mode === "halfEven"));
+
+== script-round-side: a rest of 0.5 with more behind it is a half
+file Script/numbers.ts
+test rounding
+- const rest = isBelow || !tail ? -1 : tail === "5" ? 0 : tail > "5" ? 1 : -1, half = increment === 1 ? rest : increment === 2 ? (over === 1 ? (isBelow || tail ? 1 : 0) : -1) : Math.sign(over - (increment >> 1)) || rest;
++ const rest = isBelow || !tail ? -1 : tail[0] === "5" ? 0 : tail > "5" ? 1 : -1, half = increment === 1 ? rest : increment === 2 ? (over === 1 ? (isBelow || tail ? 1 : 0) : -1) : Math.sign(over - (increment >> 1)) || rest;
+
+== script-around: what stands around the digits is kept without the sign
+file Script/numbers.ts
+test numbers
+- const key = r.category === undefined ? r.sign : r.sign + r.category, [before, after] = this.around[key] ??= this.textAround(d, r);
++ const key = r.category === undefined ? "" : r.category, [before, after] = this.around[key] ??= this.textAround(d, r);
+
+== script-plural-range: 1.5 is between 1 and 2
+file Script/numbers.ts
+test lists
+- return r.ranges.some(([from, to]) => value >= from && value <= to && Math.floor(value) === value) === r.wanted; // 1.5 is in no range
++ return r.ranges.some(([from, to]) => value >= from && value <= to) === r.wanted; // 1.5 is in no range
+
+== script-region: a line of a region is not looked for in its language
+file Script/languages.ts
+test numbers
+- for (let l = languageOf(locale); l && line === undefined; l = l.parent)
++ for (let l = languageOf(locale); l && line === undefined; l = undefined)
+
+== script-section: a line is found in the region behind the language too
+file Script/languages.ts
+test dates
+- return at < 0 || at >= s!.end - 1 ? undefined : s!.text.slice(from, s!.text.indexOf("\n", from));
++ return at < 0 ? undefined : s!.text.slice(from, s!.text.indexOf("\n", from));
+
+== script-zone-rule: in the south summer is in the middle of the year
+file Script/zones.ts
+test zone-names
+- return (start < end ? second >= start && second < end : second >= start || second < end) ? summer : usual;
++ return (start < end ? second >= start && second < end : second >= end && second < start) ? summer : usual;
+
+== script-zone-primary: an old name of a zone gives nothing
+file Script/zones.ts
+test zone-names
+- const place = line.search(/[=>]/), id = line.slice(0, place), primary = line[place] === ">" ? line.slice(place + 1) : id, dataOf = (name: string) => { const line = lines.get(name.toUpperCase())!; return line.slice(line.indexOf("=") + 1); };
++ const place = line.search(/[=>]/), id = line.slice(0, place), primary = id, dataOf = (name: string) => { const line = lines.get(name.toUpperCase())!; return line.slice(line.indexOf("=") + 1); };
+
+== script-golden: the place is never named beside the group
+file Script/zones.ts
+test zone-names
+- if (!golden || golden.offsetAt(second + offset - golden.offsetAt(second)) === offset) // at the same time of the clock there
++ if (true) // at the same time of the clock there
+
+== script-temporal-fraction: the milliseconds of a time of Temporal are lost
+file Script/temporal.ts
+test temporal
+- return [kind, date.getTime() + ((+hour * 60 + +minute) * 60 + +second) * 1000 + Math.floor(+(fraction + "000").slice(0, 3)), calendar];
++ return [kind, date.getTime() + ((+hour * 60 + +minute) * 60 + +second) * 1000, calendar];
+
+== script-tag-order: the keys of a tag stay in their order
+file Script/tags.ts
+test locales
+- this.keys = new Map([...this.keys].sort((a, b) => byCode(a[0], b[0])));
++ this.keys = new Map(this.keys);

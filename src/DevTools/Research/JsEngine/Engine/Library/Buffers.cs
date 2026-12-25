@@ -1462,8 +1462,8 @@ namespace JsEngine
 			void SetupData(Runtime runtime)
 			{
 				DataGetter(runtime, "buffer", (r, v) => ObjectOf(r, v.Buffer));
-				DataGetter(runtime, "byteLength", (r, v) => Value.Of((double)v.Length), true);
-				DataGetter(runtime, "byteOffset", (r, v) => Value.Of((double)v.Offset), true);
+				DataGetter(runtime, "byteLength", (r, v) => Value.Of(v.IsOut ? 0.0 : v.Length));
+				DataGetter(runtime, "byteOffset", (r, v) => Value.Of(v.IsOut ? 0.0 : v.Offset));
 				runtime.Define(m_DataProto, runtime.SymbolToStringTag, Flags.Configurable, Value.Of("DataView"));
 
 				for (int k = 0; k < s_Names.Length; k++)
@@ -1479,7 +1479,7 @@ namespace JsEngine
 				}
 			}
 
-			void DataGetter(Runtime runtime, string name, Func<Runtime, DataView, Value> get, bool wantsBuffer = false)
+			void DataGetter(Runtime runtime, string name, Func<Runtime, DataView, Value> get)
 			{
 				runtime.Getter(m_DataProto, name, (r, at, n, to) =>
 				{
@@ -1488,7 +1488,7 @@ namespace JsEngine
 					if (view == null)
 						return r.FailType("this is not a DataView");
 
-					return (!wantsBuffer || !view.IsOut || r.FailType("Cannot perform the operation on a detached or too short ArrayBuffer")) && r.Return(to, get(r, view));
+					return r.Return(to, get(r, view));
 				});
 			}
 

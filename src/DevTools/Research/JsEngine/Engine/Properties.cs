@@ -526,6 +526,14 @@ namespace JsEngine
 			if (EndsAtProxy(start))
 				return GetKey(start, -1, name, v, to);
 
+			JsArray above = name == NameLength ? ArrayAbove(start) : null;
+
+			if (above != null)
+			{
+				Stack[to].SetNumber(above.Length);
+				return true;
+			}
+
 			if (!start.Shape.IsOwn)
 				Remember(ref c, start.Shape, null, -1, null, Epoch);
 
@@ -600,6 +608,15 @@ namespace JsEngine
 			return true;
 		}
 
+		// Object.create(Array.prototype).length: an array has it in no shape.
+		JsArray ArrayAbove(JsObject o)
+		{
+			while (o != null && o.Kind != ObjectKind.Array)
+				o = o.Shape.Proto;
+
+			return o as JsArray;
+		}
+
 		bool CallGetter(Accessor pair, Value self, int to)
 		{
 			if (pair.Getter != null)
@@ -648,6 +665,14 @@ namespace JsEngine
 
 				if (EndsAtProxy(start))
 					return GetKey(start, -1, name, self, to);
+
+				JsArray above = name == NameLength ? ArrayAbove(start) : null;
+
+				if (above != null)
+				{
+					Stack[to].SetNumber(above.Length);
+					return true;
+				}
 			}
 
 			Stack[to].SetEmpty(Tag.Undefined);
@@ -941,7 +966,7 @@ namespace JsEngine
 				return Return(to, Value.Of(holder != null && holder.Shape.Find(name) >= 0));
 			}
 
-			bool found = isArray && name == NameLength;
+			bool found = name == NameLength && ArrayAbove(o) != null;
 			JsObject view = ViewFor(o, at, name);
 
 			if (view != null)

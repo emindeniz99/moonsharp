@@ -108,6 +108,9 @@ namespace JsEngine
 				Job job = m_Jobs.Take();
 				m_Kept?.Clear();
 
+				if (m_Outgrown != null && m_NativeDepth == 1)
+					EmptyOutgrown();
+
 				m_Reaction = job.Reaction;
 
 				if (!Work(16) || !RunJob(ref job))

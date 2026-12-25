@@ -157,6 +157,9 @@ namespace JsEngine
 		{
 			m_Countdown = Turn;
 
+			if (m_Outgrown != null && m_NativeDepth == 1 && m_Check == Check.InLoop)
+				EmptyOutgrown();
+
 			// A function of C# caught the error of a limit. The script ends all the same.
 			if (m_Stopped)
 				return Stop(m_StoppedBy, m_StoppedWith);
@@ -238,8 +241,25 @@ namespace JsEngine
 			if (!Room(16L * (length - Stack.Length)))
 				return false;
 
+			Outgrow(Stack);
 			Array.Resize(ref Stack, length);
 			return true;
+		}
+
+		// Arrays that were Stack or m_Frames until they were too small. A function of C# below can still have a reference into one, and read what it had then. But IL2CPP's
+		// collector takes any old word in the frame of a function for a reference: it kept all that such an array had, which can be a whole level, as long as the outermost
+		// function runs. So they are emptied where nobody can read them any more.
+		List<Array> m_Outgrown;
+
+		void Outgrow(Array array) { (m_Outgrown = m_Outgrown ?? new List<Array>()).Add(array); }
+
+		// Only between two instructions or jobs of the outermost call from C#.
+		void EmptyOutgrown()
+		{
+			foreach (Array array in m_Outgrown)
+				Array.Clear(array, 0, array.Length);
+
+			m_Outgrown = null;
 		}
 
 		// The first register that nobody uses, for a call that the engine or a library function makes.
@@ -398,6 +418,7 @@ namespace JsEngine
 				if (m_FrameCount >= MaxFrames)
 					return Fail("RangeError", "Maximum call stack size exceeded");
 
+				Outgrow(m_Frames);
 				Array.Resize(ref m_Frames, 2 * m_FrameCount);
 			}
 

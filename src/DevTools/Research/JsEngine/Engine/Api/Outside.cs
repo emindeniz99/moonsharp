@@ -73,6 +73,10 @@ namespace JsEngine
 
 			Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
 			m_Used = 0;
+
+			if (m_Outgrown != null)
+				EmptyOutgrown();
+
 			m_Result.SetEmpty(Tag.Undefined);
 			Error.SetEmpty(Tag.Undefined);
 		}

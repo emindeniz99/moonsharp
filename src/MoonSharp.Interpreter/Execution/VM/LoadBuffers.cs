@@ -20,8 +20,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef[] Sources = new SourceRef[64];
 		internal readonly Dictionary<string, object> Keys = new Dictionary<string, object>();
-		// The places that can have a breakpoint, for SourceText.Refs.
-		internal readonly GrowingArray<SourceRef> Refs = new GrowingArray<SourceRef>();
 
 		internal static LoadBuffers Take()
 		{
@@ -35,7 +33,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal void Release()
 		{
 			Keys.Clear();
-			Refs.Clear();
 
 			if (Sources.Length <= MaxSmall)
 				Interlocked.Exchange(ref s_Small, this);

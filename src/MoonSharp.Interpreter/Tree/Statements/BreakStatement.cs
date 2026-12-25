@@ -12,7 +12,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		public BreakStatement(ScriptLoadingContext lcontext)
 		{
 			m_Ref = CheckTokenType(lcontext, TokenType.Break).GetSourceRef();
-			lcontext.Refs.Add(m_Ref);
 
 			// Lua says it at the end, when nothing else is wrong.
 			if (!lcontext.Scope.IsInLoop && lcontext.BreakOutsideLoop == null)

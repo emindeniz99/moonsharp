@@ -92,7 +92,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			lcontext.Names.Release(firstName);
 			m_Ref = startToken.GetSourceRefUpTo(lcontext.Lexer.Current);
-			lcontext.Refs.Add(m_Ref);
 		}
 
 		public AssignmentStatement(ScriptLoadingContext lcontext, Expression firstExpression, Token first)
@@ -109,7 +108,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				lcontext.Lexer.Next();
 				m_RValues = new Expression[] { Expression.Expr(lcontext) };
 				m_Ref = first.GetSourceRefUpTo(lcontext.Lexer.Current);
-				lcontext.Refs.Add(m_Ref);
 				return;
 			}
 
@@ -127,7 +125,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_RValues = Expression.ExprList(lcontext);
 
 			m_Ref = first.GetSourceRefUpTo(lcontext.Lexer.Current);
-			lcontext.Refs.Add(m_Ref);
 		}
 
 		// Of '+=' and the like.

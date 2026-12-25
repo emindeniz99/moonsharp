@@ -54,8 +54,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_RefEnd = CheckBlockEnd(lcontext, TokenType.End, "for", forToken.FromLine).GetSourceRef();
 			m_StackFrame = lcontext.Scope.PopBlock();
 
-			lcontext.Refs.Add(m_RefFor);
-			lcontext.Refs.Add(m_RefEnd);
 		}		
 	}
 }

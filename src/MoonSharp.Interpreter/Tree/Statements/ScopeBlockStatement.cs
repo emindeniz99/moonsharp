@@ -23,8 +23,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_End = CheckBlockEnd(lcontext, TokenType.End, "do", opener.FromLine).GetSourceRef().SetNoBreakPoint(); // as that of an 'if'
 
 			m_StackFrame = lcontext.Scope.PopBlock();
-			lcontext.Refs.Add(m_Do);
-			lcontext.Refs.Add(m_End);
 		}
 	}
 }

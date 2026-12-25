@@ -72,8 +72,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_StackFrame = lcontext.Scope.PopBlock();
 
 			m_Generalized = lcontext.Lexer.Has(LuauFeatures.GeneralizedIteration);
-			lcontext.Refs.Add(m_RefFor);
-			lcontext.Refs.Add(m_RefEnd);
 		}
 	}
 }

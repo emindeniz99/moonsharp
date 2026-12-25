@@ -18,7 +18,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			m_Values = new Expression[] { e };
 			m_Ref = sref;
-			lcontext.Refs.Add(sref);
 		}
 		public ReturnStatement(ScriptLoadingContext lcontext)
 		{
@@ -38,7 +37,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_Values = Expression.ExprList(lcontext);
 				m_Ref = ret.GetSourceRefUpTo(lcontext.Lexer.Current);
 			}
-			lcontext.Refs.Add(m_Ref);
 		}
 	}
 }

@@ -56,13 +56,9 @@ namespace MoonSharp.Interpreter.Debugging
 		{
 			var lines = new List<int>();
 
-			foreach (SourceRef place in src.Refs)
-			{
-				int at = place.CannotBreakpoint ? 0 : lines.BinarySearch(place.FromLine);
-
-				if (at < 0)
-					lines.Insert(~at, place.FromLine);
-			}
+			foreach (SourceRef place in src.Places())
+				if (lines.Count == 0 || lines[lines.Count - 1] != place.FromLine)
+					lines.Add(place.FromLine);
 
 			return lines;
 		}

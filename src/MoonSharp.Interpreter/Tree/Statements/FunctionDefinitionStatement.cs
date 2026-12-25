@@ -97,7 +97,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 
 			m_FuncDef = new FunctionDefinitionExpression(lcontext, m_IsMethodCallingConvention) { Name = friendlyName };
-			lcontext.Refs.Add(m_SourceRef);
 		}
 
 		/// <summary>Null for 'function name'; else what follows the name, "." or ":".</summary>

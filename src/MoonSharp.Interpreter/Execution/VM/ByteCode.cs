@@ -161,13 +161,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Adds the places that can have a breakpoint.
+		/// The places that can have a breakpoint, in the order of the text: each statement has a position (Compiler.Mark).
 		/// </summary>
-		internal void AddPlacesTo(GrowingArray<SourceRef> places)
+		internal List<SourceRef> Places()
 		{
-			for (int k = 0; k < m_SourceCount; k++)
-				if (m_Sources[k] != null)
-					places.Add(m_Sources[k]);
+			var places = new KeySet<SourceRef>(); // the code can come back to a position
+
+			foreach (SourceRef place in m_Sources)
+				if (place != null && !place.CannotBreakpoint)
+					places.Add(place);
+
+			List<SourceRef> sorted = places.ToList();
+			sorted.Sort((a, b) => a.FromLine != b.FromLine ? a.FromLine - b.FromLine : a.FromChar - b.FromChar);
+			return sorted;
 		}
 
 		int AddSource(SourceRef source)
@@ -177,9 +183,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			return m_SourceCount - 1;
 		}
-
-		/// <summary>Until <see cref="Seal"/>.</summary>
-		internal LoadBuffers Buffers { get { return m_Buffers; } }
 
 		/// <summary>
 		/// Counts the name of a field, once.

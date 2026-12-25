@@ -28,7 +28,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			Token name = CheckTokenType(lcontext, TokenType.Name);
 
 			SourceRef = GotoToken.GetSourceRef(name);
-			lcontext.Refs.Add(SourceRef);
 
 			Label = name.Text;
 			m_Closes = lcontext.Scope.CurrentBlock.InsideToBeClosed;

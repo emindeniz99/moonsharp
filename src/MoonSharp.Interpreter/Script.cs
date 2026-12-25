@@ -1158,11 +1158,6 @@ namespace MoonSharp.Interpreter
 						LoadBytes = held;
 					}
 
-					// The places that can have a breakpoint. For source code, the compiler registers them.
-					var places = new GrowingArray<SourceRef>();
-					chunk.AddPlacesTo(places);
-					source.Refs = places.ToArray();
-
 					return function;
 				}, checkOnly);
 			}

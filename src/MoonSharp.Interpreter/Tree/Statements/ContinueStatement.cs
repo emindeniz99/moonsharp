@@ -17,7 +17,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			Token token = CheckTokenType(lcontext, TokenType.Name);
 			m_Ref = token.GetSourceRef();
-			lcontext.Refs.Add(m_Ref);
 
 			if (!lcontext.Scope.RegisterContinue(token))
 				throw new SyntaxErrorException(token, "<continue> at line {0} not inside a loop", token.FromLine);

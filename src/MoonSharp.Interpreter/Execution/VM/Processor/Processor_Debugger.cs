@@ -452,11 +452,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			var result = new Dictionary<int, DynamicExpression>();
 
-			foreach (SourceRef srf in src.Refs)
+			foreach (SourceRef srf in src.Places())
 			{
-				if (srf.CannotBreakpoint)
-					continue;
-
 				if (lineBreakpoints.TryGetValue(srf.FromLine, out var condition))
 				{
 					srf.Breakpoint = true;
@@ -481,11 +478,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_Debug.BreakPoints = m_Debug.BreakPoints ?? new List<SourceRef>();
 			bool found = false;
-			foreach (SourceRef srf in src.Refs)
-			{
-				if (srf.CannotBreakpoint)
-					continue;
+			List<SourceRef> places = src.Places();
 
+			foreach (SourceRef srf in places)
+			{
 				if (srf.IncludesLocation(action.SourceID, action.SourceLine, action.SourceCol))
 				{
 					found = true;
@@ -512,11 +508,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int minDistance = int.MaxValue;
 				SourceRef nearest = null;
 
-				foreach (SourceRef srf in src.Refs)
+				foreach (SourceRef srf in places)
 				{
-					if (srf.CannotBreakpoint)
-						continue;
-
 					int dist = srf.GetLocationDistance(action.SourceID, action.SourceLine, action.SourceCol);
 
 					if (dist < minDistance)

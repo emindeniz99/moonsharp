@@ -6174,6 +6174,8 @@ a debugger that looks: it asks where each of its statements starts.
   `CannotBreakpoint`, `DebugService.GetBreakpointLines` leaves their lines out, and `ResetBreakPoints` does not set
   one there. The VS Code server moves such a breakpoint to the next line with a statement, as it does from an empty
   line. A dump that was written before keeps these places.
+- `global x` of Lua 5.5 without a value is no place for a breakpoint either: it only tells the compiler of a name, and a breakpoint there was
+  taken but never hit.
 - `DebuggerAction.ActionType.ByteCodeStepIn`, `ByteCodeStepOver` and `ByteCodeStepOut` are steps by statement
   (`StepIn`, `StepOver`, `StepOut`). Neither debug server sends them.
 - A pause stops where the next statement starts, which can be one statement earlier than before.

@@ -40,7 +40,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			// No statement starts at 'end', nor at 'else': a debugger does not stop there (Processor.ListenDebugger).
 			m_End = CheckBlockEnd(lcontext, TokenType.End, "if", line).GetSourceRef().SetNoBreakPoint();
-			lcontext.Refs.Add(m_End);
 		}
 
 		/// <summary>'if condition then block end', for code that is not in the text.</summary>
@@ -63,7 +62,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			ifblock.Source = type.GetSourceRef(CheckTokenType(lcontext, TokenType.Then));
 			ifblock.Statements = Block(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
-			lcontext.Refs.Add(ifblock.Source);
 
 			return ifblock;
 		}
@@ -78,7 +76,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			ifblock.Statements = Block(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
 			ifblock.Source = type.GetSourceRef().SetNoBreakPoint();
-			lcontext.Refs.Add(ifblock.Source);
 			return ifblock;
 		}
 	}

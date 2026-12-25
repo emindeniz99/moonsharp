@@ -16,7 +16,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			m_Call = call;
 			m_Ref = lcontext.PlaceOfCall();
-			lcontext.Refs.Add(m_Ref);
 		}
 
 		/// <summary>A call that is not in the text.</summary>

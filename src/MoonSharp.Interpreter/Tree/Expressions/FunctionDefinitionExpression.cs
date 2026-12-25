@@ -161,10 +161,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (!usesGlobalEnv)
 				AddEnv(env, outer);
 
-			lcontext.Refs.Add(m_Begin);
-
 			if (m_End != null) // |x| x has no end
-				lcontext.Refs.Add(m_End);
 
 			if (lcontext.Hot != null)
 				lcontext.Hot.Function(this, start);

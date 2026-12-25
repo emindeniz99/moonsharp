@@ -98,8 +98,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					}
 				}
 			}
-
-			lcontext.Refs.Add(m_Ref);
 		}
 
 		static string Attribute(ScriptLoadingContext lcontext)

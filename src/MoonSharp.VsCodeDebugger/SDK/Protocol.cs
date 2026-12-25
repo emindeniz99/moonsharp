@@ -133,7 +133,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 		public override Table ToTable()
 		{
-			return Object("success", success, "message", message, "request_seq", request_seq, "command", command, "body", body, "type", type);
+			return Object("seq", seq, "success", success, "message", message, "request_seq", request_seq, "command", command, "body", body, "type", type);
 		}
 	}
 
@@ -150,7 +150,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 		public override Table ToTable()
 		{
-			return Object("event", @event, "body", body, "type", type);
+			return Object("seq", seq, "event", @event, "body", body, "type", type);
 		}
 	}
 

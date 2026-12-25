@@ -2771,6 +2771,7 @@ each `.lua` file. Delete the copy.
 This changes nothing for a script without a debugger. With one attached, through
 the debug server or a host's own `IDebugger`:
 
+- **Each message of the server has its number, `seq`,** as the protocol asks. It was left out.
 - **Stops follow statements.** A debugger with `HasLineBasedBreakpoints` stops
   when a line starts, as Lua's line hook does: once per execution of the line, and
   again when a loop on one line starts over. Before, a line with a call in it

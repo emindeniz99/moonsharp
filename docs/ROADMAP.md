@@ -160,6 +160,9 @@ pairs, Lua functions inlined into Lua functions.
 
 Measured before the register engine unless a line says otherwise. Bytes are for 64-bit .NET.
 
+- A name that is found through `__index` keeps 152 bytes more for its cache (`FieldCache.m_Levels`, always four levels), and the memory limit does
+  not count them: the heap of a script that does nothing else is 1.37 times its measure. An array as long as the lookup is deep would be 48 bytes for
+  one level, and `Level` 24 bytes, not 32, with its two longs first.
 - **A call from C#**: a function that ends without `return` takes the general way out, 70 instructions on IL2CPP, and `Update` and `OnClick`
   end like that ([what is left](research/2026-12-24-host-calls.md#what-is-left)).
 - **Several results** into globals, fields, upvalues or C# make a tuple: 160 bytes for two.

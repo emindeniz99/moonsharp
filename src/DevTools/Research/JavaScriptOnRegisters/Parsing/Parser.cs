@@ -41,6 +41,16 @@ namespace JsEngine.Parsing
 		public System.Collections.Generic.ICollection<string> PrivateNames;
 		/// <summary>Whether a function of a block in the text cannot be a var around the call, because of a let of that name.</summary>
 		public Func<string, bool> IsTaken;
+
+		// A Unity game can leave out eval and with. Then a call of eval is one like any other, whose function says so.
+		internal static bool HasEval
+		{
+#if JSENGINE_NO_EVAL
+			get { return false; }
+#else
+			get { return true; }
+#endif
+		}
 	}
 
 	internal sealed partial class Parser
@@ -126,6 +136,13 @@ namespace JsEngine.Parsing
 		public static Program Parse(string source, ParserOptions options, out ParseError error)
 		{
 			options ??= new ParserOptions();
+#if JSENGINE_NO_TYPESCRIPT
+			if (options.TypeScript)
+			{
+				error = new ParseError { Message = LeftOut.Why("TypeScript (.ts)"), Line = 1, Column = 1 };
+				return null;
+			}
+#endif
 			var p = new Parser(source, options);
 			Program program = p.ParseProgram();
 
@@ -317,7 +334,9 @@ namespace JsEngine.Parsing
 			m_RefScopes[m_RefCount++] = m_Scope;
 		}
 
+#pragma warning disable 0649 // a game can leave TypeScript out
 		bool m_IsAlias; // import a = N.b is read
+#pragma warning restore 0649
 		List<Identifier> m_Twins; // the variable that has the name after an import and something else had it
 
 		// What `declare` says can be said again.
@@ -1040,6 +1059,9 @@ namespace JsEngine.Parsing
 					{
 						if (m_Strict)
 							Fail("Strict mode code may not include a with statement");
+#if JSENGINE_NO_EVAL
+						Fail(LeftOut.Why("with"));
+#endif
 
 						var n = new WithStatement();
 						L.Next();

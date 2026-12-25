@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_REGEXP // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Collections.Generic;
 
@@ -534,3 +535,4 @@ namespace JavaScriptRegExp
 		}
 	}
 }
+#endif

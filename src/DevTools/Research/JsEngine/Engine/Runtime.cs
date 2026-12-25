@@ -30,9 +30,11 @@ namespace JsEngine
 		int m_Used; // how far registers were used, to let go of objects
 		internal int m_NativeTop; // while a library function runs: the end of its arguments
 		int m_NativeDepth;
+#pragma warning disable 0169, 0649 // a finished game has no debugger and no profiler
 		DebugHook m_Debugger;
 		Watcher m_Watcher; // the debugger, the profiler, or null
 		long m_StoppedTime; // in the debugger: no time of a script
+#pragma warning restore 0169, 0649
 		Check m_Check;
 
 		// Who looks after the limits: the loop at a jump back or before it calls a function of a script; the loop after a function of C#; or something else, and then m_Pc can be an old one.

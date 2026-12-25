@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_TYPED_ARRAYS // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -1701,3 +1702,49 @@ namespace JsEngine
 		}
 	}
 }
+#else // left out
+using System;
+
+namespace JsEngine
+{
+	static partial class Library
+	{
+		public static class Buffers
+		{
+			public static void Install(Runtime runtime) { }
+		}
+	}
+
+	enum ElementType : byte { Int8, Uint8, Uint8Clamped, Int16, Uint16, Int32, Uint32, Float16, Float32, Float64, BigInt64, BigUint64 }
+
+	sealed class ByteBuffer : IHeld
+	{
+		public readonly byte[] Bytes = null;
+		public readonly bool IsDetached = false;
+		public void Visit(MemoryMeter meter) { }
+	}
+
+	abstract class TypedView : ElementView
+	{
+		TypedView() : base(ElementType.Int8, null, 0, 0, 0, null) { }
+	}
+
+	sealed class DataView
+	{
+		public readonly ByteBuffer Buffer = null;
+		public readonly int Offset = 0, Length = 0;
+		public readonly bool IsOut = true;
+	}
+
+	sealed partial class Runtime
+	{
+		public bool ViewBytes(ArraySegment<byte> bytes, out Value view) { throw new NotSupportedException(LeftOut.Why("a typed array")); }
+
+		public static bool BytesOf(Value v, out ArraySegment<byte> bytes)
+		{
+			bytes = default(ArraySegment<byte>);
+			return false;
+		}
+	}
+}
+#endif

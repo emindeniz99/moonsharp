@@ -25,6 +25,7 @@ namespace JsEngine
 		public readonly Dictionary<string, Name> Privates = new Dictionary<string, Name>(); // the private names of the classes at the top: those of the objects that live
 	}
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD // not in a finished game: Engine.Reload
 	// The functions with one code that are still there.
 	sealed class Living
 	{
@@ -807,4 +808,5 @@ namespace JsEngine
 			return kind == MemberKind.Getter ? pair.Getter : kind == MemberKind.Setter ? pair.Setter : null;
 		}
 	}
+#endif
 }

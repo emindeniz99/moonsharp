@@ -2,7 +2,8 @@
   "name": "JsEngine.Unity",
   "rootNamespace": "JsEngine",
   "references": [
-    "JsEngine"
+    "JsEngine",
+    "JsEngine.Temporal"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

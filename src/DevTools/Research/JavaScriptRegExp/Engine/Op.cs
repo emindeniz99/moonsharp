@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_REGEXP // a tick of a Unity game: LeftOut.cs
 namespace JavaScriptRegExp
 {
 	/// <summary>The instructions. S is the place of a set in the data (AnyCharacter: every character), T a place in the code, R a register.</summary>
@@ -42,3 +43,4 @@ namespace JavaScriptRegExp
 		internal const int FoldedInside = 34;
 	}
 }
+#endif

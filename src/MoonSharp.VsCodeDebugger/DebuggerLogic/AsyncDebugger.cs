@@ -101,7 +101,7 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				m_PauseRequested = true;
 
 				if (DebugService != null)
-					DebugService.Look();
+					DebugService.RequestPause();
 			}
 		}
 

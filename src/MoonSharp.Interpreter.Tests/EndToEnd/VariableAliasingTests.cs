@@ -366,7 +366,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script s = new Script();
 			var debugger = new LocalsDebugger();
 			s.AttachDebugger(debugger);
-			s.Globals["pause"] = DynValue.NewCallback((ctx, args) => { debugger.PauseRequested = debugger.Record = true; debugger.Service.Look(); return DynValue.Nil; });
+			s.Globals["pause"] = DynValue.NewCallback((ctx, args) => { debugger.Record = true; debugger.Service.RequestPause(); return DynValue.Nil; });
 
 			s.DoString(@"
 				local function f(p)

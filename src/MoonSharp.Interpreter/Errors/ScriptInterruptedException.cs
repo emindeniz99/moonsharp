@@ -22,7 +22,8 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Gets the number of instructions the script had run in the interrupted call.
+		/// Gets the number of instructions the script had run in the interrupted call. The same script can have another number
+		/// in another version of the library.
 		/// </summary>
 		public long Instructions { get; private set; }
 	}

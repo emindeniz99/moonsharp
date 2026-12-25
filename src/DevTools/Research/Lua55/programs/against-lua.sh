@@ -10,7 +10,7 @@ set -euo pipefail
 
 seed=${1:-1}
 count=${2:-3000}
-kinds=${3:-cond,loops,steps,pack,utf,coros,close,names}
+kinds=${3:-mixed,cond,loops,steps,pack,utf,coros,close,names}
 
 LUA_URL=https://www.lua.org/ftp/lua-5.5.1.tar.gz
 LUA_SHA256=1c4b4068d67061f2a2231ad2b5422e77acea1487ea9890f6320af614f4373dce

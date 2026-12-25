@@ -49,7 +49,7 @@ Console.WriteLine(hp.ToObject().GetType().Name + " " + b + " " + c);
 
 | Symptom | Who | Remedy |
 |---|---|---|
-| `100 * 1.1` shows as `110.00000000000001`, it was `110`; `1/3` has 16 digits, it had 15 | Unity and Mono only (.NET printed it so before): scripts that show a computed number | `string.format("%.2f", x)` |
+| `1/3` shows as `0.33333333333333`, it was `0.333333333333333`: a number that is not whole has the 14 digits of Lua 5.2, it had 15. `100 * 1.1` is `110` as before | Unity and Mono: text of a computed number that is saved or compared. On .NET it had up to 17 digits (`110.00000000000001`) | nothing, or `string.format("%.2f", x)`; `"%.15g"` gives the 15 digits |
 | `1E+15`, `Infinity`, `NaN` are `1000000000000000`, `inf`, `nan`; `2^53` has all its digits | Unity and Mono only: text that is saved or compared | nothing, or `string.format` |
 | A fraction for an `int`, `long` or `byte` of C# is rounded, halves to the even number: 99.9 gives 100, 2.5 gives 2, 3.5 gives 4. It was cut off: 99, 2, 3 | scripts that set `hero.Health = hp * 0.9` | `math.floor(x)` in the script |
 | `cannot convert a number to a clr type System.Byte` for 300, `System.UInt32` for -1; they wrapped to 44 and 4294967295 | the same, with a number outside the type | a wider type, or clamp in the script |
@@ -60,7 +60,7 @@ Console.WriteLine(hp.ToObject().GetType().Name + " " + b + " " + c);
 | Code that looks into the text of an error finds another text | scripts and hosts that match messages | below |
 | `pcall(error, {code = 7})` gives the table; it gave `bad argument #1 to 'error' (string expected, got table)` | scripts with their own error objects | read `e.code` |
 | A script takes another way after `pcall` | scripts that tried what 2.0.0 refused: a Lua function for an `Action` or `Func` of C#, `hero.Hurt.add(f)` on an `event Action<int>`, `for item in hero:Items()` on an `IEnumerable<string>`, `string.format("%s", nil)` | these work now |
-| `SendMessage is a method of UnityEngine.Component that reaches C# by a name in text`, the same for `Invoke`, `InvokeRepeating` and `BroadcastMessage`; `StartCoroutine("Name")` is a bad argument | Unity: scripts that call these on a component | `[MoonSharpShowMember("SendMessage")]` on the class, or a method of your own ([why](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)) |
+| `SendMessage is a method of UnityEngine.GameObject that reaches C# by a name in text`, the same for `Invoke`, `InvokeRepeating` and `BroadcastMessage`; `StartCoroutine("Name")` is a bad argument | Unity: scripts that call these on a component or a `GameObject` | `[assembly: MoonSharpShowMember(typeof(GameObject), "SendMessage")]`, or a method of your own ([why](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)) |
 | `bad binary format (Invalid version)` | games that ship `Script.Dump` output | dump again; bytecode belongs to one version of the library and of Lua |
 
 ```lua
@@ -79,9 +79,11 @@ Messages that changed, old first:
 | `cannot access field Speed of userdata<Hero>` | the same and `: it has no public member of that name` |
 | `function is not a function and has no __call metamethod.` (`ArgumentException` of `script.Call`) | `a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?` |
 | an empty `Message` when a dead coroutine is resumed | `cannot resume dead coroutine` |
+| `unexpected symbol near '='` for `if x = 1 then`, `unexpected symbol near '<eof>'` for a block without its `end` | Lua's texts: `'then' expected near '='`, `'end' expected (to close 'if' at line 1) near <eof>` |
+| `table: 0000002A` from `tostring(t)` or `print(t)`, the same for functions, coroutines and userdata; `file (0000002A)` | `table: 0x0000002a`, `file (0x0000002a)`, as Lua writes an address |
 
-`Script.VERSION` is "3.0.0.0" and `_VERSION` in a script is "MoonSharp 3.0.0.0"; `Script.LUA_VERSION` is "5.5" whatever
-the script runs: ask `script.Options.LanguageVersion`.
+`Script.VERSION` is "3.0.0.0". `_VERSION` is "Lua 5.5" in a Lua 5.5 script and "MoonSharp 3.0.0.0" in a Lua 5.2 script. `Script.LUA_VERSION` is
+"5.5" whatever the script runs: ask `script.Options.LanguageVersion`.
 
 ## 3. C# that does not compile, or does not load
 
@@ -91,6 +93,7 @@ the script runs: ask `script.Options.LanguageVersion`.
 | `CS0535: ... does not implement interface member 'IDebugger.Update(WatchType, IEnumerable<WatchItem>, int)'` | hosts with a debugger of their own | add `int stackFrameIndex` |
 | Such a debugger is asked less often: `GetAction` once for each statement, not for each instruction (3 times in a turn of `while true do x = x + 1 end`, it was 12) | a debugger that counts instructions to stop a script | [limits of the library](safe-scripts.md) |
 | `MissingMethodException` for `set_Current`, `TypeLoadException` for a class with `IDebugger` | a DLL that was compiled against 2.0.0, such as a plugin, and uses one of the two members above | compile it again with the change. Any other such DLL runs as it is: a test runs one |
+| `CS0133`, `CS0182`: an expression that must be constant | `Script.VERSION` in an attribute, a `case` or a `const` | it is a field now: `static readonly` instead of `const` |
 | Two warnings, `CS0618`: `JsonTableConverter.JsonToTable`, `SetClrToScriptCustomConversion<T>(Func<T, DynValue>)` | hosts with JSON or converters | `JsonTableConverter.ParseString(json, script).Table`; the second one had the warning in 2.0.0 |
 
 The remote debugger and the VS Code debugger start, attach and detach with the calls of 2.0.0. The package of the remote
@@ -111,4 +114,5 @@ enums, custom converters, `[MoonSharpModule]`, `DynValue.NewCallback` with tail 
 C# with `AutoYieldCounter`, `UnityAssetsScriptLoader` with `require`, the sandbox presets, `PropertyTableAssigner`, the REPL,
 and a descriptor that Hardwire 2.0.0 generated. An exception of C# still passes through `pcall` to the host.
 
-Everything else, with its reason, is in [MIGRATING.md](MIGRATING.md): 4,900 lines, in the order in which the work was done.
+You need nothing else to upgrade. To look something up, [MIGRATING.md](MIGRATING.md#index-by-topic) has every change with its reason, behind an index
+by topic.

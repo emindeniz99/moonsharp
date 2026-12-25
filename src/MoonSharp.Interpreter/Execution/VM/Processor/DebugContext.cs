@@ -55,6 +55,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Executed += Armed - Countdown;
 				Armed = Countdown = countdown;
 			}
+
+			/// <summary>
+			/// Makes a running loop take its checkpoint at the next instruction. Any thread: another thread than the
+			/// script's only writes the countdown, which the loop can overwrite in the same moment (the checkpoint then
+			/// comes with the interval, at most INTERRUPT_INTERVAL instructions later), and the instructions that were
+			/// left of the interval count as run.
+			/// </summary>
+			public void Wake()
+			{
+				if (CurrentThread().Id == System.Threading.Volatile.Read(ref OwningThread))
+					Rearm(0);
+				else
+					Countdown = 0;
+			}
 		}
 
 		// What exists only while a debugger is attached.
@@ -69,7 +83,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// See DebugContext.Watcher. Another thread can ask for a pause or set a breakpoint: the script's thread sees it
 			// when a call of the host begins and every INTERRUPT_INTERVAL instructions.
 			public bool Watching = true;
-			public int ByteCodeTarget = -1;
+			// After a rest nobody knows whether the statement that runs has begun: it counts as begun, so that a pause
+			// waits for the next one. Register code only changes over where a statement starts and takes this back.
+			public bool InStatement;
+			// DebugService.RequestPause, from any thread, until the stop.
+			public volatile bool PauseRequested;
+			public CodeAddress ByteCodeTarget;
 			// The frame a step started in: a processor and its number of frames.
 			public Processor StepProcessor;
 			public int StepDepth;

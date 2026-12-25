@@ -1,7 +1,7 @@
 # From Lua 5.2 to 5.5
 
-A new `Script` runs Lua 5.5. Until the fork's 3.0 it ran Lua 5.2, and it still can: the version is a choice per
-script, and both can run in one process.
+A new `Script` runs Lua 5.5. MoonSharp 2.0 and builds of this fork from before 2026-12-24 ran Lua 5.2, and a script still
+can: the version is a choice per script, and both can run in one process.
 
 | You want | Write |
 |---|---|
@@ -11,6 +11,10 @@ script, and both can run in one process.
 
 A script keeps its version: setting another one on its options throws. A chunk compiled to bytecode (`Script.Dump`)
 loads only in a script of the version that compiled it, so compile again or load it in a Lua 5.2 script.
+
+**The default stays Lua 5.5 for the whole major version of this library.** A newer language can come as a choice in an update, never as the
+default, so an update does not change what the scripts of a game do. What says the version of a script today: the host that creates it, a
+dump (another version refuses it) and the line `lua 5.5` of an [update's manifest](script-updates.md). A loose `.lua` file cannot say it.
 
 Nothing below applies to a script that runs Lua 5.2. [lua-differences.md](lua-differences.md) lists where this
 interpreter differs from the reference Lua of either version, and [MIGRATING.md](MIGRATING.md) has every change
@@ -87,7 +91,7 @@ declarations.
   unless `Script.DefaultOptions.LanguageVersion` is Lua 5.2), because a value does not know its script.
   `ToPrintString(script)` and `CastToString(script)` give what that script's `print` shows.
 - `_VERSION` is `Lua 5.5` in a Lua 5.5 script, as libraries expect it; `_MOONSHARP.version` has the interpreter's
-  version and `_MOONSHARP.luacompat` the script's version of Lua (`5.5` or `5.2`). The constant `Script.LUA_VERSION`
+  version and `_MOONSHARP.luacompat` the script's version of Lua (`5.5` or `5.2`). The field `Script.LUA_VERSION`
   names the default, `5.5`.
 - An exception of a C# callback that is no `ScriptRuntimeException`, and an interrupt, stop the script: no Lua
   code runs after them, so a `__close` written in Lua is not called. A `__close` that is a C# function is called,

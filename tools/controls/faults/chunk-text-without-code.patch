@@ -1,0 +1,16 @@
+Fault: a debugger that detaches takes the text of a library function that nobody has called yet
+Test: unit ChunkCodeTests.Chunk_ADetachedDebuggerLeavesTheTextsWithoutCode
+
+diff --git a/src/MoonSharp.Interpreter/Debugging/SourceCode.cs b/src/MoonSharp.Interpreter/Debugging/SourceCode.cs
+index f734d40f..c819c315 100644
+--- a/src/MoonSharp.Interpreter/Debugging/SourceCode.cs
++++ b/src/MoonSharp.Interpreter/Debugging/SourceCode.cs
+@@ -86,7 +86,7 @@ namespace MoonSharp.Interpreter.Debugging
+ 		{
+ 			SourceText text = TextOrNull;
+ 
+-			if (text == null || HoldsText == hold || (!hold && text.Chunk == null))
++			if (text == null || HoldsText == hold)
+ 				return;
+ 
+ 			text.IsHeldBySource = hold;

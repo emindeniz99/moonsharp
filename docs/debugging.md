@@ -38,7 +38,8 @@ server.Dispose(); // when the host ends; a stopped script goes on
   client with no breakpoint that waits for errors. From the first breakpoint on, in any file, until the last one
   is taken away, and during a step, the debugger looks at every instruction and the scripts take about six
   times as long. A function that runs at that moment stays slow until it returns
-  ([register-code.md](register-code.md#what-still-runs-as-stack-code)).
+  ([register-code.md](register-code.md#what-still-runs-as-stack-code)), and so does the chunk that runs when the debugger
+  comes: attach before the first script loads, or let the files that you load return and call their functions.
 - The server lets anyone on the machine read and change the scripts. Leave it out of the builds you ship.
 
 ## In Visual Studio Code

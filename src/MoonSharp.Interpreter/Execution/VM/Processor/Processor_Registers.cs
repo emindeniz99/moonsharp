@@ -58,7 +58,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					top = Math.Max(top, frame.BasePointer + frame.Function.Register.FrameSize);
 
 				// -1 and less: a C# function
-				if (frame.BasePointer >= 0 && frame.BasePointer + m_RootChunk.LargestFrame <= top)
+				if (frame.BasePointer >= 0 && frame.BasePointer + m_Script.LargestFrame <= top)
 					break;
 			}
 
@@ -72,7 +72,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int StackAddress(int address, int level = 0)
 		{
-			if ((uint)(address - m_RootChunk.RegisterBase) >= 6u)
+			if ((uint)address >= ByteCode.RegisterReturns)
 				return address;
 
 			for (; level < m_ExecutionStack.Count; level++)
@@ -100,8 +100,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			// CallLocation looks at the frame on top for the address of register code.
-			if (frame.CallingSourceRef == null && (uint)(frame.ReturnAddress - m_RootChunk.RegisterBase) < 6u)
-				frame.CallingSourceRef = m_RootChunk.SourceOf(StackAddress(m_RootChunk.RegisterBase, level + 1));
+			if (frame.CallingSourceRef == null && (uint)frame.ReturnAddress < ByteCode.RegisterReturns)
+				frame.CallingSourceRef = ChunkAt(level + 1).SourceOf(StackAddress(0, level + 1));
 
 			return ref frame;
 		}
@@ -183,7 +183,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private bool IsDeclared(ref CallStackItem frame, int index)
 		{
 			return (frame.Flags & CallStackItemFlags.RegisterFrame) != 0
-				? IsInScope(frame.Function.Register, index, frame.SavedPc - 1)
+				? frame.BasePointer + index < m_ValueStack.Count && IsInScope(frame.Function.Register, index, frame.SavedPc - 1)
 				: !m_ValueStack[frame.BasePointer + index].IsUndeclared;
 		}
 
@@ -197,7 +197,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.SavedPc = pc;
 			frame.Results = Math.Max(open, 0) + 1; // between two instructions, not in one: see ForgetDeadRegisters
 
-			if (ExecutionCheckpoint(m_RootChunk.RegisterBase + 5))
+			if (ExecutionCheckpoint(ByteCode.RegisterContinue))
 			{
 				m_ValueStack.Push(DynValue.NewForcedYieldReq().ToLuaValue());
 				return YIELD_SPECIAL_TRAP;
@@ -211,6 +211,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					if (s.Pc == pc)
 					{
+						m_Debug.DebuggerAttached.InStatement = false;
 						frame = ref CompleteFrame(0);
 						frame.Flags &= ~(CallStackItemFlags.RegisterFrame | CallStackItemFlags.RegisterCall);
 						m_ValueStack.CropAtCount(frame.BasePointer + p.Locals + s.Temporaries);
@@ -315,12 +316,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_RegisterTop != 0)
 				ClearRegisters();
 
+			m_ValueStack.DeadFrom = m_ValueStack.DeadTo = 0;
+
+			if (m_ValueStack.Count == 0)
+				return; // the frames of a coroutine that died of an error have no registers any more
+
 			ForgetDeadLocals(int.MaxValue);
 
 			// Temporaries of the running instruction: it has read its operands when it asks for memory, and the stack
 			// code has popped them there. Not cleared, only not counted: the instruction can still go on with them.
-			m_ValueStack.DeadFrom = m_ValueStack.DeadTo = 0;
-
 			if (m_ExecutionStack.Count > 0 && (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) != 0)
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek();
@@ -434,7 +438,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private FieldCache RegisterCache(RegisterProto p, int pc, int index)
 		{
-			return p.Caches[index] = CacheOf(m_RootChunk.Code[p.Stack[pc - 1]].Ref);
+			return p.Caches[index] = CacheOf(m_RunningChunk.Code[p.Stack[pc - 1]].Ref);
 		}
 
 		/// <summary>
@@ -455,8 +459,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case DataType.String:
 					return StringEquals((string)l.Object, (string)r.Object) ? 1 : 0;
 				case DataType.Table:
-				case DataType.UserData:
 					return ReferenceEquals(l.Object, r.Object) ? 1 : -1;
+				case DataType.UserData:
+					return ReferenceEquals(l.Object, r.Object) ? 1 : ObjectsEqual(ref l, ref r);
 				default:
 					return LuaValue.RawEquals(ref l, ref r) ? 1 : 0;
 			}
@@ -513,7 +518,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private int RegisterIndexSet(RegisterProto p, int pc, ref LuaValue table, ref LuaValue key, ref LuaValue value, int resume)
 		{
 			// The stack code can have it as one of several targets.
-			CodeInstruction i = m_RootChunk.Code[p.Stack[pc - 1]];
+			CodeInstruction i = m_RunningChunk.Code[p.Stack[pc - 1]];
 			i.NumVal = i.NumVal2 = 0;
 			LuaValue k = key;
 			m_ValueStack.PushCopies(ref value, ref table);
@@ -526,7 +531,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private int RegisterIndex(RegisterProto p, int pc, ref LuaValue table, ref LuaValue key, int resume)
 		{
-			ref CodeInstruction i = ref m_RootChunk.Code[p.Stack[pc - 1]];
+			ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
 
 			if (i.Ref < 0)
 				m_ValueStack.PushCopies(ref table, ref key);
@@ -553,8 +558,37 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			ValueStack stack = m_ValueStack;
 			int top = stack.Count;
+			ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
+
+			if (table.Type == DataType.UserData && i.OpCode == OpCode.IndexN)
+			{
+				UserData ud = (UserData)table.Object;
+				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+
+				if (descriptor != null)
+				{
+					DynValue name = m_RunningChunk.Fields[i.Ref].Key;
+					LuaValue member;
+
+					if (!descriptor.IndexUserData(m_Script, ud, name, out member))
+						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
+
+					if (m_Script.MemoryLimit != 0)
+						m_Script.ChargeValue(ref member);
+
+					if (member.IsSingle)
+					{
+						stack.Items[register].Set(ref member);
+						return NO_ADDRESS;
+					}
+
+					stack.Push(member);
+					return resume;
+				}
+			}
+
 			stack.PushCopy(ref table); // not PushSlot().Set: growing clears the array that table can be in
-			int address = ExecIndex(ref m_RootChunk.Code[p.Stack[pc - 1]], resume);
+			int address = ExecIndex(ref i, resume);
 
 			if (address != resume || stack.Count != top + 1)
 				return address;
@@ -577,8 +611,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return RegisterIndexField(p, pc, ref o, resume);
 		}
 
+		/// <summary>
+		/// t.name = value for what is no table with that field. NO_ADDRESS when it is done, else where the code goes on.
+		/// </summary>
 		private int RegisterIndexSetField(RegisterProto p, int pc, ref LuaValue table, ref LuaValue value, int resume)
 		{
+			// A member of an object, straight from the registers.
+			if (table.Type == DataType.UserData && value.IsSingle)
+			{
+				UserData ud = (UserData)table.Object;
+				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+				ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
+
+				if (descriptor != null && i.OpCode == OpCode.IndexSetN)
+				{
+					DynValue name = m_RunningChunk.Fields[i.Ref].Key;
+
+					return descriptor.SetUserData(m_Script, ud, name, name.ToLuaValue(), value, true)
+						? NO_ADDRESS
+						: Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
+				}
+			}
+
 			LuaValue none = default(LuaValue);
 			return RegisterIndexSet(p, pc, ref table, ref none, ref value, resume);
 		}
@@ -739,7 +793,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void RegisterClosure(ref CodeInstruction i, int bp, int register)
 		{
-			SymbolRef[] symbols = m_RootChunk.SymbolLists[i.Ref];
+			SymbolRef[] symbols = m_RunningChunk.SymbolLists[i.Ref];
 			Upvalue[] upvalues = null;
 			m_Script.Charge(MemoryMeter.ClosureBytes + (MemoryMeter.UpvalueBytes + 8) * symbols.Length);
 
@@ -753,7 +807,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			m_ValueStack.Items[bp + register].SetObject(DataType.Function,
-				new Closure(m_Script, i.NumVal, symbols, upvalues) { Register = m_RootChunk.RegisterCodeAt(i.NumVal) });
+				new Closure(m_RunningChunk, i.NumVal, symbols, upvalues) { Register = m_RunningChunk.RegisterCodeAt(i.NumVal) });
 		}
 
 		private void RegisterNewTable(ref RInstr ins, ref LuaValue result)
@@ -783,9 +837,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void RegisterInitField(RegisterProto p, int pc, Table table, ref LuaValue key, ref LuaValue value)
 		{
 			// { x = v } has the same key object every time. The cache keeps it, so not { [s] = v } with a long s.
-			int site = m_RootChunk.Code[p.Stack[pc - 1]].Ref;
+			int site = m_RunningChunk.Code[p.Stack[pc - 1]].Ref;
 
-			if (key.Type == DataType.String && (m_RootChunk.Fields[site].Cache != null || ((string)key.Object).Length < 64))
+			if (key.Type == DataType.String && (m_RunningChunk.Fields[site].Cache != null || ((string)key.Object).Length < 64))
 			{
 				FieldCache cache = InitCache(site, key.Object);
 
@@ -892,17 +946,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					// The index of ipairs in a Lua 5.5 script, which looks for a missing element with __index.
 					int next = (int)key.Integer + 1;
-					value = table.RawGetValue(next);
 
-					if (value.Type == DataType.Nil)
-						return table.MetaTable != null ? -1 : 0;
+					if (variables < 2 || !table.TryGetArrayValue(next, ref items[first + 1]))
+					{
+						value = table.RawGetValue(next);
+
+						if (value.Type == DataType.Nil)
+							return table.MetaTable != null ? -1 : 0;
+
+						if (variables > 1)
+							items[first + 1].Set(ref value);
+					}
 
 					key.SetInteger(next);
 					items[first].SetInteger(next);
-
-					if (variables > 1)
-						items[first + 1] = value;
-
 					goto rest;
 				}
 
@@ -1007,7 +1064,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			LuaValue source = m_ValueStack.Items[bp + ins.B];
 			m_ValueStack.Count = at;
 			m_ValueStack.Push(source);
-			ExecDeclaration55(ref m_RootChunk.Code[p.Stack[pc - 1]]);
+			ExecDeclaration55(ref m_RunningChunk.Code[p.Stack[pc - 1]]);
 			int count = RegisterSpread(at);
 
 			if (ins.C < 0)
@@ -1068,7 +1125,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int RegisterReturn(RegisterProto p, int pc, int first, int count, ref int errorPtr)
 		{
-			CodeInstruction[] code = m_RootChunk.Code;
+			CodeInstruction[] code = m_RunningChunk.Code;
 			int ret = p.Stack[pc - 1];
 
 			if (code[ret].OpCode != OpCode.Ret)
@@ -1079,7 +1136,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (handlers != null && !handlers.ReturnsToPending)
 			{
-				if (handlers.ProtectedLuaCall && frame.ReturnAddress == m_RootChunk.RegisterBase + 1)
+				if (handlers.ProtectedLuaCall && frame.ReturnAddress == ByteCode.RegisterResume)
 				{
 					// pcall of register code: true and the results take the place of the function.
 					LuaValue[] items = m_ValueStack.Items;
@@ -1098,7 +1155,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_ExecutionStack.RemoveLast();
 					m_ExecutionStack.Peek().Results = count + 2;
 					m_ValueStack.CropAtCount(function + 1 + count);
-					return m_RootChunk.RegisterBase + 1;
+					return ByteCode.RegisterResume;
 				}
 
 				if (handlers.Metamethod && handlers.Continuation == null)
@@ -1119,7 +1176,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (count > 1)
 			{
-				int next = FusedReturnMany(count, -1, code, ref errorPtr);
+				int next = FusedReturnMany(count, -1, ref errorPtr);
 
 				if (next != NOT_FUSED)
 					return next;
@@ -1128,7 +1185,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ExecMkTuple(ref tuple);
 			}
 
-			return ExecRet(ref code[ret], ret, code, ref errorPtr);
+			// A handler of the return can fail when this frame is gone: at the return, in this chunk.
+			errorPtr = ret + 1;
+			return ExecRet(ref code[ret], ret, ref errorPtr);
 		}
 
 		/// <summary>
@@ -1138,7 +1197,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int RegisterLoop(ref int errorPtr, bool finishes)
 		{
-			int resume = m_RootChunk.RegisterBase + 1;
+			int resume = ByteCode.RegisterResume;
 			DebugContext debug = m_Debug;
 			RegisterProto p;
 			RInstr[] code;
@@ -1171,6 +1230,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		load_top:
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+				EnterChunk(frame.Function);
 				p = frame.Function.Register;
 				bp = frame.BasePointer;
 				pc = frame.SavedPc;
@@ -1688,12 +1748,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLess(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_integers;
 					case ROp.LtIJt:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -1714,12 +1770,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLess(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_integers;
 					case ROp.LeIJf:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -1740,12 +1792,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_integers;
 					case ROp.LeIJt:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -1766,12 +1814,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_integers;
 					case ROp.EqIJf:
 					case ROp.EqIJt:
 						{
@@ -1860,27 +1904,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.ForPrepI:
 						{
-							SavePc(pc);
+							int a = bp + ins.A;
+							int runs = ForIntegers(ref items[a], ref items[a + 1], ref items[a + 2]);
 
-							for (int k = 0; k < 3; k++)
-								m_ValueStack.PushCopy(ref m_ValueStack.Items[bp + ins.A + k]);
+							if (runs < 0)
+							{
+								SavePc(pc);
+								address = ForPrep(a, resume, NO_ADDRESS);
 
-							CodeInstruction prepare = new CodeInstruction() { NumVal = NO_ADDRESS };
-							address = ExecForPrep(ref prepare, resume);
+								if (address != resume && address != NO_ADDRESS)
+									goto transfer; // an error
 
-							if (address != resume && address != NO_ADDRESS)
-								goto transfer; // an error
+								items = m_ValueStack.Items;
+								runs = address == resume ? 1 : 0;
+							}
 
-							items = m_ValueStack.Items;
-							int top = m_ValueStack.Count;
-
-							for (int k = 0; k < 3; k++)
-								items[bp + ins.A + k].Set(ref items[top - 3 + k]);
-
-							m_ValueStack.Count = bp + p.FrameSize;
-
-							if (address == resume)
-								items[bp + ins.B].Set(ref items[bp + ins.A + 2]);
+							if (runs != 0)
+								items[bp + ins.B].Set(ref items[a + 2]);
 							else
 								pc = ins.C;
 						}
@@ -1921,7 +1961,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.ToClose:
 						{
 							SavePc(pc);
-							CodeInstruction mark = m_RootChunk.Code[p.Stack[pc - 1]];
+							CodeInstruction mark = m_RunningChunk.Code[p.Stack[pc - 1]];
 							mark.NumVal2 = ins.A;
 							ExecToClose(ref mark, bp);
 						}
@@ -1943,7 +1983,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.GlobalDef:
 						SavePc(pc);
 						m_ValueStack.PushCopy(ref items[bp + ins.A]);
-						ExecDeclaration55(ref m_RootChunk.Code[p.Stack[pc - 1]]);
+						ExecDeclaration55(ref m_RunningChunk.Code[p.Stack[pc - 1]]);
 						items = m_ValueStack.Items;
 						continue;
 
@@ -1954,6 +1994,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (v.Type == DataType.Number)
 							{
 								items[bp + ins.A].SetNumber(-v.Number);
+								continue;
+							}
+
+							if (v.Type == LuaValue.IntegerType)
+							{
+								items[bp + ins.A].SetInteger(unchecked(-v.Integer));
 								continue;
 							}
 
@@ -2232,6 +2278,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							SavePc(pc);
 							address = RegisterIndexSetField(p, pc, ref table, ref value, resume);
+							items = m_ValueStack.Items; // as a getter, a setter can call Lua
+
+							if (address == NO_ADDRESS)
+								continue;
 						}
 						goto finish;
 					case ROp.SetTable:
@@ -2341,7 +2391,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					case ROp.Closure:
 						SavePc(pc);
-						RegisterClosure(ref m_RootChunk.Code[p.Stack[pc - 1]], bp, ins.A);
+						RegisterClosure(ref m_RunningChunk.Code[p.Stack[pc - 1]], bp, ins.A);
 						continue;
 					case ROp.Close:
 						if (m_OpenUpvalues != null)
@@ -2362,7 +2412,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						continue;
 					case ROp.InitName:
 						SavePc(pc);
-						(p.Caches[ins.B] ?? (p.Caches[ins.B] = InitCache(m_RootChunk.Code[p.Stack[pc - 1]].Ref, K[ins.N].Object)))
+						(p.Caches[ins.B] ?? (p.Caches[ins.B] = InitCache(m_RunningChunk.Code[p.Stack[pc - 1]].Ref, K[ins.N].Object)))
 							.Add((Table)items[bp + ins.A].Object, ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]));
 						continue;
 					case ROp.InitArray:
@@ -2434,7 +2484,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								int call = p.Stack[pc - 1];
 								int depth = m_ExecutionStack.Count;
-								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RootChunk.Code[call].OpCode == OpCode.ThisCall, call);
+
+								// The tail call can remove this frame before it fails, and another one is on top then.
+								if (ins.Op == ROp.CallT)
+									errorPtr = call + 1;
+
+								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
+								errorPtr = resume;
 
 								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.Watcher == null)
 								{
@@ -2502,6 +2558,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								}
 							}
 
+							EnterChunk(closure);
 							bp = a + 1;
 							p = callee;
 							code = p.Code;
@@ -2548,6 +2605,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							int function = bp - frame.ArgCount - 1;
 							m_ExecutionStack.RemoveRegisterCall();
 							frame = ref m_ExecutionStack.Peek();
+							EnterChunk(frame.Function);
 							p = frame.Function.Register;
 							pc = frame.SavedPc;
 							bp = frame.BasePointer;
@@ -2604,20 +2662,40 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 				goto finish;
 
+			comparison_of_integers:
+				{
+					// An integer and a float (hp > 0), or no numbers. One place for the four instructions keeps this method small.
+					int op = ins.Op - ROp.LtIJf;
+					int less = MixedLess(ref l, ref r, op >= 2);
+
+					if (less >= 0)
+					{
+						if (less == (op & 1))
+							pc = ins.C;
+
+						continue;
+					}
+
+					SavePc(pc);
+					m_ValueStack.PushCopies(ref l, ref r);
+					address = op < 2 ? ExecLess(ref m_AnyInstruction, resume) : ExecLessEq(ref m_AnyInstruction, resume);
+				}
+				goto finish;
+
 			arithmetic_of_integers:
 				{
 					// An integer and a float, or as above.
 					int op = ins.Op - ROp.AddI;
 					l = ref items[bp + ins.B];
 					r = ref (op >= 6 ? ref K[ins.C] : ref items[bp + ins.C]);
-					OpCode operation = StackArithmeticOfIntegers(op % 6);
+					op %= 6;
 
-					if (IsNumber(l.Type) && IsNumber(r.Type) && NumberArithmetic(operation, ref l, ref r, ref items[bp + ins.A]))
+					if (MixedArithmetic(op, ref l, ref r, ref items[bp + ins.A]))
 						continue;
 
 					SavePc(pc);
 					m_ValueStack.PushCopies(ref l, ref r);
-					address = ExecArithmetic55(operation, resume);
+					address = ExecArithmetic55(StackArithmeticOfIntegers(op), resume);
 				}
 				goto finish;
 
@@ -2646,6 +2724,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					first = function;
 					m_ExecutionStack.RemoveRegisterCall();
 					frame = ref m_ExecutionStack.Peek();
+					EnterChunk(frame.Function);
 					p = frame.Function.Register;
 					pc = frame.SavedPc;
 					bp = frame.BasePointer;
@@ -2701,14 +2780,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			transfer:
 				if (address == RESULTS_TRAP)
-					address = UseResults(m_RootChunk.Code, ref errorPtr);
+					address = UseResults(ref errorPtr);
 
 				if (address == resume)
 					goto finish_top;
 
 				if (address >= 0)
 				{
-					RegisterProto entered = m_RootChunk.RegisterCodeAt(address);
+					RegisterProto entered = m_ExecutionStack.Peek().Function.Chunk.RegisterCodeAt(address);
 
 					if (entered != null && debug.Watcher == null)
 					{
@@ -2725,6 +2804,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				errorPtr = resume;
 				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+				EnterChunk(frame.Function);
 				p = frame.Function.Register;
 				bp = frame.BasePointer;
 				pc = frame.SavedPc;
@@ -2795,10 +2875,76 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return callee;
 		}
 
+		/// <summary>
+		/// Register code goes from function to function without the stack loop, which does this too: the running chunk is
+		/// that of the frame on top. Comparing first saves the write of a reference.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		private void EnterChunk(Closure function)
+		{
+			ByteCode chunk = function.Chunk;
+
+			if (chunk != m_RunningChunk)
+				m_RunningChunk = chunk;
+		}
+
 		// null for one that has none yet, or that another script owns: the general call finds that out.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		private RegisterProto RegisterCodeOf(Closure closure)
 		{
 			return closure.OwnerScript == m_Script ? closure.Register : null;
+		}
+
+		// The next two are not inlined, and ask for the types themselves: in the loop their variables cost each call 2%, and what
+		// they inline makes .NET stop inlining in the instructions of a call.
+
+		/// <summary>
+		/// Whether l &lt; r, or l &lt;= r, as 1 or 0. -1 when one of them is no number.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private static int MixedLess(ref LuaValue l, ref LuaValue r, bool orEqual)
+		{
+			if (!IsNumber(l.Type) || !IsNumber(r.Type))
+				return -1;
+
+			double x = l.Type == LuaValue.IntegerType ? (double)l.Integer : l.Number;
+			double y = r.Type == LuaValue.IntegerType ? (double)r.Integer : r.Number;
+
+			// The float nearest to an integer is never on the other side of a float: only when both come out equal can the
+			// rounding hide which is less. A nan equals nothing, and nothing is less.
+			if (x != y)
+				return x < y ? 1 : 0;
+
+			return (orEqual ? NumberLessEq(ref l, ref r) : NumberLess(ref l, ref r)) ? 1 : 0;
+		}
+
+		/// <summary>
+		/// The operators from ROp.AddI on. False when one of the two is no number, and for an integer division by zero.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		private static bool MixedArithmetic(int op, ref LuaValue l, ref LuaValue r, ref LuaValue result)
+		{
+			if (!IsNumber(l.Type) || !IsNumber(r.Type))
+				return false;
+
+			if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
+				return NumberArithmetic(StackArithmeticOfIntegers(op), ref l, ref r, ref result);
+
+			double x = l.Type == LuaValue.IntegerType ? (double)l.Integer : l.Number;
+			double y = r.Type == LuaValue.IntegerType ? (double)r.Integer : r.Number;
+
+			switch (op)
+			{
+				case 0: x += y; break;
+				case 1: x -= y; break;
+				case 2: x *= y; break;
+				case 3: x /= y; break;
+				case 4: x = LuaInteger.Modulo(x, y); break;
+				default: x = Math.Floor(x / y); break;
+			}
+
+			result.SetNumber(x);
+			return true;
 		}
 
 		private static OpCode StackArithmeticOfIntegers(int op)

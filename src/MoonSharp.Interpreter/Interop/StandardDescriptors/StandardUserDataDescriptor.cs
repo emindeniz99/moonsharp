@@ -205,13 +205,9 @@ namespace MoonSharp.Interpreter.Interop
 			FieldInfo[] fields = WithInheritedStatics(Framework.Do.GetFields(type), type.GetFields(INHERITED_STATICS));
 			EventInfo[] events = WithBaseInterfaces(WithInheritedStatics(Framework.Do.GetEvents(type), type.GetEvents(INHERITED_STATICS)), Framework.Do.GetEvents);
 
-			if (EngineMembers.DerivesFromEngine(type))
+			if (EngineMembers.IsOfEngine(type))
 			{
-				var shown = new List<string>();
-
-				foreach (Attribute attribute in Framework.Do.GetCustomAttributes(type, typeof(MoonSharpShowMemberAttribute), true))
-					shown.Add(((MoonSharpShowMemberAttribute)attribute).MemberName);
-
+				List<string> shown = EngineMembers.ShownBy(type);
 				methods = EngineMembers.WithoutHidden(type, methods, shown);
 				properties = EngineMembers.WithoutHidden(type, properties, shown);
 				fields = EngineMembers.WithoutHidden(type, fields, shown);

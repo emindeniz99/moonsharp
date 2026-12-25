@@ -352,7 +352,7 @@ namespace MoonSharp.RemoteDebugger
 						m_RequestPause = true;
 
 						if (m_DebugService != null)
-							m_DebugService.Look();
+							m_DebugService.RequestPause();
 
 						break;
 					case "error_rx":

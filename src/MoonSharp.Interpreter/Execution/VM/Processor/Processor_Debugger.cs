@@ -11,16 +11,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 	sealed partial class Processor
 	{
 		/// <summary>
-		/// Moves <paramref name="address"/> past the Nops there to the Meta of a function; false when it is not one's.
+		/// A breakpoint goes with its chunk: nothing can show it or clear it afterwards.
 		/// </summary>
-		internal bool FindMeta(ref int address)
+		internal void ForgetBreakpoints(Predicate<SourceRef> isGone)
 		{
-			while (m_RootChunk.Code[address].OpCode == OpCode.Nop)
-				address++;
-
-			return m_RootChunk.Code[address].OpCode == OpCode.Meta;
+			m_Debug.BreakPoints.RemoveAll(isGone);
 		}
-
 
 		internal void AttachDebugger(IDebugger debugger)
 		{
@@ -54,7 +50,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				// The first one: a running loop takes the slow path at its next instruction, as when a debugger is attached.
 				if (on && m_Debug.Breakpoints == 1)
-					m_Debug.Rearm(0);
+					m_Debug.Wake();
 			}
 		}
 
@@ -68,18 +64,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void LookOrRest(AttachedDebugger attached)
 		{
 			bool watch = attached.CurrentAction != DebuggerAction.ActionType.Run || m_Debug.Breakpoints > 0
-				|| attached.Debugger.IsPauseRequested();
+				|| attached.PauseRequested || attached.Debugger.IsPauseRequested();
 
 			// What the debugger knew about the frames is old after a rest.
 			if (watch && !attached.Watching)
+			{
 				attached.ForgetTraces();
+				attached.InStatement = true;
+			}
 
 			attached.Watching = watch;
 		}
 
-		internal void LookAtDebugger()
+		internal void RequestDebuggerPause()
 		{
-			m_Debug.Rearm(0); // a running loop takes the slow path at its next instruction, which asks LookOrRest
+			AttachedDebugger attached = m_Debug.DebuggerAttached;
+
+			if (attached != null)
+			{
+				attached.PauseRequested = true;
+				m_Debug.Wake(); // the checkpoint asks LookOrRest
+			}
 		}
 
 		internal bool DebuggerEnabled
@@ -87,10 +92,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			get { return m_Debug.DebuggerEnabled; }
 			set
 			{
-				if (value && !m_Debug.DebuggerEnabled && m_Debug.DebuggerAttached != null)
+				AttachedDebugger attached = m_Debug.DebuggerAttached;
+
+				if (value && !m_Debug.DebuggerEnabled && attached != null)
 				{
-					m_Debug.DebuggerAttached.ForgetTraces();
-					m_Debug.DebuggerAttached.Watching = true;
+					attached.ForgetTraces();
+					attached.Watching = true;
 					m_Debug.Rearm(0); // as when a debugger is attached
 				}
 
@@ -101,15 +108,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void ListenDebugger(AttachedDebugger attached, int instructionPtr)
 		{
-			SourceRef here = m_RootChunk.SourceOf(instructionPtr);
-			OpCode opcode = m_RootChunk.Code[instructionPtr].OpCode;
+			SourceRef here = m_RunningChunk.SourceOf(instructionPtr);
+			OpCode opcode = m_RunningChunk.Code[instructionPtr].OpCode;
 			ref FrameTrace trace = ref attached.TraceOf(this);
 
 			if (opcode == OpCode.Meta || opcode == OpCode.BeginFn)
 				trace = new FrameTrace() { Header = here, HeaderBreakpoint = here != null && here.Breakpoint };
 
+			if (attached.InStatement)
+			{
+				attached.InStatement = false;
+
+				if (opcode != OpCode.Meta && opcode != OpCode.BeginFn)
+					trace.Statement = here;
+			}
 			// A jump back starts a line again, as for Lua's line hook: a loop on one line.
-			if (instructionPtr <= trace.InstructionPtr)
+			else if (instructionPtr <= trace.InstructionPtr)
 				trace.Statement = null;
 
 			trace.InstructionPtr = instructionPtr;
@@ -133,7 +147,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// Breakpoints run Lua code: trace may point to an old array after this.
 			// A pause waits for the next statement: in the middle of one, the values that it works on have been read, and
 			// one that the user changes there would be lost. Every loop starts a statement again and again.
-			bool stop = attached.Debugger.IsPauseRequested() && isNew;
+			bool stop = (attached.PauseRequested || attached.Debugger.IsPauseRequested()) && isNew;
 
 			if (headerBreakpoint != null)
 				stop |= IsBreakpointHit(attached, headerBreakpoint);
@@ -177,7 +191,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case DebuggerAction.ActionType.ByteCodeStepIn:
 					return true;
 				case DebuggerAction.ActionType.ByteCodeStepOver:
-					return attached.ByteCodeTarget == instructionPtr;
+					return attached.ByteCodeTarget.Is(m_RunningChunk, instructionPtr);
 				case DebuggerAction.ActionType.ByteCodeStepOut:
 					return HasStepFrameReturned(attached);
 				case DebuggerAction.ActionType.StepOut:
@@ -218,11 +232,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private void WaitForAction(AttachedDebugger attached, int instructionPtr)
 		{
 			attached.CurrentAction = DebuggerAction.ActionType.None;
+			attached.PauseRequested = false;
 			RefreshDebugger(attached, false, instructionPtr);
 
 			while (true)
 			{
-				var action = attached.Debugger.GetAction(instructionPtr, m_RootChunk.SourceOf(instructionPtr));
+				var action = attached.Debugger.GetAction(instructionPtr, m_RunningChunk.SourceOf(instructionPtr));
 
 				switch (action.Action)
 				{
@@ -240,7 +255,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return;
 					case DebuggerAction.ActionType.ByteCodeStepOver:
 						attached.CurrentAction = action.Action;
-						attached.ByteCodeTarget = instructionPtr + 1;
+						attached.ByteCodeTarget = new CodeAddress(m_RunningChunk, instructionPtr + 1);
 						return;
 					case DebuggerAction.ActionType.ToggleBreakpoint:
 						ToggleBreakPoint(action, null);
@@ -265,7 +280,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						RefreshDebugger(attached, true, instructionPtr);
 						break;
 					case DebuggerAction.ActionType.ViewFrame:
-						var callStack = Debugger_GetCallStack(m_RootChunk.SourceOf(instructionPtr));
+						var callStack = Debugger_GetCallStack(m_RunningChunk.SourceOf(instructionPtr));
 
 						if (action.StackFrame >= 0 && action.StackFrame < callStack.Count)
 						{
@@ -437,9 +452,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool ShowClrException(Exception thrown, int instructionPtr)
 		{
+			if (!(thrown is InterpreterException))
+				KeepStack(thrown, instructionPtr - 1);
+
 			// The innermost loop is asked first and sees all frames.
 			if (!(thrown is InterpreterException) && !thrown.Data.IsReadOnly && !thrown.Data.Contains(InterpreterException.ScriptStackTraceKey))
-				thrown.Data[InterpreterException.ScriptStackTraceKey] = ScriptStackTrace.Format(m_Script, null, Debugger_GetCallStack(GetCurrentSourceRef(instructionPtr - 1)));
+			{
+				ScriptStackFrame[] frames = ScriptStackTrace.Frames(m_Script, null, Debugger_GetCallStack(GetCurrentSourceRef(instructionPtr - 1)));
+				thrown.Data[InterpreterException.ScriptStackKey] = frames;
+				thrown.Data[InterpreterException.ScriptStackTraceKey] = ScriptStackTrace.Format(m_Script, frames);
+			}
 
 			AttachedDebugger attached = m_Debug.ActiveDebugger;
 
@@ -451,7 +473,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			var ex = new ScriptRuntimeException(thrown, thrown.GetType().Name + ": " + thrown.Message);
 			FillDebugData(ex, instructionPtr);
 
-			if (ex.InstructionPtr < 0 || ex.InstructionPtr >= m_RootChunk.Count)
+			if (ex.InstructionPtr < 0 || ex.InstructionPtr >= m_RunningChunk.Count)
 				return false;
 
 			bool stop;
@@ -474,7 +496,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal bool Debugger_IsErrorCaught()
 		{
-			if (m_Debug.ActiveDebugger != null && m_Debug.ActiveDebugger.InClrException)
+			AttachedDebugger attached = m_Debug.ActiveDebugger;
+
+			if (attached != null && attached.InClrException)
 				return false;
 
 			for (int c = m_CoroutinesStack.Count; c >= 0; c--)
@@ -556,7 +580,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (frame.Debug_Symbols > 0 && frame.BasePointer >= 0)
 			{
-				SymbolRef[] symbols = m_RootChunk.SymbolLists[frame.Debug_Symbols - 1];
+				SymbolRef[] symbols = frame.Function.Chunk.SymbolLists[frame.Debug_Symbols - 1];
 				int len = Math.Min(symbols.Length, m_ValueStack.Count - frame.BasePointer);
 
 				for (int i = 0; i < len; i++)
@@ -641,13 +665,41 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal bool CalledAsTailCall(WatchItem frame)
 		{
-			int address = frame.RetAddress;
+			return frame.FrameIndex >= 0 && frame.Address >= 0 && ReturnsFromTailCall(frame.RetAddress, frame.FrameIndex + 1);
+		}
 
-			if (frame.FrameIndex < 0 || frame.Address < 0 || address < 1 || address >= m_RootChunk.Count)
+		/// <summary>
+		/// True when the frame <paramref name="level"/> levels below the top is a Lua function whose last act was the
+		/// tail call of the Lua function above it. Lua has no such frame, and debug.getinfo does not count it.
+		/// </summary>
+		private bool EndedInTailCall(int level)
+		{
+			if (level < 1 || level >= m_ExecutionStack.Count)
 				return false;
 
-			OpCode call = m_RootChunk.Code[address - 1].OpCode;
-			ref CodeInstruction I = ref m_RootChunk.Code[address];
+			ref CallStackItem callee = ref m_ExecutionStack.Peek(level - 1);
+
+			return callee.ClrFunction == null && callee.Continuation == null && m_ExecutionStack.Peek(level).ClrFunction == null
+				&& ReturnsFromTailCall(callee.ReturnAddress, level);
+		}
+
+		private bool ReturnsFromTailCall(int address, int caller)
+		{
+			if (address < 1 || caller >= m_ExecutionStack.Count)
+				return false;
+
+			// Register code returns from a tail call to one place, in every chunk.
+			if (address == ByteCode.RegisterTailReturn)
+				return true;
+
+			// The address is in the code of the caller, which can be of another chunk.
+			ByteCode chunk = m_ExecutionStack.Peek(caller).Function?.Chunk;
+
+			if (chunk == null || address >= chunk.Count)
+				return false;
+
+			OpCode call = chunk.Code[address - 1].OpCode;
+			ref CodeInstruction I = ref chunk.Code[address];
 
 			return (call == OpCode.Call || call == OpCode.ThisCall) && I.OpCode == OpCode.Ret && I.NumVal == 1;
 		}
@@ -660,9 +712,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ref CallStackItem c = ref CompleteFrame(i);
 
-				ref CodeInstruction I = ref m_RootChunk.Code[c.Debug_EntryPoint];
-
-				string callname = I.OpCode == OpCode.Meta ? m_RootChunk.NameOf(ref I) : null;
+				ByteCode chunk = c.Function != null ? c.Function.Chunk : null;
+				string callname = chunk != null && chunk.Code[c.Debug_EntryPoint].OpCode == OpCode.Meta ? chunk.NameOf(ref chunk.Code[c.Debug_EntryPoint]) : null;
 
 				if (c.ClrFunction != null)
 				{
@@ -689,7 +740,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					});
 				}
 
-				startingRef = CallLocation(ref c);
+				startingRef = CallLocation(ref c, i + 1);
 
 				if (c.Continuation != null)
 				{

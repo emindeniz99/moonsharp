@@ -39,9 +39,9 @@ loader that knows only your scripts.
 under Linux and macOS: it returns nil. On the .NET Framework and on Mono under Windows it runs the command with `cmd.exe`.
 
 **The types you register are the other half.** A script calls every public member of a registered type, with any argument. Unity's
-components do not show it the methods that call C# by a name in text ([which](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)),
-but a `GameObject` that you register shows its own `SendMessage`. Do not register `System.Type`, `MethodInfo` or another class of
-`System.Reflection`: `Type.InvokeMember` and `MethodInfo.Invoke` call anything.
+classes do not show it the methods that call C# by a name in text ([which](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+Do not register `System.Type`, `MethodInfo` or another class of `System.Reflection`: `Type.InvokeMember` and `MethodInfo.Invoke` call
+anything.
 
 The JSON hosts (command line worker, browser, Java) take `timeLimitMs`, `instructionLimit` and `memoryLimit` when they
 create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it and from the host (unless the context was created with `allowBytecode`), and read modules only
@@ -80,7 +80,7 @@ without memory: a script that keeps its table or string in a global (set the glo
 | Replacing `string.format` or the metatable of strings | `MakeLibrariesReadOnly` | error "attempt to modify a read-only table" | `Hostile_OverwritingLibraryFunctions` |
 | Replacing the global `print` | globals of its own for each chunk ([hosting.md](hosting.md#read-only-libraries)) | no error; other chunks keep theirs | `Hostile_OverwritingGlobals` |
 | `load` of a long text, or of a function that never ends | memory | error "not enough memory" | `Hostile_LongLoad` |
-| `load` of short texts in a loop | memory | error "not enough memory", from then on in every call: a `Script` keeps the code of every chunk. Make a new one. | `Hostile_LongLoad` |
+| `load` of short texts in a loop | memory | error "not enough memory" when the script keeps the functions. Of the other chunks a `Script` keeps the name only, 130 bytes or so. When names fill the limit, every call fails from then on: make a new `Script`, or use an instruction limit, which stops the script earlier. | `Hostile_LongLoad` |
 | `load` of a changed dump | `BinaryChunks.Refused` | `load` returns nil | `Hostile_LongLoad` |
 | A dump in a file that you run with `DoFile` | `BinaryChunks.Refused` | error "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)" | `BinDump_HostCanRefuseTheDumpsOfScripts` |
 | A dump as the text for `DoString` | `BinaryChunks.Refused` or `FromScriptLoader` | error "attempt to load a binary chunk (mode is 't')" | `BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed` |
@@ -116,7 +116,8 @@ run the same files.
   exception can hold 40,000 stack frames. Cut them before you log them.
 - **Load on the machine.** A script may use its whole time limit in every call. Limit how often it is called.
 - **The `debug` module and dumps.** Do not give either to a script that you do not trust.
-- **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 601 KB on Linux x64
-  ([measured](research/2026-12-23-il2cpp-without-unity.md#native-stack)). On a smaller stack the player ends.
+- **Small thread stacks under IL2CPP.** 200 levels of C# calls need up to 637 KB on Linux x64 and 705 KB on ARM64
+  ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack) before the register engine). On a smaller stack the player ends. A thread that
+  you start yourself for scripts gets 1 MB or more.
 
-The tests ran on .NET 8. They are part of the suite that Mono, NativeAOT and Unity run.
+The tests that the tables name are part of the suite that runs on .NET, Mono, NativeAOT and as IL2CPP code.

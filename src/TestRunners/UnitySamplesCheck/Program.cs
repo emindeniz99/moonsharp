@@ -228,7 +228,7 @@ namespace MoonSharp.UnitySamplesCheck
 			File.Move(Path.Combine(scripts, "text.lua"), Path.Combine(scripts, "ui/text.lua"));
 			File.WriteAllText(Path.Combine(scripts, "notes.txt"), "");
 			File.WriteAllText(Path.Combine(scripts, "main.lua.meta"), "");
-			string publish = "LUA=" + (Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? "5.5" : "5.2") + " bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' my-game 1 ", rest = " key.pem 'my scripts' out 2>&1";
+			string publish = "LUA=" + (Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? "5.5" : "5.2") + " bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' tower-game 1 ", rest = " key.pem 'my scripts' out 2>&1";
 
 			Check("updates: publish.sh runs", "Not published, no .lua file: my scripts/notes.txt\n", Shell(folder, publish + 2 + rest));
 			UpdatesCheck.Published(Path.Combine(folder, "out"), modulus.Trim());
@@ -236,6 +236,9 @@ namespace MoonSharp.UnitySamplesCheck
 			foreach (string version in new[] { "2", "1", "0", "-3", "two", "''", "1234567890" })
 				Check("updates: publish.sh refuses version " + version, "publish.sh: version " + version.Trim('\'') + " is no number above 2, the last one in out/1\n",
 					Shell(folder, publish + version + rest));
+			foreach (string name in new[] { "my-game", "''" })
+				Check("updates: publish.sh refuses the name " + name, "publish.sh: give your game a name of its own, here and in appName, not '" + name.Trim('\'') + "'\n",
+					Shell(folder, publish.Replace("tower-game", name) + 3 + rest));
 			File.WriteAllText(Path.Combine(scripts, "ui/main.lua"), "");
 			Check("updates: publish.sh: two files with one name", "publish.sh: two files have the name main.lua\n", Shell(folder, publish + 3 + rest));
 			Check("updates: publish.sh: nothing written", "version 2\n", Shell(folder, "grep -h version out/1/manifest.txt; ls out/1 | grep tmp"));
@@ -243,6 +246,13 @@ namespace MoonSharp.UnitySamplesCheck
 			File.Delete(Path.Combine(scripts, "notes.txt"));
 			Check("updates: publish.sh: the next version", "", Shell(folder, publish + 3 + rest));
 			Check("updates: publish.sh: the next version is there", "version 3\n", Shell(folder, "grep -h version out/1/manifest.txt"));
+
+			// A key file with a password, as the document makes them, in a build step where nobody types it.
+			Shell(folder, "openssl rsa -aes256 -passout pass:secret -in key.pem -out locked.pem 2> log.txt");
+			string locked = rest.Replace("key.pem", "locked.pem") + " < /dev/null";
+			Check("updates: publish.sh: a password", "", Shell(folder, "KEY_PASSWORD=secret " + publish + 4 + locked));
+			UpdatesCheck.Published(Path.Combine(folder, "out"), modulus.Trim(), 4);
+			Check("updates: publish.sh: a wrong password", "version 4\n", Shell(folder, "KEY_PASSWORD=wrong " + publish + 5 + locked + " > log.txt 2>&1; grep -h version out/1/manifest.txt; ls out/1 | grep tmp"));
 		}
 
 		static string Shell(string folder, string command)

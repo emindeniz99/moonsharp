@@ -20,8 +20,10 @@ mise exec -- python3 tools/controls/check.py dump limit   # those with a word in
 
 The script copies the working tree to a temporary folder, with your uncommitted
 changes, builds it there and never touches the repository. The named tests have to
-pass in the copy first. Then it plants one fault at a time, builds the project it is
-in and runs the tests that the patch names. It exits with 1 when
+pass in the copy first. Then it plants the faults, up to three at once and each in a copy
+of its own (`--jobs`), builds the project a fault is in and runs the tests that the
+patch names. It goes through all of them, lists at the end what went wrong, and exits
+with 1 when
 
 - a test does not notice its fault (`NOT NOTICED`),
 - a patch no longer applies (`STALE`) or does not compile,
@@ -46,7 +48,14 @@ faults are endless loops and native stack overflows.
 
    `Fault:` says what is broken and what that lets happen. Each `Test:` line names
    one test that has to fail, either `unit Fixture.Name` of the unit suite or
-   `corpus file.suite.json` of `src/Hosting/fixtures`.
+   `corpus file.suite.json` of `src/Hosting/fixtures`. Environment variables for the
+   run can follow the name:
+
+   | Variable | For a fault in |
+   |---|---|
+   | `REGISTER_VM=1` | register code, the default engine: the `register-*.patch` |
+   | `REGISTER_VM=0` | code that only the stack engine runs. Such a fault is not noticed otherwise |
+   | `MOONSHARP_TEST_LUA=5.2` | code that both Lua versions run: a second `Test:` line, unless the test itself runs both |
 4. Run `check.py` with the name of the file.
 
 Keep the set small, at one or two faults per guard that matters. When a patch goes

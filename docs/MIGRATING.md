@@ -71,7 +71,6 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Fused instructions: dump format, instruction counts, debugger stops](#fused-instructions-dump-format-instruction-counts-debugger-stops)
 - [`load` of a damaged binary chunk returns nil and a message](#load-of-a-damaged-binary-chunk-returns-nil-and-a-message)
 - [A host can refuse the dumps that its scripts load](#a-host-can-refuse-the-dumps-that-its-scripts-load)
-- [A text is never bytecode unless the host says so](#a-text-is-never-bytecode-unless-the-host-says-so)
 - [A text from the host is a dump only where dumps are allowed](#a-text-from-the-host-is-a-dump-only-where-dumps-are-allowed)
 - [A function with an unpaired surrogate in a string cannot be dumped](#a-function-with-an-unpaired-surrogate-in-a-string-cannot-be-dumped)
 - [Dumps with a wrong instruction count, and streams that cannot seek](#dumps-with-a-wrong-instruction-count-and-streams-that-cannot-seek)
@@ -386,7 +385,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (27)</summary>
+<details><summary><b>The language</b> (28)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -408,6 +407,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The value before a call that returns nothing](#the-value-before-a-call-that-returns-nothing)
 - [`{ [f()] = v }` uses the first value of `f()`](#-f--v--uses-the-first-value-of-f)
 - [Metamethods that cannot be called](#metamethods-that-cannot-be-called)
+- [A text is never bytecode unless the host says so](#a-text-is-never-bytecode-unless-the-host-says-so)
 - [A dynamic expression is a whole expression](#a-dynamic-expression-is-a-whole-expression)
 - [A comment that starts with `--=[` ends with its line](#a-comment-that-starts-with----ends-with-its-line)
 - [Luau's syntax can be turned on](#luaus-syntax-can-be-turned-on)

@@ -134,7 +134,8 @@ the days, the risk, and the cheapest experiment that could stop it.
 1. **Register code in dumps, checked at load:** done ([rules and attack](research/2026-12-24-checked-register-code.md)). A chunk from a dump runs as fast as one
    from source. The load is 0.7 of the one from source as IL2CPP code (209 KB of source: 20.9 ms of 29.4, the best of 30) and 0.94 on NativeAOT (164 KB: 7.8 ms of 8.2).
    On NativeAOT the check of the stack code takes 1.3 ms of that and the one of the register code 1.9; `Script.LoadVerifiedDump` goes without both. Next: a dump that holds
-   register code alone, which is half the file and one check. Of 6,378 functions in 28 libraries one has no register code. A game keeps the dump of a downloaded script
+   register code alone, which is half the file and one check. Of 6,378 functions in 28 libraries one has no register code, a call
+   with more than 120 arguments: such a function keeps its stack code in the dump. A game keeps the dump of a downloaded script
    ([script-updates.md](script-updates.md)) when that is there and measured.
 2. **Register against stack engine on real ARM64 processors**: measured on 2026-12-25 with `arm64.yml`
    ([results](../tools/arm64/results/2026-12-25-games.md)). The nine games take 0.61 to 0.64 of the stack engine's time on a Neoverse N2 and

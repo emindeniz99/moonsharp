@@ -295,6 +295,46 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		/// of its <paramref name="function"/>-th function (0 is the chunk): "loaded", or the message of the refusal.
 		/// Unchanged, the dump loads.
 		/// </summary>
+		// The check has a budget for a function, by its length. Code of the compiler that goes over it is refused with these
+		// words; it does not run unchecked, and it does not run as other code than the dump holds without a word. The
+		// function here is the one kind that is known to do it (3 of 10,500 random programs): a constructor of 4,000 values
+		// that are all in the frame at once, with conditions, a call and a named entry among them. The source loads.
+		[Test]
+		public void CheckedRegisters_AFunctionTooCostlyToCheckIsRefused()
+		{
+			const string condition = "(if nil then 0 elseif 1 < 2 then 5 else 'no')";
+			var source = new System.Text.StringBuilder("local t = {");
+
+			for (int k = 0; k < 4098; k++)
+			{
+				source.Append(k == 2834 ? "((if not nil then nil else error('no')) :: any)"
+					: k == 4095 ? "k2 = " + condition
+					: k % 500 == 52 ? "-(if false then {} else 5)"
+					: k % 100 == 0 ? condition
+					: "7").Append(", ");
+			}
+
+			source.Append("} return #t");
+
+			Script script = RegisterScript(LuaVersion.Lua52, true);
+			DynValue function = script.LoadString(source.ToString());
+			Assert.AreEqual(4097.0, script.Call(function).Number);
+
+			MemoryStream dump = new MemoryStream();
+			script.Dump(function, dump);
+			dump.Position = 0;
+
+			var refused = Assert.Throws<SyntaxErrorException>(() => script.LoadStream(dump));
+			StringAssert.Contains("register code: the function <chunk-root> at 0 is too costly to check (instruction ", refused.Message);
+
+			StringAssert.EndsWith("); send this script as source)", refused.Message);
+
+			// The same Script without register code takes the dump: its stack code is checked alone.
+			script.Options.RegisterVm = false;
+			dump.Position = 0;
+			Assert.AreEqual(4097.0, script.Call(script.LoadStream(dump)).Number);
+		}
+
 		static string Changed(string source, Action<RFunction> change, LuaVersion version = LuaVersion.Lua52, int function = 0, bool luau = false, Action<RegisterBlock> whole = null)
 		{
 			Dump dump = Dump.WithRegisterCode(source, version, luau);

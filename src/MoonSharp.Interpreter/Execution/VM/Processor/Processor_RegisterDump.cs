@@ -327,11 +327,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RegisterProto p = ReadRegisterFunction(br, bytecode, meta, baseAddress + length);
 
 				// Before any of it runs: a file can hold anything (DumpCheck_Registers.cs).
-				if (check == null || check.CheckRegisterCode(meta, p))
-				{
-					AddWhatStackCodeHas(bytecode, p, meta);
-					functions.Add(new KeyValuePair<int, RegisterProto>(meta, p));
-				}
+				if (check != null)
+					check.CheckRegisterCode(meta, p);
+
+				AddWhatStackCodeHas(bytecode, p, meta);
+				functions.Add(new KeyValuePair<int, RegisterProto>(meta, p));
 
 				if (stream.Position != end)
 					throw InvalidRegisterCode();

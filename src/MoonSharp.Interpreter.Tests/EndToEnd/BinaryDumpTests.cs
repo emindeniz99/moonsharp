@@ -537,7 +537,13 @@ return y;
 		{
 			System.Type processor = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor");
 			string constant = type == "ROp" ? "REGISTER_CODE_VERSION" : "DUMP_CHUNK_VERSION";
-			object format = processor.GetField(constant, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetRawConstantValue();
+			System.Reflection.FieldInfo field = processor.GetField(constant, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+			// Nothing reads a constant at run time, so Unity's linker removes it at the level High.
+			if (field == null && Script.GlobalOptions.Platform.IsRunningOnAOT())
+				Assert.Ignore("the constant is stripped");
+
+			object format = field.GetRawConstantValue();
 			uint hash = 2166136261;
 
 			foreach (char c in string.Join(",", Enum.GetNames(typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM." + type))))

@@ -37,7 +37,9 @@ namespace JsEngine
 
 		public void Clear()
 		{
-			Array.Clear(Items, 0, Count);
+			if (Count > 0)
+				Array.Clear(Items, 0, Count);
+
 			Count = First = 0;
 		}
 

@@ -70,6 +70,8 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   outside of `Items` to `ReadElement`, and `for-of` to `StepIterator`. `forEach`, `slice`, `concat`, `splice`, `sort`, `reverse`, `indexOf` and the like go from item to item (`NextPlace`). When `Items` reaches the
   length, it is a plain array again. What needs a dense copy (`with`, `toSorted`, `toReversed`, `toSpliced`, a list for C#) says `Invalid array length` from 2^26 holes on.
 - **`RegExp.$1` and the other old names** (`Library/RegExpStatics.cs`) keep which expression matched last and where the search began, and do that match again when somebody reads one: a match costs three writes more.
+- **A function is compiled at its first call** (`Compiler.Late.cs`, the parser's half in `Parser.Late.cs`; `late.js`). The load reads all of a text, so an early error comes then, but of a function inside only a note
+  stays. Not with a debugger or `HotReload`, not in an engine's first 12,000 characters, and not around a direct `eval`. `app late run FILE` has all functions late, `app open FILE` says what a load takes.
 - **Direct `eval` and `with`** (`Compiler.Eval.cs`, `eval.js`). A call of `eval` by its name keeps the parser's scopes; the text is parsed with them around it and compiled like an arrow function there, so names,
   `this`, `super` and `#x` are what they are at the call. Variables that such a text can see are in cells. A name that a `with` or a `var` of such a text can take first asks a hidden object. Code without the
   two has no instruction more. An `eval` costs a parse each time and one of the 200 levels of C# calls.

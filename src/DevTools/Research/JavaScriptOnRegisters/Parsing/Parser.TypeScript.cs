@@ -16,13 +16,13 @@ namespace JsEngine.Parsing
 
 		void InternTypeScriptNames()
 		{
-			n_type = m_Names.Intern("type"); n_interface = m_Names.Intern("interface"); n_declare = m_Names.Intern("declare");
-			n_abstract = m_Names.Intern("abstract"); n_namespace = m_Names.Intern("namespace"); n_module = m_Names.Intern("module");
-			n_global = m_Names.Intern("global"); n_implements = m_Names.Intern("implements"); n_satisfies = m_Names.Intern("satisfies");
-			n_is = m_Names.Intern("is"); n_asserts = m_Names.Intern("asserts"); n_keyof = m_Names.Intern("keyof");
-			n_unique = m_Names.Intern("unique"); n_readonly = m_Names.Intern("readonly"); n_infer = m_Names.Intern("infer");
-			n_public = m_Names.Intern("public"); n_private = m_Names.Intern("private"); n_protected = m_Names.Intern("protected");
-			n_override = m_Names.Intern("override"); n_require = m_Names.Intern("require"); n_out = m_Names.Intern("out");
+			n_type = Word("type"); n_interface = Word("interface"); n_declare = Word("declare");
+			n_abstract = Word("abstract"); n_namespace = Word("namespace"); n_module = Word("module");
+			n_global = Word("global"); n_implements = Word("implements"); n_satisfies = Word("satisfies");
+			n_is = Word("is"); n_asserts = Word("asserts"); n_keyof = Word("keyof");
+			n_unique = Word("unique"); n_readonly = Word("readonly"); n_infer = Word("infer");
+			n_public = Word("public"); n_private = Word("private"); n_protected = Word("protected");
+			n_override = Word("override"); n_require = Word("require"); n_out = Word("out");
 		}
 
 		// Back to a token that was saved while there was no error.
@@ -1013,6 +1013,10 @@ namespace JsEngine.Parsing
 			}
 
 			Node parameter = ParseBindingElement(VariableKind.Parameter);
+
+			if (property && !((parameter is AssignmentPattern ? ((AssignmentPattern)parameter).Left : parameter) is Identifier))
+				m_LastWholeAt = start; // the compiler refuses it, which has to be said now
+
 			return property ? Finish(new TSParameterProperty { Parameter = parameter }, start) : parameter;
 		}
 
@@ -1317,7 +1321,7 @@ namespace JsEngine.Parsing
 				while (L.Kind != T.RBrace && L.Kind != T.EOF)
 					Push(ParseStatementListItem());
 
-				n.Body = Take<Statement>(mark);
+				n.Body = TakeStatements(mark);
 				Expect(T.RBrace);
 			}
 
@@ -1345,6 +1349,7 @@ namespace JsEngine.Parsing
 		void AddHolder(Statement n, int start)
 		{
 			Finish(n, start);
+			m_LastWholeAt = start;
 
 			if (m_Holders == null)
 				m_Holders = new List<Statement>();

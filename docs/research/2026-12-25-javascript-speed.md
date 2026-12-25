@@ -79,6 +79,38 @@ In the order of what it gave. All [C], each its own commit with its numbers.
 4. **No iterator** where an array or a map is only taken apart: `for (const [k, v] of map)` takes a quarter.
 5. **No text in the middle**: numbers, JSON, `split`, `replace` read and write spans.
 
+## Loading: a function at its first call
+
+"Before" is the core at 1b9a47c9, "now" the commit after 994cdcfe. A new engine for each file; the first one of a process, in ms: to the first line of the file, and from there to the end of its
+top [C]. The libraries want a browser and some stop early, at the same place in all three.
+
+| | before | now | QuickJS-ng |
+|---|---:|---:|---:|
+| games, 20 KB | 5.92 + 0.40 | 2.98 + 1.02 | 1.50 + 0.00 |
+| games, 200 KB | 23.55 + 0.72 | 7.80 + 4.42 | 11.47 + 0.30 |
+| games, 640 KB | 66.97 + 3.12 | 19.12 + 12.12 | 35.60 + 0.93 |
+| vue 3.5, 160 KB, minified | 27.45 + 1.68 | 11.43 + 10.12 | 14.70 + 0.43 |
+| handlebars, 180 KB | 14.38 + 2.10 | 8.62 + 4.90 | 7.72 + 0.40 |
+| moment, 175 KB | 11.93 + 0.67 | 9.18 + 1.62 | 5.88 + 0.30 |
+| mootools, 200 KB | 14.05 + 2.90 | 7.42 + 3.20 | 6.75 + 0.50 |
+| angular 1, 720 KB | 19.73 + 2.60 | 9.70 + 2.70 | 12.30 + 0.40 |
+| jQuery, 370 KB | 16.70 + 1.50 | 7.28 + 1.48 | 9.65 + 0.30 |
+| JSXTransformer, 545 KB | 20.98 + 0.93 | 11.45 + 1.18 | 13.32 + 1.45 |
+
+The sum is 0.61 of what it was and 1.27 of QuickJS-ng's; for the same file again in the process 0.58 and 0.92, to the first line 0.47 and 0.94 [C]. What a process waits for before anything runs, IL2CPP's look at its own
+types, is in the first number of each and does not get smaller.
+
+- **A text is read once, but a function inside leaves only a note** (`Parser.Late.cs`, `Compiler.Late.cs`): where it stands, which names it takes from outside and what it does with them. So every early error
+  comes at the load, and the functions around it can be compiled. At its first call its own text is read again, and those inside it are skipped by their notes.
+- **The call pays nothing for it.** Such a function says that it needs 268 million registers, so it is found where a call looks for room on the stack anyway.
+- **The nodes of a function that was only checked become those of the next one.** That was a quarter of a load. Pools by type with a count each: at the end of the function the counts go back.
+- **What stays compiled at the load:** functions under 100 characters, those that are called where they stand and those in the arguments of such a call, all that is around a direct `eval`, and an engine's first
+  12,000 characters. A game that small calls all it has at once, and it was 0.6 ms slower in a new process with late functions.
+- A type like `Expression[][][]` costs IL2CPP 13.6 million instructions, 3 ms, at its first use: it makes the tables of all the interfaces that such an array has. An array of a struct with the array in it does not.
+- To compare names with the characters of an array and to make the hash while the end is looked for took 30% off what the lexer needs [C].
+
+After it `arguments` and `f.apply(x, arguments)` lost their object, `f.call` its call of C#, and a generator runs above the loop that uses it: 2 to 5 times, 2.5 times, 1.2 times and 1.1 to 1.2 times as fast.
+
 ## What IL2CPP does not say, and what holds for the Lua engine too
 
 - `out` and `ref` for a reference: a barrier at each store, also into a local variable. Give it back as the result, null for an error. A struct with a reference that goes
@@ -119,4 +151,4 @@ is built with the same clang.
 ## Not done
 
 `game_behaviour` is won by time and lost by instructions: 5 of its 17 barriers are the function in the frame. It could stay in the register beside `this`, where twenty readers would have to look for
-it; that gives about 1%. Behind QuickJS-ng are still texts that grow (`text_build`, `text_append`), `Map` with texts as keys, generators, `delete` and the start of a process.
+it; that gives about 1%. Behind QuickJS-ng are still texts that grow (`text_build`, `text_append`), `Map` with texts as keys, short generators (477 ns for one of three values, 280 there), calls of a bound function, `delete` and the start of a process.

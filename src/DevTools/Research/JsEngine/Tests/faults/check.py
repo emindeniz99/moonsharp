@@ -105,6 +105,7 @@ def make_tests(folder):
     for f in sorted(TESTS.glob("*.js")):
         if f.name not in ("more.js", "big.js", "bits-time.js"):
             tests.append((f.name, ["run", f], 30, None))
+            tests.append(("late " + f.name, ["late", "run", f], 30, None))
     for f in sorted((TESTS / "library").glob("*.js")):
         whole = folder / ("library-" + f.name)
         whole.write_text("(function () {\n" + (TESTS / "library/head.txt").read_text(encoding="utf-8") + f.read_text(encoding="utf-8") + '\nreturn out.join("\\n"); })()\n', encoding="utf-8")

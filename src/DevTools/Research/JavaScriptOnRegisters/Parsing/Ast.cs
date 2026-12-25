@@ -84,7 +84,7 @@ namespace JsEngine.Parsing
 
 	internal abstract class Node
 	{
-		public readonly NodeKind Kind;
+		public NodeKind Kind;
 		public int Start, End;
 
 		protected Node(NodeKind kind) { Kind = kind; }
@@ -101,6 +101,8 @@ namespace JsEngine.Parsing
 		public bool Dynamic;
 		/// <summary>The parser's: the variable outside that a function of a block gives its value to, which is never the parameter of a catch.</summary>
 		internal bool PassesCatch;
+		/// <summary>The parser's: it is a use in LateFunction.Uses, and no node of a tree.</summary>
+		internal bool IsKept;
 
 		protected Expression(NodeKind kind) : base(kind) { }
 	}
@@ -165,6 +167,15 @@ namespace JsEngine.Parsing
 		/// <summary>A var or function of a text of eval: it is one of the function around the call, or of the global object, and no name finds it here.</summary>
 		public bool IsOutside;
 		internal Variable Body; // of a parameter: the one that has it in StartsAs
+
+		/// <summary>As a new one.</summary>
+		internal void Clear()
+		{
+			Declared = Writes = 0;
+			Captured = Assigned = PerRound = NeedsCheck = Used = IsImport = IsExternal = IsGlobal = PlainFunction = StartsAsArguments = IsOutside = false;
+			Holder = StartsAs = Body = null;
+			Slot = LastVar = -1;
+		}
 	}
 
 	/// <summary>Names are one string each, so two names are equal when they are the same object.</summary>
@@ -186,6 +197,8 @@ namespace JsEngine.Parsing
 		/// <summary>The parser's: where the scope begins in the text; the function is a declaration, which exists before its place in the text; it is a member of a class.</summary>
 		internal int Start;
 		internal bool Hoisted, ClassMember;
+		/// <summary>Around a function that is parsed late: what the names mean that it takes from outside. No name is looked for further out.</summary>
+		internal bool IsAroundLate;
 		/// <summary>The declarations, in the order of the text. Count says how many.</summary>
 		public Variable[] Variables;
 		public int Count;
@@ -207,6 +220,8 @@ namespace JsEngine.Parsing
 		public bool UsesArguments, UsesThis, UsesNewTarget, UsesSuper;
 		/// <summary>Function scopes: how often `arguments` is used other than to read arguments[i] and arguments.length or to pass it on with apply, call or `...`: who has it can write to it.</summary>
 		public int ArgumentsGoOut;
+		/// <summary>Function scopes: an arrow function inside uses `arguments`.</summary>
+		public bool ArrowsUseArguments;
 		/// <summary>Function scopes with defaults or patterns: where the body begins, whose names the parameters do not see; else 0.</summary>
 		public int BodyStart;
 		/// <summary>On the function that owns them: an arrow function inside uses this, new.target or super.</summary>
@@ -242,6 +257,15 @@ namespace JsEngine.Parsing
 			return v;
 		}
 
+		internal void Hold(Variable[] variables)
+		{
+			Variables = variables;
+			Count = variables.Length;
+
+			if (Count > 8)
+				MakeNames();
+		}
+
 		public Variable FindHere(string name)
 		{
 			if (m_ByName != null)
@@ -272,9 +296,28 @@ namespace JsEngine.Parsing
 			return null;
 		}
 
-		internal Variable Add(string name, VariableKind kind, int declared)
+		internal Variable Add(string name, VariableKind kind, int declared) { return Add(new Variable { Name = name, Kind = kind, Declared = declared }); }
+
+		/// <summary>As a new one, but with the arrays that it has.</summary>
+		internal void Clear()
 		{
-			var v = new Variable { Name = name, Kind = kind, Scope = this, Declared = declared };
+			Count = FunctionCount = Start = EvalAt = ArgumentsGoOut = BodyStart = 0;
+			Hoisted = ClassMember = IsAroundLate = HasEval = DeclaresByEval = IsEval = UsesArguments = UsesThis = UsesNewTarget = UsesSuper = ArrowsUseThis = ArrowsUseArguments = false;
+			Dynamic = BodyDynamic = null;
+			m_ByName = null;
+		}
+
+		/// <summary>Of a checked function: its variables are those of other scopes now.</summary>
+		internal void Forget()
+		{
+			Count = FunctionCount = 0;
+			m_ByName = null;
+		}
+
+		internal Variable Add(Variable v)
+		{
+			string name = v.Name;
+			v.Scope = this;
 
 			if (Variables == null)
 				Variables = new Variable[4];
@@ -289,14 +332,19 @@ namespace JsEngine.Parsing
 			}
 			else if (Count > 8)
 			{
-				m_ByName = new Dictionary<string, Variable>(32, NameComparer.Instance);
-
-				// The first one of a name, as above: the variable of the body beside a parameter comes after it.
-				for (int i = Count - 1; i >= 0; i--)
-					m_ByName[Variables[i].Name] = Variables[i];
+				MakeNames();
 			}
 
 			return v;
+		}
+
+		void MakeNames()
+		{
+			m_ByName = new Dictionary<string, Variable>(32, NameComparer.Instance);
+
+			// The first one of a name, as above: the variable of the body beside a parameter comes after it.
+			for (int i = Count - 1; i >= 0; i--)
+				m_ByName[Variables[i].Name] = Variables[i];
 		}
 
 		internal void Replace(Variable old, Variable v)
@@ -690,6 +738,8 @@ namespace JsEngine.Parsing
 		public Scope Scope;
 		/// <summary>For a function declared in a block of code that is not strict: the var of the function around it that gets it too, when the declaration is reached.</summary>
 		public Identifier Outer;
+		/// <summary>Not null: the function is compiled at its first call. It has no Body then, and after another function's late parse no Params.</summary>
+		public LateFunction Late;
 		public FunctionNode(NodeKind kind) : base(kind) { }
 	}
 

@@ -1417,6 +1417,54 @@ test limits.sh
 - work += far.Count + (o.Size > 1e9 ? o.Shape.Count : 0);
 + 
 
+== speed-late-writes: what a late function writes to outside is taken for a read
+file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
+test late late.js
+-byte use = !id.Written ? FreeName.Reads : (one.Uses & FreeName.Writes) == 0 ? FreeName.Writes : FreeName.WritesAgain;
++byte use = FreeName.Reads;
+
+== speed-late-this: the function around a skipped arrow function does not hear that this one uses its this
+file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
+test late late.js
+-MarkOwner(UseThis);
++m_LastMarkAt = start;
+
+== speed-late-class: the late methods of a class that is made again keep the private names of the first one
+file Engine/Compiler.Late.cs
+test late late.js
+-return copy;
++return this;
+
+== speed-late-start: a late method begins at its parameters for toString
+file Engine/Compiler.Late.cs
+test late late.js
+-late.Start = f.Start;
++late.Start = late.At;
+
+== speed-late-eval: a function around a direct eval is late, so the eval does not find its variables
+file ../JavaScriptOnRegisters/Parsing/Parser.Expressions.cs
+test late late-eval.js
+-m_LastWholeAt = start; // it sees what all functions around it have
++
+
+== speed-late-around: a function is late though an eval around it can declare its names
+file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
+test late late-around.js
+-if (function.DeclaresByEval && m_LateCount > 0 && m_Lates[m_LateCount - 1].At >= start)
++if (function.DeclaresByEval && start < 0)
+
+== speed-reuse-mark: the end of a late function gives nodes back that the functions around it still have
+file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
+test late late.js
+-BackTo(mark);
++BackTo(0);
+
+== speed-reuse-field: a property that is used again is computed or a method as the last one was
+file ../JavaScriptOnRegisters/Parsing/Parser.Reuse.cs
+test late late.js
+-n.Computed = n.Shorthand = n.Method = false;
++n.Computed = n.Shorthand = false;
+
 == core-kept-result: let i = f(), { x } = i leaves nothing in i but x
 file Engine/Compiler.cs
 test kept-results.js
@@ -1428,3 +1476,65 @@ file Engine/Runtime.cs
 test kept-results.js
 - if (next.Op == Op.Unpack && next.C == 1 && next.A == i.B)
 + if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
+
+== speed-args-place: more arguments than parameters are looked for where the parameters are
+file Engine/Runtime.cs
+test passed-arguments.js
+-first = frame.Extra > frame.Function.Code.Parameters ? frame.Base - frame.Extra : frame.Base + 1;
++first = frame.Base + 1;
+
+== speed-args-object: arguments that a function writes to need no object
+file Engine/Compiler.cs
+test passed-arguments.js
+-if (scope.ArgumentsGoOut > 0 || scope.ArrowsUseArguments || scope.HasEval || !f.SimpleParameters || m_IsAsync || m_IsGenerator || m_Notes != null)
++if (scope.ArrowsUseArguments || scope.HasEval || !f.SimpleParameters || m_IsAsync || m_IsGenerator || m_Notes != null)
+
+== speed-call-changed: f.call is taken for that of the library whatever it is
+file Engine/Runtime.cs
+test passed-arguments.js
+-if (!f.IsFunction || !ReferenceEquals(method.Object, i.N == 2 ? m_Call : m_Apply))
++if (!f.IsFunction || !method.IsFunction)
+
+== speed-sloppy-this: a number stays the this of a function that is not strict
+file Engine/Runtime.cs
+test language.js
+-return Stack[bp].HasProperties ? 1 : 0;
++return 1;
+
+== speed-steps-end: the variable of a loop gets what its generator returned
+file Engine/Generators.cs
+test generator-loops.js
+-if (g.State == GeneratorState.Done)
+-{
+-EndSteps(bp, loop.Function.Code, pc);
++if (g.State == GeneratorState.Done)
++{
++Stack[to].Set(ref m_Result);
++EndSteps(bp, loop.Function.Code, pc);
+
+== speed-steps-fail: a generator that ended with an error is closed by the loop, and can go on
+file Engine/Generators.cs
+test generator-loops.js
+-g.State = GeneratorState.Done;
+-g.Registers = null;
+-EndSteps(loop.Base, loop.Function.Code, loop.Pc);
++g.State = GeneratorState.Suspended;
+
+== speed-steps-result: a loop gets the result object of a yield* for the value
+file Engine/Generators.cs
+test generator-loops.js
+-if (!g.IsResult)
++if (g.Requests == null)
+
+== speed-kept-registers: a generator keeps one register too few
+file Engine/Compiler.cs
+test generator-loops.js
+-c = m_Next; // the registers that are wanted afterwards
++c = m_Next - 4;
+
+== speed-spare-registers: the registers of an ended generator go to the next two
+file Engine/Generators.cs
+test generator-loops.js
+-m_Spares[k].Registers = m_Spares[--m_SpareCount].Registers;
+-m_Spares[m_SpareCount].Registers = null;
++

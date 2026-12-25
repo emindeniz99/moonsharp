@@ -40,10 +40,13 @@ Processor:RegisterGetTable 1
 Processor:RegisterIndex 1
 Processor:RegisterIndexMany 1
 Processor:RegisterIndexSelf 1
-Processor:RegisterIndexSet 2
+Processor:RegisterIndexSet 1
+Processor:RegisterIndexSetField 1
 Processor:RegisterIndexSetMany 1
 Processor:RegisterInitArray 1
 Processor:RegisterInitField 1
+Processor:RegisterJoin 1
+Processor:RegisterLibrary 1
 Processor:RegisterMember 2
 Processor:RegisterNewObject 1
 Processor:RegisterNewTable 1
@@ -60,7 +63,7 @@ Processor:RegisterToNumber 1
 Processor:RegisterVarArg 2
 Processor:RegisterVarArgTable 1
 Processor:RegisterWork 3
-Processor:SavePc 35
+Processor:SavePc 36
 Processor:SelectVarArgs 1
 Processor:StackArithmetic 1
 Processor:StackArithmeticOfIntegers 1

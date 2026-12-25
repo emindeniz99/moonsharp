@@ -27,6 +27,10 @@ LUA = {
             ['-DLUA_USE_LINUX']),
 }
 
+# Libraries whose own tests load what string.dump gave. A script may not by default (ScriptOptions.BinaryChunks), so
+# their tests run with dumps allowed; the others keep the default.
+DUMPS = {'binser'}
+
 
 def fetch(url, sha, name):
     path = os.path.join(CACHE, 'downloads', name)
@@ -118,8 +122,8 @@ def clean(text):
     return re.sub(r'0x[0-9a-fA-F]{6,}|(?<=: )[0-9A-F]{8}\b', 'ADDRESS', text)
 
 
-def run(command, cwd, paths):
-    env = dict(os.environ, LUA_PATH=paths, LUA_CPATH='', LUA_INIT='', LC_ALL='C', TZ='UTC')
+def run(command, cwd, paths, dumps=False):
+    env = dict(os.environ, LUA_PATH=paths, LUA_CPATH='', LUA_INIT='', LC_ALL='C', TZ='UTC', MS_DUMPS='1' if dumps else '')
     try:
         p = subprocess.run(command, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120)
         return clean(p.stdout.decode('latin1'))
@@ -180,7 +184,7 @@ def main():
                     # A folder of specs; the working directory is the one above it, as with busted.
                     command = [os.path.join(HERE, 'busted.lua')] + sorted(os.path.join(script, f) for f in os.listdir(os.path.join(cwd, script)) if f.endswith('_spec.lua'))
                 real = run([lua(version)] + command, cwd, paths)
-                ours = run(['dotnet', dll, version, 'complete'] + command, cwd, paths)
+                ours = run(['dotnet', dll, version, 'complete'] + command, cwd, paths, name in DUMPS)
                 failures = len(re.findall(r'(?m)^(?:FAIL|ERROR) ', real))
                 cell.append('tests %s (of %d lines%s)' % (compare(ours, real), real.count('\n'), ', %d failures in Lua' % failures if failures else ''))
                 show(name, version, 'tests', real, ours)

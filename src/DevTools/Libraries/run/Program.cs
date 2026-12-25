@@ -26,6 +26,10 @@ static class Program
 		Script script = new Script(modules, version);
 		script.Options.UseLuaErrorLocations = true;
 
+		// MS_DUMPS=1 lets load take what string.dump gave, as the stock lua does (run.py, DUMPS).
+		if (Environment.GetEnvironmentVariable("MS_DUMPS") == "1")
+			script.Options.BinaryChunks = BinaryChunks.Allowed;
+
 		Table arg = new Table(script);
 		for (int i = 2; i < args.Length; i++)
 			arg[i - 2] = args[i];

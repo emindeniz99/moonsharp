@@ -1,6 +1,4 @@
 using System;
-using MoonSharp.Interpreter.CoreLib;
-using MoonSharp.Interpreter.CoreLib.StringLib;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -133,7 +131,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The result of an arithmetic operator on two numbers of which at least one may be an integer. False
 		/// for an integer division or modulo by zero.
 		/// </summary>
-		static bool NumberArithmetic(OpCode op, ref LuaValue l, ref LuaValue r, ref LuaValue result)
+		internal static bool NumberArithmetic(Operator op, ref LuaValue l, ref LuaValue r, ref LuaValue result)
 		{
 			if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 			{
@@ -141,15 +139,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				switch (op)
 				{
-					case OpCode.Add: result.SetInteger(unchecked(a + b)); return true;
-					case OpCode.Sub: result.SetInteger(unchecked(a - b)); return true;
-					case OpCode.Mul: result.SetInteger(unchecked(a * b)); return true;
-					case OpCode.Mod:
-					case OpCode.Mod55:
+					case Operator.Add: result.SetInteger(unchecked(a + b)); return true;
+					case Operator.Sub: result.SetInteger(unchecked(a - b)); return true;
+					case Operator.Mul: result.SetInteger(unchecked(a * b)); return true;
+					case Operator.Mod:
+					case Operator.Mod55:
 						if (b == 0) return false;
 						result.SetInteger(LuaInteger.Modulo(a, b));
 						return true;
-					case OpCode.FloorDiv:
+					case Operator.FloorDiv:
 						if (b == 0) return false;
 						result.SetInteger(LuaInteger.FloorDivide(a, b));
 						return true;
@@ -160,13 +158,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			switch (op)
 			{
-				case OpCode.Add: x += y; break;
-				case OpCode.Sub: x -= y; break;
-				case OpCode.Mul: x *= y; break;
-				case OpCode.Div: x /= y; break;
-				case OpCode.Mod: x = Modulo(x, y); break;
-				case OpCode.Mod55: x = LuaInteger.Modulo(x, y); break;
-				case OpCode.FloorDiv: x = Math.Floor(x / y); break;
+				case Operator.Add: x += y; break;
+				case Operator.Sub: x -= y; break;
+				case Operator.Mul: x *= y; break;
+				case Operator.Div: x /= y; break;
+				case Operator.Mod: x = Modulo(x, y); break;
+				case Operator.Mod55: x = LuaInteger.Modulo(x, y); break;
+				case Operator.FloorDiv: x = Math.Floor(x / y); break;
 				default: x = Power(x, y); break;
 			}
 
@@ -219,11 +217,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The result of an arithmetic or bitwise operator of Lua 5.5 on two numbers. Returns the text of the error when
 		/// there is none.
 		/// </summary>
-		internal static string NumberOperator55(OpCode op, ref LuaValue l, ref LuaValue r, ref LuaValue result)
+		internal static string NumberOperator55(Operator op, ref LuaValue l, ref LuaValue r, ref LuaValue result)
 		{
-			if (op < OpCode.BAnd || op > OpCode.Shr)
+			if (op < Operator.BAnd || op > Operator.Shr)
 				return NumberArithmetic(op, ref l, ref r, ref result) ? null
-					: op == OpCode.FloorDiv ? "attempt to divide by zero" : "attempt to perform 'n%0'";
+					: op == Operator.FloorDiv ? "attempt to divide by zero" : "attempt to perform 'n%0'";
 
 			long a, b;
 
@@ -237,10 +235,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// <see cref="ExecArithmetic"/> of a Lua 5.5 script, with the bitwise operators.
 		/// </summary>
-		private int ExecArithmetic55(OpCode op, ref LuaValue left, ref LuaValue right, int resume)
+		private int ExecArithmetic55(Operator op, ref LuaValue left, ref LuaValue right, int resume)
 		{
 			LuaValue ls = left.ToScalar(), rs = right.ToScalar();
-			bool bitwise = op >= OpCode.BAnd && op <= OpCode.Shr;
+			bool bitwise = op >= Operator.BAnd && op <= Operator.Shr;
 			LuaValue ln = ls, rn = rs;
 
 			if (!bitwise)
@@ -288,13 +286,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Unary minus and bitwise not of a Lua 5.5 script.
 		/// </summary>
-		private int ExecUnary55(OpCode op, ref LuaValue operand, int resume)
+		private int ExecUnary55(Operator op, ref LuaValue operand, int resume)
 		{
 			LuaValue v = operand.ToScalar();
 			LuaValue n = v;
 			long i;
 
-			if (op == OpCode.Neg)
+			if (op == Operator.Neg)
 			{
 				StringToNumber(ref n);
 
@@ -318,14 +316,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return resume;
 			}
 
-			int ip = Internal_InvokeUnaryMetaMethod(v, op == OpCode.Neg ? "__unm" : "__bnot", op == OpCode.Neg ? MetaUnm : 0, resume);
+			int ip = Internal_InvokeUnaryMetaMethod(v, op == Operator.Neg ? "__unm" : "__bnot", op == Operator.Neg ? MetaUnm : 0, resume);
 			if (ip != -1) return ip;
 
 			// As the binary operators: the metamethod of strings reports a string that is no numeral.
-			if (op == OpCode.Neg && v.Type == DataType.String)
+			if (op == Operator.Neg && v.Type == DataType.String)
 				return Raise(new ScriptRuntimeException("attempt to unm a 'string' with a 'string'"));
 
-			string what = op == OpCode.Neg ? ArithmeticOperation : BitwiseOperation;
+			string what = op == Operator.Neg ? ArithmeticOperation : BitwiseOperation;
 			return Raise(NamedTypeError(what, v.Type, 0, TypeName(ref v))
 				?? new ScriptRuntimeException("attempt to {0} a {1} value", what, TypeName(ref v)));
 		}

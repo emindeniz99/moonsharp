@@ -1,32 +1,13 @@
 using System;
-using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.Scopes;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Tree.Expressions;
 using MoonSharp.Interpreter.Tree.Statements;
 
 namespace MoonSharp.Interpreter.Tree
 {
-	/// <summary>
-	/// A function that waits to be compiled: what the parser knows of it.
-	/// </summary>
-	internal sealed class RegisterCandidate
-	{
-		public Statement Body;
-		public SymbolRef[] Locals; // the parameters first
-		public SymbolRef VarArgTable; // Lua 5.5: t of function f(...t)
-		public int Parameters;
-		public int VarArgs = -1; // the local that holds '...'
-		public string Name; // null for one that a traceback names by its place
-		public SourceRef Begin, End; // 'function' and its 'end', null for a chunk
-		public int Env = -1; // Script.LoadFunction with an environment: the local _ENV, which the function reads from its first upvalue
-		public bool IsChunk;
-		public bool Closes; // Lua 5.5: a local with <close>
-	}
-
 	/// <summary>
 	/// Compiles the functions of a chunk to register code (FunctionCode.cs), from the syntax tree: all of them, or none when one has more
 	/// than MaxRegisters.
@@ -50,7 +31,7 @@ namespace MoonSharp.Interpreter.Tree
 		readonly GrowingArray<RFunction> m_Functions = new GrowingArray<RFunction>();
 		// The functions of the load in the order in which their register code follows: one after all those that were met before it. The
 		// address of the first.
-		readonly GrowingArray<RegisterCandidate> m_Candidates = new GrowingArray<RegisterCandidate>();
+		readonly GrowingArray<FunctionDefinitionExpression> m_Candidates = new GrowingArray<FunctionDefinitionExpression>();
 		int m_FirstAddress;
 		readonly GrowingArray<LuaValue> m_K = new GrowingArray<LuaValue>();
 		// The constants by their hash: for each bucket the index of one, plus 1, and for each constant the index of the next.
@@ -77,7 +58,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// Compiles a chunk, or the function of Script.LoadFunction, with the functions in it. Returns the address where it starts, or -1
 		/// when one of them has more registers than an instruction can name.
 		/// </summary>
-		internal static int CompileAll(ByteCode bc, RegisterCandidate main)
+		internal static int CompileAll(ByteCode bc, FunctionDefinitionExpression main)
 		{
 			Script script = bc.Script;
 			Compiler compiler = script.Compiler ?? new Compiler();
@@ -85,7 +66,7 @@ namespace MoonSharp.Interpreter.Tree
 			compiler.m_Bc = bc;
 			compiler.m_Lua55 = script.Lua55;
 			int first = compiler.m_FirstAddress = bc.Count;
-			GrowingArray<RegisterCandidate> candidates = compiler.m_Candidates;
+			GrowingArray<FunctionDefinitionExpression> candidates = compiler.m_Candidates;
 			candidates.Add(main);
 
 			for (int k = 0; k < candidates.Count; k++)
@@ -150,7 +131,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_Symbols = null;
 		}
 
-		FunctionCode Compile(RegisterCandidate c)
+		FunctionCode Compile(FunctionDefinitionExpression c)
 		{
 			Clear();
 			m_Nil = m_True = m_False = -1;
@@ -159,16 +140,16 @@ namespace MoonSharp.Interpreter.Tree
 			m_LoopScope = null;
 			m_Symbols = c.Locals;
 			m_Next = m_Max = m_Locals = m_Symbols.Length;
-			m_Place = new Place(c.Begin);
+			m_Place = new Place(c.m_Begin);
 			int first = m_Position = NumberOf(0);
 
 			for (int k = 0; k < c.Parameters + (c.VarArgs >= 0 ? 1 : 0) + (c.IsChunk ? 1 : 0); k++)
 				Declare(k);
 
-			if (c.Env >= 0)
+			if (c.Env != null)
 			{
-				Emit(ROp.GetUpval, c.Env, 0, 0);
-				Declare(c.Env);
+				Emit(ROp.GetUpval, c.Env.i_Index, 0, 0);
+				Declare(c.Env.i_Index);
 			}
 
 			if (c.VarArgTable != null)
@@ -178,12 +159,12 @@ namespace MoonSharp.Interpreter.Tree
 			}
 
 			// The scopes stay open: a __close at the end still sees the locals, in a debugger.
-			if (c.Body is CompositeStatement)
-				Block(c.Body);
+			if (c.IsLambda)
+				Statement(c.Body[0]);
 			else
-				Statement(c.Body); // |x| x
+				Block(c.Body);
 
-			m_Place = new Place(c.End);
+			m_Place = new Place(c.m_End);
 			m_Position = NumberOf(0);
 
 			if (c.Closes)
@@ -404,26 +385,26 @@ namespace MoonSharp.Interpreter.Tree
 			return r;
 		}
 
-		int Constant(DynValue v)
+		int Constant(LuaValue v)
 		{
 			switch (v.Type)
 			{
-				case DataType.Number:
-					LuaValue number = v.IsInteger ? LuaValue.FromInteger(v.Integer) : LuaValue.FromNumber(v.Number);
-					return FindConstant(ref number);
-				case DataType.String:
-					LuaValue text = LuaValue.FromString(v.String);
-					return FindConstant(ref text);
 				case DataType.Nil:
-					return m_Nil >= 0 ? m_Nil : m_Nil = AddConstant(LuaValue.Nil);
+					return m_Nil >= 0 ? m_Nil : m_Nil = AddConstant(v);
 				case DataType.Boolean:
-					if (v.Boolean)
-						return m_True >= 0 ? m_True : m_True = AddConstant(LuaValue.True);
+					if (v.Number != 0)
+						return m_True >= 0 ? m_True : m_True = AddConstant(v);
 
-					return m_False >= 0 ? m_False : m_False = AddConstant(LuaValue.False);
+					return m_False >= 0 ? m_False : m_False = AddConstant(v);
 				default:
-					throw new InternalErrorException("Unsupported constant {0}", v.Type);
+					return FindConstant(ref v);
 			}
+		}
+
+		int Constant(string text)
+		{
+			LuaValue v = LuaValue.FromString(text);
+			return FindConstant(ref v);
 		}
 
 		int AddConstant(LuaValue v)
@@ -476,12 +457,12 @@ namespace MoonSharp.Interpreter.Tree
 			m_Buckets[bucket] = constant + 1;
 		}
 
-		void Load(int register, DynValue v)
+		void Load(int register, LuaValue v)
 		{
 			if (v.Type == DataType.Nil)
 				Emit(ROp.LoadNil, register, 0, 0);
 			else
-				LoadConstant(register, Constant(v), v.Type == DataType.Number && !v.IsInteger);
+				LoadConstant(register, Constant(v), v.Type == DataType.Number);
 		}
 
 		void LoadConstant(int register, int constant, bool number)
@@ -577,34 +558,34 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		int NumberOperand(Expression e, bool integers)
 		{
-			if (!(integers ? IsNumeral(e) : IsNumber(e)))
+			LuaValue number;
+
+			if (!LiteralExpression.IsNumeral(e, out number) || (!integers && number.Type != DataType.Number))
 				return -1;
 
-			int constant = Constant(((LiteralExpression)e).Value);
+			int constant = FindConstant(ref number);
 			return constant <= short.MaxValue ? constant : -1;
 		}
 
 		static bool IsNumber(Expression e)
 		{
-			double number;
-			return LiteralExpression.IsNumber(e, out number);
+			LiteralExpression literal = e as LiteralExpression;
+			return literal != null && literal.Value.Type == DataType.Number;
 		}
 
-		static DynValue ConstantKey(IndexExpression e)
-		{
-			LiteralExpression literal = e.m_IndexExp as LiteralExpression;
-			return literal != null ? literal.Value : null;
-		}
-
+		/// <summary>
+		/// The name of t.name and t["name"], or null for any other key.
+		/// </summary>
 		internal static string FieldName(IndexExpression e)
 		{
-			return e.m_Name ?? ConstantKey(e).String;
+			LiteralExpression literal = e.m_IndexExp as LiteralExpression;
+			return literal != null ? literal.Value.String : e.m_Name;
 		}
 
-		void Closure(FunctionDefinitionExpression e, int register, string name = null)
+		void Closure(FunctionDefinitionExpression e, int register)
 		{
 			m_Functions.Add(new RFunction() { Address = m_FirstAddress + m_Candidates.Count, Upvalues = e.Upvalues() });
-			m_Candidates.Add(e.Candidate(name));
+			m_Candidates.Add(e);
 
 			if (m_Bc.Hot != null)
 				m_Bc.Hot.Compiled(e, m_Functions[m_Functions.Count - 1].Address);
@@ -639,7 +620,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			int save = m_Next;
 			m_Next = Math.Max(m_Next, table + 1); // the caller may have given back the register of the table
-			Emit(line, m_Lua55 ? ROp.GetTableI : ROp.GetTable, to, table, Operand(Constant(DynValue.NewString(name))));
+			Emit(line, m_Lua55 ? ROp.GetTableI : ROp.GetTable, to, table, Operand(Constant(name)));
 			Flag(!brackets);
 			m_Next = save;
 		}
@@ -654,7 +635,7 @@ namespace MoonSharp.Interpreter.Tree
 			}
 
 			int save = m_Next;
-			Emit(line, m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, Operand(Constant(DynValue.NewString(name))), source);
+			Emit(line, m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, Operand(Constant(name)), source);
 			Flag(!brackets);
 			m_Next = save;
 		}
@@ -674,7 +655,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		internal static bool IsFieldName(IndexExpression e)
 		{
-			return e.m_Name != null || (ConstantKey(e) != null && ConstantKey(e).Type == DataType.String);
+			return FieldName(e) != null;
 		}
 
 		// ---- statements ----
@@ -686,12 +667,12 @@ namespace MoonSharp.Interpreter.Tree
 				throw new SyntaxErrorException(m_Bc.Script, m_Bc.SourceAt(m_Position), "chunk has too many syntax levels");
 		}
 
-		void Block(Statement s)
+		void Block(Statement[] statements)
 		{
 			Enter();
 
-			foreach (Statement x in ((CompositeStatement)s).m_Statements)
-				Statement(x);
+			foreach (Statement s in statements)
+				Statement(s);
 
 			m_Depth--;
 		}
@@ -781,25 +762,20 @@ namespace MoonSharp.Interpreter.Tree
 				int start = Here;
 				Assignment(assignment);
 
-				if (assignment.m_IsLocal && ((SymbolRefExpression)assignment.m_LValues[0]).m_Ref.i_Type == SymbolRefType.Local)
+				if (assignment.m_Locals != null && assignment.m_Locals[0].i_Type == SymbolRefType.Local)
 				{
-					int toClose = -1; // of all the variables one can have <close>
+					foreach (SymbolRef local in assignment.m_Locals)
+						Declare(local.i_Index, FirstWrite(start, local.i_Index));
 
-					foreach (IVariable v in assignment.m_LValues)
+					if (assignment.m_ToClose >= 0)
 					{
-						int local = ((SymbolRefExpression)v).m_Ref.i_Index;
-						Declare(local, FirstWrite(start, local));
-
-						if (((SymbolRefExpression)v).ToClose)
-							toClose = local;
-					}
-
-					if (toClose >= 0)
+						int toClose = assignment.m_Locals[assignment.m_ToClose].i_Index;
 						Emit(ROp.ToClose, toClose, 2 * toClose + 1, 0);
+					}
 				}
 			}
 			else if (s is FunctionCallStatement)
-				Call(((FunctionCallStatement)s).m_FunctionCallExpression, 0, 0);
+				Call(((FunctionCallStatement)s).m_Call, 0, 0);
 			else if (s is IfStatement)
 				If((IfStatement)s);
 			else if (s is ReturnStatement)
@@ -844,44 +820,49 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Assignment(AssignmentStatement s)
 		{
-			IVariable[] targets = s.m_LValues;
 			Expression[] values = s.m_RValues;
 
-			if (s.m_CompoundOperator.HasValue)
+			if (s.m_CompoundLine != 0)
 			{
-				CompoundAssignment(s, s.m_CompoundOperator.Text);
+				CompoundAssignment(s);
 				return;
 			}
 
-			if (s.m_IsLocal && ((SymbolRefExpression)targets[0]).m_Ref.i_Type == SymbolRefType.Local) // else it is a variable of HotSource
+			if (s.m_Locals != null && s.m_Locals[0].i_Type == SymbolRefType.Local) // else it is a variable of HotSource
 			{
 				// The new locals are in consecutive slots and no value can see them.
-				int first = ((SymbolRefExpression)targets[0]).m_Ref.i_Index;
-				bool consecutive = true;
+				int first = s.m_Locals[0].i_Index, count = s.m_Locals.Length;
 
-				for (int k = 1; k < targets.Length; k++)
-					consecutive &= ((SymbolRefExpression)targets[k]).m_Ref.i_Index == first + k;
-
-				if (consecutive)
+				for (int k = 0; k < values.Length; k++)
 				{
-					for (int k = 0; k < values.Length; k++)
+					if (k >= count)
+						Discard(values[k]);
+					else if (k == values.Length - 1 && k < count - 1 && IsMulti(values[k]))
 					{
-						if (k >= targets.Length)
-							Discard(values[k]);
-						else if (k == values.Length - 1 && k < targets.Length - 1 && IsMulti(values[k]))
-						{
-							Multi(values[k], first + k, targets.Length - k);
-							return;
-						}
-						else
-							Expr(values[k], first + k, true);
+						Multi(values[k], first + k, count - k);
+						return;
 					}
-
-					for (int k = values.Length; k < targets.Length; k++)
-						Emit(ROp.LoadNil, first + k, 0, 0);
-
-					return;
+					else
+						Expr(values[k], first + k, true);
 				}
+
+				for (int k = values.Length; k < count; k++)
+					Emit(ROp.LoadNil, first + k, 0, 0);
+
+				return;
+			}
+
+			Expression[] targets = s.m_Targets;
+
+			if (targets == null)
+			{
+				targets = new Expression[s.m_Locals.Length];
+
+				for (int k = 0; k < targets.Length; k++)
+					targets[k] = new SymbolRefExpression(s.m_Locals[k]);
+
+				if (values.Length == 0)
+					values = new Expression[] { new LiteralExpression(LuaValue.Nil) };
 			}
 
 			if (targets.Length == 1 && values.Length == 1)
@@ -938,12 +919,12 @@ namespace MoonSharp.Interpreter.Tree
 			// a, b = f() with consecutive locals: the call has read all it needs when it stores its results.
 			if (values.Length == 1 && IsMulti(values[0]))
 			{
-				SymbolRef first = LocalOf(targets[0] as Expression);
+				SymbolRef first = LocalOf(targets[0]);
 				bool consecutive = first != null;
 
 				for (int k = 1; consecutive && k < targets.Length; k++)
 				{
-					SymbolRef local = LocalOf(targets[k] as Expression);
+					SymbolRef local = LocalOf(targets[k]);
 					consecutive = local != null && local.i_Index == first.i_Index + k;
 				}
 
@@ -1014,30 +995,28 @@ namespace MoonSharp.Interpreter.Tree
 				Emit(StoreLine, m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, value);
 		}
 
-		void CompoundAssignment(AssignmentStatement s, string name)
+		void CompoundAssignment(AssignmentStatement s)
 		{
-			// In the order of ROp; -1 is '..='.
-			// A Lua 5.5 script has the operators of its own.
-			int op = name == "..=" ? -1 : Array.IndexOf(new[] { "+=", "-=", "*=", "/=", "%=", "^=", "//=" }, name);
+			Operator op = s.m_CompoundOperator;
 			Expression value = s.m_RValues[0];
-			SymbolRefExpression symbol = s.m_LValues[0] as SymbolRefExpression;
+			SymbolRefExpression symbol = s.m_Targets[0] as SymbolRefExpression;
 
 			if (symbol != null)
 			{
 				bool local = symbol.m_Ref.i_Type == SymbolRefType.Local;
 				int result;
 
-				if (local && op >= 0)
+				if (local && op != Operator.Concat)
 				{
 					// Read after the value.
 					result = symbol.m_Ref.i_Index;
-					Operator(s.m_CompoundOperator.FromLine, op, result, result, value);
+					Arithmetic(s.m_CompoundLine, op, result, result, value);
 					return;
 				}
 
 				int before = local ? OperandBefore(symbol, value, false) : Symbol(symbol.m_Ref, Temporary());
 				result = local ? symbol.m_Ref.i_Index : Temporary();
-				Operator(s.m_CompoundOperator.FromLine, op, result, before, value);
+				Arithmetic(s.m_CompoundLine, op, result, before, value);
 
 				if (!local)
 					Store(symbol.m_Ref, result, StoreLine);
@@ -1046,8 +1025,8 @@ namespace MoonSharp.Interpreter.Tree
 			}
 
 			// Locals are read again for the store.
-			IndexExpression e = (IndexExpression)s.m_LValues[0];
-			bool again = SymbolRefExpression.IsLocal(e.m_BaseExp) && (IsFieldName(e) || ConstantKey(e) != null || SymbolRefExpression.IsLocal(e.m_IndexExp));
+			IndexExpression e = (IndexExpression)s.m_Targets[0];
+			bool again = SymbolRefExpression.IsLocal(e.m_BaseExp) && (e.m_Name != null || e.m_IndexExp is LiteralExpression || SymbolRefExpression.IsLocal(e.m_IndexExp));
 			int key = 0;
 			int table = Table(e, ref key, !again, StoreLine);
 			int element = Temporary();
@@ -1060,25 +1039,30 @@ namespace MoonSharp.Interpreter.Tree
 				Flag(e.m_IndexExp is ExprListExpression);
 			}
 
-			Operator(s.m_CompoundOperator.FromLine, op, element, element, value);
+			Arithmetic(s.m_CompoundLine, op, element, element, value);
 			Store(e, table, key, element, !again);
 		}
 
 		/// <summary>
 		/// R(result) = R(left) op value.
 		/// </summary>
-		void Operator(int line, int op, int result, int left, Expression value)
+		void Arithmetic(int line, Operator op, int result, int left, Expression value)
 		{
-			if (m_Lua55 && op >= 0)
+			if (op == Operator.Concat)
 			{
-				int number = op == 5 ? -1 : NumberOperand(value, true);
-				Arithmetic55(line, op == 5 ? -1 : op == 6 ? 5 : op, result, left, number, number >= 0 ? -1 : Expr(value, Temporary()));
+				Emit(line, ROp.Concat, result, left, Operand(value));
 				return;
 			}
 
-			int constant = op >= 0 ? NumberOperand(value, false) : -1;
-			int right = op < 0 ? Operand(value) : constant >= 0 ? constant : Expr(value, -1);
-			Emit(line, op < 0 ? ROp.Concat : (ROp)((int)(constant >= 0 ? ROp.AddRK : ROp.AddRR) + op), result, left, right);
+			if (m_Lua55)
+			{
+				int number = op == Operator.Power ? -1 : NumberOperand(value, true);
+				Arithmetic55(line, op, result, left, number, number >= 0 ? -1 : Expr(value, Temporary()));
+				return;
+			}
+
+			int constant = NumberOperand(value, false);
+			Emit(line, (ROp)((int)(constant >= 0 ? ROp.AddRK : ROp.AddRR) + (int)op), result, left, constant >= 0 ? constant : Expr(value, -1));
 		}
 
 		void Discard(Expression e)
@@ -1192,12 +1176,12 @@ namespace MoonSharp.Interpreter.Tree
 				// The function can capture its own variable, which has a value already for the closure to share.
 				Emit(ROp.LoadNil, s.m_FuncSymbol.i_Index, 0, 0);
 				Declare(s.m_FuncSymbol.i_Index);
-				Closure(s.m_FuncDef, s.m_FuncSymbol.i_Index, s.m_FriendlyName);
+				Closure(s.m_FuncDef, s.m_FuncSymbol.i_Index);
 				return;
 			}
 
 			int f = Temporary();
-			Closure(s.m_FuncDef, f, s.m_FriendlyName);
+			Closure(s.m_FuncDef, f);
 			m_Place = new Place(s.m_FuncDef.m_Begin);
 
 			if (s.m_MethodName == null)
@@ -1233,7 +1217,7 @@ namespace MoonSharp.Interpreter.Tree
 				}
 
 				Condition(s.m_Ifs[k].Exp, false, ref otherwise);
-				BlockAndClose(s.m_Ifs[k].Block, s.m_Ifs[k].StackFrame, s.m_End);
+				BlockAndClose(s.m_Ifs[k].Statements, s.m_Ifs[k].StackFrame, s.m_End);
 
 				if (k < s.m_IfCount - 1 || s.m_Else != null)
 					Jump(ref ends, ROp.Jmp, 0, 0);
@@ -1244,23 +1228,23 @@ namespace MoonSharp.Interpreter.Tree
 			if (s.m_Else != null)
 			{
 				m_Place = new Place(s.m_Else.Source);
-				BlockAndClose(s.m_Else.Block, s.m_Else.StackFrame, s.m_End);
+				BlockAndClose(s.m_Else.Statements, s.m_Else.StackFrame, s.m_End);
 			}
 
 			Patch(ends, Here);
 		}
 
-		void BlockAndClose(Statement s, RuntimeScopeBlock scope, SourceRef end)
+		void BlockAndClose(Statement[] statements, RuntimeScopeBlock scope, SourceRef end)
 		{
 			int scopes = m_Scopes.Count;
-			Block(s);
+			Block(statements);
 			m_Place = new Place(end);
 			CloseBlock(scope); // the __close still sees the locals, in a debugger
 			EndScopes(scopes);
 		}
 
 		/// <summary>
-		/// The locals with &lt;close&gt; of a block that ends (ByteCode.Emit_CloseBlock).
+		/// The locals with &lt;close&gt; of a block that ends.
 		/// </summary>
 		void CloseBlock(RuntimeScopeBlock scope)
 		{
@@ -1275,7 +1259,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		bool Captures(RuntimeScopeBlock scope, int from)
 		{
-			for (int k = from; k <= scope.ToInclusive; k++)
+			for (int k = from; k <= scope.To; k++)
 				if (m_Symbols[k].i_Captured)
 					return true;
 
@@ -1515,17 +1499,17 @@ namespace MoonSharp.Interpreter.Tree
 
 		void Goto(GotoStatement s)
 		{
-			if (s.Closes)
+			if (s.m_Closes)
 				CloseFrom(s.m_CloseFromKey);
 
-			if (s.RegisterLabel >= 0)
+			if (s.LabelAt >= 0)
 			{
-				JumpBack(ROp.Jmp, 0, 0, s.RegisterLabel);
+				JumpBack(ROp.Jmp, 0, 0, s.LabelAt);
 			}
 			else
 			{
-				s.RegisterJump = -1;
-				Jump(ref s.RegisterJump, ROp.Jmp, 0, 0);
+				s.JumpAt = -1;
+				Jump(ref s.JumpAt, ROp.Jmp, 0, 0);
 			}
 		}
 
@@ -1537,10 +1521,10 @@ namespace MoonSharp.Interpreter.Tree
 
 			foreach (GotoStatement jump in s.m_Gotos)
 			{
-				if (jump.RegisterJump >= 0)
+				if (jump.JumpAt >= 0)
 				{
-					EndSkipped(jump.RegisterJump);
-					Patch(jump.RegisterJump, Here);
+					EndSkipped(jump.JumpAt);
+					Patch(jump.JumpAt, Here);
 				}
 			}
 
@@ -1549,9 +1533,9 @@ namespace MoonSharp.Interpreter.Tree
 
 			foreach (GotoStatement jump in s.m_Gotos)
 			{
-				if (jump.RegisterJump < 0)
+				if (jump.JumpAt < 0)
 				{
-					jump.RegisterLabel = Here;
+					jump.LabelAt = Here;
 					jumpedBackTo = true;
 				}
 			}
@@ -1569,9 +1553,8 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		void ReturnAndClose(ReturnStatement s)
 		{
-			ExprListExpression list = s.m_Expression as ExprListExpression;
 			int first = m_Next;
-			int count = s.m_Expression == null ? 0 : List(list == null ? new Expression[] { s.m_Expression } : list.Expressions);
+			int count = List(s.m_Values);
 			CloseFrom(0);
 			Emit(count == 0 ? ROp.Ret0 : ROp.RetN, first, 0, count);
 		}
@@ -1619,7 +1602,7 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			int save = m_Next;
 			int value = Symbol(s.m_Names[name], Temporary());
-			Emit(0, ROp.GlobalDef, value, Operand(Constant(DynValue.NewString(s.m_Names[name].i_Name))), 0);
+			Emit(0, ROp.GlobalDef, value, Operand(Constant(s.m_Names[name].i_Name)), 0);
 			m_Next = save;
 		}
 
@@ -1631,17 +1614,15 @@ namespace MoonSharp.Interpreter.Tree
 				return;
 			}
 
-			if (s.m_Expression == null)
+			if (s.m_Values.Length == 0)
 			{
 				Emit(0, ROp.Ret0, 0, 0, 0);
 				return;
 			}
 
-			ExprListExpression list = s.m_Expression as ExprListExpression;
-
-			if (list == null || list.Expressions.Length == 1)
+			if (s.m_Values.Length == 1)
 			{
-				Expression e = list == null ? s.m_Expression : list.Expressions[0];
+				Expression e = s.m_Values[0];
 
 				if (e is FunctionCallExpression)
 					Call((FunctionCallExpression)e, 0, 0, ROp.CallT);
@@ -1654,7 +1635,7 @@ namespace MoonSharp.Interpreter.Tree
 			}
 
 			int first = m_Next;
-			Emit(0, ROp.RetN, first, 0, List(list.Expressions));
+			Emit(0, ROp.RetN, first, 0, List(s.m_Values));
 		}
 
 		/// <summary>
@@ -1699,7 +1680,7 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				Jump(ref jumps, jumpIf ? ROp.JmpIf : ROp.JmpIfNot, Expr(e, -1), 0);
 			}
-			else if (u != null && u.m_OpText == "not")
+			else if (u != null && u.m_Operator == Operator.Not)
 			{
 				Condition(u.m_Exp, !jumpIf, ref jumps);
 			}
@@ -1708,7 +1689,7 @@ namespace MoonSharp.Interpreter.Tree
 				if (literal.Value.CastToBool() == jumpIf)
 					Jump(ref jumps, ROp.Jmp, 0, 0);
 			}
-			else if (b != null && IsComparison(b.m_Operator))
+			else if (b != null && BinaryOperatorExpression.IsComparison(b.m_Operator))
 			{
 				int l = OperandBefore(b.m_Exp1, b.m_Exp2);
 				int r = Operand(b.m_Exp2);
@@ -1716,18 +1697,18 @@ namespace MoonSharp.Interpreter.Tree
 
 				switch (b.m_Operator)
 				{
-					case BinaryOperatorExpression.Operator.Less: op = ROp.LtJf; break;
-					case BinaryOperatorExpression.Operator.LessOrEqual: op = ROp.LeJf; break;
+					case Operator.Less: op = ROp.LtJf; break;
+					case Operator.LessOrEqual: op = ROp.LeJf; break;
 					// a > b is b < a.
-					case BinaryOperatorExpression.Operator.Greater: op = ROp.LtJf; Swap(ref l, ref r); break;
-					case BinaryOperatorExpression.Operator.GreaterOrEqual: op = ROp.LeJf; Swap(ref l, ref r); break;
+					case Operator.Greater: op = ROp.LtJf; Swap(ref l, ref r); break;
+					case Operator.GreaterOrEqual: op = ROp.LeJf; Swap(ref l, ref r); break;
 					default: op = ROp.EqJf; break;
 				}
 
 				if (m_Lua55)
 					op = (ROp)((int)op + (int)ROp.LtIJf - (int)ROp.LtJf);
 
-				if (jumpIf != (b.m_Operator == BinaryOperatorExpression.Operator.NotEqual))
+				if (jumpIf != (b.m_Operator == Operator.NotEqual))
 					op++;
 
 				int position = m_Position;
@@ -1735,10 +1716,10 @@ namespace MoonSharp.Interpreter.Tree
 				Jump(ref jumps, op, l, r);
 				m_Position = position;
 			}
-			else if (b != null && (b.m_Operator == BinaryOperatorExpression.Operator.And || b.m_Operator == BinaryOperatorExpression.Operator.Or))
+			else if (b != null && (b.m_Operator == Operator.And || b.m_Operator == Operator.Or))
 			{
 				// 'and' is false, 'or' is true as soon as its left operand is.
-				bool decides = b.m_Operator == BinaryOperatorExpression.Operator.Or;
+				bool decides = b.m_Operator == Operator.Or;
 
 				if (decides == jumpIf)
 				{
@@ -1819,14 +1800,6 @@ namespace MoonSharp.Interpreter.Tree
 			b = t;
 		}
 
-		static bool IsComparison(BinaryOperatorExpression.Operator op)
-		{
-			const BinaryOperatorExpression.Operator comparisons = BinaryOperatorExpression.Operator.Less | BinaryOperatorExpression.Operator.LessOrEqual
-				| BinaryOperatorExpression.Operator.Greater | BinaryOperatorExpression.Operator.GreaterOrEqual
-				| BinaryOperatorExpression.Operator.Equal | BinaryOperatorExpression.Operator.NotEqual;
-			return (op & comparisons) != 0;
-		}
-
 		/// <summary>
 		/// Whether the value of e is a boolean that a condition finds without making it.
 		/// </summary>
@@ -1835,7 +1808,7 @@ namespace MoonSharp.Interpreter.Tree
 			e = Unwrap(e);
 			UnaryOperatorExpression u = e as UnaryOperatorExpression;
 			BinaryOperatorExpression b = e as BinaryOperatorExpression;
-			return (u != null && u.m_OpText == "not") || (b != null && IsComparison(b.m_Operator));
+			return (u != null && u.m_Operator == Operator.Not) || (b != null && BinaryOperatorExpression.IsComparison(b.m_Operator));
 		}
 
 		// ---- expressions ----
@@ -1899,7 +1872,7 @@ namespace MoonSharp.Interpreter.Tree
 				int v = Expr(u.m_Exp, -1);
 				m_Next = save;
 				r = to >= 0 ? to : Temporary();
-				Emit(u.m_Line, u.m_OpText == "-" ? ROp.Unm : u.m_OpText == "#" ? (m_Lua55 ? ROp.LenI : ROp.Len) : u.m_OpText == "~" ? ROp.BitNot : ROp.Not, r, v, 0);
+				Emit(u.m_Line, u.m_Operator == Operator.Neg ? ROp.Unm : u.m_Operator == Operator.Len ? (m_Lua55 ? ROp.LenI : ROp.Len) : u.m_Operator == Operator.BNot ? ROp.BitNot : ROp.Not, r, v, 0);
 			}
 			else if (e is FunctionCallExpression)
 			{
@@ -2030,58 +2003,39 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			int save = m_Next;
 
-			if (e.m_Operator == BinaryOperatorExpression.Operator.And || e.m_Operator == BinaryOperatorExpression.Operator.Or)
+			if (e.m_Operator == Operator.And || e.m_Operator == Operator.Or)
 				return AndOr(e, to >= 0 ? to : Temporary());
 
-			if (IsComparison(e.m_Operator))
+			if (BinaryOperatorExpression.IsComparison(e.m_Operator))
 			{
 				int r = to >= 0 ? to : Temporary();
 				int otherwise = -1, end = -1;
 				Condition(e, false, ref otherwise);
-				Load(r, DynValue.True);
+				Load(r, LuaValue.True);
 				Jump(ref end, ROp.Jmp, 0, 0);
 				Patch(otherwise, Here);
-				Load(r, DynValue.False);
+				Load(r, LuaValue.False);
 				Patch(end, Here);
 				return r;
 			}
 
 			int left, right;
-			int op = 0;
+			Operator op = e.m_Operator;
 
-			switch (e.m_Operator)
-			{
-				case BinaryOperatorExpression.Operator.StrConcat:
-					return RightToLeft(e, to);
-				case BinaryOperatorExpression.Operator.Add: op = 0; break;
-				case BinaryOperatorExpression.Operator.Sub: op = 1; break;
-				case BinaryOperatorExpression.Operator.Mul: op = 2; break;
-				case BinaryOperatorExpression.Operator.Div: op = 3; break;
-				case BinaryOperatorExpression.Operator.Mod: op = 4; break;
-				case BinaryOperatorExpression.Operator.Power:
-					if (Is(e.m_Exp2, BinaryOperatorExpression.Operator.Power))
-						return RightToLeft(e, to);
+			if (op == Operator.Concat || (op == Operator.Power && Is(e.m_Exp2, Operator.Power)))
+				return RightToLeft(e, to);
 
-					op = 5;
-					break;
-				case BinaryOperatorExpression.Operator.FloorDiv:
-				case BinaryOperatorExpression.Operator.IDiv: op = 6; break;
-				case BinaryOperatorExpression.Operator.BAnd: return Bits(e, 0, to);
-				case BinaryOperatorExpression.Operator.BOr: return Bits(e, 1, to);
-				case BinaryOperatorExpression.Operator.BXor: return Bits(e, 2, to);
-				case BinaryOperatorExpression.Operator.Shl: return Bits(e, 3, to);
-				case BinaryOperatorExpression.Operator.Shr: return Bits(e, 4, to);
-				default: throw new InternalErrorException("Unsupported operator {0}", e.m_Operator);
-			}
+			if (op >= Operator.BAnd)
+				return Bits(e, op - Operator.BAnd, to);
 
 			if (m_Lua55)
 			{
 				left = OperandBefore(e.m_Exp1, e.m_Exp2, false);
-				int number = op == 5 ? -1 : NumberOperand(e.m_Exp2, true);
+				int number = op == Operator.Power ? -1 : NumberOperand(e.m_Exp2, true);
 				right = number >= 0 ? -1 : Expr(e.m_Exp2, -1);
 				m_Next = save;
 				int r = to >= 0 ? to : Temporary();
-				Arithmetic55(e.m_Line, op == 5 ? -1 : op == 6 ? 5 : op, r, left, number, right);
+				Arithmetic55(e.m_Line, op, r, left, number, right);
 				return r;
 			}
 
@@ -2092,7 +2046,7 @@ namespace MoonSharp.Interpreter.Tree
 			right = rightConstant >= 0 ? rightConstant : Expr(e.m_Exp2, -1);
 			m_Next = save;
 			int result = to >= 0 ? to : Temporary();
-			Emit(e.m_Line, (ROp)((int)(leftConstant >= 0 ? ROp.AddKR : rightConstant >= 0 ? ROp.AddRK : ROp.AddRR) + op), result, left, right);
+			Emit(e.m_Line, (ROp)((int)(leftConstant >= 0 ? ROp.AddKR : rightConstant >= 0 ? ROp.AddRK : ROp.AddRR) + (int)op), result, left, right);
 			return result;
 		}
 
@@ -2104,7 +2058,7 @@ namespace MoonSharp.Interpreter.Tree
 
 		readonly GrowingArray<WaitingOperand> m_WaitingOperands = new GrowingArray<WaitingOperand>(); // of those that are compiled, a stack
 
-		static bool Is(Expression e, BinaryOperatorExpression.Operator op)
+		static bool Is(Expression e, Operator op)
 		{
 			BinaryOperatorExpression b = e as BinaryOperatorExpression;
 			return b != null && b.m_Operator == op;
@@ -2116,8 +2070,8 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		int RightToLeft(BinaryOperatorExpression e, int to)
 		{
-			BinaryOperatorExpression.Operator op = e.m_Operator;
-			bool concat = op == BinaryOperatorExpression.Operator.StrConcat;
+			Operator op = e.m_Operator;
+			bool concat = op == Operator.Concat;
 			int first = m_WaitingOperands.Count;
 			Expression last = e;
 
@@ -2159,7 +2113,7 @@ namespace MoonSharp.Interpreter.Tree
 		// them at once.
 		void JoinAfter(BinaryOperatorExpression inner)
 		{
-			for (int pc = Here - 2; inner != null && inner.m_Operator == BinaryOperatorExpression.Operator.StrConcat && Here - 1 - pc <= Processor.MaxJoin - 2; pc--)
+			for (int pc = Here - 2; inner != null && inner.m_Operator == Operator.Concat && Here - 1 - pc <= Processor.MaxJoin - 2; pc--)
 			{
 				RInstr join = m_Code[pc];
 				join.N++;
@@ -2168,19 +2122,14 @@ namespace MoonSharp.Interpreter.Tree
 			}
 		}
 
-		static bool IsNumeral(Expression e)
-		{
-			LiteralExpression literal = e as LiteralExpression;
-			return literal != null && literal.Value.Type == DataType.Number;
-		}
-
 		/// <summary>
-		/// R(result) = R(left) op value in a Lua 5.5 chunk; <paramref name="op"/> counts from ROp.AddI, -1 is '^', of
-		/// floats. The value is the constant <paramref name="number"/>, or with -1 in the register <paramref name="right"/>.
+		/// R(result) = R(left) op value in a Lua 5.5 chunk. The value is the constant <paramref name="number"/>, or with -1 in the register <paramref name="right"/>.
 		/// </summary>
-		void Arithmetic55(int line, int op, int result, int left, int number, int right)
+		void Arithmetic55(int line, Operator op, int result, int left, int number, int right)
 		{
-			Emit(line, op < 0 ? ROp.PowI : (ROp)((int)(number >= 0 ? ROp.AddIK : ROp.AddI) + op), result, left, number >= 0 ? number : right);
+			// '^' is of floats, and not one of those from ROp.AddI on.
+			Emit(line, op == Operator.Power ? ROp.PowI : (ROp)((int)(number >= 0 ? ROp.AddIK : ROp.AddI) + (op == Operator.FloorDiv ? 5 : (int)op)), result, left,
+				number >= 0 ? number : right);
 		}
 
 		int Bits(BinaryOperatorExpression e, int op, int to)
@@ -2196,13 +2145,13 @@ namespace MoonSharp.Interpreter.Tree
 
 		int AndOr(BinaryOperatorExpression e, int to)
 		{
-			bool isOr = e.m_Operator == BinaryOperatorExpression.Operator.Or;
+			bool isOr = e.m_Operator == Operator.Or;
 			Expression left = Unwrap(e.m_Exp1);
 			BinaryOperatorExpression and = left as BinaryOperatorExpression;
 			int save = m_Next;
 			int end = -1;
 
-			if (isOr && and != null && and.m_Operator == BinaryOperatorExpression.Operator.And && !ReferenceEquals(and, m_Known))
+			if (isOr && and != null && and.m_Operator == Operator.And && !ReferenceEquals(and, m_Known))
 			{
 				// c and x or y: y when c is false, whatever c is.
 				int otherwise = -1;
@@ -2243,7 +2192,7 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				int otherwise = -1;
 				Condition(e, !decides, ref otherwise);
-				Load(to, DynValue.NewBoolean(decides));
+				Load(to, LuaValue.FromBoolean(decides));
 				Jump(ref end, ROp.Jmp, 0, 0);
 				Patch(otherwise, Here);
 			}
@@ -2274,11 +2223,12 @@ namespace MoonSharp.Interpreter.Tree
 			for (int k = 0; k < names.Length; k++)
 			{
 				LiteralExpression key = e.m_Fields[k].Key as LiteralExpression;
+				string name = key != null ? key.Value.String : e.m_Fields[k].Name;
 
-				if (key == null || key.Value.Type != DataType.String || Array.IndexOf(names, key.Value.String) >= 0)
+				if (name == null || Array.IndexOf(names, name) >= 0)
 					return null;
 
-				names[k] = key.Value.String;
+				names[k] = name;
 			}
 
 			return names;
@@ -2318,7 +2268,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			for (int k = 0; k < e.m_FieldCount && names == null; k++)
 			{
-				int key = OperandBefore(e.m_Fields[k].Key, e.m_Fields[k].Value);
+				int key = e.m_Fields[k].Name != null ? Operand(Constant(e.m_Fields[k].Name)) : OperandBefore(e.m_Fields[k].Key, e.m_Fields[k].Value);
 				InitField(e.m_Fields[k].Line, table, key, Operand(e.m_Fields[k].Value));
 				m_Next = save;
 			}
@@ -2412,7 +2362,7 @@ namespace MoonSharp.Interpreter.Tree
 
 				if (k < named)
 				{
-					keys[k] = Waiting(e.m_Fields[k].Key);
+					keys[k] = e.m_Fields[k].Name != null ? Operand(Constant(e.m_Fields[k].Name)) : Waiting(e.m_Fields[k].Key);
 					fields[k] = Waiting(e.m_Fields[k].Value);
 				}
 			}
@@ -2488,12 +2438,12 @@ namespace MoonSharp.Interpreter.Tree
 
 				if (HasCaches)
 				{
-					Emit(e.SourceRef.FromLine, ROp.Self, function, o, Cache(e.m_Name));
+					Emit(e.m_NameLine, ROp.Self, function, o, Cache(e.m_Name));
 				}
 				else
 				{
 					Move(self, o);
-					GetField(e.SourceRef.FromLine, function, self, e.m_Name);
+					GetField(e.m_NameLine, function, self, e.m_Name);
 				}
 			}
 

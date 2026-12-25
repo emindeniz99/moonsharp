@@ -9,7 +9,6 @@ namespace MoonSharp.Interpreter.Tree
 	abstract class TypeAnnotation : NodeBase // for its checks of tokens; there are no instances
 	{
 		private TypeAnnotation()
-			: base(null)
 		{ }
 
 		// In a Lua 5.5 script '|' and '&' are that version's operators; in a type they are Luau's.

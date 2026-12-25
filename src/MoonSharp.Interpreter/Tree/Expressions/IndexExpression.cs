@@ -1,18 +1,15 @@
 ﻿using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Tree.Expressions
 {
-	class IndexExpression : Expression, IVariable
+	sealed class IndexExpression : Expression
 	{
 		internal Expression m_BaseExp;
 		internal Expression m_IndexExp;
 		internal string m_Name;
 		internal int m_Line; // of the key's last token, the line of the access in Lua
 
-
 		public IndexExpression(Expression baseExp, Expression indexExp, ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
 			m_BaseExp = baseExp;
 			m_IndexExp = indexExp;
@@ -20,7 +17,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 		public IndexExpression(Expression baseExp, string name, ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
 			m_BaseExp = baseExp;
 			m_Name = name;
@@ -74,7 +70,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
-			// Like CompileSuffixBase: innermost first, then each index in a loop.
+			// The innermost first, then each index in a loop: a chain can be very long.
 			var chain = new System.Collections.Generic.Stack<IndexExpression>();
 			Expression e = this;
 

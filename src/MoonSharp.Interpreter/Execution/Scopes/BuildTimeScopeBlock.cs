@@ -5,7 +5,7 @@ using MoonSharp.Interpreter.Tree.Statements;
 
 namespace MoonSharp.Interpreter.Execution.Scopes
 {
-	internal class BuildTimeScopeBlock
+	internal sealed class BuildTimeScopeBlock
 	{
 		internal BuildTimeScopeBlock Parent { get; private set; }
 		// The blocks inside this one, in their order: the first, the last and, of each, the one after it.
@@ -59,8 +59,6 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 					throw new SyntaxErrorException(m_Continue.Token,
 						"<continue> at line {0} jumps over the local '{1}' that the condition of the loop uses", m_Continue.Token.FromLine, local.Name);
 		}
-
-
 
 		/// <summary>Hides the local of this name: no later search finds it.</summary>
 		internal void Rename(string name)
@@ -293,40 +291,22 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			m_LocalIndex[name] = m_LocalCount;
 		}
 
-		internal int ResolveLRefs(BuildTimeScopeFrame buildTimeScopeFrame)
+		internal void ResolveLRefs(BuildTimeScopeFrame buildTimeScopeFrame)
 		{
-			int firstVal = -1;
-			int lastVal = buildTimeScopeFrame.GetPosForNextVar() - 1;
+			ScopeBlock.From = buildTimeScopeFrame.GetPosForNextVar();
 
 			for (int i = 0; i < m_LocalCount; i++)
-			{
-				int pos = buildTimeScopeFrame.AllocVar(m_Locals[i].Symbol);
-
-				if (firstVal < 0)
-					firstVal = pos;
-
-				lastVal = pos;
-			}
-
-			this.ScopeBlock.From = firstVal;
-			this.ScopeBlock.ToInclusive = this.ScopeBlock.To = lastVal;
-
-			if (firstVal < 0)
-			{
-				this.ScopeBlock.From = buildTimeScopeFrame.GetPosForNextVar();
-				this.ScopeBlock.ToInclusive = this.ScopeBlock.To = this.ScopeBlock.From - 1;
-			}
+				buildTimeScopeFrame.AllocVar(m_Locals[i].Symbol);
 
 			for (BuildTimeScopeBlock child = m_FirstChild; child != null; child = child.m_NextSibling)
-				this.ScopeBlock.ToInclusive = Math.Max(this.ScopeBlock.ToInclusive, child.ResolveLRefs(buildTimeScopeFrame));
+				child.ResolveLRefs(buildTimeScopeFrame);
+
+			ScopeBlock.To = buildTimeScopeFrame.GetPosForNextVar() - 1;
 
 			if (m_LocalLabels != null)
 				foreach (var label in m_LocalLabels.Values)
-					label.SetScope(this.ScopeBlock);
-
-			return this.ScopeBlock.ToInclusive;
+					label.SetScope(ScopeBlock);
 		}
-
 
 		List<GotoStatement> m_PendingGotos;
 		Dictionary<string, LabelStatement> m_LocalLabels;

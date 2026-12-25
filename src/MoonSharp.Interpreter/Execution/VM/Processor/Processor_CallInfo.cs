@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -179,7 +178,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.EqJf: case ROp.EqJt: case ROp.EqIJf: case ROp.EqIJt: metamethod = "__eq"; break;
 				case ROp.LtJf: case ROp.LtJt: case ROp.LtIJf: case ROp.LtIJt: metamethod = "__lt"; break;
 				case ROp.LeJf: case ROp.LeJt: case ROp.LeIJf: case ROp.LeIJt: metamethod = "__le"; break;
-				case ROp.Bits: metamethod = ArithmeticEvent((OpCode)((int)OpCode.BAnd + i.N)); break;
+				case ROp.Bits: metamethod = ArithmeticEvent((Operator)((int)Operator.BAnd + i.N)); break;
 				case ROp.BitNot: metamethod = "__bnot"; break;
 				case ROp.PowI: metamethod = "__pow"; break;
 				case ROp.Unm: metamethod = "__unm"; break;
@@ -188,7 +187,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.ToStr: case ROp.JoinStr: metamethod = "__tostring"; break;
 				default:
 					if (i.Op >= ROp.AddRR && i.Op <= ROp.FloorDivKR)
-						metamethod = ArithmeticEvent((OpCode)((i.Op - ROp.AddRR) % 7));
+						metamethod = ArithmeticEvent((Operator)((i.Op - ROp.AddRR) % 7));
 					else if (i.Op >= ROp.AddI && i.Op <= ROp.FloorDivIK)
 						metamethod = ArithmeticEvent(OperatorOfIntegers((i.Op - ROp.AddI) % 6));
 					else

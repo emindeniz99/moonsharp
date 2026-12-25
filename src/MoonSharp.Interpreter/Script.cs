@@ -2045,7 +2045,7 @@ namespace MoonSharp.Interpreter
 
 			try
 			{
-				DynamicExprExpression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
+				Tree.Expression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
 				return new DynamicExpression(this, code, dee);
 			}
 			finally

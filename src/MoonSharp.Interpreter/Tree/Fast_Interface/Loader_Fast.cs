@@ -1,17 +1,14 @@
 ﻿using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Debugging;
-using System;
-using System.Collections.Generic;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Execution.VM;
 using MoonSharp.Interpreter.Tree.Expressions;
-using MoonSharp.Interpreter.Tree.Statements;
 
 namespace MoonSharp.Interpreter.Tree.Fast_Interface
 {
 	internal static class Loader_Fast
 	{
-		internal static DynamicExprExpression LoadDynamicExpr(Script script, SourceCode source)
+		internal static Expression LoadDynamicExpr(Script script, SourceCode source)
 		{
 			long held = script.LoadBytes;
 			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, null);
@@ -28,7 +25,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				if (lcontext.Lexer.Current.Type != TokenType.Eof)
 					throw new SyntaxErrorException(lcontext.Lexer.Current, "<eof> expected near '{0}'", lcontext.Lexer.Current.Text);
 
-				return new DynamicExprExpression(exp, lcontext);
+				return exp;
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -56,7 +53,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 		}
 
 		// Fills bytecode with the code of the function and of those in it, and returns the address where it starts.
-		private static int Emit(Script script, SourceCode source, ByteCode bytecode, ScriptLoadingContext lcontext, RegisterCandidate function)
+		private static int Emit(Script script, SourceCode source, ByteCode bytecode, ScriptLoadingContext lcontext, FunctionDefinitionExpression function)
 		{
 			lcontext.Lexer.CountTokens();
 			source.Refs = lcontext.Refs.ToArray();
@@ -83,10 +80,10 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 
 			try
 			{
-				ChunkStatement stat;
+				FunctionDefinitionExpression chunk;
 
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
-					stat = new ChunkStatement(lcontext);
+					chunk = FunctionDefinitionExpression.Chunk(lcontext);
 
 				if (hot != null && hot.Refused != null)
 				{
@@ -96,7 +93,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 					return LoadChunk(script, source, bytecode);
 				}
 
-				int start = Emit(script, source, bytecode, lcontext, stat.Candidate());
+				int start = Emit(script, source, bytecode, lcontext, chunk);
 
 				if (hot != null)
 					hot.Compiled(bytecode, start);
@@ -126,9 +123,9 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				FunctionDefinitionExpression fnx;
 
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
-					fnx = new FunctionDefinitionExpression(lcontext, usesGlobalEnv);
+					fnx = new FunctionDefinitionExpression(lcontext, usesGlobalEnv: usesGlobalEnv) { Name = source.Name };
 
-				return Emit(script, source, bytecode, lcontext, fnx.Candidate(source.Name));
+				return Emit(script, source, bytecode, lcontext, fnx);
 			}
 			catch (SyntaxErrorException ex)
 			{
@@ -141,8 +138,6 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			{
 				script.LoadBytes = held;
 			}
-
 		}
-
 	}
 }

@@ -1,18 +1,15 @@
 ﻿using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.VM;
-
 
 namespace MoonSharp.Interpreter.Tree.Statements
 {
-	class BreakStatement : Statement
+	sealed class BreakStatement : Statement
 	{
 		internal SourceRef m_Ref;
 
 		internal override SourceRef Place { get { return m_Ref; } }
 
 		public BreakStatement(ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
 			m_Ref = CheckTokenType(lcontext, TokenType.Break).GetSourceRef();
 			lcontext.Refs.Add(m_Ref);

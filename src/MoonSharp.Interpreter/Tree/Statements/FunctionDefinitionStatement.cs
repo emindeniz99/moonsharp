@@ -6,36 +6,34 @@ using MoonSharp.Interpreter.Tree.Expressions;
 
 namespace MoonSharp.Interpreter.Tree.Statements
 {
-	class FunctionDefinitionStatement : Statement
+	sealed class FunctionDefinitionStatement : Statement
 	{
 		internal SymbolRef m_FuncSymbol;
 		SourceRef m_SourceRef;
-
 
 		internal bool m_Local = false;
 		bool m_IsMethodCallingConvention = false;
 		internal string m_MethodName = null;
 
-		internal string m_FriendlyName;
 		internal List<string> m_TableAccessors;
 		internal FunctionDefinitionExpression m_FuncDef;
 
 		internal override SourceRef Place { get { return m_SourceRef; } }
 
 		public FunctionDefinitionStatement(ScriptLoadingContext lcontext, bool local, Token localToken)
-			: base(lcontext)
 		{
 			// here lexer must be at the 'function' keyword
 			Token funcKeyword = CheckTokenType(lcontext, TokenType.Function);
 			funcKeyword = localToken.HasValue ? localToken : funcKeyword; // for debugger purposes
 			
 			m_Local = local;
+			string friendlyName;
 
 			if (m_Local)
 			{
 				Token name = CheckTokenType(lcontext, TokenType.Name);
 				m_FuncSymbol = lcontext.DefineVariable(name.Text);
-				m_FriendlyName = name.Text + " (local)";
+				friendlyName = name.Text + " (local)";
 				m_SourceRef = funcKeyword.GetSourceRef(name);
 			}
 			else
@@ -46,7 +44,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_SourceRef = funcKeyword.GetSourceRef(name);
 
 				m_FuncSymbol = lcontext.Scope.Find(name);
-				m_FriendlyName = firstName;
+				friendlyName = firstName;
 
 				if (lcontext.Scope.IsConst(m_FuncSymbol) && IsEndOfName(lcontext.Lexer.Current))
 					throw new SyntaxErrorException(name, "attempt to assign to const variable '{0}'", firstName);
@@ -55,7 +53,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				{
 					m_TableAccessors = new List<string>();
 					// for a name of more than two parts: a name can have very many
-					System.Text.StringBuilder friendlyName = null;
+					System.Text.StringBuilder longName = null;
 
 					while (!IsEndOfName(lcontext.Lexer.Current))
 					{
@@ -69,9 +67,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 						Token field = CheckTokenType(lcontext, TokenType.Name);
 
 						if (m_TableAccessors.Count == 0)
-							m_FriendlyName = firstName + separator.Text + field.Text;
+							friendlyName = firstName + separator.Text + field.Text;
 						else
-							(friendlyName ?? (friendlyName = new System.Text.StringBuilder(m_FriendlyName))).Append(separator.Text).Append(field.Text);
+							(longName ?? (longName = new System.Text.StringBuilder(friendlyName))).Append(separator.Text).Append(field.Text);
 
 						m_SourceRef = funcKeyword.GetSourceRef(field);
 
@@ -87,8 +85,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 						}
 					}
 
-					if (friendlyName != null)
-						m_FriendlyName = friendlyName.ToString();
+					if (longName != null)
+						friendlyName = longName.ToString();
 
 					if (m_MethodName == null && m_TableAccessors.Count > 0)
 					{
@@ -98,7 +96,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				}
 			}
 
-			m_FuncDef = new FunctionDefinitionExpression(lcontext, m_IsMethodCallingConvention, false);
+			m_FuncDef = new FunctionDefinitionExpression(lcontext, m_IsMethodCallingConvention) { Name = friendlyName };
 			lcontext.Refs.Add(m_SourceRef);
 		}
 
@@ -113,6 +111,5 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			return t.Type == TokenType.Brk_Open_Round || t.Type == TokenType.Op_LessThan;
 		}
-
 	}
 }

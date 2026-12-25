@@ -1964,7 +1964,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							}
 
 							SavePc(pc);
-							address = ExecArithmetic55(OpCode.Power, ref l, ref r, resume);
+							address = ExecArithmetic55(Operator.Power, ref l, ref r, resume);
 						}
 						goto finish;
 					case ROp.LtIJf:
@@ -2156,7 +2156,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							l = ref items[bp + ins.B];
 							r = ref items[bp + ins.C];
 
-							OpCode op = (OpCode)((int)OpCode.BAnd + ins.N);
+							Operator op = (Operator)((int)Operator.BAnd + ins.N);
 
 							if (l.Type == LuaValue.IntegerType && r.Type == LuaValue.IntegerType)
 							{
@@ -2170,7 +2170,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						goto finish;
 					case ROp.BitNot:
 						SavePc(pc);
-						address = ExecUnary55(OpCode.BNot, ref items[bp + ins.B], resume);
+						address = ExecUnary55(Operator.BNot, ref items[bp + ins.B], resume);
 						goto finish;
 					case ROp.ForPrepI:
 						{
@@ -2968,7 +2968,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// Not two numbers: strings, metamethods and errors.
 					int op = ins.Op - ROp.AddRR;
 					SavePc(pc);
-					address = ExecArithmetic((OpCode)(op % 7), ref (op >= 14 ? ref K[ins.B] : ref items[bp + ins.B]),
+					address = ExecArithmetic((Operator)(op % 7), ref (op >= 14 ? ref K[ins.B] : ref items[bp + ins.B]),
 						ref (op >= 7 && op < 14 ? ref K[ins.C] : ref items[bp + ins.C]), resume);
 				}
 				goto finish;
@@ -2996,7 +2996,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// An integer and a float, or as above.
 					l = ref items[bp + ins.B];
 					r = ref (ins.Op >= ROp.AddIK ? ref K[ins.C] : ref items[bp + ins.C]);
-					OpCode op = OperatorOfIntegers((ins.Op - ROp.AddI) % 6);
+					Operator op = OperatorOfIntegers((ins.Op - ROp.AddI) % 6);
 
 					if (MixedArithmetic(op, ref l, ref r, ref items[bp + ins.A]))
 						continue;
@@ -3218,25 +3218,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// False when one of the two is no number, and for an integer division by zero.
 		/// </summary>
 		[MethodImpl(MethodImplOptions.NoInlining)]
-		private static bool MixedArithmetic(OpCode op, ref LuaValue l, ref LuaValue r, ref LuaValue result)
+		private static bool MixedArithmetic(Operator op, ref LuaValue l, ref LuaValue r, ref LuaValue result)
 		{
 			return IsNumber(l.Type) && IsNumber(r.Type) && NumberArithmetic(op, ref l, ref r, ref result);
 		}
 
 		// Of the instructions from ROp.AddI on, which have no power.
-		private static OpCode OperatorOfIntegers(int op)
+		private static Operator OperatorOfIntegers(int op)
 		{
-			return op == 4 ? OpCode.Mod55 : op == 5 ? OpCode.FloorDiv : (OpCode)op;
+			return op == 4 ? Operator.Mod55 : op == 5 ? Operator.FloorDiv : (Operator)op;
 		}
 
-		private static long BitsOf(OpCode op, long l, long r)
+		private static long BitsOf(Operator op, long l, long r)
 		{
 			switch (op)
 			{
-				case OpCode.BAnd: return l & r;
-				case OpCode.BOr: return l | r;
-				case OpCode.BXor: return l ^ r;
-				case OpCode.Shl: return LuaInteger.ShiftLeft(l, r);
+				case Operator.BAnd: return l & r;
+				case Operator.BOr: return l | r;
+				case Operator.BXor: return l ^ r;
+				case Operator.Shl: return LuaInteger.ShiftLeft(l, r);
 				default: return LuaInteger.ShiftRight(l, r);
 			}
 		}

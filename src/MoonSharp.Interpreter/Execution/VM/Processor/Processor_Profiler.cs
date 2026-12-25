@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using MoonSharp.Interpreter.Diagnostics;
 using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.DataStructs;

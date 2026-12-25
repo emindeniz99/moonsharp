@@ -1,14 +1,10 @@
-﻿using MoonSharp.Interpreter.Execution;
-
-
-namespace MoonSharp.Interpreter.Tree.Expressions
+﻿namespace MoonSharp.Interpreter.Tree.Expressions
 {
-	class AdjustmentExpression : Expression
+	sealed class AdjustmentExpression : Expression
 	{
 		internal Expression expression;
 
-		public AdjustmentExpression(ScriptLoadingContext lcontext, Expression exp)
-			: base(lcontext)
+		public AdjustmentExpression(Expression exp)
 		{
 			expression = exp;
 		}

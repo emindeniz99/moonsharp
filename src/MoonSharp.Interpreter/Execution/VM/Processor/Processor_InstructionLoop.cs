@@ -1,11 +1,8 @@
 ﻿﻿using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
-using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Debugging;
-using MoonSharp.Interpreter.Interop;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -2033,7 +2030,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// table, which is its first value. The result goes on top of the value stack, where the one of a metamethod is too. Each returns the
 		// address where the code goes on: that of the metamethod, or resume when it is done.
 
-		private int ExecArithmetic(OpCode op, ref LuaValue left, ref LuaValue right, int resume)
+		private int ExecArithmetic(Operator op, ref LuaValue left, ref LuaValue right, int resume)
 		{
 			LuaValue l = left.ToScalar(), r = right.ToScalar();
 			StringWork(ref l);
@@ -2058,29 +2055,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		// No array: a static field costs every method of this class a check on il2cpp.
-		private static string ArithmeticEvent(OpCode op)
+		private static string ArithmeticEvent(Operator op)
 		{
 			switch (op)
 			{
-				case OpCode.Add: return "__add";
-				case OpCode.Sub: return "__sub";
-				case OpCode.Mul: return "__mul";
-				case OpCode.Div: return "__div";
-				case OpCode.Power: return "__pow";
-				case OpCode.FloorDiv: return "__idiv";
-				case OpCode.BAnd: return "__band";
-				case OpCode.BOr: return "__bor";
-				case OpCode.BXor: return "__bxor";
-				case OpCode.Shl: return "__shl";
-				case OpCode.Shr: return "__shr";
+				case Operator.Add: return "__add";
+				case Operator.Sub: return "__sub";
+				case Operator.Mul: return "__mul";
+				case Operator.Div: return "__div";
+				case Operator.Power: return "__pow";
+				case Operator.FloorDiv: return "__idiv";
+				case Operator.BAnd: return "__band";
+				case Operator.BOr: return "__bor";
+				case Operator.BXor: return "__bxor";
+				case Operator.Shl: return "__shl";
+				case Operator.Shr: return "__shr";
 				default: return "__mod";
 			}
 		}
 
 		// Of the bitwise operators none is kept.
-		private static int ArithmeticBit(OpCode op)
+		private static int ArithmeticBit(Operator op)
 		{
-			return op <= OpCode.FloorDiv ? MetaAdd << (int)op : op == OpCode.Mod55 ? MetaMod : 0;
+			return op <= Operator.FloorDiv ? MetaAdd << (int)op : op == Operator.Mod55 ? MetaMod : 0;
 		}
 
 		/// <summary>
@@ -2112,7 +2109,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private int ExecNeg(ref LuaValue operand, int resume)
 		{
 			if (m_Lua55)
-				return ExecUnary55(OpCode.Neg, ref operand, resume);
+				return ExecUnary55(Operator.Neg, ref operand, resume);
 
 			LuaValue v = operand.ToScalar();
 			StringWork(ref v);

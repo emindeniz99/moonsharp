@@ -58,11 +58,11 @@ namespace MoonSharp.Interpreter
 			return frames.ToArray();
 		}
 
-		/// <summary>The name for people: "f (local)" is that of a local function, and only a chunk from a dump gives its name.</summary>
+		/// <summary>The name for people: "f (local)" is that of a local function.</summary>
 		internal static string FunctionName(string name)
 		{
 			if (string.IsNullOrEmpty(name) || name[0] == '<')
-				return name == Tree.Statements.ChunkStatement.ROOT_NAME ? null : name;
+				return name;
 
 			int kind = name.IndexOf(" (", System.StringComparison.Ordinal);
 			return kind > 0 ? name.Substring(0, kind) : name;

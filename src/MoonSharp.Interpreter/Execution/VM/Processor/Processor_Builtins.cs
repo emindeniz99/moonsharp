@@ -1,6 +1,5 @@
 using System;
 using MoonSharp.Interpreter.CoreLib;
-using MoonSharp.Interpreter.CoreLib.StringLib;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {

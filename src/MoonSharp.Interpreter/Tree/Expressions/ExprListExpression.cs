@@ -1,30 +1,18 @@
-﻿using System.Collections.Generic;
-using MoonSharp.Interpreter.Execution;
-
-namespace MoonSharp.Interpreter.Tree.Expressions
+﻿namespace MoonSharp.Interpreter.Tree.Expressions
 {
-	class ExprListExpression : Expression
+	sealed class ExprListExpression : Expression
 	{
-		Expression[] expressions;
+		internal readonly Expression[] Expressions;
 
-		internal Expression[] Expressions { get { return expressions; } }
-
-		public ExprListExpression(Expression[] exps, ScriptLoadingContext lcontext)
-			: base(lcontext)
+		public ExprListExpression(Expression[] expressions)
 		{
-			expressions = exps;
-		}
-
-
-		public Expression[] GetExpressions()
-		{
-			return expressions;
+			Expressions = expressions;
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
-			if (expressions.Length >= 1)
-				return expressions[0].Eval(context);
+			if (Expressions.Length >= 1)
+				return Expressions[0].Eval(context);
 
 			return DynValue.Void;
 		}

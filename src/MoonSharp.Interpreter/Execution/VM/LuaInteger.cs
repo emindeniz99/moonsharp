@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {

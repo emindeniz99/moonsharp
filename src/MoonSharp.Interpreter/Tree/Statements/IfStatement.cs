@@ -1,17 +1,14 @@
-﻿using System.Collections.Generic;
-using MoonSharp.Interpreter.Debugging;
+﻿using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.VM;
-
 
 namespace MoonSharp.Interpreter.Tree.Statements
 {
-	class IfStatement : Statement
+	sealed class IfStatement : Statement
 	{
-		internal class IfBlock
+		internal sealed class IfBlock
 		{
 			public Expression Exp;
-			public Statement Block;
+			public Statement[] Statements;
 			public RuntimeScopeBlock StackFrame;
 			public SourceRef Source;
 		}
@@ -24,7 +21,6 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal override SourceRef Place { get { return m_Ifs[0].Source; } }
 
 		public IfStatement(ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
 			int line = lcontext.Lexer.Current.FromLine;
 
@@ -48,11 +44,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		}
 
 		/// <summary>'if condition then block end', for code that is not in the text.</summary>
-		internal IfStatement(ScriptLoadingContext lcontext, Expression condition, Statement block, SourceRef place)
-			: base(lcontext)
+		internal IfStatement(Expression condition, Statement block, SourceRef place)
 		{
 			m_IfCount = 1;
-			m_Ifs[0] = new IfBlock() { Exp = condition, Block = block, Source = place };
+			m_Ifs[0] = new IfBlock() { Exp = condition, Statements = new Statement[] { block }, Source = place };
 			m_End = place;
 		}
 
@@ -66,10 +61,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			ifblock.Exp = Expression.Expr(lcontext);
 			ifblock.Source = type.GetSourceRef(CheckTokenType(lcontext, TokenType.Then));
-			ifblock.Block = new CompositeStatement(lcontext);
+			ifblock.Statements = Block(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
 			lcontext.Refs.Add(ifblock.Source);
-
 
 			return ifblock;
 		}
@@ -81,14 +75,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.Scope.PushBlock();
 
 			var ifblock = new IfBlock();
-			ifblock.Block = new CompositeStatement(lcontext);
+			ifblock.Statements = Block(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
 			ifblock.Source = type.GetSourceRef().SetNoBreakPoint();
 			lcontext.Refs.Add(ifblock.Source);
 			return ifblock;
 		}
-
-
-
 	}
 }

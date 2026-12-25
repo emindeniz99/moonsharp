@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int MaxSmall = 3500; // positions
 
 		internal SourceRef[] Sources = new SourceRef[64];
-		internal readonly Dictionary<string, DynValue> Keys = new Dictionary<string, DynValue>();
+		internal readonly Dictionary<string, object> Keys = new Dictionary<string, object>();
 		// The places that can have a breakpoint, for SourceText.Refs.
 		internal readonly GrowingArray<SourceRef> Refs = new GrowingArray<SourceRef>();
 

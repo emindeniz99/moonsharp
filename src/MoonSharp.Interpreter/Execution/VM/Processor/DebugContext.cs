@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Diagnostics;
 
@@ -190,6 +191,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public SourceRef Header;
 			// The header had a breakpoint when the function was called: it is for the first statement.
 			public bool HeaderBreakpoint;
+		}
+	}
+
+	/// <summary>
+	/// The conditions of the breakpoints that have one. Not in SourceRef: a chunk holds 30 to 60 of those per KB of source, and
+	/// only a debugger makes conditions.
+	/// </summary>
+	internal static class BreakpointConditions
+	{
+		static readonly ConditionalWeakTable<SourceRef, DynamicExpression> s_Conditions = new ConditionalWeakTable<SourceRef, DynamicExpression>();
+
+		internal static DynamicExpression Get(SourceRef breakpoint)
+		{
+			DynamicExpression condition;
+			return s_Conditions.TryGetValue(breakpoint, out condition) ? condition : null;
+		}
+
+		internal static void Set(SourceRef breakpoint, DynamicExpression condition)
+		{
+			s_Conditions.Remove(breakpoint);
+
+			if (condition != null)
+				s_Conditions.Add(breakpoint, condition);
 		}
 	}
 }

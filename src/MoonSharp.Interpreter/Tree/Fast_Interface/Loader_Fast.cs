@@ -13,7 +13,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 		internal static DynamicExprExpression LoadDynamicExpr(Script script, SourceCode source)
 		{
 			long held = script.LoadBytes;
-			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, new List<SourceRef>());
+			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, null);
 
 			try
 			{
@@ -43,14 +43,14 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			}
 		}
 
-		private static ScriptLoadingContext CreateLoadingContext(Script script, SourceCode source, List<SourceRef> refs)
+		private static ScriptLoadingContext CreateLoadingContext(Script script, SourceCode source, LoadBuffers buffers)
 		{
 			script.MainProcessor.BeginLoad();
 
 			return new ScriptLoadingContext(script)
 			{
 				Scope = new BuildTimeScope(),
-				Refs = refs,
+				Refs = buffers != null ? buffers.Refs : new List<SourceRef>(),
 				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames, script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55, File = source.IsFile }
 			};
 		}
@@ -79,7 +79,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 		internal static int LoadChunk(Script script, SourceCode source, ByteCode bytecode)
 		{
 			long held = script.LoadBytes;
-			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, bytecode.Refs);
+			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, bytecode.Buffers);
 			try
 			{
 				Statement stat;
@@ -112,7 +112,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 		internal static int LoadFunction(Script script, SourceCode source, ByteCode bytecode, bool usesGlobalEnv)
 		{
 			long held = script.LoadBytes;
-			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, bytecode.Refs);
+			ScriptLoadingContext lcontext = CreateLoadingContext(script, source, bytecode.Buffers);
 
 			try
 			{

@@ -10,6 +10,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class FunctionDefinitionExpression : Expression, IClosureBuilder
 	{
+		// The small fields first, behind the number of the base class: 16 bytes less on IL2CPP.
+		bool m_HasVarArgs = false;
+		bool m_UsesGlobalEnv;
+		int m_ClosureCount;
 		SymbolRef[] m_ParamNames = null;
 		Statement m_Statement;
 		RuntimeScopeFrame m_StackFrame;
@@ -20,19 +24,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 		Captured[] m_Closure = new Captured[2];
-		int m_ClosureCount;
 		// The index of each name in m_Closure, once there are more than 32: looking through them took seconds for
 		// a function with 50,000 upvalues.
 		Dictionary<string, int> m_ClosureIndex;
 		// _ENV as an upvalue of functions in this one, whose place here is known at its end (AddEnv).
 		List<SymbolRef> m_InnerEnvs;
-		bool m_HasVarArgs = false;
 
 		// The named vararg parameter of Lua 5.5 ('...t'): its name and the local that holds the table.
 		string m_VarArgTableName;
 		SymbolRef m_VarArgTable;
 
-		bool m_UsesGlobalEnv;
 		SymbolRef m_Env;
 
 		SourceRef m_Begin, m_End;

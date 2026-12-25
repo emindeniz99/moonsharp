@@ -173,7 +173,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (filter != null)
 					return filter(breakpoint);
 
-				return breakpoint.BreakpointCondition == null || breakpoint.BreakpointCondition.Evaluate().CastToBool();
+				DynamicExpression condition = BreakpointConditions.Get(breakpoint);
+				return condition == null || condition.Evaluate().CastToBool();
 			}
 			catch (InterpreterException)
 			{
@@ -321,14 +322,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (lineBreakpoints.TryGetValue(srf.FromLine, out var condition))
 				{
 					SetBreakpoint(srf, true);
-					srf.BreakpointCondition = condition;
+					BreakpointConditions.Set(srf, condition);
 
 					result[srf.FromLine] = condition; // a line can have several statements
 				}
 				else
 				{
 					SetBreakpoint(srf, false);
-					srf.BreakpointCondition = null;
+					BreakpointConditions.Set(srf, null);
 				}
 			}
 

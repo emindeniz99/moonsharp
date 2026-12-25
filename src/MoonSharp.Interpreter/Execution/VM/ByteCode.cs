@@ -239,8 +239,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		int Emit(OpCode opcode, int numVal = 0, int numVal2 = 0, int numVal3 = 0, int slot = -1, int reference = -1)
 		{
-			Reserve(ref Code, Count + 1);
-			Reserve(ref m_SourceOf, Count + 1);
+			// One place with the calls: a load emits 150 instructions per KB.
+			if (Count >= Code.Length || Count >= m_SourceOf.Length)
+			{
+				Reserve(ref Code, Count + 1);
+				Reserve(ref m_SourceOf, Count + 1);
+			}
 
 			ref CodeInstruction i = ref Code[Count];
 			i.OpCode = i.FusedOpCode = opcode;
@@ -359,8 +363,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return m_SourceCount - 1;
 		}
 
-		/// <summary>The places that can have a breakpoint, while the source is parsed.</summary>
-		internal List<SourceRef> Refs { get { return m_Buffers.Refs; } }
+		/// <summary>Until <see cref="Seal"/>.</summary>
+		internal LoadBuffers Buffers { get { return m_Buffers; } }
 
 		int AddName(string name)
 		{

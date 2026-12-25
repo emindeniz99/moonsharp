@@ -57,6 +57,8 @@ sealed class OwnEngine : IEngine
 				string text = path == m_Main ? m_MainText : files.ReadText(path.TrimStart('/'));
 				return text == null ? null : new ModuleSource { Name = path, Text = text };
 			};
+			Library.Buffers.Install(m_Runtime);
+			Library.BigInts.Install(m_Runtime);
 			m_Runtime.Define("print", (r, at, n, to) =>
 			{
 				print(n > 0 ? r.TextOf(r.Stack[at + 1]) : "undefined");
@@ -79,9 +81,9 @@ sealed class OwnEngine : IEngine
 					r.Stack[to].Set(ref result);
 					return true;
 				}
-				catch (JsError)
+				catch (JsError e)
 				{
-					return false; // Error still has it
+					return e.Message.StartsWith("SyntaxError: ") && r.Error.IsUndefined ? r.Fail("SyntaxError", e.Message.Substring(13)) : false; // else Error still has it
 				}
 			});
 			m_Runtime.Define("__global", (r, at, n, to) =>
@@ -91,15 +93,15 @@ sealed class OwnEngine : IEngine
 			});
 			m_Runtime.Define("__missing", (r, at, n, to) => throw new NotSupportedException("$262." + r.TextOf(r.Stack[at + 1]) + " is not there yet"));
 			Load("""
-				var $262 = {
+				(function (transfer) { globalThis.$262 = {
 					global: __global(),
 					evalScript: __evalScript,
 					gc: function () { },
 					createRealm: function () { __missing("createRealm"); },
-					detachArrayBuffer: function () { __missing("detachArrayBuffer"); },
+					detachArrayBuffer: function (b) { transfer.call(b); return null; },
 					get agent() { __missing("agent"); },
 					get AbstractModuleSource() { __missing("AbstractModuleSource"); }
-				};
+				}; })(ArrayBuffer.prototype.transfer);
 				""");
 		}
 
@@ -132,7 +134,24 @@ sealed class OwnEngine : IEngine
 			if (!CanRead(source, false, out ParseError error))
 				throw new ScriptError(Phase.Parse, "SyntaxError", error.Message);
 
-			Evaluate((source.StartsWith(STRICT) ? STRICT : "") + m_Harness + source);
+			string text = (source.StartsWith(STRICT) ? STRICT : "") + m_Harness + source;
+			JsFunction script = null;
+
+			// What the compiler refuses, such as a wrong regular expression, is found before anything runs. A name that is taken belongs to the start of the script.
+			try
+			{
+				script = Compiler.CompileScript(m_Runtime, text, false, false);
+			}
+			catch (JsError e) when (e.File != null)
+			{
+				throw new ScriptError(Phase.Parse, "SyntaxError", e.Message);
+			}
+			catch (JsError e)
+			{
+				throw new ScriptError(Phase.Runtime, "SyntaxError", e.Message);
+			}
+
+			Catch(Phase.Runtime, () => m_Runtime.CallFunction(script, Value.Of(m_Runtime.Global)));
 		}
 
 		public void RunModule(string source, string path)

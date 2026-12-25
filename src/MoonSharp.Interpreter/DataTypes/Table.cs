@@ -1182,7 +1182,7 @@ namespace MoonSharp.Interpreter
 		}
 
 		// Drops dead and removed entries, keeping the order; doubles the capacity when more than half of it
-		// would be live.
+		// would be live. With extra 0, when nothing is to be added, the capacity is only what the live ones need.
 		void Rebuild(int extra)
 		{
 			if (m_Pending != null && m_Pending.Count > 0)
@@ -1198,15 +1198,18 @@ namespace MoonSharp.Interpreter
 				if (IsLive(ref old[i]))
 					live++;
 
-			int capacity = old.Length;
+			int capacity = extra == 0 ? MinCapacity : old.Length;
 
-			if (live + extra > capacity / 2)
+			if (extra != 0 && live + extra > capacity / 2)
 				capacity *= 2;
 
 			while (capacity < live + extra)
 				capacity *= 2;
 
-			Charge((long)MemoryMeter.EntryBytes * capacity);
+			// The old array goes, so one of the same size takes no more.
+			if (capacity > old.Length)
+				Charge((long)MemoryMeter.EntryBytes * capacity);
+
 			Allocate(capacity);
 
 			for (int i = 0; i < oldCount; i++)

@@ -576,6 +576,43 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(s.MeasureMemory() - before, 10000);
 		}
 
+		// The dead keys of a table go into an array of the same size or a smaller one, which takes the place of the old one.
+		[Test]
+		public void MemoryLimit_CollectingDeadKeysNeedsNoRoom()
+		{
+			foreach (int dead in new[] { 59000, 20000, 0 })
+			{
+				Script s = new Script();
+				s.DoString("t = {} for i = 1, 60000 do t['k' .. i] = i end for i = 1, " + dead + " do t['k' .. i] = nil end");
+				long before = s.MeasureMemory();
+				s.MemoryLimit = before + 100000;
+				Table t = s.Globals.Get("t").Table;
+				t.CollectDeadKeys();
+				long after = s.MeasureMemory();
+				Assert.LessOrEqual(after, before, dead + " dead keys");
+
+				if (dead == 59000)
+					Assert.Less(after, before / 4, "1,000 keys are left");
+
+				Assert.AreEqual(60000 - dead, s.DoString("local n = 0 for k, v in pairs(t) do assert(k == 'k' .. v) n = n + 1 end return n").Number);
+				Assert.AreEqual(60000, t.Get("k60000").Number);
+				t.Set("new", DynValue.True);
+				Assert.IsTrue(t.Get("new").Boolean);
+			}
+		}
+
+		// A table whose keys come and go stays as large as it is, also when it takes more than half of the limit.
+		[Test]
+		public void MemoryLimit_KeysThatComeAndGoNeedNoRoom()
+		{
+			Script s = new Script();
+			s.DoString("t = {} for i = 1, 20000 do t['k' .. i] = true end for i = 1, 60000 do t['k' .. i] = true t['k' .. i - 15000] = nil end collectgarbage()");
+			s.MemoryLimit = s.MeasureMemory() + 600000;
+			Assert.AreEqual(15000, s.DoString(@"
+				for i = 60001, 200000 do t['k' .. i] = true t['k' .. i - 15000] = nil end
+				local n = 0 for k in pairs(t) do n = n + 1 end return n").Number);
+		}
+
 		// The same for the context that pcall of a C# function uses again: each coroutine has one, so a script held as many
 		// texts as it had coroutines. The second is a coroutine that is dead: nothing measures it and lets go of its contexts.
 		[Test]

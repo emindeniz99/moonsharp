@@ -927,10 +927,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("global 'missing'", error.DecoratedMessage);
 		}
 
+		// The count of a call is a byte: from 121 arguments on they are open values (ROp.Open).
+		[TestCase(true)]
+		[TestCase(false)]
+		public void RegisterVm_ACallWithManyArguments(bool registers)
+		{
+			foreach (int count in new[] { 119, 120, 121, 130, 300 })
+			{
+				string arguments = string.Join(", ", new string[count].Select((x, k) => (k + 1).ToString()).ToArray());
+				Script script = new Script(CoreModules.Preset_Complete);
+				script.Options.RegisterVm = registers;
+				script.Options.BinaryChunks = BinaryChunks.Allowed;
+				script.DoString(@"
+					function sum(...) local s = 0 for _, v in ipairs({ ... }) do s = s + v end return s, select('#', ...) end
+					function two() return 1000, 2000 end
+					o = { base = 5 } function o:m(...) return self.base + select('#', ...), (select(-1, ...)) end");
+
+				var fallbacks = Fallbacks(() => script.DoString("function calls(...) return "
+					+ "{ sum(" + arguments + ") }, { select('#', " + arguments + ") }, { o:m(" + arguments + ") }, "
+					+ "{ sum(" + arguments + ", two()) }, { sum(" + arguments + ", ...) }, { select(" + count + ", " + arguments + ", ...) } end"));
+
+				if (registers)
+					Assert.AreEqual(0, fallbacks.Count, string.Join(", ", fallbacks.Keys.ToArray()));
+
+				int total = count * (count + 1) / 2;
+				string expected = total + " " + count + ", " + count + ", " + (5 + count) + " " + count + ", "
+					+ (total + 3000) + " " + (count + 2) + ", " + (total + 15) + " " + (count + 2) + ", " + count + " 7 8";
+
+				foreach (string calls in new[] { "calls", "load(string.dump(calls))" })
+				{
+					DynValue result = script.DoString("local r = { " + calls + "(7, 8) } for k = 1, #r do r[k] = table.concat(r[k], ' ') end return table.concat(r, ', ')");
+					Assert.AreEqual(expected, result.String, count + " " + calls);
+				}
+			}
+		}
+
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
-			string arguments = string.Join(", ", new string[130].Select((x, k) => k.ToString()).ToArray());
 			string names = string.Join(", ", new string[101].Select((x, k) => "v" + k).ToArray());
 			var ifs = new StringBuilder();
 
@@ -941,7 +975,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				new[] { "call before a named field", "local function two() return 1, 2 end local t = { two(), x = two() } return t[1], t[2], t.x" },
 				new[] { "t[f()] among several targets", "local function one() return 1 end local t, a = {} a, t[one()] = 5, 6 return a, t[1]" },
 				new[] { "multi-index", "local x = false if x then x[1, 2] = 3 end return 4" },
-				new[] { "call with many arguments", "return select('#', " + arguments + ")" },
 				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
 				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },

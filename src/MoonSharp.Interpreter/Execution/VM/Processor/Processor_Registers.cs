@@ -2587,6 +2587,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 						open = 1;
 						continue;
 
+					case ROp.Open:
+						open = ins.N == 0 ? ins.B : open + ins.B;
+						continue;
+
 					case ROp.Call:
 					case ROp.IterCall:
 					case ROp.CallT:

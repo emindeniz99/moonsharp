@@ -2058,11 +2058,16 @@ namespace MoonSharp.Interpreter.Tree
 				count = 1;
 			}
 
-			int listed = List(arguments, true);
+			// The count of a call is a byte. More arguments than it holds are open values, as those of a call in the last place.
+			bool many = arguments.Length + count > 120;
+			int listed = List(arguments, !many);
 			count = listed < 0 ? listed - count : listed + count;
 
-			if (count > 120 || count < -120)
-				throw new Unsupported("call with many arguments");
+			if (many)
+			{
+				Emit(e.Address, ROp.Open, function + 1, count < 0 ? -1 - count : count, 0, count < 0 ? 1 : 0);
+				count = -1;
+			}
 
 			if (op == ROp.Call && results == 1 && to < 0)
 				to = function;

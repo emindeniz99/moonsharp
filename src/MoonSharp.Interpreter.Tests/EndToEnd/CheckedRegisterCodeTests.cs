@@ -675,6 +675,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}));
 		}
 
+		// More than 120 arguments are open values: all of them have a value, and the call takes them where they are.
+		[Test]
+		public void CheckedRegisters_OpenArgumentsHaveValues()
+		{
+			string source = "local f = ... return f(" + string.Join(", ", new string[121].Select((x, k) => "f").ToArray()) + ")";
+
+			StringAssert.Contains("register code", Changed(source, f => f.The("Open").B++));
+			StringAssert.Contains("register code", Changed(source, f => f.The("Open").A++));
+			StringAssert.Contains("register code", Changed(source, f => f.The("Open").A--));
+			StringAssert.Contains("a negative count", Changed(source, f => f.The("Open").N = 2));
+			StringAssert.Contains("takes values that the instruction before it did not leave there", Changed(source, f => f.The("Open").N = 1));
+		}
+
 		[Test]
 		public void CheckedRegisters_AStatementStartsAsTheStackCodeDoes()
 		{

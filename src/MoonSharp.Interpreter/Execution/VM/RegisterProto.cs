@@ -88,6 +88,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		InitArray,  // the next C positional values of table R(A) from R(B); N = 1: the last ones
 		VarArg,     // C values of the '...' in R(B) into R(A) ..; C = -1: all
 		LastArgs,   // the last argument R(A) of the call that follows is the ... in R(B): C# functions read it in place
+		Open,       // the B values from R(A) on are the open values of the call that follows; N = 1: with the open values behind them
 		Trap,       // only in RegisterProto.Run: asks the debugger (Processor.RegisterTrap), then runs the instruction of Code
 	}
 

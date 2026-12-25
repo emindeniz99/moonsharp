@@ -239,7 +239,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ROp op = m_R[pc].Op;
 				int address = m_P.Stack[pc];
 
-				if (op > ROp.LastArgs)
+				if (op > ROp.Open)
 					throw RBad(pc, "an unknown instruction");
 
 				// Errors, tracebacks and what the loop reads for the instruction: its own function's stack code. The body of
@@ -1324,6 +1324,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 					else
 						throw RBad(pc, "a negative count", op);
 
+					return true;
+				case ROp.Open:
+					if (i.B < 0 || (uint)i.N > 1u)
+						throw RBad(pc, "a negative count", op);
+
+					ReadMany(pc, i.A, i.B);
+
+					if (i.N == 1)
+						Takes(pc, i.A + i.B, openAt, openKind);
+
+					Leaves(pc, i.A, OpenValues);
 					return true;
 				case ROp.LastArgs:
 					if (i.B != m_P.VarArgs)

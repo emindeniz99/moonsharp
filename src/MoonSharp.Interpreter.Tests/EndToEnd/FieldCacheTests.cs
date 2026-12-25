@@ -930,5 +930,87 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			AssertValues(r, "A", "B", "A");
 		}
+
+		// Tables of one constructor share a shape (ConstructorSites) until their entries part. One instruction reads each of them
+		// after another one went its own way: a key removed, added, given nil by the constructor, or all of them cleared.
+		[Test]
+		public void FieldCache_TablesOfOneConstructorPart()
+		{
+			DynValue r = Run(@"
+				local C = { x = 'Cx', y = 'Cy', z = 'Cz' } C.__index = C
+				local function new(a, b) return setmetatable({ x = a, y = b }, C) end
+				local function getx(t) return t.x end
+				local function gety(t) return t.y end
+				local function getz(t) return t.z end
+				local out = {}
+				local function show(...) out[#out + 1] = table.concat({ ... }, ' ') end
+
+				for round = 1, 3 do
+					local a, b, c, d, e = new(1, 2), new(3, 4), new(5, 6), new(7, nil), new(nil, 10)
+					show(getx(a), gety(a), getz(a), getx(b), gety(b), getz(b), gety(d), getx(e), gety(e))
+					a.x = nil
+					show(getx(a), getx(b), getx(a))
+					a.w = 1 a.v = 2 -- the dead x is forgotten
+					show(getx(a), getx(b), getx(c), gety(a))
+					c.z = 'own'
+					show(getz(b), getz(c), getz(b))
+					b.z = 'own2' b.x = nil b.w = 1
+					show(getz(b), getz(c), getx(b), getx(c), getz(new(1, 2)))
+					d.y = 8 e.x = 9 -- the same two keys in another order than in c
+					show(getx(d), gety(d), getx(e), gety(e), getz(d), getz(e))
+					for k in pairs(e) do e[k] = nil end
+					show(getx(e), gety(e), getx(d))
+					e.y = 'y' e.x = 'x'
+					show(getx(e), gety(e), getx(d), gety(d))
+				end
+
+				return table.concat(out, '; ', 1, 8), table.concat(out, '; ', 9, 16), table.concat(out, '; ', 17, 24)");
+
+			const string Expected = "1 2 Cz 3 4 Cz Cy Cx 10; Cx 3 Cx; Cx 3 5 2; Cz own Cz; own2 own Cx 5 Cz; 7 8 9 10 Cz Cz; Cx Cy 7; x y 7 8";
+			AssertValues(r, Expected, Expected, Expected);
+		}
+
+		// Two tables of one constructor that got another key each, and one that lost a key without getting one, which only C# can do.
+		[Test]
+		public void FieldCache_TablesOfOneConstructorGetOtherKeys()
+		{
+			Script script = new Script();
+			script.Globals["remove"] = (Action<Table, string>)((t, key) => t.Remove(key));
+			DynValue r = script.DoString(@"
+				local C = { x = 'Cx', z = 'Cz' } C.__index = C
+				local function new() return setmetatable({ x = 1, y = 2 }, C) end
+				local function getx(t) return t.x end
+				local function getz(t) return t.z end
+				local out = ''
+
+				for round = 1, 2 do
+					local a, b, c, d = new(), new(), new(), new()
+					a.w = 'w' b.z = 'z'
+					out = out .. getz(a) .. getz(b) .. getz(a) .. ' '
+					remove(c, 'x')
+					out = out .. getx(c) .. getx(d) .. getx(c) .. ' '
+				end
+
+				return out");
+			AssertValues(DynValue.NewTuple(r, r), "CzzCz Cx1Cx CzzCz Cx1Cx ");
+		}
+
+		// Two metatables of one constructor: the same shape, another __index.
+		[Test]
+		public void FieldCache_MetatablesOfOneConstructor()
+		{
+			DynValue r = Run(@"
+				local function meta(v) return { __index = { q = v }, tag = v } end
+				local function get(t) return t.q end
+				local m1, m2 = meta('one'), meta('two')
+				local a, b = setmetatable({}, m1), setmetatable({}, m2)
+				local before = get(a) .. get(b) .. get(a)
+				m1.__index = nil
+				local none, two = get(a), get(b)
+				m1.extra = 1
+				m1.__index = { q = 'new' }
+				return before, none, two, get(a), get(b)");
+			AssertValues(r, "onetwoone", null, "two", "new", "two");
+		}
 	}
 }

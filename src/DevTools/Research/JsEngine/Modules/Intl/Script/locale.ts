@@ -124,7 +124,7 @@
 
 				switch (key) {
 					case "calendar": return hasCalendars ? ["buddhist", "gregory", "iso8601", "japanese", "roc"] : ["gregory", "iso8601"];
-					case "collation": return [];
+					case "collation": return [["de", "phonebk"], ["es", "trad"]].filter(([language, name]) => own.sortText !== undefined && find(language, "sort." + name) !== undefined).map(([, name]) => name);
 					case "currency": return keys("en", "cn.").sort();
 					case "numberingSystem": return find("", "sh.systems")!.split("|").map(system => system.split(":")[0]).sort();
 					case "timeZone": return ["UTC", ...own.zones()].sort();

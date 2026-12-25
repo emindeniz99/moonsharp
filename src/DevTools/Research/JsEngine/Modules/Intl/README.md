@@ -1,7 +1,8 @@
 # Intl
 
 Numbers, prices, dates, plurals and lists in the player's language, by [ECMA-402](https://tc39.es/ecma402/), as a [module](../README.md): `NumberFormat`,
-`PluralRules`, `DateTimeFormat`, `RelativeTimeFormat`, `ListFormat`, `DisplayNames`, `DurationFormat`, `Locale`, `getCanonicalLocales` and `supportedValuesOf`, and the `toLocaleString` of numbers, big integers, dates and arrays.
+`PluralRules`, `DateTimeFormat`, `RelativeTimeFormat`, `ListFormat`, `DisplayNames`, `DurationFormat`, `Collator`, `Locale`, `getCanonicalLocales` and `supportedValuesOf`, the `toLocaleString` of numbers, big integers, dates and
+arrays, and `localeCompare`.
 
 ```cs
 var engine = new Engine(new EngineOptions { Libraries = { JsIntl.Library } });                  // English
@@ -11,11 +12,13 @@ JsIntl.For("tr-TR", JsZones.Read(zones), "Europe/Istanbul", tr)   // and time zo
 ```
 
 **Without the module** `toLocaleString`, `localeCompare` and `toLocaleUpperCase` stay as they are and there is no `Intl`. **With it** they are replaced on the prototypes by functions of the module, so the core has no question to ask.
-`localeCompare` waits for `Collator`.
+`localeCompare` alone needs a file, `sort.txt`, and stays as it is without it.
 
 **With `Temporal`**, if the game adds that module before this one, `format` takes its values, and their `toLocaleString` writes the player's language: `Temporal.PlainDate.from("2026-07-04").toLocaleString("tr", { dateStyle: "long" })` is `4 Temmuz 2026`.
 
-**Not there yet:** `Collator`, `Segmenter`. **Left out until a user asks:** the Islamic, Hebrew,
+**To sort names,** a game adds `sort.txt`: `names.sort(new Intl.Collator("tr").compare)`, or with `{ numeric: true }` for "Level 2" before "Level 10".
+
+**Not there yet:** `Segmenter`. **Left out until a user asks:** the Islamic, Hebrew,
 Chinese and other calendars, and the order of Chinese and Japanese characters.
 
 There are two kinds: this one in C#, and one in TypeScript, a text for games that want the smallest first download or add `Intl` to an app that is in the store already. It has all that this one has and takes 1.1 to 12 times as long.
@@ -49,8 +52,8 @@ Bytes of the files, and with deflate, with all regions of a language in them. "N
 
 |  | en | tr | de | fr | es | pt | ru | ar | hi | ja | ko | zh |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| text | 58,782 | 19,791 | 25,896 | 39,012 | 52,610 | 43,474 | 51,407 | 40,708 | 34,765 | 24,243 | 20,989 | 48,148 |
-| with deflate | 12,832 | 6,394 | 7,598 | 10,292 | 11,445 | 11,020 | 11,229 | 8,955 | 7,759 | 7,012 | 6,965 | 12,400 |
+| text | 58,782 | 19,883 | 26,051 | 39,031 | 52,681 | 43,474 | 51,427 | 41,093 | 34,847 | 25,171 | 21,014 | 48,623 |
+| with deflate | 12,832 | 6,473 | 7,671 | 10,303 | 11,494 | 11,014 | 11,243 | 9,206 | 7,830 | 7,750 | 6,980 | 12,689 |
 | names | 64,776 | 44,716 | 48,221 | 60,335 | 60,934 | 71,791 | 75,741 | 65,999 | 77,304 | 68,600 | 56,940 | 122,605 |
 | with deflate | 19,290 | 16,679 | 17,077 | 19,272 | 18,799 | 22,302 | 21,942 | 19,397 | 19,783 | 21,725 | 20,408 | 45,982 |
 | calendars | 28,369 | 3,388 | 3,261 | 6,963 | 9,625 | 5,605 | 3,657 | 3,418 | 4,074 | 4,722 | 5,213 | 12,484 |
@@ -68,9 +71,16 @@ use 2,612, the 45 units in three widths 2,360. Russian needs 9,897 for the units
 - **What belongs to no language**, in the module: digits of currencies, the first day of the week, 12 or 24 hours by region, digits of 78 number systems, about 3 KB.
 - **`tags.txt`**, 13 KB: old names of languages and regions (`iw` is `he`) and which script a language is written in (`zh-TW` is `zh-Hant-TW`), for `Intl.Locale` and tags that players type. Without the file only the languages that the game gave
   are known so. All of CLDR's 7,788 likely scripts are 48 KB; the 879 for languages that CLDR has data for are 6.
+- **`sort.txt`**, 17 KB: the order of letters, for `Collator` and `localeCompare`. It is the root table of CLDR with the letters of Latin, Greek, Cyrillic, Georgian, Armenian, Hebrew, Arabic, Devanagari, Thai, Hangul and kana, marks, signs and digits, and
+  the normal form of these letters, because `string.Normalize` does nothing on a .NET without its data about cultures. What a language changes, `&C<ç<<<Ç`, is a line of its own file, 14 to 800 bytes. Without `sort.txt` a `Collator` is an error that
+  names the file.
 - **`zones.txt`**: the time zones of IANA with their changes, by [Zones](../Zones/README.md), the reader that `Temporal` has too. Without it there are UTC and offsets such as `+03:00`, and a script that names a zone gets an error that says what to add.
 - **`zone-names.txt`**, 9 KB: which zone is called "Eastern Time" since when, and in which country it is. With it and `en-names.txt` the option `timeZoneName` gives "EST" or "Eastern Standard Time", and without it `GMT-5`, which is what most zones have
   as their short name in any case. Before 2000 a zone keeps the name that it had then.
+
+**The form of `sort.txt`:** a line for each script, whose words are the letters in their order: `aA|3ａ|4ⓐ` is a, its capital, and forms of it by their weight in CLDR's table; `①-⑳` are letters whose codes follow each other, `\0301` a mark by its code and
+`{l·}` two characters that are one. Then the marks by their weight, characters that do not count, letters with their parts, the classes of the marks, and characters that are several letters, `æ=4a~0e`. The rules of a language are
+those of CLDR without spaces. Three signs are ours: `[kana]`, both alphabets are one; `[same ff01-ffef]`, these are as the usual form; `カキ|ー`, the mark behind each of these letters.
 
 A file of another version of the format, a damaged one, or names and calendars without the file of their language, is an `ArgumentException` when the engine is made.
 
@@ -82,6 +92,7 @@ One object, `IntlLibrary`, holds the state, as `TemporalLibrary` does, and each 
   exact for doubles, big integers and texts of any length, and rounds in the nine modes with increments; the digits of a double come from the parser's `Numerals.cs`. `Output.cs` is a text with what each part of it is.
 - **`PluralRule.cs`** reads the rules from CLDR's own text, `n % 10 = 3..4 and n % 100 != 13..14`, each time.
 - **`NumberFormatter.cs`** has all of `NumberFormat`: currencies, units, compact, scientific, signs, ranges, parts.
+- **`LetterOrder.cs`** has the order of one language: a weight for each letter in one number, in pages by its code, and what is longer than a character beside it. `LetterForms.cs` reads `sort.txt` and takes letters apart, and `Collator.cs` compares.
 - **`DateZone.cs`** names a time zone as ICU does. The database says only when the offset changes, so summer is a time for which the clocks were put forward and are put back within a year, or as the zone has it after which the group is named.
 - **`DatePatterns.cs`** finds the pattern for the parts of a date that a script asks for. The standard leaves it open; this is ICU's `DateTimePatternGenerator` and `DateIntervalFormat`, step by step, because only that gives the texts of Node and the browsers.
 
@@ -90,7 +101,7 @@ memory limit what they hold, 0.2 to 1.3 KB each, and long loops count for the ti
 
 ## Where it is not as Node
 
-Node 24.22.1 and both kinds of this module give the same 143,000 lines, but for 30: 12 of the 8,100 about other calendars, single patterns of en-GB, es-MX, zh, fr and ar-EG where ICU takes another line of CLDR (`Tests/calendars.txt`), and 18 of the 7,500 about zones, for single times in
+Node 24.22.1 and both kinds of this module give the same 146,000 lines, but for 30: 12 of the 8,100 about other calendars, single patterns of en-GB, es-MX, zh, fr and ar-EG where ICU takes another line of CLDR (`Tests/calendars.txt`), and 18 of the 7,500 about zones, for single times in
 Paraguay, Cuba, Kamchatka, Samara and one place in Antarctica (`Tests/zone-names.txt`). What is another on purpose, and so not in the tests:
 
 | | Node (ICU 78.3, V8) | here |
@@ -110,23 +121,24 @@ Paraguay, Cuba, Kamchatka, Samara and one place in Antarctica (`Tests/zone-names
 | the name of an era with `iso8601` | nothing | that of `gregory` |
 | the space before AM in ranges of these calendars | sometimes a narrow one (U+202F) | a usual one, as everywhere |
 | `PluralRules` with `notation`, `Locale` with `variants` | not known yet | there, by the newest text of the standard |
+| the order of Chinese characters, in Chinese by pinyin, in Japanese by JIS, in Korean by their sound | with tables of several hundred KB | by their codes |
+| letters of scripts that `sort.txt` does not have, such as Tamil | before the Chinese characters | behind all others, by their codes |
+| characters for several letters: `㎏`, `㍿`, `ﷺ` | as their letters | behind all others |
+| `９٣` and `9٣` with `numeric`, when both texts begin with the same 9 | sometimes not one number | 93 |
+| words of French of Canada with `’`, `ð` or `ꝺ` and a mark after them | the mark counts less | the mark counts more |
+| `usage: "search"` | rules of its own for Arabic, Thai and Hangul | the order to sort, and in German that of the phone book |
+| `supportedValuesOf("collation")` | 12 names | `phonebk` and `trad`, for the languages that the game has |
 
-## What Collator and Segmenter would cost
+## What Segmenter would cost
 
 | Table, with deflate | bytes |
 |---|---:|
-| **Collator**: order of Latin, Greek, Cyrillic, digits and signs (5,533 entries of CLDR's root) | 11,466 |
-| the same with Arabic, Hebrew, Devanagari, kana, Hangul, Thai, Armenian and Georgian | 21,391 |
-| all of the BMP without Chinese characters | 34,970 |
-| what a language changes: tr, de, es, ru, ar, hi, sv | 23 to 382 each |
-| kanji in Japanese order | 14,282 |
-| Chinese by pinyin: 6,763 common characters, an estimate; all are far more | about 10,000 |
-| **Segmenter**: letters as people count them (`👨‍👩‍👧` is one) | 3,085 |
+| letters as people count them (`👨‍👩‍👧` is one) | 3,085 |
 | words, without a dictionary, so not inside Chinese, Japanese and Thai | 4,453 more |
 | sentences | 8,071 more |
 
-**Decided:** Collator with the first two rows as a file `sort.txt` that a game adds when it sorts names, and the languages' changes in their own files; Segmenter with letters and words. Both after everything else. Not Chinese and
-Japanese order, not sentences, no dictionaries: Node has several hundred KB of them.
+**Decided:** letters and words, after everything else. Not sentences, and no dictionaries: Node has several hundred KB of them. For the same reason `Collator` has no order of Chinese characters: 14 KB for the kanji of Japanese, and about 10 for 6,763 common
+characters by pinyin.
 
 ## What it costs a game
 
@@ -140,10 +152,10 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, against the same game wi
 ## Tests
 
 ```sh
-Tests/check.sh                  # 50 seconds, with Node 24.22.1: 143,000 lines, hostile calls, files and the limits, for both kinds
+Tests/check.sh                  # 1 minute, with Node 24.22.1: 146,000 lines, hostile calls, files and the limits, for both kinds
 Tests/check.sh dates numbers    # some of them
 TEMPORAL_NODE=node26 Tests/check.sh temporal    # needs a Node with Temporal: 26.15.1 has the same ICU
-Tests/faults.py                 # 74 planted faults, 25 of them in the TypeScript, all noticed: 3 minutes
+Tests/faults.py                 # 82 planted faults, 27 of them in the TypeScript, all noticed: 4 minutes
 PROGRAM=". ../Zones $(echo ../Temporal/*.cs ../Package/*.cs)" ../../Tests/il2cpp.sh DATA OUT   # the tests as an IL2CPP program, OUT/app run FILE.js, with Languages beside OUT/build/app
 Data/fetch.sh; node Data/make.mjs ~/.cache/cldr/48.2.0/x    # the data files anew
 ```

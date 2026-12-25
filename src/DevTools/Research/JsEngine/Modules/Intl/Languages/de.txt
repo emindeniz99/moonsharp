@@ -444,6 +444,8 @@ range.latn={0}–{1}|≈{0}
 region=DE
 sci.latn=#E0
 short.latn.other=0|0|0|0 Mio'.'|00 Mio'.'|000 Mio'.'|0 Mrd'.'|00 Mrd'.'|000 Mrd'.'|0 Bio'.'|00 Bio'.'|000 Bio'.'
+sort.phonebk=&AE<<ä<<<Ä&OE<<ö<<<Ö&UE<<ü<<<Ü
+sort.search=&AE<<ä<<<Ä&OE<<ö<<<Ö&UE<<ü<<<Ü
 sym.latn=,|.|%|+|-|≈|E|·|‰|∞|NaN|:||
 u.l.acre=Acres|one:{0} Acre|other:{0} Acres
 u.l.bit=Bits|one:{0} Bit|other:{0} Bit
@@ -582,6 +584,7 @@ g.LLL=Jän|Feb|Mär|Apr|Mai|Jun|Jul|Aug|Sep|Okt|Nov|Dez
 g.MMM=Jän.|Feb.|März|Apr.|Mai|Juni|Juli|Aug.|Sep.|Okt.|Nov.|Dez.
 g.MMMM=Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember
 region=
+sort.phonebk=&a<ä<<<Ä&o<ö<<<Ö&u<ü<<<Ü&ss<ß<<<ẞ
 sym.latn=,| |%|+|-|≈|E|·|‰|∞|NaN|:||.
 [de-BE de]
 region=

@@ -14,6 +14,7 @@ type Own = {
 	keys(locale: string, start: string): string[]; // the rest of all keys that begin with a text
 	available(locale: string): string | undefined; // BestAvailableLocale
 	hasCalendars: boolean;
+	sortText?: string; // sort.txt
 
 	// ---- shared.ts ----
 	looseOptions(given: any): any;

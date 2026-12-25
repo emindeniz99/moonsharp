@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 // Those that others stand on come first. What they give is put beside what they got; the others give classes and functions of Intl.
-const shared = ["languages", "shared", "tags", "numbers", "zones", "temporal"], parts = ["number-format", "plural-rules", "locale", "date-time-format", "relative-time-format", "list-format", "display-names", "duration-format", "texts"];
+const shared = ["languages", "shared", "tags", "numbers", "zones", "temporal"], parts = ["number-format", "plural-rules", "locale", "date-time-format", "relative-time-format", "list-format", "display-names", "duration-format", "collator", "texts"];
 const script = name => stripTypeScriptTypes(here(`./${name}.ts`)).split("\n").map(line => line.trim()).filter(line => line && !line.startsWith("//")).join("\n");
 const constant = path => /@"([^]*?)";\n/.exec(here(path))[1].replace(/""/g, '"');
 const texts = process.argv.slice(2).map(path => readFileSync(path, "utf8")), isZones = text => text.startsWith("JsEngine zones ");

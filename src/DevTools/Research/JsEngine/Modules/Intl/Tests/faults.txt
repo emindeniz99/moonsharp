@@ -445,3 +445,51 @@ file Script/tags.ts
 test locales
 - this.keys = new Map([...this.keys].sort((a, b) => byCode(a[0], b[0])));
 + this.keys = new Map(this.keys);
+
+== sort-between: marks of one class between do not hold up a longer letter
+file LetterOrder.cs
+test sort
+- if (l.Rest.Length == end - k && l.Rest[end - k - 1] == text[at] && IsAt(text, length, k + 1, l.Rest, end - k - 1) && (at == end || m_Forms.ClassOf(text[at - 1]) != m_Forms.ClassOf(text[at])))
++ if (l.Rest.Length == end - k && l.Rest[end - k - 1] == text[at] && IsAt(text, length, k + 1, l.Rest, end - k - 1) )
+
+== sort-number-length: numbers go by their digits and not by how long they are
+file LetterOrder.cs
+test sort
+- all.Items[place] = WeightOf(m_Numbers + Math.Min(count, 3000), Common, Small, 0);
++ all.Items[place] = WeightOf(m_Numbers, Common, Small, 0);
+
+== sort-superscript: ² is a digit of a number
+file LetterOrder.cs
+test sort
+- return w > 0 && n >= 0 && n < 640 && TertiaryOf(w) < 256 ? (int)n / 64 : -1;
++ return w > 0 && n >= 0 && n < 640 ? (int)n / 64 : -1;
+
+== sort-marks-on-marks: a mark on punctuation counts when punctuation does not
+file Collator.cs
+test sort
+- isOut = w < c.Order.AfterMarks && (w >= LetterOrder.Primary || isOut);
++ isOut = w < c.Order.AfterMarks && w >= LetterOrder.Primary;
+
+== sort-backwards: in Canada the first mark counts most
+file Collator.cs
+test sort
+- order = ByLevel(c, x, y, Level.Mark, c.Order.IsBackwards);
++ order = ByLevel(c, x, y, Level.Mark);
+
+== sort-class-order: marks of one class change places
+file LetterForms.cs
+test sort
+- for (int place = 1; place < 256 && from < end; place++)
++ for (int place = 255; place > 0 && from < end; place--)
+
+== script-sort-before: what goes before a letter goes behind it
+file Script/collator.ts
+test sort
+- const w = now[last], step = isFirst && before ? -31 : 1, primary = Math.floor(w / Primary);
++ const w = now[last], step = 1, primary = Math.floor(w / Primary);
+
+== script-sort-case: capitals first counts for the forms alone
+file Script/collator.ts
+test sort
+- return byLevel(x, y, w => w < Primary ? 0 : 1 + byCase(w));
++ return byLevel(x, y, w => w < Primary ? 0 : 1 + w % 4);

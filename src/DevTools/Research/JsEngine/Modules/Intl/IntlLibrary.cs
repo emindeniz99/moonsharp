@@ -65,12 +65,19 @@ namespace JsEngine
 			SetupLocale();
 			SetupDisplayNames();
 			SetupDurationFormat();
+			SetupCollator();
 			SetupTexts();
 			SetupTemporal();
 		}
 
 		// The target of most functions of Intl, which the meter finds behind them.
-		public void Visit(MemoryMeter meter) { meter.Count(m_Held + m_Output.Bytes + m_Digits.Bytes + m_End.Bytes); }
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(m_Held + m_Output.Bytes + m_Digits.Bytes + m_End.Bytes + (m_LetterForms != null ? LetterForms.Bytes : 0));
+
+			foreach (LetterOrder order in m_Orders.Values)
+				meter.Count(order.Bytes);
+		}
 
 		bool Hold(long bytes)
 		{

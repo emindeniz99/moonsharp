@@ -1,14 +1,15 @@
 // make.mjs CLDR [LANGUAGE]...: writes the data files of the module from the packages of CLDR that fetch.sh put into the folder CLDR: ../Languages/tr.txt and tr-names.txt for
-// each language, and EnglishData.cs and SharedData.cs. The form of a file is described in ../README.md ("The files").
+// each language, tags.txt, zone-names.txt and sort.txt, and EnglishData.cs and SharedData.cs. The form of a file is described in ../README.md ("The files").
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sortFile, sortRules } from "./sort.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url)), cldr = process.argv[2];
 const languages = process.argv.length > 3 ? process.argv.slice(3) : ["en", "tr", "de", "fr", "es", "pt", "ru", "ar", "hi", "ja", "ko", "zh"];
 const json = file => JSON.parse(fs.readFileSync(path.join(cldr, file), "utf8"));
 const supplemental = name => json(`cldr-core/supplemental/${name}.json`).supplemental;
-const version = json("cldr-core/package.json").version;
+const version = json("cldr-core/package.json").version, core = path.join(cldr, "core");
 const all = fs.readdirSync(path.join(cldr, "cldr-numbers-full/main"));
 
 // A part of a locale, whose files hold what it inherits too. A few locales lack one.
@@ -390,6 +391,9 @@ function locale(name, above) {
 	displayNames(name, names);
 	zones(name, out, names);
 
+	for (let from = name.startsWith("zh") ? "zh" : name; from !== "und"; from = parentOf(from))
+		Object.entries(sortRules(core, from)).forEach(([key, value]) => out[key] ??= value);
+
 	const other = calendars(name, out, above);
 
 	for (const [key, value] of [...Object.entries(out), ...Object.entries(names), ...Object.entries(other)])
@@ -641,4 +645,5 @@ for (const name of languages) {
 
 fs.writeFileSync(path.join(target, "tags.txt"), tags());
 fs.writeFileSync(path.join(target, "zone-names.txt"), zoneNames());
+fs.writeFileSync(path.join(target, "sort.txt"), sortFile(core, ["JsIntl 1 sort", `CLDR ${version}. ${notice}`, ""]));
 fs.writeFileSync(path.join(here, "../SharedData.cs"), cs("SharedData", "What belongs to no language: regions, currencies and digits.", shared()));

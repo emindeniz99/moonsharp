@@ -93,7 +93,13 @@ namespace JsEngine
 							all.RemoveRange(2, all.Count - 2);
 
 						break;
-					case "collation": break;
+					case "collation":
+						foreach (string name in new[] { "phonebk", "trad" })
+							foreach (LocaleData data in m_Languages.Locales.Values)
+								if (m_Languages.Sort != null && !all.Contains(name) && data.Find("sort." + name) != null)
+									all.Add(name);
+
+						break;
 					case "currency":
 						foreach (string currency in m_Languages.Locales["en"].Keys("cn."))
 							all.Add(currency);

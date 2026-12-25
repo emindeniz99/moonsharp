@@ -423,6 +423,7 @@ range.latn={0}~{1}|~{0}
 region=KR
 sci.latn=#E0
 short.latn.other=0천|0만|00만|000만|0000만|0억|00억|000억|0000억|0조|00조|000조
+sort=[reorder Hang Hani]
 sym.latn=.|,|%|+|-|~|E|×|‰|∞|NaN|:||
 u.l.acre=에이커|other:{0}에이커
 u.l.bit=비트|other:{0}비트

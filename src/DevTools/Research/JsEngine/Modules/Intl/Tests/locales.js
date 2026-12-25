@@ -23,5 +23,7 @@
 	for (const key of ["numberingSystem", "unit", "nothing"])
 		out.push(key + ": " + attempt(() => Intl.supportedValuesOf(key).join(" ")));
 
+	// An option takes its place between the keys of the tag.
+	out.push(new Intl.Locale("en-u-hc-h12-nu-latn", { calendar: "buddhist", numeric: true }) + " " + new Intl.Locale("en-u-ca-gregory", { numberingSystem: "arab", caseFirst: "upper" }));
 	return out.join("\n");
 })()

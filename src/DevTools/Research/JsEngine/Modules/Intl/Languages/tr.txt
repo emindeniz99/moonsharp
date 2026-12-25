@@ -431,6 +431,7 @@ range.latn={0}–{1}|~{0}
 region=TR
 sci.latn=#E0
 short.latn.other=0 B|00 B|000 B|0 Mn|00 Mn|000 Mn|0 Mr|00 Mr|000 Mr|0 Tn|00 Tn|000 Tn
+sort=&C<ç<<<Ç&G<ğ<<<Ğ&[before 1]i<ı<<<I&i<<<İ&O<ö<<<Ö&S<ş<<<Ş&U<ü<<<Ü
 sym.latn=,|.|%|+|-|~|E|×|‰|∞|NaN|:||
 u.l.acre=akre|other:{0} akre
 u.l.bit=bit|other:{0} bit

@@ -5,13 +5,14 @@ using JsEngine;
 
 static class Bench
 {
-	const string Make = "const f = new Intl.RelativeTimeFormat('tr'), auto = new Intl.RelativeTimeFormat('ar', { numeric: 'auto', style: 'short' }), n = new Intl.NumberFormat('tr'), money = new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }), p = new Intl.PluralRules('ar'), d = new Intl.DateTimeFormat('tr', { timeZone: 'UTC' }), full = new Intl.DateTimeFormat('de', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }), date = new Date(1e12);";
+	const string Make = "const f = new Intl.RelativeTimeFormat('tr'), auto = new Intl.RelativeTimeFormat('ar', { numeric: 'auto', style: 'short' }), n = new Intl.NumberFormat('tr'), money = new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }), p = new Intl.PluralRules('ar'), d = new Intl.DateTimeFormat('tr', { timeZone: 'UTC' }), full = new Intl.DateTimeFormat('de', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }), date = new Date(1e12), names = Array.from({ length: 100 }, (_, k) => ['Çağla', 'Cem', 'Ümit', 'Umut', 'Şule', 'Selin', 'Öykü', 'Zeynep', 'İpek', 'Ilgın'][k % 10] + ' ' + String.fromCharCode(65 + k * 7 % 26) + k), sorter = new Intl.Collator('tr');";
 
 	static readonly string[] s_Calls =
 	{
 		"f.format(3, 'day')", "auto.format(-1, 'day')", "auto.format(-11, 'minutes')", "f.formatToParts(-1234.5, 'hour')", "new Intl.RelativeTimeFormat('tr')", "n.format(1234567.89)", "money.format(1234.5)", "p.select(11)",
 		"new Intl.NumberFormat('tr')", "d.format(1e12)", "full.format(1e12)", "full.formatToParts(1e12)", "full.formatRange(1e12, 1.001e12)", "date.toLocaleDateString('tr')", "date.toLocaleDateString('tr', { month: 'long', day: 'numeric' })",
-		"new Intl.DateTimeFormat('tr')", "new Intl.DateTimeFormat('de', { dateStyle: 'full', timeStyle: 'short' })"
+		"new Intl.DateTimeFormat('tr')", "new Intl.DateTimeFormat('de', { dateStyle: 'full', timeStyle: 'short' })",
+		"sorter.compare('Çağla Öz', 'Çağla Oz')", "'Zeynep'.localeCompare('Selin', 'tr')", "names.slice().sort(sorter.compare)"
 	};
 
 	// The second one can be null.
@@ -46,11 +47,13 @@ static class Bench
 				JsValue f = engine.Run("(most) => { for (let i = 0; i < most; i++) " + call + "; }");
 				double best = double.MaxValue;
 
+				int times = call.StartsWith("names") ? 10 : 500;
+
 				for (int round = 0; round < 60; round++)
 				{
 					var clock = Stopwatch.StartNew();
-					f.Call(500);
-					best = Math.Min(best, clock.Elapsed.TotalMilliseconds * 1000 / 500);
+					f.Call(times);
+					best = Math.Min(best, clock.Elapsed.TotalMilliseconds * 1000 / times);
 				}
 
 				Console.WriteLine("  " + best.ToString("F2").PadLeft(8) + " us  " + call);

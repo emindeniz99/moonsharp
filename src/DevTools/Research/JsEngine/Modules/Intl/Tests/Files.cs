@@ -72,13 +72,15 @@ static class Files
 		Is("Intl", "Intl got the calendars of ja, and needs the language file ja.txt too", text.Replace("JsIntl 1 language ja\\n", "JsIntl 1 language jq\\n"));
 		Is("Intl", "The data file of Intl is damaged at tr-CY qq", text.Replace("[tr-CY tr]", "[tr-CY qq]"));
 		Is("Intl", "this is no zones.txt of this version", text.Replace("zoneText: \"JsEngine zones 1 ", "zoneText: \"JsEngine zones 2 "));
+		string[] noSort = text.Split(new[] { "\"JsIntl 1 sort" }, StringSplitOptions.None);
+		Is("try { new Intl.Collator() } catch (e) { e.message + 'a'.localeCompare('B') }", "Intl.Collator needs the order of the letters: add the file sort.txt to the game-1", noSort[0] + "\"JsIntl 1 sorts" + noSort[1]);
 		// A script that breaks the library does not break the text, whether it does it before the first touch or after. What the engine itself calls stays: ../../Package/README.md.
 		const string Break = "{ const all = [], keep = {}; for (const key of ['constructor', 'length', 'exec', 'set', 'add', 'join', 'toString', 'valueOf', 'flags', 'call', 'apply', '__proto__', 'toLocaleString', 'toLocaleUpperCase']) keep['$' + key] = true; "
 			+ "for (const type of [Array, String, Number, RegExp, Map, WeakMap, Set, Date, Function, Object, Math]) for (const key of Object.getOwnPropertyNames(type.prototype ?? type)) if (!keep['$' + key]) all.push([type.prototype ?? type, key]); "
 			+ "for (let k = 0; k < all.length; k++) try { all[k][0][all[k][1]] = () => { throw new Error('broken ' + all[k][1]) } } catch (e) { } }",
 			Use = "[new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }).format(1234.5), new Intl.DateTimeFormat('tr', { dateStyle: 'full', timeStyle: 'long', timeZone: 'America/New_York' }).format(1.8e12), new Intl.RelativeTimeFormat('en').format(-3, 'day'), "
-			+ "new Intl.ListFormat('en').format(['a', 'b', 'c']), new Intl.DisplayNames('fr', { type: 'region' }).of('DE'), new Intl.DurationFormat('en').format({ hours: 1, minutes: 5 }), new Intl.PluralRules('ar').select(11), new Intl.Locale('tr').maximize() + '', 'i'.toLocaleUpperCase('tr')] + ''",
-			Good = "1.234,50 €,15 Ocak 2027 Cuma 03:00:00 GMT-5,3 days ago,a, b, and c,Allemagne,1 hr, 5 min,many,tr-Latn-TR,İ";
+			+ "new Intl.ListFormat('en').format(['a', 'b', 'c']), new Intl.DisplayNames('fr', { type: 'region' }).of('DE'), new Intl.DurationFormat('en').format({ hours: 1, minutes: 5 }), new Intl.PluralRules('ar').select(11), new Intl.Locale('tr').maximize() + '', 'i'.toLocaleUpperCase('tr'), new Intl.Collator('de').compare('ä', 'b')] + ''",
+			Good = "1.234,50 €,15 Ocak 2027 Cuma 03:00:00 GMT-5,3 days ago,a, b, and c,Allemagne,1 hr, 5 min,many,tr-Latn-TR,İ,-1";
 		Is("Intl; " + Use, Good, text);
 		Is("Intl; " + Break + "; " + Use, Good, text);
 		Is("Intl; " + Use + "; " + Break + "; " + Use, Good, text);
@@ -140,6 +142,9 @@ static class Files
 		Gives("Intl.supportedValuesOf('calendar').join()", "gregory,iso8601", "tr");
 		Gives("new Intl.DisplayNames('tr', { type: 'region' }).of('DE')", "DE", "tr");
 		Gives("new Intl.DisplayNames('tr', { type: 'region' }).of('DE')", "Almanya", "tr", "tr-names");
+		Gives("Intl.supportedValuesOf('collation') + ['ş', 'z', 's', 't'].sort(new Intl.Collator('tr').compare) + 'a'.localeCompare('ä', 'de', { sensitivity: 'base' })", "s,ş,t,z0", "tr", "sort");
+		Gives("Intl.supportedValuesOf('collation') + ['ä', 'af', 'ad'].sort(new Intl.Collator('de-u-co-phonebk').compare)", "phonebkad,ä,af", "de", "sort");
+		Gives("try { new Intl.Collator() } catch (e) { e.message + 'a'.localeCompare('B') }", "Intl.Collator needs the order of the letters: add the file sort.txt to the game-1", "tr");
 		IsRefused("a file of names alone", "needs the language file tr.txt", Text("tr-names"));
 		IsRefused("a file of calendars alone", "needs the language file tr.txt", Text("de"), Text("tr-calendars"));
 		IsRefused("another text", "This is no data file", "{}");

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fetch.sh: downloads the packages of CLDR that make.mjs reads into a cache, never into the repository, and prints the folder. Nothing of them is installed or run.
+# fetch.sh: downloads the packages of CLDR that make.mjs reads, and one file of unicode.org, into a cache, never into the repository, and prints the folder. Nothing of them is installed or run.
 # Another version: change it here with the hashes ("npm view NAME@VERSION dist.integrity"), run make.mjs, and compare with a Node that has the same version.
 set -euo pipefail
 version=48.2.0; work="${JS_INTL_CLDR:-$HOME/.cache/cldr}/$version"; mkdir -p "$work"
@@ -21,4 +21,11 @@ cldr-cal-buddhist-full bdc08W3e/uGGypQYUCNIrM2TldixnIQpW0Ybr2ynxQkojmqgkPk9f6FpO
 cldr-cal-japanese-full 9qmtZGuiulBpFO7TZsujRZcgswEmeaxLuzEZwH5G2mlc7AOga6ra0TkjLrYBH4TWxaPKlymT9FJsTOYxAz99Zg==
 cldr-cal-roc-full olySft80D0auJfNSn+qVYqh3Oq4FVO2Fe+1uRQkcz2TXEzfRyqIPf9M1paGsQARkrB6t2pclRoOHtXHFBZFgtg==
 HASHES
+# The order of letters, which no package has: allkeys_CLDR.txt and the rules of the languages.
+file="$work/core-$version.zip"; hash=3oZg9TceD8/QOkLjtPxMaG7GzWArQC8ePSJ4RABaVOt5Uoc4lEQ1I4N9WCjEKHShomehn5He0gei0WYUR5H6Yg==
+if [ ! -e "$work/x/core/common/uca/allkeys_CLDR.txt" ]; then
+  [ -e "$file" ] || curl -sSfL --retry 3 -o "$file" "https://www.unicode.org/Public/cldr/${version%.0}/core.zip"
+  got="$(openssl dgst -sha512 -binary "$file" | base64 -w0)"; [ "$got" = "$hash" ] || { echo "$file has another hash: $got" >&2; exit 1; }
+  mkdir -p "$work/x/core"; unzip -q -o "$file" 'common/uca/*' 'common/collation/*' -d "$work/x/core"
+fi
 echo "$work/x"

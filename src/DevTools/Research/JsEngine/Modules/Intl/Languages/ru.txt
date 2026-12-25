@@ -466,6 +466,7 @@ range.latn={0}–{1}|≈{0}
 region=RU
 sci.latn=#E0
 short.latn.other=0 тыс'.'|00 тыс'.'|000 тыс'.'|0 млн|00 млн|000 млн|0 млрд|00 млрд|000 млрд|0 трлн|00 трлн|000 трлн
+sort=[reorder Cyrl]
 sym.latn=,| |%|+|-|≈|E|×|‰|∞|не число|:||
 u.l.acre=акры|one:{0} акр|many:{0} акров|other:{0} акра
 u.l.bit=биты|one:{0} бит|many:{0} бит|other:{0} бита

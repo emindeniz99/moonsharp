@@ -447,6 +447,7 @@ sci.deva=[#E0]
 sci.latn=[#E0]
 short.deva.other=0 हज़ार|00 हज़ार|0 लाख|00 लाख|0 क॰|00 क॰|0 अ॰|00 अ॰|0 ख॰|00 ख॰|0 नील|00 नील
 short.latn.other=0 हज़ार|00 हज़ार|0 लाख|00 लाख|0 क॰|00 क॰|0 अ॰|00 अ॰|0 ख॰|00 ख॰|0 नील|00 नील
+sort=[reorder Deva Beng Guru Gujr Orya Taml Telu Knda Mlym Sinh]&ॐ<ं<<ँ<ः
 sym.deva=.|,|%|+|-|~|E|×|‰|∞|NaN|:||
 sym.latn=.|,|%|+|-|~|E|×|‰|∞|NaN|:||
 u.l.acre=एकड़|other:{0} एकड़

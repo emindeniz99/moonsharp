@@ -759,6 +759,7 @@ r.n.second.future=one:+ {0} s|other:+{0} s
 r.s.quarter=-1:trim. dernier|0:ce trim.|1:trim. prochain
 region=
 short.latn.other=0 k|00 k|000 k|0 M|00 M|000 M|0 G|00 G|000 G|0 T|00 T|000 T
+sort=[backwards 2]
 sym.latn=,| |%|+|-|≈|E|×|‰|∞|NaN|:||
 u.l.acre=acres|one:{0} acre|other:{0} acres
 u.l.fluid-ounce=onces liquides|one:{0} once liquide|other:{0} onces liquides

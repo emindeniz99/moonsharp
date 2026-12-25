@@ -188,6 +188,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Changed
 
+- A Lua 5.5 script gets one value of a call or `...` that a named field follows, `{f(), x = 1}`, as Lua gives; a Lua 5.2 script keeps all of them
+  ([MIGRATING](docs/MIGRATING.md#a-named-field-after-a-call-or--cuts-it-to-one-value-in-lua-55)).
 - A script with a debugger attached runs as fast as without while there is nothing to look for: no step and no pause.
   It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register code. A
   breakpoint slows only the function that it is in, and a step over a long call takes 3 times as long as the call
@@ -253,9 +255,11 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 - The library adds 228 KB less to the download of an IL2CPP game, 1.16 MB instead of 1.39 (compressed, ARM64, stripping level
   High): LINQ, `HashSet`, `BigInteger`, .NET's date parser and the code to start a process no longer come with it
   ([each step](docs/research/2026-12-25-binding-size.md#what-went)).
-- Generated bindings take about a third of the room: 72 KB instead of 205 for a game with 50 types and 1,150 members, compressed,
+- Generated bindings take about a quarter of the room: 51 KB instead of 205 for a game with 50 types and 1,150 members, compressed,
   as IL2CPP code for ARM64 ([what each kind of member costs](docs/research/2026-12-25-binding-size.md)). Build the project
   again for it.
+- A game starts sooner: in an IL2CPP player the first `new Script()` takes 0.63 of the time and the first script of 6.5 KB 0.83, and on Mono the
+  first use of a C# type 8 ms instead of 55. What few games use is set up when it is used first.
 - Small tables are smaller: `{x = 1, y = 2}` takes 256 bytes in an IL2CPP player instead of 368, and making one 0.80 of the time. Programs that
   make many of them take about 0.92.
 - `for i, v in ipairs(t)` and `for k, v in pairs(t)` start without a call: a loop over four values takes 0.50 and 0.66 of the time.
@@ -264,6 +268,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
 - The call of a library function costs less: `string.upper`, `string.char` and `math.fmod` take 0.72 to 0.77 of the time, `gsub` and
   `table.concat` 0.89, `string.format` of texts such as `"%s  HP %d/%d"` 0.56 to 0.68 ([measurements](docs/research/2026-12-25-library-calls.md)).
+- `tostring` of a number, `string.char`, `string.upper` and `string.lower` of a short text and `string.format` of a line run without a call
+  frame: 0.28 to 0.65 of the time. `tonumber('12.5')` takes 0.41, `<` of two texts 0.35, `string.format('%-10s|%5s', ...)` 0.36, and
+  `gsub` with a text without `%` 0.86.
 - `table.concat`, `string.rep`, `string.char` and `table.remove` allocate nothing beside their result, and a loop over `string.gmatch` 88 bytes less
   ([measurements](docs/research/2026-12-25-text-garbage.md)).
 - A load makes fewer objects: the lists of the tree are arrays of their exact
@@ -460,6 +467,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   one piece.
 - Scripts can handle events with numbers, enums and structs, such as `event Action<int> ScoreChanged`: `game.ScoreChanged.add(f)`. They were
   missing without a word. Raising one makes no garbage.
+- On Mono `110.12220224` is the nearest number, as in Lua: its `double.Parse` gives the one beside it for one numeral in 2,800.
 - `tostring(1e21)` is `1e+21`, as in Lua, not `1E+21`; the same for `..`, `print` and every other text of a number.
 - On .NET 11 a number of a script gave a C# `decimal` too many digits (0.1 was 0.1000000000000000055511151231, as .NET 11's own cast
   gives), and `os.date("*t")` had `isdst = false` in the first of the two hours when summer time ends. Both are as on .NET 10.

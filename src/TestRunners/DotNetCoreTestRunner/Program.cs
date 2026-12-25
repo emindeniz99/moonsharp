@@ -95,6 +95,8 @@ namespace DotNetCoreTestRunner
 			"Substitutions_StubOnlyMembersThatExist",
 			// It sets the generator's private state by reflection. The sequence tests beside it run everywhere.
 			"MathRandom_GeneratorMatchesReferenceImplementation",
+			// It asks when a member is compiled, and nothing is compiled here.
+			"Interop_LazyOptimizedCompilesWhatIsUsedOften",
 			// They read or call private members of the interpreter by reflection.
 			"Weak_ATableIsListedOnce",
 			"Weak_TheListStaysInProportion",

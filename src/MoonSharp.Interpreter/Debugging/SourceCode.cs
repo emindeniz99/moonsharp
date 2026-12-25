@@ -116,12 +116,19 @@ namespace MoonSharp.Interpreter.Debugging
 		/// </summary>
 		public int SourceID { get; private set; }
 
-		internal List<SourceRef> Refs
+		internal SourceRef[] Refs
 		{
 			get
 			{
 				SourceText text = TextOrNull;
-				return text != null ? text.Refs : new List<SourceRef>();
+				return text != null ? text.Refs : DataStructs.NoItems<SourceRef>.Array;
+			}
+			set
+			{
+				SourceText text = TextOrNull;
+
+				if (text != null)
+					text.Refs = value;
 			}
 		}
 
@@ -289,7 +296,7 @@ namespace MoonSharp.Interpreter.Debugging
 
 		// The code; null while it is made.
 		internal ByteCode Chunk;
-		internal readonly List<SourceRef> Refs = new List<SourceRef>();
+		internal SourceRef[] Refs = DataStructs.NoItems<SourceRef>.Array;
 
 		// What the Script counts for this text (Script.MemoryLimit).
 		internal long ChargedBytes;

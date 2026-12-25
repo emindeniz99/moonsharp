@@ -283,9 +283,9 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// The conversion of <see cref="DynValueToObjectOfNonByRefType"/> of the argument at
 		/// <paramref name="index"/>, without a <see cref="DynValue"/> for it (40 bytes) when it already has the
 		/// type or is a number for a numeric parameter. A custom converter, int64, a Nullable and everything
-		/// else take the general conversion. <paramref name="name"/> is that of the parameter, for an error.
+		/// else take the general conversion. <paramref name="name"/> is that of the parameter, for an error, or the method (<see cref="IntegerConversions.BadArgument"/>).
 		/// </summary>
-		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, string name, object defaultValue, bool isOptional)
+		internal static object ArgumentToObject(CallbackArguments args, int index, Type desiredType, object name, object defaultValue, bool isOptional)
 		{
 			string error;
 			object o = ConvertInPlace(args.ValueAt(index), desiredType, args.Lua55, out error);

@@ -3,40 +3,56 @@ using System;
 namespace MoonSharp.Interpreter.DataStructs
 {
 	/// <summary>
-	/// A list of structs, instead of a List&lt;T&gt; of them. il2cpp makes the whole code of a generic class again for each struct:
-	/// 25 to 29 KB for a List&lt;T&gt;, most of it sorting, comparing and enumerating that nobody calls. For classes
-	/// it makes that code once, so for them List&lt;T&gt; is right.
+	/// A list without the interfaces of List&lt;T&gt;. il2cpp makes the whole code of a generic class again for each struct:
+	/// 25 to 29 KB for a List&lt;T&gt;, most of it sorting, comparing and enumerating that nobody calls. For classes it makes
+	/// that code once, but sets up the type, its interfaces and theirs at the first use of each List&lt;T&gt;: 0.02 ms on a desktop,
+	/// and a game waits for all of them when it starts. So what every start needs is one of these too.
 	/// </summary>
 	internal sealed class GrowingArray<T>
 	{
-		T[] m_Items = new T[4];
+		T[] m_Items;
 
 		public int Count { get; private set; }
 
-		public int Capacity { get { return m_Items.Length; } }
+		public int Capacity { get { return m_Items == null ? 0 : m_Items.Length; } }
 
 		// Without a check against Count: an index is one that the caller has from Add.
 		public ref T this[int index] { get { return ref m_Items[index]; } }
 
 		public void Add(T item)
 		{
-			if (Count == m_Items.Length)
+			if (m_Items == null)
+				m_Items = new T[4];
+			else if (Count == m_Items.Length)
 				Array.Resize(ref m_Items, 2 * Count);
 
 			m_Items[Count++] = item;
 		}
 
+		public void Reserve(int capacity)
+		{
+			if (Capacity < capacity)
+				Array.Resize(ref m_Items, capacity);
+		}
+
 		public T RemoveLast()
 		{
-			return m_Items[--Count];
+			T last = m_Items[--Count];
+			m_Items[Count] = default(T);
+			return last;
 		}
 
 		public void Clear()
 		{
-			if (Count > 0)
-				Array.Clear(m_Items, 0, Count);
+			Truncate(0);
+		}
 
-			Count = 0;
+		public void Truncate(int count)
+		{
+			if (Count > count)
+				Array.Clear(m_Items, count, Count - count);
+
+			Count = count;
 		}
 
 		public T[] ToArray()

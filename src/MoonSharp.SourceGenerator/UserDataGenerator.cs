@@ -148,18 +148,19 @@ namespace MoonSharp.SourceGenerator
 
 			var collections = new SortedSet<string>(Collections.UsedBy(plans, compilation), System.StringComparer.Ordinal);
 			var helpers = new Helpers(known);
+			TypeTable types = Emitter.TypesOf(plans);
 
 			foreach (TypePlan plan in plans)
 			{
 				context.CancellationToken.ThrowIfCancellationRequested();
-				string source = Emitter.EmitType(plan, plans, helpers, known);
+				string source = Emitter.EmitType(plan, plans, types, helpers, known);
 				context.AddSource(plan.HintName, SourceText.From(source, Encoding.UTF8));
 
 				if (plan.StructAccess)
 					context.AddSource(plan.HintName.Replace(".g.cs", ".Struct.g.cs"), SourceText.From(Emitter.EmitStructPartial(plan, helpers, known), Encoding.UTF8));
 			}
 
-			context.AddSource("MoonSharp.GeneratedUserData.g.cs", SourceText.From(Emitter.EmitRegistry(plans, registerByReflection, delegates.OrderBy(d => d.ToDisplayString(Names.Fq), System.StringComparer.Ordinal).ToList(), collections, helpers), Encoding.UTF8));
+			context.AddSource("MoonSharp.GeneratedUserData.g.cs", SourceText.From(Emitter.EmitRegistry(plans, types, registerByReflection, delegates.OrderBy(d => d.ToDisplayString(Names.Fq), System.StringComparer.Ordinal).ToList(), collections, helpers), Encoding.UTF8));
 		}
 
 		/// <summary>InteropAccessMode.Default.</summary>

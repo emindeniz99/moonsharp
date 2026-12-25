@@ -71,7 +71,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				Scope = m_StackFrame
 			};
 
-			bc.LoopTracker.Loops.Push(L);
+			bc.LoopTracker.Loops.Add(L);
 
 			if (bc.Script.Lua55)
 			{
@@ -120,7 +120,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start);
 
-			bc.LoopTracker.Loops.Pop();
+			bc.LoopTracker.Loops.RemoveLast();
 
 			int exitpoint = bc.GetJumpPointForNextInstruction();
 
@@ -155,7 +155,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_CloseBlock(m_StackFrame);
 			bc.Emit_ForLoop(m_VarName, m_StackFrame, start, OpCode.ForLoop55);
 
-			bc.LoopTracker.Loops.Pop();
+			bc.LoopTracker.Loops.RemoveLast();
 
 			int exitpoint = bc.GetJumpPointForNextInstruction();
 

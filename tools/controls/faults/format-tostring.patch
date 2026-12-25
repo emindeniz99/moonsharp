@@ -2,14 +2,17 @@ Fault: %s of a number writes the number and does not ask its __tostring
 Test: unit StringFormatShortTests.FormatShort_ANumberWithATostringIsAsked
 
 diff --git a/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaFormatter.cs b/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaFormatter.cs
+index 80a85071f..116789bab 100644
 --- a/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaFormatter.cs
 +++ b/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaFormatter.cs
-@@ -190,7 +190,7 @@
+@@ -216,9 +216,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
  						return at;
  
- 					// C, and so Lua 5.2, ends a string at a zero. A number can have a __tostring.
--					if (v.Type == DataType.String ? !lua55 && ((string)v.Object).IndexOf('\0') >= 0 : script.GetTypeMetatable(DataType.Number) != null)
-+					if (v.Type == DataType.String ? !lua55 && ((string)v.Object).IndexOf('\0') >= 0 : false)
+ 					// C, and so Lua 5.2, ends a string at a zero, which with a width is an error in Lua 5.5. A number can have
+ 					// a __tostring.
+-					if (v.Type == DataType.String ? v.Object == null || ((!lua55 || k != i + 1) && ((string)v.Object).IndexOf('\0') >= 0) : script.GetTypeMetatable(DataType.Number) != null)
++					if (v.Type == DataType.String ? v.Object == null || ((!lua55 || k != i + 1) && ((string)v.Object).IndexOf('\0') >= 0) : false)
  						return at;
  
  					int end = NumberFormatting.Append(buffer, at, ref v, lua55);
+ 

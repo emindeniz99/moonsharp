@@ -394,8 +394,8 @@ d87 5
 src/MoonSharp.Interpreter/Tree/Expressions/SymbolRefExpression.cs 3329cdcdb1717754a2df0c37ea7bf5038f6b10f1
 d73 6
 d86 36
-src/MoonSharp.Interpreter/Tree/Expressions/TableConstructor.cs d9aa7312875f85814fbf950769a7fbc659c2923c
-d129 71
+src/MoonSharp.Interpreter/Tree/Expressions/TableConstructor.cs 828c05dda8df9f6c9e02e2d35bbe8b68abb83aaa
+d137 71
 src/MoonSharp.Interpreter/Tree/Expressions/UnaryOperatorExpression.cs a8b159562d489fcb4d72526dd462d2a44e05d836
 d38 27
 src/MoonSharp.Interpreter/Tree/Fast_Interface/Loader_Fast.cs 9da2fce8b8d95a821a8f67accc55283bd9767f88

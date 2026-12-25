@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
+using MoonSharp.Interpreter.DataStructs;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -21,7 +22,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </remarks>
 		internal LuaValue CallFromHost(Closure function, int argCount, ref LuaValue a1, ref LuaValue a2, ref LuaValue a3, ref LuaValue a4)
 		{
-			List<Processor> coroutinesStack = m_Parent != null ? m_Parent.m_CoroutinesStack : this.m_CoroutinesStack;
+			GrowingArray<Processor> coroutinesStack = m_Parent != null ? m_Parent.m_CoroutinesStack : this.m_CoroutinesStack;
 
 			if (coroutinesStack.Count > 0 && coroutinesStack[coroutinesStack.Count - 1] != this)
 				return coroutinesStack[coroutinesStack.Count - 1].CallFromHost(function, argCount, ref a1, ref a2, ref a3, ref a4);

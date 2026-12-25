@@ -88,18 +88,17 @@ namespace MoonSharp.Interpreter
 		/// <param name="idx">The index.</param>
 		/// <param name="symbols">The symbols.</param>
 		/// <param name="resolvedLocals">The resolved locals.</param>
-		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, IEnumerable<DynValue> resolvedLocals)
+		internal Closure(ByteCode chunk, int idx, SymbolRef[] symbols, DynValue[] resolvedLocals)
 		{
 			Chunk = chunk;
 
 			EntryPointByteCodeLocation = idx;
 
-			List<Upvalue> upvalues = new List<Upvalue>();
+			Upvalues = resolvedLocals.Length > 0 ? new Upvalue[resolvedLocals.Length] : s_NoUpvalues;
 
-			foreach (DynValue v in resolvedLocals)
-				upvalues.Add(Upvalue.CreateClosed(v.ToLuaValue()));
+			for (int k = 0; k < resolvedLocals.Length; k++)
+				Upvalues[k] = Upvalue.CreateClosed(resolvedLocals[k].ToLuaValue());
 
-			Upvalues = upvalues.Count > 0 ? upvalues.ToArray() : s_NoUpvalues;
 			m_SymbolsOrDelegates = symbols.Length > 0 ? symbols : s_NoSymbols;
 		}
 

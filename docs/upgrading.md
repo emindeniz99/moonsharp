@@ -81,6 +81,7 @@ The line of part 1 brings all of these back.
 | **`t["slot" .. 4 / 2]` is another key**: `slot2.0`, it was `slot2`. A name of a file, a scene or a field that is made from a number changes in the same way | scripts that make names | `4 // 2` |
 | `table["hp"] is double` is false in C#, and `ToObject() as double?` is null: a whole number is a `long` | hosts that read values as `object`. A plain cast is an `InvalidCastException` | the converter for `object` [below](#two-converters-and-the-random-numbers-of-200) |
 | `==` and `<` of a script on a C# object give other answers | a class whose `Equals(object)` or `CompareTo(object)` tests `obj is double` | the same converter, or test `long` too |
+| **`{..., n = select("#", ...)}` and `{f(), x = 1}` have one value of `...` and `f()`**, as in Lua; they had all | scripts that pack their arguments. No error, the others are missing | `table.pack(...)`, or the call last: `{x = 1, f()}` |
 | `hero:Over(10 / 2)` calls `Over(float)`, it called `Over(int)` | C# methods with overloads | `10 // 2` |
 | `("é"):upper()` stays `é`, and `%a`, `%w`, `%l` find only the letters a to z | games with text that is not English | `script.Globals["string", "upper"] = DynValue.NewCallback((c, a) => DynValue.NewString(a.AsType(0, "upper", DataType.String).String.ToUpperInvariant()));` |
 | Whole numbers from 2^63 on wrap to negative ones | idle games, hashes | a float: `1e18 * 10`, `x * 1.0` |

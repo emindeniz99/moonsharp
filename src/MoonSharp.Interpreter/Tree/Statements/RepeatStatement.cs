@@ -27,7 +27,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			lcontext.Scope.UntilBlocks.Add(block);
 			m_Condition = Expression.Expr(lcontext);
-			lcontext.Scope.UntilBlocks.Remove(block);
+			lcontext.Scope.UntilBlocks.RemoveLast();
 
 			m_Until = until.GetSourceRefUpTo(lcontext.Lexer.Current);
 
@@ -45,7 +45,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.PushSourceRef(m_Repeat);
 
-			bc.LoopTracker.Loops.Push(L);
+			bc.LoopTracker.Loops.Add(L);
 
 			// Cleared once; each iteration ends with Emit_Leave (see ForLoopStatement).
 			bc.Emit_Enter(m_StackFrame);
@@ -63,7 +63,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Leave(m_StackFrame);
 			bc.Emit_Jump(OpCode.Jf, start);
 
-			bc.LoopTracker.Loops.Pop();
+			bc.LoopTracker.Loops.RemoveLast();
 
 			int exitpoint = bc.GetJumpPointForNextInstruction();
 

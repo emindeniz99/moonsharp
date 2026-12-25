@@ -3,9 +3,11 @@ Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage REGI
 Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+index 063ca4c1a..94eda7370 100644
 --- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
 +++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
-@@ -1500,15 +1500,15 @@ namespace MoonSharp.Interpreter.Tree
+@@ -1408,17 +1408,17 @@ namespace MoonSharp.Interpreter.Tree
+ 
  			if (m_Far)
  			{
  				int exits = end;
@@ -22,3 +24,4 @@ diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.
  			foreach (SymbolRef name in s.m_Names)
  				Declare(name.i_Index, start + 2);
  
+ 			Block(s.m_Block, false);

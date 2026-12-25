@@ -32,7 +32,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		ValueStack m_ValueStack;
 		CallStack m_ExecutionStack;
-		List<Processor> m_CoroutinesStack;
+		GrowingArray<Processor> m_CoroutinesStack;
 
 		Table m_GlobalTable;
 		Script m_Script;
@@ -52,7 +52,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script);
 			m_ExecutionStack = new CallStack(INITIAL_EXECUTION_STACK_SIZE, STACK_SIZE, script);
-			m_CoroutinesStack = new List<Processor>();
+			m_CoroutinesStack = new GrowingArray<Processor>();
 
 			m_Debug = new DebugContext();
 			m_GlobalTable = globalContext;
@@ -105,7 +105,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// an operator of it raised the error that a message handler is called for.</param>
 		private DynValue Call(DynValue function, DynValue[] args, SourceRef location)
 		{
-			List<Processor> coroutinesStack = m_Parent != null ? m_Parent.m_CoroutinesStack : this.m_CoroutinesStack;
+			GrowingArray<Processor> coroutinesStack = m_Parent != null ? m_Parent.m_CoroutinesStack : this.m_CoroutinesStack;
 
 			if (coroutinesStack.Count > 0 && coroutinesStack[coroutinesStack.Count - 1] != this)
 				return coroutinesStack[coroutinesStack.Count - 1].Call(function, args, location);
@@ -247,7 +247,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (m_Parent != null)
 			{
-				m_Parent.m_CoroutinesStack.RemoveAt(m_Parent.m_CoroutinesStack.Count - 1);
+				m_Parent.m_CoroutinesStack.RemoveLast();
 			}
 
 			// The host's call returns: not a callback or a coroutine to Lua code, and not a coroutine that yields to the host.
@@ -703,8 +703,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				meter.Bytes += (long)PendingCloseBytes * m_PendingCloses.Length;
 
 			if (m_CoroutinesStack != null)
-				foreach (Processor processor in m_CoroutinesStack)
-					meter.Add(processor.AssociatedCoroutine);
+				for (int k = 0; k < m_CoroutinesStack.Count; k++)
+					meter.Add(m_CoroutinesStack[k].AssociatedCoroutine);
 		}
 
 		internal SourceRef GetCoroutineSuspendedLocation()

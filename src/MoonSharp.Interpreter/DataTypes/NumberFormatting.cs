@@ -23,6 +23,12 @@ namespace MoonSharp.Interpreter
 			1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
 		};
 
+		/// <summary>10^<paramref name="k"/>, at most 10^22, which is exact.</summary>
+		internal static double PowerOf10(int k)
+		{
+			return s_Exact[k];
+		}
+
 		// The texts of the whole numbers from 0 to 1023, each made when it is first asked for: a score, a level, an
 		// index or a count is written again and again.
 		static readonly string[] s_Small = new string[1024];

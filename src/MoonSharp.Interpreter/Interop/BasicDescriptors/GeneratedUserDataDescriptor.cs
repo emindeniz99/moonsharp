@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using MoonSharp.Interpreter.Execution.VM;
+using MoonSharp.Interpreter.Interop.Converters;
 using MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors;
 
 namespace MoonSharp.Interpreter.Interop.BasicDescriptors
@@ -27,11 +28,13 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// <summary>
 		/// Initializes a new instance of the <see cref="GeneratedUserDataDescriptor"/> class.
 		/// </summary>
-		/// <param name="type">The type this descriptor refers to.</param>
-		/// <param name="rules">Which rules for hidden members the generator knew: 1 hides the accessors of a hidden property.</param>
-		protected GeneratedUserDataDescriptor(Type type, int rules)
-			: base(type)
+		/// <param name="types">The types that the bindings of the assembly name by number.</param>
+		/// <param name="type">The place in it of the type this descriptor refers to.</param>
+		/// <param name="members">What <see cref="AddMembers"/> takes. Such code hides the accessors of a hidden property.</param>
+		protected GeneratedUserDataDescriptor(Type[] types, int type, string members)
+			: base(types[type])
 		{
+			AddMembers(members, types);
 		}
 
 		int m_Methods, m_Values;
@@ -45,9 +48,9 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// <item>A parameter is its type, a digit from '0' on (1 optional, 2 out, 4 by reference, 8 params) and its name.</item>
 		/// <item><c>v</c> type, access, name: a property or field. The access counts from '0': 1 read, 2 write, 4 static.</item>
 		/// <item><c>g</c> or <c>w</c>, type, access, name, the number of the value: its method get_name or set_name.</item>
+		/// <item><c>o</c> and first letters: these methods of System.Object, which no binding needs code for.</item>
 		/// </list>
-		/// Methods and values each have the numbers 0, 1, ... in <see cref="CallMember"/>, <see cref="GetMember"/> and
-		/// <see cref="SetMember"/>, on from the last call.
+		/// Methods and values each have the numbers 0, 1, ... in <see cref="Read"/>, <see cref="Write"/> and <see cref="Call"/>, on from the last call.
 		/// </summary>
 		protected void AddMembers(string members, Type[] types)
 		{
@@ -79,6 +82,14 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 					name = (kind == 'g' ? "get_" : "set_") + name;
 					Add(name, new GeneratedAccessor(this, value, name, (access & 4) != 0, kind == 'w' ? type : null));
+				}
+				else if (kind == 'o')
+				{
+					for (; at < end; at++)
+					{
+						var method = new ObjectMethod(members[at]);
+						Add(method.Name, method);
+					}
 				}
 				else
 				{
@@ -152,36 +163,35 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			((GeneratedValue)LastMember).Writer = writer;
 		}
 
-		// Public, though only the library calls them: a protected internal method is overridden with another keyword in the
-		// assembly of the library, where a game can have both.
+		// A binding with members overrides these, and only the library calls them. They are public because a protected
+		// internal method is overridden with another keyword in the assembly of the library, where a game can have both.
+		// obj is null for a static member, and name is what an error calls the value: a text, or the method, which knows the
+		// names of its parameters.
 
 		/// <summary>
-		/// Calls a method. Its arguments begin with number <paramref name="j"/>.
+		/// Reads value <paramref name="id"/>. A context can take the result, as <see cref="ScriptExecutionContext.Return(double)"/>
+		/// does; it can be null.
 		/// </summary>
-		public virtual DynValue CallMember(int id, Script script, object obj, ScriptExecutionContext context, CallbackArguments args, int j)
+		public virtual DynValue Read(ScriptExecutionContext context, Script script, object obj, int id)
 		{
-			throw NoMember(id);
+			throw new NotSupportedException();
 		}
 
 		/// <summary>
-		/// Reads a property or field. A context can take the result, as <see cref="ScriptExecutionContext.Return(double)"/> does.
+		/// Writes argument <paramref name="j"/> to value <paramref name="id"/>.
 		/// </summary>
-		public virtual DynValue GetMember(int id, Script script, object obj, ScriptExecutionContext context)
+		public virtual void Write(object obj, int id, CallbackArguments args, int j, object name)
 		{
-			throw NoMember(id);
+			throw new NotSupportedException();
 		}
 
 		/// <summary>
-		/// Writes argument <paramref name="i"/>, which an error calls <paramref name="name"/>, to a property or field.
+		/// Calls method <paramref name="id"/>, whose arguments begin with number <paramref name="j"/>. The result is null for a
+		/// method without one.
 		/// </summary>
-		public virtual void SetMember(int id, Script script, object obj, CallbackArguments args, int i, string name)
+		public virtual DynValue Call(ScriptExecutionContext context, Script script, object obj, int id, CallbackArguments args, int j, object name)
 		{
-			throw NoMember(id);
-		}
-
-		private Exception NoMember(int id)
-		{
-			return new InvalidOperationException("no generated member " + id + " in " + Type.FullName);
+			throw new NotSupportedException();
 		}
 	}
 
@@ -203,7 +213,36 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			if (obj == null && !IsStatic) // the only way it refuses a method
 				this.CheckAccess(MemberDescriptorAccess.CanExecute, obj);
 
-			return m_Owner.CallMember(m_Id, script, obj, context, args, args.IsMethodCall ? 1 : 0);
+			return m_Owner.Call(context, script, obj, m_Id, args, args.IsMethodCall ? 1 : 0, this) ?? DynValue.Void;
+		}
+	}
+
+	/// <summary>
+	/// A method of System.Object, which every type has. The call is virtual, so one class does for all.
+	/// </summary>
+	internal sealed class ObjectMethod : FunctionMemberDescriptorBase
+	{
+		readonly char m_Kind;
+
+		public ObjectMethod(char kind)
+		{
+			m_Kind = kind;
+			Initialize(kind == 'E' ? "Equals" : kind == 'H' ? "GetHashCode" : kind == 'T' ? "GetType" : "ToString", false,
+				kind == 'E' ? new[] { new ParameterDescriptor("obj", typeof(object)) } : GeneratedAccessor.None, false);
+			ExecuteKeepsNoContext = true;
+		}
+
+		public override DynValue Execute(Script script, object obj, ScriptExecutionContext context, CallbackArguments args)
+		{
+			if (obj == null)
+				this.CheckAccess(MemberDescriptorAccess.CanExecute, obj);
+
+			switch (m_Kind)
+			{
+				case 'E': return CompiledAccess.Return(context, CompiledAccess.Value(script, obj.Equals(args.ToObject(args.IsMethodCall ? 1 : 0, TypeOf<object>.Value, this))));
+				case 'H': return CompiledAccess.Return(context, CompiledAccess.Value(script, obj.GetHashCode()));
+				default: return CompiledAccess.Return(context, script, m_Kind == 'T' ? obj.GetType() : (object)obj.ToString());
+			}
 		}
 	}
 
@@ -233,9 +272,9 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				this.CheckAccess(MemberDescriptorAccess.CanExecute, obj);
 
 			if (!m_Writes)
-				return m_Owner.GetMember(m_Id, script, obj, context);
+				return m_Owner.Read(context, script, obj, m_Id);
 
-			m_Owner.SetMember(m_Id, script, obj, args, args.IsMethodCall ? 1 : 0, "value");
+			m_Owner.Write(obj, m_Id, args, args.IsMethodCall ? 1 : 0, this);
 			return DynValue.Void;
 		}
 	}
@@ -263,7 +302,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				this.CheckAccess(MemberDescriptorAccess.CanRead, obj);
 
 			ScriptExecutionContext context = script.MemberContext;
-			DynValue result = m_Owner.GetMember(m_Id, script, obj, context);
+			DynValue result = m_Owner.Read(context, script, obj, m_Id);
 			value = ReferenceEquals(result, ScriptExecutionContext.ResultInContext) ? context.TakeResult() : result.ToLuaValue(script);
 			return true;
 		}
@@ -281,7 +320,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			if (Writer != null)
 				SetValueImpl(script, obj, args);
 			else
-				m_Owner.SetMember(m_Id, script, obj, args, 0, Name);
+				m_Owner.Write(obj, m_Id, args, 0, Name);
 
 			args.SetValue(LuaValue.Nil);
 			script.FreeValueArguments = args;
@@ -290,7 +329,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		protected override DynValue GetValueImpl(Script script, object obj, ScriptExecutionContext context)
 		{
-			return m_Owner.GetMember(m_Id, script, obj, context);
+			return m_Owner.Read(context, script, obj, m_Id);
 		}
 
 		protected override void SetValueImpl(Script script, object obj, CallbackArguments args)
@@ -298,7 +337,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			if (Writer != null)
 				Writer.SetValue(script, obj, args.RawGet(0, false) ?? DynValue.Void);
 			else
-				m_Owner.SetMember(m_Id, script, obj, args, 0, Name);
+				m_Owner.Write(obj, m_Id, args, 0, Name);
 		}
 	}
 }

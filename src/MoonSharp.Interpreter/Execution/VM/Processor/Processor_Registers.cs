@@ -2324,12 +2324,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLess(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_others;
 					case ROp.LtJt:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -2342,12 +2338,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLess(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_others;
 					case ROp.LeJf:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -2360,12 +2352,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_others;
 					case ROp.LeJt:
 						{
 							l = ref (ins.A >= 0 ? ref items[bp + ins.A] : ref K[~ins.A]);
@@ -2378,12 +2366,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 								continue;
 							}
-
-							SavePc(pc);
-							m_ValueStack.PushCopies(ref l, ref r);
-							address = ExecLessEq(ref m_AnyInstruction, resume);
 						}
-						goto finish;
+						goto comparison_of_others;
 					case ROp.EqJf:
 					case ROp.EqJt:
 						{
@@ -2928,8 +2912,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			comparison_of_others:
 				{
-					// One place for the four instructions keeps this method small.
-					int op = ins.Op - ROp.LtIJf;
+					// One place for the eight instructions keeps this method small.
+					int op = ins.Op - (ins.Op <= ROp.LeIJt ? ROp.LtIJf : ROp.LtJf);
+
+					if (l.Type == DataType.String && r.Type == DataType.String)
+					{
+						if (CompareTexts((string)l.Object, (string)r.Object, op >= 2) == ((op & 1) != 0))
+							pc += ins.C;
+
+						continue;
+					}
+
 					SavePc(pc);
 					m_ValueStack.PushCopies(ref l, ref r);
 					address = op < 2 ? ExecLess(ref m_AnyInstruction, resume) : ExecLessEq(ref m_AnyInstruction, resume);

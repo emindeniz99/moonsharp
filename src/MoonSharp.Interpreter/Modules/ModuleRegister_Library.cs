@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.CoreLib;
+using MoonSharp.Interpreter.DataStructs;
 
 namespace MoonSharp.Interpreter
 {
@@ -182,7 +183,7 @@ namespace MoonSharp.Interpreter
 		{
 			readonly Type m_Module;
 			readonly string m_Namespace;
-			readonly List<ModuleMember> m_Members = new List<ModuleMember>(32);
+			readonly GrowingArray<ModuleMember> m_Members = new GrowingArray<ModuleMember>();
 
 			public Library(Type module, string ns)
 			{
@@ -217,7 +218,7 @@ namespace MoonSharp.Interpreter
 
 			IEnumerator IEnumerable.GetEnumerator()
 			{
-				return m_Members.GetEnumerator();
+				return m_Members.ToArray().GetEnumerator();
 			}
 		}
 	}

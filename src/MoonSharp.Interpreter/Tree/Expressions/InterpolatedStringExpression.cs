@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using MoonSharp.Interpreter.DataStructs;
 using System.Text;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Execution.VM;
@@ -12,7 +13,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	{
 		// Texts, which are never empty, and expressions.
 		internal List<Expression> m_Parts;
-		internal List<int> m_Lines = new List<int>(); // of each part, for the error of its __tostring
+		internal GrowingArray<int> m_Lines = new GrowingArray<int>(); // of each part, for the error of its __tostring
 		internal int m_Line;
 
 		// A call in an expression after the first one: every expression is evaluated before the first __tostring

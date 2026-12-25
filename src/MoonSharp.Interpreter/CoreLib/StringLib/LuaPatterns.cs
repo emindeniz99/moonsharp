@@ -498,6 +498,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			LuaPatterns ms = Rent(executionContext.Processor, src, CodeOf(executionContext.Processor, p, true));
 			StringBuilder b = ms.m_Buffer;
 			bool anchor = ms.m_Code.Anchored;
+			bool plain = replString != null && replString.IndexOf(Esc) < 0;
 			int s = 0, n = 0;
 			// The end of the last match, where Lua 5.4 and later take no empty one; NoLast in Lua 5.2.
 			int last = executionContext != null && executionContext.Lua55 ? -1 : NoLast;
@@ -520,7 +521,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					{
 						try
 						{
-							ms.AddString(b, replString, s, e);
+							ms.CheckBuffer(before);
+
+							if (plain)
+								b.Append(replString);
+							else
+								ms.AddString(b, replString, s, e);
 						}
 						catch (OutOfMemoryException)
 						{
@@ -864,8 +870,25 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				{
 					char first = item.First;
 
-					while (s < stop && (src[s] == first) == want)
-						s++;
+					// A search looks at a few characters here, and then makes one call: each src[s] is one on il2cpp.
+					if (!want && stop - s > 24)
+					{
+						int near = s + 4;
+
+						while (s < near && src[s] != first)
+							s++;
+
+						if (s == near)
+						{
+							int at = src.IndexOf(first, s, stop - s);
+							s = at < 0 ? stop : at;
+						}
+					}
+					else
+					{
+						while (s < stop && (src[s] == first) == want)
+							s++;
+					}
 				}
 				else
 				{

@@ -902,11 +902,13 @@ namespace JsEngine
 			return to;
 		}
 
-		// One in a cell.
+		// One in a cell, or what holds a variable of a namespace, which can be in a register.
 		int ReadVariable(Variable v, int to)
 		{
 			if (v.Holder != null)
 				ReadHeld(v, to);
+			else if (IsOwn(v) && !InCell(v))
+				Load(to, v.Slot);
 			else if (IsOwn(v))
 				Emit(Op.GetCell, to, v.Slot, NameFor(v));
 			else if (ByValue(v))

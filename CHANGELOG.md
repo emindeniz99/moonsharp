@@ -207,8 +207,8 @@ positions of errors.
 - Scripts that read and build text are faster: programs that parse CSV, a dialogue file or JSON take 0.44 to 0.58 of the
   time as IL2CPP code. A pattern is taken apart once, `find`, `match`, `gmatch`, `sub`, `byte` and `tonumber` run without a call frame, and
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
-- The call of a library function costs less: `string.upper`, `string.char` and `math.fmod` take 0.72 to 0.77 of the time, `string.format`
-  0.82, `gsub` and `table.concat` 0.89 ([measurements](docs/research/2026-12-25-library-calls.md)).
+- The call of a library function costs less: `string.upper`, `string.char` and `math.fmod` take 0.72 to 0.77 of the time, `gsub` and
+  `table.concat` 0.89, `string.format` of texts such as `"%s  HP %d/%d"` 0.56 to 0.68 ([measurements](docs/research/2026-12-25-library-calls.md)).
 - A load makes fewer objects: the lists of the tree are arrays of their exact
   length, a block keeps its locals in an array, an operator chain is parsed and
   compiled over shared stacks, and the lexer reads a character of the source

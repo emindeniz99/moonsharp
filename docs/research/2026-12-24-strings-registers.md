@@ -80,7 +80,7 @@ taking a pattern apart its length and 256 characters for each class in a set. Fo
 
 ## What is left
 
-- **`string.format`** is 1.3 times Lua. Reading the format is about 14% of a call [C]; a format taken
+- **`string.format`** is 1.3 times Lua (0.8 [since](2026-12-25-library-calls.md#stringformat-in-one-pass)). Reading the format is about 14% of a call [C]; a format taken
   apart once would give perhaps half of that [U]. Not done: small for its size.
 - **The instruction loop**: 80 instructions for a step of an empty `for`, 20 of them to fetch and dispatch [C]. It is 45% of `text_json` and `text_bytes`.
 - **`gsub`, `upper`, `char`, `table.concat`, `table.insert(t, v)`** keep the general call or the fast call of stack code. The general call is

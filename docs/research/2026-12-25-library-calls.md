@@ -11,6 +11,8 @@ Marks: [C] measured or read here, [U] an estimate. **Not measured: IL2CPP code, 
 - A library function that has no way of its own (`string.upper`, `format`, `gsub`, `table.concat`, a C# function of the host with
   `UsesArgumentsOnlyDuringCall`) paid about 830 instructions for the call, beside those of the loop. It pays about 490 now [C].
 - The 18 cases take 0.85 of the time, those that go this way 0.72 to 0.89; the eight text programs 0.95 [C].
+- With the short way of `string.format` below, `text_hud`, four texts of a game's screen, takes 0.60 of the time (0.64 as Lua 5.2) and 0.82 of that of Lua 5.5.1; the
+  eight programs 0.92 [C].
 
 ## Where the instructions of a call go
 
@@ -74,10 +76,28 @@ ns for one operation, the least of the rounds (25 for the calls, 40 for the prog
 `math.floor` and `math.sin` take 14 instructions more, 2%, which no time shows. Of the programs `text_hud` (four formats) takes 0.85, `text_bytes` 0.92, `text_concat` 0.94,
 the others 0.98 to 1.00.
 
+## string.format in one pass
+
+Of the 13,566 instructions of `text_hud` about half were the formatter: `CheckSpec55` read each conversion, `FormatInto` read it again into a
+struct, and four to six calls of a `StringBuilder` wrote it [C]. `LuaFormatter.FormatShort` now writes the start of the text into the buffer that `..`
+uses too: letters, `%d` and `%.1f` with a width and `0`, `%s` of a string or a number, up to about 124 characters. At the first conversion that is anything else, or an
+error, the way from before goes on from there, so nothing is written or read twice. It keeps no format taken apart, and runs no code of the script.
+
+| | Instructions before | After | Time before | After | Ratio | Again | Lua 5.5.1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `text_hud`, Lua 5.5 | 13,566 | 10,042 | 1,033 | 622 | 0.60 | 0.99 | 760 |
+| `text_hud`, Lua 5.2 | | | 981 | 631 | 0.64 | 1.00 | 688 (5.2.4) |
+| `string.format("%d/%d", i, 100)` | 2,938 | 2,012 | 224 | 124 | 0.56 | 1.00 | 164 |
+| `string.format("%s: %s", ...)` | 2,400 | 1,952 | 186 | 126 | 0.68 | 1.02 | 107 |
+
+Instructions before are those after the first step, times before those of the base, in ns, the least of 40 rounds (20 as Lua 5.2, 25 for the last two).
+The same text as before for 18,000 random formats, half of them in each version, with wrong and long ones among them: `"%.0s"` before a format sends it the other way [C].
+
 ## What is left
 
 - **Enter**, 394 of the 490: the frame is cleared and then filled, the context and the arguments object are found by the depth of the call, the
   function is called through a delegate.
 - **`rawequal`, `table.concat` and `tostring`** read an argument as a `DynValue`: 157 to 377 instructions [C].
-- **`string.upper`** changes one character after the other through the tables of .NET: 390 for five letters [C]. ASCII needs none [U].
+- **`string.upper`** shows 390 instructions for the case of five letters, but that is this program: it is built with `InvariantGlobalization`,
+  where .NET reads its tables for each letter [C]. Its other builds have a short way for ASCII [U].
 - **`return f(x)` and `g(f(x))`** of a library function take the way from before.

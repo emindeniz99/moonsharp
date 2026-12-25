@@ -31,8 +31,10 @@ for kind in ${KINDS:-editor player}; do
     for other in $(sed -n '/"references"/,/]/s/.*"JsEngine\.\([A-Za-z]*\)".*/\1/p' "$asmdef"); do csc "$o/$name/JsEngine.$other.dll" "$package/Modules/$other" "-define:$d;$symbol"; others+=("-r:$o/$name/JsEngine.$other.dll"); done
     csc "$o/$name/JsEngine.$name.dll" "$module" "-define:$d;$symbol" "-r:$o/$name/JsEngine.dll" ${others[@]+"${others[@]}"}
     # The components with the tick: they give the module to all scripts.
-    case "$symbol" in *";"*) ;; *) mkdir -p "$o/$name/unity"; csc "$o/$name/unity/JsEngine.Unity.dll" "$package/Components" "-define:$d;$symbol" "${r[@]}" "-r:$o/$name/JsEngine.dll" "-r:$o/$name/JsEngine.$name.dll" ${others[@]+"${others[@]}"};; esac
+    [ "$name" = Zones ] || { mkdir -p "$o/$name/unity"; csc "$o/$name/unity/JsEngine.Unity.dll" "$package/Components" "-define:$d;$symbol" "${r[@]}" "-r:$o/$name/JsEngine.dll" "-r:$o/$name/JsEngine.$name.dll" ${others[@]+"${others[@]}"}; }
   done
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
+  # The sample Parts is empty without its tick.
+  p="$o/Package"; csc "$p/unity/Assembly-CSharp.dll" "$package/Samples~" "-define:$d;JSENGINE_PACKAGE" "${r[@]}" "-r:$p/JsEngine.dll" "-r:$p/JsEngine.Package.dll" "-r:$p/unity/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"
 done

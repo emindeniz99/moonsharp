@@ -49,7 +49,7 @@ namespace JsEngine.Editor
 				Error = "ReferenceError: Temporal is not defined" },
 			new Module { Name = "Intl", Symbol = "JSENGINE_INTL", Globals = new[] { "Intl" }, Text = "numbers, prices, dates and plurals in the player's language; English alone until the game adds files",
 				Error = "ReferenceError: Intl is not defined" },
-			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", Globals = new string[0], Text = "libraries of npm as a part of the engine, by Libraries.Add(JsPackage.Global(name, () => text))",
+			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", Globals = new string[0], Text = "libraries of npm as a part of the engine, and with 58 KB more, parts of the game that come after it was opened. Your C# adds them: JsPackage, JsParts",
 				Error = "error CS0103 in C#: JsPackage does not exist" },
 		};
 

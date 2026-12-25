@@ -11,6 +11,7 @@ cp "$here/package.json" "$here/README.md" "$here/THIRD-PARTY-NOTICES.md" "$here/
 # Links that point into the repository
 sed -E 's/\[([^]]*)\]\((Engine|Tests|Unity|Interop|Modules)[^)]*\)/`\1`/g' "$here/../API.md" > "$out/Documentation~/API.md"
 sed -E 's/\[([^]]*)\]\(\.\.[^)]*\)/\1/g' "$here/../Modules/Temporal/guide.md" > "$out/Documentation~/dates.md"
+sed -E 's/\[([^]]*)\]\((\.\.|README)[^)]*\)/\1/g' "$here/../Modules/Package/parts.md" > "$out/Documentation~/parts.md"
 cp -r "$here/Editor" "$here/Components" "$here/Physics" "$here/Physics2D" "$out/"; cp -r "$here/Samples" "$out/Samples~"; cp -r "$here/VSCode" "$out/VSCode~"; cp "$here/JsEngine.asmdef" "$out/Runtime/"
 upm_rsync_filtered "$here/../Engine" "$out/Runtime/Engine"; upm_rsync_filtered "$here/../Interop/Runtime" "$out/Runtime/Interop"; mkdir "$out/Runtime/Debugger"; cp "$here"/../Debugger/*.cs "$out/Runtime/Debugger/"
 # Unity compiles a module only when the project has its scripting define symbol (Editor/JsModules.cs).

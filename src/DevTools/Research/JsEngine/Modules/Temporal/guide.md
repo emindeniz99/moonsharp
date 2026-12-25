@@ -66,17 +66,16 @@ function secondsUntil(ready, now = Temporal.Now.instant()) {
 
 **1.** In Unity: *Project Settings > JavaScript Engine*, the tick *Temporal*. On .NET: a reference to `JsEngine.Temporal`.
 
-**2.** Before the first script:
+**2.** With the tick alone all scripts have `Temporal` with UTC and offsets such as `+03:00`. For the time zones of the world, before the first script:
 
 ```csharp
-JsGame.Options.Libraries.Add(JsTemporal.With(JsZones.Read(zones.text), PlayerZone.Name));  // zones is a TextAsset, the file zones.txt
-JsGame.Options.Libraries.Add(JsTemporal.Library);                                          // or without the file: only UTC and offsets such as +03:00
+JsGame.Options.Libraries.Add(JsTemporal.With(JsZones.Read(zones.text), PlayerZone.Name)); // zones is a TextAsset, the file zones.txt
 ```
 
 You write `zones.txt` once, with [a tool](../Zones/README.md#zonestxt) of the repository, `Modules/Zones/Tool/zones.sh 2000`: 36 KB with all zones and their changes since 2000, 9 to download. Before 2000 a zone keeps its offset of 2000-01-01, so noon in July 1995 can be an hour off; a `PlainDate`
 has no zone and is always right. Do not take `JsZones.OfSystem` in Unity: it asks the device, and on a Mac that did not know `Europe/Istanbul`. It is for servers.
 
-An engine of your own takes the same in `new EngineOptions { Libraries = { .. } }`.
+An engine of your own takes the same, or `JsTemporal.Library` without zones, in `new EngineOptions { Libraries = { .. } }`.
 
 **3.** The player's zone, for `Temporal.Now`. .NET on a server gives it as `TimeZoneInfo.Local.Id`. Unity has no name for it that is the same everywhere, so a phone is asked (written from the documentation of both, and not tried on a phone yet):
 

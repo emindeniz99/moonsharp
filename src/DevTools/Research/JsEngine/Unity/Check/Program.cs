@@ -132,6 +132,34 @@ static class SampleCheck
 		UpdateSample.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
 		Scene.Stop();
 
+#if JSENGINE_PACKAGE
+		// Parts that a game installs: the first start asks the server, the second does not. Then a newer list, and back.
+		Func<string> parts = () => System.Text.RegularExpressions.Regex.Replace(Lines(), "[0-9a-f]{64}", "a part");
+		FieldInfo kept = typeof(PartsSample).GetField("s_Parts", BindingFlags.Static | BindingFlags.NonPublic);
+		int libraries = JsGame.Options.Libraries.Count;
+		Scene.Play();
+		var sample = new GameObject("Parts").AddComponent<PartsSample>(); Frames(2);
+		Is("a part is installed", parts(), "parts: asks for parts.list; parts: asks for a part; parts: asks for a part; level 2, version 1: Gorm is waiting");
+		Scene.Send(sample, "GetNewer"); Scene.Send(sample, "Play"); Frames(1);
+		Is("a newer one", parts(), "parts: asks for parts.list; parts: asks for a part; list 2 is there, for the next start of the game; level 2, version 1: Gorm is waiting");
+		Scene.Send(sample, "GoBack"); Is("back", parts(), "back at list 1, at the next start of the game");
+		Scene.Stop(); kept.SetValue(null, null); JsGame.Options.Libraries.RemoveAt(libraries); // the game was closed
+
+		// The same with an address: UnityWebRequest, and no network
+		Scene.Play();
+		var there = new GameObject("Parts"); there.SetActive(false); sample = there.AddComponent<PartsSample>();
+		typeof(PartsSample).GetField("url", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(sample, "https://example.com/");
+		there.SetActive(true); Frames(2);
+		Is("the next start", parts(), "level 2, version 1: Gorm is waiting");
+		Scene.Send(sample, "GetNewer");
+		Is("without a network", parts(), "parts: asks for parts.list; no update: The file parts.list did not come");
+		var server = (System.Collections.Generic.Dictionary<string, byte[]>)typeof(PartsSample).GetField("s_Server", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+		UnityEngine.Networking.UnityWebRequest.Server = address => server[address.Substring("https://example.com/".Length)];
+		Scene.Send(sample, "GetNewer");
+		Is("and with one", parts(), "parts: asks for parts.list; parts: asks for a part; list 5 is there, for the next start of the game");
+		Scene.Stop(); JsGame.Options.Libraries.RemoveAt(libraries);
+#endif
+
 #if !UNITY_EDITOR && !DEVELOPMENT_BUILD
 		// The switch of a component in a finished game, which has no debugger
 		Scene.Play();
@@ -172,7 +200,8 @@ static class SampleCheck
 			// Zones is compiled with any of the modules that use it.
 			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), File.ReadAllText(module).Contains("||") ? 0 : 1);
 
-		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.All)
+		// One without a global, such as Package, is added by the C# of the game.
+		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.All.Where(m => m.Globals.Length > 0))
 			Is(m.Name + " in the components", File.ReadAllText(Path.Combine(args[0], "Components", "JsEngine.Unity.asmdef")).Contains("\"JsEngine." + m.Name + "\""), true);
 
 		// The tick alone gives it to the scripts, and without it an error says where the tick is.

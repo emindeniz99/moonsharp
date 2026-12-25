@@ -1,0 +1,20 @@
+Fault: a script without Luau syntax takes the cached bytecode of one that has it
+Test: unit ScriptCacheTests.ScriptCache_WhatChangesTheCodeIsAnotherEntry
+
+diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index d773c91b4..ea464ab10 100755
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -987,11 +987,11 @@ namespace MoonSharp.Interpreter
+ 
+ 		DynValue LoadCached(ScriptCache cache, string code, Table globalTable, string chunkName, bool isFile)
+ 		{
+ 			// Everything that makes other code of the same text.
+ 			string name = cache.NameOf(code, string.Format("{0} {1} {2} {3} {4} {5}", VERSION, Processor.DUMP_CHUNK_VERSION, (int)Options.LanguageVersion,
+-				(int)Options.LuauFeatures, Options.UseLuaErrorLocations, isFile));
++				0, Options.UseLuaErrorLocations, isFile));
+ 
+ 			if (name == null)
+ 				return Compile(code, globalTable, chunkName, isFile, false);
+ 
+ 			DynValue function;

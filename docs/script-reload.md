@@ -18,8 +18,12 @@ Console.WriteLine(script.Call(script.Globals.Get("step"), 1).Number);           
 
 **In the Unity editor** a script that you save in Play mode does this by itself, and that text is a line in the Console. Unity imports a saved file when the editor has the focus again
 (Preferences, Asset Pipeline, Auto Refresh). The menu item **MoonSharp > Reload Scripts in Play Mode** turns it off for the project. A tool of
-your own finds the scripts with `ScriptReload.GetScripts()` and their files with `ScriptReload.GetFiles(script)`. Tested without Unity, on a stub of its editor
-(`UnityImporterCheck`); not yet in an editor.
+your own finds the scripts with `ScriptReload.GetScripts()` and their files with `ScriptReload.GetFiles(script)`. Tried in the Unity editor on a Mac on 2026-12-25, and tested
+on a stub of it (`UnityImporterCheck`).
+
+**Files saved together** need no order: a file is reloaded after those that its text gives to `require`, and one that fails is tried again when another has
+changed since. Only what fails then is an error in the Console. A line before the error that did something outside of the file, such as `spawn(1)`, does it once for each try. Without
+`require`, `local power = Enemy.power` is nil when the file with `Enemy` came later, and nothing says so: save the first file again with a change in that line.
 
 A file is what the script loader gave (`DoFile`, `require`, `dofile`, `loadfile`), or a text with a name: `DoString(text, null, "enemy.lua")`, `DoString(asset.text, null, asset.name)`. A text that a script
 gives to `load` is none.

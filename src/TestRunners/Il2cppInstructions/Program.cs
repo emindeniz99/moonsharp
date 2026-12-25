@@ -37,7 +37,7 @@ static class Program
 		// They say no to an InterpreterException only, or to one of files and devices.
 		"ScriptAwaitable.Result", "Processor.TakeAwaited", "IoModule.OpenOrRaise", "IoModule.tmpfile", "LoadModule.SearchLoader",
 		"LoadModule.SearchLoader", "LoadModule.loadfile_impl", "LoadModule.dofile", "OsSystemModule.tmpname",
-		"Script.<>c__DisplayClass122_0.<LoadStream>b__0", "Processor.CanLoadDump", "FileUserDataBase.ReadFormats", "FileUserDataBase.WriteAll",
+		"Script.<>c__DisplayClass125_0.<LoadDump>b__0", "Processor.CanLoadDump", "FileUserDataBase.ReadFormats", "FileUserDataBase.WriteAll",
 		"FileUserDataBase.close", "FileUserDataBase.FlushAll", "FileUserDataBase.seek", "FileUserDataBase.setvbuf",
 		// No code of the host inside, or only with a delegate that il2cpp does not make.
 		"ScriptToClrConversions.Widened", "PropertyMemberDescriptor.Write",

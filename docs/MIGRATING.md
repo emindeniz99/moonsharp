@@ -193,7 +193,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An exception keeps 200 calls of a deep stack](#an-exception-keeps-200-calls-of-a-deep-stack)
 
 </details>
-<details><summary><b>Coroutines and tasks</b> (14)</summary>
+<details><summary><b>Coroutines and tasks</b> (15)</summary>
 
 - [Userdata and coroutines no longer share one hash code](#userdata-and-coroutines-no-longer-share-one-hash-code)
 - [Coroutines can run C# functions](#coroutines-can-run-c-functions)
@@ -209,6 +209,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A script waits for a C# method that returns a task](#a-script-waits-for-a-c-method-that-returns-a-task)
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
 - [`coroutine.wrap` passes an error that is a number on as the number, in a Lua 5.5 script](#coroutinewrap-passes-an-error-that-is-a-number-on-as-the-number-in-a-lua-55-script)
+- [`Script.RecycleCoroutine` is obsolete](#scriptrecyclecoroutine-is-obsolete)
 
 </details>
 <details><summary><b>C# types in scripts: members, overloads, conversions</b> (66)</summary>
@@ -5235,7 +5236,7 @@ local text = ok or debug.traceback(co, err)   -- the error and its calls, for th
 an exception of a C# function ended. The locals are gone, and a coroutine that returned has no stack, as before.
 
 **Affected:** a script that keeps coroutines that failed: each holds the functions that it was in and their chunks, and the memory limit counts them. Drop
-the coroutine, call `coroutine.close(co)` (Lua 5.5), which leaves no stack as in Lua, or give it to `Script.RecycleCoroutine`.
+the coroutine, call `coroutine.close(co)` (Lua 5.5), which leaves no stack as in Lua, or keep it no longer.
 
 ## The memory limit counts all strings from C# and what a chunk keeps
 
@@ -6425,3 +6426,12 @@ missing. Put the call last, `{x = 1, f()}`, or use `table.pack(...)`, which has 
 **Affected:** only what looks at the local variables at the top of a file, in Play mode: an error says "upvalue 'speed'" where it said "local 'speed'",
 `debug.getlocal` does not list them, a debugger shows them among the upvalues, and they live as long as the script does. As with any upvalue in Lua, `t[i], n = f(), 1`
 reads such a variable when its turn comes. The menu item MoonSharp > Reload Scripts in Play Mode, or `HotReload = false` in your code, turns it off.
+
+## `Script.RecycleCoroutine` is obsolete
+
+**Before:** `script.RecycleCoroutine(dead, function)` made a coroutine from the buffers of a dead one. MoonSharp 2.0.0 did not have it.
+
+**After:** the same, with the warning CS0618, and so has `Coroutine.CoroutineType.Recycled`. Both go in a later version: they promise that a coroutine has
+such buffers.
+
+**Affected:** hosts that call it. Call `script.CreateCoroutine(function)`.

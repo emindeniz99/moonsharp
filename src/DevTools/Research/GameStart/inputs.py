@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""inputs.py <folder>: 50 C# types, once plain and once marked for the source generator, and 200 KB of game-like Lua."""
+"""inputs.py <folder> [KB...]: 50 C# types, once plain and once marked for the source generator, and 200 KB of game-like Lua. For each
+KB a file game-KB.lua of that size too."""
 import os, random, sys
 out = sys.argv[1]; os.makedirs(out, exist_ok=True); r = random.Random(1)
 nouns = "Player Enemy Item Quest Door Chest Spell Arrow Tower Wave Shop Offer Badge Skin Pet Mount Guild Chat Friend Match Round Lobby Map Tile Camera Sound Effect Timer Score Rank Reward Event Banner Button Panel Slider Label Icon Input Touch Path Zone Spawner Bullet Shield Potion Craft Recipe Garden Crop".split()
@@ -60,3 +61,10 @@ while sum(map(len, lua)) < 200 * 1024:
     m.append("\treturn %s\nend)()\n" % name); lua.append("".join(m))
 lua.append("return modules\n")
 open(out + "/game.lua", "w").write("".join(lua))
+
+for kb in map(int, sys.argv[2:]):
+    parts = [lua[0]]
+    for k in range(10 ** 6):
+        if sum(map(len, parts)) >= kb * 1024: break
+        parts.append(lua[1 + k % n].replace("modules.", "modules.m%d_" % (k // n), 1))
+    open(out + "/game-%d.lua" % kb, "w").write("".join(parts) + "return modules\n")

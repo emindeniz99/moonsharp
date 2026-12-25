@@ -43,6 +43,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Added
 
+- `ScriptCache` keeps the bytecode of scripts that come as text, from a server for example, on the device: later starts load 200 KB of scripts in 0.6 of the
+  time. One line turns it on; a missing, old or damaged entry is compiled again, silently
+  ([docs/script-updates.md](docs/script-updates.md#compile-a-script-once-on-each-device)).
 - Unity: **Compile Scripts at Build** loads the bytecode that it compiled, with the check that a player runs, and stops the build with the
   file and the message when a player would refuse it ([docs/game-start.md](docs/game-start.md#compile-the-scripts-when-you-build)).
 - `Script.CreateSandboxed()` makes a script for code you do not trust in one line: no files, no `load`, no bytecode, read-only libraries, no
@@ -119,9 +122,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 - In Unity, a development build with IL2CPP, and play mode of a project that builds with IL2CPP, write one warning to the
   Console for the first type that scripts reach through reflection: generated bindings are about three
   times faster there, up to five. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
-- Six samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
+- Seven samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
   change while the game plays, scripts from players with limits, a script that waits for C# while it loads,
-  functions of a script that run over many frames, and new scripts for an app in the store, signed with one of two keys, never a part of a
+  functions of a script that run over many frames, what each function costs, and new scripts for an app in the store, signed with one of two keys, never a part of a
   version, and back to the last one that works ([docs/script-updates.md](docs/script-updates.md)). Their source is in
   [src/Unity/Samples](src/Unity/Samples). Not run in a Unity editor yet.
 - Scripts over many frames ([docs/frames.md](docs/frames.md)): `routines.lua` of the new sample is a scheduler in Lua with
@@ -192,6 +195,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Changed
 
+- `Script.RecycleCoroutine` and `CoroutineType.Recycled`, new since MoonSharp 2.0.0, are obsolete and go in a later version: use `CreateCoroutine`
+  ([MIGRATING](docs/MIGRATING.md#scriptrecyclecoroutine-is-obsolete)).
 - A Lua 5.5 script gets one value of a call or `...` that a named field follows, `{f(), x = 1}`, as Lua gives; a Lua 5.2 script keeps all of them
   ([MIGRATING](docs/MIGRATING.md#a-named-field-after-a-call-or--cuts-it-to-one-value-in-lua-55)).
 - A script with a debugger attached runs as fast as without while there is nothing to look for: no step and no pause.

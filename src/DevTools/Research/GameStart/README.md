@@ -7,7 +7,8 @@ collector took from the system. A load has a line more: what is kept and taken t
 
 Cited by [2026-12-24-game-start.md](../../../../docs/research/2026-12-24-game-start.md).
 
-Three steps that `run.sh` does not run: `load base64` (bytecode as text), `parts source|bytecode` (chunks of 20 KB: the longest
+Four steps that `run.sh` does not run: `cache FOLDER FILE...` (texts through a `ScriptCache` in that folder, or without one for
+`none`; `inputs.py DIR 5 20 200 640` writes files of these sizes), `load base64` (bytecode as text), `parts source|bytecode` (chunks of 20 KB: the longest
 and all, in microseconds) and `thread source|bytecode` (a load on another thread: the longest pause of the first one, and all).
 
 `inputs.py` writes the same types and the same Lua text each time. `Census.cs` says what a load keeps and allocates, by type

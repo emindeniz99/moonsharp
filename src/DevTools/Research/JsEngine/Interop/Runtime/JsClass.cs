@@ -9,6 +9,7 @@ namespace JsEngine
 	{
 		public readonly string Name;
 		public readonly Type Type;
+		internal Runtime Runtime;
 		internal Shape Shape;
 		internal JsStruct Struct; // of a struct that is exported
 		internal JsFunction Constructor;
@@ -44,6 +45,7 @@ namespace JsEngine
 		public readonly string Name;
 		public readonly Type Type;
 		internal readonly string[] FieldNames;
+		internal Runtime Runtime;
 		internal Name[] Fields;
 		internal Shape Shape;
 
@@ -91,7 +93,7 @@ namespace JsEngine
 		{
 			return (r, at, n, to) =>
 			{
-				var call = new JsCall(r, c, member, at, n, to);
+				var call = new JsCall(c, member, at, n, to);
 				Exception caught;
 
 				try
@@ -124,6 +126,7 @@ namespace JsEngine
 
 		internal void AddStruct(JsStruct s)
 		{
+			s.Runtime = this;
 			s.Fields = new Name[s.FieldNames.Length];
 			Shape shape = new Shape(NewProto());
 
@@ -136,6 +139,7 @@ namespace JsEngine
 		internal void AddClass(JsScript script, JsClass c, JsClass above, JsStruct s)
 		{
 			JsObject proto = s != null ? s.Shape.Proto : NewProto();
+			c.Runtime = this;
 			c.Struct = s;
 			c.Shape = s != null ? s.Shape : new Shape(proto);
 			c.NameMember(0, null);
@@ -218,7 +222,8 @@ namespace JsEngine
 			if (!outermost)
 				return;
 
-			Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
+			// Call does not count the registers of a library function, such as a getter, that it calls above the last frame: 16 more.
+			Array.Clear(Stack, 0, Math.Min(m_Used + 16, Stack.Length));
 			m_Used = 0;
 			m_Result.SetEmpty(Tag.Undefined);
 			Error.SetEmpty(Tag.Undefined);

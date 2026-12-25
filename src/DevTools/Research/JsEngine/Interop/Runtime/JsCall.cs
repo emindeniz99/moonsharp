@@ -7,63 +7,65 @@ namespace JsEngine
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	public struct JsCall
 	{
-		readonly Runtime m_Runtime;
+		// The only reference: IL2CPP has a write barrier for each one that is stored, also in a struct on the stack.
 		readonly JsClass m_Class;
 		readonly int m_Member, m_At, m_To;
-		readonly JsFunction m_New; // the function after new
+		readonly bool m_Extends; // after new stands a class of the script that extends this one
+		public readonly bool IsNew;
 		public readonly int Count;
 
-		internal JsCall(Runtime runtime, JsClass c, int member, int at, int count, int to)
+		internal JsCall(JsClass c, int member, int at, int count, int to)
 		{
-			m_Runtime = runtime;
 			m_Class = c;
 			m_Member = member;
 			m_At = at;
 			Count = count;
 			m_To = to;
-			m_New = member == 0 ? runtime.NewTarget : null;
+			JsFunction target = member == 0 ? c.Runtime.NewTarget : null;
+			IsNew = target != null;
+			m_Extends = IsNew && target != c.Constructor;
 		}
+
+		Runtime Runtime { get { return m_Class.Runtime; } }
 
 		// ---- this ----
 
 		// The C# object behind this, or null.
 		public object This { get { return DataOf(m_At); } }
 
-		public bool IsNew { get { return m_New != null; } }
-
 		object DataOf(int register)
 		{
-			ref Value v = ref m_Runtime.Stack[register];
+			ref Value v = ref Runtime.Stack[register];
 			return v.IsObject ? ((PlainObject)v.Object).Data : null;
 		}
 
 		// ---- the kinds of the arguments, to choose an overload ----
 
-		public bool IsNumber(int k) { return k < Count && m_Runtime.Stack[m_At + 1 + k].IsNumber; }
+		public bool IsNumber(int k) { return k < Count && Runtime.Stack[m_At + 1 + k].IsNumber; }
 		public bool IsWhole(int k, double least, double most)
 		{
 			if (!IsNumber(k))
 				return false;
 
-			double d = m_Runtime.Stack[m_At + 1 + k].Number;
+			double d = Runtime.Stack[m_At + 1 + k].Number;
 			return d >= least && d <= most && d == Math.Floor(d);
 		}
 
-		public bool IsText(int k) { return k < Count && (m_Runtime.Stack[m_At + 1 + k].IsText || m_Runtime.Stack[m_At + 1 + k].Is(Tag.Null)); }
-		public bool IsBoolean(int k) { return k < Count && m_Runtime.Stack[m_At + 1 + k].IsBoolean; }
-		public bool IsFunction(int k) { return k < Count && (m_Runtime.Stack[m_At + 1 + k].IsFunction || m_Runtime.Stack[m_At + 1 + k].Is(Tag.Null)); }
-		public bool IsNull(int k) { return k < Count && m_Runtime.Stack[m_At + 1 + k].Is(Tag.Null); }
-		public bool IsMissing(int k) { return k >= Count || m_Runtime.Stack[m_At + 1 + k].IsUndefined; }
+		public bool IsText(int k) { return k < Count && (Runtime.Stack[m_At + 1 + k].IsText || Runtime.Stack[m_At + 1 + k].Is(Tag.Null)); }
+		public bool IsBoolean(int k) { return k < Count && Runtime.Stack[m_At + 1 + k].IsBoolean; }
+		public bool IsFunction(int k) { return k < Count && (Runtime.Stack[m_At + 1 + k].IsFunction || Runtime.Stack[m_At + 1 + k].Is(Tag.Null)); }
+		public bool IsNull(int k) { return k < Count && Runtime.Stack[m_At + 1 + k].Is(Tag.Null); }
+		public bool IsMissing(int k) { return k >= Count || Runtime.Stack[m_At + 1 + k].IsUndefined; }
 
 		// The C# object of the argument, or null.
 		public object Peek(int k) { return k < Count ? DataOf(m_At + 1 + k) : null; }
 
 		public bool IsStruct(int k, JsStruct s)
 		{
-			if (k >= Count || !m_Runtime.Stack[m_At + 1 + k].IsObject)
+			if (k >= Count || !Runtime.Stack[m_At + 1 + k].IsObject)
 				return false;
 
-			JsObject o = (JsObject)m_Runtime.Stack[m_At + 1 + k].Object;
+			JsObject o = (JsObject)Runtime.Stack[m_At + 1 + k].Object;
 
 			if (o.Shape == s.Shape)
 				return true;
@@ -81,7 +83,7 @@ namespace JsEngine
 		{
 			if (k < Count)
 			{
-				ref Value v = ref m_Runtime.Stack[m_At + 1 + k];
+				ref Value v = ref Runtime.Stack[m_At + 1 + k];
 
 				if (v.IsNumber)
 				{
@@ -98,7 +100,7 @@ namespace JsEngine
 		{
 			if (k < Count)
 			{
-				ref Value v = ref m_Runtime.Stack[m_At + 1 + k];
+				ref Value v = ref Runtime.Stack[m_At + 1 + k];
 
 				if (v.IsNumber)
 				{
@@ -118,7 +120,7 @@ namespace JsEngine
 		{
 			if (IsWhole(k, least, most))
 			{
-				value = m_Runtime.Stack[m_At + 1 + k].Number;
+				value = Runtime.Stack[m_At + 1 + k].Number;
 				return true;
 			}
 
@@ -128,7 +130,7 @@ namespace JsEngine
 
 		public bool Boolean(int k, out bool value)
 		{
-			value = IsBoolean(k) && m_Runtime.Stack[m_At + 1 + k].IsTrue;
+			value = IsBoolean(k) && Runtime.Stack[m_At + 1 + k].IsTrue;
 			return IsBoolean(k) || Wrong(k, "true or false");
 		}
 
@@ -139,7 +141,7 @@ namespace JsEngine
 			if (!IsText(k))
 				return Wrong(k, "a text");
 
-			ref Value v = ref m_Runtime.Stack[m_At + 1 + k];
+			ref Value v = ref Runtime.Stack[m_At + 1 + k];
 
 			if (!v.Is(Tag.Null))
 				value = Rope.TextOf(v.Object);
@@ -155,19 +157,19 @@ namespace JsEngine
 			if (!IsFunction(k))
 				return Wrong(k, "a function");
 
-			ref Value v = ref m_Runtime.Stack[m_At + 1 + k];
+			ref Value v = ref Runtime.Stack[m_At + 1 + k];
 
 			if (v.IsFunction)
-				value = m_Runtime.Script.Handle((JsFunction)v.Object).To(make);
+				value = Runtime.Script.Handle((JsFunction)v.Object).To(make);
 
 			return true;
 		}
 
 		public bool Struct(int k, JsStruct s, out JsFields fields)
 		{
-			if (k < Count && m_Runtime.Stack[m_At + 1 + k].IsObject)
+			if (k < Count && Runtime.Stack[m_At + 1 + k].IsObject)
 			{
-				fields = new JsFields(m_Runtime, s, (PlainObject)m_Runtime.Stack[m_At + 1 + k].Object);
+				fields = new JsFields(s, (PlainObject)Runtime.Stack[m_At + 1 + k].Object);
 				return true;
 			}
 
@@ -177,8 +179,8 @@ namespace JsEngine
 
 		public bool ThisStruct(JsStruct s, out JsFields fields)
 		{
-			ref Value v = ref m_Runtime.Stack[m_At];
-			fields = v.IsObject ? new JsFields(m_Runtime, s, (PlainObject)v.Object) : default(JsFields);
+			ref Value v = ref Runtime.Stack[m_At];
+			fields = v.IsObject ? new JsFields(s, (PlainObject)v.Object) : default(JsFields);
 			return v.IsObject || WrongThis();
 		}
 
@@ -186,12 +188,12 @@ namespace JsEngine
 
 		public bool Wrong(int k, string wanted)
 		{
-			return m_Runtime.FailType(m_Class.MemberName(m_Member) + " wants " + wanted + " as argument " + (k + 1) + ", not " + Describe(k));
+			return Runtime.FailType(m_Class.MemberName(m_Member) + " wants " + wanted + " as argument " + (k + 1) + ", not " + Describe(k));
 		}
 
-		public bool WrongThis() { return m_Runtime.FailType(m_Class.MemberName(m_Member) + " was called on something that is no " + m_Class.Name); }
-		public bool NoConstructor() { return m_Runtime.FailType(m_Class.Name + " cannot be made by a script"); }
-		public bool NeedsNew() { return m_Runtime.FailType("Class constructor " + m_Class.Name + " cannot be invoked without 'new'"); }
+		public bool WrongThis() { return Runtime.FailType(m_Class.MemberName(m_Member) + " was called on something that is no " + m_Class.Name); }
+		public bool NoConstructor() { return Runtime.FailType(m_Class.Name + " cannot be made by a script"); }
+		public bool NeedsNew() { return Runtime.FailType("Class constructor " + m_Class.Name + " cannot be invoked without 'new'"); }
 
 		public bool NoOverload()
 		{
@@ -200,7 +202,7 @@ namespace JsEngine
 			for (int k = 0; k < Count; k++)
 				all += (k == 0 ? "" : ", ") + Describe(k);
 
-			return m_Runtime.FailType(m_Class.MemberName(m_Member) + " cannot be called with (" + all + ")");
+			return Runtime.FailType(m_Class.MemberName(m_Member) + " cannot be called with (" + all + ")");
 		}
 
 		string Describe(int k)
@@ -208,7 +210,7 @@ namespace JsEngine
 			if (k >= Count)
 				return "nothing";
 
-			Value v = m_Runtime.Stack[m_At + 1 + k];
+			Value v = Runtime.Stack[m_At + 1 + k];
 
 			if (v.IsNumber)
 				return Runtime.NumberToText(v.Number);
@@ -222,7 +224,7 @@ namespace JsEngine
 			if (v.IsObject && ((JsObject)v.Object).Shape.Proto != null)
 			{
 				JsObject proto = ((JsObject)v.Object).Shape.Proto;
-				int tag = proto.Shape.Find(m_Runtime.SymbolToStringTag);
+				int tag = proto.Shape.Find(Runtime.SymbolToStringTag);
 
 				if (tag >= 0 && proto.Slot(tag).IsString)
 					return "a " + proto.Slot(tag).Object;
@@ -235,41 +237,41 @@ namespace JsEngine
 
 		public bool Return()
 		{
-			m_Runtime.Stack[m_To].SetEmpty(Tag.Undefined);
+			Runtime.Stack[m_To].SetEmpty(Tag.Undefined);
 			return true;
 		}
 
 		public bool Return(double value)
 		{
-			m_Runtime.Stack[m_To].SetNumber(double.IsNaN(value) ? double.NaN : value);
+			Runtime.Stack[m_To].SetNumber(double.IsNaN(value) ? double.NaN : value);
 			return true;
 		}
 
 		// Of 64 bits: a number holds 53 of them.
 		public bool ReturnLong(long value)
 		{
-			return value >= -9007199254740991 && value <= 9007199254740991 ? Return((double)value) : m_Runtime.Fail("RangeError", m_Class.MemberName(m_Member) + " gave " + value + ", which a number cannot hold");
+			return value >= -9007199254740991 && value <= 9007199254740991 ? Return((double)value) : Runtime.Fail("RangeError", m_Class.MemberName(m_Member) + " gave " + value + ", which a number cannot hold");
 		}
 
 		public bool ReturnLong(ulong value)
 		{
-			return value <= 9007199254740991 ? Return((double)value) : m_Runtime.Fail("RangeError", m_Class.MemberName(m_Member) + " gave " + value + ", which a number cannot hold");
+			return value <= 9007199254740991 ? Return((double)value) : Runtime.Fail("RangeError", m_Class.MemberName(m_Member) + " gave " + value + ", which a number cannot hold");
 		}
 
 		public bool Return(bool value)
 		{
-			m_Runtime.Stack[m_To].SetBoolean(value);
+			Runtime.Stack[m_To].SetBoolean(value);
 			return true;
 		}
 
 		public bool Return(string value)
 		{
 			if (value == null)
-				m_Runtime.Stack[m_To].SetEmpty(Tag.Null);
+				Runtime.Stack[m_To].SetEmpty(Tag.Null);
 			else
 			{
-				m_Runtime.Charge(24 + 2 * value.Length);
-				m_Runtime.Stack[m_To].SetObject(Tag.String, value);
+				Runtime.Charge(24 + 2 * value.Length);
+				Runtime.Stack[m_To].SetObject(Tag.String, value);
 			}
 
 			return true;
@@ -279,15 +281,15 @@ namespace JsEngine
 		public bool ReturnObject(object value)
 		{
 			if (value == null)
-				m_Runtime.Stack[m_To].SetEmpty(Tag.Null);
+				Runtime.Stack[m_To].SetEmpty(Tag.Null);
 			else
 			{
-				PlainObject o = m_Runtime.Script.ObjectOf(value);
+				PlainObject o = Runtime.Script.ObjectOf(value);
 
-				if (m_New != null && m_New != m_Class.Constructor)
+				if (m_Extends)
 					o.IsClosed = false; // a class of the script extends this one: the engine gives it that prototype, and it may have fields
 
-				m_Runtime.Stack[m_To].SetObject(Tag.Object, o);
+				Runtime.Stack[m_To].SetObject(Tag.Object, o);
 			}
 
 			return true;
@@ -295,7 +297,7 @@ namespace JsEngine
 
 		public bool ReturnFunction(Action action)
 		{
-			m_Runtime.Stack[m_To].SetObject(Tag.Function, m_Runtime.MakeNative("", (r, at, n, to) =>
+			Runtime.Stack[m_To].SetObject(Tag.Function, Runtime.MakeNative("", (r, at, n, to) =>
 			{
 				action();
 				r.Stack[to].SetEmpty(Tag.Undefined);
@@ -309,19 +311,19 @@ namespace JsEngine
 		{
 			PlainObject o = null;
 
-			if (k < Count && m_Runtime.Stack[m_At + 1 + k].IsObject)
+			if (k < Count && Runtime.Stack[m_At + 1 + k].IsObject)
 			{
-				o = (PlainObject)m_Runtime.Stack[m_At + 1 + k].Object;
+				o = (PlainObject)Runtime.Stack[m_At + 1 + k].Object;
 
 				if (o.Shape != s.Shape)
 					o = null;
 			}
 
 			if (o == null)
-				o = m_Runtime.MakeStruct(s);
+				o = Runtime.MakeStruct(s);
 
-			m_Runtime.Stack[m_To].SetObject(Tag.Object, o);
-			return new JsFields(m_Runtime, s, o);
+			Runtime.Stack[m_To].SetObject(Tag.Object, o);
+			return new JsFields(s, o);
 		}
 	}
 
@@ -329,13 +331,11 @@ namespace JsEngine
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	public struct JsFields
 	{
-		readonly Runtime m_Runtime;
 		readonly JsStruct m_Struct;
 		readonly PlainObject m_Object;
 
-		internal JsFields(Runtime runtime, JsStruct s, PlainObject o)
+		internal JsFields(JsStruct s, PlainObject o)
 		{
-			m_Runtime = runtime;
 			m_Struct = s;
 			m_Object = o;
 		}
@@ -362,14 +362,14 @@ namespace JsEngine
 			}
 
 			value = 0;
-			return m_Runtime.FailType(m_Struct.FieldNames[k] + " of a " + m_Struct.Name + " has to be a number");
+			return m_Struct.Runtime.FailType(m_Struct.FieldNames[k] + " of a " + m_Struct.Name + " has to be a number");
 		}
 
 		// For a field with a whole number type.
 		public bool Get(int k, double least, double most, out double value)
 		{
 			return Get(k, out value) && (value >= least && value <= most && value == Math.Floor(value)
-				|| m_Runtime.FailType(m_Struct.FieldNames[k] + " of a " + m_Struct.Name + " has to be a whole number from " + Runtime.NumberToText(least) + " to " + Runtime.NumberToText(most)));
+				|| m_Struct.Runtime.FailType(m_Struct.FieldNames[k] + " of a " + m_Struct.Name + " has to be a whole number from " + Runtime.NumberToText(least) + " to " + Runtime.NumberToText(most)));
 		}
 
 		public void Set(int k, double value)

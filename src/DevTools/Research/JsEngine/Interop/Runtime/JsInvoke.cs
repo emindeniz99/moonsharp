@@ -8,6 +8,7 @@ namespace JsEngine
 	public sealed class JsFunctionHandle
 	{
 		public JsScript Script { get; }
+		internal readonly Runtime Runtime;
 		internal readonly JsFunction Function;
 		Func<JsFunctionHandle, Delegate> m_Make;
 		Delegate m_Delegate;
@@ -17,6 +18,7 @@ namespace JsEngine
 		{
 			Script = script;
 			Function = function;
+			Runtime = script.Runtime;
 		}
 
 		// The same delegate for the same function, so that C# can remove what it added.
@@ -43,57 +45,53 @@ namespace JsEngine
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	public struct JsInvoke
 	{
-		readonly JsScript m_Script;
-		readonly Runtime m_Runtime;
-		readonly JsFunction m_Function;
+		readonly JsFunctionHandle m_Handle; // the only reference, as in JsCall
 		readonly int m_At, m_Count;
 		readonly bool m_Outermost;
 
 		public JsInvoke(JsFunctionHandle f, int count)
 		{
-			m_Script = f.Script;
-			m_Runtime = m_Script.Runtime;
-			m_Function = f.Function;
+			m_Handle = f;
 			m_Count = count;
-			m_At = m_Runtime.Open(count, out m_Outermost);
+			m_At = m_Handle.Runtime.Open(count, out m_Outermost);
 		}
 
-		public void Set(int k, double value) { m_Runtime.Stack[m_At + 1 + k].SetNumber(double.IsNaN(value) ? double.NaN : value); }
-		public void Set(int k, bool value) { m_Runtime.Stack[m_At + 1 + k].SetBoolean(value); }
+		public void Set(int k, double value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetNumber(double.IsNaN(value) ? double.NaN : value); }
+		public void Set(int k, bool value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetBoolean(value); }
 
 		public void Set(int k, string value)
 		{
 			if (value == null)
-				m_Runtime.Stack[m_At + 1 + k].SetEmpty(Tag.Null);
+				m_Handle.Runtime.Stack[m_At + 1 + k].SetEmpty(Tag.Null);
 			else
 			{
-				m_Runtime.Charge(24 + 2 * value.Length);
-				m_Runtime.Stack[m_At + 1 + k].SetObject(Tag.String, value);
+				m_Handle.Runtime.Charge(24 + 2 * value.Length);
+				m_Handle.Runtime.Stack[m_At + 1 + k].SetObject(Tag.String, value);
 			}
 		}
 
 		public void SetObject(int k, object value)
 		{
 			if (value == null)
-				m_Runtime.Stack[m_At + 1 + k].SetEmpty(Tag.Null);
+				m_Handle.Runtime.Stack[m_At + 1 + k].SetEmpty(Tag.Null);
 			else
-				m_Runtime.Stack[m_At + 1 + k].SetObject(Tag.Object, m_Script.ObjectOf(value));
+				m_Handle.Runtime.Stack[m_At + 1 + k].SetObject(Tag.Object, m_Handle.Script.ObjectOf(value));
 		}
 
 		public JsFields SetStruct(int k, JsStruct s)
 		{
-			PlainObject o = m_Runtime.MakeStruct(s);
-			m_Runtime.Stack[m_At + 1 + k].SetObject(Tag.Object, o);
-			return new JsFields(m_Runtime, s, o);
+			PlainObject o = m_Handle.Runtime.MakeStruct(s);
+			m_Handle.Runtime.Stack[m_At + 1 + k].SetObject(Tag.Object, o);
+			return new JsFields(s, o);
 		}
 
 		public void Run()
 		{
-			if (!m_Runtime.Call(m_Function, m_At, m_Count, m_At))
-				throw m_Runtime.Leave(m_At, m_Outermost);
+			if (!m_Handle.Runtime.Call(m_Handle.Function, m_At, m_Count, m_At))
+				throw m_Handle.Runtime.Leave(m_At, m_Outermost);
 		}
 
-		public void End() { m_Runtime.Close(m_At, m_Outermost); }
+		public void End() { m_Handle.Runtime.Close(m_At, m_Outermost); }
 
 		public double EndAsNumber()
 		{
@@ -130,32 +128,32 @@ namespace JsEngine
 		public JsFields EndAsStruct(JsStruct s)
 		{
 			Value v = Take();
-			return v.IsObject ? new JsFields(m_Runtime, s, (PlainObject)v.Object) : throw Wrong("a " + s.Name, v);
+			return v.IsObject ? new JsFields(s, (PlainObject)v.Object) : throw Wrong("a " + s.Name, v);
 		}
 
 		internal string EndAsText()
 		{
-			Value v = m_Runtime.Stack[m_At];
+			Value v = m_Handle.Runtime.Stack[m_At];
 			string text;
 
-			if (!m_Runtime.ToText(ref v, out text))
-				throw m_Runtime.Leave(m_At, m_Outermost);
+			if (!m_Handle.Runtime.ToText(ref v, out text))
+				throw m_Handle.Runtime.Leave(m_At, m_Outermost);
 
 			End();
 			return text;
 		}
 
 		// For a result of another class than the delegate says, or an error in a field.
-		public JsException Wrong(string wanted) { return m_Runtime.WrongResult("the function " + m_Function.Name + " did not return " + wanted); }
+		public JsException Wrong(string wanted) { return m_Handle.Runtime.WrongResult("the function " + m_Handle.Function.Name + " did not return " + wanted); }
 
 		JsException Wrong(string wanted, Value v)
 		{
-			return Wrong(wanted + " but " + (v.IsUndefined ? "nothing" : v.HasProperties ? "an object" : m_Runtime.TextOf(v)));
+			return Wrong(wanted + " but " + (v.IsUndefined ? "nothing" : v.HasProperties ? "an object" : m_Handle.Runtime.TextOf(v)));
 		}
 
 		Value Take()
 		{
-			Value v = m_Runtime.Stack[m_At];
+			Value v = m_Handle.Runtime.Stack[m_At];
 			End();
 			return v;
 		}

@@ -63,6 +63,14 @@ static class Program
 		Equal(what + " allocates at most " + most, each <= most, true);
 	}
 
+	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	static WeakReference See(OfEnemy f)
+	{
+		var enemy = new Enemy();
+		f(enemy);
+		return new WeakReference(enemy);
+	}
+
 	static int Main()
 	{
 		s_Script = Make();
@@ -171,6 +179,11 @@ static class Program
 		second.Set("e", enemy);
 		Equal("second", second.Run("e.hp = 5; e === e && e instanceof Enemy"), "True".ToLowerInvariant());
 		Js("e.hp", "5"); Js("e instanceof Enemy", "true");
+
+		// a script that saw an object does not keep it
+		WeakReference seen = See(hp);
+		GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+		Equal("an object goes after the call", seen.IsAlive, false);
 
 		// garbage
 		var calls = s_Script.Function<Runner>("calls"); var props = s_Script.Function<Runner>("props");

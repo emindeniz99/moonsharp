@@ -52,6 +52,15 @@ SyntaxError: Invalid regular expression: /(a/g: Unterminated group
   at script () (at pattern.js:2)
 SyntaxError: Invalid regular expression: /(a/g: Unterminated group
     at <a href="pattern.js" line="2">pattern.js:2</a>:13
+== rest.js
+SyntaxError: Rest parameter must be last formal parameter (rest.js:2:30)
+SyntaxError|SyntaxError: Rest parameter must be last formal parameter|rest.js|2|30
+SyntaxError: Rest parameter must be last formal parameter
+    at rest.js:2:30
+--- Unity
+  at script () (at rest.js:2)
+SyntaxError: Rest parameter must be last formal parameter
+    at <a href="rest.js" line="2">rest.js:2</a>:30
 == syntax.js
 SyntaxError: Unexpected token '*' (syntax.js:2:12)
 SyntaxError|SyntaxError: Unexpected token '*'|syntax.js|2|12

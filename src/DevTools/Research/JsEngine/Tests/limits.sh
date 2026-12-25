@@ -6,7 +6,7 @@ stops() { # what must be in the message, milliseconds, bytes, script
   printf '%s\n' "$4" > "$file"
   local start=$EPOCHREALTIME text; text=$( (ulimit -v unlimited; timeout 20 "${program[@]}" run "$file" "$2" "$3") 2>&1 | tail -1 | cut -c1-2000)
   local ms=$(( (${EPOCHREALTIME/./} - ${start/./}) / 1000 ))
-  if [[ $text =~ $1 && $ms -lt 3000 ]]; then echo "ok $ms ms: ${4:0:90}"; else echo "WRONG $ms ms: $4 -> ${text:0:200}"; bad=1; fi
+  if [[ $text =~ $1 && $ms -lt 3000 ]]; then echo "ok $ms ms: ${4:0:90}"; else echo "WRONG $ms ms: $4 -> ${text:0:200}"; bad=1; [ -z "${FIRST:-}" ] || exit 1; fi # FIRST=1: stop there
 }
 program=("$@"); all=100000000
 T="time limit"; M="out of memory"
@@ -117,6 +117,7 @@ stops "$T" 200 $all 'const o = {}; for (let i = 0; i < 3000; i++) o["k" + i] = i
 stops "$T" 200 $all 'const o = { length: 3000000 }; while (true) (function () { }).apply(null, o);'
 stops "$T" 200 $all 'const a = []; a.length = 900000; while (true) Object.isFrozen(Object.seal(a));'
 stops "$M" 9000 10000000 'let f = function () { }; while (true) f = f.bind(f, 1, 2, 3);'
+stops "$M" 9000 10000000 'function next(f) { let held = f; const g = () => held; held = [f]; return g; } let f = null; while (true) f = next(f);'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(Object.getOwnPropertyDescriptors({ x: 1, y: 2 }));'
 stops "$M" 9000 10000000 'const a = []; let i = 0; while (true) Object.defineProperty(a, i++, { value: 1 });'
 stops "$M" 9000 10000000 'const s = new DisposableStack(); while (true) s.defer(() => 1);'

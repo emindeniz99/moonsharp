@@ -1,0 +1,539 @@
+# Planted faults for check.py. Each breaks one place in a way that a programmer could: "== name: what is wrong", the file, the lines as they are (-) and as the fault
+# has them (+). White space before a line does not count; the lines have to be in the file exactly once.
+
+== loop-less-equal: i <= n in a loop runs one round less
+file Engine/Runtime.cs
+- if (!(l.Number <= r.Number))
++ if (!(l.Number < r.Number))
+
+== loop-forgets-stack: a getter that made the stack grow leaves the loop with the old one
+file Engine/Runtime.cs
+- if (!ReadField(ref v, ref c, function.Names[i.C], bp + i.A))
+- goto raise;
+-
+- stack = Stack; // a getter can have made it grow
++ if (!ReadField(ref v, ref c, function.Names[i.C], bp + i.A))
++ goto raise;
+
+== loop-remainder-sign: -5 % 3 with whole numbers
+file Engine/Runtime.cs
+- stack[bp + i.A].SetNumber(a == x && b == y && a > 0 && b > 0 ? a % b : Remainder(x, y));
++ stack[bp + i.A].SetNumber(a == x && b == y && b != 0 ? a % b : Remainder(x, y));
+
+== loop-shift-unsigned: >>> of a negative number
+file Engine/Runtime.cs
+- stack[bp + i.A].SetNumber(i.N == 0 ? a & b : i.N == 1 ? a | b : i.N == 2 ? a ^ b : i.N == 3 ? a << b : i.N == 4 ? a >> b : (uint)a >> b);
++ stack[bp + i.A].SetNumber(i.N == 0 ? a & b : i.N == 1 ? a | b : i.N == 2 ? a ^ b : i.N == 3 ? a << b : i.N == 4 ? a >> b : (int)((uint)a >> b));
+
+== loop-array-length: a write to the place at the length goes into the spare room and is not seen
+file Engine/Runtime.cs
+- if (at == key.Number && (uint)at < (uint)o.Length && o.Odd == null)
++ if (at == key.Number && (uint)at < (uint)o.Items.Length && o.Odd == null)
+
+== loop-frozen-array: a write to an element does not look whether the array is frozen
+file Engine/Runtime.cs
+- if (at == key.Number && (uint)at < (uint)o.Length && o.Odd == null)
++ if (at == key.Number && (uint)at < (uint)o.Length)
+
+== loop-fraction-index: a[1.5] is a[1]
+file Engine/Runtime.cs
+- if (at == key.Number && (uint)at < (uint)o.Length && (uint)at < (uint)items.Length)
++ if ((uint)at < (uint)o.Length && (uint)at < (uint)items.Length)
+
+== loop-hole-in-for-of: a hole in for..of does not look at the prototype
+file Engine/Runtime.cs
+- if (!ReadHole(bp + i.A, k, bp + i.B))
+- goto raise;
+-
+- stack = Stack;
++ stack[bp + i.B].SetEmpty(Tag.Undefined);
+
+== loop-missing-argument: an argument that is missing keeps what the register had
+file Engine/Runtime.cs
+- for (int k = count; k < code.Parameters; k++)
++ for (int k = count + 1; k < code.Parameters; k++)
+
+== loop-constructor-result: new f() where f returns a function gives this
+file Engine/Runtime.cs
+- if (!v.HasProperties)
+- {
+- if (self.IsHole)
++ if (!v.IsObject)
++ {
++ if (self.IsHole)
+
+== loop-handler-range: the last instruction of a try is not in it
+file Engine/Runtime.cs
+- if (frame.Pc > h.From && frame.Pc <= h.To)
++ if (frame.Pc > h.From && frame.Pc < h.To)
+
+== loop-new-target: new.target of the call before stays
+file Engine/Runtime.cs
+- if (!ReferenceEquals(made.NewTarget, target))
+- made.NewTarget = target;
++ if (made.NewTarget == null)
++ made.NewTarget = target;
+
+== loop-object-from-call: a pattern takes a name that the literal lacks as undefined, without the prototype
+file Engine/Runtime.cs
+- int to = m_Frames[m_FrameCount - 2].Base;
+-
+- for (int k = 0; k < places.Length; k++)
+- Stack[to + pattern.Registers[k]].Set(ref Stack[first + places[k]]);
++ int to = m_Frames[m_FrameCount - 2].Base;
++
++ for (int k = places.Length - 1; k >= 0; k--)
++ Stack[to + pattern.Registers[k]].Set(ref Stack[first + places[0]]);
+
+== loop-items-from-call: [a, b] = f() does not ask whether Array.prototype[Symbol.iterator] was changed
+file Engine/Runtime.cs
+- if (pattern == null || pattern.Keys != null || !ArraysIteratePlainly())
++ if (pattern == null || pattern.Keys != null)
+
+== loop-inc-text: x++ of a text appends
+file Engine/Runtime.cs
+- double x = l.Number, y = r.Number;
+- int a = (int)x, b = (int)y;
+-
+- // Whole numbers of 32 bits are the common case; the others wrap around.
+- if (a != x) a = ToInt32(x);
++ double x = l.Number, y = r.Number;
++ int a = (int)x, b = (int)y;
++
+
+== limit-jump: a loop that goes back does not look at the time
+file Engine/Runtime.cs
+- if (i.C < pc && --m_Countdown <= 0 && !Interrupt())
++ if (i.C < pc && --m_Countdown == int.MinValue && !Interrupt())
+
+== limit-caught: a script can catch the end of its time
+file Engine/Runtime.cs
+- if (!m_Stopped)
+- {
+- foreach (Handler h in frame.Function.Code.Handlers)
++ {
++ foreach (Handler h in frame.Function.Code.Handlers)
+
+== limit-memory-item: what a big text needs is asked of the limit but not taken from it
+file Engine/Runtime.cs
+- return (m_MemoryLeft -= bytes) >= 0 || Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
++ return m_MemoryLeft - bytes >= 0 || Interrupt() && (m_MemoryLeft - bytes >= 0 || Stop("RangeError", "out of memory"));
+
+== limit-native-depth: calls through the library have no end
+file Engine/Runtime.cs
+- const int MaxFrames = 20000, MaxStack = 4000000, MaxNativeDepth = 200;
++ const int MaxFrames = 20000, MaxStack = 4000000, MaxNativeDepth = 200000;
+
+== limit-meter-slots: the meter does not count the values of an object behind the fourth
+file Engine/MemoryMeter.cs
+- if (o.Slots.Length > 0)
+- Add(o.Slots, o.Slots.Length);
++ if (o.Slots.Length > 64)
++ Add(o.Slots, o.Slots.Length);
+
+== limit-meter-closure: the meter does not follow the variables of a closure
+file Engine/MemoryMeter.cs
+- if (f.Cells != null)
+- foreach (Cell cell in f.Cells)
+- Add(cell);
++ if (f.Cells != null)
++ m_Bytes += 8 * f.Cells.Length;
+
+== limit-regexp-steps: a regular expression counts no steps when it goes back
+file ../JavaScriptRegExp/Engine/RegExpMatcher.cs
+- // This way failed: back to the last other one.
+- if (--steps < 0 && !More(ref steps))
+- goto NoSteps;
++ // This way failed: back to the last other one.
+
+== shape-flags: two shapes with the same name and other flags are one
+file Engine/Objects.cs
+- if (m_Next != null && m_Next.m_Key == key && m_Next.m_Flags == flags)
++ if (m_Next != null && m_Next.m_Key == key)
+
+== shape-index: a name is not found in an object with more than 8 when its place in the index is taken
+file Engine/Objects.cs
+- if (slot < 0 || keys[slot] == name)
+- return slot;
++ if (slot < 0 || keys[slot] == name)
++ return slot;
++
++ if (at > name.Place + 2)
++ return -1;
+
+== shape-own-index: the index of a large object does not grow
+file Engine/Objects.cs
+- if (own.m_Index.Length < 2 * own.Count)
+- own.MakeIndex();
++ if (own.m_Index.Length < own.Count / 2)
++ own.MakeIndex();
+
+== cache-epoch: a method that is replaced in a prototype stays in the caches
+file Engine/Properties.cs
+- void Changed(JsObject o)
+- {
+- if (o.IsProto)
++ void Changed(JsObject o)
++ {
++ if (o.IsProto && m_HasOdd)
+
+== cache-getter: another getter under the same name is not seen
+file Engine/Properties.cs
+- if ((flags & Flags.Accessor) != 0)
+- Changed(o);
++ if ((flags & Flags.Accessor) == 0)
++ Changed(o);
+
+== cache-instance: new f() after f.prototype = other
+file Engine/Properties.cs
+- if (o.Kind == ObjectKind.Function && name == NamePrototype)
++ if (o.Kind == ObjectKind.Function && name == NamePrototype && ((JsFunction)o).IsClass)
+
+== cache-new-proto: an empty object that becomes a prototype is not known as one
+file Engine/Properties.cs
+- if (proto != null && !proto.IsProto)
++ if (proto != null && !proto.IsProto && proto.Shape.Count > 0)
+
+== property-delete-slot: deleting a name leaves the values of the later ones where they were
+file Engine/Properties.cs
+- if (remove && k > slot)
+- o.Slot(k - 1).Set(ref o.Slot(k));
++ if (remove && k > slot + 1)
++ o.Slot(k - 1).Set(ref o.Slot(k));
+
+== property-cycle: a prototype chain can be a circle
+file Engine/Properties.cs
+- for (JsObject p = proto; p != null; p = p.Shape.Proto)
+- if (p == o)
+- return false;
++ if (proto == o)
++ return false;
+
+== property-in-accessor: `1 in o` for an element with a getter
+file Engine/Properties.cs
+- found = at >= 0 ? FindItem(o, at, out item) || m_HasOdd && AccessorAt(o, at) != null : name != null && o.Shape.Find(name) >= 0;
++ found = at >= 0 ? FindItem(o, at, out item) : name != null && o.Shape.Find(name) >= 0;
+
+== property-closed: a class field on an object that is not extensible
+file Engine/Properties.cs
+- if (slot < 0 && o.IsClosed)
+- return FailType("Cannot define property " + name + ", object is not extensible");
++ if (slot < 0 && o.IsClosed && name.IsPrivate)
++ return FailType("Cannot define property " + name + ", object is not extensible");
+
+== property-primitive: a write to a number goes to its prototype
+file Engine/Properties.cs
+- if (o != start || !v.HasProperties)
+- break;
++ if (o != start)
++ break;
+
+== property-frozen-names: Object.freeze leaves accessors configurable
+file Engine/Properties.cs
+- shape = shape.With(old.KeyOf(k), old.KeyOf(k).IsPrivate ? old.FlagsOf(k) : old.FlagsOf(k) & (keep | Flags.Accessor));
++ shape = shape.With(old.KeyOf(k), old.KeyOf(k).IsPrivate || (old.FlagsOf(k) & Flags.Accessor) != 0 ? old.FlagsOf(k) : old.FlagsOf(k) & keep);
+
+== descriptor-same-value: a fixed 0 can become -0
+file Engine/Descriptors.cs
+- return a.Number == b.Number ? a.Number != 0 || 1 / a.Number == 1 / b.Number : double.IsNaN(a.Number) && double.IsNaN(b.Number);
++ return a.Number == b.Number || double.IsNaN(a.Number) && double.IsNaN(b.Number);
+
+== descriptor-array-length: an element that cannot be deleted does not stop a shorter length
+file Engine/Descriptors.cs
+- if ((FlagsOf(k) & Flags.Configurable) == 0 && (!o.Items[k].IsHole || AccessorAt(k) != null))
++ if ((FlagsOf(k) & Flags.Configurable) == 0 && AccessorAt(k) != null)
+
+== convert-default-hint: + of an object with Symbol.toPrimitive gets the hint number
+file Engine/Convert.cs
+- if (!ToPrimitive(ref l, false, out a, "default") || !ToPrimitive(ref r, false, out b, "default"))
+- return false;
+-
+- if (a.IsText || b.IsText)
++ if (!ToPrimitive(ref l, false, out a) || !ToPrimitive(ref r, false, out b))
++ return false;
++
++ if (a.IsText || b.IsText)
+
+== convert-int32: numbers above 2 ** 63 in | and &
+file Engine/Convert.cs
+- return double.IsNaN(d) || double.IsInfinity(d) ? 0 : unchecked((int)(long)Math.IEEERemainder(d, 4294967296.0));
++ return 0;
+
+== convert-order: a - b asks b before a
+file Engine/Convert.cs
+- if (!ToNumeric(ref l, out a) || !ToNumeric(ref right, out b))
+- return false;
++ a = default(Value);
++
++ if (!ToNumeric(ref right, out b) || !ToNumeric(ref l, out a))
++ return false;
+
+== compiler-operand-before: i + (i = 5) reads the new i
+file Engine/Compiler.Expressions.cs
+- return v != null && v.Assigned && Uses(then, v, true) ? Move(Temporary(), r) : r;
++ return r;
+
+== compiler-uses-update: i + i++ in an argument is not seen as an assignment
+file Engine/Compiler.Expressions.cs
+- return target.Kind == NodeKind.Identifier ? ((Identifier)target).Variable == v : Uses(target, v, assigns, depth + 1);
++ return !assigns && target.Kind == NodeKind.Identifier ? ((Identifier)target).Variable == v : Uses(target, v, assigns, depth + 1);
+
+== compiler-greater-order: a > b evaluates and converts b first
+file Engine/Compiler.Expressions.cs
+- case Operator.Greater: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, right, left, 0, 2)); break;
++ case Operator.Greater: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, right, left, 0, 0)); break;
+
+== compiler-not-less: !(a < b) is a >= b, also with NaN
+file Engine/Compiler.Expressions.cs
+- case Operator.Less: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, left, right, 0)); break;
++ case Operator.Less: jumps.Add(when ? Emit(Op.LtJt, left, right, 0) : Emit(Op.LeJt, right, left, 0)); break;
+
+== compiler-by-value: a function takes the value of a parameter that a var writes
+file Engine/Compiler.cs
+- return (!v.Assigned || v.PerRound) && !v.NeedsCheck && (v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Parameter && v.LastVar < 0)
++ return (!v.Assigned || v.PerRound) && !v.NeedsCheck && (v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Parameter)
+
+== compiler-dead-zone: a parameter in the default of an earlier one is undefined
+file Engine/Compiler.cs
+- if (v != null && m_Waiting != null && m_Waiting.Contains(v))
++ if (v != null && m_Waiting != null && m_Waiting.Contains(v) && m_Generator >= 0)
+
+== compiler-const-function-name: strict code can assign to the name of a function expression
+file Engine/Compiler.cs
+- if (v.Kind != VariableKind.FunctionName || m_Strict)
++ if (v.Kind != VariableKind.FunctionName)
+
+== compiler-swap: var { o, p } = o writes over o
+file Engine/Compiler.cs
+- if (isVar && from >= 0 && (one.Init.Kind == NodeKind.Identifier || one.Init.Kind == NodeKind.AssignmentExpression))
++ if (isVar && from >= 0 && one.Init.Kind == NodeKind.AssignmentExpression)
+
+== compiler-return-in-loop: return out of for..of does not close the iterator
+file Engine/Compiler.cs
+- if (l.Iterator >= 0 && (l != exit.Loop || exit.Kind == ExitKind.Break))
++ if (l.Iterator >= 0 && (l != exit.Loop && exit.Kind != ExitKind.Return || exit.Kind == ExitKind.Break))
+
+== compiler-continue-label: continue of an outer loop does not close the inner iterator
+file Engine/Compiler.cs
+- if (l.Iterator >= 0 && (l != exit.Loop || exit.Kind == ExitKind.Break))
++ if (l.Iterator >= 0 && (l != exit.Loop && exit.Kind != ExitKind.Continue || exit.Kind == ExitKind.Break))
+
+== compiler-finally-exits: break and continue through one finally go to the same place
+file Engine/Compiler.cs
+- while (number < l.Exits.Count && (l.Exits.Items[number].Kind != exit.Kind || l.Exits.Items[number].Loop != exit.Loop))
++ while (number < l.Exits.Count && l.Exits.Items[number].Loop != exit.Loop)
+
+== compiler-return-literal: return [a, b] inside for..of hands over before the iterator is closed
+file Engine/Compiler.cs
+- if (e.Kind == NodeKind.ArrayExpression && last.Op == Op.NewArray && last.A == value && m_ThisCell < 0 && !m_IsAsync && !m_IsGenerator && !m_Loops.Exists(l => l.IsFinally || l.Iterator >= 0))
++ if (e.Kind == NodeKind.ArrayExpression && last.Op == Op.NewArray && last.A == value && m_ThisCell < 0 && !m_IsAsync && !m_IsGenerator)
+
+== compiler-arguments-mapped: arguments does not follow a parameter that is assigned
+file Engine/Compiler.cs
+- mapped = changes;
++ mapped = changes && f.Scope.ArgumentsGoOut > 0;
+
+== compiler-rest-assigned: a rest parameter that is captured is read from the stack of a frame that is gone
+file Engine/Compiler.cs
+- if (v != null && v.Kind == VariableKind.Parameter && !InCell(v) && !v.Captured && !v.Assigned && v.LastVar < 0)
++ if (v != null && v.Kind == VariableKind.Parameter && !InCell(v) && !v.Captured && v.LastVar < 0)
+
+== generator-target: the value of next(v) is lost after an await
+file Engine/Generators.cs
+- if (!g.Awaits)
+- Stack[at + g.Target + 1].SetNumber((int)mode);
++ Stack[at + g.Target + 1].SetNumber((int)mode);
+
+== generator-done: a generator that threw goes on
+file Engine/Generators.cs
+- if (!ok || g.State == GeneratorState.Running || g.State == GeneratorState.Done)
++ if (g.State == GeneratorState.Running && ok || g.State == GeneratorState.Done)
+
+== generator-depth: generators inside generators do not count their depth
+file Engine/Generators.cs
+- g.State = GeneratorState.Running;
+- m_NativeDepth++;
+- m_NativeTop = 0;
++ g.State = GeneratorState.Running;
++ m_NativeTop = 0;
+
+== generator-queue: next() of an async generator that awaits something starts it again
+file Engine/Generators.cs
+- return (g.State == GeneratorState.Running || g.Awaits || Drain(g)) && Return(to, Value.Of(promise));
++ return (g.State == GeneratorState.Running || Drain(g)) && Return(to, Value.Of(promise));
+
+== generator-answer: next() of an async generator that answers runs it before the answer is there
+file Engine/Generators.cs
+- JsObject promise = g.Requests.Take().Promise;
+- g.Awaits = true;
++ JsObject promise = g.Requests.Take().Promise;
+
+== generator-broken-promise: return() of an async generator with a broken promise never answers
+file Engine/Generators.cs
+- if (m_Stopped || !Answer(g, false, true, Error))
+- return false;
+-
+- continue;
++ return false;
+
+== promise-twice: a promise can be resolved after it was rejected
+file Engine/Library/Promise.cs
+- if (!called)
+- {
+- called = true;
+- r.RejectPromise(p, r.Argument(at, n, 0));
+- }
++ if (!called)
++ r.RejectPromise(p, r.Argument(at, n, 0));
+
+== promise-self: a promise that is resolved with itself waits forever
+file Engine/Library/Promise.cs
+- if (v.Object == p)
+- {
+- FailType("Chaining cycle detected for promise #<Promise>");
+- RejectPromise(p, Error);
+- return true;
+- }
++
+
+== promise-order: a thenable is called at once and not in a job
+file Engine/Library/Promise.cs
+- AddJob(new Job { Promise = p, Function = (JsFunction)then.Object, This = v });
++ {
++ var job = new Job { Promise = p, Function = (JsFunction)then.Object, This = v };
++ return RunJob(ref job);
++ }
+
+== promise-handled: a rejected promise that somebody caught is reported all the same
+file Engine/Library/Promise.cs
+- Charge(80);
+- data.Handled = true;
++ Charge(80);
+
+== collection-iterates-set: Set.prototype.forEach hands over undefined
+file Engine/Library/Collections.cs
+- r.Stack[c + 1].Set(ref (isSet ? ref t.Keys[place.At] : ref t.Values[place.At]));
++ r.Stack[c + 1].Set(ref t.Keys[place.At]);
+
+== proxy-set-invariant: a trap can say that a fixed value changed
+file Engine/Library/Proxy.cs
+- return !found || (d.Flags & Flags.Configurable) != 0 || (d.IsAccessor ? d.Setter != null : (d.Flags & Flags.Writable) != 0 || SameValue(ref value, ref d.Value))
++ return !found || (d.Flags & Flags.Configurable) != 0 || d.IsAccessor || (d.Flags & Flags.Writable) != 0 || SameValue(ref value, ref d.Value)
+
+== proxy-delete-closed: deleteProperty of a target that is not extensible
+file Engine/Library/Proxy.cs
+- return FindOwn(target, at, name, out d, out found) && (!found || IsExtensible(target, out open) && ((d.Flags & Flags.Configurable) != 0 && open || Wrong("deleteProperty", at, name, "trap returned truish")));
++ return FindOwn(target, at, name, out d, out found) && (!found || IsExtensible(target, out open) && ((d.Flags & Flags.Configurable) != 0 || Wrong("deleteProperty", at, name, "trap returned truish")));
+
+== using-order: a second error of using hides the first
+file Engine/Library/Disposable.cs
+- AddError(d, Error);
+- continue;
++ if (!d.Failed)
++ AddError(d, Error);
++
++ continue;
+
+== array-last-index: lastIndexOf with a negative place
+file Engine/Library/Array.cs
+- int k = (int)Math.Max(-1, Math.Min(d < 0 ? d + last + 1 : d, o.Length - 1));
++ int k = (int)Math.Max(-1, Math.Min(d < 0 ? d + last : d, o.Length - 1));
+
+== array-callback-shrinks: a function that makes the array shorter in splice
+file Engine/Library/Array.cs
+- && (o.Length == length || r.SetLength(o, ref before)) && r.PutIn(o, from, count, at + 3, Math.Max(0, n - 2));
++ && r.PutIn(o, from, count, at + 3, Math.Max(0, n - 2));
+
+== array-proto-items: an element of Array.prototype is not seen by the fast ways
+file Engine/Library/Array.cs
+- if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null)
++ if (k > 64 || elements.Odd != null)
+
+== regexp-last-index: lastIndex stays after a search with g that finds nothing
+file Engine/Library/RegExp.cs
+- return Match(p.Program, s, from, out found) && (!p.Moves || SetLastIndex(o, found ? m_Matcher.End(0) : 0));
++ return Match(p.Program, s, from, out found) && (!p.Moves || !found || SetLastIndex(o, m_Matcher.End(0)));
+
+== regexp-lookahead: captures inside (?!..) stay after it
+file ../JavaScriptRegExp/Engine/RegExpMatcher.cs
+- top -= 3;
+- if (stack[top] < 0)
+- registers[~stack[top]] = stack[top + 1];
++ top -= 3;
++ if (stack[top] < 0 && ~stack[top] >= program.Registers - 2)
++ registers[~stack[top]] = stack[top + 1];
+
+== regexp-empty-loop: (a*)* stops at the first empty round without going back
+file ../JavaScriptRegExp/Engine/RegExpMatcher.cs
+- if (count > min && registers[register + 1] == at)
+- break;
++ if (count > min && registers[register + 1] == at)
++ {
++ pc = code[pc + 5];
++ continue;
++ }
+
+== json-duplicate-proto: the replacer list keeps a name twice
+file Engine/Library/Json.cs
+- if (text != null && seen.Add(text))
++ if (text != null)
+
+== numbers-shortest: the shortest digits at a power of two
+file ../JavaScriptOnRegisters/Parsing/Numerals.cs
+- bool closer = c == 0 && biased > 1; // the next double below is half as far away
++ bool closer = false;
+
+== numbers-tie: a tie between two shortest texts goes up
+file ../JavaScriptOnRegisters/Parsing/Numerals.cs
+- return middle > half || middle == half && (s & 1) != 0 ? s + 1 : s;
++ return middle >= half ? s + 1 : s;
+
+== lexer-hex-rounding: a long hexadecimal number is rounded once for each digit
+file ../JavaScriptOnRegisters/Parsing/Lexer.cs
+- Number = digits <= 13 ? value : Numerals.Whole(whole, 0, whole.Length, radix, out end); // one rounding, not one for each digit
++ Number = value;
+
+== lexer-number-name: 3in is no error
+file ../JavaScriptOnRegisters/Parsing/Lexer.cs
+- if (IsNameStart(end) || (At(end) >= '0' && At(end) <= '9') || At(end) == '\\')
++ if ((At(end) >= '0' && At(end) <= '9') || At(end) == '\\')
+
+== lexer-line-continuation: \ before CR LF in a text leaves the LF
+file ../JavaScriptOnRegisters/Parsing/Lexer.cs
+- case '\r':
+- if (At(i) == '\n')
+- i++;
+-
+- return true;
++ case '\r':
++ return true;
+
+== lexer-separator-end: 1_ is a number
+file ../JavaScriptOnRegisters/Parsing/Lexer.cs
+- if (separator) { Fail("Numeric separators are not allowed here", i - 1); return false; }
++
+
+== parser-strict-octal: 010 in strict code
+file ../JavaScriptOnRegisters/Parsing/Parser.Expressions.cs
+- Fail("Octal literals are not allowed in strict mode");
++ { }
+
+== parser-default-twice: two defaults in a switch
+file ../JavaScriptOnRegisters/Parsing/Parser.cs
+- Fail("More than one default clause in switch statement");
++ { }
+
+== parser-throw-line: a line end after throw
+file ../JavaScriptOnRegisters/Parsing/Parser.cs
+- Fail("Illegal newline after throw");
++ { }
+
+== parser-rest-last: function f(...a, b) is wrong, but the message does not say why
+file ../JavaScriptOnRegisters/Parsing/Parser.cs
+- Fail("Rest parameter must be last formal parameter");
++ { }
+
+== parser-chain-new: new a?.b()
+file ../JavaScriptOnRegisters/Parsing/Parser.Expressions.cs
+- Fail("Invalid optional chain from new expression");
++ { }

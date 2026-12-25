@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>JsEngine.Unity.Console</AssemblyName>
+    <NoWarn>$(NoWarn);0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Package)/Console/**/*.cs" />
+    <Analyzer Include="$(Package)/Runtime/Analyzers/JsEngine.Generator.dll" />
+    <ProjectReference Include="Components.csproj" />
+  </ItemGroup>
+</Project>

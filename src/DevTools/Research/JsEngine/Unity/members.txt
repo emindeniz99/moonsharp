@@ -82,6 +82,7 @@ System.Byte
 System.Byte::String ToString(String)
 System.Char
 System.Char::String ToString()
+System.Char::static Boolean IsDigit(Char)
 System.Char::static Boolean IsHighSurrogate(Char)
 System.Char::static Boolean IsLetter(Char)
 System.Char::static Boolean IsLetterOrDigit(Char)
@@ -208,8 +209,11 @@ System.Collections.Generic.Stack`1::Int32 get_Count()
 System.Collections.Generic.Stack`1::Void .ctor()
 System.Collections.Generic.Stack`1::Void Push(!0)
 System.Collections.IEnumerable
+System.Collections.IEnumerable::System.Collections.IEnumerator GetEnumerator()
 System.Collections.IEnumerator
 System.Collections.IEnumerator::Boolean MoveNext()
+System.Collections.IEnumerator::Object get_Current()
+System.Collections.IEnumerator::Void Reset()
 System.Comparison`1
 System.Comparison`1::Void .ctor(Object, IntPtr)
 System.Convert
@@ -236,6 +240,8 @@ System.Delegate::static System.Delegate Remove(System.Delegate, System.Delegate)
 System.Diagnostics.DebuggableAttribute
 System.Diagnostics.DebuggableAttribute+DebuggingModes
 System.Diagnostics.DebuggableAttribute::Void .ctor(System.Diagnostics.DebuggableAttribute+DebuggingModes)
+System.Diagnostics.DebuggerHiddenAttribute
+System.Diagnostics.DebuggerHiddenAttribute::Void .ctor()
 System.Diagnostics.Stopwatch
 System.Diagnostics.Stopwatch::System.TimeSpan get_Elapsed()
 System.Diagnostics.Stopwatch::field Int64 Frequency
@@ -379,6 +385,7 @@ System.Math::static Int32 Sign(Int64)
 System.Math::static Int64 Abs(Int64)
 System.Math::static Int64 Max(Int64, Int64)
 System.Math::static Int64 Min(Int64, Int64)
+System.Math::static Single Max(Single, Single)
 System.Math::static UInt32 Min(UInt32, UInt32)
 System.Math::static UInt64 Min(UInt64, UInt64)
 System.MemoryExtensions
@@ -410,6 +417,7 @@ System.Net.Sockets.TcpListener::Void .ctor(System.Net.IPAddress, Int32)
 System.Net.Sockets.TcpListener::Void Start()
 System.Net.Sockets.TcpListener::Void Stop()
 System.NotSupportedException
+System.NotSupportedException::Void .ctor()
 System.NotSupportedException::Void .ctor(String)
 System.Nullable`1
 System.Nullable`1::!0 get_Value()
@@ -487,6 +495,8 @@ System.Runtime.CompilerServices.IsByRefLikeAttribute::Void .ctor()
 System.Runtime.CompilerServices.IsReadOnlyAttribute
 System.Runtime.CompilerServices.IsReadOnlyAttribute::Void .ctor()
 System.Runtime.CompilerServices.IsVolatile
+System.Runtime.CompilerServices.IteratorStateMachineAttribute
+System.Runtime.CompilerServices.IteratorStateMachineAttribute::Void .ctor(System.Type)
 System.Runtime.CompilerServices.RuntimeCompatibilityAttribute
 System.Runtime.CompilerServices.RuntimeCompatibilityAttribute::Void .ctor()
 System.Runtime.CompilerServices.RuntimeHelpers
@@ -531,6 +541,7 @@ System.String::Int32 IndexOf(String, Int32, Int32, System.StringComparison)
 System.String::Int32 IndexOf(String, Int32, System.StringComparison)
 System.String::Int32 IndexOf(String, System.StringComparison)
 System.String::Int32 IndexOfAny(Char[])
+System.String::Int32 LastIndexOf(Char)
 System.String::Int32 LastIndexOf(Char, Int32)
 System.String::Int32 LastIndexOf(String, Int32, System.StringComparison)
 System.String::Int32 LastIndexOfAny(Char[])
@@ -544,9 +555,13 @@ System.String::String Substring(Int32)
 System.String::String Substring(Int32, Int32)
 System.String::String ToLowerInvariant()
 System.String::String Trim()
+System.String::String TrimEnd()
 System.String::String TrimEnd(Char)
+System.String::String TrimEnd(Char[])
+System.String::String TrimStart()
 System.String::String[] Split(Char, System.StringSplitOptions)
 System.String::String[] Split(Char[])
+System.String::String[] Split(Char[], System.StringSplitOptions)
 System.String::Void .ctor(Char, Int32)
 System.String::Void .ctor(Char[])
 System.String::Void .ctor(Char[], Int32, Int32)
@@ -580,6 +595,23 @@ System.Text.Encoding::static System.Text.Encoding get_ASCII()
 System.Text.Encoding::static System.Text.Encoding get_UTF8()
 System.Text.Encoding::static System.Text.Encoding get_Unicode()
 System.Text.NormalizationForm
+System.Text.RegularExpressions.Capture
+System.Text.RegularExpressions.Capture::Int32 get_Index()
+System.Text.RegularExpressions.Capture::String get_Value()
+System.Text.RegularExpressions.Group
+System.Text.RegularExpressions.Group::Boolean get_Success()
+System.Text.RegularExpressions.GroupCollection
+System.Text.RegularExpressions.GroupCollection::System.Text.RegularExpressions.Group get_Item(Int32)
+System.Text.RegularExpressions.Match
+System.Text.RegularExpressions.Match::System.Text.RegularExpressions.GroupCollection get_Groups()
+System.Text.RegularExpressions.Regex
+System.Text.RegularExpressions.Regex::Boolean IsMatch(String)
+System.Text.RegularExpressions.Regex::String Replace(String, String)
+System.Text.RegularExpressions.Regex::System.Text.RegularExpressions.Match Match(String)
+System.Text.RegularExpressions.Regex::Void .ctor(String)
+System.Text.RegularExpressions.Regex::Void .ctor(String, System.Text.RegularExpressions.RegexOptions)
+System.Text.RegularExpressions.Regex::static String Replace(String, String, String)
+System.Text.RegularExpressions.RegexOptions
 System.Text.StringBuilder
 System.Text.StringBuilder::Char get_Chars(Int32)
 System.Text.StringBuilder::Int32 get_Capacity()

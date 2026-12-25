@@ -76,7 +76,7 @@ own classes in every script, and underline what is wrong. The file is written an
   switched off. Code without a component says `JsBehaviour.wait(2)`, which nothing ends. Hundreds that wait make no garbage; an `async update()` makes some in each frame, so begin in `start()`.
 - **To stop waiting,** each takes an `AbortSignal` as its last argument: `const c = new AbortController(); this.wait(5, c.signal)`, and `c.abort()` ends it with an error, `AbortError`, that you can catch. `this.destroyed` is the signal
   of the component, for functions of yours.
-- **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
+- **`await`, `setTimeout`, `setInterval`, `AbortController`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
 - **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` need `JsGame.Options.Libraries.Add(JsLibrary.BigIntegers);` before
   the first script.
 - **Types are left out, not checked,** when a script runs. Your code editor checks them (step 6), and Unity itself if you [switch that on](#type-errors-in-the-console). `enum` and `constructor(private x)` work.
@@ -122,6 +122,20 @@ For `.ts` files, in the editor only. No Node is needed: TypeScript's own compile
 
 Breakpoints, steps, variables and errors work in `.js` and `.ts` files, and the connection stays when a file changes. Unity stands still while a script is stopped. For a phone on a cable:
 `adb forward tcp:4711 tcp:4711`, with nothing else on port 4711 of your computer.
+
+## Type a line while the game runs
+
+A line of JavaScript or TypeScript runs in the engine of the living game, between two frames: `GameObject.find("Enemy 1").getComponent(JsBehaviour).hp = 1`. What it gives is shown. `await` works, `let` and `const`
+stay for the next line, `$_` is the last result, and `$e` the last error of the game. `const m = await import("./Assets/Scripts/enemy")` gives what a file exports.
+
+- **In VS Code**, for the editor and for a phone on a cable: connect as for breakpoints, and type into the *Debug Console*. It offers the names that go on after `enemy.`, and has a history. This needs the switch
+  *Debugger* and no tick.
+- **In the game itself**, also on a phone: set the tick *Console in the running game* at *Edit > Project Settings > JavaScript Engine*. A button `JS` in the corner opens it, or the key left of 1; Escape closes it.
+  It shows what Unity logs, has names to tap, the lines of last time (`<` and `>`, or the arrows), and *Last error* with its place. `JsConsole.ShowsButton = false` in C# takes the button away, and
+  `JsConsole.IsOpen = true` opens the window in your own way.
+
+The console is in the editor and in development builds only; in a finished game `JsConsole` does nothing, also with the tick. It needs Unity's old input: with *Active Input Handling* set to *Input System Package (New)*
+alone, Unity gives windows of this kind no input, so use VS Code there. Who can type can do anything in the game: do not give a development build to strangers.
 
 ## New scripts after the game is in the store
 

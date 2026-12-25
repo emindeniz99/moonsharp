@@ -227,6 +227,10 @@ namespace JsEngine
 		{
 			Count(e, context, isFirst);
 			var error = e as JsException;
+
+			if (error != null && s_Engine != null)
+				s_Engine.NoteError(error.Value);
+
 			string place = error != null && error.Line > 0 ? error.FileName + ":" + error.Line + ":" + error.Column : e.Message;
 			int count;
 			s_Errors.TryGetValue(place, out count);

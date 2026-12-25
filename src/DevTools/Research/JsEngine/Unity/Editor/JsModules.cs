@@ -50,6 +50,13 @@ namespace JsEngine.Editor
 			Text = "to look for a fault in a finished game. Who can connect to its port can run any code in the game. The editor and development builds have them without this tick"
 		};
 
+		// The assembly of the folder Console, whose code is only in the editor and in development builds, also with the tick.
+		internal static readonly Module Console = new Module
+		{
+			Name = "Console in the running game", Symbol = "JSENGINE_CONSOLE", KB = 0,
+			Text = "a button JS in the corner opens it, in the editor and in development builds: a line that you type runs in the game. A finished game does not have it"
+		};
+
 		static void Show()
 		{
 			EditorGUILayout.LabelField("Parts of JavaScript that only games with the tick contain. KB is what each adds to the download of a phone. Unity compiles after each change.", EditorStyles.wordWrappedLabel);
@@ -58,6 +65,7 @@ namespace JsEngine.Editor
 				Show(m);
 
 			Show(Debugger);
+			Show(Console);
 			TypeErrors.Show();
 		}
 

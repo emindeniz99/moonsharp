@@ -315,7 +315,7 @@ namespace UnityEngine
 		public static Vector3 mousePosition { get { return new Vector3(10, 20, 0); } }
 	}
 
-	public static class Mathf { public static int Max(int a, int b) { return Math.Max(a, b); } }
+	public static class Mathf { public static int Max(int a, int b) { return Math.Max(a, b); } public static float Max(float a, float b) { return Math.Max(a, b); } public static int Clamp(int value, int min, int max) { return Math.Max(min, Math.Min(max, value)); } }
 	public static class Time
 	{
 		public static float deltaTime { get; set; } = 0.25f;
@@ -329,7 +329,9 @@ namespace UnityEngine
 		public static int frameCount { get; set; }
 	}
 
-	public static class Application { public static string version = "1.0", persistentDataPath = "."; public static bool isPlaying = true; }
+	public static class Application { public static string version = "1.0", persistentDataPath = "."; public static bool isPlaying = true; public delegate void LogCallback(string condition, string stackTrace, LogType type); public static event LogCallback logMessageReceived; internal static void Say(string text, string stack, LogType type) { if (logMessageReceived != null) logMessageReceived(text, stack, type); } }
+	public static class PlayerPrefs { static readonly Dictionary<string, string> s_All = new Dictionary<string, string>(); public static string GetString(string key, string defaultValue) { return s_All.TryGetValue(key, out string v) ? v : defaultValue; } public static void SetString(string key, string value) { s_All[key] = value; } }
+	public static class Screen { public static int width = 1170, height = 2532; public static float dpi = 460; }
 
 	public enum LogType { Error, Assert, Warning, Log, Exception }
 	public enum LogOption { None, NoStacktrace }
@@ -347,9 +349,9 @@ namespace UnityEngine
 		public static void LogError(object message, Object context) { LogError(message); }
 		public static void LogError(object message) { Lines.Add("Error: " + message); }
 		public static void Log(object message) { Lines.Add(message.ToString()); }
-		public static void LogFormat(LogType type, LogOption options, Object context, string format, params object[] args) { Lines.Add((type == LogType.Log ? "" : type + ": ") + string.Format(format, args)); }
+		public static void LogFormat(LogType type, LogOption options, Object context, string format, params object[] args) { Lines.Add((type == LogType.Log ? "" : type + ": ") + string.Format(format, args)); Application.Say(string.Format(format, args), "", type); }
 		// As the Console shows it: the message, and the first line of the stack.
-		public static void LogException(Exception e) { Lines.Add(e.GetType().Name + ": " + e.Message + " |" + e.StackTrace.Split('\n')[0]); }
+		public static void LogException(Exception e) { Lines.Add(e.GetType().Name + ": " + e.Message + " |" + e.StackTrace.Split('\n')[0]); Application.Say(e.GetType().Name + ": " + e.Message, e.StackTrace, LogType.Exception); }
 		public static void LogException(Exception e, Object context) { LogException(e); }
 	}
 
@@ -617,8 +619,37 @@ namespace UnityEditor.Build
 namespace UnityEngine
 {
 	public class GUILayoutOption { }
-	public class GUIStyle { }
-	public static class GUILayout { public static bool Button(string text, params GUILayoutOption[] options) { UnityEditor.EditorGUILayout.Shown.Add("[" + text + "]"); return text == UnityEditor.EditorGUILayout.Click; } }
+	public class GUIStyle { public GUIStyle() { } public GUIStyle(GUIStyle other) { } public bool wordWrap { get; set; } public bool richText { get; set; } }
+	public class GUISkin { public GUIStyle label = new GUIStyle(), textField = new GUIStyle(); }
+	public class GUIContent { public static GUIContent none = new GUIContent(); }
+	public struct Rect { public Rect(float x, float y, float width, float height) { } }
+	public struct Matrix4x4 { public static Matrix4x4 Scale(Vector3 vector) { return default; } }
+	public enum EventType { KeyDown = 4, Repaint = 7, Layout = 8 }
+	public enum KeyCode { None, Tab = 9, Return = 13, Escape = 27, BackQuote = 96, UpArrow = 273, DownArrow = 274, KeypadEnter = 271 }
+	public class Event { public static Event current = new Event(); public EventType type = EventType.Repaint; public KeyCode keyCode; public char character; public void Use() { type = EventType.Layout; IsUsed = true; } public bool IsUsed; }
+
+	// Click: the button of the next pass; Typed: what the field then has. Shown: the labels and buttons of the last pass.
+	public static class GUI
+	{
+		public static Matrix4x4 matrix { get; set; }
+		public static int depth { get; set; }
+		public static Color contentColor { get; set; }
+		public static GUISkin skin { get; } = new GUISkin();
+		static string s_Next, s_Focused = "";
+		public static bool Button(Rect position, string text) { return GUILayout.Button(text); }
+		public static void Box(Rect position, GUIContent content) { }
+		public static void SetNextControlName(string name) { s_Next = name; }
+		public static string GetNameOfFocusedControl() { return s_Focused; }
+		public static void FocusControl(string name) { if (name == s_Next) s_Focused = name; }
+	}
+	public static class GUILayout { public static bool Button(string text, params GUILayoutOption[] options) { UnityEditor.EditorGUILayout.Shown.Add("[" + text + "]"); return text == UnityEditor.EditorGUILayout.Click; }
+		public static string Typed;
+		public static void BeginArea(Rect screenRect) { } public static void EndArea() { } public static void EndScrollView() { } public static void BeginHorizontal(params GUILayoutOption[] options) { } public static void EndHorizontal() { }
+		public static Vector2 BeginScrollView(Vector2 scrollPosition, params GUILayoutOption[] options) { return scrollPosition; }
+		public static void Label(string text, GUIStyle style, params GUILayoutOption[] options) { UnityEditor.EditorGUILayout.Shown.Add(text); }
+		public static string TextField(string text, GUIStyle style, params GUILayoutOption[] options) { text = Typed ?? text; Typed = null; UnityEditor.EditorGUILayout.Shown.Add("{" + text + "}"); return text; }
+		public static GUILayoutOption ExpandWidth(bool expand) { return null; }
+	}
 }
 
 namespace UnityEditor.AssetImporters

@@ -36,6 +36,12 @@ namespace JsEngine.Debugging
 		// Waits until an editor has connected and sent its breakpoints. False: the time is over.
 		public bool WaitForClient(int ms) { return m_Session.WaitForClient(ms); }
 
+		// For lines that somebody types while the game runs. Null: they are answered only while a script is stopped.
+		public ScriptConsole Console { set { m_Session.SetConsole(value); } }
+
+		// Runs those lines, on the thread of the scripts and between two of them.
+		public void RunLines() { m_Session.RunLines(); }
+
 		// A line for the console of the editor.
 		public void Print(string text) { m_Session.Print(text); }
 
@@ -147,7 +153,8 @@ namespace JsEngine.Debugging
 		const int ThreadId = 1;
 		readonly object m_Lock = new object();
 		Runtime.ScriptDebugger m_Debugger;
-		readonly Queue<Fields> m_Waiting = new Queue<Fields>();
+		readonly Queue<Fields> m_Waiting = new Queue<Fields>(), m_Lines = new Queue<Fields>(); // m_Lines: for m_Console, while no script is stopped
+		ScriptConsole m_Console;
 		readonly Dictionary<int, Reference> m_References = new Dictionary<int, Reference>();
 		readonly Dictionary<string, Breakpoint[]> m_Breakpoints = new Dictionary<string, Breakpoint[]>();
 		readonly List<string> m_Sent = new List<string>(); // files that the editor does not have, by their reference - 1
@@ -271,6 +278,13 @@ namespace JsEngine.Debugging
 			lock (m_Lock)
 				switch (command)
 				{
+					case "evaluate" when !m_IsStopped && m_Console != null && !a.ContainsKey("frameId") && (a.Text("context") ?? "repl") == "repl":
+					case "completions" when !m_IsStopped && m_Console != null:
+						m_Lines.Enqueue(request);
+						break;
+					case "completions":
+						Respond(request, new Fields { { "targets", new List<object>() } });
+						break;
 					case "stackTrace": case "scopes": case "variables": case "setVariable": case "evaluate": case "exceptionInfo":
 						if (!m_IsStopped || m_GoesOn)
 							Respond(request, null, NotStopped);
@@ -282,6 +296,52 @@ namespace JsEngine.Debugging
 						break;
 					default: Answer(request, Control); break;
 				}
+		}
+
+		public void SetConsole(ScriptConsole console)
+		{
+			lock (m_Lock)
+				m_Console = console;
+		}
+
+		public void RunLines()
+		{
+			while (true)
+			{
+				Fields request;
+
+				lock (m_Lock)
+				{
+					if (m_Lines.Count == 0 || m_Console == null)
+						return;
+
+					request = m_Lines.Dequeue();
+				}
+
+				// Without the lock: the line can stop at a breakpoint, and an await answers later.
+				Fields a = request.Object("arguments");
+				Action<object, string> answer = (body, error) => { lock (m_Lock) Respond(request, body, error); };
+
+				try
+				{
+					if (request.Text("command") == "completions")
+						answer(Complete(a), null);
+					else
+						m_Console.Run(a.Text("expression") ?? "", (text, isError) => answer(isError ? null : new Fields { { "result", text }, { "variablesReference", 0 } }, isError ? text : null));
+				}
+				catch (Exception e)
+				{
+					answer(null, e.Message);
+				}
+			}
+		}
+
+		Fields Complete(Fields a)
+		{
+			string text = a.Text("text") ?? "";
+			int from, first = m_ColumnsFrom0 ? 0 : 1, end = Math.Max(0, Math.Min(text.Length, a.Int("column") - first));
+			List<string> names = m_Console.Complete(text.Substring(0, end), out from);
+			return new Fields { { "targets", names.ConvertAll(n => (object)new Fields { { "label", n }, { "start", from + first }, { "length", end - from } }) } };
 		}
 
 		public override void Works(bool now) { m_Debugger.GivesWay = now; }
@@ -297,6 +357,7 @@ namespace JsEngine.Debugging
 				m_Debugger.ClearBreakpoints();
 				m_Debugger.IsOn = false;
 				m_Waiting.Clear();
+				m_Lines.Clear();
 				GoOn(StepKind.None);
 			}
 		}
@@ -338,7 +399,7 @@ namespace JsEngine.Debugging
 					return new Fields
 					{
 						{ "supportsConfigurationDoneRequest", true }, { "supportsConditionalBreakpoints", true }, { "supportsEvaluateForHovers", true }, { "supportsSetVariable", true },
-						{ "supportsExceptionInfoRequest", true }, { "supportsDelayedStackTraceLoading", true },
+						{ "supportsExceptionInfoRequest", true }, { "supportsDelayedStackTraceLoading", true }, { "supportsCompletionsRequest", m_Console != null },
 						{ "exceptionBreakpointFilters", new List<object>
 							{
 								new Fields { { "filter", "all" }, { "label", "All errors" }, { "default", false } },

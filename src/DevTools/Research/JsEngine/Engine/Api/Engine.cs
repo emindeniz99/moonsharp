@@ -212,6 +212,7 @@ namespace JsEngine
 		/// <param name="deltaSeconds">How far the clock of setTimeout and setInterval goes on. A paused game gives 0.</param>
 		public void Tick(double deltaSeconds = 0)
 		{
+			LookAtTools();
 			Hold();
 			Runtime r = Used;
 			JsException first = null;

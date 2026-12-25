@@ -10,6 +10,7 @@
     <Analyzer Include="$(Package)/Runtime/Analyzers/JsEngine.Generator.dll" />
     <ProjectReference Include="Components.csproj" />
     <ProjectReference Include="Physics.csproj" />
+    <ProjectReference Include="Console.csproj" />
     <ProjectReference Include="Physics2D.csproj" />
   </ItemGroup>
 </Project>

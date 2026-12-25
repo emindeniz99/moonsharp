@@ -66,6 +66,12 @@ A step into or a pause puts a trap on every statement of all files until the nex
 - "Uncaught" is a guess for an async function that throws before its first `await`: only a `try` around the call counts, not a `.catch` that comes later.
 - The texts of all files stay in memory for the life of the runtime, and a stop inside a function that C# called is a stop of the whole game.
 
+## A line while the game runs
+
+`evaluate` without a `frameId`, from the debug console, and `completions` are answered also while no script is stopped: `Engine.Tick` runs what has come, between two scripts. [ScriptConsole.cs](ScriptConsole.cs) does it,
+also for the console in the game ([Unity/Console](../Unity/Console/JsConsole.cs)). A result has no children to open then. A host that has a `Runtime` and no `Engine`, as the one of the tests, answers as before that the script
+is not stopped. Completion reads properties and asks getters of C#, but none of a script.
+
 ## Tests
 
 - `Tests/vscode.sh VSCODE VSIX PROGRAM...`: VS Code itself, without a screen, with the extension that `Unity/vsix.sh OUT.vsix` builds: a configuration in `launch.json`, breakpoints in a `.js` and a `.ts`

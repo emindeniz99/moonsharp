@@ -265,6 +265,13 @@ namespace MoonSharp.HostCheck
 			catch (ScriptInterruptedException) { got = "stopped"; }
 
 			Check("and is stopped after it", got == "stopped", got);
+
+			host.Run("f", "forever()", null);
+
+			try { got = host.Script.Call(host.Script.Globals["count"]).String; }
+			catch (ScriptInterruptedException e) { got = e.Message; }
+
+			Check("also after an operation that was stopped", got == "counted", got);
 		}
 	}
 }

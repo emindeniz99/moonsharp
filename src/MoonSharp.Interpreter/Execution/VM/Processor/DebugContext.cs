@@ -50,6 +50,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public long Deadline;
 			// The same for a load that the host starts outside a call (Processor.BeginLoad), and its steps since the last look.
 			public long LoadDeadline;
+			// The limit that Deadline or LoadDeadline was made from.
+			public int TimeLimitMs;
 			public int LoadWork;
 			// Coroutines with an AutoYieldCounter that run now: every instruction takes the slow path.
 			public int AutoYielding;

@@ -1484,7 +1484,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return true;
 
 			hadMore = true;
-			deadline = DeadlineFromNow();
+			deadline = DeadlineFromNow(m_Debug.TimeLimitMs);
 			return false;
 		}
 
@@ -1709,7 +1709,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private long DeadlineFromNow()
 		{
-			int limit = m_Script.TimeLimitMs; // once: another thread may set it
+			return DeadlineFromNow(m_Debug.TimeLimitMs = m_Script.TimeLimitMs); // read once: another thread may set it
+		}
+
+		private static long DeadlineFromNow(int limit)
+		{
 			return limit == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * limit / 1000;
 		}
 

@@ -1215,7 +1215,7 @@ namespace JsEngine
 		{
 			// The operands stand above the places that the call wants.
 			Temporary(arguments.Length);
-			int a = arguments.Length == 0 ? 0 : arguments.Length == 1 ? Operand(arguments[0]) : OperandBefore(arguments[0], arguments[1]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+			int a = arguments.Length > 0 ? Operand(arguments[0]) : 0, b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
 			Emit(Op.MathCall, to, a, b, math);
 			int position = m_Position;
 			m_Position = callee.Object.Start;

@@ -1148,8 +1148,12 @@ test mathcalls.js
 == speed-math-operands: the first argument of Math.max changes while the second is computed
 file Engine/Compiler.Expressions.cs
 test mathcalls.js
-- int a = arguments.Length == 0 ? 0 : arguments.Length == 1 ? Operand(arguments[0]) : OperandBefore(arguments[0], arguments[1]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
-+ int a = arguments.Length == 0 ? 0 : Operand(arguments[0]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+- return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
+- default:
+- return IsWithoutCalls(e, depth);
++ return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
++ default:
++ return e.Kind != NodeKind.SpreadElement;
 
 == speed-each-kept: find gives what the function made of its parameter
 file Engine/Library/Array.cs

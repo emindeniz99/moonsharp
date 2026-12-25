@@ -43,7 +43,7 @@ edit("Execution/VM/ValueStack.cs",
 			return true;
 		}
 
-		void Move(int capacity)
+		void StressMove(int capacity)
 		{
 			LuaValue[] old = Items;
 			int length = Math.Max(capacity, old.Length);
@@ -117,14 +117,11 @@ edit("Execution/VM/ValueStack.cs",
 ("if (head + 1 < Items.Length)", "if (!Stress && head + 1 < Items.Length)", 1),
 ("if (size > Items.Length - head)", "if (size > Items.Length - head || MustMove(head + size))", 1),
 ("else if (count > Items.Length)", "else if (count > Items.Length || MustMove(count))", 1),
-("			LuaValue[] old = Items;\n			LuaValue[] items = new LuaValue[newCapacity];", """			if (Stress)
-			{
-				Move(requiredCapacity > Items.Length ? newCapacity : requiredCapacity);
-				return;
-			}
-
-			LuaValue[] old = Items;
-			LuaValue[] items = new LuaValue[newCapacity];""", 1),
+("			Move(newCapacity);\n", """			if (Stress)
+				StressMove(requiredCapacity > Items.Length ? newCapacity : requiredCapacity);
+			else
+				Move(newCapacity);
+""", 1),
 ("		public void MoveBack(LuaValue[] items)\n		{\n", """		public void MoveBack(LuaValue[] items)
 		{
 			for (int k = 0; k < m_Old.Length; k++)
@@ -133,8 +130,8 @@ edit("Execution/VM/ValueStack.cs",
 
 """, 1))
 edit("Execution/VM/Processor/Processor.cs",
-("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE) { Stress = true };\n", 1),
-("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit) { Stress = true };\n", 1))
+("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script) { Stress = true };\n", 1),
+("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script) { Stress = true };\n", 1))
 edit("Execution/VM/Processor/Processor_InstructionLoop.cs",
 ("			while (true)\n			{\n				// One countdown, shared", "			while (true)\n			{\n				stack.NextInstruction(s_OpNames[(int)i.OpCode]);\n\n				// One countdown, shared", 1),
 ("		// Instructions between two calls of ScriptOptions.InterruptHandler", "		static readonly string[] s_OpNames = Enum.GetNames(typeof(OpCode)), s_RegisterOpNames = Enum.GetNames(typeof(ROp));\n\n		// Instructions between two calls of ScriptOptions.InterruptHandler", 1))
@@ -210,6 +207,23 @@ edit("Execution/VM/CallStack.cs",
 				m_Script.Charge(0);
 			}
 """, 1))
+# The end of an instruction goes back to the registers of its function. They had their room when the function began, so the stack
+# cannot grow there: it moves here, but nothing measures the memory. The results are in locals that the next instruction begins with.
+edit("Execution/VM/Processor/Processor_Registers.cs",
+("\n			m_ValueStack.Resize(top);\n", "\n			m_ValueStack.ResizeBack(top);\n", 2))
+edit("Execution/VM/ValueStack.cs",
+("			if (m_Script != null)\n			{\n				long bytes", "			if (m_Script != null && !m_Back)\n			{\n				long bytes", 1),
+("		private void Grow(int requiredCapacity)\n", """		bool m_Back;
+
+		public void ResizeBack(int count)
+		{
+			m_Back = true;
+			Resize(count);
+			m_Back = false;
+		}
+
+		private void Grow(int requiredCapacity)
+""", 1))
 # The two moves that are no push: the stack gives back what a message handler grew into, and it goes back to its old array when an
 # interrupt handler has called Lua in the middle of an instruction.
 edit("Execution/VM/ValueStack.cs",
@@ -217,12 +231,12 @@ edit("Execution/VM/ValueStack.cs",
 				m_MaxCapacity = value;
 
 				if (Stress && lower && Items.Length <= 4096)
-					Move(Items.Length);
+					StressMove(Items.Length);
 """, 1),
 ("		public void MoveBack(LuaValue[] items)\n", """		internal void MoveNow()
 		{
 			if (Stress && Items.Length <= 4096)
-				Move(Items.Length);
+				StressMove(Items.Length);
 		}
 
 		internal void MoveThereAndBack()
@@ -231,14 +245,14 @@ edit("Execution/VM/ValueStack.cs",
 				return;
 
 			LuaValue[] items = Items;
-			Move(items.Length);
+			StressMove(items.Length);
 			MoveBack(items);
 		}
 
 		public void MoveBack(LuaValue[] items)
 """, 1))
 edit("Execution/VM/Processor/Processor_InstructionLoop.cs",
-("			DebugContext debug = m_Debug;\n\n			if ((debug.LibraryWork += units) < INTERRUPT_INTERVAL)\n", "			DebugContext debug = m_Debug;\n			m_ValueStack.MoveThereAndBack();\n\n			if ((debug.LibraryWork += units) < INTERRUPT_INTERVAL)\n", 1),
+("			DebugContext debug = m_Debug;\n\n			bool isDue = (debug.LibraryWork", "			DebugContext debug = m_Debug;\n			m_ValueStack.MoveThereAndBack();\n\n			bool isDue = (debug.LibraryWork", 1),
 ("			if (length < 1024)\n				return;\n", "			if (length < 1024)\n			{\n				m_ValueStack.MoveThereAndBack(); // as for a long one\n				return;\n			}\n", 1),
 ("a != null && a.Length >= 1024 && b != null && b.Length >= 1024", "a != null && b != null", 1))
 # '...' adds a slot only when it is longer than the frame has room for: here it moves the stack with any length.

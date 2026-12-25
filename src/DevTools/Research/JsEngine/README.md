@@ -94,6 +94,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   The compiler of TypeScript itself runs here too, and says of all its 12,046 test cases what it says in Node: [TypeCheck](TypeCheck/README.md) shows the type errors in Unity's Console, as an option of the package.
 
 - **A profiler**, by function and by line, which costs the loop nothing: [Profiler.md](Profiler.md).
+- **What lives, and who holds it**, for leaks: counts by class and line, their difference, and the shortest way from the globals to an object, over the border to C# too: [Heap.md](Heap.md).
 - **A debugger** for editors, over a socket, which costs the loop nothing: [Debugger/README.md](Debugger/README.md). Code that looks at an instruction of a function can meet `Op.Trap` there, but not at
   the one that runs now or that called something.
 
@@ -433,7 +434,7 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 325 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 208 faults, one at a time, and says which test notices each.
+`limits.sh` has 325 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 253 faults, one at a time, and says which test notices each.
 `robust.sh` runs a minute of random programs against Node, broken texts and hosts that call at the wrong time; its first run, over some hundred thousand of each, is in [Tests](Tests/README.md#what-the-random-programs-found).
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:

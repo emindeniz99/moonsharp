@@ -23,6 +23,7 @@ component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,88
 | Atomics | 9 | 11 |
 | DeterministicMath | 17 | 14 |
 | Debugger and profiler in release builds | 156 | 158 |
+| CountHeap and WhoKeeps in release builds; High drops them if the game does not call them | 30 | 0 |
 
 Package, Web, Atomics and DeterministicMath are measured with Unity 6000.0.85f1, where Temporal gives 96 and 95.
 

@@ -206,7 +206,7 @@ namespace JsEngine
 		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
 		{
 			ParseError error;
-			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && frame == null && runtime.HasMuchText(source), Names = new NameTable() };
+			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && runtime.HeapRecorder == null && frame == null && runtime.HasMuchText(source), Names = new NameTable() };
 			options.Room = options.Late ? runtime.TakeParserRoom() : null;
 			Program program = Parser.Parse(source, options, out error);
 
@@ -831,6 +831,9 @@ namespace JsEngine
 
 			DebugInfo debug = null;
 
+			if (m_Runtime.HeapRecorder != null)
+				m_Runtime.HeapRecorder.Compiled(m_Code, m_Positions, m_Handlers);
+
 			if (m_Notes != null)
 			{
 				m_Notes.EndOfVariables(0, Here);
@@ -848,11 +851,18 @@ namespace JsEngine
 				IsConstructor = m_Kind == Parsing.FunctionKind.Function && m_Generator < 0 || m_Kind >= Parsing.FunctionKind.Constructor,
 			};
 
+			if (m_Runtime.HeapRecorder != null)
+				m_Runtime.HeapRecorder.Compiled(code);
+
 			if (m_Reload != null)
 			{
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 				code.Living = new Living();
 #endif
+			}
+
+			if (m_Reload != null || m_Runtime.HeapRecorder != null)
+			{
 				code.Captured = m_Captured.ToArray();
 				code.Taken = m_TakenVariables.ToArray();
 			}

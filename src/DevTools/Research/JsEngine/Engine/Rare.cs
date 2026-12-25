@@ -76,6 +76,9 @@ namespace JsEngine
 					return true;
 				case Op.Callee:
 					return Return(a, self);
+				case Op.Made:
+					HeapRecorder.Made(ref Stack[a], i.B + (i.C << 15));
+					return true;
 				case Op.CheckThis:
 					return !Stack[bp].IsHole || Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
 				case Op.SetHome:

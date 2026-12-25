@@ -8,6 +8,9 @@ System.Action`1::Void Invoke(!0)
 System.Action`2
 System.Action`2::Void .ctor(Object, IntPtr)
 System.Action`2::Void Invoke(!0, !1)
+System.Action`3
+System.Action`3::Void .ctor(Object, IntPtr)
+System.Action`3::Void Invoke(!0, !1, !2)
 System.Activator
 System.Activator::static !!0 CreateInstance`1()
 System.AppDomain
@@ -39,6 +42,7 @@ System.Array::static Void Resize`1(!!0[]&, Int32)
 System.Array::static Void Reverse`1(!!0[], Int32, Int32)
 System.Array::static Void Sort`1(!!0[])
 System.Array::static Void Sort`1(!!0[], Int32, Int32)
+System.Array::static Void Sort`1(!!0[], System.Comparison`1<!!0>)
 System.Array::static Void Sort`2(!!0[], !!1[], Int32, Int32)
 System.ArraySegment`1
 System.ArraySegment`1::!0[] ToArray()
@@ -109,6 +113,7 @@ System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator
 System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator::!1 get_Current()
 System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator::Boolean MoveNext()
 System.Collections.Generic.Dictionary`2+ValueCollection::System.Collections.Generic.Dictionary`2+ValueCollection+Enumerator<!0, !1> GetEnumerator()
+System.Collections.Generic.Dictionary`2+ValueCollection::Void CopyTo(!1[], Int32)
 System.Collections.Generic.Dictionary`2::!1 get_Item(!0)
 System.Collections.Generic.Dictionary`2::Boolean ContainsKey(!0)
 System.Collections.Generic.Dictionary`2::Boolean Remove(!0)
@@ -136,9 +141,9 @@ System.Collections.Generic.HashSet`1::Int32 get_Count()
 System.Collections.Generic.HashSet`1::System.Collections.Generic.HashSet`1+Enumerator<!0> GetEnumerator()
 System.Collections.Generic.HashSet`1::Void .ctor()
 System.Collections.Generic.HashSet`1::Void .ctor(System.Collections.Generic.IEnumerable`1<!0>)
+System.Collections.Generic.HashSet`1::Void .ctor(System.Collections.Generic.IEnumerable`1<!0>, System.Collections.Generic.IEqualityComparer`1<!0>)
 System.Collections.Generic.HashSet`1::Void .ctor(System.Collections.Generic.IEqualityComparer`1<!0>)
 System.Collections.Generic.HashSet`1::Void Clear()
-System.Collections.Generic.HashSet`1::Void IntersectWith(System.Collections.Generic.IEnumerable`1<!0>)
 System.Collections.Generic.HashSet`1::Void UnionWith(System.Collections.Generic.IEnumerable`1<!0>)
 System.Collections.Generic.ICollection`1
 System.Collections.Generic.ICollection`1::Boolean Contains(!0)
@@ -155,6 +160,7 @@ System.Collections.Generic.IEqualityComparer`1::Int32 GetHashCode(!0)
 System.Collections.Generic.IList`1
 System.Collections.Generic.IReadOnlyDictionary`2
 System.Collections.Generic.IReadOnlyDictionary`2::Boolean TryGetValue(!0, !1&)
+System.Collections.Generic.IReadOnlyList`1
 System.Collections.Generic.KeyValuePair`2
 System.Collections.Generic.KeyValuePair`2::!0 get_Key()
 System.Collections.Generic.KeyValuePair`2::!1 get_Value()
@@ -328,6 +334,10 @@ System.IO.Stream::Int32 Read(Byte[], Int32, Int32)
 System.IO.Stream::Void Dispose()
 System.IO.Stream::Void Flush()
 System.IO.Stream::Void Write(Byte[], Int32, Int32)
+System.IO.TextWriter
+System.IO.TextWriter::Void Write(Char)
+System.IO.TextWriter::Void Write(Object)
+System.IO.TextWriter::Void Write(String)
 System.Int32
 System.Int32::Int32 CompareTo(Int32)
 System.Int32::String ToString()
@@ -340,6 +350,7 @@ System.Int32::static Int32 Parse(String, System.Globalization.NumberStyles, Syst
 System.Int64
 System.Int64::Int32 CompareTo(Int64)
 System.Int64::String ToString()
+System.Int64::String ToString(String, System.IFormatProvider)
 System.Int64::String ToString(System.IFormatProvider)
 System.InvalidCastException
 System.InvalidCastException::Void .ctor(String)
@@ -567,6 +578,7 @@ System.String::String TrimEnd()
 System.String::String TrimEnd(Char)
 System.String::String TrimEnd(Char[])
 System.String::String TrimStart()
+System.String::String TrimStart(Char[])
 System.String::String[] Split(Char, System.StringSplitOptions)
 System.String::String[] Split(Char[])
 System.String::String[] Split(Char[], System.StringSplitOptions)
@@ -629,6 +641,7 @@ System.Text.StringBuilder::System.Text.StringBuilder Append(Char)
 System.Text.StringBuilder::System.Text.StringBuilder Append(Char, Int32)
 System.Text.StringBuilder::System.Text.StringBuilder Append(Char[], Int32, Int32)
 System.Text.StringBuilder::System.Text.StringBuilder Append(Int32)
+System.Text.StringBuilder::System.Text.StringBuilder Append(Int64)
 System.Text.StringBuilder::System.Text.StringBuilder Append(String)
 System.Text.StringBuilder::System.Text.StringBuilder Append(String, Int32, Int32)
 System.Text.StringBuilder::System.Text.StringBuilder Append(System.Text.StringBuilder)
@@ -636,6 +649,7 @@ System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormat
 System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object, Object)
 System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object, Object, Object)
 System.Text.StringBuilder::System.Text.StringBuilder AppendFormat(System.IFormatProvider, String, Object[])
+System.Text.StringBuilder::System.Text.StringBuilder Clear()
 System.Text.StringBuilder::System.Text.StringBuilder Insert(Int32, String, Int32)
 System.Text.StringBuilder::Void .ctor()
 System.Text.StringBuilder::Void .ctor(Int32)

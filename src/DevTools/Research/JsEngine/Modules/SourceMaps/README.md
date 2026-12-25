@@ -1,6 +1,6 @@
 # SourceMaps
 
-When a bundler or a minifier made a script, errors, profiles and the debugger name the file, the line and the function that a person wrote. A [module](../README.md):
+When a bundler or a minifier made a script, errors, profiles, the debugger and [the count of objects](../../Heap.md) name the file, the line and the function that a person wrote. A [module](../README.md):
 
 ```cs
 var engine = new Engine(new EngineOptions { Libraries = { JsSourceMaps.Library }, ModuleLoader = Load });

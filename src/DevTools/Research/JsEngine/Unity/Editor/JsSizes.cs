@@ -26,6 +26,7 @@ namespace JsEngine.Editor
 				case "JSENGINE_WEB": return isHigh ? 29 : 29;
 				case "JSENGINE_ATOMICS": return isHigh ? 11 : 9;
 				case "JSENGINE_DETERMINISTICMATH": return isHigh ? 14 : 17;
+				case "JSENGINE_HEAP": return isHigh ? 0 : 30;
 				default: return 0;
 			}
 		}

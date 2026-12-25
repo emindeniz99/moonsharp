@@ -22,7 +22,7 @@ for kind in ${KINDS:-editor player}; do
   [ $kind = editor ] && csc "$o/JsEngine.Editor.dll" "$package/Editor" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   for pack in Physics Physics2D; do csc "$o/JsEngine.Unity.$pack.dll" "$package/$pack" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"; done
   # A development build, and the tick for the debugger
-  if [ $kind = player ]; then for more in DEVELOPMENT_BUILD JSENGINE_DEBUGGER; do mkdir -p "$o/$more"; csc "$o/$more/JsEngine.dll" "$package/Runtime" "-define:$d;$more"; done; fi
+  if [ $kind = player ]; then for more in DEVELOPMENT_BUILD JSENGINE_DEBUGGER JSENGINE_HEAP; do mkdir -p "$o/$more"; csc "$o/$more/JsEngine.dll" "$package/Runtime" "-define:$d;$more"; done; fi
   # The console in the game, as a project has it with its tick: in the editor, a development build and a finished game.
   mkdir -p "$o/Console"; csc "$o/Console/JsEngine.dll" "$package/Runtime" "-define:$d;JSENGINE_CONSOLE"
   csc "$o/Console/JsEngine.Unity.Console.dll" "$package/Console" "-define:$d;JSENGINE_CONSOLE" "${r[@]}" "-r:$o/Console/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"

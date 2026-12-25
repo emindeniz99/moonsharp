@@ -194,6 +194,26 @@ File.WriteAllText("game.cpuprofile", profile.ToCpuProfile(Directory.GetCurrentDi
 
 When a script file changes, the scripts get a new engine, and the profile ends.
 
+## Which script holds on to memory?
+
+In the editor and in development builds the engine counts its objects, by their class and the line that made them, and says who holds them. Before the first scene:
+
+```csharp
+JsGame.Add(engine => engine.RecordHeap()); // each new engine notes where its scripts make objects
+```
+
+In the menu after a round, and again ten rounds later:
+
+```csharp
+JsHeap before = JsGame.Engine.CountHeap();
+// ten rounds later
+Debug.Log(JsGame.Engine.CountHeap().Since(before));   // +10  Enemy made at spawn (enemy.ts:14)
+Debug.Log(JsGame.Engine.WhoKeepsAll("Enemy"));        // globalThis.listeners[*] -> function onHit (hud.ts:20) -> enemy
+```
+
+Code that calls these belongs in `#if UNITY_EDITOR || DEVELOPMENT_BUILD`: a finished game does not contain them, but for a tick in *Project Settings > JavaScript Engine*. `JsGame.Engine.WriteHeapSnapshot(file)` writes a file for
+the page *Memory* of Chrome's developer tools.
+
 ## From C#
 
 ```csharp
@@ -217,7 +237,7 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 Nothing of a part without its tick is compiled. A script that uses it gets an error that names the tick, in the editor too: `Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine,
 tick "Proxy"`. For syntax, such as `10n`, a decorator or a pattern, the error comes when the file is imported. `console.log` shows objects in the editor and in development builds whatever the tick says.
 
-Below that is what a new project does not have: the debugger in release builds, and
+Below that is what a new project does not have: in release builds the debugger and [the count of objects](#which-script-holds-on-to-memory), and
 
 - **Temporal**: dates and times that know time zones;
 - **Package** and **Web**: libraries of npm, and what they ask for: `URL`, `fetch`, `WebSocket`, `TextEncoder`, `AbortController` and more. The sample *Web* has a field for each part, so a game contains those that it needs;

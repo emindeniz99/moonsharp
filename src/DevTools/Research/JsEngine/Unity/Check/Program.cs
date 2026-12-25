@@ -296,7 +296,7 @@ static class SampleCheck
 		EditorGUILayout.Choose = 0; look(); apply();
 		Is("Full again", android() + "," + iphone(), "MINE,");
 
-		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.Parts.Concat(JsEngine.Editor.JsModules.All).Append(JsEngine.Editor.JsModules.Debugger))
+		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.Parts.Concat(JsEngine.Editor.JsModules.All).Append(JsEngine.Editor.JsModules.Debugger).Append(JsEngine.Editor.JsModules.Heap))
 			Is(m.Name + " has its KB", JsEngine.Editor.JsSizes.Of(m.Symbol, false) > 0, true);
 
 		if (before != null)

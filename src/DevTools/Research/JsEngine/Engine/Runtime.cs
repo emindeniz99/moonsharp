@@ -35,6 +35,7 @@ namespace JsEngine
 #pragma warning disable 0169, 0649 // a finished game has no debugger and no profiler
 		DebugHook m_Debugger;
 		Watcher m_Watcher; // the debugger, the profiler, or null
+		public HeapRecorder HeapRecorder { get; set; } // or null
 		long m_StoppedTime; // in the debugger: no time of a script
 #pragma warning restore 0169, 0649
 		Check m_Check;

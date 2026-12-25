@@ -11,3 +11,8 @@ CASE("append_array", function(n) local t for i = 1, n do if i % 64 == 1 then t =
 CASE("append_numbers", function(n) local t for i = 1, n do if i % 64 == 1 then t = {1} end t[#t + 1] = 5 end return t end, N)
 CASE("append_by_index", function(n) local t for i = 1, n do local k = i % 64 if k == 0 then t = {} end if t then t[k + 1] = "d" end end return t end, N)
 CASE("append_new_table", function(n) local t for i = 1, n do t = {} t[1] = "d" end return t end, N)
+CASE("append_new_numbers", function(n) local t for i = 1, n do t = {} t[1] = 5 end return t end, N)
+CASE("append_four", function(n) local t for i = 1, n do t = {} for k = 1, 4 do t[k] = "d" end end return t end, N)
+CASE("append_twenty", function(n) local t for i = 1, n do t = {} for k = 1, 20 do t[#t + 1] = "d" end end return t end, N / 10)
+CASE("append_twenty_numbers", function(n) local t for i = 1, n do t = {} for k = 1, 20 do t[#t + 1] = k end end return t end, N / 10)
+CASE("fill_fields", function(n) local t for i = 1, n do t = {} t.x = 1 t.y = 2 end return t end, N)

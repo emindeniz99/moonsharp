@@ -795,6 +795,12 @@ namespace JsEngine.Parsing
 		// where `arguments` stands in a field's value or a static block, which is an error unless it is a label
 		int m_ArgumentsAt = -1;
 
+		void NoteArguments(string name, int at)
+		{
+			if ((object)name == n_arguments && (m_InClassField || m_InStaticBlock) && m_ArgumentsAt < 0)
+				m_ArgumentsAt = at;
+		}
+
 		void CheckArguments(int from)
 		{
 			if (m_ArgumentsAt >= from)
@@ -1786,6 +1792,7 @@ namespace JsEngine.Parsing
 			m_Generator = generator;
 			m_ContainsYield = m_ContainsAwait = false;
 			m_Loops = m_Breakables = 0;
+			m_InClassField |= m_InStaticBlock; // an arrow function there has no arguments either, but `await` is a name in it
 			m_InStaticBlock = false;
 			m_InParameters = false;
 

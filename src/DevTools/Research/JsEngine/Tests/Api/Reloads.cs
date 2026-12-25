@@ -137,8 +137,49 @@ static partial class Tests
 		Check.Same("old x new y", r.Take());
 	}
 
+	// What looks like a comment and is none: a change behind it counts.
+	static void ReloadBehindPatterns()
+	{
+		using var r = new Reloader("m", @"
+			export const a = { url: /https?:\/\//, speed: 1 };
+			export const b = { quote: /['""]/, speed: 1 }; // it's
+			export const c = { class: /[/*]/, speed: 1 };
+			export const d = { text: `x ${1 ? `// ${'`'}` : '//'} `, speed: 1 };
+			export const e = 8 / 2 / 1; /* / */ export const f = [4 / 2, /a/g, 1];
+			export const g = { is: x => x / 2 // ' `
+				, speed: 1 };
+			say('runs');");
+		r.Take();
+
+		foreach (string name in new[] { "a", "b", "c", "d", "g" })
+		{
+			int at = r.Files["m"].IndexOf("const " + name), speed = r.Files["m"].IndexOf("speed: 1", at);
+			r.Files["m"] = r.Files["m"].Substring(0, speed) + "speed: 2" + r.Files["m"].Substring(speed + 8);
+			Check.Same(true, r.Engine.Reload("m"));
+			Check.Same(name + "2", name + r.Main.Get(name).Get("speed"));
+		}
+
+		JsValue f = r.Main.Get("f");
+		r.Change("m", "/* / */", "/* ' // ` */");
+		Check.That(f.Equals(r.Main.Get("f")), "only a comment");
+		r.Change("m", "/a/g, 1]", "/a/g, 3]");
+		Check.Same("3", r.Main.Get("f").Get(2).ToString());
+		Check.Same("", r.Take());
+	}
+
 	static void ReloadThatFails()
 	{
+		// A loader that throws leaves nothing half loaded behind.
+		int asked = 0;
+		string code = "export const a = 1;";
+		using var gone = new Engine(new EngineOptions { HotReload = true, ModuleLoader = (name, from) => name == "a" ? new JsSource(name, code) : name == "b" ? new JsSource(name, "import 'c'; export const b = 2;") : asked++ == 0 ? throw new InvalidOperationException("no disk") : new JsSource(name, "") });
+		gone.Import("a");
+		code = "import { b } from 'b'; export const a = b;";
+		Check.That(Check.Throws<InvalidOperationException>(() => gone.Reload("a")).Message == "no disk", "the host's own exception");
+		Check.Same("2", gone.Import("b").Get("b").ToString());
+		Check.Same(true, gone.Reload("a"));
+		Check.Same("2", gone.Import("a").Get("a").ToString());
+
 		using var r = new Reloader("m", "export let n = 1; export function f() { return 'one ' + n; } n = 2; say('a');", "x", "export const a = 1;");
 		JsValue f = r.Main.Get("f");
 		Check.Same("a", r.Take());

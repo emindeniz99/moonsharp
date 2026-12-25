@@ -92,7 +92,7 @@ C# method behind it, so its declarations do not change either.
 For each type, one class derived from `GeneratedUserDataDescriptor`. Its constructor has a text that lists the
 members with their parameters, and the library makes the descriptors from it. Three methods call a method, read
 a value and write one, each with a `switch` on the number of the member. `get_Hp` and `set_Hp` use the code of `Hp`.
-A game with 50 types and 1,150 members pays about 360 KB of program for its bindings before compression, 390 KB on ARM64
+A game with 50 types and 1,150 members pays about 72 KB of download for its bindings, as IL2CPP code for ARM64
 ([what each kind of member costs](research/2026-12-25-binding-size.md)).
 
 A method body converts each argument with a typed helper, calls the member
@@ -236,7 +236,7 @@ Take the generator and MoonSharp from the same release.
 `src/TestRunners/GeneratorCheck` tests both. `Previous.txt` there is the output
 of the generator before it read arguments where they lie (`TryGetInt32`, `TryGetInt64`,
 `TryGetDouble` and `TryGetObject` of `CallbackArguments`) and before the list of members (`AddMembers`). Such code gives
-the same results, but it is slower and twice as large.
+the same results, but it is slower and more than twice as large.
 
 ## Roslyn version
 

@@ -1,14 +1,49 @@
-# What a bound C# type costs
+# What the library and a bound C# type add to a game
 
 Date: 2026-12-25. Branch `perf/binding-size`, "before" is batch/2026-12-25-e at 565d6b33. Marks as in the [README](README.md).
 
-**This is NativeAOT, not IL2CPP** [C]: .NET 8's compiler, optimized for size, on a machine without Unity's files. il2cpp writes
-C++ from the same C#, so what each step removed is gone there too, but not in the same number of bytes [U].
-`src/DevTools/Research/BindingSize` makes the numbers: a program with generated bindings less the same program without.
+Two ways to measure. **IL2CPP** [C]: Unity 6000.0.85f1's own linker, il2cpp and libil2cpp with clang, incremental collector,
+stripped, `src/DevTools/Research/UnityLocal/size.sh`. It is Linux and has no engine, so it is no APK and no player; ARM64 has the
+optimization level of Android and ran under qemu. **NativeAOT** [C], for the table of all kinds, which takes minutes and not hours:
+.NET 8's compiler, optimized for size, `src/DevTools/Research/BindingSize`. Both take a program less the same one without the part.
 
-## The game
+## The library
 
-50 types with 23 members each: properties and fields of five types, methods with zero to two parameters, one overload.
+At fc6cb8a7: an empty program, and one with the library and one script (`tools/size/probe`). Bytes added:
+
+| | machine code | native file | metadata | file and metadata, compressed |
+|---|---:|---:|---:|---:|
+| ARM64, `-Os`, Minimal | 2,305,012 | 4,006,704 | 679,404 | 1,455,836 |
+| ARM64, `-Os`, High | 2,260,472 | 3,881,416 | 638,928 | 1,423,246 |
+| x64, `-O3`, Minimal | 2,534,512 | 4,100,744 | 679,404 | 1,606,745 |
+| x64, `-O3`, High | 2,513,730 | 4,000,064 | 638,928 | 1,582,664 |
+
+In a game the engine and the game's own code use a part of the .NET library too, so the library can add less there [U]. The debugger
+package is not in these numbers.
+
+## The game, as IL2CPP code
+
+50 types with 23 members each: properties and fields of five types, methods with zero to two parameters, one overload. Stripping
+level Minimal, "before" at fc6cb8a7. What generated bindings add:
+
+| | before | now | |
+|---|---:|---:|---:|
+| ARM64, `-Os`, machine code | 726,756 | 297,028 | 0.41 |
+| ARM64, `-Os`, metadata | 80,540 | 51,884 | 0.64 |
+| ARM64, `-Os`, native file and metadata, compressed | 205,339 | 72,078 | 0.35 |
+| x64, `-O3`, machine code | 726,320 | 299,920 | 0.41 |
+| x64, `-O3`, metadata | 80,540 | 51,884 | 0.64 |
+| x64, `-O3`, native file and metadata, compressed | 228,737 | 87,819 | 0.38 |
+
+One more of each, ARM64, bytes; compressed is that of 500 such members, or 50 types, which resemble each other:
+
+| | code before | now | metadata before | now | compressed before | now |
+|---|---:|---:|---:|---:|---:|---:|
+| a type with four fields | 4,172 | 2,583 | 1,081 | 574 | 1,357 | 737 |
+| `int` property | 882 | 189 | 43 | 35 | 216 | 35 |
+| `int(int,int)` | 485 | 146 | 12 | 22 | 113 | 27 |
+
+## The game, as NativeAOT code
 
 | | before | now | |
 |---|---:|---:|---:|
@@ -81,4 +116,4 @@ paid for reading the list.
 The new bindings give what reflection gives for 6,136 calls in each version of Lua (`BindingMatrix`). Bindings of an older generator
 run unchanged, and the new generator with an older library stops the build with MSUD004 (`GeneratorCheck`).
 
-**Not measured:** IL2CPP, metadata of IL2CPP, a phone.
+**Not measured:** an Android or iOS player, a phone.

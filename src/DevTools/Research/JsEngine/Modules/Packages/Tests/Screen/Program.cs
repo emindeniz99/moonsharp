@@ -6,14 +6,14 @@ using System.Text;
 using JsEngine;
 
 // screen PACKAGES APP [time]: runs app/APP.tsx with the folder PACKAGES that has node_modules, touches the buttons of what it draws, and writes the screen after each. screen.sh compares.
-static class Program
+static class ScreenApp
 {
 	static int Main(string[] args)
 	{
 		if (args[0] == "api")
 			return Api.RunAll();
 
-		string packages = args[0], app = Path.Combine(AppContext.BaseDirectory, "app");
+		string packages = args[0], app = Environment.GetEnvironmentVariable("SCREEN_APP") ?? Path.Combine(AppContext.BaseDirectory, "app");
 		var source = new JsPackages(path => File.Exists(Path.Combine(app, path)) || File.Exists(Path.Combine(packages, path)),
 			path => File.ReadAllText(File.Exists(Path.Combine(app, path)) ? Path.Combine(app, path) : Path.Combine(packages, path)));
 		source.NodeEnv = Environment.GetEnvironmentVariable("NODE_ENV") ?? "production";
@@ -23,6 +23,8 @@ static class Program
 			Libraries = { JsJsx.From(args[1]), source.Library }, // app.tsx says nothing: its elements are of preact or react
 		};
 		string entry = "./" + args[1] + ".tsx";
+
+#if !UNITY_5_3_OR_NEWER
 		IDictionary<string, string> files;
 
 		// As a game that is built: only the files that the app reaches.
@@ -37,6 +39,7 @@ static class Program
 			Console.Error.WriteLine(args[1] + ": " + files.Count + " files, " + files.Values.Sum(f => f.Length) / 1000 + " KB");
 
 		options.Libraries[1] = new JsPackages(files.ContainsKey, path => files[path]) { NodeEnv = source.NodeEnv }.Library;
+#endif
 
 		// The time for a new engine up to the first screen: when .NET has compiled nothing yet, and later.
 		for (int round = 0; args.Length > 2 && round < 30; round++)

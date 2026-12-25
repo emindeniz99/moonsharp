@@ -23,7 +23,8 @@ cases('errors.txt', folder => {
   const got = ours(folder), at = got.findIndex(l => / {4}at .*:\d+:\d+\)?$/.test(l)), place = at < 0 ? '' : ' (' + /([^\s(]+:\d+:\d+)\)?$/.exec(got[at])[1] + ')', from = got.findIndex(l => /^\w*Error: /.test(l));
   return from < 0 ? got.join('\n') : [...got.slice(0, from), got[from] + place].join('\n');
 });
-cases('collect.txt', folder => {
+// COLLECT=0: the program is one as Unity compiles a finished game, which has no Collect.
+if (process.env.COLLECT !== '0') cases('collect.txt', folder => {
   const r = spawnSync(app[0], [...app.slice(1), 'packages', folder, './main.mjs'], { cwd: folder, encoding: 'utf8', env: { ...process.env, JS_BUNDLE: 'list' } });
   return [...r.stdout.split('\n').filter(l => l.startsWith('bundle: ')), ...r.stderr.trimEnd().split('\n').map(l => l.replace(/^\d+ /, ''))].join('\n');
 });

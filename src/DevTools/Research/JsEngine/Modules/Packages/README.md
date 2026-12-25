@@ -49,18 +49,26 @@ The rules are those of Node.js 24: `exports` with its conditions and patterns, `
 object. Links in `node_modules`, which `pnpm` makes, are not followed to where they lead: `npm install`, or `pnpm install --node-linker=hoisted`. Native addons (`.node`) and WebAssembly cannot run.
 
 An `exists` or `read` that throws comes out of `Import` as it is, and the next `Import` begins again. Text of packages counts for `MemoryLimit`, and their code for `TimeLimitMs`.
-A new engine has the first screen of the app in [Tests/Screen](Tests/Screen) after 31 ms with React and 12 ms with Preact, and after 213 and 176 the first time, when .NET compiles the engine too (.NET 10, x64, 4 cores).
+
+From a new engine to the first screen of the app in [Tests/Screen](Tests/Screen), in ms, on x64 with 4 cores; a phone is slower. `screen PACKAGES react time` measures it:
+
+| | React | Preact |
+|---|---:|---:|
+| IL2CPP (Unity 2022.3.62f3, `-O3`), the first time | 49 | 25 |
+| the thirtieth | 24 | 10 |
+| .NET 10, the first time, when it compiles the engine too | 218 | 179 |
+| the thirtieth | 32 | 15 |
 
 ## Tests
 
 ```sh
 Tests/packages.sh dotnet out/app.dll     # with Node.js 24: 33 lines of modules that import each other, wrong packages, what Collect finds, 400 random packages, and the two apps below
 ../../Tests/packages/run.py -- dotnet out/app.dll   # 23 packages of npm by require, by import, without the condition "node", and with the files of Collect alone, against Node
-../faults.py Packages                    # 19 planted faults, which the tests have to notice: a minute
+../faults.py Packages                    # 21 planted faults, which the tests have to notice: a minute
 ```
 
 The random packages ask 48 questions each, "which file is this specifier", of Node's `import.meta.resolve` and `require.resolve`. Of 289,296 none differed; about 7,000 only ours finds, by the first point above.
 
 **[Tests/Screen](Tests/Screen)** is one app in `.tsx`, with state, effects, context, `memo`, keys and an error boundary, on Preact and on React with a renderer of its own. Both draw on boxes that are C# objects
 (`Box.cs`), and a click there runs the handler of the script. `app/preact.tsx` gives Preact the few members of a document that it uses, and `app/react.tsx` is a renderer for react-reconciler: copy the one that you need for a
-UI of your own. Its ten screens are the same on both.
+UI of your own. Its ten screens are the same on both, also as an IL2CPP program: `Tests/Screen/il2cpp.sh DATA OUT`, then `Tests/Screen/screen.sh OUT/app`.

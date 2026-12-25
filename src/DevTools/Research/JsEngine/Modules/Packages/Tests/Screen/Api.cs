@@ -112,6 +112,7 @@ static class Api
 		Check.Same(1.0, engine.Import("./main.js").Get("x").AsNumber());
 	}
 
+#if !UNITY_5_3_OR_NEWER // a finished game has no Collect
 	static void CollectAlone()
 	{
 		var files = With("./main.tsx", "import 'p'; export default <b/>;", "node_modules/p/other.js", "");
@@ -124,10 +125,16 @@ static class Api
 		Check.Same("Cannot find module './none.js'", string.Join(",", mistakes));
 	}
 
+#endif
+
 	public static int RunAll()
 	{
-		foreach (Action test in new Action[] { Classic, WithoutTheLibrary, ScriptAndModule, NewCode, LoaderFirst, Limits, LoaderThatThrows, CollectAlone })
+		foreach (Action test in new Action[] { Classic, WithoutTheLibrary, ScriptAndModule, NewCode, LoaderFirst, Limits, LoaderThatThrows })
 			Check.Run(test.Method.Name, test);
+
+#if !UNITY_5_3_OR_NEWER
+		Check.Run("CollectAlone", CollectAlone);
+#endif
 
 		Console.WriteLine("JSX and packages from C#: " + Check.Good + " good, " + Check.Bad + " bad");
 		return Check.Bad == 0 ? 0 : 1;

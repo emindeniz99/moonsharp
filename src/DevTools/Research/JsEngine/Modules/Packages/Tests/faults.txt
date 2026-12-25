@@ -85,7 +85,7 @@ file Engine/Modules.cs
 + if (m.IsUnsure && m.Name == null)
 
 == packages-star: import * of a file that hands on names of CommonJS is made too early
-file Engine/Modules.cs
+file Engine/ModuleBody.cs
 - if (IsUnknown(m.Imported[star], seen))
 - return true;
 + if (IsUnknown(m.Imported[star], seen))
@@ -112,3 +112,17 @@ file Modules/Packages/PackageCollector.cs
 - Add(m.Groups[2].Value, file.Name, false);
 + foreach (Match m in s_Import.Matches(""))
 + Add(m.Groups[2].Value, file.Name, false);
+
+== packages-reload: a function that lives does not get what a new import of CommonJS exports
+file Engine/Modules.cs
+- m.Function.Cells[k].Value = cells[k].Value;
++ m.Function.Cells[k].Value = m.Function.Cells[k].Value;
+
+== packages-host-throws: a file that stopped at an exception of the host counts as done
+file Modules/Packages/CommonJs.cs
+- finally
+- {
+- if (!isDone)
+- m_Module = null;
+- }
++ finally { }

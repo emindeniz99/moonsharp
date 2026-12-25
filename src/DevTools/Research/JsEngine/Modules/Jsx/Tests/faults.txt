@@ -89,6 +89,6 @@ file Modules/Jsx/JsxFile.cs
 + return (id != null ? id.Name : null) == "__proto__";
 
 == jsx-in-ts: a .ts file takes JSX
-file Engine/Compiler.cs
-- bool isJsx = runtime.Jsx != null && (file.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jsx", StringComparison.OrdinalIgnoreCase));
-+ bool isJsx = runtime.Jsx != null;
+file Engine/Jsx.cs
+- if (runtime.Jsx != null && (file.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jsx", StringComparison.OrdinalIgnoreCase)))
++ if (runtime.Jsx != null)

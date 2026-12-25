@@ -17,7 +17,7 @@ check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 SUITES = {
     "Jsx": [["bash", "Modules/Jsx/Tests/jsx.sh"]],
-    "Packages": [["node", "Modules/Packages/Tests/packages.cjs"], ["node", "Modules/Packages/Tests/resolve.cjs", "1", "60", "--"]],
+    "Packages": [["node", "Modules/Packages/Tests/packages.cjs"], ["node", "Modules/Packages/Tests/resolve.cjs", "1", "60", "--"], ["bash", "Modules/Packages/Tests/Screen/screen.sh"]],
 }
 ENV = {**check.UTF8, "SEEDS": "200"}
 
@@ -47,7 +47,8 @@ def main():
                 if wrong:
                     return fault, None, wrong
                 for suite in SUITES[sys.argv[1]]:
-                    text, end = check.run([*suite, "dotnet", tree / "out/app.dll"], 200, cwd=tree / "JsEngine", env=ENV)
+                    program = [] if suite[1].endswith("screen.sh") else ["dotnet", tree / "out/app.dll"] # which builds its own
+                    text, end = check.run([*suite, *program], 200, cwd=tree / "JsEngine", env=ENV)
                     if end != 0:
                         return fault, True, Path(suite[1]).name
                 return fault, False, fault["what"] if fault else ""

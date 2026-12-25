@@ -120,49 +120,52 @@ What would the same games cost in JavaScript? Only engines that also work on iOS
 | QuickJS-ng | [an interpreter in C](https://github.com/quickjs-ng/quickjs), without PuerTS or any other binding | `v0.19.0`, `1be9d97b` |
 | Lua | the real one in C, for the reader | 5.5.1 |
 
-**Over the nine games QuickJS-ng is as fast as this fork (1.03), and Jint takes 10.3 times as long.** Real Lua takes half the time (0.47). QuickJS-ng is ahead
-where a program makes objects and calls their methods (0.52 to 0.95), and behind where it passes a list of arguments on, returns two results or reads text
-(1.75 to 1.89).
+**Over the nine games QuickJS-ng is as fast as this fork (0.97), and Jint takes 9.8 times as long.** Real Lua takes half the time (0.47). QuickJS-ng is ahead
+where a program makes objects and calls their methods (0.52 to 0.94), and behind in arrays of numbers (1.33), and where a program returns two results (1.80) or
+passes a list of arguments on (1.92).
 
 Nanoseconds per step, in brackets the ratio to the first column. Lower is faster. IL2CPP with Unity's default incremental collector.
 
 | Game | ours, Lua 5.5 | Jint 4.18.2 | QuickJS-ng 0.19.0 | Lua 5.5.1, C | ours, again |
 |---|---:|---:|---:|---:|---:|
-| `game_entities` | 5323 | 46216 (8.68) | 5051 (0.95) | 2795 (0.53) | 5267 (0.99) |
-| `game_vectors` | 793 | 4827 (6.09) | 411 (0.52) | 304 (0.38) | 790 (1.00) |
-| `game_particles` | 2942 | 50831 (17.28) | 3920 (1.33) | 1790 (0.61) | 2948 (1.00) |
-| `game_path` | 104299 | 828327 (7.94) | 84188 (0.81) | 54294 (0.52) | 102867 (0.99) |
-| `game_events` | 494 | 10132 (20.49) | 937 (1.89) | 151 (0.31) | 498 (1.01) |
-| `game_inventory` | 7948 | 20786 (2.62) | 5050 (0.64) | 4279 (0.54) | 7959 (1.00) |
-| `game_results` | 167 | 2714 (16.22) | 301 (1.80) | 71.0 (0.42) | 167 (1.00) |
-| `game_behaviour` | 371 | 5726 (15.42) | 244 (0.66) | 166 (0.45) | 369 (0.99) |
-| `game_parse` | 1815 | 24151 (13.31) | 3169 (1.75) | 973 (0.54) | 1814 (1.00) |
-| **geometric mean of the ratios** | **1.00** | **10.29** | **1.03** | **0.47** | **1.00** |
+| `game_entities` | 5257 | 45415 (8.64) | 4922 (0.94) | 2754 (0.52) | 5271 (1.00) |
+| `game_vectors` | 779 | 4716 (6.05) | 407 (0.52) | 302 (0.39) | 777 (1.00) |
+| `game_particles` | 2934 | 50501 (17.21) | 3913 (1.33) | 1793 (0.61) | 2936 (1.00) |
+| `game_path` | 102092 | 806416 (7.90) | 84207 (0.82) | 54130 (0.53) | 101507 (0.99) |
+| `game_events` | 489 | 9952 (20.34) | 942 (1.92) | 151 (0.31) | 489 (1.00) |
+| `game_inventory` | 7679 | 20155 (2.62) | 5051 (0.66) | 4239 (0.55) | 7525 (0.98) |
+| `game_results` | 167 | 2675 (16.02) | 300 (1.80) | 71.1 (0.43) | 166 (0.99) |
+| `game_behaviour` | 369 | 5693 (15.44) | 242 (0.66) | 165 (0.45) | 368 (1.00) |
+| `game_parse` | 1793 | 15947 (8.90) | 1649 (0.92) | 971 (0.54) | 1787 (1.00) |
+| **geometric mean of the ratios** | **1.00** | **9.80** | **0.97** | **0.47** | **1.00** |
 
 .NET 10 with `DOTNET_TieredCompilation=0`, the best of five processes:
 
 | Game | ours, .NET 10 | Jint, .NET 10 |
 |---|---:|---:|
-| `game_entities` | 4951 | 20398 (4.12) |
-| `game_vectors` | 632 | 1872 (2.96) |
-| `game_particles` | 3969 | 17983 (4.53) |
-| `game_path` | 98427 | 436809 (4.44) |
-| `game_events` | 473 | 4837 (10.23) |
-| `game_inventory` | 5596 | 7481 (1.34) |
-| `game_results` | 178 | 1232 (6.92) |
-| `game_behaviour` | 355 | 2364 (6.66) |
-| `game_parse` | 1205 | 8886 (7.38) |
-| **geometric mean of the ratios** | **1.00** | **4.71** |
+| `game_entities` | 4959 | 20006 (4.03) |
+| `game_vectors` | 613 | 1862 (3.04) |
+| `game_particles` | 3864 | 17452 (4.52) |
+| `game_path` | 96444 | 438316 (4.54) |
+| `game_events` | 469 | 4759 (10.15) |
+| `game_inventory` | 5599 | 7450 (1.33) |
+| `game_results` | 177 | 1267 (7.16) |
+| `game_behaviour` | 355 | 2339 (6.60) |
+| `game_parse` | 1171 | 6160 (5.26) |
+| **geometric mean of the ratios** | **1.00** | **4.56** |
 
 **Size.** Jint adds 15.6 MB of program and 2.6 MB of metadata to an empty IL2CPP program for x64, MoonSharp 3.9 and 0.7. Both whole: stripping level Minimal keeps an assembly
 that the program names. A game that strips more gets less of both. The C hosts are 1.1 MB (QuickJS-ng) and 0.3 MB (Lua) in all, stripped.
 
 [games.js](../VmLoops/games.js) is the JavaScript text. It follows the Lua one line by line, all engines return the same results, and it calls no function of a host. Its head
-lists where the languages differ. Two of the choices matter for speed, so they were tried the other way in QuickJS-ng (one run each):
+lists where the languages differ. It is plain ES2015, so that a phone can load the same file in other engines. Three choices were tried the other way
+in both engines, the best of three processes each:
 
-- Two results come back as an object with two fields. As an array taken apart with `const [a, b]` they pass through the array's iterator: `game_results` 428 ns instead of 311.
-- A match is read with `m[1]` and `m[2]`. With `const [, k, v]` `game_parse` takes 3,656 ns instead of 3,059.
-- `dist` of `game_path` as an array or a `Map`, and loops by index in place of `for ... of`, made no difference that stands out from the noise.
+| Instead of | | QuickJS-ng | Jint |
+|---|---|---:|---:|
+| an object for two results | an array, `const [a, b]` | `game_results` 434 for 304 | 3,526 for 2,740 |
+| `for (const dir of dirs)`, as `ipairs` | a loop by index | `game_path` 78,139 for 83,631 | 613,550 for 812,266 |
+| an object for `dist` | an array | `game_path` 85,209 for 83,631 | 735,250 for 812,266 |
 
 How: [javascript.sh](javascript.sh) builds and runs, with [src/Jint.cs](src/Jint.cs) and [src/Host.C.c](src/Host.C.c), which time as [src/Main.cs](src/Main.cs) does: the host calls each
 function once per repetition. The C programs are built with clang 18.1.3 `-O2`, as their makers do or nearly so, IL2CPP's code with Unity's `-O3`. Eight rounds in four link orders, 40

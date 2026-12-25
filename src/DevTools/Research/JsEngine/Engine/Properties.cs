@@ -769,6 +769,11 @@ namespace JsEngine
 			if (v.IsNullish)
 			{
 				string text;
+
+				// Nobody asks an object for its text any more.
+				if (key.HasProperties)
+					return FailType("Cannot read properties of " + TextOf(v));
+
 				return ToText(ref key, out text) && StartOf(ref v, NameOf(text, true), "read") != null;
 			}
 
@@ -854,6 +859,10 @@ namespace JsEngine
 			if (o == null)
 			{
 				string text = "", other = "";
+
+				if (key.HasProperties)
+					return FailType("Cannot use 'in' operator to search for '" + ReceiverText(key) + "' in " + TextOf(v));
+
 				return ToText(ref key, out text) && ToText(ref v, out other) && FailType("Cannot use 'in' operator to search for '" + text + "' in " + other);
 			}
 
@@ -906,7 +915,7 @@ namespace JsEngine
 			int epoch = Epoch;
 			int slot = before.Find(name);
 
-			if (slot >= 0 && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength))
+			if (slot >= 0 && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength) && !(defines && name.IsPrivate))
 			{
 				Remember(ref c, before, null, slot, null, epoch);
 				o.Slot(slot).Set(ref value);
@@ -1162,6 +1171,9 @@ namespace JsEngine
 
 			Value self = v, copy = value; // the key can call a script, and the stack can move
 
+			if (v.IsNullish && key.HasProperties)
+				return FailType("Cannot set properties of " + TextOf(v));
+
 			if (!KeyOf(ref key, true, out at, out name))
 				return false;
 
@@ -1184,6 +1196,9 @@ namespace JsEngine
 			int at;
 			Name name;
 			Value self = v;
+
+			if (v.IsNullish && key.HasProperties)
+				return FailType("Cannot convert undefined or null to object");
 
 			if (!KeyOf(ref key, m_HasProxy, out at, out name))
 				return false;

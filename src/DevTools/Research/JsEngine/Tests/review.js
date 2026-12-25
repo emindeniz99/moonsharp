@@ -54,5 +54,10 @@
 	t("private names in classes in classes", () => ["class A { #x; #x }", "class A { get #x() { } static set #x(v) { } }", "class A { get #x() { } set #x(v) { } }", "class A { #x; m() { class B { #x } this.#x } #x }", "class A { #x; m() { class B { #x } this.#x } #y; n() { this.#y } }",
 		"class A { #x; m() { class B { #y; n() { this.#x; this.#z } } } }", "class A { m() { class B { n() { this.#x } } } #x }"].map(s => { try { return typeof new Function(s); } catch (e) { return e.name; } }));
 	t("a stack whose promises cannot be awaited", () => { if (typeof AsyncDisposableStack === "undefined") return true; const bad = Promise.resolve(); Object.defineProperty(bad, "constructor", { get() { throw 1; } }); const s = new AsyncDisposableStack(); for (let k = 0; k < 50000; k++) s.defer(() => bad); s.disposeAsync().catch(() => { }); return s.disposed; });
+
+	// Three rules that only a strange script sees.
+	t("a private field twice", () => { class A { constructor(x) { return x; } } class B extends A { p = 1; #q = 2; static q(o) { return o.#q; } } const o = {}; new B(o); try { new B(o); } catch (e) { return [e.name, B.q(o)]; } });
+	t("holes where the prototype has an element", () => { const a = [1, , 3], f = (...x) => x.join(); Array.prototype[1] = "p"; try { return [[...a].join(), f(...a), f.apply(null, a), Reflect.construct(Array, a).join(), [0, ...a].join(), Array.from(a).join(), (([x, y]) => y)(a), a.concat().join()]; } finally { delete Array.prototype[1]; } });
+	t("nobody asks for a key of undefined", () => { const seen = [], k = { toString() { seen.push("asked"); return "a"; } }, u = undefined; [() => u[k], () => u[k] = seen.push("value"), () => u[k](), () => delete u[k], () => { u[k]++; }, () => k in u].forEach(f => { try { f(); } catch (e) { seen.push(e.name); } }); return seen; });
 	return out.join("\n");
 })()

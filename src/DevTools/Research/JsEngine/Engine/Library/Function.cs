@@ -96,7 +96,7 @@ namespace JsEngine
 			if (!list.HasProperties)
 				return FailType("CreateListFromArrayLike called on non-object");
 
-			if (list.IsArray && ((JsArray)list.Object).Odd == null)
+			if (list.IsArray && ((JsArray)list.Object).Odd == null && !HasProtoItems((JsArray)list.Object))
 			{
 				var o = (JsArray)list.Object;
 

@@ -7,7 +7,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// <summary>
 	/// What a trap replaced in the stack code of a chunk.
 	/// </summary>
-	internal struct TrapSite
+	internal sealed class TrapSite
 	{
 		public OpCode Fused;
 		// A line can begin here. Else it is another instruction of a function with a breakpoint, which runs its own

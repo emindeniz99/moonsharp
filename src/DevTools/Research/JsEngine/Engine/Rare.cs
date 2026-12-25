@@ -409,7 +409,7 @@ namespace JsEngine
 				case Op.IsEval:
 					return Return(a, b.IsFunction && b.Object == m_Eval);
 				case Op.DirectEval:
-					return DirectEval(function.Sites[function.Code[m_Pc].A], bp, b, bp + i.C, a);
+					return DirectEval(function.Sites[function.Code[m_Pc].A], bp, b, i.N != 0, i.B, bp + i.C, a);
 				case Op.Site:
 					return true;
 				case Op.Steps:

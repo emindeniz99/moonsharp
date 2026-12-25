@@ -13,7 +13,14 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		internal void InstallBigInts() { new BigIntLibrary(this).Setup(); }
+		internal void InstallBigInts()
+		{
+			new BigIntLibrary(this).Setup();
+			m_WhenBig?.Invoke();
+			m_WhenBig = null;
+		}
+
+		Action m_WhenBig; // of the typed arrays, which can come before the big integers. No call from here, or a program without them would have their code.
 
 		// What the core asks about big integers, and the functions of BigInt. The arithmetic is in BigIntMath.cs.
 		sealed partial class BigIntLibrary : BigIntRules

@@ -1025,8 +1025,9 @@ namespace JsEngine
 							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
 							{
 								int at = (int)key.Number;
-								((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number);
-								continue;
+
+								if (((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number))
+									continue;
 							}
 
 							m_Pc = pc;

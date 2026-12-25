@@ -1,0 +1,20 @@
+< too far: threw RangeError
+< too far, the other way: threw RangeError
+> too far: threw TypeError
+> too far, the other way: threw TypeError
+< species filter: Float64Array{}
+> species filter: threw TypeError
+< species subarray: Float64Array{0:0,1:0}
+< species of numbers: BigInt64Array{0:1}
+< too far: threw RangeError
+< too far, the other way: threw RangeError
+> species subarray: threw TypeError
+> species of numbers: threw TypeError
+> too far: threw TypeError
+> too far, the other way: threw TypeError
+< species filter: Float64Array{}
+> species filter: threw TypeError
+< species subarray: Float64Array{0:0,1:0}
+< species of numbers: BigUint64Array{0:1}
+> species subarray: threw TypeError
+> species of numbers: threw TypeError

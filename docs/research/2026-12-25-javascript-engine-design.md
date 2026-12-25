@@ -203,6 +203,30 @@ the games in JavaScript on our register engine take 0.87 of our Lua's time on .N
 IL2CPP code it is being measured. If the phone agrees, the second point holds, part 8's reservation becomes the plan, and the
 speed expected under "Speed" was too careful.
 
+## Corrected by the trial
+
+The trial of JavaScript on a copy of the register engine (`src/DevTools/Research/JavaScriptOnRegisters` on the branch
+`research/javascript-on-registers`, `856074e9`) measured what this note guessed. As IL2CPP code on x64 the nine games take 0.93 of
+our Lua's time, QuickJS-ng 0.96, Jint 9.8 [S]. Two choices below are withdrawn for its measurements, and the text of the parts
+is left as it was written so that the change can be seen:
+
+- **No 32-bit integers beside doubles** (part 1). The trial has doubles alone and is as fast as or faster than QuickJS-ng, which
+  has both, on loops, indexes and bit operations [S]. Every arithmetic instruction has one case less, and `-0` and overflow are
+  right by themselves. Measured on x64 only; ARM64 is owed.
+- **One counter per engine for caches of names found on a prototype** (part 2), in place of comparing each shape on the way. It
+  goes up when an object that is a prototype gets a name; a hit is two comparisons at any depth, and a method of a class cost
+  nothing against a direct field [S]. The price is that "nothing is ever invalidated" no longer holds: every place that can
+  change what a lookup finds must raise the counter (a new name on a prototype, an object becoming one, `setPrototypeOf`, a
+  delete, a slot turning into a getter), and one forgotten is a stale read.
+
+Still open between the trial and this note, to be decided by a measurement as IL2CPP code for ARM64 before the library is
+written: the value's size (the trial has 24 bytes, part 1 says 16). And one list of what stays out: the trial's README leaves
+direct `eval` out for good, part 6 has it in.
+
+What of the trial must not go into the engine: errors as C# exceptions out of the loop; a time limit that only back jumps and
+calls count; a library function that returns a value struct; a function that is not an object; shapes whose keys are strings
+without attributes. Each is cheap to change now and touches every library function later.
+
 ## The design
 
 For each part: what QuickJS-ng does, what fits C# under IL2CPP, the choice, the cost.

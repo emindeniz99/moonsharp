@@ -286,7 +286,45 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// <see cref="TryGetArrayValue"/> for a table that is a list of numbers; else false. RawGetValue makes a copy, which
+		/// The same for an integer, without the way over a float: nearly every t[i] of a Lua 5.5 script. Part of the instruction
+		/// loop, because il2cpp puts Table into another C++ file, where clang cannot inline it from.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		internal bool TryGetArrayValue(long key, ref LuaValue value)
+		{
+			LuaValue[] arr = m_Array;
+			ulong k = unchecked((ulong)key - 1);
+
+			if (arr == null)
+				return TryGetListValue(k, ref value);
+
+			if (k >= (ulong)arr.Length)
+				return false;
+
+			ref LuaValue slot = ref arr[(int)k];
+
+			if (slot.Type == DataType.Nil)
+				return false;
+
+			value.Set(ref slot);
+			return true;
+		}
+
+		bool TryGetListValue(ulong index, ref LuaValue value)
+		{
+			long[] list = m_List;
+
+			if (list == null || index >= (ulong)m_Prefix)
+				return false;
+
+			value.StoreObject(null);
+			value.Integer = list[(int)index];
+			value.Type = ListType;
+			return true;
+		}
+
+		/// <summary>
+		/// <see cref="TryGetArrayValue(long, ref LuaValue)"/> for a table that is a list of numbers; else false. RawGetValue makes a copy, which
 		/// waits until the number that was just written has arrived in memory.
 		/// </summary>
 		internal bool TryGetListValue(int key, ref LuaValue value)
@@ -325,6 +363,85 @@ namespace MoonSharp.Interpreter
 
 			CheckOwnership(ref value);
 			slot.Set(ref value);
+			return true;
+		}
+
+		/// <summary>
+		/// The same for an integer, as <see cref="TryGetArrayValue(long, ref LuaValue)"/>.
+		/// </summary>
+		internal bool TrySetArrayValue(long key, ref LuaValue value)
+		{
+			LuaValue[] arr = m_Array;
+			ulong k = unchecked((ulong)key - 1);
+
+			if (arr == null)
+			{
+				long[] list = m_List;
+
+				if (list == null || k >= (ulong)m_Prefix || value.Type != ListType || (m_Flags & ReadOnlyFlag) != 0)
+					return false;
+
+				list[(int)k] = value.Integer;
+				return true;
+			}
+
+			if (k >= (ulong)arr.Length)
+				return false;
+
+			ref LuaValue slot = ref arr[(int)k];
+
+			if (slot.Type == DataType.Nil || (m_Flags & (ReadOnlyFlag | FloatsFlag)) != 0)
+				return false;
+
+			CheckOwnership(ref value);
+			slot.Set(ref value);
+			return true;
+		}
+
+		/// <summary>
+		/// Stores <paramref name="value"/> (not nil) under integer key <paramref name="key"/> when that is the next one of a table
+		/// whose keys all came one after the other, and there is room: t[#t + 1] = v. Else false, and nothing is changed.
+		/// The caller has looked for __newindex.
+		/// </summary>
+		internal bool TryAppend(long key, ref LuaValue value)
+		{
+			if (key != (long)m_Prefix + 1 || m_Count != 0 || (m_Flags & (ReadOnlyFlag | FloatsFlag)) != 0 || (m_Pending != null && m_Pending.Count > 0))
+				return false;
+
+			LuaValue[] arr = m_Array;
+
+			if (arr != null)
+			{
+				if (key > arr.Length)
+					return false;
+
+				ref LuaValue slot = ref arr[(int)key - 1];
+
+				if (slot.Type != DataType.Nil || slot.Object != null)
+					return false;
+
+				CheckOwnership(ref value);
+				slot.Set(ref value);
+			}
+			else
+			{
+				long[] list = m_List;
+
+				if (list == null || key > list.Length || value.Type != ListType)
+					return false;
+
+				list[(int)key - 1] = value.Integer;
+			}
+
+			m_Prefix = (int)key;
+
+			// No key is above it, so it is the border, and the next #t need not look.
+			if (m_Length == (int)key - 1)
+			{
+				m_Length = (int)key;
+				m_Flags = (byte)(m_Flags & ~LengthOpenFlag);
+			}
+
 			return true;
 		}
 

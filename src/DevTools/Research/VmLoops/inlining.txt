@@ -72,7 +72,8 @@ Processor:UseResults 1
 Table:CheckOwnership 1
 Table:FindBorder 2
 Table:SetString 1
-Table:TryGetArrayValue 2
+Table:TryGetArrayValue 1
+Table:TryGetListValue 1
 Table:TrySetArrayValue 1
 Table:TrySetEntry 1
 Upvalue:get_Slot 2

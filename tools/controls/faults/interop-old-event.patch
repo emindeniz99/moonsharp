@@ -1,0 +1,15 @@
+Fault: a binding of an older generator that shows the accessors of a hidden event is not refused
+Test: unit SandboxBindingTests.SandboxBindings_AnOldBindingThatShowsAHiddenMethodIsRefused
+
+diff --git a/src/MoonSharp.Interpreter/Interop/UserDataRegistries/OldBindings.cs b/src/MoonSharp.Interpreter/Interop/UserDataRegistries/OldBindings.cs
+index 2363f9cd..e63a47a9 100644
+--- a/src/MoonSharp.Interpreter/Interop/UserDataRegistries/OldBindings.cs
++++ b/src/MoonSharp.Interpreter/Interop/UserDataRegistries/OldBindings.cs
+@@ -37,7 +37,6 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
+ 				ignored.Add(attribute.MemberName);
+ 
+ 			var data = new List<MemberInfo>(type.GetProperties(all));
+-			data.AddRange(type.GetEvents(all));
+ 			var accessors = StandardUserDataDescriptor.GetHiddenAccessors(data, ignored) ?? new List<MethodInfo>();
+ 			MethodInfo[] hidden = Array.FindAll(methods, m => Array.IndexOf(shown, m) < 0 || accessors.Contains(m) && m.GetVisibilityFromAttributes() != true);
+ 			var seen = new List<string>();

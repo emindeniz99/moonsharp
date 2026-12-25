@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using System.Runtime.CompilerServices;
 
@@ -241,16 +240,14 @@ namespace MoonSharp.Interpreter
 		// https://github.com/sebastienros/jint/blob/9ec2352c222dff6b7bff806d16b087cf0f1e6384/Jint/Native/JsNumber.cs#L21-L47
 		const int SMALL_INT_MIN = -256;
 		const int SMALL_INT_MAX = 4095;
-		static readonly DynValue[] s_SmallInts = CreateSmallInts();
+		// Each is made when it is needed first: all of them were a fifth of the first Script of a game, and 240 KB.
+		static readonly DynValue[] s_SmallInts = new DynValue[SMALL_INT_MAX - SMALL_INT_MIN + 1];
 
-		static DynValue[] CreateSmallInts()
+		static DynValue ShareSmall(DynValue[] shared, int index, DynValue value)
 		{
-			DynValue[] values = new DynValue[SMALL_INT_MAX - SMALL_INT_MIN + 1];
-
-			for (int i = 0; i < values.Length; i++)
-				values[i] = new DynValue() { m_Number = i + SMALL_INT_MIN, m_Type = DataType.Number, m_ReadOnly = true };
-
-			return values;
+			value.m_ReadOnly = true;
+			System.Threading.Volatile.Write(ref shared[index], value);
+			return value;
 		}
 
 		/// <summary>
@@ -268,7 +265,10 @@ namespace MoonSharp.Interpreter
 		internal static DynValue FromNumber(double num)
 		{
 			if (IsSharedNumber(num))
-				return s_SmallInts[(int)num - SMALL_INT_MIN];
+			{
+				int index = (int)num - SMALL_INT_MIN;
+				return s_SmallInts[index] ?? ShareSmall(s_SmallInts, index, NewNumber(num));
+			}
 
 			return new DynValue() { m_Number = num, m_Type = DataType.Number, m_ReadOnly = true };
 		}
@@ -359,7 +359,7 @@ namespace MoonSharp.Interpreter
 		}
 
 		// Read-only integers, shared for the same range as the numbers of FromNumber.
-		static DynValue[] s_SmallIntegers;
+		static readonly DynValue[] s_SmallIntegers = new DynValue[SMALL_INT_MAX - SMALL_INT_MIN + 1];
 
 		/// <summary>
 		/// A read-only integer value, shared for small ones.
@@ -368,19 +368,8 @@ namespace MoonSharp.Interpreter
 		{
 			if (num >= SMALL_INT_MIN && num <= SMALL_INT_MAX)
 			{
-				DynValue[] shared = s_SmallIntegers;
-
-				if (shared == null)
-				{
-					shared = new DynValue[SMALL_INT_MAX - SMALL_INT_MIN + 1];
-
-					for (int i = 0; i < shared.Length; i++)
-						shared[i] = new DynValue() { m_Integer = i + SMALL_INT_MIN, m_Type = Execution.VM.LuaValue.IntegerType, m_ReadOnly = true };
-
-					s_SmallIntegers = shared;
-				}
-
-				return shared[(int)num - SMALL_INT_MIN];
+				int index = (int)num - SMALL_INT_MIN;
+				return s_SmallIntegers[index] ?? ShareSmall(s_SmallIntegers, index, NewInteger(num));
 			}
 
 			return new DynValue() { m_Integer = num, m_Type = Execution.VM.LuaValue.IntegerType, m_ReadOnly = true };
@@ -626,7 +615,7 @@ namespace MoonSharp.Interpreter
 			if (values.Length > 0 && values[values.Length - 1].Type == DataType.Void)
 				Array.Resize(ref values, values.Length - 1);
 
-			if (!values.Any(v => v.Type == DataType.Tuple))
+			if (!Array.Exists(values, v => v.Type == DataType.Tuple))
 				return NewTuple(values);
 
 			if (values.Length == 1)
@@ -673,6 +662,13 @@ namespace MoonSharp.Interpreter
 			{
 				return Clone(true);
 			}
+		}
+
+		// The same for a value that nobody else has.
+		internal DynValue MakeReadOnly()
+		{
+			m_ReadOnly = true;
+			return this;
 		}
 
 		/// <summary>
@@ -754,9 +750,9 @@ namespace MoonSharp.Interpreter
 		public string ToPrintString(Script script)
 		{
 			if (m_TypeCode == (byte)DataType.Tuple)
-				return string.Join("\t", Tuple.Select(t => t.ToPrintString(script)).ToArray());
+				return string.Join("\t", Array.ConvertAll(Tuple, t => t.ToPrintString(script)));
 
-			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintStringPlain();
+			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintStringPlain(script);
 		}
 
 		/// <summary>
@@ -793,8 +789,8 @@ namespace MoonSharp.Interpreter
 			return ToPrintString(null);
 		}
 
-		// The text for a Lua 5.2 script, and for every value but a float in a Lua 5.5 script.
-		internal string ToPrintStringPlain()
+		// The text for a Lua 5.2 script, and for every value but a float in a Lua 5.5 script. The script is the one that shows it.
+		internal string ToPrintStringPlain(Script script = null)
 		{
 			if (this.m_Object != null && this.m_Object is RefIdObject)
 			{
@@ -805,20 +801,27 @@ namespace MoonSharp.Interpreter
 				if (m_Object is UserData)
 				{
 					UserData ud = (UserData)m_Object;
+
+					// a file of the io module, whose ToString shows its number
+					if (ud.Object is RefIdObject)
+						((RefIdObject)ud.Object).NumberIn(script);
+
 					string str = ud.Descriptor.AsString(ud.Object);
 					if (str != null)
 						return str;
 				}
 
-				return refid.FormatTypeString(typeString);
+				return refid.FormatTypeString(typeString, script);
 			}
 
 			switch (Type)
 			{
 				case DataType.String:
 					return String;
+				case DataType.Number:
+					return IsInteger ? Execution.VM.LuaInteger.ToString(m_Integer) : NumberFormatting.ToLua52String(m_Number);
 				case DataType.Tuple:
-					return string.Join("\t", Tuple.Select(t => t.ToPrintStringPlain()).ToArray());
+					return string.Join("\t", Array.ConvertAll(Tuple, t => t.ToPrintStringPlain()));
 				case DataType.TailCallRequest:
 					return "(TailCallRequest -- INTERNAL!)";
 				case DataType.YieldRequest:
@@ -851,7 +854,7 @@ namespace MoonSharp.Interpreter
 			switch (Type)
 			{
 				case DataType.Tuple:
-					return string.Join("\t", Tuple.Select(t => t.ToPrintStringPlain()).ToArray());
+					return string.Join("\t", Array.ConvertAll(Tuple, t => t.ToPrintStringPlain()));
 				case DataType.TailCallRequest:
 					return "(TailCallRequest)";
 				case DataType.YieldRequest:
@@ -889,9 +892,9 @@ namespace MoonSharp.Interpreter
 				case DataType.Table:
 					return "(Table)";
 				case DataType.Tuple:
-					return string.Join(", ", Tuple.Select(t => t.ToString()).ToArray());
+					return string.Join(", ", Array.ConvertAll(Tuple, t => t.ToString()));
 				case DataType.TailCallRequest:
-					return "Tail:(" + string.Join(", ", Tuple.Select(t => t.ToString()).ToArray()) + ")";
+					return "Tail:(" + string.Join(", ", Array.ConvertAll(Tuple, t => t.ToString())) + ")";
 				case DataType.UserData:
 					return "(UserData)";
 				case DataType.Thread:
@@ -1039,7 +1042,7 @@ namespace MoonSharp.Interpreter
 			DynValue rv = ToScalar();
 			if (rv.Type == DataType.Number)
 			{
-				return rv.IsInteger ? Execution.VM.LuaInteger.ToString(rv.m_Integer) : NumberFormatting.ToShortestString(rv.m_Number);
+				return rv.IsInteger ? Execution.VM.LuaInteger.ToString(rv.m_Integer) : NumberFormatting.ToLua52String(rv.m_Number);
 			}
 			else if (rv.Type == DataType.String)
 			{
@@ -1267,6 +1270,12 @@ namespace MoonSharp.Interpreter
 		/// to the specified type.</exception>
 		public DynValue CheckType(string funcName, DataType desiredType, int argNum = -1, TypeValidationFlags flags = TypeValidationFlags.Default)
 		{
+			// A table of a Lua 5.5 script is called by the __name of its metatable in the error.
+			return CheckType(funcName, desiredType, argNum, flags, this.Type == DataType.Table && this.Table.OwnerScript != null && this.Table.OwnerScript.Lua55);
+		}
+
+		internal DynValue CheckType(string funcName, DataType desiredType, int argNum, TypeValidationFlags flags, bool lua55)
+		{
 			if (this.Type == desiredType)
 				return this;
 
@@ -1300,7 +1309,7 @@ namespace MoonSharp.Interpreter
 			if (this.IsVoid())
 				throw ScriptRuntimeException.BadArgumentNoValue(argNum, funcName, desiredType);
 
-			throw ScriptRuntimeException.BadArgument(argNum, funcName, desiredType, this.Type, false);
+			throw ScriptRuntimeException.BadArgument(argNum, funcName, desiredType.ToErrorTypeString(), this, lua55);
 		}
 
 		/// <summary>

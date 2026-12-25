@@ -106,7 +106,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table expected, got no value");
 
 			if (args.TypeAt(0) == DataType.Table && args.TypeAt(1) != DataType.Nil && args.TypeAt(1) != DataType.Table)
-				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table expected, got " + args[1].Type.ToErrorTypeString());
+				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table", args[1], true);
 
 			return MetaTableModule.setmetatable(executionContext, args);
 		}
@@ -118,7 +118,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		// what BasicModule.collectgarbage says about Lua 5.2's holds here.
 		DynValue collectgarbage(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			string option = args.Count == 0 || args.TypeAt(0) == DataType.Nil ? "collect" : Library55.String(args, 0, "collectgarbage");
+			string option = !Library55.IsGiven(args, 0) ? "collect" : Library55.String(args, 0, "collectgarbage");
 
 			switch (option)
 			{
@@ -148,7 +148,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					if (parameter < 0)
 						throw ScriptRuntimeException.BadArgument(1, "collectgarbage", "invalid option '" + Library55.String(args, 1, "collectgarbage") + "'");
 
-					if (args.Count > 2 && args.TypeAt(2) != DataType.Nil)
+					if (Library55.IsGiven(args, 2))
 						Library55.Integer(args, 2, "collectgarbage");
 
 					return executionContext.Result((long)s_ParameterValues[parameter]);
@@ -164,7 +164,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			StringBuilder message = new StringBuilder();
 
 			for (int i = 0; i < Math.Max(1, args.Count); i++)
+			{
 				LongText.Append(message, Library55.String(args, i, "warn"));
+				executionContext.CheckBuffer(message.Length);
+			}
 
 			if (args.Count == 1 && message.Length > 0 && message[0] == '@')
 			{

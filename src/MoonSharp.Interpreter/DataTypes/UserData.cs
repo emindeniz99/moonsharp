@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
@@ -19,8 +18,10 @@ namespace MoonSharp.Interpreter
 	/// Class exposing C# objects as Lua userdata.
 	/// For efficiency, a global registry of types is maintained, instead of a per-script one.
 	/// </summary>
-	public class UserData : RefIdObject
+	public sealed class UserData : RefIdObject
 	{
+		internal override int CountedBy { get; set; }
+
 		private UserData()
 		{
 			// This type can only be instantiated using one of the Create methods
@@ -86,37 +87,118 @@ namespace MoonSharp.Interpreter
 
 
 
-		// Types whose Equals(object) is Object.Equals, that is reference equality.
-		private static readonly Dictionary<Type, bool> s_ReferenceEqualityTypes = new Dictionary<Type, bool>();
+		// What a hash code of an object comes from.
+		private enum HashSource
+		{
+			Descriptor,
+			Identity, // Equals(object) is Object.Equals
+			Value, // a struct or an enum
+		}
+
+		// The lowest two bits are of HashSource, the others the bytes of a struct in a box. An int: BuildTimeScopeBlock.
+		private static readonly Dictionary<Type, int> s_HashSources = new Dictionary<Type, int>();
 
 		/// <summary>
 		/// A hash code consistent with DynValue.Equals for userdata, which requires the same descriptor
-		/// and objects that are Equals. An object compared by reference hashes by identity; any other
-		/// object hashes by its descriptor only, because its Equals may follow state that changes while
-		/// the value is a table key.
+		/// and objects that are Equals. An object compared by reference hashes by identity, a struct by its
+		/// value; any other object hashes by its descriptor only, because its Equals may follow state that
+		/// changes while the value is a table key. A table keeps a copy of a struct (<see cref="ToKey"/>).
 		/// </summary>
 		internal int GetHashCodeForEquals()
 		{
 			object o = Object;
 
-			if (o != null && UsesReferenceEquality(o.GetType()))
-				return RuntimeHelpers.GetHashCode(o);
-
-			return RuntimeHelpers.GetHashCode(Descriptor);
+			switch (o != null ? HashSourceOf(o.GetType()) : HashSource.Descriptor)
+			{
+				case HashSource.Identity: return RuntimeHelpers.GetHashCode(o);
+				case HashSource.Value: return o.GetHashCode();
+				default: return RuntimeHelpers.GetHashCode(Descriptor);
+			}
 		}
 
-		private static bool UsesReferenceEquality(Type t)
+		internal bool IsComparedByReference
 		{
-			lock (s_ReferenceEqualityTypes)
-			{
-				bool result;
+			get { return Object != null && HashSourceOf(Object.GetType()) == HashSource.Identity; }
+		}
 
-				if (!s_ReferenceEqualityTypes.TryGetValue(t, out result))
+		/// <summary>
+		/// The userdata that a table keeps as a new key: for a struct a copy, because a script can change the fields of
+		/// the one it has.
+		/// </summary>
+		internal UserData ToKey()
+		{
+			object o = Object;
+
+			if (!(o is ValueType) || o is Enum || HashSourceOf(o.GetType()) != HashSource.Value)
+				return this;
+
+			return new UserData { Object = RuntimeHelpers.GetObjectValue(o), Descriptor = Descriptor, UserValue = UserValue };
+		}
+
+		/// <summary>
+		/// For the memory limit: the bytes of the box when the object is a struct, which a table copies
+		/// (<see cref="ToKey"/>), else 0.
+		/// </summary>
+		internal int StructBytes
+		{
+			get { return Object is ValueType ? InfoOf(Object.GetType()) >> 2 : 0; }
+		}
+
+		// About: without the gaps between the fields.
+		private static int SizeOf(Type t)
+		{
+			if (!Framework.Do.IsValueType(t))
+				return 8;
+
+			switch (Type.GetTypeCode(t)) // of an enum, that of its numbers
+			{
+				case TypeCode.Boolean: case TypeCode.SByte: case TypeCode.Byte: return 1;
+				case TypeCode.Char: case TypeCode.Int16: case TypeCode.UInt16: return 2;
+				case TypeCode.Int32: case TypeCode.UInt32: case TypeCode.Single: return 4;
+				case TypeCode.Int64: case TypeCode.UInt64: case TypeCode.Double: case TypeCode.DateTime: return 8;
+				case TypeCode.Decimal: return 16;
+			}
+
+			int size = 0;
+
+			foreach (FieldInfo field in Framework.Do.GetFields(t))
+				if (!field.IsStatic)
+					size += field.FieldType == t ? 8 : SizeOf(field.FieldType); // IntPtr has itself
+
+			return size;
+		}
+
+		private static HashSource HashSourceOf(Type t)
+		{
+			return (HashSource)(InfoOf(t) & 3);
+		}
+
+		private static int InfoOf(Type t)
+		{
+			lock (s_HashSources)
+			{
+				int result;
+
+				if (!s_HashSources.TryGetValue(t, out result))
 				{
 					MethodInfo equals = Framework.Do.GetMethod(t, "Equals", new Type[] { typeof(object) });
-					result = equals != null && equals.DeclaringType == typeof(object);
+
+					if (equals != null && equals.DeclaringType == typeof(object))
+						result = (int)HashSource.Identity;
+					else if (equals != null && Framework.Do.IsValueType(t))
+					{
+						// A struct that has an Equals of its own and no GetHashCode breaks the rule that equal values have equal hashes.
+						MethodInfo hash = Framework.Do.GetMethod(t, "GetHashCode", new Type[0]);
+
+						if (hash != null && hash.DeclaringType == equals.DeclaringType)
+							result = (int)HashSource.Value;
+					}
+
+					if (Framework.Do.IsValueType(t))
+						result |= 16 + (SizeOf(t) + 7 & ~7) << 2;
+
 					UnloadableTypes.Watch(t);
-					s_ReferenceEqualityTypes[t] = result;
+					s_HashSources[t] = result;
 				}
 
 				return result;
@@ -125,19 +207,8 @@ namespace MoonSharp.Interpreter
 
 		internal static void ForgetReferenceEquality(Func<Type, bool> unloading)
 		{
-			lock (s_ReferenceEqualityTypes)
-				UnloadableTypes.Forget(s_ReferenceEqualityTypes, unloading);
-		}
-
-		static UserData()
-		{
-			RegisterType<EventFacade>(InteropAccessMode.NoReflectionAllowed);
-			RegisterType<AnonWrapper>(InteropAccessMode.HideMembers);
-			RegisterType<EnumerableWrapper>(InteropAccessMode.NoReflectionAllowed);
-			RegisterType<JsonNull>(InteropAccessMode.Reflection);
-			RegisterType<JsonEmptyArray>(InteropAccessMode.Reflection);
-
-			DefaultAccessMode = InteropAccessMode.LazyOptimized;
+			lock (s_HashSources)
+				UnloadableTypes.Forget(s_HashSources, unloading);
 		}
 
 		/// <summary>
@@ -164,6 +235,26 @@ namespace MoonSharp.Interpreter
 
 
 		/// <summary>
+		/// Shows scripts a member of a registered type that they do not see otherwise, because a class of Unity or Godot has
+		/// it: a method that calls C# by a name in text, such as SendMessage, or an inherited static member, such as Destroy.
+		/// Call it after the registration, before scripts on other threads use the type. <see cref="MoonSharpShowMemberAttribute"/>
+		/// does the same without code.
+		/// </summary>
+		/// <param name="type">The registered type.</param>
+		/// <param name="memberName">The name of the member, with all its overloads.</param>
+		/// <exception cref="System.ArgumentException">The type is not registered, or has no public member of that name.</exception>
+		public static void ShowMember([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type type, string memberName)
+		{
+			var descriptor = TypeDescriptorRegistry.IsTypeRegistered(type) ? GetDescriptorForType(type, false) as DispatchingUserDataDescriptor : null;
+
+			if (descriptor == null)
+				throw new ArgumentException(string.Format("{0} is not registered: call UserData.RegisterType first", type.FullName), "type");
+
+			if (!EngineMembers.Show(descriptor, type, memberName))
+				throw new ArgumentException(string.Format("{0} has no public member {1}", type.FullName, memberName), "memberName");
+		}
+
+		/// <summary>
 		/// Registers a proxy type.
 		/// </summary>
 		/// <param name="proxyFactory">The proxy factory.</param>
@@ -184,7 +275,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="accessMode">The access mode.</param>
 		/// <param name="friendlyName">A friendly name for the descriptor.</param>
 		/// <returns></returns>
-		public static IUserDataDescriptor RegisterProxyType<TProxy, TTarget>(Func<TTarget, TProxy> wrapDelegate, InteropAccessMode accessMode = InteropAccessMode.Default, string friendlyName = null)
+		public static IUserDataDescriptor RegisterProxyType<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TProxy, TTarget>(Func<TTarget, TProxy> wrapDelegate, InteropAccessMode accessMode = InteropAccessMode.Default, string friendlyName = null)
 			where TProxy : class
 			where TTarget : class
 		{
@@ -520,7 +611,12 @@ namespace MoonSharp.Interpreter
 		public static IEnumerable<Type> GetRegisteredTypes(bool useHistoricalData = false)
 		{
 			var registeredTypesPairs = useHistoricalData ? TypeDescriptorRegistry.RegisteredTypesHistory : TypeDescriptorRegistry.RegisteredTypes;
-			return registeredTypesPairs.Select(p => p.Value.Type);
+			var types = new List<Type>();
+
+			foreach (var pair in registeredTypesPairs)
+				types.Add(pair.Value.Type);
+
+			return types;
 		}
 
 

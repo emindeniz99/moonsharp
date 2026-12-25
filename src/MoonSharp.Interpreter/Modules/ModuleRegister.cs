@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.CoreLib;
@@ -12,7 +11,7 @@ namespace MoonSharp.Interpreter
 	/// <summary>
 	/// Class managing modules (mostly as extension methods)
 	/// </summary>
-	public static class ModuleRegister
+	public static partial class ModuleRegister
 	{
 		/// <summary>
 		/// Register the core modules to a table
@@ -112,18 +111,24 @@ namespace MoonSharp.Interpreter
 						DynValue cb = DynValue.NewCallback(m.Callback, m.Name);
 						cb.Callback.ReadsArgumentsInPlace = m.IsLibrary;
 						cb.Callback.ReusesContext = m.IsLibrary;
-						cb.Callback.BuiltinId = m.BuiltinId;
+						cb.Callback.BuiltinId = (short)m.BuiltinId;
 						cb.Callback.MovesValues = m.MovesValues;
 						table.Set(m.Name, cb);
 						break;
 					case ModuleMemberKind.Init:
-						m.Method.Invoke(null, new object[2] { gtable, table });
+						if (m.Init != null)
+							m.Init(gtable, table);
+						else
+							m.Method.Invoke(null, new object[2] { gtable, table });
 						break;
 					case ModuleMemberKind.LuaFunction:
-						RegisterLazyScriptField(m.Field, table, m.Name);
+						RegisterLazyScriptField(m.Code ?? (string)m.Field.GetValue(null), table, m.Name);
 						break;
 					case ModuleMemberKind.Constant:
-						RegisterScriptFieldAsConst(m.Field, null, table, t, m.Name);
+						if (m.Field != null)
+							RegisterScriptFieldAsConst(m.Field, null, table, t, m.Name);
+						else
+							table.Set(m.Name, DynValue.NewNumber(m.Number));
 						break;
 				}
 			}
@@ -160,6 +165,10 @@ namespace MoonSharp.Interpreter
 			public bool MovesValues;
 			public MethodInfo Method;
 			public FieldInfo Field;
+			// Of the standard library, in place of Method and Field.
+			public Action<Table, Table> Init;
+			public string Code;
+			public double Number;
 		}
 
 		private static readonly Dictionary<Type, ModuleRegistration> s_Registrations = new Dictionary<Type, ModuleRegistration>();
@@ -179,17 +188,22 @@ namespace MoonSharp.Interpreter
 					return reg;
 			}
 
-			try
-			{
-				reg = BuildRegistration(t);
-			}
-			catch (Exception)
-			{
-				// Reflection failed somewhere: the uncached path rethrows it where it always did.
-				reg = null;
-			}
+			reg = LibraryRegistration(t);
 
-			Interop.UserDataRegistries.UnloadableTypes.Watch(t);
+			if (reg == null)
+			{
+				try
+				{
+					reg = BuildRegistration(t);
+				}
+				catch (Exception)
+				{
+					// Reflection failed somewhere: the uncached path rethrows it where it always did.
+					reg = null;
+				}
+
+				Interop.UserDataRegistries.UnloadableTypes.Watch(t);
+			}
 
 			lock (s_Registrations)
 			{
@@ -207,16 +221,16 @@ namespace MoonSharp.Interpreter
 
 		private static ModuleRegistration BuildRegistration(Type t)
 		{
-			MoonSharpModuleAttribute moduleAttr = (MoonSharpModuleAttribute)Framework.Do.GetCustomAttributes(t, typeof(MoonSharpModuleAttribute), false).FirstOrDefault();
+			MoonSharpModuleAttribute moduleAttr = GetAttribute<MoonSharpModuleAttribute>(t);
 
 			if (moduleAttr == null)
 				return null;
 
 			var members = new List<ModuleMember>();
 
-			foreach (MethodInfo mi in Framework.Do.GetMethods(t).Where(__mi => __mi.IsStatic))
+			foreach (MethodInfo mi in Array.FindAll(Framework.Do.GetMethods(t), m => m.IsStatic))
 			{
-				MoonSharpModuleMethodAttribute attr = (MoonSharpModuleMethodAttribute)mi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).FirstOrDefault();
+				var attr = GetAttribute<MoonSharpModuleMethodAttribute>(mi);
 
 				if (attr != null)
 				{
@@ -225,7 +239,7 @@ namespace MoonSharp.Interpreter
 
 					var func = (Func<ScriptExecutionContext, CallbackArguments, DynValue>)Delegate.CreateDelegate(typeof(Func<ScriptExecutionContext, CallbackArguments, DynValue>), mi);
 					string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : mi.Name;
-					members.Add(new ModuleMember { Kind = ModuleMemberKind.Callback, Name = name, Callback = func, IsLibrary = t.Assembly == typeof(ModuleRegister).Assembly, BuiltinId = Execution.VM.Processor.BuiltinId(t, name), MovesValues = Execution.VM.Processor.MovesValues(t, name) });
+					members.Add(t.Assembly == typeof(ModuleRegister).Assembly ? LibraryFunction(t, name, func) : new ModuleMember { Kind = ModuleMemberKind.Callback, Name = name, Callback = func });
 				}
 				else if (mi.Name == "MoonSharpInit")
 				{
@@ -233,27 +247,44 @@ namespace MoonSharp.Interpreter
 				}
 			}
 
-			foreach (FieldInfo fi in Framework.Do.GetFields(t).Where(_mi => _mi.IsStatic && _mi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).ToArray().Length > 0))
+			foreach (FieldInfo fi in GetFieldsWith<MoonSharpModuleMethodAttribute>(t))
 			{
 				if (fi.FieldType != typeof(string))
 					return null;
 
-				MoonSharpModuleMethodAttribute attr = (MoonSharpModuleMethodAttribute)fi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).First();
+				var attr = GetAttribute<MoonSharpModuleMethodAttribute>(fi);
 				string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : fi.Name;
 				members.Add(new ModuleMember { Kind = ModuleMemberKind.LuaFunction, Name = name, Field = fi });
 			}
 
-			foreach (FieldInfo fi in Framework.Do.GetFields(t).Where(_mi => _mi.IsStatic && _mi.GetCustomAttributes(typeof(MoonSharpModuleConstantAttribute), false).ToArray().Length > 0))
+			foreach (FieldInfo fi in GetFieldsWith<MoonSharpModuleConstantAttribute>(t))
 			{
 				if (fi.FieldType != typeof(string) && fi.FieldType != typeof(double))
 					return null;
 
-				MoonSharpModuleConstantAttribute attr = (MoonSharpModuleConstantAttribute)fi.GetCustomAttributes(typeof(MoonSharpModuleConstantAttribute), false).First();
+				var attr = GetAttribute<MoonSharpModuleConstantAttribute>(fi);
 				string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : fi.Name;
 				members.Add(new ModuleMember { Kind = ModuleMemberKind.Constant, Name = name, Field = fi });
 			}
 
 			return new ModuleRegistration { Namespace = moduleAttr.Namespace, Members = members.ToArray() };
+		}
+
+		private static ModuleMember LibraryFunction(Type module, string name, Func<ScriptExecutionContext, CallbackArguments, DynValue> function)
+		{
+			return new ModuleMember { Kind = ModuleMemberKind.Callback, Name = name, Callback = function, IsLibrary = true,
+				BuiltinId = Execution.VM.Processor.BuiltinId(module, name), MovesValues = Execution.VM.Processor.MovesValues(module, name) };
+		}
+
+		private static T GetAttribute<T>(MemberInfo member) where T : Attribute
+		{
+			object[] attributes = member.GetCustomAttributes(typeof(T), false);
+			return attributes.Length > 0 ? (T)attributes[0] : null;
+		}
+
+		private static FieldInfo[] GetFieldsWith<T>(Type t) where T : Attribute
+		{
+			return Array.FindAll(Framework.Do.GetFields(t), f => f.IsStatic && GetAttribute<T>(f) != null);
 		}
 
 		/// <summary>
@@ -263,12 +294,12 @@ namespace MoonSharp.Interpreter
 		{
 			Table table = CreateModuleNamespace(gtable, t);
 
-			foreach (MethodInfo mi in Framework.Do.GetMethods(t).Where(__mi => __mi.IsStatic))
+			foreach (MethodInfo mi in Array.FindAll(Framework.Do.GetMethods(t), m => m.IsStatic))
 			{
-				if (mi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).ToArray().Length > 0)
-				{
-					MoonSharpModuleMethodAttribute attr = (MoonSharpModuleMethodAttribute)mi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).First();
+				var attr = GetAttribute<MoonSharpModuleMethodAttribute>(mi);
 
+				if (attr != null)
+				{
 					if (!CallbackFunction.CheckCallbackSignature(mi, true))
 							throw new ArgumentException(string.Format("Method {0} does not have the right signature.", mi.Name));
 
@@ -290,17 +321,17 @@ namespace MoonSharp.Interpreter
 				}
 			}
 
-			foreach (FieldInfo fi in Framework.Do.GetFields(t).Where(_mi => _mi.IsStatic && _mi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).ToArray().Length > 0))
+			foreach (FieldInfo fi in GetFieldsWith<MoonSharpModuleMethodAttribute>(t))
 			{
-				MoonSharpModuleMethodAttribute attr = (MoonSharpModuleMethodAttribute)fi.GetCustomAttributes(typeof(MoonSharpModuleMethodAttribute), false).First();
+				var attr = GetAttribute<MoonSharpModuleMethodAttribute>(fi);
 				string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : fi.Name;
 
 				RegisterScriptField(fi, null, table, t, name);
 			}
 
-			foreach (FieldInfo fi in Framework.Do.GetFields(t).Where(_mi => _mi.IsStatic && _mi.GetCustomAttributes(typeof(MoonSharpModuleConstantAttribute), false).ToArray().Length > 0))
+			foreach (FieldInfo fi in GetFieldsWith<MoonSharpModuleConstantAttribute>(t))
 			{
-				MoonSharpModuleConstantAttribute attr = (MoonSharpModuleConstantAttribute)fi.GetCustomAttributes(typeof(MoonSharpModuleConstantAttribute), false).First();
+				var attr = GetAttribute<MoonSharpModuleConstantAttribute>(fi);
 				string name = (!string.IsNullOrEmpty(attr.Name)) ? attr.Name : fi.Name;
 
 				RegisterScriptFieldAsConst(fi, null, table, t, name);
@@ -332,10 +363,8 @@ namespace MoonSharp.Interpreter
 		/// on its first call instead of in every new Script. It is a C# function whose calls tail-call the
 		/// compiled function, so the Lua code runs exactly as if it had been registered compiled.
 		/// </summary>
-		private static void RegisterLazyScriptField(FieldInfo fi, Table table, string name)
+		private static void RegisterLazyScriptField(string code, Table table, string name)
 		{
-			string code = fi.GetValue(null) as string;
-
 			// The source is registered now, as before, so chunk names ("chunk_1") do not change.
 			Script script = table.OwnerScript;
 			SourceCode source = script.AddFunctionSource(code, name);
@@ -368,7 +397,7 @@ namespace MoonSharp.Interpreter
 
 		private static Table CreateModuleNamespace(Table gtable, Type t)
 		{
-			MoonSharpModuleAttribute attr = (MoonSharpModuleAttribute)(Framework.Do.GetCustomAttributes(t, typeof(MoonSharpModuleAttribute), false).First());
+			MoonSharpModuleAttribute attr = GetAttribute<MoonSharpModuleAttribute>(t);
 
 			return CreateModuleNamespace(gtable, attr.Namespace);
 		}

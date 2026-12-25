@@ -1,4 +1,5 @@
-﻿
+﻿using System;
+
 namespace MoonSharp.Interpreter.Execution.VM
 {
 	/// <summary>
@@ -13,6 +14,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// can change without a new dump format.
 	///
 	/// A fused opcode finds its operands in fields that the original opcode leaves free, listed in OpCode.cs.
+	///
+	/// Some patterns take for granted what the compiler always writes around them: the TOBOOL or CNOT after a
+	/// comparison, the SWAP of a method call, the instructions of a generic for around its call. A dump is held
+	/// to the same by <see cref="DumpCheck"/>, which refuses one where it does not hold. A pattern that starts
+	/// to take more for granted needs its rule there (src/DevTools/Research/CheckedBytecode finds what is missing).
 	///
 	/// Ideas from Luau's JUMPIFLT/JUMPXEQK* compare-and-branch and ADDK..POWK opcodes
 	/// (Bytecode.h#L214-L245), no code copied.
@@ -41,12 +47,32 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal const int ToBranch = 64;    // a condition takes the result
 
 		/// <summary>
+		/// Fuses the instructions of the function whose Meta is at <paramref name="meta"/>, without those of the functions
+		/// inside it. For a function without register code: the others run as stack code only for a debugger, unfused.
+		/// </summary>
+		internal static void FuseFunction(ByteCode bc, int meta)
+		{
+			int from = meta, end = Math.Min(meta + bc.Code[meta].NumVal + 1, bc.Count);
+
+			for (int p = meta + 1; p < end; p++)
+			{
+				if (bc.Code[p].OpCode == OpCode.Meta)
+				{
+					Fuse(bc, from, p);
+					p += Math.Max(bc.Code[p].NumVal, 0); // a damaged dump can have any length
+					from = p + 1;
+				}
+			}
+
+			Fuse(bc, from, end);
+		}
+
+		/// <summary>
 		/// Fuses the instructions from <paramref name="from"/> on.
 		/// </summary>
-		internal static void Fuse(ByteCode bc, int from)
+		internal static void Fuse(ByteCode bc, int from, int count)
 		{
 			CodeInstruction[] code = bc.Code;
-			int count = bc.Count;
 
 			for (int p = from; p < count; p++)
 			{
@@ -288,7 +314,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			int q = p + 4;
 
-			if (OpAt(code, p + 3) != OpCode.Call || bc.NameOf(ref code[p + 3]) != Processor.IteratorCallName)
+			if (OpAt(code, p + 3) != OpCode.IterCall)
 				return false;
 
 			while (OpAt(code, q) == OpCode.StoreLcl)
@@ -478,7 +504,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return;
 				}
 
-				if (symbols[parameters - 1].i_Name == WellKnownSymbols.VARARGS)
+				if (symbols[parameters - 1].i_VarArgs)
 				{
 					hasVarArgs = true;
 					parameters--;
@@ -693,7 +719,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		static bool IsSingleLocal(ByteCode bc, ref CodeInstruction i)
 		{
-			return IsLocal(bc, ref i) && bc.Symbols[i.Ref].i_Name != WellKnownSymbols.VARARGS;
+			return IsLocal(bc, ref i) && !bc.Symbols[i.Ref].i_VarArgs;
 		}
 
 		static OpCode OpAt(CodeInstruction[] code, int q)

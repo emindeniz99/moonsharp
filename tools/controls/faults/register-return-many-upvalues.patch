@@ -1,0 +1,18 @@
+Fault: register code: a return of no or several values does not close the upvalues of the function
+Test: unit ClosureTests.ClosuresShareAnUpvalue REGISTER_VM=1
+Test: unit ClosureTests.ClosuresShareAnUpvalue REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index ecc283c0..e0297858 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -2631,9 +2631,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						goto transfer;
+ 					}
+ 
+-					if (m_OpenUpvalues != null && m_OpenUpvalues.Index >= bp)
+-						CloseUpvalues(bp);
+-
+ 					int function = bp - frame.ArgCount - 1;
+ 
+ 					// As ExecRet: return n, f(n - 1) copies all of them again at every level.

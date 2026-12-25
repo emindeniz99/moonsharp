@@ -7,15 +7,15 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	class LabelStatement : Statement
 	{
 		public string Label { get; private set; }
-		public int Address { get; private set; }
 		public SourceRef SourceRef { get; private set; }
 		public Token NameToken { get; private set; }
 
 		internal int DefinedVarsCount { get; private set; }
 		internal string LastDefinedVarName { get; private set; }
 
-		List<GotoStatement> m_Gotos = new List<GotoStatement>();
-		RuntimeScopeBlock m_StackFrame;
+		internal List<GotoStatement> m_Gotos = new List<GotoStatement>();
+		internal RuntimeScopeBlock m_StackFrame;
+		internal int CleanFrom;
 		int m_LoopStackValues;
 
 
@@ -59,12 +59,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			// so a closure that captured one keeps it (lparser.c, movegotosout: a pending close at the label's level).
 			bool jumpedBackTo = m_Gotos.Exists(g => !g.IsCompiled);
 
-			bc.Emit_Clean(m_StackFrame, jumpedBackTo ? m_StackFrame.From + DefinedVarsCount : m_StackFrame.To + 1);
+			CleanFrom = jumpedBackTo ? m_StackFrame.From + DefinedVarsCount : m_StackFrame.To + 1;
+			bc.Emit_Clean(m_StackFrame, CleanFrom);
 
-			Address = bc.GetJumpPointForLastInstruction();
+			int address = bc.GetJumpPointForLastInstruction();
 
 			foreach (var gotostat in m_Gotos)
-				gotostat.SetAddress(bc, this.Address);
+				gotostat.SetAddress(bc, address);
 		}
 
 		internal void SetScope(RuntimeScopeBlock runtimeScopeBlock)

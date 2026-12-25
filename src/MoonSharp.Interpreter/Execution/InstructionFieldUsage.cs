@@ -55,10 +55,9 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.NewTable:
 				case OpCode.Copy:
 				case OpCode.TblInitI:
-				case OpCode.ExpTuple:
 				case OpCode.IterPrep:
 				case OpCode.IterPrepLuau:
-				case OpCode.Incr:
+				case OpCode.IterCall:
 				case OpCode.ToNum:
 				case OpCode.ToStr:
 				case OpCode.Ret:
@@ -101,6 +100,8 @@ namespace MoonSharp.Interpreter.Execution
 				case OpCode.Closure:
 					return InstructionFieldUsage.SymbolList | InstructionFieldUsage.NumValAsCodeAddress;
 				case OpCode.Nop:
+				case OpCode.RegResume:
+				case OpCode.RegCont:
 				case OpCode.Debug:
 				case OpCode.Invalid:
 				case OpCode.GlobalDef:

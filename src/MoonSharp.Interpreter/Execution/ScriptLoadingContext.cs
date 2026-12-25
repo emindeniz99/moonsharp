@@ -3,16 +3,63 @@ using MoonSharp.Interpreter.Tree;
 
 namespace MoonSharp.Interpreter.Execution
 {
+	/// <summary>
+	/// A stack of the items that wait for the end of their list. One array type for each kind of item: copying
+	/// from an object[] into a typed array checks every element, 900 instructions for a list on Mono.
+	/// </summary>
+	struct WaitingList<T> where T : class
+	{
+		T[] m_Items;
+		public int Count;
+
+		public void Add(T item)
+		{
+			if (m_Items == null)
+				m_Items = new T[16];
+			else if (Count == m_Items.Length)
+				System.Array.Resize(ref m_Items, Count * 2);
+
+			m_Items[Count++] = item;
+		}
+
+		public T this[int index]
+		{
+			get { return m_Items[index]; }
+		}
+
+		/// <summary>The items from number <paramref name="first"/> on, which wait no longer.</summary>
+		public T[] Take(int first)
+		{
+			T[] items = new T[Count - first];
+
+			// Most lists have one or two items, and Array.Copy takes 130 instructions on Mono before it copies. With
+			// more items, the check of each store into a T[] costs .NET more than the call.
+			if (items.Length > 2)
+				System.Array.Copy(m_Items, first, items, 0, items.Length);
+			else
+				for (int i = 0; i < items.Length; i++)
+					items[i] = m_Items[first + i];
+
+			Release(first);
+			return items;
+		}
+
+		public void Release(int first)
+		{
+			while (Count > first)
+				m_Items[--Count] = null;
+		}
+	}
+
 	class ScriptLoadingContext
 	{
 		public Script Script { get; private set; }
 		public BuildTimeScope Scope { get; set; }
-		public SourceCode Source { get; set; }
+		// The places that can have a breakpoint: SourceText.Refs gets them when the source is parsed.
+		public System.Collections.Generic.List<SourceRef> Refs { get; set; }
 		public bool Anonymous { get; set; }
 		public bool IsDynamicExpression { get; set; }
 		public Lexer Lexer { get; set; }
-		// How many names the Script had before this load (NameTable).
-		public int FirstName;
 
 		// Nesting of the expressions and blocks being parsed. After an error the context is dropped, so nothing
 		// needs to leave its level.
@@ -31,6 +78,17 @@ namespace MoonSharp.Interpreter.Execution
 		// that leaves loops pops the difference (GotoStatement).
 		public int LoopStackValues;
 
+		// The operands and operators of the chains that are being parsed (BinaryOperatorExpression.ChainItem).
+		internal Tree.Expressions.BinaryOperatorExpression.ChainItem[] Chain;
+		internal int ChainCount;
+
+		// The items of the lists that are being parsed: the arguments of a call, the statements of a block, the names
+		// of a local statement. Those of a list inside another stand above it. A list is then one array of its
+		// exact length.
+		public WaitingList<Expression> Expressions;
+		public WaitingList<Statement> Statements;
+		public WaitingList<string> Names;
+
 		// Calls parsed so far, without those in the bodies of functions already parsed (TableConstructor).
 		public int CallCount;
 
@@ -41,7 +99,7 @@ namespace MoonSharp.Interpreter.Execution
 			if (probe)
 				m_LowestLevel = m_SyntaxDepth;
 
-			if (m_SyntaxDepth > VM.Processor.MAX_NATIVE_NESTING || !VM.Processor.HasStackLeft(probe))
+			if (m_SyntaxDepth > VM.Processor.MAX_NATIVE_NESTING || !VM.Processor.HasStackLeft(probe, m_SyntaxDepth))
 				throw new SyntaxErrorException(Lexer.Current, "chunk has too many syntax levels");
 		}
 

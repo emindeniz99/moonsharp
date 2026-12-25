@@ -1,7 +1,12 @@
 // loads count <root> <sources.txt> [rounds]      under callgrind: one dump for <rounds> loads of every source
 // loads time <root> <sources.txt> [runs]         thread CPU time of one load of every source: best and median, ns per KB
 // loads bytes <root> <sources.txt>               bytes allocated by one load of every source, per KB, and the types (.NET only)
+// loads kept <root> <sources.txt>                bytes that a script keeps of every source while it holds the functions, per KB
+// loads census <root> <sources.txt>              what those bytes are, by part of a chunk (.NET only; Census.cs)
 // loads texts <root> <sources.txt> <variants>    one line per source and per damaged form of it: the dump's hash or the error
+//                                               (with LOADS_LUA=5.2 in the environment: loaded as Lua 5.2)
+// loads reload [loads] [file]                    a script loads one 4.9 KB text, or a file, again and again with load(): bytes
+//                                               allocated per load (.NET only) and bytes kept per load
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Tracing;
@@ -96,12 +101,14 @@ static class Program
 
 	// The dump of a source (length and hash), or the error as the host sees it.
 	static LuauFeatures s_Luau;
+	// LOADS_LUA=5.2: the texts are loaded as Lua 5.2, not as the version that a Script has when nobody chose one.
+	static readonly bool s_Lua52 = Environment.GetEnvironmentVariable("LOADS_LUA") == "5.2";
 
 	static string Line(string name, string code)
 	{
 		try
 		{
-			Script script = new Script(CoreModules.None);
+			Script script = s_Lua52 ? new Script(CoreModules.None, LuaVersion.Lua52) : new Script(CoreModules.None);
 			script.Options.LuauFeatures = s_Luau;
 			DynValue f = script.LoadString(code, null, name);
 			using (var stream = new MemoryStream())
@@ -120,8 +127,63 @@ static class Program
 		}
 	}
 
+	// What a game does at each hot reload: one Script, the same text loaded again, the function of the last load dropped.
+	static int Reload(int loads, string file)
+	{
+		const string function = "local function f(a, b) local t = { x = a, y = b, 1, 2 } for i = 1, #t do t.x = t.x + t[i] * i end "
+			+ "if t.x > 10 and b then return t.x, 'big' else return -t.y end end ";
+		var text = new System.Text.StringBuilder();
+		if (file != null) text.Append('\n').Append(File.ReadAllText(file));
+		else while (text.Length < 4900) text.Append(function);
+
+		Script script = new Script(CoreModules.Preset_Complete);
+		script.Globals["text"] = text.ToString();
+		// Each load has another first line, so that no cache of texts could answer.
+		DynValue loader = script.DoString("local n = 0 return function() n = n + 1 return load('local x' .. n .. ' ' .. text) end");
+		for (int i = 0; i < 3; i++) script.Call(loader);
+		long kept = GC.GetTotalMemory(true);
+#if NET8_0_OR_GREATER
+		long before = GC.GetAllocatedBytesForCurrentThread();
+#endif
+		for (int i = 0; i < loads; i++) script.Call(loader);
+#if NET8_0_OR_GREATER
+		Console.WriteLine("{0} loads: {1:F0} bytes each", loads, (GC.GetAllocatedBytesForCurrentThread() - before) / (double)loads);
+#endif
+		Console.WriteLine("kept per load: {0:F0} bytes", (GC.GetTotalMemory(true) - kept) / (double)loads);
+		return 0;
+	}
+
 	static int Main(string[] args)
 	{
+		// REGISTER_VM=0 loads without register code, where the build has it (ScriptOptions.RegisterVm).
+		if (Environment.GetEnvironmentVariable("REGISTER_VM") == "0")
+		{
+			var registerVm = typeof(ScriptOptions).GetProperty("RegisterVm");
+			if (registerVm != null) registerVm.SetValue(Script.DefaultOptions, false, null);
+		}
+
+		if (args[0] == "register")
+		{
+			// How many functions of the sources got register code, and why the others did not.
+			var files = new List<KeyValuePair<string, string>>();
+			foreach (string line in File.ReadAllLines(args[2]))
+				if (line.Trim().Length > 0 && !line.StartsWith("#"))
+					foreach (string f in Directory.GetFiles(Path.Combine(args[1], Path.GetDirectoryName(line.Trim())), Path.GetFileName(line.Trim())))
+						files.Add(new KeyValuePair<string, string>(f, File.ReadAllText(f)));
+			foreach (var file in files)
+				try { new Script(CoreModules.None).LoadString(file.Value, null, file.Key); } catch (SyntaxErrorException) { }
+			Type compiler = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Tree.RegisterCompiler");
+			var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+			Console.WriteLine("register code: " + compiler.GetField("s_Compiled", flags).GetValue(null) + " functions");
+			foreach (var reason in (Dictionary<string, int>)compiler.GetField("s_Fallbacks", flags).GetValue(null))
+				Console.WriteLine("stack code only: " + reason.Value + " " + reason.Key);
+			return 0;
+		}
+
+
+		if (args[0] == "reload")
+			return Reload(args.Length > 1 ? int.Parse(args[1]) : 400, args.Length > 2 ? args[2] : null);
+
 		string root = Path.GetFullPath(args[1]);
 		var sources = Read(root, args[2]);
 		long chars = sources.Sum(s => (long)s.Value.Length);
@@ -207,6 +269,25 @@ static class Program
 			times.Sort();
 			Console.WriteLine("ns per KB: best {0:F0}, median {1:F0}; one load of all: best {2:F1} ms", times[0] * 1e6 / (goodChars / 1024.0),
 				times[times.Count / 2] * 1e6 / (goodChars / 1024.0), times[0]);
+		}
+		else if (args[0] == "census")
+			return Census.Run(root, good);
+		else if (args[0] == "kept")
+		{
+			// What stays after a collection while the script and the loaded functions live: the code of both engines.
+			LoadAll(new Script(CoreModules.None), good);
+			Script script = new Script(CoreModules.None);
+			var functions = new List<DynValue>();
+			long before = GC.GetTotalMemory(true);
+
+			// Read here: the program has the sources too, and a script that holds such a string costs nothing more.
+			foreach (var s in good)
+				functions.Add(script.LoadString(File.ReadAllText(Path.Combine(root, s.Key)), null, s.Key));
+
+			long kept = GC.GetTotalMemory(true) - before;
+			Console.WriteLine("kept per KB: {0:F0} bytes ({1:F1} times the source as UTF-16)", kept / (goodChars / 1024.0), kept / (2.0 * goodChars));
+			GC.KeepAlive(functions);
+			GC.KeepAlive(script);
 		}
 #if NET8_0_OR_GREATER
 		else if (args[0] == "bytes")

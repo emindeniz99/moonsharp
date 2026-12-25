@@ -195,7 +195,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("t:3: <continue> at line 3 jumps over the local 'y' that the condition of the loop uses",
 				ErrorOf("local y = 1\nrepeat\nif y then continue end\nlocal y = 2\nuntil y"));
 			Assert.AreEqual("t:2: <continue> at line 2 not inside a loop", ErrorOf("for i = 1, 2 do local f = function()\ncontinue end end"));
-			Assert.AreEqual("t:1: unexpected symbol near 'print'", ErrorOf("for i = 1, 2 do continue print(i) end"));
+			Assert.AreEqual("t:1: 'end' expected near 'print'", ErrorOf("for i = 1, 2 do continue print(i) end"));
 		}
 
 		[Test]
@@ -372,7 +372,10 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 		public void Luau_IfExpression_ErrorsDoNotNameTheWrongVariable()
 		{
 			Assert.AreEqual("t:1: attempt to index a nil value", ErrorOf("local c, a, b = 1; return (if c then a else b).x"));
-			Assert.AreEqual("t:1: attempt to perform arithmetic on a nil value", ErrorOf("local c, a, b = 1; return a + (if c then 2 else b)"));
+			// Register code knows that the left operand is the local; stack code loses it behind the jumps of the right one.
+			Assert.AreEqual(Script.DefaultOptions.RegisterVm ? "t:1: attempt to perform arithmetic on local 'a' (a nil value)" : "t:1: attempt to perform arithmetic on a nil value",
+				ErrorOf("local c, a, b = 1; return a + (if c then 2 else b)"));
+			Assert.AreEqual("t:1: attempt to perform arithmetic on a nil value", ErrorOf("local c, a, b = 1; return (if c then b else 2) + 1"));
 			Assert.AreEqual("t:1: attempt to index local 'a' (a nil value)", ErrorOf("local c, a, b = 1; return if c then a.x else b"));
 		}
 
@@ -451,23 +454,33 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 		// Only a dump with an opcode of its own has a format of its own.
 		[Lua52]
 		[Test]
-		public void Luau_Dump_HasItsOwnVersionOnlyWithItsOwnOpcodes()
+		public void Luau_Dump_SaysSoOnlyWithItsOwnOpcodes()
 		{
-			Assert.AreEqual(0x160, DumpVersion("for k, v in pairs({}) do end", true));
-			Assert.AreEqual(0x15E, DumpVersion("local x: number = 0b11 x += 1_0 for i = 1, 2 do if i == x then continue end end return if x then `a` else 4 // 2", true));
-			Assert.AreEqual(0x160, DumpVersion("local x = 1 return x // 2", true));
-			Assert.AreEqual(0x160, DumpVersion("local x = 1 return `{x}`", true));
-			Assert.AreEqual(0x15F, DumpVersion("local x = 1 return function() x //= 2 end", false));
+			Assert.AreEqual(Luau | Locations, DumpFlags("for k, v in pairs({}) do end", true));
+			Assert.AreEqual(Locations, DumpFlags("local x: number = 0b11 x += 1_0 for i = 1, 2 do if i == x then continue end end return if x then `a` else 4 // 2", true));
+			Assert.AreEqual(Luau | Locations, DumpFlags("local x = 1 return x // 2", true));
+			Assert.AreEqual(Luau | Locations, DumpFlags("local x = 1 return `{x}`", true));
+			Assert.AreEqual(Luau, DumpFlags("local x = 1 return function() x //= 2 end", false));
 		}
 
-		static int DumpVersion(string code, bool locations)
+		// The flags of a dump (the byte after its version), without the one of Lua 5.5.
+		const int Locations = 1, Luau = 2;
+
+		static int DumpFlags(string code, bool locations)
 		{
 			Script script = NewScript();
 			var dump = new MemoryStream();
 			script.Dump(script.LoadString(code), dump, locations);
 			dump.Position = 0;
-			Assert.AreEqual(DataType.Function, new Script().LoadStream(dump).Type, "a Script without the option loads it");
-			return BitConverter.ToInt16(dump.ToArray(), 9);
+int flags = dump.ToArray()[11] & ~(4 | 8); // without the marks of Lua 5.5 and of register code
+
+			// A Script without the option loads what its own compiler could have written.
+			if ((flags & Luau) == 0)
+				Assert.AreEqual(DataType.Function, new Script().LoadStream(dump).Type);
+			else
+				StringAssert.Contains("the chunk was compiled with Luau syntax", Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(dump)).Message);
+
+			return flags;
 		}
 
 		// Code of Lua 5.2 compiles to the same instructions and locations with the option, but for its generic for loops.

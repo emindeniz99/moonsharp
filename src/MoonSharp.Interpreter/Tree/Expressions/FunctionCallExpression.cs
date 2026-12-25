@@ -6,11 +6,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class FunctionCallExpression : Expression
 	{
-		List<Expression> m_Arguments;
-		Expression m_Function;
-		string m_Name;
-		string m_DebugErr;
-		int m_Line; // where the expression starts, the line of a call in Lua
+		static readonly Expression[] s_NoArguments = new Expression[0];
+		internal Expression[] m_Arguments;
+		internal Expression m_Function;
+		internal string m_Name;
+		internal string m_DebugErr;
+		internal int SelfAddress = -1;
+		internal int m_Line; // where the expression starts, the line of a call in Lua
 
 		internal SourceRef SourceRef { get; private set; }
 
@@ -23,7 +25,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_Name = thisCallName.HasValue ? thisCallName.Text : null;
 			m_DebugErr = function.GetFriendlyDebugName();
 			m_Function = function;
-			m_Line = line;
+			// Lua 5.5 gives a call the line where its arguments start: in a chain over several lines, the line of the
+			// call that failed and not the first line of the statement. Lua 5.2 gives it the line of the expression.
+			m_Line = lcontext.Lexer.Lua55 ? lcontext.Lexer.Current.FromLine : line;
 			lcontext.CallCount++;
 
 			switch (lcontext.Lexer.Current.Type)
@@ -34,7 +38,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					Token t = lcontext.Lexer.Current;
 					if (t.Type == TokenType.Brk_Close_Round)
 					{
-						m_Arguments = new List<Expression>();
+						m_Arguments = s_NoArguments;
 						SourceRef = callToken.GetSourceRef(t);
 						lcontext.Lexer.Next();
 					}
@@ -47,22 +51,19 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case TokenType.String:
 				case TokenType.String_Long:
 					{
-						m_Arguments = new List<Expression>();
-						Expression le = new LiteralExpression(lcontext, lcontext.Lexer.Current);
-						m_Arguments.Add(le);
+						m_Arguments = new Expression[] { new LiteralExpression(lcontext, lcontext.Lexer.Current) };
 						SourceRef = callToken.GetSourceRef(lcontext.Lexer.Current);
 					}
 					break;
 				case TokenType.Brk_Open_Curly:
 				case TokenType.Brk_Open_Curly_Shared:
 					{
-						m_Arguments = new List<Expression>();
-						m_Arguments.Add(new TableConstructor(lcontext, lcontext.Lexer.Current.Type == TokenType.Brk_Open_Curly_Shared));
+						m_Arguments = new Expression[] { new TableConstructor(lcontext, lcontext.Lexer.Current.Type == TokenType.Brk_Open_Curly_Shared) };
 						SourceRef = callToken.GetSourceRefUpTo(lcontext.Lexer.Current);
 					}
 					break;
 				default:
-					throw new SyntaxErrorException(lcontext.Lexer.Current, "function arguments expected")
+					throw new SyntaxErrorException(lcontext.Lexer.Current, "function arguments expected near {0}", Near(lcontext.Lexer.Current))
 					{
 						IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
 					};
@@ -82,18 +83,19 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		internal override void CompileSuffix(Execution.VM.ByteCode bc)
 		{
-			int argslen = m_Arguments.Count;
+			int argslen = m_Arguments.Length;
 
 			if (!string.IsNullOrEmpty(m_Name))
 			{
 				bc.Emit_Copy(0);
-				bc.Emit_Index(DynValue.NewString(m_Name), true);
+				bc.Emit_Index(m_Name);
 				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), SourceRef.FromLine);
+				SelfAddress = bc.GetJumpPointForLastInstruction();
 				bc.Emit_Swap(0, 1);
 				++argslen;
 			}
 
-			for (int i = 0; i < m_Arguments.Count; i++)
+			for (int i = 0; i < m_Arguments.Length; i++)
 				m_Arguments[i].Compile(bc);
 
 			if (!string.IsNullOrEmpty(m_Name))
@@ -106,6 +108,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
+			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

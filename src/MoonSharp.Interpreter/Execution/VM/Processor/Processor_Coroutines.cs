@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Runtime.ExceptionServices;
+using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -135,6 +137,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>Whether a wait for C# work can leave the code that runs here.</summary>
 		internal bool CanWait { get { return m_CanYield && !ResumerCannotWait; } }
+
+		// False while a C# function that cannot be resumed (string.gsub, table.sort, a host's call) runs a script function.
+		internal bool CanYield { get { return m_CanYield; } }
 		// What the interrupt handler's count was when the host's outermost resume ended in a wait, and how many
 		// instructions were left until the handler's next call: none, or less, when steps of the compiler or of a memory
 		// measurement went over it, which count between two instructions. 0 executed for a wait inside coroutine.resume.
@@ -170,8 +175,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_Debug.Executed = m_WaitExecuted;
 			m_Debug.NextInterruptCheck = m_WaitExecuted + m_WaitRemaining;
 
-			if (m_Debug.ActiveDebugger == null)
+			if (m_Debug.Watcher == null)
 				m_Debug.Armed = m_Debug.Countdown = (int)Math.Max(0, m_WaitRemaining);
+
+			if (m_Debug.Profiler != null)
+			{
+				m_Debug.Profiler.Due += m_WaitExecuted;
+				m_Debug.ArmProfiler();
+			}
 		}
 
 		/// <summary>
@@ -203,8 +214,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The host stops a coroutine that has not ended: it is dead, and none of its code runs any more, no error
 		/// handler and no close handler that is a Lua function. A __close that is a C# function is the host's own
-		/// clean-up and is called, as after any stop by the host (<see cref="CloseForLeaving"/>). Its stacks stay
-		/// as they are for the closures that still read them.
+		/// clean-up and is called, as after any stop by the host (<see cref="CloseForLeaving"/>).
 		/// </summary>
 		internal void Coroutine_Abandon()
 		{
@@ -218,11 +228,73 @@ namespace MoonSharp.Interpreter.Execution.VM
 					m_Leaving = new OperationCanceledException();
 					CloseForLeaving(-1);
 				}
+
+				LetGo(false);
 			}
 		}
 
 		public CoroutineState State { get { return m_State; } }
 		public Coroutine AssociatedCoroutine { get; set; }
+
+		// The frames of the last error that no pcall on this coroutine's stack was there for, as it found them, and where it
+		// was: unwinding takes the frames away before it is known whether the coroutine dies.
+		struct KeptStack
+		{
+			public Exception Error;
+			public SourceRef Location;
+			public CallStack Frames;
+		}
+
+		KeptStack m_Kept;
+
+		/// <summary>
+		/// Keeps the frames for debug.traceback, in case <paramref name="error"/> ends this coroutine. The innermost loop that
+		/// it leaves sees all of them. Not the middle of a deep stack: the memory limit does not count what is made here.
+		/// </summary>
+		private void KeepStack(Exception error, int address)
+		{
+			if (m_Parent == null || ReferenceEquals(error, m_Kept.Error))
+				return;
+
+			int last = m_ExecutionStack.Count - ScriptStackTrace.KEPT;
+			SourceRef afterGap = last > ScriptStackTrace.KEPT ? CallLocation(ref CompleteFrame(last - 1), last) : null;
+			m_Kept = new KeptStack { Error = error, Location = GetCurrentSourceRef(address), Frames = m_ExecutionStack.Copy(ScriptStackTrace.KEPT, afterGap) };
+		}
+
+		/// <summary>
+		/// The one place where a coroutine ends, whichever way. A script can hold it for long. After an error or a stop the
+		/// frames stay, as in Lua, and with them their functions, which the memory limit counts.
+		/// </summary>
+		private void LetGo(bool failed)
+		{
+			// A stop does not unwind the frames. Closures that are left see the last values of their upvalues.
+			CloseUpvalues(0);
+
+			if (m_RegisterTop != 0)
+				ClearRegisters();
+
+			m_RegisterTop = 0;
+			m_ValueStack.ClearUsed();
+
+			// A C# function that is the body fails outside of any loop: nothing was kept, and its frame is still there.
+			if (failed && m_Kept.Frames != null)
+				m_ExecutionStack = m_Kept.Frames;
+			else if (!failed)
+				m_ExecutionStack.ClearUsed();
+
+			m_Kept = new KeptStack { Location = failed ? m_Kept.Location : null };
+
+
+			// Most have only some of these: see WriteBarrier.
+			if (m_RunningChunk != null) m_RunningChunk = null;
+			if (m_CallContexts != null) m_CallContexts = null;
+			if (m_CallArguments != null) m_CallArguments = null;
+			if (m_ProtectedContext != null) m_ProtectedContext = null;
+			if (m_YieldRequest != null) m_YieldRequest = null;
+			if (m_YieldValues != null) m_YieldValues = null;
+			if (m_PendingCloses != null) m_PendingCloses = null;
+			m_YieldCount = -1;
+		}
 
 		public DynValue Coroutine_Resume(DynValue[] args)
 		{
@@ -280,7 +352,30 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					// A C# function as the body (coroutine.create(select)): call it as the VM calls one. A tail
 					// call it returns runs here as the coroutine's code; a yield it returns suspends it.
-					int ip = Internal_ExecCall(PushHostArguments(args), -1);
+					string name = ((CallbackFunction)m_ValueStack.Peek().Object).Name;
+					int ip;
+
+					try
+					{
+						ip = Internal_ExecCall(PushHostArguments(args), -1);
+					}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+					catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+					{
+						ex.NameTheFunction(name);
+						throw;
+					}
+					catch (Exception thrown) // no loop is in between that would capture it
+					{
+						ExceptionDispatchInfo.Capture(thrown).Throw();
+						throw;
+					}
+#else
+					catch (ScriptRuntimeException ex) when (ex.NameTheFunction(name))
+					{
+						throw; // not reached: the filter only looks
+					}
+#endif
 
 					if (ip == YIELD_SPECIAL_TRAP)
 						retVal = m_ValueStack.Pop().ToScalar();
@@ -387,6 +482,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					m_State = CoroutineState.Dead;
 				}
+
+				if (m_State == CoroutineState.Dead)
+					LetGo(!completed);
 
 				if (m_AutoYields)
 					m_Debug.AutoYielding--;

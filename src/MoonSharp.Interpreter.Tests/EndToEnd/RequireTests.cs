@@ -48,6 +48,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(2, ex.Line);
 		}
 
+		// lua skips the first line of a file when it starts with '#', not only "#!": a note of a generator, a line for a
+		// tool. Text that load is given is no file, and neither is an expression that starts with the length operator.
+		[Test]
+		public void AFileMayStartWithALineThatStartsWithAHash()
+		{
+			var files = new Dictionary<string, string>
+			{
+				["note"] = "# made by a tool\nreturn 7", ["bang"] = "#!/usr/bin/lua\nreturn 8", ["only"] = "# nothing else",
+				["bom"] = "\uFEFF# with a mark\nreturn 9", ["second"] = "return 1\n# no comment here",
+			};
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua55, LuaVersion.Lua52 })
+			{
+				var s = new Script(CoreModules.Preset_Complete, version);
+				s.Options.ScriptLoader = new FilesLoader(files, "?");
+
+				Assert.AreEqual("7 8 0 9 7 7", s.DoString(@"
+					local t = { loadfile('note')(), loadfile('bang')(), select('#', loadfile('only')()), dofile('bom'), require('note'), dofile('note') }
+					return table.concat(t, ' ')").String);
+				Assert.AreEqual(2, s.DoFile("note").Number + s.DoString("local t = {1, 2, 3, 4, 5} return #t - 10").Number);
+				Assert.IsTrue(s.DoString("return loadfile('second') == nil and load('# made by a tool\\nreturn 7') == nil").Boolean);
+				s.Globals["t"] = new Table(s, DynValue.NewNumber(1), DynValue.NewNumber(2), DynValue.NewNumber(3));
+				Assert.AreEqual(3, s.CreateDynamicExpression("#t").Evaluate(null).Number, "an expression");
+			}
+		}
+
 		// Hosts register modules written in C# in package.preload, and they are found before any file.
 		[Test]
 		public void Preload_HostFunctionIsTheLoader()
@@ -141,6 +167,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.AreEqual("error loading module 'locked' from file 'locked.lua':\n\tPermission denied", r.Tuple[0].String);
 			Assert.AreEqual("error loading module 'other':\n\tno connection", r.Tuple[1].String);
+		}
+
+		// Lua 5.2 and 5.5 put the module and its file before the message of a module that does not compile. A library
+		// with a file that Lua 5.5 refuses (vstruct 2.1.1 assigns to a loop variable) showed the difference.
+		[EveryLuaVersion]
+		[Test]
+		public void ModuleWithASyntaxError_NamesTheModuleAndItsFile()
+		{
+			Script s = NewScript(new FilesLoader(new Dictionary<string, string> { { "bad", "local x = = 1" } }, "?"));
+			s.Options.UseLuaErrorLocations = true;
+
+			Assert.AreEqual("error loading module 'bad' from file 'bad':\n\tbad:1: unexpected symbol near '='",
+				s.DoString("return select(2, pcall(require, 'bad'))").String);
+			Assert.AreEqual("error loading module 'bad' from file 'bad':\n\tbad:1: unexpected symbol near '='",
+				Assert.Throws<SyntaxErrorException>(() => s.DoString("require 'bad'")).DecoratedMessage);
 		}
 
 		[Test]

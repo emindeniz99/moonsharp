@@ -1,0 +1,198 @@
+namespace MoonSharp.Interpreter.Execution.VM
+{
+	// Register code of a function, next to its stack code (ScriptOptions.RegisterVm). Tree/RegisterCompiler.cs makes
+	// it, Processor_Registers.cs runs it, docs/research/2026-12-24-register-engine-plan.md says where it goes.
+	//
+	// R(x) is the slot base + x of the value stack. A local has the slot that the stack code gives it, and the
+	// state of a loop stands where the stack code keeps it, so between two statements a register frame is a
+	// stack frame, and a debugger that is attached goes on in the stack code (RegisterProto.Statements).
+	// RK(x) is R(x), or the constant K[~x] when x < 0. A jump has its target in C. A list that ends in a call
+	// or '...' has the count -1 - n, n being the values before it: the last call left the number of the others.
+	internal enum ROp : byte
+	{
+		Move,       // R(A) = R(B)
+		LoadK,      // R(A) = K[B]
+		LoadN,      // R(A) = K[B], a number
+		LoadNil,    // R(A) = nil
+		GetUpval,   // R(A) = upvalue B
+		SetUpval,   // upvalue B = RK(A)
+		GetTabUp,   // R(A) = upvalue B [name C]
+		SetTabUp,   // upvalue A [name B] = RK(C)
+		GetField,   // R(A) = R(B) [name C]
+		SetField,   // R(A) [name B] = RK(C)
+		GetTable,   // R(A) = R(B) [RK(C)]
+		SetTable,   // R(A) [RK(B)] = RK(C)
+		GetTableM,  // R(A) = R(B) [the values that the last call or ... left from R(C) on]
+		SetTableM,  // R(A) [the values that the last call or ... left from R(B) on] = RK(C)
+		Self,       // R(A + 1) = R(B), R(A) = R(B) [name C]
+
+		AddRR, SubRR, MulRR, DivRR, ModRR, PowRR, FloorDivRR,   // R(A) = R(B) op R(C)
+		AddRK, SubRK, MulRK, DivRK, ModRK, PowRK, FloorDivRK,   // R(A) = R(B) op K[C]
+		AddKR, SubKR, MulKR, DivKR, ModKR, PowKR, FloorDivKR,   // R(A) = K[B] op R(C)
+
+		// Of a Lua 5.5 chunk, which looks for two integers before two floats. A chunk of Lua 5.2 has none of these.
+		AddI, SubI, MulI, DivI, ModI, FloorDivI,          // R(A) = R(B) op R(C)
+		AddIK, SubIK, MulIK, DivIK, ModIK, FloorDivIK,    // R(A) = R(B) op K[C]
+		PowI,       // R(A) = R(B) ^ R(C)
+		LtIJf, LtIJt, // as LtJf ..
+		LeIJf, LeIJt,
+		EqIJf, EqIJt,
+		LenI,       // as Len, GetTable and SetTable
+		GetTableI,
+		SetTableI,
+		Bits,       // R(A) = R(B) op R(C), N: 0 &, 1 |, 2 ~, 3 <<, 4 >>
+		BitNot,     // R(A) = ~R(B)
+		ForPrepI,   // from start, limit and step in R(A) .. what ForLoopI works on there; R(B) = the first value, or to C when there is none
+		ForLoopI,   // the next value into R(B), then to C
+		ToClose,    // R(A) waits to be closed (Processor_ToBeClosed.cs)
+		CloseFrom,  // closes what waits from key A on
+		VarArgTbl,  // N = 1: R(A) = the table of the arguments of '...' in R(B), of function f(...t); N = 0: C values that the
+		            // table in R(B) holds into R(A) ..; C = -1: all
+		GlobalDef,  // 'global x = v': an error unless R(A), its value, is nil
+		Unm,        // R(A) = -R(B)
+		Not,        // R(A) = not R(B)
+		Len,        // R(A) = #R(B)
+		Concat,     // R(A) = RK(B) .. RK(C); the next N are Concats too, each with the result of the one before as its R(C)
+		ToStr,      // R(A) = `{R(B)}`, a string or a number as it is
+		JoinStr,    // R(A) = the string of the C values from R(B) on
+
+		Jmp,        // to C
+		JmpIf,      // if R(A) to C
+		JmpIfNot,   // if not R(A) to C
+		TestSet,    // if (R(B) is true) == (N != 0) then R(A) = R(B), to C
+		LtJf, LtJt, // if (RK(A) < RK(B)) is false (Jf) or true (Jt) to C
+		LeJf, LeJt,
+		EqJf, EqJt,
+
+		ForNum,     // R(A) = tonumber(R(A)), or the error of value B of a numeric for
+		ForPrep,    // R(A), R(A+1), R(A+2) are limit, step, counter: R(B) = counter, or to C when the loop is over
+		ForLoop,    // counter += step; while in range R(B) = counter, to C
+		ForEachPrep,// what a generic for keeps, iterator, state and control variable, in R(A) .. R(A+2) from its values there; N = 1: as Luau
+		ForEach,    // a step over next or the iterator of ipairs into R(B) .. R(B+N-1), past the next two
+		            // instructions, or to C at the end; the next instruction for any other iterator
+		IterCall,   // Call of R(A) with R(A+1), R(A+2): the copies of R(A-3) .. R(A-1) that ForEach made
+		IterTest,   // R(A+2) = R(B), the new control value; to C when it is nil
+
+		Call,       // C results of R(A)(N values from R(A+1)) into R(B) ..; C = -1: all, from R(A)
+		CallT,      // return R(A)(N values from R(A+1))
+		Ret0,       // return
+		Ret1,       // return RK(A)
+		RetN,       // return C values from R(A)
+
+		Closure,    // R(A) = a function, Functions[B]
+		Close,      // the locals from R(A) on go out of scope
+		NewTable,   // R(A) = {} for B named and C positional values; N = 1: prime
+		InitField,  // R(A) [RK(B)] = RK(C), without metamethods
+		NewObject,  // R(A) = {}, N = 1: shared; with the names Names[C] and their values from R(B) on
+		InitName,   // R(A)[K[N]] = RK(C), a name, with the cache B
+		InitArray,  // the next C positional values of table R(A) from R(B); N = 1: the last ones
+		VarArg,     // C values of the '...' in R(B) into R(A) ..; C = -1: all
+		LastArgs,   // the last argument R(A) of the call that follows is the ... in R(B): C# functions read it in place
+		Trap,       // only in RegisterProto.Run: asks the debugger (Processor.RegisterTrap), then runs the instruction of Code
+	}
+
+	internal struct RInstr
+	{
+		public ROp Op;
+		public sbyte N;
+		public short A, B, C;
+	}
+
+	/// <summary>
+	/// The start of a statement: the register code address, the stack code address and the registers above the
+	/// locals that are in use.
+	/// </summary>
+	internal struct RStatement
+	{
+		public int Pc, Address, Temporaries;
+	}
+
+	/// <summary>
+	/// The instructions between which a local is in scope, and the one after which it has its first value. From the
+	/// first, SavedPc is greater. A statement can have no instruction of its own, so that two start at one instruction:
+	/// FromAddress and ToAddress are the stack code addresses of the statement that declares the local and of the last
+	/// one that can name it.
+	/// </summary>
+	internal struct RScope
+	{
+		public int Local, From, To, Written, FromAddress, ToAddress;
+	}
+
+	/// <summary>
+	/// A function that is written inside another: where it starts in the stack code, the register code it has, and
+	/// for each of its upvalues the local or the upvalue of the outer function that it takes.
+	/// </summary>
+	internal struct RFunction
+	{
+		public int Address;
+		public RegisterProto Code;
+		public SymbolRef[] Upvalues;
+	}
+
+	/// <summary>
+	/// The names of the fields of a constructor, all different.
+	/// </summary>
+	internal struct RNames
+	{
+		public string[] Keys;
+		public int[] Hashes;
+		public int Positional; // how many other values follow
+	}
+
+	internal sealed class RegisterProto
+	{
+		public RInstr[] Code;
+		// What the loop runs: Code, or, while the function has a breakpoint, a copy with ROp.Trap at the start of each
+		// statement (BreakpointTraps). Everything else reads Code. The copy is not counted by the memory limit: it is the
+		// debugger's, and a script cannot make one.
+		public RInstr[] Run;
+		// For a debugger, made when one first asks (BreakpointTraps.Statements): for each instruction the index in
+		// Statements of the first statement that starts there, or -1. Those without code start where the next one does.
+		public int[] StatementAt;
+		// The first statement, where a breakpoint on the function's own line is hit.
+		public int FirstStatement;
+		// For each instruction, the address of the stack instruction that does the same.
+		public int[] Stack;
+		// For each instruction, its position in the source: a number for ByteCode.SourceAt.
+		public int[] Sources;
+		public LuaValue[] K;
+		// The caches of the names, null until an instruction runs, then shared with the stack instruction.
+		public FieldCache[] Caches;
+		// The key of each cache: what an error calls the field, the global or the method.
+		public string[] Keys;
+		public RStatement[] Statements;
+		public RScope[] Scopes;
+		public RNames[] Names;
+		// What its Closure instructions make, or null.
+		public RFunction[] Functions;
+		// The name of the function for a traceback, or null and the number of the position that names it (ByteCode.NameOf).
+		public string Name;
+		public int NameSource;
+		// The numbers of the positions of 'function' and of its 'end', for debug.getinfo.
+		public int FirstSource, LastSource;
+		// The names of the locals, in ByteCode.SymbolLists.
+		public int SymbolList;
+		// Parameters and locals come first, temporaries after them.
+		public int Parameters, Locals, FrameSize;
+		// The local that holds '...', or -1.
+		public int VarArgs;
+		// R(0) is _ENV, the upvalue 0.
+		public bool IsChunk;
+
+		/// <summary>
+		/// What it holds, for <see cref="MemoryMeter"/>.
+		/// </summary>
+		public int Bytes
+		{
+			get
+			{
+				int names = 0;
+
+				foreach (RNames n in Names)
+					names += 80 + 12 * n.Keys.Length;
+
+				return 256 + names + (8 + 4 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + (Functions == null ? 0 : 24 * Functions.Length) + 12 * Statements.Length + 24 * Scopes.Length;
+			}
+		}
+	}
+}

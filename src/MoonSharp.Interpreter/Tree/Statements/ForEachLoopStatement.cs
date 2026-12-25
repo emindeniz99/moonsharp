@@ -9,14 +9,18 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class ForEachLoopStatement : Statement
 	{
-		RuntimeScopeBlock m_StackFrame;
-		SymbolRef[] m_Names;
+		internal RuntimeScopeBlock m_StackFrame;
+		internal SymbolRef[] m_Names;
 		IVariable[] m_NameExps;
-		Expression[] m_RValues;
-		Statement m_Block;
+		internal Expression[] m_RValues;
+		internal Statement m_Block;
+		internal int CallAddress = -1;
+		internal int LoopAddress = -1; // where each round starts
 		SourceRef m_RefFor, m_RefEnd;
-		bool m_Lua55;
-		bool m_Generalized;
+		int m_Line; // where the values after 'in' start, the line of the call of the iterator in Lua
+		internal bool m_Lua55;
+		internal bool m_Generalized;
+		internal int ToCloseAddress = -1, PrepareAddress = -1;
 
 		public ForEachLoopStatement(ScriptLoadingContext lcontext, Token firstNameToken, Token forToken)
 			: base(lcontext)
@@ -34,9 +38,19 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				TypeAnnotation.SkipAnnotation(lcontext);
 			}
 
-			CheckTokenType(lcontext, TokenType.In);
+			// After one name both loops are possible, and Lua says so.
+			if (names.Count == 1 && lcontext.Lexer.Current.Type != TokenType.In)
+			{
+				throw new SyntaxErrorException(lcontext.Lexer.Current, "'=' or 'in' expected near {0}", Near(lcontext.Lexer.Current))
+				{
+					IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
+				};
+			}
 
-			m_RValues = Expression.ExprList(lcontext).ToArray();
+			CheckTokenType(lcontext, TokenType.In);
+			m_Line = lcontext.Lexer.Current.FromLine;
+
+			m_RValues = Expression.ExprList(lcontext);
 
 			lcontext.Scope.PushLoopBlock();
 
@@ -63,13 +77,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_Block = new CompositeStatement(lcontext);
 			lcontext.LoopStackValues -= 3;
 
-			m_RefEnd = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
+			m_RefEnd = CheckBlockEnd(lcontext, TokenType.End, "for", forToken.FromLine).GetSourceRef();
 
 			m_StackFrame = lcontext.Scope.PopBlock();
 
 			m_Generalized = lcontext.Lexer.Has(LuauFeatures.GeneralizedIteration);
-			lcontext.Source.Refs.Add(m_RefFor);
-			lcontext.Source.Refs.Add(m_RefEnd);
+			lcontext.Refs.Add(m_RefFor);
+			lcontext.Refs.Add(m_RefEnd);
 		}
 
 
@@ -97,9 +111,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					bc.Emit_MkTuple(2);
 
 				if (m_Lua55)
-					bc.Emit_ToCloseLoop(m_StackFrame, false);
+					ToCloseAddress = bc.Emit_ToCloseLoop(m_StackFrame, false);
 
-				bc.Emit_IterPrep(m_Generalized, 1);
+				PrepareAddress = bc.Emit_IterPrep(m_Generalized, 1);
 			}
 			else
 			{
@@ -126,16 +140,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 				// Without a fourth value only what __iter gives can wait, and IterPrep looks for this instruction.
 				if (closing || (m_Lua55 && m_Generalized))
-					bc.Emit_ToCloseLoop(m_StackFrame, closing);
+					ToCloseAddress = bc.Emit_ToCloseLoop(m_StackFrame, closing);
 
-				bc.Emit_IterPrep(m_Generalized, 3);
+				PrepareAddress = bc.Emit_IterPrep(m_Generalized, 3);
 			}
 
 			// Cleared once; each iteration ends with Emit_Leave (see ForLoopStatement).
 			bc.Emit_Enter(m_StackFrame);
 
 			// loop start - stack : f, s, var
-			int start = bc.GetJumpPointForNextInstruction();
+			int start = LoopAddress = bc.GetJumpPointForNextInstruction();
 
 			// copies of the three - stack : f, s, var, f, s, var
 			bc.Emit_Copy(2);
@@ -143,7 +157,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Copy(2);
 
 			// calls f(s, var) - stack : f, s, var, iteration result
-			bc.Emit_Call(2, Processor.IteratorCallName);
+			bc.Emit_IterCall();
+			CallAddress = bc.GetJumpPointForLastInstruction();
+			bc.SetLuaLine(CallAddress, m_Line);
 
 			// perform assignment of iteration result- stack : f, s, var, iteration result
 			for (int i = 0; i < m_NameExps.Length; i++)
@@ -169,6 +185,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.PushSourceRef(m_RefEnd);
 
 			// loop back again - stack : f, s, var
+			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_Leave(m_StackFrame);
 			bc.Emit_Jump(OpCode.Jump, start);
 
@@ -185,8 +202,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.Emit_Pop(3);
 
-			foreach (int jump in L.BreakJumps)
-				bc.SetNumVal(jump, exitpointBreaks);
+			L.SetBreakPoint(bc, exitpointBreaks);
 
 			bc.SetNumVal(endjump, exitpointLoopExit);
 

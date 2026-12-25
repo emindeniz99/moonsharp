@@ -7,6 +7,7 @@ using MoonSharp.Interpreter;
 // ops time <ops.lua> <filter> <repetitions> <scale>   times every case
 // ops count <ops.lua> <filter> <scale>                under callgrind: one dump of counts per case
 // ops collect <ops.lua> <copies>                      a full collection while a Script holds that many loaded copies
+// ops profiler <ops.lua> <filter>                     what a ScriptProfiler costs: on and off by turns in one process
 // ops load <ops.lua> <repetitions>                    the time to load the file from source and from bytecode
 // BALLAST=n: n more objects live in the heap (48 bytes each on IL2CPP), as the objects of a game do.
 static class Program
@@ -80,6 +81,52 @@ static class Program
 		Console.WriteLine("source\t{0:F3} ms\nbytecode\t{1:F3} ms", source * 1e3, bytecode * 1e3);
 	}
 
+	// Off, on and off again by turns, with the same machine code: between two processes the tiers of .NET differ by more.
+	static void Profiler(Script script, string text)
+	{
+		Type type = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Diagnostics.ScriptProfiler", true);
+		object profiler = Activator.CreateInstance(type, script);
+		var turn = (Action<bool>)Delegate.CreateDelegate(typeof(Action<bool>), profiler, type.GetProperty("Enabled").GetSetMethod());
+
+		void Measure(string name, Action run)
+		{
+			const int rounds = 121;
+			double[][] times = { new double[rounds], new double[rounds], new double[rounds] };
+			double end = Now() + 0.6;
+
+			for (int i = 0; Now() < end; i++)
+			{
+				turn(i % 2 == 1);
+				run();
+
+				if (s_Tiers && i < 200 && i % 20 == 0)
+					Thread.Sleep(20);
+			}
+
+			for (int i = 0; i < 3 * rounds; i++)
+			{
+				int which = (i + i / 3) % 3;
+				turn(which == 1);
+				double start = Now();
+				run();
+				times[which][i / 3] = Now() - start;
+			}
+
+			turn(false);
+
+			foreach (double[] t in times)
+				Array.Sort(t);
+
+			double off = times[0][rounds / 2];
+			Console.WriteLine("{0,-16} off {1,8:F1} us  on/off {2:F3}  off/off {3:F3}", name, off * 1e6, times[1][rounds / 2] / off, times[2][rounds / 2] / off);
+		}
+
+		script.Globals["CASE"] = (Action<string, Closure, double>)((name, f, n) => Measure(name, () => f.Call(Math.Max(1, Math.Floor(n / 5)))));
+		script.DoString(text);
+		DynValue function = script.LoadString("local x = 0 for i = 1, 30 do x = x + i end");
+		Measure("1000 host calls", () => { for (int i = 0; i < 1000; i++) script.Call(function); });
+	}
+
 	static void Main(string[] args)
 	{
 		// The loops run as Lua 5.2 unless LUA_VERSION=5.5, also in a build whose default is Lua 5.5, so that the
@@ -88,9 +135,9 @@ static class Program
 
 		if (version != null)
 			version.SetValue(Script.DefaultOptions, Enum.ToObject(version.PropertyType, Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? 55 : 52));
-		// REGISTER_VM=1: with register code, on builds that have it.
-		if (Environment.GetEnvironmentVariable("REGISTER_VM") == "1")
-			(typeof(ScriptOptions).GetProperty("RegisterVm") ?? throw new Exception("this build has no register code")).SetValue(Script.DefaultOptions, true, null);
+		// REGISTER_VM=1 or 0: with register code or without, on builds that have it.
+		if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("REGISTER_VM")))
+			(typeof(ScriptOptions).GetProperty("RegisterVm") ?? throw new Exception("this build has no register code")).SetValue(Script.DefaultOptions, Environment.GetEnvironmentVariable("REGISTER_VM") == "1", null);
 
 		for (int i = int.Parse(Environment.GetEnvironmentVariable("BALLAST") ?? "0"); i > 0; i--)
 			s_Ballast = new object[] { s_Ballast, s_Ballast };
@@ -102,6 +149,8 @@ static class Program
 		Table arg = new Table(script);
 		script.Globals["arg"] = arg;
 		arg[1] = args[2];
+
+		if (args[0] == "profiler") { Profiler(script, File.ReadAllText(args[1])); return; }
 
 		if (args[0] == "count")
 		{

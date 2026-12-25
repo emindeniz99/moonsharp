@@ -195,20 +195,26 @@ namespace MoonSharp.Hosting.Cli
 				case "invoke":
 					return host.Invoke((string)c["module"], (string)c["function"], ArgsJson(c));
 				case "load":
-					return host.Load(chunk, (string)c["source"]);
+					return host.Load(chunk, Source(c));
 				case "validate":
 				{
-					string code = Code(host, chunk, (string)c["source"], bytecode, out compileError);
+					string code = Code(host, chunk, Source(c), bytecode, out compileError);
 					return compileError ?? host.Validate(chunk, code);
 				}
 				case "run":
 				{
-					string code = Code(host, chunk, (string)c["source"], bytecode, out compileError);
+					string code = Code(host, chunk, Source(c), bytecode, out compileError);
 					return compileError ?? host.Run(chunk, code, (string)c["inputJson"] ?? c["input"]?.ToJsonString());
 				}
 				default:
 					throw new InvalidDataException("unknown op '" + op + "'");
 			}
+		}
+
+		// "repeat" makes a long source of a short one.
+		static string Source(JsonNode c)
+		{
+			return string.Concat(Enumerable.Repeat((string)c["source"], (int?)c["repeat"] ?? 1));
 		}
 
 		/// <summary>
@@ -277,6 +283,14 @@ namespace MoonSharp.Hosting.Cli
 
 			if (chunk != null && chunk != (string)error["chunk"])
 				return string.Format("error chunk: expected {0}, got {1}", chunk, error["chunk"]?.ToJsonString() ?? "null");
+
+			foreach (string name in new[] { "column", "endLine", "endColumn", "variable", "frames" })
+			{
+				string difference = expectError.AsObject().ContainsKey(name) ? Diff(expectError[name], error[name], "error." + name) : null;
+
+				if (difference != null)
+					return difference;
+			}
 
 			return null;
 		}

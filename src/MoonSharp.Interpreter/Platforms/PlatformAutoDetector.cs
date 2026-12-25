@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Loaders;
 
@@ -95,15 +94,14 @@ namespace MoonSharp.Interpreter.Platforms
 	#endif
 	#else
 			// By name: asking all assemblies for their types takes most of the first new Script.
-			IsRunningOnUnity = AppDomain.CurrentDomain
-				.GetAssemblies()
-				.Select(a => a.GetName().Name)
-				.Any(name => name == "UnityEngine" || name.StartsWith("UnityEngine.", StringComparison.Ordinal));
+			IsRunningOnUnity = Array.Exists(Array.ConvertAll(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name),
+				name => name == "UnityEngine" || name.StartsWith("UnityEngine.", StringComparison.Ordinal));
 	#endif
 
 			IsRunningOnMono = (Type.GetType("Mono.Runtime") != null);
 
-			IsRunningOnClr4 = (Type.GetType("System.Lazy`1") != null);
+			// It asked for System.Lazy`1 by name, which every runtime that this library runs on has.
+			IsRunningOnClr4 = true;
 
 			m_AutoDetectionsDone = true;
 		}
@@ -114,9 +112,6 @@ namespace MoonSharp.Interpreter.Platforms
 		{
 			AutoDetectPlatformFlags();
 
-#if ENABLE_DOTNET
-			return new LimitedPlatformAccessor();
-#else
 			if (IsRunningOnUnity)
 				return new LimitedPlatformAccessor();
 
@@ -124,7 +119,6 @@ namespace MoonSharp.Interpreter.Platforms
 			return new DotNetCorePlatformAccessor();
 #else
 			return new StandardPlatformAccessor();
-#endif
 #endif
 		}
 

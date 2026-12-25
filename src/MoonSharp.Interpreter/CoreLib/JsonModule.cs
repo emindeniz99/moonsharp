@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using MoonSharp.Interpreter.Serialization.Json;
 
@@ -22,7 +21,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (SyntaxErrorException ex)
 			{
-				throw new ScriptRuntimeException(ex);
+				throw new ScriptRuntimeException(ex) { Kind = ScriptErrorKind.Runtime }; // the JSON is wrong, not the script
 			}
 		}
 
@@ -55,11 +54,11 @@ namespace MoonSharp.Interpreter.CoreLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw StringLib.LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 			catch (SyntaxErrorException ex)
 			{
-				throw new ScriptRuntimeException(ex);
+				throw new ScriptRuntimeException(ex) { Kind = ScriptErrorKind.Runtime }; // the JSON is wrong, not the script
 			}
 		}
 

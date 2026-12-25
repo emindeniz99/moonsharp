@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -27,42 +26,68 @@ namespace MoonSharp.Interpreter
 	public class Script : IScriptPrivateResource
 	{
 		/// <summary>
-		/// The version of the MoonSharp engine
+		/// The version of the MoonSharp engine. Not a constant: the compiler would copy it into the DLL that asks.
 		/// </summary>
-		public const string VERSION = "3.0.0.0";
+		public static readonly string VERSION = "3.0.0.0";
 
 		/// <summary>
 		/// The version of Lua that a script runs when nobody chose one (<see cref="ScriptOptions.LanguageVersion"/>).
 		/// What a given script runs is in its <see cref="Options"/>, and for the script itself in
 		/// <c>_MOONSHARP.luacompat</c>.
 		/// </summary>
-		public const string LUA_VERSION = "5.5";
+		public static readonly string LUA_VERSION = "5.5";
 
 		Processor m_MainProcessor = null;
-		ByteCode m_ByteCode;
 		List<SourceCode> m_Sources = new List<SourceCode>();
 		Table m_GlobalTable;
 		IDebugger m_Debugger;
+		// The texts that were held for one wait for LetGoOfTexts.
+		volatile bool m_DebuggerLeft;
 		Table[] m_TypeMetatables = new Table[(int)LuaTypeExtensions.MaxMetaTypes];
 		long m_MemoryLimit;
+		int m_TimeLimitMs;
+		// What the host asked for, for the text of an error (WhyWithout).
+		readonly CoreModules m_Modules;
+		const CoreModules ModulesOfEveryPlatform = CoreModules.Preset_Default & ~(CoreModules.IO | CoreModules.OS_System);
 		// The bytes the script may allocate before CheckMemory measures what it holds.
 		internal long MemoryLeft = long.MaxValue;
 		// The last long strings charged since the last measurement (ChargeString). Weak: the script may be done with them.
 		const int REMEMBERED_LENGTH = 1024;
 		WeakReference<string>[] m_Charged;
 		int m_ChargedCount;
-		// The text of the compiled chunks, which m_Sources keeps.
+		// The texts that m_Sources holds, and an entry for each chunk ever loaded.
 		long m_SourceBytes;
 
-		// What the syntax trees of the running loads hold, and how many instructions the memory limit has counted.
+		// What the syntax trees of the running loads hold, and the code they make: the interrupt handler can load inside a
+		// load.
 		long m_LoadBytes;
-		int m_CountedCode;
-		long m_CodeBytes;
+		readonly List<ByteCode> m_Loading = new List<ByteCode>();
 		int m_SeenByMeter;
 		// With a memory limit: the tables json.parse is filling, which nothing refers to yet.
 		internal List<Table> Unfinished;
 		// Where the VM last found "__index" in the string metatable: a hint, checked on every use.
 		internal int StringIndexEntry;
+
+		// Of the string library: the patterns it used last, and the match state when no match runs (LuaPatterns).
+		internal CoreLib.StringLib.LuaPatternCode[] Patterns;
+		internal CoreLib.StringLib.LuaPatterns FreePatternState;
+		// The builder of concat, rep and char when none of them runs (LongText.Rent).
+		internal System.Text.StringBuilder FreeBuilder;
+		// What a pattern takes that is being taken apart.
+		internal long PatternBytes;
+		// The numbers of the objects that the script shows (RefIdObject): the last one given, and which script counted.
+		internal int LastObjectNumber;
+		internal readonly int Number = System.Threading.Interlocked.Increment(ref s_Scripts);
+		static int s_Scripts;
+		// The numbers here of objects that have one from elsewhere.
+		ConditionalWeakTable<RefIdObject, object> m_SharedNumbers;
+
+		internal int NumberOfShared(RefIdObject o)
+		{
+			m_SharedNumbers = m_SharedNumbers ?? new ConditionalWeakTable<RefIdObject, object>();
+			return (int)m_SharedNumbers.GetValue(o, shared => ++LastObjectNumber);
+		}
+
 		// Whether the script runs Lua 5.5 (ScriptOptions.LanguageVersion): numbers have the integer subtype.
 		internal readonly bool Lua55;
 
@@ -89,19 +114,24 @@ namespace MoonSharp.Interpreter
 
 			DefaultOptions = new ScriptOptions()
 			{
+				BinaryChunks = BinaryChunks.FromScriptLoader,
 				DebugPrint = s => { Script.GlobalOptions.Platform.DefaultPrint(s); },
 				DebugInput = s => { return Script.GlobalOptions.Platform.DefaultInput(s); },
 				CheckThreadAccess = true,
 				ScriptLoader = PlatformAutoDetector.GetDefaultScriptLoader(),
-				TailCallOptimizationThreshold = 65536
+				TailCallOptimizationThreshold = 65536,
+				RegisterVm = true
 			};
 		}
 
 		/// <summary>
-		/// Initializes a new instance of the <see cref="Script"/> clas.s
+		/// Initializes a new instance of the <see cref="Script"/> class with the modules of
+		/// <see cref="CoreModules.Preset_Default"/> but for IO and OS_System: no files, no processes and no environment
+		/// variables, on .NET as in Unity. A script that needs them gets <c>new Script(CoreModules.Preset_Default)</c>. This
+		/// is no sandbox: require and dofile read Lua files, and nothing is limited (<see cref="CreateSandboxed"/>).
 		/// </summary>
 		public Script()
-			: this(CoreModules.Preset_Default)
+			: this(ModulesOfEveryPlatform)
 		{
 		}
 
@@ -116,11 +146,11 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="Script"/> class that runs the given version of Lua, with
-		/// the default modules.
+		/// the modules of <see cref="Script()"/>.
 		/// </summary>
 		/// <param name="languageVersion">The version of the language (see <see cref="ScriptOptions.LanguageVersion"/>).</param>
 		public Script(LuaVersion languageVersion)
-			: this(CoreModules.Preset_Default, languageVersion)
+			: this(ModulesOfEveryPlatform, languageVersion)
 		{
 		}
 
@@ -138,14 +168,52 @@ namespace MoonSharp.Interpreter
 			Options.LanguageVersion = languageVersion;
 			Options.VersionFixed = true;
 			Lua55 = languageVersion == LuaVersion.Lua55;
+			m_Modules = coreModules;
 			PerformanceStats = new PerformanceStatistics();
 			Registry = new Table(this);
 
-			m_ByteCode = new ByteCode(this);
-			m_MainProcessor = new Processor(this, m_GlobalTable, m_ByteCode);
+			CompiledNames = new Tree.NameTable(this);
+			m_MainProcessor = new Processor(this, m_GlobalTable);
 			m_GlobalTable = new Table(this).RegisterCoreModules(coreModules);
 		}
 
+
+		/// <summary>
+		/// Creates a <see cref="Script"/> for code that you do not trust: a mod, a level from a player, a script from a
+		/// server. It has no files, no programs and no bytecode, its libraries are read-only (<see cref="MakeLibrariesReadOnly"/>),
+		/// and a call that runs too long or takes too much memory ends with an error. A script then reaches only this
+		/// and what you put into <see cref="Globals"/>: a table that you add there stays writable until you set its
+		/// <see cref="Table.ReadOnly"/>. docs/safe-scripts.md says what is not protected.
+		/// </summary>
+		/// <param name="modules">The modules of the script. The default is <see cref="CoreModules.Preset_SoftSandbox"/> without
+		/// the module dynamic: all of Lua but load, require, files, programs and debug.
+		/// <see cref="CoreModules.Preset_HardSandbox"/> leaves out pcall, metatables, coroutines, the time and json too. With <see cref="CoreModules.LoadMethods"/> set
+		/// <see cref="ScriptOptions.ScriptLoader"/> too: until then require, dofile and loadfile find nothing, and neither does
+		/// <see cref="DoFile"/>. IO, OS_System and Debug are refused.</param>
+		/// <param name="timeLimitMs"><see cref="TimeLimitMs"/>, 0 for none. The default is for loading a script. Set a few
+		/// milliseconds before you call a function of it in each frame. A DoString can take up to twice the limit.</param>
+		/// <param name="memoryLimit"><see cref="MemoryLimit"/> in bytes, 0 for none.</param>
+		/// <param name="languageVersion">The version of Lua, or null for that of <see cref="DefaultOptions"/>.</param>
+		public static Script CreateSandboxed(CoreModules modules = CoreModules.Preset_SoftSandbox & ~CoreModules.Dynamic, int timeLimitMs = 100,
+			long memoryLimit = 16 * 1024 * 1024, LuaVersion? languageVersion = null)
+		{
+			const CoreModules unsafeModules = CoreModules.IO | CoreModules.OS_System | CoreModules.Debug;
+
+			if ((modules & unsafeModules) != 0)
+				throw new ArgumentException("A sandboxed script cannot have the modules " + (modules & unsafeModules) + ". For a script that you trust use new Script(modules).", "modules");
+
+			if (memoryLimit < 0)
+				throw new ArgumentOutOfRangeException("memoryLimit", "a limit is 0 (none) or positive");
+
+			var script = new Script(modules, languageVersion ?? DefaultOptions.LanguageVersion);
+			script.Options.BinaryChunks = BinaryChunks.Refused;
+			// The one of DefaultOptions reads the files of the machine.
+			script.Options.ScriptLoader = new UnityAssetsScriptLoader(new Dictionary<string, string>());
+			script.MakeLibrariesReadOnly();
+			script.TimeLimitMs = timeLimitMs;
+			script.MemoryLimit = memoryLimit;
+			return script;
+		}
 
 		/// <summary>
 		/// Gets or sets the script loader which will be used as the value of the
@@ -173,11 +241,29 @@ namespace MoonSharp.Interpreter
 		/// different places of the code are the same string and the VM's field caches compare them by
 		/// reference. Created by the first compile.
 		/// </summary>
-		internal Tree.NameTable CompiledNames;
+		internal readonly Tree.NameTable CompiledNames;
+
+		// The generator of math.random and math.randomseed. Null without the math module.
+		internal CoreLib.Xoshiro256 Random;
 
 		// The exception with which the host is stopping this script, while the C# __close functions of what it
 		// leaves run: a call into the script is refused then.
 		internal Exception Stopping;
+
+		/// <summary>
+		/// The end of the error about a nil value where a script expects <paramref name="module"/>: why it is not there and
+		/// what the host can do. Empty when the script was created with it, so that something else took it away.
+		/// </summary>
+		internal string WhyWithout(CoreModules module)
+		{
+			string what = module == CoreModules.IO ? "io" : "os";
+
+			if (GlobalOptions.Platform.FilterSupportedCoreModules(module) == 0)
+				return ": MoonSharp has no files and no system functions (" + what + ") on this platform";
+
+			return m_Modules.Has(module) ? "" : ": this script was created without " + (module == CoreModules.IO ? "files" : "system functions")
+				+ "; the host can give them with new Script(CoreModules.Preset_Default)";
+		}
 
 		/// <summary>
 		/// Gets the default global table for this script. Unless a different table is intentionally passed (or setfenv has been used)
@@ -210,6 +296,30 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Gets or sets how many milliseconds one call from the host may run Lua code: a DoString, a Call, a resume of a
+		/// coroutine. 0, the default, is no limit. The clock starts when the call begins, and goes on through a callback
+		/// that calls the script again. A script that runs longer ends with <see cref="ScriptInterruptedException"/>, which
+		/// pcall cannot catch, and the next call has the whole time again. The clock is looked at where
+		/// <see cref="ScriptOptions.InterruptHandler"/> is called, which a host can use as well: every 10,000 instructions
+		/// or steps of a library function, and after 10 ms in C# functions. A stop holds until the call has returned, also
+		/// when a C# function in between catches the exception. A new value holds from the next call on. Compiling a text that the host loads
+		/// (DoString, LoadString, LoadFile) comes before its call and has the same time for itself, with the same exception:
+		/// a DoString can take up to twice the limit.
+		/// </summary>
+		public int TimeLimitMs
+		{
+			get { return m_TimeLimitMs; }
+			set
+			{
+				// A budget that ran out must not mean "no limit".
+				if (value < 0)
+					throw new ArgumentOutOfRangeException("value", "a limit is 0 (none) or positive");
+
+				m_TimeLimitMs = value;
+			}
+		}
+
+		/// <summary>
 		/// Measures the memory, in bytes, that the script holds now, as <see cref="MemoryLimit"/> counts it. It visits
 		/// every table, string and function the script can reach.
 		/// </summary>
@@ -218,27 +328,144 @@ namespace MoonSharp.Interpreter
 			return Measure().Bytes;
 		}
 
+		// Weak tables that only C# reaches, through a function that it holds, are not found from the globals.
+		readonly List<WeakReference> m_WeakTables = new List<WeakReference>();
+		int m_NextWeakTable;
+
+		/// <summary>
+		/// Whether the code of this script, or a metatable that a table got, has the word __mode.
+		/// </summary>
+		internal bool HasWeakTables;
+
+		internal void AddWeakTable(Table table)
+		{
+			Charge(MemoryMeter.WeakTableBytes);
+			HasWeakTables = true;
+
+			bool isPlaced = false;
+
+			// Two looks for each new table: it goes into the place of one that is gone, and a second such place goes away. So the
+			// list is at most twice as long as what lives in it.
+			for (int i = 0; i < 2 && m_WeakTables.Count > 0; i++)
+			{
+				m_NextWeakTable = (m_NextWeakTable + 1) % m_WeakTables.Count;
+				WeakReference place = m_WeakTables[m_NextWeakTable];
+
+				if (place.IsAlive)
+					continue;
+
+				if (!isPlaced)
+				{
+					place.Target = table;
+					isPlaced = true;
+				}
+				else
+				{
+					int last = m_WeakTables.Count - 1;
+					m_WeakTables[m_NextWeakTable] = m_WeakTables[last];
+					m_WeakTables.RemoveAt(last);
+				}
+			}
+
+			if (!isPlaced)
+				m_WeakTables.Add(new WeakReference(table));
+		}
+
+		/// <summary>
+		/// Removes the entries of weak tables (a metatable with <c>__mode</c>) whose key or value nothing else holds, neither a script nor
+		/// C#. A weak table keeps them until this call or until a script calls <c>collectgarbage()</c>. When there is an entry to decide
+		/// about, this is a full garbage collection of the whole process that blocks the thread, and 2 microseconds or so for each such
+		/// entry: call it where a pause does not show, at a change of level or in a menu.
+		/// </summary>
+		/// <returns>How many entries went.</returns>
+		public int CollectWeakTablesBlocking()
+		{
+			return Math.Max(CollectWeakTables(), 0);
+		}
+
+		/// <summary>
+		/// The same, or -1 when there was no entry to decide about, and so no collection.
+		/// </summary>
+		internal int CollectWeakTables()
+		{
+			bool entered = m_MainProcessor.EnterLoad(); // no other thread may see the tables without the entries in question
+
+			try
+			{
+				int gone = WeakEntries.Collect(this, m_WeakTables);
+				m_WeakTables.RemoveAll(t => !t.IsAlive);
+				return gone;
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
+		}
+
+		// Kept for the next load, with the room of its lists.
+		internal Tree.RegisterCompiler RegisterCompiler;
+
+		// No function of any chunk has more registers, also of those that are gone (Processor.ClearRegisters).
+		internal int LargestFrame;
+
+		internal void AllowRegisters()
+		{
+			m_MainProcessor.AllowRegisters();
+		}
+
 		MemoryMeter Measure()
 		{
+			MemoryMeter meter = NewMeter();
+			meter.Run();
+			meter.Bytes += CompiledNames.Keep(meter.Chunks, m_Loading, meter);
+			meter.Run();
+			m_SeenByMeter = meter.Seen;
+			return meter;
+		}
+
+		// With all that the script can reach from, not yet followed.
+		internal MemoryMeter NewMeter()
+		{
+			LetGoOfTexts();
+			m_MainProcessor.ForgetLastChunk();
 			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
-			meter.Bytes = m_SourceBytes + m_LoadBytes + m_CodeBytes;
+			Patterns = null; // made anew when they are used again, and counted then
+			meter.Bytes = m_SourceBytes + m_LoadBytes + PatternBytes;
+
+			// Nothing refers to the code that a load makes.
+			foreach (ByteCode chunk in m_Loading)
+			{
+				meter.Bytes += chunk.CountedBytes;
+
+				foreach (string s in chunk.LongStrings)
+					meter.Add(s);
+			}
+
 			meter.Add(m_GlobalTable);
 			meter.Add(Registry);
 
 			foreach (Table metatable in m_TypeMetatables)
 				meter.Add(metatable);
 
-			foreach (string s in m_ByteCode.LongStrings)
-				meter.Add(s);
-
 			if (Unfinished != null)
 				foreach (Table table in Unfinished)
 					meter.Add(table);
 
+			if (m_Debugger != null)
+				foreach (SourceCode source in m_Sources)
+					if (source.HoldsText)
+						meter.Add(source.TextOrNull.Chunk);
+
 			m_MainProcessor.Measure(meter);
-			meter.Run();
-			m_SeenByMeter = meter.Seen;
 			return meter;
+		}
+
+		// The characters of a text and a number that ".." joins, until they are a string.
+		char[] m_JoinBuffer;
+
+		internal char[] JoinBuffer()
+		{
+			return m_JoinBuffer ?? (m_JoinBuffer = new char[NumberFormatting.JoinBuffer]);
 		}
 
 		/// <summary>
@@ -359,10 +586,13 @@ namespace MoonSharp.Interpreter
 			MemoryLeft = bytes > left ? Math.Max(left, 0) : Math.Max(left, m_MemoryLimit / 4);
 
 			// A script that catches the error in a loop is measured every time, so the time counts.
-			m_MainProcessor.CountInstructions(meter.Steps);
+			m_MainProcessor.CountMeasurement(meter.Steps);
 
 			if (bytes > left)
-				throw CoreLib.StringLib.LongText.NotEnoughMemory();
+			{
+				PatternBytes = 0;
+				throw ScriptRuntimeException.NotEnoughMemory();
+			}
 		}
 
 		/// <summary>
@@ -394,53 +624,104 @@ namespace MoonSharp.Interpreter
 
 		SourceCode AddSource(string name, string code)
 		{
-			// Every load comes through here before it changes anything. Not yet there while the constructor
-			// registers the modules.
-			if (m_MainProcessor != null)
-				m_MainProcessor.CheckLoadingThread();
+			// Every load comes through here before it changes anything.
+			bool entered = m_MainProcessor.EnterLoad();
 
-			// The text, and the name with the two instructions that hold it. The lines are counted when they are made.
-			long bytes = MemoryMeter.ChunkBytes + MemoryMeter.StringBytes(code.Length) + 3 * MemoryMeter.StringBytes(name.Length);
+			try
+			{
+				return AddSourceEntered(name, code);
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
+		}
+
+		SourceCode AddSourceEntered(string name, string code)
+		{
+			// The entry stays for good, the text goes with the chunk. The lines are counted when they are made.
+			// The name is also in the two instructions around the code.
+			long entry = MemoryMeter.SourceBytes + MemoryMeter.StringBytes(name.Length);
+			long text = MemoryMeter.StringBytes(code.Length) + 2 * MemoryMeter.StringBytes(name.Length);
+
+			// Before the source takes its number: this can call the interrupt handler, which can load a chunk.
+			Charge(entry + text);
+
 			SourceCode source = new SourceCode(name, code, m_Sources.Count, this);
-			ChargeSource(source, bytes);
 			m_Sources.Add(source);
+			source.TextOrNull.ChargedBytes += text;
+			m_SourceBytes += entry + (source.HoldsText ? text : 0);
 			return source;
 		}
 
 		/// <summary>
-		/// Counts <paramref name="bytes"/> bytes that <paramref name="source"/> is about to hold for as long as the
-		/// Script has it, or raises "not enough memory".
+		/// Counts <paramref name="bytes"/> bytes that <paramref name="text"/>, the text of <paramref name="source"/>, is
+		/// about to hold, or raises "not enough memory".
 		/// </summary>
-		internal void ChargeSource(SourceCode source, long bytes)
+		void ChargeSource(SourceCode source, SourceText text, long bytes)
 		{
 			Charge(bytes);
-			m_SourceBytes += bytes;
-			source.ChargedBytes += bytes;
+			text.ChargedBytes += bytes;
+
+			if (source.HoldsText)
+				m_SourceBytes += bytes;
 		}
 
 		/// <summary>
 		/// <see cref="ChargeSource"/> for the lines of a source. A debugger that asks for them on its own thread while a
 		/// script runs is not counted: a measurement there would read tables that the script changes.
 		/// </summary>
-		internal void ChargeLines(SourceCode source, long bytes)
+		internal void ChargeLines(SourceCode source, SourceText text, long bytes)
 		{
 			if (!m_MainProcessor.IsAnotherThreadInside)
-				ChargeSource(source, bytes);
+				ChargeSource(source, text, bytes);
 		}
 
 		/// <summary>
-		/// Forgets the source of a load that failed, the last one added, with what it was charged: a script can
-		/// fail to load as many chunks as it likes. The next chunk takes its number.
+		/// Makes <paramref name="source"/> hold its text, or leave that to its chunk (<see cref="SourceCode.HoldText"/>).
 		/// </summary>
-		void DropSource(SourceCode source)
+		void HoldText(SourceCode source, bool hold)
 		{
-			if (m_Sources.Count > 0 && m_Sources[m_Sources.Count - 1] == source)
+			SourceText text = source.TextOrNull;
+			bool held = source.HoldsText;
+			source.HoldText(hold);
+
+			if (source.HoldsText != held)
+				m_SourceBytes += hold ? text.ChargedBytes : -text.ChargedBytes;
+		}
+
+		/// <summary>
+		/// Leaves the texts to their chunks after a debugger was detached. That can happen on another thread, so it is done
+		/// at the next load or measurement.
+		/// </summary>
+		void LetGoOfTexts()
+		{
+			if (!m_DebuggerLeft)
+				return;
+
+			m_DebuggerLeft = false;
+
+			foreach (SourceCode source in m_Sources)
+				HoldText(source, false);
+		}
+
+		/// <summary>
+		/// Forgets the source of a load that failed, with what it was charged: a script can fail to load as many chunks
+		/// as it likes. The next chunk takes its number, unless the interrupt handler loaded one meanwhile.
+		/// </summary>
+		void DropSource(SourceCode source, SourceText text)
+		{
+			long bytes = text.ChargedBytes;
+
+			if (m_Sources[m_Sources.Count - 1] == source)
 			{
 				m_Sources.RemoveAt(m_Sources.Count - 1);
-				m_SourceBytes -= source.ChargedBytes;
-				MemoryLeft += source.ChargedBytes;
-				source.ChargedBytes = 0;
+				bytes += MemoryMeter.SourceBytes + MemoryMeter.StringBytes(source.Name.Length);
 			}
+
+			source.DropText();
+			m_SourceBytes -= bytes;
+			MemoryLeft += bytes;
 		}
 
 		/// <summary>
@@ -448,6 +729,12 @@ namespace MoonSharp.Interpreter
 		/// until the load ends, with <paramref name="textLength"/> characters. <paramref name="work"/> goes to the interrupt
 		/// handler, as instructions.
 		/// </summary>
+		internal void ChargeLoad(long bytes)
+		{
+			Charge(bytes);
+			m_LoadBytes += bytes;
+		}
+
 		internal void CountTokens(int tokens, long textLength, int work)
 		{
 			long bytes = (long)MemoryMeter.TokenBytes * tokens + 2 * textLength;
@@ -457,43 +744,114 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Counts the instructions that a load has added since the last time.
+		/// Counts the instructions that a load has added to <paramref name="chunk"/> since the last time.
 		/// </summary>
-		internal void CountCode()
+		internal void CountCode(ByteCode chunk)
 		{
-			long bytes = m_ByteCode.Bytes;
-			int added = m_ByteCode.GetJumpPointForNextInstruction() - m_CountedCode;
-			Charge(bytes - m_CodeBytes);
-			m_CodeBytes = bytes;
-			m_CountedCode += added;
+			long bytes = chunk.Bytes - chunk.CountedBytes;
+			int added = chunk.Count - chunk.CountedInstructions;
+			Charge(bytes);
+			chunk.CountedBytes += bytes;
+			chunk.CountedInstructions += added;
 			m_MainProcessor.CountLoadWork(added);
 		}
 
 		/// <summary>
-		/// Counts the names that a load added, from number <paramref name="first"/> on.
+		/// What <see cref="Measure"/> does with the names, without looking for the chunks that the script can reach: it
+		/// takes those that the collector has not freed.
 		/// </summary>
-		internal void CountNames(SourceCode source, int first)
+		void DropUnusedNames()
 		{
-			long bytes = 0;
+			var chunks = new List<ByteCode>();
 
-			for (int i = first; i < CompiledNames.Count; i++)
-				bytes += MemoryMeter.NameBytes + m_ByteCode.CountString(CompiledNames[i]);
+			foreach (SourceCode source in m_Sources)
+			{
+				SourceText text = source.TextOrNull;
 
-			ChargeSource(source, bytes);
+				if (text != null && text.Chunk != null)
+					chunks.Add(text.Chunk);
+			}
+
+			CompiledNames.Keep(chunks, m_Loading);
 		}
 
 		/// <summary>
-		/// Gives back what was counted of a load that failed, whose instructions are gone.
+		/// Loads the chunk of <paramref name="source"/>: <paramref name="load"/> fills the code it is given and returns
+		/// the function. A load that fails, or only checks, leaves nothing.
 		/// </summary>
-		internal void UncountCode()
+		DynValue Load(SourceCode source, Func<ByteCode, DynValue> load, bool checkOnly = false)
 		{
-			m_CountedCode = Math.Min(m_CountedCode, m_ByteCode.Count);
+			bool entered = m_MainProcessor.EnterLoad();
 
-			if (m_CodeBytes > m_ByteCode.Bytes)
+			try
 			{
-				MemoryLeft += m_CodeBytes - m_ByteCode.Bytes;
-				m_CodeBytes = m_ByteCode.Bytes;
+				return LoadEntered(source, load, checkOnly);
 			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
+		}
+
+		DynValue LoadEntered(SourceCode source, Func<ByteCode, DynValue> load, bool checkOnly)
+		{
+			LetGoOfTexts();
+			m_MainProcessor.ForgetLastChunk();
+
+			if (CompiledNames.IsFull)
+				DropUnusedNames();
+
+			SourceText text = source.TextOrNull; // there is one, because there is no chunk yet
+
+			ByteCode chunk = new ByteCode(this);
+			DynValue function = null;
+			m_Loading.Add(chunk);
+			List<string> namesBefore = CompiledNames.Use(chunk.Names);
+			try
+			{
+				function = load(chunk);
+
+				if (checkOnly)
+					function = null;
+			}
+			finally
+			{
+				m_Loading.RemoveAt(m_Loading.Count - 1);
+				CompiledNames.Use(namesBefore);
+
+				if (function == null)
+				{
+					MemoryLeft += chunk.CountedBytes;
+					DropSource(source, text);
+				}
+			}
+
+			if (function != null)
+			{
+				chunk.Text = text;
+				text.Chunk = chunk;
+				// Read once: another thread can detach it now.
+				IDebugger debugger = m_Debugger;
+
+				if (debugger == null) // else it asks for the text now
+				{
+					long saved = text.Pack();
+					text.ChargedBytes -= saved;
+					m_SourceBytes -= saved; // the source still holds the text
+					MemoryLeft += saved;
+				}
+
+				HoldText(source, debugger != null);
+
+				if (debugger != null)
+				{
+					SignalSourceCodeChange(debugger, source);
+					SignalByteCodeChange(debugger, chunk);
+					m_MainProcessor.TrapsChanged(chunk); // a debugger can set breakpoints before the chunk is whole
+				}
+			}
+
+			return function;
 		}
 
 		/// <summary>
@@ -514,37 +872,28 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal DynValue CompileFunctionSource(SourceCode source, Table globalTable)
 		{
-			int address = -1;
-
-			try
-			{
-				address = Loader_Fast.LoadFunction(this, source, m_ByteCode, globalTable != null || m_GlobalTable != null);
-			}
-			finally
-			{
-				if (address < 0)
-					DropSource(source);
-			}
-
-			SignalSourceCodeChange(source);
-			SignalByteCodeChange();
-
-			return MakeClosure(address, globalTable ?? m_GlobalTable);
+			return Load(source, chunk => MakeClosure(chunk,
+				Loader_Fast.LoadFunction(this, source, chunk, globalTable != null || m_GlobalTable != null), globalTable ?? m_GlobalTable));
 		}
 
-		private void SignalByteCodeChange()
+		private void SignalByteCodeChange(IDebugger debugger, ByteCode chunk)
 		{
-			if (m_Debugger != null && (m_Debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugByteCode) != 0)
+			if ((debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugByteCode) != 0)
 			{
-				m_Debugger.SetByteCode(Enumerable.Range(0, m_ByteCode.Count).Select(i => m_ByteCode.GetInstruction(i).ToString()).ToArray());
+				var code = new string[chunk.Count];
+
+				for (int i = 0; i < code.Length; i++)
+					code[i] = chunk.GetInstruction(i).ToString();
+
+				debugger.SetByteCode(code);
 			}
 		}
 
-		private void SignalSourceCodeChange(SourceCode source)
+		private void SignalSourceCodeChange(IDebugger debugger, SourceCode source)
 		{
-			if (m_Debugger != null && (m_Debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugSourceCode) != 0)
+			if ((debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugSourceCode) != 0)
 			{
-				m_Debugger.SetSourceCode(source);
+				debugger.SetSourceCode(source);
 			}
 		}
 
@@ -552,7 +901,7 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Loads a string containing a Lua/MoonSharp script. A dump as text (string.dump's result) is loaded only
 		/// while <see cref="ScriptOptions.BinaryChunks"/> is <see cref="BinaryChunks.Allowed"/>: a text can come
-		/// from a player, and nothing checks the code of a dump.
+		/// from a player, and a host decides whether players may send bytecode.
 		/// </summary>
 		/// <param name="code">The code.</param>
 		/// <param name="globalTable">The global table to bind to this chunk.</param>
@@ -565,32 +914,15 @@ namespace MoonSharp.Interpreter
 			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
 		}
 
-		// Set while CheckChunk runs: a load takes back what it added.
-		bool m_CheckOnly;
-
 		/// <summary>
 		/// Compiles a chunk as <see cref="LoadString(string, Table, string)"/> does, and keeps nothing of it: the
 		/// source, the code and what they count of <see cref="MemoryLimit"/> are taken back, as for a chunk that does
-		/// not compile. For a host that checks scripts before it stores them: a <see cref="Script"/> keeps every chunk
-		/// that it loads. Throws what LoadString throws.
+		/// not compile. For a host that checks scripts before it stores them: a <see cref="Script"/> keeps the name of
+		/// every chunk that it loads. Throws what LoadString throws.
 		/// </summary>
 		public void CheckString(string code, string codeFriendlyName = null)
 		{
-			if (CompiledNames == null)
-				CompiledNames = new Tree.NameTable();
-
-			int names = CompiledNames.Count;
-			m_CheckOnly = true;
-
-			try
-			{
-				LoadString(code, null, codeFriendlyName);
-			}
-			finally
-			{
-				m_CheckOnly = false;
-				CompiledNames.RemoveFrom(names);
-			}
+			LoadString(code, null, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t", true);
 		}
 
 		/// <summary>
@@ -598,39 +930,21 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public void CheckStream(Stream stream, string codeFriendlyName = null)
 		{
-			m_CheckOnly = true;
-
-			try
-			{
-				LoadStream(stream, null, codeFriendlyName);
-			}
-			finally
-			{
-				m_CheckOnly = false;
-			}
-		}
-
-		// The end of a load under m_CheckOnly: nothing has a reference to the code, which is the last that was added.
-		bool TakeBack(SourceCode source, int address)
-		{
-			if (!m_CheckOnly)
-				return false;
-
-			m_ByteCode.EndLoad(address, false);
-			DropSource(source);
-			return true;
+			LoadStream(stream, null, codeFriendlyName, null, true);
 		}
 
 		/// <summary>
 		/// <see cref="LoadString(string, Table, string)"/> with load's mode argument: null for any chunk, else a
 		/// string with a 'b' to accept a dumped chunk and a 't' to accept source text.
 		/// </summary>
-		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode)
+		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false)
 		{
 			this.CheckScriptOwnership(globalTable);
 
 			if (code.StartsWith(StringModule.BASE64_DUMP_HEADER, StringComparison.Ordinal))
 			{
+				// With this start it is a dump, whatever follows.
+				CheckMode(mode, "binary");
 				code = code.Substring(StringModule.BASE64_DUMP_HEADER.Length);
 				byte[] data;
 
@@ -644,7 +958,12 @@ namespace MoonSharp.Interpreter
 				}
 
 				using (MemoryStream ms = new MemoryStream(data))
-					return LoadStream(ms, globalTable, codeFriendlyName, mode);
+				{
+					if (!Processor.IsDumpStream(new UndisposableStream(ms)))
+						throw BadBinaryFormat(new ArgumentException("Not a MoonSharp chunk"));
+
+					return LoadStream(ms, globalTable, codeFriendlyName, mode, checkOnly, whole: true);
+				}
 			}
 
 			CheckMode(mode, "text");
@@ -652,28 +971,10 @@ namespace MoonSharp.Interpreter
 			string chunkName = string.Format("{0}", codeFriendlyName ?? "chunk_" + m_Sources.Count.ToString());
 
 			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
+			source.IsFile = m_LoadingFile;
+			m_LoadingFile = false;
 
-			int address = -1;
-
-			try
-			{
-				address = Loader_Fast.LoadChunk(this,
-					source,
-					m_ByteCode);
-			}
-			finally
-			{
-				if (address < 0)
-					DropSource(source);
-			}
-
-			if (TakeBack(source, address))
-				return null;
-
-			SignalSourceCodeChange(source);
-			SignalByteCodeChange();
-
-			return MakeClosure(address, globalTable ?? m_GlobalTable);
+			return Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable), checkOnly);
 		}
 
 		/// <summary>
@@ -690,6 +991,27 @@ namespace MoonSharp.Interpreter
 			return LoadStream(stream, globalTable, codeFriendlyName, null);
 		}
 
+		/// <summary>
+		/// Loads a dump (<see cref="Dump(DynValue, Stream)"/>, string.dump) whose bytes the host has verified itself, without the
+		/// check of its code: the load is faster by what the check takes. Only for bytes that are proved to be what this
+		/// version of MoonSharp wrote, by a signature or by a hash that came on a way no player can write to. Code that
+		/// somebody changed runs here as it is: it can read and write the values of the host and of other scripts, fail with
+		/// any exception and go around the limits of the Script, and one wrong byte can end the process, not only the script.
+		/// Bytes from a download are verified only after the check of the signature: a hash that came with them proves
+		/// nothing. A file beside the game is not verified, and neither is one that came over HTTPS alone. Every other load
+		/// checks a dump; nothing turns the check off for them.
+		/// Source is refused, and so is every dump while <see cref="ScriptOptions.BinaryChunks"/> is
+		/// <see cref="BinaryChunks.Refused"/>. This will not close the stream.
+		/// </summary>
+		/// <param name="stream">The stream with the dump, and nothing after it.</param>
+		/// <param name="globalTable">The global table to bind to this chunk.</param>
+		/// <param name="codeFriendlyName">Name of the code - used to report errors, etc.</param>
+		/// <returns>A function that runs the loaded code.</returns>
+		public DynValue LoadVerifiedDump(Stream stream, Table globalTable = null, string codeFriendlyName = null)
+		{
+			return LoadStream(stream, globalTable, codeFriendlyName, "b", false, true, true);
+		}
+
 		// Lua 5.2's checkmode (ldo.c).
 		static void CheckMode(string mode, string kind)
 		{
@@ -702,7 +1024,8 @@ namespace MoonSharp.Interpreter
 			return new SyntaxErrorException(default(Tree.Token), "bad binary format ({0})", reason.Message);
 		}
 
-		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode)
+		// whole: the stream holds one chunk and nothing else, as a string or a file does.
+		DynValue LoadStream(Stream stream, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false, bool whole = false, bool verified = false)
 		{
 			this.CheckScriptOwnership(globalTable);
 
@@ -719,10 +1042,13 @@ namespace MoonSharp.Interpreter
 
 			if (!Processor.IsDumpStream(codeStream))
 			{
+				if (verified)
+					throw new SyntaxErrorException(default(Tree.Token), "attempt to load a text chunk (mode is 'b')");
+
 				using (StreamReader sr = new StreamReader(codeStream))
 				{
 					string scriptCode = sr.ReadToEnd();
-					return LoadString(scriptCode, globalTable, codeFriendlyName, mode);
+					return LoadString(scriptCode, globalTable, codeFriendlyName, mode, checkOnly);
 				}
 			}
 			else
@@ -737,47 +1063,74 @@ namespace MoonSharp.Interpreter
 				SourceCode source = AddSource(codeFriendlyName ?? chunkName,
 					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count));
 
-				DynValue function;
-				int address = m_ByteCode.BeginLoad();
-				bool loaded = false;
+				long held = LoadBytes; // what the reader and the check need while they run
 
-				try
+				return Load(source, chunk =>
 				{
-					bool hasUpvalues;
-					m_MainProcessor.Undump(codeStream, m_Sources.Count - 1, globalTable ?? m_GlobalTable, out hasUpvalues);
-					function = hasUpvalues ? MakeClosure(address, globalTable ?? m_GlobalTable) : MakeClosure(address);
-					loaded = true;
-				}
-				catch (Exception ex) when (!(ex is InterpreterException))
-				{
-					// A dump that is cut, corrupt or of another version: the reader fails in many ways.
-					throw BadBinaryFormat(ex);
-				}
-				finally
-				{
-					m_ByteCode.EndLoad(address, loaded);
+					DynValue function;
 
-					if (!loaded)
-						DropSource(source);
-				}
+					try
+					{
+						bool hasUpvalues;
+						int address = m_MainProcessor.Undump(chunk, stream, source.SourceID, globalTable ?? m_GlobalTable, whole, verified, out hasUpvalues);
+						function = hasUpvalues ? MakeClosure(chunk, address, globalTable ?? m_GlobalTable) : MakeClosure(chunk, address);
+					}
+					catch (Exception ex) when (!(ex is InterpreterException))
+					{
+						// A dump that is cut, corrupt or of another version: the reader fails in many ways.
+						throw BadBinaryFormat(ex);
+					}
+					finally
+					{
+						LoadBytes = held;
+					}
 
-				if (TakeBack(source, address))
-					return null;
+					// The places that can have a breakpoint. For source code, the compiler registers them.
+					List<SourceRef> places = source.Refs;
+					SourceRef last = null;
 
-				// The places that can have a breakpoint. For source code, the compiler registers them.
-				for (int i = address; i < m_ByteCode.Count; i++)
-				{
-					SourceRef sref = m_ByteCode.SourceOf(i);
+					for (int i = 0; i < chunk.Count; i++)
+					{
+						SourceRef sref = chunk.SourceOf(i);
 
-					if (sref != null && (source.Refs.Count == 0 || source.Refs[source.Refs.Count - 1] != sref))
-						source.Refs.Add(sref);
-				}
+						if (sref != null && sref != last)
+							places.Add(last = sref);
+					}
 
-				SignalSourceCodeChange(source);
-				SignalByteCodeChange();
-
-				return function;
+					return function;
+				}, checkOnly);
 			}
+		}
+
+		/// <summary>
+		/// Whether <paramref name="stream"/> starts with a dump that this version of MoonSharp wrote, for the version of Lua that this
+		/// Script runs and the syntax that it takes. A host that keeps dumps of source code asks this first, and compiles the source again when it is false. Reads
+		/// only the start and goes back to where the stream was. A dump that is damaged further on fails when it is loaded, with a
+		/// <see cref="SyntaxErrorException"/>.
+		/// </summary>
+		/// <param name="stream">A stream that can seek.</param>
+		public bool CanLoadDump(Stream stream)
+		{
+			long start = stream.Position;
+
+			try
+			{
+				return m_MainProcessor.CanLoadDump(new UndisposableStream(stream));
+			}
+			finally
+			{
+				stream.Position = start;
+			}
+		}
+
+		/// <summary>
+		/// The signature of MoonSharp 2.0.0, for a DLL that was compiled against it; new code gets the method
+		/// with one more optional parameter.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public void Dump(DynValue function, Stream stream)
+		{
+			Dump(function, stream, true);
 		}
 
 		/// <summary>
@@ -811,7 +1164,7 @@ namespace MoonSharp.Interpreter
 				throw new ArgumentException("function arg has upvalues other than _ENV");
 
 			UndisposableStream outStream = new UndisposableStream(stream);
-			m_MainProcessor.Dump(outStream, function.Function.EntryPointByteCodeLocation, upvaluesType == Closure.UpvaluesType.Environment, includeSourceLocations);
+			m_MainProcessor.Dump(outStream, function.Function.Chunk, function.Function.EntryPointByteCodeLocation, upvaluesType == Closure.UpvaluesType.Environment, includeSourceLocations);
 		}
 
 
@@ -839,6 +1192,22 @@ namespace MoonSharp.Interpreter
 
 			object code = Options.ScriptLoader.LoadFile(filename, globalContext ?? m_GlobalTable);
 
+			try
+			{
+				m_LoadingFile = true;
+				return LoadFileCode(code, filename, globalContext, friendlyFilename, mode);
+			}
+			finally
+			{
+				m_LoadingFile = false;
+			}
+		}
+
+		// True while LoadFile compiles what the loader gave: the text is a file's (Lexer.File).
+		bool m_LoadingFile;
+
+		DynValue LoadFileCode(object code, string filename, Table globalContext, string friendlyFilename, string mode)
+		{
 			if (code is string)
 			{
 				return LoadString((string)code, globalContext, friendlyFilename ?? filename, mode);
@@ -846,7 +1215,7 @@ namespace MoonSharp.Interpreter
 			else if (code is byte[])
 			{
 				using (MemoryStream ms = new MemoryStream((byte[])code))
-					return LoadStream(ms, globalContext, friendlyFilename ?? filename, mode);
+					return LoadStream(ms, globalContext, friendlyFilename ?? filename, mode, whole: true);
 			}
 			else if (code is Stream)
 			{
@@ -944,7 +1313,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="address">The address.</param>
 		/// <param name="envTable">The env table to create a 0-upvalue</param>
 		/// <returns></returns>
-		private DynValue MakeClosure(int address, Table envTable = null)
+		private DynValue MakeClosure(ByteCode chunk, int address, Table envTable = null)
 		{
 			this.CheckScriptOwnership(envTable);
 			Closure c;
@@ -952,15 +1321,15 @@ namespace MoonSharp.Interpreter
 			if (envTable == null)
 			{
 				// if we find the meta for a new chunk, we use the value in the meta for the _ENV upvalue
-				if (m_MainProcessor.FindMeta(ref address) && m_ByteCode.Code[address].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint)
+				if (chunk.FindMeta(ref address) && chunk.Code[address].NumVal2 == (int)OpCodeMetadataType.ChunkEntrypoint)
 				{
-					c = new Closure(this, address,
+					c = new Closure(chunk, address,
 						new SymbolRef[] { SymbolRef.Upvalue(WellKnownSymbols.ENV, 0) },
-						new DynValue[] { m_ByteCode.MetaValue(address) });
+						new DynValue[] { chunk.MetaValue(address) });
 				}
 				else
 				{
-					c = new Closure(this, address, new SymbolRef[0], new DynValue[0]);
+					c = new Closure(chunk, address, new SymbolRef[0], new DynValue[0]);
 				}
 			}
 			else
@@ -973,8 +1342,11 @@ namespace MoonSharp.Interpreter
 					DynValue.NewTable(envTable)
 				};
 
-				c = new Closure(this, address, syms, vals);
+				c = new Closure(chunk, address, syms, vals);
 			}
+
+			// A call from C# enters the register code by the function, not by its first instruction.
+			c.Register = chunk.RegisterCodeAt(address);
 
 			return DynValue.NewClosure(c);
 		}
@@ -1023,7 +1395,8 @@ namespace MoonSharp.Interpreter
 
 				if (metafunction == null)
 					throw new ArgumentException("a " + function.Type.ToLuaTypeString() + " value is not a function and has no __call metamethod"
-						+ (function.Type == DataType.Thread ? ", call Coroutine.Resume" : ""), "function");
+						+ (function.Type == DataType.Thread ? ", call Coroutine.Resume"
+							: function.Type == DataType.Nil || function.Type == DataType.Void ? ": does the script define the function that you call, and did the script load?" : ""), "function");
 
 				return this.CreateDynamicExecutionContext().Call(function, args);
 			}
@@ -1360,10 +1733,23 @@ namespace MoonSharp.Interpreter
 				m_Debugger = debugger;
 				m_MainProcessor.AttachDebugger(debugger);
 
-				foreach (SourceCode src in m_Sources)
-					SignalSourceCodeChange(src);
+				// The breakpoints are in the texts, so they stay while the debugger does.
+				m_DebuggerLeft = false;
 
-				SignalByteCodeChange();
+				foreach (SourceCode src in m_Sources)
+				{
+					HoldText(src, true);
+
+					if (!src.HoldsText)
+						continue; // gone
+
+					SignalSourceCodeChange(debugger, src);
+
+					if (src.TextOrNull.Chunk != null)
+						SignalByteCodeChange(debugger, src.TextOrNull.Chunk);
+				}
+
+				m_MainProcessor.ForgetBreakpoints(b => !m_Sources[b.SourceIdx].HoldsText);
 			}
 
 			DebuggerEnabled = true; // detaching the one before turned it off
@@ -1376,6 +1762,8 @@ namespace MoonSharp.Interpreter
 		{
 			DebuggerEnabled = false;
 			m_Debugger = null;
+			m_DebuggerLeft = true;
+
 			m_MainProcessor.DetachDebugger();
 		}
 
@@ -1466,7 +1854,8 @@ namespace MoonSharp.Interpreter
 		/// <see cref="Globals"/>: call this after the host has set those up. <see cref="Globals"/> itself stays
 		/// writable, so scripts still define their global variables, and one can give the name "string" or
 		/// "print" another value for the scripts that share the table; docs/hosting.md shows how to give a chunk
-		/// globals of its own. Tables inside these tables (package.loaded) stay writable too.
+		/// globals of its own. Tables inside these tables (package.loaded) stay writable too, but not a Lua 5.5 script's bit32,
+		/// which is only there.
 		/// </summary>
 		public void MakeLibrariesReadOnly()
 		{
@@ -1486,6 +1875,13 @@ namespace MoonSharp.Interpreter
 				if (metatable != null)
 					metatable.ReadOnly = true;
 			}
+
+			Table package = m_GlobalTable.RawGetValue("package").Object as Table;
+			Table loaded = package != null ? package.RawGetValue("loaded").Object as Table : null;
+			Table bit32 = loaded != null ? loaded.RawGetValue("bit32").Object as Table : null;
+
+			if (bit32 != null)
+				bit32.ReadOnly = true;
 		}
 
 
@@ -1568,8 +1964,17 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public DynamicExpression CreateDynamicExpression(string code)
 		{
-			DynamicExprExpression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
-			return new DynamicExpression(this, code, dee);
+			bool entered = m_MainProcessor.EnterLoad();
+
+			try
+			{
+				DynamicExprExpression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
+				return new DynamicExpression(this, code, dee);
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
 		}
 
 		/// <summary>

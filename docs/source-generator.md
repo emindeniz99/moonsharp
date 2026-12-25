@@ -65,7 +65,7 @@ Release DLL grows in 512-byte steps: 0 bytes at `fab3ca7` (404,480 both),
 Scripts see no difference. The descriptor has the same members, names and
 overloads as the reflection one, and the same rules apply: overload
 resolution, extension methods, fuzzy names, metamethods, `__new`, nested
-types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`,
+types, `[MoonSharpHidden]`/`[MoonSharpVisible]`, `[MoonSharpHideMember]`, `[MoonSharpShowMember]`,
 custom converters and `ExactInt64Interop`. The LuaCATS generator
 ([luacats.md](luacats.md)) reads the registered descriptor and, for results, the
 C# method behind it, so its declarations do not change either.
@@ -89,12 +89,11 @@ C# method behind it, so its declarations do not change either.
 
 ## What is generated
 
-For each type, one class derived from `GeneratedUserDataDescriptor`, with
-one nested class for all its methods and one for all its fields and
-properties (a `HardwiredMemberDescriptor`). Each nested class picks the member with a `switch` on a member
-number, so a type costs three classes however many members it has. xlua-ng
-measured about 8% less IL2CPP output for one switch per type than for one
-class per member, the shape MoonSharp's Hardwire uses.
+For each type, one class derived from `GeneratedUserDataDescriptor`. Its constructor has a text that lists the
+members with their parameters, and the library makes the descriptors from it. Three methods call a method, read
+a value and write one, each with a `switch` on the number of the member. `get_Hp` and `set_Hp` use the code of `Hp`.
+A game with 50 types and 1,150 members pays about 72 KB of download for its bindings, as IL2CPP code for ARM64
+([what each kind of member costs](research/2026-12-25-binding-size.md)).
 
 A method body converts each argument with a typed helper, calls the member
 and converts the result:
@@ -111,11 +110,11 @@ case 4: // int Add(int a, int b)
 }
 ```
 
-`ToInt32` reads a Lua number in place on the value stack
-(`CallbackArguments.TypeAt` and `NumberAt`; `TryGetIntegral` for the integers of
-Lua 5.5, whose errors name the parameter: "bad argument #1 'a' (number has no
-integer representation)") when no custom converter is
-registered for it, and otherwise calls `DynValue.ToObject(typeof(int))` on
+`ToInt32` asks `CallbackArguments.TryGetInt32` first, which reads a whole number
+where it lies on the value stack, with one test of its type, when no custom converter
+takes numbers. Everything else goes to `ToInt32Else`: `TryGetIntegral` for the
+integers of Lua 5.5 that do not fit, whose errors name the parameter ("bad argument #1
+'a' to 'Add' (number 2.5 has no integer representation: use // or math.floor)"), and at last `DynValue.ToObject(typeof(int))` on
 `args.RawGet(i, false) ?? DynValue.Void`, the conversion reflection uses.
 Strings, booleans, tables, Lua functions, userdata, enums, `object` parameters
 and the elements of a `params` array are read in place the same way. Results and
@@ -134,8 +133,7 @@ bytes on 64-bit .NET):
 - more than five results of a method with `ref` and `out` parameters: the tuple
   that holds them.
 
-Members are added to the descriptor with `AddMember`, as
-`StandardUserDataDescriptor` adds them, so MoonSharp's own overload
+The members end up in the descriptor as `StandardUserDataDescriptor` adds them, so MoonSharp's own overload
 resolution chooses between overloads. A choice generated at compile time
 would copy MoonSharp's weights into the generator and go wrong as soon as a
 host registers a custom converter, which changes the weights at run time.
@@ -236,14 +234,15 @@ Take the generator and MoonSharp from the same release.
   compile again, works with a newer MoonSharp.
 
 `src/TestRunners/GeneratorCheck` tests both. `Previous.txt` there is the output
-of the generator before it knew the integers of Lua 5.5. Such code works in a Lua 5.5
-script as well, but knows only doubles: compile it again.
+of the generator before it read arguments where they lie (`TryGetInt32`, `TryGetInt64`,
+`TryGetDouble` and `TryGetObject` of `CallbackArguments`) and before the list of members (`AddMembers`). Such code gives
+the same results, but it is slower and more than twice as large.
 
 ## Roslyn version
 
-| Unity | Manual asks for | Compiler it ships (measured by xlua-ng) |
+| Unity | Manual asks for | Compiler it ships (measured by xLua-NG, but for the one of Linux) |
 |---|---|---|
-| 2021.3 | Microsoft.CodeAnalysis 3.8, `ISourceGenerator` | 4.3.1 in 2021.3.45f2 |
+| 2021.3 | Microsoft.CodeAnalysis 3.8, `ISourceGenerator` | 4.3.1 in 2021.3.45f2; the editor for Linux of that version has 3.9.0 |
 | 2022.3 | Microsoft.CodeAnalysis 3.8, `ISourceGenerator` | 4.3.1 in 2022.3.62f3 |
 | Unity 6 | Microsoft.CodeAnalysis.CSharp 4.3 | 4.3.1 in 6000.0 to 6000.3, 4.10.0 in 6000.6 |
 
@@ -292,7 +291,7 @@ compiler packages). Generated code is C# 7.3.
 
 ## Measurements
 
-`src/DevTools/GeneratedInteropBench`, 2026-10-28, commit `e0c1ed4`, Linux x64,
+`src/DevTools/GeneratedInteropBench` (removed since; the last commit with it is `a67f02f9`), 2026-10-28, commit `e0c1ed4`, Linux x64,
 Intel Xeon 2.1 GHz (4 cores, shared machine), .NET 8.0.33, median of 7 runs of
 one million iterations. `loop` is the same Lua loop without interop; subtract
 it to get the interop part.

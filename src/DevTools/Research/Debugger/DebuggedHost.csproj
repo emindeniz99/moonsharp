@@ -7,7 +7,9 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="midway/**" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../../MoonSharp.VsCodeDebugger/MoonSharp.VsCodeDebugger.csproj" />
-    <ProjectReference Include="../../../MoonSharp.RemoteDebugger/MoonSharp.RemoteDebugger.csproj" />
   </ItemGroup>
 </Project>

@@ -361,10 +361,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				out[#out + 1] = try(function() return a == b end)
 				out[#out + 1] = try(function() return a < b end)
 				out[#out + 1] = try(function() return a <= b end)
+				-- a call between two of them passes the count on
+				out[#out + 1] = try(function()
+					local t
+					local function get(k) local v = t[k] return v end
+					t = mt('__index', function(t, k) local v = get(k) return v end)
+					return t.x
+				end)
 				return table.concat(out, ',')");
 
 			Assert.AreEqual("C stack overflow,C stack overflow,C stack overflow,C stack overflow,C stack overflow,"
-				+ "C stack overflow,C stack overflow,C stack overflow,C stack overflow,C stack overflow", r.String);
+				+ "C stack overflow,C stack overflow,C stack overflow,C stack overflow,C stack overflow,C stack overflow", r.String);
 
 			// The error is at the indexing expression, and the Script keeps working.
 			ScriptRuntimeException ex = Assert.Throws<ScriptRuntimeException>(() =>

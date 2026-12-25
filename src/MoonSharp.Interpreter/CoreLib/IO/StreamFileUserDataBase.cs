@@ -102,7 +102,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 			}
 			catch (System.OutOfMemoryException)
 			{
-				throw StringLib.LongText.NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
@@ -276,6 +276,8 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		{
 			get { return m_Reader != null; }
 		}
+
+		protected override bool IsBinary { get { return m_Binary; } }
 
 		protected override bool CanWrite
 		{

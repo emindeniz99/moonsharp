@@ -9,10 +9,15 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class AssignmentStatement : Statement
 	{
-		List<IVariable> m_LValues = new List<IVariable>();
-		List<Expression> m_RValues;
-		SourceRef m_Ref;
-		Token m_CompoundOperator; // of a compound assignment, which has one target and one value
+		internal IVariable[] m_LValues;
+		internal Expression[] m_RValues;
+		internal SourceRef m_Ref;
+		internal Token m_CompoundOperator; // of a compound assignment, which has one target and one value
+		internal bool m_IsLocal;
+
+		// Of a compound assignment: where it reads its target and where its operator is.
+		internal int ReadAddress = -1, OperatorAddress = -1;
+		internal int ToCloseAddress = -1; // of the mark of its <close> variable
 
 		// 'local x <const>', 'local x <close>' and Lua 5.5's 'local <const> x, y': the attribute, or null.
 		internal static string Attribute(ScriptLoadingContext lcontext)
@@ -33,8 +38,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		public AssignmentStatement(ScriptLoadingContext lcontext, Token startToken)
 			: base(lcontext)
 		{
-			List<string> names = new List<string>();
-			List<string> attributes = new List<string>();
+			// Each name waits with its attribute for the values, which are parsed before the names are defined.
+			int firstName = lcontext.Names.Count, count = 0;
+			m_IsLocal = true;
 			int toClose = -1;
 
 			Token first = startToken;
@@ -43,17 +49,20 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			while (true)
 			{
 				Token name = CheckTokenType(lcontext, TokenType.Name);
-				names.Add(name.Text);
+				lcontext.Names.Add(name.Text);
 				TypeAnnotation.SkipAnnotation(lcontext);
-				attributes.Add(Attribute(lcontext) ?? forAll);
+				string attribute = Attribute(lcontext) ?? forAll;
+				lcontext.Names.Add(attribute);
 
-				if (attributes[attributes.Count - 1] == "close")
+				if (attribute == "close")
 				{
 					if (toClose >= 0)
 						throw new SyntaxErrorException(name, "multiple to-be-closed variables in local list");
 
-					toClose = attributes.Count - 1;
+					toClose = count;
 				}
+
+				count++;
 
 				if (lcontext.Lexer.Current.Type != TokenType.Comma)
 					break;
@@ -70,16 +79,18 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				// "local x" is "local x = nil". With no value at all, the stores read whatever happened to
 				// be on top of the value stack (a for-in loop's iterator state, for example).
-				m_RValues = new List<Expression> { new LiteralExpression(lcontext, DynValue.Nil) };
+				m_RValues = new Expression[] { new LiteralExpression(lcontext, DynValue.Nil) };
 			}
 
-			for (int i = 0; i < names.Count; i++)
+			m_LValues = new IVariable[count];
+
+			for (int i = 0; i < count; i++)
 			{
-				var localVar = lcontext.Scope.TryDefineLocal(names[i]);
-				if (attributes[i] != null)
+				var localVar = lcontext.Scope.TryDefineLocal(lcontext.Names[firstName + 2 * i]);
+				if (lcontext.Names[firstName + 2 * i + 1] != null)
 					lcontext.Scope.MarkConst(localVar);
 				var symbol = new SymbolRefExpression(lcontext, localVar);
-				m_LValues.Add(symbol);
+				m_LValues[i] = symbol;
 
 				if (i == toClose)
 				{
@@ -88,9 +99,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				}
 			}
 
+			lcontext.Names.Release(firstName);
 			Token last = lcontext.Lexer.Current;
 			m_Ref = first.GetSourceRefUpTo(last);
-			lcontext.Source.Refs.Add(m_Ref);
+			lcontext.Refs.Add(m_Ref);
 
 		}
 
@@ -98,23 +110,29 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		public AssignmentStatement(ScriptLoadingContext lcontext, Expression firstExpression, Token first)
 			: base(lcontext)
 		{
-			m_LValues.Add(CheckVar(lcontext, firstExpression));
+			// One target is the rule: its array needs no list.
+			m_LValues = lcontext.Lexer.Current.Type == TokenType.Comma
+				? Targets(lcontext, firstExpression)
+				: new IVariable[] { CheckVar(lcontext, firstExpression) };
 
-			if (lcontext.Lexer.Current.Type == TokenType.Op_CompoundAssignment)
+			// A compound assignment has one target: after several, its operator is the error that "=" was expected.
+			if (m_LValues.Length == 1 && lcontext.Lexer.Current.Type == TokenType.Op_CompoundAssignment)
 			{
 				m_CompoundOperator = lcontext.Lexer.Current;
 				lcontext.Lexer.Next();
-				m_RValues = new List<Expression> { Expression.Expr(lcontext) };
+				m_RValues = new Expression[] { Expression.Expr(lcontext) };
 				m_Ref = first.GetSourceRefUpTo(lcontext.Lexer.Current);
-				lcontext.Source.Refs.Add(m_Ref);
+				lcontext.Refs.Add(m_Ref);
 				return;
 			}
 
-			while (lcontext.Lexer.Current.Type == TokenType.Comma)
+			// An expression that is neither a call nor the start of an assignment: Lua's "syntax error".
+			if (m_LValues.Length == 1 && lcontext.Lexer.Current.Type != TokenType.Op_Assignment)
 			{
-				lcontext.Lexer.Next();
-				Expression e = Expression.PrimaryExp(lcontext);
-				m_LValues.Add(CheckVar(lcontext, e));
+				throw new SyntaxErrorException(lcontext.Lexer.Current, "syntax error near {0}", Near(lcontext.Lexer.Current))
+				{
+					IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
+				};
 			}
 
 			CheckTokenType(lcontext, TokenType.Op_Assignment);
@@ -123,7 +141,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			Token last = lcontext.Lexer.Current;
 			m_Ref = first.GetSourceRefUpTo(last);
-			lcontext.Source.Refs.Add(m_Ref);
+			lcontext.Refs.Add(m_Ref);
 
 		}
 
@@ -137,8 +155,11 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				SymbolRefExpression symbol = target as SymbolRefExpression;
 
-				if (symbol != null)
+				if (symbol != null && symbol.ToClose)
+				{
 					symbol.EmitToClose(bc);
+					ToCloseAddress = bc.GetJumpPointForLastInstruction();
+				}
 			}
 		}
 
@@ -164,6 +185,30 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 		}
 
+		// The targets of "a, b.c, d[1] = ...", of which the first is parsed.
+		private IVariable[] Targets(ScriptLoadingContext lcontext, Expression firstExpression)
+		{
+			int first = lcontext.Expressions.Count;
+			CheckVar(lcontext, firstExpression);
+			lcontext.Expressions.Add(firstExpression);
+
+			while (lcontext.Lexer.Current.Type == TokenType.Comma)
+			{
+				lcontext.Lexer.Next();
+				Expression e = Expression.PrimaryExp(lcontext);
+				CheckVar(lcontext, e);
+				lcontext.Expressions.Add(e);
+			}
+
+			IVariable[] targets = new IVariable[lcontext.Expressions.Count - first];
+
+			for (int i = 0; i < targets.Length; i++)
+				targets[i] = (IVariable)lcontext.Expressions[first + i];
+
+			lcontext.Expressions.Release(first);
+			return targets;
+		}
+
 		private IVariable CheckVar(ScriptLoadingContext lcontext, Expression firstExpression)
 		{
 			IVariable v = firstExpression as IVariable;
@@ -181,7 +226,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			using (bc.EnterSource(m_Ref))
 			{
-				if (m_LValues.Count > 1)
+				if (m_LValues.Length > 1)
 				{
 					CompileMultiple(bc);
 
@@ -192,9 +237,19 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 				if (m_CompoundOperator.HasValue)
 				{
-					int values = m_LValues[0].CompileCompoundAssignment(bc, CompoundOpCode(m_CompoundOperator.Text, bc.Script.Lua55), m_RValues[0], m_CompoundOperator.FromLine);
+					int values = m_LValues[0].CompileCompoundAssignment(bc, CompoundOpCode(m_CompoundOperator.Text, bc.Script.Lua55), m_RValues[0], this, m_CompoundOperator.FromLine);
 					bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
 					bc.Emit_Pop(values);
+					return;
+				}
+
+				IndexExpression target = m_LValues[0] as IndexExpression;
+
+				if (target != null && target.ComesBefore(m_RValues, bc.Script.Lua55))
+				{
+					int slots = target.CompileBefore(bc, m_RValues);
+					bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
+					bc.Emit_Pop(slots);
 					return;
 				}
 
@@ -224,14 +279,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 				int scratchOfs = needsScratch ? 1 : 0;
 
-				for (int i = 0; i < m_LValues.Count; i++)
+				for (int i = 0; i < m_LValues.Length; i++)
 					m_LValues[i].CompileAssignment(bc,
-							Math.Max(m_RValues.Count - 1 - i, 0) + scratchOfs, // index of r-value
-							i - Math.Min(i, m_RValues.Count - 1)); // index in last tuple
+							Math.Max(m_RValues.Length - 1 - i, 0) + scratchOfs, // index of r-value
+							i - Math.Min(i, m_RValues.Length - 1)); // index in last tuple
 
 				bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
 
-				bc.Emit_Pop(m_RValues.Count + scratchOfs);
+				bc.Emit_Pop(m_RValues.Length + scratchOfs);
 
 				EmitToClose(bc);
 			}
@@ -246,10 +301,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		private void CompileMultiple(Execution.VM.ByteCode bc)
 		{
 			// Values each indexed target keeps on the stack: its table, and its key when that is computed.
-			int[] slots = new int[m_LValues.Count];
+			int[] slots = new int[m_LValues.Length];
 			int saved = 0;
 
-			for (int i = 0; i < m_LValues.Count; i++)
+			for (int i = 0; i < m_LValues.Length; i++)
 			{
 				IndexExpression ie = m_LValues[i] as IndexExpression;
 				if (ie != null)
@@ -264,13 +319,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			if (scratchOfs > 0)
 				bc.Emit_Literal(DynValue.Nil);
 
-			int block = m_RValues.Count + scratchOfs;
+			int block = m_RValues.Length + scratchOfs;
 			int below = 0; // saved values of the targets after the current one
 
-			for (int i = m_LValues.Count - 1; i >= 0; i--)
+			for (int i = m_LValues.Length - 1; i >= 0; i--)
 			{
-				int stackofs = Math.Max(m_RValues.Count - 1 - i, 0) + scratchOfs;
-				int tupleidx = i - Math.Min(i, m_RValues.Count - 1);
+				int stackofs = Math.Max(m_RValues.Length - 1 - i, 0) + scratchOfs;
+				int tupleidx = i - Math.Min(i, m_RValues.Length - 1);
 				IndexExpression ie = m_LValues[i] as IndexExpression;
 
 				if (ie != null)

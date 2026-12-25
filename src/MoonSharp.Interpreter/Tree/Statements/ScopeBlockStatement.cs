@@ -5,8 +5,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class ScopeBlockStatement : Statement
 	{
-		Statement m_Block;
-		RuntimeScopeBlock m_StackFrame;
+		internal Statement m_Block;
+		internal RuntimeScopeBlock m_StackFrame;
 		SourceRef m_Do, m_End;
 
 		public ScopeBlockStatement(ScriptLoadingContext lcontext)
@@ -14,15 +14,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		{
 			lcontext.Scope.PushBlock();
 
-			m_Do = CheckTokenType(lcontext, TokenType.Do).GetSourceRef();
+			Token opener = CheckTokenType(lcontext, TokenType.Do);
+			m_Do = opener.GetSourceRef();
 
 			m_Block = new CompositeStatement(lcontext);
 
-			m_End = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
+			m_End = CheckBlockEnd(lcontext, TokenType.End, "do", opener.FromLine).GetSourceRef().SetNoBreakPoint(); // as that of an 'if'
 
 			m_StackFrame = lcontext.Scope.PopBlock();
-			lcontext.Source.Refs.Add(m_Do);
-			lcontext.Source.Refs.Add(m_End);
+			lcontext.Refs.Add(m_Do);
+			lcontext.Refs.Add(m_End);
 		}
 
 

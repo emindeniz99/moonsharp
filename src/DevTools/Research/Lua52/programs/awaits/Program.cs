@@ -23,7 +23,13 @@ static class Awaits
 {
 	const long MaxInstructions = 3000000;
 	// load counts 1,024 steps at each 1,024th address of the code, and the addresses differ from Script to Script.
-	static readonly int[] Near = new[] { 0, 1024, -1024, 2048, -2048 }.SelectMany(x => Enumerable.Range(-20, 41).OrderBy(Math.Abs).Select(y => x + y)).Skip(1).ToArray();
+	static int[] Near = Offsets(-20);
+
+	static int[] Offsets(int least)
+	{
+		return new[] { 0, 1024, -1024, 2048, -2048 }.SelectMany(x => Enumerable.Range(least, 21 - least).OrderBy(Math.Abs).Select(y => x + y)).Skip(1).ToArray();
+	}
+
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
 	const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 
@@ -132,6 +138,14 @@ static class Awaits
 		{
 			m_Loop = loop;
 			Script = new Script(CoreModules.Preset_Complete);
+
+			// WATCHED=1: with a time limit that does not end, and the profiler on. Nothing may change.
+			if (Environment.GetEnvironmentVariable("WATCHED") == "1")
+			{
+				Script.TimeLimitMs = 600000;
+				new MoonSharp.Interpreter.Diagnostics.ScriptProfiler(Script).Enabled = true;
+			}
+
 			object processor = typeof(Script).GetField("m_MainProcessor", Any).GetValue(Script);
 			m_Debug = processor.GetType().GetField("m_Debug", Any).GetValue(processor);
 			m_Next = m_Debug.GetType().GetField("NextInterruptCheck", Any);
@@ -154,7 +168,8 @@ static class Awaits
 
 			// Each program has its own count of instructions, but the handler does not know whose it is told: the same
 			// limit for both. Called between two instructions, where Arm asked for it, or for the steps of a library function.
-			Script.Options.InterruptHandler = executed => executed >= MaxInstructions || Programs[0].StopAt < MaxInstructions && executed >= Programs[0].StopAt && (long)m_Next.GetValue(m_Debug) == executed + 10000;
+			// After slow C# functions it is asked by the clock, with a count that comes from the next turn, which Arm has moved.
+			Script.Options.InterruptHandler = executed => executed >= MaxInstructions || Programs[0].StopAt < MaxInstructions && executed >= Programs[0].StopAt && (long)m_Next.GetValue(m_Debug) == executed + 10000 && (long)m_Executed.GetValue(m_Debug) == executed;
 		}
 
 		/// <summary>Every entry into the Script starts a new count of instructions: any Lua code clears the mark.</summary>
@@ -165,16 +180,20 @@ static class Awaits
 		/// <summary>What the Script holds without the code it loaded, which it keeps.</summary>
 		public long Held()
 		{
-			// The long literals of the code are in a list of their own.
-			object code = typeof(Script).GetField("m_ByteCode", Any).GetValue(Script);
-			var literals = (List<string>)code.GetType().GetField("LongStrings", Any).GetValue(code);
+			// The long literals of the code are in a list of their own. Where a chunk goes with its last function, there is
+			// neither the list nor the sum of the code: what is left of a program would be a finding.
+			object code = typeof(Script).GetField("m_ByteCode", Any)?.GetValue(Script);
+			var literals = code == null ? new List<string>() : (List<string>)code.GetType().GetField("LongStrings", Any).GetValue(code);
 			string[] all = literals.ToArray();
 			literals.Clear();
 			long bytes = Script.MeasureMemory();
 			literals.AddRange(all);
 
-			foreach (string field in new[] { "m_SourceBytes", "m_LoadBytes", "m_CodeBytes" })
-				bytes -= Convert.ToInt64(typeof(Script).GetField(field, Any).GetValue(Script));
+			foreach (string name in new[] { "m_SourceBytes", "m_LoadBytes", "m_CodeBytes" })
+			{
+				FieldInfo field = typeof(Script).GetField(name, Any);
+				bytes -= field == null ? 0 : Convert.ToInt64(field.GetValue(Script));
+			}
 
 			return bytes;
 		}
@@ -478,6 +497,7 @@ static class Awaits
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		if (args.Length < 2)
 		{
 			Console.Error.WriteLine("usage: awaits harness.lua programs.txt [seed] [differences to show of a kind] [only this program]");
@@ -498,6 +518,16 @@ static class Awaits
 		int seed = args.Length > 2 ? int.Parse(args[2]) : 1, show = args.Length > 3 ? int.Parse(args[3]) : 3, only = args.Length > 4 ? int.Parse(args[4]) - 1 : -1;
 		UserData.RegisterType<Methods>(InteropAccessMode.Reflection);
 		Script.DefaultOptions.UseLuaErrorLocations = false;
+		// REGISTER_VM=1 or 0: with register code or without, where this interpreter has that option; unset is its default. A wait
+		// in "return f()" counts two instructions more with it: a budget ends earlier with waits.
+		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
+
+		if (registers != null && Environment.GetEnvironmentVariable("REGISTER_VM") is string engine)
+			registers.SetValue(Script.DefaultOptions, engine == "1", null);
+
+		if (registers != null && (bool)registers.GetValue(Script.DefaultOptions, null))
+			Near = Offsets(-300);
+
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
 		var loop = new Loop();
 		SynchronizationContext.SetSynchronizationContext(loop);

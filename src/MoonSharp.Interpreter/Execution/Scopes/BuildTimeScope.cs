@@ -13,7 +13,28 @@ namespace MoonSharp.Interpreter.Execution
 		public void PushFunction(IClosureBuilder closureBuilder, bool hasVarArgs)
 		{
 			m_ClosureBuilders.Add(closureBuilder);
-			m_Frames.Add(new BuildTimeScopeFrame(hasVarArgs));
+			m_Frames.Add(new BuildTimeScopeFrame(this, hasVarArgs));
+		}
+
+		// The blocks of the functions that are parsed, for the next ones: a block takes 200 bytes with its first locals.
+		BuildTimeScopeBlock m_FreeBlocks;
+
+		internal BuildTimeScopeBlock NewBlock(BuildTimeScopeBlock parent)
+		{
+			BuildTimeScopeBlock block = m_FreeBlocks;
+
+			if (block == null)
+				block = new BuildTimeScopeBlock();
+			else
+				m_FreeBlocks = block.TakeFree();
+
+			block.Begin(parent);
+			return block;
+		}
+
+		internal void Free(BuildTimeScopeBlock root)
+		{
+			m_FreeBlocks = root.Free(m_FreeBlocks);
 		}
 
 		// The blocks of the 'repeat' statements whose conditions are being parsed: more than one when a function in
@@ -70,7 +91,7 @@ namespace MoonSharp.Interpreter.Execution
 		internal void DeclareGlobal(string name, bool isConst)
 		{
 			m_GlobalDeclarations = true;
-			CurrentBlock.DeclareGlobal(name, isConst);
+			CurrentBlock.DeclareGlobal(name == WellKnownSymbols.ENV ? BuildTimeScopeFrame.EnvDeclaredGlobal : name, isConst);
 		}
 
 		/// <summary>
@@ -79,12 +100,30 @@ namespace MoonSharp.Interpreter.Execution
 		/// </summary>
 		internal SymbolRef Find(Tree.Token name)
 		{
-			SymbolRef symbol = Find(name.Text);
+			// Every global is a field of _ENV, so a script that declared _ENV itself global can reach none.
+			SymbolRef symbol = name.Text == WellKnownSymbols.ENV && m_GlobalDeclarations && EnvIsDeclaredGlobal() ? null : Find(name.Text);
 
-			if (symbol == null)
+			if (symbol == null && name.Text != WellKnownSymbols.ENV)
 				throw new SyntaxErrorException(name, "variable '{0}' not declared", name.Text);
 
+			if (symbol == null || (m_GlobalDeclarations && symbol.Type == SymbolRefType.Global && EnvIsDeclaredGlobal()))
+				throw new SyntaxErrorException(name, "{0} is global when accessing variable '{1}'", WellKnownSymbols.ENV, name.Text);
+
 			return symbol;
+		}
+
+		// Whether 'global _ENV' is in scope, with no local _ENV inside it.
+		bool EnvIsDeclaredGlobal()
+		{
+			bool declared = false;
+
+			for (int i = m_Frames.Count - 1; i >= 0 && !declared; i--)
+			{
+				if (m_Frames[i].FindEnv(out declared))
+					return false;
+			}
+
+			return declared;
 		}
 
 		// Find with global declarations (lparser.c, searchvar and buildvar). Null for an undeclared name.
@@ -128,12 +167,12 @@ namespace MoonSharp.Interpreter.Execution
 
 		// The symbols the script cannot assign to (Lua 5.4's <const> and <close>, the control variable of a loop in
 		// Lua 5.5). Kept here and not in the symbol, which a Lua 5.2 script would pay for in every load.
-		HashSet<SymbolRef> m_Consts;
+		DataStructs.KeySet<SymbolRef> m_Consts;
 
 		internal void MarkConst(SymbolRef symbol)
 		{
 			if (m_Consts == null)
-				m_Consts = new HashSet<SymbolRef>();
+				m_Consts = new DataStructs.KeySet<SymbolRef>();
 
 			m_Consts.Add(symbol);
 		}

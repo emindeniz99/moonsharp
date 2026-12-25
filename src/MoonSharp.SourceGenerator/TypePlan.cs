@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using MoonSharp.Interpreter.Interop;
 
 namespace MoonSharp.SourceGenerator
 {
@@ -31,6 +32,8 @@ namespace MoonSharp.SourceGenerator
 		/// <summary>The type the receiver is cast to (for <see cref="Receiver.Reference"/>).</summary>
 		public ITypeSymbol ReceiverType;
 		public int Id;
+		/// <summary>The property whose get_X or set_X this is, when the code for the property serves both.</summary>
+		public ValuePlan AccessorOf;
 		/// <summary>Position in the struct's generated interface switch, for <see cref="Receiver.StructAccess"/>.</summary>
 		public int StructId = -1;
 	}
@@ -166,7 +169,7 @@ namespace MoonSharp.SourceGenerator
 			readonly KnownSymbols m_Known;
 			readonly GeneratorExecutionContext m_Context;
 			readonly Location m_Location;
-			readonly HashSet<string> m_Hidden;
+			readonly HashSet<string> m_Hidden, m_Shown;
 			const string Writing = "writing it: ";
 			readonly List<string> m_ForeignByReflection = new List<string>();
 
@@ -181,10 +184,21 @@ namespace MoonSharp.SourceGenerator
 
 				// [MoonSharpHideMember] is inherited.
 				m_Hidden = new HashSet<string>();
+				m_Shown = new HashSet<string>();
 				for (INamedTypeSymbol t = m_Type; t != null; t = t.BaseType)
 					foreach (AttributeData a in t.GetAttributes())
 						if (KnownSymbols.Is(a.AttributeClass, known.HideMemberAttribute) && a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is string)
 							m_Hidden.Add((string)a.ConstructorArguments[0].Value);
+						else if (known.ShowMemberAttribute != null && KnownSymbols.Is(a.AttributeClass, known.ShowMemberAttribute) && a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is string)
+							m_Shown.Add((string)a.ConstructorArguments[0].Value);
+
+				// [assembly: MoonSharpShowMember(typeof(GameObject), "SendMessage")], for the type and those that derive from it.
+				if (known.ShowMemberAttribute != null)
+					foreach (AttributeData a in compilation.Assembly.GetAttributes())
+						if (KnownSymbols.Is(a.AttributeClass, known.ShowMemberAttribute) && a.ConstructorArguments.Length == 2 && a.ConstructorArguments[1].Value is string)
+							for (INamedTypeSymbol t = m_Type; t != null; t = t.BaseType)
+								if (SymbolEqualityComparer.Default.Equals(t, a.ConstructorArguments[0].Value as INamedTypeSymbol))
+									m_Shown.Add((string)a.ConstructorArguments[1].Value);
 			}
 
 			public void Fill()
@@ -222,6 +236,10 @@ namespace MoonSharp.SourceGenerator
 					string name = mi.MetadataName;
 
 					if (m_Hidden.Contains(name) || !IsCompatible(mi) || !(Visibility(mi) ?? mi.DeclaredAccessibility == Accessibility.Public))
+						continue;
+
+					// get_X of a hidden property is hidden with it, unless it says otherwise itself.
+					if (mi.AssociatedSymbol != null && (m_Hidden.Contains(mi.AssociatedSymbol.MetadataName) || Visibility(mi.AssociatedSymbol) == false) && Visibility(mi) != true)
 						continue;
 
 					if (name == "op_Implicit" || name == "op_Explicit")
@@ -290,21 +308,39 @@ namespace MoonSharp.SourceGenerator
 			{
 				foreach (MethodPlan m in m_Plan.Constructors.Concat(m_Plan.Methods))
 				{
+					if (m.Fallback != null)
+						continue;
+
+					m.AccessorOf = m_Plan.Properties.FirstOrDefault(v => IsAccessorOf(m, v));
+
+					if (m.AccessorOf != null)
+						continue;
+
 					m.Id = m_Plan.MethodCount++;
-					if (m.Fallback == null && m.Receiver == Receiver.StructAccess)
+					if (m.Receiver == Receiver.StructAccess)
 						m.StructId = m_Plan.StructMethodCount++;
 				}
 
 				foreach (ValuePlan v in m_Plan.Properties.Concat(m_Plan.Fields))
 				{
-					v.Id = m_Plan.ValueCount++;
 					if (v.Fallback != null)
 						continue;
+					v.Id = m_Plan.ValueCount++;
 					if (v.CanRead && v.GetReceiver == Receiver.StructAccess)
 						v.StructGetId = m_Plan.StructValueCount++;
 					if (v.CanWrite && v.SetFallback == null && v.SetReceiver == Receiver.StructAccess)
 						v.StructSetId = m_Plan.StructValueCount++;
 				}
+			}
+
+			static bool IsAccessorOf(MethodPlan m, ValuePlan v)
+			{
+				if (v.Fallback != null || !SymbolEqualityComparer.Default.Equals(m.Symbol.AssociatedSymbol, v.Symbol))
+					return false;
+
+				return m.Symbol.MethodKind == MethodKind.PropertyGet
+					? v.CanRead && m.Receiver == v.GetReceiver && m.Name == "get_" + v.Name
+					: m.Symbol.MethodKind == MethodKind.PropertySet && v.CanWrite && v.SetFallback == null && m.Receiver == v.SetReceiver && m.Name == "set_" + v.Name;
 			}
 
 			/// <summary>
@@ -324,11 +360,15 @@ namespace MoonSharp.SourceGenerator
 				foreach (INamedTypeSymbol cur in TypeAndBases())
 				{
 					bool own = SymbolEqualityComparer.Default.Equals(cur, m_Type);
+					bool engine = m_Type.TypeKind == TypeKind.Class && EngineMemberNames.IsEngine(cur.ContainingNamespace.ToDisplayString());
 					bool coreLibrary = SymbolEqualityComparer.Default.Equals(cur.ContainingAssembly, m_Known.Object.ContainingAssembly);
 
 					foreach (ISymbol m in cur.GetMembers())
 					{
 						if (!own && m.DeclaredAccessibility == Accessibility.Private)
+							continue;
+
+						if (engine && !m_Shown.Contains(m.MetadataName) && IsHiddenEngineMember(cur, m, own))
 							continue;
 
 						string hidingKey = HidingKey(m);
@@ -363,6 +403,22 @@ namespace MoonSharp.SourceGenerator
 						yield return m;
 					}
 				}
+			}
+
+			/// <summary>EngineMembers.IsHidden for a member of an engine's class, which may be the type itself.</summary>
+			static bool IsHiddenEngineMember(INamedTypeSymbol declaring, ISymbol m, bool own)
+			{
+				if (m.IsStatic && !own)
+					return !EngineMemberNames.IsOperator(m.MetadataName);
+
+				var method = m as IMethodSymbol;
+				return method != null && EngineMemberNames.ReachesByName(declaring.ToDisplayString(), method.MetadataName)
+					&& method.Parameters.Any(p => EngineMemberNames.IsName(FullName(p.Type)));
+			}
+
+			static string FullName(ITypeSymbol t)
+			{
+				return t.SpecialType == SpecialType.System_String ? "System.String" : t.WithNullableAnnotation(NullableAnnotation.None).ToDisplayString();
 			}
 
 			/// <summary>The type and its base classes, or the interfaces it extends, derived ones first.</summary>

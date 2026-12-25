@@ -2,7 +2,7 @@
   <!-- The runner finds fixtures and tests by reflection, so IL2CPP must keep all of them. -->
   <assembly fullname="MoonSharp.Interpreter.Tests" preserve="all" />
   <!-- The tests call framework types (List<T>, StringBuilder, ...) from Lua by reflection; a game
-       would list only the types it registers, as the old test bed did with these three. -->
+       would list only the types it registers. -->
   <assembly fullname="mscorlib" preserve="all" />
   <assembly fullname="System" preserve="all" />
   <assembly fullname="System.Core" preserve="all" />

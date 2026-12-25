@@ -7,18 +7,18 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class ReturnStatement: Statement
 	{
-		Expression m_Expression = null;
-		SourceRef m_Ref;
+		internal Expression m_Expression = null;
+		internal SourceRef m_Ref;
 
 		// The return is where a value waits to be closed (Lua 5.4).
-		bool m_Closes;
+		internal bool m_Closes;
 
 		public ReturnStatement(ScriptLoadingContext lcontext, Expression e, SourceRef sref)
 			: base(lcontext)
 		{
 			m_Expression = e;
 			m_Ref = sref;
-			lcontext.Source.Refs.Add(sref);
+			lcontext.Refs.Add(sref);
 		}
 
 
@@ -44,7 +44,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				m_Expression = new ExprListExpression(Expression.ExprList(lcontext), lcontext);
 				m_Ref = ret.GetSourceRefUpTo(lcontext.Lexer.Current);
 			}
-			lcontext.Source.Refs.Add(m_Ref);
+			lcontext.Refs.Add(m_Ref);
 		}
 
 
@@ -71,6 +71,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 					bc.Emit_Ret(0);
 				}
+
+				EndAddress = bc.GetJumpPointForLastInstruction();
 			}
 		}
 	}

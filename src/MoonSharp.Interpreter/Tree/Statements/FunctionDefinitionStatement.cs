@@ -8,16 +8,18 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class FunctionDefinitionStatement : Statement
 	{
-		SymbolRef m_FuncSymbol;
+		internal SymbolRef m_FuncSymbol;
 		SourceRef m_SourceRef;
 
-		bool m_Local = false;
+		internal int StoreAddress = -1;
+
+		internal bool m_Local = false;
 		bool m_IsMethodCallingConvention = false;
-		string m_MethodName = null;
+		internal string m_MethodName = null;
 
 		string m_FriendlyName;
-		List<string> m_TableAccessors;
-		FunctionDefinitionExpression m_FuncDef;
+		internal List<string> m_TableAccessors;
+		internal FunctionDefinitionExpression m_FuncDef;
 
 		public FunctionDefinitionStatement(ScriptLoadingContext lcontext, bool local, Token localToken)
 			: base(lcontext)
@@ -96,7 +98,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 
 			m_FuncDef = new FunctionDefinitionExpression(lcontext, m_IsMethodCallingConvention, false);
-			lcontext.Source.Refs.Add(m_SourceRef);
+			lcontext.Refs.Add(m_SourceRef);
 		}
 
 		/// <summary>Null for 'function name'; else what follows the name, "." or ":".</summary>
@@ -113,17 +115,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				{
 					bc.Emit_Literal(DynValue.Nil);
 					bc.Emit_Store(m_FuncSymbol, 0, 0);
-					m_FuncDef.Compile(bc, () => SetFunction(bc, 2), m_FriendlyName);
 				}
-				else if (m_MethodName == null)
-				{
-					m_FuncDef.Compile(bc, () => SetFunction(bc, 1), m_FriendlyName);
-				}
-				else
-				{
-					m_FuncDef.Compile(bc, () => SetMethod(bc), m_FriendlyName);
-				}
+
+				m_FuncDef.Compile(bc, this, m_FriendlyName);
 			}
+		}
+
+		/// <summary>Stores the closure on the stack under the name, and returns the number of instructions.</summary>
+		internal int CompileStore(Execution.VM.ByteCode bc)
+		{
+			return m_Local ? SetFunction(bc, 2) : m_MethodName == null ? SetFunction(bc, 1) : SetMethod(bc);
 		}
 
 		// A '<' starts Luau's generic parameters, or is the error of the '(' that is missing.
@@ -135,16 +136,17 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		private int SetMethod(Execution.VM.ByteCode bc)
 		{
 			int cnt = 0;
+			StoreAddress = bc.GetJumpPointForNextInstruction();
 
 			cnt += bc.Emit_Load(m_FuncSymbol);
 
 			foreach (string str in m_TableAccessors)
 			{
-				bc.Emit_Index(DynValue.NewString(str), true);
+				bc.Emit_Index(str);
 				cnt += 1;
 			}
 
-			bc.Emit_IndexSet(0, 0, DynValue.NewString(m_MethodName), true);
+			bc.Emit_IndexSet(0, 0, m_MethodName);
 			bc.Emit_Pop();
 
 			return 2 + cnt;
@@ -153,6 +155,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		private int SetFunction(Execution.VM.ByteCode bc, int numPop)
 		{
 			int num = bc.Emit_Store(m_FuncSymbol, 0, 0);
+			StoreAddress = bc.GetJumpPointForLastInstruction();
 			bc.Emit_Pop(numPop);
 			return num + 1;
 		}

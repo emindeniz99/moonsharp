@@ -7,13 +7,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class FunctionCallStatement : Statement
 	{
-		FunctionCallExpression m_FunctionCallExpression;
+		internal FunctionCallExpression m_FunctionCallExpression;
 
 		public FunctionCallStatement(ScriptLoadingContext lcontext, FunctionCallExpression functionCallExpression)
 			: base(lcontext)
 		{
 			m_FunctionCallExpression = functionCallExpression;
-			lcontext.Source.Refs.Add(m_FunctionCallExpression.SourceRef);
+			lcontext.Refs.Add(m_FunctionCallExpression.SourceRef);
 		}
 
 

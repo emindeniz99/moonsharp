@@ -50,6 +50,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return s_AllocatedBytes();
 		}
 
+		/// <summary>
+		/// The bytes that objects hold after a full collection. GC.GetTotalMemory is not that with .NET's older collector, which macOS
+		/// has (DOTNET_GCName=libclrgc.so on Linux): it said 10 MB of a heap that had 6.
+		/// </summary>
+		internal static long LiveBytes()
+		{
+			long total = GC.GetTotalMemory(true);
+			MethodInfo mi = typeof(GC).GetMethod("GetGCMemoryInfo", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+
+			if (mi == null)
+				return total;
+
+			object info = mi.Invoke(null, null);
+			return (long)info.GetType().GetProperty("HeapSizeBytes").GetValue(info, null) - (long)info.GetType().GetProperty("FragmentedBytes").GetValue(info, null);
+		}
+
 		internal static void SkipUnlessMeasurable()
 		{
 			bool coreClr64 = Environment.Version.Major >= 8 && IntPtr.Size == 8 && Type.GetType("Mono.Runtime") == null;
@@ -232,6 +248,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertLuaBudget("empty_loop", "return function(n) for i = 1, n do end end", NoAllocation);
 		}
 
+		sealed class RunDebugger : Debugging.IDebugger
+		{
+			public Debugging.DebuggerCaps GetDebuggerCaps() { return Debugging.DebuggerCaps.CanDebugSourceCode; }
+			public void SetDebugService(Debugging.DebugService debugService) { }
+			public void SetSourceCode(Debugging.SourceCode sourceCode) { }
+			public void SetByteCode(string[] byteCode) { }
+			public bool IsPauseRequested() { return false; }
+			public bool SignalRuntimeException(ScriptRuntimeException ex) { return false; }
+			public void SignalExecutionEnded() { }
+			public void Update(Debugging.WatchType watchType, System.Collections.Generic.IEnumerable<Debugging.WatchItem> items, int stackFrameIndex) { }
+			public System.Collections.Generic.List<DynamicExpression> GetWatchItems() { return new System.Collections.Generic.List<DynamicExpression>(); }
+			public void RefreshBreakpoints(System.Collections.Generic.IEnumerable<Debugging.SourceRef> refs) { }
+			public Debugging.DebuggerAction GetAction(int ip, Debugging.SourceRef sourceref) { return new Debugging.DebuggerAction() { Action = Debugging.DebuggerAction.ActionType.Run }; }
+		}
+
+		[Test]
+		public void AllocationBudget_LoopUnderADebugger()
+		{
+			// The loop made an array for every instruction that a debugger looks at: 56 bytes each, 448 for one pass here.
+			SkipUnlessMeasurable();
+			Script script = new Script(CoreModules.None);
+			script.AttachDebugger(new RunDebugger());
+			AssertBudget("debugged_loop", LuaLoop(script, "return function(n) local x = 0 for i = 1, n do x = x + i % 7 end return x end"), N, NoAllocation);
+		}
+
 		[Test]
 		public void AllocationBudget_FunctionCall()
 		{
@@ -306,7 +347,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void AllocationBudget_ClosureCreateCall()
 		{
-			AssertLuaBudget("closure_create_call", "return function(n) local s = 0 for i = 1, n do local f = function() return i end s = s + f() end return s end", 152);
+			// 160, was 152. Closure carries the register code (Closure.Register, 8 bytes).
+			AssertLuaBudget("closure_create_call", "return function(n) local s = 0 for i = 1, n do local f = function() return i end s = s + f() end return s end", 160);
 		}
 
 		[Test]
@@ -428,7 +470,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// A handler made per call: its closure, new handlers for the frame and the handler's DynValue
 			// (960 bytes before).
-			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 168);
+			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 176); // 168 before Closure.Register
 		}
 
 		[Test]
@@ -792,7 +834,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				if (!sources.TryGetValue(n, out source))
 					sources[n] = source = new System.Text.StringBuilder().Insert(0, line, (int)n).ToString();
 
-				new Script(CoreModules.None).LoadString(source);
+				Script s = new Script(CoreModules.None);
+				s.Options.RegisterVm = false;
+				s.LoadString(source);
 			};
 		}
 
@@ -801,8 +845,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			SkipUnlessMeasurable();
 			// 576 bytes per line before: a StringBuilder and a string per comment, and a string per line of the source.
-			AssertBudget("load_comment_lines", LoadOf("-- a comment of some words that nobody reads\n"), N, NoAllocation);
-			AssertBudget("load_long_comments", LoadOf("--[[ a comment\nof two lines ]]\n"), N, NoAllocation);
+			// The script holds a text of ASCII as bytes: one for each character, and nothing else.
+			foreach (string comment in new[] { "-- a comment of some words that nobody reads\n", "--[[ a comment\nof two lines ]]\n" })
+				AssertBudget("load_comment_lines", LoadOf(comment), N, comment.Length + NoAllocation);
 		}
 
 		[Test]
@@ -812,8 +857,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// 4,071 bytes before: an object of 56 bytes for each of the ten tokens, a string for each name and
 			// operator, and a StringBuilder for the numeral and for the string. 2,816 with an object per instruction,
 			// 2,778 with a code array that grew from one element. What is left is the tree and the code; whoever
-			// makes those smaller lowers this.
-			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2321);
+			// makes those smaller lowers this. The arrays of a chunk get their exact length at its end, a copy. Every chunk
+			// starts with the return addresses of register code, and the nodes have the address of their code.
+			// 2,939 when the JIT of .NET 10 puts one object of 24 bytes on the stack, which it decides anew in each run.
+			AssertBudget("load_statement", LoadOf("v = f.g(v, 12, 'text')\n"), N, 2964);
+		}
+
+		// A script that loads short texts one after the other: the arrays that a load fills are those of the one before it.
+		// 596,720 bytes without that.
+		[Test]
+		public void AllocationBudget_ALoadUsesTheArraysOfTheLastOne()
+		{
+			SkipUnlessMeasurable();
+			Script s = new Script(CoreModules.None);
+			s.Options.RegisterVm = false;
+			string source = new System.Text.StringBuilder().Insert(0, "v = f.g(v, 12, 'text')\n", 200).ToString();
+			AssertBudget("load_again", n => { for (long i = 0; i < n; i++) s.LoadString(source); }, 100, 505000);
 		}
 	}
 }

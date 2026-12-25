@@ -4,7 +4,7 @@
         <TargetFrameworks>netstandard2.0;net45</TargetFrameworks>
         <AssemblyOriginatorKeyFile>..\keypair.snk</AssemblyOriginatorKeyFile>
         <Authors>MoonSharp</Authors>
-        <Description>Remote Debugger for the MoonSharp interpreter</Description>
+        <Description>Debug server (Debug Adapter Protocol) for the MoonSharp interpreter</Description>
         <Copyright>Copyright © 2014-2015, Marco Mastropaolo</Copyright>
         <PackageProjectUrl>https://github.com/emindeniz99/moonsharp</PackageProjectUrl>
         <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -17,7 +17,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <EmbeddedResource Include="ILLink.Descriptors.xml" LogicalName="ILLink.Descriptors.xml" />
         <None Include="..\..\LICENSE" Pack="true" PackagePath="" />
         <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" />
         <None Include="nuget-readme.md" Pack="true" PackagePath="README.md" />

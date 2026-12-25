@@ -62,6 +62,7 @@ namespace MoonSharp.UnitySamplesCheck
 			Waits();
 			OverFrames();
 			Scheduler();
+			Costs();
 			Types(luals);
 
 			Directory.Delete(AssetDatabase.Samples, true);
@@ -162,6 +163,43 @@ namespace MoonSharp.UnitySamplesCheck
 			Contains("first: error in update, once", "error: broken.lua:(2,");
 		}
 
+		static void Costs()
+		{
+			var sample = Add<ScriptCosts>();
+			Send(sample, "Start");
+			var update = (Action)Delegate.CreateDelegate(typeof(Action), sample, sample.GetType().GetMethod("Update", Any));
+			for (int i = 0; i < 99; i++)
+				update();
+			long before = GC.GetAllocatedBytesForCurrentThread();
+			for (int i = 0; i < 200; i++)
+				update();
+			Check("costs: garbage of 200 frames", "0", (GC.GetAllocatedBytesForCurrentThread() - before).ToString());
+			Shown("costs: 299 frames", "");
+			Check("costs: the screen is off", "0", Draw(sample, null).Length.ToString());
+			Send(sample, "Update");
+			string[] lines = s_Console.ToString().Replace("\r\n", "\n").Split('\n');
+			s_Console.GetStringBuilder().Clear();
+			sample.onScreen = true;
+			Check("costs: on the screen", string.Join("\n", lines).TrimEnd(), Draw(sample, null).Single().Replace("\r\n", "\n").TrimEnd());
+			Check("costs: 300 frames", "True", lines[0].StartsWith("300 frames: ").ToString());
+			Check("costs: the most expensive one", "nearest (script-costs.lua:13)", lines[2].Substring(lines[2].LastIndexOf("  ") + 2));
+
+			// a script of the game, from the start again
+			var script = new Script();
+			script.DoString("function spin() for i = 1, 100000 do end end", null, "mine.lua");
+			sample.functions = 1;
+			sample.Watch(script);
+			for (int i = 0; i < 300; i++)
+			{
+				if (i % 100 == 0)
+					script.Call(script.Globals["spin"]);
+				Send(sample, "Update");
+			}
+			Check("costs: a script of the game", "True", s_Console.ToString().TrimEnd().EndsWith("  spin (mine.lua:1)").ToString());
+			s_Console.GetStringBuilder().Clear();
+			Send(sample, "OnDestroy");
+		}
+
 		static void Rules()
 		{
 			var sample = Add<GameRules>();
@@ -223,8 +261,36 @@ namespace MoonSharp.UnitySamplesCheck
 				return;
 			}
 
-			Check("updates: publish.sh runs", "", Shell(folder, "bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' 1 2 key.pem 'my scripts' out 2>&1"));
+			// A folder in the folder, and what is no script.
+			Directory.CreateDirectory(Path.Combine(scripts, "ui"));
+			File.Move(Path.Combine(scripts, "text.lua"), Path.Combine(scripts, "ui/text.lua"));
+			File.WriteAllText(Path.Combine(scripts, "notes.txt"), "");
+			File.WriteAllText(Path.Combine(scripts, "main.lua.meta"), "");
+			string publish = "LUA=" + (Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? "5.5" : "5.2") + " bash '" + Path.Combine(Source(), "ScriptUpdates/publish.sh") + "' tower-game 1 ", rest = " key.pem 'my scripts' out 2>&1";
+
+			Check("updates: publish.sh runs", "Not published, no .lua file: my scripts/notes.txt\n", Shell(folder, publish + 2 + rest));
 			UpdatesCheck.Published(Path.Combine(folder, "out"), modulus.Trim());
+
+			foreach (string version in new[] { "2", "1", "0", "-3", "two", "''", "1234567890" })
+				Check("updates: publish.sh refuses version " + version, "publish.sh: version " + version.Trim('\'') + " is no number above 2, the last one in out/1\n",
+					Shell(folder, publish + version + rest));
+			foreach (string name in new[] { "my-game", "''" })
+				Check("updates: publish.sh refuses the name " + name, "publish.sh: give your game a name of its own, here and in appName, not '" + name.Trim('\'') + "'\n",
+					Shell(folder, publish.Replace("tower-game", name) + 3 + rest));
+			File.WriteAllText(Path.Combine(scripts, "ui/main.lua"), "");
+			Check("updates: publish.sh: two files with one name", "publish.sh: two files have the name main.lua\n", Shell(folder, publish + 3 + rest));
+			Check("updates: publish.sh: nothing written", "version 2\n", Shell(folder, "grep -h version out/1/manifest.txt; ls out/1 | grep tmp"));
+			File.Delete(Path.Combine(scripts, "ui/main.lua"));
+			File.Delete(Path.Combine(scripts, "notes.txt"));
+			Check("updates: publish.sh: the next version", "", Shell(folder, publish + 3 + rest));
+			Check("updates: publish.sh: the next version is there", "version 3\n", Shell(folder, "grep -h version out/1/manifest.txt"));
+
+			// A key file with a password, as the document makes them, in a build step where nobody types it.
+			Shell(folder, "openssl rsa -aes256 -passout pass:secret -in key.pem -out locked.pem 2> log.txt");
+			string locked = rest.Replace("key.pem", "locked.pem") + " < /dev/null";
+			Check("updates: publish.sh: a password", "", Shell(folder, "KEY_PASSWORD=secret " + publish + 4 + locked));
+			UpdatesCheck.Published(Path.Combine(folder, "out"), modulus.Trim(), 4);
+			Check("updates: publish.sh: a wrong password", "version 4\n", Shell(folder, "KEY_PASSWORD=wrong " + publish + 5 + locked + " > log.txt 2>&1; grep -h version out/1/manifest.txt; ls out/1 | grep tmp"));
 		}
 
 		static string Shell(string folder, string command)
@@ -264,7 +330,8 @@ namespace MoonSharp.UnitySamplesCheck
 			Type("players: limits hold in pcall", sample, "while true do pcall(function() while true do end end) end", "Stopped: it ran more than");
 			Type("players: endless output", sample, "for i = 1, 1000 do print(('x'):rep(1000)) end", "xxx", "x...\nFinished.");
 			Type("players: a long error", sample, "error(('x'):rep(100000))", "Error: ", "xxx...");
-			Type("players: nothing stays", sample, "string.rep = nil shared = 1", "Finished.");
+			Type("players: libraries are read-only", sample, "string.rep = nil", "Error: script:(1,", "attempt to modify a read-only table");
+			Type("players: nothing stays", sample, "shared = 1", "Finished.");
 			Type("players: a new script for each run", sample, "print(string.rep ~= nil, shared)", "true\tnil\nFinished.");
 
 			// Compiled code as text, which DoString takes.
@@ -382,6 +449,31 @@ namespace MoonSharp.UnitySamplesCheck
 				return table.concat(log, ' ')");
 			Check("frames: the scheduler", "a0 b0 e c1 d0 |5 e d1 error: boom |3 stopped |1 a1 |1 |1 |1 |1 a2 |1 a3 |0 |0 error: no |0 |0", log.String);
 
+			// A wait where nothing runs it, and a value where a function belongs: an error in the line of the game's script.
+			DynValue wrong = script.DoString(@"
+				local log = {}
+				local function try(f) local ok, m = pcall(f) log[#log + 1] = tostring(m) end
+				routines.on_error = function(m) log[#log + 1] = tostring(m) end
+				function waves() wait(1) end
+				try(function() wait(1) end)
+				try(function() routines.start(waves()) end)
+				try(function() wait_until(function() return true end) end)
+				try(function() wait_for(function(done) done(1) end) end)
+				try(function() routines.start('waves') end)
+				routines.start(function() local open = false
+					wait_until(open) end)
+				routines.start(function() routines.start(function() end) wait() log[#log + 1] = 'a wait after a start inside' end)
+				routines.update(1)
+				return table.concat(log, '\n')", null, "game.lua");
+			Check("frames: a wait in the wrong place says where", string.Join("\n",
+				"game.lua:(6,23-26): wait outside of a function that routines.start runs",
+				"game.lua:(5,25-28): wait outside of a function that routines.start runs",
+				"game.lua:(8,29-57): wait_until outside of a function that routines.start runs",
+				"game.lua:(9,27-55): wait_for outside of a function that routines.start runs",
+				"game.lua:(10,33-42): routines.start needs a function and got a string",
+				"game.lua:(12,15-21): wait_until needs a function, as in wait_until(function() return door.Open end), and got a boolean",
+				"a wait after a start inside"), wrong.String);
+
 			// A C# function that returns a task cannot be waited for here: the function that calls it fails, in its
 			// line, and the others go on.
 			script.Globals["load"] = DynValue.NewCallback((context, args) => context.Await(new System.Threading.Tasks.TaskCompletionSource<int>().Task));
@@ -401,8 +493,11 @@ namespace MoonSharp.UnitySamplesCheck
 			script.DoString(@"
 				log = {}
 				routines.start(function()
-					log[#log + 1] = wait_for(at_once)
-					log[#log + 1] = wait_for(function(done) fetch('level2', done) end)
+					-- A local first: Lua reads #log before it waits, and the frames of the other routine would lose an entry.
+					local text = wait_for(at_once)
+					log[#log + 1] = text
+					text = wait_for(function(done) fetch('level2', done) end)
+					log[#log + 1] = text
 				end)
 				routines.start(function() while #log < 3 do wait() log[#log + 1] = 'frame' end end)
 				routines.update(1)");

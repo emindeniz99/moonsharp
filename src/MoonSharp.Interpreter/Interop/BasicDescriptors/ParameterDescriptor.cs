@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Globalization;
-using System.Linq;
 using System.Reflection;
 using MoonSharp.Interpreter.Compatibility;
 
@@ -133,9 +132,11 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		public ParameterDescriptor(ParameterInfo pi)
 		{
 			Name = pi.Name;
-			Type = pi.ParameterType;
-			HasDefaultValue = !(Framework.Do.IsDbNull(pi.DefaultValue));
-			DefaultValue = GetDefaultValue(pi);
+			// One question each: reflection searches for the answer on some runtimes.
+			Type type = Type = pi.ParameterType;
+			object value = pi.DefaultValue;
+			HasDefaultValue = !(Framework.Do.IsDbNull(value));
+			DefaultValue = GetDefaultValue(type, value);
 #if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
 			// IL2CPP before Unity 6 gives what happens to be on the stack for the default of a nullable enum
 			// (Parameter::GetDefaultParameterValueObject in libil2cpp).
@@ -145,9 +146,9 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 				DefaultValue = null;
 			}
 #endif
-			IsOut = pi.IsOut && pi.ParameterType.IsByRef; // [Out] on an array only tells P/Invoke to copy it back
-			IsRef = pi.ParameterType.IsByRef;
-			IsVarArgs = (pi.ParameterType.IsArray && pi.GetCustomAttributes(typeof(ParamArrayAttribute), true).Any());
+			IsOut = type.IsByRef && pi.IsOut; // [Out] on an array only tells P/Invoke to copy it back
+			IsRef = type.IsByRef;
+			IsVarArgs = type.IsArray && pi.IsDefined(typeof(ParamArrayAttribute), true);
 		}
 
 #if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
@@ -157,10 +158,9 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 		// The value C# passes. Reflection gives the default of a nullable enum as a number, and Missing for
 		// [Optional] without a value; a call takes neither.
-		private static object GetDefaultValue(ParameterInfo pi)
+		private static object GetDefaultValue(Type type, object value)
 		{
-			object value = pi.DefaultValue;
-			Type t = Nullable.GetUnderlyingType(pi.ParameterType);
+			Type t = Nullable.GetUnderlyingType(type);
 
 			if (value == System.Type.Missing)
 				return null;
@@ -248,10 +248,12 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			if (code == TypeCode.Empty)
 				return;
 
-			object value = Convert.ChangeType(DefaultValue, code, CultureInfo.InvariantCulture);
+			// Not Convert.ChangeType for the number of an enum: it brings .NET's date parser into a player.
+			var member = DefaultValue as Enum;
 			bool floating = code == TypeCode.Double || code == TypeCode.Single;
 			table.Set("defaulttype", DynValue.NewString(DefaultValue.GetType().FullName));
-			table.Set("defaultvalue", DynValue.NewString(floating ? ((IFormattable)value).ToString("R", CultureInfo.InvariantCulture) : Convert.ToString(value, CultureInfo.InvariantCulture)));
+			table.Set("defaultvalue", DynValue.NewString(member != null ? member.ToString("D")
+				: floating ? ((IFormattable)DefaultValue).ToString("R", CultureInfo.InvariantCulture) : Convert.ToString(DefaultValue, CultureInfo.InvariantCulture)));
 		}
 	}
 }

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- -p:Old=true compiles against the NuGet packages of MoonSharp 2.0.0, else against this repository. -->
+    <PropertyGroup>
+        <TargetFramework>net472</TargetFramework>
+        <LangVersion>7.3</LangVersion>
+        <OutputType>Exe</OutputType>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+        <NoWarn>NU1701;CS0618</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Host.cs;More.cs;Wired.cs" />
+        <None Include="game.lua" CopyToOutputDirectory="Always" />
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(Old)' == 'true'">
+        <PackageReference Include="MoonSharp" Version="[2.0.0]" />
+        <PackageReference Include="MoonSharp.Debugger" Version="[2.0.0]" />
+        <PackageReference Include="MoonSharp.Debugger.VsCode" Version="[2.0.0]" />
+    </ItemGroup>
+
+    <PropertyGroup Condition="'$(Old)' != 'true'">
+        <DefineConstants>$(DefineConstants);NEW</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(Old)' != 'true'">
+        <ProjectReference Include="..\..\..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj" />
+        <ProjectReference Include="..\..\..\..\MoonSharp.VsCodeDebugger\MoonSharp.VsCodeDebugger.csproj" />
+    </ItemGroup>
+
+</Project>

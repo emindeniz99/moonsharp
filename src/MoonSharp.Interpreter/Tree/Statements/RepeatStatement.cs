@@ -7,20 +7,21 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class RepeatStatement : Statement
 	{
-		Expression m_Condition;
-		Statement m_Block;
-		RuntimeScopeBlock m_StackFrame;
-		SourceRef m_Repeat, m_Until;
+		internal Expression m_Condition;
+		internal Statement m_Block;
+		internal RuntimeScopeBlock m_StackFrame;
+		internal SourceRef m_Repeat, m_Until;
 
 		public RepeatStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
-			m_Repeat = CheckTokenType(lcontext, TokenType.Repeat).GetSourceRef();
+			Token opener = CheckTokenType(lcontext, TokenType.Repeat);
+			m_Repeat = opener.GetSourceRef().SetNoBreakPoint(); // the first statement of the body is the place to stop
 
 			var block = lcontext.Scope.PushLoopBlock();
 			m_Block = new CompositeStatement(lcontext);
 
-			Token until = CheckTokenType(lcontext, TokenType.Until);
+			Token until = CheckBlockEnd(lcontext, TokenType.Until, "repeat", opener.FromLine);
 
 			lcontext.Scope.UntilBlocks.Add(block);
 			m_Condition = Expression.Expr(lcontext);
@@ -29,8 +30,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_Until = until.GetSourceRefUpTo(lcontext.Lexer.Current);
 
 			m_StackFrame = lcontext.Scope.PopBlock();
-			lcontext.Source.Refs.Add(m_Repeat);
-			lcontext.Source.Refs.Add(m_Until);
+			lcontext.Refs.Add(m_Repeat);
+			lcontext.Refs.Add(m_Until);
 		}
 
 		public override void Compile(ByteCode bc)
@@ -54,6 +55,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.PopSourceRef();
 			bc.PushSourceRef(m_Until);
+			EndAddress = bc.GetJumpPointForNextInstruction();
 			bc.Emit_Debug("..end");
 
 			m_Condition.Compile(bc);
@@ -64,8 +66,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			int exitpoint = bc.GetJumpPointForNextInstruction();
 
-			foreach (int jump in L.BreakJumps)
-				bc.SetNumVal(jump, exitpoint);
+			L.SetBreakPoint(bc, exitpoint);
 
 			bc.PopSourceRef();
 		}

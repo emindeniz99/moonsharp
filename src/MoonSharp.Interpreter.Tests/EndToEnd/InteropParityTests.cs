@@ -210,42 +210,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return string.Join("\n", lines.ToArray());
 		}
 
-		[Lua52]
 		[Test]
 		public void Interop_Parity_Reflection()
 		{
 			Assert.AreEqual(Expected, RunProbe(InteropAccessMode.Reflection));
 		}
 
-		[Lua52]
 		[Test]
 		public void Interop_Parity_LazyOptimized()
 		{
 			Assert.AreEqual(Expected, RunProbe(InteropAccessMode.LazyOptimized));
 		}
 
-		[Lua52]
 		[Test]
 		public void Interop_Parity_Preoptimized()
 		{
 			Assert.AreEqual(Expected, RunProbe(InteropAccessMode.Preoptimized));
 		}
 
-		[Lua52]
 		[Test]
 		public void Interop_Parity_BackgroundOptimized()
 		{
 			Assert.AreEqual(Expected, RunProbe(InteropAccessMode.BackgroundOptimized));
 		}
 
-		[Lua52]
 		[Test]
 		public void Interop_Parity_Hardwired()
 		{
 			Assert.AreEqual(Expected, RunProbe(InteropAccessMode.Hardwired));
 		}
 
-		[Lua52]
 		[Test]
 		public void Interop_Parity_Generated()
 		{

@@ -11,7 +11,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (i.OpCode == OpCode.GlobalDef)
 			{
 				if (m_ValueStack.Pop().ToScalar().Type != DataType.Nil)
-					throw new ScriptRuntimeException("global '{0}' already defined", m_RootChunk.NameOf(ref i));
+					throw new ScriptRuntimeException("global '{0}' already defined", m_RunningChunk.NameOf(ref i));
 			}
 			else if (i.NumVal != 0)
 			{
@@ -30,12 +30,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 			{
 				// '...': what the table holds now (ltm.c, getnumargs).
+				// A dump can take the values of any local this way, so what is no table has no 'n' either.
 				Table table = m_ValueStack.Pop().ToDynValue().Table;
-				DynValue n = table.RawGet("n");
+				DynValue n = table != null ? table.RawGet("n") : null;
 
 				if (n == null || !n.IsInteger || n.Integer < 0 || n.Integer > TableModule.MaxUnpackResults)
 					throw new ScriptRuntimeException("vararg table has no proper 'n'");
 
+				// The script chooses n: a million values from an empty table are work too.
+				LibraryWork((int)n.Integer >> 2);
 				DynValue[] values = new DynValue[(int)n.Integer];
 
 				for (int k = 0; k < values.Length; k++)

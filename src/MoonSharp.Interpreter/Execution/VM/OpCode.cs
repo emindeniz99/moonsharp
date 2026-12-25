@@ -31,6 +31,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Args,		// Takes the arguments passed to a function and sets the appropriate symbols in the local scope
 		Call,		// Calls the function specified on the specified element from the top of the v-stack. If the function is a MoonSharp function, it pushes its numeric value on the v-stack, then pushes the current PC onto the x-stack, enters the function closure and jumps to the function first instruction. If the function is a CLR function, it pops the function value from the v-stack, then invokes the function synchronously and finally pushes the result on the v-stack.
 		ThisCall,	// Same as call, but the call is a ':' method invocation
+		IterCall,	// The call of a generic for's iterator, with its state and its control value: Call with two arguments, known as this call by its opcode
 		Ret,		// Pops the top n values of the v-stack. Then pops an X value from the v-stack. Then pops X values from the v-stack. Afterwards, it pushes the top n values popped in the first step, pops the top of the x-stack and jumps to that location.
 
 		// Jumps
@@ -61,18 +62,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Type conversions and manipulations
 		MkTuple,	// Creates a tuple from the topmost n values
 		Scalar,		// Converts the topmost tuple to a scalar
-		Incr,		// Performs an add operation, without extracting the operands from the v-stack and assuming the operands are numbers.
 		ToNum,		// Converts the top of the stack to a number
 		ToBool,		// Converts the top of the stack to a boolean
-		ExpTuple,	// Not compiled any more: it expanded the state of a generic for, which is three values now
 
 
 		// Iterators
 		IterPrep,   // Prepares an iterator for execution 
 		IterUpd,	// Updates the var part of an iterator
 
-		// Opcodes added after the 0x152 dump format; new ones go here, before Invalid, so the values of
-		// older opcodes in dumps keep their meaning.
 		ForLoop,	// Ends an iteration of a numeric for: clears the block's locals (NumVal2..NumVal3) as Clean does, adds the step to the counter and, while it is in range, copies it into the loop variable (Symbol) and jumps to NumVal.
 
 		// Of code that uses Luau's syntax: a dump with one of these has a format of its own.
@@ -136,6 +133,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Fused Meta, BeginFn and Args: the start of a function that takes no '...'. NumVal3 parameters, Target
 		// locals in all.
 		FunctionF,
+		// Register code: the resume trampoline of a register instruction's slow path (Processor_Registers.cs).
+		RegResume,
+		RegCont,
+		// Register code: the fused opcode of the Meta of a function that has register code.
+		RegEnter,
+		// A breakpoint: the fused opcode of the instruction where its line begins (BreakpointTraps). Asks the debugger,
+		// then runs the instruction's own opcode.
+		Trap,
 
 		// Meta
 		Invalid,	// Crashes the executor with an unrecoverable NotImplementedException. This MUST always be the last opcode in enum

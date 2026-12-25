@@ -1,5 +1,7 @@
 // Headless browser smoke test: in each browser, every fixture suite runs in the page and is checked
 // against known-failures/browser-<browser>.json, and an eligibility call runs through a Web Worker.
+// The browsers run beside each other, so the times it prints at the end are of a busy machine: name one
+// browser to measure. The cases of a browser are printed together, with its summary after them.
 // The page runs with a Turkish locale (the interpreter must not depend on the culture) and a fixed time
 // zone, which os.date must follow (the runtime keeps its time zone data: InvariantTimezone stays off).
 // usage: node test/smoke.mjs <published wwwroot> <fixturesDir> [chromium] [firefox] [webkit]
@@ -16,16 +18,22 @@ const server = await serve(root, fixtures);
 const origin = `http://127.0.0.1:${server.address().port}`;
 let failed = 0;
 
+// A new method with an expression tree that ILLink.Substitutions.xml of the interpreter does not name brings the assembly back: 72 KB.
+const expressions = fs.readdirSync(path.join(root, "_framework")).filter(f => f.startsWith("System.Linq.Expressions."));
+if (expressions.length > 0) { console.log(`FAIL  the trimmer kept ${expressions[0]}: which method is missing in ILLink.Substitutions.xml?`); failed++; }
+
 try {
-  for (const name of names.length > 0 ? names : ["chromium"]) {
-    if (!["chromium", "firefox", "webkit"].includes(name)) throw new Error(`unknown browser ${name}`);
+  const unknown = names.find(name => !["chromium", "firefox", "webkit"].includes(name));
+  if (unknown) throw new Error(`unknown browser ${unknown}`);
+
+  await Promise.all((names.length > 0 ? names : ["chromium"]).map(async name => {
     const browser = await playwright[name].launch();
     try {
       await smoke(browser, `browser-${name}`);
     } finally {
       await browser.close();
     }
-  }
+  }));
 } finally {
   server.close();
 }
@@ -100,13 +108,15 @@ async function smoke(browser, host) {
   console.log(`${misspelledOk ? "pass" : "FAIL"}  ${host} a misspelled option of createContext is an error`);
   if (!misspelledOk) { failed++; console.log(misspelled); }
 
+  // The editor of the playground has a test of its own, editor.mjs.
+  await page.waitForFunction(() => window.playground, null, { timeout: 60000 });
   // The playground itself: Run, and the switch for Luau's syntax, on the page and in the Web Worker.
   for (const inWorker of [false, true]) {
     await page.locator("#use-worker").setChecked(inWorker);
     const seen = [];
     for (const luau of [false, true]) {
       await page.locator("#luau").setChecked(luau);
-      await page.locator("#source").fill("local n = 1 n += 1 print('n', n) return n");
+      await page.evaluate(() => { window.playground.editor.value = "local n = 1 n += 1 print('n', n) return n"; });
       await page.locator("#status").evaluate(e => { e.textContent = ""; });
       await page.locator("#run").click();
       await page.waitForFunction(() => document.getElementById("status").textContent !== "");

@@ -88,14 +88,32 @@ public static class Level
 
 ## Facts
 
+**On a phone** (Moto G Play 2024, Android 14, 2026-12-25; [all numbers](research/2026-12-25-engines-on-a-phone.md)) the nine game programs take
+MoonSharp 2.4 times as long as xLua-NG with Lua 5.5. The originals are far behind both: MoonSharp 2.0.0 takes 17.6 times as long as MoonSharp
+here, and Tencent's xLua 2.9 times as long as xLua-NG.
+
+| Added to the download, in MB | Unity's default build | Unity's "Faster (smaller) builds" |
+|---|---:|---:|
+| MoonSharp | 1.34 | 1.22 |
+| xLua-NG, default; minimal preset | 0.80; 0.60 | 0.67; 0.53 |
+| MoonSharp 2.0.0 | 1.20 | 1.04 |
+| Tencent's xLua | 1.28 | 1.18 |
+| Lua-CSharp 0.5.8 | 1.02 | 0.79 |
+
+The smaller build costs the games of our two engines 1 to 8% of speed on that phone.
+
+The rows below about calls and the start of a game are older: 2026-12-24 in the morning, Linux x64, with MoonSharp's stack engine and Lua 5.2. On the
+phone, with today's engine, a script calls a C# method in 454 ns with MoonSharp and 283 with xLua-NG, and reads a property in 194 and 302.
+
 A cell names its source. "M" is `docs/` here, "X" is xLua-NG's repository. A cell without a number says why. Rows without a
 source have the one of the game programs: 2026-12-24, one machine, the best of 25 runs.
 
 | | MoonSharp | xLua-NG |
 |---|---|---|
-| Size added to an Android app (APK, ARM64, IL2CPP, October 2026) | 1.37 MB ([M](comparison-xlua-ng.md#apk-size-over-an-empty-project)) | 0.58 MB (minimal preset) to 1.62 MB (default) (same source) |
+| Download added to an Android app: bundletool's size for an arm64 phone from the AAB, 2026-12-25 (Unity 6000.3.27f2, an empty project, IL2CPP, release, incremental collector, one script and one bound type) | 1.34 MB with stripping level High, 1.21 MB with Medium ([its parts](research/2026-12-25-binding-size.md#its-parts)) | with Lua 5.5, at `b75ae0e1`: default 0.80 and 0.72 MB, minimal preset 0.60 and 0.50 MB |
 | Size added to an iOS app | not measured: needs a Mac with Xcode | 0.39 to 0.77 MB, zipped `.app` ([X](https://github.com/emindeniz99/xlua-ng/blob/main/build/SIZE.md)) |
-| Nine game programs, time per step, Linux x64, IL2CPP code ([numbers](../src/DevTools/Research/WhichOne/README.md)) | 2.5 to 4.6 times that of xLua-NG with Lua 5.5, **with "Use incremental GC" off**. Unity has it on, and MoonSharp then takes about 1.3 times as long again ([why](research/2026-12-24-collection-length.md#implemented-write-barriers)); xLua-NG was not measured with it | with LuaJIT 2.1 to 21 times faster than with Lua 5.5, in eight of the nine; 1.3 to 2.5 times with its compiler off, as on iOS |
+| Nine game programs on an Android phone, 2026-12-25 | 2.4 times the time of xLua-NG, geometric mean; 2.0 to 3.2 ([M](research/2026-12-25-engines-on-a-phone.md)) | with Lua 5.5 |
+| The same, Linux x64, stack engine, IL2CPP code ([numbers](../src/DevTools/Research/WhichOne/README.md)) | 2.5 to 4.6 times that of xLua-NG with Lua 5.5, **with "Use incremental GC" off**. Unity has it on, and MoonSharp then takes about 1.2 times as long ([why](research/2026-12-24-collection-length.md#implemented-write-barriers)); xLua-NG was not measured with it | with LuaJIT 2.1 to 21 times faster than with Lua 5.5, in eight of the nine; 1.3 to 2.5 times with its compiler off, as on iOS |
 | 18 small loops on an Android phone, October 2026 | 4.8 times that of xLua-NG, geometric mean; 0.8 to 13.8 ([M](comparison-xlua-ng.md#pure-lua-on-the-phone)) | LuaJIT not measured on a phone |
 | Lua calls a C# method with two numbers | 266 ns, 0 bytes of garbage | 73 ns, 0 bytes |
 | Lua reads, writes a C# number property | 173 and 176 ns, 0 bytes | 70 and 66 ns, 0 bytes |
@@ -104,7 +122,7 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
 | C# calls a Lua function: two numbers; an object | 163 ns, 0 bytes; 192 ns, 64 bytes | 55 ns, 0 bytes; 96 ns, 0 bytes |
 | C# reads a number from a Lua table | 31 ns, 0 bytes | 82 ns, 0 bytes |
 | Start of a game: 50 C# types with generated bindings and 204 KB of Lua, IL2CPP code on Linux x64, medians ([X](https://github.com/emindeniz99/xlua-ng/blob/main/docs/research/2026-12-24-game-start.md)) | 43.3 ms with source, 22.8 ms with bytecode | 15.3 ms with source, 10.7 ms with bytecode |
-| Ran in a Unity player | Android phone, October 2026. No player since; as IL2CPP code on Linux, 2,003 tests passed and 4 failed on x64, 2,001 and 6 on emulated ARM64, on 2026-12-24 ([M](research/2026-12-24-il2cpp-arm64.md)) | Android phone, iOS Simulator, macOS, WebGL; not Windows or Linux ([X](https://github.com/emindeniz99/xlua-ng#supported-versions-and-platforms)) |
+| Ran in a Unity player | Android phone, 2026-12-25. As IL2CPP code on Linux x64, about 2,260 tests pass and 2 to 4 fail, for reasons outside the library ([M](research/2026-12-24-incremental-collector.md#result)) | Android phone, iOS Simulator, macOS, WebGL; not Windows or Linux ([X](https://github.com/emindeniz99/xlua-ng#supported-versions-and-platforms)) |
 | Ran outside Unity | .NET, Mono, NativeAOT (Linux x64), browser, JVM (Linux x64) ([M](hosting.md)) | .NET and Mono, with a library built for the system |
 | New Lua code after release | yes, as text or bytecode | yes, as text or bytecode |
 | Replace C# methods after release | no | with Lua, methods that were prepared before release ([X](https://github.com/emindeniz99/xlua-ng/blob/main/Assets/XLua/Doc/Hotfix_EN.md)) |
@@ -113,21 +131,41 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
 
 ## Other Lua engines in C#
 
-The same nine game programs as IL2CPP code on Linux x64 with Unity's default collector, 2026-12-24; time as a multiple of MoonSharp's at noon of
-that day, lower is faster. No phone was measured.
+The same nine game programs as IL2CPP code on Linux x64 with Unity's default collector, 2026-12-24. The time is a multiple of the stack engine's
+at noon of that day; lower is faster. On a phone Lua-CSharp takes 3.4 times as long as MoonSharp ([all numbers](research/2026-12-25-engines-on-a-phone.md)).
 
-| MoonSharp | Lua-CSharp 0.5.8 | NovaSharp 3.0.0 | Lunil 0.22.2 |
-|---:|---:|---:|---:|
-| 1 | 1.77 | 4.45 | 8.8 |
 
-Lua-CSharp loads a script of 5 KB in 0.6 of MoonSharp's time and writes a float as text in a third. On .NET 10 it needs 1.18 times MoonSharp's time
-for the nine programs. Calls, garbage, sizes and correctness: [the report](../src/DevTools/Research/Rivals/README.md).
+| MoonSharp, register engine, that evening | MoonSharp, stack engine, noon | Lua-CSharp 0.5.8 | NovaSharp 3.0.0 | Lunil 0.22.2 |
+|---:|---:|---:|---:|---:|
+| 0.44 | 1 | 1.77 | 4.45 | 8.8 |
+
+Part of the way from 1 to 0.44 is the cheaper work for Unity's collector, which both engines have now. On .NET 10 Lua-CSharp needs 1.18 of the time
+at noon, the register engine 0.81. Lua-CSharp loads a script of 5 KB in 0.6 of MoonSharp's time and writes a float as text in a third. Calls, garbage, sizes and correctness: [the report](../src/DevTools/Research/Rivals/README.md).
+
+## Engines on iOS
+
+Apple lets no app make machine code while it runs. An engine whose speed comes from a compiler of its own (a JIT) runs there as an interpreter,
+if at all ([sources](research/landscape/platform-constraints.md)). So a number with a JIT says nothing about an iPhone, and this page
+marks it.
+
+| Engine | On iOS | Compare it with ours by |
+|---|---|---|
+| MoonSharp, Lua-CSharp | runs as on Android: C#, compiled by IL2CPP | the same game programs, on any phone |
+| Jint 4.18.2 (JavaScript in C#) | the same | the same programs in JavaScript: 9.2 times the time of MoonSharp [on an Android phone](research/2026-12-25-engines-on-a-phone.md#javascript-and-compilers-at-run-time), 9.8 as IL2CPP code on Linux x64. Adds 4.89 MB to a download |
+| xLua-NG with Lua 5.5 | runs as on Android | the same game programs, on any phone |
+| xLua-NG with LuaJIT | without its compiler, which is 1.9 times faster than Lua 5.5 on an Android phone (with it 11 times), and Lua 5.1 as the language | the numbers with the compiler off |
+| PuerTS with QuickJS | runs as on Android; QuickJS has no JIT anywhere | 1.7 times the time of MoonSharp [on an Android phone](research/2026-12-25-engines-on-a-phone.md#javascript-and-compilers-at-run-time), and it adds 1.26 MB. QuickJS-ng 0.19.0 alone, a program in C, takes 0.97 on Linux x64 |
+| PuerTS with V8 | only as an interpreter (`--jitless`), and its library has 26 MB before the linker | without its JIT 0.48 of the time of MoonSharp [on an Android phone](research/2026-12-25-engines-on-a-phone.md#javascript-and-compilers-at-run-time), with it 0.06; adds 6.95 MB there. In PuerTS's own table `fib(40)` takes 17.5 s on an iPhone XS Max without the JIT, 20.6 s with xLua |
+| Luau | its interpreter; its native code does not. The Unity package that we found has no iOS build | not compared |
+| HybridCLR (C# as the script) | an interpreter inside IL2CPP, which it patches | not compared |
+
+No engine here was measured on an iPhone by us yet.
 
 ## What each cannot do
 
 **MoonSharp**
 
-- Weak tables and `__gc`: a script cannot let go of a value that a table holds ([list](lua-differences.md)).
+- `__gc`, and weak tables that empty themselves: they do when a script or the game asks for it ([hosting.md](hosting.md#weak-tables)).
 - Strings of bytes: a string is UTF-16 characters, so `#"é"` is 1.
 - Load Lua modules written in C.
 

@@ -73,7 +73,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		[Lua52]
 		[Test]
 		public void FirstUse_OverridesOfOtherDescriptorsAreCalled()
 		{
@@ -128,11 +127,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void SourceLines_AreSplitWhenSomebodyAsks()
 		{
 			Script s = new Script();
-			s.LoadString("local a = 1\n\nreturn a\r\n", null, "two\nlines");
+			DynValue function = s.LoadString("local a = 1\n\nreturn a\r\n", null, "two\nlines"); // holds the text
 			SourceCode source = s.GetSourceCode(s.SourceCodeCount - 1);
-			FieldInfo kept = typeof(SourceCode).GetField("m_Lines", Private);
 
-			Assert.IsNull(kept.GetValue(source));
+			object text = typeof(SourceCode).GetField("m_Text", Private).GetValue(source);
+			text = (text as WeakReference)?.Target ?? text;
+			Assert.IsNull(text.GetType().GetField("Lines", Private).GetValue(text));
 
 			string[][] seen = new string[8][];
 			Thread[] threads = Enumerable.Range(0, seen.Length).Select(i => new Thread(() => seen[i] = source.Lines)).ToArray();
@@ -144,6 +144,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			CollectionAssert.AreEqual(new string[] { "-- Begin of chunk : two\nlines ", "local a = 1", "", "return a\r", "" }, seen[0]);
 			Assert.IsTrue(seen.All(lines => ReferenceEquals(lines, seen[0])));
 			Assert.AreSame(seen[0], source.Lines);
+			GC.KeepAlive(function);
 		}
 
 		[Test]
@@ -162,7 +163,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Script s = new Script();
 			s.MemoryLimit = 4 << 20;
-			s.LoadString(new string('\n', 400000)); // 13 MB as lines
+			DynValue function = s.LoadString(new string('\n', 400000)); // 13 MB as lines
 			SourceCode source = s.GetSourceCode(s.SourceCodeCount - 1);
 			Assert.Throws<ScriptRuntimeException>(() => GC.KeepAlive(source.Lines));
 
@@ -185,6 +186,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			Assert.IsNull(error);
 			Assert.AreEqual(400002, seen.Length);
+			GC.KeepAlive(function);
 		}
 	}
 }

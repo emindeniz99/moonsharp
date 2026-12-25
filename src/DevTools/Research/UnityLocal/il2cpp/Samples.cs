@@ -65,7 +65,7 @@ static class Program
 		players.milliseconds = 60000;
 		players.instructions = int.MaxValue;
 		Answer("players: memory", players, "Too much memory", "Error: script:(2,", "not enough memory");
-		Answer("players: a mistake", players, "Mistake", "one\nError: script:(2,", "(a nil value)");
+		Answer("players: a mistake", players, "Mistake", "one\nError: script:(2,", "a nil value");
 		Answer("players: no files", players, "Files", "nil\tnil\tnil\tnil\nFinished.");
 		Shown("players: the console", "");
 

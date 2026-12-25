@@ -8,33 +8,43 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class IfStatement : Statement
 	{
-		private class IfBlock
+		internal class IfBlock
 		{
 			public Expression Exp;
 			public Statement Block;
 			public RuntimeScopeBlock StackFrame;
 			public SourceRef Source;
+			public int EndJump; // the jump over the blocks after it, while the statement compiles
+			public int Address = -1; // of its condition
 		}
 
-		List<IfBlock> m_Ifs = new List<IfBlock>();
-		IfBlock m_Else = null;
-		SourceRef m_End;
+		internal IfBlock[] m_Ifs = new IfBlock[1];
+		internal int m_IfCount;
+		internal IfBlock m_Else = null;
+		internal SourceRef m_End;
 
 		public IfStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
-			while (lcontext.Lexer.Current.Type != TokenType.Else && lcontext.Lexer.Current.Type != TokenType.End)
+			int line = lcontext.Lexer.Current.FromLine;
+
+			do
 			{
-				m_Ifs.Add(CreateIfBlock(lcontext));
+				if (m_IfCount == m_Ifs.Length)
+					System.Array.Resize(ref m_Ifs, m_IfCount * 2);
+
+				m_Ifs[m_IfCount++] = CreateIfBlock(lcontext);
 			}
+			while (lcontext.Lexer.Current.Type == TokenType.ElseIf);
 
 			if (lcontext.Lexer.Current.Type == TokenType.Else)
 			{
 				m_Else = CreateElseBlock(lcontext);
 			}
 
-			m_End = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
-			lcontext.Source.Refs.Add(m_End);
+			// No statement starts at 'end', nor at 'else': a debugger does not stop there (Processor.ListenDebugger).
+			m_End = CheckBlockEnd(lcontext, TokenType.End, "if", line).GetSourceRef().SetNoBreakPoint();
+			lcontext.Refs.Add(m_End);
 		}
 
 		IfBlock CreateIfBlock(ScriptLoadingContext lcontext)
@@ -49,7 +59,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			ifblock.Source = type.GetSourceRef(CheckTokenType(lcontext, TokenType.Then));
 			ifblock.Block = new CompositeStatement(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
-			lcontext.Source.Refs.Add(ifblock.Source);
+			lcontext.Refs.Add(ifblock.Source);
 
 
 			return ifblock;
@@ -64,25 +74,26 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			var ifblock = new IfBlock();
 			ifblock.Block = new CompositeStatement(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
-			ifblock.Source = type.GetSourceRef();
-			lcontext.Source.Refs.Add(ifblock.Source);
+			ifblock.Source = type.GetSourceRef().SetNoBreakPoint();
+			lcontext.Refs.Add(ifblock.Source);
 			return ifblock;
 		}
 
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			List<int> endJumps = new List<int>();
-
 			int lastIfJmp = -1;
 
-			foreach (var ifblock in m_Ifs)
+			for (int i = 0; i < m_IfCount; i++)
 			{
+				IfBlock ifblock = m_Ifs[i];
+
 				using (bc.EnterSource(ifblock.Source))
 				{
 					if (lastIfJmp >= 0)
 						bc.SetNumVal(lastIfJmp, bc.GetJumpPointForNextInstruction());
 
+					ifblock.Address = bc.GetJumpPointForNextInstruction();
 					ifblock.Exp.Compile(bc);
 					lastIfJmp = bc.Emit_Jump(OpCode.Jf, -1);
 					bc.Emit_Enter(ifblock.StackFrame);
@@ -92,7 +103,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				using (bc.EnterSource(m_End))
 				{
 					bc.Emit_Leave(ifblock.StackFrame);
-					endJumps.Add(bc.Emit_Jump(OpCode.Jump, -1));
+					ifblock.EndJump = bc.Emit_Jump(OpCode.Jump, -1);
 				}
 			}
 
@@ -110,8 +121,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					bc.Emit_Leave(m_Else.StackFrame);
 			}
 
-			foreach(var endjmp in endJumps)
-				bc.SetNumVal(endjmp, bc.GetJumpPointForNextInstruction());
+			for (int i = 0; i < m_IfCount; i++)
+				bc.SetNumVal(m_Ifs[i].EndJump, bc.GetJumpPointForNextInstruction());
 		}
 
 

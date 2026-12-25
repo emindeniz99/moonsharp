@@ -1,7 +1,7 @@
 # A script over many frames
 
 Most of what a game script does over time needs no C# task: wait two seconds, wait until the door is open, do three
-things side by side, stop when the object is gone. Lua coroutines do this, and a scheduler of 150 lines of Lua makes it
+things side by side, stop when the object is gone. Lua coroutines do this, and a scheduler of 170 lines of Lua makes it
 read like this:
 
 ```lua
@@ -20,7 +20,8 @@ routines.start(open_door, door)                    -- runs to its first wait, th
 The scheduler is [routines.lua](../src/Unity/Samples/Routines/routines.lua) of the sample "Scripts over many frames"
 (Window > Package Manager > MoonSharp > Samples). Copy it into your game: it is a file of the sample and not a part of the
 library, so that you can change what it does. This page says how to use it and what it costs. A script that waits for
-C# work, a download or a file, is another thing: [await.md](await.md).
+C# work, a download or a file, is another thing: [await.md](await.md). A whole small game that uses it:
+[first-game.md](first-game.md).
 
 ## The functions
 
@@ -35,10 +36,16 @@ C# work, a download or a file, is another thing: [await.md](await.md).
 `wait_for(begin)` waits for work that says when it is done, [below](#work-of-c). `routines.stop_all()` ends all of them, `routines.count()` says how many there are, and `routines.on_error` is called
 with the message when a function or a condition fails. That function has ended then, and the others go on.
 
+The waits have a meaning only inside a function that `routines.start` runs. Anywhere else they are an error in the
+line that calls them, "wait outside of a function that routines.start runs": in the script's top level, in a function
+that C# calls, such as the handler of a button, and in `routines.start(waves())`, which calls `waves` itself in place of
+handing it over.
+
 ## C#: one call in a frame
 
 ```csharp
 using System;
+using MoonSharp.Interpreter;
 using UnityEngine;
 
 public class Routines : MonoBehaviour
@@ -79,6 +86,23 @@ In an IL2CPP player the delegate type needs its generated binding: `[assembly: M
 ([source-generator.md](source-generator.md)). `Time.deltaTime` stands still while the game is paused with
 `Time.timeScale = 0`, and the functions with it; give `update` `Time.unscaledDeltaTime` for a menu that goes on.
 
+With both files in `Assets/Resources/MoonSharp/Scripts`, as in the [README](../README.md#2-write-a-script-and-a-type-for-it),
+`script.DoFile("routines.lua")` and `script.DoFile("game.lua")` load them without the two fields. Put the `try` of the
+README around the loading: an error in the top level of the script comes out of `DoString` as an `InterpreterException`,
+and one in a function that waits goes to `routines.on_error`.
+
+## A new version of the script
+
+Loading the script again, as a game does that [updates its scripts](script-updates.md), gives its global functions new
+code. The functions that wait are not replaced: they go on in the old code, and a `routines.start(waves)` in the top
+level of the new script starts a second one beside it. Stop the old ones first, and let the new script look in your C# objects
+where the game is:
+
+```csharp
+script.Call(script.Globals.Get("routines").Table.Get("stop_all"));
+script.DoString(newText, null, "game.lua");
+```
+
 ## An object that is destroyed
 
 A function that waits holds on to its object. When Unity destroys the object, the function must not run again, or its
@@ -86,6 +110,7 @@ next line talks to an object that is gone. Give each object one value for the sc
 value as the owner, and stop them in `OnDestroy`:
 
 ```csharp
+using MoonSharp.Interpreter;
 using UnityEngine;
 
 public class LampObject : MonoBehaviour
@@ -125,6 +150,7 @@ show(text)
 
 ```csharp
 using System;
+using MoonSharp.Interpreter;
 
 [MoonSharpUserData]
 public class Loader
@@ -147,8 +173,8 @@ and one started in each second that waits a second and ends.
 
 | Scheduler | Garbage in a frame |
 |---|---:|
-| Each coroutine resumed in each frame, `coroutine.create` for each start (`normal.lua`) | 57.9 bytes |
-| A coroutine says how long it waits, `coroutine.create` for each start (`careful.lua`) | 54.7 bytes |
+| Each coroutine resumed in each frame, `coroutine.create` for each start (`normal.lua`) | 61.3 bytes |
+| A coroutine says how long it waits, `coroutine.create` for each start (`careful.lua`) | 58.1 bytes |
 | `routines.lua` | 0 |
 | `routines.lua`, ten more functions in `wait_until` and then `wait()`, the condition met twice a second | 0 |
 
@@ -159,10 +185,10 @@ phone, and not timed.**
 - **A function that waits costs one comparison of two numbers in a frame**, and a condition one call of a Lua function.
   Nothing is resumed before its time.
 - **A start makes no coroutine** when a function has ended before: the coroutine of a function that returned runs the
-  next one. A start makes one only when all are busy: 2.7 KB here, 3.4 KB as IL2CPP code ([frame-garbage.md](frame-garbage.md)). A function that was stopped or
+  next one. A start makes one only when all are busy: 2.9 KB here, 3.5 KB as IL2CPP code ([frame-garbage.md](frame-garbage.md)). A function that was stopped or
   failed does not leave its coroutine.
 - **A condition is a function, so write it once**: `wait_until(function() return door.Open end)` inside a loop makes a
-  new function each time round, 152 bytes. A function that is defined outside the loop and gets the owner,
+  new function each time round, 160 bytes. A function that is defined outside the loop and gets the owner,
   `local function open(door) return door.Open end`, makes none.
 - With many hundreds of functions that wait, the scheduler looks at each one in each frame. That is the place for a
   list sorted by time, if a profile shows it.

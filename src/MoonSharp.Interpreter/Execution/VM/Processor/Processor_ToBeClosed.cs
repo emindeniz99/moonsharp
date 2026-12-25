@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.ExceptionServices;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -69,6 +70,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		// i: the ToClose instruction, which has the key and the name.
+		const int PendingCloseBytes = MemoryMeter.ValueBytes + 8;
+
 		private void AddPendingClose(ref CodeInstruction i, LuaValue value)
 		{
 			// nil and false are not closed.
@@ -76,12 +79,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return;
 
 			if (GetMetamethod(value, "__close") == null)
-				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", m_RootChunk.NameOf(ref i));
+				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", m_RunningChunk.NameOf(ref i));
 
 			if (m_PendingCloses == null)
+			{
 				m_PendingCloses = new PendingClose[4];
+			}
 			else if (m_PendingCloseCount == m_PendingCloses.Length)
+			{
+				// Source closes what a block declared when it leaves the block; a dump can declare in a loop.
+				m_Script.Charge((long)PendingCloseBytes * m_PendingCloseCount);
 				Array.Resize(ref m_PendingCloses, m_PendingCloseCount * 2);
+			}
 
 			m_PendingCloses[m_PendingCloseCount++] = new PendingClose { Depth = m_ExecutionStack.Count, Key = i.NumVal, Value = value };
 		}
@@ -130,6 +139,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (handler.Type != DataType.Function && handler.Type != DataType.ClrFunction && GetMetamethod(handler, "__call") == null)
 				throw new ScriptRuntimeException("attempt to call a {0} value (metamethod 'close')", handler.Type.ToLuaTypeString());
 
+			Processor runs = context.Processor; // not this one for coroutine.close
+			bool recovers = runs.BeginRecovery();
+
+			try
+			{
+				CallClose(context, handler, v, error, location);
+			}
+			finally
+			{
+				if (recovers)
+					runs.EndRecovery();
+			}
+		}
+
+		private void CallClose(ScriptExecutionContext context, DynValue handler, DynValue v, DynValue error, SourceRef location)
+		{
 			// The host's own clean-up (a file, a lock) runs at the last level of the native stack too, where a
 			// call is refused: the level that opened the value has room for one C# function.
 			if (handler.Type == DataType.ClrFunction)
@@ -155,21 +180,45 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				LuaValue value = TakePendingClose();
 				InterpreterException raised = null;
+				KeptStack kept = m_Kept;
 
 				try
 				{
 					CallClose(value, error.ErrorValue);
 				}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+				catch (InterpreterException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+				{
+					if (!(ex is ScriptRuntimeException || ex is SyntaxErrorException))
+						throw;
+
+#else
 				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 				{
+#endif
 					raised = ex;
 				}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+				catch (Exception thrown) // no loop is outside that would capture it
+				{
+					ExceptionDispatchInfo.Capture(thrown).Throw();
+					throw;
+				}
+#endif
 
 				if (raised != null)
 				{
 					error = raised;
-					RunMessageHandlers(error);
+					// Its address is in the chunk of the __close.
+					RunMessageHandlers(error, error.CallStack != null && error.CallStack.Count > 0 ? error.CallStack[0].Location : null);
 				}
+
+				// debug.traceback shows the first error, as Lua, which closes when coroutine.close asks for it. The
+				// __close can have had errors of its own.
+				m_Kept = kept;
+
+				if (kept.Error != null)
+					m_Kept.Error = error;
 			}
 
 			return error;
@@ -249,6 +298,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// coroutine.close for this coroutine, which is suspended, not started or dead: closes what it has
 		/// waiting and leaves it dead. Returns the error it died of or that a __close raised, or null.
 		/// </summary>
+		// Whether coroutine.close runs the __close handlers of this coroutine now.
+		internal bool IsBeingClosed;
+
 		internal DynValue Coroutine_Close(ScriptExecutionContext caller)
 		{
 			DynValue error = m_DeathError;
@@ -259,6 +311,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// host leaves in the middle.
 			m_State = CoroutineState.Running;
 			m_AwaitRequest = null; // of a coroutine that waited for C# work, which goes on
+			IsBeingClosed = true;
 
 			try
 			{
@@ -270,19 +323,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						CallClose(caller, value, error);
 					}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+					catch (InterpreterException raised) // a filter loses the stack trace of every exception: see Processing_LoopValue
+					{
+						if (!(raised is ScriptRuntimeException || raised is SyntaxErrorException))
+							throw;
+
+#else
 					catch (InterpreterException raised) when (raised is ScriptRuntimeException || raised is SyntaxErrorException)
 					{
+#endif
 						error = raised.ErrorValue;
 					}
 				}
 			}
 			finally
 			{
+				IsBeingClosed = false;
 				m_State = CoroutineState.Dead;
 				DropPendingCloses(-1);
-				CloseUpvalues(0);
-				m_ValueStack.ClearUsed();
-				m_ExecutionStack.ClearUsed();
+				LetGo(false);
 			}
 
 			return error;

@@ -28,13 +28,59 @@ server.Dispose(); // when the host ends; a stopped script goes on
   a third argument that gives the path: `AttachToScript(script, name, source => path)`. `@` in front of
   the name of a file, as Lua writes it, does not count.
 - A stopped script blocks the thread that called it. In Unity that is the main thread, so the editor
-  or player does not respond until the script goes on. A time limit in `InterruptHandler` keeps counting.
-- An attached script counts more instructions than without a debugger, so an instruction limit can stop it earlier.
+  or player does not respond until the script goes on, and play mode cannot be left: continue in VS Code
+  first. A time limit (`TimeLimitMs`, or one in `InterruptHandler`) keeps counting.
+- During a step, and in a function with a breakpoint, an attached script counts more instructions than without a
+  debugger, so an instruction limit can stop it earlier.
 - `ReplaceAttachedScript(old, new)` keeps the thread for a new `Script`, for example after a
   hot reload. `Detach(script)` ends debugging and lets the script go on.
-- An attached script runs slower even when no client is connected, since the debugger looks at every
-  instruction. The server lets anyone on the machine read and change the scripts. Leave it out of
-  the builds you ship.
+- An attached script runs as fast as without a debugger while there is nothing to look for: no client, or a
+  client that waits for a breakpoint or an error. A breakpoint is a mark in the code of its function: that function
+  takes four to six times as long while it has one, the others do not. During a step, and from a pause to its stop,
+  the debugger is asked where each statement starts: a step over a long call takes about three times as long as the
+  call alone. The functions that run at that moment go on as they were.
+- The server lets anyone on the machine read and change the scripts. Leave it out of the builds you ship;
+  [in Unity](#in-unity) it is out by itself.
+
+## In Unity
+
+**The server is in the editor and in development builds. A release build does not have it**, at any stripping level: the class is there, so
+your code compiles, but its members do nothing, no port is opened and `Start` says so once in the log. You need no `#if`. To debug a
+release build, add `MOONSHARP_DEBUG_SERVER` to Project Settings > Player > Scripting Define Symbols, and take it out again before you ship.
+A project that has `MoonSharp.VsCodeDebugger.dll` in place of the package has the server in every build.
+
+This component starts the server with the first script and frees the port at the end. Copy it if you like, add it to an object that
+lives as long as the scripts, and call `Attach` before the script loads its files:
+
+```csharp
+using MoonSharp.Interpreter;
+using UnityEngine;
+
+public class ScriptDebugging : MonoBehaviour
+{
+    MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer server;
+
+    public void Attach(Script script, string name)
+    {
+        if (server == null)
+            server = new MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer(41912).Start();
+
+        server.AttachToScript(script, name);
+    }
+
+    // Also when play mode ends: else the port stays taken while Domain Reload is off.
+    void OnDestroy()
+    {
+        if (server != null)
+            server.Dispose();
+    }
+}
+```
+
+**On an Android phone** make a development build, connect the cable and forward the port, `adb forward tcp:41912 tcp:41912`. Then
+attach as on the computer.
+
+Nobody has run this in Unity yet.
 
 ## In Visual Studio Code
 
@@ -65,9 +111,7 @@ the `.vsix` file and add this to `.vscode/launch.json`:
 
 In Unity, the default loader knows scripts by file name only. Set `path` to their folder,
 `${workspaceFolder}/Assets/Resources/MoonSharp/Scripts`, and load them with the extension, `DoFile("main.lua")`: a chunk
-named `main` is no file to VS Code. Dispose the server when play mode ends (`OnDestroy`), or the port stays taken while
-Domain Reload is turned off. On a phone, forward the port first, for example `adb forward tcp:41912 tcp:41912`. Nobody has
-run this in Unity yet.
+named `main` is no file to VS Code. [In Unity](#in-unity) has the rest.
 
 ### Scripts with Luau's syntax
 
@@ -120,4 +164,11 @@ until then a script that sends it something, such as a log message, waits.
   `pcall(error, "x")`.
 - The client gets the first 10,000 characters of a value, 1,000 when it is a field of an opened table, and the first
   10,000 fields. `#t` and `t[15000]` in a watch still see all of it.
+- A step stops where a statement starts, as Lua's own line hook does: also at the `end` of a loop in each round, at
+  `while` and `for ... in` again in each round, at an `elseif` and at the `end` of a function. It does not stop in
+  the rest of a line after a call in it has returned, so a step out of a function, or over the last line of one, stops
+  at the next line of the caller. `repeat`, `else` and the `end` of an `if` or of a `do` block are no places to stop
+  either: a breakpoint on such a line moves to the next line where a statement starts, as one on an empty line does.
+- A breakpoint with a condition computes the condition each time its line begins, which takes about a microsecond:
+  a short loop with one takes 40 to 60 times as long.
 - Source maps are not supported.

@@ -73,6 +73,9 @@ local t = {} for p, c in utf8.codes("hi") do t[#t + 1] = p .. ":" .. c end retur
 return utf8.char(72, 105), utf8.char()
 return utf8.char(-1)
 return pcall(utf8.char, -1)
+return pcall(utf8.codepoint, ('x'):rep(1000005), 1, -1)
+return pcall(string.byte, ('x'):rep(1000005), 1, -1)
+return select('#', string.byte(('x'):rep(300), 1, -1)), select('#', utf8.codepoint(('x'):rep(300), 1, -1))
 return pcall(string.rep)
 return select(2, pcall(string.rep)):match("#%d.*"), select(2, pcall(string.rep, "x")):match("#%d.*")
 return pcall(math.floor, {})
@@ -362,3 +365,130 @@ return math.frexp("-0")
 local t = setmetatable({"a", "b"}, {__ipairs = function() error("asked") end, __index = function(_, i) if i == 3 then return "c" end end}) local s = "" for i, v in ipairs(t) do s = s .. i .. v end return s
 local r = {collectgarbage("isrunning")} collectgarbage("stop") r[2] = collectgarbage("isrunning") collectgarbage("collect") r[3] = collectgarbage("isrunning") collectgarbage("restart") r[4] = collectgarbage("isrunning") return table.unpack(r)
 return os.date("!%Y-%m-%d %H:%M:%S", 253402300799), os.date("!%F %T %G %c", -62135596800), os.date("!*t", -62135596800).year
+
+# what the official tests of Lua found in a line or two
+local a = setmetatable({}, {__add = 34}) a = a + 1
+local a = setmetatable({}, {__lt = {}}) return a > a
+local a = setmetatable({}, {__le = false}) return a <= a
+local a = setmetatable({}, {__concat = 5}) return a .. "x"
+local a = setmetatable({}, {__unm = true}) return -a
+local a = setmetatable({}, {__eq = 1}) return a == setmetatable({}, getmetatable(a))
+local a = setmetatable({}, {__len = 1}) return #a
+local a = setmetatable({}, {__idiv = "s"}) return 1 // a
+local a = setmetatable({}, {__band = 1.5}) return a & 1
+local a = setmetatable({}, {__shl = 1}) return 1 << a
+local a = setmetatable({}, {__bnot = 1}) return ~a
+local a = setmetatable({}, {__pow = 1}) return a ^ 2
+local a = setmetatable({}, {__mod = 1}) return a % 2
+local a = setmetatable({}, {__add = setmetatable({}, {__call = function() return "called" end})}) return a + 1
+local a = setmetatable({}, {__close = 5}) local x <close> = a
+return tostring(setmetatable({}, {__tostring = function() return {} end}))
+return tostring(setmetatable({}, {__tostring = function() end}))
+return print(setmetatable({}, {__tostring = function() return true end}))
+return tostring(setmetatable({}, {__tostring = function() return 5 end})), tostring(setmetatable({}, {__tostring = function() return "s", 2 end}))
+return pcall(string.format, "%--d", 42)
+return pcall(string.format, "%-----------d", 42)
+return pcall(string.format, "%--------------------d", 42)
+return pcall(string.format, "%---------------------d", 42)
+return pcall(string.format, "%00000000000000000000d", 42)
+return pcall(string.format, "%000000000000000000000d", 42)
+return pcall(string.format, "[%-0000000000000000005d]", 42)
+return pcall(string.format, "%-00000000000000000005d", 42)
+return pcall(string.format, "%000000000000000005.2f", 42)
+return pcall(string.format, "%-#+ 0-#+ 0-#+ 05.3f", 42)
+return pcall(string.format, "[%-------------------5s]", 42)
+return pcall(string.format, "%--------------------5s", 42)
+return pcall(string.format, "%1" .. ("0"):rep(600) .. ".3d", 10)
+return pcall(string.format, "%10.1" .. ("0"):rep(600) .. "004d", 10)
+local f = ipairs{} return f({[math.mininteger] = 10}, math.maxinteger)
+local f = ipairs{} return f({[1 << 40] = "x"}, (1 << 40) - 1)
+local f = ipairs{} return f({[1 << 40] = "x"}, 1 << 40)
+local f = ipairs{} return f(setmetatable({}, {__index = function(_, k) return k end}), math.maxinteger - 1)
+local f = ipairs{} return f({10, 20}, 1), f({10, 20}, 2), f({10, 20}, 1.0)
+local co co = coroutine.create(function() local x <close> = setmetatable({}, {__close = function() coroutine.close(co) end}) coroutine.yield(20) end) local a, b = coroutine.resume(co) local c, d = coroutine.close(co) return a, b, c, d, coroutine.status(co)
+local log = {} local co co = coroutine.create(function() local y <close> = setmetatable({}, {__close = function() log[#log + 1] = "y" end}) local x <close> = setmetatable({}, {__close = function() log[#log + 1] = "x" coroutine.close(co) end}) coroutine.yield() end) coroutine.resume(co) local ok, e = coroutine.close(co) return ok, e, table.concat(log), coroutine.status(co), coroutine.close(co)
+local other = coroutine.create(function() coroutine.yield() end) coroutine.resume(other) local co co = coroutine.create(function() local x <close> = setmetatable({}, {__close = function() assert(coroutine.close(other)) end}) coroutine.yield() end) coroutine.resume(co) return coroutine.close(co), coroutine.status(other)
+local m = setmetatable({}, {__name = "hi"}) return (string.format("%s|%.4s|%6.2s|", m, m, m):gsub("0x%x+", "P"))
+return (string.format("%s %s", setmetatable({}, {__name = 5}), setmetatable({}, {__name = "a", __tostring = function() return "T" end})):gsub("0x%x+", "P"))
+return coroutine.isyieldable(), coroutine.wrap(function() return coroutine.isyieldable(), (string.gsub("a", ".", function() return tostring(coroutine.isyieldable()) end)) end)()
+return coroutine.wrap(function() local r = {} table.sort({2, 1}, function(a, b) r[1] = coroutine.isyieldable() return a < b end) r[2] = select(2, pcall(coroutine.isyieldable)) r[3] = coroutine.isyieldable() return r[1], r[2], r[3] end)()
+local co = coroutine.create(function() coroutine.yield() end) local a = coroutine.isyieldable(co) coroutine.resume(co) return a, coroutine.isyieldable(co)
+
+# pcall follows a call metamethod that is a table as a call does
+local c = setmetatable({}, {__call = function(...) return select("#", ...) end}) for i = 1, 14 do c = setmetatable({}, {__call = c}) end return pcall(c, "x")
+local c = setmetatable({}, {__call = function(...) return select("#", ...) end}) for i = 1, 14 do c = setmetatable({}, {__call = c}) end return c("x"), (pcall(function() return c("x") end))
+local inner = setmetatable({}, {__call = function(a, b, c) return a.n, b.n, c end}) inner.n = "inner" local outer = setmetatable({n = "outer"}, {__call = inner}) return pcall(outer, "arg")
+local inner = setmetatable({}, {__call = function(a, b, c) return c end}) local outer = setmetatable({}, {__call = inner}) return xpcall(outer, print, "arg")
+local inner = setmetatable({}, {__call = function() error("in the chain", 0) end}) return pcall(setmetatable({}, {__call = inner}))
+return pcall(setmetatable({}, {__call = {}}))
+return pcall(setmetatable({}, {__call = setmetatable({}, {__call = 5})}))
+
+# the integer error of a bitwise operator names the variable
+return math.huge << 1
+local t = {x = 1.5} return t.x | 1
+local a = 2.5 return a & 1
+local a = 2.5 return 1 & a
+local a, b = 2.5, 3.5 return a ~ b
+local a, b = 2, 3.5 return a ~ b
+x = 1.5 return x >> 1
+local a = 2.5 return ~a
+local a = 2.5 local function f() return a | 0 end return f()
+return 2.5 & 1
+local t = {} t.x = 2^63 return t.x // 1 | 0
+local a = 1.5 return 3 << a
+local t = {y = {z = 0.5}} return 1 ~ t.y.z
+local a = 0.5 a = a | a return a
+
+# the name of a metatable is the type in a message
+XX = setmetatable({}, {__name = "My Type"}) return XX + 1
+XX = setmetatable({}, {__name = "My Type"}) return 1 - XX
+XX = setmetatable({}, {__name = "My Type"}) return XX < XX
+XX = setmetatable({}, {__name = "My Type"}) return {} < XX
+XX = setmetatable({}, {__name = "My Type"}) return XX <= 1
+XX = setmetatable({}, {__name = "My Type"}) return ~XX
+XX = setmetatable({}, {__name = "My Type"}) return XX | 1
+XX = setmetatable({}, {__name = "My Type"}) return -XX
+XX = setmetatable({}, {__name = "My Type"}) return XX .. "a"
+XX = setmetatable({}, {__name = "My Type"}) XX()
+XX = setmetatable({}, {__name = "My Type"}) for i = XX, 10 do end
+XX = setmetatable({}, {__name = "My Type"}) for i = 1, XX do end
+XX = setmetatable({}, {__name = "My Type"}) return math.sin(XX)
+XX = setmetatable({}, {__name = "My Type"}) local t = XX return t + 1
+XX = setmetatable({}, {__name = "My Type"}) return (XX) + 1
+XX = setmetatable({}, {__name = "My Type"}) return 2 ^ XX
+YY = setmetatable({}, {__name = 5}) return YY + 1
+YY = setmetatable({}, {__name = 5}) return YY < YY
+XX = setmetatable({}, {__name = "My Type"}) return setmetatable({}, getmetatable(XX)) + {}
+
+# a wrong argument is named by its metatable
+XX = setmetatable({}, {__name = "My Type"}) return ("x"):rep(XX)
+XX = setmetatable({}, {__name = "My Type"}) return string.sub("abc", XX)
+XX = setmetatable({}, {__name = "My Type"}) return string.char(XX)
+XX = setmetatable({}, {__name = "My Type"}) return math.floor(XX)
+XX = setmetatable({}, {__name = "My Type"}) return table.concat({}, XX)
+XX = setmetatable({}, {__name = "My Type"}) return string.upper(XX)
+XX = setmetatable({}, {__name = "My Type"}) return string.format("%d", XX)
+XX = setmetatable({}, {__name = "My Type"}) return select(XX)
+XX = setmetatable({}, {__name = "My Type"}) return math.max(1, XX)
+XX = setmetatable({}, {__name = "My Type"}) return table.sort({1, XX})
+XX = setmetatable({}, {__name = "My Type"}) return rawlen(1) or setmetatable({}, XX)
+
+# the locals of a call by their names
+local function locals(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= "(" then t[#t + 1] = n .. "=" .. tostring(v) end i = i + 1 end return table.concat(t, " ") end local function f(a, b, ...) local x = a + b do local inner = "in" x = x .. locals(1) end local x = "shadow" for i = 1, 1 do local body = i x = x .. "/" .. locals(1) end for k, v in pairs({key = "val"}) do x = x .. "/" .. locals(1) end local later = 5 return x .. "/" .. locals(1) end return f(1, 2, "extra")
+local function f(a, b, ...) end return debug.getlocal(f, 1), debug.getlocal(f, 2), debug.getlocal(f, 3), debug.getlocal(print, 1)
+return debug.getlocal(50, 1)
+return select("#", debug.getlocal(1, 100)), debug.getlocal(1, 100)
+local function s() local a, b = 1, 2 local r = debug.setlocal(1, 2, "set") return r, a, b, debug.setlocal(1, 9, 0) end return s()
+local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= "(" then t[#t + 1] = n .. "=" .. tostring(v) end i = i + 1 end return table.concat(t, " ") end local function outer() local o = "outer" local function mid() local m = "mid" return names(1) .. "|" .. (names(2):gsub(" mid=.*", "")) end return (mid()) end return outer()
+local co = coroutine.create(function(p) local q = p * 2 coroutine.yield(q) return q end) coroutine.resume(co, 21) local n1, v1 = debug.getlocal(co, 1, 1) local n2, v2 = debug.getlocal(co, 1, 2) return n1, v1, n2, v2, debug.getlocal(co, 0, 1)
+local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= "(" then t[#t + 1] = n .. "=" .. tostring(v) end i = i + 1 end return table.concat(t, " ") end return xpcall(function() local h1, h2 = "a", "b" error("x") end, function(m) return names(2) end)
+local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= "(" then t[#t + 1] = n .. "=" .. tostring(v) end i = i + 1 end return table.concat(t, " ") end local r return pcall(function() local e1 = 1 table.sort({3, 2, 1}, function(a, b) local cmp = 1 error(names(1) .. "|" .. names(2) .. "|" .. names(3), 0) end) end)
+local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= "(" then t[#t + 1] = n .. "=" .. tostring(v) end i = i + 1 end return table.concat(t, " ") end return (string.gsub("a", "a", function(m) local rep = 1 return names(1) .. "|" .. names(2) end))
+local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= "(" then t[#t + 1] = n .. "=" .. tostring(v) end i = i + 1 end return table.concat(t, " ") end local t = setmetatable({}, {__index = function(t, k) local idx = 1 return (names(1):gsub("t=table: %S+ ", "")) .. "|" .. names(2) end}) local function reader() local rd = 1 return t.x end return (reader())
+local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= "(" then t[#t + 1] = n .. "=" .. tostring(v) end i = i + 1 end return table.concat(t, " ") end return (function() local z1 = 1 local ok, r = pcall(function() local z2 = 2 return names(1) .. "|" .. names(2) .. "|" .. names(3) end) return r end)()
+return select("#", debug.setlocal(1, 1000, 1))
+return debug.setlocal(60, 1, 1)
+return debug.getlocal(1, "y")
+return (function(p1) local l1 = p1 return debug.setlocal(1, 1, "new"), p1 end)("old")
+local function counter() local n = 0 local function inc() n = n + 1 return n end inc() debug.setlocal(1, 1, 10) return inc(), n end return counter()
+local t = debug.getinfo(1, "r") return t.ftransfer, t.ntransfer

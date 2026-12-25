@@ -14,7 +14,11 @@ namespace DocSamples
 		public string Warning; // text of the only warning that the source generator must give
 		public string Skip; // the reason why it is not run
 		public bool Luau; // Lua: ScriptOptions.LuauFeatures
+		public bool Objects; // Lua: it uses the objects of Objects.cs
+		public string Generated; // C#: the source generator writes the sample for these types
+		public string Program; // text: C# that prints it, but for what follows "..."
 		public bool Unchecked; // Lua: the comments do not name what it prints
+		public string Port; // C#: a port that the sample opens; another program may have it, so 0 stands for it here
 		public Dictionary<string, string> Files = new Dictionary<string, string>();
 	}
 
@@ -41,6 +45,7 @@ namespace DocSamples
 
 		public static readonly Dictionary<string, Context> All = new Dictionary<string, Context>
 		{
+			["features.md csharp 2"] = new Context { Output = "Runtime\nmain.lua 2:1-22\nfield pet\nmain chunk 2\n" },
 			["README.md csharp 2"] = new Context { Output = "Ann\t6\n1\n" },
 			["README.md lua 1"] = new Context { Before = "player = { Gold = 0 } ", Unchecked = true, Output = "gold: 5" },
 			["README.md csharp 1"] = new Context
@@ -80,21 +85,35 @@ namespace DocSamples
 			["game-start.md csharp 2"] = new Context
 			{
 				After = "Script.DefaultOptions.DebugPrint = Console.WriteLine; string made = Compile(\"print('one')\\nlocal t\\nt.x = 1\", \"main.lua\"); Console.WriteLine(made.Substring(0, 21));"
-					+ "try { new Script().DoString(made, null, \"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }",
+					+ "try { new Script().DoStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(made)), null, \"main.lua\"); } catch (InterpreterException e) { Console.WriteLine(e.DecoratedMessage); }",
 				Output = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index a nil value (local 't')",
 				Output52 = "MoonSharp_dump_b64::H\none\nmain.lua:(3,0-7): attempt to index local 't' (a nil value)",
 			},
 			["game-start.md csharp 3"] = new Context
 			{
-				Types = "public class TextAsset { public string text = \"print('loaded')\"; } public static class Resources { public static T Load<T>(string path) where T : new() { return new T(); } }",
 				Usings = "using System.Threading.Tasks;",
-				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;"
+					+ "using (var dump = new MemoryStream()) { var other = new Script(); other.Dump(other.LoadString(\"print('loaded')\", null, \"main.lua\"), dump); File.WriteAllBytes(\"main.lua\", dump.ToArray()); }",
 				Output = "loaded",
 			},
 			["await.md lua 1"] = new Context
 			{
 				Before = "local web = { Get = function(self, url) return 'news' end } local show = print ", Unchecked = true, Output = "news",
 			},
+			// As in the editor: a client gets a connection, and the port is free after OnDestroy.
+			["debugging.md csharp 2"] = new Context
+			{
+				Types = "namespace UnityEngine { public class MonoBehaviour { } }",
+				Before = "const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;",
+				After = "var debugging = new ScriptDebugging(); debugging.Attach(new Script(), \"game\"); debugging.Attach(new Script(), \"mods\");"
+					+ "int port = ((MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer)typeof(ScriptDebugging).GetField(\"server\", Any).GetValue(debugging)).Port;"
+					+ "using (var client = new System.Net.Sockets.TcpClient(\"127.0.0.1\", port)) Console.WriteLine(client.Connected);"
+					+ "typeof(ScriptDebugging).GetMethod(\"OnDestroy\", Any).Invoke(debugging, null);"
+					+ "new MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer(port).Start().Dispose(); Console.WriteLine(\"free\");",
+				Output = "True\nfree",
+				Port = "41912",
+			},
+			["profiling.md csharp 1"] = new Context { Output = "near (game.lua:2)" },
 			["await.md csharp 1"] = new Context { Output = "32" },
 			["await.md csharp 2"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "later" },
 			["await.md csharp 3"] = new Context { Output = "6 8" },
@@ -126,11 +145,47 @@ namespace DocSamples
 				After = " end) routines.update(1) print(routines.count()) finish() routines.update(1) print(routines.count())",
 				Unchecked = true, Output = "1\ntext of level2\n0",
 			},
-			["frames.md csharp 3"] = new Context
+			["frames.md csharp 4"] = new Context
 			{
 				Before = "UserData.RegisterType<Loader>(); var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.Globals[\"loader\"] = new Loader();",
 				After = "script.DoString(\"loader:Load('level2', function(text) print(text) end)\");",
 				Output = "the text of level2",
+			},
+			// upgrading.md: what a game from MoonSharp 2.0.0 meets, as Lua 5.5, with Lua 5.2 set, and in C#.
+			["upgrading.md lua 1"] = new Context { Only = "5.2" },
+			["upgrading.md lua 2"] = new Context { Only = "5.5" },
+			["upgrading.md csharp 1"] = new Context { Output = "67 100 99" },
+			// The game of first-game.md: its script alone with a tower and a field made of tables, then the whole game for
+			// 40 seconds of 60 frames, with a button of the shop pressed twice and a new version of the script.
+			["first-game.md lua 1"] = new Context
+			{
+				Before = Sample("Routines/routines.lua") + " tower = { Health = 20, Gold = 25, Damage = 5, Reload = 0.25 }"
+					+ " local alive = {} field = setmetatable({ Spawn = function(self, kind, health) alive[#alive + 1] = { Health = health, Reward = 3,"
+					+ " Hit = function(e, damage) e.Health = e.Health - damage if e.Health <= 0 then table.remove(alive, 1) on_enemy_killed(e) end end } end,"
+					+ " Nearest = function() return alive[1] end }, { __index = function(_, k) if k == 'Alive' then return #alive end end }) ",
+				After = " for frame = 1, 2400 do routines.update(1 / 60) end print(tower.Message, tower.Gold, buy('cannon'), buy('moat'))",
+				Unchecked = true, Output = "You win\t121\tbought cannon\tno such thing: moat",
+			},
+			["first-game.md csharp 1"] = new Context
+			{
+				WithText = "first-game.md lua 1",
+				Types = FramesUnity,
+				After = "var game = new Game { scheduler = new TextAsset(Sample.Text), game = new TextAsset(text) }; Send(game, \"Start\"); Time.deltaTime = 1 / 60f;"
+					+ " for (int frame = 1; frame <= 2400; frame++) { Send(game, \"Update\");"
+					+ " if (frame == 300) Console.WriteLine(game.Buy(\"cannon\") + \", \" + game.Buy(\"moat\") + \", damage \" + game.tower.Damage);"
+					+ " if (frame == 600) { Console.WriteLine(game.tower.Message + \", \" + game.field.Alive + \" alive\"); game.Load(text.Replace(\"for number = 1, 3 do\", \"for number = 1, 4 do\")); } }"
+					+ " Console.WriteLine(game.tower.Message + \", health \" + game.tower.Health + \", gold \" + game.tower.Gold + \", \" + game.field.Alive + \" alive\");" + FramesSend,
+				Output = "bought cannon, no such thing: moat, damage 10\nWave 3, 1 alive\nYou win, health 20, gold 215, 0 alive",
+			},
+			// A script that is loaded again: without the stop there are two routines, and both print.
+			["frames.md csharp 2"] = new Context
+			{
+				Types = FramesUnity,
+				Before = "var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.DoString(Sample.Text);"
+					+ " string newText = \"routines.start(function() while true do wait(1) print('new') end end)\";"
+					+ " script.DoString(\"routines.start(function() while true do wait(1) print('old') end end)\");",
+				After = "script.DoString(\"routines.update(1) routines.update(1) print(routines.count())\");",
+				Output = "new\nnew\n1",
 			},
 			// Unity calls Start, Update and OnDestroy; here the sample does, with half a second in a frame.
 			["frames.md csharp 1"] = new Context
@@ -141,7 +196,7 @@ namespace DocSamples
 					+ " Send(r, \"Start\"); Send(r, \"Update\"); Send(r, \"Update\");" + FramesSend,
 				Output = "a\nb",
 			},
-			["frames.md csharp 2"] = new Context
+			["frames.md csharp 3"] = new Context
 			{
 				With = "frames.md csharp 1",
 				Types = FramesUnity + " [MoonSharpUserData] public class Lamp { public bool On { get; set; } }",
@@ -181,10 +236,10 @@ namespace DocSamples
 				After = "var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.DoString(\"function update(dt) print(dt) end\"); var game = new Game(); game.Start(script); game.Update(0.5f);",
 				Output = "0.5",
 			},
-			["MIGRATING.md lua 1"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
-			["MIGRATING.md lua 2"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
-			["MIGRATING.md lua 3"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
-			["MIGRATING.md lua 4"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
+			["MIGRATING.md lua 1"] = new Context { Objects = true },
+			["MIGRATING.md lua 2"] = new Context { Objects = true },
+			["MIGRATING.md lua 3"] = new Context { Objects = true },
+			["MIGRATING.md lua 4"] = new Context { Objects = true },
 			["MIGRATING.md lua 5"] = new Context { Unchecked = true, Output = "x\tnil\nerror " },
 			["MIGRATING.md lua 6"] = new Context { Before = "print(json.serialize((function() ", After = " end)()))" },
 			["MIGRATING.md lua 9"] = new Context { Unchecked = true },
@@ -203,7 +258,7 @@ namespace DocSamples
 			["MIGRATING.md lua 15"] = new Context { Unchecked = true },
 			["MIGRATING.md lua 16"] = new Context { Before = "local f = io.open('x.txt') ", Files = { ["x.txt"] = "x\n" }, Unchecked = true },
 			["MIGRATING.md lua 17"] = new Context { Before = "t = {} ", Unchecked = true },
-			["debugging.md csharp 1"] = new Context { Files = { ["scripts/main.lua"] = "print('ran')" }, Output = "ran" },
+			["debugging.md csharp 1"] = new Context { Port = "41912", Files = { ["scripts/main.lua"] = "print('ran')" }, Output = "ran" },
 			// One Lua file for both C# samples; the second needs xlua-ng, whose doc_samples.py compiles and runs it.
 			["choosing.md lua 1"] = new Context
 			{
@@ -211,6 +266,28 @@ namespace DocSamples
 				Unchecked = true, Output = "10 shots, 15 coins",
 			},
 			["choosing.md csharp 1"] = new Context { WithText = "choosing.md lua 1", After = "Level.Play(text);", Output = "10 shots, 15 coins" },
+			["MIGRATING.md text 1"] = new Context
+			{
+				Program = @"var script = new Script(CoreModules.Preset_Complete);
+					var loader = new MoonSharp.Interpreter.Loaders.FileSystemScriptLoader { ModulePaths = new[] { ""scripts/?.lua"" }, IgnoreLuaPathGlobal = true };
+					script.Options.ScriptLoader = loader;
+					try { script.DoString(""\n\nlocal util = require('util')"", null, ""main""); } catch (InterpreterException e) { Console.WriteLine(""now: "" + e.DecoratedMessage); }",
+			},
+			["MIGRATING.md text 2"] = new Context
+			{
+				Only = "5.2", // the text of the message
+				Program = @"try { new Script().DoString(new string('\n', 9) + ""local function update()\nlocal t\nt.x = 1 end\n\n\n\n\n\n\n\nupdate()"", null, ""main.lua""); }
+					catch (ScriptRuntimeException e) { Console.WriteLine(e.GetType().Name + "": "" + e.Message + ""\n"" + e.StackTrace); }",
+			},
+			["hosting.md java 1"] = new Context { Skip = "DocSamplesTest of src/Hosting/java compiles it" },
+			["hosting.md java 2"] = new Context { Skip = "DocSamplesTest of src/Hosting/java compiles it" },
+			["hosting.md text 1"] = new Context { Skip = "a drawing" },
+			["profiling.md text 1"] = new Context { Skip = "measured times" },
+			["profiling.md text 2"] = new Context { Skip = "needs Unity; UnitySamplesCheck runs the sample" },
+			["registration.md text 1"] = new Context { Skip = "lines of a made-up game; the tests of LuaCATS compare such a list" },
+			["script-updates.md  1"] = new Context { Skip = "shortened hashes" },
+			["MIGRATING.md  1"] = new Context { Skip = "two versions side by side" },
+			["ROADMAP.md text 1"] = new Context { Skip = "needs the licence file of a Unity" },
 			["choosing.md csharp 2"] = new Context { Skip = "needs xlua-ng, whose Test/Native/doc_samples.py runs the same sample from its docs/EXAMPLES.md" },
 			["hosting.md csharp 1"] = new Context
 			{
@@ -234,8 +311,15 @@ namespace DocSamples
 				Before = "string code = \"while true do end\"; void Log(string text) { Console.WriteLine(text); }",
 				Output = "out of time",
 			},
-			["lua-differences.md lua 1"] = new Context { Before = "local out, f = {}, function() return 1 end ", After = " assert(out[1] == 1)", Unchecked = true },
-			["lua-differences.md lua 2"] = new Context { Luau = true, After = " print(describe({ { name = 'a', count = 5 }, { name = 'b' }, { name = 'c', count = 1 } }))", Unchecked = true, Output = "a: 2, c: one, " },
+			["safe-scripts.md csharp 2"] = new Context
+			{
+				Before = "string code = \"print(pcall(error, 'a'))\";",
+				After = "Console.WriteLine(mod.TimeLimitMs);",
+				Output = "false\ta\n5",
+			},
+			["lua-differences.md lua 1"] = new Context { Only = "5.5" },
+			["lua-differences.md lua 2"] = new Context { Before = "local out, f = {}, function() return 1 end ", After = " assert(out[1] == 1)", Unchecked = true },
+			["lua-differences.md lua 3"] = new Context { Luau = true, After = " print(describe({ { name = 'a', count = 5 }, { name = 'b' }, { name = 'c', count = 1 } }))", Unchecked = true, Output = "a: 2, c: one, " },
 			["int64.md csharp 1"] = new Context
 			{
 				Only = "5.5",
@@ -270,8 +354,8 @@ namespace DocSamples
 				After = "var script = new Script(); script.Globals[\"p\"] = new Player(); Console.WriteLine(script.DoString(\"return p:Twice(21)\"));",
 				Output = "42",
 			},
-			["source-generator.md csharp 3"] = new Context { Skip = "part of what the generator writes" },
-			["source-generator.md csharp 4"] = new Context { Skip = "part of what the generator writes" },
+			["source-generator.md csharp 3"] = new Context { Generated = "[MoonSharpUserData] public class Calc { public int Add(int a, int b) { return a + b; } }" },
+			["source-generator.md csharp 4"] = new Context { Generated = "[MoonSharpUserData] public class Calc { public void Each(System.Action<int> f) { f(1); } }" },
 			["registration.md csharp 2"] = new Context
 			{
 				With = "registration.md csharp 1",

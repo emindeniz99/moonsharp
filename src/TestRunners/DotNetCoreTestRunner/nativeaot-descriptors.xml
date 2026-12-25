@@ -6,11 +6,14 @@
     <type fullname="MoonSharp.Interpreter.Execution.VM.Processor"><field name="m_ValueStack" /></type>
     <type fullname="MoonSharp.Interpreter.Execution.VM.ValueStack" preserve="fields" />
     <type fullname="MoonSharp.Interpreter.Execution.VM.LuaValue" preserve="fields" />
+    <!-- TimeLimit_ANewOneIsNotForTheRunningCall -->
+    <type fullname="MoonSharp.Interpreter.Execution.VM.Processor"><field name="s_CallHadMore" /></type>
     <!-- ProcessorLoop_ClearResetsEveryFieldOfACallFrame -->
     <type fullname="MoonSharp.Interpreter.Execution.VM.CallStackItem" preserve="all" />
     <!-- TableStorageTests.LongestChain -->
-    <type fullname="MoonSharp.Interpreter.Table"><field name="m_Buckets" /><field name="m_Entries" /></type>
+    <type fullname="MoonSharp.Interpreter.Table"><field name="m_Entries" /></type>
     <type fullname="MoonSharp.Interpreter.Table/Entry" preserve="fields" />
+    <type fullname="MoonSharp.Interpreter.Table/EntryKey" preserve="fields" />
     <!-- Interop_Members_WhatADescriptorRemembersIsBounded -->
     <type fullname="MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor"><field name="m_FuzzyNames" /></type>
     <type fullname="MoonSharp.Interpreter.Interop.OverloadedMethodMemberDescriptor"><field name="m_Signatures" /></type>
@@ -20,6 +23,7 @@
     <!-- NUnit compares booleans through IEquatable<bool>, whose type argument .NET 10 trims away. -->
     <type fullname="System.IEquatable`1" preserve="all" />
     <type fullname="System.Boolean" preserve="all" />
-    <type fullname="System.GCMemoryInfo"><property name="TotalCommittedBytes" /></type>
+    <!-- and AllocationBudgetTests.LiveBytes -->
+    <type fullname="System.GCMemoryInfo"><property name="TotalCommittedBytes" /><property name="HeapSizeBytes" /><property name="FragmentedBytes" /></type>
   </assembly>
 </linker>

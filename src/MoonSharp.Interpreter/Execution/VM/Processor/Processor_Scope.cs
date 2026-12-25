@@ -41,7 +41,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case SymbolRefType.Local:
 					return m_ValueStack[m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex)).BasePointer + symref.i_Index].ToDynValue();
 				case SymbolRefType.Upvalue:
-					return m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex)).Upvalues[symref.i_Index].Get().ToDynValue();
+					return CompleteFrame(GetStackNonClrFunction(stackFrameIndex)).Upvalues[symref.i_Index].Get().ToDynValue();
 				default:
 					throw new InternalErrorException("Unexpected {0} LRef at resolution: {1}", symref.i_Type, symref.i_Name);
 			}
@@ -73,13 +73,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 				case SymbolRefType.Local:
 					{
-						ref CallStackItem stackframe = ref m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex));
+						ref CallStackItem stackframe = ref CompleteFrame(GetStackNonClrFunction(stackFrameIndex));
 						m_ValueStack[stackframe.BasePointer + symref.i_Index] = value.ToLuaValue(m_Script);
 					}
 					break;
 				case SymbolRefType.Upvalue:
 					{
-						ref CallStackItem stackframe = ref m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex));
+						ref CallStackItem stackframe = ref CompleteFrame(GetStackNonClrFunction(stackFrameIndex));
 						stackframe.Upvalues[symref.i_Index].Set(value.ToLuaValue(m_Script));
 					}
 					break;
@@ -129,17 +129,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (frameIndex >= 0)
 				{
-					ref CallStackItem stackframe = ref m_ExecutionStack.Peek(frameIndex);
+					ref CallStackItem stackframe = ref CompleteFrame(frameIndex);
 
 					if (stackframe.Debug_Symbols > 0)
 					{
-						SymbolRef[] symbols = m_RootChunk.SymbolLists[stackframe.Debug_Symbols - 1];
+						SymbolRef[] symbols = stackframe.Function.Chunk.SymbolLists[stackframe.Debug_Symbols - 1];
 
 						for (int i = symbols.Length - 1; i >= 0; i--)
 						{
 							var l = symbols[i];
 
-							if (l.i_Name == name && !m_ValueStack[stackframe.BasePointer + i].IsUndeclared)
+							if (l.i_Name == name && IsDeclared(ref stackframe, i))
 								return l;
 						}
 					}

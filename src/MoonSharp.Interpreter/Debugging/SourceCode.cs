@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Text;
 using System.Threading;
+using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Debugging
 {
@@ -17,7 +18,18 @@ namespace MoonSharp.Interpreter.Debugging
 		/// <summary>
 		/// Gets the source code as a string
 		/// </summary>
-		public string Code { get; private set; }
+		/// <remarks>
+		/// The functions of the chunk hold the text, and so does the <see cref="Script"/> while a debugger is attached.
+		/// When nothing does any more it is empty.
+		/// </remarks>
+		public string Code
+		{
+			get
+			{
+				SourceText text = TextOrNull;
+				return text != null ? text.Code : "";
+			}
+		}
 		/// <summary>
 		/// Gets the source code lines. The first one names the chunk, so that the others stand at their line number.
 		/// </summary>
@@ -25,15 +37,20 @@ namespace MoonSharp.Interpreter.Debugging
 		{
 			get
 			{
-				string[] lines = Volatile.Read(ref m_Lines);
+				SourceText text = TextOrNull;
+
+				if (text == null)
+					return new[] { FirstLine, "" };
+
+				string[] lines = Volatile.Read(ref text.Lines);
 
 				if (lines == null)
 				{
 					// Split when someone asks: a debugger, perhaps on a thread of its own, or a snippet. A load does not.
-					lock (m_LinesLock)
+					lock (text)
 					{
-						lines = m_Lines ?? SplitLines();
-						Volatile.Write(ref m_Lines, lines);
+						lines = text.Lines ?? SplitLines(text);
+						Volatile.Write(ref text.Lines, lines);
 					}
 				}
 
@@ -41,11 +58,49 @@ namespace MoonSharp.Interpreter.Debugging
 			}
 		}
 
-		private string[] m_Lines;
-		private readonly object m_LinesLock = new object();
+		// Either the text or, when the chunk holds it, a weak reference to it.
+		private object m_Text;
 
-		// What the Script counts for this source (Script.MemoryLimit).
-		internal long ChargedBytes;
+		/// <summary>
+		/// The text, or null when it went with its chunk. It is there while <see cref="HoldsText"/>.
+		/// </summary>
+		internal SourceText TextOrNull
+		{
+			get
+			{
+				object text = Volatile.Read(ref m_Text);
+				return text as SourceText ?? (SourceText)((WeakReference)text).Target;
+			}
+		}
+
+		internal bool HoldsText
+		{
+			get { return Volatile.Read(ref m_Text) is SourceText; }
+		}
+
+		/// <summary>
+		/// Makes this object hold the text, when it still exists, or leaves that to the chunk. A text without a chunk stays
+		/// here: it is that of a load that runs, or of a library function that nobody has called yet.
+		/// </summary>
+		internal void HoldText(bool hold)
+		{
+			SourceText text = TextOrNull;
+
+			if (text == null || HoldsText == hold || (!hold && text.Chunk == null))
+				return;
+
+			text.IsHeldBySource = hold;
+			Volatile.Write(ref m_Text, hold ? (object)text : new WeakReference(text));
+		}
+
+		/// <summary>
+		/// Forgets the text of a chunk that did not compile.
+		/// </summary>
+		internal void DropText()
+		{
+			Volatile.Write(ref m_Text, new WeakReference(null));
+		}
+
 		/// <summary>
 		/// Gets the script owning this resource.
 		/// </summary>
@@ -53,43 +108,49 @@ namespace MoonSharp.Interpreter.Debugging
 
 		// A library function that is C in Lua and Lua here: require. Its lines are not for a user's eyes.
 		internal bool IsLibraryCode;
+
+		// Read by LoadFile: see Lexer.File.
+		internal bool IsFile;
 		/// <summary>
 		/// Gets the source identifier inside a script
 		/// </summary>
 		public int SourceID { get; private set; }
 
-		internal List<SourceRef> Refs { get; private set; }
-
-		/// <summary>
-		/// Lets go of the positions of a chunk that did not compile. The Script keeps its text.
-		/// </summary>
-		internal void DropRefs()
+		internal List<SourceRef> Refs
 		{
-			Refs = new List<SourceRef>();
+			get
+			{
+				SourceText text = TextOrNull;
+				return text != null ? text.Refs : new List<SourceRef>();
+			}
 		}
 
 		internal SourceCode(string name, string code, int sourceID, Script ownerScript)
 		{
-			Refs = new List<SourceRef>();
-
 			Name = name;
-			Code = code;
+			m_Text = new SourceText(code) { IsHeldBySource = true };
 			OwnerScript = ownerScript;
 			SourceID = sourceID;
 		}
 
-		private string[] SplitLines()
+		private string FirstLine
 		{
-			string first = string.Format("-- Begin of chunk : {0} ", Name);
+			get { return string.Format("-- Begin of chunk : {0} ", Name); }
+		}
+
+		private string[] SplitLines(SourceText text)
+		{
+			string first = FirstLine;
+			string code = text.Code;
 			int count = 2;
 
-			for (int i = Code.IndexOf('\n'); i >= 0; i = Code.IndexOf('\n', i + 1))
+			for (int i = code.IndexOf('\n'); i >= 0; i = code.IndexOf('\n', i + 1))
 				count++;
 
 			// Counted before they are made (Script.MemoryLimit): the array, and each line as a string, without
 			// the line breaks.
-			OwnerScript.ChargeLines(this, Execution.VM.MemoryMeter.ArrayBytes + (8L + 24) * count
-				+ 2L * (Code.Length - (count - 2) + first.Length));
+			OwnerScript.ChargeLines(this, text, Execution.VM.MemoryMeter.ArrayBytes + (8L + 24) * count
+				+ 2L * (code.Length - (count - 2) + first.Length));
 
 			string[] lines = new string[count];
 			lines[0] = first;
@@ -97,8 +158,8 @@ namespace MoonSharp.Interpreter.Debugging
 
 			for (int n = 1; n < count; n++)
 			{
-				int end = n == count - 1 ? Code.Length : Code.IndexOf('\n', start);
-				lines[n] = Code.Substring(start, end - start);
+				int end = n == count - 1 ? code.Length : code.IndexOf('\n', start);
+				lines[n] = code.Substring(start, end - start);
 				start = end + 1;
 			}
 
@@ -112,11 +173,16 @@ namespace MoonSharp.Interpreter.Debugging
 		/// <returns></returns>
 		public string GetCodeSnippet(SourceRef sourceCodeRef)
 		{
+			string[] lines = Lines;
+
+			if (sourceCodeRef.ToLine >= lines.Length)
+				return ""; // the text is gone
+
 			if (sourceCodeRef.FromLine == sourceCodeRef.ToLine)
 			{
-				int from = AdjustStrIndex(Lines[sourceCodeRef.FromLine], sourceCodeRef.FromChar);
-				int to = AdjustStrIndex(Lines[sourceCodeRef.FromLine], sourceCodeRef.ToChar);
-				return Lines[sourceCodeRef.FromLine].Substring(from, to - from);
+				int from = AdjustStrIndex(lines[sourceCodeRef.FromLine], sourceCodeRef.FromChar);
+				int to = AdjustStrIndex(lines[sourceCodeRef.FromLine], sourceCodeRef.ToChar);
+				return lines[sourceCodeRef.FromLine].Substring(from, to - from);
 			}
 
 			StringBuilder sb = new StringBuilder();
@@ -125,17 +191,17 @@ namespace MoonSharp.Interpreter.Debugging
 			{
 				if (i == sourceCodeRef.FromLine)
 				{
-					int from = AdjustStrIndex(Lines[i], sourceCodeRef.FromChar);
-					sb.Append(Lines[i].Substring(from));
+					int from = AdjustStrIndex(lines[i], sourceCodeRef.FromChar);
+					sb.Append(lines[i].Substring(from));
 				}
 				else if (i == sourceCodeRef.ToLine)
 				{
-					int to = AdjustStrIndex(Lines[i], sourceCodeRef.ToChar);
-					sb.Append(Lines[i].Substring(0, to + 1));
+					int to = AdjustStrIndex(lines[i], sourceCodeRef.ToChar);
+					sb.Append(lines[i].Substring(0, to + 1));
 				}
 				else
 				{
-					sb.Append(Lines[i]);
+					sb.Append(lines[i]);
 				}
 			}
 
@@ -146,5 +212,87 @@ namespace MoonSharp.Interpreter.Debugging
 		{
 			return Math.Max(Math.Min(str.Length, loc), 0);
 		}
+	}
+
+	/// <summary>
+	/// The text of a chunk and its positions, which can have breakpoints.
+	/// </summary>
+	internal sealed class SourceText
+	{
+		// A string, or its characters as bytes (Pack). A string that was made of them again stays as long as someone has it.
+		private object m_Code;
+		private WeakReference m_Made;
+
+		internal SourceText(string code)
+		{
+			m_Code = code;
+		}
+
+		internal string Code
+		{
+			get
+			{
+				object code = Volatile.Read(ref m_Code);
+				string text = code as string;
+
+				if (text != null)
+					return text;
+
+				lock (this) // two threads get the same string: a debugger can ask on its own
+				{
+					text = m_Made != null ? (string)m_Made.Target : null;
+
+					if (text == null)
+					{
+						text = Encoding.UTF8.GetString((byte[])code);
+						m_Made = new WeakReference(text);
+					}
+
+					return text;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Holds a text of ASCII characters as bytes from now on. After a load only a debugger or a host asks for it.
+		/// Returns how many bytes less that is.
+		/// </summary>
+		internal long Pack()
+		{
+			string code = (string)m_Code;
+
+			if (code.Length < 64)
+				return 0;
+
+			// Each part has room for three bytes a character, the most there can be: so one pass is enough to see whether all are
+			// ASCII. With two, or with Encoding.ASCII, which is slow on Mono, a load took 1.4 and 2.7% longer.
+			byte[] bytes = new byte[code.Length];
+			int done = 0, part;
+
+			for (; (part = (code.Length - done) / 3) > 16; done += part)
+				if (Encoding.UTF8.GetBytes(code, done, part, bytes, done) != part)
+					return 0;
+
+			for (; done < code.Length; done++)
+			{
+				if (code[done] > 127)
+					return 0;
+
+				bytes[done] = (byte)code[done];
+			}
+
+			Volatile.Write(ref m_Code, bytes);
+			return MemoryMeter.StringBytes(code.Length) - MemoryMeter.ArrayBytes - code.Length;
+		}
+
+		internal string[] Lines;
+
+		// The code; null while it is made.
+		internal ByteCode Chunk;
+		internal readonly List<SourceRef> Refs = new List<SourceRef>();
+
+		// What the Script counts for this text (Script.MemoryLimit).
+		internal long ChargedBytes;
+		internal bool IsHeldBySource;
 	}
 }

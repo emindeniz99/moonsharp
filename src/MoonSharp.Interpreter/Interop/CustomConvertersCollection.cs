@@ -149,6 +149,14 @@ namespace MoonSharp.Interpreter.Interop
 		}
 
 		/// <summary>
+		/// Whether there is a converter from a script type to any CLR type.
+		/// </summary>
+		internal bool ConvertsFrom(DataType from)
+		{
+			return m_Script2ClrCount > 0 && (int)from <= (int)LuaTypeExtensions.MaxConvertibleTypes && m_Script2Clr[(int)from].Count > 0;
+		}
+
+		/// <summary>
 		/// Whether there is a converter from a script type to <typeparamref name="T"/>. The type comes last: on
 		/// IL2CPP typeof is a lookup under a lock, about 300 instructions.
 		/// </summary>
@@ -181,7 +189,8 @@ namespace MoonSharp.Interpreter.Interop
 		/// <returns>The converter function, or null if not found</returns>
 		public Func<DynValue, object> GetScriptToClrCustomConversion(DataType scriptDataType, Type clrDataType)
 		{
-			if ((int)scriptDataType > (int)LuaTypeExtensions.MaxConvertibleTypes)
+			// Generated code asks for every argument, and nearly no program has one.
+			if (m_Script2ClrCount == 0 || (int)scriptDataType > (int)LuaTypeExtensions.MaxConvertibleTypes)
 				return null;
 
 			// Checked on every argument conversion: an empty map answers without hashing the type.
@@ -253,8 +262,11 @@ namespace MoonSharp.Interpreter.Interop
 		{
 			var maps = new Dictionary<Type, Func<DynValue, object>>[STATE + 1];
 
+			// One empty map for all: a change replaces a map and does not write into it.
+			var empty = new Dictionary<Type, Func<DynValue, object>>();
+
 			for (int i = 0; i < STATE; i++)
-				maps[i] = new Dictionary<Type, Func<DynValue, object>>();
+				maps[i] = empty;
 
 			lock (m_Lock)
 			{

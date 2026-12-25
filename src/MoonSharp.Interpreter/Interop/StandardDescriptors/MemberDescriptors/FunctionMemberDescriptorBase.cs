@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
@@ -25,7 +24,14 @@ namespace MoonSharp.Interpreter.Interop
 		/// <summary>
 		/// Gets a sort discriminant to give consistent overload resolution matching in case of perfectly equal scores
 		/// </summary>
-		public string SortDiscriminant { get; private set; }
+		public string SortDiscriminant
+		{
+			// Few functions have overloads, and only those ask.
+			get { return m_SortDiscriminant ?? (m_SortDiscriminant = string.Join(":", Array.ConvertAll(Parameters, pi => pi.Type.FullName))); }
+		}
+
+		string m_SortDiscriminant;
+
 		/// <summary>
 		/// Gets the type of the arguments of the underlying CLR function
 		/// </summary>
@@ -68,8 +74,11 @@ namespace MoonSharp.Interpreter.Interop
 				VarArgsElementType = Parameters[Parameters.Length - 1].Type.GetElementType();
 			}
 
-			SortDiscriminant = string.Join(":", Parameters.Select(pi => pi.Type.FullName).ToArray());
-			m_TakesCallObjects = Parameters.Any(pi => pi.Type == typeof(ScriptExecutionContext) || pi.Type == typeof(CallbackArguments));
+			m_SortDiscriminant = null;
+			m_TakesCallObjects = false;
+
+			foreach (ParameterDescriptor pi in parameters)
+				m_TakesCallObjects |= pi.Type == TypeOf<ScriptExecutionContext>.Value || pi.Type == TypeOf<CallbackArguments>.Value;
 		}
 
 		bool m_TakesCallObjects;

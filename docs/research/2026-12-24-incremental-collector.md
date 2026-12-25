@@ -46,8 +46,29 @@ The failures are those of [2026-12-24-il2cpp-older-unity.md](2026-12-24-il2cpp-o
 
 `perf/write-barriers` leaves out the store, and with it the barrier, where the slot holds the same reference already. That is right: nothing changes for the collector.
 
+**Two engines that came later**, the same check, Low stripping, no missing barrier [C]:
+
+| Code | Unity | Language | Suite: passed, failed, skipped | References searched |
+|---|---|---|---|---|
+| Lua 5.5 as the default, `batch/2026-12-24-p` 0a0f920f | 6000.0 | 5.5 | 2,235, 2, 91 | 6,015,990,884 |
+| | 6000.0 | 5.2 | 2,235, 2, 91 | 5,997,004,725 |
+| | 6000.0, High | 5.5 | 2,235, 2, 91 | 5,548,049,439 |
+| | 6000.0, High | 5.2 | 2,235, 2, 91 | 5,921,411,226 |
+| register engine, `feat/register-vm-lua55` 8546f010 | 6000.0 | 5.5 | 2,260, 2, 91 | 7,132,787,252 |
+| | 6000.0 | 5.2 | 2,260, 2, 91 | 6,767,343,146 |
+| | 2022.3 | 5.5 | 2,259, 3, 91 | 7,376,640,931 |
+| | 2022.3 | 5.2 | 2,259, 3, 91 | 7,205,173,982 |
+| | 2021.3 | 5.5 | 2,258, 4, 91 | 6,963,043,959 |
+| | 2021.3 | 5.2 | 2,258, 4, 91 | 7,552,479,009 |
+
+The failures are the known ones of each version ([table](2026-12-24-il2cpp-older-unity.md#result)); none is new.
+
+The register engine is off by default. In these runs it was on, and a counter in the program said that 10 million functions started with register code. The first run of it found
+that register code used the array of the value stack from before the stack grew; its author found lost writes there and repaired them.
+
 **Controls** [C]:
 
+- One instruction of the register engine, "new table into a register", without its barrier: found in 6 of 6 runs of a small program, which ends normally in 6 of 6 without the search.
 - `LuaValue.StoreObject` without its barrier, taken out of the generated C++: found in 6 of 6 runs of a small program. Without the search, the same program ended
   normally in 2 of 3.
 - One barrier in a million left out at random: found in 10 of 12 runs of the small program. In the suite 12 were left out and one was found: a slot of the
@@ -63,6 +84,16 @@ object as used, and more blocks are partly full. The soak therefore says `SOAK_G
 
 Each of these looked like a fault first [C]: an object that died, whose children were used again, and that an old address on the stack marks once more; a cell on a
 free list; a large block that another thread is still clearing, which the collector does after it lets go of its lock; two threads that store into one field at once; a reference to memory that is never freed.
+
+**The collector's own table of weak references** was the last of them [C]. A run of the suite (`1d52f746`, 6000.0) reported 12 references from "memory of the runtime" to blocks
+that were not marked, all in one block of 272 bytes in three cycles in a row. It was such a table with 32 places, and the four targets were its entries. The collector replaces a full
+table by one of twice the size. An old address on the stack can keep the old one, and when an object dies the collector clears the mark of its entry (`finalize.c`, `GC_clear_mark_bit`).
+Nobody reads the old table again. In 20 runs of a small program that kept the old tables on purpose, all 11,500 reports were in a table that had been replaced, and none in the present
+one or of an entry of it. The search came there because it read an address, left by a barrier in a larger object at the same place, as the time when the block last lived.
+
+It leaves such blocks out now and searches the present table with its entries instead, in every cycle. `WeakTables.cs` crosses eight sizes of the table: 6 of 6 runs pass, with
+650,000 entries searched in each. With old tables kept on purpose the search before reported them in 6 of 6 runs, and this one in none. With one `GC_dirty` taken out of the collector,
+the one after an entry is put into the table, it reports that in 6 of 6. The block of the first report was not caught a second time in the suite, so that it was a replaced table is a conclusion.
 
 ## Not covered
 

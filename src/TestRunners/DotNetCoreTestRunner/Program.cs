@@ -82,6 +82,9 @@ namespace DotNetCoreTestRunner
 		// Tests skipped on AOT platforms - known not workings :(
 		static List<string> AOT_SKIPLIST = new List<string>()
 		{
+			// Reads the names of internal enums and a constant by reflection.
+			"BinDump_TheFormatHasANewNumberWhenTheInstructionsChange",
+
 			// They read the embedded ILLink.Descriptors.xml, which the trimmer applies and then removes,
 			// so they cannot pass in any trimmed build. The trimmed builds themselves prove the file.
 			"Descriptor_PreservesEveryModuleType",
@@ -92,10 +95,61 @@ namespace DotNetCoreTestRunner
 			"Substitutions_StubOnlyMembersThatExist",
 			// It sets the generator's private state by reflection. The sequence tests beside it run everywhere.
 			"MathRandom_GeneratorMatchesReferenceImplementation",
+			// They change dumps one field at a time, and read which fields an instruction has from the interpreter's
+			// internal types. Checked_AChangedByteIsALoadErrorAScriptErrorOrAProgram, which needs none, runs everywhere.
+			"Checked_OneChangedByteDoesNotLeaveTheSandbox",
+			"Checked_OnlyTheHostsVerifiedBytesGoUnchecked",
+			"Checked_VarArgsDoNotOutliveTheirFunction",
+			"Checked_JumpsStayInTheirFunction",
+			"Checked_OperandsExist",
+			"Checked_ConstantsAreWhatAScriptWrites",
+			"Checked_TheStackIsTheSameOnEveryWay",
+			"Checked_ValuesAreOfTheKindAnInstructionChangesInPlace",
+			"Checked_WhatIsKnownByItsMarkOrPlaceIsWhereTheCompilerPutsIt",
+			"Checked_NamesHaveNoMeaning",
+			"Checked_InstructionsBelongToTheFormatOfTheDump",
+			"Checked_Lua55",
+			"Checked_CountsAreNotBelievedBeforeTheyAreUsed",
+			"Checked_WhatWaitsToBeClosedCountsAsMemory",
+			"Checked_AFunctionInsideManyIsLookedAtOnce",
+			"Checked_TheCheckAsksTheInterruptHandler",
+			"Checked_TheCheckTakesNoMoreMemoryThanTheCodeIsLong",
+			"Checked_TheTableOfSymbolsCountsAsMemory",
+			"Checked_AFunctionClosesWhatItMadeWait",
+			"Checked_FusedInstructionsDoWhatTheirPartsDo",
+			"Checked_WhatTheEngineTakesForGrantedOfAFunctionsStartAndEnd",
+			"Checked_OnlyItsLoopHasTheIteratorOfATable",
+			"Checked_ADumpIsTheWholeStream",
+			"CheckedRegisters_ADumpWrittenAgainRunsAsItsSource",
+			"CheckedRegisters_CodeOfTheCompilerKeepsTheRules",
+			"CheckedRegisters_AGenericForCallsItsIterator",
+			"CheckedRegisters_AJoinOfConcatsIsOneJoin",
+			"CheckedRegisters_AFunctionTooCostlyToCheckIsRefused",
+			"CheckedRegisters_ALocalIsReadInItsScope",
+			"CheckedRegisters_ARegisterHasAValueBeforeItIsRead",
+			"CheckedRegisters_ARegisterIsInTheFrame",
+			"CheckedRegisters_AStatementStartsAsTheStackCodeDoes",
+			"CheckedRegisters_AValueThatWaitsIsClosed",
+			"CheckedRegisters_AllValuesGoToTheNextInstruction",
+			"CheckedRegisters_ConstantsAndUpvaluesExist",
+			"CheckedRegisters_OnlyANewTableIsFilledAsOne",
+			"CheckedRegisters_TheCodeStaysInside",
+			"CheckedRegisters_TheStackCodeDoesTheSame",
+			"CheckedRegisters_VarArgsStayWhatTheyAre",
+			"CheckedRegisters_WhatIsReadAsANumberIsOne",
 			// They read or call private members of the interpreter by reflection.
+			"Weak_ATableIsListedOnce",
+			"Weak_TheListStaysInProportion",
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
+			"TimeLimit_TheFirstCallOfAProcessGetsItOnceMore",
 			"SourceLines_AreSplitWhenSomebodyAsks",
 			"Interop_Event_DroppedSendersLeaveNoEntries",
+			"RegisterVm_KeepsNoObjectAfterTheCall",
+			"RegisterVm_LetsGoOfObjectsWhileTheCallRuns", "RegisterVm_LetsGoOfWhatBlocksHeld", "RegisterVm_LetsGoOfTheRegistersOfTheCallerToo", "RegisterVm_LetsGoOfTheRegistersOfACallerFarAway", "RegisterVm_TheViewOfTheStackShowsWhatCallsLeft", "RegisterVm_AnIntegerAndAFloatNeedNoStackCode",
+			"RegisterVm_CompilesEveryConstruct",
+			"RegisterVm_ADumpHoldsTheRegisterCode", "RegisterVm_ADumpChangesNoInstruction",
+			"RegisterVm_CompilesLua55",
+			"RegisterVm_TheFunctionsThatStayStackCode",
 			"MemoryLimit_PairsAndIpairsCountNoFunction",
 			// It builds assemblies at run time.
 			"PlatformDetection_AsksForTheNamesOfAssembliesOnly",
@@ -123,6 +177,12 @@ namespace DotNetCoreTestRunner
 
 		static int Main(string[] args)
 		{
+			// REGISTER_VM=1 or 0 runs everything with register code or without (ScriptOptions.RegisterVm).
+			string registerVm = System.Environment.GetEnvironmentVariable("REGISTER_VM");
+
+			if (!string.IsNullOrEmpty(registerVm))
+				Script.DefaultOptions.RegisterVm = registerVm == "1";
+
 			if (args.Length == 2 && args[0] == "/recursions")
 			{
 				string failure = EndlessRecursions.Run(int.Parse(args[1]), Console.WriteLine);

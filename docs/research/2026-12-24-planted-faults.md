@@ -124,4 +124,68 @@ second round of the string hash of our own runs on Mono and the .NET Framework o
 
 `tools/controls/check.py` plants 19 of these faults (17 of the survey, 2 of the later ones), one or two per guard, and fails when the test named in the patch
 does not notice. It took 66 seconds on 4 cores that were busy with the survey, 18 of them for the build [S].
-In CI that is about 2 minutes with the SDK's setup [U]. It is in no workflow.
+In CI that is about 2 minutes with the SDK's setup [U]. The job `developer-tools` of `ci.yml` runs it.
+
+## Register code
+
+Later the same day register code became the default engine. Three standing faults damage code that only the stack engine runs, and their
+tests no longer noticed; they run with `REGISTER_VM=0` now. For the register engine 53 faults were planted by hand, each against the whole
+unit suite as Lua 5.5 [S]. 40 were noticed, and 13 were not. 8 of those were holes, and each has a test now:
+
+| What could break unseen | Test |
+|---|---|
+| A time limit came late in a loop over `{ ... }`, or over `{ f() }` of a C# function, with many values | `Interrupt_CountsTheValuesThatAreNoArguments` |
+| The memory limit did not see the value stack grow in a recursion with many locals | `MemoryLimit_Stacks` |
+| A measurement of the memory dropped a local that the last instruction of its block still reads | `RegisterVm_AMeasurementInTheLastInstructionOfABlockKeepsItsLocals` |
+| A debugger that attached took the variable of an ended block from its closure | `RegisterVm_ADebuggerThatAttachesAtTheEndOfABlock` |
+| The code read the array that the value stack has left: at the start of a generic for over a callable table, and in `return f()` of a C# function with more than 250 results | `RegisterVm_TheStackCanGrowInEveryInstruction` |
+| An `__index` that goes through another function was not stopped at 200 levels | `NativeStack_MetamethodRecursionIsACStackOverflow` |
+
+The other 5 make no difference that matters [C]: the arguments of a call, the results of a C# function (250 at most on that way) and those
+of `pcall` are counted at their source too; the `...` of a call of a table is unpacked one step later; and the variables that a `break`
+closes are closed at the end of the loop around it or at the return, because no two locals of a function share a register.
+
+29 of the faults stand in `tools/controls`, `register-*.patch`, each noticed in Lua 5.5 and in 5.2. The search also found that the *stack*
+engine never counted the first row: such a loop over 50,000 values ran for 1 to 2 seconds between two checks [S].
+
+That was not only a matter of bytecode. One `{ f(), x = g() }` keeps a function on stack code, so with a time limit of 100 ms and no memory
+limit a script from source ran for 1.6 seconds over 50,000 values and for 5.2 over 200,000 [S]. 130 forms of code with a list of 50,000 values,
+on both engines and in both Lua versions, then showed three more places where nothing was counted: an indexer of C# with `object[...]` in stack
+code, `...` of a function with a named list, whose length the script sets, in stack code, and `math.max(...)` in register code. They are
+repaired; `Interrupt_CountsTheValuesThatAreNoArguments` runs one line of each kind on both engines.
+
+## The code of batch 26
+
+The same search in what came new with loops that start in place, mixed comparisons, the parser's arrays and scopes, and errors as data
+(`perf/mixed-numbers`, `perf/load-speed`, `feat/errors-as-data`): 34 faults, each against the whole unit suite as Lua 5.5 [S]. 26 were noticed,
+among them all 11 of the loops and the arithmetic. Of the other 8, six were holes and have a test now:
+
+| What could break unseen | Test |
+|---|---|
+| The load of an expression with an operand of more than 256 operators ended with a `NullReferenceException` | `Load_AnOperandIsALongChain` |
+| `global x` did not hide a local `x` in a block of more than 16 locals, and an earlier `local x` came back behind a later one | `Lua55_GlobalDeclarations` |
+| `ScriptStack` stayed empty when a host function read it before it threw the exception | `ErrorData_StackIsReadBeforeTheErrorLeavesItsFunction` |
+| A copy of a syntax error had no place in its `ScriptStack` | `ErrorData_ACopyKeepsIt` |
+| The library's own Lua code stood in the calls of an error in a module | `ErrorData_StackHasNoCodeOfTheLibrary` |
+
+Two make no difference that a script or a host was seen to notice: a parameter that a later one of its name hides has that name and not `a@0` in
+the list of locals, and an interrupt gets its place from the message's position already [S], in the eight kinds of loop that were tried.
+
+## The code of the last batch of 2026-12-25
+
+The same search in what came new with calls of C# functions from register code, arguments read in place, lists that lose their last value,
+hidden accessors and old bindings, and the list of weak tables: 83 faults by hand, each against the test fixtures of its area as Lua 5.5, not
+against the whole suite [S]. 53 were noticed, among them 16 of the 18 in the lists. Of the other 30, 12 were holes. A test for one,
+a result that the VM kept until the next call, came with another branch meanwhile; the other 11 have one now:
+
+| What could break unseen | Test |
+|---|---|
+| `c.Return(1, 2); return c.Return("x", "y")` gave the script 1 and 2 | `ClrCall_TheLastOfTwoReturnsCounts` |
+| `local x = table.insert(t, f())` gave `x` a value that is not nil | `ClrCall_NoResultOfTheLibraryIsNil` |
+| A method that a script got from another script worked for the wrong one of the two | `ClrCall_AFunctionOfAnotherScriptKeepsItsOwn` |
+| Several long strings as results did not count as work for the limits; several results stayed on the value stack and in memory | `ClrCall_LongResultsAreWork`, `ClrCall_LetsGoOfSeveralResults` |
+| An old binding was not refused for the accessors of a hidden event, for a member that a base class hides by name, or when a private method has the name too; it was refused for a member that `[MoonSharpShowMember]` shows, or for the visible one of two overloads | `SandboxBindings_AnOldBindingThatShowsAHiddenMethodIsRefused` |
+| A weak table was lost from the list when it moved into the place of another, so its entries stayed for good | `Weak_TheListStaysInProportion` |
+
+The other 18 make no difference that was seen [S]: a flag of a frame that nothing reads, work that is counted at its source too, values that are
+adjusted before they come there, and checks that the caller has made already. Six faults stand in `tools/controls`.

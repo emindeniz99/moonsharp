@@ -47,13 +47,14 @@ namespace MoonSharp.Interpreter.Interop
 
 			names = names ?? Enum.GetNames(this.Type);
 
-			// Not Enum.GetValues: it builds an array of the enum type, which AOT platforms may not have.
+			// Not Enum.GetValues: it builds an array of the enum type, which AOT platforms may not have. Nor Enum.Parse: it is
+			// Convert.ChangeType inside, which brings .NET's date parser and the rest of IConvertible into a player.
 			if (values == null)
 			{
 				values = new object[names.Length];
 
 				for (int i = 0; i < names.Length; i++)
-					values[i] = Enum.Parse(this.Type, names[i]);
+					values[i] = this.Type.GetField(names[i]).GetValue(null);
 			}
 
 			// Now, before other threads can use this object. An enum without members would not get them below.

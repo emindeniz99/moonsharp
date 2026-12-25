@@ -25,9 +25,14 @@ namespace UnityEngine
 	{
 		public static Object[] LoadAll(string path, Type systemTypeInstance)
 		{
+#if MEASURE_SIZE
+			// The engine has this method. What it needs here must not count as code of the package.
+			return new Object[0];
+#else
 			string dir = Environment.GetEnvironmentVariable("MOONSHARP_SCRIPTS");
 			return dir == null ? new Object[0] : Directory.GetFiles(dir, "*.lua")
 				.Select(f => (Object)new TextAsset(File.ReadAllText(f)) { name = Path.GetFileNameWithoutExtension(f) }).ToArray();
+#endif
 		}
 	}
 

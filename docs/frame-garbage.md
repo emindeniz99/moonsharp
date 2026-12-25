@@ -5,22 +5,22 @@ and C# with numbers, strings and tables allocate nothing when their [bindings ar
 is in how the script is written.
 
 The same small game, once as a tutorial writes it and once with the rules below: 60 objects that move, three events in a
-frame, a score, ten coroutines, timers, 20 bullets a second. Over 10,000 frames, with 240 KB of other Lua code loaded.
-"Before" is MoonSharp without the free calls of rules 1, 2 and 3:
+frame, a score, ten coroutines, timers, 20 bullets a second. Over 10,000 frames, with 209 KB of other Lua code loaded, measured on 2026-12-25 with
+the [register engine](register-code.md):
 
-| | As usual, before | As usual, now | With the rules, now |
-|---|---:|---:|---:|
-| Garbage in a frame | 50 KB | 37 KB | 1.2 KB |
-| Collections | 17 | 13 to 14 | 0 |
-| A usual frame | 0.5 ms | 0.4 to 0.8 ms | 0.05 to 0.09 ms |
-| Longest frame | 10 to 13 ms | 12 to 20 ms | 0.3 to 1.6 ms |
-| Frames that took over 1 ms longer | 21 to 28 | 15 to 22 | 0 to 1 |
+| | As usual | With the rules |
+|---|---:|---:|
+| Garbage in a frame | 34 KB | 0.3 KB |
+| A usual frame, of the script | 0.13 to 0.17 ms | 0.03 to 0.06 ms |
+| Longest frame, Unity's incremental collector on (its default) | 2.2 to 3.1 ms | 0.5 to 1.0 ms |
+| Longest frame, incremental collector off | 3.0 to 3.4 ms | 0.15 to 0.24 ms |
+| Frames that took over 1 ms longer than usual, on; off | 14 to 17; 56 to 58 | 0; 0 |
 
-A library can make fewer collections, not shorter ones: how long one takes depends on what the game keeps. Unity's incremental
-collector splits them, and Lua takes about 1.2 times as long with it: [which setting to take](unity-setup.md#the-incremental-garbage-collector).
+A library can make fewer collections, not shorter ones: how long one takes depends on what the game keeps. A larger game than this one has longer
+pauses with the setting off. Lua takes about 1.2 times as long with it on: [which setting to take](unity-setup.md#the-incremental-garbage-collector).
 
-IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop. **Not measured on a phone**, where a collection takes longer,
-and without Unity's engine. How: [research/2026-12-24-frame-garbage.md](research/2026-12-24-frame-garbage.md).
+IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without Unity's engine. On a Moto G Play (2024) the script of the phone test, written
+as usual, makes 34 KB in a frame and takes 1.74 ms (median), 23 ms in its longest frame. How: [research/2026-12-24-frame-garbage.md](research/2026-12-24-frame-garbage.md).
 
 ## The rules, by what they save
 
@@ -70,13 +70,13 @@ A method that returns `void` gives nil first: `local _, x, y, z = enemy:GetPosit
 | `local p = world.Player` in each frame | 63 | read it once and keep it in a local | 0 |
 
 A C# object that Lua gets from C# costs 63 bytes each time, the same object too. So keep what you use often. Writing a
-struct that you kept, `t.Position = home`, is free; changing a field of it, `home.X = 1`, costs 67 bytes for a struct like
+struct that you kept, `t.Position = home`, is free; changing a field of it, `home.X = 1`, costs 78 bytes for a struct like
 Unity's `Vector3`.
 
 ### 2. One call from C# in a frame
 
 A call from C# takes time, so let Lua go over the objects. `script.Call(update, self, deltaTime)` with up to four
-numbers, strings, booleans or Lua tables makes no garbage when `update` is a function that you keep; `script.Globals["update"]` in each frame costs 45 bytes. A
+numbers, strings, booleans or Lua tables makes no garbage when `update` is a function that you keep; `script.Globals["update"]` in each frame costs 48 bytes. A
 delegate is the fastest:
 
 ```csharp
@@ -130,7 +130,7 @@ function update_coroutines(dt)
 end
 ```
 
-`coroutine.create` takes 3.4 KB. For a delay, a list of times and functions is enough.
+`coroutine.create` takes 3.5 KB. For a delay, a list of times and functions is enough.
 
 [frames.md](frames.md) has this scheduler grown up, as a file of a sample: it also waits for a condition, stops the
 coroutines of an object that is destroyed, and uses the coroutine of a function that has ended for the next one, so
@@ -138,7 +138,7 @@ that a start takes nothing either.
 
 ### 4. Values instead of tables
 
-`{ x = 1, y = 2 }` takes 464 bytes, one with four fields the same, one with five 719. An event that passes `who, amount` as arguments
+`{ x = 1, y = 2 }` takes 401 bytes, one with four fields the same, one with five 713. An event that passes `who, amount` as arguments
 passes them for nothing.
 What comes and goes, like a bullet, can be used again:
 
@@ -168,7 +168,7 @@ A table that is filled again costs nothing. Do this for what is made many times 
 
 ### 5. Text when it changes
 
-`"Score: " .. score` costs 111 bytes. Remember what the label shows, and write it when the score is another one.
+`"Score: " .. score` costs 65 bytes. Remember what the label shows, and write it when the score is another one.
 
 ### 6. Functions made once
 
@@ -179,7 +179,7 @@ function outside and pass it a value.
 
 Arithmetic, reading and writing fields of tables, `for i = 1, #list`, calls between Lua functions, `local a, b = f()`,
 `math.max`, `pcall` of a Lua function, and C# methods, properties and events with numbers, strings, booleans and tables. A
-`for ... in pairs(t)`, `ipairs(t)` or `next, t` is free too, however it ends.
+`for ... in pairs(t)`, `ipairs(t)` or `next, t` is free too, however it ends. With a metatable on `t`, a loop with `pairs` makes 176 bytes and one with `ipairs` 416.
 
 ## Find it in your game
 

@@ -7,7 +7,7 @@ namespace MoonSharp.SourceGenerator
 	sealed class KnownSymbols
 	{
 		public INamedTypeSymbol UserDataAttribute, UserDataTypesAttribute, HiddenAttribute, VisibleAttribute,
-			HideMemberAttribute, MetamethodAttribute, UserDataType;
+			HideMemberAttribute, ShowMemberAttribute, MetamethodAttribute, UserDataType;
 		public INamedTypeSymbol DynValue, Script, ScriptExecutionContext, CallbackArguments, Table, Closure;
 		public INamedTypeSymbol Object, ValueType, Delegate, ExtensionAttribute;
 		// Null in a library that is too old for a script to wait, or without these types.
@@ -15,8 +15,9 @@ namespace MoonSharp.SourceGenerator
 
 		/// <summary>
 		/// Whether the library has what generated code uses: the members that generated properties and fields override,
-		/// <c>ScriptExecutionContext.Return</c> for several results, <c>CallbackArguments.MayHaveIntegers</c> for the integers
-		/// of Lua 5.5, and the constructor of events, the last that was added.
+		/// <c>ScriptExecutionContext.Return</c> for several results, the constructor of events, and
+		/// <c>CallbackArguments.TryGetObject</c> for arguments read where they lie, and
+		/// <c>GeneratedUserDataDescriptor.AddMembers</c>, the last that was added.
 		/// </summary>
 		public bool LibraryIsNewEnough;
 
@@ -29,6 +30,7 @@ namespace MoonSharp.SourceGenerator
 				HiddenAttribute = c.GetTypeByMetadataName("MoonSharp.Interpreter.MoonSharpHiddenAttribute"),
 				VisibleAttribute = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.MoonSharpVisibleAttribute"),
 				HideMemberAttribute = c.GetTypeByMetadataName("MoonSharp.Interpreter.MoonSharpHideMemberAttribute"),
+				ShowMemberAttribute = c.GetTypeByMetadataName("MoonSharp.Interpreter.MoonSharpShowMemberAttribute"), // null in an older interpreter
 				MetamethodAttribute = c.GetTypeByMetadataName("MoonSharp.Interpreter.MoonSharpUserDataMetamethodAttribute"),
 				UserDataType = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.IUserDataType"),
 				DynValue = c.GetTypeByMetadataName("MoonSharp.Interpreter.DynValue"),
@@ -47,11 +49,17 @@ namespace MoonSharp.SourceGenerator
 			};
 
 			INamedTypeSymbol member = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMemberDescriptor");
-			k.LibraryIsNewEnough = member != null && k.CallbackArguments != null && k.CallbackArguments.GetMembers("MayHaveIntegers").Length > 0;
+			k.LibraryIsNewEnough = member != null && k.CallbackArguments != null && k.CallbackArguments.GetMembers("TryGetObject").Length > 0;
+
+			INamedTypeSymbol descriptor = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor");
+			k.LibraryIsNewEnough &= descriptor != null && descriptor.GetMembers("AddMembers").Length > 0;
 
 			INamedTypeSymbol events = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.EventMemberDescriptor");
 			k.LibraryIsNewEnough &= events != null && events.Constructors.Any(m => m.Parameters.Length == 6);
 			k.LibraryIsNewEnough &= k.ScriptExecutionContext != null && k.ScriptExecutionContext.GetMembers("ReturnEnum").Length > 0;
+
+			INamedTypeSymbol generated = c.GetTypeByMetadataName("MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor");
+			k.LibraryIsNewEnough &= generated != null && generated.Constructors.Any(m => m.Parameters.Length == 2);
 
 			// Without the interpreter (or with one that lacks these types) there is nothing to generate
 			// against. MoonSharpUserDataTypesAttribute is optional: older interpreters do not have it.

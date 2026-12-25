@@ -37,7 +37,6 @@ namespace MoonSharp.UnityImporterCheck
 				Definitions(dir);
 				Bytecode(dir);
 				LinkXml(new InterpreterLinkXml(), "org.moonsharp.moonsharp", dir);
-				LinkXml(new DebuggerLinkXml(), "org.moonsharp.debugger.vscode", dir);
 			}
 			finally
 			{
@@ -192,6 +191,16 @@ namespace MoonSharp.UnityImporterCheck
 				File.Delete(Scripts + "a.lua");
 				File.Delete("Assets/b.lua");
 
+				// The build loads what it compiled as a player does, and bytecode that a player would refuse stops it. No
+				// script is known that compiles to such bytecode, so the check gets a dump with one byte less.
+				var bytecode = new MemoryStream();
+				var compiler = new Script(CoreModules.None);
+				compiler.Dump(compiler.LoadString("return 1", null, "Assets/a.lua"), bytecode);
+				string how = "True,False," + (int)compiler.Options.LuauFeatures + "," + (int)compiler.Options.LanguageVersion;
+				Equal("bytecode that a player loads", "", Refusal(() => CompiledScripts.CheckForPlayer(bytecode.ToArray(), "Assets/a.lua", how)));
+				Equal("bytecode that a player would refuse", "Assets/a.lua: the bytecode of this script would not load in a player: bad binary format (Invalid block length)",
+					Refusal(() => CompiledScripts.CheckForPlayer(bytecode.ToArray().Take((int)bytecode.Length - 1).ToArray(), "Assets/a.lua", how)));
+
 				Settings("lineNumbers = false");
 				Equal("without line numbers", "main.lua:(0,0): attempt to index a nil value (field 'a')", Build(Fail));
 				// Two builds in one method of a build script: no frame between them.
@@ -201,7 +210,7 @@ namespace MoonSharp.UnityImporterCheck
 				Equal("other settings in the next build", "True", Build(() => (AssetDatabase.TextOf(Scripts + "main.lua").Length > without.Length).ToString()));
 				// What the game sets at its start, which the editor runs too (docs/game-start.md).
 				File.WriteAllText(Scripts + "luau.lua", "local n = 1 n += 2 return tostring(n)");
-				Equal("Luau that nobody turned on", Scripts + "luau.lua:(1,14-15): unexpected symbol near '+'", Build(() => "built"));
+				Equal("Luau that nobody turned on", Scripts + "luau.lua:(1,14-15): syntax error near '+'", Build(() => "built"));
 				Script.DefaultOptions.LuauFeatures = LuauFeatures.CompoundAssignment;
 				Equal("Luau", "3", Build(() => Game().DoFile("luau.lua").String));
 
@@ -326,6 +335,19 @@ namespace MoonSharp.UnityImporterCheck
 		}
 
 		// One build of a player: what the player does, or the error that stopped the build. Then the next frame.
+		static string Refusal(Action check)
+		{
+			try
+			{
+				check();
+				return "";
+			}
+			catch (InterpreterException ex)
+			{
+				return ex.DecoratedMessage ?? ex.Message;
+			}
+		}
+
 		static string Build(Func<string> player)
 		{
 			try
@@ -385,6 +407,11 @@ namespace MoonSharp.UnityImporterCheck
 
 				File.WriteAllText(".luarc.json", "{}");
 				Equal("settings of the user", "warning: .luarc.json is not changed", Generate(typeof(GameScript)).Substring(0, 35));
+				UnityEditor.TypeCache.Project = typeof(GameScript);
+				MoonSharp.LuaCats.UnityMenu.Reach();
+				Debug.Logged.Clear();
+				Equal("what scripts reach", true.ToString(), File.ReadAllText("LuaReach.txt").Contains("\nglobal heal(String who, Int32 amount): Boolean\n").ToString());
+
 				Equal("settings of the user stay", "{}", File.ReadAllText(".luarc.json"));
 			}
 			finally

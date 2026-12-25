@@ -516,5 +516,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Greater(total, 200000);
 			Assert.Greater(same, total * 9 / 10);
 		}
+
+		// The match state of a thread keeps the pattern of its last call in an array. A shorter pattern after a
+		// longer one, the same text in another string, a pattern too long to keep, and a call inside a callback
+		// of gsub must each see their own pattern and nothing of the one before.
+		[EveryLuaVersion]
+		[Test]
+		public void Pattern_TheStateHoldsThePatternOfThisCall()
+		{
+			DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+				local out = {}
+				local function put(...) local t = { ... } for i = 1, select('#', ...) do t[i] = tostring(t[i]) end out[#out + 1] = table.concat(t, ',') end
+				put(('key=value;'):match('(%w+)=([^;]+)'))
+				put(('key=value;'):match('%w'))
+				put(('abc'):find('[a-c]+'))
+				put(pcall(string.find, 'abc', '[a-'))
+				put(pcall(string.find, 'abc', '%'))
+				put(('a.b'):find('%.'))
+				local long = string.rep('[ab]', 400) .. 'c'
+				put(#long, (string.rep('ab', 200) .. 'c'):find(long))
+				put(('xyz'):find('y'), ('xyz'):find('%a+'))
+				local built = 'a' .. '+'
+				put(('caat'):find('a+'), ('caat'):find(built))
+				put((('one two'):gsub('%a+', function(w) return (w:gsub('o', '0')) .. #w:match('%a*') end)))
+				local words = {}
+				for w in ('a1 b2 c3'):gmatch('%a%d') do words[#words + 1] = w .. (w:find('%d')) end
+				put(table.concat(words, ' '))
+				return table.concat(out, ' | ')");
+
+			Assert.AreEqual("key,value | k | 1,3 | false,malformed pattern (missing ']') | false,malformed pattern (ends with '%') | 2,2"
+				+ " | 1601,1,401 | 2,1,3 | 2,2,3 | 0ne3 tw03 | a12 b22 c32", r.String);
+		}
 	}
 }

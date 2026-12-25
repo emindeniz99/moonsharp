@@ -16,24 +16,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 	sealed partial class Processor
 	{
 		internal const int BuiltinAbs = 1, BuiltinCeil = 2, BuiltinFloor = 3, BuiltinSqrt = 4, BuiltinSin = 5,
-			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinLen = 10, BuiltinSub = 11,
-			BuiltinByte = 12, BuiltinSelect = 13;
+			BuiltinCos = 6, BuiltinExp = 7, BuiltinMax = 8, BuiltinMin = 9, BuiltinSelect = 10;
 
-		// These two do the same in every version of the language; the ones before them have integers in Lua 5.5.
-		internal const int BuiltinType = 14, BuiltinInsert = 15;
+		// These do the same in every version of the language; the ones before them have integers in Lua 5.5.
+		internal const int BuiltinType = 11, BuiltinInsert = 12, BuiltinSetMetatable = 13;
 
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
-		internal const int BuiltinNext = 16, BuiltinNextIndex = 17, BuiltinInOrder = 18;
+		internal const int BuiltinNext = 20, BuiltinNextIndex = 21, BuiltinInOrder = 22;
 
-		/// <summary>
-		/// The name of a generic for's call of its iterator, in its Call instruction and in messages. No
-		/// expression of a script has it, so it tells this call from every other call of next.
-		/// </summary>
-		internal const string IteratorCallName = "for..in";
+		// RegisterLibrary does these, for stack code the first three. The last one is an iterator of gmatch (RegisterForEach).
+		internal const int BuiltinLen = 14, BuiltinSub = 15, BuiltinByte = 16, BuiltinFind = 17, BuiltinMatch = 18, BuiltinToNumber = 19,
+			BuiltinGMatch = 23;
 
 		// pcall and xpcall are not fast calls: the VM gives a Lua function it protects a frame of its own
 		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
-		internal const int BuiltinProtectedCall = 19, BuiltinProtectedCallWithMessageHandler = 20;
+		internal const int BuiltinProtectedCall = 24, BuiltinProtectedCallWithMessageHandler = 25;
 
 		/// <summary>
 		/// <see cref="CallbackFunction.MovesValues"/> of library function <paramref name="name"/> of module
@@ -86,6 +83,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case "len": return BuiltinLen;
 					case "sub": return BuiltinSub;
 					case "byte": return BuiltinByte;
+					case "find": return BuiltinFind;
+					case "match": return BuiltinMatch;
 				}
 			}
 			else if (module == typeof(BasicModule))
@@ -94,11 +93,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					case "type": return BuiltinType;
 					case "select": return BuiltinSelect;
+					case "tonumber": return BuiltinToNumber;
 				}
 			}
 			else if (module == typeof(TableModule) && name == "insert")
 			{
 				return BuiltinInsert;
+			}
+			else if (module == typeof(MetaTableModule) && name == "setmetatable")
+			{
+				return BuiltinSetMetatable;
 			}
 			else if (module == typeof(TableIteratorsModule) && name == "next")
 			{
@@ -195,51 +199,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return FastResult(argc, LuaValue.FromNumber(acc));
 					}
 				case BuiltinLen:
-					if (argc != 1 || st[first].Type != DataType.String)
+				case BuiltinSub:
+				case BuiltinByte:
+					if (!RegisterLibrary(id, first, argc, first - 1, -1))
 						return false;
 
-					return FastResult(argc, LuaValue.FromNumber(((string)st[first].Object).Length));
-				case BuiltinSub:
-					{
-						if (argc < 2 || argc > 3 || st[first].Type != DataType.String || st[first + 1].Type != DataType.Number
-							|| (argc == 3 && st[first + 2].Type != DataType.Number))
-							return false;
-
-						int i = StringRange.ToIndex(st[first + 1].Number);
-						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Number) : -1;
-						string whole = (string)st[first].Object;
-						string s = StringRange.Apply(whole, i, j);
-
-						if (ReferenceEquals(s, whole))
-							StringWork(s.Length);
-						else
-							NewString(s.Length);
-
-						return FastResult(argc, LuaValue.FromString(s));
-					}
-				case BuiltinByte:
-					{
-						if (argc < 1 || argc > 3 || st[first].Type != DataType.String
-							|| (argc >= 2 && st[first + 1].Type != DataType.Number)
-							|| (argc == 3 && st[first + 2].Type != DataType.Number))
-							return false;
-
-						// StringRange.Apply's rules, without the substring
-						string s = (string)st[first].Object;
-						int i = (argc >= 2) ? StringRange.ToIndex(st[first + 1].Number) : 1;
-						int j = (argc == 3) ? StringRange.ToIndex(st[first + 2].Number) : i;
-
-						if (i < 0) i += s.Length + 1;
-						if (j < 0) j += s.Length + 1;
-						if (i < 1) i = 1;
-						if (j > s.Length) j = s.Length;
-
-						// one character gives one value; any other count goes the ordinary way
-						if (i != j)
-							return false;
-
-						return FastResult(argc, LuaValue.FromNumber(StringModule.Unicode2Ascii(s[i - 1])));
-					}
+					m_ValueStack.RemoveLast(argc);
+					return true;
 				case BuiltinType:
 					if (argc != 1)
 						return false;
@@ -258,6 +224,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						t.SetValue(t.Length + 1, st[first + 1]);
 						return FastResult(argc, LuaValue.Void);
+					}
+				case BuiltinSetMetatable:
+					{
+						if (argc != 2 || st[first].Type != DataType.Table || st[first + 1].Type != DataType.Table)
+							return false;
+
+						Table t = (Table)st[first].Object;
+
+						// Its errors are the library's.
+						LuaValue protection;
+
+						if (t.ReadOnly || (t.MetaTable != null && RawGetMetamethod(t.MetaTable, "__metatable", 0, out protection)))
+							return false;
+
+						t.MetaTable = (Table)st[first + 1].Object;
+						return FastResult(argc, st[first]);
 					}
 				default:
 					return false;
@@ -289,7 +271,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int steps;
 
-				if (!table.Next(st[first + 1], ref key, ref value, out steps))
+				if (!table.Next(st[first + 1], ref key, ref value, out steps, ref NextPosition))
 					return NOT_FUSED;
 
 				if (steps >= 64)
@@ -307,7 +289,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			else
 			{
-				if (st[first + 1].Type != DataType.Number)
+				if (id != BuiltinNextIndex || st[first + 1].Type != DataType.Number)
 					return NOT_FUSED;
 
 				int index = (int)st[first + 1].Number + 1;
@@ -344,7 +326,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int steps;
 			int sequence = (int)items[state].Number;
 
-			if (!((Table)items[state + 1].Object).NextInOrder(items[state + 2], ref sequence, ref key, ref value, out steps))
+			if (!((Table)items[state + 1].Object).NextInOrder(items[state + 2], ref sequence, ref key, ref value, out steps, ref NextPosition))
 				return false;
 
 			// Once the keys 1, 2, ... are done the rest is next's, which needs no number.

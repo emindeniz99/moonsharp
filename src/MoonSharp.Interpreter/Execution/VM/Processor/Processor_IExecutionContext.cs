@@ -39,7 +39,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// lookup is one AND instead of a hash lookup (Luau's tmcache). 0: not cached.
 		internal const int MetaIndex = 1, MetaNewIndex = 2, MetaEq = 4, MetaLen = 8, MetaCall = 16,
 			MetaConcat = 32, MetaUnm = 64, MetaLt = 128, MetaLe = 256, MetaAdd = 512, MetaSub = 1024,
-			MetaMul = 2048, MetaDiv = 4096, MetaMod = 8192, MetaPow = 16384, MetaIDiv = 32768;
+			MetaMul = 2048, MetaDiv = 4096, MetaMod = 8192, MetaPow = 16384, MetaIDiv = 32768, MetaMode = 65536;
 
 		/// <summary>
 		/// The metamethod <paramref name="eventName"/> of <paramref name="metatable"/>; false when it has none.
@@ -52,7 +52,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return false;
 			}
 
-			meta = metatable.RawGetValue(eventName);
+			if (bit == 0)
+			{
+				meta = metatable.RawGetValue(eventName);
+				return meta.Type != DataType.Nil;
+			}
+
+			// A name with a bit has its hash here: a string keeps none, and the table would go over its characters.
+			int entry = metatable.FindStringEntry(eventName, s_MetaHashes[((uint)bit * 0x077CB531u) >> 27]);
+			meta = entry >= 0 ? metatable.EntryValue(entry) : LuaValue.Nil;
 
 			if (meta.Type == DataType.Nil)
 			{
@@ -61,6 +69,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return true;
+		}
+
+		// The hashes of the names of Meta*, each at the place that the multiplication above gives its bit (a
+		// de Bruijn sequence: another five bits on top for each power of two).
+		static readonly int[] s_MetaHashes = MetaHashes();
+
+		static int[] MetaHashes()
+		{
+			string[] names = { "__index", "__newindex", "__eq", "__len", "__call", "__concat", "__unm", "__lt", "__le", "__add", "__sub",
+				"__mul", "__div", "__mod", "__pow", "__idiv", "__mode" };
+			int[] hashes = new int[32];
+
+			for (int i = 0; i < names.Length; i++)
+				hashes[(0x077CB531u << i) >> 27] = Table.StringHash(names[i]);
+
+			return hashes;
 		}
 
 		/// <summary>

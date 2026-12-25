@@ -1,28 +1,28 @@
 # Notes for coding agents
 
 This repository is a fork of [moonsharp-devs/moonsharp](https://github.com/moonsharp-devs/moonsharp),
-a Lua 5.2 interpreter written in C#. The fork turns it into a fast, fully managed
-engine for Unity (2021.3, 2022.3 and Unity 6 LTS, Mono and IL2CPP), .NET, browsers
-(.NET WebAssembly) and the JVM. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; this
+a Lua 5.2 interpreter written in C#. The fork is a fast, fully managed engine for Lua 5.5
+(the default) and 5.2, for Unity (2021.3, 2022.3 and Unity 6 LTS, Mono and IL2CPP), .NET,
+browsers (.NET WebAssembly) and the JVM. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; this
 file adds what an agent needs on top of it.
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and VM), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
+| Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and the two engines: register code, the default, in `RegisterProto.cs` and `Processor_Registers.cs`, and stack code), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `Il2cppInstructions` (searches those assemblies for IL that Unity 2021.3's il2cpp cannot convert), `UnityImporterCheck` (the `.lua` importer and the LuaCATS menu item against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `HardwireCheck` (compiles and runs what Hardwire generates), `ApiCheck` (the public API against its lists), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `Il2cppInstructions` (searches those assemblies for IL that Unity 2021.3's il2cpp cannot convert, and the interpreter for collections of structs, 17 to 29 KB of a player each), `UnityImporterCheck` (the `.lua` importer and the LuaCATS menu item against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `DebugServerCheck` (the debugger package in release and development builds of Unity), `HardwireCheck` (compiles and runs what Hardwire generates), `ApiCheck` (the public API against its lists), `LibraryLoops` (reads the source of the standard library for loops and buffers that ask no limit), `BinaryCompatCheck` (a DLL compiled against MoonSharp 2.0.0 from NuGet, run with this library), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
-| Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
+| Debuggers | `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
 | Hosting: JSON contract, CLI, browser, Java, JNI shim | `src/Hosting` ([docs/hosting.md](docs/hosting.md)) |
 | Conformance corpus run by every host | `src/Hosting/fixtures` ([README](src/Hosting/fixtures/README.md)) |
-| LuaCATS generator | `src/Tools/MoonSharp.LuaCats*`, `tools/luals` ([docs/luacats.md](docs/luacats.md)) |
+| LuaCATS generator, and the list of what a script can reach (`ReachReport.cs`) | `src/Tools/MoonSharp.LuaCats*`, `tools/luals` ([docs/luacats.md](docs/luacats.md)) |
 | Unity test bed, size probe, package | `src/Unity`, `tools/upm` (`check-package.sh` checks the staged package) |
-| Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([README](README.md#lua-files-as-assets)) |
-| Benchmarks and other developer tools | `src/DevTools` ([Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |
-| Size tracking | `tools/size` (ROADMAP, "Size tracking") |
+| Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([docs/unity-setup.md](docs/unity-setup.md#lua-files-as-assets)) |
+| Benchmarks and other developer tools | `src/DevTools` ([which tool answers which question](src/DevTools/README.md), [Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |
+| Size tracking | `tools/size` (ROADMAP, "Size tracking"); `il2cpp-generics.py`: what each generic class costs in an IL2CPP program |
 | Tests and speed of two commits on ARM64 machines (or on any other) | `tools/arm64` ([README](tools/arm64/README.md)) |
 | Standing controls: planted faults that a test must notice | `tools/controls` ([README](tools/controls/README.md)) |
 | Plans, decisions, open work, "Needs the owner" | [docs/ROADMAP.md](docs/ROADMAP.md) |
@@ -82,6 +82,9 @@ the standing ones.
   or `SetNumber`, not with an assignment; into a local variable an assignment is free.
   For any other field see `WriteBarrier`. `src/DevTools/Research/VmLoops/barriers.sh`
   counts them and fails when a call or a game has more than before.
+- **Code in `RegisterLoop` can end the inlining of another instruction.** .NET stops when a method has inlined enough, and then a call per
+  instruction can appear somewhere else: `pcall` took 9% longer after one change to `<`, and nothing after another. `src/DevTools/Research/VmLoops/inlining.py` (in `quick-check.sh`) shows it
+  and says what to do. Put what is rare into a method of its own.
 - **No static fields in a type whose small methods run in every instruction.** il2cpp
   asks in each method of such a type whether the class is initialized. Four of them in
   `LuaValue` were 9% of the instructions of a script.
@@ -167,6 +170,9 @@ in a shell where mise is active. `mise -C <dir> exec` also runs the command insi
 Run the suites that cover your change, each with a timeout. All commands run from
 the repository root; prefix them with `mise exec --` where mise is not active.
 
+**Before every push**, `tools/quick-check.sh` (3 to 4 minutes on 4 cores): the unit suite as Lua 5.5 and as Lua 5.2, the corpus, the public
+API, the LuaCATS samples, the sources compiled as Unity does, the soak, the phone test and the official tests of Lua 5.5.1. It does not replace the suites below.
+
 **Unit suite** (every change to `src/`). The runner reads `TestMore/` relative to
 its working directory, so run it from its output folder:
 
@@ -197,6 +203,9 @@ A new test that reads embedded resources or private members by reflection fails
 under NativeAOT: add it to `AOT_SKIPLIST` in
 `src/TestRunners/DotNetCoreTestRunner/Program.cs` with the reason, and run
 `nativeaot.sh` before you hand back.
+
+**Register code** (changes to the parser, the compiler, the loop, calls, limits): `REGISTER_VM=1` before any of these runners,
+or before the corpus commands below, runs everything with `ScriptOptions.RegisterVm`, and `REGISTER_VM=0` without. Unset is on, the default. Run both.
 
 **Conformance corpus on .NET** (interpreter and hosting changes), in its three
 modes: from source, under a culture with a decimal comma, and from precompiled
@@ -236,9 +245,10 @@ locally one build in one browser is the minimum:
 
 ```sh
 cd src/Hosting/browser
-npm ci && npx tsc -p tsconfig.json && dotnet publish -c Release
+npm ci && npm run build && dotnet publish -c Release
 npx playwright install --with-deps chromium
 timeout 900 node test/smoke.mjs bin/Release/net10.0/publish/wwwroot ../fixtures chromium
+timeout 300 node test/editor.mjs bin/Release/net10.0/publish/wwwroot ../fixtures chromium   # the editor of the playground
 ```
 
 **Dockerfile COPY check.** The `docker-ci` job builds from a copy of the folders
@@ -268,7 +278,8 @@ tools/upm/check-package.sh .upm-staging/org.moonsharp.debugger.vscode
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck -p:UnitySources=true   # compiled as Unity does
 dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly                  # the tests too
-dotnet run -c Release --project src/TestRunners/Il2cppInstructions                        # IL that Unity 2021.3 converts
+dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly -p:UnityCompiler=3.8.0   # with a compiler as old as Unity's; 4.3.0 too
+dotnet run -c Release --project src/TestRunners/Il2cppInstructions                        # IL and strings that il2cpp converts, exception filters
 ```
 
 **Unity 7 on .NET 10** (changes to static fields, registries, threads or number conversions in the interpreter
@@ -294,6 +305,13 @@ dotnet run -c Release
 dotnet run -c Release -p:Awaitable=true   # with Unity 2023.1's Awaitable in the stub
 ```
 
+**Debugger package** (a public member of `MoonSharpVsCodeDebugServer`, or its `#if`): release builds have the same members, empty (`ReleaseBuild.cs`):
+
+```sh
+dotnet run -c Release --project src/TestRunners/DebugServerCheck                                 # a release build
+dotnet run -c Release --project src/TestRunners/DebugServerCheck -p:Symbol=DEVELOPMENT_BUILD     # also UNITY_EDITOR, MOONSHARP_DEBUG_SERVER
+```
+
 **Hardwire** (changes to `src/MoonSharp.Hardwire` or a `PrepareForWiring`), in `src/TestRunners/HardwireCheck`:
 
 ```sh
@@ -316,11 +334,28 @@ dotnet run -c Release --project src/TestRunners/GeneratorCheck
 ```
 
 **Public API** (changes to a public or protected member of the interpreter, `MoonSharp.Hosting` or a debugger). It fails when the members are not
-those in `src/TestRunners/ApiCheck/Lists`. Look at each line that it prints: does a host need it, and does its name fit? Then write the lists
+those in `src/TestRunners/ApiCheck/Lists` and the type is one of `Lists/promised.txt`, which stay for a major version; a change of any
+other type is only printed. A new public type that hosts use goes into `promised.txt`. Look at each line that it prints: does a host need it, and does its name fit? Then write the lists
 anew with `-- update`, in the same commit. `-- compare` shows what is new, changed and gone since MoonSharp 2.0.0:
 
 ```sh
 dotnet run -c Release --project src/TestRunners/ApiCheck
+```
+
+**Loops of the library** (changes to `CoreLib`, `Loaders` or the JSON code): a script chooses how long a loop runs and how large a buffer
+gets, so each must report its work (`LibraryWork`) or ask the memory limit (`CheckBuffer`), or have a line in `reasons.txt` that says why no script can
+make it long. A new one is a finding until then; 2 seconds.
+
+```sh
+dotnet run -c Release --project src/TestRunners/LibraryLoops
+dotnet run -c Release --project src/DevTools/Research/LibraryLimits   # hostile calls on both engines, 45 seconds; a new fast path needs a case
+```
+
+**A plugin of 2.0.0** (when a public member that MoonSharp 2.0.0 had gets a parameter, another type or goes): a DLL compiled against the NuGet
+package 2.0.0 must still find it; 3 seconds.
+
+```sh
+dotnet run -c Release --project src/TestRunners/BinaryCompatCheck
 ```
 
 **NuGet package with the source generator** (changes to the packing in `MoonSharp.Interpreter.csproj`, `nuget.targets` or the
@@ -331,10 +366,25 @@ tools/sourcegen/check-nuget.sh
 ```
 
 **Standing controls** (when you rewrite a test, move a check or add a fast path around one): plants known faults in a
-scratch copy and fails when their tests do not notice; about a minute.
+scratch copy and fails when their tests do not notice; two to three minutes.
 
 ```sh
 python3 tools/controls/check.py
+```
+
+**Official tests of Lua 5.5.1** (changes to what a Lua 5.5 script sees): each file must pass, or stop at the line that
+`official-suite.txt` has for it; 15 seconds. After a repair, `--update` writes the list, and
+[official-suite.md](src/DevTools/Research/Lua55/official-suite.md) says why each file stops. `REGISTER_VM=0` for the stack engine.
+
+```sh
+python3 src/DevTools/Research/Lua55/official-suite.py
+```
+
+**Developer tools** (changes to `src/DevTools`, to the language version or to a public name): builds every project there and runs
+each program with a small input, 40 seconds. A new project needs a run in the script, or a reason in its `SKIPPED`.
+
+```sh
+python3 tools/check-devtools.py
 ```
 
 **Size:** `tools/size/size.sh` (add `--nativeaot` for the NativeAOT numbers).
@@ -389,14 +439,14 @@ change locally and say what only CI can prove.
 
 | Workflow | Runs | What |
 |---|---|---|
-| `ci.yml` | push to `master`, pull requests to `master` | `docker-ci` (Mono and .NET runners in the `Dockerfile` image), `nativeaot-unit`, `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` |
+| `ci.yml` | push to `master`, pull requests | `docker-ci` (the unit suite on Mono, .NET 11 and .NET 8 in the `Dockerfile` image), `nativeaot-unit` (the same on .NET 10 and NativeAOT), `size` (report only), `upm-artifact` (packages, CLI, VS Code extension, embedded runner, Hardwire smoke and check), `devtools-build` (Unity's compilers, random programs, the soak, the phone test), `developer-tools` (every program of `src/DevTools`, the binding matrix, the standing controls) |
 | `hosting.yml` | push to `master`, pull requests | The corpus on .NET (three modes and invariant globalization), both browser builds in three browsers, Java (worker, CoreCLR, NativeAOT), browser load budget (report only) |
 | `luacats.yml` | push to `master`, pull requests | LuaCATS sample definitions up to date and accepted by lua-language-server |
 | `arm64.yml` | manual | On ARM64 Linux and Apple silicon: the unit suite (.NET, NativeAOT, Mono) and the corpus, or the speed of two commits ([tools/arm64](tools/arm64/README.md)) |
 | `unity.yml` | manual (push to `master` once the Unity secrets exist) | Unity editor and IL2CPP player matrix; skipped without the Unity secrets |
 | `upm-release.yml` | `v*` tags | NuGet and UPM branch publishing; tags are the owner's |
 
-Documentation-only changes skip CI. Every workflow costs runner minutes. The owner
+A new push to a pull request ends the runs of the one before it. Documentation-only changes skip CI. Every workflow costs runner minutes. The owner
 allowed manual runs (`workflow_dispatch`) of test workflows on 2026-12-24, a few per
 day; never start a release or publish workflow.
 
@@ -412,12 +462,18 @@ install tools from `mise.toml` with `jdx/mise-action`. Check a workflow change w
 
 - English only. Use generic examples and synthetic fixtures; no company, product
   or private project names.
-- Update [docs/ROADMAP.md](docs/ROADMAP.md) in the same branch: move finished work
-  to "Done", add the follow-ups you found, and put what only the owner can do under
-  "Needs the owner". Nothing planned or postponed lives only in a chat or a pull
-  request.
+- Update [docs/ROADMAP.md](docs/ROADMAP.md) in the same branch: take out what is
+  finished, add the follow-ups you found, and put what only the owner can do under
+  "Needs the owner". It has decisions, open points and ideas, and no list of finished
+  work: that is what CHANGELOG, MIGRATING and the research notes are for. Nothing
+  planned or postponed lives only in a chat or a pull request.
 - Behaviour changes go into [docs/MIGRATING.md](docs/MIGRATING.md), and user-facing
   ones into the "Unreleased" section of [CHANGELOG.md](CHANGELOG.md).
+- Each fact has one page, and the others link to it. A number says what it was measured
+  on; when a change makes it old, say so at the number or take it out.
+- `python3 tools/check-docs.py` finds links to files and headings that do not exist,
+  pages of `docs/` that nothing links to, and an old index in MIGRATING. Run it before you
+  push a change to a document, with `--index` after a new entry in MIGRATING.
 - Research notes go into `docs/research/` with the date, the sources and
   `file:line` evidence, and mark each claim [C] confirmed, [S] secondary or
   [U] unconfirmed ([docs/research/README.md](docs/research/README.md)).

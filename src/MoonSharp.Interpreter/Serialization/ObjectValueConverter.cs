@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using System.Text;
 using MoonSharp.Interpreter.Compatibility;
@@ -10,6 +9,16 @@ namespace MoonSharp.Interpreter.Serialization
 {
 	public static class ObjectValueConverter
 	{
+		/// <summary>
+		/// The signature of MoonSharp 2.0.0, for a DLL that was compiled against it; new code gets the method
+		/// with one more optional parameter.
+		/// </summary>
+		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+		public static DynValue SerializeObjectToDynValue(Script script, object o, DynValue valueForNulls)
+		{
+			return SerializeObjectToDynValue(script, o, valueForNulls, null);
+		}
+
 		public static DynValue SerializeObjectToDynValue(Script script, object o, DynValue valueForNulls = null, DynValue valueForEmptyEnumerable = null)
 		{
 			return Convert(script, o, valueForNulls, valueForEmptyEnumerable, Script.HasIntegers(script), 1);

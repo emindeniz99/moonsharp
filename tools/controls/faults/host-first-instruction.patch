@@ -1,16 +1,16 @@
 Fault: a debugger misses the first 10,000 instructions of a call
-Test: unit DebuggerTests.Debugger_BreakpointIsHitOncePerExecutionOfItsLine
+Test: unit DebuggerTests.Debugger_StepIn_EntersAFunctionAtItsFirstStatement
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
-index 83585f1f..e402ed69 100755
+index 6baf1a15..f636303e 100755
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
-@@ -264,8 +264,6 @@ namespace MoonSharp.Interpreter.Execution.VM
- 				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
- 				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
+@@ -372,8 +372,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				{
+ 					LookOrRest(attached);
  
--				if (m_Debug.ActiveDebugger != null)
--					m_Debug.Armed = m_Debug.Countdown = 0;
- 			}
+-					if (attached.Watching)
+-						m_Debug.Armed = m_Debug.Countdown = 0;
+ 				}
  
- 			if (m_Parent != null)
+ 				m_Debug.ArmProfiler();

@@ -1,9 +1,11 @@
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function, CancellationToken cancellationToken): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function, CancellationToken cancellationToken, params DynValue[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function, CancellationToken cancellationToken, params object[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function, params DynValue[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Closure function, params object[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, DynValue function): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, DynValue function, CancellationToken cancellationToken): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, DynValue function, CancellationToken cancellationToken, params DynValue[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, DynValue function, CancellationToken cancellationToken, params object[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, DynValue function, params DynValue[] args): public static Task<DynValue>
@@ -13,8 +15,11 @@ MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, object funct
 MoonSharp.Interpreter.AsyncExtensions.CallAsync(this Script script, object function, params object[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.CreateDynamicExpressionAsync(this Script script, string code): public static Task<DynamicExpression>
 MoonSharp.Interpreter.AsyncExtensions.DoFileAsync(this Script script, string filename, Table globalContext = null, string codeFriendlyName = null, CancellationToken cancellationToken = null): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.DoFileAsync(this Script script, string filename, Table globalContext, string codeFriendlyName): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.DoStreamAsync(this Script script, Stream stream, Table globalContext = null, string codeFriendlyName = null, CancellationToken cancellationToken = null): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.DoStreamAsync(this Script script, Stream stream, Table globalContext, string codeFriendlyName): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.DoStringAsync(this Script script, string code, Table globalContext = null, string codeFriendlyName = null, CancellationToken cancellationToken = null): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.DoStringAsync(this Script script, string code, Table globalContext, string codeFriendlyName): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.DumpAsync(this Script script, DynValue function, Stream stream): public static Task
 MoonSharp.Interpreter.AsyncExtensions.EvaluateAsync(this ReplInterpreter interpreter, string input): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.LoadFileAsync(this Script script, string filename, Table globalContext = null, string friendlyFilename = null): public static Task<DynValue>
@@ -22,6 +27,7 @@ MoonSharp.Interpreter.AsyncExtensions.LoadFunctionAsync(this Script script, stri
 MoonSharp.Interpreter.AsyncExtensions.LoadStreamAsync(this Script script, Stream stream, Table globalTable = null, string codeFriendlyName = null): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.LoadStringAsync(this Script script, string code, Table globalTable = null, string codeFriendlyName = null): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.ResumeAsync(this Coroutine cor): public static Task<DynValue>
+MoonSharp.Interpreter.AsyncExtensions.ResumeAsync(this Coroutine cor, CancellationToken cancellationToken): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.ResumeAsync(this Coroutine cor, CancellationToken cancellationToken, params DynValue[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.ResumeAsync(this Coroutine cor, CancellationToken cancellationToken, params object[] args): public static Task<DynValue>
 MoonSharp.Interpreter.AsyncExtensions.ResumeAsync(this Coroutine cor, ScriptExecutionContext context): public static Task<DynValue>
@@ -53,8 +59,12 @@ MoonSharp.Interpreter.CallbackArguments.SkipMethodCall(): public CallbackArgumen
 MoonSharp.Interpreter.CallbackArguments.StringAt(int index): public string
 MoonSharp.Interpreter.CallbackArguments.TableAt(int index): public Table
 MoonSharp.Interpreter.CallbackArguments.ToObject(int index, Type type, string parameter): public object
+MoonSharp.Interpreter.CallbackArguments.TryGetDouble(int index, out double value): public bool
+MoonSharp.Interpreter.CallbackArguments.TryGetInt32(int index, out int value): public bool
+MoonSharp.Interpreter.CallbackArguments.TryGetInt64(int index, out long value): public bool
 MoonSharp.Interpreter.CallbackArguments.TryGetInteger(int index, out long value): public bool
 MoonSharp.Interpreter.CallbackArguments.TryGetIntegral(int index, long min, long max, string parameter, out long value): public bool
+MoonSharp.Interpreter.CallbackArguments.TryGetObject(int index, DataType type): public object
 MoonSharp.Interpreter.CallbackArguments.TypeAt(int index): public DataType
 MoonSharp.Interpreter.CallbackArguments.UserDataAt(int index): public UserData
 MoonSharp.Interpreter.CallbackArguments: class
@@ -91,7 +101,7 @@ MoonSharp.Interpreter.Closure.UpvaluesType.Closure:  = 2
 MoonSharp.Interpreter.Closure.UpvaluesType.Environment:  = 1
 MoonSharp.Interpreter.Closure.UpvaluesType.None:  = 0
 MoonSharp.Interpreter.Closure.UpvaluesType: enum : int
-MoonSharp.Interpreter.Closure: class : RefIdObject, IScriptPrivateResource
+MoonSharp.Interpreter.Closure: sealed class : RefIdObject, IScriptPrivateResource
 MoonSharp.Interpreter.ColonOperatorBehaviour.TreatAsColon:  = 2
 MoonSharp.Interpreter.ColonOperatorBehaviour.TreatAsDot:  = 0
 MoonSharp.Interpreter.ColonOperatorBehaviour.TreatAsDotOnUserData:  = 1
@@ -168,10 +178,12 @@ MoonSharp.Interpreter.CoreLib.CoroutineModule: class
 MoonSharp.Interpreter.CoreLib.DebugModule..ctor(): public constructor
 MoonSharp.Interpreter.CoreLib.DebugModule.debug(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.getinfo(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
+MoonSharp.Interpreter.CoreLib.DebugModule.getlocal(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.getmetatable(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.getregistry(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.getupvalue(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.getuservalue(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
+MoonSharp.Interpreter.CoreLib.DebugModule.setlocal(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.setmetatable(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.setupvalue(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.setuservalue(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
@@ -396,7 +408,7 @@ MoonSharp.Interpreter.Coroutine.Resume(params DynValue[] args): public DynValue
 MoonSharp.Interpreter.Coroutine.Resume(params object[] args): public DynValue
 MoonSharp.Interpreter.Coroutine.State: public CoroutineState { get; }
 MoonSharp.Interpreter.Coroutine.Type: public Coroutine.CoroutineType { get; }
-MoonSharp.Interpreter.Coroutine: class : RefIdObject, IScriptPrivateResource
+MoonSharp.Interpreter.Coroutine: sealed class : RefIdObject, IScriptPrivateResource
 MoonSharp.Interpreter.CoroutineState.Dead:  = 5
 MoonSharp.Interpreter.CoroutineState.ForceSuspended:  = 3
 MoonSharp.Interpreter.CoroutineState.Main:  = 0
@@ -424,6 +436,7 @@ MoonSharp.Interpreter.Debugging.DebugService.GetLocals(int frameIndex): public L
 MoonSharp.Interpreter.Debugging.DebugService.GetUpvalues(int frameIndex): public List<WatchItem>
 MoonSharp.Interpreter.Debugging.DebugService.IsErrorCaught(): public bool
 MoonSharp.Interpreter.Debugging.DebugService.OwnerScript: public Script { get; }
+MoonSharp.Interpreter.Debugging.DebugService.RequestPause(): public void
 MoonSharp.Interpreter.Debugging.DebugService.ResetBreakPoints(SourceCode src, Dictionary<int, DynamicExpression> breakpointLines): public Dictionary<int, DynamicExpression>
 MoonSharp.Interpreter.Debugging.DebugService.SetVariable(SymbolRef variable, DynValue value, int frameIndex): public void
 MoonSharp.Interpreter.Debugging.DebugService: sealed class : IScriptPrivateResource
@@ -537,6 +550,23 @@ MoonSharp.Interpreter.Diagnostics.PerformanceStatistics.Enabled: public bool { g
 MoonSharp.Interpreter.Diagnostics.PerformanceStatistics.GetPerformanceCounterResult(PerformanceCounter pc): public PerformanceResult
 MoonSharp.Interpreter.Diagnostics.PerformanceStatistics.GetPerformanceLog(): public string
 MoonSharp.Interpreter.Diagnostics.PerformanceStatistics: class
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.ChunkName: public string { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.FunctionName: public string { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.Line: public int { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.Samples: public int { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.SelfMilliseconds: public double { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.ToString(): public override string
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.TotalMilliseconds: public double { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry: sealed class
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler..ctor(Script script): public constructor
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.Enabled: public bool { get; set; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.GetFunctions(): public IReadOnlyList<ScriptProfileEntry>
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.Reset(): public void
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.Samples: public int { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.ToString(): public override string
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.ToString(int count): public string
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.TotalMilliseconds: public double { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler: sealed class
 MoonSharp.Interpreter.DynValue..ctor(): public constructor
 MoonSharp.Interpreter.DynValue.AsReadOnly(): public DynValue
 MoonSharp.Interpreter.DynValue.Assign(DynValue value): public void
@@ -634,9 +664,15 @@ MoonSharp.Interpreter.FuzzySymbolMatchingBehavior.UpperFirstLetter:  = 1
 MoonSharp.Interpreter.FuzzySymbolMatchingBehavior: enum : int
 MoonSharp.Interpreter.IO.BinDumpBinaryReader..ctor(Stream s): public constructor
 MoonSharp.Interpreter.IO.BinDumpBinaryReader..ctor(Stream s, Encoding e): public constructor
-MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadInt32(): public override int
-MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadString(): public override string
-MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadUInt32(): public override uint
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadBoolean(): public sealed override bool
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadByte(): public sealed override byte
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadDouble(): public sealed override double
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadInt32(): public sealed override int
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadInt64(): public sealed override long
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadSByte(): public sealed override sbyte
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadString(): public sealed override string
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadUInt32(): public sealed override uint
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadUInt64(): public sealed override ulong
 MoonSharp.Interpreter.IO.BinDumpBinaryReader: class : BinaryReader, IDisposable
 MoonSharp.Interpreter.IO.BinDumpBinaryWriter..ctor(Stream s): public constructor
 MoonSharp.Interpreter.IO.BinDumpBinaryWriter..ctor(Stream s, Encoding e): public constructor
@@ -716,6 +752,13 @@ MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor.Typ
 MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor.UpperFirstLetter(string name): protected static string
 MoonSharp.Interpreter.Interop.BasicDescriptors.DispatchingUserDataDescriptor: abstract class : IOptimizableDescriptor, IUserDataDescriptor
 MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor..ctor(Type type): protected constructor
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor..ctor(Type type, int rules): protected constructor
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.AddMembers(string members, Type[] types): protected void
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.CallMember(int id, Script script, object obj, ScriptExecutionContext context, CallbackArguments args, int j): public virtual DynValue
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.GetMember(int id, Script script, object obj, ScriptExecutionContext context): public virtual DynValue
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.LastMember: protected IMemberDescriptor { get; }
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.SetMember(int id, Script script, object obj, CallbackArguments args, int i, string name): public virtual void
+MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor.WriteBy(IMemberDescriptor writer): protected void
 MoonSharp.Interpreter.Interop.BasicDescriptors.GeneratedUserDataDescriptor: abstract class : DispatchingUserDataDescriptor, IOptimizableDescriptor, IUserDataDescriptor
 MoonSharp.Interpreter.Interop.BasicDescriptors.IMemberDescriptor.GetValue(Script script, object obj): public DynValue
 MoonSharp.Interpreter.Interop.BasicDescriptors.IMemberDescriptor.IsStatic: public bool { get; }
@@ -1036,6 +1079,7 @@ MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.Hardwired
 MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMethodMemberDescriptor.Invoke(Script script, object obj, object[] pars, int argscount): protected abstract object
 MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredMethodMemberDescriptor: abstract class : FunctionMemberDescriptorBase, IMemberDescriptor, IOverloadableMemberDescriptor
 MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredUserDataDescriptor..ctor(Type T): protected constructor
+MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredUserDataDescriptor..ctor(Type T, int rules): protected constructor
 MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors.HardwiredUserDataDescriptor: abstract class : DispatchingUserDataDescriptor, IOptimizableDescriptor, IUserDataDescriptor
 MoonSharp.Interpreter.Interop.StandardEnumUserDataDescriptor..ctor(Type enumType, string friendlyName = null, string[] names = null, object[] values = null, Type underlyingType = null): public constructor
 MoonSharp.Interpreter.Interop.StandardEnumUserDataDescriptor.IsFlags: public bool { get; }
@@ -1090,16 +1134,24 @@ MoonSharp.Interpreter.InterpreterException..ctor(string format, params object[] 
 MoonSharp.Interpreter.InterpreterException..ctor(string message): protected constructor
 MoonSharp.Interpreter.InterpreterException.CallStack: public IList<WatchItem> { get; }
 MoonSharp.Interpreter.InterpreterException.ChunkName: public string { get; }
+MoonSharp.Interpreter.InterpreterException.Column: public int { get; }
 MoonSharp.Interpreter.InterpreterException.DecoratedMessage: public string { get; }
 MoonSharp.Interpreter.InterpreterException.DoNotDecorateMessage: public bool { get; set; }
+MoonSharp.Interpreter.InterpreterException.EndColumn: public int { get; }
+MoonSharp.Interpreter.InterpreterException.EndLine: public int { get; }
 MoonSharp.Interpreter.InterpreterException.ErrorValue: public DynValue { get; }
 MoonSharp.Interpreter.InterpreterException.InstructionPtr: public int { get; }
+MoonSharp.Interpreter.InterpreterException.Kind: public ScriptErrorKind { get; }
 MoonSharp.Interpreter.InterpreterException.Line: public int { get; }
 MoonSharp.Interpreter.InterpreterException.Message: public override string { get; }
 MoonSharp.Interpreter.InterpreterException.Rethrow(): public virtual void
+MoonSharp.Interpreter.InterpreterException.ScriptStack: public IReadOnlyList<ScriptStackFrame> { get; }
+MoonSharp.Interpreter.InterpreterException.ScriptStackKey: public const field string = "MoonSharp.ScriptStack"
 MoonSharp.Interpreter.InterpreterException.ScriptStackTraceKey: public const field string = "MoonSharp.ScriptStackTrace"
 MoonSharp.Interpreter.InterpreterException.StackTrace: public override string { get; }
 MoonSharp.Interpreter.InterpreterException.ToString(): public override string
+MoonSharp.Interpreter.InterpreterException.VariableKind: public string { get; }
+MoonSharp.Interpreter.InterpreterException.VariableName: public string { get; }
 MoonSharp.Interpreter.InterpreterException: class : Exception, ISerializable
 MoonSharp.Interpreter.LinqHelpers.AsObjects(this IEnumerable<DynValue> enumerable): public static IEnumerable<object>
 MoonSharp.Interpreter.LinqHelpers.AsObjects<T>(this IEnumerable<DynValue> enumerable): public static IEnumerable<T>
@@ -1194,6 +1246,11 @@ MoonSharp.Interpreter.MoonSharpPropertyAttribute..ctor(): public constructor
 MoonSharp.Interpreter.MoonSharpPropertyAttribute..ctor(string name): public constructor
 MoonSharp.Interpreter.MoonSharpPropertyAttribute.Name: public string { get; }
 MoonSharp.Interpreter.MoonSharpPropertyAttribute: sealed class : Attribute
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute..ctor(Type type, string memberName): public constructor
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute..ctor(string memberName): public constructor
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute.MemberName: public string { get; }
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute.Type: public Type { get; }
+MoonSharp.Interpreter.MoonSharpShowMemberAttribute: sealed class : Attribute
 MoonSharp.Interpreter.MoonSharpUserDataAttribute..ctor(): public constructor
 MoonSharp.Interpreter.MoonSharpUserDataAttribute.AccessMode: public InteropAccessMode { get; set; }
 MoonSharp.Interpreter.MoonSharpUserDataAttribute: sealed class : Attribute
@@ -1330,30 +1387,35 @@ MoonSharp.Interpreter.Script.Call<T1, T2>(DynValue function, T1 arg1, T2 arg2): 
 MoonSharp.Interpreter.Script.Call<T1, T2>(object function, T1 arg1, T2 arg2): public DynValue
 MoonSharp.Interpreter.Script.Call<T1>(DynValue function, T1 arg1): public DynValue
 MoonSharp.Interpreter.Script.Call<T1>(object function, T1 arg1): public DynValue
+MoonSharp.Interpreter.Script.CanLoadDump(Stream stream): public bool
 MoonSharp.Interpreter.Script.CheckStream(Stream stream, string codeFriendlyName = null): public void
 MoonSharp.Interpreter.Script.CheckString(string code, string codeFriendlyName = null): public void
+MoonSharp.Interpreter.Script.CollectWeakTablesBlocking(): public int
 MoonSharp.Interpreter.Script.CreateConstantDynamicExpression(string code, DynValue constant): public DynamicExpression
 MoonSharp.Interpreter.Script.CreateCoroutine(DynValue function): public DynValue
 MoonSharp.Interpreter.Script.CreateCoroutine(object function): public DynValue
 MoonSharp.Interpreter.Script.CreateDynamicExecutionContext(CallbackFunction func = null, int stackFrameIndex = -1): public ScriptExecutionContext
 MoonSharp.Interpreter.Script.CreateDynamicExpression(string code): public DynamicExpression
+MoonSharp.Interpreter.Script.CreateSandboxed(CoreModules modules = 69615, int timeLimitMs = 100, long memoryLimit = 16777216, LuaVersion? languageVersion = null): public static Script
 MoonSharp.Interpreter.Script.DebuggerEnabled: public bool { get; set; }
 MoonSharp.Interpreter.Script.DefaultOptions: public static ScriptOptions { get; }
 MoonSharp.Interpreter.Script.DetachDebugger(): public void
 MoonSharp.Interpreter.Script.DoFile(string filename, Table globalContext = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.DoStream(Stream stream, Table globalContext = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.DoString(string code, Table globalContext = null, string codeFriendlyName = null): public DynValue
+MoonSharp.Interpreter.Script.Dump(DynValue function, Stream stream): public void
 MoonSharp.Interpreter.Script.Dump(DynValue function, Stream stream, bool includeSourceLocations = true): public void
 MoonSharp.Interpreter.Script.GetBanner(string subproduct = null): public static string
 MoonSharp.Interpreter.Script.GetSourceCode(int sourceCodeID): public SourceCode
 MoonSharp.Interpreter.Script.GetTypeMetatable(DataType type): public Table
 MoonSharp.Interpreter.Script.GlobalOptions: public static ScriptGlobalOptions { get; }
 MoonSharp.Interpreter.Script.Globals: public Table { get; }
-MoonSharp.Interpreter.Script.LUA_VERSION: public const field string = "5.5"
+MoonSharp.Interpreter.Script.LUA_VERSION: public static readonly field string
 MoonSharp.Interpreter.Script.LoadFile(string filename, Table globalContext = null, string friendlyFilename = null): public DynValue
 MoonSharp.Interpreter.Script.LoadFunction(string code, Table globalTable = null, string funcFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.LoadStream(Stream stream, Table globalTable = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.LoadString(string code, Table globalTable = null, string codeFriendlyName = null): public DynValue
+MoonSharp.Interpreter.Script.LoadVerifiedDump(Stream stream, Table globalTable = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.MakeLibrariesReadOnly(): public void
 MoonSharp.Interpreter.Script.MeasureMemory(): public long
 MoonSharp.Interpreter.Script.MemoryLimit: public long { get; set; }
@@ -1366,7 +1428,8 @@ MoonSharp.Interpreter.Script.RunFile(string filename): public static DynValue
 MoonSharp.Interpreter.Script.RunString(string code): public static DynValue
 MoonSharp.Interpreter.Script.SetTypeMetatable(DataType type, Table metatable): public void
 MoonSharp.Interpreter.Script.SourceCodeCount: public int { get; }
-MoonSharp.Interpreter.Script.VERSION: public const field string = "3.0.0.0"
+MoonSharp.Interpreter.Script.TimeLimitMs: public int { get; set; }
+MoonSharp.Interpreter.Script.VERSION: public static readonly field string
 MoonSharp.Interpreter.Script.WarmUp(): public static void
 MoonSharp.Interpreter.Script: class : IScriptPrivateResource
 MoonSharp.Interpreter.ScriptAwaitable..ctor(): protected constructor
@@ -1379,6 +1442,12 @@ MoonSharp.Interpreter.ScriptAwaitable.OnCompleted(Action continuation): public a
 MoonSharp.Interpreter.ScriptAwaitable.Return(Script script, ScriptAwaitable awaitable): public static DynValue
 MoonSharp.Interpreter.ScriptAwaitable.Return(Script script, object awaitable, Type declaredType): public static DynValue
 MoonSharp.Interpreter.ScriptAwaitable: abstract class
+MoonSharp.Interpreter.ScriptErrorKind.Host:  = 2
+MoonSharp.Interpreter.ScriptErrorKind.Interrupted:  = 3
+MoonSharp.Interpreter.ScriptErrorKind.Memory:  = 4
+MoonSharp.Interpreter.ScriptErrorKind.Runtime:  = 0
+MoonSharp.Interpreter.ScriptErrorKind.Syntax:  = 1
+MoonSharp.Interpreter.ScriptErrorKind: enum : int
 MoonSharp.Interpreter.ScriptExecutionContext.AdditionalData: public object { get; set; }
 MoonSharp.Interpreter.ScriptExecutionContext.Await(ScriptAwaitable awaitable): public DynValue
 MoonSharp.Interpreter.ScriptExecutionContext.Await(Task task): public DynValue
@@ -1427,6 +1496,7 @@ MoonSharp.Interpreter.ScriptOptions.ExactInt64Interop: public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.InterruptHandler: public Func<long, bool> { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LanguageVersion: public LuaVersion { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LuauFeatures: public LuauFeatures { get; set; }
+MoonSharp.Interpreter.ScriptOptions.RegisterVm: public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.ScriptLoader: public IScriptLoader { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stderr: public Stream { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stdin: public Stream { get; set; }
@@ -1465,6 +1535,7 @@ MoonSharp.Interpreter.ScriptRuntimeException.LenOnInvalidType(DynValue r): publi
 MoonSharp.Interpreter.ScriptRuntimeException.LoopInCall(): public static ScriptRuntimeException
 MoonSharp.Interpreter.ScriptRuntimeException.LoopInIndex(): public static ScriptRuntimeException
 MoonSharp.Interpreter.ScriptRuntimeException.LoopInNewIndex(): public static ScriptRuntimeException
+MoonSharp.Interpreter.ScriptRuntimeException.NotEnoughMemory(): public static ScriptRuntimeException
 MoonSharp.Interpreter.ScriptRuntimeException.ReadOnlyTable(): public static ScriptRuntimeException
 MoonSharp.Interpreter.ScriptRuntimeException.Rethrow(): public override void
 MoonSharp.Interpreter.ScriptRuntimeException.TableIndexIsNaN(): public static ScriptRuntimeException
@@ -1472,6 +1543,15 @@ MoonSharp.Interpreter.ScriptRuntimeException.TableIndexIsNil(): public static Sc
 MoonSharp.Interpreter.ScriptRuntimeException.UserDataArgumentTypeMismatch(DataType t, Type clrType): public static ScriptRuntimeException
 MoonSharp.Interpreter.ScriptRuntimeException.UserDataMissingField(string typename, string fieldname): public static ScriptRuntimeException
 MoonSharp.Interpreter.ScriptRuntimeException: class : InterpreterException, ISerializable
+MoonSharp.Interpreter.ScriptStackFrame.ChunkName: public string { get; }
+MoonSharp.Interpreter.ScriptStackFrame.Column: public int { get; }
+MoonSharp.Interpreter.ScriptStackFrame.EndColumn: public int { get; }
+MoonSharp.Interpreter.ScriptStackFrame.EndLine: public int { get; }
+MoonSharp.Interpreter.ScriptStackFrame.FunctionName: public string { get; }
+MoonSharp.Interpreter.ScriptStackFrame.Line: public int { get; }
+MoonSharp.Interpreter.ScriptStackFrame.Omitted: public int { get; }
+MoonSharp.Interpreter.ScriptStackFrame.ToString(): public override string
+MoonSharp.Interpreter.ScriptStackFrame: sealed class
 MoonSharp.Interpreter.Serialization.Json.JsonBigIntegerMode.Int64:  = 1
 MoonSharp.Interpreter.Serialization.Json.JsonBigIntegerMode.Number:  = 0
 MoonSharp.Interpreter.Serialization.Json.JsonBigIntegerMode.String:  = 2
@@ -1492,6 +1572,7 @@ MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.ParseString(string j
 MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.TableToJson(this Table table): public static string
 MoonSharp.Interpreter.Serialization.Json.JsonTableConverter: static class
 MoonSharp.Interpreter.Serialization.ObjectValueConverter.SerializeObjectToDynValue(Script script, object o, DynValue valueForNulls = null, DynValue valueForEmptyEnumerable = null): public static DynValue
+MoonSharp.Interpreter.Serialization.ObjectValueConverter.SerializeObjectToDynValue(Script script, object o, DynValue valueForNulls): public static DynValue
 MoonSharp.Interpreter.Serialization.ObjectValueConverter: static class
 MoonSharp.Interpreter.Serialization.SerializationExtensions.Serialize(this Table table, bool prefixReturn = false, int tabs = 0): public static string
 MoonSharp.Interpreter.Serialization.SerializationExtensions.SerializeValue(this DynValue dynValue, int tabs = 0): public static string
@@ -1548,7 +1629,7 @@ MoonSharp.Interpreter.Table.Set(object key, DynValue value): public void
 MoonSharp.Interpreter.Table.Set(object[] keys, DynValue value): public void
 MoonSharp.Interpreter.Table.Set(string key, DynValue value): public void
 MoonSharp.Interpreter.Table.Values: public IEnumerable<DynValue> { get; }
-MoonSharp.Interpreter.Table: class : RefIdObject, IScriptPrivateResource
+MoonSharp.Interpreter.Table: sealed class : RefIdObject, IScriptPrivateResource
 MoonSharp.Interpreter.TablePair..ctor(DynValue key, DynValue val): public constructor
 MoonSharp.Interpreter.TablePair.Key: public DynValue { get; }
 MoonSharp.Interpreter.TablePair.Nil: public static TablePair { get; }
@@ -1594,10 +1675,11 @@ MoonSharp.Interpreter.UserData.RegisterType(Type type, InteropAccessMode accessM
 MoonSharp.Interpreter.UserData.RegisterType<T>(IUserDataDescriptor customDescriptor): public static IUserDataDescriptor
 MoonSharp.Interpreter.UserData.RegisterType<T>(InteropAccessMode accessMode = 7, string friendlyName = null): public static IUserDataDescriptor
 MoonSharp.Interpreter.UserData.RegistrationPolicy: public static IRegistrationPolicy { get; set; }
+MoonSharp.Interpreter.UserData.ShowMember(Type type, string memberName): public static void
 MoonSharp.Interpreter.UserData.UnregisterType(Type t): public static void
 MoonSharp.Interpreter.UserData.UnregisterType<T>(): public static void
 MoonSharp.Interpreter.UserData.UserValue: public DynValue { get; set; }
-MoonSharp.Interpreter.UserData: class : RefIdObject
+MoonSharp.Interpreter.UserData: sealed class : RefIdObject
 MoonSharp.Interpreter.WellKnownSymbols.ENV: public const field string = "_ENV"
 MoonSharp.Interpreter.WellKnownSymbols.VARARGS: public const field string = "..."
 MoonSharp.Interpreter.WellKnownSymbols: static class

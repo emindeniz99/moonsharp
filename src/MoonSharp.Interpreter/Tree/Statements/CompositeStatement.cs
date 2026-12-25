@@ -7,13 +7,14 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class CompositeStatement : Statement 
 	{
-		List<Statement> m_Statements = new List<Statement>();
+		internal Statement[] m_Statements;
 
 		public CompositeStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{
 			// Every nested block passes here.
 			lcontext.EnterSyntaxLevel();
+			int first = lcontext.Statements.Count;
 
 			while (true)
 			{
@@ -23,7 +24,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				bool forceLast;
 				
 				Statement s = Statement.CreateStatement(lcontext, out forceLast);
-				m_Statements.Add(s);
+				lcontext.Statements.Add(s);
 
 				if (forceLast)
 				{
@@ -33,6 +34,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 						if (lcontext.Lexer.Current.Type == TokenType.SemiColon)
 							lcontext.Lexer.Next();
 
+						m_Statements = lcontext.Statements.Take(first);
 						lcontext.LeaveSyntaxLevel();
 						return;
 					}
@@ -40,6 +42,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					break;
 				}
 			}
+
+			m_Statements = lcontext.Statements.Take(first);
 
 			// eat away all superfluos ';'s
 			while (lcontext.Lexer.Current.Type == TokenType.SemiColon)
@@ -51,7 +55,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			// "::continue:: end". Not before 'until', whose condition still sees the locals.
 			if (lcontext.Lexer.Current.Type != TokenType.Until)
 			{
-				for (int i = m_Statements.Count - 1; i >= 0; i--)
+				for (int i = m_Statements.Length - 1; i >= 0; i--)
 				{
 					LabelStatement label = m_Statements[i] as LabelStatement;
 
@@ -72,6 +76,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				foreach (Statement s in m_Statements)
 				{
+					s.Address = bc.GetJumpPointForNextInstruction();
 					s.Compile(bc);
 				}
 			}

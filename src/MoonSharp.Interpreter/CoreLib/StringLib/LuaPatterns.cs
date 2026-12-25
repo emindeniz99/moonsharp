@@ -21,6 +21,7 @@
 // THE SOFTWARE.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Text;
 using MoonSharp.Interpreter.Execution.VM;
 
@@ -30,92 +31,89 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 	/// string.find, match, gmatch and gsub with Lua 5.2 semantics. A pattern item matches one UTF-16 code
 	/// unit and compares it whole. Character classes (%a, %d, ...) cover code units below 256, as
 	/// classified by .NET, with %p as C's ispunct (printable, not a space, not alphanumeric); other code
-	/// units belong to no class. A match state with its capture arrays and output buffer is reused per
-	/// thread, so a call allocates only its results.
+	/// units belong to no class. A script keeps the patterns it uses as <see cref="LuaPatternCode"/>, and a match
+	/// state with its capture arrays and its output buffer, so a call allocates only its results.
 	/// </summary>
 	internal sealed class LuaPatterns
 	{
-		const int MaxCaptures = 32;
-		// Maximum recursion depth of Match, as Lua's MAXCCALLS.
-		const int MaxCalls = 200;
 		const int CapUnfinished = -1;
 		const int CapPosition = -2;
 		const char Esc = '%';
 		// Calls of Match between two reports to the interrupt handler (ScriptExecutionContext.LibraryWork).
 		const int StepBatch = 1024;
-
-		const byte Alpha = 1, Cntrl = 2, Digit = 4, Lower = 8, Punct = 16, Space = 32, Upper = 64, XDigit = 128;
-
-		static readonly byte[] s_Classes = BuildClasses(256), s_AsciiClasses = BuildClasses(128);
-		static readonly char[] s_Specials = "^$*+?.([%-".ToCharArray();
-
-		[ThreadStatic]
-		static LuaPatterns t_Free;
+		// Characters that a loop over the subject goes over between two looks at the steps.
+		const int Piece = 4096;
+		// How many patterns a script keeps, a power of two, and the longest one it does.
+		const int KeptPatterns = 32, LongestKept = 128;
 
 		string m_Src;
 		int m_SrcEnd;
-		string m_Pat;
-		int m_PatEnd;
+		LuaPatternCode m_Code;
+		LuaPatternCode.Item[] m_Items;
 		int m_Level;
-		int m_Depth;
 		int m_Steps = StepBatch;
-		byte[] m_Classes = s_Classes;
-		ScriptExecutionContext m_Context;
-		readonly int[] m_CapInit = new int[MaxCaptures];
-		readonly int[] m_CapLen = new int[MaxCaptures];
-		readonly LuaValue[] m_Results = new LuaValue[MaxCaptures + 2];
+		Processor m_Processor;
+		readonly int[] m_CapInit = new int[LuaPatternCode.MaxCaptures];
+		readonly int[] m_CapLen = new int[LuaPatternCode.MaxCaptures];
+		readonly LuaValue[] m_Results = new LuaValue[LuaPatternCode.MaxCaptures + 2];
 		readonly StringBuilder m_Buffer = new StringBuilder();
 
-		static byte[] BuildClasses(int end)
+		/// <summary>
+		/// The pattern taken apart, from the script's last ones when it is among them. A measurement of the memory lets go
+		/// of those (Script.Measure), so they count from when they are made to the next one.
+		/// </summary>
+		internal static LuaPatternCode CodeOf(Processor processor, string pat, bool anchors)
 		{
-			var classes = new byte[256];
+			Script script = processor.GetScript();
+			int length = pat.Length;
 
-			for (int i = 0; i < end; i++)
-			{
-				char c = (char)i;
-				int f = 0;
-				if (char.IsLetter(c)) f |= Alpha;
-				if (char.IsControl(c)) f |= Cntrl;
-				if (c >= '0' && c <= '9') f |= Digit;
-				if (char.IsLower(c)) f |= Lower;
-				if (!char.IsControl(c) && !char.IsWhiteSpace(c) && !char.IsLetterOrDigit(c)) f |= Punct;
-				if (c == ' ' || (c >= '\t' && c <= '\r')) f |= Space;
-				if (char.IsUpper(c)) f |= Upper;
-				if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) f |= XDigit;
-				classes[i] = (byte)f;
-			}
+			if (length == 0 || length > LongestKept)
+				return LuaPatternCode.Make(script, pat, anchors);
 
-			return classes;
+			// Patterns of a program often begin and end alike.
+			int slot = (length + pat[0] + pat[length >> 1] * 3 + pat[length >> 2] * 5 + pat[length - 1] * 7) & (KeptPatterns - 1);
+			LuaPatternCode code = script.Patterns != null ? script.Patterns[slot] : null;
+
+			if (code != null && (ReferenceEquals(code.Text, pat) || code.Text == pat) && (code.Anchors == anchors || pat[0] != '^'))
+				return code;
+
+			code = LuaPatternCode.Make(script, pat, anchors);
+
+			if (script.Patterns == null)
+				script.Patterns = new LuaPatternCode[KeptPatterns];
+
+			return script.Patterns[slot] = code;
 		}
 
-		// The state is taken from the per-thread slot while in use, so a callback of gsub that calls
+		// The state is taken from the script while in use, so a callback of gsub that calls
 		// the string library again gets a state of its own. A state lost to an error is not returned.
-		static LuaPatterns Rent(ScriptExecutionContext executionContext, string src, string pat)
+		internal static LuaPatterns Rent(Processor processor, string src, LuaPatternCode code)
 		{
-			LuaPatterns ms = t_Free ?? new LuaPatterns();
-			t_Free = null;
-			ms.m_Context = executionContext;
-			// Lua 5.5 mode has the classes of C's "C" locale: no letter, space or control character above 127.
-			ms.m_Classes = executionContext.Lua55 ? s_AsciiClasses : s_Classes;
-			executionContext.LibraryWork(0); // the steps that Release left
-			executionContext.StringWork(pat.Length);
+			Script script = processor.GetScript();
+			LuaPatterns ms = script.FreePatternState ?? new LuaPatterns();
+			script.FreePatternState = null;
+			ms.m_Processor = processor;
+			processor.LibraryWork(0); // the steps that Release left
+			processor.StringWork(code.Text.Length);
 			ms.m_Src = src;
 			ms.m_SrcEnd = src.Length;
-			ms.m_Pat = pat;
-			ms.m_PatEnd = pat.Length;
+			ms.m_Code = code;
+			ms.m_Items = code.Items;
+			ms.m_Level = code.Captures; // of a match, which has gone through the whole pattern
 			return ms;
 		}
 
-		// The state goes to any Script of the thread, its steps stay with this one. The interrupt handler does not run
-		// here: the result of the function is already in the context, and Lua code could replace it.
-		void Release()
+		// The interrupt handler does not run here: the result of the function is already in the context, and Lua code
+		// could replace it.
+		internal void Release()
 		{
-			m_Context.AddLibraryWork(StepBatch - m_Steps);
+			m_Processor.AddLibraryWork(StepBatch - m_Steps);
 			m_Steps = StepBatch;
-			m_Context = null;
 			m_Src = null;
-			m_Pat = null;
-			t_Free = this;
+			m_Code = null;
+			m_Items = null;
+			m_Processor.GetScript().FreePatternState = this;
+			m_Processor = null; // that of a coroutine, with its stacks
 		}
 
 		// ---------------------------------------------------------------------------------------
@@ -129,7 +127,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		const int MaxPlainWork = 1 << 24;
 		const int MaxPlainPattern = 1 << 12;
 
-		static int IndexOfPlain(ScriptExecutionContext executionContext, string s, string p, int start)
+		internal static int IndexOfPlain(Processor processor, string s, string p, int start)
 		{
 			long places = (long)s.Length - p.Length - start + 1;
 
@@ -150,7 +148,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					if (at >= 0)
 						return at;
 
-					executionContext.LibraryWork((int)(((long)count * p.Length) >> 10));
+					processor.LibraryWork((int)(((long)count * p.Length) >> 10));
 				}
 
 				return -1;
@@ -178,7 +176,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				if (string.CompareOrdinal(s, i, p, 0, p.Length) == 0)
 					return i;
 
-				executionContext.LibraryWork(p.Length >> 4);
+				processor.LibraryWork(p.Length >> 4);
 			}
 
 			return -1;
@@ -199,107 +197,155 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			else if (init > ls + 1)
 				return DynValue.Nil;
 
+			int e;
+			LuaPatterns ms;
+			int s1 = Search(executionContext.Processor, s, p, null, init, find, find && args.GetLuaValue(3).CastToBool(), out e, out ms);
+
+			if (s1 < 0)
+				return DynValue.Nil;
+
+			if (ms == null)
+				return executionContext.Results((long)s1 + 1, (long)e);
+
+			DynValue result;
+
 			if (find)
-				executionContext.StringWork(p.Length); // for the look at every character below
-
-			if (find && (args.GetLuaValue(3).CastToBool() || p.IndexOfAny(s_Specials) < 0))
 			{
-				// nearly every search is short: no call for those
-				int at = ((long)s.Length * p.Length <= MaxPlainWork)
-					? s.IndexOf(p, init - 1, StringComparison.Ordinal)
-					: IndexOfPlain(executionContext, s, p, init - 1);
-				if (at < 0)
-					return DynValue.Nil;
-				return executionContext.Results((long)at + 1, (long)at + p.Length);
+				LuaValue[] values = ms.m_Results;
+				values[0].Set(LibraryResults.Integer(executionContext, s1 + 1));
+				values[1].Set(LibraryResults.Integer(executionContext, e));
+
+				for (int i = 0; i < ms.m_Level; i++)
+					values[i + 2] = ms.Capture(i, -1, -1);
+
+				result = executionContext.Results(values, ms.m_Level + 2);
 			}
-
-			LuaPatterns ms = Rent(executionContext, s, p);
-			bool anchor = p.Length > 0 && p[0] == '^';
-			int pstart = anchor ? 1 : 0;
-			int s1 = init - 1;
-
-			do
+			else
 			{
-				ms.m_Level = 0;
-				ms.m_Depth = MaxCalls;
-				int e = ms.Match(s1, pstart);
-
-				if (e >= 0)
-				{
-					DynValue result;
-
-					if (find)
-					{
-						LuaValue[] values = ms.m_Results;
-
-						if (executionContext != null && executionContext.Lua55)
-						{
-							values[0].SetInteger(s1 + 1);
-							values[1].SetInteger(e);
-						}
-						else
-						{
-							values[0].SetNumber(s1 + 1);
-							values[1].SetNumber(e);
-						}
-
-						for (int i = 0; i < ms.m_Level; i++)
-							values[i + 2] = ms.Capture(i, -1, -1);
-						result = executionContext.Results(values, ms.m_Level + 2);
-					}
-					else
-					{
-						result = ms.GetCaptures(executionContext, s1, e);
-					}
-
-					ms.Release();
-					return result;
-				}
+				result = ms.GetCaptures(executionContext, s1, e);
 			}
-			while (s1++ < ms.m_SrcEnd && !anchor);
 
 			ms.Release();
-			return DynValue.Nil;
+			return result;
+		}
+
+		/// <summary>
+		/// Where the first match from <paramref name="init"/> on (1 is the first character) begins and ends, or -1. The captures
+		/// are in <paramref name="ms"/>, which the caller releases, unless that is null: the text was looked for as it is.
+		/// <paramref name="code"/> is the pattern, or null when the caller does not have it.
+		/// </summary>
+		static int Search(Processor processor, string s, string p, LuaPatternCode code, int init, bool find, bool plain, out int e, out LuaPatterns ms)
+		{
+			ms = null;
+
+			if (find)
+			{
+				processor.StringWork(p.Length); // for the look at every character
+
+				if (!plain)
+				{
+					if (code == null && p.Length <= LongestKept)
+						code = CodeOf(processor, p, true);
+
+					plain = code != null ? code.IsPlain : LuaPatternCode.HasNoSpecials(processor.GetScript(), p);
+				}
+
+				if (plain)
+				{
+					// nearly every search is short: no call for those
+					int at = ((long)s.Length * p.Length <= MaxPlainWork)
+						? s.IndexOf(p, init - 1, StringComparison.Ordinal)
+						: IndexOfPlain(processor, s, p, init - 1);
+					e = at + p.Length;
+					return at;
+				}
+			}
+
+			ms = Rent(processor, s, code ?? CodeOf(processor, p, true));
+			int s1 = init - 1;
+			e = ms.FindFrom(ref s1);
+
+			if (e >= 0)
+				return s1;
+
+			ms.Release();
+			ms = null;
+			return -1;
 		}
 
 		const int NoLast = -2;
 
-		// The iterator's state lives in its delegate, not in CallbackFunction.AdditionalData: a call through
-		// pcall or another C# function runs with that function's execution context.
+		// The callback of the iterator has its state from its delegate, not from CallbackFunction.AdditionalData: a call through
+		// pcall or another C# function runs with that function's execution context. A loop in register code needs no delegate, and
+		// so it is made when somebody asks for it (CallbackOf).
 		sealed class GMatchState
 		{
 			public string Src;
-			public string Pat;
+			public LuaPatternCode Code;
 			public int Pos;
 			// The end of the last match: Lua 5.4 and later give no empty match there. NoLast in Lua 5.2.
 			public int Last;
 
 			public DynValue Step(ScriptExecutionContext executionContext, CallbackArguments args)
 			{
-				LuaPatterns ms = Rent(executionContext, Src, Pat);
+				int s, e;
+				LuaPatterns ms = Next(executionContext.Processor, out s, out e);
 
-				for (int src = Pos; src <= ms.m_SrcEnd; src++)
+				if (ms == null)
+					return DynValue.Nil;
+
+				DynValue result = ms.GetCaptures(executionContext, s, e);
+				ms.Release();
+				return result;
+			}
+
+			// The state with the next match, or null after the last one.
+			LuaPatterns Next(Processor processor, out int s, out int e)
+			{
+				LuaPatterns ms = Rent(processor, Src, Code);
+
+				for (s = Pos; s <= ms.m_SrcEnd; s++)
 				{
-					ms.m_Level = 0;
-					ms.m_Depth = MaxCalls;
-					int e = ms.Match(src, 0);
+					e = ms.FindFrom(ref s);
 
-					if (e >= 0 && e != Last)
+					if (e < 0)
+						break;
+
+					if (e != Last)
 					{
 						// An empty match moves on by one position.
-						Pos = (e == src && Last == NoLast) ? e + 1 : e;
+						Pos = (e == s && Last == NoLast) ? e + 1 : e;
 
 						if (Last != NoLast)
 							Last = e;
 
-						DynValue result = ms.GetCaptures(executionContext, src, e);
-						ms.Release();
-						return result;
+						return ms;
 					}
 				}
 
+				e = -1;
 				ms.Release();
-				return DynValue.Nil;
+				return null;
+			}
+
+			/// <summary>
+			/// A step of a generic for, whose <paramref name="wanted"/> variables are the registers from
+			/// <paramref name="to"/> on: 1, 0 at the end, or -1 when the library has to raise an error.
+			/// </summary>
+			public int StepInto(Processor processor, LuaValue[] items, int to, int wanted)
+			{
+				if (Code.CanFail)
+					return -1;
+
+				int s, e;
+				LuaPatterns ms = Next(processor, out s, out e);
+
+				if (ms == null)
+					return 0;
+
+				ms.CapturesInto(items, to, wanted, s, e);
+				ms.Release();
+				return 1;
 			}
 		}
 
@@ -317,8 +363,82 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				start = init > 0 ? Math.Min(init - 1, s.Length + 1) : init == 0 || init < -s.Length ? 0 : s.Length + init;
 			}
 
-			var state = new GMatchState { Src = s, Pat = p, Pos = start, Last = last };
-			return CallbackFunction.NewInternal(state.Step, "gmatch");
+			var state = new GMatchState { Src = s, Code = CodeOf(executionContext.Processor, p, false), Pos = start, Last = last };
+			var iterator = new CallbackFunction(state, "gmatch") { BuiltinId = Processor.BuiltinGMatch };
+			return executionContext.Result(LuaValue.FromObject(DataType.ClrFunction, iterator));
+		}
+
+		/// <summary>
+		/// The callback of a function that was made without one, from its <see cref="CallbackFunction.AdditionalData"/>.
+		/// </summary>
+		internal static Func<ScriptExecutionContext, CallbackArguments, DynValue> CallbackOf(object state)
+		{
+			GMatchState iterator = state as GMatchState;
+			return iterator != null ? iterator.Step : (Func<ScriptExecutionContext, CallbackArguments, DynValue>)null;
+		}
+
+		// Also of an iterator that a host gave other data.
+		static GMatchState StateOf(CallbackFunction callback)
+		{
+			return callback.AdditionalData as GMatchState ?? callback.ClrCallback.Target as GMatchState;
+		}
+
+		internal static int StepInto(CallbackFunction iterator, Processor processor, LuaValue[] items, int to, int wanted)
+		{
+			GMatchState state = iterator.AdditionalData as GMatchState;
+			return state != null ? state.StepInto(processor, items, to, wanted) : -1;
+		}
+
+		/// <summary>
+		/// find or match with two strings, for register code: the results go to the <paramref name="wanted"/> registers from
+		/// <paramref name="to"/> on. False with nothing done when the library has to raise an error.
+		/// </summary>
+		internal static bool FindInto(Processor processor, LuaValue[] items, string s, string p, int init, bool find, bool plain, int to, int wanted)
+		{
+			int ls = s.Length;
+
+			if (init < 0)
+				init = (-init > ls) ? 0 : ls + init + 1;
+			if (init < 1)
+				init = 1;
+
+			LuaPatternCode code = null;
+
+			if (!plain && (p.Length > LongestKept || (code = CodeOf(processor, p, true)).CanFail))
+				return false;
+
+			int e = 0, given = 0, s1 = -1;
+			LuaPatterns ms = null;
+
+			if (init <= ls + 1)
+				s1 = Search(processor, s, p, code, init, find, plain, out e, out ms);
+
+			if (s1 >= 0 && find)
+			{
+				if (wanted > 0)
+					processor.SetWhole(ref items[to], s1 + 1);
+				if (wanted > 1)
+					processor.SetWhole(ref items[to + 1], e);
+
+				given = 2;
+			}
+
+			if (ms != null)
+			{
+				// find gives no text for a pattern without captures
+				if (!find || ms.m_Level > 0)
+				{
+					ms.CapturesInto(items, to + given, wanted - given, s1, e);
+					given = wanted;
+				}
+
+				ms.Release();
+			}
+
+			for (; given < wanted; given++)
+				items[to + given].SetNil();
+
+			return true;
 		}
 
 		/// <summary>
@@ -326,12 +446,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// </summary>
 		internal static void MeasureIterator(CallbackFunction callback, MemoryMeter meter)
 		{
-			GMatchState state = callback.ClrCallback.Target as GMatchState;
+			GMatchState state = StateOf(callback);
 
 			if (state != null)
 			{
 				meter.Add(state.Src);
-				meter.Add(state.Pat);
+				meter.Add(state.Code, state.Code.Bytes);
 			}
 		}
 
@@ -340,7 +460,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// </summary>
 		internal static long IteratorBytes(CallbackFunction callback)
 		{
-			return callback != null && callback.ClrCallback.Target is GMatchState ? 24 : 0;
+			return callback != null && StateOf(callback) != null ? 24 : 0;
 		}
 
 		internal static DynValue GSub(ScriptExecutionContext executionContext, CallbackArguments args)
@@ -375,10 +495,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						+ (executionContext.Lua55 ? ", got " + (args.Count > 2 ? args[2].Type.ToErrorTypeString() : "no value") : ""));
 			}
 
-			LuaPatterns ms = Rent(executionContext, src, p);
+			LuaPatterns ms = Rent(executionContext.Processor, src, CodeOf(executionContext.Processor, p, true));
 			StringBuilder b = ms.m_Buffer;
-			bool anchor = p.Length > 0 && p[0] == '^';
-			int pstart = anchor ? 1 : 0;
+			bool anchor = ms.m_Code.Anchored;
 			int s = 0, n = 0;
 			// The end of the last match, where Lua 5.4 and later take no empty one; NoLast in Lua 5.2.
 			int last = executionContext != null && executionContext.Lua55 ? -1 : NoLast;
@@ -388,9 +507,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			while (n < maxN)
 			{
-				ms.m_Level = 0;
-				ms.m_Depth = MaxCalls;
-				int e = ms.Match(s, pstart);
+				int e = ms.FindFrom(ref s);
 
 				if (e >= 0 && e != last)
 				{
@@ -407,7 +524,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						}
 						catch (OutOfMemoryException)
 						{
-							throw LongText.NotEnoughMemory();
+							throw ScriptRuntimeException.NotEnoughMemory();
 						}
 					}
 					else
@@ -508,7 +625,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			while (i < l)
 			{
-				m_Context.CheckBuffer(b.Length);
+				CheckBuffer(b.Length);
 				int esc = news.IndexOf(Esc, i);
 
 				if (esc < 0)
@@ -530,6 +647,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				else if (c == '0')
 				{
 					b.Append(m_Src, s, e - s);
+					LongText.CheckLength(b.Length);
+					Step(1 + ((e - s) >> 4));
 				}
 				else
 				{
@@ -541,6 +660,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 						b.Append(m_Src, s, e - s);
 					else
 						b.Append(GetCapture(k, s, e).ToPrintStringPlain());
+
+					// Many captures of a long text: before the next one, not after the whole replacement.
+					LongText.CheckLength(b.Length);
+					Step(1 + (k < m_Level && m_CapLen[k] >= 0 ? m_CapLen[k] >> 4 : 0));
 				}
 
 				i++;
@@ -581,7 +704,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			else if (value.Type == DataType.String)
 				LongText.Append(b, value.String);
 			else if (Processor.IsNumber(value.Type))
-				b.Append(value.Type == DataType.Number && m_Context.Lua55 ? NumberFormatting.ToLua55String(value.Number) : value.CastToString());
+				b.Append(value.Type == DataType.Number && m_Processor.Lua55 ? NumberFormatting.ToLua55String(value.Number) : value.CastToString());
 			else
 				throw new ScriptRuntimeException("invalid replacement value (a {0})", value.Type.ToErrorTypeString());
 		}
@@ -621,7 +744,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// Lua 5.4 and later name the capture.
 		ScriptRuntimeException InvalidCapture(int i)
 		{
-			return new ScriptRuntimeException(m_Context != null && m_Context.Lua55 ? "invalid capture index %" + (i + 1) : "invalid capture index");
+			return new ScriptRuntimeException(m_Processor.Lua55 ? "invalid capture index %" + (i + 1) : "invalid capture index");
 		}
 
 		// Capture i of the current match, or the whole match s..e when the pattern has no captures.
@@ -639,9 +762,37 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			if (l == CapUnfinished)
 				throw new ScriptRuntimeException("unfinished capture");
 			if (l == CapPosition)
-				return LibraryResults.Integer(m_Context, m_CapInit[i] + 1);
+				return Whole(m_CapInit[i] + 1);
 
 			return LuaValue.FromString(LongText.Substring(m_Src, m_CapInit[i], l));
+		}
+
+		LuaValue Whole(int n)
+		{
+			return m_Processor.Lua55 ? LuaValue.FromInteger(n) : LuaValue.FromNumber(n);
+		}
+
+		void CheckBuffer(int length)
+		{
+			if (length > 4096)
+				m_Processor.GetScript().CheckBuffer(length);
+		}
+
+		// The captures of the match s..e, or its text, as the first of wanted values, and nil for the rest.
+		void CapturesInto(LuaValue[] items, int to, int wanted, int s, int e)
+		{
+			int n = m_Level == 0 ? 1 : m_Level;
+
+			for (int i = 0; i < wanted; i++)
+			{
+				if (i < n)
+				{
+					items[to + i].Set(Capture(i, s, e));
+					m_Processor.ChargeText(ref items[to + i]);
+				}
+				else
+					items[to + i].SetNil();
+			}
 		}
 
 		DynValue GetCapture(int i, int s, int e)
@@ -664,140 +815,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// Matcher. Positions are indices; -1 is no match.
 		// ---------------------------------------------------------------------------------------
 
-		int Match(int s, int p)
-		{
-			if (m_Depth-- == 0)
-				throw new ScriptRuntimeException("pattern too complex");
-
-			while (p != m_PatEnd)
-			{
-				// Every match attempt, every backtracking step and every item of the pattern comes through here:
-				// count them, so a long gsub or a pattern that backtracks for minutes can be interrupted.
-				Step(1);
-
-				switch (m_Pat[p])
-				{
-					case '(':
-						if (p + 1 < m_PatEnd && m_Pat[p + 1] == ')')
-							s = StartCapture(s, p + 2, CapPosition);
-						else
-							s = StartCapture(s, p + 1, CapUnfinished);
-						goto done;
-
-					case ')':
-						s = EndCapture(s, p + 1);
-						goto done;
-
-					case '$':
-						if (p + 1 == m_PatEnd)
-						{
-							if (s != m_SrcEnd)
-								s = -1;
-							goto done;
-						}
-						break;
-
-					case Esc:
-						if (p + 1 == m_PatEnd)
-							break;
-
-						char next = m_Pat[p + 1];
-
-						if (next == 'b')
-						{
-							s = MatchBalance(s, p + 2);
-							if (s < 0)
-								goto done;
-							p += 4;
-							continue;
-						}
-
-						if (next == 'f')
-						{
-							p += 2;
-							if (p == m_PatEnd || m_Pat[p] != '[')
-								throw new ScriptRuntimeException("missing '[' after '%f' in pattern");
-
-							int ep = ClassEnd(p);
-							char previous = (s == 0) ? '\0' : m_Src[s - 1];
-							char current = (s < m_SrcEnd) ? m_Src[s] : '\0';
-
-							if (!MatchBracketClass(previous, p, ep - 1) && MatchBracketClass(current, p, ep - 1))
-							{
-								p = ep;
-								continue;
-							}
-
-							s = -1;
-							goto done;
-						}
-
-						if (next >= '0' && next <= '9')
-						{
-							s = MatchCapture(s, next);
-							if (s < 0)
-								goto done;
-							p += 2;
-							continue;
-						}
-
-						break;
-				}
-
-				// A single-character class with an optional suffix.
-				int end = ClassEnd(p);
-				char suffix = (end < m_PatEnd) ? m_Pat[end] : '\0';
-
-				if (!SingleMatch(s, p, end))
-				{
-					if (suffix == '*' || suffix == '?' || suffix == '-')
-					{
-						p = end + 1;
-						continue;
-					}
-
-					s = -1;
-					goto done;
-				}
-
-				switch (suffix)
-				{
-					case '?':
-						int res = Match(s + 1, end + 1);
-						if (res >= 0)
-						{
-							s = res;
-							goto done;
-						}
-						p = end + 1;
-						continue;
-
-					case '+':
-						s = MaxExpand(s + 1, p, end);
-						goto done;
-
-					case '*':
-						s = MaxExpand(s, p, end);
-						goto done;
-
-					case '-':
-						s = MinExpand(s, p, end);
-						goto done;
-
-					default:
-						s++;
-						p = end;
-						continue;
-				}
-			}
-
-			done:
-			m_Depth++;
-			return s;
-		}
-
 		// Counts work for the interrupt handler, for 8 characters gone over in a loop as for one step.
-		void Step(int n)
+		internal void Step(int n)
 		{
 			if ((m_Steps -= n) <= 0)
 				ReportSteps();
@@ -807,130 +826,246 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		{
 			int steps = StepBatch - m_Steps;
 			m_Steps = StepBatch;
-			m_Context.LibraryWork(steps);
-			m_Context.CheckBuffer(m_Buffer.Length);
+			m_Processor.LibraryWork(steps);
+			CheckBuffer(m_Buffer.Length);
 		}
 
-		int ClassEnd(int p)
-		{
-			int start = p;
-			char c = m_Pat[p++];
-
-			if (c == Esc)
-			{
-				if (p == m_PatEnd)
-					throw new ScriptRuntimeException("malformed pattern (ends with '%')");
-				return p + 1;
-			}
-
-			if (c == '[')
-			{
-				if (p < m_PatEnd && m_Pat[p] == '^')
-					p++;
-
-				// Look for a ']'. The first character is always a member, so "[]]" holds a ']'.
-				do
-				{
-					if (p == m_PatEnd)
-						throw new ScriptRuntimeException("malformed pattern (missing ']')");
-					if (m_Pat[p++] == Esc && p < m_PatEnd)
-						p++;
-				}
-				while (p == m_PatEnd || m_Pat[p] != ']');
-
-				Step((p - start) >> 3);
-				return p + 1;
-			}
-
-			return p;
-		}
-
-		bool MatchClass(char c, char cl)
-		{
-			int mask;
-
-			switch (cl)
-			{
-				case 'a': case 'A': mask = Alpha; break;
-				case 'c': case 'C': mask = Cntrl; break;
-				case 'd': case 'D': mask = Digit; break;
-				case 'g': case 'G': mask = Alpha | Digit | Punct; break;
-				case 'l': case 'L': mask = Lower; break;
-				case 'p': case 'P': mask = Punct; break;
-				case 's': case 'S': mask = Space; break;
-				case 'u': case 'U': mask = Upper; break;
-				case 'w': case 'W': mask = Alpha | Digit; break;
-				case 'x': case 'X': mask = XDigit; break;
-				case 'z': case 'Z': return (c == '\0') == (cl == 'z');
-				default: return cl == c;
-			}
-
-			bool res = c < 256 && (m_Classes[c] & mask) != 0;
-			return (cl >= 'a') ? res : !res;
-		}
-
-		// p is the '[' of the set and ec its ']'.
-		bool MatchBracketClass(char c, int p, int ec)
-		{
-			bool sig = true;
-
-			if (m_Pat[p + 1] == '^')
-			{
-				sig = false;
-				p++;
-			}
-
-			while (++p < ec)
-			{
-				char pc = m_Pat[p];
-
-				if (pc == Esc)
-				{
-					p++;
-					if (MatchClass(c, m_Pat[p]))
-						return sig;
-				}
-				else if (m_Pat[p + 1] == '-' && p + 2 < ec)
-				{
-					p += 2;
-					if (pc <= c && c <= m_Pat[p])
-						return sig;
-				}
-				else if (pc == c)
-				{
-					return sig;
-				}
-			}
-
-			return !sig;
-		}
-
-		bool SingleMatch(int s, int p, int ep)
+		// Where s is outside the subject there is no character.
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		bool Fits(ref LuaPatternCode.Item item, int s)
 		{
 			if (s >= m_SrcEnd)
 				return false;
 
 			char c = m_Src[s];
+			return item.Set == null ? c == item.First : c < 256 ? item.Set[c] : HasFar(ref item, c);
+		}
 
-			switch (m_Pat[p])
+		// A set with characters from 256 on is looked through for each of those; the table answers for the others.
+		bool HasFar(ref LuaPatternCode.Item item, char c)
+		{
+			if (item.Far == LuaPatternCode.Far.Look)
+				Step(Math.Min(item.End - item.Index, StepBatch) >> 3); // it reports the rest on the way
+
+			return m_Code.HasFar(ref item, c, this);
+		}
+
+		// The first place from s on whose character the item takes, or (want false) does not take, or the end.
+		int Skip(int s, ref LuaPatternCode.Item item, bool want, int costOf64)
+		{
+			string src = m_Src;
+			bool[] set = item.Set;
+
+			for (;;)
 			{
-				case '.': return true;
-				case Esc: return MatchClass(c, m_Pat[p + 1]);
-				case '[': return MatchBracketClass(c, p, ep - 1);
-				default: return m_Pat[p] == c;
+				int from = s, stop = Math.Min(m_SrcEnd, s + Piece);
+
+				if (set == null)
+				{
+					char first = item.First;
+
+					while (s < stop && (src[s] == first) == want)
+						s++;
+				}
+				else
+				{
+					while (s < stop)
+					{
+						char c = src[s];
+
+						if ((c < 256 ? set[c] : HasFar(ref item, c)) != want)
+							break;
+
+						s++;
+					}
+				}
+
+				if (s - from >= 64 || !want)
+					Step((int)((long)(s - from) * costOf64 >> 6));
+
+				if (s < stop || s == m_SrcEnd)
+					return s;
 			}
 		}
 
-		int MatchBalance(int s, int p)
+		// The end of the first match that begins at s or, without an anchor, after it, and s where it begins; -1 when there
+		// is none, with s where the search ended.
+		int FindFrom(ref int s)
 		{
-			if (p >= m_PatEnd - 1)
-				throw new ScriptRuntimeException("malformed pattern (missing arguments to '%b')");
+			ref LuaPatternCode.Item first = ref m_Items[0];
+			bool anchored = m_Code.Anchored;
 
-			if (s >= m_SrcEnd || m_Src[s] != m_Pat[p])
+			for (;; s++)
+			{
+				if (!anchored && first.Need >= 0)
+				{
+					// No match begins at a character that the first item does not take.
+					s = Skip(s, ref m_Items[first.Need], false, 64 * Math.Min(first.NeedCost, StepBatch));
+
+					if (s == m_SrcEnd)
+						return -1;
+				}
+
+				int e = Match(s, 0, LuaPatternCode.MaxCalls);
+
+				if (e >= 0)
+					return e;
+				if (anchored || s >= m_SrcEnd)
+					return -1;
+			}
+		}
+
+		// The end of the match of the items from p on at s. No capture needs to be put back after a failure: what a match
+		// tries again goes through all the parentheses that come later.
+		int Match(int s, int p, int depth)
+		{
+			if (depth-- == 0)
+				throw new ScriptRuntimeException("pattern too complex");
+
+			for (;; p++)
+			{
+				ref LuaPatternCode.Item item = ref m_Items[p];
+
+				// Every match attempt, every backtracking step and every item of the pattern comes through here:
+				// count them, so a long gsub or a pattern that backtracks for minutes can be interrupted.
+				if ((m_Steps -= item.Cost) <= 0)
+					ReportSteps();
+
+				if (item.Kind <= LuaPatternCode.Kind.Set)
+				{
+					bool fits = Fits(ref item, s);
+
+					switch (item.Suffix)
+					{
+						case '\0':
+							if (!fits)
+								return -1;
+							s++;
+							continue;
+
+						case '+':
+							return fits ? MaxExpand(s, p, depth, 1) : -1;
+
+						case '*':
+							if (!fits)
+								continue;
+							return MaxExpand(s, p, depth, 0);
+
+						case '-':
+							if (!fits)
+								continue;
+
+							for (;;)
+							{
+								int end = Match(s, p + 1, depth);
+
+								if (end >= 0)
+									return end;
+								if (!Fits(ref item, s))
+									return -1;
+								s++;
+							}
+
+						default:
+							if (fits)
+							{
+								int end = Match(s + 1, p + 1, depth);
+
+								if (end >= 0)
+									return end;
+							}
+							continue;
+					}
+				}
+
+				switch (item.Kind)
+				{
+					case LuaPatternCode.Kind.Done:
+						return s;
+
+					case LuaPatternCode.Kind.Text:
+						string literal = m_Code.Text;
+
+						for (int text = item.Index; ;)
+						{
+							int from = s, stop = Math.Min(item.End, text + Piece);
+
+							while (text < stop && s < m_SrcEnd && m_Src[s] == literal[text])
+							{
+								s++;
+								text++;
+							}
+
+							Step(s - from);
+
+							if (text < stop)
+								return -1;
+							if (text == item.End)
+								break;
+						}
+
+						continue;
+
+					case LuaPatternCode.Kind.Open:
+						m_CapInit[item.Index] = s;
+						m_CapLen[item.Index] = CapUnfinished;
+						break;
+
+					case LuaPatternCode.Kind.OpenPosition:
+						m_CapInit[item.Index] = s;
+						m_CapLen[item.Index] = CapPosition;
+						break;
+
+					case LuaPatternCode.Kind.Close:
+						m_CapLen[item.Index] = s - m_CapInit[item.Index];
+						break;
+
+					case LuaPatternCode.Kind.End:
+						return s == m_SrcEnd ? s : -1;
+
+					case LuaPatternCode.Kind.Balance:
+						s = MatchBalance(s, item.First, item.Second);
+						if (s < 0)
+							return -1;
+						continue;
+
+					case LuaPatternCode.Kind.Frontier:
+						if (HasOrEnd(ref item, s - 1) || !HasOrEnd(ref item, s))
+							return -1;
+						continue;
+
+					case LuaPatternCode.Kind.Back:
+						// A position capture has no text and never matches.
+						int start = m_CapInit[item.Index], length = m_CapLen[item.Index];
+						if (length > 0)
+							Step(length >> 4);
+						if (length < 0 || m_SrcEnd - s < length || string.CompareOrdinal(m_Src, start, m_Src, s, length) != 0)
+							return -1;
+						s += length;
+						continue;
+
+					default:
+						throw new ScriptRuntimeException(m_Code.Error);
+				}
+
+				// A parenthesis is one of the calls that Lua counts.
+				if (depth-- == 0)
+					throw new ScriptRuntimeException("pattern too complex");
+			}
+		}
+
+		// For %f: the character '\0' stands before and after the subject.
+		bool HasOrEnd(ref LuaPatternCode.Item item, int s)
+		{
+			char c = s < 0 || s >= m_SrcEnd ? '\0' : m_Src[s];
+			return c < 256 ? item.Set[c] : HasFar(ref item, c);
+		}
+
+		int MatchBalance(int s, char b, char e)
+		{
+			if (s >= m_SrcEnd || m_Src[s] != b)
 				return -1;
 
-			char b = m_Pat[p];
-			char e = m_Pat[p + 1];
 			int cont = 1;
 
 			while (++s < m_SrcEnd)
@@ -954,89 +1089,33 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return -1;
 		}
 
-		int MaxExpand(int s, int p, int ep)
+		// item* and item+ at s, where the item takes the first character.
+		int MaxExpand(int s, int p, int depth, int least)
 		{
-			int i = 0;
-			while (SingleMatch(s + i, p, ep))
-			{
-				if ((++i & 63) == 0)
-					Step(8 * Math.Min(ep - p, StepBatch));
-			}
+			ref LuaPatternCode.Item item = ref m_Items[p];
+			int from = s + least;
+			s = Skip(s + 1, ref item, true, item.End > 0 ? 8 * Math.Min(item.End - item.Index + 1, StepBatch) : 16);
+			ref LuaPatternCode.Item next = ref m_Items[p + 1];
+
+			if (next.Kind == LuaPatternCode.Kind.Done && depth > 0)
+				return s;
 
 			// Try with the most repetitions first, then one fewer each time.
-			while (i >= 0)
+			bool known = next.Need >= 0 && depth > next.NeedDepth;
+
+			for (; s >= from; s--)
 			{
-				int res = Match(s + i, ep + 1);
-				if (res >= 0)
-					return res;
-				i--;
+				if (known && !Fits(ref m_Items[next.Need], s))
+				{
+					Step(next.NeedCost);
+					continue;
+				}
+
+				int end = Match(s, p + 1, depth);
+
+				if (end >= 0)
+					return end;
 			}
-
-			return -1;
-		}
-
-		int MinExpand(int s, int p, int ep)
-		{
-			for (;;)
-			{
-				int res = Match(s, ep + 1);
-
-				if (res >= 0)
-					return res;
-				if (SingleMatch(s, p, ep))
-					s++;
-				else
-					return -1;
-			}
-		}
-
-		int StartCapture(int s, int p, int what)
-		{
-			if (m_Level >= MaxCaptures)
-				throw new ScriptRuntimeException("too many captures");
-
-			m_CapInit[m_Level] = s;
-			m_CapLen[m_Level] = what;
-			m_Level++;
-
-			int res = Match(s, p);
-			if (res < 0)
-				m_Level--;
-			return res;
-		}
-
-		int EndCapture(int s, int p)
-		{
-			int l = CaptureToClose();
-			m_CapLen[l] = s - m_CapInit[l];
-
-			int res = Match(s, p);
-			if (res < 0)
-				m_CapLen[l] = CapUnfinished;
-			return res;
-		}
-
-		int CaptureToClose()
-		{
-			for (int level = m_Level - 1; level >= 0; level--)
-				if (m_CapLen[level] == CapUnfinished)
-					return level;
-
-			throw new ScriptRuntimeException("invalid pattern capture");
-		}
-
-		int MatchCapture(int s, char digit)
-		{
-			int l = digit - '1';
-
-			if (l < 0 || l >= m_Level || m_CapLen[l] == CapUnfinished)
-				throw new ScriptRuntimeException("invalid capture index %" + (l + 1));
-
-			int len = m_CapLen[l];
-
-			// A position capture has no text and never matches.
-			if (len >= 0 && m_SrcEnd - s >= len && string.CompareOrdinal(m_Src, m_CapInit[l], m_Src, s, len) == 0)
-				return s + len;
 
 			return -1;
 		}

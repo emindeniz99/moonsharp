@@ -417,7 +417,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// One callback serves every object of a type: each use must find its own object among the operands.
-		[Lua52]
 		[Test]
 		public void Interop_Meta_FindsItsObjectAmongTheOperands()
 		{
@@ -444,6 +443,33 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					new[] { "return tostring(pcall(function() return a < c end))", "false" },
 				})
 					Assert.AreEqual(row[1], s.DoString(row[0]).String, row[0]);
+			}
+		}
+
+		public class Labelled
+		{
+			public string Name;
+		}
+
+		// A converter of the host for objects also has its say in ==, which compares what it gives.
+		[Test]
+		public void Interop_Equality_AsksTheConverterOfTheHost()
+		{
+			UserData.RegisterType<Labelled>();
+			Script.GlobalOptions.CustomConverters.SetScriptToClrCustomConversion(DataType.UserData, typeof(object),
+				v => v.UserData.Object is Labelled ? ((Labelled)v.UserData.Object).Name : v.UserData.Object);
+
+			try
+			{
+				Script s = new Script();
+				s.Globals["a"] = new Labelled { Name = "x" };
+				s.Globals["b"] = new Labelled { Name = "x" };
+				s.Globals["c"] = new Labelled { Name = "y" };
+				Assert.AreEqual("true false", s.DoString("return tostring(a == b) .. ' ' .. tostring(a == c)").String);
+			}
+			finally
+			{
+				Script.GlobalOptions.CustomConverters.SetScriptToClrCustomConversion(DataType.UserData, typeof(object), null);
 			}
 		}
 	}

@@ -5,6 +5,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class ChunkStatement : Statement, IClosureBuilder
 	{
+		// What the functions of a dump show for the main chunk.
+		internal const string ROOT_NAME = "<chunk-root>";
+
 		Statement m_Block;
 		RuntimeScopeFrame m_StackFrame;
 		SymbolRef m_Env;
@@ -16,6 +19,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.Scope.PushFunction(this, true);
 			m_Env = lcontext.Scope.DefineLocal(WellKnownSymbols.ENV);
 			m_VarArgs = lcontext.Scope.DefineLocal(WellKnownSymbols.VARARGS);
+			m_VarArgs.i_VarArgs = true;
 
 			m_Block = new CompositeStatement(lcontext);
 
@@ -28,9 +32,13 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			int meta = bc.Emit_Meta("<chunk-root>", OpCodeMetadataType.ChunkEntrypoint);
+			int meta = bc.Emit_Meta(ROOT_NAME, OpCodeMetadataType.ChunkEntrypoint);
 
 			bc.Emit_BeginFn(m_StackFrame);
+
+			if (bc.Script.Options.RegisterVm)
+				bc.RegisterCandidates.Add(new RegisterCandidate() { Body = m_Block, VarArgs = m_VarArgs.i_Index, IsChunk = true, Address = meta, Closes = m_StackFrame.HasToBeClosed });
+
 			bc.Emit_Args(m_VarArgs);
 
 			bc.Emit_Load(SymbolRef.Upvalue(WellKnownSymbols.ENV, 0));

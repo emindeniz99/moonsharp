@@ -14,7 +14,7 @@ Marks: [C] read in the code, [S] measured, [U] an estimate or an assumption.
 
 ## Measured
 
-`src/DevTools/Research/ChunkGrowth`: 1,000 different chunks each, loaded and run once in one `Script`, no
+`src/DevTools/Research/ChunkGrowth` (removed since; the last commit with it is `a67f02f9`): 1,000 different chunks each, loaded and run once in one `Script`, no
 reference kept. Heap after a full collection. A part is what the heap loses when reflection takes that part away.
 
 | Chunk | Characters | Instructions | Kept, .NET 8 | Text | Locations | Code | Kept, Mono 6.8 |

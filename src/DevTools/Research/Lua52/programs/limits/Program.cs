@@ -107,6 +107,14 @@ static class Limits
 		public Host()
 		{
 			Script = new Script(CoreModules.Preset_Complete);
+
+			// WATCHED=1: with a time limit that does not end, and the profiler on. Nothing may change.
+			if (Environment.GetEnvironmentVariable("WATCHED") == "1")
+			{
+				Script.TimeLimitMs = 600000;
+				new MoonSharp.Interpreter.Diagnostics.ScriptProfiler(Script).Enabled = true;
+			}
+
 			Script.Options.InterruptHandler = Interrupt;
 			Script.MemoryLimit = NoLimit;
 			Table g = Script.Globals;
@@ -220,14 +228,10 @@ static class Limits
 
 		double m_End;
 
-		/// <summary>What the script holds without the compiled chunks, which stay as long as it does.</summary>
+		/// <summary>What the script holds without the names of the chunks it loaded, which stay as long as it does.</summary>
 		public long Held()
 		{
-			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic;
-			Func<string, long> field = name => Convert.ToInt64(typeof(Script).GetField(name, any).GetValue(Script));
-			object code = typeof(Script).GetField("m_ByteCode", any).GetValue(Script);
-			var constants = (List<string>)code.GetType().GetField("LongStrings", any).GetValue(code);
-			return Script.MeasureMemory() - field("m_SourceBytes") - field("m_LoadBytes") - field("m_CodeBytes") - constants.Sum(c => 24 + 2L * c.Length);
+			return Script.MeasureMemory() - (long)typeof(Script).GetField("m_SourceBytes", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Script);
 		}
 
 		void Sample()
@@ -332,7 +336,7 @@ static class Limits
 			{
 				Table keep = environment.Table.Get("keep").Table;
 				// Through a global: only what the script itself can reach counts. First, because it lets go of some things.
-				Script.Globals["held"] = environment;
+				Script.Globals["held"] = DynValue.NewTable(Script, environment, chunk ?? DynValue.Nil);
 				result.Measured = Script.MeasureMemory() - measured;
 				Script.Globals["held"] = DynValue.Nil;
 				result.HeapGrowth = Heap() - m_HeapBefore;
@@ -374,6 +378,7 @@ static class Limits
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		if (args.Length < 1)
 		{
 			Console.Error.WriteLine("usage: limits programs.txt [seed] [findings to show of a kind] [only this program]");
@@ -431,7 +436,7 @@ static class Limits
 				s_Random = new Random(seed * 100003 + n);
 				string program = programs[n] + "\n";
 
-				// Code stays in a Script, so take a new one now and then.
+				// Names of chunks stay in a Script, so take a new one now and then.
 				if (used == null || n % 40 == 0)
 					used = new Host();
 
@@ -470,13 +475,16 @@ static class Limits
 				if (!endless && again.Outcome != Outcome.Stopped ? again.Text != free.Text : !Prefix(free.Text.TrimEnd('\n'), again.Text) && !Prefix(again.Text.TrimEnd('\n'), free.Text))
 					Find("2 another output after a stop", n, FirstDifference(free.Text, again.Text));
 
-				foreach (string how in new[] { "memory", "stop", "library", "time", "both" })
+				// The stacks grow at a few calls of thousands, and only a limit that a growth reaches shows what is wrong there.
+				bool calls = program.StartsWith("--calls", StringComparison.Ordinal);
+
+				foreach (string how in new[] { "memory", "stop", "library", "time", "both" }.Concat(Enumerable.Repeat("memory", calls ? 12 : 0)))
 				{
 					long before = used.Held(), limit = 0;
 
 					if (how == "memory" || how == "both")
 					{
-						double room = Math.Max(50000, counted * 1.3);
+						double room = Math.Max(calls ? 5000000 : 50000, counted * 1.3);
 						limit = used.Script.MemoryLimit = used.Script.MeasureMemory() + (long)Math.Exp(Math.Log(20000) + s_Random.NextDouble() * (Math.Log(room) - Math.Log(20000)));
 						used.Samples = 6;
 					}

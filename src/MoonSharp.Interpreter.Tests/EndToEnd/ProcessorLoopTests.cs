@@ -109,6 +109,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static int AutoYieldCycles(long counter)
 		{
 			Script s = new Script(CoreModules.None);
+			s.Options.RegisterVm = false; // this counts instructions of the stack code
 			DynValue fn = s.DoString(AutoYieldCode);
 			DynValue co = s.CreateCoroutine(fn);
 			co.Coroutine.AutoYieldCounter = counter;
@@ -178,7 +179,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// a coroutine that yields by itself and the code that resumes it.
 			Script s = new Script();
 			var seen = new List<long>();
-			s.Options.InterruptHandler = n => { seen.Add(n); return false; };
+			// After a slow C# function, as step() can be the first time, it gets its last count again.
+			s.Options.InterruptHandler = n => { if (seen.Count == 0 ? n > 1 : n != seen[seen.Count - 1]) seen.Add(n); return false; };
 			DynValue co = s.CreateCoroutine(s.DoString("return function() while true do end end"));
 			co.Coroutine.AutoYieldCounter = 100;
 			s.Globals["step"] = DynValue.NewCallback((ctx, args) => { co.Coroutine.Resume(); return DynValue.Nil; });
@@ -266,6 +268,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// A slot is not always wiped when its value goes, so the object in it must be: the stack would keep
 			// it alive. The same holds for a slot that changes from an object to a number.
 			Script s = new Script();
+			s.Options.RegisterVm = false; // registers: RegisterVm_LetsGoOfObjectsWhileTheCallRuns
 			int checks = 0;
 
 			s.Globals["check"] = (System.Action)(() =>

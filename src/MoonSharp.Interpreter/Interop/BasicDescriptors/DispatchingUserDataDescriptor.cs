@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using System.Reflection;
 using System.Threading;
 using MoonSharp.Interpreter.Compatibility;
@@ -86,6 +85,11 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			Name = type.FullName;
 			FriendlyName = friendlyName ?? type.Name;
 		}
+
+		/// <summary>
+		/// Whether this is code of a generator that did not say which members it hides (<see cref="UserDataRegistries.OldBindings"/>).
+		/// </summary>
+		internal bool IsOldBinding;
 
 		private bool IsPlain(int flag)
 		{
@@ -414,16 +418,17 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 					if (field != null && field.TryGetLuaValue(script, ud.Object, out result))
 						return true;
 
-					if (desc != null)
-						v = desc.GetValue(script, ud.Object);
+					OverloadedMethodMemberDescriptor method = AsMethod(desc);
 
 					// Binding an overload set to an object has no side effect and gives an equivalent callable
 					// every time; overloads and extension methods are resolved when it is called.
-					if (v != null && AsMethod(desc) != null)
+					if (method != null)
 					{
-						v = v.AsReadOnly();
+						v = LuaValue.FromObject(DataType.ClrFunction, method.GetCallbackFunction(script, ud.Object)).ToDynValue(); // read-only
 						ud.StoreBoundMember(script, name, version, v);
 					}
+					else if (desc != null)
+						v = desc.GetValue(script, ud.Object);
 				}
 			}
 
@@ -563,6 +568,23 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		{
 			OverloadedMethodMemberDescriptor method = IsPlain(PLAIN_INDEX) ? AsMethod(FindMemberFuzzy(name)) : null;
 			return method != null ? method.MethodCallback : null;
+		}
+
+		/// <summary>
+		/// The function that an earlier <see cref="IndexUserData(Script, UserData, DynValue, out LuaValue)"/> bound to the object, or null.
+		/// </summary>
+		internal DynValue FindBoundMember(Script script, UserData ud, string name)
+		{
+			return IsPlain(PLAIN_INDEX) ? ud.FindBoundMember(script, name, m_MembersVersion) : null;
+		}
+
+		/// <summary>
+		/// The field or property that <see cref="IndexUserData(Script, UserData, DynValue, out LuaValue)"/> reads under a
+		/// name, or <see cref="SetUserData"/> writes; null when it is anything else.
+		/// </summary>
+		internal IValueMemberDescriptor FindValueMember(string name, bool store)
+		{
+			return IsPlain(store ? PLAIN_SET_INDEX : PLAIN_INDEX) ? FindMemberFuzzy(name) as IValueMemberDescriptor : null;
 		}
 
 		/// <summary>
@@ -719,11 +741,11 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		void IOptimizableDescriptor.Optimize()
 		{
 			// Copies: this can run on a background thread while scripts add members (extension methods).
-			foreach (var m in this.m_MetaMembers.Values.ToArray().OfType<IOptimizableDescriptor>())
-				m.Optimize();
+			foreach (IMemberDescriptor m in new List<IMemberDescriptor>(m_MetaMembers.Values))
+				(m as IOptimizableDescriptor)?.Optimize();
 
-			foreach (var m in this.m_Members.Values.ToArray().OfType<IOptimizableDescriptor>())
-				m.Optimize();
+			foreach (IMemberDescriptor m in new List<IMemberDescriptor>(m_Members.Values))
+				(m as IOptimizableDescriptor)?.Optimize();
 		}
 
 		/// <summary>
@@ -759,7 +781,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			{
 				return (obj != null) ? obj.ToString() : null;
 			}
-			catch (Exception e)
+			catch (Exception)
 			{
 				return obj.GetType().ToString();
 			}
@@ -960,6 +982,23 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 
 			return method == null ? null : ForEveryObject(
 				(context, args) => method.PerformOverloadedCall(context.GetScript(), OperandObject(args), context, args), method.Name);
+		}
+
+		/// <summary>
+		/// What the "__eq" of <see cref="OperandMetamethod"/> gives for two objects, of which this descriptor describes the
+		/// first, without a call of a C# function. False when a script or a converter of the host has a say in it.
+		/// </summary>
+		internal bool TryEquals(UserData first, UserData second, out bool equal)
+		{
+			if (first.Object == null || second.Object == null || !IsPlain(PLAIN_META) || m_MetaMembers.ContainsKey("__eq")
+				|| Script.GlobalOptions.CustomConverters.GetScriptToClrCustomConversion(DataType.UserData, TypeOf<object>.Value) != null)
+			{
+				equal = false;
+				return false;
+			}
+
+			equal = first.Object.Equals(second.Object);
+			return true;
 		}
 
 		private static DynValue ForEveryObject(Func<ScriptExecutionContext, CallbackArguments, DynValue> callback, string name = null)

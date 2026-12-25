@@ -182,7 +182,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void LoadLimits_ADumpIsCountedWhileItIsRead()
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.DoString("text = string.dump(load(('f()'):rep(100000)))");
 			s.MemoryLimit = s.MeasureMemory() + 8 * MB;
 			DynValue r = s.DoString("return pcall(load, text)");
@@ -225,7 +225,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				DynValue r = s.DoString("local f = load('local n = 0 ' .. ('n = n + 1 '):rep(20000) .. 'return n') return f()");
 				Assert.AreEqual(20000, r.Number);
 				Assert.Greater(calls, 5);
-				Assert.AreEqual(loads ? "cannot load a chunk while the interrupt handler runs inside another load" : null, error);
+				Assert.IsNull(error);
 			}
 		}
 	}

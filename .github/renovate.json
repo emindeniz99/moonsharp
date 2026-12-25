@@ -10,7 +10,7 @@
   "ignorePresets": [":semanticPrefixFixDepsChoreOthers"],
   "enabledManagers": ["github-actions", "mise", "npm", "nuget", "maven", "custom.regex"],
   "baseBranchPatterns": ["next"],
-  "ignorePaths": ["**/node_modules/**", "src/Xamarin/**", "src/Tutorial/**", "src/Unity/**", "src/DevTools/Research/**"],
+  "ignorePaths": ["**/node_modules/**", "src/Tutorial/**", "src/Unity/**", "src/DevTools/Research/**"],
   "dependencyDashboard": true,
   "minimumReleaseAge": "7 days",
   "internalChecksFilter": "strict",
@@ -84,7 +84,7 @@
       "enabled": false
     },
     {
-      "description": "NLua is the old comparison baseline of PerformanceComparison.",
+      "description": "NLua is referenced by the old tutorials (src/Tutorial), which nothing builds.",
       "matchManagers": ["nuget"],
       "matchPackageNames": ["NLua"],
       "enabled": false

@@ -53,21 +53,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// pairs has four results in Lua 5.5. With a debugger they are a list, not values on the stack of the VM, where
 			// the loop then found something else as its closing value.
-			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-			s.AttachDebugger(new IdleDebugger());
-			Assert.AreEqual("1 7 closed 2", s.DoString(@"
-				local a, b, c, d, e = 1, 'x', 3, 4, 5
-				local out, t = {}, { 7 }
-				for k, v in pairs(t) do out[#out + 1] = k .. ' ' .. v end
-				local function mine() return next, t, nil, setmetatable({}, { __close = function() out[#out + 1] = 'closed' end }) end
-				for k in mine() do end
-				out[#out + 1] = select('#', pairs(t)) - 2
-				return table.concat(out, ' ')").String);
+			foreach (bool registers in new[] { false, true })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = registers;
+				s.AttachDebugger(new IdleDebugger());
+				Assert.AreEqual("1 7 closed 2", s.DoString(@"
+					local a, b, c, d, e = 1, 'x', 3, 4, 5
+					local out, t = {}, { 7 }
+					for k, v in pairs(t) do out[#out + 1] = k .. ' ' .. v end
+					local function mine() return next, t, nil, setmetatable({}, { __close = function() out[#out + 1] = 'closed' end }) end
+					for k in mine() do end
+					out[#out + 1] = select('#', pairs(t)) - 2
+					return table.concat(out, ' ')").String);
+			}
 		}
 
 		static Script NewScript(bool fused, long memoryLimit)
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = false; // about the stack code
 			s.MemoryLimit = memoryLimit;
 
 			if (!fused)
@@ -153,14 +158,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return new System.Text.StringBuilder().Insert(0, text, count).ToString();
 		}
 
-		// Loops that hold one kind of thing. A constructor sizes its table for what it lists, so one of nils is large
-		// too; the VM starts a function and takes its results in one step.
+		// Loops that hold one kind of thing. A constructor sizes its table for what it lists up to the last value, so one of nils
+		// with a value behind them is large; the VM starts a function and takes its results in one step.
 		static readonly string[] Allocations =
 		{
-			"held[i] = { " + Repeat("nil, ", 4000) + "}",
+			"held[i] = { " + Repeat("nil, ", 4000) + "i }",
 			"held[i] = { " + Repeat("a = nil, ", 4000) + "}",
-			"held[i] = { a = nil, " + Repeat("nil, ", 4000) + "}",
-			"held[i] = { " + Repeat("nil, ", 9000) + "}",
+			"held[i] = { a = nil, " + Repeat("nil, ", 4000) + "i }",
+			"held[i] = { " + Repeat("nil, ", 9000) + "i }",
 			"held[i] = {}",
 			"held[i] = { i }",
 			"held[i] = { i, x = i, y = {} }",
@@ -193,15 +198,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const long Limit = 4 * 1024 * 1024;
 			Script s = NewScript(fused, 0);
 
+			// The \u00e9: a text of ASCII is held as bytes, but as a string with a debugger, which 'unfused' has.
 			// Without the limit: compiling the longest constructor takes more than it allows.
 			DynValue chunk = s.LoadString(@"
 				held = {}
 				local n
 				local text = ('x'):rep(1000)
 				local function several() return 1, 2, 3 end
-				local function nothing(n) return table.unpack({}, 1, n) end
+				local function nothing(n) return table.unpack({ [n] = 1 }, 1, n) end
 				local ok, message = pcall(function() for i = 1, 1e6 do n = i " + statement + @" end end)
-				return ok, message, n", null, "c");
+				return ok, message, n -- " + "\u00e9", null, "c");
 			s.MemoryLimit = Limit;
 			DynValue r = s.Call(chunk);
 

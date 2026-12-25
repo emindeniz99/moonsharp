@@ -136,7 +136,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 			}
 
-			Assert.AreEqual(5, methods, "every member that references System.Linq.Expressions is stubbed (docs/hosting.md, \"Browser budget\")");
+			Assert.AreEqual(8, methods, "every member that references System.Linq.Expressions is stubbed (docs/hosting.md, \"Browser budget\")");
 		}
 	}
 }

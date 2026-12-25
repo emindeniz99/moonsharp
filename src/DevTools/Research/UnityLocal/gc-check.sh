@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the test suite, the samples and the soak with Unity's incremental collector and looks for references that were
+# Runs a program with weak references, the test suite, the samples and the soak with Unity's incremental collector and looks for references that were
 # stored without a write barrier (il2cpp/GcCheck.cpp). About 20 minutes with 4 jobs, the first time of a Unity version
 # about 10 more.
 #
@@ -21,7 +21,7 @@ case "$version" in
 esac
 export DEFINES ARCH=x64 INCREMENTAL=3 GC_CHECK=1 RULE_SET="${RULE_SET:-Conservative}"
 "$repo/tools/upm/stage-local-package.sh" > "$out/stage.log" || { cat "$out/stage.log"; exit 1; }
-printf '%s\n' "$here/il2cpp/Samples.cs" "$repo"/src/Unity/Samples/*/*.cs > "$out/samples.rsp"
+printf '%s\n' "$here/il2cpp/Samples.cs" "$repo/src/TestRunners/UnitySamplesCheck/UpdatesCheck.cs" "$repo"/src/Unity/Samples/*/*.cs > "$out/samples.rsp"
 printf '%s\n' "$repo"/src/DevTools/Soak/*.cs > "$out/soak.rsp"
 
 failed=0
@@ -33,6 +33,7 @@ check() { # name, then the arguments for unity-il2cpp.sh after OUT
   grep -a '^OK :\|^GC_CHECK .* times' "$out/$name.log"
   case "$result" in *PASS*) ;; *) failed=1 ;; esac
 }
+check weak "$here/il2cpp/WeakTables.cs"
 check suite
 grep '^FAIL' "$out/suite/results.tsv" | cut -f 2
 STUB="$repo/src/TestRunners/PhoneCheck/UnityStub.cs" check samples "@$out/samples.rsp" "$repo/src/Unity/Samples"

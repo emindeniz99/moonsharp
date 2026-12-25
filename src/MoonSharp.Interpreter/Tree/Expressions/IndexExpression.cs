@@ -5,10 +5,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class IndexExpression : Expression, IVariable
 	{
-		Expression m_BaseExp;
-		Expression m_IndexExp;
-		string m_Name;
-		int m_Line; // of the key's last token, the line of the access in Lua
+		internal Expression m_BaseExp;
+		internal Expression m_IndexExp;
+		internal string m_Name;
+		internal int m_Line; // of the key's last token, the line of the access in Lua
 
 
 		public IndexExpression(Expression baseExp, Expression indexExp, ScriptLoadingContext lcontext)
@@ -56,7 +56,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			if (m_Name != null)
 			{
-				bc.Emit_Index(DynValue.NewString(m_Name), true);
+				bc.Emit_Index(m_Name);
 			}
 			else if (m_IndexExp is LiteralExpression)
 			{
@@ -69,6 +69,85 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Line);
+			Address = bc.GetJumpPointForLastInstruction();
+		}
+
+		// Lua reads a local in the instruction that stores, and an upvalue too: in Lua 5.5 only for a name as the key.
+		internal bool IsTableLate(bool lua55)
+		{
+			Expression table = RegisterCompiler.Unwrap(m_BaseExp);
+			return RegisterCompiler.LocalOf(table) != null || (RegisterCompiler.IsQuiet(table) && table is SymbolRefExpression && (!lua55 || RegisterCompiler.IsFieldName(this)));
+		}
+
+		internal bool IsKeyLate
+		{
+			get { return HasConstantKey || RegisterCompiler.LocalOf(m_IndexExp) != null; }
+		}
+
+		/// <summary>
+		/// Whether an assignment with this one target has to evaluate it before <paramref name="values"/>, as Lua always does:
+		/// in log[#log + 1] = f() the function can add to log. The other order takes fewer instructions, and nobody sees it when
+		/// the values are read without running code, or when Lua reads the table and the key last.
+		/// </summary>
+		internal bool ComesBefore(Expression[] values, bool lua55)
+		{
+			if ((IsTableLate(lua55) && IsKeyLate) || m_IndexExp is ExprListExpression)
+				return false;
+
+			if (values.Length > 1)
+				return true;
+
+			SymbolRef local = RegisterCompiler.LocalOf(values[0]);
+
+			if (values[0] is LiteralExpression || values[0] is FunctionDefinitionExpression || (local != null && !local.i_Captured))
+				return false;
+
+			return !(IsVariable(values[0]) && IsVariable(m_BaseExp) && (HasConstantKey || IsVariable(m_IndexExp)));
+		}
+
+		// A global too: only an __index of the globals could tell x.y = z from Lua's order.
+		static bool IsVariable(Expression e)
+		{
+			SymbolRefExpression symbol = RegisterCompiler.Unwrap(e) as SymbolRefExpression;
+			return symbol != null && !symbol.IsVarArgs;
+		}
+
+		/// <summary>
+		/// The assignment with one target that <see cref="ComesBefore"/> its values. Returns how many values it leaves on the stack.
+		/// </summary>
+		internal int CompileBefore(ByteCode bc, Expression[] values)
+		{
+			bool tableLate = IsTableLate(bc.Script.Lua55), keyLate = IsKeyLate;
+
+			if (!tableLate)
+				CompileSuffixBase(bc, m_BaseExp);
+
+			if (!keyLate)
+			{
+				m_IndexExp.Compile(bc);
+
+				if (RegisterCompiler.IsMulti(m_IndexExp))
+					bc.Emit_Scalar();
+			}
+
+			foreach (Expression value in values)
+				value.Compile(bc);
+
+			bc.Emit_Literal(DynValue.Nil); // the scratch slot of AssignmentStatement
+			int above = values.Length + 1, saved = (tableLate ? 0 : 1) + (keyLate ? 0 : 1);
+
+			if (tableLate)
+				CompileSuffixBase(bc, m_BaseExp);
+			else
+				bc.Emit_Copy(above + saved - 1);
+
+			if (!keyLate)
+				bc.Emit_Copy(above + 1);
+			else if (!HasConstantKey)
+				m_IndexExp.Compile(bc);
+
+			EmitIndexSet(bc, values.Length, 0);
+			return above + saved;
 		}
 
 		public void CompileAssignment(ByteCode bc, int stackofs, int tupleidx)
@@ -77,7 +156,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			EmitIndexSet(bc, stackofs, tupleidx);
 		}
 
-		public int CompileCompoundAssignment(ByteCode bc, OpCode op, Expression value, int line)
+		public int CompileCompoundAssignment(ByteCode bc, OpCode op, Expression value, Statements.AssignmentStatement statement, int line)
 		{
 			// Locals are read again for the store, as in Luau: t.x += v is t.x = t.x + v.
 			bool again = SymbolRefExpression.IsLocal(m_BaseExp) && (HasConstantKey || SymbolRefExpression.IsLocal(m_IndexExp));
@@ -97,8 +176,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				EmitIndex(bc);
 			}
 
+			statement.ReadAddress = Address;
 			value.Compile(bc);
-			bc.SetLuaLine(bc.Emit_Operator(op), line);
+			statement.OperatorAddress = bc.Emit_Operator(op);
+			bc.SetLuaLine(statement.OperatorAddress, line);
 
 			if (again)
 			{
@@ -151,7 +232,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			if (m_Name != null)
 			{
-				bc.Emit_IndexSet(stackofs, tupleidx, DynValue.NewString(m_Name), isNameIndex: true);
+				bc.Emit_IndexSet(stackofs, tupleidx, m_Name);
 			}
 			else if (m_IndexExp is LiteralExpression)
 			{
@@ -162,6 +243,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				bc.Emit_IndexSet(stackofs, tupleidx, isExpList: (m_IndexExp is ExprListExpression));
 			}
+
+			Address = bc.GetJumpPointForLastInstruction();
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

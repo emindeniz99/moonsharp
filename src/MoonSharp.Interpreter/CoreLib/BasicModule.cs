@@ -61,7 +61,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		// Lua 5.2's options, results and argument errors over the CLR collector, which a script can neither stop
 		// nor tune (docs/MIGRATING.md):
 		// - "collect" (the default) asks for an optimized, non-blocking collection of every generation, which the
-		//   runtime may skip, and returns 0;
+		//   runtime may skip, and returns 0; in a script that has weak tables, one that blocks when an entry of
+		//   them is in question (Script.CollectWeakTablesBlocking);
 		// - "count" returns the managed heap of the whole process (GC.GetTotalMemory), not of this Script: the KB
 		//   as a float and the bytes past the last whole KB, as Lua 5.2's two results;
 		// - "step" does nothing and returns true (a cycle ended), so loops that wait for one end;
@@ -103,7 +104,11 @@ namespace MoonSharp.Interpreter.CoreLib
 		internal static void Collect(ScriptExecutionContext executionContext)
 		{
 			executionContext.LibraryWork(10000); // work that grows with the heap: ask the interrupt handler each time
-			GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+
+			Script script = executionContext.GetScript();
+
+			if (!script.HasWeakTables || script.CollectWeakTables() < 0)
+				GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
 		}
 
 		// error (message [, level])
@@ -153,6 +158,15 @@ namespace MoonSharp.Interpreter.CoreLib
 			// The frame of the level. pcall calls error without a frame, so level 1, the caller, is on top then.
 			int frame = level - (executionContext.LentByProcessor ? 0 : 1);
 
+			// A function that ended in a tail call has no frame in Lua: "return raise(msg)" with error(msg, 2)
+			// in raise names the caller of the function that says so, not that function. A tail call of a C function
+			// keeps the frame, in Lua too.
+			for (int i = 1; i <= frame && i < stacktrace.Length; i++)
+			{
+				if (stacktrace[i].FrameIndex >= 0 && stacktrace[i].Address >= 0 && cor.CalledAsTailCall(stacktrace[i - 1]))
+					frame++;
+			}
+
 			WatchItem wi = level > 0 && frame < stacktrace.Length ? stacktrace[frame] : null;
 
 			// The location of a C# function (address -1) is the call of it, which is not where the error is.
@@ -178,11 +192,13 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count < 1) throw ScriptRuntimeException.BadArgumentValueExpected(0, "tostring");
 
 			DynValue v = args[0];
-			DynValue tail = executionContext.GetMetamethodTailCall(v, "__tostring", v);
+			DynValue meta = executionContext.GetMetamethod(v, "__tostring");
 
-			if (tail == null || tail.IsNil())
-				return executionContext.Result(v.ToPrintStringPlain());
+			// Before the call is prepared: its array of arguments would be garbage for every number.
+			if (meta == null)
+				return executionContext.Result(v.ToPrintStringPlain(executionContext.GetScript()));
 
+			DynValue tail = DynValue.NewTailCallReq(meta, v);
 			tail.TailCallData.Continuation = s_FirstResult;
 
 			return tail;
@@ -195,6 +211,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (v.Type == DataType.Number)
 				return DynValue.NewString(v.ToPrintStringPlain());
+
+			if (v.Type != DataType.String && executionContext.Lua55)
+				throw new ScriptRuntimeException("'__tostring' must return a string").WithoutLuaPosition();
 
 			return v.IsVoid() ? DynValue.Nil : v;
 		}, "__tostring");
@@ -311,7 +330,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				else if (executionContext.Lua55)
 					throw ScriptRuntimeException.BadArgument(0, "tonumber", DataType.String, DataType.Number, false);
 				else
-					ee = DynValue.NewString(NumberFormatting.ToShortestString(args[0].Number));
+					ee = DynValue.NewString(NumberFormatting.ToLua52String(args[0].Number));
 
 				if (bb < 2 || bb > 36)
 					throw new ScriptRuntimeException("bad argument #2 to 'tonumber' (base out of range)");
@@ -333,20 +352,27 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (s == null)
 				return false;
 
-			int i = 0;
+			int i = 0, n = s.Length;
 
-			while (i < s.Length && IsLuaSpace(s[i]))
-				i++;
+			// c is the character at i, or 0 at the end, and is read once: il2cpp calls a method for it.
+			char c = n > 0 ? s[0] : '\0';
 
-			bool neg = (i < s.Length && s[i] == '-');
+			while (IsLuaSpace(c))
+				c = ++i < n ? s[i] : '\0';
 
-			if (i < s.Length && (s[i] == '-' || s[i] == '+'))
-				i++;
+			bool neg = c == '-';
 
-			bool hex = i + 1 < s.Length && s[i] == '0' && (s[i + 1] == 'x' || s[i + 1] == 'X');
+			if (neg || c == '+')
+				c = ++i < n ? s[i] : '\0';
+
+			char x = c == '0' && i + 1 < n ? s[i + 1] : '\0';
+			bool hex = x == 'x' || x == 'X';
 
 			if (hex)
+			{
 				i += 2;
+				c = i < n ? s[i] : '\0';
+			}
 
 			// The value of a hexadecimal numeral is mantissa * 2^exponent. The mantissa has room for at
 			// least 15 significant digits, 7 bits more than a double. A digit after them only sets the
@@ -357,15 +383,15 @@ namespace MoonSharp.Interpreter.CoreLib
 			bool fraction = false;
 			int start = i;
 
-			for (; i < s.Length; i++)
+			for (; i < n; c = ++i < n ? s[i] : '\0')
 			{
-				if (s[i] == '.' && !fraction)
+				if (c == '.' && !fraction)
 				{
 					fraction = true;
 					continue;
 				}
 
-				if (hex ? !LexerUtils.CharIsHexDigit(s[i]) : !LexerUtils.CharIsDigit(s[i]))
+				if (hex ? !LexerUtils.CharIsHexDigit(c) : !LexerUtils.CharIsDigit(c))
 					break;
 
 				digits++;
@@ -373,7 +399,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				if (!hex)
 					continue;
 
-				int digit = LexerUtils.HexDigit2Value(s[i]);
+				int digit = LexerUtils.HexDigit2Value(c);
 
 				if (mantissa < 1L << 59)
 				{
@@ -392,29 +418,29 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			int end = i;
 
-			if (i < s.Length && (hex ? s[i] == 'p' || s[i] == 'P' : s[i] == 'e' || s[i] == 'E'))
+			if (hex ? c == 'p' || c == 'P' : c == 'e' || c == 'E')
 			{
-				i++;
-				bool expNeg = (i < s.Length && s[i] == '-');
+				c = ++i < n ? s[i] : '\0';
+				bool expNeg = c == '-';
 
-				if (i < s.Length && (s[i] == '-' || s[i] == '+'))
-					i++;
+				if (expNeg || c == '+')
+					c = ++i < n ? s[i] : '\0';
 
-				if (i >= s.Length || !LexerUtils.CharIsDigit(s[i]))
+				if (!LexerUtils.CharIsDigit(c))
 					return false;
 
 				int exp = 0;
 
-				for (; i < s.Length && LexerUtils.CharIsDigit(s[i]); i++)
-					exp = Math.Min(exp * 10 + (s[i] - '0'), 100000000);
+				for (; LexerUtils.CharIsDigit(c); c = ++i < n ? s[i] : '\0')
+					exp = Math.Min(exp * 10 + (c - '0'), 100000000);
 
 				exponent += expNeg ? -exp : exp;
 			}
 
-			while (i < s.Length && IsLuaSpace(s[i]))
-				i++;
+			while (IsLuaSpace(c))
+				c = ++i < n ? s[i] : '\0';
 
-			if (i != s.Length)
+			if (i != n)
 				return false;
 
 			if (hex)
@@ -549,6 +575,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				executionContext.CheckBuffer(sb.Length);
 			}
 
+			executionContext.StringWork(sb.Length); // a text of __tostring is no argument
 			executionContext.GetScript().Options.DebugPrint(sb.ToString());
 
 			return DynValue.Void;

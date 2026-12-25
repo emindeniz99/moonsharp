@@ -22,13 +22,15 @@ namespace MoonSharp.Interpreter.Debugging
 		/// <param name="sourceCode">The source code object.</param>
 		void SetSourceCode(SourceCode sourceCode);
 		/// <summary>
-		/// Called by the script engine  when the bytecode changes.
+		/// Called by the script engine when a chunk was loaded, and for each chunk there is when the debugger attaches.
 		/// </summary>
-		/// <param name="byteCode">The bytecode source</param>
+		/// <param name="byteCode">The bytecode of that chunk. Its addresses count from 0.</param>
 		void SetByteCode(string[] byteCode);
 		/// <summary>
-		/// Called by the script engine at execution time to check if a break has 
-		/// been requested. Should return pretty fast as it's called A LOT.
+		/// Called by the script engine to check if a break has been requested: before every statement while a step is
+		/// under way or a breakpoint is set, else only when a call of the host begins and every 10,000 instructions.
+		/// A debugger that wants the stop at the next statement calls <see cref="DebugService.RequestPause"/>, and may
+		/// then answer false here. Should return fast.
 		/// </summary>
 		bool IsPauseRequested();
 		/// <summary>

@@ -187,7 +187,7 @@ What it does not see:
 - **Scripts that do not belong together.** The global functions of all files count as one program. For another `Script` with other globals make
   another folder with a `.luarc.json` of its own.
 
-The three samples of the Unity package are written like this, and CI checks them.
+The samples of the Unity package are written like this, and CI checks them.
 
 ## How C# types map
 
@@ -232,7 +232,7 @@ MoonSharp's fuzzy name matching (`p:heal()` for `Heal`) is not declared
 either; scripts should use the C# names.
 
 A global function, or one in a global table, that the host made from a delegate has the parameters and the result of its method:
-`script.Globals["roll"] = (Func<int, int>)(sides => ...)` is `fun(sides: number): number`. One that takes `CallbackArguments` itself is
+`script.Globals["roll"] = (Func<int, int>)(sides => ...)` is `fun(sides: integer): integer` (in Lua 5.2 `number`). One that takes `CallbackArguments` itself is
 `fun(...): any`, and so is a Lua function.
 
 C# marks of nullable references are read for the type itself: `List<string?>` is `string[]`. A type without `#nullable enable` has none, so
@@ -259,8 +259,7 @@ what actually works and lists the rest in `Warnings` (the CLI prints them):
 - a standard function LuaLS still offers although the script lacks it.
   LuaLS can only switch whole libraries; the generator declares the global
   functions, `os` and `package` itself, but keeps LuaLS's `io` and `debug`.
-  MoonSharp has no `io.popen` and no `debug.getlocal`, `setlocal`,
-  `gethook` or `sethook`.
+  MoonSharp has no `io.popen` and no `debug.gethook` or `sethook`.
 
 ## Standard library
 
@@ -299,14 +298,14 @@ covers every mapping above and registers an explicit type list
    (wrong argument types, unknown fields, hidden members, missing and extra
    arguments, values that may be nil, `load`, `io` and `os.execute` in a soft sandbox).
 
-`src/TestRunners/UnitySamplesCheck -- --luals FILE` checks the samples of the Unity package with LuaLS, and
-`src/TestRunners/UnityImporterCheck` runs the menu item against a stub of Unity. It compiles against the DLLs of Unity 6.0; no
-Unity editor has run it yet.
-
-It does so for the host with Lua 5.5 and once more with Lua 5.2 (definitions in
+The program does so for the host with Lua 5.5 and once more with Lua 5.2 (definitions in
 `expected-5.2/`), each with a `good-` and a `bad-` script of its own: integers,
 `//`, `utf8`, `<close>` and `global` against `int64`, `bit32` and `unpack`, and a
 fraction for a C# `int`.
+
+`src/TestRunners/UnitySamplesCheck -- --luals FILE` checks the samples of the Unity package with LuaLS, and
+`src/TestRunners/UnityImporterCheck` runs the menu item against a stub of Unity. It compiles against the DLLs of Unity 6.0; no
+Unity editor has run it yet.
 
 ```sh
 dotnet build -c Release src/Tools/MoonSharp.LuaCats.Tests

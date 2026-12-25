@@ -564,7 +564,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The text of a write waits in a buffer, so flush, seek and close are what fails on a full disk. Their
 		// exceptions, and those of a read, went through pcall and ended the host.
-		[Lua52]
 		[Test]
 		public void AFullDisk_IsNilAndAMessage()
 		{
@@ -665,7 +664,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// os.execute gave nil for a command that worked, and os.exit did not take a boolean.
-		[Lua52]
 		[Test]
 		public void OsExecuteAndExit_FollowLua52()
 		{
@@ -752,7 +750,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The offset went through the conversions of CLR calls: "2" failed and 1.5 was 2.
-		[Lua52]
 		[Test]
 		public void Seek_ReadsItsArgumentsAsLua()
 		{
@@ -802,7 +799,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Close_OfNilLeavesTheDefaultOutputOpen()
 		{
-			CheckLua("bad argument #1 to 'io.close' (userdata expected, got nil) file|true closed file", @"
+			CheckLua("bad argument #1 to 'io.close' (FILE* expected, got nil) file|true closed file", @"
 				io.output(path)
 				local ok, message = pcall(io.close, nil)
 				put(message, io.type(io.output()))
@@ -826,7 +823,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.read() end) fail(function() io.lines() end)");
 		}
 
-		[Lua52]
 		[Test]
 		public void Write_OfNothingSucceedsOnAFileOpenForReading()
 		{
@@ -848,7 +844,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local f = io.open(path) put(f:read('*a')) f:close()");
 		}
 
-		[Lua52]
 		[Test]
 		public void Rename_NamesNoFileInItsMessage()
 		{
@@ -866,7 +861,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				fail(function() io.open(path, 'rb+') end)");
 		}
 
-		[Lua52]
 		[Test]
 		public void AFullDisk_HasTheMessageAndNumberOfC()
 		{
@@ -901,7 +895,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A host's stream can fail with any exception; only an IOException was caught here.
-		[Lua52]
 		[Test]
 		public void Seek_OfAStreamThatFailsIsNilAndAMessage()
 		{
@@ -992,6 +985,68 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return table.concat(out, '|')";
 			Assert.AreEqual("number 2|nil 3|nil 104|nil 53|number 2", InTempDirectory(code, LuaVersion.Lua55).String);
 			Assert.AreEqual("number 2|number 2|number 2|number 2|number 2", InTempDirectory(code, LuaVersion.Lua52).String);
+		}
+
+		/// <summary>
+		/// Lua writes a file as "file (0x...)", and os.setlocale answers the name of the locale or nil; luassert and
+		/// dkjson read both. Under a full platform, because the default one on Unity leaves io and these functions out.
+		/// </summary>
+		[EveryLuaVersion]
+		[Test]
+		public void FileAsTextAndSetLocale_AreAsInLua()
+		{
+			WithPlatform(new StandardPlatformAccessor(), () =>
+			{
+				DynValue r = new Script(CoreModules.Preset_Complete).DoString(@"
+					local ok, message = pcall(os.setlocale, 'C', 'nonsense')
+					return tostring(io.stdout):match('^file %(0x%x+%)$') ~= nil, os.setlocale(), os.setlocale(nil, 'numeric'),
+						os.setlocale('C'), os.setlocale(''), os.setlocale('xx_YY.UTF8'), os.setlocale('xx_YY.UTF8', 'numeric'), ok, message");
+
+				Assert.AreEqual("true|C|C|C|C|nil|nil|false|bad argument #2 to 'os.setlocale' (invalid option 'nonsense')",
+					string.Join("|", r.Tuple.Select(v => v.ToPrintString())));
+			});
+		}
+
+		[Test]
+		public void Lua55_AFileIsAFileInTheMessageOfAWrongArgument()
+		{
+			// The answers of Lua 5.5.1. "FILE*" is the __name of the metatable of a file there.
+			string[] expected =
+			{
+				"bad argument #1 to 'io.close' (FILE* expected, got My Type)",
+				"bad argument #1 to 'io.input' (FILE* expected, got My Type)",
+				"bad argument #1 to 'math.sin' (number expected, got FILE*)",
+				"bad argument #2 to 'string.rep' (number expected, got FILE*)",
+				"bad argument #1 to 'string.len' (string expected, got FILE*)",
+				"bad argument #1 to 'table.concat' (table expected, got FILE*)",
+				"bad argument #2 to 'setmetatable' (nil or table expected, got FILE*)",
+				"bad argument #1 to 'rawlen' (table or string expected, got FILE*)",
+				"bad argument #1 to 'next' (table expected, got FILE*)",
+				"attempt to compare number with FILE*",
+				"bad argument #2 to 'tonumber' (number expected, got FILE*)",
+				"bad argument #1 to 'io.close' (FILE* expected, got table)",
+				"bad argument #1 to 'io.output' (FILE* expected, got function)",
+				"bad argument #1 to 'io.close' (FILE* expected, got number)",
+				"attempt to perform arithmetic on a FILE* value (field 'stdout')",
+				"attempt to compare two FILE* values",
+				"bad 'for' initial value (number expected, got FILE*)",
+			};
+
+			WithPlatform(new StandardPlatformAccessor(), () =>
+			{
+				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				script.Options.UseLuaErrorLocations = true;
+
+				Assert.AreEqual(string.Join("\n", expected), script.DoString(@"
+					local out = {}
+					local function fail(...) local _, e = pcall(...) out[#out + 1] = e end
+					XX = setmetatable({}, {__name = 'My Type'})
+					fail(io.close, XX) fail(io.input, XX) fail(math.sin, io.stdout) fail(string.rep, 'x', io.stdout) fail(string.len, io.stdout)
+					fail(table.concat, io.stdout) fail(setmetatable, {}, io.stdout) fail(rawlen, io.stdout) fail(next, io.stdout) fail(math.max, 1, io.stdout)
+					fail(tonumber, '1', io.stdout) fail(io.close, {}) fail(io.output, print) fail(io.close, 1, 2)
+					fail(function() return io.stdout + 1 end) fail(function() return io.stdout < io.stdout end) fail(function() for i = io.stdout, 2 do end end)
+					return (table.concat(out, '|'):gsub('[^|]-:%d+: ', ''))").String.Replace("|", "\n"));
+			});
 		}
 	}
 }

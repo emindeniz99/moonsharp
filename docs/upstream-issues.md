@@ -5,6 +5,7 @@ What this fork does about every open issue and every open pull request on
 again; planned work goes in [ROADMAP.md](ROADMAP.md), and fork-only changes in
 [upstream.md](upstream.md).
 
+- The feature rows were brought up to date on 2026-12-24.
 - Checked on 2026-10-28 on branch `fix/upstream-issues` (based on `next`).
   Upstream `master` is still the fork base `fbd0367`.
 - Source: the github.com issue and pull request pages (the API was not
@@ -35,7 +36,7 @@ Fixed on branch `fix/upstream-issues`: #70, #102 (with #305, #328), #161, #173, 
 #258, #263. Fixed on branch `perf/table-array-part`: #308 (with PR #355), #315, PR #179.
 Fixed on branch `perf/lua-patterns`: #318, #187 (with PR #184), #134.
 Fixed earlier in the fork: #221, #304, #348,
-and #300 in part (opt-in 64-bit integers). Two JSON bugs found by the
+and #300 (64-bit integers by choice, then Lua 5.5). Two JSON bugs found by the
 conformance corpus have no upstream issue: `\u` escapes in `json.parse`
 (`5788be3`) and `json.serialize` dropping string keys of a table that also has
 keys 1..n (`77c8662`).
@@ -60,7 +61,7 @@ keys 1..n (`77c8662`).
 | [#317](https://github.com/moonsharp-devs/moonsharp/issues/317) | Unexpected result on string XOR | bug | does not reproduce | The issue's script returns `test1234567890`. Related, not reported: `string.char(300)` gives `?` where Lua raises "value out of range" |
 | [#315](https://github.com/moonsharp-devs/moonsharp/issues/315) | Lua code can set table[0], but C# can't read it | bug | fixed | Branch `perf/table-array-part`: the table rewrite keeps keys below 1 in one place for scripts and `Table.Get(int)`; `Issue315_TableGetReadsZeroAndNegativeKeys` |
 | [#313](https://github.com/moonsharp-devs/moonsharp/issues/313) | Watch Item Location | bug | does not reproduce | `ScriptRuntimeException.CallStack` has a location for every frame of the issue's script |
-| [#312](https://github.com/moonsharp-devs/moonsharp/issues/312) | Feature Request: Increased Error Data | feature | feature: planned | `InterpreterException.CallStack` already gives the frames and locations; naming the variable in runtime errors is on the roadmap |
+| [#312](https://github.com/moonsharp-devs/moonsharp/issues/312) | Feature Request: Increased Error Data | feature | feature: added | `InterpreterException.CallStack` gives the frames and locations, and runtime errors name the variable: "attempt to index field 'x'" |
 | [#310](https://github.com/moonsharp-devs/moonsharp/issues/310) | Can we make a C# method that "Yield requests" but also returns a value to lua? | question | answered | Works: a callback returns `DynValue.NewYieldReq(...)`, and the values passed to the next `Resume` become the call's results (checked on this branch). Not in our docs |
 | [#308](https://github.com/moonsharp-devs/moonsharp/issues/308) | ScriptRuntimeException thrown from Table.ResolveMultipleKeys has incorrectly formatted error message | bug | fixed | Branch `perf/table-array-part`: the message names the key; `Issue308_MultiKeyGetNamesTheMissingKey`; upstream [PR #355](https://github.com/moonsharp-devs/moonsharp/pull/355) |
 | [#307](https://github.com/moonsharp-devs/moonsharp/issues/307) | Returning null from callback invoked in CallbackFunction causes NullReferenceException | bug | fixed | `5cf4dfb`; `Issue307_CallbackReturningNullGivesNil` |
@@ -68,7 +69,7 @@ keys 1..n (`77c8662`).
 | [#305](https://github.com/moonsharp-devs/moonsharp/issues/305) | Cache issue Userdata.ExtensionType? | bug | fixed | `099a347` (same cause as #102) |
 | [#304](https://github.com/moonsharp-devs/moonsharp/issues/304) | Creating coroutines creates 2 megabytes of garbage | bug | fixed | Fork [PR #3](https://github.com/emindeniz99/moonsharp/pull/3): a coroutine allocates 2.9 KB |
 | [#302](https://github.com/moonsharp-devs/moonsharp/issues/302) | MissingMethodException: Default constructor not found for type System.Diagnostics.SystemDiagnosticsSection | bug | out of scope | Unity player with stripping; `UnityAssetsScriptLoader` still calls `Debug.WriteLine` in its error path. Needs the Unity CI matrix |
-| [#300](https://github.com/moonsharp-devs/moonsharp/issues/300) | Support to Lua 5.3, especially integers | feature | feature: partly done | Opt-in `int64`/`uint64` values ([int64.md](int64.md)); a number subtype is a roadmap decision for after the struct-value step |
+| [#300](https://github.com/moonsharp-devs/moonsharp/issues/300) | Support to Lua 5.3, especially integers | feature | feature: added | Scripts run Lua 5.5 by default, with its integers ([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)). In Lua 5.2 there are opt-in `int64`/`uint64` values ([int64.md](int64.md)) |
 | [#298](https://github.com/moonsharp-devs/moonsharp/issues/298) | Post reference document as html | docs | out of scope | Upstream website |
 | [#297](https://github.com/moonsharp-devs/moonsharp/issues/297) | Moonsharp VS Code debugger launch.json documentation incorrect | docs | out of scope | VS Code extension, unchanged in the fork; upstream [PR #347](https://github.com/moonsharp-devs/moonsharp/pull/347) |
 | [#294](https://github.com/moonsharp-devs/moonsharp/issues/294) | Shouldn't EXACT_MATCH score higher than CUSTOM_CONVERTER_MATCH? | bug | fixed | Branch `fix/interop-decisions`: exact matches weigh 101, converters 100, everything else 99 or less; `Issue294_ExactMatchBeatsCustomConverter` |
@@ -77,7 +78,7 @@ keys 1..n (`77c8662`).
 | [#288](https://github.com/moonsharp-devs/moonsharp/issues/288) | CSharp.lua error | bug | does not reproduce | No reproduction given; `require('Core.Sys')` through `LUA_PATH` with a dotted directory resolves |
 | [#287](https://github.com/moonsharp-devs/moonsharp/issues/287) | Empty tuples are incorrectly treated as nil | bug | fixed | Branch `fix/vm-correctness`: `DynValue.NewTuple()` with no values is `Void`, and argument lists, `return` lists, `pcall` and `coroutine.resume` add no value for it; `Issue287_EmptyUnpackReturnsNoValues`, `Issue287_EmptyTupleFromCSharpIsNoValues` |
 | [#286](https://github.com/moonsharp-devs/moonsharp/issues/286) | Cannot register type SqlCommand | bug | fixed | `34c66d4`; `Issue286_MembersHiddenWithNewUseTheDerivedMember` |
-| [#285](https://github.com/moonsharp-devs/moonsharp/issues/285) | The package table is missing most of its fields | bug | fixed | Branch `fix/require-package`: `package` has `path`, `preload`, `searchers` and `loaders`, and `require` follows Lua 5.2; `Issue285_RequireUsesPackagePreload`, `RequireTests`. Still missing: `cpath`, `loadlib`, `searchpath` |
+| [#285](https://github.com/moonsharp-devs/moonsharp/issues/285) | The package table is missing most of its fields | bug | fixed | Branch `fix/require-package`: `package` has `path`, `preload`, `searchers` and `loaders`, and `require` follows Lua 5.2; `Issue285_RequireUsesPackagePreload`, `RequireTests`. `cpath`, `loadlib` and `searchpath` came later |
 | [#282](https://github.com/moonsharp-devs/moonsharp/issues/282) | JSON parse error for "\/" | duplicate | does not reproduce | Fixed upstream in 714c265, before the fork base |
 | [#279](https://github.com/moonsharp-devs/moonsharp/issues/279) | [Help] Doubt about using a moon function as a parameter | question | answered | Answered in the thread (store the `DynValue`/`Closure`, call it later). Not in our docs |
 | [#275](https://github.com/moonsharp-devs/moonsharp/issues/275) | string.format('%s', nil) throws an exception. | bug | fixed | Branch `fix/lua52-batch1`: `%s` takes any value through `tostring` and `__tostring`, as Lua 5.2; `UpstreamIssueTests.Issue275_FormatPercentSAcceptsAnyValue` |
@@ -85,14 +86,14 @@ keys 1..n (`77c8662`).
 | [#270](https://github.com/moonsharp-devs/moonsharp/issues/270) | Json is not in indent | enhancement | feature: not planned | No roadmap item |
 | [#265](https://github.com/moonsharp-devs/moonsharp/issues/265) | Sync Unity code files Powershell script version | enhancement | out of scope | Unity packaging goes through `tools/upm` |
 | [#263](https://github.com/moonsharp-devs/moonsharp/issues/263) | unassigned local variable can sometimes hold values other than nil | bug | fixed | `local x` compiles as `local x = nil`; `UpstreamIssueTests.Issue263_LocalWithoutValueIsNil` |
-| [#261](https://github.com/moonsharp-devs/moonsharp/issues/261) | Debugger Signal(Byte\|Source)CodeChange should use GetDebuggerCaps() | enhancement | feature: done | `Script.cs` checks the caps; test `Debugger_GetsSourceAndBytecodeOnlyWhenItAsks` |
+| [#261](https://github.com/moonsharp-devs/moonsharp/issues/261) | Debugger Signal(Byte\|Source)CodeChange should use GetDebuggerCaps() | enhancement | feature: added | `Script.cs` checks the caps; test `Debugger_GetsSourceAndBytecodeOnlyWhenItAsks` |
 | [#258](https://github.com/moonsharp-devs/moonsharp/issues/258) | lua 'type' function called with void variable error | bug | fixed | A variable assigned no value holds nil; `UpstreamIssueTests.Issue258_LocalFromVoidCallIsNil` |
 | [#257](https://github.com/moonsharp-devs/moonsharp/issues/257) | Json parse error | duplicate | fixed | `103a2d4` (duplicate of #219) |
 | [#255](https://github.com/moonsharp-devs/moonsharp/issues/255) | Hardwiring throws errors | bug | does not reproduce | The errors are only in screenshots; not reproduced |
 | [#253](https://github.com/moonsharp-devs/moonsharp/issues/253) | Custom return types and error help | question | answered | A returned CLR type must be registered (`UserData.RegisterType`); [registration.md](registration.md) explains registration |
-| [#245](https://github.com/moonsharp-devs/moonsharp/issues/245) | Add support for `__name` metaproperty | feature | feature: not planned | Lua 5.3 behaviour; the fork targets Lua 5.2 |
+| [#245](https://github.com/moonsharp-devs/moonsharp/issues/245) | Add support for `__name` metaproperty | feature | feature: added | In Lua 5.5 scripts: `tostring` writes `__name`. Lua 5.2 does not have it |
 | [#244](https://github.com/moonsharp-devs/moonsharp/issues/244) | Implement support for debugging with source maps | feature | feature: planned | In the roadmap's debugger follow-ups |
-| [#243](https://github.com/moonsharp-devs/moonsharp/issues/243) | Debug multiple scripts simultaneously | feature | feature: done | Each attached script is a thread; test `Dap_SeveralScriptsShareAFileAndStopOnTheirOwn` ([debugging.md](debugging.md)) |
+| [#243](https://github.com/moonsharp-devs/moonsharp/issues/243) | Debug multiple scripts simultaneously | feature | feature: added | Each attached script is a thread; test `Dap_SeveralScriptsShareAFileAndStopOnTheirOwn` ([debugging.md](debugging.md)) |
 | [#241](https://github.com/moonsharp-devs/moonsharp/issues/241) | Bytecode loading error | bug | does not reproduce | Details only on a mailing list; dump and load round-trip (fork [PR #6](https://github.com/emindeniz99/moonsharp/pull/6) changed the format) |
 | [#240](https://github.com/moonsharp-devs/moonsharp/issues/240) | "debug" module is not available on the Unity | bug | answered | By design: `new Script()` uses `Preset_Default`, which leaves `debug` out; `Preset_Complete` has it |
 | [#235](https://github.com/moonsharp-devs/moonsharp/issues/235) | Add .lua file import support for Unity | feature | feature: done, not run in Unity | Branch `feat/unity-lua-importer`: `src/MoonSharp.UnityImporter`, in the Unity package's `Editor` folder; `src/TestRunners/UnityImporterCheck` runs it against a stub |
@@ -130,14 +131,14 @@ keys 1..n (`77c8662`).
 | [#155](https://github.com/moonsharp-devs/moonsharp/issues/155) | Table extension points | feature | feature: not planned | Conflicts with the table rewrite (struct values, array part) |
 | [#137](https://github.com/moonsharp-devs/moonsharp/issues/137) | debug.traceback() ? | question | answered | `debug.traceback` works with `Preset_Complete`; C# gets frames from `InterpreterException.CallStack` |
 | [#136](https://github.com/moonsharp-devs/moonsharp/issues/136) | Unity Testbed project missing .meta files | tech debt | out of scope | Waits for the Unity CI matrix |
-| [#135](https://github.com/moonsharp-devs/moonsharp/issues/135) | Lua stack trace in exception | enhancement | feature: planned | `InterpreterException.CallStack` exists; better messages are on the roadmap |
+| [#135](https://github.com/moonsharp-devs/moonsharp/issues/135) | Lua stack trace in exception | enhancement | feature: added | `InterpreterException.CallStack` has the frames, `debug.traceback` the text |
 | [#134](https://github.com/moonsharp-devs/moonsharp/issues/134) | Unicode-based string pattern matching breaks compatibility | bug | fixed | Branch `perf/lua-patterns`: `%p` is C's `ispunct`; `Issue134_PunctuationClassMatchesAsciiPunctuation` |
 | [#106](https://github.com/moonsharp-devs/moonsharp/issues/106) | Create Unity asset store package | enhancement | out of scope | The fork ships UPM packages |
-| [#103](https://github.com/moonsharp-devs/moonsharp/issues/103) | implementation of lua 5.3 features | feature | feature: partly done | See #300; bitwise operators wait for the integer decision |
+| [#103](https://github.com/moonsharp-devs/moonsharp/issues/103) | implementation of lua 5.3 features | feature | feature: added | In Lua 5.5 scripts: integers, bitwise operators, `//`, `utf8`, `string.pack` |
 | [#102](https://github.com/moonsharp-devs/moonsharp/issues/102) | Wrong extension methods caching? | bug | fixed | `099a347`; `Issue102_EveryRegisteredExtensionMethodIsFound` |
 | [#98](https://github.com/moonsharp-devs/moonsharp/issues/98) | Exception rethrow might lose part of the call stack on Unity | bug | out of scope | Mono runtime behaviour; .NET keeps the stack |
 | [#95](https://github.com/moonsharp-devs/moonsharp/issues/95) | Better replacement of single fields in userdata | enhancement | out of scope | No description |
-| [#75](https://github.com/moonsharp-devs/moonsharp/issues/75) | "Staticizer" tool for AOT platforms and optimizations | feature | feature: planned | The roadmap's Roslyn source generator for descriptors |
+| [#75](https://github.com/moonsharp-devs/moonsharp/issues/75) | "Staticizer" tool for AOT platforms and optimizations | feature | feature: added | The [source generator](source-generator.md) |
 | [#74](https://github.com/moonsharp-devs/moonsharp/issues/74) | Support some kind of extensible class on both sides | feature | out of scope | No description |
 | [#70](https://github.com/moonsharp-devs/moonsharp/issues/70) | ScriptOptions stdxxx files overrides don't really work.. | bug | fixed | `44484bc`; `Issue70_StandardStreamsSetAfterCreationAreUsed` |
 | [#66](https://github.com/moonsharp-devs/moonsharp/issues/66) | AST+Lexer exposed to third parties | feature | feature: not planned | No roadmap item |
@@ -153,7 +154,7 @@ keys 1..n (`77c8662`).
 | [#347](https://github.com/moonsharp-devs/moonsharp/pull/347) | Fix debug server launch configuration | docs | out of scope | Same as #297 |
 | [#344](https://github.com/moonsharp-devs/moonsharp/pull/344) | Map generic c# functions of registered types to lua functions | feature | feature: not planned | See [upstream.md](upstream.md); maintainers prefer explicit wrappers |
 | [#336](https://github.com/moonsharp-devs/moonsharp/pull/336) | Fix for #175 (Inheritance for static methods) | bug | fixed | Same as #175, fixed on branch `fix/interop-decisions` |
-| [#334](https://github.com/moonsharp-devs/moonsharp/pull/334) | Bitwise operators and floor division operator from Lua 5.3 | feature | feature: not planned | Waits for the integer decision; targets `legacy/2.0` |
+| [#334](https://github.com/moonsharp-devs/moonsharp/pull/334) | Bitwise operators and floor division operator from Lua 5.3 | feature | feature: added | In Lua 5.5 scripts, not from this pull request, which targets `legacy/2.0` |
 | [#327](https://github.com/moonsharp-devs/moonsharp/pull/327) | DynValue ToString uses InvariantCulture | bug | fixed | `00c75be` on `next` (numbers print the same on every runtime); `UpstreamIssueTests.PR327_ConcatenationIgnoresTheCulture` passes |
 | [#324](https://github.com/moonsharp-devs/moonsharp/pull/324) | Fix for #198 (var args are nil when void is passed) | bug | fixed | Same as #198, fixed on branch `fix/vm-correctness` |
 | [#321](https://github.com/moonsharp-devs/moonsharp/pull/321) | Added compatibility with Unity 2017+ | bug | needs owner | `#if UNITY_5` paths are dead on Unity 2017 and later (also in the fork); the owner decided to replace them after the first Unity CI run, which waits for the Unity secrets |
@@ -161,7 +162,7 @@ keys 1..n (`77c8662`).
 | [#283](https://github.com/moonsharp-devs/moonsharp/pull/283) | Fix of incorrect work of the split string with the Cyrillic symbols | bug | does not reproduce | `gmatch('[^ ]+')` splits Cyrillic text |
 | [#281](https://github.com/moonsharp-devs/moonsharp/pull/281) | Enumerator based coroutine yielding | feature | feature: not planned | No roadmap item |
 | [#280](https://github.com/moonsharp-devs/moonsharp/pull/280) | Bunch of fixes and compatibility tweaks (fix #275, #263, #229) | bug | fixed | #229 and #263 fixed; #275 on branch `fix/lua52-batch1` |
-| [#246](https://github.com/moonsharp-devs/moonsharp/pull/246) | Implement script async execution control | feature | feature: planned | Same need as #231 |
+| [#246](https://github.com/moonsharp-devs/moonsharp/pull/246) | Implement script async execution control | feature | feature: added | The limits of #231 stop a script; `DoStringAsync` and `CallAsync` run one that waits for C# ([await.md](await.md)) |
 | [#202](https://github.com/moonsharp-devs/moonsharp/pull/202) | m_IsRunningOnAOT doesn't be used | tech debt | out of scope | A compiler warning under IL2CPP defines; waits for the Unity CI matrix |
 | [#191](https://github.com/moonsharp-devs/moonsharp/pull/191) | Make TimeZone changeable | feature | feature: not planned | No roadmap item |
 | [#184](https://github.com/moonsharp-devs/moonsharp/pull/184) | Fix stringlib against non-ascii chars | bug | fixed | Same as #187 |

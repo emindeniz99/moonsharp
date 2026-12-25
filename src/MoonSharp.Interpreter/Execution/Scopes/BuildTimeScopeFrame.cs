@@ -7,18 +7,22 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		BuildTimeScopeBlock m_ScopeTreeRoot;
 		BuildTimeScopeBlock m_ScopeTreeHead;
 		RuntimeScopeFrame m_ScopeFrame = new RuntimeScopeFrame();
+		readonly BuildTimeScope m_Scope;
+		// The locals that the blocks define, and how many of them have their slot (ResolveLRefs).
+		int m_Defined, m_Allocated;
 
 		public bool HasVarArgs { get; private set;}
 
-		internal BuildTimeScopeFrame(bool hasVarArgs)
+		internal BuildTimeScopeFrame(BuildTimeScope scope, bool hasVarArgs)
 		{
+			m_Scope = scope;
 			HasVarArgs = hasVarArgs;
-			m_ScopeTreeHead = m_ScopeTreeRoot = new BuildTimeScopeBlock(null);
+			m_ScopeTreeHead = m_ScopeTreeRoot = scope.NewBlock(null);
 		}
 
 		internal BuildTimeScopeBlock PushBlock()
 		{
-			return m_ScopeTreeHead = m_ScopeTreeHead.AddChild();
+			return m_ScopeTreeHead = m_ScopeTreeHead.AddChild(m_Scope);
 		}
 
 		internal RuntimeScopeBlock PopBlock()
@@ -43,6 +47,8 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			m_ScopeFrame.ToFirstBlock = m_ScopeTreeRoot.ScopeBlock.To;
 			m_ScopeFrame.HasToBeClosed = m_ScopeTreeRoot.ScopeBlock.HasToBeClosed;
 
+			// The function is parsed: nobody asks its blocks any more.
+			m_Scope.Free(m_ScopeTreeRoot);
 			return m_ScopeFrame;
 		}
 
@@ -78,6 +84,28 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 			return null;
 		}
 
+		// The name under which 'global _ENV' is kept: the lookup of _ENV itself, which every global makes, must not find it.
+		internal const string EnvDeclaredGlobal = "(_ENV)";
+
+		/// <summary>Whether a block of this function has a local _ENV, before one that declared _ENV global.</summary>
+		internal bool FindEnv(out bool declaredGlobal)
+		{
+			bool isConst;
+			declaredGlobal = false;
+
+			// The declaration first: the block of a chunk has the chunk's own _ENV.
+			for (var tree = m_ScopeTreeHead; tree != null; tree = tree.Parent)
+			{
+				if (declaredGlobal = tree.FindDeclaredGlobal(EnvDeclaredGlobal, out isConst))
+					return false;
+
+				if (tree.Find(WellKnownSymbols.ENV) != null)
+					return true;
+			}
+
+			return false;
+		}
+
 		/// <summary>
 		/// For a name that no block declares: the innermost 'global *' of this function (1, or 2 when const)
 		/// in <paramref name="collective"/>, and whether a 'global name' is in scope.
@@ -101,36 +129,32 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 
 		internal SymbolRef DefineLocal(string name)
 		{
+			m_Defined++;
 			return m_ScopeTreeHead.Define(name);
 		}
 
 		internal SymbolRef TryDefineLocal(string name)
 		{
-			if (m_ScopeTreeHead.Find(name) != null)
-			{
-				m_ScopeTreeHead.Rename(name);
-			}
-
-			return m_ScopeTreeHead.Define(name);
+			return DefineLocal(name);
 		}
 
 		internal void ResolveLRefs()
 		{
 			m_ScopeTreeRoot.ResolveGotos();
 
+			m_ScopeFrame.DebugSymbols = m_Defined > 0 ? new SymbolRef[m_Defined] : DataStructs.NoItems<SymbolRef>.Array;
 			m_ScopeTreeRoot.ResolveLRefs(this);
 		}
 
 		internal int AllocVar(SymbolRef var)
 		{
-			var.i_Index = m_ScopeFrame.DebugSymbols.Count;
-			m_ScopeFrame.DebugSymbols.Add(var);
-			return var.i_Index;
+			m_ScopeFrame.DebugSymbols[m_Allocated] = var;
+			return var.i_Index = m_Allocated++;
 		}
 
 		internal int GetPosForNextVar()
 		{
-			return m_ScopeFrame.DebugSymbols.Count;
+			return m_Allocated;
 		}
 
 		internal void DefineLabel(LabelStatement label, bool uniqueInFunction)

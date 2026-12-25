@@ -18,6 +18,8 @@ namespace MoonSharp.Interpreter
 		public ScriptRuntimeException(Exception ex)
 			: base(ex)
 		{
+			InterpreterException inner = ex as InterpreterException;
+			Kind = inner != null ? inner.Kind : ScriptErrorKind.Host;
 		}
 
 		/// <summary>
@@ -30,8 +32,7 @@ namespace MoonSharp.Interpreter
 			this.DecoratedMessage = Message;
 			this.DoNotDecorateMessage = true;
 			this.ErrorObject = ex.ErrorObject;
-			this.ChunkName = ex.ChunkName;
-			this.Line = ex.Line;
+			CopyDetails(ex);
 		}
 
 		/// <summary>
@@ -40,6 +41,7 @@ namespace MoonSharp.Interpreter
 		internal ScriptRuntimeException(Exception ex, string message)
 			: base(ex, message)
 		{
+			Kind = ScriptErrorKind.Host;
 		}
 
 		/// <summary>
@@ -139,10 +141,47 @@ namespace MoonSharp.Interpreter
 		/// <returns>The exception to be raised.</returns>
 		public static ScriptRuntimeException CompareInvalidType(DynValue l, DynValue r)
 		{
-			if (l.Type.ToLuaTypeString() == r.Type.ToLuaTypeString())
-				return new ScriptRuntimeException("attempt to compare two {0} values", l.Type.ToLuaTypeString());
+			return CompareInvalidType(l, r, false);
+		}
+
+		internal static ScriptRuntimeException CompareInvalidType(DynValue l, DynValue r, bool lua55)
+		{
+			string left = TypeName(l, lua55), right = TypeName(r, lua55);
+
+			if (left == right)
+				return new ScriptRuntimeException("attempt to compare two {0} values", left);
 			else
-				return new ScriptRuntimeException("attempt to compare {0} with {1}", l.Type.ToLuaTypeString(), r.Type.ToLuaTypeString());
+				return new ScriptRuntimeException("attempt to compare {0} with {1}", left, right);
+		}
+
+		/// <summary>
+		/// "bad argument #1 to 'f' (number expected, got My Type)": the value by <see cref="TypeName"/>.
+		/// </summary>
+		internal static ScriptRuntimeException BadArgument(int argNum, string funcName, string expected, DynValue got, bool lua55)
+		{
+			return BadArgument(argNum, funcName, expected,
+				lua55 && (got.Type == DataType.Table || got.Type == DataType.UserData) ? TypeName(got, true) : got.Type.ToErrorTypeString(), false);
+		}
+
+		/// <summary>
+		/// The type of a value as an error names it. In a Lua 5.5 script that is the string __name of a table's
+		/// metatable, and "FILE*" for a file (luaT_objtypename).
+		/// </summary>
+		internal static string TypeName(DynValue value, bool lua55)
+		{
+			if (lua55 && value.Type == DataType.Table && value.Table.MetaTable != null)
+			{
+				string name = value.Table.MetaTable.RawGetValue("__name").Object as string;
+
+				if (name != null)
+					return name;
+			}
+			else if (lua55 && value.Type == DataType.UserData && value.UserData.Object is CoreLib.IO.FileUserDataBase)
+			{
+				return "FILE*";
+			}
+
+			return value.Type.ToLuaTypeString();
 		}
 
 		/// <summary>
@@ -444,8 +483,13 @@ namespace MoonSharp.Interpreter
 		public static ScriptRuntimeException ConvertObjectFailed(DataType t, Type t2)
 		{
 			return new ScriptRuntimeException("cannot convert a {0} to a clr type {1}{2}", t.ToString().ToLowerInvariant(), t2.FullName,
-				t == DataType.Void ? " (is an argument missing?)" : "");
+				t == DataType.Void ? " (is an argument missing?)" : "") { ConversionFrom = t, ConversionTo = t2 };
 		}
+
+		// Of ConvertObjectFailed(DataType, Type): what could not become what. The conversion of an argument makes
+		// an error with the parameter's name of it.
+		internal DataType ConversionFrom;
+		internal Type ConversionTo;
 
 		/// <summary>
 		/// Creates a ScriptRuntimeException with a predefined error message specifying that
@@ -473,6 +517,26 @@ namespace MoonSharp.Interpreter
 		public static ScriptRuntimeException UserDataMissingField(string typename, string fieldname)
 		{
 			return new ScriptRuntimeException("cannot access field {0} of userdata<{1}>: it has no public member of that name", fieldname, typename);
+		}
+
+		internal static ScriptRuntimeException UserDataMissingField(IUserDataDescriptor descriptor, string fieldname)
+		{
+			string hidden = Interop.EngineMembers.WhyHidden(descriptor.Type, fieldname);
+
+			return hidden == null ? UserDataMissingField(descriptor.Name, fieldname)
+				: new ScriptRuntimeException("cannot access field {0} of userdata<{1}>: {2}", fieldname, descriptor.Name, hidden);
+		}
+
+		/// <summary>
+		/// Creates Lua's error "not enough memory" (<see cref="ScriptErrorKind.Memory"/>), for a function of the host that
+		/// refuses what a script asks for.
+		/// </summary>
+		/// <returns>
+		/// The exception to be raised.
+		/// </returns>
+		public static ScriptRuntimeException NotEnoughMemory()
+		{
+			return new ScriptRuntimeException("not enough memory") { Kind = ScriptErrorKind.Memory };
 		}
 
 		/// <summary>

@@ -1,0 +1,19 @@
+// calls.py puts the lines of calls.txt here and compiles the result.
+using System; using System.Collections.Generic; using System.Linq; using MoonSharp.Interpreter; using MoonSharp.Interpreter.Interop; using MoonSharp.Interpreter.Serialization.Json;
+public class Item { public int X = 1; } public class Prox { public Prox(Item i) { } }
+public static class Ext { public static int Twice(this Item i) { return 2; } }
+public class Fac : IProxyFactory { public object CreateProxyObject(object o) { return new Prox((Item)o); } public Type TargetType { get { return typeof(Item); } } public Type ProxyType { get { return typeof(Prox); } } }
+public class Sub : ScriptRuntimeException { public Sub(string m) : base(m) { } }
+public class SubTable : Table { public SubTable(Script s) : base(s) { } }
+static class P {
+ static DynValue Cb(ScriptExecutionContext c, CallbackArguments a) { return DynValue.Nil; }
+ static DynValue Set(Script s, Action a, object key) { a(); return s.Globals.Get(key); }
+ static string Show(DynValue v) { if (v == null) return "null"; if (v.Type == DataType.Tuple) return "(" + string.Join(", ", v.Tuple.Select(Show)) + ")"; if (v.Type == DataType.Table) return "table " + v.Table.Length; if (v.Type == DataType.Number) return v.Number.ToString(System.Globalization.CultureInfo.InvariantCulture); if (v.Type == DataType.String) return "'" + v.String + "'"; return v.Type.ToString(); }
+ static void T(int n, Func<Script, DynValue, object[], List<DynValue>, double, DynValue> t) { string r; try {
+#if !OLD
+  Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
+#endif
+  UserData.RegisterType<Item>(); UserData.RegisterType<DayOfWeek>(); var s = new Script(); s.DoString("function f(...) return select('#', ...), ... end"); r = Show(t(s, s.Globals.Get("f"), new object[] { 1, "a" }, new List<DynValue> { DynValue.NewNumber(1), DynValue.NewNumber(2) }, 1.5)); } catch (Exception e) { var x = e is AggregateException ? e.InnerException : e; r = "ERROR " + x.GetType().Name + " " + x.Message; } Console.WriteLine(n + " " + r.Replace("\n", " ")); }
+ static void Main() {
+//CALLS
+ } }

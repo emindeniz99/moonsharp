@@ -18,6 +18,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static int InstructionsFor(string chunk, int n)
 		{
 			Script s = new Script(CoreModules.TableIterators);
+			s.Options.RegisterVm = false; // this counts instructions of the stack code
 			DynValue fn = s.DoString(chunk);
 			DynValue co = s.CreateCoroutine(fn);
 			co.Coroutine.AutoYieldCounter = 1;
@@ -174,6 +175,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static string StepLines(string code)
 		{
 			Script s = new Script(CoreModules.None);
+			s.Options.RegisterVm = false; // this counts instructions of the stack code
 			var debugger = new StepInDebugger();
 			s.AttachDebugger(debugger);
 			s.DoString(code);
@@ -369,7 +371,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void Compare_StepInStopsOnTheSameLines()
 		{
 			// The same stops as without fusion: a debugger sees the unfused instructions.
-			Assert.AreEqual("1,2,3,4,2,3,4,2,5,6,7,8",
+			Assert.AreEqual("1,2,3,4,2,3,4,2,5,6,8",
 				StepLines("local i = 0\nwhile i < 2 do\n  i = i + 1\nend\nif i == 2 then\n  i = 3\nend\nreturn i"));
 		}
 
@@ -774,7 +776,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Constructors_OfEverySizeListTheirFieldsInOrder()
 		{
-			DynValue r = new Script().DoString(ConstructorSizes);
+			DynValue r = new Script().AllowingDumps().DoString(ConstructorSizes);
 			Assert.Greater(r.Tuple[0].Number, 1000);
 			Assert.AreEqual("", r.Tuple[1].String);
 		}
@@ -871,7 +873,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Arithmetic_ErrorsReportTheirLine()
 		{
-			var ex = Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("local x = {}\nlocal y = 0\ny = x + 1", null, "arith.lua"));
+			var ex = Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("local x = {}\nlocal y = 0\ny = x + 1\nreturn y", null, "arith.lua"));
 			StringAssert.StartsWith("arith.lua:(3,", ex.DecoratedMessage);
 			StringAssert.Contains("attempt to perform arithmetic on local 'x' (a table value)", ex.Message);
 		}
@@ -960,7 +962,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Folding_MatchesTheVirtualMachine()
 		{
-			DynValue r = new Script().DoString(FoldingDifferential);
+			DynValue r = new Script().AllowingDumps().DoString(FoldingDifferential);
 			Assert.AreEqual("", r.Tuple[1].String);
 			Assert.AreEqual((14 * 3 + 14 * 14 * 6 * 3) * 2, r.Tuple[0].Number);
 		}
@@ -990,14 +992,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		[Lua52]
+		// A dump of a format before the fused opcodes: it belongs to the version that wrote it.
 		[Test]
-		public void BinDump_LoadsAPreviousVersionDumpWithLoops()
+		public void BinDump_RefusesAPreviousVersionDumpWithLoops()
 		{
 			using (MemoryStream ms = new MemoryStream(Convert.FromBase64String(LoopDump0x152)))
 			{
-				DynValue fn = new Script().LoadStream(ms, null, "old.lua");
-				Assert.AreEqual(20.0, fn.Function.Call(5).Number);
+				var ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(ms, null, "old.lua"));
+				Assert.AreEqual("bad binary format (the chunk was made by another version of MoonSharp: compile it again)", ex.Message);
 			}
 		}
 

@@ -718,22 +718,77 @@ checkresume(6, false, 'cannot resume dead coroutine');
 			return new System.WeakReference(table.Table);
 		}
 
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		static System.WeakReference RunOne(Script s, string body)
+		{
+			DynValue co = s.CreateCoroutine(s.DoString("return function() " + body + " end"));
+			co.Coroutine.Resume();
+			Assert.AreEqual(CoroutineState.Dead, co.Coroutine.State, body);
+			return new System.WeakReference(co.Coroutine);
+		}
+
+		// The state of the pattern matcher, which a script uses again, kept the last coroutine that had matched.
+		[Test]
+		public void Coroutine_AFinishedOneIsNotKeptByTheLibrary()
+		{
+			foreach (bool registers in new[] { false, true })
+			{
+				Script s = new Script(CoreModules.Preset_Complete);
+				s.Options.RegisterVm = registers;
+
+				foreach (string body in new[] { "local x = ('abc'):find('b+')", "local x = ('abc'):match('(b)')", "local x = ('abc'):gsub('%a', function(c) return c .. c end)", "for w in ('a b'):gmatch('%a') do end",
+					"local x = string.format('%5.2f %s', 1.5, {})", "local t = { 3, 1, 2 } table.sort(t, function(a, b) return a < b end)", "local x = table.concat({ 1, 2 }, ', ')", "pcall(string.rep)", "local x = tostring(setmetatable({}, { __tostring = function() return 'x' end }))" })
+				{
+					var coroutines = new System.WeakReference[10];
+
+					for (int i = 0; i < coroutines.Length; i++)
+						coroutines[i] = RunOne(s, body);
+
+					int alive = 0;
+					System.GC.Collect();
+					System.GC.WaitForPendingFinalizers();
+					System.GC.Collect();
+
+					foreach (System.WeakReference one in coroutines)
+						alive += one.IsAlive ? 1 : 0;
+
+					// Unity's and Mono's collectors, with fewer generations, may keep a few, as below.
+					Assert.LessOrEqual(alive, System.GC.MaxGeneration < 2 ? 5 : 0, registers + " " + body);
+				}
+			}
+		}
+
 		[Test]
 		public void Coroutine_ASuspendedOneDoesNotKeepWhatItYielded()
 		{
 			// Coroutines that wait can be many and wait for long; what they handed over is the receiver's.
+			// Many: Unity's and Mono's collectors take whatever is left on the stack for a reference, so they may keep a few.
 			Script s = new Script();
-			DynValue co = s.CreateCoroutine(s.DoString("return function() coroutine.yield((make())) coroutine.yield() end"));
-			System.WeakReference yielded = YieldAnObject(s, co);
+			DynValue function = s.DoString("return function() coroutine.yield((make())) coroutine.yield() end");
+			var coroutines = new DynValue[20];
+			var yielded = new System.WeakReference[coroutines.Length];
 
-			for (int i = 0; i < 5 && yielded.IsAlive; i++)
+			for (int i = 0; i < coroutines.Length; i++)
 			{
-				System.GC.Collect();
-				System.GC.WaitForPendingFinalizers();
+				coroutines[i] = s.CreateCoroutine(function);
+				yielded[i] = YieldAnObject(s, coroutines[i]);
 			}
 
-			Assert.IsFalse(yielded.IsAlive);
-			Assert.AreEqual(CoroutineState.Suspended, co.Coroutine.State);
+			System.GC.Collect();
+			System.GC.WaitForPendingFinalizers();
+			System.GC.Collect();
+
+			int alive = 0;
+
+			foreach (System.WeakReference one in yielded)
+				if (one.IsAlive)
+					alive++;
+
+			Assert.Less(alive, 5, "objects that a suspended coroutine keeps");
+
+			foreach (DynValue one in coroutines)
+				Assert.AreEqual(CoroutineState.Suspended, one.Coroutine.State);
+
 			System.GC.KeepAlive(s);
 		}
 	}

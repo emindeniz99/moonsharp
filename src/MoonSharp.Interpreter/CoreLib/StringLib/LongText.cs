@@ -13,11 +13,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// For a shorter string the operation is as before: a block of 64 KB fails only when little else works.
 		public const int Long = 1 << 15;
 
-		internal static ScriptRuntimeException NotEnoughMemory()
-		{
-			return new ScriptRuntimeException("not enough memory");
-		}
-
 		public static string Concat(string a, string b)
 		{
 			return a.Length + b.Length < Long ? a + b : ConcatLong(a, b);
@@ -31,7 +26,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
@@ -46,12 +41,27 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
+		}
+
+		// The strings of one character below 256, each made when it is first asked for. A script that goes over a
+		// text with sub(i, i), byte and char or a pattern of one character gets them without an allocation.
+		static readonly string[] s_OneCharacter = new string[256];
+
+		public static string OneCharacter(char c)
+		{
+			if (c >= 256)
+				return c.ToString();
+
+			return s_OneCharacter[c] ?? (s_OneCharacter[c] = c.ToString());
 		}
 
 		public static string Substring(string s, int start, int length)
 		{
+			if (length == 1)
+				return OneCharacter(s[start]);
+
 			return length < Long ? s.Substring(start, length) : SubstringLong(s, start, length);
 		}
 
@@ -63,13 +73,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
 		public static void Append(StringBuilder sb, string s)
 		{
-			if (s == null || s.Length < Long)
+			// A long builder grows by blocks, so a short text can be the one that does not fit.
+			if (s == null || (s.Length < Long && sb.Length < Long))
 				sb.Append(s);
 			else
 				AppendLong(sb, s);
@@ -85,7 +96,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
@@ -93,7 +104,34 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		public static void CheckLength(long length)
 		{
 			if (length > StringModule.MaxStringLength)
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
+		}
+
+		/// <summary>
+		/// An empty builder, for the text of one call: the script's own when that is free. One that an error keeps from
+		/// <see cref="Release"/> is lost, and the next call makes another.
+		/// </summary>
+		public static StringBuilder Rent(Script script)
+		{
+			StringBuilder sb = script.FreeBuilder ?? new StringBuilder(128);
+			script.FreeBuilder = null;
+			return sb;
+		}
+
+		/// <summary>
+		/// The text of a builder from <see cref="Rent"/>, which goes back to the script unless it has become large.
+		/// </summary>
+		public static string Release(Script script, StringBuilder sb)
+		{
+			string text = sb.Length == 1 ? OneCharacter(sb[0]) : ToString(sb);
+
+			if (sb.Capacity <= 2048)
+			{
+				sb.Length = 0;
+				script.FreeBuilder = sb;
+			}
+
+			return text;
 		}
 
 		public static string ToString(StringBuilder sb)
@@ -104,7 +142,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 	}

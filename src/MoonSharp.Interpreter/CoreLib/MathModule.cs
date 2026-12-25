@@ -18,13 +18,9 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleConstant]
 		public const double huge = double.PositiveInfinity;
 
-		private const string RANDOM_KEY = "F61E3AA7247D4D1EB7A45430B0C8C9BB_MATH_RANDOM";
-
 		internal static Xoshiro256 GetRandom(Script s)
 		{
-			// Table.Get would create a DynValue per call.
-			UserData ud = (UserData)s.Registry.RawGetValue(RANDOM_KEY).Object;
-			return ((AnonWrapper<Xoshiro256>)ud.Object).Value;
+			return s.Random;
 		}
 
 
@@ -35,7 +31,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			Xoshiro256 random = new Xoshiro256();
 			random.Seed(BitConverter.ToUInt64(entropy, 0), BitConverter.ToUInt64(entropy, 8));
 
-			globalTable.OwnerScript.Registry.Set(RANDOM_KEY, UserData.Create(new AnonWrapper<Xoshiro256>(random)));
+			globalTable.OwnerScript.Random = random;
 		}
 
 

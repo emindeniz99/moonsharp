@@ -89,13 +89,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Set(FromObject(type, value)), without a LuaValue in between, whose field has a write barrier too.
+		/// Stores another object, with its write barrier, and is true: the last call of a method that returns true.
 		/// </summary>
-		public void SetObject(DataType type, object value)
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		public bool Replace(object value)
 		{
-			StoreObject(value);
-			Number = 0;
-			Type = type;
+			Object = value;
+			return true;
 		}
 
 		/// <summary>
@@ -227,6 +227,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			Number = value ? 1 : 0;
 			Type = DataType.Boolean;
+		}
+
+		/// <summary>
+		/// This slot = FromObject(type, value), without a LuaValue in between, whose field has a write barrier too.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		public void SetObject(DataType type, object value)
+		{
+			StoreObject(value);
+			Number = 0;
+			Type = type;
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -361,7 +372,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return (string)Object;
 
 			if (Type == DataType.Number)
-				return NumberFormatting.ToShortestString(Number);
+				return NumberFormatting.ToLua52String(Number);
 
 			if (Type == IntegerType)
 				return LuaInteger.ToString(Integer);

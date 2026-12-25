@@ -21,6 +21,7 @@ namespace MoonSharp.Interpreter.Tree
 			get { return FromLine != 0; }
 		}
 
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 		public Token(TokenType type, int sourceId, int fromLine, int fromCol, int toLine, int toCol, int prevLine, int prevCol, string text)
 		{
 			Type = type;

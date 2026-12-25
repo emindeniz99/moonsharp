@@ -45,6 +45,8 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 
 		private static ScriptLoadingContext CreateLoadingContext(Script script, SourceCode source)
 		{
+			script.MainProcessor.BeginLoad();
+
 			return new ScriptLoadingContext(script)
 			{
 				Scope = new BuildTimeScope(),

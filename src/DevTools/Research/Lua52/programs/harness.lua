@@ -8,7 +8,7 @@ local sort,getmt,rawlen=table.sort,debug.getmetatable,rawlen
 local out,fuel,seen
 local function show(v,d)
   local t=type(v)
-  if t=="number" then if v~=v then return "nan" end if HOST and math.type then return tostring(v) end return sfmt("%.14g",v)
+  if t=="number" then if v~=v then return "nan" end if math.type then return tostring(v) end return sfmt("%.14g",v)
   elseif t=="string" then if #v>200 then v=v:sub(1,200).."<cut>" end v=v:gsub("(%a+): 0?x?%x%x%x%x%x%x%x%x+","%1: ADDR") return '"'..v:gsub("[%c\\]",function(x) return "\\"..x:byte().."," end)..'"'
   elseif t=="table" then
     if d>2 or seen[v] then return "{..}" end

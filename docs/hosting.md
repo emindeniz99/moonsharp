@@ -143,7 +143,8 @@ The VM checks both every 10,000 instructions
 (`ScriptOptions.InterruptHandler`), so a call stops at the first check past
 the limit. Long work inside one library function (a pattern such as
 `s:find(('a*'):rep(20) .. 'b')`, a sort, a long `string.rep`) asks too, but
-adds no instructions: only the time limit bounds it, so set both. The call then returns an `interrupted` error that names the chunk
+adds no instructions: only the time limit bounds it, so set both. Slow C# functions
+that the script calls ask too, after 10 ms in them. The call then returns an `interrupted` error that names the chunk
 and line where it stopped (this example and the next leave out the columns, `variable` and `frames`):
 
 ```json
@@ -683,8 +684,8 @@ option on Linux x64, no longer an experiment, under these conditions:
 Prefer the NativeAOT backend there: no .NET install, 38 ms start, full speed
 from the first call and the smallest memory. Prefer CoreCLR when scripts call
 registered C# types: under NativeAOT, a conversion to a collection of a value
-type the app never instantiates has no native code
-([ROADMAP.md](ROADMAP.md#open-c-types-and-calls)).
+type the app never instantiates has no native code. The error says so and what
+to write, and generated bindings write it.
 
 The worker stays the default, and this branch does not change it:
 
@@ -723,8 +724,8 @@ Load what your scripts share, such as a module of your own, into each context, b
 
 ## Read-only libraries
 
-[safe-scripts.md](safe-scripts.md) has the settings for scripts that you do not
-trust, and which attack each one stops.
+For scripts that you do not trust `Script.CreateSandboxed()` does this and sets the limits;
+[safe-scripts.md](safe-scripts.md) says which attack each one stops.
 
 A script can replace `string.format` for every script that runs after it in the
 same `Script`. A .NET or Unity host prevents that with one call:
@@ -751,7 +752,8 @@ a script calls write through them. The host sets `ReadOnly` to false, writes,
 and sets it back; a script has no way to do that. What stays writable:
 
 - The tables inside a read-only table. `package.loaded` and `package.preload`
-  are two of them, since `require` writes there.
+  are two of them, since `require` writes there. (`bit32` of a Lua 5.5 script,
+  which is only in `package.loaded`, is read-only.)
 - `script.Globals`, so that scripts can define global functions. A script can
   therefore still give the global `string` or `print` another value, and the
   next script that uses the same globals sees it.
@@ -833,7 +835,7 @@ script normally holds (`MeasureMemory`). The measurements are in
 
 **What it misses:**
 
-- C# objects behind userdata, and script values that only C# code refers to.
+- C# objects behind userdata, and script values that only C# code refers to. A struct counts, by the sizes of its fields.
 - Memory that is used only while a function runs, such as a text that
   `string.gsub` builds next to its result. The compiler's syntax trees do count
   while a `load` runs, with 128 bytes per token.
@@ -845,7 +847,8 @@ memory and stops that one.
 
 A script that is over its limit cannot run new code that allocates. To go on with
 the same `Script`, clear the globals that hold the memory from C#, or raise the
-limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. A chunk
+limit. The stacks of a deep recursion (up to 22 MB) go when the error is caught or the call from the host ends. **Without
+a limit they stay** for as long as the `Script`: a script that fails so in each frame would otherwise make them anew each time. A chunk
 that a script compiles counts while something holds a function of it.
 
 ## Reloading scripts

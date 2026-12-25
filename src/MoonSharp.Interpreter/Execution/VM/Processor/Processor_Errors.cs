@@ -95,13 +95,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 					sref = m_RunningChunk.SourceOf(i);
 			}
 
+			// The return that ends a chunk has no position either: a __close that fails there is reported at the
+			// last statement before it.
+			for (int i = ip - 1; sref == null && i >= 0 && i < m_RunningChunk.Count && m_RunningChunk.Code[i].OpCode != OpCode.Meta; i--)
+				sref = m_RunningChunk.SourceOf(i);
+
+			if (ex.NameAt > 0 && m_ExecutionStack.Count > 0)
+				ex.NameTheFunction(m_ExecutionStack.Peek().ClrFunction?.Name);
+
 			ex.DecorateMessage(m_Script, sref, ip);
 
 			// The innermost level sees every frame; outer levels see what is left after the inner ones
 			// unwound. Building the list again at each of N nested levels costs O(N^2).
 			if (ex.CallStack == null)
 			{
-				ex.CallStack = Debugger_GetCallStack(sref);
+				ex.CallStack = Debugger_GetCallStack(sref, ScriptStackTrace.KEPT);
 
 				// Neither has a position in its message.
 				if (ex.ChunkName == null && (ex.ErrorObject != null || ex is ScriptInterruptedException))
@@ -116,9 +124,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
-				// An exception takes the time of a thousand instructions, more on Mono, and deep in a recursion
-				// this list takes a whole interval, so a script that catches such errors in a loop could run far
-				// past a time limit. The loop looks at this count when it goes on after a pcall.
+				// An exception takes the time of a thousand instructions, more on Mono, so a script that catches such
+				// errors in a loop could run far past a time limit. The loop looks at this count when it goes on after a pcall.
 				m_Debug.LibraryWork += 1000 + ex.CallStack.Count;
 			}
 		}
@@ -136,7 +143,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			DynValue toString = GetMetamethod(ex.ErrorObject, "__tostring");
 
 			if (toString != null)
-				ex.DecoratedMessage = PerformMessageDecorationBeforeUnwind(toString, ex.ErrorObject, null).CastToStringPlain() ?? ex.DecoratedMessage;
+				ex.DecoratedMessage = PerformMessageDecorationBeforeUnwind(toString, ex.ErrorObject, null, true).CastToStringPlain() ?? ex.DecoratedMessage;
 		}
 
 

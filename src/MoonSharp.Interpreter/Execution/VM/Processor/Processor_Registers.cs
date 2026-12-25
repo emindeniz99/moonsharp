@@ -594,6 +594,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (!descriptor.IndexUserData(m_Script, ud, name, out member))
 						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
 
+					if (--m_Debug.CallsUntilClock <= 0)
+						LookAtClock();
+
 					if (m_Script.MemoryLimit != 0)
 						m_Script.ChargeValue(ref member);
 
@@ -648,9 +651,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					DynValue name = m_RunningChunk.Fields[i.Ref].Key;
 
-					return descriptor.SetUserData(m_Script, ud, name, name.ToLuaValue(), value, true)
-						? NO_ADDRESS
-						: Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
+					if (!descriptor.SetUserData(m_Script, ud, name, name.ToLuaValue(), value, true))
+						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
+
+					if (--m_Debug.CallsUntilClock <= 0)
+						LookAtClock();
+
+					return NO_ADDRESS;
 				}
 			}
 

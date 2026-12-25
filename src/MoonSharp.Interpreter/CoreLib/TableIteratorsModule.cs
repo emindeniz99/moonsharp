@@ -150,6 +150,14 @@ namespace MoonSharp.Interpreter.CoreLib
 			return key.Type == DataType.Nil ? DynValue.Nil : executionContext.Results(key, value);
 		}
 
+		static DynValue NextOfLongIndex(ScriptExecutionContext executionContext, DynValue table, long next)
+		{
+			DynValue key = DynValue.NewInteger(next);
+			DynValue val = StringLib.LuaPatterns.Index(executionContext, table, key);
+
+			return val.IsNotNil() ? DynValue.NewTuple(key, val) : DynValue.Nil;
+		}
+
 		// __next_i (table [, index])
 		// -------------------------------------------------------------------------------------------------------------------
 		// Allows a program to traverse all fields of an array. index is an integer number
@@ -159,6 +167,11 @@ namespace MoonSharp.Interpreter.CoreLib
 			DynValue index = args.AsType(1, "!!next_i!!", DataType.Number);
 
 			int idx = Interop.Converters.NumericConversions.TruncateToInt32(index.Number) + 1;
+
+			// By hand with an index that no list reaches: Lua 5.5 adds one as integers do, around the end.
+			if (index.IsInteger && index.Integer != idx - 1)
+				return NextOfLongIndex(executionContext, table, unchecked(index.Integer + 1));
+
 			DynValue val = table.Table.Get(idx);
 
 			// Lua 5.3 and later look for a missing element with __index.
@@ -167,7 +180,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			
 			if (val.IsNotNil())
 			{
-				return DynValue.NewTuple(index.IsInteger ? DynValue.NewInteger(idx) : DynValue.NewNumber((double)idx), val);
+				return DynValue.NewTuple(executionContext.Whole(idx), val);
 			}
 			else
 			{

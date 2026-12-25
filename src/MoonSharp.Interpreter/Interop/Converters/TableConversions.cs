@@ -165,13 +165,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		[DynamicDependency(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor, typeof(Dictionary<,>))]
 		internal static object ConvertTableToDictionaryOfGenericType(Type dictionaryType, Type keyType, Type valueType, Table table)
 		{
-			if (dictionaryType.GetGenericTypeDefinition() != typeof(Dictionary<,>))
-			{
-				dictionaryType = typeof(Dictionary<,>);
-				dictionaryType = dictionaryType.MakeGenericType(keyType, valueType);
-			}
-
-			System.Collections.IDictionary dic = (System.Collections.IDictionary)Activator.CreateInstance(dictionaryType);
+			var dic = (System.Collections.IDictionary)Create(dictionaryType, typeof(Dictionary<,>), keyType, valueType);
 
 			foreach (var kvp in table.Pairs)
 			{
@@ -216,13 +210,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		[DynamicDependency(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor, typeof(List<>))]
 		internal static object ConvertTableToListOfGenericType(Type listType, Type itemType, Table table)
 		{
-			if (listType.GetGenericTypeDefinition() != typeof(List<>))
-			{
-				listType = typeof(List<>);
-				listType = listType.MakeGenericType(itemType);
-			}
-
-			System.Collections.IList lst = (System.Collections.IList)Activator.CreateInstance(listType);
+			var lst = (System.Collections.IList)Create(listType, typeof(List<>), itemType);
 
 			for (int i = 1, l = table.Length; i <= l; i++)
 			{
@@ -232,6 +220,28 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			}
 
 			return lst;
+		}
+
+		// A new collection for a parameter of the given type, which can be an interface of it.
+		private static object Create(Type type, Type generic, params Type[] arguments)
+		{
+			Exception reason;
+
+			try
+			{
+				return Activator.CreateInstance(type.GetGenericTypeDefinition() == generic ? type : generic.MakeGenericType(arguments));
+			}
+			catch (Exception ex)
+			{
+				reason = ex;
+			}
+
+			// NativeAOT and IL2CPP before Unity 2022.1 have no code for a List of a value type that the app never makes.
+			// What they throw differs, and no pcall catches it.
+			string name = generic.Name.Substring(0, generic.Name.IndexOf('`')) + "<"
+				+ string.Join(", ", Array.ConvertAll(arguments, ScriptToClrConversions.TypeText)) + ">";
+			throw new ScriptRuntimeException("cannot make a {0} from a table: this build has no code for it. Write 'new {0}();' in C# code that runs when the game starts ({1})",
+				name, reason.GetType().Name);
 		}
 
 		/// <summary>

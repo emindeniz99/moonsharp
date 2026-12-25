@@ -312,7 +312,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		}
 
 		// For an error: the type as C# code writes it.
-		private static string TypeText(Type type)
+		internal static string TypeText(Type type)
 		{
 			Type inner = Nullable.GetUnderlyingType(type);
 

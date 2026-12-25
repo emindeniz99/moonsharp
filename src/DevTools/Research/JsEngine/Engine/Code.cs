@@ -44,7 +44,7 @@ namespace JsEngine
 
 		Call,       // R(B) = R(A) with this R(A + 1) and N arguments after it; N < 0: ~N of them, then those of Spread, which left the end of the list in the frame. C = 1: this is undefined
 		New,        // R(B) = new R(A) ..; C = 1: super(..), for the new.target of this function
-		Spread,     // the elements of R(A) into R(A) ..
+		Spread,     // the elements of R(A) into R(A) ..; N = 1: those of the rest parameter R(B), which can be under the frame (RestOnStack)
 		Ret,        // return RK(A)
 		Throw,      // throw RK(A)
 		Fail,       // the TypeError K[A]
@@ -163,6 +163,8 @@ namespace JsEngine
 		public ClassCode[] Classes;
 		public int Parameters;
 		public bool HasRest; // the register after the parameters gets the array
+		public bool RestOnStack; // the rest parameter is only spread into calls: no array, the arguments stay under the frame
+		public bool IsPlain; // none of the two, and no `arguments`: a call has nothing to prepare
 		public int FrameSize;
 		public Parsing.FunctionKind Kind;
 		public bool Strict;

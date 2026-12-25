@@ -16,7 +16,8 @@ namespace JsEngine
 			public JsFunction Function;
 			public JsFunction NewTarget; // if Constructs
 			// Open: the end of the list that Spread left for the call after it. All that a function needs to go on is here and in its registers.
-			public int Pc, Base, Result, Open;
+			// Extra: how many arguments are under the frame, if RestOnStack.
+			public int Pc, Base, Result, Open, Extra;
 			public bool FromHost, Constructs;
 		}
 
@@ -296,7 +297,7 @@ namespace JsEngine
 		bool Enter(JsFunction f, int at, int count, int result, bool fromHost, bool constructs)
 		{
 			FunctionCode code = f.Code;
-			int end = at + Math.Max(code.FrameSize, count + 1);
+			int end = at + (code.FrameSize > count + 1 ? code.FrameSize : count + 1);
 
 			if (end + 1 > Stack.Length && !Grow(end + 1))
 				return false;
@@ -312,34 +313,11 @@ namespace JsEngine
 				Array.Resize(ref m_Frames, 2 * m_FrameCount);
 			}
 
-			JsArray arguments = null;
-
-			if (code.Arguments >= 0)
-			{
-				Charge(JsArray.Bytes + 16 * count);
-				arguments = new JsArray(ArrayShape, new Value[count], count);
-
-				for (int k = 0; k < count; k++)
-					arguments.Items[k].Set(ref Stack[at + 1 + k]);
-			}
-
 			for (int k = count; k < code.Parameters; k++)
 				Stack[at + 1 + k].SetEmpty(Tag.Undefined);
 
-			if (code.HasRest)
-			{
-				int rest = Math.Max(0, count - code.Parameters), first = at + 1 + code.Parameters;
-				Charge(JsArray.Bytes + 16 * rest);
-				var items = new Value[rest];
-
-				for (int k = 0; k < rest; k++)
-					items[k].Set(ref Stack[first + k]);
-
-				Stack[first].SetObject(Tag.Array, new JsArray(ArrayShape, items, rest));
-			}
-
-			if (arguments != null)
-				Stack[at + code.Arguments].SetObject(Tag.Array, arguments);
+			if (!code.IsPlain && !Prepare(code, ref at, count))
+				return false;
 
 			ref Frame frame = ref m_Frames[m_FrameCount++];
 
@@ -352,6 +330,76 @@ namespace JsEngine
 			frame.FromHost = fromHost;
 			frame.Constructs = constructs;
 			return true;
+		}
+
+		// What a function with `arguments` or a rest parameter needs before it runs.
+		bool Prepare(FunctionCode code, ref int at, int count)
+		{
+			int rest = Math.Max(0, count - code.Parameters);
+
+			if (code.RestOnStack)
+			{
+				ref Frame frame = ref m_Frames[m_FrameCount];
+				frame.Extra = rest;
+
+				if (rest == 0)
+					return true;
+
+				// The frame goes above all arguments: this and the parameters move there, and the others are under it.
+				int from = at, end = at + count + 1 + code.FrameSize;
+
+				if (end + 1 > Stack.Length && !Grow(end + 1))
+					return false;
+
+				at += count + 1;
+
+				for (int k = 0; k <= code.Parameters; k++)
+					Stack[at + k].Set(ref Stack[from + k]);
+
+				if (end > m_Used)
+					m_Used = end;
+
+				return true;
+			}
+
+			JsArray arguments = code.Arguments >= 0 ? ArrayOf(at + 1, count) : null;
+
+			if (code.HasRest)
+				Stack[at + 1 + code.Parameters].SetObject(Tag.Array, ArrayOf(at + 1 + code.Parameters, rest));
+
+			if (arguments != null)
+				Stack[at + code.Arguments].SetObject(Tag.Array, arguments);
+
+			return true;
+		}
+
+		JsArray ArrayOf(int first, int count)
+		{
+			Charge(JsArray.Bytes + 16 * count);
+			var items = new Value[count];
+
+			for (int k = 0; k < count; k++)
+				items[k].Set(ref Stack[first + k]);
+
+			return new JsArray(ArrayShape, items, count);
+		}
+
+		// The arguments under the frame into the registers from a on; their end, or -1.
+		int SpreadRest(int a)
+		{
+			ref Frame frame = ref m_Frames[m_FrameCount - 1];
+			int count = frame.Extra, from = frame.Base - count, end = a + count;
+
+			if (end + 1 > Stack.Length && !Grow(end + 1))
+				return -1;
+
+			for (int k = 0; k < count; k++)
+				Stack[a + k].Set(ref Stack[from + k]);
+
+			if (end > m_Used)
+				m_Used = end;
+
+			return end;
 		}
 
 		// Error is set: finds the handler of the innermost try and makes its frame the top one. False: there is none before the frame that C# called.
@@ -1293,7 +1341,17 @@ namespace JsEngine
 						goto enter;
 					case Op.Spread:
 						{
-							int end = SpreadItems(bp + i.A);
+							int end;
+
+							if (i.N != 0 && function.RestOnStack)
+								end = SpreadRest(bp + i.A);
+							else
+							{
+								if (i.N != 0)
+									stack[bp + i.A].Set(ref stack[bp + i.B]);
+
+								end = SpreadItems(bp + i.A);
+							}
 
 							if (end < 0)
 								goto raise;

@@ -72,6 +72,8 @@ namespace JsEngine
 		string m_NameHint; // for a function without a name: let f = function () { }
 		int m_Position, m_Try, m_Length, m_Arguments = -1, m_Generator = -1;
 		bool m_IsAsync, m_IsGenerator;
+		Variable m_Rest; // a rest parameter that needs no array as long as it is only spread
+		bool m_RestIsRead;
 		bool m_ThisIsThere = true; // false in a constructor of a class with extends until super() surely ran
 		int m_Next = 1, m_Max = 1;
 		int m_Completion = -1; // of a program: the register with the value of the last statement
@@ -183,6 +185,16 @@ namespace JsEngine
 
 				if (!InCell(v))
 					m_InRegisters.Add(v);
+			}
+
+			if (rest && m_Arguments < 0)
+			{
+				Node p = Target(f.Params[count - 1]);
+				Variable v = p.Kind == NodeKind.Identifier ? ((Identifier)p).Variable : null;
+
+				// LastVar: a var of the same name writes it.
+				if (v != null && v.Kind == VariableKind.Parameter && !InCell(v) && !v.Assigned && v.LastVar < 0)
+					m_Rest = m_IsAsync || m_IsGenerator ? null : v; // a frame that is saved has its arguments in itself
 			}
 
 			// With defaults and patterns a parameter can be read by a function that was made before it has its value.
@@ -386,11 +398,13 @@ namespace JsEngine
 			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Max > short.MaxValue)
 				throw new NotSupportedException("a function as long as this");
 
+			bool onStack = rest && m_Rest != null && !m_RestIsRead;
+
 			return new FunctionCode
 			{
 				Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
 				Captures = m_Captures.ToArray(), Objects = m_Objects.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Positions = m_Positions.ToArray(),
-				Parameters = parameters, HasRest = rest, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
+				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 				Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
 			};
 		}
@@ -642,6 +656,9 @@ namespace JsEngine
 
 			if (id.Dynamic)
 				throw NotYet("a name inside with or eval");
+
+			if (v != null && v == m_Rest)
+				m_RestIsRead = true;
 
 			if (v != null && !InCell(v) && IsOwn(v))
 				return to < 0 ? v.Slot : Move(to, v.Slot);

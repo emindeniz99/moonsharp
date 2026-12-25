@@ -39,6 +39,7 @@ log("a default that throws", () => { function* g(a = (() => { throw "d"; })()) {
 log("generators of a class", () => { class A { static *s() { yield 1; } *m() { yield this.v; } constructor() { this.v = 3; } } return [...A.s(), ...new A().m()]; });
 log("prototype of a generator", () => { function* g() { } g.prototype.hi = function () { return "hi"; }; const i = g(); return [i.hi(), i instanceof g, Object.keys(g.prototype)]; });
 log("new of a generator", () => { function* g() { } try { new g(); } catch (e) { return e.name; } });
+log("rest in generators", () => { function* g(...r) { yield 1; yield Math.floor(...r); yield (function (...a) { return a.length; })(...r); } return [...g(4.5, 2, 3)]; });
 log("a tree", () => { function* walk(n) { if (n) { yield* walk(n.l); yield n.v; yield* walk(n.r); } } return [...walk({ v: 2, l: { v: 1 }, r: { v: 4, l: { v: 3 } } })]; });
 log("yield everywhere", () => { function* g() { const o = { a: yield 1, [yield 2]: [yield 3, ...(yield 4)] }; return `${yield 5}${o.a}` + (yield 6); } const i = g(), r = []; let v; for (const x of [0, "a", "k", 3, [4], 5, 6]) { v = i.next(x); r.push(v.value); } return r; });
 log("closures in a generator", () => { function* g() { for (let i = 0; i < 3; i++) yield () => i; } return [...g()].map(f => f()); });

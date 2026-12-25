@@ -7,6 +7,16 @@ function p(name, ...values) { let s = name + ":"; for (let i = 0; i < values.len
 function t(f) { try { return f(); } catch (e) { return e.name; } }
 const some = [0, -0, 1, -1, 0.1, 0.5, 1.5, 2.5, -2.5, 1 / 3, 0.000001234, 1e-7, 123.456, 255, 1e21, 1.7976931348623157e308, 5e-324, 2.2250738585072014e-308, 4503599627370497.5, 9007199254740993, 123456789012345680000, NaN, 1 / 0, -1 / 0];
 for (const x of some) p("text", x, x.toString(), x.toLocaleString());
+// one below and one above a power of ten, with so many digits that the last rounding decides; and what is a part of the last place
+const beside = new Float64Array(1), low32 = new Uint32Array(beside.buffer);
+for (let k = -320; k <= 308; k++) {
+  let s = "";
+  for (let by = -1; by <= 1; by++) { beside[0] = +("1e" + k); low32[0] += by; const x = beside[0]; s = s + " " + [x, x.toPrecision(17), x.toExponential(15), x.toPrecision(16), x.toPrecision(1), x.toExponential(20)].join(" "); }
+  p("beside 1e" + k, s);
+}
+for (let places = 0; places <= 20; places++) for (const x of [0.24, 0.26, 0.49, 0.5, 0.51, 0.99, 1.5, 24.5]) p("last place", (x * 10 ** -places).toFixed(places), (-x * 10 ** -places).toFixed(places));
+for (const x of [4e18, 5e18, 9.3e18, 1.8e19, 1.9e19, 1e20, 9.99e20, 4e14, 9.3e14]) p("64 bits", x.toFixed(0), x.toFixed(1), x.toFixed(4), x.toFixed(17), x.toFixed(18));
+for (let k = 0; k < 22; k++) p("halves", (25 * 10 ** k).toPrecision(1), (35 * 10 ** k).toExponential(0), (125 * 10 ** k).toPrecision(2), (1.5 * 2 ** k).toPrecision(1), (2 ** -k * 5).toExponential(3), (2 ** -k).toFixed(k > 0 ? k - 1 : 0));
 // in every base
 for (let base = 2; base <= 36; base++) for (const x of some) p("base " + base, x.toString(base));
 for (const x of [2147483647, 4294967295, 9007199254740991, 9007199254740992, 1e20, 1e300, 0.1 + 0.2, 1e-10, 65535.99999]) p("bases", x.toString(2), x.toString(3), x.toString(7), x.toString(8), x.toString(16), x.toString(32), x.toString(36));

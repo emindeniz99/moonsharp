@@ -14,37 +14,6 @@ using System;
 
 namespace JsEngine
 {
-	static partial class Library
-	{
-		public static class DeterministicMath
-		{
-			// Math.sin, Math.pow, ** and the 19 others whose last digit is each device's own: the same on every device, and V8's. For games that replay or run in lockstep.
-			public static void Install(Runtime runtime) { runtime.InstallDeterministicMath(); }
-		}
-	}
-
-	sealed partial class Runtime
-	{
-		internal void InstallDeterministicMath()
-		{
-			m_SameMath = SameMath.Of;
-			string[] names = "sin cos exp log atan2 pow acos acosh asin asinh atan atanh cbrt cosh expm1 log10 log1p log2 sinh tan tanh".Split(' '); // as MathKind and SameMath.Of count them
-
-			for (int k = 0; k < names.Length; k++)
-			{
-				int which = k;
-				bool isOfTwo = names[k] == "atan2" || names[k] == "pow";
-				Method(m_Math, names[k], isOfTwo ? 2 : 1, (r, at, n, to) =>
-				{
-					double x, y = 0;
-					return r.NumberArgument(at, n, 0, out x) && (!isOfTwo || r.NumberArgument(at, n, 1, out y)) && r.Return(to, SameMath.Of(which, x, y));
-				});
-			}
-
-			NoteMath(m_Math);
-		}
-	}
-
 	// +, -, *, / and Math.Sqrt of doubles are exact to the last bit by IEEE 754 on every device, and so is all that is made of them alone. A compiler that joins a product and a
 	// sum to one operation would break that: C#'s do not, and il2cpp writes each operation as a function of its own, over whose borders clang does not join.
 	static class SameMath

@@ -21,6 +21,7 @@ namespace JsEngine.Editor
 		{
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Text = "Temporal, new dates and times. In C#: Libraries.Add(JsTemporal.Library)" },
 			new Module { Name = "Atomics", Symbol = "JSENGINE_ATOMICS", Text = "Atomics and SharedArrayBuffer, for libraries that ask for them. In C#: Libraries.Add(JsAtomics.Library)" },
+			new Module { Name = "DeterministicMath", Symbol = "JSENGINE_DETERMINISTICMATH", Text = "Math.sin, Math.pow and the like with the same last digit on every device. In C#: Libraries.Add(JsDeterministicMath.Library)" },
 		};
 
 		[SettingsProvider]

@@ -11,3 +11,6 @@ using System.Runtime.CompilerServices;
 #if JSENGINE_ATOMICS
 [assembly: InternalsVisibleTo("JsEngine.Atomics")]
 #endif
+#if JSENGINE_DETERMINISTICMATH
+[assembly: InternalsVisibleTo("JsEngine.DeterministicMath")]
+#endif

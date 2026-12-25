@@ -10,6 +10,7 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 |---|---|---|---|
 | [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
 | [Atomics](Atomics/README.md) | `JsAtomics.Library` | `JSENGINE_ATOMICS` | `SharedArrayBuffer` and `Atomics`, for libraries that name them; an engine is one thread |
+| [DeterministicMath](DeterministicMath/README.md) | `JsDeterministicMath.Library` | `JSENGINE_DETERMINISTICMATH` | `Math.sin`, `**` and the like with the same last digit on every device |
 
 **In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The line above
 is still needed, and code that has to compile without the tick stands in `#if JSENGINE_TEMPORAL`.
@@ -27,6 +28,7 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Tempor
 |---|---:|---:|---:|---:|
 | `Temporal`, `PlainTime` alone, with the big integers | 50,988 | 36,359 | 26,364 | 19,773 |
 | `Atomics` | 13,752 | 7,265 | 13,752 | 10,075 |
+| `DeterministicMath` | 15,516 | 11,192 | 15,400 | 12,892 |
 
 At High the big integers are in the number (20 KB of code, 16 KB of download): without the module that game has none. At Minimal the engine's assembly has them in any case.
 

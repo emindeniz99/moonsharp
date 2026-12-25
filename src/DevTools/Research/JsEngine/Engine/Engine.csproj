@@ -15,5 +15,6 @@
     <InternalsVisibleTo Include="app" />
     <InternalsVisibleTo Include="JsEngine.Temporal" />
     <InternalsVisibleTo Include="JsEngine.Atomics" />
+    <InternalsVisibleTo Include="JsEngine.DeterministicMath" />
   </ItemGroup>
 </Project>

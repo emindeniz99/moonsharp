@@ -294,28 +294,11 @@ those of real phones, whose Android has its own version. Expect the same of them
 
 **For a game that runs in lockstep on several devices, or replays inputs**, one last digit is enough: it grows until a comparison goes the other way. Such a game needs
 
-- `Libraries = { JsLibrary.DeterministicMath }`: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `exp`, `expm1`, `log`, `log1p`, `log2`, `log10`, `cbrt`, `pow` and `**` in C#
-  (`DeterministicMath.cs`), the same bits everywhere;
+- the module [DeterministicMath](Modules/DeterministicMath/README.md): all of the table in C#, the same bits everywhere;
 - `RandomSeed`, and no `Date.now()`, `performance.now()` or timers in what must repeat;
 - no numbers from Unity that are not the same either: `Mathf.Sin`, physics, `Time.deltaTime`.
 
-**The group** is fdlibm, which V8 has compiled in, so all but the power also give what Node 24 gives (V8 can be built with glibc's `sin` and `cos` instead). V8 13 of Node 24 asks the device for the power. That of
-fdlibm, which Node 22 still has, misses the nearest double in 8.7% of 20,000 cases, `10 ** -5` among them, which shows as 0.000009999999999999999. The last step is therefore another here: 0.19%, at most 0.52 of a last place, glibc 0.05% and
-0.50, and all `10 ** k` from -200 to 200 are right. Checked against V8's C++ text, with the same last step, bit by bit: 460,000 usual arguments, 420,000 odd ones and 60,000 angles up to 1.8e308 with the 3,006 nearest to
-multiples of pi/2, on .NET, NativeAOT, Unity's Mono and as IL2CPP code for x64 and ARM64 (qemu). `Tests/same-math.js` keeps it so.
-
-It costs 15,276 bytes of machine code and 15,317 to download (ARM64, `-Os`, stripping High), and nothing if no code names it. ns for a round of `sink += Math.sin(a[i])`, of which 20 to 22 are the loop's and 36
-QuickJS-ng's; the best of 5 runs in turn on one core, x64, 2026-12-25:
-
-| | `sin` | `cos` | `tan` | `atan2` | `asin` | `exp` | `log` | `cbrt` | `x ** y` | `x ** 3` | `x ** 2` |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| NativeAOT, the device's | 47 | 48 | 70 | 68 | 66 | 34 | 34 | 76 | 76 | 70 | 51 |
-| with the group | 60 | 60 | 90 | 74 | 68 | 57 | 48 | 66 | 152 | 152 | 59 |
-| IL2CPP, the device's | 45 | 45 | 66 | 64 | 59 | 33 | 32 | 76 | 82 | 76 | 40 |
-| with the group | 49 | 51 | 76 | 62 | 60 | 49 | 45 | 66 | 141 | 141 | 44 |
-| QuickJS-ng | 84 | 82 | 88 | 98 | 86 | 74 | 66 | 86 | 74 | 74 | 74 |
-
-**The speed of numbers and texts**, ns in the same kind of loop for one number (`sink += ('' + a[i]).length`), QuickJS-ng v0.19.0 with `clang -O2`. *Before* is what toString with a radix, `toPrecision` and
+**The speed of numbers and texts**, ns for one number in a loop of `sink += ('' + a[i]).length`, of which 20 are the loop's and 36 QuickJS-ng's; the best of 4 runs in turn on one core, x64, 2026-12-25; QuickJS-ng v0.19.0 with `clang -O2`. *Before* is what toString with a radix, `toPrecision` and
 `toExponential` took until they stopped to make arrays and to write digits that nobody sees:
 
 | | NativeAOT | IL2CPP | before | QuickJS-ng |

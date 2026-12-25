@@ -270,8 +270,8 @@ socket.Send(script.Invoke("pack").AsBytes());                               // a
 
 ## The same numbers on every device
 
-`Libraries = { JsLibrary.DeterministicMath }` makes `Math.sin`, `Math.pow`, `**` and the like the same to the last digit on every phone, PC and browser. For a game that runs in lockstep or replays inputs;
-[what else it needs](README.md#numbers), the table of who differs how much, and what it costs.
+The [module](Modules/README.md) DeterministicMath, `Libraries = { JsDeterministicMath.Library }`, makes `Math.sin`, `Math.pow`, `**` and the like the same to the last digit on every phone, PC and browser. For a game that runs in lockstep or replays inputs;
+[what else it needs](README.md#numbers), the table of who differs how much, and [what it costs](Modules/DeterministicMath/README.md).
 
 ## A debugger
 
@@ -379,7 +379,6 @@ JsExportAttribute: sealed class : Attribute
 JsHiddenAttribute..ctor(): public constructor
 JsHiddenAttribute: sealed class : Attribute
 JsLibrary.BigIntegers: public static JsLibrary { get; }
-JsLibrary.DeterministicMath: public static JsLibrary { get; }
 JsLibrary.TypedArrays: public static JsLibrary { get; }
 JsLibrary: sealed class
 JsNameAttribute..ctor(string name): public constructor

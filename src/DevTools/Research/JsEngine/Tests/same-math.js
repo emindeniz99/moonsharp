@@ -1,4 +1,4 @@
-// Library.DeterministicMath: the same bits as Node, whose V8 has them from fdlibm too. A hash of the results for each function; with shown = 'sin' the arguments and results of that one.
+// The module DeterministicMath: the same bits as Node, whose V8 has them from fdlibm too. A hash of the results for each function; with shown = 'sin' the arguments and results of that one.
 // The power is not V8's, which asks the device: its hash is written here, and it came from V8's C++ text of fdlibm with the other last step.
 (function (seed, count, shown) {
   const f = new Float64Array(1), u = new Uint32Array(f.buffer), mix = x => { x = Math.imul(x ^ x >>> 16, 0x45d9f3b); return x ^ x >>> 16; };

@@ -85,7 +85,7 @@ static class App
 		Library.BigInts.Install(runtime);
 
 		if (Environment.GetEnvironmentVariable("JS_MATH") == "same")
-			Library.DeterministicMath.Install(runtime);
+			JsDeterministicMath.Library.Install(runtime);
 		string debug = Environment.GetEnvironmentVariable("JS_DEBUG");
 
 		if (debug != null)

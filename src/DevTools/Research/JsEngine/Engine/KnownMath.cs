@@ -5,7 +5,7 @@ namespace JsEngine
 	// The functions of Math that Op.Math does without a call, those with one argument first.
 	enum MathKind : byte { Floor, Ceil, Round, Trunc, Abs, Sign, Sqrt, Fround, Sin, Cos, Exp, Log, Atan2, Pow, Max, Min, Imul }
 
-	// The functions of Library.DeterministicMath: 0 is Sin, and so on to Pow and further.
+	// The functions of the module DeterministicMath: 0 is Sin, and so on to Pow and further.
 	delegate double SameMathFunction(int which, double x, double y);
 
 	// Math.floor(x) in a script is an instruction, and after it the call that it stands for. The instruction goes past the call if Math and its floor are those of the
@@ -34,6 +34,13 @@ namespace JsEngine
 
 			for (int k = 0; k < m_KnownMath.Length; k++)
 				m_KnownMath[k] = (JsFunction)math.Slot(math.Shape.Find(NameOf(s_KnownMath[k], true))).Object;
+		}
+
+		// For the module, when its functions are in Math.
+		internal void UseMath(PlainObject math, SameMathFunction same)
+		{
+			m_SameMath = same;
+			NoteMath(math);
 		}
 
 		bool IsMath(int kind)

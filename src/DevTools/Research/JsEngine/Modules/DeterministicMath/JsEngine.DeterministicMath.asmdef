@@ -1,0 +1,18 @@
+{
+  "name": "JsEngine.DeterministicMath",
+  "rootNamespace": "JsEngine",
+  "references": [
+    "JsEngine"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "JSENGINE_DETERMINISTICMATH"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": true
+}

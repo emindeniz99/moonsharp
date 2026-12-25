@@ -52,7 +52,7 @@ namespace JsEngine.Debugging
 				while (true)
 				{
 					// AcceptSocket needs memory, and the script has to give way for that: see GivesWay.
-					while (!m_Listener.Server.Poll(200000, SelectMode.SelectRead)) { }
+					while (!HasInput(m_Listener.Server)) { }
 
 					m_Session.Works(true);
 					Socket client = m_Listener.AcceptSocket();
@@ -88,12 +88,23 @@ namespace JsEngine.Debugging
 			try
 			{
 				using (var stream = new NetworkStream(client, true))
-					m_Session.Serve(stream);
+					m_Session.Serve(stream, () => HasInput(client));
 			}
 			catch (Exception e) { Say(e.Message); } // it has gone, or it sent nonsense: the next one can connect
 
 			Close(client);
 			m_Client = null;
+		}
+
+		// A program that ends with this server still there: IL2CPP ends its threads first, and can do that only while they sleep or wait for each other. A thread that waits for a
+		// socket would keep the program from ending.
+		static bool HasInput(Socket s)
+		{
+			if (s.Poll(200000, SelectMode.SelectRead))
+				return true;
+
+			Thread.Sleep(1);
+			return false;
 		}
 
 		void Say(string text)

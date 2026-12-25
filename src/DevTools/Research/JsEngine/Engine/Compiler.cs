@@ -1772,8 +1772,11 @@ namespace JsEngine
 			if (f.Await)
 			{
 				int value = Temporary();
+				position = m_Position;
+				m_Position = f.Right.Start;
 				Emit(Op.AsyncNext, state, value, 0);
 				Emit(Op.Await, value, value, 0);
+				m_Position = position;
 				Emit(Op.AsyncValue, state, value, 0);
 				loop.Breaks.Add(Emit(Op.JmpT, state + 3, 0, 0));
 				Move(to, value);

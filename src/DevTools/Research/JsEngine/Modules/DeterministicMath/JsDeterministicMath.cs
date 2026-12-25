@@ -12,7 +12,7 @@ namespace JsEngine
 		static void Install(Runtime runtime)
 		{
 			var math = (PlainObject)runtime.Global.Slot(runtime.Global.Shape.Find(runtime.NameOf("Math", true))).Object;
-			string[] names = "sin cos exp log atan2 pow acos acosh asin asinh atan atanh cbrt cosh expm1 log10 log1p log2 sinh tan tanh".Split(' '); // as MathKind and SameMath.Of count them
+			string[] names = "sin cos exp log atan2 pow acos acosh asin asinh atan atanh cbrt cosh expm1 log10 log1p log2 sinh tan tanh".Split(' '); // as SameMath.Of counts them
 
 			for (int k = 0; k < names.Length; k++)
 			{
@@ -25,7 +25,7 @@ namespace JsEngine
 				});
 			}
 
-			runtime.UseMath(math, SameMath.Of);
+			runtime.SetPower((x, y) => SameMath.Of(5, x, y)); // of **
 		}
 	}
 }

@@ -91,14 +91,16 @@ static class Program
 		Is("bytes for C#", engine.Run("Atomics.store(a, 0, 0x01020304); a.buffer").AsBytes().Slice(0, 4)[0].ToString(), "4");
 		Is("nothing between two engines", Fails(() => { using Engine other = Make(5000, 0); other.Run("b => b.byteLength").Call(engine.Run("a.buffer")); }), "ArgumentException");
 
-		// What waits, and a buffer, count for the limits, and the engine lives on.
+		// What waits, and a buffer, count for the limits. The engine lives on, but what waits is still there, as an array in a global variable would be.
 		foreach (string code in new[] { "while (true) Atomics.waitAsync(a, 0, 0)", "while (true) Atomics.waitAsync(a, 0, 0, 1e9)", "const all = []; while (true) all.push(new SharedArrayBuffer(1e6))", "new SharedArrayBuffer(1e9)",
 			"const b = new SharedArrayBuffer(1, { maxByteLength: 2e9 }); b.grow(1e9)" })
 		{
 			using Engine small = Make(5000, 16 << 20);
 			small.Run("var a = new Int32Array(new SharedArrayBuffer(16))");
 			Is(code, Fails(() => small.Run(code)), "limit");
-			Is(code + ", after", small.Run("1 + 1").ToString(), "2");
+			string after = "";
+			string error = Fails(() => after = small.Run("1 + 1").ToString());
+			Is(code + ", after", after + error, code.Contains("waitAsync") ? "limit" : "2no error");
 		}
 
 		using (Engine slow = Make(300, 0))

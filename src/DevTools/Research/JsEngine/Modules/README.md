@@ -28,7 +28,7 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Tempor
 |---|---:|---:|---:|---:|
 | `Temporal`, `PlainTime` alone, with the big integers | 50,988 | 36,359 | 26,364 | 19,773 |
 | `Atomics` | 13,752 | 7,265 | 13,752 | 10,075 |
-| `DeterministicMath` | 15,516 | 11,192 | 15,400 | 12,892 |
+| `DeterministicMath` | 15,700 | 14,119 | 15,636 | 14,042 |
 
 At High the big integers are in the number (20 KB of code, 16 KB of download): without the module that game has none. At Minimal the engine's assembly has them in any case.
 

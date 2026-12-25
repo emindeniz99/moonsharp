@@ -142,12 +142,11 @@ namespace JsEngine
 		{
 			JsFunction f;
 
-			if (!Room(TreeBytes(source)))
+			if (!MayCompile(source))
 				return false;
 
 			try
 			{
-				CountOnly((int)Math.Min(8L * source.Length, int.MaxValue / 2));
 				f = Compiler.CompileScript(this, source, false, true);
 			}
 			catch (JsError e)
@@ -161,6 +160,14 @@ namespace JsEngine
 
 			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}
+
+		// A host compiles the texts of strangers too: the limits are asked before, for the memory, and by the parser and the compiler after each piece of work, for the time.
+		public bool MayCompile(string source) { return Room(TreeBytes(source)); }
+
+		Func<bool> m_CompilesOn;
+		public Func<bool> CompilesOn { get { return m_CompilesOn ?? (m_CompilesOn = () => m_IsForDebugger || Work(4096)); } }
+		bool m_IsForDebugger; // what somebody types at a breakpoint has no limits
+		public int Compiled; // statements and expressions
 
 		// What compiling a source takes for a while: some 80 bytes for each word and each sign.
 		static long TreeBytes(string source)
@@ -448,6 +455,18 @@ namespace JsEngine
 			m_Used = Math.Max(m_Used, m_NativeTop);
 			return true;
 		}
+
+		// The same where it stands, for who writes into no argument: a Value that goes from hand to hand is a write barrier for each hand.
+		ref Value ArgumentAt(int at, int count, int k)
+		{
+			if (k < count)
+				return ref Stack[at + 1 + k];
+
+			m_Missing.SetEmpty(Tag.Undefined);
+			return ref m_Missing;
+		}
+
+		Value m_Missing;
 
 		internal Value Argument(int at, int count, int k) { return k < count ? Stack[at + 1 + k] : Value.Undefined; }
 

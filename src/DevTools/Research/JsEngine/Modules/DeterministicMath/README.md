@@ -26,17 +26,18 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, measured by `../size.sh`
 
 | | machine code | metadata | download |
 |---|---:|---:|---:|
-| stripping level Minimal, Unity's default | 15,400 | 4,820 | 12,892 |
-| High | 15,516 | 4,452 | 11,192 |
+| stripping level Minimal, Unity's default | 15,636 | 5,104 | 14,042 |
+| High | 15,700 | 4,724 | 14,119 |
 
 Without the module a game does not have it at either level. While it was a group of the engine's own assembly, every game had 15,604 bytes of it at Minimal.
 
-ns for a round of `sink += Math.sin(a[i])`, of which 20 to 22 are the loop's and 36 QuickJS-ng's; the best of 5 runs in turn on one core, x64, 2026-12-25:
+Speed: a function of the module is called, while the engine does `Math.sin` of the device's system as an instruction, so 25 to 45 ns are added, and `x ** y` takes twice as long. The engine has nothing for the module but one
+null check in `**`. ns for a round of `sink += Math.sin(a[i])`, of which 22 are the loop's and 36 QuickJS-ng's; the best of 5 runs in turn on one core, x64, 2026-12-25:
 
 | | `sin` | `cos` | `tan` | `atan2` | `asin` | `exp` | `log` | `cbrt` | `x ** y` | `x ** 3` | `x ** 2` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| NativeAOT, the device's | 47 | 48 | 70 | 68 | 66 | 34 | 34 | 76 | 76 | 70 | 51 |
-| with the module | 60 | 60 | 90 | 74 | 68 | 57 | 48 | 66 | 152 | 152 | 59 |
-| IL2CPP, the device's | 45 | 45 | 66 | 64 | 59 | 33 | 32 | 76 | 82 | 76 | 40 |
-| with the module | 49 | 51 | 76 | 62 | 60 | 49 | 45 | 66 | 141 | 141 | 44 |
-| QuickJS-ng | 84 | 82 | 88 | 98 | 86 | 74 | 66 | 86 | 74 | 74 | 74 |
+| NativeAOT, the device's | 51 | 49 | 55 | 70 | 66 | 38 | 38 | 76 | 76 | 70 | 53 |
+| with the module | 90 | 92 | 98 | 106 | 66 | 80 | 74 | 68 | 152 | 148 | 59 |
+| IL2CPP, the device's | 49 | 49 | 55 | 68 | 62 | 36 | 37 | 74 | 82 | 78 | 40 |
+| with the module | 76 | 78 | 84 | 92 | 60 | 74 | 66 | 68 | 141 | 137 | 43 |
+| QuickJS-ng | 84 | 82 | 88 | 96 | 84 | 74 | 66 | 86 | 74 | 72 | 72 |

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Debugging;
 using DynamicExpression = MoonSharp.Interpreter.DynamicExpression;
@@ -366,8 +367,18 @@ static class Modes
 		public void RefreshBreakpoints(IEnumerable<SourceRef> refs) { }
 	}
 
+	// "local 'x' (a nil value)" and Lua 5.5's "a nil value (local 'x')"
+	static string WithoutNames(string text)
+	{
+		text = Regex.Replace(text, @"(?:local|global|upvalue|field|method|constant) '[^']*' \(a (.*?) value\)", "a $1 value");
+		return Regex.Replace(text, @" value \((?:local|global|upvalue|field|method|constant) '[^']*'\)", " value");
+	}
+
 	static int Main(string[] args)
 	{
+		PropertyInfo binary = typeof(ScriptOptions).GetProperty("BinaryChunks"); // these programs load what string.dump gives; an older interpreter has no such option
+		if (binary != null)
+			binary.SetValue(Script.DefaultOptions, Enum.Parse(binary.PropertyType, "Allowed"), null);
 		// REGISTER_VM=1 or 0: with register code or without, where this interpreter has that option; unset is its default.
 		PropertyInfo registers = typeof(ScriptOptions).GetProperty("RegisterVm");
 
@@ -434,6 +445,13 @@ static class Modes
 				string program = programs[n] + "\n";
 				Action<string, string, string> check = (mode, expected, actual) =>
 				{
+					// A dump runs as stack code, which has no name where the other operand has a jump. compare.py holds the names against Lua.
+					if (mode == "bytecode" && s_Registers)
+					{
+						expected = WithoutNames(expected);
+						actual = WithoutNames(actual);
+					}
+
 					// An endless recursion through C# ends at another depth when a mode adds calls of its own, and register
 					// code comes further than bytecode, which has none, before the budget is used up.
 					if (expected != actual && !expected.Contains("C stack overflow") && !((actual.Contains("HOOKTIME") || expected.Contains("HOOKTIME")) && (s_Split || s_Registers)))

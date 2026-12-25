@@ -223,12 +223,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_ExecutionStack.Peek().Results = 0;
 
-			if (m_Debug.ActiveDebugger != null)
+			if (m_Debug.Watcher != null)
 			{
 				foreach (RStatement s in p.Statements)
 				{
 					if (s.Pc == pc)
 					{
+						m_Debug.DebuggerAttached.InStatement = false;
 						frame = ref CompleteFrame(0);
 						frame.Flags &= ~(CallStackItemFlags.RegisterFrame | CallStackItemFlags.RegisterCall);
 						m_ValueStack.CropAtCount(frame.BasePointer + p.Locals + s.Temporaries);
@@ -512,6 +513,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (table.MetaTable != null)
 				return false;
 
+			if (key.Type == LuaValue.IntegerType && value.Type != DataType.Nil && table.TryAppend(key.Integer, ref value))
+				return true;
+
 			RegisterStringWork(ref key);
 			table.SetValue(ref key, value);
 			return true;
@@ -789,8 +793,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private bool RegisterConcat(ref LuaValue l, ref LuaValue r, ref LuaValue result)
 		{
-			string ls = m_Lua55 && l.Type == DataType.Number ? NumberFormatting.ToLua55String(l.Number) : l.CastToString();
-			string rs = m_Lua55 && r.Type == DataType.Number ? NumberFormatting.ToLua55String(r.Number) : r.CastToString();
+			string joined = JoinNumber(ref l, ref r);
+
+			if (joined != null)
+			{
+				m_Script.Charge(MemoryMeter.StringBytes(joined.Length));
+				RegisterStringWork(joined.Length);
+				result.SetObject(DataType.String, joined);
+				return true;
+			}
+
+			string ls = RegisterText(ref l);
+			string rs = RegisterText(ref r);
 
 			if (ls == null || rs == null)
 				return false;
@@ -926,10 +940,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 
-			if (items[state].Type != DataType.ClrFunction || items[state + 1].Type != DataType.Table)
+			if (items[state].Type != DataType.ClrFunction)
 				return -1;
 
 			int id = ((CallbackFunction)items[state].Object).BuiltinId;
+
+			if (id == BuiltinGMatch)
+				return RegisterMatchStep(state, first, variables);
+
+			if (items[state + 1].Type != DataType.Table)
+				return -1;
+
 			Table table = (Table)items[state + 1].Object;
 			ref LuaValue key = ref items[state + 2];
 			LuaValue value = default(LuaValue);
@@ -2098,6 +2119,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						goto finish;
 					case ROp.Concat:
+						if (ins.N != 0)
+						{
+							SavePc(pc);
+
+							if (RegisterJoin(p, pc, bp))
+							{
+								// The instructions that it did count as before.
+								debug.Countdown -= ins.N;
+								pc += ins.N;
+								continue;
+							}
+						}
+
 						{
 							l = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 							r = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
@@ -2539,7 +2573,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 								{
 									int id = ((CallbackFunction)items[a].Object).BuiltinId;
 
-									if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
+									if (id >= BuiltinLen && id < BuiltinNext && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0)
+									{
+										if (RegisterLibrary(id, a + 1, arguments, bp + ins.B, ins.C))
+										{
+											m_ValueStack.Count = bp + p.FrameSize;
+											continue;
+										}
+									}
+									else if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
 									{
 										address = ins.Op == ROp.CallT ? resume + 2 : resume;
 										goto finish;
@@ -2556,7 +2598,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
 								errorPtr = resume;
 
-								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.ActiveDebugger == null)
+								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.Watcher == null)
 								{
 									// The results of a C# function are above its arguments.
 									first = m_FirstResult;
@@ -2846,7 +2888,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					RegisterProto entered = m_ExecutionStack.Peek().Function.Chunk.RegisterCodeAt(address);
 
-					if (entered != null && debug.ActiveDebugger == null)
+					if (entered != null && debug.Watcher == null)
 					{
 						errorPtr = resume;
 						RegisterStart(entered);

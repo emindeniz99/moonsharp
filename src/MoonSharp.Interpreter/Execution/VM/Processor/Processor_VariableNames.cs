@@ -75,7 +75,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				case ROp.Call:
 				case ROp.CallT:
-				case ROp.IterCall:
 					r = i.A;
 					break;
 				case ROp.GetField:
@@ -215,6 +214,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 						writes = r == i.A || r == i.A + 1;
 						break;
 					case ROp.Call:
+						// Its frame, and the C results in B; with none B is 0 and says nothing.
+						writes = r >= i.A || (r >= i.B && r < i.B + i.C);
+						break;
 					case ROp.IterCall:
 						writes = r >= Math.Min(i.A, i.B);
 						break;

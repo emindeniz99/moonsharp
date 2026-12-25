@@ -1,4 +1,4 @@
-﻿#if (!UNITY_5) || UNITY_STANDALONE
+﻿#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_DEBUG_SERVER // see ReleaseBuild.cs
 
 /*---------------------------------------------------------------------------------------------
 Copyright (c) Microsoft Corporation

@@ -204,7 +204,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
 
 </details>
-<details><summary><b>C# types in scripts: members, overloads, conversions</b> (62)</summary>
+<details><summary><b>C# types in scripts: members, overloads, conversions</b> (64)</summary>
 
 - [One descriptor per CLR type resolved through interfaces](#one-descriptor-per-clr-type-resolved-through-interfaces)
 - [Overloaded methods called with many userdata signatures](#overloaded-methods-called-with-many-userdata-signatures)
@@ -268,6 +268,8 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An overload that drops arguments comes last](#an-overload-that-drops-arguments-comes-last)
 - [An argument that a C# method cannot take names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter)
 - [A struct of C# as a table key is found by its value, and the table keeps a copy](#a-struct-of-c-as-a-table-key-is-found-by-its-value-and-the-table-keeps-a-copy)
+- [The accessors of a hidden property are hidden too](#the-accessors-of-a-hidden-property-are-hidden-too)
+- [Automatic registration leaves reflection out](#automatic-registration-leaves-reflection-out)
 
 </details>
 <details><summary><b>Files, os and io</b> (23)</summary>
@@ -5517,7 +5519,8 @@ sandbox. `Hero.Destroy(x)` and the other static members of `UnityEngine.Object` 
 
 - reaches C# by a name in text: `SendMessage`, `SendMessageUpwards`, `BroadcastMessage`, `Invoke`, `InvokeRepeating`,
   `StartCoroutine(string)`. For Godot 3 and 4: `Call`, `Callv`, `CallDeferred`, `Get`, `Set`, `Connect`, `EmitSignal`,
-  `Rpc`, `RpcId`, `Rset`, `PropagateCall`, `CallGroup` of the scene tree and their relatives;
+  `Rpc`, `RpcId`, `Rset`, `PropagateCall`, `CallGroup` of the scene tree and their relatives, and on what a node gives out
+  `Tween.TweenProperty`, `MultiplayerApi.Rpc`, `TreeItem.CallRecursive`, `UndoRedo.AddDoProperty`, `ClassDB.ClassCallStatic`;
 - is static and inherited, but for operators: `Destroy`, `Instantiate`, `FindObjectsOfType`, `DontDestroyOnLoad`.
 
 `name`, `transform`, `enabled`, `gameObject`, `GetComponent`, `CancelInvoke` and the rest stay. The error names the reason and the way back.
@@ -5527,7 +5530,8 @@ All ways to bind do the same: reflection, generated bindings, Hardwire. LuaCATS 
 static members, such as `GameObject.Find`, stay, and `UnityEngine.Object` shows its `Destroy` when you register it.
 
 What it does not know: a class of another package that calls by a name, such as `PhotonView.RPC`, shows it; use `[MoonSharpHideMember]` or do
-not register it. Godot's list is from its documentation, tested with stand-ins only.
+not register it. Godot's list was compared with all 1,031 types of GodotSharp 4.6.0; a running Godot was not tried. `Godot.Callable`, `Godot.Expression`
+and `Godot.JavaScriptBridge` exist to call by name or to run text: do not register them.
 
 To show one, take what fits, best first:
 
@@ -5968,3 +5972,24 @@ number near '1.0l'", as Lua 5.5 says; so are `1e` and `0x`, which were other err
 scripts have it. The second `)` is an error, "unexpected symbol near ')'", and a lambda can return a lambda.
 
 **Affected:** Lua 5.5 scripts without a space after a number, scripts with a `)` too many, and line numbers in files with `\n\r`.
+
+## The accessors of a hidden property are hidden too
+
+**Before:** `[MoonSharpHidden]` or `[MoonSharpHideMember]` on a property hid `player.Secret`, but `player:get_Secret()` and `player:set_Secret(x)` worked,
+because the accessors are public methods. So did `add_X` and `remove_X` of a hidden event, and on an indexer the attribute did nothing: `player[1]` ran it.
+It was so in 2.0.0, with every way to bind.
+
+**After:** the accessors are hidden with their property, indexer or event. One that has `[MoonSharpVisible(true)]` itself stays.
+
+**Affected:** scripts that called an accessor of a hidden member. Generated and hardwired bindings have to be made again.
+
+## Automatic registration leaves reflection out
+
+**Before:** with `InteropRegistrationPolicy.Automatic`, or a policy of your own that allows a type, `player:GetType()` gave a script the `System.Type` as an
+object. Its `Assembly` creates any object, and `MethodInfo.Invoke` calls anything, private methods too.
+
+**After:** types, members, parameters, modules and assemblies (what implements `ICustomAttributeProvider`) are not registered by themselves. A `Type` becomes
+the static members of the type, as without the policy, which also makes `Globals["Player"] = typeof(Player)` work there. The others are an error,
+"it is not registered".
+
+**Affected:** scripts that used reflection through that policy. To give it to scripts that you trust, register the types: `UserData.RegisterType(typeof(int).GetType())`.

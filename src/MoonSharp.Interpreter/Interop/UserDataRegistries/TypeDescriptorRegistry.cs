@@ -414,8 +414,9 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 				if (allowAutoRegistration && RegistrationPolicy.AllowTypeAutoRegistration(type))
 				{
-					// no autoreg of delegates
-					if (!Framework.Do.IsAssignableFrom((typeof(Delegate)), type))
+					// No autoreg of delegates, nor of types, members and assemblies: GetType(), which every object has,
+					// would give a script all of C#.
+					if (!Framework.Do.IsAssignableFrom((typeof(Delegate)), type) && !Framework.Do.IsAssignableFrom(typeof(ICustomAttributeProvider), type))
 					{
 						return RegisterType_Impl(type, DefaultAccessMode, type.FullName, null);
 					}

@@ -236,6 +236,10 @@ namespace MoonSharp.SourceGenerator
 					if (m_Hidden.Contains(name) || !IsCompatible(mi) || !(Visibility(mi) ?? mi.DeclaredAccessibility == Accessibility.Public))
 						continue;
 
+					// get_X of a hidden property is hidden with it, unless it says otherwise itself.
+					if (mi.AssociatedSymbol != null && (m_Hidden.Contains(mi.AssociatedSymbol.MetadataName) || Visibility(mi.AssociatedSymbol) == false) && Visibility(mi) != true)
+						continue;
+
 					if (name == "op_Implicit" || name == "op_Explicit")
 						name = Names.ConversionMethodName(mi.ReturnType);
 

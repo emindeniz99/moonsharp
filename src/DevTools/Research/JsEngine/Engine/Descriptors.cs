@@ -102,6 +102,18 @@ namespace JsEngine
 		}
 	}
 
+	// The elements of an object whose Data is something else, a Date or an error, as a property that nobody sees.
+	static class HiddenItems
+	{
+		public static readonly Name Name = new Name(null, "#elements", 0x23, true);
+
+		public static JsArray Of(JsObject o)
+		{
+			int slot = o.Shape != null ? o.Shape.Find(Name) : -1;
+			return slot >= 0 ? (JsArray)o.Slot(slot).Object : null;
+		}
+	}
+
 	// Properties with all that the standard says of them: own ones, their descriptors, their order. What the loop and Properties.cs do in a hurry is the same for
 	// plain ones.
 	sealed partial class Runtime
@@ -319,13 +331,7 @@ namespace JsEngine
 
 			if (elements == null)
 			{
-				if (o.Data is Trace)
-					ForgetTrace(o);
-				else if (o.Data != null)
-					return FailType("elements of an object of this kind are not there yet");
-
-				Charge(JsArray.Bytes);
-				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0);
+				elements = AddElements(o);
 			}
 
 			if (at < elements.Length)

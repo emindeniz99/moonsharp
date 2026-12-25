@@ -145,14 +145,6 @@ namespace JsEngine
 		JsFunction m_ThrownIn; // where the error that is on its way was thrown
 		int m_ThrownPc;
 
-		// Data of an error is its trace, and numbers as names need that place: the text of the stack becomes a property of its own.
-		void ForgetTrace(JsObject o)
-		{
-			var trace = (Trace)o.Data;
-			Define(o, NameStack, Flags.Writable | Flags.Configurable, Value.Of(TraceText(trace.Header ?? HeaderOf(o), trace.Frames)));
-			o.Data = null;
-		}
-
 		int TraceLimit()
 		{
 			int slot = m_ErrorConstructor != null ? m_ErrorConstructor.Shape.Find(NameTraceLimit) : -1;

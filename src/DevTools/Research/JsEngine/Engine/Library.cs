@@ -12,7 +12,7 @@ namespace JsEngine
 		public readonly PlainObject Global;
 		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
-		readonly List<JsArray> m_Joining = new List<JsArray>();
+		readonly List<JsObject> m_Joining = new List<JsObject>();
 		readonly string[] m_Numbers = new string[1024];
 		readonly string[] m_Characters = new string[128];
 

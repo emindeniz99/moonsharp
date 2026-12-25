@@ -576,7 +576,20 @@ namespace JsEngine
 		}
 
 		// The elements of an object, or null.
-		static JsArray ElementsOf(JsObject o) { return o as JsArray ?? o.Data as JsArray; }
+		static JsArray ElementsOf(JsObject o) { return o as JsArray ?? o.Data as JsArray ?? (o.Data != null ? HiddenItems.Of(o) : null); }
+
+		JsArray AddElements(JsObject o)
+		{
+			Charge(JsArray.Bytes);
+			var elements = new JsArray(ArrayShape, new Value[0], 0);
+
+			if (o.Data == null)
+				o.Data = elements;
+			else
+				AddProperty(o, HiddenItems.Name, Flags.None, Value.Of(elements));
+
+			return elements;
+		}
 
 		static bool FindItem(JsObject from, int at, out Value value)
 		{
@@ -925,7 +938,11 @@ namespace JsEngine
 		{
 			double d;
 
-			if (!ToNumber(ref value, out d))
+			if (o.Odd != null && o.Odd.LengthIsFixed)
+				return Refuse("Cannot assign to read only property 'length' of object '[object Array]'");
+
+			// The standard converts it two times, which only an object can see.
+			if (!ToNumber(ref value, out d) || value.HasProperties && !ToNumber(ref value, out d))
 				return false;
 
 			if (d < 0 || d != Math.Floor(d) || d > uint.MaxValue)
@@ -996,16 +1013,10 @@ namespace JsEngine
 
 			if (elements == null)
 			{
-				if (o.Data is Trace)
-					ForgetTrace(o);
-				else if (o.Data != null)
-					return FailType("elements of an object of this kind are not there yet");
-
 				if (o.IsClosed)
 					return Refuse("Cannot add property " + at + ", object is not extensible");
 
-				Charge(JsArray.Bytes);
-				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0);
+				elements = AddElements(o);
 			}
 
 			return SetItem(elements, at, ref value, o == elements);

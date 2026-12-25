@@ -716,7 +716,7 @@ namespace JsEngine
 		// Array.isArray: a proxy of an array is one.
 		bool IsList(Value v, out bool yes)
 		{
-			yes = v.IsArray;
+			yes = v.IsArray || v.Object == ArrayProto; // the standard makes that an array too
 
 			if (yes || !m_HasProxy || !v.HasProperties)
 				return true;

@@ -38,7 +38,7 @@ global object, expressions in a frame, new values for variables and properties. 
 - **Several statements on a line** are usual. Steps go by statement, a breakpoint for a line is the first statement on it, or the one at a column.
 - **`debugger;`** is a stop that is always set, and nothing without a debugger.
 
-The debugger has to be there before the scripts are compiled (`new Debugger(runtime)`), because the names of variables and the starts of statements are only written down then. An editor can
+A game starts it with `engine.StartDebugger(port)`. The debugger has to be there before the scripts are compiled, because the names of variables and the starts of statements are only written down then. An editor can
 connect at any time after that.
 
 ## What it costs

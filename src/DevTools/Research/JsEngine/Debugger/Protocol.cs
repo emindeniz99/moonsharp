@@ -25,7 +25,6 @@ SOFTWARE.
  *--------------------------------------------------------------------------------------------*/
 using System;
 // ProtocolServer of src/MoonSharp.VsCodeDebugger/SDK/Protocol.cs, with another JSON.
-using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;

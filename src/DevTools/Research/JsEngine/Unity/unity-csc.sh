@@ -19,6 +19,7 @@ for kind in editor player; do
   csc "$o/JsEngine.dll" "$package/Runtime" "-define:$d"
   csc "$o/JsEngine.Unity.dll" "$package/Components" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll"
   [ $kind = editor ] && csc "$o/JsEngine.Editor.dll" "$package/Editor" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
+  for pack in Physics Physics2D; do csc "$o/JsEngine.Unity.$pack.dll" "$package/$pack" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"; done
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"
 done

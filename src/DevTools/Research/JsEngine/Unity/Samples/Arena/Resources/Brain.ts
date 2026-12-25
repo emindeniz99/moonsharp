@@ -1,27 +1,20 @@
-import { towards } from "./steering.js";
+import { moveTowards } from "./steering.js";
 
-// What this script uses of C#. A mistake in it shows in your code editor; the game leaves types out.
-interface Enemy {
-    readonly health: number;
-    speed: number;
-    goal: { x: number, y: number, z: number };
-    hit(damage: number): void;
-    onDamaged(f: (left: number) => void): () => void;
-}
-
-export default class Brain {
-    private readonly enemy: Enemy;
+// One object of this class for each enemy. It is the component: this.transform, this.name, this.getComponent(..).
+export default class Brain extends JsBehaviour {
+    private readonly enemy = this.getComponent(Enemy)!; // a class of the game: Enemy.cs
+    private readonly position = new Vector3(); // two objects to write into, so that a frame makes no garbage
+    private readonly goal = new Vector3();
     private wait = 0;
 
-    constructor(private readonly self: any) {
-        this.enemy = self.getComponent("Enemy");
-        this.enemy.onDamaged(left => console.log(`${self.name} has ${left} left`));
+    start(): void {
+        this.enemy.onDamaged(left => console.log(`${this.name} has ${left} left`));
     }
 
     update(seconds: number): void {
-        const { transform } = this.self;
-        const [position, arrived] = towards(transform.position, this.enemy.goal, this.enemy.speed * seconds);
-        transform.position = position;
+        const p = this.transform.getPosition(this.position); // this.transform.position is a new object each time
+        const arrived = moveTowards(p, this.enemy.getGoal(this.goal), this.enemy.speed * seconds);
+        this.transform.position = p;
         this.wait -= seconds;
 
         if (arrived && this.wait <= 0) {

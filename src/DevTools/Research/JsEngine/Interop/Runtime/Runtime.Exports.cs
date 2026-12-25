@@ -66,6 +66,17 @@ namespace JsEngine
 			c.AddMembers(new JsMembers { Runtime = this, Class = c, Proto = proto, Constructor = PropertiesOf(f) });
 		}
 
+		// The members of more, which is another part of the same type. A member that both have is the later one: both do the same.
+		internal void AddMore(JsClass c, JsClass more)
+		{
+			more.Registry = c.Registry;
+			more.Runtime = this;
+			more.Struct = c.Struct;
+			more.Shape = c.Shape;
+			more.Constructor = c.Constructor;
+			more.AddMembers(new JsMembers { Runtime = this, Class = more, Proto = c.Shape.Proto, Constructor = PropertiesOf(c.Constructor) });
+		}
+
 		internal void AddEnum(string name, string[] names, double[] values)
 		{
 			var o = new PlainObject(ObjectShape);
@@ -85,6 +96,37 @@ namespace JsEngine
 		{
 			Charge(PlainObject.Bytes + 40);
 			return new PlainObject(shape) { Data = o, IsClosed = true };
+		}
+
+		// Whether the instruction that runs reads a property into this register: so it is no call, and not a library function that reads.
+		internal bool IsReading(int to)
+		{
+			if (m_FrameCount == 0 || m_Pc == 0)
+				return false;
+
+			ref Frame frame = ref m_Frames[m_FrameCount - 1];
+			ref Instr get = ref frame.Function.Code.Code[m_Pc - 1];
+			return get.Op == Op.GetField && frame.Base + get.A == to;
+		}
+
+		// For `t.position.x` and `const { x, y } = t.position`: only the next instructions read the object (Compiler.MarkPassing). If all of them take a field, no code runs before the
+		// last one and no script can see the object, so one is enough for all. With `const p = t.position` a script has it, and it could be anywhere.
+		internal PlainObject StructFor(JsStruct s, int to)
+		{
+			if (!IsReading(to) || m_Debugger != null)
+				return MakeStruct(s);
+
+			FunctionCode code = m_Frames[m_FrameCount - 1].Function.Code;
+			Instr get = code.Code[m_Pc - 1];
+
+			if (get.N != 2)
+				return MakeStruct(s);
+
+			for (int k = m_Pc; k < code.Code.Length && code.Code[k].Op == Op.GetField && code.Code[k].B == get.A; k++)
+				if (Array.IndexOf(s.Fields, code.Names[code.Code[k].C]) < 0)
+					return MakeStruct(s);
+
+			return s.Passing ?? (s.Passing = MakeStruct(s));
 		}
 
 		internal PlainObject MakeStruct(JsStruct s)

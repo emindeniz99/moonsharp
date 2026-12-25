@@ -33,6 +33,8 @@ namespace JsEngine
 		AddRK, SubRK, MulRK, DivRK, ModRK,  // R(A) = R(B) op K[C], a number
 		Bits,       // R(A) = RK(B) op RK(C), N: & | ^ << >> >>>
 		BitsK,      // R(A) = R(B) op the whole number C, of 16 bits: for & without a sign
+		MathStart,  // on to C, with a number in R(A), if the function N of Math is that of the library; else the next ones read it into R(A) and Math into R(A + 1)
+		MathEnd,    // if R(A) is that number: R(B) = the function for the numbers from R(A + 2) on, and on to C; else Op.Call follows
 		KnownCall,  // before Op.Call with the same A and B and one argument, if the method has the name of N, 0 push, 1 charCodeAt: does the usual case and goes on after the call
 		Concat,     // R(A) = the text of the C values from R(B) on; N = 1: as in a template, else one of the first two is a text
 		Neg, Not, ToNumber, // R(A) = op R(B); ToNumber with N = 1: a big integer stays one

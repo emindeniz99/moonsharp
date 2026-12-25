@@ -1461,6 +1461,19 @@ namespace JsEngine
 							}
 						}
 						continue;
+					case Op.MathStart:
+						if (IsMath(i.N))
+						{
+							stack[bp + i.A].SetNumber(0);
+							pc = (ushort)i.C;
+						}
+
+						continue;
+					case Op.MathEnd:
+						if (EndMath(i.N, bp + i.A, bp + i.B))
+							pc = (ushort)i.C;
+
+						continue;
 					case Op.Concat:
 						m_Pc = pc;
 
@@ -1933,7 +1946,7 @@ namespace JsEngine
 						stack = Stack;
 						continue;
 					case Op.MathCall:
-						pc += MathCall(ref i, code, caches, K, bp, pc);
+						pc += MathCall(ref i, code, K, bp, pc);
 						continue;
 					case Op.Unpack:
 						if (stack[bp + i.A].IsArray && TakeItems(function.Patterns[i.B], (JsArray)stack[bp + i.A].Object, bp))
@@ -2011,7 +2024,7 @@ namespace JsEngine
 											goto raise;
 
 										stack = Stack;
-										pc = pair == 0 ? i.C : function.Patterns[next.B].After;
+										pc = pair == 0 ? (ushort)i.C : function.Patterns[next.B].After;
 										continue;
 									}
 								}

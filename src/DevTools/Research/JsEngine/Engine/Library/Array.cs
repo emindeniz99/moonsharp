@@ -10,7 +10,7 @@ namespace JsEngine
 		enum Walk { ForEach, Map, FlatMap, Filter, Some, Every, Find, FindIndex, FindLast, FindLastIndex }
 
 		const int MostHoles = 1 << 26, MostNested = 1000;
-		JsFunction m_Array;
+		JsFunction m_Array, m_Push, m_CharCodeAt; // the last two for Op.KnownCall
 
 		void SetupArray()
 		{

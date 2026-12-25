@@ -33,6 +33,7 @@ namespace JsEngine
 			{
 				ScriptVariable v = added[k];
 				m_ScriptVariables[v.Variable.Name] = v;
+				m_IsMathHidden |= v.Variable.Name == "Math";
 
 				// It hides a property of the global object: what found that one by its place has to look again.
 				if (Global.Shape.Find(NameOf(v.Variable.Name, true)) >= 0)

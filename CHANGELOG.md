@@ -331,6 +331,8 @@ positions of errors.
 
 ### Fixed
 
+- Two threads that load into one `Script` at the same time, or a call during a load, are refused with a clear message; the loads failed now and then with .NET exceptions.
+- A table that takes more than half of the memory limit can add and remove keys, and `Table.CollectDeadKeys` never raises "not enough memory".
 - **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to
   index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does. Register code only
   ([MIGRATING](docs/MIGRATING.md#scripts-run-as-register-code)).

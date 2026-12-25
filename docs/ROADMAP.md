@@ -226,25 +226,18 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **A `Script` keeps about 120 bytes for each load**, the name of the chunk, for the errors that name it. The code goes with its last function
   ([MIGRATING](MIGRATING.md#a-chunk-goes-with-its-last-function)). Without a memory limit the names wait until they are twice what the last
   clean-up left, so 300 loads with names of 100,000 characters held up to 40 MB.
-- **A suspended coroutine keeps the last text that a C# function returned to it**: `pcall(load(getSource()))` and then a wait holds the source.
-- **A `TailCallData.Continuation` that itself returns a tail call request** leaves `pcall` with a C# exception. Only code of a host can make one.
 - **Small stacks on IL2CPP.** Only the count of 200 levels protects a thread there. 200 levels need up to 637 KB on x64 and 705 KB on ARM64
   ([measured](research/2026-12-24-il2cpp-arm64.md#native-stack), before the register engine). Lower the count there, or tell hosts the size
   that a thread needs.
-- **Memory limit:** `Table.CollectDeadKeys()` can raise "not enough memory", because it counts the new array before the old one is gone.
-  `dynamic.prepare` counts about three times what it takes.
+- **Memory limit:** `dynamic.prepare` counts about three times what it takes.
 - **Time limit:** the time in a function of the host is seen only at the next check after it returns. The length of a table without an owner
   (`new Table(null)`) is searched without asking the interrupt handler: 3.9 s for a million keys and a script that wants it so. The VM and
   the library could pass their script to the search. A lookup through a chain of `__index` tables counts a long key once and hashes it in
   each table.
-- **Threads:** two threads that load into one `Script` at the same time are not refused. Reading `Table.Length` writes the length that it
+- **Threads:** reading `Table.Length` writes the length that it
   found, so two readers on an ARM64 processor could get a shorter one once; finding it when `ReadOnly` is set would end that.
   `Script.WarmUp` cannot reach the generic conversions of a game's own types
   ([left](research/2026-12-24-arm64-publication.md#what-is-left)).
-- **JSON hosts:** a script can still decide through `package.preload`, `package.searchers` and a global what a later `load` of the same
-  context gets. One context for one stranger, or a `load` that does not ask `package` ([not fixed](research/2026-12-24-host-attack.md)).
-- **Error texts:** a cyclic `require` reports its stack overflow at the module or
-  inside `require`, Lua at the call.
 - **Libraries:** 28 from LuaRocks ran against real Lua ([libraries.md](libraries.md)). Not tried: those with C parts, and four without a
   source rock (lume, moses, luafun, tween). The run is not in CI, because it downloads from luarocks.org and lua.org.
 - **Tests:** run the official suite of Lua 5.2 in CI, with `suite/workarounds.txt` shrinking. Nothing measures that a coroutine with

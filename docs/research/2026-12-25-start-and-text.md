@@ -77,6 +77,17 @@ What was taken over, and what each did:
 
 The results of 195,000 calls with odd arguments are the same as before, in both versions of Lua and on both engines [C].
 
+## `game_behaviour`, which another race had at 1.04
+
+`next` 7b00a12c (the batch before this branch) against 121698ab (two batches earlier), IL2CPP code, four link orders [C]:
+
+- **It runs the same instructions:** 6,781 for a step where it was 6,785, method by method the same. The game calls no library function in a step, so
+  the tests before such a call and the start of a loop over `pairs` are not on its way.
+- **The time is the same within the spread of the orders:** 0.996 as the mean of four. One program ranges from 523 to 541 ns by its order alone.
+- So the 4% are where the linker puts the code [U]. This branch, with `refactor/one-engine`, takes 6,852 instructions (1.01) and 1.007 of the time [C].
+
+The merge with `refactor/one-engine` keeps the start: 6.42 ms where this branch had 6.72 in the same run of 40; 4.86 and 5.31 without the collector [C].
+
 ## Left
 
 - **A call from C# into Lua** is most of `gsub` with a function: about 3,400 instructions for each match, 1,100 of them to enter and leave, in a dozen

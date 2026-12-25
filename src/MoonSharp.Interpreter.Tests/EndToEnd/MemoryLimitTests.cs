@@ -1115,10 +1115,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[TestCase(true)]
 		public void MemoryLimit_ARefusedInsertOrRemoveLeavesTheListAsItWas(bool lua55)
 		{
-			foreach (string call in new[] { "table.remove, t, 1", "table.remove, t, 25000", "table.insert, t, 1, 'x'", "table.insert, t, 25000, {}", "table.insert, t, 1, 0.5" })
+			foreach (string call in new[] { "table.remove, t, 1", "table.remove, t, 25000", "table.insert, t, 1, 'x'", "table.insert, t, 25000, {}", "table.insert, t, 1, 0.5", "table.move, t, 2, 50001, 1",
+				"table.remove, setmetatable(t, {}), 1", "table.insert, setmetatable(t, {}), 1, 'x'" })
 			{
-				if (!lua55 && call.EndsWith("0.5"))
-					continue; // no other kind of number in 5.2
+				if (!lua55 && (call.EndsWith("0.5") || call.StartsWith("table.move")))
+					continue; // 5.2 has one kind of number and no table.move
 
 				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
 				DynValue run = s.DoString("t = {} for i = 1, 50000 do t[i] = i end return function() return (pcall(" + call + ")) end");

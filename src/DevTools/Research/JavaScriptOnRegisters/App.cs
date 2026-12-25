@@ -31,6 +31,28 @@ static class App
 			}
 		}
 
+		if (args[0] == "load") // the parser alone, and with the compiler: the first time and the best of many, in ms
+		{
+			string source = File.ReadAllText(args[1]);
+			double firstParse = 0, parse = double.MaxValue, first = 0, best = double.MaxValue;
+
+			for (int r = 0; r < 200; r++)
+			{
+				long start = Stopwatch.GetTimestamp();
+				new Acornima.Parser().ParseScript(source);
+				double t = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
+				start = Stopwatch.GetTimestamp();
+				Compiler.Compile(source);
+				double all = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
+				if (r == 0) { firstParse = t; first = all; }
+				parse = Math.Min(parse, t);
+				best = Math.Min(best, all);
+			}
+
+			Console.WriteLine("parse " + parse.ToString("F3") + " (first " + firstParse.ToString("F1") + "), with the compiler " + best.ToString("F3") + " (first " + first.ToString("F1") + ")");
+			return 0;
+		}
+
 		bool check = args[0] == "check";
 		int repetitions = check ? 1 : int.Parse(args[2]);
 		double scale = check ? 0.05 : double.Parse(args[3], CultureInfo.InvariantCulture);

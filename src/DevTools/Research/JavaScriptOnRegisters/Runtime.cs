@@ -460,6 +460,20 @@ namespace JsOnRegisters
 							stack[bp + i.A].SetNumber(a == x && b == y && a > 0 && b > 0 ? a % b : Remainder(x, y));
 						}
 						continue;
+					case Op.Bits:
+						{
+							ref Value l = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
+							ref Value r = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
+							double x = l.Type == Tag.Number ? l.Number : ToNumber(ref l), y = r.Type == Tag.Number ? r.Number : ToNumber(ref r);
+							int a = (int)x, b = (int)y;
+
+							// Whole numbers of 32 bits are the common case; the others wrap around.
+							if (a != x) a = ToInt32(x);
+							if (b != y) b = ToInt32(y);
+
+							stack[bp + i.A].SetNumber(i.N == 0 ? a & b : i.N == 1 ? a | b : i.N == 2 ? a ^ b : i.N == 3 ? a << b : i.N == 4 ? a >> b : (uint)a >> b);
+						}
+						continue;
 					case Op.Concat:
 						Concat(bp + i.B, i.C, ref stack[bp + i.A]);
 						continue;
@@ -607,6 +621,9 @@ namespace JsOnRegisters
 								throw NotAFunction(function, pc - 1, ref callee);
 
 							JsFunction f = (JsFunction)callee.Object;
+
+							if (i.C != 0)
+								stack[a + 1].SetEmpty(Tag.Undefined);
 
 							if (f.Code != null)
 							{

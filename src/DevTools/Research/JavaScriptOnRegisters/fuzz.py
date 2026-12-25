@@ -29,7 +29,7 @@ def expression(d=0):
     if d > 3 or k < 3: return literal()
     if k < 7: return r.choice(VARS)
     e = lambda: expression(d + 1)
-    if k < 11: return '(%s %s %s)' % (e(), r.choice(['+', '+', '-', '*', '/', '%']), e())
+    if k < 11: return '(%s %s %s)' % (e(), r.choice(['+', '+', '-', '*', '/', '%', '&', '|', '^', '<<', '>>', '>>>']), e())
     if k < 13: return '(%s %s %s)' % (e(), r.choice(['<', '<=', '>', '>=', '===', '!==']), e())
     if k < 15: return '(%s %s %s)' % (e(), r.choice(['&&', '||']), e())
     if k == 15: return '(%s ? %s : %s)' % (e(), e(), e())

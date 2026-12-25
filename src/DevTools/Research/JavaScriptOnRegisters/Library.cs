@@ -581,6 +581,14 @@ namespace JsOnRegisters
 			return d.ToString("E16", CultureInfo.InvariantCulture);
 		}
 
+		static int ToInt32(double d)
+		{
+			if (d > -9e18 && d < 9e18)
+				return unchecked((int)(long)d);
+
+			return double.IsNaN(d) || double.IsInfinity(d) ? 0 : unchecked((int)(long)Math.IEEERemainder(d, 4294967296.0));
+		}
+
 		static double Remainder(double x, double y)
 		{
 			if (y == 1 && x >= 0 && x < 4503599627370496)

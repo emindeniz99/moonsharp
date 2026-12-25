@@ -723,6 +723,21 @@ namespace JsOnRegisters
 				Expr(e, -1);
 		}
 
+		static int Bits(Operator o)
+		{
+			switch (o)
+			{
+				case Operator.BitwiseAnd: return 0;
+				case Operator.BitwiseOr: return 1;
+				case Operator.BitwiseXor: return 2;
+				case Operator.LeftShift: return 3;
+				case Operator.RightShift: return 4;
+				case Operator.UnsignedRightShift: return 5;
+			}
+
+			return -1;
+		}
+
 		static int Arithmetic(Operator o)
 		{
 			switch (o)
@@ -927,6 +942,15 @@ namespace JsOnRegisters
 					case Operator.StrictInequality: Emit(Op.CmpEq, to, l, r, 1); return;
 					default: throw new NotSupportedException("== as a value");
 				}
+			}
+
+			int bits = Bits(b.Operator);
+
+			if (bits >= 0)
+			{
+				int l = OperandBefore(b.Left, b.Right);
+				Emit(Op.Bits, to, l, Operand(b.Right), bits);
+				return;
 			}
 
 			int op = Arithmetic(b.Operator);
@@ -1165,12 +1189,9 @@ namespace JsOnRegisters
 				m_Next = save;
 			}
 			else
-			{
 				Expr(callee, f);
-				Emit(Op.LoadK, f + 1, Constant(Value.Undefined), 0);
-			}
 
-			Emit(Op.Call, f, to, 0, Arguments(c.Arguments));
+			Emit(Op.Call, f, to, m == null ? 1 : 0, Arguments(c.Arguments));
 		}
 	}
 }

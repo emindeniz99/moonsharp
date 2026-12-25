@@ -23,6 +23,7 @@ namespace JsOnRegisters
 
 		AddRR, SubRR, MulRR, DivRR, ModRR,  // R(A) = R(B) op R(C)
 		AddRK, SubRK, MulRK, DivRK, ModRK,  // R(A) = R(B) op K[C], a number
+		Bits,       // R(A) = RK(B) op RK(C), N: & | ^ << >> >>>
 		Concat,     // R(A) = the text of the C values from R(B) on; one of the first two is a text
 		Neg, Not, ToNumber, // R(A) = op R(B)
 		Inc,        // R(A) = the number R(A) + N
@@ -36,7 +37,7 @@ namespace JsOnRegisters
 		LooseJf, LooseJt, // ==
 		LoopLt,     // R(A)++, to C if R(A) < RK(B)
 
-		Call,       // R(B) = R(A) with this R(A + 1) and N arguments after it; N < 0: ~N of them, then those of Spread
+		Call,       // R(B) = R(A) with this R(A + 1) and N arguments after it; N < 0: ~N of them, then those of Spread. C = 1: this is undefined
 		New,        // R(B) = new R(A) ..
 		Spread,     // the elements of R(A) into R(A) ..
 		Ret,        // return RK(A)

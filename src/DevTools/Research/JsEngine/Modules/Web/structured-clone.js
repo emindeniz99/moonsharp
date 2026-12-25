@@ -5,7 +5,7 @@ const fail = message => typeof DOMException === "function" ? new DOMException(me
 const errors = { __proto__: null, EvalError, RangeError, ReferenceError, SyntaxError, TypeError, URIError };
 const typeOf = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
 // Of the other parts of the web, whose objects have fields that nobody sees here. Reading the name of one that no script has used yet would load it.
-const classes = ["URL", "URLSearchParams", "Event", "EventTarget", "AbortController", "TextEncoder", "TextDecoder", "Headers", "Request", "Response"];
+const classes = ["URL", "URLSearchParams", "Event", "EventTarget", "AbortController", "TextEncoder", "TextDecoder", "Headers", "Request", "Response", "Blob", "FormData"];
 
 function isOne(v, name) {
 	const C = Object.getOwnPropertyDescriptor(globalThis, name)?.value;

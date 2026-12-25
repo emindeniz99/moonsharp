@@ -52,8 +52,11 @@ static class Server
 			c.Response.Redirect("/hello");
 		else if (path == "/hello")
 			text = "hello çok güzel";
-		else if (path == "/bytes")
+		else if (path == "/bytes" || path == "/echo")
 		{
+			if (path == "/echo")
+				c.Response.ContentType = c.Request.ContentType;
+
 			c.Response.OutputStream.Write(body, 0, body.Length);
 			c.Response.Close();
 			return;

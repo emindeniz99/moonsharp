@@ -46,7 +46,7 @@ async function talk(socket) {
 }
 
 export default (async () => {
-	await is("ky", data, () => ky.get("json", { prefix: base, prefixUrl: base }).json());
+	await is("ky", data, () => ky.get("json", { prefix: base }).json());
 	await is("ky, POST", ["POST", "application/json", '{"x":1}'], async () => { const text = await ky.post(base + "request", { json: { x: 1 } }).text(); return [text.slice(0, 4), text.split(" ")[2], text.split(" ")[3]]; });
 	await is("ky, 404", ["HTTPError", 404], async () => { const e = await failure(ky(base + "nothing", { retry: 0 }).text()); return [e.name, e.response.status]; });
 	await is("ky, timeout", "TimeoutError", async () => (await failure(ky(base + "slow", { timeout: 60, retry: 0 }).text())).name);

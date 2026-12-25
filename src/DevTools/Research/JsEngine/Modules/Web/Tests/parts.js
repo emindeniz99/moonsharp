@@ -69,6 +69,18 @@
 	say("Headers", [...headers], headers.getSetCookie(), headers.get("x"), headers.has("X"), failure(() => headers.append("a b", "1")), failure(() => headers.set("a", "\u0100")));
 	const response = new Response(new Uint8Array([0xEF, 0xBB, 0xBF, 123, 125]), { status: 201, headers: { "content-type": "a/b" } });
 	say("Response", response.status, response.ok, await response.clone().json(), codes(await response.clone().text()), (await response.arrayBuffer()).byteLength, await later(() => response.json()), failure(() => new Response("", { status: 99 })), failure(() => new Response("", { status: 204 })));
+	const form = new FormData(), blob = new Blob(["a\r\nb", new Uint8Array([200, 1]), new Blob(["ç"])], { type: "Text/X" });
+	form.append("one", "1\n2");
+	form.append('q"\r', blob, 'f"\n.txt');
+	form.append("one", new File(["x"], "g", { lastModified: 5 }));
+	form.set("one", "3");
+	form.append("two", new File(["y"], "h", { type: "a/b", lastModified: 5 }));
+	const sent = new Response(form), kind = sent.headers.get("content-type"), sentText = await sent.clone().text(), got = await sent.formData();
+	say("FormData", [...form.keys()], form.get("one"), form.getAll("one").length, form.has("two"), form.get("two").lastModified, codes(sentText.replaceAll(kind.split("boundary=")[1], "BOUNDARY")));
+	say("and back", [...got].map(([name, v]) => [name, typeof v === "string" ? v : [v.name, v.type, v.size, v instanceof File]]), failure(() => new FormData(1)), await later(() => new Response("x").formData()));
+	say("Blob", blob.size, blob.type, codes(await blob.text()), await blob.slice(1, 4).text(), blob.slice(-3).size, blob.slice(0, 3, "Q/R").type, Object.prototype.toString.call(blob), failure(() => new Blob("text")), failure(() => new File([])));
+	const typed = await new Response("x", { headers: { "content-type": "Q/R; a=b" } }).blob();
+	say("blob()", typed.type, typed.size, (await new Request("http://a/", { method: "POST", body: blob }).blob()).type, await new Response(new URLSearchParams("a=1&a=2")).formData().then(f => f.getAll("a")));
 	say("static", await Response.json({ a: [1] }).text(), Response.redirect("http://a/b", 301).headers.get("location"), failure(() => Response.error().headers.set("a", "b")), await later(() => fetch("http://a:b@c/")), await later(() => fetch("nothing")));
 	return lines.join("\n");
 })()

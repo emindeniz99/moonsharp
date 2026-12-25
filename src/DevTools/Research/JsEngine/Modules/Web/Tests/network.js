@@ -26,6 +26,13 @@
 	is("PUT of JSON", await (await fetch(new Request(server + "request", { method: "PUT", headers: [["content-type", "application/json"]], body: JSON.stringify({ a: "ş" }) }))).text(), 'PUT  application/json {"a":"ş"}');
 	const bytes = crypto.getRandomValues(new Uint8Array(50000));
 	is("bytes", (await (await fetch(server + "bytes", { method: "POST", body: bytes })).bytes()).toHex() === bytes.toHex(), true);
+	const form = new FormData();
+	form.append("a", "ç\n1");
+	form.append("a", new Blob([bytes], { type: "x/y" }), "f\"1.bin");
+	const back = await (await fetch(server + "echo", { method: "POST", body: form })).formData(), file = back.getAll("a")[1];
+	is("a form with a file", [[...back.keys()], back.get("a"), file.name, file.type, (await file.bytes()).toHex() === bytes.toHex()], [["a", "a"], "ç\r\n1", 'f"1.bin', "x/y", true]);
+	const blob = await (await fetch(server + "echo", { method: "POST", body: new Blob(["ş"], { type: "text/x" }) })).blob();
+	is("a Blob", [blob.size, blob.type, await blob.text()], [2, "text/x", "ş"]);
 	const controller = new AbortController(), slow = failure(fetch(server + "slow", { signal: controller.signal }));
 	setTimeout(() => controller.abort(), 50);
 	is("abort", await slow, "AbortError: This operation was aborted");

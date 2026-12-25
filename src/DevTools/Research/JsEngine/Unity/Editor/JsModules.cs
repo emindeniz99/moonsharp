@@ -26,7 +26,7 @@ namespace JsEngine.Editor
 			new Module
 			{
 				Name = "Web", Symbol = "JSENGINE_WEB", Needs = "JSENGINE_PACKAGE", KB = 25, Text = "ten parts that packages of npm ask for. A line for each in C#: JsGame.Options.Libraries.Add(JsWeb.Url(() => file.Code)), with the file url.js of Modules/Web in this package",
-				Globals = ("DOMException Event CustomEvent EventTarget AbortController AbortSignal URL URLSearchParams atob btoa TextEncoder TextDecoder structuredClone performance crypto fetch Headers Request Response "
+				Globals = ("DOMException Event CustomEvent EventTarget AbortController AbortSignal URL URLSearchParams atob btoa TextEncoder TextDecoder structuredClone performance crypto fetch Headers Request Response Blob File FormData "
 					+ "WebSocket MessageEvent CloseEvent").Split(' ')
 			},
 			new Module { Name = "Atomics", Symbol = "JSENGINE_ATOMICS", KB = 7, Globals = new[] { "Atomics", "SharedArrayBuffer" }, Text = "with SharedArrayBuffer, for libraries that ask for them" },

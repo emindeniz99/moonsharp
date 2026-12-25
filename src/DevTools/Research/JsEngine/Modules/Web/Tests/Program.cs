@@ -2,7 +2,7 @@
 // WEB_PARTS=FOLDER: with the .js files of the parts and harness.js, where they are not beside the program.
 // WEB_IN_JAVASCRIPT=1: DOMException and the encoding without their C#, which can do it in JavaScript too.
 // web-tests host: Host.cs, what the other tests cannot ask.
-// web-tests network: network.js with HttpClient and ClientWebSocket against a server of its own.
+// web-tests network [FILE.js]: network.js, or a script that finds the address in server, with HttpClient and ClientWebSocket against a server of its own.
 // web-tests wpt WPT LIST [--only TEXT] [--out FILE]: the Web Platform Tests of LIST, a file in the checkout WPT on each line, against expected.txt beside LIST. README.md of the module says more.
 using System;
 using System.Collections.Generic;
@@ -52,10 +52,10 @@ static class WebTests
 			return Wpt.Run(args[1], args[2], args.Skip(3).ToArray(), (log, send, connect) => Make(log, send, connect));
 
 #if !UNITY_5_3_OR_NEWER
-		if (args.Length == 1 && args[0] == "network")
+		if (args.Length >= 1 && args[0] == "network")
 		{
 			var network = new HttpNetwork();
-			return Print(Make(Console.WriteLine, network.Send, network.Connect), "globalThis.server = '" + Server.Start() + "';\n" + Text("network.js")(), "network.js", () =>
+			return Print(Make(Console.WriteLine, network.Send, network.Connect), "globalThis.server = '" + Server.Start() + "';\n" + (args.Length > 1 ? File.ReadAllText(args[1]) : Text("network.js")()), "network.js", () =>
 			{
 				System.Threading.Thread.Sleep(5);
 				network.Pump();
@@ -68,7 +68,7 @@ static class WebTests
 
 		if (args.Length != 2 || args[0] != "run")
 		{
-			Console.WriteLine("usage: web-tests run FILE.js | host | network | wpt WPT LIST [--only TEXT] [--out FILE]");
+			Console.WriteLine("usage: web-tests run FILE.js | host | network [FILE.js] | wpt WPT LIST [--only TEXT] [--out FILE]");
 			return 64;
 		}
 

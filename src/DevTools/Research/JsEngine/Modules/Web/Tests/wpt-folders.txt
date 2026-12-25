@@ -8,11 +8,14 @@
 /dom/events/*.any.js
 /encoding/*.any.js
 /encoding/resources/
+/fetch/api/body/
 /fetch/api/headers/
 /fetch/api/request/
 /fetch/api/resources/
 /fetch/api/response/
 /fetch/data-urls/resources/*.json
+/FileAPI/blob/
+/FileAPI/support/Blob.js
 /hr-time/*.any.js
 /html/webappapis/atob/
 /html/webappapis/structured-clone/
@@ -22,3 +25,4 @@
 /WebCryptoAPI/randomUUID*
 /webidl/ecmascript-binding/es-exceptions/
 /websockets/*.js
+/xhr/formdata/

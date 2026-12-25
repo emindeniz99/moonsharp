@@ -10,8 +10,5 @@ globalThis.shellStart = () => {
 };
 globalThis.WebAssembly = { Memory: class { buffer = new SharedArrayBuffer(0); } }; // where /common/sab.js takes the class from
 globalThis.MessageChannel = class { port1 = { postMessage(value, list) { list.forEach(buffer => buffer.transfer()); } }; }; // how the tests of encodeInto detach a buffer
-globalThis.Blob = class Blob { }; // no part is one: the tests of structuredClone make some before the first test runs, and those that look at them fail
-globalThis.File = class File extends Blob { };
-globalThis.FormData = class FormData { append() { } }; // the same for those of fetch
-globalThis.ReadableStream = class ReadableStream { };
+globalThis.ReadableStream = class ReadableStream { }; // no part is one: tests make some before the first test runs
 globalThis.crossOriginIsolated = false; // so a SharedArrayBuffer cannot be cloned

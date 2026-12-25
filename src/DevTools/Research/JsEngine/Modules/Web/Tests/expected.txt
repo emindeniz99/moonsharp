@@ -50,77 +50,8 @@ WebCryptoAPI/getRandomValues.any.js	Large length: Uint8ClampedArray	assert_throw
 WebCryptoAPI/getRandomValues.any.js	Large length: Uint16Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw ob
 WebCryptoAPI/getRandomValues.any.js	Large length: Uint32Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw ob
 WebCryptoAPI/getRandomValues.any.js	Large length: BigUint64Array	assert_throws_quotaexceedederror: crypto.getRandomValues length over 65536 function "() => {             self.crypto.getRandomValues(new ctor(maxlength + 1));         }" threw
-url/urlencoded-parser.any.js	request.formData() with input: test	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: test	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: ﻿test=﻿	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: ﻿test=﻿	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %EF%BB%BFtest=%EF%BB%BF	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %EF%BB%BFtest=%EF%BB%BF	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %EF%BF%BF=%EF%BF%BF	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %EF%BF%BF=%EF%BF%BF	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %FE%FF	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %FE%FF	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %FF%FE	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %FF%FE	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: †&†=x	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: †&†=x	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %C2	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %C2	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %C2x	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %C2x	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: _charset_=windows-1252&test=%C2x	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: _charset_=windows-1252&test=%C2x	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: 	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: 	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a=b	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a=b	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a=	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a=	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: =b	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: =b	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: &	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: &	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: &a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: &a	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a&	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a&	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a&a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a&a	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a&b&c	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a&b&c	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a=b&c=d	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a=b&c=d	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a=b&c=d&	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a=b&c=d&	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: &&&a=b&&&&c=d&	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: &&&a=b&&&&c=d&	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a=a&a=b&a=c	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a=a&a=b&a=c	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a==a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a==a	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: a=a+b+c+d	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: a=a+b+c+d	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %=a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %=a	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %a=a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %a=a	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %a_=a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %a_=a	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %61=a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %61=a	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: %61+%4d%4D=	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: %61+%4d%4D=	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: id=0&value=%	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: id=0&value=%	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: b=%2sf%2a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: b=%2sf%2a	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: b=%2%2af%2a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: b=%2%2af%2a	Response(...).formData is not a function
-url/urlencoded-parser.any.js	request.formData() with input: b=%%2a	Request(...).formData is not a function
-url/urlencoded-parser.any.js	response.formData() with input: b=%%2a	Response(...).formData is not a function
-url/urlsearchparams-constructor.any.js	URLSearchParams constructor, FormData.	assert_equals: expected (string) "b" but got (object) null
+url/urlencoded-parser.any.js	request.formData() with input: ﻿test=﻿	assert_array_equals: expected property 0 to be "﻿test" but got "test" (expected array ["﻿test", "﻿"] got ["test", "﻿"])
+url/urlencoded-parser.any.js	response.formData() with input: ﻿test=﻿	assert_array_equals: expected property 0 to be "﻿test" but got "test" (expected array ["﻿test", "﻿"] got ["test", "﻿"])
 url/IdnaTestV2.any.js	ToASCII("a‌b") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
 url/IdnaTestV2.any.js	ToASCII("A‌B") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
 url/IdnaTestV2.any.js	ToASCII("A‌b") C1	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
@@ -366,28 +297,28 @@ url/IdnaTestV2-removed.any.js	ToASCII("ݖ。ᅠ‍σ") C2; P1; V6	assert_throws_
 url/IdnaTestV2-removed.any.js	ToASCII("ݖ。ㅤ‍Σ") C2; P1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
 url/IdnaTestV2-removed.any.js	ToASCII("ݖ。ㅤ‍σ") C2; P1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
 url/IdnaTestV2-removed.any.js	ToASCII("ᡯ⚉姶🄉．۷‍🎪‍") C2; P1; V6	assert_throws_js: function "() => new URL(`https://${idnaTest.input}/x`)" did not throw
-html/webappapis/structured-clone/structured-clone.any.js	Blob basic	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Blob unpaired high surrogate (invalid utf-8)	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Blob unpaired low surrogate (invalid utf-8)	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Blob paired surrogates (invalid utf-8)	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Blob empty	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Blob NUL	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob basic	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob unpaired high surrogate (invalid utf-8)	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob unpaired low surrogate (invalid utf-8)	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob paired surrogates (invalid utf-8)	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob empty	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob NUL	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, two Blobs	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob basic	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob unpaired high surrogate (invalid utf-8)	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob unpaired low surrogate (invalid utf-8)	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob paired surrogates (invalid utf-8)	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob empty	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob NUL	assert_true: instanceof Blob expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	File basic	assert_true: instanceof File expected true got false
+html/webappapis/structured-clone/structured-clone.any.js	Blob basic	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Blob unpaired high surrogate (invalid utf-8)	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Blob unpaired low surrogate (invalid utf-8)	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Blob paired surrogates (invalid utf-8)	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Blob empty	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Blob NUL	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob basic	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob unpaired high surrogate (invalid utf-8)	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob unpaired low surrogate (invalid utf-8)	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob paired surrogates (invalid utf-8)	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob empty	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, Blob NUL	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Array Blob object, two Blobs	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob basic	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob unpaired high surrogate (invalid utf-8)	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob unpaired low surrogate (invalid utf-8)	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob paired surrogates (invalid utf-8)	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob empty	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	Object Blob object, Blob NUL	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
+html/webappapis/structured-clone/structured-clone.any.js	File basic	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
 html/webappapis/structured-clone/structured-clone.any.js	An object whose interface is deleted from the global must still deserialize	assert_true: expected true got false
-html/webappapis/structured-clone/structured-clone.any.js	A subclass instance will deserialize as its closest serializable superclass	assert_equals: expected object "[object Object]" but got object "[object Object]"
+html/webappapis/structured-clone/structured-clone.any.js	A subclass instance will deserialize as its closest serializable superclass	promise_test: Unhandled rejection with value: object "DataCloneError: A Blob object could not be cloned"
 html/webappapis/structured-clone/structured-clone.any.js	MessagePort	promise_test: Unhandled rejection with value: object "TypeError: structuredClone: transfer has something that is no object"
 html/webappapis/structured-clone/structured-clone.any.js	ImageBitmap	promise_test: Unhandled rejection with value: object "ReferenceError: OffscreenCanvas is not defined"
 html/webappapis/structured-clone/structured-clone.any.js	OffscreenCanvas	promise_test: Unhandled rejection with value: object "ReferenceError: OffscreenCanvas is not defined"
@@ -395,27 +326,11 @@ html/webappapis/structured-clone/structured-clone.any.js	A detached platform obj
 html/webappapis/structured-clone/structured-clone.any.js	An object whose interface is deleted from the global object must still be received	promise_test: Unhandled rejection with value: object "DataCloneError: A value in transfer cannot be 
 html/webappapis/structured-clone/structured-clone.any.js	A subclass instance will be received as its closest transferable superclass	ReadableStream isn't transferable
 fetch/api/headers/header-setcookie.any.js	Set-Cookie is a forbidden response header	assert_array_equals: lengths differ, expected array [] length 0, got ["foo=bar"] length 1
-fetch/api/request/request-consume-empty.any.js	Consume request's body as blob	promise_test: Unhandled rejection with value: object "TypeError: request.blob is not a function"
-fetch/api/request/request-consume-empty.any.js	Consume request's body as formData with correct multipart type (error case)	request.formData is not a function
-fetch/api/request/request-consume-empty.any.js	Consume request's body as formData with correct urlencoded type	request.formData is not a function
-fetch/api/request/request-consume-empty.any.js	Consume request's body as formData without correct type (error case)	request.formData is not a function
-fetch/api/request/request-consume-empty.any.js	Consume empty blob request body as arrayBuffer	assert_equals: Resolved value should be empty expected 0 but got 15
-fetch/api/request/request-consume-empty.any.js	Consume empty blob request body as text	assert_equals: Resolved value should be empty expected 0 but got 15
-fetch/api/request/request-consume-empty.any.js	Consume empty FormData request body as text	assert_equals: Resolved value should be empty expected 0 but got 15
-fetch/api/request/request-consume.any.js	Consume String request's body as blob	promise_test: Unhandled rejection with value: object "TypeError: request.blob is not a function"
-fetch/api/request/request-consume.any.js	Consume ArrayBuffer request's body as blob	promise_test: Unhandled rejection with value: object "TypeError: request.blob is not a function"
-fetch/api/request/request-consume.any.js	Consume Uint8Array request's body as blob	promise_test: Unhandled rejection with value: object "TypeError: request.blob is not a function"
-fetch/api/request/request-consume.any.js	Consume Int8Array request's body as blob	promise_test: Unhandled rejection with value: object "TypeError: request.blob is not a function"
-fetch/api/request/request-consume.any.js	Consume Float32Array request's body as blob	promise_test: Unhandled rejection with value: object "TypeError: request.blob is not a function"
-fetch/api/request/request-consume.any.js	Consume DataView request's body as blob	promise_test: Unhandled rejection with value: object "TypeError: request.blob is not a function"
-fetch/api/request/request-consume.any.js	Consume FormData request's body as FormData	request.formData is not a function
-fetch/api/request/request-consume.any.js	Consume blob response's body as blob	promise_test: Unhandled rejection with value: object "TypeError: request.blob is not a function"
-fetch/api/request/request-consume.any.js	Consume blob response's body as text	assert_equals: Retrieve and verify request's body expected "\"This is response's body\"" but got "[object Object]"
-fetch/api/request/request-consume.any.js	Consume blob response's body as json	promise_test: Unhandled rejection with value: object "SyntaxError: Unexpected token 'o' in JSON at position 1"
-fetch/api/request/request-consume.any.js	Consume blob response's body as arrayBuffer	assert_array_equals: Retrieve and verify request's body lengths differ, expected array object "32,105,115,32,114,101,115,112,111,110,115,101,39,115,32,98,1
-fetch/api/request/request-consume.any.js	Consume blob response's body as bytes	assert_array_equals: Retrieve and verify request's body lengths differ, expected array object "32,105,115,32,114,101,115,112,111,110,115,101,39,115,32,98,111,100
-fetch/api/request/request-consume.any.js	Consume blob response's body as blob (empty blob as input)	promise_test: Unhandled rejection with value: object "TypeError: request.blob is not a function"
-fetch/api/request/request-disturbed.any.js	(the file)	TypeError: noBodyConsumed.blob is not a function (fetch/api/request/request-disturbed.any.js:20:16)
+fetch/api/request/request-consume-empty.any.js	Consume empty FormData request body as text	assert_equals: Resolved value should be empty expected 0 but got 38
+fetch/api/request/request-disturbed.any.js	Request's body: initial state	assert_equals: body's default value is null expected (object) null but got (undefined) undefined
+fetch/api/request/request-disturbed.any.js	Check creating a new request with a new body from a disturbed request	assert_not_equals: new request's body is new got disallowed value undefined
+fetch/api/request/request-disturbed.any.js	Input request used for creating new request became disturbed	assert_not_equals: body should not be undefined got disallowed value undefined
+fetch/api/request/request-disturbed.any.js	Input request used for creating new request with a new body is not disturbed	assert_not_equals: body should not be undefined got disallowed value undefined
 fetch/api/request/request-error.any.js	RequestInit's referrer is invalid	assert_throws_js: Expect TypeError exception function "() => new Request(...args)" did not throw
 fetch/api/request/request-error.any.js	RequestInit's mode is no-cors and method is not simple	assert_throws_js: Expect TypeError exception function "() => new Request(...args)" did not throw
 fetch/api/request/request-error.any.js	RequestInit's cache mode is only-if-cached and mode is not same-origin	assert_throws_js: Expect TypeError exception function "() => new Request(...args)" did not throw
@@ -459,16 +374,7 @@ fetch/api/request/request-headers.any.js	Adding invalid no-cors request header "
 fetch/api/request/request-headers.any.js	Check that request constructor is filtering headers provided as init parameter	assert_equals: expected (object) null but got (string) "potato"
 fetch/api/request/request-headers.any.js	Check that no-cors request constructor is filtering headers provided as init parameter	assert_equals: expected (object) null but got (string) "potato"
 fetch/api/request/request-headers.any.js	Check that no-cors request constructor is filtering headers provided as part of request parameter	assert_equals: expected (object) null but got (string) "potato"
-fetch/api/request/request-headers.any.js	Testing empty Request Content-Type header	request.blob is not a function
-fetch/api/request/request-init-002.any.js	Initialize Request's body with "[object Object]", application/octet-binary	assert_true: Content-Type header should be "application/octet-binary", not "text/plain;charset=UTF-8" expected true got fal
-fetch/api/request/request-init-002.any.js	Initialize Request's body with "[object Object]", multipart/form-data	assert_true: Content-Type header should be "multipart/form-data", not "text/plain;charset=UTF-8" expected true got false
-fetch/api/request/request-init-contenttype.any.js	Default Content-Type for Request with Blob body (no type set)	assert_equals: expected (object) null but got (string) "text/plain;charset=UTF-8"
-fetch/api/request/request-init-contenttype.any.js	Default Content-Type for Request with Blob body (empty type)	assert_equals: expected (object) null but got (string) "text/plain;charset=UTF-8"
-fetch/api/request/request-init-contenttype.any.js	Default Content-Type for Request with Blob body (set type)	assert_equals: expected "a/b; c=d" but got "text/plain;charset=UTF-8"
-fetch/api/request/request-init-contenttype.any.js	Default Content-Type for Request with FormData body	assert_equals: expected "multipart/form-data; boundary=bject Object]" but got "text/plain;charset=UTF-8"
 fetch/api/request/request-init-contenttype.any.js	Default Content-Type for Request with ReadableStream body	assert_equals: expected (object) null but got (string) "text/plain;charset=UTF-8"
-fetch/api/request/request-structure.any.js	Request has blob method	assert_true: request has blob method expected true got false
-fetch/api/request/request-structure.any.js	Request has formData method	assert_true: request has formData method expected true got false
 fetch/api/response/json.any.js	Ensure the correct JSON parser is used	promise_test: Unhandled rejection with value: object "TypeError: there is no network"
 fetch/api/response/response-clone.any.js	Check original response's body after cloning	Cannot read properties of undefined (reading 'getReader')
 fetch/api/response/response-clone.any.js	Check cloned response's body	Cannot read properties of undefined (reading 'getReader')
@@ -488,23 +394,10 @@ fetch/api/response/response-clone.any.js	Check response clone use structureClone
 fetch/api/response/response-clone.any.js	Check response clone use structureClone for teed ReadableStreams (Float32Arraychunk)	Cannot read properties of undefined (reading 'getReader')
 fetch/api/response/response-clone.any.js	Check response clone use structureClone for teed ReadableStreams (Float64Arraychunk)	Cannot read properties of undefined (reading 'getReader')
 fetch/api/response/response-clone.any.js	Check response clone use structureClone for teed ReadableStreams (DataViewchunk)	Cannot read properties of undefined (reading 'getReader')
-fetch/api/response/response-consume-empty.any.js	Consume response's body as blob	promise_test: Unhandled rejection with value: object "TypeError: response.blob is not a function"
-fetch/api/response/response-consume-empty.any.js	Consume response's body as formData with correct multipart type (error case)	response.formData is not a function
-fetch/api/response/response-consume-empty.any.js	Consume response's body as formData with correct urlencoded type	response.formData is not a function
-fetch/api/response/response-consume-empty.any.js	Consume response's body as formData without correct type (error case)	response.formData is not a function
-fetch/api/response/response-consume-empty.any.js	Consume empty blob response body as arrayBuffer	assert_equals: Resolved value should be empty expected 0 but got 15
-fetch/api/response/response-consume-empty.any.js	Consume empty blob response body as text	assert_equals: Resolved value should be empty expected 0 but got 15
-fetch/api/response/response-consume-empty.any.js	Consume empty FormData response body as text	assert_equals: Resolved value should be empty expected 0 but got 15
+fetch/api/response/response-consume-empty.any.js	Consume empty FormData response body as text	assert_equals: Resolved value should be empty expected 0 but got 38
 fetch/api/response/response-init-001.any.js	Check default value for body attribute	assert_equals: Expect default response.body is null expected (object) null but got (undefined) undefined
-fetch/api/response/response-init-002.any.js	Initialize Response's body with application/octet-binary	assert_true: Content-Type header should be "application/octet-binary"  expected true got false
-fetch/api/response/response-init-002.any.js	Initialize Response's body with multipart/form-data	assert_true: Content-Type header should be "multipart/form-data"  expected true got false
 fetch/api/response/response-init-002.any.js	Read Response's body as readableStream	Cannot read properties of undefined (reading 'getReader')
-fetch/api/response/response-init-002.any.js	Testing empty Response Content-Type header	response.blob is not a function
 fetch/api/response/response-init-002.any.js	Testing null Response body	assert_equals: expected (object) null but got (undefined) undefined
-fetch/api/response/response-init-contenttype.any.js	Default Content-Type for Response with Blob body (no type set)	assert_equals: expected (object) null but got (string) "text/plain;charset=UTF-8"
-fetch/api/response/response-init-contenttype.any.js	Default Content-Type for Response with Blob body (empty type)	assert_equals: expected (object) null but got (string) "text/plain;charset=UTF-8"
-fetch/api/response/response-init-contenttype.any.js	Default Content-Type for Response with Blob body (set type)	assert_equals: expected "a/b; c=d" but got "text/plain;charset=UTF-8"
-fetch/api/response/response-init-contenttype.any.js	Default Content-Type for Response with FormData body	assert_equals: expected "multipart/form-data; boundary=bject Object]" but got "text/plain;charset=UTF-8"
 fetch/api/response/response-init-contenttype.any.js	Default Content-Type for Response with ReadableStream body	assert_equals: expected (object) null but got (string) "text/plain;charset=UTF-8"
 fetch/api/response/response-static-error.any.js	Check response returned by static method error()	assert_equals: Network error response's body is null expected (object) null but got (undefined) undefined
 websockets/Close-delayed.any.js?default	Create WebSocket - Close the Connection - close should not emit until handshake completes - Connection should be closed	assert_true: WebSocket connection should be open expected true got false
@@ -524,3 +417,11 @@ websockets/Send-unicode-data.any.js?wss	Send unicode data on a WebSocket - Conne
 websockets/binaryType-wrong-value.any.js?default	Create WebSocket - set binaryType to something other than blob or arraybuffer - SYNTAX_ERR is returned - Connection should be closed	assert_equals: expected "blob" but got "arraybuffer"
 websockets/binaryType-wrong-value.any.js?wss	Create WebSocket - set binaryType to something other than blob or arraybuffer - SYNTAX_ERR is returned - Connection should be closed	assert_equals: expected "blob" but got "arraybuffer"
 websockets/referrer.any.js?default	Ensure no Referer header is included	assert_unreached: error Reached unreachable code
+FileAPI/blob/Blob-constructor.any.js	Passing a FrozenArray as the blobParts array should work (FrozenArray<MessagePort>).	Cannot set properties of undefined (setting 'onmessage')
+FileAPI/blob/Blob-newobject.any.js	Blob.stream() returns [NewObject]	blob[method] is not a function
+FileAPI/blob/Blob-slice.any.js	Slicing test: slice (1,1).	assert_equals: expected 2 but got 3
+FileAPI/blob/Blob-slice.any.js	Slicing test: slice (1,3).	assert_equals: expected 0 but got 1
+FileAPI/blob/Blob-slice.any.js	Slicing test: slice (1,5).	assert_equals: expected 2 but got 1
+FileAPI/blob/Blob-slice.any.js	Slicing test: slice (1,7).	assert_equals: expected 4 but got 3
+FileAPI/blob/Blob-slice.any.js	Slicing test: slice (1,8).	assert_equals: expected 0 but got 1
+FileAPI/blob/Blob-slice.any.js	Slicing test: slice (1,9).	assert_equals: expected "cd" but got "bc"

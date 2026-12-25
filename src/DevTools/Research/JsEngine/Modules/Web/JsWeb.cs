@@ -58,7 +58,7 @@ namespace JsEngine
 		}
 
 		/// <summary>
-		/// fetch, Headers, Request and Response, with the text fetch.js. send gets each request and answers it now or later, with UnityWebRequest, HttpClient or from a file. An exception
+		/// fetch, Headers, Request, Response, Blob, File and FormData, with the text fetch.js. send gets each request and answers it now or later, with UnityWebRequest, HttpClient or from a file. An exception
 		/// in it is a failed request. Needs <see cref="JsLibrary.TypedArrays"/>.
 		/// </summary>
 		public static JsLibrary Fetch(Func<string> text, Action<JsRequest> send)
@@ -66,7 +66,7 @@ namespace JsEngine
 			if (send == null)
 				throw new ArgumentNullException(nameof(send));
 
-			return With("fetch Headers Request Response", text, r =>
+			return With("fetch Headers Request Response Blob File FormData", text, r =>
 			{
 				GiveUtf8(r);
 				JsPackage.Give(r, "nativeFetch", (x, at, n, to) =>

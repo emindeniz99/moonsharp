@@ -4,7 +4,7 @@ using System;
 
 namespace JsEngine.Parsing
 {
-	public sealed partial class Parser
+	internal sealed partial class Parser
 	{
 		// The places of `{a = 1}`, which is right only inside a pattern. They rise; a place that is surely an
 		// expression fails when one is left inside it (CheckCover), and a conversion to a pattern takes them away.
@@ -97,10 +97,10 @@ namespace JsEngine.Parsing
 
 			var n = new AssignmentExpression { Operator = AssignOp(L.Kind) };
 
-			if (CallAsTarget(left) && n.Operator < Op.Assign + (byte)Op.And)
+			if (CallAsTarget(left) && n.Operator < Operator.Assign + (byte)Operator.And)
 				n.Left = left;
 			else
-				n.Left = n.Operator == Op.Assign ? ToAssignable(left, false) : CheckSimpleTarget(left);
+				n.Left = n.Operator == Operator.Assign ? ToAssignable(left, false) : CheckSimpleTarget(left);
 
 			L.Next();
 			int at = L.Start;
@@ -109,11 +109,11 @@ namespace JsEngine.Parsing
 			return Finish(n, start);
 		}
 
-		static Op AssignOp(T kind)
+		static Operator AssignOp(T kind)
 		{
-			if (kind == T.Assign) return Op.Assign;
-			if (kind <= T.AmpAssign) return Op.Assign + (byte)(Op.ShiftLeft + (kind - T.ShlAssign));
-			return Op.Assign + (byte)(kind == T.AmpAmpAssign ? Op.And : kind == T.BarBarAssign ? Op.Or : Op.Nullish);
+			if (kind == T.Assign) return Operator.Assign;
+			if (kind <= T.AmpAssign) return Operator.Assign + (byte)(Operator.ShiftLeft + (kind - T.ShlAssign));
+			return Operator.Assign + (byte)(kind == T.AmpAmpAssign ? Operator.And : kind == T.BarBarAssign ? Operator.Or : Operator.Nullish);
 		}
 
 		Expression ParseYield(bool noIn)
@@ -196,18 +196,18 @@ namespace JsEngine.Parsing
 			return 0;
 		}
 
-		static Op BinaryOp(T kind)
+		static Operator BinaryOp(T kind)
 		{
 			switch (kind)
 			{
-				case T.AmpAmp: return Op.And;
-				case T.BarBar: return Op.Or;
-				case T.QuestionQuestion: return Op.Nullish;
-				case T.In: return Op.In;
-				case T.InstanceOf: return Op.InstanceOf;
+				case T.AmpAmp: return Operator.And;
+				case T.BarBar: return Operator.Or;
+				case T.QuestionQuestion: return Operator.Nullish;
+				case T.In: return Operator.In;
+				case T.InstanceOf: return Operator.InstanceOf;
 			}
 
-			return Op.Equal + (byte)(kind - T.EqEq);
+			return Operator.Equal + (byte)(kind - T.EqEq);
 		}
 
 		Expression ParseBinary(Expression left, int leftStart, int minPrecedence, bool noIn)
@@ -232,8 +232,8 @@ namespace JsEngine.Parsing
 					Unexpected();
 
 				CheckCover(leftStart);
-				Op op = BinaryOp(L.Kind);
-				bool logical = op >= Op.And && op <= Op.Nullish;
+				Operator op = BinaryOp(L.Kind);
+				bool logical = op >= Operator.And && op <= Operator.Nullish;
 				L.Next();
 				int rightStart = L.Start;
 				Expression right = ParseBinary(ParseUnary(), rightStart, precedence, noIn);
@@ -250,12 +250,12 @@ namespace JsEngine.Parsing
 			}
 		}
 
-		static bool MixesNullish(Op op, Expression operand)
+		static bool MixesNullish(Operator op, Expression operand)
 		{
 			if (operand.Kind != NodeKind.LogicalExpression || operand.Parenthesized)
 				return false;
 
-			return (op == Op.Nullish) != (((BinaryExpression)operand).Operator == Op.Nullish);
+			return (op == Operator.Nullish) != (((BinaryExpression)operand).Operator == Operator.Nullish);
 		}
 
 		Expression ParseUnary() { return ParseUnary(false); }
@@ -274,24 +274,24 @@ namespace JsEngine.Parsing
 		Expression ParseUnaryInner(bool operand)
 		{
 			int start = L.Start;
-			Op op = Op.None;
+			Operator op = Operator.None;
 
 			switch (L.Kind)
 			{
-				case T.Bang: op = Op.Not; break;
-				case T.Tilde: op = Op.BitNot; break;
-				case T.Plus: op = Op.Plus; break;
-				case T.Minus: op = Op.Minus; break;
-				case T.TypeOf: op = Op.TypeOf; break;
-				case T.Void: op = Op.Void; break;
-				case T.Delete: op = Op.Delete; break;
-				case T.PlusPlus: op = Op.Increment; break;
-				case T.MinusMinus: op = Op.Decrement; break;
+				case T.Bang: op = Operator.Not; break;
+				case T.Tilde: op = Operator.BitNot; break;
+				case T.Plus: op = Operator.Plus; break;
+				case T.Minus: op = Operator.Minus; break;
+				case T.TypeOf: op = Operator.TypeOf; break;
+				case T.Void: op = Operator.Void; break;
+				case T.Delete: op = Operator.Delete; break;
+				case T.PlusPlus: op = Operator.Increment; break;
+				case T.MinusMinus: op = Operator.Decrement; break;
 			}
 
-			if (op != Op.None)
+			if (op != Operator.None)
 			{
-				bool update = op >= Op.Increment;
+				bool update = op >= Operator.Increment;
 				var n = new UnaryExpression(update ? NodeKind.UpdateExpression : NodeKind.UnaryExpression) { Operator = op, Prefix = true };
 				L.Next();
 				int at = L.Start;
@@ -303,9 +303,9 @@ namespace JsEngine.Parsing
 					if (!CallAsTarget(n.Argument))
 						CheckSimpleTarget(n.Argument);
 				}
-				else if (op == Op.Delete && m_Strict && n.Argument.Kind == NodeKind.Identifier)
+				else if (op == Operator.Delete && m_Strict && n.Argument.Kind == NodeKind.Identifier)
 					FailAt("Delete of an unqualified identifier in strict mode", at);
-				else if (op == Op.Delete && n.Argument.Kind == NodeKind.MemberExpression && ((MemberExpression)n.Argument).Property.Kind == NodeKind.PrivateIdentifier)
+				else if (op == Operator.Delete && n.Argument.Kind == NodeKind.MemberExpression && ((MemberExpression)n.Argument).Property != null && !((MemberExpression)n.Argument).Computed)
 					FailAt("Private fields can not be deleted", at);
 
 				Finish(n, start);
@@ -362,7 +362,7 @@ namespace JsEngine.Parsing
 				if (!CallAsTarget(e))
 					CheckSimpleTarget(e);
 
-				var n = new UnaryExpression(NodeKind.UpdateExpression) { Operator = L.Kind == T.PlusPlus ? Op.Increment : Op.Decrement, Argument = e };
+				var n = new UnaryExpression(NodeKind.UpdateExpression) { Operator = L.Kind == T.PlusPlus ? Operator.Increment : Operator.Decrement, Argument = e };
 				L.Next();
 				e = Finish(n, start);
 			}
@@ -379,7 +379,7 @@ namespace JsEngine.Parsing
 			CheckCover(start);
 			L.Next();
 			int at = L.Start;
-			var n = new BinaryExpression(NodeKind.BinaryExpression) { Operator = Op.Exponent, Left = left, Right = ParseUnary() };
+			var n = new BinaryExpression(NodeKind.BinaryExpression) { Operator = Operator.Exponent, Left = left, Right = ParseUnary() };
 			CheckCover(at);
 			return Finish(n, start);
 		}
@@ -399,7 +399,7 @@ namespace JsEngine.Parsing
 					FailAt("new.target expression is not allowed here", start);
 
 				L.Next();
-				FunctionOfThis().UsesNewTarget = true;
+				MarkOwner(UseNewTarget);
 				return Finish(new MetaProperty { Meta = n_new, Property = n_target }, start);
 			}
 
@@ -482,7 +482,7 @@ namespace JsEngine.Parsing
 							if (L.Kind == T.PrivateName && e.Kind == NodeKind.Super)
 								Fail("Unexpected private field");
 
-							m.Property = L.Kind == T.PrivateName ? ParsePrivateName() : (Expression)ParseIdentifierName();
+							MemberName(m);
 							e = Finish(m, start);
 							continue;
 						}
@@ -517,7 +517,7 @@ namespace JsEngine.Parsing
 							else
 							{
 								var m = new MemberExpression { Object = e, Optional = true };
-								m.Property = L.Kind == T.PrivateName ? ParsePrivateName() : (Expression)ParseIdentifierName();
+								MemberName(m);
 								e = Finish(m, start);
 							}
 
@@ -640,6 +640,23 @@ namespace JsEngine.Parsing
 		}
 
 		// ---- atoms -------------------------------------------------------------------------------------------------
+
+		// After the dot: a name, which may be a reserved word, or a #name.
+		void MemberName(MemberExpression m)
+		{
+			if (L.Kind == T.PrivateName)
+			{
+				m.Property = ParsePrivateName();
+				return;
+			}
+
+			if (L.Kind != T.Name && !(L.Kind >= T.Break && L.Kind <= T.With))
+				Unexpected();
+
+			m.Name = L.Value ?? "";
+			m.NameStart = L.Start;
+			L.Next();
+		}
 
 		Identifier ParseIdentifierName()
 		{
@@ -832,7 +849,7 @@ namespace JsEngine.Parsing
 					return Finish(new NullLiteral(), start);
 				case T.This:
 					L.Next();
-					FunctionOfThis().UsesThis = true;
+					MarkOwner(UseThis);
 					return Finish(new ThisExpression(), start);
 				case T.Super:
 					{
@@ -841,9 +858,7 @@ namespace JsEngine.Parsing
 						if (L.Kind == T.LParen ? !m_AllowSuperCall : (L.Kind != T.Dot && L.Kind != T.LBracket) || !m_AllowSuperProperty)
 							FailAt("'super' keyword unexpected here", start);
 
-						Scope f = FunctionOfThis();
-						f.UsesSuper = true;
-						f.UsesThis = true;
+						MarkOwner(UseSuper | UseThis);
 						return Finish(new Super(), start);
 					}
 				case T.LParen:
@@ -1046,6 +1061,8 @@ namespace JsEngine.Parsing
 						}
 						else
 						{
+							f.FunctionKind = p.PropertyKind == PropertyKind.Get ? FunctionKind.Getter : p.PropertyKind == PropertyKind.Set ? FunctionKind.Setter : FunctionKind.Method;
+
 							if (p.PropertyKind == PropertyKind.Get && f.Params.Length != 0)
 								FailAt("Getter must not have any formal parameters", f.Start);
 
@@ -1157,7 +1174,7 @@ namespace JsEngine.Parsing
 					if (typed && L.Kind == T.Assign)
 					{
 						// (a: number = 1) =>
-						var withDefault = new AssignmentExpression { Operator = Op.Assign, Left = ToAssignable(item, false) };
+						var withDefault = new AssignmentExpression { Operator = Operator.Assign, Left = ToAssignable(item, false) };
 						L.Next();
 						int valueAt = L.Start;
 						withDefault.Right = ParseMaybeAssign(false);
@@ -1224,7 +1241,7 @@ namespace JsEngine.Parsing
 		// The token is =>. The items were read as expressions in the scope around; they and what they hold move into the function's.
 		Expression ParseArrow(int start, Expression[] items, bool isAsync, int refMark, int scopeMark)
 		{
-			var f = new FunctionNode(NodeKind.ArrowFunctionExpression) { Async = isAsync };
+			var f = new FunctionNode(NodeKind.ArrowFunctionExpression) { Async = isAsync, FunctionKind = FunctionKind.Arrow };
 			Scope around = m_Scope;
 
 			if (m_LastYieldAt >= start)
@@ -1298,7 +1315,6 @@ namespace JsEngine.Parsing
 				int at = L.Start;
 				f.Body = ParseMaybeAssign(false);
 				CheckCover(at);
-				f.Strict = m_Strict;
 				f.ContainsAwait = m_ContainsAwait;
 			}
 
@@ -1481,7 +1497,7 @@ namespace JsEngine.Parsing
 					{
 						var a = (AssignmentExpression)n;
 
-						if (a.Operator != Op.Assign || a.Parenthesized)
+						if (a.Operator != Operator.Assign || a.Parenthesized)
 						{
 							FailAt("Invalid destructuring assignment target", n.Start);
 							return n;

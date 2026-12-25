@@ -6,7 +6,7 @@
 // fails goes back to the token where it began (Rewind).
 namespace JsEngine.Parsing
 {
-	public sealed partial class Parser
+	internal sealed partial class Parser
 	{
 		string n_type, n_interface, n_declare, n_abstract, n_namespace, n_module, n_global, n_implements, n_satisfies, n_is,
 			n_asserts, n_keyof, n_unique, n_readonly, n_infer, n_public, n_private, n_protected, n_override, n_require, n_out;
@@ -781,7 +781,11 @@ namespace JsEngine.Parsing
 				Expression e = ParseIdentifierReference();
 
 				while (Eat(T.Dot))
-					e = Finish(new MemberExpression { Object = e, Property = ParseIdentifierName() }, at);
+				{
+					var m = new MemberExpression { Object = e };
+					MemberName(m);
+					e = Finish(m, at);
+				}
 
 				n.Reference = e;
 			}

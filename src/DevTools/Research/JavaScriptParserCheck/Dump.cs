@@ -12,7 +12,7 @@ namespace JsParserCheck
 			"&&", "||", "??", "-", "+", "!", "~", "typeof", "void", "delete", "++", "--",
 		};
 
-		static string OpText(Op op) { return op >= Op.Assign ? s_Ops[op - Op.Assign] + "=" : s_Ops[(int)op]; }
+		static string OpText(Operator op) { return op >= Operator.Assign ? s_Ops[op - Operator.Assign] + "=" : s_Ops[(int)op]; }
 
 		static JsonObject Obj(Node n, string type)
 		{
@@ -76,7 +76,7 @@ namespace JsParserCheck
 						o["directive"] = e.Directive;
 
 					return o;
-				case BlockStatement b when b.Body.Length == 1 && b.Body[0].Kind == NodeKind.FunctionDeclaration && b.Body[0].Start == b.Start:
+				case BlockStatement b when b.Body.Length == 1 && b.Body[0] is DeclarationStatement && b.Body[0].Start == b.Start:
 					return Of(b.Body[0]); // if (a) function f() {}: the tree has the block that the function behaves in
 				case BlockStatement b:
 					o = Obj(n, "BlockStatement");
@@ -347,7 +347,7 @@ namespace JsParserCheck
 				case MemberExpression m:
 					o = Obj(n, "MemberExpression");
 					o["object"] = Of(m.Object);
-					o["property"] = Of(m.Property);
+					o["property"] = m.Property != null ? Of(m.Property) : new JsonObject { ["type"] = "Identifier", ["range"] = new JsonArray(m.NameStart, m.End), ["name"] = m.Name };
 					o["computed"] = m.Computed;
 					o["optional"] = m.Optional;
 					return o;

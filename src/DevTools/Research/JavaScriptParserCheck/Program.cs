@@ -58,6 +58,9 @@ namespace JsParserCheck
 				int ts = Cases.TypeScript(quiet);
 				Console.WriteLine("TypeScript: " + ts + " not as expected");
 				s_Different += ts;
+				int scopes = Scopes.Run();
+				Console.WriteLine("scopes: " + scopes + " not as expected");
+				s_Different += scopes;
 			}
 
 			Console.WriteLine("same tree " + s_Same + ", different " + s_Different + ", both refuse " + s_BothRefuse + ", only we refuse " + s_OnlyWeRefuse + ", only Acornima refuses " + s_OnlyTheyRefuse);

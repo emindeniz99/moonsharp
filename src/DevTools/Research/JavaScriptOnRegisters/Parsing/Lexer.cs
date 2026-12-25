@@ -8,7 +8,7 @@ using System.Text;
 
 namespace JsEngine.Parsing
 {
-	public enum T : byte
+	internal enum T : byte
 	{
 		EOF, Name, PrivateName, Number, BigInt, String, Template, RegExp,
 
@@ -21,7 +21,7 @@ namespace JsEngine.Parsing
 		LBrace, RBrace, LParen, RParen, LBracket, RBracket, Dot, Ellipsis, Semicolon, Comma, Question, QuestionDot, Colon,
 		Arrow, At, Bang, Tilde, PlusPlus, MinusMinus,
 
-		// binary operators, in the order of Op from Equal on
+		// binary operators, in the order of Operator from Equal on
 		EqEq, NotEq, EqEqEq, NotEqEq, Less, LessEq, Greater, GreaterEq, Shl, Shr, Ushr, Plus, Minus, Star, Slash, Percent,
 		StarStar, Bar, Caret, Amp, AmpAmp, BarBar, QuestionQuestion,
 
@@ -31,7 +31,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>One string per name, for the life of an engine: the tree compares names by reference.</summary>
-	public sealed class NameTable
+	internal sealed class NameTable
 	{
 		string[] m_Slots = new string[256];
 		int m_Count;
@@ -94,7 +94,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>What the lexer needs to go back to a token it has given: for the places that read ahead.</summary>
-	public struct LexerState
+	internal struct LexerState
 	{
 		internal int Pos, Start, End, LastEnd;
 		internal T Kind;
@@ -103,7 +103,7 @@ namespace JsEngine.Parsing
 		internal double Number;
 	}
 
-	public sealed class Lexer
+	internal sealed class Lexer
 	{
 		readonly string m_Src;
 		readonly NameTable m_Names;

@@ -6,7 +6,7 @@ using System;
 
 namespace JsEngine.Parsing
 {
-	public sealed class ParseError
+	internal sealed class ParseError
 	{
 		public string Message;
 		/// <summary>The offset in the text, and the line and column that it is, both from 1.</summary>
@@ -15,7 +15,7 @@ namespace JsEngine.Parsing
 		public override string ToString() { return "SyntaxError: " + Message + " (" + Line + ":" + Column + ")"; }
 	}
 
-	public sealed class ParserOptions
+	internal sealed class ParserOptions
 	{
 		/// <summary>The file is a module: strict, with import and export, and await at the top.</summary>
 		public bool Module;
@@ -27,7 +27,7 @@ namespace JsEngine.Parsing
 		public NameTable Names;
 	}
 
-	public sealed partial class Parser
+	internal sealed partial class Parser
 	{
 		readonly Lexer L;
 		readonly NameTable m_Names;
@@ -338,14 +338,20 @@ namespace JsEngine.Parsing
 				scope.Variables[i].Declared = end;
 		}
 
-		Scope FunctionOfThis()
+		const int UseThis = 1, UseNewTarget = 2, UseSuper = 4;
+
+		// this, new.target and super belong to the nearest function that is no arrow function; the arrows between capture them.
+		void MarkOwner(int what)
 		{
-			Scope f = m_Scope.Function;
+			for (Scope f = m_Scope.Function; ; f = f.Parent.Function)
+			{
+				if ((what & UseThis) != 0) f.UsesThis = true;
+				if ((what & UseNewTarget) != 0) f.UsesNewTarget = true;
+				if ((what & UseSuper) != 0) f.UsesSuper = true;
 
-			while (f.Kind == ScopeKind.Arrow && f.Parent != null)
-				f = f.Parent.Function;
-
-			return f;
+				if (f.Kind != ScopeKind.Arrow || f.Parent == null)
+					return;
+			}
 		}
 
 		void ResolveReferences()
@@ -359,35 +365,63 @@ namespace JsEngine.Parsing
 
 				Scope from = m_RefScopes[i];
 				string name = id.Name;
+				Scope outer = null; // the outermost function between the use and the declaration
+				bool dynamic = false;
 
 				for (Scope s = from; s != null; s = s.Parent)
 				{
-					if (s.Kind == ScopeKind.With)
-						break; // only the running script knows
-
 					Variable v = s.FindHere(name);
 
 					if (v != null)
 					{
 						id.Variable = v;
+						id.Dynamic = dynamic;
 
-						if (v.Scope.Function != from.Function)
+						if (outer != null)
 							v.Captured = true;
-						else if (id.Start < v.Declared && (v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Class))
-							v.UsedBeforeDeclared = true;
 
 						if (id.Written)
 							v.Assigned = true;
 
+						if (!v.NeedsCheck && (v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Class || v.Kind == VariableKind.Parameter))
+						{
+							if (dynamic || s.Kind == ScopeKind.Switch)
+								v.NeedsCheck = true;
+							else if (s.Kind == ScopeKind.Class)
+								v.NeedsCheck = outer == null || !outer.ClassMember; // its own name in extends and in computed keys
+							else if (outer == null)
+								v.NeedsCheck = id.Start < v.Declared;
+							else
+								v.NeedsCheck = outer.Hoisted || outer.Start < v.Declared;
+						}
+
 						break;
 					}
 
-					if ((object)name == n_arguments && s.Kind == ScopeKind.Function)
+					if ((object)name == n_arguments && (s.Kind == ScopeKind.Function || s.Kind == ScopeKind.Arrow))
 					{
 						s.UsesArguments = true;
-						break;
+
+						if (s.Kind == ScopeKind.Function)
+							break;
+					}
+
+					if (s == s.Function)
+					{
+						outer = s;
+
+						// evaluated code that is not strict can declare a var here
+						if (s.HasEval && !s.Strict)
+							dynamic = true;
+					}
+					else if (s.Kind == ScopeKind.With)
+					{
+						dynamic = true;
 					}
 				}
+
+				if (id.Variable == null)
+					id.Dynamic = dynamic;
 			}
 		}
 
@@ -411,6 +445,7 @@ namespace JsEngine.Parsing
 			program.Body = Take<Statement>(mark);
 			program.Scope = m_Scope;
 			program.Scope.Strict = m_Strict;
+			program.ContainsAwait = m_ContainsAwait;
 			m_Scope = null;
 			program.Start = 0;
 			program.End = L.Source.Length;
@@ -1378,6 +1413,7 @@ namespace JsEngine.Parsing
 
 			Outer outer = EnterFunction(isAsync, f.Generator, false);
 			Scope scope = OpenScope(ScopeKind.Function);
+			scope.Hoisted = kind == NodeKind.FunctionDeclaration;
 
 			if (kind == NodeKind.FunctionExpression && L.Kind == T.Name)
 			{
@@ -1521,7 +1557,6 @@ namespace JsEngine.Parsing
 				CheckStrictNames(f);
 			}
 
-			f.Strict = m_Strict;
 			m_Scope.Strict = m_Strict;
 			f.ContainsYield = m_ContainsYield;
 			f.ContainsAwait = m_ContainsAwait;
@@ -1621,7 +1656,7 @@ namespace JsEngine.Parsing
 
 			if (outerName != null)
 			{
-				Variable inner = scope.Add(outerName.Name, VariableKind.Const, 0);
+				Variable inner = scope.Add(outerName.Name, VariableKind.Const, int.MaxValue);
 
 				if (kind == NodeKind.ClassExpression)
 					outerName.Variable = inner;
@@ -1701,7 +1736,7 @@ namespace JsEngine.Parsing
 					{
 						L.Next();
 						var m = new MemberExpression { Object = e };
-						m.Property = L.Kind == T.PrivateName ? ParsePrivateName() : (Expression)ParseIdentifierName();
+						MemberName(m);
 						e = Finish(m, at + 1);
 					}
 
@@ -1753,6 +1788,7 @@ namespace JsEngine.Parsing
 					block.Body = Take<Statement>(mark);
 					CheckArguments(start);
 					block.Scope = CloseScope();
+					block.Scope.ClassMember = true;
 					LeaveFunction(outer);
 					Expect(T.RBrace);
 					return Finish(block, start);
@@ -1828,6 +1864,10 @@ namespace JsEngine.Parsing
 				if (m.Value == null)
 					return null; // an overload or an abstract method
 
+				m.Value.Scope.ClassMember = true;
+				m.Value.FunctionKind = kind == PropertyKind.Get ? FunctionKind.Getter : kind == PropertyKind.Set ? FunctionKind.Setter
+					: !constructor ? FunctionKind.Method : derived ? FunctionKind.DerivedConstructor : FunctionKind.Constructor;
+
 				if (constructor)
 				{
 					if (hasConstructor)
@@ -1874,6 +1914,7 @@ namespace JsEngine.Parsing
 				CheckCover(at);
 				CheckArguments(at);
 				field.Scope = CloseScope();
+				field.Scope.ClassMember = true;
 				LeaveFunction(outer);
 			}
 
@@ -2247,7 +2288,7 @@ namespace JsEngine.Parsing
 				AddExport(declaration.Declaration is FunctionNode f ? f.Id : ((ClassNode)declaration.Declaration).Id);
 			}
 
-			if (n.Declaration.Kind != NodeKind.VariableDeclaration && n.Declaration.Kind != NodeKind.FunctionDeclaration && n.Declaration.Kind != NodeKind.ClassDeclaration
+			if (n.Declaration.Kind != NodeKind.VariableDeclaration && n.Declaration.Kind != NodeKind.DeclarationStatement
 				&& !(n.Declaration.Kind >= NodeKind.TSEnumDeclaration))
 				FailAt("Unexpected token after export", n.Declaration.Start);
 
@@ -2255,7 +2296,7 @@ namespace JsEngine.Parsing
 		}
 	}
 
-	public static class SourceText
+	internal static class SourceText
 	{
 		/// <summary>The line of an offset, from 1, and its column, from 1, in UTF-16 units.</summary>
 		public static int LineOf(string source, int offset, out int column)

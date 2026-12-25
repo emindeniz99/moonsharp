@@ -9,13 +9,29 @@
 // - the scopes are made while parsing: a function and a block that declares something have a Scope, and an
 //   Identifier that is a use of a variable has that Variable after the parse (null: a global, or a property name);
 // - a name is one string per engine (NameTable): two Identifiers of the same name have the same reference;
+// - a.b has no Identifier for b: MemberExpression.Name and NameStart;
 // - no node points at its parent, so the tree of a function can be dropped when the function is compiled;
 // - a type of TypeScript leaves no node.
+//
+// What the compiler may rely on:
+// - Variable.NeedsCheck false is a promise: no read of the variable can come before its declaration ran. True is
+//   said whenever the parser cannot see that (a read in a function declaration, which can be called earlier; in a
+//   function made before the declaration; a variable of a switch; a read in the variable's own initializer).
+// - Identifier.Dynamic: a `with` or a direct eval of code that is not strict stands between the use and the
+//   declaration and may answer the name first when the script runs; Variable is then the answer if they do not.
+//   In a scope with HasEval the evaluated code reads and writes every variable around it by name.
+// - Scope.UsesThis, UsesArguments, UsesNewTarget and UsesSuper are set on the function that owns them and on every
+//   arrow function between the use and that function, which must capture them.
+// - Uses are resolved when the whole file is read, because a declaration may follow its use: there is one tree per
+//   file, and it can be dropped when the file is compiled. Variable.Slot is the compiler's: a tree is compiled once.
+//
+// Not yet here: the second variable that a function declared in a block has in code that is not strict (Annex B),
+// the statement that a break or continue leaves, and the member that a #name names.
 using System.Collections.Generic;
 
 namespace JsEngine.Parsing
 {
-	public enum NodeKind : byte
+	internal enum NodeKind : byte
 	{
 		Error,
 
@@ -23,7 +39,7 @@ namespace JsEngine.Parsing
 		Program, ExpressionStatement, BlockStatement, EmptyStatement, DebuggerStatement, WithStatement, ReturnStatement,
 		LabeledStatement, BreakStatement, ContinueStatement, IfStatement, SwitchStatement, SwitchCase, ThrowStatement,
 		TryStatement, CatchClause, WhileStatement, DoWhileStatement, ForStatement, ForInStatement, ForOfStatement,
-		VariableDeclaration, VariableDeclarator, FunctionDeclaration, ClassDeclaration,
+		VariableDeclaration, VariableDeclarator, FunctionDeclaration, ClassDeclaration, DeclarationStatement,
 
 		// modules
 		ImportDeclaration, ImportSpecifier, ImportDefaultSpecifier, ImportNamespaceSpecifier, ExportNamedDeclaration,
@@ -45,7 +61,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>The operator of a unary, update, binary, logical or assignment expression.</summary>
-	public enum Op : byte
+	internal enum Operator : byte
 	{
 		None,
 
@@ -66,7 +82,7 @@ namespace JsEngine.Parsing
 		Assign = 64,
 	}
 
-	public abstract class Node
+	internal abstract class Node
 	{
 		public readonly NodeKind Kind;
 		public int Start, End;
@@ -74,7 +90,7 @@ namespace JsEngine.Parsing
 		protected Node(NodeKind kind) { Kind = kind; }
 	}
 
-	public abstract class Expression : Node
+	internal abstract class Expression : Node
 	{
 		/// <summary>The expression stood in parentheses: (a, b), (a) = 1, (function () {})().</summary>
 		public bool Parenthesized;
@@ -82,13 +98,13 @@ namespace JsEngine.Parsing
 		protected Expression(NodeKind kind) : base(kind) { }
 	}
 
-	public abstract class Statement : Node
+	internal abstract class Statement : Node
 	{
 		protected Statement(NodeKind kind) : base(kind) { }
 	}
 
 	/// <summary>What the parser gives where the text was wrong; the parse has failed and the tree is not used.</summary>
-	public sealed class ErrorNode : Expression
+	internal sealed class ErrorNode : Expression
 	{
 		public ErrorNode() : base(NodeKind.Error) { }
 	}
@@ -97,9 +113,9 @@ namespace JsEngine.Parsing
 	// Scopes
 	// ---------------------------------------------------------------------------------------------------------------
 
-	public enum VariableKind : byte { Var, Let, Const, Function, Parameter, Class, CatchParameter, Import, FunctionName }
+	internal enum VariableKind : byte { Var, Let, Const, Function, Parameter, Class, CatchParameter, Import, FunctionName }
 
-	public sealed class Variable
+	internal sealed class Variable
 	{
 		public string Name;
 		public VariableKind Kind;
@@ -111,8 +127,11 @@ namespace JsEngine.Parsing
 		public bool Captured;
 		/// <summary>Something assigns to it after its declaration.</summary>
 		public bool Assigned;
-		/// <summary>A use stands before the declaration in the text of the same function (let, const, class).</summary>
-		public bool UsedBeforeDeclared;
+		/// <summary>
+		/// A read may come before the declaration ran (let, const, class, a parameter beside defaults), and must ask.
+		/// False is a promise; see the head of this file.
+		/// </summary>
+		public bool NeedsCheck;
 		/// <summary>For the compiler: a register, or the place in a cell.</summary>
 		public int Slot = -1;
 		/// <summary>The parser's: where the last var of this name stands, and whether a plain function declared it.</summary>
@@ -120,16 +139,25 @@ namespace JsEngine.Parsing
 		internal bool PlainFunction;
 	}
 
-	public enum ScopeKind : byte { Script, Module, Function, Arrow, Block, Catch, Class, ClassStaticBlock, For, Switch, With }
+	/// <summary>Names are one string each, so two names are equal when they are the same object.</summary>
+	internal sealed class NameComparer : IEqualityComparer<string>
+	{
+		public static readonly NameComparer Instance = new NameComparer();
+		public bool Equals(string a, string b) { return (object)a == b; }
+		public int GetHashCode(string s) { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(s); }
+	}
 
-	public sealed class Scope
+	internal enum ScopeKind : byte { Script, Module, Function, Arrow, Block, Catch, Class, ClassStaticBlock, For, Switch, With }
+
+	internal sealed class Scope
 	{
 		public ScopeKind Kind;
 		public Scope Parent;
 		/// <summary>The nearest scope where var lands: a function, an arrow function, a static block, the script or the module.</summary>
 		public Scope Function;
-		/// <summary>The parser's: where the scope begins in the text.</summary>
+		/// <summary>The parser's: where the scope begins in the text; the function is a declaration, which exists before its place in the text; it is a member of a class.</summary>
 		internal int Start;
+		internal bool Hoisted, ClassMember;
 		/// <summary>The declarations, in the order of the text. Count says how many.</summary>
 		public Variable[] Variables;
 		public int Count;
@@ -138,7 +166,7 @@ namespace JsEngine.Parsing
 		public int FunctionCount;
 		/// <summary>A direct call of eval inside, here or deeper: names cannot be resolved ahead.</summary>
 		public bool HasEval;
-		/// <summary>Function scopes: `arguments`, `this`, `new.target` or `super` is used, here or in an arrow function inside.</summary>
+		/// <summary>Function scopes: `arguments`, `this`, `new.target` or `super` is used here or in an arrow function inside; an arrow function has them set when it must capture them.</summary>
 		public bool UsesArguments, UsesThis, UsesNewTarget, UsesSuper;
 		public bool Strict;
 
@@ -154,7 +182,7 @@ namespace JsEngine.Parsing
 
 			for (int i = 0; i < Count; i++)
 			{
-				if ((object)Variables[i].Name == name || Variables[i].Name == name)
+				if ((object)Variables[i].Name == name)
 					return Variables[i];
 			}
 
@@ -191,7 +219,7 @@ namespace JsEngine.Parsing
 			}
 			else if (Count > 8)
 			{
-				m_ByName = new Dictionary<string, Variable>(32);
+				m_ByName = new Dictionary<string, Variable>(32, NameComparer.Instance);
 
 				for (int i = 0; i < Count; i++)
 					m_ByName[Variables[i].Name] = Variables[i];
@@ -215,15 +243,17 @@ namespace JsEngine.Parsing
 	// Statements
 	// ---------------------------------------------------------------------------------------------------------------
 
-	public sealed class Program : Node
+	internal sealed class Program : Node
 	{
 		public Statement[] Body;
 		public bool Module;
+		/// <summary>A module with await at its top level.</summary>
+		public bool ContainsAwait;
 		public Scope Scope;
 		public Program() : base(NodeKind.Program) { }
 	}
 
-	public sealed class ExpressionStatement : Statement
+	internal sealed class ExpressionStatement : Statement
 	{
 		public Expression Expression;
 		/// <summary>"use strict" and its like at the start of a body: the text between the quotes as written.</summary>
@@ -231,7 +261,7 @@ namespace JsEngine.Parsing
 		public ExpressionStatement() : base(NodeKind.ExpressionStatement) { }
 	}
 
-	public sealed class BlockStatement : Statement
+	internal sealed class BlockStatement : Statement
 	{
 		public Statement[] Body;
 		/// <summary>Null when the block declares nothing.</summary>
@@ -239,23 +269,23 @@ namespace JsEngine.Parsing
 		public BlockStatement() : base(NodeKind.BlockStatement) { }
 	}
 
-	public sealed class EmptyStatement : Statement { public EmptyStatement() : base(NodeKind.EmptyStatement) { } }
-	public sealed class DebuggerStatement : Statement { public DebuggerStatement() : base(NodeKind.DebuggerStatement) { } }
+	internal sealed class EmptyStatement : Statement { public EmptyStatement() : base(NodeKind.EmptyStatement) { } }
+	internal sealed class DebuggerStatement : Statement { public DebuggerStatement() : base(NodeKind.DebuggerStatement) { } }
 
-	public sealed class WithStatement : Statement
+	internal sealed class WithStatement : Statement
 	{
 		public Expression Object;
 		public Statement Body;
 		public WithStatement() : base(NodeKind.WithStatement) { }
 	}
 
-	public sealed class ReturnStatement : Statement
+	internal sealed class ReturnStatement : Statement
 	{
 		public Expression Argument;
 		public ReturnStatement() : base(NodeKind.ReturnStatement) { }
 	}
 
-	public sealed class LabeledStatement : Statement
+	internal sealed class LabeledStatement : Statement
 	{
 		public Identifier Label;
 		public Statement Body;
@@ -263,20 +293,20 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>break and continue.</summary>
-	public sealed class JumpStatement : Statement
+	internal sealed class JumpStatement : Statement
 	{
 		public Identifier Label;
 		public JumpStatement(NodeKind kind) : base(kind) { }
 	}
 
-	public sealed class IfStatement : Statement
+	internal sealed class IfStatement : Statement
 	{
 		public Expression Test;
 		public Statement Consequent, Alternate;
 		public IfStatement() : base(NodeKind.IfStatement) { }
 	}
 
-	public sealed class SwitchStatement : Statement
+	internal sealed class SwitchStatement : Statement
 	{
 		public Expression Discriminant;
 		public SwitchCase[] Cases;
@@ -284,7 +314,7 @@ namespace JsEngine.Parsing
 		public SwitchStatement() : base(NodeKind.SwitchStatement) { }
 	}
 
-	public sealed class SwitchCase : Node
+	internal sealed class SwitchCase : Node
 	{
 		/// <summary>Null for default.</summary>
 		public Expression Test;
@@ -292,20 +322,20 @@ namespace JsEngine.Parsing
 		public SwitchCase() : base(NodeKind.SwitchCase) { }
 	}
 
-	public sealed class ThrowStatement : Statement
+	internal sealed class ThrowStatement : Statement
 	{
 		public Expression Argument;
 		public ThrowStatement() : base(NodeKind.ThrowStatement) { }
 	}
 
-	public sealed class TryStatement : Statement
+	internal sealed class TryStatement : Statement
 	{
 		public BlockStatement Block, Finalizer;
 		public CatchClause Handler;
 		public TryStatement() : base(NodeKind.TryStatement) { }
 	}
 
-	public sealed class CatchClause : Node
+	internal sealed class CatchClause : Node
 	{
 		/// <summary>An Identifier or a pattern; null for catch without a parameter.</summary>
 		public Node Param;
@@ -315,14 +345,14 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>while and do-while.</summary>
-	public sealed class WhileStatement : Statement
+	internal sealed class WhileStatement : Statement
 	{
 		public Expression Test;
 		public Statement Body;
 		public WhileStatement(NodeKind kind) : base(kind) { }
 	}
 
-	public sealed class ForStatement : Statement
+	internal sealed class ForStatement : Statement
 	{
 		/// <summary>A VariableDeclaration, an Expression or null.</summary>
 		public Node Init;
@@ -334,7 +364,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>for-in and for-of.</summary>
-	public sealed class ForEachStatement : Statement
+	internal sealed class ForEachStatement : Statement
 	{
 		/// <summary>A VariableDeclaration with one declarator, or the target: an Identifier, a MemberExpression or a pattern.</summary>
 		public Node Left;
@@ -345,16 +375,16 @@ namespace JsEngine.Parsing
 		public ForEachStatement(NodeKind kind) : base(kind) { }
 	}
 
-	public enum DeclarationKind : byte { Var, Let, Const, Using, AwaitUsing }
+	internal enum DeclarationKind : byte { Var, Let, Const, Using, AwaitUsing }
 
-	public sealed class VariableDeclaration : Statement
+	internal sealed class VariableDeclaration : Statement
 	{
 		public DeclarationKind DeclarationKind;
 		public VariableDeclarator[] Declarations;
 		public VariableDeclaration() : base(NodeKind.VariableDeclaration) { }
 	}
 
-	public sealed class VariableDeclarator : Node
+	internal sealed class VariableDeclarator : Node
 	{
 		/// <summary>An Identifier or a pattern.</summary>
 		public Node Id;
@@ -366,17 +396,17 @@ namespace JsEngine.Parsing
 	/// A statement that is a function or a class declaration: the declaration is an expression node of the kind
 	/// FunctionDeclaration or ClassDeclaration, so that one class serves both places.
 	/// </summary>
-	public sealed class DeclarationStatement : Statement
+	internal sealed class DeclarationStatement : Statement
 	{
 		public Expression Declaration;
-		public DeclarationStatement(Expression declaration) : base(declaration.Kind) { Declaration = declaration; Start = declaration.Start; End = declaration.End; }
+		public DeclarationStatement(Expression declaration) : base(NodeKind.DeclarationStatement) { Declaration = declaration; Start = declaration.Start; End = declaration.End; }
 	}
 
 	// ---------------------------------------------------------------------------------------------------------------
 	// Modules
 	// ---------------------------------------------------------------------------------------------------------------
 
-	public sealed class ImportDeclaration : Statement
+	internal sealed class ImportDeclaration : Statement
 	{
 		public ModuleSpecifier[] Specifiers;
 		public StringLiteral Source;
@@ -388,20 +418,20 @@ namespace JsEngine.Parsing
 	/// import { Imported as Local }, import Local, import * as Local, export { Local as Exported }.
 	/// A name is an Identifier or, for "string names", a StringLiteral.
 	/// </summary>
-	public sealed class ModuleSpecifier : Node
+	internal sealed class ModuleSpecifier : Node
 	{
 		public Node Local, Imported, Exported;
 		public ModuleSpecifier(NodeKind kind) : base(kind) { }
 	}
 
-	public sealed class ImportAttribute : Node
+	internal sealed class ImportAttribute : Node
 	{
 		public Node Key;
 		public StringLiteral Value;
 		public ImportAttribute() : base(NodeKind.ImportAttribute) { }
 	}
 
-	public sealed class ExportNamedDeclaration : Statement
+	internal sealed class ExportNamedDeclaration : Statement
 	{
 		/// <summary>A VariableDeclaration or a DeclarationStatement, or null with Specifiers.</summary>
 		public Statement Declaration;
@@ -411,14 +441,14 @@ namespace JsEngine.Parsing
 		public ExportNamedDeclaration() : base(NodeKind.ExportNamedDeclaration) { }
 	}
 
-	public sealed class ExportDefaultDeclaration : Statement
+	internal sealed class ExportDefaultDeclaration : Statement
 	{
 		/// <summary>An expression; a function or a class with or without a name has the kind of a declaration.</summary>
 		public Expression Declaration;
 		public ExportDefaultDeclaration() : base(NodeKind.ExportDefaultDeclaration) { }
 	}
 
-	public sealed class ExportAllDeclaration : Statement
+	internal sealed class ExportAllDeclaration : Statement
 	{
 		/// <summary>export * as Exported from: an Identifier or a StringLiteral, or null.</summary>
 		public Node Exported;
@@ -431,37 +461,39 @@ namespace JsEngine.Parsing
 	// Expressions
 	// ---------------------------------------------------------------------------------------------------------------
 
-	public sealed class Identifier : Expression
+	internal sealed class Identifier : Expression
 	{
 		public string Name;
 		/// <summary>After the parse: the variable that a use or a declaration names. Null: a global, a property name or a label.</summary>
 		public Variable Variable;
 		/// <summary>The parser's note that this use is the target of an assignment, until the variable is known.</summary>
 		internal bool Written;
+		/// <summary>A with or a direct eval may answer this name first when the script runs.</summary>
+		public bool Dynamic;
 		public Identifier() : base(NodeKind.Identifier) { }
 	}
 
-	public sealed class PrivateIdentifier : Expression
+	internal sealed class PrivateIdentifier : Expression
 	{
 		/// <summary>Without the #.</summary>
 		public string Name;
 		public PrivateIdentifier() : base(NodeKind.PrivateIdentifier) { }
 	}
 
-	public sealed class NumericLiteral : Expression
+	internal sealed class NumericLiteral : Expression
 	{
 		public double Value;
 		public NumericLiteral() : base(NodeKind.NumericLiteral) { }
 	}
 
-	public sealed class BigIntLiteral : Expression
+	internal sealed class BigIntLiteral : Expression
 	{
 		/// <summary>The digits as written, with the prefix of the base and without separators and the n.</summary>
 		public string Digits;
 		public BigIntLiteral() : base(NodeKind.BigIntLiteral) { }
 	}
 
-	public sealed class StringLiteral : Expression
+	internal sealed class StringLiteral : Expression
 	{
 		public string Value;
 		/// <summary>The parser's: written with an octal escape or \8, \9, which strict code refuses.</summary>
@@ -469,21 +501,21 @@ namespace JsEngine.Parsing
 		public StringLiteral() : base(NodeKind.StringLiteral) { }
 	}
 
-	public sealed class BooleanLiteral : Expression
+	internal sealed class BooleanLiteral : Expression
 	{
 		public bool Value;
 		public BooleanLiteral() : base(NodeKind.BooleanLiteral) { }
 	}
 
-	public sealed class NullLiteral : Expression { public NullLiteral() : base(NodeKind.NullLiteral) { } }
+	internal sealed class NullLiteral : Expression { public NullLiteral() : base(NodeKind.NullLiteral) { } }
 
-	public sealed class RegExpLiteral : Expression
+	internal sealed class RegExpLiteral : Expression
 	{
 		public string Pattern, Flags;
 		public RegExpLiteral() : base(NodeKind.RegExpLiteral) { }
 	}
 
-	public sealed class TemplateLiteral : Expression
+	internal sealed class TemplateLiteral : Expression
 	{
 		/// <summary>One more than Expressions. Cooked is null where an escape is wrong, which only a tagged template allows.</summary>
 		public string[] Cooked, Raw;
@@ -491,17 +523,17 @@ namespace JsEngine.Parsing
 		public TemplateLiteral() : base(NodeKind.TemplateLiteral) { }
 	}
 
-	public sealed class TaggedTemplateExpression : Expression
+	internal sealed class TaggedTemplateExpression : Expression
 	{
 		public Expression Tag;
 		public TemplateLiteral Quasi;
 		public TaggedTemplateExpression() : base(NodeKind.TaggedTemplateExpression) { }
 	}
 
-	public sealed class ThisExpression : Expression { public ThisExpression() : base(NodeKind.ThisExpression) { } }
-	public sealed class Super : Expression { public Super() : base(NodeKind.Super) { } }
+	internal sealed class ThisExpression : Expression { public ThisExpression() : base(NodeKind.ThisExpression) { } }
+	internal sealed class Super : Expression { public Super() : base(NodeKind.Super) { } }
 
-	public sealed class ArrayExpression : Expression
+	internal sealed class ArrayExpression : Expression
 	{
 		/// <summary>Null for a hole.</summary>
 		public Expression[] Elements;
@@ -510,7 +542,7 @@ namespace JsEngine.Parsing
 		public ArrayExpression() : base(NodeKind.ArrayExpression) { }
 	}
 
-	public sealed class ObjectExpression : Expression
+	internal sealed class ObjectExpression : Expression
 	{
 		internal int CommaAfterSpread = -1;
 		/// <summary>Property or SpreadElement.</summary>
@@ -518,10 +550,10 @@ namespace JsEngine.Parsing
 		public ObjectExpression() : base(NodeKind.ObjectExpression) { }
 	}
 
-	public enum PropertyKind : byte { Init, Get, Set, Method, Constructor }
+	internal enum PropertyKind : byte { Init, Get, Set, Method, Constructor }
 
 	/// <summary>A property of an object literal or of an object pattern.</summary>
-	public sealed class Property : Node
+	internal sealed class Property : Node
 	{
 		/// <summary>An Identifier, a StringLiteral, a NumericLiteral or a BigIntLiteral; any expression when Computed.</summary>
 		public Expression Key;
@@ -532,15 +564,26 @@ namespace JsEngine.Parsing
 		public Property() : base(NodeKind.Property) { }
 	}
 
+	internal enum FunctionKind : byte
+	{
+		Function, Arrow,
+		/// <summary>Of a class or an object: it has a home object, so super.x is allowed in it.</summary>
+		Method, Getter, Setter,
+		/// <summary>Of a class without extends, and of a class with: there `this` cannot be read before super() ran.</summary>
+		Constructor, DerivedConstructor,
+	}
+
 	/// <summary>A function declaration, a function expression or an arrow function.</summary>
-	public sealed class FunctionNode : Expression
+	internal sealed class FunctionNode : Expression
 	{
 		public Identifier Id;
 		/// <summary>Identifier, pattern, AssignmentPattern, RestElement or TSParameterProperty.</summary>
 		public Node[] Params;
 		/// <summary>A BlockStatement; for an arrow function without braces the Expression.</summary>
 		public Node Body;
-		public bool Async, Generator, Strict;
+		public FunctionKind FunctionKind;
+		/// <summary>Strict or not: Scope.Strict.</summary>
+		public bool Async, Generator;
 		/// <summary>No parameter has a default, a pattern or a rest.</summary>
 		public bool SimpleParameters;
 		/// <summary>A yield or an await stands in the body, not counting functions inside: the function can be suspended.</summary>
@@ -550,7 +593,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>A class declaration or a class expression.</summary>
-	public sealed class ClassNode : Expression
+	internal sealed class ClassNode : Expression
 	{
 		public Identifier Id;
 		public Expression SuperClass;
@@ -562,7 +605,7 @@ namespace JsEngine.Parsing
 		public ClassNode(NodeKind kind) : base(kind) { }
 	}
 
-	public sealed class MethodDefinition : Node
+	internal sealed class MethodDefinition : Node
 	{
 		/// <summary>As Property.Key, or a PrivateIdentifier.</summary>
 		public Expression Key;
@@ -574,7 +617,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>A field of a class.</summary>
-	public sealed class PropertyDefinition : Node
+	internal sealed class PropertyDefinition : Node
 	{
 		public Expression Key;
 		/// <summary>The initializer or null. It runs as a method of its own: Scope is that method's scope.</summary>
@@ -585,23 +628,23 @@ namespace JsEngine.Parsing
 		public PropertyDefinition() : base(NodeKind.PropertyDefinition) { }
 	}
 
-	public sealed class StaticBlock : Node
+	internal sealed class StaticBlock : Node
 	{
 		public Statement[] Body;
 		public Scope Scope;
 		public StaticBlock() : base(NodeKind.StaticBlock) { }
 	}
 
-	public sealed class Decorator : Node
+	internal sealed class Decorator : Node
 	{
 		public Expression Expression;
 		public Decorator() : base(NodeKind.Decorator) { }
 	}
 
 	/// <summary>A unary or an update expression.</summary>
-	public sealed class UnaryExpression : Expression
+	internal sealed class UnaryExpression : Expression
 	{
-		public Op Operator;
+		public Operator Operator;
 		public Expression Argument;
 		/// <summary>Update expressions: ++x and not x++.</summary>
 		public bool Prefix;
@@ -609,33 +652,33 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>A binary or a logical expression.</summary>
-	public sealed class BinaryExpression : Expression
+	internal sealed class BinaryExpression : Expression
 	{
-		public Op Operator;
+		public Operator Operator;
 		/// <summary>A PrivateIdentifier for `#x in o`.</summary>
 		public Expression Left;
 		public Expression Right;
 		public BinaryExpression(NodeKind kind) : base(kind) { }
 	}
 
-	public sealed class AssignmentExpression : Expression
+	internal sealed class AssignmentExpression : Expression
 	{
-		/// <summary>Op.Assign, or Op.Assign + the operator: (Op)(Operator - Op.Assign) is Add for +=.</summary>
-		public Op Operator;
-		/// <summary>An Identifier, a MemberExpression or, with Op.Assign, a pattern.</summary>
+		/// <summary>Operator.Assign, or Operator.Assign + the operator: (Operator)(Operator - Operator.Assign) is Add for +=.</summary>
+		public Operator Operator;
+		/// <summary>An Identifier, a MemberExpression or, with Operator.Assign, a pattern.</summary>
 		public Node Left;
 		public Expression Right;
 		public AssignmentExpression() : base(NodeKind.AssignmentExpression) { }
 	}
 
-	public sealed class ConditionalExpression : Expression
+	internal sealed class ConditionalExpression : Expression
 	{
 		public Expression Test, Consequent, Alternate;
 		public ConditionalExpression() : base(NodeKind.ConditionalExpression) { }
 	}
 
 	/// <summary>A call or a new expression.</summary>
-	public sealed class CallExpression : Expression
+	internal sealed class CallExpression : Expression
 	{
 		public Expression Callee;
 		/// <summary>Expressions and SpreadElements.</summary>
@@ -645,10 +688,13 @@ namespace JsEngine.Parsing
 		public CallExpression(NodeKind kind) : base(kind) { }
 	}
 
-	public sealed class MemberExpression : Expression
+	internal sealed class MemberExpression : Expression
 	{
 		public Expression Object;
-		/// <summary>An Identifier or a PrivateIdentifier; any expression when Computed.</summary>
+		/// <summary>a.b: the name, and where it stands. Property is null then.</summary>
+		public string Name;
+		public int NameStart;
+		/// <summary>a[b]: any expression, with Computed; a.#b: a PrivateIdentifier.</summary>
 		public Expression Property;
 		public bool Computed;
 		/// <summary>a?.b</summary>
@@ -657,20 +703,20 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>Around a chain that has a ?. in it: where the chain ends when the left of a ?. is null or undefined.</summary>
-	public sealed class ChainExpression : Expression
+	internal sealed class ChainExpression : Expression
 	{
 		public Expression Expression;
 		public ChainExpression() : base(NodeKind.ChainExpression) { }
 	}
 
-	public sealed class SequenceExpression : Expression
+	internal sealed class SequenceExpression : Expression
 	{
 		public Expression[] Expressions;
 		public SequenceExpression() : base(NodeKind.SequenceExpression) { }
 	}
 
 	/// <summary>...x in a call, an array or an object literal; in a pattern it is a RestElement.</summary>
-	public sealed class SpreadElement : Expression
+	internal sealed class SpreadElement : Expression
 	{
 		/// <summary>The expression; in a RestElement the target.</summary>
 		public Node Argument;
@@ -678,7 +724,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>yield, yield* and await.</summary>
-	public sealed class YieldExpression : Expression
+	internal sealed class YieldExpression : Expression
 	{
 		public Expression Argument;
 		public bool Delegate;
@@ -686,14 +732,14 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>new.target and import.meta.</summary>
-	public sealed class MetaProperty : Expression
+	internal sealed class MetaProperty : Expression
 	{
 		public string Meta, Property;
 		public MetaProperty() : base(NodeKind.MetaProperty) { }
 	}
 
 	/// <summary>import(source, options)</summary>
-	public sealed class ImportExpression : Expression
+	internal sealed class ImportExpression : Expression
 	{
 		public Expression Source, Options;
 		public ImportExpression() : base(NodeKind.ImportExpression) { }
@@ -703,14 +749,14 @@ namespace JsEngine.Parsing
 	// Patterns
 	// ---------------------------------------------------------------------------------------------------------------
 
-	public sealed class ObjectPattern : Expression
+	internal sealed class ObjectPattern : Expression
 	{
 		/// <summary>Property, and a RestElement (a SpreadElement node of that kind) at the end.</summary>
 		public Node[] Properties;
 		public ObjectPattern() : base(NodeKind.ObjectPattern) { }
 	}
 
-	public sealed class ArrayPattern : Expression
+	internal sealed class ArrayPattern : Expression
 	{
 		/// <summary>Null for a hole.</summary>
 		public Node[] Elements;
@@ -718,7 +764,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>target = default</summary>
-	public sealed class AssignmentPattern : Expression
+	internal sealed class AssignmentPattern : Expression
 	{
 		public Node Left;
 		public Expression Right;
@@ -730,7 +776,7 @@ namespace JsEngine.Parsing
 	// ---------------------------------------------------------------------------------------------------------------
 
 	/// <summary>enum E { A, B = 2 }. The members are constants of Scope, so that `B = A + 1` finds A.</summary>
-	public sealed class TSEnumDeclaration : Statement
+	internal sealed class TSEnumDeclaration : Statement
 	{
 		public Identifier Id;
 		public TSEnumMember[] Members;
@@ -739,7 +785,7 @@ namespace JsEngine.Parsing
 		public TSEnumDeclaration() : base(NodeKind.TSEnumDeclaration) { }
 	}
 
-	public sealed class TSEnumMember : Node
+	internal sealed class TSEnumMember : Node
 	{
 		/// <summary>Identifier or StringLiteral.</summary>
 		public Expression Key;
@@ -751,7 +797,7 @@ namespace JsEngine.Parsing
 	/// namespace N { … }. N.M { … } is a namespace N whose body is the exported namespace M. An export in the body is a
 	/// property of the namespace's object. Scope is a function's scope: the body runs as one.
 	/// </summary>
-	public sealed class TSModuleDeclaration : Statement
+	internal sealed class TSModuleDeclaration : Statement
 	{
 		public Identifier Id;
 		public Statement[] Body;
@@ -760,7 +806,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>constructor(private x: number): the parameter is a field of the object too.</summary>
-	public sealed class TSParameterProperty : Node
+	internal sealed class TSParameterProperty : Node
 	{
 		/// <summary>Identifier or AssignmentPattern.</summary>
 		public Node Parameter;
@@ -768,7 +814,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>import a = require("m") and import a = N.M.</summary>
-	public sealed class TSImportEqualsDeclaration : Statement
+	internal sealed class TSImportEqualsDeclaration : Statement
 	{
 		public Identifier Id;
 		/// <summary>The module of require(…), or null.</summary>
@@ -780,7 +826,7 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>export = value</summary>
-	public sealed class TSExportAssignment : Statement
+	internal sealed class TSExportAssignment : Statement
 	{
 		public Expression Expression;
 		public TSExportAssignment() : base(NodeKind.TSExportAssignment) { }

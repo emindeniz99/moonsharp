@@ -1,0 +1,26 @@
+Fault: a value stack is counted after it has grown, so a deep recursion holds up to 2.6 times its memory limit
+Test: unit MemoryLimitTests.MemoryLimit_AStackIsCountedBeforeItGrows REGISTER_VM=1
+Test: unit MemoryLimitTests.MemoryLimit_AStackIsCountedBeforeItGrows REGISTER_VM=0
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+index 2ae65522..a7ea18a1 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
+@@ -172,14 +172,14 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 			int newCapacity = Math.Max(requiredCapacity, Math.Min(Items.Length * 2, m_MaxCapacity));
+ 
+-			if (m_Script != null)
+-				m_Script.Charge((long)MemoryMeter.ValueBytes * newCapacity);
+-
+ 			LuaValue[] old = Items;
+ 			LuaValue[] items = new LuaValue[newCapacity];
+ 			Array.Copy(old, items, old.Length);
+ 			Items = items;
+ 
++			if (m_Script != null)
++				m_Script.Charge((long)MemoryMeter.ValueBytes * newCapacity);
++
+ 			// Nobody reads it any more (src/DevTools/Research/StackStress), but a reference to it can be left in a frame of the
+ 			// processor's native stack, and the collectors of Mono and IL2CPP keep all that they find there.
+ 			Array.Clear(old, 0, old.Length);

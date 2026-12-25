@@ -7,30 +7,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// The call is done and its result is in its register.
 		const int METHOD_DONE = -102;
 
-		// RegisterReadMember has done nothing. Not NOT_FUSED, which is the same number as NO_ADDRESS.
+		// RegisterReadMember or RegisterMethodCall has done nothing. Not NOT_FUSED, which is the same number as NO_ADDRESS.
 		const int NOT_READ = -103;
 
 		/// <summary>
 		/// object:Method(...) and Class.Function(...) of register code: <see cref="Internal_ExecCall"/> for a function that is a
 		/// method of C# (CallbackFunction.Method), whose frame has no handlers. One result goes from the C# function to its
 		/// register, where the way for every call copies it three times. Everything else ends in <see cref="ClrCallReturned"/>,
-		/// as every call. The function is at <paramref name="at"/>, the arguments after it.
+		/// as every call. The function is at <paramref name="at"/>, the arguments after it. NOT_READ, with nothing done, for a call
+		/// that has to go the way for every call: also when a profiler times it there.
 		/// </summary>
-		private int RegisterMethodCall(CallbackFunction callback, int at, int argsCount, int instructionPtr, int call, ref RInstr ins, int bp, int frameTop)
+		private int RegisterMethodCall(int at, int argsCount, int instructionPtr, int call, ref RInstr ins, int bp, int frameTop)
 		{
 			LuaValue[] items = m_ValueStack.Items;
+			CallbackFunction callback = (CallbackFunction)items[at].Object;
+
+			if (argsCount >= 64 || m_Debug.Profiler != null
+				|| !(callback.ServesEveryObject ? argsCount > 0 && items[at + 1].Type == DataType.UserData : callback.Method.Script == m_Script))
+				return NOT_READ;
+
 			object self = callback.ServesEveryObject ? ((UserData)items[at + 1].Object).Object : callback.Method.Object;
 			bool thisCall = m_RunningChunk.Code[call].OpCode == OpCode.ThisCall;
 
-			// Most functions over a string go over it once.
-			for (int k = at + 1; k <= at + argsCount; k++)
-			{
-				if (items[k].Type == DataType.String)
-				{
-					StringWork(ref items[k]);
-					items = m_ValueStack.Items; // an interrupt handler can call Lua
-				}
-			}
+			ArgumentWork(argsCount);
 
 			Debugging.SourceRef sref = GetCurrentSourceRef(call);
 			int depth = m_ExecutionStack.Count;
@@ -52,6 +51,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			callback.SetArguments(context, args, m_ValueStack, at + 1, argsCount, thisCall);
 
 			DynValue ret = callback.Method.Overloads.PerformOverloadedCall(m_Script, self, context, args) ?? DynValue.Nil;
+
+			if (--m_Debug.CallsUntilClock <= 0)
+				LookAtClock();
 
 			bool none = ReferenceEquals(ret, DynValue.Void);
 
@@ -108,6 +110,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (member == null || !member.TryGetLuaValue(m_Script, ud.Object, out value))
 				return NOT_READ;
 
+			if (--m_Debug.CallsUntilClock <= 0)
+				LookAtClock();
+
 		found:
 
 			if (m_Script.MemoryLimit != 0)
@@ -139,7 +144,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				member = descriptor != null && m_RunningChunk.Code[p.Stack[pc - 1]].OpCode == OpCode.IndexSetN ? cache.LookupValue(descriptor, true) : null;
 			}
 
-			return member != null && value.IsSingle && member.TrySetLuaValue(m_Script, ud.Object, value);
+			if (member == null || !value.IsSingle || !member.TrySetLuaValue(m_Script, ud.Object, value))
+				return false;
+
+			if (--m_Debug.CallsUntilClock <= 0)
+				LookAtClock();
+
+			return true;
 		}
 
 		private static bool IsOneResult(DataType type)

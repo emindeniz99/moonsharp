@@ -6,6 +6,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		private SourceRef GetCurrentSourceRef(int instructionPtr)
 		{
+			SourceRef source = RegisterSource(instructionPtr);
+
+			if (source != null)
+				return source;
+
 			instructionPtr = StackAddress(instructionPtr);
 
 			if (m_RunningChunk != null && instructionPtr >= 0 && instructionPtr < m_RunningChunk.Count)
@@ -21,7 +26,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private SourceRef CallLocation(ref CallStackItem frame, int below)
 		{
-			return frame.CallingSourceRef ?? ReturnPoint(StackAddress(frame.ReturnAddress - 1, below), below).Source;
+			return frame.CallingSourceRef ?? RegisterSource(frame.ReturnAddress - 1, below) ?? ReturnPoint(StackAddress(frame.ReturnAddress - 1, below), below).Source;
 		}
 
 		/// <summary>
@@ -44,7 +49,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			Closure caller = m_ExecutionStack.Peek().Function;
 			ByteCode chunk = caller != null ? caller.Chunk : ChunkAt(1);
-			return chunk != null && returnAddress <= chunk.Count ? chunk.SourceOf(StackAddress(returnAddress - 1)) : null;
+			return chunk != null && returnAddress <= chunk.Count ? RegisterSource(returnAddress - 1) ?? chunk.SourceOf(StackAddress(returnAddress - 1)) : null;
 		}
 
 		/// <summary>
@@ -74,10 +79,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else
 				ip -= 1;
 
+			SourceRef sref = RegisterSource(ip);
 			ip = StackAddress(ip);
 			ex.InstructionPtr = ip;
 
-			SourceRef sref = GetCurrentSourceRef(ip);
+			if (sref == null)
+				sref = GetCurrentSourceRef(ip);
 
 			// A chunk starts with instructions that have no position (BeginFn, then _ENV set up). An error
 			// there, the value stack overflowing as a chunk starts (a cyclic require), is reported at the
@@ -87,6 +94,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int i = ip + 1; sref == null && i < m_RunningChunk.Count && m_RunningChunk.Code[i].OpCode != OpCode.Ret; i++)
 					sref = m_RunningChunk.SourceOf(i);
 			}
+
+			// The return that ends a chunk has no position either: a __close that fails there is reported at the
+			// last statement before it.
+			for (int i = ip - 1; sref == null && i >= 0 && i < m_RunningChunk.Count && m_RunningChunk.Code[i].OpCode != OpCode.Meta; i--)
+				sref = m_RunningChunk.SourceOf(i);
 
 			ex.DecorateMessage(m_Script, sref, ip);
 

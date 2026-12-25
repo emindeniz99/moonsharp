@@ -41,7 +41,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (executionContext != null)
 				executionContext.LibraryWork((count & (Piece - 1)) / 4);
 
-			int unshared = count > 250 ? UnsharedValues(t, ii, count) : 0;
+			int unshared = count > 250 ? UnsharedValues(executionContext, t, ii, count) : 0;
 
 			if (executionContext != null && executionContext.RunsLibraryFunction)
 			{
@@ -99,12 +99,15 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// How many of the values need a DynValue of their own: nil, booleans and small integers have a shared one. An array
 		/// of LuaValues takes 24 bytes for each value, one of DynValue references 8, and a DynValue 40.
 		/// </summary>
-		private static int UnsharedValues(Table t, int first, int count)
+		private static int UnsharedValues(ScriptExecutionContext executionContext, Table t, int first, int count)
 		{
 			int unshared = 0;
 
 			for (int i = 0; i < count; i++)
 			{
+				if ((i & 4095) == 4095 && executionContext != null)
+					executionContext.LibraryWork(1024);
+
 				LuaValue v = t.RawGetValue(first + i);
 
 				if (v.Type != DataType.Nil && v.Type != DataType.Boolean && !(v.Type == DataType.Number && DynValue.IsSharedNumber(v.Number)))
@@ -441,7 +444,10 @@ namespace MoonSharp.Interpreter.CoreLib
 					sb.Append(s);
 
 					if (s != null && s.Length > longValue)
+					{
+						executionContext.StringWork(s.Length + sep.Length);
 						executionContext.CheckBuffer(sb.Length);
+					}
 
 					// Lets the host's interrupt handler stop a concatenation of millions of values.
 					if (((i - start) & 1023) == 1023)
@@ -472,6 +478,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			Table t = args.AsType(0, "maxn", DataType.Table, false).Table;
 			double max = 0;
 			int n = 0;
+			executionContext.LibraryWork(t.Places >> 3); // the places of keys that are gone have no key
 
 			foreach (DynValue key in t.Keys)
 			{

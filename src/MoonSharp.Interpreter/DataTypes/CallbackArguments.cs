@@ -315,6 +315,15 @@ namespace MoonSharp.Interpreter
 			if (index >= m_Count)
 				return LuaValue.Nil;
 
+			// Nearly every argument, with one copy.
+			if (m_Args == null)
+			{
+				ref LuaValue slot = ref ((StackArguments)this).Slot(index);
+
+				if (slot.IsSingle)
+					return slot;
+			}
+
 			LuaValue v = m_Args == null ? ((StackArguments)this).Value(index) : RawGet(index, false).ToLuaValue();
 			return v.Type == DataType.Void ? LuaValue.Nil : v;
 		}
@@ -709,7 +718,8 @@ namespace MoonSharp.Interpreter
 		/// <param name="argNum">The argument number.</param>
 		/// <param name="funcName">Name of the function.</param>
 		/// <returns></returns>
-		/// <exception cref="ScriptRuntimeException">'tostring' must return a string to '{0}'</exception>
+		/// <exception cref="ScriptRuntimeException">'tostring' must return a string to '{0}', and in a Lua 5.5 script
+		/// '__tostring' must return a string</exception>
 		public string AsStringUsingMeta(ScriptExecutionContext executionContext, int argNum, string funcName)
 		{
 			if ((this[argNum].Type == DataType.Table) && (this[argNum].Table.MetaTable != null) &&
@@ -718,7 +728,8 @@ namespace MoonSharp.Interpreter
 				var v = executionContext.Call(this[argNum].Table.MetaTable.RawGet("__tostring"), this[argNum]);
 
 				if (v.Type != DataType.String && v.Type != DataType.Number)
-					throw new ScriptRuntimeException("'tostring' must return a string to '{0}'", funcName);
+					throw executionContext.Lua55 ? new ScriptRuntimeException("'__tostring' must return a string")
+						: new ScriptRuntimeException("'tostring' must return a string to '{0}'", funcName);
 
 				return CoreLib.LibraryResults.ToPrintString(executionContext, v);
 			}

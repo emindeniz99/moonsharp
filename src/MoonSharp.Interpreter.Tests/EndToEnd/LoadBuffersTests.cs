@@ -97,6 +97,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[EveryLuaVersion]
+		// The compiler lets go of a long stack of operators after the expression, and not while the one around it needs it.
+		[Test]
+		public void Load_AnOperandIsALongChain()
+		{
+			string chain = "a" + new string('.', 300).Replace(".", " + a");
+			string code = "local a = 1 local function id(...) return ... end return 1000 + (" + chain + ") * 2 .. ' x' .. id(" + chain + ") .. 'y'";
+			Check(code, "1602 x301y", "1602 x301y");
+		}
+
 		[Test]
 		public void Load_ListsOfValuesTargetsAndStatements()
 		{

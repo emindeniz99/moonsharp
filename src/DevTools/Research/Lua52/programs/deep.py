@@ -266,6 +266,16 @@ def tails():
     if 'wrap(f)' in wrap: wrap='pcall(function() return '+wrap+' end)'
     return f'local f, g, h, T, O, cnt, last, u, N\ncnt = 0 u = {{}} N = {n}\nlocal function two() return "t1", "t2" end\n{fn("f")}\n{fn("g")}\nh = function(n, ...) if n <= 0 then return ... end return {c(["f(n - 1, ...)","g(n - 1, ...)","h(n - 1, ...)","O(n - 1, ...)"])} end\nT = {{f = f, up = g, m = function(self, n, a, b) if n <= 0 then return self == T, a end return {c(["f(n - 1, a, b)","self:m(n - 1, b, a)","self.f(n - 1)"])} end}}\nO = setmetatable({{}}, {{__call = function(self, n, a, b) if n <= 0 then return "O", a end return {c(["f(n - 1, a, b)","h(n - 1, a, b)"])} end}})\nP({wrap}) P(cnt, last, u[1] and u[1]())\nP({wrap})'
 
+# --- wide: a caller with more values in its registers than all the calls below it together
+def wide():
+    w=ri(60,215); at=c([0,w,w,ri(0,w)]); d=c([1,3,20,60,90,200])
+    a=lambda i:c([f'{{{i}}}',f'{{{i}}}',f'{{{i}}}',str(i),f'"s{i}"','function() return up end','up','nil'])
+    low=c(['return n','return "low", 2','collectgarbage() return n','coroutine.yield("y") return 1','error({7}, 0)','up = up + 1 return','local t = {} for i = 1, 50 do t[i] = {i} end return t[50]'])
+    call=c([f'deep({d})',f'deep({d}, {{1}}, 2)',f'(deep({d}))',f'select(2, pcall(deep, {d}))',f'coroutine.wrap(function() return pcall(deep, {d}) end)()',f'setmetatable({{}}, {{__add = function() return (deep({d})) end}}) + 1'])
+    v=[a(i) for i in range(w)]; v.insert(at,call); v=', '.join(v)
+    use=c([f'count({v})',f'count({v})',f'#{{{v}}} > 0, count(table.unpack({{{v}}}, 1, {w}))',f'count((function(...) local x = deep({d}) return ... end)({v}))'])
+    return f'local up, deep = 0\ndeep = function(n, ...) if n <= 0 then {low} end {c(["return deep(n - 1, ...)","local r = deep(n - 1, ...) return r","return (deep(n - 1))","local a, b = {n}, n local r = deep(n - 1, a) return r, a[1] + b"])} end\nlocal function count(...) local s = 0 for i = 1, select("#", ...) do local x = select(i, ...) s = s + (type(x) == "table" and (x[1] or 3) or type(x) == "function" and x() or type(x) == "number" and x or 1) end return s, select("#", ...) end\nfor i = 1, 3 do P(pcall(function() return {use} end)) end\nlocal co = coroutine.create(function() return {use} end) for i = 1, 4 do P(coroutine.resume(co)) end P(up)'
+
 # --- numbers: arithmetic and comparisons at the limits, with each operand a local, a constant, an upvalue or a field
 def numbers():
     V=['0','-0','1','-1','0.1','0.5','1.5','2','3','-3','1e15','2^53','2^53 + 1','-2^53','2^31','2^32','2^63','1e308','-1e308','5e-324','1/0','-1/0','0/0','1e-300','4503599627370497.5','9007199254740993','123456789012345678901234567890','0x7fffffffffffffff','0xffffffffffffffffff','"10"','"0x10"','" 5 "','"1e2"','"nan"','"inf"','""','"5x"']
@@ -477,7 +487,7 @@ def broken(text):
         o.append(x)
     return ''.join(o)
 def library(): return results(True)
-K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big,varargs=varargs,lists=lists)
+K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big,varargs=varargs,lists=lists,wide=wide)
 if __name__=='__main__':
     ks=kinds or list(K)
     def program():

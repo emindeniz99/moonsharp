@@ -47,7 +47,7 @@ Bytes from a file or the network are not text until C# decodes them (`Encoding.U
 | `for k in pairs(io)`, `rawget(io, "stdout")` | `stdin`, `stdout` and `stderr` are fields | they come through `__index`, so that a host can change the stream: `io.stdout` works, `pairs` does not list it. serpent finds the name of `io.stdin` by searching `io` and cannot write it |
 | `io.popen` | starts a program | not there. 18 tests of argparse start the script with it |
 | `math.random` after `math.randomseed(1)` | the C library's numbers | Lua 5.4's generator, the same numbers on every platform |
-| `debug.traceback()` and `debug.getinfo(level)` in a function that was called with `return f()` | the caller has no frame any more: "(...tail calls...)", and the levels skip it | the caller is listed and counts as a level, and `istailcall` is false. The levels of `error(msg, 2)` skip it, as in Lua |
+| `debug.traceback()` in a function that was called with `return f()` | the caller has no frame any more: one line `(...tail calls...)` | the caller's line is there, with `(tail call)` behind it: more than Lua can say. The levels of `debug.getinfo`, of `error` and of `debug.traceback(msg, level)` do not count it, as in Lua |
 | `setmetatable(t, {__gc = f})` | `f` runs when `t` is collected | `f` never runs |
 | `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | no weak tables: `t` keeps everything |
 
@@ -97,6 +97,7 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed. binser (a template with a nil value) and serpent (a list with holes) count on Lua's |
 | `getmetatable("").__add` and the other arithmetic metamethods of strings | functions that convert the string; a script can replace them | not there: `"10" + 1` converts in the operator, and nothing can replace that |
 | `coroutine.status(co)` inside a `__close` that `coroutine.close(co)` runs | `running` | `normal`; `coroutine.resume(co)` is refused in both |
+| `coroutine.close(co)` inside that `__close` | closes the rest and ends the handler there | answers true and the handler goes on; the first call closes the rest |
 | `local x: T<const> = v` with Luau's type annotations | no such syntax | `<const>` and `<close>` after a type are the attribute of the local |
 | `local m, extra = require("m")` | the module, and what the searcher gave besides the loader (`:preload:`, or the file) | the module alone, as in Lua 5.2, so that a host reads `return require("m")` as one value; the loader gets the extra value, and `package.searchpath` gives the file |
 | `pairs(nil)` | `pairs` returns and `next` fails | "table expected" at the call |

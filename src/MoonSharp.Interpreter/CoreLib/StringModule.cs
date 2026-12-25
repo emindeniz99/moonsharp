@@ -135,6 +135,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (s.Length >= TableModule.MaxUnpackResults)
 				throw new ScriptRuntimeException("stack overflow (string slice too long)");
 
+			executionContext.CheckResults(s.Length);
 			DynValue[] rets = new DynValue[s.Length];
 
 			for (int i = 0; i < s.Length; ++i)
@@ -257,6 +258,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			try
 			{
 				StringBuilder result = new StringBuilder((int)length);
+				int turn = s.Length + (sep != null ? sep.Length : 0);
 
 				for (int i = 0; i < count; ++i)
 				{
@@ -268,6 +270,9 @@ namespace MoonSharp.Interpreter.CoreLib
 					// Lets the host's interrupt handler stop string.rep('x', 1e9).
 					if ((i & 1023) == 1023)
 						executionContext.LibraryWork(1024);
+
+					if (turn >= 1024)
+						executionContext.StringWork(turn);
 				}
 
 				return executionContext.Result(result.ToString());
@@ -358,7 +363,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (arg_s1.IsNil() || arg_s2.IsNil())
 				return DynValue.False;
 
-			return executionContext.Result(arg_s1.String.Contains(arg_s2.String));
+			return executionContext.Result(LuaPatterns.IndexOfPlain(executionContext.Processor, arg_s1.String, arg_s2.String, 0) >= 0);
 		}
 
 	}

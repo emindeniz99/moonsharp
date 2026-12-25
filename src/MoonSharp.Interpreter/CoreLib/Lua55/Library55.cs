@@ -68,6 +68,11 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					DynValue error = coroutine.Type == Coroutine.CoroutineType.Coroutine ? coroutine.Processor.Coroutine_Close(executionContext) : null;
 					return error == null ? DynValue.True : DynValue.NewTuple(DynValue.False, error);
 				default:
+					// A __close handler closes the coroutine whose close runs it: that close goes on and closes
+					// the rest. Lua ends the handler here; ours goes on after the call.
+					if (coroutine.Type == Coroutine.CoroutineType.Coroutine && coroutine.Processor.IsBeingClosed)
+						return DynValue.True;
+
 					if (coroutine != executionContext.GetCallingCoroutine())
 						throw new ScriptRuntimeException("cannot close a normal coroutine");
 
@@ -75,11 +80,13 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 		}
 
-		// coroutine.isyieldable([co]): whether the coroutine, by default the running one, is not the main one.
+		// coroutine.isyieldable([co]): whether the coroutine, by default the running one, is not the main one and
+		// is not inside a C# function that calls a script function without being able to yield.
 		static DynValue isyieldable(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
 			Coroutine coroutine = args.Count == 0 ? executionContext.GetCallingCoroutine() : args.AsType(0, "isyieldable", DataType.Thread).Coroutine;
-			return DynValue.NewBoolean(coroutine.State != CoroutineState.Main);
+			return DynValue.NewBoolean(coroutine.State != CoroutineState.Main
+				&& (coroutine.Type != Coroutine.CoroutineType.Coroutine || coroutine.Processor.CanYield));
 		}
 
 		// A float as Lua 5.5 writes it; everything else as before.
@@ -97,19 +104,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					return executionContext.Result(NumberFormatting.ToLua55String(v.Number));
 			}
 
-			// A table or a userdata whose metatable has a string __name is called by it (luaL_tolstring).
-			if (v.Type == DataType.Table || v.Type == DataType.UserData)
-			{
-				DynValue value = args[0];
-				Table meta = executionContext.GetMetatable(value);
-				string name = meta != null ? meta.RawGetValue("__name").Object as string : null;
-
-				if (name != null && meta.RawGetValue("__tostring").Type == DataType.Nil)
-				{
-					string text = value.ToPrintStringPlain(executionContext.GetScript());
-					return executionContext.Result(name + text.Substring(text.IndexOf(':')));
-				}
-			}
+			// A table or a userdata whose metatable has a string __name is called by it.
+			if ((v.Type == DataType.Table || v.Type == DataType.UserData) && executionContext.GetMetamethod(args[0], "__tostring") == null)
+				return executionContext.Result(executionContext.ToPrintString(args[0]));
 
 			return BasicModule.tostring(executionContext, args);
 		}

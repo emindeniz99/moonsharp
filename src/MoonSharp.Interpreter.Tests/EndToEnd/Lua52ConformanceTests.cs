@@ -12,7 +12,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		static DynValue Run(string code)
 		{
-			return new Script(CoreModules.Preset_Complete).DoString(code);
+			return new Script(CoreModules.Preset_Complete).AllowingDumps().DoString(code);
 		}
 
 		static string RunString(string code)

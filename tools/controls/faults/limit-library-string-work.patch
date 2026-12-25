@@ -1,16 +1,15 @@
 Fault: a library function does not count the long strings it goes over, so a loop over them runs on after a stop
-Test: unit InterruptTests.Interrupt_CountsTheLengthOfWhatACallGoesOver
+Test: unit LibraryLimitTests.Limits_TheTextOfTostringCountsForPrint
 
-diff --git a/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs b/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
-index 9c8f4672..beb1032e 100644
---- a/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
-+++ b/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
-@@ -510,7 +510,7 @@ namespace MoonSharp.Interpreter
- 		internal void StringWork(int length)
- 		{
- 			if (m_Processor != null)
--				m_Processor.StringWork(length);
-+				{ }
- 		}
+diff --git a/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatterns.cs b/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatterns.cs
+index 3622148c..b04cfa90 100644
+--- a/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatterns.cs
++++ b/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatterns.cs
+@@ -239,7 +239,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
  
- 		/// <summary>
+ 			if (find)
+ 			{
+-				processor.StringWork(p.Length); // for the look at every character
+ 
+ 				if (!plain)
+ 				{

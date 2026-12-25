@@ -14,6 +14,8 @@ namespace MoonSharp.Interpreter
 	{
 		Processor m_Processor;
 
+		internal Processor Processor { get { return m_Processor; } }
+
 		// Whether a function that this context calls can wait for C# work.
 		internal bool CanWait { get { return m_Processor.CanWait; } }
 		CallbackFunction m_Callback;
@@ -504,8 +506,16 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="CheckBuffer"/> for an array of <paramref name="count"/> new values, before the VM counts them as results.
+		/// </summary>
+		internal void CheckResults(int count)
+		{
+			CheckBuffer(24 * count); // in characters: a reference and a DynValue
+		}
+
+		/// <summary>
 		/// <see cref="LibraryWork"/> for an operation that goes over <paramref name="length"/> characters once.
-		/// The VM counts the first argument and the result of every library function.
+		/// The VM counts the arguments and the result of every library function.
 		/// </summary>
 		internal void StringWork(int length)
 		{
@@ -560,7 +570,15 @@ namespace MoonSharp.Interpreter
 		internal DynValue CallClr(DynValue func, DynValue[] args)
 		{
 			DynValue ret = InvokeFromClr(func.Callback, args);
+			m_Processor.CountClrCall();
+			return Finish(ret);
+		}
 
+		/// <summary>
+		/// Carries out the tail call that a C# function asked for, when no frame of the VM can.
+		/// </summary>
+		internal DynValue Finish(DynValue ret)
+		{
 			if (ret.Type == DataType.YieldRequest)
 				throw (ret.YieldRequest.Awaited != null ? ScriptRuntimeException.CannotWait(false) : ScriptRuntimeException.CannotYield()).WithoutLuaPosition();
 

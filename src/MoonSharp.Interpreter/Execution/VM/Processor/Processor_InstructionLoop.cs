@@ -1,5 +1,6 @@
 ﻿﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Debugging;
@@ -118,7 +119,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return DynValue.NewForcedYieldReq().ToLuaValue();
 
 					// The debugger sees every instruction that a fused one replaces.
-					if (debug.ActiveDebugger != null)
+					if (debug.Watcher != null)
 					{
 						// A copy with the instruction's own opcode, in a local variable: an array for each instruction was
 						// a third to two thirds of the time of a debugged script.
@@ -1213,7 +1214,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					ref CodeInstruction start = ref chunk.Code[address];
 
-					if (start.FusedOpCode == OpCode.RegEnter && m_Debug.ActiveDebugger == null)
+					if (start.FusedOpCode == OpCode.RegEnter && m_Debug.Watcher == null)
 					{
 						instructionPtr = address + 2; // after the BeginFn
 						RegisterStart(chunk.Registers[start.NumVal3]);
@@ -1228,7 +1229,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (address < 0 && address > YIELD_SPECIAL_TRAP)
 				{
 					// Without a copy in between: every call from C# ends here.
-					if (m_RaisedError == null)
+					if (m_RaisedError == null && m_Debug.StoppedAt < 0)
 						return m_ValueStack.Pop();
 
 					m_ValueStack.Pop();
@@ -1237,8 +1238,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					LuaValue result = ExecuteInstructions(address, ref instructionPtr);
 
-					if (m_RaisedError == null)
+					if (m_RaisedError == null && m_Debug.StoppedAt < 0)
 						return result;
+				}
+
+				// A C# function that caught the stop came last, or asks to wait.
+				if (m_Debug.StoppedAt >= 0)
+				{
+					m_RaisedError = null;
+					throw Stop(m_Debug.StoppedAt);
 				}
 
 				ex = TakeRaisedError();
@@ -1287,12 +1295,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 						EnterTopChunk();
 						m_Kept = default(KeptStack);
 
+						if (m_Script.MemoryLimit != 0)
+							ShrinkStacksAfterError();
+
 						var cbargs = new DynValue[] { m_Script.ChargeErrorValue(ex.ErrorValue) };
 
-						DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);
+						var context = new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr));
+						DynValue handled = csi.ErrorHandler.Invoke(context, cbargs);
 
-						// A handler that asks to wait or to yield: an error of its own, for the next handler.
-						ScriptRuntimeException refused = RefusedRequest(handled);
+						// A handler that asks to wait or to yield, or whose tail call fails: an error of its own, for the next handler.
+						ScriptRuntimeException refused = FinishRequest(context, ref handled);
 
 						if (refused != null)
 						{
@@ -1374,6 +1386,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			DebugContext debug = m_Debug;
 			debug.Rearm(1);
 
+			if (debug.StoppedAt >= 0)
+				throw Stop(debug.StoppedAt);
+
 			if (debug.LibraryWork >= INTERRUPT_INTERVAL)
 				LibraryWork(0);
 
@@ -1381,29 +1396,45 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_RegisterTop > m_ValueStack.Count)
 				ClearRegisters();
 
-			if (debug.Executed >= debug.NextInterruptCheck)
+			bool interval = debug.Executed >= debug.NextInterruptCheck;
+
+			if (interval)
 			{
 				debug.NextInterruptCheck = debug.Executed + INTERRUPT_INTERVAL;
 
 				if (m_RegisterTop != 0)
 					ForgetDeadLocals(LET_GO_LEVELS);
 
-				Func<long, bool> handler = m_Script.Options.InterruptHandler;
-
-				if (handler != null && handler(debug.Executed))
-					throw new ScriptInterruptedException(debug.Executed);
+				AskToStop(debug.Executed, debug);
 			}
+			else if (debug.AskSoon)
+			{
+				AskToStop(LastCount(debug), debug);
+			}
+
+			if (debug.Profiler != null && debug.Executed >= debug.Profiler.Due)
+				debug.Profiler.Look(this, debug.Executed);
 
 			AttachedDebugger attached = debug.ActiveDebugger;
 
-			if (attached != null)
+			// One that rests asks here whether a breakpoint or a pause has come; one that looks, now and then, whether
+			// the last breakpoint has gone.
+			if (attached != null && (interval || !attached.Watching))
+				LookOrRest(attached);
+
+			if (attached != null && attached.Watching)
 			{
 				// Register code comes with the address after its RegCont, which is no statement (RegisterCheckpoint).
 				if (instructionPtr != ByteCode.RegisterContinue)
 					ListenDebugger(attached, instructionPtr);
 			}
-			else if (debug.AutoYielding == 0)
+
+			// Also after a stop whose answer was to run, with no breakpoint left.
+			if ((attached == null || !attached.Watching) && debug.AutoYielding == 0)
+			{
 				debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
+				debug.ArmProfiler();
+			}
 
 			if (m_AutoYields && m_CanYield && ++m_AutoYieldExecuted > AutoYieldCounter)
 			{
@@ -1412,6 +1443,99 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			return false;
+		}
+
+		// The time limit first: a handler that the host set for something else does not end it.
+		private bool MustStop(long executed)
+		{
+			if (m_Debug.Deadline != 0 && Stopwatch.GetTimestamp() >= m_Debug.Deadline)
+				return true;
+
+			Func<long, bool> handler = m_Script.Options.InterruptHandler;
+
+			return handler != null && handler(executed);
+		}
+
+		/// <summary>
+		/// The exception for a stop of the interrupt handler or the time limit. A stop holds until the host's outermost call returns: a C#
+		/// function in between can catch the exception, then the next instruction, library step or call throws it again.
+		/// </summary>
+		private ScriptInterruptedException Stop(long executed)
+		{
+			// Outside of any call (a load by the host) nothing goes on after it.
+			if (m_Debug.EntryDepth > 0)
+			{
+				m_Debug.StoppedAt = executed;
+				m_Debug.LibraryWork = INTERRUPT_INTERVAL;
+				m_Debug.Rearm(0);
+			}
+
+			return new ScriptInterruptedException(executed);
+		}
+
+		private void AskToStop(long executed, DebugContext debug)
+		{
+			debug.AskSoon = false;
+
+			if (MustStop(executed))
+				throw Stop(executed);
+		}
+
+		// Milliseconds after which C# functions have taken so long that the interrupt handler is asked, and the most calls
+		// between two looks at the clock: Environment.TickCount takes 8 ns on .NET, a call of a C# function 60 to 200.
+		const int LONG_CALLS = 10, MAX_CALLS_PER_CLOCK = 4;
+
+		/// <summary>
+		/// The time that a script spends in C# functions is not in its instructions: ten calls of a function that takes 100 ms
+		/// are 50 of them. So after each such call, or after every fourth while they are fast, the clock says whether the
+		/// interrupt handler has to be asked before its next turn. It gets the count of its last turn again, so that a
+		/// budget of instructions stops a script at the same instruction on every machine.
+		/// </summary>
+		private void LookAtClock()
+		{
+			DebugContext debug = m_Debug;
+
+			if (m_Script.Options.InterruptHandler == null && debug.Deadline == 0)
+			{
+				debug.CallsUntilClock = 100;
+				return;
+			}
+
+			int now = Environment.TickCount;
+			bool isLong = unchecked(now - debug.Clock) >= LONG_CALLS;
+			debug.Clock = now;
+			debug.CallsPerClock = isLong ? 1 : Math.Min(2 * debug.CallsPerClock, MAX_CALLS_PER_CLOCK);
+			debug.CallsUntilClock = debug.CallsPerClock;
+
+			// Before the next instruction, where the handler can call Lua.
+			if (isLong)
+			{
+				debug.AskSoon = true;
+				debug.Rearm(1);
+			}
+		}
+
+		/// <summary>
+		/// For a C# function that another C# function called, as a comparer that table.sort gets. The next instruction can be
+		/// 100,000 comparisons away, and nothing holds the stack here: the handler is asked at once.
+		/// </summary>
+		internal void CountClrCall()
+		{
+			if (--m_Debug.CallsUntilClock > 0)
+				return;
+
+			LookAtClock();
+
+			if (m_Debug.AskSoon)
+				LibraryWork(0);
+		}
+
+		/// <summary>
+		/// The count that the interrupt handler got at its last turn, 1 before the first.
+		/// </summary>
+		private static long LastCount(DebugContext debug)
+		{
+			return debug.NextInterruptCheck - INTERRUPT_INTERVAL;
 		}
 
 		/// <summary>
@@ -1425,29 +1549,30 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			DebugContext debug = m_Debug;
 
-			if ((debug.LibraryWork += units) < INTERRUPT_INTERVAL)
+			bool isDue = (debug.LibraryWork += units) >= INTERRUPT_INTERVAL;
+
+			if (!isDue && !debug.AskSoon)
 				return;
 
-			debug.LibraryWork = 0;
+			if (debug.StoppedAt >= 0)
+			{
+				// The C# __close functions of what a stopped script leaves run to their end.
+				if (m_Script.Stopping != null)
+					return;
 
-			Func<long, bool> handler = m_Script.Options.InterruptHandler;
+				throw Stop(debug.StoppedAt);
+			}
 
-			if (handler == null)
-				return;
+			if (isDue)
+				debug.LibraryWork = 0;
 
-			long executed = debug.Executed + debug.Armed - debug.Countdown;
 			LuaValue[] items = m_ValueStack.Items;
-
-			if (handler(executed))
-				throw new ScriptInterruptedException(executed);
+			AskToStop(isDue ? debug.Executed + debug.Armed - debug.Countdown : LastCount(debug), debug);
 
 			// The handler can call Lua, and the stack moves when it grows. The instruction that runs may hold the array
 			// or a ref into it.
 			if (m_ValueStack.Items != items)
-			{
 				m_ValueStack.MoveBack(items);
-				m_ChargedStack = items.Length;
-			}
 		}
 
 		internal void AddLibraryWork(int units)
@@ -1486,6 +1611,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Counts the values of a list that an instruction copies, '...' or the results of a call: a step for four, as for the
+		/// arguments of a call. One value costs nothing.
+		/// </summary>
+		private void ListWork(ref LuaValue v)
+		{
+			if (v.Type == DataType.Tuple)
+			{
+				int count = ListLength(ref v);
+
+				if (count >= 64)
+					LibraryWork(count >> 2);
+			}
+		}
+
+		/// <summary>
 		/// Whether a call from the host runs.
 		/// </summary>
 		internal bool IsInCall
@@ -1504,7 +1644,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Counts <paramref name="steps"/> steps of the compiler as instructions, inside a call from the host.
+		/// Starts the clock for a load that no script asked for: compiling a stranger's text has a time limit of its own.
+		/// </summary>
+		internal void BeginLoad()
+		{
+			if (m_Debug.EntryDepth == 0)
+			{
+				m_Debug.LoadWork = 0;
+				m_Debug.LoadDeadline = DeadlineFromNow();
+			}
+		}
+
+		private long DeadlineFromNow()
+		{
+			return m_Script.TimeLimitMs == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * m_Script.TimeLimitMs / 1000;
+		}
+
+		/// <summary>
+		/// Counts <paramref name="steps"/> steps of the compiler as instructions, inside a call from the host. Outside one
+		/// only the time limit looks at them.
 		/// </summary>
 		internal void CountLoadWork(int steps)
 		{
@@ -1512,6 +1670,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				m_Debug.Executed += steps;
 				LibraryWork(steps);
+			}
+			else if (m_Debug.LoadDeadline != 0 && (m_Debug.LoadWork += steps) >= INTERRUPT_INTERVAL)
+			{
+				m_Debug.LoadWork = 0;
+
+				if (Stopwatch.GetTimestamp() >= m_Debug.LoadDeadline)
+					throw new ScriptInterruptedException(0);
 			}
 		}
 
@@ -1534,6 +1699,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			CompareWork(a, b);
 			return a == b;
+		}
+
+		/// <summary>
+		/// Counts the long strings among the top <paramref name="count"/> values, the arguments of a C# function: most
+		/// functions over a string go over it once. Not only the first: math.max(1, s) reads a number.
+		/// </summary>
+		private void ArgumentWork(int count)
+		{
+			LuaValue[] items = m_ValueStack.Items;
+			int end = m_ValueStack.Count;
+
+			for (int k = end - count; k < end; k++)
+			{
+				string s = items[k].Object as string;
+
+				if (s != null && s.Length >= 1024)
+					StringWork(s.Length);
+			}
 		}
 
 		private void StringWork(ref LuaValue value)
@@ -2202,9 +2385,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.BasePointer = basePointer;
 			frame.ArgCount = 0;
 
-			if (items.Length != m_ChargedStack)
-				ChargeStack();
-
 			return basePointer;
 		}
 
@@ -2250,9 +2430,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			frame.Debug_Symbols = symbols + 1;
 
-			if (items.Length != m_ChargedStack)
-				ChargeStack();
-
 			return basePointer;
 		}
 
@@ -2288,19 +2465,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The locals live on the value stack at the base pointer, one slot per local symbol, each
 			// undeclared until its declaration runs.
 			m_ValueStack.PushUndeclared(i.NumVal);
-
-			if (m_ValueStack.Items.Length != m_ChargedStack)
-				ChargeStack();
-		}
-
-		/// <summary>
-		/// Counts a value stack that has grown (<see cref="Script.MemoryLimit"/>): when a function starts, because the
-		/// stack itself does not know the script.
-		/// </summary>
-		private void ChargeStack()
-		{
-			m_ChargedStack = m_ValueStack.Items.Length;
-			m_Script.Charge((long)MemoryMeter.ValueBytes * m_ChargedStack);
 		}
 
 		private CallStackItem PopToBasePointer()
@@ -2495,7 +2659,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// Start it here too, unless a debugger has to see it.
 			if (code[entryPoint].FusedOpCode == OpCode.FunctionF
-				&& m_Debug.ActiveDebugger == null)
+				&& m_Debug.Watcher == null)
 			{
 				StartFunction(ref code[entryPoint], code[entryPoint + 1].Ref, ref frame);
 				return code[entryPoint].Next;
@@ -2589,9 +2753,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
-				// Most functions over a string go over their first argument or the result once.
-				if (argsCount > 0)
-					StringWork(ref m_ValueStack.Peek(argsCount - 1));
+				ArgumentWork(argsCount);
 
 				DynValue[] args = callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount);
 
@@ -2618,9 +2780,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				ScriptExecutionContext ctx = CallContext(depth, callback, sref);
 				int top = m_ValueStack.Count;
-				var ret = args == null
+				var ret = m_Debug.Profiler != null && --callback.ProfilerSkip < 0
+					? InvokeTimed(callback, ctx, args, args == null ? CallArguments(depth) : null, m_ValueStack.Count - argsCount, argsCount, thisCall)
+					: args == null
 					? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, m_ValueStack.Count - argsCount, argsCount, thisCall)
 					: callback.InvokeFromProcessor(ctx, args, thisCall);
+
+				if (--m_Debug.CallsUntilClock <= 0)
+					LookAtClock();
 
 				// One plain result, which nearly every library function gives. ClrCallReturned does the same for it, and the rest.
 				if (ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && IsOneResult(CallResult.Type)
@@ -2687,7 +2854,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (call == NO_CALL)
 			{
-				ScriptRuntimeException error = ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
+				ScriptRuntimeException error = (metamethod ? MetamethodIsNoFunction(fn.Type, instructionPtr) : null)
+					?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type);
 				throw metamethod ? error : error.WithoutLuaPosition(); // a C# function asked for the call
 			}
 
@@ -2862,9 +3030,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				messageHandler = m_ValueStack[callee + 1].ToDynValue();
 			}
 
-			// As in the call without pcall: most functions over a string go over their first argument or the result once.
-			if (argsCount > skip)
-				StringWork(ref m_ValueStack[callee + skip]);
+			ArgumentWork(argsCount - skip);
 
 			CallbackFunction callback = (CallbackFunction)m_ValueStack[callee].Object;
 			SourceRef sref = CallSource(instructionPtr);
@@ -2905,7 +3071,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				try
 				{
-					ret = callback.ReadsArgumentsInPlace
+					ret = m_Debug.Profiler != null && --callback.ProfilerSkip < 0
+						? InvokeTimed(callback, ctx, callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount - skip), CallArguments(depth), callee + skip, argsCount - skip, false)
+						: callback.ReadsArgumentsInPlace
 						? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, callee + skip, argsCount - skip, false)
 						: callback.InvokeFromProcessor(ctx, CreateArgsListForFunctionCall(argsCount - skip), false);
 				}
@@ -2913,6 +3081,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					LeaveNative();
 				}
+
+				if (--m_Debug.CallsUntilClock <= 0)
+					LookAtClock();
 
 				if (ReferenceEquals(ret, ScriptExecutionContext.ErrorInContext))
 					error = (ScriptRuntimeException)TakeRaisedError();
@@ -3077,11 +3248,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// What the continuation or the error handler of a callback's tail call returns is a value of the script:
-		/// the frame of that callback is gone, so a request to wait or to yield cannot be carried out there. It was
-		/// handed to the script as a value. Null for anything else.
+		/// the frame of that callback is gone. A request for a tail call is carried out here, as a call from C#, and
+		/// <paramref name="result"/> becomes what it returns. One to wait or to yield cannot be. The error, or null.
 		/// </summary>
-		private static ScriptRuntimeException RefusedRequest(DynValue result)
+		private static ScriptRuntimeException FinishRequest(ScriptExecutionContext context, ref DynValue result)
 		{
+			if (result != null && result.Type == DataType.TailCallRequest)
+			{
+				try
+				{
+					result = context.Finish(result);
+				}
+				catch (ScriptRuntimeException ex)
+				{
+					return ex;
+				}
+			}
+
 			if (result == null || result.Type != DataType.YieldRequest)
 				return null;
 
@@ -3098,9 +3281,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ProtectedCallReturned();
 			else if (handlers.Continuation != null)
 			{
-				DynValue continued = handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
-					new DynValue[1] { m_ValueStack.Pop().ToDynValue() });
-				ScriptRuntimeException refused = RefusedRequest(continued);
+				var context = new ScriptExecutionContext(this, handlers.Continuation, sourceRef);
+				DynValue continued = handlers.Continuation.Invoke(context, new DynValue[1] { m_ValueStack.Pop().ToDynValue() });
+				ScriptRuntimeException refused = FinishRequest(context, ref continued);
 
 				if (refused != null)
 					throw refused;
@@ -3347,7 +3530,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			EnterCallerChunk(m_ResultsAddress, ref errorPtr);
 			CodeInstruction[] code = m_RunningChunk.Code;
 
-			if (m_Debug.ActiveDebugger == null)
+			if (m_Debug.Watcher == null)
 			{
 				ref CodeInstruction user = ref code[m_ResultsAddress];
 				int count = m_ValueStack.Count - m_FirstResult;
@@ -3375,10 +3558,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private static bool IsLongList(ref LuaValue v)
 		{
-			if (v.Type != DataType.Tuple)
-				return false;
+			return v.Type == DataType.Tuple && ListLength(ref v) > 250;
+		}
 
-			return (v.Object is ValueStack ? ValueStack.VarArgsCount(v.Number) : v.TupleValue.Tuple.Length) > 250;
+		private static int ListLength(ref LuaValue tuple)
+		{
+			return tuple.Object is ValueStack ? ValueStack.VarArgsCount(tuple.Number) : tuple.TupleValue.Tuple.Length;
 		}
 
 		/// <summary>
@@ -3591,7 +3776,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (count == 1)
 						return ReturnValue(ref m_ValueStack[first]);
 
-					if (count > 0 && count <= 250 && m_Debug.ActiveDebugger == null)
+					if (count > 0 && count <= 250 && m_Debug.Watcher == null)
 					{
 						int next = FusedReturnMany(count, first, ref errorPtr);
 
@@ -4110,23 +4295,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
+		// 'score ' .. n: the characters of both in one buffer, so that the text of the number is no garbage. Null for what is not that.
+		private string JoinNumber(ref LuaValue l, ref LuaValue r)
+		{
+			if (l.Type == DataType.String && l.Object != null)
+				return r.Type != DataType.String ? NumberFormatting.Concat(m_Script.JoinBuffer(), (string)l.Object, ref r, false, m_Lua55) : null;
+
+			return r.Type == DataType.String && r.Object != null ? NumberFormatting.Concat(m_Script.JoinBuffer(), (string)r.Object, ref l, true, m_Lua55) : null;
+		}
+
 		private int ExecConcat(ref CodeInstruction i, int instructionPtr)
 		{
 			LuaValue r = m_ValueStack.Pop().ToScalar();
 			LuaValue l = m_ValueStack.Pop().ToScalar();
 
-			// 'score ' .. n: the characters of both in one buffer, so that the text of the number is no garbage.
-			string joined = null;
-
-			if (l.Type == DataType.String)
-			{
-				if (r.Type != DataType.String)
-					joined = NumberFormatting.Concat(m_Script.JoinBuffer(), (string)l.Object, ref r, false, m_Lua55);
-			}
-			else if (r.Type == DataType.String)
-			{
-				joined = NumberFormatting.Concat(m_Script.JoinBuffer(), (string)r.Object, ref l, true, m_Lua55);
-			}
+			string joined = JoinNumber(ref l, ref r);
 
 			if (joined != null)
 			{
@@ -4188,7 +4371,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (i.NumVal != 0)
+			{
 				((Table)tbl.Object).EndArrayKeys();
+				ListWork(ref val);
+			}
 		}
 
 		private void ExecTblInitN(ref CodeInstruction i)
@@ -4383,6 +4569,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					UserData ud = (UserData)obj.Object;
 					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+					ListWork(ref originalIdx); // an indexer gets all the values of u[...]
 
 					if (!(dispatching != null
 						? dispatching.SetUserData(this.GetScript(), ud, constantKey, originalIdx, value, isNameIndex)
@@ -4390,6 +4577,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						return Raise(ScriptRuntimeException.UserDataMissingField(ud.Descriptor, idx.String ?? idx.ToDynValue().ToPrintStringPlain()));
 					}
+
+					if (--m_Debug.CallsUntilClock <= 0)
+						LookAtClock();
 
 					return instructionPtr;
 				}
@@ -4866,6 +5056,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
 					LuaValue v = default(LuaValue);
 					bool found;
+					ListWork(ref originalIdx);
 
 					if (dispatching != null)
 					{
@@ -4889,6 +5080,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (m_Script.MemoryLimit != 0)
 						m_Script.ChargeValue(ref v);
+
+					if (--m_Debug.CallsUntilClock <= 0)
+						LookAtClock();
 
 					m_ValueStack.Push(v);
 					return instructionPtr;

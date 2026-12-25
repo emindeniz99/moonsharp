@@ -15,10 +15,11 @@ A new `Script` runs Lua 5.5; 2.0.0 ran Lua 5.2. One line, before the first `new 
 
 `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;` ([in Unity](unity-setup.md#a-project-whose-scripts-are-lua-52))
 
-Without it, this is what an old game meets, most often first:
+Without it, this is what an old game meets, most often first. The first row holds with Lua 5.2 set too:
 
 | Symptom | Who | Remedy |
 |---|---|---|
+| `attempt to index a nil value (global 'io'): this script was created without files; ...`, the same for `os.exit`, `os.remove`, `os.rename`, `os.tmpname`, `os.getenv`, `os.execute` | .NET servers and tools whose scripts use files or the system after a plain `new Script()`, `Script.RunString` or `RunFile`. In Unity these were never there | `new Script(CoreModules.Preset_Default)`, which has what it had. `require` and `dofile` still read Lua files from the disk: for a script that you do not trust, [`Script.CreateSandboxed()`](safe-scripts.md) has none of it |
 | `InvalidCastException` in C# at `(double)value.ToObject()` or `(double)table["hp"]` | every host that reads numbers as `object` | a whole number is a `long` now: `value.Number`, `value.ToObject<double>()` |
 | `==` and `<` of a script on a C# object give other answers, no error | a class whose `Equals(object)` or `CompareTo(object)` tests `obj is double` | test `long` too |
 | The screen shows `5.0` where it showed `5` | scripts that show the result of `/`, `^` or `math.sqrt` | `//` for a whole number, or `string.format("%d", x)` |
@@ -62,6 +63,7 @@ Console.WriteLine(hp.ToObject().GetType().Name + " " + b + " " + c);
 | A script takes another way after `pcall` | scripts that tried what 2.0.0 refused: a Lua function for an `Action` or `Func` of C#, `hero.Hurt.add(f)` on an `event Action<int>`, `for item in hero:Items()` on an `IEnumerable<string>`, `string.format("%s", nil)` | these work now |
 | `SendMessage is a method of UnityEngine.GameObject that reaches C# by a name in text`, the same for `Invoke`, `InvokeRepeating` and `BroadcastMessage`; `StartCoroutine("Name")` is a bad argument | Unity: scripts that call these on a component or a `GameObject` | `[assembly: MoonSharpShowMember(typeof(GameObject), "SendMessage")]`, or a method of your own ([why](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)) |
 | `bad binary format (Invalid version)` | games that ship `Script.Dump` output | dump again; bytecode belongs to one version of the library and of Lua |
+| `attempt to load a binary chunk (mode is 't')`, from `load(string.dump(f))` as `nil` and a message, from `DoString(dumpAsText)` as a `SyntaxErrorException` | scripts that copy functions through a dump, hosts that keep bytecode as text | a text is source; load your own dump with `DoStream`, `DoFile` or `require`, or set `script.Options.BinaryChunks = BinaryChunks.Allowed` when no text comes from a player |
 
 ```lua
 print(#{1, 2, nil, 4}, "Z" < "a")       -- 2.0.0: 2 false, now: 4 true
@@ -79,6 +81,8 @@ Messages that changed, old first:
 | `cannot access field Speed of userdata<Hero>` | the same and `: it has no public member of that name` |
 | `function is not a function and has no __call metamethod.` (`ArgumentException` of `script.Call`) | `a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?` |
 | an empty `Message` when a dead coroutine is resumed | `cannot resume dead coroutine` |
+| `unexpected symbol near '='` for `if x = 1 then`, `unexpected symbol near '<eof>'` for a block without its `end` | Lua's texts: `'then' expected near '='`, `'end' expected (to close 'if' at line 1) near <eof>` |
+| `table: 0000002A` from `tostring(t)` or `print(t)`, the same for functions, coroutines and userdata; `file (0000002A)` | `table: 0x0000002a`, `file (0x0000002a)`, as Lua writes an address |
 
 `Script.VERSION` is "3.0.0.0". `_VERSION` is "Lua 5.5" in a Lua 5.5 script and "MoonSharp 3.0.0.0" in a Lua 5.2 script. `Script.LUA_VERSION` is
 "5.5" whatever the script runs: ask `script.Options.LanguageVersion`.
@@ -90,7 +94,7 @@ Messages that changed, old first:
 | `CS1061: 'MoonSharpVsCodeDebugServer' does not contain a definition for 'Current'` | hosts that chose the script for VS Code | delete the line: the client sees every script of `AttachToScript` |
 | `CS0535: ... does not implement interface member 'IDebugger.Update(WatchType, IEnumerable<WatchItem>, int)'` | hosts with a debugger of their own | add `int stackFrameIndex` |
 | Such a debugger is asked less often: `GetAction` once for each statement, not for each instruction (3 times in a turn of `while true do x = x + 1 end`, it was 12) | a debugger that counts instructions to stop a script | [limits of the library](safe-scripts.md) |
-| `MissingMethodException` for `set_Current`, `TypeLoadException` for a class with `IDebugger` | a DLL that was compiled against 2.0.0, such as a plugin, and uses one of the two members above | compile it again with the change. Any other such DLL runs as it is: a test runs one |
+| `MissingMethodException` for `set_Current`, `TypeLoadException` for a class with `IDebugger` | a DLL that was compiled against 2.0.0, such as a plugin, and uses one of the two members above | compile it again with the change. Any other such DLL runs as it is: a test runs one. The exception: one that calls `new Script()` and whose scripts use `io` or the system functions of `os` needs a new build with `new Script(CoreModules.Preset_Default)` |
 | `CS0133`, `CS0182`: an expression that must be constant | `Script.VERSION` in an attribute, a `case` or a `const` | it is a field now: `static readonly` instead of `const` |
 | Two warnings, `CS0618`: `JsonTableConverter.JsonToTable`, `SetClrToScriptCustomConversion<T>(Func<T, DynValue>)` | hosts with JSON or converters | `JsonTableConverter.ParseString(json, script).Table`; the second one had the warning in 2.0.0 |
 
@@ -109,7 +113,7 @@ is an asset now, and where a `.txt` copy lies beside a `.lua` file of the same n
 With the same output on 2.0.0 and here: `UserData.RegisterAssembly`, `RegisterType` in every `InteropAccessMode`, the automatic
 policy, proxies, extension methods, `IUserDataType`, operators and metamethod attributes, overloads, `params`, `out`, indexers,
 enums, custom converters, `[MoonSharpModule]`, `DynValue.NewCallback` with tail calls and yields, `script.Call`, coroutines from
-C# with `AutoYieldCounter`, `UnityAssetsScriptLoader` with `require`, the sandbox presets, `PropertyTableAssigner`, the REPL,
+C# with `AutoYieldCounter`, `UnityAssetsScriptLoader` with `require`, the presets of `CoreModules` by name, `PropertyTableAssigner`, the REPL,
 and a descriptor that Hardwire 2.0.0 generated. An exception of C# still passes through `pcall` to the host.
 
 You need nothing else to upgrade. To look something up, [MIGRATING.md](MIGRATING.md#index-by-topic) has every change with its reason, behind an index

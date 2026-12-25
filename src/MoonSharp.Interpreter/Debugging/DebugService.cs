@@ -40,6 +40,17 @@ namespace MoonSharp.Interpreter.Debugging
 		}
 
 		/// <summary>
+		/// Asks the script to stop in the debugger at its next statement, as when <see cref="IDebugger.IsPauseRequested"/>
+		/// answers true. Any thread may call it. A script that runs sees it at once, or within 10,000 instructions when
+		/// the call comes from another thread in the same moment as an instruction; when no script runs, the next call
+		/// of the host stops at its first statement. Nothing happens after the debugger was detached.
+		/// </summary>
+		public void RequestPause()
+		{
+			m_Processor.RequestDebuggerPause();
+		}
+
+		/// <summary>
 		/// The lines of a file that can have a breakpoint, in order.
 		/// </summary>
 		public List<int> GetBreakpointLines(SourceCode src)

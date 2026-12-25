@@ -4,9 +4,9 @@ Made by `cases.sh`; [README.md](README.md) says what the columns mean.
 
 | Folder | Cases | Read | | To run | As in Node | | of them: types only | only define | Broken |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **all** | 11670 | 11608 | 99.4% | 9036 | 8950 | 99.0% | 510 | 3502 | 0 |
-| **compiler** | 6242 | 6212 | 99.5% | 5090 | 5043 | 99.0% | 333 | 2059 | 0 |
-| **conformance** | 5428 | 5396 | 99.4% | 3946 | 3907 | 99.0% | 177 | 1443 | 0 |
+| **all** | 11670 | 11608 | 99.4% | 9036 | 8952 | 99.0% | 510 | 3502 | 0 |
+| **compiler** | 6242 | 6212 | 99.5% | 5090 | 5044 | 99.0% | 333 | 2059 | 0 |
+| **conformance** | 5428 | 5396 | 99.4% | 3946 | 3908 | 99.0% | 177 | 1443 | 0 |
 | conformance/Symbols | 8 | 8 | 100.0% | 8 | 8 | 100.0% | 0 | 5 | 0 |
 | conformance/additionalChecks | 1 | 1 | 100.0% | 1 | 1 | 100.0% | 0 | 0 | 0 |
 | conformance/ambient | 22 | 22 | 100.0% | 16 | 16 | 100.0% | 11 | 0 | 0 |
@@ -50,7 +50,7 @@ Made by `cases.sh`; [README.md](README.md) says what the columns mean.
 | conformance/node | 82 | 79 | 96.3% | 0 | 0 |  | 0 | 0 | 0 |
 | conformance/nonjsExtensions | 5 | 5 | 100.0% | 2 | 2 | 100.0% | 0 | 0 | 0 |
 | conformance/override | 27 | 27 | 100.0% | 21 | 21 | 100.0% | 0 | 15 | 0 |
-| conformance/parser | 817 | 813 | 99.5% | 427 | 423 | 99.0% | 69 | 171 | 0 |
+| conformance/parser | 817 | 813 | 99.5% | 427 | 424 | 99.2% | 69 | 171 | 0 |
 | conformance/pedantic | 2 | 2 | 100.0% | 2 | 2 | 100.0% | 0 | 0 | 0 |
 | conformance/references | 15 | 15 | 100.0% | 0 | 0 |  | 0 | 0 | 0 |
 | conformance/salsa | 41 | 41 | 100.0% | 13 | 13 | 100.0% | 1 | 4 | 0 |

@@ -61,7 +61,6 @@ compiler/moduleSharesNameWithImportDeclarationInsideIt3.ts	run	ends with SyntaxE
 compiler/moduleSharesNameWithImportDeclarationInsideIt5.ts	parse	moduleSharesNameWithImportDeclarationInsideIt5.ts: SyntaxError: Identifier 'M' has already been declared (11:12)
 compiler/moduleSharesNameWithImportDeclarationInsideIt5.ts	run	ends with SyntaxError (SyntaxError: Identifier 'M' has already been declared (moduleSharesNameWithImportDeclarationInsideIt5.ts:11:12)) and not ran
 compiler/optionalChainWithInstantiationExpression1.ts	parse	optionalChainWithInstantiationExpression1.ts: takes what is wrong: An instantiation expression cannot be followed by a property access.
-compiler/overshifts.ts	run	says Three = Object{1="E", 31="C", 134217727="G", A=2147483647, 2147483647="A", B=4294967295, 4294967295="H", C=31, D=4294967295, E=1, F=4294967295, G=134217727, H=4294967295} and not Three = Object{1="E", 31="C", 134217727="G", 2147483647="A", A=2147483647, B=4294967295, 4294967295="H", C=31, D=429
 compiler/parameterPropertyInConstructor3.ts	run	ends with ran and not SyntaxError (Classes may not have a field named 'constructor')
 compiler/parseAssertEntriesError.ts	parse	index.ts: takes what is wrong: Identifier or string literal expected.
 compiler/parseImportAttributesError.ts	parse	index.ts: takes what is wrong: Identifier or string literal expected.
@@ -133,7 +132,6 @@ conformance/parser/ecmascript5/ErrorRecovery/ParameterLists/parserErrorRecovery_
 conformance/parser/ecmascript5/Generics/parserMemberAccessExpression1.ts	parse	parserMemberAccessExpression1.ts: takes what is wrong: An instantiation expression cannot be followed by a property access.
 conformance/parser/ecmascript5/Generics/parserMemberAccessOffOfGenericType1.ts	parse	parserMemberAccessOffOfGenericType1.ts: takes what is wrong: An instantiation expression cannot be followed by a property access.
 conformance/parser/ecmascript5/parserImportDeclaration1.ts	run	ends with ran and not ReferenceError (TypeScriptServices is not defined)
-conformance/parser/ecmascript5/parserRealSource2.ts	run	says TypeScript = Object{hasFlag=function hasFlag/2{}[], ErrorRecoverySet=Object{0="None", 1="Comma", 2="SColon", 4="Asg", 8="BinOp", 16="RBrack", 32="RCurly", 64="RParen", 128="Dot", 256="Colon", 512="Pri and not TypeScript = Object{hasFlag=function hasFlag/2{}[], ErrorRecoverySet=Object{0="None", 
 conformance/scanner/ecmascript5/scannerImportDeclaration1.ts	run	ends with ran and not ReferenceError (TypeScriptServices is not defined)
 conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.1.ts	parse	awaitUsingDeclarations.1.ts: SyntaxError: 'using' may not stand at the top level of a script or in a case of a switch (42:9)
 conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.1.ts	run	ends with SyntaxError (SyntaxError: 'using' may not stand at the top level of a script or in a case of a switch (awaitUsingDeclarations.1.ts:42:9)) and not ran

@@ -44,6 +44,9 @@ namespace JsEngine
 			if (frame.FromHost)
 				return Went.Out;
 
+			if (frame.Steps)
+				return HasStepped(GeneratorIn(function, bp), frame.Result) ? Went.To : Went.Wrong;
+
 			Stack[m_Frames[m_FrameCount - 1].Base + frame.Result].Set(ref m_Result);
 			return Went.To;
 		}
@@ -274,6 +277,12 @@ namespace JsEngine
 					Error = b;
 					m_IsNew = false;
 					return CloseIterator(a, true);
+				case Op.MakeArguments:
+					{
+						int first, count = ArgumentsAt(out first);
+						Stack[a].SetObject(Tag.Object, ArgumentsOf(self, first, count));
+						return true;
+					}
 				case Op.MapArguments:
 					{
 						var o = (JsArray)((PlainObject)Stack[a].Object).Data;

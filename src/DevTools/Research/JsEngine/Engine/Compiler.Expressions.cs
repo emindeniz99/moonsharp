@@ -364,6 +364,9 @@ namespace JsEngine
 					break;
 				case NodeKind.MemberExpression:
 					{
+						if (m_ArgumentsStay && ReadArgument((MemberExpression)e, to))
+							break;
+
 						Reference r = MakeReference((MemberExpression)e, null);
 						int from = Here - 1;
 						GetMember(r, to);
@@ -961,6 +964,10 @@ namespace JsEngine
 				|| m_Code.Items[at + 1].Op == Op.GetElem && m_Code.Items[at + 1].C == register)
 				return;
 
+			// Of arguments[i].x the usual read jumps behind the first.
+			if (at > 0 && m_Code.Items[at - 1].Op == Op.MakeArguments)
+				return;
+
 			// One Through for all reads of a.b.c.d.
 			for (int k = at - 1; k >= 0 && k > at - 100; k--)
 				if (m_Code.Items[k].Op == Op.Through)
@@ -1447,6 +1454,9 @@ namespace JsEngine
 			if (start >= 0)
 				Patch(start, Here);
 
+			if (m != null && inner == null && !m.Optional && !optional && template == null && eval == null && PassArguments(m, arguments, f, to))
+				return;
+
 			int n = Arguments(arguments);
 
 			if (template != null)
@@ -1460,10 +1470,74 @@ namespace JsEngine
 			else if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
 				Emit(Op.KnownCall, f, to, 0, m.Name == "push" ? 0 : 1);
 
+			// f.call(x, ..) and f.apply(x, list) are calls of f itself, unless somebody changed that; the first Call is for then.
+			bool isDirect = m != null && inner == null && !m.Optional && !optional && template == null && eval == null, isCall = isDirect && m.Name == "call" && n >= 0,
+				isApply = isDirect && m.Name == "apply" && n == 2;
+
+			if (isCall || isApply)
+				Emit(Op.KnownCall, f, to, n, isCall ? 2 : 4);
+
 			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);
+
+			if (isCall || isApply)
+			{
+				done = Emit(Op.Jmp, 0, 0, 0);
+
+				if (n == 0)
+					Temporary(); // for its this
+
+				Emit(Op.Call, f + 1, to, n == 0 ? 1 : 0, isApply ? ~0 : Math.Max(n - 1, 0));
+			}
 
 			if (done >= 0)
 				Patch(done, Here);
+		}
+
+		bool IsArguments(Node n)
+		{
+			var id = n as Identifier;
+			return id != null && id.Name == "arguments" && !id.Dynamic && !id.Parenthesized && Of(id) == null;
+		}
+
+		// arguments.length and arguments[i] in a function that keeps them on the stack.
+		bool ReadArgument(MemberExpression m, int to)
+		{
+			if (!IsArguments(m.Object) || m.Optional || !(m.Computed || m.Name == "length"))
+				return false;
+
+			if (!m.Computed)
+			{
+				Emit(Op.KnownCall, to, 0, 0, 5);
+				return true;
+			}
+
+			int save = m_Next;
+			double at = m.Property.Kind == NodeKind.NumericLiteral ? ((NumericLiteral)m.Property).Value : -1;
+			bool isPlace = at >= 0 && at < 1000 && at == (int)at;
+			int key = isPlace ? ~Constant(at) : Register(m.Property), o = Temporary();
+			Emit(Op.KnownCall, to, isPlace ? (int)at : key, 0, isPlace ? 7 : 6);
+			Emit(Op.MakeArguments, o, 0, 0);
+			Emit(Op.GetElem, to, o, key);
+			m_Next = save;
+			return true;
+		}
+
+		// f.apply(x, arguments): f(..) with what this function got. f, x: in registers, one after the other.
+		bool PassArguments(MemberExpression m, Expression[] arguments, int f, int to)
+		{
+			if (!m_ArgumentsStay || m.Name != "apply" || arguments.Length != 2 || arguments[0].Kind == NodeKind.SpreadElement || !IsArguments(arguments[1]))
+				return false;
+
+			Expr(arguments[0], Temporary());
+			int list = Temporary();
+			m_Position = m.NameStart;
+			Emit(Op.KnownCall, f, to, 0, 3);
+			Emit(Op.MakeArguments, list, 0, 0);
+			Emit(Op.Call, f, to, 0, 2);
+			int done = Emit(Op.Jmp, 0, 0, 0);
+			Emit(Op.Call, f + 1, to, 0, ~0);
+			Patch(done, Here);
+			return true;
 		}
 
 		void Yield(YieldExpression y, int to)

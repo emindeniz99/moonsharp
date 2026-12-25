@@ -151,6 +151,9 @@ namespace JsEngine
 						if (slot < 0 && Global.IsClosed || slot >= 0 && (flags & Flags.Configurable) == 0 && (flags & (Flags.Accessor | Flags.Writable | Flags.Enumerable)) != (Flags.Writable | Flags.Enumerable))
 							return FailType("Cannot declare global function '" + name + "'");
 
+						if (i.N == 2)
+							return true;
+
 						if ((flags & Flags.Configurable) != 0)
 							flags = function.Eval ? Flags.All : Flags.Writable | Flags.Enumerable;
 
@@ -377,6 +380,37 @@ namespace JsEngine
 						AddError(d, b);
 						return true;
 					}
+				case Op.FindName:
+					return FindName(b, function.Names[i.C], a);
+				case Op.GetHeld:
+					return GetHeld(b, function.Names[i.C], i.N != 0, a);
+				case Op.SetHeld:
+					return SetHeld(Stack[a], function.Names[i.B], c);
+				case Op.HeldThis:
+					return Return(a, b.IsObject && ((PlainObject)b.Object).Data is EvalVariables ? Value.Undefined : b);
+				case Op.ToObject:
+					{
+						JsObject o;
+						return ToObject(Stack[a], out o) && Return(a, ValueOf(o));
+					}
+				case Op.EvalVariables:
+					Charge(PlainObject.Bytes);
+					return Return(a, Value.Of(new PlainObject(NewRoot(null)) { Data = new EvalVariables() }));
+				case Op.DeclareIn:
+					{
+						JsObject o = ObjectOf(ref Stack[a]);
+
+						if (i.N != 0 || o.Shape.Find(function.Names[i.B]) < 0)
+							Define(o, function.Names[i.B], Flags.All, i.N != 0 ? c : Value.Undefined);
+
+						return true;
+					}
+				case Op.IsEval:
+					return Return(a, Value.Of(b.IsFunction && b.Object == m_Eval));
+				case Op.DirectEval:
+					return DirectEval(function.Sites[function.Code[m_Pc].A], bp, b, bp + i.C, a);
+				case Op.Site:
+					return true;
 				case Op.UsingEnd:
 					return EndUsing(a, bp + i.B, bp + i.C);
 				default: // Op.Power

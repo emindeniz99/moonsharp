@@ -10,7 +10,7 @@ namespace JsEngine
 		static readonly Variable s_Meta = new Variable { Name = "import.meta", Kind = VariableKind.Const };
 
 		readonly HashSet<Variable> m_External; // of a module, shared with the functions in it; else null
-		readonly string m_File; // the name of the module, for import()
+		string m_File; // the name of the module, for import()
 
 		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript)
 		{

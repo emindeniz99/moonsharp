@@ -44,6 +44,8 @@ namespace JsEngine
 		readonly List<Scope> m_Scopes = new List<Scope>();
 		ClassNode m_Class; // of a constructor: its fields
 		Dictionary<string, Name> m_Private; // the #names of the class that this function stands in
+		// Computed names of fields are evaluated once, with the class: each in a variable that no script sees.
+		readonly Dictionary<PropertyDefinition, Variable> m_FieldKeys;
 		readonly bool m_Strict;
 		Scope m_Scope;
 		readonly List<Instr> m_Code = new List<Instr>();
@@ -78,7 +80,12 @@ namespace JsEngine
 			m_Strict = scope.Strict;
 
 			if (parent != null)
+			{
 				m_Private = parent.m_Private;
+				m_FieldKeys = parent.m_FieldKeys;
+			}
+			else
+				m_FieldKeys = new Dictionary<PropertyDefinition, Variable>();
 		}
 
 		public static FunctionCode Compile(Runtime runtime, string source, bool typeScript = false)
@@ -309,8 +316,8 @@ namespace JsEngine
 
 		void Field(PropertyDefinition p)
 		{
-			if (p.Computed || p.Accessor)
-				throw NotYet("a field with a computed name or an accessor");
+			if (p.Accessor)
+				throw NotYet("an accessor field");
 
 			int save = m_Next;
 			Scope outer = m_Scope;
@@ -321,11 +328,14 @@ namespace JsEngine
 				m_Scope = p.Scope;
 			}
 
-			string text = KeyText(p.Key);
+			string text = p.Computed ? null : KeyText(p.Key);
+			int key = p.Computed ? ReadVariable(m_FieldKeys[p], Temporary()) : 0;
 			int value = p.Value == null ? ~Constant(Value.Undefined) : Named(p.Value, text, -1);
 			m_Position = p.Start;
 
-			if (text != null && Runtime.IndexOf(text) >= 0)
+			if (p.Computed)
+				Emit(Op.DefineElem, 0, key, value);
+			else if (Runtime.IndexOf(text) >= 0)
 				Emit(Op.DefineElem, 0, ~Constant(Value.Of(text)), value);
 			else
 				Emit(Op.SetField, 0, p.Key.Kind == NodeKind.PrivateIdentifier ? Cache(Private(p.Key)) : Cache(text), value, 1);
@@ -616,9 +626,17 @@ namespace JsEngine
 			if (to < 0)
 				to = Temporary();
 
-			if (v == null)
-				Emit(orUndefined ? Op.GetGlobalOr : Op.GetGlobal, to, 0, Cache(id.Name));
-			else if (IsOwn(v))
+			if (v != null)
+				return ReadVariable(v, to);
+
+			Emit(orUndefined ? Op.GetGlobalOr : Op.GetGlobal, to, 0, Cache(id.Name));
+			return to;
+		}
+
+		// One in a cell.
+		int ReadVariable(Variable v, int to)
+		{
+			if (IsOwn(v))
 				Emit(Op.GetCell, to, v.Slot, NameFor(v));
 			else
 				Emit(Op.GetUp, to, CaptureOf(v), NameFor(v));

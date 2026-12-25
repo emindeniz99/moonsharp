@@ -99,6 +99,8 @@ namespace JsEngine.Parsing
 		internal bool Written;
 		/// <summary>A with or a direct eval may answer this name first when the script runs.</summary>
 		public bool Dynamic;
+		/// <summary>The parser's: the variable outside that a function of a block gives its value to, which is never the parameter of a catch.</summary>
+		internal bool PassesCatch;
 
 		protected Expression(NodeKind kind) : base(kind) { }
 	}
@@ -199,6 +201,8 @@ namespace JsEngine.Parsing
 		public int EvalAt;
 		/// <summary>For the compiler: what a `with` looks into, or the object with the variables that an eval added to a function.</summary>
 		public Variable Dynamic;
+		/// <summary>The second one of a function with defaults or patterns: for an eval in the body, whose variables the parameters do not see.</summary>
+		public Variable BodyDynamic;
 		/// <summary>Function scopes: `arguments`, `this`, `new.target` or `super` is used here or in an arrow function inside; an arrow function has them set when it must capture them.</summary>
 		public bool UsesArguments, UsesThis, UsesNewTarget, UsesSuper;
 		/// <summary>Function scopes: how often `arguments` is used other than to read arguments[i] and arguments.length or to pass it on with apply, call or `...`: who has it can write to it.</summary>
@@ -229,6 +233,7 @@ namespace JsEngine.Parsing
 		internal Variable Split(Variable parameter)
 		{
 			var v = new Variable { Name = parameter.Name, Kind = VariableKind.Var, Scope = this, Captured = true, Assigned = true, Writes = 2, StartsAs = parameter };
+			parameter.Body = v;
 
 			if (Count == Variables.Length)
 				System.Array.Resize(ref Variables, Count * 2);

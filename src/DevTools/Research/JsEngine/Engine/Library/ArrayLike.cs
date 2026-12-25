@@ -417,6 +417,21 @@ namespace JsEngine
 
 		// ---- the array that a method makes ----
 
+		object m_ArraySpecies; // the getter in the library
+		Shape m_SpeciesShape; // the shape of Array for which the slot is right
+		int m_ArraySpeciesSlot;
+
+		bool HasPlainSpecies()
+		{
+			if (m_Array.Shape != m_SpeciesShape)
+			{
+				m_SpeciesShape = m_Array.Shape;
+				m_ArraySpeciesSlot = m_SpeciesShape.Find(SymbolSpecies);
+			}
+
+			return m_ArraySpeciesSlot >= 0 && m_Array.Slot(m_ArraySpeciesSlot).Object == m_ArraySpecies;
+		}
+
 		// Stack[made] = what `this` makes of itself, new Class(length) of its class if it is an array of a subclass, or undefined for a plain array.
 		bool OpenSpecies(int at, double length, int made)
 		{
@@ -434,7 +449,7 @@ namespace JsEngine
 			if (!Get(ref self, NameConstructor, made))
 				return false;
 
-			if (Stack[made].HasProperties && Stack[made].Object != m_Array)
+			if (Stack[made].HasProperties && (Stack[made].Object != m_Array || !HasPlainSpecies()))
 			{
 				Value own = Stack[made];
 

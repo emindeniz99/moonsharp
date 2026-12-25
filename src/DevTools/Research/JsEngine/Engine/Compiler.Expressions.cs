@@ -456,6 +456,12 @@ namespace JsEngine
 						break;
 					}
 
+					if (m_InField)
+					{
+						Emit(Op.LoadK, to, Constant(Value.Undefined), 0);
+						break;
+					}
+
 					if (m_Kind == FunctionKind.Arrow)
 					{
 						Emit(Op.GetUp, to, CaptureOf(s_NewTarget), 0);
@@ -1150,6 +1156,8 @@ namespace JsEngine
 				return ~plain;
 			}
 
+			int isMade = 0;
+
 			if (spread == arguments.Length - 1 && plain == spread)
 				Expr((Expression)((SpreadElement)arguments[spread]).Argument, list);
 			else
@@ -1157,6 +1165,7 @@ namespace JsEngine
 				var rest = new Expression[arguments.Length - plain];
 				System.Array.Copy(arguments, plain, rest, 0, rest.Length);
 				Array(rest, list);
+				isMade = 2;
 			}
 
 			int position = m_Position;
@@ -1164,7 +1173,7 @@ namespace JsEngine
 			if (spread >= 0)
 				m_Position = ((SpreadElement)arguments[spread]).Argument.Start;
 
-			Emit(Op.Spread, list, 0, 0);
+			Emit(Op.Spread, list, 0, isMade);
 			m_Position = position;
 			return ~plain;
 		}
@@ -1668,7 +1677,12 @@ namespace JsEngine
 			EnterScope(c.Scope);
 
 			if (c.SuperClass != null)
+			{
+				Dictionary<string, Name> own2 = m_Private;
+				m_Private = privates;
 				heritage = Expr(c.SuperClass, Temporary());
+				m_Private = own2;
+			}
 
 			foreach (Node n in c.Body)
 			{
@@ -1728,7 +1742,7 @@ namespace JsEngine
 					inner.m_Rest = new Variable { Slot = inner.Temporary() };
 					int f = inner.Temporary(3);
 					inner.Emit(Op.SuperConstructor, f, 0, 0);
-					inner.Emit(Op.Spread, f + 2, inner.m_Rest.Slot, 0, 1);
+					inner.Emit(Op.Spread, f + 2, inner.m_Rest.Slot, 1, 1);
 					inner.Emit(Op.New, f, f, -1, ~0);
 					inner.Emit(Op.SetThis, 0, f, 0);
 				}

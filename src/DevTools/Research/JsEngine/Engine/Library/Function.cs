@@ -177,7 +177,9 @@ namespace JsEngine
 			Value on = Value.Of(target);
 			double length = 0;
 
-			if (properties.Shape.Proto != FunctionProto && !SetPrototype(f, properties.Shape.Proto))
+			JsObject proto;
+
+			if (!PrototypeOf(properties, out proto) || proto != FunctionProto && !SetPrototype(f, proto))
 				return false;
 
 			Descriptor known;

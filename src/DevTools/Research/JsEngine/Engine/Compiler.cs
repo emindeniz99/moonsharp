@@ -134,6 +134,7 @@ namespace JsEngine
 		Variable m_Rest; // a rest parameter that needs no array as long as it is only spread
 		bool m_RestIsRead;
 		// Registers for the arrow functions in it: a cell with `this` in a constructor of a class with extends, whose super() an arrow function may call; new.target; the function itself.
+		bool m_InField; // new.target is undefined
 		int m_ThisCell = -1, m_NewTarget = -1, m_Callee = -1;
 		bool m_ThisIsThere = true; // false in a constructor of a class with extends until super() surely ran
 		int m_Next = 1, m_Max = 1;
@@ -509,6 +510,9 @@ namespace JsEngine
 					WriteVariable(v, InCell(p) ? ReadVariable(p, Temporary()) : p.Slot, true);
 					m_Next = save;
 				}
+
+				if (f.Scope.Dynamic != null && f.Scope.BodyStart > 0)
+					f.Scope.BodyDynamic = EvalVariables(f.Scope);
 			});
 
 			if (m_Kind == FunctionKind.Constructor && !isEarly)
@@ -617,8 +621,11 @@ namespace JsEngine
 
 				if (b != null)
 				{
+					inner.m_InField = true;
+					inner.Emit(Op.LoadK, inner.m_NewTarget = inner.Temporary(), inner.Constant(Value.Undefined), 0);
 					inner.EnterScope(b.Scope);
 					inner.Statements(b.Body);
+					inner.m_InField = false;
 				}
 				else
 					inner.Field(p, 0);
@@ -695,8 +702,16 @@ namespace JsEngine
 			}
 
 			string text = p.Computed ? null : KeyText(p.Key);
-			int key = p.Computed ? ReadVariable(m_FieldKeys[p], Temporary()) : 0;
+			int key = p.Computed ? ReadVariable(m_FieldKeys[p], Temporary()) : 0, target = m_NewTarget;
+			bool isField = m_InField;
+			m_InField = true;
+
+			if (p.Scope != null && p.Scope.UsesNewTarget)
+				Emit(Op.LoadK, m_NewTarget = Temporary(), Constant(Value.Undefined), 0);
+
 			int value = p.Value == null ? ~Constant(Value.Undefined) : Named(p.Value, text, -1);
+			m_NewTarget = target;
+			m_InField = isField;
 			m_Position = p.Start;
 			Decorated decorated = null;
 
@@ -1088,7 +1103,12 @@ namespace JsEngine
 
 			if (v == s_This || v == s_Arguments || v == s_NewTarget || v == s_Callee)
 			{
-				if (m_Parent.m_Kind == FunctionKind.Arrow)
+				if (v == s_NewTarget && m_Parent.m_InField)
+				{
+					capture.From = CaptureFrom.Value;
+					capture.Index = m_Parent.m_NewTarget;
+				}
+				else if (m_Parent.m_Kind == FunctionKind.Arrow)
 					capture.Index = m_Parent.CaptureOf(v);
 				else
 				{
@@ -1266,6 +1286,14 @@ namespace JsEngine
 
 			if ((v.Kind == VariableKind.Const || v.Kind == VariableKind.Import || v.Kind == VariableKind.FunctionName) && !declares)
 			{
+				// One that is not there yet is that error.
+				if (v.Kind == VariableKind.Const && v.NeedsCheck)
+				{
+					int save = m_Next;
+					ReadVariable(v, Temporary());
+					m_Next = save;
+				}
+
 				if (v.Kind != VariableKind.FunctionName || m_Strict)
 					Emit(Op.Fail, Constant(Value.Of("Assignment to constant variable.")), 0, 0);
 
@@ -1437,7 +1465,7 @@ namespace JsEngine
 							Node element = rest ? ((SpreadElement)one).Argument : one;
 							Reference to = Place(element);
 							int value = Temporary();
-							Emit(rest ? Op.IteratorRest : Op.IteratorNext, list, value, 0);
+							Emit(rest ? Op.IteratorRest : Op.IteratorNext, list, value, one == null ? 1 : 0);
 
 							if (one != null)
 								Assign(element, value, declares, to);
@@ -1668,8 +1696,15 @@ namespace JsEngine
 							// A function: EnterScope has made it.
 							var f = (FunctionNode)((DeclarationStatement)n).Declaration;
 
+							// The variable is that of the function, whatever a `with` between them has.
 							if (f.Outer != null)
-								Write(f.Outer, Read(f.Id, -1), false);
+							{
+								Scope inner = m_Scope;
+								int made = Read(f.Id, -1);
+								m_Scope = m_Scope.Function;
+								Write(f.Outer, made, false);
+								m_Scope = inner;
+							}
 
 							break;
 						}

@@ -18,7 +18,7 @@ namespace JsEngine
 		{
 			public Value Of; // undefined after the end
 			public IterationKind Kind;
-			double m_At;
+			public double At;
 
 			public override int Step(Runtime r, int to)
 			{
@@ -39,13 +39,13 @@ namespace JsEngine
 				else if (!r.Get(ref Of, r.NameLength, to) || !r.ToNumber(ref r.Stack[to], out length))
 					return -1;
 
-				if (!(m_At < Math.Floor(length)))
+				if (!(At < Math.Floor(length)))
 				{
 					Of = Value.Undefined;
 					return 0;
 				}
 
-				Value key = Value.Of(m_At++);
+				Value key = Value.Of(At++);
 
 				if (Kind == IterationKind.Keys)
 				{
@@ -243,7 +243,7 @@ namespace JsEngine
 		}
 
 		// Stack[at], anything iterable, becomes an iterator in Stack[at] and Stack[at + 1].
-		bool OpenIterator(int at)
+		bool OpenIterator(int at, bool hasMethod = false) // hasMethod: Stack[at + 1] is its Symbol.iterator, which is read once
 		{
 			if (Stack[at].IsArray && IteratesPlainly((JsArray)Stack[at].Object))
 			{
@@ -253,7 +253,7 @@ namespace JsEngine
 
 			Value self = Stack[at];
 
-			if (self.IsNullish || !Get(ref self, SymbolIterator, at + 1))
+			if (self.IsNullish || !hasMethod && !Get(ref self, SymbolIterator, at + 1))
 				return self.IsNullish && NotIterable(ref self);
 
 			if (!Stack[at + 1].IsFunction)
@@ -388,6 +388,14 @@ namespace JsEngine
 		{
 			Value self = Stack[at], error = Error;
 			bool plain = self.IsUndefined || Stack[at + 1].IsNumber, isNew = m_IsNew;
+
+			// Nobody asks an iterator of an array to return, unless a script gave it something for that.
+			if (plain && !self.IsUndefined && HasReturn())
+			{
+				plain = false;
+				self = MakeIterator(ArrayIteratorProto, new ArrayIterator { Of = self, At = Stack[at + 1].Number });
+			}
+
 			ForgetIterator(at);
 
 			if (plain || failed && m_Stopped)
@@ -402,6 +410,16 @@ namespace JsEngine
 			}
 
 			return ok && !failed;
+		}
+
+		bool HasReturn()
+		{
+			JsObject o = ArrayIteratorProto;
+
+			while (o != null && o.Shape.Find(NameReturn) < 0)
+				o = Above(o);
+
+			return o != null || m_HasProxy && EndsAtProxy(ArrayIteratorProto);
 		}
 
 		bool CallReturn(Value self)
@@ -424,7 +442,7 @@ namespace JsEngine
 		}
 
 		// Stack[at] as an array of what it gives one after the other. An array that is iterated plainly is one itself, so do not change it.
-		bool ToList(int at)
+		bool ToList(int at, bool hasMethod = false)
 		{
 			// The callers read the items without a look at accessors or at the elements of prototypes.
 			if (Stack[at].IsArray && ((JsArray)Stack[at].Object).Odd == null && IteratesPlainly((JsArray)Stack[at].Object) && !HasProtoItems((JsArray)Stack[at].Object))
@@ -439,7 +457,11 @@ namespace JsEngine
 			JsArray items = MakeArray(new Value[0], 0);
 			Stack[state + 3].SetObject(Tag.Array, items);
 			Stack[state].Set(ref Stack[at]);
-			int step = OpenIterator(state) ? 1 : -1;
+
+			if (hasMethod)
+				Stack[state + 1].Set(ref Stack[at + 1]);
+
+			int step = OpenIterator(state, hasMethod) ? 1 : -1;
 
 			while (step > 0 && (step = StepIterator(state, state + 2)) > 0)
 				if (!Work(4) || !SetItem(items, items.Length, ref Stack[state + 2]))

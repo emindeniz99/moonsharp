@@ -17,6 +17,8 @@ namespace JsEngine
 		public bool FindScriptVariable(string name, out ScriptVariable v) { return m_ScriptVariables.TryGetValue(name, out v); }
 
 		// isGlobal: var or a function.
+		public bool IsLexical(string name) { return m_ScriptVariables.ContainsKey(name); }
+
 		public void CheckDeclaration(string name, bool isGlobal)
 		{
 			Name known = NameOf(name, false);

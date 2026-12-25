@@ -607,7 +607,7 @@ namespace JsEngine
 
 			if (above != null)
 			{
-				Stack[to].SetNumber(above.Length);
+				Stack[to].SetNumber(above.Size);
 				return true;
 			}
 
@@ -750,7 +750,7 @@ namespace JsEngine
 
 				if (above != null)
 				{
-					Stack[to].SetNumber(above.Length);
+					Stack[to].SetNumber(above.Size);
 					return true;
 				}
 			}
@@ -1028,11 +1028,10 @@ namespace JsEngine
 				string s = Rope.TextOf(self.Object);
 
 				if (at < s.Length)
+				{
 					Stack[to].SetObject(Tag.String, Character(s[at]));
-				else
-					Stack[to].SetEmpty(Tag.Undefined);
-
-				return true;
+					return true;
+				}
 			}
 
 			JsObject start = StartOf(ref self, null, "read");
@@ -1523,6 +1522,16 @@ namespace JsEngine
 					return view != o || WriteView(o, -1, ref copy);
 			}
 
+			// A setter for a place, on the prototype of a number or a text.
+			if (at >= 0 && m_HasOdd && !self.HasProperties && !self.IsNullish && !(self.IsText && at < Rope.LengthOf(self.Object)))
+				for (JsObject o = StartOf(ref self, null, "set"); o != null; o = Above(o))
+				{
+					Accessor pair = AccessorAt(o, at);
+
+					if (pair != null && pair.Setter != null)
+						return CallWith(pair.Setter, self, 1, copy, Top());
+				}
+
 			if (at < 0 || !self.HasProperties)
 				return Put(ref self, name ?? NameOf(NumberText(at), true), ref copy);
 
@@ -1641,6 +1650,8 @@ namespace JsEngine
 				}
 			}
 
+			bool hasStock = false; // an object that is no function can have it too
+
 			if (f.HasProperties)
 			{
 				int own;
@@ -1660,10 +1671,14 @@ namespace JsEngine
 					Stack[to].SetBoolean(Stack[own].Truthy);
 					return true;
 				}
+
+				hasStock = Stack[own].IsFunction;
 			}
 
 			if (f.IsFunction)
 				RememberInstance((JsFunction)f.Object);
+			else if (hasStock)
+				return Return(to, false);
 			else
 				return FailType("Right-hand side of 'instanceof' is not " + (f.HasProperties ? "callable" : "an object"));
 

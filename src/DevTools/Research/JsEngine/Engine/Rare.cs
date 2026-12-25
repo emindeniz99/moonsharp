@@ -257,7 +257,7 @@ namespace JsEngine
 					return !Stack[a].IsNullish || NotTakenApart(ref Stack[a], null);
 				case Op.IteratorNext:
 					{
-						int step = StepIterator(a, bp + i.B);
+						int step = StepIterator(a, bp + i.B, false, i.C != 0);
 
 						if (step == 0)
 							Stack[bp + i.B].SetEmpty(Tag.Undefined);
@@ -518,7 +518,7 @@ namespace JsEngine
 				if ((k & 1023) == 0 && !Room(48 * Math.Min(1024, elements.Near - k)))
 					return false;
 
-				if ((!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null) && (elements.Odd == null || (elements.Odd.FlagsOf(k) & Flags.Enumerable) != 0) && (seen == null || seen.Add(NumberText(k))))
+				if ((!elements.Items[k].IsHole || elements.Odd != null && elements.Odd.AccessorAt(k) != null) && (seen == null || seen.Add(NumberText(k))) && (elements.Odd == null || (elements.Odd.FlagsOf(k) & Flags.Enumerable) != 0))
 					items.Add(Value.Of(NumberText(k)));
 			}
 
@@ -530,7 +530,7 @@ namespace JsEngine
 					return false;
 
 				foreach (int place in places)
-					if ((elements.Odd == null || (elements.Odd.FlagsOf(place) & Flags.Enumerable) != 0) && (seen == null || seen.Add(NumberText(place))))
+					if ((seen == null || seen.Add(NumberText(place))) && (elements.Odd == null || (elements.Odd.FlagsOf(place) & Flags.Enumerable) != 0))
 						items.Add(Value.Of(NumberText(place)));
 			}
 

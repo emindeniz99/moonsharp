@@ -391,10 +391,15 @@ namespace JsEngine
 
 				JsObject p = start;
 
-				while (!found && r.Work(1) && r.PrototypeOf(p, out p) && p != null)
-					found = p == x;
+				while (!found && p != null)
+				{
+					if (!r.Work(1) || !r.PrototypeOf(p, out p))
+						return false;
 
-				return (p == null || found) && r.Return(to, found);
+					found = p == x;
+				}
+
+				return r.Return(to, found);
 			});
 			Method(ObjectProto, "propertyIsEnumerable", 1, (r, at, n, to) =>
 			{

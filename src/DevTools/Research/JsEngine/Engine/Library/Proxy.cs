@@ -97,7 +97,13 @@ namespace JsEngine
 
 			Value handler = ValueOf(p.Handler);
 
-			if (!Work(4) || !Spare(1, out own) || !Get(ref handler, NameOf(what, true), own))
+			if (!Work(4) || !Spare(1, out own))
+				return false;
+
+			// The handler can be a proxy too.
+			m_NativeDepth++;
+
+			if (!Deeper(Get(ref handler, NameOf(what, true), own)))
 				return false;
 
 			if (p.Handler == null)
@@ -154,6 +160,9 @@ namespace JsEngine
 
 				if (GetOwn(o, at, name, out d))
 					return d.Getter != null ? CallWith(d.Getter, receiver, 0, default(Value), to) : Return(to, d.Value);
+
+				if (o.Kind == ObjectKind.View && (at >= 0 || IsNumeral(name)))
+					break;
 			}
 
 			return Return(to, Value.Undefined);

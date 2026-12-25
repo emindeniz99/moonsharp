@@ -618,6 +618,16 @@ namespace JsEngine
 			ref Frame frame = ref m_Frames[m_FrameCount - 1];
 			int count = frame.Extra, from = frame.Base - count, end = a + count;
 
+			// The constructor that a class has without one passes on what it got, whatever became of the iterators of arrays.
+			if (!ArraysIteratePlainly() && frame.Function.Code.Code[m_Pc - 1].C == 0)
+			{
+				var items = new Value[count];
+				Charge(JsArray.Bytes + 16 * count);
+				Array.Copy(Stack, from, items, 0, count);
+				Stack[a].SetObject(Tag.Array, MakeArray(items, count));
+				return SpreadItems(a);
+			}
+
 			if (count > 256 && !Work(count >> 2))
 				return -1;
 
@@ -1787,6 +1797,7 @@ namespace JsEngine
 					case Op.Spread:
 						{
 							int end;
+							m_Pc = pc;
 
 							if (i.N != 0 && function.RestOnStack)
 								end = SpreadRest(bp + i.A);
@@ -1795,7 +1806,6 @@ namespace JsEngine
 								if (i.N != 0)
 									stack[bp + i.A].Set(ref stack[bp + i.B]);
 
-								m_Pc = pc;
 								end = SpreadItems(bp + i.A);
 							}
 
@@ -1929,49 +1939,53 @@ namespace JsEngine
 						{
 							ref Value at = ref stack[bp + i.A + 1];
 
-							if (!at.IsNumber || ((JsArray)stack[bp + i.A].Object).Data != null)
+							if (at.IsNumber)
 							{
-								m_Pc = pc;
-								Value last = stack[bp + i.B];
-								int step = StepIterator(bp + i.A, bp + i.B);
+								JsArray o = (JsArray)stack[bp + i.A].Object;
+								Value[] items = o.Items;
+								int k = (int)at.Number;
 
-								if (step < 0 || --m_Countdown <= 0 && !Interrupt())
-									goto raise;
-
-								stack = Stack;
-
-								if (step == 0)
+								if ((uint)k < (uint)items.Length && k < o.Length)
 								{
-									stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
-									pc = i.Target;
-								}
+									at.Number = k + 1;
+									ref Value item = ref items[k];
 
-								continue;
-							}
+									if (!item.IsHole)
+										stack[bp + i.B].Set(ref item);
+									else
+									{
+										if (!ReadHole(bp + i.A, k, bp + i.B))
+											goto raise;
 
-							JsArray o = (JsArray)stack[bp + i.A].Object;
-							int k = (int)at.Number;
+										stack = Stack;
+									}
 
-							if (k < o.Length)
-							{
-								at.Number = k + 1;
-								ref Value item = ref o.Items[k];
-
-								if (!item.IsHole)
-									stack[bp + i.B].Set(ref item);
-								else
-								{
-									if (!ReadHole(bp + i.A, k, bp + i.B))
+									if (--m_Countdown <= 0 && !Interrupt())
 										goto raise;
 
-									stack = Stack;
+									continue;
 								}
 
-								if (--m_Countdown <= 0 && !Interrupt())
-									goto raise;
+								// Of a sparse array there is more.
+								if (o.Data == null)
+								{
+									pc = i.Target;
+									continue;
+								}
 							}
-							else
+
+							m_Pc = pc;
+							Value last = stack[bp + i.B];
+							int step = StepIterator(bp + i.A, bp + i.B);
+
+							if (step < 0 || --m_Countdown <= 0 && !Interrupt())
+								goto raise;
+
+							stack = Stack;
+
+							if (step == 0)
 							{
+								stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
 								pc = i.Target;
 							}
 						}

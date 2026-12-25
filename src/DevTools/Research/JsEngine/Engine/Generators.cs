@@ -253,11 +253,12 @@ namespace JsEngine
 					// What return() gets is awaited first.
 					g.State = GeneratorState.Done;
 
+					g.Awaits = true; // it can ask for `then`, and that can ask this generator for more
+
 					if (Await(g, one.Value))
-					{
-						g.Awaits = true;
 						return true;
-					}
+
+					g.Awaits = false;
 
 					if (m_Stopped || !Answer(g, false, true, Error))
 						return false;

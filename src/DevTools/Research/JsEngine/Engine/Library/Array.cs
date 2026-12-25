@@ -36,6 +36,7 @@ namespace JsEngine
 			Method(array, "from", 1, ArrayFrom);
 			Scripted(array, "fromAsync", 1, FromAsync);
 			Getter(array, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
+			m_ArraySpecies = array.Slot(array.Shape.Find(SymbolSpecies)).Object;
 
 			Callback("forEach", Walk.ForEach);
 			Callback("map", Walk.Map);
@@ -138,12 +139,14 @@ namespace JsEngine
 			{
 				double depth = 1;
 				int made;
+				double length;
 				JsArray result = r.MakeArray(new Value[0], 0);
 
-				if (!r.ThisObject(at) || n > 0 && !r.Stack[at + 1].IsUndefined && !r.WholeArgument(at, n, 0, out depth) || !r.Hold(result) || !r.Reserve(1, out made) || !r.OpenSpecies(at, 0, made))
+				if (!r.ThisObject(at) || !r.LengthOf(at, out length) || n > 0 && !r.Stack[at + 1].IsUndefined && !r.WholeArgument(at, n, 0, out depth) || !r.Hold(result) || !r.Reserve(1, out made) || !r.OpenSpecies(at, 0, made))
 					return false;
 
-				return (r.IsPlainArray(at) || r.Snapshot(at, false)) && r.Flatten((JsArray)r.Stack[at].Object, depth, result, 0) && r.FillSpecies(made, result, false, to);
+				// The depth can have changed the array.
+				return (r.IsPlainArray(at) && ((JsArray)r.Stack[at].Object).Length == length || r.Snapshot(at, false, known: length)) && r.Flatten((JsArray)r.Stack[at].Object, depth, result, 0) && r.FillSpecies(made, result, false, to);
 			});
 			Method("indexOf", 1, (r, at, n, to) => r.LikeLook(at, n, to, false, false), (r, at, n, to) => r.Look(at, n, to, false));
 			Method("includes", 1, (r, at, n, to) => r.LikeLook(at, n, to, true, false), (r, at, n, to) => r.Look(at, n, to, true));
@@ -560,14 +563,14 @@ namespace JsEngine
 				return r.FailType((source.IsUndefined ? "undefined" : "object null") + " is not iterable (cannot read property Symbol(Symbol.iterator))");
 
 			// The iterator or the source, the result, and the registers of the call.
-			if (count > 1 && !r.Stack[at + 2].IsUndefined && (f = r.FunctionArgument(at, count, 1)) == null || !r.Reserve(1, out made) || !r.Reserve(6, out c) || !r.Get(ref source, r.SymbolIterator, c))
+			if (count > 1 && !r.Stack[at + 2].IsUndefined && (f = r.FunctionArgument(at, count, 1)) == null || !r.Reserve(1, out made) || !r.Reserve(6, out c) || !r.Get(ref source, r.SymbolIterator, c + 1))
 				return false;
 
-			bool iterates = !r.Stack[c].IsNullish;
+			bool iterates = !r.Stack[c + 1].IsNullish;
 			r.Stack[c].Set(ref source);
 			r.Stack[c + 2].SetObject(Tag.Array, items);
 
-			if (iterates ? !r.OpenOf(r.Stack[at], -1, made) || !r.OpenIterator(c) : !r.ThisObject(c) || !r.LengthOf(c, out length) || !r.OpenOf(r.Stack[at], length, made))
+			if (iterates ? !r.OpenOf(r.Stack[at], -1, made) || !r.OpenIterator(c, true) : !r.ThisObject(c) || !r.LengthOf(c, out length) || !r.OpenOf(r.Stack[at], length, made))
 				return false;
 
 			for (; k < length; k++)
@@ -1081,6 +1084,21 @@ namespace JsEngine
 			return Get(ref proto, NameOf("toString", true), c) && (Stack[c].IsFunction ? Call((JsFunction)Stack[c].Object, at, 0, to) : FailType("toString is not a function"));
 		}
 
+		bool JoinHole(JsArray o, int k, out Value item)
+		{
+			int own, before;
+			Value self = Value.Of(o), key = Value.Of((double)k);
+			item = Value.Undefined;
+
+			if (!Hold(1, out own, out before))
+				return false;
+
+			bool ok = ReadElement(ref self, ref key, own);
+			item = Stack[own];
+			m_NativeTop = before;
+			return ok;
+		}
+
 		// self: whose items they are, if o has copies.
 		bool JoinItems(JsObject self, JsArray o, string separator, out string text)
 		{
@@ -1104,10 +1122,14 @@ namespace JsEngine
 				Value item = Item(o, k);
 				string part = "";
 
+				// Making a text of another one can have put something under the hole.
+				if (item.IsUndefined && k < o.Length && o.Items[k].IsHole && o == self && HasProtoItems(o))
+					ok = JoinHole(o, k, out item);
+
 				if (item.IsString)
 					part = (string)item.Object;
 				else
-					ok = item.IsNullish || (part = ToText(ref item)) != null && (item.IsText || HoldText(part));
+					ok = ok && (item.IsNullish || (part = ToText(ref item)) != null && (item.IsText || HoldText(part)));
 
 				if (ok)
 				{
@@ -1233,13 +1255,19 @@ namespace JsEngine
 				order = sorted;
 			}
 
+			bool isOdd = !IsPlainArray(at); // what the function did
+
 			for (int k = 0; k < there + nothing; k++)
 			{
 				Value item = k < there ? items[order[k]] : Value.Undefined;
 
-				if (!SetItem(o, k, ref item))
+				if (isOdd ? !PutAt(at, k, item) : !SetItem(o, k, ref item))
 					return false;
 			}
+
+			for (int k = there + nothing; k < length && isOdd; k++)
+				if (!DeleteAt(at, k, c + 1))
+					return false;
 
 			for (int k = there + nothing; k < Math.Min(length, o.Length); k++)
 				o.Items[k].SetEmpty(Tag.Hole);

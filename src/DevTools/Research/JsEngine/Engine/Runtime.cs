@@ -1838,6 +1838,9 @@ namespace JsEngine
 
 						stack = Stack;
 						continue;
+					case Op.MathCall:
+						pc += MathCall(ref i, code, caches, K, bp, pc);
+						continue;
 					case Op.Unpack:
 						if (stack[bp + i.A].IsArray && TakeItems(function.Patterns[i.B], (JsArray)stack[bp + i.A].Object, bp))
 							pc = function.Patterns[i.B].After;

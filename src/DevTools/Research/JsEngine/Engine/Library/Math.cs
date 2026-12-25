@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace JsEngine
 {
@@ -87,7 +88,114 @@ namespace JsEngine
 			Method(math, "hypot", 2, Hypot);
 			Method(math, "random", 0, (r, at, n, to) => r.Return(to, r.NextRandom()));
 			Define(math, SymbolToStringTag, Flags.Configurable, Value.Of("Math"));
+
+			for (int k = 0; k < m_MathFunctions.Length; k++)
+				m_MathFunctions[k] = math.Slot(math.Shape.Find(NameOf(MathNames[k], true))).Object;
+
 			Define(Global, NameOf("Math", true), Flags.Writable | Flags.Configurable, Value.Of(math));
+		}
+
+		// Those that a game calls in each frame: with none, one and two arguments.
+		public static readonly string[] MathNames =
+		{
+			"random", "floor", "ceil", "round", "trunc", "abs", "sign", "sqrt", "sin", "cos", "tan", "atan", "exp", "log", "min", "max", "pow", "atan2", "imul", "hypot",
+		};
+
+		readonly object[] m_MathFunctions = new object[MathNames.Length];
+
+		public static int MathArguments(int math) { return math == 0 ? 0 : math < 14 ? 1 : 2; }
+
+		// Op.MathCall: how many instructions behind it are done with, or 0. They are the call as any other, and find what this one looks at: where the script has
+		// Math, and where that has the function.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int MathCall(ref Instr i, Instr[] code, PropertyCache[] caches, Value[] K, int bp, int pc)
+		{
+			ref Instr first = ref code[pc], second = ref code[pc + 1];
+
+			// (In the island of a debugger other ones follow.)
+			if (first.Op != Op.GetGlobal || second.Op != Op.Self)
+				return 0;
+
+			ref PropertyCache global = ref caches[first.C], own = ref caches[second.C];
+
+			if (!ReferenceEquals(Global.Shape, global.Shape) || global.Slot < 0)
+				return 0;
+
+			ref Value math = ref Global.At(global.Slot);
+			PlainObject o = math.IsObject ? (PlainObject)math.Object : null;
+
+			if (o == null || !ReferenceEquals(o.Shape, own.Shape) || own.Holder != null || own.Slot < 0 || !ReferenceEquals(o.At(own.Slot).Object, m_MathFunctions[i.N]))
+				return 0;
+
+			double x = 0, y = 0, d;
+			int count = i.N == 0 ? 0 : i.N < 14 ? 1 : 2;
+
+			if (count > 0)
+			{
+				ref Value a = ref (i.B >= 0 ? ref Stack[bp + i.B] : ref K[~i.B]);
+
+				if (!a.IsNumber)
+					return 0;
+
+				x = a.Number;
+
+				if (count > 1)
+				{
+					ref Value b = ref (i.C >= 0 ? ref Stack[bp + i.C] : ref K[~i.C]);
+
+					if (!b.IsNumber)
+						return 0;
+
+					y = b.Number;
+				}
+			}
+
+			switch (i.N)
+			{
+				case 0: d = NextRandom(); break;
+				case 1: d = Math.Floor(x); break;
+				case 2: d = Math.Ceiling(x); break;
+				case 3: d = Round(x); break;
+				case 4: d = x < 0 ? Math.Ceiling(x) : Math.Floor(x); break;
+				case 5: d = Math.Abs(x); break;
+				case 6: d = x > 0 ? 1 : x < 0 ? -1 : x; break;
+				case 7: d = Math.Sqrt(x); break;
+				case 8: d = Math.Sin(x); break;
+				case 9: d = Math.Cos(x); break;
+				case 10: d = Math.Tan(x); break;
+				case 11: d = Math.Atan(x); break;
+				case 12: d = Math.Exp(x); break;
+				case 13: d = Math.Log(x); break;
+				case 14: d = x < y ? x : y < x ? y : x == y ? x == 0 && 1 / y < 0 ? y : x : double.NaN; break;
+				case 15: d = x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN; break;
+				case 16: d = Power(x, y); break;
+				case 17: d = Math.Atan2(x, y); break;
+				case 18: d = unchecked(ToInt32(x) * ToInt32(y)); break;
+				default: d = Hypot(x, y); break;
+			}
+
+			Stack[bp + i.A].SetNumber(d);
+			return 3 + count;
+		}
+
+		// What the function below does with two numbers.
+		static double Hypot(double x, double y)
+		{
+			x = Math.Abs(x);
+			y = Math.Abs(y);
+
+			if (double.IsInfinity(x) || double.IsInfinity(y))
+				return double.PositiveInfinity;
+
+			double most = Math.Max(x, y);
+
+			if (!(most > 0))
+				return most;
+
+			double part = x / most, sum = part * part;
+			part = y / most;
+			double next = part * part, total = sum + next;
+			return Math.Sqrt(total) * most;
 		}
 
 		double NextRandom()

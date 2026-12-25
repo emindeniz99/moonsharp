@@ -5,7 +5,7 @@
     <AssemblyName>JsEngine</AssemblyName>
     <RootNamespace>JsEngine</RootNamespace>
     <IsPackable>false</IsPackable>
-    <DefineConstants>$(DefineConstants);$(Variant)</DefineConstants>
+    <DefineConstants>$(DefineConstants);JSENGINE_PACKAGE;$(Variant)</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../JavaScriptOnRegisters/Parsing/*.cs" LinkBase="Parsing" />
@@ -15,5 +15,6 @@
     <InternalsVisibleTo Include="app" />
     <InternalsVisibleTo Include="JsEngine.Temporal" />
     <InternalsVisibleTo Include="JsEngine.Intl" />
+    <InternalsVisibleTo Include="JsEngine.Package" />
   </ItemGroup>
 </Project>

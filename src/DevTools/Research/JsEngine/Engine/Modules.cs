@@ -89,6 +89,9 @@ namespace JsEngine
 		public string Name; // one name for one module: a path. import.meta.url, and what is given back as the referrer
 		public string Text;
 		public bool IsTypeScript;
+#if JSENGINE_PACKAGE
+		public Action<FunctionCode> Compiled; // sees the code of a package before it runs
+#endif
 	}
 
 	sealed partial class Runtime
@@ -98,6 +101,11 @@ namespace JsEngine
 
 		// The host's: the module that `specifier` means in the module `referrer`, or null. Text is asked for only the first time that a Name comes.
 		public Func<string, string, ModuleSource> ModuleLoader;
+#if JSENGINE_PACKAGE
+
+		// Of packages that the game downloads: Stack[to] = the promise of an import that waits, or false if this is none.
+		public Func<string, int, bool> ImportLater;
+#endif
 
 		// Loads a module with all that it imports and runs it. The promise of its namespace; call RunJobs after it. A module that is wrong is a rejection too.
 		public JsObject ImportModule(string specifier, string referrer = "")
@@ -133,6 +141,11 @@ namespace JsEngine
 		// Stack[to] = the promise that import(specifier) is.
 		public bool Import(string specifier, string type, string referrer, int to)
 		{
+#if JSENGINE_PACKAGE
+			if (ImportLater != null && ImportLater(specifier, to))
+				return !m_Stopped;
+
+#endif
 			JsObject promise = NewPromise();
 			Module m = null;
 			var added = new List<string>();
@@ -296,7 +309,15 @@ namespace JsEngine
 
 			try
 			{
+#if JSENGINE_PACKAGE
+				IsPackage = source.Compiled != null;
+#endif
 				Compiler.CompileModule(this, m, source.Text, source.IsTypeScript);
+#if JSENGINE_PACKAGE
+
+				if (source.Compiled != null)
+					source.Compiled(m.Code);
+#endif
 			}
 			catch (JsError e)
 			{
@@ -306,6 +327,12 @@ namespace JsEngine
 			{
 				return Fail("SyntaxError", e.Message + " (" + m.Name + ")");
 			}
+#if JSENGINE_PACKAGE
+			finally
+			{
+				IsPackage = false;
+			}
+#endif
 
 			m_Modules[m.Name] = m;
 			added.Add(m.Name);

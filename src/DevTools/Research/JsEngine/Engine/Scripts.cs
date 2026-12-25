@@ -15,7 +15,17 @@ namespace JsEngine
 		public DebugHook Debugger { get { return m_Debugger; } }
 		public Watcher Watcher { get { return m_Watcher; } }
 
+#if JSENGINE_PACKAGE
+		public bool IsPackage; // what is compiled now: a let of the game's scripts does not hide a global from it
+
+		public bool FindScriptVariable(string name, out ScriptVariable v)
+		{
+			v = null;
+			return !IsPackage && m_ScriptVariables.TryGetValue(name, out v);
+		}
+#else
 		public bool FindScriptVariable(string name, out ScriptVariable v) { return m_ScriptVariables.TryGetValue(name, out v); }
+#endif
 
 		// isGlobal: var or a function.
 		public void CheckDeclaration(string name, bool isGlobal)

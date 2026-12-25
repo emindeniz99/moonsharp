@@ -11,3 +11,6 @@ using System.Runtime.CompilerServices;
 #if JSENGINE_INTL
 [assembly: InternalsVisibleTo("JsEngine.Intl")]
 #endif
+#if JSENGINE_PACKAGE
+[assembly: InternalsVisibleTo("JsEngine.Package")]
+#endif

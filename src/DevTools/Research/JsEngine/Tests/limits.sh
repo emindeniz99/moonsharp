@@ -39,6 +39,8 @@ stops "$T" 200 $all 'let s = "["; for (let i = 0; i < 18; i++) s = s + s; while 
 stops "$T" 200 $all 'JSON.parse("[1,2]", function (k, v) { return k === "1" ? [1, 2] : (this[1] = [1, 2], v); });'
 stops "$T" 200 $all 'let s = "1"; for (let i = 0; i < 20; i++) s = s + s; while (true) parseFloat(s);'
 stops "$T" 200 $all 'while (true) (1e-300).toFixed(100);'
+stops "$T" 200 $all 'const r = { flags: "", constructor: undefined }; r.constructor = function () { this.exec = () => null; }; r.constructor[Symbol.species] = r.constructor; while (true) RegExp.prototype[Symbol.split].call(r, "a text of some length");'
+stops "$M" 20000 20000000 'const r = { flags: "" }; r.constructor = function () { this.exec = () => ({ length: 1e9 }); this.lastIndex = 0; Object.defineProperty(this, "lastIndex", { get() { return 1; }, set() { } }); }; r.constructor[Symbol.species] = r.constructor; RegExp.prototype[Symbol.split].call(r, "abc");'
 # Texts and patterns.
 A='let s = "a"; for (let i = 0; i < 20; i++) s = s + s;'
 stops "$T" 200 $all "$A s.indexOf(s.substring(1000, 600000) + 'b');"

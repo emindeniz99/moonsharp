@@ -6029,9 +6029,11 @@ scripts have it. The second `)` is an error, "unexpected symbol near ')'", and a
 `t[next()] = next()` wrote `t[2] = 1`; and `state.pos.x = move()`, where `move` puts another table into `state.pos`, wrote into the new table.
 
 **After:** the order of Lua 5.2 and 5.5: the table, the key, the value. The second entry of `log` takes the place of the first, `t[1]` is 2 and the
-old `pos` gets the `x`. When the table is nil the function is not called any more: `missing.pos.x = f()` fails before `f`. As in Lua, a local that is
-the table or the key is read last, so `t.x = f()` writes into the `t` that `f` leaves. In `u[f()] = g()` a userdata gets the first result of `f`, not all of
-them; `u[f()] = 1` is unchanged.
+old `pos` gets the `x`. When the table cannot be found the function is not called any more: `missing.pos.x = f()` fails before `f`. When it is found and is nil,
+as in `missing.x = f()`, `f` still runs first. As in Lua, a local that is the table or the key is read last, so `t.x = f()` writes into the `t` that `f` leaves.
+
+An indexer of C# with two arguments got both results of `f` in `u[f()] = value`. It gets the first one now, unless the value is a constant or a local variable
+(`u[f()] = 1` is unchanged). Name them: `local x, y = f() u[x, y] = value`.
 
 **Affected:** scripts written for MoonSharp whose value changes what the target reads: mostly functions that add to the same list. Take the value into a
 local first: `local entry = sub() log[#log + 1] = entry`. Scripts that ran on real Lua get what they had there.

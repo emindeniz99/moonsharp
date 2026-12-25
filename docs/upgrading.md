@@ -2,7 +2,7 @@
 
 For a game that runs on the original MoonSharp 2.0.0 and puts this package in its place. The list was made by doing it, last on 2026-12-25: the 32
 tutorials of the original, a host of 400 lines (registered types, events, coroutines, a loader, both debuggers, JSON, bytecode, code that Hardwire
-2.0.0 wrote, a script of 120 lines) and 272 small cases ran on 2.0.0 from NuGet, then on this package with nothing else changed, on Mono
+2.0.0 wrote, a script of 120 lines) and 273 small cases ran on 2.0.0 from NuGet, then on this package with nothing else changed, on Mono
 ([the programs and their outputs](../src/DevTools/Research/UpgradeFrom2/README.md)). The small cases ran on .NET 10 too. **Nobody did this in Unity.**
 
 The page is in the order in which you need it: one line to write first, then what gives another result **without an error**, then what gives an
@@ -15,8 +15,8 @@ A new `Script` runs Lua 5.5; 2.0.0 ran Lua 5.2. This line, before the first `new
 
 `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;`
 
-With it, the second table of part 2 and the first of part 3 are not for you. Of the 272 small cases, 77 give another result without an error with the
-line and 103 without it; 8 and 25 give an error that 2.0.0 did not give.
+With it, the second table of part 2 and the first of part 3 are not for you. Of the 273 small cases, 78 give another result without an error with the
+line and 104 without it; 8 and 25 give an error that 2.0.0 did not give.
 
 ## 2. Another result, and no error
 
@@ -66,6 +66,7 @@ In C#:
 | `ReferenceID` counts for each script: the objects of two scripts can have the same one. The number in `table: 0x00000001` is this one | hosts with one dictionary for the objects of several scripts | none: use the object as the key |
 | `CallStack` of an exception has at most 201 items, the first and the last 100 calls and one for the others | hosts that count the calls | none; `StackTrace` names how many there were |
 | `script.Call(f, new object[0])` gives the function no argument, it gave one nil; `script.CreateCoroutine((object)f).Coroutine.Resume()` too | functions that count with `select("#", ...)` | `script.Call(f, DynValue.Nil)` |
+| `grid[f()] = value` gives an indexer with two arguments only the first result of `f`, it gave both. With a constant or a local variable as the value it still gives both | hosts with an indexer such as `this[int x, int y]` | `local x, y = f() grid[x, y] = value` |
 | A coroutine with `AutoYieldCounter` comes back fewer times for the same work: one instruction does more | hosts that count the resumes, or that do a fixed number of them in a frame | a smaller counter |
 | A debugger of your own is asked less often: `GetAction` once for each statement, not for each instruction | a debugger that counts instructions to stop a script | [limits of the library](safe-scripts.md) |
 | In a release build of Unity the VS Code debug server does nothing: `Start` writes one line to the log and opens no port | games that debug release builds | the scripting define `MOONSHARP_DEBUG_SERVER` ([debugging.md](debugging.md#in-unity)) |

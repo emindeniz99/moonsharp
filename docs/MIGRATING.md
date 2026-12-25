@@ -4739,6 +4739,9 @@ raised `IndexOutOfRangeException`. `Script.LoadStream` raised `NotSupportedExcep
 
 **Affected:** nobody who loads whole dumps from files or memory.
 
+`BinDumpBinaryReader` seals the methods that it overrides, now also those for bytes, booleans, long integers and doubles: a class that derives
+from it cannot override them.
+
 ## When the interrupt handler runs during pattern matching
 
 **Before:** the steps of a match that were not reported yet went to the next match on the same thread, in any `Script`. So when

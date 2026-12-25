@@ -343,6 +343,60 @@ namespace JsEngine
 			return new JsArray(ArrayShape, items, count);
 		}
 
+		// Instead of returning the literal whose values are in the registers from `first` on: they go to the variables that the caller takes them apart into, and
+		// the frame ends. False: the caller wants the object.
+		bool HandOver(ObjectLiteral literal, int first)
+		{
+			ref Frame frame = ref m_Frames[m_FrameCount - 1];
+
+			if (frame.FromHost || frame.Constructs)
+				return false;
+
+			ref Frame caller = ref m_Frames[m_FrameCount - 2];
+			FunctionCode code = caller.Function.Code;
+			ref Instr next = ref code.Code[caller.Pc];
+
+			if (next.Op != Op.Unpack)
+				return false;
+
+			PatternCode pattern = code.Patterns[next.B];
+
+			if (!ReferenceEquals(pattern.Last, literal))
+				Match(pattern, literal);
+
+			int[] places = pattern.Places;
+
+			if (places == null)
+				return false;
+
+			for (int k = 0; k < places.Length; k++)
+				Stack[caller.Base + pattern.Registers[k]].Set(ref Stack[first + places[k]]);
+
+			caller.Pc = pattern.After;
+			m_FrameCount--;
+			return true;
+		}
+
+		static void Match(PatternCode pattern, ObjectLiteral literal)
+		{
+			var places = new int[pattern.Keys.Length];
+
+			for (int k = 0; k < places.Length; k++)
+			{
+				places[k] = Array.IndexOf(literal.Keys, pattern.Keys[k]);
+
+				// It is not there, but the prototype can have it.
+				if (places[k] < 0)
+				{
+					places = null;
+					break;
+				}
+			}
+
+			pattern.Places = places;
+			pattern.Last = literal;
+		}
+
 		// The arguments under the frame into the registers from a on; their end, or -1.
 		int SpreadRest(int a)
 		{
@@ -1412,9 +1466,15 @@ namespace JsEngine
 
 						stack = Stack;
 						continue;
+					case Op.Unpack:
+						continue;
 					case Op.NewObject:
 						{
 							ObjectLiteral literal = function.Objects[i.C];
+
+							if (i.N != 0 && HandOver(literal, bp + i.B))
+								goto enter;
+
 							var o = new PlainObject(literal.Shape ?? MakeLiteral(literal));
 							int count = literal.Keys.Length;
 

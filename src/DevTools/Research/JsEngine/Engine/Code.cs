@@ -52,7 +52,8 @@ namespace JsEngine
 		Fail,       // the TypeError K[A]
 		Closure,    // R(A) = function B
 		Class,      // R(A) = class B, which extends R(C) if C >= 0
-		NewObject,  // R(A) = the literal C with its values from R(B) on
+		NewObject,  // R(A) = the literal C with its values from R(B) on; N = 1: a Ret of it follows
+		Unpack,     // after a call whose result is only taken apart: R(A) = {the names of Patterns[B]}. The callee has done it if it returned a literal; else the next ones do
 		NewArray,   // R(A) = [the C values from R(B) on]
 		AddItems,   // the C values from R(B) on go to the end of the array R(A)
 		RegExp,     // R(A) = the literal K[B]
@@ -140,6 +141,16 @@ namespace JsEngine
 		public Shape Shape;
 	}
 
+	// const {a, b} = f(): when f returns a literal, its values go straight to the registers of a and b, and nobody makes the object.
+	sealed class PatternCode
+	{
+		public Name[] Keys;
+		public int[] Registers;
+		public int After; // the instruction after those that take an object apart
+		public ObjectLiteral Last; // the literal that Places is for: where it has each key, or null if it lacks one
+		public int[] Places;
+	}
+
 	enum MemberKind : byte { Method, Getter, Setter }
 
 	sealed class ClassCode
@@ -166,6 +177,7 @@ namespace JsEngine
 		public FunctionCode[] Functions;
 		public Capture[] Captures;
 		public ObjectLiteral[] Objects;
+		public PatternCode[] Patterns;
 		public ClassCode[] Classes;
 		public int Parameters;
 		public bool HasRest; // the register after the parameters gets the array

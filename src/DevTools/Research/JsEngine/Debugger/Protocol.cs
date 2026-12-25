@@ -45,8 +45,8 @@ namespace JsEngine.Debugging
 
 		public bool HasClient { get { return m_Output != null; } }
 
-		// Answers a client until it goes. Raises an error when it does not speak the protocol.
-		public void Serve(Stream stream)
+		// Answers a client until it goes. Raises an error when it does not speak the protocol. hasInput waits a while for something to read.
+		public void Serve(Stream stream, Func<bool> hasInput)
 		{
 			m_Count = m_Sequence = 0;
 			m_IsEnding = false;
@@ -60,6 +60,11 @@ namespace JsEngine.Debugging
 						Array.Resize(ref m_Data, 2 * m_Count);
 
 					Works(false);
+
+					while (!hasInput())
+						if (m_IsEnding)
+							return;
+
 					int read = stream.Read(m_Data, m_Count, m_Data.Length - m_Count);
 					Works(true);
 

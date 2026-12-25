@@ -709,6 +709,14 @@ namespace JsEngine
 
 			if (bits >= 0)
 			{
+				Value by = right < 0 ? m_K.Items[~right] : default(Value);
+
+				if (left >= 0 && right < 0 && by.IsNumber && (bits == 0 ? (ushort)by.Number : (short)by.Number) == by.Number)
+				{
+					Emit(Op.BitsK, to, left, (short)(int)by.Number, bits);
+					return;
+				}
+
 				Emit(Op.Bits, to, left, right, bits);
 				return;
 			}

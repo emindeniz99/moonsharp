@@ -32,6 +32,7 @@ namespace JsEngine
 		AddRR, SubRR, MulRR, DivRR, ModRR,  // R(A) = R(B) op R(C)
 		AddRK, SubRK, MulRK, DivRK, ModRK,  // R(A) = R(B) op K[C], a number
 		Bits,       // R(A) = RK(B) op RK(C), N: & | ^ << >> >>>
+		BitsK,      // R(A) = R(B) op the whole number C, of 16 bits: for & without a sign
 		Concat,     // R(A) = the text of the C values from R(B) on; N = 1: as in a template, else one of the first two is a text
 		Neg, Not, ToNumber, // R(A) = op R(B); ToNumber with N = 1: a big integer stays one
 		Inc,        // R(A) = the number R(A) + N, 1 or -1

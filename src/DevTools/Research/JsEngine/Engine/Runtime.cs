@@ -936,6 +936,9 @@ namespace JsEngine
 								}
 							}
 
+							if (key.IsNumber && v.IsObject && ReadView((PlainObject)v.Object, key.Number, bp + i.A))
+								continue;
+
 							if (key.IsNumber && v.IsString)
 							{
 								var text = (string)v.Object;
@@ -974,6 +977,12 @@ namespace JsEngine
 									o.Items[at].Set(ref value);
 									continue;
 								}
+							}
+							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
+							{
+								int at = (int)key.Number;
+								((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number);
+								continue;
 							}
 
 							m_Pc = pc;
@@ -1214,6 +1223,42 @@ namespace JsEngine
 							if (b != y) b = ToInt32(y);
 
 							stack[bp + i.A].SetNumber(i.N == 0 ? a & b : i.N == 1 ? a | b : i.N == 2 ? a ^ b : i.N == 3 ? a << b : i.N == 4 ? a >> b : (uint)a >> b);
+						}
+						continue;
+					case Op.BitsK:
+						{
+							ref Value l = ref stack[bp + i.B];
+
+							if (!l.IsNumber)
+							{
+								m_Pc = pc;
+
+								if (!BitsSlowly(ref i, bp))
+									goto raise;
+
+								stack = Stack;
+								continue;
+							}
+
+							double x = l.Number;
+							int a = (int)x, c = i.C;
+
+							if (a != x)
+								a = ToInt32(x);
+
+							switch (i.N)
+							{
+								case 0: a &= (ushort)i.C; break;
+								case 1: a |= c; break;
+								case 2: a ^= c; break;
+								case 3: a <<= c; break;
+								case 4: a >>= c; break;
+								default:
+									stack[bp + i.A].SetNumber((uint)a >> c);
+									continue;
+							}
+
+							stack[bp + i.A].SetNumber(a);
 						}
 						continue;
 					case Op.Concat:

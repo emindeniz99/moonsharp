@@ -496,6 +496,13 @@ with s as c:
     c.get("disconnect")
     check("and the script ends", s.end(), "5")
 
+# ---- a program that forgets to dispose the server, with a client that stays: IL2CPP waited for its threads for ever ----
+
+os.environ["JS_LEAVE"] = "1"
+s = Script("'left'")
+with s as c:
+    check("it ends", s.end(), "left")
+
 shutil.rmtree(FOLDER)
 print(f"debugger: {count} checks, " + ("some failed" if bad else "all as expected"))
 sys.exit(bad)

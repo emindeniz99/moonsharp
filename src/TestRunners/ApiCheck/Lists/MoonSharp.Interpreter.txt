@@ -174,10 +174,12 @@ MoonSharp.Interpreter.CoreLib.CoroutineModule: class
 MoonSharp.Interpreter.CoreLib.DebugModule..ctor(): public constructor
 MoonSharp.Interpreter.CoreLib.DebugModule.debug(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.getinfo(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
+MoonSharp.Interpreter.CoreLib.DebugModule.getlocal(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.getmetatable(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.getregistry(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.getupvalue(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.getuservalue(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
+MoonSharp.Interpreter.CoreLib.DebugModule.setlocal(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.setmetatable(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.setupvalue(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue
 MoonSharp.Interpreter.CoreLib.DebugModule.setuservalue(ScriptExecutionContext executionContext, CallbackArguments args): public static DynValue

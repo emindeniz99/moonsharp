@@ -1161,5 +1161,49 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_TheLocalsOfACallByTheirNames()
+		{
+			Check(new string[]
+			{
+				@"local function locals(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end local function f(a, b, ...) local x = a + b do local inner = ""in"" x = x .. locals(1) end local x = ""shadow"" for i = 1, 1 do local body = i x = x .. ""/"" .. locals(1) end for k, v in pairs({key = ""val""}) do x = x .. ""/"" .. locals(1) end local later = 5 return x .. ""/"" .. locals(1) end return f(1, 2, ""extra"")",
+				@"shadow/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow i=1 body=1/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow i=1 body=1 k=key v=val/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow i=1 body=1/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow i=1 body=1 k=key v=val later=5",
+				@"local function f(a, b, ...) end return debug.getlocal(f, 1), debug.getlocal(f, 2), debug.getlocal(f, 3), debug.getlocal(print, 1)",
+				@"a b nil nil",
+				@"return debug.getlocal(50, 1)",
+				@"error: bad argument #1 to 'getlocal' (level out of range)",
+				@"return select(""#"", debug.getlocal(1, 100)), debug.getlocal(1, 100)",
+				@"1 nil",
+				@"local function s() local a, b = 1, 2 local r = debug.setlocal(1, 2, ""set"") return r, a, b, debug.setlocal(1, 9, 0) end return s()",
+				@"b 1 set nil",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end local function outer() local o = ""outer"" local function mid() local m = ""mid"" return names(1) .. ""|"" .. (names(2):gsub("" mid=.*"", """")) end return (mid()) end return outer()",
+				@"m=mid|o=outer",
+				@"local co = coroutine.create(function(p) local q = p * 2 coroutine.yield(q) return q end) coroutine.resume(co, 21) local n1, v1 = debug.getlocal(co, 1, 1) local n2, v2 = debug.getlocal(co, 1, 2) return n1, v1, n2, v2, debug.getlocal(co, 0, 1)",
+				@"p 21 q 42 nil",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end return xpcall(function() local h1, h2 = ""a"", ""b"" error(""x"") end, function(m) return names(2) end)",
+				@"false h1=a h2=b",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end local r return pcall(function() local e1 = 1 table.sort({3, 2, 1}, function(a, b) local cmp = 1 error(names(1) .. ""|"" .. names(2) .. ""|"" .. names(3), 0) end) end)",
+				@"false a=1 b=3 cmp=1||e1=1",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end return (string.gsub(""a"", ""a"", function(m) local rep = 1 return names(1) .. ""|"" .. names(2) end))",
+				@"m=a rep=1|",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end local t = setmetatable({}, {__index = function(t, k) local idx = 1 return (names(1):gsub(""t=table: %S+ "", """")) .. ""|"" .. names(2) end}) local function reader() local rd = 1 return t.x end return (reader())",
+				@"k=x idx=1|rd=1",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end return (function() local z1 = 1 local ok, r = pcall(function() local z2 = 2 return names(1) .. ""|"" .. names(2) .. ""|"" .. names(3) end) return r end)()",
+				@"z2=2||z1=1",
+				@"return select(""#"", debug.setlocal(1, 1000, 1))",
+				@"1",
+				@"return debug.setlocal(60, 1, 1)",
+				@"error: bad argument #1 to 'setlocal' (level out of range)",
+				@"return debug.getlocal(1, ""y"")",
+				@"error: bad argument #2 to 'getlocal' (number expected, got string)",
+				@"return (function(p1) local l1 = p1 return debug.setlocal(1, 1, ""new""), p1 end)(""old"")",
+				@"p1 new",
+				@"local function counter() local n = 0 local function inc() n = n + 1 return n end inc() debug.setlocal(1, 1, 10) return inc(), n end return counter()",
+				@"11 11",
+				@"local t = debug.getinfo(1, ""r"") return t.ftransfer, t.ntransfer",
+				@"0 0",
+			});
+		}
+
 	}
 }

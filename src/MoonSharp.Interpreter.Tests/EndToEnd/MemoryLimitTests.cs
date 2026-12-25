@@ -176,7 +176,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static readonly string[] NoStringMakers = (@"__require_clr_impl collectgarbage dofile getmetatable ipairs loadfile loadfilesafe next pack pairs print
 			rawequal rawget rawlen rawset require select setmetatable tonumber type unpack
 			coroutine.create coroutine.running coroutine.status coroutine.yield
-			debug.debug debug.getmetatable debug.getregistry debug.getupvalue debug.getuservalue debug.setmetatable debug.setupvalue debug.setuservalue
+			debug.debug debug.getlocal debug.getmetatable debug.getregistry debug.getupvalue debug.getuservalue debug.setlocal debug.setmetatable debug.setupvalue debug.setuservalue
 			debug.upvalueid debug.upvaluejoin dynamic.prepare json.emptyarray json.isemptyarray json.isnull json.null
 			os.clock os.difftime os.execute os.exit os.getenv os.remove os.rename os.setlocale os.time os.tmpname
 			string.byte string.contains string.endsWith string.len string.startsWith string.unicode

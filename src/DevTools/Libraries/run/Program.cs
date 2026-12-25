@@ -41,6 +41,7 @@ static class Program
 			Table loaded = new Table(script);
 			Table package = new Table(script);
 			package["loaded"] = loaded;
+			package["config"] = "/\n;\n?\n!\n-\n";
 			script.Globals["package"] = package;
 
 			script.Globals["require"] = (Func<string, DynValue>)(name =>
@@ -75,7 +76,7 @@ static class Program
 
 		try
 		{
-			script.DoString(File.ReadAllText(args[2]), null, "@" + Path.GetFileName(args[2]));
+			script.DoString(File.ReadAllText(args[2]), null, "@" + args[2]);
 			Console.Out.Flush();
 			return 0;
 		}

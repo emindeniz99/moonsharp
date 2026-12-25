@@ -76,19 +76,22 @@ def lua(version):
 
 
 def install(name, rock, sha):
-    """The modules of the rock in one folder, as luarocks lays them out."""
+    """The modules of the rock in one folder, as luarocks lays them out. A rock without a source rock on luarocks.org
+    has the address of its source archive after its name; the rockspec is in the archive then."""
+    rock, _, url = rock.partition(' ')
     tree = os.path.join(CACHE, 'tree', rock)
     source = os.path.join(CACHE, 'source', rock)
     if os.path.exists(tree):
         return tree, source
     shutil.rmtree(source, ignore_errors=True)
     os.makedirs(source)
-    unpack(fetch('https://luarocks.org/%s.src.rock' % rock, sha, rock + '.src.rock'), source)
+    unpack(fetch(url or 'https://luarocks.org/%s.src.rock' % rock, sha, rock + (os.path.splitext(url)[1] == '.zip' and '.zip' or '.tar.gz' if url else '.src.rock')), source)
     for root, _, files in list(os.walk(source)):
         for f in files:
             if f.endswith(('.tar.gz', '.tgz', '.zip')):
                 unpack(os.path.join(root, f), root)
-    spec = [f for f in os.listdir(source) if f.endswith('.rockspec')][0]
+    spec = sorted(os.path.relpath(os.path.join(r, f), source) for r, _, fs in os.walk(source) for f in fs
+                  if f == rock + '.rockspec' and r[len(source):].count(os.sep) < 2)[0]
     out = subprocess.check_output([lua('5.5'), os.path.join(HERE, 'spec.lua'), os.path.join(source, spec)], text=True)
     modules = [l.split('\t')[1:] for l in out.splitlines() if l.startswith('module\t')]
     # The folder that holds the files the rockspec names: the one below the rock, as a rule.
@@ -164,7 +167,7 @@ def main():
         paths = ';'.join('%s/?.lua;%s/?/init.lua' % (t, t) for t in [tree] + [t for t in trees if t != tree]) + ';./?.lua;./?/init.lua'
         cells = []
         for version in ('5.5', '5.2'):
-            use = os.path.join(HERE, 'cases', name + '.lua')
+            use = os.path.join('cases', name + '.lua')  # as lua is given it: a framework prints the name
             real = run([lua(version), use], HERE, paths)
             cell = ['Lua fails' if 'ERROR ' in real else 'Lua ok']
             for modules in ('complete', 'soft', 'hard'):

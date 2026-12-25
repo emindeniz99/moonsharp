@@ -31,6 +31,8 @@ for (const name of names.length ? names : ["chromium"]) {
   const kind = page => page.evaluate(() => window.playground.editor.kind);
   const problem = page => page.locator("#problem").textContent();
   const problemIs = (page, text) => page.waitForFunction(t => t === "" ? document.getElementById("problem").textContent === "" : document.getElementById("problem").textContent.includes(t), text, { timeout: 30000 }).then(() => true, () => false);
+  // Monaco draws a mark one frame after the text beside it is there.
+  const marksAre = (page, count) => page.waitForFunction(n => document.querySelectorAll(".squiggly-error").length === n, count, { timeout: 5000 }).then(() => true, () => false);
   // Monaco takes the keys of a Mac when the browser says that it runs on one, and Playwright's WebKit says so on Linux too.
   const press = async (page, key) => page.keyboard.press(`${await page.evaluate(() => navigator.userAgent.includes("Macintosh")) ? "Meta" : "Control"}+${key}`);
   const type = async (page, text) => {
@@ -58,11 +60,11 @@ for (const name of names.length ? names : ["chromium"]) {
 
     await type(page, "local n = 1\nif n = 2 then\nend\n");
     const wrong = await problemIs(page, "Line 2, column 6:"), message = await problem(page);
-    check(`${name} a syntax error is shown while typing`, wrong && await page.locator(".squiggly-error").count() === 1, message);
+    check(`${name} a syntax error is shown while typing`, wrong && await marksAre(page, 1), message);
     await type(page, "local n = 1\nif n == 2 then\nend\n");
-    check(`${name} and goes when it is repaired`, await problemIs(page, "") && await page.locator(".squiggly-error").count() === 0, await problem(page));
+    check(`${name} and goes when it is repaired`, await problemIs(page, "") && await marksAre(page, 0), await problem(page));
     await type(page, "if x then");
-    check(`${name} an error at the end of the text has a mark`, await problemIs(page, "Line 1") && await page.locator(".squiggly-error").count() === 1, await problem(page));
+    check(`${name} an error at the end of the text has a mark`, await problemIs(page, "Line 1") && await marksAre(page, 1), await problem(page));
 
     // Only the last text counts: an answer for an older one must not come through.
     await type(page, "x = = 1");
@@ -75,7 +77,7 @@ for (const name of names.length ? names : ["chromium"]) {
       await page.locator("#use-worker").setChecked(inWorker);
       await type(page, "local t = {}\nlocal function f() return t.a.b end\nprint(f())\n");
       await page.locator("#run").click();
-      check(`${name} an error of the run marks its line${inWorker ? ", in a worker" : ""}`, await problemIs(page, "Line 2, column") && await page.locator(".squiggly-error").count() === 1, await problem(page));
+      check(`${name} an error of the run marks its line${inWorker ? ", in a worker" : ""}`, await problemIs(page, "Line 2, column") && await marksAre(page, 1), await problem(page));
       // The check of the typed text ends later than the run and finds nothing wrong.
       await page.waitForTimeout(1500);
       check(`${name} and the mark stays${inWorker ? ", in a worker" : ""}`, await problem(page) !== "" && await page.locator(".squiggly-error").count() === 1, await problem(page));

@@ -25,6 +25,7 @@ static class SampleCheck
 			return asset.mainObject;
 		};
 		Copy(Path.Combine(args[0], "Samples~"), "Assets");
+		Copy(Path.Combine(args[0], "Editor", "Types"), "Packages/org.moonsharp.jsengine/Editor/Types");
 
 		// JavaScript, and a change while the game runs
 		Scene.Play();
@@ -48,8 +49,13 @@ static class SampleCheck
 		Frames(4);
 		string error = Lines().Split("; ").Last();
 		Is("an error with its place", error, "JsException: TypeError: Cannot read properties of null (reading 'x') (" + spinner + ":13:57) |  at Spinner.update () (at " + spinner + ":13)");
+		Frames(200);
+		Is("the same error in every frame", string.Join(" | ", Lines().Split("; ").Select(l => l.Split('(')[0])),
+			"Error: 10 times: TypeError: Cannot read properties of null  | Error: 100 times: TypeError: Cannot read properties of null  | Error: " + spinner + ": update");
 		Change(spinner, code);
-		Frames(3); Lines();
+		cube.Turned = 0;
+		Frames(4);
+		Is("a repaired script", (cube.Turned > 0) + Lines(), "TrueJavaScript: started again with the changed files; Hello from Cube");
 #else
 		Is("a player reads no files", cube.Turned + Lines(), "90");
 #endif
@@ -61,6 +67,36 @@ static class SampleCheck
 		Scene.Stop();
 		Is("the end of a script", Lines(), "end of Cube");
 		Is("the end", Lines() + JsGame.Behaviours.Count + (JsGame.Runner == null), "0True");
+
+#if UNITY_EDITOR
+		// The debugger, which stays when a file changes and goes with the game
+		Scene.Play();
+		var debugged = new GameObject("Debugged").AddComponent<JsBehaviour>();
+		typeof(JsBehaviour).GetField("debugger", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(debugged, true);
+		File.WriteAllText("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tthis.all = seconds;\n\t}\n}");
+		debugged.Script = (JsFile)Scene.Import("Assets/Stop.js");
+		int port = int.Parse(System.Text.RegularExpressions.Regex.Match(Lines(), "port ([0-9]+)").Groups[1].Value);
+
+		using (var editor = new CodeEditor(port, "Assets/Stop.js", 3))
+		{
+			Scene.Frame();
+			Is("a stop", string.Join(" ", editor.Stops), "update:3");
+			Change("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tconsole.log('changed');\n\t}\n}");
+			Frames(3);
+			editor.Stops.Clear();
+			Scene.Frame();
+			Is("a stop in the changed file", string.Join(" ", editor.Stops) + " " + editor.Output.Contains("changed"), "update:3 True");
+			Change("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tconsole.log('wrong);\n\t}\n}");
+			Frames(3);
+			editor.Stops.Clear();
+			Scene.Frame();
+			Is("a stop in the old one, since the new one has a mistake", string.Join(" ", editor.Stops), "update:3");
+			Scene.Stop();
+			Is("the port is closed", System.Threading.SpinWait.SpinUntil(() => editor.IsClosed, 5000), true);
+		}
+
+		Lines();
+#endif
 
 		// TypeScript, a module, a class of C#
 		Scene.Play();
@@ -95,7 +131,7 @@ static class SampleCheck
 
 #if UNITY_EDITOR
 		string types = JsEngine.Editor.ScriptTypes.Text();
-		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout(" })
+		foreach (string line in new[] { "declare class Enemy extends Behaviour {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
 			Is(line, types.Contains("\n" + line), true);
 #endif
 

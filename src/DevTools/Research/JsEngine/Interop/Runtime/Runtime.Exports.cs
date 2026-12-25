@@ -66,6 +66,17 @@ namespace JsEngine
 			c.AddMembers(new JsMembers { Runtime = this, Class = c, Proto = proto, Constructor = PropertiesOf(f) });
 		}
 
+		// The members of more, which is another part of the same type. A member that both have is the later one: both do the same.
+		internal void AddMore(JsClass c, JsClass more)
+		{
+			more.Registry = c.Registry;
+			more.Runtime = this;
+			more.Struct = c.Struct;
+			more.Shape = c.Shape;
+			more.Constructor = c.Constructor;
+			more.AddMembers(new JsMembers { Runtime = this, Class = more, Proto = c.Shape.Proto, Constructor = PropertiesOf(c.Constructor) });
+		}
+
 		internal void AddEnum(string name, string[] names, double[] values)
 		{
 			var o = new PlainObject(ObjectShape);

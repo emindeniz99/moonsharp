@@ -3,6 +3,7 @@ using System.Linq;
 using Foreign;
 using Game;
 using JsEngine;
+using JsEngine.Generated;
 
 static class InteropTests
 {
@@ -184,6 +185,14 @@ static class InteropTests
 		Equal("no class", Thrown(() => engine.Attach(new Enemy(), 5)), "ArgumentException: the value is 5 and not a class");
 		Equal("new after that", engine.Run("new Orc().name").AsString(), "unit!");
 		Allocates("a method of a script's object", () => hurt(0), 0);
+	}
+
+	// What another assembly would have generated for the type.
+	sealed class More : JsClass
+	{
+		public More(string name, Type type) : base(name, type) { }
+		public override void AddMembers(JsMembers m) { m.Add("m0more"); }
+		public override bool Invoke(int member, ref JsCall c) { return c.Return("more"); }
 	}
 
 	static int Main(string[] args)
@@ -403,7 +412,14 @@ static class InteropTests
 		Equal("after it", log(0, 7), 7);
 		Equal("no other thread", OnThread(() => s_Engine.Run("add").To<Adder>()(1, 2), () => add(1, 2)), "InvalidOperationException: another thread is using this engine");
 		loud.Dispose();
-		Equal("after Dispose", Thrown(() => log(0, 7)).StartsWith("ObjectDisposedException"), true);
+		Equal("after Dispose", log(0, 7), 0);
+
+		// one type from two assemblies, and one name for two types
+		Engine parts = Make();
+		JsRegistry registry = JsRegistry.Of(parts);
+		registry.Add(new More("Enemy", typeof(Enemy)));
+		Equal("more members of a type", parts.Run("const e = new Enemy('x'); [e.more(), e.name, e instanceof Unit, Enemy.twice(4)].join()").AsString(), "more,x,true,8");
+		Equal("two types with one name", Thrown(() => registry.Add(new More("Enemy", typeof(Loose)))), "InvalidOperationException: two classes have the name Enemy for scripts: Game.Enemy of interop-tests and Foreign.Loose of interop-tests. [JsName(\"..\")] gives one of them another name");
 
 		// TypeScript
 		s_Engine.Global.Set("ts", s_Engine.Export(new Enemy("typed")));

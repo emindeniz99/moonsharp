@@ -227,16 +227,21 @@ Each can come later without a change to what is here; none can go once it is in.
 | Turning `eval` and `new Function` off | `engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function")` |
 | How much memory is used | |
 
+## A debugger
+
+`engine.StartDebugger(port)`, before the first script is read, lets VS Code stop the scripts, over the Debug Adapter Protocol and a socket of this machine; `Dispose` closes it. It is a method and no option
+of `EngineOptions`, so a game that does not call it does not contain the code. `engine.WaitForDebugger(ms)` is for scripts that run at the start.
+
 ## In Unity
 
 [Unity](Unity) is the package; its [README](Unity/README.md) is what a game's author reads. `Unity/stage.sh OUT ZIP` writes it, as a folder and as a zip for `Packages`. `Unity/check.sh` checks it,
 with `UNITY_DATA` also with Unity's own compilers and assemblies, which are never in the repository.
 
-- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the four public types below, and `JsEngine.Editor` with the importer.
+- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the public types below, and `JsEngine.Editor` with the importer.
 - **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
 - **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
 - **`JsBehaviour`**, the component: one object of the file's default class for each. A class that extends it is the component for the script, by `Attach`. One loop calls them all.
-- **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often.
+- **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often, and `getComponent`.
 - **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
 - **A changed file starts all scripts again** in a new engine, once all files are read without a mistake. Keeping the variables of the old ones would bring back exactly the numbers that somebody has just changed.
 
@@ -281,7 +286,9 @@ Engine.NewFunction(string name, JsCallback callback): public JsValue
 Engine.NewObject(): public JsValue
 Engine.NewPromise(): public JsPromise
 Engine.Run(string code, string fileName = "script.js"): public JsValue
+Engine.StartDebugger(int port = 0): public int
 Engine.Tick(double deltaSeconds = 0): public void
+Engine.WaitForDebugger(int milliseconds): public bool
 Engine: sealed class : IDisposable
 EngineOptions..ctor(): public constructor
 EngineOptions.Console: public Action<ConsoleLevel, string> { get; set; }

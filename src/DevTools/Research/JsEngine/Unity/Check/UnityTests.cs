@@ -62,7 +62,7 @@ static class UnityTests
 		js("p.x = 10; t.position = p; const q = new Vector3(); t.getPosition(q) === q && q.x", "10");
 		js("Vector3.distance(Vector3.zero, {x: 3, y: 4, z: 0})", "5"); js("Vector3.multiply(2, Vector3.up).y + Vector3.multiply(Vector3.one, 3).x", "5"); js("Vector3.subtract(p, Vector3.one, q).y + q.y", "4");
 		js("const r = new Quaternion(); [Quaternion.lookRotation(p, r) === r, r.w, Quaternion.lookRotation(p, Vector3.up).w].join()", "true,2,3"); js("Quaternion.multiply(r, p) instanceof Vector3 && Quaternion.multiply(r, r) instanceof Quaternion", "true");
-		js("t.rotate(0, 90, 0); t.eulerAngles.y", "90"); js("cube.name + cube.tag + cube.compareTag('Player') + cube.getComponent('Transform').childCount", "cubeUntaggedfalse0");
+		js("t.rotate(0, 90, 0); t.eulerAngles.y", "90"); js("cube.name + cube.tag + cube.compareTag('Player') + cube.getComponent(Transform).childCount", "cubeUntaggedfalse0");
 		js("const child = new GameObject('child'); child.transform.setParent(t); [t.childCount, t.getChild(0).gameObject === child, t.find('child') === child.transform, child.transform.parent === t].join()", "1,true,true,true");
 		js("child.transform.setParent(null); child.transform.parent", "null"); js("const copy = UnityObject.instantiate(cube, p, Quaternion.identity); copy.name + copy.transform.position.x", "cube(Clone)10");
 		js("[Time.deltaTime, Time.frameCount, Input.getAxis('Horizontal'), Input.getKey('space'), Input.getMousePosition(q).y].join()", "0.25,0,0.5,false,20");
@@ -102,7 +102,7 @@ static class UnityTests
 		o.SetActive(false); o.SetActive(true); Scene.Frame();
 		Equal("off and on in one frame", Lines(), "off; on; fixed 0.02; update 0.25; late true");
 		b.Instance.To<Action<float>>("shout")(3);
-		Equal("a method of one's own", Lines() + ReferenceEquals(o.GetComponent("JsBehaviour"), b) + engine.Export(b).Equals(b.Instance), "shout 3TrueTrue");
+		Equal("a method of one's own", Lines() + ReferenceEquals(o.GetComponent(typeof(JsBehaviour)), b) + engine.Export(b).Equals(b.Instance), "shout 3TrueTrue");
 		b.enabled = false; Lines(); JsBehaviour off = JsBehaviour.Create(o, engine.Run("Life"));
 		off.enabled = false; Scene.Frame(); off.enabled = true; Scene.Frame();
 		Equal("start waits for enabled", Lines(), "made atrue; on; off; on; start; fixed 0.02; update 0.25; late true");
@@ -120,7 +120,7 @@ static class UnityTests
 		string error = Lines();
 		Equal("an error", error.StartsWith("JsException: TypeError: Cannot read properties of null (reading 'x') (script.js:") && error.EndsWith("; after"), true);
 		Scene.Frame();
-		Equal("again, as in C#", Lines(), error);
+		Equal("again: it is counted, and the others go on", Lines(), "after");
 		bad.enabled = after.enabled = false;
 
 		engine.Global.Set("add", engine.NewFunction("add", a => JsBehaviour.Create(a[0].To<GameObject>(), engine.Run("Maker")).Instance));

@@ -1,0 +1,37 @@
+{
+  "name": "jsengine-debug",
+  "displayName": "JavaScript Engine for Unity: Debugger",
+  "description": "Stops the .js and .ts files of a Unity game at breakpoints.",
+  "version": "0.1.0",
+  "publisher": "moonsharp",
+  "license": "MIT",
+  "engines": { "vscode": "^1.60.0" },
+  "categories": ["Debuggers"],
+  "contributes": {
+    "breakpoints": [{ "language": "javascript" }, { "language": "typescript" }],
+    "debuggers": [
+      {
+        "type": "jsengine",
+        "label": "JavaScript in Unity",
+        "languages": ["javascript", "typescript"],
+        "configurationAttributes": {
+          "attach": {
+            "properties": {
+              "path": { "type": "string", "description": "The folder of the Unity project, with Assets in it." },
+              "debugServer": { "type": "number", "description": "The port that the game says in the Console." }
+            }
+          }
+        },
+        "initialConfigurations": [
+          { "type": "jsengine", "request": "attach", "name": "JavaScript in Unity", "path": "${workspaceFolder}", "debugServer": 4711 }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "JavaScript in Unity: Attach",
+            "body": { "type": "jsengine", "request": "attach", "name": "JavaScript in Unity", "path": "^\"\\${workspaceFolder}\"", "debugServer": 4711 }
+          }
+        ]
+      }
+    ]
+  }
+}

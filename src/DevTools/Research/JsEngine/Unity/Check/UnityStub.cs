@@ -128,9 +128,8 @@ namespace UnityEngine
 		public string tag { get; set; } = "Untagged";
 		public bool CompareTag(string tag) { return this.tag == tag; }
 		public int layer { get; set; }
-		public static GameObject CreatePrimitive(PrimitiveType type) { return new GameObject(type.ToString()); }
 		public static GameObject Find(string name) { return Scene.Objects.Find(o => o.name == name); }
-		public Component GetComponent(string type) { return Components.Find(c => c.GetType().Name == type); }
+		public Component GetComponent(Type type) { return Components.Find(type.IsInstanceOfType); }
 
 		public void SetActive(bool value)
 		{
@@ -159,8 +158,6 @@ namespace UnityEngine
 		}
 	}
 
-	public enum PrimitiveType { Sphere, Capsule, Cylinder, Cube }
-
 	public class Component : Object
 	{
 		internal bool IsAwake, HasStarted, IsEnabled = true;
@@ -170,7 +167,7 @@ namespace UnityEngine
 		public override string name { get { return ((Component)Alive).gameObject.name; } set { gameObject.name = value; } }
 		public string tag { get { return gameObject.tag; } set { gameObject.tag = value; } }
 		public bool CompareTag(string tag) { return gameObject.CompareTag(tag); }
-		public Component GetComponent(string type) { return gameObject.GetComponent(type); }
+		public Component GetComponent(Type type) { return gameObject.GetComponent(type); }
 
 		internal void Begin()
 		{
@@ -242,6 +239,20 @@ namespace UnityEngine
 
 	public class MonoBehaviour : Behaviour { }
 
+	public class TextAsset : Object { public string text { get { return ""; } } }
+
+	public class Mesh : Object
+	{
+		public Vector3[] vertices { get; set; }
+		public int[] triangles { get; set; }
+		public void RecalculateBounds() { }
+	}
+
+	public class Shader : Object { }
+	public class Material : Object { public Material(Shader shader) { Scene.Shaders.Add(shader.name); } }
+	public class MeshFilter : Component { public Mesh mesh { get; set; } }
+	public class MeshRenderer : Component { public Material material { get; set; } }
+
 	namespace Events
 	{
 		public delegate void UnityAction();
@@ -304,6 +315,7 @@ namespace UnityEngine
 		public static readonly List<string> Lines = new List<string>();
 		public static void DrawLine(Vector3 start, Vector3 end, Color color, float duration) { Lines.Add("line " + end.x + " " + color.r); }
 		public static void LogWarning(object message) { Lines.Add("Warning: " + message); }
+		public static void LogError(object message, Object context) { LogError(message); }
 		public static void LogError(object message) { Lines.Add("Error: " + message); }
 		public static void Log(object message) { Lines.Add(message.ToString()); }
 		public static void LogFormat(LogType type, LogOption options, Object context, string format, params object[] args) { Lines.Add((type == LogType.Log ? "" : type + ": ") + string.Format(format, args)); }
@@ -321,7 +333,13 @@ namespace UnityEngine
 
 	public static class Resources
 	{
-		public static T Load<T>(string path) where T : Object { return (T)Scene.Import(Directory.GetFiles("Assets", path + ".*", SearchOption.AllDirectories).Single()); }
+		public static T[] FindObjectsOfTypeAll<T>() { return Scene.Objects.SelectMany(o => o.Components).OfType<T>().ToArray(); }
+
+		public static T Load<T>(string path) where T : Object
+		{
+			string file = Directory.GetFiles("Assets", path + ".*", SearchOption.AllDirectories).Single();
+			return typeof(T) == typeof(Shader) ? (T)(Object)new Shader { name = file } : (T)Scene.Import(file);
+		}
 	}
 
 	public static class Scene
@@ -448,6 +466,7 @@ namespace UnityEngine
 			Frame();
 		}
 
+		public static readonly HashSet<string> Shaders = new HashSet<string>();
 		public static readonly HashSet<Assembly> Assemblies = new HashSet<Assembly> { typeof(Scene).Assembly };
 		// The importer, which is in another assembly.
 		public static Func<string, Object> Import;
@@ -462,7 +481,7 @@ namespace UnityEditor
 	public static class ProjectWindowUtil { public static void CreateAssetWithContent(string filename, string content) { } }
 	public class AssetPostprocessor { }
 	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
-	public static class AssetDatabase { public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
+	public static class AssetDatabase { public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
 }
 
 namespace UnityEditor.AssetImporters

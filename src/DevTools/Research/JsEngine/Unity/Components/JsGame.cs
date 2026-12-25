@@ -13,7 +13,7 @@ namespace JsEngine
 	/// </summary>
 	public static class JsGame
 	{
-		static readonly List<Action<Engine>> s_Exports = new List<Action<Engine>> { JsExports.AddTo };
+		static readonly List<Action<Engine>> s_Exports = new List<Action<Engine>> { UnityTypes.AddTo };
 		static readonly Dictionary<string, string> s_Code = new Dictionary<string, string>(); // of the assets, by path
 		internal static readonly List<JsBehaviour> Behaviours = new List<JsBehaviour>(), Starting = new List<JsBehaviour>(); // Starting: with a start() that is still to come
 		internal static bool HasGone; // one of them was destroyed; JsRunner takes it out between two frames
@@ -27,7 +27,7 @@ namespace JsEngine
 		/// </summary>
 		public static EngineOptions Options { get; } = new EngineOptions
 		{
-			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = Debug.LogException, ModuleLoader = Load, Libraries = { JsLibrary.TypedArrays }
+			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = e => Report(e, null), ModuleLoader = Load, Libraries = { JsLibrary.TypedArrays }
 		};
 
 		/// <summary>The engine. After a change of a script file in the editor it is another one, so ask each time.</summary>
@@ -38,6 +38,9 @@ namespace JsEngine
 				if (s_Engine == null)
 				{
 					s_Engine = NewEngine();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+					StartDebugger();
+#endif
 
 					if (Runner == null && Application.isPlaying)
 					{
@@ -108,6 +111,30 @@ namespace JsEngine
 			return engine;
 		}
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+		const int DebuggerPort = 4711;
+
+		// If a component has the switch, also one that is not awake yet: the engine writes down what the debugger needs only while it reads the scripts.
+		static void StartDebugger()
+		{
+			if (!Array.Exists(Resources.FindObjectsOfTypeAll<JsBehaviour>(), b => b.HasDebugger))
+				return;
+
+			int port;
+
+			try
+			{
+				port = s_Engine.StartDebugger(DebuggerPort);
+			}
+			catch (System.Net.Sockets.SocketException)
+			{
+				port = s_Engine.StartDebugger(); // another game has it
+			}
+
+			Debug.Log("JavaScript: a code editor can connect to port " + port + " of this device");
+		}
+#endif
+
 		static JsSource Load(string specifier, string importer)
 		{
 			foreach (string path in ModulePaths.For(specifier, importer))
@@ -132,6 +159,31 @@ namespace JsEngine
 			Debug.LogFormat(level == ConsoleLevel.Error ? LogType.Error : level == ConsoleLevel.Warn ? LogType.Warning : LogType.Log, LogOption.NoStacktrace, null, "{0}", text);
 		}
 
+		static readonly Dictionary<string, int> s_Errors = new Dictionary<string, int>(); // by their place
+
+		// An error of update() would come 60 times in a second: the first one from a place is shown whole, and then a line for 10, 100, 1000 ..
+		internal static void Report(Exception e, UnityEngine.Object context)
+		{
+			var error = e as JsException;
+			string place = error != null && error.Line > 0 ? error.FileName + ":" + error.Line + ":" + error.Column : e.Message;
+			int count;
+			s_Errors.TryGetValue(place, out count);
+			s_Errors[place] = ++count;
+
+			if (count == 1)
+				Debug.LogException(e, context);
+			else if (IsPowerOfTen(count))
+				Debug.LogError(count + " times: " + e.Message, context);
+		}
+
+		static bool IsPowerOfTen(int n)
+		{
+			while (n % 10 == 0)
+				n /= 10;
+
+			return n == 1;
+		}
+
 		// Another engine, or none.
 		static void Use(Engine engine)
 		{
@@ -152,7 +204,7 @@ namespace JsEngine
 			}
 			catch (JsException e)
 			{
-				Debug.LogException(e);
+				Report(e, null);
 			}
 		}
 
@@ -167,6 +219,7 @@ namespace JsEngine
 			Use(null);
 			Runner = null;
 			s_Code.Clear();
+			s_Errors.Clear();
 #if UNITY_EDITOR
 			s_Files.Clear();
 #endif
@@ -224,10 +277,14 @@ namespace JsEngine
 		{
 			Engine engine = null;
 			s_Files.Clear();
+			s_Errors.Clear();
 
 			try
 			{
 				engine = NewEngine();
+
+				if (s_Engine != null)
+					s_Engine.HandDebuggerTo(engine);
 
 				foreach (JsBehaviour b in Behaviours)
 					if (b.Script != null)
@@ -235,10 +292,15 @@ namespace JsEngine
 			}
 			catch (Exception e)
 			{
-				Debug.LogException(e);
+				Report(e, null);
 
 				if (engine != null)
+				{
+					if (s_Engine != null)
+						engine.HandDebuggerTo(s_Engine);
+
 					engine.Dispose();
+				}
 
 				return;
 			}

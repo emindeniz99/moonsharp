@@ -73,7 +73,6 @@ declare class Color {
 
 declare class Component extends UnityObject {
 	protected constructor();
-	getComponent(type: string): Component;
 	compareTag(tag: string): boolean;
 	readonly transform: Transform;
 	readonly gameObject: GameObject;
@@ -83,7 +82,6 @@ declare class Component extends UnityObject {
 declare class GameObject extends UnityObject {
 	constructor(name: string);
 	constructor();
-	getComponent(type: string): Component;
 	setActive(value: boolean): void;
 	compareTag(tag: string): boolean;
 	static find(name: string): GameObject;

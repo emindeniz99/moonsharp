@@ -25,6 +25,8 @@
     <ProjectReference Include="../Core/Core.csproj" />
     <Compile Include="$(Engine)/**/*.cs" Exclude="$(Engine)/bin/**;$(Engine)/obj/**" LinkBase="Engine" />
     <Compile Include="$(Engine)/../../JavaScriptOnRegisters/Parsing/*.cs" LinkBase="Parsing" />
+    <!-- Its regular expressions, once Engine.csproj takes them from there. -->
+    <Compile Include="$(Engine)/../../JavaScriptRegExp/Engine/*.cs" LinkBase="RegExp" Condition="Exists('$(Engine)/../../JavaScriptRegExp/Engine')" />
   </ItemGroup>
   <ItemGroup Condition="'$(Others)' != 'true'">
     <Compile Remove="JintEngine.cs;TemporalHelpers.cs;QuickJs.cs;Census.cs" />

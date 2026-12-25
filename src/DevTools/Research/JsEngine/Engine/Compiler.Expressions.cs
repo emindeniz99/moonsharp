@@ -344,7 +344,7 @@ namespace JsEngine
 					GetMember(MakeReference((MemberExpression)e, null), to);
 					break;
 				case NodeKind.CallExpression:
-					Call(((CallExpression)e).Callee, ((CallExpression)e).Arguments, ((CallExpression)e).Optional, to);
+					Call(((CallExpression)e).Callee, ((CallExpression)e).Arguments, ((CallExpression)e).Optional, to, null, ((CallExpression)e).Eval);
 					break;
 				case NodeKind.NewExpression:
 					{
@@ -463,6 +463,12 @@ namespace JsEngine
 
 						if (target.Kind == NodeKind.ChainExpression)
 							throw NotYet("delete of a chain with ?.");
+
+						if (target.Kind == NodeKind.Identifier && ((Identifier)target).Dynamic)
+						{
+							DeleteDynamic((Identifier)target, to);
+							break;
+						}
 
 						if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && !((Identifier)target).Dynamic && (((Identifier)target).Name != "arguments" || !HasArguments()))
 						{
@@ -833,6 +839,9 @@ namespace JsEngine
 			var o = (Operator)(a.Operator - Operator.Assign);
 			var id = a.Left as Identifier;
 
+			if (id != null && id.Dynamic)
+				return DynamicAssignment(a, id, o, to);
+
 			if (o == Operator.And || o == Operator.Or || o == Operator.Nullish)
 			{
 				if (to < 0)
@@ -949,12 +958,19 @@ namespace JsEngine
 			var id = u.Argument as Identifier;
 			Variable v = id != null ? InRegister(id) : null;
 			Reference member = default(Reference);
+			int holder = -1;
 
 			if (id == null)
 			{
 				member = MakeReference((MemberExpression)u.Argument, null, -1, true);
 				r = Temporary();
 				GetMember(member, r);
+			}
+			else if (id.Dynamic)
+			{
+				r = Temporary();
+				holder = Holder(id);
+				ReadFrom(holder, id, r);
 			}
 			else
 				r = v != null ? v.Slot : Read(id, Temporary());
@@ -971,7 +987,7 @@ namespace JsEngine
 			if (id == null)
 				SetMember(member, r);
 			else if (v == null)
-				Write(id, r, false);
+				WriteTo(holder, id, r, false);
 
 			if (!effect && u.Prefix)
 				Move(to, r);
@@ -1031,7 +1047,7 @@ namespace JsEngine
 		}
 
 		// template: that of a tag, whose texts are the first argument.
-		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null)
+		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
 			int f = Temporary(2);
 
@@ -1068,6 +1084,8 @@ namespace JsEngine
 				return;
 			}
 
+			bool isHeld = callee.Kind == NodeKind.Identifier && ((Identifier)callee).Dynamic;
+
 			// (a?.b)() keeps its this, and the chain ends at the parenthesis.
 			List<int> chain = m_Chain;
 			var inner = callee as ChainExpression;
@@ -1100,6 +1118,8 @@ namespace JsEngine
 
 				m_Next = save;
 			}
+			else if (isHeld)
+				DynamicCallee((Identifier)callee, f);
 			else
 				Expr(callee, f);
 
@@ -1115,7 +1135,11 @@ namespace JsEngine
 				n++;
 
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
-			Emit(Op.Call, f, to, m == null ? 1 : 0, n);
+			int done = eval != null ? DirectEval(eval, f, to, n) : -1;
+			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);
+
+			if (done >= 0)
+				Patch(done, Here);
 		}
 
 		void Yield(YieldExpression y, int to)

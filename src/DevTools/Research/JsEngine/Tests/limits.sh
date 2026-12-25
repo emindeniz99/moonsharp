@@ -25,6 +25,8 @@ stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 20; i++) s = s + s; /a*a*b
 stops "$T" 200 $all 'let a = []; for (let i = 0; i < 3000; i++) a.push(a.length); while (true) a.indexOf(-1);'
 stops "$T" 200 $all 'const o = { get x() { return 1; } }; while (true) o.x;'
 stops "$T" 200 $all 'while (true) { using a = null; }'
+stops "$T" 200 $all 'let a = 1; while (true) eval("a")'
+stops "$T" 200 $all 'with ({ a: 1 }) while (true) a;'
 # The console and the stack: what they print has an end, and a getter or a circle does not matter.
 stops "$T" 200 $all 'const a = []; for (let i = 0; i < 100; i++) a.push([1, 2, 3, { a: a }]); while (true) console.log(a);'
 stops "$T" 200 $all 'const o = {}; for (let i = 0; i < 20000; i++) o["k" + i] = i; while (true) console.log("%o", o, o);'

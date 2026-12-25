@@ -222,6 +222,8 @@ namespace JsEngine
 				SetSource(inner, source, file);
 		}
 
+		static readonly EvalSite[] s_NoSites = new EvalSite[0];
+
 		static Exception NotYet(string what) { return new NotSupportedException(what + " is not there yet"); }
 
 		// ---- functions ----
@@ -467,9 +469,6 @@ namespace JsEngine
 		// this, the own name of a function expression, the variables, the functions.
 		void Prologue(Scope scope, Action parameters = null)
 		{
-			if (scope.HasEval)
-				throw NotYet("a direct eval");
-
 			if (scope.UsesThis && !m_Strict && m_Kind != FunctionKind.Arrow && m_Parent != null)
 				Emit(Op.SloppyThis, 0, 0, 0);
 
@@ -487,6 +486,9 @@ namespace JsEngine
 				if (InCell(v))
 					Emit(Op.SetCell, v.Slot, 0, r);
 			}
+
+			if (scope.HasEval)
+				OpenToEval(scope);
 
 			if (parameters != null)
 				parameters();
@@ -628,7 +630,7 @@ namespace JsEngine
 
 			return new FunctionCode
 			{
-				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
+				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
 				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
@@ -826,7 +828,7 @@ namespace JsEngine
 
 		void NewVariable(Variable v)
 		{
-			if (v.Holder != null || m_External != null && m_External.Contains(v) || m_Globals != null && m_Globals.Contains(v))
+			if (v.Holder != null || v.IsOutside || m_External != null && m_External.Contains(v) || m_Globals != null && m_Globals.Contains(v))
 				return; // a property of a namespace or enum, or its cell is there, or it is a property of the global object
 
 			v.Slot = Temporary();
@@ -861,12 +863,17 @@ namespace JsEngine
 				FunctionNode f = scope.Functions[k];
 				int save = m_Next;
 				Variable v = Of(f.Id);
-				int code = Function(f, f.Id.Name), r = v == null || InCell(v) ? Temporary() : v.Slot;
+				bool isOutside = scope.IsEval && !scope.Strict;
+				int code = Function(f, f.Id.Name), r = v == null || isOutside || InCell(v) ? Temporary() : v.Slot;
 				Emit(Op.Closure, r, code, 0);
 
-				if (v == null)
+				if (v == null || isOutside)
 				{
-					Emit(Op.DeclareGlobal, 0, Cache(f.Id.Name), r, 1);
+					if (isOutside)
+						DeclareOutside(f, r);
+					else
+						Emit(Op.DeclareGlobal, 0, Cache(f.Id.Name), r, 1);
+
 					m_Next = save;
 					continue;
 				}
@@ -940,7 +947,7 @@ namespace JsEngine
 			while (c.m_Kind == FunctionKind.Arrow && c.m_Parent != null)
 				c = c.m_Parent;
 
-			return c.m_ThisCell >= 0;
+			return c.m_ThisCell >= 0 || c.m_Site != null;
 		}
 
 		int This(int to)
@@ -975,10 +982,21 @@ namespace JsEngine
 
 		int Read(Identifier id, int to, bool orUndefined = false)
 		{
-			Variable v = Of(id);
+			if (!id.Dynamic)
+				return ReadPlain(id, to, orUndefined);
 
-			if (id.Dynamic)
-				throw NotYet("a name inside with or eval");
+			if (to < 0)
+				to = Temporary();
+
+			int save = m_Next;
+			ReadFrom(Holder(id), id, to, orUndefined);
+			m_Next = save;
+			return to;
+		}
+
+		int ReadPlain(Identifier id, int to, bool orUndefined = false)
+		{
+			Variable v = Of(id);
 
 			if (v != null && v == m_Rest)
 				m_RestIsRead = true;
@@ -991,17 +1009,8 @@ namespace JsEngine
 
 			if (v == null && id.Name == "arguments")
 			{
-				if (m_Kind != FunctionKind.Arrow && m_Arguments >= 0)
-					return to < 0 ? m_Arguments : Move(to, m_Arguments);
-
 				if (HasArguments())
-				{
-					if (to < 0)
-						to = Temporary();
-
-					Emit(Op.GetUp, to, CaptureOf(s_Arguments), 0);
-					return to;
-				}
+					return ReadArguments(to);
 			}
 
 			if (to < 0)
@@ -1035,19 +1044,23 @@ namespace JsEngine
 		{
 			Compiler c = this;
 
-			while (c != null && c.m_Kind == FunctionKind.Arrow)
+			while (c.m_Kind == FunctionKind.Arrow && c.m_Parent != null)
 				c = c.m_Parent;
 
-			return c != null && c.m_Arguments >= 0;
+			return c.m_Site != null ? c.m_Site.HasArguments : c.m_Arguments >= 0;
 		}
 
 		// rk: a register or a constant.
 		void Write(Identifier id, int rk, bool declares)
 		{
-			Variable v = Of(id);
+			int save = m_Next;
+			WriteTo(Holder(id), id, rk, declares);
+			m_Next = save;
+		}
 
-			if (id.Dynamic)
-				throw NotYet("a name inside with or eval");
+		void WritePlain(Identifier id, int rk, bool declares)
+		{
+			Variable v = Of(id);
 
 			if (v == null && id.Name == "arguments" && m_Kind != FunctionKind.Arrow && m_Arguments >= 0)
 			{
@@ -1330,6 +1343,11 @@ namespace JsEngine
 			return s.Kind == NodeKind.ReturnStatement || s.Kind == NodeKind.ThrowStatement || s.Kind == NodeKind.BreakStatement || s.Kind == NodeKind.ContinueStatement;
 		}
 
+		static bool HasValue(NodeKind k)
+		{
+			return k == NodeKind.WithStatement || k == NodeKind.IfStatement || k == NodeKind.SwitchStatement || k == NodeKind.TryStatement || k >= NodeKind.WhileStatement && k <= NodeKind.ForOfStatement;
+		}
+
 		void Statement(Statement n)
 		{
 			int save = m_Next;
@@ -1340,6 +1358,10 @@ namespace JsEngine
 
 			if (m_Notes != null && IsStop(n))
 				Note(n.Start);
+
+			// eval("1; if (false) 2") is undefined.
+			if (m_Completion >= 0 && HasValue(n.Kind))
+				Emit(Op.LoadK, m_Completion, Constant(Value.Undefined), 0);
 
 			switch (n.Kind)
 			{
@@ -1418,6 +1440,9 @@ namespace JsEngine
 						var t = (TryStatement)n;
 						Try(() => Statement(t.Block), t.Handler, t.Finalizer != null ? kind => Statement(t.Finalizer) : (Action<int>)null);
 					}
+					break;
+				case NodeKind.WithStatement:
+					With((WithStatement)n);
 					break;
 				case NodeKind.IfStatement:
 					{
@@ -1563,7 +1588,7 @@ namespace JsEngine
 				case NodeKind.EmptyStatement: case NodeKind.BlockStatement: case NodeKind.LabeledStatement: case NodeKind.TryStatement: case NodeKind.WhileStatement: case NodeKind.DoWhileStatement: case NodeKind.DebuggerStatement:
 					return false;
 				case NodeKind.DeclarationStatement:
-					return ((DeclarationStatement)n).Declaration is ClassNode;
+					return !(((DeclarationStatement)n).Declaration is FunctionNode) || ((FunctionNode)((DeclarationStatement)n).Declaration).Outer != null;
 				default:
 					return true;
 			}
@@ -1642,7 +1667,7 @@ namespace JsEngine
 		Variable Direct(Node p, bool declares)
 		{
 			var id = declares ? p as Identifier : null;
-			Variable v = id != null ? Of(id) : null;
+			Variable v = id != null && !id.Dynamic ? Of(id) : null;
 			return v != null && !InCell(v) && IsOwn(v) ? v : null;
 		}
 
@@ -1798,7 +1823,14 @@ namespace JsEngine
 			Emit(Op.LoadK, kind, Constant(EnteredByError), 0);
 			Patch(first, Here);
 			Patch(last.Entries, Here);
+			int completion = m_Completion;
+
+			// The value of a script is not that of a finally, unless it ends there.
+			if (completion >= 0)
+				m_Completion = Move(Temporary(), completion);
+
 			finalizer(kind);
+			m_Completion = completion;
 			int next = Emit(Op.EqJf, kind, ~Constant(EnteredByError), 0);
 			Emit(Op.Throw, kind + 1, 0, 0, 1);
 			Patch(next, Here);
@@ -1987,7 +2019,7 @@ namespace JsEngine
 			Node target = declaration != null ? declaration.Declarations[0].Id : f.Left;
 			int save = m_Next;
 			var id = target as Identifier;
-			bool direct = id != null && Of(id) != null && !InCell(Of(id)) && IsOwn(Of(id)) && (declaration != null || InRegister(id) != null);
+			bool direct = id != null && !id.Dynamic && Of(id) != null && !InCell(Of(id)) && IsOwn(Of(id)) && (declaration != null || InRegister(id) != null);
 			int to = direct ? Of(id).Slot : Temporary();
 
 			if (f.Await)

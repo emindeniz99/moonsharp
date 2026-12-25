@@ -13,7 +13,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			public Expression Key, Value;
 			public int PositionalBefore; // the positional values written before it
 			public int Line; // where its last token is: the line of its error in Lua
-			public int Address; // of its TblInitN
 		}
 
 		// The fields with a key, or null.
@@ -130,7 +129,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
 			bc.Emit_NewTable(m_Shared, m_FieldCount, m_PositionalValues.Length);
-			Address = bc.GetJumpPointForLastInstruction();
 
 			if (m_EvaluateAsWritten)
 			{
@@ -142,7 +140,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			{
 				m_Fields[i].Key.Compile(bc);
 				m_Fields[i].Value.Compile(bc);
-				bc.SetLuaLine(m_Fields[i].Address = bc.Emit_TblInitN(), m_Fields[i].Line);
+				bc.SetLuaLine(bc.Emit_TblInitN(), m_Fields[i].Line);
 			}
 
 			for (int i = 0; i < m_PositionalValues.Length; i++ )
@@ -183,7 +181,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				// The key is at values - (m_Fields[i].PositionalBefore + 2 * i); each copy puts one more value above it.
 				bc.Emit_Copy(values - m_Fields[i].PositionalBefore - 2 * i);
 				bc.Emit_Copy(values - m_Fields[i].PositionalBefore - 2 * i);
-				bc.SetLuaLine(m_Fields[i].Address = bc.Emit_TblInitN(), m_Fields[i].Line);
+				bc.SetLuaLine(bc.Emit_TblInitN(), m_Fields[i].Line);
 			}
 
 			for (int i = 0, named = 0; i < m_PositionalValues.Length; i++)

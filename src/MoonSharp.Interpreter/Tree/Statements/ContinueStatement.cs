@@ -13,6 +13,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	{
 		SourceRef m_Ref;
 
+		internal override SourceRef Place { get { return m_Ref; } }
+
 		public ContinueStatement(ScriptLoadingContext lcontext)
 			: base(lcontext)
 		{

@@ -64,10 +64,10 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Compiles functions to register code as well, which runs scripts faster, for more code and time to load. A
-		/// function with something in it that register code does not have runs as before. Read when a chunk is loaded.
-		/// On by default. False runs the scripts on the stack engine, as before: set it here before the first chunk is loaded,
-		/// or for all scripts in <see cref="Script.DefaultOptions"/>. The option can go in a later 0.x version.
+		/// Compiles chunks to register code, which runs scripts faster than the stack code before it, and takes less memory. Read when a
+		/// chunk is loaded. On by default. False runs the scripts on the stack engine, as before: set it here before the first chunk is
+		/// loaded, or for all scripts in <see cref="Script.DefaultOptions"/>. Bytecode with register code runs as such in every script;
+		/// bytecode with stack code loads only where this is false. The option can go in a later 0.x version.
 		/// </summary>
 		public bool RegisterVm { get; set; }
 

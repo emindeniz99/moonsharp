@@ -999,7 +999,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			using (MemoryStream ms = new MemoryStream(Convert.FromBase64String(LoopDump0x152)))
 			{
 				var ex = Assert.Throws<SyntaxErrorException>(() => new Script().LoadStream(ms, null, "old.lua"));
-				Assert.AreEqual("bad binary format (the chunk was made by another version of MoonSharp: compile it again)", ex.Message);
+				Assert.AreEqual("bad binary format (the chunk was made by another version of MoonSharp: make this bytecode again with this version)", ex.Message);
 			}
 		}
 

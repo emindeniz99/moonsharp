@@ -146,8 +146,6 @@ static class Engines
 	static int Main(string[] argv)
 	{
 		string dir = argv[0];
-		var all = (Dictionary<string, int>)typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Tree.RegisterCompiler").GetField("s_Fallbacks", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
-		var compiledField = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Tree.RegisterCompiler").GetField("s_Compiled", BindingFlags.Static | BindingFlags.NonPublic);
 		int total = 0, totalDiffer = 0;
 		foreach (string variant in (argv.Length > 1 ? argv[1] : "direct,inner,tail,meta").Split(','))
 		{
@@ -155,8 +153,6 @@ static class Engines
 		string[] programs = File.ReadAllText(Path.Combine(dir, "positions.lua")).Split(new[] { "\n----\n" }, StringSplitOptions.None).Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
 		int runs = 0, differ = 0, sync = 0;
 		var bytes = new StringBuilder();
-		{ int w0; int c0 = (int)compiledField.GetValue(null); int f0 = all.Values.Sum(); foreach (string code in programs) Go(code, true, "sync", 0, out w0);
-		  Console.WriteLine("with register code: " + ((int)compiledField.GetValue(null) - c0) + " functions compiled, " + (all.Values.Sum() - f0) + " stayed stack code: " + string.Join("; ", all.Select(x => x.Key + " " + x.Value))); }
 
 		for (int i = 0; i < programs.Length; i++)
 		{

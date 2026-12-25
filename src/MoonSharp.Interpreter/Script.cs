@@ -880,12 +880,7 @@ namespace MoonSharp.Interpreter
 		{
 			if ((debugger.GetDebuggerCaps() & DebuggerCaps.CanDebugByteCode) != 0)
 			{
-				var code = new string[chunk.Count];
-
-				for (int i = 0; i < code.Length; i++)
-					code[i] = chunk.GetInstruction(i).ToString();
-
-				debugger.SetByteCode(code);
+				debugger.SetByteCode(chunk.ToText());
 			}
 		}
 
@@ -1021,7 +1016,15 @@ namespace MoonSharp.Interpreter
 
 		static SyntaxErrorException BadBinaryFormat(Exception reason)
 		{
-			return new SyntaxErrorException(default(Tree.Token), "bad binary format ({0})", reason.Message);
+			string text = reason.Message;
+
+			// These are .NET's, with another text on Mono and on IL2CPP. The reader and the checks throw none of them.
+			if (reason is EndOfStreamException)
+				text = "the chunk ends too early";
+			else if (reason is FormatException || reason is IndexOutOfRangeException || reason is ArgumentOutOfRangeException)
+				text = "the chunk is damaged";
+
+			return new SyntaxErrorException(default(Tree.Token), "bad binary format ({0})", text);
 		}
 
 		// whole: the stream holds one chunk and nothing else, as a string or a file does.
@@ -1089,7 +1092,11 @@ namespace MoonSharp.Interpreter
 					List<SourceRef> places = source.Refs;
 					SourceRef last = null;
 
-					for (int i = 0; i < chunk.Count; i++)
+					if (chunk.Registers.Length > 0)
+						chunk.AddPlacesTo(places);
+
+					// Of stack code.
+					for (int i = 0; chunk.Registers.Length == 0 && i < chunk.Count; i++)
 					{
 						SourceRef sref = chunk.SourceOf(i);
 

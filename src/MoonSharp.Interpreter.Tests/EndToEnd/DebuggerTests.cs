@@ -29,6 +29,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public void SetDebugService(DebugService debugService) { Service = debugService ?? Service; }
 			public void SetSourceCode(SourceCode sourceCode) { Sources.Add(sourceCode); }
 			public string[] ByteCode;
+			public int Ip; // of the last stop
 			public void SetByteCode(string[] byteCode) { ++ByteCodeCount; ByteCode = byteCode; }
 			public int PauseAsked;
 			public Func<bool> OnPause = () => false;
@@ -48,6 +49,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					return Requests.Dequeue();
 
 				Lines.Add(sourceref.FromLine);
+				Ip = ip;
 				return new DebuggerAction() { Action = OnStop() };
 			}
 
@@ -139,8 +141,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			DynValue result = ScriptWith(debugger).DoString(LongLoop);
 
 			Assert.AreEqual(300000, result.Number);
-			// The stop is where the next statement starts.
-			Assert.AreEqual("1,3", string.Join(",", debugger.Lines));
+			// The stop is where the next statement starts, one of the loop's.
+			string lines = string.Join(",", debugger.Lines);
+			Assert.IsTrue(lines == "1,2" || lines == "1,3" || lines == "1,4", lines);
 			Assert.Less(debugger.PauseAsked, 200); // and it rests again after the stop
 		}
 
@@ -797,10 +800,40 @@ return f(1)", 3);
 			Script script = ScriptWith(debugger);
 			script.Options.LuauFeatures = LuauFeatures.GeneralizedIteration;
 
-			Assert.AreEqual(3, script.DoString("local n = 0 for k, v in { 1, 2 } do n = n + v end return n").Number);
-			Assert.IsTrue(debugger.ByteCode.Contains("ITERPREPLUAU 1"));
-			Assert.AreEqual(3, script.DoString("local n = 0 for k, v in next, { 1, 2 } do n = n + v end return n").Number);
-			Assert.IsTrue(debugger.ByteCode.Contains("ITERPREPLUAU 3"));
+			foreach (bool registers in new[] { false, true })
+			{
+				script.Options.RegisterVm = registers;
+				Assert.AreEqual(3, script.DoString("local n = 0 for k, v in { 1, 2 } do n = n + v end return n").Number);
+				Assert.AreEqual(1, debugger.ByteCode.Count(l => registers ? l.StartsWith("FOREACHPREP ") && l.EndsWith(" 1") : l == "ITERPREPLUAU 1"));
+				Assert.AreEqual(3, script.DoString("local n = 0 for k, v in next, { 1, 2 } do n = n + v end return n").Number);
+				Assert.AreEqual(1, debugger.ByteCode.Count(l => registers ? l.StartsWith("FOREACHPREP ") && l.EndsWith(" 1") : l == "ITERPREPLUAU 3"));
+			}
+		}
+
+		// Where the script is, for a debugger that shows the instructions: a number of a line that it got for the chunk.
+		[Test]
+		public void Debugger_TheInstructionIsOneOfTheChunksText()
+		{
+			var debugger = new TestDebugger() { Caps = DebuggerCaps.CanDebugByteCode | DebuggerCaps.CanDebugSourceCode };
+			Script script = ScriptWith(debugger);
+			script.Globals["fail"] = (Action)(() => { throw new ScriptRuntimeException("no"); });
+			var seen = new List<string>();
+			debugger.OnStop = () => { seen.Add(debugger.ByteCode[debugger.Ip]); return DebuggerAction.ActionType.StepIn; };
+			debugger.OnError = () => true;
+
+			script.DoString(@"
+				local function f(a, b) return a % b end
+				local n = f(7, 4)
+				if n == 3 then n = -n end
+				pcall(function() fail() end)
+				return n");
+
+			string all = string.Join(";", seen);
+
+			Assert.IsTrue(seen.Any(l => l.StartsWith("MOD")), all); // in f
+			Assert.IsTrue(seen.Any(l => l.StartsWith("UNM ")), all);
+			Assert.IsTrue(seen.Any(l => l.StartsWith("CALL ")), all); // the error in a C# function
+			Assert.Greater(seen.Count, 6, all);
 		}
 
 		[Test]

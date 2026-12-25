@@ -24,7 +24,7 @@ symptom and its remedy, most frequent first.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. An older state ran on an
 [Android phone](docs/comparison-xlua-ng.md) in October 2026, and nothing since. The tests run as IL2CPP code of Unity 2021.3, 2022.3 and
-6000.0 on Linux, without the engine: 2 to 4 of about 2,260 fail, for reasons outside the library
+6000.0 on Linux, without the engine. On 2022.3 all 2,739 that can run there pass; on the others a few of an older state failed, for reasons outside the library
 ([numbers](docs/research/2026-12-24-incremental-collector.md#result), [reasons](docs/research/2026-12-24-il2cpp-older-unity.md#result)).
 
 <a id="unity-package"></a>
@@ -266,7 +266,7 @@ Give the version another number each time you pack: NuGet keeps the first packag
   is an option.
 - **C# from Lua and Lua from C#** ([docs/csharp-types.md](docs/csharp-types.md)). Scripts reach the types that you name and
   nothing else ([docs/registration.md](docs/registration.md)).
-- **Register code**, a second form of bytecode that the scripts run as: about 0.6 of the time of the engine before it, as IL2CPP
+- **Register code**, the form of bytecode that the scripts run as: about 0.6 of the time of the engine before it, as IL2CPP
   code on Linux x64. One option turns it off ([docs/register-code.md](docs/register-code.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).

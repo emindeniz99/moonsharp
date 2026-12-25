@@ -58,7 +58,10 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Gets the instruction pointer of the execution (if it makes sense)
 		/// </summary>
-		public int InstructionPtr { get; internal set; }
+		public int InstructionPtr { get { return Math.Max(Address, -1); } }
+
+		// An address of the running chunk, or a position of it (ByteCode.AddressOfPosition).
+		internal int Address;
 
 		/// <summary>
 		/// Gets the interpreter call stack, the innermost call first. Of more than 200 calls the first 100 and the last 100, and
@@ -285,7 +288,7 @@ namespace MoonSharp.Interpreter
 			Column = from.Column;
 			EndLine = from.EndLine;
 			EndColumn = from.EndColumn;
-			InstructionPtr = from.InstructionPtr;
+			Address = from.Address;
 			CallStack = from.CallStack;
 			StackScript = from.StackScript;
 			StackFirst = from.StackFirst;

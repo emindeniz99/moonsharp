@@ -281,7 +281,8 @@ namespace MoonSharp.Interpreter.Diagnostics
 				return new ScriptProfileEntry(type == null ? (string)owner : (type.Type != null ? type.Type.Name : type.Name) + "." + owner, null, 0);
 
 			string name = ScriptStackTrace.FunctionName(chunk.Code[address].OpCode == OpCode.Meta ? chunk.NameOf(ref chunk.Code[address]) : null);
-			SourceRef location = null;
+			RegisterProto registers = chunk.RegisterCodeAt(address);
+			SourceRef location = registers != null ? chunk.SourceAt(registers.FirstSource) : null;
 
 			for (int i = address; location == null && i < chunk.Count; i++)
 				location = chunk.SourceOf(i);

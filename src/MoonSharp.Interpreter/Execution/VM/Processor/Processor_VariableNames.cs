@@ -56,7 +56,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		static readonly string[] s_SystemFunctions = { "execute", "exit", "getenv", "remove", "rename", "setlocale", "tmpname" };
-		// The function of the register frame on top, as StackAddress finds it.
+		// The function of the register frame on top, as RegisterSource finds it.
 		private Closure RegisterFunction()
 		{
 			for (int level = 0; level < m_ExecutionStack.Count; level++)
@@ -172,8 +172,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.Move:
 					return i.B < i.A ? RegisterName(function, p, writer, i.B, out kind, out of) : null;
 				case ROp.LoadK:
+				case ROp.LoadKX:
 					kind = "constant";
-					return p.K[i.B].Type == DataType.String ? (string)p.K[i.B].Object : null;
+					return p.K[i.Op == ROp.LoadK ? i.B : i.Wide].Object as string;
 				case ROp.GetUpval:
 					kind = "upvalue";
 					return function.GetUpvalueName(i.B);
@@ -189,7 +190,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.GetTable:
 				case ROp.GetTableI:
 					// Lua names a key it knows, a string constant, and writes '?' for any other.
-					name = (i.C < 0 ? p.K[~i.C].Object as string : null) ?? UnknownKey;
+					name = (i.C < 0 ? p.K[~i.C].Object as string
+						: writer > 0 && p.Code[writer - 1].Op == ROp.LoadKX && p.Code[writer - 1].A == i.C ? p.K[p.Code[writer - 1].Wide].Object as string : null) ?? UnknownKey;
 					break;
 				case ROp.GetTableM:
 					name = UnknownKey;
@@ -214,7 +216,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (int k = 0; k < pc; k++)
 			{
 				RInstr i = code[k];
-				bool writes;
+				bool writes = false;
+				int to = 0;
 
 				switch (i.Op)
 				{
@@ -222,12 +225,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.LtJf: case ROp.LtJt: case ROp.LeJf: case ROp.LeJt: case ROp.EqJf: case ROp.EqJt:
 					case ROp.LtIJf: case ROp.LtIJt: case ROp.LeIJf: case ROp.LeIJt: case ROp.EqIJf: case ROp.EqIJt:
 					case ROp.ForPrep: case ROp.ForLoop: case ROp.ForPrepI: case ROp.ForLoopI: case ROp.ForEach: case ROp.IterTest:
-						if (i.C > k && i.C <= pc && i.C > target)
-							target = i.C;
-						continue;
+						to = k + 1 + i.C;
+						break;
+					case ROp.JmpX:
+						to = i.Wide;
+						break;
 					case ROp.TestSet:
-						if (i.C > k && i.C <= pc && i.C > target)
-							target = i.C;
+						to = k + 1 + i.C;
 						writes = i.A == r;
 						break;
 					case ROp.Self:
@@ -244,7 +248,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.VarArgTbl:
 						writes = r >= i.A;
 						break;
-					case ROp.Move: case ROp.LoadK: case ROp.LoadN: case ROp.LoadNil: case ROp.GetUpval: case ROp.GetTabUp:
+					case ROp.Move: case ROp.LoadK: case ROp.LoadKX: case ROp.LoadN: case ROp.LoadNil: case ROp.GetUpval: case ROp.GetTabUp:
 					case ROp.GetField: case ROp.GetTable: case ROp.GetTableM: case ROp.GetTableI: case ROp.Unm: case ROp.Not:
 					case ROp.Len: case ROp.LenI: case ROp.Concat: case ROp.ToStr: case ROp.JoinStr: case ROp.Bits: case ROp.BitNot:
 					case ROp.PowI: case ROp.Closure: case ROp.NewTable: case ROp.NewObject:
@@ -254,6 +258,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 						writes = i.A == r && ((i.Op >= ROp.AddRR && i.Op <= ROp.FloorDivKR) || (i.Op >= ROp.AddI && i.Op <= ROp.FloorDivIK));
 						break;
 				}
+
+				if (to > k && to <= pc && to > target)
+					target = to;
 
 				if (writes)
 					writer = k < target ? -1 : k;
@@ -374,10 +381,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The error of an Index or IndexSet that met a value it cannot index. Only the first value of the
 		/// loop is the instruction's operand; the ones after it come from metatables and have no name.
 		/// </summary>
-		private ScriptRuntimeException IndexError(ref CodeInstruction i, LuaValue obj, int address, int loopsLeft)
+		private ScriptRuntimeException IndexError(bool constantKey, LuaValue obj, int address, int loopsLeft)
 		{
 			ScriptRuntimeException named = loopsLeft == MaxIndexLoop - 1
-				? NamedTypeError("index", obj.Type, address, i.Ref >= 0 ? 0 : 1, TypeName(ref obj)) : null;
+				? NamedTypeError("index", obj.Type, address, constantKey ? 0 : 1, TypeName(ref obj)) : null;
 
 			return named ?? ScriptRuntimeException.IndexType(obj.ToDynValue());
 		}

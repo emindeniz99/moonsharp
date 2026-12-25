@@ -2,15 +2,22 @@ Fault: the largest frame of a Script is that of its last function, so a caller f
 Test: unit RegisterVmTests.RegisterVm_LetsGoOfTheRegistersOfACallerInAnotherChunk
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-index 8daef77f..15011807 100755
 --- a/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
-@@ -96,7 +96,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -87,15 +87,15 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		}
+ 
+ 		/// <summary>
+ 		/// Adds a function with register code: a Meta, where every call from outside of register code enters it.
  		/// </summary>
- 		internal void AddRegisterCode(int meta, RegisterProto code)
+ 		internal void AddRegisterCode(RegisterProto code)
  		{
 -			Script.LargestFrame = Math.Max(Script.LargestFrame, code.FrameSize);
 +			Script.LargestFrame = code.FrameSize;
  			Append(ref Registers, ref m_RegisterCount, code);
+ 			UnfinishedBytes = 0;
  			m_RegisterBytes += code.Bytes;
- 			Code[meta].FusedOpCode = OpCode.RegEnter;
+ 			Reserve(ref Code, Count + 1);
+ 			Reserve(ref m_SourceOf, Count + 1);
+ 			ref CodeInstruction entry = ref Code[Count];
+ 			entry.OpCode = OpCode.Meta;

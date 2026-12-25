@@ -5,15 +5,10 @@ Test: unit RegisterVmTests.RegisterVm_TheStackCanGrowInEveryInstruction REGISTER
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -2134,25 +2134,24 @@ namespace MoonSharp.Interpreter.Execution.VM
- 						goto finish;
- 
- 					case ROp.GetField:
- 						{
- 							table = ref items[bp + ins.B];
+@@ -2420,15 +2420,14 @@ namespace MoonSharp.Interpreter.Execution.VM
  
  							if (table.Type == DataType.Table
- 								&& (p.Caches[ins.C] ?? RegisterCache(p, pc, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
+ 								&& (p.Caches[ins.C] ?? RegisterCache(p, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
  								continue;
  
  							SavePc(pc);
@@ -26,8 +21,3 @@ diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Register
  						goto finish;
  					case ROp.GetTabUp:
  						{
- 							table = ref upvalues[ins.B].Slot;
- 
- 							if (table.Type == DataType.Table
- 								&& (p.Caches[ins.C] ?? RegisterCache(p, pc, ins.C)).TryGet((Table)table.Object, ref items[bp + ins.A]))
- 								continue;

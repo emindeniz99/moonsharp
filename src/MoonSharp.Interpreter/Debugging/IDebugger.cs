@@ -47,7 +47,7 @@ namespace MoonSharp.Interpreter.Debugging
 		/// <summary>
 		/// Called by the script engine to get what action to do next.
 		/// </summary>
-		/// <param name="ip">The instruction pointer in bytecode.</param>
+		/// <param name="ip">The instruction that is next: its number in what <see cref="SetByteCode"/> got for the chunk.</param>
 		/// <param name="sourceref">The source reference.</param>
 		/// <returns>T</returns>
 		DebuggerAction GetAction(int ip, SourceRef sourceref);

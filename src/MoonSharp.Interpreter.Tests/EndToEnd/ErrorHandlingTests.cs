@@ -398,7 +398,8 @@ return a()
 				return pcall(f)");
 
 			Assert.IsFalse(res.Tuple[0].Boolean);
-			Assert.AreEqual("mod:(1,0-500): stack overflow", res.Tuple[1].String);
+			// Register code gets the registers of a function in the call, as Lua does: there the position is that of the call.
+			Assert.AreEqual(S.Options.RegisterVm ? "chunk_1:(5,17-45): stack overflow" : "mod:(1,0-500): stack overflow", res.Tuple[1].String);
 		}
 
 		// pcall of a Lua function is set up by the VM (Processor.ProtectedCallOfLuaFunction) instead of by

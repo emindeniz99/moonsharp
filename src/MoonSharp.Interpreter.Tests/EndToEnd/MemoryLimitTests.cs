@@ -1112,6 +1112,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("for i = 1, 4 do local s = give() end for i = 1, 100 do local a, b, c, d = i, i, i, i end");
 		}
 
+		// One endless recursion left 22 MB of stacks in the Script for good when it had no memory limit.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_WithoutOneTheStacksOfAnEndlessRecursionGoToo(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = registers;
+			s.DoString("function f(n) return 1 + f(n + 1) end function caught() local ok = pcall(f, 1) return measure() end");
+			s.Globals["measure"] = (Func<double>)(() => s.MeasureMemory());
+			long before = s.MeasureMemory();
+
+			Assert.Less(s.Call(s.Globals["caught"]).Number - before, 2000000, "in the call that caught it");
+			Assert.Less(s.MeasureMemory() - before, 100000, "after it");
+			Assert.Throws<ScriptRuntimeException>(() => s.Call(s.Globals["f"], 1));
+			Assert.Less(s.MeasureMemory() - before, 100000, "after one that nobody caught");
+		}
+
 		// The stacks that a recursion had filled stayed until the host's call returned, so with some limits nothing after the
 		// pcall could allocate: one limit in ten here, one in five with register code.
 		[Test]
@@ -1250,6 +1267,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				Assert.AreEqual(200, handled, call);
 			}
+		}
+
+		[Test]
+		public void MemoryLimit_ARefusedMoveIntoAnotherListOverwritesNothing()
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.DoString("function list(n) local t = {} for i = 1, n do t[i] = i end return t end");
+
+			foreach (string move in new[] { "{ -1, -2, 'x' }, 1, 3, 1", "{ -1, -2, 0.5 }, 1, 3, 1", "{ -1, -2 }, 1, 3, 5", "{ -1, -2, 'x' }, 1, 3, 49999", "{ [0] = -1, -2, 'x' }, 0, 2, 0", "list(10), 5, 11, 3",
+				"{ -1, nil, 'x' }, 1, 3, 50000", "{ -1, nil, 7 }, 1, 3, 50000", "setmetatable({ -1, -2 }, { __index = function(t, k) return 'm' .. k end }), 1, 3, 49999" })
+			{
+				s.DoString("u = nil u = list(50000)");
+				DynValue run = s.DoString("local move, a, from, last, to = table.move, " + move + " return function() return (pcall(move, a, from, last, to, u)) end");
+				s.MemoryLimit = s.MeasureMemory() + 600000;
+				Assert.IsFalse(s.Call(run).Boolean, move);
+				s.MemoryLimit = 0;
+				Assert.AreEqual(0, s.DoString("if #u ~= 50000 then return #u end for i = 1, 50000 do if u[i] ~= i then return i end end return 0").Number, move);
+				Assert.IsTrue(s.Call(run).Boolean, move);
+			}
+		}
+
+		// Both keep the 8 bytes a value: nothing of another kind comes into the list.
+		[TestCase("table.move(t, #t + 2, #t + 4, #t + 1)")]
+		[TestCase("table.move(t, 1, #t, 1, u)")]
+		[TestCase("table.move({ 7, 8, 9 }, 1, 3, #t - 1, t)")]
+		public void MemoryLimit_AMoveOfNumbersKeepsAListSmall(string move)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			DynValue run = s.DoString("t, u = {}, {} for i = 1, 50000 do t[i], u[i] = i, -i end return function() " + move + " end");
+			long before = s.MeasureMemory();
+			s.Call(run);
+			Assert.Less(s.MeasureMemory() - before, 600000);
 		}
 
 		// The error came back as if the handler had been done with it.

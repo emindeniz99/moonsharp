@@ -752,7 +752,8 @@ a script calls write through them. The host sets `ReadOnly` to false, writes,
 and sets it back; a script has no way to do that. What stays writable:
 
 - The tables inside a read-only table. `package.loaded` and `package.preload`
-  are two of them, since `require` writes there.
+  are two of them, since `require` writes there. (`bit32` of a Lua 5.5 script,
+  which is only in `package.loaded`, is read-only.)
 - `script.Globals`, so that scripts can define global functions. A script can
   therefore still give the global `string` or `print` another value, and the
   next script that uses the same globals sees it.
@@ -837,8 +838,6 @@ script normally holds (`MeasureMemory`). The measurements are in
 - Memory that is used only while a function runs, such as a text that
   `string.gsub` builds next to its result. The compiler's syntax trees do count
   while a `load` runs, with 128 bytes per token.
-- The calls that an error passes, while it leaves them: 120 bytes a call for the host (`ScriptRuntimeException.CallStack`), and in a
-  coroutine 72 more for `debug.traceback`. With 16,000 calls 3 MB, gone when the error is handled.
 - Between two walks a script close to its limit can go up to a quarter over it.
 - Garbage: the .NET heap holds it until the collector runs.
 

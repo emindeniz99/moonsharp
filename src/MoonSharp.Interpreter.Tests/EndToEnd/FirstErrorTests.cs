@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Loaders;
 using NUnit.Framework;
 
@@ -336,6 +337,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			// 11 MB for each before
 			Assert.Less((AllocationBudgetTests.AllocatedBytes() - before) / kept.Count, 200000);
+		}
+
+		// The frames that a dead coroutine keeps for debug.traceback: 72 bytes for each of 131,072, which no memory limit
+		// counted when they were copied.
+		[Test]
+		public void FirstError_ACoroutineThatDiesDeepInARecursionKeepsTwoHundredCalls()
+		{
+			foreach (bool registers in new[] { true, false })
+			{
+				var s = new Script(CoreModules.Preset_Complete);
+				s.Options.RegisterVm = registers;
+				DynValue r = s.DoString(@"
+					local function last(n) local t
+						t.x = 1 end
+					local function f(n) if n == 0 then last() end
+						return f(n - 1) + 1 end
+					local function first(n)
+						return f(n) + 1 end
+					local function die(n)
+						local co = coroutine.create(first)
+						assert(not coroutine.resume(co, n))
+						return co
+					end
+					local deep, short = die(5000), die(150)
+					local info, names = debug.getinfo(deep, 199, 'Sln'), {}
+					for i = 0, 205 do local l = debug.getinfo(deep, i, 'n') names[#names + 1] = l and (l.name or '?') or 'none' end
+					return debug.traceback(deep), debug.traceback(short), deep, info.currentline, table.concat(names, ' ')");
+
+				// The first 10 and the last 11 levels, as before: the same text for both depths.
+				Assert.AreEqual(r.Tuple[1].String, r.Tuple[0].String);
+				StringAssert.Contains("\n\t...", r.Tuple[0].String);
+				Assert.AreEqual(7, r.Tuple[3].Number, "first is the outermost call");
+				StringAssert.StartsWith("last f f f", r.Tuple[4].String);
+				StringAssert.EndsWith("f f f ? none none none none none none", r.Tuple[4].String);
+
+				WatchItem[] calls = r.Tuple[2].Coroutine.GetStackTrace(0);
+				Assert.AreEqual(201, calls.Length);
+				Assert.AreEqual("... 4803 more", calls[100].Name);
+				Assert.AreEqual(3, calls[0].Location.FromLine);
+				Assert.AreEqual(4, calls[1].Location.FromLine);
+
+				for (int i = 2; i < 200; i++)
+					Assert.AreEqual(i == 100 ? 0 : 5, i == 100 ? 0 : calls[i].Location.FromLine, i.ToString());
+
+				Assert.AreEqual(7, calls[200].Location.FromLine);
+			}
 		}
 
 		[Test]

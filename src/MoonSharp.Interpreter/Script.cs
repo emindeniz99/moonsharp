@@ -1731,7 +1731,8 @@ namespace MoonSharp.Interpreter
 		/// <see cref="Globals"/>: call this after the host has set those up. <see cref="Globals"/> itself stays
 		/// writable, so scripts still define their global variables, and one can give the name "string" or
 		/// "print" another value for the scripts that share the table; docs/hosting.md shows how to give a chunk
-		/// globals of its own. Tables inside these tables (package.loaded) stay writable too.
+		/// globals of its own. Tables inside these tables (package.loaded) stay writable too, but not a Lua 5.5 script's bit32,
+		/// which is only there.
 		/// </summary>
 		public void MakeLibrariesReadOnly()
 		{
@@ -1751,6 +1752,13 @@ namespace MoonSharp.Interpreter
 				if (metatable != null)
 					metatable.ReadOnly = true;
 			}
+
+			Table package = m_GlobalTable.RawGetValue("package").Object as Table;
+			Table loaded = package != null ? package.RawGetValue("loaded").Object as Table : null;
+			Table bit32 = loaded != null ? loaded.RawGetValue("bit32").Object as Table : null;
+
+			if (bit32 != null)
+				bit32.ReadOnly = true;
 		}
 
 

@@ -126,8 +126,9 @@ These work here and fail in real Lua, so leave them out of a script that has to 
 - `for v in t do` with a table, which goes over its values;
 - `\[`, `\]` and `\/` in a string;
 - a `__call` that is not a function but a table with a `__call` of its own;
-- a name or keyword right after a number, as in `return 1and 2`: "malformed number" in Lua. Lua 5.2 takes `x = 4y = 1` and `1or 2`,
-  Lua 5.5 takes none of them.
+- in a Lua 5.2 script, a name or keyword right after a number, as in `return 1and 2`: "malformed number" in Lua, which takes `x = 4y = 1`
+  and `1or 2`. In a Lua 5.5 script it is that error here too;
+- letters outside ASCII in names, as in `größe = 1`. Lua takes them only when it is built with `LUA_UCID`.
 
 ## Luau's syntax as an option
 

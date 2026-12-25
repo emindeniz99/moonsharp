@@ -661,7 +661,7 @@ namespace JsEngine
 			if (!Room(PlainObject.Bytes + 40))
 				return false;
 
-			o = Box(v, v.IsText ? StringProto : v.IsNumber ? NumberProto : v.IsBoolean ? BooleanProto : SymbolProto);
+			o = Box(v, v.IsText ? StringProto : v.IsNumber ? NumberProto : v.IsBoolean ? BooleanProto : v.Is(Tag.BigInt) ? m_BigIntProto : SymbolProto);
 			return o != null;
 		}
 

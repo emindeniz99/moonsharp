@@ -15,7 +15,6 @@ feature uint8array-base64 # newer than ES2025
 feature import-bytes # a proposal
 feature legacy-regexp # a proposal: RegExp.$1 and the like
 feature cross-realm # one Runtime is one realm; a second one is a second Runtime
-feature BigInt # not decided: the engine has no big integers
 ```
 
 The names of the features were written from memory of test262 and have to be compared with its `features.txt`.

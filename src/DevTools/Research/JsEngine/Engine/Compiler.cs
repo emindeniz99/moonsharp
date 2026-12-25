@@ -132,7 +132,7 @@ namespace JsEngine
 			for (int k = 0; k < program.Scope.Count; k++)
 			{
 				Variable v = program.Scope.Variables[k];
-				bool isGlobal = v.Kind == VariableKind.Var || v.Kind == VariableKind.Function;
+				bool isGlobal = (v.Kind == VariableKind.Var || v.Kind == VariableKind.Function) && !(isEval && program.Scope.Strict);
 
 				if (!isEval || isGlobal)
 					runtime.CheckDeclaration(v.Name, isGlobal);
@@ -153,7 +153,7 @@ namespace JsEngine
 			c.Emit(Op.LoadK, c.m_Completion, c.Constant(Value.Undefined), 0);
 
 			for (int k = 0; k < program.Scope.Count; k++)
-				if (program.Scope.Variables[k].Kind == VariableKind.Var)
+				if (program.Scope.Variables[k].Kind == VariableKind.Var && c.m_Globals.Contains(program.Scope.Variables[k]))
 					c.Emit(Op.DeclareGlobal, 0, c.Cache(program.Scope.Variables[k].Name), 0);
 
 			c.Prologue(program.Scope);
@@ -549,6 +549,17 @@ namespace JsEngine
 
 			int save = m_Next, self = This(-1);
 
+			foreach (Node n in of.m_Class.Body)
+			{
+				var m = n as MethodDefinition;
+
+				if (m == null || m.Static || m.Key.Kind != NodeKind.PrivateIdentifier)
+					continue;
+
+				Emit(Op.Brand, self, Cache(Private(m.Key).Brand), 0);
+				break;
+			}
+
 			foreach (Identifier id in of.m_ParameterFields)
 			{
 				int next = m_Next;
@@ -663,7 +674,7 @@ namespace JsEngine
 		{
 			int k;
 
-			if (v.IsNumber && v.Number != 0 && !double.IsNaN(v.Number))
+			if (v.IsNumber && v.Number != 0 && !double.IsNaN(v.Number) && v.Object == null)
 			{
 				if (!m_Numbers.TryGetValue(BitsOf(v.Number), out k))
 				{
@@ -750,6 +761,7 @@ namespace JsEngine
 			switch (e.Kind)
 			{
 				case NodeKind.NumericLiteral: v = Value.Of(((NumericLiteral)e).Value); return true;
+				case NodeKind.BigIntLiteral: v = BigIntOf((BigIntLiteral)e); return true;
 				case NodeKind.StringLiteral: v = Value.Of(((StringLiteral)e).Value); return true;
 				case NodeKind.BooleanLiteral: v = Value.Of(((BooleanLiteral)e).Value); return true;
 				case NodeKind.NullLiteral: v = Value.Null; return true;
@@ -778,6 +790,21 @@ namespace JsEngine
 			}
 
 			return false;
+		}
+
+		Value BigIntOf(BigIntLiteral e)
+		{
+			if (m_Runtime.BigInts == null)
+				throw Refused("BigInt is not available"); // without Library.BigInts.Install
+
+			// A long one takes time and memory, and a script can compile a text.
+			m_Runtime.StartClock();
+			BigInt n = m_Runtime.BigInts.Read(e.Digits);
+
+			if (n == null)
+				throw new JsError(m_Runtime.TextOf(m_Runtime.Error));
+
+			return Value.Of(Tag.BigInt, n);
 		}
 
 		// ---- variables ----
@@ -1021,6 +1048,12 @@ namespace JsEngine
 
 			if (id.Dynamic)
 				throw NotYet("a name inside with or eval");
+
+			if (v == null && id.Name == "arguments" && m_Kind != FunctionKind.Arrow && m_Arguments >= 0)
+			{
+				Load(m_Arguments, rk);
+				return;
+			}
 
 			if (v == null)
 			{
@@ -1337,7 +1370,15 @@ namespace JsEngine
 						var c = ((DeclarationStatement)n).Declaration as ClassNode;
 
 						if (c == null)
-							break; // a function: EnterScope has made it
+						{
+							// A function: EnterScope has made it.
+							var f = (FunctionNode)((DeclarationStatement)n).Declaration;
+
+							if (f.Outer != null)
+								Write(f.Outer, Read(f.Id, -1), false);
+
+							break;
+						}
 
 						Variable v = c.Id.Variable;
 						int to = InCell(v) ? Temporary() : v.Slot;

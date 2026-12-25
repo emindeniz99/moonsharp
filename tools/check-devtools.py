@@ -30,6 +30,7 @@ HOST = REPO / "src/Hosting/MoonSharp.Hosting.Cli"
 SKIPPED = {
     "Research/PartSize/PartSize.csproj": "Unity's il2cpp",
     "Research/BindingSize/BindingSize.csproj": "the program that size.py writes; it needs clang",
+    "Research/JsEngine/Unity/Check/Check.csproj": "the staged package: Unity/check.sh builds it, below",
     "Research/KnownNumbers/KnownNumbers.csproj": "a copy of the interpreter that count.sh makes",
     "Research/ListAccess/ListAccess.csproj": "a copy of the interpreter that count.sh makes",
     "Research/OtherEngines/wslib/wslib.csproj": "the sources of WattleScript",
@@ -96,6 +97,7 @@ def runs():
         ("tables", [*program("Research/Lua52/programs/tables"), "1", "300"], 0, ""),
         ("reloads", [*program("Research/Lua52/programs/reload"), "1", "30"], 0, ""),
         ("profile", [*program("Research/Profile/app"), "bench", "1", "function_call"], 0, "function_call"),
+        ("Unity package of the JavaScript engine", ["bash", R / "JsEngine/Unity/check.sh"], 0, r"UNITY_PACKAGE_PASS[\s\S]*\nPACKAGE_PASS"),
         ("public types of the JavaScript engine", program("Research/JsEngine/Tests/Api"), 0, r"API_PASS: \d+ good, 0 bad"),
         ("JavaScript parser against Acornima", program("Research/JavaScriptParserCheck"), 0,
          r"different 0, both refuse \d+, only we refuse 0, only Acornima refuses 0"),

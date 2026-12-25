@@ -137,7 +137,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return FailRefused(e);
+				return !m_Stopped && FailRefused(e); // a big integer in it can meet a limit
 			}
 			catch (NotSupportedException e)
 			{
@@ -151,6 +151,7 @@ namespace JsEngine
 		public string TextOf(Value v)
 		{
 			string text;
+			StartClock();
 			return ToText(ref v, out text) ? text : "[object]";
 		}
 
@@ -237,11 +238,42 @@ namespace JsEngine
 			return f;
 		}
 
-		// The class c, which extends R(heritage), into Stack[to].
-		bool MakeClass(FunctionCode function, ClassCode c, int bp, Cell[] cells, int heritage, int to)
+		FunctionCode CodeFor(FunctionCode code, Dictionary<Name, Name> names)
 		{
+			if (names == null)
+				return code;
+
+			FunctionCode own = code.With(names);
+			Charge(own.CopiedBytes);
+			return own;
+		}
+
+		// The class c, which extends R(heritage), into Stack[to].
+		bool MakeClass(FunctionCode function, ClassCode c, int bp, Cell[] cells, int heritage, int to, bool hasPrivate)
+		{
+			Dictionary<Name, Name> names = null;
+
+			if (hasPrivate)
+			{
+				if (c.WasMade)
+				{
+					names = new Dictionary<Name, Name>();
+
+					foreach (Name old in c.Privates)
+						names[old] = new Name(null, old.Description, unchecked(old.Hash + ++m_SymbolCount * (int)2654435769), true);
+
+					foreach (Name old in c.Privates)
+						names[old].Brand = old.Brand != null ? names[old.Brand] : null;
+
+					Charge(100 + 90 * names.Count);
+				}
+
+				c.WasMade = true;
+				Stack[to + 1] = names != null ? Value.Of(Tag.Literal, names) : Value.Undefined;
+			}
+
 			JsFunction outer = m_Frames[m_FrameCount - 1].Function;
-			JsFunction f = MakeClosure(function.Functions[c.Constructor], bp, cells, outer);
+			JsFunction f = MakeClosure(CodeFor(function.Functions[c.Constructor], names), bp, cells, outer);
 			f.Name = c.Name;
 			f.IsClass = true;
 			PropertiesOf(f);
@@ -273,7 +305,7 @@ namespace JsEngine
 			}
 
 			for (int k = 0; k < c.Names.Length; k++)
-				AddMethod(c.Statics[k] ? f : proto, c.Names[k], MakeClosure(function.Functions[c.Functions[k]], bp, cells, outer), c.Kinds[k], Flags.None);
+				AddMethod(c.Statics[k] ? f : proto, names != null && c.Names[k].IsPrivate ? names[c.Names[k]] : c.Names[k], MakeClosure(CodeFor(function.Functions[c.Functions[k]], names), bp, cells, outer), c.Kinds[k], Flags.None);
 
 			Stack[to].SetObject(Tag.Function, f);
 			return true;
@@ -285,7 +317,7 @@ namespace JsEngine
 			f.Home = target;
 
 			if (kind == MemberKind.Method)
-				Define(target, name, Flags.Writable | Flags.Configurable | enumerable, member);
+				Define(target, name, (name.IsPrivate ? Flags.None : Flags.Writable) | Flags.Configurable | enumerable, member);
 			else if (kind == MemberKind.Getter)
 				DefineAccessors(ref on, name, ref member, ref none, Flags.Configurable | enumerable);
 			else
@@ -399,8 +431,19 @@ namespace JsEngine
 		{
 			d = 0;
 
-			if (k < count && !ToNumber(ref Stack[at + 1 + k], out d))
-				return false;
+			if (k < count)
+			{
+				ref Value v = ref Stack[at + 1 + k];
+
+				if (v.IsNumber && (int)v.Number == v.Number)
+				{
+					d = v.Number;
+					return true;
+				}
+
+				if (!ToNumber(ref v, out d))
+					return false;
+			}
 
 			d = double.IsNaN(d) ? 0 : Math.Truncate(d);
 			return true;
@@ -412,7 +455,24 @@ namespace JsEngine
 			double d;
 			place = missing;
 
-			if (k >= count || Stack[at + 1 + k].IsUndefined)
+			if (k >= count)
+				return true;
+
+			ref Value v = ref Stack[at + 1 + k];
+
+			// Most are whole numbers.
+			if (v.IsNumber && (int)v.Number == v.Number)
+			{
+				place = (int)v.Number;
+
+				if (fromEnd && place < 0)
+					place += length;
+
+				place = place >= length ? length : place > 0 ? place : 0;
+				return true;
+			}
+
+			if (Stack[at + 1 + k].IsUndefined)
 				return true;
 
 			if (!WholeArgument(at, count, k, out d))
@@ -433,8 +493,10 @@ namespace JsEngine
 
 		bool ThisText(int at, out string s)
 		{
-			s = null;
-			return Stack[at].IsNullish ? FailType("String.prototype." + NativeName(at) + " called on null or undefined") : ToText(ref Stack[at], out s);
+			ref Value v = ref Stack[at];
+			s = v.IsString ? (string)v.Object : null;
+
+			return s != null || (v.IsNullish ? FailType("String.prototype." + NativeName(at) + " called on null or undefined") : ToText(ref v, out s));
 		}
 
 		bool FunctionArgument(int at, int count, int k, out JsFunction f)

@@ -1,0 +1,26 @@
+// What only code that is not strict does. A script of its own: functions in blocks at its top become globals.
+const out = [], log = (name, f) => { let v; try { v = f(); } catch (e) { v = e.name + ": " + e.message; } out.push(name + ": " + (typeof v === "string" ? v : JSON.stringify(v))); };
+log("a function in a block", () => { const a = [typeof f]; { a.push(f()); function f() { return 1; } a.push(f()); } a.push(f()); return a; });
+log("in an if", () => { if (true) function g() { return "g"; } if (false) function h() { } return [g(), typeof h]; });
+log("one of two", () => { if (1) { function f() { return "first"; } } else { function f() { return "second"; } } return f(); });
+log("in a switch", () => { const a = [typeof f]; switch (1) { case 0: function f() { return "f"; } case 1: a.push(typeof f); } a.push(typeof f); return a; });
+log("in a loop", () => { const all = []; for (let i = 0; i < 3; i++) { function f() { return i; } all.push(f); } return [f(), ...all.map(x => x())]; });
+log("beside a let", () => { let f = 1; { function f() { } } return f; }); log("inside a let", () => { { let f = 1; { function f() { } } } return typeof f; });
+log("beside a parameter", () => { function g(f) { { function f() { } } return f; } return g(5); }); log("beside a var", () => { var f = 1; const a = [f]; { function f() { } a.push(typeof f); } a.push(typeof f); return a; });
+log("assigned in the block", () => { { function f() { } f = 1; } return typeof f; }); log("strict", () => { "use strict"; { function f() { } } return typeof f; });
+log("async and generators", () => { { async function f() { } function* g() { } } return [typeof f, typeof g]; }); log("in a catch", () => { try { throw 1; } catch (f) { { function f() { } } } return typeof f; });
+log("a var over a catch", () => { try { throw "x"; } catch (e) { var e = 1; out.push(e); } return [e]; }); log("a loop over a catch", () => { try { throw "x"; } catch (e) { for (var e in { a: 1 }) { } out.push(e); } return [e]; });
+{ function top1() { return "top"; } } log("at the top", () => [top1(), typeof globalThis.top1, delete globalThis.top1]);
+log("delete", () => { globalThis.gone = 1; const a = [delete gone, typeof gone]; var here = 1; a.push(delete here, delete arguments, delete nothing); return a; });
+log("eval", () => { const a = [(0, eval)("var evaluated = 1; { function inner() { } } typeof inner"), typeof evaluated, delete evaluated, typeof evaluated]; (0, eval)("'use strict'; var own = 1; function ownF() { }"); a.push(typeof own, typeof ownF); return a; });
+log("texts of functions", () => { class A { static  async /* a */ m() { } static get x() { return 1; } static #p() { } static p() { return this.#p; } constructor() { } } return [String(A.m), String(Object.getOwnPropertyDescriptor(A, "x").get), String(A.p()), String(A)]; });
+log("assigning to arguments", () => { function f() { arguments = 5; return arguments; } return [f(), typeof globalThis.arguments]; });
+log("comparing", () => { let s = ""; const o = (n, v) => ({ valueOf() { s += n; return v; } }); const a = [o("a", 1) > o("b", 2), o("c", 1) >= o("d", 1), o("e", 1) < o("f", 2)]; if (o("g", 1) > o("h", 0)) a.push("yes"); return [a, s]; });
+log("names", () => { const k = Symbol("k"), n = "n"; const o = { [k]: () => 1, [n + 1]: function () { }, get [k + "" === 1 ? 1 : "x"]() { return 1; }, ["c"]: class { }, [1.5]: () => 1 }; return 1; });
+log("names of computed keys", () => { const k = Symbol("k"); const o = { [k]: () => 1, ["a" + 1]: function () { }, get ["g"]() { return 1; }, ["c"]: class { }, ["d"]: class { static name = "own"; } }; class C { [k]() { } get ["y"]() { return 1; } get z() { return 1; } static ["f"] = () => 1; } const d = Object.getOwnPropertyDescriptor;
+  return [o[k].name, o.a1.name, d(o, "g").get.name, o.c.name, o.d.name, C.prototype[k].name, d(C.prototype, "y").get.name, d(C.prototype, "z").get.name, C.f.name]; });
+log("for-in", () => { const a = []; const o = { a: 1, b: 2, c: 3 }; for (const k in o) { delete o.b; a.push(k); } const l = [1, 2, 3]; for (const k in l) { l.pop(); a.push(k); } let x; for (x in { p: 1 }); for (const y of new Set([1])); a.push(x); for (x of new Set([4])); a.push(x); return a; });
+log("large numbers as keys", () => { const o = {}; o[1234567890] = 1; o[999999999] = 2; return [o["1234567890"], o["999999999"], 1234567890 in o, delete o[1234567890], Object.keys(o)]; });
+log("remainder", () => [1 / (-0 % 1), 5.5 % 1, 1 / (0 % 1), 1 / (-1 % 1)].map(String));
+log("prototypes of generators", () => { const G = Object.getPrototypeOf(function* () { }), A = Object.getPrototypeOf(async function () { }), g = G.constructor("a", "yield a; yield 2")(1); return [G.constructor.name, A.constructor.name, String(G), [...g], Object.getPrototypeOf(G) === Function.prototype]; });
+out.join("\n");

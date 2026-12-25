@@ -408,7 +408,7 @@ namespace JsEngine
 		}
 
 		// White space and line ends, as trim and \s have them.
-		internal static bool IsSpace(char c)
+		static bool IsSpace(char c)
 		{
 			return c == ' ' || c >= 9 && c <= 13 || c >= 0xA0 && (c == 0xA0 || c == 0x1680 || c >= 0x2000 && c <= 0x200A || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0xFEFF);
 		}

@@ -97,6 +97,8 @@ namespace JsEngine
 
 			m_Names.Visit(meter);
 			meter.Count(m_Matcher.Bytes);
+			meter.Add(m_LastText);
+			meter.Add(m_LastInput.Object);
 
 			for (int k = 0; k < m_OpenBuilders.Count; k++)
 				if (m_OpenBuilders.Items[k].Key <= m_NativeDepth)
@@ -410,7 +412,8 @@ namespace JsEngine
 		// The end of the items, which begin at a, or -1.
 		int SpreadItems(int a)
 		{
-			if (!ToList(a))
+			// A list that the compiler made of f(...a, b) is one.
+			if (m_Frames[m_FrameCount - 1].Function.Code.Code[m_Pc - 1].C != 2 && !ToList(a))
 				return -1;
 
 			JsArray o = (JsArray)Stack[a].Object;

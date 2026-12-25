@@ -18,6 +18,8 @@ namespace JsEngine
 		public bool FindScriptVariable(string name, out ScriptVariable v) { return m_ScriptVariables.TryGetValue(name, out v); }
 
 		// isGlobal: var or a function.
+		public bool IsLexical(string name) { return m_ScriptVariables.ContainsKey(name); }
+
 		public void CheckDeclaration(string name, bool isGlobal)
 		{
 			Name known = NameOf(name, false);
@@ -33,7 +35,7 @@ namespace JsEngine
 			{
 				ScriptVariable v = added[k];
 				m_ScriptVariables[v.Variable.Name] = v;
-				m_IsMathHidden |= v.Variable.Name == "Math";
+				m_IsMathHidden |= v.Variable.Name == "Math"; // Tests/Api, AnotherMath
 
 				// It hides a property of the global object: what found that one by its place has to look again.
 				if (Global.Shape.Find(NameOf(v.Variable.Name, true)) >= 0)

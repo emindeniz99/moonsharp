@@ -118,8 +118,14 @@ sizes() {
   done
 }
 
+high_core() { # defines: the engine as a DLL of its own, which the linker may strip as in a game; what the program names is kept whole
+  rm -rf high-core-dll; mkdir high-core-dll; echo '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("app")]' > Visible.cs
+  csc high-empty-dll -target:library -out:high-core-dll/JsEngine.dll ${1:+"-define:$1"} Visible.cs "$here"/../JsEngine/Engine/*.cs "$here"/../JavaScriptOnRegisters/Parsing/*.cs
+  MAIN="$here/../JsEngine/Host/App.cs" foreign "high-$name" "" high-core-dll
+}
+
 high() { # columns as DLLs with the games' host, at stripping level High
-  local name engine="$here/../JsEngine"
+  local name
   RULE_SET=Experimental
   echo 'static class App { static void Main() { } }' > Empty.cs
   mkdir -p high-empty-dll; cp nuget/system.runtime.compilerservices.unsafe/lib/netstandard2.0/*.dll high-empty-dll/
@@ -127,9 +133,9 @@ high() { # columns as DLLs with the games' host, at stripping level High
     case "$name" in
       empty) MAIN="$WORK/Empty.cs" foreign high-empty "" high-empty-dll ;;
       jint) MAIN="$here/src/Jint.cs" foreign high-jint "" jint-dll ;;
-      js16) MAIN="$engine/Host/App.cs" foreign high-js16 "" js16-dll "$engine"/Engine/*.cs ;;
-      js24) MAIN="$engine/Host/App.cs" foreign high-js24 "" js24-dll -define:JS_VALUE24 "$engine"/Engine/*.cs ;;
-      jsnoinline) MAIN="$engine/Host/App.cs" foreign high-jsnoinline "" jsnoinline-dll -define:JS_NO_INLINE "$engine"/Engine/*.cs ;;
+      js16) high_core "" ;;
+      js24) high_core JS_VALUE24 ;;
+      jsnoinline) high_core JS_NO_INLINE ;;
       *) echo "high does not know $name"; return 1 ;;
     esac > "high-$name.log" 2>&1 || { tail -5 "high-$name.log"; return 1; }
     strip -o "high-$name.bin" "bin/high-$name/app-0"

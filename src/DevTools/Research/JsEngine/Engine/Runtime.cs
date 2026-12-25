@@ -220,20 +220,9 @@ namespace JsEngine
 		// For C# code outside: an error that no try caught is a JsError.
 		public Value CallFunction(JsFunction f, Value self, params Value[] arguments)
 		{
-			int at = Top(), depth = m_FrameCount;
-			bool outermost = m_NativeDepth == 0;
-
-			if (outermost)
-			{
-				m_Kept.Clear();
-				m_Stopped = false;
-				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
-
-				if (m_Debugger != null)
-					m_Debugger.Look(true);
-			}
-
-			bool ok = at + arguments.Length + 2 <= Stack.Length || Grow(at + arguments.Length + 2);
+			Entry entry = Open();
+			int at = entry.At;
+			bool ok = HasRoom(at + arguments.Length + 2);
 
 			if (ok)
 			{
@@ -246,13 +235,7 @@ namespace JsEngine
 			}
 
 			Value result = ok ? Stack[at] : Error;
-
-			if (outermost)
-			{
-				Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
-				m_Used = 0;
-				m_Result = Error = Value.Undefined;
-			}
+			Close(ref entry);
 
 			if (!ok)
 				throw ErrorFor(result);

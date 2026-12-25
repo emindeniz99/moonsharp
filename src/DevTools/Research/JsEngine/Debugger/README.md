@@ -66,10 +66,19 @@ A step into or a pause puts a trap on every statement of all files until the nex
 - "Uncaught" is a guess for an async function that throws before its first `await`: only a `try` around the call counts, not a `.catch` that comes later.
 - The texts of all files stay in memory for the life of the runtime, and a stop inside a function that C# called is a stop of the whole game.
 
+## A line while the game runs
+
+`evaluate` without a `frameId`, from the debug console, and `completions` are answered also while no script is stopped: `Engine.Tick` runs what has come, between two scripts. [ScriptConsole.cs](ScriptConsole.cs) does it,
+also for the console in the game ([Unity/Console](../Unity/Console/JsConsole.cs)). A result has no children to open then. A host that has a `Runtime` and no `Engine`, as the one of the tests, answers as before that the script
+is not stopped. Completion reads properties and asks getters of C#, but none of a script.
+
 ## Tests
 
 - `Tests/vscode.sh VSCODE VSIX PROGRAM...`: VS Code itself, without a screen, with the extension that `Unity/vsix.sh OUT.vsix` builds: a configuration in `launch.json`, breakpoints in a `.js` and a `.ts`
   file, the buttons for steps, a watch, a new value, the Debug Console. 15 checks, on Linux with 1.151.1 and with 1.60.0, the oldest that the extension names. About 10 seconds.
-- `Tests/debugger.py PROGRAM...`: 109 checks over the socket, on .NET, NativeAOT and IL2CPP (Unity 6000.0, stripping High).
+- `Tests/debugger.py PROGRAM...`: 118 checks over the socket, on .NET, NativeAOT and IL2CPP (Unity 6000.0, stripping High).
+- `Tests/debugger-forms.py OUT PROGRAM...`: 1,310 stops, by steps, breakpoints, conditions and errors, in lines that use the instructions that do much at once: `[a, b] = ..`, pairs in `for`, `push`, `charCodeAt`, `Math`, `x & 255`.
+  A line for each stop, with the stack and the variables, as the engine wrote it before it had these instructions: `Tests/debugger-forms.txt`. **After a new instruction** that jumps, skips others or reads the next one,
+  add a line that begins with it: at a stop the instruction runs as a copy in another place, and a jump over the ones behind it goes wrong there.
 - `Tests/debugger-fuzz.py SECONDS SEED PROGRAM...`: random requests from clients that come and go, while a script runs that knows its right results.
 - `JS_DEBUG=step Tests/check.sh PROGRAM...`, also `over`, `out`, `look` and `on`: all files against Node with a debugger that stops at each statement.

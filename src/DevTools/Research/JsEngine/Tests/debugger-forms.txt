@@ -1,0 +1,1318 @@
+==== every step
+breakpoint (main.js):2:1
+step (main.js):3:1
+step (main.js):182:1
+step (main.js):183:1
+step (main.js):184:3
+step pushes:22:3 < (main.js):184:12 | k=0
+step pushes:23:3 < (main.js):184:12 | list=[]
+step pushes:24:3 < (main.js):184:12 | list=[ 0 ]
+step pushes:25:3 < (main.js):184:12 | list=[ 0, 1 ], n=2
+step pushes:28:3 < (main.js):184:12 | list=[ 0, 1, 2 ]
+step pair:9:3 < pushes:28:16 < (main.js):184:12 | a=0, b=1, no k, no list, no n
+step pushes:29:3 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1 ], n=2, no a, no b
+step pushes:30:3 < (main.js):184:12 | 
+step Coins:3:32 < pushes:30:13 < (main.js):184:12 | n=0, no k, no list
+step Coins:3:44 < pushes:30:13 < (main.js):184:12 | 
+step valueOf:5:5 < pushes:30:26 < (main.js):184:12 | , no n
+step pushes:31:3 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1 ], n=2
+step pushes:31:25 < (main.js):184:12 | list=[ 0, 1, 2, 0, 1, 1, 9 ]
+step pushes:32:3 < (main.js):184:12 | 
+step pushes:32:31 < (main.js):184:12 | i=0
+step pushes:32:26 < (main.js):184:12 | list=[ 0, 1, 2, 0, 1, 1, 9, 0 ]
+step pushes:32:31 < (main.js):184:12 | i=1
+step pushes:32:26 < (main.js):184:12 | list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1 ]
+step pushes:34:5 < (main.js):184:12 | , no i
+step bad:19:3 < pushes:34:15 < (main.js):184:12 | , no k, no list, no n
+step pushes:35:17 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1 ], n=2, e=Error: bad at bad (main.js:19:9) at pushes (main.js:34:15) at main.js:184:12
+step pushes:37:5 < (main.js):184:12 | , no e
+step pushes:38:17 < (main.js):184:12 | e=TypeError: Cannot add property 1, object is not extensible at Array.push (<anonymous>) at pushes (main.js:37:24) at main.js:184:12
+step pushes:40:5 < (main.js):184:12 | , no e
+step pushes:41:5 < (main.js):184:12 | none=null
+step pushes:42:17 < (main.js):184:12 | e=TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:184:12, no none
+step pushes:43:3 < (main.js):184:12 | , no e
+step pushes:46:3 < (main.js):184:12 | own={ push: [Function: push] }
+step push:44:5 < pushes:46:7 < (main.js):184:12 | x=0, no k, no list, no n, no own
+step pushes:47:3 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1 ], n=2, own={ push: [Function: push] }, no x
+step push:44:5 < pushes:47:20 < (main.js):184:12 | x=0, no k, no list, no n, no own
+step pushes:48:3 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1, 0 ], n=2, own={ push: [Function: push] }, last=10, no x
+step (main.js):185:3
+step codes:51:3 < (main.js):185:12 | s='abc', no list, no n, no own, no last
+step codes:52:3 < (main.js):185:12 | sum=0
+step codes:52:38 < (main.js):185:12 | i=0
+step codes:52:33 < (main.js):185:12 | sum=97
+step codes:52:38 < (main.js):185:12 | i=1
+step codes:52:33 < (main.js):185:12 | sum=195
+step codes:52:38 < (main.js):185:12 | i=2
+step codes:52:33 < (main.js):185:12 | sum=294
+step codes:53:3 < (main.js):185:12 | , no i
+step codes:54:3 < (main.js):185:12 | c=97
+step codes:55:3 < (main.js):185:12 | none=NaN
+step Coins:3:32 < codes:55:29 < (main.js):185:12 | n=1, no s, no k, no sum, no c, no none
+step Coins:3:44 < codes:55:29 < (main.js):185:12 | 
+step valueOf:5:5 < codes:55:18 < (main.js):185:12 | , no n
+step codes:57:5 < (main.js):185:12 | s='abc', k=0, sum=294, c=97, none=NaN, slow=98
+step codes:58:17 < (main.js):185:12 | e=TypeError: k.charCodeAt is not a function at codes (main.js:57:7) at main.js:185:12
+step codes:59:3 < (main.js):185:12 | , no e
+step (main.js):186:3
+step maths:62:3 < (main.js):186:12 | a=3, b=9, no s, no k, no sum, no c, no none, no slow
+step maths:63:3 < (main.js):186:12 | x=undefined
+step maths:64:3 < (main.js):186:12 | x=9
+step maths:65:3 < (main.js):186:12 | x=12
+step maths:66:3 < (main.js):186:12 | 
+step maths:67:3 < (main.js):186:12 | y=4, z=3
+step maths:68:3 < (main.js):186:12 | x=32
+step Coins:3:32 < maths:68:19 < (main.js):186:12 | n=5, no a, no b, no x, no y, no z
+step Coins:3:44 < maths:68:19 < (main.js):186:12 | 
+step valueOf:5:5 < maths:68:12 < (main.js):186:12 | , no n
+step maths:69:3 < (main.js):186:12 | a=3, b=9, x=5, y=4, z=3
+step maths:70:3 < (main.js):186:12 | x=11
+step maths:71:3 < (main.js):186:12 | x=3
+step maths:71:25 < (main.js):186:12 | 
+step maths:72:10 < (main.js):186:12 | 
+step maths:72:27 < (main.js):186:12 | 
+step maths:72:10 < (main.js):186:12 | x=1
+step maths:74:5 < (main.js):186:12 | 
+step bad:19:3 < maths:74:16 < (main.js):186:12 | , no a, no b, no x, no y, no z
+step maths:75:17 < (main.js):186:12 | a=3, b=9, x=1, y=4, z=3, e=Error: bad at bad (main.js:19:9) at maths (main.js:74:16) at main.js:186:12
+step maths:77:5 < (main.js):186:12 | , no e
+step maths:78:17 < (main.js):186:12 | e=TypeError: Cannot convert a BigInt value to a number at Math.max (<anonymous>) at maths (main.js:77:14) at main.js:186:12
+step maths:79:3 < (main.js):186:12 | , no e
+step (main.js):187:3
+step apart:82:3 < (main.js):187:12 | k=0, no a, no b, no x, no y, no z
+step pair:9:3 < apart:82:18 < (main.js):187:12 | a=0, b=2, no k
+step apart:83:3 < (main.js):187:12 | k=0
+step apart:84:3 < (main.js):187:12 | list=[ 0, 2, 7 ]
+step apart:85:3 < (main.js):187:12 | c=0, d=2
+step apart:86:3 < (main.js):187:12 | c=2, d=0
+step named:12:3 < apart:86:25 < (main.js):187:12 | a=1, no k, no list, no c, no d
+step apart:87:3 < (main.js):187:12 | k=0, a=0, list=[ 0, 2, 7 ], c=2, d=0, e=7, f={ a: 1, b: 2 }
+step two:15:3 < apart:87:3 < (main.js):187:12 | , no k, no list, no c, no d, no e, no f
+step two:16:3 < apart:87:3 < (main.js):187:12 | 
+step apart:88:3 < (main.js):187:12 | k=0, list=[ 0, 2, 7 ], c=2, d=0, e=7, f={ a: 1, b: 2 }, g=0, h=2
+step apart:89:3 < (main.js):187:12 | i=[ 0, 0 ], j=undefined
+step named:12:3 < apart:89:26 < (main.js):187:12 | b=0, no k, no list, no c, no d, no e, no f, no g, no h, no i, no j
+step apart:90:3 < (main.js):187:12 | k=0, b=2, list=[ 0, 2, 7 ], c=2, d=0, e=7, f={ a: 1, b: 2 }, g=0, h=2, i=[ 0, 0 ], j=undefined, l=0, m=0
+step apart:91:3 < (main.js):187:12 | n=0, o=[ 2, 7 ]
+step apart:92:3 < (main.js):187:12 | p=undefined
+step apart:94:5 < (main.js):187:12 | p='x'
+step apart:96:17 < (main.js):187:12 | e=TypeError: null is not iterable at apart (main.js:94:20) at main.js:187:12
+step apart:97:3 < (main.js):187:12 | e=7
+step (main.js):188:3
+step pairs:100:3 < (main.js):188:12 | , no a, no b, no list, no c, no d, no e, no f, no g, no h, no i, no j, no l, no m, no n, no o, no p
+step pairs:101:3 < (main.js):188:12 | map=Map(3) { 'x' => 0, 'y' => 2, 'z' => 3 }
+step pairs:102:3 < (main.js):188:12 | sum=''
+step pairs:102:8 < (main.js):188:12 | 
+step pairs:103:5 < (main.js):188:12 | key='x', value=0
+step pairs:104:5 < (main.js):188:12 | sum='x'
+step pairs:102:8 < (main.js):188:12 | sum='x0', no key, no value
+step pairs:103:5 < (main.js):188:12 | key='y', value=2
+step pairs:104:5 < (main.js):188:12 | sum='x0y'
+step pairs:102:8 < (main.js):188:12 | sum='x0y2', no key, no value
+step pairs:103:5 < (main.js):188:12 | key='z', value=3
+step pairs:104:5 < (main.js):188:12 | sum='x0y2z'
+step pairs:102:8 < (main.js):188:12 | sum='x0y2z3', no key, no value
+step pairs:106:3 < (main.js):188:12 | 
+step pairs:106:8 < (main.js):188:12 | 
+step pairs:106:35 < (main.js):188:12 | key='x', value=0
+step pairs:106:8 < (main.js):188:12 | sum='x0y2z3x0', no key, no value
+step pairs:106:35 < (main.js):188:12 | key='y', value=2
+step pairs:106:8 < (main.js):188:12 | sum='x0y2z3x0y2', no key, no value
+step pairs:106:35 < (main.js):188:12 | key='z', value=3
+step pairs:106:8 < (main.js):188:12 | sum='x0y2z3x0y2z3', no key, no value
+step pairs:107:3 < (main.js):188:12 | 
+step pairs:107:8 < (main.js):188:12 | 
+step pairs:108:5 < (main.js):188:12 | key='x', value=0
+step pairs:109:5 < (main.js):188:12 | 
+step pairs:110:5 < (main.js):188:12 | 
+step pairs:107:8 < (main.js):188:12 | sum='x0y2z3x0y2z3x', no key, no value
+step pairs:108:5 < (main.js):188:12 | key='y', value=2
+step pairs:108:22 < (main.js):188:12 | 
+step pairs:107:8 < (main.js):188:12 | , no key, no value
+step pairs:108:5 < (main.js):188:12 | key='z', value=3
+step pairs:109:5 < (main.js):188:12 | 
+step pairs:109:22 < (main.js):188:12 | 
+step pairs:112:3 < (main.js):188:12 | , no key, no value
+step pairs:112:8 < (main.js):188:12 | 
+step pairs:113:5 < (main.js):188:12 | i=0, x='p'
+step pairs:114:5 < (main.js):188:12 | i=1
+step pairs:112:8 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p', no i, no x
+step pairs:113:5 < (main.js):188:12 | i=1, x='q'
+step pairs:114:5 < (main.js):188:12 | i=2
+step pairs:112:8 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2q', no i, no x
+step pairs:116:3 < (main.js):188:12 | 
+step pairs:116:8 < (main.js):188:12 | 
+step pairs:117:5 < (main.js):188:12 | name='n', value=1
+step pairs:116:8 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1', no name, no value
+step pairs:117:5 < (main.js):188:12 | name='m', value=0
+step pairs:116:8 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m0', no name, no value
+step pairs:119:3 < (main.js):188:12 | 
+step pairs:119:8 < (main.js):188:12 | 
+step pairs:119:51 < (main.js):188:12 | a=1, b=1
+step pairs:119:8 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m02', no a, no b
+step pairs:119:51 < (main.js):188:12 | a=2, b=2
+step pairs:119:8 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m024', no a, no b
+step pairs:120:3 < (main.js):188:12 | 
+step pairs:120:8 < (main.js):188:12 | 
+step pairs:121:5 < (main.js):188:12 | a=1, b=5
+step pairs:120:8 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m0246', no a, no b
+step two:15:3 < pairs:120:3 < (main.js):188:12 | a=3, b=4, no k, no map, no sum
+step two:16:3 < pairs:120:3 < (main.js):188:12 | 
+step pairs:121:5 < (main.js):188:12 | k=0, map=Map(3) { 'x' => 0, 'y' => 2, 'z' => 3 }, sum='x0y2z3x0y2z3x1p2qn1m0246'
+step pairs:120:8 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m02467', no a, no b
+step pairs:123:3 < (main.js):188:12 | 
+step pairs:124:3 < (main.js):188:12 | keep=[]
+step pairs:124:8 < (main.js):188:12 | 
+step pairs:125:5 < (main.js):188:12 | key='x', value=0
+step pairs:126:5 < (main.js):188:12 | keep=[ [Function (anonymous)] ]
+step pairs:126:22 < (main.js):188:12 | 
+step pairs:124:8 < (main.js):188:12 | map=Map(2) { 'x' => 0, 'z' => 3 }, no key, no value
+step pairs:125:5 < (main.js):188:12 | key='z', value=3
+step pairs:126:5 < (main.js):188:12 | keep=[ [Function (anonymous)], [Function (anonymous)] ]
+step pairs:124:8 < (main.js):188:12 | , no key, no value
+step pairs:129:5 < (main.js):188:12 | 
+step pairs:129:10 < (main.js):188:12 | 
+step pairs:130:7 < (main.js):188:12 | key='x'
+step bad:19:3 < pairs:130:7 < (main.js):188:12 | , no k, no map, no sum, no keep, no key
+step pairs:132:17 < (main.js):188:12 | k=0, map=Map(2) { 'x' => 0, 'z' => 3 }, sum='x0y2z3x0y2z3x1p2qn1m02467', keep=[ [Function (anonymous)], [Function (anonymous)] ], e=Error: bad at bad (main.js:19:9) at pairs (main.js:130:7) at main.js:188:12
+step pairs:133:3 < (main.js):188:12 | , no e
+step (anonymous):133:30 < pairs:133:21 < (main.js):188:12 | f=[Function (anonymous)], no k, no map, no sum, no keep
+step (anonymous):125:21 < (anonymous):133:30 < pairs:133:21 < (main.js):188:12 | , no f
+step (anonymous):133:30 < pairs:133:21 < (main.js):188:12 | f=[Function (anonymous)]
+step (anonymous):125:21 < (anonymous):133:30 < pairs:133:21 < (main.js):188:12 | , no f
+step (main.js):189:3
+step broken:136:3 < (main.js):189:12 | 
+step broken:137:3 < (main.js):189:12 | proxy=[ 5, 6 ], revoke=[Function (anonymous)]
+step broken:139:5 < (main.js):189:12 | sum=0
+step broken:139:10 < (main.js):189:12 | 
+step broken:140:7 < (main.js):189:12 | i=0, x=5
+step broken:141:7 < (main.js):189:12 | sum=5
+step broken:139:10 < (main.js):189:12 | proxy=<Revoked Proxy>, no i, no x
+step broken:143:17 < (main.js):189:12 | e=TypeError: Cannot perform 'get' on a proxy that has been revoked at broken (main.js:139:5) at main.js:189:12
+step broken:145:5 < (main.js):189:12 | , no e
+step [Symbol.iterator]:145:54 < broken:145:26 < (main.js):189:12 | , no proxy, no revoke, no sum
+step broken:145:10 < (main.js):189:12 | proxy=<Revoked Proxy>, revoke=[Function (anonymous)], sum=5
+step next:145:68 < broken:145:5 < (main.js):189:12 | , no proxy, no revoke, no sum
+step broken:148:17 < (main.js):189:12 | proxy=<Revoked Proxy>, revoke=[Function (anonymous)], sum=5, e=TypeError: Iterator result 1 is not an object at broken (main.js:145:5) at main.js:189:12
+step broken:150:5 < (main.js):189:12 | , no e
+step broken:150:10 < (main.js):189:12 | 
+step broken:151:7 < (main.js):189:12 | i=1, x=2
+step broken:150:10 < (main.js):189:12 | sum=8, no i, no x
+step broken:153:17 < (main.js):189:12 | e=TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator)) at broken (main.js:150:16) at main.js:189:12
+step broken:154:3 < (main.js):189:12 | , no e
+step (main.js):190:3
+step bits:157:3 < (main.js):190:12 | a=1000, no proxy, no revoke, no sum
+step bits:158:3 < (main.js):190:12 | x=undefined
+step bits:159:3 < (main.js):190:12 | x=232
+step bits:160:3 < (main.js):190:12 | x=7860
+step bits:161:3 < (main.js):190:12 | x=7924
+step Coins:3:32 < bits:161:7 < (main.js):190:12 | n=77, no a, no x
+step Coins:3:44 < bits:161:7 < (main.js):190:12 | 
+step valueOf:5:5 < bits:161:21 < (main.js):190:12 | , no n
+step bits:162:3 < (main.js):190:12 | a=1000, x=13
+step bits:164:5 < (main.js):190:12 | x=-7
+step bits:165:17 < (main.js):190:12 | e=TypeError: Cannot mix BigInt and other types, use explicit conversions at bits (main.js:164:12) at main.js:190:12
+step bits:166:3 < (main.js):190:12 | , no e
+step (main.js):191:3
+step others:169:3 < (main.js):191:12 | k=0, no a, no x
+step Coins:3:32 < others:169:17 < (main.js):191:12 | n=0, no k
+step Coins:3:44 < others:169:17 < (main.js):191:12 | 
+step others:170:3 < (main.js):191:12 | k=0, coins=Coins { n: 0 }, no n
+step others:171:3 < (main.js):191:12 | own=true
+step others:172:3 < (main.js):191:12 | is=false
+step others:173:3 < (main.js):191:12 | weak=WeakMap { <items unknown> }
+step others:174:3 < (main.js):191:12 | got=0
+step (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is, no weak, no got
+step (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2
+step (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1
+step (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3
+step others:176:3 < (main.js):191:12 | k=0, coins=Coins { n: 0 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=0, sorted=[ 1, 2, 3 ], no a, no b
+step (anonymous):177:5 < others:176:24 < (main.js):191:12 | x=1, i=0, all=[ 1, 2, 3 ], no k, no coins, no own, no is, no weak, no got, no sorted
+step (anonymous):177:5 < others:176:24 < (main.js):191:12 | x=2, i=1
+step others:179:3 < (main.js):191:12 | k=0, coins=Coins { n: 0 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=0, sorted=[ 1, 2, 3 ], found=2, no x, no i, no all
+step valueOf:5:5 < others:179:39 < (main.js):191:12 | , no k, no coins, no own, no is, no weak, no got, no sorted, no found
+step others:180:3 < (main.js):191:12 | k=0, coins=Coins { n: 0 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=0, sorted=[ 1, 2, 3 ], found=2, s='02false00'
+step (main.js):183:32
+step (main.js):184:3
+step pushes:22:3 < (main.js):184:12 | k=1, no coins, no own, no is, no weak, no got, no sorted, no found, no s
+step pushes:23:3 < (main.js):184:12 | list=[]
+step pushes:24:3 < (main.js):184:12 | list=[ 1 ]
+step pushes:25:3 < (main.js):184:12 | list=[ 1, 2 ], n=2
+step pushes:28:3 < (main.js):184:12 | list=[ 1, 2, 2 ]
+step pair:9:3 < pushes:28:16 < (main.js):184:12 | a=1, b=1, no k, no list, no n
+step pushes:29:3 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1 ], n=2, no a, no b
+step pushes:30:3 < (main.js):184:12 | 
+step Coins:3:32 < pushes:30:13 < (main.js):184:12 | n=1, no k, no list
+step Coins:3:44 < pushes:30:13 < (main.js):184:12 | 
+step valueOf:5:5 < pushes:30:26 < (main.js):184:12 | , no n
+step pushes:31:3 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2 ], n=2
+step pushes:31:25 < (main.js):184:12 | list=[ 1, 2, 2, 1, 1, 2, 9 ]
+step pushes:32:3 < (main.js):184:12 | 
+step pushes:32:31 < (main.js):184:12 | i=0
+step pushes:32:26 < (main.js):184:12 | list=[ 1, 2, 2, 1, 1, 2, 9, 0 ]
+step pushes:32:31 < (main.js):184:12 | i=1
+step pushes:32:26 < (main.js):184:12 | list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1 ]
+step pushes:34:5 < (main.js):184:12 | , no i
+step bad:19:3 < pushes:34:15 < (main.js):184:12 | , no k, no list, no n
+step pushes:35:17 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1 ], n=2, e=Error: bad at bad (main.js:19:9) at pushes (main.js:34:15) at main.js:184:12
+step pushes:37:5 < (main.js):184:12 | , no e
+step pushes:38:17 < (main.js):184:12 | e=TypeError: Cannot add property 1, object is not extensible at Array.push (<anonymous>) at pushes (main.js:37:24) at main.js:184:12
+step pushes:40:5 < (main.js):184:12 | , no e
+step pushes:41:5 < (main.js):184:12 | none=null
+step pushes:42:17 < (main.js):184:12 | e=TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:184:12, no none
+step pushes:43:3 < (main.js):184:12 | , no e
+step pushes:46:3 < (main.js):184:12 | own={ push: [Function: push] }
+step push:44:5 < pushes:46:7 < (main.js):184:12 | x=1, no k, no list, no n, no own
+step pushes:47:3 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1 ], n=2, own={ push: [Function: push] }, no x
+step push:44:5 < pushes:47:20 < (main.js):184:12 | x=1, no k, no list, no n, no own
+step pushes:48:3 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1, 1 ], n=2, own={ push: [Function: push] }, last=12, no x
+step (main.js):185:3
+step codes:51:3 < (main.js):185:12 | s='abc', no list, no n, no own, no last
+step codes:52:3 < (main.js):185:12 | sum=0
+step codes:52:38 < (main.js):185:12 | i=0
+step codes:52:33 < (main.js):185:12 | sum=97
+step codes:52:38 < (main.js):185:12 | i=1
+step codes:52:33 < (main.js):185:12 | sum=195
+step codes:52:38 < (main.js):185:12 | i=2
+step codes:52:33 < (main.js):185:12 | sum=294
+step codes:53:3 < (main.js):185:12 | , no i
+step codes:54:3 < (main.js):185:12 | c=98
+step codes:55:3 < (main.js):185:12 | none=NaN
+step Coins:3:32 < codes:55:29 < (main.js):185:12 | n=1, no s, no k, no sum, no c, no none
+step Coins:3:44 < codes:55:29 < (main.js):185:12 | 
+step valueOf:5:5 < codes:55:18 < (main.js):185:12 | , no n
+step codes:57:5 < (main.js):185:12 | s='abc', k=1, sum=294, c=98, none=NaN, slow=98
+step codes:58:17 < (main.js):185:12 | e=TypeError: k.charCodeAt is not a function at codes (main.js:57:7) at main.js:185:12
+step codes:59:3 < (main.js):185:12 | , no e
+step (main.js):186:3
+step maths:62:3 < (main.js):186:12 | a=4, b=9, no s, no k, no sum, no c, no none, no slow
+step maths:63:3 < (main.js):186:12 | x=undefined
+step maths:64:3 < (main.js):186:12 | x=9
+step maths:65:3 < (main.js):186:12 | x=13
+step maths:66:3 < (main.js):186:12 | 
+step maths:67:3 < (main.js):186:12 | y=4, z=3
+step maths:68:3 < (main.js):186:12 | x=41
+step Coins:3:32 < maths:68:19 < (main.js):186:12 | n=5, no a, no b, no x, no y, no z
+step Coins:3:44 < maths:68:19 < (main.js):186:12 | 
+step valueOf:5:5 < maths:68:12 < (main.js):186:12 | , no n
+step maths:69:3 < (main.js):186:12 | a=4, b=9, x=5, y=4, z=3
+step maths:70:3 < (main.js):186:12 | x=11
+step maths:71:3 < (main.js):186:12 | x=4
+step maths:71:25 < (main.js):186:12 | 
+step maths:72:10 < (main.js):186:12 | 
+step maths:72:27 < (main.js):186:12 | 
+step maths:72:10 < (main.js):186:12 | x=1
+step maths:74:5 < (main.js):186:12 | 
+step bad:19:3 < maths:74:16 < (main.js):186:12 | , no a, no b, no x, no y, no z
+step maths:75:17 < (main.js):186:12 | a=4, b=9, x=1, y=4, z=3, e=Error: bad at bad (main.js:19:9) at maths (main.js:74:16) at main.js:186:12
+step maths:77:5 < (main.js):186:12 | , no e
+step maths:78:17 < (main.js):186:12 | e=TypeError: Cannot convert a BigInt value to a number at Math.max (<anonymous>) at maths (main.js:77:14) at main.js:186:12
+step maths:79:3 < (main.js):186:12 | , no e
+step (main.js):187:3
+step apart:82:3 < (main.js):187:12 | k=1, no a, no b, no x, no y, no z
+step pair:9:3 < apart:82:18 < (main.js):187:12 | a=1, b=2, no k
+step apart:83:3 < (main.js):187:12 | k=1
+step apart:84:3 < (main.js):187:12 | list=[ 1, 2, 7 ]
+step apart:85:3 < (main.js):187:12 | c=1, d=2
+step apart:86:3 < (main.js):187:12 | c=2, d=1
+step named:12:3 < apart:86:25 < (main.js):187:12 | , no k, no list, no c, no d
+step apart:87:3 < (main.js):187:12 | k=1, list=[ 1, 2, 7 ], c=2, d=1, e=7, f={ a: 1, b: 2 }
+step two:15:3 < apart:87:3 < (main.js):187:12 | , no k, no list, no c, no d, no e, no f
+step two:16:3 < apart:87:3 < (main.js):187:12 | 
+step apart:88:3 < (main.js):187:12 | k=1, list=[ 1, 2, 7 ], c=2, d=1, e=7, f={ a: 1, b: 2 }, g=1, h=2
+step apart:89:3 < (main.js):187:12 | i=[ 1, 1 ], j=undefined
+step named:12:3 < apart:89:26 < (main.js):187:12 | b=1, no k, no list, no c, no d, no e, no f, no g, no h, no i, no j
+step apart:90:3 < (main.js):187:12 | k=1, b=2, list=[ 1, 2, 7 ], c=2, d=1, e=7, f={ a: 1, b: 2 }, g=1, h=2, i=[ 1, 1 ], j=undefined, l=1, m=1
+step apart:91:3 < (main.js):187:12 | n=1, o=[ 2, 7 ]
+step apart:92:3 < (main.js):187:12 | p=undefined
+step apart:94:5 < (main.js):187:12 | p='x'
+step apart:96:17 < (main.js):187:12 | e=TypeError: null is not iterable at apart (main.js:94:20) at main.js:187:12
+step apart:97:3 < (main.js):187:12 | e=7
+step (main.js):188:3
+step pairs:100:3 < (main.js):188:12 | , no a, no b, no list, no c, no d, no e, no f, no g, no h, no i, no j, no l, no m, no n, no o, no p
+step pairs:101:3 < (main.js):188:12 | map=Map(3) { 'x' => 1, 'y' => 2, 'z' => 3 }
+step pairs:102:3 < (main.js):188:12 | sum=''
+step pairs:102:8 < (main.js):188:12 | 
+step pairs:103:5 < (main.js):188:12 | key='x', value=1
+step pairs:104:5 < (main.js):188:12 | sum='x'
+step pairs:102:8 < (main.js):188:12 | sum='x1', no key, no value
+step pairs:103:5 < (main.js):188:12 | key='y', value=2
+step pairs:104:5 < (main.js):188:12 | sum='x1y'
+step pairs:102:8 < (main.js):188:12 | sum='x1y2', no key, no value
+step pairs:103:5 < (main.js):188:12 | key='z', value=3
+step pairs:104:5 < (main.js):188:12 | sum='x1y2z'
+step pairs:102:8 < (main.js):188:12 | sum='x1y2z3', no key, no value
+step pairs:106:3 < (main.js):188:12 | 
+step pairs:106:8 < (main.js):188:12 | 
+step pairs:106:35 < (main.js):188:12 | key='x', value=1
+step pairs:106:8 < (main.js):188:12 | sum='x1y2z3x1', no key, no value
+step pairs:106:35 < (main.js):188:12 | key='y', value=2
+step pairs:106:8 < (main.js):188:12 | sum='x1y2z3x1y2', no key, no value
+step pairs:106:35 < (main.js):188:12 | key='z', value=3
+step pairs:106:8 < (main.js):188:12 | sum='x1y2z3x1y2z3', no key, no value
+step pairs:107:3 < (main.js):188:12 | 
+step pairs:107:8 < (main.js):188:12 | 
+step pairs:108:5 < (main.js):188:12 | key='x', value=1
+step pairs:109:5 < (main.js):188:12 | 
+step pairs:110:5 < (main.js):188:12 | 
+step pairs:107:8 < (main.js):188:12 | sum='x1y2z3x1y2z3x', no key, no value
+step pairs:108:5 < (main.js):188:12 | key='y', value=2
+step pairs:108:22 < (main.js):188:12 | 
+step pairs:107:8 < (main.js):188:12 | , no key, no value
+step pairs:108:5 < (main.js):188:12 | key='z', value=3
+step pairs:109:5 < (main.js):188:12 | 
+step pairs:109:22 < (main.js):188:12 | 
+step pairs:112:3 < (main.js):188:12 | , no key, no value
+step pairs:112:8 < (main.js):188:12 | 
+step pairs:113:5 < (main.js):188:12 | i=0, x='p'
+step pairs:114:5 < (main.js):188:12 | i=1
+step pairs:112:8 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p', no i, no x
+step pairs:113:5 < (main.js):188:12 | i=1, x='q'
+step pairs:114:5 < (main.js):188:12 | i=2
+step pairs:112:8 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2q', no i, no x
+step pairs:116:3 < (main.js):188:12 | 
+step pairs:116:8 < (main.js):188:12 | 
+step pairs:117:5 < (main.js):188:12 | name='n', value=1
+step pairs:116:8 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1', no name, no value
+step pairs:117:5 < (main.js):188:12 | name='m', value=1
+step pairs:116:8 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m1', no name, no value
+step pairs:119:3 < (main.js):188:12 | 
+step pairs:119:8 < (main.js):188:12 | 
+step pairs:119:51 < (main.js):188:12 | a=1, b=1
+step pairs:119:8 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m12', no a, no b
+step pairs:119:51 < (main.js):188:12 | a=2, b=2
+step pairs:119:8 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m124', no a, no b
+step pairs:120:3 < (main.js):188:12 | 
+step pairs:120:8 < (main.js):188:12 | 
+step pairs:121:5 < (main.js):188:12 | a=1, b=5
+step pairs:120:8 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m1246', no a, no b
+step two:15:3 < pairs:120:3 < (main.js):188:12 | a=3, b=4, no k, no map, no sum
+step two:16:3 < pairs:120:3 < (main.js):188:12 | 
+step pairs:121:5 < (main.js):188:12 | k=1, map=Map(3) { 'x' => 1, 'y' => 2, 'z' => 3 }, sum='x1y2z3x1y2z3x1p2qn1m1246'
+step pairs:120:8 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m12467', no a, no b
+step pairs:123:3 < (main.js):188:12 | 
+step pairs:124:3 < (main.js):188:12 | keep=[]
+step pairs:124:8 < (main.js):188:12 | 
+step pairs:125:5 < (main.js):188:12 | key='x', value=1
+step pairs:126:5 < (main.js):188:12 | keep=[ [Function (anonymous)] ]
+step pairs:126:22 < (main.js):188:12 | 
+step pairs:124:8 < (main.js):188:12 | map=Map(2) { 'x' => 1, 'z' => 3 }, no key, no value
+step pairs:125:5 < (main.js):188:12 | key='z', value=3
+step pairs:126:5 < (main.js):188:12 | keep=[ [Function (anonymous)], [Function (anonymous)] ]
+step pairs:124:8 < (main.js):188:12 | , no key, no value
+step pairs:129:5 < (main.js):188:12 | 
+step pairs:129:10 < (main.js):188:12 | 
+step pairs:130:7 < (main.js):188:12 | key='x'
+step bad:19:3 < pairs:130:7 < (main.js):188:12 | , no k, no map, no sum, no keep, no key
+step pairs:132:17 < (main.js):188:12 | k=1, map=Map(2) { 'x' => 1, 'z' => 3 }, sum='x1y2z3x1y2z3x1p2qn1m12467', keep=[ [Function (anonymous)], [Function (anonymous)] ], e=Error: bad at bad (main.js:19:9) at pairs (main.js:130:7) at main.js:188:12
+step pairs:133:3 < (main.js):188:12 | , no e
+step (anonymous):133:30 < pairs:133:21 < (main.js):188:12 | f=[Function (anonymous)], no k, no map, no sum, no keep
+step (anonymous):125:21 < (anonymous):133:30 < pairs:133:21 < (main.js):188:12 | , no f
+step (anonymous):133:30 < pairs:133:21 < (main.js):188:12 | f=[Function (anonymous)]
+step (anonymous):125:21 < (anonymous):133:30 < pairs:133:21 < (main.js):188:12 | , no f
+step (main.js):189:3
+step broken:136:3 < (main.js):189:12 | 
+step broken:137:3 < (main.js):189:12 | proxy=[ 5, 6 ], revoke=[Function (anonymous)]
+step broken:139:5 < (main.js):189:12 | sum=0
+step broken:139:10 < (main.js):189:12 | 
+step broken:140:7 < (main.js):189:12 | i=0, x=5
+step broken:141:7 < (main.js):189:12 | sum=5
+step broken:139:10 < (main.js):189:12 | proxy=<Revoked Proxy>, no i, no x
+step broken:143:17 < (main.js):189:12 | e=TypeError: Cannot perform 'get' on a proxy that has been revoked at broken (main.js:139:5) at main.js:189:12
+step broken:145:5 < (main.js):189:12 | , no e
+step [Symbol.iterator]:145:54 < broken:145:26 < (main.js):189:12 | , no proxy, no revoke, no sum
+step broken:145:10 < (main.js):189:12 | proxy=<Revoked Proxy>, revoke=[Function (anonymous)], sum=5
+step next:145:68 < broken:145:5 < (main.js):189:12 | , no proxy, no revoke, no sum
+step broken:148:17 < (main.js):189:12 | proxy=<Revoked Proxy>, revoke=[Function (anonymous)], sum=5, e=TypeError: Iterator result 1 is not an object at broken (main.js:145:5) at main.js:189:12
+step broken:150:5 < (main.js):189:12 | , no e
+step broken:150:10 < (main.js):189:12 | 
+step broken:151:7 < (main.js):189:12 | i=1, x=2
+step broken:150:10 < (main.js):189:12 | sum=8, no i, no x
+step broken:153:17 < (main.js):189:12 | e=TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator)) at broken (main.js:150:16) at main.js:189:12
+step broken:154:3 < (main.js):189:12 | , no e
+step (main.js):190:3
+step bits:157:3 < (main.js):190:12 | a=1001, no proxy, no revoke, no sum
+step bits:158:3 < (main.js):190:12 | x=undefined
+step bits:159:3 < (main.js):190:12 | x=233
+step bits:160:3 < (main.js):190:12 | x=7868
+step bits:161:3 < (main.js):190:12 | x=7932
+step Coins:3:32 < bits:161:7 < (main.js):190:12 | n=77, no a, no x
+step Coins:3:44 < bits:161:7 < (main.js):190:12 | 
+step valueOf:5:5 < bits:161:21 < (main.js):190:12 | , no n
+step bits:162:3 < (main.js):190:12 | a=1001, x=13
+step bits:164:5 < (main.js):190:12 | x=-7
+step bits:165:17 < (main.js):190:12 | e=TypeError: Cannot mix BigInt and other types, use explicit conversions at bits (main.js:164:12) at main.js:190:12
+step bits:166:3 < (main.js):190:12 | , no e
+step (main.js):191:3
+step others:169:3 < (main.js):191:12 | k=1, no a, no x
+step Coins:3:32 < others:169:17 < (main.js):191:12 | n=1, no k
+step Coins:3:44 < others:169:17 < (main.js):191:12 | 
+step others:170:3 < (main.js):191:12 | k=1, coins=Coins { n: 1 }, no n
+step others:171:3 < (main.js):191:12 | own=true
+step others:172:3 < (main.js):191:12 | is=false
+step others:173:3 < (main.js):191:12 | weak=WeakMap { <items unknown> }
+step others:174:3 < (main.js):191:12 | got=1
+step (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is, no weak, no got
+step (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2
+step (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1
+step (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3
+step others:176:3 < (main.js):191:12 | k=1, coins=Coins { n: 1 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=1, sorted=[ 1, 2, 3 ], no a, no b
+step (anonymous):177:5 < others:176:24 < (main.js):191:12 | x=1, i=0, all=[ 1, 2, 3 ], no k, no coins, no own, no is, no weak, no got, no sorted
+step (anonymous):177:5 < others:176:24 < (main.js):191:12 | x=2, i=1
+step others:179:3 < (main.js):191:12 | k=1, coins=Coins { n: 1 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=1, sorted=[ 1, 2, 3 ], found=2, no x, no i, no all
+step valueOf:5:5 < others:179:39 < (main.js):191:12 | , no k, no coins, no own, no is, no weak, no got, no sorted, no found
+step others:180:3 < (main.js):191:12 | k=1, coins=Coins { n: 1 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=1, sorted=[ 1, 2, 3 ], found=2, s='12false11'
+step (main.js):183:32
+step (main.js):193:1
+step (main.js):194:1
+step (main.js):197:1
+step (main.js):201:1
+step maths:62:3 < (main.js):201:10 | a=1, b=2, no k, no coins, no own, no is, no weak, no got, no sorted, no found, no s
+step maths:63:3 < (main.js):201:10 | x=undefined
+step mine:195:3 < maths:63:12 < (main.js):201:10 | mine=[Function: mine], no x
+step maths:64:3 < (main.js):201:10 | x=102, no mine
+step maths:65:3 < (main.js):201:10 | x=103
+step maths:66:3 < (main.js):201:10 | 
+step maths:67:3 < (main.js):201:10 | y=1, z=1.4142135623730951
+step maths:68:3 < (main.js):201:10 | x=108
+step Coins:3:32 < maths:68:19 < (main.js):201:10 | n=5, no a, no b, no x, no y, no z
+step Coins:3:44 < maths:68:19 < (main.js):201:10 | 
+step mine:195:3 < maths:68:12 < (main.js):201:10 | a=1, b=Coins { n: 5 }, mine=[Function: mine], no n
+step valueOf:5:5 < mine:195:10 < maths:68:12 < (main.js):201:10 | , no a, no b, no mine
+step maths:69:3 < (main.js):201:10 | a=1, b=2, x=105, y=1, z=1.4142135623730951
+step mine:195:3 < maths:69:12 < (main.js):201:10 | mine=[Function: mine], no x, no y, no z
+step maths:70:3 < (main.js):201:10 | x=102, y=1, z=1.4142135623730951, no mine
+step mine:195:3 < maths:70:12 < (main.js):201:10 | b=1, mine=[Function: mine], no x, no y, no z
+step maths:71:3 < (main.js):201:10 | b=2, x=101, y=1, z=1.4142135623730951, no mine
+step maths:72:10 < (main.js):201:10 | 
+step maths:72:27 < (main.js):201:10 | 
+step maths:72:10 < (main.js):201:10 | x=33
+step maths:72:27 < (main.js):201:10 | 
+step maths:72:10 < (main.js):201:10 | x=11
+step maths:72:27 < (main.js):201:10 | 
+step maths:72:10 < (main.js):201:10 | x=3
+step maths:72:27 < (main.js):201:10 | 
+step maths:72:10 < (main.js):201:10 | x=1
+step maths:74:5 < (main.js):201:10 | 
+step bad:19:3 < maths:74:16 < (main.js):201:10 | , no a, no b, no x, no y, no z
+step maths:75:17 < (main.js):201:10 | a=1, b=2, x=1, y=1, z=1.4142135623730951, e=Error: bad at bad (main.js:19:9) at maths (main.js:74:16) at main.js:201:10
+step mine:198:3 < maths:75:21 < (main.js):201:10 | x='bad', mine=[Function: mine], no a, no b, no y, no z, no e
+step mine:199:3 < maths:75:21 < (main.js):201:10 | 
+step maths:77:5 < (main.js):201:10 | a=1, b=2, x=1, y=1, z=1.4142135623730951, no mine
+step mine:195:3 < maths:77:14 < (main.js):201:10 | b=1n, mine=[Function: mine], no x, no y, no z
+step maths:78:17 < (main.js):201:10 | b=2, x=1, y=1, z=1.4142135623730951, e=TypeError: Cannot convert a BigInt value to a number at max (<anonymous>) at Math.mine (main.js:195:10) at maths (main.js:77:14) at main.js:201:10, no mine
+step mine:198:3 < maths:78:21 < (main.js):201:10 | x='TypeError', mine=[Function: mine], no a, no b, no y, no z, no e
+step mine:199:3 < maths:78:21 < (main.js):201:10 | 
+step maths:79:3 < (main.js):201:10 | a=1, b=2, x=1, y=1, z=1.4142135623730951, no mine
+step (main.js):202:1
+step pushes:22:3 < (main.js):202:10 | k=1, no a, no b, no x, no y, no z
+step pushes:23:3 < (main.js):202:10 | list=[]
+step mine:198:3 < pushes:23:8 < (main.js):202:10 | x=1, mine=[Function: mine], no k, no list
+step mine:199:3 < pushes:23:8 < (main.js):202:10 | 
+step pushes:24:3 < (main.js):202:10 | k=1, list=[ 1 ], no x, no mine
+step mine:198:3 < pushes:24:18 < (main.js):202:10 | x=2, mine=[Function: mine], no k, no list
+step mine:199:3 < pushes:24:18 < (main.js):202:10 | 
+step pushes:25:3 < (main.js):202:10 | k=1, list=[ 1, 2 ], n=2, no x, no mine
+step mine:198:3 < pushes:25:8 < (main.js):202:10 | x=2, mine=[Function: mine], no k, no list, no n
+step mine:199:3 < pushes:25:8 < (main.js):202:10 | 
+step pushes:28:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2 ], n=2, no x, no mine
+step pair:9:3 < pushes:28:16 < (main.js):202:10 | a=1, b=1, no k, no list, no n
+step mine:198:3 < pushes:28:8 < (main.js):202:10 | x=1, mine=[Function: mine], no a, no b
+step mine:199:3 < pushes:28:8 < (main.js):202:10 | 
+step pushes:29:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1 ], n=2, no x, no mine
+step mine:198:3 < pushes:29:8 < (main.js):202:10 | x=undefined, mine=[Function: mine], no k, no list, no n
+step mine:199:3 < pushes:29:8 < (main.js):202:10 | 
+step pushes:30:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined ], n=2, no x, no mine
+step Coins:3:32 < pushes:30:13 < (main.js):202:10 | n=1, no k, no list
+step Coins:3:44 < pushes:30:13 < (main.js):202:10 | 
+step valueOf:5:5 < pushes:30:26 < (main.js):202:10 | , no n
+step mine:198:3 < pushes:30:8 < (main.js):202:10 | x=2, mine=[Function: mine]
+step mine:199:3 < pushes:30:8 < (main.js):202:10 | 
+step pushes:31:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2 ], n=2, no x, no mine
+step mine:198:3 < pushes:31:12 < (main.js):202:10 | x=9, mine=[Function: mine], no k, no list, no n
+step mine:199:3 < pushes:31:12 < (main.js):202:10 | 
+step pushes:31:25 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9 ], n=2, no x, no mine
+step mine:198:3 < pushes:31:29 < (main.js):202:10 | x=2, mine=[Function: mine], no k, no list, no n
+step mine:199:3 < pushes:31:29 < (main.js):202:10 | 
+step pushes:32:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9 ], n=2, no x, no mine
+step pushes:32:31 < (main.js):202:10 | i=0
+step mine:198:3 < pushes:32:36 < (main.js):202:10 | x=0, mine=[Function: mine], no k, no list, no n, no i
+step mine:199:3 < pushes:32:36 < (main.js):202:10 | 
+step pushes:32:26 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0 ], n=2, i=0, no x, no mine
+step pushes:32:31 < (main.js):202:10 | i=1
+step mine:198:3 < pushes:32:36 < (main.js):202:10 | x=1, mine=[Function: mine], no k, no list, no n, no i
+step mine:199:3 < pushes:32:36 < (main.js):202:10 | 
+step pushes:32:26 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, i=1, no x, no mine
+step pushes:34:5 < (main.js):202:10 | , no i
+step bad:19:3 < pushes:34:15 < (main.js):202:10 | , no k, no list, no n
+step pushes:35:17 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, e=Error: bad at bad (main.js:19:9) at pushes (main.js:34:15) at main.js:202:10
+step mine:198:3 < pushes:35:21 < (main.js):202:10 | x='bad', mine=[Function: mine], no k, no list, no n, no e
+step mine:199:3 < pushes:35:21 < (main.js):202:10 | 
+step pushes:37:5 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine
+step mine:198:3 < pushes:37:24 < (main.js):202:10 | x=2, mine=[Function: mine], no k, no list, no n
+step mine:199:3 < pushes:37:24 < (main.js):202:10 | 
+step pushes:40:5 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine
+step pushes:41:5 < (main.js):202:10 | none=null
+step pushes:42:17 < (main.js):202:10 | e=TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:202:10, no none
+step mine:198:3 < pushes:42:21 < (main.js):202:10 | x='TypeError', mine=[Function: mine], no k, no list, no n, no e
+step mine:199:3 < pushes:42:21 < (main.js):202:10 | 
+step pushes:43:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine
+step pushes:46:3 < (main.js):202:10 | own={ push: [Function: push] }
+step push:44:5 < pushes:46:7 < (main.js):202:10 | x=1, no k, no list, no n, no own
+step pushes:47:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, own={ push: [Function: push] }, no x
+step push:44:5 < pushes:47:20 < (main.js):202:10 | x=1, no k, no list, no n, no own
+step mine:198:3 < pushes:47:35 < (main.js):202:10 | mine=[Function: mine]
+step mine:199:3 < pushes:47:35 < (main.js):202:10 | 
+step pushes:48:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1, 1 ], n=2, own={ push: [Function: push] }, last=12, no x, no mine
+step (main.js):203:1
+---- [[20,[294,97,null,98],5,"17x","x0y2z3x0y2z3x1p2qn1m02467x0,z3",8,-7,"02false00",22,[294,98,null,98],5,"24x","x1y2z3x1y2z3x1p2qn1m12467x1,z3",8,-7,"12false11"],[2,22,"TypeError","TypeError","TypeError",3,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError",2,"bad","TypeError","TypeError","TypeError",4,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError","bad","TypeError",2,"bad","TypeError"]]
+==== over
+breakpoint (main.js):182:1
+step (main.js):183:1
+step (main.js):184:3
+step (main.js):185:3
+step (main.js):186:3
+step (main.js):187:3
+step (main.js):188:3
+step (main.js):189:3
+step (main.js):190:3
+step (main.js):191:3
+step (main.js):183:32
+step (main.js):184:3
+step (main.js):185:3
+step (main.js):186:3
+step (main.js):187:3
+step (main.js):188:3
+step (main.js):189:3
+step (main.js):190:3
+step (main.js):191:3
+step (main.js):183:32
+step (main.js):193:1
+step (main.js):194:1
+step (main.js):197:1
+step (main.js):201:1
+step (main.js):202:1
+step (main.js):203:1
+---- [[20,[294,97,null,98],5,"17x","x0y2z3x0y2z3x1p2qn1m02467x0,z3",8,-7,"02false00",22,[294,98,null,98],5,"24x","x1y2z3x1y2z3x1p2qn1m12467x1,z3",8,-7,"12false11"],[2,22,"TypeError","TypeError","TypeError",3,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError",2,"bad","TypeError","TypeError","TypeError",4,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError","bad","TypeError",2,"bad","TypeError"]]
+==== in and out
+breakpoint (main.js):2:1
+step (main.js):3:1
+step (main.js):182:1
+---- [[20,[294,97,null,98],5,"17x","x0y2z3x0y2z3x1p2qn1m02467x0,z3",8,-7,"02false00",22,[294,98,null,98],5,"24x","x1y2z3x1y2z3x1p2qn1m12467x1,z3",8,-7,"12false11"],[2,22,"TypeError","TypeError","TypeError",3,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError",2,"bad","TypeError","TypeError","TypeError",4,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError","bad","TypeError",2,"bad","TypeError"]]
+==== all errors
+exception Error: bad at bad (main.js:19:9) at pushes (main.js:34:15) at main.js:184:12 bad:19:3 < pushes:34:15 < (main.js):184:12 | 
+exception TypeError: Cannot add property 1, object is not extensible at Array.push (<anonymous>) at pushes (main.js:37:24) at main.js:184:12 pushes:37:24 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1 ], n=2
+exception TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:184:12 pushes:41:10 < (main.js):184:12 | none=null
+exception TypeError: k.charCodeAt is not a function at codes (main.js:57:7) at main.js:185:12 codes:57:7 < (main.js):185:12 | s='abc', sum=294, c=97, none=NaN, slow=98, no list, no n
+exception Error: bad at bad (main.js:19:9) at maths (main.js:74:16) at main.js:186:12 bad:19:3 < maths:74:16 < (main.js):186:12 | , no s, no k, no sum, no c, no none, no slow
+exception TypeError: Cannot convert a BigInt value to a number at Math.max (<anonymous>) at maths (main.js:77:14) at main.js:186:12 maths:77:14 < (main.js):186:12 | a=3, b=9, x=1, y=4, z=3
+exception TypeError: null is not iterable at apart (main.js:94:20) at main.js:187:12 apart:94:20 < (main.js):187:12 | k=0, a=0, b=2, list=[ 0, 2, 7 ], c=2, d=0, e=7, f={ a: 1, b: 2 }, g=0, h=2, i=[ 0, 0 ], j=undefined, l=0, m=0, n=0, o=[ 2, 7 ], p='x', no x, no y, no z
+exception Error: bad at bad (main.js:19:9) at pairs (main.js:130:7) at main.js:188:12 bad:19:3 < pairs:130:7 < (main.js):188:12 | , no k, no a, no b, no list, no c, no d, no e, no f, no g, no h, no i, no j, no l, no m, no n, no o, no p
+exception TypeError: Cannot perform 'get' on a proxy that has been revoked at broken (main.js:139:5) at main.js:189:12 broken:139:5 < (main.js):189:12 | proxy=<Revoked Proxy>, revoke=[Function (anonymous)], sum=5
+exception TypeError: Iterator result 1 is not an object at broken (main.js:145:5) at main.js:189:12 broken:145:5 < (main.js):189:12 | 
+exception TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator)) at broken (main.js:150:16) at main.js:189:12 broken:150:16 < (main.js):189:12 | sum=8
+exception TypeError: Cannot mix BigInt and other types, use explicit conversions at bits (main.js:164:12) at main.js:190:12 bits:164:12 < (main.js):190:12 | a=1000, x=-7, no proxy, no revoke, no sum
+exception Error: bad at bad (main.js:19:9) at pushes (main.js:34:15) at main.js:184:12 bad:19:3 < pushes:34:15 < (main.js):184:12 | , no a, no x
+exception TypeError: Cannot add property 1, object is not extensible at Array.push (<anonymous>) at pushes (main.js:37:24) at main.js:184:12 pushes:37:24 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1 ], n=2
+exception TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:184:12 pushes:41:10 < (main.js):184:12 | none=null
+exception TypeError: k.charCodeAt is not a function at codes (main.js:57:7) at main.js:185:12 codes:57:7 < (main.js):185:12 | s='abc', sum=294, c=98, none=NaN, slow=98, no list, no n
+exception Error: bad at bad (main.js:19:9) at maths (main.js:74:16) at main.js:186:12 bad:19:3 < maths:74:16 < (main.js):186:12 | , no s, no k, no sum, no c, no none, no slow
+exception TypeError: Cannot convert a BigInt value to a number at Math.max (<anonymous>) at maths (main.js:77:14) at main.js:186:12 maths:77:14 < (main.js):186:12 | a=4, b=9, x=1, y=4, z=3
+exception TypeError: null is not iterable at apart (main.js:94:20) at main.js:187:12 apart:94:20 < (main.js):187:12 | k=1, a=1, b=2, list=[ 1, 2, 7 ], c=2, d=1, e=7, f={ a: 1, b: 2 }, g=1, h=2, i=[ 1, 1 ], j=undefined, l=1, m=1, n=1, o=[ 2, 7 ], p='x', no x, no y, no z
+exception Error: bad at bad (main.js:19:9) at pairs (main.js:130:7) at main.js:188:12 bad:19:3 < pairs:130:7 < (main.js):188:12 | , no k, no a, no b, no list, no c, no d, no e, no f, no g, no h, no i, no j, no l, no m, no n, no o, no p
+exception TypeError: Cannot perform 'get' on a proxy that has been revoked at broken (main.js:139:5) at main.js:189:12 broken:139:5 < (main.js):189:12 | proxy=<Revoked Proxy>, revoke=[Function (anonymous)], sum=5
+exception TypeError: Iterator result 1 is not an object at broken (main.js:145:5) at main.js:189:12 broken:145:5 < (main.js):189:12 | 
+exception TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator)) at broken (main.js:150:16) at main.js:189:12 broken:150:16 < (main.js):189:12 | sum=8
+exception TypeError: Cannot mix BigInt and other types, use explicit conversions at bits (main.js:164:12) at main.js:190:12 bits:164:12 < (main.js):190:12 | a=1001, x=-7, no proxy, no revoke, no sum
+exception Error: bad at bad (main.js:19:9) at maths (main.js:74:16) at main.js:201:10 bad:19:3 < maths:74:16 < (main.js):201:10 | , no a, no x
+exception TypeError: Cannot convert a BigInt value to a number at max (<anonymous>) at Math.mine (main.js:195:10) at maths (main.js:77:14) at main.js:201:10 mine:195:10 < maths:77:14 < (main.js):201:10 | a=1, b=1n, mine=[Function: mine]
+exception Error: bad at bad (main.js:19:9) at pushes (main.js:34:15) at main.js:202:10 bad:19:3 < pushes:34:15 < (main.js):202:10 | , no a, no b, no mine
+exception TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:202:10 pushes:41:10 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, none=null
+---- [[20,[294,97,null,98],5,"17x","x0y2z3x0y2z3x1p2qn1m02467x0,z3",8,-7,"02false00",22,[294,98,null,98],5,"24x","x1y2z3x1y2z3x1p2qn1m12467x1,z3",8,-7,"12false11"],[2,22,"TypeError","TypeError","TypeError",3,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError",2,"bad","TypeError","TypeError","TypeError",4,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError","bad","TypeError",2,"bad","TypeError"]]
+==== a breakpoint at each line
+breakpoint (main.js):2:1
+breakpoint (main.js):3:1
+breakpoint (main.js):182:1
+breakpoint (main.js):183:1
+breakpoint (main.js):184:3
+breakpoint pushes:22:3 < (main.js):184:12 | k=0
+breakpoint pushes:23:3 < (main.js):184:12 | list=[]
+breakpoint pushes:24:3 < (main.js):184:12 | list=[ 0 ]
+breakpoint pushes:25:3 < (main.js):184:12 | list=[ 0, 1 ], n=2
+breakpoint pushes:28:3 < (main.js):184:12 | list=[ 0, 1, 2 ]
+breakpoint pair:9:3 < pushes:28:16 < (main.js):184:12 | a=0, b=1, no k, no list, no n
+breakpoint pushes:29:3 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1 ], n=2, no a, no b
+breakpoint pushes:30:3 < (main.js):184:12 | 
+breakpoint valueOf:5:5 < pushes:30:26 < (main.js):184:12 | , no k, no list, no n
+breakpoint pushes:31:3 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1 ], n=2
+breakpoint pushes:32:3 < (main.js):184:12 | list=[ 0, 1, 2, 0, 1, 1, 9 ]
+breakpoint pushes:34:5 < (main.js):184:12 | list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1 ]
+breakpoint bad:19:3 < pushes:34:15 < (main.js):184:12 | , no k, no list, no n
+breakpoint pushes:35:17 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1 ], n=2, e=Error: bad at bad (main.js:19:9) at pushes (main.js:34:15) at main.js:184:12
+breakpoint pushes:37:5 < (main.js):184:12 | , no e
+breakpoint pushes:38:17 < (main.js):184:12 | e=TypeError: Cannot add property 1, object is not extensible at Array.push (<anonymous>) at pushes (main.js:37:24) at main.js:184:12
+breakpoint pushes:40:5 < (main.js):184:12 | , no e
+breakpoint pushes:41:5 < (main.js):184:12 | none=null
+breakpoint pushes:42:17 < (main.js):184:12 | e=TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:184:12, no none
+breakpoint pushes:43:3 < (main.js):184:12 | , no e
+breakpoint pushes:46:3 < (main.js):184:12 | own={ push: [Function: push] }
+breakpoint push:44:5 < pushes:46:7 < (main.js):184:12 | x=0, no k, no list, no n, no own
+breakpoint pushes:47:3 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1 ], n=2, own={ push: [Function: push] }, no x
+breakpoint push:44:5 < pushes:47:20 < (main.js):184:12 | x=0, no k, no list, no n, no own
+breakpoint pushes:48:3 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1, 0 ], n=2, own={ push: [Function: push] }, last=10, no x
+breakpoint (main.js):185:3
+breakpoint codes:51:3 < (main.js):185:12 | s='abc', no list, no n, no own, no last
+breakpoint codes:52:3 < (main.js):185:12 | sum=0
+breakpoint codes:53:3 < (main.js):185:12 | sum=294
+breakpoint codes:54:3 < (main.js):185:12 | c=97
+breakpoint codes:55:3 < (main.js):185:12 | none=NaN
+breakpoint valueOf:5:5 < codes:55:18 < (main.js):185:12 | , no s, no k, no sum, no c, no none
+breakpoint codes:57:5 < (main.js):185:12 | s='abc', k=0, sum=294, c=97, none=NaN, slow=98
+breakpoint codes:58:17 < (main.js):185:12 | e=TypeError: k.charCodeAt is not a function at codes (main.js:57:7) at main.js:185:12
+breakpoint codes:59:3 < (main.js):185:12 | , no e
+breakpoint (main.js):186:3
+breakpoint maths:62:3 < (main.js):186:12 | a=3, b=9, no s, no k, no sum, no c, no none, no slow
+breakpoint maths:63:3 < (main.js):186:12 | x=undefined
+breakpoint maths:64:3 < (main.js):186:12 | x=9
+breakpoint maths:65:3 < (main.js):186:12 | x=12
+breakpoint maths:66:3 < (main.js):186:12 | 
+breakpoint maths:67:3 < (main.js):186:12 | y=4, z=3
+breakpoint maths:68:3 < (main.js):186:12 | x=32
+breakpoint valueOf:5:5 < maths:68:12 < (main.js):186:12 | , no a, no b, no x, no y, no z
+breakpoint maths:69:3 < (main.js):186:12 | a=3, b=9, x=5, y=4, z=3
+breakpoint maths:70:3 < (main.js):186:12 | x=11
+breakpoint maths:71:3 < (main.js):186:12 | x=3
+breakpoint maths:72:10 < (main.js):186:12 | 
+breakpoint maths:72:10 < (main.js):186:12 | x=1
+breakpoint maths:74:5 < (main.js):186:12 | 
+breakpoint bad:19:3 < maths:74:16 < (main.js):186:12 | , no a, no b, no x, no y, no z
+breakpoint maths:75:17 < (main.js):186:12 | a=3, b=9, x=1, y=4, z=3, e=Error: bad at bad (main.js:19:9) at maths (main.js:74:16) at main.js:186:12
+breakpoint maths:77:5 < (main.js):186:12 | , no e
+breakpoint maths:78:17 < (main.js):186:12 | e=TypeError: Cannot convert a BigInt value to a number at Math.max (<anonymous>) at maths (main.js:77:14) at main.js:186:12
+breakpoint maths:79:3 < (main.js):186:12 | , no e
+breakpoint (main.js):187:3
+breakpoint apart:82:3 < (main.js):187:12 | k=0, no a, no b, no x, no y, no z
+breakpoint pair:9:3 < apart:82:18 < (main.js):187:12 | a=0, b=2, no k
+breakpoint apart:83:3 < (main.js):187:12 | k=0
+breakpoint apart:84:3 < (main.js):187:12 | list=[ 0, 2, 7 ]
+breakpoint apart:85:3 < (main.js):187:12 | c=0, d=2
+breakpoint apart:86:3 < (main.js):187:12 | c=2, d=0
+breakpoint named:12:3 < apart:86:25 < (main.js):187:12 | a=1, no k, no list, no c, no d
+breakpoint apart:87:3 < (main.js):187:12 | k=0, a=0, list=[ 0, 2, 7 ], c=2, d=0, e=7, f={ a: 1, b: 2 }
+breakpoint two:15:3 < apart:87:3 < (main.js):187:12 | , no k, no list, no c, no d, no e, no f
+breakpoint two:16:3 < apart:87:3 < (main.js):187:12 | 
+breakpoint apart:88:3 < (main.js):187:12 | k=0, list=[ 0, 2, 7 ], c=2, d=0, e=7, f={ a: 1, b: 2 }, g=0, h=2
+breakpoint apart:89:3 < (main.js):187:12 | i=[ 0, 0 ], j=undefined
+breakpoint named:12:3 < apart:89:26 < (main.js):187:12 | b=0, no k, no list, no c, no d, no e, no f, no g, no h, no i, no j
+breakpoint apart:90:3 < (main.js):187:12 | k=0, b=2, list=[ 0, 2, 7 ], c=2, d=0, e=7, f={ a: 1, b: 2 }, g=0, h=2, i=[ 0, 0 ], j=undefined, l=0, m=0
+breakpoint apart:91:3 < (main.js):187:12 | n=0, o=[ 2, 7 ]
+breakpoint apart:92:3 < (main.js):187:12 | p=undefined
+breakpoint apart:94:5 < (main.js):187:12 | p='x'
+breakpoint apart:96:17 < (main.js):187:12 | e=TypeError: null is not iterable at apart (main.js:94:20) at main.js:187:12
+breakpoint apart:97:3 < (main.js):187:12 | e=7
+breakpoint (main.js):188:3
+breakpoint pairs:100:3 < (main.js):188:12 | , no a, no b, no list, no c, no d, no e, no f, no g, no h, no i, no j, no l, no m, no n, no o, no p
+breakpoint pairs:101:3 < (main.js):188:12 | map=Map(3) { 'x' => 0, 'y' => 2, 'z' => 3 }
+breakpoint pairs:102:3 < (main.js):188:12 | sum=''
+breakpoint pairs:103:5 < (main.js):188:12 | key='x', value=0
+breakpoint pairs:104:5 < (main.js):188:12 | sum='x'
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x0', key='y', value=2
+breakpoint pairs:104:5 < (main.js):188:12 | sum='x0y'
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x0y2', key='z', value=3
+breakpoint pairs:104:5 < (main.js):188:12 | sum='x0y2z'
+breakpoint pairs:106:3 < (main.js):188:12 | sum='x0y2z3', no key, no value
+breakpoint pairs:107:3 < (main.js):188:12 | sum='x0y2z3x0y2z3'
+breakpoint pairs:108:5 < (main.js):188:12 | key='x', value=0
+breakpoint pairs:109:5 < (main.js):188:12 | 
+breakpoint pairs:110:5 < (main.js):188:12 | 
+breakpoint pairs:108:5 < (main.js):188:12 | sum='x0y2z3x0y2z3x', key='y', value=2
+breakpoint pairs:108:5 < (main.js):188:12 | key='z', value=3
+breakpoint pairs:109:5 < (main.js):188:12 | 
+breakpoint pairs:112:3 < (main.js):188:12 | , no key, no value
+breakpoint pairs:113:5 < (main.js):188:12 | i=0, x='p'
+breakpoint pairs:114:5 < (main.js):188:12 | i=1
+breakpoint pairs:113:5 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p', x='q'
+breakpoint pairs:114:5 < (main.js):188:12 | i=2
+breakpoint pairs:116:3 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2q', no i, no x
+breakpoint pairs:117:5 < (main.js):188:12 | name='n', value=1
+breakpoint pairs:117:5 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1', name='m', value=0
+breakpoint pairs:119:3 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m0', no name, no value
+breakpoint pairs:120:3 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m024'
+breakpoint pairs:121:5 < (main.js):188:12 | a=1, b=5
+breakpoint two:15:3 < pairs:120:3 < (main.js):188:12 | a=3, b=4, no k, no map, no sum
+breakpoint two:16:3 < pairs:120:3 < (main.js):188:12 | 
+breakpoint pairs:121:5 < (main.js):188:12 | k=0, map=Map(3) { 'x' => 0, 'y' => 2, 'z' => 3 }, sum='x0y2z3x0y2z3x1p2qn1m0246'
+breakpoint pairs:123:3 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m02467', no a, no b
+breakpoint pairs:124:3 < (main.js):188:12 | keep=[]
+breakpoint pairs:125:5 < (main.js):188:12 | key='x', value=0
+breakpoint pairs:126:5 < (main.js):188:12 | keep=[ [Function (anonymous)] ]
+breakpoint pairs:125:5 < (main.js):188:12 | map=Map(2) { 'x' => 0, 'z' => 3 }, key='z', value=3
+breakpoint pairs:126:5 < (main.js):188:12 | keep=[ [Function (anonymous)], [Function (anonymous)] ]
+breakpoint pairs:129:5 < (main.js):188:12 | , no key, no value
+breakpoint pairs:130:7 < (main.js):188:12 | key='x'
+breakpoint bad:19:3 < pairs:130:7 < (main.js):188:12 | , no k, no map, no sum, no keep, no key
+breakpoint pairs:132:17 < (main.js):188:12 | k=0, map=Map(2) { 'x' => 0, 'z' => 3 }, sum='x0y2z3x0y2z3x1p2qn1m02467', keep=[ [Function (anonymous)], [Function (anonymous)] ], e=Error: bad at bad (main.js:19:9) at pairs (main.js:130:7) at main.js:188:12
+breakpoint pairs:133:3 < (main.js):188:12 | , no e
+breakpoint (main.js):189:3
+breakpoint broken:136:3 < (main.js):189:12 | , no k, no map, no sum, no keep
+breakpoint broken:137:3 < (main.js):189:12 | proxy=[ 5, 6 ], revoke=[Function (anonymous)]
+breakpoint broken:139:5 < (main.js):189:12 | sum=0
+breakpoint broken:140:7 < (main.js):189:12 | i=0, x=5
+breakpoint broken:141:7 < (main.js):189:12 | sum=5
+breakpoint broken:143:17 < (main.js):189:12 | proxy=<Revoked Proxy>, e=TypeError: Cannot perform 'get' on a proxy that has been revoked at broken (main.js:139:5) at main.js:189:12, no i, no x
+breakpoint broken:145:5 < (main.js):189:12 | , no e
+breakpoint broken:148:17 < (main.js):189:12 | e=TypeError: Iterator result 1 is not an object at broken (main.js:145:5) at main.js:189:12
+breakpoint broken:150:5 < (main.js):189:12 | , no e
+breakpoint broken:151:7 < (main.js):189:12 | i=1, x=2
+breakpoint broken:153:17 < (main.js):189:12 | sum=8, e=TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator)) at broken (main.js:150:16) at main.js:189:12, no i, no x
+breakpoint broken:154:3 < (main.js):189:12 | , no e
+breakpoint (main.js):190:3
+breakpoint bits:157:3 < (main.js):190:12 | a=1000, no proxy, no revoke, no sum
+breakpoint bits:158:3 < (main.js):190:12 | x=undefined
+breakpoint bits:159:3 < (main.js):190:12 | x=232
+breakpoint bits:160:3 < (main.js):190:12 | x=7860
+breakpoint bits:161:3 < (main.js):190:12 | x=7924
+breakpoint valueOf:5:5 < bits:161:21 < (main.js):190:12 | , no a, no x
+breakpoint bits:162:3 < (main.js):190:12 | a=1000, x=13
+breakpoint bits:164:5 < (main.js):190:12 | x=-7
+breakpoint bits:165:17 < (main.js):190:12 | e=TypeError: Cannot mix BigInt and other types, use explicit conversions at bits (main.js:164:12) at main.js:190:12
+breakpoint bits:166:3 < (main.js):190:12 | , no e
+breakpoint (main.js):191:3
+breakpoint others:169:3 < (main.js):191:12 | k=0, no a, no x
+breakpoint others:170:3 < (main.js):191:12 | coins=Coins { n: 0 }
+breakpoint others:171:3 < (main.js):191:12 | own=true
+breakpoint others:172:3 < (main.js):191:12 | is=false
+breakpoint others:173:3 < (main.js):191:12 | weak=WeakMap { <items unknown> }
+breakpoint others:174:3 < (main.js):191:12 | got=0
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is, no weak, no got
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3
+breakpoint others:176:3 < (main.js):191:12 | k=0, coins=Coins { n: 0 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=0, sorted=[ 1, 2, 3 ], no a, no b
+breakpoint (anonymous):177:5 < others:176:24 < (main.js):191:12 | x=1, i=0, all=[ 1, 2, 3 ], no k, no coins, no own, no is, no weak, no got, no sorted
+breakpoint (anonymous):177:5 < others:176:24 < (main.js):191:12 | x=2, i=1
+breakpoint others:179:3 < (main.js):191:12 | k=0, coins=Coins { n: 0 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=0, sorted=[ 1, 2, 3 ], found=2, no x, no i, no all
+breakpoint valueOf:5:5 < others:179:39 < (main.js):191:12 | , no k, no coins, no own, no is, no weak, no got, no sorted, no found
+breakpoint others:180:3 < (main.js):191:12 | k=0, coins=Coins { n: 0 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=0, sorted=[ 1, 2, 3 ], found=2, s='02false00'
+breakpoint (main.js):184:3
+breakpoint pushes:22:3 < (main.js):184:12 | k=1, no coins, no own, no is, no weak, no got, no sorted, no found, no s
+breakpoint pushes:23:3 < (main.js):184:12 | list=[]
+breakpoint pushes:24:3 < (main.js):184:12 | list=[ 1 ]
+breakpoint pushes:25:3 < (main.js):184:12 | list=[ 1, 2 ], n=2
+breakpoint pushes:28:3 < (main.js):184:12 | list=[ 1, 2, 2 ]
+breakpoint pair:9:3 < pushes:28:16 < (main.js):184:12 | a=1, b=1, no k, no list, no n
+breakpoint pushes:29:3 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1 ], n=2, no a, no b
+breakpoint pushes:30:3 < (main.js):184:12 | 
+breakpoint valueOf:5:5 < pushes:30:26 < (main.js):184:12 | , no k, no list, no n
+breakpoint pushes:31:3 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2 ], n=2
+breakpoint pushes:32:3 < (main.js):184:12 | list=[ 1, 2, 2, 1, 1, 2, 9 ]
+breakpoint pushes:34:5 < (main.js):184:12 | list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1 ]
+breakpoint bad:19:3 < pushes:34:15 < (main.js):184:12 | , no k, no list, no n
+breakpoint pushes:35:17 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1 ], n=2, e=Error: bad at bad (main.js:19:9) at pushes (main.js:34:15) at main.js:184:12
+breakpoint pushes:37:5 < (main.js):184:12 | , no e
+breakpoint pushes:38:17 < (main.js):184:12 | e=TypeError: Cannot add property 1, object is not extensible at Array.push (<anonymous>) at pushes (main.js:37:24) at main.js:184:12
+breakpoint pushes:40:5 < (main.js):184:12 | , no e
+breakpoint pushes:41:5 < (main.js):184:12 | none=null
+breakpoint pushes:42:17 < (main.js):184:12 | e=TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:184:12, no none
+breakpoint pushes:43:3 < (main.js):184:12 | , no e
+breakpoint pushes:46:3 < (main.js):184:12 | own={ push: [Function: push] }
+breakpoint push:44:5 < pushes:46:7 < (main.js):184:12 | x=1, no k, no list, no n, no own
+breakpoint pushes:47:3 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1 ], n=2, own={ push: [Function: push] }, no x
+breakpoint push:44:5 < pushes:47:20 < (main.js):184:12 | x=1, no k, no list, no n, no own
+breakpoint pushes:48:3 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1, 1 ], n=2, own={ push: [Function: push] }, last=12, no x
+breakpoint (main.js):185:3
+breakpoint codes:51:3 < (main.js):185:12 | s='abc', no list, no n, no own, no last
+breakpoint codes:52:3 < (main.js):185:12 | sum=0
+breakpoint codes:53:3 < (main.js):185:12 | sum=294
+breakpoint codes:54:3 < (main.js):185:12 | c=98
+breakpoint codes:55:3 < (main.js):185:12 | none=NaN
+breakpoint valueOf:5:5 < codes:55:18 < (main.js):185:12 | , no s, no k, no sum, no c, no none
+breakpoint codes:57:5 < (main.js):185:12 | s='abc', k=1, sum=294, c=98, none=NaN, slow=98
+breakpoint codes:58:17 < (main.js):185:12 | e=TypeError: k.charCodeAt is not a function at codes (main.js:57:7) at main.js:185:12
+breakpoint codes:59:3 < (main.js):185:12 | , no e
+breakpoint (main.js):186:3
+breakpoint maths:62:3 < (main.js):186:12 | a=4, b=9, no s, no k, no sum, no c, no none, no slow
+breakpoint maths:63:3 < (main.js):186:12 | x=undefined
+breakpoint maths:64:3 < (main.js):186:12 | x=9
+breakpoint maths:65:3 < (main.js):186:12 | x=13
+breakpoint maths:66:3 < (main.js):186:12 | 
+breakpoint maths:67:3 < (main.js):186:12 | y=4, z=3
+breakpoint maths:68:3 < (main.js):186:12 | x=41
+breakpoint valueOf:5:5 < maths:68:12 < (main.js):186:12 | , no a, no b, no x, no y, no z
+breakpoint maths:69:3 < (main.js):186:12 | a=4, b=9, x=5, y=4, z=3
+breakpoint maths:70:3 < (main.js):186:12 | x=11
+breakpoint maths:71:3 < (main.js):186:12 | x=4
+breakpoint maths:72:10 < (main.js):186:12 | 
+breakpoint maths:72:10 < (main.js):186:12 | x=1
+breakpoint maths:74:5 < (main.js):186:12 | 
+breakpoint bad:19:3 < maths:74:16 < (main.js):186:12 | , no a, no b, no x, no y, no z
+breakpoint maths:75:17 < (main.js):186:12 | a=4, b=9, x=1, y=4, z=3, e=Error: bad at bad (main.js:19:9) at maths (main.js:74:16) at main.js:186:12
+breakpoint maths:77:5 < (main.js):186:12 | , no e
+breakpoint maths:78:17 < (main.js):186:12 | e=TypeError: Cannot convert a BigInt value to a number at Math.max (<anonymous>) at maths (main.js:77:14) at main.js:186:12
+breakpoint maths:79:3 < (main.js):186:12 | , no e
+breakpoint (main.js):187:3
+breakpoint apart:82:3 < (main.js):187:12 | k=1, no a, no b, no x, no y, no z
+breakpoint pair:9:3 < apart:82:18 < (main.js):187:12 | a=1, b=2, no k
+breakpoint apart:83:3 < (main.js):187:12 | k=1
+breakpoint apart:84:3 < (main.js):187:12 | list=[ 1, 2, 7 ]
+breakpoint apart:85:3 < (main.js):187:12 | c=1, d=2
+breakpoint apart:86:3 < (main.js):187:12 | c=2, d=1
+breakpoint named:12:3 < apart:86:25 < (main.js):187:12 | , no k, no list, no c, no d
+breakpoint apart:87:3 < (main.js):187:12 | k=1, list=[ 1, 2, 7 ], c=2, d=1, e=7, f={ a: 1, b: 2 }
+breakpoint two:15:3 < apart:87:3 < (main.js):187:12 | , no k, no list, no c, no d, no e, no f
+breakpoint two:16:3 < apart:87:3 < (main.js):187:12 | 
+breakpoint apart:88:3 < (main.js):187:12 | k=1, list=[ 1, 2, 7 ], c=2, d=1, e=7, f={ a: 1, b: 2 }, g=1, h=2
+breakpoint apart:89:3 < (main.js):187:12 | i=[ 1, 1 ], j=undefined
+breakpoint named:12:3 < apart:89:26 < (main.js):187:12 | b=1, no k, no list, no c, no d, no e, no f, no g, no h, no i, no j
+breakpoint apart:90:3 < (main.js):187:12 | k=1, b=2, list=[ 1, 2, 7 ], c=2, d=1, e=7, f={ a: 1, b: 2 }, g=1, h=2, i=[ 1, 1 ], j=undefined, l=1, m=1
+breakpoint apart:91:3 < (main.js):187:12 | n=1, o=[ 2, 7 ]
+breakpoint apart:92:3 < (main.js):187:12 | p=undefined
+breakpoint apart:94:5 < (main.js):187:12 | p='x'
+breakpoint apart:96:17 < (main.js):187:12 | e=TypeError: null is not iterable at apart (main.js:94:20) at main.js:187:12
+breakpoint apart:97:3 < (main.js):187:12 | e=7
+breakpoint (main.js):188:3
+breakpoint pairs:100:3 < (main.js):188:12 | , no a, no b, no list, no c, no d, no e, no f, no g, no h, no i, no j, no l, no m, no n, no o, no p
+breakpoint pairs:101:3 < (main.js):188:12 | map=Map(3) { 'x' => 1, 'y' => 2, 'z' => 3 }
+breakpoint pairs:102:3 < (main.js):188:12 | sum=''
+breakpoint pairs:103:5 < (main.js):188:12 | key='x', value=1
+breakpoint pairs:104:5 < (main.js):188:12 | sum='x'
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x1', key='y', value=2
+breakpoint pairs:104:5 < (main.js):188:12 | sum='x1y'
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x1y2', key='z', value=3
+breakpoint pairs:104:5 < (main.js):188:12 | sum='x1y2z'
+breakpoint pairs:106:3 < (main.js):188:12 | sum='x1y2z3', no key, no value
+breakpoint pairs:107:3 < (main.js):188:12 | sum='x1y2z3x1y2z3'
+breakpoint pairs:108:5 < (main.js):188:12 | key='x', value=1
+breakpoint pairs:109:5 < (main.js):188:12 | 
+breakpoint pairs:110:5 < (main.js):188:12 | 
+breakpoint pairs:108:5 < (main.js):188:12 | sum='x1y2z3x1y2z3x', key='y', value=2
+breakpoint pairs:108:5 < (main.js):188:12 | key='z', value=3
+breakpoint pairs:109:5 < (main.js):188:12 | 
+breakpoint pairs:112:3 < (main.js):188:12 | , no key, no value
+breakpoint pairs:113:5 < (main.js):188:12 | i=0, x='p'
+breakpoint pairs:114:5 < (main.js):188:12 | i=1
+breakpoint pairs:113:5 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p', x='q'
+breakpoint pairs:114:5 < (main.js):188:12 | i=2
+breakpoint pairs:116:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2q', no i, no x
+breakpoint pairs:117:5 < (main.js):188:12 | name='n', value=1
+breakpoint pairs:117:5 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1', name='m'
+breakpoint pairs:119:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m1', no name, no value
+breakpoint pairs:120:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m124'
+breakpoint pairs:121:5 < (main.js):188:12 | a=1, b=5
+breakpoint two:15:3 < pairs:120:3 < (main.js):188:12 | a=3, b=4, no k, no map, no sum
+breakpoint two:16:3 < pairs:120:3 < (main.js):188:12 | 
+breakpoint pairs:121:5 < (main.js):188:12 | k=1, map=Map(3) { 'x' => 1, 'y' => 2, 'z' => 3 }, sum='x1y2z3x1y2z3x1p2qn1m1246'
+breakpoint pairs:123:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m12467', no a, no b
+breakpoint pairs:124:3 < (main.js):188:12 | keep=[]
+breakpoint pairs:125:5 < (main.js):188:12 | key='x', value=1
+breakpoint pairs:126:5 < (main.js):188:12 | keep=[ [Function (anonymous)] ]
+breakpoint pairs:125:5 < (main.js):188:12 | map=Map(2) { 'x' => 1, 'z' => 3 }, key='z', value=3
+breakpoint pairs:126:5 < (main.js):188:12 | keep=[ [Function (anonymous)], [Function (anonymous)] ]
+breakpoint pairs:129:5 < (main.js):188:12 | , no key, no value
+breakpoint pairs:130:7 < (main.js):188:12 | key='x'
+breakpoint bad:19:3 < pairs:130:7 < (main.js):188:12 | , no k, no map, no sum, no keep, no key
+breakpoint pairs:132:17 < (main.js):188:12 | k=1, map=Map(2) { 'x' => 1, 'z' => 3 }, sum='x1y2z3x1y2z3x1p2qn1m12467', keep=[ [Function (anonymous)], [Function (anonymous)] ], e=Error: bad at bad (main.js:19:9) at pairs (main.js:130:7) at main.js:188:12
+breakpoint pairs:133:3 < (main.js):188:12 | , no e
+breakpoint (main.js):189:3
+breakpoint broken:136:3 < (main.js):189:12 | , no k, no map, no sum, no keep
+breakpoint broken:137:3 < (main.js):189:12 | proxy=[ 5, 6 ], revoke=[Function (anonymous)]
+breakpoint broken:139:5 < (main.js):189:12 | sum=0
+breakpoint broken:140:7 < (main.js):189:12 | i=0, x=5
+breakpoint broken:141:7 < (main.js):189:12 | sum=5
+breakpoint broken:143:17 < (main.js):189:12 | proxy=<Revoked Proxy>, e=TypeError: Cannot perform 'get' on a proxy that has been revoked at broken (main.js:139:5) at main.js:189:12, no i, no x
+breakpoint broken:145:5 < (main.js):189:12 | , no e
+breakpoint broken:148:17 < (main.js):189:12 | e=TypeError: Iterator result 1 is not an object at broken (main.js:145:5) at main.js:189:12
+breakpoint broken:150:5 < (main.js):189:12 | , no e
+breakpoint broken:151:7 < (main.js):189:12 | i=1, x=2
+breakpoint broken:153:17 < (main.js):189:12 | sum=8, e=TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator)) at broken (main.js:150:16) at main.js:189:12, no i, no x
+breakpoint broken:154:3 < (main.js):189:12 | , no e
+breakpoint (main.js):190:3
+breakpoint bits:157:3 < (main.js):190:12 | a=1001, no proxy, no revoke, no sum
+breakpoint bits:158:3 < (main.js):190:12 | x=undefined
+breakpoint bits:159:3 < (main.js):190:12 | x=233
+breakpoint bits:160:3 < (main.js):190:12 | x=7868
+breakpoint bits:161:3 < (main.js):190:12 | x=7932
+breakpoint valueOf:5:5 < bits:161:21 < (main.js):190:12 | , no a, no x
+breakpoint bits:162:3 < (main.js):190:12 | a=1001, x=13
+breakpoint bits:164:5 < (main.js):190:12 | x=-7
+breakpoint bits:165:17 < (main.js):190:12 | e=TypeError: Cannot mix BigInt and other types, use explicit conversions at bits (main.js:164:12) at main.js:190:12
+breakpoint bits:166:3 < (main.js):190:12 | , no e
+breakpoint (main.js):191:3
+breakpoint others:169:3 < (main.js):191:12 | k=1, no a, no x
+breakpoint others:170:3 < (main.js):191:12 | coins=Coins { n: 1 }
+breakpoint others:171:3 < (main.js):191:12 | own=true
+breakpoint others:172:3 < (main.js):191:12 | is=false
+breakpoint others:173:3 < (main.js):191:12 | weak=WeakMap { <items unknown> }
+breakpoint others:174:3 < (main.js):191:12 | got=1
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is, no weak, no got
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3
+breakpoint others:176:3 < (main.js):191:12 | k=1, coins=Coins { n: 1 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=1, sorted=[ 1, 2, 3 ], no a, no b
+breakpoint (anonymous):177:5 < others:176:24 < (main.js):191:12 | x=1, i=0, all=[ 1, 2, 3 ], no k, no coins, no own, no is, no weak, no got, no sorted
+breakpoint (anonymous):177:5 < others:176:24 < (main.js):191:12 | x=2, i=1
+breakpoint others:179:3 < (main.js):191:12 | k=1, coins=Coins { n: 1 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=1, sorted=[ 1, 2, 3 ], found=2, no x, no i, no all
+breakpoint valueOf:5:5 < others:179:39 < (main.js):191:12 | , no k, no coins, no own, no is, no weak, no got, no sorted, no found
+breakpoint others:180:3 < (main.js):191:12 | k=1, coins=Coins { n: 1 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=1, sorted=[ 1, 2, 3 ], found=2, s='12false11'
+breakpoint (main.js):193:1
+breakpoint (main.js):194:1
+breakpoint (main.js):197:1
+breakpoint (main.js):201:1
+breakpoint maths:62:3 < (main.js):201:10 | a=1, b=2, no k, no coins, no own, no is, no weak, no got, no sorted, no found, no s
+breakpoint maths:63:3 < (main.js):201:10 | x=undefined
+breakpoint mine:195:3 < maths:63:12 < (main.js):201:10 | mine=[Function: mine], no x
+breakpoint maths:64:3 < (main.js):201:10 | x=102, no mine
+breakpoint maths:65:3 < (main.js):201:10 | x=103
+breakpoint maths:66:3 < (main.js):201:10 | 
+breakpoint maths:67:3 < (main.js):201:10 | y=1, z=1.4142135623730951
+breakpoint maths:68:3 < (main.js):201:10 | x=108
+breakpoint mine:195:3 < maths:68:12 < (main.js):201:10 | b=Coins { n: 5 }, mine=[Function: mine], no x, no y, no z
+breakpoint valueOf:5:5 < mine:195:10 < maths:68:12 < (main.js):201:10 | , no a, no b, no mine
+breakpoint maths:69:3 < (main.js):201:10 | a=1, b=2, x=105, y=1, z=1.4142135623730951
+breakpoint mine:195:3 < maths:69:12 < (main.js):201:10 | mine=[Function: mine], no x, no y, no z
+breakpoint maths:70:3 < (main.js):201:10 | x=102, y=1, z=1.4142135623730951, no mine
+breakpoint mine:195:3 < maths:70:12 < (main.js):201:10 | b=1, mine=[Function: mine], no x, no y, no z
+breakpoint maths:71:3 < (main.js):201:10 | b=2, x=101, y=1, z=1.4142135623730951, no mine
+breakpoint maths:72:10 < (main.js):201:10 | 
+breakpoint maths:72:10 < (main.js):201:10 | x=33
+breakpoint maths:72:10 < (main.js):201:10 | x=11
+breakpoint maths:72:10 < (main.js):201:10 | x=3
+breakpoint maths:72:10 < (main.js):201:10 | x=1
+breakpoint maths:74:5 < (main.js):201:10 | 
+breakpoint bad:19:3 < maths:74:16 < (main.js):201:10 | , no a, no b, no x, no y, no z
+breakpoint maths:75:17 < (main.js):201:10 | a=1, b=2, x=1, y=1, z=1.4142135623730951, e=Error: bad at bad (main.js:19:9) at maths (main.js:74:16) at main.js:201:10
+breakpoint mine:198:3 < maths:75:21 < (main.js):201:10 | x='bad', mine=[Function: mine], no a, no b, no y, no z, no e
+breakpoint mine:199:3 < maths:75:21 < (main.js):201:10 | 
+breakpoint maths:77:5 < (main.js):201:10 | a=1, b=2, x=1, y=1, z=1.4142135623730951, no mine
+breakpoint mine:195:3 < maths:77:14 < (main.js):201:10 | b=1n, mine=[Function: mine], no x, no y, no z
+breakpoint maths:78:17 < (main.js):201:10 | b=2, x=1, y=1, z=1.4142135623730951, e=TypeError: Cannot convert a BigInt value to a number at max (<anonymous>) at Math.mine (main.js:195:10) at maths (main.js:77:14) at main.js:201:10, no mine
+breakpoint mine:198:3 < maths:78:21 < (main.js):201:10 | x='TypeError', mine=[Function: mine], no a, no b, no y, no z, no e
+breakpoint mine:199:3 < maths:78:21 < (main.js):201:10 | 
+breakpoint maths:79:3 < (main.js):201:10 | a=1, b=2, x=1, y=1, z=1.4142135623730951, no mine
+breakpoint (main.js):202:1
+breakpoint pushes:22:3 < (main.js):202:10 | k=1, no a, no b, no x, no y, no z
+breakpoint pushes:23:3 < (main.js):202:10 | list=[]
+breakpoint mine:198:3 < pushes:23:8 < (main.js):202:10 | x=1, mine=[Function: mine], no k, no list
+breakpoint mine:199:3 < pushes:23:8 < (main.js):202:10 | 
+breakpoint pushes:24:3 < (main.js):202:10 | k=1, list=[ 1 ], no x, no mine
+breakpoint mine:198:3 < pushes:24:18 < (main.js):202:10 | x=2, mine=[Function: mine], no k, no list
+breakpoint mine:199:3 < pushes:24:18 < (main.js):202:10 | 
+breakpoint pushes:25:3 < (main.js):202:10 | k=1, list=[ 1, 2 ], n=2, no x, no mine
+breakpoint mine:198:3 < pushes:25:8 < (main.js):202:10 | x=2, mine=[Function: mine], no k, no list, no n
+breakpoint mine:199:3 < pushes:25:8 < (main.js):202:10 | 
+breakpoint pushes:28:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2 ], n=2, no x, no mine
+breakpoint pair:9:3 < pushes:28:16 < (main.js):202:10 | a=1, b=1, no k, no list, no n
+breakpoint mine:198:3 < pushes:28:8 < (main.js):202:10 | x=1, mine=[Function: mine], no a, no b
+breakpoint mine:199:3 < pushes:28:8 < (main.js):202:10 | 
+breakpoint pushes:29:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1 ], n=2, no x, no mine
+breakpoint mine:198:3 < pushes:29:8 < (main.js):202:10 | x=undefined, mine=[Function: mine], no k, no list, no n
+breakpoint mine:199:3 < pushes:29:8 < (main.js):202:10 | 
+breakpoint pushes:30:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined ], n=2, no x, no mine
+breakpoint valueOf:5:5 < pushes:30:26 < (main.js):202:10 | , no k, no list, no n
+breakpoint mine:198:3 < pushes:30:8 < (main.js):202:10 | x=2, mine=[Function: mine]
+breakpoint mine:199:3 < pushes:30:8 < (main.js):202:10 | 
+breakpoint pushes:31:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2 ], n=2, no x, no mine
+breakpoint mine:198:3 < pushes:31:12 < (main.js):202:10 | x=9, mine=[Function: mine], no k, no list, no n
+breakpoint mine:199:3 < pushes:31:12 < (main.js):202:10 | 
+breakpoint mine:198:3 < pushes:31:29 < (main.js):202:10 | x=2
+breakpoint mine:199:3 < pushes:31:29 < (main.js):202:10 | 
+breakpoint pushes:32:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9 ], n=2, no x, no mine
+breakpoint mine:198:3 < pushes:32:36 < (main.js):202:10 | x=0, mine=[Function: mine], no k, no list, no n
+breakpoint mine:199:3 < pushes:32:36 < (main.js):202:10 | 
+breakpoint mine:198:3 < pushes:32:36 < (main.js):202:10 | x=1
+breakpoint mine:199:3 < pushes:32:36 < (main.js):202:10 | 
+breakpoint pushes:34:5 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine
+breakpoint bad:19:3 < pushes:34:15 < (main.js):202:10 | , no k, no list, no n
+breakpoint pushes:35:17 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, e=Error: bad at bad (main.js:19:9) at pushes (main.js:34:15) at main.js:202:10
+breakpoint mine:198:3 < pushes:35:21 < (main.js):202:10 | x='bad', mine=[Function: mine], no k, no list, no n, no e
+breakpoint mine:199:3 < pushes:35:21 < (main.js):202:10 | 
+breakpoint pushes:37:5 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine
+breakpoint mine:198:3 < pushes:37:24 < (main.js):202:10 | x=2, mine=[Function: mine], no k, no list, no n
+breakpoint mine:199:3 < pushes:37:24 < (main.js):202:10 | 
+breakpoint pushes:40:5 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine
+breakpoint pushes:41:5 < (main.js):202:10 | none=null
+breakpoint pushes:42:17 < (main.js):202:10 | e=TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:202:10, no none
+breakpoint mine:198:3 < pushes:42:21 < (main.js):202:10 | x='TypeError', mine=[Function: mine], no k, no list, no n, no e
+breakpoint mine:199:3 < pushes:42:21 < (main.js):202:10 | 
+breakpoint pushes:43:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine
+breakpoint pushes:46:3 < (main.js):202:10 | own={ push: [Function: push] }
+breakpoint push:44:5 < pushes:46:7 < (main.js):202:10 | x=1, no k, no list, no n, no own
+breakpoint pushes:47:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, own={ push: [Function: push] }, no x
+breakpoint push:44:5 < pushes:47:20 < (main.js):202:10 | x=1, no k, no list, no n, no own
+breakpoint mine:198:3 < pushes:47:35 < (main.js):202:10 | mine=[Function: mine]
+breakpoint mine:199:3 < pushes:47:35 < (main.js):202:10 | 
+breakpoint pushes:48:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1, 1 ], n=2, own={ push: [Function: push] }, last=12, no x, no mine
+breakpoint (main.js):203:1
+---- [[20,[294,97,null,98],5,"17x","x0y2z3x0y2z3x1p2qn1m02467x0,z3",8,-7,"02false00",22,[294,98,null,98],5,"24x","x1y2z3x1y2z3x1p2qn1m12467x1,z3",8,-7,"12false11"],[2,22,"TypeError","TypeError","TypeError",3,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError",2,"bad","TypeError","TypeError","TypeError",4,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError","bad","TypeError",2,"bad","TypeError"]]
+==== conditions
+breakpoint pushes:38:17 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1 ], n=2, e=TypeError: Cannot add property 1, object is not extensible at Array.push (<anonymous>) at pushes (main.js:37:24) at main.js:184:12
+breakpoint pushes:42:17 < (main.js):184:12 | e=TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:184:12
+breakpoint codes:58:17 < (main.js):185:12 | s='abc', sum=294, c=97, none=NaN, slow=98, e=TypeError: k.charCodeAt is not a function at codes (main.js:57:7) at main.js:185:12, no list, no n
+breakpoint maths:63:3 < (main.js):186:12 | a=3, b=9, x=undefined, no s, no k, no sum, no c, no none, no slow, no e
+breakpoint maths:64:3 < (main.js):186:12 | x=9
+breakpoint maths:68:3 < (main.js):186:12 | x=32, y=4, z=3
+breakpoint maths:69:3 < (main.js):186:12 | x=5
+breakpoint maths:70:3 < (main.js):186:12 | x=11
+breakpoint maths:72:10 < (main.js):186:12 | x=3
+breakpoint maths:72:10 < (main.js):186:12 | x=1
+breakpoint maths:77:5 < (main.js):186:12 | 
+breakpoint maths:78:17 < (main.js):186:12 | e=TypeError: Cannot convert a BigInt value to a number at Math.max (<anonymous>) at maths (main.js:77:14) at main.js:186:12
+breakpoint apart:96:17 < (main.js):187:12 | k=0, a=0, b=2, list=[ 0, 2, 7 ], c=2, d=0, f={ a: 1, b: 2 }, g=0, h=2, i=[ 0, 0 ], j=undefined, l=0, m=0, n=0, o=[ 2, 7 ], p='x', e=TypeError: null is not iterable at apart (main.js:94:20) at main.js:187:12, no x, no y, no z
+breakpoint pairs:103:5 < (main.js):188:12 | map=Map(3) { 'x' => 0, 'y' => 2, 'z' => 3 }, sum='', key='x', value=0, no a, no b, no list, no c, no d, no f, no g, no h, no i, no j, no l, no m, no n, no o, no p, no e
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x0', key='y', value=2
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x0y2', key='z', value=3
+breakpoint pairs:110:5 < (main.js):188:12 | sum='x0y2z3x0y2z3', key='x', value=0
+breakpoint pairs:121:5 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m0246', a=3, b=4, no key, no value
+breakpoint broken:139:5 < (main.js):189:12 | proxy=[ 5, 6 ], revoke=[Function (anonymous)], sum=0, no k, no map, no a, no b
+breakpoint broken:143:17 < (main.js):189:12 | proxy=<Revoked Proxy>, sum=5, e=TypeError: Cannot perform 'get' on a proxy that has been revoked at broken (main.js:139:5) at main.js:189:12
+breakpoint broken:145:5 < (main.js):189:12 | , no e
+breakpoint broken:148:17 < (main.js):189:12 | e=TypeError: Iterator result 1 is not an object at broken (main.js:145:5) at main.js:189:12
+breakpoint broken:150:5 < (main.js):189:12 | , no e
+breakpoint broken:153:17 < (main.js):189:12 | sum=8, e=TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator)) at broken (main.js:150:16) at main.js:189:12
+breakpoint bits:165:17 < (main.js):190:12 | a=1000, x=-7, e=TypeError: Cannot mix BigInt and other types, use explicit conversions at bits (main.js:164:12) at main.js:190:12, no proxy, no revoke, no sum
+breakpoint pushes:23:3 < (main.js):184:12 | k=1, list=[], no a, no x, no e
+breakpoint pushes:24:3 < (main.js):184:12 | list=[ 1 ]
+breakpoint pushes:25:3 < (main.js):184:12 | list=[ 1, 2 ], n=2
+breakpoint pushes:28:3 < (main.js):184:12 | list=[ 1, 2, 2 ]
+breakpoint pushes:29:3 < (main.js):184:12 | list=[ 1, 2, 2, 1, 1 ]
+breakpoint pushes:30:3 < (main.js):184:12 | 
+breakpoint pushes:31:3 < (main.js):184:12 | list=[ 1, 2, 2, 1, 1, 2 ]
+breakpoint pushes:32:3 < (main.js):184:12 | list=[ 1, 2, 2, 1, 1, 2, 9 ]
+breakpoint pushes:34:5 < (main.js):184:12 | list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1 ]
+breakpoint pushes:38:17 < (main.js):184:12 | e=TypeError: Cannot add property 1, object is not extensible at Array.push (<anonymous>) at pushes (main.js:37:24) at main.js:184:12
+breakpoint pushes:42:17 < (main.js):184:12 | e=TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:184:12
+breakpoint pushes:47:3 < (main.js):184:12 | own={ push: [Function: push] }, no e
+breakpoint codes:58:17 < (main.js):185:12 | s='abc', sum=294, c=98, none=NaN, slow=98, e=TypeError: k.charCodeAt is not a function at codes (main.js:57:7) at main.js:185:12, no list, no n, no own
+breakpoint maths:65:3 < (main.js):186:12 | a=4, b=9, x=13, no s, no k, no sum, no c, no none, no slow, no e
+breakpoint maths:66:3 < (main.js):186:12 | 
+breakpoint maths:67:3 < (main.js):186:12 | y=4, z=3
+breakpoint maths:71:3 < (main.js):186:12 | x=4
+breakpoint maths:74:5 < (main.js):186:12 | x=1
+breakpoint maths:78:17 < (main.js):186:12 | e=TypeError: Cannot convert a BigInt value to a number at Math.max (<anonymous>) at maths (main.js:77:14) at main.js:186:12
+breakpoint apart:82:3 < (main.js):187:12 | k=1, no a, no b, no x, no y, no z, no e
+breakpoint apart:86:3 < (main.js):187:12 | a=1, b=2, list=[ 1, 2, 7 ], c=2, d=1
+breakpoint apart:87:3 < (main.js):187:12 | e=7, f={ a: 1, b: 2 }
+breakpoint apart:88:3 < (main.js):187:12 | g=1, h=2
+breakpoint apart:90:3 < (main.js):187:12 | i=[ 1, 1 ], j=undefined, l=1, m=1
+breakpoint apart:94:5 < (main.js):187:12 | n=1, o=[ 2, 7 ], p='x'
+breakpoint apart:96:17 < (main.js):187:12 | e=TypeError: null is not iterable at apart (main.js:94:20) at main.js:187:12
+breakpoint pairs:102:3 < (main.js):188:12 | map=Map(3) { 'x' => 1, 'y' => 2, 'z' => 3 }, sum='', no a, no b, no list, no c, no d, no f, no g, no h, no i, no j, no l, no m, no n, no o, no p, no e
+breakpoint pairs:103:5 < (main.js):188:12 | key='x', value=1
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x1', key='y', value=2
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x1y2', key='z', value=3
+breakpoint pairs:106:3 < (main.js):188:12 | sum='x1y2z3', no key, no value
+breakpoint pairs:107:3 < (main.js):188:12 | sum='x1y2z3x1y2z3'
+breakpoint pairs:110:5 < (main.js):188:12 | key='x', value=1
+breakpoint pairs:116:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2q', no key, no value
+breakpoint pairs:119:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m1'
+breakpoint pairs:120:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m124'
+breakpoint pairs:121:5 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m1246', a=3, b=4
+breakpoint pairs:124:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m12467', keep=[], no a, no b
+breakpoint pairs:129:5 < (main.js):188:12 | map=Map(2) { 'x' => 1, 'z' => 3 }, keep=[ [Function (anonymous)], [Function (anonymous)] ]
+breakpoint broken:139:5 < (main.js):189:12 | proxy=[ 5, 6 ], revoke=[Function (anonymous)], sum=0, no k, no map, no keep
+breakpoint broken:143:17 < (main.js):189:12 | proxy=<Revoked Proxy>, sum=5, e=TypeError: Cannot perform 'get' on a proxy that has been revoked at broken (main.js:139:5) at main.js:189:12
+breakpoint broken:145:5 < (main.js):189:12 | , no e
+breakpoint broken:148:17 < (main.js):189:12 | e=TypeError: Iterator result 1 is not an object at broken (main.js:145:5) at main.js:189:12
+breakpoint broken:150:5 < (main.js):189:12 | , no e
+breakpoint broken:153:17 < (main.js):189:12 | sum=8, e=TypeError: object null is not iterable (cannot read property Symbol(Symbol.iterator)) at broken (main.js:150:16) at main.js:189:12
+breakpoint bits:158:3 < (main.js):190:12 | a=1001, x=undefined, no proxy, no revoke, no sum, no e
+breakpoint bits:159:3 < (main.js):190:12 | x=233
+breakpoint bits:161:3 < (main.js):190:12 | x=7932
+breakpoint bits:162:3 < (main.js):190:12 | x=13
+breakpoint bits:164:5 < (main.js):190:12 | x=-7
+breakpoint bits:165:17 < (main.js):190:12 | e=TypeError: Cannot mix BigInt and other types, use explicit conversions at bits (main.js:164:12) at main.js:190:12
+breakpoint (main.js):193:1
+breakpoint (main.js):194:1
+breakpoint maths:63:3 < (main.js):201:10 | a=1, b=2, x=undefined, no e
+breakpoint maths:64:3 < (main.js):201:10 | x=102
+breakpoint maths:68:3 < (main.js):201:10 | x=108, y=1, z=1.4142135623730951
+breakpoint maths:69:3 < (main.js):201:10 | x=105
+breakpoint maths:70:3 < (main.js):201:10 | x=102
+breakpoint maths:72:10 < (main.js):201:10 | x=101
+breakpoint maths:72:10 < (main.js):201:10 | x=33
+breakpoint maths:72:10 < (main.js):201:10 | x=11
+breakpoint maths:72:10 < (main.js):201:10 | x=3
+breakpoint maths:72:10 < (main.js):201:10 | x=1
+breakpoint maths:77:5 < (main.js):201:10 | 
+breakpoint maths:78:17 < (main.js):201:10 | e=TypeError: Cannot convert a BigInt value to a number at max (<anonymous>) at Math.mine (main.js:195:10) at maths (main.js:77:14) at main.js:201:10
+breakpoint pushes:42:17 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, e=TypeError: Cannot read properties of null (reading 'push') at pushes (main.js:41:10) at main.js:202:10, no a, no b, no x, no y, no z
+---- [[20,[294,97,null,98],5,"17x","x0y2z3x0y2z3x1p2qn1m02467x0,z3",8,-7,"02false00",22,[294,98,null,98],5,"24x","x1y2z3x1y2z3x1p2qn1m12467x1,z3",8,-7,"12false11"],[2,22,"TypeError","TypeError","TypeError",3,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError",2,"bad","TypeError","TypeError","TypeError",4,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError","bad","TypeError",2,"bad","TypeError"]]
+==== looks at each line of the functions
+breakpoint (main.js):184:3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:22:3 < (main.js):184:12 | k=0 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:25:3 < (main.js):184:12 | list=[ 0, 1 ], n=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:28:3 < (main.js):184:12 | list=[ 0, 1, 2 ] | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < pushes:30:26 < (main.js):184:12 | , no k, no list, no n | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:31:3 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1 ], n=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:34:5 < (main.js):184:12 | list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1 ] | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bad:19:3 < pushes:34:15 < (main.js):184:12 | , no k, no list, no n | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:37:5 < (main.js):184:12 | k=0, list=[ 0, 1, 2, 0, 1, 1, 9, 0, 1 ], n=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:40:5 < (main.js):184:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:43:3 < (main.js):184:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:46:3 < (main.js):184:12 | own={ push: [Function: push] } | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint codes:52:3 < (main.js):185:12 | s='abc', sum=0, no list, no n, no own | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint codes:55:3 < (main.js):185:12 | sum=294, c=97, none=NaN | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < codes:55:18 < (main.js):185:12 | , no s, no k, no sum, no c, no none | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint codes:58:17 < (main.js):185:12 | s='abc', k=0, sum=294, c=97, none=NaN, slow=98, e=TypeError: k.charCodeAt is not a function at codes (main.js:57:7) at main.js:185:12 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:64:3 < (main.js):186:12 | a=3, b=9, x=9, no s, no k, no sum, no c, no none, no slow, no e | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:67:3 < (main.js):186:12 | x=12, y=4, z=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < maths:68:12 < (main.js):186:12 | , no a, no b, no x, no y, no z | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:70:3 < (main.js):186:12 | a=3, b=9, x=11, y=4, z=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:74:5 < (main.js):186:12 | x=1 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bad:19:3 < maths:74:16 < (main.js):186:12 | , no a, no b, no x, no y, no z | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:77:5 < (main.js):186:12 | a=3, b=9, x=1, y=4, z=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:79:3 < (main.js):186:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (main.js):187:3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:82:3 < (main.js):187:12 | k=0, no a, no b, no x, no y, no z | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:85:3 < (main.js):187:12 | a=0, b=2, list=[ 0, 2, 7 ], c=0, d=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint two:16:3 < apart:87:3 < (main.js):187:12 | , no k, no list, no c, no d | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:88:3 < (main.js):187:12 | k=0, list=[ 0, 2, 7 ], c=2, d=0, e=7, f={ a: 1, b: 2 }, g=0, h=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:91:3 < (main.js):187:12 | i=[ 0, 0 ], j=undefined, l=0, m=0, n=0, o=[ 2, 7 ] | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:94:5 < (main.js):187:12 | p='x' | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:97:3 < (main.js):187:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:100:3 < (main.js):188:12 | , no a, no b, no list, no c, no d, no e, no f, no g, no h, no i, no j, no l, no m, no n, no o, no p | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:103:5 < (main.js):188:12 | map=Map(3) { 'x' => 0, 'y' => 2, 'z' => 3 }, sum='', key='x', value=0 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x0', key='y', value=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x0y2', key='z', value=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:106:3 < (main.js):188:12 | sum='x0y2z3', no key, no value | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:109:5 < (main.js):188:12 | sum='x0y2z3x0y2z3', key='x', value=0 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:109:5 < (main.js):188:12 | sum='x0y2z3x0y2z3x', key='z', value=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:112:3 < (main.js):188:12 | , no key, no value | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:116:3 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2q' | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:119:3 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m0' | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:121:5 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m024', a=1, b=5 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint two:16:3 < pairs:120:3 < (main.js):188:12 | a=3, b=4, no k, no map, no sum | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:121:5 < (main.js):188:12 | k=0, map=Map(3) { 'x' => 0, 'y' => 2, 'z' => 3 }, sum='x0y2z3x0y2z3x1p2qn1m0246' | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:124:3 < (main.js):188:12 | sum='x0y2z3x0y2z3x1p2qn1m02467', keep=[], no a, no b | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:129:5 < (main.js):188:12 | map=Map(2) { 'x' => 0, 'z' => 3 }, keep=[ [Function (anonymous)], [Function (anonymous)] ] | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:130:7 < (main.js):188:12 | key='x' | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bad:19:3 < pairs:130:7 < (main.js):188:12 | , no k, no map, no sum, no keep, no key | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:133:3 < (main.js):188:12 | k=0, map=Map(2) { 'x' => 0, 'z' => 3 }, sum='x0y2z3x0y2z3x1p2qn1m02467', keep=[ [Function (anonymous)], [Function (anonymous)] ] | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:136:3 < (main.js):189:12 | , no k, no map, no sum, no keep | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:139:5 < (main.js):189:12 | proxy=[ 5, 6 ], revoke=[Function (anonymous)], sum=0 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:143:17 < (main.js):189:12 | proxy=<Revoked Proxy>, sum=5, e=TypeError: Cannot perform 'get' on a proxy that has been revoked at broken (main.js:139:5) at main.js:189:12 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:145:5 < (main.js):189:12 | , no e | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:148:17 < (main.js):189:12 | e=TypeError: Iterator result 1 is not an object at broken (main.js:145:5) at main.js:189:12 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:151:7 < (main.js):189:12 | i=1, x=2, no e | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:154:3 < (main.js):189:12 | sum=8, no i, no x | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (main.js):190:3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bits:157:3 < (main.js):190:12 | a=1000, no proxy, no revoke, no sum | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bits:160:3 < (main.js):190:12 | x=7860 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < bits:161:21 < (main.js):190:12 | , no a, no x | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bits:164:5 < (main.js):190:12 | a=1000, x=-7 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bits:166:3 < (main.js):190:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint others:169:3 < (main.js):191:12 | k=0, no a, no x | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint others:172:3 < (main.js):191:12 | coins=Coins { n: 0 }, own=true, is=false | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint others:179:3 < (main.js):191:12 | k=0, coins=Coins { n: 0 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=0, sorted=[ 1, 2, 3 ], found=2, no a, no b | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < others:179:39 < (main.js):191:12 | , no k, no coins, no own, no is, no weak, no got, no sorted, no found | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (main.js):184:3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:22:3 < (main.js):184:12 | k=1 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:25:3 < (main.js):184:12 | list=[ 1, 2 ], n=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:28:3 < (main.js):184:12 | list=[ 1, 2, 2 ] | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < pushes:30:26 < (main.js):184:12 | , no k, no list, no n | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:31:3 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2 ], n=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:34:5 < (main.js):184:12 | list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1 ] | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bad:19:3 < pushes:34:15 < (main.js):184:12 | , no k, no list, no n | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:37:5 < (main.js):184:12 | k=1, list=[ 1, 2, 2, 1, 1, 2, 9, 0, 1 ], n=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:40:5 < (main.js):184:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:43:3 < (main.js):184:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:46:3 < (main.js):184:12 | own={ push: [Function: push] } | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint codes:52:3 < (main.js):185:12 | s='abc', sum=0, no list, no n, no own | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint codes:55:3 < (main.js):185:12 | sum=294, c=98, none=NaN | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < codes:55:18 < (main.js):185:12 | , no s, no k, no sum, no c, no none | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint codes:58:17 < (main.js):185:12 | s='abc', k=1, sum=294, c=98, none=NaN, slow=98, e=TypeError: k.charCodeAt is not a function at codes (main.js:57:7) at main.js:185:12 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:64:3 < (main.js):186:12 | a=4, b=9, x=9, no s, no k, no sum, no c, no none, no slow, no e | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:67:3 < (main.js):186:12 | x=13, y=4, z=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < maths:68:12 < (main.js):186:12 | , no a, no b, no x, no y, no z | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:70:3 < (main.js):186:12 | a=4, b=9, x=11, y=4, z=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:74:5 < (main.js):186:12 | x=1 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bad:19:3 < maths:74:16 < (main.js):186:12 | , no a, no b, no x, no y, no z | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:77:5 < (main.js):186:12 | a=4, b=9, x=1, y=4, z=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:79:3 < (main.js):186:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (main.js):187:3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:82:3 < (main.js):187:12 | k=1, no a, no b, no x, no y, no z | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:85:3 < (main.js):187:12 | a=1, b=2, list=[ 1, 2, 7 ], c=1, d=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint two:16:3 < apart:87:3 < (main.js):187:12 | , no k, no list, no c, no d | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:88:3 < (main.js):187:12 | k=1, list=[ 1, 2, 7 ], c=2, d=1, e=7, f={ a: 1, b: 2 }, g=1, h=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:91:3 < (main.js):187:12 | i=[ 1, 1 ], j=undefined, l=1, m=1, n=1, o=[ 2, 7 ] | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:94:5 < (main.js):187:12 | p='x' | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint apart:97:3 < (main.js):187:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:100:3 < (main.js):188:12 | , no a, no b, no list, no c, no d, no e, no f, no g, no h, no i, no j, no l, no m, no n, no o, no p | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:103:5 < (main.js):188:12 | map=Map(3) { 'x' => 1, 'y' => 2, 'z' => 3 }, sum='', key='x', value=1 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x1', key='y', value=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:103:5 < (main.js):188:12 | sum='x1y2', key='z', value=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:106:3 < (main.js):188:12 | sum='x1y2z3', no key, no value | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:109:5 < (main.js):188:12 | sum='x1y2z3x1y2z3', key='x', value=1 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:109:5 < (main.js):188:12 | sum='x1y2z3x1y2z3x', key='z', value=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:112:3 < (main.js):188:12 | , no key, no value | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:116:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2q' | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:119:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m1' | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:121:5 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m124', a=1, b=5 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint two:16:3 < pairs:120:3 < (main.js):188:12 | a=3, b=4, no k, no map, no sum | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:121:5 < (main.js):188:12 | k=1, map=Map(3) { 'x' => 1, 'y' => 2, 'z' => 3 }, sum='x1y2z3x1y2z3x1p2qn1m1246' | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:124:3 < (main.js):188:12 | sum='x1y2z3x1y2z3x1p2qn1m12467', keep=[], no a, no b | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:129:5 < (main.js):188:12 | map=Map(2) { 'x' => 1, 'z' => 3 }, keep=[ [Function (anonymous)], [Function (anonymous)] ] | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:130:7 < (main.js):188:12 | key='x' | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bad:19:3 < pairs:130:7 < (main.js):188:12 | , no k, no map, no sum, no keep, no key | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pairs:133:3 < (main.js):188:12 | k=1, map=Map(2) { 'x' => 1, 'z' => 3 }, sum='x1y2z3x1y2z3x1p2qn1m12467', keep=[ [Function (anonymous)], [Function (anonymous)] ] | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:136:3 < (main.js):189:12 | , no k, no map, no sum, no keep | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:139:5 < (main.js):189:12 | proxy=[ 5, 6 ], revoke=[Function (anonymous)], sum=0 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:143:17 < (main.js):189:12 | proxy=<Revoked Proxy>, sum=5, e=TypeError: Cannot perform 'get' on a proxy that has been revoked at broken (main.js:139:5) at main.js:189:12 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:145:5 < (main.js):189:12 | , no e | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:148:17 < (main.js):189:12 | e=TypeError: Iterator result 1 is not an object at broken (main.js:145:5) at main.js:189:12 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:151:7 < (main.js):189:12 | i=1, x=2, no e | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint broken:154:3 < (main.js):189:12 | sum=8, no i, no x | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (main.js):190:3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bits:157:3 < (main.js):190:12 | a=1001, no proxy, no revoke, no sum | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bits:160:3 < (main.js):190:12 | x=7868 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < bits:161:21 < (main.js):190:12 | , no a, no x | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bits:164:5 < (main.js):190:12 | a=1001, x=-7 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bits:166:3 < (main.js):190:12 |  | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint others:169:3 < (main.js):191:12 | k=1, no a, no x | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint others:172:3 < (main.js):191:12 | coins=Coins { n: 1 }, own=true, is=false | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=1, b=3, no k, no coins, no own, no is | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | a=2 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=1 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint (anonymous):175:5 < others:174:28 < (main.js):191:12 | b=3 | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint others:179:3 < (main.js):191:12 | k=1, coins=Coins { n: 1 }, own=true, is=false, weak=WeakMap { <items unknown> }, got=1, sorted=[ 1, 2, 3 ], found=2, no a, no b | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < others:179:39 < (main.js):191:12 | , no k, no coins, no own, no is, no weak, no got, no sorted, no found | Math.max(1, 'a'.charCodeAt(0)) -> 97 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:64:3 < (main.js):201:10 | a=1, b=2, x=102 | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:67:3 < (main.js):201:10 | x=103, y=1, z=1.4142135623730951 | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < mine:195:10 < maths:68:12 < (main.js):201:10 | , no a, no b, no x, no y, no z | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:70:3 < (main.js):201:10 | a=1, b=2, x=102, y=1, z=1.4142135623730951 | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:74:5 < (main.js):201:10 | x=1 | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bad:19:3 < maths:74:16 < (main.js):201:10 | , no a, no b, no x, no y, no z | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < maths:75:21 < (main.js):201:10 | x='bad', mine=[Function: mine] | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:77:5 < (main.js):201:10 | a=1, b=2, x=1, y=1, z=1.4142135623730951, no mine | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < maths:78:21 < (main.js):201:10 | x='TypeError', mine=[Function: mine], no a, no b, no y, no z | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint maths:79:3 < (main.js):201:10 | a=1, b=2, x=1, y=1, z=1.4142135623730951, no mine | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:22:3 < (main.js):202:10 | k=1, no a, no b, no x, no y, no z | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:23:8 < (main.js):202:10 | x=1, mine=[Function: mine], no k | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:24:18 < (main.js):202:10 | x=2 | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:25:3 < (main.js):202:10 | k=1, list=[ 1, 2 ], n=2, no x, no mine | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:25:8 < (main.js):202:10 | x=2, mine=[Function: mine], no k, no list, no n | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:28:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2 ], n=2, no x, no mine | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:28:8 < (main.js):202:10 | x=1, mine=[Function: mine], no k, no list, no n | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:29:8 < (main.js):202:10 | x=undefined | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint valueOf:5:5 < pushes:30:26 < (main.js):202:10 | , no x, no mine | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:30:8 < (main.js):202:10 | x=2, mine=[Function: mine] | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:31:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2 ], n=2, no x, no mine | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:31:12 < (main.js):202:10 | x=9, mine=[Function: mine], no k, no list, no n | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:31:29 < (main.js):202:10 | x=2 | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:32:36 < (main.js):202:10 | x=0 | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:32:36 < (main.js):202:10 | x=1 | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:34:5 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint bad:19:3 < pushes:34:15 < (main.js):202:10 | , no k, no list, no n | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:35:21 < (main.js):202:10 | x='bad', mine=[Function: mine] | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:37:5 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:37:24 < (main.js):202:10 | x=2, mine=[Function: mine], no k, no list, no n | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:40:5 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:42:21 < (main.js):202:10 | x='TypeError', mine=[Function: mine], no k, no list, no n | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:43:3 < (main.js):202:10 | k=1, list=[ 1, 2, 2, 1, undefined, 2, 9, 0, 1 ], n=2, no x, no mine | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint pushes:46:3 < (main.js):202:10 | own={ push: [Function: push] } | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+breakpoint mine:199:3 < pushes:47:35 < (main.js):202:10 | x=1, mine=[Function: mine], no k, no list, no n, no own | Math.max(1, 'a'.charCodeAt(0)) -> 197 | (() => { let s = 0; for (const [i, x] of [4, 5].entries()) s += i * x; return s; })() -> 5 | [1, 2].push(3) & 7 -> 3 | (([a, b]) => a - b)([5, 3]) -> 2
+---- [[20,[294,97,null,98],5,"17x","x0y2z3x0y2z3x1p2qn1m02467x0,z3",8,-7,"02false00",22,[294,98,null,98],5,"24x","x1y2z3x1y2z3x1p2qn1m12467x1,z3",8,-7,"12false11"],[2,22,"TypeError","TypeError","TypeError",3,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError",2,"bad","TypeError","TypeError","TypeError",4,"bad","TypeError","TypeError","bad","TypeError","TypeError","TypeError","TypeError","bad","TypeError",2,"bad","TypeError"]]

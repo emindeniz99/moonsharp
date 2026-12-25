@@ -16,7 +16,7 @@ static class SampleCheck
 
 	internal static int Main(string[] args)
 	{
-		if (args.Length > 2)
+		if (args.Length > 2 && args[2] == "none")
 			return LeftOut();
 
 		Directory.SetCurrentDirectory(args[1]);
@@ -30,6 +30,7 @@ static class SampleCheck
 		Copy(Path.Combine(args[0], "Samples~"), "Assets");
 		Copy(Path.Combine(args[0], "Editor", "Types"), "Packages/org.moonsharp.jsengine/Editor/Types");
 		Copy(Path.Combine(args[0], "Modules", "Web"), "Packages/org.moonsharp.jsengine/Modules/Web");
+		Copy(Path.Combine(args[0], "Editor", "TypeCheck"), "Packages/org.moonsharp.jsengine/Editor/TypeCheck");
 
 		// JavaScript, and a change while the game runs
 		Scene.Play();
@@ -150,11 +151,10 @@ static class SampleCheck
 		Is("modules", string.Join(" ", context.Sources) + " " + file.Path + " " + file.m_Modules.Length, "Assets/Arena/Resources/steering.ts Assets/Arena/Resources/Brain.ts 2");
 		File.WriteAllText("Assets/a.ts", "import { b } from './b'; import './nothing'; export const a = b;"); File.WriteAllText("Assets/b.js", "import { a } from './a.js'; export const b = 1;");
 		file = (JsFile)Scene.Import("Assets/a.ts");
-		Is("a circle and a file that is not there", file.m_Modules.Length + Lines(), "2import: Assets/a.ts: there is no file for import \"./nothing\"");
+		Is("a circle and a file that is not there", file.m_Modules.Length + string.Join("; ", file.m_Mistakes) + Lines(), "2Assets/a.ts: there is no file for import \"./nothing\"");
 		File.WriteAllText("Assets/c.d.ts", "declare const x: ;"); File.WriteAllText("Assets/d.ts", "let = ;");
-		Scene.Import("Assets/c.d.ts");
-		Scene.Import("Assets/d.ts");
-		Is("mistakes", Lines(), "import: SyntaxError: Unexpected strict mode reserved word (Assets/d.ts:1:1)");
+		string mistakes = string.Join("; ", ((JsFile)Scene.Import("Assets/c.d.ts")).m_Mistakes) + string.Join("; ", ((JsFile)Scene.Import("Assets/d.ts")).m_Mistakes);
+		Is("mistakes", mistakes + Lines(), "SyntaxError: Unexpected strict mode reserved word (Assets/d.ts:1:1)");
 		typeof(JsEngine.Editor.JsImporter).Assembly.GetType("JsEngine.Editor.JsFiles").GetMethod("OnPostprocessAllAssets", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
 			.Invoke(null, new object[] { new[] { "Assets/b.js", "Assets/a.ts", "Assets/WebGLTemplates/x/y.js", "Packages/p/q.js" }, null, null, null });
 		Is(".js", string.Join(" ", AssetDatabase.Overridden), "Assets/b.js");
@@ -169,7 +169,7 @@ static class SampleCheck
 
 		string android = PlayerSettings.Defines.TryGetValue("Android", out string[] symbols) ? string.Join(";", symbols) : "";
 		PlayerSettings.Defines["Android"] = new[] { "JSENGINE_WEB", "JSENGINE_ATOMICS" };
-		Is("types of a module, with its tick", types.Contains("interface AbortSignal") + " " + JsEngine.Editor.ScriptTypes.Text().Contains("\ninterface AbortSignal"), "False True");
+		Is("types of a module, with its tick", types.Split("interface AbortSignal ").Length + " " + types.Contains("interface EventTarget") + " " + JsEngine.Editor.ScriptTypes.Text().Split("interface AbortSignal ").Length + " " + JsEngine.Editor.ScriptTypes.Text().Contains("interface AbortSignal extends EventTarget"), "2 False 2 True");
 		PlayerSettings.Defines["Android"] = android.Split(';', StringSplitOptions.RemoveEmptyEntries);
 #endif
 
@@ -250,6 +250,9 @@ static class SampleCheck
 		System.Threading.SynchronizationContext.SetSynchronizationContext(null);
 		Scene.Stop();
 
+#if UNITY_EDITOR
+		s_Bad += TypeCheckTests.Run(args.Length > 2 ? args[2] : null);
+#endif
 		s_Bad += UnityTests.RunAll();
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");
 		return s_Bad;

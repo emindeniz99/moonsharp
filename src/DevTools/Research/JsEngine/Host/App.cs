@@ -99,6 +99,7 @@ static class App
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);
 		Library.BigInts.Install(runtime);
+		runtime.SetupAbort();
 
 		if (Environment.GetEnvironmentVariable("JS_MATH") == "same")
 			JsDeterministicMath.Library.Install(runtime);
@@ -143,6 +144,9 @@ static class App
 			if (!server.WaitForClient(120000))
 				return 3;
 		}
+
+		if (args[0] == "typecheck-play")
+			return JsEngine.TypeCheck.Trial.Play(args);
 
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD // as in the engine
 		if (args[0] == "reload")

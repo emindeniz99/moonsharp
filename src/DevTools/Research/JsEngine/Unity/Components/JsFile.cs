@@ -14,6 +14,7 @@ namespace JsEngine
 		}
 
 		[SerializeField] internal Module[] m_Modules = new Module[0]; // the first one is the file itself
+		[SerializeField] internal string[] m_Mistakes = new string[0]; // for the Console of the editor
 
 		/// <summary>The path in the project, such as Assets/Scripts/enemy.ts. Errors show it.</summary>
 		public string Path { get { return m_Modules.Length == 0 ? "" : m_Modules[0].Path; } }

@@ -2,6 +2,7 @@
 # check.sh [ZIP]: stages the package, also as ZIP, and checks it: a .meta with a GUID of its own for everything, no IL that il2cpp cannot convert, and the samples played on
 # stubs of Unity as in the editor and as in a player. For each folder in UNITY_DATA, "/opt/2021.3/Editor/Data /opt/6000.0/Editor/Data", it is also compiled with that
 # editor's own compiler and reference assemblies (unity-csc.sh); without one, with compilers as old as Unity's, which proves less.
+# TYPESCRIPT_TGZ: typescript-6.0.3.tgz of npm, for the check of types in the Console.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../../../.." && pwd)"; work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 package="$work/package"; "$here/stage.sh" "$package" "${1:-$work/package.zip}"
@@ -14,7 +15,7 @@ build() { dotnet build "$here/Check/$1.csproj" -c Release -nologo -v q -clp:"Err
 symbols="$(grep -oh 'JSENGINE_[A-Z_]*' "$package"/Modules/*/*.asmdef | paste -sd ' ' | sed 's/ /%3B/g')"
 for player in false true; do
   mkdir "$work/project-$player"
-  build Check "play-$player" -p:Player=$player "-p:Symbols=$symbols" && dotnet "$work/play-$player/JsEngine.Editor.dll" "$package" "$work/project-$player" || bad=1
+  build Check "play-$player" -p:Player=$player "-p:Symbols=$symbols" && dotnet "$work/play-$player/JsEngine.Editor.dll" "$package" "$work/project-$player" ${TYPESCRIPT_TGZ:+"$TYPESCRIPT_TGZ"} || bad=1
 done
 # The page's Small, with all samples, and the game without any part that has a tick.
 parts() { sed -n "s/.*Part(\"[^\"]*\", \"\([A-Z_]*\)\", \($1\),.*/JSENGINE_NO_\1/p" "$package/Editor/JsModules.cs" | paste -sd ' ' | sed 's/ /%3B/g'; }
@@ -39,7 +40,11 @@ dotnet build "$repo/src/TestRunners/Il2cppInstructions" -c Release -nologo -v q 
 dlls="$(find "$work/unity/player" "$work/old-4.3.0" -name 'JsEngine*.dll' ! -name '*Generator*' 2> /dev/null || true)"
 dotnet "$work/il/Il2cppInstructions.dll" $dlls || bad=1
 # Every member of .NET that the package uses, against members.txt; with UNITY_LIBRARIES, against the class libraries of Unity, which writes that list (Members/README.md).
-for player in false true; do for part in Physics Physics2D; do build $part "std-$player" -p:Player=$player "-p:Symbols=$symbols" -p:Library=netstandard2.1 > /dev/null || { echo "$part does not compile for netstandard2.1"; bad=1; }; done; done
+for player in false true; do for part in Physics Physics2D Console; do build $part "std-$player" -p:Player=$player "-p:Symbols=$symbols" -p:Library=netstandard2.1 > /dev/null || { echo "$part does not compile for netstandard2.1"; bad=1; }; done; done
 dotnet build "$here/Members" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/members"
 dotnet "$work/members/Members.dll" ${UNITY_LIBRARIES:+--update} "$here/members.txt" ${UNITY_LIBRARIES:+"$UNITY_LIBRARIES"} "$work"/std-*/JsEngine*.dll $dlls || bad=1
+# What ScriptErrors.cs takes of Unity by reflection. An editor without it is no fault, but the errors in its Console then stay after they are repaired.
+for data in ${UNITY_DATA:-}; do
+  dotnet "$work/members/Members.dll" --has "$data/Managed/UnityEngine" UnityEngine.Debug "static Void LogSticky(Int32, UnityEngine.LogType, UnityEngine.LogOption, String, UnityEngine.Object)" "static Void RemoveLogEntriesByIdentifier(Int32)" || echo "  so repaired errors stay in the Console of $data"
+done
 [ $bad = 0 ] && echo "PACKAGE_PASS" || { echo "PACKAGE_FAIL"; exit 1; }

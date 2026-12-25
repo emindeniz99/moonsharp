@@ -15,7 +15,8 @@ namespace JsEngine.Editor
 	/// </summary>
 	static class ScriptTypes
 	{
-		const string Declarations = "Assets/JsEngine.d.ts", Project = "Assets/tsconfig.json";
+		internal const string Declarations = "Assets/JsEngine.d.ts";
+		const string Project = "Assets/tsconfig.json";
 
 		const string Own = "Packages/org.moonsharp.jsengine/Editor/Types/";
 
@@ -49,7 +50,9 @@ namespace JsEngine.Editor
 			var text = new StringBuilder("// Written by the package JavaScript Engine whenever C# was compiled.\n\n");
 
 			// The engine's own, and what UnityTypes adds by hand.
-			foreach (string file in new[] { "engine", "timers", "unity" })
+			bool hasWeb = JsModules.IsOn(Array.Find(JsModules.All, m => m.Name == "Web"), JsModules.Selected); // its AbortSignal is an EventTarget, and web.d.ts has it
+
+			foreach (string file in hasWeb ? new[] { "engine", "timers", "unity" } : new[] { "engine", "timers", "abort", "unity" })
 				text.Append(AssetDatabase.LoadAssetAtPath<JsFile>(Own + file + ".d.ts").Code).Append('\n');
 
 			// And a module's, such as Modules/Web/web.d.ts.

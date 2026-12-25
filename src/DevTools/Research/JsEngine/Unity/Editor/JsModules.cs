@@ -68,7 +68,14 @@ namespace JsEngine.Editor
 			Text = "to look for a fault in a finished game. Who can connect to its port can run any code in the game. The editor and development builds have them without this tick"
 		};
 
-		static IEnumerable<Module> Every { get { return Parts.Concat(All).Append(Debugger); } }
+		// The assembly of the folder Console, whose code is only in the editor and in development builds, also with the tick.
+		internal static readonly Module Console = new Module
+		{
+			Name = "Console in the running game", Symbol = "JSENGINE_CONSOLE",
+			Text = "a button JS in the corner opens it, in the editor and in development builds: a line that you type runs in the game. A finished game does not have it"
+		};
+
+		static IEnumerable<Module> Every { get { return Parts.Concat(All).Append(Debugger).Append(Console); } }
 		internal static NamedBuildTarget Selected { get { return NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup); } }
 
 #if UNITY_EDITOR // the tests compile this for a player too
@@ -125,6 +132,7 @@ namespace JsEngine.Editor
 				Show(m);
 
 			Show(Debugger);
+			Show(Console);
 			EditorGUILayout.Space();
 			Text("KB is what a part adds to the download of a phone, with the stripping level of this project (Player > Managed Stripping Level). Several together save a little more or less than their sum. "
 				+ "The ticks are for all platforms.");
@@ -132,6 +140,9 @@ namespace JsEngine.Editor
 			using (new EditorGUI.DisabledScope(s_Changes.Count == 0))
 				if (GUILayout.Button("Apply: Unity compiles again", GUILayout.ExpandWidth(false)))
 					Apply();
+
+			EditorGUILayout.Space();
+			TypeErrors.Show();
 		}
 
 		static void Show(Module m)

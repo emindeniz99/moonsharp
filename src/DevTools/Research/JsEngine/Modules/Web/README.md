@@ -32,6 +32,7 @@ Libraries =
 | `JsWeb.DOMException` | `DOMException` | the title of its stack | 3.1, 1.4 | |
 
 All together 88.5 KB, 30.7 with gzip; made smaller by a minifier 51.5 and 21.0. The errors are of the class `DOMException` when that part is there, else an `Error` with the same `name`. `setTimeout` is in the engine.
+`AbortController` and `AbortSignal` are in the engine too, in a few lines without events. With `JsWeb.Events` those of the web stand in their place, and `this.wait(2, signal)` of a Unity component takes both.
 In a Unity game that leaves parts of JavaScript out (*Small* on the settings' page) the tick *Web* keeps the typed arrays and `WeakRef`. `Url`, `Encoding`, `Crypto`, `Fetch` and `WebSocket` have
 regular expressions in their texts, which *Small* keeps too: a game without them gets an error that names their tick.
 
@@ -64,7 +65,7 @@ What the script gets arrives in the next `Engine.Tick`.
 - **`fetch` leaves the rules of a page away**: no CORS, no cookies, no cache. What a browser forbids, such as the header `Cookie`, reaches your code. `credentials`, `mode` and `cache` can be read again and do nothing.
 - **`WebSocket.binaryType` starts as `"arraybuffer"`**, not `"blob"`, which works when `Fetch` is there. `bufferedAmount` counts only what was sent after the end.
 
-**For TypeScript** put [web.d.ts](web.d.ts) beside `engine.d.ts`, not `"DOM"` into `lib`, which says that all of this exists. In Unity *Assets > Create > JavaScript Types for Code Editors* adds it with the tick.
+**For TypeScript** put [web.d.ts](web.d.ts) beside `engine.d.ts` in place of `abort.d.ts`, not `"DOM"` into `lib`, which says that all of this exists. In Unity *Assets > Create > JavaScript Types for Code Editors* adds it with the tick.
 
 ## Which one: C# or JavaScript?
 

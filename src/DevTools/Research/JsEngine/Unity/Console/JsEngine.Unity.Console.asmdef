@@ -1,0 +1,26 @@
+{
+  "name": "JsEngine.Unity.Console",
+  "rootNamespace": "JsEngine",
+  "references": [
+    "JsEngine",
+    "JsEngine.Unity"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "JSENGINE_CONSOLE",
+    "JSENGINE_IMGUI"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.modules.imgui",
+      "expression": "1.0.0",
+      "define": "JSENGINE_IMGUI"
+    }
+  ],
+  "noEngineReferences": false
+}

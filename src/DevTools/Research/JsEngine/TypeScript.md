@@ -12,6 +12,7 @@ Copy the three files of [types](types) to the folder with the scripts:
 | `tsconfig.json` | the settings below. VS Code reads it by itself |
 | `engine.d.ts` | what the engine has besides the language's library: `console`, `queueMicrotask`, `Error.captureStackTrace`, `import.meta.url` |
 | `timers.d.ts` | `setTimeout` and its like. The engine has them; the host makes their time pass with `Engine.Tick` (`JsGame` in Unity does) |
+| `abort.d.ts` | `AbortController` and `AbortSignal`, as on the web, but a listener is a function. With `JsWeb.Events` take [web.d.ts](Modules/Web/web.d.ts) in its place |
 
 What your host defines goes into a file of your own beside them:
 

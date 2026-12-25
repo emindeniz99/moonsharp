@@ -69,6 +69,9 @@ namespace JsEngine
 
 		/// <summary>It has failed: the script gets an Error with this message.</summary>
 		public void Reject(string message) { m_Engine.Settle(m_Promise, false, message ?? ""); }
+
+		// With what a script threw.
+		internal void RejectWith(JsValue reason) { m_Engine.RejectWith(m_Promise, reason); }
 	}
 
 	/// <summary>An error that no script caught, or a mistake in the syntax of one. <see cref="Exception.Message"/> has the place in it.</summary>

@@ -851,7 +851,7 @@ namespace JsEngine
 			{
 				var view = (ElementView)from.Data;
 				bool isThere = at < view.Length;
-				value = isThere ? Value.Of(view.Get(at)) : Value.Undefined;
+				value = isThere ? view.Item(at) : Value.Undefined;
 				return isThere;
 			}
 
@@ -931,12 +931,26 @@ namespace JsEngine
 		// at is -1 for a number that is no place. The value becomes a number first, which can run a script and change the length.
 		bool WriteView(JsObject o, int at, ref Value value)
 		{
+			var view = (ElementView)o.Data;
 			double d;
+
+			if (view.Big != null)
+			{
+				BigInt n;
+
+				if (!BigInts.ToBigInt(value, out n))
+					return false;
+
+				if (at >= 0 && at < view.Length)
+					view.SetBits(at, n.Bits);
+
+				return true;
+			}
 
 			if (!ToNumber(ref value, out d))
 				return false;
 
-			((ElementView)o.Data).TrySet(at, d);
+			view.TrySet(at, d);
 			return true;
 		}
 
@@ -946,11 +960,14 @@ namespace JsEngine
 			if (o.Kind != ObjectKind.View)
 				return false;
 
+			var view = (ElementView)o.Data;
 			int at = (int)key;
 			double d;
 
-			if (at == key && ((ElementView)o.Data).TryGet(at, out d))
+			if (at == key && view.TryGet(at, out d))
 				Stack[to].SetNumber(d);
+			else if (view.Big != null && at == key && at >= 0 && at < view.Length)
+				Stack[to] = view.Item(at);
 			else
 				Stack[to].SetEmpty(Tag.Undefined);
 
@@ -1566,6 +1583,28 @@ namespace JsEngine
 
 		bool InstanceOf(ref Value v, ref Value f, int to)
 		{
+			// A class asked before: that it has no Symbol.hasInstance of its own, and where its prototype is, is remembered for its shape.
+			if (f.IsFunction && !m_HasProxy && ((JsFunction)f.Object).Shape != null)
+			{
+				var type = (JsFunction)f.Object;
+				ref SecondCache known = ref SecondOf(type.Shape, SymbolHasInstance, CacheKind.Instance);
+
+				if (ReferenceEquals(known.First.Shape, type.Shape) && known.Kind == CacheKind.Instance && known.First.Epoch == Epoch)
+				{
+					JsObject proto = ObjectOf(ref type.Slot(known.First.Slot));
+
+					if (proto != null)
+					{
+						JsObject o = v.HasProperties ? ObjectOf(ref v) : null;
+
+						while (o != null && (o = Above(o)) != proto) { }
+
+						Stack[to].SetBoolean(o != null);
+						return true;
+					}
+				}
+			}
+
 			if (f.HasProperties)
 			{
 				int own;
@@ -1587,10 +1626,39 @@ namespace JsEngine
 				}
 			}
 
-			if (!f.IsFunction)
+			if (f.IsFunction)
+				RememberInstance((JsFunction)f.Object);
+			else
 				return FailType("Right-hand side of 'instanceof' is not " + (f.HasProperties ? "callable" : "an object"));
 
 			return IsInstance(ref v, ref f, to);
+		}
+
+		void RememberInstance(JsFunction f)
+		{
+			PropertiesOf(f);
+			int slot = f.Shape.Find(NamePrototype);
+
+			if (slot < 0 || f.Shape.IsOwn || (f.Shape.FlagsOf(slot) & Flags.Accessor) != 0 || f.Native != null && f.Native.Target is BoundFunction || m_HasProxy)
+				return;
+
+			// Only the stock function of Function.prototype, which is asked for nothing: neither the class nor its bases have one, not even one that calls it.
+			JsObject o = f;
+
+			while (o != null && o != FunctionProto)
+			{
+				if (o.Shape.Find(SymbolHasInstance) >= 0)
+					return;
+
+				o = o.Shape.Proto;
+			}
+
+			if (o == null)
+				return;
+
+			PropertyCache c = default(PropertyCache);
+			Remember(ref c, f.Shape, null, slot, null, Epoch);
+			RememberSecond(ref c, f.Shape, SymbolHasInstance, CacheKind.Instance);
 		}
 
 		// The same when the function has nothing to say about it.

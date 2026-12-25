@@ -83,7 +83,7 @@ namespace JsEngine
 		static string SourceOf(JsFunction f)
 		{
 			FunctionCode code = f.Code;
-			return code != null && code.End > 0 ? code.Source.Substring(code.Start, code.End - code.Start) : "function " + f.Name + "() { [native code] }";
+			return code != null && code.End > 0 ? code.Source.Substring(code.Start, code.End - code.Start) : "function " + (f.Native != null && f.Native.Target is BoundFunction ? "" : f.Name) + "() { [native code] }";
 		}
 
 		// The elements of an array or of something like one, into registers behind all that are in use: the arguments of a call.
@@ -180,7 +180,13 @@ namespace JsEngine
 			if (properties.Shape.Proto != FunctionProto && !SetPrototype(f, properties.Shape.Proto))
 				return false;
 
-			if (HasOwn(properties, -1, NameLength))
+			Descriptor known;
+			bool hasLength;
+
+			if (!FindOwn(properties, -1, NameLength, out known, out hasLength))
+				return false;
+
+			if (hasLength)
 			{
 				if (!Get(ref on, NameLength, c))
 					return false;

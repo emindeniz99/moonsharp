@@ -86,6 +86,7 @@ namespace JsEngine
 			Method(math, "min", 2, (r, at, n, to) => r.Extreme(at, n, to, true));
 			Method(math, "hypot", 2, Hypot);
 			Method(math, "random", 0, (r, at, n, to) => r.Return(to, r.NextRandom()));
+			NoteMath(math);
 			Define(math, SymbolToStringTag, Flags.Configurable, Value.Of("Math"));
 			Define(Global, NameOf("Math", true), Flags.Writable | Flags.Configurable, Value.Of(math));
 		}
@@ -188,9 +189,12 @@ namespace JsEngine
 
 			for (int k = 0; k < count; k++)
 			{
+				ref Value v = ref Stack[at + 1 + k];
 				double d;
 
-				if (!NumberArgument(at, count, k, out d))
+				if (v.IsNumber)
+					d = v.Number;
+				else if (!ToNumber(ref v, out d))
 					return false;
 
 				// NaN stays; -0 is less than 0.

@@ -1568,7 +1568,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// no room left for it, so it gets some of its own, as in Lua (LUAI_MAXSTACK + 200 in ldo.c).
 			int valueLimit = m_ValueStack.Limit, frameLimit = m_ExecutionStack.Limit;
 			m_ValueStack.Limit = valueLimit + HANDLER_VALUE_RESERVE;
-			m_ExecutionStack.Limit = STACK_SIZE + HANDLER_FRAME_RESERVE;
+			m_ExecutionStack.Limit = frameLimit + HANDLER_FRAME_RESERVE;
 
 			try
 			{
@@ -3962,6 +3962,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// then if they are userdatas, attempt meta
 			if (l.Type == DataType.UserData || r.Type == DataType.UserData)
 			{
+				int equal = ObjectsEqual(ref l, ref r);
+
+				if (equal >= 0)
+				{
+					m_ValueStack.Push(LuaValue.FromBoolean(equal != 0));
+					return instructionPtr;
+				}
+
 				int ip = Internal_InvokeBinaryMetaMethod(l, r, "__eq", MetaEq, instructionPtr);
 				if (ip != -1) return ip;
 			}
@@ -3997,6 +4005,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// else perform standard comparison
 			m_ValueStack.Push(LuaValue.FromBoolean(LuaValue.RawEquals(ref r, ref l)));
 			return instructionPtr;
+		}
+
+		/// <summary>
+		/// Two objects are equal, by Equals of the first: 1, or not: 0. -1 when a metamethod has to say it.
+		/// </summary>
+		private static int ObjectsEqual(ref LuaValue l, ref LuaValue r)
+		{
+			if (l.Type != DataType.UserData || r.Type != DataType.UserData)
+				return -1;
+
+			UserData first = (UserData)l.Object;
+			var descriptor = first.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+			bool equal;
+
+			if (descriptor == null || !descriptor.TryEquals(first, (UserData)r.Object, out equal))
+				return -1;
+
+			return equal ? 1 : 0;
 		}
 
 		private static bool SameEqHandler(Table ml, Table mr)

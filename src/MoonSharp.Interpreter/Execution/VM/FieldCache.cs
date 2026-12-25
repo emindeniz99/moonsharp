@@ -256,7 +256,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_Depth = depth;
 			m_Entry = entry;
-			string key = t.EntryKey(entry);
+			string key = t.KeyText(entry);
 
 			if (WriteBarrier.IsFree || !ReferenceEquals(m_EntryKey, key))
 				m_EntryKey = key;

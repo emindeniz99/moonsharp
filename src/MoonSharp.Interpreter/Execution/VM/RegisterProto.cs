@@ -133,6 +133,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public LuaValue[] K;
 		// The caches of the names, null until an instruction runs, then shared with the stack instruction.
 		public FieldCache[] Caches;
+		// The key of each cache: what an error calls the field, the global or the method.
+		public string[] Keys;
 		public RStatement[] Statements;
 		public RScope[] Scopes;
 		public RNames[] Names;
@@ -157,7 +159,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				foreach (RNames n in Names)
 					names += 80 + 12 * n.Keys.Length;
 
-				return 256 + names + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + 8 * Caches.Length + 12 * Statements.Length + 16 * Scopes.Length;
+				return 256 + names + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + 12 * Statements.Length + 16 * Scopes.Length;
 			}
 		}
 	}

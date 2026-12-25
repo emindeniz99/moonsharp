@@ -106,6 +106,12 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			return executionContext.Result(LongText.Substring(s, (int)i - 1, (int)(j - i + 1)));
 		}
 
+		// The error of text that has to be bytes and has a char above 255 at this index.
+		internal static ScriptRuntimeException NoByte(int argument, string function, int index)
+		{
+			return ScriptRuntimeException.BadArgument(argument, function, "contains a character above 255 at position " + (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+		}
+
 		// The UTF-16 unit, also above 255: string.char(s:byte(1, -1)) is s for every text. Lua 5.2 scripts get 63 there.
 		static DynValue @byte(ScriptExecutionContext executionContext, CallbackArguments args)
 		{

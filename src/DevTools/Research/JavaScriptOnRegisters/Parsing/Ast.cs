@@ -845,7 +845,7 @@ namespace JsEngine.Parsing
 	internal sealed class EvalPlace
 	{
 		public int At;
-		public bool InClassField, NewTarget, SuperProperty;
+		public bool InClassField, NewTarget, SuperProperty, SuperCall;
 		public NameTable Names;
 	}
 

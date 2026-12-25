@@ -593,15 +593,31 @@ namespace JsEngine
 		{
 			int first = m_Next, count = 0;
 
-			foreach (Expression p in parts)
+			// a + b + c(): a and b are no objects any more when c, which can see that or change them, is called.
+			var open = new Rows<int>();
+
+			for (int k = 0; k < parts.Count; k++)
 			{
-				Expr(p, Temporary());
+				if (k > (asText ? 0 : 1) && !IsWithoutCalls(parts[k], 0))
+				{
+					for (int i = 0; i < open.Count; i++)
+						Emit(Op.Primitive, open.Items[i], asText ? 1 : 0, 0);
+
+					open.Clear();
+				}
+
+				int r = Temporary();
+				Expr(parts[k], r);
+
+				if (!IsSimple(parts[k]))
+					open.Add(r);
 
 				if (++count == 60)
 				{
 					Emit(Op.Concat, first, first, count, asText ? 1 : 0);
 					m_Next = first + 1;
 					count = 1;
+					open.Clear();
 				}
 			}
 
@@ -609,6 +625,19 @@ namespace JsEngine
 				Emit(Op.Concat, to, first, Load(Temporary(), ~Constant(Value.Of(""))) - first + 1, asText ? 1 : 0);
 			else
 				Emit(Op.Concat, to, first, count, asText ? 1 : 0);
+		}
+
+		// No object, whatever happens.
+		static bool IsSimple(Expression e)
+		{
+			switch (e.Kind)
+			{
+				case NodeKind.NumericLiteral: case NodeKind.StringLiteral: case NodeKind.BooleanLiteral: case NodeKind.NullLiteral: case NodeKind.TemplateLiteral: case NodeKind.UpdateExpression: case NodeKind.UnaryExpression:
+				case NodeKind.BinaryExpression:
+					return true;
+				default:
+					return false;
+			}
 		}
 
 		static int Bits(Operator o)
@@ -1172,7 +1201,7 @@ namespace JsEngine
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
 			// Before the arguments: behind them stand those that a ... has more of.
-			int special = eval != null ? Temporary(4) : 0, f = Temporary(2), place;
+			int special = eval != null ? Temporary(5) : 0, f = Temporary(2), place;
 			Op known;
 
 			if (callee.Kind == NodeKind.Super)
@@ -1593,7 +1622,7 @@ namespace JsEngine
 			Decorated decorated = HasDecorators(c) ? Decorate(c) : null;
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
-			int made = Temporary(2), heritage = -1;
+			int made = Temporary(2), heritage = -1, start = Here;
 			Name brand = null;
 			var own = new List<Name>();
 			m_Private = privates != null ? new Dictionary<string, Name>(privates) : new Dictionary<string, Name>();
@@ -1774,6 +1803,13 @@ namespace JsEngine
 
 			if (c.Decorators != null && c.Decorators.Length > 0)
 				DecorateObject(decorated, DecorateStep.Class, made);
+
+			if (!m_Strict)
+			{
+				m_StrictPlaces = m_StrictPlaces ?? new Rows<int>();
+				m_StrictPlaces.Add(start);
+				m_StrictPlaces.Add(Here);
+			}
 
 			Move(to, made);
 			m_Scope = outer;

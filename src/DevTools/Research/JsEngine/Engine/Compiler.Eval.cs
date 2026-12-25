@@ -11,6 +11,8 @@ namespace JsEngine
 		public EvalPlace Place;
 		public Dictionary<string, Name> Private;
 		public string File; // of a module, for import()
+		public ClassNode Class; // whose fields super() in the text makes, or null
+		public Dictionary<PropertyDefinition, Variable> FieldKeys;
 		public bool HasArguments;
 		public readonly Many<Variable> Variables = new Many<Variable>();
 		public readonly Rows<Capture> Cells = new Rows<Capture>(); // of each: Cell, a register, or Cells, one of the function
@@ -257,6 +259,27 @@ namespace JsEngine
 					Add(site, s.Dynamic);
 			}
 
+			if (place.SuperCall)
+			{
+				site.Class = owner.m_Class;
+				site.FieldKeys = m_FieldKeys;
+
+				// Those of classes before this one are gone.
+				foreach (Node n in owner.m_Class.Body)
+				{
+					var p = n as PropertyDefinition;
+					Variable key;
+
+					if (p != null && m_FieldKeys != null && m_FieldKeys.TryGetValue(p, out key))
+						Add(site, key);
+				}
+
+				if (m_Kind != FunctionKind.Arrow)
+					Emit(Op.Callee, special + 4, 0, 0);
+				else
+					Emit(Op.GetUp, special + 4, CaptureOf(s_Callee), 0);
+			}
+
 			m_Sites.Add(site);
 			Emit(Op.DirectEval, to, f + 2, special + 1, count < 0 && ~count == 0 ? 1 : 0);
 			Emit(Op.Site, m_Sites.Count - 1, 0, 0);
@@ -312,7 +335,7 @@ namespace JsEngine
 				around = around.Parent.Function; // a text in a text that is not strict
 
 			bool isGlobal = around.Kind == ScopeKind.Script && !around.IsEval;
-			var c = new Compiler(runtime, null, own, FunctionKind.Arrow, null) { m_Source = source, m_SourceName = file, m_Private = site.Private, m_Site = site, m_File = site.File };
+			var c = new Compiler(runtime, null, own, FunctionKind.Arrow, null) { m_Source = source, m_SourceName = file, m_Private = site.Private, m_Site = site, m_File = site.File, m_Class = site.Class, m_FieldKeys = site.FieldKeys };
 
 			c.m_Completion = c.Temporary();
 			c.Emit(Op.LoadK, c.m_Completion, c.Constant(Value.Undefined), 0);
@@ -413,7 +436,7 @@ namespace JsEngine
 
 		JsFunction m_Eval;
 
-		// this, arguments and new.target are in Stack[special] .. isList: eval(...all), whose arguments begin at the register `argument`.
+		// this, arguments, new.target and for super() the constructor are in Stack[special] .. isList: eval(...all), whose arguments begin at the register `argument`.
 		bool DirectEval(EvalSite site, int bp, Value text, bool isList, int argument, int special, int to)
 		{
 			if (isList && m_Frames[m_FrameCount - 1].Open <= m_Frames[m_FrameCount - 1].Base + argument)
@@ -458,7 +481,7 @@ namespace JsEngine
 				else if (bindings.TryGetValue(v, out of))
 					cells[k] = of.Cell;
 				else if (v.Scope == null)
-					cells[k] = new Cell { Value = v.Name == "this" ? Stack[special] : v.Name == "arguments" ? Stack[special + 1] : v.Name == "new.target" ? Stack[special + 2] : Value.Undefined };
+					cells[k] = new Cell { Value = v.Name == "this" ? Stack[special] : v.Name == "arguments" ? Stack[special + 1] : v.Name == "new.target" ? Stack[special + 2] : v.Name == "the constructor" ? Stack[special + 3] : Value.Undefined };
 
 				cells[k] = cells[k] ?? new Cell { Value = Value.Of(Tag.Hole, null) };
 			}

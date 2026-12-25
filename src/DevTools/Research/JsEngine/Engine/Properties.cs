@@ -431,7 +431,7 @@ namespace JsEngine
 				return true;
 			}
 
-			if (slot < 0 && strict)
+			if (slot < 0 && (strict || m_Frames[m_FrameCount - 1].Function.Code.IsStrictAt(m_Pc)))
 			{
 				bool found = false;
 

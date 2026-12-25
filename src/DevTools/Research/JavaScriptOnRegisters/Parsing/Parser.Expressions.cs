@@ -623,7 +623,7 @@ namespace JsEngine.Parsing
 									m_Scope.Function.DeclaresByEval = true;
 
 								m_LastEvalAt = start;
-								call.Eval = new EvalPlace { At = start, InClassField = m_InClassField || m_InStaticBlock, NewTarget = m_AllowNewTarget, SuperProperty = m_AllowSuperProperty, Names = m_Names };
+								call.Eval = new EvalPlace { At = start, InClassField = m_InClassField || m_InStaticBlock, NewTarget = m_AllowNewTarget, SuperProperty = m_AllowSuperProperty, SuperCall = m_AllowSuperCall, Names = m_Names };
 								MarkOwner(UseThis | UseNewTarget | (m_AllowSuperProperty ? UseSuper : 0));
 								Scope owner = m_Scope.Function;
 

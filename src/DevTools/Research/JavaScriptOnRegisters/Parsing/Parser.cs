@@ -87,6 +87,7 @@ namespace JsEngine.Parsing
 				m_InClassField = m_Place.InClassField;
 				m_AllowNewTarget = m_Place.NewTarget;
 				m_AllowSuperProperty = m_Place.SuperProperty;
+				m_AllowSuperCall = m_Place.SuperCall;
 			}
 
 			n_let = m_Names.Intern("let"); n_static = m_Names.Intern("static"); n_async = m_Names.Intern("async");

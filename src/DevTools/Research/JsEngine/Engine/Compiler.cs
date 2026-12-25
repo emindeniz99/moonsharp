@@ -103,6 +103,7 @@ namespace JsEngine
 		// Computed names of fields are evaluated once, with the class: each in a variable that no script sees.
 		Dictionary<PropertyDefinition, Variable> m_FieldKeys; // null until a class has one
 		readonly bool m_Strict;
+		Rows<int> m_StrictPlaces;
 		Scope m_Scope;
 		readonly Rows<Instr> m_Code;
 		readonly Rows<Value> m_K;
@@ -393,14 +394,20 @@ namespace JsEngine
 			{
 				bool changes = f.Scope.ArgumentsGoOut > 0;
 
-				for (int k = 0; k < f.Scope.Count; k++)
-					changes |= f.Scope.Variables[k].Kind == VariableKind.Parameter && (f.Scope.Variables[k].Assigned || f.Scope.Variables[k].LastVar >= 0);
+				// The variable of a parameter can be one of a function in the body with the same name.
+				for (int k = 0; k < count; k++)
+				{
+					Variable v = Of((Identifier)Target(f.Params[k]));
+					changes |= v.Assigned || v.LastVar >= 0 || v.Kind != VariableKind.Parameter;
+				}
 
 				mapped = changes;
 
-				for (int k = 0; k < f.Scope.Count && mapped; k++)
-					if (f.Scope.Variables[k].Kind == VariableKind.Parameter)
-						f.Scope.Variables[k].Captured = f.Scope.Variables[k].Assigned = true;
+				for (int k = 0; k < count && mapped; k++)
+				{
+					Variable v = Of((Identifier)Target(f.Params[k]));
+					v.Captured = v.Assigned = true;
+				}
 			}
 
 			for (int k = 0; k < count; k++)
@@ -631,7 +638,7 @@ namespace JsEngine
 			// super() can stand in an arrow function in the constructor.
 			Compiler of = this;
 
-			while (of.m_Kind == FunctionKind.Arrow)
+			while (of.m_Kind == FunctionKind.Arrow && of.m_Parent != null)
 				of = of.m_Parent;
 
 			if (of.m_Class == null)
@@ -732,7 +739,7 @@ namespace JsEngine
 			{
 				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
-				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, PlainCount = !rest && m_Arguments < 0 ? parameters : -1, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
+				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, PlainCount = !rest && m_Arguments < 0 ? parameters : -1, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, StrictPlaces = m_StrictPlaces?.ToArray(), Arguments = m_Arguments,
 				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
 				IsConstructor = m_Kind == Parsing.FunctionKind.Function && m_Generator < 0 || m_Kind >= Parsing.FunctionKind.Constructor,
 			};

@@ -119,7 +119,7 @@ namespace JsEngine
 				var passed = (PlainObject)list.Object;
 				var items = (JsArray)passed.Data;
 
-				if (items.Odd == null && (passed.Shape == m_ArgumentsShape || passed.Shape == m_PlainArgumentsShape) && passed.Slot(0).IsNumber && passed.Slot(0).Number == items.Length && items.Length <= MaxStack)
+				if (items.Odd == null && (passed.Shape == m_ArgumentsShape || passed.Shape == m_PlainArgumentsShape) && passed.Slot(0).IsNumber && passed.Slot(0).Number == items.Length && items.Length <= MaxStack && Array.FindIndex(items.Items, 0, items.Length, v => v.IsHole) < 0)
 				{
 					if (!Work(items.Length >> 2) || !Reserve(items.Length, out c))
 						return false;

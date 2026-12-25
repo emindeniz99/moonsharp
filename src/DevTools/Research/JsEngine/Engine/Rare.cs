@@ -394,6 +394,20 @@ namespace JsEngine
 						JsObject o;
 						return ToObject(Stack[a], out o) && Return(a, ValueOf(o));
 					}
+				case Op.Primitive:
+					{
+						Value v = Stack[a], made = v;
+
+						if (!v.HasProperties && !(i.B != 0 && v.Is(Tag.Symbol)))
+							return true;
+
+						string text = null;
+
+						if (i.B != 0 ? (text = ToText(ref v)) == null : !ToPrimitive(ref v, false, out made, "default"))
+							return false;
+
+						return Return(a, i.B != 0 ? Value.Of(text) : made);
+					}
 				case Op.EvalVariables:
 					Charge(PlainObject.Bytes);
 					return Return(a, new PlainObject(NewRoot(null)) { Data = new EvalVariables() });
@@ -648,10 +662,23 @@ namespace JsEngine
 				{
 					r.Stack[to].Set(ref Keys.Items[m_Next++]);
 
-					if (Deletes == r.m_Deletes && (!From.IsArray || ((JsArray)From.Object).Length >= Length) || !From.HasProperties)
+					int at;
+
+					// The methods of an array make holes without a word.
+					if (From.IsArray)
+					{
+						var o = (JsArray)From.Object;
+						at = r.Stack[to].IsText ? IndexOf(Rope.TextOf(r.Stack[to].Object)) : -1;
+
+						if (at >= 0 && at < o.Length && o.Items[at].IsHole)
+							at = -2;
+
+						if (at != -2 && Deletes == r.m_Deletes && o.Length >= Length)
+							return 1;
+					}
+					else if (Deletes == r.m_Deletes || !From.HasProperties)
 						return 1;
 
-					int at;
 					Name name;
 					bool found;
 
@@ -749,6 +776,11 @@ namespace JsEngine
 				if (o.Shape.KeyOf(k).Text == null && !o.Shape.KeyOf(k).IsPrivate && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
 					keys.Add(Value.Of(Tag.Symbol, o.Shape.KeyOf(k)));
 
+			bool hasGetter = false;
+
+			for (int k = 0; k < o.Shape.Count; k++)
+				hasGetter |= (o.Shape.FlagsOf(k) & Flags.Accessor) != 0;
+
 			for (int next = 0; next < keys.Count; next++)
 			{
 				Value one = keys.Items[next];
@@ -757,7 +789,8 @@ namespace JsEngine
 				if (but != null && but.Contains(key.IsText ? NameOf((string)key.Object, true) : key.Object))
 					continue;
 
-				if (isProxy)
+				// A getter before it can have taken it away.
+				if (isProxy || hasGetter)
 				{
 					int place;
 					Name name;

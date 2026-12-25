@@ -170,7 +170,7 @@ namespace JsEngine
 		// What code that is not strict passes over in silence.
 		bool Refuse(string message)
 		{
-			return m_NativeTop == 0 && m_FrameCount > 0 && !m_Frames[m_FrameCount - 1].Function.Code.Strict || FailType(message);
+			return m_NativeTop == 0 && m_FrameCount > 0 && !m_Frames[m_FrameCount - 1].Function.Code.IsStrictAt(m_Pc) || FailType(message);
 		}
 
 		public bool FailType(string message) { return Fail("TypeError", message); }

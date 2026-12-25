@@ -14,6 +14,7 @@ static class App
 			return 0; // the build script starts what it built
 
 		var runtime = new Runtime();
+		Library.Buffers.Install(runtime);
 		runtime.Define("print", (r, at, n, to) =>
 		{
 			Console.WriteLine(n > 0 ? r.TextOf(r.Stack[at + 1]) : "");

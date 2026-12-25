@@ -326,7 +326,7 @@ namespace JsEngine
 		}
 	}
 
-	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error }
+	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error, View }
 
 	// Everything with properties. Each of the kinds of value that a script can hold as an object has one sealed class, so the loop casts to exactly that,
 	// which is one comparison; whatever is not in a hurry uses this one.
@@ -445,6 +445,17 @@ namespace JsEngine
 	interface IHeld
 	{
 		void Visit(MemoryMeter meter); // Add what it holds and Count its own bytes
+	}
+
+	// The elements of a typed array, a PlainObject of the kind View with this as its Data. The core knows only this class: the rest, in Library/Buffers.cs, is
+	// not in a program that does not install it.
+	abstract class ElementView : IHeld
+	{
+		public abstract int Length { get; } // 0 when the buffer is gone or too short now
+		public abstract bool IsOut { get; } // that one: iterators end with an error
+		public abstract double Get(int at);
+		public abstract void Set(int at, double value);
+		public abstract void Visit(MemoryMeter meter);
 	}
 
 	// For C# outside: what a script did not catch.

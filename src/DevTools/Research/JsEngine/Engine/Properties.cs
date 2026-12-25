@@ -154,6 +154,7 @@ namespace JsEngine
 			{
 				// Until now nothing told the caches about changes of this object.
 				proto.IsProto = true;
+				m_ViewIsProto |= proto.Kind == ObjectKind.View;
 				Epoch++;
 			}
 
@@ -413,6 +414,14 @@ namespace JsEngine
 
 		static bool FindItem(JsObject from, int at, out Value value)
 		{
+			if (from.Kind == ObjectKind.View)
+			{
+				var view = (ElementView)from.Data;
+				bool isThere = at < view.Length;
+				value = isThere ? Value.Of(view.Get(at)) : Value.Undefined;
+				return isThere;
+			}
+
 			JsArray o = ElementsOf(from);
 
 			if (o == null)
@@ -434,10 +443,74 @@ namespace JsEngine
 			return far != null && far.TryGetValue(at, out value);
 		}
 
+		// ---- typed arrays ----
+
+		bool m_ViewIsProto; // some object has a typed array as its prototype: until then only an object itself can be one
+
+		// Whether a name is a number as the language writes it, such as "1.5" or "-0": a typed array has no such element and its prototypes are not asked.
+		bool IsNumeral(Name name) { return name != null && IsNumeral(name.Text); }
+
+		public bool IsNumeral(string text)
+		{
+			if (string.IsNullOrEmpty(text) || text[0] > '9' && text[0] != 'I' && text[0] != 'N')
+				return false;
+
+			return text == "-0" || NumberText(ParseNumber(text)) == text;
+		}
+
+		// The first typed array among o and its prototypes, for a key that is a number; null if a plain object before it has the key.
+		JsObject ViewFor(JsObject o, int at, Name name)
+		{
+			if (o == null || o.Kind != ObjectKind.View && !m_ViewIsProto || at < 0 && !IsNumeral(name))
+				return null;
+
+			for (; o != null; o = o.Shape.Proto)
+			{
+				Value item;
+
+				if (o.Kind == ObjectKind.View)
+					return o;
+
+				if (at >= 0 ? FindItem(o, at, out item) : o.Shape.Find(name) >= 0)
+					return null;
+			}
+
+			return null;
+		}
+
+		// at is -1 for a number that is no place. The value becomes a number first, which can run a script and change the length.
+		bool WriteView(JsObject o, int at, ref Value value)
+		{
+			double d;
+
+			if (!ToNumber(ref value, out d))
+				return false;
+
+			var view = (ElementView)o.Data;
+
+			if ((uint)at < (uint)view.Length)
+				view.Set(at, d);
+
+			return true;
+		}
+
 		bool ReadElement(ref Value v, ref Value key, int to)
 		{
 			int at;
 			Name name;
+
+			if (key.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
+			{
+				var view = (ElementView)((PlainObject)v.Object).Data;
+				at = (int)key.Number;
+
+				if (at == key.Number && (uint)at < (uint)view.Length)
+					Stack[to].SetNumber(view.Get(at));
+				else
+					Stack[to].SetEmpty(Tag.Undefined);
+
+				return true;
+			}
 
 			if (v.IsNullish)
 			{
@@ -451,6 +524,12 @@ namespace JsEngine
 				var o = (PlainObject)v.Object;
 				name = NameOf((string)key.Object, false);
 				int slot = name != null ? o.Shape.Find(name) : -1;
+
+				if (slot < 0 && ViewFor(o, -1, name) != null)
+				{
+					Stack[to].SetEmpty(Tag.Undefined);
+					return true;
+				}
 
 				if (slot >= 0 && (o.Shape.FlagsOf(slot) & Flags.Accessor) == 0)
 				{
@@ -467,7 +546,13 @@ namespace JsEngine
 				return false;
 
 			if (at < 0)
-				return Get(ref self, name, to);
+			{
+				if (ViewFor(ObjectOf(ref self), -1, name) == null)
+					return Get(ref self, name, to);
+
+				Stack[to].SetEmpty(Tag.Undefined);
+				return true;
+			}
 
 			if (self.IsText)
 			{
@@ -490,6 +575,9 @@ namespace JsEngine
 					Stack[to].Set(ref found);
 					return true;
 				}
+
+				if (o.Kind == ObjectKind.View)
+					break;
 			}
 
 			Stack[to].SetEmpty(Tag.Undefined);
@@ -514,6 +602,14 @@ namespace JsEngine
 				return false;
 
 			bool found = isArray && name == NameLength;
+			JsObject view = ViewFor(o, at, name);
+
+			if (view != null)
+			{
+				Value item;
+				Stack[to].SetBoolean(at >= 0 && FindItem(view, at, out item));
+				return true;
+			}
 
 			for (; o != null && !found; o = o.Shape.Proto)
 			{
@@ -651,6 +747,14 @@ namespace JsEngine
 
 		bool SetElement(JsObject o, int at, ref Value value)
 		{
+			JsObject view = ViewFor(o, at, null);
+
+			if (view == o && view != null)
+				return WriteView(o, at, ref value);
+
+			if (view != null && at >= ((ElementView)view.Data).Length)
+				return true; // a prototype that is a typed array takes it, and does nothing
+
 			JsArray elements = ElementsOf(o);
 
 			if (elements == null)
@@ -712,6 +816,12 @@ namespace JsEngine
 			int at;
 			Name name;
 
+			if (key.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
+			{
+				at = (int)key.Number;
+				return WriteView((PlainObject)v.Object, at == key.Number ? at : -1, ref value);
+			}
+
 			if (v.IsObject && key.IsString && IndexOf((string)key.Object) < 0)
 			{
 				var o = (PlainObject)v.Object;
@@ -730,6 +840,14 @@ namespace JsEngine
 
 			if (!KeyOf(ref key, true, out at, out name))
 				return false;
+
+			if (at < 0 && self.HasProperties)
+			{
+				JsObject o = ObjectOf(ref self), view = ViewFor(o, -1, name);
+
+				if (view != null)
+					return view != o || WriteView(o, -1, ref copy);
+			}
 
 			if (at < 0 || !self.HasProperties)
 				return Put(ref self, name ?? NameOf(NumberText(at), true), ref copy);
@@ -752,6 +870,13 @@ namespace JsEngine
 			{
 				if (StartOf(ref self, name, "read") == null)
 					return false;
+			}
+			else if (o.Kind == ObjectKind.View && (at >= 0 || IsNumeral(name)))
+			{
+				Value item;
+				bool isThere = at >= 0 && FindItem(o, at, out item);
+				Stack[to].SetBoolean(!isThere);
+				return !isThere || Refuse("Cannot delete property '" + at + "' of a typed array");
 			}
 			else if (at >= 0)
 			{

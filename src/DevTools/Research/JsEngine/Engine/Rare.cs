@@ -18,6 +18,8 @@ namespace JsEngine
 
 		Went Outside(ref Instr i, FunctionCode function, int bp, int pc)
 		{
+			m_Pc = pc;
+
 			if (i.Op == Op.HandOver)
 				return HandOverItems(bp + i.B, i.C) ? Went.To : Went.On;
 
@@ -220,7 +222,7 @@ namespace JsEngine
 						return CopyProperties(rest, b, but);
 					}
 				case Op.CheckObject:
-					return !Stack[a].IsNullish || FailType("Cannot destructure '" + TextOf(Stack[a]) + "' as it is " + TextOf(Stack[a]) + ".");
+					return !Stack[a].IsNullish || NotTakenApart(ref Stack[a], null);
 				case Op.IteratorNext:
 					{
 						int step = StepIterator(a, bp + i.B);

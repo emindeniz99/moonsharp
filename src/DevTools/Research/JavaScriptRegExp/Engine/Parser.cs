@@ -31,7 +31,7 @@ namespace JavaScriptRegExp
 
 		struct Place { internal int Choice, Item; }
 
-		readonly string m_Source;
+		readonly string m_Source, m_FlagText;
 		readonly bool m_Unicode, m_Sets;
 		bool m_IgnoreCase, m_Multiline, m_DotAll, m_HasNames;
 		int m_At, m_Depth, m_Total, m_Choices;
@@ -46,6 +46,10 @@ namespace JavaScriptRegExp
 		internal Parser(string source, RegExpFlags flags)
 		{
 			m_Source = source;
+			m_FlagText = "";
+			for (int k = 0; k < 8; k++)
+				if (((int)flags & 1 << k) != 0)
+					m_FlagText += "dgimsuvy"[k];
 			m_Sets = (flags & RegExpFlags.UnicodeSets) != 0;
 			m_Unicode = m_Sets || (flags & RegExpFlags.Unicode) != 0;
 			m_IgnoreCase = (flags & RegExpFlags.IgnoreCase) != 0;
@@ -60,11 +64,11 @@ namespace JavaScriptRegExp
 			{
 				int bit = "dgimsuvy".IndexOf(c);
 				if (bit < 0 || ((int)flags & (1 << bit)) != 0)
-					throw new RegExpSyntaxException("invalid regular expression flags");
+					throw new RegExpSyntaxException("Invalid regular expression flags");
 				flags |= (RegExpFlags)(1 << bit);
 			}
 			if ((flags & RegExpFlags.Unicode) != 0 && (flags & RegExpFlags.UnicodeSets) != 0)
-				throw new RegExpSyntaxException("invalid regular expression flags");
+				throw new RegExpSyntaxException("Invalid regular expression flags");
 			return flags;
 		}
 
@@ -73,7 +77,7 @@ namespace JavaScriptRegExp
 			CountGroups();
 			Node node = Choice();
 			if (m_At < m_Source.Length)
-				throw Error("unmatched ')'");
+				throw Error("Unmatched ')'");
 			foreach (BackReferenceNode reference in m_ByName)
 			{
 				List<int> groups = new List<int>();
@@ -81,13 +85,14 @@ namespace JavaScriptRegExp
 					if (Names[i] == reference.Name)
 						groups.Add(NameGroups[i]);
 				if (groups.Count == 0)
-					throw Error("invalid named reference");
+					throw Error("Invalid named reference");
 				reference.Groups = groups.ToArray();
 			}
 			return node;
 		}
 
-		static RegExpSyntaxException Error(string message) { return new RegExpSyntaxException("invalid regular expression: " + message); }
+		// The words of V8.
+		RegExpSyntaxException Error(string message) { return new RegExpSyntaxException("Invalid regular expression: /" + m_Source + "/" + m_FlagText + ": " + message); }
 
 		int Peek(int ahead = 0) { return m_At + ahead < m_Source.Length ? m_Source[m_At + ahead] : -1; }
 
@@ -110,7 +115,7 @@ namespace JavaScriptRegExp
 		void Deeper()
 		{
 			if (++m_Depth > MaxDepth)
-				throw Error("too many levels");
+				throw Error("Regular expression too large");
 		}
 
 		/// <summary>One character of the pattern: with u and v a pair of surrogates is one.</summary>
@@ -217,7 +222,7 @@ namespace JavaScriptRegExp
 					if (Braces(out min, out max))
 						return true;
 					if (m_Unicode)
-						throw Error("incomplete quantifier");
+						throw Error("Incomplete quantifier");
 					return false;
 				default:
 					return false;
@@ -245,7 +250,7 @@ namespace JavaScriptRegExp
 				return false;
 			}
 			if (low > high)
-				throw Error("numbers out of order in {}");
+				throw Error("numbers out of order in {} quantifier");
 			min = low >= int.MaxValue ? int.MaxValue : (int)low;
 			max = high >= int.MaxValue ? int.MaxValue : (int)high;
 			return true;
@@ -279,15 +284,15 @@ namespace JavaScriptRegExp
 					m_At++;
 					return Group(out repeats);
 				case '*': case '+': case '?':
-					throw Error("nothing to repeat");
+					throw Error("Nothing to repeat");
 				case '{':
 					int min, max;
 					if (m_Unicode || Braces(out min, out max))
-						throw Error("nothing to repeat");
+						throw Error("Nothing to repeat");
 					break;
 				case '}': case ']':
 					if (m_Unicode)
-						throw Error("lone quantifier brackets");
+						throw Error("Lone quantifier brackets");
 					break;
 				case '.':
 					m_At++;
@@ -333,7 +338,7 @@ namespace JavaScriptRegExp
 		Node Closing(Node node)
 		{
 			if (!Take(')'))
-				throw Error("missing ')'");
+				throw Error("Unterminated group");
 			return node;
 		}
 
@@ -345,7 +350,7 @@ namespace JavaScriptRegExp
 				Place[] path = m_Path.ToArray();
 				for (int i = 0; i < Names.Count; i++)
 					if (Names[i] == name && !Apart(path, m_NamePaths[i]))
-						throw Error("duplicate capture group name");
+						throw Error("Duplicate capture group name");
 				Names.Add(name);
 				NameGroups.Add(index);
 				m_NamePaths.Add(path);
@@ -385,11 +390,11 @@ namespace JavaScriptRegExp
 					else m_DotAll = on;
 				}
 				else
-					throw Error("invalid group");
+					throw Error("Invalid group");
 				m_At++;
 			}
 			if (seen.Length == 0)
-				throw Error("invalid group");
+				throw Error("Invalid group");
 			Node node = Closing(Choice());
 			m_IgnoreCase = i;
 			m_Multiline = m;
@@ -404,16 +409,16 @@ namespace JavaScriptRegExp
 			while (!Take('>'))
 			{
 				if (m_At >= m_Source.Length)
-					throw Error("invalid capture group name");
+					throw Error("Invalid capture group name");
 				int c = Next(true);
 				if (c == '\\' && (!Take('u') || !UnicodeEscape(true, out c)))
-					throw Error("invalid capture group name");
+					throw Error("Invalid capture group name");
 				if (!IsNamePart(c, name.Length == 0))
-					throw Error("invalid capture group name");
+					throw Error("Invalid capture group name");
 				Append(name, c);
 			}
 			if (name.Length == 0)
-				throw Error("invalid capture group name");
+				throw Error("Invalid capture group name");
 			return name.ToString();
 		}
 
@@ -519,7 +524,7 @@ namespace JavaScriptRegExp
 					m_At++;
 					set = Property(out strings);
 					if (c == 'P' && strings != null)
-						throw Error("invalid property name");
+						throw Error("Invalid property name");
 					// The flag v folds before the complement, u after it.
 					if (c == 'P')
 						return m_Sets ? Closed(set).Invert() : Closed(set.Invert());
@@ -536,7 +541,7 @@ namespace JavaScriptRegExp
 			strings = null;
 			int close = Peek() == '{' ? m_Source.IndexOf('}', m_At) : -1;
 			if (close < 0)
-				throw Error("invalid property name");
+				throw Error("Invalid property name");
 			string text = m_Source.Substring(m_At + 1, close - m_At - 1);
 			m_At = close + 1;
 			IUnicodeProperties properties = RegExpProgram.Properties;
@@ -546,7 +551,7 @@ namespace JavaScriptRegExp
 			CharSet set;
 			List<int[]> sequences;
 			if (!properties.Find(equals < 0 ? text : text.Substring(0, equals), equals < 0 ? null : text.Substring(equals + 1), m_Sets, out set, out sequences))
-				throw Error("invalid property name");
+				throw Error("Invalid property name");
 			if (sequences != null)
 			{
 				strings = new Dictionary<string, CharSet[]>();
@@ -560,7 +565,7 @@ namespace JavaScriptRegExp
 		{
 			repeats = true;
 			if (m_At >= m_Source.Length)
-				throw Error("\\ at the end");
+				throw Error("\\ at end of pattern");
 			char c = m_Source[m_At];
 			if (c == 'b' || c == 'B')
 			{
@@ -573,7 +578,7 @@ namespace JavaScriptRegExp
 			{
 				m_At++;
 				if (!Take('<'))
-					throw Error("invalid named reference");
+					throw Error("Invalid named reference");
 				BackReferenceNode node = new BackReferenceNode(0, Name(), m_IgnoreCase);
 				m_ByName.Add(node);
 				return node;
@@ -586,7 +591,7 @@ namespace JavaScriptRegExp
 				if (number <= m_Total)
 					return new BackReferenceNode((int)number, null, m_IgnoreCase);
 				if (m_Unicode)
-					throw Error("invalid escape");
+					throw Error("Invalid escape");
 				m_At = start;
 			}
 			Dictionary<string, CharSet[]> strings;
@@ -600,7 +605,7 @@ namespace JavaScriptRegExp
 		int CharacterEscape(bool inClass)
 		{
 			if (m_At >= m_Source.Length)
-				throw Error("\\ at the end");
+				throw Error("\\ at end of pattern");
 			int c = Next(m_Unicode), value;
 			switch (c)
 			{
@@ -617,7 +622,7 @@ namespace JavaScriptRegExp
 						return control & 31;
 					}
 					if (m_Unicode)
-						throw Error("invalid unicode escape");
+						throw Error("Invalid Unicode escape");
 					// Annex B: the backslash stands for itself, and the c is read again.
 					m_At--;
 					return '\\';
@@ -630,6 +635,8 @@ namespace JavaScriptRegExp
 					if (UnicodeEscape(m_Unicode, out value))
 						return value;
 					m_At = at;
+					if (m_Unicode)
+						throw Error("Invalid Unicode escape");
 					break;
 				case '0':
 					if (!IsDigit(Peek()))
@@ -637,14 +644,14 @@ namespace JavaScriptRegExp
 					break;
 				case 'k':
 					if (m_HasNames)
-						throw Error("invalid escape");
+						throw Error("Invalid escape");
 					break;
 			}
 			if (m_Unicode)
 			{
 				if (c < 128 && (Syntax.IndexOf((char)c) >= 0 || (c == '-' && inClass) || (m_Sets && inClass && Reserved.IndexOf((char)c) >= 0)))
 					return c;
-				throw Error("invalid escape");
+				throw Error("Invalid escape");
 			}
 			if (c >= '0' && c <= '7')
 			{
@@ -675,12 +682,12 @@ namespace JavaScriptRegExp
 				if (set != null || right != null)
 				{
 					if (m_Unicode)
-						throw Error("invalid character class");
+						throw Error("Invalid character class");
 					all = all.With('-', '-').Union(set ?? CharSet.Range(from, from)).Union(right ?? CharSet.Range(to, to));
 					continue;
 				}
 				if (from > to)
-					throw Error("range out of order in character class");
+					throw Error("Range out of order in character class");
 				all = all.With(from, to);
 			}
 			all = Closed(all);
@@ -691,7 +698,7 @@ namespace JavaScriptRegExp
 		{
 			set = null;
 			if (m_At >= m_Source.Length)
-				throw Error("unterminated character class");
+				throw Error("Unterminated character class");
 			if (!Take('\\'))
 				return Next(m_Unicode);
 			Dictionary<string, CharSet[]> strings;
@@ -715,17 +722,17 @@ namespace JavaScriptRegExp
 			while (true)
 			{
 				if (m_At >= m_Source.Length)
-					throw Error("unterminated character class");
+					throw Error("Unterminated character class");
 				if (Take(']'))
 					break;
 				if (count > 0)
 				{
 					char now = Take("&&") ? '&' : Take("--") ? '-' : 'u';
 					if (how != '\0' && how != now)
-						throw Error("invalid set operation in character class");
+						throw Error("Invalid set operation in character class");
 					how = now;
 					if (now == '&' && Peek() == '&')
-						throw Error("invalid character in character class");
+						throw Error("Invalid character in character class");
 				}
 				int single;
 				ClassContents item = SetOperand(out single);
@@ -733,15 +740,15 @@ namespace JavaScriptRegExp
 				if (single >= 0 && Peek() == '-' && Peek(1) != '-')
 				{
 					if (how == '&' || how == '-')
-						throw Error("invalid set operation in character class");
+						throw Error("Invalid set operation in character class");
 					how = 'u';
 					m_At++;
 					int last;
 					SetOperand(out last);
 					if (last < 0)
-						throw Error("invalid character class");
+						throw Error("Invalid character class");
 					if (single > last)
-						throw Error("range out of order in character class");
+						throw Error("Range out of order in character class");
 					item.Chars = Closed(CharSet.Range(single, last));
 				}
 				if (count == 1)
@@ -767,7 +774,7 @@ namespace JavaScriptRegExp
 			if (!negative)
 				return all;
 			if (all.MayHoldStrings)
-				throw Error("negated character class may contain strings");
+				throw Error("Negated character class may contain strings");
 			all.Chars = all.Chars.Invert();
 			all.Strings = null;
 			return all;
@@ -796,7 +803,7 @@ namespace JavaScriptRegExp
 			if (Take('['))
 				return SetClass();
 			if (m_At >= m_Source.Length)
-				throw Error("unterminated character class");
+				throw Error("Unterminated character class");
 			if (Take("\\q{"))
 				return Quoted();
 			int at = m_At;
@@ -816,12 +823,12 @@ namespace JavaScriptRegExp
 		int SetCharacter()
 		{
 			if (m_At >= m_Source.Length)
-				throw Error("unterminated character class");
+				throw Error("Unterminated character class");
 			if (Take('\\'))
 				return Take('b') ? 8 : CharacterEscape(true);
 			int c = Peek();
 			if ("()[]{}/-|".IndexOf((char)c) >= 0 || (Peek(1) == c && Doubles.IndexOf((char)c) >= 0))
-				throw Error("invalid character in character class");
+				throw Error("Invalid character in character class");
 			return Next(true);
 		}
 

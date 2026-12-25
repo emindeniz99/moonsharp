@@ -174,7 +174,9 @@ namespace JsEngine
 		public Value[] K;
 		public Name[] Names; // of the caches
 		public PropertyCache[] Caches;
-		public int[] Positions; // of each instruction, in the source
+		public byte[] Places; // of the instructions in the source, packed: Places.Find
+		public string File;
+		public bool IsTop; // the code of a file
 		public Handler[] Handlers;
 		public string Source;
 		public int Start, End; // in the source

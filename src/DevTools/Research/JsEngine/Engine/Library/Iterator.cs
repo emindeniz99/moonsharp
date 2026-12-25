@@ -240,10 +240,10 @@ namespace JsEngine
 			Value self = Stack[at];
 
 			if (self.IsNullish || !Get(ref self, SymbolIterator, at + 1))
-				return self.IsNullish && FailType(TextOf(self) + " is not iterable");
+				return self.IsNullish && NotIterable(ref self);
 
 			if (!Stack[at + 1].IsFunction)
-				return FailType((self.HasProperties ? TypeOf(ref self) : TextOf(self)) + " is not iterable");
+				return NotIterable(ref self);
 
 			if (!CallWith((JsFunction)Stack[at + 1].Object, self, 0, default(Value), at))
 				return false;

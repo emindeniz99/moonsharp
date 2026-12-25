@@ -4,7 +4,7 @@
 cd "$(dirname "$0")" && file=$(mktemp) && bad=0
 stops() { # what must be in the message, milliseconds, bytes, script
   printf '%s\n' "$4" > "$file"
-  local start=$EPOCHREALTIME text; text=$( (ulimit -v unlimited; timeout 20 "${program[@]}" run "$file" "$2" "$3") 2>&1 | tail -1)
+  local start=$EPOCHREALTIME text; text=$( (ulimit -v unlimited; timeout 20 "${program[@]}" run "$file" "$2" "$3") 2>&1 | tail -1 | cut -c1-2000)
   local ms=$(( (${EPOCHREALTIME/./} - ${start/./}) / 1000 ))
   if [[ $text == *"$1"* && $ms -lt 3000 ]]; then echo "ok $ms ms: ${4:0:90}"; else echo "WRONG $ms ms: $4 -> ${text:0:200}"; bad=1; fi
 }
@@ -24,6 +24,15 @@ stops "$T" 200 $all 'let s = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; /(a|aa)
 stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 20; i++) s = s + s; /a*a*b/.exec(s);'
 stops "$T" 200 $all 'let a = []; for (let i = 0; i < 3000; i++) a.push(a.length); while (true) a.indexOf(-1);'
 stops "$T" 200 $all 'const o = { get x() { return 1; } }; while (true) o.x;'
+# The console and the stack: what they print has an end, and a getter or a circle does not matter.
+stops "$T" 200 $all 'const a = []; for (let i = 0; i < 100; i++) a.push([1, 2, 3, { a: a }]); while (true) console.log(a);'
+stops "$T" 200 $all 'const o = {}; for (let i = 0; i < 20000; i++) o["k" + i] = i; while (true) console.log("%o", o, o);'
+stops "$T" 200 $all 'while (true) new Error("x").stack;'
+stops "$T" 200 $all 'let a = []; for (let i = 0; i < 5000; i++) a = [a]; while (true) console.dir(a, { depth: Infinity });'
+stops "$T" 200 $all 'function f(n) { if (n > 0) return f(n - 1); while (true) try { null.x; } catch (e) { e.stack; } } f(3000);'
+stops "$T" 200 $all 'while (true) console.group();'
+stops "$M" 20000 20000000 'const a = []; while (true) a.push(new Error("a text"));'
+stops "$M" 20000 20000000 'const a = []; function f(n) { return n > 0 ? f(n - 1) : new Error("deep"); } while (true) a.push(f(100));'
 stops "$T" 200 $all 'const a = []; for (let i = 0; i < 3000; i++) a.push([i]); while (true) JSON.stringify(a);'
 stops "$T" 200 $all 'let s = "1"; for (let i = 0; i < 12; i++) s = s + "," + s; while (true) JSON.parse("[" + s + "]");'
 stops "$T" 200 $all 'let s = "["; for (let i = 0; i < 18; i++) s = s + s; while (true) try { JSON.parse(s); } catch (e) { }'
@@ -33,6 +42,8 @@ stops "$T" 200 $all 'while (true) (1e-300).toFixed(100);'
 stops "$T" 200 $all 'const d = new Date(0); while (true) d.toString();'
 stops "$T" 200 $all 'let s = "("; for (let i = 0; i < 22; i++) s = s + s; while (true) Date.parse(s);'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Date(a.length));'
+stops "$T" 200 $all 'const r = { flags: "", constructor: undefined }; r.constructor = function () { this.exec = () => null; }; r.constructor[Symbol.species] = r.constructor; while (true) RegExp.prototype[Symbol.split].call(r, "a text of some length");'
+stops "$M" 20000 20000000 'const r = { flags: "" }; r.constructor = function () { this.exec = () => ({ length: 1e9 }); this.lastIndex = 0; Object.defineProperty(this, "lastIndex", { get() { return 1; }, set() { } }); }; r.constructor[Symbol.species] = r.constructor; RegExp.prototype[Symbol.split].call(r, "abc");'
 # Texts and patterns.
 A='let s = "a"; for (let i = 0; i < 20; i++) s = s + s;'
 stops "$T" 200 $all "$A s.indexOf(s.substring(1000, 600000) + 'b');"

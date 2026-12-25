@@ -29,7 +29,7 @@ namespace JsEngine
 				m_Types.Constants[id.Variable] = v;
 		}
 
-		static void RefuseForms(Program program, string source, string file = "")
+		static void RefuseForms(Program program, string source, string file)
 		{
 			foreach (Statement s in program.Body)
 			{
@@ -50,7 +50,7 @@ namespace JsEngine
 		{
 			var error = new ParseError { Message = message, Offset = offset };
 			error.Line = SourceText.LineOf(source, offset, out error.Column);
-			throw new JsError(file + error);
+			throw Refused(error, file);
 		}
 
 		// import { A, B } from "x" where no code uses A or B: they can be types, and the module is not even loaded, as with tsc.

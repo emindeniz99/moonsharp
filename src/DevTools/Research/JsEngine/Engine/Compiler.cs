@@ -74,6 +74,7 @@ namespace JsEngine
 		List<string> m_Labels; // before the next statement
 		List<int> m_Chain; // the jumps of the ?. of the chain that is compiled now
 		string m_NameHint; // for a function without a name: let f = function () { }
+		string m_Source, m_SourceName;
 		int m_Position, m_Try, m_Length, m_Arguments = -1, m_Generator = -1;
 		bool m_IsAsync, m_IsGenerator;
 		Variable m_Rest; // a rest parameter that needs no array as long as it is only spread
@@ -88,6 +89,8 @@ namespace JsEngine
 		{
 			m_External = parent != null ? parent.m_External : external;
 			m_File = parent != null ? parent.m_File : file;
+			m_Source = parent != null ? parent.m_Source : null;
+			m_SourceName = parent != null ? parent.m_SourceName : file;
 			m_Globals = parent != null ? parent.m_Globals : file == null ? new HashSet<Variable>() : null;
 			m_Bindings = parent != null ? parent.m_Bindings : file == null ? new Dictionary<Variable, ScriptVariable>() : null;
 			m_Runtime = runtime;
@@ -109,16 +112,16 @@ namespace JsEngine
 
 		// A script as a function of its own. What it declares at its top others see: var and functions as properties of the global object, let, const and class in
 		// cells that the runtime keeps. isEval: those are its own, and what it adds to the global object can be deleted.
-		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval)
+		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>")
 		{
 			ParseError error;
 			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript }, out error);
 
 			if (program == null)
-				throw new JsError(error.ToString());
+				throw Refused(error, file);
 
-			RefuseForms(program, source);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>()) { m_Types = typeScript ? new TypeScriptFile() : null };
+			RefuseForms(program, source, file);
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>()) { m_Source = source, m_SourceName = file, m_Types = typeScript ? new TypeScriptFile() : null };
 			var added = new List<ScriptVariable>();
 
 			for (int k = 0; k < program.Scope.Count; k++)
@@ -153,7 +156,8 @@ namespace JsEngine
 			c.Emit(Op.Ret, c.m_Completion, 0, 0);
 			FunctionCode code = c.Finish("", 0, false);
 			code.Eval = isEval;
-			SetSource(code, source);
+			SetSource(code, source, file);
+			code.IsTop = true;
 			var cells = new Cell[c.m_Captured.Count];
 
 			for (int k = 0; k < cells.Length; k++)
@@ -187,12 +191,26 @@ namespace JsEngine
 			return other.Variable;
 		}
 
-		static void SetSource(FunctionCode code, string source)
+		JsError Refused(string message)
+		{
+			int line, column;
+			Places.LineOf(m_Source, m_Position, out line, out column);
+			return Refused(new ParseError { Message = message, Offset = m_Position, Line = line, Column = column }, m_SourceName);
+		}
+
+		static JsError Refused(ParseError error, string file)
+		{
+			string text = "SyntaxError: " + error.Message, place = file + ":" + error.Line + ":" + error.Column;
+			return new JsError(text + " (" + place + ")") { Text = text, Name = "SyntaxError", File = file, Line = error.Line, Column = error.Column, ScriptStack = text + "\n    at " + place };
+		}
+
+		static void SetSource(FunctionCode code, string source, string file)
 		{
 			code.Source = source;
+			code.File = file;
 
 			foreach (FunctionCode inner in code.Functions)
-				SetSource(inner, source);
+				SetSource(inner, source, file);
 		}
 
 		static Exception NotYet(string what) { return new NotSupportedException(what + " is not there yet"); }
@@ -525,7 +543,7 @@ namespace JsEngine
 			return new FunctionCode
 			{
 				Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(),
-				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Positions = m_Positions.ToArray(),
+				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
 				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 				Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
 			};
@@ -949,6 +967,19 @@ namespace JsEngine
 				Load(v.Slot, rk);
 		}
 
+		// Where the value of a pattern stands: behind its =, or else the pattern.
+		int ValueOf(Node pattern)
+		{
+			int k = After(pattern);
+
+			if (k + 1 >= m_Source.Length || m_Source[k] != '=' || m_Source[k + 1] == '=' || m_Source[k + 1] == '>')
+				return pattern.Start;
+
+			for (k++; k < m_Source.Length && char.IsWhiteSpace(m_Source[k]); k++) { }
+
+			return k;
+		}
+
 		// A value into anything that can stand on the left of =, with its default. `declares`: it is the declaration of the variables in it.
 		void Assign(Node target, int from, bool declares, Reference place = default(Reference))
 		{
@@ -989,7 +1020,11 @@ namespace JsEngine
 						bool rest = properties.Length > 0 && properties[properties.Length - 1].Kind == NodeKind.RestElement;
 						int keys = rest ? Temporary(properties.Length - 1) : 0, next = m_Next;
 
-						if (properties.Length == 0 || rest)
+						int position = m_Position;
+						m_Position = ValueOf(target);
+
+						// The first name finds out whether there is an object at all.
+						if (properties.Length == 0 || properties[0].Kind == NodeKind.RestElement || ((Property)properties[0]).Computed)
 							Emit(Op.CheckObject, from, 0, 0);
 
 						for (int k = 0; k < properties.Length; k++)
@@ -1008,6 +1043,7 @@ namespace JsEngine
 
 							string text = p.Computed ? null : KeyText(p.Key);
 							int value = m_Next;
+							m_Position = p.Value.Start;
 							var to = default(Reference);
 
 							// A variable in a register gets the value at once.
@@ -1019,7 +1055,7 @@ namespace JsEngine
 							if (text != null && Runtime.IndexOf(text) < 0)
 							{
 								to = Place(p.Value);
-								Emit(Op.GetField, value, from, Cache(text));
+								Emit(Op.GetField, value, from, Cache(text), 1);
 
 								if (rest)
 									Emit(Op.LoadK, keys + k, Constant(Value.Of(text)), 0);
@@ -1042,6 +1078,7 @@ namespace JsEngine
 							m_Next = next;
 						}
 
+						m_Position = position;
 						if (pattern != null)
 							pattern.After = Here;
 					}
@@ -1052,7 +1089,10 @@ namespace JsEngine
 						PatternCode pattern = UnpackItems(elements, from, declares);
 						int list = Temporary(2);
 						Load(list, from);
+						int position = m_Position;
+						m_Position = ValueOf(target);
 						Emit(Op.ForOfPrep, list, 0, 0);
+						m_Position = position;
 						int next = m_Next, start = Here;
 
 						// A return() of the generator at a yield in here closes the iterator, as in a loop.
@@ -1703,7 +1743,10 @@ namespace JsEngine
 			if (isIn)
 				Emit(Op.KeysIn, state, 0, 0);
 
+			int position = m_Position;
+			m_Position = f.Right.Start;
 			Emit(f.Await ? Op.AsyncOpen : Op.ForOfPrep, state, 0, 0, isIn ? 1 : 0);
+			m_Position = position;
 			Loop loop = Open(true, false);
 			loop.Iterator = isIn ? -1 : state;
 			loop.IsAsync = f.Await;

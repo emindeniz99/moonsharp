@@ -1,0 +1,31 @@
+== enemy.ts
+TypeError: Cannot read properties of undefined (reading 'at') (enemy.ts:8:57)
+TypeError|TypeError: Cannot read properties of undefined (reading 'at')|enemy.ts|8|57
+TypeError: Cannot read properties of undefined (reading 'at')
+    at Enemy.aim (enemy.ts:8:57)
+    at update (enemy.ts:12:26)
+    at step (enemy.ts:15:36)
+    at enemy.ts:16:28
+    at Array.forEach (<anonymous>)
+    at enemy.ts:16:5
+== object.js
+my own (object.js:1:16)
+|my own|object.js|1|16
+my own
+    at object.js:1:16
+== own.js
+Lost: no level (own.js:2:57)
+Lost|Lost: no level|own.js|2|57
+Lost: no level
+    at load (own.js:2:57)
+    at own.js:3:1
+== pattern.js
+SyntaxError: Invalid regular expression: /(a/g: Unterminated group (pattern.js:2:13)
+SyntaxError|SyntaxError: Invalid regular expression: /(a/g: Unterminated group|pattern.js|2|13
+SyntaxError: Invalid regular expression: /(a/g: Unterminated group
+    at pattern.js:2:13
+== syntax.js
+SyntaxError: Unexpected token '*' (syntax.js:2:12)
+SyntaxError|SyntaxError: Unexpected token '*'|syntax.js|2|12
+SyntaxError: Unexpected token '*'
+    at syntax.js:2:12

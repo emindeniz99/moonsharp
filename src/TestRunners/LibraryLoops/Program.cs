@@ -177,7 +177,7 @@ namespace MoonSharp.LibraryLoops
 				string type = Regex.Replace(o.Type.ToString(), "<.*", "").Split('.').Last();
 				if (type == "string" || type == "String")
 					return o.ArgumentList.Arguments.Last().Expression;
-				if (type == "StringBuilder" || type == "List" || type == "Dictionary" || type == "HashSet" || type == "MemoryStream" || type == "Stack" || type == "Queue")
+				if (type == "StringBuilder" || type == "List" || type == "Dictionary" || type == "HashSet" || type == "KeySet" || type == "MemoryStream" || type == "Stack" || type == "Queue")
 					return o.ArgumentList.Arguments.FirstOrDefault()?.Expression;
 			}
 

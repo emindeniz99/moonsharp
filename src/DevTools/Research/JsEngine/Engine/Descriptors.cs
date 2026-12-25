@@ -259,7 +259,9 @@ namespace JsEngine
 
 			if (elements == null)
 			{
-				if (o.Data != null)
+				if (o.Data is Trace)
+					ForgetTrace(o);
+				else if (o.Data != null)
 					return FailType("elements of an object of this kind are not there yet");
 
 				Charge(JsArray.Bytes);
@@ -365,10 +367,10 @@ namespace JsEngine
 					continue;
 
 				if (d.IsAccessor)
-					return d.Setter != null ? CallWith(d.Setter, Value.Of(o), 1, value, Top()) : Refuse("Cannot set property " + at + " of " + KindText(o) + " which has only a getter");
+					return d.Setter != null ? CallWith(d.Setter, Value.Of(o), 1, value, Top()) : Refuse("Cannot set property " + at + " of " + NameOfObject(o) + " which has only a getter");
 
 				if ((d.Flags & Flags.Writable) == 0)
-					return Refuse("Cannot assign to read only property '" + at + "' of object '" + KindText(o) + "'");
+					return Refuse("Cannot assign to read only property '" + at + "' of object '" + NameOfObject(o) + "'");
 
 				if (x == o)
 					return PlaceItem(o, at, ref value);
@@ -379,8 +381,6 @@ namespace JsEngine
 			handled = o.IsClosed;
 			return !handled || Refuse("Cannot add property " + at + ", object is not extensible");
 		}
-
-		static string KindText(JsObject o) { return o.Kind == ObjectKind.Array ? "[object Array]" : o.Kind == ObjectKind.Function ? "[object Function]" : "#<Object>"; }
 
 		// All own keys in the order of the standard: places, texts, symbols.
 		bool OwnKeysOf(JsObject o, Rows<Value> keys, bool texts, bool symbols)

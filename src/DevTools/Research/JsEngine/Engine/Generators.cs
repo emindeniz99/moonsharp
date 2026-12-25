@@ -173,10 +173,10 @@ namespace JsEngine
 			if (mode == ResumeMode.Throw)
 			{
 				Error = v;
-				ok = Unwind() && Run();
+				ok = Unwind() && RunInside();
 			}
 			else
-				ok = Run();
+				ok = RunInside();
 
 			m_NativeDepth--;
 			m_NativeTop = top;

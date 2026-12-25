@@ -88,6 +88,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		InitArray,  // the next C positional values of table R(A) from R(B); N = 1: the last ones
 		VarArg,     // C values of the '...' in R(B) into R(A) ..; C = -1: all
 		LastArgs,   // the last argument R(A) of the call that follows is the ... in R(B): C# functions read it in place
+		Trap,       // only in RegisterProto.Run: asks the debugger (Processor.RegisterTrap), then runs the instruction of Code
 	}
 
 	internal struct RInstr
@@ -108,11 +109,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 	/// <summary>
 	/// The instructions between which a local is in scope, and the one after which it has its first value. From the
-	/// first, SavedPc is greater.
+	/// first, SavedPc is greater. A statement can have no instruction of its own, so that two start at one instruction:
+	/// FromAddress and ToAddress are the stack code addresses of the statement that declares the local and of the last
+	/// one that can name it.
 	/// </summary>
 	internal struct RScope
 	{
-		public int Local, From, To, Written;
+		public int Local, From, To, Written, FromAddress, ToAddress;
 	}
 
 	/// <summary>
@@ -139,6 +142,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 	internal sealed class RegisterProto
 	{
 		public RInstr[] Code;
+		// What the loop runs: Code, or, while the function has a breakpoint, a copy with ROp.Trap at the start of each
+		// statement (BreakpointTraps). Everything else reads Code. The copy is not counted by the memory limit: it is the
+		// debugger's, and a script cannot make one.
+		public RInstr[] Run;
+		// For a debugger, made when one first asks (BreakpointTraps.Statements): for each instruction the index in
+		// Statements of the first statement that starts there, or -1. Those without code start where the next one does.
+		public int[] StatementAt;
+		// The first statement, where a breakpoint on the function's own line is hit.
+		public int FirstStatement;
+		// The function has a breakpoint that only stack code can stop at: it leaves register code at its next statement.
+		public bool StackOnly;
 		// For each instruction, the address of the stack instruction that does the same.
 		public int[] Stack;
 		// For each instruction, its position in the source: a number for ByteCode.SourceAt.
@@ -179,7 +193,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				foreach (RNames n in Names)
 					names += 80 + 12 * n.Keys.Length;
 
-				return 256 + names + (8 + 4 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + (Functions == null ? 0 : 24 * Functions.Length) + 12 * Statements.Length + 16 * Scopes.Length;
+				return 256 + names + (8 + 4 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + (Functions == null ? 0 : 24 * Functions.Length) + 12 * Statements.Length + 24 * Scopes.Length;
 			}
 		}
 	}

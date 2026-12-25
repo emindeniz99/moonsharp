@@ -113,13 +113,12 @@ Open:
 
 ## On branches, not merged
 
-As of 2026-12-25, 02:20 UTC. The branch has the documents.
+As of 2026-12-25, 04:00 UTC. The branch has the documents.
 
 | Branch | What it brings |
 |---|---|
 | `feat/register-dumps-2` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-register-code` | The code of a dump is checked when it is loaded, stack code and register code; `Script.LoadVerifiedDump` for bytes whose signature the host has checked |
-| `perf/library-calls` | Methods of strings from the register loop: a text for a score in 0.54 of the time on IL2CPP |
 | `feat/registers-own-frames` | Register code without the stack engine's frames, a step to the end of the stack engine |
 | `feat/debugger-traps` | Breakpoints that cost nothing where there is none |
 | `research/typescript-to-lua`, `feat/typescript-definitions` | A trial of TypeScript by way of TypeScriptToLua, and declarations for it. Not merged; it answers the trial that was planned on 2026-10-28 |
@@ -155,13 +154,13 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 - **`pcall` of a value with `__call`, and `xpcall` without a function as its handler** take the long way through the library.
 - **Library functions** make a `DynValue` for each string, table or large number that they take: 40 of the 72 bytes of
   `string.upper('abc')`. `gsub` with a C# function, or with more than four captures, makes one for each capture.
-- **A new closure** takes 152 bytes.
-- **`pairs` and `ipairs` of a table with a metatable** make 128 to 168 bytes a loop, as does a host function that returns the three values
+- **A new closure** takes 160 bytes.
+- **`pairs` and `ipairs` of a table with a metatable** make 176 and 416 bytes a loop as IL2CPP code, as does a host function that returns the three values
   of a loop as a tuple.
 - **`rawget` and `rawset`** take 1.2% more instructions since they count their key for the time limit; most of it is not explained.
 - **`a .. b .. c`** is one string in register code, up to eight values at a time. Stack code (a dump, a debugger) still joins two at a time.
-- **The general call of a library function** costs about 1,000 instructions of NativeAOT code, which `string.format`, `gsub`, `upper` and
-  `table.concat` pay ([strings-registers](research/2026-12-24-strings-registers.md#what-is-left)).
+- **The general call of a library function** costs about 490 instructions of NativeAOT code beside those of the loop, 830 in `return f(x)` and
+  `g(f(x))`. `rawequal` and `tostring` make a `DynValue` ([library-calls](research/2026-12-25-library-calls.md#what-is-left)).
 - **Inline caches**: a site that once met an `__index` function stops caching for good. Members of C# objects have no cache. Two to four
   entries for each site were measured and dropped ([note](research/2026-12-22-constants-and-method-caches.md)).
 - **Lua 5.5 against 5.2**: `string.format("%02d:%02d")` takes 1.14 of the instructions; `string.rep`, `table.unpack`, `assert` and
@@ -227,8 +226,10 @@ suite](../src/DevTools/Research/Lua55/official-suite.md) 15 pass, and most of th
 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 
 - **`<close>`:** a `__close` handler cannot yield, and a coroutine cannot close itself.
-- **The debug library:** no hooks, no `getlocal` and `setlocal`; `getinfo` without the options `r` and `L`, without `extraargs`;
-  level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
+- **The debug library:** no hooks; `getinfo` without `activelines` (option `L`) and without `extraargs`: the lines of our instructions are
+  not those of Lua's (`else`, `end`, an expression over several lines), and the count of a chain of `__call` would need a field in
+  every frame; `getlocal` and `setlocal` list the named locals only, without Lua's `(for state)`, `(temporary)` and the varargs at negative
+  numbers; level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
   no metatable.
 - **The rest:** no `io.popen`; `pairs(io)` does not list the standard streams; a file has no metatable that a script can see;
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
@@ -236,8 +237,8 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
 - **Small, from the official tests**, each with its price in [the list of the
   stops](../src/DevTools/Research/Lua55/official-suite.md#what-is-behind-each-stop-and-what-a-repair-would-cost): `global _ENV = 1` is a syntax
   error ("_ENV is global when accessing variable '_ENV'") where Lua compiles it; a chain of more than 15 `__call` is not "too long" (100 are
-  followed); the message of a wrong argument says "userdata" for a file and not `FILE*`, and "table" without the `__name` where the library
-  reads the argument as a number or a string by itself (`("x"):rep(t)`); a call follows a chain of `__call` in a Lua 5.2 script too, where
+  followed); `coroutine.resume(t)` says "coroutine expected" where Lua 5.5 says "thread expected", and a method of a file called with
+  another value (`io.stdout.write(t)`) says what the method takes and not "FILE* expected"; a call follows a chain of `__call` in a Lua 5.2 script too, where
   Lua 5.2 looks once (`pcall` does as 5.2 does);
   `debug.getinfo` inside a `__close` handler after an error still sees the function that failed.
 - **Players for ARMv7:** `MOONSHARP_COMPACT_VALUES` has run on no device.

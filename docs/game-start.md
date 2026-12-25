@@ -100,12 +100,11 @@ None of this needs a change in MoonSharp.
   at most 3 to 5 ms at a time. This was without Unity's incremental collector. WebGL has no threads.
 
 ```csharp
-// On Unity's thread: the first Script reads Resources, and so does this.
+// On Unity's thread: the first Script reads Resources.
 var script = new Script();
-string text = Resources.Load<TextAsset>("MoonSharp/Scripts/main").text;
 
 // On another thread. Until it is done, nothing else may use this Script.
-DynValue main = await Task.Run(() => script.LoadString(text, null, "main.lua"));
+DynValue main = await Task.Run(() => script.LoadFile("main.lua"));
 
 // On Unity's thread again: a script calls your C# code, and that may call Unity.
 script.Call(main);
@@ -113,5 +112,6 @@ script.Call(main);
 
   - Create the first `Script` of the game on Unity's thread, as above. On another one its loader finds no scripts.
   - A module that `main` requires is loaded when it is required, on the thread that runs it.
+  - `LoadFile` and `require` take bytecode; `LoadString` and `DoString` refuse it.
   - Load only bytecode there. The compiler goes deep into nested source, and the stacks of other threads are small on
     phones: at the end of one, the player ends.

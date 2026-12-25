@@ -88,9 +88,9 @@ namespace DocSamples
 			},
 			["game-start.md csharp 3"] = new Context
 			{
-				Types = "public class TextAsset { public string text = \"print('loaded')\"; } public static class Resources { public static T Load<T>(string path) where T : new() { return new T(); } }",
 				Usings = "using System.Threading.Tasks;",
-				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;"
+					+ "using (var dump = new MemoryStream()) { var other = new Script(); other.Dump(other.LoadString(\"print('loaded')\", null, \"main.lua\"), dump); File.WriteAllBytes(\"main.lua\", dump.ToArray()); }",
 				Output = "loaded",
 			},
 			["await.md lua 1"] = new Context

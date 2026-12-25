@@ -8,6 +8,7 @@ reads Lua files with `require` and `dofile`, and has no limits: it is for your o
 A .NET or Unity host that uses `Script`:
 
 ```csharp
+using System;
 using MoonSharp.Interpreter;
 
 var script = Script.CreateSandboxed();
@@ -15,6 +16,7 @@ var script = Script.CreateSandboxed();
 try { script.DoString(code); }
 catch (ScriptInterruptedException) { Log("out of time"); }
 catch (InterpreterException e) { Log(e.DecoratedMessage); }
+catch (Exception e) { Log(e.ToString()); }                    // thrown by a C# function that you gave to the script
 ```
 
 What it sets, and how to name another value:
@@ -79,7 +81,9 @@ under Linux and macOS: it returns nil. On the .NET Framework and on Mono under W
 classes do not show it the methods that call C# by a name in text ([which](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
 Do not register `System.Type`, `MethodInfo` or another class of `System.Reflection`: `Type.InvokeMember` and `MethodInfo.Invoke` call
 anything. A command and a menu item write [a list of everything that a script can reach](registration.md#a-list-of-what-a-script-can-reach),
-with such members marked; keep it in version control.
+with such members marked; keep it in version control. One object is enough for the static members and the constructors of its type: `player:GetType()` and
+`player.__new()`. `[MoonSharpHidden]` takes a member out, and `RegisterProxyType` shows a class of yours in place of the real one. Each way
+to bind was [tried with a script that calls everything](research/2026-12-25-sandbox-bindings.md). Do not use `InteropRegistrationPolicy.Automatic` here.
 
 The JSON hosts (command line worker, browser, Java) take `timeLimitMs`, `instructionLimit` and `memoryLimit` when they
 create a context ([hosting.md](hosting.md#limits)). They have `load`, refuse dumps in it and from the host (unless the context was created with `allowBytecode`), and read modules only
@@ -104,7 +108,7 @@ without memory: a script that keeps its table or string in a global (set the glo
 | Attack | What stops it | What script and host see | Test |
 |---|---|---|---|
 | Endless loop | time | stopped | `Hostile_EndlessLoop` |
-| Endless recursion | nothing to set; memory, when the stack does not fit (up to 12 MB) | error "stack overflow" or "not enough memory" | `Hostile_EndlessRecursion` |
+| Endless recursion | nothing to set; memory, when the stack does not fit (up to 33 MB) | error "stack overflow" or "not enough memory" | `Hostile_EndlessRecursion` |
 | Endless tail recursion | time; memory, when the stack does not fit | stopped, or error "not enough memory" | `Hostile_EndlessRecursion` |
 | Endless recursion through `gsub`, `table.sort` and other C# functions | nothing to set: 200 levels | error "C stack overflow" | `Hostile_EndlessRecursion` |
 | Table that grows forever | memory | error "not enough memory" | `Hostile_GrowingTable` |
@@ -144,7 +148,8 @@ run the same files.
   text, come on top. With a limit of 64 MB, single scripts took a worker to 470 MB (.NET 8). Cap the process too
   ([hosting.md](hosting.md#memory)).
 - **Your own functions.** A C# function that a script can call has no limits. Memory behind userdata does not count. An
-  exception that is not a `ScriptRuntimeException` passes `pcall` and reaches the host as it is.
+  exception that is not a `ScriptRuntimeException` passes `pcall` and reaches the host as it is, not as an `InterpreterException`: a script that calls
+  `player:SetName(nil)` ends in your `ArgumentNullException`. Catch `Exception` around the call, or check the arguments.
 - **What a script gives to your functions.** Reading a table runs no code of the script: `Get`, the indexer, `RawGet`, `Length`, `Pairs`
   and the conversions do not ask its metatable. Code of the script runs when you call something of it: `Script.Call`, a function that you took as a delegate, and
   `CallbackArguments.AsStringUsingMeta`, which calls `__tostring`. The script still chooses every key, type and length, so take numbers and text where you can and check them.

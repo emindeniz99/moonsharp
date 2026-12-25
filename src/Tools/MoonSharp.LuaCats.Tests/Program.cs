@@ -38,7 +38,7 @@ namespace MoonSharp.LuaCats.Tests
 		// CoreModules.Preset_Complete with Debug, in both versions (docs/luacats.md).
 		static readonly string[] ExpectedGaps =
 		{
-			"debug.gethook", "debug.getlocal", "debug.sethook", "debug.setlocal", "io.popen",
+			"debug.gethook", "debug.sethook", "io.popen",
 		};
 
 		static int s_Failures;

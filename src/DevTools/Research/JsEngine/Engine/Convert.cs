@@ -25,14 +25,30 @@ namespace JsEngine
 		}
 
 		// The value of an object as something that is none: what its valueOf or toString gives.
-		bool ToPrimitive(ref Value v, bool textFirst, out Value result)
+		bool ToPrimitive(ref Value v, bool textFirst, out Value result, string hint = null)
 		{
 			result = v;
 
 			if (!v.HasProperties)
 				return true;
 
-			Value self = v;
+			Value self = v; // v can be in the old array after a call
+			int own;
+
+			if (!Spare(1, out own) || !Get(ref self, SymbolToPrimitive, own))
+				return false;
+
+			if (!Stack[own].IsNullish)
+			{
+				if (!Stack[own].IsFunction)
+					return FailType("Symbol.toPrimitive is not a function");
+
+				if (!CallWith((JsFunction)Stack[own].Object, self, 1, Value.Of(hint ?? (textFirst ? "string" : "number")), own))
+					return false;
+
+				result = Stack[own];
+				return !result.HasProperties || FailType("Cannot convert object to primitive value");
+			}
 
 			for (int k = 0; k < 2; k++)
 			{
@@ -278,7 +294,7 @@ namespace JsEngine
 			Value a, b;
 			double x, y;
 
-			if (!ToPrimitive(ref l, false, out a) || !ToPrimitive(ref r, false, out b))
+			if (!ToPrimitive(ref l, false, out a, op == 0 ? "default" : null) || !ToPrimitive(ref r, false, out b, op == 0 ? "default" : null))
 				return false;
 
 			if (op == 0 && (a.IsText || b.IsText))
@@ -339,7 +355,7 @@ namespace JsEngine
 			Value a, b;
 			double x, y;
 
-			if (!ToPrimitive(ref l, false, out a) || !ToPrimitive(ref r, false, out b))
+			if (!ToPrimitive(ref l, false, out a, "default") || !ToPrimitive(ref r, false, out b, "default"))
 				return -1;
 
 			if (a.IsText && b.IsText || a.Is(Tag.Symbol) || b.Is(Tag.Symbol))
@@ -409,7 +425,7 @@ namespace JsEngine
 				{
 					Value simple;
 
-					if (!ToPrimitive(ref Stack[at + k], textFirst, out simple))
+					if (!ToPrimitive(ref Stack[at + k], textFirst, out simple, textFirst ? null : "default"))
 						return false;
 
 					Stack[at + k].Set(ref simple);

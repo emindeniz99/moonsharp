@@ -30,11 +30,8 @@ namespace JsEngine
 			{
 				f.Shape = FunctionShape;
 
-				if (f.Name != null)
-					AddProperty(f, NameName, Flags.Configurable, Value.Of(f.Name));
-
-				if (f.Code != null)
-					AddProperty(f, NameLength, Flags.Configurable, Value.Of((double)f.Code.Length));
+				AddProperty(f, NameLength, Flags.Configurable, Value.Of((double)(f.Code != null ? f.Code.Length : f.Length)));
+				AddProperty(f, NameName, Flags.Configurable, Value.Of(f.Name ?? ""));
 
 				if (f.Code != null && f.IsConstructor)
 				{
@@ -73,6 +70,8 @@ namespace JsEngine
 				case Tag.String:
 				case Tag.Rope:
 					return StringProto;
+				case Tag.Symbol:
+					return SymbolProto;
 				case Tag.Number:
 					return NumberProto;
 				case Tag.Boolean:
@@ -751,6 +750,24 @@ namespace JsEngine
 
 		bool InstanceOf(ref Value v, ref Value f, int to)
 		{
+			if (f.HasProperties)
+			{
+				int own;
+				Value left = v, right = f;
+
+				if (!Spare(1, out own) || !Get(ref f, SymbolHasInstance, own))
+					return false;
+
+				if (Stack[own].IsFunction)
+				{
+					if (!CallWith((JsFunction)Stack[own].Object, right, 1, left, own))
+						return false;
+
+					Stack[to].SetBoolean(Stack[own].Truthy);
+					return true;
+				}
+			}
+
 			if (!f.IsFunction)
 				return FailType("Right-hand side of 'instanceof' is not " + (f.HasProperties ? "callable" : "an object"));
 

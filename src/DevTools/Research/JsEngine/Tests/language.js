@@ -74,6 +74,15 @@ log("destructuring nothing 2", () => { const {} = undefined; });
 log("destructuring keys", () => { let k = "a"; const { [k]: x, ["b"]: y = 2, 0: z } = { a: 1, 0: 9 }; return [x, y, z]; });
 log("defaults run late", () => { let n = 0; const f = () => ++n; const { a = f(), b = f() } = { a: 1 }; return [a, b, n]; });
 log("swap in a loop", () => { let a = 0, b = 1; for (let i = 0; i < 10; i++) [a, b] = [b, a + b]; return a; });
+// ---- symbols ----
+log("symbols as keys", () => { const s = Symbol("s"), t = Symbol("s"), o = { [s]: 1, a: 2 }; o[t] = 3; return [o[s], o[t], s === t, Object.keys(o), typeof s, String(s), s.toString(), s.description, Symbol().description, s in o, delete o[t], o[t]]; });
+log("symbols are no texts", () => { const r = []; const s = Symbol("q"); for (const f of [() => s + "", () => `${s}`, () => +s, () => new Symbol()]) try { r.push(f()); } catch (e) { r.push(e.name); } return [r, !s, s == s, s == Object]; });
+log("Symbol.for", () => [Symbol.for("a") === Symbol.for("a"), Symbol.keyFor(Symbol.for("a")), Symbol.keyFor(Symbol("a")), Symbol.iterator.description, Symbol.iterator === Symbol.iterator]);
+log("symbols in classes and spread", () => { const s = Symbol("m"); class A { [s]() { return 1; } static [s] = 2; get [Symbol.toStringTag]() { return "A"; } } const o = { ...{ [s]: 3 } }; return [new A()[s](), o[s], A.prototype[s].name]; });
+log("Symbol.toPrimitive", () => { const o = { [Symbol.toPrimitive](h) { return h; } }; return [o + "", `${o}`, o * 1, o == "default", [o] + ""]; });
+log("Symbol.hasInstance", () => { class Even { static [Symbol.hasInstance](n) { return n % 2 === 0; } } return [2 instanceof Even, 3 instanceof Even]; });
+log("length and name of library functions", () => [[].push.length, [].push.name, Object.keys.length, Symbol.length, Object.keys([].push)]);
+log("computed fields", () => { let n = 0; const k = "k"; class A { [k + ++n] = n; static [k] = this.name; [Symbol.for("f")] = 5; } return [new A(), new A(), A.k, new A()[Symbol.for("f")], n]; });
 // ---- classes ----
 class Shape { constructor(n) { this.n = n; } area() { return 0; } describe() { return this.n + ":" + this.area(); } static make(...a) { return new this(...a); } get kind() { return "shape"; } }
 class Square extends Shape { constructor(s) { super("sq"); this.s = s; } area() { return this.s ** 2; } describe() { return super.describe() + "!"; } get kind() { return "sq/" + super.kind; } static make(s) { return super.make(s + 1); } }

@@ -222,7 +222,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   of `ci.yml` would be one line, and a download from lua.org in each run.
 - **Tests:** run the official suite of Lua 5.2 in CI, with `suite/workarounds.txt` shrinking. Nothing measures that a coroutine with
   `AutoYieldCounter` gives the fast path back. After one failed assertion, `TestRunner` repeats its message in every later failure.
-  `QueueOverGrowingIntegerKeysStaysSmall` failed as NativeAOT code on ARM64 macOS; its next run there prints the number. Dead code in the
+  `QueueOverGrowingIntegerKeysStaysSmall` failed twice as NativeAOT code on ARM64 macOS (2.4 MB); since then it asks the collector for its
+  live bytes, because `GC.GetTotalMemory` counts too much there. Whether that was all, the next run there shows. Dead code in the
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.

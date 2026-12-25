@@ -344,22 +344,22 @@ namespace JsEngine.Parsing
 				return n;
 			}
 
-			if (L.Kind == T.Less && m_Jsx != null && !(m_TS && m_ArrowAt == start && m_Jsx.IsArrow(this)))
+			if (L.Kind == T.Less && (m_TS || m_Jsx != null))
 			{
-				Expression element = m_Jsx.Element(this);
+				if (m_Jsx != null && !(m_TS && m_ArrowAt == start && m_Jsx.IsArrow(this)))
+				{
+					Expression element = m_Jsx.Element(this);
 
-				if (operand)
-					return element;
+					if (operand)
+						return element;
 
-				// Also <a /> < b, as in TypeScript.
-				if (L.Kind == T.Less)
-					FailAt("JSX expressions must have one parent element", start);
+					// Also <a /> < b, as in TypeScript.
+					if (L.Kind == T.Less)
+						FailAt("JSX expressions must have one parent element", start);
 
-				return Exponent(element, start);
-			}
+					return Exponent(element, start);
+				}
 
-			if (m_TS && L.Kind == T.Less)
-			{
 				// <T>(x) => x, or the old cast <T>x
 				m_CastAt = start;
 

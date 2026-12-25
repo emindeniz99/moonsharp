@@ -143,6 +143,12 @@ static class App
 		if (args[0] == "typecheck")
 			return JsEngine.TypeCheck.Trial.Run(args);
 
+		if (args[0] == "packages")
+			return Packages.Run(runtime, args);
+
+		if (args[0] == "resolve")
+			return Packages.Resolve(args[1]);
+
 		if (args[0] == "tsc")
 			return CheckTypes.Run(runtime, args);
 

@@ -25,6 +25,8 @@ namespace JsEngine.Parsing
 		public bool TypeScript;
 		/// <summary>What reads JSX in this file, a new one for each. Null: a &lt; where an expression begins is a mistake.</summary>
 		public JsxReader Jsx;
+		/// <summary>Not null: the text is the body of a function with these parameters, such as a module of CommonJS. The program is an expression with the function.</summary>
+		public string[] Parameters;
 		/// <summary>The file, for a mistake that has to do with its name.</summary>
 		public string File;
 		/// <summary>How deep statements and expressions may nest. An error beyond it, not a stack overflow.</summary>
@@ -79,6 +81,7 @@ namespace JsEngine.Parsing
 		{
 			m_Names = options.Names ?? new NameTable();
 			m_Jsx = options.Jsx;
+			m_Parameters = options.Parameters;
 			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript && m_Jsx == null, GoesOn = options.GoesOn };
 			m_Refs = new Identifier[source.Length / 8 + 16]; // about as many as a script that is not minified has
 			m_RefScopes = new Scope[m_Refs.Length];
@@ -631,6 +634,9 @@ namespace JsEngine.Parsing
 			int mark = m_Sp, octalAt = -1;
 			bool directives = true;
 
+			if (m_Parameters != null)
+				Push(ParseWhole());
+
 			while (L.Kind != T.EOF)
 			{
 				Statement s = ParseStatementListItem();
@@ -670,6 +676,27 @@ namespace JsEngine.Parsing
 				program.UseCount = m_RefCount;
 
 			return program;
+		}
+
+		readonly string[] m_Parameters;
+
+		Statement ParseWhole()
+		{
+			var f = new FunctionNode(NodeKind.FunctionExpression) { Params = new Node[m_Parameters.Length], SimpleParameters = true };
+			Outer outer = EnterFunction(false, false, false);
+			OpenScope(ScopeKind.Function);
+
+			for (int k = 0; k < m_Parameters.Length; k++)
+			{
+				var id = new Identifier { Name = m_Names.Intern(m_Parameters[k]) };
+				Declare(id, VariableKind.Parameter);
+				f.Params[k] = id;
+			}
+
+			f.Body = ParseFunctionBody(f, true);
+			f.Scope = CloseScope();
+			LeaveFunction(outer);
+			return Finish(new ExpressionStatement { Expression = Finish(f, 0) }, 0);
 		}
 
 		// "use strict" at the start of a body. False when the statement ends the directives.
@@ -1929,7 +1956,8 @@ namespace JsEngine.Parsing
 			return true;
 		}
 
-		BlockStatement ParseFunctionBody(FunctionNode f)
+		// isWhole: the text is the body, without { and }.
+		BlockStatement ParseFunctionBody(FunctionNode f, bool isWhole = false)
 		{
 			var block = new BlockStatement();
 
@@ -1942,13 +1970,15 @@ namespace JsEngine.Parsing
 			if (!f.SimpleParameters)
 				m_Scope.BodyStart = start;
 
-			Expect(T.LBrace);
+			if (!isWhole)
+				Expect(T.LBrace);
+
 			int mark = m_Sp, octalAt = -1;
 			bool directives = true, sawBefore = m_SawUseStrict;
 			int labels = m_LabelCount;
 			m_SawUseStrict = false;
 
-			while (L.Kind != T.RBrace && L.Kind != T.EOF)
+			while ((isWhole || L.Kind != T.RBrace) && L.Kind != T.EOF)
 			{
 				Statement s = ParseStatementListItem();
 				directives = directives && Directive(s, ref octalAt);
@@ -1973,7 +2003,10 @@ namespace JsEngine.Parsing
 			f.ContainsYield = m_ContainsYield;
 			f.ContainsAwait = m_ContainsAwait;
 			m_Depth--;
-			Expect(T.RBrace);
+
+			if (!isWhole)
+				Expect(T.RBrace);
+
 			return Finish(block, start);
 		}
 

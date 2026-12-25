@@ -13,5 +13,6 @@
     <Compile Include="../TypeCheck/*.cs" />
     <ProjectReference Include="../Engine/Engine.csproj" />
     <ProjectReference Include="../Modules/Jsx/JsEngine.Jsx.csproj" />
+    <ProjectReference Include="../Modules/Packages/JsEngine.Packages.csproj" />
   </ItemGroup>
 </Project>

@@ -11,3 +11,6 @@ using System.Runtime.CompilerServices;
 #if JSENGINE_JSX
 [assembly: InternalsVisibleTo("JsEngine.Jsx")]
 #endif
+#if JSENGINE_PACKAGES
+[assembly: InternalsVisibleTo("JsEngine.Packages")]
+#endif

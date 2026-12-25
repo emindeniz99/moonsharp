@@ -193,10 +193,13 @@ namespace JsEngine
 
 		// A script as a function of its own. What it declares at its top others see: var and functions as properties of the global object, let, const and class in
 		// cells that the runtime keeps. isEval: those are its own, and what it adds to the global object can be deleted. frame: variables that a debugger lets it use.
-		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
+		// parameters: the source is the body of a function with these, and the script gives the function.
+		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null, string[] parameters = null)
 		{
 			ParseError error;
-			Program program = Parser.Parse(source, OptionsFor(runtime, file, typeScript), out error);
+			ParserOptions options = OptionsFor(runtime, file, typeScript);
+			options.Parameters = parameters;
+			Program program = Parser.Parse(source, options, out error);
 
 			if (program == null)
 				throw Refused(error, file);
@@ -204,6 +207,9 @@ namespace JsEngine
 			RefuseForms(program, source, file);
 			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null };
 			var added = new Many<ScriptVariable>();
+
+			if (parameters != null)
+				c.m_File = file; // import() in it
 
 			for (int k = 0; k < program.Scope.Count; k++)
 			{

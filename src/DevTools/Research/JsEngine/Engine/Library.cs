@@ -198,6 +198,7 @@ namespace JsEngine
 
 		// ---- what the instructions make ----
 
+		internal PlainObject NewPlain() { return new PlainObject(ObjectShape); }
 		internal JsObject NewProto() { return new PlainObject(ObjectShape) { IsProto = true }; }
 
 		// ---- for Library/*.cs: what a script finds ----

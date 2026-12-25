@@ -223,7 +223,7 @@ namespace JsEngine
 			return SetWithReceiver(start, at, name, value, receiver, out done) && (done || Refuse("'set' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
 		}
 
-		bool HasKey(JsObject start, int at, Name name, out bool found)
+		internal bool HasKey(JsObject start, int at, Name name, out bool found)
 		{
 			found = false;
 
@@ -314,7 +314,7 @@ namespace JsEngine
 		}
 
 		// GetOwn for everything; false is an error.
-		bool FindOwn(JsObject o, int at, Name name, out Descriptor d, out bool found)
+		internal bool FindOwn(JsObject o, int at, Name name, out Descriptor d, out bool found)
 		{
 			ProxyTarget p = m_HasProxy ? ProxyOf(o) : null;
 			JsFunction trap;

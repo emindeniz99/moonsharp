@@ -1,5 +1,6 @@
-// What run.py puts around each library: the same clock, timers and random numbers for both engines, and log(name, f).
-(function () {
+// What run.py runs before each library: the same clock, timers and random numbers for both engines, and log(name, f).
+globalThis.common = (function () {
+  const real = globalThis.setTimeout;
   const out = [], timers = []; let now = 1700000000000, id = 0, seed = 12345;
   globalThis.URL = undefined; // of the host, not of the language
   const RealDate = Date; Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } };
@@ -23,12 +24,7 @@
     let state = 1; const pick = (l) => { state = Math.imul(state ^ state >>> 15, 1 | state) + 0x6D2B79F5 | 0; return l[(state >>> 0) % l.length]; };
     for (const k of Object.keys(o).sort()) { if (typeof o[k] !== "function" || but.includes(k)) continue; const all = []; for (let n = 0; n < times; n++) { const values = make(), args = Array.from({ length: pick([0, 1, 1, 2, 2, 2, 3, 3, 4]) }, () => pick(values)); let s; try { s = show(o[k](...args)); } catch (e) { s = "threw " + (e && e.name); } all.push(s.length > 300 ? s.slice(0, 300) + s.length : s); } out.push(name + "." + k + ": " + all.join(" | ")); }
   }
-  const module = { exports: {} };
-  (function (module, exports, require, process, global, window, self, define) {
-/*LIBRARY*/
-  }).call(globalThis, module, module.exports, (n) => { throw new Error("no module " + n); }, { env: { NODE_ENV: "development" } });
-  const lib = module.exports;
-/*SCRIPT*/
-  pump();
-  return () => out.join("\n");
-})()
+  const print = console.log;
+  // After the script: runs the timers, and prints when nothing is left to do.
+  return { log, show, callAll, setTimeout, clearTimeout, setInterval, clearInterval, end() { pump(); real(() => { for (const line of out) print(line); }, 1); } };
+})();

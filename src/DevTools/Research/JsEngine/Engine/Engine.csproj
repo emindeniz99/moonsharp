@@ -15,5 +15,6 @@
     <InternalsVisibleTo Include="app" />
     <InternalsVisibleTo Include="JsEngine.Temporal" />
     <InternalsVisibleTo Include="JsEngine.Jsx" />
+    <InternalsVisibleTo Include="JsEngine.Packages" />
   </ItemGroup>
 </Project>

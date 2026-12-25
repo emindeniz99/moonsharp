@@ -448,7 +448,7 @@ namespace JsEngine
 			var order = new List<Module>();
 			Order(m, order, new HashSet<Module>());
 
-			bool runs = RunModules(order, 0, m, promise);
+			bool runs = RunModules(order, 0, m, promise, "");
 
 			if (!runs && m.State == ModuleState.Linked)
 				m.Fail(Error); // something that it imports failed

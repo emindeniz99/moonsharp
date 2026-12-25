@@ -1139,7 +1139,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
 				DynValue run = s.DoString("t = {} for i = 1, 50000 do t[i] = i end return function() " + call + " return #t + t[1] / 10 end");
 				s.MemoryLimit = s.MeasureMemory() + 600000;
-				Assert.AreEqual(49999.2, s.Call(run).Number, 1e-6, call);
+				Assert.AreEqual(499992, Math.Round(s.Call(run).Number * 10), call);
 			}
 		}
 

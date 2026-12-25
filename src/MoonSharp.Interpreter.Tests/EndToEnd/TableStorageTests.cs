@@ -1422,7 +1422,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				long before = script.MeasureMemory();
 				script.DoString("for i = 1, 500 do pop() end for i = 1, 200 do t[#t + 1] = i end");
 				Assert.AreEqual(700, script.DoString("return #t").Number, pop);
-				Assert.AreEqual(before, script.MeasureMemory(), 500, pop);
+				Assert.Less(Math.Abs(script.MeasureMemory() - before), 500, pop);
 				script.DoString("t[3] = nil");
 				Assert.Greater(script.MeasureMemory(), before + 10000, pop + ", an ordinary table");
 			}

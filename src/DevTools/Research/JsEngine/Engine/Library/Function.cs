@@ -27,7 +27,7 @@ namespace JsEngine
 		void SetupFunction()
 		{
 			Constructor("Function", 1, FunctionProto, (r, at, n, to) => r.FunctionFromText(at, n, to, "function"));
-			Method(FunctionProto, "toString", 0, (r, at, n, to) => r.Stack[at].IsFunction ? r.Return(to, Value.Of(SourceOf((JsFunction)r.Stack[at].Object)))
+			Method(FunctionProto, "toString", 0, (r, at, n, to) => r.Stack[at].IsFunction ? r.Return(to, SourceOf((JsFunction)r.Stack[at].Object))
 				: r.FailType("Function.prototype.toString requires that 'this' be a Function"));
 			Method(FunctionProto, "call", 1, (r, at, n, to) =>
 			{
@@ -63,7 +63,7 @@ namespace JsEngine
 			m_HasInstance = Method(FunctionProto, SymbolHasInstance, "[Symbol.hasInstance]", 1, (r, at, n, to) =>
 			{
 				Value self = r.Stack[at], v = r.Argument(at, n, 0);
-				return self.IsFunction ? r.IsInstance(ref v, ref self, to) : r.Return(to, Value.Of(false));
+				return self.IsFunction ? r.IsInstance(ref v, ref self, to) : r.Return(to, false);
 			}, Flags.None);
 
 			var thrower = new JsFunction { Name = "", Native = (r, at, n, to) => r.FailType("'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the arguments objects for calls to them") };
@@ -203,7 +203,7 @@ namespace JsEngine
 
 			f.Name = "bound " + name;
 			Define(f, NameName, Flags.Configurable, Value.Of(f.Name));
-			return Return(to, Value.Of(f));
+			return Return(to, f);
 		}
 
 		public bool CallBound(BoundFunction bound, int at, int n, int to)
@@ -300,7 +300,7 @@ namespace JsEngine
 
 			for (int k = 0; k < n; k++)
 			{
-				if (!ToText(ref Stack[at + 1 + k], out text) || !HoldText(text))
+				if ((text = ToText(ref Stack[at + 1 + k])) == null || !HoldText(text))
 				{
 					m_HeldBytes = held;
 					return false;
@@ -330,7 +330,7 @@ namespace JsEngine
 			made.Code.Source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
 			made.Code.Start = 1;
 			made.Code.End = source.Length - 1;
-			return Return(to, Value.Of(made));
+			return Return(to, made);
 		}
 
 		// And no more than one: "}); (function() {" would end it and begin another one.

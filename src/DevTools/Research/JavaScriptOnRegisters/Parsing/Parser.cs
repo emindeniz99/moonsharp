@@ -559,6 +559,8 @@ namespace JsEngine.Parsing
 								v.NeedsCheck = outer == null || !outer.ClassMember; // its own name in extends and in computed keys
 							else if (outer == null)
 								v.NeedsCheck = id.Start < v.Declared;
+							else if (v.Kind == VariableKind.Parameter)
+								v.NeedsCheck = outer.Start < s.BodyStart; // only a function among the parameters can run before they all have their values
 							else
 								v.NeedsCheck = outer.Hoisted || outer.Start < v.Declared;
 						}
@@ -646,6 +648,9 @@ namespace JsEngine.Parsing
 
 			if (!Failed)
 				ResolveReferences();
+				program.Uses = m_Refs;
+				program.UsedIn = m_RefScopes;
+				program.UseCount = m_RefCount;
 
 			return program;
 		}

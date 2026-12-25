@@ -27,7 +27,7 @@ namespace JsEngine
 				if (r.NewTarget != null)
 					return r.FailType("Symbol is not a constructor");
 
-				return (n == 0 || r.Stack[at + 1].IsUndefined || r.ToText(ref r.Stack[at + 1], out description)) && r.Return(to, Value.Of(Tag.Symbol, r.NewSymbol(description)));
+				return (n == 0 || r.Stack[at + 1].IsUndefined || (description = r.ToText(ref r.Stack[at + 1])) != null) && r.Return(to, Value.Of(Tag.Symbol, r.NewSymbol(description)));
 			});
 
 			foreach (Name known in new[] { SymbolIterator, SymbolAsyncIterator, SymbolHasInstance, SymbolToPrimitive, SymbolToStringTag, SymbolSpecies, SymbolIsConcatSpreadable, SymbolUnscopables,
@@ -39,7 +39,7 @@ namespace JsEngine
 				string key = "undefined";
 				Name found;
 
-				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out key) || !r.Work(key.Length >> 3))
+				if (n > 0 && (key = r.ToText(ref r.Stack[at + 1])) == null || !r.Work(key.Length >> 3))
 					return false;
 
 				r.m_SymbolsByKey = r.m_SymbolsByKey ?? new Dictionary<string, Name>();

@@ -163,6 +163,9 @@ namespace JsEngine
 			if (register == 0)
 				return null;
 
+			if (m_Held.Count > 0 && register >= m_FirstHeld && register < m_FirstHeld + m_Held.Count)
+				return m_Held[register - m_FirstHeld];
+
 			for (int k = m_InRegisters.Count - 1; k >= 0; k--)
 				if (m_InRegisters[k].Slot == register)
 					return m_InRegisters[k];

@@ -345,7 +345,10 @@ namespace JsEngine
 				return true;
 
 			Shape shape = MakeInstance(target, usual);
-			NewTarget = target;
+
+			if (!ReferenceEquals(NewTarget, target))
+				NewTarget = target;
+
 			return shape != null && HasPrototype(target, shape);
 		}
 
@@ -467,6 +470,13 @@ namespace JsEngine
 
 		bool ReadField(ref Value v, ref PropertyCache c, Name name, int to)
 		{
+			// A method of a text: the loop looks at objects only.
+			if (v.IsString && StringProto.Shape == c.Shape && c.Holder == null && c.Epoch == Epoch && c.Slot >= 0)
+			{
+				Stack[to].Set(ref StringProto.At(c.Slot));
+				return true;
+			}
+
 			if (IsRemembered(ref v, ref c))
 				return CallGetter((Accessor)c.Holder.At(c.Slot).Object, v, to);
 
@@ -475,7 +485,7 @@ namespace JsEngine
 			if (start == null)
 				return false;
 
-			// The cache of a method of a text or a function: the loop looks at objects only.
+			// The same for a function.
 			if (start.Shape == c.Shape && c.Epoch == Epoch && c.Slot >= 0)
 			{
 				Stack[to].Set(ref (c.Holder != null ? ref c.Holder.At(c.Slot) : ref start.Slot(c.Slot)));
@@ -698,17 +708,19 @@ namespace JsEngine
 		// "12" is the same key as 12.
 		public static int IndexOf(string key)
 		{
-			if (key.Length == 0 || key.Length > 9 || key[0] < '0' || key[0] > '9' || (key[0] == '0' && key.Length > 1))
+			ReadOnlySpan<char> s = key;
+
+			if (s.Length == 0 || s.Length > 9 || s[0] < '0' || s[0] > '9' || s[0] == '0' && s.Length > 1)
 				return -1;
 
 			int n = 0;
 
-			foreach (char c in key)
+			for (int k = 0; k < s.Length; k++)
 			{
-				if (c < '0' || c > '9')
+				if (s[k] < '0' || s[k] > '9')
 					return -1;
 
-				n = 10 * n + (c - '0');
+				n = 10 * n + (s[k] - '0');
 			}
 
 			return n;
@@ -739,7 +751,7 @@ namespace JsEngine
 			if (key.HasProperties)
 				return ToPrimitive(ref key, true, out simple) && KeyOf(ref simple, add, out at, out name);
 
-			if (!ToText(ref key, out text))
+			if ((text = ToText(ref key)) == null)
 				return false;
 
 			at = IndexOf(text);
@@ -891,7 +903,7 @@ namespace JsEngine
 				if (key.HasProperties)
 					return FailType("Cannot read properties of " + TextOf(v));
 
-				return ToText(ref key, out text) && StartOf(ref v, NameOf(text, true), "read") != null;
+				return (text = ToText(ref key)) != null && StartOf(ref v, NameOf(text, true), "read") != null;
 			}
 
 			// An object as a map: the same as below, without the ways that it does not need.
@@ -980,7 +992,7 @@ namespace JsEngine
 				if (key.HasProperties)
 					return FailType("Cannot use 'in' operator to search for '" + ReceiverText(key) + "' in " + TextOf(v));
 
-				return ToText(ref key, out text) && ToText(ref v, out other) && FailType("Cannot use 'in' operator to search for '" + text + "' in " + other);
+				return (text = ToText(ref key)) != null && (other = ToText(ref v)) != null && FailType("Cannot use 'in' operator to search for '" + text + "' in " + other);
 			}
 
 			bool isArray = v.IsArray;
@@ -993,7 +1005,7 @@ namespace JsEngine
 			if (name != null && name.IsPrivate)
 			{
 				JsObject holder = PrivateHolder(o, name);
-				return Return(to, Value.Of(holder != null && holder.Shape.Find(name) >= 0));
+				return Return(to, holder != null && holder.Shape.Find(name) >= 0);
 			}
 
 			bool found = name == NameLength && ArrayAbove(o) != null;
@@ -1007,7 +1019,7 @@ namespace JsEngine
 			}
 
 			if (!found && EndsAtProxy(o))
-				return HasKey(o, at, name, out found) && Return(to, Value.Of(found));
+				return HasKey(o, at, name, out found) && Return(to, found);
 
 			for (; o != null && !found; o = Above(o))
 			{
@@ -1381,7 +1393,7 @@ namespace JsEngine
 			if (m_HasProxy && ProxyOf(o) != null)
 			{
 				bool done;
-				return DeleteKey(o, at, name, out done) && Return(to, Value.Of(done)) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
+				return DeleteKey(o, at, name, out done) && Return(to, done) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
 			}
 
 			if (self.IsText && (name == NameLength || at >= 0 && at < Rope.LengthOf(self.Object)))
@@ -1493,7 +1505,7 @@ namespace JsEngine
 			}
 
 			if (!v.HasProperties)
-				return Return(to, Value.Of(false));
+				return Return(to, false);
 
 			Value self = v;
 			int at = Top();

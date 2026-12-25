@@ -72,7 +72,7 @@ namespace JsEngine
 
 					return true;
 				case Op.Callee:
-					return Return(a, Value.Of(self));
+					return Return(a, self);
 				case Op.CheckThis:
 					return !Stack[bp].IsHole || Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
 				case Op.SetHome:
@@ -353,14 +353,14 @@ namespace JsEngine
 					{
 						string specifier, type = null;
 
-						if (!ToText(ref b, out specifier) || !TypeOf(ref Stack[bp + i.B + 1], out type))
+						if ((specifier = ToText(ref b)) == null || !TypeOf(ref Stack[bp + i.B + 1], out type))
 						{
 							if (m_Stopped)
 								return false;
 
 							JsObject failed = NewPromise();
 							RejectPromise(failed, Error);
-							return Return(a, Value.Of(failed));
+							return Return(a, failed);
 						}
 
 						return Import(specifier, type, (string)c.Object, a);
@@ -370,7 +370,7 @@ namespace JsEngine
 						if (i.N == 0)
 						{
 							Charge(PlainObject.Bytes + 100);
-							return Return(a, Value.Of(new PlainObject(m_DisposerShape) { Data = new Disposer() }));
+							return Return(a, new PlainObject(m_DisposerShape) { Data = new Disposer() });
 						}
 
 						var d = (Disposer)((PlainObject)Stack[a].Object).Data;
@@ -396,7 +396,7 @@ namespace JsEngine
 					}
 				case Op.EvalVariables:
 					Charge(PlainObject.Bytes);
-					return Return(a, Value.Of(new PlainObject(NewRoot(null)) { Data = new EvalVariables() }));
+					return Return(a, new PlainObject(NewRoot(null)) { Data = new EvalVariables() });
 				case Op.DeclareIn:
 					{
 						JsObject o = ObjectOf(ref Stack[a]);
@@ -407,7 +407,7 @@ namespace JsEngine
 						return true;
 					}
 				case Op.IsEval:
-					return Return(a, Value.Of(b.IsFunction && b.Object == m_Eval));
+					return Return(a, b.IsFunction && b.Object == m_Eval);
 				case Op.DirectEval:
 					return DirectEval(function.Sites[function.Code[m_Pc].A], bp, b, bp + i.C, a);
 				case Op.Site:

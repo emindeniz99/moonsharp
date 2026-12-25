@@ -8,7 +8,8 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		readonly Name NameLength, NamePrototype, NameConstructor, NameToString, NameValueOf, NameMessage, NameName;
-		public readonly JsObject ObjectProto, FunctionProto, ArrayProto, StringProto, SymbolProto, NumberProto, BooleanProto, RegExpProto;
+		public readonly JsObject ObjectProto, FunctionProto, ArrayProto, SymbolProto, NumberProto, BooleanProto, RegExpProto;
+		public readonly PlainObject StringProto;
 		public readonly PlainObject Global;
 		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
@@ -32,7 +33,7 @@ namespace JsEngine
 			FunctionProto = new JsFunction { Name = "", Native = (r, at, n, to) => r.Return(to, Value.Undefined), Shape = ObjectShape, IsProto = true };
 			FunctionShape = new Shape(FunctionProto);
 			ArrayProto = new JsArray(ObjectShape, new Value[0], 0) { IsProto = true };
-			StringProto = NewProto();
+			StringProto = (PlainObject)NewProto();
 			SymbolProto = NewProto();
 			NumberProto = NewProto();
 			BooleanProto = NewProto();
@@ -185,7 +186,7 @@ namespace JsEngine
 		{
 			string text;
 			StartClock();
-			return ToText(ref v, out text) ? text : "[object]";
+			return (text = ToText(ref v)) != null ? text : "[object]";
 		}
 
 		// ---- what the instructions make ----
@@ -460,6 +461,31 @@ namespace JsEngine
 			return true;
 		}
 
+		// Without a Value in between, whose reference would be one store more.
+		bool Return(int to, string s)
+		{
+			Stack[to].SetObject(Tag.String, s);
+			return true;
+		}
+
+		bool Return(int to, JsObject o)
+		{
+			Stack[to].SetObject(o.Kind == ObjectKind.Array ? Tag.Array : o.Kind == ObjectKind.Function ? Tag.Function : Tag.Object, o);
+			return true;
+		}
+
+		bool Return(int to, double d)
+		{
+			Stack[to].SetNumber(d);
+			return true;
+		}
+
+		bool Return(int to, bool b)
+		{
+			Stack[to].SetBoolean(b);
+			return true;
+		}
+
 		bool NumberArgument(int at, int count, int k, out double d)
 		{
 			d = double.NaN;
@@ -531,24 +557,38 @@ namespace JsEngine
 			return o != null || FailType("the methods of arrays are there for arrays only");
 		}
 
-		bool ThisText(int at, out string s)
+		// These give null when the error is there.
+		string ThisText(int at)
 		{
 			ref Value v = ref Stack[at];
-			s = v.IsString ? (string)v.Object : null;
 
-			return s != null || (v.IsNullish ? FailType("String.prototype." + NativeName(at) + " called on null or undefined") : ToText(ref v, out s));
+			if (v.IsString)
+				return (string)v.Object;
+
+			if (!v.IsNullish)
+				return ToText(ref v);
+
+			FailType("String.prototype." + NativeName(at) + " called on null or undefined");
+			return null;
 		}
 
-		bool FunctionArgument(int at, int count, int k, out JsFunction f)
+		JsFunction FunctionArgument(int at, int count, int k)
 		{
-			f = k < count && Stack[at + 1 + k].IsFunction ? (JsFunction)Stack[at + 1 + k].Object : null;
-			return f != null || FailType((k >= count ? "undefined" : Described(ref Stack[at + 1 + k])) + " is not a function");
+			if (k < count && Stack[at + 1 + k].IsFunction)
+				return (JsFunction)Stack[at + 1 + k].Object;
+
+			FailType((k >= count ? "undefined" : Described(ref Stack[at + 1 + k])) + " is not a function");
+			return null;
 		}
 
-		bool ObjectArgument(int at, int count, int k, out JsObject o)
+		JsObject ObjectArgument(int at, int count, int k)
 		{
-			o = k < count ? ObjectOf(ref Stack[at + 1 + k]) : null;
-			return o != null || FailType(k >= count || Stack[at + 1 + k].IsNullish ? "Cannot convert undefined or null to object" : NativeName(at) + " called on non-object");
+			JsObject o = k < count ? ObjectOf(ref Stack[at + 1 + k]) : null;
+
+			if (o == null)
+				FailType(k >= count || Stack[at + 1 + k].IsNullish ? "Cannot convert undefined or null to object" : NativeName(at) + " called on non-object");
+
+			return o;
 		}
 	}
 }

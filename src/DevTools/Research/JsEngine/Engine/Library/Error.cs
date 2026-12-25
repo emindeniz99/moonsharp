@@ -18,12 +18,12 @@ namespace JsEngine
 					if (!r.ReadPrototype(r.m_ErrorProtos[name]))
 						return false;
 
-					if (n > 0 && !r.Stack[at + 1].IsUndefined && !r.ToText(ref r.Stack[at + 1], out message))
+					if (n > 0 && !r.Stack[at + 1].IsUndefined && (message = r.ToText(ref r.Stack[at + 1])) == null)
 						return false;
 
 					// Of a class that extends this one the constructor is no part of the way to the error either.
 					JsObject error = r.MakeError(proto, message, r.NewTarget != null && r.NewTarget.Native == null ? r.NewTarget : null);
-					return r.AddCause(error, r.Argument(at, n, 1)) && r.Return(to, Value.Of(error));
+					return r.AddCause(error, r.Argument(at, n, 1)) && r.Return(to, error);
 				});
 				Define(proto, NameName, Flags.Writable | Flags.Configurable, Value.Of(name));
 				Define(proto, NameMessage, Flags.Writable | Flags.Configurable, Value.Of(""));
@@ -39,7 +39,7 @@ namespace JsEngine
 				if (!r.ReadPrototype(r.m_ErrorProtos["AggregateError"]))
 					return false;
 
-				if (n > 1 && !r.Stack[at + 2].IsUndefined && !r.ToText(ref r.Stack[at + 2], out message) || !r.Reserve(1, out list) || !r.Return(list, r.Argument(at, n, 0)) || !r.ToList(list))
+				if (n > 1 && !r.Stack[at + 2].IsUndefined && (message = r.ToText(ref r.Stack[at + 2])) == null || !r.Reserve(1, out list) || !r.Return(list, r.Argument(at, n, 0)) || !r.ToList(list))
 					return false;
 
 				JsObject error = r.MakeError(r.m_ErrorProtos["AggregateError"], message);
@@ -55,7 +55,7 @@ namespace JsEngine
 					return false;
 
 				r.Define(error, r.NameOf("errors", true), Flags.Writable | Flags.Configurable, Value.Of(r.MakeArray(copy, copy.Length)));
-				return r.Return(to, Value.Of(error));
+				return r.Return(to, error);
 			});
 			Define(aggregate, NameName, Flags.Writable | Flags.Configurable, Value.Of("AggregateError"));
 			Define(aggregate, NameMessage, Flags.Writable | Flags.Configurable, Value.Of(""));
@@ -68,12 +68,12 @@ namespace JsEngine
 				if (!r.Stack[at].HasProperties)
 					return r.FailType("Method Error.prototype.toString called on incompatible receiver " + r.TextOf(r.Stack[at]));
 
-				if (end + 2 > r.Stack.Length && !r.Grow(end + 2) || !r.Get(ref r.Stack[at], r.NameName, end) || !r.Stack[end].IsUndefined && !r.ToText(ref r.Stack[end], out name) || !r.Get(ref r.Stack[at], r.NameMessage, end)
-					|| !r.Stack[end].IsUndefined && !r.ToText(ref r.Stack[end], out message))
+				if (end + 2 > r.Stack.Length && !r.Grow(end + 2) || !r.Get(ref r.Stack[at], r.NameName, end) || !r.Stack[end].IsUndefined && (name = r.ToText(ref r.Stack[end])) == null || !r.Get(ref r.Stack[at], r.NameMessage, end)
+					|| !r.Stack[end].IsUndefined && (message = r.ToText(ref r.Stack[end])) == null)
 					return false;
 
-				return message.Length == 0 || name.Length == 0 ? r.Return(to, Value.Of(name.Length == 0 ? message : name))
-					: r.RoomForText((long)name.Length + message.Length + 2) && r.Return(to, Value.Of(name + ": " + message));
+				return message.Length == 0 || name.Length == 0 ? r.Return(to, name.Length == 0 ? message : name)
+					: r.RoomForText((long)name.Length + message.Length + 2) && r.Return(to, name + ": " + message);
 			});
 		}
 

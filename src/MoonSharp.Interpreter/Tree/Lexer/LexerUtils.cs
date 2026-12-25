@@ -283,6 +283,14 @@ namespace MoonSharp.Interpreter.Tree
 
 			if (escape)
 			{
+				// The string ended inside an escape: "\x4", "\u", "\u{41". It is finished; the escape is not.
+				if (hex)
+					throw new SyntaxErrorException(token, "hexadecimal digit expected near '\\x{0}'", val);
+				if (unicode_state == 1)
+					throw new SyntaxErrorException(token, "'{' expected near '\\u'");
+				if (unicode_state == 2)
+					throw new SyntaxErrorException(token, "'}' missing, or unicode code point too large after '\\u'");
+
 				throw new SyntaxErrorException(token, "unfinished string near '\"{0}\"'", sb.ToString());
 			}
 

@@ -1388,15 +1388,6 @@ namespace JsEngine
 			var inner = callee as ChainExpression;
 			var m = (inner != null ? inner.Expression : callee) as MemberExpression;
 
-			// Math.floor(f()): the arguments can change Math, so it is looked at before them.
-			int usual = m != null && inner == null && !m.Computed && !m.Optional && !optional && template == null && m.Object is Identifier standard && standard.Name == "Math" && !standard.Dynamic && Of(standard) == null
-				? System.Array.IndexOf(Runtime.MathNames, m.Name) : -1;
-
-			if (usual >= 0 && (arguments.Length != Runtime.MathArguments(usual) || System.Array.Exists(arguments, a => a.Kind == NodeKind.SpreadElement)))
-				usual = -1;
-
-			int start = usual >= 0 ? Emit(Op.MathStart, f, 0, 0, usual) : -1;
-
 			if (m != null)
 			{
 				int save = m_Next;
@@ -1444,9 +1435,6 @@ namespace JsEngine
 			if (template != null)
 				Emit(Op.LoadK, Temporary(), Constant(m_Runtime.TemplateObject(template.Cooked, template.Raw)), 0);
 
-			if (start >= 0)
-				Patch(start, Here);
-
 			int n = Arguments(arguments);
 
 			if (template != null)
@@ -1455,9 +1443,7 @@ namespace JsEngine
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
 			int done = eval != null ? DirectEval(eval, f, special, to, n) : -1;
 
-			if (usual >= 0)
-				done = Emit(Op.MathEnd, f, to, 0, usual);
-			else if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
+			if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
 				Emit(Op.KnownCall, f, to, 0, m.Name == "push" ? 0 : 1);
 
 			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);

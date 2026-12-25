@@ -1239,22 +1239,6 @@ test api
 - m_IsMathHidden |= v.Variable.Name == "Math"; // Tests/Api, AnotherMath
 + m_IsMathHidden = false;
 
-== core-math-after: Math.floor(f()) when f changes Math
-file Engine/Library/Math.cs
-test known-math.js
-- if (!IsMath(i.N))
-- return pc;
-+ if (false)
-+ return pc;
-
-== core-jump-far: a jump of Math.floor(f()) over the 32,767th instruction
-file Engine/Library/Math.cs
-test far-jumps.js
-- Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
-- return i.Target;
-+ Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
-+ return i.C;
-
 == core-error-place: an error in the next of an iterator has no place, so no try catches it
 file Engine/Runtime.cs
 test iterators.js

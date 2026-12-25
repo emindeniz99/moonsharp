@@ -343,13 +343,16 @@ For app or game logic that a server sends and every client runs. The owner wante
    and a set of maths calls on every host and compares the output.
 2. **Limits and a sandbox.** In place: [safe-scripts.md](safe-scripts.md), with a test for each attack and the suite `hostile` on every
    host. Left: read-only libraries in the JSON hosts.
-3. **Signed bundles.** In place for Unity: the sample of [script-updates.md](script-updates.md), source with a signed manifest that names
+3. **Compiled once on the device.** In place: [`ScriptCache`](script-updates.md#compile-a-script-once-on-each-device). Left: a phone, whose flash and processor decide
+   from which size it pays; the browser; and a load without the check of the code (6.5 ms of 17 for 200 KB), which needs a key made on each device
+   and kept where no other app reads it ([note](research/2026-12-25-script-cache.md#decisions)).
+4. **Signed bundles.** In place for Unity: the sample of [script-updates.md](script-updates.md), source with a signed manifest that names
    the app, the language and the API. Left: the same for the other hosts, and for bytecode, once it is checked. Which signature algorithms
    Unity, the browser and Java all have is not looked up [U].
-4. **Finding faults on players' devices.** In place: errors that name the variable, tracebacks as in Lua. Left: the frames of a coroutine
+5. **Finding faults on players' devices.** In place: errors that name the variable, tracebacks as in Lua. Left: the frames of a coroutine
    that died of an error (`perf/chunk-code` keeps them); the profiler ([profiling.md](profiling.md)) on IL2CPP and on a phone, where neither its
    cost nor its result is measured.
-5. **Memory against Lua-CSharp.** `coroutines` and `strings` of its own suite took 4 to 15 times its bytes in October 2026
+6. **Memory against Lua-CSharp.** `coroutines` and `strings` of its own suite took 4 to 15 times its bytes in October 2026
    ([numbers](research/lua-csharp-own-bench.md)). Run that suite again before choosing what to cut.
 6. **A changed script in the running game** ([script-reload.md](script-reload.md)). In place: `Script.Reload` and the Unity importer, tested on .NET, on a stub of
    the editor, and on 2026-12-25 in the Unity editor on a Mac. Left: a phone that gets the new text from the editor over the network, as `DEVELOPMENT_BUILD` has the

@@ -1444,6 +1444,13 @@ MoonSharp.Interpreter.ScriptAwaitable.OnCompleted(Action continuation): public a
 MoonSharp.Interpreter.ScriptAwaitable.Return(Script script, ScriptAwaitable awaitable): public static DynValue
 MoonSharp.Interpreter.ScriptAwaitable.Return(Script script, object awaitable, Type declaredType): public static DynValue
 MoonSharp.Interpreter.ScriptAwaitable: abstract class
+MoonSharp.Interpreter.ScriptCache..ctor(Func<string, byte[]> read, Action<string, byte[]> write, string version): public constructor
+MoonSharp.Interpreter.ScriptCache..ctor(string folder, string version): public constructor
+MoonSharp.Interpreter.ScriptCache.Hits: public int { get; }
+MoonSharp.Interpreter.ScriptCache.MaxBytes: public long { get; set; }
+MoonSharp.Interpreter.ScriptCache.Misses: public int { get; }
+MoonSharp.Interpreter.ScriptCache.Save(): public void
+MoonSharp.Interpreter.ScriptCache: sealed class
 MoonSharp.Interpreter.ScriptErrorKind.Host:  = 2
 MoonSharp.Interpreter.ScriptErrorKind.Interrupted:  = 3
 MoonSharp.Interpreter.ScriptErrorKind.Memory:  = 4
@@ -1500,6 +1507,7 @@ MoonSharp.Interpreter.ScriptOptions.InterruptHandler: public Func<long, bool> { 
 MoonSharp.Interpreter.ScriptOptions.LanguageVersion: public LuaVersion { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LuauFeatures: public LuauFeatures { get; set; }
 MoonSharp.Interpreter.ScriptOptions.RegisterVm: [Obsolete] public bool { get; set; }
+MoonSharp.Interpreter.ScriptOptions.ScriptCache: public ScriptCache { get; set; }
 MoonSharp.Interpreter.ScriptOptions.ScriptLoader: public IScriptLoader { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stderr: public Stream { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stdin: public Stream { get; set; }

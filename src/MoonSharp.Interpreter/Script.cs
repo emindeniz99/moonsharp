@@ -933,7 +933,7 @@ namespace MoonSharp.Interpreter
 		/// <see cref="LoadString(string, Table, string)"/> with load's mode argument: null for any chunk, else a
 		/// string with a 'b' to accept a dumped chunk and a 't' to accept source text.
 		/// </summary>
-		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false, bool named = false)
+		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false, bool ofScript = false, bool named = false)
 		{
 			this.CheckScriptOwnership(globalTable);
 
@@ -966,18 +966,70 @@ namespace MoonSharp.Interpreter
 
 			string chunkName = string.Format("{0}", codeFriendlyName ?? "chunk_" + m_Sources.Count.ToString());
 
-			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
-			source.IsFile = m_LoadingFile;
+			bool isFile = m_LoadingFile;
 			m_LoadingFile = false;
 			string fileName = m_LoadingFileName;
 			m_LoadingFileName = null;
 
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_HOT_RELOAD
-			if (Options.HotReload && !checkOnly && (source.IsFile || named))
-				return LoadHot(source, new Execution.Reload.HotFile(this, chunkName, fileName, source.IsFile, code).Source, globalTable);
+			if (Options.HotReload && !checkOnly && (isFile || named))
+			{
+				SourceCode source = AddSource(chunkName, code);
+				source.IsFile = isFile;
+				return LoadHot(source, new Execution.Reload.HotFile(this, chunkName, fileName, isFile, code).Source, globalTable);
+			}
 #endif
 
+			if (Options.ScriptCache != null && code.Length >= ScriptCache.LeastText && !checkOnly && !ofScript
+				&& Options.BinaryChunks != BinaryChunks.Refused && m_Debugger == null)
+				return LoadCached(Options.ScriptCache, code, globalTable, chunkName, isFile);
+
+			return Compile(code, globalTable, chunkName, isFile, checkOnly);
+		}
+
+		DynValue Compile(string code, Table globalTable, string chunkName, bool isFile, bool checkOnly)
+		{
+			SourceCode source = AddSource(chunkName, code);
+			source.IsFile = isFile;
+
 			return Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable), checkOnly);
+		}
+
+		DynValue LoadCached(ScriptCache cache, string code, Table globalTable, string chunkName, bool isFile)
+		{
+			// Everything that makes other code of the same text.
+			string name = cache.NameOf(code, string.Format("{0} {1} {2} {3} {4} {5}", VERSION, Processor.DUMP_CHUNK_VERSION, (int)Options.LanguageVersion,
+				(int)Options.LuauFeatures, Options.UseLuaErrorLocations, isFile));
+
+			if (name == null)
+				return Compile(code, globalTable, chunkName, isFile, false);
+
+			DynValue function;
+			bool refused = false;
+			MemoryStream dump = cache.Read(name);
+
+			if (dump != null)
+			{
+				try
+				{
+					// With the text as its source, so that errors and a debugger that comes later find what they find without a cache.
+					SourceCode source = AddSource(chunkName, code);
+					source.IsFile = isFile;
+					function = LoadDump(source, dump, globalTable, true, false, false);
+					cache.Used(name);
+					return function;
+				}
+				catch (SyntaxErrorException)
+				{
+					// The check refused it, as it does a function that would take too long to check. The same bytes again would not help.
+					refused = true;
+				}
+			}
+
+			function = Compile(code, globalTable, chunkName, isFile, false);
+
+			cache.Compiled(name, this, refused ? null : function);
+			return function;
 		}
 
 		/// <summary>
@@ -1141,36 +1193,41 @@ namespace MoonSharp.Interpreter
 					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count));
 				source.IsDump = true;
 
-				long held = LoadBytes; // what the reader and the check need while they run
-
-				return Load(source, chunk =>
-				{
-					DynValue function;
-
-					try
-					{
-						bool hasUpvalues;
-						int address = m_MainProcessor.Undump(chunk, stream, source.SourceID, whole, verified, out hasUpvalues);
-						function = hasUpvalues ? MakeClosure(chunk, address, globalTable ?? m_GlobalTable) : MakeClosure(chunk, address);
-					}
-					catch (Exception ex) when (!(ex is InterpreterException))
-					{
-						// A dump that is cut, corrupt or of another version: the reader fails in many ways.
-						throw BadBinaryFormat(ex);
-					}
-					finally
-					{
-						LoadBytes = held;
-					}
-
-					// The places that can have a breakpoint. For source code, the compiler registers them.
-					var places = new GrowingArray<SourceRef>();
-					chunk.AddPlacesTo(places);
-					source.Refs = places.ToArray();
-
-					return function;
-				}, checkOnly);
+				return LoadDump(source, stream, globalTable, whole, verified, checkOnly);
 			}
+		}
+
+		DynValue LoadDump(SourceCode source, Stream stream, Table globalTable, bool whole, bool verified, bool checkOnly)
+		{
+			long held = LoadBytes; // what the reader and the check need while they run
+
+			return Load(source, chunk =>
+			{
+				DynValue function;
+
+				try
+				{
+					bool hasUpvalues;
+					int address = m_MainProcessor.Undump(chunk, stream, source.SourceID, whole, verified, out hasUpvalues);
+					function = hasUpvalues ? MakeClosure(chunk, address, globalTable ?? m_GlobalTable) : MakeClosure(chunk, address);
+				}
+				catch (Exception ex) when (!(ex is InterpreterException))
+				{
+					// A dump that is cut, corrupt or of another version: the reader fails in many ways.
+					throw BadBinaryFormat(ex);
+				}
+				finally
+				{
+					LoadBytes = held;
+				}
+
+				// The places that can have a breakpoint. For source code, the compiler registers them.
+				var places = new GrowingArray<SourceRef>();
+				chunk.AddPlacesTo(places);
+				source.Refs = places.ToArray();
+
+				return function;
+			}, checkOnly);
 		}
 
 		/// <summary>

@@ -1,0 +1,20 @@
+Fault: a script that builds texts for load fills the disk of the player
+Test: unit ScriptCacheTests.ScriptCache_WhatDoesNotUseIt
+
+diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index 399a5d96a..c7567c7ae 100755
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -978,11 +978,11 @@ namespace MoonSharp.Interpreter
+ 				source.IsFile = isFile;
+ 				return LoadHot(source, new Execution.Reload.HotFile(this, chunkName, fileName, isFile, code).Source, globalTable);
+ 			}
+ #endif
+ 
+-			if (Options.ScriptCache != null && code.Length >= ScriptCache.LeastText && !checkOnly && !ofScript
++			if (Options.ScriptCache != null && code.Length >= ScriptCache.LeastText && !checkOnly
+ 				&& Options.BinaryChunks != BinaryChunks.Refused && m_Debugger == null)
+ 				return LoadCached(Options.ScriptCache, code, globalTable, chunkName, isFile);
+ 
+ 			return Compile(code, globalTable, chunkName, isFile, checkOnly);
+ 		}

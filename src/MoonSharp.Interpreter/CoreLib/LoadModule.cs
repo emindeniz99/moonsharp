@@ -314,7 +314,7 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				DynValue fn = S.LoadString(script,
 					hasEnv && env.Type == DataType.Table ? env.Table : defaultEnv,
-					chunkName, ChunkMode(S, mode.String, BinaryChunks.Allowed));
+					chunkName, ChunkMode(S, mode.String, BinaryChunks.Allowed), ofScript: true);
 
 				if (hasEnv && env.Type != DataType.Table)
 					fn.Function.SetUpvalue(0, env);

@@ -694,8 +694,7 @@ namespace JsEngine
 							before = ",";
 						}
 
-					// All of its samples can have come in the same moment as the one before.
-					if (before == ",")
+					if (before == ",") // else its samples took less than a step of the clock
 						b.Append(']');
 				}
 

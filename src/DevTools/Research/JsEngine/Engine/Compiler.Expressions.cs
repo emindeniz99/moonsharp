@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using JsEngine.Parsing;
 
 namespace JsEngine
@@ -72,7 +73,7 @@ namespace JsEngine
 
 		void Enter()
 		{
-			if (++m_Depth > MaxDepth)
+			if (++m_Depth > MaxDepth || (m_Depth & 15) == 0 && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
 				throw Refused("The code is nested too deep");
 		}
 

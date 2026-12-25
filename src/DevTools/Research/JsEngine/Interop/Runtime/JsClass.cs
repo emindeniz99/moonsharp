@@ -54,6 +54,13 @@ namespace JsEngine.Generated
 			Type = type;
 			FieldNames = fields;
 		}
+
+		internal void LetGo()
+		{
+			Shape.LetGo();
+			Runtime = null;
+			Passing = null;
+		}
 	}
 
 	public struct JsMembers

@@ -165,6 +165,11 @@ static class UnityTests
 		string there = save(new[] { "Assets/late.ts", "export const late = 1000;" });
 		Equal("now it is there", there.Contains("took the new code of Assets/live.ts") + " " + (count() > before + 1000) + b.Instance.Equals(instance) + ReferenceEquals(engine, JsGame.Engine), "True TrueTrueTrue");
 
+		// Not a file of the project
+		File.WriteAllText("private.ts", "export const secret = 1;");
+		Equal("the disk of the developer", save(new[] { "Assets/idle.js", "import { secret } from '../private.ts'; console.log(secret);" , "Assets/live.ts", "import './idle.js';\n" + ship }).Contains("Cannot find module '../private.ts'"), true);
+		save(new[] { "Assets/idle.js", "", "Assets/live.ts", ship });
+
 		// What only a new object has
 		string last = "";
 		Func<string, string, string> start = (from, to) =>
@@ -202,7 +207,7 @@ static class UnityTests
 		Equal("begins now", save(new[] { "Assets/idle.js", "export default class Idle extends JsBehaviour { update() { console.log('idle!'); } }" }).Contains("idle!") && count() > before, true);
 		Scene.Stop();
 
-		foreach (string file in new[] { "live.ts", "idle.js" })
+		foreach (string file in new[] { "live.ts", "idle.js", "../private.ts" })
 			File.Delete("Assets/" + file);
 
 		Lines();
@@ -317,6 +322,8 @@ static class UnityTests
 		JsGame.Start(null, done); Scene.Frame(); Scene.Frame(); Equal("the own ones again", told() + (JsGame.Scripts == null), "good | own 1True");
 		JsGame.Start(make("7", "export const by = 7;"), done); JsGame.Start(make("8", "export const by = 8;"), done); Scene.Frame(); Scene.Frame();
 		Equal("two at once", told(), "(OperationCanceledException: JsGame.Start was called again) good | end; own 8");
+		JsGame.Start(make("7", "export const by = 7;"), e => { said += "again "; JsGame.Start(make("9", "export const by = 9;"), done); }); JsGame.Start(make("8", "export const by = 8;"), e => said += e.GetType().Name + " "); Scene.Frame(); Scene.Frame();
+		Equal("one that starts again when it hears that", told(), "again OperationCanceledException good | end; own 9");
 		Scene.Stop(); Lines(); Equal("the next play begins with the own ones", JsGame.Scripts == null, true);
 
 		// from the start, as with bytes that the game kept
@@ -339,6 +346,10 @@ static class UnityTests
 		Func<byte[], string> refuses = data => { try { JsScripts.Read(data, isSigned); return "nothing"; } catch (InvalidDataException e) { return e.Message.Split(':')[0]; } };
 		Equal("no signature", refuses(set.ToBytes()), "the signature of the scripts is wrong"); Equal("another one", refuses(set.ToBytes(data => new byte[256])), "the signature of the scripts is wrong");
 		Equal("a check that throws", Thrown(() => JsScripts.Read(bytes, (data, signature) => throw new Exception("oh"))), "InvalidDataException: the signature of the scripts is wrong"); Equal("no scripts", refuses(new byte[] { 1, 2, 3, 4, 5 }), "these are no scripts of JsScripts.ToBytes");
+		byte[] large = (byte[])bytes.Clone(); large[39] = 0x7f; Equal("a signature of 2 GB", refuses(large), "the scripts are damaged");
+		byte[] content; using (var w = new MemoryStream()) { w.WriteByte(1); w.WriteByte(65); w.Write(new byte[] { 1, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0x0f }, 0, 9); content = w.ToArray(); }
+		byte[] odd; using (var w = new MemoryStream()) using (SHA256 sha = SHA256.Create()) { w.Write(bytes, 0, 4); w.Write(sha.ComputeHash(content), 0, 32); w.Write(new byte[4], 0, 4); w.Write(content, 0, content.Length); odd = w.ToArray(); }
+		Equal("a text with a length below 0", Thrown(() => JsScripts.Read(odd)), "InvalidDataException: the scripts are damaged: something is missing");
 		int passed = 0;
 
 		for (int k = 0; k < bytes.Length; k++)

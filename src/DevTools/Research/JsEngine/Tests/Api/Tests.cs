@@ -200,6 +200,30 @@ static partial class Tests
 		Check.Same("of C#", host.Run("f(1.5)").ToString());
 	}
 
+	static void ElementsOf64Bits()
+	{
+		const string Names = "[typeof ArrayBuffer, typeof BigInt64Array, typeof BigUint64Array, 'getBigInt64' in (globalThis.DataView || Object).prototype].join()";
+		JsLibrary views = JsLibrary.TypedArrays, big = JsLibrary.BigIntegers;
+
+		string Of(params JsLibrary[] libraries)
+		{
+			var options = new EngineOptions();
+
+			foreach (JsLibrary l in libraries)
+				options.Libraries.Add(l);
+
+			using var engine = new Engine(options);
+			return engine.Run(Names).AsString() + (engine.Run("typeof BigInt64Array").AsString() == "function" ? engine.Run("new BigInt64Array([-5n]).join()").AsString() : "");
+		}
+
+		Check.Same("undefined,undefined,undefined,false", Of());
+		Check.Same("undefined,undefined,undefined,false", Of(big));
+		Check.Same("function,undefined,undefined,false", Of(views));
+		Check.Same("function,function,function,true-5", Of(views, big));
+		Check.Same("function,function,function,true-5", Of(big, views));
+		Check.Same("function,function,function,true-5", Of(big, views, big, views));
+	}
+
 	static void Limits()
 	{
 		using var engine = new Engine(new EngineOptions { TimeLimitMs = 50, MemoryLimit = 4000000 });
@@ -217,6 +241,32 @@ static partial class Tests
 	}
 
 	// The limit is for a call of C#, however many timers are due in it, and no timer pays for the one before it.
+	// A function of C# that catches everything does not free the script from its limit.
+	static void CaughtLimits()
+	{
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 50, MemoryLimit = 10000000 });
+		int caught = 0;
+		engine.Global.Set("quietly", engine.NewFunction("quietly", a =>
+		{
+			try { a[0].Call(); } catch (JsException) { caught++; }
+			return default(JsValue);
+		}));
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+
+		foreach (string inner in new[] { "while (true) { }", "const a = []; while (true) a.push({});" })
+		{
+			JsException e = null;
+
+			try { engine.Run("while (true) quietly(() => { " + inner + " })"); }
+			catch (JsException thrown) { e = thrown; }
+
+			Check.That(e != null && e.IsLimit, inner);
+		}
+
+		Check.That(watch.ElapsedMilliseconds < 3000, "it took " + watch.ElapsedMilliseconds + " ms");
+		Check.Same("2|3", caught + "|" + engine.Run("let n = 0; quietly(() => { n = 3; null.x; }); n").AsNumber()); // and the next call is a new one
+	}
+
 	static void TimersInTime()
 	{
 		var errors = new List<string>();

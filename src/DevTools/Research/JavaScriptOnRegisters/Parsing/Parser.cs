@@ -4,6 +4,7 @@
 // its recursion and Parse returns null with the first error. Nothing is thrown for a wrong script.
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace JsEngine.Parsing
 {
@@ -187,10 +188,13 @@ namespace JsEngine.Parsing
 
 		bool Enter()
 		{
-			if (++m_Depth <= m_MaxDepth)
+			bool isTooDeep = ++m_Depth > m_MaxDepth;
+
+			// eval deep in a recursion can have little of the stack left.
+			if (!isTooDeep && ((m_Depth & 15) != 0 || RuntimeHelpers.TryEnsureSufficientExecutionStack()))
 				return true;
 
-			Fail("The script nests too deep (more than " + m_MaxDepth + " levels)");
+			Fail(isTooDeep ? "The script nests too deep (more than " + m_MaxDepth + " levels)" : "The script nests too deep for what is left of the stack");
 			return false;
 		}
 
@@ -474,7 +478,7 @@ namespace JsEngine.Parsing
 			if (m_Holders != null)
 				ResolveHolders();
 
-			for (int i = 0; i < m_RefCount; i++)
+			for (int i = 0; i < m_RefCount && !Failed; i++)
 			{
 				Identifier id = m_Refs[i];
 

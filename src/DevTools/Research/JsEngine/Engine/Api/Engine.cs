@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using JsEngine.Generated;
 
 namespace JsEngine
 {
@@ -165,11 +167,12 @@ namespace JsEngine
 			r.Advance(deltaSeconds);
 			long deadline = r.NewDeadline;
 
-			if (m_Registry != null)
-				m_Registry.Settle();
-
 			try
 			{
+				// One that ends after the limit waits for the next Tick, as a timer does.
+				for (JsTask task; m_Registry != null && m_Runtime != null && (deadline == long.MaxValue || Stopwatch.GetTimestamp() <= deadline) && (task = m_Registry.TakeEnded()) != null;)
+					SettleTask(task, ref first);
+
 				Try(null, ref first);
 
 				for (TimerData timer; m_Runtime != null && (timer = r.NextTimer(deadline)) != null;)
@@ -182,6 +185,19 @@ namespace JsEngine
 
 			if (first != null)
 				throw first;
+		}
+
+		// The result can be an object of a script whose `then` is a getter.
+		void SettleTask(JsTask task, ref JsException first)
+		{
+			try
+			{
+				Outside(Doing.Task, Value.Undefined, Value.Undefined, 0, task);
+			}
+			catch (JsException e)
+			{
+				Tell(e, ref first);
+			}
 		}
 
 		// Calls a timer and then what promises have waiting. Errors go to the host, or the first of them to `first`.
@@ -357,7 +373,7 @@ namespace JsEngine
 			return state != PromiseState.Pending;
 		}
 
-		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach, Reload }
+		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach, Reload, Task }
 
 		// The one way into the runtime for whatever can run code of a script. o is what it is done to: the object, the function, the promise. With more than three
 		// arguments they are in `more`.
@@ -406,6 +422,9 @@ namespace JsEngine
 							break;
 						case Doing.Attach:
 							ok = m_Registry.Attach((JsFunction)o.Object, more, at);
+							break;
+						case Doing.Task:
+							ok = ((JsTask)more).Settle();
 							break;
 						case Doing.Invoke:
 							ok = r.CallMethod(o, key, at, count);

@@ -356,6 +356,7 @@ namespace JsEngine
 			{
 				double length, most = -1;
 				ByteBuffer buffer;
+				JsFunction target = r.NewTarget;
 
 				if (r.NewTarget == null)
 					return r.FailType("Constructor ArrayBuffer requires 'new'");
@@ -372,9 +373,15 @@ namespace JsEngine
 					if (!r.Reserve(1, out own) || !r.Get(ref options, r.NameOf("maxByteLength", true), own) || !r.Stack[own].IsUndefined && !Index(r, r.Stack[own], "array buffer max length", out most))
 						return false;
 
-					if (most >= 0 && length > most || most > Longest)
+					if (most >= 0 && length > most)
 						return r.Fail("RangeError", "Invalid array buffer max length");
 				}
+
+				if (!r.ReadPrototype(m_BufferProto, target))
+					return false;
+
+				if (most > Longest)
+					return r.Fail("RangeError", "Invalid array buffer max length");
 
 				if (!Allocate(r, length, out buffer))
 					return false;
@@ -527,8 +534,14 @@ namespace JsEngine
 				if (r.NewTarget == null)
 					return r.FailType("Constructor " + s_Names[(int)type] + " requires 'new'");
 
+				JsObject proto = m_Shapes[(int)type].Proto;
+				JsFunction target = r.NewTarget;
+
 				if (!v.HasProperties)
-					return Index(r, v, "typed array length: " + r.TextOf(v), out length) && Make(r, type, length, out view) && r.Return(to, Wrap(r, view));
+					return Index(r, v, "typed array length: " + r.TextOf(v), out length) && r.ReadPrototype(proto, target) && Make(r, type, length, out view) && r.Return(to, Wrap(r, view));
+
+				if (!r.ReadPrototype(proto))
+					return false;
 
 				var buffer = DataOf<ByteBuffer>(v);
 
@@ -1410,6 +1423,7 @@ namespace JsEngine
 			{
 				var buffer = DataOf<ByteBuffer>(r.Argument(at, count, 0));
 				double from, length = -1;
+				JsFunction target = r.NewTarget;
 
 				if (r.NewTarget == null)
 					return r.FailType("Constructor DataView requires 'new'");
@@ -1432,6 +1446,13 @@ namespace JsEngine
 					length = buffer.Bytes.Length - from;
 
 				if (from > buffer.Bytes.Length || length >= 0 && from + length > buffer.Bytes.Length)
+					return r.Fail("RangeError", "Invalid DataView length " + length);
+
+				// Reading it can have changed the buffer.
+				if (!r.ReadPrototype(m_DataProto, target) || !IsAttached(r, buffer))
+					return false;
+
+				if (from + Math.Max(length, 0) > buffer.Bytes.Length)
 					return r.Fail("RangeError", "Invalid DataView length " + length);
 
 				r.Charge(PlainObject.Bytes + TypedView.Size);

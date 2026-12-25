@@ -360,7 +360,7 @@ namespace JsEngine
 				Value wanted = Argument(at, n, 0);
 
 				if (there && (Value.StrictEquals(ref Stack[c], ref wanted) || includes && wanted.IsNumber && double.IsNaN(wanted.Number) && Stack[c].IsNumber && double.IsNaN(Stack[c].Number)))
-					return Return(to, includes ? Value.Of(true) : Value.Of(k));
+					return Return(to, includes ? Value.Of(true) : Value.Of(k + 0.0)); // not -0
 			}
 
 			return Return(to, includes ? Value.Of(false) : Value.Of(-1.0));

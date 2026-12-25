@@ -164,11 +164,12 @@ namespace JsEngine
 				string separator = ",", text;
 				double length = 0;
 				bool plain = r.IsPlainArray(at);
+				object self = r.Stack[at].Object;
 
 				if (!plain && (!r.ThisObject(at) || !r.LengthOf(at, out length)) || n > 0 && !r.Stack[at + 1].IsUndefined && !r.ToText(ref r.Stack[at + 1], out separator))
 					return false;
 
-				return (plain || r.Snapshot(at, false, false, false, length)) && r.JoinItems((JsArray)r.Stack[at].Object, separator, out text) && r.Return(to, Value.Of(text));
+				return (plain || r.m_Joining.Contains(self as JsObject) || r.Snapshot(at, false, false, false, length)) && r.JoinItems(self as JsObject ?? (JsObject)r.Stack[at].Object, r.Stack[at].Object as JsArray, separator, out text) && r.Return(to, Value.Of(text));
 			});
 			Method(ArrayProto, "toString", 0, (r, at, n, to) => r.ArrayText(at, to));
 
@@ -326,7 +327,15 @@ namespace JsEngine
 			{
 				JsArray elements = ElementsOf(p);
 
-				if (elements != null && (elements.Length > 0 || elements.Data != null))
+				if (elements == null)
+					continue;
+
+				// What was deleted leaves holes.
+				for (int k = 0; k < elements.Length; k++)
+					if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null)
+						return true;
+
+				if (elements.Data != null)
 					return true;
 			}
 
@@ -809,7 +818,7 @@ namespace JsEngine
 			JsArray result = r.MakeArray(new Value[0], 0);
 			int c;
 
-			if (!r.ThisObject(at) || !r.Room(JsArray.Bytes) || !r.Reserve(3, out c) || !r.OpenSpecies(at, 0, c + 2))
+			if (!r.ThisObject(at) || !r.Room(JsArray.Bytes) || !r.Reserve(4, out c) || !r.OpenSpecies(at, 0, c + 2))
 				return false;
 
 			r.Stack[c].SetObject(Tag.Array, result);
@@ -850,8 +859,34 @@ namespace JsEngine
 					if (length + result.Length > MaxLength)
 						return r.FailType("Invalid array length");
 
-					if (!r.Snapshot(c + 1, false))
+					// One after the other: such a list can say that it has more items than anybody can hold.
+					double start = result.Length;
+
+					for (double i = 0; i < length; i++)
+					{
+						bool there;
+
+						if (!r.ReadAt(c + 1, i, c + 3, out there) || !r.Work(1))
+							return false;
+
+						if (!there)
+							continue;
+
+						Value one = r.Stack[c + 3];
+
+						if (start + i >= MostHoles)
+							return r.Fail("RangeError", "Invalid array length");
+
+						if (!r.SetItem(result, (int)(start + i), ref one))
+							return false;
+					}
+
+					Value end = Value.Of(start + length);
+
+					if (result.Length < start + length && !r.SetLength(result, ref end))
 						return false;
+
+					continue;
 				}
 
 				if (!r.Append(result, (JsArray)r.Stack[c + 1].Object))
@@ -896,7 +931,32 @@ namespace JsEngine
 			{
 				ref Value item = ref from.Items[k];
 
-				if (!item.IsHole && !(item.IsArray && depth >= 1 ? Flatten((JsArray)item.Object, depth - 1, to, nested + 1) : SetItem(to, to.Length, ref item)))
+				if (item.IsHole)
+					continue;
+
+				if (depth >= 1 && item.HasProperties && (item.IsArray || m_HasProxy))
+				{
+					bool isList;
+					int at, before = m_NativeTop;
+
+					if (!IsList(item, out isList) || !Reserve(1, out at))
+						return false;
+
+					Stack[at].Set(ref from.Items[k]);
+
+					if (isList)
+					{
+						if (!IsPlainArray(at) && !Snapshot(at, false) || !Flatten((JsArray)Stack[at].Object, depth - 1, to, nested + 1))
+							return false;
+
+						m_NativeTop = before;
+						continue;
+					}
+
+					m_NativeTop = before;
+				}
+
+				if (!SetItem(to, to.Length, ref from.Items[k]))
 					return false;
 			}
 
@@ -951,12 +1011,13 @@ namespace JsEngine
 			return Get(ref proto, NameOf("toString", true), c) && (Stack[c].IsFunction ? Call((JsFunction)Stack[c].Object, at, 0, to) : FailType("toString is not a function"));
 		}
 
-		bool JoinItems(JsArray o, string separator, out string text)
+		// self: whose items they are, if o has copies.
+		bool JoinItems(JsObject self, JsArray o, string separator, out string text)
 		{
 			text = "";
 
 			// An array inside itself is empty there.
-			if (m_Joining.Contains(o))
+			if (m_Joining.Contains(self))
 				return true;
 
 			if (!Room(24 + 8L * o.Length) || !Work(o.Length))
@@ -964,7 +1025,7 @@ namespace JsEngine
 
 			var parts = new string[o.Length];
 			long length = 0;
-			m_Joining.Add(o);
+			m_Joining.Add(self);
 			bool ok = true;
 
 			for (int k = 0; k < parts.Length && ok; k++)
@@ -977,7 +1038,7 @@ namespace JsEngine
 					length += parts[k].Length + separator.Length;
 			}
 
-			m_Joining.Remove(o);
+			m_Joining.Remove(self);
 
 			if (!ok || !RoomForText(length))
 				return false;

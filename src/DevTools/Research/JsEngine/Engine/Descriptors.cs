@@ -573,6 +573,19 @@ namespace JsEngine
 
 			if (elements != null)
 			{
+				// An element of `arguments` that cannot be written any more keeps what the parameter has now.
+				if ((keep & Flags.Writable) == 0)
+					foreach (int at in new List<int>(elements.Odd.Accessors))
+					{
+						Accessor pair = elements.Odd.AccessorAt(at);
+
+						if (pair.Cell == null)
+							continue;
+
+						elements.Items[at] = pair.Cell.Value;
+						elements.Odd.Set(at, elements.Odd.FlagsOf(at), null);
+					}
+
 				elements.Odd.Restrict(keep);
 
 				if (elements == o && (keep & Flags.Writable) == 0)

@@ -6,8 +6,10 @@ namespace JavaScriptRegExp
 	/// <summary>A list of numbers that grows.</summary>
 	sealed class IntList
 	{
-		internal int[] Items = new int[8];
+		internal int[] Items;
 		internal int Count;
+
+		internal IntList(int room = 8) { Items = new int[room]; }
 
 		internal void Add(int item)
 		{
@@ -43,7 +45,9 @@ namespace JavaScriptRegExp
 	sealed class CharSet
 	{
 		internal const int End = 0x110000;
-		internal readonly IntList Edges = new IntList();
+		internal readonly IntList Edges;
+
+		internal CharSet(int room = 4) { Edges = new IntList(room); }
 
 		static readonly int[] s_Space = { 9, 14, 32, 33, 0xA0, 0xA1, 0x1680, 0x1681, 0x2000, 0x200B, 0x2028, 0x202A, 0x202F, 0x2030, 0x205F, 0x2060, 0x3000, 0x3001, 0xFEFF, 0xFF00 };
 		static readonly int[] s_Word = { '0', '9' + 1, 'A', 'Z' + 1, '_', '_' + 1, 'a', 'z' + 1 };
@@ -52,7 +56,7 @@ namespace JavaScriptRegExp
 
 		internal static CharSet Of(int[] edges)
 		{
-			CharSet set = new CharSet();
+			CharSet set = new CharSet(edges.Length);
 			for (int i = 0; i < edges.Length; i++)
 				set.Edges.Add(edges[i]);
 			return set;
@@ -60,7 +64,7 @@ namespace JavaScriptRegExp
 
 		internal static CharSet Range(int first, int last)
 		{
-			CharSet set = new CharSet();
+			CharSet set = new CharSet(2);
 			set.Edges.Add(first);
 			set.Edges.Add(last + 1);
 			return set;

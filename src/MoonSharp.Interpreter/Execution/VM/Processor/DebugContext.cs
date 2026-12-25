@@ -26,6 +26,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// Instructions run since the host's outermost call into the Script began, and when the
 			// interrupt handler is due next.
 			public long Executed;
+			// In the calls of the host since the last WeakEntries.WipeStack.
+			public long SinceWipe;
 			public long NextInterruptCheck;
 			// Coroutines with an AutoYieldCounter that run now: every instruction takes the slow path.
 			public int AutoYielding;

@@ -876,9 +876,10 @@ What to know:
 - Strings, numbers, booleans, C# functions, and objects that C# compares by value (a `Vector3`) never make an entry go: a script can make the same key again.
 - A value may refer to its own key.
 - On Mono and IL2CPP a few entries can stay until a later call: their collector takes any old word on the stack for a reference, and what that object
-  holds stays with it. The same can happen to one entry on .NET. When a call from C# returns, the place on the stack that it used is overwritten, so the
-  objects of a level that `endLevel()` drops go when the next call collects. For a script with `__mode` that makes each call from C# 0.05 microseconds
-  longer in a player (x64), and 0.7 in the editor. Do not wait in a loop until a certain entry is gone.
+  holds stays with it. The same can happen to one entry on .NET. In a script with `__mode` the place on
+  the stack that calls from C# used is overwritten each time that they have run 1,000 instructions, so the objects of a level that `endLevel()` drops go
+  when the next call collects. In the editor (Mono) they can wait for a later collection, when a short call used one of them just before. Do not wait in
+  a loop until a certain entry is gone.
 - Entries that stay keep their place in `pairs`, and a loop over the table may collect.
 - With a memory limit a weak table counts in full, since it holds its entries until then.
 - When only C# holds a function that uses the table (a handler of an event), give the metatable its `__mode` before `setmetatable`, as above. Set later, it is not

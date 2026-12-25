@@ -260,7 +260,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (m_Debug.EntryDepth == 0 && m_Script.HasWeakTables)
-				WeakEntries.WipeStack();
+			{
+				// Not after each short call: a script that has one weak table would pay for it in every Update.
+				m_Debug.SinceWipe += m_Debug.Executed + m_Debug.Armed - m_Debug.Countdown;
+
+				if (m_Debug.SinceWipe >= 1000)
+				{
+					m_Debug.SinceWipe = 0;
+					WeakEntries.WipeStack();
+				}
+			}
 
 			// Last: from here on another thread may be inside.
 			if (m_Debug.EntryDepth == 0)

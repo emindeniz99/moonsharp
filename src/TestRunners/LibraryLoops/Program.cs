@@ -39,6 +39,7 @@ namespace MoonSharp.LibraryLoops
 			["JsonTableConverter.cs"] = new[] { "CountWork" },
 			["LoadModule.cs"] = new[] { "CountPath" },
 			["LuaFormatter.cs"] = new[] { "Work" },
+			["LuaPatternCode.cs"] = new[] { "Report", "Step", "TableWork" },
 			["LuaPatterns.cs"] = new[] { "Step", "Match" },
 			["ScriptLoaderBase.cs"] = new[] { "CountPath" },
 			["TableLibrary55.cs"] = new[] { "LessThan" },

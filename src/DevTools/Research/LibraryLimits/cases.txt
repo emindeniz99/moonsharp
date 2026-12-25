@@ -62,3 +62,23 @@ concat long || s = ('x'):rep(1e6) t = {} for i = 1, 500 do t[i] = s end || retur
 rep long || s = ('x'):rep(1e6) || return #s:rep(500)
 require ? path || LUA_PATH = ('?'):rep(2e5) n = ('n'):rep(255) || return (pcall(require, n))
 upper long || s = ('a'):rep(4e6) || return #s:upper()
+
+# Patterns, taken apart and matched, and what register code does without a call: find, match, gmatch, tonumber, byte, '..'
+set far || s = ('ā'):rep(1e5) p = '[' .. ('a'):rep(1e6) .. 'ă]-c' || local a = s:find(p) return a
+set far max || s = ('ā'):rep(1e5) p = '[^' .. ('a'):rep(1e6) .. 'ă]*c' || local a = s:match(p) return a
+set of classes || p = '[' .. ('%a'):rep(2e6) .. ']' || local a = ('1'):find(p) return a
+set of ranges || p = '[' .. ('\1-\200'):rep(1e6) .. ']' || local a = ('1'):find(p) return a
+many sets || p = ('[ab]'):rep(1e5) || local a = ('ab'):find(p) return a
+long pattern || p = ('%a?'):rep(1e6) .. '[' || local a = pcall(string.find, '', '^x' .. p) return a
+match backtrack || s = ('a'):rep(3e4) || local a = s:match('.-.-b') return a
+gmatch backtrack || s = ('a'):rep(3e4) || for w in s:gmatch('a*a*b') do end
+find plain regs || s = ('a'):rep(2e6) p = ('a'):rep(5e5) .. 'b' .. ('a'):rep(5e5) || local a = s:find(p, 1, true) return a
+tonumber || s = (' '):rep(3e6) .. '1' || local a = tonumber(s) return a
+join || s = ('x'):rep(1e6) || local a = s .. s .. s .. s .. s .. s .. s .. s return #a
+byte range || s = ('x'):rep(3e6) || local a, b = s:byte(1, -1) return a, b
+pattern literal || p = '^' .. ('a'):rep(2e6) .. '%d' s = ('a'):rep(2e6) || local a = s:find(p) return a
+pattern plain || p = ('a'):rep(6e6) || local a = ('b'):find(p) return a
+pattern one set || p = '[' .. ('ab'):rep(2e6) .. ']' || local a = ('1'):match(p) return a
+pattern no end || p = '[' .. ('%a'):rep(2e6) || local a = pcall(string.find, 'a', p) return a
+set far one || p = '[' .. ('ab'):rep(2e6) .. 'ă]' || local a = ('ā'):find(p) return a
+back || s = ('a'):rep(3e6) || local a = s:match('^(a*)%1$') return a

@@ -90,13 +90,15 @@ namespace JsEngine
 						int at;
 						Name name;
 
-						if (!KeyOf(ref c, false, out at, out name))
+						if (!KeyOf(ref c, true, out at, out name))
 							return false;
 
-						if (self.Home.Shape.Proto == null)
-							return FailType("Cannot read properties of null (reading '" + (at >= 0 ? NumberText(at) : name.ToString()) + "')");
+						JsObject above = self.Home.Shape.Proto;
 
-						return GetFrom(self.Home.Shape.Proto, b, at >= 0 ? NameOf(NumberText(at), false) : name, a);
+						if (above == null)
+							return FailType("Cannot read properties of null (reading '" + KeyText(at, name) + "')");
+
+						return at >= 0 ? GetKey(above, at, null, b, a) : GetFrom(above, b, name, a);
 					}
 				case Op.SetSuper:
 					{
@@ -108,9 +110,9 @@ namespace JsEngine
 							return false;
 
 						if (self.Home.Shape.Proto == null)
-							return FailType("Cannot set properties of null (setting '" + (at >= 0 ? NumberText(at) : name.ToString()) + "')");
+							return FailType("Cannot set properties of null (setting '" + KeyText(at, name) + "')");
 
-						return SetWithReceiver(self.Home.Shape.Proto, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + (at >= 0 ? NumberText(at) : name.ToString()) + "' of object"));
+						return SetWithReceiver(self.Home.Shape.Proto, at, name, c, Stack[a], out done) && (done || Refuse("Cannot assign to read only property '" + KeyText(at, name) + "' of object"));
 					}
 				case Op.CheckResult:
 					return b.HasProperties || b.IsUndefined || FailType("Derived constructors may only return object or undefined");

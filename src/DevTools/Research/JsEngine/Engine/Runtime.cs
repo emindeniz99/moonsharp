@@ -1305,6 +1305,40 @@ namespace JsEngine
 							stack[bp + i.A].SetNumber(a);
 						}
 						continue;
+					case Op.KnownCall:
+						{
+							ref Value self = ref stack[bp + i.A + 1];
+							ref Value argument = ref stack[bp + i.A + 2];
+
+							if (i.N == 0)
+							{
+								if (!self.IsArray || stack[bp + i.A].Object != m_Push)
+									continue;
+
+								var o = (JsArray)self.Object;
+
+								if (o.Length >= o.Items.Length || o.IsClosed || o.Odd != null || m_HasOdd)
+									continue;
+
+								o.Items[o.Length++].Set(ref argument);
+								stack[bp + i.B].SetNumber(o.Length);
+								pc++;
+								continue;
+							}
+
+							if (self.IsString && argument.IsNumber && stack[bp + i.A].Object == m_CharCodeAt)
+							{
+								var text = (string)self.Object;
+								int at = (int)argument.Number;
+
+								if (at == argument.Number && (uint)at < (uint)text.Length)
+								{
+									stack[bp + i.B].SetNumber(text[at]);
+									pc++;
+								}
+							}
+						}
+						continue;
 					case Op.Math:
 						{
 							ref Value x = ref stack[bp + i.A + 2];

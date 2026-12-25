@@ -1243,6 +1243,10 @@ namespace JsEngine
 
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
 			int done = eval != null ? DirectEval(eval, f, to, n) : -1;
+
+			if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
+				Emit(Op.KnownCall, f, to, 0, m.Name == "push" ? 0 : 1);
+
 			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);
 
 			if (done >= 0)

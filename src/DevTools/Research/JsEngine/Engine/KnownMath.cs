@@ -12,6 +12,7 @@ namespace JsEngine
 		static readonly string[] s_KnownMath = { "floor", "ceil", "round", "trunc", "abs", "sign", "sqrt", "sin", "cos", "exp", "log", "fround", "max", "min", "imul", "atan2", "pow" };
 		readonly JsFunction[] m_KnownMath = new JsFunction[s_KnownMath.Length];
 		readonly int[] m_KnownMathPlaces = new int[s_KnownMath.Length];
+		JsFunction m_Push, m_CharCodeAt; // for Op.KnownCall
 		PlainObject m_Math;
 		Shape m_MathShape, m_MathGlobals; // of Math and of the global object when they were looked at
 		int m_MathPlace;

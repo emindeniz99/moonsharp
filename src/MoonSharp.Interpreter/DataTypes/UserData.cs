@@ -276,7 +276,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="accessMode">The access mode.</param>
 		/// <param name="friendlyName">A friendly name for the descriptor.</param>
 		/// <returns></returns>
-		public static IUserDataDescriptor RegisterProxyType<TProxy, TTarget>(Func<TTarget, TProxy> wrapDelegate, InteropAccessMode accessMode = InteropAccessMode.Default, string friendlyName = null)
+		public static IUserDataDescriptor RegisterProxyType<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TProxy, TTarget>(Func<TTarget, TProxy> wrapDelegate, InteropAccessMode accessMode = InteropAccessMode.Default, string friendlyName = null)
 			where TProxy : class
 			where TTarget : class
 		{

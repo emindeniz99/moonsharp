@@ -1211,26 +1211,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				int address = instructionPtr;
 
-				// Register code: straight into register code, without the instruction loop around it.
-				EnterTopChunk();
+				Closure called = m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().Function : null;
+
+				if (called != null)
+					EnterChunk(called);
+				else
+					EnterTopChunk();
+
 				ByteCode chunk = m_RunningChunk;
 
-				if (chunk.Registers.Length != 0)
-				{
-					// The function of the frame says whether it has register code: nothing of its stack code is read.
-					ref CallStackItem entered = ref m_ExecutionStack.Peek();
-					RegisterProto start = entered.Function != null && address == entered.Debug_EntryPoint ? RegisterCodeOf(entered.Function) : null;
+				// Register code: straight into register code, without the instruction loop around it. Nearly every call from C# is
+				// one of a function that has run before. The function of the frame says whether it has register code, nothing
+				// of its stack code is read; a function of another script has none here (RegisterCodeOf).
+				RegisterProto start = called != null && address == called.EntryPointByteCodeLocation && m_Debug.Watcher == null ? RegisterCodeOf(called) : null;
 
-					if (start != null && m_Debug.Watcher == null)
-					{
-						instructionPtr = address + 2; // after the BeginFn
-						RegisterStart(start);
-						address = RegisterLoop(ref instructionPtr, false);
-					}
-					else if (address == ByteCode.RegisterResume)
-					{
-						address = RegisterLoop(ref instructionPtr, true);
-					}
+				if (start != null)
+				{
+					instructionPtr = address + 2; // after the BeginFn
+					RegisterStart(start);
+					address = RegisterLoop(ref instructionPtr, false);
+				}
+				else if (address == ByteCode.RegisterResume && chunk.Registers.Length != 0)
+				{
+					address = RegisterLoop(ref instructionPtr, true);
 				}
 
 				if (address < 0 && address > YIELD_SPECIAL_TRAP)
@@ -1634,6 +1637,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Stops the script when its time is over, without the interrupt handler, which can call Lua.
+		/// </summary>
+		internal void CheckTime()
+		{
+			if (m_Debug.EntryDepth > 0 && IsOver(ref m_Debug.Deadline, ref s_CallHadMore))
+				throw Stop(LastCount(m_Debug));
+		}
+
+		/// <summary>
 		/// Reports an operation that goes over a string once: a step for 16 characters. Without it a script
 		/// could copy a string of a million characters 10,000 times, seconds of work, between two looks at the
 		/// interrupt handler.
@@ -1697,7 +1709,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private long DeadlineFromNow()
 		{
-			return m_Script.TimeLimitMs == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * m_Script.TimeLimitMs / 1000;
+			int limit = m_Script.TimeLimitMs; // once: another thread may set it
+			return limit == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * limit / 1000;
 		}
 
 		/// <summary>

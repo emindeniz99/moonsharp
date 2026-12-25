@@ -35,17 +35,20 @@ Library55.cs Install: foreach (string gone in new string[] { "bit32", "unpack", 
 LibraryResults.cs Results: for (int i = 0; i < count; i++) | values that the VM has counted as arguments or results
 LibraryResults.cs Results: new DynValue[count] | values that the VM has counted as arguments or results
 LuaFormatter.cs Address: foreach (char c in text) | one pass over an argument of its own, which the VM has counted by its length
+LuaFormatter.cs AppendField: sb.Append(' ', pad) | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs AppendField: sb.Append('0', pad) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendFloat: for (int zeros = decimals - count; zeros > 0; zeros--) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendFloat: while (from < count - decimals) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendFloat: while (from < count) | at most the 99 digits of a width or a precision, or the digits of one number
-LuaFormatter.cs AppendField: sb.Append(' ', pad) | at most the 99 digits of a width or a precision, or the digits of one number
-LuaFormatter.cs AppendField: sb.Append('0', pad) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendHexFloat: for (int k = digits - 1; k >= 0; k--) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendHexFloat: for (int k = digits; k < precision; k++) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendHexFloat: while (digits > 0 && (fraction & 0xF) == 0) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendInteger: do while (v != 0) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendInteger: while (buf.Length - p < spec.Precision) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendPadded: sb.Append(' ', pad) | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs AppendShort: for (; pad > 0; pad--) | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs AppendShort: for (int k = 0, p = end; k < number; k++, digits /= 10) | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs AppendShort: for (ulong t = digits; t >= 10; t /= 10) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendStringArg: sb.Append(' ', pad) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs AppendWithPoint: sb.Append('0', decimals - count) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs CheckSpec55: for (int d = 0; d < 2 && IsDigit(fmt[p]); d++) | at most the 99 digits of a width or a precision, or the digits of one number
@@ -54,8 +57,11 @@ LuaFormatter.cs CheckSpec55: while ((Flag(fmt[p]) & flags) != 0) | at most the 9
 LuaFormatter.cs CheckSpec55: while (at < fmt.Length && IsDigit(fmt[at])) | one pass over the format in all: a conversion that is longer than C allows ends the call
 LuaFormatter.cs CheckSpec55: while (end < fmt.Length && (IsDigit(fmt[end]) || fmt[end] == '.' || Flag(fmt[end]) != 0)) | one pass over the format in all: a conversion that is longer than C allows ends the call
 LuaFormatter.cs DigitBuffer: new char[Math.Max(length, 64)] | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs Format: new string(buffer, 0, written) | at most the 224 characters of the script's JoinBuffer
 LuaFormatter.cs FormatInto: for (; i < n; i++) | one pass over the format in all: a conversion that is longer than C allows ends the call
 LuaFormatter.cs FormatInto: for (int d = 0; d < 2 && i < n && IsDigit(fmt[i]); d++, i++) | at most the 99 digits of a width or a precision, or the digits of one number
+LuaFormatter.cs FormatShort: for (i = 0; i < fmt.Length && at <= last; i++) | each turn writes to the script's JoinBuffer of 224 characters or takes an argument
+LuaFormatter.cs FormatShort: for (int d = 0; d < 2 && IsDigit(c) && (d > 0 || c != '0'); d++) | two digits
 LuaFormatter.cs IsPowerOfTen: for (int k = 1; k < count; k++) | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs Scratch: new char[Math.Max(length, 128)] | at most the 99 digits of a width or a precision, or the digits of one number
 LuaFormatter.cs SignificantDigits: for (int attempt = 0; ; attempt++) | at most the 99 digits of a width or a precision, or the digits of one number

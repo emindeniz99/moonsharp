@@ -1,0 +1,268 @@
+division | 5, 3.5, 4, 0.33333333333333331
+division as text | '5', '5', '3.5', '110', '0.33333333333333'
+large number as text | '9007199254740992', '1000000000000000', '1e+20', 'inf', 'true', '123456789000'
+whole number as text | '5', '5', '5', '1 2 2.5'
+sqrt and floor as text | '4', '3', '3', '2'
+large whole numbers | 9007199254740992, 9007199254740992, 9.2233720368547758E+18, 9.99999999998E+23
+modulo | 2, 1, -1, -2, 1.5, 359, NaN, NaN
+modulo by zero | true, NaN
+fmod modf | -2, 2, -2, -0.5
+modf of infinity | Infinity, 0
+power and sign | -4, 0.5, 512, -18, false
+random with a seed | 50, 76, 86
+random with a seed, twice the same | true
+compare text | true, false, true, true, false, true
+sort text | 'A B _x a b item10 item2'
+length with nil inside | 4, 2, 3, 1, 3
+length after a hole | 2
+length after a hole at the end | 2
+ipairs over a hole | 2
+unpack with nil inside | 1, 2, nil, 4
+pack | 3, 1
+pairs order | 'x y 5 z 1 2 '
+pairs order after a removal | 'cdba'
+pairs while clearing | 5, nil
+next at the end | 1
+remove and insert | 3, 1, 2, 9, 2
+remove from an empty table | 1
+insert nil | 2
+concat with numbers | '1, 2, 3', '1.5x', ''
+sort numbers | 3, 2, 1
+format numbers | '  3.1|42|7|00042|ff|FF|10'
+format %g %e | '0.1 1e+20 100000 1.234568e+04'
+format %d of a fraction | '3', '-3'
+fractions for whole numbers in the library | 'xx'
+fraction for math.random | 1
+fraction as a position | 'hel'
+fraction for select | 'a', 'b'
+fraction in table.concat | '1,2'
+fraction as a character | 'H'
+names that are gone, unpack | 1
+names that are gone, loadstring | 1
+names that are gone, math.pow | 8
+names that are gone, bit32 | 1
+format %x of a negative number | ERROR chunk_1:(1,0-24): bad argument #1 to 'format' (not a non-negative number in proper range)
+format %s | '1 true          a|b         |xy'
+format %s of a float | '5', '0.1'
+format %q | '"a\\nb\"c\\"'
+format %c | 'Hi'
+format of nil | true, 'nil'
+tonumber | 10, 10, 31, 100, nil, nil, 0.5, 5
+tonumber with a comma | nil, nil, nil, 5, nil
+tonumber words | nil, nil, nil, nil
+tonumber with a base | 255, 5, 63
+tonumber with a base 36 | 1295
+text in arithmetic | 15, 12, '1020', 16, 6
+text in arithmetic with a comma | false, 'chunk_1:(1,24-42): attempt to perform arithmetic on a string value'
+sub | 'el', 'llo', 'hello', 'ello', ''
+rep | 'ababab', '', 'ab-ab'
+upper lower | 'STRAßE É', 'àb', 'I'
+length of text | 1, 2, 2, 233, 63
+char | 72, 200
+char beyond a byte | 'é', 'ÿ'
+reverse | 'cba'
+escapes | 'ABC', 'x', 2
+find | 5, 2, 2, 2
+find an empty text | 1, nil, 4, 3
+find with a position beyond | 3, 1, 1
+match | 'key', '2020', 1
+frontier and balance | 1, '(a(b)c)'
+class of letters | 'é', 'é', 1, 1
+class of spaces | nil, 2, 2
+class of punctuation | '+', '$', '<'
+gsub | 'heLLo', 'heLlo', 'aabbcc', 'Bob', 1
+gsub of empty matches | '-a-b-c-', '--', '-a- -b-', 4
+gsub with a function | 'AbC', 3
+gsub with a wrong escape | false, 'invalid use of '%' in replacement string'
+gmatch | 'a1b2'
+gmatch with an anchor | 0
+split | '<a><><b><><><c><>'
+starts and ends | true, true, true
+unicode sub | 97, '本'
+and or with several values | 1, 1, 1
+call before nothing | 0, 1, 1
+nothing in a table | 0, 1, 'nil'
+argument of nothing | false, 'boolean'
+varargs with nil | 2, nil
+varargs in a table | 3, 0
+assignment order | 2, 20, nil
+swap | 2, 1
+local without a value | nil
+closures in a loop | 2, 3, 3
+closures in while | 1, 3
+goto continue | '13'
+for with fractions | 11, 0.99999999999999989
+for backwards | '321'
+for with a float start | '1 2 3 '
+for changes its variable | 5
+for with step 0 | true, 0
+keys | 'b', 'c', 1, 'd'
+key of a computed number as text | 1, 'slot2', 1
+math functions | -4, -3, 3, 1.5, 2
+math.log | 3, 2, 1
+math.pow and others | 8, 2, 8
+math.random range | true
+math.random of 0 | false, 'string'
+bit32 | 255, 4294967295, 2147483648, 16, 6
+bit32 beyond 32 | 0, 4294967292, 2, 5
+bit32 of a fraction | true, 2
+integer cast by or | 3, '3'
+eq metamethods | false, true, false
+eq with one metatable | true
+lt and le | true, true, true
+len and unm | 42, 'neg', 2
+concat metamethod | 'tablestring', 'numbertable'
+concat of three | 'abT', 'Tab'
+call metamethod | 1, 2
+index chain | 'x!', nil
+newindex | 5
+pairs metamethod | 2
+ipairs metamethod | 3
+ipairs through index | 0
+tostring metamethod | 'me'
+metatable field | 'locked'
+metatable of text | true, true, nil
+unm of text | -2, 3
+not equal types | false, false, false
+pcall | true, 1, 2, 3
+pcall of error with a table | false, 'table', 7
+error without position | false, 'msg'
+error with a number | false, 'string', '5'
+error with nil | false, 'nil'
+error thrown again | 'a'
+error position | 'chunk_1:(1,36-44): boom'
+runtime error text | 'chunk_1:(1,39-49): attempt to index local 't' (a nil value)'
+error text cut by a pattern | nil, 'boom'
+assert | false, 3, false, 'assertion failed!'
+assert with a table | false, 'string'
+xpcall | false, 'h:x'
+xpcall with arguments | true, 3
+coroutine | 2, 20, 'dead'
+coroutine that failed | false, 'x', 'dead'
+coroutine that is dead | false, 'cannot resume dead coroutine'
+coroutine running | 'thread', true
+wrap in for | 6
+wrap past its end | false, 'cannot resume dead coroutine'
+yield across pcall | true, 6
+os.time of a table | 1577898000, 1577854800
+os.time without an hour | 1591027200
+os.time out of range | true, 1611813600
+os.date | '1970-01-02 00:00:00', 'Thursday January 001 AM', '70 Thu Jan 12'
+os.date c x X | 'Thu Jan  1 00:00:00 1970', '01/01/70', '00:00:00'
+os.date in local time | '1970-01-01 19:00:00'
+os.date table | 1970, 1, 2, 0, 6, 2, false
+os.difftime | 5
+os.clock and time | 'number', true
+load | 2, nil, 2
+load with env | 5, nil, 1
+load of a dump | nil
+io and os | 'nil', 'nil', 'nil', 'nil', 'nil', 'function'
+io in a condition | 'skips the file'
+names of the library | 'function', 'function', 'function', 'table', 'nil', 'nil', 'nil', 'nil', 'table', 'table'
+unpack or table.unpack | 1, 2
+version | 'MoonSharp 3.0.0.0', '5.2'
+json.parse | 1, 2.5, true, 0, 'x\né'
+json.parse nested lists | 2, 2, 4
+json.serialize | '{"x":1}', '[1,2.5,"a",true]', '{"a":[1]}'
+json.serialize of a quotient | '{"x":5}'
+json.serialize of an empty table | '{}'
+json.serialize of a removed key | '{"a":1}'
+json.serialize of a mixed table | '{"x":3,"1":1,"2":2}'
+json.serialize of a list with a hole | '{"1":1,"3":3}'
+json.serialize of control characters | '["a\nb\tc\"\\\/"]'
+json.serialize of text | '["é"]'
+dynamic.eval | 7, 8, 3.5
+tostring of nil and booleans | 'nil', 'true', 'false'
+tostring of a table | 'table: 0xN'
+tostring of a function | 'function: 0xN'
+select from the end | 3, 'b'
+rawequal rawlen | true, 2, 3
+collectgarbage | 'number', 'number'
+long text | 'x', 'a]]b'
+comments | 2
+method on a number text | 56
+integer division text | '3', '10'
+percent text | '35%', '35%'
+rounding | 3, '0', '2', '2', '1.00', '0.2'
+C# fraction to an int field | 100, 2, 4
+C# fraction to an int argument | '4 5 d'
+C# number too large for a byte | ERROR chunk_1:(1,0-16): cannot convert a number to a clr type System.Byte
+C# number for a char | ERROR chunk_1:(1,0-16): cannot convert a number to a clr type System.Char
+C# text for a char | 'a'
+C# number for a char, ToObject | ERROR cannot convert a number to a clr type System.Char
+C# type that is not registered | ERROR cannot convert clr type System.Random: it is not registered, call UserData.RegisterType for it first
+C# result of a type that is not registered | ERROR chunk_1:(1,0-21): cannot convert clr type System.Random: it is not registered, call UserData.RegisterType for it first
+C# exception of an error object | (error object is a table value) / (error object is a table value)
+C# exception of an error object with __tostring | mine
+C# negative number to a uint | ERROR chunk_1:(1,0-18): cannot convert a number to a clr type System.UInt32
+C# overload for a fraction | 'float 1.5', 'int 2', 'int 5'
+C# overload for a number or a text | 'int 5', 'string 5', 'string x'
+C# object argument | 'Double 5', 'Double 5.5', 'Double 5', 'String s', 'Boolean True', 'null'
+C# object field | 'Double', 'Double'
+C# default arguments | '1 5 d', '1 2 d', '1 5 x'
+C# string argument | ''5'', ''5'', 'null', ''True''
+C# string argument of a fraction | ''0.33333333333333'', ''110''
+C# enum argument | 'Green', 'Green'
+C# params | '0', '2', '1', '1'
+C# == of an object with a number | true, false
+C# < of an object with a number | true, false
+C# double that is whole, as text | '5', '5'
+C# float | 0.10000000149011612, '0.10000000149012'
+C# decimal and long | 1.5, 9007199254740992, '9007199254740992'
+C# char, date and enum | 'string', 'userdata', 'userdata', true, 'Blue'
+C# list | 'table', 2, 5
+C# array | 'table', 2, 7
+C# dictionary | 'table', 1, 1.5
+C# struct field | 1
+C# struct property | 0
+C# struct method | 6
+C# struct as a key | 'x', 'x'
+C# struct as a key, changed | nil, nil, 'x'
+C# structs that are equal | true
+C# method twice | true, true
+C# object as text | 'item', 'xitem'
+C# member in another case | 'sword', 0
+C# ToObject | Double Double Double String Boolean null
+C# cast of ToObject to double | 5
+C# table[key] is double | True
+C# Convert.ToInt32 of ToObject | 5
+C# ToString of ToObject | 5 5 0.5
+C# ToPrintString | 5 5 0.33333333333333 1e+20 x true
+C# ToString | 5 5 0.5 "x" true
+C# CastToString | 5 5 0.33333333333333
+C# CastToNumber | 12 12 16 null null null
+C# CastToBool | True True False False
+C# ToObject<int> of a fraction | 4 2 -4
+C# ToObject<byte> of 300 | ERROR integer 300 is out of range for Byte
+C# list of ToObject | 1 3 3
+C# dictionary of a table | a:Double b:String c:Double
+C# argument of script.Call | 5 5 5 0.1
+C# global that is a double | speed 5
+C# function that returns a double | hp 100
+C# NewNumber as text | 7
+C# Pairs after a key was set to nil | 2 2 2
+C# Table.Remove of a key set to nil | False False
+C# Table.Set(0) | 9, 0
+C# Table.Length with a hole | 4
+C# Table with a null value | nil
+C# TableToJson | {"a":1,"b":5,"c":[1,2],"d":0.1}
+C# JsonToTable | 5 5 2 Int64
+C# CallbackArguments kept for later | 1 first second
+C# DynValue kept for later | 1 2 3
+C# ReferenceID differs | False
+C# ReferenceID as a key for two scripts | 1
+C# DynValue equality | True True True False
+C# DynValue as a dictionary key | 2
+C# Assign to a value of a table | ERROR ScriptRuntimeException
+C# calls in an exception | False
+C# Message and DecoratedMessage | boom / file:(1,5-13): boom
+C# exception through pcall | ERROR InvalidOperationException: no
+C# script exception through pcall | false, 'no'
+C# coroutine with AutoYieldCounter | True 45150
+C# resumes with AutoYieldCounter 100 | up to 100
+C# coroutine state | NotStarted Suspended Dead
+C# result of a chunk without return | Void
+C# print | 1_nil_x_5
+C# GetDelegate | True
+C# require | true, 'm', 1
+C# require of a module without a result | true, true, 1

@@ -87,6 +87,11 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			FriendlyName = friendlyName ?? type.Name;
 		}
 
+		/// <summary>
+		/// Whether this is code of a generator that did not say which members it hides (<see cref="UserDataRegistries.OldBindings"/>).
+		/// </summary>
+		internal bool IsOldBinding;
+
 		private bool IsPlain(int flag)
 		{
 			// Reflection takes longer than the rest of the first use of a type, so it is left out where the answer is

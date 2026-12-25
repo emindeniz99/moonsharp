@@ -36,7 +36,7 @@ namespace MoonSharp.SourceGenerator
 			w.Append("\t\t// The userdata descriptor of ").Append(plan.Type.ToDisplayString()).Append(".\n");
 			w.Append("\t\t").Append(ObsoleteContext).Append("\n");
 			w.Append("\t\tinternal sealed class ").Append(plan.ClassName).Append(" : ").Append(MSB).Append("GeneratedUserDataDescriptor\n\t\t{\n");
-			w.Append("\t\t\tpublic ").Append(plan.ClassName).Append("() : base(typeof(").Append(type).Append("))\n\t\t\t{\n");
+			w.Append("\t\t\tpublic ").Append(plan.ClassName).Append("() : base(typeof(").Append(type).Append("), 1)\n\t\t\t{\n");
 
 			EmitRegistration(w, plan, all);
 

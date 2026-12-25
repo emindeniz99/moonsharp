@@ -55,10 +55,18 @@ namespace MoonSharp.Interpreter.CoreLib
 		[MoonSharpModuleMethod]
 		public static DynValue @char(ScriptExecutionContext executionContext, CallbackArguments args)
 		{
-			StringBuilder sb = new StringBuilder(args.Count);
+			StringBuilder sb = LongText.Rent(executionContext.GetScript());
 
 			for (int i = 0; i < args.Count; i++)
 			{
+				LuaValue number = args.GetLuaValue(i);
+
+				if (number.Type == DataType.Number)
+				{
+					sb.Append(unchecked((char)Interop.Converters.NumericConversions.TruncateToInt32(number.Number)));
+					continue;
+				}
+
 				DynValue v = args[i];
 				double d = 0d;
 
@@ -79,7 +87,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				sb.Append(unchecked((char)Interop.Converters.NumericConversions.TruncateToInt32(d)));
 			}
 
-			return executionContext.Result(sb.ToString());
+			return executionContext.Result(LongText.Release(executionContext.GetScript(), sb));
 		}
 
 
@@ -257,7 +265,8 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			try
 			{
-				StringBuilder result = new StringBuilder((int)length);
+				Script script = executionContext.GetScript();
+				StringBuilder result = length <= 1024 ? LongText.Rent(script) : new StringBuilder((int)length);
 				int turn = s.Length + (sep != null ? sep.Length : 0);
 
 				for (int i = 0; i < count; ++i)
@@ -275,7 +284,7 @@ namespace MoonSharp.Interpreter.CoreLib
 						executionContext.StringWork(turn);
 				}
 
-				return executionContext.Result(result.ToString());
+				return executionContext.Result(length <= 1024 ? LongText.Release(script, result) : result.ToString());
 			}
 			catch (OutOfMemoryException)
 			{

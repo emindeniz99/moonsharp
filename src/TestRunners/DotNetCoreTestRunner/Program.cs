@@ -138,6 +138,8 @@ namespace DotNetCoreTestRunner
 			"CheckedRegisters_VarArgsStayWhatTheyAre",
 			"CheckedRegisters_WhatIsReadAsANumberIsOne",
 			// They read or call private members of the interpreter by reflection.
+			"Weak_ATableIsListedOnce",
+			"Weak_TheListStaysInProportion",
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
 			"TimeLimit_TheFirstCallOfAProcessGetsItOnceMore",
 			"SourceLines_AreSplitWhenSomebodyAsks",

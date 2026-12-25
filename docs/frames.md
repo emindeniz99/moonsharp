@@ -1,7 +1,7 @@
 # A script over many frames
 
 Most of what a game script does over time needs no C# task: wait two seconds, wait until the door is open, do three
-things side by side, stop when the object is gone. Lua coroutines do this, and a scheduler of 150 lines of Lua makes it
+things side by side, stop when the object is gone. Lua coroutines do this, and a scheduler of 170 lines of Lua makes it
 read like this:
 
 ```lua
@@ -173,8 +173,8 @@ and one started in each second that waits a second and ends.
 
 | Scheduler | Garbage in a frame |
 |---|---:|
-| Each coroutine resumed in each frame, `coroutine.create` for each start (`normal.lua`) | 57.9 bytes |
-| A coroutine says how long it waits, `coroutine.create` for each start (`careful.lua`) | 54.7 bytes |
+| Each coroutine resumed in each frame, `coroutine.create` for each start (`normal.lua`) | 61.3 bytes |
+| A coroutine says how long it waits, `coroutine.create` for each start (`careful.lua`) | 58.1 bytes |
 | `routines.lua` | 0 |
 | `routines.lua`, ten more functions in `wait_until` and then `wait()`, the condition met twice a second | 0 |
 
@@ -185,10 +185,10 @@ phone, and not timed.**
 - **A function that waits costs one comparison of two numbers in a frame**, and a condition one call of a Lua function.
   Nothing is resumed before its time.
 - **A start makes no coroutine** when a function has ended before: the coroutine of a function that returned runs the
-  next one. A start makes one only when all are busy: 2.7 KB here, 3.4 KB as IL2CPP code ([frame-garbage.md](frame-garbage.md)). A function that was stopped or
+  next one. A start makes one only when all are busy: 2.9 KB here, 3.5 KB as IL2CPP code ([frame-garbage.md](frame-garbage.md)). A function that was stopped or
   failed does not leave its coroutine.
 - **A condition is a function, so write it once**: `wait_until(function() return door.Open end)` inside a loop makes a
-  new function each time round, 152 bytes. A function that is defined outside the loop and gets the owner,
+  new function each time round, 160 bytes. A function that is defined outside the loop and gets the owner,
   `local function open(door) return door.Open end`, makes none.
 - With many hundreds of functions that wait, the scheduler looks at each one in each frame. That is the place for a
   list sorted by time, if a profile shows it.

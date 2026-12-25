@@ -135,7 +135,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
 			int arguments = frame.ArgCount;
 			int from = frame.BasePointer - arguments;
-			int bp = p.VarArgs >= 0 ? frame.BasePointer : from;
+			bool varArgs = p.VarArgs >= 0; // the parameters are copies then
+			int bp = varArgs ? frame.BasePointer : from;
 			int top = bp + p.FrameSize;
 
 			if (top > m_ValueStack.Items.Length)
@@ -143,18 +144,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			LuaValue[] items = m_ValueStack.Items;
 			int parameters = p.Parameters;
-			int given = Math.Min(arguments, parameters);
+			int parameter = 0;
 
-			for (int k = 0; k < given; k++)
+			for (; parameter < arguments && parameter < parameters; parameter++)
 			{
-				if (from != bp || !items[from + k].IsSingle)
-					RegisterResults(from + k, bp + k, 1);
+				if (varArgs || !items[from + parameter].IsSingle)
+					RegisterResults(from + parameter, bp + parameter, 1);
 			}
 
-			for (int k = given; k < parameters; k++)
-				items[bp + k].SetNil();
+			for (; parameter < parameters; parameter++)
+				items[bp + parameter].SetNil();
 
-			if (p.VarArgs >= 0)
+			if (varArgs)
 			{
 				RegisterStartVarArgs(p, from, bp, arguments);
 			}
@@ -686,7 +687,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// Not inlined: the compilers of .NET stop inlining in a method that has inlined so much, and the instructions that run
 		// all the time come after many that rarely do.
+#if ENABLE_IL2CPP
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#else
 		[MethodImpl(MethodImplOptions.NoInlining)]
+#endif
 		private void SavePc(int pc)
 		{
 			m_ExecutionStack.Peek().SavedPc = pc;
@@ -2535,51 +2540,38 @@ namespace MoonSharp.Interpreter.Execution.VM
 									items = m_ValueStack.Items;
 								}
 
-								bool method = false;
-
 								if (items[a].Type == DataType.ClrFunction)
 								{
-									CallbackFunction callback = (CallbackFunction)items[a].Object;
-									int id = callback.BuiltinId;
+									int id = ((CallbackFunction)items[a].Object).BuiltinId;
 
-									if (id >= BuiltinLen && id < BuiltinNext && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0)
+									if (id >= BuiltinLen && id < BuiltinNext && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0
+										&& RegisterLibrary(id, a + 1, arguments, bp + ins.B, ins.C))
 									{
-										if (RegisterLibrary(id, a + 1, arguments, bp + ins.B, ins.C))
-										{
-											m_ValueStack.Count = bp + p.FrameSize;
-											continue;
-										}
+										m_ValueStack.Count = bp + p.FrameSize;
+										continue;
 									}
-									else if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
+
+									address = RegisterClrFunction(p, pc, bp, a, arguments, resume);
+
+									if (address == CALL_DONE)
 									{
-										address = ins.Op == ROp.CallT ? resume + 2 : resume;
+										items = m_ValueStack.Items;
+										continue;
+									}
+
+									if (address != NOT_DIRECT)
 										goto finish;
-									}
-
-									// After the library: its functions have no Method, and text programs call little else.
-									method = callback.Method != null && ins.Op == ROp.Call && (uint)ins.C <= 1u;
 								}
 
 								int depth = m_ExecutionStack.Count;
 								int call = p.Stack[pc - 1];
 
-								address = method ? RegisterMethodCall(a, arguments, resume, call, ref ins, bp, bp + p.FrameSize) : NOT_READ;
+								// The tail call can remove this frame before it fails, and another one is on top then.
+								if (ins.Op == ROp.CallT)
+									errorPtr = call + 1;
 
-								if (address == METHOD_DONE)
-								{
-									items = m_ValueStack.Items;
-									continue;
-								}
-
-								if (address == NOT_READ)
-								{
-									// The tail call can remove this frame before it fails, and another one is on top then.
-									if (ins.Op == ROp.CallT)
-										errorPtr = call + 1;
-
-									address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
-									errorPtr = resume;
-								}
+								address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
+								errorPtr = resume;
 
 								if (address == RESULTS_TRAP && m_ResultsFunction == a && m_ExecutionStack.Count == depth && debug.Watcher == null)
 								{

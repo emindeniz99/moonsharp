@@ -155,6 +155,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// "bad argument #1 to 'f' (number expected, got My Type)": the value by <see cref="TypeName"/>.
+		/// </summary>
+		internal static ScriptRuntimeException BadArgument(int argNum, string funcName, string expected, DynValue got, bool lua55)
+		{
+			return BadArgument(argNum, funcName, expected,
+				lua55 && (got.Type == DataType.Table || got.Type == DataType.UserData) ? TypeName(got, true) : got.Type.ToErrorTypeString(), false);
+		}
+
+		/// <summary>
 		/// The type of a value as an error names it. In a Lua 5.5 script that is the string __name of a table's
 		/// metatable, and "FILE*" for a file (luaT_objtypename).
 		/// </summary>

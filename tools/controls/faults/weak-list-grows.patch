@@ -1,0 +1,16 @@
+Fault: the list of weak tables keeps the places of those that are gone
+Test: unit WeakTableTests.Weak_TheListStaysInProportion
+
+diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index 1a6de4d9..13db04cd 100755
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -345,7 +345,7 @@ namespace MoonSharp.Interpreter
+ 
+ 			// Two looks for each new table: it goes into the place of one that is gone, and a second such place goes away. So the
+ 			// list is at most twice as long as what lives in it.
+-			for (int i = 0; i < 2 && m_WeakTables.Count > 0; i++)
++			for (int i = 0; i < 0 && m_WeakTables.Count > 0; i++)
+ 			{
+ 				m_NextWeakTable = (m_NextWeakTable + 1) % m_WeakTables.Count;
+ 				WeakReference place = m_WeakTables[m_NextWeakTable];

@@ -884,7 +884,10 @@ What to know:
   when the next call collects. In the editor (Mono) they can wait for a later collection, when a short call used one of them just before. Do not wait in
   a loop until a certain entry is gone.
 - Entries that stay keep their place in `pairs`, and a loop over the table may collect.
-- With a memory limit a weak table counts in full, since it holds its entries until then.
+- With a memory limit a weak table counts in full, since it holds its entries until then, and 64 bytes more than another table. While it lets go it takes about
+  150 bytes for each entry to decide about, which the limit does not count.
+- `collectgarbage()` in a script with weak tables counts as 100,000 instructions and what it walks over. With a `TimeLimitMs` it stops before the first
+  entry goes when the time is over: 2,000,000 entries take 1.5 s on a desktop, so call `CollectWeakTablesBlocking()` for so many.
 - When only C# holds a function that uses the table (a handler of an event), give the metatable its `__mode` before `setmetatable`, as above. Set later, it is not
   seen there.
 

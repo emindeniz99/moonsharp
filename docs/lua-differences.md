@@ -50,6 +50,8 @@ Bytes from a file or the network are not text until C# decodes them (`Encoding.U
 | `debug.traceback()` in a function that was called with `return f()` | the caller has no frame any more: one line `(...tail calls...)` | the caller's line is there, with `(tail call)` behind it: more than Lua can say. The levels of `debug.getinfo`, of `error` and of `debug.traceback(msg, level)` do not count it, as in Lua |
 | `setmetatable(t, {__gc = f})` | `f` runs when `t` is collected | `f` never runs |
 | `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | `t` keeps them until `collectgarbage()` or a call of the host ([weak tables](hosting.md#weak-tables)) |
+| A cache in a weak table that never asks for a collection, under a memory limit | the entries go before memory runs out | they count in full: "not enough memory" (Lua 5.5 and 5.2). Call `collectgarbage()` where the cache may shrink |
+| `mt["__mo" .. "de"] = "k"` after `setmetatable(t, mt)` | `t` is weak from then on | `t` keeps its entries. The word `__mode` has to be in the code of the script as one text, or in `mt` when `setmetatable` gets it |
 
 The first two rows stay as they are for now: the results here lose no values, and scripts written for this
 interpreter may rely on them. To get the same result everywhere, write the script like this:

@@ -1,0 +1,16 @@
+Fault: a collection of weak tables does not look at the time limit, so a large one runs on
+Test: unit WeakTableTests.Weak_LimitsStopACollection
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs b/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
+index 49dd02b5..b5de6909 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
+@@ -161,8 +161,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 
+ 				for (Table table = weak.m_Tables[t]; i < tables[t].End; i++)
+ 				{
+-					if ((i & 4095) == 0)
+-						script.MainProcessor.CheckTime();
+ 
+ 					Box box = new Box(), first;
+ 					table.WeakPlace(ref parts[i], ref box.Object, ref box.Value, false);

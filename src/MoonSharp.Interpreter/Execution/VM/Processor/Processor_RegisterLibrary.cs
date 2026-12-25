@@ -282,6 +282,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (step > 0)
 				items[state + 2].Set(ref items[first]);
 
+			if (step > 0 && variables == RInstr.ManyVariables)
+				ClearVariables(first, variables, variables);
+
 			return step;
 		}
 	}

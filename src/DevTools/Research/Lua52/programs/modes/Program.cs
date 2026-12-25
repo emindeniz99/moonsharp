@@ -32,7 +32,7 @@ using DynamicExpression = MoonSharp.Interpreter.DynamicExpression;
 /// </summary>
 static class Modes
 {
-	static bool s_Split, s_Registers;
+	static bool s_Split, s_Mixed, s_Registers;
 	const int MaxInstructions = 3000000;
 	static readonly Encoding Bytes = Encoding.GetEncoding("iso-8859-1");
 
@@ -103,6 +103,11 @@ static class Modes
 			DynValue x = DynValue.NewCallback((c, a) =>
 			{
 				string text = split ? Apart((int)a[0].Number, a[1]) : null;
+
+				// Every other function is stack code, and both kinds call each other everywhere.
+				if (text != null && s_Mixed)
+					Script.Options.RegisterVm = a[0].Number % 2 == 0;
+
 				return text == null ? a[1] : DynValue.NewTailCallReq(apart, a[1], DynValue.NewString(text));
 			});
 			Script.Globals["ENVIRONMENT"] = (Action<Table>)(env => { Border.AddTo(env); env["APART"] = x; });
@@ -425,7 +430,8 @@ static class Modes
 				{
 					s_Split = false;
 					source = new Host(harness);
-					s_Split = Environment.GetEnvironmentVariable("SPLIT") == "1";
+					s_Mixed = Environment.GetEnvironmentVariable("SPLIT") == "mixed";
+					s_Split = s_Mixed || Environment.GetEnvironmentVariable("SPLIT") == "1";
 					measured = new Host(harness, measure: true);
 					lua = new Host(harness, columns: false);
 					bytecode = new Host(harness);

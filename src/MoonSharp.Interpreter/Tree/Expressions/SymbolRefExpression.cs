@@ -5,7 +5,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 	class SymbolRefExpression : Expression, IVariable
 	{
 		// The flags first: they fit behind the number of the base class, and the object into 40 bytes on IL2CPP.
-		/// <summary>True for '...', which gives every vararg.</summary>
+		/// <summary>True for '...', which gives every vararg, but for that of f(..., a), a parameter with one value.</summary>
 		internal bool IsVarArgs { get; private set; }
 
 		// For '...' in a function of Lua 5.5 with a named vararg parameter ('...t'): m_Ref is that table.
@@ -27,7 +27,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				if (lcontext.IsDynamicExpression)
 					throw new DynamicExpressionException("cannot use '...' in a dynamic expression.");
 
-				IsVarArgs = true;
 				m_Ref = lcontext.Scope.Find(WellKnownSymbols.VARARGS);
 
 				if (lcontext.Scope.CurrentVarArgTable != null)
@@ -38,6 +37,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 				if (!lcontext.Scope.CurrentFunctionHasVarArgs())
 					throw new SyntaxErrorException(T, "cannot use '...' outside a vararg function near '...'");
+
+				IsVarArgs = m_FromVarArgTable || m_Ref.i_VarArgs;
 			}
 			else
 			{

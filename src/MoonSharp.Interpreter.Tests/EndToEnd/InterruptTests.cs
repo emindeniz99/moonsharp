@@ -849,15 +849,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// Everything that copies a list of any length counts its values, in both engines. A script from source chooses stack code for a
-		// function with one constructor like that of z, so a time limit that comes late there is one that it can get past.
+		// Everything that copies a list of any length counts its values, in both engines. A constructor like that of z once made a
+		// function stack code, which a script could choose; a time limit that comes late anywhere is one that it can get past.
 		[Test]
 		public void Interrupt_CountsTheValuesThatAreNoArguments()
 		{
 			string[] forms =
 			{
 				"local t = { ... }", "local t = { x = 1, 1, ... }", "local t = { ready() }", "local t = { select(2, ...) }", "local t = { pcall(ready) }",
-				"local t = { t = { ... } }", "local v = object[...]", "local v = object[ready()]", "local v = math.max(...)", "local v = indexed[ready()]", "local t = { back(...) }",
+				"local t = { t = { ... } }", "local t = { ..., x = none() }", "local t = { ready(), x = none() }", "local v = object[...]", "local v = object[ready()]", "local v = math.max(...)", "local v = indexed[ready()]", "local t = { back(...) }",
 			};
 			// '...' of a named list is read out of its table, and the script sets its length.
 			string[] forms55 = { "local v = named()", "named()", "local v = many(...)" };
@@ -886,7 +886,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							+ (forms55.Contains(form) ? "local function named(...list) list.n = 50000 " + line + "local v = ... return v end local function many(...list) return list end " : "")
 							+ "return function(...) " + line + "arm() while true do " + form + " end end");
 
-						string what = form + (registers ? " in register code" : " in stack code") + (line == "" ? "" : ", chosen by the script");
+						string what = form + (registers ? " in register code" : " in stack code") + (line == "" ? "" : ", after a constructor");
 						ScriptInterruptedException ex = Assert.Throws<ScriptInterruptedException>(() => s.Call(run, values), what);
 						Assert.Less(ex.Instructions, 5000, what);
 					}

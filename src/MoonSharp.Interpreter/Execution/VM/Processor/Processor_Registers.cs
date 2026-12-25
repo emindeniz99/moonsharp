@@ -408,6 +408,38 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// At a checkpoint in register code: drops what the temporaries of earlier statements held, in the function that runs. In one
+		/// that waits for a call they lie where the called function has its registers, or above the count.
+		/// </summary>
+		private void ForgetDeadTemporaries()
+		{
+			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+			RegisterProto p = frame.Function.Register;
+
+			for (int k = LiveRegisters(p, frame.SavedPc); k < p.FrameSize; k++)
+				m_ValueStack.Items[frame.BasePointer + k].SetNil();
+		}
+
+		/// <summary>
+		/// The registers that the code from <paramref name="pc"/> on can still read are below this one: the locals, the temporaries that
+		/// the statement started with, and those that it has written since.
+		/// </summary>
+		internal static int LiveRegisters(RegisterProto p, int pc)
+		{
+			int statement = p.Statements.Length - 1;
+
+			while (statement >= 0 && p.Statements[statement].Pc > pc)
+				statement--;
+
+			int live = p.Locals + (statement < 0 ? 0 : p.Statements[statement].Temporaries);
+
+			for (int k = statement < 0 ? 0 : p.Statements[statement].Pc; k < pc; k++)
+				live = Math.Max(live, ResultEnd(ref p.Code[k], p.FrameSize));
+
+			return live;
+		}
+
+		/// <summary>
 		/// For a measurement of the memory: drops what is not in use, and says which registers are not to be counted.
 		/// </summary>
 		private void ForgetDeadRegisters()
@@ -495,6 +527,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return i.C < 0 ? all : i.A + i.C;
 				case ROp.Self:
 					return i.A + 2;
+				case ROp.ForEach:
+					return i.A + 6; // the copies for the IterCall
 				case ROp.Move:
 				case ROp.LoadK:
 				case ROp.LoadN:
@@ -515,6 +549,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.NewTable:
 				case ROp.NewObject:
 				case ROp.LastArgs:
+				case ROp.Pack:
 				case ROp.PowI:
 				case ROp.LenI:
 				case ROp.GetTableI:
@@ -708,14 +743,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private int RegisterIndexMany(RegisterProto p, int pc, int bp, int count, ref LuaValue table, int resume)
 		{
-			LuaValue keys = RegisterKeys(bp + p.Code[pc - 1].C, count);
+			ref RInstr ins = ref p.Code[pc - 1];
+			LuaValue keys = ins.N != 0 ? m_ValueStack.Items[bp + ins.C] : RegisterKeys(bp + ins.C, count);
 			m_ValueStack.Count = bp + p.FrameSize;
 			return RegisterIndex(p, pc, ref table, ref keys, resume);
 		}
 
 		private int RegisterIndexSetMany(RegisterProto p, int pc, int bp, int count, ref LuaValue table, ref LuaValue value, int resume)
 		{
-			LuaValue keys = RegisterKeys(bp + p.Code[pc - 1].B, count);
+			ref RInstr ins = ref p.Code[pc - 1];
+			LuaValue keys = ins.N != 0 ? m_ValueStack.Items[bp + ins.B] : RegisterKeys(bp + ins.B, count);
 			m_ValueStack.Count = bp + p.FrameSize;
 			return RegisterIndexSet(p, pc, ref table, ref keys, ref value, resume);
 		}
@@ -814,6 +851,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				keys[k] = items[first + k].ToDynValue();
 
 			return DynValue.NewTuple(keys).ToLuaValue();
+		}
+
+		/// <summary>
+		/// The open values from <paramref name="first"/> on as one value, which no other instruction takes than the one it is for:
+		/// the values that the code evaluates next need the registers after it.
+		/// </summary>
+		private void RegisterPack(int register, int first, int count, int top)
+		{
+			LuaValue values = RegisterKeys(first, count);
+
+			if (count >= 64)
+				RegisterWork(count >> 2);
+
+			m_ValueStack.Items[register].Set(ref values);
+			m_ValueStack.Count = top;
 		}
 
 		/// <summary>
@@ -944,7 +996,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 
-			if (open || last)
+			if (last && !open && count > 0 && !items[first + count - 1].IsSingle)
+			{
+				// { f(), x = g() }: the last one is a Pack, all the values of f or none.
+				for (int k = first; k < first + count - 1; k++)
+					table.InitNextArrayKeys(items[k], false);
+
+				if (items[first + count - 1].Type != DataType.Void)
+					table.InitNextArrayKeys(items[first + count - 1], true);
+			}
+			else if (open || last)
 			{
 				table.InitLastArrayKeys(items, first, count);
 			}
@@ -1096,10 +1157,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			rest:
-			for (int k = 2; k < variables; k++)
-				items[first + k].SetNil();
+			if (variables > 2)
+				ClearVariables(first, 2, variables);
 
 			return 1;
+		}
+
+		/// <summary>
+		/// Nil for the variables of a generic for that a step has no value for. SavedPc is that of the IterCall.
+		/// </summary>
+		private void ClearVariables(int first, int from, int variables)
+		{
+			if (variables == RInstr.ManyVariables)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek();
+				variables = frame.Function.Register.Code[frame.SavedPc].C;
+				RegisterWork(variables >> 2);
+			}
+
+			LuaValue[] items = m_ValueStack.Items;
+
+			for (int k = from; k < variables; k++)
+				items[first + k].SetNil();
 		}
 
 		/// <summary>
@@ -2588,6 +2667,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.LastArgs:
 						items[bp + ins.A].Set(ref items[bp + ins.B]);
 						open = 1;
+						continue;
+
+					case ROp.Open:
+						open = ins.N == 0 ? ins.B : open + ins.B;
+						continue;
+
+					case ROp.Pack:
+						RegisterPack(bp + ins.A, bp + ins.B, open, bp + p.FrameSize);
 						continue;
 
 					case ROp.Call:

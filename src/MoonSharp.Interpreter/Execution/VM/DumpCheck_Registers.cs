@@ -31,6 +31,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int RNum = 2;     // a number of a numeric for
 		const int RTbl = 3;     // the table of a constructor, which nothing has read
 		const int RHidden = 4;  // the iterator that ForEachPrep makes for a table
+		const int RPacked = 5;  // all the values of a call or '...' as one, which only the instruction it is for can take
 
 		const int OpenValues = 1, OpenLastArgs = 2;
 
@@ -57,6 +58,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		int[] m_ScopeTop;       // per instruction: the innermost scope that holds it, or -1
 		int[] m_ScopeBelow;     // per scope: the scope around it
 		int[] m_StatementAt;    // per instruction: the first statement that starts there, or -1
+		int[] m_LiveTo;         // per instruction: Processor.LiveRegisters
 		int[] m_SiteOf;         // per cache: the field of the stack code that it is for, or -1
 		long m_RWork, m_RSaved;
 		int[] m_Scratch = new int[32], m_Kept = new int[16];
@@ -128,7 +130,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// What is held at one time, in ints. The most that 234,000 compiled functions needed is 12 for an instruction
 			// (long chains of 'or' with calls, where a third of the instructions are the target of a jump).
 			m_RSaved = 32L * n + 1024;
-			m_ByteCode.Script.ChargeLoad(24L * (n + 1) + 8L * p.Scopes.Length + 4L * (p.Locals + p.Caches.Length) + p.FrameSize);
+			m_ByteCode.Script.ChargeLoad(28L * (n + 1) + 8L * p.Scopes.Length + 4L * (p.Locals + p.Caches.Length) + p.FrameSize);
 
 			m_Seen = new int[n][];
 			m_IsTarget = new bool[n];
@@ -200,6 +202,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					RWork(pc, 1);
 					Looked();
 
+					// A checkpoint before the instruction clears what no register code reads any more (ForgetDeadTemporaries).
+					CutAt(m_LiveTo[pc]);
+
 					if (m_StatementAt[pc] >= 0)
 						CheckHandOver(ref fn, pc, ref p.Statements[m_StatementAt[pc]]);
 
@@ -239,7 +244,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ROp op = m_R[pc].Op;
 				int address = m_P.Stack[pc];
 
-				if (op > ROp.LastArgs)
+				if (op > ROp.Pack)
 					throw RBad(pc, "an unknown instruction");
 
 				// Errors, tracebacks and what the loop reads for the instruction: its own function's stack code. The body of
@@ -363,6 +368,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// The loop takes the first one that starts at an instruction.
 				if (m_StatementAt[pc] < 0)
 					m_StatementAt[pc] = k;
+			}
+
+			// Processor.LiveRegisters for each instruction, which would look at the statements anew.
+			m_LiveTo = new int[n];
+
+			for (int pc = 0, next = 0, live = m_RLocals; pc < n; pc++)
+			{
+				for (; next < statements.Length && statements[next].Pc == pc; next++)
+					live = m_RLocals + statements[next].Temporaries;
+
+				m_LiveTo[pc] = live;
+				live = Math.Max(live, Processor.ResultEnd(ref m_R[pc], m_RFrame));
 			}
 		}
 
@@ -525,7 +542,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (a == b)
 				return a;
 
-			return a == RUndef || b == RUndef || a == RHidden || b == RHidden ? RUndef : 0;
+			return a == RUndef || b == RUndef || a >= RHidden || b >= RHidden ? RUndef : 0;
 		}
 
 		// The way arrives at a jump target. False when what is known there stays as it was.
@@ -661,8 +678,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			int kind = m_Marks[k] & 7;
 
-			if (kind == RUndef || (kind == RHidden && !hidden))
-				throw RBad(pc, kind == RUndef ? "a register without a value" : "takes the iterator of a loop", m_R[pc].Op);
+			if (kind == RUndef || kind == RPacked || (kind == RHidden && !hidden))
+				throw RBad(pc, kind == RUndef ? "a register without a value" : kind == RPacked ? "takes several values as one" : "takes the iterator of a loop", m_R[pc].Op);
 
 			// A table that an instruction has seen can have a metatable: a constructor writes past it.
 			if (kind == RTbl)
@@ -778,6 +795,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if (openAt != register || (openKind != OpenValues && !(lastArgs && openKind == OpenLastArgs)))
 				throw RBad(pc, "takes values that the instruction before it did not leave there", m_R[pc].Op);
+		}
+
+		// The key t[f()]: the values where they are, or with N = 1 as one.
+		void ReadKeys(int pc, int register, int openAt, int openKind)
+		{
+			if ((uint)m_R[pc].N > 1u)
+				throw RBad(pc, "unknown kind", m_R[pc].Op);
+
+			if (m_R[pc].N == 0)
+				Takes(pc, register, openAt, openKind);
+			else
+				Require(pc, register, RPacked, "not several values as one");
 		}
 
 		void Opened(int key)
@@ -953,14 +982,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return true;
 				case ROp.GetTableM:
 					Read(pc, i.B);
-					Takes(pc, i.C, openAt, openKind);
+					ReadKeys(pc, i.C, openAt, openKind);
 					Field(ref fn, pc, false);
 					Write(pc, i.A);
 					return true;
 				case ROp.SetTableM:
 					Read(pc, i.A);
 					ReadRK(pc, i.C);
-					Takes(pc, i.B, openAt, openKind);
+					ReadKeys(pc, i.B, openAt, openKind);
 					Field(ref fn, pc, true);
 					return true;
 				case ROp.Self:
@@ -1161,7 +1190,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.ForEach:
 					{
 						// The short way of a step goes past the two instructions that call any other iterator.
-						if (i.N < 1 || m_R[pc + 1].Op != ROp.IterCall || m_R[pc + 1].A != i.A + 3 || m_R[pc + 1].B != i.B || m_R[pc + 1].C != i.N
+						int variables = m_R[pc + 1].C;
+
+						if (i.N < 1 || i.N != Math.Min(variables, RInstr.ManyVariables) || m_R[pc + 1].Op != ROp.IterCall || m_R[pc + 1].A != i.A + 3 || m_R[pc + 1].B != i.B
 							|| m_R[pc + 1].N != 2 || m_R[pc + 2].Op != ROp.IterTest || m_R[pc + 2].A != i.A || m_R[pc + 2].B != i.B)
 							throw RBad(pc, "without the call of its iterator", op);
 
@@ -1172,10 +1203,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						bool hidden = KindOf(i.A) == RHidden;
 
-						if (i.B < 0 || i.B + i.N > m_RFrame)
+						if (i.B < 0 || i.B + variables > m_RFrame)
 							throw RBad(pc, "registers the function does not have", op);
 
-						Jump(pc, pc + 3, pending, i.B, i.N);
+						RWork(pc, variables);
+						Jump(pc, pc + 3, pending, i.B, variables);
 						Jump(pc, i.C, pending);
 						Write(pc, i.A + 3, hidden ? RHidden : 0);
 						Write(pc, i.A + 4);
@@ -1183,7 +1215,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 					return true;
 				case ROp.IterCall:
-					if (pc == 0 || m_R[pc - 1].Op != ROp.ForEach || m_R[pc - 1].A + 3 != i.A || m_R[pc - 1].B != i.B || m_R[pc - 1].N != i.C || i.N != 2)
+					if (pc == 0 || m_R[pc - 1].Op != ROp.ForEach || m_R[pc - 1].A + 3 != i.A || m_R[pc - 1].B != i.B || m_R[pc - 1].N != Math.Min(i.C, RInstr.ManyVariables) || i.N != 2)
 						throw RBad(pc, "the call of an iterator outside its loop", op);
 
 					CallOf(ref fn, pc, openAt, openKind);
@@ -1301,7 +1333,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					if (i.C >= 0)
 					{
-						ReadMany(pc, i.B, i.C);
+						// { f(), x = g() }: the last of the last ones can be a Pack.
+						bool packed = i.N == 1 && i.C > 0 && KindOf(i.B + i.C - 1) == RPacked;
+
+						ReadMany(pc, i.B, packed ? i.C - 1 : i.C);
 						m_OpenAt = openAt;
 						m_OpenKind = openKind;
 					}
@@ -1324,6 +1359,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 					else
 						throw RBad(pc, "a negative count", op);
 
+					return true;
+				case ROp.Open:
+					if (i.B < 0 || (uint)i.N > 1u)
+						throw RBad(pc, "a negative count", op);
+
+					ReadMany(pc, i.A, i.B);
+
+					if (i.N == 1)
+						Takes(pc, i.A + i.B, openAt, openKind);
+
+					Leaves(pc, i.A, OpenValues);
+					return true;
+				case ROp.Pack:
+					Takes(pc, i.B, openAt, openKind);
+
+					if (i.A < m_RLocals)
+						throw RBad(pc, "values where the locals are", op);
+
+					Write(pc, i.A, RPacked);
 					return true;
 				case ROp.LastArgs:
 					if (i.B != m_P.VarArgs)
@@ -1412,7 +1466,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				byte needs = m_Kind[shape];
 
 				if (kind == RUndef
-					|| (needs == Any && kind == RHidden)
+					|| (needs == Any && kind >= RHidden)
 					|| (needs == Num && kind != RNum)
 					|| (needs == Tbl && kind != RTbl)
 					|| needs == VarArgs || needs == LeFlag)

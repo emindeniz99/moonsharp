@@ -41,6 +41,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Added
 
+- `Script.LoadVerifiedDump(stream)` loads bytecode without the check of its code, for bytes that the host has verified itself (a signature,
+  a hash from a signed manifest): 12.5 ms instead of 20.3 for 836 KB of dumps. Every other load checks a dump, and nothing a script calls
+  reaches this one. [docs/script-updates.md](docs/script-updates.md#limits) has the order: signature, hash, load.
 - Errors as data: an exception of a script says its kind, its place with columns, the variable it blames and the calls as a list, on every way
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
 - `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in most game programs while it is on; a Unity sample writes the

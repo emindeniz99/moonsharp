@@ -277,7 +277,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		internal int Undump(ByteCode chunk, Stream stream, int sourceID, Table envTable, bool whole, out bool hasUpvalues)
+		internal int Undump(ByteCode chunk, Stream stream, int sourceID, Table envTable, bool whole, bool verified, out bool hasUpvalues)
 		{
 			int baseAddress = chunk.Count;
 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
@@ -331,8 +331,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (len < 1 || chunk.Code[baseAddress].OpCode != OpCode.Meta || chunk.Code[baseAddress].NumVal != len)
 					throw new ArgumentException("Invalid instruction count");
 
-				// Before any of it runs, and before the fusion pass reads it as code of the compiler.
-				DumpCheck check = DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau);
+				// Before any of it runs, and before the fusion pass reads it as code of the compiler. Not for bytes that the
+				// host has verified itself (Script.LoadVerifiedDump).
+				DumpCheck check = verified ? null : DumpCheck.Check(this, chunk, baseAddress, len, hasUpvalues, lua55, luau);
 
 				if ((flags & DUMP_FLAG_LOCATIONS) != 0)
 					ReadSourceRefs(br, chunk, baseAddress, len, sourceID);

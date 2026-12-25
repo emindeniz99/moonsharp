@@ -1610,13 +1610,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						programs.Add(System.IO.File.ReadAllText(file));
 				}
 
+				// The corpus of the hosts too, where the tests run in a checkout: its scripts, and each source of a case.
+				int few = programs.Count;
+				string fixtures = FixturesFolder();
+
+				if (fixtures != null)
+				{
+					foreach (string file in System.IO.Directory.GetFiles(System.IO.Path.Combine(fixtures, "scripts"), "*.lua", System.IO.SearchOption.AllDirectories))
+						programs.Add(System.IO.File.ReadAllText(file));
+
+					foreach (string file in System.IO.Directory.GetFiles(fixtures, "*.suite.json"))
+						SourcesOf(MoonSharp.Interpreter.Serialization.Json.JsonTableConverter.ParseString(System.IO.File.ReadAllText(file)), programs);
+
+					Assert.Greater(programs.Count, few + 300);
+				}
+
 				int count = 0;
 
 				foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+					foreach (LuauFeatures luau in new[] { LuauFeatures.None, LuauFeatures.All })
 					foreach (string program in programs)
 					{
 						Script source = new Script(CoreModules.Preset_Default, version), loaded = new Script(CoreModules.Preset_Default, version);
 						source.Options.RegisterVm = loaded.Options.RegisterVm = true;
+						source.Options.LuauFeatures = loaded.Options.LuauFeatures = luau;
 						var stream = new System.IO.MemoryStream();
 
 						DynValue function;
@@ -1633,13 +1650,40 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 						stream.Position = 0;
 						string expected = RegisterCodeOf(function);
-						Assert.Greater(expected.Length, 100);
-						Assert.AreEqual(expected, RegisterCodeOf(loaded.LoadStream(stream, null, "program")));
+						Assert.Greater(expected.Length, 100, program);
+						Assert.AreEqual(expected, RegisterCodeOf(loaded.LoadStream(stream, null, "program")), program);
 						count++;
 					}
 
 				Assert.Greater(count, programs.Count);
 			});
+		}
+
+		static string FixturesFolder()
+		{
+			for (var folder = new System.IO.DirectoryInfo(System.IO.Directory.GetCurrentDirectory()); folder != null; folder = folder.Parent)
+			{
+				string fixtures = System.IO.Path.Combine(folder.FullName, "src", "Hosting", "fixtures");
+
+				if (System.IO.Directory.Exists(System.IO.Path.Combine(fixtures, "scripts")))
+					return fixtures;
+			}
+
+			return null;
+		}
+
+		static void SourcesOf(DynValue json, List<string> sources)
+		{
+			if (json.Type != DataType.Table)
+				return;
+
+			foreach (TablePair pair in json.Table.Pairs)
+			{
+				if (pair.Key.Type == DataType.String && pair.Key.String == "source" && pair.Value.Type == DataType.String)
+					sources.Add(pair.Value.String);
+				else
+					SourcesOf(pair.Value, sources);
+			}
 		}
 
 		[Test]
@@ -1742,10 +1786,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The same when each function has code of its own load, and the load with the large frame came first: no frame of the
-		// Script may be larger than what the search takes for the largest.
-		[TestCase(false)]
-		[TestCase(true)]
-		public void RegisterVm_LetsGoOfTheRegistersOfACallerInAnotherChunk(bool lua55)
+		// Script may be larger than what the search takes for the largest. The code of a dump counts too.
+		[TestCase(false, false)]
+		[TestCase(true, false)]
+		[TestCase(false, true)]
+		[TestCase(true, true)]
+		public void RegisterVm_LetsGoOfTheRegistersOfACallerInAnotherChunk(bool lua55, bool fromDump)
 		{
 			string tables = string.Join(", ", System.Linq.Enumerable.Repeat("{}", 100));
 
@@ -1760,7 +1806,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					above = ObjectsInSlots(s).FindAll(o => o is Table t && t.Length == 0 && t.MetaTable == null && t != s.Globals).Count;
 				});
 
-				s.DoString("local function f() end function big(n) even(n) f({}, " + tables + ", f({}, " + tables + ")) end");
+				string big = "local function f() end function big(n) even(n) f({}, " + tables + ", f({}, " + tables + ")) end";
+
+				if (fromDump)
+				{
+					Script compiler = new Script(CoreModules.None, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+					compiler.Options.RegisterVm = true;
+					var dump = new System.IO.MemoryStream();
+					compiler.Dump(compiler.LoadString(big), dump);
+					dump.Position = 0;
+					s.Call(s.LoadStream(dump));
+				}
+				else
+					s.DoString(big);
+
 				s.DoString("function even(n) if n > 0 then odd(n - 1) else finish() end end");
 				s.DoString("function odd(n) if n > 0 then even(n - 1) else finish() end end");
 				s.DoString("local sort = table.sort function finish() sort({ 2, 1 }, function(a, b) return a < b end) end");

@@ -98,6 +98,7 @@ namespace DotNetCoreTestRunner
 			// They change dumps one field at a time, and read which fields an instruction has from the interpreter's
 			// internal types. Checked_AChangedByteIsALoadErrorAScriptErrorOrAProgram, which needs none, runs everywhere.
 			"Checked_OneChangedByteDoesNotLeaveTheSandbox",
+			"Checked_OnlyTheHostsVerifiedBytesGoUnchecked",
 			"Checked_VarArgsDoNotOutliveTheirFunction",
 			"Checked_JumpsStayInTheirFunction",
 			"Checked_OperandsExist",

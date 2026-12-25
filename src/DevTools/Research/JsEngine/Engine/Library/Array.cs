@@ -61,6 +61,7 @@ namespace JsEngine
 				r.Stack[to].SetNumber(o.Length);
 				return true;
 			});
+			m_Push = (JsFunction)ArrayProto.Slot(ArrayProto.Shape.Find(NameOf("push", true))).Object;
 			Method("pop", 0, LikePop, (r, at, n, to) =>
 			{
 				var o = (JsArray)r.Stack[at].Object;

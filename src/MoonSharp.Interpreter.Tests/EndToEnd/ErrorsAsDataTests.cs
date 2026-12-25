@@ -124,6 +124,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("main@main.lua 1:5-1:6", Calls(Error(new Script(), "x = = 1").ScriptStack));
 		}
 
+		// A host function can look at its exception before it throws it: there are no calls yet.
+		[Test]
+		public void ErrorData_StackIsReadBeforeTheErrorLeavesItsFunction()
+		{
+			Script s = new Script();
+			s.Globals["fail"] = DynValue.NewCallback((context, args) =>
+			{
+				var ex = new ScriptRuntimeException("no");
+				Assert.AreEqual(0, ex.ScriptStack.Count);
+				throw ex;
+			}, "fail");
+
+			Assert.AreEqual("fail; main@main.lua 1:5-1:7", Calls(Error(s, "fail()").ScriptStack));
+		}
+
+		// require is written in Lua: its own calls are of no use to anyone.
+		[Test]
+		public void ErrorData_StackHasNoCodeOfTheLibrary()
+		{
+			Script s = new Script();
+			s.Options.ScriptLoader = new Loaders.UnityAssetsScriptLoader(new Dictionary<string, string>() { { "module.lua", "error('no')" } });
+			Assert.AreEqual("error; main@module.lua 1:6-1:12; main@main.lua 1:9-1:17", Calls(Error(s, "require 'module'").ScriptStack));
+		}
+
 		[Test]
 		public void ErrorData_ExceptionOfTheHostHasTheListInItsData()
 		{
@@ -187,7 +211,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				Script.GlobalOptions.RethrowExceptionNested = true;
 				Assert.AreEqual(Data, All(Error(new Script(), Failing)));
-				Assert.AreEqual("main.lua 1:5-1:6", Position(Error(new Script(), "x = = 1")));
+				InterpreterException syntax = Error(new Script(), "x = = 1");
+				Assert.AreEqual("main.lua 1:5-1:6", Position(syntax));
+				Assert.AreEqual("main@main.lua 1:5-1:6", Calls(syntax.ScriptStack));
 			}
 			finally
 			{

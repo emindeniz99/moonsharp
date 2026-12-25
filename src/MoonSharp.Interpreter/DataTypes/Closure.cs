@@ -59,7 +59,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal readonly Upvalue[] Upvalues;
 
-		// Register code: the function's register code, once it was entered through the stack loop.
+		// The register code of the function, or null: set where the closure is made, or when the stack loop enters it.
 		internal Execution.VM.RegisterProto Register;
 
 		// The upvalue symbols of the function prototype (a SymbolRef[]), shared by every closure made from it;
@@ -158,6 +158,8 @@ namespace MoonSharp.Interpreter
 		/// strings, tables, functions and <see cref="DynValue"/>s go to the function without boxing, without an
 		/// argument array and without a <see cref="DynValue"/> each; a result of type double, float, int, long,
 		/// bool, string, <see cref="Table"/> or <see cref="Closure"/> comes back without a <see cref="DynValue"/>.
+		/// For a value that may be a C# function or a table with __call, and so has no Closure:
+		/// <c>script.Call(value, 1, 2).ToScalar().ToObject&lt;double&gt;()</c>.
 		/// </remarks>
 		/// <exception cref="ScriptRuntimeException">An error of the script, or a result that is no
 		/// <typeparamref name="TResult"/>.</exception>

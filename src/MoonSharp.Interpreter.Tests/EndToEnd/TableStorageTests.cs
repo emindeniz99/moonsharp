@@ -1409,6 +1409,99 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Remove takes a key out for good; one that the list had lost just before stayed known, and next went on from it.
+		[Test]
+		public void ListOfNumbers_RemoveOfAKeyThatItHasLost()
+		{
+			var t = new Script().DoString("local t = { 1, 2, 3 } t[3] = nil t[2] = nil return t").Table;
+			Assert.IsTrue(t.NextKey(DynValue.NewNumber(3)).Value.Key.IsNil());
+			Assert.IsFalse(t.Remove(3));
+			Assert.IsNull(t.NextKey(DynValue.NewNumber(3)));
+			Assert.IsTrue(t.NextKey(DynValue.NewNumber(2)).Value.Key.IsNil());
+			Assert.AreEqual(1, t.Length);
+			t.Append(DynValue.NewNumber(5));
+			Assert.AreEqual(2, t.NextKey(DynValue.NewNumber(1)).Value.Key.Number);
+		}
+
+		// A stack of numbers became an ordinary table, three times as large, with the first value that was taken from it.
+		[Test]
+		public void ListOfNumbers_StaysOneWhenTheLastValueGoes()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (string pop in new[] { "t[#t] = nil", "table.remove(t)", "table.remove(t, #t - 5)", "table.remove(setmetatable(t, {}), 1)" })
+			{
+				var script = new Script(CoreModules.Preset_Complete, version);
+				script.DoString("t = {} for i = 1, 1000 do t[i] = i end setmetatable(t, {}) function pop() " + pop + " end");
+				script.DoString("pop() t[#t + 1] = 1000");
+				long before = script.MeasureMemory();
+				script.DoString("for i = 1, 500 do pop() end for i = 1, 200 do t[#t + 1] = i end");
+				Assert.AreEqual(700, script.DoString("return #t").Number, pop);
+				Assert.Less(Math.Abs(script.MeasureMemory() - before), 500, pop);
+				script.DoString("t[3] = nil");
+				Assert.Greater(script.MeasureMemory(), before + 10000, pop + ", an ordinary table");
+			}
+		}
+
+		// The same steps on a list of numbers and on a table that never was one, which began with a text: the length, the order and
+		// what next says for every key, also for those that are gone, must be the same after each step.
+		[TestCase(LuaVersion.Lua52, false)]
+		[TestCase(LuaVersion.Lua52, true)]
+		[TestCase(LuaVersion.Lua55, false)]
+		[TestCase(LuaVersion.Lua55, true)]
+		public void ListOfNumbers_IsLikeAnyOtherTableAfterRandomSteps(LuaVersion version, bool registers)
+		{
+			var script = new Script(CoreModules.Preset_Complete, version);
+			script.Options.RegisterVm = registers;
+			script.Globals["collect"] = (Action<Table>)(t => t.CollectDeadKeys());
+			Assert.AreEqual("", script.DoString(@"
+				local seed = 1
+				local function random(n) seed = (seed * 16807) % 2147483647 return seed % n + 1 end
+				local insert, remove, move = table.insert, table.remove, table.move or function() end
+				local function push(t, k, v) t[#t + 1] = v end
+				local function pop(t) t[#t] = nil end
+				local steps = {
+					push, push, push, pop, pop, pop, pop,
+					function(t) remove(t) end,
+					function(t, k) if k <= #t then remove(t, k) end end,
+					function(t, k, v) if k <= #t then insert(t, k, v) end end,
+					function(t) move(t, 2, #t + 1, 1) end,
+					function(t) move(t, 1, #t + 1, 0) end,
+					function(t) move(t, 3, #t + 2, 1) end,
+					function(t, k, v) move(t, k, k + 2, v % 10 + 1) end,
+					function(t, k, v) move({ v, v + 1 }, 1, 3, k, t) end,
+					function(t, k, v) move({ v, nil, v + 1 }, 1, 3, k, t) end,
+					function(t, k, v) move({ v }, 1, 4, #t, t) end,
+					function(t, k) t[k] = nil end,
+					function(t, k, v) t[k] = v end,
+					function(t, k, v) t[#t + 1] = v + 0.5 end,
+					function(t, k, v) t.name = v end,
+					function(t) t.name = nil end,
+					function(t) for k in pairs(t) do t[#t] = nil end end,
+					function(t) collect(t) end,
+					function(t) t.name = 1 t.name = nil collect(t) end,
+					function(t) for k in pairs(t) do t[k] = nil end end,
+				}
+				local function show(t)
+					local out = { #t }
+					for k, v in pairs(t) do out[#out + 1] = tostring(k) .. '=' .. tostring(v) end
+					for k = 0, 14 do local ok, n, v = pcall(next, t, k) out[#out + 1] = ok and tostring(n) .. ':' .. tostring(v) or '!' end
+					return table.concat(out, ' ')
+				end
+				for run = 1, 4000 do
+					local list, other, names = {}, { 'text' }, {}
+					other[1] = nil
+					for i = 1, random(9) do list[i] = i other[i] = i end
+					for i = 1, 8 do
+						local step, k, v = random(#steps), random(10), random(100)
+						names[i] = step .. '/' .. k
+						steps[step](list, k, v) steps[step](other, k, v)
+						local a, b = show(list), show(other)
+						if a ~= b then return table.concat(names, ' ') .. ', a list: ' .. a .. ', any other: ' .. b end
+					end
+				end
+				return ''").String);
+		}
+
 		[Test]
 		public void ListOfNumbers_KeepsEveryBit()
 		{
@@ -1490,6 +1583,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			script.DoString("set()");
 			Assert.AreEqual("x", t.Get(7).String);
 			Assert.AreEqual(8, t.Get(8).Number);
+		}
+
+		[Test]
+		public void ListOfNumbers_ClearedByTheHost()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			Table t = script.DoString("t = { 1, 2, 3 } return t").Table;
+			t.Clear();
+			Assert.AreEqual(0, t.Length);
+			Assert.AreEqual(0, t.Pairs.Count());
+			Assert.AreEqual("nil nil 0", script.DoString("return tostring(t[1]) .. ' ' .. tostring(next(t)) .. ' ' .. #t").String);
+			Assert.AreEqual("x 0.5 2", script.DoString("t[1] = 'x' t[2] = 0.5 return t[1] .. ' ' .. t[2] .. ' ' .. #t").String);
+
+			script.DoString("u = {} for i = 1, 100000 do u[i] = i end");
+			long held = script.MeasureMemory();
+			script.Globals.Get("u").Table.Clear();
+			Assert.Less(script.MeasureMemory(), held - 700000, "the numbers are gone");
+		}
+
+		// Behind the end of a list there is nothing, also where the array has room for more numbers.
+		[EveryLuaVersion]
+		[Test]
+		public void ListOfNumbers_HasNothingBehindItsEnd()
+		{
+			Assert.AreEqual("nil nil nil 3", new Script(CoreModules.Preset_Complete).DoString(@"
+				local t, i = {}, 4
+				for k = 1, 3 do t[k] = k end
+				local n = 0
+				for _ in ipairs(t) do n = n + 1 end
+				return tostring(t[4]) .. ' ' .. tostring(t[i]) .. ' ' .. tostring(rawget(t, i)) .. ' ' .. n").String);
+		}
+
+		// The integers above 2^53 that no float is become the nearest one, as keys, and keep their own values.
+		[Test]
+		public void ASharedTableWithIntegerKeysEntersALua52Script()
+		{
+			var t = new Table(null);
+
+			for (int i = 53; i < 62; i++)
+				t.Set(DynValue.NewInteger((1L << i) + 1), DynValue.NewString("v" + i));
+
+			t.Set(DynValue.NewInteger(-5), DynValue.NewInteger(7));
+			new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).Globals["t"] = t;
+			var older = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			older.Globals["t"] = t;
+			Assert.AreEqual("v53 v61 7.5 10", older.DoString(@"
+				local n = 0
+				for k, v in pairs(t) do n = n + 1 assert(k == -5 or v:sub(1, 1) == 'v' and k == 2 ^ v:sub(2)) end
+				return t[2 ^ 53] .. ' ' .. t[2 ^ 61] .. ' ' .. t[-5] + 0.5 .. ' ' .. n").String);
 		}
 	}
 }

@@ -139,7 +139,7 @@ namespace MoonSharp.UnityImporter
 				}
 				catch (InterpreterException ex)
 				{
-					errors.Add(ex.DecoratedMessage);
+					errors.Add(ex.DecoratedMessage ?? ex.Message);
 				}
 			}
 
@@ -166,8 +166,30 @@ namespace MoonSharp.UnityImporter
 			var dump = new MemoryStream();
 			script.Dump(script.LoadString(source, null, file), dump, bool.Parse(options[0]));
 
+			CheckForPlayer(dump.ToArray(), file, how);
+
 			// As text, since a script is read from TextAsset.text.
 			return StringModule.BASE64_DUMP_HEADER + Convert.ToBase64String(dump.ToArray());
+		}
+
+		/// <summary>
+		/// Loads bytecode as a player loads it, with the check of its code, and has the refusal as an error of the build: the
+		/// check has refused code of the compiler before, and a player would say so only when the game starts.
+		/// </summary>
+		internal static void CheckForPlayer(byte[] bytecode, string file, string how)
+		{
+			string[] options = how.Split(',');
+			var script = new Script(CoreModules.None, (LuaVersion)int.Parse(options[3]));
+			script.Options.LuauFeatures = (LuauFeatures)int.Parse(options[2]);
+
+			try
+			{
+				script.LoadStream(new MemoryStream(bytecode), null, file);
+			}
+			catch (SyntaxErrorException ex)
+			{
+				throw new ScriptRuntimeException(file + ": the bytecode of this script would not load in a player: " + ex.Message);
+			}
 		}
 	}
 }

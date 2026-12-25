@@ -266,6 +266,34 @@ def tails():
     if 'wrap(f)' in wrap: wrap='pcall(function() return '+wrap+' end)'
     return f'local f, g, h, T, O, cnt, last, u, N\ncnt = 0 u = {{}} N = {n}\nlocal function two() return "t1", "t2" end\n{fn("f")}\n{fn("g")}\nh = function(n, ...) if n <= 0 then return ... end return {c(["f(n - 1, ...)","g(n - 1, ...)","h(n - 1, ...)","O(n - 1, ...)"])} end\nT = {{f = f, up = g, m = function(self, n, a, b) if n <= 0 then return self == T, a end return {c(["f(n - 1, a, b)","self:m(n - 1, b, a)","self.f(n - 1)"])} end}}\nO = setmetatable({{}}, {{__call = function(self, n, a, b) if n <= 0 then return "O", a end return {c(["f(n - 1, a, b)","h(n - 1, a, b)"])} end}})\nP({wrap}) P(cnt, last, u[1] and u[1]())\nP({wrap})'
 
+# --- wide: a caller with more values in its registers than all the calls below it together
+def wide():
+    w=ri(60,215); at=c([0,w,w,ri(0,w)]); d=c([1,3,20,60,90,200])
+    a=lambda i:c([f'{{{i}}}',f'{{{i}}}',f'{{{i}}}',str(i),f'"s{i}"','function() return up end','up','nil'])
+    low=c(['return n','return "low", 2','collectgarbage() return n','coroutine.yield("y") return 1','error({7}, 0)','up = up + 1 return','local t = {} for i = 1, 50 do t[i] = {i} end return t[50]'])
+    call=c([f'deep({d})',f'deep({d}, {{1}}, 2)',f'(deep({d}))',f'select(2, pcall(deep, {d}))',f'coroutine.wrap(function() return pcall(deep, {d}) end)()',f'setmetatable({{}}, {{__add = function() return (deep({d})) end}}) + 1'])
+    v=[a(i) for i in range(w)]; v.insert(at,call); v=', '.join(v)
+    use=c([f'count({v})',f'count({v})',f'#{{{v}}} > 0, count(table.unpack({{{v}}}, 1, {w}))',f'count((function(...) local x = deep({d}) return ... end)({v}))'])
+    return f'local up, deep = 0\ndeep = function(n, ...) if n <= 0 then {low} end {c(["return deep(n - 1, ...)","local r = deep(n - 1, ...) return r","return (deep(n - 1))","local a, b = {n}, n local r = deep(n - 1, a) return r, a[1] + b"])} end\nlocal function count(...) local s = 0 for i = 1, select("#", ...) do local x = select(i, ...) s = s + (type(x) == "table" and (x[1] or 3) or type(x) == "function" and x() or type(x) == "number" and x or 1) end return s, select("#", ...) end\nfor i = 1, 3 do P(pcall(function() return {use} end)) end\nlocal co = coroutine.create(function() return {use} end) for i = 1, 4 do P(coroutine.resume(co)) end P(up)'
+
+# --- moves: table.move, insert, remove and pop on lists without holes: whole numbers, fractions, both, with strings, with metamethods
+def moves():
+    V=os.environ.get('LUA_VERSION')=='5.5'; n=c([0,1,2,3,4,5,8,16,17,33,100])
+    val=lambda:c([str(ri(-9,9)),str(ri(1,2**31)),'0.5','2^40','-0.0','1e300']+(['math.maxinteger','7 // 2','3.0'] if V else []) if p(.93) else ['"s"','true','{}','false'])
+    make=lambda:c([f'{{}}',f'{{{j(val,1,6)}}}',f'fill({n}, function(i) return i end)',f'fill({n}, function(i) return i / 2 end)',f'fill({n}, function(i) return i % 5 == 3 and "x" .. i or i end)',f'fill({n}, function(i) return i * 1.0 end)'])
+    t=lambda:c(['a','a','b']); pos=lambda x:c([f'#{x}',f'#{x} + 1','1',f'(#{x} + 2) // 2' if V else f'math.floor((#{x} + 2) / 2)',f'math.min(3, #{x} + 1)'])
+    def move():
+        x,y=t(),t(); f,e=c([('1',f'#{x}'),('1',f'#{x}'),('2',f'#{x}'),('1',f'math.min(#{x}, 3)'),('1','0'),(f'#{x}',f'#{x}'),('1',f'#{x} - 1')])
+        to=c(['1',f'#{y} + 1','2','3',f'#{y}'])
+        # a list without a hole stays one: the place is at most one after the end
+        return f'if #{x} > 1 then local at = math.max(1, math.min({to}, #{y} + 1)) P(pcall(table.move, {x}, {f}, {e}, at{", "+y if x!=y or p(.3) else ""})) end'
+    op=lambda:c([lambda:f'table.insert({(x:=t())}, {val()})',lambda:f'table.insert({(x:=t())}, {pos(x)}, {val()})',lambda:f'P(table.remove({t()}))',lambda:f'{(x:=t())} = {x} if #{x} > 0 then P(table.remove({x}, math.min({pos(x)}, #{x}))) end',
+        lambda:f'do local x = {t()} local n = #x P(x[n]) x[n] = nil end',lambda:f'do local x = {t()} x[#x + 1] = {val()} end',lambda:f'for i = #{(x:=t())}, {c(["1","2","4"])}, -1 do s = s .. tostring({x}[i]):sub(1, 3) {x}[i] = nil end P(s)',lambda:f'for i = 1, {ri(1,40)} do table.insert({t()}, i) end',
+        move if V else (lambda:f'P(#{t()})'),move if V else (lambda:f'P(select("#", table.unpack({t()})))'),lambda:f'if #{(x:=t())} > 0 then {x}[{c(["1","#"+x])}] = {val()} end',lambda:f'pcall(table.sort, {t()}, function(x, y) return tostring(x) < tostring(y) end)',lambda:f'{t()} = {make()}',lambda:f'P(pcall(table.concat, {t()}, ","))',
+        lambda:f'do local x, n = {t()}, 0 for i, v in ipairs(x) do n = i if i > 2 then break end end P(n) end',lambda:f'do local x = {t()} x.k = 1 x.k = nil P(next(x) == nil, #x) end',lambda:f'setmetatable({t()}, {c(["nil","{__index = function(x, k) return nil end}","{__newindex = function(x, k, v) rawset(x, k, v) end}"]+(["{__len = function(x) return rawlen(x) end}"]))})',
+        lambda:f'do local x = {t()} for k in pairs(x) do x[k] = nil end P(#x, next(x)) {c(["x[1] = 5","table.insert(x, 0.5)","x[1] = {}",""])} P(#x) end'])()
+    return f'local function fill(n, f) local t = {{}} for i = 1, n do t[i] = f(i) end return t end\nlocal function show(t) local o = {{}} for i = 1, #t do o[i] = type(t[i]) == "table" and "T" or tostring(t[i]) end return #t, table.concat(o, " ", 1, math.min(#o, 40)) end\nlocal a, b, s = {make()}, {make()}, ""\n'+'\n'.join(f'{op()} P(show(a)) P(show(b))' for _ in range(ri(8,25)))
+
 # --- numbers: arithmetic and comparisons at the limits, with each operand a local, a constant, an upvalue or a field
 def numbers():
     V=['0','-0','1','-1','0.1','0.5','1.5','2','3','-3','1e15','2^53','2^53 + 1','-2^53','2^31','2^32','2^63','1e308','-1e308','5e-324','1/0','-1/0','0/0','1e-300','4503599627370497.5','9007199254740993','123456789012345678901234567890','0x7fffffffffffffff','0xffffffffffffffffff','"10"','"0x10"','" 5 "','"1e2"','"nan"','"inf"','""','"5x"']
@@ -477,7 +505,7 @@ def broken(text):
         o.append(x)
     return ''.join(o)
 def library(): return results(True)
-K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big,varargs=varargs,lists=lists)
+K=dict(fields=fields,library=library,results=results,yields=yields,gotos=gotos,closures=closures,assign=assign,travel=travel,tails=tails,numbers=numbers,errors=errors,logic=logic,big=big,varargs=varargs,lists=lists,wide=wide,moves=moves)
 if __name__=='__main__':
     ks=kinds or list(K)
     def program():

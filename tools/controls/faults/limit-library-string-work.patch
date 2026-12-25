@@ -1,5 +1,5 @@
 Fault: a library function does not count the long strings it goes over, so a loop over them runs on after a stop
-Test: unit InterruptTests.Interrupt_CountsTheLengthOfWhatACallGoesOver
+Test: unit LibraryLimitTests.Limits_TheTextOfTostringCountsForPrint
 
 diff --git a/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs b/src/MoonSharp.Interpreter/Execution/ScriptExecutionContext.cs
 index 9c8f4672..beb1032e 100644

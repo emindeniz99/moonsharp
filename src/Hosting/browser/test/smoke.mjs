@@ -18,6 +18,10 @@ const server = await serve(root, fixtures);
 const origin = `http://127.0.0.1:${server.address().port}`;
 let failed = 0;
 
+// A new method with an expression tree that ILLink.Substitutions.xml of the interpreter does not name brings the assembly back: 72 KB.
+const expressions = fs.readdirSync(path.join(root, "_framework")).filter(f => f.startsWith("System.Linq.Expressions."));
+if (expressions.length > 0) { console.log(`FAIL  the trimmer kept ${expressions[0]}: which method is missing in ILLink.Substitutions.xml?`); failed++; }
+
 try {
   const unknown = names.find(name => !["chromium", "firefox", "webkit"].includes(name));
   if (unknown) throw new Error(`unknown browser ${unknown}`);
@@ -104,13 +108,15 @@ async function smoke(browser, host) {
   console.log(`${misspelledOk ? "pass" : "FAIL"}  ${host} a misspelled option of createContext is an error`);
   if (!misspelledOk) { failed++; console.log(misspelled); }
 
+  // The editor of the playground has a test of its own, editor.mjs.
+  await page.waitForFunction(() => window.playground, null, { timeout: 60000 });
   // The playground itself: Run, and the switch for Luau's syntax, on the page and in the Web Worker.
   for (const inWorker of [false, true]) {
     await page.locator("#use-worker").setChecked(inWorker);
     const seen = [];
     for (const luau of [false, true]) {
       await page.locator("#luau").setChecked(luau);
-      await page.locator("#source").fill("local n = 1 n += 1 print('n', n) return n");
+      await page.evaluate(() => { window.playground.editor.value = "local n = 1 n += 1 print('n', n) return n"; });
       await page.locator("#status").evaluate(e => { e.textContent = ""; });
       await page.locator("#run").click();
       await page.waitForFunction(() => document.getElementById("status").textContent !== "");

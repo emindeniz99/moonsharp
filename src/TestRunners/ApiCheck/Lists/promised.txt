@@ -47,6 +47,10 @@ MoonSharp.Interpreter.InternalErrorException
 MoonSharp.Interpreter.ScriptErrorKind
 MoonSharp.Interpreter.ScriptStackFrame
 
+# Which function costs the time
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler
+
 # Where a script is: Coroutine.GetStackTrace, InterpreterException.CallStack, Script.GetSourceCode
 MoonSharp.Interpreter.Debugging.SourceCode
 MoonSharp.Interpreter.Debugging.SourceRef
@@ -115,9 +119,6 @@ MoonSharp.Interpreter.REPL.ReplInterpreter
 # Hosting and the servers of the debuggers
 MoonSharp.Hosting.*
 MoonSharp.VsCodeDebugger.*
-MoonSharp.RemoteDebugger.RemoteDebuggerService
-MoonSharp.RemoteDebugger.RemoteDebuggerOptions
-MoonSharp.RemoteDebugger.Network.Utf8TcpServerOptions
 
 # Members of promised types that go with the stack engine
 may change MoonSharp.Interpreter.ScriptOptions.RegisterVm

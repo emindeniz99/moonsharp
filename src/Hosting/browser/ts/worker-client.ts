@@ -47,6 +47,7 @@ export class WorkerClient {
   load<T = unknown>(context: number, moduleId: string, source: string): Promise<HostResult<T>> { return this.call("load", context, moduleId, source); }
   invoke<T = unknown>(context: number, moduleId: string, fn: string, args: Args = []): Promise<HostResult<T>> { return this.call("invoke", context, moduleId, fn, args); }
   run<T = unknown>(context: number, chunk: string, source: string, input?: unknown): Promise<HostResult<T>> { return this.call("run", context, chunk, source, input); }
+  runJson<T = unknown>(context: number, chunk: string, source: string, inputJson: string | null): Promise<HostResult<T>> { return this.call("runJson", context, chunk, source, inputJson); }
   /** Ends the worker, also in the middle of a call. Calls that wait for an answer are rejected, and so are later ones. */
   terminate(): void {
     this.worker.terminate();

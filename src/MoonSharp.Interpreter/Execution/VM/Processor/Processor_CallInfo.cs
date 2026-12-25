@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
 
@@ -18,6 +19,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public bool IsTailCall;
 		// With tailCallers: a function that ended in the tail call of the level above. Lua has no such level.
 		public bool TailCaller;
+		// The frame of the call in the execution stack, counted from its top.
+		public int Frame;
 	}
 
 	/// <summary>
@@ -74,7 +77,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					if (c.ClrFunction != null)
 					{
-						info.Function = DynValue.NewCallback(c.ClrFunction);
+						info.Function = DynValue.NewCallback(c.ClrFunction.ForScripts);
 					}
 					else
 					{
@@ -83,6 +86,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						info.Location = location;
 					}
 
+					info.Frame = i;
 					info.IsTailCall = (c.Flags & CallStackItemFlags.TailCall) != 0 || (!tailCallers && EndedInTailCall(i + 1));
 					info.TailCaller = ended;
 				}
@@ -92,7 +96,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (!info.IsTailCall && c.ReturnAddress > 0 && i + 1 < m_ExecutionStack.Count && m_ExecutionStack.Peek(i + 1).ClrFunction == null)
 					{
 						ref CallStackItem callerFrame = ref m_ExecutionStack.Peek(i + 1);
-						info.Name = CalleeName(callerFrame.Function.Chunk, StackAddress(c.ReturnAddress - 1, i + 1), callerFrame.Debug_EntryPoint, ref info.NameWhat);
+
+						if ((uint)(c.ReturnAddress - 1) < ByteCode.RegisterReturns && (callerFrame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+							info.Name = RegisterCalleeName(callerFrame.Function, Math.Max(callerFrame.SavedPc - 1, 0), ref info.NameWhat);
+						else
+							info.Name = CalleeName(callerFrame.Function.Chunk, StackAddress(c.ReturnAddress - 1, i + 1), callerFrame.Debug_EntryPoint, ref info.NameWhat);
 					}
 
 					return true;
@@ -152,13 +160,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			switch (code[address].OpCode)
 			{
+				case OpCode.IterCall:
+					return kind = "for iterator";
 				case OpCode.Call:
 				case OpCode.ThisCall:
-					if (chunk.NameOf(ref code[address]) == IteratorCallName)
-						return kind = "for iterator";
-
 					string nameKind;
-					string name = VariableName(chunk, address, code[address].NumVal, entryPoint, out nameKind);
+					string name = VariableName(chunk, address, code[address].NumVal, entryPoint, out nameKind, out _);
 
 					if (name != null)
 						kind = nameKind;
@@ -201,6 +208,105 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return metamethod;
 		}
 
+		// In the order of AddRR .. FloorDivRR; no array, a static field costs every method of this class a check on il2cpp.
+		private static string ArithmeticEvent(int op)
+		{
+			switch (op)
+			{
+				case 0: return "__add";
+				case 1: return "__sub";
+				case 2: return "__mul";
+				case 3: return "__div";
+				case 4: return "__mod";
+				case 5: return "__pow";
+				default: return "__idiv";
+			}
+		}
+
+		// In the order of the N of Bits.
+		private static string BitEvent(int op)
+		{
+			switch (op)
+			{
+				case 0: return "__band";
+				case 1: return "__bor";
+				case 2: return "__bxor";
+				case 3: return "__shl";
+				default: return "__shr";
+			}
+		}
+
+		/// <summary>
+		/// The name of the function that the register instruction at <paramref name="pc"/> of <paramref name="function"/>
+		/// called, or null: CalleeName for register code.
+		/// </summary>
+		private string RegisterCalleeName(Closure function, int pc, ref string kind)
+		{
+			RegisterProto p = function.Register;
+			RInstr i = p.Code[pc];
+			string metamethod;
+
+			switch (i.Op)
+			{
+				case ROp.IterCall:
+					return kind = "for iterator";
+				case ROp.Call:
+				case ROp.CallT:
+					string nameKind;
+					string name = RegisterName(function, p, pc, i.A, out nameKind, out _);
+
+					if (name != null)
+						kind = nameKind;
+
+					return name;
+				case ROp.GetField: case ROp.GetTabUp: case ROp.GetTable: case ROp.GetTableI: case ROp.GetTableM: case ROp.Self:
+					metamethod = "__index";
+					break;
+				case ROp.SetField: case ROp.SetTabUp: case ROp.SetTable: case ROp.SetTableI: case ROp.SetTableM:
+					metamethod = "__newindex";
+					break;
+				case ROp.EqJf: case ROp.EqJt: case ROp.EqIJf: case ROp.EqIJt: metamethod = "__eq"; break;
+				case ROp.LtJf: case ROp.LtJt: case ROp.LtIJf: case ROp.LtIJt: metamethod = "__lt"; break;
+				case ROp.LeJf: case ROp.LeJt: case ROp.LeIJf: case ROp.LeIJt: metamethod = "__le"; break;
+				case ROp.Bits: metamethod = BitEvent(i.N); break;
+				case ROp.BitNot: metamethod = "__bnot"; break;
+				case ROp.PowI: metamethod = "__pow"; break;
+				case ROp.Unm: metamethod = "__unm"; break;
+				case ROp.Len: case ROp.LenI: metamethod = "__len"; break;
+				case ROp.Concat: metamethod = "__concat"; break;
+				case ROp.ToStr: case ROp.JoinStr: metamethod = "__tostring"; break;
+				default:
+					if (i.Op >= ROp.AddRR && i.Op <= ROp.FloorDivKR)
+						metamethod = ArithmeticEvent((i.Op - ROp.AddRR) % 7);
+					else if (i.Op >= ROp.AddI && i.Op <= ROp.FloorDivIK)
+						metamethod = ArithmeticEvent((i.Op - ROp.AddI) % 6 == 5 ? 6 : (i.Op - ROp.AddI) % 6); // these have no power
+					else
+						return null;
+					break;
+			}
+
+			kind = "metamethod";
+			return metamethod;
+		}
+
+		/// <summary>
+		/// Lua 5.5's error for a metamethod that cannot be called, "attempt to call a number value (metamethod 'add')",
+		/// when the instruction before <paramref name="returnAddress"/> is an operator; else null.
+		/// </summary>
+		private ScriptRuntimeException MetamethodIsNoFunction(DataType type, int returnAddress)
+		{
+			int address = StackAddress(returnAddress - 1);
+			string kind = null;
+
+			if (!m_Lua55 || address < 0 || address >= m_RunningChunk.Count)
+				return null;
+
+			string name = CalleeName(m_RunningChunk, address, 0, ref kind);
+
+			return kind != "metamethod" ? null
+				: new ScriptRuntimeException("attempt to call a {0} value (metamethod '{1}')", type.ToErrorTypeString(), name.Substring(2));
+		}
+
 		// The address of the Meta instruction of a closure's function. Closures start at it, or at the Nop
 		// before it for a chunk; the ones Script.LoadFunction makes start at the BeginFn after it.
 		private int MetaAddress(Closure closure)
@@ -214,6 +320,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal FunctionSource GetFunctionSource(Closure closure)
 		{
+			RegisterProto p = closure.Register;
+
+			// A function with register code knows where it stands; the stack code of the others is read.
+			if (p != null)
+			{
+				if (closure.OwnerScript != m_Script)
+					throw FunctionOfAnotherScript();
+
+				SourceRef start = closure.Chunk.SourceAt(p.FirstSource);
+
+				return new FunctionSource()
+				{
+					What = p.IsChunk ? "main" : "Lua",
+					Name = start != null ? m_Script.GetSourceCode(start.SourceIdx).Name : "=?",
+					Begin = start,
+					FirstLine = p.IsChunk ? 0 : LineOf(start),
+					LastLine = p.IsChunk ? 0 : LineOf(closure.Chunk.SourceAt(p.LastSource)),
+				};
+			}
+
 			ByteCode chunk = closure.Chunk;
 			CodeInstruction[] code = chunk.Code;
 			int first = MetaAddress(closure);
@@ -244,6 +370,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal int GetParameterCount(Closure closure, out bool isVarArg)
 		{
+			if (closure.Register != null)
+			{
+				if (closure.OwnerScript != m_Script)
+					throw FunctionOfAnotherScript();
+
+				isVarArg = closure.Register.VarArgs >= 0;
+				return closure.Register.Parameters;
+			}
+
+
 			ByteCode chunk = closure.Chunk;
 			CodeInstruction[] code = chunk.Code;
 			int meta = MetaAddress(closure);
@@ -256,7 +392,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (code[i].OpCode == OpCode.Args)
 				{
 					SymbolRef[] symbols = chunk.SymbolLists[code[i].Ref];
-					isVarArg = symbols[symbols.Length - 1].i_Name == WellKnownSymbols.VARARGS;
+					isVarArg = symbols[symbols.Length - 1].i_VarArgs;
 					return isVarArg ? symbols.Length - 1 : symbols.Length;
 				}
 			}

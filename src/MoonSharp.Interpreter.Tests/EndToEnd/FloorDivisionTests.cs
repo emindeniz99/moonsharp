@@ -360,8 +360,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s1.Dump(v1, ms);
 				ms.Seek(0, System.IO.SeekOrigin.Begin);
 
-				// the dump is already compiled, so the reader needs no Luau features enabled
-				Script s2 = new Script();
+				// a dump needs the option that its source needs
+				Script s2 = NewScript();
 				DynValue res = s2.LoadStream(ms).Function.Call();
 
 				Assert.AreEqual(DataType.String, res.Type);

@@ -68,6 +68,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static Script ScriptWith(TestDebugger debugger)
 		{
 			Script script = new Script(CoreModules.Preset_Complete);
+			script.Options.RegisterVm = true; // the tests name the stops of register code, also in a run with REGISTER_VM=0
 			script.AttachDebugger(debugger);
 			return script;
 		}
@@ -442,6 +443,7 @@ end";
 			var debugger = new TestDebugger();
 			Script script = ScriptWith(debugger);
 			script.Options.RegisterVm = registers;
+			script.Options.BinaryChunks = BinaryChunks.Allowed;
 			script.DoString(Loop);
 			Func<string> dump = () => script.DoString("return string.dump(f)").String;
 			Func<double> run = () => script.Call(script.Globals["f"], 10).Number;
@@ -900,7 +902,7 @@ return f(1)", 3);
 		[Test]
 		public void Debugger_ABreakpointSetAtAPlaceIsInTheStatementsThere()
 		{
-			// The remote debugger names a line and a column. A place inside a statement means that statement;
+			// A debugger can name a line and a column. A place inside a statement means that statement;
 			// a place in none means the nearest one, never both.
 			const string code = "local a = 1\n\n\nlocal b = 2\nlocal c = 3";
 

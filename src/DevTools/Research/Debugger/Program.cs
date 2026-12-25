@@ -1,7 +1,7 @@
 // A host with a debug server that reads commands from its input, so a test sees when the process ends or hangs.
 // See README.md.
 using System; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Linq; using System.Text; using System.Threading;
-using MoonSharp.Interpreter; using MoonSharp.VsCodeDebugger; using MoonSharp.RemoteDebugger;
+using MoonSharp.Interpreter; using MoonSharp.VsCodeDebugger;
 [MoonSharpUserData] public class Evil { public int Good = 1; public int Bad { get { throw new InvalidOperationException("bad property"); } } public override string ToString() { throw new InvalidOperationException("bad ToString"); } }
 [MoonSharpUserData] public class Fine { public int A = 1; public string B { get { return "b"; } } public override string ToString() { return "fine!"; } }
 [MoonSharpUserData] public class Luaish { public DynValue F; public override string ToString() { return F.Function.Call().CastToString(); } }
@@ -14,7 +14,7 @@ static class P {
     // REGVM=1: the register engine, where the library has one; REGVM=0: the stack engine (cost.py).
     string regvm = Environment.GetEnvironmentVariable("REGVM");
     if (regvm == "1" || regvm == "0") typeof(ScriptOptions).GetProperty("RegisterVm").SetValue(Script.DefaultOptions, regvm == "1");
-    MoonSharpVsCodeDebugServer srv = null; RemoteDebuggerService rem = null; var scripts = new Dictionary<string, Script>(); int n = 0;
+    MoonSharpVsCodeDebugServer srv = null; var scripts = new Dictionary<string, Script>(); int n = 0;
     CultureInfo culture = null;
     string line;
     while ((line = Console.In.ReadLine()) != null) {
@@ -39,9 +39,6 @@ static class P {
           case "replace": srv.ReplaceAttachedScript(scripts[p[1]], scripts[p[2]]); Say("OK"); break;
           case "pause": srv.RequestPause(scripts[p[1]]); Say("OK"); break;
           case "enable": scripts[p[1]].DebuggerEnabled = p[2] == "1"; Say("OK"); break;
-          case "remote": rem = new RemoteDebuggerService(new RemoteDebuggerOptions { NetworkOptions = MoonSharp.RemoteDebugger.Network.Utf8TcpServerOptions.LocalHostOnly | MoonSharp.RemoteDebugger.Network.Utf8TcpServerOptions.SingleClientOnly, HttpPort = p[1] == "-" ? (int?)null : int.Parse(p[1]), RpcPortBase = int.Parse(p[2]) }); Say("OK"); break;
-          case "rattach": rem.Attach(scripts[p[1]], "r" + p[1], p.Length > 2); Say("OK"); break;
-          case "rdispose": rem.Dispose(); Say("OK"); break;
           case "gc": GC.Collect(); GC.WaitForPendingFinalizers(); Say("OK " + GC.GetTotalMemory(true)); break;
           case "limit": { long lim = long.Parse(p[2]); scripts[p[1]].Options.InterruptHandler = c => c > lim; Say("OK"); break; }
           case "run": case "call": case "resume": case "load": { // run id name code64 | call id func

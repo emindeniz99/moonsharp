@@ -101,7 +101,7 @@ source have the one of the game programs: 2026-12-24, one machine, the best of 2
 
 | | MoonSharp | xLua-NG |
 |---|---|---|
-| Size added to an Android app (APK, ARM64, IL2CPP, October 2026) | 1.37 MB ([M](comparison-xlua-ng.md#apk-size-over-an-empty-project)), when the library's DLL had 453 KB; it has 763 KB now, so expect more | 0.58 MB (minimal preset) to 1.62 MB (default) (same source) |
+| Download added to an Android app: bundletool's size for an arm64 phone from the AAB, 2026-12-25 (Unity 6000.3.27f2, an empty project, IL2CPP, release, incremental collector, one script and one bound type) | 1.34 MB with stripping level High, 1.21 MB with Medium ([its parts](research/2026-12-25-binding-size.md#its-parts)) | with Lua 5.5, at `b75ae0e1`: default 0.80 and 0.72 MB, minimal preset 0.60 and 0.50 MB |
 | Size added to an iOS app | not measured: needs a Mac with Xcode | 0.39 to 0.77 MB, zipped `.app` ([X](https://github.com/emindeniz99/xlua-ng/blob/main/build/SIZE.md)) |
 | Nine game programs, time per step, Linux x64, IL2CPP code ([numbers](../src/DevTools/Research/WhichOne/README.md)) | 2.5 to 4.6 times that of xLua-NG with Lua 5.5, **with "Use incremental GC" off**. Unity has it on, and MoonSharp then takes about 1.2 times as long ([why](research/2026-12-24-collection-length.md#implemented-write-barriers)); xLua-NG was not measured with it | with LuaJIT 2.1 to 21 times faster than with Lua 5.5, in eight of the nine; 1.3 to 2.5 times with its compiler off, as on iOS |
 | 18 small loops on an Android phone, October 2026 | 4.8 times that of xLua-NG, geometric mean; 0.8 to 13.8 ([M](comparison-xlua-ng.md#pure-lua-on-the-phone)) | LuaJIT not measured on a phone |
@@ -137,7 +137,7 @@ at noon, the register engine 0.81. Lua-CSharp loads a script of 5 KB in 0.6 of M
 
 **MoonSharp**
 
-- Weak tables and `__gc`: `__mode` does nothing, so a table keeps its values until the script removes them ([list](lua-differences.md)).
+- `__gc`, and weak tables that empty themselves: they do when a script or the game asks for it ([hosting.md](hosting.md#weak-tables)).
 - Strings of bytes: a string is UTF-16 characters, so `#"é"` is 1.
 - Load Lua modules written in C.
 

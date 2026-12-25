@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 
 namespace MoonSharp.Interpreter.Tests.EndToEnd
@@ -9,9 +10,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class ErrorPositionTests
 	{
-		static string Run(string code, bool luaLocations)
+		static string Run(string code, bool luaLocations, bool dumps = false)
 		{
 			var script = new Script(CoreModules.Preset_Complete);
+			if (dumps) script.AllowingDumps();
 			script.Options.UseLuaErrorLocations = luaLocations;
 			DynValue result = script.DoString(code, null, "c");
 			DynValue[] values = result.Type == DataType.Tuple ? result.Tuple : new[] { result };
@@ -55,7 +57,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | c:2: c:1: x", "local co = coroutine.create(function() local g = coroutine.wrap(function() error('x') end)\n g() end) return coroutine.resume(co)");
 			LikeLua("false | c:2: c:1: gen", "local f = coroutine.wrap(function() coroutine.yield(1) error('gen') end) return pcall(function()\n for x in f do end end)");
 			LikeLua("false | c:1: x", "local f = coroutine.wrap(function() error('x', 0) end) return pcall(function() f() end)");
-			LikeLua("false | c:1: 42 | string", "local f = coroutine.wrap(function() error(42, 0) end) local ok, m = pcall(function() f() end) return ok, m, type(m)");
 			LikeLua("false | c:1: cannot resume dead coroutine", "local f = coroutine.wrap(function() end) f() return pcall(function() f() end)");
 			LikeLua("false | Hc:1: c:1: x", "local f = coroutine.wrap(function() error('x') end) return xpcall(function() f() end, function(m) return 'H' .. m end)");
 		}
@@ -91,6 +92,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | true", "local t = {} local ok, e = coroutine.resume(coroutine.create(function() error(t) end)) return ok, e == t");
 			LikeLua("false | true", "local t = {} local f = coroutine.wrap(function() coroutine.wrap(function() error(t) end)() end) local ok, e = pcall(function() f() end) return ok, e == t");
 			LikeLua("false | nil", "local f = coroutine.wrap(function() error() end) return pcall(function() f() end)");
+		}
+
+		// coroutine.wrap puts the position of its call in front of a message. For Lua 5.2 a number is a message
+		// (lua_isstring), for Lua 5.5 only a string is: error(111) arrives as the number. Values of lua 5.2.4 and 5.5.1.
+		[Test]
+		public void CoroutineWrap_PassesANumberOnAsTheNumberInLua55()
+		{
+			string code = @"
+				local function t(v) return type(v) .. ' ' .. tostring(v) end
+				local a = t(select(2, pcall(coroutine.wrap(function() error(111) end))))
+				local b = t(select(2, pcall(function() coroutine.wrap(function() error(1.5, 2) end)() end)))
+				local c = t(select(2, pcall(function() coroutine.wrap(function() error('s', 0) end)() end)))
+				local f = coroutine.wrap(function() error(42, 0) end)
+				local d = t(select(2, pcall(function() f() end)))
+				return a, b, c, d";
+
+			foreach (bool lua55 in new[] { true, false })
+			{
+				var script = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				script.Options.UseLuaErrorLocations = true;
+				DynValue[] r = script.DoString(code, null, "=c").Tuple;
+
+				Assert.AreEqual(lua55 ? "number 111 | number 1.5 | string c:5: s | number 42" : "string c:3: 111 | string c:4: 1.5 | string c:5: s | string c:7: 42",
+					r[0].String + " | " + r[1].String + " | " + r[2].String + " | " + r[3].String);
+			}
 		}
 
 		// The error comes from Lua code below the C# function that pcall calls.
@@ -335,7 +361,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void LuaLocations_DumpedCodeWithoutAName()
 		{
-			Assert.AreEqual("false | (load):1: x", Run("return pcall(load(string.dump(load(\"error('x')\"))))", true));
+			Assert.AreEqual("false | (load):1: x", Run("return pcall(load(string.dump(load(\"error('x')\"))))", true, true));
 		}
 
 		// A name the host gives is shown as it is.
@@ -348,6 +374,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				script.Options.UseLuaErrorLocations = true;
 				Assert.AreEqual(name[1] + ":2: x", Assert.Throws<ScriptRuntimeException>(() => script.DoString("\nerror('x')", null, name[0])).DecoratedMessage);
 				Assert.AreEqual(name[1] + ":2: unexpected symbol near '='", Assert.Throws<SyntaxErrorException>(() => script.DoString("\nx = =", null, name[0])).DecoratedMessage);
+			}
+		}
+
+		// Lua 5.5 gives a call the line where its arguments start, Lua 5.2 the line where the expression starts:
+		// in `local r = t` / `:y()` / `:z()` the call of z is on line 4 and on line 2. The lines of lua 5.5.1 and 5.2.4.
+		[Test]
+		public void LuaLocations_ACallOverSeveralLinesHasTheLineOfItsVersion()
+		{
+			string[] code =
+			{
+				"a\n(\n23)",
+				"local t = {y = function(s) return s end}\nlocal r = t\n  :y()\n  :z()\n",
+				"local f = nil\nlocal x = f(\n1,\n2\n)",
+				"local a = {x = 13}\na\n.\nx\n(\n23\n)\n",
+				"local f\nf\n'x'",
+				"local function g() error('e', 2) end\nlocal function f()\n  g\n  (\n  )\nend\nf()",
+			};
+
+			foreach (bool lua55 in new[] { true, false })
+			{
+				var script = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				script.Options.UseLuaErrorLocations = true;
+				var lines = new List<string>();
+
+				foreach (string chunk in code)
+				{
+					string message = Assert.Throws<ScriptRuntimeException>(() => script.DoString(chunk, null, "=c"), chunk).DecoratedMessage;
+					lines.Add(message.Substring(0, message.IndexOf(' ')));
+				}
+
+				Assert.AreEqual(lua55 ? "c:2: c:4: c:2: c:5: c:3: c:4:" : "c:1: c:2: c:2: c:2: c:2: c:3:", string.Join(" ", lines));
 			}
 		}
 
@@ -367,6 +424,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("nil | c:3", "local f, e = load('x = [[a\\n\\n', '=c') return f, e:match('^c:%d+')");
 
 			Assert.AreEqual("false | c:(1,29-3,12): x", Run("return pcall(function() print(\n 1,\n error('x')) end)", false));
+		}
+
+		// Lua gives the call of the iterator the line where the values after 'in' start, in 5.2 and in 5.5.
+		[Test]
+		public void LuaLocations_TheIteratorOfALoop()
+		{
+			LikeLua("c:2", "local ok, m = pcall(function() for x in\n nil do end end) return m:match('^c:%d+')");
+			LikeLua("c:1", "local ok, m = pcall(function() for x in nil,\n 2\n do end end) return m:match('^c:%d+')");
+			LikeLua("c:3", "local ok, m = pcall(function() for\n x, y in\n 5, 1, 2\n do\n break end end) return m:match('^c:%d+')");
 		}
 
 		[Test]
@@ -404,10 +470,46 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			LikeLua("false | c:1: attempt to yield across a CLR-call boundary", "return pcall(function() coroutine.wrap(function() table.sort({ 1, 2 }, coroutine.yield) end)() end)");
 			LikeLua("false | true", "local ok, m = pcall(function() dofile('/no/such/file.lua') end) return ok, m:find('^cannot open /no') ~= nil");
 			// A metamethod that the VM calls for an operator keeps the position.
-			LikeLua("false | c:1: attempt to call a number value", "return pcall(function() return setmetatable({}, { __add = 5 }) + 1 end)");
+			LikeLua("false | c:1: attempt to call a number value" + (Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? " (metamethod 'add')" : ""),
+				"return pcall(function() return setmetatable({}, { __add = 5 }) + 1 end)");
 
 			Assert.AreEqual("false | c:(1,28-35): invalid key to 'next'", Run("return pcall(function() next({}, 1) end)", false));
 			Assert.AreEqual("false | c:(1,30-42): table index is nil", Run("return pcall(function() rawset({}, nil, 1) end)", false));
+		}
+
+		// The return that ends a chunk has no position: the error of its __close said "bytecode:28:". The lines are
+		// those of Lua 5.5.1.
+		[Test]
+		public void Lua55_AMetamethodThatIsNoFunctionIsNamedAtTheLineOfItsOperator()
+		{
+			var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			script.Options.UseLuaErrorLocations = true;
+
+			foreach (string[] c in new[]
+			{
+				new[] { "local a = setmetatable({}, {__close = 5})\nlocal x <close> = a", "k:2: attempt to call a number value (metamethod 'close')" },
+				new[] { "local a = setmetatable({}, {__close = 5})\nlocal function f() local x <close> = a\n return 2\n end\n return f()", "k:3: attempt to call a number value (metamethod 'close')" },
+				new[] { "local a = setmetatable({}, {__add = 5})\n\nreturn a + 1", "k:3: attempt to call a number value (metamethod 'add')" },
+				new[] { "local a = setmetatable({}, {__lt = {}})\nreturn 1,\n a < a", "k:3: attempt to call a table value (metamethod 'lt')" },
+			})
+			{
+				script.Globals["code"] = c[0];
+				Assert.AreEqual(c[1], script.DoString("return select(2, pcall(load(code, '=k')))").String, c[0]);
+			}
+		}
+
+		// The same at the end of the chunk that the host runs: the message and the first entry of CallStack had no position.
+		[Test]
+		public void Lua55_ACloseThatFailsAtTheEndOfTheMainChunkHasItsLine()
+		{
+			var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			script.Options.UseLuaErrorLocations = true;
+
+			var e = Assert.Throws<ScriptRuntimeException>(() => script.DoString("print()\nlocal x <close> = setmetatable({}, {__close = 5})", null, "main"));
+
+			Assert.AreEqual("main:2: attempt to call a number value (metamethod 'close')", e.DecoratedMessage);
+			Assert.IsNotNull(e.CallStack[0].Location);
+			Assert.AreEqual(2, e.CallStack[0].Location.FromLine);
 		}
 
 		[Test]
@@ -441,6 +543,33 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// The messages of Lua 5.2.4 and 5.5.1, which are the same for these chunks. The fork said "unexpected symbol"
 		// for most of them, and took a comma before the ')' of a parameter list.
 		[EveryLuaVersion]
+		// "\n\r" was two line ends.
+		[Test]
+		public void SyntaxErrors_EveryLineEndIsOne()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			{
+				foreach (string end in new[] { "\n", "\r", "\r\n", "\n\r" })
+				{
+					foreach (string code in new[] { "x = 1@y = = 1", "x = 1 -- c@y = = 1", "--[[ a@]] y = = 1", "x = [[a@]] y = = 1", "x = 'a\\@' y = = 1", "x = 'a\\z @ b' y = = 1" })
+					{
+						Script s = new Script(CoreModules.Preset_Complete, version);
+						s.Options.UseLuaErrorLocations = true;
+						SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => s.DoString(code.Replace("@", end), null, "c"));
+						Assert.AreEqual("c:2: unexpected symbol near '='", e.DecoratedMessage, code);
+
+						if (code.Contains("\\@"))
+							continue; // the second one ends the string
+
+						e = Assert.Throws<SyntaxErrorException>(() => s.DoString(code.Replace("@", end + end + end), null, "c"));
+						Assert.AreEqual("c:4: unexpected symbol near '='", e.DecoratedMessage, code);
+					}
+
+					Assert.AreEqual("a\nb\n\nc", new Script(CoreModules.Preset_Complete, version).DoString("return [[" + end + "a" + end + "b" + end + end + "c]]").String);
+				}
+			}
+		}
+
 		[Test]
 		public void SyntaxErrors_NameWhatIsMissing()
 		{
@@ -452,6 +581,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local t = { 1, 2", "'}' expected near <eof>",
 				"f(", "unexpected symbol near <eof>",
 				"x = = 2", "unexpected symbol near '='",
+				"local ... = 1", "<name> expected near '...'",
+				"f(1 ...)", "')' expected near '...'",
+				"local function f(p)) end", "unexpected symbol near ')'",
+				"return function(a, ...)) return a end", "unexpected symbol near ')'",
+				"function t:m(p) ) end", "unexpected symbol near ')'",
+				"x = .. 1", "unexpected symbol near '..'",
 				"for i in x y end", "'do' expected near 'y'",
 				"repeat x = 1 untl x", "syntax error near 'x'",
 				"local function f() return 1", "'end' expected near <eof>",

@@ -152,8 +152,6 @@ coroutines	yield across table.sort	OK	2	false "=c:(1,91-93): attempt to yield ac
 load	module absent	OK	1	"nil"
 load	_VERSION	*
 metamethods	__gc absent	OK	1	false
-metamethods	__mode weak keys	OK	1	false
-metamethods	__mode weak values	OK	1	false
 strings	upper lower	OK	2	"ABC\200XYZ" "abc\232xyz"
 syntax	return with semicolons	OK	1	function
 syntax	two varargs	OK	1	function
@@ -192,7 +190,3 @@ getinfo	currentline in a table	OK	2	1 1
 getinfo	pcall of getinfo	OK	4	true nil "" "main"
 getinfo	pcall of getinfo level 2	OK	3	true "C" -1
 getinfo	activelines	OK	1	"nil"
-
-# The iterator of a generic for keeps "near 'for..in'".
-varnames	call iterator nil	ERR	"attempt to call a nil value near 'for..in'"
-varnames	call iterator local	ERR	"attempt to call a nil value near 'for..in'"

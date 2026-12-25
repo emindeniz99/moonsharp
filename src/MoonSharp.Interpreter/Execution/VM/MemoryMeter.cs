@@ -16,7 +16,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// An object with its header and fields, and one element of an array of structs.
 		internal const int TableBytes = 104, ClosureBytes = 72, CallbackBytes = 136, UpvalueBytes = 64, CoroutineBytes = 800, UserDataBytes = 56,
 			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 56, InstructionBytes = 36,
-			FieldSiteBytes = 88, SymbolBytes = 56, SourceRefBytes = 64, SourceBytes = 88, ChunkBytes = 500, NameBytes = 40,
+			FieldSiteBytes = 96, SymbolBytes = 56, SourceRefBytes = 64, SourceBytes = 88, ChunkBytes = 500, NameBytes = 40,
+			WeakTableBytes = 64, // in the list of a Script: a WeakReference with its handle, and its place
 			TokenBytes = 128; // of the syntax tree while a chunk is compiled, measured: 100 to 170
 
 		// The chunks that the script can reach.
@@ -56,6 +57,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal long Bytes;
 
+		// Set for a walk that is not a measurement: it leaves out what is weak.
+		internal WeakEntries Weak;
+
+		// Another walk, whose objects this one passes by.
+		internal MemoryMeter Before;
+
 		// Objects visited, for the interrupt handler (Script.CheckMemory).
 		internal int Steps;
 
@@ -88,6 +95,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void Add(object o)
 		{
+			if (Before != null && o != null && Before.HasSeen(o))
+				return;
+
 			Table table = o as Table;
 
 			if (table != null ? table.IsNewTo(m_Number) : o != null && IsNew(o))
@@ -109,6 +119,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if (IsNew(s))
 				Bytes += StringBytes(s.Length);
+		}
+
+		/// <summary>
+		/// Counts an object of the library of <paramref name="bytes"/> bytes, once.
+		/// </summary>
+		internal void Add(object o, long bytes)
+		{
+			if (IsNew(o))
+				Bytes += bytes;
 		}
 
 		/// <summary>
@@ -144,6 +163,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return !IsNew(s);
 		}
 
+		/// <summary>
+		/// Whether the walk reached <paramref name="o"/>.
+		/// </summary>
+		internal bool HasSeen(object o)
+		{
+			Table table = o as Table;
+
+			if (table != null)
+				return table.HasBeenMeasured(m_Number);
+
+			int i = (int)((uint)RuntimeHelpers.GetHashCode(o) * 2654435769u >> m_Shift);
+
+			while (m_Seen[i] != null && !ReferenceEquals(m_Seen[i], o))
+				i = (i + 1) & (m_Seen.Length - 1);
+
+			return m_Seen[i] != null;
+		}
+
 		bool IsNew(object o)
 		{
 			object[] seen = m_Seen;
@@ -168,9 +205,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				foreach (object other in seen)
 					if (other != null)
 						IsNew(other);
+
+				if (Weak != null)
+					Array.Clear(seen, 0, seen.Length);
 			}
 
 			return true;
+		}
+
+		/// <summary>
+		/// Clears what the walk saw.
+		/// </summary>
+		internal void Forget()
+		{
+			Array.Clear(m_Seen, 0, m_Seen.Length);
+			Array.Clear(m_LastKeys, 0, m_LastKeys.Length);
 		}
 
 		/// <summary>
@@ -218,7 +267,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					upvalue.Measure(this);
 					break;
 				case ValueStack stack:
-					Bytes += (long)ValueBytes * stack.Items.Length;
+					Bytes += (long)ValueBytes * stack.CountedLength;
 					Add(stack.Items, 0, Math.Min(stack.DeadFrom, stack.Count));
 					Add(stack.Items, stack.DeadTo, stack.Count);
 					break;
@@ -235,7 +284,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					LuaPatterns.MeasureIterator(callback, this);
 					break;
 				case UserData userData:
-					Bytes += ObjectBytes(DataType.UserData, userData);
+					Bytes += ObjectBytes(DataType.UserData, userData) + userData.StructBytes;
 					Add(userData.UserValue);
 					break;
 			}

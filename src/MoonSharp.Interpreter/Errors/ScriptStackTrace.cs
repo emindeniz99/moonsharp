@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using MoonSharp.Interpreter.Debugging;
@@ -10,7 +11,23 @@ namespace MoonSharp.Interpreter
 	/// </summary>
 	internal static class ScriptStackTrace
 	{
-		const int EDGE = 50; // of a longer stack, the first and the last frames: a recursion can have 65,000
+		const int EDGE = 50; // of a longer stack, the first and the last frames of the text
+
+		/// <summary>Of a longer stack, how many of the first and of the last calls an exception keeps.</summary>
+		internal const int KEPT = 100;
+
+		/// <summary>The item of a call stack that stands for calls which are left out: "... 130872 more".</summary>
+		internal static WatchItem OmittedCalls(int count)
+		{
+			return new WatchItem { Name = Omitted(count), Address = -1, FrameIndex = OMITTED, RetAddress = count };
+		}
+
+		const int OMITTED = -2;
+
+		internal static string Omitted(int count)
+		{
+			return "... " + count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " more";
+		}
 
 		/// <summary>
 		/// The calls that a user knows. <paramref name="first"/> is the place of an error in a chunk that did not run, or null.
@@ -27,19 +44,28 @@ namespace MoonSharp.Interpreter
 				WatchItem call = calls[i];
 				bool isLua = call.Address >= 0;
 
+				if (call.FrameIndex == OMITTED)
+					frames.Add(new ScriptStackFrame(null, script, null) { Omitted = call.RetAddress });
+
 				// Not a continuation, and the library's own Lua code is of no use to anyone.
 				if (call.FrameIndex < 0 || (isLua && !IsUserCode(script, call.Location)))
 					continue;
 
-				// "f (local)" is the name of a local function. Only a chunk from a dump gives its name.
-				string name = call.Name == Tree.Statements.ChunkStatement.ROOT_NAME ? null : call.Name;
-				int kind = name != null && name.Length > 0 && name[0] != '<' ? name.IndexOf(" (", System.StringComparison.Ordinal) : -1;
-
 				// A C# function has the location of its call.
-				frames.Add(new ScriptStackFrame(kind > 0 ? name.Substring(0, kind) : name, script, isLua ? call.Location : null));
+				frames.Add(new ScriptStackFrame(FunctionName(call.Name), script, isLua ? call.Location : null));
 			}
 
 			return frames.ToArray();
+		}
+
+		/// <summary>The name for people: "f (local)" is that of a local function, and only a chunk from a dump gives its name.</summary>
+		internal static string FunctionName(string name)
+		{
+			if (string.IsNullOrEmpty(name) || name[0] == '<')
+				return name == Tree.Statements.ChunkStatement.ROOT_NAME ? null : name;
+
+			int kind = name.IndexOf(" (", System.StringComparison.Ordinal);
+			return kind > 0 ? name.Substring(0, kind) : name;
 		}
 
 		/// <summary>Whether a location is in a chunk of the script, and not in C#, the library or a dynamic expression.</summary>
@@ -57,10 +83,20 @@ namespace MoonSharp.Interpreter
 
 			for (int i = 0; i < frames.Count; i++)
 			{
+				int omitted = frames[i].Omitted;
+
 				if (i == EDGE && frames.Count > 2 * EDGE)
 				{
-					sb.Append("  ... ").Append(frames.Count - 2 * EDGE).Append(" more\n");
-					i = frames.Count - EDGE;
+					for (omitted = 0; i < frames.Count - EDGE; i++)
+						omitted += Math.Max(frames[i].Omitted, 1);
+
+					i--;
+				}
+
+				if (omitted > 0)
+				{
+					sb.Append("  ").Append(Omitted(omitted)).Append('\n');
+					continue;
 				}
 
 				string chunk = frames[i].ChunkName;

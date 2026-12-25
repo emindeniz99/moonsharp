@@ -1,0 +1,255 @@
+# What a script can reach. Written by MoonSharp.LuaCats; do not edit. A new line is something new that a script can call.
+# [type]    takes or gives a System.Type or a class of System.Reflection: with it a script can reach any class
+# [name]    seems to take the name of a C# member or class as text, by its own name or that of its parameter
+# [engine]  comes from a class of Unity or Godot
+# [static]  belongs to the class and not to an object
+# [object]  gives an object of any registered type
+# Left out: Equals, GetHashCode, GetType (which gives a script the static members of a registered type only) and ToString.
+
+Sample.Abilities.Fly: Sample.Abilities
+Sample.Abilities.Jump: Sample.Abilities
+Sample.Abilities.None: Sample.Abilities
+Sample.Abilities.Swim: Sample.Abilities
+Sample.Abilities.__flagsAnd: library function
+Sample.Abilities.__flagsNot: library function
+Sample.Abilities.__flagsOr: library function
+Sample.Abilities.__flagsXor: library function
+Sample.Abilities.__hasAll: library function
+Sample.Abilities.__hasAny: library function
+Sample.Abilities.flagsAnd: library function
+Sample.Abilities.flagsNot: library function
+Sample.Abilities.flagsOr: library function
+Sample.Abilities.flagsXor: library function
+Sample.Abilities.hasAll: library function
+Sample.Abilities.hasAny: library function
+Sample.DamageEventArgs.Amount: Double, read-only
+Sample.DamageEventArgs.__new(Double amount)
+Sample.Entity.Describe(): String
+Sample.Entity.Id: Int64, read-only
+Sample.Entity.Name: String
+Sample.Entity.PeekNextId(): Int64 [static]
+Sample.Entity.Position: Sample.Vector2
+Sample.Entity.__new()
+Sample.Inventory.Add(Sample.Item item): Void
+Sample.Inventory.All(): System.Collections.Generic.IEnumerable<Sample.Item>
+Sample.Inventory.Count: Int32, read-only
+Sample.Inventory.__new()
+Sample.Inventory.get_Item(Int32 index): Sample.Item
+Sample.Item.Name: String
+Sample.Item.Quantity: Int32
+Sample.Item.__new()
+Sample.Player.Abilities: Sample.Abilities
+Sample.Player.AddScore(Int64 points): Void
+Sample.Player.AddStats(System.Collections.Generic.Dictionary<String, Double> stats): Void
+Sample.Player.Badge.Title: String
+Sample.Player.Badge.__new()
+Sample.Player.Badge: static members of Sample.Player.Badge
+Sample.Player.Clamp(Double& value): Void
+Sample.Player.CountArgs(MoonSharp.Interpreter.CallbackArguments args): Int32
+Sample.Player.Create(String name): Sample.Player [static]
+Sample.Player.Created: Int32, read-only [static]
+Sample.Player.Damage(Double amount): Void
+Sample.Player.Damaged: event EventHandler<Sample.DamageEventArgs>
+Sample.Player.Describe(): String
+Sample.Player.Echo(MoonSharp.Interpreter.DynValue value): MoonSharp.Interpreter.DynValue [object]
+Sample.Player.Format(String format, Object[] args): String
+Sample.Player.GetSecret(): Sample.Secret
+Sample.Player.Greet(Sample.Player other): String
+Sample.Player.Greet(String name): String
+Sample.Player.Heal(Double amount, Boolean overheal): Boolean
+Sample.Player.Health: Double
+Sample.Player.Hit(Sample.IDamageable target): Void
+Sample.Player.Id: Int64, read-only
+Sample.Player.Inventory: Sample.Inventory, read-only
+Sample.Player.IsAlive(Sample.Player player): Boolean, an extension method
+Sample.Player.MaxLevel: Int32, read-only [static]
+Sample.Player.Mood: Sample.Mood
+Sample.Player.Name: String
+Sample.Player.OnTick(Action<Double> callback): Void
+Sample.Player.PeekNextId(): Int64 [static]
+Sample.Player.Position: Sample.Vector2
+Sample.Player.Scaler: Func<Double, Double>
+Sample.Player.Score: Int64
+Sample.Player.SetMood(Sample.Mood mood): Void
+Sample.Player.SetTags(System.Collections.Generic.List<String> tags): Void
+Sample.Player.Shield: Nullable<Double>
+Sample.Player.Stats: System.Collections.Generic.Dictionary<String, Double>, read-only
+Sample.Player.Tags: System.Collections.Generic.List<String>, read-only
+Sample.Player.Team: Sample.Team
+Sample.Player.TryGetItem(String name, Sample.Item& item): Boolean
+Sample.Player.__new(String name)
+Sample.Player.__new(String name, Double health)
+Sample.Quest.Before: event Sample.Quest.Changing
+Sample.Quest.Find(String name, Boolean create): Sample.Player [static]
+Sample.Quest.Give(Sample.Player owner, Int32 progress): Void
+Sample.Quest.Hint: String
+Sample.Quest.Load(String name): System.Threading.Tasks.Task<Int32>
+Sample.Quest.Name: Sample.Quest.Namer
+Sample.Quest.Owner: Sample.Player
+Sample.Quest.Progress: event Action<Int32>
+Sample.Quest.Reward(String kind, String currency): String
+Sample.Quest.Save(): System.Threading.Tasks.Task
+Sample.Quest.Title: String
+Sample.Quest.Winner(): System.Threading.Tasks.ValueTask<Sample.Player>
+Sample.Quest.__new()
+Sample.Team.Blue: Sample.Team
+Sample.Team.Red: Sample.Team
+Sample.Vector2.Magnitude: Double, read-only
+Sample.Vector2.X: Double
+Sample.Vector2.Y: Double
+Sample.Vector2.__new()
+Sample.Vector2.__new(Double x, Double y)
+Sample.Vector2.op_Addition(Sample.Vector2 a, Sample.Vector2 b): Sample.Vector2
+Sample.Vector2.op_Multiply(Sample.Vector2 a, Double k): Sample.Vector2
+Sample.Vector2.op_UnaryNegation(Sample.Vector2 a): Sample.Vector2
+global Abilities: static members of Sample.Abilities
+global Item: static members of Sample.Item
+global Player: static members of Sample.Player
+global Quest: static members of Sample.Quest
+global Team: static members of Sample.Team
+global Vector2: static members of Sample.Vector2
+global assert: library function
+global bit32.arshift: library function
+global bit32.band: library function
+global bit32.bnot: library function
+global bit32.bor: library function
+global bit32.btest: library function
+global bit32.bxor: library function
+global bit32.extract: library function
+global bit32.lrotate: library function
+global bit32.lshift: library function
+global bit32.replace: library function
+global bit32.rrotate: library function
+global bit32.rshift: library function
+global collectgarbage: library function
+global coroutine.create: library function
+global coroutine.resume: library function
+global coroutine.running: library function
+global coroutine.status: library function
+global coroutine.wrap: library function
+global coroutine.yield: library function
+global dynamic.eval: library function
+global dynamic.prepare: library function
+global error: library function
+global game.find(String name, Boolean create): Sample.Player [static]
+global game.log(String s): Void
+global getmetatable: library function
+global hero: Sample.Player
+global int64.band: library function
+global int64.bnot: library function
+global int64.bor: library function
+global int64.bxor: library function
+global int64.eq: library function
+global int64.is: library function
+global int64.max: MoonSharp.Interpreter.LuaInt64
+global int64.min: MoonSharp.Interpreter.LuaInt64
+global int64.sar: library function
+global int64.shl: library function
+global int64.shr: library function
+global int64.tonumber: library function
+global int64.tostring: library function
+global ipairs: library function
+global json.emptyarray: library function
+global json.isemptyarray: library function
+global json.isnull: library function
+global json.null: library function
+global json.parse: library function
+global json.serialize: library function
+global math.abs: library function
+global math.acos: library function
+global math.asin: library function
+global math.atan2: library function
+global math.atan: library function
+global math.ceil: library function
+global math.cos: library function
+global math.cosh: library function
+global math.deg: library function
+global math.exp: library function
+global math.floor: library function
+global math.fmod: library function
+global math.frexp: library function
+global math.ldexp: library function
+global math.log10: library function
+global math.log: library function
+global math.max: library function
+global math.min: library function
+global math.modf: library function
+global math.pow: library function
+global math.rad: library function
+global math.random: library function
+global math.randomseed: library function
+global math.sin: library function
+global math.sinh: library function
+global math.sqrt: library function
+global math.tan: library function
+global math.tanh: library function
+global metatable of int64.__call: library function
+global metatable of uint64.__call: library function
+global next: library function
+global os.clock: library function
+global os.date: library function
+global os.difftime: library function
+global os.time: library function
+global pack: library function
+global pairs: library function
+global pcall: library function
+global print: library function
+global raw: C# function with any arguments, in Sample.SampleApi
+global rawequal: library function
+global rawget: library function
+global rawlen: library function
+global rawset: library function
+global roll(Int32 sides, Int32 times): Int32
+global select: library function
+global setmetatable: library function
+global string.byte: library function
+global string.char: library function
+global string.contains: library function
+global string.dump: library function
+global string.endsWith: library function
+global string.find: library function
+global string.format: library function
+global string.gmatch: library function
+global string.gsub: library function
+global string.len: library function
+global string.lower: library function
+global string.match: library function
+global string.rep: library function
+global string.reverse: library function
+global string.startsWith: library function
+global string.sub: library function
+global string.unicode: library function
+global string.upper: library function
+global table.concat: library function
+global table.insert: library function
+global table.maxn: library function
+global table.pack: library function
+global table.remove: library function
+global table.sort: library function
+global table.unpack: library function
+global tonumber: library function
+global tostring: library function
+global type: library function
+global uint64.band: library function
+global uint64.bnot: library function
+global uint64.bor: library function
+global uint64.bxor: library function
+global uint64.eq: library function
+global uint64.is: library function
+global uint64.max: MoonSharp.Interpreter.LuaUInt64
+global uint64.shl: library function
+global uint64.shr: library function
+global uint64.tonumber: library function
+global uint64.tostring: library function
+global unpack: library function
+global xpcall: library function
+type Sample.Abilities
+type Sample.DamageEventArgs
+type Sample.Entity
+type Sample.Inventory
+type Sample.Item
+type Sample.Player
+type Sample.Player.Badge
+type Sample.Quest
+type Sample.Team
+type Sample.Vector2

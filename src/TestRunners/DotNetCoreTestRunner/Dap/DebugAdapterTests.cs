@@ -1218,9 +1218,7 @@ end");
 			client.Stopped(run, "exception");
 			Assert.AreEqual(3, client.Line());
 
-			// A step goes on where the error is handled: at the next statement of f, which ran as register code until
-			// the step (a debugger that only waits for errors does not look at the instructions). When f was stack
-			// code from its start, the step ended in the rest of line 2.
+			// A step goes on where the error is handled: at the next statement of f.
 			client.Go("next");
 			client.Stopped(run, "step");
 			Assert.AreEqual("f:5", client.Frames());

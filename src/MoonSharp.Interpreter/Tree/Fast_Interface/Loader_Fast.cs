@@ -45,11 +45,13 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 
 		private static ScriptLoadingContext CreateLoadingContext(Script script, SourceCode source)
 		{
+			script.MainProcessor.BeginLoad();
+
 			return new ScriptLoadingContext(script)
 			{
 				Scope = new BuildTimeScope(),
 				Source = source,
-				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames, script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55 }
+				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames, script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55, File = source.IsFile }
 			};
 		}
 

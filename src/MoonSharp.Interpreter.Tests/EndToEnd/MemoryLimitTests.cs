@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -19,7 +20,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static Script Limited(long limit = Limit)
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.Options.DebugPrint = text => { };
 			s.MemoryLimit = limit;
 			return s;
@@ -59,6 +60,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// t[1] = nil moves the other elements into the hash part
 			AssertStopped("held = {} for i = 1, 1e7 do local t = {} for k = 1, 64 do t[k] = k end t[1] = nil t.x = 1 held[#held + 1] = t end");
 			AssertStopped("local t = {} held = t while true do t = { t } end");
+			// lists of numbers, which get their size from the constructor
+			AssertStopped("held = {} for i = 1, 1e7 do held[#held + 1] = { " + string.Join(", ", Enumerable.Range(1, 200)) + " } end");
 			AssertStopped("local t = ${} for i = 1, 1e7 do t[i] = i end");
 		}
 
@@ -173,7 +176,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static readonly string[] NoStringMakers = (@"__require_clr_impl collectgarbage dofile getmetatable ipairs loadfile loadfilesafe next pack pairs print
 			rawequal rawget rawlen rawset require select setmetatable tonumber type unpack
 			coroutine.create coroutine.running coroutine.status coroutine.yield
-			debug.debug debug.getmetatable debug.getregistry debug.getupvalue debug.getuservalue debug.setmetatable debug.setupvalue debug.setuservalue
+			debug.debug debug.getlocal debug.getmetatable debug.getregistry debug.getupvalue debug.getuservalue debug.setlocal debug.setmetatable debug.setupvalue debug.setuservalue
 			debug.upvalueid debug.upvaluejoin dynamic.prepare json.emptyarray json.isemptyarray json.isnull json.null
 			os.clock os.difftime os.execute os.exit os.getenv os.remove os.rename os.setlocale os.time os.tmpname
 			string.byte string.contains string.endsWith string.len string.startsWith string.unicode
@@ -378,6 +381,33 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsTrue(s.MeasureMemory() < 64 * MB);
 		}
 
+		// Nothing in the engine reads the text after a load, so ASCII is held as bytes and is a string again for who asks.
+		[Test]
+		public void MemoryLimit_ATextOfAsciiIsHeldAsBytes()
+		{
+			foreach (string end in new[] { "", "\u007f", "\u0080", "\u00e9", "\ud83d\ude00", ((char)0xd83d).ToString() })
+			{
+				bool ascii = end.Length == 0 || end[0] < 128;
+				string code = new System.Text.StringBuilder().Insert(0, "-- ten chars\n", 10000).ToString() + "error('x') -- " + end;
+				Script s = Limited();
+				long before = s.MeasureMemory();
+				DynValue function = s.LoadString(code, null, "text");
+				s.Globals["held"] = function;
+				long held = s.MeasureMemory() - before;
+				Assert.Less(Math.Abs((ascii ? 1 : 2) * code.Length - held), 5000, end);
+
+				Debugging.SourceCode source = s.GetSourceCode(s.SourceCodeCount - 1);
+				string text = source.Code;
+				Assert.AreEqual(code, text);
+				Assert.AreSame(text, source.Code);
+				Assert.AreEqual(held, s.MeasureMemory() - before); // the string is of who asked
+				ScriptRuntimeException e = Assert.Throws<ScriptRuntimeException>(() => s.Call(function));
+				Assert.AreEqual("text:(10001,5-10): x", e.DecoratedMessage);
+				Assert.AreEqual("error('x') -- " + end, source.Lines[10001]);
+				GC.KeepAlive(text);
+			}
+		}
+
 		// Every load split its source into lines before it compiled it, and charged the text once more for them:
 		// 10 MB of text in 5 million lines took 240 MB under a limit of 64 MB, and ended a host with a hard cap.
 		[Test]
@@ -389,7 +419,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			long before = AllocationBudgetTests.AllocatedBytes();
 			s.LoadString(code, null, "lines");
 			long allocated = AllocationBudgetTests.AllocatedBytes() - before;
-			Assert.IsTrue(allocated < 1 * MB, "allocated " + allocated);
+			Assert.IsTrue(allocated < code.Length + 1 * MB, "allocated " + allocated); // the text as bytes
 		}
 
 		[Test]
@@ -462,18 +492,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertStopped("local s = ('x'):rep(1000) load(function() return s end)");
 		}
 
-		// The strings in the code of a chunk are another copy of a part of its text.
+		// The strings in the code of a chunk are another copy of a part of its text, which is held as bytes: 100 KB.
 		[Test]
 		public void MemoryLimit_TheConstantsAndNamesOfAChunkAreCounted()
 		{
 			const string text = "('x'):rep(100000)"; // 200 KB
-			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return \"' .. i .. " + text + " .. '\"') end");
-			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load(" + text + " .. i .. ' = 1') end");
-			AssertAbout(20 * 400000, "held = {} for i = 1, 20 do held[i] = load('return a.' .. " + text + " .. i) end");
+			AssertAbout(20 * 300000, "held = {} for i = 1, 20 do held[i] = load('return \"' .. i .. " + text + " .. '\"') end");
+			AssertAbout(20 * 300000, "held = {} for i = 1, 20 do held[i] = load(" + text + " .. i .. ' = 1') end");
+			AssertAbout(20 * 300000, "held = {} for i = 1, 20 do held[i] = load('return a.' .. " + text + " .. i) end");
 			// the constant of the dump; the chunk that was dumped is gone, with its text and its constant
 			AssertAbout(200000, "local s = " + text + " local d = string.dump(load('return \"' .. s .. '\"')) s = nil held = load(d)");
 			// the script holds the constant itself, once with its chunk and once without
-			AssertAbout(400000, "chunk = load('return \"' .. " + text + " .. '\"') held = chunk()");
+			AssertAbout(300000, "chunk = load('return \"' .. " + text + " .. '\"') held = chunk()");
 			AssertAbout(200000, "held = load('return \"' .. " + text + " .. '\"')()");
 		}
 
@@ -574,6 +604,83 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			long before = s.MeasureMemory();
 			Assert.AreEqual(20000, s.Call(call).Number);
 			Assert.Less(s.MeasureMemory() - before, 10000);
+		}
+
+		// A coroutine that waits holds what its variables hold and not the last text that a C# function gave it. Without a
+		// memory limit: a measurement would let go of more.
+		[Test]
+		public void Coroutine_AWaitKeepsNoTextOfACSharpFunction()
+		{
+			foreach (bool registers in new[] { true, false })
+			{
+				foreach (string body in new[] { "pcall(load(text())) coroutine.yield()", "load(text()) coroutine.yield()", "text() coroutine.yield()",
+					"pcall(text) coroutine.yield()", "pcall(string.len, text()) coroutine.yield()", "do local t = text() end coroutine.yield()",
+					"local t = text() coroutine.yield() return t" })
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = registers;
+					var texts = new List<WeakReference>();
+					s.Globals["text"] = DynValue.NewCallback((c, a) =>
+					{
+						string text = "local x = 1 --" + new string('x', 100000 + texts.Count);
+						texts.Add(new WeakReference(text));
+						return DynValue.NewString(text);
+					});
+					// The collector of Mono can take a stale place of the stack for a reference: many, and most have to go.
+					s.DoString("keep = {} for i = 1, 40 do keep[i] = coroutine.create(function() " + body + " end) assert(coroutine.resume(keep[i])) end");
+
+					for (int i = 0; i < 3; i++)
+					{
+						GC.Collect();
+						GC.WaitForPendingFinalizers();
+					}
+
+					int alive = texts.FindAll(t => t.IsAlive).Count;
+					GC.KeepAlive(s);
+
+					if (body.EndsWith("return t"))
+						Assert.AreEqual(40, alive, body);
+					else
+						Assert.Less(alive, 10, body + ", register code " + registers);
+				}
+			}
+		}
+
+		// The dead keys of a table go into an array of the same size or a smaller one, which takes the place of the old one.
+		[Test]
+		public void MemoryLimit_CollectingDeadKeysNeedsNoRoom()
+		{
+			foreach (int dead in new[] { 59000, 20000, 0 })
+			{
+				Script s = new Script();
+				s.DoString("t = {} for i = 1, 60000 do t['k' .. i] = i end for i = 1, " + dead + " do t['k' .. i] = nil end");
+				long before = s.MeasureMemory();
+				s.MemoryLimit = before + 100000;
+				Table t = s.Globals.Get("t").Table;
+				t.CollectDeadKeys();
+				long after = s.MeasureMemory();
+				Assert.LessOrEqual(after, before, dead + " dead keys");
+
+				if (dead == 59000)
+					Assert.Less(after, before / 4, "1,000 keys are left");
+
+				Assert.AreEqual(60000 - dead, s.DoString("local n = 0 for k, v in pairs(t) do assert(k == 'k' .. v) n = n + 1 end return n").Number);
+				Assert.AreEqual(60000, t.Get("k60000").Number);
+				t.Set("new", DynValue.True);
+				Assert.IsTrue(t.Get("new").Boolean);
+			}
+		}
+
+		// A table whose keys come and go stays as large as it is, also when it takes more than half of the limit.
+		[Test]
+		public void MemoryLimit_KeysThatComeAndGoNeedNoRoom()
+		{
+			Script s = new Script();
+			s.DoString("t = {} for i = 1, 20000 do t['k' .. i] = true end for i = 1, 60000 do t['k' .. i] = true t['k' .. i - 15000] = nil end collectgarbage()");
+			s.MemoryLimit = s.MeasureMemory() + 600000;
+			Assert.AreEqual(15000, s.DoString(@"
+				for i = 60001, 200000 do t['k' .. i] = true t['k' .. i - 15000] = nil end
+				local n = 0 for k in pairs(t) do n = n + 1 end return n").Number);
 		}
 
 		// The same for the context that pcall of a C# function uses again: each coroutine has one, so a script held as many
@@ -809,7 +916,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static double Growth(string code)
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.DoString("held = nil");
 			long before = s.MeasureMemory();
 			s.DoString(code);
@@ -855,7 +962,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Options.RegisterVm = false; // the stack code alone
 			long before = s.MeasureMemory();
 			s.Globals["held"] = s.LoadString(text.ToString());
-			double measured = (double)(s.MeasureMemory() - before) / count - 2 * statement.Length;
+			double measured = (double)(s.MeasureMemory() - before) / count - statement.Length;
 			Assert.IsTrue(Math.Abs(measured - expected) <= 0.1 * expected, statement + ": " + measured + " bytes, expected about " + expected);
 		}
 
@@ -1030,6 +1137,361 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			int n = 0;
 			s.Globals["give"] = (Func<string>)(() => { string text = new string('y', 100000); given[n++] = new WeakReference(text); return text; });
 			s.DoString("for i = 1, 4 do local s = give() end for i = 1, 100 do local a, b, c, d = i, i, i, i end");
+		}
+
+		// The stacks that a recursion had filled stayed until the host's call returned, so with some limits nothing after the
+		// pcall could allocate: one limit in ten here, one in five with register code.
+		[Test]
+		public void MemoryLimit_AScriptGoesOnAfterADeepRecursion()
+		{
+			// The caller has more locals than the stack that is left has room for.
+			string names = string.Join(", ", Enumerable.Range(0, 180).Select(i => "v" + i).ToArray());
+			string code = "local function f(n) local a, b, c, d, e = n, n return 1 + f(n - 1) end "
+				+ "local function caller() local " + names + " = 7 v179 = 8 local ok = pcall(f, 200000) local t = {} for k = 1, 50 do t[k] = k end return v0 + v179 + #t end "
+				+ "local sum = 0 for i = 1, 3 do sum = sum + caller() end return sum + select(2, coroutine.resume(coroutine.create(caller)))";
+
+			foreach (bool registers in new[] { false, true })
+			{
+				for (double room = 900000; room < 6000000; room *= 1.02)
+				{
+					Script s = new Script(CoreModules.Preset_Complete);
+					s.Options.RegisterVm = registers;
+					s.MemoryLimit = s.MeasureMemory() + (long)room;
+					Assert.AreEqual(260, s.DoString(code).Number, registers + " " + room);
+				}
+			}
+		}
+
+		// A list of numbers takes 8 bytes a value until something else is stored in it. table.insert and table.remove moved the
+		// values and then made that store: refused, the list had one value twice and had lost another.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_ARefusedInsertOrRemoveLeavesTheListAsItWas(bool lua55)
+		{
+			// With a field beside the list, a list cannot lose its last value without the memory either.
+			foreach (string call in new[] { "table.remove, f, 1", "table.remove, f, 25000", "table.insert, t, 1, 'x'", "table.insert, t, 25000, {}", "table.insert, t, 50000, nil", "table.insert, t, 1, 0.5",
+				"table.move, f, 2, 50001, 1", "table.move, t, 3, 50002, 1", "table.move, t, 1, 50001, 0", "table.remove, setmetatable(f, {}), 1", "table.insert, setmetatable(t, {}), 1, 'x'" })
+			{
+				if (!lua55 && (call.EndsWith("0.5") || call.StartsWith("table.move")))
+					continue; // 5.2 has one kind of number and no table.move
+
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				DynValue run = s.DoString("t = {} for i = 1, 50000 do t[i] = i end if " + (call.Contains("f,") ? "true" : "false") + " then f = t f.name = 1 end return function() return (pcall(" + call + ")) end");
+				DynValue wrong = s.DoString("return function() if #t ~= 50000 then return #t end for i = 1, 50000 do if t[i] ~= i then return i end end return 0 end");
+				s.MemoryLimit = s.MeasureMemory() + 600000;
+				Assert.IsFalse(s.Call(run).Boolean, call);
+				Assert.AreEqual(0, s.Call(wrong).Number, call);
+			}
+
+			// Alone, it needs none.
+			foreach (string call in new[] { "table.remove(t, 1)", "table.remove(setmetatable(t, {}), 1)", "table.move(t, 2, 50001, 1)" })
+			{
+				if (!lua55 && call.StartsWith("table.move"))
+					continue;
+
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				DynValue run = s.DoString("t = {} for i = 1, 50000 do t[i] = i end return function() " + call + " return #t + t[1] / 10 end");
+				s.MemoryLimit = s.MeasureMemory() + 600000;
+				Assert.AreEqual(499992, Math.Round(s.Call(run).Number * 10), call);
+			}
+		}
+
+		// The value stack doubles, and the new array was counted when it was there: a script held twice its limit. The handler of
+		// xpcall sees the stacks as they are at the error.
+		[TestCase(false, false)]
+		[TestCase(false, true)]
+		[TestCase(true, false)]
+		[TestCase(true, true)]
+		public void MemoryLimit_AStackIsCountedBeforeItGrows(bool lua55, bool registers)
+		{
+			foreach (string function in new[] {
+				"function(n) local a, b, c, d, e, f2, g, h = n, n, n, n, n, n, n, n return f(n + 1) + a end",
+				"function(n, ...) local a, b, c, d, e = n, n, n, n, n return f(n + 1, n, n, ...) + a end",
+				"setmetatable({}, { __call = function(self, n) local a, b, c, d, e = n, n, n, n, n return f(n + 1) + a end })",
+				"function(n) return f(n + 1, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n) + 1 end",
+				"function(n, ...) return n + f(n + 1, select('#', ...), ...) end",
+				"function(n) return math.max(n, table.unpack({ n, n, n, n, n, n, n, n, f(n + 1) })) end" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = registers;
+				int refused = 0;
+				long limit = 0;
+				s.Globals["handler"] = DynValue.NewCallback((c, a) =>
+				{
+					if (a[0].String.Contains("not enough memory"))
+					{
+						refused++;
+						Assert.LessOrEqual(s.MeasureMemory(), limit * 1.1, function);
+					}
+
+					return a[0];
+				});
+				DynValue run = s.DoString("local f f = " + function + " return function() xpcall(f, handler, 1) coroutine.wrap(function() xpcall(f, handler, 1) end)() end");
+
+				for (int k = 0; k < 24; k++)
+				{
+					long held = s.MeasureMemory();
+					s.MemoryLimit = limit = held + (long)(100000 * Math.Pow(1.15, k));
+					s.Call(run);
+					s.MemoryLimit = 0;
+				}
+
+				Assert.AreEqual(48, refused, function);
+			}
+		}
+
+		// For a host, table.unpack makes an object for each float, five times what the list takes. It is refused before.
+		[Test]
+		public void MemoryLimit_UnpackForTheHostIsRefusedBeforeItMakesTheValues()
+		{
+			Func<long> allocated = AllocationBudgetTests.FindAllocatedBytesCounter();
+
+			if (allocated == null)
+			{
+				TestRunner.Skip();
+				Assert.Ignore("GC.GetAllocatedBytesForCurrentThread is not available on this runtime.");
+			}
+
+			Script s = Limited();
+			DynValue list = s.DoString("local t = {} for i = 1, 200000 do t[i] = i + 0.5 end return t");
+			DynValue unpack = s.DoString("return table.unpack");
+			long before = allocated();
+			Assert.Throws<ScriptRuntimeException>(() => s.Call(unpack, list));
+			Assert.Less(allocated() - before, MB);
+		}
+
+		// A refused growth leaves the stack full, and a handler needs a place on it.
+		[TestCase(false, false)]
+		[TestCase(false, true)]
+		[TestCase(true, false)]
+		[TestCase(true, true)]
+		public void MemoryLimit_ALuaHandlerSeesTheError(bool lua55, bool registers)
+		{
+			foreach (string call in new[] { "return function() return xpcall(f, handler, 1) end", "return function() return coroutine.wrap(function() return xpcall(f, handler, 1) end)() end" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = registers;
+				DynValue run = s.DoString(@"
+					local function f(n) local a, b, c, d, e, f2, g, h = n, n, n, n, n, n, n, n return f(n + 1) + a end
+					local function mark(m) return 'H:' .. tostring(m) end
+					-- an error in it ends in its own handler, which gets no second reserve
+					local function handler(m) xpcall(error, function() local t = {} for i = 1, 3 do t[i] = mark(m) end end, 1) return mark(m) end " + call);
+				int handled = 0;
+
+				for (int k = 0; k < 200; k++)
+				{
+					long held = s.MeasureMemory();
+					s.MemoryLimit = held + 30000 + 2003 * k;
+					string message = s.Call(run).Tuple[1].String;
+					s.MemoryLimit = 0;
+					StringAssert.Contains("not enough memory", message, "limit " + k);
+					handled += message.StartsWith("H:") ? 1 : 0;
+				}
+
+				Assert.AreEqual(200, handled, call);
+			}
+		}
+
+		[Test]
+		public void MemoryLimit_ARefusedMoveIntoAnotherListOverwritesNothing()
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.DoString("function list(n) local t = {} for i = 1, n do t[i] = i end return t end");
+
+			foreach (string move in new[] { "{ -1, -2, 'x' }, 1, 3, 1", "{ -1, -2, 0.5 }, 1, 3, 1", "{ -1, -2 }, 1, 3, 5", "{ -1, -2, 'x' }, 1, 3, 49999", "{ [0] = -1, -2, 'x' }, 0, 2, 0", "list(10), 5, 11, 3",
+				"{ -1, nil, 'x' }, 1, 3, 50000", "{ -1, nil, 7 }, 1, 3, 50000", "setmetatable({ -1, -2 }, { __index = function(t, k) return 'm' .. k end }), 1, 3, 49999" })
+			{
+				s.DoString("u = nil u = list(50000)");
+				DynValue run = s.DoString("local move, a, from, last, to = table.move, " + move + " return function() return (pcall(move, a, from, last, to, u)) end");
+				s.MemoryLimit = s.MeasureMemory() + 600000;
+				Assert.IsFalse(s.Call(run).Boolean, move);
+				s.MemoryLimit = 0;
+				Assert.AreEqual(0, s.DoString("if #u ~= 50000 then return #u end for i = 1, 50000 do if u[i] ~= i then return i end end return 0").Number, move);
+				Assert.IsTrue(s.Call(run).Boolean, move);
+			}
+		}
+
+		// Both keep the 8 bytes a value: nothing of another kind comes into the list.
+		[TestCase("table.move(t, #t + 2, #t + 4, #t + 1)")]
+		[TestCase("table.move(t, 1, #t, 1, u)")]
+		[TestCase("table.move({ 7, 8, 9 }, 1, 3, #t - 1, t)")]
+		[TestCase("table.move(t, 2, #t + 1, 1)")]
+		[TestCase("table.move({ 7 }, 1, 9, #t - 1, t)")]
+		[TestCase("table.remove(t, 1)")]
+		public void MemoryLimit_AMoveOfNumbersKeepsAListSmall(string move)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			DynValue run = s.DoString("t, u = {}, {} for i = 1, 50000 do t[i], u[i] = i, -i end return function() " + move + " end");
+			long before = s.MeasureMemory();
+			s.Call(run);
+			Assert.Less(s.MeasureMemory() - before, 600000);
+		}
+
+		// The error came back as if the handler had been done with it.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_AHandlerThatRunsOutOfMemorySaysSo(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = registers;
+			DynValue run = s.DoString("local t = {} for i = 1, 1500 do t[i] = i end "
+				+ "local function handler(m) local a = { table.unpack(t) } return 'handled: ' .. tostring(m) end return function() return xpcall(error, handler, 'bottom') end");
+			int refused = 0;
+
+			for (int k = 0; k < 200; k++)
+			{
+				s.MemoryLimit = s.MeasureMemory() + 3000 + 1500 * k;
+				string message = s.Call(run).Tuple[1].String;
+				s.MemoryLimit = 0;
+
+				if (message != "handled: bottom")
+				{
+					StringAssert.EndsWith("not enough memory", message);
+					refused++;
+				}
+			}
+
+			// Both happened, each many times.
+			Assert.Greater(refused, 20);
+			Assert.Less(refused, 100);
+
+			// Also without a limit, when a function of the host runs out of it.
+			s.Globals["full"] = (Action)(() => { throw ScriptRuntimeException.NotEnoughMemory(); });
+			StringAssert.EndsWith("not enough memory", s.DoString("return select(2, xpcall(error, function() full() end, 'bottom'))").String);
+		}
+
+		[TestCase(false, false)]
+		[TestCase(false, true)]
+		[TestCase(true, false)]
+		[TestCase(true, true)]
+		public void MemoryLimit_EveryCloseIsTriedAfterTheError(bool inCoroutine, bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = registers;
+			DynValue run = s.DoString(@"
+				local t = {} for i = 1, 1500 do t[i] = i end
+				local function cnt(...) return select('#', ...) end
+				local big = setmetatable({}, { __close = function(o, e) closed = closed + 1 local u = { table.unpack(t) } end })
+				local small = setmetatable({}, { __close = function() closed = closed + 100 end })
+				local function op() local x <close> = big made = made + 1 local y <close> = small made = made + 100 return cnt(table.unpack(t)) end
+				made, closed = 0, 0
+				return function() made, closed = 0, 0 " + (inCoroutine ? "coroutine.wrap(function() pcall(op) end)()" : "pcall(op)") + " end");
+			int ran = 0;
+
+			for (int k = 1; k <= 600; k++)
+			{
+				s.MemoryLimit = s.MeasureMemory() + 300 * k;
+
+				try { s.Call(run); }
+				catch (ScriptRuntimeException) { Assert.AreEqual(0, s.Globals.Get("made").Number, "limit " + k); } // no room for the coroutine
+
+				s.MemoryLimit = 0;
+				Assert.AreEqual(s.Globals.Get("made").Number, s.Globals.Get("closed").Number, "limit " + k);
+				ran += s.Globals.Get("made").Number > 0 ? 1 : 0;
+			}
+
+			Assert.Greater(ran, 400);
+		}
+
+		// The reserve goes back: errors in handlers, one after the other or one in the other, do not add up.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_TheReserveOfAHandlerGoesBack(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = registers;
+			long most = 0;
+			s.Globals["measure"] = (Action)(() => most = Math.Max(most, s.MeasureMemory()));
+			DynValue run = s.DoString(@"
+				local function deep(n) local a, b, c, d = n, n, n, n return deep(n + 1) + a end
+				local function handler(m) measure() pcall(deep, 1) coroutine.wrap(function() xpcall(deep, function(m) measure() pcall(deep, 1) measure() end, 1) end)() measure() return m end
+				local function nested(n) if n > 0 then return xpcall(nested, handler, n - 1) end return deep(1) end
+				return function() for i = 1, 20 do xpcall(deep, handler, 1) nested(5) measure() end end");
+
+			int bad = 0;
+
+			for (int k = 0; k < 100; k++)
+			{
+				long limit = s.MeasureMemory() + 20000 + 1511 * k;
+				s.MemoryLimit = limit;
+				most = 0;
+
+				try { s.Call(run); }
+				catch (ScriptRuntimeException) { most = long.MaxValue; } // no memory outside of every xpcall
+
+				s.MemoryLimit = 0;
+				bad += most > limit ? 1 : 0;
+			}
+
+			// 7 and 12: limits too small for the script, and a little more than the limit until the next measurement. When the
+			// room of the 40 handlers stays, 60 and more.
+			Assert.Less(bad, 25);
+		}
+
+		// Under calls that fill more than a quarter of the stack nothing else gives the room back (Processor.ShrinkStacksAfterError).
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_TheReserveOfAHandlerGoesBackUnderOtherCalls(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = registers;
+			long most = 0;
+			s.Globals["measure"] = (Action)(() => most = Math.Max(most, s.MeasureMemory()));
+			DynValue run = s.DoString(@"
+				local function deep(n) local a, b, c, d, e, f, g, h, i, j, k, l = n return deep(n + 1) + a end
+				local function handler(m) local " + string.Join(", ", Enumerable.Range(0, 150).Select(i => "v" + i)) + @" = m return v0 end
+				local function under(n)
+					local a, b, c, d = n, n, n, n
+					if n > 0 then under(n - 1) return end
+					for i = 1, 60 do xpcall(deep, handler, 1) end
+					measure()
+				end
+				return under");
+			long over = long.MinValue;
+
+			for (int k = 0; k < 40; k++)
+			{
+				long limit = s.MeasureMemory() + 200000 + 5003 * k;
+				s.MemoryLimit = limit;
+				most = 0;
+				s.Call(run, 200);
+				s.MemoryLimit = 0;
+				over = Math.Max(over, most - limit);
+			}
+
+			// 26 KB below it. When the room stays, 3 KB above with stack code; register code runs out of memory outside of every xpcall.
+			Assert.LessOrEqual(over, 0);
+		}
+
+		// A coroutine has stacks of its own. With a reserve for each, a script could hold as many as it nests handlers.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_OneHandlerAtATimeHasAReserve(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = registers;
+			DynValue run = s.DoString(@"
+				local function deep(n) local a, b, c, d = n, n, n, n return deep(n + 1) + a end
+				local function inner(m) return 'inner ' .. m end
+				local function outer(m) return select(2, coroutine.wrap(function() return xpcall(deep, inner, 1) end)()) end
+				return function() return select(2, xpcall(deep, outer, 1)) end");
+			int ran = 0, limits = 200;
+
+			for (int k = 0; k < limits; k++)
+			{
+				s.MemoryLimit = s.MeasureMemory() + 21511 + 1511 * k;
+				string message;
+
+				try { message = s.Call(run).String; }
+				catch (ScriptRuntimeException ex) { message = ex.Message; } // the limit is too small for the calls around it
+
+				s.MemoryLimit = 0;
+				StringAssert.Contains("not enough memory", message);
+				ran += message.StartsWith("inner") ? 1 : 0;
+			}
+
+			// 0 and 43, where the stack had room without one; 125 when each stack gets one.
+			Assert.Less(ran, 70);
 		}
 	}
 }

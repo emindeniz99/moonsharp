@@ -45,6 +45,12 @@ namespace MoonSharp.Interpreter
 		/// <summary>The column after the last, as <see cref="InterpreterException.EndColumn"/>.</summary>
 		public int EndColumn { get; private set; }
 
+		/// <summary>
+		/// 0 for a call. A stack of more than 200 calls has the first 100 and the last 100, and between them an item without a
+		/// name and a chunk that says here how many are left out.
+		/// </summary>
+		public int Omitted { get; internal set; }
+
 		/// <summary>The call as a line of a stack trace, "name () (at chunk:line)". The form may change in any version.</summary>
 		public override string ToString()
 		{
@@ -53,6 +59,9 @@ namespace MoonSharp.Interpreter
 
 		internal string ToString(string chunk)
 		{
+			if (Omitted > 0)
+				return ScriptStackTrace.Omitted(Omitted);
+
 			string name = (FunctionName ?? "main chunk") + " ()";
 			return chunk == null ? name : name + " (at " + chunk + ":" + Line.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
 		}

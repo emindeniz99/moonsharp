@@ -2,9 +2,15 @@
 // stops the build of a whole game. Each was tried on il2cpp itself, as were 35 others that convert and run.
 // Also strings in the code with half a surrogate pair: every il2cpp keeps strings as UTF-8, so the player reads
 // U+FFFD there, and nothing says so (utf8.charpattern, 2026-12-24).
+// And collections of the framework over structs in the interpreter: il2cpp makes 17 to 29 KB of code for each
+// (tools/size/il2cpp-generics.py, docs/research/2026-12-25-il2cpp-generics.md).
+// And exception filters (catch ... when) in the interpreter: with il2cpp before Unity 6 an exception that passes one
+// loses its stack trace (docs/unity-setup.md).
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
@@ -14,6 +20,27 @@ using System.Reflection.PortableExecutable;
 static class Program
 {
 	static readonly Dictionary<int, OpCode> s_OpCodes = new Dictionary<int, OpCode>();
+
+	static readonly string[] s_Accepted =
+	{
+		"Dictionary<Int64, DynValue>", // the names of the values of an enum, whose numbers can need 64 bits
+	};
+
+	// Filters that take no trace from an exception of the host's code, once for each.
+	static readonly string[] s_AcceptedFilters =
+	{
+		// Around code that a loop of the VM runs: it has captured the trace (Processor.Processing_LoopValue), which outlasts filters.
+		"Processor.Call", "Processor.CallFromHost", "Processor.Coroutine_ResumeValue", "Processor.Coroutine_ResumeValue",
+		"CoroutineModule.resume", "CoroutineModule.ResumeAgain.GetResult", "CoroutineModule.<>c__DisplayClass1_0.<wrap>b__0",
+		"DebugModule.debug", "DebugModule.debug",
+		// They say no to an InterpreterException only, or to one of files and devices.
+		"ScriptAwaitable.Result", "Processor.TakeAwaited", "IoModule.OpenOrRaise", "IoModule.tmpfile", "LoadModule.SearchLoader",
+		"LoadModule.SearchLoader", "LoadModule.loadfile_impl", "LoadModule.dofile", "OsSystemModule.tmpname",
+		"Script.<>c__DisplayClass120_0.<LoadStream>b__0", "Processor.CanLoadDump", "FileUserDataBase.ReadFormats", "FileUserDataBase.WriteAll",
+		"FileUserDataBase.close", "FileUserDataBase.FlushAll", "FileUserDataBase.seek", "FileUserDataBase.setvbuf",
+		// No code of the host inside, or only with a delegate that il2cpp does not make.
+		"ScriptToClrConversions.Widened", "PropertyMemberDescriptor.Write",
+	};
 
 	static int Main(string[] args)
 	{
@@ -32,6 +59,22 @@ static class Program
 			return 2;
 		}
 
+		self = string.Join(", ", Collections(typeof(Program).Assembly.Location));
+
+		if (self != "Dictionary<Int32, OpCode>, List<KeyValuePair<Int32, String>>")
+		{
+			Console.WriteLine("The search for collections is broken. In its own assembly it found: " + self);
+			return 2;
+		}
+
+		self = string.Join(", ", Filters(typeof(Program).Assembly.Location, ""));
+
+		if (self != "Program.Filter")
+		{
+			Console.WriteLine("The search for exception filters is broken. In its own assembly it found: " + self);
+			return 2;
+		}
+
 		if (args.Length == 0)
 			args = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "unity"), "*.dll");
 
@@ -43,6 +86,29 @@ static class Program
 			found += places.Count;
 			Console.WriteLine("{0}: {1} instructions that il2cpp cannot convert", Path.GetFileName(file), places.Count);
 			places.ForEach(place => Console.WriteLine("  " + place));
+
+			if (Path.GetFileName(file) == "MoonSharp.Interpreter.dll")
+			{
+				string[] collections = Collections(file).Except(s_Accepted).ToArray();
+				found += collections.Length;
+				Console.WriteLine("{0}: {1} collections that il2cpp makes code of their own for", Path.GetFileName(file), collections.Length);
+
+				foreach (string collection in collections)
+					Console.WriteLine("  {0}: use GrowingArray, a class or int in place of the struct, or add it to s_Accepted with a reason", collection);
+			}
+		}
+
+		foreach (string file in args.Where(file => Path.GetFileName(file) == "UnityTestSources.dll"))
+		{
+			// Compiled with ENABLE_IL2CPP and without UNITY_6000_0_OR_NEWER.
+			List<string> filters = Filters(file, "MoonSharp.Interpreter");
+			List<string> gone = s_AcceptedFilters.ToList(), added = new List<string>();
+			filters.ForEach(filter => { if (!gone.Remove(filter)) added.Add(filter); });
+			found += added.Count + gone.Count;
+			Console.WriteLine("{0}: {1} exception filters in the interpreter, {2} of them new", Path.GetFileName(file), filters.Count, added.Count);
+			added.ForEach(filter => Console.WriteLine("  {0}: a C# exception that passes it has no stack trace before Unity 6. Use a catch block under "
+				+ "ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER as in CallbackFunction.Invoke, or add it to s_AcceptedFilters", filter));
+			gone.ForEach(filter => Console.WriteLine("  {0}: is gone, take it out of s_AcceptedFilters", filter));
 		}
 
 		return found == 0 && args.Length > 0 ? 0 : 1;
@@ -108,6 +174,125 @@ static class Program
 		return places;
 	}
 
+	// The methods with an exception filter in the types of a namespace and those below it, without the tests; one with two
+	// filters is there twice.
+	static List<string> Filters(string file, string space)
+	{
+		var places = new List<string>();
+
+		using (var pe = new PEReader(File.OpenRead(file)))
+		{
+			MetadataReader metadata = pe.GetMetadataReader();
+
+			foreach (MethodDefinitionHandle handle in metadata.MethodDefinitions)
+			{
+				MethodDefinition method = metadata.GetMethodDefinition(handle);
+
+				if (method.RelativeVirtualAddress == 0)
+					continue;
+
+				TypeDefinition type = metadata.GetTypeDefinition(method.GetDeclaringType());
+				string name = metadata.GetString(type.Name) + "." + metadata.GetString(method.Name);
+
+				while (type.IsNested)
+				{
+					type = metadata.GetTypeDefinition(type.GetDeclaringType());
+					name = metadata.GetString(type.Name) + "." + name;
+				}
+
+				string typeSpace = metadata.GetString(type.Namespace);
+
+				if (!typeSpace.StartsWith(space) || typeSpace.StartsWith("MoonSharp.Interpreter.Tests"))
+					continue;
+
+				foreach (ExceptionRegion region in pe.GetMethodBody(method.RelativeVirtualAddress).ExceptionRegions)
+					if (region.Kind == ExceptionRegionKind.Filter)
+						places.Add(name);
+			}
+		}
+
+		return places;
+	}
+
+	// The collection classes of the framework that the assembly uses with a value type other than int. The code for int
+	// and for enums is in a player anyway, and all classes share one.
+	static List<string> Collections(string file)
+	{
+		using (var pe = new PEReader(File.OpenRead(file)))
+		{
+			MetadataReader metadata = pe.GetMetadataReader();
+			var names = new Names();
+
+			for (int row = 1; row <= metadata.GetTableRowCount(TableIndex.TypeSpec); row++)
+				metadata.GetTypeSpecification(MetadataTokens.TypeSpecificationHandle(row)).DecodeSignature(names, null);
+
+			return names.Found.OrderBy(name => name, StringComparer.Ordinal).ToList();
+		}
+	}
+
+	struct Name
+	{
+		public string Text;
+		public bool Costs; // a value type other than int
+		public bool Collection;
+	}
+
+	sealed class Names : ISignatureTypeProvider<Name, object>
+	{
+		public readonly HashSet<string> Found = new HashSet<string>();
+
+		static Name Class(string text) { return new Name { Text = text }; }
+
+		public Name GetGenericInstantiation(Name type, ImmutableArray<Name> arguments)
+		{
+			type.Text = type.Text.Split('`')[0] + "<" + string.Join(", ", arguments.Select(a => a.Text)) + ">";
+
+			if (type.Collection && arguments.Any(a => a.Costs))
+				Found.Add(type.Text);
+
+			type.Collection = false;
+			return type;
+		}
+
+		public Name GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind)
+		{
+			TypeReference type = reader.GetTypeReference(handle);
+			string name = reader.GetString(type.Name);
+			bool isStruct = reader.ResolveSignatureTypeKind(handle, rawTypeKind) == SignatureTypeKind.ValueType;
+			bool collection = !isStruct && name.Contains('`') && !(name[0] == 'I' && char.IsUpper(name[1]))
+				&& reader.GetString(type.Namespace).StartsWith("System.Collections.");
+			return new Name { Text = name, Costs = isStruct, Collection = collection };
+		}
+
+		public Name GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind)
+		{
+			TypeDefinition type = reader.GetTypeDefinition(handle);
+			bool isEnum = type.BaseType.Kind == HandleKind.TypeReference
+				&& reader.GetString(reader.GetTypeReference((TypeReferenceHandle)type.BaseType).Name) == "Enum";
+			return new Name { Text = reader.GetString(type.Name), Costs = !isEnum && reader.ResolveSignatureTypeKind(handle, rawTypeKind) == SignatureTypeKind.ValueType };
+		}
+
+		public Name GetPrimitiveType(PrimitiveTypeCode code)
+		{
+			return new Name { Text = code.ToString(), Costs = code != PrimitiveTypeCode.Int32 && code != PrimitiveTypeCode.String && code != PrimitiveTypeCode.Object };
+		}
+
+		public Name GetTypeFromSpecification(MetadataReader reader, object context, TypeSpecificationHandle handle, byte rawTypeKind)
+		{
+			return reader.GetTypeSpecification(handle).DecodeSignature(this, context);
+		}
+
+		public Name GetSZArrayType(Name element) { return Class(element.Text + "[]"); }
+		public Name GetArrayType(Name element, ArrayShape shape) { return Class(element.Text + "[,]"); }
+		public Name GetByReferenceType(Name element) { return element; }
+		public Name GetPointerType(Name element) { return element; }
+		public Name GetPinnedType(Name element) { return element; }
+		public Name GetModifiedType(Name modifier, Name unmodified, bool isRequired) { return unmodified; }
+		public Name GetFunctionPointerType(MethodSignature<Name> signature) { return Class("method"); }
+		public Name GetGenericTypeParameter(object context, int index) { return Class("!" + index); }
+		public Name GetGenericMethodParameter(object context, int index) { return Class("!!" + index); }
+	}
+
 	static bool HasHalfAPair(string text)
 	{
 		for (int i = 0; i < text.Length; i++)
@@ -121,6 +306,18 @@ static class Program
 		return false;
 	}
 
+	static int Filter(string text)
+	{
+		try
+		{
+			return int.Parse(text);
+		}
+		catch (Exception ex) when (ex is FormatException)
+		{
+			return 0;
+		}
+	}
+
 	static int TypedReferences(int value)
 	{
 		return __refvalue(__makeref(value), int);
@@ -129,6 +326,11 @@ static class Program
 	static int VariableArguments(__arglist)
 	{
 		return new ArgIterator(__arglist).GetRemainingCount();
+	}
+
+	static int ListOfStructs()
+	{
+		return new List<KeyValuePair<int, string>>().Count;
 	}
 
 	static string HalfAPair()

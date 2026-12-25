@@ -216,6 +216,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void MakeLibrariesReadOnly_TheBit32OfALua55ScriptToo()
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.MakeLibrariesReadOnly();
+			Assert.AreEqual(Message, Assert.Throws<ScriptRuntimeException>(() => s.DoString("package.loaded.bit32.band = print")).Message);
+			Assert.AreEqual(1, s.DoString("package.loaded.mine = 1 return package.loaded.mine").Number);
+		}
+
+		[Test]
 		[Lua52]
 		public void MakeLibrariesReadOnly_LibraryFunctionsCannotBeReplaced()
 		{

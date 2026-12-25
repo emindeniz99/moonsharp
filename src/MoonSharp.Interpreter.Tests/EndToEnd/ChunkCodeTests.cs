@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using MoonSharp.Interpreter.Debugging;
 using NUnit.Framework;
@@ -36,10 +37,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.IsNull(error, error == null ? "" : error.ToString());
 		}
 
+		struct Words { public decimal A, B, C, D, E, F, G, H; }
+
+		// This thread has not ended. What its calls have left below here is overwritten, about 100 KB.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static decimal OverwriteTheStack(int depth, Words words)
+		{
+			words.A += depth;
+			return depth == 0 ? words.A : OverwriteTheStack(depth - 1, words) + words.H;
+		}
+
 		static bool IsFreed(SourceCode source)
 		{
 			for (int i = 0; i < 20 && source.Code != ""; i++)
 			{
+				OverwriteTheStack(400, new Words());
 				OnAnotherThread(() => GC.KeepAlive(new byte[100000]));
 				GC.Collect();
 				GC.WaitForPendingFinalizers();
@@ -273,7 +285,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Chunk_CallsAndResultsBetweenChunks()
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.DoString("function none() end");
 			s.DoString("local pad = { 1, 2, 3, x = { y = 1 } } function three(a) return a, a + 1, a + 2 end");
 			s.DoString("function all(...) return ... end");
@@ -487,7 +499,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 					s.DoString("coroutine.resume(keep) coroutine.resume(keep) assert(coroutine.status(keep) == 'dead') string.upper('a')");
 				});
-				s.MeasureMemory();
+				OnAnotherThread(() => s.MeasureMemory()); // it looks at every function of the coroutine
 				Assert.IsFalse(IsFreed(Named(s, "x")), body);
 				OnAnotherThread(() => s.RecycleCoroutine(s.Globals.Get("keep").Coroutine, s.DoString("return function() end")));
 				Assert.IsTrue(IsFreed(Named(s, "x")), body + ", recycled");
@@ -878,11 +890,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(5, s.DoString("return 5").Number);
 		}
 
+		public class Member
+		{
+			public int Value = 7;
+		}
+
 		// The function that called C# is the running one again after C# called another chunk: for the position of an error
 		// that the C# function raises then, and for the rest of an instruction that the interrupt handler came into.
 		[Test]
 		public void Chunk_IsTheRunningOneAgainAfterACallFromCSharp()
 		{
+			UserData.RegisterType<Member>();
 			Script s = new Script(CoreModules.Preset_Complete);
 			DynValue other = s.DoString(new string('\n', 40) + "return function() local t = { 9, 8, 7 } return #t end", null, "other");
 
@@ -891,6 +909,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Globals["fail"] = (Action)(() => { call(); throw new ScriptRuntimeException("late"); });
 				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local a = 1\nfail()\nreturn a", null, "two"));
 				StringAssert.StartsWith("two:(2,", ex.DecoratedMessage);
+
+				// The names of register code are found through the stack code of the running chunk.
+				s.Globals["call"] = call;
+				s.Globals["o"] = new Member();
+				Assert.AreEqual(12, s.DoString("local n = 0 call() n = o.Value call() o.Value = n + 5 return o.Value", null, "three").Number);
 
 				int handled = 0;
 				s.Options.InterruptHandler = executed => { handled++; call(); return false; };

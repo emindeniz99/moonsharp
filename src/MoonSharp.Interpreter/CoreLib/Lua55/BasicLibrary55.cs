@@ -106,7 +106,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table expected, got no value");
 
 			if (args.TypeAt(0) == DataType.Table && args.TypeAt(1) != DataType.Nil && args.TypeAt(1) != DataType.Table)
-				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table expected, got " + args[1].Type.ToErrorTypeString());
+				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table", args[1], true);
 
 			return MetaTableModule.setmetatable(executionContext, args);
 		}
@@ -164,7 +164,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			StringBuilder message = new StringBuilder();
 
 			for (int i = 0; i < Math.Max(1, args.Count); i++)
+			{
 				LongText.Append(message, Library55.String(args, i, "warn"));
+				executionContext.CheckBuffer(message.Length);
+			}
 
 			if (args.Count == 1 && message.Length > 0 && message[0] == '@')
 			{

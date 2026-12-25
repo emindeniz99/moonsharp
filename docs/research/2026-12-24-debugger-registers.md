@@ -96,6 +96,13 @@ Branch `feat/debugger-traps`, 2026-12-25, on batch 2026-12-25-c. The switch and 
 
 Branch `feat/debugger-register-steps`, 2026-12-25, on step 1.
 
+- [C] **Register code from a dump** (merged with `batch/2026-12-25-g`) is debugged in the same way. A dump holds no trap: a loaded
+  function runs its `Code` until a breakpoint is set (`ReadRegisterFunction`). The two addresses that a scope has for a debugger at a
+  statement without code (`RScope.FromAddress`, `ToAddress`) are not in the dump; a load takes them from the statements
+  (`LastStatements` in `Processor_RegisterDump.cs`). `RegisterVm_ADumpChangesNoInstruction` compares them with those of the compiler
+  over the corpus and TestMore, in both language versions: all equal. Measured apart, 3 of 40,002 scopes that end would differ, all
+  in tests of this branch: the last statement of a block has no code, as a label.
+
 - [C] **Register code listens where it is.** While a debugger looks the countdown is 0, and `RegisterCheckpoint` shows it each
   statement that starts at the instruction (`AtStatement`, `ListenDebugger` with the statement's address in stack code). The
   step rule is the one of stack code: frame depth, coroutine, "a new line". A frame is no longer moved to stack code for a
@@ -135,8 +142,12 @@ Branch `feat/debugger-no-way-out`, 2026-12-25, on step 2.
   stop there either, and no client is offered the line. Stack code ends a step where a statement starts (`IsStepDone` asks
   for a new statement in every case), not in the rest of a line after a return. So a dump debugs as its source does
   (`Debugger_ADumpHasThePlacesForBreakpointsOfItsSource` runs on the default engine again), and
-  `Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins` has one expectation for both engines, by line and by statement. One
-  difference is left: stack code stops once more on the `end` line of a `for` loop that is left from its first line.
+  `Debugger_ABreakpoint_StopsAsOftenAsItsLineBegins` has one expectation for both engines, by line and by statement.
+- [C] **Stack code is not the same in every step yet.** The unit suite with stack code as the default (`REGISTER_VM=0`) and
+  without the line in `ScriptWith` and `DebuggedHost` that makes the debugger tests run register code fails 8 of them: one stop
+  more on the `end` line of a `for` loop that is left from its first line, a step out or over that lands on the line of the call
+  and not on the next one (`main:11` for `main:12`), by statement one stop more on the line where a function is made, and a pause
+  that lands one statement apart. The debugger tests therefore name the stops of register code and run it.
 - [C] **Deleted:** `LeaveRegisters`, `RegisterProto.StackOnly`, the question on every call whether a debugger looks, and the
   planted fault `register-debugger-locals`, whose code is gone. A breakpoint at a place without a marked statement is not
   hit in register code; by line there is none left (`Dap_BreakpointOnALineWhereNoStatementStartsMovesToTheNextStatement`),

@@ -25,7 +25,9 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			m_Name = thisCallName.HasValue ? thisCallName.Text : null;
 			m_DebugErr = function.GetFriendlyDebugName();
 			m_Function = function;
-			m_Line = line;
+			// Lua 5.5 gives a call the line where its arguments start: in a chain over several lines, the line of the
+			// call that failed and not the first line of the statement. Lua 5.2 gives it the line of the expression.
+			m_Line = lcontext.Lexer.Lua55 ? lcontext.Lexer.Current.FromLine : line;
 			lcontext.CallCount++;
 
 			switch (lcontext.Lexer.Current.Type)

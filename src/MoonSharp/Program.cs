@@ -13,8 +13,6 @@ using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Loaders;
 using MoonSharp.Interpreter.REPL;
 using MoonSharp.Interpreter.Serialization;
-using MoonSharp.RemoteDebugger;
-using MoonSharp.RemoteDebugger.Network;
 
 namespace MoonSharp
 {
@@ -254,7 +252,7 @@ namespace MoonSharp
 		// Runs a script with its arguments as lua does: in '...' and in the table arg, with the name of the script at 0.
 		private static void RunScript(string[] args)
 		{
-			var script = new Script();
+			var script = new Script(CoreModules.Preset_Default); // files and processes: the scripts are the user's own
 			var arg = new Table(script);
 
 			for (int i = 0; i < args.Length; i++)

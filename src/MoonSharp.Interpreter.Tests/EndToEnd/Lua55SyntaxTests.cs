@@ -8,6 +8,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class Lua55SyntaxTests
 	{
+		// A number goes on over the letters and dots after it, as in Lua 5.5.1. A Lua 5.2 script still reads 1 and local.
+		[Test]
+		public void Lua55_ANumberEndsBeforeAName()
+		{
+			string[] cases = { "x = 1.0local y", "1.0l", "x = 3x", "3x", "x = 1and 2", "1an", "x = 1_000", "1_", "x = 1..2", "1..2", "x = .5.5", ".5.5", "x = 1e", "1e", "x = 1e+", "1e+", "x = 0x", "0x", "x = 0xg", "0xg",
+				"x = 0x.p1", "0x.p1", "x = 0x1p", "0x1p", "x = 0x1pq", "0x1pq", "x = 0b1", "0b1", "f(1e+)", "1e+" };
+
+			for (int i = 0; i < cases.Length; i += 2)
+			{
+				SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).LoadString(cases[i]), cases[i]);
+				Assert.AreEqual("malformed number near '" + cases[i + 1] + "'", e.Message, cases[i]);
+			}
+
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			Assert.AreEqual("3.0 0.5 255 1.5 100.0 0.5 8.0", s.DoString("return table.concat({ 3., .5, 0xff, 0x1.8, 1e2, 5e-1, 0x1p3 }, ' ')").String);
+			Assert.AreEqual(4, new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).DoString("local x = 3local y = 1.0return x + y").Number);
+		}
+
 		// The results of a chunk as tostring gives them, or its error without the position; the second time
 		// from a dump of the chunk.
 		const string Driver = @"
@@ -29,6 +47,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (bool dumped in new bool[] { false, true })
 			{
 				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				script.Options.BinaryChunks = BinaryChunks.Allowed; // the cases run from their dumps too
 				DynValue run = script.DoString(Driver);
 
 				for (int i = 0; i < cases.Length; i += 2)
@@ -92,6 +111,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"2",
 				@"global x local x = 5 return x",
 				@"5",
+				// a global hides every local of its name in the block, also where the block has many
+				@"local w = 1 local w = 2 global w w = 3 return w, _ENV.w",
+				@"3 3",
+				@"local a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r local w = 1 local w = 2 global w w = 4 return w, _ENV.w",
+				@"4 4",
 				@"global x do local x = 5 end return x",
 				@"2",
 				@"do global x end y4 = 1 return y4",
@@ -380,6 +404,46 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"syntax: <goto l1> at line 1 jumps into the scope of 'aa'",
 				@"do goto l1 local aa ::l1:: return aa end",
 				@"syntax: <goto l1> at line 1 jumps into the scope of 'aa'",
+			});
+		}
+
+		[Test]
+		public void Lua55_AGlobal_envCanBeDeclaredAndNothingGlobalUsedAfterIt()
+		{
+			Check(new string[]
+			{
+				@"global _ENV",
+				@"",
+				@"global _ENV, a",
+				@"",
+				@"global _ENV; local x = 1 return x",
+				@"1",
+				@"do global _ENV end a = 1 return a",
+				@"1",
+				@"global _ENV; local _ENV = {}; a = 1 return a",
+				@"syntax: variable 'a' not declared",
+				@"global _ENV; return _ENV",
+				@"syntax: _ENV is global when accessing variable '_ENV'",
+				@"global _ENV; return function() return b end",
+				@"syntax: variable 'b' not declared",
+				@"global _ENV, a; a = 10",
+				@"syntax: _ENV is global when accessing variable 'a'",
+				@"global _ENV; print(1)",
+				@"syntax: variable 'print' not declared",
+				@"global <const> _ENV",
+				@"",
+				@"global _ENV; global function f() end",
+				@"syntax: _ENV is global when accessing variable 'f'",
+				@"global *; global _ENV; x = 1",
+				@"syntax: _ENV is global when accessing variable 'x'",
+				@"local _ENV = {} do global _ENV; y = 1 end",
+				@"syntax: variable 'y' not declared",
+				@"global _ENV; local function g() local _ENV = {} z = 1 return z end return g()",
+				@"syntax: variable 'z' not declared",
+				@"global _ENV, a; local function f() return a end",
+				@"syntax: _ENV is global when accessing variable 'a'",
+				@"do global _ENV, a end local x = a",
+				@"",
 			});
 		}
 

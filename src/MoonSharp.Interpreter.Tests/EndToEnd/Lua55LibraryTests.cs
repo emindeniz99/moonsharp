@@ -46,6 +46,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (bool dumped in new bool[] { false, true })
 			{
 				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				script.Options.BinaryChunks = BinaryChunks.Allowed; // the cases run from their dumps too
 				DynValue run = script.DoString(Driver);
 
 				for (int i = 0; i < cases.Length; i += 2)
@@ -923,6 +924,290 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"true false false true",
 				@"return os.date(""!%Y-%m-%d %H:%M:%S"", 253402300799), os.date(""!%F %T %G %c"", -62135596800), os.date(""!*t"", -62135596800).year",
 				@"9999-12-31 23:59:59 1-01-01 00:00:00 1 Mon Jan  1 00:00:00 1 1",
+			});
+		}
+
+		[Test]
+		public void Lua55_WhatTheOfficialTestsOfLuaFoundInALineOrTwo()
+		{
+			Check(new string[]
+			{
+				@"local a = setmetatable({}, {__add = 34}) a = a + 1",
+				@"error: attempt to call a number value (metamethod 'add')",
+				@"local a = setmetatable({}, {__lt = {}}) return a > a",
+				@"error: attempt to call a table value (metamethod 'lt')",
+				@"local a = setmetatable({}, {__le = false}) return a <= a",
+				@"error: attempt to call a boolean value (metamethod 'le')",
+				@"local a = setmetatable({}, {__concat = 5}) return a .. ""x""",
+				@"error: attempt to call a number value (metamethod 'concat')",
+				@"local a = setmetatable({}, {__unm = true}) return -a",
+				@"error: attempt to call a boolean value (metamethod 'unm')",
+				@"local a = setmetatable({}, {__eq = 1}) return a == setmetatable({}, getmetatable(a))",
+				@"error: attempt to call a number value (metamethod 'eq')",
+				@"local a = setmetatable({}, {__len = 1}) return #a",
+				@"error: attempt to call a number value (metamethod 'len')",
+				@"local a = setmetatable({}, {__idiv = ""s""}) return 1 // a",
+				@"error: attempt to call a string value (metamethod 'idiv')",
+				@"local a = setmetatable({}, {__band = 1.5}) return a & 1",
+				@"error: attempt to call a number value (metamethod 'band')",
+				@"local a = setmetatable({}, {__shl = 1}) return 1 << a",
+				@"error: attempt to call a number value (metamethod 'shl')",
+				@"local a = setmetatable({}, {__bnot = 1}) return ~a",
+				@"error: attempt to call a number value (metamethod 'bnot')",
+				@"local a = setmetatable({}, {__pow = 1}) return a ^ 2",
+				@"error: attempt to call a number value (metamethod 'pow')",
+				@"local a = setmetatable({}, {__mod = 1}) return a % 2",
+				@"error: attempt to call a number value (metamethod 'mod')",
+				@"local a = setmetatable({}, {__add = setmetatable({}, {__call = function() return ""called"" end})}) return a + 1",
+				@"called",
+				@"local a = setmetatable({}, {__close = 5}) local x <close> = a",
+				@"error: attempt to call a number value (metamethod 'close')",
+				@"return tostring(setmetatable({}, {__tostring = function() return {} end}))",
+				@"error: '__tostring' must return a string",
+				@"return tostring(setmetatable({}, {__tostring = function() end}))",
+				@"error: '__tostring' must return a string",
+				@"return print(setmetatable({}, {__tostring = function() return true end}))",
+				@"error: '__tostring' must return a string",
+				@"return tostring(setmetatable({}, {__tostring = function() return 5 end})), tostring(setmetatable({}, {__tostring = function() return ""s"", 2 end}))",
+				@"5 s",
+				@"return pcall(string.format, ""%--d"", 42)",
+				@"true 42",
+				@"return pcall(string.format, ""%-----------d"", 42)",
+				@"true 42",
+				@"return pcall(string.format, ""%--------------------d"", 42)",
+				@"true 42",
+				@"return pcall(string.format, ""%---------------------d"", 42)",
+				@"false invalid format (too long)",
+				@"return pcall(string.format, ""%00000000000000000000d"", 42)",
+				@"true 42",
+				@"return pcall(string.format, ""%000000000000000000000d"", 42)",
+				@"false invalid format (too long)",
+				@"return pcall(string.format, ""[%-0000000000000000005d]"", 42)",
+				@"true [42   ]",
+				@"return pcall(string.format, ""%-00000000000000000005d"", 42)",
+				@"false invalid format (too long)",
+				@"return pcall(string.format, ""%000000000000000005.2f"", 42)",
+				@"true 42.00",
+				@"return pcall(string.format, ""%-#+ 0-#+ 0-#+ 05.3f"", 42)",
+				@"true +42.000",
+				@"return pcall(string.format, ""[%-------------------5s]"", 42)",
+				@"true [42   ]",
+				@"return pcall(string.format, ""%--------------------5s"", 42)",
+				@"false invalid format (too long)",
+				@"return pcall(string.format, ""%1"" .. (""0""):rep(600) .. "".3d"", 10)",
+				@"false invalid format (too long)",
+				@"return pcall(string.format, ""%10.1"" .. (""0""):rep(600) .. ""004d"", 10)",
+				@"false invalid format (too long)",
+				@"local f = ipairs{} return f({[math.mininteger] = 10}, math.maxinteger)",
+				@"-9223372036854775808 10",
+				@"local f = ipairs{} return f({[1 << 40] = ""x""}, (1 << 40) - 1)",
+				@"1099511627776 x",
+				@"local f = ipairs{} return f({[1 << 40] = ""x""}, 1 << 40)",
+				@"nil",
+				@"local f = ipairs{} return f(setmetatable({}, {__index = function(_, k) return k end}), math.maxinteger - 1)",
+				@"9223372036854775807 9223372036854775807",
+				@"local f = ipairs{} return f({10, 20}, 1), f({10, 20}, 2), f({10, 20}, 1.0)",
+				@"2 nil 2 20",
+				@"local co co = coroutine.create(function() local x <close> = setmetatable({}, {__close = function() coroutine.close(co) end}) coroutine.yield(20) end) local a, b = coroutine.resume(co) local c, d = coroutine.close(co) return a, b, c, d, coroutine.status(co)",
+				@"true 20 true nil dead",
+				@"local log = {} local co co = coroutine.create(function() local y <close> = setmetatable({}, {__close = function() log[#log + 1] = ""y"" end}) local x <close> = setmetatable({}, {__close = function() log[#log + 1] = ""x"" coroutine.close(co) end}) coroutine.yield() end) coroutine.resume(co) local ok, e = coroutine.close(co) return ok, e, table.concat(log), coroutine.status(co), coroutine.close(co)",
+				@"true nil xy dead true",
+				@"local other = coroutine.create(function() coroutine.yield() end) coroutine.resume(other) local co co = coroutine.create(function() local x <close> = setmetatable({}, {__close = function() assert(coroutine.close(other)) end}) coroutine.yield() end) coroutine.resume(co) return coroutine.close(co), coroutine.status(other)",
+				@"true dead",
+				@"local m = setmetatable({}, {__name = ""hi""}) return (string.format(""%s|%.4s|%6.2s|"", m, m, m):gsub(""0x%x+"", ""P""))",
+				@"hi: P|hi: |    hi|",
+				@"return (string.format(""%s %s"", setmetatable({}, {__name = 5}), setmetatable({}, {__name = ""a"", __tostring = function() return ""T"" end})):gsub(""0x%x+"", ""P""))",
+				@"table: P T",
+				@"return coroutine.isyieldable(), coroutine.wrap(function() return coroutine.isyieldable(), (string.gsub(""a"", ""."", function() return tostring(coroutine.isyieldable()) end)) end)()",
+				@"false true false",
+				@"return coroutine.wrap(function() local r = {} table.sort({2, 1}, function(a, b) r[1] = coroutine.isyieldable() return a < b end) r[2] = select(2, pcall(coroutine.isyieldable)) r[3] = coroutine.isyieldable() return r[1], r[2], r[3] end)()",
+				@"false true true",
+				@"local co = coroutine.create(function() coroutine.yield() end) local a = coroutine.isyieldable(co) coroutine.resume(co) return a, coroutine.isyieldable(co)",
+				@"true true",
+			});
+		}
+
+		[Test]
+		public void Lua55_PcallFollowsACallMetamethodThatIsATableAsACallDoes()
+		{
+			Check(new string[]
+			{
+				@"local c = setmetatable({}, {__call = function(...) return select(""#"", ...) end}) for i = 1, 14 do c = setmetatable({}, {__call = c}) end return pcall(c, ""x"")",
+				@"true 16",
+				@"local c = setmetatable({}, {__call = function(...) return select(""#"", ...) end}) for i = 1, 14 do c = setmetatable({}, {__call = c}) end return c(""x""), (pcall(function() return c(""x"") end))",
+				@"16 true",
+				@"local inner = setmetatable({}, {__call = function(a, b, c) return a.n, b.n, c end}) inner.n = ""inner"" local outer = setmetatable({n = ""outer""}, {__call = inner}) return pcall(outer, ""arg"")",
+				@"true inner outer arg",
+				@"local inner = setmetatable({}, {__call = function(a, b, c) return c end}) local outer = setmetatable({}, {__call = inner}) return xpcall(outer, print, ""arg"")",
+				@"true arg",
+				@"local inner = setmetatable({}, {__call = function() error(""in the chain"", 0) end}) return pcall(setmetatable({}, {__call = inner}))",
+				@"false in the chain",
+				@"return pcall(setmetatable({}, {__call = {}}))",
+				@"false attempt to call a table value",
+				@"return pcall(setmetatable({}, {__call = setmetatable({}, {__call = 5})}))",
+				@"false attempt to call a number value",
+			});
+		}
+
+		[Test]
+		public void Lua55_TheIntegerErrorOfABitwiseOperatorNamesTheVariable()
+		{
+			Check(new string[]
+			{
+				@"return math.huge << 1",
+				@"error: number (field 'huge') has no integer representation",
+				@"local t = {x = 1.5} return t.x | 1",
+				@"error: number (field 'x') has no integer representation",
+				@"local a = 2.5 return a & 1",
+				@"error: number (local 'a') has no integer representation",
+				@"local a = 2.5 return 1 & a",
+				@"error: number (local 'a') has no integer representation",
+				@"local a, b = 2.5, 3.5 return a ~ b",
+				@"error: number (local 'a') has no integer representation",
+				@"local a, b = 2, 3.5 return a ~ b",
+				@"error: number (local 'b') has no integer representation",
+				@"x = 1.5 return x >> 1",
+				@"error: number (global 'x') has no integer representation",
+				@"local a = 2.5 return ~a",
+				@"error: number (local 'a') has no integer representation",
+				@"local a = 2.5 local function f() return a | 0 end return f()",
+				@"error: number (upvalue 'a') has no integer representation",
+				@"return 2.5 & 1",
+				@"error: number has no integer representation",
+				@"local t = {} t.x = 2^63 return t.x // 1 | 0",
+				@"error: number has no integer representation",
+				@"local a = 1.5 return 3 << a",
+				@"error: number (local 'a') has no integer representation",
+				@"local t = {y = {z = 0.5}} return 1 ~ t.y.z",
+				@"error: number (field 'z') has no integer representation",
+				@"local a = 0.5 a = a | a return a",
+				@"error: number (local 'a') has no integer representation",
+			});
+		}
+
+		[Test]
+		public void Lua55_TheNameOfAMetatableIsTheTypeInAMessage()
+		{
+			Check(new string[]
+			{
+				@"XX = setmetatable({}, {__name = ""My Type""}) return XX + 1",
+				@"error: attempt to perform arithmetic on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return 1 - XX",
+				@"error: attempt to perform arithmetic on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return XX < XX",
+				@"error: attempt to compare two My Type values",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return {} < XX",
+				@"error: attempt to compare table with My Type",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return XX <= 1",
+				@"error: attempt to compare My Type with number",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return ~XX",
+				@"error: attempt to perform bitwise operation on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return XX | 1",
+				@"error: attempt to perform bitwise operation on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return -XX",
+				@"error: attempt to perform arithmetic on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return XX .. ""a""",
+				@"error: attempt to concatenate a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) XX()",
+				@"error: attempt to call a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) for i = XX, 10 do end",
+				@"error: bad 'for' initial value (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) for i = 1, XX do end",
+				@"error: bad 'for' limit (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return math.sin(XX)",
+				@"error: bad argument #1 to 'sin' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) local t = XX return t + 1",
+				@"error: attempt to perform arithmetic on a My Type value (local 't')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return (XX) + 1",
+				@"error: attempt to perform arithmetic on a My Type value (global 'XX')",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return 2 ^ XX",
+				@"error: attempt to perform arithmetic on a My Type value (global 'XX')",
+				@"YY = setmetatable({}, {__name = 5}) return YY + 1",
+				@"error: attempt to perform arithmetic on a table value (global 'YY')",
+				@"YY = setmetatable({}, {__name = 5}) return YY < YY",
+				@"error: attempt to compare two table values",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return setmetatable({}, getmetatable(XX)) + {}",
+				@"error: attempt to perform arithmetic on a My Type value",
+			});
+		}
+
+		[Test]
+		public void Lua55_AWrongArgumentIsNamedByItsMetatable()
+		{
+			Check(new string[]
+			{
+				@"XX = setmetatable({}, {__name = ""My Type""}) return (""x""):rep(XX)",
+				@"error: bad argument #1 to 'rep' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return string.sub(""abc"", XX)",
+				@"error: bad argument #2 to 'sub' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return string.char(XX)",
+				@"error: bad argument #1 to 'char' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return math.floor(XX)",
+				@"error: bad argument #1 to 'floor' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return table.concat({}, XX)",
+				@"error: bad argument #2 to 'concat' (string expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return string.upper(XX)",
+				@"error: bad argument #1 to 'upper' (string expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return string.format(""%d"", XX)",
+				@"error: bad argument #2 to 'format' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return select(XX)",
+				@"error: bad argument #1 to 'select' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return math.max(1, XX)",
+				@"error: attempt to compare number with My Type",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return table.sort({1, XX})",
+				@"error: attempt to compare My Type with number",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return rawlen(1) or setmetatable({}, XX)",
+				@"error: bad argument #1 to 'rawlen' (table or string expected, got number)",
+			});
+		}
+
+		[Test]
+		public void Lua55_TheLocalsOfACallByTheirNames()
+		{
+			Check(new string[]
+			{
+				@"local function locals(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end local function f(a, b, ...) local x = a + b do local inner = ""in"" x = x .. locals(1) end local x = ""shadow"" for i = 1, 1 do local body = i x = x .. ""/"" .. locals(1) end for k, v in pairs({key = ""val""}) do x = x .. ""/"" .. locals(1) end local later = 5 return x .. ""/"" .. locals(1) end return f(1, 2, ""extra"")",
+				@"shadow/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow i=1 body=1/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow i=1 body=1 k=key v=val/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow i=1 body=1/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow/a=1 b=2 x=3a=1 b=2 x=3 inner=in x=shadow i=1 body=1 k=key v=val later=5",
+				@"local function f(a, b, ...) end return debug.getlocal(f, 1), debug.getlocal(f, 2), debug.getlocal(f, 3), debug.getlocal(print, 1)",
+				@"a b nil nil",
+				@"return debug.getlocal(50, 1)",
+				@"error: bad argument #1 to 'getlocal' (level out of range)",
+				@"return select(""#"", debug.getlocal(1, 100)), debug.getlocal(1, 100)",
+				@"1 nil",
+				@"local function s() local a, b = 1, 2 local r = debug.setlocal(1, 2, ""set"") return r, a, b, debug.setlocal(1, 9, 0) end return s()",
+				@"b 1 set nil",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end local function outer() local o = ""outer"" local function mid() local m = ""mid"" return names(1) .. ""|"" .. (names(2):gsub("" mid=.*"", """")) end return (mid()) end return outer()",
+				@"m=mid|o=outer",
+				@"local co = coroutine.create(function(p) local q = p * 2 coroutine.yield(q) return q end) coroutine.resume(co, 21) local n1, v1 = debug.getlocal(co, 1, 1) local n2, v2 = debug.getlocal(co, 1, 2) return n1, v1, n2, v2, debug.getlocal(co, 0, 1)",
+				@"p 21 q 42 nil",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end return xpcall(function() local h1, h2 = ""a"", ""b"" error(""x"") end, function(m) return names(2) end)",
+				@"false h1=a h2=b",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end local r return pcall(function() local e1 = 1 table.sort({3, 2, 1}, function(a, b) local cmp = 1 error(names(1) .. ""|"" .. names(2) .. ""|"" .. names(3), 0) end) end)",
+				@"false a=1 b=3 cmp=1||e1=1",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end return (string.gsub(""a"", ""a"", function(m) local rep = 1 return names(1) .. ""|"" .. names(2) end))",
+				@"m=a rep=1|",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end local t = setmetatable({}, {__index = function(t, k) local idx = 1 return (names(1):gsub(""t=table: %S+ "", """")) .. ""|"" .. names(2) end}) local function reader() local rd = 1 return t.x end return (reader())",
+				@"k=x idx=1|rd=1",
+				@"local function names(level) local t = {} local i = 1 while true do local n, v = debug.getlocal(level + 1, i) if not n then break end if n:sub(1, 1) ~= ""("" then t[#t + 1] = n .. ""="" .. tostring(v) end i = i + 1 end return table.concat(t, "" "") end return (function() local z1 = 1 local ok, r = pcall(function() local z2 = 2 return names(1) .. ""|"" .. names(2) .. ""|"" .. names(3) end) return r end)()",
+				@"z2=2||z1=1",
+				@"return select(""#"", debug.setlocal(1, 1000, 1))",
+				@"1",
+				@"return debug.getlocal(-1, 1)",
+				@"error: bad argument #1 to 'getlocal' (level out of range)",
+				@"return debug.setlocal(-1, 1, 10)",
+				@"error: bad argument #1 to 'setlocal' (level out of range)",
+				@"local co = coroutine.create(function(p) coroutine.yield() end) coroutine.resume(co, 1) return pcall(debug.getlocal, co, -1, 1), debug.getlocal(co, 0, 1)",
+				@"false nil",
+				@"return debug.setlocal(60, 1, 1)",
+				@"error: bad argument #1 to 'setlocal' (level out of range)",
+				@"return debug.getlocal(1, ""y"")",
+				@"error: bad argument #2 to 'getlocal' (number expected, got string)",
+				@"return (function(p1) local l1 = p1 return debug.setlocal(1, 1, ""new""), p1 end)(""old"")",
+				@"p1 new",
+				@"local function counter() local n = 0 local function inc() n = n + 1 return n end inc() debug.setlocal(1, 1, 10) return inc(), n end return counter()",
+				@"11 11",
+				@"local t = debug.getinfo(1, ""r"") return t.ftransfer, t.ntransfer",
+				@"0 0",
 			});
 		}
 

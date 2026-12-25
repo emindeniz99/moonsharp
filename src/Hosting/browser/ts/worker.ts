@@ -51,6 +51,9 @@ scope.addEventListener("message", async (e: MessageEvent) => {
       case "run":
         result = context(args[0]).run(args[1], args[2], args[3]);
         break;
+      case "runJson":
+        result = context(args[0]).runJson(args[1], args[2], args[3]);
+        break;
       default:
         throw new Error(`unknown method ${method}`);
     }

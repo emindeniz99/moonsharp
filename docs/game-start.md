@@ -2,9 +2,9 @@
 
 What a game pays before its first frame of Lua, and what to do about it. Two things matter most:
 
-1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua load in 16 ms instead of 45, and take two thirds of
-   the memory. **The price: bytecode runs on the older engine for now,** which takes about 1.4 times as long for the work of a script
-   ([register-code.md](register-code.md)). A game whose Lua fills much of each frame ships source.
+1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua loaded in 16 ms instead of 45, and took two thirds of
+   the memory, when that was last measured (below). Bytecode holds the code of the [register engine](register-code.md) since then, so its scripts
+   run on the same engine as source.
 2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types are ready in 5 ms instead of 17.
 
 Measured on IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without the engine. **Not measured on a phone**,
@@ -37,6 +37,10 @@ imported as bytecode in place of its source. `script.DoFile("main.lua")`, `requi
 - **Nothing is written into the project,** so nothing old can stay there after you change, rename or delete a script.
 - **A script with an error stops the build,** and the message has the file and the line of each. Files in folders called `Editor` do not count:
   they are not in a player.
+- **Bytecode that a player would refuse stops the build too.** The build loads what it compiled, with the check that a player runs. The
+  message is `the bytecode of this script would not load in a player`, with the reason. No script is known that meets it; if one of
+  yours does, keep it out of the build's bytecode, in a `.txt` file for example, and report it
+  ([safe-scripts.md](safe-scripts.md), "Dumps are checked").
 - Unity imports the `.lua` files twice for that, once before and once after the build.
 
 The menu item makes the file `ProjectSettings/MoonSharpBytecode.txt`. Commit it, and a build machine compiles too. With `lineNumbers = false` in
@@ -64,11 +68,11 @@ every other option that you set in it.
   	var script = new Script(CoreModules.None);
   	var dump = new MemoryStream();
   	script.Dump(script.LoadString(source, null, name), dump);
-  	return "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray());   // what DoFile, DoString and require know
+  	return "MoonSharp_dump_b64::" + Convert.ToBase64String(dump.ToArray());   // what DoFile and require know
   }
   ```
-- **A `Script` that refuses bytecode** (`Options.BinaryChunks`) refuses this too. `FromScriptLoader` takes it with `DoFile` and `require`, but not
-  with `DoString(asset.text)`.
+- **A `Script` that refuses bytecode** (`Options.BinaryChunks = BinaryChunks.Refused`) refuses this too. The default, `FromScriptLoader`,
+  takes it with `DoFile` and `require`, but not with `DoString(asset.text)`: a text is source.
 
 This compiles against the assemblies of Unity 2021.3 and 6000.0 and ran on a stub of the editor. Nobody has run it in an editor yet.
 
@@ -79,10 +83,12 @@ This compiles against the assemblies of Unity 2021.3 and 6000.0 and ran on a stu
 - **Options that change how code is compiled:** `ScriptOptions.LanguageVersion`, `LuauFeatures` and `UseLuaErrorLocations`. The menu item takes them from
   `Script.DefaultOptions`, so set them there and not on single scripts. A script of the
   other version does not load: "the chunk was compiled for Lua 5.5 and this script runs Lua 5.2".
+- **`ScriptOptions.RegisterVm`,** on by default: bytecode made with it off runs on the slower engine ([register-code.md](register-code.md)).
 
 ### Bytecode from a server
 
-**MoonSharp does not check bytecode. A file that somebody changed on purpose can end the player or do what no script can.**
+MoonSharp checks the code of a dump when it loads it, and refuses one that the compiler could not have written
+([safe-scripts.md](safe-scripts.md), "Dumps are checked"). The check is new, and it does not say who wrote a file.
 So load downloaded bytecode only if you know that you made it: download over HTTPS, and check a signature or a hash that came
 another way before you load it. The version must match too, and installed games have different ones: publish a file for each
 version of MoonSharp that is still in use, or send source, which every version compiles itself. Never load bytecode from
@@ -100,12 +106,11 @@ None of this needs a change in MoonSharp.
   at most 3 to 5 ms at a time. This was without Unity's incremental collector. WebGL has no threads.
 
 ```csharp
-// On Unity's thread: the first Script reads Resources, and so does this.
+// On Unity's thread: the first Script reads Resources.
 var script = new Script();
-string text = Resources.Load<TextAsset>("MoonSharp/Scripts/main").text;
 
 // On another thread. Until it is done, nothing else may use this Script.
-DynValue main = await Task.Run(() => script.LoadString(text, null, "main.lua"));
+DynValue main = await Task.Run(() => script.LoadFile("main.lua"));
 
 // On Unity's thread again: a script calls your C# code, and that may call Unity.
 script.Call(main);
@@ -113,5 +118,6 @@ script.Call(main);
 
   - Create the first `Script` of the game on Unity's thread, as above. On another one its loader finds no scripts.
   - A module that `main` requires is loaded when it is required, on the thread that runs it.
+  - `LoadFile` and `require` take bytecode; `LoadString` and `DoString` refuse it.
   - Load only bytecode there. The compiler goes deep into nested source, and the stacks of other threads are small on
     phones: at the end of one, the player ends.

@@ -32,6 +32,9 @@ namespace MoonSharp.Interpreter.Tree
 		// The script runs Lua 5.5: '//', '&', '|', '~', '<<' and '>>' are operators.
 		internal bool Lua55;
 
+		// The text of a file: a first line that starts with '#' is a comment, as lua's loadfile has it ("# generated").
+		internal bool File;
+
 		public Lexer(int sourceID, string scriptContent, bool autoSkipComments, NameTable names = null,
 			Execution.VM.Processor processor = null, LuauFeatures luau = LuauFeatures.None)
 		{
@@ -68,9 +71,10 @@ namespace MoonSharp.Interpreter.Tree
 		// By reference: reading the type of the current token does not copy it.
 		public ref readonly Token Current
 		{
+			[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 			get
 			{
-				if (!m_Current.HasValue)
+				if (m_Current.FromLine == 0)
 					Next();
 
 				return ref m_Current;
@@ -196,19 +200,25 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				char c = CursorChar();
 
-				// A carriage return alone is a line break too, as in Lua (the line ending of classic Mac OS).
-				if (c == '\n' || (c == '\r' && !(m_Cursor + 1 < m_Code.Length && m_Code[m_Cursor + 1] == '\n')))
+				if (c == '\n' || c == '\r')
 				{
+					m_Cursor += LineBreak(m_Cursor);
 					m_Col = 0;
 					m_Line += 1;
 				}
 				else
 				{
+					m_Cursor += 1;
 					m_Col += 1;
 				}
-
-				m_Cursor += 1;
 			}
+		}
+
+		// The length of the line break at a place: \n, \r, \r\n and \n\r are one line break each, as in Lua.
+		private int LineBreak(int cursor)
+		{
+			char second = cursor + 1 < m_Code.Length ? m_Code[cursor + 1] : '\0';
+			return (second == '\n' || second == '\r') && second != m_Code[cursor] ? 2 : 1;
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -269,13 +279,13 @@ namespace MoonSharp.Interpreter.Tree
 				{
 					m_Col += 1;
 				}
-				else if (c == '\n' || (c == '\r' && !(cursor + 1 < code.Length && code[cursor + 1] == '\n')))
+				else if (c == '\n' || c == '\r')
 				{
-					// as CursorNext counts: a carriage return alone is a line break
+					cursor += LineBreak(cursor) - 1;
 					m_Col = 0;
 					m_Line += 1;
 				}
-				else if (c == '\r' || ((c < '!' || c > '~') && char.IsWhiteSpace(c)))
+				else if ((c < '!' || c > '~') && char.IsWhiteSpace(c))
 				{
 					m_Col += 1;
 				}
@@ -346,8 +356,7 @@ namespace MoonSharp.Interpreter.Tree
 					{
 						char next = CursorCharNext();
 						if (next == '.')
-							// the texts have one dot less than the operators, and messages show them so
-							return PotentiallyDoubleCharOperator('.', TokenType.Op_Concat, TokenType.VarArgs, fromLine, fromCol, ".", "..");
+							return PotentiallyDoubleCharOperator('.', TokenType.Op_Concat, TokenType.VarArgs, fromLine, fromCol, "..", "...");
 						else if (LexerUtils.CharIsDigit(next))
 							return ReadNumberToken(fromLine, fromCol, true);
 						else
@@ -381,7 +390,7 @@ namespace MoonSharp.Interpreter.Tree
 				case '$':
 					return PotentiallyDoubleCharOperator('{', TokenType.Op_Dollar, TokenType.Brk_Open_Curly_Shared, fromLine, fromCol, "$", "${");
 				case '#':
-					if (m_Cursor == 0 && m_Code.Length > 1 && m_Code[1] == '!')
+					if (m_Cursor == 0 && (File || (m_Code.Length > 1 && m_Code[1] == '!')))
 						return ReadHashBang(fromLine, fromCol);
 
 					return CreateSingleCharToken(TokenType.Op_Len, fromLine, fromCol, "#");
@@ -487,7 +496,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			for (char c = CursorCharNext(); ; c = CursorCharNext())
 			{
-				if (c == '\r')
+				if (c == '\r' || (c == '\n' && LineBreak(m_Cursor) == 2))
 				{
 					carriageReturns = true;
 					continue;
@@ -556,12 +565,16 @@ namespace MoonSharp.Interpreter.Tree
 				if (next != '.' && next != 'e' && next != 'E' && next != '_'
 					&& !(end - start == 1 && code[start] == '0' && (next == 'x' || next == 'X' || next == 'b' || next == 'B')))
 				{
+					if (Lua55 && next < 128 && char.IsLetter(next))
+						throw MalformedNumber(fromLine, fromCol, start);
+
 					m_Col += end - start;
 					m_Cursor = end;
 					return CreateToken(TokenType.Number, fromLine, fromCol, code.Substring(start, end - start));
 				}
 			}
 
+			int numeral = leadingDot ? m_Cursor - 1 : m_Cursor;
 			StringBuilder text = new StringBuilder(32);
 
 			//INT : Digit+
@@ -580,6 +593,7 @@ namespace MoonSharp.Interpreter.Tree
 			bool dotAdded = false;
 			bool exponentPart = false;
 			bool exponentSignAllowed = false;
+			bool hexDigits = false;
 
 			if (leadingDot)
 			{
@@ -613,6 +627,7 @@ namespace MoonSharp.Interpreter.Tree
 				else if (LexerUtils.CharIsDigit(c))
 				{
 					exponentSignAllowed = false;
+					hexDigits |= !exponentPart;
 					text.Append(c);
 				}
 				else if (c == '.' && !dotAdded)
@@ -622,6 +637,7 @@ namespace MoonSharp.Interpreter.Tree
 				}
 				else if (LexerUtils.CharIsHexDigit(c) && isHex && !exponentPart)
 				{
+					hexDigits = true;
 					text.Append(c);
 				}
 				else if (c == 'e' || c == 'E' || (isHex && (c == 'p' || c == 'P')))
@@ -649,7 +665,51 @@ namespace MoonSharp.Interpreter.Tree
 				numberType = TokenType.Number_Hex;
 
 			string tokenStr = text.ToString();
+
+			if (Lua55)
+			{
+				char next = CursorChar();
+
+				if (next == '.' || next == '_' || (next < 128 && char.IsLetter(next)) || (isHex && !hexDigits) || (leadingDot && tokenStr.IndexOf('.', 2) > 0)
+					|| (exponentPart && !LexerUtils.CharIsDigit(tokenStr[tokenStr.Length - 1])))
+				{
+					throw MalformedNumber(fromLine, fromCol, numeral);
+				}
+			}
+
 			return CreateToken(numberType, fromLine, fromCol, tokenStr);
+		}
+
+		// A Lua 5.5 script has to end a number before a name begins, as in Lua: 1local. The text is what Lua's read_numeral has read.
+		private SyntaxErrorException MalformedNumber(int fromLine, int fromCol, int start)
+		{
+			string code = m_Code;
+			int end = start + 1;
+			string exponent = "eE";
+
+			if (code[start] == '0' && end < code.Length && (code[end] == 'x' || code[end] == 'X'))
+			{
+				end++;
+				exponent = "pP";
+			}
+
+			for (; end < code.Length; end++)
+			{
+				if (exponent.IndexOf(code[end]) >= 0)
+				{
+					if (end + 1 < code.Length && (code[end + 1] == '+' || code[end + 1] == '-'))
+						end++;
+				}
+				else if (code[end] != '.' && !LexerUtils.CharIsHexDigit(code[end]))
+				{
+					break;
+				}
+			}
+
+			if (end < code.Length && (code[end] == '_' || (code[end] < 128 && char.IsLetter(code[end]))))
+				end++;
+
+			return new SyntaxErrorException(InvalidToken(fromLine, fromCol), "malformed number near '{0}'", code.Substring(start, end - start));
 		}
 
 		private bool CreateSingleCharToken(TokenType tokenType, int fromLine, int fromCol, string text)
@@ -713,7 +773,6 @@ namespace MoonSharp.Interpreter.Tree
 					if (end < 0)
 						end = m_Code.Length;
 
-					// The \n of a \r\n is white space for the next token.
 					m_Col += end - m_Cursor;
 					m_Cursor = end;
 					CursorNext();
@@ -736,7 +795,6 @@ namespace MoonSharp.Interpreter.Tree
 				}
 				else if (c == '\n' || c == '\r')
 				{
-					// The \n of a \r\n is white space for the next token.
 					CursorCharNext();
 					return CreateToken(TokenType.Comment, fromLine, fromCol, text.ToString());
 				}
@@ -800,13 +858,8 @@ namespace MoonSharp.Interpreter.Tree
 					if (c == '\r' || c == '\n')
 					{
 						// A backslash before a line break, in any of its four forms, is one "\n".
-						char first = c;
 						text[text.Length - 1] = '\n';
 						c = CursorCharNext();
-
-						if ((c == '\r' || c == '\n') && c != first)
-							c = CursorCharNext();
-
 						goto redo_Loop;
 					}
 					else if (c == 'z')
@@ -917,7 +970,7 @@ namespace MoonSharp.Interpreter.Tree
 					else if (CursorChar() == '=' && Has(LuauFeatures.CompoundAssignment))
 					{
 						CursorNext();
-						text = (type == TokenType.Op_Concat ? ".." : text) + "=";
+						text += "=";
 						type = TokenType.Op_CompoundAssignment;
 					}
 					break;

@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.IO;
+using MoonSharp.Interpreter.IO;
 
 namespace MoonSharp.Interpreter
 {
@@ -19,6 +20,8 @@ namespace MoonSharp.Interpreter
 		internal string i_Name;
 		// Register code: a local that a closure captures.
 		internal bool i_Captured;
+		// The '...' of a function, which holds any number of values. The compiler says so; the name is for people.
+		internal bool i_VarArgs;
 
 		/// <summary>
 		/// Gets the type of this symbol reference
@@ -98,9 +101,12 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Writes this instance to a binary stream
 		/// </summary>
+		// In a dump, with the type of the symbol in one byte.
+		const int VARARGS_BIT = 0x80;
+
 		internal void WriteBinary(BinaryWriter bw)
 		{
-			bw.Write((byte)this.i_Type);
+			bw.Write((byte)((int)i_Type | (i_VarArgs ? VARARGS_BIT : 0)));
 			bw.Write(i_Index);
 			bw.Write(i_Name);
 		}
@@ -108,10 +114,16 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Reads a symbolref from a binary stream 
 		/// </summary>
-		internal static SymbolRef ReadBinary(BinaryReader br)
+		internal static SymbolRef ReadBinary(BinDumpBinaryReader br)
 		{
 			SymbolRef that = new SymbolRef();
-			that.i_Type = (SymbolRefType)br.ReadByte();
+			int type = br.ReadByte();
+			that.i_VarArgs = (type & VARARGS_BIT) != 0;
+			that.i_Type = (SymbolRefType)(type & ~VARARGS_BIT);
+
+			if (that.i_VarArgs && that.i_Type != SymbolRefType.Local)
+				throw new System.ArgumentException("Invalid symbol");
+
 			that.i_Index = br.ReadInt32();
 			that.i_Name = br.ReadString();
 			return that;
@@ -125,7 +137,7 @@ namespace MoonSharp.Interpreter
 				bw.Write(-1);
 		}
 
-		internal void ReadBinaryEnv(BinaryReader br, SymbolRef[] symbolRefs)
+		internal void ReadBinaryEnv(BinDumpBinaryReader br, SymbolRef[] symbolRefs)
 		{
 			int idx = br.ReadInt32();
 

@@ -34,7 +34,7 @@ namespace MoonSharp.Interpreter
 			this.BinaryChunks = defaults.BinaryChunks;
 			this.ScriptCache = defaults.ScriptCache;
 			this.LuauFeatures = defaults.LuauFeatures;
-			this.RegisterVm = defaults.RegisterVm;
+			this.HotReload = defaults.HotReload;
 			this.m_LanguageVersion = defaults.m_LanguageVersion;
 		}
 
@@ -65,12 +65,19 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Compiles chunks to register code, which runs scripts faster than the stack code before it, and takes less memory. Read when a
-		/// chunk is loaded. On by default. False runs the scripts on the stack engine, as before: set it here before the first chunk is
-		/// loaded, or for all scripts in <see cref="Script.DefaultOptions"/>. Bytecode with register code runs as such in every script;
-		/// bytecode with stack code loads only where this is false. The option can go in a later 0.x version.
+		/// Always true: every script runs as register code. False chose the stack engine, which is gone, and throws
+		/// <see cref="NotSupportedException"/>. The property goes in a later version.
 		/// </summary>
-		public bool RegisterVm { get; set; }
+		[Obsolete("Every script runs as register code. Take the line out.")]
+		public bool RegisterVm
+		{
+			get { return true; }
+			set
+			{
+				if (!value)
+					throw new NotSupportedException("ScriptOptions.RegisterVm = false: the stack engine is gone, and every script runs as register code. Take the line out.");
+			}
+		}
 
 		/// <summary>
 		/// Gets or sets the current script-loader.
@@ -201,9 +208,20 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Gets or sets where the bytecode of scripts is kept that the host or the script loader gives as text, so that the next start
 		/// of the program does not compile them again. Null, the default: nowhere. Not used while <see cref="BinaryChunks"/> is
-		/// <see cref="BinaryChunks.Refused"/>, while a debugger is attached, and for what a script gives to load.
+		/// <see cref="BinaryChunks.Refused"/>, while a debugger is attached, for files that can be reloaded
+		/// (<see cref="HotReload"/>), and for what a script gives to load.
 		/// </summary>
 		public ScriptCache ScriptCache { get; set; }
+
+		/// <summary>
+		/// Gets or sets whether a file that is loaded from now on can get another text while the script lives
+		/// (<see cref="Script.Reload(string)"/>): a designer changes a number, and the game goes on with it. False by default.
+		/// It is for the editor and development builds: each function and coroutine that the script makes is then written down, and the
+		/// local variables at the top of a file take a little longer. A player of Unity that is no development build does not have this
+		/// feature, unless MOONSHARP_HOT_RELOAD is defined.
+		/// It covers what the script loader gives and texts with a name (DoString with its codeFriendlyName), and no bytecode.
+		/// </summary>
+		public bool HotReload { get; set; }
 
 		/// <summary>
 		/// Gets or sets the parts of Luau's syntax that code can use, <see cref="MoonSharp.Interpreter.LuauFeatures.None"/>

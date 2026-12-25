@@ -1,9 +1,10 @@
-// Second reading of the register engine: each program of positions.lua waits in another place where a result can
-// go. It runs with the stack engine and with register code, and the two must agree, in each of these ways:
-// sync (get answers at once), async (every wait is pending; before it completes, other code of the same script
+// Each program of positions.lua waits in another place where a result can go. What it gives has to be what positions.txt has for it, in
+// each of these ways: sync (get answers at once), async (every wait is pending; before it completes, other code of the same script
 // runs that makes the stacks grow and runs coroutines), fail k (the k-th wait fails), cancel k (the call is
 // cancelled at the k-th wait), a debugger from wait k or until wait k. The waits are calls of C# from the program
 // itself (direct), in a Lua function, as the tail call of one, or in __index and __call (argument 2 names some).
+// positions.txt has a hash for each program and kind of wait, from the stack engine that is gone now (2026-12-25): both engines gave the
+// same. RECORD=1 writes it anew, and SHOW=1 prints each result: compare that of two commits when a hash differs.
 // Then an instruction budget over waits, the scheduler of docs/frames.md with 1,000 routines, and bytes.
 // On a copy changed by ../StackStress/stress.py the stack moves at every push: it must show the same.
 using MoonSharp.Interpreter.Debugging; using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Reflection; using System.Text; using System.Threading; using System.Threading.Tasks; using MoonSharp.Interpreter;
@@ -37,7 +38,7 @@ sealed class Stepper : IDebugger
 	}
 }
 
-static class Engines
+static class Positions
 {
 	const BindingFlags F = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 	static object Get(object o, string n) { for (Type t = o.GetType(); t != null; t = t.BaseType) { var f = t.GetField(n, F); if (f != null) return f.GetValue(o); var q = t.GetProperty(n, F); if (q != null) return q.GetValue(o); } throw new Exception("no field " + n); }
@@ -65,10 +66,10 @@ static class Engines
 	sealed class Run
 	{
 		public Script Script; public List<Wait> Pending = new List<Wait>(); public List<string> Log = new List<string>(); public int Waits; public bool Sync;
-		public Run(bool register, bool sync, string variant = "direct")
+		public Run(bool sync, string variant = "direct")
 		{
 			Sync = sync;
-			Script = new Script(CoreModules.Preset_Complete); Script.Options.RegisterVm = register; Script.Options.DebugPrint = x => { };
+			Script = new Script(CoreModules.Preset_Complete); Script.Options.DebugPrint = x => { };
 			Script.Globals["get"] = DynValue.NewCallback((c, a) => { DynValue[] v = a.GetArray(); return Answer(c, v.Length == 1 ? v[0] : DynValue.NewTuple(v)); });
 			Script.Globals["many"] = DynValue.NewCallback((c, a) => Answer(c, DynValue.NewTuple(DynValue.NewNumber(1), DynValue.NewNumber(2), DynValue.NewNumber(3))));
 			Script.Globals["add"] = DynValue.NewCallback((c, a) => Answer(c, DynValue.NewNumber(a[0].Number + a[1].Number)));
@@ -87,9 +88,9 @@ static class Engines
 
 	// mode: sync, async, fail, cancel; k: the wait that fails or at which the call is cancelled (from 1).
 	static string Variant = "direct";
-	static string Go(string code, bool register, string mode, int k, out int waits, bool trace = false)
+	static string Go(string code, string mode, int k, out int waits, bool trace = false)
 	{
-		var r = new Run(register, mode == "sync", Variant);
+		var r = new Run(mode == "sync", Variant);
 		string result;
 		try
 		{
@@ -116,7 +117,6 @@ static class Engines
 			else if (task.IsFaulted) { Exception e = task.Exception.InnerException; result = "EX " + e.GetType().Name + ": " + ((e as InterpreterException)?.DecoratedMessage ?? e.Message); }
 			else if (!task.IsCompleted) result = "NOT COMPLETED";
 			else result = Show(task.Result);
-			// The lines are not compared: register code ends the statement it is in before the debugger sees a line.
 			if (debug && Environment.GetEnvironmentVariable("LINES") == "1") result += " lines " + string.Join(" ", stepper.Lines);
 			if (r.Pending.Any(p => p.Results > 0)) result += " [a result was taken from work that is still pending]";
 		}
@@ -127,10 +127,10 @@ static class Engines
 		return result + (r.Log.Count > 0 ? " | " + string.Join(", ", r.Log) : "") + " [" + Idle(r.Script) + ", then " + after + "]";
 	}
 
-	static long Bytes(string code, bool register)
+	static long Bytes(string code)
 	{
 		// The second of two runs in one script, so that the loading is not counted.
-		var r = new Run(register, false, Variant);
+		var r = new Run(false, Variant);
 		DynValue f = r.Script.LoadString(code, null, "p");
 		long bytes = 0;
 		for (int round = 0; round < 3; round++)
@@ -147,6 +147,10 @@ static class Engines
 	{
 		string dir = argv[0];
 		int total = 0, totalDiffer = 0;
+		string file = Path.Combine(dir, "positions.txt");
+		bool record = Environment.GetEnvironmentVariable("RECORD") == "1", show = Environment.GetEnvironmentVariable("SHOW") == "1";
+		Dictionary<string, string> expected = record ? null : File.ReadLines(file).Select(x => x.Split('\t')).ToDictionary(x => x[0], x => x[1]);
+		var recorded = new StringBuilder();
 		foreach (string variant in (argv.Length > 1 ? argv[1] : "direct,inner,tail,meta").Split(','))
 		{
 		Variant = variant; Console.WriteLine("\n=== waits: " + variant + " ===");
@@ -157,37 +161,43 @@ static class Engines
 		for (int i = 0; i < programs.Length; i++)
 		{
 			string name = "p" + (i + 1), code = programs[i];
-			Action<string, string, int, bool> both = (label, mode, k, trace) =>
+			var results = new StringBuilder();
+			Action<string, string, int, bool> run = (label, mode, k, trace) =>
 			{
-				int w; string stack = Go(code, false, mode, k, out w, trace), register = Go(code, true, mode, k, out w, trace);
+				int w; string result = Go(code, mode, k, out w, trace);
 				runs++;
-				if (stack != register) { differ++; Console.WriteLine("DIFF " + name + " " + label + "\n   " + code + "\n   stack:    " + stack + "\n   register: " + register); }
+				results.Append(label).Append(": ").Append(result).Append('\n');
+				if (show) Console.WriteLine(variant + " " + name + " " + label + ": " + result);
 			};
 
-			int waits; string plain = Go(code, false, "sync", 0, out waits), waited = Go(code, false, "async", 0, out waits);
+			int waits; string plain = Go(code, "sync", 0, out waits), waited = Go(code, "async", 0, out waits);
 			if (variant == "direct") Console.WriteLine(name + " (" + waits + " waits): " + (plain.Length > 110 ? plain.Substring(0, 110) : plain));
-			if (plain != waited) { sync++; Console.WriteLine("NOTE " + name + ": the stack engine itself differs with waits\n   sync:  " + plain + "\n   async: " + waited); }
+			if (plain != waited) { sync++; Console.WriteLine("NOTE " + name + ": another result with waits\n   sync:  " + plain + "\n   async: " + waited); }
 
-			both("sync", "sync", 0, false);
-			both("async", "async", 0, false);
-			for (int k = 1; k <= Math.Min(waits, 25); k++) { both("fail " + k, "fail", k, false); both("traceback of fail " + k, "fail", k, true); both("cancel " + k, "cancel", k, false); if (k <= 8 && variant == "direct") { both("a debugger from wait " + k, "attach", k, false); both("a debugger until wait " + k, "detach", k, false); } }
+			run("sync", "sync", 0, false);
+			run("async", "async", 0, false);
+			for (int k = 1; k <= Math.Min(waits, 25); k++) { run("fail " + k, "fail", k, false); run("traceback of fail " + k, "fail", k, true); run("cancel " + k, "cancel", k, false); if (k <= 8 && variant == "direct") { run("a debugger from wait " + k, "attach", k, false); run("a debugger until wait " + k, "detach", k, false); } }
 
-			long a = Bytes(code, false), b = Bytes(code, true);
-			bytes.AppendLine(name + "\t" + waits + "\t" + a + "\t" + b + (b > a ? "\t+" + (b - a) : ""));
+			string hash = BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(Encoding.UTF8.GetBytes(results.ToString())), 0, 8).Replace("-", ""), key = variant + " " + name;
+			recorded.Append(key).Append('\t').Append(hash).Append('\n');
+			if (!record && (!expected.TryGetValue(key, out string old) || old != hash)) { differ++; Console.WriteLine("DIFF " + key + "\n   " + code + "\n   (SHOW=1 prints the results)"); }
+
+			bytes.AppendLine(name + "\t" + waits + "\t" + Bytes(code));
 		}
 
-		Console.WriteLine(programs.Length + " programs, " + runs + " comparisons of the two engines, " + differ + " differ; " + sync + " programs where the stack engine differs between sync and async");
-		Console.WriteLine("\nbytes of a call that waits (program, waits, stack, register):\n" + bytes);
+		Console.WriteLine(programs.Length + " programs, " + runs + " runs, " + differ + " programs with other results than recorded; " + sync + " that give something else with waits");
+		Console.WriteLine("\nbytes of a call that waits (program, waits, bytes):\n" + bytes);
 		total += runs; totalDiffer += differ;
 		}
 		Variant = "direct";
-		Console.WriteLine("TOTAL " + total + " comparisons, " + totalDiffer + " differ");
+		Console.WriteLine("TOTAL " + total + " runs, " + totalDiffer + " programs differ");
+		if (record) File.WriteAllText(file, recorded.ToString());
 		Limits();
 		Scheduler(Path.Combine(dir, "../../../Unity/Samples/Routines/routines.lua"));
 		return totalDiffer == 0 ? 0 : 1;
 	}
 
-	// An instruction budget over a call that waits again and again: it must end the call in both engines.
+	// An instruction budget over a call that waits again and again: it must end the call.
 	static void Limits()
 	{
 		foreach (string code in new[] {
@@ -198,18 +208,13 @@ static class Engines
 			"local n = 0 while true do n = n + (pcall(get, 1) and 1 or 0) end",
 			"while true do load('local x = 1 return x')() get(1) end" })
 		{
-			var line = new StringBuilder();
-			foreach (bool register in new[] { false, true })
-			{
-				var r = new Run(register, false);
-				long last = 0; r.Script.Options.InterruptHandler = count => { last = count; return count > 20000; };
-				Task<DynValue> task = r.Script.LoadString(code, null, "p").Function.CallAsync();
-				int waits = 0;
-				while (!task.IsCompleted && r.Pending.Count > 0 && waits < 1000000) { Wait w = r.Pending[0]; r.Pending.RemoveAt(0); waits++; w.Complete(); }
-				string how = task.IsFaulted ? task.Exception.InnerException.GetType().Name : task.IsCompleted ? "completed" : "NOT STOPPED after " + waits + " waits";
-				line.Append((register ? " | register: " : "stack: ") + how + ", " + waits + " waits, count " + last);
-			}
-			Console.WriteLine("limit  " + code + "\n   " + line);
+			var r = new Run(false);
+			long last = 0; r.Script.Options.InterruptHandler = count => { last = count; return count > 20000; };
+			Task<DynValue> task = r.Script.LoadString(code, null, "p").Function.CallAsync();
+			int waits = 0;
+			while (!task.IsCompleted && r.Pending.Count > 0 && waits < 1000000) { Wait w = r.Pending[0]; r.Pending.RemoveAt(0); waits++; w.Complete(); }
+			string how = task.IsFaulted ? task.Exception.InnerException.GetType().Name : task.IsCompleted ? "completed" : "NOT STOPPED after " + waits + " waits";
+			Console.WriteLine("limit  " + code + "\n   " + how + ", " + waits + " waits, count " + last);
 		}
 	}
 
@@ -217,29 +222,26 @@ static class Engines
 
 	static void Scheduler(string file)
 	{
-		foreach (bool register in new[] { false, true })
-		{
-			var s = new Script(CoreModules.Preset_Complete); s.Options.RegisterVm = register;
-			s.DoString(File.ReadAllText(file), null, "routines.lua");
-			s.DoString(@"
-				sum, errors = 0, 0
-				routines.on_error = function(m) errors = errors + 1 end
-				local function met(o) return frames % o.every == 0 end
-				for i = 1, 1000 do
-					local o = { id = i, every = 2 + i % 9 }
-					if i % 10 == 0 then routines.start(function(o) while true do wait_until(met) sum = sum + o.id wait() end end, o)
-					elseif i % 10 == 1 then routines.start(function(o) for n = 1, 20 do wait(o.every * 0.01) sum = sum + n end end, o)
-					elseif i % 10 == 2 then routines.start(function(o) wait(0.5) error('gone') end, o)
-					else routines.start(function(o) local a, b = 0, 1 while true do wait((o.id % 7) * 0.01) a, b = b, (a + b) % 1000 sum = sum + b end end, o) end
-				end
-				frames = 0
-				function frame(dt) frames = frames + 1 routines.update(dt) if frames % 50 == 0 then routines.start(function() wait(0.1) sum = sum + 1 end) end end");
-			Closure frame = s.Globals.Get("frame").Function;
-			for (int i = 0; i < 300; i++) frame.Call<float, DynValue>(1 / 60f);
-			long start = GC.GetAllocatedBytesForCurrentThread(); var watch = System.Diagnostics.Stopwatch.StartNew();
-			for (int i = 0; i < 1200; i++) frame.Call<float, DynValue>(1 / 60f);
-			double ms = watch.Elapsed.TotalMilliseconds; long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
-			Console.WriteLine("scheduler, 1,000 routines, " + (register ? "register" : "stack   ") + ": " + Show(s.DoString("return sum, errors, routines.count(), frames")) + ", " + (bytes / 1200.0).ToString("F1") + " bytes and " + (ms * 1000 / 1200).ToString("F0") + " us in a frame, " + Idle(s));
-		}
+		var s = new Script(CoreModules.Preset_Complete);
+		s.DoString(File.ReadAllText(file), null, "routines.lua");
+		s.DoString(@"
+			sum, errors = 0, 0
+			routines.on_error = function(m) errors = errors + 1 end
+			local function met(o) return frames % o.every == 0 end
+			for i = 1, 1000 do
+				local o = { id = i, every = 2 + i % 9 }
+				if i % 10 == 0 then routines.start(function(o) while true do wait_until(met) sum = sum + o.id wait() end end, o)
+				elseif i % 10 == 1 then routines.start(function(o) for n = 1, 20 do wait(o.every * 0.01) sum = sum + n end end, o)
+				elseif i % 10 == 2 then routines.start(function(o) wait(0.5) error('gone') end, o)
+				else routines.start(function(o) local a, b = 0, 1 while true do wait((o.id % 7) * 0.01) a, b = b, (a + b) % 1000 sum = sum + b end end, o) end
+			end
+			frames = 0
+			function frame(dt) frames = frames + 1 routines.update(dt) if frames % 50 == 0 then routines.start(function() wait(0.1) sum = sum + 1 end) end end");
+		Closure frame = s.Globals.Get("frame").Function;
+		for (int i = 0; i < 300; i++) frame.Call<float, DynValue>(1 / 60f);
+		long start = GC.GetAllocatedBytesForCurrentThread(); var watch = System.Diagnostics.Stopwatch.StartNew();
+		for (int i = 0; i < 1200; i++) frame.Call<float, DynValue>(1 / 60f);
+		double ms = watch.Elapsed.TotalMilliseconds; long bytes = GC.GetAllocatedBytesForCurrentThread() - start;
+		Console.WriteLine("scheduler, 1,000 routines: " + Show(s.DoString("return sum, errors, routines.count(), frames")) + ", " + (bytes / 1200.0).ToString("F1") + " bytes and " + (ms * 1000 / 1200).ToString("F0") + " us in a frame, " + Idle(s));
 	}
 }

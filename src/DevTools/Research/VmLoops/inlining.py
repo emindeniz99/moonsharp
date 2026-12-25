@@ -22,7 +22,7 @@ if platform.machine() not in ("x86_64", "AMD64"):
 
 with tempfile.TemporaryDirectory() as folder:
     out = os.path.join(folder, "loop.txt")
-    env = dict(os.environ, DOTNET_JitDisasm="RegisterLoop", DOTNET_JitStdOutFile=out, DOTNET_TieredCompilation="0", REGISTER_VM="1")
+    env = dict(os.environ, DOTNET_JitDisasm="RegisterLoop", DOTNET_JitStdOutFile=out, DOTNET_TieredCompilation="0")
     subprocess.run(["dotnet", sys.argv[1], "test", SUITE], env=env, check=True, stdout=subprocess.DEVNULL)
     code = open(out).read()
 

@@ -51,13 +51,8 @@ faults are endless loops and native stack overflows.
    `Fault:` says what is broken and what that lets happen. Each `Test:` line names
    one test that has to fail, either `unit Fixture.Name` of the unit suite or
    `corpus file.suite.json` of `src/Hosting/fixtures`. Environment variables for the
-   run can follow the name:
-
-   | Variable | For a fault in |
-   |---|---|
-   | `REGISTER_VM=1` | register code, the default engine: the `register-*.patch` |
-   | `REGISTER_VM=0` | code that only the stack engine runs. Such a fault is not noticed otherwise |
-   | `MOONSHARP_TEST_LUA=5.2` | code that both Lua versions run: a second `Test:` line, unless the test itself runs both |
+   run can follow the name: `MOONSHARP_TEST_LUA=5.2` for a fault in code that both Lua
+   versions run, as a second `Test:` line, unless the test itself runs both.
 4. Run `check.py` with the name of the file.
 
 Keep the set small, at one or two faults per guard that matters. When a patch goes

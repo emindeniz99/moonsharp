@@ -147,31 +147,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			InEveryMode(mode =>
 			{
-				foreach (bool registers in new[] { true, false })
+				Script s = Script.CreateSandboxed();
+				s.TimeLimitMs = 0;
+				s.Globals["a"] = new Angry();
+				s.Globals["b"] = new Angry();
+				s.Globals["t"] = new AngryTile();
+				s.Globals["A"] = UserData.CreateStatic(typeof(Angry));
+				s.Globals["T"] = UserData.CreateStatic(typeof(AngryTile));
+
+				foreach (string code in new[] { "a:Method()", "a:Overloaded(1)", "A.Static()", "local x = a.Property", "a.Property = 'x'", "local x = a[1]", "a[1] = 'x'", "a.Event.add(function() end)",
+					"local x = #a", "local x = a + a", "local x = -a", "local x = a == b", "local x = a < b", "for x in a do end", "for x in a:Breaks() do end", "a:Later()()", "A.__new(1)", "a:ToString()", "table.sort({ a, b })",
+					"t:Method()", "local x = t.Property", "t.Property = 'x'", "local x = ({})[t]", "local x = t == T.__new()", "local x = -t", "T.__new(1)" })
 				{
-					Script s = Script.CreateSandboxed();
-					s.TimeLimitMs = 0;
-					s.Options.RegisterVm = registers;
-					s.Globals["a"] = new Angry();
-					s.Globals["b"] = new Angry();
-					s.Globals["t"] = new AngryTile();
-					s.Globals["A"] = UserData.CreateStatic(typeof(Angry));
-					s.Globals["T"] = UserData.CreateStatic(typeof(AngryTile));
-
-					foreach (string code in new[] { "a:Method()", "a:Overloaded(1)", "A.Static()", "local x = a.Property", "a.Property = 'x'", "local x = a[1]", "a[1] = 'x'", "a.Event.add(function() end)",
-						"local x = #a", "local x = a + a", "local x = -a", "local x = a == b", "local x = a < b", "for x in a do end", "for x in a:Breaks() do end", "a:Later()()", "A.__new(1)", "a:ToString()", "table.sort({ a, b })",
-						"t:Method()", "local x = t.Property", "t.Property = 'x'", "local x = ({})[t]", "local x = t == T.__new()", "local x = -t", "T.__new(1)" })
+					foreach (string way in new[] { "{0}", "pcall(function() {0} end)", "coroutine.wrap(function() {0} end)()" })
 					{
-						foreach (string way in new[] { "{0}", "pcall(function() {0} end)", "coroutine.wrap(function() {0} end)()" })
-						{
-							string all = way.Replace("{0}", code);
-							StringAssert.StartsWith("angry ", Assert.Throws<InvalidOperationException>(() => s.DoString(all), mode + ": " + all).Message, mode + ": " + all);
-							Assert.AreEqual(3, s.DoString("return 1 + 2").Number, mode + ": " + all);
-						}
+						string all = way.Replace("{0}", code);
+						StringAssert.StartsWith("angry ", Assert.Throws<InvalidOperationException>(() => s.DoString(all), mode + ": " + all).Message, mode + ": " + all);
+						Assert.AreEqual(3, s.DoString("return 1 + 2").Number, mode + ": " + all);
 					}
-
-					Assert.AreEqual("false angry Task", s.DoString("local ok, message = pcall(a.Task, a) return tostring(ok) .. ' ' .. message").String, mode);
 				}
+
+				Assert.AreEqual("false angry Task", s.DoString("local ok, message = pcall(a.Task, a) return tostring(ok) .. ' ' .. message").String, mode);
 			});
 		}
 

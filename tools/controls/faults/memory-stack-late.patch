@@ -1,6 +1,5 @@
 Fault: a value stack is counted after it has grown, so a deep recursion holds up to 2.6 times its memory limit
-Test: unit MemoryLimitTests.MemoryLimit_AStackIsCountedBeforeItGrows REGISTER_VM=1
-Test: unit MemoryLimitTests.MemoryLimit_AStackIsCountedBeforeItGrows REGISTER_VM=0
+Test: unit MemoryLimitTests.MemoryLimit_AStackIsCountedBeforeItGrows
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 index bcc16c5e..9e232662 100644

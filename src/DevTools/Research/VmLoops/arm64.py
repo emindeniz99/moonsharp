@@ -4,7 +4,7 @@
     arm64.py CROSS_ROOT APP METHOD LOOP...    (loops: the functions in arm64.lua)
 
 CROSS_ROOT and APP: UnityLocal/README.md, "IL2CPP for ARM64", with this folder's Program.cs as the program; build it with and
-without INCREMENTAL. REGISTER_VM and LUA_VERSION as in README.md. Prints for the method, such as Processor_RegisterLoop, without
+without INCREMENTAL. LUA_VERSION as in README.md. Prints for the method, such as Processor_RegisterLoop, without
 what it calls: instructions, reads and writes of the stack, other memory accesses. SHOW=1 lists the code that ran.
 Runs 3,000 and 1,000 iterations and takes the difference. A number that is not whole means a disturbed run: repeat it.
 """

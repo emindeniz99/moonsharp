@@ -109,7 +109,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static int AutoYieldCycles(long counter)
 		{
 			Script s = new Script(CoreModules.None);
-			s.Options.RegisterVm = false; // this counts instructions of the stack code
 			DynValue fn = s.DoString(AutoYieldCode);
 			DynValue co = s.CreateCoroutine(fn);
 			co.Coroutine.AutoYieldCounter = counter;
@@ -130,15 +129,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void ProcessorLoop_AutoYieldCountsEveryInstruction()
 		{
-			// A yield comes after exactly AutoYieldCounter instructions, so the totals are the same however
-			// the loop fetches. 8270 with the List-based loop; 2 fewer since the for loop clears its block
-			// once before its 3 iterations instead of at the start of each; 8257 since the ForLoop opcode
-			// ends an iteration in one instruction instead of five; 6133 since `n < 2` and its branch are one
-			// fused instruction instead of five; 5071 since `n - 1` and `n - 2` are one instruction each;
-			// 3477 since a call starts the function it calls; 3208 since jumps go to the instruction that runs
-			// next; 2937 since `return n` is one instruction.
-			Assert.AreEqual(2937, AutoYieldCycles(1));
-			Assert.AreEqual(419, AutoYieldCycles(7));
+			// A yield comes after exactly AutoYieldCounter instructions, so the totals are the same however the loop
+			// goes on after one: 2,930 instructions, as before the stack engine went.
+			Assert.AreEqual(2930, AutoYieldCycles(1));
+			Assert.AreEqual(418, AutoYieldCycles(7));
 			Assert.AreEqual(29, AutoYieldCycles(100));
 		}
 
@@ -260,57 +254,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			const string round = "TTTTTTTnilnil5falsenilnil";
 			Assert.AreEqual(round + " " + round + " " + round + " true true", r.String);
-		}
-
-		[Test]
-		public void ProcessorLoop_LeavesNoObjectInAFreeSlot()
-		{
-			// A slot is not always wiped when its value goes, so the object in it must be: the stack would keep
-			// it alive. The same holds for a slot that changes from an object to a number.
-			Script s = new Script();
-			s.Options.RegisterVm = false; // registers: RegisterVm_LetsGoOfObjectsWhileTheCallRuns
-			int checks = 0;
-
-			s.Globals["check"] = (System.Action)(() =>
-			{
-				checks++;
-				CheckValueStack(s);
-			});
-
-			s.DoString(@"
-				local function deep(n, t) if n == 0 then check() return t end return (deep(n - 1, { t })) end
-				local t = { x = {}, 'a', {} }
-				for i = 1, 3 do
-					local v = { i }
-					v = i
-					v = v + 1
-					local w, u = t.x, t[2]
-					w = 'a' .. i < 'b'
-					u = not u
-					t.x = { deep(i * 20, v) }
-					t[2] = { v }
-					if t.x and t[1] == 'a' then check() end
-				end
-				pcall(function() local e = {} error(e) end)
-				check()");
-
-			CheckValueStack(s);
-			Assert.AreEqual(7, checks);
-		}
-
-		static void CheckValueStack(Script script)
-		{
-			object stack = Field(Field(script, "m_MainProcessor"), "m_ValueStack");
-			System.Array items = (System.Array)Field(stack, "Items");
-			int count = (int)Field(stack, "Count");
-
-			for (int i = 0; i < items.Length; i++)
-			{
-				object item = items.GetValue(i);
-
-				if (i >= count || (DataType)Field(item, "Type") == DataType.Number)
-					Assert.IsNull(Field(item, "Object"), "slot " + i + " of " + count);
-			}
 		}
 
 		static object Field(object o, string name)

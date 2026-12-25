@@ -20,7 +20,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public CallStackItemHandlers Handlers;
 
 		// For a Lua function: the value stack holds the function, then ArgCount arguments, then the
-		// function's locals (BeginFn reserves one slot per local symbol), then its temporaries. BasePointer
+		// function's registers: its locals, then its temporaries. BasePointer
 		// is the index of the first local, just past the last argument. -1 for a C# function, whose
 		// function and ArgCount arguments are the top of the value stack while it runs; once it has
 		// returned a tail call or a yield, and waits for its result (a pending frame), ArgCount is -1 and
@@ -93,7 +93,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public CallbackFunction Continuation { get { return Handlers != null ? Handlers.Continuation : null; } }
 		public CallbackFunction ErrorHandler { get { return Handlers != null ? Handlers.ErrorHandler : null; } }
-		public DynValue ErrorHandlerBeforeUnwind { get { return Handlers != null ? Handlers.ErrorHandlerBeforeUnwind : null; } }
 	}
 
 	/// <summary>

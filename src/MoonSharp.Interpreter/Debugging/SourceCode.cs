@@ -111,6 +111,9 @@ namespace MoonSharp.Interpreter.Debugging
 
 		// Read by LoadFile: see Lexer.File.
 		internal bool IsFile;
+		// The text is what stands for a dump.
+		internal bool IsDump;
+
 		/// <summary>
 		/// Gets the source identifier inside a script
 		/// </summary>

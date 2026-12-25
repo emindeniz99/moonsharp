@@ -14,7 +14,7 @@ The list of the original project, brought up to date for this fork.
 * Support for the complete Lua standard library with very few exceptions (mostly located on the 'debug' module) and a few extensions (in the string library, mostly)
 * A script waits for C# work without blocking: a call of a method that returns a `Task`, a `ValueTask`, Unity's `Awaitable` or anything else with `GetAwaiter` stops the script until the result is there, and `DoStringAsync` and `CallAsync` run such a script ([await.md](await.md))
 * Functions of a script that run over many frames (`wait(2)`, `wait_until(condition)`), without garbage in a frame: a scheduler in Lua in a sample of the Unity package ([frames.md](frames.md))
-* Scripts run as register code; `ScriptOptions.RegisterVm = false` runs them on the stack engine ([register-code.md](register-code.md))
+* Scripts run as register code ([register-code.md](register-code.md))
 * Supports dumping/loading bytecode for obfuscation and quicker parsing at runtime
 * An embedded JSON parser (with no dependencies) to convert between JSON and Lua tables
 * `Script.CreateSandboxed()` for scripts you do not trust: no files, no `load`, no bytecode, read-only libraries, limits on time and memory ([safe-scripts.md](safe-scripts.md))
@@ -56,8 +56,8 @@ the exceptions, callbacks and modules, the script loaders, JSON, the base classe
 [promised.txt](../src/TestRunners/ApiCheck/Lists/promised.txt). Their public members do not change and do not go within a major version; new
 ones may come. **Every other public type is public because another assembly needs it, and may change in any version**: the classes of the
 standard library (`MoonSharp.Interpreter.CoreLib`: a script calls them, C# does not), symbols, platform accessors, the descriptors of single
-members, performance counters, and `IDebugger`, which follows the instruction loop. So may two members that go with the older of the
-two engines, `ScriptOptions.RegisterVm` and `CallbackFunction.UsesArgumentsOnlyDuringCall`. Nothing that MoonSharp 2.0.0 had was hidden for this.
+members, performance counters, and `IDebugger`, which follows the instruction loop. So may two members, `ScriptOptions.RegisterVm`, which chooses
+nothing any more, and `CallbackFunction.UsesArgumentsOnlyDuringCall`. Nothing that MoonSharp 2.0.0 had was hidden for this.
 
 `InterpreterException.InstructionPtr`, and the instruction address that `IDebugger.GetAction` gets, are numbers for the library itself: what
 they mean may change in any version. So is the number of instructions that `InterruptHandler` gets: promised is that the handler is called and

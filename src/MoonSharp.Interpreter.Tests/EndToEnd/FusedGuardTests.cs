@@ -53,12 +53,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// pairs has four results in Lua 5.5. With a debugger they are a list, not values on the stack of the VM, where
 			// the loop then found something else as its closing value.
-			foreach (bool registers in new[] { false, true })
-			{
-				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				s.Options.RegisterVm = registers;
-				s.AttachDebugger(new IdleDebugger());
-				Assert.AreEqual("1 7 closed 2", s.DoString(@"
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.AttachDebugger(new IdleDebugger());
+			Assert.AreEqual("1 7 closed 2", s.DoString(@"
 					local a, b, c, d, e = 1, 'x', 3, 4, 5
 					local out, t = {}, { 7 }
 					for k, v in pairs(t) do out[#out + 1] = k .. ' ' .. v end
@@ -66,13 +63,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					for k in mine() do end
 					out[#out + 1] = select('#', pairs(t)) - 2
 					return table.concat(out, ' ')").String);
-			}
 		}
 
 		static Script NewScript(bool fused, long memoryLimit)
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = false; // about the stack code
 			s.MemoryLimit = memoryLimit;
 
 			if (!fused)

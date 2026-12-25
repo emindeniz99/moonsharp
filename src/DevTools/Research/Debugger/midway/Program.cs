@@ -180,7 +180,6 @@ static class Midway
 		var random = new Random(seed);
 		var trace = new StringBuilder();
 		var script = new Script(CoreModules.Preset_Complete, version);
-		script.Options.RegisterVm = true;
 		script.Options.UseLuaErrorLocations = true;
 		script.DoString("math.randomseed(1)");
 		script.Globals["HOST"] = (Action)(() => { });

@@ -35,7 +35,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static Script New(ScriptCache cache, LuaVersion version = LuaVersion.Lua55)
 		{
 			var script = new Script(CoreModules.Preset_Complete, version);
-			script.Options.RegisterVm = true;
 			script.Options.ScriptCache = cache;
 			return script;
 		}
@@ -165,8 +164,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			script.LoadString(s_Text);
 
 			script = New(cache);
-			script.Options.RegisterVm = false;
-			script.LoadString(s_Text);
+			script.Options.HotReload = true;
+			script.LoadString(s_Text, null, "shop.lua");
 
 			// Two halves of surrogate pairs that would be the same bytes.
 			foreach (int half in new[] { 0xd800, 0xd801 })

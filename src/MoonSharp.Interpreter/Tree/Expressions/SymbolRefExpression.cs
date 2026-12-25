@@ -70,12 +70,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 		}
 
-		internal void EmitToClose(Execution.VM.ByteCode bc)
-		{
-			if (ToClose)
-				bc.Emit_ToClose(m_Ref);
-		}
-
 		/// <summary>
 		/// Whether <paramref name="e"/> is a local variable of the function being compiled.
 		/// </summary>
@@ -83,42 +77,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		{
 			SymbolRefExpression symbol = e as SymbolRefExpression;
 			return symbol != null && symbol.m_Ref.Type == SymbolRefType.Local && !symbol.IsVarArgs;
-		}
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			bc.Emit_Load(m_Ref);
-
-			// '...' of a function with a named vararg parameter is what its table holds now.
-			if (m_FromVarArgTable)
-				bc.Emit_VarArgTable(false);
-		}
-
-		public void CompileAssignment(Execution.VM.ByteCode bc, int stackofs, int tupleidx)
-		{
-			bc.Emit_Store(m_Ref, stackofs, tupleidx);
-		}
-
-		public int CompileCompoundAssignment(Execution.VM.ByteCode bc, Execution.VM.OpCode op, Expression value, Statements.AssignmentStatement statement, int line)
-		{
-			// Luau reads a local after the value, so x += f() adds to what f stores in x. It reads the local of '..=',
-			// an upvalue and a global before.
-			bool readLast = IsLocal(this) && op != Execution.VM.OpCode.Concat && !value.IsConstant;
-
-			if (!readLast)
-				bc.Emit_Load(m_Ref);
-
-			value.Compile(bc);
-
-			if (readLast)
-			{
-				bc.Emit_Load(m_Ref);
-				bc.Emit_Swap(0, 1);
-			}
-
-			bc.SetLuaLine(bc.Emit_Operator(op), line);
-			bc.Emit_Store(m_Ref, 0, 0);
-			return 1;
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)

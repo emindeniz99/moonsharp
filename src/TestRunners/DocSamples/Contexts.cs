@@ -113,6 +113,7 @@ namespace DocSamples
 				Output = "True\nfree",
 				Port = "41912",
 			},
+			["script-reload.md csharp 1"] = new Context { Output = "enemy.lua: 0 functions, 1 statement and 0 fields changed\n8" },
 			["profiling.md csharp 1"] = new Context { Output = "near (game.lua:2)" },
 			["await.md csharp 1"] = new Context { Output = "32" },
 			["await.md csharp 2"] = new Context { Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;", Output = "later" },

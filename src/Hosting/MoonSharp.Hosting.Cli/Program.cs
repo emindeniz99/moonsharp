@@ -36,11 +36,12 @@ run takes --memory-limit <bytes>, --time-limit <ms> and --instruction-limit <n> 
 
 		public static int Main(string[] args)
 		{
-			// REGISTER_VM=1 or 0 runs everything with register code or without (ScriptOptions.RegisterVm).
-			string registerVm = System.Environment.GetEnvironmentVariable("REGISTER_VM");
-
-			if (!string.IsNullOrEmpty(registerVm))
-				Script.DefaultOptions.RegisterVm = registerVm == "1";
+			// Not silence for a job that still asks for the stack engine. This can go with ScriptOptions.RegisterVm.
+			if (System.Environment.GetEnvironmentVariable("REGISTER_VM") == "0")
+			{
+				Console.Error.WriteLine("REGISTER_VM=0 chose the stack engine, which is gone: everything runs as register code. Take the variable out.");
+				return 2;
+			}
 
 			try
 			{

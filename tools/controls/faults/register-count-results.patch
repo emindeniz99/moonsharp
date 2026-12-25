@@ -1,6 +1,6 @@
 Fault: register code: a return of many values counts as one step, so a recursion copies millions between two checks
-Test: unit InterruptTests.Interrupt_CountsTheValuesThatAReturnCopies REGISTER_VM=1
-Test: unit InterruptTests.Interrupt_CountsTheValuesThatAReturnCopies REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit InterruptTests.Interrupt_CountsTheValuesThatAReturnCopies
+Test: unit InterruptTests.Interrupt_CountsTheValuesThatAReturnCopies MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..e465ef35 100644

@@ -48,7 +48,7 @@ namespace MoonSharp.Interpreter
 			get { return Chunk.Script; }
 		}
 
-		internal readonly ByteCode Chunk;
+		internal ByteCode Chunk;
 
 
 		static readonly Upvalue[] s_NoUpvalues = new Upvalue[0];
@@ -57,7 +57,7 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// The captured variables, in the order of the function's upvalue symbols.
 		/// </summary>
-		internal readonly Upvalue[] Upvalues;
+		internal Upvalue[] Upvalues;
 
 		// The register code of the function, or null: set where the closure is made, or when the stack loop enters it.
 		internal Execution.VM.RegisterProto Register;
@@ -75,7 +75,7 @@ namespace MoonSharp.Interpreter
 			public Dictionary<Type, Delegate> More;
 		}
 
-		SymbolRef[] UpvalueSymbols
+		internal SymbolRef[] UpvalueSymbols
 		{
 			get { return m_SymbolsOrDelegates as SymbolRef[] ?? ((DelegateCache)m_SymbolsOrDelegates).Symbols; }
 		}
@@ -112,6 +112,23 @@ namespace MoonSharp.Interpreter
 			EntryPointByteCodeLocation = idx;
 			Upvalues = upvalues ?? s_NoUpvalues;
 			m_SymbolsOrDelegates = symbols ?? s_NoSymbols;
+		}
+
+		/// <summary>
+		/// Gives this function the code of another text (HotFile). Whoever holds it calls that from now on. No symbols: those it has.
+		/// </summary>
+		internal void Exchange(ByteCode chunk, int address, Execution.VM.RegisterProto code, SymbolRef[] symbols, Upvalue[] upvalues)
+		{
+			Chunk = chunk;
+			EntryPointByteCodeLocation = address;
+			Register = code;
+			Upvalues = upvalues;
+			DelegateCache cache = m_SymbolsOrDelegates as DelegateCache;
+
+			if (symbols != null && cache != null)
+				cache.Symbols = symbols;
+			else if (symbols != null)
+				m_SymbolsOrDelegates = symbols;
 		}
 
 		/// <summary>

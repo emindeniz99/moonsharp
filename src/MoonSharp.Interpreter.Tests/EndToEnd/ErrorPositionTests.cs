@@ -672,11 +672,9 @@ return table.concat(out, '|')";
 		public void Error_LevelsStepOverTailCallsOfAnotherChunk()
 		{
 			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-			foreach (bool registers in new[] { false, true })
 			{
 				Script script = new Script(CoreModules.Preset_Complete, version);
 				script.Options.UseLuaErrorLocations = true;
-				script.Options.RegisterVm = registers;
 
 				Assert.AreEqual("c:6: x", script.DoString(@"local raise = load('local raise = ...\nlocal function fail(m)\n  return raise(m, 2)\nend\nreturn fail', '=other')(function(m, l) error(m, l) end)
 local function helper(m)
@@ -684,7 +682,7 @@ local function helper(m)
 end
 return select(2, pcall(function()
   helper('x')
-end))", null, "c").String, version + ", registers " + registers);
+end))", null, "c").String, version.ToString());
 			}
 		}
 
@@ -818,16 +816,16 @@ return table.concat(lines, '\n')";
 			}
 		}
 
-		// The levels of error() across the two engines, with the answers of Lua 5.5.1 and 5.2.4 (the same). A function
-		// with a call of 130 arguments stays stack code (S), the others are register code (R) when that engine is on:
+		// The levels of error() across chunks, with the answers of Lua 5.5.1 and 5.2.4 (the same). A function
+		// of a chunk of its own with a call of 130 arguments (S) and one of the chunk that runs (R):
 		// each raises through a tail call of each, at levels 1 to 3, plainly and in a coroutine; then tail calls of
 		// C# functions, which keep their frame, and a tail call after a yield.
 		[EveryLuaVersion]
 		[Test]
-		public void Error_LevelsStepOverTailCallsBetweenRegisterAndStackCode()
+		public void Error_LevelsStepOverTailCallsBetweenChunks()
 		{
 			LikeLua("RR1=c:3: x coRR1=c:18: c:3: x RR2=c:15: x coRR2=c:18: c:18: x RR3=x coRR3=c:18: x RS1=c:3: x coRS1=c:18: c:3: x RS2=c:15: x coRS2=c:18: c:18: x RS3=x coRS3=c:18: x"
-				+ " SR1=s:1: x coSR1=c:18: s:1: x SR2=c:15: x coSR2=c:18: c:18: x SR3=x coSR3=c:18: x SS1=s:1: x coSS1=c:18: s:1: x SS2=c:15: x coSS2=c:18: c:18: x SS3=x coSS3=c:18: x error=c:25: x pcall=c:26: x select=c:28: x yield=c:32: x", @"-- a function with a call of 130 arguments stays stack code; S = such a function, R = register code
+				+ " SR1=s:1: x coSR1=c:18: s:1: x SR2=c:15: x coSR2=c:18: c:18: x SR3=x coSR3=c:18: x SS1=s:1: x coSS1=c:18: s:1: x SS2=c:15: x coSS2=c:18: c:18: x SS3=x coSS3=c:18: x error=c:25: x pcall=c:26: x select=c:28: x yield=c:32: x", @"-- S: of a chunk of its own, with a call of 130 argumentsch a function, R = register code
 local many = 'if false then select(' .. ('1, '):rep(130) .. '1) end '
 local raiseR = function(m, l) error(m, l) end
 local raiseS = load('return function(m, l) ' .. many .. 'error(m, l) end', '=s')()
@@ -910,6 +908,31 @@ return table.concat(out, ' | ')", true);
 				+ " | Lua4t / 8 22t 22t 22t 22t 22t 22t | Lua4 Lua24 / 8 24 | Lua4t Lua29 / 8 2t 29 | Lua4t Lua31 / 31", got);
 			Assert.AreEqual("Lua4t Lua16 / 8 16 | Lua4t C-1 / 8 | Lua4t Lua20 / 8 20 | Lua4t / 8 | Lua4t / 8 | Lua4 Lua24 / 8 24"
 				+ " | Lua4t Lua29 / 8 29 | Lua4t Lua31 / 31", System.Text.RegularExpressions.Regex.Replace(got, " [0-9]+t", ""));
+		}
+
+		// The memory for the registers of a function runs out before its first instruction: the error is in that function. It named the next
+		// function of the chunk, one that nobody calls.
+		[EveryLuaVersion]
+		[Test]
+		public void Error_AtTheStartOfAFunctionNamesThatFunction()
+		{
+			int starts = 0;
+
+			for (int room = 400; room < 1400; room += 20)
+			{
+				Script s = new Script();
+				s.Globals["call"] = DynValue.NewCallback((c, a) => c.GetScript().Call(a[0], a[1]));
+				DynValue f = s.DoString("local f\nf = function(n)\n local a, b, c, d, e = n, n, n, n, n\n if n == 0 then return 0 end\n"
+					+ " return call(f, n - 1) + 1\nend\nlocal function other()\n return 'never called'\nend\nreturn f, other", null, "t").Tuple[0];
+				s.MemoryLimit = s.MeasureMemory() + room * 64;
+				string message = Assert.Throws<ScriptRuntimeException>(() => s.Call(f, 150)).DecoratedMessage;
+
+				StringAssert.EndsWith("not enough memory", message);
+				Assert.IsTrue(message.StartsWith("t:(2,") || message.StartsWith("t:(3,") || message.StartsWith("t:(5,"), message);
+				starts += message.StartsWith("t:(5,") ? 0 : 1;
+			}
+
+			Assert.Greater(starts, 5);
 		}
 
 		// Lua writes the address of a table, a function, a coroutine and a file as "0x" and hexadecimal digits. Tests of

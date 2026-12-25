@@ -5,19 +5,6 @@ using MoonSharp.Interpreter.Debugging;
 namespace MoonSharp.Interpreter.Execution.VM
 {
 	/// <summary>
-	/// What a trap replaced in the stack code of a chunk.
-	/// </summary>
-	internal sealed class TrapSite
-	{
-		public OpCode Fused;
-		// A line can begin here. Else it is another instruction of a function with a breakpoint, which runs its own
-		// opcode meanwhile.
-		public bool IsTrap;
-		// The first statement of its function, where a breakpoint on the function's own line is hit.
-		public bool First;
-	}
-
-	/// <summary>
 	/// Breakpoints as traps in the code of a chunk, so that a script that reaches none pays nothing for them, and a
 	/// function without one nothing either.
 	///
@@ -26,10 +13,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// with a breakpoint gets a trap at each place where a line can begin, and each trap keeps the same record of the frame
 	/// that a debugger which looks at every instruction keeps (Processor.TrapNote).
 	///
-	/// In stack code a trap is the fused opcode of its instruction (OpCode.Trap); the instruction itself stays, so a dump
-	/// and everything else that reads OpCode sees no trap. In register code it is ROp.Trap at the start of each statement
-	/// in RegisterProto.Run, a copy of Code that only the loop reads. Only the script's thread writes them
-	/// (Processor.ApplyTraps), since the loop itself writes fused opcodes.
+	/// A trap is ROp.Trap at the start of each statement in RegisterProto.Run, a copy of Code that only the loop reads. Only the script's
+	/// thread writes them (Processor.ApplyTraps).
 	/// </summary>
 	internal static class BreakpointTraps
 	{
@@ -38,14 +23,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		public static void Clear(ByteCode chunk)
 		{
-			if (chunk.Traps != null)
-			{
-				foreach (KeyValuePair<int, TrapSite> t in chunk.Traps)
-					chunk.Code[t.Key].FusedOpCode = t.Value.Fused;
-
-				chunk.Traps = null;
-			}
-
 			foreach (RegisterProto p in chunk.Registers)
 				p.Run = p.Code;
 		}
@@ -60,23 +37,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (!chunk.HasBreakpoint())
 				return;
 
-			chunk.Traps = new Dictionary<int, TrapSite>();
-
-			for (int a = 0; a < chunk.Count; a++)
-			{
-				if (chunk.Code[a].OpCode != OpCode.Meta)
-					continue;
-
-				RegisterProto registers = chunk.RegisterCodeAt(a);
-
-				if (registers == null)
-					a = Function(chunk, a);
-				else if (HasBreakpoint(chunk, registers))
-					Registers(registers);
-			}
-
-			if (chunk.Traps.Count == 0)
-				chunk.Traps = null;
+			foreach (RegisterProto p in chunk.Registers)
+				if (HasBreakpoint(chunk, p))
+					SetTraps(p);
 		}
 
 		static bool HasBreakpoint(ByteCode chunk, RegisterProto p)
@@ -97,97 +60,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
-		static bool Jumps(OpCode op)
-		{
-			switch (op)
-			{
-				case OpCode.Jump:
-				case OpCode.Jf:
-				case OpCode.JNil:
-				case OpCode.JFor:
-				case OpCode.JtOrPop:
-				case OpCode.JfOrPop:
-				case OpCode.ForLoop:
-				case OpCode.ForPrep:
-				case OpCode.ForLoop55:
-					return true;
-				default:
-					return false;
-			}
-		}
-
 		/// <summary>
-		/// The function whose Meta is at <paramref name="meta"/>; the functions in it come first. Returns its last address.
+		/// A function stops where a statement starts: its copy for the loop gets a trap at each.
 		/// </summary>
-		static int Function(ByteCode chunk, int meta)
-		{
-			CodeInstruction[] code = chunk.Code;
-			int length = code[meta].NumVal;
-			int end = length > 0 ? Math.Min(meta + length, chunk.Count - 1) : chunk.Count - 1;
-			SourceRef header = chunk.SourceOf(meta);
-			bool breakpoint = header != null && header.Breakpoint;
-
-			// The instructions of the function itself, and those that a jump comes to.
-			var own = new bool[end - meta + 1];
-			var target = new bool[end - meta + 1];
-
-			for (int a = meta; a <= end; a++)
-			{
-				if (a > meta && code[a].OpCode == OpCode.Meta)
-				{
-					a = Function(chunk, a);
-					continue;
-				}
-
-				own[a - meta] = true;
-				SourceRef here = chunk.SourceOf(a);
-				breakpoint |= CanStop(here, header) && here.Breakpoint;
-
-				if (Jumps(code[a].OpCode) && code[a].NumVal >= meta && code[a].NumVal <= end)
-					target[code[a].NumVal - meta] = true;
-			}
-
-			if (!breakpoint)
-				return end;
-
-			// A fused instruction runs others with it, and a jump goes on over the jumps that follow it
-			// (InstructionFusion): both would pass a trap. So the function runs its instructions one by one, as it does
-			// for a debugger that looks. Its Meta too: the instructions that set the frame up can be the first statement's.
-			SourceRef current = null;
-			bool first = true;
-
-			for (int a = meta; a <= end; a++)
-			{
-				if (!own[a - meta])
-					continue;
-
-				var site = new TrapSite() { Fused = code[a].FusedOpCode };
-				SourceRef here = chunk.SourceOf(a);
-
-				if (CanStop(here, header))
-				{
-					site.IsTrap = here != current || target[a - meta];
-					site.First = first;
-					first = false;
-
-					current = here;
-				}
-
-				chunk.Traps[a] = site;
-
-				if (site.IsTrap)
-					code[a].FusedOpCode = OpCode.Trap;
-				else
-					code[a].FusedOpCode = code[a].OpCode;
-			}
-
-			return end;
-		}
-
-		/// <summary>
-		/// Register code stops where a statement starts: its copy for the loop gets a trap at each.
-		/// </summary>
-		static void Registers(RegisterProto p)
+		static void SetTraps(RegisterProto p)
 		{
 			var run = (RInstr[])p.Code.Clone();
 			int[] statements = Statements(p);

@@ -12,10 +12,6 @@ static class Il2Cpp
 		if (args.Length < 4)
 			return 0; // unity-il2cpp.sh starts what it built
 
-		// REGISTER_VM=1 or 0: with register code or without, on builds that have it.
-		if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("REGISTER_VM")))
-			typeof(ScriptOptions).GetProperty("RegisterVm")?.SetValue(Script.DefaultOptions, Environment.GetEnvironmentVariable("REGISTER_VM") == "1", null);
-
 		Script script = new Script(CoreModules.Preset_Complete);
 		script.Options.DebugPrint = Console.WriteLine;
 		Table arg = new Table(script);

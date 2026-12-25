@@ -37,8 +37,7 @@ Again with [GameStart](../../src/DevTools/Research/GameStart/README.md): `inputs
   copy, so whoever has the app has the key [U]. A key made on each device and kept in its key store would do; nothing here can read those.
 - **A checksum beside it,** because the check of the code cannot know that a price was 164 and not 165.
 - **The game gives a version.** The number of the bytecode format does not change when the compiler makes better code for the same format.
-- **Written from the function that was loaded,** on a thread of the pool: register code does not change while it runs, and breakpoints work on a copy. Stack
-  code does change, so it is not cached.
+- **Written from the function that was loaded,** on a thread of the pool: register code does not change while it runs, and breakpoints work on a copy.
 - **Nothing is scheduled for a hit.** Starting a timer took 0.29 ms, more than the hash of 20 KB [C].
 
 ## How it was attacked

@@ -263,6 +263,12 @@ namespace MoonSharp.Interpreter.Execution
 			get { return m_Frames[m_Frames.Count - 1].CurrentBlock; }
 		}
 
+		/// <summary>In the chunk itself, and in no block there.</summary>
+		internal bool IsAtTop
+		{
+			get { return m_Frames.Count == 1 && CurrentBlock.Parent == null; }
+		}
+
 		public bool CurrentFunctionHasVarArgs()
 		{
 			return m_Frames[m_Frames.Count - 1].HasVarArgs;

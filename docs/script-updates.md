@@ -167,7 +167,7 @@ At the first start the cache also writes: 7 ms of another thread for 200 KB, thr
 - **A crash leaves no half entry.** A file gets its name when it is whole, and has a checksum.
 - **It does not grow without end:** above `MaxBytes`, 16 MB, the oldest entries go. It touches no other files in the folder.
 - **Errors, tracebacks and line numbers stay the same,** also when you attach a debugger later. While one is attached, nothing comes from the cache.
-- **Not cached:** texts below 4,096 characters, and what a script gives to `load`.
+- **Not cached:** texts below 4,096 characters, what a script gives to `load`, and files that can be reloaded while the game runs (`Options.HotReload`).
 - **`temporaryCachePath`** is the place that phones do not back up. The system may empty it; then the scripts are compiled once more. `persistentDataPath` works too.
 - **Web:** there are no threads to write later, so call `cache.Save()` yourself, and the browser may not keep the folder. Not tried.
 

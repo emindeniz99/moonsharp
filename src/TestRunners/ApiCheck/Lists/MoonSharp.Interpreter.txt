@@ -1423,6 +1423,8 @@ MoonSharp.Interpreter.Script.Options: public ScriptOptions { get; }
 MoonSharp.Interpreter.Script.PerformanceStats: public PerformanceStatistics { get; }
 MoonSharp.Interpreter.Script.RecycleCoroutine(Coroutine coroutine, DynValue function): public DynValue
 MoonSharp.Interpreter.Script.Registry: public Table { get; }
+MoonSharp.Interpreter.Script.Reload(string file): public ScriptReload
+MoonSharp.Interpreter.Script.Reload(string file, string text): public ScriptReload
 MoonSharp.Interpreter.Script.RequireModule(string modname, Table globalContext = null): public DynValue
 MoonSharp.Interpreter.Script.RunFile(string filename): public static DynValue
 MoonSharp.Interpreter.Script.RunString(string code): public static DynValue
@@ -1500,10 +1502,11 @@ MoonSharp.Interpreter.ScriptOptions.ColonOperatorClrCallbackBehaviour: public Co
 MoonSharp.Interpreter.ScriptOptions.DebugInput: public Func<string, string> { get; set; }
 MoonSharp.Interpreter.ScriptOptions.DebugPrint: public Action<string> { get; set; }
 MoonSharp.Interpreter.ScriptOptions.ExactInt64Interop: public bool { get; set; }
+MoonSharp.Interpreter.ScriptOptions.HotReload: public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.InterruptHandler: public Func<long, bool> { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LanguageVersion: public LuaVersion { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LuauFeatures: public LuauFeatures { get; set; }
-MoonSharp.Interpreter.ScriptOptions.RegisterVm: public bool { get; set; }
+MoonSharp.Interpreter.ScriptOptions.RegisterVm: [Obsolete] public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.ScriptCache: public ScriptCache { get; set; }
 MoonSharp.Interpreter.ScriptOptions.ScriptLoader: public IScriptLoader { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stderr: public Stream { get; set; }
@@ -1513,6 +1516,15 @@ MoonSharp.Interpreter.ScriptOptions.TailCallOptimizationThreshold: public int { 
 MoonSharp.Interpreter.ScriptOptions.UseLuaErrorLocations: public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.WarningHandler: public Action<string> { get; set; }
 MoonSharp.Interpreter.ScriptOptions: class
+MoonSharp.Interpreter.ScriptReload.Fields: public int { get; }
+MoonSharp.Interpreter.ScriptReload.File: public string { get; }
+MoonSharp.Interpreter.ScriptReload.Functions: public int { get; }
+MoonSharp.Interpreter.ScriptReload.GetFiles(Script script): public static string[]
+MoonSharp.Interpreter.ScriptReload.GetScripts(): public static Script[]
+MoonSharp.Interpreter.ScriptReload.Kept: public IReadOnlyList<string> { get; }
+MoonSharp.Interpreter.ScriptReload.Statements: public int { get; }
+MoonSharp.Interpreter.ScriptReload.ToString(): public override string
+MoonSharp.Interpreter.ScriptReload: sealed class
 MoonSharp.Interpreter.ScriptRuntimeException..ctor(Exception ex): public constructor
 MoonSharp.Interpreter.ScriptRuntimeException..ctor(ScriptRuntimeException ex): public constructor
 MoonSharp.Interpreter.ScriptRuntimeException..ctor(string format, params object[] args): public constructor

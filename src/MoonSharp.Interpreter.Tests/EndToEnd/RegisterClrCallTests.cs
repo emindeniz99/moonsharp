@@ -159,15 +159,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				old.Globals["w"] = new Whole();
 				DynValue ask = old.DoString("return w.Ask");
 
-				foreach (bool registers in new[] { false, true })
-				{
-					Script script = new Script();
-					script.Options.RegisterVm = registers;
-					script.Globals["ask"] = ask;
-					Whole.Asked = null;
-					script.DoString("local x = ask()");
-					Assert.AreSame(old, Whole.Asked, registers.ToString());
-				}
+				Script script = new Script();
+				script.Globals["ask"] = ask;
+				Whole.Asked = null;
+				script.DoString("local x = ask()");
+				Assert.AreSame(old, Whole.Asked);
 			}
 		}
 

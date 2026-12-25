@@ -115,7 +115,6 @@ edit("Execution/VM/ValueStack.cs",
 ("if (head == Items.Length)", "if (head == Items.Length || MustMove(head + 1))", 2),
 ("if (head < Items.Length)", "if (!Stress && head < Items.Length)", 1),
 ("if (head + 1 < Items.Length)", "if (!Stress && head + 1 < Items.Length)", 1),
-("if (size > Items.Length - head)", "if (size > Items.Length - head || MustMove(head + size))", 1),
 ("else if (count > Items.Length)", "else if (count > Items.Length || MustMove(count))", 1),
 ("			Move(newCapacity);\n", """			if (Stress)
 				StressMove(requiredCapacity > Items.Length ? newCapacity : requiredCapacity);
@@ -133,8 +132,7 @@ edit("Execution/VM/Processor/Processor.cs",
 ("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, STACK_SIZE, script) { Stress = true };\n", 1),
 ("			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script);\n", "			m_ValueStack = new ValueStack(INITIAL_VALUE_STACK_SIZE, parentProcessor.m_ValueStack.Limit, parentProcessor.m_Script) { Stress = true };\n", 1))
 edit("Execution/VM/Processor/Processor_InstructionLoop.cs",
-("			while (true)\n			{\n				// One countdown, shared", "			while (true)\n			{\n				stack.NextInstruction(s_OpNames[(int)i.OpCode]);\n\n				// One countdown, shared", 1),
-("		// Instructions between two calls of ScriptOptions.InterruptHandler", "		static readonly string[] s_OpNames = Enum.GetNames(typeof(OpCode)), s_RegisterOpNames = Enum.GetNames(typeof(ROp));\n\n		// Instructions between two calls of ScriptOptions.InterruptHandler", 1))
+("		// Instructions between two calls of ScriptOptions.InterruptHandler", "		static readonly string[] s_RegisterOpNames = Enum.GetNames(typeof(ROp));\n\n		// Instructions between two calls of ScriptOptions.InterruptHandler", 1))
 edit("Execution/VM/Processor/Processor_Registers.cs",
 ("			while (true)\n			{\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", "			while (true)\n			{\n				m_ValueStack.NextInstruction(s_RegisterOpNames[(int)code[pc].Op]);\n				RegisterStress(pc, open);\n\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", 1),
 ("		private int RegisterCheckpoint(RegisterProto p, int pc, int open)\n", """		// What a checkpoint, a yield or a measurement of memory before this instruction may do with the stack: it drops the locals that

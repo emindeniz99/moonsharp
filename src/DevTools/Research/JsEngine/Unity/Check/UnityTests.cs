@@ -369,6 +369,7 @@ static class UnityTests
 		for (int k = 0; k < 200; k++)
 			frame();
 
+		Bytes(frame); // Unity's collector counts blocks of 4,096 bytes, and one can still be missing here
 		long bytes = Bytes(frame);
 		double best = double.MaxValue;
 

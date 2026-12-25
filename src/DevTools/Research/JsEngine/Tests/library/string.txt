@@ -1,0 +1,6 @@
+< prims lookup: [3,3,3,3,3,3]
+> prims lookup: [0,0,0,0,0,0]
+< normalize: ["á",2,"fi","RangeError","RangeError","ṩ"]
+> normalize: ["á",1,"ﬁ","RangeError","RangeError","ẛ̣"]
+< localeCompare: [-1,1,0,0,0]
+> localeCompare: [-1,1,0,-1,0]

@@ -1113,6 +1113,7 @@ namespace JsEngine
 
 			if (y.Delegate)
 			{
+				int waits = -1;
 				Expr(y.Argument, state);
 				Emit(m_IsAsync ? Op.AsyncOpen : Op.ForOfPrep, state, 0, 0);
 				Emit(Op.LoadK, t, Constant(Value.Undefined), 0);
@@ -1122,7 +1123,7 @@ namespace JsEngine
 				if (m_IsAsync)
 				{
 					Emit(Op.AsyncDelegate, state, t, 0);
-					Emit(Op.Await, t, t, 0);
+					waits = Emit(Op.Await, t, t, 0);
 					Emit(Op.AsyncDelegated, state, t, 0);
 				}
 				else
@@ -1136,6 +1137,10 @@ namespace JsEngine
 				m_Handlers.Add(new Handler { From = from, To = over, Target = Here, Register = t });
 				Emit(Op.LoadK, t + 1, Constant((int)ResumeMode.Throw), 0);
 				Emit(Op.Jmp, 0, 0, begin);
+
+				if (waits >= 0)
+					CloseAfterWait(state, waits, t, 2);
+
 				Patch(ended, Here);
 			}
 			else
@@ -1290,6 +1295,22 @@ namespace JsEngine
 				p.Value.Start = p.Start;
 		}
 
+		// Where a method begins behind the word static, white space and comments.
+		int AfterStatic(int at)
+		{
+			string s = m_Source;
+
+			for (at += 6; at < s.Length; at++)
+				if (s[at] == '/')
+					at = s[at + 1] == '*' ? s.IndexOf("*/", at + 2, StringComparison.Ordinal) + 1 : s.IndexOfAny(s_LineEnds, at);
+				else if (!Runtime.IsSpace(s[at]))
+					break;
+
+			return at;
+		}
+
+		static readonly char[] s_LineEnds = { '\n', '\r', '\u2028', '\u2029' };
+
 		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
 
 		void RefuseDecorators(Decorator[] all)
@@ -1327,7 +1348,7 @@ namespace JsEngine
 				Expression key = m != null ? m.Key : p != null ? p.Key : null;
 
 				if (m != null && m.Value.Start > m.Start)
-					m.Value.Start = m.Start; // for its toString
+					m.Value.Start = m.Static ? AfterStatic(m.Start) : m.Start; // for its toString
 
 				if (key != null && key.Kind == NodeKind.PrivateIdentifier)
 				{
@@ -1389,6 +1410,9 @@ namespace JsEngine
 				m_Functions.Add(inner.Finish(name, 0, c.SuperClass != null));
 				code.Constructor = m_Functions.Count - 1;
 			}
+
+			m_Functions[code.Constructor].Start = c.Start;
+			m_Functions[code.Constructor].End = c.End;
 
 			foreach (Node n in c.Body)
 			{

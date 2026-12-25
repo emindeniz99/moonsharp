@@ -29,7 +29,6 @@ namespace JsEngine
 			Method(array, "from", 1, ArrayFrom);
 			Scripted(array, "fromAsync", 1, FromAsync);
 			Getter(array, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
-			Define(ArrayProto, NameLength, Flags.Writable, Value.Of(0.0));
 
 			Callback("forEach", Walk.ForEach);
 			Callback("map", Walk.Map);
@@ -324,8 +323,12 @@ namespace JsEngine
 		bool HasProtoItems(JsArray o)
 		{
 			for (JsObject p = o.Shape.Proto; p != null; p = p.Shape.Proto)
-				if (ElementsOf(p) != null)
+			{
+				JsArray elements = ElementsOf(p);
+
+				if (elements != null && (elements.Length > 0 || elements.Data != null))
 					return true;
+			}
 
 			return false;
 		}

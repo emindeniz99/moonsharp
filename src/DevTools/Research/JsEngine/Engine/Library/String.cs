@@ -16,6 +16,9 @@ namespace JsEngine
 
 		void SetupString()
 		{
+			// It is a text itself, an empty one.
+			((PlainObject)StringProto).Data = new Boxed { Value = Value.Of("") };
+			Define(StringProto, NameLength, Flags.None, Value.Of(0.0));
 			JsFunction constructor = Constructor("String", 1, StringProto, (r, at, n, to) =>
 			{
 				string s = "";
@@ -813,6 +816,21 @@ namespace JsEngine
 				return false;
 
 			JsObject o = MakeRegExp(p);
+			Value rx = Value.Of(o);
+			int c;
+
+			if (!Reserve(2, out c) || !Get(ref rx, symbol, c + 1))
+				return false;
+
+			JsFunction f = Stack[c + 1].IsFunction ? (JsFunction)Stack[c + 1].Object : null;
+
+			if (f == null || !IsUntouched(ref rx) || f != (symbol == SymbolMatch ? m_Match : symbol == SymbolSearch ? m_Search : m_MatchAll) || symbol == SymbolMatchAll && !MakesPlainCopies())
+			{
+				Stack[c].Set(ref rx);
+				Stack[c + 1].SetObject(Tag.String, s);
+				return f != null ? Call(f, c, 1, to) : FailType("RegExp.prototype[" + symbol + "] is not a function");
+			}
+
 			return symbol == SymbolMatch ? MatchFast(o, s, to) : symbol == SymbolSearch ? SearchFast(o, s, to) : MatchAll(o, s, to);
 		}
 

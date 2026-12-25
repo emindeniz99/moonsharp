@@ -306,11 +306,35 @@ namespace JsEngine
 			return shape;
 		}
 
+		JsFunction m_ReadFor; // whose prototype ReadPrototype got already
+		Shape m_ReadShape;
+
+		bool HasPrototype(JsFunction target, Shape shape)
+		{
+			m_ReadFor = target;
+			m_ReadShape = shape;
+			return true;
+		}
+
+		// For a constructor that calls scripts: the standard reads the prototype for the new object before that, and only a getter can tell.
+		bool ReadPrototype(JsObject usual)
+		{
+			JsFunction target = NewTarget;
+
+			if (target == null || target.Instance != null)
+				return true;
+
+			Shape shape = MakeInstance(target, usual);
+			NewTarget = target;
+			return shape != null && HasPrototype(target, shape);
+		}
+
 		// What a class of the library made for a class of a script that extends it.
 		bool Adopt(int at, JsFunction target)
 		{
 			JsObject o = ObjectOf(ref Stack[at]);
-			Shape shape = target.Instance ?? MakeInstance(target, o.Shape.Proto);
+			Shape shape = target.Instance ?? (target == m_ReadFor ? m_ReadShape : MakeInstance(target, o.Shape.Proto));
+			m_ReadFor = null;
 			return shape != null && (shape.Proto == o.Shape.Proto || SetPrototype(o, shape.Proto));
 		}
 
@@ -382,6 +406,8 @@ namespace JsEngine
 			return Put(ref self, name, ref value);
 		}
 
+		readonly PlainObject m_ArrayMirror = new PlainObject(null), m_FunctionMirror = new PlainObject(null);
+
 		static void Remember(ref PropertyCache c, Shape shape, PlainObject holder, int slot, Shape next, int epoch)
 		{
 			c.Shape = shape;
@@ -431,8 +457,19 @@ namespace JsEngine
 
 				var holder = o as PlainObject;
 
+				if (o == ArrayProto || o == FunctionProto)
+				{
+					// The loop reads from a PlainObject: one that has the same values behind its first ones.
+					holder = o == ArrayProto ? m_ArrayMirror : m_FunctionMirror;
+					holder.Slots = o.Slots;
+					slot += PlainObject.Inline;
+				}
+
 				if (o == start || !start.Shape.IsOwn && holder != null)
-					Remember(ref c, start.Shape, o == start ? null : holder, slot, null, Epoch);
+					Remember(ref c, start.Shape, o == start ? null : holder, o == start ? start.Shape.Find(name) : slot, null, Epoch);
+
+				if (holder != o)
+					slot = o.Shape.Find(name);
 
 				Stack[to].Set(ref o.Slot(slot));
 				return true;
@@ -1240,11 +1277,14 @@ namespace JsEngine
 
 			bool found = false;
 
-			while (!found && Work(1) && PrototypeOf(o, out o) && o != null)
-				found = o == proto;
+			do
+			{
+				if (!Work(1) || !PrototypeOf(o, out o))
+					return false;
 
-			if (o != null && !found)
-				return false; // a proxy, or the time is over
+				found = o == proto;
+			}
+			while (!found && o != null);
 
 			Stack[to].SetBoolean(found);
 			return true;

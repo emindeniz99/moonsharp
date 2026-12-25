@@ -1,0 +1,16 @@
+Fault: register code: math.max(...) goes over many values in one step
+Test: unit InterruptTests.Interrupt_CountsTheValuesThatAreNoArguments
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -2767,9 +2767,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			arguments = ExpandLastArgument(arguments);
+ 			m_RegisterTop = Math.Max(m_RegisterTop, m_ValueStack.Count);
+ 
+-			if (arguments >= 64)
+-				RegisterWork(arguments >> 2);
+-
+ 			return arguments;
+ 		}
+ 

@@ -295,7 +295,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return checked, table.concat(mismatches, '\n'), describe(pcall(load('return 3 // 0'))), math.type(60 * 60 * 24),
 					0x7fffffffffffffff + 1 == math.mininteger, 7 // -2, 1 / 0";
 
-			DynValue r = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code);
+			DynValue r = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).AllowingDumps().DoString(code);
 			Assert.AreEqual("", r.Tuple[1].String);
 			Assert.AreEqual(13 * 13 * 5 * 2, r.Tuple[0].Number);
 			Assert.AreEqual("error: attempt to divide by zero", r.Tuple[2].String);
@@ -323,7 +323,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local p, q, c = g(3, 4, { 3, 4 })
 				return before == string.dump(f), table.concat(r, ' '), math.type(q) .. ':' .. q";
 
-			DynValue r = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(code);
+			DynValue r = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).AllowingDumps().DoString(code);
 			Assert.AreEqual(true, r.Tuple[0].Boolean);
 			Assert.AreEqual("float:16.0,integer:3,true float:25.0,float:5.25,true float:16.0,float:3.5,true float:16.0,integer:15,true", r.Tuple[1].String);
 			Assert.AreEqual("integer:15", r.Tuple[2].String);

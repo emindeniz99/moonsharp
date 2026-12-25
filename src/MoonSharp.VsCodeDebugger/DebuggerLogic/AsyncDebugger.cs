@@ -1,4 +1,4 @@
-﻿#if (!UNITY_5) || UNITY_STANDALONE
+﻿#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_DEBUG_SERVER // see ReleaseBuild.cs
 
 using System;
 using System.Collections.Generic;
@@ -97,7 +97,12 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 		public void RequestPause()
 		{
 			if (!IsStopped)
+			{
 				m_PauseRequested = true;
+
+				if (DebugService != null)
+					DebugService.RequestPause();
+			}
 		}
 
 		public LoadedSource GetSource(int sourceId)

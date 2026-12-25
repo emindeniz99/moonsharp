@@ -15,8 +15,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		// An object with its header and fields, and one element of an array of structs.
 		internal const int TableBytes = 104, ClosureBytes = 72, CallbackBytes = 136, UpvalueBytes = 64, CoroutineBytes = 800, UserDataBytes = 56,
-			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 60, InstructionBytes = 36,
-			FieldSiteBytes = 88, SymbolBytes = 56, SourceRefBytes = 64, SourceBytes = 88, ChunkBytes = 500, NameBytes = 40,
+			TupleItemBytes = 48, ArrayBytes = 24, ValueBytes = 24, FrameBytes = 72, EntryBytes = 56, InstructionBytes = 36,
+			FieldSiteBytes = 96, SymbolBytes = 56, SourceRefBytes = 64, SourceBytes = 88, ChunkBytes = 500, NameBytes = 40,
 			TokenBytes = 128; // of the syntax tree while a chunk is compiled, measured: 100 to 170
 
 		// The chunks that the script can reach.
@@ -109,6 +109,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			if (IsNew(s))
 				Bytes += StringBytes(s.Length);
+		}
+
+		/// <summary>
+		/// Counts an object of the library of <paramref name="bytes"/> bytes, once.
+		/// </summary>
+		internal void Add(object o, long bytes)
+		{
+			if (IsNew(o))
+				Bytes += bytes;
 		}
 
 		/// <summary>

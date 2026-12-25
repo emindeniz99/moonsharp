@@ -372,7 +372,10 @@ y {`in {`deep {1}`} x`} {({ a = { b = 3 } }).a.b}{ ({ 1, 2 })[2] }`)
 		public void Luau_IfExpression_ErrorsDoNotNameTheWrongVariable()
 		{
 			Assert.AreEqual("t:1: attempt to index a nil value", ErrorOf("local c, a, b = 1; return (if c then a else b).x"));
-			Assert.AreEqual("t:1: attempt to perform arithmetic on a nil value", ErrorOf("local c, a, b = 1; return a + (if c then 2 else b)"));
+			// Register code knows that the left operand is the local; stack code loses it behind the jumps of the right one.
+			Assert.AreEqual(Script.DefaultOptions.RegisterVm ? "t:1: attempt to perform arithmetic on local 'a' (a nil value)" : "t:1: attempt to perform arithmetic on a nil value",
+				ErrorOf("local c, a, b = 1; return a + (if c then 2 else b)"));
+			Assert.AreEqual("t:1: attempt to perform arithmetic on a nil value", ErrorOf("local c, a, b = 1; return (if c then b else 2) + 1"));
 			Assert.AreEqual("t:1: attempt to index local 'a' (a nil value)", ErrorOf("local c, a, b = 1; return if c then a.x else b"));
 		}
 

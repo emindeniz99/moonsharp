@@ -64,6 +64,12 @@ namespace MoonSharp.Interpreter
 		internal List<Table> Unfinished;
 		// Where the VM last found "__index" in the string metatable: a hint, checked on every use.
 		internal int StringIndexEntry;
+
+		// Of the string library: the patterns it used last, and the match state when no match runs (LuaPatterns).
+		internal CoreLib.StringLib.LuaPatternCode[] Patterns;
+		internal CoreLib.StringLib.LuaPatterns FreePatternState;
+		// What a pattern takes that is being taken apart.
+		internal long PatternBytes;
 		// The numbers of the objects that the script shows (RefIdObject): the last one given, and which script counted.
 		internal int LastObjectNumber;
 		internal readonly int Number = System.Threading.Interlocked.Increment(ref s_Scripts);
@@ -103,6 +109,7 @@ namespace MoonSharp.Interpreter
 
 			DefaultOptions = new ScriptOptions()
 			{
+				BinaryChunks = BinaryChunks.FromScriptLoader,
 				DebugPrint = s => { Script.GlobalOptions.Platform.DefaultPrint(s); },
 				DebugInput = s => { return Script.GlobalOptions.Platform.DefaultInput(s); },
 				CheckThreadAccess = true,
@@ -252,7 +259,8 @@ namespace MoonSharp.Interpreter
 			LetGoOfTexts();
 			m_MainProcessor.ForgetLastChunk();
 			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
-			meter.Bytes = m_SourceBytes + m_LoadBytes;
+			Patterns = null; // made anew when they are used again, and counted then
+			meter.Bytes = m_SourceBytes + m_LoadBytes + PatternBytes;
 
 			// Nothing refers to the code that a load makes.
 			foreach (ByteCode chunk in m_Loading)
@@ -415,7 +423,10 @@ namespace MoonSharp.Interpreter
 			m_MainProcessor.CountMeasurement(meter.Steps);
 
 			if (bytes > left)
+			{
+				PatternBytes = 0;
 				throw ScriptRuntimeException.NotEnoughMemory();
+			}
 		}
 
 		/// <summary>
@@ -447,11 +458,21 @@ namespace MoonSharp.Interpreter
 
 		SourceCode AddSource(string name, string code)
 		{
-			// Every load comes through here before it changes anything. Not yet there while the constructor
-			// registers the modules.
-			if (m_MainProcessor != null)
-				m_MainProcessor.CheckLoadingThread();
+			// Every load comes through here before it changes anything.
+			bool entered = m_MainProcessor.EnterLoad();
 
+			try
+			{
+				return AddSourceEntered(name, code);
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
+		}
+
+		SourceCode AddSourceEntered(string name, string code)
+		{
 			// The entry stays for good, the text goes with the chunk. The lines are counted when they are made.
 			// The name is also in the two instructions around the code.
 			long entry = MemoryMeter.SourceBytes + MemoryMeter.StringBytes(name.Length);
@@ -593,6 +614,20 @@ namespace MoonSharp.Interpreter
 		/// the function. A load that fails, or only checks, leaves nothing.
 		/// </summary>
 		DynValue Load(SourceCode source, Func<ByteCode, DynValue> load, bool checkOnly = false)
+		{
+			bool entered = m_MainProcessor.EnterLoad();
+
+			try
+			{
+				return LoadEntered(source, load, checkOnly);
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
+		}
+
+		DynValue LoadEntered(SourceCode source, Func<ByteCode, DynValue> load, bool checkOnly)
 		{
 			LetGoOfTexts();
 			m_MainProcessor.ForgetLastChunk();
@@ -1692,8 +1727,17 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public DynamicExpression CreateDynamicExpression(string code)
 		{
-			DynamicExprExpression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
-			return new DynamicExpression(this, code, dee);
+			bool entered = m_MainProcessor.EnterLoad();
+
+			try
+			{
+				DynamicExprExpression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
+				return new DynamicExpression(this, code, dee);
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
 		}
 
 		/// <summary>

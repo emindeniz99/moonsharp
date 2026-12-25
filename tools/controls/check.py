@@ -124,9 +124,25 @@ def run_test(tree, test, timeout):
     return "pass" if code == 0 and int(done.group(1)) > 0 else "missing"
 
 
+def places(tree, patch):
+    """In how many places the lines of a patch are: git takes the nearest, which is the wrong one when the code moves."""
+    file, count = None, []
+    for part in re.split(r"^(?=\+\+\+ b/|@@)", patch, flags=re.M):
+        if part.startswith("+++ b/"):
+            file = tree / part[6:].split("\n", 1)[0].strip()
+        elif part.startswith("@@") and file.exists():
+            lines = [line[1:] for line in part.split("\n")[1:] if line[:1] in (" ", "-")]
+            count.append(file.read_bytes().decode("utf-8", "replace").count("\n".join(lines) + "\n"))
+    return max(count, default=1)
+
+
 def plant(tree, fault, timeout):
     """(the line to print, what went wrong) for one fault in a copy that is built and sound, as it is again afterwards."""
     began = time.time()
+
+    if places(tree, fault.path.read_bytes().decode("utf-8")) > 1:
+        return f"AMBIGUOUS   {fault.path.name}", [f"{fault.path.name} fits in more than one place: give it more lines (git diff -U10)"]
+
     saved = {f: (tree / f).read_bytes() for f in fault.files if (tree / f).exists()}
     # git apply ignores a patch for files outside the repository it finds, so it must find none.
     code, output = run(["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", fault.path.resolve()], tree, 60)

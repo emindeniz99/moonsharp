@@ -211,6 +211,14 @@ jobs:
           dotnet run -c Release --project src/TestRunners/UnitySamplesCheck -p:UnityCompiler=3.8.0
           dotnet run -c Release --project src/TestRunners/UnitySamplesCheck -p:UnityCompiler=4.3.0
 
+      # The debugger package as Unity compiles it: release builds have its public members and no server.
+      - name: Debug server in each kind of Unity build
+        run: |
+          set -euo pipefail
+          for symbol in "" DEVELOPMENT_BUILD UNITY_EDITOR MOONSHARP_DEBUG_SERVER; do
+            dotnet run -c Release --project src/TestRunners/DebugServerCheck -p:Symbol="$symbol"
+          done
+
       # What Unity 7 changes for a library (docs/unity7.md): code reload through a collectible AssemblyLoadContext
       # and play mode twice, with a game compiled as C# 14. The suite before this ran on .NET 10 as well.
       - name: Unity 7 checks

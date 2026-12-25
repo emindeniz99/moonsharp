@@ -234,6 +234,42 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("continued,3", r.Tuple[4].String);
 		}
 
+		// The script got the request itself as a value, and an operation on it was an exception that no pcall catches.
+		[Test]
+		public void ClrFunctionTailCall_AContinuationOrAnErrorHandlerCanEndInATailCall()
+		{
+			foreach (bool registers in new[] { true, false })
+			{
+				Script s = WithTailCallingCallbacks();
+				s.Options.RegisterVm = registers;
+
+				// chain(f, g, ...): g(...), after f() returned or failed
+				s.Globals["chain"] = DynValue.NewCallback((ctx, args) =>
+				{
+					DynValue then = args[1];
+					DynValue[] values = args.GetArray(2);
+					var next = new CallbackFunction((c, results) => DynValue.NewTailCallReq(then, values), "next");
+					return DynValue.NewTailCallReq(new TailCallData { Function = args[0], Args = new DynValue[0], Continuation = next, ErrorHandler = next });
+				}, "chain");
+
+				DynValue r = s.DoString(@"
+					local function join(...) local t = { ... } for i = 1, #t do t[i] = tostring(t[i]) end return table.concat(t, ',') end
+					local function nothing() end
+					local function fails() error('no', 0) end
+					local function twice(x) return x * 2, x end
+					local out = {}
+					for _, f in ipairs { nothing, fails, clrvalues, clrerror } do
+						local x, y = chain(f, twice, 5)
+						out[#out + 1] = join(x, y, join(chain(f, clrvalues, 1, 2)), join(pcall(chain, f, twice, 7)), join(chain(f, tail, clrvalues, 3)),
+							join(pcall(chain, f, fails)), select(2, pcall(chain, f, clrerror)):match('clr failed$'), join(chain(f, chain, f, twice, 1)), tostring(pcall(chain, f, clryield)))
+					end
+					return table.concat(out, ' ')");
+
+				const string each = "10,5,1,2,true,14,7,continued,3,false,no,clr failed,2,1,false";
+				Assert.AreEqual(string.Join(" ", new[] { each, each, each, each }), r.String, "register code " + registers);
+			}
+		}
+
 		[Test]
 		public void ClrFunctionTailCall_ContinuationRunsAfterAYield()
 		{

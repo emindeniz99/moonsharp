@@ -1,5 +1,5 @@
 Fault: a call with 50,000 arguments counts as one step, so a script can work for seconds between two checks
-Test: unit InterruptTests.Interrupt_CountsTheValuesACallPassesAndGetsBack
+Test: unit InterruptTests.Interrupt_CountsTheValuesACallPassesAndGetsBack REGISTER_VM=0
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs

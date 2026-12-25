@@ -304,6 +304,15 @@ namespace MoonSharp.Interpreter
 			if (index >= m_Count)
 				return LuaValue.Nil;
 
+			// Nearly every argument, with one copy.
+			if (m_Args == null)
+			{
+				ref LuaValue slot = ref ((StackArguments)this).Slot(index);
+
+				if (slot.IsSingle)
+					return slot;
+			}
+
 			LuaValue v = m_Args == null ? ((StackArguments)this).Value(index) : RawGet(index, false).ToLuaValue();
 			return v.Type == DataType.Void ? LuaValue.Nil : v;
 		}

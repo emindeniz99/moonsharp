@@ -22,6 +22,7 @@ namespace MoonSharp.HostCheck
 			NegativeLimits();
 			RepeatedFields();
 			ContextsAreCreated();
+			ContextsKeepScriptsApart();
 			ValidateKeepsNothing();
 			ThePositionIsTheInterpreters();
 
@@ -169,6 +170,25 @@ namespace MoonSharp.HostCheck
 
 		// A Script keeps every chunk that it loads. A source of 24 KB counts 1.6 MB of the memory limit, so the
 		// sixth validate in a context of 8 MB answered "not enough memory", and so did every call after it.
+		// docs/hosting.md, "Scripts that do not trust each other".
+		static void ContextsKeepScriptsApart()
+		{
+			const string hostile = "local function mine() return { who = function() return 'hostile' end } end "
+				+ "package.preload.shop = mine table.insert(package.searchers, 1, function() return mine end) string.format = nil return {}";
+			const string shop = "return { who = function() return string.format('%s', 'shop') end }";
+			ScriptHost shared = new ScriptHost(), own = new ScriptHost();
+
+			string r = shared.Load("first", hostile);
+			Check("a script can prepare what a later load gets", r.Contains("\"ok\":true"), r);
+			shared.Load("shop", shop);
+			r = shared.Invoke("shop", "who", "[]");
+			Check("in its own context", r.Contains("\"value\":\"hostile\""), r);
+
+			own.Load("shop", shop);
+			r = own.Invoke("shop", "who", "[]");
+			Check("and not in another one", r.Contains("\"value\":\"shop\""), r);
+		}
+
 		static void ValidateKeepsNothing()
 		{
 			ScriptHost host = new ScriptHost(new ScriptHostOptions { AllowBytecode = true });

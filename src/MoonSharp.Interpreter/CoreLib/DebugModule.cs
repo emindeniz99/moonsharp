@@ -245,13 +245,17 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			sb.Append("stack traceback:");
 
+			// The level counts as in debug.getinfo. The list also has the functions that ended in a tail call, which
+			// Lua cannot show: `return spawn(x)` is the line that the reader of an error looks for.
+			level = processor.LevelWithTailCallers(level);
+
 			// As in Lua, a stack of more than 23 levels gives the levels up to 10 and the last 11.
 			int last = processor.CountCallLevels() - 1;
 			executionContext.LibraryWork(last);
 			int cut = last > 22 ? 12 : 0;
 			CallInfo call;
 
-			while (processor.GetCallInfo(level++, out call, location))
+			while (processor.GetCallInfo(level++, out call, location, true))
 			{
 				if (level == cut)
 				{
@@ -276,6 +280,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 				string position = closure == null ? "[C]" : call.Location != null ? call.Location.FormatLocation(script) : "?";
 				sb.Append("\n\t").Append(position).Append(": in ").Append(function);
+
+				if (call.TailCaller)
+					sb.Append(" (tail call)");
 
 				if (call.IsTailCall)
 					sb.Append("\n\t(...tail calls...)");

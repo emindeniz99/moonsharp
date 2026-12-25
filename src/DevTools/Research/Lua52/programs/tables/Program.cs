@@ -204,6 +204,11 @@ static class Tables
 		if (text[0] == '\'') return DynValue.NewString(text.Substring(1, text.Length - 2));
 		if (text == "true") return DynValue.True;
 		if (text == "false") return DynValue.False;
+		long whole;
+
+		if (Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 && long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out whole))
+			return DynValue.NewInteger(whole);
+
 		return DynValue.NewNumber(double.Parse(text, CultureInfo.InvariantCulture));
 	}
 
@@ -211,8 +216,8 @@ static class Tables
 	{
 		MoonSharp.Interpreter.Script.DefaultOptions.RegisterVm = System.Environment.GetEnvironmentVariable("REGISTER_VM") != "0";
 
-		// These programs are compared with the real Lua 5.2.4.
-		Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;
+		// As Lua 5.2 unless LUA_VERSION=5.5, whose integers a table keeps apart from floats.
+		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.5" ? LuaVersion.Lua55 : LuaVersion.Lua52;
 		if (args.Length < 2)
 		{
 			Console.Error.WriteLine("usage: tables seed rounds");
@@ -282,6 +287,11 @@ static class Tables
 			DynValue tv = DynValue.NewTable(t);
 			string key = random.Next(4) == 0 ? OddKeys[random.Next(oddKeys)] : (random.Next(3) == 0 ? m.Length + random.Next(-1, 3) : random.Next(1, size + 2)).ToString(CultureInfo.InvariantCulture);
 			string value = random.Next(5) < 2 ? null : random.Next(8) == 0 ? "'s'" : random.Next(9) == 0 ? "false" : (++serial).ToString(CultureInfo.InvariantCulture);
+
+			// In a list of integers a float, and the other way round.
+			if (value != null && char.IsDigit(value[0]) && random.Next(12) == 0)
+				value += ".5";
+
 			string some = value ?? "7";
 			DynValue k = Value(key), v = Value(value), s = Value(some);
 			int number = k.Type == DataType.Number && k.Number == (int)k.Number ? (int)k.Number : 0;

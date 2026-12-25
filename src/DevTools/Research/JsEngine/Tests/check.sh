@@ -13,6 +13,8 @@ for f in "$games" "$here/more.js"; do
   node -e "const g=(0,eval)(require('fs').readFileSync('$f','utf8'));for(const k in g){const r=g[k](Math.max(1,Math.floor(g[k].steps*0.05)));console.log(k+'\t'+(r===undefined?'nil':Number(r.toPrecision(10))))}" > "$tmp/node"
   "${app[@]}" check "$f" > "$tmp/ours"; if cmp -s "$tmp/node" "$tmp/ours"; then echo "$(basename "$f"): $(wc -l < "$tmp/node") the same"; else echo "$(basename "$f"): differs"; diff "$tmp/node" "$tmp/ours" | head -4; bad=1; fi
 done
+# A debugger that stops at each statement of the games changes nothing: its stops stand in the code. JS_DEBUG=step check.sh does so with all files.
+"${app[@]}" check "$games" > "$tmp/plain"; JS_DEBUG=step "${app[@]}" check "$games" > "$tmp/ours"; if cmp -s "$tmp/plain" "$tmp/ours"; then echo "games.js, in steps: $(wc -l < "$tmp/ours") the same"; else echo "games.js, in steps: differs"; diff "$tmp/plain" "$tmp/ours" | head -4; bad=1; fi
 for f in "$here"/*.js; do case "$(basename "$f")" in more.js | bits-time.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js | library-2027.js) continue ;; esac; lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; done
 # With the names of files and lines. NAME.txt has the lines that are another on purpose: what Node says and what this engine says.
 for f in stack async-stack mistakes console; do
@@ -43,6 +45,12 @@ done
 lines=0
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/arrays-fuzz.py" 1000 "$seed" > "$tmp/f.js"; compare "arrays $seed" "$tmp/f.js"; done
 echo "random calls of arrays and maps: $lines lines the same"
+lines=0
+for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/shortways-fuzz.py" 500 "$seed" > "$tmp/f.js"; compare "short ways $seed" "$tmp/f.js"; done
+echo "random programs with a changed library: $lines lines the same"
+for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do # an old object after a reload against a new one
+  python3 "$here/reload-fuzz.py" 200 "$seed" > "$tmp/f.txt"; "${app[@]}" reload "$tmp/f.txt" > "$tmp/ours" 2>&1 || { head -20 "$tmp/ours" | cut -c1-600; bad=1; }; echo "reload $seed: $(tail -1 "$tmp/ours" | cut -c1-200)"
+done
 "$here/chains.sh" "${app[@]}" 2> /dev/null > "$tmp/ours" && echo "long texts: $(wc -l < "$tmp/ours") end well" || { grep -v "^ok" "$tmp/ours"; bad=1; }
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do # nothing may end the host
   python3 "$here/hostile.py" "$seed" 20000 > "$tmp/f.js"; got=$("${app[@]}" run "$tmp/f.js" 20000 500000000 2>&1 | grep -v "^unhandled" | tail -1); [ "$got" = "done true" ] || { echo "hostile $seed: ${got:0:300}"; bad=1; }

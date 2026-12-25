@@ -42,6 +42,7 @@ namespace JsEngine
 	{
 		sealed class Info : DebugInfo
 		{
+			public FunctionCode Root; // holds the file, for who looks at this function
 			public int[] Pcs, Positions; // of the statements, by their first instruction
 			public bool[] IsDebugger;
 			public Op[] Ops; // the instructions there
@@ -130,12 +131,12 @@ namespace JsEngine
 
 				for (int k = 0; k < count; k++)
 				{
-					Instr i = code.Items[info.Pcs[k]];
+					Instr i = code.Items[info.Pcs[k]], back = new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) };
 					info.Ops[k] = i.Op;
 					positions.Add(positions.Items[info.Pcs[k]]);
 					positions.Add(positions.Items[info.Pcs[k]]);
-					code.Add(i);
-					code.Add(new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) });
+					code.Add(i.Op == Op.Through ? back : i); // Through does what the instructions behind it do, which are not behind it here; without it they do it
+					code.Add(back);
 				}
 
 				// An error in an island goes where it would go at home. The innermost handler still comes first.
@@ -165,7 +166,7 @@ namespace JsEngine
 
 			readonly Runtime m_Runtime;
 			readonly object m_Lock = new object(); // for these two
-			readonly List<FunctionCode> m_Roots = new List<FunctionCode>(); // of the files; for the life of the runtime, since a closure of an old one can still run
+			readonly List<WeakReference<FunctionCode>> m_Roots = new List<WeakReference<FunctionCode>>(); // of the files; as long as one of their functions can still run
 			readonly Dictionary<string, Breakpoint[]> m_Breakpoints = new Dictionary<string, Breakpoint[]>();
 			volatile bool m_IsOn, m_IsStale, m_IsPauseWanted;
 			bool m_IsBusy; // it is stopped, or an expression of the debugger runs
@@ -218,7 +219,7 @@ namespace JsEngine
 				{
 					m_Breakpoints[path] = breakpoints;
 
-					foreach (FunctionCode root in m_Roots)
+					foreach (FunctionCode root in Roots())
 						if (IsSameFile(path, root.File))
 							foreach (Breakpoint b in breakpoints)
 								Find(root, b);
@@ -240,7 +241,7 @@ namespace JsEngine
 			{
 				lock (m_Lock)
 				{
-					FunctionCode root = m_Roots.FindLast(r => r.File == file);
+					FunctionCode root = Roots().FindLast(r => r.File == file);
 					return root != null ? root.Source : null;
 				}
 			}
@@ -297,11 +298,35 @@ namespace JsEngine
 
 			public override DebugNotes NewNotes() { return new Notes(); }
 
+			// A file that was loaded again and again, as while somebody writes it: the old texts go when nothing of them is left.
+			List<FunctionCode> Roots()
+			{
+				var all = new List<FunctionCode>();
+				FunctionCode root;
+				m_Roots.RemoveAll(w => !w.TryGetTarget(out root));
+
+				foreach (WeakReference<FunctionCode> w in m_Roots)
+					if (w.TryGetTarget(out root))
+						all.Add(root);
+
+				return all;
+			}
+
+			static void Belongs(FunctionCode code, FunctionCode root)
+			{
+				if (code.Debug is Info info)
+					info.Root = root;
+
+				foreach (FunctionCode inner in code.Functions)
+					Belongs(inner, root);
+			}
+
 			public override void Loaded(FunctionCode root)
 			{
 				lock (m_Lock)
 				{
-					m_Roots.Add(root);
+					Belongs(root, root);
+					m_Roots.Add(new WeakReference<FunctionCode>(root));
 
 					foreach (KeyValuePair<string, Breakpoint[]> one in m_Breakpoints)
 						if (IsSameFile(one.Key, root.File))
@@ -350,7 +375,7 @@ namespace JsEngine
 				m_IsStale = false;
 
 				lock (m_Lock)
-					foreach (FunctionCode root in m_Roots)
+					foreach (FunctionCode root in Roots())
 					{
 						List<Breakpoint> here = null;
 

@@ -637,6 +637,7 @@ namespace JsEngine
 		void DeleteDynamic(Identifier id, int to) { throw LeftOut.Never(); }
 		void DynamicCallee(Identifier id, int f) { throw LeftOut.Never(); }
 		void With(WithStatement w) { throw LeftOut.Never(); }
+		Variable EvalVariables(Scope scope) { throw LeftOut.Never(); }
 		void OpenToEval(Scope scope) { throw LeftOut.Never(); }
 		Variable EvalVariables(Scope scope) { throw LeftOut.Never(); }
 		int DirectEval(EvalPlace place, int f, int special, int to, int count) { throw LeftOut.Never(); }
@@ -659,7 +660,7 @@ namespace JsEngine
 	{
 		sealed class EvalVariables { }
 		JsFunction m_Eval;
-		bool CanEvaluate() { return Fail("EvalError", LeftOut.Why("Code from a text (eval, new Function)")); }
+		bool CanEvaluate() { return Fail("EvalError", LeftOut.Why("Code from a text (eval, new Function)", LeftOut.Eval)); }
 		bool FindName(Value of, Name name, int to) { throw LeftOut.Never(); }
 		bool GetHeld(Value holder, Name name, bool orUndefined, int to) { throw LeftOut.Never(); }
 		bool SetHeld(Value holder, Name name, Value value) { throw LeftOut.Never(); }

@@ -1617,7 +1617,7 @@ namespace JsEngine
 		void Using(bool isAsync, Action body)
 		{
 			if (!Runtime.HasUsing)
-				throw Refused(LeftOut.Why("using"));
+				throw Refused(LeftOut.Why("using", LeftOut.WeakRef));
 
 			int outer = m_Using, own = Temporary(2);
 			Emit(Op.Using, own, 0, 0);

@@ -623,7 +623,7 @@ namespace JavaScriptRegExp
 			if (properties == null)
 			{
 #if JSENGINE_NO_UNICODE_PATTERNS
-				Wrong(JsEngine.LeftOut.Why("\\p{..}"));
+				Wrong(JsEngine.LeftOut.Why("\\p{..}", JsEngine.LeftOut.UnicodePatterns));
 #else
 				Wrong("Unicode properties are not in this build");
 #endif

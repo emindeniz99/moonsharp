@@ -22,19 +22,19 @@ FULL types.ts undefined
 FULL unicode.js true
 FULL unicode.js undefined
 FULL with.js undefined
-PROXY errors.js PROXY | ReferenceError: Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine
+PROXY errors.js PROXY | ReferenceError: Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "Proxy"
 PROXY errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 PROXY errors.js all | 56,7
 PROXY errors.js all | null{"a":[1,{"b":null}]}truetrue
 PROXY errors.js all | 2
-EVAL errors.js EVAL | EvalError: Code from a text (eval, new Function) is not in this game: Project Settings > JavaScript Engine
-EVAL errors.js EVAL | EvalError: Code from a text (eval, new Function) is not in this game: Project Settings > JavaScript Engine
+EVAL errors.js EVAL | EvalError: Code from a text (eval, new Function) is not in this game: Project Settings > JavaScript Engine, tick "eval and with"
+EVAL errors.js EVAL | EvalError: Code from a text (eval, new Function) is not in this game: Project Settings > JavaScript Engine, tick "eval and with"
 EVAL errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 EVAL errors.js all | 56,7
 EVAL errors.js all | null{"a":[1,{"b":null}]}truetrue
 EVAL errors.js all | 2
-EVAL with.js SyntaxError: with is not in this game: Project Settings > JavaScript Engine (with.js:1:1)
-DECORATORS decorators.js SyntaxError: a class with decorators is not in this game: Project Settings > JavaScript Engine (decorators.js:1:1)
+EVAL with.js SyntaxError: with is not in this game: Project Settings > JavaScript Engine, tick "eval and with" (with.js:1:1)
+DECORATORS decorators.js SyntaxError: a class with decorators is not in this game: Project Settings > JavaScript Engine, tick "Decorators" (decorators.js:1:1)
 DECORATORS errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 DECORATORS errors.js all | 56,7
 DECORATORS errors.js all | null{"a":[1,{"b":null}]}truetrue
@@ -43,20 +43,20 @@ CONSOLE_TEXT errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 CONSOLE_TEXT errors.js all | 56,7
 CONSOLE_TEXT errors.js all | null{"a":[1,{"b":null}]}truetrue
 CONSOLE_TEXT errors.js all | 2
-WEAKREF errors.js WEAKREF | ReferenceError: WeakRef is not defined: it is not in this game: Project Settings > JavaScript Engine
-WEAKREF errors.js WEAKREF | ReferenceError: DisposableStack is not defined: it is not in this game: Project Settings > JavaScript Engine
+WEAKREF errors.js WEAKREF | ReferenceError: WeakRef is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using"
+WEAKREF errors.js WEAKREF | ReferenceError: DisposableStack is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using"
 WEAKREF errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 WEAKREF errors.js all | 56,7
 WEAKREF errors.js all | null{"a":[1,{"b":null}]}truetrue
 WEAKREF errors.js all | 2
-WEAKREF using.mjs unhandled: SyntaxError: using is not in this game: Project Settings > JavaScript Engine
-TYPED_ARRAYS errors.js TYPED_ARRAYS | ReferenceError: Uint8Array is not defined: it is not in this game: Project Settings > JavaScript Engine
+WEAKREF using.mjs unhandled: SyntaxError: using is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using"
+TYPED_ARRAYS errors.js TYPED_ARRAYS | ReferenceError: Uint8Array is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "Typed arrays"
 TYPED_ARRAYS errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 TYPED_ARRAYS errors.js all | 56,7
 TYPED_ARRAYS errors.js all | null{"a":[1,{"b":null}]}truetrue
 TYPED_ARRAYS errors.js all | 2
-BIG_INTEGERS big.js SyntaxError: a big integer such as 10n is not in this game: Project Settings > JavaScript Engine (big.js:1:13)
-BIG_INTEGERS errors.js BIG_INTEGERS | ReferenceError: BigInt is not defined: it is not in this game: Project Settings > JavaScript Engine
+BIG_INTEGERS big.js SyntaxError: a big integer such as 10n is not in this game: Project Settings > JavaScript Engine, tick "Big integers" (big.js:1:13)
+BIG_INTEGERS errors.js BIG_INTEGERS | ReferenceError: BigInt is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "Big integers"
 BIG_INTEGERS errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 BIG_INTEGERS errors.js all | 56,7
 BIG_INTEGERS errors.js all | null{"a":[1,{"b":null}]}truetrue
@@ -65,37 +65,37 @@ UNICODE_PATTERNS errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,t
 UNICODE_PATTERNS errors.js all | 56,7
 UNICODE_PATTERNS errors.js all | null{"a":[1,{"b":null}]}truetrue
 UNICODE_PATTERNS errors.js all | 2
-UNICODE_PATTERNS unicode.js SyntaxError: Invalid regular expression: /\p{L}/u: \p{..} is not in this game: Project Settings > JavaScript Engine (unicode.js:1:13)
-REGEXP errors.js REGEXP | ReferenceError: RegExp is not defined: it is not in this game: Project Settings > JavaScript Engine
-REGEXP errors.js REGEXP | TypeError: a regular expression is not in this game: Project Settings > JavaScript Engine
+UNICODE_PATTERNS unicode.js SyntaxError: Invalid regular expression: /\p{L}/u: \p{..} is not in this game: Project Settings > JavaScript Engine, tick "\p{..} in regular expressions" (unicode.js:1:13)
+REGEXP errors.js REGEXP | ReferenceError: RegExp is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions"
+REGEXP errors.js REGEXP | TypeError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions"
 REGEXP errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 REGEXP errors.js all | 56,7
 REGEXP errors.js all | null{"a":[1,{"b":null}]}truetrue
 REGEXP errors.js all | 2
-REGEXP pattern.js SyntaxError: a regular expression is not in this game: Project Settings > JavaScript Engine (pattern.js:1:13)
-REGEXP unicode.js SyntaxError: a regular expression is not in this game: Project Settings > JavaScript Engine (unicode.js:1:13)
+REGEXP pattern.js SyntaxError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions" (pattern.js:1:13)
+REGEXP unicode.js SyntaxError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions" (unicode.js:1:13)
 TYPESCRIPT errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 TYPESCRIPT errors.js all | 56,7
 TYPESCRIPT errors.js all | null{"a":[1,{"b":null}]}truetrue
 TYPESCRIPT errors.js all | 2
-TYPESCRIPT types.ts SyntaxError: TypeScript (.ts) is not in this game: Project Settings > JavaScript Engine (types.ts:1:1)
-NONE big.js SyntaxError: a big integer such as 10n is not in this game: Project Settings > JavaScript Engine (big.js:1:13)
-NONE decorators.js SyntaxError: a class with decorators is not in this game: Project Settings > JavaScript Engine (decorators.js:1:1)
-NONE errors.js PROXY | ReferenceError: Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine
-NONE errors.js EVAL | EvalError: Code from a text (eval, new Function) is not in this game: Project Settings > JavaScript Engine
-NONE errors.js EVAL | EvalError: Code from a text (eval, new Function) is not in this game: Project Settings > JavaScript Engine
-NONE errors.js WEAKREF | ReferenceError: WeakRef is not defined: it is not in this game: Project Settings > JavaScript Engine
-NONE errors.js WEAKREF | ReferenceError: DisposableStack is not defined: it is not in this game: Project Settings > JavaScript Engine
-NONE errors.js TYPED_ARRAYS | ReferenceError: Uint8Array is not defined: it is not in this game: Project Settings > JavaScript Engine
-NONE errors.js BIG_INTEGERS | ReferenceError: BigInt is not defined: it is not in this game: Project Settings > JavaScript Engine
-NONE errors.js REGEXP | ReferenceError: RegExp is not defined: it is not in this game: Project Settings > JavaScript Engine
-NONE errors.js REGEXP | TypeError: a regular expression is not in this game: Project Settings > JavaScript Engine
+TYPESCRIPT types.ts SyntaxError: TypeScript (.ts) is not in this game: Project Settings > JavaScript Engine, tick "TypeScript" (types.ts:1:1)
+NONE big.js SyntaxError: a big integer such as 10n is not in this game: Project Settings > JavaScript Engine, tick "Big integers" (big.js:1:13)
+NONE decorators.js SyntaxError: a class with decorators is not in this game: Project Settings > JavaScript Engine, tick "Decorators" (decorators.js:1:1)
+NONE errors.js PROXY | ReferenceError: Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "Proxy"
+NONE errors.js EVAL | EvalError: Code from a text (eval, new Function) is not in this game: Project Settings > JavaScript Engine, tick "eval and with"
+NONE errors.js EVAL | EvalError: Code from a text (eval, new Function) is not in this game: Project Settings > JavaScript Engine, tick "eval and with"
+NONE errors.js WEAKREF | ReferenceError: WeakRef is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using"
+NONE errors.js WEAKREF | ReferenceError: DisposableStack is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using"
+NONE errors.js TYPED_ARRAYS | ReferenceError: Uint8Array is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "Typed arrays"
+NONE errors.js BIG_INTEGERS | ReferenceError: BigInt is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "Big integers"
+NONE errors.js REGEXP | ReferenceError: RegExp is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions"
+NONE errors.js REGEXP | TypeError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions"
 NONE errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 NONE errors.js all | 56,7
 NONE errors.js all | null{"a":[1,{"b":null}]}truetrue
 NONE errors.js all | 2
-NONE pattern.js SyntaxError: a regular expression is not in this game: Project Settings > JavaScript Engine (pattern.js:1:13)
-NONE types.ts SyntaxError: TypeScript (.ts) is not in this game: Project Settings > JavaScript Engine (types.ts:1:1)
-NONE unicode.js SyntaxError: a regular expression is not in this game: Project Settings > JavaScript Engine (unicode.js:1:13)
-NONE using.mjs unhandled: SyntaxError: using is not in this game: Project Settings > JavaScript Engine
-NONE with.js SyntaxError: with is not in this game: Project Settings > JavaScript Engine (with.js:1:1)
+NONE pattern.js SyntaxError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions" (pattern.js:1:13)
+NONE types.ts SyntaxError: TypeScript (.ts) is not in this game: Project Settings > JavaScript Engine, tick "TypeScript" (types.ts:1:1)
+NONE unicode.js SyntaxError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions" (unicode.js:1:13)
+NONE using.mjs unhandled: SyntaxError: using is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using"
+NONE with.js SyntaxError: with is not in this game: Project Settings > JavaScript Engine, tick "eval and with" (with.js:1:1)

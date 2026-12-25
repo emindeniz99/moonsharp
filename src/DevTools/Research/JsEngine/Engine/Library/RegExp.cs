@@ -1408,7 +1408,7 @@ namespace JsEngine
 
 	sealed partial class Compiler
 	{
-		Pattern PatternOf(Parsing.RegExpLiteral e) { throw Refused(LeftOut.Why("a regular expression")); }
+		Pattern PatternOf(Parsing.RegExpLiteral e) { throw Refused(LeftOut.Why("a regular expression", LeftOut.RegExp)); }
 	}
 
 	sealed partial class Runtime
@@ -1429,7 +1429,7 @@ namespace JsEngine
 		bool MakePattern(string source, string flags, out Pattern p)
 		{
 			p = null;
-			return Fail("TypeError", LeftOut.Why("a regular expression"));
+			return Fail("TypeError", LeftOut.Why("a regular expression", LeftOut.RegExp));
 		}
 	}
 }

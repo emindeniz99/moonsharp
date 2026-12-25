@@ -1,3 +1,6 @@
+using System;
+
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
 namespace JsEngine
 {
 	/// <summary>
@@ -31,8 +34,39 @@ namespace JsEngine
 	{
 		/// <summary>
 		/// Finds out which functions and lines take the time, until <see cref="JsProfile.Stop"/>. It looks about 1,000 times a second, so let some hundred frames go by. Before and after it
-		/// scripts run as fast as ever, and a program that never calls this method does not contain the code.
+		/// scripts run as fast as ever. A finished game of Unity has no profiler, and this method is an exception there, but for the tick that <see cref="StartDebugger"/> needs.
 		/// </summary>
 		public JsProfile StartProfiling() { return new JsProfile(new Runtime.Profiler(Used)); }
 	}
 }
+#else
+namespace JsEngine
+{
+	/// <summary>Not in this build.</summary>
+	public sealed class JsProfile
+	{
+		JsProfile() { }
+
+		/// <summary>0</summary>
+		public double Milliseconds { get { return 0; } }
+
+		/// <summary>Nothing.</summary>
+		public void Stop() { }
+
+		/// <summary>An empty text.</summary>
+		public override string ToString() { return ""; }
+
+		/// <summary>An empty text.</summary>
+		public string ToString(int count) { return ""; }
+
+		/// <summary>An empty text.</summary>
+		public string ToCpuProfile(string folder = null) { return ""; }
+	}
+
+	public sealed partial class Engine
+	{
+		/// <summary>Not in this build.</summary>
+		public JsProfile StartProfiling() { throw new NotSupportedException(NoTools); }
+	}
+}
+#endif

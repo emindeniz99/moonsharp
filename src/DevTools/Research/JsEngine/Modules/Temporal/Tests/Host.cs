@@ -64,6 +64,8 @@ static class Host
 		Check("and may be there before", "1 1", () => Run(JsLibrary.BigIntegers, "String(new Temporal.Instant(1n).epochNanoseconds) + ' ' + BigInt(1)", o => o.Libraries.Add(JsTemporal.Library)));
 		Check("or come after", "1 1 true", () => Run(JsTemporal.Library, "String(new Temporal.Instant(1n).epochNanoseconds) + ' ' + BigInt(1) + ' ' + (Object.getPrototypeOf(1n) === BigInt.prototype)", o => o.Libraries.Add(JsLibrary.BigIntegers)));
 
+		Check("a second one takes its place", "Test/Zone true", () => Run(JsTemporal.Library, "new Temporal.ZonedDateTime(0n, 'Test/Zone').timeZoneId + ' ' + (new Date(0).toTemporalInstant() instanceof Temporal.Instant)", o => o.Libraries.Add(With("Test/Zone=0 A0 "))));
+
 		// ---- names ----
 
 		JsLibrary library = With("Test/Other=@Test/Zone", "Test/Zone=3600 ABC-1 ", "Test/Zone_Old>Test/Other", "Zone=0 ABC0 ");

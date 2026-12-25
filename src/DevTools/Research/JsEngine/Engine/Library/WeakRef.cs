@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_WEAKREF // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Collections.Generic;
 
@@ -208,3 +209,32 @@ namespace JsEngine
 		}
 	}
 }
+#else // left out
+using System.Collections.Generic;
+
+namespace JsEngine
+{
+#pragma warning disable 0649 // nobody makes one
+	sealed partial class Runtime
+	{
+		sealed class Registry { }
+		HashSet<object> m_Kept;
+		List<Registry> m_Registries;
+
+		// For WeakMap and WeakSet, which are there.
+		bool CanBeWeak(ref Value v)
+		{
+			if (v.HasProperties)
+				return true;
+
+			Name known;
+			return v.Is(Tag.Symbol) && !(((Name)v.Object).Description is string text && m_SymbolsByKey != null && m_SymbolsByKey.TryGetValue(text, out known) && known == v.Object);
+		}
+
+		void VisitWeak(MemoryMeter meter) { }
+		bool AddCleanups() { return false; }
+		void SetupWeakRef() { }
+	}
+#pragma warning restore 0649
+}
+#endif

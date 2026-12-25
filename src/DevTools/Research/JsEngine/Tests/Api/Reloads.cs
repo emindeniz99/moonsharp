@@ -1,3 +1,4 @@
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -255,3 +256,4 @@ static partial class Tests
 		Check.Same("", r.Take());
 	}
 }
+#endif

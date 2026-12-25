@@ -1,3 +1,4 @@
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER // not in a finished game: Engine.Debugger.cs
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -706,3 +707,4 @@ namespace JsEngine
 		}
 	}
 }
+#endif

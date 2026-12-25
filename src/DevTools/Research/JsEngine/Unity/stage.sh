@@ -21,7 +21,7 @@ generate_unity_metas_recursive "$out" "$scope"
 
 # Unity runs the generator for the assembly JsEngine and each one that refers to it.
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
-dotnet build "$here/../Interop/Generator" -c Release -v quiet -nologo -clp:ErrorsOnly -o "$work" > /dev/null
+dotnet build "$here/../Interop/Generator" -c Release -v quiet -nologo -clp:ErrorsOnly -o "$work" > "$work/log" 2>&1 || { cat "$work/log"; echo "the source generator was not built, so there is no package" >&2; exit 1; }
 analyzers="$out/Runtime/Analyzers"; mkdir "$analyzers"; cp "$work/JsEngine.Generator.dll" "$analyzers/"
 write_meta_for_dir "$analyzers" Runtime/Analyzers "$scope"
 cat > "$analyzers/JsEngine.Generator.dll.meta" <<META

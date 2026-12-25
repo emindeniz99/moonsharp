@@ -118,7 +118,7 @@ Not there: daylight saving time of `Date`, and the languages of `Intl`. `Tempora
 Of the draft of December 2026 all functions are there that work without a second thread: `Iterator.concat`, `zip`, `zipKeyed`, `chunks`, `windows`, `includes` and `join`, `getOrInsert`, base64 and hex of `Uint8Array`,
 `Math.sumPrecise`, `JSON.rawJSON` and the source text for a reviver (`Tests/library-2027.js`). Left out: immutable buffers, `Promise.allKeyed` and what else is still a proposal.
 
-test262, with the runner of `research/javascript-conformance`: its [own.md](../JavaScriptConformance/own.md) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
+test262, with the runner of `research/javascript-conformance`: its own.md (`own.md` on the branch `research/javascript-conformance`) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
 
 Left out on purpose: `f.caller` and `f.arguments` say what the standard lets every engine say, a TypeError, also for a function that is not strict, where browsers give the caller or null. `caller` would let any
 script walk up to the functions of the game that called it, and both need a look at the frames while they run: a frame has neither the arguments that were passed nor a way to it from the function. `arguments` and

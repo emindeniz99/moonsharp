@@ -4,7 +4,7 @@ using Foreign;
 using Game;
 using JsEngine;
 
-static class Program
+static class InteropTests
 {
 	static int s_Bad, s_All;
 
@@ -76,6 +76,7 @@ static class Program
 
 	static void Allocates(string what, Action once, long most)
 	{
+#if !ENABLE_IL2CPP // it has no such counter
 		for (int k = 0; k < 200; k++) once();
 
 		long before = GC.GetAllocatedBytesForCurrentThread();
@@ -83,6 +84,7 @@ static class Program
 		long each = (GC.GetAllocatedBytesForCurrentThread() - before) / 1000;
 		Console.WriteLine("  bytes for one: " + what + " " + each);
 		Equal(what + " allocates at most " + most, each <= most, true);
+#endif
 	}
 
 	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

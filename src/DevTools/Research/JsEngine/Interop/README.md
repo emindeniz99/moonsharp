@@ -112,12 +112,26 @@ Unity has on by default. Bytes are the same in both.
 - IL2CPP has a write barrier for each reference that goes into a struct, also on the stack. With one reference in `JsCall` in place of three, `read_property` fell
   from 46.7 to 30.9 with the incremental collector, on the core of f86a4d2f.
 - A call from C# takes about 27 ns more than before it kept the rules of `Engine`: one thread at a time, and an engine that works on after an exception of the host's console.
-- Not measured: the size of the generated code, ARM64, a phone, the editor's Mono.
+- Not measured: the speed on ARM64, a phone, the editor's Mono.
 
 ```sh
 tools/upm/stage-local-package.sh   # in the root of the repository
 DEFINES=UNITY_6000_0_OR_NEWER ARCH=x64 Bench/bench.sh UNITY_DATA_DIR OUT   # INCREMENTAL=3 and another OUT for the other collector
 ```
+
+## Size
+
+ARM64 code of IL2CPP, `-Os`, stripping level High, bytes that a class adds when it is exported (`Size/classes.py`, `UnityLocal/size.sh`, 2026-12-25). The class has eight members: `int`, `float`, `string`,
+a struct and another class as properties, and three methods.
+
+| | machine code | download |
+|---|---:|---:|
+| here, the border and the first class | 19,592 | 15,857 |
+| here, each class after it | 4,005 | 1,279 |
+| MoonSharp, what registered types need and the first class | 21,716 | 10,821 |
+| MoonSharp, each class after it | 3,390 | 1,018 |
+
+The class itself is not in the numbers: each is the difference of two programs that both have it. Each class after the first is a twentieth of twenty.
 
 ## Left out
 
@@ -128,4 +142,5 @@ script, delegates as results, delegate types with `ref`, structs with other fiel
 
 ```sh
 Tests/check.sh
+Tests/il2cpp.sh UNITY_DATA_DIR OUT   # the same tests as IL2CPP code, set up as Bench/bench.sh
 ```

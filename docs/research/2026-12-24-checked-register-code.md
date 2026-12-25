@@ -114,6 +114,21 @@ compiler, five were rules or budgets of the check [C]:
 | A lambda, `\|x\| x + 1` (2 chunks) | Rule 9 | Its body has no statement, so its first instructions name the first stack instruction of the function | The bound is the start of the function; every instruction that reads its stack instruction asks for its kind anyway |
 | Long chains of `or` and `and` with calls (10 of 9,700 random programs) | Budget | The states ever made were counted, 8 ints for an instruction | What is held at one time is counted, 32 ints for an instruction. Measured over 234,399 functions: at most 11.8 held, and at most a tenth of the work budget used. A function that still goes over a budget is not refused: it runs as stack code, which has been checked (the author's change) |
 
+The same runs on the join with the engine's last state and with code per chunk (`batch/2026-12-25-b`; the compiler's
+own repair `EndSkipped` in place of the three above, 2026-12-25) [C]:
+
+| What compiled | Chunks | Functions | Refused by the check |
+|---|---:|---:|---:|
+| The unit suite, Lua 5.2 | 160,087 | 195,099 | 0 |
+| The unit suite, Lua 5.5 and Luau's syntax | 181,689 | 241,829 | 0 |
+| The conformance corpus, `--bytecode` | 402 | 1,008 | 0 |
+| 10,500 random Luau programs, each as Lua 5.2 and as Lua 5.5 | 16,806 | not counted | 0 |
+
+66,409 loads of the suite were refused by what the tests set: `BinaryChunks.Refused` 66,389, a memory limit 18, an
+interrupt handler 2. Before the jump pointers of the stack check
+([2026-12-24-checked-bytecode.md](2026-12-24-checked-bytecode.md), "As built") 22 of the 16,806 random chunks were refused, by
+the stack check and not by these rules.
+
 Test for all of them: `CheckedRegisters_CodeOfTheCompilerKeepsTheRules`, which fails without each repair. The unit
 suite is 2,539 of 2,539, and the same with `REGISTER_VM=1`, where the tests that dump load their own register code.
 
@@ -145,9 +160,16 @@ With `research.patch`, two more things are seen:
 | the same four with `HANDOVER=1`, final rules | 650,000 | 0; 17,876,376 stack instructions compared, none differs |
 | `block`, `both`, poisoned, after `CloseFrom` passes the values on | 650,000 (150,000 with `HANDOVER=1`) | 0; 5,345,850 compared, none differs |
 | the same after the merge of the final engine, the lambda bound and the new budget, with `reg.lua` among the seeds | 650,000 (150,000 with `HANDOVER=1`) | 0; 4,844,167 compared, none differs |
+| `block`, `both`, `format`, `bytes`, poisoned, on the join with the engine's last state (`EndSkipped`, the fallback to stack code) and with jump pointers in the stack check | 1,300,226 (150,000 with `HANDOVER=1`; 250,000 `format` on stack code alone) | 0; 5,165,538 compared, none differs. One try took 11.5 s: the tool, not the check (below) |
+| the same with new seeds, on code per chunk (`batch/2026-12-25-b`, addresses from 0 in each load) | 1,300,226 | 0; 5,244,086 compared, none differs |
 
 Of the dumps of the last two rounds about a third run: a change that breaks no rule is another program, or the same
 one (a scope that ends later, a statement less).
+
+The slow try was a mutant that calls itself without end, in a `HANDOVER=1` round whose interrupt handler measures
+the memory before every instruction: 30,000 measurements, each of a call stack that is one frame deeper. The same
+recursion from source, with no dump, takes 2.1 s with that handler and 0.03 s with one that only counts [C]. The
+later round had no such try.
 
 ## What this does not show
 

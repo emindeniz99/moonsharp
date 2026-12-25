@@ -121,6 +121,15 @@ flow in the order of the addresses, with the shapes of the stack kept as a tree 
 one number; a jump back to code that no way had reached starts one more walk from there. Walks down a stack shape
 are counted against `64 * length + 4096` steps, and a dump that needs more is refused. [C]
 
+That count refused code of the compiler once (found on 2026-12-25 by the register engine's author: 10 of 10,373
+random Luau programs; 22 of 16,806 chunks here). A table constructor with a call among its values and a field that
+is no constant is evaluated as written: every value waits on the stack, and each store copies the table from below
+all of them. The walk down the shapes took one step for each value, so about 400 values in such a constructor used
+the budget up. Each shape now has a jump pointer besides its parent (a skip list in two arrays: a look `n` values
+down takes about `2 log n` steps), and `Swap` pays for the depth it rebuilds. A constructor of 3,000 such values
+loads (`Checked_ALongConstructorWithACallLoads`); the dump of 100,000 nested functions (3.07 MB) is checked in
+131 ms. [C]
+
 **What differs from the design above.**
 
 - Kinds are five, not three: *any*, *number*, *`...`*, *table of a constructor* (`TblInitN`, `TblInitI` and

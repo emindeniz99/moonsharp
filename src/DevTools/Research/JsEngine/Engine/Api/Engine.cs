@@ -49,9 +49,9 @@ namespace JsEngine
 			// Last: what every engine has does not count.
 			if (options.MemoryLimit > 0)
 			{
-				long own;
-				new MemoryMeter().Measure(r, long.MaxValue, out own);
-				r.MemoryLimit = options.MemoryLimit + own;
+				long held;
+				new MemoryMeter().Measure(r, long.MaxValue, out held);
+				r.MemoryLimit = options.MemoryLimit + held;
 			}
 
 			m_Runtime = r;
@@ -69,7 +69,7 @@ namespace JsEngine
 		public JsValue Run(string code, string fileName = "script.js") { return Compile(code, fileName).Run(); }
 
 		/// <summary>Reads a script without running it. A mistake in its syntax is an exception here.</summary>
-		public JsScript Compile(string code, string fileName = "script.js")
+		public CompiledScript Compile(string code, string fileName = "script.js")
 		{
 			if (code == null || fileName == null)
 				throw new ArgumentNullException(code == null ? nameof(code) : nameof(fileName));
@@ -79,7 +79,7 @@ namespace JsEngine
 
 			try
 			{
-				return new JsScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
+				return new CompiledScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
 			}
 			catch (JsError e)
 			{
@@ -161,7 +161,7 @@ namespace JsEngine
 			Runtime r = m_Runtime;
 			JsException first = null;
 
-			if (r.HasJobs)
+			if (r.HasWork)
 				Outside(Doing.Call, Value.Of(r.JobRunner), Value.Undefined, 0, null);
 
 			for (Value reason; r.TakeUnhandled(out reason);)

@@ -13,7 +13,7 @@ for f in "$games" "$here/more.js"; do
   node -e "const g=(0,eval)(require('fs').readFileSync('$f','utf8'));for(const k in g){const r=g[k](Math.max(1,Math.floor(g[k].steps*0.05)));console.log(k+'\t'+(r===undefined?'nil':Number(r.toPrecision(10))))}" > "$tmp/node"
   "${app[@]}" check "$f" > "$tmp/ours"; if cmp -s "$tmp/node" "$tmp/ours"; then echo "$(basename "$f"): $(wc -l < "$tmp/node") the same"; else echo "$(basename "$f"): differs"; diff "$tmp/node" "$tmp/ours" | head -4; bad=1; fi
 done
-for f in "$here"/*.js; do case "$(basename "$f")" in more.js | big.js | stack.js | async-stack.js | mistakes.js | console.js | using.js) continue ;; esac; lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; done
+for f in "$here"/*.js; do case "$(basename "$f")" in more.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js) continue ;; esac; lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; done
 # With the names of files and lines. NAME.txt has the lines that are another on purpose: what Node says and what this engine says.
 for f in stack async-stack mistakes console; do
   node "$here/named.cjs" "$here/$f.js" > "$tmp/node" 2>&1; "${app[@]}" run "$here/$f.js" > "$tmp/ours" 2>&1; diff "$tmp/node" "$tmp/ours" | grep '^[<>]' > "$tmp/diff"
@@ -27,7 +27,7 @@ if cmp -s "$tmp/ours" "$here/failing/expected.txt"; then echo "failing: $(ls "$h
 node "$here/modules/main.mjs" > "$tmp/node" 2>&1; "${app[@]}" run "$here/modules/main.mjs" > "$tmp/ours" 2>&1
 if cmp -s "$tmp/node" "$tmp/ours"; then echo "modules: $(wc -l < "$tmp/node") lines the same"; else echo "modules: differ"; diff "$tmp/node" "$tmp/ours" | head -40 | cut -c1-300; bad=1; fi
 zone Etc/GMT-3 "180 GMT+03:00"; lines=0; compare "dates.js east" "$here/dates.js"; zone Etc/GMT+8 "-480 GMT-08:00"; compare "dates.js west" "$here/dates.js"; echo "dates.js in two other zones: $lines lines the same"
-for kind in programs regexp numbers dates strings; do
+for kind in programs regexp numbers dates strings bigints; do
   lines=0
   for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/fuzz.py" $kind 2000 "$seed" > "$tmp/f.js"; compare "$kind $seed" "$tmp/f.js"; done
   echo "random $kind: $lines lines the same"

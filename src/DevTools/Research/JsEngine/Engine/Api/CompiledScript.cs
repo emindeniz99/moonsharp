@@ -3,12 +3,12 @@ using System;
 namespace JsEngine
 {
 	/// <summary>A script that <see cref="Engine.Compile"/> has read, for the engine that read it.</summary>
-	public sealed class JsScript
+	public sealed class CompiledScript
 	{
 		readonly Engine m_Engine;
 		readonly JsFunction m_Function;
 
-		internal JsScript(Engine engine, JsFunction function)
+		internal CompiledScript(Engine engine, JsFunction function)
 		{
 			m_Engine = engine;
 			m_Function = function;

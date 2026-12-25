@@ -176,7 +176,7 @@ static class Samples
 	{
 		using var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays } });
 
-		JsScript script = engine.Compile("var runs = (globalThis.runs || 0) + 1; new Uint8Array(runs).length", "count.js");
+		CompiledScript script = engine.Compile("var runs = (globalThis.runs || 0) + 1; new Uint8Array(runs).length", "count.js");
 		script.Run();
 		double runs = script.Run().AsNumber();
 

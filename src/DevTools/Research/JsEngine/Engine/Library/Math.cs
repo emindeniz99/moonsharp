@@ -112,10 +112,17 @@ namespace JsEngine
 			return rounded == 0 && d < 0 ? -0.0 : rounded;
 		}
 
-		// x ** y: C# says 1 where the language says NaN.
+		// x ** y. .NET says 1 for 1 ** NaN and 1 ** Infinity, where the language says NaN. Unity's IL2CPP says NaN for NaN ** 0, and 0 where -0 is right.
 		static double Power(double x, double y)
 		{
-			return double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y) ? double.NaN : Math.Pow(x, y);
+			if (y == 0)
+				return 1;
+
+			if (double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y))
+				return double.NaN;
+
+			double power = Math.Pow(x, y);
+			return power == 0 && double.IsNegative(x) && Math.Abs(y % 2) == 1 ? -0.0 : power;
 		}
 
 		// The nearest number of 16 bits: 11 of them count, and the least one is 2^-24.

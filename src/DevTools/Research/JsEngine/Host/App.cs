@@ -70,6 +70,7 @@ static class App
 
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);
+		Library.BigInts.Install(runtime);
 		string debug = Environment.GetEnvironmentVariable("JS_DEBUG");
 
 		if (debug != null)
@@ -169,7 +170,13 @@ static class App
 		if (args[0] == "error") // what C# gets for the error of a script
 		{
 			try { runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1])); }
-			catch (JsError e) { Console.WriteLine(e.Message + "\n" + e.Name + "|" + e.Text + "|" + e.File + "|" + e.Line + "|" + e.Column + "\n" + e.ScriptStack + "\n--- Unity\n" + e.StackTrace.Substring(0, e.StackTrace.IndexOf("   at JsEngine")) + JsError.WithLinks(e.ScriptStack)); }
+			catch (JsError e)
+			{
+				// Without the lines of the engine; .NET and IL2CPP indent them differently.
+				int engine = e.StackTrace.IndexOf("at JsEngine");
+				string trace = engine < 0 ? e.StackTrace : e.StackTrace.Substring(0, e.StackTrace.LastIndexOf('\n', engine) + 1);
+				Console.WriteLine(e.Message + "\n" + e.Name + "|" + e.Text + "|" + e.File + "|" + e.Line + "|" + e.Column + "\n" + e.ScriptStack + "\n--- Unity\n" + trace + JsError.WithLinks(e.ScriptStack));
+			}
 
 			return 0;
 		}
@@ -291,7 +298,16 @@ static class App
 				times[r] = (Stopwatch.GetTimestamp() - start) * 1e9 / Stopwatch.Frequency / n;
 			}
 			Array.Sort(times);
-			Console.WriteLine(name + "\t" + times[0].ToString("F1") + "\t" + times[repetitions / 2].ToString("F1"));
+			string garbage = "";
+
+			if (Environment.GetEnvironmentVariable("BYTES") == "1") // not on IL2CPP, which cannot say it
+			{
+				long before = GC.GetAllocatedBytesForCurrentThread();
+				runtime.CallFunction(f, Value.Undefined, Value.Of(n));
+				garbage = "\t" + ((GC.GetAllocatedBytesForCurrentThread() - before) / n).ToString("F0");
+			}
+
+			Console.WriteLine(name + "\t" + times[0].ToString("F1") + "\t" + times[repetitions / 2].ToString("F1") + garbage);
 		}
 		return 0;
 	}

@@ -24,7 +24,7 @@ namespace JsEngine.Parsing
 		/// <summary>How deep statements and expressions may nest. An error beyond it, not a stack overflow.</summary>
 		public int MaxDepth = 200;
 		/// <summary>The engine's names. Without one the parse has its own.</summary>
-		public NameTable Names;
+		public NameTable Names = null;
 	}
 
 	internal sealed partial class Parser

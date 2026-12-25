@@ -8,7 +8,7 @@ using JsEngine;
 using UnityEngine;
 using UnityEngine.Events;
 
-[assembly: JsExport(typeof(UnityAction), typeof(UnityAction<int>))]
+[assembly: JsExport(typeof(UnityAction), typeof(UnityAction<int>), typeof(Func<double, double>), typeof(Action<long>))]
 
 [JsExport]
 public class Button
@@ -589,11 +589,70 @@ static class UnityTests
 	}
 #endif
 
+#if UNITY_EDITOR
+	// What a second thread gets when it meets the first one, in the editor and in development builds: Engine.Threads.cs.
+	static void Threads()
+	{
+		const string met = "InvalidOperationException: Thread # calls a JavaScript engine while thread # is in it";
+		var engine = new Engine(new EngineOptions { ModuleLoader = (name, from) => new JsSource(name, name == "bad.js" ? "throw 1" : "export const a = 1") });
+		JsExports.AddTo(engine);
+		Func<double, double> twice = engine.Run("n => { const a = [n, n]; return a[0] + a[1]; }").To<Func<double, double>>();
+		Action<long> big = engine.Run("n => { }").To<Action<long>>();
+		JsValue f = engine.Run("n => n * 2"), waiting = engine.Run("Promise.resolve(1)");
+		var button = new Button();
+		Func<Action, string> elsewhere = what =>
+		{
+			string got = null;
+			var thread = new System.Threading.Thread(() => got = System.Text.RegularExpressions.Regex.Replace(Thrown(what), "hread [0-9]+", "hread #"));
+			thread.Start();
+			thread.Join();
+			return got;
+		};
+		var all = new Dictionary<string, Action>
+		{
+			{ "Run", () => engine.Run("1") }, { "Compile", () => engine.Compile("1") }, { "Import", () => engine.Import("a.js") }, { "Tick", () => engine.Tick(0.1) }, { "Call", () => f.Call(1) }, { "a delegate", () => twice(1) },
+			{ "Get", () => engine.Global.Get("a") }, { "Set", () => engine.Global.Set("a", 1) }, { "Export", () => engine.Export(button) }, { "NewObject", () => engine.NewObject() }, { "NewArray", () => engine.NewArray() },
+			{ "NewPromise", () => engine.NewPromise() }, { "NewFunction", () => engine.NewFunction("g", c => default(JsValue)) }, { "NewBytes", () => engine.NewBytes(new ArraySegment<byte>(new byte[4])) },
+			{ "TryGetResult", () => { JsValue result; waiting.TryGetResult(out result); } }, { "Dispose", () => engine.Dispose() },
+		};
+		var results = new List<string>();
+		engine.Global.Set("meet", engine.NewFunction("meet", c => { foreach (KeyValuePair<string, Action> one in all) results.Add(one.Key + ": " + elsewhere(one.Value)); return default(JsValue); }));
+
+		Equal("the script goes on", engine.Run("let sum = 0; for (let k = 0; k < 3; k++) { const kept = [k, k + 1]; if (k === 1) meet(); sum += kept[0] + kept[1]; } sum").ToString(), "9");
+		foreach (string one in results) Equal("a second thread, " + one, one.Contains(met) || one.EndsWith("InvalidOperationException: another thread is using this engine") || one.StartsWith("Dispose: ") && one.EndsWith("the engine is running a script"), true);
+		Equal("all were tried", results.Count, all.Count);
+
+		// Whatever happened, the next thread can have it: nothing stays closed.
+		foreach (Action wrong in new Action[] { () => engine.Run("throw 1"), () => engine.Run("("), () => big(long.MaxValue), () => engine.Export(new object()), () => engine.Import("bad.js"), () => engine.Reload("a.js"), () => engine.Run("meet.call(null, nothing)") })
+			Equal("after an error", Thrown(wrong) != "nothing" && elsewhere(() => Equal("alone", twice(4), 8.0)) == "nothing", true);
+
+		// Two that call as often as they can: each call is right or says what is wrong, and nothing else happens.
+		int right = 0, refused = 0, bad = 0;
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		Action race = () =>
+		{
+			for (int k = 1; watch.ElapsedMilliseconds < 400; k++)
+				try { System.Threading.Interlocked.Add(ref twice(k) == 2.0 * k ? ref right : ref bad, 1); engine.NewObject(); engine.Run("[1, 2].map(n => n * " + k + ").length"); }
+				catch (InvalidOperationException e) { System.Threading.Interlocked.Add(ref e.Message.Contains("while thread") ? ref refused : ref bad, 1); }
+				catch (Exception) { System.Threading.Interlocked.Increment(ref bad); }
+		};
+		var other = new System.Threading.Thread(() => race());
+		other.Start();
+		race();
+		other.Join();
+		Equal("two threads at once: " + right + " right, " + refused + " refused, " + bad + " wrong", right > 0 && refused > 0 && bad == 0, true);
+		engine.Dispose();
+		engine.Dispose();
+		Equal("after Dispose", elsewhere(() => engine.NewObject()).Split(':')[0], "ObjectDisposedException");
+	}
+#endif
+
 	internal static int RunAll()
 	{
 		Types();
 		Forms();
 #if UNITY_EDITOR
+		Threads();
 		Reloads();
 #endif
 		Behaviours();

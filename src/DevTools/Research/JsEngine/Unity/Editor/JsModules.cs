@@ -46,8 +46,8 @@ namespace JsEngine.Editor
 		// No module but a part of the engine's own assembly: Engine/Api/Engine.Debugger.cs.
 		internal static readonly Module Debugger = new Module
 		{
-			Name = "Debugger in release builds too", Symbol = "JSENGINE_DEBUGGER", KB = 0,
-			Text = "to look for a fault in a finished game. Who can connect to its port can run any code in the game. The editor and development builds have it without this tick"
+			Name = "Debugger and profiler in release builds too", Symbol = "JSENGINE_DEBUGGER", KB = 0,
+			Text = "to look for a fault in a finished game. Who can connect to its port can run any code in the game. The editor and development builds have them without this tick"
 		};
 
 		static void Show()

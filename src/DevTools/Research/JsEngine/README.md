@@ -114,7 +114,7 @@ Of the draft of December 2026 all functions are there that work without a second
 test262, with the runner of `research/javascript-conformance`: its own.md (`own.md` on the branch `research/javascript-conformance`) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
 
 Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
-cycle is there only when that module starts; generators inside generators go 200 deep; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
+cycle is there only when that module starts; generators inside generators go 200 deep; an array cannot have holes of more than a million places.
 
 - **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the
   items of a plain array (`IsPlainArray`); an array with fixed elements or getters, one whose prototype has elements and what is only like an array go step by step as the standard says

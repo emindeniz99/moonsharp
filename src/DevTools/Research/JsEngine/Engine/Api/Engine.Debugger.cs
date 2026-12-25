@@ -77,10 +77,12 @@ namespace JsEngine
 			m_Debugger = null;
 		}
 #else
+		const string NoTools = "this build has no debugger and no profiler for JavaScript. They are in the editor and in development builds, and with the tick in Project Settings > JavaScript Engine";
+
 		/// <summary>Not in this build.</summary>
 		public int StartDebugger(int port = 0)
 		{
-			throw new NotSupportedException("this build has no JavaScript debugger. It is in the editor and in development builds, and with the tick in Project Settings > JavaScript Engine");
+			throw new NotSupportedException(NoTools);
 		}
 
 		/// <summary>Not in this build.</summary>

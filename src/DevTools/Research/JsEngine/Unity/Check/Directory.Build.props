@@ -12,6 +12,6 @@
     <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER</DefineConstants>
     <!-- The finished game has the tick of each module, and the editor none. -->
     <DefineConstants Condition="'$(Player)' == 'true'">$(DefineConstants);$(Symbols)</DefineConstants>
-    <DefineConstants Condition="'$(Player)' != 'true'">$(DefineConstants);UNITY_EDITOR</DefineConstants>
+    <DefineConstants Condition="'$(Player)' != 'true'">$(DefineConstants);UNITY_EDITOR;ENABLE_PROFILER</DefineConstants>
   </PropertyGroup>
 </Project>

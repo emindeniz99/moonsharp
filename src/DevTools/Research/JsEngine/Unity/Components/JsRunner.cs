@@ -112,12 +112,24 @@ namespace JsEngine
 						JsBehaviour b = all[k];
 						System.Action<float> method = phase == Phase.Update ? b.UpdateEach : phase == Phase.Fixed ? b.FixedEach : b.LateEach;
 
-						if (method != null && b.IsOn)
-							method(seconds);
+						if (method == null || !b.IsOn)
+							continue;
+
+						// The class of the script in Unity's Profiler. A release build has no such symbol.
+#if ENABLE_PROFILER
+						b.Marker.Begin();
+#endif
+						method(seconds);
+#if ENABLE_PROFILER
+						b.Marker.End();
+#endif
 					}
 				}
 				catch (JsException e)
 				{
+#if ENABLE_PROFILER
+					all[k].Marker.End();
+#endif
 					JsBehaviour b = all[k++];
 					b.Failed(e, m_Frame, phase == Phase.Update ? !b.HadUpdate : phase == Phase.Fixed ? !b.HadFixedUpdate : !b.HadLateUpdate);
 				}

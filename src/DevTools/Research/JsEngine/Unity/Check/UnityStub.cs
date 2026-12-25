@@ -538,6 +538,20 @@ namespace UnityEditor
 	public static class AssetDatabase { public static string[] FindAssets(string filter, string[] folders) { return Directory.GetFiles("Assets", "*.*s", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js")).ToArray(); } public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
 }
 
+namespace Unity.Profiling
+{
+	public struct ProfilerCategory { public static ProfilerCategory Scripts { get { return default; } } }
+
+	public struct ProfilerMarker
+	{
+		public static readonly List<string> Open = new List<string>(), Seen = new List<string>();
+		readonly string m_Name;
+		public ProfilerMarker(ProfilerCategory category, string name) { m_Name = name; }
+		public void Begin() { Open.Add(m_Name); Seen.Add(m_Name); }
+		public void End() { if (Open.Count == 0 || Open[Open.Count - 1] != m_Name) throw new InvalidOperationException("the end of " + m_Name); Open.RemoveAt(Open.Count - 1); }
+	}
+}
+
 namespace UnityEditor.Build
 {
 	public struct NamedBuildTarget

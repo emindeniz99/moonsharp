@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace JsEngine
 {
@@ -86,7 +87,6 @@ namespace JsEngine
 			Method(math, "min", 2, (r, at, n, to) => r.Extreme(at, n, to, true));
 			Method(math, "hypot", 2, Hypot);
 			Method(math, "random", 0, (r, at, n, to) => r.Return(to, r.NextRandom()));
-			NoteMath(math);
 			Method(math, "sumPrecise", 1, (r, at, n, to) =>
 			{
 				int c, step;
@@ -114,6 +114,12 @@ namespace JsEngine
 				return step == 0 && r.Return(to, sum.Result());
 			});
 			Define(math, SymbolToStringTag, Flags.Configurable, Value.Of("Math"));
+
+			m_Math = math;
+
+			for (int k = 0; k < m_MathFunctions.Length; k++)
+				m_MathFunctions[k] = math.Slot(math.Shape.Find(NameOf(MathNames[k], true))).Object;
+
 			Define(Global, NameOf("Math", true), Flags.Writable | Flags.Configurable, Value.Of(math));
 		}
 
@@ -232,6 +238,149 @@ namespace JsEngine
 			}
 
 			long BitAt(int k) { return m_Digits[k >> 5] >> (k & 31) & 1; }
+		}
+
+		// Those that a game calls in each frame: with none, one and two arguments.
+		public static readonly string[] MathNames =
+		{
+			"random", "floor", "ceil", "round", "trunc", "abs", "sign", "sqrt", "sin", "cos", "tan", "atan", "exp", "log", "min", "max", "pow", "atan2", "imul", "hypot",
+		};
+
+		readonly object[] m_MathFunctions = new object[MathNames.Length];
+
+		public static int MathArguments(int math) { return math == 0 ? 0 : math < 14 ? 1 : 2; }
+
+		// Math and the global object as they were when somebody looked at them, and where they had Math and its functions then.
+		Shape m_MathShape, m_MathGlobals;
+		readonly int[] m_MathPlaces = new int[MathNames.Length];
+		PlainObject m_Math;
+		int m_MathPlace;
+		bool m_IsMathHidden; // a script has a let, const or class of this name
+
+		bool IsMath(int math)
+		{
+			return (Global.Shape == m_MathGlobals && m_Math.Shape == m_MathShape || LookAtMath())
+				&& Global.At(m_MathPlace).Object == m_Math && m_Math.At(m_MathPlaces[math]).Object == m_MathFunctions[math];
+		}
+
+		// After a name was added somewhere. False: something is not where it was.
+		bool LookAtMath()
+		{
+			m_MathGlobals = m_MathShape = null;
+
+			if (m_IsMathHidden || (m_MathPlace = Global.Shape.Find(NameOf("Math", true))) < 0)
+				return false;
+
+			for (int k = 0; k < MathNames.Length; k++)
+				if ((m_MathPlaces[k] = m_Math.Shape.Find(NameOf(MathNames[k], true))) < 0)
+					return false;
+
+			m_MathGlobals = Global.Shape;
+			m_MathShape = m_Math.Shape;
+			return true;
+		}
+
+		// Op.MathCall: how many instructions behind it are done with, or 0. They are the call as any other.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int MathCall(ref Instr i, Instr[] code, Value[] K, int bp, int pc)
+		{
+			// (In the island of a debugger other ones follow.)
+			if (code[pc].Op != Op.GetGlobal || !IsMath(i.N))
+				return 0;
+
+			double x = 0, y = 0;
+			int count = i.N == 0 ? 0 : i.N < 14 ? 1 : 2;
+
+			if (count > 0)
+			{
+				ref Value a = ref (i.B >= 0 ? ref Stack[bp + i.B] : ref K[~i.B]);
+
+				if (!a.IsNumber)
+					return 0;
+
+				x = a.Number;
+
+				if (count > 1)
+				{
+					ref Value b = ref (i.C >= 0 ? ref Stack[bp + i.C] : ref K[~i.C]);
+
+					if (!b.IsNumber)
+						return 0;
+
+					y = b.Number;
+				}
+			}
+
+			Stack[bp + i.A].SetNumber(OfMath(i.N, x, y));
+			return 3 + count;
+		}
+
+		double OfMath(int math, double x, double y)
+		{
+			switch (math)
+			{
+				case 0: return NextRandom();
+				case 1: return Math.Floor(x);
+				case 2: return Math.Ceiling(x);
+				case 3: return Round(x);
+				case 4: return x < 0 ? Math.Ceiling(x) : Math.Floor(x);
+				case 5: return Math.Abs(x);
+				case 6: return x > 0 ? 1 : x < 0 ? -1 : x;
+				case 7: return Math.Sqrt(x);
+				case 8: return Math.Sin(x);
+				case 9: return Math.Cos(x);
+				case 10: return Math.Tan(x);
+				case 11: return Math.Atan(x);
+				case 12: return Math.Exp(x);
+				case 13: return Math.Log(x);
+				case 14: return x < y ? x : y < x ? y : x == y ? x == 0 && 1 / y < 0 ? y : x : double.NaN;
+				case 15: return x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN;
+				case 16: return Power(x, y);
+				case 17: return Math.Atan2(x, y);
+				case 18: return unchecked(ToInt32(x) * ToInt32(y));
+				default: return Hypot(x, y);
+			}
+		}
+
+		// Op.MathEnd, after arguments that can have changed Math: Op.MathStart has looked before them. False: the call is to do, for which its function is here now.
+		bool EndMath(int math, int f, int to)
+		{
+			ref Value x = ref Stack[f + 2], y = ref Stack[math < 14 ? f + 2 : f + 3];
+
+			if (!Stack[f].IsNumber)
+				return false;
+
+			if (x.IsNumber && y.IsNumber)
+			{
+				Stack[to].SetNumber(OfMath(math, x.Number, y.Number));
+				return true;
+			}
+
+			Stack[f] = Value.Of((JsFunction)m_MathFunctions[math]);
+			Stack[f + 1] = Value.Of(m_Math);
+			return false;
+		}
+
+
+
+		// What the function below does with two numbers.
+		static double Hypot(double x, double y)
+		{
+			x = Math.Abs(x);
+			y = Math.Abs(y);
+
+			if (double.IsInfinity(x) || double.IsInfinity(y))
+				return double.PositiveInfinity;
+
+			double most = Math.Max(x, y);
+
+			if (!(most > 0))
+				return most;
+
+			double part = x / most, sum = part * part;
+			part = y / most;
+			double next = part * part, total = sum + next;
+			return Math.Sqrt(total) * most;
 		}
 
 		double NextRandom()

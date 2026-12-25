@@ -1325,32 +1325,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
 			s.Options.RegisterVm = registers;
-			long most = 0;
-			s.Globals["measure"] = (Action)(() => most = Math.Max(most, s.MeasureMemory()));
+			long before = 0;
+			int all = 0, larger = 0;
+			s.Globals["begin"] = (Action)(() => before = s.MeasureMemory()); // without the reserve, which has not been used
+			s.Globals["finish"] = (Action)(() =>
+			{
+				all++;
+				larger += s.MeasureMemory() > before + 1000 ? 1 : 0;
+			});
+
+			// Each time below calls that fill more than a quarter of the stacks: with less in them a caught error makes them small.
 			DynValue run = s.DoString(@"
 				local function deep(n) local a, b, c, d = n, n, n, n return deep(n + 1) + a end
-				local function handler(m) measure() pcall(deep, 1) coroutine.wrap(function() xpcall(deep, function(m) measure() pcall(deep, 1) measure() end, 1) end)() measure() return m end
-				local function nested(n) if n > 0 then return xpcall(nested, handler, n - 1) end return deep(1) end
-				return function() for i = 1, 20 do xpcall(deep, handler, 1) nested(5) measure() end end");
+				local function handler(m) begin() pcall(deep, 1) return m end
+				local function below(n)
+					if n > 0 then return (below(n - 1)) end
+					for i = 1, 10 do xpcall(deep, handler, 1) finish() end
+				end
+				return function(n) pcall(below, n) end");
 
-			int bad = 0;
-
-			for (int k = 0; k < 100; k++)
+			foreach (int depth in new[] { 200, 400, 800 })
 			{
-				long limit = s.MeasureMemory() + 20000 + 1511 * k;
-				s.MemoryLimit = limit;
-				most = 0;
-
-				try { s.Call(run); }
-				catch (ScriptRuntimeException) { most = long.MaxValue; } // no memory outside of every xpcall
-
-				s.MemoryLimit = 0;
-				bad += most > limit ? 1 : 0;
+				for (int k = 0; k < 20; k++)
+				{
+					s.MemoryLimit = s.MeasureMemory() + depth * (300 + 40 * k);
+					s.Call(run, depth);
+					s.MemoryLimit = 0;
+				}
 			}
 
-			// 7 and 12: limits too small for the script, and a little more than the limit until the next measurement. When the
-			// room of the 40 handlers stays, 60 and more.
-			Assert.Less(bad, 25);
+			Assert.Greater(all, 300);
+			Assert.AreEqual(0, larger);
 		}
 
 		// A coroutine has stacks of its own. With a reserve for each, a script could hold as many as it nests handlers.

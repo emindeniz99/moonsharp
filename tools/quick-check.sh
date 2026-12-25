@@ -5,7 +5,7 @@
 #
 #   tools/quick-check.sh
 #
-# Needs the .NET SDK (run it through mise, or where mise is active), Python 3 and rsync. Every check runs, also after
+# Needs the .NET SDK (run it through mise, or where mise is active), Python 3, rsync and, once, the network. Every check runs, also after
 # one that failed; the exit code is 1 when one did, and the logs of those that failed stay.
 set -uo pipefail
 
@@ -34,7 +34,7 @@ report() {
   else
     failed=1
     echo "FAILED $2, $seconds s, exit code $code, all of it in $logs/$1.log:"
-    { grep -E ' - [A-Za-z.]*Exception|^FAIL|^RegisterLoop calls|error [A-Z]+[0-9]+|_FAIL|^stale|^Unhandled' "$logs/$1.log" || tail -n 15 "$logs/$1.log"; } | head -n 15 | sed 's/^/         /'
+    { grep -E ' - [A-Za-z.]*Exception|^FAIL|official-suite.txt says: |^RegisterLoop calls|error [A-Z]+[0-9]+|_FAIL|^stale|^Unhandled' "$logs/$1.log" || tail -n 15 "$logs/$1.log"; } | head -n 15 | sed 's/^/         /'
   fi
 }
 
@@ -62,6 +62,8 @@ api() { dotnet run -c Release -v quiet --project $runners/ApiCheck; }
 as_unity() { dotnet build -c Release -clp:ErrorsOnly $runners/UnityTestSources && dotnet run -c Release --project $runners/Il2cppInstructions; }
 soak() { dotnet build -c Release -nologo -v quiet src/DevTools/Soak && timeout 300 dotnet src/DevTools/Soak/bin/Release/net10.0/Soak.dll 100000 5000; }
 phone() { timeout 600 python3 $runners/PhoneCheck/check.py; }
+# Downloads the suite once (150 KB, checked against its SHA-256) into ~/.cache/moonsharp-lua-tests.
+official() { timeout 600 python3 src/DevTools/Research/Lua55/official-suite.py; }
 
 definitions() {
   local host
@@ -88,6 +90,7 @@ check definitions "LuaCATS definitions of the sample hosts"
 check as_unity "compiled as Unity compiles it, and no IL that il2cpp cannot convert"
 check soak "100,000 frames of a made-up game"
 check phone "phone test without a phone"
+check official "the official tests of Lua 5.5.1: what passed still passes, what stops stops where it did"
 
 [ "$failed" -eq 0 ] && { rm -rf "$logs"; echo "all ok, $SECONDS s"; }
 exit "$failed"

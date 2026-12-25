@@ -208,6 +208,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   ([left](research/2026-12-24-arm64-publication.md#what-is-left)).
 - **Libraries:** 28 from LuaRocks ran against real Lua ([libraries.md](libraries.md)). Not tried: those with C parts, and four without a
   source rock (lume, moses, luafun, tween). The run is not in CI, because it downloads from luarocks.org and lua.org.
+- **Tests:** `official-suite.py` of Lua 5.5 runs in `tools/quick-check.sh` and in no workflow: a step in the `developer-tools` job
+  of `ci.yml` would be one line, and a download from lua.org in each run.
 - **Tests:** run the official suite of Lua 5.2 in CI, with `suite/workarounds.txt` shrinking. Nothing measures that a coroutine with
   `AutoYieldCounter` gives the fast path back. After one failed assertion, `TestRunner` repeats its message in every later failure.
   `QueueOverGrowingIntegerKeysStaysSmall` failed as NativeAOT code on ARM64 macOS; its next run there prints the number. Dead code in the
@@ -222,7 +224,7 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
 ### What Lua 5.5 mode still lacks
 
 Each line was run against Lua 5.5.1 on 2026-12-24. Of the 32 files of [the official test
-suite](../src/DevTools/Research/Lua55/official-suite.md) 13 pass, and most of the others stop at one of these. What is different on purpose
+suite](../src/DevTools/Research/Lua55/official-suite.md) 15 pass, and most of the others stop at one of these. What is different on purpose
 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 
 - **`<close>`:** a `__close` handler cannot yield, and a coroutine cannot close itself.
@@ -233,9 +235,11 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
   code point above `10FFFF` is a syntax error.
 - **Small, from the official tests**, each with its price in [the list of the
-  stops](../src/DevTools/Research/Lua55/official-suite.md#what-is-behind-each-stop-and-what-a-repair-would-cost): `global _ENV` is refused
-  where it is declared and not at the first global after it; "number has no integer representation" does not name the variable; `pcall(t)`
-  does not follow a `__call` that is a table with a `__call`, and no chain is "too long"; error messages do not use `__name` for the type;
+  stops](../src/DevTools/Research/Lua55/official-suite.md#what-is-behind-each-stop-and-what-a-repair-would-cost): `global _ENV = 1` is a syntax
+  error ("_ENV is global when accessing variable '_ENV'") where Lua compiles it; a chain of more than 15 `__call` is not "too long" (100 are
+  followed); the message of a wrong argument says "userdata" for a file and not `FILE*`, and "table" without the `__name` where the library
+  reads the argument as a number or a string by itself (`("x"):rep(t)`); a call follows a chain of `__call` in a Lua 5.2 script too, where
+  Lua 5.2 looks once (`pcall` does as 5.2 does);
   `debug.getinfo` inside a `__close` handler after an error still sees the function that failed.
 - **Players for ARMv7:** `MOONSHARP_COMPACT_VALUES` has run on no device.
 

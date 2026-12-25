@@ -410,7 +410,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				string error = NumberOperator55(op, ref ln, ref rn, ref result);
 
 				if (error != null)
-					return Raise(new ScriptRuntimeException(error));
+				{
+					long whole;
+					return Raise(bitwise ? NoIntegerError(instructionPtr - 1, ToInteger(ref ln, out whole) ? 0 : 1) : new ScriptRuntimeException(error));
+				}
 
 				items[top - 1].SetNil();
 				items[top - 2].Set(result);
@@ -436,8 +439,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				leftWrong = true;
 			}
 
-			return Raise(NamedTypeError(bitwise ? BitwiseOperation : ArithmeticOperation, wrong.Type, instructionPtr - 1, leftWrong ? 1 : 0)
-				?? new ScriptRuntimeException("attempt to {0} a {1} value", bitwise ? BitwiseOperation : ArithmeticOperation, wrong.Type.ToLuaTypeString()));
+			return Raise(NamedTypeError(bitwise ? BitwiseOperation : ArithmeticOperation, wrong.Type, instructionPtr - 1, leftWrong ? 1 : 0, TypeName(ref wrong))
+				?? new ScriptRuntimeException("attempt to {0} a {1} value", bitwise ? BitwiseOperation : ArithmeticOperation, TypeName(ref wrong)));
 		}
 
 		/// <summary>
@@ -475,7 +478,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (IsNumber(n.Type))
 			{
 				if (!ToInteger(ref n, out i))
-					return Raise(new ScriptRuntimeException("number has no integer representation"));
+					return Raise(NoIntegerError(instructionPtr - 1, 0));
 
 				m_ValueStack.PushSlot().SetInteger(~i);
 				return instructionPtr;
@@ -489,8 +492,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return Raise(new ScriptRuntimeException("attempt to unm a 'string' with a 'string'"));
 
 			string what = op == OpCode.Neg ? ArithmeticOperation : BitwiseOperation;
-			return Raise(NamedTypeError(what, v.Type, instructionPtr - 1, 0)
-				?? new ScriptRuntimeException("attempt to {0} a {1} value", what, v.Type.ToLuaTypeString()));
+			return Raise(NamedTypeError(what, v.Type, instructionPtr - 1, 0, TypeName(ref v))
+				?? new ScriptRuntimeException("attempt to {0} a {1} value", what, TypeName(ref v)));
 		}
 
 		// The limit of a for loop over integers (forlimit in lvm.c). True when the loop does not run.
@@ -531,7 +534,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		static ScriptRuntimeException ForError(string what, ref LuaValue value)
 		{
-			return new ScriptRuntimeException("bad 'for' {0} (number expected, got {1})", what, value.Type.ToLuaTypeString());
+			return new ScriptRuntimeException("bad 'for' {0} (number expected, got {1})", what, ScriptRuntimeException.TypeName(value.ToDynValue(), true));
 		}
 
 		/// <summary>

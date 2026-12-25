@@ -141,10 +141,38 @@ namespace MoonSharp.Interpreter
 		/// <returns>The exception to be raised.</returns>
 		public static ScriptRuntimeException CompareInvalidType(DynValue l, DynValue r)
 		{
-			if (l.Type.ToLuaTypeString() == r.Type.ToLuaTypeString())
-				return new ScriptRuntimeException("attempt to compare two {0} values", l.Type.ToLuaTypeString());
+			return CompareInvalidType(l, r, false);
+		}
+
+		internal static ScriptRuntimeException CompareInvalidType(DynValue l, DynValue r, bool lua55)
+		{
+			string left = TypeName(l, lua55), right = TypeName(r, lua55);
+
+			if (left == right)
+				return new ScriptRuntimeException("attempt to compare two {0} values", left);
 			else
-				return new ScriptRuntimeException("attempt to compare {0} with {1}", l.Type.ToLuaTypeString(), r.Type.ToLuaTypeString());
+				return new ScriptRuntimeException("attempt to compare {0} with {1}", left, right);
+		}
+
+		/// <summary>
+		/// The type of a value as an error names it. In a Lua 5.5 script that is the string __name of a table's
+		/// metatable, and "FILE*" for a file (luaT_objtypename).
+		/// </summary>
+		internal static string TypeName(DynValue value, bool lua55)
+		{
+			if (lua55 && value.Type == DataType.Table && value.Table.MetaTable != null)
+			{
+				string name = value.Table.MetaTable.RawGetValue("__name").Object as string;
+
+				if (name != null)
+					return name;
+			}
+			else if (lua55 && value.Type == DataType.UserData && value.UserData.Object is CoreLib.IO.FileUserDataBase)
+			{
+				return "FILE*";
+			}
+
+			return value.Type.ToLuaTypeString();
 		}
 
 		/// <summary>

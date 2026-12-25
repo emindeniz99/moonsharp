@@ -62,6 +62,7 @@ namespace JsEngine
 			SetupArray();
 			SetupSymbol();
 			SetupIterator();
+			SetupIteratorHelpers();
 			SetupString();
 			SetupRegExp();
 			SetupNumber();

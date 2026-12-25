@@ -36,10 +36,14 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   have waiting with `RunJobs()` and hears of rejections that nobody handles through `UnhandledRejection`. `iterators.js` compares the order of all of it with Node.
 - **TypeScript.** Types are dropped; `enum`, `namespace` and parameter fields have code (`types.ts`).
 
-Not there: modules, `yield*` in an async generator, `with` and direct `eval`, big integers, `super()` and `new.target` in an arrow function, and most of the library.
+- **Modules.** The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
+  that the importing functions hold like a captured variable, so an import costs what a closure costs. `import()`, `import.meta.url`, cycles and `await` at the top work (`Tests/modules/`).
+
+Not there: `yield*` in an async generator, `with` and direct `eval`, big integers, `super()` and `new.target` in an arrow function, and most of the library.
 `NotSupportedException` says so while it compiles.
 
-Known gaps: `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; a namespace's exported variable is copied when it is declared; generators inside generators go 200 deep; a function declared in a block is not
+Known gaps: `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; a namespace's exported variable is copied when it is declared; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+cycle is there only when that module starts; generators inside generators go 200 deep; a function declared in a block is not
 visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 
 ## Writing a library function

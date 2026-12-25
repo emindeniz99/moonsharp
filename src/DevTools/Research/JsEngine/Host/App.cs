@@ -33,6 +33,24 @@ static class App
 
 				// A script can give its value later: a function `later` that is asked after the jobs.
 				runtime.UnhandledRejection = v => Console.WriteLine("unhandled: " + runtime.TextOf(v));
+				runtime.ModuleLoader = (specifier, referrer) =>
+				{
+					string path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(referrer.Length > 0 ? referrer : args[1])), specifier));
+					return File.Exists(path) ? new ModuleSource { Name = path, Text = File.ReadAllText(path), IsTypeScript = path.EndsWith("ts") } : null;
+				};
+
+				if (args[1].EndsWith(".mjs") || args[1].EndsWith(".mts"))
+				{
+					JsObject module = runtime.ImportModule(Path.GetFullPath(args[1]));
+					runtime.RunJobs();
+					Value value;
+
+					if (runtime.StateOf(module, out value) == PromiseState.Pending)
+						Console.WriteLine("it still waits");
+
+					return 0;
+				}
+
 				Value result = runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"));
 				runtime.RunJobs();
 				Console.WriteLine(runtime.TextOf(result.IsFunction ? runtime.CallFunction((JsFunction)result.Object, Value.Undefined) : result));

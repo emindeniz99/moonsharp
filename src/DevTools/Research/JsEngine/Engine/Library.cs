@@ -84,6 +84,7 @@ namespace JsEngine
 
 			m_Names.Visit(meter);
 			VisitJobs(meter);
+			VisitModules(meter);
 		}
 
 		// ---- for C# outside ----

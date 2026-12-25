@@ -8,7 +8,7 @@ namespace JsEngine
 		LoadK,      // R(A) = K[B]
 		GetGlobal,  // R(A) = the global with the name of cache C
 		GetUp,      // R(A) = the variable B of the closure, whose name is K[C]
-		SetUp,      // the variable A of the closure, whose name is K[B], = RK(C)
+		SetUp,      // the variable A of the closure, whose name is K[B], = RK(C); N = 1: that declares it
 		GetCell,    // R(A) = the variable in the cell R(B), whose name is K[C]
 		SetCell,    // the variable in the cell R(A), whose name is K[B], = RK(C); N = 1: it must have been declared
 		NewCell,    // R(A) = a cell; N = 1: that must not be read yet
@@ -92,6 +92,7 @@ namespace JsEngine
 		AsyncClose, // R(B) = what to await when the loop is left
 		KeysIn,     // R(A) = the array of the names that for (x in R(A)) visits
 		AddList,    // ...R(B) at the end of the array R(A)
+		Import,     // R(A) = import(R(B)) in the module with the name K[C]
 		Power,      // R(A) = R(B) ** R(C)
 	}
 

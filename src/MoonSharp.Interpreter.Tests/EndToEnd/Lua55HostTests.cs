@@ -919,8 +919,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				log[#log + 1] = tostring(select(2, coroutine.resume(co)))
 				return table.concat(log, '|')");
 
-			// Lua says "running" where this says "normal": the handlers run on the thread that called close.
-			Assert.AreEqual("normal|cannot resume non-suspended coroutine|false|true|dead|cannot resume dead coroutine", r.String);
+			// Lua says "running" where this says "normal": the handlers run on the thread that called close. And
+			// Lua ends the handler at its own coroutine.close(co); here that call answers true and the handler goes on.
+			Assert.AreEqual("normal|cannot resume non-suspended coroutine|true|true|dead|cannot resume dead coroutine", r.String);
 
 			// An exception of the host in the middle of the handlers.
 			script.Globals["fail"] = (System.Action)(() => { throw new System.InvalidOperationException("host"); });

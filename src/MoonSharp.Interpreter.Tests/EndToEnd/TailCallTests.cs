@@ -312,10 +312,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A C# __tostring goes through tostring's continuation too: a number becomes a string, as in Lua 5.2
-		// (luaL_tolstring), and any other value is returned as it is.
+		// (luaL_tolstring), and any other value is returned as it is. Lua 5.5 refuses any other value.
+		[Lua52]
 		[Test]
 		public void ToString_CSharpMetamethodResult()
 		{
+			Script s55 = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s55.Options.UseLuaErrorLocations = true; // as Lua, which gives the error of a C function no position
+			s55.Globals["clrnumber"] = DynValue.NewCallback((ctx, args) => DynValue.NewNumber(7), "clrnumber");
+			s55.Globals["clrtable"] = DynValue.NewCallback((ctx, args) => DynValue.NewTable(ctx.GetScript()), "clrtable");
+
+			Assert.AreEqual("string 7 false '__tostring' must return a string", s55.DoString(@"
+				local n = tostring(setmetatable({}, { __tostring = clrnumber }))
+				local ok, message = pcall(tostring, setmetatable({}, { __tostring = clrtable }))
+				return table.concat({ type(n), n, tostring(ok), message }, ' ')").String);
+
 			Script s = new Script();
 			s.Globals["clrnumber"] = DynValue.NewCallback((ctx, args) => DynValue.NewNumber(7), "clrnumber");
 			s.Globals["clrtable"] = DynValue.NewCallback((ctx, args) => DynValue.NewTable(ctx.GetScript()), "clrtable");

@@ -183,6 +183,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return c == '-' ? MinusFlag : c == '+' ? PlusFlag : c == ' ' ? SpaceFlag : c == '#' ? HashFlag : c == '0' ? ZeroFlag : 0;
 		}
 
+		// Lua 5.5's getformat refuses a specification of 21 or more flags, digits and periods.
+		const int MaxSpec55 = 21;
+
 		// Lua 5.4's checkformat: each conversion takes the flags that C defines for it, a width of two digits
 		// that does not start with '0', and a precision where it means something. i is after the '%'.
 		static void CheckSpec55(string fmt, int i, CallbackArguments args, int arg)
@@ -222,7 +225,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				default: seen = -1; break; // the rarer conversions, and what is none
 			}
 
-			if ((seen & ~allowed) == 0 && digits <= 2 && at - i < 22)
+			if ((seen & ~allowed) == 0 && digits <= 2 && at - i < MaxSpec55)
 				return;
 
 			int end = i;
@@ -230,8 +233,8 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			while (end < fmt.Length && (IsDigit(fmt[end]) || fmt[end] == '.' || Flag(fmt[end]) != 0))
 				end++;
 
-			if (end - i >= 22)
-				throw new ScriptRuntimeException("invalid format string to 'format'");
+			if (end - i >= MaxSpec55)
+				throw new ScriptRuntimeException("invalid format (too long)");
 
 			char conversion = end < fmt.Length ? fmt[end] : '\0';
 			int flags;
@@ -339,7 +342,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					else break;
 				}
 
-				if (i - flagStart >= 6)
+				if (i - flagStart >= 6 && !lua55) // Lua 5.5 counts the characters instead, in CheckSpec55
 					throw new ScriptRuntimeException("invalid format (repeated flags)");
 
 				for (int d = 0; d < 2 && i < n && IsDigit(fmt[i]); d++, i++)

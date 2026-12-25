@@ -207,6 +207,9 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (v.Type == DataType.Number)
 				return DynValue.NewString(v.ToPrintStringPlain());
 
+			if (v.Type != DataType.String && executionContext.Lua55)
+				throw new ScriptRuntimeException("'__tostring' must return a string").WithoutLuaPosition();
+
 			return v.IsVoid() ? DynValue.Nil : v;
 		}, "__tostring");
 

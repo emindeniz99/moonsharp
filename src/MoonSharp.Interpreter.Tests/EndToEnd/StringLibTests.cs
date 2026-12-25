@@ -201,6 +201,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("ciao\t1", printed);
 		}
 
+		[Lua52] // Lua 5.5 refuses a __tostring that returns no string: Lua55LibraryTests
 		[Test]
 		public void ToStringTest()
 		{

@@ -32,5 +32,10 @@ add("text_label", 3000, function (n) { let c = 0; for (let i = 0; i < n; i++) c 
 add("small_calls", 10000, function (n) { function lerp(a, b, t) { return a + (b - a) * t; } function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; } const sq = x => x * x; let s = 0; for (let i = 0; i < n; i++) s = clamp(s + lerp(1, 3, 0.25) - sq(0.5), 0, 1000); return s; });
 add("regexp_scan", 100, function (n) { const l = "12:00:01 Bob took 12 damage from goblin#7; hp=88/100, pos=(12.5, 8.25)"; let c = 0; for (let i = 0; i < n; i++) c = c + l.match(/\d+/g).length + l.replace(/[a-z]+#\d/g, "x").length; return c; });
 add("regexp_test", 1000, function (n) { const r = /^\s*(\w+)\s*:\s*(\d+)\s*$/; let c = 0; for (let i = 0; i < n; i++) if (r.test("  health : 120 ")) c = c + 1; return c; });
+add("text_replace", 1000, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + "Hello {name}, welcome".replace("{name}", "Bob").length + String(i & 63).padStart(6, "0").length; return c; });
+add("number_text", 1000, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + ("" + i / 8).length + (i / 7).toFixed(2).length + Number("12.5") + parseInt("37em"); return c; });
+const save = { level: 3, name: "Dark Forest", size: [64, 48], open: true, boss: null, items: [] }; for (let i = 0; i < 40; i++) save.items.push({ id: i, name: "item " + i, price: i * 1.25, tags: ["a", "b"], pos: { x: i, y: i * 2 }, note: "say \"hi\"\n" }); const saved = JSON.stringify(save);
+add("json_read", 20, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + JSON.parse(saved).items.length; return c; });
+add("json_write", 20, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + JSON.stringify(save).length; return c; });
 return games;
 })()

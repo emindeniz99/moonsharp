@@ -497,13 +497,14 @@ namespace JsEngine
 			if (!RoomForText(length) || !Work(length >> 3))
 				return false;
 
-			var text = new char[length];
+			char[] text = length <= m_Joined.Length ? m_Joined : new char[length];
+			char one = filler[0];
 
 			for (int k = 0, first = start ? 0 : s.Length; k < missing; k++)
-				text[first + k] = filler[k % filler.Length];
+				text[first + k] = filler.Length == 1 ? one : filler[k % filler.Length];
 
 			s.CopyTo(0, text, start ? missing : 0, s.Length);
-			return Return(to, new string(text));
+			return Return(to, new string(text, 0, length));
 		}
 
 		static bool Raw(Runtime r, int at, int count, int to)
@@ -881,6 +882,17 @@ namespace JsEngine
 
 			if (f != null && !Reserve(4, out c))
 				return false;
+
+			if (f == null && !all && s.Length + template.Length <= m_Joined.Length && template.IndexOf('$') < 0)
+			{
+				// The usual one: a short text for a name in another.
+				int rest = found + wanted.Length, end = found + template.Length;
+				s.CopyTo(0, m_Joined, 0, found);
+				template.CopyTo(0, m_Joined, found, template.Length);
+				s.CopyTo(rest, m_Joined, end, s.Length - rest);
+				Charge(24 + 2 * s.Length);
+				return Return(to, new string(m_Joined, 0, end + s.Length - rest));
+			}
 
 			StringBuilder b = TakeBuilder();
 

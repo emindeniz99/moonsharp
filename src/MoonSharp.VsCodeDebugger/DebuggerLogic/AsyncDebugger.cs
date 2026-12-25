@@ -97,7 +97,12 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 		public void RequestPause()
 		{
 			if (!IsStopped)
+			{
 				m_PauseRequested = true;
+
+				if (DebugService != null)
+					DebugService.RequestPause();
+			}
 		}
 
 		public LoadedSource GetSource(int sourceId)

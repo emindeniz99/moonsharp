@@ -79,11 +79,12 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`BinaryChunks.Refused` holds for the host too](#binarychunksrefused-holds-for-the-host-too)
 
 </details>
-<details><summary><b>Debuggers</b> (3)</summary>
+<details><summary><b>Debuggers</b> (4)</summary>
 
 - [Debugger: stops, steps and what a debugger is sent](#debugger-stops-steps-and-what-a-debugger-is-sent)
 - [Debugger: files, large values and the older debugger](#debugger-files-large-values-and-the-older-debugger)
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
+- [A debugger is asked for a pause less often](#a-debugger-is-asked-for-a-pause-less-often)
 
 </details>
 <details><summary><b>Limits, memory and threads</b> (36)</summary>
@@ -5739,3 +5740,23 @@ way. Every runtime writes what .NET wrote, and a Lua 5.5 script what Lua 5.5.1 w
 
 **Affected:** a host on Mono or Unity that stored or compared such a text with one made before; on .NET nothing changes.
 
+## A debugger is asked for a pause less often
+
+While a debugger is attached, the interpreter called `IDebugger.IsPauseRequested` before every instruction and ran the
+script without fused instructions and without register code: 6 to 12 times the time, also with no client and no
+breakpoint. Now it does that only while there is something to look for: until the first statement after the debugger
+came, during a step, while a pause is asked for, and as long as any breakpoint is set. Otherwise the script runs as
+without a debugger, and `IsPauseRequested` is called when a call of the host begins and every 10,000 instructions.
+
+- An `IDebugger` that sets a flag of its own and answers it in `IsPauseRequested` still stops the script, but up to
+  10,000 instructions later, or with the next call of the host. For a stop at the next statement it calls the new
+  `DebugService.RequestPause()`, from any thread; it need not answer true in `IsPauseRequested` then. Both servers of
+  the library do.
+- A breakpoint counts when `DebugService.ResetBreakPoints` or a `DebuggerAction` sets it. One written directly into
+  `SourceRef.Breakpoint` is hit only while the debugger looks for another reason. The field cannot tell the script: it
+  is a public field since 2.0.0, which a compiled debugger writes as a field, and a `SourceRef` does not know its `Script`.
+- A step from a stop at an error goes on in the next statement of a function that ran as register code. It ended in the
+  rest of the line with `pcall` when the function was stack code from its start.
+- The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
+
+**Affected:** hosts with an `IDebugger` of their own. Scripts and the two debug servers: nothing but the speed.

@@ -50,6 +50,7 @@ Processor:RegisterLibrary 1
 Processor:RegisterMember 2
 Processor:RegisterNewObject 1
 Processor:RegisterNewTable 1
+Processor:RegisterPack 1
 Processor:RegisterResults 1
 Processor:RegisterReturn 1
 Processor:RegisterReturnNone 1
@@ -68,7 +69,6 @@ Processor:SavePc 36
 Processor:SelectVarArgs 1
 Processor:StackArithmetic 1
 Processor:StackArithmeticOfIntegers 1
-Processor:StepsByInstruction 1
 Processor:ToFloat 2
 Processor:UseResults 1
 Table:CheckOwnership 2

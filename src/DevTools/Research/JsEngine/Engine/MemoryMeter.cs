@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics;
 
 namespace JsEngine
 {
@@ -8,24 +9,33 @@ namespace JsEngine
 	{
 		readonly HashSet<object> m_Seen = new HashSet<object>(ByReference.Comparer);
 		readonly Stack<object> m_Open = new Stack<object>();
-		long m_Bytes;
+		long m_Bytes, m_Deadline;
+		bool m_IsLate;
 
-		public long Measure(Runtime runtime)
+		// False when the deadline comes first: a walk over 100 MB takes a tenth of a second and more.
+		public bool Measure(Runtime runtime, long deadline, out long bytes)
 		{
+			m_Deadline = deadline;
 			runtime.Visit(this);
 
-			while (m_Open.Count > 0)
+			while (m_Open.Count > 0 && !m_IsLate)
 				Follow(m_Open.Pop());
 
-			return m_Bytes;
+			bytes = m_Bytes;
+			return !m_IsLate;
 		}
 
 		public void Count(long bytes) { m_Bytes += bytes; }
 
 		public void Add(object o)
 		{
-			if (o != null && m_Seen.Add(o))
-				m_Open.Push(o);
+			if (o == null || m_IsLate || !m_Seen.Add(o))
+				return;
+
+			m_Open.Push(o);
+
+			if ((m_Seen.Count & 4095) == 0)
+				m_IsLate = Stopwatch.GetTimestamp() > m_Deadline;
 		}
 
 		public void Add(Value[] values, int count)

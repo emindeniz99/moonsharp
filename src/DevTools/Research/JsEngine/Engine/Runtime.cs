@@ -88,7 +88,12 @@ namespace JsEngine
 
 			if (m_MemoryLeft < 0)
 			{
-				m_MemoryLeft = m_MemoryLimit - new MemoryMeter().Measure(this);
+				long held;
+
+				if (!new MemoryMeter().Measure(this, m_Deadline, out held))
+					return Stop("Error", "the time limit is over");
+
+				m_MemoryLeft = m_MemoryLimit - held;
 
 				if (m_MemoryLeft < m_MemoryLimit / 16)
 					return Stop("RangeError", "out of memory");

@@ -11,6 +11,7 @@ namespace JsEngine
 		public object This; // for the name of its class
 		public int Pc; // of the instruction, -1 for a function of C#
 		public bool Constructs;
+		public bool Waits; // at an await for what ran; without a Function it is a Promise.all or the like, This its Combined and Pc its place there
 	}
 
 	// Where an error was made: the Data of an error object. It becomes a text when somebody reads the stack.
@@ -216,11 +217,57 @@ namespace JsEngine
 					frames[count++] = new TraceFrame { Function = frame.Function, This = Stack[frame.Base].Object, Pc = Math.Max(0, pc - 1), Constructs = frame.Constructs };
 			}
 
+			if (m_Reaction != null && found && count < limit)
+				AddWaiting(ref frames, ref count, limit);
+
 			if (count < frames.Length)
 				Array.Resize(ref frames, count);
 
 			Charge(24 + 32 * count);
 			return frames;
+		}
+
+		// The functions that wait for the one that runs now, by the promises between them. It has to be now: when somebody reads the stack, they wait no longer.
+		// A promise for which more than one thing waits ends the way.
+		void AddWaiting(ref TraceFrame[] frames, ref int count, int limit)
+		{
+			JsObject promise = PromiseBehind(m_Reaction);
+
+			while (promise != null && count < limit)
+			{
+				List<Reaction> all = ((PromiseData)promise.Data).Reactions;
+
+				if (all == null || all.Count != 1)
+					return;
+
+				Reaction next = all[0];
+				Generator g = next.Awaiter;
+				var combined = (next.OnFulfilled?.Data ?? next.OnRejected?.Data) as Combined ?? next.OnRejected?.Data as Combined;
+
+				if (g != null || combined != null && combined.Kind != Combination.Race)
+				{
+					if (count == frames.Length)
+						Array.Resize(ref frames, limit);
+
+					frames[count++] = g != null ? new TraceFrame { Function = g.Function, This = g.Registers?[0].Object, Pc = Math.Max(0, g.Pc - 1), Waits = true }
+						: new TraceFrame { This = combined, Pc = (next.OnFulfilled?.Data == combined ? next.OnFulfilled : next.OnRejected).InstanceSlots, Waits = true };
+				}
+
+				promise = combined != null ? combined.Target.Promise : PromiseBehind(next);
+			}
+		}
+
+		// The promise that is settled when what waits has run.
+		static JsObject PromiseBehind(Reaction r)
+		{
+			Generator g = r.Awaiter;
+
+			if (g != null)
+				return g.Requests == null ? g.Promise : g.Requests.Count > g.Requests.First ? g.Requests.Items[g.Requests.First].Promise : null;
+
+			// then(resolve, reject) with the functions of a promise: that one goes the same way.
+			var other = r.OnRejected != null ? r.OnRejected.Data as PlainObject : null;
+			return other != null && other.Data is PromiseData ? other : r.Target.Promise;
 		}
 
 		// The text of a property that is plain data, without calling anything.
@@ -258,6 +305,16 @@ namespace JsEngine
 
 		void AppendFrame(StringBuilder text, TraceFrame f)
 		{
+			if (f.Waits)
+				text.Append("async ");
+
+			if (f.Function == null)
+			{
+				Combination kind = ((Combined)f.This).Kind;
+				text.Append(kind == Combination.All ? "Promise.all" : kind == Combination.Any ? "Promise.any" : "Promise.allSettled").Append(" (index ").Append(f.Pc).Append(')');
+				return;
+			}
+
 			FunctionCode code = f.Function.Code;
 			string name = code != null && code.IsTop ? "" : f.Function.Name ?? "";
 
@@ -689,7 +746,7 @@ namespace JsEngine
 				stack = TraceText(text, trace.Frames);
 
 				foreach (TraceFrame one in trace.Frames)
-					if (one.Pc >= 0)
+					if (one.Pc >= 0 && one.Function != null)
 					{
 						f = one.Function;
 						pc = one.Pc;

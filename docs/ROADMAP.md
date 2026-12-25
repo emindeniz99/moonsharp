@@ -254,6 +254,10 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
   another value (`io.stdout.write(t)`) says what the method takes and not "FILE* expected"; a call follows a chain of `__call` in a Lua 5.2 script too, where
   Lua 5.2 looks once (`pcall` does as 5.2 does);
   `debug.getinfo` inside a `__close` handler after an error still sees the function that failed.
+- **From the official tests, by price:** [what each of the 14 files that stop would
+  need](../src/DevTools/Research/Lua55/official-suite.md#for-the-owner-what-it-would-cost), every failed check of each and not only the first.
+  In the order proposed there: a metatable for files that scripts see; `string.dump` of a function with upvalues; hooks, with a plan of
+  their own; then the small ones (an error in a message handler calls it again, "bad self", the `source` of a chunk of `load`).
 - **Players for ARMv7:** `MOONSHARP_COMPACT_VALUES` has run on no device.
 
 ## Open: C# types and calls

@@ -181,8 +181,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 
 			// Without the closing brace the digits were read as a decimal escape.
-			foreach (string code in new[] { "return '\\u{41'", "return '\\u{ 4'", "return '\\u{'", "return '\\u'" })
-				StringAssert.Contains("unfinished string", Assert.Throws<SyntaxErrorException>(() => new Script().DoString(code)).Message);
+			foreach (string code in new[] { "return '\\u{41'", "return '\\u{ 4'", "return '\\u{'" })
+				StringAssert.Contains("'}' missing, or unicode code point too large after '\\u'", Assert.Throws<SyntaxErrorException>(() => new Script().DoString(code)).Message);
+		}
+
+		// The string has its closing quote and the escape has not all it needs: the message said "unfinished string".
+		// Lua: "hexadecimal digit expected", "missing '{'", "missing '}'".
+		[Test]
+		public void AStringThatEndsInsideAnEscape_NamesTheEscape()
+		{
+			var expected = new Dictionary<string, string>
+			{
+				{ "return 'abc\\x'", "hexadecimal digit expected near '\\x'" },
+				{ "return \"\\x5\"", "hexadecimal digit expected near '\\x5'" },
+				{ "return 'abc\\u'", "'{' expected near '\\u'" },
+				{ "return 'abc\\u{11'", "'}' missing, or unicode code point too large after '\\u'" },
+				{ "return 'abc\\u{11r'", "'}' missing, or unicode code point too large after '\\u'" },
+				{ "return 'abc", "unfinished string near 'abc'" },
+				{ "return 'abc\\", "unfinished string near 'abc\\" },
+				{ "return 'abc\\x41'", null },
+			};
+
+			foreach (bool lua55 in new[] { true, false })
+			{
+				foreach (KeyValuePair<string, string> pair in expected)
+				{
+					var script = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+
+					if (pair.Value == null)
+						Assert.AreEqual("abcA", script.DoString(pair.Key).String);
+					else
+						StringAssert.Contains(pair.Value, Assert.Throws<SyntaxErrorException>(() => script.DoString(pair.Key), pair.Key).Message, pair.Key);
+				}
+			}
 		}
 
 		[Test]

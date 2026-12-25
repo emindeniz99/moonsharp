@@ -121,7 +121,22 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | The host's interrupt or a C# exception that is no script error passes a `<close>` variable | does not exist | The host has stopped the script, and no Lua code runs any more: a `__close` that is a Lua function is not called. One that is a C# function is called once with the exception's message; what it throws is dropped, a call into the script from it is refused, and the host gets its own exception |
 | Many `<close>` variables in nested calls whose handlers all raise an error | linear in the depth | each handler's error is unwound through the frames above it, so the time grows with the square of the depth; the instruction limit and the interrupt handler count all of it |
 | `for v in next, nil do end` | "bad argument #1 to 'for iterator'" | "bad argument #1 to 'next'" |
-| `load("\27Lua", "b", "t")` | "attempt to load a binary chunk (mode is 't')" | a syntax error: real Lua's bytecode is read as source. For a dump made here `mode` counts, with Lua's messages |
+| `load("\27Lua", "b", "t")` | "attempt to load a binary chunk (mode is 't')" | a syntax error: a binary chunk is a dump of this interpreter, which `mode` lets in or not; any other text is text, whatever its first byte |
+| `string.dump(f)` where `f` has upvalues, and loading a dump of real Lua | the dump has no upvalues: the loaded function gets new ones, nil | "function arg has upvalues other than _ENV", so that no function comes back with other variables than it had; and the format is this interpreter's, so `load` refuses Lua's dump and Lua ours |
+| `debug.sethook`, `debug.gethook` | call a function at each line, call, return or count | not there: the instruction loop asks for no hook. A host counts with `InstructionLimit` and stops with the debugger or `Script.Interrupt` |
+| `getmetatable(io.stdout)`, `io.stdout.close()` without a file | a table with `__name = "FILE*"`, `__index`, `__gc` and `__close`, shared by all files; "FILE* expected, got no value" | nil: a file is a C# object that knows its methods, so a method works without its file too, and no script can change what every file does |
+| A file that the script left open | written out and closed when the collector takes it, so after `collectgarbage()` | when .NET finalizes it, or when the program ends: `collectgarbage()` does not wait for finalizers |
+| `f:setvbuf("line")` | writes out at each line end | writes out at each write |
+| `f:close()` after `f:flush()` failed on a full device | true | nil and the error of the device again: .NET's stream still holds what it could not write. The file is closed in both |
+| `debug.upvalueid(f, n)` | a light userdata | a number: there is no light userdata. Two ids are equal when the upvalue is the same, which is what the function is for |
+| `require` of a module that is not there | the message lists `package.preload`, each file of `package.path` and each of `package.cpath` | `package.preload` and the names that the script loader tried: there are no C libraries, and `package.searchers` has two entries |
+| An error inside the message handler of `xpcall` | the handler is called again with the new error, up to the limit of the C stack | "error in error handling" at once, as Lua 5.2 does |
+| A chunk name of more than 60 characters, in a message | cut, with `...` | whole |
+| `debug.getinfo(2)` inside a `__close` handler that an error runs | `pcall`, or whatever catches the error: the function that failed is gone | the function that failed: handlers run before its frame is taken off |
+| `calling 'sub' on bad self` for `obj:sub()` where `obj` is no string | that text | "bad argument #1 to 'sub' (string expected, got table)" |
+| `for k in` with the value on a later line, and it is no function | the line of the value, "(for iterator 'for iterator')" | the line of `for`, "near 'for..in'" |
+| More than 250 formats for `io.lines` or `f:read`, more than 254 results of a function, 200 locals, 255 upvalues | "too many arguments", "too many returns", "too many local variables", "too many upvalues": the limits of C Lua's stack and of its instructions | no such limits; `Script.MemoryLimit` and the depth of the stack end what grows too far |
+| `collectgarbage("param", "pause", 100)`, `collectgarbage("count")` after `table.create(n)`, `table.create(0, 2^31 - 1)` | the parameter is kept; the count grows by the table; "table overflow" | the default again, because the collector is .NET's; the count is what .NET reports, in its steps; the size is a hint, and a table is made |
 
 ## Only here
 

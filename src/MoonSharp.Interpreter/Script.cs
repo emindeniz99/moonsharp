@@ -957,6 +957,8 @@ namespace MoonSharp.Interpreter
 			string chunkName = string.Format("{0}", codeFriendlyName ?? "chunk_" + m_Sources.Count.ToString());
 
 			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
+			source.IsFile = m_LoadingFile;
+			m_LoadingFile = false;
 
 			return Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable), checkOnly);
 		}
@@ -1176,6 +1178,22 @@ namespace MoonSharp.Interpreter
 
 			object code = Options.ScriptLoader.LoadFile(filename, globalContext ?? m_GlobalTable);
 
+			try
+			{
+				m_LoadingFile = true;
+				return LoadFileCode(code, filename, globalContext, friendlyFilename, mode);
+			}
+			finally
+			{
+				m_LoadingFile = false;
+			}
+		}
+
+		// True while LoadFile compiles what the loader gave: the text is a file's (Lexer.File).
+		bool m_LoadingFile;
+
+		DynValue LoadFileCode(object code, string filename, Table globalContext, string friendlyFilename, string mode)
+		{
 			if (code is string)
 			{
 				return LoadString((string)code, globalContext, friendlyFilename ?? filename, mode);

@@ -418,12 +418,13 @@ namespace MoonSharp.Interpreter.CoreLib
 			else
 			{
 				int level = args.AsInt(arg, name);
+				bool negative = level < 0;
 
 				// Level 0 of a coroutine that waits is yield in Lua, and its function here.
 				if (arg == 1 && processor.State == CoroutineState.Suspended)
 					level--;
 
-				if (level >= 0 && !processor.GetCallInfo(level, out call))
+				if (negative || (level >= 0 && !processor.GetCallInfo(level, out call)))
 					throw ScriptRuntimeException.BadArgument(args.NumberInMessage(arg), name, "level out of range");
 
 				local = level < 0 ? null : processor.Local(call.Frame, n, out value, set ? args[arg + 2] : null);

@@ -123,7 +123,7 @@ namespace MoonSharp.Interpreter
 		int m_Count;
 		// a byte, so that it and m_Flags take the four bytes of one int and a table does not grow
 		byte m_Shift;
-		// ReadOnlyFlag, LengthOpenFlag, RunFlag, IntegersFlag, FloatsFlag, IntegerListFlag
+		// ReadOnlyFlag, LengthOpenFlag, RunFlag, IntegersFlag, FloatsFlag, IntegerListFlag, WeakListedFlag
 		byte m_Flags;
 		// the last measurement that counted this table (MemoryMeter)
 		ushort m_Measured;
@@ -139,6 +139,8 @@ namespace MoonSharp.Interpreter
 		const byte FloatsFlag = 32;
 		// The numbers in m_List are integers. The bit in which LuaValue.IntegerType differs from DataType.Number (ListType).
 		const byte IntegerListFlag = 16;
+		// It is in the list of weak tables of its script (Script.AddWeakTable), for as long as it lives.
+		const byte WeakListedFlag = 64;
 
 		// 0 or a key with a value. It is the border, t[m_Length + 1] == nil, unless LengthOpenFlag is set.
 		int m_Length;
@@ -293,6 +295,9 @@ namespace MoonSharp.Interpreter
 		/// Reads the value of number key <paramref name="key"/> into <paramref name="value"/> when it is in the array
 		/// part and not nil; else false, with <paramref name="value"/> unchanged.
 		/// </summary>
+#if ENABLE_IL2CPP // il2cpp compiles each file of C++ alone, so without this it is a call
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		internal bool TryGetArrayValue(double key, ref LuaValue value)
 		{
 			LuaValue[] arr = m_Array;
@@ -375,6 +380,9 @@ namespace MoonSharp.Interpreter
 		/// the array part and not nil; else false, also for a read-only table, whose error the general path raises, and for
 		/// one with floats only, for which it converts.
 		/// </summary>
+#if ENABLE_IL2CPP // il2cpp compiles each file of C++ alone, so without this it is a call
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		internal bool TrySetArrayValue(double key, ref LuaValue value)
 		{
 			LuaValue[] arr = m_Array;
@@ -668,7 +676,7 @@ namespace MoonSharp.Interpreter
 				return;
 			}
 
-			meter.Bytes += MemoryMeter.TableBytes;
+			meter.Bytes += (m_Flags & WeakListedFlag) == 0 ? MemoryMeter.TableBytes : MemoryMeter.TableBytes + MemoryMeter.WeakTableBytes;
 			meter.Add(m_MetaTable);
 
 			if (m_List != null)
@@ -785,6 +793,17 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Lists the weak keys and values that the walk did not reach.
 		/// </summary>
+		/// <summary>
+		/// Makes room for <paramref name="count"/> calls of <see cref="RemoveWeak"/>, which allocate nothing then.
+		/// </summary>
+		internal void ReserveRemovals(int count)
+		{
+			if (m_Pending == null)
+				m_Pending = new List<int>();
+
+			m_Pending.Capacity = Math.Max(m_Pending.Capacity, m_Pending.Count + count);
+		}
+
 		internal void FindWeakParts(WeakEntries weak)
 		{
 			int mode = WeakMode();
@@ -3156,20 +3175,23 @@ namespace MoonSharp.Interpreter
 				if (value != null && (m_Owner == null || value.m_Owner != m_Owner))
 					this.CheckScriptOwnership(value);
 
-				m_MetaTable = value;
+				if (value != null && (value.MetaAbsent & Processor.MetaMode) == 0 && (m_Flags & WeakListedFlag) == 0)
+					NewMode(value);
 
-				if (value != null && (value.MetaAbsent & Processor.MetaMode) == 0)
-					NewMode();
+				m_MetaTable = value;
 			}
 		}
 		private Table m_MetaTable;
 
-		void NewMode()
+		void NewMode(Table metatable)
 		{
 			LuaValue mode;
 
-			if (Processor.RawGetMetamethod(m_MetaTable, "__mode", Processor.MetaMode, out mode) && m_Owner != null)
+			if (Processor.RawGetMetamethod(metatable, "__mode", Processor.MetaMode, out mode) && m_Owner != null)
+			{
 				m_Owner.AddWeakTable(this);
+				m_Flags |= WeakListedFlag;
+			}
 		}
 
 

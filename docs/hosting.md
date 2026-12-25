@@ -171,10 +171,10 @@ conversion of a result to JSON.
 
 The compiler asks the handler too, for each 1,024 tokens it reads and instructions
 it writes, when a script calls `load`, `require` or `dynamic.eval`. These do
-count as instructions, so an instruction limit stops a long `load` as well. The
-source that the host itself brings with `load`, `run` or `validate` is compiled
-before the call into Lua starts: its time grows with the length of the source
-(7 MB took 2.2 s on a 4-core Linux x64 machine), and only the memory limit stops it.
+count as instructions, so an instruction limit stops a long `load` as well, that of
+the host too. The source that the host brings with `run` or `validate` is compiled
+before the call into Lua starts: the time limit stops that as well, with the same
+`interrupted` error, whose `chunk` and `line` are `null`. The instruction limit does not.
 
 A function of the host that a script called is not stopped while it runs; its time
 counts when it returns. A script that calls a function that waits 30 ms a hundred
@@ -839,6 +839,8 @@ script normally holds (`MeasureMemory`). The measurements are in
   while a `load` runs, with 128 bytes per token.
 - Between two walks a script close to its limit can go up to a quarter over it.
 - Garbage: the .NET heap holds it until the collector runs.
+- **In a Unity player, plan for three times `MemoryLimit`.** The count has the sizes of .NET. With IL2CPP a script held up to 30% more, and the heap grew to
+  up to 3.3 times the limit and stayed so ([measured](research/2026-12-25-memory-limit-il2cpp.md), not on a phone).
 
 So the limit does not replace a cap on the process. It says which script used the
 memory and stops that one.
@@ -884,7 +886,10 @@ What to know:
   when the next call collects. In the editor (Mono) they can wait for a later collection, when a short call used one of them just before. Do not wait in
   a loop until a certain entry is gone.
 - Entries that stay keep their place in `pairs`, and a loop over the table may collect.
-- With a memory limit a weak table counts in full, since it holds its entries until then.
+- With a memory limit a weak table counts in full, since it holds its entries until then, and 64 bytes more than another table. While it lets go it takes about
+  150 bytes for each entry to decide about, which the limit does not count.
+- `collectgarbage()` in a script with weak tables counts as 100,000 instructions and what it walks over. With a `TimeLimitMs` it stops before the first
+  entry goes when the time is over: 2,000,000 entries take 1.5 s on a desktop, so call `CollectWeakTablesBlocking()` for so many.
 - When only C# holds a function that uses the table (a handler of an event), give the metatable its `__mode` before `setmetatable`, as above. Set later, it is not
   seen there.
 
@@ -1205,7 +1210,7 @@ cached runtime for repeat visits, or a smaller engine for the web.
 
 ## Status
 
-The record of 2026-10-28 and 29, on a 4-core Intel Xeon 2.1 GHz cloud VM, Ubuntu 24.04. The corpus has 458 cases since, all pass on
+The record of 2026-10-28 and 29, on a 4-core Intel Xeon 2.1 GHz cloud VM, Ubuntu 24.04. The corpus has 464 cases since, all pass on
 .NET 10 (2026-12-25), and CI runs them on every host.
 
 | Check | Result |

@@ -244,5 +244,52 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 			}
 		}
+
+		// Below the arguments lie the function and the locals of the script that calls it.
+		[Test]
+		public void InPlaceArguments_AnIndexOutsideTheArgumentsReadsNothing()
+		{
+			CustomConvertersCollection converters = Script.GlobalOptions.CustomConverters;
+
+			foreach (bool registers in new[] { true, false })
+			{
+				var script = new Script(CoreModules.Preset_Complete);
+				script.Options.RegisterVm = registers;
+				int asked = 0;
+				var callback = new CallbackFunction((context, args) =>
+				{
+					foreach (int index in new[] { -1, -2, -3, -4, -5, -100000, int.MinValue, args.Count, int.MaxValue })
+					{
+						for (DataType type = DataType.Nil; type <= DataType.YieldRequest; type++)
+							Assert.IsNull(args.TryGetObject(index, type), index + " " + type);
+
+						Assert.IsFalse(args.TryGetInt32(index, out int i) || args.TryGetInt64(index, out long l) || args.TryGetDouble(index, out double d), index.ToString());
+						Assert.IsNull(args.RawGet(index, false), index.ToString());
+						Assert.AreEqual(DataType.Void, args[index].Type);
+						asked++;
+					}
+
+					return DynValue.Nil;
+				}) { UsesArgumentsOnlyDuringCall = true };
+				script.Globals["take"] = DynValue.NewCallback(callback);
+
+				try
+				{
+					foreach (bool converter in new[] { false, true })
+					{
+						if (converter)
+							converters.SetScriptToClrCustomConversion(DataType.String, typeof(Version), v => null);
+
+						script.DoString("local function f(s, n, t) local a, b, c = 'secret', 7, {} take(1, 'x') return a, b, c end f('p', 5, {})");
+					}
+				}
+				finally
+				{
+					Forget(converters);
+				}
+
+				Assert.AreEqual(18, asked);
+			}
+		}
 	}
 }

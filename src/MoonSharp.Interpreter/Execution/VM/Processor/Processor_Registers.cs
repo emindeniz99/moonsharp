@@ -687,7 +687,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// Not inlined: the compilers of .NET stop inlining in a method that has inlined so much, and the instructions that run
 		// all the time come after many that rarely do.
+#if ENABLE_IL2CPP
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#else
 		[MethodImpl(MethodImplOptions.NoInlining)]
+#endif
 		private void SavePc(int pc)
 		{
 			m_ExecutionStack.Peek().SavedPc = pc;

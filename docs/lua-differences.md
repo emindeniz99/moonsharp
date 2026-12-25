@@ -43,13 +43,15 @@ Bytes from a file or the network are not text until C# decodes them (`Encoding.U
 | In a `pairs` loop: `t[k] = nil` for the current key, then a value for a key that the loop cleared before | goes on (the manual calls a store into a cleared key undefined) | error "invalid key to 'next'": that store forgets every cleared key, the current one too. Clearing alone, and a new value for a key that still has one, are fine |
 | `loadstring == load` | `true` | `false` |
 | `select(2, pcall(assert, nil, "a\0b"))` | `a`: the message of `assert` ends at its first zero (Lua 5.3 and later keep it whole) | `a\0b`, the message as it was given |
-| `_VERSION` | `Lua 5.2` | `MoonSharp 3.0.0.0` in a Lua 5.2 script; `Lua 5.5` in a Lua 5.5 script. A library that asks `_VERSION < "Lua 5.3"` takes the wrong branch in a Lua 5.2 script: one test of luassert |
+| `_VERSION` | `Lua 5.2` | `MoonSharp 3.0.0.0` in a Lua 5.2 script; `Lua 5.5` in a Lua 5.5 script. A library that asks `_VERSION < "Lua 5.3"` takes the wrong branch in a Lua 5.2 script: one test of luassert, seven of luaunit 3.4 |
 | `for k in pairs(io)`, `rawget(io, "stdout")` | `stdin`, `stdout` and `stderr` are fields | they come through `__index`, so that a host can change the stream: `io.stdout` works, `pairs` does not list it. serpent finds the name of `io.stdin` by searching `io` and cannot write it |
 | `io.popen` | starts a program | not there. 18 tests of argparse start the script with it |
 | `math.random` after `math.randomseed(1)` | the C library's numbers | Lua 5.4's generator, the same numbers on every platform |
 | `debug.traceback()` in a function that was called with `return f()` | the caller has no frame any more: one line `(...tail calls...)` | the caller's line is there, with `(tail call)` behind it: more than Lua can say. The levels of `debug.getinfo`, of `error` and of `debug.traceback(msg, level)` do not count it, as in Lua |
 | `setmetatable(t, {__gc = f})` | `f` runs when `t` is collected | `f` never runs |
 | `setmetatable(t, {__mode = "v"})` | `t` does not keep its values alive | `t` keeps them until `collectgarbage()` or a call of the host ([weak tables](hosting.md#weak-tables)) |
+| A cache in a weak table that never asks for a collection, under a memory limit | the entries go before memory runs out | they count in full: "not enough memory" (Lua 5.5 and 5.2). Call `collectgarbage()` where the cache may shrink |
+| `mt["__mo" .. "de"] = "k"` after `setmetatable(t, mt)` | `t` is weak from then on | `t` keeps its entries. The word `__mode` has to be in the code of the script as one text, or in `mt` when `setmetatable` gets it |
 
 The first two rows stay as they are for now: the results here lose no values, and scripts written for this
 interpreter may rely on them. To get the same result everywhere, write the script like this:
@@ -109,6 +111,8 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `global _ENV = 1`, `global a, _ENV = 1, 2` | compiles; the second is "global '_ENV' already defined" when it runs | a syntax error: "_ENV is global when accessing variable '_ENV'". `global _ENV` without a value is as in Lua |
 | `debug.getlocal(level, n)`, `debug.setlocal` | also lists what has no name in the source: `(for state)`, `(temporary)`, `(vararg table)`; a negative `n` is a vararg | the named locals in scope, in the order of their declarations; nil for a negative `n`. A loop over `n` until nil that skips names with `(` sees the same in both |
 | `debug.getinfo(f, "L").activelines`, `debug.getinfo(1, "t").extraargs` | the lines with code; the count of `__call` values before the arguments | nil |
+| `debug.traceback()`: the words of a line | `in upvalue 'check'`, `in local 'f'`, `in field 'run'`, `in method 'update'`, `in global 'error'`, `in metamethod 'index'`: Lua 5.4 and later say what kind of name it is | `in function 'check'` for all of them, as Lua 5.2 says it, and `__index`. luaunit and busted print the lines as they are; a tool that looks for `in function '` finds every named level here |
+| `debug.getinfo(f, "S").source` of a file without `UseLuaErrorLocations` | `@` and the name | the name alone, as the host gave it: there `load(code, "x")` names its chunk `x` too, and nothing tells the two apart. With the option, which a host of Lua libraries sets, it is `@` and the name |
 | A chain of more than 15 `__call` | "'__call' chain too long" | followed up to 100; then "attempt to call a table value" |
 | `__close` that yields | the coroutine yields and closes the rest when it is resumed | "attempt to yield across a CLR-call boundary": `__close` is called as the other metamethods are. The one gap of `<close>`: a closer that has to wait (a coroutine-driven scheduler) cannot |
 | `coroutine.close()` or `coroutine.close(coroutine.running())` inside a coroutine | closes the coroutine, which ends there | "cannot close a running coroutine" |

@@ -133,13 +133,18 @@ abstract class FixtureConformanceTest {
         String chunk = c.path("chunk").asText(c.get("name").asText());
         return switch (op) {
             case "invoke" -> host.invokeJson(context, c.get("module").asText(), c.get("function").asText(), Fixtures.argsJson(c));
-            case "load" -> host.load(context, chunk, c.get("source").asText());
-            case "validate" -> host.validate(context, chunk, c.get("source").asText());
-            case "run" -> host.run(context, chunk, c.get("source").asText(),
+            case "load" -> host.load(context, chunk, source(c));
+            case "validate" -> host.validate(context, chunk, source(c));
+            case "run" -> host.run(context, chunk, source(c),
                 c.hasNonNull("inputJson") ? c.get("inputJson").asText()
                     : c.has("input") ? Json.MAPPER.writeValueAsString(c.get("input")) : null);
             default -> throw new IllegalArgumentException("unknown op " + op);
         };
+    }
+
+    /** "repeat" makes a long source of a short one. */
+    private static String source(JsonNode c) {
+        return c.get("source").asText().repeat(c.path("repeat").asInt(1));
     }
 
     private void record(String key, String detail) {

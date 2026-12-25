@@ -134,9 +134,12 @@ the days, the risk, and the cheapest experiment that could stop it.
    ([results](../tools/arm64/results/2026-12-25-games.md)). The nine games take 0.61 to 0.64 of the stack engine's time on a Neoverse N2 and
    0.65 to 0.67 on an Apple M1. A phone is still to run.
 3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in both engines and in later versions.
+   In speed it gives an IL2CPP game 3.5% fewer instructions at most (x64; [measured](research/2026-12-25-il2cpp-inlining.md#tried-and-not-kept)),
+   and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
 4. **The call from register code into C#** without the way through the stack engine: on two branches, see above.
 5. **No stack code at load**: it is 21% of the work and 35% of the memory of a load, and none of it runs when each function has register
-   code. Errors, the debugger and dumps read it today.
+   code. Errors, the debugger and dumps read it today. It is 44% of what a script holds of its source, and four smaller changes
+   take another quarter ([ranked](research/2026-12-25-kept-by-a-load.md)).
 6. **Reading again on a phone**: `self.pos.x` as one instruction (branch `perf/register-paths`) takes 119 of the 405 write barriers out of
    `game_entities` and gains less than 3% on x64, and a shorter Lua call (`perf/register-calls`) 2.6% over the nine games, which is what
    the layout of the code moves by itself. Neither is built. A phone on which a barrier or a call costs more would change that.
@@ -231,6 +234,12 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
   every frame; `getlocal` and `setlocal` list the named locals only, without Lua's `(for state)`, `(temporary)` and the varargs at negative
   numbers; level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
   no metatable.
+- **Test frameworks** ([libraries](libraries.md#lua-libraries-from-luarocks)): luaunit 3.4 and busted's core print what they print in
+  Lua. Open, each a decision more than work: the words of `debug.traceback` in a Lua 5.5 script (`in upvalue 'f'` in Lua 5.4 and
+  later, `in function 'f'` here; three lines of code, five tests that have the old text, and every host's log changes); `_VERSION`
+  in a Lua 5.2 script (`MoonSharp 3.0.0.0`: seven tests of luaunit and one of luassert take the branch of a later Lua); the name of
+  a metamethod's frame in `debug.getinfo` (`index` in Lua 5.5, nil here). busted's command line was not run: it needs
+  LuaFileSystem, luasystem and lua-term, which a host would have to give as C# modules.
 - **The rest:** no `io.popen`; `pairs(io)` does not list the standard streams; a file has no metatable that a script can see;
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
   code point above `10FFFF` is a syntax error.

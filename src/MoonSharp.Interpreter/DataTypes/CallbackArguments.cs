@@ -165,7 +165,7 @@ namespace MoonSharp.Interpreter
 			/// </summary>
 			internal bool Unconverted(int index, DataType type)
 			{
-				return index < m_Count && !m_Options.CustomConverters.ConvertsFrom(type);
+				return (uint)index < (uint)m_Count && !m_Options.CustomConverters.ConvertsFrom(type);
 			}
 
 			// The value where it lies, which may be a tuple.
@@ -272,7 +272,7 @@ namespace MoonSharp.Interpreter
 		{
 			DynValue v;
 
-			if (index >= m_Count)
+			if ((uint)index >= (uint)m_Count)
 				return null;
 
 			if (m_Args == null)
@@ -312,7 +312,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal LuaValue GetLuaValue(int index)
 		{
-			if (index >= m_Count)
+			if ((uint)index >= (uint)m_Count)
 				return LuaValue.Nil;
 
 			// Nearly every argument, with one copy.
@@ -331,7 +331,7 @@ namespace MoonSharp.Interpreter
 		// The argument at index as RawGet(index, false) ?? DynValue.Void gives it, without creating a DynValue.
 		internal LuaValue ValueAt(int index)
 		{
-			if (index >= m_Count)
+			if ((uint)index >= (uint)m_Count)
 				return LuaValue.Void;
 
 			return m_Args == null ? ((StackArguments)this).Value(index) : RawGet(index, false).ToLuaValue();

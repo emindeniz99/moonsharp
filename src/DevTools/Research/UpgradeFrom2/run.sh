@@ -24,8 +24,8 @@ for what in host tutorials silent; do
     done
 done
 echo "diff $here/results/host-2.0.0.txt $here/results/host-lua52.txt shows them"
-# Another result without an error on either side: what a game does not notice by itself.
+# Another result without an error on either side, nor in a pcall of the case: what a game does not notice by itself.
 for version in lua52 lua55; do
     paste -d '\n' "$here/results/silent-2.0.0.txt" "$here/results/silent-$version.txt" \
-        | awk -v v="$version" 'NR % 2 { old = $0; next } old != $0 && old !~ /\| ERROR/ && $0 !~ /\| ERROR/ { n++; print old; sub(/^[^|]*/, "      now "); print } END { print "== silent: " n + 0 " results differ without an error as " v }'
+        | awk -v v="$version" 'NR % 2 { old = $0; next } old != $0 && old !~ /\| ERROR/ && $0 !~ /\| ERROR/ && !(old ~ /\| true,/ && $0 ~ /\| false, \047/) { n++; print old; sub(/^[^|]*/, "      now "); print } END { print "== silent: " n + 0 " results differ without an error as " v }'
 done

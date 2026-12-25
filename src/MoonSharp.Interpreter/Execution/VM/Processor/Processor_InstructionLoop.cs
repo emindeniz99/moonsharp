@@ -1640,6 +1640,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Stops the script when its time is over, without the interrupt handler, which can call Lua.
+		/// </summary>
+		internal void CheckTime()
+		{
+			if (m_Debug.EntryDepth > 0 && IsOver(ref m_Debug.Deadline, ref s_CallHadMore))
+				throw Stop(LastCount(m_Debug));
+		}
+
+		/// <summary>
 		/// Reports an operation that goes over a string once: a step for 16 characters. Without it a script
 		/// could copy a string of a million characters 10,000 times, seconds of work, between two looks at the
 		/// interrupt handler.
@@ -1703,7 +1712,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private long DeadlineFromNow()
 		{
-			return m_Script.TimeLimitMs == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * m_Script.TimeLimitMs / 1000;
+			int limit = m_Script.TimeLimitMs; // once: another thread may set it
+			return limit == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * limit / 1000;
 		}
 
 		/// <summary>

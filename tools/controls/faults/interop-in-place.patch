@@ -9,8 +9,8 @@ index 904d2730..cad0d123 100644
  			/// </summary>
  			internal bool Unconverted(int index, DataType type)
  			{
--				return index < m_Count && !m_Options.CustomConverters.ConvertsFrom(type);
-+				return index < m_Count;
+-				return (uint)index < (uint)m_Count && !m_Options.CustomConverters.ConvertsFrom(type);
++				return (uint)index < (uint)m_Count;
  			}
  
  			// The value where it lies, which may be a tuple.

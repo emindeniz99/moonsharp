@@ -6,7 +6,7 @@ bindings, and gives the difference for each type or member: machine code and the
 object file of the compiler, which holds no runtime and no link order. Without bindings the program calls every member
 itself, so that both programs contain the classes. Not IL2CPP: see README.md.
 
-  size.py WORK [--root CHECKOUT] [--rid linux-x64|linux-arm64] [--size] [--keep] [case ...]
+  size.py WORK [--root CHECKOUT] [--rid linux-x64|linux-arm64] [--size] [--sources] [case ...]
 """
 import argparse, collections, os, re, shutil, subprocess, sys
 
@@ -98,9 +98,16 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('work'); p.add_argument('case', nargs='*')
     p.add_argument('--root', default=os.path.join(HERE, '../../../..')); p.add_argument('--rid', default='linux-x64')
-    p.add_argument('--size', action='store_true', help='optimize for size, as Unity does on Android'); p.add_argument('--per', type=int, default=10)
+    p.add_argument('--size', action='store_true', help='optimize for size, as Unity does on Android')
+    p.add_argument('--sources', action='store_true', help='only write the programs, for UnityLocal/size.sh'); p.add_argument('--per', type=int, default=10)
     a = p.parse_args()
     a.work = os.path.abspath(a.work)
+
+    if a.sources:
+        for name, types, members in [('game', 50, GAME), ('none', 0, {}), ('empty', 50, {})] + [('k%d' % k, 50, {kind: a.per}) for k, kind in enumerate(KINDS) if kind in a.case]:
+            for bound in (True, False):
+                write('%s/%s-%s' % (a.work, name, 'bound' if bound else 'plain'), types, members, bound)
+        return
 
     for project, folder, more in (('src/MoonSharp.Interpreter', 'lib', ['-f', 'netstandard2.0']), ('src/MoonSharp.SourceGenerator', 'gen', [])):
         code, text = run(['dotnet', 'build', os.path.join(a.root, project), '-c', 'Release', '-nologo', '-v', 'q', '-o', a.work + '/' + folder] + more)

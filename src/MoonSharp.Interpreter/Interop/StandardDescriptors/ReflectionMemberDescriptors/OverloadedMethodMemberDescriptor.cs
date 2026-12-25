@@ -804,6 +804,29 @@ namespace MoonSharp.Interpreter.Interop
 			}
 		}
 
+		private CallbackFunction m_CallbackForScripts;
+
+		/// <summary>
+		/// What debug.getinfo gives a script for <see cref="MethodCallback"/>, which the VM calls with an object of the
+		/// class: a script calls it with anything.
+		/// </summary>
+		internal CallbackFunction CallbackForScripts
+		{
+			get
+			{
+				return m_CallbackForScripts ?? (m_CallbackForScripts = new CallbackFunction((context, args) =>
+				{
+					UserData self = args.UserDataAt(0);
+					var descriptor = self?.Descriptor as DispatchingUserDataDescriptor;
+
+					if (descriptor == null || descriptor.FindMethodForCall(Name) != MethodCallback)
+						throw new ScriptRuntimeException("calling '" + Name + "' on bad self");
+
+					return PerformOverloadedCall(context.GetScript(), self.Object, context, new CallbackArguments(args.GetArray(1), false));
+				}, Name) { UsesArgumentsOnlyDuringCall = true, ReusesContext = true });
+			}
+		}
+
 		private CallbackFunction NewMethodCallback()
 		{
 			var callback = new CallbackFunction(

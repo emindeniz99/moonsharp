@@ -189,6 +189,7 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - An IL2CPP game is about 0.6 MB smaller to download (2 MB of machine code): the library no longer brings
   `System.Linq.Expressions` into it, nor a copy of `List` and `Dictionary` for each of its own structs
   ([measured](docs/research/2026-12-25-il2cpp-generics.md)).
+- An IL2CPP game reads and writes upvalues in 0.92 of the time, and scripts of whole games take 0.985 ([measured](docs/research/2026-12-25-il2cpp-inlining.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
   A stack of numbers stays one: `t[#t] = nil` and `table.remove` take the last value and nothing else changes.
@@ -242,6 +243,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
 - The call of a library function costs less: `string.upper`, `string.char` and `math.fmod` take 0.72 to 0.77 of the time, `gsub` and
   `table.concat` 0.89, `string.format` of texts such as `"%s  HP %d/%d"` 0.56 to 0.68 ([measurements](docs/research/2026-12-25-library-calls.md)).
+- `table.concat`, `string.rep`, `string.char` and `table.remove` allocate nothing beside their result, and a loop over `string.gmatch` 88 bytes less
+  ([measurements](docs/research/2026-12-25-text-garbage.md)).
 - A load makes fewer objects: the lists of the tree are arrays of their exact
   length, a block keeps its locals in an array, an operator chain is parsed and
   compiled over shared stacks, and the lexer reads a character of the source
@@ -488,6 +491,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   without limits, and is an error now; `validate` no longer counts against the memory limit of its context;
   a script that gives `require` another value no longer changes what the host loads; `chunk` and `line` of an
   error are the interpreter's, not read from the message ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- Hosts: `timeLimitMs` also stops the compiling of a long source that the host passes to `run` or `validate`, in the worker, the browser
+  and Java alike.
+- Hosts: `ScriptHost` stopped a call that the host made itself through `ScriptHost.Script` with the clock of the operation before it.
 - Hosts: a `ScriptHost` whose scripts call a function of the host that calls the host again kept neither the
   output nor the time limit of the outer call; a context held the buffer of its longest output for good; a
   `load` that answered with an error could run later; a negative limit meant no limit
@@ -818,6 +824,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
 - `debug.getlocal` and `debug.setlocal`, in both versions of Lua: the named locals of a level, the parameters of a function. An
+- `debug.getinfo` gives the `source` of a file as `@` and its name with `UseLuaErrorLocations`, as Lua does. busted reads it to find the line
+  of a failed test, and gave a line of its own code before. luaunit 3.4 and busted's core print what they print in Lua
+  ([libraries](docs/libraries.md)).
   error handler or a test framework can print the locals of the function that failed.
 - A wrong argument is named as in Lua: "FILE* expected", and in a Lua 5.5 script "got FILE*" for a file and the `__name` of a
   table's metatable, in every function of the library.

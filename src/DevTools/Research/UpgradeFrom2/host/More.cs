@@ -163,7 +163,7 @@ static class More
             s.PerformanceStats.Enabled = true;
             s.DoString("local function loop(n) if n == 0 then return 'deep' end return loop(n - 1) end r = loop(100000)");
             L(() => "tail calls: " + s.Globals.Get("r").String + ", stats " + (s.PerformanceStats.GetPerformanceLog().Length > 0));
-            L(() => "recursion: " + Try(s, "local function f(n) return 1 + f(n + 1) end return f(1)").Substring(0, 40));
+            L(() => "recursion: " + Try(s, "local function f(n) return 1 + f(n + 1) end return f(1)").Split('\n')[0]);
             Exception fromThread = null;
             Thread t = new Thread(() => { try { s.DoString("return 1"); } catch (Exception e) { fromThread = e; } });
             t.Start(); t.Join();

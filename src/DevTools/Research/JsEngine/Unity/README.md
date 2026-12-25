@@ -71,6 +71,8 @@ own classes in every script, and underline what is wrong. The file is written an
   when a script makes such objects in every frame.
 - **`import { x } from "./other"`** finds `.ts` and `.js` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
 - **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
+- **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` need `JsGame.Options.Libraries.Add(JsLibrary.BigIntegers);` before
+  the first script.
 - **Types are left out, not checked.** Your code editor checks them (step 6). `enum` and `constructor(private x)` work.
 
 ## When something is wrong

@@ -1448,9 +1448,9 @@ namespace JsEngine
 		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
 
 		// `accessor x = 1` is a field that only the class sees, with a getter and a setter for it: they take its place in the body. The computed names, by field; null without one.
-		static Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>> Accessors(ClassNode c)
+		static Dictionary<PropertyDefinition, Tuple<Expression, Variable>> Accessors(ClassNode c)
 		{
-			Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>> names = null;
+			Dictionary<PropertyDefinition, Tuple<Expression, Variable>> names = null;
 			List<Node> body = null;
 
 			for (int k = 0; k < c.Body.Length; k++)
@@ -1481,8 +1481,8 @@ namespace JsEngine
 				{
 					var v = new Variable { Name = "a name of an accessor", Kind = VariableKind.Const, Captured = true };
 					key = new Identifier { Name = v.Name, Variable = v, Start = p.Start, End = p.End };
-					names = names ?? new Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>>();
-					names.Add(field, new KeyValuePair<Expression, Variable>(p.Key, v));
+					names = names ?? new Dictionary<PropertyDefinition, Tuple<Expression, Variable>>();
+					names.Add(field, new Tuple<Expression, Variable>(p.Key, v));
 				}
 
 				var value = new Variable { Name = "value", Kind = VariableKind.Parameter };
@@ -1541,7 +1541,7 @@ namespace JsEngine
 			foreach (Node member in c.Body)
 				RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : member is PropertyDefinition ? ((PropertyDefinition)member).Decorators : null);
 
-			Dictionary<PropertyDefinition, KeyValuePair<Expression, Variable>> accessors = Accessors(c);
+			Dictionary<PropertyDefinition, Tuple<Expression, Variable>> accessors = Accessors(c);
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
 			int made = Temporary(2), heritage = -1;
@@ -1594,15 +1594,15 @@ namespace JsEngine
 			foreach (Node n in c.Body)
 			{
 				var p = n as PropertyDefinition;
-				KeyValuePair<Expression, Variable> named;
+				Tuple<Expression, Variable> named;
 				Variable key;
 
 				if (p != null && accessors != null && accessors.TryGetValue(p, out named))
-					key = named.Value;
+					key = named.Item2;
 				else if (p != null && p.Computed)
 				{
 					key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
-					named = new KeyValuePair<Expression, Variable>(p.Key, key);
+					named = new Tuple<Expression, Variable>(p.Key, key);
 					(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
 				}
 				else
@@ -1610,7 +1610,7 @@ namespace JsEngine
 
 				key.Scope = m_Scope;
 				NewVariable(key);
-				int save = m_Next, value = Expr(named.Key, Temporary());
+				int save = m_Next, value = Expr(named.Item1, Temporary());
 				Emit(Op.ToKey, value, 0, 0);
 				WriteVariable(key, value, true);
 				m_Next = save;

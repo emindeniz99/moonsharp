@@ -1374,6 +1374,7 @@ MoonSharp.Interpreter.Script.CreateCoroutine(DynValue function): public DynValue
 MoonSharp.Interpreter.Script.CreateCoroutine(object function): public DynValue
 MoonSharp.Interpreter.Script.CreateDynamicExecutionContext(CallbackFunction func = null, int stackFrameIndex = -1): public ScriptExecutionContext
 MoonSharp.Interpreter.Script.CreateDynamicExpression(string code): public DynamicExpression
+MoonSharp.Interpreter.Script.CreateSandboxed(CoreModules modules = 69615, int timeLimitMs = 100, long memoryLimit = 16777216, LuaVersion? languageVersion = null): public static Script
 MoonSharp.Interpreter.Script.DebuggerEnabled: public bool { get; set; }
 MoonSharp.Interpreter.Script.DefaultOptions: public static ScriptOptions { get; }
 MoonSharp.Interpreter.Script.DetachDebugger(): public void
@@ -1404,6 +1405,7 @@ MoonSharp.Interpreter.Script.RunFile(string filename): public static DynValue
 MoonSharp.Interpreter.Script.RunString(string code): public static DynValue
 MoonSharp.Interpreter.Script.SetTypeMetatable(DataType type, Table metatable): public void
 MoonSharp.Interpreter.Script.SourceCodeCount: public int { get; }
+MoonSharp.Interpreter.Script.TimeLimitMs: public int { get; set; }
 MoonSharp.Interpreter.Script.VERSION: public static readonly field string
 MoonSharp.Interpreter.Script.WarmUp(): public static void
 MoonSharp.Interpreter.Script: class : IScriptPrivateResource

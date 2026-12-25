@@ -17,7 +17,7 @@ namespace Tutorials.Chapters
 		static void ChangePlatform()
 		{
 			// This prints "function"
-			Console.WriteLine(Script.RunString("return type(os.exit);").ToPrintString());
+			Console.WriteLine(new Script(CoreModules.Preset_Default).DoString("return type(os.exit);").ToPrintString());
 
 			// Save the old platform
 			var oldplatform = Script.GlobalOptions.Platform;
@@ -27,7 +27,7 @@ namespace Tutorials.Chapters
 			Script.GlobalOptions.Platform = new LimitedPlatformAccessor();
 
 			// This time, this prints "nil"
-			Console.WriteLine(Script.RunString("return type(os.exit);").ToPrintString());
+			Console.WriteLine(new Script(CoreModules.Preset_Default).DoString("return type(os.exit);").ToPrintString());
 
 			// Restore the old platform
 			Script.GlobalOptions.Platform = oldplatform;

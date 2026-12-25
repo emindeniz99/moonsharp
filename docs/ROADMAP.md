@@ -50,6 +50,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-24 | `new Script()` has no files and no system functions on .NET either; `new Script(CoreModules.Preset_Default)` has them ([MIGRATING](MIGRATING.md#new-script-has-no-files-and-no-system-functions-on-net-as-in-unity)). One commit, so that the owner can take it back. | One line gives the same script everywhere, and after a release the change would break more hosts. A plugin compiled against 2.0.0 that needs files needs a new build. |
 | 2026-12-24 | A type that derives from a class of Unity or Godot does not show scripts the inherited members that reach C# by a name in text, nor the static ones ([MIGRATING](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)). | `hero:SendMessage("Secret")` ran private methods. |
 | 2026-12-22 | No cache that gives the same C# object the same userdata, not even as an option. | It saves 56 bytes for a known object, and a new one takes 1.7 to 2.1 times as long ([measured](research/2026-12-22-userdata-identity-cache.md)). A host that passes one object often keeps its `DynValue`. |
 | 2026-10-29 | A callback that the host wrote gets a new `ScriptExecutionContext` for each call. `CallbackFunction.UsesArgumentsOnlyDuringCall` is off until the host sets it. | A host that keeps its context must never see another call's data. The price is 48 bytes a call. |
@@ -249,6 +250,10 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.
+- **Count calls and backward jumps in place of instructions?** `InterruptHandler` gets a number that is another one in register code and in stack code, so
+  a budget does not mean the same after an update. Calls and turns of loops would be the same in both and in later versions. A long straight piece of
+  code has neither, so each start of a function would add its length as the source gives it (statements), and steps of the library stay apart as
+  now. It changes what every budget means, so it belongs in the release that makes register code the default, or nowhere.
 
 ### What Lua 5.5 mode still lacks
 
@@ -391,8 +396,6 @@ For app or game logic that a server sends and every client runs. The owner wante
   10. Until it does something, the documentation for users does not name it.
 - **Fourteen names to take out of the promise or to change now** ([list](research/2026-12-24-promised-api-regrets.md), the most urgent first).
   The first four are new since MoonSharp 2.0.0 and are free to change only until the first release.
-- **What `new Script()` contains on .NET**: files and processes are in `Preset_Default`. A named safe preset beside it, or another default?
-  Unity leaves them out already ([verdict, part 4](research/2026-12-24-next-engine-verdict.md)).
 - **Bytecode from scripts:** branch `feat/binary-chunks-from-loader` starts `BinaryChunks` as `FromScriptLoader`: a text is source, and
   `load(string.dump(f))` returns nil unless the host sets `Allowed` ([MIGRATING](MIGRATING.md#a-text-is-never-bytecode-unless-the-host-says-so)).
   Merge it, or keep `Allowed` as in Lua?

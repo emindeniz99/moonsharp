@@ -205,6 +205,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Goes back to <paramref name="capacity"/> slots, with the values in them.
+		/// </summary>
+		public void ShrinkTo(int capacity)
+		{
+			LuaValue[] old = Items;
+			LuaValue[] items = new LuaValue[capacity];
+			Array.Copy(old, items, capacity);
+			Items = items;
+			Array.Clear(old, 0, old.Length); // see Grow
+		}
+
+		/// <summary>
 		/// The value <paramref name="idxofs"/> slots below the top (0 is the top).
 		/// </summary>
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]

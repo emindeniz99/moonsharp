@@ -13,16 +13,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		const long Limit = 4 * 1024 * 1024;
 
-		// The settings of docs/safe-scripts.md. The time limit there reads the clock each time the handler is called;
-		// this one counts the calls, so that a slow machine gives the same result.
+		// The sandbox of docs/safe-scripts.md with load. The time limit there reads the clock each time the handler is
+		// called; this one counts the calls, so that a slow machine gives the same result.
 		static Script Safe(long memoryLimit = Limit)
 		{
-			Script s = new Script(CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods);
+			Script s = Script.CreateSandboxed(CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods, 0, memoryLimit);
 			int calls = 0;
-			s.Options.BinaryChunks = BinaryChunks.Refused;
 			s.Options.InterruptHandler = n => ++calls % 500 == 0;
-			s.MakeLibrariesReadOnly();
-			s.MemoryLimit = memoryLimit;
 			return s;
 		}
 

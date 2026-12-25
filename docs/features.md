@@ -17,7 +17,8 @@ The list of the original project, brought up to date for this fork.
 * Scripts run as register code; `ScriptOptions.RegisterVm = false` runs them on the stack engine ([register-code.md](register-code.md))
 * Supports dumping/loading bytecode for obfuscation and quicker parsing at runtime
 * An embedded JSON parser (with no dependencies) to convert between JSON and Lua tables
-* Opt-out of Lua standard library modules to sandbox what scripts can access
+* `Script.CreateSandboxed()` for scripts you do not trust: no files, no `load`, no bytecode, read-only libraries, limits on time and memory ([safe-scripts.md](safe-scripts.md))
+* Opt-out of Lua standard library modules to choose what other scripts can access
 * Script errors are exceptions; `DecoratedMessage` starts with `script:(3,5-9):`, or with Lua's `script:3:` when `script.Options.UseLuaErrorLocations` is true. A program reads fields instead: [errors as data](#errors-as-data)
 * Support for coroutines, including invocation of coroutines as C# iterators
 * REPL interpreter, plus classes to write your own

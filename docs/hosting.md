@@ -143,7 +143,8 @@ The VM checks both every 10,000 instructions
 (`ScriptOptions.InterruptHandler`), so a call stops at the first check past
 the limit. Long work inside one library function (a pattern such as
 `s:find(('a*'):rep(20) .. 'b')`, a sort, a long `string.rep`) asks too, but
-adds no instructions: only the time limit bounds it, so set both. The call then returns an `interrupted` error that names the chunk
+adds no instructions: only the time limit bounds it, so set both. Slow C# functions
+that the script calls ask too, after 10 ms in them. The call then returns an `interrupted` error that names the chunk
 and line where it stopped (this example and the next leave out the columns, `variable` and `frames`):
 
 ```json
@@ -723,8 +724,8 @@ Load what your scripts share, such as a module of your own, into each context, b
 
 ## Read-only libraries
 
-[safe-scripts.md](safe-scripts.md) has the settings for scripts that you do not
-trust, and which attack each one stops.
+For scripts that you do not trust `Script.CreateSandboxed()` does this and sets the limits;
+[safe-scripts.md](safe-scripts.md) says which attack each one stops.
 
 A script can replace `string.format` for every script that runs after it in the
 same `Script`. A .NET or Unity host prevents that with one call:

@@ -56,6 +56,7 @@ unit55() { (unit 5.5); }
 unit52() { (unit 5.2); }
 
 corpus() { timeout 300 dotnet src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll test src/Hosting/fixtures; }
+loops() { dotnet run -c Release -v quiet --project $runners/LibraryLoops; }
 inlining() { timeout 60 python3 src/DevTools/Research/VmLoops/inlining.py src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll; }
 api() { dotnet run -c Release -v quiet --project $runners/ApiCheck; }
 as_unity() { dotnet build -c Release -clp:ErrorsOnly $runners/UnityTestSources && dotnet run -c Release --project $runners/Il2cppInstructions; }
@@ -80,6 +81,7 @@ report unit55 "unit suite as Lua 5.5"
 report unit52 "unit suite as Lua 5.2"
 
 check corpus "conformance corpus"
+check loops "loops of the library that ask no limit"
 check inlining "what .NET inlines in the loop of register code"
 check api "public API against its lists"
 check definitions "LuaCATS definitions of the sample hosts"

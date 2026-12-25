@@ -14,18 +14,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private ScriptRuntimeException NamedTypeError(string operation, DataType type, int address, int depth)
 		{
-			string kind, name;
+			string kind, name, of;
 			bool negation;
 			Closure function = (uint)address < ByteCode.RegisterReturns ? RegisterFunction() : null;
 
 			// Register code names an operand by its register, as Lua does; stack code by the instruction that pushed it.
 			if (function != null)
 			{
-				name = RegisterOperandName(function, depth, out kind, out negation);
+				name = RegisterOperandName(function, depth, out kind, out negation, out of);
 			}
 			else
 			{
-				name = VariableName(m_RunningChunk, address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind);
+				name = VariableName(m_RunningChunk, address, depth, m_ExecutionStack.Peek().Debug_EntryPoint, out kind, out of);
 				negation = m_RunningChunk.Code[address].OpCode == OpCode.Neg;
 			}
 
@@ -34,10 +34,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return null;
 
 			// Lua 5.4 put the type first.
-			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}')" : "attempt to {0} {1} '{2}' (a {3} value)", operation, kind, name, type.ToLuaTypeString())
+			return new ScriptRuntimeException(m_Lua55 ? "attempt to {0} a {3} value ({1} '{2}'){4}" : "attempt to {0} {1} '{2}' (a {3} value){4}", operation, kind, name, type.ToLuaTypeString(),
+				type == DataType.Nil ? MissingModule(kind, name, of) : "")
 				{ VariableKind = kind, VariableName = name == UnknownKey ? null : name };
 		}
 
+		// io, and the functions of os that a script has only when the host asked for them.
+		private string MissingModule(string kind, string name, string of)
+		{
+			if (kind == "global" && name == "io")
+				return m_Script.WhyWithout(CoreModules.IO);
+
+			if (kind == "global" && name == "os")
+				return m_Script.WhyWithout(CoreModules.OS_System);
+
+			return kind == "field" && of == "os" && Array.IndexOf(s_SystemFunctions, name) >= 0 ? m_Script.WhyWithout(CoreModules.OS_System) : "";
+		}
+
+		static readonly string[] s_SystemFunctions = { "execute", "exit", "getenv", "remove", "rename", "setlocale", "tmpname" };
 		// The function of the register frame on top, as StackAddress finds it.
 		private Closure RegisterFunction()
 		{
@@ -61,14 +75,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The name of the operand of the register instruction that failed: the left one of two for
 		/// <paramref name="depth"/> 1. Lua's varinfo.
 		/// </summary>
-		private string RegisterOperandName(Closure function, int depth, out string kind, out bool negation)
+		private string RegisterOperandName(Closure function, int depth, out string kind, out bool negation, out string of)
 		{
 			RegisterProto p = function.Register;
 			int pc = m_NamePc;
 			RInstr i = p.Code[pc];
 			int r;
 
-			kind = null;
+			kind = of = null;
 			negation = i.Op == ROp.Unm;
 
 			switch (i.Op)
@@ -117,17 +131,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 					break;
 			}
 
-			return r < 0 ? null : RegisterName(function, p, pc, r, out kind);
+			return r < 0 ? null : RegisterName(function, p, pc, r, out kind, out of);
 		}
 
 		/// <summary>
 		/// What gave register <paramref name="r"/> the value it has before the instruction at <paramref name="pc"/>
 		/// runs: a local, or for a temporary the instruction that wrote it last. Lua's getobjname.
+		/// <paramref name="of"/> as for VariableName.
 		/// </summary>
-		private string RegisterName(Closure function, RegisterProto p, int pc, int r, out string kind)
+		private string RegisterName(Closure function, RegisterProto p, int pc, int r, out string kind, out string of)
 		{
 			string name;
-			kind = null;
+			kind = of = null;
 
 			if (r < p.Locals)
 			{
@@ -151,7 +166,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			switch (i.Op)
 			{
 				case ROp.Move:
-					return i.B < i.A ? RegisterName(function, p, writer, i.B, out kind) : null;
+					return i.B < i.A ? RegisterName(function, p, writer, i.B, out kind, out of) : null;
 				case ROp.LoadK:
 					kind = "constant";
 					return p.K[i.B].Type == DataType.String ? (string)p.K[i.B].Object : null;
@@ -180,8 +195,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			string tableKind;
-			string table = RegisterName(function, p, writer, i.B, out tableKind);
+			string table = RegisterName(function, p, writer, i.B, out tableKind, out _);
 			kind = table == WellKnownSymbols.ENV && (tableKind == "local" || tableKind == "upvalue") ? "global" : "field";
+			of = kind == "field" && tableKind == "global" ? table : null;
 			return name;
 		}
 
@@ -247,14 +263,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <paramref name="depth"/> values below the top of the stack when the instruction at
 		/// <paramref name="address"/> runs, in the function at <paramref name="entryPoint"/>, or null.
 		/// <paramref name="kind"/> is what Lua calls it: "global", "local", "method", "field", "upvalue" or
-		/// "constant".
+		/// "constant". <paramref name="of"/> is the global variable that holds the table of a field, if it is one.
 		/// </summary>
-		private static string VariableName(ByteCode chunk, int address, int depth, int entryPoint, out string kind)
+		private static string VariableName(ByteCode chunk, int address, int depth, int entryPoint, out string kind, out string of)
 		{
 			CodeInstruction[] code = chunk.Code;
 			int p = FindProducer(chunk, address, depth, entryPoint);
 
-			kind = null;
+			kind = of = null;
 
 			if (p < 0)
 				return null;
@@ -298,13 +314,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 					else if ((op == OpCode.Local || op == OpCode.Upvalue) && chunk.Symbols[code[table].Ref].i_Name == WellKnownSymbols.ENV)
 						kind = "global";
 					else
+					{
 						kind = "field";
+						of = op == OpCode.Index || op == OpCode.IndexN ? GlobalName(chunk, table, entryPoint) : null;
+					}
 					break;
 				default:
 					return null;
 			}
 
 			return name;
+		}
+
+		// The global variable that the Index at the address reads, or null.
+		private static string GlobalName(ByteCode chunk, int address, int entryPoint)
+		{
+			ref CodeInstruction i = ref chunk.Code[address];
+			int table = i.Ref >= 0 ? FindProducer(chunk, address, 0, entryPoint) : -1;
+			OpCode op = table < 0 ? OpCode.Invalid : chunk.Code[table].OpCode;
+
+			return (op == OpCode.Local || op == OpCode.Upvalue) && chunk.Symbols[chunk.Code[table].Ref].i_Name == WellKnownSymbols.ENV
+				? StringConstant(chunk, ref i) : null;
 		}
 
 		// Lua's MAXTAGLOOP: how many values an index operation follows through __index or __newindex.

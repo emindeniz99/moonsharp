@@ -163,7 +163,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return kind = "for iterator";
 
 					string nameKind;
-					string name = VariableName(chunk, address, code[address].NumVal, entryPoint, out nameKind);
+					string name = VariableName(chunk, address, code[address].NumVal, entryPoint, out nameKind, out _);
 
 					if (name != null)
 						kind = nameKind;
@@ -251,7 +251,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.Call:
 				case ROp.CallT:
 					string nameKind;
-					string name = RegisterName(function, p, pc, i.A, out nameKind);
+					string name = RegisterName(function, p, pc, i.A, out nameKind, out _);
 
 					if (name != null)
 						kind = nameKind;

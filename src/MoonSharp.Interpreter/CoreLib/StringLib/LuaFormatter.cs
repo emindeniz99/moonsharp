@@ -288,6 +288,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 		}
 
+		// The interrupt handler can call Lua, and that string.format.
+		static void Work(ScriptExecutionContext executionContext, StringBuilder sb, int units)
+		{
+			t_Builder = null;
+			executionContext.LibraryWork(units);
+			t_Builder = sb;
+		}
+
 		static void FormatInto(ScriptExecutionContext executionContext, StringBuilder sb, string fmt, CallbackArguments args)
 		{
 			int n = fmt.Length;
@@ -295,9 +303,13 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			int arg = 0;
 			int argCount = args.Count;
 			bool lua55 = executionContext.Lua55;
+			int turns = 0;
 
 			while (i < n)
 			{
+				if ((++turns & 63) == 0)
+					Work(executionContext, sb, 512); // 1.5 us for a long float
+
 				executionContext.CheckBuffer(sb.Length);
 				int pct = fmt.IndexOf('%', i);
 				if (pct < 0)
@@ -421,7 +433,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 							break;
 						}
 
-						AppendQuoted(sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
+						AppendQuoted(executionContext, sb, LuaPatterns.CheckString(executionContext, args, arg, "format"));
 						break;
 					case 's':
 						string text = ToLuaString(executionContext, args, arg);
@@ -1045,11 +1057,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				return;
 			}
 
-			int len = s.IndexOf('\0');
+			int most = spec.Precision >= 0 ? Math.Min(spec.Precision, s.Length) : s.Length;
+			int len = s.IndexOf('\0', 0, most);
 			if (len < 0)
-				len = s.Length;
-			if (spec.Precision >= 0 && spec.Precision < len)
-				len = spec.Precision;
+				len = most;
 
 			int pad = spec.Width - len;
 			if (!spec.Left && pad > 0)
@@ -1063,11 +1074,17 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// %q as Lua 5.2's addquoted: '"', '\\' and a newline get a backslash, other control characters (0-31, 127)
 		/// become \ddd (three digits when a digit follows), and flags, width and precision are ignored.
 		/// </summary>
-		static void AppendQuoted(StringBuilder sb, string s)
+		static void AppendQuoted(ScriptExecutionContext executionContext, StringBuilder sb, string s)
 		{
 			sb.Append('"');
 			for (int k = 0; k < s.Length; k++)
 			{
+				if ((k & 16383) == 16383)
+				{
+					Work(executionContext, sb, 2048);
+					executionContext.CheckBuffer(sb.Length);
+				}
+
 				char c = s[k];
 				if (c == '"' || c == '\\' || c == '\n')
 				{

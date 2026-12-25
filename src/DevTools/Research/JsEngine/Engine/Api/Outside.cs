@@ -39,7 +39,7 @@ namespace JsEngine
 			if (entry.IsOutermost)
 			{
 				m_HeldBytes = 0;
-				m_Kept.Clear();
+				m_Kept?.Clear();
 				StartClock();
 
 				if (m_Debugger != null)

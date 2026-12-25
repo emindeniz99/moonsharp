@@ -12,7 +12,7 @@ namespace JsEngine
 		public readonly PlainObject Global;
 		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
-		readonly List<JsObject> m_Joining = new List<JsObject>();
+		readonly Many<JsObject> m_Joining = new Many<JsObject>();
 		readonly string[] m_Numbers = new string[1024];
 		readonly string[] m_Characters = new string[128];
 
@@ -110,11 +110,13 @@ namespace JsEngine
 			foreach (Name symbol in m_SymbolsByKey.Values)
 				meter.Add(symbol);
 
-			foreach (string label in m_Timers.Keys)
-				meter.Add(label);
+			if (m_Timers != null)
+				foreach (string label in m_Timers.Keys)
+					meter.Add(label);
 
-			foreach (string label in m_Counters.Keys)
-				meter.Add(label);
+			if (m_Counters != null)
+				foreach (string label in m_Counters.Keys)
+					meter.Add(label);
 
 			foreach (ScriptVariable v in m_ScriptVariables.Values)
 				meter.Add(v.Cell);

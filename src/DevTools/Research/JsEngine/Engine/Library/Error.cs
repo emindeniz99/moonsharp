@@ -109,6 +109,8 @@ namespace JsEngine
 			Charge(PlainObject.Bytes + 100);
 			Shape shape;
 
+			m_ErrorShapes = m_ErrorShapes ?? new Dictionary<JsObject, Shape>();
+
 			if (!m_ErrorShapes.TryGetValue(proto, out shape))
 				m_ErrorShapes[proto] = shape = NewRoot(proto).With(NameMessage, Flags.Writable | Flags.Configurable);
 
@@ -126,6 +128,6 @@ namespace JsEngine
 			return o;
 		}
 
-		readonly Dictionary<JsObject, Shape> m_ErrorShapes = new Dictionary<JsObject, Shape>();
+		Dictionary<JsObject, Shape> m_ErrorShapes;
 	}
 }

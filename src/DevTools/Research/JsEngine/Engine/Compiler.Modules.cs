@@ -9,7 +9,6 @@ namespace JsEngine
 	{
 		static readonly Variable s_Meta = new Variable { Name = "import.meta", Kind = VariableKind.Const };
 
-		readonly HashSet<Variable> m_External; // of a module, shared with the functions in it; else null
 		string m_File; // the name of the module, for import()
 
 		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript)
@@ -21,7 +20,7 @@ namespace JsEngine
 				throw Refused(error, module.Name);
 
 			RefuseForms(program, source, module.Name);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
 			c.External(s_Meta);
 			var links = new Dictionary<Variable, ModuleImport>();
 
@@ -78,7 +77,7 @@ namespace JsEngine
 		Variable External(Variable v)
 		{
 			v.Captured = true;
-			m_External.Add(v);
+			v.IsExternal = true;
 			return v;
 		}
 

@@ -130,11 +130,13 @@ namespace JsEngine
 			return proto;
 		}
 
-		readonly Dictionary<JsObject, Shape> m_IteratorShapes = new Dictionary<JsObject, Shape>();
+		Dictionary<JsObject, Shape> m_IteratorShapes;
 
 		Value MakeIterator(JsObject proto, LibraryIterator state)
 		{
 			Shape shape;
+
+			m_IteratorShapes = m_IteratorShapes ?? new Dictionary<JsObject, Shape>();
 
 			if (!m_IteratorShapes.TryGetValue(proto, out shape))
 				m_IteratorShapes[proto] = shape = NewRoot(proto);

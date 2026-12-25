@@ -12,8 +12,8 @@ namespace JsEngine
 		public Dictionary<string, Name> Private;
 		public string File; // of a module, for import()
 		public bool HasArguments, HasNewTarget;
-		public readonly List<Variable> Variables = new List<Variable>();
-		public readonly List<Capture> Cells = new List<Capture>(); // of each: Cell, a register, or Cells, one of the function
+		public readonly Many<Variable> Variables = new Many<Variable>();
+		public readonly Rows<Capture> Cells = new Rows<Capture>(); // of each: Cell, a register, or Cells, one of the function
 
 		public EvalSite With(Dictionary<Name, Name> names)
 		{
@@ -37,7 +37,7 @@ namespace JsEngine
 	// leaves the first that has it in a register, the holder. Code without eval and with has none of this.
 	sealed partial class Compiler
 	{
-		readonly List<EvalSite> m_Sites = new List<EvalSite>();
+		readonly Many<EvalSite> m_Sites = new Many<EvalSite>();
 		EvalSite m_Site; // of a text of eval: where it runs
 
 		// ---- names that an object may have ----
@@ -49,7 +49,7 @@ namespace JsEngine
 				return -1;
 
 			int holder = -1;
-			var found = new List<int>();
+			var found = new Rows<int>();
 
 			for (Scope s = m_Scope; s != null; s = s.Parent)
 			{
@@ -260,7 +260,7 @@ namespace JsEngine
 
 		void Add(EvalSite site, Variable v)
 		{
-			if (v.Holder != null || v.IsOutside || m_Globals != null && m_Globals.Contains(v) || v.Scope.Kind == ScopeKind.Script && !v.Scope.IsEval && (v.Kind == VariableKind.Var || v.Kind == VariableKind.Function))
+			if (v.Holder != null || v.IsOutside || v.IsGlobal)
 				return;
 
 			if (!IsOwn(v))
@@ -288,7 +288,7 @@ namespace JsEngine
 		}
 
 		// The function of a text of eval, and the variables whose cells it wants, in their order.
-		public static FunctionCode CompileEval(Runtime runtime, string source, EvalSite site, out List<Variable> captured, out Dictionary<Variable, ScriptVariable> bindings)
+		public static FunctionCode CompileEval(Runtime runtime, string source, EvalSite site, out Many<Variable> captured, out Dictionary<Variable, ScriptVariable> bindings)
 		{
 			const string file = "<anonymous>";
 			ParseError error;
@@ -304,16 +304,7 @@ namespace JsEngine
 				around = around.Parent.Function; // a text in a text that is not strict
 
 			bool isGlobal = around.Kind == ScopeKind.Script && !around.IsEval;
-			var c = new Compiler(runtime, null, own, FunctionKind.Arrow, new HashSet<Variable>(), null) { m_Source = source, m_SourceName = file, m_Private = site.Private, m_Site = site, m_File = site.File };
-			Scope top = own;
-
-			while (top.Parent != null)
-				top = top.Parent;
-
-			if (top.Kind == ScopeKind.Script)
-				for (int k = 0; k < top.Count; k++)
-					if (top.Variables[k].Kind == VariableKind.Var || top.Variables[k].Kind == VariableKind.Function)
-						c.m_Globals.Add(top.Variables[k]);
+			var c = new Compiler(runtime, null, own, FunctionKind.Arrow, null) { m_Source = source, m_SourceName = file, m_Private = site.Private, m_Site = site, m_File = site.File };
 
 			c.m_Completion = c.Temporary();
 			c.Emit(Op.LoadK, c.m_Completion, c.Constant(Value.Undefined), 0);
@@ -425,7 +416,7 @@ namespace JsEngine
 
 			string source = Rope.TextOf(text.Object);
 			JsFunction self = m_Frames[m_FrameCount - 1].Function;
-			List<Variable> captured;
+			Many<Variable> captured;
 			Dictionary<Variable, ScriptVariable> bindings;
 			FunctionCode code;
 
@@ -455,7 +446,7 @@ namespace JsEngine
 				int at = site.Variables.IndexOf(v);
 
 				if (at >= 0)
-					cells[k] = site.Cells[at].From == CaptureFrom.Cell ? Stack[bp + site.Cells[at].Index].Object as Cell : self.Cells[site.Cells[at].Index];
+					cells[k] = site.Cells.Items[at].From == CaptureFrom.Cell ? Stack[bp + site.Cells.Items[at].Index].Object as Cell : self.Cells[site.Cells.Items[at].Index];
 				else if (bindings.TryGetValue(v, out of))
 					cells[k] = of.Cell;
 				else if (v.Scope == null)

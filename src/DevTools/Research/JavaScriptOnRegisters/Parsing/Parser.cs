@@ -49,8 +49,8 @@ namespace JsEngine.Parsing
 		int m_LabelCount;
 
 		// uses of names, resolved when the whole text is read, because a declaration may follow its use
-		Identifier[] m_Refs = new Identifier[64];
-		Scope[] m_RefScopes = new Scope[64];
+		Identifier[] m_Refs;
+		Scope[] m_RefScopes;
 		int m_RefCount;
 		// every scope in the order of its start, for the parameters of an arrow function, which are read as an expression first
 		Scope[] m_Scopes = new Scope[16];
@@ -70,6 +70,8 @@ namespace JsEngine.Parsing
 		{
 			m_Names = options.Names ?? new NameTable();
 			L = new Lexer(source, m_Names) { HtmlComments = !options.Module && !options.TypeScript };
+			m_Refs = new Identifier[source.Length / 8 + 16]; // about as many as a script that is not minified has
+			m_RefScopes = new Scope[m_Refs.Length];
 			m_TS = options.TypeScript;
 			m_Module = options.Module;
 			m_MaxDepth = options.MaxDepth;

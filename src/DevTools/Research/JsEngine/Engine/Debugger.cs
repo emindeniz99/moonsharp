@@ -109,7 +109,7 @@ namespace JsEngine
 
 			public override void Catch(int target) { m_Catches.Add(target); }
 
-			public override DebugInfo Finish(Rows<Instr> code, List<int> positions, Rows<Handler> handlers, List<Variable> cells, List<Variable> values)
+			public override DebugInfo Finish(Rows<Instr> code, Rows<int> positions, Rows<Handler> handlers, Many<Variable> cells, Many<Variable> values)
 			{
 				int count = m_Pcs.Count;
 
@@ -131,8 +131,8 @@ namespace JsEngine
 				{
 					Instr i = code.Items[info.Pcs[k]];
 					info.Ops[k] = i.Op;
-					positions.Add(positions[info.Pcs[k]]);
-					positions.Add(positions[info.Pcs[k]]);
+					positions.Add(positions.Items[info.Pcs[k]]);
+					positions.Add(positions.Items[info.Pcs[k]]);
 					code.Add(i);
 					code.Add(new Instr { Op = Op.Jmp, C = (short)(info.Pcs[k] + 1) });
 				}

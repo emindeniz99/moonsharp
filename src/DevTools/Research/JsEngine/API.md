@@ -189,9 +189,11 @@ that a script makes is on a list then, so to make one takes 0.5 µs in place of 
 - **Functions and methods** get the new code wherever they are held, also by an event or a delegate of C#. A closure keeps its variables. A class is the same object as before: its instances have the
   methods that were added, lose those that were removed, and keep their fields and `#private` ones. A field that is new comes with the next `new`.
 - **What did not change at the top of a module does not run again**, so `const enemies = new Map()` keeps its enemies and a handler is not added twice. What changed runs: `const SPEED = 5` made 7 is 7
-  for everybody, also in the modules that import it, and `const FAST = SPEED * 2` follows, but `new Player(SPEED)` does not make another player. A changed static field runs, the others stay.
+  for everybody, also in the modules that import it, and `const FAST = SPEED * 2` follows, but `new Player(SPEED)` does not make another player. `const TABLE = LEVELS.map(l => l * 2)`
+  follows when its function changes, since nobody holds that one: its work is done. A changed static field runs, the others stay.
 - **A text that is wrong** is an exception and changes nothing. If code at the top throws, the functions are new already, and what had to run runs again at the next `Reload`.
-- **It stays as it was:** a generator or an async function that waits, until it ends; a closure whose new code wants a variable that the old one never saw; the objects of a class that got another parent or
+- **It stays as it was:** a generator or an async function that waits, until it ends; a closure whose new code wants a variable that the old one never saw, or
+  wants to change one that it only read before; what a function has made already, an object `{ .. }` or a class, but for the code of the functions in it; the objects of a class that got another parent or
   other computed names, or that changed and has decorators, since that is another class. Scripts of `Run` have no `Reload`: run them again.
 
 ## Scripts that run often, and parts of the library

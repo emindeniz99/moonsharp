@@ -557,7 +557,7 @@ namespace JsEngine
 				}
 
 				if (f.Scope.Dynamic != null && f.Scope.BodyStart > 0)
-					f.Scope.BodyDynamic = EvalVariables(f.Scope);
+					f.Scope.BodyDynamic = EvalVariables(f.Scope, f.Scope.BodyDynamic);
 			});
 
 			if (m_Kind == FunctionKind.Constructor && !isEarly)
@@ -1337,6 +1337,10 @@ namespace JsEngine
 				return;
 			}
 
+			// A parameter that its own value, or that of one before it, writes to.
+			if (v != null && !declares && m_Waiting != null && m_Waiting.Contains(v))
+				Emit(Op.Fail, Constant(Value.Of("Cannot access '" + v.Name + "' before initialization")), 0, 0, 1);
+
 			if (v == null)
 			{
 				Emit(Op.SetGlobal, 0, Cache(id.Name), rk);
@@ -1391,7 +1395,7 @@ namespace JsEngine
 		}
 
 		// A value into anything that can stand on the left of =, with its default. `declares`: it is the declaration of the variables in it.
-		void Assign(Node target, int from, bool declares, Reference place = default(Reference))
+		void Assign(Node target, int from, bool declares, Reference place = default(Reference), bool isKept = false)
 		{
 			int save = m_Next;
 
@@ -1426,7 +1430,7 @@ namespace JsEngine
 						if (from < 0)
 							from = Load(Temporary(), from);
 
-						PatternCode pattern = Unpack(properties, from, declares);
+						PatternCode pattern = isKept ? null : Unpack(properties, from, declares);
 						bool rest = properties.Length > 0 && properties[properties.Length - 1].Kind == NodeKind.RestElement;
 						bool isLong = properties.Length > sbyte.MaxValue; // then the number of keys is in a register before them
 						int keys = rest ? Temporary(properties.Length - (isLong ? 0 : 1)) + (isLong ? 1 : 0) : 0, next = m_Next;
@@ -1509,7 +1513,7 @@ namespace JsEngine
 				case NodeKind.ArrayPattern:
 					{
 						Node[] elements = ((ArrayPattern)target).Elements;
-						PatternCode pattern = UnpackItems(elements, from, declares);
+						PatternCode pattern = UnpackItems(elements, from, declares, isKept);
 						int list = Temporary(2);
 						Load(list, from);
 						int position = m_Position;
@@ -1596,7 +1600,7 @@ namespace JsEngine
 		void Using(bool isAsync, Action body)
 		{
 			if (!Runtime.HasUsing)
-				throw Refused(LeftOut.Why("using"));
+				throw Refused(LeftOut.Why("using", LeftOut.WeakRef));
 
 			int outer = m_Using, own = Temporary(2);
 			Emit(Op.Using, own, 0, 0);
@@ -1977,7 +1981,8 @@ namespace JsEngine
 					if (isVar && from >= 0 && (one.Init.Kind == NodeKind.Identifier || one.Init.Kind == NodeKind.AssignmentExpression))
 						from = Move(Temporary(), from);
 
-					Assign(one.Id, from, true);
+					// In the register of a variable, whose slots are before `save`, it is still needed whole: let i = f(), { x } = i.
+					Assign(one.Id, from, true, default(Reference), from < save);
 				}
 				else if (one.Init == null)
 				{
@@ -1986,6 +1991,12 @@ namespace JsEngine
 				}
 				else if (v != null && !InCell(v) && !isVar)
 					Named(one.Init, id.Name, v.Slot); // nothing in the value can read it
+				else if (id.Dynamic)
+				{
+					// Whose variable it is, is known before the value is.
+					int holder = Holder(id);
+					WriteTo(holder, id, Named(one.Init, id.Name, -1), true);
+				}
 				else
 					Write(id, Named(one.Init, id.Name, -1), true);
 
@@ -2070,13 +2081,14 @@ namespace JsEngine
 
 		static bool IsCall(Op op) { return op >= Op.Call && op <= Op.CallValue; }
 
+		// isKept: somebody else needs the value too, as let { x } = i does after i = f(), whose call is then the last instruction.
 		// The same for [a, b], and not only after a call: any array has its items taken at once, and a loop gives the two of a pair without the pair.
-		PatternCode UnpackItems(Node[] elements, int from, bool declares)
+		PatternCode UnpackItems(Node[] elements, int from, bool declares, bool isKept)
 		{
 			if (elements.Length == 0 || from < 0)
 				return null;
 
-			bool isResult = m_Code.Count > 0 && IsCall(m_Code.Items[m_Code.Count - 1].Op) && m_Code.Items[m_Code.Count - 1].B == from;
+			bool isResult = !isKept && m_Code.Count > 0 && IsCall(m_Code.Items[m_Code.Count - 1].Op) && m_Code.Items[m_Code.Count - 1].B == from;
 
 			var pattern = new PatternCode { Registers = new int[elements.Length] };
 
@@ -2091,7 +2103,7 @@ namespace JsEngine
 			}
 
 			m_Patterns.Add(pattern);
-			Emit(Op.Unpack, from, m_Patterns.Count - 1, isResult ? 0 : 1);
+			Emit(Op.Unpack, from, m_Patterns.Count - 1, isResult ? 0 : isKept ? 2 : 1);
 			return pattern;
 		}
 
@@ -2153,8 +2165,7 @@ namespace JsEngine
 					if (l.IsAsync)
 					{
 						int waits = Temporary();
-						Emit(Op.AsyncClose, l.Iterator, waits, 0);
-						Emit(Op.Await, waits, waits, 0);
+						AwaitClose(l.Iterator, waits, true);
 					}
 					else
 						Emit(Op.IteratorClose, l.Iterator, 0, 0);
@@ -2410,7 +2421,20 @@ namespace JsEngine
 		Variable InRegister(Identifier id)
 		{
 			Variable v = Of(id);
-			return v != null && !id.Dynamic && !InCell(v) && IsOwn(v) && v.Kind != VariableKind.Const && v.Kind != VariableKind.FunctionName ? v : null;
+			return v != null && !id.Dynamic && !InCell(v) && IsOwn(v) && (m_Waiting == null || !m_Waiting.Contains(v)) && v.Kind != VariableKind.Const && v.Kind != VariableKind.FunctionName ? v : null;
+		}
+
+		// Leaves a for await. An iterator without return() is not waited for, and what return() gives has to be an object unless there is an error already.
+		void AwaitClose(int iterator, int waits, bool checks)
+		{
+			Emit(Op.AsyncClose, iterator, waits, 0);
+			int none = Emit(Op.JmpF, iterator + 3, 0, 0);
+			Emit(Op.Await, waits, waits, 0);
+
+			if (checks)
+				Emit(Op.AsyncClose, iterator, waits, 3);
+
+			Patch(none, Here);
 		}
 
 		// After a loop over an iterator, or a pattern: what an error between start and end does.
@@ -2423,8 +2447,7 @@ namespace JsEngine
 			if (isAsync)
 			{
 				int waits = Temporary(), ended = Emit(Op.EqJt, iterator, ~Constant(Value.Undefined), 0), from = Here; // the close of a break failed
-				Emit(Op.AsyncClose, iterator, waits, 0);
-				Emit(Op.Await, waits, waits, 0);
+				AwaitClose(iterator, waits, false);
 				m_Handlers.Add(new Handler { From = from, To = Here, Target = Here, Register = waits });
 				Patch(ended, Here);
 				Emit(Op.Throw, error, 0, 0, 1);
@@ -2474,7 +2497,11 @@ namespace JsEngine
 				m_Next = save0;
 			}
 
+			// An eval in there sees the variables of the loop, without a value.
+			Scope around = m_Scope;
+			m_Scope = f.Scope ?? around;
 			Expr(f.Right, state);
+			m_Scope = around;
 			bool isIn = f.Kind == NodeKind.ForInStatement;
 
 			for (int k = 0; f.Scope != null && k < f.Scope.Count; k++)

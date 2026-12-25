@@ -261,12 +261,10 @@ test array.js
 + found = at >= 0 ? FindItem(o, at, out item) : name != null && o.Shape.Find(name) >= 0;
 
 == property-closed: a class field on an object that is not extensible
-file Engine/Properties.cs
+file Engine/Rare.cs
 test objects.js
-- if (slot < 0 && o.IsClosed)
-- return FailType("Cannot define property " + name + ", object is not extensible");
-+ if (slot < 0 && o.IsClosed && name.IsPrivate)
-+ return FailType("Cannot define property " + name + ", object is not extensible");
+- return !o.IsClosed || FailType("Cannot define property " + name + ", object is not extensible");
++ return true;
 
 == property-primitive: a write to a number goes to its prototype
 file Engine/Properties.cs
@@ -895,7 +893,7 @@ test api
 file Engine/Api/Outside.cs
 test api
 - m_Stopped |= isLimit;
-+ 
++ m_Stopped = false;
 
 # ---- the debugger ----
 
@@ -1102,10 +1100,16 @@ test mixed.js
 - scope.Dynamic = EvalVariables(scope, scope.Dynamic);
 + scope.Dynamic = EvalVariables(scope);
 
-== keys-regrown: for (k in list) gives a place that is empty since the list was shorter for a while
-file Engine/Properties.cs
+== keys-shorter: for (k in list) gives places that went when the list became shorter
+file Engine/Rare.cs
 test mixed.js
-- m_Deletes++; // for (k in list): there can have been something before the list was made shorter
+- if (at != -2 && Deletes == r.m_Deletes && o.Size >= Length)
++ if (at != -2 && Deletes == r.m_Deletes)
+
+== keys-regrown: for (k in list) gives a place that is empty since the list was shorter for a while
+file Engine/SparseItems.cs
+test review.js
+- m_Deletes++; // for (k in list) sees a hole among the near places by itself, and not that a far one is gone
 +
 
 == keys-holes: for (k in list) does not see that reverse() moved a hole
@@ -1224,14 +1228,14 @@ test pairs.js
 == speed-unpack-iterator: [a, b] of an array with an iterator of its own
 file Engine/Runtime.cs
 test pairs.js
-- if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
-+ if (pattern.Keys != null || HasReturn())
+- if (pattern.Keys != null || o.Data != null || !IteratesPlainly(o) || HasReturn()) // Data: of a sparse array there is more
++ if (pattern.Keys != null || o.Data != null || HasReturn())
 
 == speed-unpack-return: [a, b] of an array does not call a return that the script gave to its iterators
 file Engine/Runtime.cs
 test engines.js
-- if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
-+ if (pattern.Keys != null || !IteratesPlainly(o))
+- if (pattern.Keys != null || o.Data != null || !IteratesPlainly(o) || HasReturn()) // Data: of a sparse array there is more
++ if (pattern.Keys != null || o.Data != null || !IteratesPlainly(o))
 
 == core-math-hidden: a const Math of a later script is not seen by Math.floor before it
 file Engine/Scripts.cs
@@ -1239,11 +1243,27 @@ test api
 - m_IsMathHidden |= v.Variable.Name == "Math"; // Tests/Api, AnotherMath
 + m_IsMathHidden = false;
 
-== core-error-place: an error in the next of an iterator has no place, so no try catches it
+== core-error-place: the end of the time in a loop has no place
 file Engine/Runtime.cs
-test iterators.js
+test api
 - m_Frames[m_FrameCount - 1].Pc = pc < 0 ? m_Pc : pc; // JumpBack and NextOf say -1
 + m_Frames[m_FrameCount - 1].Pc = pc;
+
+== core-math-after: Math.floor(f()) does not look at Math before f
+file Engine/Library/Math.cs
+test review.js
+- if (!IsMath(i.N))
+- return pc;
++ if (!IsMath(i.N) && m_Math == null)
++ return pc;
+
+== core-jump-far: a jump of Math.floor(f()) over the 32,767th instruction
+file Engine/Library/Math.cs
+test far-jumps.js
+- Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
+- return i.Target;
++ Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
++ return i.C;
 
 == core-zero-of-length: the length of a bound function is -0 (seen as IL2CPP code only in Math.Max, here everywhere)
 file Engine/Library/Function.cs
@@ -1254,14 +1274,14 @@ test zeros.js
 == speed-pair-iterator: for (const [k, v] of map) after a change of how arrays are iterated
 file Engine/Library/Iterator.cs
 test pairs.js
-- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
-+ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction)
+- if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next) || !ArraysIteratePlainly()
++ if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next)
 
 == speed-pair-next: for (const [k, v] of map) after a change of the iterator's next
 file Engine/Library/Iterator.cs
 test pairs.js
-- if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next))
-+ if (iterator == null)
+- if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next) || !ArraysIteratePlainly()
++ if (iterator == null || !ArraysIteratePlainly()
 
 == speed-pair-third: the third variable of a pair keeps what its register had
 file Engine/Library/Iterator.cs
@@ -1290,8 +1310,12 @@ test mathcalls.js
 == speed-math-operands: the first argument of Math.max changes while the second is computed
 file Engine/Compiler.Expressions.cs
 test mathcalls.js
-- int a = arguments.Length == 0 ? 0 : arguments.Length == 1 ? Operand(arguments[0]) : OperandBefore(arguments[0], arguments[1]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
-+ int a = arguments.Length == 0 ? 0 : Operand(arguments[0]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+- return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
+- default:
+- return IsWithoutCalls(e, depth);
++ return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
++ default:
++ return e.Kind != NodeKind.SpreadElement;
 
 == speed-each-kept: find gives what the function made of its parameter
 file Engine/Library/Array.cs
@@ -1362,3 +1386,45 @@ test chains.js
 - return 0;
 + if (!ReferenceEquals(o.Shape, c.Shape) || c.Slot < 0)
 + return 0;
+
+== math-order: Math is asked for after arguments that change it
+file Engine/Compiler.Expressions.cs
+test review.js
+- if (!IsTame(e, 0))
++ if (e.Kind == NodeKind.SpreadElement)
+
+== profile-far-jump: the profiler reads the place of a jump with a sign
+file Engine/Profiler.cs
+test api
+- Back(top, pc, r.m_Check == Check.InLoop && IsJump(here.Op) && here.Target <= pc ? here.Target : 0);
++ Back(top, pc, r.m_Check == Check.InLoop && IsJump(here.Op) && here.C <= pc ? here.C : 0);
+
+== border-swallowed-limit: C# catches the error of a text that is too large, and the script goes on
+file Engine/Errors.cs
+test border
+- m_Stopped = isStopped;
++ 
+
+== sparse-length-shape: a length that takes names away asks the shape that it used up
+file Engine/Properties.cs
+test review.js
+- if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && !before.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
++ if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
+
+== sparse-length-work: to make an array with many far items shorter takes no time for the limit
+file Engine/SparseItems.cs
+test limits.sh
+- work += far.Count + (o.Size > 1e9 ? o.Shape.Count : 0);
++ 
+
+== core-kept-result: let i = f(), { x } = i leaves nothing in i but x
+file Engine/Compiler.cs
+test kept-results.js
+- Assign(one.Id, from, true, default(Reference), from < save);
++ Assign(one.Id, from, true);
+
+== core-kept-pair: for (const e of map) { const [k, v] = e; .. e .. } has no e
+file Engine/Runtime.cs
+test kept-results.js
+- if (next.Op == Op.Unpack && next.C == 1 && next.A == i.B)
++ if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)

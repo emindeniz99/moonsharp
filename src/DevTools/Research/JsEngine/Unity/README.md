@@ -72,8 +72,7 @@ own classes in every script, and underline what is wrong. The file is written an
   when a script makes such objects in every frame.
 - **`import { x } from "./other"`** finds `.ts` and `.js` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
 - **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
-- **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` need `JsGame.Options.Libraries.Add(JsLibrary.BigIntegers);` before
-  the first script.
+- **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` too.
 - **Types are left out, not checked.** Your code editor checks them (step 6). `enum` and `constructor(private x)` work.
 
 ## When something is wrong
@@ -175,9 +174,21 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 ## Parts that are off
 
-*Project Settings > JavaScript Engine* has a tick for each part of JavaScript that most games do not need, with what it adds to a download. With the tick all scripts of the game have it. Without it nothing of
-it is compiled, and a script that uses it gets an error that says where the tick is. A tick is a scripting define symbol for all platforms, `JSENGINE_TEMPORAL` for example. An engine of your own gets such a part
-with `Libraries = { JsTemporal.Library }`. `Documentation~/parts.md` is about a small game that downloads levels, libraries and new scripts after it was opened, with the sample *Parts*. `Documentation~/dates.md` is about dates and times in a game: a daily reward, a season, a cooldown, and time zones with names.
+*Project Settings > JavaScript Engine* says how much of JavaScript the game contains:
+
+- **Full**: all of it. A new project begins with this.
+- **Small**: without what most games never use: typed arrays, objects in `console.log`, `WeakRef` and `using`, `Proxy`, big integers, decorators, `eval` and `with`. The page says how much smaller the download is.
+- **Custom**: a tick for each of these, and for regular expressions, `\p{..}` in them and TypeScript, with what each adds to the download, what it is for, and the error that a script gets without it.
+
+Nothing of a part without its tick is compiled. A script that uses it gets an error that names the tick, in the editor too: `Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine,
+tick "Proxy"`. For syntax, such as `10n`, a decorator or a pattern, the error comes when the file is imported. `console.log` shows objects in the editor and in development builds whatever the tick says.
+
+Below that is what a new project does not have: **Temporal**, **packages and parts**, and the debugger in release builds. **Apply** writes all changes at once, as scripting define symbols for all platforms, and Unity compiles once. A
+build script can set them too: `JSENGINE_NO_PROXY`, `JSENGINE_TEMPORAL` and so on. What has no tick stays: nearly every script needs it, or it is a few KB that nobody should have to think about. An engine of your
+own gets Temporal with `Libraries = { JsTemporal.Library }`.
+
+`Documentation~/dates.md` is about dates and times in a game: a daily reward, a season, a cooldown, and time zones with names. `Documentation~/parts.md` is about a small game that downloads levels, libraries and
+new scripts after it was opened, with the sample *Parts*.
 
 ## On a phone
 
@@ -192,9 +203,10 @@ C# of an Android game (ARM64, IL2CPP, `-Os`) in KB, against the same game withou
 
 | | code, stripping High | download | code, Minimal | download |
 |---|---:|---:|---:|---:|
-| the engine | 1,320 | 856 | 1,527 | 998 |
-| this package around it: components, Unity's types, new scripts | 265 | 170 | 203 | 121 |
-| `JsPhysics` and `JsPhysics2D` | 13 | 9 | 12 | 11 |
+| the engine | 1,322 | 869 | 1,430 | 959 |
+| this package around it: components, Unity's types, big integers | 231 | 155 | 217 | 136 |
+| `JsPhysics` and `JsPhysics2D` | 12 | 8 | 11 | 9 |
+| with **Small** instead of Full | | −130 | | −135 |
 
 Unity also keeps its native code for physics when C# of the game names a collision. That is why these two are assemblies of their own. How much that is was not measured.
 

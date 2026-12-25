@@ -52,7 +52,7 @@ namespace JsEngine
 	}
 
 	// Temporal, by https://tc39.es/proposal-temporal/ : the operations here have the names of that text where they do the same.
-	sealed partial class TemporalLibrary
+	sealed partial class TemporalLibrary : IHeld
 	{
 		readonly Runtime R;
 		readonly Shape[] m_Shapes = new Shape[(int)Kind.Duration + 1];

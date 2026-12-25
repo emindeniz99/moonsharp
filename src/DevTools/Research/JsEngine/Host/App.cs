@@ -132,6 +132,9 @@ static class App
 				return 3;
 		}
 
+		if (args[0] == "reload")
+			return Reloads.Run(args[1]);
+
 		if (args[0] == "typecheck")
 			return JsEngine.TypeCheck.Trial.Run(args);
 

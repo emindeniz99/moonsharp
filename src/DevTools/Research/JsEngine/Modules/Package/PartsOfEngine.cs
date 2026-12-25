@@ -212,8 +212,8 @@ namespace JsEngine
 		{
 			string path, name = NameIn(specifier, out path);
 
-			// Before the first list nobody knows the names, so it is a part if the game has nothing with this name.
-			if (name == null && m_Parts.Now == null && specifier.Length > 0 && specifier[0] != '.' && specifier[0] != '/' && Before(specifier, "") == null)
+			// Before the first list nobody knows the names, so it is a part if the game has nothing with this name. A script that makes up names gets no more than some.
+			if (name == null && m_Parts.Now == null && m_OnTheWay.Count < 100 && specifier.Length > 0 && specifier[0] != '.' && specifier[0] != '/' && Before(specifier, "") == null)
 				name = specifier;
 
 			if (name == null || IsReady(name))

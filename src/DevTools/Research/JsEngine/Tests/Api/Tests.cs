@@ -230,7 +230,7 @@ static partial class Tests
 			catch (InvalidOperationException e) { refused = e.Message; }
 
 		reads.Join();
-		Check.Same("another thread is using this engine", refused);
+		Check.That(refused == "another thread is using this engine" || refused != null && refused.StartsWith("Thread "), refused); // in Unity's editor and development builds it says which
 	}
 
 	// Math.floor is an instruction: not when another script has a Math of its own.
@@ -245,6 +245,14 @@ static partial class Tests
 		host.Run("var f = x => Math.floor(x); f(1.5)");
 		host.Global.Get("Math").Set("floor", host.NewFunction("floor", a => "of C#"));
 		Check.Same("of C#", host.Run("f(1.5)").ToString());
+	}
+
+	// The jump back that meets the limit is the place.
+	static void PlaceOfALimit()
+	{
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 30 });
+		JsException e = Check.Throws<JsException>(() => engine.Run("let a = 1;\n\nwhile (true)\n  a = a + 1;", "loop.js"));
+		Check.That(e.Message.Contains("loop.js:3") || e.Message.Contains("loop.js:4"), e.Message);
 	}
 
 	static void ElementsOf64Bits()
@@ -353,6 +361,84 @@ static partial class Tests
 
 				Check.Same("3", engine.Run("1 + 2") + "");
 			}
+	}
+
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
+	// The profiler has a thread, which is not what holds the engine.
+	static void ForgottenProfiles()
+	{
+		WeakReference[] Forget()
+		{
+			return Enumerable.Range(0, 3).Select(k =>
+			{
+				var engine = new Engine();
+				var held = new object[1];
+				engine.Global.Set("f", engine.NewFunction("f", c => { held[0] = held; return default; }));
+				engine.StartProfiling();
+				engine.Run("let s = 0; for (let k = 0; k < 100000; k++) s += k;");
+				return new WeakReference(held);
+			}).ToArray();
+		}
+
+		WeakReference[] all = Forget();
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+
+		while (all.Any(w => w.IsAlive) && watch.ElapsedMilliseconds < 5000)
+		{
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			System.Threading.Thread.Sleep(2);
+		}
+
+		Check.Same(0, all.Count(w => w.IsAlive));
+	}
+#endif
+
+	// C# can keep the error of a limit and throw it in a later call: a script does not catch it there either.
+	static void LimitThrownLater()
+	{
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 50 });
+		JsException kept = null;
+
+		try { engine.Run("while (true) { }"); }
+		catch (JsException e) { kept = e; }
+
+		engine.Global.Set("again", engine.NewFunction("again", a => throw kept));
+		JsException later = null;
+
+		try { engine.Run("try { again(); } catch { 'caught'; }"); }
+		catch (JsException e) { later = e; }
+
+		Check.That(kept.IsLimit && later != null && later.IsLimit, "the limit is told again");
+		Check.Same("3", engine.Run("1 + 2").ToString());
+	}
+
+	// As TypeScript 5.9.3 has it: a static field without a value comes after the decorators of the class, and with declare there is none.
+	static void DecoratorsOfAClass()
+	{
+		foreach (string declare in new[] { "", "declare " })
+		{
+			using var engine = new Engine();
+			Check.Same("class Unit,method hit,field life / 6 11 " + (declare == "" ? "undefined" : "seen"), engine.Run(@"
+				const told = [], tell = (v, c) => { told.push(c.kind + ' ' + c.name); };
+				const plus = (v, c) => { tell(v, c); return c.kind === 'method' ? function () { return v.call(this) + 1; } : x => x + 1; };
+				const seen = (v, c) => { told.unshift(c.kind + ' ' + c.name); v.mark = 'seen'; };
+				@seen class Unit { @plus hit() { return 5; } @plus life = 10; " + declare + @"static mark: string; }
+				const u = new Unit(); `${told} / ${u.hit()} ${u.life} ${Unit.mark}`", "unit.ts").ToString());
+		}
+	}
+
+
+	// The loop stands behind more than 32,767 instructions, which take no time.
+	static void ProfileOfALongFunction()
+	{
+		using var engine = new Engine();
+		JsProfile profile = engine.StartProfiling();
+		engine.Run("(function () { let s = 0;\n" + string.Concat(Enumerable.Repeat("s = s + 1 | 0; ", 20000)) + "\nfor (let k = 0; k < 5000000; k++)\ns += k % 7;\nreturn s; })()");
+		profile.Stop();
+		var lines = System.Text.RegularExpressions.Regex.Matches(profile.ToCpuProfile(), "\"line\":([0-9]+),\"ticks\":([0-9]+)").Select(m => (Line: int.Parse(m.Groups[1].Value), Ticks: int.Parse(m.Groups[2].Value))).ToArray();
+		int all = lines.Sum(l => l.Ticks), before = lines.Where(l => l.Line < 3).Sum(l => l.Ticks);
+		Check.Same("at most a tenth before the loop", all > 20 && before * 10 <= all ? "at most a tenth before the loop" : before + " of " + all);
 	}
 
 	static void TimersInTime()

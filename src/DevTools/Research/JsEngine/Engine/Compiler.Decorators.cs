@@ -204,7 +204,7 @@ namespace JsEngine
 			return false;
 		}
 
-		Decorated Decorate(ClassNode c) { throw Refused(LeftOut.Why("a class with decorators")); }
+		Decorated Decorate(ClassNode c) { throw Refused(LeftOut.Why("a class with decorators", LeftOut.Decorators)); }
 		void DecorateMember(Decorated d, Node n, Expression computed, Variable named) { throw LeftOut.Never(); }
 		void DecorateObject(Decorated d, DecorateStep step, int o, int names = -1) { throw LeftOut.Never(); }
 		int DecorateField(Decorated d, DecorateStep step, int self, int value) { throw LeftOut.Never(); }

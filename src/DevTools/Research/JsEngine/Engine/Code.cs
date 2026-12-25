@@ -34,6 +34,8 @@ namespace JsEngine
 		AddRK, SubRK, MulRK, DivRK, ModRK,  // R(A) = R(B) op K[C], a number
 		Bits,       // R(A) = RK(B) op RK(C), N: & | ^ << >> >>>
 		BitsK,      // R(A) = R(B) op the whole number C, of 16 bits: for & without a sign
+		MathStart,  // on to C, with a number in R(A), if the function N of Math is that of the library; else the next ones read it into R(A) and Math into R(A + 1)
+		MathEnd,    // if R(A) is that number: R(B) = the function for the numbers from R(A + 2) on, and on to C; else Op.Call follows
 		KnownCall,  // before Op.Call with the same A and B and one argument, if the method has the name of N, 0 push, 1 charCodeAt: does the usual case and goes on after the call
 		Concat,     // R(A) = the text of the C values from R(B) on; N = 1: as in a template, else one of the first two is a text
 		Neg, Not, ToNumber, // R(A) = op R(B); ToNumber with N = 1: a big integer stays one
@@ -64,7 +66,7 @@ namespace JsEngine
 		Class,      // R(A) = class B, which extends R(C) if C >= 0
 		NewObject,  // R(A) = the literal C with its values from R(B) on; N = 1: a Ret of it follows
 		MathCall,   // R(A) = the function N of Math with RK(B) and RK(C), if the script has not changed it and they are numbers; else the next ones call it
-		Unpack,     // after a call whose result is only taken apart: R(A) = {the names of Patterns[B]}. The callee has done it if it returned a literal; else the next ones do. C = 1: of any array, no call before it
+		Unpack,     // after a call whose result is only taken apart: R(A) = {the names of Patterns[B]}. The callee has done it if it returned a literal; else the next ones do. C = 1: of any array, no call before it; 2: and somebody else needs that array too
 		NewArray,   // R(A) = [the C values from R(B) on]
 		AddItems,   // the C values from R(B) on go to the end of the array R(A)
 		RegExp,     // R(A) = the literal K[B]

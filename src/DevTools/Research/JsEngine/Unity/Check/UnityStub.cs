@@ -534,6 +534,8 @@ namespace UnityEditor
 	{
 		public static readonly Dictionary<string, string[]> Defines = new Dictionary<string, string[]>();
 		public static void GetScriptingDefineSymbols(Build.NamedBuildTarget buildTarget, out string[] defines) { if (!Defines.TryGetValue(buildTarget.TargetName, out defines)) defines = new string[0]; }
+		public static ManagedStrippingLevel Stripping = ManagedStrippingLevel.Minimal;
+		public static ManagedStrippingLevel GetManagedStrippingLevel(Build.NamedBuildTarget buildTarget) { return Stripping; }
 		public static void SetScriptingDefineSymbols(Build.NamedBuildTarget buildTarget, string[] defines) { Defines[buildTarget.TargetName] = defines; }
 	}
 
@@ -542,10 +544,31 @@ namespace UnityEditor
 		public static readonly List<string> Shown = new List<string>();
 		public static string Click; // the tick that the next look at the page changes
 		public static bool ToggleLeft(string label, bool value, params UnityEngine.GUILayoutOption[] options) { Shown.Add((value ? "[x] " : "[ ] ") + label); return label == Click ? !value : value; }
-		public static void LabelField(string label, UnityEngine.GUIStyle style, params UnityEngine.GUILayoutOption[] options) { }
+		public static void LabelField(string label, UnityEngine.GUIStyle style, params UnityEngine.GUILayoutOption[] options) { Shown.Add(label); }
+		public static void Space() { }
+		public static int Choose = -1; // what the next look at the page chooses
+		public static int Popup(string label, int selectedIndex, string[] displayedOptions, params UnityEngine.GUILayoutOption[] options)
+		{
+			int now = Choose < 0 ? selectedIndex : Choose;
+			Choose = -1;
+			Shown.Add(label + ": " + displayedOptions[now]);
+			return now;
+		}
 	}
 
-	public static class EditorStyles { public static UnityEngine.GUIStyle wordWrappedLabel { get { return null; } } }
+	public static class EditorGUI
+	{
+		public static int indentLevel { get; set; }
+		public static bool IsDisabled;
+		public struct DisabledScope : IDisposable
+		{
+			public DisabledScope(bool disabled) { IsDisabled = disabled; }
+			public void Dispose() { IsDisabled = false; }
+		}
+	}
+
+	public static class EditorStyles { public static UnityEngine.GUIStyle wordWrappedMiniLabel { get { return null; } } public static UnityEngine.GUIStyle boldLabel { get { return null; } } }
+	public enum ManagedStrippingLevel { Disabled, Low, Medium, High, Minimal }
 	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
 	public static class EditorUtility { public static string SaveFilePanel(string title, string directory, string defaultName, string extension) { return defaultName + "." + extension; } }
 	public static class AssetDatabase { public static string[] FindAssets(string filter, string[] folders) { return Directory.GetFiles("Assets", "*.*s", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js")).ToArray(); } public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return (T)UnityEngine.Scene.Import(path); } public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
@@ -579,6 +602,13 @@ namespace UnityEditor.Build
 namespace UnityEngine
 {
 	public class GUILayoutOption { }
+
+	public static class GUILayout
+	{
+		public static string Press; // the button that the next look at the page presses
+		public static GUILayoutOption ExpandWidth(bool expand) { return null; }
+		public static bool Button(string text, params GUILayoutOption[] options) { return !UnityEditor.EditorGUI.IsDisabled && text == Press; }
+	}
 	public class GUIStyle { }
 }
 

@@ -210,7 +210,7 @@ namespace JsEngine
 		}
 
 		// The items of a sparse array as an array without holes, and their places.
-		bool TakeItems(int at, List<double> places, out JsArray items)
+		bool TakeItems(int at, Rows<double> places, out JsArray items)
 		{
 			int c, own;
 			double length = ((JsArray)Stack[at].Object).Size;
@@ -235,8 +235,8 @@ namespace JsEngine
 			return true;
 		}
 
-		// Item k of a sparse array goes from places[k] to `to`(k), or nowhere if that is negative.
-		bool PlaceItems(int at, List<double> places, JsArray items, double[] to)
+		// Item k of a sparse array goes from places k to `to`(k), or nowhere if that is negative.
+		bool PlaceItems(int at, Rows<double> places, JsArray items, double[] to)
 		{
 			int c;
 
@@ -244,11 +244,11 @@ namespace JsEngine
 				return false;
 
 			for (int k = 0; k < places.Count; k++)
-				if (to[k] != places[k] && !DeleteAt(at, places[k], c))
+				if (to[k] != places.Items[k] && !DeleteAt(at, places.Items[k], c))
 					return false;
 
 			for (int k = 0; k < places.Count; k++)
-				if (to[k] >= 0 && to[k] != places[k] && !(Work(2) && PutAt(at, to[k], items.Items[k])))
+				if (to[k] >= 0 && to[k] != places.Items[k] && !(Work(2) && PutAt(at, to[k], items.Items[k])))
 					return false;
 
 			return true;
@@ -257,7 +257,7 @@ namespace JsEngine
 		// For splice, shift and unshift: the items behind `from` + count are at `from` + added then.
 		bool MoveSparse(int at, double from, double count, double added)
 		{
-			var places = new List<double>();
+			var places = new Rows<double>();
 			JsArray items;
 
 			if (!TakeItems(at, places, out items))
@@ -266,7 +266,7 @@ namespace JsEngine
 			var to = new double[places.Count];
 
 			for (int k = 0; k < to.Length; k++)
-				to[k] = places[k] < from ? places[k] : places[k] < from + count ? -1 : places[k] - count + added;
+				to[k] = places.Items[k] < from ? places.Items[k] : places.Items[k] < from + count ? -1 : places.Items[k] - count + added;
 
 			return PlaceItems(at, places, items, to);
 		}

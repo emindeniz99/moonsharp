@@ -625,7 +625,7 @@ namespace JsEngine
 		void DynamicCallee(Identifier id, int f) { throw LeftOut.Never(); }
 		void With(WithStatement w) { throw LeftOut.Never(); }
 		void OpenToEval(Scope scope) { throw LeftOut.Never(); }
-		Variable EvalVariables(Scope scope) { throw LeftOut.Never(); }
+		Variable EvalVariables(Scope scope, Variable before = null) { throw LeftOut.Never(); }
 		int DirectEval(EvalPlace place, int f, int special, int to, int count) { throw LeftOut.Never(); }
 		void DeclareOutside(FunctionNode f, int value) { throw LeftOut.Never(); }
 

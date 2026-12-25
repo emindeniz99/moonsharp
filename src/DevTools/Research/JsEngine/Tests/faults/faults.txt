@@ -895,7 +895,7 @@ test api
 file Engine/Api/Outside.cs
 test api
 - m_Stopped |= isLimit;
-+ 
++ m_Stopped = false;
 
 # ---- the debugger ----
 
@@ -1102,11 +1102,11 @@ test mixed.js
 - scope.Dynamic = EvalVariables(scope, scope.Dynamic);
 + scope.Dynamic = EvalVariables(scope);
 
-== keys-regrown: for (k in list) gives a place that is empty since the list was shorter for a while
-file Engine/Properties.cs
+== keys-shorter: for (k in list) gives places that went when the list became shorter
+file Engine/Rare.cs
 test mixed.js
-- m_Deletes++; // for (k in list): there can have been something before the list was made shorter
-+
+- if (at != -2 && Deletes == r.m_Deletes && o.Size >= Length)
++ if (at != -2 && Deletes == r.m_Deletes)
 
 == keys-holes: for (k in list) does not see that reverse() moved a hole
 file Engine/Rare.cs

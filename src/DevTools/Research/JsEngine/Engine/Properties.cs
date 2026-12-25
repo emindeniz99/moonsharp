@@ -1485,7 +1485,6 @@ namespace JsEngine
 				else
 				{
 					o.Items[o.Length].SetEmpty(Tag.Hole);
-					m_Deletes++; // for (k in list): there can have been something before the list was made shorter
 				}
 			}
 

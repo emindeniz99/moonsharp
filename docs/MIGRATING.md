@@ -69,8 +69,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The time limit of the hosts covers compiling](#the-time-limit-of-the-hosts-covers-compiling)
 
 </details>
-<details><summary><b>Bytecode and register code</b> (9)</summary>
+<details><summary><b>Bytecode and register code</b> (11)</summary>
 
+- [Dumps have one format, and a dump of another version is refused](#dumps-have-one-format-and-a-dump-of-another-version-is-refused)
+- [The code of a dump is checked when it is loaded](#the-code-of-a-dump-is-checked-when-it-is-loaded)
 - [Fused instructions: dump format, instruction counts, debugger stops](#fused-instructions-dump-format-instruction-counts-debugger-stops)
 - [`load` of a damaged binary chunk returns nil and a message](#load-of-a-damaged-binary-chunk-returns-nil-and-a-message)
 - [A host can refuse the dumps that its scripts load](#a-host-can-refuse-the-dumps-that-its-scripts-load)
@@ -409,9 +411,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (34)</summary>
+<details><summary><b>The language</b> (36)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
+- [No name has a meaning for the interpreter](#no-name-has-a-meaning-for-the-interpreter)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
 - [Variables given no value hold nil](#variables-given-no-value-hold-nil)
 - [Parameters and `...` receive what Lua 5.2 passes](#parameters-and--receive-what-lua-52-passes)
@@ -445,7 +448,6 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A stop holds until the host's call has returned](#a-stop-holds-until-the-hosts-call-has-returned)
 - [The parser takes three texts as Lua does](#the-parser-takes-three-texts-as-lua-does)
 - [A single assignment evaluates its target first](#a-single-assignment-evaluates-its-target-first)
-
 - [Build symbols that are gone](#build-symbols-that-are-gone)
 
 </details>

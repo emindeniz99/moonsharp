@@ -260,6 +260,36 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// As <see cref="TryGetEntry"/>, for the read of every field: what the entry does not answer goes to
+		/// <see cref="FieldCache.Follow"/>, a key that is another object to <see cref="FieldCache.CompareText"/>. All calls are the last
+		/// thing it does, so that it saves no registers for them.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		internal bool ReadEntry(FieldCache cache, int entry, string key, ref LuaValue value)
+		{
+			Entry[] entries = m_Entries;
+
+			if (entries == null || (uint)entry >= (uint)entries.Length)
+				return cache.Follow(this, ref value);
+
+			ref Entry e = ref entries[entry];
+
+			if (e.Value.Type == DataType.Nil || !ReferenceEquals(e.Key.Object, key))
+				return cache.CompareText(this, ref value);
+
+			object o = e.Value.Object;
+			value.Number = e.Value.Number;
+			value.Type = e.Value.Type;
+
+			if (WriteBarrier.IsFree)
+				value.Object = o;
+			else if (!ReferenceEquals(value.Object, o))
+				return value.Replace(o);
+
+			return true;
+		}
+
+		/// <summary>
 		/// Reads the value of number key <paramref name="key"/> into <paramref name="value"/> when it is in the array
 		/// part and not nil; else false, with <paramref name="value"/> unchanged.
 		/// </summary>
@@ -474,13 +504,36 @@ namespace MoonSharp.Interpreter
 
 			ref Entry e = ref entries[entry];
 
-			if (e.Value.Type == DataType.Nil || !(object.ReferenceEquals(e.Key.Object, key)
-				|| (e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key))) || (m_Flags & (ReadOnlyFlag | FloatsFlag)) != 0)
+			if (e.Value.Type == DataType.Nil || (m_Flags & (ReadOnlyFlag | FloatsFlag)) != 0)
 				return false;
 
+			if (!ReferenceEquals(e.Key.Object, key))
+				return TryReplace(ref e, key, ref value);
+
+			// A number over a number is most of what games write. Nothing is called for it: a method that calls saves registers first.
+			if (value.Object == null && e.Value.Object == null)
+			{
+				e.Value.Number = value.Number;
+				e.Value.Type = value.Type;
+				return true;
+			}
+
+			return Replace(ref e.Value, ref value);
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool Replace(ref LuaValue slot, ref LuaValue value)
+		{
 			CheckOwnership(ref value);
-			e.Value.Set(ref value);
+			slot.Set(ref value);
 			return true;
+		}
+
+		// The key can be another object with the same text.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool TryReplace(ref Entry e, string key, ref LuaValue value)
+		{
+			return e.Key.Type == DataType.String && string.Equals((string)e.Key.Object, key) && Replace(ref e.Value, ref value);
 		}
 
 		/// <summary>

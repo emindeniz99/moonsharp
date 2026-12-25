@@ -6,6 +6,8 @@
 #   run ROUNDS: all of them in turn on one core, into $WORK/res
 #   net ROUNDS: Jint and MoonSharp on .NET 10, with tiered compilation off, into $WORK/res-net
 #   size: what Jint and MoonSharp add to an empty IL2CPP program, nothing of them stripped (after build)
+#   high: the same at stripping level High, for a program that runs games.js, so with what the linker leaves of each engine
+#   MORE=1 run ROUNDS: ../JsEngine/Tests/more.js as well, in the columns that take JavaScript
 # Environment and tools: as originals.sh, whose functions this takes. The C engines: clang -O2, four link orders as well.
 . "$(cd "$(dirname "$0")" && pwd)/originals.sh"
 qjs_tag=v0.19.0 qjs_commit=1be9d97be830a174ac53ff64fa3d819d264c62df
@@ -62,16 +64,19 @@ build_lua() {
 }
 
 run_games() { # rounds
-  local round order column name file command
+  local round order column name file command more
   mkdir -p res; python3 "$here/games-only.py" "$here/../VmLoops/ops.lua" > games.lua; cp "$here/../VmLoops/games.js" .
+  cp "$here/../JsEngine/Tests/more.js" .
   for round in $(seq "$1"); do
     for order in 0 1 2 3; do
       for column in $(shuf -e ${COLUMNS:-ours jint qjs lua again}); do
         name=${column/again/ours}
         case "$name" in ours) command="games $WORK/games.lua game_ 40 0.3" ;; lua) command="games $WORK/games.lua 40 0.3" ;; *) command="games $WORK/games.js 40 0.3" ;; esac
+        more=""; [ -n "${MORE:-}" ] && [ "$name" != ours ] && [ "$name" != lua ] && more="games $WORK/more.js 40 0.3"
         file="$WORK/res/$column.$round$order"
         # shellcheck disable=SC2086 # a command with its arguments
-        (cd "bin/$name" && ulimit -v 8388608 && env LUA=55 REGISTER_VM=1 timeout 600 taskset -c "${CPU:-3}" "./app-$order" $command) > "$file" 2> "$file.err" ||
+        (cd "bin/$name" && ulimit -v 8388608 && export LUA=55 REGISTER_VM=1 && timeout 600 taskset -c "${CPU:-3}" "./app-$order" $command &&
+          { [ -z "$more" ] || timeout 600 taskset -c "${CPU:-3}" "./app-$order" $more; }) > "$file" 2> "$file.err" ||
           echo "$column, round $round, order $order failed: $(grep -m 1 . "$file.err" | cut -c 1-200)"
       done
     done
@@ -113,10 +118,31 @@ sizes() {
   done
 }
 
+high() { # columns as DLLs with the games' host, at stripping level High
+  local name engine="$here/../JsEngine"
+  RULE_SET=Experimental
+  echo 'static class App { static void Main() { } }' > Empty.cs
+  mkdir -p high-empty-dll; cp nuget/system.runtime.compilerservices.unsafe/lib/netstandard2.0/*.dll high-empty-dll/
+  for name in empty ${COLUMNS:-jint js16}; do
+    case "$name" in
+      empty) MAIN="$WORK/Empty.cs" foreign high-empty "" high-empty-dll ;;
+      jint) MAIN="$here/src/Jint.cs" foreign high-jint "" jint-dll ;;
+      js16) MAIN="$engine/Host/App.cs" foreign high-js16 "" js16-dll "$engine"/Engine/*.cs ;;
+      js24) MAIN="$engine/Host/App.cs" foreign high-js24 "" js24-dll -define:JS_VALUE24 "$engine"/Engine/*.cs ;;
+      jsinline) MAIN="$engine/Host/App.cs" foreign high-jsinline "" jsinline-dll -define:JS_INLINE "$engine"/Engine/*.cs ;;
+      *) echo "high does not know $name"; return 1 ;;
+    esac > "high-$name.log" 2>&1 || { tail -5 "high-$name.log"; return 1; }
+    strip -o "high-$name.bin" "bin/high-$name/app-0"
+    echo "$name: program $(stat -c %s "high-$name.bin") bytes, global-metadata.dat $(find "bin/high-$name" -name global-metadata.dat -exec stat -c %s {} +)"
+    [ "$name" = empty ] || (cd "bin/high-$name" && ./app-0 check "$here/../VmLoops/games.js" | md5sum | sed 's/^/  results /')
+  done
+}
+
 case "${1:-}" in
   build) for column in ${COLUMNS:-ours jint qjs lua}; do "build_$column"; done ;;
   run) run_games "${2:-5}" ;;
   net) run_net "${2:-4}" ;;
   size) sizes ;;
+  high) high ;;
   *) sed -n '2,/^\. /s/^# \?//p' "$0" | sed '$d'; exit 2 ;;
 esac

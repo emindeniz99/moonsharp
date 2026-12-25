@@ -795,6 +795,13 @@ namespace JsEngine
 				Expr(arguments[k], Temporary());
 
 			int list = Temporary();
+			var id = spread == arguments.Length - 1 && plain == spread ? ((SpreadElement)arguments[spread]).Argument as Identifier : null;
+
+			if (id != null && id.Variable != null && id.Variable == m_Rest)
+			{
+				Emit(Op.Spread, list, m_Rest.Slot, 0, 1);
+				return ~plain;
+			}
 
 			if (spread == arguments.Length - 1 && plain == spread)
 				Expr((Expression)((SpreadElement)arguments[spread]).Argument, list);
@@ -1035,6 +1042,21 @@ namespace JsEngine
 			if (c.SuperClass != null)
 				heritage = Expr(c.SuperClass, Temporary());
 
+			foreach (Node n in c.Body)
+			{
+				var p = n as PropertyDefinition;
+
+				if (p == null || !p.Computed)
+					continue;
+
+				var key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
+				NewVariable(key);
+				int save = m_Next;
+				WriteVariable(key, Operand(p.Key), true);
+				m_Next = save;
+				m_FieldKeys[p] = key;
+			}
+
 			var code = new ClassCode { Name = name };
 
 			if (constructor != null)
@@ -1047,11 +1069,10 @@ namespace JsEngine
 				if (c.SuperClass != null)
 				{
 					// constructor(...a) { super(...a); }
-					inner.Temporary();
+					inner.m_Rest = new Variable { Slot = inner.Temporary() };
 					int f = inner.Temporary(3);
 					inner.Emit(Op.SuperConstructor, f, 0, 0);
-					inner.Move(f + 2, 1);
-					inner.Emit(Op.Spread, f + 2, 0, 0);
+					inner.Emit(Op.Spread, f + 2, inner.m_Rest.Slot, 0, 1);
 					inner.Emit(Op.New, f, f, 1, ~0);
 					inner.Emit(Op.SetThis, 0, f, 0);
 				}

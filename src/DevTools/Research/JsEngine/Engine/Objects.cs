@@ -43,6 +43,9 @@ namespace JsEngine
 	sealed class Names
 	{
 		readonly Name[] m_Recent = new Name[64];
+		// The last key that a script made, and its name: o[k] = o[k] + 1 asks twice.
+		string m_LastText;
+		Name m_LastName;
 		Name[] m_Buckets = new Name[256];
 		int m_Count;
 
@@ -55,12 +58,24 @@ namespace JsEngine
 			if (recent != null && ReferenceEquals(recent.Text, text))
 				return recent;
 
+			if (ReferenceEquals(m_LastText, text))
+				return m_LastName;
+
 			int hash = text.GetHashCode();
 
 			for (Name n = m_Buckets[hash & (m_Buckets.Length - 1)]; n != null; n = n.Next)
 				if (n.Hash == hash && string.Equals(n.Text, text))
 				{
-					recent = n;
+					if (ReferenceEquals(n.Text, text))
+						recent = n;
+					else
+					{
+						m_LastText = text;
+
+						if (!ReferenceEquals(m_LastName, n))
+							m_LastName = n;
+					}
+
 					return n;
 				}
 
@@ -411,6 +426,7 @@ namespace JsEngine
 		public Cell[] Cells;
 		public Native Native;
 		public string Name;
+		public int Length; // of a library function
 		public bool IsClass;
 		public JsObject Home; // super.x starts at its prototype
 		public bool Constructs; // a library function that new may call: Runtime.NewTarget is the function after new then
@@ -423,6 +439,12 @@ namespace JsEngine
 		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
+	}
+
+	// C# objects of the library that a script object has as its Data and that hold memory of the script: the entries of a Map ..
+	interface IHeld
+	{
+		void Visit(MemoryMeter meter); // Add what it holds and Count its own bytes
 	}
 
 	// For C# outside: what a script did not catch.

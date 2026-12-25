@@ -30,11 +30,8 @@ namespace JsEngine
 			{
 				f.Shape = FunctionShape;
 
-				if (f.Name != null)
-					AddProperty(f, NameName, Flags.Configurable, Value.Of(f.Name));
-
-				if (f.Code != null)
-					AddProperty(f, NameLength, Flags.Configurable, Value.Of((double)f.Code.Length));
+				AddProperty(f, NameLength, Flags.Configurable, Value.Of((double)(f.Code != null ? f.Code.Length : f.Length)));
+				AddProperty(f, NameName, Flags.Configurable, Value.Of(f.Name ?? ""));
 
 				if (f.Code != null && f.IsConstructor)
 				{
@@ -73,6 +70,8 @@ namespace JsEngine
 				case Tag.String:
 				case Tag.Rope:
 					return StringProto;
+				case Tag.Symbol:
+					return SymbolProto;
 				case Tag.Number:
 					return NumberProto;
 				case Tag.Boolean:
@@ -441,6 +440,22 @@ namespace JsEngine
 				return ToText(ref key, out text) && StartOf(ref v, NameOf(text, true), "read") != null;
 			}
 
+			// An object as a map: the same as below, without the ways that it does not need.
+			if (v.IsObject && key.IsString && IndexOf((string)key.Object) < 0)
+			{
+				var o = (PlainObject)v.Object;
+				name = NameOf((string)key.Object, false);
+				int slot = name != null ? o.Shape.Find(name) : -1;
+
+				if (slot >= 0 && (o.Shape.FlagsOf(slot) & Flags.Accessor) == 0)
+				{
+					Stack[to].Set(ref o.Slot(slot));
+					return true;
+				}
+
+				return GetFrom(o, v, name, to);
+			}
+
 			Value self = v;
 
 			if (!KeyOf(ref key, false, out at, out name))
@@ -691,6 +706,21 @@ namespace JsEngine
 		{
 			int at;
 			Name name;
+
+			if (v.IsObject && key.IsString && IndexOf((string)key.Object) < 0)
+			{
+				var o = (PlainObject)v.Object;
+				name = NameOf((string)key.Object, true);
+				int slot = o.Shape.Find(name);
+
+				if (slot >= 0 && (o.Shape.FlagsOf(slot) & (Flags.Accessor | Flags.Writable)) == Flags.Writable)
+				{
+					o.Slot(slot).Set(ref value);
+					Forget(o, name);
+					return true;
+				}
+			}
+
 			Value self = v, copy = value; // the key can call a script, and the stack can move
 
 			if (!KeyOf(ref key, true, out at, out name))
@@ -751,6 +781,24 @@ namespace JsEngine
 
 		bool InstanceOf(ref Value v, ref Value f, int to)
 		{
+			if (f.HasProperties)
+			{
+				int own;
+				Value left = v, right = f;
+
+				if (!Spare(1, out own) || !Get(ref f, SymbolHasInstance, own))
+					return false;
+
+				if (Stack[own].IsFunction)
+				{
+					if (!CallWith((JsFunction)Stack[own].Object, right, 1, left, own))
+						return false;
+
+					Stack[to].SetBoolean(Stack[own].Truthy);
+					return true;
+				}
+			}
+
 			if (!f.IsFunction)
 				return FailType("Right-hand side of 'instanceof' is not " + (f.HasProperties ? "callable" : "an object"));
 

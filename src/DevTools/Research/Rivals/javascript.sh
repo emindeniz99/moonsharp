@@ -32,7 +32,7 @@ jsengine() { # name, defines: ../JsEngine
   local engine="$here/../JsEngine"
   rm -rf "$1-dll"; mkdir "$1-dll"
   cp nuget/system.runtime.compilerservices.unsafe/lib/netstandard2.0/*.dll "$1-dll/" # not used: foreign wants a DLL
-  MAIN="$engine/Host/App.cs" foreign "$1" "" "$1-dll" ${2:+"-define:$2"} "$engine"/Engine/*.cs "$here"/../JavaScriptOnRegisters/Parsing/*.cs
+  MAIN="$engine/Host/App.cs" foreign "$1" "" "$1-dll" ${2:+"-define:$2"} "$engine"/Engine/*.cs "$engine"/Engine/Library/*.cs "$here"/../JavaScriptOnRegisters/Parsing/*.cs
 }
 build_js16() { jsengine js16 ""; }
 build_js24() { jsengine js24 JS_VALUE24; }
@@ -120,7 +120,7 @@ sizes() {
 
 high_core() { # defines: the engine as a DLL of its own, which the linker may strip as in a game; what the program names is kept whole
   rm -rf high-core-dll; mkdir high-core-dll; echo '[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("app")]' > Visible.cs
-  csc high-empty-dll -target:library -out:high-core-dll/JsEngine.dll ${1:+"-define:$1"} Visible.cs "$here"/../JsEngine/Engine/*.cs "$here"/../JavaScriptOnRegisters/Parsing/*.cs
+  csc high-empty-dll -target:library -out:high-core-dll/JsEngine.dll ${1:+"-define:$1"} Visible.cs "$here"/../JsEngine/Engine/*.cs "$here"/../JsEngine/Engine/Library/*.cs "$here"/../JavaScriptOnRegisters/Parsing/*.cs
   MAIN="$here/../JsEngine/Host/App.cs" foreign "high-$name" "" high-core-dll
 }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace JsEngine
 {
@@ -34,19 +35,33 @@ namespace JsEngine
 				}
 			}
 
-			public bool Has(char c)
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			public bool Has(char c) { return c < 128 ? (((c < 64 ? Low : High) >> (c & 63) & 1) != 0) != Not : HasOther(c); }
+
+			bool HasOther(char c)
 			{
 				bool found = false;
 
-				if (c < 64)
-					found = (Low >> c & 1) != 0;
-				else if (c < 128)
-					found = (High >> (c - 64) & 1) != 0;
-				else
-					for (int k = 0; k < Ranges.Count && !found; k += 2)
-						found = c >= Ranges[k] && c <= Ranges[k + 1];
+				for (int k = 0; k < Ranges.Count && !found; k += 2)
+					found = c >= Ranges[k] && c <= Ranges[k + 1];
 
 				return found != Not;
+			}
+
+			// The first place from at on, before last, whose character is not in the set.
+			public int Skip(ReadOnlySpan<char> s, int at, int last)
+			{
+				ulong low = Not ? ~Low : Low, high = Not ? ~High : High;
+
+				for (; at < last; at++)
+				{
+					char c = s[at];
+
+					if (c < 128 ? ((c < 64 ? low : high) >> (c & 63) & 1) == 0 : !HasOther(c))
+						break;
+				}
+
+				return at;
 			}
 		}
 
@@ -367,6 +382,7 @@ namespace JsEngine
 		// 1: found, 0: not here, -1: an error. steps counts what the countdown of the runtime hears of from time to time.
 		int Run(Runtime runtime, string s, int at)
 		{
+			ReadOnlySpan<char> text = s;
 			int[] places = m_Places;
 			Node[] code = m_Code;
 			int pc = 0, top = 0, steps = 0;
@@ -384,23 +400,23 @@ namespace JsEngine
 				switch (n.Op)
 				{
 					case Op.Char:
-						ok = at < s.Length && s[at] == n.A;
+						ok = at < text.Length && text[at] == n.A;
 						at++;
 						pc++;
 						break;
 					case Op.Set:
-						ok = at < s.Length && n.Set.Has(s[at]);
+						ok = at < text.Length && n.Set.Has(text[at]);
 						at++;
 						pc++;
 						break;
 					case Op.Loop:
 						{
-							int start = at, last = n.B < s.Length - at ? at + n.B : s.Length;
+							int start = at, last = n.B < text.Length - at ? at + n.B : text.Length;
 
 							if (n.Set == null)
-								while (at < last && s[at] == n.C) at++;
+								while (at < last && text[at] == n.C) at++;
 							else
-								while (at < last && n.Set.Has(s[at])) at++;
+								at = n.Set.Skip(text, at, last);
 
 							ok = at - start >= n.A;
 							steps += at - start >> 3;

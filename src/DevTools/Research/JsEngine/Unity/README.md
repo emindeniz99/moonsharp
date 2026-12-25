@@ -122,9 +122,10 @@ C# of an Android game (ARM64, IL2CPP, `-Os`) in KB, against the same game withou
 
 | | code, stripping High | download | code, Minimal | download |
 |---|---:|---:|---:|---:|
-| the engine | 1,320 | 856 | 1,527 | 998 |
-| this package around it: components, Unity's types, new scripts | 265 | 170 | 203 | 121 |
-| `JsPhysics` and `JsPhysics2D` | 13 | 9 | 12 | 11 |
+| the engine | 1,322 | 869 | 1,430 | 959 |
+| this package around it: components, Unity's types, big integers | 231 | 155 | 217 | 136 |
+| `JsPhysics` and `JsPhysics2D` | 12 | 8 | 11 | 9 |
+| with **Small** instead of Full | | −130 | | −135 |
 
 Unity also keeps its native code for physics when C# of the game names a collision. That is why these two are assemblies of their own. How much that is was not measured.
 

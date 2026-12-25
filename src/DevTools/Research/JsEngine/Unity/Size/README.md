@@ -25,7 +25,7 @@ were there it said 80 KB for five of these parts, 21 for the text of objects and
 
 ## What a finished game does not have
 
-The debugger, the profiler and `Engine.Reload` are for the editor and for development builds. The same game at 1593637c2, before and after they left (the profiler was not there yet):
+The debugger, the profiler, `Engine.Reload` and the console are for the editor and for development builds. The same game at 1593637c2, before and after they left (the profiler was not there yet):
 
 | | code, Minimal | download | code, High | download |
 |---|---:|---:|---:|---:|
@@ -35,3 +35,7 @@ The debugger, the profiler and `Engine.Reload` are for the editor and for develo
 
 So a release build is 165 KB smaller to download at Minimal and 150 at High. The debugger takes .NET's sockets along, and at Minimal they stay as long as its methods are there, though empty. Of the DLL's members
 5,505 have the same instructions as before; what changed or went belongs to the two.
+
+## What waiting costs
+
+`this.wait` and its like and `AbortController`, before (06eb18f70) and after (8987c3127), with Unity 6000.0.85f1 for x64 and not for ARM64: 30 KB of code and 16 KB to download at Minimal, 27 and 19 at High.

@@ -638,7 +638,32 @@ namespace JsEngine
 		}
 
 		// The elements of an object, or null.
-		static JsArray ElementsOf(JsObject o) { return o as JsArray ?? o.Data as JsArray; }
+		static JsArray ElementsOf(JsObject o) { return o as JsArray ?? o.Data as JsArray ?? (o.Data != null && o.Shape != null ? ElementsBeside(o) : null); }
+
+		// Those of an object that holds something else already, such as a Map or a Date: under a name that nobody sees.
+		static readonly Name s_Elements = new Name(null, "elements", 0x5bd1e995, true);
+
+		static JsArray ElementsBeside(JsObject o)
+		{
+			int slot = o.Shape.Find(s_Elements);
+			return slot < 0 ? null : (JsArray)o.Slot(slot).Object;
+		}
+
+		JsArray MakeElements(JsObject o)
+		{
+			var made = new JsArray(ArrayShape, new Value[0], 0);
+			Charge(JsArray.Bytes);
+
+			if (o.Data is Trace)
+				ForgetTrace(o);
+
+			if (o.Data == null)
+				o.Data = made;
+			else
+				Define(o, s_Elements, Flags.None, Value.Of(made));
+
+			return made;
+		}
 
 		static bool FindItem(JsObject from, int at, out Value value)
 		{
@@ -892,7 +917,7 @@ namespace JsEngine
 			int epoch = Epoch;
 			int slot = before.Find(name);
 
-			if (slot >= 0 && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength))
+			if (slot >= 0 && !(defines && name.IsPrivate) && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength))
 			{
 				Remember(ref c, before, null, slot, null, epoch);
 				o.Slot(slot).Set(ref value);
@@ -1061,16 +1086,10 @@ namespace JsEngine
 
 			if (elements == null)
 			{
-				if (o.Data is Trace)
-					ForgetTrace(o);
-				else if (o.Data != null)
-					return FailType("elements of an object of this kind are not there yet");
-
 				if (o.IsClosed)
 					return Refuse("Cannot add property " + at + ", object is not extensible");
 
-				Charge(JsArray.Bytes);
-				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0);
+				elements = MakeElements(o);
 			}
 
 			return SetItem(elements, at, ref value, o == elements);
@@ -1176,6 +1195,12 @@ namespace JsEngine
 				return DeleteKey(o, at, name, out done) && Return(to, Value.Of(done)) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
 			}
 
+			if (self.IsText && (name == NameLength || at >= 0 && at < Rope.LengthOf(self.Object)))
+			{
+				Stack[to].SetBoolean(false);
+				return Refuse("Cannot delete property '" + KeyText(at, name) + "' of [object String]");
+			}
+
 			if (o == null)
 			{
 				if (self.IsNullish)
@@ -1226,7 +1251,7 @@ namespace JsEngine
 					if ((o.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
 					{
 						Stack[to].SetBoolean(false);
-						return Refuse("Cannot delete property '" + name + "' of " + NameOfObject(ref self));
+						return Refuse("Cannot delete property '" + name + "' of " + (self.IsFunction ? Shortened(TextOf(self)) : NameOfObject(ref self)));
 					}
 
 					Rebuild(o, o.Shape.Proto, slot, true, 0);

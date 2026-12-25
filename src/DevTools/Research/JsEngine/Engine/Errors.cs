@@ -641,10 +641,28 @@ namespace JsEngine
 
 		static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
 
-		// An object by its class: #<Object>.
+		// An object by its class: #<Object>, or [object Date] if it has a toString of its own.
+		string ClassOf(JsObject o)
+		{
+			if (o.Kind == ObjectKind.Error)
+				return HeaderOf(o);
+
+			int slot = -1;
+			JsObject from = o;
+
+			for (; from != null && (slot = from.Shape.Find(NameToString)) < 0; from = from.Shape.Proto) { }
+
+			if (from == ObjectProto)
+				return "#<" + TypeName(o) + ">";
+
+			Value inner = Unbox(Value.Of(o));
+			string kind = o.Kind == ObjectKind.RegExp ? "RegExp" : inner.IsText ? "String" : inner.IsNumber ? "Number" : inner.IsBoolean ? "Boolean" : inner.Type == Tag.Symbol ? "Symbol" : o.Data is DateData ? "Date" : "Object";
+			return "[object " + PlainText(o, SymbolToStringTag, kind) + "]";
+		}
+
 		string NameOfObject(ref Value v)
 		{
-			return v.IsArray ? "[object Array]" : v.IsObject && Unbox(v).IsText ? "[object String]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? "#<" + TypeName((JsObject)v.Object) + ">" : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
+			return v.IsArray ? "[object Array]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? ClassOf((JsObject)v.Object) : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
 		}
 
 		string NameOfObject(JsObject o)

@@ -1463,6 +1463,8 @@ namespace JsEngine
 				inner.Emit(Op.Ret, ~inner.Constant(Value.Undefined), 0, 0);
 				m_Functions.Add(inner.Finish(name, 0, c.SuperClass != null));
 				code.Constructor = m_Functions.Count - 1;
+				m_Functions[code.Constructor].Start = c.Start;
+				m_Functions[code.Constructor].End = c.End;
 			}
 
 			foreach (Node n in c.Body)

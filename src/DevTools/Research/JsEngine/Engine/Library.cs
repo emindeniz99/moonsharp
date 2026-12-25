@@ -329,7 +329,13 @@ namespace JsEngine
 			foreach (Name key in literal.Keys)
 				s = s.With(key);
 
-			return literal.Shape = s;
+			// One with many names belongs to one object.
+			if (s.IsOwn)
+				Charge(80 * s.Count);
+			else
+				literal.Shape = s;
+
+			return s;
 		}
 
 		// The first argument of a tag: the same object each time that place in the source runs.

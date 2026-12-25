@@ -1,0 +1,264 @@
+using System.Collections.Generic;
+using JsEngine.Parsing;
+
+namespace JsEngine
+{
+	// A module as a function without parameters. Its imports, what it exports and import.meta are in cells that come from outside, like the variables that a
+	// closure captures: Modules.cs links them before it runs. So an import reads the exporting module's own variable.
+	sealed partial class Compiler
+	{
+		static readonly Variable s_Meta = new Variable { Name = "import.meta", Kind = VariableKind.Const };
+
+		readonly HashSet<Variable> m_External; // of a module, shared with the functions in it; else null
+		readonly string m_File; // the name of the module, for import()
+		readonly HashSet<Variable> m_Shared = new HashSet<Variable>(); // enums and namespaces whose object is made
+
+		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript)
+		{
+			ParseError error;
+			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, Module = true }, out error);
+
+			if (program == null)
+				throw new JsError(module.Name + ": " + error);
+
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name) { m_IsAsync = program.ContainsAwait };
+			c.External(s_Meta);
+			var links = new Dictionary<Variable, ModuleImport>();
+
+			foreach (Statement s in program.Body)
+				c.Declare(s, program.Scope, module, links);
+
+			if (c.m_IsAsync)
+			{
+				c.m_Generator = c.Temporary();
+				c.Emit(Op.StartAsync, 0, 0, 0);
+			}
+
+			int start = c.Here;
+			c.Prologue(program.Scope);
+
+			foreach (Statement s in program.Body)
+				c.ModuleStatement(s);
+
+			c.Emit(c.m_IsAsync ? Op.AsyncReturn : Op.Ret, ~c.Constant(Value.Undefined), 0, 0);
+
+			if (c.m_IsAsync)
+			{
+				int failed = c.Temporary();
+				c.m_Handlers.Add(new Handler { From = start, To = c.Here, Target = c.Here, Register = failed });
+				c.Emit(Op.AsyncFail, failed, 0, 0);
+			}
+
+			FunctionCode code = c.Finish(module.Name, 0, false);
+			SetSource(code, source);
+			module.Code = code;
+			module.Cells = new ModuleImport[c.m_Captured.Count];
+
+			for (int k = 0; k < module.Cells.Length; k++)
+			{
+				ModuleImport link;
+
+				// A variable of the module itself is its own export; the linker makes the cell.
+				if (!links.TryGetValue(c.m_Captured[k], out link))
+					link = new ModuleImport { Own = c.m_Captured[k].Name, IsMeta = c.m_Captured[k] == s_Meta, StartsEmpty = c.m_Captured[k].Kind == VariableKind.Var || c.m_Captured[k].Kind == VariableKind.Function };
+
+				module.Cells[k] = link;
+			}
+
+			// TypeScript drops an import that no code uses: it can be a type. In JavaScript it has to exist.
+			if (!typeScript)
+				foreach (ModuleImport link in links.Values)
+					module.Checks.Add(link);
+		}
+
+		Variable External(Variable v)
+		{
+			v.Captured = true;
+			m_External.Add(v);
+			return v;
+		}
+
+		static string NameOf(Node n) { return n.Kind == NodeKind.StringLiteral ? ((StringLiteral)n).Value : ((Identifier)n).Name; }
+
+		// What it imports and exports, before any of it is compiled.
+		void Declare(Statement s, Scope scope, Module module, Dictionary<Variable, ModuleImport> links)
+		{
+			switch (s.Kind)
+			{
+				case NodeKind.ImportDeclaration:
+					{
+						var i = (ImportDeclaration)s;
+						int from = module.Request(i.Source.Value);
+
+						foreach (ModuleSpecifier one in i.Specifiers ?? new ModuleSpecifier[0])
+						{
+							Variable v = scope.FindHere(NameOf(one.Local));
+							External(v);
+							links[v] = new ModuleImport { From = from, Name = one.Kind == NodeKind.ImportNamespaceSpecifier ? null : one.Kind == NodeKind.ImportDefaultSpecifier ? "default" : NameOf(one.Imported ?? one.Local) };
+						}
+					}
+					break;
+				case NodeKind.ExportNamedDeclaration:
+					{
+						var e = (ExportNamedDeclaration)s;
+						int from = e.Source != null ? module.Request(e.Source.Value) : -1;
+
+						if (e.Declaration != null)
+							foreach (Identifier id in Declared(e.Declaration))
+								module.Exports[id.Name] = OwnExport(External(id.Variable));
+
+						foreach (ModuleSpecifier one in e.Specifiers ?? new ModuleSpecifier[0])
+						{
+							string local = NameOf(one.Local), name = NameOf(one.Exported ?? one.Local);
+
+							if (from >= 0)
+							{
+								module.Exports[name] = new ModuleImport { From = from, Name = local };
+								continue;
+							}
+
+							Variable v = scope.FindHere(local);
+							ModuleImport link;
+
+							if (v == null)
+								throw new JsError(module.Name + ": SyntaxError: Export '" + local + "' is not defined in module");
+
+							module.Exports[name] = links.TryGetValue(v, out link) ? link : OwnExport(External(v));
+						}
+					}
+					break;
+				case NodeKind.ExportAllDeclaration:
+					{
+						var e = (ExportAllDeclaration)s;
+						int from = module.Request(e.Source.Value);
+
+						if (e.Exported != null)
+							module.Exports[NameOf(e.Exported)] = new ModuleImport { From = from };
+						else
+							module.Stars.Add(from);
+					}
+					break;
+				case NodeKind.ExportDefaultDeclaration:
+					{
+						Identifier id = DefaultName((ExportDefaultDeclaration)s);
+						module.Exports["default"] = OwnExport(id != null ? External(id.Variable) : External(m_Default));
+					}
+					break;
+			}
+		}
+
+		readonly Variable m_Default = new Variable { Name = "default", Kind = VariableKind.Const };
+
+		ModuleImport OwnExport(Variable v)
+		{
+			CaptureOf(v); // so that it has a cell although no code may use it
+			return new ModuleImport { From = -1, Own = v.Name };
+		}
+
+		// The name of an exported function or class that is a declaration.
+		static Identifier DefaultName(ExportDefaultDeclaration e)
+		{
+			Expression d = e.Declaration;
+			return d.Kind == NodeKind.FunctionDeclaration ? ((FunctionNode)d).Id : d.Kind == NodeKind.ClassDeclaration ? ((ClassNode)d).Id : null;
+		}
+
+		static List<Identifier> Declared(Statement s)
+		{
+			var all = new List<Identifier>();
+
+			switch (s.Kind)
+			{
+				case NodeKind.VariableDeclaration:
+					foreach (VariableDeclarator d in ((VariableDeclaration)s).Declarations)
+						Names(d.Id, all);
+
+					break;
+				case NodeKind.DeclarationStatement:
+					{
+						Expression d = ((DeclarationStatement)s).Declaration;
+						all.Add(d is ClassNode ? ((ClassNode)d).Id : ((FunctionNode)d).Id);
+					}
+					break;
+				case NodeKind.TSEnumDeclaration:
+					all.Add(((TSEnumDeclaration)s).Id);
+					break;
+				case NodeKind.TSModuleDeclaration:
+					all.Add(((TSModuleDeclaration)s).Id);
+					break;
+			}
+
+			return all;
+		}
+
+		static void Names(Node pattern, List<Identifier> all)
+		{
+			switch (pattern == null ? NodeKind.Error : pattern.Kind)
+			{
+				case NodeKind.Identifier:
+					all.Add((Identifier)pattern);
+					break;
+				case NodeKind.AssignmentPattern:
+					Names(((AssignmentPattern)pattern).Left, all);
+					break;
+				case NodeKind.RestElement:
+					Names(((SpreadElement)pattern).Argument, all);
+					break;
+				case NodeKind.Property:
+					Names(((Property)pattern).Value, all);
+					break;
+				case NodeKind.ArrayPattern:
+					foreach (Node n in ((ArrayPattern)pattern).Elements)
+						Names(n, all);
+
+					break;
+				case NodeKind.ObjectPattern:
+					foreach (Node n in ((ObjectPattern)pattern).Properties)
+						Names(n, all);
+
+					break;
+			}
+		}
+
+		void ModuleStatement(Statement s)
+		{
+			switch (s.Kind)
+			{
+				case NodeKind.ImportDeclaration:
+				case NodeKind.ExportAllDeclaration:
+					break;
+				case NodeKind.ExportNamedDeclaration:
+					if (((ExportNamedDeclaration)s).Declaration != null)
+						Statement(((ExportNamedDeclaration)s).Declaration);
+
+					break;
+				case NodeKind.ExportDefaultDeclaration:
+					{
+						Expression d = ((ExportDefaultDeclaration)s).Declaration;
+						Identifier id = DefaultName((ExportDefaultDeclaration)s);
+
+						if (id != null)
+						{
+							Statement(new DeclarationStatement(d));
+							break;
+						}
+
+						int save = m_Next, value;
+
+						if (d is FunctionNode)
+							Emit(Op.Closure, value = Temporary(), Function((FunctionNode)d, ((FunctionNode)d).Id != null ? ((FunctionNode)d).Id.Name : "default"), 0);
+						else if (d is ClassNode)
+							Class((ClassNode)d, ((ClassNode)d).Id != null ? ((ClassNode)d).Id.Name : "default", value = Temporary());
+						else
+							value = Operand(d);
+
+						WriteVariable(m_Default, value, true);
+						m_Next = save;
+					}
+					break;
+				default:
+					Statement(s);
+					break;
+			}
+		}
+	}
+}

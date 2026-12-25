@@ -68,20 +68,20 @@ check("the garbage", table["garbage"]["kb"] > 0.75 * all_kb and table["heavy"]["
 
 nodes = {n["id"]: n for n in profile["nodes"]}
 check("a delta for each sample", len(profile["samples"]) == len(profile["timeDeltas"]) > 100, len(profile["samples"]))
+check("a start that Chrome takes", profile["startTime"] > 0)
 check("no time goes back", min(profile["timeDeltas"]) >= 0, min(profile["timeDeltas"]))
 check("samples and children are nodes", set(profile["samples"]) <= set(nodes) and all(c in nodes for n in nodes.values() for c in n.get("children", [])))
 check("one tree", collections.Counter(c for n in nodes.values() for c in n.get("children", [])).most_common(1)[0][1] == 1 and sum(len(n.get("children", [])) for n in nodes.values()) == len(nodes) - 1)
 at, took = 0, collections.Counter()
-ends = [sum(profile["timeDeltas"][:0])]
 starts, t = [], 0
 for d in profile["timeDeltas"]:
     t += d
     starts.append(t)
 for k, i in enumerate(profile["samples"]):
-    took[nodes[i]["callFrame"]["functionName"]] += ((starts + [profile["endTime"]])[k + 1] - starts[k]) / 1000
+    took[nodes[i]["callFrame"]["functionName"]] += ((starts + [profile["endTime"] - profile["startTime"]])[k + 1] - starts[k]) / 1000
 near("the same time as in the table", took["heavy"], table["heavy"]["self"], 0.02, 1)
 heavy = next(n for n in nodes.values() if n["callFrame"]["functionName"] == "heavy")
-check("its place", (heavy["callFrame"]["lineNumber"], heavy["callFrame"]["url"]) == (3, "main.ts"), heavy["callFrame"])
+check("its place", (heavy["callFrame"]["lineNumber"], heavy["callFrame"]["url"]) == (3, "file://" + JS), heavy["callFrame"])
 check("ticks of lines", sum(x["ticks"] for x in heavy["positionTicks"]) >= 0.9 * heavy["hitCount"], heavy)
 
 # ---- lines ----

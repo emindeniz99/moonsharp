@@ -139,7 +139,7 @@ static class App
 				return;
 
 			profiler.Stop();
-			File.WriteAllText(profile, profiler.CpuProfile(null));
+			File.WriteAllText(profile, profiler.CpuProfile(args.Length > 1 ? Path.GetDirectoryName(Path.GetFullPath(args[1])) : null));
 
 			if (profile != "/dev/null")
 				Console.Error.WriteLine(profiler.Table(100));

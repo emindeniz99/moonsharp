@@ -76,7 +76,6 @@ namespace JsEngine
 				Next = runtime.m_Watcher;
 				runtime.m_Watcher = this;
 				m_Root.Children.Add(m_Idle);
-				m_Root.Children.Add(m_Rest);
 				m_Started = m_Mark = Stopwatch.GetTimestamp();
 				m_Before = runtime.m_MemoryLeft;
 				m_Stopped = runtime.m_StoppedTime;
@@ -479,7 +478,12 @@ namespace JsEngine
 					return ChildOf(m_Root, code, name);
 
 				if (m_Nodes >= 2 * MostNodes)
+				{
+					if (!m_Root.Children.Contains(m_Rest))
+						m_Root.Children.Add(m_Rest);
+
 					return m_Rest;
+				}
 
 				var made = new Node(++m_Nodes, code, name);
 				node.Children.Add(made);
@@ -610,13 +614,13 @@ namespace JsEngine
 				var b = new StringBuilder("{\"nodes\":[");
 				Write(b, m_Root, folder);
 				b.Length--; // the last comma
-				b.Append("],\"startTime\":0,\"endTime\":");
+				b.Append("],\"startTime\":1000000,\"endTime\":");
 				long at = 0, before = 0;
 
 				var ids = new StringBuilder();
 				var deltas = new StringBuilder();
 
-				// A sample stands from its time to that of the next one.
+				// A sample stands from its time to that of the next one. Chrome takes a start at 0 for none.
 				for (int k = 0; k < m_Samples.Count; k++)
 				{
 					Sample one = m_Samples.Items[k];
@@ -631,7 +635,7 @@ namespace JsEngine
 					at += one.Ticks;
 				}
 
-				return b.Append(((long)(Ms(at) * 1000)).ToString(CultureInfo.InvariantCulture)).Append(",\"samples\":[").Append(ids).Append("],\"timeDeltas\":[").Append(deltas).Append("]}").ToString();
+				return b.Append((1000000 + (long)(Ms(at) * 1000)).ToString(CultureInfo.InvariantCulture)).Append(",\"samples\":[").Append(ids).Append("],\"timeDeltas\":[").Append(deltas).Append("]}").ToString();
 			}
 
 			void Write(StringBuilder b, Node n, string folder)

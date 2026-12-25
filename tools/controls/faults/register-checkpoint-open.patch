@@ -3,10 +3,10 @@ Test: unit RegisterVmTests.RegisterVm_AYieldAndAMeasurementAtEveryInstruction RE
 Test: unit RegisterVmTests.RegisterVm_AYieldAndAMeasurementAtEveryInstruction REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index 9301d715..b2c602ea 100644
+index 41391c3c..3d474f65 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -195,7 +195,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -192,7 +192,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		{
  			ref CallStackItem frame = ref m_ExecutionStack.Peek();
  			frame.SavedPc = pc;

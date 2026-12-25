@@ -4,7 +4,6 @@ CallStack:RemoveRegisterCall 2
 FieldCache:Follow 1
 FieldCache:TryGet 2
 Processor:BitsOf 1
-Processor:ChargeStack 1
 Processor:CloseUpvalues 3
 Processor:ExecArithmetic 1
 Processor:ExecArithmetic55 3

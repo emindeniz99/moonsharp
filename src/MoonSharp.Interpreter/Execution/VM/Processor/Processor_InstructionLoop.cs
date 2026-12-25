@@ -1444,10 +1444,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The handler can call Lua, and the stack moves when it grows. The instruction that runs may hold the array
 			// or a ref into it.
 			if (m_ValueStack.Items != items)
-			{
 				m_ValueStack.MoveBack(items);
-				m_ChargedStack = items.Length;
-			}
 		}
 
 		internal void AddLibraryWork(int units)
@@ -2202,9 +2199,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.BasePointer = basePointer;
 			frame.ArgCount = 0;
 
-			if (items.Length != m_ChargedStack)
-				ChargeStack();
-
 			return basePointer;
 		}
 
@@ -2250,9 +2244,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			frame.Debug_Symbols = symbols + 1;
 
-			if (items.Length != m_ChargedStack)
-				ChargeStack();
-
 			return basePointer;
 		}
 
@@ -2288,19 +2279,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The locals live on the value stack at the base pointer, one slot per local symbol, each
 			// undeclared until its declaration runs.
 			m_ValueStack.PushUndeclared(i.NumVal);
-
-			if (m_ValueStack.Items.Length != m_ChargedStack)
-				ChargeStack();
-		}
-
-		/// <summary>
-		/// Counts a value stack that has grown (<see cref="Script.MemoryLimit"/>): when a function starts, because the
-		/// stack itself does not know the script.
-		/// </summary>
-		private void ChargeStack()
-		{
-			m_ChargedStack = m_ValueStack.Items.Length;
-			m_Script.Charge((long)MemoryMeter.ValueBytes * m_ChargedStack);
 		}
 
 		private CallStackItem PopToBasePointer()

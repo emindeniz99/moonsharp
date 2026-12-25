@@ -3,10 +3,10 @@ Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError REGISTER_VM=1
 Test: unit ForeignFunctionTests.ForeignFunction_IsAScriptError REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index 9301d715..85173860 100644
+index 41391c3c..9e5670c2 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -2953,7 +2953,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -2946,7 +2946,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		[MethodImpl(MethodImplOptions.AggressiveInlining)]
  		private RegisterProto RegisterCodeOf(Closure closure)
  		{

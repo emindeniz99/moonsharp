@@ -139,7 +139,7 @@ namespace JsEngine
 		{
 			Error = error;
 			m_IsNew = true;
-			m_Stopped = isLimit;
+			m_Stopped |= isLimit;
 			return false;
 		}
 

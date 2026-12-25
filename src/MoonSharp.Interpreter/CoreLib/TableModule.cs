@@ -351,7 +351,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			LuaValue value = vvalue.ToLuaValue();
 
 			if (pos <= len)
-				list.LeaveListFor(ref value);
+				list.LeaveListFor(ref value, 0);
 
 			for (int i = len; i >= pos; i--)
 			{
@@ -387,7 +387,7 @@ namespace MoonSharp.Interpreter.CoreLib
 			LuaValue nil = LuaValue.Nil;
 
 			if (pos < len)
-				list.LeaveListFor(ref nil);
+				list.LeaveListFor(ref nil, len);
 
 			for (; pos < len; pos++)
 			{

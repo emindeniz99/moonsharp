@@ -1115,18 +1115,31 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[TestCase(true)]
 		public void MemoryLimit_ARefusedInsertOrRemoveLeavesTheListAsItWas(bool lua55)
 		{
-			foreach (string call in new[] { "table.remove, t, 1", "table.remove, t, 25000", "table.insert, t, 1, 'x'", "table.insert, t, 25000, {}", "table.insert, t, 1, 0.5", "table.move, t, 2, 50001, 1",
-				"table.remove, setmetatable(t, {}), 1", "table.insert, setmetatable(t, {}), 1, 'x'" })
+			// With a field beside the list, a list cannot lose its last value without the memory either.
+			foreach (string call in new[] { "table.remove, f, 1", "table.remove, f, 25000", "table.insert, t, 1, 'x'", "table.insert, t, 25000, {}", "table.insert, t, 50000, nil", "table.insert, t, 1, 0.5",
+				"table.move, f, 2, 50001, 1", "table.move, t, 3, 50002, 1", "table.move, t, 1, 50001, 0", "table.remove, setmetatable(f, {}), 1", "table.insert, setmetatable(t, {}), 1, 'x'" })
 			{
 				if (!lua55 && (call.EndsWith("0.5") || call.StartsWith("table.move")))
 					continue; // 5.2 has one kind of number and no table.move
 
 				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
-				DynValue run = s.DoString("t = {} for i = 1, 50000 do t[i] = i end return function() return (pcall(" + call + ")) end");
+				DynValue run = s.DoString("t = {} for i = 1, 50000 do t[i] = i end if " + (call.Contains("f,") ? "true" : "false") + " then f = t f.name = 1 end return function() return (pcall(" + call + ")) end");
 				DynValue wrong = s.DoString("return function() if #t ~= 50000 then return #t end for i = 1, 50000 do if t[i] ~= i then return i end end return 0 end");
 				s.MemoryLimit = s.MeasureMemory() + 600000;
 				Assert.IsFalse(s.Call(run).Boolean, call);
 				Assert.AreEqual(0, s.Call(wrong).Number, call);
+			}
+
+			// Alone, it needs none.
+			foreach (string call in new[] { "table.remove(t, 1)", "table.remove(setmetatable(t, {}), 1)", "table.move(t, 2, 50001, 1)" })
+			{
+				if (!lua55 && call.StartsWith("table.move"))
+					continue;
+
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				DynValue run = s.DoString("t = {} for i = 1, 50000 do t[i] = i end return function() " + call + " return #t + t[1] / 10 end");
+				s.MemoryLimit = s.MeasureMemory() + 600000;
+				Assert.AreEqual(49999.2, s.Call(run).Number, 1e-6, call);
 			}
 		}
 

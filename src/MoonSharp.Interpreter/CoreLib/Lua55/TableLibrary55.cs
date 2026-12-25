@@ -284,7 +284,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			LuaValue value = args.GetLuaValue(args.Count - 1);
 
 			if (position < end)
-				t.Table.LeaveListFor(ref value);
+				t.Table.LeaveListFor(ref value, 0);
 
 			for (long i = end; i > position; i--)
 			{
@@ -320,7 +320,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			LuaValue nil = LuaValue.Nil;
 
 			if (position < size)
-				t.Table.LeaveListFor(ref nil);
+				t.Table.LeaveListFor(ref nil, (int)size);
 
 			for (; position < size; position++)
 			{
@@ -446,7 +446,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				if (to < from && target.Table == source.Table && end <= int.MaxValue)
 				{
 					LuaValue last = source.Table.RawGetValue((int)end);
-					source.Table.LeaveListFor(ref last);
+					source.Table.LeaveListFor(ref last, from - to == 1 && to > 0 && last.IsNil() ? source.Table.Length : 0);
 				}
 
 				for (long k = 0; k < count; k++)

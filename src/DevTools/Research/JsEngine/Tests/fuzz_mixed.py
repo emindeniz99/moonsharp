@@ -210,7 +210,7 @@ class Maker:
         if k == 38: return pick(['Object.groupBy(%s, x => typeof x)', 'Map.groupBy(%s, x => x)', 'new Set(%s).union(new Set([1, 2]))', 'new Set(%s).difference(new Set([1]))', 'new Set(%s).isSubsetOf(new Map([[1, 2]]))']) % self.iter(d + 1)
         if k == 39: return '%s.slice(0, 40).values().%s' % (self.arr(d + 1), pick(['map(x => %s).toArray()' % self.within([('x', 'any', True)], lambda: self.any(d + 1)), 'take(2).toArray()', 'drop(1).next()', 'flatMap(x => [x, 1]).toArray()', 'filter(x => %s).toArray()' % self.within([('x', 'any', True)], lambda: self.cond(d + 1)), 'reduce((x, y) => x + "," + (typeof y), "")', 'some(x => p(x) === 2)']))
         if k == 40: return 'new %s(%s)' % (pick(['Uint8Array', 'Float32Array', 'Int16Array', 'Uint8ClampedArray', 'Float64Array']), pick([self.arr, lambda d: '[%s, %s]' % (self.num(d), self.num(d))])(d + 1)) + pick(['', '.map(x => x * 2)', '[1]', '.subarray(1)', '.toSorted()', '.with(0, 1)'])
-        if k == 41: return '%s.%s' % (self.str(d + 1), pick(['match(/(.)(a)?/)', 'split(/(a)/)', 'padStart(5, %s)' % self.str(d + 2), 'replaceAll("a", %s)' % self.str(d + 2), 'includes(%s)' % self.str(d + 2), 'codePointAt(%s)' % self.num(d + 2), 'matchAll(/a|b/g).toArray().length', 'search(/b/)', 'localeCompare("b") > 0', 'at(-1)', 'indexOf(%s, %s)' % (self.str(d + 2), self.num(d + 2)), 'substring(%s, %s)' % (self.num(d + 2), self.num(d + 2)), 'isWellFormed()']))
+        if k == 41: return '%s.%s' % (self.str(d + 1), pick(['match(/(.)(a)?/)', 'split(/(a)/)', 'padStart(5, %s)' % self.str(d + 2), 'replaceAll("a", %s)' % self.str(d + 2), 'includes(%s)' % self.str(d + 2), 'codePointAt(%s)' % self.num(d + 2), 'matchAll(/a|b/g).toArray().length', 'search(/b/)', 'at(-1)', 'indexOf(%s, %s)' % (self.str(d + 2), self.num(d + 2)), 'substring(%s, %s)' % (self.num(d + 2), self.num(d + 2)), 'isWellFormed()']))
         if k == 42: return '%s.%s' % (self.arr(d + 1), pick(['at(%s)' % self.num(d + 2), 'with(0, %s)' % self.any(d + 2), 'copyWithin(0, 1)', 'toSpliced(%s, 1, %s)' % (self.num(d + 2), self.any(d + 2)), 'includes(%s)' % self.any(d + 2), 'reduceRight((x, y) => [x].concat(y).length, 0)', 'pop()', 'shift()', 'unshift(%s)' % self.any(d + 2), 'length', 'keys().next()', 'flat(2).length']))
         if k == 43: return 'Reflect.%s' % pick(['ownKeys(Object(%s)).filter(x => x !== "stack")' % self.any(d + 1), 'apply(%s, null, [1])' % (self.var('f') or 'Math.abs'), 'has(Object(%s), "x")' % self.any(d + 1), 'get(Object(%s), "x", { y: 1 })' % self.any(d + 1), 'set(Object(%s), "x", 1)' % self.any(d + 1), 'construct(Base, [%s])' % self.any(d + 1), 'deleteProperty(Object(%s), "x")' % self.any(d + 1)])
         if k == 44 and self.var('f'): return '%s.%s' % (self.var('f'), pick(['call(%s, %s)' % (self.any(d + 1), self.args(d + 1)), 'apply(%s, %s)' % (self.any(d + 1), self.arr(d + 1)), 'bind(null, %s)()' % self.any(d + 1), 'length', 'name']))
@@ -273,7 +273,7 @@ class Maker:
             if self.chance(.2): v = self.name('w'); names.append(v); parts.append('...' + v)
             return '[%s]' % ', '.join(parts), names
         rest = self.chance(.2) # not beside a name that can be a getter: Node reads that one twice then, against the standard
-        for key in self.r.sample(['length', '0', 'size'] + ([] if rest else ['x', 'y', 'a', "['x' + '']"]), self.pick([1, 2, 3])): parts.append('%s: %s%s' % (key, target(), ' = p("e")' if self.chance(.25) else ''))
+        for key in self.r.sample(['0', 'size'] + ([] if rest else ['length', 'x', 'y', 'a', "['x' + '']"]), self.pick([1, 2] if rest else [1, 2, 3])): parts.append('%s: %s%s' % (key, target(), ' = p("e")' if self.chance(.25) else ''))
         if rest: v = self.name('w'); names.append(v); parts.append('...' + v)
         return '{ %s }' % ', '.join(parts), names
     def statement(self, d=0):
@@ -348,7 +348,7 @@ class Maker:
             return 'p(typeof %s); %s { function %s(q) { return %s; } p(%s(1)); } p(typeof %s);' % (f, pick(['', 'if (%s)' % self.cond(2)]), f, self.function([('q', 'any', True)], lambda: self.any(2)), f, f)
         if k == 53 and self.var('a') and self.var('o'):
             a, o = self.var('a'), self.var('o')
-            return pick(['[%s[0], %s.x = %s, ...%s[1]] = %s;' % (a, o, self.any(2), a, self.iter(1)), '({ length: %s[0], ...%s.y } = %s);' % (a, o, self.obj(1)), 'for (%s.x of %s) { tick(); p(%s); }' % (o, self.arr(1), o), 'for ([%s.x, %s[2]] of %s.entries()) { tick(); if (%s.x > 3) break; }' % (o, a, self.arr(1), o), 'for (%s.x in %s) p(%s.x);' % (o, self.obj(1), o)])
+            return pick(['[%s[0], %s.x = %s, ...%s[1]] = %s;' % (a, o, self.any(2), a, self.iter(1)), '({ q: %s[0], ...%s.y } = %s);' % (a, o, self.obj(1)), 'for (%s.x of %s) { tick(); p(%s); }' % (o, self.arr(1), o), 'for ([%s.x, %s[2]] of %s.entries()) { tick(); if (%s.x > 3) break; }' % (o, a, self.arr(1), o), 'for (%s.x in %s) p(%s.x);' % (o, self.obj(1), o)])
         if k == 54 and self.kind == 'plain':
             v = next((x[0] for x in self.scopes[-1] if x[0][0] == 'a' and x[2]), None)
             return 'p(arguments.length); arguments[0] = %s; p(%s);%s' % (self.any(1), v or 'arguments[0]', ' %s = 5; p(arguments);' % v if v else '')

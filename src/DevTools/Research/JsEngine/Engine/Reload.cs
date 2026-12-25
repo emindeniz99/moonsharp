@@ -250,25 +250,13 @@ namespace JsEngine
 
 				char c = source[k];
 
-				if (c == '"' || c == '\'' || c == '`')
+				if (IsComment(source, k, to))
+					k = After(source, k, to) - 1;
+				else if (c == '"' || c == '\'' || c == '`' || c == '/')
 				{
-					int start = k;
-
-					for (k++; k < to && source[k] != c; k++)
-						if (source[k] == '\\')
-							k++;
-
-					b.Append(source, start, Math.Min(k + 1, to) - start);
-				}
-				else if (c == '/' && k + 1 < to && source[k + 1] == '/')
-				{
-					while (k < to && source[k] != '\n')
-						k++;
-				}
-				else if (c == '/' && k + 1 < to && source[k + 1] == '*')
-				{
-					k = source.IndexOf("*/", k + 2, StringComparison.Ordinal);
-					k = k < 0 ? to : k + 1;
+					int end = After(source, k, to);
+					b.Append(source, k, end - k);
+					k = end - 1;
 				}
 				else if (!char.IsWhiteSpace(c))
 					b.Append(c);
@@ -277,6 +265,63 @@ namespace JsEngine
 			}
 
 			return b.ToString().Trim();
+		}
+
+		static bool IsComment(string s, int k, int to) { return s[k] == '/' && k + 1 < to && (s[k + 1] == '/' || s[k + 1] == '*'); }
+
+		// The place behind the comment, the text, the template, the pattern or else the character at k, in a text that the parser took.
+		static int After(string s, int k, int to)
+		{
+			char c = s[k];
+
+			if (IsComment(s, k, to))
+			{
+				int end = s[k + 1] == '/' ? s.IndexOf('\n', k) : s.IndexOf("*/", k + 2, StringComparison.Ordinal) + 2;
+				return end < k + 2 || end > to ? to : end;
+			}
+
+			if (c != '"' && c != '\'' && c != '`' && (c != '/' || !IsPattern(s, k)))
+				return k + 1;
+
+			bool inClass = false; // [/] in a pattern
+
+			for (k++; k < to; k++)
+			{
+				if (s[k] == '\\')
+					k++;
+				else if (s[k] == c && !inClass)
+					return k + 1;
+				else if (c == '/' && (s[k] == '[' || s[k] == ']'))
+					inClass = s[k] == '[';
+				else if (c == '`' && s[k] == '$' && k + 1 < to && s[k + 1] == '{')
+				{
+					int open = 1;
+
+					for (k += 2; k < to && open > 0; k = After(s, k, to))
+						open += s[k] == '{' ? 1 : s[k] == '}' ? -1 : 0;
+
+					k--;
+				}
+			}
+
+			return to;
+		}
+
+		// Whether the / at k begins a pattern: not after a value, which it divides.
+		static bool IsPattern(string s, int k)
+		{
+			while (k > 0 && char.IsWhiteSpace(s[k - 1]))
+				k--;
+
+			int end = k;
+
+			while (k > 0 && (char.IsLetterOrDigit(s[k - 1]) || s[k - 1] == '_' || s[k - 1] == '$'))
+				k--;
+
+			if (k < end)
+				return Array.IndexOf(new[] { "return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "instanceof", "yield", "await", "else", "do" }, s.Substring(k, end - k)) >= 0;
+
+			return k == 0 || ")]}\"'`.".IndexOf(s[k - 1]) < 0 && !(k > 1 && s[k - 1] == s[k - 2] && (s[k - 1] == '+' || s[k - 1] == '-'));
 		}
 	}
 
@@ -325,13 +370,22 @@ namespace JsEngine
 			ReloadPlan plan;
 			Module next;
 
-			if (!Prepare(m, source, added, out next, out plan))
-			{
-				foreach (string name in added)
-					m_Modules.Remove(name);
+			bool prepared = false;
 
-				return false;
+			try
+			{
+				prepared = Prepare(m, source, added, out next, out plan);
 			}
+			finally
+			{
+				// As in Import, also after an exception of the host's loader.
+				if (!prepared)
+					foreach (string name in added)
+						m_Modules.Remove(name);
+			}
+
+			if (!prepared)
+				return false;
 
 			// From here on it is the new one.
 			FunctionCode old = m.Code;

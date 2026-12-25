@@ -170,9 +170,16 @@ sealed class Broken
 		if (seed % 4 == 0)
 			try { engine.Import("main"); engine.Tick(1); } catch (JsException e) { Look(e); }
 
-		// And the engine still works.
-		if (engine.Run("(() => { let n = 0; for (let k = 1; k < 4; k++) n += k; return n; })()").AsNumber() != 6)
-			throw new Exception("6 is something else now\n" + Show(text));
+		// And the engine still works. The time is that of the clock, so a collection of the garbage of all four threads can use it up: not three times.
+		for (int k = 0; ; k++)
+			try
+			{
+				if (engine.Run("(() => { let n = 0; for (let k = 1; k < 4; k++) n += k; return n; })()").AsNumber() != 6)
+					throw new Exception("6 is something else now\n" + Show(text));
+
+				break;
+			}
+			catch (JsException e) when (e.IsLimit && k < 2) { }
 
 		return how;
 	}

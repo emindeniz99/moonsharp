@@ -1172,3 +1172,17 @@ test api
 + try
 + {
 + return new CompiledScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
+
+== reload-pattern: a change behind /https?:\/\// on the same line is taken for one of a comment
+file Engine/Reload.cs
+test api
+- if (c != '"' && c != '\'' && c != '`' && (c != '/' || !IsPattern(s, k)))
++ if (c != '"' && c != '\'' && c != '`')
+
+== reload-loader: a loader that throws in Reload leaves modules that are half there
+file Engine/Reload.cs
+test api
+- if (!prepared)
+- foreach (string name in added)
++ if (!prepared && m == null)
++ foreach (string name in added)

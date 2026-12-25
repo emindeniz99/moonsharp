@@ -43,6 +43,7 @@ sealed class Reloads
 			case 8: return "((x, y = " + e() + ") => x + y)(" + e() + ")";
 			case 9: return "(" + own + " === 1 ? " + e() + " : " + e() + ")";
 			case 10: return "(function g(n) { return n > 2 ? " + e() + " : g(n + 1); })(0)";
+			case 12: return "'a//b'.replace(/\\/\\//, " + e() + ")";
 			case 11: return "(() => { try { return null.x; } catch (e) { return " + e() + "; } })()";
 			default:
 				if (p == null || p.Kind == 's')
@@ -84,7 +85,7 @@ sealed class Reloads
 		{
 			case 'c':
 				Part other = m_Parts.Take(before).LastOrDefault(x => x.Kind == 'c');
-				p.Text = "export const " + p.Name + " = " + m_Random.Next(100) + (other != null && m_Random.Next(2) == 0 ? " + " + other.Name : "") + ";";
+				p.Text = "export const " + p.Name + " = " + m_Random.Next(100) + (other != null && m_Random.Next(2) == 0 ? " + " + other.Name : "") + Pick("", "", " + (/[/]\\/\\//.test('///') ? " + m_Random.Next(9) + " : 0)", " + +`${`// ${" + m_Random.Next(9) + "}`.slice(3)}`", " / 1 / " + m_Random.Next(1, 9)) + ";";
 				break;
 			case 'f': p.Text = "export function " + p.Name + "(a) { " + Pick("", "function inner(a) { return " + Expression(before, 1) + "; } a = inner(a); ") + "return " + Expression(before, 0) + "; }"; break;
 			case 'a': p.Text = "export const " + p.Name + " = " + Pick("a", "(a)") + " => " + Expression(before, 0) + ";"; break;

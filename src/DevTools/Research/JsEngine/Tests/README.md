@@ -32,3 +32,8 @@ The first run of `robust.sh`, 2026-12-25, all repaired, with a test (`mixed.js`,
 | `Keys()` of a big integer: `NullReferenceException` | none |
 | a module loader that calls `Import` for what is being loaded: `NullReferenceException` or `KeyNotFoundException` | an error that says that the loader cannot import |
 | a second thread that uses an engine while the first one compiles was not noticed | `InvalidOperationException`, as while a script runs |
+| a loader that throws while `Reload` asks for a module: half of it stayed, and the next `Import` was a `NullReferenceException` | nothing stays |
+| `Reload` took the end of `/https?:\/\//`, and what stands in a template in a template, for a comment: a changed value behind it on the line was not seen | it reads patterns and templates |
+
+What the maker leaves out, because the engines differ there on purpose or Node is wrong: `localeCompare` and `normalize` beyond ASCII, the names `stack` of errors, `Math.floor(await x)` while somebody replaces `Math.floor`, and `{ a, ...rest }` of an object with a getter `a`, which Node
+22 reads twice. "With one that has no end" are files whose lists or texts grow until Node or this engine gives up.

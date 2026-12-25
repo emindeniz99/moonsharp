@@ -47,7 +47,7 @@ static class Program
 					catch (Exception e)
 					{
 						how = "WRONG";
-						Wrong(args[0], n, e.ToString());
+						Wrong(args[0], n, e.ToString(), count);
 					}
 
 					running[me] = -1;
@@ -57,7 +57,7 @@ static class Program
 				}
 
 				running[me] = -1;
-			}, 16 << 20) { IsBackground = true };
+			}, 1 << 20) { IsBackground = true }; // as much stack as the main thread of an iPhone has
 			threads.Add(thread);
 			running[w] = -1;
 			thread.Start();
@@ -87,13 +87,13 @@ static class Program
 		return s_Bad == 0 ? 0 : 1;
 	}
 
-	static void Wrong(string kind, int n, string what)
+	static void Wrong(string kind, int n, string what, int count = 0)
 	{
 		lock (s_Lock)
 		{
 			s_Bad++;
 			string[] lines = what.Split('\n');
-			Console.WriteLine("WRONG " + kind + " " + n + ": " + string.Join("\n", lines, 0, Math.Min(lines.Length, 8)));
+			Console.WriteLine("WRONG " + kind + " " + n + ": " + string.Join("\n", lines, 0, Math.Min(lines.Length, count == 1 ? 60 : 8)));
 		}
 	}
 }

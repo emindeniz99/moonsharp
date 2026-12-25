@@ -82,8 +82,10 @@ own classes in every script, and underline what is wrong. The file is written an
   changes.
 - **When you save a file in Play mode**, its new code goes into the running game: objects keep their variables, and `start()` does not run again. The Console says so in one line. A line at the top of a file
   runs again only if you changed it.
-- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class. Then all scripts start again, with `onDisable()`,
+- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class, the first `#private` method.
+  The same is true for an `async` function that waits in its middle and has another text now, and for an import that the other file does not export any more. Then all scripts start again, with `onDisable()`,
   `onDestroy()`, a new object, `onEnable()` and `start()`, and the Console says why. What was in their variables is gone then; what is in C# stays.
+- One thing changes without a word: an object that a function made with `{ .. }` keeps its values, and does not get a function that is new in it. Its other functions have the new code. Stop and play again there.
 - With a mistake in a file the old code goes on until it is repaired.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.

@@ -1001,10 +1001,10 @@ test unity
 + Tell(error);
 
 == update-trial: the trial ends with the first update, before fixedUpdate
-file Unity/Components/JsGame.Start.cs
+file Unity/Components/JsBehaviour.cs
 test unity
-- if (!HadUpdate || !HadFixedUpdate && Time.timeScale > 0 || Behaviours.Exists(b => b.IsWaiting))
-+ if (!HadUpdate || Behaviours.Exists(b => b.IsWaiting))
+- internal bool IsStillToRun(bool hasTime) { return IsWaiting || !HadUpdate || !HadLateUpdate || hasTime && !HadFixedUpdate; }
++ internal bool IsStillToRun(bool hasTime) { return IsWaiting || !HadUpdate || !HadLateUpdate; }
 
 == update-twice: of two calls of Start in a frame the first one never answers
 file Unity/Components/JsGame.Start.cs
@@ -1239,11 +1239,27 @@ test api
 - m_IsMathHidden |= v.Variable.Name == "Math"; // Tests/Api, AnotherMath
 + m_IsMathHidden = false;
 
-== core-error-place: an error in the next of an iterator has no place, so no try catches it
+== core-error-place: the end of the time in a loop has no place
 file Engine/Runtime.cs
-test iterators.js
+test api
 - m_Frames[m_FrameCount - 1].Pc = pc < 0 ? m_Pc : pc; // JumpBack and NextOf say -1
 + m_Frames[m_FrameCount - 1].Pc = pc;
+
+== core-math-after: Math.floor(f()) does not look at Math before f
+file Engine/Library/Math.cs
+test review.js
+- if (!IsMath(i.N))
+- return pc;
++ if (!IsMath(i.N) && m_Math == null)
++ return pc;
+
+== core-jump-far: a jump of Math.floor(f()) over the 32,767th instruction
+file Engine/Library/Math.cs
+test far-jumps.js
+- Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
+- return i.Target;
++ Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
++ return i.C;
 
 == core-zero-of-length: the length of a bound function is -0 (seen as IL2CPP code only in Math.Max, here everywhere)
 file Engine/Library/Function.cs

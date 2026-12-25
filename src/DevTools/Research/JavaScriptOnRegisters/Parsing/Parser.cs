@@ -33,6 +33,8 @@ namespace JsEngine.Parsing
 		public Scope Outer;
 		public EvalPlace Place;
 		public System.Collections.Generic.ICollection<string> PrivateNames;
+		/// <summary>Whether a function of a block in the text cannot be a var around the call, because of a let of that name.</summary>
+		public Func<string, bool> IsTaken;
 
 		// A Unity game can leave out eval and with. Then a call of eval is one like any other, whose function says so.
 		internal static bool HasEval
@@ -43,8 +45,6 @@ namespace JsEngine.Parsing
 			get { return true; }
 #endif
 		}
-		/// <summary>Whether a function of a block in the text cannot be a var around the call, because of a let of that name.</summary>
-		public Func<string, bool> IsTaken;
 	}
 
 	internal sealed partial class Parser

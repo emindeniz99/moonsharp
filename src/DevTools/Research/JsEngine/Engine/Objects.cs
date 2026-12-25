@@ -824,7 +824,15 @@ namespace JsEngine
 
 		// For a call that goes on another time. If the function can get other code until then (Reload.cs), a copy that keeps this one.
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
-		public JsFunction ForLater() { return Code.Living == null ? this : new JsFunction { Code = Code, Cells = Cells, Values = Values, Home = Home, Name = Name }; }
+		public JsFunction ForLater()
+		{
+			if (Code.Living == null)
+				return this;
+
+			var copy = new JsFunction { Code = Code, Cells = Cells, Values = Values, Home = Home, Name = Name };
+			(Code.Living.Waiting ?? (Code.Living.Waiting = new Living())).Add(copy);
+			return copy;
+		}
 #else
 		public JsFunction ForLater() { return this; }
 #endif

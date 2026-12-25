@@ -1,4 +1,4 @@
-#if !JSENGINE_NO_REGEXP // a tick of a Unity game: LeftOut.cs
+#if !JSENGINE_NO_REGEXP
 using JavaScriptRegExp;
 
 namespace JsEngine
@@ -77,13 +77,13 @@ namespace JsEngine
 		}
 	}
 }
-#else // left out
+#else
 namespace JsEngine
 {
 	sealed partial class Runtime
 	{
-		readonly string m_LastText = null;
-		readonly Value m_LastInput = Value.Undefined;
+		readonly string m_LastText = null; // for the memory meter
+		readonly Value m_LastInput = Value.Of("");
 	}
 }
 #endif

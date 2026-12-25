@@ -52,6 +52,7 @@ namespace MoonSharp.Interpreter.Tree
 		readonly List<RInstr> m_Code = new List<RInstr>();
 		readonly List<int> m_Stack = new List<int>();
 		readonly List<int> m_Sources = new List<int>();
+		readonly List<RFunction> m_Functions = new List<RFunction>();
 		readonly List<LuaValue> m_K = new List<LuaValue>();
 		readonly List<RStatement> m_Statements = new List<RStatement>();
 		readonly Dictionary<double, int> m_Numbers = new Dictionary<double, int>();
@@ -130,6 +131,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_Code.Clear();
 			m_Stack.Clear();
 			m_Sources.Clear();
+			m_Functions.Clear();
 			m_K.Clear();
 			m_Keys.Clear();
 			m_Statements.Clear();
@@ -187,7 +189,7 @@ namespace MoonSharp.Interpreter.Tree
 			Mark(m_Address); // a debugger stops at 'end'
 			Emit(ROp.Ret0, 0, 0, 0);
 
-			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Keys.Count > short.MaxValue)
+			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Keys.Count > short.MaxValue || m_Functions.Count > short.MaxValue)
 				throw new Unsupported("too long");
 
 			return new RegisterProto()
@@ -198,6 +200,7 @@ namespace MoonSharp.Interpreter.Tree
 				K = m_K.ToArray(),
 				Caches = new FieldCache[m_Keys.Count],
 				Keys = m_Keys.ToArray(),
+				Functions = m_Functions.Count == 0 ? null : m_Functions.ToArray(),
 				Statements = m_Statements.ToArray(),
 				Scopes = m_Scopes.ToArray(),
 				Names = m_Names.ToArray(),
@@ -410,6 +413,14 @@ namespace MoonSharp.Interpreter.Tree
 		static string FieldName(IndexExpression e)
 		{
 			return e.m_Name ?? ConstantKey(e).String;
+		}
+
+		// What a Closure instruction makes: the entry of the inner function and the upvalues it takes, from the Closure
+		// instruction of the stack code at the address.
+		int Function(int address)
+		{
+			m_Functions.Add(new RFunction() { Address = m_Bc.Code[address].NumVal, Upvalues = m_Bc.SymbolLists[m_Bc.Code[address].Ref] });
+			return m_Functions.Count - 1;
 		}
 
 		int Cache(string name)
@@ -846,12 +857,12 @@ namespace MoonSharp.Interpreter.Tree
 				// The function can capture its own variable, which has a value already for the closure to share.
 				Emit(ROp.LoadNil, s.m_FuncSymbol.i_Index, 0, 0);
 				Declare(s.m_FuncSymbol.i_Index);
-				Emit(s.m_FuncDef.Address, ROp.Closure, s.m_FuncSymbol.i_Index, 0, 0);
+				Emit(s.m_FuncDef.Address, ROp.Closure, s.m_FuncSymbol.i_Index, Function(s.m_FuncDef.Address), 0);
 				return;
 			}
 
 			int f = Temporary();
-			Emit(s.m_FuncDef.Address, ROp.Closure, f, 0, 0);
+			Emit(s.m_FuncDef.Address, ROp.Closure, f, Function(s.m_FuncDef.Address), 0);
 
 			if (s.m_MethodName == null)
 			{
@@ -1457,7 +1468,7 @@ namespace MoonSharp.Interpreter.Tree
 			else if (e is FunctionDefinitionExpression)
 			{
 				r = to >= 0 ? to : Temporary();
-				Emit(e.Address, ROp.Closure, r, 0, 0);
+				Emit(e.Address, ROp.Closure, r, Function(e.Address), 0);
 			}
 			else if (e is IfExpression)
 			{

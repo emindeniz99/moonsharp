@@ -110,6 +110,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			RegisterCandidates = null;
 			Trim(ref Registers, m_RegisterCount);
+
+			// Each function inside another has its register code now, or has none.
+			for (int k = 0; k < m_RegisterCount; k++)
+			{
+				RFunction[] functions = Registers[k].Functions;
+
+				for (int f = 0; functions != null && f < functions.Length; f++)
+					functions[f].Code = RegisterCodeAt(functions[f].Address);
+			}
 		}
 
 		/// <summary>

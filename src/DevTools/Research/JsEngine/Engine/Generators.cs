@@ -236,7 +236,7 @@ namespace JsEngine
 
 			Charge(48);
 			g.Requests.Add(new GeneratorRequest { Mode = mode, Value = v, Promise = promise });
-			return (g.State == GeneratorState.Running || g.Awaits || g.Requests.Count - g.Requests.First > 1 || Drain(g)) && Return(to, Value.Of(promise));
+			return (g.State == GeneratorState.Running || g.Awaits || Drain(g)) && Return(to, Value.Of(promise));
 		}
 
 		// Answers requests until there is none, or the generator awaits something.
@@ -257,10 +257,9 @@ namespace JsEngine
 						return true;
 					}
 
-					if (m_Stopped)
+					if (m_Stopped || !Answer(g, false, true, Error))
 						return false;
 
-					Answer(g, false, true, Error);
 					continue;
 				}
 
@@ -294,19 +293,22 @@ namespace JsEngine
 			if (g.Awaits && !done)
 				return true;
 
-			g.Awaits = false;
-			Answer(g, ok, done, result);
-			return true;
+			return Answer(g, ok, done, result);
 		}
 
-		void Answer(Generator g, bool ok, bool done, Value v)
+		// False: a limit. Object.prototype can have a getter `then` that asks for more: that waits until this request has its answer.
+		bool Answer(Generator g, bool ok, bool done, Value v)
 		{
 			JsObject promise = g.Requests.Take().Promise;
+			g.Awaits = true;
 
-			if (ok)
-				FulfillPromise(promise, Value.Of(ResultOf(v, done)));
-			else
+			if (!ok)
 				RejectPromise(promise, v);
+			else if (!ResolvePromise(promise, Value.Of(ResultOf(v, done))))
+				return false;
+
+			g.Awaits = false;
+			return true;
 		}
 
 		PlainObject ResultOf(Value v, bool done)
@@ -338,9 +340,7 @@ namespace JsEngine
 
 			if (g.State == GeneratorState.Done)
 			{
-				g.Awaits = false;
-				Answer(g, ok, true, v);
-				return Drain(g);
+				return Answer(g, ok, true, v) && Drain(g);
 			}
 
 			return Go(g, ok ? ResumeMode.Next : ResumeMode.Throw, v) && (g.Awaits || Drain(g));

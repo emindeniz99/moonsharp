@@ -462,7 +462,18 @@ namespace JsEngine
 						Expression target = u.Argument;
 
 						if (target.Kind == NodeKind.ChainExpression)
-							throw NotYet("delete of a chain with ?.");
+						{
+							// true where the chain ends early.
+							List<int> outer = m_Chain;
+							m_Chain = new List<int>();
+							Unary(new UnaryExpression(u.Kind) { Operator = u.Operator, Argument = ((ChainExpression)target).Expression, Start = u.Start, End = u.End }, to);
+							int over = Emit(Op.Jmp, 0, 0, 0);
+							Patch(m_Chain, Here);
+							Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
+							Patch(over, Here);
+							m_Chain = outer;
+							break;
+						}
 
 						if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && !((Identifier)target).Dynamic && (((Identifier)target).Name != "arguments" || !HasArguments()))
 						{

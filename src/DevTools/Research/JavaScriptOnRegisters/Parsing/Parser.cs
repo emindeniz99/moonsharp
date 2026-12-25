@@ -1789,7 +1789,7 @@ namespace JsEngine.Parsing
 
 		void CheckStrictNames(FunctionNode f)
 		{
-			if (f.Id != null && ((object)f.Id.Name == n_eval || (object)f.Id.Name == n_arguments || StrictReserved(f.Id.Name)))
+			if (f.Id != null && ((object)f.Id.Name == n_eval || (object)f.Id.Name == n_arguments || (object)f.Id.Name == n_let || (object)f.Id.Name == n_static || (object)f.Id.Name == n_yield || StrictReserved(f.Id.Name)))
 				FailAt("Unexpected eval or arguments in strict mode", f.Id.Start);
 
 			for (int i = 0; i < f.Params.Length; i++)
@@ -1799,7 +1799,7 @@ namespace JsEngine.Parsing
 				if (id == null)
 					continue;
 
-				if ((object)id.Name == n_eval || (object)id.Name == n_arguments || StrictReserved(id.Name))
+				if ((object)id.Name == n_eval || (object)id.Name == n_arguments || (object)id.Name == n_let || (object)id.Name == n_static || (object)id.Name == n_yield || StrictReserved(id.Name))
 					FailAt("Unexpected eval or arguments in strict mode", id.Start);
 
 				for (int k = 0; k < i; k++)

@@ -78,7 +78,7 @@ Two candidates on top of it, not timed as IL2CPP code yet. Machine instructions,
 - `RegisterVm_AppendsLikeTheStackVm`: appends with holes, removed keys, other keys, read-only tables, `__newindex`, `__len`, on both engines. It notices a table with other keys that counts as a list, a removed key
   that is forgotten, and a list of numbers that goes on with a text in it.
 - 32,000 random programs with tables (`numbers.py`, `keys,tables,steps,strs`) print the same as the build before, A and C; 40,000 for D.
-- The unit suite as NativeAOT code, and the build that moves the stack.
+- The unit suite as NativeAOT code on `d83276e2`: 2,619 passed, 0 failed, 22 skipped. On the build that moves the stack, 2,400 random programs print the same as on a normal build of it, without a report.
 
 ## Found on the way
 

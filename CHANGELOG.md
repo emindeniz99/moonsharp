@@ -239,6 +239,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
 - The call of a library function costs less: `string.upper`, `string.char` and `math.fmod` take 0.72 to 0.77 of the time, `gsub` and
   `table.concat` 0.89, `string.format` of texts such as `"%s  HP %d/%d"` 0.56 to 0.68 ([measurements](docs/research/2026-12-25-library-calls.md)).
+- `table.concat`, `string.rep`, `string.char` and `table.remove` allocate nothing beside their result, and a loop over `string.gmatch` 88 bytes less
+  ([measurements](docs/research/2026-12-25-text-garbage.md)).
 - A load makes fewer objects: the lists of the tree are arrays of their exact
   length, a block keeps its locals in an array, an operator chain is parsed and
   compiled over shared stacks, and the lexer reads a character of the source

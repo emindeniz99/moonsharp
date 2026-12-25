@@ -24,5 +24,9 @@ case("floor",50000,function(n) local f=math.floor local s for i=1,n do s=f(2.5) 
 case("lua_call",50000,function(n) local function f(a,b) return a end local s for i=1,n do s=f(i,5) end return s end)
 for _,c in ipairs(cases) do
   if CASE then if filter=="" or sel(c[1]) then CASE(c[1],c[3],c[2]) end
-  else local t=os.clock() c[3](c[2]) print(c[1],(os.clock()-t)/c[2]*1e9) end
+  elseif filter=="" or sel(c[1]) then
+    if BYTES then BYTES(c[3],c[2]) end
+    local t=os.clock() c[3](c[2]) t=os.clock()-t
+    print(string.format("%s\t%.2f\t%s",c[1],t/c[2]*1e9,BYTES and string.format("%.1f",BYTES(c[3],c[2])/c[2]) or ""))
+  end
 end

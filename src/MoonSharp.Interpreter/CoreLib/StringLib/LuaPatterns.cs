@@ -275,8 +275,9 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		const int NoLast = -2;
 
-		// The iterator's state lives in its delegate, not in CallbackFunction.AdditionalData: a call through
-		// pcall or another C# function runs with that function's execution context.
+		// The callback of the iterator has its state from its delegate, not from CallbackFunction.AdditionalData: a call through
+		// pcall or another C# function runs with that function's execution context. A loop in register code needs no delegate, and
+		// so it is made when somebody asks for it (CallbackOf).
 		sealed class GMatchState
 		{
 			public string Src;
@@ -363,10 +364,23 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 
 			var state = new GMatchState { Src = s, Code = CodeOf(executionContext.Processor, p, false), Pos = start, Last = last };
-			DynValue iterator = CallbackFunction.NewInternal(state.Step, "gmatch");
-			iterator.Callback.BuiltinId = Processor.BuiltinGMatch;
-			iterator.Callback.AdditionalData = state; // for StepInto, which has the function
-			return iterator;
+			var iterator = new CallbackFunction(state, "gmatch") { BuiltinId = Processor.BuiltinGMatch };
+			return executionContext.Result(LuaValue.FromObject(DataType.ClrFunction, iterator));
+		}
+
+		/// <summary>
+		/// The callback of a function that was made without one, from its <see cref="CallbackFunction.AdditionalData"/>.
+		/// </summary>
+		internal static Func<ScriptExecutionContext, CallbackArguments, DynValue> CallbackOf(object state)
+		{
+			GMatchState iterator = state as GMatchState;
+			return iterator != null ? iterator.Step : (Func<ScriptExecutionContext, CallbackArguments, DynValue>)null;
+		}
+
+		// Also of an iterator that a host gave other data.
+		static GMatchState StateOf(CallbackFunction callback)
+		{
+			return callback.AdditionalData as GMatchState ?? callback.ClrCallback.Target as GMatchState;
 		}
 
 		internal static int StepInto(CallbackFunction iterator, Processor processor, LuaValue[] items, int to, int wanted)
@@ -432,7 +446,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// </summary>
 		internal static void MeasureIterator(CallbackFunction callback, MemoryMeter meter)
 		{
-			GMatchState state = callback.ClrCallback.Target as GMatchState;
+			GMatchState state = StateOf(callback);
 
 			if (state != null)
 			{
@@ -446,7 +460,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// </summary>
 		internal static long IteratorBytes(CallbackFunction callback)
 		{
-			return callback != null && callback.ClrCallback.Target is GMatchState ? 24 : 0;
+			return callback != null && StateOf(callback) != null ? 24 : 0;
 		}
 
 		internal static DynValue GSub(ScriptExecutionContext executionContext, CallbackArguments args)

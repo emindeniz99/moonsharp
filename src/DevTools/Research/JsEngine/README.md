@@ -183,8 +183,13 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 12. A group that few scripts need is a nested class of `Runtime` that `Library.<Group>.Install(runtime)` makes, as `Buffers.cs` does. The core may name only an abstract class of `Objects.cs`
    (`ElementView`), never the group: then the linker takes it out of a program that does not call Install.
 13. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
+14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 23 libraries of npm, each one file, against Node: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
+    mathjs, decimal.js and others. `packages.txt` has version, file and hash; they are downloaded into a cache, never committed, and install nothing. Run it after a change of properties, shapes or the compiler: it found what test262 does not.
 
 ## Measured
+
+Direct `eval`, `with` and the repairs from the npm libraries (`research/javascript-fixes` at 7ae8b687 against the core at 0dcd77b7), NativeAOT, x64, the best of 14 short processes: games 1.001, `more.js` 1.004; the core
+twice 0.995 and 0.996. Ten files without the two, from the games to mathjs (113,388 instructions), compile to exactly as many instructions as before. The program is 181 KB larger. Not measured: IL2CPP.
 
 The fixes for test262 (`research/javascript-fixes` at 31c8485c against the core at 12c6e681, with what other branches brought in between), NativeAOT, x64, the best of 10 short processes: games 1.005, `more.js` 1.008; the
 old program twice 1.011 and 1.002. `missing_name` takes 1.16. In loops of a million, three processes: a function that adds up its `arguments` takes about 0.05 µs more for a call, `new` of a class with a private method

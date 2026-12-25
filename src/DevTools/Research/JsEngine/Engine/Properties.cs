@@ -1367,6 +1367,12 @@ namespace JsEngine
 				return DeleteKey(o, at, name, out done) && Return(to, Value.Of(done)) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
 			}
 
+			if (self.IsText && (name == NameLength || at >= 0 && at < Rope.LengthOf(self.Object)))
+			{
+				Stack[to].SetBoolean(false);
+				return Refuse("Cannot delete property '" + KeyText(at, name) + "' of [object String]");
+			}
+
 			if (o == null)
 			{
 				if (self.IsNullish)
@@ -1417,7 +1423,7 @@ namespace JsEngine
 					if ((o.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
 					{
 						Stack[to].SetBoolean(false);
-						return Refuse("Cannot delete property '" + name + "' of " + NameOfObject(ref self));
+						return Refuse("Cannot delete property '" + name + "' of " + (self.IsFunction ? Shortened(TextOf(self)) : NameOfObject(ref self)));
 					}
 
 					Rebuild(o, o.Shape.Proto, slot, true, 0);

@@ -77,6 +77,7 @@ sealed class OwnEngine : IEngine
 
 				try
 				{
+					r.Error = Value.Undefined; // it still has the last one that a script caught
 					Value result = r.Evaluate(source);
 					r.Stack[to].Set(ref result);
 					return true;
@@ -98,7 +99,7 @@ sealed class OwnEngine : IEngine
 					evalScript: __evalScript,
 					gc: function () { },
 					createRealm: function () { __missing("createRealm"); },
-					detachArrayBuffer: function (b) { transfer.call(b); return null; },
+					detachArrayBuffer: function (b) { if (!b.detached) transfer.call(b); return null; },
 					get agent() { __missing("agent"); },
 					get AbstractModuleSource() { __missing("AbstractModuleSource"); }
 				}; })(ArrayBuffer.prototype.transfer);

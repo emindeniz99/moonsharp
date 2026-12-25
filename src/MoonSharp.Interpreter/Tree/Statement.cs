@@ -10,11 +10,6 @@ namespace MoonSharp.Interpreter.Tree
 		// Where the statement stands, for a debugger, an error and a traceback; null for one without code.
 		internal virtual SourceRef Place { get { return null; } }
 
-		public Statement(ScriptLoadingContext lcontext)
-			: base(lcontext)
-		{ }
-
-
 		internal static Statement CreateStatement(ScriptLoadingContext lcontext, out bool forceLast)
 		{
 			Token tkn = lcontext.Lexer.Current;
@@ -29,7 +24,7 @@ namespace MoonSharp.Interpreter.Tree
 					return new GotoStatement(lcontext);
 				case TokenType.SemiColon:
 					lcontext.Lexer.Next();
-					return new EmptyStatement(lcontext);
+					return new EmptyStatement();
 				case TokenType.If:
 					return new IfStatement(lcontext);
 				case TokenType.While:
@@ -61,7 +56,7 @@ namespace MoonSharp.Interpreter.Tree
 						return new ContinueStatement(lcontext);
 					}
 					if (TypeAnnotation.SkipAlias(lcontext))
-						return new EmptyStatement(lcontext);
+						return new EmptyStatement();
 					goto default;
 				default:
 					{
@@ -80,6 +75,55 @@ namespace MoonSharp.Interpreter.Tree
 			}
 		}
 
+		/// <summary>
+		/// The statements up to the end of a block.
+		/// </summary>
+		internal static Statement[] Block(ScriptLoadingContext lcontext)
+		{
+			// Every nested block passes here.
+			lcontext.EnterSyntaxLevel();
+			int first = lcontext.Statements.Count;
+			bool isLast = false;
+
+			while (!isLast && !lcontext.Lexer.Current.IsEndOfBlock())
+				lcontext.Statements.Add(CreateStatement(lcontext, out isLast));
+
+			Statement[] statements = lcontext.Statements.Take(first);
+
+			// Lua 5.5 mode, as Lua: one ';' may follow a return, and the block ends there.
+			if (isLast && lcontext.Script.Lua55)
+			{
+				if (lcontext.Lexer.Current.Type == TokenType.SemiColon)
+					lcontext.Lexer.Next();
+
+				lcontext.LeaveSyntaxLevel();
+				return statements;
+			}
+
+			while (lcontext.Lexer.Current.Type == TokenType.SemiColon)
+				lcontext.Lexer.Next();
+
+			// A label followed only by void statements (labels and ';') up to the end of its block is outside the
+			// scope of the block's locals: Lua 5.2 3.5, a local's scope "lasts until the last non-void statement
+			// of the innermost block" (lparser.c, labelstat). So "goto continue" can jump over a local to
+			// "::continue:: end". Not before 'until', whose condition still sees the locals.
+			if (lcontext.Lexer.Current.Type != TokenType.Until)
+			{
+				for (int i = statements.Length - 1; i >= 0; i--)
+				{
+					LabelStatement label = statements[i] as LabelStatement;
+
+					if (label != null)
+						label.SetDefinedVars(0, null);
+					else if (!(statements[i] is EmptyStatement))
+						break;
+				}
+			}
+
+			lcontext.LeaveSyntaxLevel();
+			return statements;
+		}
+
 		private static Statement DispatchForLoopStatement(ScriptLoadingContext lcontext)
 		{
 			//	for Name ‘=’ exp ‘,’ exp [‘,’ exp] do block end | 
@@ -95,12 +139,5 @@ namespace MoonSharp.Interpreter.Tree
 			else
 				return new ForEachLoopStatement(lcontext, name, forTkn);
 		}
-
-
-
-
 	}
-
-
-
 }

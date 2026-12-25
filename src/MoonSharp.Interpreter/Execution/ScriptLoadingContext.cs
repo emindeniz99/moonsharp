@@ -51,15 +51,12 @@ namespace MoonSharp.Interpreter.Execution
 		}
 	}
 
-	class ScriptLoadingContext
+	sealed class ScriptLoadingContext
 	{
 		public Script Script { get; private set; }
 		public BuildTimeScope Scope { get; set; }
-		// The places that can have a breakpoint: SourceText.Refs gets them when the source is parsed.
-		public DataStructs.GrowingArray<SourceRef> Refs { get; set; }
 		// The first 'break' that no loop is around.
 		public SourceRef BreakOutsideLoop;
-		public bool Anonymous { get; set; }
 		public bool IsDynamicExpression { get; set; }
 		public Lexer Lexer { get; set; }
 		// For a text that can be exchanged while the script lives (ScriptOptions.HotReload); else null.
@@ -87,6 +84,22 @@ namespace MoonSharp.Interpreter.Execution
 		public WaitingList<Expression> Expressions;
 		public WaitingList<Statement> Statements;
 		public WaitingList<string> Names;
+
+		// Where the call that was parsed last stands. Only one that is a statement gets an object for it (PlaceOfCall).
+		int m_CallLine, m_CallCol, m_CallEndLine, m_CallEndCol;
+
+		public void SetCall(in Token from, int endLine, int endCol)
+		{
+			m_CallLine = from.FromLine;
+			m_CallCol = from.FromCol;
+			m_CallEndLine = endLine;
+			m_CallEndCol = endCol;
+		}
+
+		public SourceRef PlaceOfCall()
+		{
+			return new SourceRef(Lexer.Current.SourceId, m_CallCol, m_CallEndCol, m_CallLine, m_CallEndLine, true);
+		}
 
 		// Calls parsed so far, without those in the bodies of functions already parsed (TableConstructor).
 		public int CallCount;
@@ -120,7 +133,7 @@ namespace MoonSharp.Interpreter.Execution
 		/// <summary>The variable of a local statement.</summary>
 		public SymbolRef DefineVariable(string name)
 		{
-			SymbolRef variable = Scope.TryDefineLocal(name);
+			SymbolRef variable = Scope.DefineLocal(name);
 
 			if (Hot != null && Scope.IsAtTop)
 				Hot.Define(variable);

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using MoonSharp.Interpreter.Diagnostics;
 using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.DataStructs;
@@ -107,7 +106,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (frame.ClrFunction != null)
 					profiler.Add(frame.ClrFunction.Name ?? "?", 0, null, ticks, atWork);
 				else if (frame.Function != null)
-					profiler.Add(frame.Function.Chunk, frame.Debug_EntryPoint, null, ticks, atWork);
+					profiler.Add(frame.Function.Chunk, frame.Function.EntryPointByteCodeLocation, null, ticks, atWork);
 				else
 					continue;
 

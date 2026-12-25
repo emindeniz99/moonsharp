@@ -19,7 +19,7 @@ import tempfile
 from multiprocessing import Pool
 
 METHODS = re.compile(r"(Processor_(RegisterLoop|SavePc)|FieldCache_(TryGet|Find|CompareText|Follow|TrySetCached)|Upvalue_get_Slot"
-                     r"|Table_(TryGetArrayValue|TrySetArrayValue|TryGetEntry|TrySetEntry|ReadEntry|WriteEntry|get_Length)|CallStack_(Push|RemoveRegisterCall)"
+                     r"|Table_(TryGetArrayValue|TrySetArrayValue|TryGetEntry|TrySetEntry|ReadEntry|WriteEntry|get_Length)|CallStack_(Push|RemoveLuaCall)"
                      r"|ValueStack_Push(Copy|Copies)|LuaValue_Replace)_m[0-9A-F]{40}|Il2CppCodeGenWriteBarrierPPv")
 GAMES = {"entities": 6, "vectors": 100, "particles": 6, "path": 2, "events": 100, "inventory": 10, "results": 100, "behaviour": 100, "parse": 16}
 root = sys.argv[1]

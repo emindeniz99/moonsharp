@@ -403,15 +403,10 @@ namespace MoonSharp.Interpreter
 		}
 
 		// Kept for the next load, with the room of its lists.
-		internal Tree.RegisterCompiler RegisterCompiler;
+		internal Tree.Compiler Compiler;
 
 		// No function of any chunk has more registers, also of those that are gone (Processor.ClearRegisters).
 		internal int LargestFrame;
-
-		internal void AllowRegisters()
-		{
-			m_MainProcessor.AllowRegisters();
-		}
 
 		MemoryMeter Measure()
 		{
@@ -745,15 +740,15 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Counts the instructions that a load has added to <paramref name="chunk"/> since the last time.
+		/// Counts what a load has added to <paramref name="chunk"/> since the last time, and a step for each function.
 		/// </summary>
 		internal void CountCode(ByteCode chunk)
 		{
 			long bytes = chunk.Bytes - chunk.CountedBytes;
-			int added = chunk.Count - chunk.CountedInstructions;
+			int added = chunk.Count - chunk.CountedFunctions;
 			Charge(bytes);
 			chunk.CountedBytes += bytes;
-			chunk.CountedInstructions += added;
+			chunk.CountedFunctions += added;
 			m_MainProcessor.CountLoadWork(added);
 		}
 
@@ -933,7 +928,7 @@ namespace MoonSharp.Interpreter
 		/// <see cref="LoadString(string, Table, string)"/> with load's mode argument: null for any chunk, else a
 		/// string with a 'b' to accept a dumped chunk and a 't' to accept source text.
 		/// </summary>
-		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false, bool named = false)
+		internal DynValue LoadString(string code, Table globalTable, string codeFriendlyName, string mode, bool checkOnly = false, bool ofScript = false, bool named = false)
 		{
 			this.CheckScriptOwnership(globalTable);
 
@@ -966,18 +961,70 @@ namespace MoonSharp.Interpreter
 
 			string chunkName = string.Format("{0}", codeFriendlyName ?? "chunk_" + m_Sources.Count.ToString());
 
-			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
-			source.IsFile = m_LoadingFile;
+			bool isFile = m_LoadingFile;
 			m_LoadingFile = false;
 			string fileName = m_LoadingFileName;
 			m_LoadingFileName = null;
 
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_HOT_RELOAD
-			if (Options.HotReload && !checkOnly && (source.IsFile || named))
-				return LoadHot(source, new Execution.Reload.HotFile(this, chunkName, fileName, source.IsFile, code).Source, globalTable);
+			if (Options.HotReload && !checkOnly && (isFile || named))
+			{
+				SourceCode source = AddSource(chunkName, code);
+				source.IsFile = isFile;
+				return LoadHot(source, new Execution.Reload.HotFile(this, chunkName, fileName, isFile, code).Source, globalTable);
+			}
 #endif
 
+			if (Options.ScriptCache != null && code.Length >= ScriptCache.LeastText && !checkOnly && !ofScript
+				&& Options.BinaryChunks != BinaryChunks.Refused && m_Debugger == null)
+				return LoadCached(Options.ScriptCache, code, globalTable, chunkName, isFile);
+
+			return Compile(code, globalTable, chunkName, isFile, checkOnly);
+		}
+
+		DynValue Compile(string code, Table globalTable, string chunkName, bool isFile, bool checkOnly)
+		{
+			SourceCode source = AddSource(chunkName, code);
+			source.IsFile = isFile;
+
 			return Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable), checkOnly);
+		}
+
+		DynValue LoadCached(ScriptCache cache, string code, Table globalTable, string chunkName, bool isFile)
+		{
+			// Everything that makes other code of the same text.
+			string name = cache.NameOf(code, string.Format("{0} {1} {2} {3} {4} {5}", VERSION, Processor.DUMP_CHUNK_VERSION, (int)Options.LanguageVersion,
+				(int)Options.LuauFeatures, Options.UseLuaErrorLocations, isFile));
+
+			if (name == null)
+				return Compile(code, globalTable, chunkName, isFile, false);
+
+			DynValue function;
+			bool refused = false;
+			MemoryStream dump = cache.Read(name);
+
+			if (dump != null)
+			{
+				try
+				{
+					// With the text as its source, so that errors and a debugger that comes later find what they find without a cache.
+					SourceCode source = AddSource(chunkName, code);
+					source.IsFile = isFile;
+					function = LoadDump(source, dump, globalTable, true, false, false);
+					cache.Used(name);
+					return function;
+				}
+				catch (SyntaxErrorException)
+				{
+					// The check refused it, as it does a function that would take too long to check. The same bytes again would not help.
+					refused = true;
+				}
+			}
+
+			function = Compile(code, globalTable, chunkName, isFile, false);
+
+			cache.Compiled(name, this, refused ? null : function);
+			return function;
 		}
 
 		/// <summary>
@@ -1141,36 +1188,36 @@ namespace MoonSharp.Interpreter
 					string.Format("-- This script was decoded from a binary dump - dump_{0}", m_Sources.Count));
 				source.IsDump = true;
 
-				long held = LoadBytes; // what the reader and the check need while they run
-
-				return Load(source, chunk =>
-				{
-					DynValue function;
-
-					try
-					{
-						bool hasUpvalues;
-						int address = m_MainProcessor.Undump(chunk, stream, source.SourceID, whole, verified, out hasUpvalues);
-						function = hasUpvalues ? MakeClosure(chunk, address, globalTable ?? m_GlobalTable) : MakeClosure(chunk, address);
-					}
-					catch (Exception ex) when (!(ex is InterpreterException))
-					{
-						// A dump that is cut, corrupt or of another version: the reader fails in many ways.
-						throw BadBinaryFormat(ex);
-					}
-					finally
-					{
-						LoadBytes = held;
-					}
-
-					// The places that can have a breakpoint. For source code, the compiler registers them.
-					var places = new GrowingArray<SourceRef>();
-					chunk.AddPlacesTo(places);
-					source.Refs = places.ToArray();
-
-					return function;
-				}, checkOnly);
+				return LoadDump(source, stream, globalTable, whole, verified, checkOnly);
 			}
+		}
+
+		DynValue LoadDump(SourceCode source, Stream stream, Table globalTable, bool whole, bool verified, bool checkOnly)
+		{
+			long held = LoadBytes; // what the reader and the check need while they run
+
+			return Load(source, chunk =>
+			{
+				DynValue function;
+
+				try
+				{
+					bool hasUpvalues;
+					int address = m_MainProcessor.Undump(chunk, stream, source.SourceID, whole, verified, out hasUpvalues);
+					function = hasUpvalues ? MakeClosure(chunk, address, globalTable ?? m_GlobalTable) : MakeClosure(chunk, address);
+				}
+				catch (Exception ex) when (!(ex is InterpreterException))
+				{
+					// A dump that is cut, corrupt or of another version: the reader fails in many ways.
+					throw BadBinaryFormat(ex);
+				}
+				finally
+				{
+					LoadBytes = held;
+				}
+
+				return function;
+			}, checkOnly);
 		}
 
 		/// <summary>
@@ -1231,7 +1278,7 @@ namespace MoonSharp.Interpreter
 
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_HOT_RELOAD
 			// The chunk of a file that can be reloaded has variables around it: its text is compiled as without the option.
-			if (function.Function.Chunk.Hot != null && function.Function.Register.IsChunk)
+			if (function.Function.Chunk.Hot != null && function.Function.Code.IsChunk)
 			{
 				string text = function.Function.Chunk.Hot.Text;
 				function = LoadString(text.StartsWith("#", StringComparison.Ordinal) ? "--" + text : text, null, function.Function.Chunk.Hot.File.Name, "t");
@@ -1399,20 +1446,21 @@ namespace MoonSharp.Interpreter
 		private DynValue MakeClosure(ByteCode chunk, int address, Table envTable = null)
 		{
 			this.CheckScriptOwnership(envTable);
+			FunctionCode code = chunk.FunctionAt(address);
 			Closure c;
 
 			if (envTable == null)
 			{
 				// if we find the meta for a new chunk, we use the value in the meta for the _ENV upvalue
-				if (chunk.RegisterCodeAt(address).IsChunk)
+				if (code.IsChunk)
 				{
-					c = new Closure(chunk, address,
+					c = new Closure(chunk, address, code,
 						new SymbolRef[] { SymbolRef.Upvalue(WellKnownSymbols.ENV, 0) },
 						new DynValue[1]);
 				}
 				else
 				{
-					c = new Closure(chunk, address, new SymbolRef[0], new DynValue[0]);
+					c = new Closure(chunk, address, code, new SymbolRef[0], new DynValue[0]);
 				}
 			}
 			else
@@ -1425,11 +1473,8 @@ namespace MoonSharp.Interpreter
 					DynValue.NewTable(envTable)
 				};
 
-				c = new Closure(chunk, address, syms, vals);
+				c = new Closure(chunk, address, code, syms, vals);
 			}
-
-			// A call from C# enters the register code by the function, not by its first instruction.
-			c.Register = chunk.RegisterCodeAt(address);
 
 			return DynValue.NewClosure(c);
 		}
@@ -1763,6 +1808,7 @@ namespace MoonSharp.Interpreter
 		/// </returns>
 		/// <exception cref="InvalidOperationException">The coroutine is not dead or was not made from a Lua function, or
 		/// the new function is not a Lua function.</exception>
+		[Obsolete("Use CreateCoroutine. This method goes in a later version.")]
 		public DynValue RecycleCoroutine(Coroutine coroutine, DynValue function)
 		{
 			this.CheckScriptOwnership(coroutine);
@@ -2052,7 +2098,7 @@ namespace MoonSharp.Interpreter
 
 			try
 			{
-				DynamicExprExpression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
+				Tree.Expression dee = Loader_Fast.LoadDynamicExpr(this, new SourceCode("__dynamic", code, -1, this));
 				return new DynamicExpression(this, code, dee);
 			}
 			finally

@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -13,7 +11,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// with a breakpoint gets a trap at each place where a line can begin, and each trap keeps the same record of the frame
 	/// that a debugger which looks at every instruction keeps (Processor.TrapNote).
 	///
-	/// A trap is ROp.Trap at the start of each statement in RegisterProto.Run, a copy of Code that only the loop reads. Only the script's
+	/// A trap is ROp.Trap at the start of each statement in FunctionCode.Run, a copy of Code that only the loop reads. Only the script's
 	/// thread writes them (Processor.ApplyTraps).
 	/// </summary>
 	internal static class BreakpointTraps
@@ -23,7 +21,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		public static void Clear(ByteCode chunk)
 		{
-			foreach (RegisterProto p in chunk.Registers)
+			foreach (FunctionCode p in chunk.Functions)
 				p.Run = p.Code;
 		}
 
@@ -37,12 +35,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (!chunk.HasBreakpoint())
 				return;
 
-			foreach (RegisterProto p in chunk.Registers)
+			foreach (FunctionCode p in chunk.Functions)
 				if (HasBreakpoint(chunk, p))
 					SetTraps(p);
 		}
 
-		static bool HasBreakpoint(ByteCode chunk, RegisterProto p)
+		static bool HasBreakpoint(ByteCode chunk, FunctionCode p)
 		{
 			SourceRef header = p.IsChunk ? null : chunk.SourceAt(p.FirstSource);
 
@@ -63,7 +61,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// A function stops where a statement starts: its copy for the loop gets a trap at each.
 		/// </summary>
-		static void SetTraps(RegisterProto p)
+		static void SetTraps(FunctionCode p)
 		{
 			var run = (RInstr[])p.Code.Clone();
 			int[] statements = Statements(p);
@@ -78,9 +76,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// <see cref="RegisterProto.StatementAt"/>, made at the first call.
+		/// <see cref="FunctionCode.StatementAt"/>, made at the first call.
 		/// </summary>
-		public static int[] Statements(RegisterProto p)
+		public static int[] Statements(FunctionCode p)
 		{
 			if (p.StatementAt != null)
 				return p.StatementAt;

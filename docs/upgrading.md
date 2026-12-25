@@ -3,7 +3,9 @@
 For a game that runs on the original MoonSharp 2.0.0 and puts this package in its place. The list was made by doing it, last on 2026-12-25: the
 tutorials of the original, a host of 400 lines (registered types, events, coroutines, a loader, both debuggers, JSON, bytecode, code that Hardwire
 2.0.0 wrote, a script of 120 lines) and 273 small cases ran on 2.0.0 from NuGet, then on this package with nothing else changed, on Mono
-([the programs and their outputs](../src/DevTools/Research/UpgradeFrom2/README.md)). The small cases ran on .NET 10 too. **Nobody did this in Unity.**
+([the programs and their outputs](../src/DevTools/Research/UpgradeFrom2/README.md)). The small cases ran on .NET 10 too. A made-up game
+written for 2.0.0 (items, a fight, a shop, a saved game, mods) was compiled with the C# compiler of Unity 2021.3, with nothing changed, and ran as
+IL2CPP code of Unity 6000.0 with the line of part 1: the same output as on Mono. **Nobody did this in a Unity editor or on a phone.**
 
 The page is in the order in which you need it: one line to write first, then what gives another result **without an error**, then what gives an
 error, then C# that does not compile. In each table, what most games meet is on top.
@@ -150,7 +152,7 @@ With Lua 5.2 set too:
 | `attempt to index a nil value (global 'io'): this script was created without files; ...`, the same for `os.exit`, `os.remove`, `os.rename`, `os.tmpname`, `os.getenv`, `os.execute` | .NET servers and tools whose scripts use files or the system after a plain `new Script()`, `Script.RunString` or `RunFile` | `new Script(CoreModules.Preset_Default)`. `require` and `dofile` still read Lua files from the disk: for a script that you do not trust, [`Script.CreateSandboxed()`](safe-scripts.md) has none of it |
 | `cannot convert a number to a clr type System.Byte` for 300, `System.UInt32` for -1; they wrapped to 44 and 4294967295. A Lua 5.5 script and `DynValue.NewNumber(300).ToObject<byte>()` say `integer 300 is out of range for Byte` | scripts and hosts with a number outside the type of C# | a wider type, or a converter: `typeof(byte), v => unchecked((byte)(long)v.Number)` |
 | `cannot convert a number to a clr type System.Char`; 65 gave `6`, the first character of its text | scripts that give a number to a `char` of C# | a text: `string.char(65)`, or `tostring(x)` for what it was |
-| `bad binary format (Invalid version)` | games that ship `Script.Dump` output | none: dump again; bytecode belongs to one version of the library and of Lua |
+| `bad binary format (the chunk was made by another version of MoonSharp: make this bytecode again with this version)` | games that ship `Script.Dump` output | none: dump again; bytecode belongs to one version of the library and of Lua |
 | `attempt to load a binary chunk (mode is 't')`, a `SyntaxErrorException` of `DoString(dumpAsText)` | hosts that keep bytecode as text | load your own dump with `DoStream`, `DoFile` or `require`, or `script.Options.BinaryChunks = BinaryChunks.Allowed;` when no text comes from a player |
 | `SendMessage is a method of UnityEngine.GameObject that reaches C# by a name in text`, the same for `Invoke`, `InvokeRepeating` and `BroadcastMessage`; `StartCoroutine("Name")` is a bad argument | Unity: scripts that call these on a component or a `GameObject` | `[assembly: MoonSharpShowMember(typeof(GameObject), "SendMessage")]`, or a method of your own ([why](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)) |
 | `bad argument #1 to 'format' (not a non-negative number in proper range)` for `("%x"):format(-1)`; `("hello"):sub()` and `math.random(0)` are errors | scripts that use these | none, as in Lua 5.2; `("%x"):format(x % 2^32)` for 32 bits |
@@ -164,7 +166,8 @@ Messages that changed, old first:
 | `cannot convert a string to a clr type System.Int32` | `bad argument #1 'damage' to 'Hit' (int expected, got string)` |
 | `function call doesn't match any overload`, for a missing argument | `bad argument #1 'damage' to 'Hit' (int expected, got no value)` |
 | `cannot access field Speed of userdata<Hero>` | the same and `: it has no public member of that name` |
-| `function is not a function and has no __call metamethod.` (`ArgumentException` of `script.Call`) | `a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?` |
+| `function is not a function and has no __call metamethod.` (`ArgumentException` of `script.Call`) | `a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?`. On .NET and Mono an `ArgumentException` adds a line with `Parameter name: function` |
+| `chunk_9:(1,0-18):` for a text without a name, `DoString(code)` | the same with another number, such as `chunk_8`. Give the text a name: `DoString(code, null, "shop.lua")` |
 | `bad argument #1 to 'error' (string expected, got table)`, the `Message` of the exception for `error({code = 1})` | `(error object is a table value)`, or the text of its `__tostring`. The table is in `ScriptRuntimeException.ErrorValue` |
 | `cannot convert clr type System.Random` | the same and `: it is not registered, call UserData.RegisterType for it first` |
 | an empty `Message` when a dead coroutine is resumed | `cannot resume dead coroutine` |
@@ -195,8 +198,19 @@ The VS Code debugger starts, attaches and detaches with the calls of 2.0.0.
 
 ## 5. In Unity
 
-From the documentation, not from a run. Take the old `MoonSharp.Interpreter.dll` out of `Assets/Plugins` and add the package
-([README](../README.md#unity-package-upm)); scripts that were saved as `.txt` in `Resources/MoonSharp/Scripts` load as before. A `.lua` file
+With the compilers and IL2CPP of Unity, not in an editor. In this order:
+
+1. **Close Unity and delete the old MoonSharp.** The Asset Store's 2.0.0 is source: the folder `Assets/Plugins/MoonSharp` with its `.meta` file. It came with
+   test scripts too, `000-sanity.t.txt` to `320-stdin.t.txt` in `Assets/Resources/MoonSharp/Scripts`, which your game carries and loads until you delete them.
+   Others have `MoonSharp.Interpreter.dll` under `Assets/Plugins`. When the old one stays, every file that uses MoonSharp has
+   `CS0433: The type 'Script' exists in both 'MoonSharp.Interpreter, ...' and 'Assembly-CSharp-firstpass, ...'`.
+2. **Add the package** ([README](../README.md#1-get-the-package)), and `org.moonsharp.debugger.vscode` if the game starts the debugger: without it `MoonSharp.VsCodeDebugger` is
+   `CS0234`.
+3. **Add the file with the line of part 1** ([LuaSettings](unity-setup.md#a-project-whose-scripts-are-lua-52)).
+4. Code in an assembly definition of its own lists `MoonSharp.Interpreter` under its references.
+
+Your types can stay registered as they are. Generated bindings are the faster way in a player and a step for later ([source-generator.md](source-generator.md)).
+Scripts that were saved as `.txt` in `Resources/MoonSharp/Scripts` load as before. A `.lua` file
 is an asset now, and where a `.txt` copy lies beside a `.lua` file of the same name, delete one
 ([MIGRATING](MIGRATING.md#unityassetsscriptloader-loads-every-script-when-two-have-one-name)).
 

@@ -2,7 +2,7 @@
 
 namespace MoonSharp.Interpreter.Tree.Expressions
 {
-	class SymbolRefExpression : Expression, IVariable
+	sealed class SymbolRefExpression : Expression
 	{
 		// The flags first: they fit behind the number of the base class, and the object into 40 bytes on IL2CPP.
 		/// <summary>True for '...', which gives every vararg, but for that of f(..., a), a parameter with one value.</summary>
@@ -11,17 +11,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// For '...' in a function of Lua 5.5 with a named vararg parameter ('...t'): m_Ref is that table.
 		internal bool m_FromVarArgTable;
 
-		/// <summary>The variable of 'local x &lt;close&gt;' (Lua 5.4); its statement emits the mark.</summary>
-		internal bool ToClose;
-
-		internal SymbolRef m_Ref;
-		internal string m_VarName;
+		// In a dynamic expression only the name is known, until it runs.
+		internal readonly SymbolRef m_Ref;
 
 		public SymbolRefExpression(Token T, ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
-			m_VarName = T.Text;
-
 			if (T.Type == TokenType.VarArgs)
 			{
 				if (lcontext.IsDynamicExpression)
@@ -42,8 +36,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 			else
 			{
-				if (!lcontext.IsDynamicExpression)
-					m_Ref = lcontext.Scope.Find(T);
+				m_Ref = lcontext.IsDynamicExpression ? SymbolRef.Global(T.Text, null) : lcontext.Scope.Find(T);
 			}
 
 			lcontext.Lexer.Next();
@@ -55,19 +48,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		/// </summary>
 		internal static void CheckAssignable(ScriptLoadingContext lcontext, SymbolRefExpression target)
 		{
-			if (target != null && target.m_Ref != null && lcontext.Scope.IsConst(target.m_Ref))
-				throw new SyntaxErrorException(lcontext.Lexer.Current, "attempt to assign to const variable '{0}'", target.m_VarName);
+			if (target != null && lcontext.Scope.IsConst(target.m_Ref))
+				throw new SyntaxErrorException(lcontext.Lexer.Current, "attempt to assign to const variable '{0}'", target.m_Ref.i_Name);
 		}
 
-		public SymbolRefExpression(ScriptLoadingContext lcontext, SymbolRef refr)
-			: base(lcontext)
+		/// <summary>A variable that is not in the text.</summary>
+		internal SymbolRefExpression(SymbolRef symbol)
 		{
-			m_Ref = refr;
-
-			if (lcontext.IsDynamicExpression)
-			{
-				throw new DynamicExpressionException("Unsupported symbol reference expression detected.");
-			}
+			m_Ref = symbol;
 		}
 
 		/// <summary>
@@ -81,12 +69,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
-			return context.EvaluateSymbolByName(m_VarName);
+			return context.EvaluateSymbolByName(m_Ref.i_Name);
 		}
 
 		public override SymbolRef FindDynamic(ScriptExecutionContext context)
 		{
-			return context.FindSymbolByName(m_VarName);
+			return context.FindSymbolByName(m_Ref.i_Name);
 		}
 	}
 }

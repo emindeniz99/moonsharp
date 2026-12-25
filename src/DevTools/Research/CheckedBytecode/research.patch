@@ -1,24 +1,26 @@
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/CodeCheck.cs b/src/MoonSharp.Interpreter/Execution/VM/CodeCheck.cs
+index 96cee70..e92ef5d 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/CodeCheck.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/CodeCheck.cs
+@@ -121,2 +121,3 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		{
++			System.Threading.Interlocked.Increment(ref Script.s_Functions[m_Lua55 ? 1 : 0]); // research
+ 			m_F = function;
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-index bc1219dd..e4c34c65 100644
+index 0da7419..86b65d7 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-@@ -384,7 +384,8 @@ namespace MoonSharp.Interpreter.Execution.VM
- 		}
- 
+@@ -356,3 +356,4 @@ namespace MoonSharp.Interpreter.Execution.VM
  		// Instructions between two calls of ScriptOptions.InterruptHandler (QuickJS polls as often).
 -		const int INTERRUPT_INTERVAL = 10000;
 +		// Research (src/DevTools/Research/CheckedBytecode): the tool sets it, for a checkpoint between any two instructions.
 +		internal static int INTERRUPT_INTERVAL = 10000;
  
- 		/// <summary>
- 		/// The slow path of the instruction loop, before the instruction at <paramref name="instructionPtr"/> runs.
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index 4aa5d12b..937fec4d 100644
+index 4fba750..b94f845 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -130,6 +130,17 @@ namespace MoonSharp.Interpreter.Execution.VM
- 		/// <summary>
- 		/// Gives the frame on top, which a call has pushed, its registers.
+@@ -127,2 +127,13 @@ namespace MoonSharp.Interpreter.Execution.VM
  		/// </summary>
 +		// Research (src/DevTools/Research/CheckedBytecode): the registers of a new frame that have no value yet become
 +		// lists without values, which fail when anything reads them as a value.
@@ -31,82 +33,46 @@ index 4aa5d12b..937fec4d 100644
 +			}
 +		}
 +
- 		private void RegisterStart(RegisterProto p)
- 		{
- 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
-@@ -146,6 +157,9 @@ namespace MoonSharp.Interpreter.Execution.VM
- 			int parameters = p.Parameters;
- 			int parameter = 0;
+ 		private void StartFunction(FunctionCode p)
+@@ -143,2 +154,5 @@ namespace MoonSharp.Interpreter.Execution.VM
  
 +			if (ValueStack.Poison)
 +				PoisonRegisters(items, from != bp ? bp : bp + Math.Min(arguments, parameters), top);
 +
  			for (; parameter < arguments && parameter < parameters; parameter++)
- 			{
- 				if (varArgs || !items[from + parameter].IsSingle)
-@@ -2801,6 +2815,9 @@ namespace MoonSharp.Interpreter.Execution.VM
- 							pc = 0;
- 							upvalues = closure.Upvalues;
+@@ -2869,2 +2883,5 @@ namespace MoonSharp.Interpreter.Execution.VM
  
 +							if (ValueStack.Poison)
 +								PoisonRegisters(items, bp + Math.Min(arguments, p.Parameters), top);
 +
  							for (int k = arguments; k < p.Parameters; k++)
- 								items[bp + k].SetNil();
- 
-diff --git a/src/MoonSharp.Interpreter/Execution/VM/RegisterCheck.cs b/src/MoonSharp.Interpreter/Execution/VM/RegisterCheck.cs
-index 323051b8..86602d1c 100644
---- a/src/MoonSharp.Interpreter/Execution/VM/RegisterCheck.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/RegisterCheck.cs
-@@ -119,6 +119,7 @@ namespace MoonSharp.Interpreter.Execution.VM
- 		/// </summary>
- 		internal void Check(RegisterProto p, int function, int upvalues)
- 		{
-+			System.Threading.Interlocked.Increment(ref Script.s_Functions[m_Lua55 ? 1 : 0]); // research
- 			m_F = function;
- 			m_Upvalues = upvalues;
- 			m_P = p;
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
-index 873a6849..753be79d 100644
+index 64e15ba..220121d 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
-@@ -10,6 +10,10 @@ namespace MoonSharp.Interpreter.Execution.VM
- 	/// </summary>
- 	internal sealed class ValueStack
+@@ -12,2 +12,6 @@ namespace MoonSharp.Interpreter.Execution.VM
  	{
 +		// Research (src/DevTools/Research/CheckedBytecode): a popped slot becomes a list without values, which fails
 +		// when anything reads it as a value.
 +		internal static readonly bool Poison = Environment.GetEnvironmentVariable("MOONSHARP_STACKPOISON") != null;
 +
  		internal LuaValue[] Items;
- 		internal int Count;
- 
-@@ -265,6 +269,8 @@ namespace MoonSharp.Interpreter.Execution.VM
- 			if (WriteBarrier.IsFree || v.Object != null)
- 				slot.Object = null;
+@@ -245,2 +249,4 @@ namespace MoonSharp.Interpreter.Execution.VM
  
 +			if (Poison) { slot.Type = DataType.Tuple; slot.Object = null; }
 +
  			return v;
- 		}
- 
-@@ -280,6 +286,9 @@ namespace MoonSharp.Interpreter.Execution.VM
- 				if (WriteBarrier.IsFree || items[i].Object != null)
- 					items[i].Object = null;
+@@ -260,2 +266,5 @@ namespace MoonSharp.Interpreter.Execution.VM
  
 +			if (Poison)
 +				for (int i = newTop; i < oldTop; i++) { items[i].Type = DataType.Tuple; items[i].Object = null; }
 +
  			Count = newTop;
- 		}
- 
 diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
-index 72d4ebf8..eb1732b1 100755
+index 6fe96e5..fc84d02 100755
 --- a/src/MoonSharp.Interpreter/Script.cs
 +++ b/src/MoonSharp.Interpreter/Script.cs
-@@ -871,8 +871,10 @@ namespace MoonSharp.Interpreter
- 		/// </summary>
- 		internal DynValue CompileFunctionSource(SourceCode source, Table globalTable)
+@@ -870,4 +870,6 @@ namespace MoonSharp.Interpreter
  		{
 -			return Load(source, chunk => MakeClosure(chunk,
 +			DynValue made = Load(source, chunk => MakeClosure(chunk,
@@ -114,11 +80,7 @@ index 72d4ebf8..eb1732b1 100755
 +			CheckWhatTheCompilerMade(made, source);
 +			return made;
  		}
- 
- 		private void SignalByteCodeChange(IDebugger debugger, ByteCode chunk)
-@@ -908,6 +910,83 @@ namespace MoonSharp.Interpreter
- 			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
- 		}
+@@ -907,2 +909,79 @@ namespace MoonSharp.Interpreter
  
 +		// Research (src/DevTools/Research/CheckedBytecode): every chunk that is compiled goes through
 +		// the check of dumps, as its own dump. MOONSHARP_CHECKALL names the file that takes the counts and the refusals.
@@ -198,16 +160,10 @@ index 72d4ebf8..eb1732b1 100755
 +		}
 +
  		/// <summary>
- 		/// Compiles a chunk as <see cref="LoadString(string, Table, string)"/> does, and keeps nothing of it: the
- 		/// source, the code and what they count of <see cref="MemoryLimit"/> are taken back, as for a chunk that does
-@@ -968,7 +1047,9 @@ namespace MoonSharp.Interpreter
- 			source.IsFile = m_LoadingFile;
- 			m_LoadingFile = false;
+@@ -989,3 +1068,5 @@ namespace MoonSharp.Interpreter
  
 -			return Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable), checkOnly);
 +			DynValue made = Load(source, chunk => MakeClosure(chunk, Loader_Fast.LoadChunk(this, source, chunk), globalTable ?? m_GlobalTable), checkOnly);
 +			CheckWhatTheCompilerMade(made, source);
 +			return made;
  		}
- 
- 		/// <summary>

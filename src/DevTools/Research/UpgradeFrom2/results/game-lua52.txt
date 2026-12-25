@@ -1,0 +1,62 @@
+== load
+[lua] true	true	unpack	MoonSharp 3.0.0.0
+== items
+potion: 25 Potion 0.5 tags=2 stack=10
+sword: 125 Sword 3.5 tags=1 stack=-
+shield: 64 Shield 7 tags=0 stack=-
+== price as double
+25
+== price as int
+25
+== to list
+100,300,450
+== to object
+Double 100;Double 300;Double 450;
+== fight
+ui damage = 6 (Double)
+ui damage = 9 (Double)
+ui total = 19.5 (Double)
+ui percent = 65 (Double)
+[lua] Ann dealt 19 damage, 65% of Orc
+[lua] slot3.9	2	19.5
+Tuple win	19.5 hero 32 orc 11
+== heal
+40
+== talk
+  King: Welcome, Ann
+  King: You have 120 gold and answered 1
+  King:  17.1|x    |001
+  end 4
+== save
+return {day=2,flags={met_king=true},gold=120,half=60,party={[1]="Ann",[2]="Bob"},ratio=17.142857142857}
+== load save
+120	60	2	true	false
+== tooltip
+50
+== damage formula
+6.6666666666667 6.667
+== mod
+[lua] mod sees	4
+4
+== bad mod
+ScriptRuntimeException: bad.lua:(2,0-10): attempt to index local 't' (a nil value)
+== syntax
+SyntaxErrorException: bad2.lua:(1,5-6): 'then' expected near '='
+== missing
+ArgumentException: a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?
+Parameter name: function
+== event
+1 Double
+== hidden
+ScriptRuntimeException: chunk_8:(1,0-18): cannot access field Secret of userdata<Unit>: it has no public member of that name
+== compare
+true	10	true	true	Unit:Ann	userdata
+== collections
+ScriptRuntimeException: chunk_10:(1,14-23): attempt to call field 'Add' (a nil value)
+== closure
+5.5 2
+6.5
+== switch on type
+Number Number String Boolean Nil Table ClrFunction Function UserData 
+== callback
+6.5	4

@@ -44,10 +44,10 @@ package into your project instead.
 
 Either from CI, without building anything. In bash (on Windows, Git Bash), with the
 [GitHub CLI](https://cli.github.com/) after `gh auth login`; `MyGame` is the folder of your Unity project, the one that has
-`Assets`. This takes the package of the last green run for `next` (GitHub keeps them for 90 days):
+`Assets`. This takes the package of `master`, the state that this page describes (GitHub keeps it for 90 days):
 
 ```bash
-run=$(gh run list -R emindeniz99/moonsharp -w CI -b next -s success -L 1 --json databaseId -q '.[0].databaseId')
+run=$(gh run list -R emindeniz99/moonsharp -w CI -b master -e push -s success -L 1 --json databaseId -q '.[0].databaseId')
 rm -rf moonsharp-package MyGame/Packages/org.moonsharp.moonsharp
 gh run download "$run" -R emindeniz99/moonsharp -n unity-package-tgz -D moonsharp-package
 mkdir -p MyGame/Packages/org.moonsharp.moonsharp
@@ -64,8 +64,9 @@ rm -rf MyGame/Packages/org.moonsharp.moonsharp
 cp -R moonsharp/.upm-staging/org.moonsharp.moonsharp MyGame/Packages/
 ```
 
-Remove another copy of MoonSharp from the project first, such as the one from the Asset Store: Unity does not accept two
-assemblies with one name.
+Remove another copy of MoonSharp from the project first: the folder `Assets/Plugins/MoonSharp` of the Asset Store's package, or a
+`MoonSharp.Interpreter.dll`. With two copies every use of it is an error, `CS0433: The type 'Script' exists in both ...`
+([upgrading](docs/upgrading.md#5-in-unity)).
 
 Unity finds a package in `Packages` by itself, without a line in `manifest.json`
 ([embedded packages](https://docs.unity3d.com/2021.3/Documentation/Manual/upm-embed.html)). Commit the folder with your
@@ -126,6 +127,8 @@ Press Play. The Console shows `gold: 5`.
 - **Types of Unity** go into a list, in any file of yours: `[assembly: MoonSharpUserDataTypes(typeof(GameObject),
   typeof(Transform), typeof(Vector3))]`. A script then reaches all their public members. Warning MSUD003 names the few that
   stay slower; the script can use them.
+- **A `.lua` file that you save while the game plays** goes on in the running game: functions and numbers change, variables stay
+  ([docs/script-reload.md](docs/script-reload.md)).
 - `print` writes to the Console. Without the `try`, Unity logs the error too, with the lines of the script in the
   stack trace.
 - **C# calls a function of the script** with `script.Call(script.Globals["on_hit"], enemy, 5)`, inside the same `try`. A name
@@ -223,7 +226,7 @@ catch (InterpreterException e)                      // syntax errors too
 
 public class Player
 {
-    public string Name { get; set; }
+    public string Name { get; set; } = "";
     public int Health { get; private set; } = 10;
     public void Hit(int damage) { Health -= damage; }
 }
@@ -273,7 +276,7 @@ Give the version another number each time you pack: NuGet keeps the first packag
   ([docs/source-generator.md](docs/source-generator.md)).
 - **A sandbox in one line** for scripts you do not trust, a mod or a level from a player: `Script.CreateSandboxed()` has no files, no
   bytecode, read-only libraries, 100 ms for each call and 16 MB ([docs/safe-scripts.md](docs/safe-scripts.md)).
-- **Bytecode**, which loads in about two thirds of the time of source, as IL2CPP code on Linux x64 ([docs/game-start.md](docs/game-start.md)).
+- **Bytecode**, which loads in about half of the time of source, as IL2CPP code on Linux x64 ([docs/game-start.md](docs/game-start.md)).
 - **A debugger** for Visual Studio Code ([docs/debugging.md](docs/debugging.md)).
 
 How fast is it? As IL2CPP code on Linux x64, nine small games take 2.2 times as long as with xLua-NG, which runs Lua in C, and 2.4 times on an
@@ -334,4 +337,4 @@ security reports go through [SECURITY.md](SECURITY.md).
 The program and libraries are released under a 3-clause BSD license - see the license section.
 
 Parts of the string library are based on the KopiLua project (https://github.com/NLua/KopiLua).
-Debugger icons are from the Eclipse project (https://www.eclipse.org/).
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) has the others.

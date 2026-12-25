@@ -22,7 +22,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case SymbolRefType.Local:
 					return m_ValueStack[m_ExecutionStack.Peek(GetStackNonClrFunction(stackFrameIndex)).BasePointer + symref.i_Index].ToDynValue();
 				case SymbolRefType.Upvalue:
-					return CompleteFrame(GetStackNonClrFunction(stackFrameIndex)).Upvalues[symref.i_Index].Get().ToDynValue();
+					return CompleteFrame(GetStackNonClrFunction(stackFrameIndex)).Function.Upvalues[symref.i_Index].Get().ToDynValue();
 				default:
 					throw new InternalErrorException("Unexpected {0} LRef at resolution: {1}", symref.i_Type, symref.i_Name);
 			}
@@ -61,7 +61,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case SymbolRefType.Upvalue:
 					{
 						ref CallStackItem stackframe = ref CompleteFrame(GetStackNonClrFunction(stackFrameIndex));
-						stackframe.Upvalues[symref.i_Index].Set(value.ToLuaValue(m_Script));
+						stackframe.Function.Upvalues[symref.i_Index].Set(value.ToLuaValue(m_Script));
 					}
 					break;
 				case SymbolRefType.DefaultEnv:
@@ -112,9 +112,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					ref CallStackItem stackframe = ref CompleteFrame(frameIndex);
 
-					if (stackframe.Debug_Symbols > 0)
+					if ((stackframe.Flags & CallStackItemFlags.HasRegisters) != 0)
 					{
-						SymbolRef[] symbols = stackframe.Function.Chunk.SymbolLists[stackframe.Debug_Symbols - 1];
+						SymbolRef[] symbols = stackframe.Function.Code.Symbols;
 
 						for (int i = symbols.Length - 1; i >= 0; i--)
 						{

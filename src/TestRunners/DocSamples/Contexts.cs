@@ -287,6 +287,15 @@ namespace DocSamples
 			["profiling.md text 2"] = new Context { Skip = "needs Unity; UnitySamplesCheck runs the sample" },
 			["registration.md text 1"] = new Context { Skip = "lines of a made-up game; the tests of LuaCATS compare such a list" },
 			["script-updates.md  1"] = new Context { Skip = "shortened hashes" },
+			// Two starts of a game with a script of 5,000 characters.
+			["script-updates.md csharp 2"] = new Context
+			{
+				Usings = "using System.IO; using UnityEngine;",
+				Types = "namespace UnityEngine { public static class Application { public static string temporaryCachePath = \"cache\", buildGUID = \"1\"; } }",
+				After = "string text = \"return 5 --\" + new string('-', 5000); new Script().DoString(text); Script.DefaultOptions.ScriptCache.Save();"
+					+ "Console.WriteLine(new Script().DoString(text).Number + \" \" + Script.DefaultOptions.ScriptCache.Hits); Script.DefaultOptions.ScriptCache = null;",
+				Output = "5 1",
+			},
 			["MIGRATING.md  1"] = new Context { Skip = "two versions side by side" },
 			["ROADMAP.md text 1"] = new Context { Skip = "needs the licence file of a Unity" },
 			["choosing.md csharp 2"] = new Context { Skip = "needs xlua-ng, whose Test/Native/doc_samples.py runs the same sample from its docs/EXAMPLES.md" },

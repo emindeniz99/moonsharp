@@ -3,10 +3,10 @@ Test: unit ClosureTests.ClosureUpvaluesChangeAsInLua
 Test: unit ClosureTests.ClosureUpvaluesChangeAsInLua MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index ecc283c0..ece87483 100644
+index 34ac1f7..5a0ed35 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -750,6 +750,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -953,6 +953,8 @@ namespace MoonSharp.Interpreter.Execution.VM
  
  				for (int k = 0; k < symbols.Length; k++)
  					upvalues[k] = symbols[k].i_Type == SymbolRefType.Local ? FindUpvalue(bp + symbols[k].i_Index) : enclosing[symbols[k].i_Index];
@@ -14,4 +14,4 @@ index ecc283c0..ece87483 100644
 +				CloseUpvalues(bp);
  			}
  
- 			Closure closure = new Closure(m_RunningChunk, function.Address, symbols, upvalues) { Register = function.Code };
+ 			Closure closure = new Closure(m_RunningChunk, function.Address, function.Code, symbols, upvalues);

@@ -97,7 +97,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		public HotSource Source;
 		public readonly List<HotRun> Runs = new List<HotRun>();
 		/// <summary>The functions of this text and those before it, by their code.</summary>
-		public readonly Dictionary<RegisterProto, HotFunction> Functions = new Dictionary<RegisterProto, HotFunction>();
+		public readonly Dictionary<FunctionCode, HotFunction> Functions = new Dictionary<FunctionCode, HotFunction>();
 		readonly List<WeakReference> m_Closures = new List<WeakReference>();
 		int m_PruneAt = 64;
 		// The chunk that a reload runs: with the variables that are there.
@@ -139,7 +139,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 			// By code that a coroutine still runs, from the text before.
 			HotFunction f;
 
-			if (Functions.TryGetValue(closure.Register, out f) && f.Next != null)
+			if (Functions.TryGetValue(closure.Code, out f) && f.Next != null)
 				Exchange(closure, f, null, null);
 		}
 
@@ -195,7 +195,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 					upvalues[k] = run.Find(name) ?? Upvalue.CreateClosed(LuaValue.Nil);
 			}
 
-			return new Closure(source.Chunk, source.Main.Address, symbols, upvalues) { Register = source.Main.Code };
+			return new Closure(source.Chunk, source.Main.Address, source.Main.Code, symbols, upvalues);
 		}
 
 		static Upvalue Function(Func<ScriptExecutionContext, CallbackArguments, DynValue> f)
@@ -249,7 +249,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 					Closure closure = (Closure)w.Target;
 					HotFunction f;
 
-					if (closure != null && Functions.TryGetValue(closure.Register, out f))
+					if (closure != null && Functions.TryGetValue(closure.Code, out f))
 						Exchange(closure, f, undo, result);
 				}
 
@@ -298,7 +298,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 				Closure closure = (Closure)w.Target;
 				HotFunction f;
 
-				if (closure == null || !Functions.TryGetValue(closure.Register, out f) || f.Source != before || f.Next != null)
+				if (closure == null || !Functions.TryGetValue(closure.Code, out f) || f.Source != before || f.Next != null)
 					continue;
 
 				foreach (HotFunction g in source.Functions)
@@ -381,8 +381,8 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		{
 			HotFunction f = null;
 
-			if (value != null && value.Type == DataType.Function && value.Function.Register != null)
-				Functions.TryGetValue(value.Function.Register, out f);
+			if (value != null && value.Type == DataType.Function && value.Function.Code != null)
+				Functions.TryGetValue(value.Function.Code, out f);
 
 			return f;
 		}
@@ -403,7 +403,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		{
 			ByteCode chunk = closure.Chunk;
 			int address = closure.EntryPointByteCodeLocation;
-			RegisterProto code = closure.Register;
+			FunctionCode code = closure.Code;
 			SymbolRef[] symbols = closure.UpvalueSymbols;
 			Upvalue[] upvalues = closure.Upvalues;
 			m_Steps.Add(() => closure.Exchange(chunk, address, code, symbols, upvalues));

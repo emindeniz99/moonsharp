@@ -1,7 +1,5 @@
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.VM;
-
 
 namespace MoonSharp.Interpreter.Tree.Statements
 {
@@ -9,18 +7,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 	/// Luau's 'continue', the last statement of its block. It is a name that Luau reads as a statement where a call
 	/// or an assignment does not start with it.
 	/// </summary>
-	class ContinueStatement : Statement
+	sealed class ContinueStatement : Statement
 	{
 		SourceRef m_Ref;
 
 		internal override SourceRef Place { get { return m_Ref; } }
 
 		public ContinueStatement(ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
 			Token token = CheckTokenType(lcontext, TokenType.Name);
 			m_Ref = token.GetSourceRef();
-			lcontext.Refs.Add(m_Ref);
 
 			if (!lcontext.Scope.RegisterContinue(token))
 				throw new SyntaxErrorException(token, "<continue> at line {0} not inside a loop", token.FromLine);

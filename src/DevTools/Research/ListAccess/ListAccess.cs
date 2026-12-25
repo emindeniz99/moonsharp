@@ -24,7 +24,7 @@ namespace MoonSharp.Interpreter
 			s_Counts[Array.IndexOf(s_Names, name)]++;
 		}
 
-		internal static void Count(RegisterProto p, int pc, LuaValue[] items, int bp)
+		internal static void Count(FunctionCode p, int pc, LuaValue[] items, int bp)
 		{
 			// Of any program: LIST_ACCESS_OUT names a folder that gets a file for each process.
 			if (!s_Exits)

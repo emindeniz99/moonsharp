@@ -2,7 +2,7 @@
 """inlining.py <moonsharp-host.dll> [update]: which methods the instruction loop of register code calls, as .NET compiled it.
 
 .NET stops inlining in a method that has inlined enough, and it decides anew after each change: more code in one instruction can
-turn a one-line method into a call somewhere else. RegisterCodeOf went that way twice on 2026-12-24. In one of the two pcall took 9% longer,
+turn a one-line method into a call somewhere else. CodeOf went that way twice on 2026-12-24. In one of the two pcall took 9% longer,
 in the other nothing did: time the calls when this fails. No test and no NativeAOT count shows it. This fails when RegisterLoop calls a method that inlining.txt does not have, or calls one
 more often. Look at what is new: a slow path belongs there, then write the list anew with "update"; a small method that runs in
 common instructions does not. The way back is less code in the loop (a method of its own, NoInlining, for what is rare), or

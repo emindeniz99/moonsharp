@@ -1,10 +1,6 @@
 using MoonSharp.Interpreter.DataStructs;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
-using System.Text;
-using System.Threading;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -12,7 +8,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	/// <summary>
 	/// The code of one chunk, with everything its instructions refer to. The closures made from it hold it, and so do
 	/// the frames that run them: when none is left, the collector frees it. An address is that of a function, which counts from
-	/// <see cref="RegisterReturns"/> on, or one of the places below, where calls return to.
+	/// <see cref="FirstFunction"/> on, or one of the places below, where calls return to.
 	/// </summary>
 	internal class ByteCode : RefIdObject
 	{
@@ -26,16 +22,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>The text, when it can be exchanged while the script lives (ScriptOptions.HotReload); else null.</summary>
 		internal Reload.HotSource Hot;
 
-		// What the arrays below come from, until Seal.
+		// What the array below comes from, until Seal.
 		LoadBuffers m_Buffers = LoadBuffers.Take();
-		internal SymbolRef[][] SymbolLists;
 		SourceRef[] m_Sources;
-		int m_SymbolListCount, m_SourceCount;
+		int m_SourceCount;
 
 		/// <summary>
 		/// The address after the last function.
 		/// </summary>
-		internal int Count;
+		internal int Count { get { return FirstFunction + m_FunctionCount; } }
 
 		/// <summary>
 		/// The identifiers of the source, each once: the Script keeps them for later chunks while a chunk uses them.
@@ -47,63 +42,59 @@ namespace MoonSharp.Interpreter.Execution.VM
 		long m_StringBytes;
 
 		// The code of the chunk's functions.
-		internal RegisterProto[] Registers = new RegisterProto[0];
-		int m_RegisterCount;
-		long m_RegisterBytes;
-		/// <summary>What the register compiler holds of the function that it compiles.</summary>
+		internal FunctionCode[] Functions = new FunctionCode[0];
+		int m_FunctionCount;
+		long m_FunctionBytes;
+		/// <summary>What the compiler holds of the function that it compiles.</summary>
 		internal long UnfinishedBytes;
 
 		// The addresses below the first function mean the same in every chunk (Processor.ExecuteInstructions).
-		internal const int RegisterReturns = 6;
+		internal const int FirstFunction = 6;
 		// A call that an instruction makes returns to the first, a tail call to the second, and a coroutine that yielded by itself goes on
-		// at the third. The address before each is that of the call, "the one before the return address" (Processor.RegisterSource).
-		internal const int RegisterResume = 1, RegisterTailReturn = 3, RegisterContinue = 5;
-		internal const int RegisterCall = RegisterResume - 1;
+		// at the third. The address before each is that of the call, "the one before the return address" (Processor.SourceOfFrame).
+		internal const int Resume = 1, TailReturn = 3, Continue = 5;
+		internal const int Call = Resume - 1;
 
 		/// <summary>
 		/// Adds a function. Its address is where every call from C# enters it.
 		/// </summary>
-		internal void AddRegisterCode(RegisterProto code)
+		internal void AddFunction(FunctionCode code)
 		{
 			Script.LargestFrame = Math.Max(Script.LargestFrame, code.FrameSize);
-			Append(ref Registers, ref m_RegisterCount, code);
+			Append(ref Functions, ref m_FunctionCount, code);
 			UnfinishedBytes = 0;
-			m_RegisterBytes += code.Bytes;
-			Count++;
+			m_FunctionBytes += code.Bytes;
 		}
 
 		/// <summary>
-		/// Ends what <see cref="Tree.RegisterCompiler.CompileAll"/> or the load of a dump did.
+		/// Ends what <see cref="Tree.Compiler.CompileAll"/> or the load of a dump did.
 		/// </summary>
-		internal void SealRegisters()
+		internal void SealFunctions()
 		{
-			Script.AllowRegisters();
-			Array.Resize(ref Registers, m_RegisterCount);
+			Array.Resize(ref Functions, m_FunctionCount);
 
-			for (int k = 0; k < m_RegisterCount; k++)
+			for (int k = 0; k < m_FunctionCount; k++)
 			{
-				RFunction[] functions = Registers[k].Functions;
+				RFunction[] functions = Functions[k].Functions;
 
 				for (int f = 0; functions != null && f < functions.Length; f++)
-					functions[f].Code = RegisterCodeAt(functions[f].Address);
+					functions[f].Code = FunctionAt(functions[f].Address);
 			}
 		}
 
 		/// <summary>
 		/// The code of the function with the address <paramref name="address"/>, or null for a place where calls return to.
 		/// </summary>
-		internal RegisterProto RegisterCodeAt(int address)
+		internal FunctionCode FunctionAt(int address)
 		{
-			return address < RegisterReturns ? null : Registers[address - RegisterReturns];
+			return address < FirstFunction ? null : Functions[address - FirstFunction];
 		}
 
 		public ByteCode(Script script)
 		{
 			Script = script;
-			SymbolLists = m_Buffers.SymbolLists;
 			m_Sources = m_Buffers.Sources;
 			Append(ref m_Sources, ref m_SourceCount, null);
-			Count = RegisterReturns;
 		}
 
 		/// <summary>
@@ -114,7 +105,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			var text = new List<string>();
 
-			foreach (RegisterProto p in Registers)
+			foreach (FunctionCode p in Functions)
 				foreach (RInstr i in p.Code)
 					text.Add(string.Format("{0} {1} {2} {3} {4}", i.Op.ToString().ToUpperInvariant(), i.A, i.B, i.C, i.N));
 
@@ -124,10 +115,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Where <see cref="ToText"/> has an instruction.
 		/// </summary>
-		internal int LineOfText(RegisterProto function, int pc)
+		internal int LineOfText(FunctionCode function, int pc)
 		{
-			for (int k = 0; Registers[k] != function; k++)
-				pc += Registers[k].Code.Length;
+			for (int k = 0; Functions[k] != function; k++)
+				pc += Functions[k].Code.Length;
 
 			return pc;
 		}
@@ -142,8 +133,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Names.TrimExcess();
 			LoadBuffers buffers = m_Buffers;
 			m_Buffers = null;
-			LoadBuffers.CopyOut(ref SymbolLists, m_SymbolListCount, m_SymbolListCount, ref buffers.SymbolLists);
-			LoadBuffers.CopyOut(ref m_Sources, m_SourceCount, m_SourceCount, ref buffers.Sources);
+			LoadBuffers.CopyOut(ref m_Sources, m_SourceCount, ref buffers.Sources);
 			buffers.Release();
 		}
 
@@ -171,13 +161,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Adds the places that can have a breakpoint.
+		/// The places that can have a breakpoint, in the order of the text: each statement has a position (Compiler.Mark).
 		/// </summary>
-		internal void AddPlacesTo(GrowingArray<SourceRef> places)
+		internal List<SourceRef> Places()
 		{
-			for (int k = 0; k < m_SourceCount; k++)
-				if (m_Sources[k] != null)
-					places.Add(m_Sources[k]);
+			var places = new KeySet<SourceRef>(); // the code can come back to a position
+
+			foreach (SourceRef place in m_Sources)
+				if (place != null && !place.CannotBreakpoint)
+					places.Add(place);
+
+			List<SourceRef> sorted = places.ToList();
+			sorted.Sort((a, b) => a.FromLine != b.FromLine ? a.FromLine - b.FromLine : a.FromChar - b.FromChar);
+			return sorted;
 		}
 
 		int AddSource(SourceRef source)
@@ -186,19 +182,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Append(ref m_Sources, ref m_SourceCount, source);
 
 			return m_SourceCount - 1;
-		}
-
-		/// <summary>Until <see cref="Seal"/>.</summary>
-		internal LoadBuffers Buffers { get { return m_Buffers; } }
-
-		internal int AddSymbolList(SymbolRef[] symbols)
-		{
-			Append(ref SymbolLists, ref m_SymbolListCount, symbols);
-
-			// The list itself, which a dump can make as long as it is: counted with the strings, the other part of
-			// the code without a size of its own.
-			m_StringBytes += 8L * symbols.Length;
-			return m_SymbolListCount - 1;
 		}
 
 		/// <summary>
@@ -249,7 +232,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The name of a function for a traceback, or null.
 		/// </summary>
-		internal string NameOf(RegisterProto function)
+		internal string NameOf(FunctionCode function)
 		{
 			// Made once: each caught error asks for the names on the stack, and the text was a quarter of its time.
 			if (function.Name == null && function.NameSource >= 0)
@@ -279,7 +262,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef SourceOf(int address)
 		{
-			return m_Sources[IsPosition(address) ? FirstPosition - address : address < RegisterReturns || RegisterCodeAt(address).IsChunk ? 0 : RegisterCodeAt(address).FirstSource];
+			return m_Sources[IsPosition(address) ? FirstPosition - address : address < FirstFunction || FunctionAt(address).IsChunk ? 0 : FunctionAt(address).FirstSource];
 		}
 
 		internal bool HasBreakpoint()
@@ -293,7 +276,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
-		// A position by its number, which a function has for each of its instructions (RegisterProto.Sources).
+		// A position by its number, which a function has for each of its instructions (FunctionCode.Sources).
 		internal SourceRef SourceAt(int index)
 		{
 			return m_Sources[index];
@@ -307,7 +290,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			get
 			{
-				return (long)MemoryMeter.SymbolBytes * m_SymbolListCount + (long)MemoryMeter.SourceRefBytes * m_SourceCount + m_RegisterBytes + UnfinishedBytes + m_StringBytes
+				return (long)MemoryMeter.SourceRefBytes * m_SourceCount + m_FunctionBytes + UnfinishedBytes + m_StringBytes
 					+ MemoryMeter.ChunkBytes + 8L * Names.Count;
 			}
 		}
@@ -316,32 +299,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// What <see cref="Script.CountCode"/> has counted of the chunk while it is loaded.
 		/// </summary>
 		internal long CountedBytes;
-		internal int CountedInstructions;
-	}
-
-	/// <summary>
-	/// An address with the chunk it is in. Every chunk counts from 0, so for anything that outlives an instruction the
-	/// address alone says nothing.
-	/// </summary>
-	internal struct CodeAddress
-	{
-		public readonly ByteCode Chunk;
-		public readonly int Address;
-
-		public CodeAddress(ByteCode chunk, int address)
-		{
-			Chunk = chunk;
-			Address = address;
-		}
-
-		public bool Exists
-		{
-			get { return Chunk != null && Address >= 0 && Address < Chunk.Count; }
-		}
-
-		public SourceRef Source
-		{
-			get { return Exists ? Chunk.SourceOf(Address) : null; }
-		}
+		internal int CountedFunctions;
 	}
 }

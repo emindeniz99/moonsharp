@@ -4,7 +4,7 @@
         <TargetFrameworks>netstandard2.0;net45</TargetFrameworks>
         <AssemblyOriginatorKeyFile>keypair.snk</AssemblyOriginatorKeyFile>
         <Authors>MoonSharp</Authors>
-        <Description>An interpreter for the Lua language</Description>
+        <Description>Lua 5.5 and 5.2 for .NET and Unity: an interpreter in C# without native code. A fork of MoonSharp with its namespace and API.</Description>
         <Copyright>Copyright © 2014-2015, Marco Mastropaolo</Copyright>
         <PackageProjectUrl>https://github.com/emindeniz99/moonsharp</PackageProjectUrl>
         <PackageReadmeFile>README.md</PackageReadmeFile>

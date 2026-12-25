@@ -22,7 +22,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		public readonly List<HotFunction> Functions = new List<HotFunction>(); // right inside it
 		public bool Changed; // its own text, without that of the functions in it
 
-		public RegisterProto Code;
+		public FunctionCode Code;
 		public int Address;
 		public SymbolRef[] Upvalues; // what each is in the function around it
 
@@ -204,9 +204,9 @@ namespace MoonSharp.Interpreter.Execution.Reload
 			string name = null;
 
 			if (target is SymbolRefExpression)
-				name = ((SymbolRefExpression)target).m_VarName;
-			else if (target is IndexExpression && RegisterCompiler.IsFieldName((IndexExpression)target))
-				name = "." + RegisterCompiler.FieldName((IndexExpression)target);
+				name = ((SymbolRefExpression)target).m_Ref.i_Name;
+			else if (target is IndexExpression && Compiler.IsFieldName((IndexExpression)target))
+				name = "." + Compiler.FieldName((IndexExpression)target);
 
 			if (name != null)
 			{
@@ -262,7 +262,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		{
 			if (s is LabelStatement)
 				Refused = "a label at the top of the file";
-			else if (s is AssignmentStatement && ((AssignmentStatement)s).m_IsLocal && HasClose((AssignmentStatement)s))
+			else if (s is AssignmentStatement && ((AssignmentStatement)s).m_ToClose >= 0)
 				Refused = "a <close> variable at the top of the file";
 
 			HotStatement statement = new HotStatement() { Statement = s, From = from, To = At };
@@ -272,22 +272,13 @@ namespace MoonSharp.Interpreter.Execution.Reload
 			ReturnStatement r = s as ReturnStatement;
 
 			// The value of the file is what its next text fills or replaces.
-			if (r != null && r.m_Expression != null)
-				r.m_Expression = new ExprListExpression(new Expression[] { Call(lcontext, r.m_Ref, Keep, ((ExprListExpression)r.m_Expression).Expressions) }, lcontext);
+			if (r != null && r.m_Values.Length > 0)
+				r.m_Values = new Expression[] { Call(r.m_Ref, Keep, r.m_Values) };
 		}
 
-		static bool HasClose(AssignmentStatement s)
+		static FunctionCallExpression Call(Debugging.SourceRef place, int cell, params Expression[] arguments)
 		{
-			foreach (IVariable v in s.m_LValues)
-				if (((SymbolRefExpression)v).ToClose)
-					return true;
-
-			return false;
-		}
-
-		static FunctionCallExpression Call(ScriptLoadingContext lcontext, Debugging.SourceRef place, int cell, params Expression[] arguments)
-		{
-			return new FunctionCallExpression(lcontext, new SymbolRefExpression(lcontext, SymbolRef.Upvalue("(reload)", cell)), arguments, place);
+			return new FunctionCallExpression(new SymbolRefExpression(SymbolRef.Upvalue("(reload)", cell)), arguments, place.FromLine);
 		}
 
 		/// <summary>The top of the file is parsed: the statements to compile.</summary>
@@ -318,16 +309,16 @@ namespace MoonSharp.Interpreter.Execution.Reload
 					continue;
 				}
 
-				Expression number = Number(lcontext, k);
-				code.Add(new IfStatement(lcontext, Call(lcontext, s.Statement.Place, Run, number), new CompositeStatement(lcontext, s.Statement), s.Statement.Place));
+				Expression number = Number(k);
+				code.Add(new IfStatement(Call(s.Statement.Place, Run, number), s.Statement, s.Statement.Place));
 
 				for (int j = 0; s.Steps != null && j < s.Steps.Count; j++)
 				{
 					HotStep step = s.Steps[j];
-					var arguments = new List<Expression>() { number, Number(lcontext, j), new AdjustmentExpression(lcontext, step.Value) };
+					var arguments = new List<Expression>() { number, Number(j), new AdjustmentExpression(step.Value) };
 					arguments.AddRange(step.Keys);
-					code.Add(new IfStatement(lcontext, Call(lcontext, s.Statement.Place, Field, number, Number(lcontext, j)),
-						new CompositeStatement(lcontext, new FunctionCallStatement(lcontext, Call(lcontext, s.Statement.Place, Set, arguments.ToArray()))),
+					code.Add(new IfStatement(Call(s.Statement.Place, Field, number, Number(j)),
+						new FunctionCallStatement(Call(s.Statement.Place, Set, arguments.ToArray()), s.Statement.Place),
 						s.Statement.Place));
 				}
 			}
@@ -342,9 +333,9 @@ namespace MoonSharp.Interpreter.Execution.Reload
 				m_CellSymbols[k].i_Index = FirstCell + k;
 		}
 
-		static Expression Number(ScriptLoadingContext lcontext, int number)
+		static Expression Number(int number)
 		{
-			return new LiteralExpression(lcontext, DynValue.NewNumber(number));
+			return new LiteralExpression(LuaValue.FromNumber(number));
 		}
 
 		/// <summary>The compiler has met a function, more than once when a statement and a step have it.</summary>
@@ -361,14 +352,14 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		{
 			Chunk = chunk;
 			Main.Address = address;
-			Main.Code = chunk.RegisterCodeAt(address);
+			Main.Code = chunk.FunctionAt(address);
 			File.Functions[Main.Code] = Main;
 
 			for (int k = 0; k < m_Compiled.Count; k++)
 			{
 				HotFunction f = m_Compiled[k];
 				f.Address = m_Addresses[k];
-				f.Code = chunk.RegisterCodeAt(f.Address);
+				f.Code = chunk.FunctionAt(f.Address);
 				File.Functions[f.Code] = f;
 			}
 
@@ -427,12 +418,16 @@ namespace MoonSharp.Interpreter.Execution.Reload
 			Expression value = null;
 			int at = -1; // where the value starts
 
-			if (assignment != null && !assignment.m_CompoundOperator.HasValue)
+			if (assignment != null && assignment.m_CompoundLine == 0)
 			{
-				foreach (IVariable v in assignment.m_LValues)
-					s.Targets.Add(TargetOf((Expression)v));
+				if (assignment.m_Locals != null)
+					foreach (SymbolRef local in assignment.m_Locals)
+						s.Targets.Add(TargetOf(new SymbolRefExpression(local)));
+				else
+					foreach (Expression target in assignment.m_Targets)
+						s.Targets.Add(TargetOf(target));
 
-				if (assignment.m_LValues.Length == 1 && assignment.m_RValues.Length == 1)
+				if (s.Targets.Count == 1 && assignment.m_RValues.Length == 1)
 				{
 					value = assignment.m_RValues[0];
 
@@ -451,15 +446,15 @@ namespace MoonSharp.Interpreter.Execution.Reload
 				foreach (SymbolRef name in global.m_Names)
 					s.Targets.Add(new HotTarget() { Variable = name.i_Name, Keys = new DynValue[0], Path = name.i_Name });
 			}
-			else if (s.Statement is ReturnStatement && ((ReturnStatement)s.Statement).m_Expression != null)
+			else if (s.Statement is ReturnStatement && ((ReturnStatement)s.Statement).m_Values.Length > 0)
 			{
-				Expression[] values = ((FunctionCallExpression)((ExprListExpression)((ReturnStatement)s.Statement).m_Expression).Expressions[0]).m_Arguments;
+				Expression[] values = ((FunctionCallExpression)((ReturnStatement)s.Statement).m_Values[0]).m_Arguments;
 				value = values.Length == 1 ? values[0] : null;
 				at = s.From + 1;
 			}
 
 			s.IsReturn = s.Statement is ReturnStatement;
-			s.IsLocal = (assignment != null && assignment.m_IsLocal) || (function != null && function.m_Local);
+			s.IsLocal = (assignment != null && assignment.m_Locals != null) || (function != null && function.m_Local);
 			s.DefinesGlobals = global != null;
 			s.HasTarget = s.Targets.Count > 0 || s.IsReturn;
 
@@ -482,7 +477,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 			s.Key = s.Statement is EmptyStatement || s.Statement.Place == null ? "" : key.ToString();
 
 			if (value != null && (s.IsReturn || (s.HasTarget && s.Targets.Count == 1)))
-				DescribeTable(s, RegisterCompiler.Unwrap(value), at);
+				DescribeTable(s, Compiler.Unwrap(value), at);
 		}
 
 		HotTarget TargetOf(FunctionDefinitionStatement s)
@@ -519,7 +514,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		{
 			var keys = new List<DynValue>();
 
-			for (; e is IndexExpression; e = RegisterCompiler.Unwrap(((IndexExpression)e).m_BaseExp))
+			for (; e is IndexExpression; e = Compiler.Unwrap(((IndexExpression)e).m_BaseExp))
 			{
 				IndexExpression index = (IndexExpression)e;
 				LiteralExpression literal = index.m_IndexExp as LiteralExpression;
@@ -527,7 +522,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 				if (index.m_Name == null && literal == null)
 					return null;
 
-				DynValue key = index.m_Name != null ? DynValue.NewString(index.m_Name) : literal.Value;
+				DynValue key = index.m_Name != null ? DynValue.NewString(index.m_Name) : literal.Value.ToDynValue();
 				keys.Add(key);
 			}
 
@@ -565,7 +560,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 
 			SymbolRefExpression function = call != null ? call.m_Function as SymbolRefExpression : null;
 
-			if (function == null || function.m_VarName != "setmetatable" || function.m_Ref.i_Type != SymbolRefType.Global || call.m_Arguments.Length != 2
+			if (function == null || function.m_Ref.i_Name != "setmetatable" || function.m_Ref.i_Type != SymbolRefType.Global || call.m_Arguments.Length != 2
 				|| !(call.m_Arguments[0] is TableConstructor) || Tokens[at + 1].Type != TokenType.Brk_Open_Round)
 				return;
 
@@ -649,15 +644,15 @@ namespace MoonSharp.Interpreter.Execution.Reload
 
 					if (f.From > start)
 					{
-						f.Key = e.m_Fields[named].Key;
+						f.Key = e.m_Fields[named].Key ?? new LiteralExpression(e.m_Fields[named].Name);
 						f.Value = e.m_Fields[named++].Value;
-						f.Constant = f.Key is LiteralExpression ? ((LiteralExpression)f.Key).Value : null;
+						f.Constant = f.Key is LiteralExpression ? ((LiteralExpression)f.Key).Value.ToDynValue() : null;
 					}
 					else
 					{
 						f.Value = e.m_PositionalValues[positional++];
 						f.Constant = DynValue.NewNumber(positional);
-						f.Many = positional == e.m_PositionalValues.Length && RegisterCompiler.IsMulti(f.Value);
+						f.Many = positional == e.m_PositionalValues.Length && Compiler.IsMulti(f.Value);
 					}
 
 					if (f.Constant != null)
@@ -675,8 +670,8 @@ namespace MoonSharp.Interpreter.Execution.Reload
 					if (table.Find(f.Name) != null)
 						return null;
 
-					if (RegisterCompiler.Unwrap(f.Value) is TableConstructor)
-						f.Table = TableAt((TableConstructor)RegisterCompiler.Unwrap(f.Value), f.From, f.To);
+					if (Compiler.Unwrap(f.Value) is TableConstructor)
+						f.Table = TableAt((TableConstructor)Compiler.Unwrap(f.Value), f.From, f.To);
 
 					table.Fields.Add(f);
 				}
@@ -861,7 +856,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 				HotField before = old.Find(f.Name);
 				string fieldPath = path != null && f.Identifier != null ? path + "." + f.Identifier : null;
 				var fieldKeys = new List<Expression>(keys);
-				fieldKeys.Add(f.Key ?? new LiteralExpression(null, f.Constant));
+				fieldKeys.Add(f.Key ?? new LiteralExpression(f.Constant.ToLuaValue()));
 
 				if (before != null && before.Table != null && f.Table != null)
 				{
@@ -899,9 +894,9 @@ namespace MoonSharp.Interpreter.Execution.Reload
 				}
 
 				HotStep step = new HotStep() { Path = path != null && f.Identifier != null ? path + "." + f.Identifier : null, Identifier = f.Identifier,
-					Value = new LiteralExpression(null, DynValue.Nil), Changed = true, OfMetatable = ofMetatable };
+					Value = new LiteralExpression(LuaValue.Nil), Changed = true, OfMetatable = ofMetatable };
 				step.Keys.AddRange(keys);
-				step.Keys.Add(new LiteralExpression(null, f.Constant));
+				step.Keys.Add(new LiteralExpression(f.Constant.ToLuaValue()));
 				steps.Add(step);
 			}
 

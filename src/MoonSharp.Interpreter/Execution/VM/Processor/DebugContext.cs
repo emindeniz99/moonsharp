@@ -44,8 +44,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// While Processor.BeginRecovery gives its reserve: one for the Script, not for each coroutine.
 			public bool Recovering;
 
-			// How many SourceRefs have a breakpoint that Processor.SetBreakpoint has set.
-			public int Breakpoints;
 			public List<SourceRef> BreakPoints;
 
 			// The loop decrements Countdown on every instruction and takes the slow path

@@ -2,30 +2,28 @@
 
 What a game pays before its first frame of Lua, and what to do about it. Two things matter most:
 
-1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua load in 20 ms instead of 32, and take two
-   thirds of the memory. The scripts run on the same [engine](register-code.md) as source.
-2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types are ready in 4.5 ms instead of 13.
+1. **Ship bytecode instead of source,** if loading is what your players wait for. 200 KB of Lua load in 8 ms instead of 16, and take less than
+   half of the memory. The scripts run as the same [register code](register-code.md).
+2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types are ready in 3.8 ms instead of 11.
 
 Measured on 2026-12-25 on IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without the engine, with the incremental collector on.
 The first time in a process, medians of 40. "At first" is the package before the changes of 2026-12-24, measured that day with the incremental
-collector off. **A phone takes longer:** on a Moto G Play (2024) a script of 199 KB loads in 80 ms from source, in 54 from bytecode, and in 33 from
-bytecode that your game has verified itself ([`LoadVerifiedDump`](script-updates.md)); medians of 160 loads.
+collector off, on a machine that takes about 1.25 times as long. **A phone takes longer:** on a Moto G Play (2024) a script of 199 KB loaded in 80 ms from source, in 54
+from bytecode, and in 33 from bytecode that your game has verified itself ([`LoadVerifiedDump`](script-updates.md)); medians of 160 loads. That was
+before a load stopped to make stack code too, which took source to 0.62 and bytecode to 0.48 of the time on the desktop.
 
 | | Time, ms, at first | Now | Memory taken, MB, at first | Now |
 |---|---:|---:|---:|---:|
-| the first `new Script`, default preset | 7 | 2.7 | 0.5 | 0.3 |
-| register 50 types by reflection, and use each once | 18 | 13 | 3.0 | 1.9 |
-| register 50 types with generated bindings, and use each once | 7 | 4.5 | 1.4 | 0.8 |
-| load 200 KB of source | 52 | 32 | 21 | 12 |
-| load the same as bytecode | 16 | 20 | 10 | 7.4 |
+| the first `new Script`, default preset | 7 | 1.3 | 0.5 | under 0.1 |
+| register 50 types by reflection, and use each once | 18 | 11 | 3.0 | 1.3 |
+| register 50 types with generated bindings, and use each once | 7 | 3.8 | 1.4 | 0.8 |
+| load 200 KB of source | 52 | 16 | 21 | 5.7 |
+| load the same as bytecode | 16 | 7.9 | 10 | 2.4 |
 
-Bytecode takes longer to load than at first because it holds the code of the register engine too, and each function of it is
-[checked](safe-scripts.md) before it runs. In return its scripts run in about two thirds of the time.
+Bytecode is [checked](safe-scripts.md) at each load, which is a good part of its time.
 
-Since that measurement the first `new Script`, the first script and its first step together take about three quarters of the time
-([measurements](research/2026-12-25-start-and-text.md)); the table does not have it yet.
-
-Two copies of one program differed by up to 2%. The numbers of "Now" come from [PageNumbers](../src/DevTools/Research/PageNumbers/README.md).
+Two copies of one program differed by up to 2%. The numbers of "Now" are
+[results of PageNumbers](../src/DevTools/Research/PageNumbers/results-2026-12-25-start.md).
 
 How it was measured, and what the memory is made of: [research/2026-12-24-game-start.md](research/2026-12-24-game-start.md).
 
@@ -78,6 +76,11 @@ every other option that you set in it.
 
 This compiles against the assemblies of Unity 2021.3 and 6000.0 and ran on a stub of the editor. Nobody has run it in an editor yet.
 
+### Scripts that come as text
+
+A script from a server cannot be compiled in the build. [`ScriptCache`](script-updates.md#compile-a-script-once-on-each-device) keeps the
+bytecode of its first start on the device.
+
 ### What must match
 
 - **The version of MoonSharp.** The menu item always compiles with the one that goes into the build. Compile your own bytecode again
@@ -102,9 +105,9 @@ None of this needs a change in MoonSharp.
 - **In a loading screen.** Create the `Script`, register the types and load the scripts there. The first use of anything is
   the slow one: every later `new Script` takes 0.03 ms.
 - **In parts.** Load one file in each frame, and none has the whole cost. Ten files of 20 KB, one after the other: at most
-  5 ms for one as bytecode, 6 as source. `script.LoadFile` loads without running.
+  1.5 ms for one as bytecode, 3 as source. `script.LoadFile` loads without running.
 - **On another thread, as bytecode.** The frames go on, except while the garbage collector works: the other thread stood still for
-  at most 3 to 5 ms at a time. This was without Unity's incremental collector. WebGL has no threads.
+  0.5 ms at a time, 2 at most. WebGL has no threads.
 
 ```csharp
 // On Unity's thread: the first Script reads Resources.

@@ -135,6 +135,60 @@ static DynValue LoadVerified(Script script, string path, string hashFromTheSigne
 }
 ```
 
+## Compile a script once on each device
+
+A script that comes as text is compiled at every start. `ScriptCache` keeps the bytecode that comes out, so later starts load that. Off until you
+give it a folder, before the first script is loaded:
+
+```csharp
+Script.DefaultOptions.ScriptCache = new ScriptCache(
+	Path.Combine(Application.temporaryCachePath, "lua"), Application.buildGUID);
+```
+
+That is all: `DoString`, `LoadString`, `DoFile` and `require` then look there first. Elsewhere than in Unity, take a folder of your own and something that
+changes with each build of your program; or give two functions, `new ScriptCache(read, write, version)`, for a place that is not a folder.
+
+**Is it worth it?** From about 20 KB of scripts in all, and clearly from 100 KB. Below that, leave it out. The time to load all scripts, in ms, as IL2CPP code on a desktop
+([how it was measured](research/2026-12-25-script-cache.md)); **no phone was measured**, and there everything takes longer:
+
+| Scripts | Without | First start | Later starts |
+|---|---:|---:|---:|
+| 5 KB | 2.4 | 3.5 | 2.4 |
+| 20 KB | 4.7 | 5.4 | 3.3 |
+| 200 KB | 27 | 30 | 17 |
+| 640 KB, one file | 83 | 87 | 40 |
+| 640 KB, 32 files | 78 | 84 | 46 |
+
+At the first start the cache also writes: 7 ms of another thread for 200 KB, three seconds after the load.
+
+**When it does not help.** Each script is a file of its own in the cache, so what counts is the size of each script too:
+
+- **Scripts below 4 KB get nothing from it,** however many there are. Put small ones together into one text if their load is what players wait for.
+- **Many scripts of about 5 KB on slow storage can start later than without it.** One of them saves 0.2 ms. If opening its file takes longer than that, right after the
+  phone was switched on for example, the cache costs time. Scripts of 10 KB and more save at least twice that. Measure on your slowest phone.
+- **The first start, and the first one after an update,** takes about a tenth longer for the scripts that changed. The others still come from the cache.
+
+**What it writes:** nothing at a start where no script changed. After an update, about as many bytes as the changed scripts have. Old versions stay until all
+entries together have 16 MB; set `MaxBytes` lower if that is much for your game.
+
+- **A changed script is another entry.** An entry is found by the SHA-256 of the text, of the version of the bytecode, of the Lua version and options, and of the version
+  that you give. Give one that changes with each build: another MoonSharp can compile the same text to other code.
+- **Anything wrong means compile the text,** without a word: no entry, a damaged or cut file, a full disk. `Hits` and `Misses` of the cache count what happened.
+- **A crash leaves no half entry.** A file gets its name when it is whole, and has a checksum.
+- **It does not grow without end:** above `MaxBytes`, 16 MB, the oldest entries go. It touches no other files in the folder.
+- **Errors, tracebacks and line numbers stay the same,** also when you attach a debugger later. While one is attached, nothing comes from the cache.
+- **Not cached:** texts below 4,096 characters, what a script gives to `load`, and files that can be reloaded while the game runs (`Options.HotReload`).
+- **`temporaryCachePath`** is the place that phones do not back up. The system may empty it; then the scripts are compiled once more. `persistentDataPath` works too.
+- **Web:** there are no threads to write later, so call `cache.Save()` yourself, and the browser may not keep the folder. Not tried.
+
+**What it does to your safety.** The bytecode is checked like every other, so a changed file cannot leave the sandbox. But nobody signs it: whoever can write to that folder
+can have another script run in place of yours, with all that yours may do. On the player's own device that is the player, who can change the app as well. If your scripts are signed, as in
+the sample above, the signature does not cover the cache. So the cache keeps out of the way where bytecode is refused:
+with `BinaryChunks.Refused`, which the sample and `Script.CreateSandboxed()` set, it does nothing. To use it for downloaded scripts, set `FromScriptLoader` there, and know that you give up that
+protection against somebody who can write to the app's folders.
+
+Never load a file of the cache with `LoadVerifiedDump`: a folder that others can write to proves nothing.
+
 ## Platforms
 
 | | |

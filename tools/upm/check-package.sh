@@ -5,6 +5,7 @@
 # Usage: check-package.sh PACKAGE_DIR (a folder of .upm-staging, or an unpacked tarball)
 set -euo pipefail
 
+source "$(dirname "$0")/upm-common.sh"
 cd "$1"
 status=0
 
@@ -34,8 +35,8 @@ duplicates="$(find . -name '*.meta' -exec sed -n 's/^guid: //p' {} + | sort | un
 
 name="$(jq -r .name package.json)"
 case "${name}" in
-  org.moonsharp.moonsharp) assembly="MoonSharp.Interpreter" ;;
-  org.moonsharp.debugger.vscode) assembly="MoonSharp.VsCodeDebugger" ;;
+  "${UPM_CORE_NAME}") assembly="MoonSharp.Interpreter" ;;
+  "${UPM_DEBUGGER_NAME}") assembly="MoonSharp.VsCodeDebugger" ;;
   *) fail "unknown package ${name}"; exit 1 ;;
 esac
 
@@ -58,34 +59,35 @@ grep -Eq 'file:(/|[A-Za-z]:)' README.md && fail "README.md names an absolute pat
 
 # Projects store these GUIDs: the .meta of every imported .lua file names LuaImporter.cs, and assembly
 # definitions refer to others by GUID. They must be the same in every release.
-while read -r package guid path; do
-  [ "${package}" = "${name}" ] || continue
+while read -r of guid path; do
+  [ "${of}" = "${assembly}" ] || continue
   if [ ! -f "${path}.meta" ]; then
     fail "${path} is missing"
   elif [ "$(guid_of "${path}.meta")" != "${guid}" ]; then
     fail "${path} has GUID $(guid_of "${path}.meta"), released packages have ${guid}"
   fi
 done <<'GUIDS'
-org.moonsharp.moonsharp b853308904cd452e2d727af5319566ce Runtime/MoonSharp.Interpreter.asmdef
-org.moonsharp.moonsharp 2919d037465f7823d5d15e59afdb0f2f Editor/MoonSharp.UnityImporter.asmdef
-org.moonsharp.moonsharp feebf2c81a46cd9946ec832429bd7412 Editor/LuaImporter.cs
-org.moonsharp.moonsharp d594b9ff17544a16104aecec6b721c88 Editor/LuaCats/MoonSharp.LuaCats.asmdef
-org.moonsharp.debugger.vscode 9b15041abfbc787cccbe1fb0aa1c24b9 Runtime/MoonSharp.VsCodeDebugger.asmdef
+MoonSharp.Interpreter b853308904cd452e2d727af5319566ce Runtime/MoonSharp.Interpreter.asmdef
+MoonSharp.Interpreter 2919d037465f7823d5d15e59afdb0f2f Editor/MoonSharp.UnityImporter.asmdef
+MoonSharp.Interpreter feebf2c81a46cd9946ec832429bd7412 Editor/LuaImporter.cs
+MoonSharp.Interpreter d594b9ff17544a16104aecec6b721c88 Editor/LuaCats/MoonSharp.LuaCats.asmdef
+MoonSharp.VsCodeDebugger 9b15041abfbc787cccbe1fb0aa1c24b9 Runtime/MoonSharp.VsCodeDebugger.asmdef
 GUIDS
 
-if [ "${name}" = org.moonsharp.moonsharp ]; then
+if [ "${assembly}" = MoonSharp.Interpreter ]; then
   # Without it no type gets generated bindings, and nothing else says so.
   grep -qs '^- RoslynAnalyzer$' Runtime/Analyzers/MoonSharp.SourceGenerator.dll.meta && [ -s Runtime/Analyzers/MoonSharp.SourceGenerator.dll ] ||
     fail "the source generator is missing"
   [ -f Editor/PackageLinkXml.cs ] || fail "Editor/PackageLinkXml.cs is missing: stripping would not see link.xml"
+  grep -Fq "\"Packages/${name}/Runtime/link.xml\"" Editor/PackageLinkXml.cs || fail "Editor/PackageLinkXml.cs names another package than ${name}"
   # A project can turn off a module of Unity that no package asks for, and then code that uses it does not compile.
   if grep -rqs JsonUtility Runtime Editor --include=*.cs; then
     fail "the package uses JsonUtility, which needs the module com.unity.modules.jsonserialize"
   fi
   # UnityEditor does not exist in a player.
-  for assembly in MoonSharp.UnityImporter LuaCats/MoonSharp.LuaCats; do
-    [ "$(jq -c .includePlatforms "Editor/${assembly}.asmdef")" = '["Editor"]' ] ||
-      fail "Editor/${assembly}.asmdef is not limited to the editor"
+  for editor in MoonSharp.UnityImporter LuaCats/MoonSharp.LuaCats; do
+    [ "$(jq -c .includePlatforms "Editor/${editor}.asmdef")" = '["Editor"]' ] ||
+      fail "Editor/${editor}.asmdef is not limited to the editor"
   done
 
   # npm pack leaves out some names, and Package Manager shows an Import button for what package.json lists.
@@ -102,6 +104,8 @@ if [ "${name}" = org.moonsharp.moonsharp ]; then
   while IFS= read -r meta; do
     grep -Fq "script: {fileID: 11500000, guid: $(guid_of Editor/LuaImporter.cs.meta), type: 3}" "${meta}" || fail "${meta} does not name LuaImporter.cs"
   done < <(find . -name '*.lua.meta')
+else
+  jq -e --arg core "${UPM_CORE_NAME}" '.dependencies[$core] == .version' package.json >/dev/null || fail "package.json does not need ${UPM_CORE_NAME} of its own version"
 fi
 
 [ "${status}" -ne 0 ] || echo "check-package: $(find . -name '*.meta' | wc -l) files and folders, all with a .meta file"

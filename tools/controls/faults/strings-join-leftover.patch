@@ -1,10 +1,10 @@
 Fault: a join that the memory limit stops leaves its texts to the next one, which puts them at its end
 Test: unit LibraryAllocationTests.Text_AJoinThatFailsLeavesNothingToTheNextOne
 
-diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_LibraryCalls.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_LibraryCalls.cs
 index 8653bb6c..a8d2728c 100644
---- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
-+++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_RegisterLibrary.cs
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_LibraryCalls.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_LibraryCalls.cs
 @@ -239,7 +239,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  
  			string[] texts = m_JoinedTexts ?? new string[MaxJoin];

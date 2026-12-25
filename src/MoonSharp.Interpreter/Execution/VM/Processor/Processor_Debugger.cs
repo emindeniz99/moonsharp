@@ -427,8 +427,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
-				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-					return frame.Function.Chunk.LineOfText(frame.Function.Register, Math.Max(frame.SavedPc - 1, 0));
+				if ((frame.Flags & CallStackItemFlags.HasRegisters) != 0)
+					return frame.Function.Chunk.LineOfText(frame.Function.Code, Math.Max(frame.SavedPc - 1, 0));
 			}
 
 			return instructionPtr;
@@ -452,11 +452,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			var result = new Dictionary<int, DynamicExpression>();
 
-			foreach (SourceRef srf in src.Refs)
+			foreach (SourceRef srf in src.Places())
 			{
-				if (srf.CannotBreakpoint)
-					continue;
-
 				if (lineBreakpoints.TryGetValue(srf.FromLine, out var condition))
 				{
 					srf.Breakpoint = true;
@@ -481,11 +478,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			m_Debug.BreakPoints = m_Debug.BreakPoints ?? new List<SourceRef>();
 			bool found = false;
-			foreach (SourceRef srf in src.Refs)
-			{
-				if (srf.CannotBreakpoint)
-					continue;
+			List<SourceRef> places = src.Places();
 
+			foreach (SourceRef srf in places)
+			{
 				if (srf.IncludesLocation(action.SourceID, action.SourceLine, action.SourceCol))
 				{
 					found = true;
@@ -512,11 +508,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int minDistance = int.MaxValue;
 				SourceRef nearest = null;
 
-				foreach (SourceRef srf in src.Refs)
+				foreach (SourceRef srf in places)
 				{
-					if (srf.CannotBreakpoint)
-						continue;
-
 					int dist = srf.GetLocationDistance(action.SourceID, action.SourceLine, action.SourceCol);
 
 					if (dist < minDistance)
@@ -725,9 +718,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			ref CallStackItem frame = ref CompleteFrame(stackFrameIndex);
 
-			if (frame.Debug_Symbols > 0 && frame.BasePointer >= 0)
+			if ((frame.Flags & CallStackItemFlags.HasRegisters) != 0)
 			{
-				SymbolRef[] symbols = frame.Function.Chunk.SymbolLists[frame.Debug_Symbols - 1];
+				SymbolRef[] symbols = frame.Function.Code.Symbols;
 				int len = Math.Min(symbols.Length, m_ValueStack.Count - frame.BasePointer);
 
 				for (int i = 0; i < len; i++)
@@ -876,7 +869,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return false;
 
 			// Register code returns from a tail call to one place, in every chunk.
-			return address == ByteCode.RegisterTailReturn;
+			return address == ByteCode.TailReturn;
 		}
 
 		/// <summary>
@@ -904,7 +897,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ref CallStackItem c = ref CompleteFrame(i);
 
 				ByteCode chunk = c.Function != null ? c.Function.Chunk : null;
-				string callname = chunk != null ? chunk.NameOf(c.Function.Register) : null;
+				string callname = chunk != null ? chunk.NameOf(c.Function.Code) : null;
 
 				if (c.ClrFunction != null)
 				{
@@ -922,7 +915,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					wis.Add(new WatchItem()
 					{
-						Address = c.Debug_EntryPoint,
+						Address = c.Function.EntryPointByteCodeLocation,
 						FrameIndex = i,
 						BasePtr = c.BasePointer,
 						RetAddress = c.ReturnAddress,

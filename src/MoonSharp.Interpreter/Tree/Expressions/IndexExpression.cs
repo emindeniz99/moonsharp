@@ -1,18 +1,15 @@
 ﻿using MoonSharp.Interpreter.Execution;
-using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Tree.Expressions
 {
-	class IndexExpression : Expression, IVariable
+	sealed class IndexExpression : Expression
 	{
 		internal Expression m_BaseExp;
 		internal Expression m_IndexExp;
 		internal string m_Name;
 		internal int m_Line; // of the key's last token, the line of the access in Lua
 
-
 		public IndexExpression(Expression baseExp, Expression indexExp, ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
 			m_BaseExp = baseExp;
 			m_IndexExp = indexExp;
@@ -20,7 +17,6 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 		public IndexExpression(Expression baseExp, string name, ScriptLoadingContext lcontext)
-			: base(lcontext)
 		{
 			m_BaseExp = baseExp;
 			m_Name = name;
@@ -35,13 +31,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// Lua reads a local in the instruction that stores, and an upvalue too: in Lua 5.5 only for a name as the key.
 		internal bool IsTableLate(bool lua55)
 		{
-			Expression table = RegisterCompiler.Unwrap(m_BaseExp);
-			return RegisterCompiler.LocalOf(table) != null || (RegisterCompiler.IsQuiet(table) && table is SymbolRefExpression && (!lua55 || RegisterCompiler.IsFieldName(this)));
+			Expression table = Compiler.Unwrap(m_BaseExp);
+			return Compiler.LocalOf(table) != null || (Compiler.IsQuiet(table) && table is SymbolRefExpression && (!lua55 || Compiler.IsFieldName(this)));
 		}
 
 		internal bool IsKeyLate
 		{
-			get { return HasConstantKey || RegisterCompiler.LocalOf(m_IndexExp) != null; }
+			get { return HasConstantKey || Compiler.LocalOf(m_IndexExp) != null; }
 		}
 
 		/// <summary>
@@ -57,7 +53,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (values.Length > 1)
 				return true;
 
-			SymbolRef local = RegisterCompiler.LocalOf(values[0]);
+			SymbolRef local = Compiler.LocalOf(values[0]);
 
 			if (values[0] is LiteralExpression || values[0] is FunctionDefinitionExpression || (local != null && !local.i_Captured))
 				return false;
@@ -68,13 +64,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// A global too: only an __index of the globals could tell x.y = z from Lua's order.
 		static bool IsVariable(Expression e)
 		{
-			SymbolRefExpression symbol = RegisterCompiler.Unwrap(e) as SymbolRefExpression;
+			SymbolRefExpression symbol = Compiler.Unwrap(e) as SymbolRefExpression;
 			return symbol != null && !symbol.IsVarArgs;
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
-			// Like CompileSuffixBase: innermost first, then each index in a loop.
+			// The innermost first, then each index in a loop: a chain can be very long.
 			var chain = new System.Collections.Generic.Stack<IndexExpression>();
 			Expression e = this;
 

@@ -34,8 +34,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (GetMetamethod(value, "__close") == null)
 			{
-				ref CallStackItem frame = ref CompleteFrame(0);
-				string name = (key & 1) == 0 ? "(for state)" : m_RunningChunk.SymbolLists[frame.Debug_Symbols - 1][key >> 1].i_Name;
+				string name = (key & 1) == 0 ? "(for state)" : m_ExecutionStack.Peek().Function.Code.Symbols[key >> 1].i_Name;
 				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", name);
 			}
 
@@ -237,28 +236,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Leaving = null;
 		}
 
-		/// <summary>
-		/// Forgets what the frames above <paramref name="depth"/> had waiting, without closing.
-		/// </summary>
-		private void DropPendingCloses(int depth)
-		{
-			while (m_PendingCloseCount > 0 && m_PendingCloses[m_PendingCloseCount - 1].Depth > depth)
-				TakePendingClose();
-		}
-
 		private bool RememberDeathError(InterpreterException error)
 		{
 			m_DeathError = error.ErrorValue;
 			return false;
 		}
 
+		// Whether coroutine.close runs the __close handlers of this coroutine now.
+		internal bool IsBeingClosed;
+
 		/// <summary>
 		/// coroutine.close for this coroutine, which is suspended, not started or dead: closes what it has
 		/// waiting and leaves it dead. Returns the error it died of or that a __close raised, or null.
 		/// </summary>
-		// Whether coroutine.close runs the __close handlers of this coroutine now.
-		internal bool IsBeingClosed;
-
 		internal DynValue Coroutine_Close(ScriptExecutionContext caller)
 		{
 			DynValue error = m_DeathError;
@@ -299,7 +289,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				IsBeingClosed = false;
 				m_State = CoroutineState.Dead;
-				DropPendingCloses(-1);
+				while (m_PendingCloseCount > 0)
+					TakePendingClose(); // without closing
+
 				LetGo(false);
 			}
 

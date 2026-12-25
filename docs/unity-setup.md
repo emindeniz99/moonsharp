@@ -7,7 +7,8 @@ What the first steps in [README.md](../README.md#unity-package-upm) leave out.
 The default loader, `UnityAssetsScriptLoader`, reads `Resources`, which Unity does not allow in the initialiser of a field:
 create a `Script` in `Start` or `Awake`. It reads them once in each play session: when the game first uses `Script`, and in a later session
 of the same process when it first loads a script. A
-script you change while the game plays is read in the next session, also when Domain Reload is turned off or does not exist
+script that you save in the editor while the game plays goes on in the running game ([script-reload.md](script-reload.md)). With **MoonSharp >
+Reload Scripts in Play Mode** turned off it is read in the next session, also when Domain Reload is turned off or does not exist
 (Unity 7); `script.Options.ScriptLoader = new UnityAssetsScriptLoader()` reads at once.
 
 ## A project whose scripts are Lua 5.2
@@ -58,7 +59,7 @@ through reflection. The scripting define `MOONSHARP_NO_REFLECTION_WARNING` turns
 
 Player Settings > Other Settings > "Use incremental GC" is on in a new project. It splits a collection over several frames, and makes
 C# code that stores references slower, MoonSharp's too. As IL2CPP code on Linux x64, not on a phone; the
-first row on 2026-12-25 with the [register engine](register-code.md), the others before it ([measured](research/2026-12-24-collection-length.md#implemented-write-barriers)):
+first row on 2026-12-25 with [register code](register-code.md), the others before it ([measured](research/2026-12-24-collection-length.md#implemented-write-barriers)):
 
 | | On | Off |
 |---|---|---|

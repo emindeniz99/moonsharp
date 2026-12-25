@@ -1,26 +1,21 @@
-﻿using System.Collections.Generic;
-using MoonSharp.Interpreter.Debugging;
-using MoonSharp.Interpreter.Execution;
+﻿using MoonSharp.Interpreter.Execution;
 
 namespace MoonSharp.Interpreter.Tree.Expressions
 {
-	class FunctionCallExpression : Expression
+	sealed class FunctionCallExpression : Expression
 	{
-		static readonly Expression[] s_NoArguments = new Expression[0];
 		internal Expression[] m_Arguments;
 		internal Expression m_Function;
 		internal string m_Name;
 		internal int m_Line; // where the expression starts, the line of a call in Lua
-
-		internal SourceRef SourceRef { get; private set; }
-
+		internal int m_NameLine; // of a method, or else of the arguments
 
 		public FunctionCallExpression(ScriptLoadingContext lcontext, Expression function, Token thisCallName, int line)
-			: base(lcontext)
 		{
 			Token callToken = thisCallName.HasValue ? thisCallName : lcontext.Lexer.Current;
 
 			m_Name = thisCallName.HasValue ? thisCallName.Text : null;
+			m_NameLine = callToken.FromLine;
 			m_Function = function;
 			// Lua 5.5 gives a call the line where its arguments start: in a chain over several lines, the line of the
 			// call that failed and not the first line of the statement. Lua 5.2 gives it the line of the expression.
@@ -35,28 +30,29 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					Token t = lcontext.Lexer.Current;
 					if (t.Type == TokenType.Brk_Close_Round)
 					{
-						m_Arguments = s_NoArguments;
-						SourceRef = callToken.GetSourceRef(t);
+						m_Arguments = DataStructs.NoItems<Expression>.Array;
+						lcontext.SetCall(callToken, t.ToLine, t.ToCol);
 						lcontext.Lexer.Next();
 					}
 					else
 					{
 						m_Arguments = ExprList(lcontext);
-						SourceRef = callToken.GetSourceRef(CheckMatch(lcontext, openBrk, TokenType.Brk_Close_Round, ")"));
+						Token last = CheckMatch(lcontext, openBrk, TokenType.Brk_Close_Round, ")");
+						lcontext.SetCall(callToken, last.ToLine, last.ToCol);
 					}
 					break;
 				case TokenType.String:
 				case TokenType.String_Long:
 					{
 						m_Arguments = new Expression[] { new LiteralExpression(lcontext, lcontext.Lexer.Current) };
-						SourceRef = callToken.GetSourceRef(lcontext.Lexer.Current);
+						lcontext.SetCall(callToken, lcontext.Lexer.Current.ToLine, lcontext.Lexer.Current.ToCol);
 					}
 					break;
 				case TokenType.Brk_Open_Curly:
 				case TokenType.Brk_Open_Curly_Shared:
 					{
 						m_Arguments = new Expression[] { new TableConstructor(lcontext, lcontext.Lexer.Current.Type == TokenType.Brk_Open_Curly_Shared) };
-						SourceRef = callToken.GetSourceRefUpTo(lcontext.Lexer.Current);
+						lcontext.SetCall(callToken, lcontext.Lexer.Current.PrevLine, lcontext.Lexer.Current.PrevCol);
 					}
 					break;
 				default:
@@ -68,19 +64,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		}
 
 		/// <summary>A call that is not in the text.</summary>
-		internal FunctionCallExpression(ScriptLoadingContext lcontext, Expression function, Expression[] arguments, SourceRef place)
-			: base(lcontext)
+		internal FunctionCallExpression(Expression function, Expression[] arguments, int line)
 		{
 			m_Function = function;
 			m_Arguments = arguments;
-			SourceRef = place;
-			m_Line = place.FromLine;
+			m_Line = m_NameLine = line;
 		}
 
 		public override DynValue Eval(ScriptExecutionContext context)
 		{
 			throw new DynamicExpressionException("Dynamic Expressions cannot call functions.");
 		}
-
 	}
 }

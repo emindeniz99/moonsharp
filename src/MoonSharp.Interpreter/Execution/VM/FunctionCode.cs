@@ -1,6 +1,6 @@
 namespace MoonSharp.Interpreter.Execution.VM
 {
-	// The code of a function. Tree/RegisterCompiler.cs makes it, Processor_Registers.cs runs it,
+	// The code of a function. Tree/Compiler.cs makes it, Processor_Registers.cs runs it,
 	// docs/register-code.md explains it.
 	//
 	// R(x) is the slot base + x of the value stack. A local has the slot of its number. RK(x) is R(x), or the constant
@@ -92,7 +92,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Pack,       // R(A) = one value for all that the last call or ... left from R(B) on: the last value of an InitArray, or a key
 		LoadKX,     // R(A) = K[Wide]: more constants than B can name
 		JmpX,       // to the instruction Wide: farther than C can say
-		Trap,       // only in RegisterProto.Run: asks the debugger (Processor.RegisterTrap), then runs the instruction of Code
+		Trap,       // only in FunctionCode.Run: asks the debugger (Processor.AtTrap), then runs the instruction of Code
 	}
 
 	internal struct RInstr
@@ -137,7 +137,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	internal struct RFunction
 	{
 		public int Address;
-		public RegisterProto Code;
+		public FunctionCode Code;
 		public SymbolRef[] Upvalues;
 	}
 
@@ -152,7 +152,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public int Site; // ConstructorSites; 0 until the first table
 	}
 
-	internal sealed class RegisterProto
+	internal sealed class FunctionCode
 	{
 		public RInstr[] Code;
 		// What the loop runs: Code, or, while the function has a breakpoint, a copy with ROp.Trap at the start of each
@@ -182,8 +182,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public int NameSource;
 		// The numbers of the positions of 'function' and of its 'end', for debug.getinfo.
 		public int FirstSource, LastSource;
-		// The names of the locals, in ByteCode.SymbolLists.
-		public int SymbolList;
+		// The locals, with their names.
+		public SymbolRef[] Symbols;
 		// Parameters and locals come first, temporaries after them.
 		public int Parameters, Locals, FrameSize;
 		// The local that holds '...', or -1.
@@ -222,7 +222,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				for (int k = 0; Functions != null && k < Functions.Length; k++)
 					upvalues += 48 + 8 * Functions[k].Upvalues.Length;
 
-				return 256 + names + upvalues + MemoryMeter.SymbolBytes * Locals + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8 + MemoryMeter.FieldCacheBytes) * Caches.Length + 12 * Statements.Length + 24 * Scopes.Length;
+				return 256 + names + upvalues + (MemoryMeter.SymbolBytes + 8) * Locals + (8 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8 + MemoryMeter.FieldCacheBytes) * Caches.Length + 12 * Statements.Length + 24 * Scopes.Length;
 			}
 		}
 	}

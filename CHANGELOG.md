@@ -43,6 +43,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Added
 
+- `ScriptCache` keeps the bytecode of scripts that come as text, from a server for example, on the device: later starts load 200 KB of scripts in 0.6 of the
+  time. One line turns it on; a missing, old or damaged entry is compiled again, silently
+  ([docs/script-updates.md](docs/script-updates.md#compile-a-script-once-on-each-device)).
 - Unity: **Compile Scripts at Build** loads the bytecode that it compiled, with the check that a player runs, and stops the build with the
   file and the message when a player would refuse it ([docs/game-start.md](docs/game-start.md#compile-the-scripts-when-you-build)).
 - `Script.CreateSandboxed()` makes a script for code you do not trust in one line: no files, no `load`, no bytecode, read-only libraries, no
@@ -119,9 +122,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 - In Unity, a development build with IL2CPP, and play mode of a project that builds with IL2CPP, write one warning to the
   Console for the first type that scripts reach through reflection: generated bindings are about three
   times faster there, up to five. `MOONSHARP_NO_REFLECTION_WARNING` turns it off.
-- Six samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
+- Seven samples in the Unity package, imported from the Package Manager window: a first script, game rules in Lua that
   change while the game plays, scripts from players with limits, a script that waits for C# while it loads,
-  functions of a script that run over many frames, and new scripts for an app in the store, signed with one of two keys, never a part of a
+  functions of a script that run over many frames, what each function costs, and new scripts for an app in the store, signed with one of two keys, never a part of a
   version, and back to the last one that works ([docs/script-updates.md](docs/script-updates.md)). Their source is in
   [src/Unity/Samples](src/Unity/Samples). Not run in a Unity editor yet.
 - Scripts over many frames ([docs/frames.md](docs/frames.md)): `routines.lua` of the new sample is a scheduler in Lua with
@@ -192,22 +195,26 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Changed
 
+- `Script.RecycleCoroutine` and `CoroutineType.Recycled`, new since MoonSharp 2.0.0, are obsolete and go in a later version: use `CreateCoroutine`
+  ([MIGRATING](docs/MIGRATING.md#scriptrecyclecoroutine-is-obsolete)).
 - A Lua 5.5 script gets one value of a call or `...` that a named field follows, `{f(), x = 1}`, as Lua gives; a Lua 5.2 script keeps all of them
   ([MIGRATING](docs/MIGRATING.md#a-named-field-after-a-call-or--cuts-it-to-one-value-in-lua-55)).
 - A script with a debugger attached runs as fast as without while there is nothing to look for: no step and no pause.
   It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register code. A
   breakpoint slows only the function that it is in, and a step over a long call takes 3 times as long as the call
   alone, not 10. A step stops where a statement starts: no longer in the rest of a line after a call, at `repeat`, at
-  `else` or at the `end` of an `if`, and a breakpoint on such a line moves to the next statement ([debugging.md](docs/debugging.md#limits)). `DebugService.RequestPause()` is new,
+  `else` or at the `end` of an `if`, and a breakpoint on such a line, or on `global x` of Lua 5.5, moves to the next statement ([debugging.md](docs/debugging.md#limits)). `DebugService.RequestPause()` is new,
   for a debugger of your own that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
 - An IL2CPP game is about 0.6 MB smaller to download (2 MB of machine code): the library no longer brings
   `System.Linq.Expressions` into it, nor a copy of `List` and `Dictionary` for each of its own structs
   ([measured](docs/research/2026-12-25-il2cpp-generics.md)).
 - An IL2CPP game reads and writes upvalues in 0.92 of the time, and scripts of whole games take 0.985 ([measured](docs/research/2026-12-25-il2cpp-inlining.md)).
 - A loaded script holds 5% less memory: its text, which only a debugger or a host asks for, is held as one byte for each character when it
-  is ASCII ([measured](docs/research/2026-12-25-kept-by-a-load.md)). In an IL2CPP game it holds another 11% less.
+  is ASCII ([measured](docs/research/2026-12-25-kept-by-a-load.md)). In an IL2CPP game it holds another 11% less. Later another 4% went, a list for
+  debuggers, who ask the code now.
 - A script loads in 0.87 of the time in an IL2CPP game and in 0.82 on .NET 10, with a fifth less garbage
-  ([measured](docs/research/2026-12-25-load-time.md)).
+  ([measured](docs/research/2026-12-25-load-time.md)). Then another tenth went in an IL2CPP game, because nothing is made between the text and
+  the code any more but one tree ([measured](docs/research/2026-12-25-after-one-engine.md)).
 - An error that a script catches with `pcall` takes 0.33 to 0.55 of the time in an IL2CPP game, and a third of the garbage, however deep the script is.
   Errors out of library functions for wrong arguments still throw an exception of .NET and take 0.85
   ([measured](docs/research/2026-12-25-caught-errors.md), [MIGRATING](docs/MIGRATING.md#an-error-that-a-script-catches-has-no-list-of-its-calls)).

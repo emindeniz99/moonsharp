@@ -193,7 +193,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An exception keeps 200 calls of a deep stack](#an-exception-keeps-200-calls-of-a-deep-stack)
 
 </details>
-<details><summary><b>Coroutines and tasks</b> (14)</summary>
+<details><summary><b>Coroutines and tasks</b> (15)</summary>
 
 - [Userdata and coroutines no longer share one hash code](#userdata-and-coroutines-no-longer-share-one-hash-code)
 - [Coroutines can run C# functions](#coroutines-can-run-c-functions)
@@ -209,6 +209,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A script waits for a C# method that returns a task](#a-script-waits-for-a-c-method-that-returns-a-task)
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
 - [`coroutine.wrap` passes an error that is a number on as the number, in a Lua 5.5 script](#coroutinewrap-passes-an-error-that-is-a-number-on-as-the-number-in-a-lua-55-script)
+- [`Script.RecycleCoroutine` is obsolete](#scriptrecyclecoroutine-is-obsolete)
 
 </details>
 <details><summary><b>C# types in scripts: members, overloads, conversions</b> (66)</summary>
@@ -5043,22 +5044,21 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 
 ## Scripts run as register code
 
-**Before:** scripts ran as stack code. **After:** each function is compiled to register code and runs that. Results, errors and their positions are those of the stack code. The old engine is gone since
-([what its users have to do](#the-stack-engine-is-gone)).
+**Before:** scripts ran as stack code. **After:** each function is compiled to [register code](register-code.md) and runs that. Results, errors and
+their positions are the same. For a while an option chose between the two; now there is register code alone
+([what users of the option have to do](#the-stack-engine-is-gone)).
 
 **Affected:** every host. What it can notice:
 
 - Fewer instructions run, about half in a loop, so `InterruptHandler`, `Coroutine.AutoYieldCounter` and an instruction limit see fewer.
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
-  nil and 1. In stack code a C# function gets a value of type `Void` there.
+  nil and 1. In stack code a C# function got a value of type `Void` there.
 - The code of a chunk holds less memory, which the memory limit counts: `a = a + b` 176 bytes, not 700.
 - `Script.Dump` and `string.dump` write register code, and every load checks it by rules of its own: code that breaks one is the load error
   `bad binary format (register code: ...)` ([what a dump holds](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)).
-- An error names its operand more often, as Lua 5.2.4 and 5.5.1 do. Register code knows the register that the operand is in; stack code
-  looks back over its instructions and gives up at a comparison or a jump in the other operand. `local t, x; t[1] = (x == nil)`:
-  "attempt to index local 't' (a nil value)" where stack code says "attempt to index a nil value". No message names another variable
-  than before.
-- An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
+- An error names its operand more often, as Lua 5.2.4 and 5.5.1 do. `local t, x; t[1] = (x == nil)`: "attempt to index local 't' (a nil value)", where
+  it was "attempt to index a nil value". No message names another variable than before.
+- An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. It named the last line of the
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
   that the functions on the call stack show their locals as they are. Two breakpoints are passed by, once, when the debugger attaches
@@ -5071,7 +5071,7 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
   three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
   `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
 - Operators of rising priority inside each other, more than about 38 times `x or x and x == x .. x + x * -x ^ (`, are the syntax error "chunk
-  has too many syntax levels". Stack code took five times as many, Lua takes 22.
+  has too many syntax levels". It was five times as many, and Lua takes 22.
 - The first chunk that runs costs .NET about 0.1 s once in a process, to compile the loop. Code that is compiled ahead, IL2CPP and
   NativeAOT, does not have this. A time limit of some milliseconds on the first script sees it.
 
@@ -5235,7 +5235,7 @@ local text = ok or debug.traceback(co, err)   -- the error and its calls, for th
 an exception of a C# function ended. The locals are gone, and a coroutine that returned has no stack, as before.
 
 **Affected:** a script that keeps coroutines that failed: each holds the functions that it was in and their chunks, and the memory limit counts them. Drop
-the coroutine, call `coroutine.close(co)` (Lua 5.5), which leaves no stack as in Lua, or give it to `Script.RecycleCoroutine`.
+the coroutine, call `coroutine.close(co)` (Lua 5.5), which leaves no stack as in Lua, or keep it no longer.
 
 ## The memory limit counts all strings from C# and what a chunk keeps
 
@@ -6174,6 +6174,8 @@ a debugger that looks: it asks where each of its statements starts.
   `CannotBreakpoint`, `DebugService.GetBreakpointLines` leaves their lines out, and `ResetBreakPoints` does not set
   one there. The VS Code server moves such a breakpoint to the next line with a statement, as it does from an empty
   line. A dump that was written before keeps these places.
+- `global x` of Lua 5.5 without a value is no place for a breakpoint either: it only tells the compiler of a name, and a breakpoint there was
+  taken but never hit.
 - `DebuggerAction.ActionType.ByteCodeStepIn`, `ByteCodeStepOver` and `ByteCodeStepOut` are steps by statement
   (`StepIn`, `StepOver`, `StepOut`). Neither debug server sends them.
 - A pause stops where the next statement starts, which can be one statement earlier than before.
@@ -6394,7 +6396,8 @@ says what happened. An IL2CPP game downloads about 90 KB less (ARM64, High strip
 - **Make stored bytecode again** that such a script wrote. It is refused: "bad binary format (the chunk has no register code: make this
   bytecode again with this version)", and `Script.CanLoadDump` is false.
 - **Look at limits that count.** A loop counts about half the instructions for `InterruptHandler`, for an instruction limit and for
-  `Coroutine.AutoYieldCounter`, so a budget lasts longer, and code takes less of a memory limit. What else such a script can notice is the list in
+  `Coroutine.AutoYieldCounter`, so a budget lasts longer, and code takes less of a memory limit. So does a call that waits, also in a script that ran as register
+  code before: 64 bytes, not 72. What else such a script can notice is the list in
   [Scripts run as register code](#scripts-run-as-register-code).
 - **The environment variable `REGISTER_VM=0`** of this repository's test runners and of `moonsharp-host` ends them with a message. Take it out.
 - **Tell us** if a script ran on the old engine because it behaves differently on the new one: that is a bug here.
@@ -6422,3 +6425,12 @@ missing. Put the call last, `{x = 1, f()}`, or use `table.pack(...)`, which has 
 **Affected:** only what looks at the local variables at the top of a file, in Play mode: an error says "upvalue 'speed'" where it said "local 'speed'",
 `debug.getlocal` does not list them, a debugger shows them among the upvalues, and they live as long as the script does. As with any upvalue in Lua, `t[i], n = f(), 1`
 reads such a variable when its turn comes. The menu item MoonSharp > Reload Scripts in Play Mode, or `HotReload = false` in your code, turns it off.
+
+## `Script.RecycleCoroutine` is obsolete
+
+**Before:** `script.RecycleCoroutine(dead, function)` made a coroutine from the buffers of a dead one. MoonSharp 2.0.0 did not have it.
+
+**After:** the same, with the warning CS0618, and so has `Coroutine.CoroutineType.Recycled`. Both go in a later version: they promise that a coroutine has
+such buffers.
+
+**Affected:** hosts that call it. Call `script.CreateCoroutine(function)`.

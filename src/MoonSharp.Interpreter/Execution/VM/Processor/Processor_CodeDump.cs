@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.IO;
 
@@ -19,7 +18,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// A position: these flags, then the step from the first line of the position before it and the number of lines, unless both are
 		// that line, then the columns. Without DUMP_FLAG_LOCATIONS a function has none and stands at line 0.
 		const int POSITION_NONE = 1, POSITION_STEPSTOP = 2, POSITION_NOBREAKPOINT = 4, POSITION_SAMELINE = 8;
-		// An instruction: ROp, and whether it is flagged (RegisterProto.IsFlagged); a byte with the step from the position of the
+		// An instruction: ROp, and whether it is flagged (FunctionCode.IsFlagged); a byte with the step from the position of the
 		// instruction before it (4 bits) and A (4 bits); what is too large for that byte; then N, B and C, those that the instruction
 		// has (OperandsOf).
 		const int FLAGGED = 0x80, FAR_STEP = 15, LEAST_STEP = -4, FAR_A = 15;
@@ -97,9 +96,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// The function and those inside it, in the order of a dump.
 		/// </summary>
-		private static List<RegisterProto> WithInnerFunctions(RegisterProto function)
+		private static List<FunctionCode> WithInnerFunctions(FunctionCode function)
 		{
-			List<RegisterProto> all = new List<RegisterProto>() { function };
+			List<FunctionCode> all = new List<FunctionCode>() { function };
 
 			for (int k = 0; k < all.Count; k++)
 				for (int f = 0; all[k].Functions != null && f < all[k].Functions.Length; f++)
@@ -117,9 +116,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				|| (i.Op == ROp.ForEachPrep && i.N == 1);
 		}
 
-		private static bool HasLuau(List<RegisterProto> functions)
+		private static bool HasLuau(List<FunctionCode> functions)
 		{
-			foreach (RegisterProto p in functions)
+			foreach (FunctionCode p in functions)
 				for (int pc = 0; pc < p.Code.Length; pc++)
 					if (IsOfLuau(ref p.Code[pc]))
 						return true;
@@ -127,18 +126,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return false;
 		}
 
-		private static void WriteRegisterCode(ByteCode chunk, BinDumpBinaryWriter bw, List<RegisterProto> functions, bool locations)
+		private static void WriteCode(ByteCode chunk, BinDumpBinaryWriter bw, List<FunctionCode> functions, bool locations)
 		{
 			bw.Write(functions.Count);
 
-			foreach (RegisterProto p in functions)
-				WriteRegisterFunction(chunk, bw, p, locations);
+			foreach (FunctionCode p in functions)
+				WriteFunction(chunk, bw, p, locations);
 		}
 
-		private static void WriteRegisterFunction(ByteCode chunk, BinaryWriter bw, RegisterProto p, bool locations)
+		private static void WriteFunction(ByteCode chunk, BinaryWriter bw, FunctionCode p, bool locations)
 		{
-			SymbolRef[] symbols = chunk.SymbolLists[p.SymbolList];
-
 			// A name that a traceback made of the position (ByteCode.NameOf) is made again.
 			bool named = p.Name != null && p.NameSource < 0;
 
@@ -170,7 +167,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (named)
 				bw.Write(p.Name);
 
-			foreach (SymbolRef symbol in symbols)
+			foreach (SymbolRef symbol in p.Symbols)
 				bw.Write(symbol.i_Name);
 
 			// The names of upvalues are those of the variables that they are.
@@ -182,7 +179,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					bw.Write(2 * upvalue.i_Index + (upvalue.i_Type == SymbolRefType.Upvalue ? 1 : 0));
 			}
 
-			// The positions of a function have numbers side by side (RegisterCompiler.NumberOf).
+			// The positions of a function have numbers side by side (Compiler.NumberOf).
 			int firstPosition = locations ? WritePositions(chunk, bw, p) : 0;
 
 			foreach (LuaValue k in p.K)
@@ -324,7 +321,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Writes the positions of the function and returns the number of the first.
 		/// </summary>
-		private static int WritePositions(ByteCode chunk, BinaryWriter bw, RegisterProto p)
+		private static int WritePositions(ByteCode chunk, BinaryWriter bw, FunctionCode p)
 		{
 			int first = Math.Min(p.FirstSource, p.LastSource), last = Math.Max(p.FirstSource, p.LastSource);
 
@@ -375,7 +372,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Reads the positions of a function into the chunk and returns the number of the first.
 		/// </summary>
-		private static int ReadPositions(BinDumpBinaryReader br, ByteCode chunk, RegisterProto p, int sourceID, out int count)
+		private static int ReadPositions(BinDumpBinaryReader br, ByteCode chunk, FunctionCode p, int sourceID, out int count)
 		{
 			count = Count(br);
 			int first = chunk.NextSource, line = 0;
@@ -411,10 +408,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Reads what <see cref="WriteRegisterCode"/> wrote. What is read here can neither ask for more memory than a few times the length of
-		/// the dump nor point out of the function; <see cref="RegisterCheck"/> looks at what the instructions do, before any of it runs.
+		/// Reads what <see cref="WriteCode"/> wrote. What is read here can neither ask for more memory than a few times the length of
+		/// the dump nor point out of the function; <see cref="CodeCheck"/> looks at what the instructions do, before any of it runs.
 		/// </summary>
-		private void ReadRegisterCode(BinDumpBinaryReader br, ByteCode chunk, int sourceID, bool locations, bool hasUpvalues, RegisterCheck check)
+		private void ReadCode(BinDumpBinaryReader br, ByteCode chunk, int sourceID, bool locations, bool hasUpvalues, CodeCheck check)
 		{
 			int count = Count(br), first = chunk.Count;
 
@@ -430,30 +427,30 @@ namespace MoonSharp.Interpreter.Execution.VM
 			for (int k = 0; k < count; k++)
 			{
 				if (k == upvalues.Count)
-					throw InvalidRegisterCode();
+					throw InvalidCode();
 
-				RegisterProto p = ReadRegisterFunction(br, chunk, sourceID, locations ? -1 : nowhere, first, upvalues, upvalues[k]);
+				FunctionCode p = ReadFunction(br, chunk, sourceID, locations ? -1 : nowhere, first, upvalues, upvalues[k]);
 
 				if (p.IsChunk && (k > 0 || !hasUpvalues))
-					throw InvalidRegisterCode();
+					throw InvalidCode();
 
 				if (check != null)
 					check.Check(p, k, upvalues[k].Length);
 
-				chunk.AddRegisterCode(p);
+				chunk.AddFunction(p);
 				m_Script.CountCode(chunk);
 			}
 
 			if (count == 0 || count != upvalues.Count)
-				throw InvalidRegisterCode();
+				throw InvalidCode();
 
-			chunk.SealRegisters();
+			chunk.SealFunctions();
 		}
 
-		private RegisterProto ReadRegisterFunction(BinDumpBinaryReader br, ByteCode chunk, int sourceID, int nowhere, int firstAddress,
+		private FunctionCode ReadFunction(BinDumpBinaryReader br, ByteCode chunk, int sourceID, int nowhere, int firstAddress,
 			DataStructs.GrowingArray<SymbolRef[]> allUpvalues, SymbolRef[] upvalues)
 		{
-			RegisterProto p = new RegisterProto();
+			FunctionCode p = new FunctionCode();
 			int has = br.ReadByte();
 			p.Parameters = br.ReadInt32();
 			p.Locals = Count(br);
@@ -467,11 +464,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int functions = (has & HAS_FUNCTIONS) != 0 ? Count(br) : 0;
 
 			if (length == 0 || p.Parameters < 0 || p.Parameters > p.Locals || p.FrameSize < p.Locals || p.FrameSize > short.MaxValue || (p.IsChunk && p.Locals == 0))
-				throw InvalidRegisterCode();
+				throw InvalidCode();
 
 			// Before the arrays are made: each is as long as the dump at most, all of them together are not.
 			m_Script.ChargeLoad(12L * length + 12L * statements + 24L * scopes + 16L * caches + (long)MemoryMeter.ValueBytes * constants
-				+ 80L * names + 24L * functions + (long)MemoryMeter.SymbolBytes * p.Locals);
+				+ 80L * names + 24L * functions + (MemoryMeter.SymbolBytes + 8L) * p.Locals);
 
 			p.Code = p.Run = new RInstr[length];
 			p.Sources = new int[length];
@@ -485,7 +482,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			p.Name = (has & HAS_NAME) != 0 ? br.ReadString() : null;
 			chunk.AddString(p.Name);
 
-			SymbolRef[] symbols = new SymbolRef[p.Locals];
+			SymbolRef[] symbols = p.Symbols = new SymbolRef[p.Locals];
 
 			for (int k = 0; k < symbols.Length; k++)
 			{
@@ -493,8 +490,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				symbols[k].i_VarArgs = k == p.VarArgs;
 				chunk.AddKey(symbols[k].i_Name);
 			}
-
-			p.SymbolList = chunk.AddSymbolList(symbols);
 
 			for (int f = 0; f < functions; f++)
 			{
@@ -510,7 +505,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					else if (index != p.VarArgs) // which does not outlive its function
 						taken[k] = symbols[index];
 					else
-						throw InvalidRegisterCode();
+						throw InvalidCode();
 				}
 
 				p.Functions[f] = new RFunction() { Address = firstAddress + allUpvalues.Count, Upvalues = taken };
@@ -537,7 +532,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case K_SMALL_INTEGER: p.K[i] = LuaValue.FromInteger(br.ReadInt32()); break;
 					case K_INTEGER: p.K[i] = LuaValue.FromInteger(br.ReadInt64()); break;
 					case K_STRING: p.K[i] = LuaValue.FromString(br.ReadString()); chunk.AddKey((string)p.K[i].Object); break;
-					default: throw InvalidRegisterCode();
+					default: throw InvalidCode();
 				}
 			}
 
@@ -639,7 +634,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// One scope in 13,000 differs: the last statement of its block has no code, as a label. There a debugger of a
 		/// dump does not show the locals of the block.
 		/// </summary>
-		private static int[] LastStatements(RegisterProto p)
+		private static int[] LastStatements(FunctionCode p)
 		{
 			int[] last = new int[p.Code.Length + 1];
 
@@ -663,7 +658,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return pc <= 0 ? -1 : last[Math.Min(pc, last.Length) - 1];
 		}
 
-		private static ArgumentException InvalidRegisterCode()
+		private static ArgumentException InvalidCode()
 		{
 			return new ArgumentException("Invalid register code");
 		}
@@ -671,7 +666,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private static int Within(int value, int last)
 		{
 			if (value < 0 || value > last)
-				throw InvalidRegisterCode();
+				throw InvalidCode();
 
 			return value;
 		}

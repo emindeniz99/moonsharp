@@ -2,9 +2,9 @@ Fault: register code: i, t[i] = i + 1, v stores under the new i
 Test: unit Lua52ConformanceTests.MultipleAssignment_EvaluatesTargetsFirst
 Test: unit Lua52ConformanceTests.MultipleAssignment_EvaluatesTargetsFirst MOONSHARP_TEST_LUA=5.2
 
-diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
---- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
-+++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+diff --git a/src/MoonSharp.Interpreter/Tree/Compiler.cs b/src/MoonSharp.Interpreter/Tree/Compiler.cs
+--- a/src/MoonSharp.Interpreter/Tree/Compiler.cs
++++ b/src/MoonSharp.Interpreter/Tree/Compiler.cs
 @@ -970,15 +970,15 @@ namespace MoonSharp.Interpreter.Tree
  			// The tables and keys of the targets, the values, then the stores from the last target to the first.
  			int[] tables = new int[targets.Length];

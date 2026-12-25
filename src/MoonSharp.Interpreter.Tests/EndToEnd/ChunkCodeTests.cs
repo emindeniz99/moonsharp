@@ -507,7 +507,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				});
 				OnAnotherThread(() => s.MeasureMemory()); // it looks at every function of the coroutine
 				Assert.IsFalse(IsFreed(Named(s, "x")), body);
+#pragma warning disable 618 // obsolete, and works until it goes
 				OnAnotherThread(() => s.RecycleCoroutine(s.Globals.Get("keep").Coroutine, s.DoString("return function() end")));
+#pragma warning restore 618
 				Assert.IsTrue(IsFreed(Named(s, "x")), body + ", recycled");
 			}
 		}

@@ -31,7 +31,7 @@ stage_core_package() {
 
   cat > "$CORE_OUT_DIR/package.json" <<JSON
 {
-  "name": "org.moonsharp.moonsharp",
+  "name": "${UPM_CORE_NAME}",
   "version": "$VERSION",
   "displayName": "MoonSharp",
   "description": "A Lua interpreter for Unity and .NET.",
@@ -66,15 +66,15 @@ JSON
 # MoonSharp Unity Package (Dev Symlink Layout)
 
 Install in Unity \`manifest.json\`:
-\`"org.moonsharp.moonsharp": "file:$CORE_OUT_DIR"\`
+\`"${UPM_CORE_NAME}": "file:$CORE_OUT_DIR"\`
 README
 
-  generate_unity_metas_shallow "$CORE_OUT_DIR/Runtime" "org.moonsharp.moonsharp"
+  generate_unity_metas_shallow "$CORE_OUT_DIR/Runtime" "$UPM_CORE_GUIDS"
   # The .meta of every imported .lua file names the importer by its GUID, so it is the released one.
-  generate_unity_metas_shallow "$CORE_OUT_DIR/Editor" "org.moonsharp.moonsharp" "Editor/"
-  generate_unity_metas_shallow "$CORE_OUT_DIR/Editor/LuaCats" "org.moonsharp.moonsharp" "Editor/LuaCats/"
-  generate_unity_metas_shallow "$CORE_OUT_DIR" "org.moonsharp.moonsharp"
-  upm_add_source_generator "$CORE_OUT_DIR/Runtime" "org.moonsharp.moonsharp"
+  generate_unity_metas_shallow "$CORE_OUT_DIR/Editor" "$UPM_CORE_GUIDS" "Editor/"
+  generate_unity_metas_shallow "$CORE_OUT_DIR/Editor/LuaCats" "$UPM_CORE_GUIDS" "Editor/LuaCats/"
+  generate_unity_metas_shallow "$CORE_OUT_DIR" "$UPM_CORE_GUIDS"
+  upm_add_source_generator "$CORE_OUT_DIR/Runtime" "$UPM_CORE_GUIDS"
 
   echo "Staged dev package: $CORE_OUT_DIR"
 }
@@ -87,7 +87,7 @@ stage_vscode_debugger_package() {
 
   cat > "$DEBUG_OUT_DIR/package.json" <<JSON
 {
-  "name": "org.moonsharp.debugger.vscode",
+  "name": "${UPM_DEBUGGER_NAME}",
   "version": "$VERSION",
   "displayName": "MoonSharp VSCode Debugger",
   "description": "Optional VSCode debug server for MoonSharp.",
@@ -97,7 +97,7 @@ stage_vscode_debugger_package() {
   },
   "license": "BSD-3-Clause",
   "dependencies": {
-    "org.moonsharp.moonsharp": "$VERSION"
+    "${UPM_CORE_NAME}": "$VERSION"
   }
 }
 JSON
@@ -126,11 +126,11 @@ JSON
 # MoonSharp VSCode Debugger Unity Package (Dev Symlink Layout)
 
 Install in Unity \`manifest.json\`:
-\`"org.moonsharp.debugger.vscode": "file:$DEBUG_OUT_DIR"\`
+\`"${UPM_DEBUGGER_NAME}": "file:$DEBUG_OUT_DIR"\`
 README
 
-  generate_unity_metas_shallow "$DEBUG_OUT_DIR/Runtime" "org.moonsharp.debugger.vscode"
-  generate_unity_metas_shallow "$DEBUG_OUT_DIR" "org.moonsharp.debugger.vscode"
+  generate_unity_metas_shallow "$DEBUG_OUT_DIR/Runtime" "$UPM_DEBUGGER_GUIDS"
+  generate_unity_metas_shallow "$DEBUG_OUT_DIR" "$UPM_DEBUGGER_GUIDS"
 
   echo "Staged dev package: $DEBUG_OUT_DIR"
 }

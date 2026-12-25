@@ -347,7 +347,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void AllocationBudget_ClosureCreateCall()
 		{
-			// 160, was 152. Closure carries the register code (Closure.Register, 8 bytes).
+			// 160, was 152. Closure carries the register code (Closure.Code, 8 bytes).
 			AssertLuaBudget("closure_create_call", "return function(n) local s = 0 for i = 1, n do local f = function() return i end s = s + f() end return s end", 160);
 		}
 
@@ -470,7 +470,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// A handler made per call: its closure, new handlers for the frame and the handler's DynValue
 			// (960 bytes before).
-			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 176); // 168 before Closure.Register
+			AssertLuaBudget("xpcall_new_handler", "local t = { v = 0 }\nlocal function f(x) t.v = x end\nreturn function(n) for i = 1, n do xpcall(f, function(m) return m end, i + 5000) end return t.v end", 176); // 168 before Closure.Code
 		}
 
 		// Nobody sees the exception of an error that pcall catches: it gets no list of the calls, which grew with the depth of the

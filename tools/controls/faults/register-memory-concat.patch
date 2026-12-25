@@ -7,10 +7,10 @@ index ecc283c0..c7b0146a 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 @@ -729,7 +729,6 @@ namespace MoonSharp.Interpreter.Execution.VM
- 				RegisterStringWork(ls.Length + rs.Length);
+ 				StringWorkLater(ls.Length + rs.Length);
  			else
  			{
 -				m_Script.Charge(MemoryMeter.StringBytes(ls.Length + rs.Length));
- 				RegisterStringWork(ls.Length + rs.Length);
+ 				StringWorkLater(ls.Length + rs.Length);
  			}
  

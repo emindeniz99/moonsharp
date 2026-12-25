@@ -1,0 +1,20 @@
+Fault: an entry that the check refuses is written again at every start
+Test: unit ScriptCacheTests.ScriptCache_AnEntryThatTheCheckRefusesIsNotWrittenAgain
+
+diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index d773c91b4..206a70b2b 100755
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -1008,11 +1008,11 @@ namespace MoonSharp.Interpreter
+ 					return function;
+ 				}
+ 				catch (SyntaxErrorException)
+ 				{
+ 					// The check refused it, as it does a function that would take too long to check. The same bytes again would not help.
+-					refused = true;
++					refused = false;
+ 				}
+ 			}
+ 
+ 			function = Compile(code, globalTable, chunkName, isFile, false);
+ 

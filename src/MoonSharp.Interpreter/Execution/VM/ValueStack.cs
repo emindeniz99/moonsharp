@@ -98,28 +98,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// <see cref="PushCopy"/> for two values. After the first push a reference to the second would be into the old array.
-		/// </summary>
-		[MethodImpl(MethodImplOptions.NoInlining)]
-		public void PushCopies(ref LuaValue first, ref LuaValue second)
-		{
-			int head = Count;
-
-			if (head + 1 < Items.Length)
-			{
-				Items[head].Set(ref first);
-				Items[head + 1].Set(ref second);
-				Count = head + 2;
-			}
-			else
-			{
-				LuaValue copy1 = first, copy2 = second;
-				Push(copy1);
-				Push(copy2);
-			}
-		}
-
-		/// <summary>
 		/// Pushes an object, as <see cref="LuaValue.SetObject"/> says.
 		/// </summary>
 		public void PushObject(DataType type, object value)
@@ -349,19 +327,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		static LuaValue s_Void = LuaValue.Void;
 
 		/// <summary>
-		/// The value at <paramref name="index"/> of a '...' Tuple from this stack (its Number is
-		/// <paramref name="packed"/>), void past its end, by reference; callers only read it. A reference, not
+		/// The first value of a '...' Tuple from this stack (its Number is
+		/// <paramref name="packed"/>), void when it has none, by reference; callers only read it. A reference, not
 		/// a LuaValue: a struct returned by a call that is not inlined, inside ToScalar or GetStoreValue,
 		/// made the JIT keep their results in memory at every site the instruction loop inlines them, which
 		/// slowed the whole loop by about 10% (TableInsertLookup1K in the A/B run, which calls nothing).
 		/// </summary>
 		[MethodImpl(MethodImplOptions.NoInlining)]
-		public ref LuaValue VarArg(double packed, int index)
+		public ref LuaValue FirstVarArg(double packed)
 		{
-			if (index >= VarArgsCount(packed))
+			if (VarArgsCount(packed) == 0)
 				return ref s_Void;
 
-			return ref Items[VarArgsStart(packed) + index];
+			return ref Items[VarArgsStart(packed)];
 		}
 
 		/// <summary>

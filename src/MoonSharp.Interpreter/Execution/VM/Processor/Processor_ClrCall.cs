@@ -16,7 +16,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// straight to their registers, and then this is CALL_DONE. NOT_DIRECT, or else where the code goes on.
 		/// Not a part of RegisterLoop, where it would cost the calls of Lua functions.
 		/// </summary>
-		private int RegisterClrFunction(RegisterProto p, int pc, int bp, int at, int arguments, int resume)
+		private int CallClrFunction(FunctionCode p, int pc, int bp, int at, int arguments, int resume)
 		{
 			ref RInstr ins = ref p.Code[pc - 1];
 			int frameTop = bp + p.FrameSize;
@@ -43,7 +43,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			bool starts = id == BuiltinPairs || id == BuiltinIndexPairs;
 
-			if (starts && toRegisters && RegisterLoopStart(id, at + 1, arguments, bp + ins.B, ins.C))
+			if (starts && toRegisters && StartLibraryLoop(id, at + 1, arguments, bp + ins.B, ins.C))
 			{
 				// The argument can lie above the registers of this function, where nothing else would let go of it.
 				m_ValueStack.CropAtCount(frameTop);
@@ -51,7 +51,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return CALL_DONE;
 			}
 
-			// The loop has tried RegisterLibrary for those that it has.
+			// The loop has tried CallLibrary for those that it has.
 			if (id != 0 && id < BuiltinNext && !(id >= BuiltinLen && toRegisters && ins.N >= 0)
 				&& (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
 			{
@@ -143,12 +143,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					StringWork(ref m_ValueStack.Items[k]);
 
 				if (count >= 64)
-					RegisterWork(count >> 2);
+					WorkLater(count >> 2);
 
-				RegisterResults(top, bp + ins.B, Math.Min(count, ins.C));
+				PlaceResults(top, bp + ins.B, Math.Min(count, ins.C));
 			}
 			else if (count != 0 || !ReferenceEquals(ret, DynValue.Void))
-				return ClrCallReturned(callback, context, ret, top, arguments, resume, ByteCode.RegisterCall, null);
+				return ClrCallReturned(callback, context, ret, top, arguments, resume, ByteCode.Call, null);
 
 			m_ExecutionStack.RemoveLast();
 
@@ -165,7 +165,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// pairs or ipairs of the table in register <paramref name="from"/>, for the <paramref name="wanted"/> registers from
 		/// <paramref name="to"/> on. False with nothing changed for what has a metatable or is no table.
 		/// </summary>
-		private bool RegisterLoopStart(int id, int from, int count, int to, int wanted)
+		private bool StartLibraryLoop(int id, int from, int count, int to, int wanted)
 		{
 			LuaValue[] items = m_ValueStack.Items;
 

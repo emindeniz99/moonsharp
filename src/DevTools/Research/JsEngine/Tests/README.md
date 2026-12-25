@@ -1,7 +1,8 @@
 - `check.sh PROGRAM...`: the games, `more.js`, `semantics.js`, `errors.js`, `language.js`, random programs, random regular expressions and random big integers against Node, and `numbers.js`, `json.js` and `dates.js` (in three time zones) with random numbers and dates.
 - `limits.sh PROGRAM...`: endless loops and endless memory, stopped by the host's limits.
 - `bench.sh ROUNDS NAME=PROGRAM...`: medians.
-- `typescript-compiler/`: the compiler of TypeScript itself in the engine: the host's `tsc` and `node.cjs` check a folder and must say the same.
+- `typescript-compiler/`: the compiler of TypeScript itself in the engine: `app tsc` of the host and `node.cjs` check a folder, or a list of test cases, and must say the same.
+- `mono.sh UNITY_DATA OUT`: the host on Unity's own Mono, `OUT/app`; with `DEBUG=1` as an editor whose Code Optimization is Debug.
 - `typescript-cases/cases.sh`: the test cases of TypeScript itself, with a table by folder: [README](typescript-cases/README.md).
 - `debugger.py`, `debugger-fuzz.py` and `JS_DEBUG=step check.sh`: the debugger, see [its page](../Debugger/README.md#tests).
 - `typescript.sh PROGRAM...`: the `.ts` files of `typescript/` against `transpileModule` of the package `typescript` and Node, and what our parser takes against its parser. `errors.txt` holds wrong texts after the message, line and column that they must give. `game/` is a game of 14 files, against Node and TypeScript's checker with `../types`, and `game-errors.txt` small ones that are wrong. `typescript-library.cjs` compares `../types` with what the engine has, name by name; `typescript-library.txt` is the difference. `typescript-random.cjs` writes random texts for the last part, valid ones and the same with one token changed (`SEEDS`, `FROM`). It downloads the package once, by hash.

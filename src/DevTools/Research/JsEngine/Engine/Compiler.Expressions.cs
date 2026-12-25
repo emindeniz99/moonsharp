@@ -368,7 +368,10 @@ namespace JsEngine
 						GetMember(r, to);
 
 						if (((MemberExpression)e).Object.Kind == NodeKind.MemberExpression)
+						{
 							MarkPassing(from, r.Object, 1);
+							Fuse(r.Object);
+						}
 					}
 					break;
 				case NodeKind.CallExpression:
@@ -376,6 +379,7 @@ namespace JsEngine
 					break;
 				case NodeKind.NewExpression:
 					{
+						LeaveRoom();
 						int f = Temporary(2);
 
 						if (m_Reload != null && m_Parent == null)
@@ -921,6 +925,40 @@ namespace JsEngine
 			m_Code.Items[at].N = 2;
 		}
 
+		static bool IsRead(Op op) { return op == Op.GetField || op == Op.GetElem || op == Op.GetLength; }
+
+		// `list[i].pos.x`: the read before the last one put a value into this register that nobody else reads. See Op.Through.
+		void Fuse(int register)
+		{
+			int at = Here - 2;
+
+			if (at < 0 || !IsRead(m_Code.Items[at].Op) || !IsRead(m_Code.Items[at + 1].Op) || m_Code.Items[at].A != register || m_Code.Items[at + 1].B != register
+				|| m_Code.Items[at + 1].Op == Op.GetElem && m_Code.Items[at + 1].C == register)
+				return;
+
+			// One Through for all reads of a.b.c.d.
+			for (int k = at - 1; k >= 0 && k > at - 100; k--)
+				if (m_Code.Items[k].Op == Op.Through)
+				{
+					if (m_Code.Items[k].N != at - k)
+						break;
+
+					m_Code.Items[k].N++;
+					return;
+				}
+				else if (!IsRead(m_Code.Items[k].Op))
+					break;
+
+			// Nothing jumps behind the first of the two.
+			Instr first = m_Code.Items[at], second = m_Code.Items[at + 1];
+			int position = m_Positions.Items[at], next = m_Positions.Items[at + 1];
+			m_Code.Items[at] = new Instr { Op = Op.Through, N = 2 };
+			m_Code.Items[at + 1] = first;
+			m_Positions.Items[at + 1] = position;
+			m_Code.Add(second);
+			m_Positions.Add(next);
+		}
+
 		void GetMember(Reference r, int to)
 		{
 			if (r.IsSuper)
@@ -1253,6 +1291,9 @@ namespace JsEngine
 		// template: that of a tag, whose texts are the first argument.
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
+			if (callee.Kind == NodeKind.MemberExpression)
+				LeaveRoom();
+
 			// Before the arguments: behind them stand those that a ... has more of.
 			int math = template == null && !optional && eval == null ? MathOf(callee, arguments) : -1, special = eval != null ? Temporary(5) : 0, f = Temporary(2), place;
 			Op known;

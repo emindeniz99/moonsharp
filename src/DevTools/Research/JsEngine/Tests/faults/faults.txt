@@ -1207,3 +1207,17 @@ file Engine/Library/Math.cs
 test known-math.js
 - case 14: d = (float)x; break;
 + case 14: d = x; break;
+
+== speed-through-hole: a hole of the array in list[i].x or m[i][j]
+file Engine/Runtime.cs
+test chains.js
+- if (!key.IsNumber || at != key.Number || (uint)at >= (uint)o.Length || (uint)at >= (uint)items.Length || items[at].IsHole)
++ if (!key.IsNumber || at != key.Number || (uint)at >= (uint)o.Length || (uint)at >= (uint)items.Length)
+
+== speed-through-holder: a.b.c with b or c in the prototype
+file Engine/Runtime.cs
+test chains.js
+- if (!ReferenceEquals(o.Shape, c.Shape) || c.Holder != null || c.Slot < 0)
+- return 0;
++ if (!ReferenceEquals(o.Shape, c.Shape) || c.Slot < 0)
++ return 0;

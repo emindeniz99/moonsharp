@@ -658,6 +658,54 @@ namespace JsEngine
 			return 1;
 		}
 
+		// Op.Through: how many of the reads from pc on are done with, all or none. They look at the usual cases only.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int Through(Instr[] code, FunctionCode function, int bp, int pc, int count)
+		{
+			ref Value v = ref Stack[bp + code[pc].B];
+
+			for (int k = 1; ; k++, pc++)
+			{
+				ref Instr get = ref code[pc];
+
+				if (v.IsObject && get.Op != Op.GetElem)
+				{
+					ref PropertyCache c = ref function.Caches[get.C];
+					PlainObject o = (PlainObject)v.Object;
+
+					if (!ReferenceEquals(o.Shape, c.Shape) || c.Holder != null || c.Slot < 0)
+						return 0;
+
+					v = ref o.At(c.Slot);
+				}
+				else if (v.IsArray && get.Op == Op.GetElem)
+				{
+					ref Value key = ref (get.C >= 0 ? ref Stack[bp + get.C] : ref function.K[~get.C]);
+					var o = (JsArray)v.Object;
+					Value[] items = o.Items;
+					int at = (int)key.Number;
+
+					if (!key.IsNumber || at != key.Number || (uint)at >= (uint)o.Length || (uint)at >= (uint)items.Length || items[at].IsHole)
+						return 0;
+
+					v = ref items[at];
+				}
+				else if (v.IsArray && get.Op == Op.GetLength && k == count)
+				{
+					Stack[bp + get.A].SetNumber(((JsArray)v.Object).Length);
+					return count;
+				}
+				else
+					return 0;
+
+				if (k == count)
+				{
+					Stack[bp + get.A].Set(ref v);
+					return count;
+				}
+			}
+		}
+
 		// const [a, b] = an array that is iterated as arrays are. False: its iterator has to say what it has.
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		bool TakeItems(PatternCode pattern, JsArray o, int bp)
@@ -1024,6 +1072,9 @@ namespace JsEngine
 						}
 						continue;
 
+					case Op.Through:
+						pc += Through(code, function, bp, pc, i.N);
+						continue;
 					case Op.GetLength:
 						{
 							ref Value v = ref stack[bp + i.B];

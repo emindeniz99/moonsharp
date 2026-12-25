@@ -53,6 +53,7 @@ says; those without were not tried on that day.
 
 | Question | Where |
 |---|---|
+| All numbers of the pages again, in one command | [PageNumbers](Research/PageNumbers/README.md) |
 | xLua-NG, as IL2CPP code | [WhichOne](Research/WhichOne/README.md) |
 | Lua-CSharp, Lunil and NovaSharp, as IL2CPP code and on .NET | [Rivals](Research/Rivals/README.md) |
 | Does it work as IL2CPP code, without a Unity licence? | [UnityLocal](Research/UnityLocal/README.md), `unity-il2cpp.sh`; `gc-check.sh` looks for missing write barriers |

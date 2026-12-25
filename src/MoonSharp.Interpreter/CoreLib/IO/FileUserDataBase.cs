@@ -230,6 +230,14 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 						str = NumberFormatting.ToLua55String(args[i].Number);
 					else
 						str = args.AsType(i, "write", DataType.String, false).String;
+
+					// A Lua 5.2 script writes the low byte of such a character, as always.
+					for (int k = 0; lua55 && IsBinary && k < str.Length; k++)
+					{
+						if (str[k] > 255)
+							throw Lua55.StringLibrary55.NoByte(args.NumberInMessage(i), "write", k);
+					}
+
 					Write(str);
 				}
 
@@ -434,6 +442,7 @@ namespace MoonSharp.Interpreter.CoreLib.IO
 		protected internal abstract bool isopen();
 		protected abstract bool CanRead { get; }
 		protected abstract bool CanWrite { get; }
+		protected virtual bool IsBinary { get { return false; } }
 		protected abstract string Close();
 
 		protected internal abstract void Flush();

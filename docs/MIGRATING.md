@@ -42,7 +42,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [What the original changed between 2.0.0 and the base of this fork](#what-the-original-changed-between-200-and-the-base-of-this-fork)
 
 </details>
-<details><summary><b>JSON hosts, command line, browser and Java</b> (19)</summary>
+<details><summary><b>JSON hosts, command line, browser and Java</b> (20)</summary>
 
 - [Host JSON output skips fields set to nil](#host-json-output-skips-fields-set-to-nil)
 - [Host JSON output rejects unpaired surrogates](#host-json-output-rejects-unpaired-surrogates)
@@ -63,6 +63,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The command line gives a script its arguments](#the-command-line-gives-a-script-its-arguments)
 - [The shell prints values as `print` does and names its version](#the-shell-prints-values-as-print-does-and-names-its-version)
 - [A Lua 5.5 host context refuses `int64`](#a-lua-55-host-context-refuses-int64)
+- [`ScriptHost.ContractVersion` and `PortableModules` are fields, not constants](#scripthostcontractversion-and-portablemodules-are-fields-not-constants)
 
 </details>
 <details><summary><b>Bytecode and register code</b> (9)</summary>
@@ -85,7 +86,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (33)</summary>
+<details><summary><b>Limits, memory and threads</b> (34)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -120,6 +121,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The memory limit counts all strings from C# and what a chunk keeps](#the-memory-limit-counts-all-strings-from-c-and-what-a-chunk-keeps)
 - [Failed loads, empty matches and long JSON strings count as work](#failed-loads-empty-matches-and-long-json-strings-count-as-work)
 - [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
+- [Tables take less memory, and the memory limit counts less for them](#tables-take-less-memory-and-the-memory-limit-counts-less-for-them)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>
@@ -282,7 +284,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
-<details><summary><b>Strings, patterns, numbers and JSON</b> (43)</summary>
+<details><summary><b>Strings, patterns, numbers and JSON</b> (44)</summary>
 
 - [Numbers print the same text on every runtime](#numbers-print-the-same-text-on-every-runtime)
 - [`json.parse` reads nested arrays](#jsonparse-reads-nested-arrays)
@@ -325,6 +327,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`tostring` writes an address with `0x`](#tostring-writes-an-address-with-0x)
 - [The number in `table: 0x0000001a` is counted by each script](#the-number-in-table-0x0000001a-is-counted-by-each-script)
 - [`string.byte` and `string.char` of a Lua 5.5 script work with UTF-16 units](#stringbyte-and-stringchar-of-a-lua-55-script-work-with-utf-16-units)
+- [Text that is no bytes is an error in `string.unpack` and in a binary file](#text-that-is-no-bytes-is-an-error-in-stringunpack-and-in-a-binary-file)
 - [A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does](#a-lua-52-script-writes-a-number-with-14-digits-as-lua-52-does)
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
@@ -4847,7 +4850,12 @@ that register code does not have run as before ([register-code.md](register-code
 - An error in the `Continuation` of a `TailCallData` names the statement that called the C# function. Stack code names the last line of the
   function that ran before the continuation.
 - A debugger that attaches while a script runs stops at the beginning of the next statement, not in the rest of the one that runs. Before
-  that the functions on the call stack show their locals as they are.
+  that the functions on the call stack show their locals as they are. Two breakpoints are passed by, once, when the debugger attaches
+  inside a function `f` that is running:
+  - one on the line that called `f`: after `f` returns, the rest of `local r = f(1)`, `f(1) + 1` or `g(f(1), 2)` does not stop. The next line does.
+  - one on the `end` of an `if` block whose last statement is that call.
+
+  Attach before the script starts, or set the breakpoint on the line after. From the next time on, both lines stop.
 - The value stack can hold 1,000,000 values, as in Lua, not 131,072: all results of a call are on it. A recursion without end goes up to
   three times deeper before "stack overflow", or meets a memory limit first. One that passes on all its arguments and one more,
   `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
@@ -5344,6 +5352,19 @@ generated again.
 as an argument, which was the error "cannot convert clr type System.Threading.CancellationToken", because the indexer returns an `object`. There is
 an overload for it now, and one for `coroutine.ResumeAsync(token, 1, "a")` with arguments that are not `DynValue`s.
 
+## Tables take less memory, and the memory limit counts less for them
+
+**Before:** each value in the array part of a table took 24 bytes and each entry of the hash part 60, in two arrays.
+
+**After:** a list that only ever got numbers of one kind, all floats or in Lua 5.5 all integers, one after the other from `t[1]` on, takes 8 bytes a value.
+An entry of the hash part takes 56, in one array. Anything else that is stored in such a list, a string, a number of the other kind, or a nil
+where a value was, makes it an ordinary table again, once and for good. Order, length and values are the same as before.
+
+`table.unpack` checks the memory limit for the values it is about to make, not only for the list of them. A call that went over the limit by up to
+40 bytes a value stops before it starts.
+
+**Affected:** hosts that compare `Script.MeasureMemory()` or the place of a "not enough memory" error across versions.
+
 ## `pcall` of a library function names its library in a wrong argument
 
 **Before:** `pcall(string.rep)` gave "bad argument #1 to 'rep' (string expected, got no value)". Lua 5.2 and 5.5 say `'string.rep'` there:
@@ -5560,6 +5581,25 @@ that it is still "value out of range". `string.unicode` gives integers. **A Lua 
 `string.byte` in their saved data, and another number would lose them without a message.
 
 **Affected:** Lua 5.5 scripts that hash or encode text outside Latin-1, and those that count on the error of `string.char(256)`.
+
+## Text that is no bytes is an error in `string.unpack` and in a binary file
+
+**Before:** `string.unpack("B", "€")` gave 172, the low byte of the character, and a file opened with `"wb"` got that byte.
+
+**After:** in a Lua 5.5 script both are errors that name the place: "bad argument #2 to 'unpack' (contains a character above 255 at position
+1)". `z`, `s` and `c` of `string.pack` still carry any text. A Lua 5.2 script writes the low byte as before; it has no `string.unpack`.
+
+**Affected:** Lua 5.5 scripts that wrote text outside Latin-1 into a binary file and got a file that nobody could read back. Open it as text
+(`"w"`), which writes UTF-8.
+
+## `ScriptHost.ContractVersion` and `PortableModules` are fields, not constants
+
+**Before:** `const`, so the compiler copied both into the DLL of the host, which kept the old ones beside a new library.
+
+**After:** `static readonly` with the same values, as [`Script.VERSION`](#scriptversion-and-scriptlua_version-are-fields-not-constants).
+
+**Affected:** hosts that use one where C# needs a constant (an attribute, a `case`, another `const`), and any host that was compiled before:
+compile it again.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

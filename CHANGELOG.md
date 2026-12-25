@@ -44,6 +44,7 @@ positions of errors.
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
 - A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.
 - Lua 5.5 scripts: `string.byte` gives the UTF-16 unit above 255 too, and `string.char` takes it. Lua 5.2 scripts keep 63.
+- Lua 5.5 scripts: `string.unpack` and a binary file refuse a character above 255; they took its low byte.
 - `tostring({})` and `%p` count the objects of each script from 1, when they are first shown: two equal runs print the same.
 - Unity: **MoonSharp > Compile Scripts at Build** puts bytecode in place of the source of every `.lua` file into a player, without code of
   yours and without files in the project. Off until you turn it on ([docs/game-start.md](docs/game-start.md)).
@@ -171,6 +172,8 @@ positions of errors.
   register code too.
 - A Lua 5.5 script gets one value of a call or `...` that a named field follows: `{f(), x = 1}`, as in Lua; `function(..., a)` is a syntax error in Lua
   5.2 scripts too ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
+  has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
 - A number becomes text with no garbage but the string, and in fewer steps: `'score ' .. n` makes one string (the text
   of a whole number from 0 to 1023 is kept), `tostring(n)` no array, and the digits of a float no longer go through the
   runtime's formatter and parser. On Mono `'x ' .. i / 3` takes 2,180 instructions where it took 4,162, and in a Lua 5.5

@@ -3,7 +3,7 @@ Test: unit RegisterVmTests.RegisterVm_AYieldAndAMeasurementAtEveryInstruction RE
 Test: unit RegisterVmTests.RegisterVm_AYieldAndAMeasurementAtEveryInstruction REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index 406d4c79..8dd4bdd0 100644
+index 9301d715..b2c602ea 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 @@ -195,7 +195,7 @@ namespace MoonSharp.Interpreter.Execution.VM

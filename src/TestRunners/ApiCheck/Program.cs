@@ -119,8 +119,10 @@ namespace MoonSharp.ApiCheck
 
 			public bool Covers(string line)
 			{
-				return Promised(TypeOf(line));
+				return Promised(TypeOf(line)) && !m_MayChange.Contains(Member(line));
 			}
+
+			static string Member(string line) { return Key(line).Split('(')[0]; }
 
 			bool Promised(string type)
 			{
@@ -142,7 +144,9 @@ namespace MoonSharp.ApiCheck
 			/// <summary>Names of types that are not there, and types that a promised member shows and the file does not name.</summary>
 			public List<string> Mistakes()
 			{
-				List<string> mistakes = m_Promised.Concat(m_MayChange).Where(t => !m_Types.Contains(t)).Select(t => "not a public type: " + t).ToList();
+				List<string> mistakes = m_Promised.Where(t => !m_Types.Contains(t)).Select(t => "not a public type: " + t).ToList();
+				var members = m_Lines.Where(l => Promised(TypeOf(l))).Select(Member).ToHashSet();
+				mistakes.AddRange(m_MayChange.Where(n => !m_Types.Contains(n) && !members.Contains(n)).Select(n => "\"may change\", but no public type and no member of a promised one: " + n));
 				ILookup<string, string> byName = m_Types.ToLookup(t => t.Split('<')[0].Split('.').Last());
 				var shown = new HashSet<string>();
 

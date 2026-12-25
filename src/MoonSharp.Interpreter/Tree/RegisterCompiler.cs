@@ -601,6 +601,20 @@ namespace MoonSharp.Interpreter.Tree
 			return Here;
 		}
 
+		/// <summary>
+		/// Where a jump forward ends: the locals that it went over have no value on that way, and no code from here on can name
+		/// them. A debugger that comes here showed what was in their registers.
+		/// </summary>
+		void EndSkipped(int jump)
+		{
+			int first = m_Scopes.Count;
+
+			while (first > 0 && m_Scopes[first - 1].From > jump)
+				first--;
+
+			EndScopes(first);
+		}
+
 		void EndScopes(int first)
 		{
 			for (int k = first; k < m_Scopes.Count; k++)
@@ -1094,10 +1108,13 @@ namespace MoonSharp.Interpreter.Tree
 
 		/// <summary>
 		/// The end of an iteration, where 'continue' goes. A debugger stops there, and the locals of the body still have
-		/// their values: their scopes end after the jump back.
+		/// their values, but for those that a jump there went over: their scopes end after the jump back.
 		/// </summary>
 		void EndIteration(int address)
 		{
+			for (int jump = m_Continues; jump >= 0; jump = m_Code[jump].C)
+				EndSkipped(jump);
+
 			Patch(m_Continues, Here);
 			Mark(address);
 		}
@@ -1316,7 +1333,10 @@ namespace MoonSharp.Interpreter.Tree
 			foreach (GotoStatement jump in s.m_Gotos)
 			{
 				if (jump.RegisterJump >= 0)
+				{
+					EndSkipped(jump.RegisterJump);
 					Patch(jump.RegisterJump, Here);
+				}
 				else
 					jump.RegisterLabel = Here;
 			}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the test suite, the samples and the soak with Unity's incremental collector and looks for references that were
+# Runs a program with weak references, the test suite, the samples and the soak with Unity's incremental collector and looks for references that were
 # stored without a write barrier (il2cpp/GcCheck.cpp). About 20 minutes with 4 jobs, the first time of a Unity version
 # about 10 more.
 #
@@ -33,6 +33,7 @@ check() { # name, then the arguments for unity-il2cpp.sh after OUT
   grep -a '^OK :\|^GC_CHECK .* times' "$out/$name.log"
   case "$result" in *PASS*) ;; *) failed=1 ;; esac
 }
+check weak "$here/il2cpp/WeakTables.cs"
 check suite
 grep '^FAIL' "$out/suite/results.tsv" | cut -f 2
 STUB="$repo/src/TestRunners/PhoneCheck/UnityStub.cs" check samples "@$out/samples.rsp" "$repo/src/Unity/Samples"

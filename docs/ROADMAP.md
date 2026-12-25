@@ -352,8 +352,11 @@ For app or game logic that a server sends and every client runs. The owner wante
 5. **Memory against Lua-CSharp.** `coroutines` and `strings` of its own suite took 4 to 15 times its bytes in October 2026
    ([numbers](research/lua-csharp-own-bench.md)). Run that suite again before choosing what to cut.
 6. **A changed script in the running game** ([script-reload.md](script-reload.md)). In place: `Script.Reload` and the Unity importer, tested on .NET and on a stub of
-   the editor. Left: a run in a real editor, also with Domain Reload on; a phone that gets the new text from the editor over the network, as `DEVELOPMENT_BUILD`
-   has the code already.
+   the editor. Left: a phone that gets the new text from the editor over the network, as `DEVELOPMENT_BUILD` has the code already, and a run in a real
+   editor, on a Mac:
+   1. Play a scene that loads `Assets/Resources/MoonSharp/Scripts/enemy.lua`, change a number and a function in it, save, go back to Unity: the game goes on with both, and
+      the Console has one line. Once with Domain Reload on and once with it off (Project Settings > Editor > Enter Play Mode Settings).
+   2. Save it with a syntax error, then with the menu item MoonSharp > Reload Scripts in Play Mode off: the game does not change, and only the error is in the Console.
 
 ## Needs the owner
 

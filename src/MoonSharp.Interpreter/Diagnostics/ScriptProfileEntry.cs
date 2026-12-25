@@ -12,6 +12,13 @@ namespace MoonSharp.Interpreter.Diagnostics
 			Line = line;
 		}
 
+		// What it is found by: the chunk and the address of a Lua function; the name of a C# function, and the type it was called on.
+		internal object Owner;
+		internal int Address;
+		internal Interop.IUserDataDescriptor Type;
+		// The next one in the same place of the profiler's table.
+		internal ScriptProfileEntry Next;
+
 		// The last sample that counted this function, so that a recursion counts once.
 		internal int LastSample;
 		internal double SelfTicks, TotalTicks;

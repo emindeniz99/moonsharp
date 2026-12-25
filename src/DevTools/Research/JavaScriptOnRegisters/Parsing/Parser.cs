@@ -406,7 +406,7 @@ namespace JsEngine.Parsing
 			if (m_Holders != null)
 				ResolveHolders();
 
-			for (int i = 0; i < m_RefCount; i++)
+			for (int i = 0; i < m_RefCount && !Failed; i++)
 			{
 				Identifier id = m_Refs[i];
 

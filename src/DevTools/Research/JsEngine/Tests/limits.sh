@@ -293,4 +293,10 @@ stops "$T" 200 $all 'const a = 1n << 80000000n, m = new Map([[a, 1]]); while (tr
 stops "$T" 200 $all 'const a = 1n << 80000000n; while (Object.is(a, (1n << 80000000n) + 0n)) { }'
 stops "$T" 200 $all 'const a = 1n << 80000000n, l = [1n << 80000000n, 1n << 80000000n]; while (l.includes(a)) { }'
 stops "300000" 9000 10000000 'let n = 0n, x = 1n; for (let i = 0; i < 300000; i++) { x = (x * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; n++; } n;'
-rm -f "$file"; exit $bad
+# TypeScript computes what it knows while it compiles, and a block of a namespace knows the names of the other ones.
+script="$file"; file="$file.ts"
+stops "$M" 9000 10000000 "$(python3 -c 'print("const a0 = \"xxxxxxxxxx\";" + "".join("const a%d = a%d + a%d;" % (k, k - 1, k - 1) for k in range(1, 40)))')"
+stops "$M" 9000 10000000 "$(python3 -c 'print("enum E { a0 = \"xxxxxxxxxx\"" + "".join(", a%d = \x60\x24{a%d}\x24{a%d}\x60" % (k, k - 1, k - 1) for k in range(1, 40)) + "}")')"
+stops "too many" 9000 $all "$(python3 -c 'print("".join("namespace N { export let a%d = 1 } " % k for k in range(3000)))')"
+stops "4950" 9000 $all "$(python3 -c 'print("".join("namespace N { export let a%d = %d } " % (k, k) for k in range(100)) + "let n = 0; for (const k in N) n += N[k]; n")')"
+rm -f "$file" "$script"; exit $bad

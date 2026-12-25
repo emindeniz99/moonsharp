@@ -76,7 +76,9 @@ namespace MoonSharp.Interpreter.Tree
 		int m_Address; // of the stack instruction that the next register instruction stands for
 		readonly GrowingArray<RScope> m_Scopes = new GrowingArray<RScope>();
 		readonly GrowingArray<RNames> m_Names = new GrowingArray<RNames>();
-		bool m_Far; // the function has a jump that goes further than C can say: see Jump
+		bool m_Far; // the function has a jump that goes further than C can say
+		readonly GrowingArray<RInstr> m_FarJumps = new GrowingArray<RInstr>();
+		const int InTable = 1 << 30; // for JumpAt
 		int m_Breaks, m_Continues; // the lists of jumps out of the innermost loop, and to the end of its iteration
 
 		/// <summary>
@@ -149,6 +151,7 @@ namespace MoonSharp.Interpreter.Tree
 		void Clear()
 		{
 			m_Code.Clear();
+			m_FarJumps.Clear();
 			m_Stack.Clear();
 			m_Sources.Clear();
 			m_K.Clear();
@@ -218,7 +221,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			return new RegisterProto()
 			{
-				Code = m_Code.ToArray(),
+				Code = m_Far ? PutFarJumps() : m_Code.ToArray(), // the first: it moves the others
 				Stack = m_Stack.ToArray(),
 				Sources = m_Sources.ToArray(),
 				K = m_K.ToArray(),
@@ -261,60 +264,48 @@ namespace MoonSharp.Interpreter.Tree
 		}
 
 		/// <summary>
-		/// Emits a jump and puts it at the head of the list <paramref name="jumps"/>, linked through C: how far back the next
-		/// one of the list is, or 0. In a function with far jumps the list goes through the JmpFar beside each.
+		/// Emits a jump and puts it at the head of the list <paramref name="jumps"/>, linked through where they go to.
 		/// </summary>
 		void Jump(ref int jumps, ROp op, int a, int b, int n = 0)
 		{
-			if (m_Far)
-				jumps = JumpFar(op, a, b, n, jumps);
-			else
-				jumps = Emit(op, a, b, jumps < 0 ? 0 : Near(Here - jumps), n);
+			jumps = JumpTo(jumps, op, a, b, n);
 		}
 
 		/// <summary>
-		/// Emits a jump to an instruction that is there already.
+		/// Emits a jump to an instruction that is there already. Returns what says where it goes to (<see cref="JumpAt"/>).
 		/// </summary>
-		void JumpTo(int target, ROp op, int a, int b, int n = 0)
+		int JumpTo(int target, ROp op, int a, int b, int n = 0)
 		{
-			int distance = target - Here - 1;
+			if (!m_Far)
+				return Emit(op, a, b, Near(target), n);
 
-			if (m_Far && distance < short.MinValue)
-				SetWide(JumpFar(op, a, b, n, 0), target);
-			else
-				Emit(op, a, b, Near(distance), n);
+			if (op == ROp.Jmp)
+			{
+				int jump = Emit(ROp.JmpFar, 0, 0, 0);
+				m_Code[jump].Wide = target;
+				return jump;
+			}
+
+			// C reaches the table that PutFarJumps puts before the code.
+			if (m_FarJumps.Count >= short.MaxValue)
+				throw new Unsupported("too many jumps");
+
+			m_FarJumps.Add(new RInstr() { Op = ROp.JmpFar, Wide = target });
+			Emit(op, a, b, m_FarJumps.Count, n);
+			return InTable + m_FarJumps.Count - 1;
 		}
 
-		/// <summary>
-		/// Emits a jump that goes to the JmpFar before it, which nothing else comes to. Returns the JmpFar, with <paramref name="wide"/>.
-		/// </summary>
-		int JumpFar(ROp op, int a, int b, int n, int wide)
+		static int Near(int target)
 		{
-			if (op != ROp.Jmp)
-				Emit(ROp.Jmp, 0, 0, 1);
-
-			int far = Emit(ROp.JmpFar, 0, 0, 0);
-			SetWide(far, wide, false);
-
-			if (op != ROp.Jmp)
-				Emit(op, a, b, -2, n);
-
-			return far;
-		}
-
-		static int Near(int distance)
-		{
-			if (distance != (short)distance)
+			if (target > short.MaxValue)
 				throw new TooFar();
 
-			return distance;
+			return target;
 		}
 
-		void SetWide(int pc, int value, bool isTarget = true)
+		ref RInstr JumpAt(int jump)
 		{
-			RInstr i = m_Code[pc];
-			i.Wide = isTarget ? value - pc - 1 : value;
-			m_Code[pc] = i;
+			return ref jump >= InTable ? ref m_FarJumps[jump - InTable] : ref m_Code[jump];
 		}
 
 		void Patch(int jumps, int target)
@@ -324,15 +315,9 @@ namespace MoonSharp.Interpreter.Tree
 				int next = NextJump(jumps);
 
 				if (m_Far)
-				{
-					SetWide(jumps, target);
-				}
+					JumpAt(jumps).Wide = target;
 				else
-				{
-					RInstr i = m_Code[jumps];
-					i.C = (short)Near(target - jumps - 1);
-					m_Code[jumps] = i;
-				}
+					m_Code[jumps].C = (short)Near(target);
 
 				jumps = next;
 			}
@@ -341,8 +326,43 @@ namespace MoonSharp.Interpreter.Tree
 		// The one after jump in a list of Jump, or -1.
 		int NextJump(int jump)
 		{
-			RInstr i = m_Code[jump];
-			return m_Far ? i.Wide : i.C == 0 ? -1 : jump - i.C;
+			return m_Far ? JumpAt(jump).Wide : m_Code[jump].C;
+		}
+
+		/// <summary>
+		/// The table of a function with far jumps: first a jump over it, then one for each conditional jump. All that is a place in
+		/// the code moves by its length.
+		/// </summary>
+		RInstr[] PutFarJumps()
+		{
+			int first = m_FarJumps.Count + 1;
+			var code = new RInstr[first + m_Code.Count];
+			code[0].Op = ROp.JmpFar;
+
+			for (int k = 1; k < code.Length; k++)
+				code[k] = k < first ? m_FarJumps[k - 1] : m_Code[k - first];
+
+			for (int k = 0; k < code.Length; k++)
+				if (code[k].Op == ROp.JmpFar)
+					code[k].Wide += first;
+
+			m_Stack.InsertRange(0, new int[first]);
+			m_Sources.InsertRange(0, new int[first]);
+
+			for (int k = 0; k < m_Statements.Count; k++)
+				m_Statements[k].Pc += first;
+
+			for (int k = 0; k < m_Scopes.Count; k++)
+			{
+				ref RScope scope = ref m_Scopes[k];
+				scope.From += first;
+				scope.Written += first;
+
+				if (scope.To != int.MaxValue)
+					scope.To += first;
+			}
+
+			return code;
 		}
 
 		int Temporary(int count = 1)
@@ -439,7 +459,7 @@ namespace MoonSharp.Interpreter.Tree
 			else if ((k = Constant(v)) <= short.MaxValue)
 				Emit(v.Type == DataType.Number && !v.IsInteger ? ROp.LoadN : ROp.LoadK, register, k, 0);
 			else
-				SetWide(Emit(ROp.LoadKX, register, 0, 0), k, false);
+				m_Code[Emit(ROp.LoadKX, register, 0, 0)].Wide = k;
 		}
 
 		void Move(int to, int from)
@@ -1319,27 +1339,11 @@ namespace MoonSharp.Interpreter.Tree
 
 			int end = -1;
 
-			if (m_Far)
-			{
-				// The three belong together, so both jumps go to one JmpFar before them.
-				Emit(ROp.Jmp, 0, 0, 1);
-				Jump(ref end, ROp.Jmp, 0, 0);
-			}
-
 			int start = Here;
 
-			if (m_Far)
-				JumpTo(start - 1, ROp.ForEach, state, first, fast);
-			else
-				Jump(ref end, ROp.ForEach, state, first, fast);
-
+			Jump(ref end, ROp.ForEach, state, first, fast);
 			Emit(s.CallAddress, ROp.IterCall, state + 3, first, variables, 2);
-
-			if (m_Far)
-				JumpTo(start - 1, ROp.IterTest, state, first);
-			else
-				Jump(ref end, ROp.IterTest, state, first);
-
+			Jump(ref end, ROp.IterTest, state, first);
 			m_Next = state + 3;
 			LoopJumps save = EnterLoop(s.m_StackFrame);
 			int scopes = m_Scopes.Count;

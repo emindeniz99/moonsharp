@@ -867,7 +867,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// The Assert of the runner that compiles as Unity does has no IsEmpty.
 		private static void AssertNoFallback(Action compile, string program = null)
 		{
-			Assert.AreEqual(0, Fallbacks(compile).Count, program);
+			// The count is private, and NativeAOT keeps nothing for reflection to find it by. What the program gives counts there.
+			if (Script.GlobalOptions.Platform.IsRunningOnAOT())
+				compile();
+			else
+				Assert.AreEqual(0, Fallbacks(compile).Count, program);
 		}
 
 		private static Dictionary<string, int> Fallbacks(Action compile)
@@ -1047,6 +1051,46 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(results[0], results[1], program);
 			}
 		}
+
+		// Its jumps go through a table before the code. A yield after any instruction, there too, keeps the locals, and an error
+		// has the names.
+		[Test]
+		public void RegisterVm_ALongFunctionIsInterruptedAnywhere()
+		{
+			string far = new StringBuilder().Insert(0, "z = z + 1 ", 33000).ToString();
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				DynValue f = null, r;
+				AssertNoFallback(() => f = s.DoString(@"return function(fail)
+					local a, b, sum = { 1 }, 'b', 0
+					for i = 1, 3 do
+						local c = { i }
+						if i > 1 and c[1] < 3 or not b then sum = sum + c[1] + #a end
+						for k, v in ipairs(c) do local d = v while d > 0 do d = d - 1 sum = sum + d end end
+						if i == 9 then " + (k == 1 ? far : "") + @" end
+					end
+					local e = sum
+					repeat local f = e e = f - 1 until f < 3
+					if fail then return a.none.field end
+					return sum, e, a[1], b end", null, "long"));
+
+				DynValue co = s.CreateCoroutine(f);
+				co.Coroutine.AutoYieldCounter = 1;
+
+				do
+					r = co.Coroutine.Resume();
+				while (r.Type == DataType.YieldRequest);
+
+				results[k] = r.ToPrintString() + Assert.Throws<ScriptRuntimeException>(() => s.Call(f, true)).Message;
+			}
+
+			StringAssert.Contains("field 'none'", results[0]);
+			Assert.AreEqual(results[0], results[1]);
+		}
+
 
 		// The distance of a jump, a constant and the cache of a name have 16 bits in an instruction. A function with more of them,
 		// as a file of data is, has longer forms.

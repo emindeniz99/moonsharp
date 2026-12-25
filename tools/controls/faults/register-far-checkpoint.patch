@@ -1,0 +1,16 @@
+Fault: a yield inside the table of far jumps clears the locals of a long function
+Test: unit RegisterVmTests.RegisterVm_ALongFunctionIsInterruptedAnywhere
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+index fe885471..752aba84 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
+@@ -214,8 +214,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+ 
+ 			// It can be in the table at the start of a long function, where no local is in scope.
+-			if (p.Code[pc].Op == ROp.JmpFar)
+-				pc = p.Code[pc].Wide;
+ 
+ 			frame.SavedPc = pc;
+ 			frame.Results = Math.Max(open, 0) + 1; // between two instructions, not in one: see ForgetDeadRegisters

@@ -220,7 +220,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.LtIJf: case ROp.LtIJt: case ROp.LeIJf: case ROp.LeIJt: case ROp.EqIJf: case ROp.EqIJt:
 					case ROp.ForPrep: case ROp.ForLoop: case ROp.ForPrepI: case ROp.ForLoopI: case ROp.ForEach: case ROp.IterTest:
 					case ROp.JmpFar: case ROp.TestSet:
-						int to = k + 1 + (i.Op == ROp.JmpFar ? i.Wide : i.C);
+						int to = i.Op == ROp.JmpFar ? i.Wide : i.C;
+
+						if (code[to].Op == ROp.JmpFar)
+							to = code[to].Wide;
 
 						if (to <= pc && to > target)
 							target = to;

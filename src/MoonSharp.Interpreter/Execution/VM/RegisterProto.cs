@@ -58,7 +58,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		JoinStr,    // R(A) = the string of the C values from R(B) on
 
 		Jmp,        // to C
-		JmpFar,     // Wide further, for a jump that is too far for C
+		JmpFar,     // to Wide: in a function where C does not reach all, where a table of them comes first
 		JmpIf,      // if R(A) to C
 		JmpIfNot,   // if not R(A) to C
 		TestSet,    // if (R(B) is true) == (N != 0) then R(A) = R(B), to C

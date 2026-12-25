@@ -3,13 +3,13 @@ Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage REGI
 Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
-index 66f1fa0b..cce5ee3d 100644
+index 8b9ab930..c7c6a3d0 100644
 --- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
 +++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
-@@ -1313,7 +1313,7 @@ namespace MoonSharp.Interpreter.Tree
- 			else
- 				Jump(ref end, ROp.IterTest, state, first);
- 
+@@ -1344,7 +1344,7 @@ namespace MoonSharp.Interpreter.Tree
+ 			Jump(ref end, ROp.ForEach, state, first, fast);
+ 			Emit(s.CallAddress, ROp.IterCall, state + 3, first, variables, 2);
+ 			Jump(ref end, ROp.IterTest, state, first);
 -			m_Next = state + 3;
 +			m_Next = state + 2;
  			LoopJumps save = EnterLoop(s.m_StackFrame);

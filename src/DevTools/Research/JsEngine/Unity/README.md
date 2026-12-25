@@ -1,0 +1,85 @@
+# JavaScript Engine for Unity
+
+Runs `.js` and `.ts` files in Unity 2021.3 to Unity 6, in managed C# only: no native library, on Mono and IL2CPP, with nothing to build or to install beside it.
+
+**This is a first version to try.** It is for scripts of your own team. It is not yet for scripts of strangers, such as mods from players: it has limits for time and memory, but nobody
+has attacked it for long enough.
+
+## Ten minutes
+
+**1. Install.** Unzip the package into the folder `Packages` of your project, so that `Packages/org.moonsharp.jsengine/package.json` is there. Unity finds it by itself.
+
+**2. See it run.** Open *Window > Package Manager*, choose *JavaScript Engine* under *In Project*, and import the sample *Spinner* on the page *Samples*. Make an empty object in a scene, add the component
+`SpinnerSample` to it, and press Play. A cube turns, and the Console says `Hello from Cube`.
+
+**3. Change it while it runs.** Open `Spinner.js` from `Assets/Samples/JavaScript Engine/../Spinner/Resources`, make 90 a 360, and save. The cube turns faster at once: you need not leave Play mode, nor go back to Unity first.
+
+**4. Write your own.** *Assets > Create > TypeScript File* in the Project window makes this:
+
+```ts
+export default class NewScript {
+    constructor(private self: any) { }
+
+    update(seconds: number): void {
+        this.self.transform.rotate(0, 90 * seconds, 0);
+    }
+}
+```
+
+Add the component *Scripts > JavaScript* to any object and drag the file to its field *Script*. Press Play.
+
+**5. Give it a class of yours.** The attribute is all that a class needs, and one line gives all such classes to the scripts:
+
+```csharp
+using JsEngine;
+using JsEngine.Generated;
+using UnityEngine;
+
+[JsExport]
+public partial class Enemy : MonoBehaviour
+{
+    public int Health = 30;
+    public void Hit(int damage) { Health -= damage; }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void AddExports() { JsGame.Add(JsExports.AddTo); }
+}
+```
+
+In a script it is `const enemy = self.getComponent("Enemy"); enemy.hit(5);`. Members begin with a small letter there. The sample *Arena* does this in TypeScript, with an event and a second file.
+
+## What a script can do
+
+- **The class** that a file exports as its default gets one object for each component. `constructor(self)` gets the component; `start()`, `update(seconds)` and `onDestroy()` are called if they are there.
+- **`self`** is the component: `self.transform`, `self.gameObject`, `self.name`, `self.getComponent("Name")`. All scripts have `Transform`, `GameObject`, `Component`, `Time`, `Vector2`, `Vector3`, `Quaternion` and `Color`
+  of Unity, and `UnityObject`, which is `UnityEngine.Object`: `UnityObject.destroy(self.gameObject)`. More of them: `[assembly: JsExport(typeof(Rigidbody), typeof(AudioSource))]` in a file of yours.
+- **A `Vector3` is a copy**, as in C#: change it and give it back, `const p = t.position; p.x += 1; t.position = p;`. `{x: 1, y: 2, z: 3}` does as well.
+- **`import { x } from "./other"`** finds `.ts` and `.js` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
+- **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
+- **Types are left out, not checked.** Your code editor checks them. `enum` and `constructor(private x)` work.
+
+## When something is wrong
+
+- An error is in the Console with the file and the line, and with links to them. A mistake in the syntax is there as soon as the file is saved.
+- With a mistake in a file the old script goes on until it is repaired.
+- When a file changes in Play mode, **all scripts start again**: `onDestroy()`, a new object, `start()`. What was in their variables is gone; what is in C# stays.
+- An endless loop ends after two seconds with an error. `JsGame.Options` has the limits; set it before the first script starts.
+- `.js` files are taken only below `Assets`, and not in folders named `Plugins` or `WebGLTemplates`: those are for a browser.
+- Another package that imports `.ts` files, such as PuerTS: Unity then takes neither. The scripting define symbol `JSENGINE_NO_IMPORTER` makes this package step back.
+
+## From C#
+
+```csharp
+JsValue enemy = GetComponent<JsBehaviour>().Instance;   // the object of the script's class
+enemy.Invoke("hit", 5);
+
+JsGame.Engine.Run("1 + 1").AsNumber();                  // the engine that all share
+var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your own, without components
+```
+
+`Documentation~/API.md` has everything that is public, with what it costs.
+
+## What nobody has tried yet
+
+The package is compiled with the compilers and assemblies of Unity 2021.3 and 6000.0, and its samples run without Unity. In a real editor, in a player and on a phone nobody has run it yet. The importer for
+`.js` is the part to look at first: if a `.js` file is no *Js File* in the Inspector, choose *JsImporter* there and tell us the version of Unity.

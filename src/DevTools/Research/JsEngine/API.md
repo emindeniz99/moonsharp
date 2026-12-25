@@ -208,11 +208,15 @@ var target = engine.Run("boss.target").To<Enemy>();      // and an object of C# 
 
 ## In Unity
 
-[Unity](Unity) has the package: `Unity/stage.sh OUT` writes it with all sources, and a game names that folder in `Packages/manifest.json`. `Unity/check.sh` checks it without Unity.
+[Unity](Unity) is the package; its [README](Unity/README.md) is what a game's author reads. `Unity/stage.sh OUT ZIP` writes it, as a folder and as a zip for `Packages`. `Unity/check.sh` checks it,
+with `UNITY_DATA` also with Unity's own compilers and assemblies, which are never in the repository.
 
-- One assembly, `JsEngine`, that does not refer to the engine of Unity, and one for the editor, which imports `.ts`, `.mts`, `.mjs` and `.cjs` files as text assets. `.js` is only offered for single files.
-- No `link.xml`: the engine uses no reflection, so stripping may take whatever no code names.
-- The sample `FirstScript` turns a cube with a TypeScript file and the module that it imports.
+- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the four public types below, and `JsEngine.Editor` with the importer.
+- **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
+- **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
+- **`JsBehaviour`**, the component: one object of the file's default class for each.
+- **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
+- **A changed file starts all scripts again** in a new engine, once all files are read without a mistake. Keeping the variables of the old ones would bring back exactly the numbers that somebody has just changed.
 
 ## What it costs
 

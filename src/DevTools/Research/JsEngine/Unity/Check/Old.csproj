@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The engine of the staged package alone, as Unity compiles Runtime/JsEngine.asmdef, with UnityCompiler=3.8.0 or 4.3.0: compilers as old as Unity's. A warning is an
+       error: it would be a line in the Console of everybody who installs the package. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>JsEngine</AssemblyName>
+    <LangVersion>9.0</LangVersion>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;ENABLE_IL2CPP</DefineConstants>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <Import Project="../../../../../TestRunners/UnityCompiler.props" />
+  <ItemGroup>
+    <Compile Include="$(Package)/Runtime/**/*.cs" LinkBase="Runtime" />
+  </ItemGroup>
+</Project>

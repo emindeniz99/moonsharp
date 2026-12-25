@@ -34,4 +34,5 @@ done
 lines=0
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-5} - 1))); do python3 "$here/arrays-fuzz.py" 1000 "$seed" > "$tmp/f.js"; compare "arrays $seed" "$tmp/f.js"; done
 echo "random calls of arrays and maps: $lines lines the same"
+"$here/chains.sh" "${app[@]}" 2> /dev/null > "$tmp/ours" && echo "long texts: $(wc -l < "$tmp/ours") end well" || { grep -v "^ok" "$tmp/ours"; bad=1; }
 exit $bad

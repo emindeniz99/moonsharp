@@ -282,9 +282,9 @@ namespace JsEngine
 
 		// 1: the next value is in Stack[to], 0: there is none, -1: an error. After the last two nothing has to be closed. At the end Stack[to] is the value that a
 		// generator returned.
-		int StepIterator(int at, int to)
+		int StepIterator(int at, int to, bool ofEnd = false)
 		{
-			int step = StepOnce(at, to);
+			int step = StepOnce(at, to, ofEnd);
 
 			if (step <= 0)
 				ForgetIterator(at);
@@ -299,7 +299,7 @@ namespace JsEngine
 			return ReadElement(ref self, ref key, to);
 		}
 
-		int StepOnce(int at, int to)
+		int StepOnce(int at, int to, bool ofEnd)
 		{
 			if (Stack[at + 1].IsNumber)
 			{
@@ -351,7 +351,7 @@ namespace JsEngine
 			if (!CallWith(next, Stack[at], 0, default(Value), to))
 				return -1;
 
-			return ReadResult(to, out done, false) ? done ? 0 : 1 : -1;
+			return ReadResult(to, out done, ofEnd) ? done ? 0 : 1 : -1;
 		}
 
 		// Stack[to], the result object of a next, becomes its value. A loop does not ask for that of the end.

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # chains.sh PROGRAM...: texts that go on and on without nesting, 100,000 links each, on a stack of 1 MB. Any result or error of the script is right;
-# the end of the process or a .NET exception is not. PROGRAM: the host with a full path, such as dotnet "$PWD/out/app.dll".
+# the end of the process or a .NET exception is not. PROGRAM: the host, such as "dotnet out/app.dll".
 set -uo pipefail
+args=(); for a in "$@"; do [ -e "$a" ] && a="$(realpath "$a")"; args+=("$a"); done; set -- "${args[@]}"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; bad=0; cd "$tmp" || exit 1
+echo '6 * 7' > probe.js; [ "$("$@" run probe.js 2> /dev/null)" = 42 ] || { echo "the program does not run"; exit 1; }; rm probe.js
 python3 -I - <<'PY'
 n = 100000
 chains = {

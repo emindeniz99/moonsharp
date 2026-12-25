@@ -869,10 +869,23 @@ namespace JsEngine
 			if (!ToNumber(ref value, out d))
 				return false;
 
-			var view = (ElementView)o.Data;
+			((ElementView)o.Data).TrySet(at, d);
+			return true;
+		}
 
-			if ((uint)at < (uint)view.Length)
-				view.Set(at, d);
+		// o[key] of a typed array; false: it is none.
+		bool ReadView(PlainObject o, double key, int to)
+		{
+			if (o.Kind != ObjectKind.View)
+				return false;
+
+			int at = (int)key;
+			double d;
+
+			if (at == key && ((ElementView)o.Data).TryGet(at, out d))
+				Stack[to].SetNumber(d);
+			else
+				Stack[to].SetEmpty(Tag.Undefined);
 
 			return true;
 		}
@@ -882,18 +895,8 @@ namespace JsEngine
 			int at;
 			Name name;
 
-			if (key.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
-			{
-				var view = (ElementView)((PlainObject)v.Object).Data;
-				at = (int)key.Number;
-
-				if (at == key.Number && (uint)at < (uint)view.Length)
-					Stack[to].SetNumber(view.Get(at));
-				else
-					Stack[to].SetEmpty(Tag.Undefined);
-
+			if (key.IsNumber && v.IsObject && ReadView((PlainObject)v.Object, key.Number, to))
 				return true;
-			}
 
 			if (v.IsNullish)
 			{

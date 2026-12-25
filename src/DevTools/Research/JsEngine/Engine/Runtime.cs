@@ -167,6 +167,7 @@ namespace JsEngine
 			if (m_MemoryLeft < 0)
 			{
 				long held;
+				ForgetFrames();
 
 				if (!new MemoryMeter().Measure(this, m_Deadline, out held))
 					return Stop("Error", "the time limit is over");
@@ -194,6 +195,9 @@ namespace JsEngine
 
 			return true;
 		}
+
+		// The places above the last frame still have the functions that ran there. The memory limit does not count them, and the collector cannot take them.
+		void ForgetFrames() { Array.Clear(m_Frames, m_FrameCount, m_Frames.Length - m_FrameCount); }
 
 		bool Stop(string kind, string message)
 		{

@@ -1633,10 +1633,10 @@ namespace JsEngine
 		static MemberKind Member(PropertyKind k) { return k == PropertyKind.Get ? MemberKind.Getter : k == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method; }
 
 		// Of a class at the top of a module that gets another text: the one that its objects have already.
-		Name PrivateName(string ofClass, string text, int hash)
+		Name PrivateName(int classStart, string text, int hash)
 		{
 			Name known;
-			return m_Reload != null && m_Parent == null && m_Reload.Privates.TryGetValue(ofClass + text, out known) ? known : new Name(null, text, hash, true);
+			return m_Reload != null && m_Parent == null && m_Reload.Privates.TryGetValue(classStart + text, out known) ? known : new Name(null, text, hash, true);
 		}
 
 		void Class(ClassNode c, string name, int to)
@@ -1672,12 +1672,12 @@ namespace JsEngine
 
 					// A getter and a setter are one.
 					if (!m_Private.TryGetValue(text, out known) || privates != null && privates.ContainsKey(text) && privates[text] == known)
-						own.Add(m_Private[text] = PrivateName(name, "#" + text, text.GetHashCode()));
+						own.Add(m_Private[text] = PrivateName(c.Start, "#" + text, text.GetHashCode()));
 
 					if (m != null && !m.Static)
 					{
 						if (brand == null)
-							own.Add(brand = PrivateName(name, "a private method", c.Start));
+							own.Add(brand = PrivateName(c.Start, "a private method", c.Start));
 
 						m_Private[text].Brand = brand;
 					}

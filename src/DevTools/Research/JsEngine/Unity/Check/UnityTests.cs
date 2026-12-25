@@ -189,6 +189,14 @@ static class UnityTests
 		Equal("and its text", change(ship.Replace("'x!'", "'y!'")).Contains(took), true);
 		start("this.y = 1;", "const far = 3; setInterval(() => { console.log('z!'); }, 500);");
 		Equal("a function that is held wants another variable", start("'z!'", "'z!' + far"), "a function that is held never saw the variable far, which it wants now (Assets/live.ts)");
+		Equal("the first private method", start("onDestroy()", "#far() { return 1; } onDestroy()"), "a private method of Ship is new (Assets/live.ts)");
+		Equal("an async method", change(ship.Replace("onDestroy()", "waits() { return new Promise(r => { this.go = r; }); } async loop() { while (true) { await this.waits(); console.log('round'); } } onDestroy()")).Contains(took), true);
+		Equal("that runs", start("setInterval(this.hit, 500);", "setInterval(this.hit, 500); this.loop();"), "start() of Ship has changed (Assets/live.ts)");
+		Equal("that waits, and something else changes", change(ship.Replace("'hit!! ' + ", "'hit!!! ' + ")).Contains(took), true);
+		Equal("that waits, and changes", start("console.log('round')", "console.log('another round')"), "a function (loop) waits in its middle, with the old text (Assets/live.ts)");
+		string gone = save(new[] { "Assets/late.ts", "export const later = 5;" }); // the new start ends with the error that names the place, and the old scripts go on
+		Equal("an export that is gone", gone.Contains("does not provide an export named 'late'") + " " + gone.Contains("destroyed"), "True False");
+		Equal("and back", save(new[] { "Assets/late.ts", "export const late = 1000;" }).Contains("Error"), false);
 		Equal("another parent", start("export default class Ship extends JsBehaviour", "class Base extends JsBehaviour { } export default class Ship extends Base").Contains("Ship"), true);
 		File.Delete("Assets/part.ts"); File.Delete("Assets/late.ts"); Lines(); Scene.Frame(); Scene.Frame(); Scene.Frame();
 		Equal("a file that is gone", Lines().Contains(again + "Assets/late.ts is gone"), true);

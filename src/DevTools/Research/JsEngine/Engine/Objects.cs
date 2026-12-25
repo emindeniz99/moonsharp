@@ -797,7 +797,15 @@ namespace JsEngine
 		public JsFunction() : base(ObjectKind.Function, null) { }
 
 		// For a call that goes on another time. If the function can get other code until then (Reload.cs), a copy that keeps this one.
-		public JsFunction ForLater() { return Code.Living == null ? this : new JsFunction { Code = Code, Cells = Cells, Values = Values, Home = Home, Name = Name }; }
+		public JsFunction ForLater()
+		{
+			if (Code.Living == null)
+				return this;
+
+			var copy = new JsFunction { Code = Code, Cells = Cells, Values = Values, Home = Home, Name = Name };
+			(Code.Living.Waiting ?? (Code.Living.Waiting = new Living())).Add(copy);
+			return copy;
+		}
 	}
 
 	// C# objects of the library that a script object has as its Data, or a library function as the target of its Native, and that hold memory of the script: the entries of a Map ..

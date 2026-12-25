@@ -155,6 +155,9 @@ namespace JsEngine
 					return false;
 				}
 
+			if (taken.Count > 0 && left.Count == 0 && (why = s_Engine.Used.WhyOld()) != null)
+				return false;
+
 			if (taken.Count > 0)
 				Debug.Log("JavaScript: took the new code of " + string.Join(", ", taken) + ". Variables stay, and start() does not run again");
 

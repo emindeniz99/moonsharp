@@ -363,6 +363,7 @@ static partial class Tests
 			}
 	}
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
 	// The profiler has a thread, which is not what holds the engine.
 	static void ForgottenProfiles()
 	{
@@ -391,6 +392,7 @@ static partial class Tests
 
 		Check.Same(0, all.Count(w => w.IsAlive));
 	}
+#endif
 
 	static void TimersInTime()
 	{

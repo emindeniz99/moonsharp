@@ -146,7 +146,7 @@ namespace MoonSharp.Interpreter
 		// for an array key.
 		List<int> m_Pending;
 		// array growth checks to skip after the array was found too sparse to grow; or, negative, the size that the array
-		// part gets when it is made (ReserveArray). With m_List: the highest key that it has lost since it got the last new one, or 0
+		// part gets when it is made (ReserveArray). With m_List: the highest key that it has lost since the table got the last new one, or 0
 		int m_GrowSkip;
 
 		readonly Script m_Owner;
@@ -1493,6 +1493,9 @@ namespace MoonSharp.Interpreter
 		// A key got a value it did not have: forget the keys that died since the last insert.
 		void AfterInsert()
 		{
+			if (m_List != null)
+				m_GrowSkip = 0;
+
 			if (m_Pending != null && m_Pending.Count > 0)
 				Purge();
 		}
@@ -1619,6 +1622,9 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public void CollectDeadKeys()
 		{
+			if (m_List != null)
+				m_GrowSkip = 0;
+
 			if (m_Pending != null && m_Pending.Count > 0)
 				Purge();
 
@@ -1760,7 +1766,7 @@ namespace MoonSharp.Interpreter
 			m_List = null;
 
 			// The keys that it has lost are dead ones of the array: a loop over the table can be at one.
-			int lost = m_Count == 0 ? m_GrowSkip : 0;
+			int lost = m_GrowSkip;
 			m_GrowSkip = 0;
 
 			while (m_Prefix < lost)
@@ -2655,7 +2661,7 @@ namespace MoonSharp.Interpreter
 				int idx = GetIntegralKey(key.Number);
 
 				// The keys that it has lost are known until a new one comes, as dead keys are.
-				if (idx > 0 && (idx <= m_Prefix || (m_Count == 0 && idx <= m_GrowSkip)))
+				if (idx > 0 && (idx <= m_Prefix || idx <= m_GrowSkip))
 					return idx - 1;
 			}
 			else if (key.Type == DataType.Number && m_Array != null)

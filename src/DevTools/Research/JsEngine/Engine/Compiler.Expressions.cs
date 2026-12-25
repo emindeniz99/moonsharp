@@ -839,7 +839,8 @@ namespace JsEngine
 			{
 				Value by = right < 0 ? m_K.Items[~right] : default(Value);
 
-				if (left >= 0 && right < 0 && by.IsNumber && (bits == 0 ? (ushort)by.Number : (short)by.Number) == by.Number)
+				// (No cast to 16 bits: what a larger double becomes is each processor's own, and on ARM64 0xFFFFF was 0xFFFF then.)
+				if (left >= 0 && right < 0 && by.IsNumber && by.Number >= (bits == 0 ? 0 : short.MinValue) && by.Number <= (bits == 0 ? ushort.MaxValue : short.MaxValue) && (int)by.Number == by.Number)
 				{
 					Emit(Op.BitsK, to, left, (short)(int)by.Number, bits);
 					return;

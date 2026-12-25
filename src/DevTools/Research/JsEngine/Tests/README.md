@@ -2,6 +2,7 @@
 - `limits.sh PROGRAM...`: endless loops and endless memory, stopped by the host's limits.
 - `bench.sh ROUNDS NAME=PROGRAM...`: medians.
 - `debugger.py`, `debugger-fuzz.py`, `vscode.sh` and `JS_DEBUG=step check.sh`: the debugger, see [its page](../Debugger/README.md#tests).
+- `profiler.py`: the profiler against the times that a script measures itself, and its files, see [its page](../Profiler.md#tests). `JS_PROFILE=/dev/null check.sh` runs all tests with it.
 - `typescript-cases/cases.sh`: the test cases of TypeScript itself, with a table by folder: [README](typescript-cases/README.md).
 - `typescript.sh PROGRAM...`: the `.ts` files of `typescript/` against `transpileModule` of the package `typescript` and Node, and what our parser takes against its parser. `errors.txt` holds wrong texts after the message, line and column that they must give. `game/` is a game of 14 files, against Node and TypeScript's checker with `../types`, and `game-errors.txt` small ones that are wrong. `typescript-library.cjs` compares `../types` with what the engine has, name by name; `typescript-library.txt` is the difference. `typescript-random.cjs` writes random texts for the last part, valid ones and the same with one token changed (`SEEDS`, `FROM`). It downloads the package once, by hash.
 - `Api/`: `dotnet run -c Release` there: the public types, the samples of `../API.md`, and that the page names every public member.

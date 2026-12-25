@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 namespace JsEngine
 {
 	// R(x) is slot base + x. R(0) is this, then come the parameters, the other variables and the temporaries. RK(x) is R(x), or the constant
@@ -32,8 +33,8 @@ namespace JsEngine
 		AddRK, SubRK, MulRK, DivRK, ModRK,  // R(A) = R(B) op K[C], a number
 		Bits,       // R(A) = RK(B) op RK(C), N: & | ^ << >> >>>
 		Concat,     // R(A) = the text of the C values from R(B) on; N = 1: as in a template, else one of the first two is a text
-		Neg, Not, ToNumber, // R(A) = op R(B)
-		Inc,        // R(A) = the number R(A) + N
+		Neg, Not, ToNumber, // R(A) = op R(B); ToNumber with N = 1: a big integer stays one
+		Inc,        // R(A) = the number R(A) + N, 1 or -1
 		CmpLt, CmpLe, CmpEq, // R(A) = RK(B) op RK(C); N = 1: not
 
 		Jmp,
@@ -81,7 +82,7 @@ namespace JsEngine
 		CheckThis,  // an error if super() has not made R(0) yet
 		SetThis,    // R(0) = R(B), what super() made; N = 1: and the cell R(C); N = 2: only the variable C of the closure
 		ThisBack,   // R(0) = what is in the cell R(B)
-		DeclareGlobal, // the global B = undefined if it is not there; N = 1: = the function R(C)
+		DeclareGlobal, // the global B = undefined if it is not there; N = 1: = the function R(C); N = 2: an error if there cannot be such a function
 		SetHome,    // super in the function R(A) starts at the prototype of R(B)
 		GetSuper,   // R(A) = super[RK(C)] for the object R(B)
 		SetSuper,   // super[RK(B)] = RK(C) for the object R(A)
@@ -93,12 +94,14 @@ namespace JsEngine
 		Method,     // the function R(C) becomes R(A)[RK(B)]; N: MemberKind, 4: static, 8: R(A) is a literal and not a class
 		SetProto,   // the prototype of the literal R(A) = R(B)
 		CopyProperties, // ...R(B) in the literal R(A)
-		RestProperties, // R(A) = what R(B) has but for the N keys from R(C) on
+		RestProperties, // R(A) = what R(B) has but for the N keys from R(C) on; N < 0: their number is in R(C), before them
 		CheckObject, // an error if R(A) is undefined or null
 		IteratorNext, // R(B) = the next value of the iterator R(A), or undefined
 		IteratorRest, // R(B) = an array of those that are left
 		IteratorClose, // the iterator R(A) is not needed any more; N = 1: because of the error R(B), which goes on
 		MapArguments, // the elements of the arguments object R(A) are the cells in the C registers from R(B) on
+		Brand,      // the object R(A) gets the private methods of its class; B is the name of the brand
+		MemberClosure, // as Closure, for a class with private names: R(C) is what Class left in R(made + 1)
 		StartAsync, // makes the promise of this async function
 		AsyncDelegate, // the same in an async generator: R(B) = what to await, for an iterator of AsyncOpen
 		AsyncDelegated, // R(B), awaited, = the value; R(A + 3) = whether it has ended
@@ -108,10 +111,21 @@ namespace JsEngine
 		AsyncValue, // R(B), awaited, = the value; R(A + 3) = whether that was the end
 		AsyncClose, // R(B) = what to await when the loop is left
 		KeysIn,     // R(A) = the array of the names that for (x in R(A)) visits
-		AddList,    // ...R(B) at the end of the array R(A)
+		AddList,    // ...R(B) at the end of the array R(A); N = 1: R(B) is an array of the engine, whose iterator nobody asks for
 		Import,     // R(A) = import(R(B), R(B + 1)) in the module with the name K[C]
+		Data,       // R(A) = a copy of the DataLiteral K[B]
 		Power,      // R(A) = R(B) ** R(C)
 		Using,      // R(A) = what collects the values of `using` in a block; N = 1, 2: R(B) goes into it, 2: with await; 3: the error R(B) does
+		FindName,   // R(A) = the object R(B) if it has the name C, for with and eval, else undefined
+		GetHeld,    // R(A) = the name C of the object R(B) that FindName found; N = 1: no error when it is gone
+		SetHeld,    // the name B of the object R(A) = RK(C)
+		HeldThis,   // R(A) = the object R(B) if it is that of a with, else undefined: the this of a call
+		ToObject,   // R(A) as an object
+		EvalVariables, // R(A) = a new object for the variables that eval declares
+		DeclareIn,  // the variable B in that object R(A); N = 1: = R(C), a function
+		IsEval,     // R(A) = whether R(B) is the eval of the language
+		DirectEval, // R(A) = eval(R(B)) with this, arguments and new.target in R(C) ..; N = 1: R(B) is a list. The next instruction, Site, says which EvalSite
+		Site,
 		UsingEnd,   // a step of disposing of what is in R(A): R(A + 1) = whether R(C) has to be awaited; R(B) is that of the finally
 	}
 
@@ -176,10 +190,57 @@ namespace JsEngine
 		public int[] Functions;
 		public MemberKind[] Kinds;
 		public bool[] Statics;
+		public Name[] Privates; // its private names and their brand, or null
+		public bool WasMade; // the next time these names are other ones
+
+		public ClassCode Again()
+		{
+			var copy = (ClassCode)MemberwiseClone();
+			copy.WasMade = true;
+			return copy;
+		}
 	}
 
 	sealed class FunctionCode
 	{
+		public int CopiedBytes; // of a copy with other private names
+
+		// The same code for a class that is made again: its private names are new ones.
+		public FunctionCode With(Dictionary<Name, Name> names)
+		{
+			FunctionCode[] functions = System.Array.ConvertAll(Functions, f => f.With(names));
+			bool changes = false;
+
+			for (int k = 0; k < functions.Length; k++)
+				changes |= functions[k] != Functions[k];
+
+			foreach (Name name in Names)
+				changes |= name.IsPrivate && names.ContainsKey(name);
+
+			foreach (EvalSite site in Sites)
+				changes |= site.Private != null;
+
+			foreach (Value v in K)
+				changes |= v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object);
+
+			if (!changes)
+				return this;
+
+			var copy = (FunctionCode)MemberwiseClone();
+			copy.Functions = functions;
+			copy.Caches = new PropertyCache[Caches.Length];
+			copy.Names = System.Array.ConvertAll(Names, name => names.ContainsKey(name) ? names[name] : name);
+			copy.K = System.Array.ConvertAll(K, v => v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object) ? Value.Of(Tag.Symbol, names[(Name)v.Object]) : v);
+			copy.Sites = System.Array.ConvertAll(Sites, s => s.With(names));
+			copy.Classes = System.Array.ConvertAll(Classes, c => c.Again());
+			copy.CopiedBytes = 300 + 48 * Names.Length + 16 * K.Length;
+
+			foreach (FunctionCode f in functions)
+				copy.CopiedBytes += f.CopiedBytes;
+
+			return copy;
+		}
+
 		public string Name;
 		public Instr[] Code;
 		public Value[] K;
@@ -192,6 +253,7 @@ namespace JsEngine
 		public string Source;
 		public int Start, End; // in the source
 		public FunctionCode[] Functions;
+		public EvalSite[] Sites; // of its calls of eval
 		public Capture[] Captures;
 		public Capture[] Values; // Cells: a value of the function around it; Value: one of its registers
 		public ObjectLiteral[] Objects;
@@ -210,6 +272,17 @@ namespace JsEngine
 		public int Arguments; // the register for `arguments`, or -1
 		public bool HasPlainArguments; // `arguments` is not tied to the parameters, and arguments.callee is an error
 		public int Length; // as a script sees it: the parameters before the first with a default
+
+		// A script can make functions out of texts, as many and as long as it likes.
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + Places.Length + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length);
+			meter.Add(Source);
+			meter.Add(K, K.Length);
+
+			foreach (FunctionCode inner in Functions)
+				meter.Add(inner);
+		}
 		public DebugInfo Debug; // null if there was no debugger when it was compiled
 	}
 }

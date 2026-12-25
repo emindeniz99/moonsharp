@@ -1,0 +1,2 @@
+< prims lookup: [3,3,3,3,3,3]
+> prims lookup: [0,0,0,0,0,0]

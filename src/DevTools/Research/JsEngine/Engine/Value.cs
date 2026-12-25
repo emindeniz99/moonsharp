@@ -8,7 +8,7 @@ namespace JsEngine
 	// Hole: an element that an array does not have, and a let or const before its declaration has run. No script sees it.
 	// Cell: a register that holds the variable of closures. Rope: a text that nobody has read yet.
 	// The order counts: a text or more from String on, something with properties from Object on.
-	enum Tag { Number = 0, Undefined = 1, Null = 2, Hole = 3, Boolean = 4, Symbol = 7, String = 8, Rope = 9, Object = 16, Array = 17, Function = 18, Cell = 32, Literal = 33 }
+	enum Tag { Number = 0, Undefined = 1, Null = 2, Hole = 3, Boolean = 4, BigInt = 5, Symbol = 7, String = 8, Rope = 9, Object = 16, Array = 17, Function = 18, Cell = 32, Literal = 33 }
 
 	// A value of a script: a number, or a tag and an object. Two layouts for the same members.
 	//
@@ -174,6 +174,7 @@ namespace JsEngine
 				case Tag.Number: return Number != 0 && !double.IsNaN(Number);
 				case Tag.Boolean: return Payload;
 				case Tag.String: return ((string)Object).Length > 0;
+				case Tag.BigInt: return ((BigInt)Object).Digits.Length > 0;
 				case Tag.Rope:
 				case Tag.Symbol: return true;
 				default: return false;
@@ -191,7 +192,7 @@ namespace JsEngine
 			if (a.IsText)
 				return b.IsText && (ReferenceEquals(a.Object, b.Object) || Rope.LengthOf(a.Object) == Rope.LengthOf(b.Object) && Rope.TextOf(a.Object) == Rope.TextOf(b.Object));
 
-			return SameBits(ref a, ref b) && ReferenceEquals(a.Object, b.Object);
+			return SameBits(ref a, ref b) && (ReferenceEquals(a.Object, b.Object) || a.Is(Tag.BigInt) && BigInt.Same((BigInt)a.Object, (BigInt)b.Object));
 		}
 
 		// For a table of constants: 0 and -0 are two, NaN is one.

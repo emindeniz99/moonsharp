@@ -105,7 +105,7 @@ namespace JsEngine
 						return false;
 
 					Value none = Value.Undefined;
-					int k = t.Find(ref (n > 0 ? ref r.Stack[at + 1] : ref none));
+					int k = t.Find(r, ref (n > 0 ? ref r.Stack[at + 1] : ref none));
 
 					if (k < 0)
 						r.Stack[to].SetEmpty(Tag.Undefined);
@@ -143,13 +143,13 @@ namespace JsEngine
 			{
 				Table t;
 				Value key = r.Argument(at, n, 0);
-				return r.ThisTable(at, isSet, "has", out t) && r.Return(to, Value.Of(t.Find(ref key) >= 0));
+				return r.ThisTable(at, isSet, "has", out t) && r.Return(to, Value.Of(t.Find(r, ref key) >= 0));
 			});
 			Method(proto, "delete", 1, (r, at, n, to) =>
 			{
 				Table t;
 				Value key = r.Argument(at, n, 0);
-				return r.ThisTable(at, isSet, "delete", out t) && r.Return(to, Value.Of(t.Remove(ref key)));
+				return r.ThisTable(at, isSet, "delete", out t) && r.Return(to, Value.Of(t.Remove(r, ref key)));
 			});
 			Method(proto, "clear", 0, (r, at, n, to) =>
 			{
@@ -248,7 +248,7 @@ namespace JsEngine
 			Stack[c].Set(ref made);
 
 			if (items.IsNullish)
-				return Return(to, made);
+				return HasPrototype(target, shape) && Return(to, made);
 
 			if (!Get(ref made, adds, c + 1))
 				return false;
@@ -281,7 +281,7 @@ namespace JsEngine
 				ok = ok && Call(add, c + 4, adds == m_NameSet ? 2 : 1, c + 4) && Work(1);
 			}
 
-			return ok ? Return(to, made) : CloseIterator(c + 2, true);
+			return ok ? HasPrototype(target, shape) && Return(to, made) : CloseIterator(c + 2, true);
 		}
 
 		// ---- weak ones ----
@@ -439,7 +439,7 @@ namespace JsEngine
 				return ((string)v.Object).GetHashCode();
 
 			if (v.Object != null)
-				return RuntimeHelpers.GetHashCode(v.Object);
+				return v.Is(Tag.BigInt) ? ((BigInt)v.Object).Hash() : RuntimeHelpers.GetHashCode(v.Object);
 
 			return v.IsBoolean && v.IsTrue ? 1 : (int)v.Type + 1;
 		}
@@ -450,7 +450,7 @@ namespace JsEngine
 		}
 
 		// The place of a key, or -1. The key becomes a text if it is a rope.
-		public int Find(ref Value key)
+		public int Find(Runtime runtime, ref Value key)
 		{
 			if (key.Is(Tag.Rope))
 				key.SetObject(Tag.String, Rope.TextOf(key.Object));
@@ -461,18 +461,27 @@ namespace JsEngine
 			if (key.Object != null && m_LastAt < End && ReferenceEquals(Keys[m_LastAt].Object, key.Object))
 				return m_LastAt;
 
-			int hash = HashOf(ref key);
+			int hash = HashOf(ref key), steps = 0, k = m_Buckets[(hash ^ (int)((uint)hash >> 16)) & (m_Buckets.Length - 1)];
 
-			for (int k = m_Buckets[(hash ^ (int)((uint)hash >> 16)) & (m_Buckets.Length - 1)]; k >= 0; k = m_Next[k])
-				if (m_Hashes[k] == hash && Same(ref Keys[k], ref key))
-					return m_LastAt = k;
+			for (; k >= 0 && !(m_Hashes[k] == hash && Same(ref Keys[k], ref key)); k = m_Next[k])
+				steps++;
 
-			return -1;
+			// A long text has to be read, and a script can choose keys whose hashes collide.
+			if (key.IsString)
+				steps += ((string)key.Object).Length >> 2;
+
+			if (steps > 32)
+				runtime.CountText(steps);
+
+			if (k >= 0)
+				m_LastAt = k;
+
+			return k;
 		}
 
 		public bool Set(Runtime runtime, ref Value key, ref Value value)
 		{
-			int k = Find(ref key);
+			int k = Find(runtime, ref key);
 
 			if (k < 0)
 			{
@@ -554,9 +563,9 @@ namespace JsEngine
 			return true;
 		}
 
-		public bool Remove(ref Value key)
+		public bool Remove(Runtime runtime, ref Value key)
 		{
-			int k = Find(ref key);
+			int k = Find(runtime, ref key);
 
 			if (k < 0)
 				return false;

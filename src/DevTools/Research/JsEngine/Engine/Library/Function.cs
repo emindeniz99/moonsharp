@@ -32,7 +32,7 @@ namespace JsEngine
 			Method(FunctionProto, "call", 1, (r, at, n, to) =>
 			{
 				if (!r.Stack[at].IsFunction)
-					return r.FailType(SourceAt(r.m_Frames[r.m_FrameCount - 1].Function.Code, r.m_Pc - 1) + " is not a function");
+					return r.FailType((r.m_FrameCount > 0 ? SourceAt(r.m_Frames[r.m_FrameCount - 1].Function.Code, r.m_Pc - 1) : r.TextOf(r.Stack[at])) + " is not a function"); // no frame: a promise calls it
 
 				var f = (JsFunction)r.Stack[at].Object;
 
@@ -237,6 +237,7 @@ namespace JsEngine
 			if (f.Native != null)
 			{
 				NewTarget = target;
+				m_ReadFor = null;
 				ok = f.Native(this, at, count, to) && (target == f || f.Native.Target is BoundFunction || f.Native.Target is ProxyTarget || Adopt(to, target)); // a bound one has seen to it
 			}
 			else
@@ -295,11 +296,15 @@ namespace JsEngine
 		bool FunctionFromText(int at, int n, int to, string start)
 		{
 			string parameters = "", body = "", text;
+			long held = m_HeldBytes;
 
 			for (int k = 0; k < n; k++)
 			{
-				if (!ToText(ref Stack[at + 1 + k], out text))
+				if (!ToText(ref Stack[at + 1 + k], out text) || !HoldText(text))
+				{
+					m_HeldBytes = held;
 					return false;
+				}
 
 				if (k == n - 1)
 					body = text;
@@ -307,10 +312,12 @@ namespace JsEngine
 					parameters += (k > 0 ? "," : "") + text;
 			}
 
-			string source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
+			m_HeldBytes = held;
+			// Inside, the name is not known: it is compiled without one, at the same places.
+			string source = "(" + start + "          (" + parameters + "\n) {\n" + body + "\n})";
 
 			// Each part has to be right alone: "*/) {" and "/*" are none.
-			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !CanRead("(" + start + " anonymous(" + parameters + "\n) {\n})") || !CanRead("(" + start + " anonymous(\n) {\n" + body + "\n})") || !CanRead(source))
+			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !CanRead("(" + start + "(" + parameters + "\n) {\n})") || !CanRead("(" + start + "(\n) {\n" + body + "\n})") || !CanRead(source))
 				return false;
 
 			int c;
@@ -319,6 +326,8 @@ namespace JsEngine
 				return false;
 
 			var made = (JsFunction)Stack[c].Object;
+			made.Name = "anonymous";
+			made.Code.Source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
 			made.Code.Start = 1;
 			made.Code.End = source.Length - 1;
 			return Return(to, Value.Of(made));
@@ -327,7 +336,13 @@ namespace JsEngine
 		bool CanRead(string source)
 		{
 			Parsing.ParseError error;
-			return Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error) != null || Fail("SyntaxError", error.Message);
+			Parsing.Program program = Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error);
+
+			if (program == null)
+				return Fail("SyntaxError", error.Message);
+
+			var all = program.Body.Length == 1 ? program.Body[0] as Parsing.ExpressionStatement : null;
+			return all != null && all.Expression is Parsing.FunctionNode || Fail("SyntaxError", "Unexpected token '}'");
 		}
 	}
 }

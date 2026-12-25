@@ -12,7 +12,7 @@ namespace JsEngine
 		public readonly PlainObject Global;
 		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
-		readonly Many<JsArray> m_Joining = new Many<JsArray>();
+		readonly Many<JsObject> m_Joining = new Many<JsObject>();
 		readonly string[] m_Numbers = new string[1024];
 		readonly string[] m_Characters = new string[128];
 
@@ -29,9 +29,9 @@ namespace JsEngine
 
 			ObjectProto = new PlainObject(new Shape(null)) { IsProto = true };
 			ObjectShape = new Shape(ObjectProto);
-			FunctionProto = NewProto();
+			FunctionProto = new JsFunction { Name = "", Native = (r, at, n, to) => r.Return(to, Value.Undefined), Shape = ObjectShape, IsProto = true };
 			FunctionShape = new Shape(FunctionProto);
-			ArrayProto = NewProto();
+			ArrayProto = new JsArray(ObjectShape, new Value[0], 0) { IsProto = true };
 			StringProto = NewProto();
 			SymbolProto = NewProto();
 			NumberProto = NewProto();
@@ -56,6 +56,8 @@ namespace JsEngine
 			SymbolSearch = NewSymbol("Symbol.search");
 			SymbolSplit = NewSymbol("Symbol.split");
 
+			Define(FunctionProto, NameLength, Flags.Configurable, Value.Of(0.0));
+			Define(FunctionProto, NameName, Flags.Configurable, Value.Of(""));
 			SetupObject();
 			SetupFunction();
 			SetupReflect();
@@ -103,6 +105,19 @@ namespace JsEngine
 			VisitWeak(meter);
 			VisitModules(meter);
 			VisitTimers(meter);
+			meter.Count(m_HeldBytes);
+
+			if (m_SymbolsByKey != null)
+				foreach (Name symbol in m_SymbolsByKey.Values)
+					meter.Add(symbol);
+
+			if (m_Timers != null)
+				foreach (string label in m_Timers.Keys)
+					meter.Add(label);
+
+			if (m_Counters != null)
+				foreach (string label in m_Counters.Keys)
+					meter.Add(label);
 
 			foreach (ScriptVariable v in m_ScriptVariables.Values)
 				meter.Add(v.Cell);
@@ -135,7 +150,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return FailRefused(e);
+				return !m_Stopped && FailRefused(e); // a big integer in it can meet a limit
 			}
 			catch (NotSupportedException e)
 			{
@@ -149,6 +164,7 @@ namespace JsEngine
 		public string TextOf(Value v)
 		{
 			string text;
+			StartClock();
 			return ToText(ref v, out text) ? text : "[object]";
 		}
 
@@ -235,11 +251,42 @@ namespace JsEngine
 			return f;
 		}
 
-		// The class c, which extends R(heritage), into Stack[to].
-		bool MakeClass(FunctionCode function, ClassCode c, int bp, Cell[] cells, int heritage, int to)
+		FunctionCode CodeFor(FunctionCode code, Dictionary<Name, Name> names)
 		{
+			if (names == null)
+				return code;
+
+			FunctionCode own = code.With(names);
+			Charge(own.CopiedBytes);
+			return own;
+		}
+
+		// The class c, which extends R(heritage), into Stack[to].
+		bool MakeClass(FunctionCode function, ClassCode c, int bp, Cell[] cells, int heritage, int to, bool hasPrivate)
+		{
+			Dictionary<Name, Name> names = null;
+
+			if (hasPrivate)
+			{
+				if (c.WasMade)
+				{
+					names = new Dictionary<Name, Name>();
+
+					foreach (Name old in c.Privates)
+						names[old] = new Name(null, old.Description, unchecked(old.Hash + ++m_SymbolCount * (int)2654435769), true);
+
+					foreach (Name old in c.Privates)
+						names[old].Brand = old.Brand != null ? names[old.Brand] : null;
+
+					Charge(100 + 90 * names.Count);
+				}
+
+				c.WasMade = true;
+				Stack[to + 1] = names != null ? Value.Of(Tag.Literal, names) : Value.Undefined;
+			}
+
 			JsFunction outer = m_Frames[m_FrameCount - 1].Function;
-			JsFunction f = MakeClosure(function.Functions[c.Constructor], bp, cells, outer);
+			JsFunction f = MakeClosure(CodeFor(function.Functions[c.Constructor], names), bp, cells, outer);
 			f.Name = c.Name;
 			f.IsClass = true;
 			PropertiesOf(f);
@@ -271,7 +318,7 @@ namespace JsEngine
 			}
 
 			for (int k = 0; k < c.Names.Length; k++)
-				AddMethod(c.Statics[k] ? f : proto, c.Names[k], MakeClosure(function.Functions[c.Functions[k]], bp, cells, outer), c.Kinds[k], Flags.None);
+				AddMethod(c.Statics[k] ? f : proto, names != null && c.Names[k].IsPrivate ? names[c.Names[k]] : c.Names[k], MakeClosure(CodeFor(function.Functions[c.Functions[k]], names), bp, cells, outer), c.Kinds[k], Flags.None);
 
 			Stack[to].SetObject(Tag.Function, f);
 			return true;
@@ -283,7 +330,7 @@ namespace JsEngine
 			f.Home = target;
 
 			if (kind == MemberKind.Method)
-				Define(target, name, Flags.Writable | Flags.Configurable | enumerable, member);
+				Define(target, name, (name.IsPrivate ? Flags.None : Flags.Writable) | Flags.Configurable | enumerable, member);
 			else if (kind == MemberKind.Getter)
 				DefineAccessors(ref on, name, ref member, ref none, Flags.Configurable | enumerable);
 			else
@@ -296,6 +343,13 @@ namespace JsEngine
 
 			foreach (Name key in literal.Keys)
 				s = s.With(key);
+
+			// With more names than shapes have in common the shape belongs to this one object, and the next one needs its own.
+			if (s.IsOwn)
+			{
+				Charge(80 * s.Count);
+				return s;
+			}
 
 			return literal.Shape = s;
 		}
@@ -332,7 +386,7 @@ namespace JsEngine
 
 			JsArray o = (JsArray)Stack[a].Object;
 
-			if (a + o.Length + 1 > Stack.Length && !Grow(a + o.Length + 1))
+			if (!Work(o.Length >> 2) || a + o.Length + 1 > Stack.Length && !Grow(a + o.Length + 1))
 				return -1;
 
 			for (int k = 0; k < o.Length; k++)

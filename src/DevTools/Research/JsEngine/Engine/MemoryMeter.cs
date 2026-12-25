@@ -80,6 +80,7 @@ namespace JsEngine
 				case Name name:
 					m_Bytes += Name.Bytes;
 					Add(name.Text);
+					Add(name.Description);
 					Add(name.Entries);
 					break;
 				case Shape shape:
@@ -96,8 +97,12 @@ namespace JsEngine
 				case JsFunction f:
 					m_Bytes += JsFunction.Bytes;
 					AddFields(f);
+					Add(f.Code);
 					Add(f.Home);
 					Add(f.Instance);
+
+					if (f.Code != null)
+						m_Bytes += f.Code.CopiedBytes;
 
 					if (f.Values != null)
 						Add(f.Values, f.Values.Length);
@@ -109,6 +114,9 @@ namespace JsEngine
 						foreach (Cell cell in f.Cells)
 							Add(cell);
 
+					break;
+				case FunctionCode code:
+					code.Visit(this);
 					break;
 				case Cell cell:
 					m_Bytes += 40;

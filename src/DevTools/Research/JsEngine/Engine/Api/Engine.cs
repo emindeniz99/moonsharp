@@ -7,7 +7,7 @@ namespace JsEngine
 	/// A JavaScript engine: its own globals, library and limits. Several can live beside each other and share nothing. One thread at a time may use an
 	/// engine and its values; it may be made on one thread and used on another later.
 	/// </summary>
-	public sealed class Engine : IDisposable
+	public sealed partial class Engine : IDisposable
 	{
 		readonly Action<JsException> m_UnhandledError;
 		Runtime m_Runtime; // null after Dispose
@@ -49,9 +49,9 @@ namespace JsEngine
 			// Last: what every engine has does not count.
 			if (options.MemoryLimit > 0)
 			{
-				long own;
-				new MemoryMeter().Measure(r, long.MaxValue, out own);
-				r.MemoryLimit = options.MemoryLimit + own;
+				long held;
+				new MemoryMeter().Measure(r, long.MaxValue, out held);
+				r.MemoryLimit = options.MemoryLimit + held;
 			}
 
 			m_Runtime = r;
@@ -69,7 +69,7 @@ namespace JsEngine
 		public JsValue Run(string code, string fileName = "script.js") { return Compile(code, fileName).Run(); }
 
 		/// <summary>Reads a script without running it. A mistake in its syntax is an exception here.</summary>
-		public JsScript Compile(string code, string fileName = "script.js")
+		public CompiledScript Compile(string code, string fileName = "script.js")
 		{
 			if (code == null || fileName == null)
 				throw new ArgumentNullException(code == null ? nameof(code) : nameof(fileName));
@@ -79,7 +79,7 @@ namespace JsEngine
 
 			try
 			{
-				return new JsScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
+				return new CompiledScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
 			}
 			catch (JsError e)
 			{
@@ -125,6 +125,10 @@ namespace JsEngine
 			Runtime r = Used;
 			JsException first = null;
 			r.Advance(deltaSeconds);
+
+			if (m_Registry != null)
+				m_Registry.Settle();
+
 			Try(null, ref first);
 
 			for (TimerData timer; (timer = r.NextTimer()) != null;)
@@ -161,7 +165,7 @@ namespace JsEngine
 			Runtime r = m_Runtime;
 			JsException first = null;
 
-			if (r.HasJobs)
+			if (r.HasWork)
 				Outside(Doing.Call, Value.Of(r.JobRunner), Value.Undefined, 0, null);
 
 			for (Value reason; r.TakeUnhandled(out reason);)
@@ -203,6 +207,9 @@ namespace JsEngine
 		{
 			if (m_Thread != 0)
 				throw new InvalidOperationException("the engine is running a script");
+
+			if (m_Registry != null)
+				m_Registry.Dispose();
 
 			m_Runtime = null;
 		}
@@ -276,7 +283,7 @@ namespace JsEngine
 			return state != PromiseState.Pending;
 		}
 
-		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject }
+		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach }
 
 		// The one way into the runtime for whatever can run code of a script. o is what it is done to: the object, the function, the promise. With more than three
 		// arguments they are in `more`.
@@ -319,6 +326,9 @@ namespace JsEngine
 							r.RejectPromise((JsObject)o.Object, r.NewError(r.TextOf(r.Stack[at + 1])));
 							ok = true;
 							break;
+						case Doing.Attach:
+							ok = m_Registry.Attach((JsFunction)o.Object, more, at);
+							break;
 						case Doing.Invoke:
 							ok = r.CallMethod(o, key, at, count);
 							break;
@@ -352,6 +362,14 @@ namespace JsEngine
 			return e == null ? result : throw e;
 		}
 
+		// An exception of C# in a call from a script becomes an error; what another script threw goes on as it was.
+		internal bool Failed(Runtime r, Exception e)
+		{
+			// No filter: with the il2cpp before Unity 6 an exception that passes one loses its stack trace.
+			var ours = e as JsException;
+			return ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(this) ? r.Rethrow(ours.Value.For(this), ours.IsLimit) : r.FailFor(e);
+		}
+
 		// A function of C# that a script calls.
 		bool CallBack(JsCallback callback, int at, int count, int to)
 		{
@@ -365,9 +383,7 @@ namespace JsEngine
 			}
 			catch (Exception e)
 			{
-				// No filter: with the il2cpp before Unity 6 an exception that passes one loses its stack trace.
-				var ours = e as JsException;
-				return ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(this) ? r.Rethrow(ours.Value.For(this), ours.IsLimit) : r.FailFor(e);
+				return Failed(r, e);
 			}
 		}
 	}

@@ -15,11 +15,14 @@ namespace JsEngine
 				{
 					string message = null;
 
+					if (!r.ReadPrototype(r.m_ErrorProtos[name]))
+						return false;
+
 					if (n > 0 && !r.Stack[at + 1].IsUndefined && !r.ToText(ref r.Stack[at + 1], out message))
 						return false;
 
 					// Of a class that extends this one the constructor is no part of the way to the error either.
-					JsObject error = r.MakeError(r.m_ErrorProtos[name], message, r.NewTarget != null && r.NewTarget.Native == null ? r.NewTarget : null);
+					JsObject error = r.MakeError(proto, message, r.NewTarget != null && r.NewTarget.Native == null ? r.NewTarget : null);
 					return r.AddCause(error, r.Argument(at, n, 1)) && r.Return(to, Value.Of(error));
 				});
 				Define(proto, NameName, Flags.Writable | Flags.Configurable, Value.Of(name));
@@ -32,6 +35,9 @@ namespace JsEngine
 			{
 				string message = null;
 				int list;
+
+				if (!r.ReadPrototype(r.m_ErrorProtos["AggregateError"]))
+					return false;
 
 				if (n > 1 && !r.Stack[at + 2].IsUndefined && !r.ToText(ref r.Stack[at + 2], out message) || !r.Reserve(1, out list) || !r.Return(list, r.Argument(at, n, 0)) || !r.ToList(list))
 					return false;
@@ -82,18 +88,18 @@ namespace JsEngine
 
 			Name cause = NameOf("cause", true);
 
-			for (JsObject o = ObjectOf(ref options); o != null; o = o.Shape.Proto)
-			{
-				if (o.Shape.Find(cause) < 0)
-					continue;
+			bool has;
 
-				if (!Reserve(1, out c) || !Get(ref options, cause, c))
-					return false;
+			if (!HasKey(ObjectOf(ref options), -1, cause, out has))
+				return false;
 
-				Define(error, cause, Flags.Writable | Flags.Configurable, Stack[c]);
+			if (!has)
 				return true;
-			}
 
+			if (!Reserve(1, out c) || !Get(ref options, cause, c))
+				return false;
+
+			Define(error, cause, Flags.Writable | Flags.Configurable, Stack[c]);
 			return true;
 		}
 

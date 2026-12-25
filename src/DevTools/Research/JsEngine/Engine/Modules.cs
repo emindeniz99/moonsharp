@@ -240,7 +240,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return FailRefused(e);
+				return !m_Stopped && FailRefused(e); // a big integer in it can meet a limit
 			}
 			catch (NotSupportedException e)
 			{

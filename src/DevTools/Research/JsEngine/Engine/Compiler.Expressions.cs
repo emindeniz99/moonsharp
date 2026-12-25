@@ -92,6 +92,7 @@ namespace JsEngine
 				case NodeKind.Identifier:
 					return !assigns && ((Identifier)e).Variable == v;
 				case NodeKind.NumericLiteral:
+				case NodeKind.BigIntLiteral:
 				case NodeKind.StringLiteral:
 				case NodeKind.BooleanLiteral:
 				case NodeKind.NullLiteral:
@@ -346,7 +347,7 @@ namespace JsEngine
 					GetMember(MakeReference((MemberExpression)e, null), to);
 					break;
 				case NodeKind.CallExpression:
-					Call(((CallExpression)e).Callee, ((CallExpression)e).Arguments, ((CallExpression)e).Optional, to);
+					Call(((CallExpression)e).Callee, ((CallExpression)e).Arguments, ((CallExpression)e).Optional, to, null, ((CallExpression)e).Eval);
 					break;
 				case NodeKind.NewExpression:
 					{
@@ -363,10 +364,14 @@ namespace JsEngine
 					Class((ClassNode)e, TakeName(((ClassNode)e).Id), to);
 					break;
 				case NodeKind.ArrayExpression:
-					Array(((ArrayExpression)e).Elements, to);
+					if (!Data(e, to))
+						Array(((ArrayExpression)e).Elements, to);
+
 					break;
 				case NodeKind.ObjectExpression:
-					Object((ObjectExpression)e, to);
+					if (!Data(e, to))
+						Object((ObjectExpression)e, to);
+
 					break;
 				case NodeKind.TemplateLiteral:
 					{
@@ -462,6 +467,12 @@ namespace JsEngine
 						if (target.Kind == NodeKind.ChainExpression)
 							throw NotYet("delete of a chain with ?.");
 
+						if (target.Kind == NodeKind.Identifier && ((Identifier)target).Dynamic)
+						{
+							DeleteDynamic((Identifier)target, to);
+							break;
+						}
+
 						if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && !((Identifier)target).Dynamic && (((Identifier)target).Name != "arguments" || !HasArguments()))
 						{
 							// A property of the global object.
@@ -496,7 +507,12 @@ namespace JsEngine
 					}
 					break;
 				case Operator.BitNot:
-					Emit(Op.Bits, to, Register(u.Argument), ~Constant(-1), 2);
+					{
+						// x ^ -1, but for a big integer that would mix two kinds: the text beside this -1 says that it is none of the script.
+						Value ones = Value.Of(-1);
+						ones.Object = "~";
+						Emit(Op.Bits, to, Register(u.Argument), ~Constant(ones), 2);
+					}
 					break;
 				default:
 					Emit(u.Operator == Operator.Not ? Op.Not : u.Operator == Operator.Minus ? Op.Neg : Op.ToNumber, to, Register(u.Argument), 0);
@@ -696,13 +712,14 @@ namespace JsEngine
 			public bool IsSuper, IsMade;
 		}
 
-		static string KeyText(Expression key)
+		string KeyText(Expression key)
 		{
 			switch (key.Kind)
 			{
 				case NodeKind.Identifier: return ((Identifier)key).Name;
 				case NodeKind.StringLiteral: return ((StringLiteral)key).Value;
 				case NodeKind.NumericLiteral: return Numerals.ToText(((NumericLiteral)key).Value);
+				case NodeKind.BigIntLiteral: return m_Runtime.TextOf(BigIntOf((BigIntLiteral)key));
 				case NodeKind.PrivateIdentifier: return "#" + ((PrivateIdentifier)key).Name;
 				default: throw NotYet("a key of the kind " + key.Kind);
 			}
@@ -825,6 +842,9 @@ namespace JsEngine
 			var o = (Operator)(a.Operator - Operator.Assign);
 			var id = a.Left as Identifier;
 
+			if (id != null && id.Dynamic)
+				return DynamicAssignment(a, id, o, to);
+
 			if (o == Operator.And || o == Operator.Or || o == Operator.Nullish)
 			{
 				if (to < 0)
@@ -941,12 +961,19 @@ namespace JsEngine
 			var id = u.Argument as Identifier;
 			Variable v = id != null ? InRegister(id) : null;
 			Reference member = default(Reference);
+			int holder = -1;
 
 			if (id == null)
 			{
 				member = MakeReference((MemberExpression)u.Argument, null, -1, true);
 				r = Temporary();
 				GetMember(member, r);
+			}
+			else if (id.Dynamic)
+			{
+				r = Temporary();
+				holder = Holder(id);
+				ReadFrom(holder, id, r);
 			}
 			else
 				r = v != null ? v.Slot : Read(id, Temporary());
@@ -956,14 +983,14 @@ namespace JsEngine
 			int old = same ? Temporary() : to;
 
 			if (!effect && !u.Prefix)
-				Emit(Op.ToNumber, old, r, 0);
+				Emit(Op.ToNumber, old, r, 0, 1);
 
 			Emit(Op.Inc, r, 0, 0, by);
 
 			if (id == null)
 				SetMember(member, r);
 			else if (v == null)
-				Write(id, r, false);
+				WriteTo(holder, id, r, false);
 
 			if (!effect && u.Prefix)
 				Move(to, r);
@@ -1052,7 +1079,7 @@ namespace JsEngine
 		}
 
 		// template: that of a tag, whose texts are the first argument.
-		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null)
+		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
 			int f = Temporary(2), place;
 			Op known;
@@ -1090,6 +1117,8 @@ namespace JsEngine
 				return;
 			}
 
+			bool isHeld = callee.Kind == NodeKind.Identifier && ((Identifier)callee).Dynamic;
+
 			// (a?.b)() keeps its this, and the chain ends at the parenthesis.
 			Rows<int> chain = m_Chain;
 			var inner = callee as ChainExpression;
@@ -1122,6 +1151,8 @@ namespace JsEngine
 
 				m_Next = save;
 			}
+			else if (isHeld)
+				DynamicCallee((Identifier)callee, f);
 			else if (template == null && !optional && (known = Known(callee, out place)) != Op.Call)
 			{
 				int given = Arguments(arguments);
@@ -1144,7 +1175,11 @@ namespace JsEngine
 				n++;
 
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
-			Emit(Op.Call, f, to, m == null ? 1 : 0, n);
+			int done = eval != null ? DirectEval(eval, f, to, n) : -1;
+			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);
+
+			if (done >= 0)
+				Patch(done, Here);
 		}
 
 		void Yield(YieldExpression y, int to)
@@ -1153,6 +1188,7 @@ namespace JsEngine
 
 			if (y.Delegate)
 			{
+				int waits = -1;
 				Expr(y.Argument, state);
 				Emit(m_IsAsync ? Op.AsyncOpen : Op.ForOfPrep, state, 0, 0);
 				Emit(Op.LoadK, t, Constant(Value.Undefined), 0);
@@ -1162,7 +1198,7 @@ namespace JsEngine
 				if (m_IsAsync)
 				{
 					Emit(Op.AsyncDelegate, state, t, 0);
-					Emit(Op.Await, t, t, 0);
+					waits = Emit(Op.Await, t, t, 0);
 					Emit(Op.AsyncDelegated, state, t, 0);
 				}
 				else
@@ -1176,6 +1212,10 @@ namespace JsEngine
 				m_Handlers.Add(new Handler { From = from, To = over, Target = Here, Register = t });
 				Emit(Op.LoadK, t + 1, Constant((int)ResumeMode.Throw), 0);
 				Emit(Op.Jmp, 0, 0, begin);
+
+				if (waits >= 0)
+					CloseAfterWait(state, waits, t, 2);
+
 				Patch(ended, Here);
 			}
 			else
@@ -1210,9 +1250,34 @@ namespace JsEngine
 			bool simple = elements.Length <= 50 && !System.Array.Exists(elements, e => e != null && e.Kind == NodeKind.SpreadElement);
 			int made = simple ? to : Temporary(), first = m_Next, count = 0;
 			bool isMade = false;
+			int look = simple ? elements.Length : 0; // where a run of data can begin
 
 			for (int k = 0; k <= elements.Length; k++)
 			{
+				int next;
+				DataLiteral run = null;
+
+				if (k == look && k < elements.Length)
+				{
+					run = Run(elements, k, out next);
+					look = next + (run == null ? 1 : 0);
+				}
+
+				if (run != null)
+				{
+					if (count > 0 || !isMade)
+						Emit(isMade ? Op.AddItems : Op.NewArray, made, first, count);
+
+					isMade = true;
+					m_Next = first;
+					count = 0;
+					EmitData(run, Temporary());
+					Emit(Op.AddList, made, first, 0, 1);
+					m_Next = first;
+					k = look - 1;
+					continue;
+				}
+
 				Expression e = k < elements.Length ? elements[k] : null;
 				bool spread = e != null && e.Kind == NodeKind.SpreadElement;
 
@@ -1263,7 +1328,8 @@ namespace JsEngine
 				var p = o.Properties[count] as Property;
 				string key = p == null || p.Computed || p.PropertyKind != PropertyKind.Init || UsesSuper(p.Value) ? null : KeyText(p.Key);
 
-				if (key == null || Runtime.IndexOf(key) >= 0 || key == "__proto__" || keys.IndexOf(m_Runtime.NameOf(key, true)) >= 0)
+				// What has more names goes on one by one: each takes a register here.
+				if (key == null || count == 200 || Runtime.IndexOf(key) >= 0 || key == "__proto__" || keys.IndexOf(m_Runtime.NameOf(key, true)) >= 0)
 					break;
 
 				keys.Add(m_Runtime.NameOf(key, true));
@@ -1351,7 +1417,9 @@ namespace JsEngine
 
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
-			int made = Temporary(), heritage = -1;
+			int made = Temporary(2), heritage = -1;
+			Name brand = null;
+			var own = new List<Name>();
 			m_Private = privates != null ? new Dictionary<string, Name>(privates) : new Dictionary<string, Name>();
 			FunctionNode constructor = null;
 			var names = new Many<Name>();
@@ -1366,8 +1434,8 @@ namespace JsEngine
 				var p = n as PropertyDefinition;
 				Expression key = m != null ? m.Key : p != null ? p.Key : null;
 
-				if (m != null && m.Value.Start > m.Start)
-					m.Value.Start = m.Start; // for its toString
+				if (m != null && m.Value.Start > m.NameStart)
+					m.Value.Start = m.NameStart; // for its toString
 
 				if (key != null && key.Kind == NodeKind.PrivateIdentifier)
 				{
@@ -1376,7 +1444,15 @@ namespace JsEngine
 
 					// A getter and a setter are one.
 					if (!m_Private.TryGetValue(text, out known) || privates != null && privates.ContainsKey(text) && privates[text] == known)
-						m_Private[text] = new Name(null, "#" + text, text.GetHashCode(), true);
+						own.Add(m_Private[text] = new Name(null, "#" + text, text.GetHashCode(), true));
+
+					if (m != null && !m.Static)
+					{
+						if (brand == null)
+							own.Add(brand = new Name(null, "a private method", c.Start, true));
+
+						m_Private[text].Brand = brand;
+					}
 				}
 
 				if (m != null && m.MethodKind == PropertyKind.Constructor)
@@ -1407,7 +1483,11 @@ namespace JsEngine
 			var code = new ClassCode { Name = name };
 
 			if (constructor != null)
+			{
 				code.Constructor = Function(constructor, name, c);
+				m_Functions[code.Constructor].Start = c.Start; // its toString is the whole class
+				m_Functions[code.Constructor].End = c.End;
+			}
 			else
 			{
 				var inner = new Compiler(m_Runtime, this, new Scope { Strict = true, Kind = ScopeKind.Function }, c.SuperClass != null ? FunctionKind.DerivedConstructor : FunctionKind.Constructor) { m_Class = c, m_Position = c.Start };
@@ -1429,6 +1509,9 @@ namespace JsEngine
 				m_Functions.Add(inner.Finish(name, 0, c.SuperClass != null));
 				code.Constructor = m_Functions.Count - 1;
 			}
+
+			m_Functions[code.Constructor].Start = c.Start;
+			m_Functions[code.Constructor].End = c.End;
 
 			foreach (Node n in c.Body)
 			{
@@ -1456,14 +1539,16 @@ namespace JsEngine
 			code.Functions = functions.ToArray();
 			code.Kinds = kinds.ToArray();
 			code.Statics = statics.ToArray();
+			code.Privates = own.Count > 0 ? own.ToArray() : null;
 			m_Classes.Add(code);
-			Emit(Op.Class, made, m_Classes.Count - 1, heritage);
+			Emit(Op.Class, made, m_Classes.Count - 1, heritage, own.Count > 0 ? 1 : 0);
+			Op closure = own.Count > 0 ? Op.MemberClosure : Op.Closure;
 
 			for (int k = 0; k < later.Count; k++)
 			{
 				MethodDefinition m = later[k];
 				int save = m_Next, key = m.Computed ? Expr(m.Key, Temporary()) : ~Constant(Value.Of(KeyText(m.Key))), f = Temporary();
-				Emit(Op.Closure, f, Function(m.Value, m.Computed ? "" : Prefix(m.MethodKind) + KeyText(m.Key)), 0);
+				Emit(closure, f, Function(m.Value, m.Computed ? "" : Prefix(m.MethodKind) + KeyText(m.Key)), made + 1);
 				Emit(Op.Method, made, key, f, (int)Member(m.MethodKind) | (m.Static ? 4 : 0));
 				m_Next = save;
 			}
@@ -1476,7 +1561,7 @@ namespace JsEngine
 			if (init >= 0)
 			{
 				int f = Temporary(2);
-				Emit(Op.Closure, f, init, 0);
+				Emit(closure, f, init, made + 1);
 				Emit(Op.SetHome, f, made, 0);
 				Move(f + 1, made);
 				Emit(Op.Call, f, f, 0, 0);

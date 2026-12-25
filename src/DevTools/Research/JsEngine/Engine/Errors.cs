@@ -139,19 +139,12 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		const int MostTraced = 100;
+		readonly TraceFrame[] m_Traced = new TraceFrame[MostTraced + 1]; // for Frames, empty outside
 		Name NameStack, NameTraceLimit;
 		JsFunction m_ErrorConstructor;
 		readonly Many<JsFunction> m_ErrorConstructors = new Many<JsFunction>();
 		JsFunction m_ThrownIn; // where the error that is on its way was thrown
 		int m_ThrownPc;
-
-		// Data of an error is its trace, and numbers as names need that place: the text of the stack becomes a property of its own.
-		void ForgetTrace(JsObject o)
-		{
-			var trace = (Trace)o.Data;
-			Define(o, NameStack, Flags.Writable | Flags.Configurable, Value.Of(TraceText(trace.Header ?? HeaderOf(o), trace.Frames)));
-			o.Data = null;
-		}
 
 		int TraceLimit()
 		{
@@ -170,7 +163,8 @@ namespace JsEngine
 			if (limit == 0 || m_FrameCount == 0)
 				return new TraceFrame[0];
 
-			var frames = new TraceFrame[Math.Min(limit, 2 * m_FrameCount)];
+			// How many there are is known at the end.
+			TraceFrame[] all = m_Traced;
 			int count = 0;
 			bool found = until == null, fromLibrary = m_NativeTop > 0;
 
@@ -206,7 +200,7 @@ namespace JsEngine
 						if (!found)
 							found = f == until;
 						else if (f != null && (m_ErrorConstructors.IndexOf(f) < 0 || count > 0))
-							frames[count++] = new TraceFrame { Function = f, This = self, Pc = -1, Constructs = call.Op == Op.New };
+							all[count++] = new TraceFrame { Function = f, This = self, Pc = -1, Constructs = call.Op == Op.New };
 					}
 				}
 
@@ -215,14 +209,15 @@ namespace JsEngine
 				if (!found)
 					found = frame.Function == until;
 				else if (count < limit)
-					frames[count++] = new TraceFrame { Function = frame.Function, This = Stack[frame.Base].Object, Pc = Math.Max(0, pc - 1), Constructs = frame.Constructs };
+					all[count++] = new TraceFrame { Function = frame.Function, This = Stack[frame.Base].Object, Pc = Math.Max(0, pc - 1), Constructs = frame.Constructs };
 			}
 
 			if (m_Reaction != null && found && count < limit)
-				AddWaiting(ref frames, ref count, limit);
+				AddWaiting(all, ref count, limit);
 
-			if (count < frames.Length)
-				Array.Resize(ref frames, count);
+			var frames = new TraceFrame[count];
+			Array.Copy(all, frames, count);
+			Array.Clear(all, 0, count);
 
 			Charge(24 + 32 * count);
 			return frames;
@@ -230,7 +225,7 @@ namespace JsEngine
 
 		// The functions that wait for the one that runs now, by the promises between them. It has to be now: when somebody reads the stack, they wait no longer.
 		// A promise for which more than one thing waits ends the way.
-		void AddWaiting(ref TraceFrame[] frames, ref int count, int limit)
+		void AddWaiting(TraceFrame[] frames, ref int count, int limit)
 		{
 			JsObject promise = PromiseBehind(m_Reaction);
 
@@ -246,13 +241,8 @@ namespace JsEngine
 				var combined = (next.OnFulfilled?.Data ?? next.OnRejected?.Data) as Combined ?? next.OnRejected?.Data as Combined;
 
 				if (g != null || combined != null && combined.Kind != Combination.Race)
-				{
-					if (count == frames.Length)
-						Array.Resize(ref frames, limit);
-
 					frames[count++] = g != null ? new TraceFrame { Function = g.Function, This = g.Registers?[0].Object, Pc = Math.Max(0, g.Pc - 1), Waits = true }
 						: new TraceFrame { This = combined, Pc = (next.OnFulfilled?.Data == combined ? next.OnFulfilled : next.OnRejected).InstanceSlots, Waits = true };
-				}
 
 				promise = combined != null ? combined.Target.Promise : PromiseBehind(next);
 			}
@@ -394,7 +384,7 @@ namespace JsEngine
 			start = -1;
 			end = SkipBack(s, end);
 
-			if (end == 0 || depth > 20)
+			if (end <= 0 || depth > 20)
 				return Something;
 
 			char last = s[end - 1];
@@ -601,7 +591,10 @@ namespace JsEngine
 				if (name != null)
 					for (; k < s.Length && s[k] != '}'; k++)
 						if (s[k] == '{' || s[k] == '[' || s[k] == '(')
-							k = Behind(s, k) - 1;
+						{
+							int end = Behind(s, k);
+							k = end < 0 ? s.Length : end - 1; // -1: a quote in a pattern has led it astray
+						}
 
 				for (k = name != null ? k + 1 : k; k < s.Length && IsBlank(s[k]); k++) { }
 
@@ -708,6 +701,7 @@ namespace JsEngine
 
 				return r.Return(to, Value.Undefined);
 			});
+			Method(m_ErrorConstructor, "isError", 1, (r, at, n, to) => { Value v = r.Argument(at, n, 0); return r.Return(to, Value.Of(v.IsObject && ((JsObject)v.Object).Kind == ObjectKind.Error)); });
 			Method(m_ErrorConstructor, "captureStackTrace", 2, (r, at, n, to) =>
 			{
 				JsObject o = n > 0 ? r.ObjectOf(ref r.Stack[at + 1]) : null;

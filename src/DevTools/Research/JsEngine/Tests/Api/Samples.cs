@@ -176,19 +176,55 @@ static class Samples
 	{
 		using var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays } });
 
-		JsScript script = engine.Compile("var runs = (globalThis.runs || 0) + 1; new Uint8Array(runs).length", "count.js");
+		CompiledScript script = engine.Compile("var runs = (globalThis.runs || 0) + 1; new Uint8Array(runs).length", "count.js");
 		script.Run();
 		double runs = script.Run().AsNumber();
 
 		Check.Same(2.0, runs);
 	}
 
+	public static void Classes()
+	{
+		using var engine = new Engine();
+		JsExports.AddTo(engine); // everything with [JsExport] in this assembly
+		var boss = new Boss();
+		engine.Global.Set("boss", engine.Export(boss));
+
+		engine.Run("boss.name = 'Troll'; boss.onHurt(n => { boss.name += n; }); const damage = (target, power) => target.hit(2 * power);");
+		Damage damage = engine.Run("damage").To<Damage>(); // once
+		int left = damage(boss, 5);
+		Boss same = engine.Run("boss").To<Boss>();
+
+		Check.Same(90, left);
+		Check.Same("Troll10", boss.Name);
+		Check.That(ReferenceEquals(boss, same), "another object");
+	}
+
 	public static void RunAll()
 	{
-		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled })
+		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled, Classes })
 		{
 			s_Log.Clear();
 			Check.Run("sample " + sample.Method.Name, sample);
 		}
 	}
 }
+
+[JsExport]
+public partial class Boss
+{
+	public int Hp { get; set; } = 100;
+	public string Name { get; set; } = "Ogre";
+	public event Action<int> Hurt;
+
+	public int Hit(int damage)
+	{
+		Hp -= damage;
+		Hurt?.Invoke(damage);
+		return Hp;
+	}
+
+	[JsHidden] public void Save() { }
+}
+
+[JsExport] public delegate int Damage(Boss target, int power);

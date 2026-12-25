@@ -53,7 +53,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Debug.Breakpoints += on ? 1 : -1;
 
 				// The first one: a running loop takes the slow path at its next instruction, as when a debugger is attached.
-				if (on && m_Debug.Breakpoints == 1)
+				if (m_Debug.RegisterTraps)
+					SetRegisterTraps();
+				else if (on && m_Debug.Breakpoints == 1)
 					m_Debug.Rearm(0);
 			}
 		}
@@ -67,7 +69,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private void LookOrRest(AttachedDebugger attached)
 		{
-			bool watch = attached.CurrentAction != DebuggerAction.ActionType.Run || m_Debug.Breakpoints > 0
+			bool watch = attached.CurrentAction != DebuggerAction.ActionType.Run || (m_Debug.Breakpoints > 0 && !m_Debug.RegisterTraps)
 				|| attached.Debugger.IsPauseRequested();
 
 			// What the debugger knew about the frames is old after a rest.

@@ -88,6 +88,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		InitArray,  // the next C positional values of table R(A) from R(B); N = 1: the last ones
 		VarArg,     // C values of the '...' in R(B) into R(A) ..; C = -1: all
 		LastArgs,   // the last argument R(A) of the call that follows is the ... in R(B): C# functions read it in place
+		Trap,       // only in RegisterProto.Run: asks the debugger (RegisterTrap), then runs the instruction of Code
 	}
 
 	internal struct RInstr
@@ -128,6 +129,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 	internal sealed class RegisterProto
 	{
 		public RInstr[] Code;
+		// What the loop runs: Code, or a copy with ROp.Trap at the start of each statement that has a breakpoint
+		// (Processor.SetRegisterTraps). Everything else reads Code.
+		public RInstr[] Run;
 		// For each instruction, the address of the stack instruction that does the same.
 		public int[] Stack;
 		public LuaValue[] K;

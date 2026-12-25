@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using MoonSharp.Interpreter.Debugging;
 using NUnit.Framework;
 
@@ -162,6 +163,89 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(600001, result.Number);
 			Assert.AreEqual("1,4", string.Join(",", debugger.Lines));
 			Assert.Less(debugger.PauseAsked, 200);
+		}
+
+		static void TrapsInRegisterCode(Script script)
+		{
+			object processor = typeof(Script).GetField("m_MainProcessor", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(script);
+			object context = processor.GetType().GetField("m_Debug", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(processor);
+			context.GetType().GetField("RegisterTraps").SetValue(context, true);
+		}
+
+		// Steps from a stop at a trap go on in stack code from the next statement.
+		[Test]
+		public void Debugger_AStepFromABreakpointInRegisterCode_StopsWhereStackCodeDoes()
+		{
+			var lines = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				var debugger = new TestDebugger();
+				Script script = ScriptWith(debugger);
+				script.DoString("local function g(x)\n  return x + 1\nend\nfunction f(n)\n  local sum = 0\n  for i = 1, n do\n    sum = g(sum)\n    sum = sum + i\n  end\n  return sum\nend");
+
+				if (k == 1)
+					TrapsInRegisterCode(script);
+
+				debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 7, null } });
+				debugger.Lines.Clear();
+				int stops = 0;
+				debugger.OnStop = () =>
+				{
+					// From the second stop on only steps stop it.
+					if (++stops == 2)
+						debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>());
+
+					return stops == 1 || stops > 8 ? DebuggerAction.ActionType.Run : stops < 6 ? DebuggerAction.ActionType.StepIn : DebuggerAction.ActionType.StepOver;
+				};
+				Assert.AreEqual(1325.0, script.Call(script.Globals["f"], 50).Number);
+				lines[k] = string.Join(",", debugger.Lines);
+			}
+
+			Assert.AreEqual("7,7,2,7,8,9,7,8,9", lines[0]);
+			// One difference: after the return of g the step ends at the next statement. Stack code can stop in the rest of
+			// line 7, where the result is stored.
+			Assert.AreEqual("7,7,2,8,9,7,8,9,7", lines[1]);
+		}
+
+		// A proof for docs/research/2026-12-24-debugger-registers.md: the breakpoint is a trap in the register code of f,
+		// the debugger does not look at the instructions, and f is register code before and after each stop.
+		[Test]
+		public void Debugger_ABreakpointInRegisterCode_IsHitWhileTheDebuggerRests()
+		{
+			var debugger = new TestDebugger();
+			Script script = ScriptWith(debugger);
+			script.DoString("function f(n)\n  local sum = 0\n  for i = 1, n do\n    local twice = i * 2\n    sum = sum + twice\n  end\n  return sum\nend");
+
+			TrapsInRegisterCode(script);
+
+			debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>() { { 5, null } });
+			var seen = new List<string>();
+			debugger.PauseAsked = 0;
+			debugger.Lines.Clear();
+			debugger.OnStop = () =>
+			{
+				seen.Add(string.Join(" ", debugger.Service.GetLocals(0).Where(l => l.Value != null).Select(l => l.Name + "=" + l.Value.ToPrintString()))
+					+ " in " + string.Join("<", debugger.Shown[WatchType.CallStack].Select(c => c.Name)));
+
+				// The third stop changes a local, the fourth takes the breakpoint away.
+				if (seen.Count == 3)
+					debugger.Service.SetVariable(debugger.Service.GetLocals(0).First(l => l.Name == "sum").LValue, DynValue.NewNumber(1000), 0);
+
+				if (seen.Count == 4)
+					debugger.Service.ResetBreakPoints(debugger.Sources.Last(), new Dictionary<int, DynamicExpression>());
+
+				return DebuggerAction.ActionType.Run;
+			};
+
+			DynValue result = script.Call(script.Globals["f"], 100000);
+
+			Assert.AreEqual("n=100000 sum=0 i=1 twice=2 in f|n=100000 sum=2 i=2 twice=4 in f|n=100000 sum=6 i=3 twice=6 in f|n=100000 sum=1006 i=4 twice=8 in f",
+				string.Join("|", seen.Select(s => s.Substring(0, s.IndexOf("<") < 0 ? s.Length : s.IndexOf("<")))));
+			Assert.AreEqual("5,5,5,5", string.Join(",", debugger.Lines));
+			Assert.AreEqual(100000.0 * 100001 + 1000 - 6, result.Number);
+			// 300,000 instructions of register code: the debugger was asked every 10,000, not before each.
+			Assert.Less(debugger.PauseAsked, 100);
 		}
 
 		[Test]

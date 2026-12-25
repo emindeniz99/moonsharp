@@ -84,6 +84,9 @@ namespace DotNetCoreTestRunner
 		{
 			// They read the embedded ILLink.Descriptors.xml, which the trimmer applies and then removes,
 			// so they cannot pass in any trimmed build. The trimmed builds themselves prove the file.
+			// They turn on a switch of the processor by reflection on private fields (a proof, docs/research/2026-12-24-debugger-registers.md).
+			"Debugger_ABreakpointInRegisterCode_IsHitWhileTheDebuggerRests",
+			"Debugger_AStepFromABreakpointInRegisterCode_StopsWhereStackCodeDoes",
 			"Descriptor_PreservesEveryModuleType",
 			"Descriptor_PreservesSelfRegisteredUserData",
 			"Descriptor_NamesOnlyTypesThatExist",

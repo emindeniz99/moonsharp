@@ -187,9 +187,12 @@ namespace MoonSharp.Interpreter.Tree
 			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Caches > short.MaxValue)
 				throw new Unsupported("too long");
 
+			RInstr[] code = m_Code.ToArray();
+
 			return new RegisterProto()
 			{
-				Code = m_Code.ToArray(),
+				Code = code,
+				Run = code,
 				Stack = m_Stack.ToArray(),
 				K = m_K.ToArray(),
 				Caches = new FieldCache[m_Caches],

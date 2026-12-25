@@ -235,6 +235,61 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// A statement with a breakpoint is about to start in register code. The debugger can stop here: the frame stays a
+		/// register frame, and the views read it as they read one for an error. A step that the user asks for goes on in
+		/// stack code from the next statement, through <see cref="RegisterCheckpoint"/>.
+		/// </summary>
+		private int RegisterTrap(RegisterProto p, int pc, int open)
+		{
+			AttachedDebugger attached = m_Debug.ActiveDebugger;
+			int address = p.Stack[pc];
+			SourceRef here = m_RootChunk.SourceOf(address);
+
+			if (attached == null || here == null || !here.Breakpoint)
+				return NO_ADDRESS;
+
+			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+			// As in a call that this instruction makes: the views take the instruction before SavedPc for the place and
+			// for the locals that have a value (IsDeclared, StackAddress).
+			frame.SavedPc = pc + 1;
+			frame.Results = Math.Max(open, 0) + 1;
+
+			if (IsBreakpointHit(attached, here))
+				BreakInDebugger(attached, address);
+
+			m_ExecutionStack.Peek().Results = 0;
+			return NO_ADDRESS;
+		}
+
+		/// <summary>
+		/// Puts a trap at the start of each statement of register code that has a breakpoint, and takes the others away.
+		/// A frame that runs sees it at its next checkpoint, call or return.
+		/// </summary>
+		private void SetRegisterTraps()
+		{
+			foreach (RegisterProto p in m_RootChunk.Registers)
+			{
+				if (p == null)
+					continue;
+
+				RInstr[] run = null;
+
+				foreach (RStatement s in p.Statements)
+				{
+					SourceRef source = s.Pc < p.Code.Length ? m_RootChunk.SourceOf(s.Address) : null;
+
+					if (source != null && source.Breakpoint)
+					{
+						run = run ?? (RInstr[])p.Code.Clone();
+						run[s.Pc].Op = ROp.Trap;
+					}
+				}
+
+				p.Run = run ?? p.Code;
+			}
+		}
+
+		/// <summary>
 		/// <see cref="LibraryWork"/> for register code, which holds the array of the value stack and references into it:
 		/// the interrupt handler can call Lua, so it waits for the checkpoint before the next instruction.
 		/// </summary>
@@ -1176,7 +1231,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				pc = frame.SavedPc;
 				open = frame.Results - 1;
 				frame.Results = 0;
-				code = p.Code;
+				code = p.Run;
 				K = p.K;
 				items = m_ValueStack.Items;
 				upvalues = frame.Function.Upvalues;
@@ -1193,12 +1248,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return address;
 
 					items = m_ValueStack.Items;
+					code = p.Run; // a breakpoint may have come
 				}
 
 				ref RInstr ins = ref code[pc++];
 
+			traps_done:
 				switch (ins.Op)
 				{
+					case ROp.Trap:
+						address = RegisterTrap(p, pc - 1, open);
+
+						if (address != NO_ADDRESS)
+							return address;
+
+						items = m_ValueStack.Items;
+						code = p.Run;
+						ins = ref p.Code[pc - 1];
+						goto traps_done;
 					case ROp.Move:
 						items[bp + ins.A].Set(ref items[bp + ins.B]);
 						continue;
@@ -2504,7 +2571,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 							bp = a + 1;
 							p = callee;
-							code = p.Code;
+							code = p.Run;
 							K = p.K;
 							pc = 0;
 							upvalues = closure.Upvalues;
@@ -2551,7 +2618,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 							p = frame.Function.Register;
 							pc = frame.SavedPc;
 							bp = frame.BasePointer;
-							code = p.Code;
+							code = p.Run;
 							K = p.K;
 							upvalues = frame.Function.Upvalues;
 							m_ValueStack.Count = bp + p.FrameSize;
@@ -2649,7 +2716,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					p = frame.Function.Register;
 					pc = frame.SavedPc;
 					bp = frame.BasePointer;
-					code = p.Code;
+					code = p.Run;
 					K = p.K;
 					upvalues = frame.Function.Upvalues;
 				}
@@ -2728,7 +2795,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				p = frame.Function.Register;
 				bp = frame.BasePointer;
 				pc = frame.SavedPc;
-				code = p.Code;
+				code = p.Run;
 				K = p.K;
 				upvalues = frame.Function.Upvalues;
 			}

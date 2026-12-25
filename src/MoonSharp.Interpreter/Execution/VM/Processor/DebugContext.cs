@@ -30,6 +30,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// How many SourceRefs have a breakpoint that Processor.SetBreakpoint has set.
 			public int Breakpoints;
+
+		// A proof (docs/research/2026-12-24-debugger-registers.md): breakpoints are traps in register code, and a
+		// debugger that only has breakpoints rests. Stack code does not see them then.
+		public bool RegisterTraps;
 			public List<SourceRef> BreakPoints = new List<SourceRef>();
 
 			// The loop decrements Countdown on every instruction and takes the slow path

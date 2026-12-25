@@ -222,7 +222,11 @@ namespace JsEngine
 				if (which < 0)
 					return FailRange("direction is needed: next or previous");
 
-				return self.Zone.FindChange(self.Epoch, which == 0, out found) ? Give(to, InZone(found, self.Zone)) : R.Return(to, Value.Null);
+				// It can be a search through two hundred years.
+				if (!R.Work(5000))
+					return false;
+
+				return self.Zone.FindChange(self.Epoch, which == 0, out found) && IsoDate.IsEpoch(found) ? Give(to, InZone(found, self.Zone)) : R.Return(to, Value.Null);
 			});
 			Method(proto, Kind.Zoned, "toInstant", 0, (self, at, n, to) => GiveInstant(to, self.Epoch));
 			Method(proto, Kind.Zoned, "toPlainDate", 0, (self, at, n, to) => GiveDate(to, self.Date));
@@ -358,7 +362,9 @@ namespace JsEngine
 				if (!FirstOf(self.Zone, self.Date, out start) || !FirstOf(self.Zone, self.Date.AddDays(1), out end))
 					return false;
 
-				epoch = start + (self.Epoch - start).Round(end - start, settings.Mode);
+				// When the clock goes back over midnight, the day comes again after its end. The text of the standard asserts that this cannot be; test262 wants the end of the day then
+				// (same-date-starts-twice.js).
+				epoch = start + (self.Epoch.CompareTo(end) < 0 ? self.Epoch - start : end - start - 1).Round(end - start, settings.Mode);
 				return IsEpoch(epoch) && Give(to, InZone(epoch, self.Zone));
 			}
 
@@ -428,7 +434,9 @@ namespace JsEngine
 			});
 		}
 
-		// The zone of the host, as Date has it.
-		Zone LocalZone() { return R.TimeZoneMinutes == 0 ? m_Utc : FixedZone(R.TimeZoneMinutes * NsPerMinute); }
+		Zone m_Here;
+
+		// The zone of the host: the one that it named, or that of Date.
+		Zone LocalZone() { return m_Here != null ? m_Here : R.TimeZoneMinutes == 0 ? m_Utc : FixedZone(R.TimeZoneMinutes * NsPerMinute); }
 	}
 }

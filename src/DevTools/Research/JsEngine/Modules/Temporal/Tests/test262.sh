@@ -26,7 +26,8 @@ others() { # FOLDER
   done
 }
 { grep -v -e '^feature Temporal' -e '^path ' "$runner/left-out/new-engine.txt"; others ""; } > "$out/left-out.txt"
-# The adapter of the runner with one line more.
-line='Library.BigInts.Install(m_Runtime);'; grep -qF "$line" "$runner/Bench/OwnEngine.cs"; sed "s/$line/& JsTemporal.Library.Install(m_Runtime);/" "$runner/Bench/OwnEngine.cs" > "$out/OwnEngine.cs"
+# The adapter of the runner with one line more. The zones are the files of the system, which are exact to the second; ZONES=system asks TimeZoneInfo.
+temporal='JsTemporal.With(name => System.IO.File.Exists("\/usr\/share\/zoneinfo\/" + name) ? System.IO.File.ReadAllBytes("\/usr\/share\/zoneinfo\/" + name) : null)'; [ "${ZONES:-}" != system ] || temporal=JsTemporal.Library
+line='Library.BigInts.Install(m_Runtime);'; grep -qF "$line" "$runner/Bench/OwnEngine.cs"; sed "s/$line/& ${temporal}.Install(m_Runtime);/" "$runner/Bench/OwnEngine.cs" > "$out/OwnEngine.cs"
 dotnet build "$runner/Bench" -c Release -v q -nologo -clp:"ErrorsOnly;NoSummary" -p:Others=false "-p:Engine=$here/../../../Engine/" "-p:TemporalAdapter=$out/OwnEngine.cs" "-p:CustomAfterMicrosoftCommonTargets=$here/test262.targets" -o "$out/bench"
 dotnet "$out/bench/bench.dll" run own --left-out "$out/left-out.txt" --timeout 10 --known "$here/$list.txt" "${run[@]}" 2> /dev/null

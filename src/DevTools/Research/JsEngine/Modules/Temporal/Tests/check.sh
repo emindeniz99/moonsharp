@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# check.sh [NODE]: builds the tests of Temporal and runs those that need nothing else; with a Node that has Temporal (random.sh) those that compare with it too, and with a folder of
+# time zones on this machine those of zones.sh. test262.sh and faults.py stand alone. Ends with 1 when something is not as it should be. SEEDS=20 runs more random calls.
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"; node="${1:-}"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; bad=0
+dotnet build "$here" -c Release -v q -nologo -clp:"ErrorsOnly;NoSummary" || exit 1
+ours() { timeout 100 dotnet "$here/bin/Release/net10.0/temporal-tests.dll" "$@"; }
+says() { echo "$1: $2"; [ "$2" = "$3" ] || bad=1; }
+ours host || bad=1
+says "plain-time.js" "$(ours run "$here/plain-time.js" | head -1 | cut -c1-34)" "13:00:00 23:03:00 01:02:09.004 fun"
+{ echo "const SEED = 1, COUNT = 50000;"; cat "$here/hostile.js"; } > "$tmp/hostile.js"; says "hostile calls" "$(ours run "$tmp/hostile.js" | grep -c '^[A-Z]')" 50000
+if [ -n "$node" ]; then
+  if [ -d /usr/share/zoneinfo/Europe ]; then export FOLDER=/usr/share/zoneinfo; fi
+  "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
+  SCRIPT=texts "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
+  SCRIPT=hostile "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
+  if [ -n "${FOLDER:-}" ]; then "$here/zones.sh" "$node" || bad=1; fi
+fi
+[ $bad = 0 ] && echo TEMPORAL_PASS
+exit $bad

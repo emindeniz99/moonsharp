@@ -7,7 +7,7 @@ file Modules/Jsx/JsxFile.cs
 
 == jsx-key-stays: the key is a property too
 file Modules/Jsx/JsxFile.cs
-- p.m_Stack[--p.m_Sp] = null;
+- p.m_Stack[--p.m_Sp] = default;
 + p.m_Sp += 0;
 
 == jsx-spread-child: one child that is a spread calls jsx and not jsxs

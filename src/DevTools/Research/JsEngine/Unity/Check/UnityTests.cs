@@ -515,6 +515,14 @@ static class UnityTests
 		JsGame.Start(new JsScripts("6", new Dictionary<string, string> { { "Assets/a.ts", "let n = 0; export default class extends JsBehaviour { update() { if (++n > 2) null.x; } }" } }), done);
 		for (int k = 0; k < 5; k++) Scene.Frame();
 		Equal("an error later is one of the game", told().Contains("good") && JsGame.Scripts.Version == "6", true);
+		// One file failed, once. New scripts that do not begin leave that as it is, so the next ones may fail there too.
+		Func<string, string, JsScripts> only = (version, a) => new JsScripts(version, new Dictionary<string, string> { { "Assets/a.ts", a } });
+		JsGame.Start(only("7", "let n = 0; export default class extends JsBehaviour { update() { if (++n === 3) null.x; } }"), done);
+		for (int k = 0; k < 5; k++) Scene.Frame();
+		told(); JsGame.Start(only("8", "import { none } from './b'; export default none;"), done); Scene.Frame();
+		Equal("scripts that do not begin", told().Contains("does not provide an export named 'none'") + JsGame.Scripts.Version, "True7");
+		JsGame.Start(only("9", "export default class extends JsBehaviour { update() { null.x; } }"), done); Scene.Frame(); Scene.Frame();
+		Equal("what failed before them is no fault of the next ones", told().Contains("good") + JsGame.Scripts.Version, "True9");
 		JsGame.Start(null, done); Scene.Frame(); Scene.Frame(); Equal("the own ones again", told() + (JsGame.Scripts == null), "good | own 1True");
 		JsGame.Start(make("7", "export const by = 7;"), done); JsGame.Start(make("8", "export const by = 8;"), done); Scene.Frame(); Scene.Frame();
 		Equal("two at once", told(), "(OperationCanceledException: JsGame.Start was called again) good | end; own 8");

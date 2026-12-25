@@ -5058,8 +5058,6 @@ that register code does not have run as before ([register-code.md](register-code
   `return f(n + 1, n, ...)`, takes long to get there; an instruction limit stops it.
 - Operators of rising priority inside each other, more than about 38 times `x or x and x == x .. x + x * -x ^ (`, are the syntax error "chunk
   has too many syntax levels". Stack code took five times as many, Lua takes 22.
-- A function with more than 16,000 registers, one for each local in all its blocks and for each value that waits, such as the elements of a
-  very long argument list, is the syntax error "function or expression needs too many registers". Stack code took any number; Lua takes 255.
 - The first chunk that runs costs .NET about 0.1 s once in a process, to compile the loop. Code that is compiled ahead, IL2CPP and
   NativeAOT, does not have this. A time limit of some milliseconds on the first script sees it.
 

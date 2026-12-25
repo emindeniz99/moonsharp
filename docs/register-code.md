@@ -27,5 +27,6 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#scripts-run-as-register
   ([research](research/2026-12-24-checked-register-code.md)) and then runs.
 - **Nothing for a debugger.** Breakpoints, steps, a pause and a debugger that comes in the middle of a run change nothing:
   register code asks the debugger where its statements start ([debugging.md](debugging.md#limits)).
-- **No function that a script can contain.** All have register code, of any length. More than 16,000 registers, one for each local, are a
-  syntax error.
+- **A function with more than 16,000 registers,** one for each local in all its blocks and for each value that waits, such as the
+  arguments of a call. Only that function; Lua refuses it, because it takes 200 locals and 255 registers. Every other function has
+  register code, of any length.

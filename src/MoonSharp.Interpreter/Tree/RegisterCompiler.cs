@@ -27,7 +27,7 @@ namespace MoonSharp.Interpreter.Tree
 
 	/// <summary>
 	/// Compiles functions to register code (RegisterProto.cs) after the stack
-	/// compiler: every one that the parser takes.
+	/// compiler: every one that the parser takes, but for those with more than MaxRegisters.
 	///
 	/// Register allocation follows Lua 5.2's lcode.c in spirit (ideas only, no code): temporaries are a stack
 	/// above the locals, and a call has its function and arguments in consecutive registers at the top, so the
@@ -35,6 +35,11 @@ namespace MoonSharp.Interpreter.Tree
 	/// </summary>
 	internal sealed class RegisterCompiler
 	{
+		// The function keeps its stack code. Lua refuses it: it has 255 registers, and 200 locals.
+		sealed class TooManyRegisters : Exception
+		{
+		}
+
 		// The calls of this class inside each other. The parser stops at 200 levels of blocks and expressions, of which one is two here
 		// at most, but for operators of many priorities in each other. Chains are no levels (Shorten).
 		const int MaxDepth = 450;
@@ -84,14 +89,24 @@ namespace MoonSharp.Interpreter.Tree
 
 				foreach (RegisterCandidate c in candidates)
 				{
+					RegisterProto p;
 					compiler.m_Far = compiler.m_TooFar = false;
-					RegisterProto p = compiler.Compile(c);
 
-					if (compiler.m_TooFar)
+					try
 					{
-						compiler.m_Far = true;
-						compiler.m_TooFar = false;
 						p = compiler.Compile(c);
+
+						if (compiler.m_TooFar)
+						{
+							compiler.m_Far = true;
+							compiler.m_TooFar = false;
+							p = compiler.Compile(c);
+						}
+					}
+					catch (TooManyRegisters)
+					{
+						InstructionFusion.FuseFunction(bc, c.Address);
+						continue;
 					}
 
 					bc.AddRegisterCode(c.Address, p);
@@ -341,7 +356,7 @@ namespace MoonSharp.Interpreter.Tree
 				m_Max = m_Next;
 
 			if (m_Next > MaxRegisters)
-				throw new SyntaxErrorException(m_Bc.Script, m_Bc.SourceOf(m_Address), "function or expression needs too many registers"); // as Lua says
+				throw new TooManyRegisters();
 
 			return r;
 		}
@@ -1126,7 +1141,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			foreach (string accessor in s.m_TableAccessors)
 			{
-				int next = Temporary();
+				int next = table < m_Locals ? Temporary() : table;
 				GetField(++address, next, table, accessor);
 				table = next;
 			}

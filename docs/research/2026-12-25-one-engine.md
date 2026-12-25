@@ -10,7 +10,7 @@ page says what "everything" still lacks, in what order to do it, and what can go
 
 ## Summary
 
-- **Every function has register code** since 2026-12-25: nine shapes had none.
+- **Every function has register code** since 2026-12-25, but one with more than 16,000 registers. Nine shapes had none.
 - **The debugger** needs stack code for nothing since `feat/debugger-no-way-out` [C].
 - **A dump** holds stack code and, beside it, register code; the load takes the names, positions, field keys and inner
   functions of the register code from the stack code of the same dump (`AddWhatStackCodeHas`,
@@ -21,9 +21,9 @@ page says what "everything" still lacks, in what order to do it, and what can go
 
 ## 1. The nine shapes
 
-All of them have register code now. `RegisterVm_TheFunctionsThatStayStackCode` listed them, and went with the last one:
-the way back to stack code (`Unsupported`) is gone from the register compiler, so a construct that it does not know ends
-the load [C]. For each: where the compiler gives up, why, and what moves it. Days are [U].
+All of them have register code now. `RegisterVm_TheFunctionsThatStayStackCode` listed them, and went with the last one: a
+construct that the register compiler does not know ends the load, and one way back to stack code is left, for a function
+with too many registers [C]. For each: where the compiler gives up, why, and what moves it. Days are [U].
 
 | Shape | Where it gives up | Why | What moves it | Days |
 |---|---|---|---|---|
@@ -38,9 +38,12 @@ the load [C]. For each: where the compiler gives up, why, and what moves it. Day
 | Blocks or expressions nested about 100 deep | `:485`, `MaxDepth = 100` | The register compiler calls itself for each level, as the check of a dump does | **Done:** what the parser takes, 200 levels, has register code. Two things were deep without being nested: a chain (`a + b + c`, `a or b`, `a.b.c`, `f()()()`) is a tree as deep as it is long, and the compiler now goes down it 32 operands at a time; `a .. b .. c` and `a ^ b ^ c` are loops. 5,000 links take 70 KB of stack. Measured with 190 levels on .NET 10: 199 KB for blocks where the parser takes 148, 223 for `if` where it takes 178, and no more than the parser for calls, tables, functions and loops; on Mono never more. The limit is 450 calls, which only operators of rising priority in each other meet, 38 times `x or x and x == x .. x + x * -x ^ (`: a syntax error then, with the parser's words; Lua ends at 22 of them (`RegisterVm_ChainsOfAnyLength`, `RegisterVm_NestingAsDeepAsTheParserTakes`, `RegisterVm_OperatorsNestedTooDeepAreASyntaxError`, three lines in `EndlessRecursions.cs`) | done |
 | More than 32,767 instructions, constants, field sites or inner functions | `:198`, `:233` | `RInstr.A`, `B`, `C` are 16 bits: jump targets, indexes into `K`, cache sites | **Done,** see below (`RegisterVm_AFunctionOfAnyLength`) | done |
 
-Also `:169` and `:292`, more than 16,000 registers (8,000 until the chains were done): Lua stops at 200 locals and 255
-registers, and a function that needs 16,000 is a generated one. **Done:** a syntax error in Lua's words, "function or
-expression needs too many registers" (`RegisterVm_TooManyRegistersAreASyntaxError`).
+**What is left:** a function with more than 16,000 registers, one for each local in all its blocks and one for each value
+that waits, such as the arguments of a call. An instruction names a register with 16 bits, of which the sign says
+"constant". Lua stops at 200 locals and 255 registers. Two tests hold that MoonSharp loads such a program:
+`Load_ManyUpvalues` (60,000 locals, and as many upvalues) and `RegisterVm_MoreRegistersThanAnInstructionCanName`. When
+the stack engine goes, it becomes a syntax error in Lua's words, "function or expression needs too many registers", and
+the two tests change; that is a decision (below).
 
 **The long function** is the one that real games have: a data file that is one table of 15,000 entries.
 
@@ -146,7 +149,9 @@ disk once, which a new format number does anyway.
 
 ## Needs a decision
 
-- `function(..., a)`: a syntax error as in Lua, or kept.
-- Nesting: the limit of Lua (200 levels, a syntax error) for both the parser and the register compiler, or deeper.
-- More than 8,000 registers in a function: refuse at compile.
+- A function with more than 16,000 registers, when the stack engine goes: the syntax error of Lua, as proposed in part 1,
+  or instructions that reach further. Nobody writes one by hand; a generated file can be one long list of locals.
 - `IDebugger.SetByteCode`: no longer called, or a listing of register code.
+
+Decided on the way: `function(..., a)` stays accepted in Lua 5.2, because refusing it would stop scripts that run, and
+nesting goes as deep as the parser takes it.

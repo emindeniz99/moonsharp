@@ -1341,25 +1341,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertRuns(registers, "", cases);
 		}
 
-		// A function has as many registers as locals in all its blocks, and the temporaries: 16,000 is the limit, a syntax error in the
-		// words of Lua 5.5. Stack code took any number.
-		[Test]
+		// A function has as many registers as locals in all its blocks, and the temporaries. With more than 16,000 it stays stack code, the
+		// only one that does. Lua refuses it.
+		[TestCase(true)]
+		[TestCase(false)]
 		[EveryLuaVersion]
-		public void RegisterVm_TooManyRegistersAreASyntaxError()
+		public void RegisterVm_MoreRegistersThanAnInstructionCanName(bool registers)
 		{
 			Script script = new Script(CoreModules.Preset_Complete);
-			script.Options.RegisterVm = true;
-			Assert.AreEqual(15990, script.DoString("local n = 0 " + Repeat("do local a = 1 n = n + a end ", 15990) + " return n").Number);
-			Assert.AreEqual(15900, script.DoString("return select('#'" + Repeat(", 1", 15900) + ")").Number);
+			script.Options.RegisterVm = registers;
 
-			foreach (string source in new[] { "\n" + Repeat("do local a = 1 end ", 16001), "\nreturn select('#'" + Repeat(", 1", 16001) + ")", "\nlocal function f() " + Repeat("local a = 1 ", 16001) + "end" })
+			foreach (int n in new[] { 15900, 16001, 40000 })
 			{
-				var ex = Assert.Throws<SyntaxErrorException>(() => script.DoString(source, null, "many"));
-				Assert.AreEqual("function or expression needs too many registers", ex.Message);
-				StringAssert.StartsWith("many:", ex.DecoratedMessage);
+				DynValue locals = script.DoString("return function() local n = 0 " + Repeat("do local a = 1 n = n + a end ", n) + " return n end");
+				Assert.AreEqual(n, script.Call(locals).Number);
+				DynValue arguments = script.DoString("return function() return (select('#'" + Repeat(", 1", n) + ")) end");
+				Assert.AreEqual(n, script.Call(arguments).Number);
+
+				// Another function of the chunk has its register code all the same.
+				DynValue both = script.LoadString("local function f(a) return a + 1 end local function g() " + Repeat("local a = 1 ", n) + " return f(a) end return g()");
+				Assert.AreEqual(2, script.Call(both).Number);
+				Assert.AreEqual(registers, IsRegisterCode(both));
 			}
 
-			Assert.AreEqual(1, script.DoString("return 1").Number, "the script works");
+			// One register for all the tables on the way to the last name.
+			DynValue table = script.DoString("a = {} a.a = a function a" + Repeat(".a", 40000) + ".f() return 7 end return a.f");
+			Assert.AreEqual(7, script.Call(table).Number);
 		}
 
 		// Detaches at its n-th stop.

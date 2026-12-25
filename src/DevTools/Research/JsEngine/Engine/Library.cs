@@ -397,8 +397,19 @@ namespace JsEngine
 		{
 			d = 0;
 
-			if (k < count && !ToNumber(ref Stack[at + 1 + k], out d))
-				return false;
+			if (k < count)
+			{
+				ref Value v = ref Stack[at + 1 + k];
+
+				if (v.IsNumber && (int)v.Number == v.Number)
+				{
+					d = v.Number;
+					return true;
+				}
+
+				if (!ToNumber(ref v, out d))
+					return false;
+			}
 
 			d = double.IsNaN(d) ? 0 : Math.Truncate(d);
 			return true;
@@ -410,7 +421,24 @@ namespace JsEngine
 			double d;
 			place = missing;
 
-			if (k >= count || Stack[at + 1 + k].IsUndefined)
+			if (k >= count)
+				return true;
+
+			ref Value v = ref Stack[at + 1 + k];
+
+			// Most are whole numbers.
+			if (v.IsNumber && (int)v.Number == v.Number)
+			{
+				place = (int)v.Number;
+
+				if (fromEnd && place < 0)
+					place += length;
+
+				place = place >= length ? length : place > 0 ? place : 0;
+				return true;
+			}
+
+			if (Stack[at + 1 + k].IsUndefined)
 				return true;
 
 			if (!WholeArgument(at, count, k, out d))
@@ -431,8 +459,10 @@ namespace JsEngine
 
 		bool ThisText(int at, out string s)
 		{
-			s = null;
-			return Stack[at].IsNullish ? FailType("String.prototype." + NativeName(at) + " called on null or undefined") : ToText(ref Stack[at], out s);
+			ref Value v = ref Stack[at];
+			s = v.IsString ? (string)v.Object : null;
+
+			return s != null || (v.IsNullish ? FailType("String.prototype." + NativeName(at) + " called on null or undefined") : ToText(ref v, out s));
 		}
 
 		bool FunctionArgument(int at, int count, int k, out JsFunction f)

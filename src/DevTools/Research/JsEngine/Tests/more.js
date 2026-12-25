@@ -22,5 +22,13 @@ add("text_chars", 100, function (n) { const t = "the quick brown fox jumps over 
 add("objects", 10000, function (n) { let o = null; for (let i = 0; i < n; i++) o = { x: i, y: i + 1, next: null }; return o.x + o.y; });
 add("closures", 10000, function (n) { let s = 0; for (let i = 0; i < n; i++) { const f = function (a) { return a + i; }; s = s + f(1); } return s; });
 add("two_results", 10000, function (n) { function split(v, k) { return [v % k, v + k]; } let s = 0; for (let i = 0; i < n; i++) { const [a, b] = split(i, 7); s = s + a - b; } return s; });
+add("text_codes", 200, function (n) { const t = "the quick brown fox jumps over the lazy dog"; let h = 7; for (let k = 0; k < n; k++) for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h; });
+add("text_cut", 5000, function (n) { const t = "player:12;health:90;speed:7"; let c = 0; for (let i = 0; i < n; i++) { const at = t.indexOf(":", i % 10); c = c + t.substring(at + 1, at + 3).length + t.slice(-2).length; } return c; });
+add("text_split", 1000, function (n) { let c = 0; for (let i = 0; i < n; i++) { const l = "sword,shield,potion,map,key".split(","); c = c + l.length + l.join(";").length; } return c; });
+add("text_append", 3000, function (n) { let s = "", c = 0; for (let i = 0; i < n; i++) { s += i % 10; if (i % 100 === 99) c = c + s.charCodeAt(i >> 1); } return c; });
+add("text_same", 10000, function (n) { const l = ["idle", "walk", "attack", "jump"]; const m = "at"; const w = m + "tack"; let c = 0; for (let i = 0; i < n; i++) { const s = l[i & 3]; if (s === "attack") c = c + 1; if (s === w) c = c + 2; if (s < "j") c = c + 3; } return c; });
+add("text_map", 5000, function (n) { const m = new Map(), l = []; for (let i = 0; i < 50; i++) l.push("item" + i); let c = 0; for (let i = 0; i < n; i++) { const k = l[i % 50]; m.set(k, (m.get(k) || 0) + 1); if (m.has("item7")) c = c + 1; } return c + m.size; });
+add("text_label", 3000, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + `hp ${i % 100}/${100} x${i & 7}`.length; return c; });
+add("small_calls", 10000, function (n) { function lerp(a, b, t) { return a + (b - a) * t; } function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; } const sq = x => x * x; let s = 0; for (let i = 0; i < n; i++) s = clamp(s + lerp(1, 3, 0.25) - sq(0.5), 0, 1000); return s; });
 return games;
 })()

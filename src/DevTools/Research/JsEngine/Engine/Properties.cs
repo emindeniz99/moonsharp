@@ -393,7 +393,7 @@ namespace JsEngine
 
 		bool ReadField(ref Value v, ref PropertyCache c, Name name, int to)
 		{
-			JsObject start = StartOf(ref v, name, "read");
+			JsObject start = v.IsString ? StringProto : StartOf(ref v, name, "read");
 
 			if (start == null)
 				return false;
@@ -401,7 +401,7 @@ namespace JsEngine
 			// The cache of a method of a text or a function: the loop looks at objects only.
 			if (start.Shape == c.Shape && c.Epoch == Epoch && c.Slot >= 0)
 			{
-				Stack[to].Set(ref (c.Holder ?? start).Slot(c.Slot));
+				Stack[to].Set(ref (c.Holder != null ? ref c.Holder.At(c.Slot) : ref start.Slot(c.Slot)));
 				return true;
 			}
 

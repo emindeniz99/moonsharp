@@ -17,19 +17,13 @@ namespace JsEngine.Editor
 	{
 		const string Declarations = "Assets/JsEngine.d.ts", Project = "Assets/tsconfig.json";
 
-		// What the engine itself has beside the standard library of ES2024.
-		const string Host = @"declare const console: Record<""log"" | ""info"" | ""warn"" | ""error"" | ""debug"" | ""trace"" | ""dir"" | ""table"" | ""group"" | ""groupEnd"" | ""count"" | ""time"" | ""timeEnd"" | ""assert"", (...values: unknown[]) => void>;
-declare function setTimeout(f: (...values: any[]) => void, milliseconds?: number, ...values: unknown[]): number;
-declare function setInterval(f: (...values: any[]) => void, milliseconds?: number, ...values: unknown[]): number;
-declare function clearTimeout(id: number | undefined): void;
-declare function clearInterval(id: number | undefined): void;
-";
+		const string Own = "Packages/org.moonsharp.jsengine/Editor/Types/";
 
 		[MenuItem("Assets/Create/JavaScript Types for Code Editors", false, 80)]
 		static void Create()
 		{
 			if (!File.Exists(Project))
-				File.WriteAllText(Project, "{\n    \"compilerOptions\": {\n        \"target\": \"ESNext\",\n        \"module\": \"ESNext\",\n        \"moduleResolution\": \"Bundler\",\n        \"lib\": [\"ESNext\"],\n        \"types\": [],\n        \"strict\": true,\n        \"noEmit\": true,\n        \"allowJs\": true,\n        \"checkJs\": false,\n        \"skipLibCheck\": true\n    }\n}\n");
+				File.WriteAllText(Project, AssetDatabase.LoadAssetAtPath<TextAsset>(Own + "tsconfig.json").text);
 
 			Write();
 			AssetDatabase.Refresh();
@@ -52,14 +46,19 @@ declare function clearInterval(id: number | undefined): void;
 
 		internal static string Text()
 		{
-			var text = new StringBuilder("// Written by the package JavaScript Engine whenever C# was compiled.\n\n").Append(Host);
+			var text = new StringBuilder("// Written by the package JavaScript Engine whenever C# was compiled.\n\n");
+
+			// The engine's own, and what UnityTypes adds by hand.
+			foreach (string file in new[] { "engine", "timers", "unity" })
+				text.Append(AssetDatabase.LoadAssetAtPath<JsFile>(Own + file + ".d.ts").Code).Append('\n');
+
 			var there = new HashSet<string>();
 			var all = new List<string>();
 
 			foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
 			{
-				Type exports = assembly.IsDynamic ? null : assembly.GetType("JsEngine.Generated.JsExports");
-				FieldInfo field = exports == null ? null : exports.GetField("Declarations");
+				Type exports = assembly.IsDynamic ? null : assembly.GetType("JsEngine.JsExports");
+				FieldInfo field = exports == null ? null : exports.GetField("TypeScript");
 
 				if (field != null)
 					all.Add((string)field.GetRawConstantValue());
@@ -67,10 +66,15 @@ declare function clearInterval(id: number | undefined): void;
 
 			all.Sort(StringComparer.Ordinal);
 
+			// Two assemblies can export the same type.
 			foreach (string one in all)
 				foreach (string type in one.Split(new[] { "\n\n" }, StringSplitOptions.RemoveEmptyEntries))
-					if (there.Add(type.Substring(0, type.IndexOf('{'))))
+				{
+					int name = type.IndexOf("declare ", StringComparison.Ordinal);
+
+					if (there.Add(type.Substring(name, type.IndexOf('{', name) - name)))
 						text.Append('\n').Append(type).Append('\n');
+				}
 
 			return text.ToString();
 		}

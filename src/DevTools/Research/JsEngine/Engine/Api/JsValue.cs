@@ -27,7 +27,7 @@ namespace JsEngine
 	/// A value of a script: a number, a text, an object .. It is a struct, so passing numbers makes no garbage. An object belongs to the engine that made
 	/// it, and lives as long as C# holds it. The memory limit does not count what only C# holds.
 	/// </summary>
-	public readonly struct JsValue : IEquatable<JsValue>
+	public readonly partial struct JsValue : IEquatable<JsValue>
 	{
 		// The owner of what is no object. Null means undefined, so that default(JsValue) is.
 		static readonly object s_Nobody = new object();
@@ -93,22 +93,6 @@ namespace JsEngine
 
 		/// <summary>The truth value. Nothing is converted: an exception if this is something else.</summary>
 		public bool AsBoolean() { return Type == JsType.Boolean ? m_Value.IsTrue : throw Wrong("true or false"); }
-
-		/// <summary>
-		/// This function as a delegate, or the C# object that <see cref="Engine.Export"/> made this from. T is an exported type; null and undefined give null, and
-		/// anything else is an exception. Keep a delegate rather than asking again: calling it is the fastest way from C# into a script and makes no garbage.
-		/// </summary>
-		public T To<T>() where T : class
-		{
-			if (IsNullish)
-				return null;
-
-			if (m_Value.IsFunction && typeof(Delegate).IsAssignableFrom(typeof(T)))
-				return Owner.Used.Types.DelegateOf((JsFunction)m_Value.Object, typeof(T)) as T
-					?? throw new InvalidCastException(typeof(T) + " has no generated code in this engine: it needs [JsExport] and JsExports.AddTo(engine)");
-
-			return (m_Value.IsObject ? ((PlainObject)m_Value.Object).Data as T : null) ?? throw Wrong("a " + typeof(T).Name);
-		}
 
 		/// <summary>The property with this name, undefined if there is none. A getter of the script runs.</summary>
 		public JsValue Get(string name) { return Owner.Read(m_Value, Value.Of(Known(name))); }

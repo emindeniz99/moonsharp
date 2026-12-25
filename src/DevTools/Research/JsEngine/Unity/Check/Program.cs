@@ -25,6 +25,7 @@ static class SampleCheck
 			return asset.mainObject;
 		};
 		Copy(Path.Combine(args[0], "Samples~"), "Assets");
+		Copy(Path.Combine(args[0], "Editor", "Types"), "Packages/org.moonsharp.jsengine/Editor/Types");
 
 		// JavaScript, and a change while the game runs
 		Scene.Play();
@@ -94,7 +95,7 @@ static class SampleCheck
 
 #if UNITY_EDITOR
 		string types = JsEngine.Editor.ScriptTypes.Text();
-		foreach (string line in new[] { "declare class Enemy extends MonoBehaviour {", "    onDamaged(listener: (obj: number) => void): () => void;", "    get goal(): Vector3;", "    set goal(value: Vector3Fields);", "declare function setTimeout(" })
+		foreach (string line in new[] { "declare class Enemy extends Component {", "\tonDamaged(f: (obj: number) => void): () => void;", "\tget goal(): Vector3;", "\tset goal(value: Vector3Like);", "declare function setTimeout<A extends unknown[]>(", "declare var console: Console;", "interface GameObject {" })
 			Is(line, types.Contains("\n" + line), true);
 #endif
 

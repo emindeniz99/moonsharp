@@ -18,6 +18,13 @@ namespace JsEngine.Generator
 		static readonly DiagnosticDescriptor s_Foreign = new DiagnosticDescriptor("JSX003", "Members of a type of another assembly are not there for scripts",
 			"{0} has members that are not there for scripts: {1}", "JsEngine", DiagnosticSeverity.Info, true);
 
+		// Global names of JavaScript that a type with the same name would hide.
+		static readonly HashSet<string> s_Taken = new HashSet<string>
+		{
+			"Object", "Function", "Array", "String", "Number", "Boolean", "Symbol", "BigInt", "Date", "Math", "JSON", "Reflect", "Proxy", "Promise", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "WeakRef",
+			"FinalizationRegistry", "Iterator", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError", "ArrayBuffer", "DataView", "NaN", "Infinity", "console"
+		};
+
 		public void Initialize(GeneratorInitializationContext context) { }
 
 		public void Execute(GeneratorExecutionContext context)
@@ -29,13 +36,10 @@ namespace JsEngine.Generator
 
 			var types = new Types();
 
-			foreach (INamedTypeSymbol t in TypesOf(compilation.Assembly))
-				Add(types.Exported, t);
+			types.ReadAssembly(compilation.Assembly, true);
 
-			// Such as those of Unity, which JsEngine.Unity exports: our members may have them, and AddTo of that assembly adds them.
 			foreach (IAssemblySymbol other in compilation.SourceModule.ReferencedAssemblySymbols)
-				if (other.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == "JsEngine")))
-					types.Elsewhere.UnionWith(TypesOf(other));
+				types.ReadAssembly(other, false);
 
 			Find(compilation.Assembly.GlobalNamespace, types.Exported);
 
@@ -46,6 +50,10 @@ namespace JsEngine.Generator
 			var ready = new List<INamedTypeSymbol>();
 			var names = new Dictionary<string, INamedTypeSymbol>();
 
+			foreach (INamedTypeSymbol t in types.Elsewhere)
+				if (t.TypeKind != TypeKind.Delegate)
+					names[types.NameOf(t)] = t;
+
 			foreach (INamedTypeSymbol t in types.Exported.OrderBy(t => t.ToDisplayString(), System.StringComparer.Ordinal).ToList())
 			{
 				string reason = null;
@@ -54,17 +62,32 @@ namespace JsEngine.Generator
 					reason = "generic types are not there yet";
 				else if (!compilation.IsSymbolAccessibleWithin(t, compilation.Assembly))
 					reason = "generated code cannot reach it";
-				else if (t.TypeKind != TypeKind.Delegate && Types.OfJavaScript.Contains(Types.NameOf(t)))
-					reason = "JavaScript has a " + Types.NameOf(t) + " of its own; [JsName] gives it another name";
 				else if (t.TypeKind == TypeKind.Struct || t.TypeKind == TypeKind.Delegate)
 					types.KindOf(t, out reason);
 
+				if (reason == null && t.TypeKind != TypeKind.Delegate && s_Taken.Contains(types.NameOf(t)))
+					reason = "scripts have a " + types.NameOf(t) + " of JavaScript; give it another name with [JsName] or JsExport's Name";
+
 				if (reason == null && t.TypeKind != TypeKind.Delegate)
 				{
-					if (names.TryGetValue(Types.NameOf(t), out INamedTypeSymbol first))
-						reason = first.ToDisplayString() + " has the same name for scripts; [JsName] gives it another one";
+					if (names.TryGetValue(types.NameOf(t), out INamedTypeSymbol first) && !SymbolEqualityComparer.Default.Equals(first, t))
+					{
+						// At both, since nobody knows which one is to change.
+						reason = Twice(types.NameOf(t), t, first);
+
+						if (Place(first) != null)
+							context.ReportDiagnostic(Diagnostic.Create(s_Type, Place(first), first.ToDisplayString(), Twice(types.NameOf(t), first, t)));
+					}
 					else
-						names[Types.NameOf(t)] = t;
+						names[types.NameOf(t)] = t;
+				}
+
+				if (reason == null && types.Only.TryGetValue(t, out HashSet<string> only))
+				{
+					string missing = only.FirstOrDefault(name => !t.GetMembers(name ?? "").Any());
+
+					if (missing != null)
+						reason = "Only names '" + missing + "', which it does not declare itself";
 				}
 
 				if (reason != null)
@@ -83,14 +106,13 @@ namespace JsEngine.Generator
 			m_Foreign.Clear();
 		}
 
-		readonly Dictionary<string, List<string>> m_Foreign = new Dictionary<string, List<string>>();
-
-		// The types that an assembly names in its attributes.
-		static IEnumerable<INamedTypeSymbol> TypesOf(IAssemblySymbol assembly)
+		static string Twice(string name, INamedTypeSymbol here, INamedTypeSymbol other)
 		{
-			return assembly.GetAttributes().Where(a => a.AttributeClass != null && a.AttributeClass.ToDisplayString() == "JsEngine.JsExportAttribute" && a.ConstructorArguments.Length == 1)
-				.SelectMany(a => a.ConstructorArguments[0].Values).Select(v => v.Value).OfType<INamedTypeSymbol>();
+			string file = Place(other) != null ? Place(other).SourceTree.FilePath.Replace('\\', '/') : "the assembly " + other.ContainingAssembly.Name;
+			return other.ToDisplayString() + " in " + file + " also has the name " + name + " for scripts: put [JsName(\"..\")] with another name at one of the two";
 		}
+
+		readonly Dictionary<string, List<string>> m_Foreign = new Dictionary<string, List<string>>();
 
 		static int Depth(INamedTypeSymbol t)
 		{

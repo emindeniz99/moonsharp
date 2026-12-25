@@ -1,10 +1,8 @@
 using System;
-using System.ComponentModel;
 
 namespace JsEngine.Generated
 {
 	// A call from a script to a member in C#, for generated code: arguments from 0 on, then one Return. Each method that gives false has set the error.
-	[EditorBrowsable(EditorBrowsableState.Never)]
 	public struct JsCall
 	{
 		// The only reference: IL2CPP has a write barrier for each one that is stored, also in a struct on the stack.
@@ -12,6 +10,7 @@ namespace JsEngine.Generated
 		readonly int m_Member, m_At, m_To;
 		readonly bool m_Extends; // after new stands a class of the script that extends this one
 		public readonly bool IsNew;
+		int m_Element, m_Argument; // of a list: argument 0 is its element
 		public readonly int Count;
 
 		internal JsCall(JsClass c, int member, int at, int count, int to)
@@ -21,6 +20,8 @@ namespace JsEngine.Generated
 			m_At = at;
 			Count = count;
 			m_To = to;
+			m_Element = -1;
+			m_Argument = 0;
 			JsFunction target = member == 0 ? c.Runtime.NewTarget : null;
 			IsNew = target != null;
 			m_Extends = IsNew && target != c.Constructor;
@@ -69,6 +70,10 @@ namespace JsEngine.Generated
 
 			if (o.Shape == s.Shape)
 				return true;
+
+			// A Quaternion has the names of a Vector3 too, and may be the object for the result.
+			if (o.Shape.Proto != null && o.Shape.Proto.Data is JsStruct)
+				return false;
 
 			foreach (Name name in s.Fields)
 				if (o.Shape.Find(name) < 0)
@@ -128,6 +133,8 @@ namespace JsEngine.Generated
 			return Wrong(k, "a whole number from " + Numerals.ToText(least) + " to " + Numerals.ToText(most));
 		}
 
+		public JsValue Any(int k) { return k < Count ? new JsValue(m_Class.Registry.Engine, Runtime.Stack[m_At + 1 + k]) : default(JsValue); }
+
 		public bool Boolean(int k, out bool value)
 		{
 			value = IsBoolean(k) && Runtime.Stack[m_At + 1 + k].IsTrue;
@@ -160,7 +167,7 @@ namespace JsEngine.Generated
 			ref Value v = ref Runtime.Stack[m_At + 1 + k];
 
 			if (v.IsFunction)
-				value = Runtime.Types.Handle((JsFunction)v.Object).To(make);
+				value = m_Class.Registry.Handle((JsFunction)v.Object).To(make);
 
 			return true;
 		}
@@ -184,11 +191,67 @@ namespace JsEngine.Generated
 			return v.IsObject || WrongThis();
 		}
 
+		// ---- lists ----
+
+		public bool IsArray(int k) { return k < Count && (Runtime.Stack[m_At + 1 + k].IsArray || Runtime.Stack[m_At + 1 + k].Is(Tag.Null)); }
+
+		// items: a call whose argument 0 is an element of the array in argument k, after Next. count is -1 for null. Nothing of a script runs meanwhile.
+		public bool Items(int k, out JsCall items, out int count)
+		{
+			items = this;
+			count = -1;
+
+			if (IsNull(k))
+				return true;
+
+			int at;
+
+			if (!IsArray(k))
+				return Wrong(k, "an array");
+
+			var array = (JsArray)Runtime.Stack[m_At + 1 + k].Object;
+
+			if (!Runtime.OpenItems(array, out at))
+				return false;
+
+			count = array.Length;
+			items = new JsCall(m_Class, m_Member, at, 1, 0) { m_Argument = m_Element < 0 ? k : m_Argument, m_Element = 0 };
+			return Runtime.Work(count) && Runtime.Room(16L * count);
+		}
+
+		public void Next(int element)
+		{
+			m_Element = element;
+			var array = (JsArray)Runtime.Stack[m_At].Object;
+			ref Value to = ref Runtime.Stack[m_At + 1];
+
+			if (element < array.Items.Length && !array.Items[element].IsHole)
+				to.Set(ref array.Items[element]);
+			else
+				to.SetEmpty(Tag.Undefined);
+		}
+
+		public void EndItems() { Runtime.CloseItems(m_At); }
+
+		public JsStruct StructOf(Type type) { return m_Class.Registry.StructOf(type); }
+
 		// ---- errors ----
+
+		// A number holds 53 bits.
+		internal static double Exactly(long value)
+		{
+			return value >= -9007199254740991 && value <= 9007199254740991 ? value : throw new OverflowException(value + " is more than a number of JavaScript holds");
+		}
+
+		internal static double Exactly(ulong value)
+		{
+			return value <= 9007199254740991 ? value : throw new OverflowException(value + " is more than a number of JavaScript holds");
+		}
 
 		public bool Wrong(int k, string wanted)
 		{
-			return Runtime.FailType(m_Class.MemberName(m_Member) + " wants " + wanted + " as argument " + (k + 1) + ", not " + Describe(k));
+			string place = (m_Element < 0 ? "" : "element " + m_Element + " of ") + (m_Class == m_Class.Registry.Results ? "the result" : "argument " + ((m_Element < 0 ? k : m_Argument) + 1));
+			return Runtime.FailType((m_Class == m_Class.Registry.Results ? "C#" : m_Class.MemberName(m_Member)) + " wants " + wanted + " as " + place + ", not " + Describe(k));
 		}
 
 		public bool WrongThis() { return Runtime.FailType(m_Class.MemberName(m_Member) + " was called on something that is no " + m_Class.Name); }
@@ -220,6 +283,9 @@ namespace JsEngine.Generated
 
 			if (v.IsText)
 				return "a text";
+
+			if (v.Is(Tag.BigInt))
+				return "a big integer";
 
 			if (v.IsObject && ((JsObject)v.Object).Shape.Proto != null)
 			{
@@ -277,6 +343,12 @@ namespace JsEngine.Generated
 			return true;
 		}
 
+		public bool Return(JsValue value)
+		{
+			Runtime.Stack[m_To] = value.For(m_Class.Registry.Engine);
+			return true;
+		}
+
 		// An object of an exported class.
 		public bool ReturnObject(object value)
 		{
@@ -284,7 +356,7 @@ namespace JsEngine.Generated
 				Runtime.Stack[m_To].SetEmpty(Tag.Null);
 			else
 			{
-				PlainObject o = Runtime.Types.ObjectOf(value);
+				PlainObject o = m_Class.Registry.ObjectOf(value);
 
 				if (m_Extends)
 					o.IsClosed = false; // a class of the script extends this one: the engine gives it that prototype, and it may have fields
@@ -294,6 +366,22 @@ namespace JsEngine.Generated
 
 			return true;
 		}
+
+		public bool ReturnNull()
+		{
+			Runtime.Stack[m_To].SetEmpty(Tag.Null);
+			return true;
+		}
+
+		public JsTask ReturnPromise()
+		{
+			JsObject promise = Runtime.NewPromise();
+			Runtime.Stack[m_To].SetObject(Tag.Object, promise);
+			return new JsTask(m_Class.Registry, promise);
+		}
+
+		// A frozen one belongs to C#: a change of the copy would be lost without a word.
+		public JsItems ReturnItems(int capacity, bool isFrozen) { return new JsItems(m_Class.Registry, capacity, isFrozen, ref Runtime.Stack[m_To]); }
 
 		public bool ReturnFunction(Action action)
 		{
@@ -328,7 +416,6 @@ namespace JsEngine.Generated
 	}
 
 	// The fields of a struct in an object of a script, by their place in the struct.
-	[EditorBrowsable(EditorBrowsableState.Never)]
 	public struct JsFields
 	{
 		readonly JsStruct m_Struct;

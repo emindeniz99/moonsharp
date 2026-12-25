@@ -86,6 +86,44 @@ engine.Global.Set("playSound", engine.NewFunction("playSound", arguments =>
 
 An exception in it is an `Error` that the script can catch. If the script does not, C# gets a `JsException` with the first one as its `InnerException`.
 
+## Classes of a game
+
+```csharp
+[JsExport]
+public partial class Boss
+{
+	public int Hp { get; set; } = 100;
+	public string Name { get; set; } = "Ogre";
+	public event Action<int> Hurt;
+
+	public int Hit(int damage)
+	{
+		Hp -= damage;
+		Hurt?.Invoke(damage);
+		return Hp;
+	}
+
+	[JsHidden] public void Save() { }
+}
+
+[JsExport] public delegate int Damage(Boss target, int power);
+```
+
+```csharp
+JsExports.AddTo(engine); // everything with [JsExport] in this assembly
+var boss = new Boss();
+engine.Global.Set("boss", engine.Export(boss));
+
+engine.Run("boss.name = 'Troll'; boss.onHurt(n => { boss.name += n; }); const damage = (target, power) => target.hit(2 * power);");
+Damage damage = engine.Run("damage").To<Damage>(); // once
+int left = damage(boss, 5);
+Boss same = engine.Run("boss").To<Boss>();
+```
+
+A source generator in the package writes the calls, so nothing uses reflection and numbers make no garbage. [Interop](Interop/README.md) has the rules: names, overloads, structs, what is left out.
+
+What only generated code calls (`JsCall`, `JsClass` ..) has to be public for the compiler. It stands in the namespace `JsEngine.Generated`, which this page does not promise.
+
 ## Errors
 
 ```csharp
@@ -163,8 +201,8 @@ Read on 2026-12-25: Jint's README, guides and `Engine.cs` on its main branch (ve
 | | Jint | PuerTS | MoonSharp | Here |
 |---|---|---|---|---|
 | Run | `Evaluate`, `Execute` | `Eval`, `Eval<T>` | `DoString`, `LoadString` | `Run`, and `Compile` for later |
-| Functions | `Invoke("name", ..)` | `Eval<Action<int>>`, with `UsingAction<int>()` before it on some platforms | `script.Call(function, ..)` | the function is a value: `f.Call(..)`. No delegate types, which IL2CPP would have to know |
-| C# in scripts | `SetValue("name", delegate)`, by reflection | all of C#, by reflection or generated code | delegates and registered types | one delegate, `JsCallback`; classes come from a generator |
+| Functions | `Invoke("name", ..)` | `Eval<Action<int>>`, with `UsingAction<int>()` before it on some platforms | `script.Call(function, ..)` | the function is a value: `f.Call(..)`. Delegate types only with generated code |
+| C# in scripts | `SetValue("name", delegate)`, by reflection | all of C#, by reflection or generated code | delegates and registered types | one delegate, `JsCallback`; classes and delegate types from a source generator |
 | Frame loop | `Tasks.ProcessTasks()` | `Tick()` | none needed | `Tick(seconds)`, with timers |
 | Modules | `UseModules(folder or loader)` | `ExecuteModule`, `ILoader` | `ScriptLoader` | `Import`, a function as the loader: no folder, since a phone has none |
 | Limits | time, statements, memory | none in these two files | time, memory | time, memory |
@@ -288,6 +326,8 @@ JsException.Value: public JsValue { get; }
 JsException: sealed class : Exception, ISerializable
 JsExportAttribute..ctor(): public constructor
 JsExportAttribute..ctor(params Type[] types): public constructor
+JsExportAttribute.Name: public string { get; set; }
+JsExportAttribute.Only: public string[] { get; set; }
 JsExportAttribute.Types: public Type[] { get; }
 JsExportAttribute: sealed class : Attribute
 JsHiddenAttribute..ctor(): public constructor

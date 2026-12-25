@@ -5,15 +5,46 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace JsEngine.Generator
 {
-	enum Kind { None, Number, Whole, Long, Boolean, Text, Enum, Struct, Class, Delegate }
+	enum Kind { None, Number, Whole, Long, Boolean, Text, Enum, Struct, Class, Delegate, List, Nullable, Task, Value }
 
 	// Which types a script can have, and how the generated code writes them.
 	sealed class Types
 	{
 		public readonly List<INamedTypeSymbol> Exported = new List<INamedTypeSymbol>();
-		public readonly HashSet<INamedTypeSymbol> Elsewhere = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default); // that an assembly we refer to exports
 		public readonly List<INamedTypeSymbol> Structs = new List<INamedTypeSymbol>(); // that generated code reads or writes
 		public readonly List<INamedTypeSymbol> Delegates = new List<INamedTypeSymbol>();
+		public readonly List<ITypeSymbol> Lists = new List<ITypeSymbol>(); // arrays too
+
+		public readonly HashSet<ITypeSymbol> Elsewhere = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default); // exported by an assembly that this one refers to
+		public readonly Dictionary<ITypeSymbol, string> Names = new Dictionary<ITypeSymbol, string>(SymbolEqualityComparer.Default); // by JsExport.Name
+		public readonly Dictionary<ITypeSymbol, HashSet<string>> Only = new Dictionary<ITypeSymbol, HashSet<string>>(SymbolEqualityComparer.Default);
+
+		// [assembly: JsExport(..)] of an assembly.
+		public void ReadAssembly(IAssemblySymbol assembly, bool isOwn)
+		{
+			foreach (AttributeData a in assembly.GetAttributes())
+			{
+				if (a.AttributeClass == null || a.AttributeClass.ToDisplayString() != "JsEngine.JsExportAttribute" || a.ConstructorArguments.Length != 1)
+					continue;
+
+				foreach (TypedConstant given in a.ConstructorArguments[0].Values)
+				{
+					if (!(given.Value is INamedTypeSymbol t))
+						continue;
+
+					if (!isOwn)
+						Elsewhere.Add(t);
+					else if (!Exported.Contains(t, SymbolEqualityComparer.Default))
+						Exported.Add(t);
+
+					foreach (KeyValuePair<string, TypedConstant> option in a.NamedArguments)
+						if (option.Key == "Name" && option.Value.Value is string name)
+							Names[t] = name;
+						else if (option.Key == "Only" && isOwn && !option.Value.IsNull)
+							Only[t] = new HashSet<string>(option.Value.Values.Select(v => v.Value as string));
+				}
+			}
+		}
 
 		static readonly SymbolDisplayFormat s_Full = SymbolDisplayFormat.FullyQualifiedFormat;
 
@@ -26,26 +57,22 @@ namespace JsEngine.Generator
 
 		public bool IsExported(ITypeSymbol t)
 		{
-			return t is INamedTypeSymbol && (Exported.Contains(t, SymbolEqualityComparer.Default) || Elsewhere.Contains((INamedTypeSymbol)t) || Attribute(t, "JsExportAttribute") != null);
+			return t is INamedTypeSymbol && (Exported.Contains(t, SymbolEqualityComparer.Default) || Elsewhere.Contains(t) || Attribute(t, "JsExportAttribute") != null);
 		}
 
 		// The name for scripts: that of the attribute, or the C# name; members begin with a small letter.
-		// The names that scripts would lose.
-		public static readonly HashSet<string> OfJavaScript = new HashSet<string>
+		public string NameOf(ISymbol s)
 		{
-			"Object", "Function", "Array", "String", "Number", "Boolean", "Symbol", "BigInt", "Math", "JSON", "Reflect", "Proxy", "Promise", "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "WeakRef",
-			"Iterator", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError", "FinalizationRegistry", "ArrayBuffer", "DataView", "Infinity", "NaN"
-		};
+			if (s is ITypeSymbol type && Names.TryGetValue(type, out string chosen))
+				return chosen;
 
-		public static string NameOf(ISymbol s)
-		{
 			AttributeData a = Attribute(s, "JsNameAttribute");
 
 			if (a != null && a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is string given)
 				return given;
 
 			if (s is ITypeSymbol)
-				return s.Name == "Object" && s.ContainingNamespace.Name == "UnityEngine" ? "UnityObject" : s.Name; // JavaScript has an Object
+				return s.Name;
 
 			// HP is hp, HPMax is hpMax, IsAlive is isAlive.
 			string n = s.Name;
@@ -85,7 +112,27 @@ namespace JsEngine.Generator
 					return Kind.Text;
 			}
 
+			if (t.Name == "JsValue" && t.ContainingNamespace != null && t.ContainingNamespace.ToDisplayString() == "JsEngine")
+				return Kind.Value;
+
 			var named = t as INamedTypeSymbol;
+			ITypeSymbol element = ElementOf(t);
+
+			if (element != null || t.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
+			{
+				Kind kind = KindOf(element ?? named.TypeArguments[0], out reason);
+
+				if (kind == Kind.Delegate || kind == Kind.Task)
+				{
+					reason = "a list of functions or tasks is not there yet";
+					kind = Kind.None;
+				}
+
+				if (kind != Kind.None && element != null && !Lists.Contains(t, SymbolEqualityComparer.Default))
+					Lists.Add(t);
+
+				return kind == Kind.None ? Kind.None : element != null ? Kind.List : Kind.Nullable;
+			}
 
 			if (named != null && t.TypeKind == TypeKind.Enum)
 				return Kind.Enum;
@@ -107,9 +154,59 @@ namespace JsEngine.Generator
 				return Kind.None;
 			}
 
+			ITypeSymbol result = AwaitedOf(t);
+
+			if (result != null)
+			{
+				Kind kind = result.SpecialType == SpecialType.System_Void ? Kind.Number : KindOf(result, out reason);
+
+				if (kind == Kind.Delegate || kind == Kind.Task)
+					reason = "a function or a task as the result of a task is not there yet";
+
+				return reason == null ? Kind.Task : Kind.None;
+			}
+
 			reason = t.ToDisplayString() + " is not exported to scripts";
 			return Kind.None;
 		}
+
+		// T of T[], List<T> and the interfaces that both have; null for other types.
+		public static ITypeSymbol ElementOf(ITypeSymbol t)
+		{
+			if (t is IArrayTypeSymbol array)
+				return array.Rank == 1 ? array.ElementType : null;
+
+			if (!(t is INamedTypeSymbol named) || named.TypeArguments.Length != 1)
+				return null;
+
+			switch (t.OriginalDefinition.SpecialType)
+			{
+				case SpecialType.System_Collections_Generic_IEnumerable_T:
+				case SpecialType.System_Collections_Generic_ICollection_T:
+				case SpecialType.System_Collections_Generic_IList_T:
+				case SpecialType.System_Collections_Generic_IReadOnlyList_T:
+				case SpecialType.System_Collections_Generic_IReadOnlyCollection_T:
+					return named.TypeArguments[0];
+				default:
+					return IsList(t) ? named.TypeArguments[0] : null;
+			}
+		}
+
+		// What await gives for a Task, a ValueTask, Unity's Awaitable ..: anything with GetAwaiter. Null for other types.
+		public static ITypeSymbol AwaitedOf(ITypeSymbol t)
+		{
+			IMethodSymbol get = t.GetMembers("GetAwaiter").OfType<IMethodSymbol>().FirstOrDefault(m => !m.IsStatic && m.Parameters.Length == 0 && m.DeclaredAccessibility == Accessibility.Public);
+
+			for (ITypeSymbol b = t.BaseType; get == null && b != null; b = b.BaseType)
+				get = b.GetMembers("GetAwaiter").OfType<IMethodSymbol>().FirstOrDefault(m => !m.IsStatic && m.Parameters.Length == 0 && m.DeclaredAccessibility == Accessibility.Public);
+
+			if (get == null || !get.ReturnType.GetMembers("IsCompleted").Any() || !get.ReturnType.GetMembers("OnCompleted").Any())
+				return null;
+
+			return get.ReturnType.GetMembers("GetResult").OfType<IMethodSymbol>().FirstOrDefault(m => m.Parameters.Length == 0)?.ReturnType;
+		}
+
+		public static bool IsList(ITypeSymbol t) { return t.Name == "List" && t.ContainingNamespace != null && t.ContainingNamespace.ToDisplayString() == "System.Collections.Generic"; }
 
 		static void Remember(List<INamedTypeSymbol> list, INamedTypeSymbol t)
 		{
@@ -136,8 +233,8 @@ namespace JsEngine.Generator
 
 					if (t.TypeKind == TypeKind.Delegate)
 						reason = d.ToDisplayString() + " has a delegate in its signature";
-					else
-						KindOf(t, out reason);
+					else if (KindOf(t, out reason) == Kind.Task)
+						reason = d.ToDisplayString() + " has a task in its signature";
 
 					if (reason != null)
 						break;

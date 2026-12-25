@@ -3,32 +3,27 @@
 How a Unity game gives its classes to scripts of this engine. A source generator writes all code of the border: nothing here uses reflection to
 call a member.
 
-## What a game writes
+## A class for scripts, in ten lines
 
 ```csharp
-[assembly: JsExport(typeof(UnityEngine.Vector3))] // a type of somebody else
+using JsEngine;
 
+[JsExport] public partial class Enemy { public int Hp { get; set; } public int Hit(int damage) { return Hp -= damage; } }
 [JsExport] public delegate int Damage(Enemy target, int power);
 
-[JsExport]
-public partial class Enemy                        // partial is optional: it saves a look into a table when C# hands the object over
-{
-	public int Hp { get; set; }
-	public Vector3 Position { get; set; }
-	public event Action<int> Died;
-	public static Enemy Spawn(string name) { .. }
-	public int Hit(int damage) { .. }
-	[JsName("shout")] public void Say(string text, bool loud = false) { .. }
-	[JsHidden] public void Save() { .. }
-}
-
-var engine = new Engine(new EngineOptions { TimeLimitMs = 100, MemoryLimit = 64 << 20 }); // the public face: ../API.md
-JsExports.AddTo(engine);                          // everything that this assembly exports
-engine.Global.Set("boss", engine.Export(boss));
-engine.Run(source);
-var damage = engine.Run("damage").To<Damage>();   // once; then damage(boss, 3) like any delegate
-engine.Tick();                                    // in Update: goes on after await
+var engine = new Engine();
+JsExports.AddTo(engine);                                    // everything with [JsExport] in this assembly
+engine.Global.Set("enemy", engine.Export(new Enemy()));     // a script: enemy.hit(5), enemy.hp
+engine.Run("const damage = (target, power) => target.hit(power * 2)", "game.ts");
+Damage damage = engine.Run("damage").To<Damage>();          // once; then damage(enemy, 3) like any delegate
+Enemy back = engine.Run("enemy").To<Enemy>();
 ```
+
+The package brings the generator; there is nothing to set up. In an assembly definition of your own, refer to `JsEngine`.
+
+- `[assembly: JsExport(typeof(UnityEngine.Vector3))]` exports a type of somebody else.
+- `[JsHidden]` keeps a public member from scripts, `[JsName("shout")]` gives it another name.
+- `partial` is optional: it saves a look into a table when C# hands the object over.
 
 ## What the script sees
 
@@ -37,11 +32,10 @@ const e = Enemy.spawn('orc');            // a class with its statics; new Enemy(
 e.hp -= 5;                               // members begin with a small letter: Hp is hp, HPMax is hpMax
 e.position = {x: 1, y: 2, z: 3};         // or new Vector3(1, 2, 3)
 const off = e.onDied(d => { .. });       // Died is onDied; what it returns takes the function away again
-const damage = (target, power) => target.hit(power * 2); // what C# asks for by its name
 ```
 
 - One C# object is one object of the script, so `===` works. A script cannot add members to it.
-- What no script caught is a `JsException` with `File`, `Line`, `Column` and `ScriptStack`. `script.Run(source, "boss.ts")`: the name is for errors, and `.ts` is TypeScript.
+- What no script caught is a `JsException` with the place in the script; one of C# is its `InnerException`.
 - Overloads: the one with the most parameters that the call has arguments for and whose kinds fit; a whole number goes to `int` before `double`,
   an object to the nearest class. The generator writes the choice.
 - A wrong argument is a `TypeError` that names the member, the place, what it wants and what it got. Nothing is converted: `'1'` is no number, 1.5 no `int`.
@@ -57,10 +51,34 @@ The script has a `Vector3` as an object whose fields are the script's own number
 `e.position.x = 1` changes a copy. A struct as a result is a new object. Where that is too much garbage, one more argument takes the result:
 `e.move(by, out)` writes into `out` and returns it. Only structs whose fields are public numbers can be exported.
 
+## A list is a copy too
+
+`T[]`, `List<T>` and the interfaces that both have (`IList<T>`, `IEnumerable<T>` ..) are arrays of the script, with elements of any kind that is exported, lists too. C# gets a
+new list for an array of a script; one wrong element is a `TypeError` that names its place.
+
+- What a method gives belongs to the script. What a property gives is frozen: `bag.items.push(x)` would change a copy, so it is a `TypeError` and not a change that gets
+  lost. `bag.items = [...bag.items, x]` works if the property has a setter; else give the class a method for it.
+- Each read of the property copies: before a loop put it into a variable.
+
+`null` is `null` for `int?`, `Vector3?` and the others, for a list, a text and an object. `undefined` counts as an argument that is missing.
+
+## ref, out and Task
+
+```js
+const [found, hit] = map.tryGet('gold');   // bool TryGet(string name, out int value)
+const half = map.half(5);                  // void Half(int n, out float half): one value is not in an array
+const level = await map.load('one');       // Task<string> Load(string name, CancellationToken token = default)
+```
+
+- What a method gives, and then each `ref` and `out` in order, is an array. An `out` is no argument, a `ref` is one.
+- A `Task` is a promise, and so is all that `await` of C# takes: `ValueTask`, and Unity's `Awaitable` by its shape (not tried). It can end on any thread; the script hears of it in `engine.Tick()` and at no
+  other time. A task that fails rejects with an `Error`, whose exception is the `InnerException` if nobody catches it.
+- A parameter at the end with a type that scripts cannot have and a default is left out: scripts call `load('one')`.
+
 ## What MoonSharp taught
 
 - **Kept:** `AddTo` is called by the game and no module initializer does it; types of others are named at the assembly; the first Roslyn (3.8) that
-  a supported Unity asks for; readers of arguments that are typed, so a number is never boxed; types that only generated code uses stay out of the completion list.
+  a supported Unity asks for; readers of arguments that are typed, so a number is never boxed; types that only generated code uses stand in a namespace of their own, `JsEngine.Generated`.
 - **No table for the whole process.** `UserData`'s registry is static and stands in the way of two scripts with different types. Here each `Engine` has its own.
 - **No second path.** MoonSharp falls back to reflection where it has no generated code, which is slower and fails on IL2CPP in its own ways. Here
   a member without generated code is a warning at build time (`JSX001`) and is not there.
@@ -69,42 +87,63 @@ The script has a `Vector3` as an object whose fields are the script's own number
 ## Measured
 
 `Bench/Bench.cs` holds both engines in one program with the same class, as IL2CPP code (Unity 6000.0.85f1, x64). Best of six processes with 25 rounds of
-20,000, in ns with the loop, 2026-12-25, core 18e66ff3, on a shared machine. The quotients of the six processes differ by up to 0.22. The last three columns are with the incremental collector, which
+20,000, in ns with the loop, 2026-12-25, core 983e229a, on a shared machine. The quotients of the six processes differ by up to 0.15. The last three columns are with the incremental collector, which
 Unity has on by default. Bytes are the same in both.
 
 | | MoonSharp | here | times | bytes, MoonSharp | bytes, here | MoonSharp, incremental | here | times |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `call_method`, `u.add(i, 2)` | 98.3 | 35.7 | 0.36 | 0 | 0 | 130.6 | 46.2 | 0.35 |
-| `read_property` | 32.6 | 27.9 | 0.86 | 0 | 0 | 38.1 | 39.3 | 1.03 |
-| `write_property` | 29.3 | 32.3 | 1.10 | 0 | 0 | 52.2 | 42.1 | 0.81 |
-| `call_string` | 87.8 | 33.8 | 0.38 | 0 | 0 | 125.0 | 55.7 | 0.45 |
-| `call_struct`, a new object for the result | 246.7 | 146.0 | 0.59 | 96 | 128 | 328.7 | 215.3 | 0.66 |
-| `call_struct_into`, against the row above | 226.2 | 68.8 | 0.30 | 96 | 0 | 330.1 | 98.3 | 0.30 |
-| `read_struct_field` | 33.7 | 10.3 | 0.31 | 0 | 0 | 39.1 | 10.5 | 0.27 |
-| `csharp_calls_numbers` | 191.0 | 46.3 | 0.24 | 0 | 0 | 237.3 | 54.6 | 0.23 |
-| `csharp_calls_object` | 247.9 | 61.0 | 0.25 | 64 | 0 | 361.0 | 73.3 | 0.20 |
-| the same, class not partial | 244.7 | 130.9 | 0.53 | 64 | 0 | 356.1 | 161.4 | 0.45 |
-| `csharp_calls_string` | 164.5 | 40.2 | 0.24 | 0 | 0 | 233.1 | 65.7 | 0.28 |
-| an empty loop | 4.0 | 5.3 | 1.32 | 0 | 0 | 4.2 | 5.8 | 1.38 |
+| `call_method`, `u.add(i, 2)` | 103.0 | 38.5 | 0.37 | 0 | 0 | 115.7 | 46.0 | 0.40 |
+| `read_property` | 33.5 | 29.6 | 0.88 | 0 | 0 | 38.0 | 39.7 | 1.04 |
+| `write_property` | 29.4 | 33.5 | 1.14 | 0 | 0 | 50.8 | 43.6 | 0.86 |
+| `call_string` | 92.9 | 33.5 | 0.36 | 0 | 0 | 123.2 | 55.4 | 0.45 |
+| `call_struct`, a new object for the result | 285.7 | 155.8 | 0.55 | 96 | 128 | 329.5 | 217.6 | 0.66 |
+| `call_struct_into`, against the row above | 235.7 | 69.5 | 0.29 | 96 | 0 | 348.1 | 103.2 | 0.30 |
+| `read_list`, a property with 10 numbers | 2044.2 | 177.7 | 0.09 | 1670 | 296 | 2992.7 | 331.2 | 0.11 |
+| `pass_list`, 10 numbers to an `int[]` | 5814.2 | 151.1 | 0.03 | 1479 | 80 | 7206.1 | 258.8 | 0.04 |
+| `read_struct_field` | 34.2 | 10.2 | 0.30 | 0 | 0 | 39.4 | 10.5 | 0.27 |
+| `csharp_calls_numbers` | 191.1 | 68.3 | 0.36 | 0 | 0 | 231.4 | 82.9 | 0.36 |
+| `csharp_calls_object` | 249.2 | 83.5 | 0.34 | 64 | 0 | 363.5 | 94.2 | 0.26 |
+| the same, class not partial | 249.5 | 155.7 | 0.62 | 64 | 0 | 368.5 | 191.3 | 0.52 |
+| `csharp_calls_string` | 166.0 | 65.5 | 0.39 | 0 | 0 | 234.4 | 95.2 | 0.41 |
+| an empty loop | 4.0 | 5.4 | 1.35 | 0 | 0 | 4.2 | 5.6 | 1.33 |
 
 - `call_struct_into` stands beside MoonSharp's `call_struct`: MoonSharp has no such form.
 - A property needed the engine to remember where a getter was found (`IsRemembered`); before that a write took 1.72 times MoonSharp's.
 - IL2CPP has a write barrier for each reference that goes into a struct, also on the stack. With one reference in `JsCall` in place of three, `read_property` fell
   from 46.7 to 30.9 with the incremental collector, on the core of f86a4d2f.
-- Not measured: the size of the generated code, ARM64, a phone, the editor's Mono.
+- A call from C# takes about 27 ns more than before it kept the rules of `Engine`: one thread at a time, and an engine that works on after an exception of the host's console.
+- Not measured: the speed on ARM64, a phone, the editor's Mono.
 
 ```sh
 tools/upm/stage-local-package.sh   # in the root of the repository
 DEFINES=UNITY_6000_0_OR_NEWER ARCH=x64 Bench/bench.sh UNITY_DATA_DIR OUT   # INCREMENTAL=3 and another OUT for the other collector
 ```
 
+## Size
+
+ARM64 code of IL2CPP, `-Os`, stripping level High, bytes that a class adds when it is exported (`Size/classes.py`, `UnityLocal/size.sh`, 2026-12-25). The class has eight members: `int`, `float`, `string`,
+a struct and another class as properties, and three methods.
+
+| | machine code | download |
+|---|---:|---:|
+| here, the border and the first class | 18,240 | 13,054 |
+| here, each class after it | 2,281 | 919 |
+| MoonSharp, what registered types need and the first class | 21,716 | 10,821 |
+| MoonSharp, each class after it | 3,390 | 1,018 |
+
+A class after the first took 4,005 and 1,279 before three changes: `this` is checked once for all members and not in each, the names of the members are one text and not a call for
+each, and a getter of one line stands in the `switch` and has no method of its own.
+
+The class itself is not in the numbers: each is the difference of two programs that both have it. Each class after the first is a twentieth of twenty.
+
 ## Left out
 
-`ref`, `out`, `params`, generic methods and types, indexers, lists and arrays, `Nullable`, `char`, `decimal`, `Task`, delegates as results, structs with other fields than
-numbers, a check that generator and engine have the same version. Each is a warning for a member of the game and one line of information for a type of another assembly.
+`params`, generic methods and types, indexers, `Dictionary`, arrays with two dimensions, lists of functions, `char`, `decimal`, a `Task` as an argument or a property or from a function of a
+script, delegates as results, delegate types with `ref`, structs with other fields than numbers, a check that generator and engine have the same version. Each is a warning for a member of the game and one line of information for a type of another assembly.
 
 ## Test
 
 ```sh
 Tests/check.sh
+Tests/il2cpp.sh UNITY_DATA_DIR OUT   # the same tests as IL2CPP code, set up as Bench/bench.sh
 ```

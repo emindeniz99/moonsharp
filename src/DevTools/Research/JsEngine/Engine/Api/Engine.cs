@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using JsEngine.Generated;
 
 namespace JsEngine
 {
@@ -8,7 +7,7 @@ namespace JsEngine
 	/// A JavaScript engine: its own globals, library and limits. Several can live beside each other and share nothing. One thread at a time may use an
 	/// engine and its values; it may be made on one thread and used on another later.
 	/// </summary>
-	public sealed class Engine : IDisposable
+	public sealed partial class Engine : IDisposable
 	{
 		readonly Action<JsException> m_UnhandledError;
 		Runtime m_Runtime; // null after Dispose
@@ -42,7 +41,6 @@ namespace JsEngine
 				};
 			}
 
-			r.Types = new JsTypes(this, r);
 			r.SetupTimers();
 
 			foreach (JsLibrary library in options.Libraries)
@@ -127,6 +125,10 @@ namespace JsEngine
 			Runtime r = Used;
 			JsException first = null;
 			r.Advance(deltaSeconds);
+
+			if (m_Registry != null)
+				m_Registry.Settle();
+
 			Try(null, ref first);
 
 			for (TimerData timer; (timer = r.NextTimer()) != null;)
@@ -190,12 +192,6 @@ namespace JsEngine
 
 			return new JsValue(this, Used.MakeFunction(name, (r, at, n, to) => CallBack(callback, at, n, to)));
 		}
-
-		/// <summary>
-		/// The script's object for an object of an exported class: always the same one, so <c>===</c> works. <see cref="JsValue.To{T}"/> is the way back. An object
-		/// of a class that is not exported shows its nearest exported base class; an exception if there is none. null gives null.
-		/// </summary>
-		public JsValue Export(object o) { return o == null ? JsValue.Null : new JsValue(this, Value.Of(Used.Types.ObjectOf(o))); }
 
 		/// <summary>An empty object: {}.</summary>
 		public JsValue NewObject() { return new JsValue(this, Used.EmptyObject()); }
@@ -362,6 +358,14 @@ namespace JsEngine
 			return e == null ? result : throw e;
 		}
 
+		// An exception of C# in a call from a script becomes an error; what another script threw goes on as it was.
+		internal bool Failed(Runtime r, Exception e)
+		{
+			// No filter: with the il2cpp before Unity 6 an exception that passes one loses its stack trace.
+			var ours = e as JsException;
+			return ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(this) ? r.Rethrow(ours.Value.For(this), ours.IsLimit) : r.FailFor(e);
+		}
+
 		// A function of C# that a script calls.
 		bool CallBack(JsCallback callback, int at, int count, int to)
 		{
@@ -375,8 +379,7 @@ namespace JsEngine
 			}
 			catch (Exception e)
 			{
-				// No filter: with the il2cpp before Unity 6 an exception that passes one loses its stack trace.
-				return r.FailWith(e);
+				return Failed(r, e);
 			}
 		}
 	}

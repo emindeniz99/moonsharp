@@ -4,6 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>9.0</LangVersion>
     <AssemblyName>interop-tests</AssemblyName>
+    <DefineConstants>$(DefineConstants);JS_EXPORT_TYPES</DefineConstants>
     <IsPackable>false</IsPackable>
     <InvariantGlobalization>true</InvariantGlobalization>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>

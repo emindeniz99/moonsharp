@@ -1,14 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using JsEngine.Generated;
 using UnityEngine;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("JsEngine.Editor")]
-
-// What every script has of Unity. A game adds more with the same line in a file of its own, and JsGame.Add.
-[assembly: JsEngine.JsExport(typeof(UnityEngine.Object), typeof(Component), typeof(Behaviour), typeof(MonoBehaviour), typeof(GameObject), typeof(Transform), typeof(Time),
-	typeof(Vector2), typeof(Vector3), typeof(Quaternion), typeof(Color))]
 
 namespace JsEngine
 {
@@ -18,7 +13,7 @@ namespace JsEngine
 	/// </summary>
 	public static class JsGame
 	{
-		static readonly List<Action<Engine>> s_Exports = new List<Action<Engine>> { JsExports.AddTo };
+		static readonly List<Action<Engine>> s_Exports = new List<Action<Engine>> { UnityTypes.AddTo };
 		static readonly Dictionary<string, string> s_Code = new Dictionary<string, string>(); // of the assets, by path
 		internal static readonly List<JsBehaviour> Behaviours = new List<JsBehaviour>();
 		static Engine s_Engine;
@@ -153,7 +148,7 @@ namespace JsEngine
 		{
 			foreach (System.Reflection.Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
 			{
-				Type type = assembly.IsDynamic || assembly == typeof(JsGame).Assembly ? null : assembly.GetType("JsEngine.Generated.JsExports");
+				Type type = assembly.IsDynamic || assembly == typeof(JsGame).Assembly ? null : assembly.GetType("JsEngine.JsExports");
 
 				if (type != null)
 					Add((Action<Engine>)Delegate.CreateDelegate(typeof(Action<Engine>), type.GetMethod("AddTo")));

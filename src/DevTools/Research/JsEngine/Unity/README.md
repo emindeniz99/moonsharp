@@ -7,12 +7,13 @@ has attacked it for long enough.
 
 ## Ten minutes
 
-**1. Install.** Unzip the package into the folder `Packages` of your project, so that `Packages/org.moonsharp.jsengine/package.json` is there. Unity finds it by itself.
+**1. Install.** You need the package as a zip: `src/DevTools/Research/JsEngine/Unity/stage.sh OUT js.zip` in the repository makes it, with the .NET SDK and rsync (`OUT` is a new folder that it
+writes the package to). Unzip it into the folder `Packages` of your project, so that `Packages/org.moonsharp.jsengine/package.json` is there. Unity finds it by itself.
 
 **2. See it run.** Open *Window > Package Manager*, choose *JavaScript Engine* under *In Project*, and import the sample *Spinner* on the page *Samples*. Make an empty object in a scene, add the component
 `SpinnerSample` to it, and press Play. A cube turns, and the Console says `Hello from Cube`.
 
-**3. Change it while it runs.** Open `Spinner.js` from `Assets/Samples/JavaScript Engine/../Spinner/Resources`, make 90 a 360, and save. The cube turns faster, and you need not leave Play mode. (If the game stands still while Unity is in
+**3. Change it while it runs.** Open `Assets/Samples/JavaScript Engine/0.1.0/Spinner/Resources/Spinner.js`, make 90 a 360, and save. The cube turns faster, and you need not leave Play mode. (If the game stands still while Unity is in
 the background, that is *Run In Background* in the Player settings.)
 
 **4. Write your own.** *Assets > Create > TypeScript File* in the Project window makes this:
@@ -33,30 +34,31 @@ Add the component *Scripts > JavaScript* to any object and drag the file to its 
 
 ```csharp
 using JsEngine;
-using JsEngine.Generated;
 using UnityEngine;
 
 [JsExport]
-public partial class Enemy : MonoBehaviour
+public partial class Purse : MonoBehaviour
 {
-    public int Health = 30;
-    public void Hit(int damage) { Health -= damage; }
+    public int Coins = 30;
+    public void Pay(int coins) { Coins -= coins; }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void AddExports() { JsGame.Add(JsExports.AddTo); }
 }
 ```
 
-In a script it is `const enemy = self.getComponent("Enemy"); enemy.hit(5);`. Members begin with a small letter there. The sample *Arena* does this in TypeScript, with an event and a second file.
+Add `Purse` to the same object. In a script it is `const purse = self.getComponent(Purse); purse.pay(5);`: members begin with a small letter there. `[JsName("Wallet")]` at the class gives it another name for
+scripts, also for `getComponent`. The sample *Arena* does all this in TypeScript, with an event and a second file.
 
 **6. Let your code editor help.** *Assets > Create > JavaScript Types for Code Editors* writes `Assets/JsEngine.d.ts` and `Assets/tsconfig.json`. VS Code and others then know `Transform`, `Vector3` and your
-own classes in every script, and underline what is wrong. The file is written anew whenever Unity has compiled your C#. Then it is `self.getComponent("Enemy") as Enemy`.
+own classes in every script, and underline what is wrong. The file is written anew whenever Unity has compiled your C#.
 
 ## What a script can do
 
 - **The class** that a file exports as its default gets one object for each component. `constructor(self)` gets the component; `start()`, `update(seconds)` and `onDestroy()` are called if they are there.
-- **`self`** is the component: `self.transform`, `self.gameObject`, `self.name`, `self.getComponent("Name")`. All scripts have `Transform`, `GameObject`, `Component`, `Time`, `Vector2`, `Vector3`, `Quaternion` and `Color`
-  of Unity, and `UnityObject`, which is `UnityEngine.Object`: `UnityObject.destroy(self.gameObject)`. More of them: `[assembly: JsExport(typeof(Rigidbody), typeof(AudioSource))]` in a file of yours.
+- **`self`** is the component: `self.transform`, `self.gameObject`, `self.name`, `self.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class. All scripts have what games call often
+  of Unity's `Transform`, `GameObject`, `Component`, `Time`, `Input`, `Debug`, `Vector2`, `Vector3`, `Quaternion` and `Color`, and `UnityObject`, which is `UnityEngine.Object`: `UnityObject.destroy(self.gameObject)`.
+  More of them: `[assembly: JsExport(typeof(Rigidbody), typeof(AudioSource))]` in a file of yours, also `Transform` for the rest of its members.
 - **A `Vector3` is a copy**, as in C#: change it and give it back, `const p = t.position; p.x += 1; t.position = p;`. `{x: 1, y: 2, z: 3}` does as well.
 - **`import { x } from "./other"`** finds `.ts` and `.js` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
 - **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl`, `fetch` and the packages of npm are not.
@@ -70,7 +72,6 @@ own classes in every script, and underline what is wrong. The file is written an
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
 - An endless loop ends after two seconds with an error. `JsGame.Options` has the limits; set it before the first script starts.
-- If a `.js` file does not become a *Js File*, call it `.mjs`. Unity itself still knows `.js` from its old UnityScript, so this package has to ask for each such file.
 - `.js` files are taken only below `Assets`, and not in folders named `Plugins` or `WebGLTemplates`: those are for a browser.
 - Another package that imports `.ts` files, such as PuerTS: Unity then takes neither. The scripting define symbol `JSENGINE_NO_IMPORTER` makes this package step back.
 
@@ -86,8 +87,12 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 `Documentation~/API.md` has everything that is public, with what it costs.
 
-## What nobody has tried yet
+## On a phone
 
-The package is compiled with the compilers and assemblies of Unity 2022.3, 2021.3 and 6000.0, and its samples run without Unity, also as code of Unity's own il2cpp (2022.3 and 6000.0, on
-Linux). In a real editor, in a player and on a phone nobody has run it yet. The importer for
-`.js` is the part to look at first.
+**Android:** a new project builds with Mono for 32 bits. Choose in *Project Settings > Player > Android > Other Settings* the *Scripting Backend* **IL2CPP**, and under *Target Architectures* **ARM64**. Nothing else
+is needed: no `link.xml`, no plugin, no permission.
+
+## What was tried
+
+In the editor of Unity 2022.3.62 and on an Android phone, both samples. With 2021.3 and 6000.0 the package is compiled with Unity's own compilers and assemblies, and its samples and tests run
+as code of the il2cpp of 2022.3 and 6000.0. Not tried: iOS, WebGL, HDRP (the samples' cubes are for the built-in pipeline and URP).

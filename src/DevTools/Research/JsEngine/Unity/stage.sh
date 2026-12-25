@@ -11,7 +11,8 @@ cp "$here/package.json" "$here/README.md" "$here/THIRD-PARTY-NOTICES.md" "$here/
 # Links that point into the repository
 sed -E 's/\[([^]]*)\]\((Engine|Tests|Unity|Interop)[^)]*\)/`\1`/g' "$here/../API.md" > "$out/Documentation~/API.md"
 cp -r "$here/Editor" "$here/Components" "$out/"; cp -r "$here/Samples" "$out/Samples~"; cp "$here/JsEngine.asmdef" "$out/Runtime/"
-upm_rsync_filtered "$here/../Engine" "$out/Runtime/Engine"
+upm_rsync_filtered "$here/../Engine" "$out/Runtime/Engine"; upm_rsync_filtered "$here/../Interop/Runtime" "$out/Runtime/Interop"
+cp "$here"/../types/*.d.ts "$here/../types/tsconfig.json" "$out/Editor/Types/"
 cp "$research"/JavaScriptOnRegisters/Parsing/*.cs "$out/Runtime/Parsing/"; cp "$research"/JavaScriptRegExp/Engine/*.cs "$out/Runtime/RegExp/"
 generate_unity_metas_recursive "$out" "$scope"
 
@@ -66,6 +67,10 @@ importer="$(sed -n 's/^guid: //p' "$out/Editor/JsImporter.cs.meta")"
 find "$out" -name '*.ts' -o -name '*.js' | while read -r file; do # as Unity writes it for a file of JsImporter
   guid="$(sed -n 's/^guid: //p' "$file.meta")"
   printf 'fileFormatVersion: 2\nguid: %s\nScriptedImporter:\n  internalIDToNameTable: []\n  externalObjects: {}\n  serializedVersion: 2\n  userData:\n  assetBundleName:\n  assetBundleVariant:\n  script: {fileID: 11500000, guid: %s, type: 3}\n' "$guid" "$importer" > "$file.meta"
+done
+find "$out" -name '*.shader' | while read -r file; do
+  guid="$(sed -n 's/^guid: //p' "$file.meta")"
+  printf 'fileFormatVersion: 2\nguid: %s\nShaderImporter:\n  externalObjects: {}\n  defaultTextures: []\n  nonModifiableTextures: []\n  userData:\n  assetBundleName:\n  assetBundleVariant:\n' "$guid" > "$file.meta"
 done
 echo "$out: $(find "$out" -name '*.cs' | wc -l) source files"
 

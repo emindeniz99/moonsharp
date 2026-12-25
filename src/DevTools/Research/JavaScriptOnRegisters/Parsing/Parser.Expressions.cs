@@ -444,6 +444,10 @@ namespace JsEngine.Parsing
 							CheckCover(start);
 							L.Next();
 							var m = new MemberExpression { Object = e };
+
+							if (L.Kind == T.PrivateName && e.Kind == NodeKind.Super)
+								Fail("Unexpected private field");
+
 							m.Property = L.Kind == T.PrivateName ? ParsePrivateName() : (Expression)ParseIdentifierName();
 							e = Finish(m, start);
 							continue;
@@ -615,7 +619,10 @@ namespace JsEngine.Parsing
 			return Finish(id, start);
 		}
 
-		Expression ParsePrivateName()
+		Expression ParsePrivateName() { return ParsePrivateName(true); }
+
+		// use: not the name of a member that is being declared
+		Expression ParsePrivateName(bool use)
 		{
 			var id = new PrivateIdentifier { Name = L.Value ?? "" };
 			int start = L.Start;
@@ -624,7 +631,20 @@ namespace JsEngine.Parsing
 				Unexpected();
 
 			L.Next();
-			return Finish(id, start);
+			Finish(id, start);
+
+			if (use)
+			{
+				if (m_ClassDepth == 0)
+					FailAt("Private field '#" + id.Name + "' must be declared in an enclosing class", start);
+
+				if (m_PrivateUseCount == m_PrivateUses.Length)
+					Array.Resize(ref m_PrivateUses, m_PrivateUseCount * 2);
+
+				m_PrivateUses[m_PrivateUseCount++] = id;
+			}
+
+			return id;
 		}
 
 		Identifier ParseIdentifierReference()

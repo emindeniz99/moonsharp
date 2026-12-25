@@ -2,6 +2,7 @@
 // values, flags and the range of every node. A text that Acornima refuses must be refused too.
 //
 //   dotnet run -c Release -- [--module] [--time] FILE…     with no file: the cases of Cases.cs
+//   dotnet run -c Release -- --test262 FOLDER              the tests of a checkout of tc39/test262, see Test262.cs
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -17,7 +18,7 @@ namespace JsParserCheck
 
 		static int Main(string[] args)
 		{
-			bool module = false, time = false, quiet = false;
+			bool module = false, time = false, quiet = false, test262 = false;
 			int files = 0;
 
 			foreach (string a in args)
@@ -25,6 +26,13 @@ namespace JsParserCheck
 				if (a == "--module") module = true;
 				else if (a == "--time") time = true;
 				else if (a == "--quiet") quiet = true;
+				else if (a == "--test262") test262 = true;
+				else if (test262 && files == 0)
+				{
+					files++;
+					Test262.Run(a, quiet);
+					return 0;
+				}
 				else
 				{
 					files++;

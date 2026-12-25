@@ -220,7 +220,7 @@ namespace JsEngine.Parsing
 
 		Scope OpenScope(ScopeKind kind)
 		{
-			var s = new Scope { Kind = kind, Parent = m_Scope, Strict = m_Strict };
+			var s = new Scope { Kind = kind, Parent = m_Scope, Strict = m_Strict, Start = L.Start };
 			s.Function = kind <= ScopeKind.Arrow || kind == ScopeKind.ClassStaticBlock ? s : m_Scope.Function;
 
 			if (m_ScopeCount == m_Scopes.Length)
@@ -280,30 +280,52 @@ namespace JsEngine.Parsing
 				}
 			}
 
+			// a var inside this block has passed it on its way to the function
+			if ((lexical || kind == VariableKind.Function) && scope != scope.Function)
+			{
+				Variable passed = scope.Function.FindHere(name);
+
+				if (passed != null && passed.LastVar >= scope.Start)
+					FailAt("Identifier '" + name + "' has already been declared", id.Start);
+			}
+
 			Variable v = scope.FindHere(name);
 
 			if (v != null)
 			{
-				bool varLike = v.Kind == VariableKind.Var || v.Kind == VariableKind.Parameter || (v.Kind == VariableKind.Function && scope == scope.Function);
-				bool newVarLike = kind == VariableKind.Var || (kind == VariableKind.Function && scope == scope.Function) || (kind == VariableKind.Parameter && !m_Strict);
+				bool top = scope == scope.Function;
+				bool varLike = v.Kind == VariableKind.Var || v.Kind == VariableKind.Parameter || (v.Kind == VariableKind.Function && top);
+				bool newVarLike = kind == VariableKind.Var || (kind == VariableKind.Function && top) || (kind == VariableKind.Parameter && !m_Strict);
 
-				if (v.Kind == VariableKind.FunctionName || (v.Kind == VariableKind.Function && kind == VariableKind.Function && (m_TS || !m_Strict)))
+				if (v.Kind == VariableKind.FunctionName)
 				{
 					v.Kind = kind;
+				}
+				else if (v.Kind == VariableKind.Function && kind == VariableKind.Function && !top && v.PlainFunction && m_PlainFunction && (m_TS || !m_Strict))
+				{
+					// two plain functions of one name in a block of code that is not strict
 				}
 				else if (!(varLike && newVarLike))
 				{
 					FailAt("Identifier '" + name + "' has already been declared", id.Start);
 				}
-				else if (kind == VariableKind.Function)
+				else
 				{
-					v.Kind = kind;
+					if (kind == VariableKind.Parameter && v.Kind == VariableKind.Parameter)
+						m_DuplicateParameterAt = id.Start;
+
+					if (kind == VariableKind.Function)
+						v.Kind = kind;
 				}
 			}
 			else
 			{
 				v = scope.Add(name, kind, id.Start);
+				v.PlainFunction = kind == VariableKind.Function && m_PlainFunction;
 			}
+
+			if (kind == VariableKind.Var)
+				v.LastVar = id.Start;
 
 			id.Variable = v;
 			return v;
@@ -374,7 +396,7 @@ namespace JsEngine.Parsing
 		Program ParseProgram()
 		{
 			var program = new Program { Module = m_Module };
-			OpenScope(m_Module ? ScopeKind.Module : ScopeKind.Script);
+			m_ItemScope = OpenScope(m_Module ? ScopeKind.Module : ScopeKind.Script);
 			L.Next();
 			int mark = m_Sp;
 			bool directives = true;
@@ -434,11 +456,19 @@ namespace JsEngine.Parsing
 						T next = Peek();
 
 						if (next != T.LParen && next != T.Dot)
+						{
+							if (m_Scope != m_ItemScope)
+								Fail("'import' and 'export' may only appear at the top level");
+
 							return ParseImport();
+						}
 
 						break;
 					}
 				case T.Export:
+					if (m_Scope != m_ItemScope)
+						Fail("'import' and 'export' may only appear at the top level");
+
 					return ParseExport();
 				case T.At:
 					return new DeclarationStatement(ParseClass(NodeKind.ClassDeclaration, true));
@@ -464,7 +494,7 @@ namespace JsEngine.Parsing
 					break;
 			}
 
-			return ParseStatement();
+			return ParseStatement(false);
 		}
 
 		// `let` is a declaration when a name, [ or { follows; otherwise it is a name itself (outside strict code).
@@ -474,17 +504,18 @@ namespace JsEngine.Parsing
 			return next == T.Name || next == T.LBracket || next == T.LBrace || (next > T.RegExp && next < T.LBrace && m_Strict);
 		}
 
-		Statement ParseStatement()
+		// sub: the statement is the body of an if, a loop, a with or a label in one: no declaration may stand there
+		Statement ParseStatement(bool sub)
 		{
 			if (!Enter())
 				return Finish(new EmptyStatement(), L.Start);
 
-			Statement s = ParseStatementInner();
+			Statement s = ParseStatementInner(sub);
 			m_Depth--;
 			return s;
 		}
 
-		Statement ParseStatementInner()
+		Statement ParseStatementInner(bool sub)
 		{
 			int start = L.Start;
 
@@ -595,6 +626,9 @@ namespace JsEngine.Parsing
 					return Finish(new EmptyStatement(), start);
 			}
 
+			if (IsName(n_let) && Peek() == T.LBracket)
+				Fail("Lexical declaration cannot appear in a single-statement context");
+
 			// a label, or an expression
 			Expression e = ParseExpression();
 			var label = e as Identifier;
@@ -619,7 +653,7 @@ namespace JsEngine.Parsing
 				m_Labels[m_LabelCount] = label.Name;
 				m_LabelIsLoop[m_LabelCount++] = L.Kind == T.For || L.Kind == T.While || L.Kind == T.Do;
 				var n = new LabeledStatement { Label = label };
-				n.Body = L.Kind == T.Function && !m_Strict ? ParseFunctionDeclaration(L.Start, false) : ParseStatement();
+				n.Body = L.Kind == T.Function && !m_Strict && !sub ? ParseFunctionDeclaration(L.Start, false) : ParseStatement(sub);
 				m_LabelCount--;
 				return Finish(n, start);
 			}
@@ -643,14 +677,14 @@ namespace JsEngine.Parsing
 				return block;
 			}
 
-			return ParseStatement();
+			return ParseStatement(true);
 		}
 
 		Statement ParseLoopBody()
 		{
 			m_Loops++;
 			m_Breakables++;
-			Statement s = ParseStatement();
+			Statement s = ParseStatement(true);
 			m_Loops--;
 			m_Breakables--;
 			return s;
@@ -1137,10 +1171,79 @@ namespace JsEngine.Parsing
 		struct Outer
 		{
 			public bool Strict, InFunction, Async, Generator, InClassField, InStaticBlock, ContainsYield, ContainsAwait, SuperCall, SuperProperty, NewTarget;
-			public int Loops, Breakables, LabelCount, LabelBase;
+			public int Loops, Breakables, LabelCount, LabelBase, DuplicateParameterAt;
 		}
 
 		int m_LabelBase;
+		int m_DuplicateParameterAt = -1;
+		bool m_PlainFunction;
+		// the scope whose statements may be import and export: the file's, or a namespace's
+		Scope m_ItemScope;
+
+		// private names: those that the classes around declare, and the uses that no class has answered yet
+		string[] m_PrivateNames = new string[8];
+		byte[] m_PrivateKinds = new byte[8];
+		int m_PrivateCount, m_ClassDepth;
+		PrivateIdentifier[] m_PrivateUses = new PrivateIdentifier[8];
+		int m_PrivateUseCount;
+
+		const byte PrivateGetter = 1, PrivateSetter = 2, PrivateOther = 3, PrivateStatic = 4;
+
+		void DeclarePrivate(string name, byte kind, int from, int at)
+		{
+			for (int i = from; i < m_PrivateCount; i++)
+			{
+				if ((object)m_PrivateNames[i] != name)
+					continue;
+
+				byte had = m_PrivateKinds[i];
+
+				if ((had & PrivateStatic) == (kind & PrivateStatic) && (had & 3) + (kind & 3) == 3 && (had & 3) != 3 && (kind & 3) != 3)
+					m_PrivateKinds[i] = (byte)(had | 3);
+				else
+					FailAt("Identifier '#" + name + "' has already been declared", at);
+
+				return;
+			}
+
+			if (m_PrivateCount == m_PrivateNames.Length)
+			{
+				Array.Resize(ref m_PrivateNames, m_PrivateCount * 2);
+				Array.Resize(ref m_PrivateKinds, m_PrivateCount * 2);
+			}
+
+			m_PrivateNames[m_PrivateCount] = name;
+			m_PrivateKinds[m_PrivateCount++] = kind;
+		}
+
+		// At the end of a class: a use that it does not declare is left for the class around, or is an error.
+		void ResolvePrivateUses(int names, int uses)
+		{
+			int keep = uses;
+
+			for (int i = uses; i < m_PrivateUseCount; i++)
+			{
+				PrivateIdentifier use = m_PrivateUses[i];
+				bool found = false;
+
+				for (int k = names; k < m_PrivateCount && !found; k++)
+					found = (object)m_PrivateNames[k] == use.Name;
+
+				if (found)
+					continue;
+
+				if (m_ClassDepth == 1)
+					FailAt("Private field '#" + use.Name + "' must be declared in an enclosing class", use.Start);
+				else
+					m_PrivateUses[keep++] = use;
+			}
+
+			for (int i = keep; i < m_PrivateUseCount; i++)
+				m_PrivateUses[i] = null;
+
+			m_PrivateUseCount = keep;
+			m_PrivateCount = names;
+		}
 
 		Outer EnterFunction(bool isAsync, bool generator, bool arrow)
 		{
@@ -1150,7 +1253,10 @@ namespace JsEngine.Parsing
 				InStaticBlock = m_InStaticBlock, ContainsYield = m_ContainsYield, ContainsAwait = m_ContainsAwait,
 				SuperCall = m_AllowSuperCall, SuperProperty = m_AllowSuperProperty, NewTarget = m_AllowNewTarget,
 				Loops = m_Loops, Breakables = m_Breakables, LabelCount = m_LabelCount, LabelBase = m_LabelBase,
+				DuplicateParameterAt = m_DuplicateParameterAt,
 			};
+
+			m_DuplicateParameterAt = -1;
 
 			m_LabelBase = m_LabelCount;
 
@@ -1176,7 +1282,7 @@ namespace JsEngine.Parsing
 			m_Strict = o.Strict; m_InFunction = o.InFunction; m_Async = o.Async; m_Generator = o.Generator; m_InClassField = o.InClassField;
 			m_InStaticBlock = o.InStaticBlock; m_ContainsYield = o.ContainsYield; m_ContainsAwait = o.ContainsAwait;
 			m_AllowSuperCall = o.SuperCall; m_AllowSuperProperty = o.SuperProperty; m_AllowNewTarget = o.NewTarget;
-			m_Loops = o.Loops; m_Breakables = o.Breakables; m_LabelCount = o.LabelCount; m_LabelBase = o.LabelBase;
+			m_Loops = o.Loops; m_Breakables = o.Breakables; m_LabelCount = o.LabelCount; m_LabelBase = o.LabelBase; m_DuplicateParameterAt = o.DuplicateParameterAt;
 		}
 
 		// The token is `function`; start is where `async` stood, if it did.
@@ -1199,6 +1305,7 @@ namespace JsEngine.Parsing
 				if (L.Kind == T.Name)
 				{
 					// the name belongs to the scope around: there yield and await mean what they mean around
+					m_PlainFunction = !isAsync && !f.Generator;
 					name = ParseBindingIdentifier(VariableKind.Function);
 				}
 				else if (nameRequired)
@@ -1295,6 +1402,9 @@ namespace JsEngine.Parsing
 			f.Params = Take<Node>(mark);
 			f.SimpleParameters = simple;
 			Expect(T.RParen);
+
+			if (m_DuplicateParameterAt >= 0 && (method || !simple))
+				FailAt("Duplicate parameter name not allowed in this context", m_DuplicateParameterAt);
 
 			if (m_TS)
 			{
@@ -1464,7 +1574,8 @@ namespace JsEngine.Parsing
 			}
 
 			Expect(T.LBrace);
-			int mark = m_Sp;
+			int mark = m_Sp, privateNames = m_PrivateCount, privateUses = m_PrivateUseCount;
+			m_ClassDepth++;
 			bool hasConstructor = false;
 
 			while (L.Kind != T.RBrace && L.Kind != T.EOF)
@@ -1472,13 +1583,15 @@ namespace JsEngine.Parsing
 				if (Eat(T.Semicolon))
 					continue;
 
-				Node member = ParseClassMember(c.SuperClass != null, ref hasConstructor);
+				Node member = ParseClassMember(c.SuperClass != null, ref hasConstructor, privateNames);
 
 				if (member != null)
 					Push(member);
 			}
 
 			c.Body = Take<Node>(mark);
+			ResolvePrivateUses(privateNames, privateUses);
+			m_ClassDepth--;
 			Expect(T.RBrace);
 			c.Scope = CloseScope();
 			m_Strict = strict;
@@ -1536,7 +1649,7 @@ namespace JsEngine.Parsing
 			return Take<Decorator>(mark);
 		}
 
-		Node ParseClassMember(bool derived, ref bool hasConstructor)
+		Node ParseClassMember(bool derived, ref bool hasConstructor, int privateNames)
 		{
 			int start = L.Start;
 			Decorator[] decorators = L.Kind == T.At ? ParseDecorators() : null;
@@ -1606,7 +1719,7 @@ namespace JsEngine.Parsing
 
 			bool computed = false;
 			bool plainName = L.Kind == T.Name || L.Kind == T.String;
-			Expression key = L.Kind == T.PrivateName ? ParsePrivateName() : ParsePropertyName(out computed);
+			Expression key = L.Kind == T.PrivateName ? ParsePrivateName(false) : ParsePropertyName(out computed);
 			string keyName = computed || !plainName ? null : key.Kind == NodeKind.Identifier ? ((Identifier)key).Name : key.Kind == NodeKind.StringLiteral ? ((StringLiteral)key).Value : null;
 
 			if (m_TS && (L.Kind == T.Question || L.Kind == T.Bang))
@@ -1631,6 +1744,9 @@ namespace JsEngine.Parsing
 				{
 					FailAt("Classes may not have a private field named '#constructor'", key.Start);
 				}
+
+				if (key.Kind == NodeKind.PrivateIdentifier)
+					DeclarePrivate(((PrivateIdentifier)key).Name, (byte)((kind == PropertyKind.Get ? PrivateGetter : kind == PropertyKind.Set ? PrivateSetter : PrivateOther) | (isStatic ? PrivateStatic : 0)), privateNames, key.Start);
 
 				var m = new MethodDefinition { Key = key, Computed = computed, Static = isStatic, MethodKind = kind, Decorators = decorators };
 				m.Value = ParseMethod(L.Start, isAsync, generator, constructor, derived);
@@ -1663,6 +1779,9 @@ namespace JsEngine.Parsing
 
 			if (key.Kind == NodeKind.PrivateIdentifier && ((PrivateIdentifier)key).Name == "constructor")
 				FailAt("Classes may not have a private field named '#constructor'", key.Start);
+
+			if (key.Kind == NodeKind.PrivateIdentifier)
+				DeclarePrivate(((PrivateIdentifier)key).Name, (byte)(PrivateOther | (isStatic ? PrivateStatic : 0)), privateNames, key.Start);
 
 			var field = new PropertyDefinition { Key = key, Computed = computed, Static = isStatic, Accessor = accessor, Decorators = decorators };
 

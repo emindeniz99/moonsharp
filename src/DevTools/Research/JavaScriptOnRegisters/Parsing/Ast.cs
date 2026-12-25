@@ -115,6 +115,9 @@ namespace JsEngine.Parsing
 		public bool UsedBeforeDeclared;
 		/// <summary>For the compiler: a register, or the place in a cell.</summary>
 		public int Slot = -1;
+		/// <summary>The parser's: where the last var of this name stands, and whether a plain function declared it.</summary>
+		internal int LastVar = -1;
+		internal bool PlainFunction;
 	}
 
 	public enum ScopeKind : byte { Script, Module, Function, Arrow, Block, Catch, Class, ClassStaticBlock, For, Switch, With }
@@ -125,6 +128,8 @@ namespace JsEngine.Parsing
 		public Scope Parent;
 		/// <summary>The nearest scope where var lands: a function, an arrow function, a static block, the script or the module.</summary>
 		public Scope Function;
+		/// <summary>The parser's: where the scope begins in the text.</summary>
+		internal int Start;
 		/// <summary>The declarations, in the order of the text. Count says how many.</summary>
 		public Variable[] Variables;
 		public int Count;

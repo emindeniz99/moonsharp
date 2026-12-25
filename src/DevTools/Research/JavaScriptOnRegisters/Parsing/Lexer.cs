@@ -413,7 +413,7 @@ namespace JsEngine.Parsing
 			if (c < 0x80)
 				return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$';
 
-			return IsNameCategory(CharUnicodeInfo.GetUnicodeCategory(m_Src, i), true);
+			return IsNameCodePoint(char.IsHighSurrogate(c) && i + 1 < m_Src.Length && char.IsLowSurrogate(m_Src[i + 1]) ? char.ConvertToUtf32(c, m_Src[i + 1]) : c, true);
 		}
 
 		static bool IsNameCategory(UnicodeCategory k, bool start)
@@ -437,6 +437,13 @@ namespace JsEngine.Parsing
 				return (cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z') || cp == '_' || cp == '$' || (!start && cp >= '0' && cp <= '9');
 
 			if (!start && (cp == 0x200c || cp == 0x200d))
+				return true;
+
+			// Other_ID_Start and Other_ID_Continue, which no category has
+			if (cp == 0x2118 || cp == 0x212e || cp == 0x309b || cp == 0x309c || cp == 0x1885 || cp == 0x1886)
+				return true;
+
+			if (!start && (cp == 0xb7 || cp == 0x387 || (cp >= 0x1369 && cp <= 0x1371) || cp == 0x19da || cp == 0x30fb || cp == 0xff65))
 				return true;
 
 			string s = char.ConvertFromUtf32(cp);

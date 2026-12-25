@@ -561,8 +561,10 @@ namespace JsEngine.Parsing
 				L.Next();
 				Scope scope = m_Scope;
 				int refs = m_RefCount, scopes = m_ScopeCount;
+				Scope items = m_ItemScope;
 				m_Scope = new Scope { Kind = ScopeKind.Function, Strict = m_Strict };
 				m_Scope.Function = m_Scope;
+				m_ItemScope = m_Scope.Parent == null && items == scope ? m_Scope : null;
 
 				if (IsName(n_global) && Peek() == T.LBrace)
 				{
@@ -587,6 +589,7 @@ namespace JsEngine.Parsing
 				}
 
 				m_Scope = scope;
+				m_ItemScope = items;
 				m_RefCount = refs;
 				m_ScopeCount = scopes;
 				return Finish(new EmptyStatement(), start);
@@ -626,6 +629,8 @@ namespace JsEngine.Parsing
 			L.Next();
 			DeclareMerging(n.Id);
 			Scope scope = OpenScope(ScopeKind.Function);
+			Scope items = m_ItemScope;
+			m_ItemScope = scope;
 
 			if (Eat(T.Dot))
 			{
@@ -646,6 +651,7 @@ namespace JsEngine.Parsing
 			}
 
 			m_Scope = scope.Parent;
+			m_ItemScope = items;
 			n.Scope = scope;
 			return Finish(n, start);
 		}

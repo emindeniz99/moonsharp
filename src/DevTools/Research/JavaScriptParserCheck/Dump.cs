@@ -213,7 +213,7 @@ namespace JsParserCheck
 					return o;
 				case NumericLiteral l:
 					o = Obj(n, "Literal");
-					o["value"] = double.IsFinite(l.Value) ? l.Value : null;
+					o["value"] = double.IsFinite(l.Value) ? l.Value : "Infinity";
 					return o;
 				case BigIntLiteral l:
 					o = Obj(n, "Literal");
@@ -271,6 +271,11 @@ namespace JsParserCheck
 					o["key"] = Of(p.Key);
 					o["computed"] = p.Computed;
 					o["value"] = Of(p.Value);
+
+					// {a: b = 1} read as a pattern: acorn lets the value start at the key, we at b
+					if (p.Value is AssignmentPattern && !p.Shorthand)
+						((JsonObject)o["value"]).Remove("range");
+
 					o["kind"] = p.PropertyKind == PropertyKind.Get ? "get" : p.PropertyKind == PropertyKind.Set ? "set" : "init";
 					o["shorthand"] = p.Shorthand;
 					o["method"] = p.Method;

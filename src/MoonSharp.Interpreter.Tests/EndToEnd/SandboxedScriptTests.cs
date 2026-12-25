@@ -250,6 +250,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do end"));
 		}
 
+		// The second chance of a process's first call read the limit again: a 0 from then on let that call run for good.
+		[Test]
+		public void TimeLimit_ANewOneIsNotForTheRunningCall()
+		{
+			Type processor = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Execution.VM.Processor");
+			var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 50 };
+			s.Globals["off"] = (Action)(() => s.TimeLimitMs = 0);
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			bool tooLong = false;
+			s.Options.InterruptHandler = n => tooLong |= clock.ElapsedMilliseconds > 3000;
+			processor.GetField("s_CallHadMore", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, false);
+
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("off() while true do end"));
+			Assert.IsFalse(tooLong);
+		}
+
 		// The limit was read twice at the start of a call. When it became 0 between the two, the call had no time at all.
 		[Test]
 		public void TimeLimit_AnotherThreadMaySetIt()

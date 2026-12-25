@@ -73,7 +73,7 @@ def runs():
         ("garbage of a frame", [*program("Research/FrameGarbage"), R / "FrameGarbage", "normal", "bytes"], 0, r"normal\s+all"),
         ("start of a game", [*program("Research/GameStart"), started, "load", "source"], 0, "load"),
         ("conversions of numbers", [*program("Research/Interop"), "gen", "1", "3", "conversions"], 0, "conversions: [0-9]+ checked, 0 differ"),
-        ("debugger fuzz", [sys.executable, R / "Debugger/fuzz.py", "vscode", "1", "1", "5"], 0, "'bad': \\[\\]"),
+        ("debugger fuzz", [sys.executable, R / "Debugger/fuzz.py", "1", "1", "5"], 0, "'bad': \\[\\]"),
         ("hostile scripts", [sys.executable, R / "Hostile/run.py", " ".join(map(str, program("Research/Hostile"))), "cases", "1536", "2000",
                              "1", "40", R / "Hostile/cases/recursion.txt"], 0, "'OK'"),
         ("JSON fuzz", [sys.executable, R / "HostFuzz/json_fuzz.py", HOST / "bin/Release/net10.0/moonsharp-host.dll", "1", "500"], 0, ""),

@@ -105,7 +105,71 @@ compiler itself.
   (`P_InstructionLoop.cs`, the latter reads the `Copy` and `Swap` around a field read); `debug.getinfo`'s lines; the name of
   a function in a traceback.
 
-## Order
+- C, on `feat/registers-own-frames` (2026-12-25): a `Closure` instruction has its record in the `RegisterProto`
+  (`RFunction`: the entry, the register code and the upvalues of the inner function) and no longer reads the stack
+  instruction; a call from C#, a coroutine and a loaded chunk enter register code by the function of the frame
+  (`Closure.Register`, set where a closure is made), not by the opcode at its entry; a traceback takes a function's own
+  name and `debug.getinfo` its lines, its kind and its parameters from the `RegisterProto` (`Name`, `NameSource`,
+  `FirstSource`, `LastSource`). Compared side by side with the old answers over the unit suite and 1,500 random
+  tracebacks: the same, once a chunk has no name (it is entered at the `Nop` before its `Meta`).
+- What C leaves: the entry address stays in the closure and the frame as a number that nothing reads for a function
+  with register code, except the stack loop when stack code calls it (`RegEnter`). `Closure.EntryPointByteCodeLocation`,
+  `WatchItem.Address` and `InterpreterException.InstructionPtr` are public and are numbers 7 to 9 of
+  [the names that may change](2026-12-24-promised-api-regrets.md); they keep their values until D, when a function can be
+  without stack code and they become -1 or a position in register code.
+- C and dumps: the block of register code in a dump does not hold what C added. The load makes it from the stack code
+  of the same dump, where it makes `Keys` and `Sources` (`AddWhatStackCodeHas` in `Processor_RegisterDump.cs`): the
+  records of the functions inside from the stack `Closure` at each register `Closure`, numbered in the order of the
+  code, which is the compiler's order (B is not read from the file); the name and the two positions by
+  `ByteCode.NameAndPlace`, which the register compiler calls too. A register `Closure` whose stack instruction is no
+  `Closure`, or names a symbol list or an address that the chunk does not have, refuses the dump, reached or not, checked
+  or not. `RegisterVm_ADumpChangesNoInstruction` compares the new fields of source and dump by what they stand for:
+  positions as line and column, the name as a traceback shows it (source keeps the position of a function without a
+  name, a dump the text made from it), an upvalue by kind, index and name.
+- Found on the way, for A: `RegisterReturn` hands the stack `Ret` to `ExecRet` whenever C# or stack code called or the
+  call has handlers; `IsMethodCall` and the question "written with brackets?" of the members of C# objects read the
+  opcode of the stack instruction (`IndexN`, `IndexSetN`, `ThisCall`), so a site needs that bit beside its key.
+
+## What C costs at a load
+
+C and A take reads away; they do not make a load shorter or a script smaller. Measured for C on 2026-12-25 [C]:
+`batch/2026-12-25-d` at `39478296` against the same commit with step C (`de6093cc`), the 45 sources of
+`src/DevTools/Research/Parser` that load (232 KB), x64 Linux, a virtual machine with 4 cores of a Xeon at 2.1 GHz.
+`loads kept` and `loads bytes` once, they do not vary; `loads time . sources.txt 40` three times in turn under the
+benchmark lock.
+
+| | Batch | With C |
+|---|---|---|
+| Bytes a script keeps per KB of source, .NET | 20,516 | 20,844 (+1.6%) |
+| The same, NativeAOT | 20,490 | 20,818 (+1.6%) |
+| The same with `REGISTER_VM=0`, .NET | 15,193 | 15,193 |
+| Bytes allocated by a load per KB, .NET | 54,648 | 55,058 (+0.8%) |
+| One load of all, NativeAOT, best of 40, three runs | 12.1, 12.1, 12.1 ms | 12.0, 12.1, 11.9 ms |
+| The same, .NET 8 with its JIT | 14.4, 12.7, 19.0 ms | 12.3, 12.6, 19.8 ms |
+
+The 328 bytes per KB are about 60 for each function: the record of a function inside another (24 bytes), the name
+and three positions (24), two references. The time on NativeAOT is the same within its 0.1 ms; the JIT's runs differ
+by more among themselves than the two builds do. A changes nothing that a load makes: a cache is made when its site
+first runs, as before. Register code is 5,323 of the 20,516 bytes; what the stack code is of the other 15,193 is not
+measured, because nothing can load without it yet. That, and the 17% (.NET) to 21% (Mono) of the instructions and 35%
+of the allocated bytes of a load that the stack compiler takes
+([measured before](2026-12-24-load-garbage.md#with-register-code)), is what D and the switch are for.
+
+## Plan for A
+
+Written on 2026-12-25 from `Processor_Registers.cs` of `batch/2026-12-25-c` and `Processor_MethodCall.cs` of
+`perf/clr-calls-registers` (`570226d1`), before any of it is built [U]. To be made on the batch that has that branch.
+
+| Read of the stack instruction | Instead |
+|---|---|
+| `RegisterCache`, `InitName`: `.Ref`, the `FieldSite` of the stack code and its cache | `new FieldCache(p.Keys[index])`. The site of the stack code then never gets a cache, so the memory is the same; a debugger that takes a frame over starts with cold caches |
+| `t[k]` with a text key that is not a constant (`RegisterIndex` and its store): the cache of the stack site | Such an instruction has no operand left for a number. An array of caches as long as the code, made the first time a function does this, 8 bytes an instruction for those functions only |
+| Opcode `ThisCall` (a C# function was called with a colon), `IndexN` and `IndexSetN` (a name written in brackets, which a string indexer of a C# type takes) | A byte for each instruction (`RegisterProto.Flags`): 1 colon, 2 brackets. `Stack` has four |
+| `ExecIndex`, `ExecIndexSet`: the instruction, of which they read `Ref` (key and cache of the site), `NumVal` and the opcode | The constant key, the cache and the kind as arguments; the stack loop hands over its own |
+| `RegisterReturn`: the `Ret` for `ExecRet`, which reads its `NumVal` (0 or 1) and takes the address for the position of the return; and `errorPtr = ret + 1` for a handler that fails when the frame is gone | The count is known from `ROp`. The position has to be taken before the frame goes, as a `SourceRef` that `FillDebugData` finds: the one place of A where an address is the position of an error after its frame |
+| `ExecDeclaration55`, `ExecClose`, `AddPendingClose`: the name and the slot of a `global` or `<close>` variable | The name from `K` or the scopes, the slot from the instruction |
+| `RegisterForEachPrep`: the address after the loop's preparation | To be read first: whether it is a return address or a position |
+
 
 1. B: errors and names from register code, on `feat/errors-from-registers`. Needed whatever else happens, and its proof
    exists: the unit suite, the corpus and the random programs against real Lua compare the texts.

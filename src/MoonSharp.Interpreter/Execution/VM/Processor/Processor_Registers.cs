@@ -793,9 +793,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return true;
 		}
 
-		private void RegisterClosure(ref CodeInstruction i, int bp, int register)
+		private void RegisterClosure(ref RFunction function, int bp, int register)
 		{
-			SymbolRef[] symbols = m_RunningChunk.SymbolLists[i.Ref];
+			SymbolRef[] symbols = function.Upvalues;
 			Upvalue[] upvalues = null;
 			m_Script.Charge(MemoryMeter.ClosureBytes + (MemoryMeter.UpvalueBytes + 8) * symbols.Length);
 
@@ -809,7 +809,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			m_ValueStack.Items[bp + register].SetObject(DataType.Function,
-				new Closure(m_RunningChunk, i.NumVal, symbols, upvalues) { Register = m_RunningChunk.RegisterCodeAt(i.NumVal) });
+				new Closure(m_RunningChunk, function.Address, symbols, upvalues) { Register = function.Code });
 		}
 
 		private void RegisterNewTable(ref RInstr ins, ref LuaValue result)
@@ -2461,7 +2461,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					case ROp.Closure:
 						SavePc(pc);
-						RegisterClosure(ref m_RunningChunk.Code[p.Stack[pc - 1]], bp, ins.A);
+						RegisterClosure(ref p.Functions[ins.B], bp, ins.A);
 						continue;
 					case ROp.Close:
 						if (m_OpenUpvalues != null)

@@ -309,7 +309,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case OpCode.Local:
 					name = chunk.Symbols[i.Ref].i_Name;
 
-					if (name == WellKnownSymbols.VARARGS)
+					if (chunk.Symbols[i.Ref].i_VarArgs)
 						return null;
 
 					// A chunk copies its _ENV upvalue to its first local (ChunkStatement).
@@ -458,6 +458,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						pops = i.Ref >= 0 ? 1 : 2;
 						break;
 					case OpCode.Call:
+					case OpCode.IterCall:
 					case OpCode.ThisCall:
 						pops = i.NumVal + 1;
 						pushes = 1;

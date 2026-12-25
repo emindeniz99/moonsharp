@@ -1,8 +1,8 @@
 # Upgrading from MoonSharp 2.0.0
 
-For a game that runs on the original MoonSharp 2.0.0 and puts this package in its place. The list was made by doing it, last on 2026-12-25: the 32
+For a game that runs on the original MoonSharp 2.0.0 and puts this package in its place. The list was made by doing it, last on 2026-12-25: the
 tutorials of the original, a host of 400 lines (registered types, events, coroutines, a loader, both debuggers, JSON, bytecode, code that Hardwire
-2.0.0 wrote, a script of 120 lines) and 268 small cases ran on 2.0.0 from NuGet, then on this package with nothing else changed, on Mono
+2.0.0 wrote, a script of 120 lines) and 273 small cases ran on 2.0.0 from NuGet, then on this package with nothing else changed, on Mono
 ([the programs and their outputs](../src/DevTools/Research/UpgradeFrom2/README.md)). The small cases ran on .NET 10 too. **Nobody did this in Unity.**
 
 The page is in the order in which you need it: one line to write first, then what gives another result **without an error**, then what gives an
@@ -15,8 +15,8 @@ A new `Script` runs Lua 5.5; 2.0.0 ran Lua 5.2. This line, before the first `new
 
 `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;`
 
-With it, the second table of part 2 and the first of part 3 are not for you. Of the 268 small cases, 75 give another result without an error with the
-line and 101 without it; 8 and 25 give an error that 2.0.0 did not give.
+With it, the second table of part 2 and the first of part 3 are not for you. Of the 273 small cases, 78 give another result without an error with the
+line and 104 without it; 8 and 25 give an error that 2.0.0 did not give.
 
 ## 2. Another result, and no error
 
@@ -36,6 +36,7 @@ Nothing tells you about these. Search your scripts for the ones that they use.
 | `tonumber("1,000")` is nil, it was 1000; `tonumber("0x1F")` is 31, it was nil. `CastToNumber()` of C# does the same | scripts that read numbers with separators from a player or a file | `tonumber((s:gsub(",", "")))` |
 | `#{1, 2, nil, 4}` is 4, it was 2; `table.unpack({1, 2, nil, 4})` gives four values, it gave two. `Table.Length` of C# is the same length | lists with a nil in them | none: do not put nil into a list |
 | `f() or 3` and `f() and g()` give one value, they gave all that the last call returned | `return f() or 3` and `{ f() or 3 }`, where `f` returns several values | `local a, b = f()` and a test |
+| `log[#log + 1] = f()`, where `f` adds to `log` too, **loses the entry of `f`**: the place is found before `f` runs. Before, both entries stayed. The same for `t[n] = f()` where `f` changes a global `n`; a local one is read last, as before | functions that add to the list, or move the counter, that their caller writes to | `local entry = f() log[#log + 1] = entry` |
 | `local ok, e = pcall(error, {code = 7})`: `e` is the table, it was the text `bad argument #1 to 'error'`. `error(e, 0)` adds no position | scripts with error objects, or that look at the text | none: read `e.code` |
 | `pcall` succeeds where 2.0.0 refused: a Lua function for an `Action` or `Func` of C#, `hero.Hurt.add(f)` on an `event Action<int>`, `for item in hero:Items()` on an `IEnumerable<string>`, `("%s"):format(nil)` | scripts that tried it and went another way | none |
 | `load(string.dump(f))` is `nil` and a message: a text is no bytecode | scripts that copy a function through a dump | `script.Options.BinaryChunks = BinaryChunks.Allowed;`, only where no text comes from a player |
@@ -65,6 +66,7 @@ In C#:
 | `ReferenceID` counts for each script: the objects of two scripts can have the same one. The number in `table: 0x00000001` is this one | hosts with one dictionary for the objects of several scripts | none: use the object as the key |
 | `CallStack` of an exception has at most 201 items, the first and the last 100 calls and one for the others | hosts that count the calls | none; `StackTrace` names how many there were |
 | `script.Call(f, new object[0])` gives the function no argument, it gave one nil; `script.CreateCoroutine((object)f).Coroutine.Resume()` too | functions that count with `select("#", ...)` | `script.Call(f, DynValue.Nil)` |
+| `grid[f()] = value` gives an indexer with two arguments only the first result of `f`, it gave both. With a constant or a local variable as the value it still gives both | hosts with an indexer such as `this[int x, int y]` | `local x, y = f() grid[x, y] = value` |
 | A coroutine with `AutoYieldCounter` comes back fewer times for the same work: one instruction does more | hosts that count the resumes, or that do a fixed number of them in a frame | a smaller counter |
 | A debugger of your own is asked less often: `GetAction` once for each statement, not for each instruction | a debugger that counts instructions to stop a script | [limits of the library](safe-scripts.md) |
 | In a release build of Unity the VS Code debug server does nothing: `Start` writes one line to the log and opens no port | games that debug release builds | the scripting define `MOONSHARP_DEBUG_SERVER` ([debugging.md](debugging.md#in-unity)) |
@@ -174,21 +176,21 @@ Messages that changed, old first:
 ## 4. C# that does not compile, or does not load
 
 The C# code of the tutorials and of the host, compiled as Unity does it, with the C# compiler of 2021.3 and with that of 6000.0, stops at the first two rows and
-at nothing else. 150 more calls, written as old code writes them, stop at the third and the fourth. All compilers agree.
+at nothing else but the debugger in the browser. 150 more calls, written as old code writes them, stop at `Table` and at `new Script(0)`. All compilers agree.
 
 | Symptom | Who | Remedy |
 |---|---|---|
 | `CS1061: 'MoonSharpVsCodeDebugServer' does not contain a definition for 'Current'` | hosts that chose the script for VS Code | delete the line: the client sees every script of `AttachToScript` |
 | `CS0535: ... does not implement interface member 'IDebugger.Update(WatchType, IEnumerable<WatchItem>, int)'` | hosts with a debugger of their own | add `int stackFrameIndex` |
 | `CS0509: cannot derive from sealed type 'Table'`, the same for `Closure`, `Coroutine` and `UserData` | hosts with a class derived from one of them | keep the `Table` in a field of your class |
+| `CS0234: The type or namespace name 'RemoteDebugger' does not exist in the namespace 'MoonSharp'` | hosts that start the debugger in the browser, `new RemoteDebuggerService()`. Its page needs Flash, which no browser has | the debugger for VS Code: `var server = new MoonSharpVsCodeDebugServer(41912).Start(); server.AttachToScript(script, "game");` ([the lines](MIGRATING.md#the-flash-debugger-is-gone)) |
 | `CS0121: The call is ambiguous` for `new Script(0)` | hosts that wrote 0 for no modules | `new Script(CoreModules.None)` |
 | `CS1503`, `CS1729` or `CS1061` for `DebugService.ResetBreakPoints(source, lines)` with a `HashSet<int>`, `new MoonSharpVsCodeDebugServer(script, port)` and `GetDebugger()` | hosts with a debugger of their own, or with the calls that 2.0.0 called obsolete | [the list of members](MIGRATING.md#what-of-the-public-api-of-moonsharp-200-is-gone-or-different) |
 | `MissingMethodException` for `set_Current`, `TypeLoadException` for a class with `IDebugger` | a DLL that was compiled against 2.0.0, such as a plugin, and uses one of the two members above | compile it again with the change. Any other such DLL runs as it is: a test runs one. The exception: one that calls `new Script()` and whose scripts use `io` or the system functions of `os` needs a new build with `new Script(CoreModules.Preset_Default)` |
 | `CS0133`, `CS0182`: an expression that must be constant | `Script.VERSION` in an attribute, a `case` or a `const` | it is a field now: `static readonly` instead of `const` |
 | Two warnings, `CS0618`: `JsonTableConverter.JsonToTable`, `SetClrToScriptCustomConversion<T>(Func<T, DynValue>)` | hosts with JSON or converters | `JsonTableConverter.ParseString(json, script).Table`; the second one had the warning in 2.0.0 |
 
-The remote debugger and the VS Code debugger start, attach and detach with the calls of 2.0.0. The package of the remote
-debugger of 2.0.0 does not load beside this library: take the new one.
+The VS Code debugger starts, attaches and detaches with the calls of 2.0.0.
 
 ## 5. In Unity
 

@@ -9,10 +9,18 @@ namespace MoonSharp.Interpreter.IO
 	/// </summary>
 	public class BinDumpBinaryWriter : BinaryWriter
 	{
-		Dictionary<string, int> m_StringMap = new Dictionary<string, int>();
+		readonly Dictionary<string, int> m_StringMap = new Dictionary<string, int>();
 
 		public BinDumpBinaryWriter(Stream s) : base(s) { }
 		public BinDumpBinaryWriter(Stream s, Encoding e) : base(s, e) { }
+
+		/// <summary>
+		/// For a part of the same dump: it shares the strings with <paramref name="whole"/>.
+		/// </summary>
+		internal BinDumpBinaryWriter(Stream s, Encoding e, BinDumpBinaryWriter whole) : base(s, e)
+		{
+			m_StringMap = whole.m_StringMap;
+		}
 
 		public override void Write(uint value)
 		{

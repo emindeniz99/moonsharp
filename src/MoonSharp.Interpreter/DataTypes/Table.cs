@@ -1248,7 +1248,7 @@ namespace MoonSharp.Interpreter
 		// There the table hashes strings itself, with Marvin's mixing and its own seed.
 		static readonly bool s_OwnStringHash = typeof(object).Assembly.GetName().Name != "System.Private.CoreLib";
 
-		static int HashString(string s)
+		internal static int HashString(string s)
 		{
 			if (!s_OwnStringHash)
 				return (((int)DataType.String) << 27) ^ s.GetHashCode();
@@ -2673,7 +2673,8 @@ namespace MoonSharp.Interpreter
 		{
 			CheckWritable();
 
-			if (m_List != null && (uint)(key - 1) < (uint)m_Prefix)
+			// Also for a key that the list has lost: it is a dead one of the array then, and goes.
+			if (m_List != null && (uint)(key - 1) < (uint)Math.Max(m_Prefix, m_GrowSkip))
 				LeaveList();
 
 			LuaValue[] arr = m_Array;

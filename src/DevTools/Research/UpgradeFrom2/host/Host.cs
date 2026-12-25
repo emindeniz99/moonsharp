@@ -8,7 +8,9 @@ using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.Loaders;
 using MoonSharp.Interpreter.Serialization.Json;
 using MoonSharp.VsCodeDebugger;
-using MoonSharp.RemoteDebugger;
+#if !NEW
+using MoonSharp.RemoteDebugger;    // gone from this library
+#endif
 
 public enum Element { Fire, Water, Earth }
 
@@ -189,10 +191,12 @@ static class Program
             Out(script.DoString("return scale(4)").ToPrintString());
             server.Detach(script);
             server.Dispose();
+#if !NEW
             RemoteDebuggerService remote = new RemoteDebuggerService();
             remote.Attach(script, "game", false);
             Out("remote " + remote.HttpUrlStringLocalHost.StartsWith("http://127.0.0.1"));
             remote.Dispose();
+#endif
         });
         Out("log: " + string.Join("|", log));
         More.Run();

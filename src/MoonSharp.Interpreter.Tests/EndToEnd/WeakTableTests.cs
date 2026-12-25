@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
@@ -225,7 +226,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Elsewhere(() => enemies.RemoveRange(0, N / 2));
 			enemies.TrimExcess();
 			int gone = 0;
-			Elsewhere(() => gone = s.CollectWeakTablesBlocking());
+
+			// In an IL2CPP player 10 of the 100 stayed after the first call in 2 of 400 runs, and 1 or 2 after the third.
+			for (int r = 0; r < 3; r++)
+				Elsewhere(() => gone += s.CollectWeakTablesBlocking());
+
 			Assert.LessOrEqual(gone, N);
 			Assert.GreaterOrEqual(gone, N - 2 * Few);
 			Assert.AreEqual(2 * N - gone, s.DoString("return count(t) + count(names)").Number);
@@ -320,6 +325,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("mt, held = { __mode = 'k' }, {} for i = 1, 1000 do held[i] = setmetatable({}, mt) end for i = 1, 200 do look() end");
 			Assert.GreaterOrEqual(most, 1000);
 			Assert.Less(most, 20000, "of 601,000");
+
+			// The last ones move into the places of those that are gone.
+			s.DoString("for i = 1, 100 do held[i] = setmetatable({}, mt) end");
+			GC.Collect();
+			s.DoString("for i = 1, 50 do setmetatable({}, mt) end");
+			var listed = (List<WeakReference>)typeof(Script).GetField("m_WeakTables", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(s);
+			var alive = new HashSet<object>(listed.ConvertAll(w => w.Target));
+			Assert.AreEqual(0, s.Globals.Get("held").Table.Values.Count(v => !alive.Contains(v.Table)));
 		}
 
 		[Test]

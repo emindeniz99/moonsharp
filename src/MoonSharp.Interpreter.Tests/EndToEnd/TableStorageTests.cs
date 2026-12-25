@@ -1409,6 +1409,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Remove takes a key out for good; one that the list had lost just before stayed known, and next went on from it.
+		[Test]
+		public void ListOfNumbers_RemoveOfAKeyThatItHasLost()
+		{
+			var t = new Script().DoString("local t = { 1, 2, 3 } t[3] = nil t[2] = nil return t").Table;
+			Assert.IsTrue(t.NextKey(DynValue.NewNumber(3)).Value.Key.IsNil());
+			Assert.IsFalse(t.Remove(3));
+			Assert.IsNull(t.NextKey(DynValue.NewNumber(3)));
+			Assert.IsTrue(t.NextKey(DynValue.NewNumber(2)).Value.Key.IsNil());
+			Assert.AreEqual(1, t.Length);
+			t.Append(DynValue.NewNumber(5));
+			Assert.AreEqual(2, t.NextKey(DynValue.NewNumber(1)).Value.Key.Number);
+		}
+
 		// A stack of numbers became an ordinary table, three times as large, with the first value that was taken from it.
 		[Test]
 		public void ListOfNumbers_StaysOneWhenTheLastValueGoes()

@@ -573,7 +573,7 @@ return f(1)", 3);
 		[Test]
 		public void Debugger_ABreakpointSetAtAPlaceIsInTheStatementsThere()
 		{
-			// The remote debugger names a line and a column. A place inside a statement means that statement;
+			// A debugger can name a line and a column. A place inside a statement means that statement;
 			// a place in none means the nearest one, never both.
 			const string code = "local a = 1\n\n\nlocal b = 2\nlocal c = 3";
 

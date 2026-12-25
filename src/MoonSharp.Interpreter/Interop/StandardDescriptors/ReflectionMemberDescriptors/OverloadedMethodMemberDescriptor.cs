@@ -1,6 +1,4 @@
-﻿//#define DEBUG_OVERLOAD_RESOLVER
-
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -249,9 +247,6 @@ namespace MoonSharp.Interpreter.Interop
 
 				if (item != null && CheckMatch(obj != null, args, item))
 				{
-#if DEBUG_OVERLOAD_RESOLVER
-					System.Diagnostics.Debug.WriteLine(string.Format("[OVERLOAD] : CACHED! slot {0}, hits: {1}", i, choices.Hits));
-#endif
 					item.HitIndexAtLastHit = ++choices.Hits;
 					return item.Method;
 				}
@@ -714,9 +709,6 @@ namespace MoonSharp.Interpreter.Interop
 					totalScore += ScriptToClrConversions.SCORE_TAKES_ALL_ARGUMENTS;
 			}
 
-#if DEBUG_OVERLOAD_RESOLVER
-			System.Diagnostics.Debug.WriteLine(string.Format("[OVERLOAD] : Score {0} for method {1}", totalScore, method.SortDiscriminant));
-#endif
 			return totalScore;
 		}
 

@@ -104,12 +104,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Ends what <see cref="Tree.RegisterCompiler.CompileAll"/> did.
+		/// Ends what <see cref="Tree.RegisterCompiler.CompileAll"/> or the load of a dump did.
 		/// </summary>
 		internal void SealRegisters()
 		{
 			RegisterCandidates = null;
 			Trim(ref Registers, m_RegisterCount);
+
+			// Each function inside another has its register code now, or has none.
+			for (int k = 0; k < m_RegisterCount; k++)
+			{
+				RFunction[] functions = Registers[k].Functions;
+
+				for (int f = 0; functions != null && f < functions.Length; f++)
+					functions[f].Code = RegisterCodeAt(functions[f].Address);
+			}
 		}
 
 		/// <summary>
@@ -165,7 +174,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_CurrentSourceRef = (m_SourceRefStack.Count > 0) ? m_SourceRefStack[m_SourceRefStack.Count - 1] : null;
 		}
 
-	#if !UNITY_5 || UNITY_STANDALONE
 		public void Dump(string file)
 		{
 			StringBuilder sb = new StringBuilder();
@@ -180,13 +188,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			File.WriteAllText(file, sb.ToString());
 		}
-	#endif
 
 		/// <summary>
 		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on. With register code the
-		/// RegisterCompiler follows, and fuses the functions that stay stack code.
+		/// RegisterCompiler follows, and fuses the functions that stay stack code. A dump brings its
+		/// <paramref name="registers"/>, by the address of the function.
 		/// </summary>
-		internal void Seal(int fuseFrom)
+		internal void Seal(int fuseFrom, List<KeyValuePair<int, RegisterProto>> registers = null)
 		{
 			Script.CountCode(this);
 
@@ -199,8 +207,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 			Reserve(ref Code, Count + 1);
-			CopyOut(ref Code, Count + 1, ref s_SpareCode);
-			CopyOut(ref m_SourceOf, Count, ref s_SpareSources);
+			CopyOut(ref Code, Count + 1, Count + 1, ref s_SpareCode);
+			CopyOut(ref m_SourceOf, Count, Count, ref s_SpareSources);
 			Trim(ref Constants, m_ConstantCount);
 			Trim(ref Fields, m_FieldCount);
 			Trim(ref Symbols, m_SymbolCount);
@@ -209,8 +217,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Trim(ref m_Sources, m_SourceCount);
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
-			if (RegisterCandidates.Count == 0)
+			if (registers != null && registers.Count > 0)
+			{
+				foreach (KeyValuePair<int, RegisterProto> function in registers)
+					AddRegisterCode(function.Key, function.Value);
+
+				SealRegisters();
+				Script.CountCode(this);
+
+				for (int p = fuseFrom; p < Count; p++)
+				{
+					if (Code[p].OpCode == OpCode.Meta && RegisterCodeAt(p) == null)
+						InstructionFusion.FuseFunction(this, p);
+				}
+			}
+			else if (RegisterCandidates.Count == 0)
+			{
 				InstructionFusion.Fuse(this, fuseFrom, Count);
+			}
 		}
 
 		int Emit(OpCode opcode, int numVal = 0, int numVal2 = 0, int numVal3 = 0, int slot = -1, int reference = -1)
@@ -246,6 +270,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				Reserve(ref Code, Count + count + 1);
 				Reserve(ref m_SourceOf, Count + count);
+			}
+		}
+
+		/// <summary>
+		/// Makes room for the <paramref name="count"/> instructions of a dump, exactly, so that <see cref="Seal"/> copies nothing.
+		/// </summary>
+		internal void ReserveAll(int count)
+		{
+			if ((long)MemoryMeter.InstructionBytes * count <= Script.MemoryLeft)
+			{
+				CopyOut(ref Code, Count + count + 1, Count, ref s_SpareCode);
+				CopyOut(ref m_SourceOf, Count + count, Count, ref s_SpareSources);
 			}
 		}
 
@@ -335,6 +371,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		int AddSymbolList(SymbolRef[] symbols)
 		{
 			Append(ref SymbolLists, ref m_SymbolListCount, symbols);
+
+			// The list itself, which a dump can make as long as it is: counted with the strings, the other part of
+			// the code without a size of its own.
+			m_StringBytes += 8L * symbols.Length;
 			return m_SymbolListCount - 1;
 		}
 
@@ -430,15 +470,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Array.Resize(ref items, Math.Max(count, items.Length < 64 ? items.Length * 2 : items.Length + (items.Length >> 1)));
 		}
 
-		static void CopyOut<T>(ref T[] items, int count, ref T[] spare)
+		// Gives items the length count. The array before it, with used items, becomes the spare one.
+		static void CopyOut<T>(ref T[] items, int count, int used, ref T[] spare)
 		{
+			if (items.Length == count)
+				return;
+
 			T[] filled = items;
 			items = new T[count];
-			Array.Copy(filled, items, count);
+			Array.Copy(filled, items, used);
 
 			if (filled.Length <= MaxSpare)
 			{
-				Array.Clear(filled, 0, count);
+				Array.Clear(filled, 0, used);
 				Interlocked.Exchange(ref spare, filled);
 			}
 		}
@@ -501,6 +545,39 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// A function without a name of its own (Emit_FunctionEntry).
 			return "<" + m_Sources[-2 - i.Ref].FormatLocation(Script, true) + ">";
+		}
+
+		/// <summary>
+		/// The name of a function, as NameOf gives it for its Meta, from what its register code keeps of it.
+		/// </summary>
+		internal string NameOf(RegisterProto function)
+		{
+			return function.Name ?? (function.NameSource < 0 ? null : "<" + m_Sources[function.NameSource].FormatLocation(Script, true) + ">");
+		}
+
+		/// <summary>
+		/// What the register code of the function at <paramref name="meta"/> keeps of the stack code for a traceback and for
+		/// debug.getinfo: its name, or the position to make one from, and the positions of 'function' and of 'end'. The
+		/// register compiler and the load of a dump call it. False when the Meta names what the chunk does not have.
+		/// </summary>
+		internal bool NameAndPlace(RegisterProto function, int meta)
+		{
+			int name = Code[meta].Ref, last = meta + Code[meta].NumVal, first = meta;
+
+			if (name >= m_NameCount || -2 - name >= m_SourceCount || last < meta || last >= Count)
+				return false;
+
+			// A chunk is entered before its Meta, and a traceback has no name for it.
+			function.Name = name >= 0 && !function.IsChunk ? m_Names[name] : null;
+			function.NameSource = name < -1 && !function.IsChunk ? -2 - name : -1;
+
+			// A chunk's own instructions have no position, those of its statements do.
+			while (first < last && SourceOf(first) == null)
+				first++;
+
+			function.FirstSource = SourceIndexOf(first == last ? meta : first);
+			function.LastSource = SourceIndexOf(last);
+			return true;
 		}
 
 		/// <summary>
@@ -598,6 +675,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public void Emit_Call(int argCount, string debugName)
 		{
 			Emit(OpCode.Call, argCount, reference: AddName(debugName));
+		}
+
+		/// <summary>
+		/// The call of a generic for's iterator with its state and its control value. An instruction of its own, so
+		/// that nothing has to know this call by a name.
+		/// </summary>
+		public void Emit_IterCall()
+		{
+			Emit(OpCode.IterCall, 2);
 		}
 
 		public void Emit_ThisCall(int argCount, string debugName)

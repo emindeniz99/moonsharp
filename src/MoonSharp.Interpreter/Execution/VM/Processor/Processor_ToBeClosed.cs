@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.ExceptionServices;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -69,6 +70,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		// i: the ToClose instruction, which has the key and the name.
+		const int PendingCloseBytes = MemoryMeter.ValueBytes + 8;
+
 		private void AddPendingClose(ref CodeInstruction i, LuaValue value)
 		{
 			// nil and false are not closed.
@@ -79,9 +82,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", m_RunningChunk.NameOf(ref i));
 
 			if (m_PendingCloses == null)
+			{
 				m_PendingCloses = new PendingClose[4];
+			}
 			else if (m_PendingCloseCount == m_PendingCloses.Length)
+			{
+				// Source closes what a block declared when it leaves the block; a dump can declare in a loop.
+				m_Script.Charge((long)PendingCloseBytes * m_PendingCloseCount);
 				Array.Resize(ref m_PendingCloses, m_PendingCloseCount * 2);
+			}
 
 			m_PendingCloses[m_PendingCloseCount++] = new PendingClose { Depth = m_ExecutionStack.Count, Key = i.NumVal, Value = value };
 		}
@@ -177,10 +186,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					CallClose(value, error.ErrorValue);
 				}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+				catch (InterpreterException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+				{
+					if (!(ex is ScriptRuntimeException || ex is SyntaxErrorException))
+						throw;
+
+#else
 				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 				{
+#endif
 					raised = ex;
 				}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+				catch (Exception thrown) // no loop is outside that would capture it
+				{
+					ExceptionDispatchInfo.Capture(thrown).Throw();
+					throw;
+				}
+#endif
 
 				if (raised != null)
 				{
@@ -299,8 +323,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						CallClose(caller, value, error);
 					}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+					catch (InterpreterException raised) // a filter loses the stack trace of every exception: see Processing_LoopValue
+					{
+						if (!(raised is ScriptRuntimeException || raised is SyntaxErrorException))
+							throw;
+
+#else
 					catch (InterpreterException raised) when (raised is ScriptRuntimeException || raised is SyntaxErrorException)
 					{
+#endif
 						error = raised.ErrorValue;
 					}
 				}

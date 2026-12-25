@@ -17,12 +17,12 @@ the memory in use after full collections, less what was there before. **Heap** i
 | records of three fields | 19.7 | 22.2 | 29 | 19.7 | 19.7 |
 | short strings (not the same in the two runs) | 10.3 | 11.0 | 32 | 15.3 | 15.9 |
 | strings of 1,000 characters | 16.0 | 16.4 | 18 | 15.9 | 15.9 |
-| one list of a million numbers, to the end | 8.0 | 8.0 | 13 | 8.0 | 8.0 |
+| one list of numbers, which stopped at 1,048,576 entries with "not enough memory" | 8.0 | 8.0 | 13 | 8.0 | 8.0 |
 | closures | 16.6 | 21.6 | 50 to 52 | 16.6 | 17.3 |
 | string keys in one table (not the same in the two runs) | 12.1 | 13.0 | 42 to 43 | 11.6 | 11.9 |
 | short-lived tables, to the end | 0.04 | 0 | below 1 | 0.04 | 0 |
 
-- Unity 6000.0, an IL2CPP player with the incremental collector [S]. The program is not in the repository, and its commit and machine were not passed on.
+- Unity 6000.0, an IL2CPP player with the incremental collector [S]. The program is `src/DevTools/Research/UnityLocal/il2cpp/MemoryLimit.cs`, run at `a58f0e37` and again at `242a5913` with the same counts, on Linux x64.
 - .NET 10 (SDK 10.0.402), x64 Linux, commit d47778fe, the same with register code and stack code [C].
 
 ## What it says

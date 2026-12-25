@@ -23,19 +23,21 @@ namespace JsEngine
 	sealed class Name
 	{
 		public readonly string Text, Description;
+		public readonly bool IsPrivate; // #name
 		public readonly int Hash;
 		public Name Next; // in the table of the runtime
 
 		public const int Bytes = 48;
 
-		public Name(string text, string description, int hash)
+		public Name(string text, string description, int hash, bool isPrivate = false)
 		{
+			IsPrivate = isPrivate;
 			Text = text;
 			Description = description;
 			Hash = hash;
 		}
 
-		public override string ToString() { return Text ?? "Symbol(" + Description + ")"; }
+		public override string ToString() { return Text ?? (IsPrivate ? Description : "Symbol(" + Description + ")"); }
 	}
 
 	sealed class Names
@@ -410,12 +412,15 @@ namespace JsEngine
 		public Native Native;
 		public string Name;
 		public bool IsClass;
+		public JsObject Home; // super.x starts at its prototype
 		public bool Constructs; // a library function that new may call: Runtime.NewTarget is the function after new then
 		// What new gives an object: made at the first one, and how many slots the last ones had.
 		public Shape Instance;
 		public int InstanceSlots;
 
-		public const int Bytes = 104;
+		public const int Bytes = 112;
+
+		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
 	}

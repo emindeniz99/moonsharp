@@ -14,6 +14,7 @@ namespace JsEngine
 		struct Frame
 		{
 			public JsFunction Function;
+			public JsFunction NewTarget; // if Constructs
 			// Open: the end of the list that Spread left for the call after it. All that a function needs to go on is here and in its registers.
 			public int Pc, Base, Result, Open;
 			public bool FromHost, Constructs;
@@ -112,6 +113,12 @@ namespace JsEngine
 			Error = Value.Of(Tag.Object, MakeError(ErrorProto(kind), message));
 			m_IsNew = true;
 			return false;
+		}
+
+		// What code that is not strict passes over in silence.
+		bool Refuse(string message)
+		{
+			return m_NativeTop == 0 && m_FrameCount > 0 && !m_Frames[m_FrameCount - 1].Function.Code.Strict || FailType(message);
 		}
 
 		public bool FailType(string message) { return Fail("TypeError", message); }
@@ -256,6 +263,17 @@ namespace JsEngine
 				Array.Resize(ref m_Frames, 2 * m_FrameCount);
 			}
 
+			JsArray arguments = null;
+
+			if (code.Arguments >= 0)
+			{
+				Charge(JsArray.Bytes + 16 * count);
+				arguments = new JsArray(ArrayShape, new Value[count], count);
+
+				for (int k = 0; k < count; k++)
+					arguments.Items[k].Set(ref Stack[at + 1 + k]);
+			}
+
 			for (int k = count; k < code.Parameters; k++)
 				Stack[at + 1 + k].SetEmpty(Tag.Undefined);
 
@@ -270,6 +288,9 @@ namespace JsEngine
 
 				Stack[first].SetObject(Tag.Array, new JsArray(ArrayShape, items, rest));
 			}
+
+			if (arguments != null)
+				Stack[at + code.Arguments].SetObject(Tag.Array, arguments);
 
 			ref Frame frame = ref m_Frames[m_FrameCount++];
 
@@ -419,7 +440,14 @@ namespace JsEngine
 						}
 						continue;
 					case Op.SetCell:
-						((Cell)stack[bp + i.A].Object).Value.Set(ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]));
+						{
+							ref Value v = ref ((Cell)stack[bp + i.A].Object).Value;
+
+							if (i.N != 0 && v.IsHole)
+								goto not_yet;
+
+							v.Set(ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]));
+						}
 						continue;
 					case Op.NewCell:
 						{
@@ -570,7 +598,7 @@ namespace JsEngine
 								}
 							}
 
-							if (!WriteField(ref v, ref c, function.Names[i.B], ref value))
+							if (!WriteField(ref v, ref c, function.Names[i.B], ref value, i.N != 0))
 								goto raise;
 
 							stack = Stack;
@@ -645,9 +673,6 @@ namespace JsEngine
 
 							stack = Stack;
 						}
-						continue;
-					case Op.Accessors:
-						DefineAccessors(ref stack[bp + i.A], function.Names[i.B], ref stack[bp + i.C], ref stack[bp + i.C + 1], (Flags)i.N);
 						continue;
 					case Op.Delete:
 						if (!DeleteElement(ref stack[bp + i.B], ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]), bp + i.A))
@@ -854,7 +879,7 @@ namespace JsEngine
 						}
 						continue;
 					case Op.Concat:
-						if (!Concat(bp + i.B, i.C, bp + i.A))
+						if (!Concat(bp + i.B, i.C, bp + i.A, i.N != 0))
 							goto raise;
 
 						stack = Stack;
@@ -943,8 +968,13 @@ namespace JsEngine
 						if (!stack[bp + i.A].Truthy)
 							goto jump;
 						continue;
+					case Op.JmpNullish:
+						if (stack[bp + i.A].IsNullish)
+							pc = i.C;
+
+						continue;
 					case Op.OrJmp:
-						if (stack[bp + i.B].Truthy == (i.N != 0))
+						if (i.N < 2 ? stack[bp + i.B].Truthy == (i.N != 0) : !stack[bp + i.B].IsNullish)
 						{
 							stack[bp + i.A].Set(ref stack[bp + i.B]);
 							pc = i.C;
@@ -1159,23 +1189,23 @@ namespace JsEngine
 							int count = i.N >= 0 ? i.N : m_Frames[m_FrameCount - 1].Open - a - 2;
 							ref Value callee = ref stack[a];
 
-							if (!callee.IsFunction || ((JsFunction)callee.Object).Code == null && !((JsFunction)callee.Object).Constructs)
+							if (!callee.IsFunction || !((JsFunction)callee.Object).IsConstructor)
 							{
 								NotAFunction(function, pc - 1, ref callee, "a constructor");
 								goto raise;
 							}
 
-							JsFunction f = (JsFunction)callee.Object;
+							JsFunction f = (JsFunction)callee.Object, target = i.C != 0 ? m_Frames[m_FrameCount - 1].NewTarget : f;
 							m_Frames[m_FrameCount - 1].Pc = pc;
 
 							if (f.Native != null)
 							{
 								m_NativeTop = a + 2 + count;
-								NewTarget = f;
+								NewTarget = target;
 								bool ok = f.Native(this, a + 1, count, bp + i.B);
 								m_NativeTop = 0;
 
-								if (!ok)
+								if (!ok || target != f && !Adopt(bp + i.B, target))
 									goto raise;
 
 								stack = Stack;
@@ -1185,13 +1215,31 @@ namespace JsEngine
 							if (--m_Countdown <= 0 && !Interrupt())
 								goto raise;
 
-							var o = new PlainObject(f.Instance ?? MakeInstance(f));
-							Charge(PlainObject.Bytes + 16 * f.InstanceSlots);
-							o.Make(f.InstanceSlots);
-							stack[a + 1].SetObject(Tag.Object, o);
+							if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
+							{
+								stack[a + 1].SetEmpty(Tag.Hole); // its super() makes the object
+							}
+							else
+							{
+								Shape shape = target.Instance ?? MakeInstance(target);
+
+								if (shape == null)
+									goto raise;
+
+								var o = new PlainObject(shape);
+								Charge(PlainObject.Bytes + 16 * target.InstanceSlots);
+								o.Make(target.InstanceSlots);
+								stack = Stack;
+								stack[a + 1].SetObject(Tag.Object, o);
+							}
 
 							if (!Enter(f, a + 1, count, i.B, false, true))
 								goto raise;
+
+							ref Frame made = ref m_Frames[m_FrameCount - 1];
+
+							if (!ReferenceEquals(made.NewTarget, target))
+								made.NewTarget = target;
 						}
 						goto enter;
 					case Op.Spread:
@@ -1208,20 +1256,29 @@ namespace JsEngine
 					case Op.Ret:
 						{
 							ref Value v = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
-							ref Frame frame = ref m_Frames[--m_FrameCount];
+							ref Frame frame = ref m_Frames[m_FrameCount - 1];
 
 							if (frame.Constructs)
 							{
 								ref Value self = ref stack[bp];
-								JsFunction f = frame.Function;
-								int slots = ((PlainObject)self.Object).Shape.Count;
+								JsFunction target = frame.NewTarget;
 
-								if (slots > f.InstanceSlots)
-									f.InstanceSlots = slots;
+								if (self.IsObject && ((PlainObject)self.Object).Shape.Count > target.InstanceSlots && !((PlainObject)self.Object).Shape.IsOwn)
+									target.InstanceSlots = ((PlainObject)self.Object).Shape.Count;
 
 								if (!v.HasProperties)
+								{
+									if (self.IsHole)
+									{
+										Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
+										goto raise;
+									}
+
 									v = ref self;
+								}
 							}
+
+							m_FrameCount--;
 
 							if (frame.FromHost)
 							{
@@ -1251,10 +1308,13 @@ namespace JsEngine
 						goto raise;
 
 					case Op.Closure:
-						stack[bp + i.A].SetObject(Tag.Function, MakeClosure(function.Functions[i.B], bp, cells));
+						stack[bp + i.A].SetObject(Tag.Function, MakeClosure(function.Functions[i.B], bp, cells, m_Frames[m_FrameCount - 1].Function));
 						continue;
 					case Op.Class:
-						stack[bp + i.A].SetObject(Tag.Function, MakeClass(function, function.Classes[i.B], bp, cells));
+						if (!MakeClass(function, function.Classes[i.B], bp, cells, i.C, bp + i.A))
+							goto raise;
+
+						stack = Stack;
 						continue;
 					case Op.NewObject:
 						{
@@ -1295,11 +1355,8 @@ namespace JsEngine
 						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((RegExpProgram)K[i.B].Object));
 						continue;
 					case Op.ForOfPrep:
-						if (!stack[bp + i.A].IsArray)
-						{
-							FailType("for-of over something else than an array is not there yet");
+						if (!ToList(bp + i.A))
 							goto raise;
-						}
 
 						stack[bp + i.A + 1].SetNumber(0);
 						continue;
@@ -1329,8 +1386,20 @@ namespace JsEngine
 						}
 						continue;
 
+					default:
+						if (!Rare(ref i, function, bp))
+							goto raise;
+
+						stack = Stack;
+						continue;
+
 					not_yet:
-						Fail("ReferenceError", "Cannot access a variable before initialization");
+						{
+							var name = K[i.Op == Op.GetUp || i.Op == Op.GetCell ? i.C : i.B].Object as string;
+							Fail("ReferenceError", name == "this" ? "Must call super constructor in derived class before accessing 'this' or returning from derived constructor"
+								: "Cannot access '" + name + "' before initialization");
+						}
+
 						goto raise;
 				}
 

@@ -31,7 +31,7 @@ static class App
 				if (args.Length > 3)
 					runtime.MemoryLimit = long.Parse(args[3]);
 
-				Console.WriteLine(runtime.TextOf(runtime.Evaluate(File.ReadAllText(args[1]))));
+				Console.WriteLine(runtime.TextOf(runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"))));
 				return 0;
 			}
 			catch (JsError e)
@@ -49,7 +49,8 @@ static class App
 			for (int r = 0; r < 200; r++)
 			{
 				long start = Stopwatch.GetTimestamp();
-				new Acornima.Parser().ParseScript(source);
+				JsEngine.Parsing.ParseError error;
+				JsEngine.Parsing.Parser.Parse(source, new JsEngine.Parsing.ParserOptions(), out error);
 				double t = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
 				start = Stopwatch.GetTimestamp();
 				Compiler.Compile(runtime, source);

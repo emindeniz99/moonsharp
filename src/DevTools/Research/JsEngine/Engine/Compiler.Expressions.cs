@@ -1,0 +1,1120 @@
+using System;
+using System.Collections.Generic;
+using JsEngine.Parsing;
+
+namespace JsEngine
+{
+	sealed partial class Compiler
+	{
+		// ---- conditions ----
+
+		// Jumps when the truth of e is `when`.
+		void Condition(Expression e, bool when, List<int> jumps)
+		{
+			int save = m_Next, position = m_Position;
+			m_Position = e.Start;
+			var b = e as BinaryExpression;
+
+			if (e.Kind == NodeKind.UnaryExpression && ((UnaryExpression)e).Operator == Operator.Not)
+			{
+				Condition(((UnaryExpression)e).Argument, !when, jumps);
+			}
+			else if (b != null && (b.Operator == Operator.And || b.Operator == Operator.Or))
+			{
+				if (b.Operator == Operator.Or == when)
+				{
+					Condition(b.Left, when, jumps);
+					Condition(b.Right, when, jumps);
+				}
+				else
+				{
+					var over = new List<int>();
+					Condition(b.Left, !when, over);
+					Condition(b.Right, when, jumps);
+					Patch(over, Here);
+				}
+			}
+			else if (b != null && b.Operator >= Operator.Equal && b.Operator <= Operator.GreaterEqual)
+			{
+				int left = OperandBefore(b.Left, b.Right), right = Operand(b.Right);
+
+				switch (b.Operator)
+				{
+					case Operator.Less: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, left, right, 0)); break;
+					case Operator.LessEqual: jumps.Add(Emit(when ? Op.LeJt : Op.LeJf, left, right, 0)); break;
+					case Operator.Greater: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, right, left, 0)); break;
+					case Operator.GreaterEqual: jumps.Add(Emit(when ? Op.LeJt : Op.LeJf, right, left, 0)); break;
+					case Operator.StrictEqual: jumps.Add(Emit(when ? Op.EqJt : Op.EqJf, left, right, 0)); break;
+					case Operator.StrictNotEqual: jumps.Add(Emit(when ? Op.EqJf : Op.EqJt, left, right, 0)); break;
+					case Operator.Equal: jumps.Add(Emit(when ? Op.LooseJt : Op.LooseJf, left, right, 0)); break;
+					default: jumps.Add(Emit(when ? Op.LooseJf : Op.LooseJt, left, right, 0)); break;
+				}
+			}
+			else
+			{
+				jumps.Add(Emit(when ? Op.JmpT : Op.JmpF, Expr(e, -1), 0, 0));
+			}
+
+			m_Position = position;
+			m_Next = save;
+		}
+
+		// ---- what an expression does with a variable that no other function sees ----
+
+		// Whether e reads or assigns it, or only with assigns: whether it assigns it. Says yes when it does not know.
+		static bool Uses(Node e, Variable v, bool assigns)
+		{
+			if (e == null)
+				return false;
+
+			switch (e.Kind)
+			{
+				case NodeKind.Identifier:
+					return !assigns && ((Identifier)e).Variable == v;
+				case NodeKind.NumericLiteral:
+				case NodeKind.StringLiteral:
+				case NodeKind.BooleanLiteral:
+				case NodeKind.NullLiteral:
+				case NodeKind.RegExpLiteral:
+				case NodeKind.ThisExpression:
+				case NodeKind.Super:
+				case NodeKind.PrivateIdentifier:
+				case NodeKind.FunctionExpression: // the variable would be in a cell
+				case NodeKind.ArrowFunctionExpression:
+				case NodeKind.MetaProperty:
+					return false;
+				case NodeKind.UnaryExpression:
+					return Uses(((UnaryExpression)e).Argument, v, assigns);
+				case NodeKind.UpdateExpression:
+					{
+						Expression target = ((UnaryExpression)e).Argument;
+						return target.Kind == NodeKind.Identifier ? ((Identifier)target).Variable == v : Uses(target, v, assigns);
+					}
+				case NodeKind.BinaryExpression:
+				case NodeKind.LogicalExpression:
+					return Uses(((BinaryExpression)e).Left, v, assigns) || Uses(((BinaryExpression)e).Right, v, assigns);
+				case NodeKind.AssignmentExpression:
+					{
+						var a = (AssignmentExpression)e;
+						return a.Left.Kind == NodeKind.Identifier && ((Identifier)a.Left).Variable == v || Uses(a.Left, v, assigns) || Uses(a.Right, v, assigns);
+					}
+				case NodeKind.ConditionalExpression:
+					{
+						var c = (ConditionalExpression)e;
+						return Uses(c.Test, v, assigns) || Uses(c.Consequent, v, assigns) || Uses(c.Alternate, v, assigns);
+					}
+				case NodeKind.MemberExpression:
+					return Uses(((MemberExpression)e).Object, v, assigns) || Uses(((MemberExpression)e).Property, v, assigns);
+				case NodeKind.ChainExpression:
+					return Uses(((ChainExpression)e).Expression, v, assigns);
+				case NodeKind.SpreadElement:
+					return Uses(((SpreadElement)e).Argument, v, assigns);
+				case NodeKind.CallExpression:
+				case NodeKind.NewExpression:
+					return Uses(((CallExpression)e).Callee, v, assigns) || Uses(((CallExpression)e).Arguments, v, assigns);
+				case NodeKind.ArrayExpression:
+					return Uses(((ArrayExpression)e).Elements, v, assigns);
+				case NodeKind.SequenceExpression:
+					return Uses(((SequenceExpression)e).Expressions, v, assigns);
+				case NodeKind.TemplateLiteral:
+					return Uses(((TemplateLiteral)e).Expressions, v, assigns);
+				case NodeKind.ObjectExpression:
+					return Uses(((ObjectExpression)e).Properties, v, assigns);
+				case NodeKind.Property:
+					return ((Property)e).Computed && Uses(((Property)e).Key, v, assigns) || Uses(((Property)e).Value, v, assigns);
+				default:
+					return true;
+			}
+		}
+
+		static bool Uses(Node[] nodes, Variable v, bool assigns)
+		{
+			foreach (Node n in nodes)
+				if (Uses(n, v, assigns))
+					return true;
+
+			return false;
+		}
+
+		// The variable whose register it is. The value of c = (n = 1) can be in the register of n.
+		Variable VariableIn(int register)
+		{
+			if (register == 0)
+				return null;
+
+			for (int k = m_InRegisters.Count - 1; k >= 0; k--)
+				if (m_InRegisters[k].Slot == register)
+					return m_InRegisters[k];
+
+			return null;
+		}
+
+		// ---- operands ----
+
+		// A register or a constant.
+		int Operand(Expression e)
+		{
+			Value v;
+			return IsConstant(e, out v) ? ~Constant(v) : Expr(e, -1);
+		}
+
+		// An operand that is read after `then` has run: i + (i = 5) wants the old i.
+		int OperandBefore(Expression e, Node then)
+		{
+			int r = Operand(e);
+			Variable v = r >= 0 ? VariableIn(r) : null;
+
+			// With m_Next beyond the scope of a variable its register can have become a temporary: a copy too many then, and no harm.
+			return v != null && v.Assigned && Uses(then, v, true) ? Move(Temporary(), r) : r;
+		}
+
+		int RegisterBefore(Expression e, Node then)
+		{
+			int r = OperandBefore(e, then);
+			return r < 0 ? Load(Temporary(), r) : r;
+		}
+
+		int Register(Expression e) { return Expr(e, -1); }
+
+		// For what it does, not for its value.
+		void Effect(Expression e)
+		{
+			if (e.Kind == NodeKind.UpdateExpression)
+			{
+				int position = m_Position;
+				m_Position = e.Start;
+				Update((UnaryExpression)e, -1, true);
+				m_Position = position;
+			}
+			else
+				Expr(e, -1);
+		}
+
+		// With the name that a function or class without one gets from what it is assigned to. As Operand when to is -1.
+		int Named(Expression e, string name, int to)
+		{
+			if (!e.Parenthesized && (e.Kind == NodeKind.ArrowFunctionExpression || e.Kind == NodeKind.FunctionExpression && ((FunctionNode)e).Id == null || e.Kind == NodeKind.ClassExpression && ((ClassNode)e).Id == null))
+				m_NameHint = name;
+
+			return to < 0 ? Operand(e) : Expr(e, to);
+		}
+
+		string TakeName(Identifier id)
+		{
+			string name = id != null ? id.Name : m_NameHint ?? "";
+			m_NameHint = null;
+			return name;
+		}
+
+		// ---- expressions ----
+
+		// The value of e in the register `to`, or with -1 in any: that of a variable, or a new one.
+		int Expr(Expression e, int to)
+		{
+			int position = m_Position;
+			m_Position = e.Start;
+			to = ExprAt(e, to);
+			m_Position = position;
+			return to;
+		}
+
+		int ExprAt(Expression e, int to)
+		{
+			Value k;
+
+			if (IsConstant(e, out k))
+				return Load(to < 0 ? Temporary() : to, ~Constant(k));
+
+			if (e.Kind == NodeKind.Identifier)
+				return Read((Identifier)e, to);
+
+			if (e.Kind == NodeKind.ThisExpression)
+				return This(to);
+
+			if (e.Kind == NodeKind.AssignmentExpression)
+			{
+				int next = m_Next, r = Assignment((AssignmentExpression)e, to);
+				m_Next = r < next ? next : r + 1;
+				return r;
+			}
+
+			if (to < 0)
+				to = Temporary();
+
+			int save = m_Next;
+
+			switch (e.Kind)
+			{
+				case NodeKind.UpdateExpression:
+					Update((UnaryExpression)e, to, false);
+					break;
+				case NodeKind.LogicalExpression:
+					{
+						var l = (BinaryExpression)e;
+						int left = Expr(l.Left, l.Left.Kind == NodeKind.Identifier ? -1 : to);
+						int over = Emit(Op.OrJmp, to, left, 0, ShortCut(l.Operator));
+						m_Next = save;
+						Expr(l.Right, to);
+						Patch(over, Here);
+					}
+					break;
+				case NodeKind.BinaryExpression:
+					Binary((BinaryExpression)e, to);
+					break;
+				case NodeKind.UnaryExpression:
+					Unary((UnaryExpression)e, to);
+					break;
+				case NodeKind.ConditionalExpression:
+					{
+						var c = (ConditionalExpression)e;
+						var no = new List<int>();
+						Condition(c.Test, false, no);
+						Expr(c.Consequent, to);
+						int over = Emit(Op.Jmp, 0, 0, 0);
+						Patch(no, Here);
+						m_Next = save;
+						Expr(c.Alternate, to);
+						Patch(over, Here);
+					}
+					break;
+				case NodeKind.SequenceExpression:
+					{
+						Expression[] all = ((SequenceExpression)e).Expressions;
+
+						for (int x = 0; x < all.Length - 1; x++)
+						{
+							Effect(all[x]);
+							m_Next = save;
+						}
+
+						Expr(all[all.Length - 1], to);
+					}
+					break;
+				case NodeKind.ChainExpression:
+					{
+						List<int> outer = m_Chain;
+						m_Chain = new List<int>();
+						Expr(((ChainExpression)e).Expression, to);
+						int over = Emit(Op.Jmp, 0, 0, 0);
+						Patch(m_Chain, Here);
+						Emit(Op.LoadK, to, Constant(Value.Undefined), 0);
+						Patch(over, Here);
+						m_Chain = outer;
+					}
+					break;
+				case NodeKind.MemberExpression:
+					GetMember(MakeReference((MemberExpression)e, null), to);
+					break;
+				case NodeKind.CallExpression:
+					Call((CallExpression)e, to);
+					break;
+				case NodeKind.NewExpression:
+					{
+						int f = Temporary(2);
+						Expr(((CallExpression)e).Callee, f);
+						Emit(Op.New, f, to, 0, Arguments(((CallExpression)e).Arguments));
+					}
+					break;
+				case NodeKind.FunctionExpression:
+				case NodeKind.ArrowFunctionExpression:
+					Emit(Op.Closure, to, Function((FunctionNode)e, TakeName(((FunctionNode)e).Id)), 0);
+					break;
+				case NodeKind.ClassExpression:
+					Class((ClassNode)e, TakeName(((ClassNode)e).Id), to);
+					break;
+				case NodeKind.ArrayExpression:
+					Array(((ArrayExpression)e).Elements, to);
+					break;
+				case NodeKind.ObjectExpression:
+					Object((ObjectExpression)e, to);
+					break;
+				case NodeKind.TemplateLiteral:
+					{
+						var t = (TemplateLiteral)e;
+						var parts = new List<Expression>();
+
+						for (int x = 0; x < t.Cooked.Length; x++)
+						{
+							// The first part stays although it is empty: `${1}${2}` is a text.
+							if (x == 0 || t.Cooked[x].Length > 0)
+								parts.Add(new StringLiteral { Value = t.Cooked[x], Start = e.Start });
+
+							if (x < t.Expressions.Length)
+								parts.Add(t.Expressions[x]);
+						}
+
+						Join(parts, to, true);
+					}
+					break;
+				case NodeKind.RegExpLiteral:
+					Emit(Op.RegExp, to, Constant(Value.Of(Tag.Literal, new RegExpProgram(((RegExpLiteral)e).Pattern, ((RegExpLiteral)e).Flags))), 0);
+					break;
+				case NodeKind.MetaProperty:
+					if (((MetaProperty)e).Property != "target" || m_Kind == FunctionKind.Arrow)
+						throw NotYet("import.meta, or new.target in an arrow function,");
+
+					Emit(Op.GetNewTarget, to, 0, 0);
+					break;
+				default:
+					throw NotYet("an expression of the kind " + e.Kind);
+			}
+
+			m_Next = save;
+			return to;
+		}
+
+		// For OrJmp: when the left side is the value.
+		static int ShortCut(Operator o) { return o == Operator.Or ? 1 : o == Operator.And ? 0 : 2; }
+
+		void Unary(UnaryExpression u, int to)
+		{
+			switch (u.Operator)
+			{
+				case Operator.TypeOf:
+					Emit(Op.TypeOf, to, u.Argument.Kind == NodeKind.Identifier ? Read((Identifier)u.Argument, -1, true) : Register(u.Argument), 0);
+					break;
+				case Operator.Void:
+					Effect(u.Argument);
+					Emit(Op.LoadK, to, Constant(Value.Undefined), 0);
+					break;
+				case Operator.Delete:
+					{
+						Expression target = u.Argument;
+
+						if (target.Kind == NodeKind.ChainExpression)
+							throw NotYet("delete of a chain with ?.");
+
+						if (target.Kind != NodeKind.MemberExpression)
+						{
+							Effect(target);
+							Emit(Op.LoadK, to, Constant(Value.Of(target.Kind != NodeKind.Identifier)), 0);
+							break;
+						}
+
+						Reference r = MakeReference((MemberExpression)target, null);
+
+						if (r.IsSuper)
+							throw NotYet("delete of super.x");
+
+						Emit(Op.Delete, to, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key);
+					}
+					break;
+				case Operator.BitNot:
+					Emit(Op.Bits, to, Register(u.Argument), ~Constant(-1), 2);
+					break;
+				default:
+					Emit(u.Operator == Operator.Not ? Op.Not : u.Operator == Operator.Minus ? Op.Neg : Op.ToNumber, to, Register(u.Argument), 0);
+					break;
+			}
+		}
+
+		// ---- operators ----
+
+		static bool IsText(Expression e)
+		{
+			if (e.Kind == NodeKind.StringLiteral || e.Kind == NodeKind.TemplateLiteral)
+				return true;
+
+			var b = e as BinaryExpression;
+			return b != null && b.Operator == Operator.Add && (IsText(b.Left) || IsText(b.Right));
+		}
+
+		// Texts and other values as one text. asText: as in a template, where an object is asked for its text and not for its value.
+		void Join(List<Expression> parts, int to, bool asText)
+		{
+			int first = m_Next, count = 0;
+
+			foreach (Expression p in parts)
+			{
+				Expr(p, Temporary());
+
+				if (++count == 60)
+				{
+					Emit(Op.Concat, first, first, count, asText ? 1 : 0);
+					m_Next = first + 1;
+					count = 1;
+				}
+			}
+
+			if (count == 1)
+				Emit(Op.Concat, to, first, Load(Temporary(), ~Constant(Value.Of(""))) - first + 1, asText ? 1 : 0);
+			else
+				Emit(Op.Concat, to, first, count, asText ? 1 : 0);
+		}
+
+		static int Bits(Operator o)
+		{
+			switch (o)
+			{
+				case Operator.BitAnd: return 0;
+				case Operator.BitOr: return 1;
+				case Operator.BitXor: return 2;
+				case Operator.ShiftLeft: return 3;
+				case Operator.ShiftRight: return 4;
+				case Operator.ShiftRightUnsigned: return 5;
+				default: return -1;
+			}
+		}
+
+		void Binary(BinaryExpression b, int to)
+		{
+			Operator o = b.Operator;
+
+			if (o == Operator.Add && IsText(b))
+			{
+				// ((a + "x") + b) + c is one text from the first text on: the left spine, as long as one of its first two is a text.
+				var parts = new List<Expression>();
+				Expression n = b;
+
+				while (true)
+				{
+					var x = n as BinaryExpression;
+
+					if (x == null || x.Operator != Operator.Add || !IsText(x.Left) && !IsText(x.Right))
+						break;
+
+					parts.Insert(0, x.Right);
+					n = x.Left;
+				}
+
+				parts.Insert(0, n);
+				Join(parts, to, false);
+				return;
+			}
+
+			if (o == Operator.In)
+			{
+				int key = b.Left.Kind == NodeKind.PrivateIdentifier ? ~Constant(Value.Of(Tag.Symbol, Private(b.Left))) : OperandBefore(b.Left, b.Right);
+				Emit(Op.In, to, key, Register(b.Right));
+				return;
+			}
+
+			if (o == Operator.InstanceOf)
+			{
+				int l = RegisterBefore(b.Left, b.Right);
+				Emit(Op.InstanceOf, to, l, Register(b.Right));
+				return;
+			}
+
+			if (o >= Operator.Equal && o <= Operator.GreaterEqual)
+			{
+				int l = OperandBefore(b.Left, b.Right), r = Operand(b.Right);
+
+				switch (o)
+				{
+					case Operator.Less: Emit(Op.CmpLt, to, l, r); return;
+					case Operator.LessEqual: Emit(Op.CmpLe, to, l, r); return;
+					case Operator.Greater: Emit(Op.CmpLt, to, r, l); return;
+					case Operator.GreaterEqual: Emit(Op.CmpLe, to, r, l); return;
+					case Operator.StrictEqual: Emit(Op.CmpEq, to, l, r); return;
+					case Operator.StrictNotEqual: Emit(Op.CmpEq, to, l, r, 1); return;
+				}
+
+				int jump = Emit(Op.LooseJt, l, r, 0);
+				Emit(Op.LoadK, to, Constant(Value.Of(o == Operator.NotEqual)), 0);
+				int over = Emit(Op.Jmp, 0, 0, 0);
+				Patch(jump, Here);
+				Emit(Op.LoadK, to, Constant(Value.Of(o == Operator.Equal)), 0);
+				Patch(over, Here);
+				return;
+			}
+
+			Compute(o, to, Bits(o) >= 0 ? OperandBefore(b.Left, b.Right) : RegisterBefore(b.Left, b.Right), b.Right);
+		}
+
+		// R(to) = left op value; left is a register, or for a bit operator a constant too.
+		void Compute(Operator o, int to, int left, Expression value)
+		{
+			int right = Operand(value), bits = Bits(o);
+
+			if (bits >= 0)
+			{
+				Emit(Op.Bits, to, left, right, bits);
+				return;
+			}
+
+			if (o != Operator.Exponent && right < 0 && m_K[~right].IsNumber)
+			{
+				Emit((Op)((int)Op.AddRK + (o - Operator.Add)), to, left, ~right);
+				return;
+			}
+
+			if (right < 0)
+				right = Load(Temporary(), right);
+
+			Emit(o == Operator.Exponent ? Op.Power : (Op)((int)Op.AddRR + (o - Operator.Add)), to, left, right);
+		}
+
+		// ---- members ----
+
+		struct Reference
+		{
+			public int Object; // the register
+			public Name Name;  // or else
+			public int Key;    // a register or a constant
+			public bool IsSuper;
+		}
+
+		static string KeyText(Expression key)
+		{
+			switch (key.Kind)
+			{
+				case NodeKind.Identifier: return ((Identifier)key).Name;
+				case NodeKind.StringLiteral: return ((StringLiteral)key).Value;
+				case NodeKind.NumericLiteral: return Runtime.NumberToText(((NumericLiteral)key).Value);
+				case NodeKind.PrivateIdentifier: return "#" + ((PrivateIdentifier)key).Name;
+				default: throw NotYet("a key of the kind " + key.Kind);
+			}
+		}
+
+		// Evaluates the object and the key. then: what runs before they are used.
+		Reference MakeReference(MemberExpression m, Node then, int objectTo = -1)
+		{
+			var r = new Reference { IsSuper = m.Object.Kind == NodeKind.Super };
+			// The key can change the variable of the object, and `then` that of both.
+			Node after = m.Computed ? then != null && m.Property.Kind != NodeKind.StringLiteral && m.Property.Kind != NodeKind.NumericLiteral
+				? new SequenceExpression { Expressions = new[] { m.Property, then as Expression } } : (Node)m.Property : then;
+
+			if (r.IsSuper)
+				r.Object = This(objectTo);
+			else if (objectTo >= 0)
+				r.Object = Expr(m.Object, objectTo);
+			else
+				r.Object = after != null ? RegisterBefore(m.Object, after) : Register(m.Object);
+
+			if (m.Optional)
+				m_Chain.Add(Emit(Op.JmpNullish, r.Object, 0, 0));
+
+			if (!m.Computed)
+				r.Name = m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true);
+			else if (m.Property.Kind == NodeKind.StringLiteral && Runtime.IndexOf(((StringLiteral)m.Property).Value) < 0)
+				r.Name = m_Runtime.NameOf(((StringLiteral)m.Property).Value, true);
+			else
+				r.Key = then != null ? OperandBefore(m.Property, then) : Operand(m.Property);
+
+			return r;
+		}
+
+		void GetMember(Reference r, int to)
+		{
+			if (r.IsSuper)
+				Emit(Op.GetSuper, to, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key);
+			else if (r.Name != null)
+				Emit(r.Name.Text == "length" ? Op.GetLength : Op.GetField, to, r.Object, Cache(r.Name));
+			else
+				Emit(Op.GetElem, to, r.Object, r.Key);
+		}
+
+		void SetMember(Reference r, int value)
+		{
+			if (r.IsSuper)
+				throw NotYet("an assignment to super.x");
+
+			if (r.Name != null)
+				Emit(Op.SetField, r.Object, Cache(r.Name), value);
+			else
+				Emit(Op.SetElem, r.Object, r.Key, value);
+		}
+
+		// ---- assignments ----
+
+		// Whether it writes its register once and last, so that an error in it leaves the register alone, and reads variables before.
+		static bool WritesLast(Expression e)
+		{
+			switch (e.Kind)
+			{
+				case NodeKind.BinaryExpression:
+				case NodeKind.UnaryExpression:
+				case NodeKind.CallExpression:
+				case NodeKind.NewExpression:
+				case NodeKind.MemberExpression:
+				case NodeKind.TemplateLiteral:
+				case NodeKind.FunctionExpression:
+				case NodeKind.ArrowFunctionExpression:
+				case NodeKind.ObjectExpression:
+				case NodeKind.ArrayExpression:
+				case NodeKind.RegExpLiteral:
+					return true;
+				default:
+					return false;
+			}
+		}
+
+		int Assignment(AssignmentExpression a, int to)
+		{
+			var o = (Operator)(a.Operator - Operator.Assign);
+			var id = a.Left as Identifier;
+
+			if (o == Operator.And || o == Operator.Or || o == Operator.Nullish)
+			{
+				if (to < 0)
+					to = Temporary();
+				else if (VariableIn(to) != null)
+					return Move(to, Assignment(a, -1));
+
+				Reference r = default(Reference);
+
+				if (id != null)
+					Read(id, to);
+				else
+				{
+					r = MakeReference((MemberExpression)a.Left, a.Right);
+					GetMember(r, to);
+				}
+
+				int over = Emit(Op.OrJmp, to, to, 0, ShortCut(o));
+				Named(a.Right, id != null ? id.Name : null, to);
+
+				if (id != null)
+					Write(id, to, false);
+				else
+					SetMember(r, to);
+
+				Patch(over, Here);
+				return to;
+			}
+
+			if (id != null)
+			{
+				Variable v = InRegister(id);
+				int r;
+
+				if (o != Operator.None)
+				{
+					int old = Read(id, -1);
+
+					if (v != null && Uses(a.Right, v, true))
+						old = Move(Temporary(), old);
+
+					r = v != null ? v.Slot : Temporary();
+					Compute(o, r, old, a.Right);
+				}
+				else if (v != null && (WritesLast(a.Right) || m_Try == 0 && !Uses(a.Right, v, false)
+					|| m_Try == 0 && a.Right.Kind == NodeKind.LogicalExpression && ((BinaryExpression)a.Right).Left.Kind == NodeKind.Identifier && !Uses(((BinaryExpression)a.Right).Right, v, false)))
+				{
+					Named(a.Right, id.Name, v.Slot);
+					return to >= 0 ? Move(to, v.Slot) : v.Slot;
+				}
+				else
+					r = Named(a.Right, id.Name, -1);
+
+				if (v == null || r != v.Slot)
+					Write(id, r, false);
+
+				return r < 0 ? Load(to < 0 ? Temporary() : to, r) : to >= 0 ? Move(to, r) : r;
+			}
+
+			int value;
+
+			if (a.Left.Kind == NodeKind.MemberExpression)
+			{
+				Reference r = MakeReference((MemberExpression)a.Left, a.Right);
+
+				if (o != Operator.None)
+				{
+					value = Temporary();
+					GetMember(r, value);
+					Compute(o, value, value, a.Right);
+				}
+				else
+					value = Operand(a.Right);
+
+				SetMember(r, value);
+			}
+			else
+			{
+				value = Operand(a.Right);
+				Variable v = value >= 0 ? VariableIn(value) : null;
+
+				if (v != null && v.Assigned)
+					value = Move(Temporary(), value); // [a, b] = a
+
+				Assign(a.Left, value, false);
+			}
+
+			return value < 0 ? Load(to < 0 ? Temporary() : to, value) : to >= 0 ? Move(to, value) : value;
+		}
+
+		void Update(UnaryExpression u, int to, bool effect)
+		{
+			int by = u.Operator == Operator.Increment ? 1 : -1, save = m_Next, r;
+			var id = u.Argument as Identifier;
+			Variable v = id != null ? InRegister(id) : null;
+			Reference member = default(Reference);
+
+			if (id == null)
+			{
+				member = MakeReference((MemberExpression)u.Argument, null);
+				r = Temporary();
+				GetMember(member, r);
+			}
+			else
+				r = v != null ? v.Slot : Read(id, Temporary());
+
+			// The register of the result can be that of the variable: x = x++.
+			bool same = !effect && !u.Prefix && to == r;
+			int old = same ? Temporary() : to;
+
+			if (!effect && !u.Prefix)
+				Emit(Op.ToNumber, old, r, 0);
+
+			Emit(Op.Inc, r, 0, 0, by);
+
+			if (id == null)
+				SetMember(member, r);
+			else if (v == null)
+				Write(id, r, false);
+
+			if (!effect && u.Prefix)
+				Move(to, r);
+			else if (same)
+				Move(to, old);
+
+			m_Next = save;
+		}
+
+		// ---- calls ----
+
+		// The arguments follow the function and its this. The number of them, or ~n when the last is a list.
+		int Arguments(Expression[] arguments)
+		{
+			int spread = System.Array.FindIndex(arguments, a => a.Kind == NodeKind.SpreadElement);
+
+			if (spread < 0 && arguments.Length <= 100)
+			{
+				foreach (Expression e in arguments)
+					Expr(e, Temporary());
+
+				return arguments.Length;
+			}
+
+			// Up to the first ... they stand in registers; from there on they are one list, unless ... is the last one.
+			int plain = spread < 0 ? 0 : Math.Min(spread, 100);
+
+			for (int k = 0; k < plain; k++)
+				Expr(arguments[k], Temporary());
+
+			int list = Temporary();
+
+			if (spread == arguments.Length - 1 && plain == spread)
+				Expr((Expression)((SpreadElement)arguments[spread]).Argument, list);
+			else
+			{
+				var rest = new Expression[arguments.Length - plain];
+				System.Array.Copy(arguments, plain, rest, 0, rest.Length);
+				Array(rest, list);
+			}
+
+			Emit(Op.Spread, list, 0, 0);
+			return ~plain;
+		}
+
+		void Call(CallExpression c, int to)
+		{
+			int f = Temporary(2);
+			Expression callee = c.Callee;
+
+			if (callee.Kind == NodeKind.Super)
+			{
+				if (m_Kind != FunctionKind.DerivedConstructor)
+					throw NotYet("super() in an arrow function");
+
+				// The object goes to register 0, after the check that there is none yet.
+				Emit(Op.SuperConstructor, f, 0, 0);
+				int count = Arguments(c.Arguments), made = Temporary();
+				Emit(Op.New, f, made, 1, count);
+				Emit(Op.SetThis, 0, made, 0);
+				bool before = m_ThisIsThere;
+				m_ThisIsThere = true;
+				Fields();
+				m_ThisIsThere = before;
+				Move(to, 0);
+				return;
+			}
+
+			// (a?.b)() keeps its this, and the chain ends at the parenthesis.
+			List<int> chain = m_Chain;
+			var inner = callee as ChainExpression;
+			var m = (inner != null ? inner.Expression : callee) as MemberExpression;
+
+			if (m != null)
+			{
+				int save = m_Next;
+
+				if (inner != null)
+					m_Chain = new List<int>();
+
+				if (m.Object.Kind != NodeKind.Super && !m.Optional && !m.Computed)
+					Emit(Op.Self, f, Register(m.Object), Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));
+				else
+					GetMember(MakeReference(m, null, f + 1), f);
+
+				if (inner != null)
+				{
+					int over = Emit(Op.Jmp, 0, 0, 0);
+					Patch(m_Chain, Here);
+					Emit(Op.LoadK, f, Constant(Value.Undefined), 0);
+					Patch(over, Here);
+					m_Chain = chain;
+				}
+
+				m_Next = save;
+			}
+			else
+				Expr(callee, f);
+
+			if (c.Optional)
+				m_Chain.Add(Emit(Op.JmpNullish, f, 0, 0));
+
+			int n = Arguments(c.Arguments);
+			Emit(Op.Call, f, to, m == null ? 1 : 0, n);
+		}
+
+		// ---- literals ----
+
+		void Array(Expression[] elements, int to)
+		{
+			// More than one instruction: to can be a variable that a later element reads.
+			bool simple = elements.Length <= 50 && !System.Array.Exists(elements, e => e != null && e.Kind == NodeKind.SpreadElement);
+			int made = simple ? to : Temporary(), first = m_Next, count = 0;
+			bool isMade = false;
+
+			for (int k = 0; k <= elements.Length; k++)
+			{
+				Expression e = k < elements.Length ? elements[k] : null;
+				bool spread = e != null && e.Kind == NodeKind.SpreadElement;
+
+				if (k == elements.Length || spread || count == 50)
+				{
+					if (count > 0 || !isMade)
+						Emit(isMade ? Op.AddItems : Op.NewArray, made, first, count);
+
+					isMade = true;
+					m_Next = first;
+					count = 0;
+				}
+
+				if (k == elements.Length)
+					break;
+
+				if (spread)
+				{
+					Expr((Expression)((SpreadElement)e).Argument, Temporary());
+					Emit(Op.AddList, made, first, 0);
+					m_Next = first;
+				}
+				else
+				{
+					if (e == null)
+						Emit(Op.LoadK, Temporary(), Constant(Value.Of(Tag.Hole, null)), 0);
+					else
+						Expr(e, Temporary());
+
+					count++;
+				}
+			}
+
+			Move(to, made);
+		}
+
+		void Object(ObjectExpression o, int to)
+		{
+			int first = m_Next, count = 0;
+			var keys = new List<Name>();
+
+			// The plain names at the start are one shape.
+			for (; count < o.Properties.Length; count++)
+			{
+				var p = o.Properties[count] as Property;
+				string key = p == null || p.Computed || p.PropertyKind != PropertyKind.Init || UsesSuper(p.Value) ? null : KeyText(p.Key);
+
+				if (key == null || Runtime.IndexOf(key) >= 0 || key == "__proto__" || keys.Exists(n => n.Text == key))
+					break;
+
+				keys.Add(m_Runtime.NameOf(key, true));
+				TextOf(p);
+				Named((Expression)p.Value, key, Temporary());
+			}
+
+			bool simple = count == o.Properties.Length;
+			int made = simple ? to : first;
+			m_Objects.Add(new ObjectLiteral { Keys = keys.ToArray() });
+			Emit(Op.NewObject, made, first, m_Objects.Count - 1);
+
+			if (simple)
+				return;
+
+			m_Next = first;
+			Temporary();
+			int next = m_Next;
+
+			for (; count < o.Properties.Length; count++)
+			{
+				var p = o.Properties[count] as Property;
+
+				if (p == null)
+				{
+					Emit(Op.CopyProperties, made, Expr((Expression)((SpreadElement)o.Properties[count]).Argument, -1), 0);
+				}
+				else
+				{
+					string text = p.Computed ? null : KeyText(p.Key);
+					TextOf(p);
+
+					if (text == "__proto__" && p.PropertyKind == PropertyKind.Init && !p.Shorthand && !p.Method)
+					{
+						Emit(Op.SetProto, made, Register((Expression)p.Value), 0);
+						m_Next = next;
+						continue;
+					}
+
+					int key = text != null ? ~Constant(Value.Of(text)) : Expr(p.Key, Temporary());
+					int value = p.PropertyKind == PropertyKind.Init && !UsesSuper(p.Value) ? Named((Expression)p.Value, text, -1) : Register((Expression)p.Value);
+
+					if (p.PropertyKind == PropertyKind.Init && !UsesSuper(p.Value))
+						Emit(Op.DefineElem, made, key, value);
+					else
+						Emit(Op.Method, made, key, value, (int)Member(p.PropertyKind) | 8);
+				}
+
+				m_Next = next;
+			}
+
+			Move(to, made);
+		}
+
+		// The toString of a method begins at its name.
+		static void TextOf(Property p)
+		{
+			if (p.Method || p.PropertyKind != PropertyKind.Init)
+				p.Value.Start = p.Start;
+		}
+
+		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
+
+		static MemberKind Member(PropertyKind k) { return k == PropertyKind.Get ? MemberKind.Getter : k == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method; }
+
+		void Class(ClassNode c, string name, int to)
+		{
+			Scope outer = m_Scope;
+			Dictionary<string, Name> privates = m_Private;
+			int made = Temporary(), heritage = -1;
+			m_Private = privates != null ? new Dictionary<string, Name>(privates) : new Dictionary<string, Name>();
+			FunctionNode constructor = null;
+			var names = new List<Name>();
+			var functions = new List<int>();
+			var kinds = new List<MemberKind>();
+			var statics = new List<bool>();
+			var later = new List<MethodDefinition>();
+
+			foreach (Node n in c.Body)
+			{
+				var m = n as MethodDefinition;
+				var p = n as PropertyDefinition;
+				Expression key = m != null ? m.Key : p != null ? p.Key : null;
+
+				if (m != null && m.Value.Start > m.Start)
+					m.Value.Start = m.Start; // for its toString
+
+				if (key != null && key.Kind == NodeKind.PrivateIdentifier)
+				{
+					string text = ((PrivateIdentifier)key).Name;
+					Name known;
+
+					// A getter and a setter are one.
+					if (!m_Private.TryGetValue(text, out known) || privates != null && privates.ContainsKey(text) && privates[text] == known)
+						m_Private[text] = new Name(null, "#" + text, text.GetHashCode(), true);
+				}
+
+				if (m != null && m.MethodKind == PropertyKind.Constructor)
+					constructor = m.Value;
+			}
+
+			EnterScope(c.Scope);
+
+			if (c.SuperClass != null)
+				heritage = Expr(c.SuperClass, Temporary());
+
+			var code = new ClassCode { Name = name };
+
+			if (constructor != null)
+				code.Constructor = Function(constructor, name, c);
+			else
+			{
+				var inner = new Compiler(m_Runtime, this, new Scope { Strict = true, Kind = ScopeKind.Function }, c.SuperClass != null ? FunctionKind.DerivedConstructor : FunctionKind.Constructor) { m_Class = c, m_Position = c.Start };
+				inner.m_Scope.Function = inner.m_Scope;
+
+				if (c.SuperClass != null)
+				{
+					// constructor(...a) { super(...a); }
+					inner.Temporary();
+					int f = inner.Temporary(3);
+					inner.Emit(Op.SuperConstructor, f, 0, 0);
+					inner.Move(f + 2, 1);
+					inner.Emit(Op.Spread, f + 2, 0, 0);
+					inner.Emit(Op.New, f, f, 1, ~0);
+					inner.Emit(Op.SetThis, 0, f, 0);
+				}
+
+				inner.Fields();
+				inner.Emit(Op.Ret, ~inner.Constant(Value.Undefined), 0, 0);
+				m_Functions.Add(inner.Finish(name, 0, c.SuperClass != null));
+				code.Constructor = m_Functions.Count - 1;
+			}
+
+			foreach (Node n in c.Body)
+			{
+				var m = n as MethodDefinition;
+
+				if (m == null || m.MethodKind == PropertyKind.Constructor)
+					continue;
+
+				string text = m.Computed ? null : KeyText(m.Key);
+
+				if (text == null || Runtime.IndexOf(text) >= 0)
+				{
+					later.Add(m);
+					continue;
+				}
+
+				names.Add(m.Key.Kind == NodeKind.PrivateIdentifier ? Private(m.Key) : m_Runtime.NameOf(text, true));
+				functions.Add(Function(m.Value, text));
+				kinds.Add(Member(m.MethodKind));
+				statics.Add(m.Static);
+			}
+
+			code.Names = names.ToArray();
+			code.Functions = functions.ToArray();
+			code.Kinds = kinds.ToArray();
+			code.Statics = statics.ToArray();
+			m_Classes.Add(code);
+			Emit(Op.Class, made, m_Classes.Count - 1, heritage);
+
+			foreach (MethodDefinition m in later)
+			{
+				int save = m_Next, key = m.Computed ? Expr(m.Key, Temporary()) : ~Constant(Value.Of(KeyText(m.Key))), f = Temporary();
+				Emit(Op.Closure, f, Function(m.Value, m.Computed ? "" : KeyText(m.Key)), 0);
+				Emit(Op.Method, made, key, f, (int)Member(m.MethodKind) | (m.Static ? 4 : 0));
+				m_Next = save;
+			}
+
+			if (c.Scope != null && c.Scope.Count > 0)
+				WriteVariable(c.Scope.Variables[0], made, true);
+
+			int init = StaticFields(c);
+
+			if (init >= 0)
+			{
+				int f = Temporary(2);
+				Emit(Op.Closure, f, init, 0);
+				Emit(Op.SetHome, f, made, 0);
+				Move(f + 1, made);
+				Emit(Op.Call, f, f, 0, 0);
+			}
+
+			Move(to, made);
+			m_Scope = outer;
+			m_Private = privates;
+		}
+	}
+}

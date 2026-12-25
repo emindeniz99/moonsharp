@@ -8,7 +8,7 @@
     <DefineConstants>$(DefineConstants);$(Variant)</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Acornima" Version="1.9.1" />
+    <Compile Include="../../JavaScriptOnRegisters/Parsing/*.cs" LinkBase="Parsing" />
     <InternalsVisibleTo Include="app" />
   </ItemGroup>
 </Project>

@@ -64,9 +64,9 @@ namespace JsEngine
 
 		public void Define(string name, Native native) { Define(Global, name, native); }
 
-		public Value Evaluate(string source)
+		public Value Evaluate(string source, bool typeScript = false)
 		{
-			return CallFunction(new JsFunction { Code = Compiler.Compile(this, source), Name = "" }, Value.Undefined);
+			return CallFunction(new JsFunction { Code = Compiler.Compile(this, source, typeScript), Name = "" }, Value.Undefined);
 		}
 
 		// The text of a value, for C#; "[object]" if a script's toString fails.
@@ -96,7 +96,7 @@ namespace JsEngine
 			return f;
 		}
 
-		JsFunction MakeClosure(FunctionCode code, int bp, Cell[] cells)
+		JsFunction MakeClosure(FunctionCode code, int bp, Cell[] cells, JsFunction outer)
 		{
 			Charge(JsFunction.Bytes + 32 + 8 * code.Captures.Length);
 			var f = new JsFunction { Code = code, Name = code.Name };
@@ -107,35 +107,83 @@ namespace JsEngine
 				var own = new Cell[captures.Length];
 
 				for (int k = 0; k < own.Length; k++)
-					own[k] = captures[k].FromParent ? (Cell)Stack[bp + captures[k].Index].Object : cells[captures[k].Index];
+				{
+					int from = captures[k].Index;
+
+					if (captures[k].From == CaptureFrom.Cells)
+						own[k] = cells[from];
+					else if (captures[k].From == CaptureFrom.Cell)
+						own[k] = (Cell)Stack[bp + from].Object;
+					else
+					{
+						Charge(40);
+						own[k] = new Cell();
+						own[k].Value.Set(ref Stack[bp + from]);
+					}
+				}
 
 				f.Cells = own;
 			}
 
+			if (code.Kind == Parsing.FunctionKind.Arrow)
+				f.Home = outer.Home;
+
 			return f;
 		}
 
-		JsFunction MakeClass(FunctionCode function, ClassCode c, int bp, Cell[] cells)
+		// The class c, which extends R(heritage), into Stack[to].
+		bool MakeClass(FunctionCode function, ClassCode c, int bp, Cell[] cells, int heritage, int to)
 		{
-			JsFunction f = MakeClosure(function.Functions[c.Constructor], bp, cells);
+			JsFunction outer = m_Frames[m_FrameCount - 1].Function;
+			JsFunction f = MakeClosure(function.Functions[c.Constructor], bp, cells, outer);
 			f.Name = c.Name;
 			f.IsClass = true;
-			JsObject properties = PropertiesOf(f);
-			JsObject proto = (JsObject)properties.Slot(properties.Shape.Find(NamePrototype)).Object;
+			PropertiesOf(f);
+			var proto = (JsObject)f.Slot(f.Shape.Find(NamePrototype)).Object;
+			f.Home = proto;
 
-			for (int k = 0; k < c.Names.Length; k++)
+			if (heritage >= 0)
 			{
-				Value member = Value.Of(MakeClosure(function.Functions[c.Functions[k]], bp, cells)), none = Value.Undefined, target = c.Statics[k] ? Value.Of(f) : Value.Of(proto);
+				Value parent = Stack[bp + heritage];
+				JsObject above = null;
 
-				if (c.Kinds[k] == MemberKind.Method)
-					Define(ObjectOf(ref target), c.Names[k], Flags.Writable | Flags.Configurable, member);
-				else if (c.Kinds[k] == MemberKind.Getter)
-					DefineAccessors(ref target, c.Names[k], ref member, ref none, Flags.Configurable);
-				else
-					DefineAccessors(ref target, c.Names[k], ref none, ref member, Flags.Configurable);
+				if (!parent.Is(Tag.Null))
+				{
+					if (!parent.IsFunction || !((JsFunction)parent.Object).IsConstructor)
+						return FailType("Class extends value " + (parent.HasProperties ? "" : TextOf(parent) + " ") + "is not a constructor or null");
+
+					if (!Get(ref parent, NamePrototype, to))
+						return false;
+
+					above = ObjectOf(ref Stack[to]);
+
+					if (above == null && !Stack[to].Is(Tag.Null))
+						return FailType("Class extends value does not have valid prototype property");
+
+					SetPrototype(f, ObjectOf(ref parent));
+				}
+
+				SetPrototype(proto, above);
 			}
 
-			return f;
+			for (int k = 0; k < c.Names.Length; k++)
+				AddMethod(c.Statics[k] ? f : proto, c.Names[k], MakeClosure(function.Functions[c.Functions[k]], bp, cells, outer), c.Kinds[k], Flags.None);
+
+			Stack[to].SetObject(Tag.Function, f);
+			return true;
+		}
+
+		void AddMethod(JsObject target, Name name, JsFunction f, MemberKind kind, Flags enumerable)
+		{
+			Value member = Value.Of(f), none = Value.Undefined, on = Value.Of(target);
+			f.Home = target;
+
+			if (kind == MemberKind.Method)
+				Define(target, name, Flags.Writable | Flags.Configurable | enumerable, member);
+			else if (kind == MemberKind.Getter)
+				DefineAccessors(ref on, name, ref member, ref none, Flags.Configurable | enumerable);
+			else
+				DefineAccessors(ref on, name, ref none, ref member, Flags.Configurable | enumerable);
 		}
 
 		Shape MakeLiteral(ObjectLiteral literal)
@@ -157,6 +205,12 @@ namespace JsEngine
 			return o;
 		}
 
+		static string SourceOf(JsFunction f)
+		{
+			FunctionCode code = f.Code;
+			return code != null && code.End > 0 ? code.Source.Substring(code.Start, code.End - code.Start) : "function " + f.Name + "() { [native code] }";
+		}
+
 		JsArray MakeArray(Value[] items, int count)
 		{
 			return new JsArray(ArrayShape, items, count);
@@ -165,11 +219,8 @@ namespace JsEngine
 		// The end of the items, which begin at a, or -1.
 		int SpreadItems(int a)
 		{
-			if (!Stack[a].IsArray)
-			{
-				FailType("... of something else than an array is not there yet");
+			if (!ToList(a))
 				return -1;
-			}
 
 			JsArray o = (JsArray)Stack[a].Object;
 
@@ -315,7 +366,7 @@ namespace JsEngine
 				JsObject x = r.ObjectOf(ref r.Stack[at]);
 				return r.Return(to, Value.Of(x != null && (place >= 0 ? FindItem(x, place, out item) : name != null && (x.Shape.Find(name) >= 0 || x.Kind == ObjectKind.Array && name == r.NameLength))));
 			});
-			Define(FunctionProto, "toString", (r, at, n, to) => r.Return(to, Value.Of("function " + (r.Stack[at].IsFunction ? ((JsFunction)r.Stack[at].Object).Name : "") + "() { [code] }")));
+			Define(FunctionProto, "toString", (r, at, n, to) => r.Return(to, Value.Of(r.Stack[at].IsFunction ? SourceOf((JsFunction)r.Stack[at].Object) : "function () { }")));
 			Define(FunctionProto, "call", (r, at, n, to) =>
 			{
 				if (!r.Stack[at].IsFunction)
@@ -364,39 +415,11 @@ namespace JsEngine
 		{
 			JsObject o;
 
-			if (!ObjectArgument(at, count, 0, out o) || !Room(JsArray.Bytes + 16L * o.Shape.Count))
+			if (!ObjectArgument(at, count, 0, out o) || !Room(JsArray.Bytes))
 				return false;
 
-			JsArray elements = ElementsOf(o);
-
 			var items = new List<Value>();
-
-			for (int k = 0; elements != null && k < elements.Length; k++)
-				if (!elements.Items[k].IsHole)
-				{
-					if ((k & 1023) == 0 && !Work(1024))
-						return false;
-
-					Charge(48);
-					items.Add(Value.Of(NumberText(k)));
-				}
-
-			var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
-
-			if (far != null)
-			{
-				var places = new List<int>(far.Keys);
-				places.Sort();
-
-				foreach (int place in places)
-					items.Add(Value.Of(NumberText(place)));
-			}
-
-			for (int k = 0; k < o.Shape.Count; k++)
-				if ((o.Shape.FlagsOf(k) & Flags.Enumerable) != 0 && o.Shape.KeyOf(k).Text != null)
-					items.Add(Value.Of(o.Shape.KeyOf(k).Text));
-
-			return Work(items.Count) && Return(to, Value.Of(MakeArray(items.ToArray(), items.Count)));
+			return OwnKeys(o, items, null) && Return(to, Value.Of(MakeArray(items.ToArray(), items.Count)));
 		}
 
 		bool DefineProperty(int at, int count, int to)

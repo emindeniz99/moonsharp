@@ -274,14 +274,20 @@ namespace MoonSharp.Interpreter.Execution.Reload
 				}
 			}
 
+			int functions = 0;
+
 			foreach (HotFunction f in source.Functions)
 				if (f.Changed)
-					result.Functions++;
+					functions++;
+
+			// The same ones for each load of the file.
+			result.Functions = Math.Max(result.Functions, functions);
 
 			foreach (string note in source.Notes)
 				result.Keep(note);
 
 			NameLostFunctions(before, source, result);
+			source.Settle();
 		}
 
 		// Functions that are alive, whose text has gone while the new text has one that nobody can say it is not.

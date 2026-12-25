@@ -485,6 +485,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void AnOldTextIsLetGo()
+		{
+			string text = "local n = 1 function get() return n end function wait() local n = n coroutine.yield() return n end";
+			Script script = NewScript(text);
+			script.DoString("co = coroutine.wrap(wait) co()");
+			WeakReference old = ReloadWithALongText(script, text);
+			Reload(script, text);
+			script.DoString("local x"); // the script holds the chunk that it ran last
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			GC.Collect();
+
+			// Mono looks for references on the stack without knowing what one is.
+			if (Type.GetType("Mono.Runtime") == null)
+				Assert.IsFalse(old.IsAlive);
+
+			Assert.AreEqual("1", Eval(script, "co()"));
+		}
+
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		WeakReference ReloadWithALongText(Script script, string text)
+		{
+			text += " -- " + new string('x', 100000);
+			Reload(script, text);
+			return new WeakReference(text);
+		}
+
+		[Test]
 		public void AStatementInABlockAtTheTop()
 		{
 			string text = "local speed, log = 1, {}\nif speed > 0 then log[1] = 'if' end\nfor i = 1, 2 do log[#log + 1] = i end\ndo local n = 5 function get() return n .. speed .. #log end end\nwhile #log > 5 do log[#log] = nil end";

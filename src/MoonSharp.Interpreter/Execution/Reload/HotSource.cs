@@ -147,8 +147,8 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		internal const int Keep = 1, Run = 2, Field = 3, Set = 4, FirstCell = 5;
 
 		public readonly HotFile File;
-		public readonly string Text;
-		public readonly HotSource Before;
+		public string Text { get; private set; }
+		public HotSource Before { get; private set; }
 		public GrowingArray<Token> Tokens;
 		public readonly List<HotStatement> Statements = new List<HotStatement>();
 		public readonly List<HotFunction> Functions = new List<HotFunction>();
@@ -394,6 +394,27 @@ namespace MoonSharp.Interpreter.Execution.Reload
 					s.Steps[k].Keys.Clear();
 				}
 			}
+		}
+
+		/// <summary>
+		/// The text after this one is in its place. Of this one stays what a function needs that still has its code.
+		/// </summary>
+		public void LetGo()
+		{
+			Text = null;
+			Tokens = null;
+			Chunk = null;
+			Statements.Clear();
+			Functions.Clear();
+			m_FunctionEnds = null;
+		}
+
+		/// <summary>A reload has ended: nothing compares with the text before any more.</summary>
+		public void Settle()
+		{
+			Before.LetGo();
+			Before = null;
+			Notes.Clear();
 		}
 
 		// ---- the statements ----

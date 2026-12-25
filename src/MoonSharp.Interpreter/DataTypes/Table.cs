@@ -294,7 +294,45 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// <see cref="TryGetArrayValue"/> for a table that is a list of numbers; else false. RawGetValue makes a copy, which
+		/// The same for an integer, without the way over a float: nearly every t[i] of a Lua 5.5 script. Part of the instruction
+		/// loop, because il2cpp puts Table into another C++ file, where clang cannot inline it from.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		internal bool TryGetArrayValue(long key, ref LuaValue value)
+		{
+			LuaValue[] arr = m_Array;
+			ulong k = unchecked((ulong)key - 1);
+
+			if (arr == null)
+				return TryGetListValue(k, ref value);
+
+			if (k >= (ulong)arr.Length)
+				return false;
+
+			ref LuaValue slot = ref arr[(int)k];
+
+			if (slot.Type == DataType.Nil)
+				return false;
+
+			value.Set(ref slot);
+			return true;
+		}
+
+		bool TryGetListValue(ulong index, ref LuaValue value)
+		{
+			long[] list = m_List;
+
+			if (list == null || index >= (ulong)m_Prefix)
+				return false;
+
+			value.StoreObject(null);
+			value.Integer = list[(int)index];
+			value.Type = ListType;
+			return true;
+		}
+
+		/// <summary>
+		/// <see cref="TryGetArrayValue(long, ref LuaValue)"/> for a table that is a list of numbers; else false. RawGetValue makes a copy, which
 		/// waits until the number that was just written has arrived in memory.
 		/// </summary>
 		internal bool TryGetListValue(int key, ref LuaValue value)
@@ -333,6 +371,91 @@ namespace MoonSharp.Interpreter
 
 			CheckOwnership(ref value);
 			slot.Set(ref value);
+			return true;
+		}
+
+		/// <summary>
+		/// The same for an integer, as <see cref="TryGetArrayValue(long, ref LuaValue)"/>.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		internal bool TrySetArrayValue(long key, ref LuaValue value)
+		{
+			LuaValue[] arr = m_Array;
+			ulong k = unchecked((ulong)key - 1);
+
+			if (arr == null)
+				return TrySetListValue(k, ref value);
+
+			if (k >= (ulong)arr.Length)
+				return false;
+
+			ref LuaValue slot = ref arr[(int)k];
+
+			if (slot.Type == DataType.Nil || (m_Flags & (ReadOnlyFlag | FloatsFlag)) != 0)
+				return false;
+
+			if (value.Object != null)
+				CheckOwnership(ref value);
+
+			slot.Set(ref value);
+			return true;
+		}
+
+		bool TrySetListValue(ulong index, ref LuaValue value)
+		{
+			long[] list = m_List;
+
+			if (list == null || index >= (ulong)m_Prefix || value.Type != ListType || (m_Flags & ReadOnlyFlag) != 0)
+				return false;
+
+			list[(int)index] = value.Integer;
+			return true;
+		}
+
+		/// <summary>
+		/// Stores <paramref name="value"/> (not nil) under integer key <paramref name="key"/> when that is the next one of a table
+		/// whose keys all came one after the other, and there is room: t[#t + 1] = v. Else false, and nothing is changed.
+		/// The caller has looked for __newindex.
+		/// </summary>
+		internal bool TryAppend(long key, ref LuaValue value)
+		{
+			if (key != (long)m_Prefix + 1 || m_Count != 0 || (m_Flags & (ReadOnlyFlag | FloatsFlag)) != 0 || (m_Pending != null && m_Pending.Count > 0))
+				return false;
+
+			LuaValue[] arr = m_Array;
+
+			if (arr != null)
+			{
+				if (key > arr.Length)
+					return false;
+
+				ref LuaValue slot = ref arr[(int)key - 1];
+
+				if (slot.Type != DataType.Nil || slot.Object != null)
+					return false;
+
+				CheckOwnership(ref value);
+				slot.Set(ref value);
+			}
+			else
+			{
+				long[] list = m_List;
+
+				if (list == null || key > list.Length || value.Type != ListType)
+					return false;
+
+				list[(int)key - 1] = value.Integer;
+			}
+
+			m_Prefix = (int)key;
+
+			// No key is above it, so it is the border, and the next #t need not look.
+			if (m_Length == (int)key - 1)
+			{
+				m_Length = (int)key;
+				m_Flags = (byte)(m_Flags & ~LengthOpenFlag);
+			}
+
 			return true;
 		}
 
@@ -758,7 +881,7 @@ namespace MoonSharp.Interpreter
 
 		void DropOwnIntegers(HashSet<Table> seen, Stack<Table> open)
 		{
-			List<KeyValuePair<LuaValue, LuaValue>> integerKeys = null;
+			DataStructs.GrowingArray<LuaValue> integerKeys = null; // and their values
 			AddSharedTable(m_MetaTable, seen, open);
 
 			if ((m_Flags & IntegerListFlag) != 0 && m_List != null)
@@ -785,10 +908,11 @@ namespace MoonSharp.Interpreter
 
 				if (e.Key.Type == LuaValue.IntegerType && e.Value.Type != DataType.Nil)
 				{
-					integerKeys = integerKeys ?? new List<KeyValuePair<LuaValue, LuaValue>>();
+					integerKeys = integerKeys ?? new DataStructs.GrowingArray<LuaValue>();
 					LuaValue key = default(LuaValue);
 					e.Key.Get(ref key);
-					integerKeys.Add(new KeyValuePair<LuaValue, LuaValue>(key, e.Value));
+					integerKeys.Add(key);
+					integerKeys.Add(e.Value);
 				}
 			}
 
@@ -799,12 +923,12 @@ namespace MoonSharp.Interpreter
 			byte readOnly = (byte)(m_Flags & ReadOnlyFlag);
 			m_Flags &= unchecked((byte)~ReadOnlyFlag);
 
-			foreach (KeyValuePair<LuaValue, LuaValue> pair in integerKeys)
+			for (int i = 0; i < integerKeys.Count; i += 2)
 			{
-				LuaValue key = pair.Key;
+				LuaValue key = integerKeys[i];
 				RemoveEntry(FindKey(ref key), 0);
 				key.SetNumber(key.Integer);
-				SetValue(ref key, pair.Value);
+				SetValue(ref key, integerKeys[i + 1]);
 			}
 
 			m_Flags |= readOnly;
@@ -1190,7 +1314,7 @@ namespace MoonSharp.Interpreter
 		}
 
 		// Drops dead and removed entries, keeping the order; doubles the capacity when more than half of it
-		// would be live.
+		// would be live. With extra 0, when nothing is to be added, the capacity is only what the live ones need.
 		void Rebuild(int extra)
 		{
 			if (m_Pending != null && m_Pending.Count > 0)
@@ -1206,15 +1330,18 @@ namespace MoonSharp.Interpreter
 				if (IsLive(ref old[i]))
 					live++;
 
-			int capacity = old.Length;
+			int capacity = extra == 0 ? MinCapacity : old.Length;
 
-			if (live + extra > capacity / 2)
+			if (extra != 0 && live + extra > capacity / 2)
 				capacity *= 2;
 
 			while (capacity < live + extra)
 				capacity *= 2;
 
-			Charge((long)MemoryMeter.EntryBytes * capacity);
+			// The old array goes, so one of the same size takes no more.
+			if (capacity > old.Length)
+				Charge((long)MemoryMeter.EntryBytes * capacity);
+
 			Allocate(capacity);
 
 			for (int i = 0; i < oldCount; i++)
@@ -1495,6 +1622,19 @@ namespace MoonSharp.Interpreter
 
 			LeaveList();
 			return false;
+		}
+
+		/// <summary>
+		/// For a library function that moves values of the list and stores <paramref name="last"/> after that. When that store ends
+		/// m_List, it ends here: it needs memory, and a refusal after the move would leave one value twice and another one lost.
+		/// </summary>
+		internal void LeaveListFor(ref LuaValue last)
+		{
+			if (m_List == null || last.Type == ListType)
+				return;
+
+			CheckWritable();
+			LeaveList();
 		}
 
 		void LeaveList()
@@ -1845,7 +1985,12 @@ namespace MoonSharp.Interpreter
 			}
 			else if (!value.IsNil())
 			{
-				AddEntry(key, h, ref value);
+				LuaValue kept = key;
+
+				if (key.Type == DataType.UserData)
+					kept.Object = ((UserData)key.Object).ToKey();
+
+				AddEntry(kept, h, ref value);
 				AfterInsert();
 			}
 		}
@@ -2281,6 +2426,9 @@ namespace MoonSharp.Interpreter
 
 		// Finds the first live key at a position >= pos. Positions [0, m_Prefix) are the prefix keys, the
 		// rest are entries and, from the entry of the run on, its keys.
+		// The places that Advance looks at for all pairs: also those of keys that are gone.
+		internal int Places { get { return m_Prefix + m_Count; } }
+
 		bool Advance(ref int pos, ref LuaValue key, ref LuaValue value)
 		{
 			int head = m_Prefix;
@@ -2416,6 +2564,19 @@ namespace MoonSharp.Interpreter
 			}
 
 			int i = FindKey(ref key);
+
+			// A loop can change the struct that is its key: the hash is another one, the object is the same.
+			for (int k = position - 1 - m_Prefix, left = m_Count; i < 0 && key.Type == DataType.UserData && left > 0; left--, k++)
+			{
+				if ((uint)k >= (uint)m_Count)
+					k = 0;
+
+				if (ReferenceEquals(m_Entries[k].Key.Object, key.Object))
+					i = k;
+
+				steps++;
+			}
+
 			return (i >= 0) ? m_Prefix + i : -1;
 		}
 

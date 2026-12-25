@@ -61,7 +61,8 @@ namespace MoonSharp.Interpreter
 		public int InstructionPtr { get; internal set; }
 
 		/// <summary>
-		/// Gets the interpreter call stack.
+		/// Gets the interpreter call stack, the innermost call first. Of more than 200 calls the first 100 and the last 100, and
+		/// between them one item with a name like "... 130872 more" and no location.
 		/// </summary>
 		public IList<MoonSharp.Interpreter.Debugging.WatchItem> CallStack { get; internal set; }
 
@@ -100,7 +101,24 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		public override string Message
 		{
-			get { return ErrorObject != null ? Decoration : base.Message; }
+			get { return ErrorObject != null ? Decoration : m_NamedMessage ?? base.Message; }
+		}
+
+		// Where the name of the function goes into the message; 0 when it has a name, or needs none.
+		internal int NameAt;
+
+		private string m_NamedMessage;
+
+		// The conversion of an argument does not know the function. What calls it adds the name, only when it failed: this is
+		// for a filter, so it returns false.
+		internal bool NameTheFunction(string name)
+		{
+			// The compiler names a lambda '<Start>b__0'.
+			if (NameAt > 0 && Decoration == null && !string.IsNullOrEmpty(name) && name[0] != '<')
+				m_NamedMessage = base.Message.Insert(NameAt, " to '" + name + "'");
+
+			NameAt = 0;
+			return false;
 		}
 
 		/// <summary>
@@ -125,7 +143,8 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// The calls of the script, the innermost first: what <see cref="StackTrace"/> shows as text. A syntax error is in a
-		/// chunk that did not run: its place comes first, then the calls that loaded it. Empty for an exception that no script
+		/// chunk that did not run: its place comes first, then the calls that loaded it. Of more than 200 calls the first 100 and
+		/// the last 100 are there (<see cref="ScriptStackFrame.Omitted"/>). Empty for an exception that no script
 		/// raised. An exception of C# that passed a script has them in its Data (<see cref="ScriptStackKey"/>).
 		/// </summary>
 		public IReadOnlyList<ScriptStackFrame> ScriptStack

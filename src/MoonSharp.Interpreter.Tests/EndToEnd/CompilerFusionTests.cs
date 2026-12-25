@@ -776,7 +776,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Constructors_OfEverySizeListTheirFieldsInOrder()
 		{
-			DynValue r = new Script().DoString(ConstructorSizes);
+			DynValue r = new Script().AllowingDumps().DoString(ConstructorSizes);
 			Assert.Greater(r.Tuple[0].Number, 1000);
 			Assert.AreEqual("", r.Tuple[1].String);
 		}
@@ -873,7 +873,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Arithmetic_ErrorsReportTheirLine()
 		{
-			var ex = Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("local x = {}\nlocal y = 0\ny = x + 1", null, "arith.lua"));
+			var ex = Assert.Throws<ScriptRuntimeException>(() => new Script().DoString("local x = {}\nlocal y = 0\ny = x + 1\nreturn y", null, "arith.lua"));
 			StringAssert.StartsWith("arith.lua:(3,", ex.DecoratedMessage);
 			StringAssert.Contains("attempt to perform arithmetic on local 'x' (a table value)", ex.Message);
 		}
@@ -962,7 +962,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Folding_MatchesTheVirtualMachine()
 		{
-			DynValue r = new Script().DoString(FoldingDifferential);
+			DynValue r = new Script().AllowingDumps().DoString(FoldingDifferential);
 			Assert.AreEqual("", r.Tuple[1].String);
 			Assert.AreEqual((14 * 3 + 14 * 14 * 6 * 3) * 2, r.Tuple[0].Number);
 		}

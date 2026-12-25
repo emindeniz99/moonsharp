@@ -506,8 +506,16 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// <see cref="CheckBuffer"/> for an array of <paramref name="count"/> new values, before the VM counts them as results.
+		/// </summary>
+		internal void CheckResults(int count)
+		{
+			CheckBuffer(24 * count); // in characters: a reference and a DynValue
+		}
+
+		/// <summary>
 		/// <see cref="LibraryWork"/> for an operation that goes over <paramref name="length"/> characters once.
-		/// The VM counts the first argument and the result of every library function.
+		/// The VM counts the arguments and the result of every library function.
 		/// </summary>
 		internal void StringWork(int length)
 		{
@@ -562,7 +570,15 @@ namespace MoonSharp.Interpreter
 		internal DynValue CallClr(DynValue func, DynValue[] args)
 		{
 			DynValue ret = InvokeFromClr(func.Callback, args);
+			m_Processor.CountClrCall();
+			return Finish(ret);
+		}
 
+		/// <summary>
+		/// Carries out the tail call that a C# function asked for, when no frame of the VM can.
+		/// </summary>
+		internal DynValue Finish(DynValue ret)
+		{
 			if (ret.Type == DataType.YieldRequest)
 				throw (ret.YieldRequest.Awaited != null ? ScriptRuntimeException.CannotWait(false) : ScriptRuntimeException.CannotYield()).WithoutLuaPosition();
 
@@ -632,10 +648,20 @@ namespace MoonSharp.Interpreter
 			{
 				return callback.Invoke(For(callback), args, false);
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+			{
+				if (GetScript().Options.UseLuaErrorLocations)
+					Processor.HasNoLuaPosition(ex);
+
+				throw;
+			}
+#else
 			catch (ScriptRuntimeException ex) when (GetScript().Options.UseLuaErrorLocations && Processor.HasNoLuaPosition(ex))
 			{
 				throw; // not reached: the filter only looks
 			}
+#endif
 		}
 
 		/// <summary>
@@ -688,7 +714,7 @@ namespace MoonSharp.Interpreter
 		public void PerformMessageDecorationBeforeUnwind(DynValue messageHandler, ScriptRuntimeException exception)
 		{
 			if (messageHandler != null)
-				exception.SetErrorValue(m_Processor.PerformMessageDecorationBeforeUnwind(messageHandler, exception.ErrorValue, CallingLocation));
+				exception.SetErrorValue(m_Processor.PerformMessageDecorationBeforeUnwind(messageHandler, exception.ErrorValue, CallingLocation, exception.Kind == ScriptErrorKind.Memory));
 			else
 				exception.DecoratedMessage = exception.DecoratedMessage ?? exception.Message;
 		}

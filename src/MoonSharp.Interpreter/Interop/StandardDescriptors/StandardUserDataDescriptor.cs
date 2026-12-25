@@ -30,7 +30,7 @@ namespace MoonSharp.Interpreter.Interop
 			if (accessMode == InteropAccessMode.NoReflectionAllowed)
 				throw new ArgumentException("Can't create a StandardUserDataDescriptor under a NoReflectionAllowed access mode");
 
-			if (Script.GlobalOptions.Platform.IsRunningOnAOT())
+			if (Converters.CompiledAccess.IsOff)
 				accessMode = InteropAccessMode.Reflection;
 
 			if (accessMode == InteropAccessMode.Default)

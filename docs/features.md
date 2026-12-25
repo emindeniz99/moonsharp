@@ -17,7 +17,8 @@ The list of the original project, brought up to date for this fork.
 * Scripts run as register code; `ScriptOptions.RegisterVm = false` runs them on the stack engine ([register-code.md](register-code.md))
 * Supports dumping/loading bytecode for obfuscation and quicker parsing at runtime
 * An embedded JSON parser (with no dependencies) to convert between JSON and Lua tables
-* Opt-out of Lua standard library modules to sandbox what scripts can access
+* `Script.CreateSandboxed()` for scripts you do not trust: no files, no `load`, no bytecode, read-only libraries, limits on time and memory ([safe-scripts.md](safe-scripts.md))
+* Opt-out of Lua standard library modules to choose what other scripts can access
 * Script errors are exceptions; `DecoratedMessage` starts with `script:(3,5-9):`, or with Lua's `script:3:` when `script.Options.UseLuaErrorLocations` is true. A program reads fields instead: [errors as data](#errors-as-data)
 * Support for coroutines, including invocation of coroutines as C# iterators
 * REPL interpreter, plus classes to write your own
@@ -88,7 +89,7 @@ catch (InterpreterException e)
 | `ChunkName`, `Line`, `Column`, `EndLine`, `EndColumn` | the code with the error. Lines and columns count from 1, as in an editor, and the end is behind the last character; the columns in the text count from 0. `null` and 0 for what is not known: an error with level 0, and the columns of an operator with `UseLuaErrorLocations` |
 | `VariableKind`, `VariableName` | what "attempt to index a nil value (field 'x')" blames: `global`, `local`, `upvalue`, `field`, `method` or `constant`, and the name; both `null` in other errors |
 | `ErrorValue` | what the script gave to `error`: a table too |
-| `ScriptStack` | the calls, the innermost first. A function of C# has no `ChunkName`, the main chunk no `FunctionName` |
+| `ScriptStack` | the calls, the innermost first. A function of C# has no `ChunkName`, the main chunk no `FunctionName`. Of more than 200 calls the first 100 and the last 100; the item between them says in `Omitted` how many are left out |
 
 They are the same from `DoString`, `Call`, a coroutine, `DoStringAsync` and `CallAsync`, in a debugger's `SignalRuntimeException`, and in the
 JSON of the [hosts](hosting.md). An exception that a C# function throws reaches the host as it is, so it is no `InterpreterException`: its kind

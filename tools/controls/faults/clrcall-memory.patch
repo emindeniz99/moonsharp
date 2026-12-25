@@ -4,7 +4,7 @@ Test: unit RegisterClrCallTests.ClrCall_AResultCountsForTheMemoryLimit
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
-@@ -77,9 +77,6 @@
+@@ -81,9 +81,6 @@
  
  			if (count == 0 && ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && CallResult.IsSingle)
  			{

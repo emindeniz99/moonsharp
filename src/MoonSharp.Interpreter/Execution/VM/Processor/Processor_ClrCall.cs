@@ -73,6 +73,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ScriptExecutionContext context = CallContext(depth, callback, sref);
 			int top = m_ValueStack.Count;
 			DynValue ret = callback.InvokeOnStack(context, CallArguments(depth), m_ValueStack, at + 1, arguments, thisCall);
+
+			if (--m_Debug.CallsUntilClock <= 0)
+				LookAtClock();
+
 			int count = m_ValueStack.Count - top;
 
 			if (count == 0 && ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && CallResult.IsSingle)

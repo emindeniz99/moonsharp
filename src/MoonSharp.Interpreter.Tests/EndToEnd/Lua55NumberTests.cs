@@ -29,6 +29,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (bool dumped in new bool[] { false, true })
 			{
 				Script script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				script.Options.BinaryChunks = BinaryChunks.Allowed; // the cases run from their dumps too
 				DynValue run = script.DoString(Driver);
 
 				for (int i = 0; i < cases.Length; i += 2)
@@ -140,6 +141,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"true true true true true true false true true true false",
 				@"return 9007199254740993 == 2^53 + 1.0, 9007199254740993 < 9007199254740992.0, 9007199254740993 > 9007199254740992.0, 9007199254740993 <= 9007199254740994.0, 1 < 0/0, 1 > 0/0, 1 == 0/0, 0/0 ~= 1, math.maxinteger < math.huge, math.mininteger > -math.huge, math.maxinteger >= math.huge",
 				@"false false true true false false false true true true false",
+				@"local a, b = 9007199254740993, 9007199254740992.0 return a <= b, b >= a, b <= a, a >= b",
+				@"false false true true",
 				@"return 1 == ""1"", ""1"" == 1, 0 == -0, 0.0 == -0.0, 0 == 0.0, 1 ~= 1.0, ""a"" < ""b"", ""a"" <= ""a"", ""10"" < ""9"", """" < ""a""",
 				@"false false true true true false true true true true",
 				@"return 1 < ""2""",
@@ -157,6 +160,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"return math.fmod(1, 0.0) ~= math.fmod(1, 0.0), math.modf(3.7), math.modf(-3.7), math.modf(5), math.modf(1/0), math.sqrt(4), math.pi == math.pi, math.huge, -math.huge, math.maxinteger, math.mininteger",
 				@"true 3 -3 5 inf 2.0 true inf -inf 9223372036854775807 -9223372036854775808",
 			});
+		}
+
+		// ipairs goes on with __index where the table ends, with an index that is an integer.
+		[Test]
+		public void Lua55_IpairsReadsTheMetatableBehindTheTable()
+		{
+			Assert.AreEqual("1=1 2=2 3=30 4=40", new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(@"
+				local out, t = {}, setmetatable({ 1, 2 }, { __index = function(t, k) if k < 5 then return k * 10 end end })
+				for i, v in ipairs(t) do out[#out + 1] = i .. '=' .. v end
+				return table.concat(out, ' ')").String);
 		}
 
 		[Test]

@@ -177,7 +177,7 @@ namespace MoonSharp.LuaCats
 		}
 
 		/// <summary>The C# spelling of a type, for messages.</summary>
-		static string Display(Type t)
+		internal static string Display(Type t)
 		{
 			if (t.IsGenericType)
 				return Regex.Replace(t.GetGenericTypeDefinition().FullName, "`[0-9]+", "").Replace('+', '.') +
@@ -347,7 +347,7 @@ namespace MoonSharp.LuaCats
 		/// <summary>
 		/// The C# method of a generated binding, which knows its parameters but not its result; any other overload as it is.
 		/// </summary>
-		static IOverloadableMemberDescriptor Reflected(Type type, IOverloadableMemberDescriptor o)
+		internal static IOverloadableMemberDescriptor Reflected(Type type, IOverloadableMemberDescriptor o)
 		{
 			if (!(o is FunctionMemberDescriptorBase) || o is MethodMemberDescriptor)
 				return o;
@@ -522,7 +522,7 @@ namespace MoonSharp.LuaCats
 		/// Names of extension methods in the loaded assemblies. Only the ones the registry returns for a type
 		/// (registered with <see cref="UserData.RegisterExtensionType"/>) are declared.
 		/// </summary>
-		List<string> ExtensionNames()
+		internal List<string> ExtensionNames()
 		{
 			if (m_ExtensionNames != null)
 				return m_ExtensionNames;
@@ -988,7 +988,7 @@ namespace MoonSharp.LuaCats
 		/// The method of a function made from a delegate. A <see cref="CallbackFunction"/> does not have it: it is in the
 		/// closure that calls it, FunctionMemberDescriptorBase.GetCallback.
 		/// </summary>
-		static MethodMemberDescriptor MethodOf(CallbackFunction function)
+		internal static MethodMemberDescriptor MethodOf(CallbackFunction function)
 		{
 			object closure = function.ClrCallback.Target;
 

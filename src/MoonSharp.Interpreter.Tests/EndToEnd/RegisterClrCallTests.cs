@@ -102,5 +102,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.StartsWith("false true ", result.String);
 			StringAssert.EndsWith("not enough memory", result.String);
 		}
+
+		// 100 calls are few instructions: the handler is asked because of the time that they take.
+		[Test]
+		public void ClrCall_SlowFunctionsAskTheInterruptHandler()
+		{
+			Script script = NewScript();
+			int calls = 0;
+			script.Globals["slow"] = Direct((c, a) => { calls++; System.Threading.Thread.Sleep(20); return c.Return(1); });
+			script.Options.InterruptHandler = n => calls >= 3;
+
+			Assert.Throws<ScriptInterruptedException>(() => script.DoString("for i = 1, 100 do local a = slow() end"));
+			Assert.Less(calls, 10);
+		}
 	}
 }

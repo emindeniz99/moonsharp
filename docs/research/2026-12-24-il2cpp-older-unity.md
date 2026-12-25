@@ -28,14 +28,38 @@ The failures are the runtime's or the test's:
 | `Interop_Event_SubscribedSenderCanBeCollected` | all | The collector scans the stack conservatively and keeps the sender |
 | `StringFormat_MatchesGoldenFile` | all | The sign of nan |
 | `AppendMode_OpensAPipe` | all | The test starts `mkfifo`; `Process.Start` fails there |
-| `Errors_Get_OriginalException` | 2021.3, 2022.3 | The stack trace of a C# exception lacks the method that threw it, when that method does nothing else |
-| `Issue291_CompiledExpressionDelegateIsCallable` | 2021.3 | The test compiles an expression tree over `int` itself |
+| `Errors_Get_OriginalException` | 2021.3, 2022.3 | Fixed since. The stack trace of a C# exception lacked the method that threw it: an exception filter that says no loses it, see below |
+| `Issue291_CompiledExpressionDelegateIsCallable` | 2021.3 | The test compiles an expression tree over `int` itself. Calling it fails without MoonSharp too; one over `string` works |
 
 80 tests skip themselves, most of them because IL2CPP does not count allocated bytes.
 
 **The soak.** This collector moves no objects and counts partly filled blocks as used, so its number goes up and down by 1 to 2 MB beside a heap of 90 MB, and
 300,000 frames can look like 2 bytes per frame. The program of 2022.3 at Low ran 1,500,000 frames as well: -0.12 bytes per frame, 90.9 MB after 50,000 frames
 and 91.2 after 1,450,000. The event table (`fix/event-table`) stays flat on the older versions too.
+
+**The lost stack trace** [C]. This table said at first that the method is missing when it does nothing but throw. That was wrong. il2cpp of 2021.3.45f2 and 2022.3.62f3 turns
+`catch (Exception e) when (Look(e))` into a C++ catch, and where the filter says no it raises the exception with `IL2CPP_RAISE_MANAGED_EXCEPTION`, as if it were new: the trace starts
+there. A program without MoonSharp, by what stands between the `throw` and the handler:
+
+| Between them | 2021.3, 2022.3 | 6000.0 |
+|---|---|---|
+| nothing, `finally`, a `catch` of another type, `catch { throw; }`, `ExceptionDispatchInfo` | kept | kept |
+| a filter that says no | lost | kept |
+| `ExceptionDispatchInfo`, then a filter that says no | kept | kept |
+
+In 6000.0 il2cpp itself is another one, no flag: it runs the filter inside the C++ catch, and a filter that says no ends in `throw e;`.
+
+MoonSharp has such filters wherever an exception leaves a script. Of 29 ways through a script (callbacks, delegates, generated bindings, reflection, coroutines, metamethods, `gsub`, `sort`,
+calls from C#; with register code and without) 4 kept the method that threw. In these players only, the innermost loop now catches a C# exception and throws it again with
+`ExceptionDispatchInfo`, whose trace the filters outside keep, and two filters between C# functions are catch blocks. 29 of 29 keep the method on both versions. There a filter
+runs no earlier than a catch block, so the order stays. The native stack for 190 levels through C#, 2022.3, x64, in steps of 4 KB:
+
+| Through | before | after |
+|---|---:|---:|
+| `ScriptExecutionContext.Call` | 321 KB | 318 KB |
+| generated bindings | 329 KB | 333 KB |
+| `string.gsub` | 516 KB | 520 KB |
+| `coroutine.wrap` | 389 KB | 389 KB |
 
 ## What was ours, and is fixed
 

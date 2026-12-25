@@ -62,6 +62,7 @@ namespace MoonSharp.UnitySamplesCheck
 			Waits();
 			OverFrames();
 			Scheduler();
+			Costs();
 			Types(luals);
 
 			Directory.Delete(AssetDatabase.Samples, true);
@@ -160,6 +161,43 @@ namespace MoonSharp.UnitySamplesCheck
 			Send(sample, "Update");
 			Send(sample, "Update");
 			Contains("first: error in update, once", "error: broken.lua:(2,");
+		}
+
+		static void Costs()
+		{
+			var sample = Add<ScriptCosts>();
+			Send(sample, "Start");
+			var update = (Action)Delegate.CreateDelegate(typeof(Action), sample, sample.GetType().GetMethod("Update", Any));
+			for (int i = 0; i < 99; i++)
+				update();
+			long before = GC.GetAllocatedBytesForCurrentThread();
+			for (int i = 0; i < 200; i++)
+				update();
+			Check("costs: garbage of 200 frames", "0", (GC.GetAllocatedBytesForCurrentThread() - before).ToString());
+			Shown("costs: 299 frames", "");
+			Check("costs: the screen is off", "0", Draw(sample, null).Length.ToString());
+			Send(sample, "Update");
+			string[] lines = s_Console.ToString().Replace("\r\n", "\n").Split('\n');
+			s_Console.GetStringBuilder().Clear();
+			sample.onScreen = true;
+			Check("costs: on the screen", string.Join("\n", lines).TrimEnd(), Draw(sample, null).Single().Replace("\r\n", "\n").TrimEnd());
+			Check("costs: 300 frames", "True", lines[0].StartsWith("300 frames: ").ToString());
+			Check("costs: the most expensive one", "nearest (script-costs.lua:13)", lines[2].Substring(lines[2].LastIndexOf("  ") + 2));
+
+			// a script of the game, from the start again
+			var script = new Script();
+			script.DoString("function spin() for i = 1, 100000 do end end", null, "mine.lua");
+			sample.functions = 1;
+			sample.Watch(script);
+			for (int i = 0; i < 300; i++)
+			{
+				if (i % 100 == 0)
+					script.Call(script.Globals["spin"]);
+				Send(sample, "Update");
+			}
+			Check("costs: a script of the game", "True", s_Console.ToString().TrimEnd().EndsWith("  spin (mine.lua:1)").ToString());
+			s_Console.GetStringBuilder().Clear();
+			Send(sample, "OnDestroy");
 		}
 
 		static void Rules()
@@ -292,7 +330,8 @@ namespace MoonSharp.UnitySamplesCheck
 			Type("players: limits hold in pcall", sample, "while true do pcall(function() while true do end end) end", "Stopped: it ran more than");
 			Type("players: endless output", sample, "for i = 1, 1000 do print(('x'):rep(1000)) end", "xxx", "x...\nFinished.");
 			Type("players: a long error", sample, "error(('x'):rep(100000))", "Error: ", "xxx...");
-			Type("players: nothing stays", sample, "string.rep = nil shared = 1", "Finished.");
+			Type("players: libraries are read-only", sample, "string.rep = nil", "Error: script:(1,", "attempt to modify a read-only table");
+			Type("players: nothing stays", sample, "shared = 1", "Finished.");
 			Type("players: a new script for each run", sample, "print(string.rep ~= nil, shared)", "true\tnil\nFinished.");
 
 			// Compiled code as text, which DoString takes.

@@ -46,6 +46,9 @@ python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12          
 python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12 Table:HashString   # who has a string hashed
 ```
 
+`dotnet $WORK/new/core/ops.dll profiler src/DevTools/Research/VmLoops/ops.lua game_` (or `mono $WORK/new/mono/ops.exe ...`) says what a
+`ScriptProfiler` costs that is on ([docs/profiling.md](../../../../docs/profiling.md)).
+
 `arm64.py` counts what a method such as `Processor_RegisterLoop` does per iteration of a small loop (`arm64.lua`) as IL2CPP code for ARM64:
 instructions, and which variables the compiler keeps on the stack. It needs qemu, no ARM64 machine, and says nothing about time.
 
@@ -65,6 +68,10 @@ TOP=10 src/DevTools/Research/VmLoops/barriers.sh UNITY_DATA_DIR OUT pairs,meta_ 
 select computes the address of the next instruction of the script; clang does that on ARM64 only, and the processor cannot predict it.
 Run it after every change of either loop, on an ARM64 program of [UnityLocal](../UnityLocal/README.md). The stack engine has five such places,
 known and left alone: phones run register code, which must print 0.
+
+`instruction-map.py arm64|x64 BUILD` prints for each register instruction how often the nine games run it, its machine instructions and
+its share of all of them, from an IL2CPP program of UnityLocal under qemu; no processor of that kind is needed. About three minutes.
+[Results](../../../../docs/research/2026-12-24-instruction-map.md).
 
 [tools/arm64/speed.py](../../../../tools/arm64/README.md) builds two commits, runs these loops and the calls of ClrCalls as NativeAOT
 code and on Mono, and prints one table.

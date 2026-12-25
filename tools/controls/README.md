@@ -27,6 +27,8 @@ with 1 when
 
 - a test does not notice its fault (`NOT NOTICED`),
 - a patch no longer applies (`STALE`) or does not compile,
+- the lines of a patch are in more than one place (`AMBIGUOUS`): git would take the nearest, so give it more with
+  `git diff -U10`,
 - a named test does not exist, or fails without a fault.
 
 A test that hangs or ends the process has noticed the fault too: some of these

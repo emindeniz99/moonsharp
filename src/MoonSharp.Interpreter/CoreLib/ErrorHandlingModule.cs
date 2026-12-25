@@ -137,6 +137,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		/// </summary>
 		internal static void NameTheLibrary(Script script, CallbackFunction callee, ScriptRuntimeException ex)
 		{
+			ex.NameTheFunction(callee.Name);
 			string message = ex.Message;
 			int at = ex.DecoratedMessage == message && callee.Name != null && message.StartsWith("bad argument #", System.StringComparison.Ordinal)
 				? message.IndexOf(" to '" + callee.Name + "' ", System.StringComparison.Ordinal) : -1;

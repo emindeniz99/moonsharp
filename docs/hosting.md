@@ -143,7 +143,8 @@ The VM checks both every 10,000 instructions
 (`ScriptOptions.InterruptHandler`), so a call stops at the first check past
 the limit. Long work inside one library function (a pattern such as
 `s:find(('a*'):rep(20) .. 'b')`, a sort, a long `string.rep`) asks too, but
-adds no instructions: only the time limit bounds it, so set both. The call then returns an `interrupted` error that names the chunk
+adds no instructions: only the time limit bounds it, so set both. Slow C# functions
+that the script calls ask too, after 10 ms in them. The call then returns an `interrupted` error that names the chunk
 and line where it stopped (this example and the next leave out the columns, `variable` and `frames`):
 
 ```json
@@ -683,8 +684,8 @@ option on Linux x64, no longer an experiment, under these conditions:
 Prefer the NativeAOT backend there: no .NET install, 38 ms start, full speed
 from the first call and the smallest memory. Prefer CoreCLR when scripts call
 registered C# types: under NativeAOT, a conversion to a collection of a value
-type the app never instantiates has no native code
-([ROADMAP.md](ROADMAP.md#open-c-types-and-calls)).
+type the app never instantiates has no native code. The error says so and what
+to write, and generated bindings write it.
 
 The worker stays the default, and this branch does not change it:
 
@@ -712,10 +713,19 @@ equivalent: creating the `io` module opens stdin, which throws
 a script from passing on the server and failing in the browser. A .NET host can
 still pass `CoreModules.Preset_Complete` to the `ScriptHost` constructor.
 
+## Scripts that do not trust each other
+
+**One context for each author.** Scripts in one context share everything: a script can replace `string.format`, set a global that a later script
+reads, or decide with `package.preload` and `package.searchers` what a later `load` of the same context gets, whatever source the host passed.
+An option that closes one of these ways would leave the others, so there is none. Another context has its own globals, libraries, modules and limits,
+and costs little: 28 µs and 35 KB in .NET 10 on x64, without the scripts. `dispose` it when its author is done.
+
+Load what your scripts share, such as a module of your own, into each context, before the stranger's script.
+
 ## Read-only libraries
 
-[safe-scripts.md](safe-scripts.md) has the settings for scripts that you do not
-trust, and which attack each one stops.
+For scripts that you do not trust `Script.CreateSandboxed()` does this and sets the limits;
+[safe-scripts.md](safe-scripts.md) says which attack each one stops.
 
 A script can replace `string.format` for every script that runs after it in the
 same `Script`. A .NET or Unity host prevents that with one call:
@@ -773,8 +783,8 @@ caller. With `CoreModules.LoadMethods`, which the sandbox presets leave out, set
 Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
 `debug.getregistry` change state that no read-only table protects.
 
-When they have `load`, also set `script.Options.BinaryChunks` to
-`BinaryChunks.FromScriptLoader` or `Refused`: MoonSharp does not check the code
+When they have `load`, leave `script.Options.BinaryChunks` at its default,
+`BinaryChunks.FromScriptLoader`, or set `Refused`: MoonSharp does not check the code
 of a dump, and one that a script changed can end the process.
 
 ## Memory limit
@@ -827,6 +837,8 @@ script normally holds (`MeasureMemory`). The measurements are in
 - Memory that is used only while a function runs, such as a text that
   `string.gsub` builds next to its result. The compiler's syntax trees do count
   while a `load` runs, with 128 bytes per token.
+- The calls that an error passes, while it leaves them: 120 bytes a call for the host (`ScriptRuntimeException.CallStack`), and in a
+  coroutine 72 more for `debug.traceback`. With 16,000 calls 3 MB, gone when the error is handled.
 - Between two walks a script close to its limit can go up to a quarter over it.
 - Garbage: the .NET heap holds it until the collector runs.
 

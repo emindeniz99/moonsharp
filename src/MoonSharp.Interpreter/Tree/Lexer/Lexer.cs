@@ -68,9 +68,10 @@ namespace MoonSharp.Interpreter.Tree
 		// By reference: reading the type of the current token does not copy it.
 		public ref readonly Token Current
 		{
+			[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
 			get
 			{
-				if (!m_Current.HasValue)
+				if (m_Current.FromLine == 0)
 					Next();
 
 				return ref m_Current;

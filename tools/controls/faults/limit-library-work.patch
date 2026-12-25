@@ -2,14 +2,15 @@ Fault: the steps of library loops do not add up, so a time limit cannot stop str
 Test: unit InterruptTests.Interrupt_StopsLongLibraryCalls
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index 50f5d8d7..7d6f10ad 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-@@ -878,7 +878,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -1549,7 +1549,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		{
  			DebugContext debug = m_Debug;
  
--			if ((debug.LibraryWork += units) < INTERRUPT_INTERVAL)
-+			if ((debug.LibraryWork = units) < INTERRUPT_INTERVAL)
- 				return;
+-			bool isDue = (debug.LibraryWork += units) >= INTERRUPT_INTERVAL;
++			bool isDue = (debug.LibraryWork = units) >= INTERRUPT_INTERVAL;
  
- 			debug.LibraryWork = 0;
+ 			if (!isDue && !debug.AskSoon)
+ 				return;

@@ -136,7 +136,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			DynValue toString = GetMetamethod(ex.ErrorObject, "__tostring");
 
 			if (toString != null)
-				ex.DecoratedMessage = PerformMessageDecorationBeforeUnwind(toString, ex.ErrorObject, null).CastToStringPlain() ?? ex.DecoratedMessage;
+				ex.DecoratedMessage = PerformMessageDecorationBeforeUnwind(toString, ex.ErrorObject, null, true).CastToStringPlain() ?? ex.DecoratedMessage;
 		}
 
 

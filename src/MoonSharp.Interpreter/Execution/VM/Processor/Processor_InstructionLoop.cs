@@ -1351,7 +1351,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				CallStackItemFlags flags = m_ExecutionStack.Peek(i).Flags;
 
 				if (handlers != null && handlers.ErrorHandlerBeforeUnwind != null)
-					ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, location));
+					ex.SetErrorValue(PerformMessageDecorationBeforeUnwind(handlers.ErrorHandlerBeforeUnwind, ex.ErrorValue, location, ex.Kind == ScriptErrorKind.Memory));
 
 				if (handlers != null && handlers.ErrorHandler != null)
 					return true;
@@ -1608,9 +1608,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Calls a message handler with an error value and returns the error value it gives, its first result.
 		/// <paramref name="sourceRef"/> is where the error was raised, which is the location of the frame below
-		/// the handler unless that frame is a C# function's.
+		/// the handler unless that frame is a C# function's. When the handler runs out of memory, <paramref name="keepsError"/>
+		/// says whether the result is <paramref name="errorValue"/>, or "not enough memory" as in Lua.
 		/// </summary>
-		internal DynValue PerformMessageDecorationBeforeUnwind(DynValue messageHandler, DynValue errorValue, SourceRef sourceRef)
+		internal DynValue PerformMessageDecorationBeforeUnwind(DynValue messageHandler, DynValue errorValue, SourceRef sourceRef, bool keepsError)
 		{
 			if (sourceRef == null || (m_ExecutionStack.Count > 0 && m_ExecutionStack.Peek().ClrFunction != null))
 				sourceRef = s_HostCallLocation;
@@ -1645,9 +1646,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 			catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 			{
-				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself. One that needs more memory than there is
-				// leaves the error as it was, which says more.
-				return ex.Kind == ScriptErrorKind.Memory ? errorValue : DynValue.NewString("error in error handling");
+				// Lua 5.2's LUA_ERRERR: the message handler raised an error itself. LUA_ERRMEM goes through as it is.
+				if (ex.Kind != ScriptErrorKind.Memory)
+					return DynValue.NewString("error in error handling");
+
+				return keepsError ? errorValue : ex.ErrorValue;
 			}
 			finally
 			{

@@ -1206,6 +1206,39 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// The error came back as if the handler had been done with it.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_AHandlerThatRunsOutOfMemorySaysSo(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete);
+			s.Options.RegisterVm = registers;
+			DynValue run = s.DoString("local t = {} for i = 1, 1500 do t[i] = i end "
+				+ "local function handler(m) local a = { table.unpack(t) } return 'handled: ' .. tostring(m) end return function() return xpcall(error, handler, 'bottom') end");
+			int refused = 0;
+
+			for (int k = 0; k < 200; k++)
+			{
+				s.MemoryLimit = s.MeasureMemory() + 3000 + 1500 * k;
+				string message = s.Call(run).Tuple[1].String;
+				s.MemoryLimit = 0;
+
+				if (message != "handled: bottom")
+				{
+					StringAssert.EndsWith("not enough memory", message);
+					refused++;
+				}
+			}
+
+			// Both happened, each many times.
+			Assert.Greater(refused, 20);
+			Assert.Less(refused, 100);
+
+			// Also without a limit, when a function of the host runs out of it.
+			s.Globals["full"] = (Action)(() => { throw ScriptRuntimeException.NotEnoughMemory(); });
+			StringAssert.EndsWith("not enough memory", s.DoString("return select(2, xpcall(error, function() full() end, 'bottom'))").String);
+		}
+
 		[TestCase(false, false)]
 		[TestCase(false, true)]
 		[TestCase(true, false)]

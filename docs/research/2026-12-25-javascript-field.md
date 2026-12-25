@@ -64,7 +64,8 @@ Jaunt compares itself with, is written in Go.
 **What stands between them and Unity.** Unity 7 brings .NET 10 to the editor and desktop players, but
 [phones stay on IL2CPP](../unity7.md). A DLL may be written in new C#, so the language version is no obstacle. What Unity 2021.3 to 6 lack is in the
 runtime and library: `ref` fields, `[InlineArray]`, `FrozenDictionary`, `Int128`, `SearchValues`. A search of the text finds each of these in few
-places (OneEcma: 6 matches for `ref` fields, 1 for `InlineArray`, but 185 lines with `Int128`; Jaunt: 4 and 9) [C]; what else breaks only a build shows.
+places (OneEcma: no `ref` fields, one `[InlineArray]`, and `Int128` only in `Temporal` and one file for numbers, as a
+[closer reading](2026-12-25-oneecma.md) showed; Jaunt: 4 matches for `ref` fields and 9 for `[InlineArray]`, not read closely) [C]; what else breaks only a build shows.
 Generic virtual methods and structs as type arguments work but grow the program. OneEcma's DLL has 12.9 MB, with the locale data of `Intl`, which a
 game would leave out; Jaunt's 1.8 and Jint's 2.7 [C].
 

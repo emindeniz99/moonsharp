@@ -155,7 +155,7 @@ static class Hostile
 		foreach (var (name, file, expected) in cases)
 		{
 			string result;
-			long start = Stopwatch.GetTimestamp(), before = GC.GetAllocatedBytesForCurrentThread();
+			long start = Stopwatch.GetTimestamp(), before = ThroughBytecode.Allocated();
 
 			try
 			{
@@ -172,7 +172,7 @@ static class Hostile
 			catch (Exception e) { result = e.ToString(); }
 
 			double ms = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
-			long megabytes = GC.GetAllocatedBytesForCurrentThread() - before >> 20;
+			long megabytes = ThroughBytecode.Allocated() - before >> 20;
 
 			if (result == expected && ms < (expected == memory ? 4000 : 1500) && megabytes < 300) // garbage, most of it
 				continue;

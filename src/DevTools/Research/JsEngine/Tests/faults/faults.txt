@@ -1425,6 +1425,12 @@ test bytecode
 - else if (d == (int)d && !(d == 0 && 1 / d < 0) && Math.Abs(d) < 1 << 30)
 + else if (d == (int)d && Math.Abs(d) < 1 << 30)
 
+== bytecode-nan: a NaN is written as this machine has it
+file Engine/BytecodeWriter.cs
+test api
+- Fixed(double.IsNaN(d) ? 0x7FF8000000000000 : (ulong)BitConverter.DoubleToInt64Bits(d), 8); // 0 / 0 has a sign on some machines
++ Fixed((ulong)BitConverter.DoubleToInt64Bits(d), 8);
+
 == bytecode-lines: \r\n counts as two lines
 file Engine/Errors.cs
 test api

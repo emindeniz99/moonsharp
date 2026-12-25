@@ -111,7 +111,7 @@ static class ThroughBytecode
 		for (int r = 0; r < rounds; r++)
 			for (int way = 0; way < 2; way++)
 			{
-				Runtime runtime = NewRuntime();
+				Runtime runtime = ForTimes();
 				string source, name;
 				bool ts;
 				long start = Stopwatch.GetTimestamp();
@@ -125,7 +125,7 @@ static class ThroughBytecode
 					continue;
 
 				// All functions, as if each was called.
-				f = NewRuntime().LoadBytecode(bytes, null, null, out source, out ts, out name);
+				f = ForTimes().LoadBytecode(bytes, null, null, out source, out ts, out name);
 				start = Stopwatch.GetTimestamp();
 				BytecodeFile.ReadAll(f.Code);
 				Keep(first, best, 4, r, ready + Ms(start));
@@ -136,6 +136,54 @@ static class ThroughBytecode
 		for (int k = 0; k < names.Length; k++)
 			Console.WriteLine(names[k].PadRight(34) + best[k].ToString("F3").PadLeft(9) + " ms, the first time " + first[k].ToString("F3").PadLeft(9));
 
+		return 0;
+	}
+
+	// In bytes: by this thread, and what the process had at most. The il2cpp of Unity has no code for them.
+#if ENABLE_IL2CPP
+	public static long Allocated() { return 0; }
+	public static long Peak() { return 0; }
+#else
+	public static long Allocated() { return GC.GetAllocatedBytesForCurrentThread(); }
+	public static long Peak() { return Process.GetCurrentProcess().PeakWorkingSet64; }
+#endif
+
+	static Runtime ForTimes()
+	{
+		Runtime runtime = NewRuntime();
+		runtime.Define("print", (r, at, n, to) => { r.Stack[to].SetEmpty(Tag.Undefined); return true; });
+		return runtime;
+	}
+
+	// One of them and nothing else, for the first time in a process and to count instructions: what `way` does more than "none", which only makes the engines.
+	public static int Do(string file, string bytecode, int rounds, string way)
+	{
+		string text = File.ReadAllText(file);
+		byte[] bytes = File.ReadAllBytes(bytecode);
+		double ms = 0;
+		bool isText = way == "text" || way == "text-run", runs = way == "text-run" || way == "file-run", isTypeScript = file.EndsWith("ts"); // il2cpp takes a millisecond for its first look at a culture
+
+		for (int r = 0; r < rounds; r++)
+		{
+			Runtime runtime = ForTimes();
+			string source, name;
+			bool ts;
+			long start = Stopwatch.GetTimestamp();
+
+			if (way == "none")
+				continue;
+
+			JsFunction f = isText ? Compiler.CompileScript(runtime, text, isTypeScript, false, "file.js") : runtime.LoadBytecode(bytes, null, null, out source, out ts, out name);
+
+			if (way == "file-all")
+				BytecodeFile.ReadAll(f.Code);
+			else if (runs)
+				runtime.CallFunction(f, Value.Of(runtime.Global));
+
+			ms += Ms(start);
+		}
+
+		Console.WriteLine(ms.ToString("F3"));
 		return 0;
 	}
 

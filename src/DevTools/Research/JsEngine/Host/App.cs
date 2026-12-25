@@ -101,8 +101,8 @@ static class App
 			return 0;
 		}
 
-		if (args[0] == "loads") // FILE BYTECODE ROUNDS: what a script costs until it is ready and until its top has run, from its text and from a file, each time in a new engine
-			return ThroughBytecode.Times(args[1], args[2], int.Parse(args[3]));
+		if (args[0] == "loads") // FILE BYTECODE ROUNDS: what a script costs until it is ready and until its top has run, from its text and from a file, each time in a new engine. And WAY: none, text, text-run, file, file-run or file-all alone
+			return args.Length > 4 ? ThroughBytecode.Do(args[1], args[2], int.Parse(args[3]), args[4]) : ThroughBytecode.Times(args[1], args[2], int.Parse(args[3]));
 
 		if (args[0] == "instructions") // what Tests/bytecode.sh compares with bytecode-version.txt
 		{

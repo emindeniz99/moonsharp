@@ -468,7 +468,7 @@ namespace JsEngine
 						else
 						{
 							Number(Bytecode.Double);
-							Fixed((ulong)BitConverter.DoubleToInt64Bits(d), 8);
+							Fixed(double.IsNaN(d) ? 0x7FF8000000000000 : (ulong)BitConverter.DoubleToInt64Bits(d), 8); // 0 / 0 has a sign on some machines
 						}
 					}
 					break;

@@ -124,6 +124,8 @@ JsGame.Start(JsScripts.Read(bytes, IsSigned), error =>
   the first frame has done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
 - **A file replaces the one with the same path** in the project. The set need not have all files, and can have new ones that others import. A new component, scene or C# class needs a new build.
 - **Keep the version of the build in the name of the file**, as the sample *Update* does. Else old scripts from your server hide newer ones of the next build.
+- **Compiled files** start faster: `ScriptExport.Compiled("1.0.1")` in place of `All` has each file as bytecode, and the text besides, which a game with another version of this package takes. `withText: false` leaves the texts out: then
+  such a game refuses the set. With gzip a set of bytecode is larger than one of texts, [here are numbers](../Bytecode.md#measured).
 - **Sign them.** HTTPS protects the way, not the server. The private key stays with you, never in the game:
 
 ```csharp

@@ -25,7 +25,7 @@ static class Damage
 		{
 			var file = scripts[k % scripts.Length];
 			byte[] bytes = Break(file.Bytes, random);
-			long start = Stopwatch.GetTimestamp(), before = GC.GetAllocatedBytesForCurrentThread();
+			long start = Stopwatch.GetTimestamp(), before = ThroughBytecode.Allocated();
 			string result;
 			string[] at = { "load" };
 
@@ -50,7 +50,7 @@ static class Damage
 			}
 
 			slowest = Math.Max(slowest, ms);
-			most = Math.Max(most, GC.GetAllocatedBytesForCurrentThread() - before);
+			most = Math.Max(most, ThroughBytecode.Allocated() - before);
 			int n;
 			results.TryGetValue(result, out n);
 			results[result] = n + 1;
@@ -59,7 +59,8 @@ static class Damage
 		foreach (KeyValuePair<string, int> one in results)
 			Console.WriteLine(one.Value.ToString().PadLeft(8) + "  " + one.Key);
 
-		Console.WriteLine(count + " damaged files of " + scripts.Length + " scripts: " + bad + " failures, the slowest " + slowest.ToString("F0") + " ms, the most garbage of one " + (most >> 20) + " MB, the most memory " + (Process.GetCurrentProcess().PeakWorkingSet64 >> 20) + " MB");
+		System.Threading.Thread.Sleep(50); // the threads of the last profiles: il2cpp ends the process with an error when one still runs
+		Console.WriteLine(count + " damaged files of " + scripts.Length + " scripts: " + bad + " failures, the slowest " + slowest.ToString("F0") + " ms, the most garbage of one " + (most >> 20) + " MB, the most memory " + (ThroughBytecode.Peak() >> 20) + " MB");
 		return bad == 0 ? 0 : 1;
 	}
 

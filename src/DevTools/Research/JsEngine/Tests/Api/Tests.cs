@@ -194,6 +194,20 @@ static class Tests
 		Check.That(Check.Throws<JsException>(() => engine.Run("setTimeout('text', 0)")).ErrorText.StartsWith("TypeError"), "a text is no function");
 	}
 
+	static void Finalizers()
+	{
+		using var engine = new Engine();
+		engine.Run("var gone = ''; const registry = new FinalizationRegistry(name => { gone += name; }); (function () { for (let i = 0; i < 50; i++) registry.register({ i }, '.'); })();");
+
+		for (int k = 0; k < 20 && engine.Global.Get("gone").AsString().Length < 40; k++)
+		{
+			GC.Collect();
+			engine.Tick(); // no job waits
+		}
+
+		Check.That(engine.Global.Get("gone").AsString().Length >= 40, "cleanups in Tick");
+	}
+
 	static void Unhandled()
 	{
 		var errors = new List<string>();

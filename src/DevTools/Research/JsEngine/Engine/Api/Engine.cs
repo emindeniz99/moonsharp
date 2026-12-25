@@ -48,7 +48,11 @@ namespace JsEngine
 
 			// Last: what every engine has does not count.
 			if (options.MemoryLimit > 0)
-				r.MemoryLimit = options.MemoryLimit + new MemoryMeter().Measure(r);
+			{
+				long held;
+				new MemoryMeter().Measure(r, long.MaxValue, out held);
+				r.MemoryLimit = options.MemoryLimit + held;
+			}
 
 			m_Runtime = r;
 		}
@@ -157,7 +161,7 @@ namespace JsEngine
 			Runtime r = m_Runtime;
 			JsException first = null;
 
-			if (r.HasJobs)
+			if (r.HasWork)
 				Outside(Doing.Call, Value.Of(r.JobRunner), Value.Undefined, 0, null);
 
 			for (Value reason; r.TakeUnhandled(out reason);)

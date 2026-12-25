@@ -847,9 +847,8 @@ namespace JsEngine
 
 		static bool FindItem(JsObject from, int at, out Value value)
 		{
-			if (from.Kind == ObjectKind.View)
+			if (from.Data is ElementView view)
 			{
-				var view = (ElementView)from.Data;
 				bool isThere = at < view.Length;
 				value = isThere ? view.Item(at) : Value.Undefined;
 				return isThere;
@@ -964,10 +963,11 @@ namespace JsEngine
 		// o[key] of a typed array; false: it is none.
 		bool ReadView(PlainObject o, double key, int to)
 		{
-			if (o.Kind != ObjectKind.View)
+			var view = o.Data as ElementView;
+
+			if (view == null)
 				return false;
 
-			var view = (ElementView)o.Data;
 			int at = (int)key;
 			double d;
 
@@ -1145,7 +1145,7 @@ namespace JsEngine
 						return true;
 					}
 
-					if (place < p.Room && !p.IsProto && !p.IsClosed)
+					if (place < p.Room && p.IsUsual)
 					{
 						p.At(place).Set(ref value);
 						p.Shape = second.First.Next;
@@ -1499,7 +1499,7 @@ namespace JsEngine
 			int at;
 			Name name;
 
-			if (key.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
+			if (key.IsNumber && v.IsObject && ((PlainObject)v.Object).Data is ElementView)
 			{
 				at = (int)key.Number;
 				return WriteView((PlainObject)v.Object, at == key.Number ? at : -1, ref value);

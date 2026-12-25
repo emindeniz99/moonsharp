@@ -669,19 +669,34 @@ namespace JsEngine
 	{
 		public Shape Shape; // null for a function until somebody asks: Runtime.PropertiesOf
 		public Value[] Slots;
+		// Data, and for a PlainObject an Unusual around it if it is one. Its other kinds and what is said about it have no field of their own, since IL2CPP's collector
+		// adds a byte to each object and rounds to 16: 104 bytes take 112 there, and 112 would take 128.
+		protected object m_Data;
+
 		// PlainObject and JsFunction: the elements, if a script used small whole numbers as names, as an array of their own; or the program of a
 		// regular expression. JsArray: the elements that are too far away for Items.
-		public object Data;
-		public readonly ObjectKind Kind;
-		// Another object has it as its prototype: what changes its names or their flags raises Runtime.Epoch.
-		public bool IsProto;
-		public bool IsClosed; // no new properties: Object.preventExtensions
-
-		protected static readonly Value[] None = new Value[0];
-
-		protected JsObject(ObjectKind kind, Shape shape)
+		public object Data
 		{
-			Kind = kind;
+			[MethodImpl(MethodImplOptions.AggressiveInlining)]
+			get { return m_Data is Unusual u ? u.Data : m_Data; }
+			set
+			{
+				if (m_Data is Unusual u)
+					m_Data = Unusual.Of(value, u.IsProto, u.IsClosed);
+				else
+					m_Data = value;
+			}
+		}
+
+		public abstract ObjectKind Kind { get; }
+		// Another object has it as its prototype: what changes its names or their flags raises Runtime.Epoch.
+		public abstract bool IsProto { get; set; }
+		public abstract bool IsClosed { get; set; } // no new properties: Object.preventExtensions
+
+		public static readonly Value[] None = new Value[0];
+
+		protected JsObject(Shape shape)
+		{
 			Shape = shape;
 			Slots = None;
 		}
@@ -706,6 +721,32 @@ namespace JsEngine
 		public virtual int Places { get { return Slots.Length; } }
 	}
 
+	// The Data of a PlainObject that is of another kind than Plain and Arguments.
+	abstract class ObjectPart
+	{
+		public abstract ObjectKind Kind { get; }
+	}
+
+	// A PlainObject that is a prototype or closed. It never changes, so all without Data share theirs.
+	sealed class Unusual
+	{
+		public readonly object Data;
+		public readonly bool IsProto, IsClosed;
+		static readonly Unusual s_Proto = new Unusual(null, true, false), s_Closed = new Unusual(null, false, true), s_Both = new Unusual(null, true, true);
+
+		Unusual(object data, bool isProto, bool isClosed)
+		{
+			Data = data;
+			IsProto = isProto;
+			IsClosed = isClosed;
+		}
+
+		public static object Of(object data, bool isProto, bool isClosed)
+		{
+			return !isProto && !isClosed ? data : data != null ? new Unusual(data, isProto, isClosed) : !isClosed ? s_Proto : isProto ? s_Both : s_Closed;
+		}
+	}
+
 	sealed class PlainObject : JsObject
 	{
 #if JS_NO_INLINE
@@ -716,9 +757,25 @@ namespace JsEngine
 		Value m_S0, m_S1, m_S2, m_S3;
 #endif
 		// What one takes in memory, for the limit: about what .NET and IL2CPP give it.
-		public const int Bytes = 48 + 16 * Inline;
+		public const int Bytes = 40 + 16 * Inline;
 
-		public PlainObject(Shape shape, ObjectKind kind = ObjectKind.Plain) : base(kind, shape) { }
+		public PlainObject(Shape shape) : base(shape) { }
+
+		public override ObjectKind Kind
+		{
+			get
+			{
+				object data = Data;
+				return data == null ? ObjectKind.Plain : data is ObjectPart part ? part.Kind : data is JsArray items && items.IsArguments ? ObjectKind.Arguments : ObjectKind.Plain;
+			}
+		}
+
+		// Data for who has another way when it is Unusual.
+		public object UsualData { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Data; } }
+		// Neither a prototype nor closed.
+		public bool IsUsual { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return !(m_Data is Unusual); } }
+		public override bool IsProto { get { return m_Data is Unusual u && u.IsProto; } set { m_Data = Unusual.Of(Data, value, IsClosed); } }
+		public override bool IsClosed { get { return m_Data is Unusual u && u.IsClosed; } set { m_Data = Unusual.Of(Data, IsProto, value); } }
 
 		public override ref Value Slot(int k) { return ref At(k); }
 		public override int Places { get { return Room; } }
@@ -755,17 +812,23 @@ namespace JsEngine
 		// Holes among them are Tag.Hole.
 		public Value[] Items;
 		public int Length; // the bits of an uint: it is negative from 2^31 on
+		bool m_IsProto, m_IsClosed;
+		public bool IsArguments; // the elements of an arguments object
 		// Null, or what is special about some elements or about the length. Then write only with SetElement, and an accessor is a hole in Items.
 		public OddItems Odd;
 
 		public const int Bytes = 64 + 24;
+
+		public override ObjectKind Kind { get { return ObjectKind.Array; } }
+		public override bool IsProto { get { return m_IsProto; } set { m_IsProto = value; } }
+		public override bool IsClosed { get { return m_IsClosed; } set { m_IsClosed = value; } }
 
 		public double Size { get { return (uint)Length; } }
 
 		// How many of the places are in Items: all, but for a sparse array (SparseItems.cs).
 		public int Near { get { return (uint)Length <= (uint)Items.Length ? Length : Items.Length; } }
 
-		public JsArray(Shape shape, Value[] items, int length) : base(ObjectKind.Array, shape)
+		public JsArray(Shape shape, Value[] items, int length) : base(shape)
 		{
 			Items = items;
 			Length = length;
@@ -796,8 +859,13 @@ namespace JsEngine
 		public Shape Instance;
 		public int InstanceSlots;
 		public bool IsClass;
+		bool m_IsProto, m_IsClosed;
 
-		public const int Bytes = 104;
+		public const int Bytes = 96;
+
+		public override ObjectKind Kind { get { return ObjectKind.Function; } }
+		public override bool IsProto { get { return m_IsProto; } set { m_IsProto = value; } }
+		public override bool IsClosed { get { return m_IsClosed; } set { m_IsClosed = value; } }
 
 		// Few fields, since closures are many and each collection walks over them.
 		LibraryPart Library { get { return m_Library ?? (m_Library = new LibraryPart()); } }
@@ -813,7 +881,7 @@ namespace JsEngine
 
 		public bool IsConstructor { get { return Code != null ? Code.IsConstructor : Constructs; } }
 
-		public JsFunction() : base(ObjectKind.Function, null) { }
+		public JsFunction() : base(null) { }
 
 		// For a call that goes on another time. If the function can get other code until then (Reload.cs), a copy that keeps this one.
 		public JsFunction ForLater() { return Code.Living == null ? this : new JsFunction { Code = Code, Cells = Cells, Values = Values, Home = Home, Name = Name }; }
@@ -827,8 +895,9 @@ namespace JsEngine
 
 	// The elements of a typed array, a PlainObject of the kind View with this as its Data. The core knows only this class: the rest, in Library/Buffers.cs, is
 	// not in a program that does not install it.
-	abstract class ElementView : IHeld
+	abstract class ElementView : ObjectPart, IHeld
 	{
+		public override ObjectKind Kind { get { return ObjectKind.View; } }
 		public readonly ElementType Type;
 		public readonly ByteBuffer Buffer;
 		public readonly int Offset, Shift;

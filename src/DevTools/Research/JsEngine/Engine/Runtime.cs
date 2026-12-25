@@ -541,7 +541,10 @@ namespace JsEngine
 		{
 			Charge(PlainObject.Bytes);
 			bool isPlain = f.Code.HasPlainArguments;
-			var o = new PlainObject(isPlain ? m_PlainArgumentsShape : m_ArgumentsShape, ObjectKind.Arguments) { Data = ArrayOf(first, count) };
+			var o = new PlainObject(isPlain ? m_PlainArgumentsShape : m_ArgumentsShape);
+			JsArray items = ArrayOf(first, count);
+			items.IsArguments = true;
+			o.Data = items;
 			o.Slot(0).SetNumber(count);
 			o.Slot(1).Set(ref m_ArgumentsIterator);
 
@@ -1147,7 +1150,7 @@ namespace JsEngine
 									}
 
 									// Objects of one shape can have room for different numbers of values: a constructor makes them as large as its last ones became.
-									if (c.Epoch == Epoch && c.Slot < o.Room && !o.IsProto && !o.IsClosed)
+									if (c.Epoch == Epoch && c.Slot < o.Room && o.IsUsual)
 									{
 										o.At(c.Slot).Set(ref value);
 										o.Shape = c.Next;
@@ -1170,7 +1173,7 @@ namespace JsEngine
 							ref Value key = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
 
 							// An object keeps its elements in an array of its own.
-							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).Data as JsArray : null : null;
+							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).UsualData as JsArray : null : null;
 
 							if (o != null)
 							{
@@ -1220,7 +1223,7 @@ namespace JsEngine
 							ref Value value = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
 
 							// An object keeps its elements in an array of its own.
-							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).Data as JsArray : null : null;
+							var o = key.IsNumber ? v.IsArray ? (JsArray)v.Object : v.IsObject ? ((PlainObject)v.Object).UsualData as JsArray : null : null;
 
 							if (o != null)
 							{
@@ -1232,11 +1235,11 @@ namespace JsEngine
 									continue;
 								}
 							}
-							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
+							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).UsualData is ElementView)
 							{
 								int at = (int)key.Number;
 
-								if (((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number))
+								if (((ElementView)((PlainObject)v.Object).UsualData).TrySet(at == key.Number ? at : -1, value.Number))
 									continue;
 							}
 

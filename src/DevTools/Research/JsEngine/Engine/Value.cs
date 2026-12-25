@@ -156,7 +156,7 @@ namespace JsEngine
 		public static Value Of(double n) { Value v = default(Value); v.SetNumberOnly(n); return v; }
 		public static Value Of(bool b) { Value v = default(Value); v.SetPlain(Tag.Boolean, b ? 1u : 0u); return v; }
 		public static Value Of(string s) { return Of(Tag.String, s); }
-		public static Value Of(JsObject o) { return Of(o.Kind == ObjectKind.Array ? Tag.Array : o.Kind == ObjectKind.Function ? Tag.Function : Tag.Object, o); }
+		public static Value Of(JsObject o) { return Of(o is PlainObject ? Tag.Object : o is JsArray ? Tag.Array : Tag.Function, o); }
 		public static Value Of(Tag type, object o) { Value v = default(Value); v.Object = o; v.SetPlain(type, 0); return v; }
 		public static Value Undefined { get { Value v = default(Value); v.SetPlain(Tag.Undefined, 0); return v; } }
 		public static Value Null { get { Value v = default(Value); v.SetPlain(Tag.Null, 0); return v; } }

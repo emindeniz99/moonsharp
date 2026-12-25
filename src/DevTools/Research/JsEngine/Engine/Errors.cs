@@ -15,8 +15,9 @@ namespace JsEngine
 	}
 
 	// Where an error was made: the Data of an error object. It becomes a text when somebody reads the stack.
-	sealed class Trace : IHeld
+	sealed class Trace : ObjectPart, IHeld
 	{
+		public override ObjectKind Kind { get { return ObjectKind.Error; } }
 		public string Header; // the first line, with the name and the message of the time when somebody read it first
 		public TraceFrame[] Frames;
 		public JsError Refused; // the text of a module or of new Function that could not be read: the place is in there, not in what ran

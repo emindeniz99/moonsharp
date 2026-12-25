@@ -117,7 +117,7 @@ namespace JsEngine
 			if (!m_ErrorShapes.TryGetValue(proto, out shape))
 				m_ErrorShapes[proto] = shape = NewRoot(proto).With(NameMessage, Flags.Writable | Flags.Configurable);
 
-			var o = new PlainObject(message != null ? shape : shape.Root, ObjectKind.Error)
+			var o = new PlainObject(message != null ? shape : shape.Root)
 			{
 				Data = new Trace { Frames = Frames(TraceLimit(), until) },
 			};

@@ -6,8 +6,9 @@ using JavaScriptRegExp;
 namespace JsEngine
 {
 	// A compiled pattern: the constant of a literal, and the Data of a RegExp object.
-	sealed class Pattern : IHeld
+	sealed class Pattern : ObjectPart, IHeld
 	{
+		public override ObjectKind Kind { get { return ObjectKind.RegExp; } }
 		public readonly RegExpProgram Program;
 		public readonly string Flags, Asked; // in the order of the flags property, and as they were given
 		public readonly bool Moves; // g or y: lastIndex counts
@@ -300,7 +301,7 @@ namespace JsEngine
 		JsObject MakeRegExp(Pattern pattern)
 		{
 			Charge(PlainObject.Bytes);
-			var o = new PlainObject(m_RegExpShape, ObjectKind.RegExp) { Data = pattern };
+			var o = new PlainObject(m_RegExpShape) { Data = pattern };
 			o.Make(1);
 			o.Slot(0).SetNumber(0);
 			return o;

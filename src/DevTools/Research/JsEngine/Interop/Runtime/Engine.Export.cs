@@ -24,7 +24,10 @@ namespace JsEngine
 		internal int Enter()
 		{
 			int before = m_Thread;
-			m_Thread = Environment.CurrentManagedThreadId;
+
+			if (before == 0) // else Used has seen that it is this thread
+				m_Thread = Environment.CurrentManagedThreadId;
+
 			return before;
 		}
 

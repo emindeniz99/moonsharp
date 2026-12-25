@@ -63,28 +63,29 @@ The script has a `Vector3` as an object whose fields are the script's own number
 ## Measured
 
 `Bench/Bench.cs` holds both engines in one program with the same class, as IL2CPP code (Unity 6000.0.85f1, x64). Best of six processes with 25 rounds of
-20,000, in ns with the loop, 2026-12-25, core 18e66ff3, on a shared machine. The quotients of the six processes differ by up to 0.22. The last three columns are with the incremental collector, which
+20,000, in ns with the loop, 2026-12-25, core 0ae50fe9, on a shared machine. The quotients of the six processes differ by up to 0.08. The last three columns are with the incremental collector, which
 Unity has on by default. Bytes are the same in both.
 
 | | MoonSharp | here | times | bytes, MoonSharp | bytes, here | MoonSharp, incremental | here | times |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `call_method`, `u.add(i, 2)` | 98.3 | 35.7 | 0.36 | 0 | 0 | 130.6 | 46.2 | 0.35 |
-| `read_property` | 32.6 | 27.9 | 0.86 | 0 | 0 | 38.1 | 39.3 | 1.03 |
-| `write_property` | 29.3 | 32.3 | 1.10 | 0 | 0 | 52.2 | 42.1 | 0.81 |
-| `call_string` | 87.8 | 33.8 | 0.38 | 0 | 0 | 125.0 | 55.7 | 0.45 |
-| `call_struct`, a new object for the result | 246.7 | 146.0 | 0.59 | 96 | 128 | 328.7 | 215.3 | 0.66 |
-| `call_struct_into`, against the row above | 226.2 | 68.8 | 0.30 | 96 | 0 | 330.1 | 98.3 | 0.30 |
-| `read_struct_field` | 33.7 | 10.3 | 0.31 | 0 | 0 | 39.1 | 10.5 | 0.27 |
-| `csharp_calls_numbers` | 191.0 | 46.3 | 0.24 | 0 | 0 | 237.3 | 54.6 | 0.23 |
-| `csharp_calls_object` | 247.9 | 61.0 | 0.25 | 64 | 0 | 361.0 | 73.3 | 0.20 |
-| the same, class not partial | 244.7 | 130.9 | 0.53 | 64 | 0 | 356.1 | 161.4 | 0.45 |
-| `csharp_calls_string` | 164.5 | 40.2 | 0.24 | 0 | 0 | 233.1 | 65.7 | 0.28 |
-| an empty loop | 4.0 | 5.3 | 1.32 | 0 | 0 | 4.2 | 5.8 | 1.38 |
+| `call_method`, `u.add(i, 2)` | 105.1 | 36.8 | 0.35 | 0 | 0 | 113.6 | 47.3 | 0.42 |
+| `read_property` | 33.5 | 28.4 | 0.85 | 0 | 0 | 38.3 | 39.4 | 1.03 |
+| `write_property` | 29.5 | 33.4 | 1.13 | 0 | 0 | 52.9 | 42.3 | 0.80 |
+| `call_string` | 92.3 | 34.0 | 0.37 | 0 | 0 | 124.4 | 57.1 | 0.46 |
+| `call_struct`, a new object for the result | 247.0 | 150.1 | 0.61 | 96 | 128 | 342.6 | 212.2 | 0.62 |
+| `call_struct_into`, against the row above | 223.1 | 66.8 | 0.30 | 96 | 0 | 341.7 | 98.5 | 0.29 |
+| `read_struct_field` | 34.4 | 10.2 | 0.30 | 0 | 0 | 40.1 | 10.0 | 0.25 |
+| `csharp_calls_numbers` | 190.7 | 70.2 | 0.37 | 0 | 0 | 229.7 | 81.7 | 0.36 |
+| `csharp_calls_object` | 263.5 | 79.1 | 0.30 | 64 | 0 | 368.6 | 95.2 | 0.26 |
+| the same, class not partial | 261.6 | 155.2 | 0.59 | 64 | 0 | 363.2 | 189.7 | 0.52 |
+| `csharp_calls_string` | 167.6 | 64.4 | 0.38 | 0 | 0 | 232.2 | 95.8 | 0.41 |
+| an empty loop | 4.0 | 5.2 | 1.30 | 0 | 0 | 4.2 | 5.6 | 1.33 |
 
 - `call_struct_into` stands beside MoonSharp's `call_struct`: MoonSharp has no such form.
 - A property needed the engine to remember where a getter was found (`IsRemembered`); before that a write took 1.72 times MoonSharp's.
 - IL2CPP has a write barrier for each reference that goes into a struct, also on the stack. With one reference in `JsCall` in place of three, `read_property` fell
   from 46.7 to 30.9 with the incremental collector, on the core of f86a4d2f.
+- A call from C# takes about 27 ns more than before it kept the rules of `Engine`: one thread at a time, and an engine that works on after an exception of the host's console.
 - Not measured: the size of the generated code, ARM64, a phone, the editor's Mono.
 
 ```sh

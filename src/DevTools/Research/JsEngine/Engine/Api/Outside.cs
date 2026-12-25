@@ -66,7 +66,8 @@ namespace JsEngine
 
 			Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
 			m_Used = 0;
-			m_Result = Error = Value.Undefined;
+			m_Result.SetEmpty(Tag.Undefined);
+			Error.SetEmpty(Tag.Undefined);
 		}
 
 		// A .NET exception went through the runtime.

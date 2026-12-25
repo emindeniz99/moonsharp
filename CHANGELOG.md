@@ -373,6 +373,8 @@ positions of errors.
 - In Lua 5.5 mode an optional argument that is a call without a result, as in `s:sub(2, f(), 3)`, is left out, as in Lua. It was the error
   "number expected, got nil" in `string.byte`, `string.sub`, `table.concat`, `table.unpack`, `utf8.len` and others.
 - With a memory limit, a recursion that called C# functions 5,000 levels deep left 0.3 MB that counted for good, and a deeper one more.
+- A time limit without a memory limit could come seconds late in a loop over `{ ... }`, over `object[...]` of a C# object or over `math.max(...)`
+  with tens of thousands of values: 5.2 s instead of 0.1 s over 200,000. Their values count now, whichever way the script runs.
 - `return n, f(n - 1)`, many levels deep, copies the values again at each level, and the interrupt handler was not asked meanwhile: a time
   limit stopped 20,000 levels up to 0.7 s late. The copies count as work now, as those of arguments do.
 - With a memory limit, `pcall` of an iterator of `string.gmatch` kept its text after the call, one in each coroutine, and nothing

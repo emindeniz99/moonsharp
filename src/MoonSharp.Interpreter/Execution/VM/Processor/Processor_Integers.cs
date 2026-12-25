@@ -44,6 +44,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return;
 			}
 
+			if (returned.Tuple.Length >= 64)
+				LibraryWork(returned.Tuple.Length >> 2);
+
 			if (!EnterItems(returned.Tuple))
 				return;
 

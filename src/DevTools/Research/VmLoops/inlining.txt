@@ -19,7 +19,6 @@ Processor:ExecNeg 1
 Processor:ExecToClose 1
 Processor:ExecToStr 2
 Processor:ExecUnary55 1
-Processor:ExpandLastArgument 1
 Processor:ForIntegers 1
 Processor:ForPrep 1
 Processor:InitCache 1
@@ -32,6 +31,7 @@ Processor:RegisterCheckpoint 1
 Processor:RegisterClosure 1
 Processor:RegisterConcat 1
 Processor:RegisterEquals 2
+Processor:RegisterExpand 1
 Processor:RegisterFinish 1
 Processor:RegisterFinishCall 1
 Processor:RegisterForEach 1

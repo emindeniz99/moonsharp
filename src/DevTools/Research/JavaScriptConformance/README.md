@@ -102,7 +102,7 @@ The first time it downloads test262 (260 MB). It needs neither Jint nor QuickJS-
 
 ### What fails
 
-With `research/javascript-fixes` at b2f360b8d 81,175 of 82,908 runs pass, and 43,721 of the 43,780 under `test/language`. 1,436 are not there yet. The 297 that fail:
+With `research/javascript-fixes` at e2b499230 81,192 of 82,908 runs pass, and 43,730 of the 43,780 under `test/language`. 1,436 are not there yet. The 280 that fail:
 
 | Runs | Cause |
 |---:|---|
@@ -110,11 +110,11 @@ With `research/javascript-fixes` at b2f360b8d 81,175 of 82,908 runs pass, and 43
 | 104 | `Atomics` and `SharedArrayBuffer`, which are on `research/javascript-atomics` |
 | 38 | `error.stack` as an accessor of `Error.prototype`, a proposal; here it is a property of the error, as in Node |
 | 5 | Imports of the type `bytes`, a proposal |
-| 6 | A script that declares a name which another one has in the way: `$262.evalScript` runs what the engine refuses |
 | 4 | `super[key] += 1` looks for the prototype after it made a text of the key |
-| 4 | `flat` and `flatMap` read a proxy inside an array before the rest of it is asked for |
-| 4 | Turns of promises: `yield*` with a `then` that is a getter, and how often `constructor` is read |
-| 14 | One each: a place above 999,999,999 in the order of keys, `localeCompare` of two ways to write a letter, `export { x as "0" }`, two modules with `await` side by side, a splice of 2 ** 53 items, and others |
+| 2 | `localeCompare` of two ways to write a letter, which belongs to `Intl` |
+| 2 | How often a `for await` reads `constructor` |
+| 2 | A splice of 2 ** 53 items takes longer than the limit of time |
+| 5 | One each: `export { x as "0" }`, two modules with `await` side by side, a name that the value itself makes in strict code, the target of a pattern inside a `with`, and a name in a `with` over a typed array |
 
 No run ends in an exception of C#.
 

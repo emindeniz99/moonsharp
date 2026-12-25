@@ -17,10 +17,6 @@ test/built-ins/Array/prototype/concat/
 test/built-ins/Array/prototype/filter/
  create-proto-from-ctor-realm-array.js
  create-proto-from-ctor-realm-non-array.js
-test/built-ins/Array/prototype/flat/
- proxy-access-count.js
-test/built-ins/Array/prototype/flatMap/
- proxy-access-count.js
 test/built-ins/Array/prototype/map/
  create-proto-from-ctor-realm-array.js
  create-proto-from-ctor-realm-non-array.js
@@ -280,8 +276,6 @@ test/built-ins/Proxy/set/
  trap-is-not-callable-realm.js
 test/built-ins/Proxy/setPrototypeOf/
  trap-is-not-callable-realm.js
-test/built-ins/Reflect/ownKeys/
- return-on-corresponding-order-large-index.js
 test/built-ins/RegExp/escape/
  cross-realm.js
 test/built-ins/RegExp/
@@ -379,7 +373,6 @@ test/built-ins/TypedArray/prototype/slice/
  speciesctor-destination-backed-by-immutable-buffer.js
 test/built-ins/TypedArray/prototype/sort/
  immutable-buffer.js
- sort-tonumber.js
 test/built-ins/TypedArrayConstructors/ctors-bigint/buffer-arg/
  bufferbyteoffset-throws-from-modulo-element-size-sab.js
  byteoffset-is-negative-throws-sab.js
@@ -525,10 +518,6 @@ test/language/expressions/super/
  realm.js
 test/language/expressions/tagged-template/
  cache-realm.js
-test/language/global-code/
- script-decl-lex-lex.js
- script-decl-lex-var.js
- script-decl-var-collision.js
 test/language/identifier-resolution/
  assign-to-global-undefined.js
 test/language/import/import-bytes/ all
@@ -536,14 +525,10 @@ test/language/module-code/
  export-expname-binding-index.js
 test/language/module-code/top-level-await/
  async-module-does-not-block-sibling-modules.js
-test/language/statements/async-generator/
- yield-star-return-then-getter-ticks.js
 test/language/statements/class/subclass-builtins/
  subclass-SharedArrayBuffer.js
 test/language/statements/for-await-of/
  ticks-with-sync-iter-resolved-promise-and-constructor-lookup.js
-test/language/statements/variable/
- binding-resolution.js
 test/language/statements/with/
  set-mutable-binding-binding-deleted-with-typed-array-in-proto-chain.js
 test/language/types/reference/

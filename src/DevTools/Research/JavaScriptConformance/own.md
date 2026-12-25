@@ -4,15 +4,15 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 
 | Folder | Runs | Passed | | Failed | Not there yet | Broken |
 |---|---:|---:|---:|---:|---:|---:|
-| **all** | 82908 | 81175 | 97% | 297 | 1436 | 0 |
+| **all** | 82908 | 81192 | 97% | 280 | 1436 | 0 |
 | **annexB** | 1255 | 1255 | 100% | 0 | 0 | 0 |
 | annexB/built-ins | 412 | 412 | 100% | 0 | 0 | 0 |
 | annexB/language | 811 | 811 | 100% | 0 | 0 | 0 |
 | annexB/language/expressions | 9 | 9 | 100% | 0 | 0 | 0 |
 | annexB/language/statements | 23 | 23 | 100% | 0 | 0 | 0 |
-| **built-ins** | 37873 | 36199 | 95% | 272 | 1402 | 0 |
+| **built-ins** | 37873 | 36207 | 95% | 264 | 1402 | 0 |
 | built-ins/AggregateError | 50 | 48 | 96% | 0 | 2 | 0 |
-| built-ins/Array | 6119 | 6081 | 99% | 6 | 32 | 0 |
+| built-ins/Array | 6119 | 6085 | 99% | 2 | 32 | 0 |
 | built-ins/ArrayBuffer | 442 | 368 | 83% | 56 | 18 | 0 |
 | built-ins/ArrayIteratorPrototype | 46 | 46 | 100% | 0 | 0 | 0 |
 | built-ins/AsyncDisposableStack | 208 | 206 | 99% | 0 | 2 | 0 |
@@ -44,7 +44,7 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | built-ins/Object | 6802 | 6798 | 99% | 0 | 4 | 0 |
 | built-ins/Promise | 1280 | 1278 | 99% | 0 | 2 | 0 |
 | built-ins/Proxy | 606 | 534 | 88% | 0 | 72 | 0 |
-| built-ins/Reflect | 306 | 304 | 99% | 2 | 0 | 0 |
+| built-ins/Reflect | 306 | 306 | 100% | 0 | 0 | 0 |
 | built-ins/RegExp | 3756 | 3732 | 99% | 0 | 24 | 0 |
 | built-ins/RegExpStringIteratorPrototype | 34 | 34 | 100% | 0 | 0 | 0 |
 | built-ins/Set | 764 | 762 | 99% | 0 | 2 | 0 |
@@ -55,7 +55,7 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | built-ins/SuppressedError | 44 | 42 | 95% | 0 | 2 | 0 |
 | built-ins/Symbol | 192 | 158 | 82% | 0 | 34 | 0 |
 | built-ins/ThrowTypeError | 28 | 26 | 92% | 0 | 2 | 0 |
-| built-ins/TypedArray | 2890 | 2858 | 98% | 18 | 14 | 0 |
+| built-ins/TypedArray | 2890 | 2860 | 98% | 16 | 14 | 0 |
 | built-ins/TypedArrayConstructors | 1446 | 1290 | 89% | 4 | 152 | 0 |
 | built-ins/Uint8Array | 140 | 136 | 97% | 4 | 0 | 0 |
 | built-ins/WeakMap | 281 | 279 | 99% | 0 | 2 | 0 |
@@ -72,7 +72,7 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | built-ins/parseFloat | 108 | 108 | 100% | 0 | 0 | 0 |
 | built-ins/parseInt | 110 | 110 | 100% | 0 | 0 | 0 |
 | built-ins/undefined | 12 | 12 | 100% | 0 | 0 | 0 |
-| **language** | 43780 | 43721 | 99% | 25 | 34 | 0 |
+| **language** | 43780 | 43730 | 99% | 16 | 34 | 0 |
 | language/arguments-object | 458 | 458 | 100% | 0 | 0 | 0 |
 | language/asi | 204 | 204 | 100% | 0 | 0 | 0 |
 | language/block-scope | 287 | 287 | 100% | 0 | 0 | 0 |
@@ -152,7 +152,7 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | language/expressions/yield | 123 | 123 | 100% | 0 | 0 | 0 |
 | language/function-code | 281 | 281 | 100% | 0 | 0 | 0 |
 | language/future-reserved-words | 85 | 85 | 100% | 0 | 0 | 0 |
-| language/global-code | 75 | 69 | 92% | 6 | 0 | 0 |
+| language/global-code | 75 | 75 | 100% | 0 | 0 | 0 |
 | language/identifier-resolution | 22 | 21 | 95% | 1 | 0 | 0 |
 | language/identifiers | 535 | 535 | 100% | 0 | 0 | 0 |
 | language/import | 26 | 21 | 80% | 5 | 0 | 0 |
@@ -166,7 +166,7 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | language/source-text | 2 | 2 | 100% | 0 | 0 | 0 |
 | language/statementList | 160 | 160 | 100% | 0 | 0 | 0 |
 | language/statements/async-function | 133 | 133 | 100% | 0 | 0 | 0 |
-| language/statements/async-generator | 590 | 588 | 99% | 2 | 0 | 0 |
+| language/statements/async-generator | 590 | 590 | 100% | 0 | 0 | 0 |
 | language/statements/await-using | 188 | 188 | 100% | 0 | 0 | 0 |
 | language/statements/block | 38 | 38 | 100% | 0 | 0 | 0 |
 | language/statements/break | 40 | 40 | 100% | 0 | 0 | 0 |
@@ -191,7 +191,7 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | language/statements/throw | 28 | 28 | 100% | 0 | 0 | 0 |
 | language/statements/try | 385 | 385 | 100% | 0 | 0 | 0 |
 | language/statements/using | 154 | 154 | 100% | 0 | 0 | 0 |
-| language/statements/variable | 309 | 308 | 99% | 1 | 0 | 0 |
+| language/statements/variable | 309 | 309 | 100% | 0 | 0 | 0 |
 | language/statements/while | 71 | 71 | 100% | 0 | 0 | 0 |
 | language/statements/with | 182 | 181 | 99% | 1 | 0 | 0 |
 | language/types | 211 | 207 | 98% | 0 | 4 | 0 |
@@ -202,14 +202,10 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | Runs | Outcome | Message | One test |
 |---:|---|---|---|
 | 30 | NotYet | $262.createRealm is not there yet | eval-code/indirect/realm.js |
-| 6 | Failed | Test262Error: Expected SameValue(..) to be true (<anonymous>:92:3) | expressions/super/prop-expr-getsuperbase-before-topropertykey-putvalue-compound-assign.js |
+| 5 | Failed | Test262Error: Expected SameValue(..) to be true (<anonymous>:92:3) | expressions/super/prop-expr-getsuperbase-before-topropertykey-putvalue-compound-assign.js |
 | 5 | Failed | TypeError: Import attribute type 'bytes' is not supported | import/import-bytes/bytes-from-empty.js |
 | 4 | NotYet | SharedArrayBuffer is not there yet | expressions/class/subclass-builtins/subclass-SharedArrayBuffer.js |
-| 2 | Failed | Test262Error: `const` binding Expected a SyntaxError but got a ReferenceError (<anonymous>:138:7) | global-code/script-decl-lex-lex.js |
-| 2 | Failed | Test262Error: function Expected a SyntaxError but got a ReferenceError (<anonymous>:138:7) | global-code/script-decl-lex-var.js |
-| 2 | Failed | Test262Error: `var` on `const` binding Expected a SyntaxError but got a ReferenceError (<anonymous>:138:7) | global-code/script-decl-var-collision.js |
 | 2 | Failed | Test262Error: Expected SameValue(..) to be true | module-code/export-expname-binding-index.js |
-| 2 | Failed | Test262:AsyncTestFailure:Test262Error: Test262Error: Actual [start, tick 1, get return, get then, tick 2, tick | statements/async-generator/yield-star-return-then-getter-ticks.js |
 | 2 | Failed | Test262:AsyncTestFailure:Test262Error: Test262Error: Actual [pre, constructor, tick 1, tick 2, loop, tick 3, t | statements/for-await-of/ticks-with-sync-iter-resolved-promise-and-constructor-lookup.js |
 | 1 | Failed | Test262Error: Actual [binding::source, binding::sourceKey, sourceKey, get source, binding::defaultValue, bindi | destructuring/binding/keyed-destructuring-property-reference-target-evaluation-order-with-bindings.js |
 | 1 | Failed | no error, expected ReferenceError | identifier-resolution/assign-to-global-undefined.js |
@@ -231,14 +227,12 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | 11 | Failed | TypeError: (intermediate value).transferToImmutable is not a function (<anonymous>:24:32) | DataView/prototype/setBigInt64/immutable-buffer.js |
 | 11 | Failed | TypeError: (intermediate value).transferToImmutable is not a function (<anonymous>:26:32) | DataView/prototype/setBigInt64/immutable-buffer.js |
 | 6 | Failed | TypeError: (intermediate value).buffer.transferToImmutable is not a function (Testing with Float64Array and ma | TypedArray/prototype/filter/speciesctor-destination-backed-by-immutable-buffer.js |
-| 4 | Failed | Test262Error: Expected SameValue(..) to be true (<anonymous>:92:3) | ArrayBuffer/prototype/immutable/return-immutable.js |
 | 4 | Failed | Test262Error: isConstructor invoked with a non-function value (<anonymous>:13:7) | ArrayBuffer/prototype/sliceToImmutable/not-a-constructor.js |
 | 4 | Failed | Test262Error: undefined Expected a TypeError to be thrown but no exception was thrown at all (<anonymous>:144: | Error/prototype/stack/getter-this-not-object.js |
 | 4 | Failed | Test262Error: Expected a DummyError but got a ReferenceError (<anonymous>:138:7) | SharedArrayBuffer/data-allocation-after-object-creation.js |
 | 4 | Failed | Test262Error: `this` value cannot be an ArrayBuffer Expected a TypeError but got a ReferenceError (<anonymous> | SharedArrayBuffer/prototype/grow/this-is-sharedarraybuffer.js |
-| 2 | Failed | Test262Error: Actual [length, constructor, 0, 1, 2, 3, 4, length, 0, 1] and expected [length, constructor, 0,  | Array/prototype/flat/proxy-access-count.js |
-| 2 | Failed | Test262Error: Actual [length, constructor, 0, 1, 2, 3, 4] and expected [length, constructor, 0, 1, 2, 3, lengt | Array/prototype/flatMap/proxy-access-count.js |
 | 2 | Failed | Test262Error: ArrayBuffer.prototype.immutable getter should be a function Expected SameValue(..) to be true (< | ArrayBuffer/prototype/immutable/prop-desc.js |
+| 2 | Failed | Test262Error: Expected SameValue(..) to be true (<anonymous>:92:3) | ArrayBuffer/prototype/immutable/return-immutable.js |
 | 2 | Failed | TypeError: Cannot read properties of undefined (reading 'get') (<anonymous>:18:3) | ArrayBuffer/prototype/immutable/this-has-no-arraybufferdata-internal.js |
 | 2 | Failed | Test262Error: `this` value cannot be a SharedArrayBuffer Expected a TypeError but got a ReferenceError (<anony | ArrayBuffer/prototype/slice/this-is-sharedarraybuffer.js |
 | 2 | Failed | Test262Error: sliceToImmutable should be a function Expected SameValue(..) to be true (<anonymous>:92:3) | ArrayBuffer/prototype/sliceToImmutable/prop-desc.js |
@@ -258,3 +252,5 @@ Made by `own.sh`. Runs, not files: most tests run as sloppy and as strict code.
 | 2 | Failed | Test262Error: Atomics.xor(new Float64Array(buffer), 0, 1) throws TypeError Expected a TypeError but got a Refe | Atomics/xor/non-shared-int-views-throws.js |
 | 2 | Failed | Test262Error: stack descriptor should not be configurable (<anonymous>:61:3) | Error/prototype/stack/setter-existing-own-property.js |
 | 2 | Failed | Test262Error: Error Expected a TypeError to be thrown but no exception was thrown at all (<anonymous>:144:3) | Error/prototype/stack/setter-no-argument.js |
+| 2 | Failed | Test262Error: Error/preventExtensions: instance without own "stack" rejects setter Expected a TypeError to be  | Error/prototype/stack/setter-non-extensible-receiver.js |
+| 2 | Failed | Test262Error: Error: undefined Expected a TypeError to be thrown but no exception was thrown at all (<anonymou | Error/prototype/stack/setter-non-string-value.js |

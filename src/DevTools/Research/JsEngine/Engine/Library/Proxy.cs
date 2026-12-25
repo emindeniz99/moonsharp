@@ -899,6 +899,16 @@ namespace JsEngine
 			return !done || SetPrototype(o, proto);
 		}
 
+		bool HasGlobal(Name name, out bool found)
+		{
+			found = false;
+
+			for (JsObject o = Global; o != null && !found; o = Above(o))
+				found = o.Shape.Find(name) >= 0;
+
+			return true;
+		}
+
 		bool IsExtensible(JsObject o, out bool open)
 		{
 			open = !o.IsClosed;

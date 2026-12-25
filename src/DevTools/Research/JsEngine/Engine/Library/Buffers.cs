@@ -1721,6 +1721,7 @@ namespace JsEngine
 	{
 		public readonly byte[] Bytes = null;
 		public readonly bool IsDetached = false;
+		public readonly int Most = -1;
 		public void Visit(MemoryMeter meter) { }
 	}
 

@@ -280,12 +280,14 @@ with `UNITY_DATA` also with Unity's own compilers and assemblies, which are neve
 - **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the public types below, and `JsEngine.Editor` with the importer.
 - **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
 - **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
+- **A saved file in the editor** goes through `Reload`. The rule of the package is that the game then behaves as after a new start, but for the variables. What `Reload` leaves as it was, such as a field that only
+  the next `new` gets, would be an edit without an effect, so there all scripts start again and the Console says why. `start()` is such a case only when its own text has changed. A game in the store always
+  starts new scripts from the beginning (`JsGame.Start`).
 - **`JsBehaviour`**, the component: one object of the file's default class for each, `export default class Player extends JsBehaviour`. The object is the component for the script, by `Attach`. There is no second form, such as a constructor that gets the component: two forms would only be a question for whoever begins, and this one is `MonoBehaviour` in JavaScript. One loop calls them all.
 - **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often, and `getComponent`. `JsPhysics` and `JsPhysics2D` add collisions; they are assemblies of their own, so that a game without the line does not keep
   Unity's physics.
 - **`JsScripts` and `JsGame.Start(scripts, done)`**: files with a version, a hash and a signature, in place of those of the build. When they fail in their first frame, those of the build start again.
 - **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
-- **A changed file starts all scripts again** in a new engine, once all files are read without a mistake. Keeping the variables of the old ones would bring back exactly the numbers that somebody has just changed.
 
 ## What it costs
 

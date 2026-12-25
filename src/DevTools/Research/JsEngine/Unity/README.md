@@ -80,8 +80,11 @@ own classes in every script, and underline what is wrong. The file is written an
 - An error is in the Console with the file and the line, and with links to them. A mistake in the syntax is there as soon as the file is saved.
 - An error that comes in every frame is shown once, and then counted: a line for 10 times, 100 times and so on. After 100 errors in a row `update` of that object is not called any more, until a script
   changes.
-- With a mistake in a file the old script goes on until it is repaired.
-- When a file changes in Play mode, **all scripts start again**: `onDestroy()`, a new object, `start()`. What was in their variables is gone; what is in C# stays.
+- **When you save a file in Play mode**, its new code goes into the running game: objects keep their variables, and `start()` does not run again. The Console says so in one line. A line at the top of a file
+  runs again only if you changed it.
+- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class. Then all scripts start again, with `onDisable()`,
+  `onDestroy()`, a new object, `onEnable()` and `start()`, and the Console says why. What was in their variables is gone then; what is in C# stays.
+- With a mistake in a file the old code goes on until it is repaired.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
 - An endless loop ends after two seconds with an error. `JsGame.Options` has the limits; set it before the first script starts.
@@ -115,7 +118,7 @@ JsGame.Start(JsScripts.Read(bytes, IsSigned), error =>
 ```
 
 - **`JsScripts.Read`** finds a damaged download by its hash, and with a function of yours a wrong signature: an `InvalidDataException`.
-- **`JsGame.Start`** reads all files first. A mistake in the syntax of one is a `JsException`, and nothing has changed. Else all scripts start again with the next frame, as when a file changes in the editor:
+- **`JsGame.Start`** reads all files first. A mistake in the syntax of one is a `JsException`, and nothing has changed. Else all scripts start again with the next frame, with nothing kept:
   what was in their variables is gone, what is in C# stays.
 - **If a script fails in its first frame**, the constructor, `start()`, the first `update()` or `fixedUpdate()`, an endless loop included, the scripts of the build start again, and `error` says why. What
   the first frame has done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
@@ -168,5 +171,5 @@ Unity also keeps its native code for physics when C# of the game names a collisi
 
 ## What was tried
 
-In the editor of Unity 2022.3.62 and on an Android phone, both samples. With 2021.3 and 6000.0 the package is compiled with Unity's own compilers and assemblies, and its samples and tests run
+In the editor of Unity 2022.3.62 and on an Android phone, the samples Spinner and Arena of an earlier state: not yet a saved file that keeps the variables, the collisions, the sample Update and the debugger. With 2021.3 and 6000.0 the package is compiled with Unity's own compilers and assemblies, and its samples and tests run
 as code of the il2cpp of 2022.3 and 6000.0. Not tried: iOS, WebGL, HDRP (the samples' cubes are for the built-in pipeline and URP).

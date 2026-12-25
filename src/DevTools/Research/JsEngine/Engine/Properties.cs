@@ -457,6 +457,36 @@ namespace JsEngine
 			c.Epoch = epoch;
 		}
 
+		// Each place in a script remembers one shape. The constructor of a class with heirs, and a loop over objects of several classes, meet more:
+		// this has the last answers of all places, by shape and name.
+		readonly SecondCache[] m_Seconds = new SecondCache[1 << 9];
+		int m_SecondTurn;
+
+		bool IsSecond(ref SecondCache second, ref PropertyCache c, Shape shape, Name name, CacheKind kind)
+		{
+			if (!ReferenceEquals(second.First.Shape, shape) || !ReferenceEquals(second.Name, name) || second.Kind != kind || second.First.Epoch != Epoch)
+				return false;
+
+			// The place may never see its old shape again.
+			if ((++m_SecondTurn & 15) == 0)
+				c = second.First;
+
+			return true;
+		}
+
+		ref SecondCache SecondOf(Shape shape, Name name, CacheKind kind) { return ref m_Seconds[(uint)((shape.Place + (int)kind) * 1640531527 ^ name.Hash) * 2654435761u >> 23]; }
+
+		void RememberSecond(ref PropertyCache c, Shape shape, Name name, CacheKind kind)
+		{
+			if (!ReferenceEquals(c.Shape, shape))
+				return;
+
+			ref SecondCache second = ref SecondOf(shape, name, kind);
+			second.First = c;
+			second.Name = name;
+			second.Kind = kind;
+		}
+
 		// The same for a getter or a setter of a prototype. Shape stays null, so that the loop does not take its slot for a value.
 		static void RememberAccessor(ref PropertyCache c, Shape shape, PlainObject holder, int slot, int epoch)
 		{
@@ -470,6 +500,24 @@ namespace JsEngine
 
 		bool ReadField(ref Value v, ref PropertyCache c, Name name, int to)
 		{
+			if (v.IsObject)
+			{
+				var o = (PlainObject)v.Object;
+				ref SecondCache second = ref SecondOf(o.Shape, name, CacheKind.Read);
+
+				if (IsSecond(ref second, ref c, o.Shape, name, CacheKind.Read))
+				{
+					int slot = second.First.Slot;
+
+					if (slot < 0)
+						Stack[to].SetEmpty(Tag.Undefined);
+					else
+						Stack[to].Set(ref (second.First.Holder ?? o).At(slot));
+
+					return true;
+				}
+			}
+
 			// A method of a text: the loop looks at objects only.
 			if (v.IsString && StringProto.Shape == c.Shape && c.Holder == null && c.Epoch == Epoch && c.Slot >= 0)
 			{
@@ -540,7 +588,10 @@ namespace JsEngine
 				}
 
 				if (o == start || !start.Shape.IsOwn && holder != null)
+				{
 					Remember(ref c, start.Shape, o == start ? null : holder, o == start ? start.Shape.Find(name) : slot, null, Epoch);
+					RememberSecond(ref c, start.Shape, name, CacheKind.Read);
+				}
 
 				if (holder != o)
 					slot = o.Shape.Find(name);
@@ -561,7 +612,10 @@ namespace JsEngine
 			}
 
 			if (!start.Shape.IsOwn)
+			{
 				Remember(ref c, start.Shape, null, -1, null, Epoch);
+				RememberSecond(ref c, start.Shape, name, CacheKind.Read);
+			}
 
 			Stack[to].SetEmpty(Tag.Undefined);
 			return true;
@@ -1021,6 +1075,32 @@ namespace JsEngine
 
 		bool WriteField(ref Value v, ref PropertyCache c, Name name, ref Value value, bool defines = false)
 		{
+			CacheKind kind = defines ? CacheKind.Define : CacheKind.Write;
+
+			if (v.IsObject)
+			{
+				var p = (PlainObject)v.Object;
+				ref SecondCache second = ref SecondOf(p.Shape, name, kind);
+
+				if (IsSecond(ref second, ref c, p.Shape, name, kind))
+				{
+					int place = second.First.Slot;
+
+					if (second.First.Next == null)
+					{
+						p.At(place).Set(ref value);
+						return true;
+					}
+
+					if (place < p.Room && !p.IsProto && !p.IsClosed)
+					{
+						p.At(place).Set(ref value);
+						p.Shape = second.First.Next;
+						return true;
+					}
+				}
+			}
+
 			if (!defines && IsRemembered(ref v, ref c))
 			{
 				JsFunction setter = ((Accessor)c.Holder.At(c.Slot).Object).Setter;
@@ -1041,6 +1121,7 @@ namespace JsEngine
 			if (slot >= 0 && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength))
 			{
 				Remember(ref c, before, null, slot, null, epoch);
+				RememberSecond(ref c, before, name, kind);
 				o.Slot(slot).Set(ref value);
 				return true;
 			}
@@ -1075,7 +1156,10 @@ namespace JsEngine
 
 			// A name was added, and nothing else happened: the next object of this shape can do the same.
 			if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
+			{
 				Remember(ref c, before, null, before.Count, o.Shape, epoch);
+				RememberSecond(ref c, before, name, kind);
+			}
 
 			return true;
 		}

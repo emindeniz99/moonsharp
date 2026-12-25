@@ -151,6 +151,8 @@ namespace JsEngine
 		public int Count { get; private set; }
 		public readonly bool IsOwn;
 		public bool IsNew; // its memory is not charged yet
+		public readonly int Place = s_Places += 3; // in Runtime.m_Seconds; that two have the same does no harm
+		static int s_Places;
 		public const int MostShared = 64, Bytes = 128;
 		const int MostNext = 256;
 		readonly Shape m_Parent;

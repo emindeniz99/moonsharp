@@ -739,6 +739,11 @@ positions of errors.
   that reads `debug.getinfo(2, "Sl")` finds the line that Lua finds. `debug.traceback` keeps the line of that function and writes
   `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- Seven small things of a Lua 5.5 script that the official tests of Lua 5.5.1 found: the error of a metamethod that is no function
+  names it ("attempt to call a number value (metamethod 'add')"), `tostring` refuses a `__tostring` that returns no string,
+  `string.format` takes repeated flags and says "invalid format (too long)" where Lua does, `%s` and `print` use `__name`,
+  `coroutine.isyieldable()` is false inside a function that `string.gsub` or `table.sort` calls, `coroutine.close(co)` inside the
+  `__close` handler of that close answers true, and the iterator of `ipairs` counts beyond 32 bits when called by hand.
 - `tostring` of a table, a function, a coroutine or a file writes its number as Lua writes an address: "table: 0x000000e9",
   where it was "table: 000000E9". Tests that look for "0x%x+" find it.
 - `os.setlocale` answers "C" for the C locale and nil for any other, as Lua does where no other locale is installed. It said

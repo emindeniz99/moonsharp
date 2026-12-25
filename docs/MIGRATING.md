@@ -356,7 +356,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (24)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (25)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -385,7 +385,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (27)</summary>
+<details><summary><b>The language</b> (28)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -413,6 +413,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
 - [A script can run Lua 5.5](#a-script-can-run-lua-55)
 - [A chunk goes with its last function](#a-chunk-goes-with-its-last-function)
+- [Seven small things of a Lua 5.5 script that the official tests found](#seven-small-things-of-a-lua-55-script-that-the-official-tests-found)
 - [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
 
 </details>
@@ -2365,7 +2366,8 @@ to 'pairs' (table expected, got number)" at the call.
 
 **Now:** `tostring` returns the first result of `__tostring`, whatever it is, as
 Lua 5.2.4 does. `print` still raises the error for a result that is neither a
-string nor a number.
+string nor a number. In a Lua 5.5 script `tostring` raises it too, as Lua 5.5 does
+([seven small things](#seven-small-things-of-a-lua-55-script-that-the-official-tests-found)).
 
 **Affected:** code that assumes `type(tostring(x)) == "string"` for objects with
 such a `__tostring`.
@@ -5487,6 +5489,24 @@ of an error looks for. The same with register code and on the stack engine, and 
 **Affected:** scripts that read a level of `debug.getinfo` through such a call: a helper written for Lua that reports "the caller's line"
 now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
 `(tail call)` at the end of some lines.
+
+## Seven small things of a Lua 5.5 script that the official tests found
+
+Each is what Lua 5.5.1 does; a Lua 5.2 script keeps what it had. The cases, with Lua's answers, are the last group of
+`src/DevTools/Research/Lua55/library-cases.txt`.
+
+| What | Before | After |
+|---|---|---|
+| A metamethod that is no function: `setmetatable({}, {__add = 34}) + 1` | "attempt to call a number value" | "attempt to call a number value (metamethod 'add')", for every operator. A `__close` that is no function at the end of a chunk said "bytecode:28:" for its position; it has the line now |
+| `tostring(v)` when `__tostring` returns no string and no number | returned that value, also nil or a table | "'__tostring' must return a string". `print` said "'tostring' must return a string to 'print'" and says the same text now |
+| `string.format("%-----------d", 42)` | "invalid format (repeated flags)" from six flags on | accepted: Lua 5.5 counts the flags, digits and periods together, and 21 or more are "invalid format (too long)", which was "invalid format string to 'format'" |
+| `string.format("%s", t)` and `print(t)` when the metatable of `t` has a string `__name` | `table: 0x...` | `name: 0x...`, as `tostring(t)` already gave |
+| `coroutine.isyieldable()` inside a function that `string.gsub`, `table.sort` or the host calls | true in every coroutine | false: a `coroutine.yield()` there is refused |
+| `coroutine.close(co)` inside the `__close` handler that a `coroutine.close(co)` runs | "cannot close a normal coroutine" | true; the first call closes the rest. Lua ends the handler at that call; here it goes on after it |
+| The iterator of `ipairs` called by hand with an index beyond 2,147,483,647 | counted in 32 bits | adds one as Lua's integers do, around the end; with a float index such as `1.0` the next index is an integer |
+
+**Affected:** scripts and tests that compare these texts, and a `__tostring` that returns nothing: `tostring` raised no error for
+it and does now.
 
 ## `require` names the module that does not compile
 

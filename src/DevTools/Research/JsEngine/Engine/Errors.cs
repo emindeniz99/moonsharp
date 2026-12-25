@@ -188,7 +188,7 @@ namespace JsEngine
 					Instr call = code.Code[pc - 1];
 					int a = frame.Base + call.A;
 
-					if ((call.Op == Op.Call || call.Op == Op.New) && Stack[a].IsFunction && ((JsFunction)Stack[a].Object).Native != null)
+					if ((call.Op >= Op.Call && call.Op <= Op.New) && Stack[a].IsFunction && ((JsFunction)Stack[a].Object).Native != null)
 					{
 						var f = (JsFunction)Stack[a].Object;
 
@@ -392,7 +392,7 @@ namespace JsEngine
 			start = -1;
 			end = SkipBack(s, end);
 
-			if (end == 0 || depth > 20)
+			if (end <= 0 || depth > 20)
 				return Something;
 
 			char last = s[end - 1];
@@ -580,7 +580,7 @@ namespace JsEngine
 
 			code = m_Frames[m_FrameCount - 1].Function.Code;
 			pc = m_Pc - 1;
-			return pc >= 0 && pc < code.Code.Length && code.Code[pc].Op != Op.Call && code.Code[pc].Op != Op.New;
+			return pc >= 0 && pc < code.Code.Length && (code.Code[pc].Op < Op.Call || code.Code[pc].Op > Op.New);
 		}
 
 		// const { name } = v, where v is undefined or null; name is null for a pattern without one.
@@ -599,7 +599,10 @@ namespace JsEngine
 				if (name != null)
 					for (; k < s.Length && s[k] != '}'; k++)
 						if (s[k] == '{' || s[k] == '[' || s[k] == '(')
-							k = Behind(s, k) - 1;
+						{
+							int end = Behind(s, k);
+							k = end < 0 ? s.Length : end - 1; // -1: a quote in a pattern has led it astray
+						}
 
 				for (k = name != null ? k + 1 : k; k < s.Length && IsBlank(s[k]); k++) { }
 

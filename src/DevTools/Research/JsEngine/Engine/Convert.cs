@@ -103,8 +103,15 @@ namespace JsEngine
 					return true;
 				case Tag.String:
 				case Tag.Rope:
-					d = Numerals.ToNumber(Rope.TextOf(v.Object));
-					return true;
+					{
+						string s = Rope.TextOf(v.Object);
+
+						if (s.Length > LongText && !Work(s.Length >> 2))
+							return false;
+
+						d = Numerals.ToNumber(s);
+						return true;
+					}
 				case Tag.Symbol:
 					return FailType("Cannot convert a Symbol value to a number");
 				case Tag.BigInt:
@@ -229,6 +236,9 @@ namespace JsEngine
 			}
 			else
 			{
+				if (l.IsText && r.IsNumber || l.IsNumber && r.IsText)
+					return Join(ref l, ref r, to);
+
 				if (!ToPrimitive(ref l, false, out a, "default") || !ToPrimitive(ref r, false, out b, "default"))
 					return false;
 
@@ -264,6 +274,42 @@ namespace JsEngine
 			Stack[to].SetNumber(x);
 			return true;
 		}
+
+		// What one instruction does with a text of a million characters is as much as thousands of others: it counts, and the next jump back looks at the time.
+		// In a loop of the library CountedOut does.
+		const int LongText = 1024;
+
+		// As Value.StrictEquals.
+		bool AreSame(ref Value a, ref Value b)
+		{
+			if (a.IsString && b.IsString)
+			{
+				if (ReferenceEquals(a.Object, b.Object))
+					return true;
+
+				var text = (string)a.Object;
+
+				if (text.Length > LongText)
+					CountText(text.Length >> 6);
+
+				return string.Equals(text, (string)b.Object);
+			}
+
+			return a.Is(Tag.Rope) || b.Is(Tag.Rope) ? AreSameTexts(ref a, ref b) : Value.StrictEquals(ref a, ref b);
+		}
+
+		bool AreSameTexts(ref Value a, ref Value b)
+		{
+			if (a.IsText)
+				CountText(Rope.LengthOf(a.Object) >> 6);
+
+			return Value.StrictEquals(ref a, ref b);
+		}
+
+		public void CountText(int units) { m_Countdown -= units; }
+
+		// After AreSame or a search in a table, in a loop: whether a limit ends it.
+		bool CountedOut() { return m_Countdown <= 0 && !Interrupt(); }
 
 		// The instructions Neg and ToNumber, for what is no number. ToNumber with N = 1 is the value of x++, which can be a big integer; +x cannot.
 		bool Unary(Op op, int n, ref Value v, int to)
@@ -319,7 +365,9 @@ namespace JsEngine
 
 			if (a.IsText && b.IsText)
 			{
-				int c = string.CompareOrdinal(Rope.TextOf(a.Object), Rope.TextOf(b.Object));
+				string left = Rope.TextOf(a.Object), right = Rope.TextOf(b.Object);
+				CountText(Math.Min(left.Length, right.Length) >> 6);
+				int c = string.CompareOrdinal(left, right);
 				return (orEqual ? c <= 0 : c < 0) ? 1 : 0;
 			}
 
@@ -338,7 +386,7 @@ namespace JsEngine
 		int LooseEquals(ref Value l, ref Value r)
 		{
 			if (l.Type == r.Type || l.IsText && r.IsText || l.HasProperties && r.HasProperties)
-				return Value.StrictEquals(ref l, ref r) ? 1 : 0;
+				return AreSame(ref l, ref r) ? 1 : 0;
 
 			if (l.IsNullish || r.IsNullish)
 				return l.IsNullish && r.IsNullish ? 1 : 0;
@@ -350,7 +398,7 @@ namespace JsEngine
 				return -1;
 
 			if (a.IsText && b.IsText || a.Is(Tag.Symbol) || b.Is(Tag.Symbol))
-				return Value.StrictEquals(ref a, ref b) ? 1 : 0;
+				return AreSame(ref a, ref b) ? 1 : 0;
 
 			if (a.Is(Tag.BigInt) || b.Is(Tag.BigInt))
 			{
@@ -372,41 +420,33 @@ namespace JsEngine
 		// Two values that are no objects, of which one is a text.
 		bool Join(ref Value l, ref Value r, int to)
 		{
-			string a, b;
+			string a = null, b = null;
 
-			if (l.IsText && r.IsText || l.Is(Tag.Rope))
-			{
-				object right = r.Object;
-
-				if (!r.IsText)
-				{
-					if (!ToText(ref r, out b))
-						return false;
-
-					right = b;
-				}
-
-				long length = (long)Rope.LengthOf(l.Object) + Rope.LengthOf(right);
-
-				if (length >= Rope.Least)
-				{
-					// The text itself is charged when somebody reads it; one that could never be made is an error now.
-					if (length > MaxText)
-						return Fail("RangeError", "Invalid string length");
-
-					if (2 * length > m_MemoryLimit)
-						return Stop("RangeError", "out of memory");
-
-					Charge(Rope.Bytes);
-					Stack[to].SetObject(Tag.Rope, new Rope(this, l.Object, right, (int)length));
-					return true;
-				}
-			}
-
-			if (!ToText(ref l, out a) || !ToText(ref r, out b) || !RoomForText((long)a.Length + b.Length))
+			if (!l.IsText && !ToText(ref l, out a) || !r.IsText && !ToText(ref r, out b))
 				return false;
 
-			Stack[to].SetObject(Tag.String, string.Concat(a, b));
+			object left = a ?? l.Object, right = b ?? r.Object;
+			long length = (long)Rope.LengthOf(left) + Rope.LengthOf(right);
+
+			if (length >= Rope.Least)
+			{
+				// The text itself is charged when somebody reads it; one that could never be made is an error now.
+				if (length > MaxText)
+					return Fail("RangeError", "Invalid string length");
+
+				if (2 * length > m_MemoryLimit)
+					return Stop("RangeError", "out of memory");
+
+				Charge(Rope.Bytes);
+				Stack[to].SetObject(Tag.Rope, new Rope(this, left, right, (int)length));
+				return true;
+			}
+
+			if (!RoomForText(length))
+				return false;
+
+			// Shorter than a Rope, so both are strings or have been read.
+			Stack[to].SetObject(Tag.String, string.Concat(Rope.TextOf(left), Rope.TextOf(right)));
 			return true;
 		}
 

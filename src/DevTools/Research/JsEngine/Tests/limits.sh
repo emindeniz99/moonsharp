@@ -184,6 +184,36 @@ stops "$T" 200 $all '[].fill.call({ length: 1e15, set 0(v) { } }, 1, -1e14, -1e1
 L="$(python3 -c 'print("[" + "1,[2,{a:3}]," * 5000 + "]")')"
 stops "$T" 200 $all "while (true) $L;"
 stops "$M" 9000 10000000 "const a = []; while (true) a.push($L);"
+# One instruction or one call with a long text or many items is much work.
+L='const s = "x".repeat(4000000), t = "x".repeat(3999999) + "y";'
+stops "$T" 200 $all "$L while (true) s === t;"
+stops "$T" 200 $all "$L while (true) s == t;"
+stops "$T" 200 $all "$L while (true) s < t;"
+stops "$T" 200 $all "$L while (true) switch (s) { case t: break; }"
+stops "$T" 200 $all "$L while (true) Object.is(s, t);"
+stops "$T" 200 $all "$L const o = {}; while (true) o[s];"
+stops "$T" 200 $all "$L const m = new Map([[t, 1]]); while (true) m.get(s);"
+stops "$T" 200 $all "$L while (true) Symbol.for(s);"
+stops "$T" 200 $all "$L Array(1000000).fill(s).indexOf(t);"
+stops "$T" 200 $all "$L const a = [t, s, t, s]; while (true) a.reverse().sort();"
+stops "$T" 200 $all 'const s = "1".repeat(4000000); while (true) +s;'
+stops "$T" 200 $all 'const a = Array(1000000).fill(0); function f() { } while (true) f(...a);'
+stops "$T" 200 $all 'const a = Array(1000000).fill(0); function f() { } function g(...r) { while (true) f(...r); } g(...a);'
+stops "$T" 200 $all 'const a = []; while (true) { a.length = 0; a.length = 1000000; }'
+stops "$T" 200 $all 'const a = []; a[999999] = 1; while (true) { a.length = 0; a[999999] = 1; }'
+stops "$T" 200 $all 'const d = new Float64Array(1), u = new Uint32Array(d.buffer), m = new Map(); for (let i = 1; ; i++) { u[0] = i; u[1] = i ^ 0x40000000; m.set(d[0], 1); }'
+# What only C# holds for a while, and what no property shows.
+B='{ toString() { return "x".repeat(1000000); } }'
+stops "$M" 9000 10000000 "Array(5000).fill($B).join();"
+stops "$M" 9000 10000000 "Array(5000).fill($B).sort();"
+stops "$M" 9000 10000000 "Function.apply(null, Array(5000).fill($B));"
+stops "$M" 9000 10000000 'const big = { get: (o, k) => k === "length" ? 5000 : k === "index" ? 0 : k === "groups" ? undefined : "x".repeat(1000000) }; RegExp.prototype[Symbol.replace].call({ flags: "", exec: () => new Proxy({}, big) }, "abc", "d");'
+stops "$M" 9000 10000000 'Object.keys(new Proxy({}, { ownKeys: () => new Proxy({}, { get: (t, k) => k === "length" ? 1e5 : "x".repeat(100000) + k }) }));'
+stops "$M" 9000 10000000 'const o = {}; for (let i = 0; i < 3000; i++) Object.defineProperty(o, "k" + i, { enumerable: true, get() { return { value: "x".repeat(1000000) }; } }); Object.defineProperties({}, o);'
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(Symbol("x".repeat(100000) + a.length));'
+stops "$M" 9000 10000000 'let i = 0; while (true) Symbol.for("x".repeat(100000) + i++);'
+stops "$M" 9000 10000000 'let i = 0; while (true) console.count("x".repeat(100000) + i++);'
+stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return " + "1;".repeat(10000) + a.length));'
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n += JSON.parse(JSON.stringify([{ a: 1 }]))[0].a; } n;'

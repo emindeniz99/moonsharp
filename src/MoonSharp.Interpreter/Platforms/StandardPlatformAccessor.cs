@@ -177,6 +177,10 @@ namespace MoonSharp.Interpreter.Platforms
 		/// <returns></returns>
 		public override int OS_Execute(string cmdline)
 		{
+#if ENABLE_IL2CPP && !UNITY_EDITOR
+			// il2cpp has none of Process: Start would throw. Without it, a player leaves out all of System.Diagnostics' processes.
+			throw new NotSupportedException("IL2CPP cannot start a process");
+#else
 			// This is windows only!
 			ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", string.Format("/C {0}", cmdline));
 			psi.ErrorDialog = false;
@@ -184,6 +188,7 @@ namespace MoonSharp.Interpreter.Platforms
 			Process proc = Process.Start(psi);
 			proc.WaitForExit();
 			return proc.ExitCode;
+#endif
 		}
 
 		/// <summary>

@@ -6351,4 +6351,6 @@ and the dumps 505 KB, not 908.
 - **A debugger of your own.** `IDebugger.SetByteCode` gets one line for each instruction of register code, `GetAction` a line of that text in `ip`.
   `WatchItem.Address` is -1 in a frame of register code. After a block `do local a ... end` whose last statement is a label, `a` can show once more,
   at the first statement of a `repeat` that follows.
+- **A statement whose first part is a function,** as `function t.f(a)` or `for k, v in function(s, c) ... end do`, has its own position when a debugger
+  stops there. It had that of the function's parameters, and such a loop stopped twice, the first time there.
 - **A stack overflow while a chunk is entered** has the position of the call, as in Lua. It was that of the chunk's first statement.

@@ -29,6 +29,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static void Register(string mode)
 		{
+			UserData.RegisterType<Oracle>();
+			RegisterExtensions();
+
 			foreach (Type t in s_Bound)
 			{
 				if (mode == "generated")
@@ -38,6 +41,17 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				else
 					UserData.RegisterType(t, (InteropAccessMode)Enum.Parse(typeof(InteropAccessMode), mode));
 			}
+		}
+
+		static bool s_Extended;
+
+		// Nothing takes an extension method out again: once.
+		static void RegisterExtensions()
+		{
+			if (!s_Extended)
+				UserData.RegisterExtensionType(typeof(RoomExtensions));
+
+			s_Extended = true;
 		}
 
 		static void InEveryMode(Action<string> test)
@@ -63,6 +77,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				StringAssert.EndsWith("\nSECRETS \nSPRUNG ", found, mode);
 				StringAssert.Contains(" room.Name ", found, mode);
 				StringAssert.Contains(" room.get_Half ", found, mode);
+				StringAssert.Contains(" room.Extended ", found, mode);
+				StringAssert.Contains(" room.GetOracle().Say ", found, mode);
 				Assert.AreEqual(first ?? (first = found), found, mode);
 				Assert.IsFalse(UserData.IsTypeRegistered(typeof(Vault)), mode);
 				Assert.IsFalse(UserData.IsTypeRegistered(typeof(SecretRoom)), mode);
@@ -157,6 +173,71 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Assert.AreEqual("false angry Task", s.DoString("local ok, message = pcall(a.Task, a) return tostring(ok) .. ' ' .. message").String, mode);
 				}
 			});
+		}
+
+		// What a generator of an older version wrote: every public method, and nothing about its rules.
+		class OldGenerated : Interop.BasicDescriptors.GeneratedUserDataDescriptor
+		{
+			public OldGenerated(Type t, params string[] names) : base(t) { Add(this, t, names); }
+			public OldGenerated(int rules, Type t, params string[] names) : base(t, rules) { Add(this, t, names); }
+
+			internal static void Add(Interop.BasicDescriptors.DispatchingUserDataDescriptor d, Type t, string[] names)
+			{
+				foreach (string name in names)
+					foreach (System.Reflection.MethodInfo m in t.GetMethods().Where(m => m.Name == name))
+						d.AddMember(name, new MethodMemberDescriptor(m, InteropAccessMode.Reflection));
+			}
+		}
+
+		class OldHardwired : Interop.StandardDescriptors.HardwiredDescriptors.HardwiredUserDataDescriptor
+		{
+			public OldHardwired(Type t, params string[] names) : base(t) { OldGenerated.Add(this, t, names); }
+		}
+
+		public class Old
+		{
+			[MoonSharpHidden] public int Secret { get; set; }
+			[MoonSharpHidden] public virtual int Base { get { return 1; } }
+			[MoonSharpHidden] public string this[int i] { get { return "hidden"; } }
+			public string this[string s] { get { return "shown"; } }
+			public int Shown { get; set; }
+			public int Half { get; [MoonSharpHidden] set; }
+			[MoonSharpHidden] public int Open { [MoonSharpVisible(true)] get; set; }
+		}
+
+		public class NewOld : Old { public new int Secret { get; set; } public override int Base { get { return 2; } } }
+
+		public class OldUnit : UnityEngine.MonoBehaviour { }
+
+		[Test]
+		public void SandboxBindings_AnOldBindingThatShowsAHiddenMethodIsRefused()
+		{
+			using (new RegistrySnapshot(typeof(Old), typeof(NewOld), typeof(OldUnit)))
+			{
+				var refused = new Dictionary<IUserDataDescriptor, string>
+				{
+					{ new OldGenerated(typeof(Old), "get_Shown", "get_Secret", "set_Secret"), "get_Secret, set_Secret" },
+					{ new OldHardwired(typeof(Old), "get_Secret"), "get_Secret" },
+					{ new OldGenerated(typeof(Old), "get_Item"), "get_Item" },
+					{ new OldGenerated(typeof(NewOld), "get_Base"), "get_Base" },
+					{ new OldHardwired(typeof(OldUnit), "SendMessage"), "SendMessage" },
+				};
+
+				foreach (var pair in refused)
+				{
+					StringAssert.Contains(pair.Key.Type.FullName + " was made by an older MoonSharp and shows scripts what is hidden: " + pair.Value + ". Make it again",
+						Assert.Throws<InvalidOperationException>(() => UserData.RegisterType(pair.Key)).Message);
+					Assert.IsFalse(UserData.IsTypeRegistered(pair.Key.Type));
+				}
+
+				// Nothing hidden in it, or hidden by whoever says that they know.
+				foreach (IUserDataDescriptor fine in new IUserDataDescriptor[] { new OldGenerated(typeof(Old), "get_Shown", "set_Shown", "get_Half", "get_Open"), new OldHardwired(typeof(Old), "ToString"),
+					new OldGenerated(1, typeof(Old), "get_Secret"), new OldHardwired(typeof(OldUnit), "GetComponent", "CancelInvoke") })
+				{
+					Assert.AreSame(fine, UserData.RegisterType(fine));
+					UserData.UnregisterType(fine.Type);
+				}
+			}
 		}
 
 		[Test]

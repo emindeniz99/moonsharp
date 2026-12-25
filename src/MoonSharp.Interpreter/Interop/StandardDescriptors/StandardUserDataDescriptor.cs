@@ -112,7 +112,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		// get_X, set_X, add_X and remove_X are public methods too, and get_Item is what x[1] calls: those of a hidden
 		// member are hidden with it. Null when there are none.
-		private static List<MethodInfo> GetHiddenAccessors(MemberInfo[] data, List<string> membersToIgnore)
+		internal static List<MethodInfo> GetHiddenAccessors(IEnumerable<MemberInfo> data, List<string> membersToIgnore)
 		{
 			List<MethodInfo> accessors = null;
 
@@ -357,6 +357,7 @@ namespace MoonSharp.Interpreter.Interop
 				t.Set("visibility", DynValue.NewString(this.Type.GetClrVisibility()));
 
 				t.Set("class", DynValue.NewString(this.GetType().FullName));
+				t.Set("rules", DynValue.NewNumber(1)); // HardwiredUserDataDescriptor
 				DynValue tm = DynValue.NewPrimeTable();
 				t.Set("members", tm);
 				DynValue tmm = DynValue.NewPrimeTable();

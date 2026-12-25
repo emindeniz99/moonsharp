@@ -25,6 +25,8 @@ class that throws nothing itself, so each exception of C# is the library's: 40,0
 | Struct userdata | nothing more. A script's struct is a copy, a hidden or private setter stays closed | the same. `GetHashCode` of a struct that is a table key and `Equals` in `==` run: they can throw |
 | Proxy types | nothing of the target: each object of it, also one that a member returns, is the proxy. The proxy class itself is registered, so hide a constructor that takes the target | the same |
 | `InteropRegistrationPolicy.Automatic` | every public member of every object it meets. **Before: all of C#, `room:GetType().Assembly:CreateInstance(...)`: repaired.** Still not for scripts of strangers | the same |
+| Extension methods | those of the class that the host registered. **Private, internal and `[MoonSharpHidden]` ones too: repaired** | the same |
+| `IUserDataType` | what the object's `Index` gives. The public members of the class stay closed | the same |
 | Godot | nothing by name on `GodotObject`, `Node`, `SceneTree`. **`Tween`, `MultiplayerApi`, `TreeItem`, `UndoRedo`, `ClassDB` did: repaired** | the same |
 
 An object of a class that is not registered is an error ("cannot convert clr type"), also in an array, from an iterator or a delegate, or as `object`. One
@@ -47,4 +49,15 @@ calls also need a `StringName` that the host gave [C]. No running Godot was trie
 
 ## Not tried
 
-A running Unity or Godot, IL2CPP, classes of other packages, extension methods, types that describe themselves (`IUserDataType`) and descriptors that a host writes.
+A running Unity or Godot, IL2CPP, classes of other packages and descriptors that a host writes.
+
+## Trimmed
+
+The same crawler as a NativeAOT program that keeps nothing by name (`TrimMode` full), with the names of the untrimmed run: `RegisterType<T>`, `RegisterType(typeof(T))`,
+`RegisterAssembly` and generated bindings reach the same 310 paths as with the JIT (289 before extension methods and `IUserDataType` were added), and no trap [C]. A proxy lost its own members there: repaired.
+
+## Old bindings
+
+Bindings are code, so one from before the repair kept the open accessors, and neither the build nor the library said so [C]. New ones say which rules they know
+(a second argument of the base constructor). One that does not is compared with the type when it is registered, by reflection, and is refused when it shows a hidden
+method. It works trimmed too: the old constructor asks the trimmer for the members [C].

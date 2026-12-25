@@ -392,7 +392,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   ([MIGRATING](docs/MIGRATING.md#scripts-run-as-register-code)).
 - **A script could read and set a property that `[MoonSharpHidden]` hides**, with `player:get_Secret()` and `player:set_Secret(x)`, and use a hidden indexer
   or event. With `InteropRegistrationPolicy.Automatic` `player:GetType()` led to all of C#. Both are closed, and so are six more methods of Godot that call by a
-  name (`Tween.TweenProperty`, `MultiplayerApi.Rpc`). Make generated and hardwired bindings again.
+  name (`Tween.TweenProperty`, `MultiplayerApi.Rpc`). Make generated and hardwired bindings again: an old one that shows a hidden method is refused.
+- **A script could call private extension methods** of a class that was registered with `UserData.RegisterExtensionType`, and hidden ones.
+- A proxy type keeps its members in a trimmed program (NativeAOT, WebAssembly). A script got an error for each.
 - **A script could call private C# through a Unity component.** `hero:SendMessage("Secret")`, `Invoke`, `InvokeRepeating`,
   `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour`, and so did the static members of
   `UnityEngine.Object`. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]` shows one

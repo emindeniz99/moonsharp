@@ -100,6 +100,9 @@ namespace JsEngine
 		/// <summary>The functions of the script that were running, one in a line.</summary>
 		public string ScriptStack { get; }
 
+		/// <summary>The functions of the script, before those of C#. Debug.LogException of Unity shows them, with links if the names of the files are paths in the project.</summary>
+		public override string StackTrace { get { return JsError.LinesFor(ScriptStack) + base.StackTrace; } }
+
 		/// <summary>What the script threw, mostly an Error object. Undefined for a mistake in the syntax.</summary>
 		public JsValue Value { get; }
 

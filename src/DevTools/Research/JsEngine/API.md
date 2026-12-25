@@ -186,19 +186,25 @@ Each can come later without a change to what is here; none can go once it is in.
 | Turning `eval` and `new Function` off | `engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function")` |
 | How much memory is used | |
 
-## Room for the classes of a game
+## Classes of the game
 
-`research/javascript-interop` (read at `4cafca6b`) writes the code that gives C# classes to scripts, with a stand-in for the engine that is called `JsScript` there. Joined, `Engine` takes its place.
-Nothing of this is public yet; proposed are three members and no more, beside the attributes `JsExport`, `JsHidden` and `JsName`:
+A source generator writes the code that gives C# classes to scripts ([Interop](Interop/README.md)). A game writes (`Interop/Tests` tests it):
 
-| There | Joined |
-|---|---|
-| `JsExports.AddTo(script)`, generated | `JsExports.AddTo(engine)`: what `engine.Register` was to be |
-| `script.Set("boss", boss)` | `engine.Global.Set("boss", engine.Export(boss))` |
-| `script.Function<Damage>("damage")` | `engine.Global.Get("damage").To<Damage>()`, and `To<Enemy>()` gives the C# object back |
-| `Run`, `RunJobs`, the limits, `JsException` | those of `Engine`; both have a `JsException` for the same thing, and one goes |
+```cs
+[JsExport] public delegate int Damage(Enemy target, int power);
 
-What only generated code calls (`JsCall`, `JsInvoke`, `JsClass` ..) has to be public for the compiler. It should stand in a namespace of its own, `JsEngine.Generated`, that this page does not promise.
+[JsExport] public partial class Enemy { .. }
+
+JsExports.AddTo(engine);                                 // everything that this assembly exports; generated, in JsEngine.Generated
+engine.Global.Set("boss", engine.Export(boss));          // the object for a script
+var damage = engine.Run("damage").To<Damage>();          // a function of a script as a delegate: the fastest call, and no garbage
+var target = engine.Run("boss.target").To<Enemy>();      // and an object of C# back
+```
+
+- **One name for one thing.** The generator came with an engine class of its own, `JsScript`, and a second `JsException`. Both are gone: it is `Engine` here, whose only addition is
+  `Export`, and `JsValue` got `To<T>`. `Set(name, object)` went, because `Set` with a `JsValue` is there and an object that is not exported should fail where it is exported.
+- **After `Dispose`** a delegate that C# still holds, in an event for example, does nothing and gives `default`. Otherwise a script that was loaded again would be called twice.
+- What only generated code calls is public for the compiler, and in `JsEngine.Generated`. This page does not promise it: it goes with the generator of the same version.
 
 ## In Unity
 
@@ -240,6 +246,7 @@ Engine..ctor(): public constructor
 Engine..ctor(EngineOptions options): public constructor
 Engine.Compile(string code, string fileName = "script.js"): public CompiledScript
 Engine.Dispose(): public void
+Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
 Engine.NewArray(): public JsValue
@@ -272,10 +279,20 @@ JsException.FileName: public string { get; }
 JsException.IsLimit: public bool { get; }
 JsException.Line: public int { get; }
 JsException.ScriptStack: public string { get; }
+JsException.StackTrace: public override string { get; }
 JsException.Value: public JsValue { get; }
 JsException: sealed class : Exception, ISerializable
+JsExportAttribute..ctor(): public constructor
+JsExportAttribute..ctor(params Type[] types): public constructor
+JsExportAttribute.Types: public Type[] { get; }
+JsExportAttribute: sealed class : Attribute
+JsHiddenAttribute..ctor(): public constructor
+JsHiddenAttribute: sealed class : Attribute
 JsLibrary.TypedArrays: public static JsLibrary { get; }
 JsLibrary: sealed class
+JsNameAttribute..ctor(string name): public constructor
+JsNameAttribute.Name: public string { get; }
+JsNameAttribute: sealed class : Attribute
 JsPromise.Reject(string message): public void
 JsPromise.Resolve(JsValue result = default): public void
 JsPromise.Value: public JsValue { get; }
@@ -317,6 +334,7 @@ JsValue.Keys(): public string[]
 JsValue.Null: public static JsValue { get; }
 JsValue.Set(int index, JsValue value): public void
 JsValue.Set(string name, JsValue value): public void
+JsValue.To<T>(): public T where T : class
 JsValue.ToString(): public override string
 JsValue.TryGetResult(out JsValue result): public bool
 JsValue.Type: public JsType { get; }

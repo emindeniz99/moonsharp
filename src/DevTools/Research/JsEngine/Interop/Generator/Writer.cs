@@ -48,18 +48,19 @@ namespace JsEngine.Generator
 					continue;
 
 				string name = "C" + classes.Count + "_" + t.Name;
-				classes.Add("script.Add(new " + name + "());");
+				classes.Add("types.Add(new " + name + "());");
 				WriteClass(t, name, compilation);
 			}
 
 			Line("internal static class JsExports");
 			Line("{");
 			Line("// Gives a script everything that this assembly exports.");
-			Line("public static void AddTo(JsScript script)");
+			Line("public static void AddTo(global::JsEngine.Engine engine)");
 			Line("{");
+			Line("JsTypes types = JsTypes.Of(engine);");
 
 			foreach (INamedTypeSymbol s in m_Types.Structs)
-				Line("script.Add(new JsStruct(" + Types.Quote(Types.NameOf(s)) + ", typeof(" + Types.Full(s) + ")" + string.Concat(Types.FieldsOf(s, out _).Select(f => ", " + Types.Quote(Types.NameOf(f)))) + "));");
+				Line("types.Add(new JsStruct(" + Types.Quote(Types.NameOf(s)) + ", typeof(" + Types.Full(s) + ")" + string.Concat(Types.FieldsOf(s, out _).Select(f => ", " + Types.Quote(Types.NameOf(f)))) + "));");
 
 			foreach (string add in classes)
 				Line(add);
@@ -67,12 +68,12 @@ namespace JsEngine.Generator
 			foreach (INamedTypeSymbol e in exported.Where(t => t.TypeKind == TypeKind.Enum))
 			{
 				var values = e.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).ToList();
-				Line("script.AddEnum(" + Types.Quote(Types.NameOf(e)) + ", new string[] { " + string.Join(", ", values.Select(f => Types.Quote(Types.Attribute(f, "JsNameAttribute") != null ? Types.NameOf(f) : f.Name))) + " }, new double[] { "
+				Line("types.AddEnum(" + Types.Quote(Types.NameOf(e)) + ", new string[] { " + string.Join(", ", values.Select(f => Types.Quote(Types.Attribute(f, "JsNameAttribute") != null ? Types.NameOf(f) : f.Name))) + " }, new double[] { "
 					+ string.Join(", ", values.Select(f => "(double)" + Types.Full(e) + ".@" + f.Name)) + " });");
 			}
 
 			for (int k = 0; k < m_Types.Delegates.Count; k++)
-				Line("script.Add(typeof(" + Types.Full(m_Types.Delegates[k]) + "), D" + k + ");");
+				Line("types.Add(typeof(" + Types.Full(m_Types.Delegates[k]) + "), D" + k + ");");
 
 			Line("}");
 
@@ -133,10 +134,11 @@ namespace JsEngine.Generator
 			Line("{");
 
 			foreach (int s in structs)
-				Line("JsStruct s" + s + " = f.Script.StructOf(typeof(" + Types.Full(m_Types.Structs[s]) + "));");
+				Line("JsStruct s" + s + " = f.Types.StructOf(typeof(" + Types.Full(m_Types.Structs[s]) + "));");
 
 			Line("return new " + Types.Full(d) + "((" + string.Join(", ", Enumerable.Range(0, count).Select(n => "a" + n)) + ") =>");
 			Line("{");
+			Line(invoke.ReturnsVoid ? "if (f.IsGone) return;" : "if (f.IsGone) return default(" + Types.Full(invoke.ReturnType) + ");");
 			Line("var i = new JsInvoke(f, " + count + ");");
 
 			for (int n = 0; n < count; n++)
@@ -207,13 +209,13 @@ namespace JsEngine.Generator
 
 				foreach (INamedTypeSymbol o in outer)
 				{
-					Line("partial " + (o.TypeKind == TypeKind.Struct ? "struct " : "class ") + "@" + o.Name + (SymbolEqualityComparer.Default.Equals(o, t) ? " : global::JsEngine.IJsExported" : ""));
+					Line("partial " + (o.TypeKind == TypeKind.Struct ? "struct " : "class ") + "@" + o.Name + (SymbolEqualityComparer.Default.Equals(o, t) ? " : global::JsEngine.Generated.IJsExported" : ""));
 					Line("{");
 					open++;
 				}
 
 				Line("[global::System.NonSerialized] object m_JsObject;");
-				Line("object global::JsEngine.IJsExported.JsObject { get { return m_JsObject; } set { m_JsObject = value; } }");
+				Line("object global::JsEngine.Generated.IJsExported.JsObject { get { return m_JsObject; } set { m_JsObject = value; } }");
 
 				while (open-- > 0)
 					Line("}");
@@ -302,7 +304,7 @@ namespace JsEngine.Generator
 			Line("{");
 
 			foreach (int k in used)
-				Line("m_S" + k + " = m.Script.StructOf(typeof(" + Types.Full(m_Types.Structs[k]) + "));");
+				Line("m_S" + k + " = m.Types.StructOf(typeof(" + Types.Full(m_Types.Structs[k]) + "));");
 
 			foreach (string s in m_Setup)
 				Line(s);

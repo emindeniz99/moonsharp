@@ -499,26 +499,25 @@ namespace JsEngine
 
 		// The functions of the script as lines of a .NET stack trace, before those of C#. Debug.LogException of Unity shows Message and this, and its Console
 		// makes a link of each `(at path:line)`: give Evaluate and ModuleSource names such as Assets/Scripts/enemy.ts.
-		public override string StackTrace
+		public override string StackTrace { get { return LinesFor(ScriptStack) + base.StackTrace; } }
+
+		public static string LinesFor(string scriptStack)
 		{
-			get
-			{
-				var text = new System.Text.StringBuilder();
+			var text = new System.Text.StringBuilder();
 
-				if (ScriptStack != null)
-					foreach (string line in ScriptStack.Split('\n'))
-					{
-						string name;
-						int from, end;
+			if (scriptStack != null)
+				foreach (string line in scriptStack.Split('\n'))
+				{
+					string name;
+					int from, end;
 
-						if (Place(line, out name, out from, out end))
-							text.Append("  at ").Append(name).Append(" () (at ").Append(line, from, end - from).Append(")\n");
-						else if (line.StartsWith("    at ", StringComparison.Ordinal))
-							text.Append("  at ").Append(line, 7, line.Length - 7).Append('\n');
-					}
+					if (Place(line, out name, out from, out end))
+						text.Append("  at ").Append(name).Append(" () (at ").Append(line, from, end - from).Append(")\n");
+					else if (line.StartsWith("    at ", StringComparison.Ordinal))
+						text.Append("  at ").Append(line, 7, line.Length - 7).Append('\n');
+				}
 
-				return text.Append(base.StackTrace).ToString();
-			}
+			return text.ToString();
 		}
 
 		// A text with the stack of an error, such as console.error gets, with links for the Console of Unity's editor. Not for a player: there they are only text.

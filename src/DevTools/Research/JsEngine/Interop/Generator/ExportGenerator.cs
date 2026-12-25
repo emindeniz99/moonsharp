@@ -24,7 +24,7 @@ namespace JsEngine.Generator
 		{
 			Compilation compilation = context.Compilation;
 
-			if (compilation.GetTypeByMetadataName("JsEngine.JsClass") == null)
+			if (compilation.GetTypeByMetadataName("JsEngine.Generated.JsClass") == null)
 				return;
 
 			var types = new Types();
@@ -51,6 +51,8 @@ namespace JsEngine.Generator
 					reason = "generic types are not there yet";
 				else if (!compilation.IsSymbolAccessibleWithin(t, compilation.Assembly))
 					reason = "generated code cannot reach it";
+				else if (t.TypeKind != TypeKind.Delegate && Types.OfJavaScript.Contains(Types.NameOf(t)))
+					reason = "JavaScript has a " + Types.NameOf(t) + " of its own; [JsName] gives it another name";
 				else if (t.TypeKind == TypeKind.Struct || t.TypeKind == TypeKind.Delegate)
 					types.KindOf(t, out reason);
 

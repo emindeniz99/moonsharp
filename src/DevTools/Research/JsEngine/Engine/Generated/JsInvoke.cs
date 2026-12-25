@@ -1,25 +1,28 @@
 using System;
 using System.ComponentModel;
 
-namespace JsEngine
+namespace JsEngine.Generated
 {
 	// A function of a script, held by C#.
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	public sealed class JsFunctionHandle
 	{
-		public JsScript Script { get; }
+		public JsTypes Types { get; }
 		internal readonly Runtime Runtime;
 		internal readonly JsFunction Function;
 		Func<JsFunctionHandle, Delegate> m_Make;
 		Delegate m_Delegate;
 		JsFunctionHandle m_Next; // for another delegate type
 
-		internal JsFunctionHandle(JsScript script, JsFunction function)
+		internal JsFunctionHandle(JsTypes types, Runtime runtime, JsFunction function)
 		{
-			Script = script;
+			Types = types;
 			Function = function;
-			Runtime = script.Runtime;
+			Runtime = runtime;
 		}
+
+		// The engine was disposed: a function that C# still has, in an event for example, does nothing any more and gives default.
+		public bool IsGone { get { return Types.Engine.IsDisposed; } }
 
 		// The same delegate for the same function, so that C# can remove what it added.
 		internal Delegate To(Func<JsFunctionHandle, Delegate> make)
@@ -34,7 +37,7 @@ namespace JsEngine
 					h.m_Delegate = make(this);
 				}
 				else
-					h = h.m_Next ?? (h.m_Next = new JsFunctionHandle(Script, Function));
+					h = h.m_Next ?? (h.m_Next = new JsFunctionHandle(Types, Runtime, Function));
 			}
 
 			return h.m_Delegate;
@@ -53,7 +56,7 @@ namespace JsEngine
 		{
 			m_Handle = f;
 			m_Count = count;
-			m_At = m_Handle.Runtime.Open(count, out m_Outermost);
+			m_At = f.Types.Engine.Used.Open(count, out m_Outermost); // Used: an exception for a second thread
 		}
 
 		public void Set(int k, double value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetNumber(double.IsNaN(value) ? double.NaN : value); }
@@ -75,7 +78,7 @@ namespace JsEngine
 			if (value == null)
 				m_Handle.Runtime.Stack[m_At + 1 + k].SetEmpty(Tag.Null);
 			else
-				m_Handle.Runtime.Stack[m_At + 1 + k].SetObject(Tag.Object, m_Handle.Script.ObjectOf(value));
+				m_Handle.Runtime.Stack[m_At + 1 + k].SetObject(Tag.Object, m_Handle.Types.ObjectOf(value));
 		}
 
 		public JsFields SetStruct(int k, JsStruct s)
@@ -85,15 +88,14 @@ namespace JsEngine
 			return new JsFields(s, o);
 		}
 
-		internal void SetThis(Value value) { m_Handle.Runtime.Stack[m_At].Set(ref value); }
 
 		public void Run()
 		{
 			if (!m_Handle.Runtime.Call(m_Handle.Function, m_At, m_Count, m_At))
-				throw m_Handle.Runtime.Leave(m_At, m_Outermost);
+				throw m_Handle.Runtime.Leave(m_Outermost);
 		}
 
-		public void End() { m_Handle.Runtime.Close(m_At, m_Outermost); }
+		public void End() { m_Handle.Runtime.Close(m_Outermost); }
 
 		public double EndAsNumber()
 		{
@@ -131,18 +133,6 @@ namespace JsEngine
 		{
 			Value v = Take();
 			return v.IsObject ? new JsFields(s, (PlainObject)v.Object) : throw Wrong("a " + s.Name, v);
-		}
-
-		internal string EndAsText()
-		{
-			Value v = m_Handle.Runtime.Stack[m_At];
-			string text;
-
-			if (!m_Handle.Runtime.ToText(ref v, out text))
-				throw m_Handle.Runtime.Leave(m_At, m_Outermost);
-
-			End();
-			return text;
 		}
 
 		// For a result of another class than the delegate says, or an error in a field.

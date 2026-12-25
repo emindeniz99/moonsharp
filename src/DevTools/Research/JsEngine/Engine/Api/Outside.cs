@@ -37,16 +37,20 @@ namespace JsEngine
 			var entry = new Entry { At = Top(), Frames = m_FrameCount, Depth = m_NativeDepth, Top = m_NativeTop, IsOutermost = m_NativeDepth == 0 };
 
 			if (entry.IsOutermost)
-			{
-				m_Kept.Clear();
-				m_Stopped = false;
-				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
-
-				if (m_Debugger != null)
-					m_Debugger.Look(true);
-			}
+				Begin();
 
 			return entry;
+		}
+
+		// C# comes in and no script is running: the time begins here.
+		void Begin()
+		{
+			m_Kept.Clear();
+			m_Stopped = false;
+			m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
+
+			if (m_Debugger != null)
+				m_Debugger.Look(true);
 		}
 
 		// For registers below end, which are in use then.
@@ -59,9 +63,12 @@ namespace JsEngine
 			return true;
 		}
 
-		public void Close(ref Entry entry)
+		public void Close(ref Entry entry) { Close(entry.IsOutermost); }
+
+		// Lets go of the objects in the registers.
+		public void Close(bool outermost)
 		{
-			if (!entry.IsOutermost)
+			if (!outermost)
 				return;
 
 			Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
@@ -111,21 +118,22 @@ namespace JsEngine
 			return new JsException(ErrorFor(error), new JsValue(engine, error), isLimit, inner);
 		}
 
-		// An exception of a function of C# becomes an error of the script.
-		public bool FailFor(Exception e)
+		// An exception of a function of C# becomes an error of the script: the message without the stack trace. What a script threw through C# goes on as it was.
+		public bool FailWith(Exception e)
 		{
+			var ours = e as JsException;
+
+			if (ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(Types.Engine))
+			{
+				Error = ours.Value.For(Types.Engine);
+				m_IsNew = true;
+				m_Stopped = ours.IsLimit;
+				return false;
+			}
+
 			Fail("Error", e.Message);
 			m_HostError = e;
 			m_HostErrorObject = Error.Object;
-			return false;
-		}
-
-		// An error of a script that went through a function of C#.
-		public bool Rethrow(Value error, bool isLimit)
-		{
-			Error = error;
-			m_IsNew = true;
-			m_Stopped = isLimit;
 			return false;
 		}
 

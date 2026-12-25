@@ -22,12 +22,12 @@ public partial class Enemy                        // partial is optional: it sav
 	[JsHidden] public void Save() { .. }
 }
 
-var script = new JsScript { TimeLimitMs = 100, MemoryLimit = 64 << 20 };
-JsExports.AddTo(script);                          // everything that this assembly exports
-script.Set("boss", boss);
-script.Run(source);
-var damage = script.Function<Damage>("damage");   // once; then damage(boss, 3) like any delegate
-script.RunJobs();                                 // in Update: goes on after await
+var engine = new Engine(new EngineOptions { TimeLimitMs = 100, MemoryLimit = 64 << 20 }); // the public face: ../API.md
+JsExports.AddTo(engine);                          // everything that this assembly exports
+engine.Global.Set("boss", engine.Export(boss));
+engine.Run(source);
+var damage = engine.Run("damage").To<Damage>();   // once; then damage(boss, 3) like any delegate
+engine.Tick();                                    // in Update: goes on after await
 ```
 
 ## What the script sees
@@ -48,7 +48,7 @@ const damage = (target, power) => target.hit(power * 2); // what C# asks for by 
 - An exception of C# is an `Error` with its message and the place of the call in the script, and without the stack trace of C#. What a script throws through C# comes out as it was, and no `catch`
   stops the time limit on its way through C#.
 - `long` and `ulong` are numbers up to 2^53; a larger result is a `RangeError`, not a wrong value.
-- Only public members of exported types are there. An object of a class that is not exported shows its nearest exported base class; without one, `Set` and
+- Only public members of exported types are there. An object of a class that is not exported shows its nearest exported base class; without one, `Export` and
   a result are an error. Methods of Unity that call others by name (`SendMessage`, `Invoke`) are left out, from MoonSharp's own list.
 
 ## A struct is a copy
@@ -61,7 +61,7 @@ The script has a `Vector3` as an object whose fields are the script's own number
 
 - **Kept:** `AddTo` is called by the game and no module initializer does it; types of others are named at the assembly; the first Roslyn (3.8) that
   a supported Unity asks for; readers of arguments that are typed, so a number is never boxed; types that only generated code uses stay out of the completion list.
-- **No table for the whole process.** `UserData`'s registry is static and stands in the way of two scripts with different types. Here each `JsScript` has its own.
+- **No table for the whole process.** `UserData`'s registry is static and stands in the way of two scripts with different types. Here each `Engine` has its own.
 - **No second path.** MoonSharp falls back to reflection where it has no generated code, which is slower and fails on IL2CPP in its own ways. Here
   a member without generated code is a warning at build time (`JSX001`) and is not there.
 - **Overloads at build time** instead of a search at run time with a cache.

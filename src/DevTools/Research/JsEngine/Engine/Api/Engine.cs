@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using JsEngine.Generated;
 
 namespace JsEngine
 {
@@ -41,6 +42,7 @@ namespace JsEngine
 				};
 			}
 
+			r.Types = new JsTypes(this, r);
 			r.SetupTimers();
 
 			foreach (JsLibrary library in options.Libraries)
@@ -189,6 +191,12 @@ namespace JsEngine
 			return new JsValue(this, Used.MakeFunction(name, (r, at, n, to) => CallBack(callback, at, n, to)));
 		}
 
+		/// <summary>
+		/// The script's object for an object of an exported class: always the same one, so <c>===</c> works. <see cref="JsValue.To{T}"/> is the way back. An object
+		/// of a class that is not exported shows its nearest exported base class; an exception if there is none. null gives null.
+		/// </summary>
+		public JsValue Export(object o) { return o == null ? JsValue.Null : new JsValue(this, Value.Of(Used.Types.ObjectOf(o))); }
+
 		/// <summary>An empty object: {}.</summary>
 		public JsValue NewObject() { return new JsValue(this, Used.EmptyObject()); }
 
@@ -213,6 +221,8 @@ namespace JsEngine
 		{
 			return file.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".mts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".cts", StringComparison.OrdinalIgnoreCase);
 		}
+
+		internal bool IsDisposed { get { return m_Runtime == null; } }
 
 		// The runtime, for a thread that may use it.
 		internal Runtime Used
@@ -366,8 +376,7 @@ namespace JsEngine
 			catch (Exception e)
 			{
 				// No filter: with the il2cpp before Unity 6 an exception that passes one loses its stack trace.
-				var ours = e as JsException;
-				return ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(this) ? r.Rethrow(ours.Value.For(this), ours.IsLimit) : r.FailFor(e);
+				return r.FailWith(e);
 			}
 		}
 	}

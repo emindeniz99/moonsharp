@@ -23,3 +23,5 @@ public class Refused
 public class Other { }
 [JsExport] public struct WithText { public string Text; }
 [JsExport] public class OfT<T> { }
+
+namespace Named { [JsExport] public class Map { } }

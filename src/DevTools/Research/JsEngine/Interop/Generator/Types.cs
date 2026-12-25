@@ -29,6 +29,13 @@ namespace JsEngine.Generator
 		}
 
 		// The name for scripts: that of the attribute, or the C# name; members begin with a small letter.
+		// The names that scripts would lose.
+		public static readonly HashSet<string> OfJavaScript = new HashSet<string>
+		{
+			"Object", "Function", "Array", "String", "Number", "Boolean", "Symbol", "BigInt", "Math", "JSON", "Reflect", "Proxy", "Promise", "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "WeakRef",
+			"Iterator", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError", "FinalizationRegistry", "ArrayBuffer", "DataView", "Infinity", "NaN"
+		};
+
 		public static string NameOf(ISymbol s)
 		{
 			AttributeData a = Attribute(s, "JsNameAttribute");
@@ -37,7 +44,7 @@ namespace JsEngine.Generator
 				return given;
 
 			if (s is ITypeSymbol)
-				return s.Name;
+				return s.Name == "Object" && s.ContainingNamespace.Name == "UnityEngine" ? "UnityObject" : s.Name; // JavaScript has an Object
 
 			// HP is hp, HPMax is hpMax, IsAlive is isAlive.
 			string n = s.Name;

@@ -1,7 +1,7 @@
 using System;
 using System.ComponentModel;
 
-namespace JsEngine
+namespace JsEngine.Generated
 {
 	// A call from a script to a member in C#, for generated code: arguments from 0 on, then one Return. Each method that gives false has set the error.
 	[EditorBrowsable(EditorBrowsableState.Never)]
@@ -160,7 +160,7 @@ namespace JsEngine
 			ref Value v = ref Runtime.Stack[m_At + 1 + k];
 
 			if (v.IsFunction)
-				value = Runtime.Script.Handle((JsFunction)v.Object).To(make);
+				value = Runtime.Types.Handle((JsFunction)v.Object).To(make);
 
 			return true;
 		}
@@ -284,7 +284,7 @@ namespace JsEngine
 				Runtime.Stack[m_To].SetEmpty(Tag.Null);
 			else
 			{
-				PlainObject o = Runtime.Script.ObjectOf(value);
+				PlainObject o = Runtime.Types.ObjectOf(value);
 
 				if (m_Extends)
 					o.IsClosed = false; // a class of the script extends this one: the engine gives it that prototype, and it may have fields

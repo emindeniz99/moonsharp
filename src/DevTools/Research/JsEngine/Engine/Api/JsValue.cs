@@ -94,6 +94,22 @@ namespace JsEngine
 		/// <summary>The truth value. Nothing is converted: an exception if this is something else.</summary>
 		public bool AsBoolean() { return Type == JsType.Boolean ? m_Value.IsTrue : throw Wrong("true or false"); }
 
+		/// <summary>
+		/// This function as a delegate, or the C# object that <see cref="Engine.Export"/> made this from. T is an exported type; null and undefined give null, and
+		/// anything else is an exception. Keep a delegate rather than asking again: calling it is the fastest way from C# into a script and makes no garbage.
+		/// </summary>
+		public T To<T>() where T : class
+		{
+			if (IsNullish)
+				return null;
+
+			if (m_Value.IsFunction && typeof(Delegate).IsAssignableFrom(typeof(T)))
+				return Owner.Used.Types.DelegateOf((JsFunction)m_Value.Object, typeof(T)) as T
+					?? throw new InvalidCastException(typeof(T) + " has no generated code in this engine: it needs [JsExport] and JsExports.AddTo(engine)");
+
+			return (m_Value.IsObject ? ((PlainObject)m_Value.Object).Data as T : null) ?? throw Wrong("a " + typeof(T).Name);
+		}
+
 		/// <summary>The property with this name, undefined if there is none. A getter of the script runs.</summary>
 		public JsValue Get(string name) { return Owner.Read(m_Value, Value.Of(Known(name))); }
 

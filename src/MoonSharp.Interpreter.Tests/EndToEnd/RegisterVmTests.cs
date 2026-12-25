@@ -1059,6 +1059,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"for i = 3.5, 1, -1 do " + far + " if i < 3 then break end end log(z)",
 				"for k, v in ipairs({ 5, 6 }) do " + far + " log(k, v) end for k, v in pairs({ q = 1 }) do " + far + " log(k, v) end",
 				"for a, b in function(s, c) if c < 3 then return c + 1, c end end, nil, 0 do " + far + " log(a, b) end log(z)",
+				// Two jumps to the end of an iteration over a local, and integers compared with floats and NaN, near and far.
+				"for i = 1, 6 do if i == 2 then continue end local a = i if a > 2.5 and a < 4.5 or a ~= a then continue end log(i, a, a <= 0/0, 1 >= a, a < 1.5) end",
+				"for i = 1, 6 do if i == 2 then continue end local a = i if a > 2.5 and a < 4.5 or a ~= a then continue end " + far + " log(i, a, a <= 0/0, 1 >= a, a < 1.5) end log(z)",
 				"local n = 0 while n < 2 do n = n + 1 " + far + " end log(n) repeat n = n - 1 " + far + " local e = n until e <= 0 log(n, z)",
 				"if x then " + far + " elseif z == 0 then log('no') " + far + " else " + far + " end log(z)",
 				"if x and z == 0 or z == 1 then log('wrong') " + far + " end log(not x and z < 1 or " + "0" + ") ::again:: " + far + " if z < 70000 then goto again end log(z)",
@@ -1078,6 +1081,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				{
 					Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
 					s.Options.RegisterVm = k == 1;
+					s.Options.LuauFeatures = LuauFeatures.All;
 					Assert.IsEmpty(Fallbacks(() => results[k] = s.DoString("local out = {} local function log(...) for _, v in ipairs({ ... }) do out[#out + 1] = tostring(v) end end local x, z = nil, 0 "
 						+ program + " return table.concat(out, ' ')", null, "long").String));
 				}

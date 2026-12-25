@@ -2726,7 +2726,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					if (less >= 0)
 					{
 						if (less == (op & 1))
-							pc = ins.C;
+							pc += ins.C;
 
 						continue;
 					}

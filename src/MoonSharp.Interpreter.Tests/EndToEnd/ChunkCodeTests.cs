@@ -487,7 +487,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 					s.DoString("coroutine.resume(keep) coroutine.resume(keep) assert(coroutine.status(keep) == 'dead') string.upper('a')");
 				});
-				s.MeasureMemory();
+				OnAnotherThread(() => s.MeasureMemory()); // it looks at every function of the coroutine
 				Assert.IsFalse(IsFreed(Named(s, "x")), body);
 				OnAnotherThread(() => s.RecycleCoroutine(s.Globals.Get("keep").Coroutine, s.DoString("return function() end")));
 				Assert.IsTrue(IsFreed(Named(s, "x")), body + ", recycled");

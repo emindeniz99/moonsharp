@@ -310,20 +310,28 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			while (jumps >= 0)
 			{
-				RInstr i = m_Code[jumps];
+				int next = NextJump(jumps);
 
 				if (m_Far)
 				{
 					SetWide(jumps, target);
-					jumps = i.Wide;
-					continue;
+				}
+				else
+				{
+					RInstr i = m_Code[jumps];
+					i.C = (short)Near(target - jumps - 1);
+					m_Code[jumps] = i;
 				}
 
-				int next = i.C;
-				i.C = (short)Near(target - jumps - 1);
-				m_Code[jumps] = i;
-				jumps = next == 0 ? -1 : jumps - next;
+				jumps = next;
 			}
+		}
+
+		// The one after jump in a list of Jump, or -1.
+		int NextJump(int jump)
+		{
+			RInstr i = m_Code[jump];
+			return m_Far ? i.Wide : i.C == 0 ? -1 : jump - i.C;
 		}
 
 		int Temporary(int count = 1)
@@ -1112,7 +1120,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		void EndIteration(int address)
 		{
-			for (int jump = m_Continues; jump >= 0; jump = m_Code[jump].C)
+			for (int jump = m_Continues; jump >= 0; jump = NextJump(jump))
 				EndSkipped(jump);
 
 			Patch(m_Continues, Here);

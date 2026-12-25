@@ -57,7 +57,7 @@ namespace JsEngine
 		long m_Deadline = long.MaxValue;
 
 		// In bytes, as Bytes of the objects count them.
-		public long MemoryLimit { get { return m_MemoryLimit; } set { m_MemoryLeft = m_MemoryLimit = value; } }
+		public long MemoryLimit { get { return m_MemoryLimit; } set { m_MemoryLeft = m_MemoryLimit = value; m_Names.MostStrong = (int)Math.Max(256, Math.Min(16384, value >> 10)); } }
 
 		// The time for one call from C#, 0 for none.
 		public int TimeLimitMs;
@@ -141,6 +141,18 @@ namespace JsEngine
 					return Stop("Error", "the time limit is over");
 
 				m_MemoryLeft = m_MemoryLimit - held;
+
+				// Much of it can be for names that are gone: only the collector says which.
+				if (m_MemoryLeft < m_MemoryLimit / 16 && m_Names.OldBytes > m_MemoryLimit / 8)
+				{
+					GC.Collect();
+					m_Names.Forget();
+
+					if (!new MemoryMeter().Measure(this, m_Deadline, out held))
+						return Stop("Error", "the time limit is over");
+
+					m_MemoryLeft = m_MemoryLimit - held;
+				}
 
 				if (m_MemoryLeft < m_MemoryLimit / 16)
 					return Stop("RangeError", "out of memory");

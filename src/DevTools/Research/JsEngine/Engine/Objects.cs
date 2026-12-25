@@ -29,6 +29,7 @@ namespace JsEngine
 		public readonly int Hash;
 		public readonly int Place; // in the index of a shape: another one for each name, so that no script can choose names that collide there
 		public Name Next; // in the table of the runtime
+		public bool IsUsed; // somebody asked the table for it since it looked for old ones here
 		public PlainObject Entries; // of a symbol that is a key of a WeakMap: what an object has in itself
 
 		public const int Bytes = 48;
@@ -47,15 +48,31 @@ namespace JsEngine
 		public override string ToString() { return Text ?? (IsPrivate ? Description : "Symbol(" + Description + ")"); }
 	}
 
+	// All names of a runtime by their texts. A script can make new ones for ever, o["enemy" + id], and most of them are garbage soon. Which ones only the collector knows, since C# can hold
+	// an object that no script reaches. So with more than MostStrong names those that nobody has asked for lately are held weakly. A smaller program never comes to that.
 	sealed class Names
 	{
+		// A name that is held weakly. WeakReference<T> is sealed, and with one object beside it an entry would be twice as large.
+		sealed class Old : WeakReference
+		{
+			public int Hash;
+			public Old Next;
+			public const int Bytes = 64;
+
+			public Old(Name n) : base(n) { }
+		}
+
 		readonly Name[] m_Recent = new Name[64];
 		// The last key that a script made, and its name: o[k] = o[k] + 1 asks twice.
 		string m_LastText;
 		Name m_LastName;
 		Name[] m_Buckets = new Name[256];
-		int m_Count;
+		int m_Count, m_Made, m_Hand; // m_Hand: the bucket where the next names get old
+		Old[] m_Old; // null until there are any
+		int m_OldCount, m_UnusedCount;
+		Old m_Unused; // entries whose names are gone, for the next ones: a new one costs much
 		public int Steps; // of a search that was long; who sees it counts them and sets it to 0
+		public int MostStrong = 16384;
 
 		// add: make it if there is none; else null then.
 		public Name Find(string text, bool add)
@@ -79,22 +96,34 @@ namespace JsEngine
 
 				if (n.Hash == hash && string.Equals(n.Text, text))
 				{
+					if (!n.IsUsed)
+						n.IsUsed = true;
+
 					if (ReferenceEquals(n.Text, text))
 						recent = n;
 					else
-					{
-						m_LastText = text;
-
-						if (!ReferenceEquals(m_LastName, n))
-							m_LastName = n;
-					}
+						IsLast(text, n);
 
 					return n;
 				}
 			}
 
+			if (m_OldCount > 0)
+			{
+				Name old = FindOld(text, hash);
+
+				if (old != null)
+				{
+					IsLast(text, old);
+					return old;
+				}
+			}
+
 			if (!add)
 				return null;
+
+			if (m_Count >= MostStrong)
+				Age();
 
 			if (m_Count++ == m_Buckets.Length)
 			{
@@ -109,9 +138,17 @@ namespace JsEngine
 					}
 			}
 
-			var name = new Name(text, null, hash, unchecked(m_Count * (int)2654435769), false);
+			var name = new Name(text, null, hash, unchecked(++m_Made * (int)2654435769), false);
 			Put(name);
 			return name;
+		}
+
+		void IsLast(string text, Name n)
+		{
+			m_LastText = text;
+
+			if (!ReferenceEquals(m_LastName, n))
+				m_LastName = n;
 		}
 
 		void Put(Name n)
@@ -121,11 +158,141 @@ namespace JsEngine
 			first = n;
 		}
 
+		// ---- the old ones ----
+
+		// Goes on through the buckets until a name was not asked for since the last round. With 8 buckets full of names in use there is room for one more.
+		void Age()
+		{
+			for (int k = 0, before = m_Count; k < 8 && m_Count == before; k++)
+			{
+				ref Name first = ref m_Buckets[m_Hand++ & (m_Buckets.Length - 1)];
+				Name n = first;
+				first = null;
+
+				for (Name next; n != null; n = next)
+				{
+					next = n.Next;
+					n.Next = null; // else it keeps the next one
+
+					if (n.IsUsed)
+					{
+						n.IsUsed = false;
+						Put(n);
+						continue;
+					}
+
+					m_Count--;
+					PutOld(n);
+				}
+			}
+		}
+
+		void PutOld(Name n)
+		{
+			if (m_Old == null)
+				m_Old = new Old[1024];
+			else if (m_OldCount >= m_Old.Length)
+			{
+				Forget();
+
+				if (m_OldCount > m_Old.Length / 4 * 3)
+				{
+					Old[] before = m_Old;
+					m_Old = new Old[2 * before.Length];
+
+					foreach (Old first in before)
+						for (Old o = first, next; o != null; o = next)
+						{
+							next = o.Next;
+							Put(o);
+						}
+				}
+			}
+
+			Old entry = m_Unused;
+
+			if (entry == null)
+				entry = new Old(n);
+			else
+			{
+				m_Unused = entry.Next;
+				m_UnusedCount--;
+				entry.Target = n;
+			}
+
+			entry.Hash = n.Hash;
+			Put(entry);
+			m_OldCount++;
+		}
+
+		void Put(Old o)
+		{
+			ref Old first = ref m_Old[o.Hash & (m_Old.Length - 1)];
+			o.Next = first;
+			first = o;
+		}
+
+		Name FindOld(string text, int hash)
+		{
+			int steps = 0;
+
+			for (Old o = m_Old[hash & (m_Old.Length - 1)]; o != null; o = o.Next)
+			{
+				if (++steps > 32)
+					Steps = steps;
+
+				if (o.Hash == hash && o.Target is Name n && string.Equals(n.Text, text))
+					return n;
+			}
+
+			return null;
+		}
+
+		// Takes out the names that the collector has taken.
+		public void Forget()
+		{
+			if (m_Old == null)
+				return;
+
+			for (int k = 0; k < m_Old.Length; k++)
+			{
+				Old o = m_Old[k];
+				m_Old[k] = null;
+
+				for (Old next; o != null; o = next)
+				{
+					next = o.Next;
+
+					if (o.IsAlive)
+					{
+						Put(o);
+						continue;
+					}
+
+					m_OldCount--;
+
+					if (m_UnusedCount < m_Old.Length / 2)
+					{
+						o.Next = m_Unused;
+						m_Unused = o;
+						m_UnusedCount++;
+					}
+				}
+			}
+		}
+
+		// What the entries of the old ones take. Most are for names that are gone, but nobody has looked yet.
+		public long OldBytes { get { return m_Old == null ? 0 : 8L * m_Old.Length + (long)Old.Bytes * (m_OldCount + m_UnusedCount); } }
+
+		// An old name counts where an object has it.
 		public void Visit(MemoryMeter meter)
 		{
 			foreach (Name first in m_Buckets)
 				for (Name n = first; n != null; n = n.Next)
 					meter.Add(n);
+
+			meter.Count(OldBytes);
+			meter.HasOldNames = m_OldCount > 0;
 		}
 	}
 
@@ -289,6 +456,14 @@ namespace JsEngine
 
 		public void Visit(MemoryMeter meter)
 		{
+			if (meter.HasOldNames)
+			{
+				meter.Add(m_Key);
+
+				for (int k = 0; k < Count && IsOwn; k++)
+					meter.Add(m_Keys[k]);
+			}
+
 			meter.Add(Proto);
 			meter.Add(m_Parent);
 			meter.Add(m_Next);

@@ -149,6 +149,16 @@ namespace JsEngine
 		public int Epoch;
 	}
 
+	enum CacheKind : byte { Read, Write, Define }
+
+	// What a place in a script that meets objects of several shapes finds without a search: see Runtime.SecondOf.
+	struct SecondCache
+	{
+		public PropertyCache First;
+		public Name Name;
+		public CacheKind Kind;
+	}
+
 	// An error between From and To (instructions, To not included) goes on at Target, with the error in Register. The innermost comes first.
 	struct Handler
 	{

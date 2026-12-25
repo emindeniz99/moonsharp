@@ -1182,6 +1182,8 @@ namespace JsEngine
 
 				if (m.Object.Kind != NodeKind.Super && !m.Optional && !m.Computed)
 				{
+					// What is in no register yet goes where the call wants it.
+					m_Next = f + 1;
 					int o = Register(m.Object);
 					m_Position = m.Property != null ? m.Property.Start : m.NameStart;
 					Emit(Op.Self, f, o, Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));

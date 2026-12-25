@@ -408,6 +408,8 @@ namespace JsEngine
 
 		// Stack[to] = this[k]; there: whether it has such an item.
 		// asks: a proxy is asked for `has` first; else there is something everywhere.
+		static bool IsThere(JsArray o, double k) { return o != null && o.Data == null && k < o.Length && !o.Items[(int)k].IsHole; }
+
 		bool ReadAt(int at, double k, int to, out bool there, bool asks = true)
 		{
 			if (Stack[at].IsArray)
@@ -610,13 +612,22 @@ namespace JsEngine
 
 			bool looksAtHoles = walk >= Walk.Find, back = walk >= Walk.FindLast;
 			int call = c + 2;
+			JsArray plain = Stack[at].IsArray ? (JsArray)Stack[at].Object : null;
 
 			for (double i = 0; i < length; i++)
 			{
 				double k = back ? length - 1 - i : i;
 				bool there;
 
-				if (!ReadAt(at, k, call + 1, out there, !looksAtHoles) || !Work(1))
+				if (IsThere(plain, k))
+				{
+					there = true;
+					Stack[call + 1].Set(ref plain.Items[(int)k]);
+				}
+				else if (!ReadAt(at, k, call + 1, out there, !looksAtHoles))
+					return false;
+
+				if (!Work(1))
 					return false;
 
 				if (!there && !looksAtHoles)
@@ -688,6 +699,7 @@ namespace JsEngine
 			// The result so far, and the registers of the call.
 			bool has = count > 1;
 			int call = c + 1;
+			JsArray plain = Stack[at].IsArray ? (JsArray)Stack[at].Object : null;
 
 			if (has)
 				Stack[c].Set(ref Stack[at + 2]);
@@ -697,7 +709,15 @@ namespace JsEngine
 				double k = back ? length - 1 - i : i;
 				bool there;
 
-				if (!ReadAt(at, k, call + 2, out there) || !Work(1))
+				if (IsThere(plain, k))
+				{
+					there = true;
+					Stack[call + 2].Set(ref plain.Items[(int)k]);
+				}
+				else if (!ReadAt(at, k, call + 2, out there))
+					return false;
+
+				if (!Work(1))
 					return false;
 
 				if (!there)

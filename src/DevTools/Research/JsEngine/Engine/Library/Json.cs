@@ -720,7 +720,7 @@ namespace JsEngine
 					if (m_Open != null)
 						m_Open.Remove(level.Object.Object);
 
-					return (!level.HasItems || NewLine()) && Write(isArray ? "]" : "}");
+					return (!level.HasItems || NewLine()) && Write(isArray ? ']' : '}');
 				}
 
 				int k = level.Next++;
@@ -768,12 +768,12 @@ namespace JsEngine
 				if (nothing && !isArray)
 					return true;
 
-				if (level.HasItems && !Write(","))
+				if (level.HasItems && !Write(','))
 					return false;
 
 				level.HasItems = true;
 
-				if (!NewLine() || !isArray && (!Quote((string)key.Object) || !Write(m_Gap.Length > 0 ? ": " : ":")))
+				if (!NewLine() || !isArray && (!Quote((string)key.Object) || !Write(':') || m_Gap.Length > 0 && !Write(' ')))
 					return false;
 
 				return nothing ? Write("null") : WriteValue();
@@ -884,7 +884,7 @@ namespace JsEngine
 					level.Count = o.Shape.Count;
 				}
 
-				return Push(level) && Write(level.IsList ? "[" : "{");
+				return Push(level) && Write(level.IsList ? '[' : '{');
 			}
 
 			bool IsOpen(object o)
@@ -909,7 +909,7 @@ namespace JsEngine
 				if (m_Gap.Length == 0)
 					return true;
 
-				if (!Write("\n") || !R.Work(Depth))
+				if (!Write('\n') || !R.Work(Depth))
 					return false;
 
 				for (int k = 0; k < Depth; k++)
@@ -924,14 +924,22 @@ namespace JsEngine
 				if (!Grow(s.Length + 2L) || !R.Work(s.Length >> 2))
 					return false;
 
-				m_Text[m_Length++] = '"';
-				int from = 0;
+				// Nearly all of it goes as it is.
+				ReadOnlySpan<char> all = s;
+				char[] text = m_Text;
+				int end = m_Length, from = 0;
+				text[end++] = '"';
 
-				for (int k = 0; k < s.Length; k++)
+				for (; from < all.Length && IsSimple(all[from]); from++)
+					text[end++] = all[from];
+
+				m_Length = end;
+
+				for (int k = from; k < all.Length; k++)
 				{
-					char c = s[k];
+					char c = all[k];
 
-					if (c >= ' ' && c != '"' && c != '\\' && !char.IsSurrogate(c))
+					if (IsSimple(c))
 						continue;
 
 					if (char.IsHighSurrogate(c) && k + 1 < s.Length && char.IsLowSurrogate(s[k + 1]))
@@ -948,7 +956,18 @@ namespace JsEngine
 					from = k + 1;
 				}
 
-				return Write(s, from, s.Length - from) && Write("\"");
+				return (from == all.Length || Write(s, from, s.Length - from)) && Write('"');
+			}
+
+			static bool IsSimple(char c) { return c >= ' ' && c != '"' && c != '\\' && (c < 0xD800 || c > 0xDFFF); }
+
+			bool Write(char c)
+			{
+				if (!Grow(1))
+					return false;
+
+				m_Text[m_Length++] = c;
+				return true;
 			}
 
 			bool Write(string s) { return Write(s, 0, s.Length); }

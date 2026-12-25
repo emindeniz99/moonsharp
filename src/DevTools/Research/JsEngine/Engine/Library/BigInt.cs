@@ -76,7 +76,7 @@ namespace JsEngine
 			bool Text(int at, string name, int radix, int to)
 			{
 				string text;
-				return IsThis(at, name) && ToText((BigInt)Unbox(R.Stack[at]).Object, radix, out text) && R.Return(to, Value.Of(text));
+				return IsThis(at, name) && ToText((BigInt)Unbox(R.Stack[at]).Object, radix, out text) && R.Return(to, text);
 			}
 
 			bool Wrapped(int at, int n, int to, bool isSigned)

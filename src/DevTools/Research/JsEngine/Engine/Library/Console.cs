@@ -145,7 +145,7 @@ namespace JsEngine
 		bool LabelArgument(int at, int count, out string label)
 		{
 			label = "default";
-			return count == 0 || Stack[at + 1].IsUndefined || ToText(ref Stack[at + 1], out label);
+			return count == 0 || Stack[at + 1].IsUndefined || (label = ToText(ref Stack[at + 1])) != null;
 		}
 
 		bool PrintTime(int at, int count, int to, string method)
@@ -276,7 +276,7 @@ namespace JsEngine
 
 						if (v.Is(Tag.Symbol))
 							text = v.Object.ToString();
-						else if (!ToText(ref self, out text))
+						else if ((text = ToText(ref self)) == null)
 							return false;
 
 						Append(b, text, 0, text.Length);

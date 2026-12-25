@@ -332,7 +332,10 @@ namespace JsEngine
 		bool CallLibrary(JsFunction f, JsFunction target, int at, int count, int to)
 		{
 			m_NativeTop = at + 1 + count;
-			NewTarget = target;
+
+			if (!ReferenceEquals(NewTarget, target))
+				NewTarget = target;
+
 			bool ok = f.Native(this, at, count, to);
 			m_NativeTop = 0;
 			return ok;
@@ -1302,12 +1305,20 @@ namespace JsEngine
 					case Op.Jmp:
 						goto jump;
 					case Op.JmpT:
-						if (stack[bp + i.A].Truthy)
-							goto jump;
+						{
+							ref Value v = ref stack[bp + i.A];
+
+							if (!v.IsJustFalse && (v.IsJustTrue || v.Truthy))
+								goto jump;
+						}
 						continue;
 					case Op.JmpF:
-						if (!stack[bp + i.A].Truthy)
-							goto jump;
+						{
+							ref Value v = ref stack[bp + i.A];
+
+							if (v.IsJustFalse || !v.IsJustTrue && !v.Truthy)
+								goto jump;
+						}
 						continue;
 					case Op.JmpNullish:
 						if (stack[bp + i.A].IsNullish)

@@ -138,7 +138,7 @@ namespace JsEngine
 				RejectPromise(promise, Error);
 			}
 
-			return Return(to, Value.Of(promise));
+			return Return(to, promise);
 		}
 
 		// The type that import(x, options) asks for. What is wrong with the options is a rejection.

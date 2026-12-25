@@ -31,7 +31,7 @@ jsengine() { # name, defines: ../JsEngine
   package system.runtime.compilerservices.unsafe 6.0.0 6c41b53e70e9eee298cff3a02ce5acdd15b04125589be0273f0566026720a762
   rm -rf "$1-dll"; mkdir "$1-dll"
   cp nuget/system.runtime.compilerservices.unsafe/lib/netstandard2.0/*.dll "$1-dll/" # not used: foreign wants a DLL
-  MAIN="$engine/Host/App.cs" foreign "$1" "" "$1-dll" ${2:+"-define:$2"} "$engine"/Engine/*.cs "$engine"/Engine/{Library,Api}/*.cs "$engine"/Interop/Runtime/*.cs "$here"/../JavaScriptOnRegisters/Parsing/*.cs "$here"/../JavaScriptRegExp/Engine/*.cs
+  MAIN="$engine/Host/App.cs" foreign "$1" "" "$1-dll" ${2:+"-define:$2"} "$engine"/Engine/*.cs "$engine"/Engine/{Library,Api}/*.cs "$here"/../JavaScriptOnRegisters/Parsing/*.cs "$here"/../JavaScriptRegExp/Engine/*.cs
 }
 build_js16() { jsengine js16 ""; }
 build_js24() { jsengine js24 JS_VALUE24; }

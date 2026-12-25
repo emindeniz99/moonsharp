@@ -61,7 +61,8 @@ namespace JsEngine
 		public Name Find(string text, bool add)
 		{
 			// Most keys are literals of the program, which are the very texts of their names.
-			ref Name recent = ref m_Recent[text.Length == 0 ? 0 : 7 * text.Length + text[0] + 3 * text[text.Length - 1] & (m_Recent.Length - 1)];
+			ReadOnlySpan<char> s = text; // the indexer of a text is a call
+			ref Name recent = ref m_Recent[s.Length == 0 ? 0 : 7 * s.Length + s[0] + 3 * s[s.Length - 1] & (m_Recent.Length - 1)];
 
 			if (recent != null && ReferenceEquals(recent.Text, text))
 				return recent;
@@ -286,39 +287,36 @@ namespace JsEngine
 		}
 
 		// Count of them; there can be more after them, or room.
-		Name[] Keys
+		Name[] Keys { get { return m_Keys ?? MakeKeys(); } }
+
+		// And the flags.
+		Name[] MakeKeys()
 		{
-			get
+			var keys = new Name[Count + Count / 2 + 1];
+			var flags = new Flags[keys.Length];
+			Shape s = this;
+
+			for (int k = Count - 1; k >= 0; k--, s = s.m_Parent)
 			{
-				if (m_Keys == null)
-				{
-					var keys = new Name[Count + Count / 2 + 1];
-					var flags = new Flags[keys.Length];
-					Shape s = this;
-
-					for (int k = Count - 1; k >= 0; k--, s = s.m_Parent)
-					{
-						keys[k] = s.m_Key;
-						flags[k] = s.m_Flags;
-					}
-
-					m_AllFlags = flags;
-					m_Keys = keys;
-				}
-
-				return m_Keys;
+				keys[k] = s.m_Key;
+				flags[k] = s.m_Flags;
 			}
+
+			m_AllFlags = flags;
+			return m_Keys = keys;
 		}
 
 		public Flags FlagsOf(int slot)
 		{
-			Name[] keys = Keys; // makes both
+			if (m_AllFlags == null)
+				MakeKeys();
+
 			return m_AllFlags[slot];
 		}
 
 		public int Find(Name name)
 		{
-			Name[] keys = m_Keys ?? Keys;
+			Name[] keys = m_Keys ?? MakeKeys();
 
 			if (Count > 8)
 			{

@@ -68,6 +68,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void StringUnits_ABinaryFileRefusesTextThatIsNoBytes()
 		{
+			if ((Script.GlobalOptions.Platform.FilterSupportedCoreModules(CoreModules.Preset_Complete) & CoreModules.IO) == 0)
+				return; // Unity
+
 			string name = System.IO.Path.GetTempFileName();
 
 			try

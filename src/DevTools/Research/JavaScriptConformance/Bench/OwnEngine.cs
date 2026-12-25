@@ -48,6 +48,7 @@ sealed class OwnEngine : IEngine
 
 		public Realm(TestFile test, Action<string> print)
 		{
+			Library.Buffers.Install(m_Runtime);
 			m_Runtime.Define("print", (r, at, n, to) =>
 			{
 				print(n > 0 ? r.TextOf(r.Stack[at + 1]) : "undefined");
@@ -87,7 +88,7 @@ sealed class OwnEngine : IEngine
 					evalScript: __evalScript,
 					gc: function () { },
 					createRealm: function () { __missing("createRealm"); },
-					detachArrayBuffer: function () { __missing("detachArrayBuffer"); },
+					detachArrayBuffer: function (b) { if (!b.detached) b.transfer(); },
 					get agent() { __missing("agent"); },
 					get AbstractModuleSource() { __missing("AbstractModuleSource"); }
 				};
@@ -148,7 +149,7 @@ sealed class OwnEngine : IEngine
 			}
 		}
 
-		public bool RunJobs() => false; // there are none yet
+		public bool RunJobs() { m_Runtime.RunJobs(); return false; }
 
 		public void Dispose() { }
 	}

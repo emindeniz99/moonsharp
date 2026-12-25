@@ -98,7 +98,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | `MoonSharp.Interpreter.dll`, `netstandard2.0` Release, as `tools/size/size.sh` builds it | Job `size` of `ci.yml`. It warns when the size is more than 512 bytes away from `tools/size/interpreter-dll.baseline` |
 | What MoonSharp adds to a NativeAOT program: `tools/size/probe` against `tools/size/hello` | The same job, a report without a baseline |
 | What MoonSharp adds to a Linux IL2CPP player, for each Unity version: `src/Unity/SizeProbe` | `unity.yml`. **Not run yet**, it needs the Unity secrets |
-| What the library, or a binding, adds to an IL2CPP program for x64 or ARM64: `src/DevTools/Research/UnityLocal/size.sh` | By hand, with Unity's il2cpp on the machine ([1.38 MB compressed on ARM64](research/2026-12-25-binding-size.md#the-library)) |
+| What the library, or a binding, adds to an IL2CPP program for x64 or ARM64: `src/DevTools/Research/UnityLocal/size.sh` | By hand, with Unity's il2cpp on the machine ([1.27 MB compressed on ARM64](research/2026-12-25-binding-size.md#the-library)) |
 | The generic code in an IL2CPP program, by class and by type: `tools/size/il2cpp-generics.py` | By hand, with Unity's il2cpp on the machine ([what it found](research/2026-12-25-il2cpp-generics.md)). `src/TestRunners/Il2cppInstructions` looks for new collections of structs in CI |
 
 The sections of a DLL are padded to 512 bytes, so the size moves in such steps. Two builds of one source are the same byte for byte.

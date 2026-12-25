@@ -242,6 +242,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   time it took, writing one 0.42 and calling a method 0.68 as IL2CPP code. Bindings then also read their arguments where
   they lie, which takes another eighth of the instructions of a method with two numbers; build the project again for
   that, bindings of an older generator keep working ([measurements](docs/research/2026-12-24-clr-calls.md#from-register-code)).
+- The library adds 228 KB less to the download of an IL2CPP game, 1.16 MB instead of 1.39 (compressed, ARM64, stripping level
+  High): LINQ, `HashSet`, `BigInteger`, .NET's date parser and the code to start a process no longer come with it
+  ([each step](docs/research/2026-12-25-binding-size.md#what-went)).
 - Generated bindings take about a third of the room: 72 KB instead of 205 for a game with 50 types and 1,150 members, compressed,
   as IL2CPP code for ARM64 ([what each kind of member costs](docs/research/2026-12-25-binding-size.md)). Build the project
   again for it.

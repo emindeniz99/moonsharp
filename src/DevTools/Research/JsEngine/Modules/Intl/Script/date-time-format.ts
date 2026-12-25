@@ -1,9 +1,9 @@
 // JsIntl 1 script
-// Intl.DateTimeFormat, and toLocaleString of dates. The same as ../DateTimeFormat.cs, ../DatePatterns.cs and ../DateTimeFormatter.cs: what is odd here has its reason there. It stands on
-// Intl.NumberFormat and Intl.Locale, whoever made them, on find, which gives a line of the data files, on keys, which gives the rest of the keys that begin with a text,
-// and on zone: the name of a time zone as the database has it, or that of the player for none; with a time its offset in seconds; and with a letter of a pattern what it is called then.
-(find: (locale: string, key: string) => string | undefined, keys: (locale: string, start: string) => string[], zone: (name?: string, time?: number, letter?: string, isLong?: boolean, locale?: string) => any) => {
+// Intl.DateTimeFormat, and toLocaleString of dates and of values of Temporal. The same as ../DateTimeFormat.cs, ../DatePatterns.cs, ../DateTimeFormatter.cs and ../TemporalDates.cs: what is odd here has its reason
+// there. It stands on Intl.NumberFormat and Intl.Locale, whoever made them.
+(own: Own) => {
 	"use strict";
+	const { find, keys, zone, temporal, looseOptions, option, labelled, finish, replace } = own;
 	type Part = { type: string, value: string, source?: string };
 	type Skeleton = { letters: string[], lengths: number[], types: number[] };
 	type Entry = { pattern: string, skeleton: Skeleton, isNamed: boolean };
@@ -25,17 +25,6 @@
 	// ---- lines ----
 
 	const split = (locale: string, key: string) => find(locale, key)?.split("|");
-
-	// "noon:öğle|night1:gece": what follows the label.
-	const labelled = (line: string | undefined, label: string): string | undefined => {
-		const at = line === undefined ? -1 : ("|" + line).indexOf("|" + label + ":");
-
-		if (at < 0)
-			return;
-
-		const from = at + label.length + 1, end = line!.indexOf("|", from);
-		return line!.slice(from, end < 0 ? undefined : end);
-	};
 
 	// Calls f with each run of one letter that is a part of a date and puts what it gives in its place. What is in quotes stays.
 	const change = (pattern: string, f: (run: string, letter: string, field: number, at: number) => string) =>
@@ -86,7 +75,7 @@
 	// ---- calendars ----
 
 	// Where the lines of each begin: after its own ones come those of all calendars but the Gregorian one, then those of that.
-	const calendars: Record<string, string | undefined> = { __proto__: null as any, gregory: "g.", iso8601: "ca.i.", buddhist: "ca.b.", japanese: "ca.j.", roc: "ca.r." };
+	const calendars: Record<string, string | undefined> = { __proto__: null as any, gregory: "g.", iso8601: "sh.i.", buddhist: "ca.b.", japanese: "ca.j.", roc: "ca.r." };
 	const hasCalendar = (locale: string, name: string) => name === "gregory" || name === "iso8601" || calendars[name] !== undefined && find(locale, "ca.n.date") !== undefined;
 	// The days since 1970 on which the Japanese eras began, from Meiji on, and the years.
 	const eras = [-36959, -20974, -15713, 6947, 18017], firstYears = [1868, 1912, 1926, 1989, 2019];
@@ -119,7 +108,7 @@
 		// Without the Gregorian ones: a pattern that is not there must not come from another calendar.
 		pattern(key: string) {
 			const start = calendars[this.calendar]!;
-			return find(this.locale, start + key) ?? (start === "g." || start === "ca.i." ? undefined : find(this.locale, "ca.n." + key));
+			return find(this.locale, start + key) ?? (start === "g." || start === "sh.i." ? undefined : find(this.locale, "ca.n." + key));
 		}
 
 		line(key: string) { return this.pattern(key) ?? find(this.locale, "g." + key); }
@@ -127,7 +116,7 @@
 
 		keys(start: string) {
 			const own = calendars[this.calendar]!, all = keys(this.locale, own + start);
-			return own === "g." || own === "ca.i." ? all : [...new Set([...keys(this.locale, "ca.n." + start), ...all])];
+			return own === "g." || own === "sh.i." ? all : [...new Set([...keys(this.locale, "ca.n." + start), ...all])];
 		}
 
 		// A date and a time as one text. style: 0 for full to 3 for short.
@@ -513,7 +502,7 @@
 
 	class Formatter {
 		locale!: string; data!: string; system!: string; zone!: string; zoneMinutes: number | undefined; digits!: string[] | undefined; patterns!: Patterns;
-		hour = ""; pattern = ""; skeleton = ""; dateStyle?: string; timeStyle?: string;
+		hour = ""; pattern = ""; skeleton = ""; asked = ""; hourLetter = ""; forKinds: (Formatter | undefined)[] = []; dateStyle?: string; timeStyle?: string;
 
 		clock(time: number): Clock {
 			const offset: number = this.zoneMinutes === undefined ? zone(this.zone, time) : 60 * this.zoneMinutes, local = time + 1000 * offset, days = Math.floor(local / 86400000), rest = local - 86400000 * days;
@@ -702,20 +691,6 @@
 
 	// ---- the options ----
 
-	const option = (o: any, key: string, allowed?: string[], missing?: string): string | undefined => {
-		let v = o[key];
-
-		if (v === undefined)
-			return missing;
-
-		v = `${v}`;
-
-		if (allowed && !allowed.includes(v))
-			throw new RangeError(`Value ${v} out of range for Intl options property ${key}`);
-
-		return v;
-	};
-
 	// In the one form that the value of such an option has.
 	const typeOption = (o: any, key: "calendar" | "numberingSystem") => {
 		const v = option(o, key);
@@ -784,9 +759,9 @@
 	};
 
 	// CreateDateTimeFormat. required and defaults: 1 for the date, 2 for the time, 3 for both.
-	const create = (locales: any, given: any, required: number, defaults: number): Formatter => {
-		const requested = Intl.getCanonicalLocales(locales), nothing: any = undefined;
-		const o = given === undefined ? { __proto__: null } : given === null ? nothing.options : Object(given), f = new Formatter();
+	// ownZone: that of a Temporal.ZonedDateTime, which writes it when a script asks for nothing.
+	const create = (locales: any, given: any, required: number, defaults: number, ownZone?: string): Formatter => {
+		const requested = Intl.getCanonicalLocales(locales), o = looseOptions(given), f = new Formatter();
 		option(o, "localeMatcher", ["lookup", "best fit"]);
 		const wishes = [typeOption(o, "calendar"), undefined, typeOption(o, "numberingSystem")];
 		const twelve = o.hour12, cycle = option(o, "hourCycle", cycles), first = Intl.NumberFormat.supportedLocalesOf(requested)[0], tag = first === undefined ? undefined : new Intl.Locale(first);
@@ -816,7 +791,12 @@
 		f.system = values[2]!;
 		f.patterns = patternsFor(f.data, values[0]!);
 		const hour = hourLetters[cycles.indexOf(values[1] ?? hourCycleOf(f.data))];
-		setZone(f, o.timeZone);
+		const wantedZone = o.timeZone;
+
+		if (ownZone !== undefined && wantedZone !== undefined)
+			throw new TypeError("a Temporal.ZonedDateTime has a time zone of its own, so timeZone cannot be an option");
+
+		setZone(f, ownZone ?? wantedZone);
 		let skeleton = "", hasDate = false, hasTime = false;
 		options.forEach((name, k) => {
 			let run = "";
@@ -849,6 +829,9 @@
 		if (f.system !== "latn")
 			f.digits = [...new Intl.NumberFormat("en", { numberingSystem: f.system, useGrouping: false }).format(9876543210)].reverse();
 
+		f.asked = skeleton;
+		f.hourLetter = hour;
+
 		if (f.dateStyle || f.timeStyle) {
 			if (skeleton)
 				throw new TypeError(`Can't set option ${options[letters.indexOf(skeleton[0].replace(/[HKk]/, "h").replace(/[Ov]/, "z"))]} when ${f.dateStyle ? "dateStyle" : "timeStyle"} is used`);
@@ -861,10 +844,68 @@
 		}
 
 		if (!(required & 1 && hasDate || required & 2 && hasTime))
-			skeleton += (defaults & 1 ? "yMd" : "") + (defaults & 2 ? hour + "ms" : "");
+			skeleton += (defaults & 1 ? "yMd" : "") + (defaults & 2 ? hour + "ms" : "") + (ownZone !== undefined && !/[zOv]/.test(skeleton) ? "z" : "");
 
 		setPattern(f, f.patterns.best(skeleton, true), hour);
 		return f;
+	};
+
+	// ---- values of Temporal: ../TemporalDates.cs ----
+
+	// By kind, without ZonedDateTime: the letters of a pattern that it has, and the parts that it is written with when a script asks for none.
+	const kinds = ["PlainDate", "PlainDateTime", "PlainYearMonth", "PlainMonthDay", "ZonedDateTime", "PlainTime", "Instant"];
+	const kindLetters = [/[^GyMLEcd]/g, /[zOv]/g, /[^GyML]/g, /[^MLd]/g, /^/, /[^aBhHKkmsS]/g, /^/], kindDefaults = ["yMd", "yMdhms", "yM", "Md", "", "hms", "yMdhms"];
+
+	const forTemporal = (f: Formatter, [kind, , calendar]: [number, number, string, string]): Formatter => {
+		if (kind === 4)
+			throw new TypeError("a Temporal.ZonedDateTime has a time zone of its own: call its toLocaleString, or format its toInstant()");
+
+		checkCalendar(f, kind, calendar);
+		const made = f.forKinds[kind] ??= newForKind(f, kind);
+
+		if (!made)
+			throw new TypeError(`nothing of a Temporal.${kinds[kind]} is among the parts that were asked for`);
+
+		return made;
+	};
+
+	const checkCalendar = (f: Formatter, kind: number, calendar: string) => {
+		if (kind < 5 && (kind === 2 || kind === 3 || calendar !== "iso8601") && calendar !== f.patterns.calendar)
+			throw new RangeError(`a Temporal.${kinds[kind]} of the calendar ${calendar} cannot be written in the calendar ${f.patterns.calendar}`);
+	};
+
+	const newForKind = (f: Formatter, kind: number): Formatter | undefined => {
+		const only = (skeleton: string) => skeleton.replace(kindLetters[kind], ""), isPart = /[^GzOv]/;
+		let pattern: string;
+
+		if (f.dateStyle || f.timeStyle) {
+			if (kind === 5 ? !f.timeStyle : !f.dateStyle && kind !== 1 && kind !== 6)
+				return;
+
+			const kept = only(f.skeleton);
+			pattern = kept === f.skeleton ? f.pattern : f.patterns.best(kept, true);
+		}
+		else {
+			let kept = only(f.asked);
+
+			// An era and a zone alone are no parts: the usual ones come with them.
+			if (!isPart.test(kept)) {
+				if (isPart.test(f.asked))
+					return;
+
+				kept += kindDefaults[kind].replace("h", f.hourLetter);
+			}
+
+			pattern = f.patterns.best(kept, true);
+		}
+
+		const made: Formatter = Object.assign(new Formatter(), f, { forKinds: [] });
+
+		if (kind !== 6)
+			made.zone = "UTC", made.zoneMinutes = 0;
+
+		setPattern(made, pattern, f.hourLetter);
+		return made;
 	};
 
 	const hourCycleOf = (locale: string) => new Intl.Locale(locale).getHourCycles()[0];
@@ -905,11 +946,31 @@
 		return Math.trunc(v) + 0;
 	};
 
-	const partsOf = (f: Formatter, v: any) => f.write(f.pattern, f.clock(v === undefined ? Date.now() : timeOf(+v)), []);
+	const partsOf = (f: Formatter, v: any): Part[] => {
+		const value = temporal(v);
+
+		if (!value)
+			return dateParts(f, v);
+
+		f = forTemporal(f, value);
+		return f.write(f.pattern, f.clock(value[1]), []);
+	};
+
+	const dateParts = (f: Formatter, v: any) => f.write(f.pattern, f.clock(v === undefined ? Date.now() : timeOf(+v)), []);
 
 	const rangeOf = (f: Formatter, from: any, end: any) => {
 		if (from === undefined || end === undefined)
 			throw new TypeError((from === undefined ? "startDate" : "endDate") + " cannot be undefined");
+
+		const first = temporal(from), second = temporal(end);
+
+		if (first || second) {
+			if (first?.[0] !== second?.[0])
+				throw new TypeError("a range of Temporal needs two values of one kind");
+
+			forTemporal(f, first!);
+			return forTemporal(f, second!).range(first![1], second![1]);
+		}
 
 		from = +from;
 		end = +end;
@@ -960,11 +1021,9 @@
 	}
 
 	const { constructor, ...methods } = Object.getOwnPropertyDescriptors(Methods.prototype);
-	Object.defineProperties(DateTimeFormat.prototype, { ...methods, [Symbol.toStringTag]: { value: "Intl.DateTimeFormat", configurable: true } });
+	Object.defineProperties(DateTimeFormat.prototype, methods);
+	finish(DateTimeFormat, "DateTimeFormat");
 	Object.defineProperty(DateTimeFormat, "prototype", { writable: false });
-	const { supportedLocalesOf } = { supportedLocalesOf(locales: any, options: any = undefined) { return Intl.NumberFormat.supportedLocalesOf(locales, options); } };
-	Object.defineProperty(DateTimeFormat, "supportedLocalesOf", { value: supportedLocalesOf, writable: true, configurable: true });
-
 	// ---- dates ----
 
 	const time = Date.prototype.getTime;
@@ -986,14 +1045,35 @@
 		};
 	};
 	const all = locale(3, 3), date = locale(1, 1), hours = locale(2, 2);
-	const { toLocaleString, toLocaleDateString, toLocaleTimeString } = {
-		toLocaleString(locales: any = undefined, options: any = undefined) { return all(this, locales, options); },
-		toLocaleDateString(locales: any = undefined, options: any = undefined) { return date(this, locales, options); },
-		toLocaleTimeString(locales: any = undefined, options: any = undefined) { return hours(this, locales, options); }
-	};
+	replace(Date.prototype, {
+		toLocaleString(this: any, locales: any = undefined, options: any = undefined) { return all(this, locales, options); },
+		toLocaleDateString(this: any, locales: any = undefined, options: any = undefined) { return date(this, locales, options); },
+		toLocaleTimeString(this: any, locales: any = undefined, options: any = undefined) { return hours(this, locales, options); }
+	});
 
-	for (const f of [toLocaleString, toLocaleDateString, toLocaleTimeString])
-		Object.defineProperty(Date.prototype, f.name, { value: f, writable: true, enumerable: false, configurable: true });
+	kinds.forEach((name, kind) => {
+		const proto = (globalThis as any).Temporal?.[name].prototype, wants = kind === 5 ? 2 : kind === 0 || kind === 2 || kind === 3 ? 1 : 3;
+		const functions = {
+			toLocaleString(this: any, locales: any = undefined, options: any = undefined) {
+				const value = temporal(this);
+
+				if (value?.[0] !== kind)
+					throw new TypeError("this is not a Temporal." + name);
+
+				let f = create(locales, options, wants, wants, value[3]);
+
+				if (kind === 4)
+					checkCalendar(f, kind, value[2]);
+				else
+					f = forTemporal(f, value);
+
+				return join(f.write(f.pattern, f.clock(value[1]), []));
+			}
+		};
+
+		if (proto)
+			replace(proto, functions);
+	});
 
 	return { DateTimeFormat };
 }

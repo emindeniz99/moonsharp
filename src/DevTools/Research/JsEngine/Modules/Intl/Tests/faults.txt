@@ -130,8 +130,8 @@ test dates-random
 == date-noon: 12 at night is 0 at noon
 file DateTimeFormatter.cs
 test dates
-- Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : (c.Hour + 11) % 12 + 1, length, Field.Hour, to);
-+ Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : c.Hour % 12, length, Field.Hour, to);
+- Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : (c.Hour + 11) % 12 + 1, length, PartName.Hour, to);
++ Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : c.Hour % 12, length, PartName.Hour, to);
 
 == date-period: the evening begins an hour late
 file DateTimeFormatter.cs
@@ -331,3 +331,51 @@ file Script/date-time-format.ts
 test zone-names
 - if (size === 0 && letter === "z" && (isUtc || this.zoneMinutes !== undefined))
 + if (size === 0 && letter === "z")
+
+== temporal-calendar: a month of another calendar is written
+file TemporalDates.cs
+test temporal
+- if (kind != TemporalKind.Time && kind != TemporalKind.Instant && (isPart || value.Calendar != "iso8601") && value.Calendar != f.Dates.Name)
++ if (false)
+
+== temporal-zone: a date without a zone is moved into that of the formatter
+file TemporalDates.cs
+test temporal
+- DateTimeFormatter other = f.For(kind == TemporalKind.Instant ? f.Zone : s_Plain);
++ DateTimeFormatter other = f.For(f.Zone);
+
+== script-temporal: a time is written for a script that wants a date
+file Script/date-time-format.ts
+test temporal
+- if (kind === 5 ? !f.timeStyle : !f.dateStyle && kind !== 1 && kind !== 6)
++ if (kind !== 5 && !f.dateStyle && kind !== 1 && kind !== 6)
+
+== script-spanish: "y" stays before iglesia
+file Script/list-format.ts
+test lists
+- if (!this.#locale.startsWith("es"))
++ if (!this.#locale.startsWith("ES"))
+
+== script-brackets: brackets within brackets are round
+file Script/display-names.ts
+test names
+- text = pattern.includes("（") ? text.replace(/（/g, "［").replace(/）/g, "］") : text.replace(/\(/g, "[").replace(/\)/g, "]");
++ text = `${text}`;
+
+== script-duration: 1,500 milliseconds are no second and a half
+file Script/duration-format.ts
+test durations
+- return [whole + Math.floor(nanos / 1e9), nanos % 1e9];
++ return [whole, nanos % 1e9];
+
+== script-case: I with a dot in Turkish
+file Script/texts.ts
+test texts
+- s = isUpper ? s.replace(/i/g, "İ") : s.replace(dotted, "i$1").replace(/İ/g, "i").replace(/I/g, "ı");
++ s = isUpper ? s.replace(/i/g, "İ") : s.replace(/İ/g, "i").replace(/I/g, "ı");
+
+== script-wide: a narrow form that is as the short one is not there
+file Script/shared.ts
+test durations
+- for (let k = "lsn".indexOf(width[0]); k >= 0; k--) {
++ for (let k = "lsn".indexOf(width[0]); k >= 0; k -= 2) {

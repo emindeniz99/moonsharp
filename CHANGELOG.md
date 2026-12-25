@@ -188,6 +188,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Changed
 
+- A Lua 5.5 script gets one value of a call or `...` that a named field follows, `{f(), x = 1}`, as Lua gives; a Lua 5.2 script keeps all of them
+  ([MIGRATING](docs/MIGRATING.md#a-named-field-after-a-call-or--cuts-it-to-one-value-in-lua-55)).
 - A script with a debugger attached runs as fast as without while there is nothing to look for: no step and no pause.
   It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register code. A
   breakpoint slows only the function that it is in, and a step over a long call takes 3 times as long as the call

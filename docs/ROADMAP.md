@@ -120,8 +120,6 @@ like `perf/register-paths` in these documents is such a branch. What somebody ca
 
 | Commit | What it brings |
 |---|---|
-| `3384f790` (`feat/registers-every-function`) | Register code for functions of more than 32,767 instructions, such as a file with a very long table: far jumps, and constants past the 32,768th. `refactor/one-engine` has done the other shapes of that branch its own way, and this one is what it still leaves to the stack engine |
-| `076a9810` (the same branch) | A Lua 5.5 script gets one value for a call or `...` that a named field follows: `{ f(), x = 1 }`, as in Lua 5.5.1. Here it gets all of them ([lua-differences.md](lua-differences.md)). A breaking change of 13 lines, before a release if at all |
 | `b92084f7` (`feat/typescript-definitions`, with the trial `ca1eee3e`) | `moonsharp-luacats --typescript`: declarations for TypeScriptToLua, with a page for users. It answers the trial that was planned on 2026-10-28. The LuaCATS generator has changed since, so it is a day of work and not a merge |
 
 ## Next: the engine

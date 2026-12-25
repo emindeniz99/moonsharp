@@ -417,7 +417,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An error that a script catches has no list of its calls](#an-error-that-a-script-catches-has-no-list-of-its-calls)
 
 </details>
-<details><summary><b>The language</b> (37)</summary>
+<details><summary><b>The language</b> (38)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [No name has a meaning for the interpreter](#no-name-has-a-meaning-for-the-interpreter)
@@ -456,6 +456,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The parser takes three texts as Lua does](#the-parser-takes-three-texts-as-lua-does)
 - [A single assignment evaluates its target first](#a-single-assignment-evaluates-its-target-first)
 - [Build symbols that are gone](#build-symbols-that-are-gone)
+- [A named field after a call or `...` cuts it to one value in Lua 5.5](#a-named-field-after-a-call-or--cuts-it-to-one-value-in-lua-55)
 
 </details>
 <!-- end of the index -->
@@ -6359,3 +6360,12 @@ and the dumps 505 KB, not 908.
 - **A statement whose first part is a function,** as `function t.f(a)` or `for k, v in function(s, c) ... end do`, has its own position when a debugger
   stops there. It had that of the function's parameters, and such a loop stopped twice, the first time there.
 - **A stack overflow while a chunk is entered** has the position of the call, as in Lua. It was that of the chunk's first statement.
+
+## A named field after a call or `...` cuts it to one value in Lua 5.5
+
+**Before:** `{f(), x = 1}` and `{..., n = select("#", ...)}` kept all the values of `f()` and of `...`, in every version of the language.
+
+**After:** a Lua 5.5 script gets one value there, as in Lua: only the last field of a constructor can give several. A Lua 5.2 script keeps all of them.
+
+**Affected:** Lua 5.5 scripts with a call or `...` as the last value of a list and a named field after it. There is no error, the other values are
+missing. Put the call last, `{x = 1, f()}`, or use `table.pack(...)`, which has `n`. Bytecode that an earlier build made keeps the old result.

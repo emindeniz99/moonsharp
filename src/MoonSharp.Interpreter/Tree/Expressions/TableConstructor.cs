@@ -71,6 +71,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			}
 
 			m_PositionalValues = lcontext.Expressions.Take(first);
+			int last = m_PositionalCount - 1;
+
+			// { f(), x = 1 }: Lua takes one value of a call or '...' that is not the last field. A Lua 5.2 script gets all of them, as with
+			// MoonSharp 2.0.0: old games write { ..., n = select("#", ...) }.
+			if (last >= 0 && m_FieldCount > 0 && m_Fields[m_FieldCount - 1].PositionalBefore > last && lcontext.Script.Lua55
+				&& RegisterCompiler.IsMulti(m_PositionalValues[last]))
+				m_PositionalValues[last] = new AdjustmentExpression(lcontext, m_PositionalValues[last]);
+
 			CheckTokenType(lcontext, TokenType.Brk_Close_Curly);
 		}
 

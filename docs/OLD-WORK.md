@@ -28,7 +28,7 @@ What is still worth taking is in [ROADMAP.md](ROADMAP.md), under "Not merged, an
 | `fix/pattern-limits` | `001cf834` | A merge of batch 2026-12-25-d into the limits for patterns | No change of its own; the limits are in `next` |
 | `feat/base-interface-members` | `879d2fca` | Members of the interfaces that an interface extends, inherited private setters, enums in Hardwire | In `next` as f766a44a, 36ac84e1 and a18ceb57 |
 | `feat/register-vm-default` | `52b3635f` | The register engine by default, and `REGISTER_VM` for the test runners | In `next` as bf63ab97 and 38b474cb |
-| `feat/registers-every-function` | `4a2c8171` | Register code for every shape of a function | `refactor/one-engine` does it another way. Left: functions of more than 32,767 instructions (3384f790), and one value before a named field in Lua 5.5 (076a9810). Both are in the ROADMAP |
+| `feat/registers-every-function` | `4a2c8171` | Register code for every shape of a function | `refactor/one-engine` does it another way. So it did, anew, functions of more than 32,767 instructions (3384f790) and one value before a named field in Lua 5.5 (076a9810) |
 | `fix/chunk-code-limit` | `d4a9d8b4` | Planted faults, made to fit the code again | In `next` as 8dd4f842, for newer code |
 | `fix/register-top` | `6eb948d7` | A test with two cases that NativeAOT counted as one | In `next`, word for word |
 | `fix/utf8-charpattern-il2cpp` | `a48bdee8` | `utf8.charpattern` without its surrogates in IL2CPP players | `next` repaired the same with a `char[]`, and `Il2cppInstructions` looks for such strings |

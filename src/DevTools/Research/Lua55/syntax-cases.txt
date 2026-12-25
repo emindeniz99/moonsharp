@@ -166,3 +166,25 @@ local _ENV = {} do global _ENV; y = 1 end
 global _ENV; local function g() local _ENV = {} z = 1 return z end return g()
 global _ENV, a; local function f() return a end
 do global _ENV, a end local x = a
+
+# several values that a named field follows are one
+local function two() return 1, 2 end local t = {two(), x = 3} return #t, t[1], t[2], t.x
+local function two() return 1, 2 end local t = {two(), x = 3,} return #t, t[1], t[2], t.x
+local function two() return 1, 2 end local t = {two(); [5] = 3;} return t[1], t[2], t[5]
+local function two() return 1, 2 end local t = {two(), [2] = 9} return t[1], t[2]
+local function two() return 1, 2 end local t = {two(), [1] = 9} return t[1], t[2]
+local function two() return 1, 2 end local t = {two(), [2] = two(), [3] = two()} return t[1], t[2], t[3], t[4]
+local function two() return 1, 2 end local t = {7, two(), two(), x = two(), y = two()} return #t, t[1], t[2], t[3], t[4], t.x, t.y
+local function two() return 1, 2 end local t = {two(), x = 3, two()} return #t, t[1], t[2], t[3], t[4], t.x
+local function two() return 1, 2 end local t = {x = 3, two()} return #t, t[1], t[2], t.x
+local function two() return 1, 2 end local t = {two(), {two(), x = 3}, y = {two()}} return #t, t[1], #t[2], t[2].x, #t.y
+local function two() return 1, 2 end local t = {(two()), x = 3} return #t, t[1], t[2], t.x
+local function none() end local t = {none(), x = 3} return #t, t[1], t.x
+local function none() end local t = {5, none(), x = none()} return #t, t[1], t[2], t.x
+local function f(...) return {..., n = select('#', ...)} end local t = f(4, nil, 6) return #t, t[1], t[2], t[3], t.n
+local function f(...) return {..., n = select('#', ...)} end local t = f() return #t, t[1], t.n
+local function f(...) return {n = select('#', ...), ...} end local t = f(4, 5, 6) return #t, t[1], t[2], t[3], t.n
+local function f(...) return {..., [...] = ...} end local t = f(4, 5) return #t, t[1], t[2], t[4]
+local s = 'a,b' local t = {s:gsub(',', ';'), x = 1} return #t, t[1], t[2], t.x
+local t = {table.unpack({1, 2, 3}), x = 1} return #t, t[1], t[2], t.x
+local log = '' local function f(x) log = log .. x return x, x end local t = {f('a'), x = f('b'), f('c'), [f('d')] = f('e')} return log, #t, t[1], t[2], t[3], t.x, t.d

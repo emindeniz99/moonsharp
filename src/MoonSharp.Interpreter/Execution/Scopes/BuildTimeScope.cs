@@ -13,7 +13,28 @@ namespace MoonSharp.Interpreter.Execution
 		public void PushFunction(IClosureBuilder closureBuilder, bool hasVarArgs)
 		{
 			m_ClosureBuilders.Add(closureBuilder);
-			m_Frames.Add(new BuildTimeScopeFrame(hasVarArgs));
+			m_Frames.Add(new BuildTimeScopeFrame(this, hasVarArgs));
+		}
+
+		// The blocks of the functions that are parsed, for the next ones: a block takes 200 bytes with its first locals.
+		BuildTimeScopeBlock m_FreeBlocks;
+
+		internal BuildTimeScopeBlock NewBlock(BuildTimeScopeBlock parent)
+		{
+			BuildTimeScopeBlock block = m_FreeBlocks;
+
+			if (block == null)
+				block = new BuildTimeScopeBlock();
+			else
+				m_FreeBlocks = block.TakeFree();
+
+			block.Begin(parent);
+			return block;
+		}
+
+		internal void Free(BuildTimeScopeBlock root)
+		{
+			m_FreeBlocks = root.Free(m_FreeBlocks);
 		}
 
 		// The blocks of the 'repeat' statements whose conditions are being parsed: more than one when a function in

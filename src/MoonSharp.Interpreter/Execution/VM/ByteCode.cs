@@ -866,7 +866,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public int Emit_BeginFn(RuntimeScopeFrame stackFrame)
 		{
-			return Emit(OpCode.BeginFn, stackFrame.Count, stackFrame.ToFirstBlock, reference: AddSymbolList(stackFrame.DebugSymbols.ToArray()));
+			return Emit(OpCode.BeginFn, stackFrame.Count, stackFrame.ToFirstBlock, reference: AddSymbolList(stackFrame.DebugSymbols));
 		}
 
 		public int Emit_Scalar()

@@ -37,4 +37,14 @@ static class Check
 
 		throw new Exception("no " + typeof(T).Name);
 	}
+
+	// The bytes that this thread has made so far. The il2cpp of Unity before 6 has no code for it, and ends the program: 0 there, so nothing is measured.
+	public static long Bytes()
+	{
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+		return 0;
+#else
+		return GC.GetAllocatedBytesForCurrentThread();
+#endif
+	}
 }

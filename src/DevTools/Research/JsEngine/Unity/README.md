@@ -88,6 +88,6 @@ var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your
 
 ## What nobody has tried yet
 
-The package is compiled with the compilers and assemblies of Unity 2022.3, 2021.3 and 6000.0, and its samples run without Unity, also as code of Unity's own il2cpp (6000.0, on
+The package is compiled with the compilers and assemblies of Unity 2022.3, 2021.3 and 6000.0, and its samples run without Unity, also as code of Unity's own il2cpp (2022.3 and 6000.0, on
 Linux). In a real editor, in a player and on a phone nobody has run it yet. The importer for
 `.js` is the part to look at first.

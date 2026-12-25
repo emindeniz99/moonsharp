@@ -60,6 +60,9 @@ static class BorderTests
 
 	static void Allocates(string what, Action once, long most)
 	{
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+		return; // Check.Bytes of Tests/Api says why
+#endif
 		for (int k = 0; k < 200; k++) once();
 
 		long before = GC.GetAllocatedBytesForCurrentThread();
@@ -245,10 +248,18 @@ static class BorderTests
 		Engine third = Make();
 		Equal("an object of an engine that is gone", third.Export(enemy).Get("hp").AsNumber(), 0.0);
 
-		// a script that saw an object does not keep it
-		WeakReference seen = See(hp);
-		GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
-		Equal("an object goes after the call", seen.IsAlive, false);
+		// a script that saw an object does not keep it. Unity's collector takes any number on the stack for a pointer and may keep one by chance; what the engine
+		// keeps it keeps in each round.
+		bool isGone = false;
+
+		for (int k = 0; k < 20 && !isGone; k++)
+		{
+			WeakReference seen = See(hp);
+			GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+			isGone = !seen.IsAlive;
+		}
+
+		Equal("an object goes after the call", isGone, true);
 
 		// garbage
 		var calls = s_Script.Run("calls").To<Runner>(); var props = s_Script.Run("props").To<Runner>();

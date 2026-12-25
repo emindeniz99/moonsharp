@@ -987,12 +987,15 @@ namespace MoonSharp.Interpreter
 					}
 
 					// The places that can have a breakpoint. For source code, the compiler registers them.
+					List<SourceRef> places = source.Refs;
+					SourceRef last = null;
+
 					for (int i = 0; i < chunk.Count; i++)
 					{
 						SourceRef sref = chunk.SourceOf(i);
 
-						if (sref != null && (source.Refs.Count == 0 || source.Refs[source.Refs.Count - 1] != sref))
-							source.Refs.Add(sref);
+						if (sref != null && sref != last)
+							places.Add(last = sref);
 					}
 
 					return function;

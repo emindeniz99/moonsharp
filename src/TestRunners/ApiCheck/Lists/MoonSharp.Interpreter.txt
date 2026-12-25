@@ -658,9 +658,15 @@ MoonSharp.Interpreter.FuzzySymbolMatchingBehavior.UpperFirstLetter:  = 1
 MoonSharp.Interpreter.FuzzySymbolMatchingBehavior: enum : int
 MoonSharp.Interpreter.IO.BinDumpBinaryReader..ctor(Stream s): public constructor
 MoonSharp.Interpreter.IO.BinDumpBinaryReader..ctor(Stream s, Encoding e): public constructor
-MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadInt32(): public override int
-MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadString(): public override string
-MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadUInt32(): public override uint
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadBoolean(): public sealed override bool
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadByte(): public sealed override byte
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadDouble(): public sealed override double
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadInt32(): public sealed override int
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadInt64(): public sealed override long
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadSByte(): public sealed override sbyte
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadString(): public sealed override string
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadUInt32(): public sealed override uint
+MoonSharp.Interpreter.IO.BinDumpBinaryReader.ReadUInt64(): public sealed override ulong
 MoonSharp.Interpreter.IO.BinDumpBinaryReader: class : BinaryReader, IDisposable
 MoonSharp.Interpreter.IO.BinDumpBinaryWriter..ctor(Stream s): public constructor
 MoonSharp.Interpreter.IO.BinDumpBinaryWriter..ctor(Stream s, Encoding e): public constructor

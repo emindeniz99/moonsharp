@@ -80,6 +80,7 @@ Nanoseconds per step, in brackets the ratio to the first column. Lower is faster
 | **geometric mean of the ratios** | **1.00** | **1.01** | **14.09** | **11.54** | **11.46** | **5.77** | **1.00** |
 
 - **Loading a script is the one thing where the fork is not far ahead**: 1.18 times for 2.0.0, and Lua-CSharp is faster than the fork (0.81).
+  Since then the fork loads this text in 0.86 of the time ([measured](../../../../docs/research/2026-12-25-load-time.md)); the engines were not compared again.
 - **`Reflection`**: 2.0.0 runs C# members through compiled expression trees by default. Its DLL does not notice here that nothing can be compiled, and they are
   interpreted. With `UserData.DefaultAccessMode = InteropAccessMode.Reflection` its calls are faster, so it has a column for them. Which of the
   two it picks in a player that the Unity editor built was not tried. The games use no C# objects.

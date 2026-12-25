@@ -36,7 +36,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			Token name = CheckTokenType(lcontext, TokenType.Name);
 
 			SourceRef = GotoToken.GetSourceRef(name);
-			lcontext.Source.Refs.Add(SourceRef);
+			lcontext.Refs.Add(SourceRef);
 
 			Label = name.Text;
 			m_LoopStackValues = lcontext.LoopStackValues;

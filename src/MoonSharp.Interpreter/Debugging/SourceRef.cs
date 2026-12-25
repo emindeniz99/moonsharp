@@ -7,11 +7,8 @@ namespace MoonSharp.Interpreter.Debugging
 	/// </summary>
 	public class SourceRef
 	{
-		/// <summary>
-		/// Gets a value indicating whether this location is inside CLR .
-		/// </summary>
-		public bool IsClrLocation { get; private set; }
-
+		// A load makes 30 to 60 of them per KB of source, and the chunk keeps those. il2cpp lays the fields out in this order: with
+		// the numbers and the flags together an object is 40 bytes, 64 with a reference between them.
 		/// <summary>
 		/// Gets the index of the source.
 		/// </summary>
@@ -33,6 +30,11 @@ namespace MoonSharp.Interpreter.Debugging
 		/// </summary>
 		public int ToLine { get; private set; }
 		/// <summary>
+		/// Gets a value indicating whether this location is inside CLR .
+		/// </summary>
+		public bool IsClrLocation { get; private set; }
+
+		/// <summary>
 		/// Gets a value indicating whether this instance is a stop "step" in source mode
 		/// </summary>
 		public bool IsStepStop { get; private set; }
@@ -41,11 +43,6 @@ namespace MoonSharp.Interpreter.Debugging
 		/// Gets a value indicating whether this instance is a breakpoint
 		/// </summary>
 		public bool Breakpoint;
-
-		/// <summary>
-		/// Gets a condition that must be met for execution to be halted at this breakpoint
-		/// </summary>
-		internal DynamicExpression BreakpointCondition;
 
 		/// <summary>
 		/// Gets a value indicating whether this instance cannot be set as a breakpoint

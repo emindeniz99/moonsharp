@@ -196,17 +196,7 @@ namespace JsEngine
 				Forget();
 
 				if (m_OldCount > m_Old.Length / 4 * 3)
-				{
-					Old[] before = m_Old;
-					m_Old = new Old[2 * before.Length];
-
-					foreach (Old first in before)
-						for (Old o = first, next; o != null; o = next)
-						{
-							next = o.Next;
-							Put(o);
-						}
-				}
+					Resize(2 * m_Old.Length);
 			}
 
 			Old entry = m_Unused;
@@ -223,6 +213,37 @@ namespace JsEngine
 			entry.Hash = n.Hash;
 			Put(entry);
 			m_OldCount++;
+		}
+
+		void Resize(int length)
+		{
+			Old[] before = m_Old;
+			m_Old = new Old[length];
+
+			foreach (Old first in before)
+				for (Old o = first, next; o != null; o = next)
+				{
+					next = o.Next;
+					Put(o);
+				}
+		}
+
+		// The collector ran because the memory is short: gives back what was for names that are gone.
+		public void Shrink()
+		{
+			if (m_Old == null)
+				return;
+
+			Forget();
+			m_Unused = null;
+			m_UnusedCount = 0;
+			int length = 1024;
+
+			while (length < m_OldCount)
+				length *= 2;
+
+			if (length < m_Old.Length)
+				Resize(length);
 		}
 
 		void Put(Old o)
@@ -249,7 +270,7 @@ namespace JsEngine
 		}
 
 		// Takes out the names that the collector has taken.
-		public void Forget()
+		void Forget()
 		{
 			if (m_Old == null)
 				return;

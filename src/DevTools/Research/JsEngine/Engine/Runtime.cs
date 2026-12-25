@@ -146,7 +146,7 @@ namespace JsEngine
 				if (m_MemoryLeft < m_MemoryLimit / 16 && m_Names.OldBytes > m_MemoryLimit / 8)
 				{
 					GC.Collect();
-					m_Names.Forget();
+					m_Names.Shrink();
 
 					if (!new MemoryMeter().Measure(this, m_Deadline, out held))
 						return Stop("Error", "the time limit is over");

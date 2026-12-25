@@ -94,6 +94,11 @@ namespace JsEngine
 		// The same for what cannot stop itself: the next jump back or call asks.
 		public void CountOnly(int units) { m_Countdown -= units; }
 
+		// While Engine.Tick calls a timer and then what promises have waiting: when the time for both is over. Without a limit, and at other times, the largest number.
+		public long TaskDeadline = long.MaxValue;
+
+		public long NewDeadline { get { return TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue; } }
+
 		// The time for what C# asks for begins now, if it does not ask from inside a script.
 		public void StartClock()
 		{
@@ -101,7 +106,7 @@ namespace JsEngine
 				return;
 
 			m_Stopped = false;
-			m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
+			m_Deadline = Math.Min(NewDeadline, TaskDeadline);
 		}
 
 		// True: go on.

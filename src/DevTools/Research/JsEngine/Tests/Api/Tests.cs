@@ -162,6 +162,56 @@ static class Tests
 		Check.That(Check.Throws<JsException>(() => engine.Run("while (true) setTimeout(() => 1, 1e9);")).IsLimit, "timers are memory");
 	}
 
+	// The limit is for a call of C#, however many timers are due in it, and no timer pays for the one before it.
+	static void TimersInTime()
+	{
+		var errors = new List<string>();
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 50, UnhandledError = e => errors.Add(e.IsLimit + "") });
+		engine.Run("var log = ''; for (let k = 0; k < 40; k++) setTimeout(() => { while (true) { } }, 0); setTimeout(() => log += 'late', 0);");
+		var watch = System.Diagnostics.Stopwatch.StartNew();
+		engine.Tick();
+		Check.That(watch.ElapsedMilliseconds < 1000, "one Tick took " + watch.ElapsedMilliseconds + " ms");
+		Check.Same("True", string.Join(",", errors));
+
+		for (int k = 0; k < 100 && engine.Global.Get("log").AsString() == ""; k++)
+			engine.Tick();
+
+		Check.Same("late|40", engine.Global.Get("log").AsString() + "|" + errors.Count);
+
+		// None of them is long, and all together are.
+		engine.Run("var n = 0; for (let k = 0; k < 100; k++) setTimeout(() => { n++; for (let i = 0; i < 300000; i++) { } }, 0);");
+		engine.Tick();
+		Check.That(engine.Global.Get("n").AsNumber() < 100, "some of them wait");
+
+		for (int k = 0; k < 1000 && engine.Global.Get("n").AsNumber() < 100; k++)
+			engine.Tick();
+
+		Check.Same("100|40", engine.Global.Get("n").AsNumber() + "|" + errors.Count);
+
+		// What a host does about an error has its own time.
+		var after = new List<string>();
+		Engine second = null;
+		second = new Engine(new EngineOptions { TimeLimitMs = 50, UnhandledError = e => after.Add(second.Run("let s = 0; for (let k = 0; k < 100000; k++) s += k; s").AsNumber() + "") });
+		second.Run("setTimeout(() => { while (true) { } }, 0);");
+		second.Tick();
+		Check.Same("4999950000", string.Join(",", after));
+
+		// An exception of the host in the middle of it
+		using var third = new Engine(new EngineOptions { TimeLimitMs = 50, UnhandledError = e => throw new InvalidOperationException("the host") });
+		third.Run("setTimeout(() => { throw 1; }, 0);");
+		Check.Throws<InvalidOperationException>(() => third.Tick());
+		System.Threading.Thread.Sleep(60);
+		Check.Same(4999950000.0, third.Run("let s = 0; for (let k = 0; k < 100000; k++) s += k; s").AsNumber());
+
+		// Many timers that are due together
+		using var many = new Engine();
+		many.Run("var n = 0; for (let k = 0; k < 200000; k++) setTimeout(() => n++, k % 7);");
+		watch.Restart();
+		many.Tick(1);
+		Check.Same(200000.0, many.Global.Get("n").AsNumber());
+		Check.That(watch.ElapsedMilliseconds < 1500, "200,000 timers took " + watch.ElapsedMilliseconds + " ms");
+	}
+
 	static void Timers()
 	{
 		var errors = new List<string>();

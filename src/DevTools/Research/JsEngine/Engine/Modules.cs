@@ -256,16 +256,22 @@ namespace JsEngine
 			if (ModuleLoader != null)
 			{
 				// What the loader does with the engine is inside of this call, and it must not see modules that are there without what they import.
+				int before = m_NativeTop;
 				m_IsLoading = true;
 				m_NativeDepth++;
+				m_NativeTop = Top(); // import() is an instruction and no library function: what the loader reserves comes after the registers of the script
 
 				try { source = ModuleLoader(specifier, referrer); }
 				finally
 				{
+					m_NativeTop = before;
 					m_IsLoading = false;
 					m_NativeDepth--;
 				}
 			}
+
+			if (m_Stopped)
+				return false; // a limit that came while the loader looked
 
 			if (source == null)
 				return Fail("Error", "Cannot find module '" + specifier + "'" + (referrer.Length > 0 ? " imported from " + referrer : ""));

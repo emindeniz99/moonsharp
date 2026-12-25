@@ -357,6 +357,13 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 ### Fixed
 
+- The exception of an endless recursion keeps 200 calls and 17 KB; it kept 131,072 calls and 10 to 20 MB, which no memory limit counted
+  ([MIGRATING](docs/MIGRATING.md#an-exception-keeps-200-calls-of-a-deep-stack)).
+- Many structs of C#, such as `Vector2Int`, as keys of one table: a read takes the same time for any number of them; it was 7 to 18 µs with 4,000.
+  The table keeps a copy of the key ([MIGRATING](docs/MIGRATING.md#a-struct-of-c-as-a-table-key-is-found-by-its-value-and-the-table-keeps-a-copy)).
+- An argument that does not fit a C# method names the method too: "bad argument #2 'health' to 'Spawn' (int expected, got string)".
+- NativeAOT and IL2CPP before Unity 2022.1: a table for an `IEnumerable<short>` works with generated bindings, and else gives an error that `pcall`
+  catches and that says what to write.
 - Two threads that load into one `Script` at the same time, or a call during a load, are refused with a clear message; the loads failed now and then with .NET exceptions.
 - A table that takes more than half of the memory limit can add and remove keys, and `Table.CollectDeadKeys` never raises "not enough memory".
 - **A script could outlive its stop.** When a C# function called the script again and caught every exception, a stop by
@@ -406,7 +413,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - On .NET 11 a number of a script gave a C# `decimal` too many digits (0.1 was 0.1000000000000000055511151231, as .NET 11's own cast
   gives), and `os.date("*t")` had `isdst = false` in the first of the two hours when summer time ends. Both are as on .NET 10.
 - With a memory limit, a deep recursion could hold 2.7 times the limit for a moment: the stack doubled and was counted
-  afterwards. It is counted first now, and refused without the larger array.
+  afterwards. It is counted first now, and refused without the larger array. A message handler of `xpcall` and a `__close` get a small room
+  of their own then, 256 values and 64 calls, and a handler that needs more memory than there is leaves the error as it was
+  ([docs/MIGRATING.md](docs/MIGRATING.md)).
 - With a memory limit, a long string that C# hands to a script again and again counts once until the next measurement. A property of
   1.5 million characters used up the room of 8 MB at every second read, and each time everything the script holds was measured.
 - `table.unpack` of many values under a memory limit fails before it makes the list of the results: 900,000 nils were 7 MB under any
@@ -419,6 +428,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - On .NET 9 and later a script could end the process: a `__tostring` that is `tostring` (or `print`, `string.format`) on a thread with up to
   1.5 MB of stack, .NET's default for all but the main thread. So could C# that calls itself through `ScriptExecutionContext.Call`: a
   callback, a registered method, a userdata with `__call`. They give the error "C stack overflow" again, as on .NET 8.
+- On Mono for ARM64 Linux a recursion through C# (`string.gsub`, `table.sort`, a delegate) on a thread with a stack of 1 MB or less ended the
+  process. It gives the error "C stack overflow" now.
 - Three things on IL2CPP, for types without generated bindings ([docs/MIGRATING.md](docs/MIGRATING.md)). A Lua function passed as `Action<int>` on Unity
   2021.3 is refused at once with the fix in the message, not when the game calls it. A left out `Fruit? f = Fruit.Plum` was a random
   number before Unity 6 and is an error now. A generic extension method that does not fit the type is not offered.

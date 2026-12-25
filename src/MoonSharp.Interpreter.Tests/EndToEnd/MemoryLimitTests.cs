@@ -1133,6 +1133,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// A list of numbers takes 8 bytes a value until something else is stored in it. table.insert and table.remove moved the
+		// values and then made that store: refused, the list had one value twice and had lost another.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_ARefusedInsertOrRemoveLeavesTheListAsItWas(bool lua55)
+		{
+			foreach (string call in new[] { "table.remove, t, 1", "table.remove, t, 25000", "table.insert, t, 1, 'x'", "table.insert, t, 25000, {}", "table.insert, t, 1, 0.5", "table.move, t, 2, 50001, 1",
+				"table.remove, setmetatable(t, {}), 1", "table.insert, setmetatable(t, {}), 1, 'x'" })
+			{
+				if (!lua55 && (call.EndsWith("0.5") || call.StartsWith("table.move")))
+					continue; // 5.2 has one kind of number and no table.move
+
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				DynValue run = s.DoString("t = {} for i = 1, 50000 do t[i] = i end return function() return (pcall(" + call + ")) end");
+				DynValue wrong = s.DoString("return function() if #t ~= 50000 then return #t end for i = 1, 50000 do if t[i] ~= i then return i end end return 0 end");
+				s.MemoryLimit = s.MeasureMemory() + 600000;
+				Assert.IsFalse(s.Call(run).Boolean, call);
+				Assert.AreEqual(0, s.Call(wrong).Number, call);
+			}
+		}
+
 		// The value stack doubles, and the new array was counted when it was there: a script held twice its limit. The handler of
 		// xpcall sees the stacks as they are at the error.
 		[TestCase(false, false)]
@@ -1175,6 +1196,137 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				Assert.AreEqual(48, refused, function);
 			}
+		}
+
+		// A refused growth leaves the stack full, and a handler needs a place on it.
+		[TestCase(false, false)]
+		[TestCase(false, true)]
+		[TestCase(true, false)]
+		[TestCase(true, true)]
+		public void MemoryLimit_ALuaHandlerSeesTheError(bool lua55, bool registers)
+		{
+			foreach (string call in new[] { "return function() return xpcall(f, handler, 1) end", "return function() return coroutine.wrap(function() return xpcall(f, handler, 1) end)() end" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = registers;
+				DynValue run = s.DoString(@"
+					local function f(n) local a, b, c, d, e, f2, g, h = n, n, n, n, n, n, n, n return f(n + 1) + a end
+					local function mark(m) return 'H:' .. tostring(m) end
+					-- an error in it ends in its own handler, which gets no second reserve
+					local function handler(m) xpcall(error, function() local t = {} for i = 1, 3 do t[i] = mark(m) end end, 1) return mark(m) end " + call);
+				int handled = 0;
+
+				for (int k = 0; k < 200; k++)
+				{
+					long held = s.MeasureMemory();
+					s.MemoryLimit = held + 30000 + 2003 * k;
+					string message = s.Call(run).Tuple[1].String;
+					s.MemoryLimit = 0;
+					StringAssert.Contains("not enough memory", message, "limit " + k);
+					handled += message.StartsWith("H:") ? 1 : 0;
+				}
+
+				Assert.AreEqual(200, handled, call);
+			}
+		}
+
+		[TestCase(false, false)]
+		[TestCase(false, true)]
+		[TestCase(true, false)]
+		[TestCase(true, true)]
+		public void MemoryLimit_EveryCloseIsTriedAfterTheError(bool inCoroutine, bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = registers;
+			DynValue run = s.DoString(@"
+				local t = {} for i = 1, 1500 do t[i] = i end
+				local function cnt(...) return select('#', ...) end
+				local big = setmetatable({}, { __close = function(o, e) closed = closed + 1 local u = { table.unpack(t) } end })
+				local small = setmetatable({}, { __close = function() closed = closed + 100 end })
+				local function op() local x <close> = big made = made + 1 local y <close> = small made = made + 100 return cnt(table.unpack(t)) end
+				made, closed = 0, 0
+				return function() made, closed = 0, 0 " + (inCoroutine ? "coroutine.wrap(function() pcall(op) end)()" : "pcall(op)") + " end");
+			int ran = 0;
+
+			for (int k = 1; k <= 600; k++)
+			{
+				s.MemoryLimit = s.MeasureMemory() + 300 * k;
+
+				try { s.Call(run); }
+				catch (ScriptRuntimeException) { Assert.AreEqual(0, s.Globals.Get("made").Number, "limit " + k); } // no room for the coroutine
+
+				s.MemoryLimit = 0;
+				Assert.AreEqual(s.Globals.Get("made").Number, s.Globals.Get("closed").Number, "limit " + k);
+				ran += s.Globals.Get("made").Number > 0 ? 1 : 0;
+			}
+
+			Assert.Greater(ran, 400);
+		}
+
+		// The reserve goes back: errors in handlers, one after the other or one in the other, do not add up.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_TheReserveOfAHandlerGoesBack(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = registers;
+			long most = 0;
+			s.Globals["measure"] = (Action)(() => most = Math.Max(most, s.MeasureMemory()));
+			DynValue run = s.DoString(@"
+				local function deep(n) local a, b, c, d = n, n, n, n return deep(n + 1) + a end
+				local function handler(m) measure() pcall(deep, 1) coroutine.wrap(function() xpcall(deep, function(m) measure() pcall(deep, 1) measure() end, 1) end)() measure() return m end
+				local function nested(n) if n > 0 then return xpcall(nested, handler, n - 1) end return deep(1) end
+				return function() for i = 1, 20 do xpcall(deep, handler, 1) nested(5) measure() end end");
+
+			int bad = 0;
+
+			for (int k = 0; k < 100; k++)
+			{
+				long limit = s.MeasureMemory() + 20000 + 1511 * k;
+				s.MemoryLimit = limit;
+				most = 0;
+
+				try { s.Call(run); }
+				catch (ScriptRuntimeException) { most = long.MaxValue; } // no memory outside of every xpcall
+
+				s.MemoryLimit = 0;
+				bad += most > limit ? 1 : 0;
+			}
+
+			// 7 and 12: limits too small for the script, and a little more than the limit until the next measurement. When the
+			// room of the 40 handlers stays, 60 and more.
+			Assert.Less(bad, 25);
+		}
+
+		// A coroutine has stacks of its own. With a reserve for each, a script could hold as many as it nests handlers.
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_OneHandlerAtATimeHasAReserve(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = registers;
+			DynValue run = s.DoString(@"
+				local function deep(n) local a, b, c, d = n, n, n, n return deep(n + 1) + a end
+				local function inner(m) return 'inner ' .. m end
+				local function outer(m) return select(2, coroutine.wrap(function() return xpcall(deep, inner, 1) end)()) end
+				return function() return select(2, xpcall(deep, outer, 1)) end");
+			int ran = 0, limits = 200;
+
+			for (int k = 0; k < limits; k++)
+			{
+				s.MemoryLimit = s.MeasureMemory() + 21511 + 1511 * k;
+				string message;
+
+				try { message = s.Call(run).String; }
+				catch (ScriptRuntimeException ex) { message = ex.Message; } // the limit is too small for the calls around it
+
+				s.MemoryLimit = 0;
+				StringAssert.Contains("not enough memory", message);
+				ran += message.StartsWith("inner") ? 1 : 0;
+			}
+
+			// 0 and 43, where the stack had room without one; 125 when each stack gets one.
+			Assert.Less(ran, 70);
 		}
 	}
 }

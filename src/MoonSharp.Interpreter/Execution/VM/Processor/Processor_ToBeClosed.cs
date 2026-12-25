@@ -130,6 +130,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (handler.Type != DataType.Function && handler.Type != DataType.ClrFunction && GetMetamethod(handler, "__call") == null)
 				throw new ScriptRuntimeException("attempt to call a {0} value (metamethod 'close')", handler.Type.ToLuaTypeString());
 
+			Processor runs = context.Processor; // not this one for coroutine.close
+			bool recovers = runs.BeginRecovery();
+
+			try
+			{
+				CallClose(context, handler, v, error, location);
+			}
+			finally
+			{
+				if (recovers)
+					runs.EndRecovery();
+			}
+		}
+
+		private void CallClose(ScriptExecutionContext context, DynValue handler, DynValue v, DynValue error, SourceRef location)
+		{
 			// The host's own clean-up (a file, a lock) runs at the last level of the native stack too, where a
 			// call is refused: the level that opened the value has room for one C# function.
 			if (handler.Type == DataType.ClrFunction)

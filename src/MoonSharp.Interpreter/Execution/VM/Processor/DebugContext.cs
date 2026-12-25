@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Diagnostics;
 
@@ -28,6 +27,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return attached != null && attached.Watching && DebuggerEnabled ? attached : null;
 				}
 			}
+
+			// While Processor.BeginRecovery gives its reserve: one for the Script, not for each coroutine.
+			public bool Recovering;
 
 			// How many SourceRefs have a breakpoint that Processor.SetBreakpoint has set.
 			public int Breakpoints;
@@ -123,7 +125,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public Exception ClrException;
 			public bool InClrException;
 
-			ConditionalWeakTable<Processor, FrameTraces> m_Traces = new ConditionalWeakTable<Processor, FrameTraces>();
+			// What the traces that hold now were made for. Each coroutine has its own and takes them with it.
+			object m_TracesFor = new object();
 			Processor m_TracedProcessor;
 			FrameTraces m_TracedFrames;
 
@@ -137,7 +140,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// After a while without the debugger, a frame can be another one than the one traced at its depth.
 			public void ForgetTraces()
 			{
-				m_Traces = new ConditionalWeakTable<Processor, FrameTraces>();
+				m_TracesFor = new object();
 				m_TracedProcessor = null;
 			}
 
@@ -145,7 +148,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				if (processor != m_TracedProcessor)
 				{
-					m_TracedFrames = m_Traces.GetValue(processor, _ => new FrameTraces());
+					if (processor.m_FrameTraces == null || processor.m_FrameTraces.For != m_TracesFor)
+						processor.m_FrameTraces = new FrameTraces(m_TracesFor);
+
+					m_TracedFrames = processor.m_FrameTraces;
 					m_TracedProcessor = processor;
 				}
 
@@ -158,9 +164,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
+		FrameTraces m_FrameTraces;
+
 		private class FrameTraces
 		{
+			public readonly object For;
 			public FrameTrace[] Items = new FrameTrace[8];
+
+			public FrameTraces(object tracesFor)
+			{
+				For = tracesFor;
+			}
 		}
 
 		// Where one frame was when the debugger last saw it.

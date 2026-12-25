@@ -488,6 +488,7 @@ static class Awaits
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		if (args.Length < 2)
 		{
 			Console.Error.WriteLine("usage: awaits harness.lua programs.txt [seed] [differences to show of a kind] [only this program]");

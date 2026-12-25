@@ -186,6 +186,7 @@ static partial class GameStart
 
 	static int Main(string[] args)
 	{
+		Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
 		s_Dir = args[0];
 #if ENABLE_IL2CPP
 		s_CountBytes = args.Length > 3;

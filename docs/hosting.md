@@ -684,8 +684,8 @@ option on Linux x64, no longer an experiment, under these conditions:
 Prefer the NativeAOT backend there: no .NET install, 38 ms start, full speed
 from the first call and the smallest memory. Prefer CoreCLR when scripts call
 registered C# types: under NativeAOT, a conversion to a collection of a value
-type the app never instantiates has no native code
-([ROADMAP.md](ROADMAP.md#open-c-types-and-calls)).
+type the app never instantiates has no native code. The error says so and what
+to write, and generated bindings write it.
 
 The worker stays the default, and this branch does not change it:
 
@@ -837,6 +837,8 @@ script normally holds (`MeasureMemory`). The measurements are in
 - Memory that is used only while a function runs, such as a text that
   `string.gsub` builds next to its result. The compiler's syntax trees do count
   while a `load` runs, with 128 bytes per token.
+- The calls that an error passes, while it leaves them: 120 bytes a call for the host (`ScriptRuntimeException.CallStack`), and in a
+  coroutine 72 more for `debug.traceback`. With 16,000 calls 3 MB, gone when the error is handled.
 - Between two walks a script close to its limit can go up to a quarter over it.
 - Garbage: the .NET heap holds it until the collector runs.
 

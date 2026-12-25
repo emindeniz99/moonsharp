@@ -212,6 +212,7 @@ static class P
 
     static int Main(string[] args)
     {
+        Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed; // these programs load what string.dump and Script.Dump give
         UserData.RegisterType<Host>();
         UserData.RegisterType<AttributeTargets>();
         UserData.RegisterType<int[]>();

@@ -290,6 +290,9 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 			LuaValue value = args.GetLuaValue(args.Count - 1);
 
+			if (position < end)
+				t.Table.LeaveListFor(ref value);
+
 			for (long i = end; i > position; i--)
 			{
 				Set(executionContext, t, i, Get(executionContext, t, i - 1));
@@ -321,6 +324,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				return TableModule.remove(executionContext, args);
 
 			LuaValue removed = Get(executionContext, t, position);
+			LuaValue nil = LuaValue.Nil;
+
+			if (position < size)
+				t.Table.LeaveListFor(ref nil);
 
 			for (; position < size; position++)
 			{
@@ -330,7 +337,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					executionContext.LibraryWork(1024);
 			}
 
-			Set(executionContext, t, position, LuaValue.Nil);
+			Set(executionContext, t, position, nil);
 			return removed.Type == DataType.Nil ? DynValue.Nil : executionContext.Result(removed);
 		}
 
@@ -442,6 +449,13 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 
 				// Backwards when the ranges overlap and the target is behind the source.
 				bool forward = to > end || to <= from || target.Table != source.Table;
+
+				// table.move(t, 2, #t + 1, 1) stores a nil last.
+				if (to < from && target.Table == source.Table && end <= int.MaxValue)
+				{
+					LuaValue last = source.Table.RawGetValue((int)end);
+					source.Table.LeaveListFor(ref last);
+				}
 
 				for (long k = 0; k < count; k++)
 				{

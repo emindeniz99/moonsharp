@@ -1450,10 +1450,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The handler can call Lua, and the stack moves when it grows. The instruction that runs may hold the array
 			// or a ref into it.
 			if (m_ValueStack.Items != items)
-			{
 				m_ValueStack.MoveBack(items);
-				m_ChargedStack = items.Length;
-			}
 		}
 
 		internal void AddLibraryWork(int units)
@@ -1489,6 +1486,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptRuntimeException("string length overflow");
 
 			LibraryWork(length >> 4);
+		}
+
+		/// <summary>
+		/// Counts the values of a list that an instruction copies, '...' or the results of a call: a step for four, as for the
+		/// arguments of a call. One value costs nothing.
+		/// </summary>
+		private void ListWork(ref LuaValue v)
+		{
+			if (v.Type == DataType.Tuple)
+			{
+				int count = ListLength(ref v);
+
+				if (count >= 64)
+					LibraryWork(count >> 2);
+			}
 		}
 
 		/// <summary>
@@ -2208,9 +2220,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			frame.BasePointer = basePointer;
 			frame.ArgCount = 0;
 
-			if (items.Length != m_ChargedStack)
-				ChargeStack();
-
 			return basePointer;
 		}
 
@@ -2256,9 +2265,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			frame.Debug_Symbols = symbols + 1;
 
-			if (items.Length != m_ChargedStack)
-				ChargeStack();
-
 			return basePointer;
 		}
 
@@ -2294,19 +2300,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The locals live on the value stack at the base pointer, one slot per local symbol, each
 			// undeclared until its declaration runs.
 			m_ValueStack.PushUndeclared(i.NumVal);
-
-			if (m_ValueStack.Items.Length != m_ChargedStack)
-				ChargeStack();
-		}
-
-		/// <summary>
-		/// Counts a value stack that has grown (<see cref="Script.MemoryLimit"/>): when a function starts, because the
-		/// stack itself does not know the script.
-		/// </summary>
-		private void ChargeStack()
-		{
-			m_ChargedStack = m_ValueStack.Items.Length;
-			m_Script.Charge((long)MemoryMeter.ValueBytes * m_ChargedStack);
 		}
 
 		private CallStackItem PopToBasePointer()
@@ -3428,10 +3421,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private static bool IsLongList(ref LuaValue v)
 		{
-			if (v.Type != DataType.Tuple)
-				return false;
+			return v.Type == DataType.Tuple && ListLength(ref v) > 250;
+		}
 
-			return (v.Object is ValueStack ? ValueStack.VarArgsCount(v.Number) : v.TupleValue.Tuple.Length) > 250;
+		private static int ListLength(ref LuaValue tuple)
+		{
+			return tuple.Object is ValueStack ? ValueStack.VarArgsCount(tuple.Number) : tuple.TupleValue.Tuple.Length;
 		}
 
 		/// <summary>
@@ -4241,7 +4236,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (i.NumVal != 0)
+			{
 				((Table)tbl.Object).EndArrayKeys();
+				ListWork(ref val);
+			}
 		}
 
 		private void ExecTblInitN(ref CodeInstruction i)
@@ -4436,6 +4434,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					UserData ud = (UserData)obj.Object;
 					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+					ListWork(ref originalIdx); // an indexer gets all the values of u[...]
 
 					if (!(dispatching != null
 						? dispatching.SetUserData(this.GetScript(), ud, constantKey, originalIdx, value, isNameIndex)
@@ -4919,6 +4918,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					var dispatching = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
 					LuaValue v = default(LuaValue);
 					bool found;
+					ListWork(ref originalIdx);
 
 					if (dispatching != null)
 					{

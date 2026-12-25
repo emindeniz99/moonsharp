@@ -141,9 +141,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (top > m_ValueStack.Items.Length)
 				m_ValueStack.Resize(top);
 
-			if (m_ValueStack.Items.Length != m_ChargedStack)
-				ChargeStack();
-
 			LuaValue[] items = m_ValueStack.Items;
 			int parameters = p.Parameters;
 			int given = Math.Min(arguments, parameters);
@@ -1048,9 +1045,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					m_ValueStack.Count = to + count;
 					m_RegisterTop = Math.Max(m_RegisterTop, to + count);
-
-					if (m_ValueStack.Items.Length != m_ChargedStack)
-						ChargeStack();
 				}
 
 				if (count >= 64)
@@ -1123,9 +1117,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Count = at + 1;
 			int count = ExpandLastArgument(1);
 			m_RegisterTop = Math.Max(m_RegisterTop, at + count);
-
-			if (m_ValueStack.Items.Length != m_ChargedStack)
-				ChargeStack();
 
 			for (int k = 0; k < count; k++)
 			{
@@ -2540,8 +2531,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 										goto finish;
 									}
 
-									arguments = ExpandLastArgument(arguments);
-									m_RegisterTop = Math.Max(m_RegisterTop, m_ValueStack.Count);
+									arguments = RegisterExpand(arguments);
 									items = m_ValueStack.Items;
 								}
 
@@ -2605,11 +2595,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (arguments >= 64)
 								RegisterWork(arguments >> 2);
 
-							if (callee.VarArgs < 0 && top > items.Length)
+							if (callee.VarArgs >= 0)
+								top += arguments;
+
+							// Before the call has a frame: Grow measures the memory, and looks at the registers of every frame.
+							if (top > items.Length)
 							{
 								m_ValueStack.Resize(top);
 								items = m_ValueStack.Items;
-								ChargeStack();
 							}
 
 							{
@@ -2898,6 +2891,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// <see cref="ExpandLastArgument"/> for a call out of register code. The values count here: math.max(...) goes over them
+		/// and is no call for <see cref="Internal_ExecCall"/>.
+		/// </summary>
+		private int RegisterExpand(int arguments)
+		{
+			arguments = ExpandLastArgument(arguments);
+			m_RegisterTop = Math.Max(m_RegisterTop, m_ValueStack.Count);
+
+			if (arguments >= 64)
+				RegisterWork(arguments >> 2);
+
+			return arguments;
+		}
+
+		/// <summary>
 		/// A call of a table whose __call is a function with register code: puts that function in the table's place and
 		/// the table before the arguments, and returns the code. Null, with nothing changed, for all others.
 		/// </summary>
@@ -2922,7 +2930,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (at + arguments >= m_ValueStack.Items.Length)
 			{
 				m_ValueStack.Resize(at + arguments + 1);
-				ChargeStack();
 			}
 
 			// The last argument can come to lie one above the registers, and the call that follows can measure the memory.

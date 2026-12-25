@@ -1,0 +1,20 @@
+Fault: an exception that a host looks at before it throws it never lists its calls
+Test: unit ErrorsAsDataTests.ErrorData_StackIsReadBeforeTheErrorLeavesItsFunction
+
+diff --git a/src/MoonSharp.Interpreter/Errors/InterpreterException.cs b/src/MoonSharp.Interpreter/Errors/InterpreterException.cs
+--- a/src/MoonSharp.Interpreter/Errors/InterpreterException.cs
++++ b/src/MoonSharp.Interpreter/Errors/InterpreterException.cs
+@@ -136,12 +136,11 @@ namespace MoonSharp.Interpreter
+ 					return m_ScriptStack;
+ 
+ 				ScriptStackFrame[] frames = ScriptStackTrace.Frames(StackScript, StackFirst, CallStack);
+ 
+ 				// the calls come when the error leaves the function that raised it
+-				if (CallStack != null)
+-					m_ScriptStack = frames;
++				m_ScriptStack = frames;
+ 
+ 				return frames;
+ 			}
+ 		}
+ 

@@ -3169,7 +3169,8 @@ and during the longest library loops. An operation on a long string or table cou
 could not be stopped at all.
 
 **After:** what an operation goes over counts too: 16 characters of a string that is copied or hashed, a token that
-`load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, an
+`load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, a
+value of a list of 64 or more that `{ ... }`, `{ f() }` or an indexer of C# (`object[...]`) takes, an
 element that `table.insert` or `table.remove` moves. An error counts as 1,000, and a frame in its stack trace as one. `collectgarbage()` always
 asks. A comparison of two strings counts by the shorter one, and `next` by the places of removed keys that it goes
 over. The hosts also stop writing a result when the time is over (error kind `interrupted`). The instruction count that the handler

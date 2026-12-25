@@ -369,6 +369,8 @@ positions of errors.
 - `tostring(1e21)` is `1e+21`, as in Lua, not `1E+21`; the same for `..`, `print` and every other text of a number.
 - On .NET 11 a number of a script gave a C# `decimal` too many digits (0.1 was 0.1000000000000000055511151231, as .NET 11's own cast
   gives), and `os.date("*t")` had `isdst = false` in the first of the two hours when summer time ends. Both are as on .NET 10.
+- With a memory limit, a deep recursion could hold 2.7 times the limit for a moment: the stack doubled and was counted
+  afterwards. It is counted first now, and refused without the larger array.
 - With a memory limit, a long string that C# hands to a script again and again counts once until the next measurement. A property of
   1.5 million characters used up the room of 8 MB at every second read, and each time everything the script holds was measured.
 - `table.unpack` of many values under a memory limit fails before it makes the list of the results: 900,000 nils were 7 MB under any
@@ -387,6 +389,8 @@ positions of errors.
 - In Lua 5.5 mode an optional argument that is a call without a result, as in `s:sub(2, f(), 3)`, is left out, as in Lua. It was the error
   "number expected, got nil" in `string.byte`, `string.sub`, `table.concat`, `table.unpack`, `utf8.len` and others.
 - With a memory limit, a recursion that called C# functions 5,000 levels deep left 0.3 MB that counted for good, and a deeper one more.
+- A time limit without a memory limit could come seconds late in a loop over `{ ... }`, over `object[...]` of a C# object or over `math.max(...)`
+  with tens of thousands of values: 5.2 s instead of 0.1 s over 200,000. Their values count now, whichever way the script runs.
 - `return n, f(n - 1)`, many levels deep, copies the values again at each level, and the interrupt handler was not asked meanwhile: a time
   limit stopped 20,000 levels up to 0.7 s late. The copies count as work now, as those of arguments do.
 - With a memory limit, `pcall` of an iterator of `string.gmatch` kept its text after the call, one in each coroutine, and nothing

@@ -3,7 +3,6 @@ CallStack:Push 1
 CallStack:RemoveRegisterCall 2
 FieldCache:TryGet 3
 Processor:BitsOf 1
-Processor:ChargeStack 1
 Processor:CloseUpvalues 3
 Processor:ExecArithmetic 1
 Processor:ExecArithmetic55 3
@@ -18,7 +17,6 @@ Processor:ExecNeg 1
 Processor:ExecToClose 1
 Processor:ExecToStr 2
 Processor:ExecUnary55 1
-Processor:ExpandLastArgument 1
 Processor:ForIntegers 1
 Processor:ForPrep 1
 Processor:InitCache 1
@@ -32,6 +30,7 @@ Processor:RegisterCheckpoint 1
 Processor:RegisterClosure 1
 Processor:RegisterConcat 1
 Processor:RegisterEquals 2
+Processor:RegisterExpand 1
 Processor:RegisterFinish 1
 Processor:RegisterFinishCall 1
 Processor:RegisterForEach 1

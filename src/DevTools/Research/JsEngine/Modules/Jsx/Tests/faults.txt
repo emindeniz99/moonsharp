@@ -1,0 +1,94 @@
+# Planted faults for ../../faults.py, in the form of ../../../Tests/faults/faults.txt.
+
+== jsx-late-key: a key behind a spread is taken as one before it
+file Modules/Jsx/JsxFile.cs
+- keyIsLate |= hasSpread;
++ keyIsLate = false;
+
+== jsx-key-stays: the key is a property too
+file Modules/Jsx/JsxFile.cs
+- p.m_Stack[--p.m_Sp] = null;
++ p.m_Sp += 0;
+
+== jsx-spread-child: one child that is a spread calls jsx and not jsxs
+file Modules/Jsx/JsxFile.cs
+- bool isList = children.Length > 1 || children.Length == 1 && children[0].Kind == NodeKind.SpreadElement;
++ bool isList = children.Length > 1;
+
+== jsx-no-props: the classic form gives {} where nothing is written
+file Modules/Jsx/JsxFile.cs
+- props = !isBare ? At(new ObjectExpression { Properties = p.Take<Node>(mark) }, start, end) : At<Expression>(new NullLiteral(), start, start);
++ props = At(new ObjectExpression { Properties = p.Take<Node>(mark) }, start, end);
+
+== jsx-lower-case: a name with a small letter is a variable
+file Modules/Jsx/JsxFile.cs
+- if (isPlain && next != T.Colon && (next == T.Dot || kind == T.This || !(l.Value[0] >= 'a' && l.Value[0] <= 'z')))
++ if (isPlain && next != T.Colon && (next == T.Dot || kind == T.This || !(l.Value[0] >= 'b' && l.Value[0] <= 'z')))
+
+== jsx-import-order: createElement comes before the runtime though it is needed later
+file Modules/Jsx/JsxFile.cs
+- m_CreateElementFirst |= which == 3 && !m_IsImported[0] && !m_IsImported[1] && !m_IsImported[2];
++ m_CreateElementFirst |= which == 3;
+
+== jsx-text-space: the spaces at the end of a line stay
+file Modules/Jsx/JsxFile.cs
+- all = Join(all, s.Substring(first, last - first + 1));
++ all = Join(all, s.Substring(first, k - first));
+
+== jsx-text-lines: no space between two lines
+file Modules/Jsx/JsxFile.cs
+- static string Join(string all, string line) { return all == null ? Decode(line) : all + " " + Decode(line); }
++ static string Join(string all, string line) { return all == null ? Decode(line) : all + Decode(line); }
+
+== jsx-entity-latin: the names from U+00A0 on are one place off
+file Modules/Jsx/JsxFile.cs
+- return at < 0 ? 0xa0 : code + 1;
++ return at < 0 ? 0xa0 : code;
+
+== jsx-entity-large: &#128512; is one half of a pair
+file Modules/Jsx/JsxFile.cs
+- if (code > 0xffff)
++ if (code > 0x1ffff)
+
+== jsx-text-place: a > in a text is said to be one place further
+file Modules/Jsx/JsxFile.cs
+- p.FailAt("Unexpected token '" + s[at] + "'. In the text of JSX it is " + (s[at] == '>' ? "{'>'} or &gt;" : "{'}'}"), at);
++ p.FailAt("Unexpected token '" + s[at] + "'. In the text of JSX it is " + (s[at] == '>' ? "{'>'} or &gt;" : "{'}'}"), at + 1);
+
+== jsx-closing-name: </b> ends <a>
+file Modules/Jsx/JsxFile.cs
+- if (p.Failed || other == name)
++ if (p.Failed || (other == null) == (name == null))
+
+== jsx-comment-first: the first @jsxImportSource counts and not the last
+file Modules/Jsx/JsxFile.cs
+- case "@jsximportsource": source = value; break;
++ case "@jsximportsource": source ??= value; break;
+
+== jsx-generic-comma: <T,>() => .. is an element
+file Modules/Jsx/JsxFile.cs
+- isArrow = l.Kind == T.Comma || l.Kind == T.Assign;
++ isArrow = l.Kind == T.Assign;
+
+== jsx-depth: each element counts as one level, so that a deep page ends the stack
+file Modules/Jsx/JsxFile.cs
+- const int LevelsForOne = 3;
++ const int LevelsForOne = 1;
+
+== jsx-this: <this.x /> in an arrow function does not say that it uses this
+file Modules/Jsx/JsxFile.cs
+- if (isUse)
+- {
+- p.MarkOwner(Parser.UseThis);
++ if (isUse)
++ {
+
+== jsx-proto: {...{ __proto__: x }} is written out as attributes
+file Modules/Jsx/JsxFile.cs
+- return (id != null ? id.Name : text != null ? text.Value : null) == "__proto__";
++ return (id != null ? id.Name : null) == "__proto__";
+
+== jsx-in-ts: a .ts file takes JSX
+file Engine/Compiler.cs
+- bool isJsx = runtime.Jsx != null && (file.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".jsx", StringComparison.OrdinalIgnoreCase));
++ bool isJsx = runtime.Jsx != null;

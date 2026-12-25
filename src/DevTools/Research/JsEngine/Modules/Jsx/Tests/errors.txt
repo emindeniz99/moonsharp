@@ -77,3 +77,5 @@ const y = <>text</>;
 const y = <5;
 === SyntaxError: Unexpected token ')' (main.ts:1:22) | main.ts
 const y = (<number>1));
+=== SyntaxError: The script nests too deep (more than 200 levels) (main.tsx:1:209)
+const y = <a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a>;

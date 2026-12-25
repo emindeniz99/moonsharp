@@ -1,4 +1,4 @@
-What packages.cjs expects from small folders that are wrong: "=== what is printed", then "--- file" and its text. ./main.mjs is run.
+What packages.cjs expects from small folders, most of them wrong: "=== what is printed", then "--- file" and its text. ./main.mjs is run.
 
 === SyntaxError: The requested module 'a' does not provide an export named 'nothing' (main.mjs:2:10)
 --- main.mjs
@@ -105,3 +105,18 @@ const App = "App"; export const page = <App className="x"/>;
 { "exports": { "./jsx-runtime": "./jsx.js" } }
 --- node_modules/react/jsx.js
 exports.jsx = (type, props) => ({ type: "App", props });
+=== 1 { x: 1 }
+--- package.json
+{ "type": "module" }
+--- main.mjs
+import a, { x } from "a"; console.log(x, a); // its folder has no package.json, and that of the game says nothing of it
+--- node_modules/a/index.js
+exports.x = 1;
+=== game: 5 6
+module of Node.js: { default: 5, x: 6 } 6
+--- main.mjs
+import "./game.js"; import a, { x } from "a"; console.log("module of Node.js:", a, x);
+--- game.js
+import a, { x } from "a"; console.log("game:", a, x); // the default that the file had as a module of ES, as with bundlers
+--- node_modules/a/index.js
+Object.defineProperty(exports, "__esModule", { value: true }); exports.default = 5; exports.x = 6;

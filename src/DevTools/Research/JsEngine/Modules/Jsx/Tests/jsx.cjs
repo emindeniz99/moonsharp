@@ -8,33 +8,36 @@ const cut = process.argv.indexOf('--'), [dir, first, count] = process.argv.slice
 const escape = s => s.replace(/[\\\n\r\t\u0085\u2028\u2029\ud800-\udfff]/g, c => c === '\\' ? '\\\\' : c === '\n' ? '\\n' : c === '\r' ? '\\r' : c === '\t' ? '\\t' : '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 const unescape = s => s.replace(/\\(.)/g, (_, c) => c === 'n' ? '\n' : c === 'r' ? '\r' : c);
 
-// What the elements call. A file shows a value with show(x).
-const runtime = `const call = f => (...a) => ({ f, a }); export const Fragment = 'Fragment', jsx = call('jsx'), jsxs = call('jsxs'), createElement = call('createElement');`;
+// What the elements call. A file shows a value with show(x). Each source is a module of its own that says when it runs, so the order of the imports is seen.
+const runtime = from => `const from = '${from}', call = f => (...a) => ({ f: f + ' of ' + from, a }); show(from); export const Fragment = 'Fragment', jsx = call('jsx'), jsxs = call('jsxs'), createElement = call('createElement');`;
 // The keys of random values are sorted: V8 puts a getter, and a name that comes twice, at the end of { ...a, get g() {}, b: 1 }, which the standard does not.
 const prelude = isSorted => `var show = (function (out) {
   const text = v => typeof v === 'function' ? 'f ' + v.name : v === undefined ? 'undefined' : Array.isArray(v) ? '[' + Array.from(v, text).join() + ']' : v && typeof v === 'object'
     ? '{' + Reflect.ownKeys(v)${isSorted ? '.sort()' : ''}.map(k => { const d = Object.getOwnPropertyDescriptor(v, k); return JSON.stringify(String(k)) + ':' + (d.get ? 'get' : text(d.value)); }).join() + '}' + (Object.getPrototypeOf(v) === Object.prototype ? '' : 'proto') : JSON.stringify(v);
   return v => out(text(v));
 })(__out);`;
-const sources = ['react', 'other', './mine'];
+const sources = ['react', 'other', './mine'].flatMap(s => [s, s + '/jsx-runtime']);
+
+const isScript = name => name.startsWith('script.'); // as with Engine.Run, and else a module
 
 // form: "react", "other", or "=h =F" for the classic one with these names, as JS_JSX of the host.
 function theirs({ name, text, form, isSorted }) {
   const classic = form[0] === '=' && form.split(' ').map(x => x.slice(1));
-  const options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, moduleDetection: ts.ModuleDetectionKind.Force, ...classic ? { jsx: ts.JsxEmit.React, jsxFactory: classic[0], jsxFragmentFactory: classic[1] } : { jsx: ts.JsxEmit.ReactJSX, jsxImportSource: form } };
+  const options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, moduleDetection: isScript(name) ? ts.ModuleDetectionKind.Legacy : ts.ModuleDetectionKind.Force, ...classic ? { jsx: ts.JsxEmit.React, jsxFactory: classic[0], jsxFragmentFactory: classic[1] } : { jsx: ts.JsxEmit.ReactJSX, jsxImportSource: form } };
   const source = ts.createSourceFile(name, text, ts.ScriptTarget.ESNext, false), wrong = source.parseDiagnostics[0], out = [];
   let js, early, end = 'ran';
   if (wrong) return { wrong: ts.flattenDiagnosticMessageText(wrong.messageText, ' '), at: source.getLineAndCharacterOfPosition(wrong.start) };
   try { js = ts.transpileModule(text, { fileName: name, compilerOptions: options }).outputText; } catch (e) { return { early: 'the package fails: ' + e.message }; }
   const context = vm.createContext({ __out: s => { out.push(s); } });
+  if (isScript(name)) return { js, out, run: async () => { vm.runInContext(prelude(isSorted), context); try { vm.runInContext(js, context); } catch (e) { end = e.name; } return end; } };
   try { new vm.SourceTextModule(js, { context }); } catch (e) { return { early: e.message, js }; }
   return { js, out, run: async () => {
     vm.runInContext(prelude(isSorted), context);
     try {
       const main = new vm.SourceTextModule(js, { context });
-      const rt = new vm.SourceTextModule(runtime, { context });
-      await rt.link(() => { });
-      await main.link(s => { if (sources.some(x => s === x || s === x + '/jsx-runtime')) return rt; throw new Error('no module ' + s); });
+      const all = new Map(sources.map(s => [s, new vm.SourceTextModule(runtime(s), { context })]));
+      for (const one of all.values()) await one.link(() => { });
+      await main.link(s => { if (all.has(s)) return all.get(s); throw new Error('no module ' + s); });
       await main.evaluate();
     } catch (e) { end = e.name; }
     return end;
@@ -43,8 +46,8 @@ function theirs({ name, text, form, isSorted }) {
 
 function ours(all) {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'jsx-')), 'cases');
-  fs.writeFileSync(file, ['prelude\t' + escape(prelude(all[0].isSorted)), ...all.flatMap(c => ['case\t' + c.id, 'jsx\t' + c.form, `parse\t${c.name}\t1\t${escape(c.text)}`, ...sources.flatMap(s => [`link\t${c.name}\t${s}\trt.js`, `link\t${c.name}\t${s}/jsx-runtime\trt.js`]),
-    `module\trt.js\t${escape(runtime)}`, `module\t${c.name}\t${escape(c.text)}`, `run\t${c.name}\t1\t`, 'go'])].join('\n') + '\n');
+  fs.writeFileSync(file, ['prelude\t' + escape(prelude(all[0].isSorted)), ...all.flatMap(c => ['case\t' + c.id, 'jsx\t' + c.form, `parse\t${c.name}\t${+!isScript(c.name)}\t${escape(c.text)}`, ...sources.flatMap((s, k) => [`link\t${c.name}\t${s}\trt${k}.js`, `module\trt${k}.js\t${escape(runtime(s))}`]),
+    `module\t${c.name}\t${escape(c.text)}`, `run\t${c.name}\t${isScript(c.name) ? '0\t' + escape(c.text) : '1\t'}`, 'go'])].join('\n') + '\n');
   const r = spawnSync(app[0], [...app.slice(1), 'cases', file, '0'], { encoding: 'utf8', maxBuffer: 1 << 29 }), answers = [];
   for (const line of r.stdout.split('\n')) {
     const at = line.indexOf('\t'), kind = line.slice(0, at), text = unescape(line.slice(at + 1));
@@ -137,7 +140,7 @@ const onlyLater = /,\s*;|\)\s*\n\s*=>|<[^<>]*-\w*\s*\./;
   ours(errors).forEach((got, k) => {
     const c = errors[k], isRefused = c.message.startsWith('SyntaxError'), message = got.message ?? got.end;
     if (message !== c.message) show(c, '\n  expected ' + c.message + '\n  got      ' + message);
-    else if (isRefused && !theirs(c).wrong && !/ is only | needs | can stand only /.test(message)) show(c, 'TypeScript takes it');
+    else if (isRefused && !theirs(c).wrong && !/ is only | needs | can stand only | too deep /.test(message)) show(c, 'TypeScript takes it');
     else right++;
   });
   console.log(`jsx errors: ${right} of ${errors.length} as expected`);

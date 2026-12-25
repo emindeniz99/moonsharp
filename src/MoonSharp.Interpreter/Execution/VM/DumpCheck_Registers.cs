@@ -75,7 +75,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// these words: it is never run unchecked, and never without a word as other code than the dump holds.
 		Exception TooMuch(int pc)
 		{
-			return RBad(pc, "too costly to check");
+			string name = null;
+
+			try
+			{
+				name = m_ByteCode.NameOf(ref m_Code[m_Functions[m_F].Start]);
+			}
+			catch (Exception)
+			{
+				// The name is whatever the file says: it can point at nothing.
+			}
+
+			return new ArgumentException(string.Format("register code: the function {0} at {1} is too costly to check (instruction {2}); send this script as source",
+				name ?? "?", m_Functions[m_F].Start - m_First, pc));
 		}
 
 		void RWork(int pc, long units)

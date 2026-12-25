@@ -325,7 +325,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			dump.Position = 0;
 
 			var refused = Assert.Throws<SyntaxErrorException>(() => script.LoadStream(dump));
-			StringAssert.Contains("register code: too costly to check", refused.Message);
+			StringAssert.Contains("register code: the function <chunk-root> at 0 is too costly to check (instruction ", refused.Message);
+
+			StringAssert.EndsWith("); send this script as source)", refused.Message);
 
 			// The same Script without register code takes the dump: its stack code is checked alone.
 			script.Options.RegisterVm = false;

@@ -73,7 +73,7 @@ static class UnityTests
 		js("t.rotate(0, 90, 0); t.eulerAngles.y", "90"); js("cube.name + cube.tag + cube.compareTag('Player') + cube.getComponent(Transform).childCount", "cubeUntaggedfalse0");
 		js("const child = new GameObject('child'); child.transform.setParent(t); [t.childCount, t.getChild(0).gameObject === child, t.find('child') === child.transform, child.transform.parent === t].join()", "1,true,true,true");
 		js("child.transform.setParent(null); child.transform.parent", "null"); js("const copy = UnityObject.instantiate(cube, p, Quaternion.identity); copy.name + copy.transform.position.x", "cube(Clone)10");
-		js("[Time.deltaTime, Time.frameCount > 0, Input.getAxis('Horizontal'), Input.getKey('space'), Input.getMousePosition(q).y].join()", "0.25,true,0.5,false,20");
+		js("[Time.deltaTime, Time.frameCount, Input.getAxis('Horizontal'), Input.getKey('space'), Input.getMousePosition(q).y].join()", "0.25,0,0.5,false,20");
 		js("Debug.log('hi'); Debug.log(5); Debug.logWarning({a: 1}); Debug.drawLine(p, q, Color.red); 0", "0"); Equal("log", Lines(), "hi; 5; Warning: { a: 1 }; line 10 1");
 		js("[Debug.isAlive(child), UnityObject.destroy(child), Debug.isAlive(null)].join()", "true,,false"); Scene.Frame(); js("Debug.isAlive(child)", "false"); js("child.name", "Error: The object of type 'GameObject' has been destroyed but you are still trying to access it.");
 		js("new Transform()", "TypeError: Transform cannot be made by a script"); js("new Time()", "TypeError: Time cannot be made by a script"); js("Object.keys({a: 1}).length + typeof UnityObject.find", "1undefined");

@@ -162,10 +162,7 @@ namespace JsEngine.Generator
 
 			Line("return new " + Types.Full(d) + "((" + string.Join(", ", Enumerable.Range(0, count).Select(n => "a" + n)) + ") =>");
 			Line("{");
-
-			if (invoke.ReturnsVoid)
-				Line("if (f.IsOver) return;");
-
+			Line(invoke.ReturnsVoid ? "if (f.IsGone) return;" : "if (f.IsGone) return default(" + Types.Full(invoke.ReturnType) + ");");
 			Line("var i = new JsInvoke(f, " + count + ");");
 
 			for (int n = 0; n < count; n++)

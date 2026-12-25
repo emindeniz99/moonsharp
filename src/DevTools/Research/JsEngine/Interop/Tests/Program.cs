@@ -412,14 +412,14 @@ static class InteropTests
 		Equal("after it", log(0, 7), 7);
 		Equal("no other thread", OnThread(() => s_Engine.Run("add").To<Adder>()(1, 2), () => add(1, 2)), "InvalidOperationException: another thread is using this engine");
 		loud.Dispose();
-		Equal("after Dispose", Thrown(() => log(0, 7)).StartsWith("ObjectDisposedException"), true);
+		Equal("after Dispose", log(0, 7), 0);
 
 		// one type from two assemblies, and one name for two types
 		Engine parts = Make();
 		JsRegistry registry = JsRegistry.Of(parts);
 		registry.Add(new More("Enemy", typeof(Enemy)));
 		Equal("more members of a type", parts.Run("const e = new Enemy('x'); [e.more(), e.name, e instanceof Unit, Enemy.twice(4)].join()").AsString(), "more,x,true,8");
-		Equal("two types with one name", Thrown(() => registry.Add(new More("Enemy", typeof(Loose)))), "InvalidOperationException: two classes have the name Enemy for scripts: Game.Enemy of X and Foreign.Loose of X. [JsName(\"..\")] gives one of them another name".Replace(" X", " " + typeof(Enemy).Assembly.GetName().Name));
+		Equal("two types with one name", Thrown(() => registry.Add(new More("Enemy", typeof(Loose)))), "InvalidOperationException: two classes have the name Enemy for scripts: Game.Enemy of X and Foreign.Loose of X. [JsName(\"..\")] gives one of them another name".Replace("X", typeof(Enemy).Assembly.GetName().Name));
 
 		// TypeScript
 		s_Engine.Global.Set("ts", s_Engine.Export(new Enemy("typed")));

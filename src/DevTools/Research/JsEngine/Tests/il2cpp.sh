@@ -10,7 +10,7 @@ if [ ! -f "$baselib" ]; then # the player has it, as LLVM bitcode
   (cd "$out/baselib" && ar x "$unity/PlaybackEngines/LinuxStandaloneSupport/Variations/linux64_player_nondevelopment_il2cpp/baselib.a" &&
     for f in *.o; do if [ "$(head -c 2 "$f")" = BC ]; then clang -Wno-override-module -x ir -c -O2 -fPIC "$f" -o "$f.bin"; else cp "$f" "$f.bin"; fi; done && ar rcs "$baselib" ./*.bin)
 fi
-find "$here/../Engine" "$here/../Debugger" "$here/../Host" "$here/../Interop/Runtime" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' > "$out/files.rsp"
+find "$here/../Engine" "$here/../Interop/Runtime" "$here/../Debugger" "$here/../Host" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' > "$out/files.rsp"
 # shellcheck disable=SC2046 # one argument per reference
 dotnet "$unity/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -langversion:9.0 -optimize+ -warn:0 -target:exe -out:"$in/app.exe" \
   "-define:UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;ENABLE_IL2CPP;NETSTANDARD;NETSTANDARD2_1" \

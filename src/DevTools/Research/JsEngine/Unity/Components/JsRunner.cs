@@ -17,6 +17,8 @@ namespace JsEngine
 		float m_NextLook;
 #endif
 
+		int m_Frame;
+
 		void Update()
 		{
 			// Unity compiled C# in play mode: the static fields are new, and there is a new object like this one.
@@ -26,6 +28,7 @@ namespace JsEngine
 				return;
 			}
 
+			m_Frame++;
 			JsGame.BeginFrame();
 			Begin();
 			CallAll(Phase.Update, Time.deltaTime);
@@ -115,18 +118,7 @@ namespace JsEngine
 				}
 				catch (JsException e)
 				{
-					JsBehaviour b = all[k++];
-					JsGame.Report(e, b);
-
-					if (!b.HasFailedOften())
-						continue;
-
-					if (phase == Phase.Update)
-						b.UpdateEach = null;
-					else if (phase == Phase.Fixed)
-						b.FixedEach = null;
-					else
-						b.LateEach = null;
+					all[k++].Failed(e, m_Frame);
 				}
 			}
 #if UNITY_EDITOR

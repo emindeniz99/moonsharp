@@ -242,11 +242,10 @@ namespace JsEngine
 			if (m_Thread != 0)
 				throw new InvalidOperationException("the engine is running a script");
 
-			CloseDebugger();
-
 			if (m_Registry != null)
 				m_Registry.Dispose();
 
+			CloseDebugger();
 			m_Runtime = null;
 		}
 

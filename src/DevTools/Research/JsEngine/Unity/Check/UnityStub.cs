@@ -400,7 +400,6 @@ namespace UnityEngine
 		public static void Frame()
 		{
 			Time.realtimeSinceStartup += Time.deltaTime;
-			Time.frameCount++;
 			Start();
 			Each(0);
 			Start();

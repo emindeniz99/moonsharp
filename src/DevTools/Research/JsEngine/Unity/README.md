@@ -78,10 +78,10 @@ own classes in every script, and underline what is wrong. The file is written an
 ## When something is wrong
 
 - An error is in the Console with the file and the line, and with links to them. A mistake in the syntax is there as soon as the file is saved.
-- An error that comes in every frame is shown once, and then counted: a line for 10 times, 100 times and so on. After 100 errors in a row the method of that object is not called any more, until a script
+- An error that comes in every frame is shown once, and then counted: a line for 10 times, 100 times and so on. After 100 errors in a row `update` of that object is not called any more, until a script
   changes.
 - With a mistake in a file the old script goes on until it is repaired.
-- When a file changes in Play mode, **all scripts start again**: `onDisable()`, `onDestroy()`, a new object, `onEnable()`, `start()`. What was in their variables is gone; what is in C# stays.
+- When a file changes in Play mode, **all scripts start again**: `onDestroy()`, a new object, `start()`. What was in their variables is gone; what is in C# stays.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
 - An endless loop ends after two seconds with an error. `JsGame.Options` has the limits; set it before the first script starts.

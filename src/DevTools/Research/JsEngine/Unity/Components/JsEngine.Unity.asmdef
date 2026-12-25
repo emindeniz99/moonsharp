@@ -3,7 +3,8 @@
   "rootNamespace": "JsEngine",
   "references": [
     "JsEngine",
-    "JsEngine.Temporal"
+    "JsEngine.Temporal",
+    "JsEngine.SourceMaps"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

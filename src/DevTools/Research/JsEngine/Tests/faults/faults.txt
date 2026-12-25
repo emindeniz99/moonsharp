@@ -1831,7 +1831,7 @@ test generator-loops.js
 file Engine/Generators.cs
 test generator-loops.js
 -g.State = GeneratorState.Done;
--g.Registers = null;
+-LetGoOf(g);
 -EndSteps(loop.Base, loop.Function.Code, loop.Pc);
 +g.State = GeneratorState.Suspended;
 
@@ -1853,3 +1853,33 @@ test generator-loops.js
 -m_Spares[k].Registers = m_Spares[--m_SpareCount].Registers;
 -m_Spares[m_SpareCount].Registers = null;
 +
+
+== parts-async-mark: the first name in the parameters of async (..) => counts as one of the function around
+file ../JavaScriptOnRegisters/Parsing/Parser.Expressions.cs
+test parts.js
+- refMark -= m_RefCount - left;
++
+
+== parts-no-names: a = [,] = f() gives a nothing
+file Engine/Compiler.cs
+test parts.js
+- if (elements.Length == 0 || from < 0 || !declares)
++ if (elements.Length == 0 || from < 0)
+
+== parts-new-source: let { a = (v = other), b } = v takes b from the new v
+file Engine/Compiler.cs
+test parts.js
+- return Uses(a.Right, v, true) || Writes(a.Left, v);
++ return Writes(a.Left, v);
+
+== parts-new-source-key: the same for a computed key
+file Engine/Compiler.cs
+test parts.js
+- if (n is Property p && (p.Computed && Uses(p.Key, v, true) || Writes(p.Value, v)))
++ if (n is Property p && Writes(p.Value, v))
+
+== parts-join-asks: join of what is no plain array has empty items
+file Engine/Library/Array.cs
+test parts.js
+- ok = JoinHole(self, k, out item) && Work(1);
++ ok = Work(1);

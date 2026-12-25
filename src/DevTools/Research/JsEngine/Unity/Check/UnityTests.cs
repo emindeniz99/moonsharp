@@ -177,6 +177,16 @@ static class UnityTests
 		Equal("the disk of the developer", save(new[] { "Assets/idle.js", "import { secret } from '../private.ts'; console.log(secret);" , "Assets/live.ts", "import './idle.js';\n" + ship }).Contains("Cannot find module '../private.ts'"), true);
 		save(new[] { "Assets/idle.js", "", "Assets/live.ts", ship });
 
+		// The map beside a bundle, for JsSourceMaps: nothing starts again when it changes, and it is one of the project too.
+		Directory.CreateDirectory("Assets/dist");
+		File.WriteAllText("Assets/dist/game.js.map", "{}"); File.WriteAllText("private.map", "{}");
+		Func<string, string, JsSource> load = JsGame.Options.ModuleLoader;
+		JsSource map = load("./game.js.map", "Assets/dist/game.js");
+		Equal("a map", map.Name + " " + map.Code + " " + (load("./none.js.map", "Assets/dist/game.js") == null) + " " + (load("../../private.map", "Assets/dist/game.js") == null), "Assets/dist/game.js.map {} True True");
+		instance = b.Instance;
+		save(new[] { "Assets/dist/game.js.map", "{ }" });
+		Equal("a map that changes", b.Instance.Equals(instance) + " " + ReferenceEquals(engine, JsGame.Engine), "True True");
+
 		// What only a new object has
 		string last = "";
 		Func<string, string, string> start = (from, to) =>

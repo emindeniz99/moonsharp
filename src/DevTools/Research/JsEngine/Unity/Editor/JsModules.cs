@@ -47,6 +47,8 @@ namespace JsEngine.Editor
 		{
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date. It keeps the big integers",
 				Error = "ReferenceError: Temporal is not defined" },
+			new Module { Name = "SourceMaps", Symbol = "JSENGINE_SOURCEMAPS", Globals = new string[0], Text = "errors, the profiler and the debugger name the files that a bundler or a minifier made a script from",
+				Error = "no error, but the places are those in the bundle" },
 		};
 
 		// A part of the engine's own assembly: Engine/Api/Engine.Debugger.cs.

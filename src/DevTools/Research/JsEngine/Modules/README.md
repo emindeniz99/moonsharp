@@ -9,6 +9,7 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 | Module | Line | Symbol in Unity | |
 |---|---|---|---|
 | [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
+| [SourceMaps](SourceMaps/README.md) | `JsSourceMaps.Library` | `JSENGINE_SOURCEMAPS` | errors, profiles and the debugger name the files before the bundler |
 
 **In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The tick is all
 that a game needs: `JsGame` gives the module to its engine. Without it a script that says `Temporal` gets an error, and the Console says which tick is missing. The line above is for an engine of one's own,
@@ -26,6 +27,7 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Tempor
 | | machine code, High | download | machine code, Minimal | download |
 |---|---:|---:|---:|---:|
 | `Temporal`, all of it, with the big integers and zones from `TimeZoneInfo` | 155,668 | 109,248 | 136,640 | 95,487 |
+| `SourceMaps` | 29,476 | 18,020 | 21,440 | 14,380 |
 
 At High the big integers are in the number (20 KB of code, 16 KB of download): without the module that game has none. At Minimal the engine's assembly has them in any case.
 

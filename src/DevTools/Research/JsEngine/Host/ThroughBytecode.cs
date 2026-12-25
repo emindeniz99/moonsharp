@@ -69,14 +69,14 @@ static class ThroughBytecode
 		var engine = new Engine(NewRuntime());
 		engine.Used.WantsAll = s_Parts != "source";
 		byte[] first, second;
-#if !UNITY_5_3_OR_NEWER
+#if !UNITY_5_3_OR_NEWER || DEVELOPMENT_BUILD
 		int late = ParserOptions.ShortestLate, much = ParserOptions.ShortestLateText;
 		ParserOptions.ShortestLate = ParserOptions.ShortestLateText = 0; // every function that can be is compiled by Save, or with WantsAll at once
 #endif
 
 		try { first = Save(isModule ? engine.CompileModule(text, name) : engine.Compile(text, name)); }
 		catch (JsException) { return null; }
-#if !UNITY_5_3_OR_NEWER
+#if !UNITY_5_3_OR_NEWER || DEVELOPMENT_BUILD
 		finally { (ParserOptions.ShortestLate, ParserOptions.ShortestLateText) = (late, much); }
 #endif
 

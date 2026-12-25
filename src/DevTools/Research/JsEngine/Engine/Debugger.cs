@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using JsEngine.Parsing;
 #pragma warning disable 0649 // DebugServer, in an assembly of its own, sets these fields
@@ -19,6 +20,7 @@ namespace JsEngine
 		public int Id, Line, Column;
 		public string Condition; // null: always
 		public int Position = -1, ActualLine, ActualColumn;
+		internal string File; // of the script with Position
 	}
 
 	sealed class DebugFrame
@@ -168,6 +170,7 @@ namespace JsEngine
 			readonly object m_Lock = new object(); // for these two
 			readonly List<WeakReference<FunctionCode>> m_Roots = new List<WeakReference<FunctionCode>>(); // of the files; as long as one of their functions can still run
 			readonly Dictionary<string, Breakpoint[]> m_Breakpoints = new Dictionary<string, Breakpoint[]>();
+			readonly ConditionalWeakTable<FunctionCode, Mapped> m_Mapped = new ConditionalWeakTable<FunctionCode, Mapped>(); // the roots whose map was asked for
 			volatile bool m_IsOn, m_IsStale, m_IsPauseWanted;
 			bool m_IsBusy; // it is stopped, or an expression of the debugger runs
 
@@ -201,6 +204,13 @@ namespace JsEngine
 					runtime.m_Watcher = this;
 			}
 
+			// Where the statements of a file stand in the files that a person wrote. The thread of the script reads the map, and only when the debugger is on; other threads use this.
+			sealed class Mapped
+			{
+				public SourceMap Map; // null: it has none
+				public int[] Positions, Files, Lines, Columns;
+			}
+
 			// ---- any thread ----
 
 			// False: nothing stops, and there are no traps.
@@ -220,9 +230,8 @@ namespace JsEngine
 					m_Breakpoints[path] = breakpoints;
 
 					foreach (FunctionCode root in Roots())
-						if (IsSameFile(path, root.File))
-							foreach (Breakpoint b in breakpoints)
-								Find(root, b);
+						foreach (Breakpoint b in breakpoints)
+							Find(root, path, b);
 				}
 
 				m_IsStale = true;
@@ -241,8 +250,23 @@ namespace JsEngine
 			{
 				lock (m_Lock)
 				{
-					FunctionCode root = Roots().FindLast(r => r.File == file);
-					return root != null ? root.Source : null;
+					List<FunctionCode> roots = Roots();
+					FunctionCode root = roots.FindLast(r => r.File == file);
+
+					if (root != null)
+						return root.Source;
+
+					foreach (FunctionCode other in roots)
+					{
+						Mapped one = MappedOf(other);
+						int k = one != null ? Array.IndexOf(one.Map.Files, file) : -1;
+						string text = k >= 0 ? one.Map.TextOf(k) : null;
+
+						if (text != null)
+							return text;
+					}
+
+					return null;
 				}
 			}
 
@@ -252,17 +276,57 @@ namespace JsEngine
 				path = path.Replace('\\', '/');
 				file = file.Replace('\\', '/');
 
-				if (file.StartsWith("./", StringComparison.Ordinal))
-					file = file.Substring(2);
+				while (file.StartsWith("./", StringComparison.Ordinal) || file.StartsWith("../", StringComparison.Ordinal))
+					file = file.Substring(file.IndexOf('/') + 1);
 
 				return file.Length > 0 && path.EndsWith(file, StringComparison.OrdinalIgnoreCase) && (path.Length == file.Length || file[0] == '/' || path[path.Length - file.Length - 1] == '/');
+			}
+
+			Mapped MappedOf(FunctionCode root)
+			{
+				Mapped mapped;
+				return m_Mapped.TryGetValue(root, out mapped) && mapped.Map != null ? mapped : null;
+			}
+
+			void Find(FunctionCode root, string path, Breakpoint b)
+			{
+				Mapped mapped = MappedOf(root);
+				int file = mapped != null ? Array.FindIndex(mapped.Map.Files, f => IsSameFile(path, f)) : -1;
+
+				if (file < 0 && !IsSameFile(path, root.File))
+					return;
+
+				// Of two bundles with the same file, the last one with code there.
+				if (b.File == null || b.File == root.File)
+					b.Position = -1;
+
+				if (file < 0)
+				{
+					b.File = root.File;
+					Find(root, b);
+					return;
+				}
+
+				int best = -1;
+
+				for (int k = 0; k < mapped.Positions.Length; k++)
+					if (mapped.Files[k] == file && (mapped.Lines[k] > b.Line || mapped.Lines[k] == b.Line && mapped.Columns[k] >= b.Column)
+						&& (best < 0 || mapped.Lines[k] < mapped.Lines[best] || mapped.Lines[k] == mapped.Lines[best] && mapped.Columns[k] < mapped.Columns[best]))
+						best = k;
+
+				if (best < 0)
+					return;
+
+				b.File = root.File;
+				b.Position = mapped.Positions[best];
+				b.ActualLine = mapped.Lines[best];
+				b.ActualColumn = mapped.Columns[best];
 			}
 
 			static void Find(FunctionCode root, Breakpoint b)
 			{
 				string s = root.Source;
 				int start = 0;
-				b.Position = -1;
 
 				for (int line = 1; line < b.Line; line++)
 				{
@@ -329,9 +393,8 @@ namespace JsEngine
 					m_Roots.Add(new WeakReference<FunctionCode>(root));
 
 					foreach (KeyValuePair<string, Breakpoint[]> one in m_Breakpoints)
-						if (IsSameFile(one.Key, root.File))
-							foreach (Breakpoint b in one.Value)
-								Find(root, b);
+						foreach (Breakpoint b in one.Value)
+							Find(root, one.Key, b);
 				}
 
 				Arm();
@@ -370,9 +433,82 @@ namespace JsEngine
 					Arm();
 			}
 
+			void AskForMaps()
+			{
+				var next = new List<FunctionCode>();
+
+				lock (m_Lock)
+					foreach (FunctionCode root in Roots())
+						if (!m_Mapped.TryGetValue(root, out _))
+						{
+							m_Mapped.Add(root, new Mapped());
+							next.Add(root);
+						}
+
+				foreach (FunctionCode root in next)
+				{
+					bool wasBusy = m_IsBusy;
+					m_IsBusy = true; // the host's loader can call the engine
+					SourceMap map = m_Runtime.MapOf(root);
+					m_IsBusy = wasBusy;
+
+					if (map == null)
+						continue;
+
+					Rows<int> all = new Rows<int>(), positions = new Rows<int>(), files = new Rows<int>(), lines = new Rows<int>(), columns = new Rows<int>();
+					Statements(root, all);
+
+					for (int k = 0; k < all.Count; k++)
+					{
+						int file, line, column;
+						string name;
+
+						if (!map.Find(all.Items[k], out file, out line, out column, out name))
+							continue;
+
+						positions.Add(all.Items[k]);
+						files.Add(file);
+						lines.Add(line);
+						columns.Add(column);
+					}
+
+					lock (m_Lock)
+					{
+						Mapped mapped = m_Mapped.GetOrCreateValue(root);
+						mapped.Positions = positions.ToArray();
+						mapped.Files = files.ToArray();
+						mapped.Lines = lines.ToArray();
+						mapped.Columns = columns.ToArray();
+						mapped.Map = map;
+
+						foreach (KeyValuePair<string, Breakpoint[]> one in m_Breakpoints)
+							foreach (Breakpoint b in one.Value)
+								Find(root, one.Key, b);
+					}
+
+					foreach (string file in map.Files)
+						if (FileLoaded != null)
+							FileLoaded(file);
+				}
+			}
+
+			static void Statements(FunctionCode code, Rows<int> positions)
+			{
+				var info = code.Debug as Info;
+
+				foreach (int position in info != null ? info.Positions : new int[0])
+					positions.Add(position);
+
+				foreach (FunctionCode inner in code.Functions)
+					Statements(inner, positions);
+			}
+
 			void Arm()
 			{
 				m_IsStale = false;
+
+				if (m_IsOn && m_Runtime.MapOf != null)
+					AskForMaps();
 
 				lock (m_Lock)
 					foreach (FunctionCode root in Roots())
@@ -380,8 +516,9 @@ namespace JsEngine
 						List<Breakpoint> here = null;
 
 						foreach (KeyValuePair<string, Breakpoint[]> one in m_Breakpoints)
-							if (one.Value.Length > 0 && IsSameFile(one.Key, root.File))
-								(here ?? (here = new List<Breakpoint>())).AddRange(one.Value);
+							foreach (Breakpoint b in one.Value)
+								if (b.Position >= 0 && b.File == root.File)
+									(here ?? (here = new List<Breakpoint>())).Add(b);
 
 						Arm(root, root, here);
 					}
@@ -430,8 +567,17 @@ namespace JsEngine
 					Stop("breakpoint", Value.Undefined);
 				else if (m_IsPauseWanted)
 					Stop("pause", Value.Undefined);
-				else if (m_Step != StepKind.None && IsStepDone(code))
+				else if (m_Step != StepKind.None && IsStepDone(code) && IsWritten(code, info.Positions[k]))
 					Stop("step", Value.Undefined);
+			}
+
+			// Not what a bundler added: a step goes on there.
+			bool IsWritten(FunctionCode code, int position)
+			{
+				SourceMap map = m_Runtime.MapOf != null ? m_Runtime.MapOf(code) : null;
+				int file, line, column;
+				string name;
+				return map == null || map.Find(position, out file, out line, out column, out name);
 			}
 
 			bool IsHit(Breakpoint b)
@@ -625,8 +771,9 @@ namespace JsEngine
 				for (int k = Depth - 1 - first; k >= 0 && all.Count < count; k--)
 				{
 					JsFunction f = m_Runtime.m_Frames[k].Function;
-					var one = new DebugFrame { Index = k, File = f.Code.File, Source = f.Code.Source, Function = f.Code.IsTop ? "(" + f.Code.File + ")" : string.IsNullOrEmpty(f.Name) ? "(anonymous)" : f.Name };
-					Places.LineOf(f.Code.Source, PositionOf(k), out one.Line, out one.Column);
+					var one = new DebugFrame { Index = k, Source = f.Code.Source };
+					m_Runtime.PlaceOf(f.Code, PositionOf(k), out one.File, out one.Line, out one.Column);
+					one.Function = f.Code.IsTop ? "(" + one.File + ")" : m_Runtime.WrittenName(f.Code, null, 0) ?? (string.IsNullOrEmpty(f.Name) ? "(anonymous)" : f.Name);
 					all.Add(one);
 				}
 

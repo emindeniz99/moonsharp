@@ -207,7 +207,8 @@ double runs = script.Run().AsNumber();
 ```
 
 `Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Larger
-parts are [modules](Modules/README.md), assemblies of their own: `Libraries = { JsTemporal.Library }`.
+parts are [modules](Modules/README.md), assemblies of their own: `Libraries = { JsTemporal.Library }`. One of them reads [source maps](Modules/SourceMaps/README.md): errors, profiles and the debugger name the files that a bundler made
+the script from.
 
 ## Scripts as bytecode
 

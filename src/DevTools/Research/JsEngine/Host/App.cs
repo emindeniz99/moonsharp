@@ -120,7 +120,7 @@ static class App
 			Console.WriteLine("version " + Bytecode.Version + "\n" + string.Join(" ", Enum.GetNames(typeof(Op))) + "\n" + string.Join(" ", Bytecode.Forms) + "\n" + string.Join(" ", Runtime.MathNames));
 			return 0;
 		}
-#if !UNITY_5_3_OR_NEWER
+#if !UNITY_5_3_OR_NEWER || DEVELOPMENT_BUILD
 		if (args[0] == "late") // before run and the others: every function that can be is compiled at its first call
 		{
 			JsEngine.Parsing.ParserOptions.ShortestLateText = JsEngine.Parsing.ParserOptions.ShortestLate = 0;

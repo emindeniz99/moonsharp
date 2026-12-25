@@ -35,7 +35,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		const int Kinds = 6;
 
 		// What one shape of the stack takes in the four arrays below.
-		const int ShapeBytes = 4 + 4 + 1 + 4 * Kinds;
+		const int ShapeBytes = 4 + 4 + 4 + 1 + 4 * Kinds;
 
 		const int FunctionBytes = 28;
 
@@ -63,6 +63,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// The shapes of the stack as a tree: a shape is its parent with one more value.
 		int[] m_Parent = new int[64], m_Depth = new int[64];
+
+		// A shape further down, so that a look at a value deep in the stack takes the logarithm of its depth in steps:
+		// a table constructor keeps its values on the stack, and Copy reads the table below them for each.
+		int[] m_Jump = new int[64];
 		byte[] m_Kind = new byte[64];
 		int[] m_Child = new int[64 * Kinds];
 		int m_Shapes = 1;
@@ -626,12 +630,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_ByteCode.Script.ChargeLoad((long)m_Shapes * ShapeBytes);
 				Array.Resize(ref m_Parent, m_Shapes * 2);
 				Array.Resize(ref m_Depth, m_Shapes * 2);
+				Array.Resize(ref m_Jump, m_Shapes * 2);
 				Array.Resize(ref m_Kind, m_Shapes * 2);
 				Array.Resize(ref m_Child, m_Shapes * 2 * Kinds);
 			}
 
 			m_Parent[m_Shapes] = shape;
 			m_Depth[m_Shapes] = m_Depth[shape] + 1;
+
+			// Two jumps of the same length below make one of both lengths and one more.
+			int jump = m_Jump[shape];
+			m_Jump[m_Shapes] = m_Depth[shape] - m_Depth[jump] == m_Depth[jump] - m_Depth[m_Jump[jump]] ? m_Jump[jump] : shape;
 			m_Kind[m_Shapes] = kind;
 			m_Child[shape * Kinds + kind] = m_Shapes;
 			return m_Shapes++;
@@ -660,7 +669,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// The same for a look at what is below: nothing is taken.
 		int Under(int shape, int n, int p)
 		{
-			return Below(shape, n, p, true);
+			if (n < 0 || n > m_Depth[shape])
+				throw Bad(p, "takes more values than the stack has", m_Code[p].OpCode);
+
+			int depth = m_Depth[shape] - n;
+
+			while (m_Depth[shape] > depth)
+			{
+				if (--m_Work < 0)
+					throw Bad(p - m_First, "the dump takes too long to check");
+
+				shape = m_Depth[m_Jump[shape]] >= depth ? m_Jump[shape] : m_Parent[shape];
+			}
+
+			return shape;
 		}
 
 		// The kind of the value n places below the top.
@@ -1110,6 +1132,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw Bad(p, "takes more values than the stack has", OpCode.Swap);
 
 			int below = Under(s, deepest + 1, p);
+
+			if ((m_Work -= deepest + 1) < 0)
+				throw Bad(p - m_First, "the dump takes too long to check");
+
 			byte[] kinds = new byte[deepest + 1];
 			int x = s;
 

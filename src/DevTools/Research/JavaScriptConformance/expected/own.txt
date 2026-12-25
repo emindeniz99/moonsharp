@@ -2,273 +2,25 @@
 test/annexB/built-ins/RegExp/
  RegExp-leading-escape-BMP.js
  RegExp-trailing-escape-BMP.js
-test/annexB/built-ins/RegExp/prototype/Symbol.split/
- Symbol.match-getter-recompiles-source.js
-test/annexB/built-ins/RegExp/prototype/compile/
- pattern-regexp-flags-defined.js
- pattern-regexp-immutable-lastindex.js
-test/annexB/built-ins/escape/ all
-test/annexB/built-ins/unescape/ all
 test/annexB/language/eval-code/direct/ all
-test/annexB/language/eval-code/indirect/
- global-block-decl-eval-global-block-scoping.js
- global-block-decl-eval-global-existing-block-fn-no-init.js
- global-block-decl-eval-global-existing-block-fn-update.js
- global-block-decl-eval-global-existing-fn-update.js
- global-block-decl-eval-global-existing-global-init.js
- global-block-decl-eval-global-existing-global-update.js
- global-block-decl-eval-global-existing-non-enumerable-global-init.js
- global-block-decl-eval-global-existing-var-update.js
- global-block-decl-eval-global-init.js
- global-block-decl-eval-global-no-skip-try.js
- global-block-decl-eval-global-update.js
- global-if-decl-else-decl-a-eval-global-block-scoping.js
- global-if-decl-else-decl-a-eval-global-existing-block-fn-no-init.js
- global-if-decl-else-decl-a-eval-global-existing-block-fn-update.js
- global-if-decl-else-decl-a-eval-global-existing-fn-update.js
- global-if-decl-else-decl-a-eval-global-existing-global-init.js
- global-if-decl-else-decl-a-eval-global-existing-global-update.js
- global-if-decl-else-decl-a-eval-global-existing-non-enumerable-global-init.js
- global-if-decl-else-decl-a-eval-global-existing-var-update.js
- global-if-decl-else-decl-a-eval-global-init.js
- global-if-decl-else-decl-a-eval-global-no-skip-try.js
- global-if-decl-else-decl-a-eval-global-update.js
- global-if-decl-else-decl-b-eval-global-block-scoping.js
- global-if-decl-else-decl-b-eval-global-existing-block-fn-no-init.js
- global-if-decl-else-decl-b-eval-global-existing-block-fn-update.js
- global-if-decl-else-decl-b-eval-global-existing-fn-update.js
- global-if-decl-else-decl-b-eval-global-existing-global-init.js
- global-if-decl-else-decl-b-eval-global-existing-global-update.js
- global-if-decl-else-decl-b-eval-global-existing-non-enumerable-global-init.js
- global-if-decl-else-decl-b-eval-global-existing-var-update.js
- global-if-decl-else-decl-b-eval-global-init.js
- global-if-decl-else-decl-b-eval-global-no-skip-try.js
- global-if-decl-else-decl-b-eval-global-update.js
- global-if-decl-else-stmt-eval-global-block-scoping.js
- global-if-decl-else-stmt-eval-global-existing-block-fn-no-init.js
- global-if-decl-else-stmt-eval-global-existing-block-fn-update.js
- global-if-decl-else-stmt-eval-global-existing-fn-update.js
- global-if-decl-else-stmt-eval-global-existing-global-init.js
- global-if-decl-else-stmt-eval-global-existing-global-update.js
- global-if-decl-else-stmt-eval-global-existing-non-enumerable-global-init.js
- global-if-decl-else-stmt-eval-global-existing-var-update.js
- global-if-decl-else-stmt-eval-global-init.js
- global-if-decl-else-stmt-eval-global-no-skip-try.js
- global-if-decl-else-stmt-eval-global-update.js
- global-if-decl-no-else-eval-global-block-scoping.js
- global-if-decl-no-else-eval-global-existing-block-fn-no-init.js
- global-if-decl-no-else-eval-global-existing-block-fn-update.js
- global-if-decl-no-else-eval-global-existing-fn-update.js
- global-if-decl-no-else-eval-global-existing-global-init.js
- global-if-decl-no-else-eval-global-existing-global-update.js
- global-if-decl-no-else-eval-global-existing-non-enumerable-global-init.js
- global-if-decl-no-else-eval-global-existing-var-update.js
- global-if-decl-no-else-eval-global-init.js
- global-if-decl-no-else-eval-global-no-skip-try.js
- global-if-decl-no-else-eval-global-update.js
- global-if-stmt-else-decl-eval-global-block-scoping.js
- global-if-stmt-else-decl-eval-global-existing-block-fn-no-init.js
- global-if-stmt-else-decl-eval-global-existing-block-fn-update.js
- global-if-stmt-else-decl-eval-global-existing-fn-update.js
- global-if-stmt-else-decl-eval-global-existing-global-init.js
- global-if-stmt-else-decl-eval-global-existing-global-update.js
- global-if-stmt-else-decl-eval-global-existing-non-enumerable-global-init.js
- global-if-stmt-else-decl-eval-global-existing-var-update.js
- global-if-stmt-else-decl-eval-global-init.js
- global-if-stmt-else-decl-eval-global-no-skip-try.js
- global-if-stmt-else-decl-eval-global-update.js
- global-switch-case-eval-global-block-scoping.js
- global-switch-case-eval-global-existing-block-fn-no-init.js
- global-switch-case-eval-global-existing-block-fn-update.js
- global-switch-case-eval-global-existing-fn-update.js
- global-switch-case-eval-global-existing-global-init.js
- global-switch-case-eval-global-existing-global-update.js
- global-switch-case-eval-global-existing-non-enumerable-global-init.js
- global-switch-case-eval-global-existing-var-update.js
- global-switch-case-eval-global-init.js
- global-switch-case-eval-global-no-skip-try.js
- global-switch-case-eval-global-update.js
- global-switch-dflt-eval-global-block-scoping.js
- global-switch-dflt-eval-global-existing-block-fn-no-init.js
- global-switch-dflt-eval-global-existing-block-fn-update.js
- global-switch-dflt-eval-global-existing-fn-update.js
- global-switch-dflt-eval-global-existing-global-init.js
- global-switch-dflt-eval-global-existing-global-update.js
- global-switch-dflt-eval-global-existing-non-enumerable-global-init.js
- global-switch-dflt-eval-global-existing-var-update.js
- global-switch-dflt-eval-global-init.js
- global-switch-dflt-eval-global-no-skip-try.js
- global-switch-dflt-eval-global-update.js
 test/annexB/language/expressions/assignmenttargettype/
  callexpression-as-for-in-lhs.js
  callexpression-as-for-of-lhs.js
  cover-callexpression-and-asyncarrowhead.js
-test/annexB/language/function-code/
- block-decl-func-block-scoping.js
- block-decl-func-existing-block-fn-no-init.js
- block-decl-func-existing-block-fn-update.js
- block-decl-func-existing-fn-update.js
- block-decl-func-existing-var-update.js
- block-decl-func-init.js
- block-decl-func-no-skip-try.js
- block-decl-func-skip-arguments.js
- block-decl-func-update.js
- block-decl-nested-blocks-with-fun-decl.js
- block-decl-nostrict.js
- if-decl-else-decl-a-func-block-scoping.js
- if-decl-else-decl-a-func-existing-block-fn-no-init.js
- if-decl-else-decl-a-func-existing-block-fn-update.js
- if-decl-else-decl-a-func-existing-fn-update.js
- if-decl-else-decl-a-func-existing-var-update.js
- if-decl-else-decl-a-func-init.js
- if-decl-else-decl-a-func-no-skip-try.js
- if-decl-else-decl-a-func-update.js
- if-decl-else-decl-b-func-block-scoping.js
- if-decl-else-decl-b-func-existing-block-fn-no-init.js
- if-decl-else-decl-b-func-existing-block-fn-update.js
- if-decl-else-decl-b-func-existing-fn-update.js
- if-decl-else-decl-b-func-existing-var-update.js
- if-decl-else-decl-b-func-init.js
- if-decl-else-decl-b-func-no-skip-try.js
- if-decl-else-decl-b-func-update.js
- if-decl-else-stmt-func-block-scoping.js
- if-decl-else-stmt-func-existing-block-fn-no-init.js
- if-decl-else-stmt-func-existing-block-fn-update.js
- if-decl-else-stmt-func-existing-fn-update.js
- if-decl-else-stmt-func-existing-var-update.js
- if-decl-else-stmt-func-init.js
- if-decl-else-stmt-func-no-skip-try.js
- if-decl-else-stmt-func-update.js
- if-decl-no-else-func-block-scoping.js
- if-decl-no-else-func-existing-block-fn-no-init.js
- if-decl-no-else-func-existing-block-fn-update.js
- if-decl-no-else-func-existing-fn-update.js
- if-decl-no-else-func-existing-var-update.js
- if-decl-no-else-func-init.js
- if-decl-no-else-func-no-skip-try.js
- if-decl-no-else-func-update.js
- if-stmt-else-decl-func-block-scoping.js
- if-stmt-else-decl-func-existing-block-fn-no-init.js
- if-stmt-else-decl-func-existing-block-fn-update.js
- if-stmt-else-decl-func-existing-fn-update.js
- if-stmt-else-decl-func-existing-var-update.js
- if-stmt-else-decl-func-init.js
- if-stmt-else-decl-func-no-skip-try.js
- if-stmt-else-decl-func-update.js
- switch-case-decl-nostrict.js
- switch-case-func-block-scoping.js
- switch-case-func-existing-block-fn-no-init.js
- switch-case-func-existing-block-fn-update.js
- switch-case-func-existing-fn-update.js
- switch-case-func-existing-var-update.js
- switch-case-func-init.js
- switch-case-func-no-skip-try.js
- switch-case-func-update.js
- switch-dflt-decl-nostrict.js
- switch-dflt-func-block-scoping.js
- switch-dflt-func-existing-block-fn-no-init.js
- switch-dflt-func-existing-block-fn-update.js
- switch-dflt-func-existing-fn-update.js
- switch-dflt-func-existing-var-update.js
- switch-dflt-func-init.js
- switch-dflt-func-no-skip-try.js
- switch-dflt-func-update.js
-test/annexB/language/global-code/
- block-decl-global-block-scoping.js
- block-decl-global-existing-block-fn-no-init.js
- block-decl-global-existing-block-fn-update.js
- block-decl-global-existing-fn-update.js
- block-decl-global-existing-non-enumerable-global-init.js
- block-decl-global-existing-var-update.js
- block-decl-global-init.js
- block-decl-global-no-skip-try.js
- block-decl-global-update.js
- if-decl-else-decl-a-global-block-scoping.js
- if-decl-else-decl-a-global-existing-block-fn-no-init.js
- if-decl-else-decl-a-global-existing-block-fn-update.js
- if-decl-else-decl-a-global-existing-fn-update.js
- if-decl-else-decl-a-global-existing-non-enumerable-global-init.js
- if-decl-else-decl-a-global-existing-var-update.js
- if-decl-else-decl-a-global-init.js
- if-decl-else-decl-a-global-no-skip-try.js
- if-decl-else-decl-a-global-update.js
- if-decl-else-decl-b-global-block-scoping.js
- if-decl-else-decl-b-global-existing-block-fn-no-init.js
- if-decl-else-decl-b-global-existing-block-fn-update.js
- if-decl-else-decl-b-global-existing-fn-update.js
- if-decl-else-decl-b-global-existing-non-enumerable-global-init.js
- if-decl-else-decl-b-global-existing-var-update.js
- if-decl-else-decl-b-global-init.js
- if-decl-else-decl-b-global-no-skip-try.js
- if-decl-else-decl-b-global-update.js
- if-decl-else-stmt-global-block-scoping.js
- if-decl-else-stmt-global-existing-block-fn-no-init.js
- if-decl-else-stmt-global-existing-block-fn-update.js
- if-decl-else-stmt-global-existing-fn-update.js
- if-decl-else-stmt-global-existing-non-enumerable-global-init.js
- if-decl-else-stmt-global-existing-var-update.js
- if-decl-else-stmt-global-init.js
- if-decl-else-stmt-global-no-skip-try.js
- if-decl-else-stmt-global-update.js
- if-decl-no-else-global-block-scoping.js
- if-decl-no-else-global-existing-block-fn-no-init.js
- if-decl-no-else-global-existing-block-fn-update.js
- if-decl-no-else-global-existing-fn-update.js
- if-decl-no-else-global-existing-non-enumerable-global-init.js
- if-decl-no-else-global-existing-var-update.js
- if-decl-no-else-global-init.js
- if-decl-no-else-global-no-skip-try.js
- if-decl-no-else-global-update.js
- if-stmt-else-decl-global-block-scoping.js
- if-stmt-else-decl-global-existing-block-fn-no-init.js
- if-stmt-else-decl-global-existing-block-fn-update.js
- if-stmt-else-decl-global-existing-fn-update.js
- if-stmt-else-decl-global-existing-non-enumerable-global-init.js
- if-stmt-else-decl-global-existing-var-update.js
- if-stmt-else-decl-global-init.js
- if-stmt-else-decl-global-no-skip-try.js
- if-stmt-else-decl-global-update.js
- script-decl-lex-collision.js
- switch-case-global-block-scoping.js
- switch-case-global-existing-block-fn-no-init.js
- switch-case-global-existing-block-fn-update.js
- switch-case-global-existing-fn-update.js
- switch-case-global-existing-non-enumerable-global-init.js
- switch-case-global-existing-var-update.js
- switch-case-global-init.js
- switch-case-global-no-skip-try.js
- switch-case-global-update.js
- switch-dflt-global-block-scoping.js
- switch-dflt-global-existing-block-fn-no-init.js
- switch-dflt-global-existing-block-fn-update.js
- switch-dflt-global-existing-fn-update.js
- switch-dflt-global-existing-non-enumerable-global-init.js
- switch-dflt-global-existing-var-update.js
- switch-dflt-global-init.js
- switch-dflt-global-no-skip-try.js
- switch-dflt-global-update.js
 test/annexB/language/statements/for-in/
  nonstrict-initializer.js
-test/annexB/language/statements/try/ all
 test/built-ins/AggregateError/
- errors-iterabletolist.js
  proto-from-ctor-realm.js
 test/built-ins/Array/
  S15.4.5.2_A1_T1.js
  S15.4.5.2_A3_T3.js
  S15.4_A1.1_T10.js
 test/built-ins/Array/from/
- items-is-arraybuffer.js
- iter-cstm-ctor-err.js
- iter-set-elem-prop-err.js
- iter-set-elem-prop-non-writable.js
  proto-from-ctor-realm.js
- source-object-length-set-elem-prop-non-writable.js
  source-object-missing.js
 test/built-ins/Array/fromAsync/ all
 test/built-ins/Array/isArray/
  15.4.3.2-0-5.js
- 15.4.3.2-1-13.js
 test/built-ins/Array/length/
  15.4.5.1-3.d-3.js
  S15.4.2.2_A2.1_T1.js
@@ -276,8 +28,6 @@ test/built-ins/Array/length/
  define-own-prop-length-coercion-order-set.js
  define-own-prop-length-overflow-realm.js
 test/built-ins/Array/of/
- does-not-use-prototype-properties.js
- does-not-use-set-for-indices.js
  proto-from-ctor-realm.js
 test/built-ins/Array/
  proto-from-ctor-realm-one.js
@@ -285,31 +35,17 @@ test/built-ins/Array/
  proto-from-ctor-realm-zero.js
 test/built-ins/Array/prototype/Symbol.unscopables/ all
 test/built-ins/Array/prototype/at/
- coerced-index-resize.js
  typed-array-resizable-buffer.js
 test/built-ins/Array/prototype/concat/
- 15.4.4.4-5-c-i-1.js
- Array.prototype.concat_large-typed-array.js
- Array.prototype.concat_sloppy-arguments-throws.js
- Array.prototype.concat_small-typed-array.js
  Array.prototype.concat_spreadable-boolean-wrapper.js
  Array.prototype.concat_spreadable-number-wrapper.js
  Array.prototype.concat_spreadable-reg-exp.js
- arg-length-exceeding-integer-limit.js
  arg-length-near-integer-limit.js
- call-with-boolean.js
  create-proto-from-ctor-realm-array.js
  create-proto-from-ctor-realm-non-array.js
  create-proxy.js
- create-species-with-non-writable-property-spreadable.js
- create-species-with-non-writable-property.js
- is-concat-spreadable-get-order.js
 test/built-ins/Array/prototype/copyWithin/
- call-with-boolean.js
- coerced-values-start-change-start.js
- length-near-integer-limit.js
  resizable-buffer.js
- return-abrupt-from-delete-proxy-target.js
 test/built-ins/Array/prototype/entries/
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
@@ -317,119 +53,63 @@ test/built-ins/Array/prototype/entries/
 test/built-ins/Array/prototype/every/
  15.4.4.16-1-11.js
  15.4.4.16-1-12.js
- 15.4.4.16-1-15.js
  15.4.4.16-1-3.js
  15.4.4.16-1-4.js
  15.4.4.16-1-5.js
  15.4.4.16-1-6.js
- 15.4.4.16-1-7.js
- 15.4.4.16-2-17.js
- 15.4.4.16-7-b-14.js
- 15.4.4.16-7-b-16.js
- 15.4.4.16-7-b-5.js
- 15.4.4.16-7-b-7.js
- 15.4.4.16-7-b-9.js
- 15.4.4.16-7-c-i-10.js
- 15.4.4.16-7-c-i-18.js
- 15.4.4.16-7-c-i-28.js
- 15.4.4.16-7-c-i-31.js
- 15.4.4.16-7-c-ii-2.js
- callbackfn-resize-arraybuffer.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
 test/built-ins/Array/prototype/
  exotic-array.js
 test/built-ins/Array/prototype/fill/
- call-with-boolean.js
- length-near-integer-limit.js
  resizable-buffer.js
  typed-array-resize.js
 test/built-ins/Array/prototype/filter/
  15.4.4.20-1-11.js
  15.4.4.20-1-12.js
- 15.4.4.20-1-15.js
  15.4.4.20-1-3.js
  15.4.4.20-1-4.js
  15.4.4.20-1-5.js
  15.4.4.20-1-6.js
- 15.4.4.20-1-7.js
- 15.4.4.20-9-b-14.js
- 15.4.4.20-9-b-16.js
- 15.4.4.20-9-b-5.js
- 15.4.4.20-9-b-7.js
- 15.4.4.20-9-b-9.js
- 15.4.4.20-9-c-i-10.js
- 15.4.4.20-9-c-i-18.js
- 15.4.4.20-9-c-i-28.js
- 15.4.4.20-9-c-i-31.js
- 15.4.4.20-9-c-ii-1.js
- callbackfn-resize-arraybuffer.js
  create-proto-from-ctor-realm-array.js
  create-proto-from-ctor-realm-non-array.js
  create-proxy.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
- target-array-with-non-writable-property.js
 test/built-ins/Array/prototype/find/
- callbackfn-resize-arraybuffer.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
 test/built-ins/Array/prototype/findIndex/
- callbackfn-resize-arraybuffer.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
 test/built-ins/Array/prototype/findLast/
- callbackfn-resize-arraybuffer.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
 test/built-ins/Array/prototype/findLastIndex/
- callbackfn-resize-arraybuffer.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
 test/built-ins/Array/prototype/flat/
  proxy-access-count.js
- target-array-with-non-writable-property.js
 test/built-ins/Array/prototype/flatMap/
- array-like-objects-nested.js
- array-like-objects-typedarrays.js
  proxy-access-count.js
- target-array-with-non-writable-property.js
 test/built-ins/Array/prototype/forEach/
  15.4.4.18-1-11.js
  15.4.4.18-1-12.js
- 15.4.4.18-1-15.js
  15.4.4.18-1-3.js
  15.4.4.18-1-4.js
  15.4.4.18-1-5.js
  15.4.4.18-1-6.js
- 15.4.4.18-1-7.js
- 15.4.4.18-2-17.js
- 15.4.4.18-7-b-14.js
- 15.4.4.18-7-b-16.js
- 15.4.4.18-7-b-5.js
- 15.4.4.18-7-b-7.js
- 15.4.4.18-7-b-9.js
- 15.4.4.18-7-c-i-10.js
- 15.4.4.18-7-c-i-18.js
- 15.4.4.18-7-c-i-28.js
- 15.4.4.18-7-c-i-31.js
- 15.4.4.18-7-c-ii-1.js
- callbackfn-resize-arraybuffer.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
 test/built-ins/Array/prototype/includes/
  coerced-searchelement-fromindex-resize.js
- get-prop.js
- length-boundaries.js
- length-zero-returns-false.js
- resizable-buffer-special-float-values.js
  resizable-buffer.js
 test/built-ins/Array/prototype/indexOf/
  15.4.4.14-1-11.js
@@ -438,31 +118,12 @@ test/built-ins/Array/prototype/indexOf/
  15.4.4.14-1-4.js
  15.4.4.14-1-5.js
  15.4.4.14-1-6.js
- 15.4.4.14-10-1.js
- 15.4.4.14-2-17.js
- 15.4.4.14-3-14.js
- 15.4.4.14-3-28.js
- 15.4.4.14-3-29.js
- 15.4.4.14-3-8.js
  15.4.4.14-9-9.js
- 15.4.4.14-9-a-10.js
- 15.4.4.14-9-a-17.js
- 15.4.4.14-9-a-19.js
- 15.4.4.14-9-a-2.js
- 15.4.4.14-9-a-5.js
- 15.4.4.14-9-a-8.js
- 15.4.4.14-9-b-i-17.js
- 15.4.4.14-9-b-i-28.js
- 15.4.4.14-9-b-i-30.js
  15.4.4.14-9-b-i-6.js
- 15.4.4.14-9-b-i-9.js
  coerced-searchelement-fromindex-grow.js
  coerced-searchelement-fromindex-shrink.js
- length-near-integer-limit.js
- resizable-buffer-special-float-values.js
  resizable-buffer.js
 test/built-ins/Array/prototype/join/
- coerced-separator-grow.js
  coerced-separator-shrink.js
  resizable-buffer.js
 test/built-ins/Array/prototype/keys/
@@ -476,299 +137,145 @@ test/built-ins/Array/prototype/lastIndexOf/
  15.4.4.15-1-4.js
  15.4.4.15-1-5.js
  15.4.4.15-1-6.js
- 15.4.4.15-2-17.js
- 15.4.4.15-3-28.js
  15.4.4.15-5-12.js
  15.4.4.15-5-16.js
  15.4.4.15-8-9.js
- 15.4.4.15-8-a-10.js
- 15.4.4.15-8-a-11.js
- 15.4.4.15-8-a-13.js
- 15.4.4.15-8-a-14.js
- 15.4.4.15-8-a-15.js
- 15.4.4.15-8-a-16.js
- 15.4.4.15-8-a-17.js
- 15.4.4.15-8-a-18.js
- 15.4.4.15-8-a-19.js
- 15.4.4.15-8-a-2.js
- 15.4.4.15-8-a-5.js
- 15.4.4.15-8-a-7.js
- 15.4.4.15-8-a-8.js
- 15.4.4.15-8-a-9.js
- 15.4.4.15-8-b-i-17.js
- 15.4.4.15-8-b-i-28.js
- 15.4.4.15-8-b-i-29.js
- 15.4.4.15-8-b-i-30.js
- 15.4.4.15-8-b-i-31.js
  15.4.4.15-8-b-i-6.js
- 15.4.4.15-8-b-i-9.js
- 15.4.4.15-9-1.js
  coerced-position-grow.js
  coerced-position-shrink.js
- length-near-integer-limit.js
- length-zero-returns-minus-one.js
  resizable-buffer.js
 test/built-ins/Array/prototype/map/
  15.4.4.19-1-11.js
  15.4.4.19-1-12.js
- 15.4.4.19-1-15.js
  15.4.4.19-1-3.js
  15.4.4.19-1-4.js
  15.4.4.19-1-5.js
  15.4.4.19-1-6.js
- 15.4.4.19-1-7.js
- 15.4.4.19-8-9.js
- 15.4.4.19-8-b-14.js
- 15.4.4.19-8-b-16.js
- 15.4.4.19-8-b-5.js
- 15.4.4.19-8-b-7.js
- 15.4.4.19-8-b-9.js
- 15.4.4.19-8-c-i-10.js
- 15.4.4.19-8-c-i-18.js
- 15.4.4.19-8-c-i-28.js
- 15.4.4.19-8-c-i-31.js
- 15.4.4.19-8-c-ii-1.js
- callbackfn-resize-arraybuffer.js
  create-proto-from-ctor-realm-array.js
  create-proto-from-ctor-realm-non-array.js
  create-proxy.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
- target-array-with-non-configurable-property.js
- target-array-with-non-writable-property.js
-test/built-ins/Array/prototype/pop/
- S15.4.4.6_A4_T1.js
- set-length-array-is-frozen.js
- set-length-array-length-is-non-writable.js
- set-length-zero-array-is-frozen.js
- set-length-zero-array-length-is-non-writable.js
 test/built-ins/Array/prototype/push/
  S15.4.4.7_A3.js
- set-length-array-is-frozen.js
- set-length-array-length-is-non-writable.js
- set-length-zero-array-is-frozen.js
- set-length-zero-array-length-is-non-writable.js
 test/built-ins/Array/prototype/reduce/
  15.4.4.21-1-11.js
  15.4.4.21-1-12.js
- 15.4.4.21-1-15.js
  15.4.4.21-1-3.js
  15.4.4.21-1-4.js
  15.4.4.21-1-5.js
  15.4.4.21-1-6.js
- 15.4.4.21-1-7.js
  15.4.4.21-10-3.js
  15.4.4.21-10-4.js
  15.4.4.21-10-6.js
  15.4.4.21-10-7.js
- 15.4.4.21-2-17.js
- 15.4.4.21-8-b-3.js
- 15.4.4.21-8-b-iii-1-10.js
- 15.4.4.21-8-b-iii-1-18.js
- 15.4.4.21-8-b-iii-1-30.js
- 15.4.4.21-8-b-iii-1-33.js
- 15.4.4.21-9-9.js
- 15.4.4.21-9-b-14.js
- 15.4.4.21-9-b-16.js
- 15.4.4.21-9-b-18.js
- 15.4.4.21-9-b-20.js
- 15.4.4.21-9-b-27.js
- 15.4.4.21-9-b-29.js
- 15.4.4.21-9-b-5.js
- 15.4.4.21-9-b-7.js
- 15.4.4.21-9-c-i-10.js
- 15.4.4.21-9-c-i-18.js
- 15.4.4.21-9-c-i-30.js
- 15.4.4.21-9-c-i-33.js
- callbackfn-resize-arraybuffer.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
 test/built-ins/Array/prototype/reduceRight/
  15.4.4.22-1-11.js
  15.4.4.22-1-12.js
- 15.4.4.22-1-15.js
  15.4.4.22-1-3.js
  15.4.4.22-1-4.js
  15.4.4.22-1-5.js
  15.4.4.22-1-6.js
- 15.4.4.22-1-7.js
  15.4.4.22-10-3.js
  15.4.4.22-10-4.js
  15.4.4.22-10-6.js
  15.4.4.22-10-7.js
- 15.4.4.22-8-b-2.js
- 15.4.4.22-8-b-3.js
- 15.4.4.22-8-b-iii-1-10.js
- 15.4.4.22-8-b-iii-1-18.js
- 15.4.4.22-8-b-iii-1-30.js
- 15.4.4.22-8-b-iii-1-33.js
- 15.4.4.22-9-9.js
- 15.4.4.22-9-b-16.js
- 15.4.4.22-9-b-18.js
- 15.4.4.22-9-b-20.js
- 15.4.4.22-9-b-27.js
- 15.4.4.22-9-b-29.js
- 15.4.4.22-9-b-5.js
- 15.4.4.22-9-b-7.js
- 15.4.4.22-9-b-9.js
- 15.4.4.22-9-c-i-10.js
- 15.4.4.22-9-c-i-18.js
- 15.4.4.22-9-c-i-30.js
- 15.4.4.22-9-c-i-33.js
- callbackfn-resize-arraybuffer.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
 test/built-ins/Array/prototype/reverse/
- S15.4.4.8_A3_T3.js
- S15.4.4.8_A4_T1.js
- call-with-boolean.js
- get_if_present_with_delete.js
- length-exceeding-integer-limit-with-object.js
- length-exceeding-integer-limit-with-proxy.js
  resizable-buffer.js
-test/built-ins/Array/prototype/shift/
- S15.4.4.9_A4_T1.js
- call-with-boolean.js
- set-length-array-is-frozen.js
- set-length-array-length-is-non-writable.js
- set-length-zero-array-is-frozen.js
- set-length-zero-array-length-is-non-writable.js
 test/built-ins/Array/prototype/slice/
  coerced-start-end-grow.js
  coerced-start-end-shrink.js
  create-proto-from-ctor-realm-array.js
  create-proto-from-ctor-realm-non-array.js
  create-proxy.js
- length-exceeding-integer-limit-proxied-array.js
- length-exceeding-integer-limit.js
  resizable-buffer.js
- target-array-with-non-configurable-property.js
- target-array-with-non-writable-property.js
 test/built-ins/Array/prototype/some/
  15.4.4.17-1-11.js
  15.4.4.17-1-12.js
- 15.4.4.17-1-15.js
  15.4.4.17-1-3.js
  15.4.4.17-1-4.js
  15.4.4.17-1-5.js
  15.4.4.17-1-6.js
- 15.4.4.17-1-7.js
- 15.4.4.17-2-17.js
- 15.4.4.17-7-b-14.js
- 15.4.4.17-7-b-16.js
- 15.4.4.17-7-b-5.js
- 15.4.4.17-7-b-7.js
- 15.4.4.17-7-b-9.js
- 15.4.4.17-7-c-i-10.js
- 15.4.4.17-7-c-i-18.js
- 15.4.4.17-7-c-i-28.js
- 15.4.4.17-7-c-i-31.js
- 15.4.4.17-7-c-ii-2.js
- callbackfn-resize-arraybuffer.js
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
 test/built-ins/Array/prototype/sort/
- S15.4.4.11_A4_T3.js
- call-with-primitive.js
  comparefn-grow.js
  comparefn-resizable-buffer.js
  comparefn-shrink.js
- precise-comparefn-throws.js
- precise-getter-appends-elements.js
- precise-getter-decreases-length.js
- precise-getter-deletes-predecessor.js
- precise-getter-deletes-successor.js
- precise-getter-increases-length.js
- precise-getter-pops-elements.js
- precise-getter-sets-predecessor.js
- precise-getter-sets-successor.js
- precise-prototype-accessors.js
- precise-prototype-element.js
- precise-setter-appends-elements.js
- precise-setter-decreases-length.js
- precise-setter-deletes-predecessor.js
- precise-setter-deletes-successor.js
- precise-setter-increases-length.js
- precise-setter-pops-elements.js
- precise-setter-sets-predecessor.js
- precise-setter-sets-successor.js
  resizable-buffer-default-comparator.js
 test/built-ins/Array/prototype/splice/
- S15.4.4.12_A3_T1.js
- S15.4.4.12_A6.1_T2.js
- call-with-boolean.js
- clamps-length-to-integer-limit.js
  create-proto-from-ctor-realm-array.js
  create-proto-from-ctor-realm-non-array.js
  create-proxy.js
  create-species-length-exceeding-integer-limit.js
- length-and-deleteCount-exceeding-integer-limit.js
- length-exceeding-integer-limit-shrink-array.js
- length-near-integer-limit-grow-array.js
- target-array-with-non-writable-property.js
 test/built-ins/Array/prototype/toLocaleString/
- S15.4.4.3_A1_T1.js
- S15.4.4.3_A3_T1.js
- invoke-element-tolocalestring.js
- primitive_this_value.js
- primitive_this_value_getter.js
- prop-desc.js
  resizable-buffer.js
- user-provided-tolocalestring-grow.js
  user-provided-tolocalestring-shrink.js
 test/built-ins/Array/prototype/toReversed/
  get-descending-order.js
  length-decreased-while-iterating.js
- length-increased-while-iterating.js
  this-value-boolean.js
 test/built-ins/Array/prototype/toSorted/
- comparefn-not-a-function.js
- length-increased-while-iterating.js
  this-value-boolean.js
 test/built-ins/Array/prototype/toSpliced/
  discarded-element-not-read.js
- elements-read-in-order.js
  length-clamped-to-2pow53minus1.js
  length-exceeding-array-length-limit.js
- length-increased-while-iterating.js
- mutate-while-iterating.js
  this-value-boolean.js
 test/built-ins/Array/prototype/toString/
- call-with-boolean.js
  non-callable-join-string-tag.js
-test/built-ins/Array/prototype/unshift/
- S15.4.4.13_A4_T2.js
- call-with-boolean.js
- clamps-to-integer-limit.js
- length-near-integer-limit.js
- set-length-array-is-frozen.js
- set-length-array-length-is-non-writable.js
- set-length-zero-array-is-frozen.js
- set-length-zero-array-length-is-non-writable.js
 test/built-ins/Array/prototype/values/
  resizable-buffer-grow-mid-iteration.js
  resizable-buffer-shrink-mid-iteration.js
  resizable-buffer.js
 test/built-ins/Array/prototype/with/
- length-increased-while-iterating.js
  this-value-boolean.js
-test/built-ins/ArrayBuffer/ all
-test/built-ins/ArrayIteratorPrototype/next/
- Float32Array.js
- Float64Array.js
- Int16Array.js
- Int32Array.js
- Int8Array.js
- Uint16Array.js
- Uint32Array.js
- Uint8Array.js
- Uint8ClampedArray.js
- detach-typedarray-in-progress.js
-test/built-ins/AsyncDisposableStack/ all
+test/built-ins/ArrayBuffer/
+ data-allocation-after-object-creation.js
+ proto-from-ctor-realm.js
+test/built-ins/ArrayBuffer/prototype/byteLength/
+ this-is-sharedarraybuffer.js
+test/built-ins/ArrayBuffer/prototype/detached/
+ this-is-sharedarraybuffer-resizable.js
+ this-is-sharedarraybuffer.js
+test/built-ins/ArrayBuffer/prototype/immutable/ all
+test/built-ins/ArrayBuffer/prototype/maxByteLength/
+ this-is-sharedarraybuffer.js
+test/built-ins/ArrayBuffer/prototype/resizable/
+ this-is-sharedarraybuffer.js
+test/built-ins/ArrayBuffer/prototype/resize/
+ this-is-immutable-arraybuffer-object.js
+ this-is-sharedarraybuffer.js
+test/built-ins/ArrayBuffer/prototype/slice/
+ this-is-sharedarraybuffer.js
+test/built-ins/ArrayBuffer/prototype/sliceToImmutable/
+ argument-coercion.js
+ modify-source-after-return.js
+ not-a-constructor.js
+ prop-desc.js
+ this-becomes-detached.js
+ this-grows.js
+ this-has-no-arraybufferdata-internal.js
+ this-is-not-object.js
+ this-is-sharedarraybuffer.js
+ this-shrinks.js
+test/built-ins/ArrayBuffer/prototype/transfer/
+ this-is-immutable-arraybuffer.js
+ this-is-sharedarraybuffer.js
+test/built-ins/ArrayBuffer/prototype/transferToFixedLength/
+ this-is-immutable-arraybuffer.js
+ this-is-sharedarraybuffer.js
+test/built-ins/ArrayBuffer/prototype/transferToImmutable/ all
+test/built-ins/AsyncDisposableStack/
+ proto-from-ctor-realm.js
 test/built-ins/AsyncFromSyncIteratorPrototype/next/
  for-await-iterator-next-rejected-promise-close.js
  for-await-next-rejected-promise-close.js
@@ -780,68 +287,150 @@ test/built-ins/AsyncFromSyncIteratorPrototype/throw/
  iterator-result-rejected-promise-close.js
  throw-result-poisoned-wrapper.js
 test/built-ins/AsyncFunction/
- AsyncFunction-construct.js
- AsyncFunction-is-subclass.js
- AsyncFunction-name.js
- AsyncFunctionPrototype-prototype.js
- AsyncFunctionPrototype-to-string.js
- instance-construct-throws.js
  proto-from-ctor-realm.js
 test/built-ins/AsyncGeneratorFunction/
- instance-await-expr-in-param.js
- instance-construct-throws.js
- instance-prototype.js
- instance-yield-expr-in-param.js
- invoked-as-constructor-no-arguments.js
- invoked-as-function-multiple-arguments.js
- invoked-as-function-no-arguments.js
- invoked-as-function-single-argument.js
- name.js
  proto-from-ctor-realm-prototype.js
  proto-from-ctor-realm.js
-test/built-ins/AsyncGeneratorFunction/prototype/
- Symbol.toStringTag.js
- constructor.js
- prototype.js
-test/built-ins/AsyncGeneratorPrototype/
- constructor.js
-test/built-ins/AsyncGeneratorPrototype/next/
- length.js
- name.js
- prop-desc.js
- this-val-not-async-generator.js
- this-val-not-object.js
 test/built-ins/AsyncGeneratorPrototype/return/
- length.js
- name.js
- prop-desc.js
  return-state-completed-broken-promise.js
  return-suspendedStart-broken-promise.js
- this-val-not-async-generator.js
- this-val-not-object.js
-test/built-ins/AsyncGeneratorPrototype/throw/
- length.js
- name.js
- prop-desc.js
- this-val-not-async-generator.js
- this-val-not-object.js
-test/built-ins/AsyncIteratorPrototype/Symbol.asyncDispose/ all
-test/built-ins/AsyncIteratorPrototype/Symbol.asyncIterator/
- return-val.js
 test/built-ins/Atomics/ all
-test/built-ins/BigInt/ all
+test/built-ins/BigInt/prototype/valueOf/
+ cross-realm.js
 test/built-ins/Boolean/
  S9.2_A1_T1.js
  proto-from-ctor-realm.js
-test/built-ins/DataView/ all
+test/built-ins/DataView/
+ buffer-does-not-have-arraybuffer-data-throws-sab.js
+ buffer-reference-sab.js
+ byteoffset-is-negative-throws-sab.js
+ custom-proto-access-detaches-buffer.js
+ custom-proto-access-resizes-buffer-invalid-by-length.js
+ custom-proto-access-resizes-buffer-invalid-by-offset.js
+ custom-proto-access-throws-sab.js
+ custom-proto-if-not-object-fallbacks-to-default-prototype-sab.js
+ custom-proto-if-object-is-used-sab.js
+ defined-bytelength-and-byteoffset-sab.js
+ defined-byteoffset-sab.js
+ defined-byteoffset-undefined-bytelength-sab.js
+ excessive-bytelength-throws-sab.js
+ excessive-byteoffset-throws-sab.js
+ instance-extensibility-sab.js
+ negative-bytelength-throws-sab.js
+ negative-byteoffset-throws-sab.js
+ newtarget-undefined-throws-sab.js
+ proto-from-ctor-realm-sab.js
+ proto-from-ctor-realm.js
+test/built-ins/DataView/prototype/buffer/
+ return-buffer-sab.js
+ this-has-no-dataview-internal-sab.js
+test/built-ins/DataView/prototype/byteLength/
+ return-bytelength-sab.js
+ this-has-no-dataview-internal-sab.js
+test/built-ins/DataView/prototype/byteOffset/
+ return-byteoffset-sab.js
+ this-has-no-dataview-internal-sab.js
+test/built-ins/DataView/prototype/getBigInt64/
+ detached-buffer-after-toindex-byteoffset.js
+ index-is-out-of-range.js
+ length.js
+ name.js
+ negative-byteoffset-throws.js
+ not-a-constructor.js
+ resizable-buffer.js
+ return-abrupt-from-tonumber-byteoffset.js
+ return-value-clean-arraybuffer.js
+ return-values-custom-offset.js
+ return-values.js
+ to-boolean-littleendian.js
+ toindex-byteoffset-errors.js
+ toindex-byteoffset-toprimitive.js
+ toindex-byteoffset-wrapped-values.js
+ toindex-byteoffset.js
+test/built-ins/DataView/prototype/getBigUint64/
+ detached-buffer-after-toindex-byteoffset.js
+ index-is-out-of-range.js
+ length.js
+ name.js
+ negative-byteoffset-throws.js
+ not-a-constructor.js
+ resizable-buffer.js
+ return-abrupt-from-tonumber-byteoffset.js
+ return-value-clean-arraybuffer.js
+ return-values-custom-offset.js
+ return-values.js
+ to-boolean-littleendian.js
+ toindex-byteoffset-errors.js
+ toindex-byteoffset-toprimitive.js
+ toindex-byteoffset-wrapped-values.js
+ toindex-byteoffset.js
+test/built-ins/DataView/prototype/getInt32/
+ index-is-out-of-range-sab.js
+ negative-byteoffset-throws-sab.js
+ return-abrupt-from-tonumber-byteoffset-sab.js
+ return-abrupt-from-tonumber-byteoffset-symbol-sab.js
+ return-value-clean-arraybuffer-sab.js
+ return-values-custom-offset-sab.js
+ return-values-sab.js
+ this-has-no-dataview-internal-sab.js
+ to-boolean-littleendian-sab.js
+ toindex-byteoffset-sab.js
+test/built-ins/DataView/prototype/setBigInt64/
+ detached-buffer-after-bigint-value.js
+ detached-buffer-after-toindex-byteoffset.js
+ immutable-buffer.js
+ index-check-before-value-conversion.js
+ index-is-out-of-range.js
+ length.js
+ name.js
+ negative-byteoffset-throws.js
+ not-a-constructor.js
+ range-check-after-value-conversion.js
+ resizable-buffer.js
+ return-abrupt-from-tobigint-value.js
+ return-abrupt-from-tonumber-byteoffset.js
+ set-values-little-endian-order.js
+ set-values-return-undefined.js
+ to-boolean-littleendian.js
+ toindex-byteoffset.js
+test/built-ins/DataView/prototype/setBigUint64/ all
+test/built-ins/DataView/prototype/setFloat16/
+ immutable-buffer.js
+test/built-ins/DataView/prototype/setFloat32/
+ immutable-buffer.js
+test/built-ins/DataView/prototype/setFloat64/
+ immutable-buffer.js
+test/built-ins/DataView/prototype/setInt16/
+ immutable-buffer.js
+test/built-ins/DataView/prototype/setInt32/
+ immutable-buffer.js
+test/built-ins/DataView/prototype/setInt8/
+ immutable-buffer.js
+test/built-ins/DataView/prototype/setUint16/
+ immutable-buffer.js
+test/built-ins/DataView/prototype/setUint32/
+ immutable-buffer.js
+test/built-ins/DataView/prototype/setUint8/
+ immutable-buffer.js
+test/built-ins/DataView/
+ return-abrupt-tonumber-bytelength-sab.js
+ return-abrupt-tonumber-bytelength-symbol-sab.js
+ return-abrupt-tonumber-byteoffset-sab.js
+ return-abrupt-tonumber-byteoffset-symbol-sab.js
+ return-instance-sab.js
+ toindex-bytelength-sab.js
+ toindex-byteoffset-sab.js
 test/built-ins/Date/
  proto-from-ctor-realm-one.js
  proto-from-ctor-realm-two.js
  proto-from-ctor-realm-zero.js
-test/built-ins/DisposableStack/ all
+test/built-ins/DisposableStack/
+ proto-from-ctor-realm.js
 test/built-ins/Error/
  cause_abrupt.js
-test/built-ins/Error/isError/ all
+test/built-ins/Error/isError/
+ errors-other-realm.js
+ non-error-objects-other-realm.js
 test/built-ins/Error/
  proto-from-ctor-realm.js
 test/built-ins/Error/prototype/stack/
@@ -866,7 +455,8 @@ test/built-ins/Error/prototype/stack/
  setter-receiver-is-proxy.js
  setter-this-not-object.js
  setter-via-assignment.js
-test/built-ins/FinalizationRegistry/ all
+test/built-ins/FinalizationRegistry/
+ proto-from-ctor-realm.js
 test/built-ins/Function/
  15.3.5.4_2-11gs.js
  15.3.5.4_2-57gs.js
@@ -893,9 +483,6 @@ test/built-ins/Function/prototype/Symbol.hasInstance/
 test/built-ins/Function/prototype/apply/
  S15.3.4.3_A3_T10.js
  S15.3.4.3_A3_T9.js
- S15.3.4.3_A5_T1.js
- S15.3.4.3_A5_T2.js
- S15.3.4.3_A5_T3.js
  argarray-not-object-realm.js
  resizable-buffer.js
  this-not-callable-realm.js
@@ -906,75 +493,53 @@ test/built-ins/Function/prototype/bind/
 test/built-ins/Function/prototype/call/
  S15.3.4.4_A3_T10.js
  S15.3.4.4_A3_T9.js
- S15.3.4.4_A5_T1.js
- S15.3.4.4_A5_T2.js
- S15.3.4.4_A5_T3.js
 test/built-ins/Function/prototype/
  length.js
  name.js
  property-order.js
-test/built-ins/Function/prototype/toString/
- AsyncFunction.js
- AsyncGenerator.js
- GeneratorFunction.js
- async-generator-method-class-expression-static.js
- async-generator-method-class-statement-static.js
- async-method-class-expression-static.js
- async-method-class-statement-static.js
- class-declaration-explicit-ctor.js
- class-expression-explicit-ctor.js
- getter-class-expression-static.js
- getter-class-statement-static.js
- method-class-expression-static.js
- method-class-statement-static.js
- private-static-method-class-expression.js
- private-static-method-class-statement.js
- setter-class-expression-static.js
- setter-class-statement-static.js
 test/built-ins/GeneratorFunction/
- instance-construct-throws.js
- instance-prototype.js
- instance-yield-expr-in-param.js
- invoked-as-constructor-no-arguments.js
- invoked-as-function-multiple-arguments.js
- invoked-as-function-no-arguments.js
- invoked-as-function-single-argument.js
- name.js
  proto-from-ctor-realm-prototype.js
  proto-from-ctor-realm.js
-test/built-ins/GeneratorFunction/prototype/
- Symbol.toStringTag.js
- constructor.js
- prototype.js
-test/built-ins/GeneratorPrototype/
- constructor.js
-test/built-ins/GeneratorPrototype/next/
+test/built-ins/Iterator/concat/
+ arguments-checked-in-order.js
+ completed-after-abrupt-completion.js
+ fresh-iterator-result.js
+ get-iterator-method-only-once.js
+ get-iterator-method-throws.js
+ get-value-after-done.js
+ inner-iterator-created-in-order.js
+ is-function.js
+ iterable-primitive-wrapper-objects.js
+ iterator-has-no-return.js
  length.js
+ many-arguments.js
  name.js
- property-descriptor.js
-test/built-ins/GeneratorPrototype/return/
- length.js
- name.js
- property-descriptor.js
-test/built-ins/GeneratorPrototype/throw/
- length.js
- name.js
- property-descriptor.js
-test/built-ins/Iterator/concat/ all
-test/built-ins/Iterator/
- constructor.js
-test/built-ins/Iterator/from/ all
-test/built-ins/Iterator/
- length.js
- name.js
- newtarget-or-active-function-object.js
+ next-method-called-with-zero-arguments.js
+ next-method-returns-non-object.js
+ next-method-returns-throwing-done.js
+ next-method-returns-throwing-value-done.js
+ next-method-returns-throwing-value.js
+ next-method-throws.js
  prop-desc.js
- proto-from-ctor-realm.js
  proto.js
-test/built-ins/Iterator/prototype/Symbol.dispose/ all
-test/built-ins/Iterator/prototype/Symbol.iterator/
- return-val.js
-test/built-ins/Iterator/prototype/Symbol.toStringTag/ all
+ result-is-iterator-helper.js
+ result-is-iterator.js
+ return-is-forwarded.js
+ return-is-not-forwarded-after-exhaustion.js
+ return-is-not-forwarded-before-initial-start.js
+ return-method-called-with-zero-arguments.js
+ return-method-not-callable.js
+ return-method-returns-non-object.js
+ return-method-throws.js
+ return-result-is-fresh-iterator-result.js
+ single-argument.js
+ throws-typeerror-when-generator-is-running-next.js
+ throws-typeerror-when-generator-is-running-return.js
+ throws-typeerror-when-iterator-not-an-object.js
+ underlying-iterator-not-closed-when-step-throws.js
+ zero-arguments.js
+test/built-ins/Iterator/
+ proto-from-ctor-realm.js
 test/built-ins/Iterator/prototype/chunks/
  argument-effect-order.js
  argument-validation-failure-close-throws.js
@@ -1000,282 +565,76 @@ test/built-ins/Iterator/prototype/chunks/
  next-method-returns-throwing-value-done.js
  next-method-returns-throwing-value.js
  next-method-throws.js
- non-constructible.js
  prop-desc.js
  proto.js
  result-is-iterator.js
  return-is-forwarded-to-underlying-iterator.js
  return-is-not-forwarded-after-exhaustion.js
  this-non-callable-next.js
- this-non-object.js
  this-plain-iterator.js
  throws-typeerror-when-generator-is-running.js
  underlying-iterator-advanced-in-parallel.js
  underlying-iterator-closed-in-parallel.js
  underlying-iterator-not-closed-when-step-throws.js
  yields-distinct-arrays.js
-test/built-ins/Iterator/prototype/constructor/ all
-test/built-ins/Iterator/prototype/drop/ all
-test/built-ins/Iterator/prototype/every/
+test/built-ins/Iterator/prototype/includes/
  argument-effect-order.js
  argument-validation-failure-closes-underlying.js
+ basic-match-and-miss.js
  callable.js
+ closes-on-match.js
+ exhaustion-does-not-call-return.js
  get-next-method-only-once.js
  get-next-method-throws.js
  get-return-method-throws.js
+ infinite-iterator.js
  is-function.js
  iterator-already-exhausted.js
  iterator-has-no-return.js
  iterator-return-method-throws.js
  length.js
  name.js
- next-method-returns-non-object.js
  next-method-returns-throwing-done.js
  next-method-returns-throwing-value-done.js
  next-method-returns-throwing-value.js
  next-method-throws.js
- non-constructible.js
- predicate-args.js
- predicate-returns-falsey.js
- predicate-returns-non-boolean.js
- predicate-returns-truthy-then-falsey.js
- predicate-returns-truthy.js
- predicate-this.js
- predicate-throws-then-closing-iterator-also-throws.js
- predicate-throws.js
+ object-identity.js
  prop-desc.js
  proto.js
  result-is-boolean.js
- this-non-callable-next.js
- this-non-object.js
+ samevaluezero-nan.js
+ samevaluezero-zeroes.js
+ skipped-elements-default.js
+ skipped-elements-max-safe-integer.js
+ skipped-elements-nan-typeerror.js
+ skipped-elements-negative-infinity-rangeerror.js
+ skipped-elements-negative-integral-rangeerror.js
+ skipped-elements-no-coercion.js
+ skipped-elements-non-integral-typeerror.js
+ skipped-elements-not-a-number.js
+ skipped-elements-positive-infinity.js
+ skipped-elements-positive-integral.js
+ skipped-elements-too-large-rangeerror.js
+ skipped-elements-zero-and-negative-zero.js
+ symbol-identity.js
  this-plain-iterator.js
- underlying-iterator-not-closed-when-step-throws.js
-test/built-ins/Iterator/prototype/filter/
- argument-effect-order.js
- argument-validation-failure-closes-underlying.js
- callable.js
- completed-after-abrupt-completion.js
- exhaustion-does-not-call-return.js
- get-next-method-only-once.js
- get-next-method-throws.js
- get-return-method-throws.js
- is-function.js
- iterator-already-exhausted.js
- iterator-return-method-throws.js
+test/built-ins/Iterator/prototype/join/
+ closes-on-contents-coercion-exception.js
+ closes-on-separator-coercion-exception.js
+ contents-nullish.js
+ contents-tostring.js
+ descriptor.js
+ does-not-close-on-iterator-error.js
+ does-not-close-on-iterator-exhaustion.js
+ does-not-close-on-next-getter-error.js
  length.js
  name.js
- next-method-returns-non-object.js
- next-method-returns-throwing-done.js
- next-method-returns-throwing-value-done.js
- next-method-returns-throwing-value.js
- next-method-throws.js
- non-constructible.js
- predicate-args.js
- predicate-filters.js
- predicate-returns-non-boolean.js
- predicate-this.js
- predicate-throws-then-closing-iterator-also-throws.js
- predicate-throws.js
- prop-desc.js
- proto.js
- result-is-iterator.js
- return-is-forwarded.js
- return-is-not-forwarded-after-exhaustion.js
- this-non-callable-next.js
- this-non-object.js
- this-plain-iterator.js
- throws-typeerror-when-generator-is-running.js
- underlying-iterator-advanced-in-parallel.js
- underlying-iterator-closed-in-parallel.js
- underlying-iterator-closed.js
- underlying-iterator-not-closed-when-step-throws.js
-test/built-ins/Iterator/prototype/find/
- argument-effect-order.js
- argument-validation-failure-closes-underlying.js
- callable.js
- get-next-method-only-once.js
- get-next-method-throws.js
- get-return-method-throws.js
- is-function.js
- iterator-already-exhausted.js
- iterator-has-no-return.js
- iterator-return-method-throws.js
- length.js
- name.js
- next-method-returns-non-object.js
- next-method-returns-throwing-done.js
- next-method-returns-throwing-value-done.js
- next-method-returns-throwing-value.js
- next-method-throws.js
- non-constructible.js
- predicate-args.js
- predicate-returns-falsey-then-truthy.js
- predicate-returns-falsey.js
- predicate-returns-non-boolean.js
- predicate-returns-truthy.js
- predicate-this.js
- predicate-throws-then-closing-iterator-also-throws.js
- predicate-throws.js
- prop-desc.js
- proto.js
- this-non-callable-next.js
- this-non-object.js
- this-plain-iterator.js
- underlying-iterator-not-closed-when-step-throws.js
-test/built-ins/Iterator/prototype/flatMap/
- argument-effect-order.js
- argument-validation-failure-closes-underlying.js
- callable.js
- completed-after-abrupt-completion.js
- exhaustion-does-not-call-return.js
- flattens-iterable.js
- flattens-iterator.js
- flattens-only-depth-1.js
- get-next-method-only-once.js
- get-next-method-throws.js
- get-return-method-throws.js
- inner-iterator-not-closed-when-inner-step-throws.js
- is-function.js
- iterable-primitives-are-not-flattened.js
- iterable-to-iterator-fallback.js
- iterator-already-exhausted.js
- iterator-return-method-throws.js
- length.js
- mapper-args.js
- mapper-returns-closed-iterator.js
- mapper-returns-non-object.js
- mapper-this.js
- mapper-throws-then-closing-iterator-also-throws.js
- mapper-throws.js
- name.js
- next-method-returns-non-object.js
- next-method-returns-throwing-done.js
- next-method-returns-throwing-value-done.js
- next-method-returns-throwing-value.js
- next-method-throws.js
- non-constructible.js
- prop-desc.js
- proto.js
- result-is-iterator.js
- return-is-forwarded-to-mapper-result.js
- return-is-forwarded-to-underlying-iterator.js
- return-is-not-forwarded-after-exhaustion.js
- strings-are-not-flattened.js
- this-non-callable-next.js
- this-non-object.js
- this-plain-iterator.js
- throws-typeerror-when-generator-is-running.js
- underlying-iterator-advanced-in-parallel.js
- underlying-iterator-closed-in-parallel.js
- underlying-iterator-closed.js
- underlying-iterator-not-closed-when-step-throws.js
-test/built-ins/Iterator/prototype/forEach/
- argument-effect-order.js
- argument-validation-failure-closes-underlying.js
- callable.js
- fn-args.js
- fn-called-for-each-yielded-value.js
- fn-this.js
- fn-throws-then-closing-iterator-also-throws.js
- fn-throws.js
- get-next-method-only-once.js
- get-next-method-throws.js
- is-function.js
- iterator-already-exhausted.js
- length.js
- name.js
- next-method-returns-non-object.js
- next-method-returns-throwing-done.js
- next-method-returns-throwing-value-done.js
- next-method-returns-throwing-value.js
- next-method-throws.js
- non-constructible.js
- prop-desc.js
- proto.js
- result-is-undefined.js
- this-non-callable-next.js
- this-non-object.js
- this-plain-iterator.js
- underlying-iterator-not-closed-when-step-throws.js
-test/built-ins/Iterator/prototype/includes/ all
-test/built-ins/Iterator/prototype/
- initial-value.js
-test/built-ins/Iterator/prototype/join/ all
-test/built-ins/Iterator/prototype/map/
- argument-effect-order.js
- argument-validation-failure-closes-underlying.js
- callable.js
- completed-after-abrupt-completion.js
- exhaustion-does-not-call-return.js
- get-next-method-only-once.js
- get-next-method-throws.js
- get-return-method-throws.js
- is-function.js
- iterator-already-exhausted.js
- iterator-return-method-throws.js
- length.js
- mapper-args.js
- mapper-this.js
- mapper-throws-then-closing-iterator-also-throws.js
- mapper-throws.js
- name.js
- next-method-returns-non-object.js
- next-method-returns-throwing-done.js
- next-method-returns-throwing-value-done.js
- next-method-returns-throwing-value.js
- next-method-throws.js
- non-constructible.js
- prop-desc.js
- proto.js
- result-is-iterator.js
- return-is-forwarded-to-underlying-iterator.js
- return-is-not-forwarded-after-exhaustion.js
- returned-iterator-yields-mapper-return-values.js
- this-non-callable-next.js
- this-non-object.js
- this-plain-iterator.js
- throws-typeerror-when-generator-is-running.js
- underlying-iterator-advanced-in-parallel.js
- underlying-iterator-closed-in-parallel.js
- underlying-iterator-closed.js
- underlying-iterator-not-closed-when-step-throws.js
-test/built-ins/Iterator/prototype/reduce/ all
-test/built-ins/Iterator/prototype/some/
- argument-effect-order.js
- argument-validation-failure-closes-underlying.js
- callable.js
- get-next-method-only-once.js
- get-next-method-throws.js
- get-return-method-throws.js
- is-function.js
- iterator-already-exhausted.js
- iterator-has-no-return.js
- iterator-return-method-throws.js
- length.js
- name.js
- next-method-returns-non-object.js
- next-method-returns-throwing-done.js
- next-method-returns-throwing-value-done.js
- next-method-returns-throwing-value.js
- next-method-throws.js
- non-constructible.js
- predicate-args.js
- predicate-returns-falsey-then-truthy.js
- predicate-returns-falsey.js
- predicate-returns-non-boolean.js
- predicate-returns-truthy.js
- predicate-this.js
- predicate-throws-then-closing-iterator-also-throws.js
- predicate-throws.js
- prop-desc.js
- proto.js
- result-is-boolean.js
- this-non-callable-next.js
- this-non-object.js
- this-plain-iterator.js
- underlying-iterator-not-closed-when-step-throws.js
-test/built-ins/Iterator/prototype/take/ all
-test/built-ins/Iterator/prototype/toArray/ all
+ next-lookup-after-separator-tostring.js
+ not-a-constructor.js
+ results-empty-separator.js
+ results-no-separator.js
+ results-nonempty-separator.js
+ separator-tostring.js
 test/built-ins/Iterator/prototype/windows/
  argument-effect-order.js
  argument-validation-failure-close-throws.js
@@ -1296,14 +655,12 @@ test/built-ins/Iterator/prototype/windows/
  next-method-returns-throwing-value-done.js
  next-method-returns-throwing-value.js
  next-method-throws.js
- non-constructible.js
  prop-desc.js
  proto.js
  result-is-iterator.js
  return-is-forwarded-to-underlying-iterator.js
  return-is-not-forwarded-after-exhaustion.js
  this-non-callable-next.js
- this-non-object.js
  this-plain-iterator.js
  throws-typeerror-when-generator-is-running.js
  underlying-iterator-advanced-in-parallel.js
@@ -1316,10 +673,85 @@ test/built-ins/Iterator/prototype/windows/
  windows-size-1.js
  windows-size-3.js
  yields-distinct-arrays.js
-test/built-ins/Iterator/
- subclassable.js
-test/built-ins/Iterator/zip/ all
-test/built-ins/Iterator/zipKeyed/ all
+test/built-ins/Iterator/zip/
+ basic-longest.js
+ basic-shortest.js
+ basic-strict.js
+ is-function.js
+ iterables-containing-string-objects.js
+ iterables-iteration-after-reading-options.js
+ iterables-iteration-get-iterator-flattenable-abrupt-completion.js
+ iterables-iteration-iterator-step-value-abrupt-completion.js
+ iterables-iteration.js
+ iterator-zip-iteration-iterator-close-abrupt-completion.js
+ iterator-zip-iteration-iterator-step-value-abrupt-completion.js
+ iterator-zip-iteration-longest-iterator-close-abrupt-completion.js
+ iterator-zip-iteration-shortest-iterator-close-abrupt-completion.js
+ iterator-zip-iteration-strict-checks-remaining-done.js
+ iterator-zip-iteration-strict-iterator-close-i-is-not-zero-abrupt-completion.js
+ iterator-zip-iteration-strict-iterator-close-i-is-zero-abrupt-completion.js
+ iterator-zip-iteration-strict-iterator-step-abrupt-completion.js
+ iterator-zip-iteration.js
+ length.js
+ name.js
+ options-mode.js
+ options-padding.js
+ options.js
+ padding-iteration-get-iterator-abrupt-completion.js
+ padding-iteration-iterator-close-abrupt-completion.js
+ padding-iteration-iterator-step-value-abrupt-completion.js
+ padding-iteration.js
+ prop-desc.js
+ proto.js
+ result-arrays-are-fresh.js
+ result-is-iterator.js
+ suspended-start-iterator-close-calls-next.js
+ suspended-start-iterator-close-calls-return.js
+ suspended-yield-iterator-close-calls-next.js
+ suspended-yield-iterator-close-calls-return.js
+test/built-ins/Iterator/zipKeyed/
+ basic-longest.js
+ basic-shortest.js
+ basic-strict.js
+ is-function.js
+ iterables-containing-string-objects.js
+ iterables-iteration-after-reading-options.js
+ iterables-iteration-deleted.js
+ iterables-iteration-enumerable.js
+ iterables-iteration-get-abrupt-completion.js
+ iterables-iteration-get-iterator-flattenable-abrupt-completion.js
+ iterables-iteration-get-own-property-abrupt-completion.js
+ iterables-iteration-inherited.js
+ iterables-iteration-symbol-key.js
+ iterables-iteration-undefined.js
+ iterables-iteration.js
+ iterator-zip-iteration-iterator-close-abrupt-completion.js
+ iterator-zip-iteration-iterator-step-value-abrupt-completion.js
+ iterator-zip-iteration-longest-iterator-close-abrupt-completion.js
+ iterator-zip-iteration-shortest-iterator-close-abrupt-completion.js
+ iterator-zip-iteration-strict-checks-remaining-done.js
+ iterator-zip-iteration-strict-iterator-close-i-is-not-zero-abrupt-completion.js
+ iterator-zip-iteration-strict-iterator-close-i-is-zero-abrupt-completion.js
+ iterator-zip-iteration-strict-iterator-step-abrupt-completion.js
+ iterator-zip-iteration.js
+ length.js
+ name.js
+ options-mode.js
+ options-padding.js
+ options.js
+ padding-iteration-get-abrupt-completion.js
+ padding-iteration.js
+ prop-desc.js
+ proto.js
+ result-is-iterator.js
+ result-objects-are-fresh.js
+ results-object-from-array.js
+ results-object-has-default-attributes.js
+ results-object-has-no-undefined-iterables-properties.js
+ suspended-start-iterator-close-calls-next.js
+ suspended-start-iterator-close-calls-return.js
+ suspended-yield-iterator-close-calls-next.js
+ suspended-yield-iterator-close-calls-return.js
 test/built-ins/JSON/isRawJSON/ all
 test/built-ins/JSON/parse/
  revived-proxy.js
@@ -1337,26 +769,6 @@ test/built-ins/JSON/stringify/
  replacer-array-proxy-revoked.js
  replacer-array-proxy.js
  value-bigint-cross-realm.js
- value-bigint-order.js
- value-bigint-replacer.js
- value-bigint-tojson-receiver.js
- value-bigint-tojson.js
- value-bigint.js
-test/built-ins/Map/
- bigint-number-same-value.js
-test/built-ins/Map/groupBy/
- callback-arg.js
- callback-throws.js
- emptyList.js
- evenOdd.js
- groupLength.js
- iterator-next-throws.js
- length.js
- map-instance.js
- name.js
- negativeZero.js
- string.js
- toPropertyKey.js
 test/built-ins/Map/
  proto-from-ctor-realm.js
 test/built-ins/Map/prototype/getOrInsert/
@@ -1386,7 +798,6 @@ test/built-ins/Map/prototype/getOrInsertComputed/
  returns-value-if-key-is-not-present-different-key-types.js
  returns-value-if-key-is-present-different-key-types.js
  returns-value-normalized-zero-key.js
- this-not-object-throw.js
 test/built-ins/Map/
  valid-keys.js
 test/built-ins/Math/sumPrecise/ all
@@ -1403,58 +814,26 @@ test/built-ins/NativeErrors/TypeError/
 test/built-ins/NativeErrors/URIError/
  proto-from-ctor-realm.js
 test/built-ins/Number/
- bigint-conversion.js
  proto-from-ctor-realm.js
-test/built-ins/Number/prototype/toFixed/
- toFixed-tonumber-throws-typeerror-bigint.js
 test/built-ins/Object/assign/
  Override-notstringtarget.js
- Target-Symbol.js
-test/built-ins/Object/
- bigint.js
-test/built-ins/Object/create/
- 15.2.3.5-4-15.js
- properties-arg-to-object-bigint.js
 test/built-ins/Object/defineProperties/
- 15.2.3.7-2-16.js
  15.2.3.7-6-a-150.js
  15.2.3.7-6-a-151.js
  15.2.3.7-6-a-179.js
- property-description-must-be-an-object-not-bigint.js
  typedarray-backed-by-resizable-buffer.js
 test/built-ins/Object/defineProperty/
  15.2.3.6-4-116.js
  15.2.3.6-4-154.js
  15.2.3.6-4-155.js
  15.2.3.6-4-183.js
- 15.2.3.6-4-292-1.js
- 15.2.3.6-4-293-2.js
- 15.2.3.6-4-293-3.js
- 15.2.3.6-4-294-1.js
- 15.2.3.6-4-295-1.js
- 15.2.3.6-4-296-1.js
  coerced-P-grow.js
  coerced-P-shrink.js
- property-description-must-be-an-object-not-bigint.js
  typedarray-backed-by-resizable-buffer.js
 test/built-ins/Object/entries/
  observable-operations.js
 test/built-ins/Object/freeze/
  typedarray-backed-by-resizable-buffer.js
-test/built-ins/Object/getOwnPropertyDescriptor/
- 15.2.3.3-4-10.js
- 15.2.3.3-4-11.js
- 15.2.3.3-4-51.js
- 15.2.3.3-4-9.js
-test/built-ins/Object/getOwnPropertyNames/
- 15.2.3.4-4-1.js
-test/built-ins/Object/getPrototypeOf/
- 15.2.3.2-2-28.js
-test/built-ins/Object/isFrozen/
- 15.2.3.12-1-6.js
-test/built-ins/Object/keys/
- 15.2.3.14-5-13.js
- 15.2.3.14-5-14.js
 test/built-ins/Object/
  proto-from-ctor-realm.js
 test/built-ins/Object/prototype/__lookupGetter__/
@@ -1467,45 +846,12 @@ test/built-ins/Object/prototype/__lookupSetter__/
  lookup-own-proto-err.js
  lookup-proto-get-err.js
  lookup-proto-proto-err.js
-test/built-ins/Object/prototype/toString/
- Object.prototype.toString.call-arguments.js
- Object.prototype.toString.call-bigint.js
- proxy-function-async.js
- proxy-function.js
- symbol-tag-array-builtin.js
- symbol-tag-generators-builtin.js
- symbol-tag-map-builtin.js
- symbol-tag-non-str-bigint.js
- symbol-tag-override-bigint.js
- symbol-tag-set-builtin.js
- symbol-tag-string-builtin.js
 test/built-ins/Object/seal/
- seal-arraybuffer.js
  seal-bigint64array.js
  seal-biguint64array.js
- seal-dataview.js
- seal-finalizationregistry.js
- seal-float32array.js
- seal-float64array.js
- seal-int16array.js
- seal-int32array.js
- seal-int8array.js
  seal-sharedarraybuffer.js
- seal-uint16array.js
- seal-uint32array.js
- seal-uint8array.js
- seal-uint8clampedarray.js
- seal-weakref.js
-test/built-ins/Object/setPrototypeOf/
- bigint.js
 test/built-ins/Object/values/
  observable-operations.js
-test/built-ins/Promise/all/
- resolve-throws-iterator-return-is-not-callable.js
-test/built-ins/Promise/allSettled/
- resolve-throws-iterator-return-is-not-callable.js
-test/built-ins/Promise/any/
- resolve-throws-iterator-return-is-not-callable.js
 test/built-ins/Promise/
  proto-from-ctor-realm.js
 test/built-ins/Promise/prototype/catch/
@@ -1513,22 +859,9 @@ test/built-ins/Promise/prototype/catch/
 test/built-ins/Promise/prototype/finally/
  invokes-then-with-non-function.js
  rejected-observable-then-calls-argument.js
-test/built-ins/Promise/race/
- resolve-throws-iterator-return-is-not-callable.js
 test/built-ins/Promise/try/
- args.js
  avoids-wrap-for-subclass.js
  avoids-wrap.js
- ctx-ctor-for-error.js
- ctx-ctor-throws.js
- ctx-ctor.js
- length.js
- name.js
- not-a-constructor.js
- promise.js
- prop-desc.js
- return-value.js
- throws.js
 test/built-ins/Proxy/apply/
  arguments-realm.js
  null-handler-realm.js
@@ -1593,241 +926,26 @@ test/built-ins/Reflect/ownKeys/
 test/built-ins/RegExp/
  S15.10.4.1_A5_T3.js
  S15.10.4.1_A8_T11.js
- call_with_non_regexp_same_constructor.js
- call_with_regexp_match_falsy.js
- call_with_regexp_not_same_constructor.js
 test/built-ins/RegExp/escape/
  cross-realm.js
 test/built-ins/RegExp/
- from-regexp-like-flag-override.js
- from-regexp-like-get-ctor-err.js
- from-regexp-like-get-flags-err.js
- from-regexp-like-get-source-err.js
- from-regexp-like-short-circuit.js
- from-regexp-like.js
-test/built-ins/RegExp/property-escapes/
- binary-property-with-value-ASCII_-_F-negated.js
- binary-property-with-value-ASCII_-_F.js
- binary-property-with-value-ASCII_-_Invalid-negated.js
- binary-property-with-value-ASCII_-_Invalid.js
- binary-property-with-value-ASCII_-_N-negated.js
- binary-property-with-value-ASCII_-_N.js
- binary-property-with-value-ASCII_-_No-negated.js
- binary-property-with-value-ASCII_-_No.js
- binary-property-with-value-ASCII_-_T-negated.js
- binary-property-with-value-ASCII_-_T.js
- binary-property-with-value-ASCII_-_Y-negated.js
- binary-property-with-value-ASCII_-_Y.js
- binary-property-with-value-ASCII_-_Yes-negated.js
- binary-property-with-value-ASCII_-_Yes.js
- character-class-range-end.js
- character-class-range-no-dash-end.js
- character-class-range-no-dash-start.js
- character-class-range-start.js
-test/built-ins/RegExp/property-escapes/generated/strings/
- Basic_Emoji-negative-CharacterClass.js
- Basic_Emoji-negative-P.js
- Basic_Emoji-negative-u.js
- Emoji_Keycap_Sequence-negative-CharacterClass.js
- Emoji_Keycap_Sequence-negative-P.js
- Emoji_Keycap_Sequence-negative-u.js
- RGI_Emoji-negative-CharacterClass.js
- RGI_Emoji-negative-P.js
- RGI_Emoji-negative-u.js
- RGI_Emoji_Flag_Sequence-negative-CharacterClass.js
- RGI_Emoji_Flag_Sequence-negative-P.js
- RGI_Emoji_Flag_Sequence-negative-u.js
- RGI_Emoji_Modifier_Sequence-negative-CharacterClass.js
- RGI_Emoji_Modifier_Sequence-negative-P.js
- RGI_Emoji_Modifier_Sequence-negative-u.js
- RGI_Emoji_Tag_Sequence-negative-CharacterClass.js
- RGI_Emoji_Tag_Sequence-negative-P.js
- RGI_Emoji_Tag_Sequence-negative-u.js
- RGI_Emoji_ZWJ_Sequence-negative-CharacterClass.js
- RGI_Emoji_ZWJ_Sequence-negative-P.js
- RGI_Emoji_ZWJ_Sequence-negative-u.js
-test/built-ins/RegExp/property-escapes/
- grammar-extension-In-prefix-Block-implicit-negated.js
- grammar-extension-In-prefix-Block-implicit.js
- grammar-extension-In-prefix-Script-implicit-negated.js
- grammar-extension-In-prefix-Script-implicit.js
- grammar-extension-In-prefix-Script-negated.js
- grammar-extension-In-prefix-Script.js
- grammar-extension-Is-prefix-Script-negated.js
- grammar-extension-Is-prefix-Script.js
- grammar-extension-circumflex-negation-negated.js
- grammar-extension-circumflex-negation.js
- grammar-extension-empty-negated.js
- grammar-extension-empty.js
- grammar-extension-invalid-negated.js
- grammar-extension-invalid.js
- grammar-extension-no-braces-negated.js
- grammar-extension-no-braces-value-negated.js
- grammar-extension-no-braces-value.js
- grammar-extension-no-braces.js
- grammar-extension-separator-and-value-only-negated.js
- grammar-extension-separator-and-value-only.js
- grammar-extension-separator-negated.js
- grammar-extension-separator-only-negated.js
- grammar-extension-separator-only.js
- grammar-extension-separator.js
- grammar-extension-unclosed-negated.js
- grammar-extension-unclosed.js
- grammar-extension-unopened-negated.js
- grammar-extension-unopened.js
- loose-matching-01-negated.js
- loose-matching-01.js
- loose-matching-02-negated.js
- loose-matching-02.js
- loose-matching-03-negated.js
- loose-matching-03.js
- loose-matching-04-negated.js
- loose-matching-04.js
- loose-matching-05-negated.js
- loose-matching-05.js
- loose-matching-06-negated.js
- loose-matching-06.js
- loose-matching-07-negated.js
- loose-matching-07.js
- loose-matching-08-negated.js
- loose-matching-08.js
- loose-matching-09-negated.js
- loose-matching-09.js
- loose-matching-10-negated.js
- loose-matching-10.js
- loose-matching-11-negated.js
- loose-matching-11.js
- loose-matching-12-negated.js
- loose-matching-12.js
- loose-matching-13-negated.js
- loose-matching-13.js
- loose-matching-14-negated.js
- loose-matching-14.js
- non-binary-property-without-value-General_Category-equals-negated.js
- non-binary-property-without-value-General_Category-equals.js
- non-binary-property-without-value-General_Category-negated.js
- non-binary-property-without-value-General_Category.js
- non-binary-property-without-value-Script-equals-negated.js
- non-binary-property-without-value-Script-equals.js
- non-binary-property-without-value-Script-negated.js
- non-binary-property-without-value-Script.js
- non-binary-property-without-value-Script_Extensions-equals-negated.js
- non-binary-property-without-value-Script_Extensions-equals.js
- non-binary-property-without-value-Script_Extensions-negated.js
- non-binary-property-without-value-Script_Extensions.js
- non-existent-binary-property-negated.js
- non-existent-binary-property.js
- non-existent-property-and-value-negated.js
- non-existent-property-and-value.js
- non-existent-property-existing-value-negated.js
- non-existent-property-existing-value.js
- non-existent-property-value-General_Category-negated.js
- non-existent-property-value-Script-negated.js
- non-existent-property-value-Script.js
- non-existent-property-value-Script_Extensions-negated.js
- non-existent-property-value-Script_Extensions.js
- non-existent-property-value-general-category.js
- unsupported-binary-property-Composition_Exclusion-negated.js
- unsupported-binary-property-Composition_Exclusion.js
- unsupported-binary-property-Expands_On_NFC-negated.js
- unsupported-binary-property-Expands_On_NFC.js
- unsupported-binary-property-Expands_On_NFD-negated.js
- unsupported-binary-property-Expands_On_NFD.js
- unsupported-binary-property-Expands_On_NFKC-negated.js
- unsupported-binary-property-Expands_On_NFKC.js
- unsupported-binary-property-Expands_On_NFKD-negated.js
- unsupported-binary-property-Expands_On_NFKD.js
- unsupported-binary-property-FC_NFKC_Closure-negated.js
- unsupported-binary-property-FC_NFKC_Closure.js
- unsupported-binary-property-Full_Composition_Exclusion-negated.js
- unsupported-binary-property-Full_Composition_Exclusion.js
- unsupported-binary-property-Grapheme_Link-negated.js
- unsupported-binary-property-Grapheme_Link.js
- unsupported-binary-property-Hyphen-negated.js
- unsupported-binary-property-Hyphen.js
- unsupported-binary-property-Other_Alphabetic-negated.js
- unsupported-binary-property-Other_Alphabetic.js
- unsupported-binary-property-Other_Default_Ignorable_Code_Point-negated.js
- unsupported-binary-property-Other_Default_Ignorable_Code_Point.js
- unsupported-binary-property-Other_Grapheme_Extend-negated.js
- unsupported-binary-property-Other_Grapheme_Extend.js
- unsupported-binary-property-Other_ID_Continue-negated.js
- unsupported-binary-property-Other_ID_Continue.js
- unsupported-binary-property-Other_ID_Start-negated.js
- unsupported-binary-property-Other_ID_Start.js
- unsupported-binary-property-Other_Lowercase-negated.js
- unsupported-binary-property-Other_Lowercase.js
- unsupported-binary-property-Other_Math-negated.js
- unsupported-binary-property-Other_Math.js
- unsupported-binary-property-Other_Uppercase-negated.js
- unsupported-binary-property-Other_Uppercase.js
- unsupported-binary-property-Prepended_Concatenation_Mark-negated.js
- unsupported-binary-property-Prepended_Concatenation_Mark.js
- unsupported-property-Block-with-value-negated.js
- unsupported-property-Block-with-value.js
- unsupported-property-FC_NFKC_Closure-negated.js
- unsupported-property-FC_NFKC_Closure.js
- unsupported-property-Line_Break-negated.js
- unsupported-property-Line_Break-with-value-negated.js
- unsupported-property-Line_Break-with-value.js
- unsupported-property-Line_Break.js
-test/built-ins/RegExp/
  proto-from-ctor-realm.js
-test/built-ins/RegExp/prototype/Symbol.match/
- builtin-failure-y-set-lastindex-err.js
- builtin-success-g-set-lastindex.js
- builtin-success-y-set-lastindex-err.js
- coerce-global.js
- get-global-err.js
- get-unicode-error.js
- y-fail-lastindex-no-write.js
-test/built-ins/RegExp/prototype/Symbol.matchAll/
- isregexp-called-once.js
- isregexp-this-throws.js
-test/built-ins/RegExp/prototype/Symbol.replace/
- coerce-global.js
- coerce-unicode.js
- get-global-err.js
- get-unicode-error.js
- y-fail-lastindex-no-write.js
 test/built-ins/RegExp/prototype/Symbol.search/
- set-lastindex-init-samevalue.js
  set-lastindex-restore-samevalue.js
 test/built-ins/RegExp/prototype/Symbol.split/
  splitter-proto-from-ctor-realm.js
 test/built-ins/RegExp/prototype/dotAll/
  cross-realm.js
- this-val-non-obj.js
-test/built-ins/RegExp/prototype/exec/
- failure-lastindex-access.js
- success-lastindex-access.js
- y-fail-lastindex-no-write.js
-test/built-ins/RegExp/prototype/flags/
- coercion-dotall.js
- coercion-global.js
- coercion-hasIndices.js
- coercion-ignoreCase.js
- coercion-multiline.js
- coercion-sticky.js
- coercion-unicode.js
- get-order.js
- rethrow.js
- this-val-non-obj.js
 test/built-ins/RegExp/prototype/global/
  cross-realm.js
- this-val-non-obj.js
 test/built-ins/RegExp/prototype/hasIndices/
  cross-realm.js
- this-val-non-obj.js
 test/built-ins/RegExp/prototype/ignoreCase/
  cross-realm.js
- this-val-non-obj.js
 test/built-ins/RegExp/prototype/multiline/
  cross-realm.js
- this-val-non-obj.js
 test/built-ins/RegExp/prototype/source/
  cross-realm.js
- this-val-non-obj.js
  value-empty.js
  value-line-terminator.js
  value-slash.js
@@ -1835,262 +953,31 @@ test/built-ins/RegExp/prototype/source/
  value.js
 test/built-ins/RegExp/prototype/sticky/
  cross-realm.js
- this-val-non-obj.js
-test/built-ins/RegExp/prototype/test/
- y-fail-lastindex-no-write.js
 test/built-ins/RegExp/prototype/unicode/
  cross-realm.js
- this-val-non-obj.js
 test/built-ins/RegExp/prototype/unicodeSets/
- breaking-change-from-u-to-v-01.js
- breaking-change-from-u-to-v-02.js
- breaking-change-from-u-to-v-03.js
- breaking-change-from-u-to-v-04.js
- breaking-change-from-u-to-v-05.js
- breaking-change-from-u-to-v-06.js
- breaking-change-from-u-to-v-07.js
- breaking-change-from-u-to-v-08.js
- breaking-change-from-u-to-v-09.js
- breaking-change-from-u-to-v-10.js
- breaking-change-from-u-to-v-11.js
- breaking-change-from-u-to-v-12.js
- breaking-change-from-u-to-v-13.js
- breaking-change-from-u-to-v-14.js
- breaking-change-from-u-to-v-15.js
- breaking-change-from-u-to-v-16.js
- breaking-change-from-u-to-v-17.js
- breaking-change-from-u-to-v-18.js
- breaking-change-from-u-to-v-19.js
- breaking-change-from-u-to-v-20.js
- breaking-change-from-u-to-v-21.js
- breaking-change-from-u-to-v-22.js
- breaking-change-from-u-to-v-23.js
- breaking-change-from-u-to-v-24.js
- breaking-change-from-u-to-v-25.js
- breaking-change-from-u-to-v-26.js
- breaking-change-from-u-to-v-27.js
- breaking-change-from-u-to-v-28.js
  cross-realm.js
- this-val-non-obj.js
- uv-flags.js
 test/built-ins/Set/
- bigint-number-same-value.js
  proto-from-ctor-realm.js
-test/built-ins/Set/prototype/difference/
- add-not-called.js
- allows-set-like-class.js
- allows-set-like-object.js
- builtins.js
- called-with-object.js
- combines-Map.js
- combines-empty-sets.js
- combines-itself.js
- combines-same-sets.js
- combines-sets.js
- converts-negative-zero.js
- difference.js
- length.js
- name.js
- not-a-constructor.js
- require-internal-slot.js
- result-order.js
- set-like-array.js
- set-like-class-mutation.js
- set-like-class-order.js
- size-is-a-number.js
- subclass-receiver-methods.js
- subclass-symbol-species.js
- subclass.js
-test/built-ins/Set/prototype/intersection/
- add-not-called.js
- allows-set-like-class.js
- allows-set-like-object.js
- builtins.js
- called-with-object.js
- combines-Map.js
- combines-empty-sets.js
- combines-itself.js
- combines-same-sets.js
- combines-sets.js
- converts-negative-zero.js
- intersection.js
- length.js
- name.js
- not-a-constructor.js
- require-internal-slot.js
- result-order.js
- set-like-array.js
- set-like-class-mutation.js
- set-like-class-order.js
- size-is-a-number.js
- subclass-receiver-methods.js
- subclass-symbol-species.js
- subclass.js
-test/built-ins/Set/prototype/isDisjointFrom/
- allows-set-like-class.js
- allows-set-like-object.js
- builtins.js
- called-with-object.js
- compares-Map.js
- compares-empty-sets.js
- compares-itself.js
- compares-same-sets.js
- compares-sets.js
- converts-negative-zero.js
- isDisjointFrom.js
- length.js
- name.js
- not-a-constructor.js
- require-internal-slot.js
- set-like-array.js
- set-like-class-mutation.js
- set-like-class-order.js
- set-like-iter-return.js
- size-is-a-number.js
- subclass-receiver-methods.js
-test/built-ins/Set/prototype/isSubsetOf/
- allows-set-like-class.js
- allows-set-like-object.js
- builtins.js
- called-with-object.js
- compares-Map.js
- compares-empty-sets.js
- compares-itself.js
- compares-same-sets.js
- compares-sets.js
- isSubsetOf.js
- length.js
- name.js
- not-a-constructor.js
- require-internal-slot.js
- set-like-array.js
- set-like-class-mutation.js
- set-like-class-order.js
- size-is-a-number.js
- subclass-receiver-methods.js
-test/built-ins/Set/prototype/isSupersetOf/
- allows-set-like-class.js
- allows-set-like-object.js
- builtins.js
- called-with-object.js
- compares-Map.js
- compares-empty-sets.js
- compares-itself.js
- compares-same-sets.js
- compares-sets.js
- converts-negative-zero.js
- isSupersetOf.js
- length.js
- name.js
- not-a-constructor.js
- require-internal-slot.js
- set-like-array.js
- set-like-class-mutation.js
- set-like-class-order.js
- set-like-iter-return.js
- size-is-a-number.js
- subclass-receiver-methods.js
-test/built-ins/Set/prototype/symmetricDifference/
- add-not-called.js
- allows-set-like-class.js
- allows-set-like-object.js
- builtins.js
- called-with-object.js
- combines-Map.js
- combines-empty-sets.js
- combines-itself.js
- combines-same-sets.js
- combines-sets.js
- converts-negative-zero.js
- length.js
- name.js
- not-a-constructor.js
- require-internal-slot.js
- result-order.js
- set-like-array.js
- set-like-class-mutation.js
- set-like-class-order.js
- size-is-a-number.js
- subclass-receiver-methods.js
- subclass-symbol-species.js
- subclass.js
- symmetricDifference.js
-test/built-ins/Set/prototype/union/
- add-not-called.js
- allows-set-like-class.js
- allows-set-like-object.js
- appends-new-values.js
- builtins.js
- called-with-object.js
- combines-Map.js
- combines-empty-sets.js
- combines-itself.js
- combines-same-sets.js
- combines-sets.js
- converts-negative-zero.js
- length.js
- name.js
- not-a-constructor.js
- require-internal-slot.js
- result-order.js
- set-like-array.js
- set-like-class-mutation.js
- set-like-class-order.js
- size-is-a-number.js
- subclass-receiver-methods.js
- subclass-symbol-species.js
- subclass.js
- union.js
-test/built-ins/Set/
  valid-values.js
 test/built-ins/SharedArrayBuffer/ all
 test/built-ins/String/
  S15.5.1.1_A1_T6.js
  S15.5.5.1_A4_T1.js
  S9.8_A1_T1.js
-test/built-ins/String/fromCharCode/
- touint16-tonumber-throws-bigint.js
-test/built-ins/String/
  proto-from-ctor-realm.js
-test/built-ins/String/prototype/
- S15.5.4_A1.js
- S15.5.4_A2.js
- S15.5.4_A3.js
 test/built-ins/String/prototype/charAt/
  S15.5.4.4_A1.1.js
 test/built-ins/String/prototype/charCodeAt/
  S15.5.4.5_A1.1.js
-test/built-ins/String/prototype/concat/
- S15.5.4.6_A2.js
 test/built-ins/String/prototype/indexOf/
  S15.5.4.7_A3_T2.js
- position-tointeger-bigint.js
- searchstring-tostring-bigint.js
-test/built-ins/String/prototype/isWellFormed/
- to-string-primitive.js
 test/built-ins/String/prototype/localeCompare/
  15.5.4.9_CE.js
 test/built-ins/String/prototype/match/
  S15.5.4.10_A1_T3.js
- cstm-matcher-on-bigint-primitive.js
- invoke-builtin-match.js
-test/built-ins/String/prototype/matchAll/
- cstm-matchall-on-bigint-primitive.js
- regexp-is-undefined-or-null-invokes-matchAll.js
- regexp-matchAll-is-undefined-or-null.js
- regexp-prototype-has-no-matchAll.js
- toString-this-val.js
-test/built-ins/String/prototype/replace/
- cstm-replace-on-bigint-primitive.js
-test/built-ins/String/prototype/replaceAll/
- cstm-replaceall-on-bigint-primitive.js
-test/built-ins/String/prototype/search/
- cstm-search-on-bigint-primitive.js
- invoke-builtin-search-searcher-undef.js
- invoke-builtin-search.js
 test/built-ins/String/prototype/split/
  checking-by-using-eval.js
- cstm-split-on-bigint-primitive.js
  separator-regexp-limit-string-via-eval.js
 test/built-ins/String/prototype/toLocaleLowerCase/
  S15.5.4.17_A1_T3.js
@@ -2102,19 +989,16 @@ test/built-ins/String/prototype/toString/
  non-generic-realm.js
 test/built-ins/String/prototype/toUpperCase/
  S15.5.4.18_A1_T3.js
-test/built-ins/String/prototype/toWellFormed/
- to-string-primitive.js
-test/built-ins/String/prototype/trim/
- 15.5.4.20-2-51.js
 test/built-ins/String/prototype/valueOf/
  non-generic-realm.js
-test/built-ins/String/raw/
- return-empty-string-if-length-is-zero-or-less-number.js
-test/built-ins/SuppressedError/ all
-test/built-ins/Symbol/asyncDispose/ all
+test/built-ins/SuppressedError/
+ proto-from-ctor-realm.js
+test/built-ins/Symbol/asyncDispose/
+ cross-realm.js
 test/built-ins/Symbol/asyncIterator/
  cross-realm.js
-test/built-ins/Symbol/dispose/ all
+test/built-ins/Symbol/dispose/
+ cross-realm.js
 test/built-ins/Symbol/for/
  cross-realm.js
 test/built-ins/Symbol/hasInstance/
@@ -2129,19 +1013,9 @@ test/built-ins/Symbol/match/
  cross-realm.js
 test/built-ins/Symbol/matchAll/
  cross-realm.js
-test/built-ins/Symbol/prototype/Symbol.toPrimitive/
- redefined-symbol-wrapper-ordinary-toprimitive.js
- removed-symbol-wrapper-ordinary-toprimitive.js
- this-val-obj-symbol-wrapper.js
-test/built-ins/Symbol/prototype/description/
- this-val-symbol.js
- wrapper.js
 test/built-ins/Symbol/prototype/toString/
  toString-default-attributes-non-strict.js
  toString-default-attributes-strict.js
- toString.js
-test/built-ins/Symbol/prototype/valueOf/
- this-val-obj-symbol.js
 test/built-ins/Symbol/replace/
  cross-realm.js
 test/built-ins/Symbol/search/
@@ -2156,20 +1030,382 @@ test/built-ins/Symbol/toStringTag/
  cross-realm.js
 test/built-ins/Symbol/unscopables/
  cross-realm.js
-test/built-ins/ThrowTypeError/ all
-test/built-ins/TypedArray/ all
-test/built-ins/TypedArrayConstructors/ all
-test/built-ins/Uint8Array/ all
-test/built-ins/WeakMap/
- iterable-with-symbol-keys.js
+test/built-ins/ThrowTypeError/
+ distinct-cross-realm.js
+test/built-ins/TypedArray/
+ out-of-bounds-get-and-set.js
+test/built-ins/TypedArray/prototype/Symbol.toStringTag/BigInt/
+ detached-buffer.js
+ return-typedarrayname.js
+test/built-ins/TypedArray/prototype/at/BigInt/ all
+test/built-ins/TypedArray/prototype/at/
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/buffer/BigInt/ all
+test/built-ins/TypedArray/prototype/byteLength/BigInt/ all
+test/built-ins/TypedArray/prototype/byteOffset/BigInt/ all
+test/built-ins/TypedArray/prototype/copyWithin/BigInt/ all
+test/built-ins/TypedArray/prototype/copyWithin/
+ coerced-target-start-end-shrink.js
+ coerced-target-start-grow.js
+ immutable-buffer.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/entries/BigInt/ all
+test/built-ins/TypedArray/prototype/entries/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/every/BigInt/ all
+test/built-ins/TypedArray/prototype/every/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/fill/BigInt/ all
+test/built-ins/TypedArray/prototype/fill/
+ coerced-value-start-end-resize.js
+ immutable-buffer.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/filter/BigInt/ all
+test/built-ins/TypedArray/prototype/filter/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+ speciesctor-destination-backed-by-immutable-buffer.js
+test/built-ins/TypedArray/prototype/find/BigInt/ all
+test/built-ins/TypedArray/prototype/find/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/findIndex/BigInt/ all
+test/built-ins/TypedArray/prototype/findIndex/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/findLast/BigInt/ all
+test/built-ins/TypedArray/prototype/findLast/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/findLastIndex/BigInt/ all
+test/built-ins/TypedArray/prototype/findLastIndex/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/forEach/BigInt/ all
+test/built-ins/TypedArray/prototype/forEach/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/includes/BigInt/ all
+test/built-ins/TypedArray/prototype/includes/
+ coerced-searchelement-fromindex-resize.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/indexOf/BigInt/ all
+test/built-ins/TypedArray/prototype/indexOf/
+ coerced-searchelement-fromindex-grow.js
+ coerced-searchelement-fromindex-shrink.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/join/BigInt/ all
+test/built-ins/TypedArray/prototype/join/
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/keys/BigInt/ all
+test/built-ins/TypedArray/prototype/keys/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/lastIndexOf/BigInt/ all
+test/built-ins/TypedArray/prototype/lastIndexOf/
+ coerced-position-grow.js
+ coerced-position-shrink.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/length/BigInt/ all
+test/built-ins/TypedArray/prototype/map/BigInt/ all
+test/built-ins/TypedArray/prototype/map/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+ speciesctor-destination-backed-by-immutable-buffer.js
+ speciesctor-resizable-buffer-grow.js
+ speciesctor-resizable-buffer-shrink.js
+test/built-ins/TypedArray/prototype/reduce/BigInt/ all
+test/built-ins/TypedArray/prototype/reduce/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/reduceRight/BigInt/ all
+test/built-ins/TypedArray/prototype/reduceRight/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/reverse/BigInt/ all
+test/built-ins/TypedArray/prototype/reverse/
+ immutable-buffer.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/set/BigInt/ all
+test/built-ins/TypedArray/prototype/set/
+ immutable-buffer.js
+ src-typedarray-big-throws.js
+ target-grow-mid-iteration.js
+ target-grow-source-length-getter.js
+ target-shrink-mid-iteration.js
+ target-shrink-source-length-getter.js
+ this-backed-by-resizable-buffer.js
+ typedarray-arg-set-values-diff-buffer-other-type-conversions-sab.js
+ typedarray-arg-set-values-diff-buffer-other-type-sab.js
+ typedarray-arg-set-values-diff-buffer-same-type-sab.js
+ typedarray-arg-set-values-same-buffer-same-type-sab.js
+ typedarray-arg-src-backed-by-resizable-buffer.js
+test/built-ins/TypedArray/prototype/slice/BigInt/ all
+test/built-ins/TypedArray/prototype/slice/
+ coerced-start-end-grow.js
+ coerced-start-end-shrink.js
+ resizable-buffer.js
+ speciesctor-destination-backed-by-immutable-buffer.js
+ speciesctor-resize.js
+test/built-ins/TypedArray/prototype/some/BigInt/ all
+test/built-ins/TypedArray/prototype/some/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/sort/BigInt/ all
+test/built-ins/TypedArray/prototype/sort/
+ comparefn-grow.js
+ comparefn-resizable-buffer.js
+ comparefn-shrink.js
+ immutable-buffer.js
+ resizable-buffer-default-comparator.js
+ sort-tonumber.js
+test/built-ins/TypedArray/prototype/subarray/BigInt/ all
+test/built-ins/TypedArray/prototype/subarray/
+ coerced-begin-end-grow.js
+ coerced-begin-end-shrink.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/toLocaleString/BigInt/ all
+test/built-ins/TypedArray/prototype/toLocaleString/
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/toString/BigInt/ all
+test/built-ins/TypedArray/prototype/values/BigInt/ all
+test/built-ins/TypedArray/prototype/values/
+ resizable-buffer-grow-mid-iteration.js
+ resizable-buffer-shrink-mid-iteration.js
+ resizable-buffer.js
+test/built-ins/TypedArray/prototype/with/BigInt/ all
+test/built-ins/TypedArrayConstructors/BigInt64Array/ all
+test/built-ins/TypedArrayConstructors/BigUint64Array/ all
+test/built-ins/TypedArrayConstructors/ctors-bigint/ all
+test/built-ins/TypedArrayConstructors/ctors/buffer-arg/
+ bufferbyteoffset-throws-from-modulo-element-size-sab.js
+ byteoffset-is-negative-throws-sab.js
+ byteoffset-is-negative-zero-sab.js
+ byteoffset-is-symbol-throws-sab.js
+ byteoffset-throws-from-modulo-element-size-sab.js
+ byteoffset-to-number-throws-sab.js
+ custom-proto-access-throws-sab.js
+ defined-length-and-offset-sab.js
+ defined-length-sab.js
+ defined-negative-length-sab.js
+ defined-offset-sab.js
+ excessive-length-throws-sab.js
+ excessive-offset-throws-sab.js
+ invoked-with-undefined-newtarget-sab.js
+ is-referenced-sab.js
+ length-access-throws-sab.js
+ length-is-symbol-throws-sab.js
+ new-instance-extensibility-sab.js
+ proto-from-ctor-realm-sab.js
  proto-from-ctor-realm.js
-test/built-ins/WeakMap/prototype/delete/
- delete-entry-with-symbol-key-initial-iterable.js
- delete-entry-with-symbol-key.js
- returns-false-when-symbol-key-not-present.js
-test/built-ins/WeakMap/prototype/get/
- returns-undefined-with-symbol-key.js
- returns-value-with-symbol-key.js
+ returns-new-instance-sab.js
+ toindex-bytelength-sab.js
+ toindex-byteoffset-sab.js
+ typedarray-backed-by-sharedarraybuffer.js
+ use-custom-proto-if-object-sab.js
+ use-default-proto-if-custom-proto-is-not-object-sab.js
+test/built-ins/TypedArrayConstructors/ctors/length-arg/
+ proto-from-ctor-realm.js
+test/built-ins/TypedArrayConstructors/ctors/no-args/
+ proto-from-ctor-realm.js
+test/built-ins/TypedArrayConstructors/ctors/object-arg/
+ proto-from-ctor-realm.js
+test/built-ins/TypedArrayConstructors/ctors/typedarray-arg/
+ proto-from-ctor-realm.js
+ src-typedarray-big-throws.js
+ src-typedarray-resizable-buffer.js
+test/built-ins/TypedArrayConstructors/from/BigInt/ all
+test/built-ins/TypedArrayConstructors/from/
+ custom-ctor-returns-immutable-arraybuffer.js
+test/built-ins/TypedArrayConstructors/internals/DefineOwnProperty/BigInt/ all
+test/built-ins/TypedArrayConstructors/internals/DefineOwnProperty/
+ detached-buffer-throws-realm.js
+test/built-ins/TypedArrayConstructors/internals/Delete/BigInt/
+ detached-buffer-key-is-not-numeric-index.js
+ detached-buffer-realm.js
+ detached-buffer.js
+ indexed-value-ab-non-strict.js
+ indexed-value-ab-strict.js
+ indexed-value-sab-non-strict.js
+ indexed-value-sab-strict.js
+ infinity-detached-buffer.js
+ key-is-not-canonical-index-non-strict.js
+ key-is-not-canonical-index-strict.js
+ key-is-not-minus-zero-non-strict.js
+ key-is-not-minus-zero-strict.js
+ key-is-not-numeric-index-get-throws.js
+ key-is-not-numeric-index-non-strict.js
+ key-is-not-numeric-index-strict.js
+ key-is-out-of-bounds-non-strict.js
+ key-is-out-of-bounds-strict.js
+ key-is-symbol.js
+test/built-ins/TypedArrayConstructors/internals/Delete/
+ detached-buffer-realm.js
+ indexed-value-sab-non-strict.js
+ indexed-value-sab-strict.js
+test/built-ins/TypedArrayConstructors/internals/Get/BigInt/ all
+test/built-ins/TypedArrayConstructors/internals/Get/
+ detached-buffer-realm.js
+ indexed-value-sab.js
+test/built-ins/TypedArrayConstructors/internals/GetOwnProperty/BigInt/ all
+test/built-ins/TypedArrayConstructors/internals/GetOwnProperty/
+ detached-buffer-realm.js
+test/built-ins/TypedArrayConstructors/internals/HasProperty/BigInt/ all
+test/built-ins/TypedArrayConstructors/internals/HasProperty/
+ detached-buffer-realm.js
+ infinity-with-detached-buffer.js
+test/built-ins/TypedArrayConstructors/internals/OwnPropertyKeys/BigInt/ all
+test/built-ins/TypedArrayConstructors/internals/Set/BigInt/ all
+test/built-ins/TypedArrayConstructors/internals/Set/
+ detached-buffer-realm.js
+test/built-ins/TypedArrayConstructors/of/BigInt/ all
+test/built-ins/TypedArrayConstructors/of/
+ custom-ctor-returns-immutable-arraybuffer.js
+test/built-ins/TypedArrayConstructors/prototype/Symbol.toStringTag/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/
+ bigint-Symbol.iterator.js
+test/built-ins/TypedArrayConstructors/prototype/buffer/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/byteLength/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/byteOffset/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/copyWithin/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/entries/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/every/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/fill/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/filter/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/find/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/findIndex/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/forEach/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/indexOf/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/join/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/keys/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/lastIndexOf/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/length/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/map/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/reduce/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/reduceRight/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/reverse/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/set/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/slice/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/some/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/sort/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/subarray/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/toLocaleString/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/toString/
+ bigint-inherited.js
+test/built-ins/TypedArrayConstructors/prototype/values/
+ bigint-inherited.js
+test/built-ins/Uint8Array/fromBase64/
+ alphabet.js
+ descriptor.js
+ ignores-receiver.js
+ illegal-characters.js
+ last-chunk-handling.js
+ last-chunk-invalid.js
+ length.js
+ name.js
+ nonconstructor.js
+ option-coercion.js
+ results.js
+ whitespace.js
+test/built-ins/Uint8Array/fromHex/
+ descriptor.js
+ ignores-receiver.js
+ illegal-characters.js
+ length.js
+ name.js
+ nonconstructor.js
+ odd-length-input.js
+ results.js
+test/built-ins/Uint8Array/prototype/setFromBase64/
+ alphabet.js
+ descriptor.js
+ detached-buffer.js
+ illegal-characters.js
+ last-chunk-handling.js
+ length.js
+ name.js
+ nonconstructor.js
+ option-coercion.js
+ results.js
+ subarray.js
+ target-size.js
+ throws-when-target-is-backed-by-immutable-arraybuffer.js
+ trailing-garbage-empty.js
+ trailing-garbage.js
+ whitespace.js
+ writes-up-to-error.js
+test/built-ins/Uint8Array/prototype/setFromHex/
+ descriptor.js
+ illegal-characters.js
+ length.js
+ name.js
+ nonconstructor.js
+ results.js
+ subarray.js
+ target-size.js
+ throws-when-string-length-is-odd.js
+ throws-when-target-is-backed-by-immutable-arraybuffer.js
+ writes-up-to-error.js
+test/built-ins/Uint8Array/prototype/toBase64/
+ alphabet.js
+ descriptor.js
+ detached-buffer.js
+ length.js
+ name.js
+ nonconstructor.js
+ omit-padding.js
+ option-coercion.js
+ results.js
+test/built-ins/Uint8Array/prototype/toHex/
+ descriptor.js
+ length.js
+ name.js
+ nonconstructor.js
+ results.js
+test/built-ins/WeakMap/
+ proto-from-ctor-realm.js
 test/built-ins/WeakMap/prototype/getOrInsert/
  adds-object-element.js
  adds-symbol-element.js
@@ -2196,203 +1432,22 @@ test/built-ins/WeakMap/prototype/getOrInsertComputed/
  returns-value-if-key-is-not-present-symbol-key.js
  returns-value-if-key-is-present-object-key.js
  returns-value-if-key-is-present-symbol-key.js
-test/built-ins/WeakMap/prototype/has/
- returns-false-when-symbol-key-not-present.js
- returns-true-when-symbol-key-present.js
-test/built-ins/WeakMap/prototype/set/
- adds-symbol-element.js
-test/built-ins/WeakRef/ all
-test/built-ins/WeakSet/
- iterable-with-symbol-values.js
+test/built-ins/WeakRef/
  proto-from-ctor-realm.js
-test/built-ins/WeakSet/prototype/add/
- adds-symbol-element.js
- returns-this-symbol.js
- returns-this-when-ignoring-duplicate-symbol.js
-test/built-ins/WeakSet/prototype/delete/
- delete-symbol-entry.js
-test/built-ins/WeakSet/prototype/has/
- returns-false-when-symbol-value-not-present.js
- returns-true-when-symbol-value-present.js
+test/built-ins/WeakSet/
+ proto-from-ctor-realm.js
 test/built-ins/decodeURI/
- S15.1.3.1_A1.10_T1.js
- S15.1.3.1_A1.11_T1.js
- S15.1.3.1_A1.11_T2.js
- S15.1.3.1_A1.12_T1.js
- S15.1.3.1_A1.12_T2.js
- S15.1.3.1_A1.12_T3.js
- S15.1.3.1_A1.13_T1.js
- S15.1.3.1_A1.13_T2.js
- S15.1.3.1_A1.14_T1.js
- S15.1.3.1_A1.14_T2.js
- S15.1.3.1_A1.14_T3.js
- S15.1.3.1_A1.14_T4.js
- S15.1.3.1_A1.15_T1.js
- S15.1.3.1_A1.15_T2.js
- S15.1.3.1_A1.15_T3.js
- S15.1.3.1_A1.15_T4.js
- S15.1.3.1_A1.15_T5.js
- S15.1.3.1_A1.15_T6.js
- S15.1.3.1_A1.1_T1.js
- S15.1.3.1_A1.2_T1.js
- S15.1.3.1_A1.2_T2.js
- S15.1.3.1_A1.3_T1.js
- S15.1.3.1_A1.3_T2.js
- S15.1.3.1_A1.4_T1.js
- S15.1.3.1_A1.5_T1.js
- S15.1.3.1_A1.6_T1.js
- S15.1.3.1_A1.7_T1.js
- S15.1.3.1_A1.8_T1.js
- S15.1.3.1_A1.8_T2.js
- S15.1.3.1_A1.9_T1.js
- S15.1.3.1_A1.9_T2.js
- S15.1.3.1_A1.9_T3.js
- S15.1.3.1_A2.1_T1.js
- S15.1.3.1_A2.2_T1.js
- S15.1.3.1_A2.3_T1.js
- S15.1.3.1_A2.4_T1.js
- S15.1.3.1_A2.5_T1.js
- S15.1.3.1_A3_T1.js
- S15.1.3.1_A3_T2.js
- S15.1.3.1_A3_T3.js
- S15.1.3.1_A4_T1.js
- S15.1.3.1_A4_T2.js
- S15.1.3.1_A4_T3.js
- S15.1.3.1_A4_T4.js
- S15.1.3.1_A5.1.js
  S15.1.3.1_A5.2.js
- S15.1.3.1_A5.3.js
- S15.1.3.1_A5.4.js
- S15.1.3.1_A5.6.js
- S15.1.3.1_A5.7.js
- S15.1.3.1_A6_T1.js
- name.js
- not-a-constructor.js
- prop-desc.js
 test/built-ins/decodeURIComponent/
- S15.1.3.2_A1.10_T1.js
- S15.1.3.2_A1.11_T1.js
- S15.1.3.2_A1.11_T2.js
- S15.1.3.2_A1.12_T1.js
- S15.1.3.2_A1.12_T2.js
- S15.1.3.2_A1.12_T3.js
- S15.1.3.2_A1.13_T1.js
- S15.1.3.2_A1.13_T2.js
- S15.1.3.2_A1.14_T1.js
- S15.1.3.2_A1.14_T2.js
- S15.1.3.2_A1.14_T3.js
- S15.1.3.2_A1.14_T4.js
- S15.1.3.2_A1.15_T1.js
- S15.1.3.2_A1.15_T2.js
- S15.1.3.2_A1.15_T3.js
- S15.1.3.2_A1.15_T4.js
- S15.1.3.2_A1.15_T5.js
- S15.1.3.2_A1.15_T6.js
- S15.1.3.2_A1.1_T1.js
- S15.1.3.2_A1.2_T1.js
- S15.1.3.2_A1.2_T2.js
- S15.1.3.2_A1.3_T1.js
- S15.1.3.2_A1.3_T2.js
- S15.1.3.2_A1.4_T1.js
- S15.1.3.2_A1.5_T1.js
- S15.1.3.2_A1.6_T1.js
- S15.1.3.2_A1.7_T1.js
- S15.1.3.2_A1.8_T1.js
- S15.1.3.2_A1.8_T2.js
- S15.1.3.2_A1.9_T1.js
- S15.1.3.2_A1.9_T2.js
- S15.1.3.2_A1.9_T3.js
- S15.1.3.2_A2.1_T1.js
- S15.1.3.2_A2.2_T1.js
- S15.1.3.2_A2.3_T1.js
- S15.1.3.2_A2.4_T1.js
- S15.1.3.2_A2.5_T1.js
- S15.1.3.2_A3_T1.js
- S15.1.3.2_A3_T2.js
- S15.1.3.2_A3_T3.js
- S15.1.3.2_A4_T1.js
- S15.1.3.2_A4_T2.js
- S15.1.3.2_A4_T3.js
- S15.1.3.2_A4_T4.js
- S15.1.3.2_A5.1.js
  S15.1.3.2_A5.2.js
- S15.1.3.2_A5.3.js
- S15.1.3.2_A5.4.js
- S15.1.3.2_A5.6.js
- S15.1.3.2_A5.7.js
- S15.1.3.2_A6_T1.js
- name.js
- not-a-constructor.js
- prop-desc.js
- throw-URIError.js
 test/built-ins/encodeURI/
- S15.1.3.3_A1.1_T1.js
- S15.1.3.3_A1.1_T2.js
- S15.1.3.3_A1.2_T1.js
- S15.1.3.3_A1.2_T2.js
- S15.1.3.3_A1.3_T1.js
- S15.1.3.3_A2.1_T1.js
- S15.1.3.3_A2.2_T1.js
- S15.1.3.3_A2.3_T1.js
- S15.1.3.3_A2.4_T1.js
- S15.1.3.3_A2.4_T2.js
- S15.1.3.3_A2.5_T1.js
- S15.1.3.3_A3.1_T1.js
- S15.1.3.3_A3.2_T1.js
- S15.1.3.3_A3.2_T2.js
- S15.1.3.3_A3.2_T3.js
- S15.1.3.3_A3.3_T1.js
- S15.1.3.3_A4_T1.js
- S15.1.3.3_A4_T2.js
- S15.1.3.3_A4_T3.js
- S15.1.3.3_A4_T4.js
- S15.1.3.3_A5.1.js
  S15.1.3.3_A5.2.js
- S15.1.3.3_A5.3.js
- S15.1.3.3_A5.4.js
- S15.1.3.3_A5.6.js
- S15.1.3.3_A5.7.js
- S15.1.3.3_A6_T1.js
- name.js
- not-a-constructor.js
- prop-desc.js
 test/built-ins/encodeURIComponent/
- S15.1.3.4_A1.1_T1.js
- S15.1.3.4_A1.1_T2.js
- S15.1.3.4_A1.2_T1.js
- S15.1.3.4_A1.2_T2.js
- S15.1.3.4_A1.3_T1.js
- S15.1.3.4_A2.1_T1.js
- S15.1.3.4_A2.2_T1.js
- S15.1.3.4_A2.3_T1.js
- S15.1.3.4_A2.4_T1.js
- S15.1.3.4_A2.4_T2.js
- S15.1.3.4_A2.5_T1.js
- S15.1.3.4_A3.1_T1.js
- S15.1.3.4_A3.2_T1.js
- S15.1.3.4_A3.2_T2.js
- S15.1.3.4_A3.2_T3.js
- S15.1.3.4_A3.3_T1.js
- S15.1.3.4_A4_T1.js
- S15.1.3.4_A4_T2.js
- S15.1.3.4_A4_T3.js
- S15.1.3.4_A4_T4.js
- S15.1.3.4_A5.1.js
  S15.1.3.4_A5.2.js
- S15.1.3.4_A5.3.js
- S15.1.3.4_A5.4.js
- S15.1.3.4_A5.6.js
- S15.1.3.4_A5.7.js
- S15.1.3.4_A6_T1.js
- name.js
- not-a-constructor.js
- prop-desc.js
 test/built-ins/eval/
  length-non-configurable.js
  private-identifiers-not-empty.js
 test/built-ins/global/
- S10.2.3_A1.1_T2.js
- S10.2.3_A1.2_T2.js
  S10.2.3_A1.3_T1.js
  S10.2.3_A1.3_T2.js
  S10.2.3_A1.3_T3.js
@@ -2406,48 +1461,6 @@ test/built-ins/undefined/
 test/language/arguments-object/
  10.5-1-s.js
  10.5-7-b-1-s.js
- 10.6-10-c-ii-1.js
- 10.6-10-c-ii-2.js
- 10.6-12-2.js
- 10.6-13-a-1.js
- 10.6-13-c-1-s.js
- 10.6-13-c-2-s.js
- 10.6-13-c-3-s.js
- 10.6-14-c-1-s.js
- 10.6-14-c-4-s.js
- 10.6-2gs.js
- 10.6-5-1.js
- 10.6-6-2.js
- 10.6-7-1.js
- S10.6_A2.js
- S10.6_A3_T1.js
- S10.6_A4.js
- S10.6_A5_T4.js
-test/language/arguments-object/mapped/
- Symbol.iterator.js
- mapped-arguments-nonconfigurable-2.js
- mapped-arguments-nonconfigurable-3.js
- mapped-arguments-nonconfigurable-4.js
- mapped-arguments-nonconfigurable-delete-2.js
- mapped-arguments-nonconfigurable-delete-3.js
- mapped-arguments-nonconfigurable-delete-4.js
- mapped-arguments-nonconfigurable-nonwritable-3.js
- mapped-arguments-nonconfigurable-nonwritable-4.js
- mapped-arguments-nonconfigurable-nonwritable-5.js
- mapped-arguments-nonconfigurable-strict-delete-2.js
- mapped-arguments-nonconfigurable-strict-delete-3.js
- mapped-arguments-nonconfigurable-strict-delete-4.js
- nonconfigurable-descriptors-define-failure.js
- nonconfigurable-descriptors-set-value-by-arguments.js
- nonconfigurable-descriptors-set-value-with-define-property.js
- nonconfigurable-descriptors-with-param-assign.js
- nonconfigurable-nonenumerable-nonwritable-descriptors-set-by-arguments.js
- nonconfigurable-nonenumerable-nonwritable-descriptors-set-by-param.js
- nonconfigurable-nonwritable-descriptors-set-by-arguments.js
- nonconfigurable-nonwritable-descriptors-set-by-param.js
- writable-enumerable-configurable-descriptor.js
-test/language/arguments-object/unmapped/
- Symbol.iterator.js
 test/language/block-scope/leave/
  outermost-binding-updated-in-catch-block-nested-block-let-declaration-unseen-outside-of-block.js
 test/language/comments/
@@ -2480,17 +1493,8 @@ test/language/eval-code/indirect/
  non-definable-function-with-function.js
  non-definable-function-with-variable.js
  realm.js
- var-env-func-strict.js
- var-env-global-lex-strict.js
- var-env-var-strict.js
 test/language/expressions/addition/
  S11.6.1_A1.js
- bigint-and-number.js
- bigint-arithmetic.js
- bigint-errors.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
- coerce-bigint-to-string.js
 test/language/expressions/arrow-function/arrow/
  binding-tests-1.js
  binding-tests-2.js
@@ -2504,7 +1508,6 @@ test/language/expressions/arrow-function/
  scope-param-elem-var-open.js
  scope-param-rest-elem-var-close.js
  scope-param-rest-elem-var-open.js
- scope-paramsbody-var-open.js
  unscopables-with-in-nested-fn.js
  unscopables-with.js
 test/language/expressions/assignment/
@@ -2516,11 +1519,8 @@ test/language/expressions/assignment/
  S11.13.1_A6_T3.js
  assignment-operator-calls-putvalue-lref--rval-.js
 test/language/expressions/assignment/destructuring/
- default-expr-throws-iterator-return-is-not-callable.js
- iterator-destructuring-property-reference-target-evaluation-order.js
  keyed-destructuring-property-reference-target-evaluation-order-with-bindings.js
  keyed-destructuring-property-reference-target-evaluation-order.js
- target-assign-throws-iterator-return-is-not-callable.js
 test/language/expressions/async-arrow-function/
  eval-var-scope-syntax-err.js
  unscopables-with-in-nested-fn.js
@@ -2546,32 +1546,12 @@ test/language/expressions/async-generator/
  unscopables-with.js
 test/language/expressions/bitwise-and/
  S11.10.1_A1.js
- bigint-and-number.js
- bigint-errors.js
- bigint-non-primitive.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
- bigint.js
 test/language/expressions/bitwise-not/
  S11.4.8_A1.js
- bigint-non-primitive.js
- bigint.js
 test/language/expressions/bitwise-or/
  S11.10.3_A1.js
- bigint-and-number.js
- bigint-errors.js
- bigint-non-primitive.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
- bigint.js
 test/language/expressions/bitwise-xor/
  S11.10.2_A1.js
- bigint-and-number.js
- bigint-errors.js
- bigint-non-primitive.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
- bigint.js
 test/language/expressions/call/
  11.2.3-3_5.js
  S11.2.3_A1.js
@@ -2629,63 +1609,29 @@ test/language/expressions/class/elements/
  private-derived-cls-direct-eval-err-contains-supercall.js
  private-direct-eval-err-contains-arguments.js
  private-direct-eval-err-contains-newtarget.js
- private-getter-shadowed-by-setter-on-nested-class.js
- private-method-shadowed-by-setter-on-nested-class.js
- prod-private-getter-before-super-return-in-constructor.js
- prod-private-getter-before-super-return-in-field-initializer.js
- prod-private-method-before-super-return-in-constructor.js
- prod-private-method-before-super-return-in-field-initializer.js
- prod-private-setter-before-super-return-in-constructor.js
- prod-private-setter-before-super-return-in-field-initializer.js
  static-field-init-with-this.js
- static-private-method-subclass-receiver.js
 test/language/expressions/class/
  private-getter-brand-check-multiple-evaluations-of-class-eval.js
- private-getter-brand-check-multiple-evaluations-of-class-factory.js
  private-getter-brand-check-multiple-evaluations-of-class-realm-function-ctor.js
  private-getter-brand-check-multiple-evaluations-of-class-realm.js
  private-method-brand-check-multiple-evaluations-of-class-eval.js
- private-method-brand-check-multiple-evaluations-of-class-factory.js
  private-method-brand-check-multiple-evaluations-of-class-realm-function-ctor.js
  private-method-brand-check-multiple-evaluations-of-class-realm.js
  private-setter-brand-check-multiple-evaluations-of-class-eval.js
- private-setter-brand-check-multiple-evaluations-of-class-factory.js
  private-setter-brand-check-multiple-evaluations-of-class-realm-function-ctor.js
  private-setter-brand-check-multiple-evaluations-of-class-realm.js
  private-static-field-multiple-evaluations-of-class-direct-eval.js
- private-static-field-multiple-evaluations-of-class-factory.js
  private-static-field-multiple-evaluations-of-class-realm.js
  private-static-getter-multiple-evaluations-of-class-direct-eval.js
- private-static-getter-multiple-evaluations-of-class-factory.js
  private-static-getter-multiple-evaluations-of-class-realm.js
  private-static-method-brand-check-multiple-evaluations-of-class-direct-eval.js
- private-static-method-brand-check-multiple-evaluations-of-class-factory.js
  private-static-method-brand-check-multiple-evaluations-of-class-realm.js
  private-static-setter-multiple-evaluations-of-class-direct-eval.js
- private-static-setter-multiple-evaluations-of-class-factory.js
  private-static-setter-multiple-evaluations-of-class-realm.js
- scope-gen-meth-paramsbody-var-open.js
- scope-meth-paramsbody-var-open.js
- scope-setter-paramsbody-var-open.js
- scope-static-gen-meth-paramsbody-var-open.js
- scope-static-meth-paramsbody-var-open.js
- scope-static-setter-paramsbody-var-open.js
 test/language/expressions/class/subclass-builtins/
- subclass-ArrayBuffer.js
  subclass-BigInt64Array.js
  subclass-BigUint64Array.js
- subclass-DataView.js
- subclass-Float32Array.js
- subclass-Float64Array.js
- subclass-Int16Array.js
- subclass-Int32Array.js
- subclass-Int8Array.js
  subclass-SharedArrayBuffer.js
- subclass-Uint16Array.js
- subclass-Uint32Array.js
- subclass-Uint8Array.js
- subclass-Uint8ClampedArray.js
- subclass-WeakRef.js
 test/language/expressions/comma/
  S11.14_A1.js
 test/language/expressions/compound-assignment/
@@ -2758,97 +1704,17 @@ test/language/expressions/concatenation/
 test/language/expressions/conditional/
  S11.12_A1.js
 test/language/expressions/delete/
- 11.4.1-3-1.js
- 11.4.1-4.a-12.js
  11.4.1-4.a-5.js
  11.4.1-4.a-6.js
  11.4.1-4.a-7.js
- 11.4.1-4.a-8.js
- S11.4.1_A2.2_T1.js
- S11.4.1_A3.2_T1.js
- S11.4.1_A3.3_T1.js
- S11.4.1_A3.3_T6.js
 test/language/expressions/division/
  S11.5.2_A1.js
- bigint-and-number.js
- bigint-arithmetic.js
- bigint-complex-infinity.js
- bigint-errors.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
  no-magic-asi-from-block-eval.js
 test/language/expressions/does-not-equals/
  S11.9.2_A1.js
  S11.9.2_A6.1.js
- bigint-and-bigint.js
- bigint-and-boolean.js
- bigint-and-incomparable-primitive.js
- bigint-and-non-finite.js
- bigint-and-number-extremes.js
- bigint-and-number.js
- bigint-and-object.js
- bigint-and-string.js
-test/language/expressions/dynamic-import/catch/
- nested-arrow-import-catch-instn-iee-err-ambiguous-import.js
- nested-arrow-import-catch-instn-iee-err-circular.js
- nested-async-arrow-function-return-await-instn-iee-err-ambiguous-import.js
- nested-async-arrow-function-return-await-instn-iee-err-circular.js
- nested-async-function-await-instn-iee-err-ambiguous-import.js
- nested-async-function-await-instn-iee-err-circular.js
- nested-async-function-instn-iee-err-ambiguous-import.js
- nested-async-function-instn-iee-err-circular.js
- nested-async-function-return-await-instn-iee-err-ambiguous-import.js
- nested-async-function-return-await-instn-iee-err-circular.js
- nested-async-gen-await-instn-iee-err-ambiguous-import.js
- nested-async-gen-await-instn-iee-err-circular.js
- nested-async-gen-return-await-instn-iee-err-ambiguous-import.js
- nested-async-gen-return-await-instn-iee-err-circular.js
- nested-block-import-catch-instn-iee-err-ambiguous-import.js
- nested-block-import-catch-instn-iee-err-circular.js
- nested-block-labeled-instn-iee-err-ambiguous-import.js
- nested-block-labeled-instn-iee-err-circular.js
- nested-do-while-instn-iee-err-ambiguous-import.js
- nested-do-while-instn-iee-err-circular.js
- nested-else-import-catch-instn-iee-err-ambiguous-import.js
- nested-else-import-catch-instn-iee-err-circular.js
- nested-function-import-catch-instn-iee-err-ambiguous-import.js
- nested-function-import-catch-instn-iee-err-circular.js
- nested-if-import-catch-instn-iee-err-ambiguous-import.js
- nested-if-import-catch-instn-iee-err-circular.js
- nested-while-import-catch-instn-iee-err-ambiguous-import.js
- nested-while-import-catch-instn-iee-err-circular.js
- top-level-import-catch-instn-iee-err-ambiguous-import.js
- top-level-import-catch-instn-iee-err-circular.js
 test/language/expressions/dynamic-import/import-attributes/
- 2nd-param-evaluation-abrupt-return.js
- 2nd-param-evaluation-abrupt-throw.js
- 2nd-param-evaluation-sequence.js
- 2nd-param-get-with-error.js
- 2nd-param-non-object.js
- 2nd-param-with-enumeration-abrupt.js
- 2nd-param-with-enumeration-enumerable.js
- 2nd-param-with-non-object.js
  2nd-param-with-type-text.js
- 2nd-param-with-value-abrupt.js
- 2nd-param-with-value-non-string.js
- 2nd-param-yield-expr.js
-test/language/expressions/dynamic-import/namespace/
- await-ns-define-own-property.js
- await-ns-delete-exported-init-no-strict.js
- await-ns-delete-exported-init-strict.js
- await-ns-get-nested-namespace-dflt-direct.js
- await-ns-get-nested-namespace-dflt-indirect.js
- await-ns-get-own-property-str-found-init.js
- await-ns-get-str-found.js
- await-ns-prop-descs.js
- promise-then-ns-define-own-property.js
- promise-then-ns-delete-exported-init-no-strict.js
- promise-then-ns-delete-exported-init-strict.js
- promise-then-ns-get-nested-namespace-dflt-direct.js
- promise-then-ns-get-nested-namespace-dflt-indirect.js
- promise-then-ns-get-own-property-str-found-init.js
- promise-then-ns-get-str-found.js
- promise-then-ns-prop-descs.js
 test/language/expressions/dynamic-import/syntax/valid/
  nested-with-empty-str-is-valid-assign-expr.js
  nested-with-expression-empty-str-is-valid-assign-expr.js
@@ -2865,25 +1731,7 @@ test/language/expressions/dynamic-import/
 test/language/expressions/equals/
  S11.9.1_A1.js
  S11.9.1_A6.1.js
- bigint-and-bigint.js
- bigint-and-boolean.js
- bigint-and-incomparable-primitive.js
- bigint-and-non-finite.js
- bigint-and-number-extremes.js
- bigint-and-number.js
- bigint-and-object.js
- bigint-and-string.js
-test/language/expressions/exponentiation/
- bigint-and-number.js
- bigint-arithmetic.js
- bigint-errors.js
- bigint-negative-exponent-throws.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
- bigint-zero-base-zero-exponent.js
 test/language/expressions/function/
- arguments-with-arguments-fn.js
- arguments-with-arguments-lex.js
  eval-var-scope-syntax-err.js
  name-eval-stricteval.js
  named-no-strict-reassign-fn-name-in-body-in-eval.js
@@ -2894,50 +1742,26 @@ test/language/expressions/function/
  scope-param-elem-var-open.js
  scope-param-rest-elem-var-close.js
  scope-param-rest-elem-var-open.js
- scope-paramsbody-var-open.js
  unscopables-with-in-nested-fn.js
  unscopables-with.js
 test/language/expressions/generators/
- arguments-with-arguments-fn.js
- arguments-with-arguments-lex.js
- default-proto.js
  eval-body-proto-realm.js
  eval-var-scope-syntax-err.js
  named-no-strict-reassign-fn-name-in-body-in-eval.js
  named-strict-error-reassign-fn-name-in-body-in-eval.js
- prototype-relation-to-function.js
  scope-body-lex-distinct.js
  scope-param-elem-var-close.js
  scope-param-elem-var-open.js
  scope-param-rest-elem-var-close.js
  scope-param-rest-elem-var-open.js
- scope-paramsbody-var-open.js
  unscopables-with-in-nested-fn.js
  unscopables-with.js
 test/language/expressions/greater-than-or-equal/
  S11.8.4_A1.js
- S11.8.4_A2.3_T1.js
- bigint-and-bigint.js
- bigint-and-incomparable-string.js
- bigint-and-non-finite.js
- bigint-and-number-extremes.js
- bigint-and-number.js
- bigint-and-string.js
 test/language/expressions/greater-than/
  S11.8.2_A1.js
- S11.8.2_A2.3_T1.js
- bigint-and-bigint.js
- bigint-and-boolean.js
- bigint-and-incomparable-string.js
- bigint-and-non-finite.js
- bigint-and-number-extremes.js
- bigint-and-number.js
- bigint-and-string.js
- bigint-and-symbol.js
 test/language/expressions/grouping/
  S11.1.6_A1.js
- S11.1.6_A2_T2.js
- S11.1.6_A3_T6.js
 test/language/expressions/import.meta/
  not-accessible-from-direct-eval.js
 test/language/expressions/in/
@@ -2950,59 +1774,22 @@ test/language/expressions/instanceof/
  prototype-getter-with-primitive.js
 test/language/expressions/left-shift/
  S11.7.1_A1.js
- bigint-and-number.js
- bigint-errors.js
- bigint-non-primitive.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
- bigint.js
 test/language/expressions/less-than-or-equal/
  S11.8.3_A1.js
- bigint-and-bigint.js
- bigint-and-incomparable-string.js
- bigint-and-non-finite.js
- bigint-and-number-extremes.js
- bigint-and-number.js
- bigint-and-string.js
 test/language/expressions/less-than/
  S11.8.1_A1.js
- bigint-and-bigint.js
- bigint-and-boolean.js
- bigint-and-incomparable-string.js
- bigint-and-non-finite.js
- bigint-and-number-extremes.js
- bigint-and-number.js
- bigint-and-string.js
- bigint-and-symbol.js
 test/language/expressions/logical-and/
  S11.11.1_A1.js
-test/language/expressions/logical-assignment/
- lgcl-and-assignment-operator-bigint.js
- lgcl-nullish-assignment-operator-bigint.js
- lgcl-or-assignment-operator-bigint.js
 test/language/expressions/logical-not/
  S11.4.9_A1.js
  S9.2_A1_T2.js
- bigint.js
 test/language/expressions/logical-or/
  S11.11.2_A1.js
 test/language/expressions/member-expression/ all
 test/language/expressions/modulus/
  S11.5.3_A1.js
- S11.5.3_A4_T6.js
- bigint-and-number.js
- bigint-arithmetic.js
- bigint-errors.js
- bigint-modulo-zero.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
 test/language/expressions/multiplication/
  S11.5.1_A1.js
- bigint-and-number.js
- bigint-arithmetic.js
- bigint-errors.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
 test/language/expressions/new/
  S11.2.2_A1.1.js
  S11.2.2_A1.2.js
@@ -3016,26 +1803,12 @@ test/language/expressions/object/
  11.1.5_6-3-2.js
  11.1.5_7-3-1.js
  11.1.5_7-3-2.js
- accessor-name-literal-numeric-exponent.js
  computed-property-name-topropertykey-before-value-evaluation.js
- fn-name-accessor-get.js
- fn-name-accessor-set.js
- fn-name-arrow.js
- fn-name-class.js
- fn-name-cover.js
- fn-name-fn.js
- fn-name-gen.js
- literal-property-name-bigint.js
 test/language/expressions/object/method-definition/
  async-gen-meth-eval-var-scope-syntax-err.js
  async-meth-eval-var-scope-syntax-err.js
- fn-name-fn.js
- fn-name-gen.js
  gen-meth-eval-var-scope-syntax-err.js
- generator-name-prop-symbol.js
- generator-prototype-prop.js
  meth-eval-var-scope-syntax-err.js
- name-name-prop-symbol.js
 test/language/expressions/object/
  prop-def-id-eval-error-2.js
  prop-def-id-eval-error.js
@@ -3044,90 +1817,53 @@ test/language/expressions/object/
  scope-gen-meth-param-elem-var-open.js
  scope-gen-meth-param-rest-elem-var-close.js
  scope-gen-meth-param-rest-elem-var-open.js
- scope-gen-meth-paramsbody-var-open.js
  scope-getter-body-lex-distinc.js
  scope-meth-body-lex-distinct.js
  scope-meth-param-elem-var-close.js
  scope-meth-param-elem-var-open.js
  scope-meth-param-rest-elem-var-close.js
  scope-meth-param-rest-elem-var-open.js
- scope-meth-paramsbody-var-open.js
  scope-setter-body-lex-distinc.js
- scope-setter-paramsbody-var-open.js
 test/language/expressions/postfix-decrement/
  S11.3.2_A5_T1.js
  S11.3.2_A5_T2.js
  S11.3.2_A5_T3.js
- bigint.js
  operator-x-postfix-decrement-calls-putvalue-lhs-newvalue-.js
 test/language/expressions/postfix-increment/
  S11.3.1_A5_T1.js
  S11.3.1_A5_T2.js
  S11.3.1_A5_T3.js
- bigint.js
  operator-x-postfix-increment-calls-putvalue-lhs-newvalue-.js
 test/language/expressions/prefix-decrement/
  S11.4.5_A5_T1.js
  S11.4.5_A5_T2.js
  S11.4.5_A5_T3.js
- bigint.js
  operator-prefix-decrement-x-calls-putvalue-lhs-newvalue-.js
 test/language/expressions/prefix-increment/
  S11.4.4_A5_T1.js
  S11.4.4_A5_T2.js
  S11.4.4_A5_T3.js
- bigint.js
  operator-prefix-increment-x-calls-putvalue-lhs-newvalue-.js
 test/language/expressions/property-accessors/
  S11.2.1_A1.1.js
  S11.2.1_A1.2.js
  S11.2.1_A4_T3.js
- S11.2.1_A4_T5.js
 test/language/expressions/right-shift/
  S11.7.2_A1.js
- bigint-and-number.js
- bigint-errors.js
- bigint-non-primitive.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
- bigint.js
 test/language/expressions/strict-does-not-equals/
  S11.9.5_A1.js
  S11.9.5_A6.1.js
- bigint-and-bigint.js
- bigint-and-boolean.js
- bigint-and-incomparable-primitive.js
- bigint-and-non-finite.js
- bigint-and-number-extremes.js
- bigint-and-number.js
- bigint-and-object.js
- bigint-and-string.js
 test/language/expressions/strict-equals/
  S11.9.4_A1.js
  S11.9.4_A6.1.js
- bigint-and-bigint.js
- bigint-and-boolean.js
- bigint-and-incomparable-primitive.js
- bigint-and-non-finite.js
- bigint-and-number-extremes.js
- bigint-and-number.js
- bigint-and-object.js
- bigint-and-string.js
 test/language/expressions/subtraction/
  S11.6.2_A1.js
- bigint-and-number.js
- bigint-arithmetic.js
- bigint-errors.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
 test/language/expressions/super/
  prop-dot-cls-val-from-eval.js
  prop-dot-obj-val-from-eval.js
  prop-expr-cls-val-from-eval.js
- prop-expr-getsuperbase-before-topropertykey-getvalue.js
  prop-expr-getsuperbase-before-topropertykey-putvalue-compound-assign.js
  prop-expr-getsuperbase-before-topropertykey-putvalue-increment.js
- prop-expr-getsuperbase-before-topropertykey-putvalue.js
  prop-expr-obj-val-from-eval.js
  realm.js
 test/language/expressions/tagged-template/
@@ -3135,7 +1871,6 @@ test/language/expressions/tagged-template/
  cache-eval-inner-function.js
  cache-identical-source-eval.js
  cache-realm.js
- template-object.js
 test/language/expressions/template-literal/
  mongolian-vowel-separator-eval.js
 test/language/expressions/this/
@@ -3144,42 +1879,26 @@ test/language/expressions/this/
  S11.1.1_A4.1.js
  S11.1.1_A4.2.js
 test/language/expressions/typeof/
- bigint.js
  syntax.js
 test/language/expressions/unary-minus/
  S11.4.7_A1.js
- bigint-non-primitive.js
- bigint.js
 test/language/expressions/unary-plus/
  S11.4.6_A1.js
  S9.3_A1_T2.js
- bigint-throws.js
 test/language/expressions/unsigned-right-shift/
  S11.7.3_A1.js
- bigint-and-number.js
- bigint-errors.js
- bigint-non-primitive.js
- bigint-toprimitive.js
- bigint-wrapped-values.js
- bigint.js
 test/language/expressions/void/
  S11.4.2_A1.js
 test/language/expressions/yield/
- formal-parameters-after-reassignment-non-strict.js
  from-with.js
  star-iterable.js
- star-rhs-iter-nrml-next-invoke.js
  star-rhs-iter-nrml-res-done-no-value.js
  star-rhs-iter-rtrn-res-done-no-value.js
  star-rhs-iter-thrw-res-done-no-value.js
 test/language/function-code/
- 10.4.3-1-1-s.js
- 10.4.3-1-105.js
  10.4.3-1-17-s.js
  10.4.3-1-17gs.js
  10.4.3-1-18gs.js
- 10.4.3-1-2-s.js
- 10.4.3-1-4-s.js
  10.4.3-1-63-s.js
  10.4.3-1-63gs.js
  10.4.3-1-82-s.js
@@ -3189,7 +1908,6 @@ test/language/function-code/
 test/language/global-code/
  script-decl-func-err-non-configurable.js
  script-decl-lex-lex.js
- script-decl-lex-restricted-global.js
  script-decl-lex-var-declared-via-eval.js
  script-decl-lex-var.js
  script-decl-var-collision.js
@@ -3200,26 +1918,7 @@ test/language/identifier-resolution/
  S10.2.2_A1_T8.js
  S10.2.2_A1_T9.js
  assign-to-global-undefined.js
-test/language/identifiers/
- part-unicode-17.0.0-class-escaped.js
- part-unicode-17.0.0-class.js
- part-unicode-17.0.0-escaped.js
- part-unicode-17.0.0.js
- start-unicode-17.0.0-class-escaped.js
- start-unicode-17.0.0-class.js
- start-unicode-17.0.0-escaped.js
- start-unicode-17.0.0.js
 test/language/import/import-attributes/
- json-extensibility-array.js
- json-extensibility-object.js
- json-idempotency.js
- json-value-array.js
- json-value-boolean.js
- json-value-null.js
- json-value-number.js
- json-value-object.js
- json-value-string.js
- json-via-namespace.js
  text-empty.js
  text-javascript.js
  text-self.js
@@ -3236,27 +1935,6 @@ test/language/line-terminators/
  S7.3_A7_T6.js
  S7.3_A7_T7.js
  S7.3_A7_T8.js
-test/language/literals/bigint/numeric-separators/
- numeric-separator-literal-bil-bd-nsl-bd.js
- numeric-separator-literal-bil-bd-nsl-bds.js
- numeric-separator-literal-bil-bds-nsl-bd.js
- numeric-separator-literal-bil-bds-nsl-bds.js
- numeric-separator-literal-dd-nsl-dd-one-of.js
- numeric-separator-literal-dds-nsl-dd.js
- numeric-separator-literal-hil-hd-nsl-hd.js
- numeric-separator-literal-hil-hd-nsl-hds.js
- numeric-separator-literal-hil-hds-nsl-hd.js
- numeric-separator-literal-hil-hds-nsl-hds.js
- numeric-separator-literal-hil-od-nsl-od-one-of.js
- numeric-separator-literal-nzd-nsl-dd-one-of.js
- numeric-separator-literal-nzd-nsl-dd.js
- numeric-separator-literal-nzd-nsl-dds.js
- numeric-separator-literal-oil-od-nsl-od-one-of.js
- numeric-separator-literal-oil-od-nsl-od.js
- numeric-separator-literal-oil-od-nsl-ods.js
- numeric-separator-literal-oil-ods-nsl-od.js
- numeric-separator-literal-oil-ods-nsl-ods.js
- numeric-separator-literal-sign-minus-dds-nsl-dd.js
 test/language/literals/numeric/
  7.8.3-3gs.js
 test/language/literals/regexp/
@@ -3281,217 +1959,21 @@ test/language/literals/regexp/
  S7.8.5_A2.5_T4.js
  S7.8.5_A2.5_T5.js
  S7.8.5_A2.5_T6.js
- early-err-arithmetic-modifiers-add-remove-i.js
- early-err-arithmetic-modifiers-add-remove-m.js
- early-err-arithmetic-modifiers-add-remove-multi-duplicate.js
- early-err-arithmetic-modifiers-add-remove-s-escape.js
- early-err-arithmetic-modifiers-add-remove-s.js
- early-err-arithmetic-modifiers-both-empty.js
- early-err-arithmetic-modifiers-code-point-repeat-i-1.js
- early-err-arithmetic-modifiers-code-point-repeat-i-2.js
- early-err-arithmetic-modifiers-no-colon-1.js
- early-err-arithmetic-modifiers-no-colon-2.js
- early-err-arithmetic-modifiers-no-colon-3.js
- early-err-arithmetic-modifiers-other-code-point-arbitrary.js
- early-err-arithmetic-modifiers-other-code-point-combining-i.js
- early-err-arithmetic-modifiers-other-code-point-combining-m.js
- early-err-arithmetic-modifiers-other-code-point-combining-s.js
- early-err-arithmetic-modifiers-other-code-point-d.js
- early-err-arithmetic-modifiers-other-code-point-g.js
- early-err-arithmetic-modifiers-other-code-point-non-display-1.js
- early-err-arithmetic-modifiers-other-code-point-non-display-2.js
- early-err-arithmetic-modifiers-other-code-point-non-flag.js
- early-err-arithmetic-modifiers-other-code-point-u.js
- early-err-arithmetic-modifiers-other-code-point-uppercase-I.js
- early-err-arithmetic-modifiers-other-code-point-y.js
- early-err-arithmetic-modifiers-other-code-point-zwj.js
- early-err-arithmetic-modifiers-other-code-point-zwnbsp.js
- early-err-arithmetic-modifiers-other-code-point-zwnj.js
- early-err-arithmetic-modifiers-reverse-add-remove-i.js
- early-err-arithmetic-modifiers-reverse-add-remove-m.js
- early-err-arithmetic-modifiers-reverse-add-remove-multi-duplicate.js
- early-err-arithmetic-modifiers-reverse-add-remove-s-escape.js
- early-err-arithmetic-modifiers-reverse-add-remove-s.js
- early-err-arithmetic-modifiers-reverse-code-point-repeat-i-1.js
- early-err-arithmetic-modifiers-reverse-code-point-repeat-i-2.js
- early-err-arithmetic-modifiers-reverse-other-code-point-arbitrary.js
- early-err-arithmetic-modifiers-reverse-other-code-point-combining-i.js
- early-err-arithmetic-modifiers-reverse-other-code-point-combining-m.js
- early-err-arithmetic-modifiers-reverse-other-code-point-combining-s.js
- early-err-arithmetic-modifiers-reverse-other-code-point-d.js
- early-err-arithmetic-modifiers-reverse-other-code-point-g.js
- early-err-arithmetic-modifiers-reverse-other-code-point-non-display-1.js
- early-err-arithmetic-modifiers-reverse-other-code-point-non-display-2.js
- early-err-arithmetic-modifiers-reverse-other-code-point-non-flag.js
- early-err-arithmetic-modifiers-reverse-other-code-point-u.js
- early-err-arithmetic-modifiers-reverse-other-code-point-uppercase-I.js
- early-err-arithmetic-modifiers-reverse-other-code-point-y.js
- early-err-arithmetic-modifiers-reverse-other-code-point-zwj.js
- early-err-arithmetic-modifiers-reverse-other-code-point-zwnbsp.js
- early-err-arithmetic-modifiers-reverse-other-code-point-zwnj.js
- early-err-arithmetic-modifiers-reverse-should-not-case-fold-i.js
- early-err-arithmetic-modifiers-reverse-should-not-case-fold-m.js
- early-err-arithmetic-modifiers-reverse-should-not-case-fold-s.js
- early-err-arithmetic-modifiers-reverse-should-not-unicode-case-fold-i.js
- early-err-arithmetic-modifiers-reverse-should-not-unicode-case-fold-s.js
- early-err-arithmetic-modifiers-should-not-case-fold-i.js
- early-err-arithmetic-modifiers-should-not-case-fold-m.js
- early-err-arithmetic-modifiers-should-not-case-fold-s.js
- early-err-arithmetic-modifiers-should-not-unicode-case-fold-i.js
- early-err-arithmetic-modifiers-should-not-unicode-case-fold-s.js
- early-err-bad-flag.js
- early-err-dup-flag.js
- early-err-modifiers-code-point-repeat-i-1.js
- early-err-modifiers-code-point-repeat-i-2.js
- early-err-modifiers-other-code-point-arbitrary.js
- early-err-modifiers-other-code-point-combining-i.js
- early-err-modifiers-other-code-point-combining-m.js
- early-err-modifiers-other-code-point-combining-s.js
- early-err-modifiers-other-code-point-d.js
- early-err-modifiers-other-code-point-g.js
- early-err-modifiers-other-code-point-non-display-1.js
- early-err-modifiers-other-code-point-non-display-2.js
- early-err-modifiers-other-code-point-non-flag.js
- early-err-modifiers-other-code-point-u.js
- early-err-modifiers-other-code-point-uppercase-I.js
- early-err-modifiers-other-code-point-y.js
- early-err-modifiers-other-code-point-zwj.js
- early-err-modifiers-other-code-point-zwnbsp.js
- early-err-modifiers-other-code-point-zwnj.js
- early-err-modifiers-should-not-case-fold-i.js
- early-err-modifiers-should-not-case-fold-m.js
- early-err-modifiers-should-not-case-fold-s.js
- early-err-modifiers-should-not-unicode-case-fold-i.js
- early-err-modifiers-should-not-unicode-case-fold-s.js
- early-err-modifiers-should-not-unicode-escape-i.js
- early-err-modifiers-should-not-unicode-escape-m.js
- early-err-modifiers-should-not-unicode-escape-s.js
- early-err-pattern.js
- invalid-braced-quantifier-exact.js
- invalid-braced-quantifier-lower.js
- invalid-braced-quantifier-range.js
- invalid-optional-lookbehind.js
- invalid-optional-negative-lookbehind.js
- invalid-quantifier-out-of-order.js
- invalid-range-lookbehind.js
- invalid-range-negative-lookbehind.js
  mongolian-vowel-separator-eval.js
 test/language/literals/regexp/named-groups/
- invalid-dangling-groupname-2-u.js
- invalid-dangling-groupname-2.js
- invalid-dangling-groupname-3-u.js
- invalid-dangling-groupname-3.js
- invalid-dangling-groupname-4-u.js
- invalid-dangling-groupname-4.js
- invalid-dangling-groupname-5.js
- invalid-dangling-groupname-u.js
- invalid-dangling-groupname-without-group-u.js
- invalid-dangling-groupname.js
- invalid-duplicate-groupspecifier-2-u.js
- invalid-duplicate-groupspecifier-2.js
- invalid-duplicate-groupspecifier-u.js
- invalid-duplicate-groupspecifier.js
- invalid-empty-groupspecifier-u.js
- invalid-empty-groupspecifier.js
- invalid-identity-escape-in-capture-u.js
- invalid-incomplete-groupname-2-u.js
- invalid-incomplete-groupname-2.js
- invalid-incomplete-groupname-3-u.js
- invalid-incomplete-groupname-3.js
- invalid-incomplete-groupname-4.js
- invalid-incomplete-groupname-5.js
- invalid-incomplete-groupname-6.js
- invalid-incomplete-groupname-u.js
- invalid-incomplete-groupname-without-group-2-u.js
- invalid-incomplete-groupname-without-group-3-u.js
- invalid-incomplete-groupname-without-group-u.js
- invalid-incomplete-groupname.js
  invalid-lone-surrogate-groupname.js
- invalid-non-id-continue-groupspecifier-4-u.js
- invalid-non-id-continue-groupspecifier-4.js
- invalid-non-id-continue-groupspecifier.js
- invalid-non-id-start-groupspecifier-2-u.js
- invalid-non-id-start-groupspecifier-2.js
- invalid-non-id-start-groupspecifier-3.js
- invalid-non-id-start-groupspecifier-4-u.js
- invalid-non-id-start-groupspecifier-4.js
- invalid-non-id-start-groupspecifier-5-u.js
- invalid-non-id-start-groupspecifier-5.js
- invalid-non-id-start-groupspecifier-6.js
- invalid-non-id-start-groupspecifier-7.js
- invalid-non-id-start-groupspecifier-8-u.js
- invalid-non-id-start-groupspecifier-8.js
- invalid-non-id-start-groupspecifier-9-u.js
- invalid-non-id-start-groupspecifier-u.js
- invalid-non-id-start-groupspecifier.js
- invalid-numeric-groupspecifier-u.js
- invalid-numeric-groupspecifier.js
- invalid-punctuator-starting-groupspecifier-u.js
- invalid-punctuator-starting-groupspecifier.js
- invalid-punctuator-within-groupspecifier-u.js
- invalid-punctuator-within-groupspecifier.js
- invalid-unterminated-groupspecifier-u.js
- invalid-unterminated-groupspecifier.js
-test/language/literals/regexp/
- u-invalid-class-escape.js
- u-invalid-extended-pattern-char.js
- u-invalid-identity-escape.js
- u-invalid-legacy-octal-escape.js
- u-invalid-non-empty-class-ranges-no-dash-a.js
- u-invalid-non-empty-class-ranges-no-dash-ab.js
- u-invalid-non-empty-class-ranges-no-dash-b.js
- u-invalid-non-empty-class-ranges.js
- u-invalid-oob-decimal-escape.js
- u-invalid-optional-lookahead.js
- u-invalid-optional-lookbehind.js
- u-invalid-optional-negative-lookahead.js
- u-invalid-optional-negative-lookbehind.js
- u-invalid-quantifier-out-of-order.js
- u-invalid-range-lookahead.js
- u-invalid-range-lookbehind.js
- u-invalid-range-negative-lookahead.js
- u-invalid-range-negative-lookbehind.js
- u-unicode-esc-bounds.js
- u-unicode-esc-non-hex.js
- unicode-escape-nls-err.js
 test/language/literals/string/
  line-separator-eval.js
  mongolian-vowel-separator-eval.js
  paragraph-separator-eval.js
-test/language/module-code/ambiguous-export-bindings/
- error-export-from-named-as.js
- error-export-from-named.js
- namespace-unambiguous-if-export-star-as-from-and-import-star-as-and-export.js
- namespace-unambiguous-if-export-star-as-from.js
- namespace-unambiguous-if-import-star-as-and-export.js
- omitted-from-namespace.js
 test/language/module-code/
  export-expname-binding-index.js
- instn-iee-err-circular-as.js
- instn-iee-err-circular.js
- instn-iee-err-dflt-thru-star-as.js
- instn-iee-err-dflt-thru-star.js
- instn-iee-err-not-found-as.js
- instn-iee-err-not-found.js
- instn-iee-star-cycle.js
  instn-named-bndng-dflt-fun-anon.js
  instn-named-bndng-dflt-gen-anon.js
- instn-named-iee-cycle.js
- instn-named-star-cycle.js
- instn-star-err-not-found.js
- instn-star-iee-cycle.js
- instn-star-star-cycle.js
 test/language/module-code/namespace/internals/
  define-own-property.js
- delete-exported-init.js
- delete-exported-uninit.js
  enumerate-binding-uninit.js
- get-own-property-str-found-init.js
  get-own-property-str-found-uninit.js
- get-str-found-init.js
- get-str-found-uninit.js
- get-str-initialize.js
- get-str-update.js
  object-hasOwnProperty-binding-uninit.js
  object-keys-binding-uninit.js
  object-propertyIsEnumerable-binding-uninit.js
@@ -3544,97 +2026,20 @@ test/language/statementList/
 test/language/statements/async-function/
  cptn-decl.js
  eval-var-scope-syntax-err.js
- evaluation-mapped-arguments.js
  unscopables-with-in-nested-fn.js
  unscopables-with.js
 test/language/statements/async-generator/
  eval-var-scope-syntax-err.js
  unscopables-with-in-nested-fn.js
  unscopables-with.js
- yield-star-async-from-sync-iterator-inaccessible.js
  yield-star-return-then-getter-ticks.js
-test/language/statements/await-using/
- Symbol.asyncDispose-getter.js
- Symbol.asyncDispose-method-called-with-correct-this.js
- Symbol.asyncDispose-method-not-async.js
- Symbol.dispose-getter.js
- Symbol.dispose-method-called-with-correct-this.js
- await-using-Symbol.asyncDispose-allows-non-promise-return-value.js
- await-using-Symbol.asyncDispose-allows-promiselike-return-value.js
- await-using-allows-null-initializer.js
- await-using-allows-undefined-initializer.js
- await-using-does-not-imply-await-if-not-evaluated.js
- await-using-implies-await-if-evaluated.js
- block-local-closure-get-before-initialization.js
- block-local-use-before-initialization-in-declaration-statement.js
- block-local-use-before-initialization-in-prior-statement.js
- fn-name-arrow.js
- fn-name-class.js
- fn-name-cover.js
- fn-name-fn.js
- fn-name-gen.js
- function-local-closure-get-before-initialization.js
- function-local-use-before-initialization-in-declaration-statement.js
- function-local-use-before-initialization-in-prior-statement.js
- gets-initializer-Symbol.asyncDispose-property-once.js
- gets-initializer-Symbol.dispose-after-Symbol.asyncDispose-is-null.js
- gets-initializer-Symbol.dispose-after-Symbol.asyncDispose-is-undefined.js
- gets-initializer-Symbol.dispose-property-once.js
- gets-initializer-does-not-read-Symbol.dispose-if-Symbol.asyncDispose-exists.js
- global-closure-get-before-initialization.js
- global-use-before-initialization-in-declaration-statement.js
- global-use-before-initialization-in-prior-statement.js
- initializer-Symbol.asyncDispose-called-at-end-of-asyncfunctionbody.js
- initializer-Symbol.asyncDispose-called-at-end-of-asyncgeneratorbody.js
- initializer-Symbol.asyncDispose-called-at-end-of-block.js
- initializer-Symbol.asyncDispose-called-at-end-of-each-iteration-of-forofstatement.js
- initializer-Symbol.asyncDispose-called-at-end-of-forstatement.js
- initializer-Symbol.asyncDispose-called-if-subsequent-initializer-throws-in-forstatement-head.js
- initializer-Symbol.asyncDispose-called-if-subsequent-initializer-throws.js
- initializer-Symbol.asyncDispose-disposed-at-end-of-imported-module.js
- initializer-Symbol.asyncDispose-disposed-at-end-of-module.js
- initializer-Symbol.dispose-called-at-end-of-asyncfunctionbody.js
- initializer-Symbol.dispose-called-at-end-of-asyncgeneratorbody.js
- initializer-Symbol.dispose-called-at-end-of-block.js
- initializer-Symbol.dispose-called-at-end-of-each-iteration-of-forofstatement.js
- initializer-Symbol.dispose-called-at-end-of-forstatement.js
- initializer-Symbol.dispose-called-if-subsequent-initializer-throws-in-forstatement-head.js
- initializer-Symbol.dispose-called-if-subsequent-initializer-throws.js
- initializer-Symbol.dispose-disposed-at-end-of-imported-module.js
- initializer-Symbol.dispose-disposed-at-end-of-module.js
- multiple-resources-disposed-in-reverse-order.js
- puts-initializer-on-top-of-disposableresourcestack-multiple-bindings.js
- puts-initializer-on-top-of-disposableresourcestack-subsequent-usings.js
 test/language/statements/await-using/syntax/
- await-using-allowed-at-top-level-of-module.js
- await-using-allows-bindingidentifier.js
- await-using-allows-multiple-bindings.js
- await-using-invalid-assignment-next-expression-for.js
- await-using-invalid-assignment-statement-body-for-of.js
  await-using-not-allowed-at-top-level-of-eval.js
- await-using-outer-inner-using-bindings.js
- await-using-valid-for-await-using-of-of.js
- await-using.js
-test/language/statements/await-using/
- throws-error-as-is-if-only-one-error-during-disposal.js
- throws-if-initializer-Symbol.asyncDispose-property-is-null.js
- throws-if-initializer-Symbol.asyncDispose-property-is-undefined.js
- throws-if-initializer-Symbol.asyncDispose-property-not-callable.js
- throws-if-initializer-Symbol.dispose-property-is-null.js
- throws-if-initializer-Symbol.dispose-property-is-undefined.js
- throws-if-initializer-Symbol.dispose-property-not-callable.js
- throws-if-initializer-missing-both-Symbol.asyncDispose-and-Symbol.dispose.js
- throws-if-initializer-not-object.js
- throws-suppressederror-if-multiple-errors-during-disposal.js
 test/language/statements/break/
  S12.8_A7.js
 test/language/statements/class/
  cptn-decl.js
 test/language/statements/class/definition/
- fn-name-accessor-get.js
- fn-name-accessor-set.js
- fn-name-gen-method.js
- fn-name-method.js
  numeric-property-names.js
 test/language/statements/class/elements/
  arrow-body-derived-cls-direct-eval-contains-superproperty-1.js
@@ -3658,9 +2063,6 @@ test/language/statements/class/elements/
  derived-cls-direct-eval-err-contains-supercall.js
  direct-eval-err-contains-arguments.js
  direct-eval-err-contains-newtarget.js
- get-access-of-missing-private-getter.js
- get-access-of-missing-private-static-getter.js
- get-access-of-missing-shadowed-private-getter.js
  nested-derived-cls-direct-eval-contains-superproperty-1.js
  nested-derived-cls-direct-eval-contains-superproperty-2.js
  nested-derived-cls-direct-eval-err-contains-supercall-1.js
@@ -3684,33 +2086,17 @@ test/language/statements/class/elements/
  private-direct-eval-err-contains-newtarget.js
  private-field-visible-to-direct-eval-on-initializer.js
  private-field-visible-to-direct-eval.js
- private-getter-brand-check-multiple-evaluations-of-class.js
- private-getter-shadowed-by-setter-on-nested-class.js
  private-getter-visible-to-direct-eval-on-initializer.js
  private-getter-visible-to-direct-eval.js
- private-method-brand-check-multiple-evaluations-of-class.js
- private-method-double-initialisation-get-and-set.js
- private-method-double-initialisation-get.js
- private-method-double-initialisation-set.js
- private-method-double-initialisation.js
- private-method-shadowed-by-setter-on-nested-class.js
  private-method-visible-to-direct-eval-on-initializer.js
  private-method-visible-to-direct-eval.js
- private-setter-brand-check-multiple-evaluations-of-class.js
  private-setter-visible-to-direct-eval-on-initializer.js
  private-setter-visible-to-direct-eval.js
  private-static-field-visible-to-direct-eval.js
  private-static-getter-visible-to-direct-eval.js
- private-static-method-not-writable.js
  private-static-method-visible-to-direct-eval.js
  private-static-setter-visible-to-direct-eval.js
  privatefieldadd-typeerror.js
- privatefieldget-primitive-receiver.js
- privatefieldget-typeerror-4.js
- privatefieldput-primitive-receiver.js
- privatefieldset-typeerror-4.js
- privategetter-on-proxy.js
- privatemethods-on-proxy.js
  privatename-not-valid-eval-earlyerr-1.js
  privatename-not-valid-eval-earlyerr-2.js
  privatename-not-valid-eval-earlyerr-3.js
@@ -3719,51 +2105,15 @@ test/language/statements/class/elements/
  privatename-not-valid-eval-earlyerr-6.js
  privatename-not-valid-eval-earlyerr-7.js
  privatename-not-valid-eval-earlyerr-8.js
- prod-private-getter-before-super-return-in-constructor.js
- prod-private-getter-before-super-return-in-field-initializer.js
- prod-private-method-before-super-return-in-constructor.js
- prod-private-method-before-super-return-in-field-initializer.js
- prod-private-setter-before-super-return-in-constructor.js
- prod-private-setter-before-super-return-in-field-initializer.js
  static-field-init-with-this.js
- static-private-method-subclass-receiver.js
-test/language/statements/class/
- scope-gen-meth-paramsbody-var-open.js
- scope-meth-paramsbody-var-open.js
- scope-setter-paramsbody-var-open.js
- scope-static-gen-meth-paramsbody-var-open.js
- scope-static-meth-paramsbody-var-open.js
- scope-static-setter-paramsbody-var-open.js
-test/language/statements/class/strict-mode/
- arguments-callee.js
 test/language/statements/class/subclass-builtins/
- subclass-ArrayBuffer.js
  subclass-BigInt64Array.js
  subclass-BigUint64Array.js
- subclass-DataView.js
- subclass-Float32Array.js
- subclass-Float64Array.js
- subclass-Int16Array.js
- subclass-Int32Array.js
- subclass-Int8Array.js
  subclass-SharedArrayBuffer.js
- subclass-Uint16Array.js
- subclass-Uint32Array.js
- subclass-Uint8Array.js
- subclass-Uint8ClampedArray.js
- subclass-WeakRef.js
-test/language/statements/class/subclass/builtin-objects/ArrayBuffer/ all
-test/language/statements/class/subclass/builtin-objects/DataView/ all
-test/language/statements/class/subclass/builtin-objects/GeneratorFunction/
- instance-prototype.js
- regular-subclassing.js
-test/language/statements/class/subclass/builtin-objects/TypedArray/ all
 test/language/statements/class/subclass/
- builtins.js
  derived-class-return-override-catch-super-arrow.js
  derived-class-return-override-catch-super.js
  derived-class-return-override-catch.js
- private-class-field-on-nonextensible-return-override.js
 test/language/statements/const/
  cptn-value.js
 test/language/statements/continue/
@@ -3782,11 +2132,6 @@ test/language/statements/expression/
  S12.4_A2_T2.js
 test/language/statements/for-await-of/
  async-from-sync-iterator-continuation-abrupt-completion-get-constructor.js
- async-func-decl-dstr-array-elem-init-simple-no-strict.js
- async-func-decl-dstr-obj-id-init-simple-no-strict.js
- async-gen-decl-dstr-array-elem-init-simple-no-strict.js
- async-gen-decl-dstr-array-elem-target-simple-no-strict.js
- async-gen-decl-dstr-obj-id-init-simple-no-strict.js
  iterator-close-non-throw-get-method-abrupt.js
  ticks-with-sync-iter-resolved-promise-and-constructor-lookup.js
 test/language/statements/for-in/
@@ -3794,7 +2139,6 @@ test/language/statements/for-in/
  S12.6.4_A3.js
  S12.6.4_A4.1.js
  S12.6.4_A4.js
- S12.6.4_A7_T2.js
  cptn-decl-abrupt-empty.js
  cptn-decl-itr.js
  cptn-decl-skip-itr.js
@@ -3803,46 +2147,20 @@ test/language/statements/for-in/
  cptn-expr-itr.js
  cptn-expr-skip-itr.js
  cptn-expr-zero-itr.js
- resizable-buffer.js
  scope-head-var-none.js
 test/language/statements/for-of/
- arguments-mapped-aliasing.js
- arguments-mapped-mutation.js
- arguments-unmapped-mutation.js
  cptn-decl-abrupt-empty.js
  cptn-decl-itr.js
  cptn-decl-no-itr.js
  cptn-expr-abrupt-empty.js
  cptn-expr-itr.js
  cptn-expr-no-itr.js
- float32array-mutate.js
- float32array.js
- float64array-mutate.js
- float64array.js
- head-await-using-bound-names-fordecl-tdz.js
- head-await-using-fresh-binding-per-iteration.js
- head-using-bound-names-fordecl-tdz.js
- head-using-fresh-binding-per-iteration.js
- int16array-mutate.js
- int16array.js
- int32array-mutate.js
- int32array.js
- int8array-mutate.js
- int8array.js
  scope-head-var-none.js
  typedarray-backed-by-resizable-buffer-grow-before-end.js
  typedarray-backed-by-resizable-buffer-grow-mid-iteration.js
  typedarray-backed-by-resizable-buffer-shrink-mid-iteration.js
  typedarray-backed-by-resizable-buffer-shrink-to-zero-mid-iteration.js
  typedarray-backed-by-resizable-buffer.js
- uint16array-mutate.js
- uint16array.js
- uint32array-mutate.js
- uint32array.js
- uint8array-mutate.js
- uint8array.js
- uint8clampedarray-mutate.js
- uint8clampedarray.js
 test/language/statements/for/
  S12.6.3_A5.js
  cptn-decl-expr-iter.js
@@ -3889,9 +2207,6 @@ test/language/statements/function/
  S13.2.2_A19_T7.js
  S13.2.2_A19_T8.js
  S13_A14_T1.js
- S13_A15_T4.js
- arguments-with-arguments-fn.js
- arguments-with-arguments-lex.js
  cptn-decl.js
  eval-var-scope-syntax-err.js
  name-eval-stricteval.js
@@ -3902,22 +2217,16 @@ test/language/statements/function/
  scope-param-elem-var-open.js
  scope-param-rest-elem-var-close.js
  scope-param-rest-elem-var-open.js
- scope-paramsbody-var-open.js
  unscopables-with-in-nested-fn.js
  unscopables-with.js
 test/language/statements/generators/
- arguments-with-arguments-fn.js
- arguments-with-arguments-lex.js
  cptn-decl.js
- default-proto.js
  eval-var-scope-syntax-err.js
- prototype-relation-to-function.js
  scope-body-lex-distinct.js
  scope-param-elem-var-close.js
  scope-param-elem-var-open.js
  scope-param-rest-elem-var-close.js
  scope-param-rest-elem-var-open.js
- scope-paramsbody-var-open.js
  unscopables-with-in-nested-fn.js
  unscopables-with.js
 test/language/statements/if/
@@ -3977,58 +2286,9 @@ test/language/statements/try/
  cptn-try.js
  scope-catch-param-var-none.js
 test/language/statements/using/
- Symbol.dispose-getter.js
- Symbol.dispose-method-called-with-correct-this.js
- block-local-closure-get-before-initialization.js
- block-local-use-before-initialization-in-declaration-statement.js
- block-local-use-before-initialization-in-prior-statement.js
  cptn-value.js
- fn-name-arrow.js
- fn-name-class.js
- fn-name-cover.js
- fn-name-fn.js
- fn-name-gen.js
- function-local-closure-get-before-initialization.js
- function-local-use-before-initialization-in-declaration-statement.js
- function-local-use-before-initialization-in-prior-statement.js
- gets-initializer-Symbol.dispose-property-once.js
- global-closure-get-before-initialization.js
- global-use-before-initialization-in-declaration-statement.js
- global-use-before-initialization-in-prior-statement.js
- initializer-disposed-at-end-of-asyncfunctionbody.js
- initializer-disposed-at-end-of-asyncgeneratorbody.js
- initializer-disposed-at-end-of-block.js
- initializer-disposed-at-end-of-forstatement.js
- initializer-disposed-at-end-of-functionbody.js
- initializer-disposed-at-end-of-generatorbody.js
- initializer-disposed-at-end-of-imported-module.js
- initializer-disposed-at-end-of-module.js
- initializer-disposed-if-subsequent-initializer-throws-in-forstatement-head.js
- initializer-disposed-if-subsequent-initializer-throws.js
- multiple-resources-disposed-in-reverse-order.js
- puts-initializer-on-top-of-disposableresourcestack-multiple-bindings.js
- puts-initializer-on-top-of-disposableresourcestack-subsequent-usings.js
- static-init-await-binding-valid.js
 test/language/statements/using/syntax/
- using-allowed-at-top-level-of-module.js
- using-allows-bindingidentifier.js
- using-allows-multiple-bindings.js
- using-for-statement.js
- using-invalid-assignment-next-expression-for.js
- using-invalid-assignment-statement-body-for-of.js
  using-not-allowed-at-top-level-of-eval.js
- using-outer-inner-using-bindings.js
- using.js
-test/language/statements/using/
- throws-error-as-is-if-only-one-error-during-disposal.js
- throws-if-initializer-Symbol.dispose-property-is-null.js
- throws-if-initializer-Symbol.dispose-property-is-undefined.js
- throws-if-initializer-Symbol.dispose-property-not-callable.js
- throws-if-initializer-missing-Symbol.dispose.js
- throws-if-initializer-not-object.js
- throws-suppressederror-if-multiple-errors-during-disposal.js
- using-allows-null-initializer.js
- using-allows-undefined-initializer.js
 test/language/statements/variable/
  12.2.1-11.js
  12.2.1-18-s.js
@@ -4214,7 +2474,6 @@ test/language/statements/with/
  unscopables-prop-get-err.js
 test/language/types/reference/
  8.7.2-1-s.js
- S8.7_A5_T2.js
  get-value-prop-base-primitive-realm.js
  put-value-prop-base-primitive-realm.js
 test/language/types/string/

@@ -77,7 +77,7 @@ python3 table.py census.tsv left-out/new-engine.txt QuickJS-ng=q.tsv Jint=j.tsv 
 ## Our engine
 
 ```sh
-./own.sh                                   # all of it, 20 seconds with 4 cores: what got better and WORSE, exit 1 when something got worse
+./own.sh                                   # all of it, about a minute with 4 cores: what got better and WORSE, exit 1 when something got worse
 ./own.sh test/language/expressions/        # a part
 ./own.sh --engine ../../../../../other-checkout/src/DevTools/Research/JsEngine/Engine --out results.tsv
 ./own.sh --shorten                         # before a commit: takes what passes now out of expected/own.txt and writes own.md anew
@@ -90,33 +90,25 @@ The first time it downloads test262 (260 MB). It needs neither Jint nor QuickJS-
   counts as failed. A text that has to be refused and was read is a failure, whatever the compiler says after it.
 - A test that was not there yet and now ends in an exception of C# is WORSE too: it says where to look. After a merge that brings a part of the language, make the list anew (delete it, run `--shorten`) and say so in the commit.
 - **Limits**: 5 seconds and 512 MB inside the engine, 10 seconds and 2 GB around it.
-- **The harness and the test are one program**, because a script does not see yet what an earlier one declared. The adapter notices when that changes. Until then `$262.evalScript` cannot be right, and before a module all that the harness declares is copied to the global object.
+- **Typed arrays and big integers** are groups that a host asks for, and the adapter does. `$262.createRealm` and `agent` are not there: a runtime has one global object and one thread.
 - **An error's kind** is the first word of its text, as `Evaluate` gives nothing else to C#.
-- Of the passes 7,585 are texts that must be refused, which the parser does alone.
+- Of the passes 8,324 are texts that must be refused, which the parser does alone.
 
 ### What fails under `test/language`
 
-Core e00e07d5 with the branch `research/javascript-lib-object`: 35,961 of 43,780 runs pass. The other 7,819, by their first cause, put together by hand:
+With `research/javascript-fixes` at c274f168: 42,075 of 43,780 runs pass. The other 1,705:
 
 | Runs | Cause | One test |
 |---:|---|---|
-| 2,256 | `yield*` in an async generator | expressions/async-generator/expression-yield-star-before-newline.js |
-| 1,293 | direct `eval` | arguments-object/10.5-1-s.js |
-| 577 | `new Number`, `new String` (library) | expressions/addition/S11.6.1_A3.1_T1.2.js |
-| 382 | a function in brackets gets no name: `x = (function () { })` | expressions/arrow-function/dstr/ary-ptrn-elem-id-init-fn-name-cover.js |
-| 344 | big integers | expressions/addition/bigint-and-number.js |
-| 338 | a wrong regular expression is read; the parser does not look into it | literals/regexp/early-err-arithmetic-modifiers-add-remove-i.js |
-| 286 | the global `eval` | eval-code/indirect/parse-failure-1.js |
+| 1,289 | direct `eval` | arguments-object/10.5-1-s.js |
 | 274 | `with` | comments/hashbang/use-strict.js |
-| 227 | `using` and `await using` | statements/await-using/Symbol.asyncDispose-getter.js |
-| 200 | `isNaN` (library) | comments/S7.4_A1_T1.js |
+| 57 | a second global object, `BigInt64Array`, `SharedArrayBuffer` and other things not there | eval-code/indirect/realm.js |
+| 85 | failed | |
 
-60 runs end in an exception of C#, which a script can cause at will. The shortest that we have:
+The 85 in groups: a private field of an object that a proxy or a frozen base gives (8), `instanceof Function.prototype`, which is no function here (8), imports of the types text and bytes (12), the order in which
+the results of a foreign iterator are read by `yield*` and `for await` (18), functions that a script declares over a fixed global property (6), the order of small steps in assignments (12); the rest are single tests.
 
-- `InvalidCastException`: `var p; function f(_ = p = function () { return x; }) { var x = 1; p; } f();` A closure in a default value over a name that the body declares again.
-- `NullReferenceException` (setters) and `IndexOutOfRangeException` (`for-in`, `for-of`): the same with `expressions/object/scope-setter-paramsbody-var-open.js` and `statements/for-in/scope-head-lex-open.js`.
-- `InvalidCastException` in the compiler: `f()++`, which has to be an error when it runs.
-- `ArgumentOutOfRangeException` in the regular expressions: `annexB/built-ins/RegExp/incomplete_hex_unicode_escape.js`.
+No run ends in an exception of C#. In the libraries the most frequent causes are proposals that nobody has written yet: `Array.fromAsync`, `Iterator.concat`, `zip` and `chunks`, `getOrInsert`, base64.
 
 ## Random programs: what test262 does not see
 

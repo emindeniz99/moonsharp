@@ -147,7 +147,7 @@ Five rounds of four link orders, 40 repetitions, the best; nanoseconds per step 
 Where it loses, in three games (callgrind) [C]: searches for a type are 16% of the instructions in `game_events` and 18% in `game_entities`, none in `game_behaviour`; write barriers 9 to 14%. Its loop is 13 to 41%. `AsSpan` on an array of
 references asks for the type of the array under a lock, and the loop has it in many places: that is the likely source of the searches, not proven call by call. The barriers come from values that are stored without a look first.
 
-Its size at stripping level High is not in this note yet.
+At stripping level High it adds 23.7 MB of x64 program and 2.6 MB of metadata to an empty one, `System.Text.Json` and its other packages included, and gives the right results there too [C].
 
 
 **NiL.JS** says ES2015 and has no `Unsafe` at all. It compiles expression trees for calls into C#, which il2cpp interprets.
@@ -162,7 +162,25 @@ The same programs and rounds, engine of our own at `74f6bf3d` [C]. Asked by its 
 | values of 24 bytes | 0.97 | 2 to 3% slower; more in `game_inventory` and `game_path` |
 | 16 bytes, and room for four values inside each object | 0.91 | `game_results` -16%, `game_parse` -12%, `game_events` +11% |
 
-An array is an object too and carries the four places without using them, which is the likely reason for `game_events` [U].
+An array was an object too and carried the four places without using them, the likely reason for `game_events` [U]. Its author then gave arrays a class of their own, and added errors and limits (`08f10a07`, six rounds, with the build of before in the
+same rounds): 0.91 with the four values and 0.96 without them, and in `game_events` they no longer make a difference (731 and 732 ns). The mean stays at 0.91, but not the parts: `game_parse` takes 16% more, `game_path` 10%,
+what works on texts 6 to 20%; `game_vectors`, `game_results` and `game_entities` 5 to 6% less.
+
+**Why the three slowest games are behind our Lua** (`08f10a07`, instructions per step, callgrind, without `memset` and `memcpy`) [C]:
+
+| | results: core | results: Lua | events: core | events: Lua | parse: core | parse: Lua |
+|---|---:|---:|---:|---:|---:|---:|
+| the loop | 2447 | 2419 | 4287 | 5431 | 5725 | 3324 |
+| allocation and the collector | 708 | 2 | 1700 | 9 | 6149 | 3091 |
+| write barriers | 260 | 157 | 652 | 535 | 1679 | 1446 |
+| calls | 184 | 111 | 1313 | 737 | 182 | 272 |
+| patterns, texts and numbers | 58 | 0 | 325 | 174 | 10979 | 9374 |
+| properties, elements and the rest | 397 | 482 | 1512 | 2074 | 3983 | 5711 |
+| all | 4054 | 3170 | 9788 | 8960 | 28697 | 23218 |
+
+- `game_results` returns two values as an object, where Lua returns two values. Nearly all of the difference is that object. QuickJS-ng takes the same 300 ns.
+- `game_events` calls `emit(name, ...args)`, and each call makes an array that is only spread again. Lua keeps them on the stack. A compiler that sees that a rest parameter is only spread could do the same [U].
+- `game_parse` allocates twice as much as Lua, by the results of `exec` among others, and spends more in the loop.
 
 **What allocation costs under Unity's incremental collector.** At each slice the collector copies and clears tables of 256 KB, however small the heap is. Timed in the program that is 6 to 7% of the run in `game_results`, `game_events` and `game_parse`
 of our core, and 0.5 to 2.7% in the Lua engine, which allocates less there [C]. callgrind shows it as 33 to 39%, because it counts `rep stosb` once per byte: leave `memset` and `memcpy` out of such a profile. The share for "copying" and

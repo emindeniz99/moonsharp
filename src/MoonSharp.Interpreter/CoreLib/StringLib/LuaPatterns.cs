@@ -113,6 +113,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			m_Code = null;
 			m_Items = null;
 			m_Processor.GetScript().FreePatternState = this;
+			m_Processor = null; // that of a coroutine, with its stacks
 		}
 
 		// ---------------------------------------------------------------------------------------

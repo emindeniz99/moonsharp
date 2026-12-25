@@ -597,6 +597,7 @@ System.Text.StringBuilder::Void .ctor()
 System.Text.StringBuilder::Void .ctor(Int32)
 System.Text.StringBuilder::Void .ctor(String)
 System.Text.StringBuilder::Void .ctor(String, Int32, Int32, Int32)
+System.Text.StringBuilder::Void set_Chars(Int32, Char)
 System.Text.StringBuilder::Void set_Length(Int32)
 System.ThreadStaticAttribute
 System.ThreadStaticAttribute::Void .ctor()

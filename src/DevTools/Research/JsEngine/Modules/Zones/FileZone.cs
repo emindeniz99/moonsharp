@@ -1,9 +1,9 @@
 using System;
-using System.Collections.Generic;
 
 namespace JsEngine
 {
-	// A zone of zones.txt, whose form Tool/zones.py says: when the offset changed and to what, and a rule for the years after that.
+	// A zone of zones.txt, whose form Tool/zones.py says: when the offset changed and to what, and a rule for the years after that. It counts first and has no List: those of long and byte
+	// and Array.BinarySearch would be 34 KB of machine code with IL2CPP.
 	sealed class FileZone : ZoneRules
 	{
 		// When one of the two times of a year begins, in local seconds.
@@ -40,13 +40,18 @@ namespace JsEngine
 		{
 			m_Text = text;
 			m_At = from;
-			var offsets = new List<int>();
+			int count = 1;
 
-			do
-				offsets.Add((int)Signed());
-			while (Skip(','));
+			for (int k = from; text[k] != ' '; k++)
+				if (text[k] == ',')
+					count++;
 
-			m_Offsets = offsets.ToArray();
+			m_Offsets = new int[count];
+
+			for (int k = 0; k < count; k++, m_At++)
+				m_Offsets[k] = (int)Signed();
+
+			m_At--;
 			m_At++;
 			m_Usual = -Time(); // a rule counts to the west
 
@@ -59,28 +64,33 @@ namespace JsEngine
 			}
 
 			m_At++;
-			var times = new List<long>();
-			var which = new List<byte>();
+			from = m_At;
+
+			for (count = 0; Next != '\n'; count++)
+				NextTime(0, out _);
+
+			m_At = from;
+			m_Times = new long[count];
+			m_Which = new byte[count];
 			long last = int.MinValue;
 
-			while (Next != '\n')
-			{
-				which.Add((byte)Digit());
+			for (int k = 0; k < count; k++)
+				last = m_Times[k] = NextTime(last, out m_Which[k]);
 
-				if (Skip('!'))
-				{
-					last += Signed();
-					m_At++;
-				}
-				else
-					last += (Digit() << 12 | Digit() << 6 | Digit()) * 900;
-
-				times.Add(last);
-			}
-
-			m_Times = times.ToArray();
-			m_Which = which.ToArray();
 			m_Text = null;
+		}
+
+		// 1abc: the offset 1, and three digits for the quarters of an hour since the last change; or 1!-12345 and a space: in seconds.
+		long NextTime(long last, out byte which)
+		{
+			which = (byte)Digit();
+
+			if (!Skip('!'))
+				return last + (Digit() << 12 | Digit() << 6 | Digit()) * 900;
+
+			last += Signed();
+			m_At++;
+			return last;
 		}
 
 		public override int Bytes { get { return 250 + 9 * m_Times.Length + 4 * m_Offsets.Length; } }
@@ -186,8 +196,19 @@ namespace JsEngine
 		// How many of the times are not after this second.
 		int CountTo(long second)
 		{
-			int k = Array.BinarySearch(m_Times, second);
-			return k >= 0 ? k + 1 : ~k;
+			int from = 0, to = m_Times.Length;
+
+			while (from < to)
+			{
+				int middle = (from + to) >> 1;
+
+				if (m_Times[middle] <= second)
+					from = middle + 1;
+				else
+					to = middle;
+			}
+
+			return from;
 		}
 
 		int OffsetOf(int k) { return m_Offsets[k < 0 ? 0 : m_Which[k]]; } // from the time k on

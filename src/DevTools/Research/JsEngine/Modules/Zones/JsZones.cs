@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 
 namespace JsEngine
 {
@@ -31,20 +30,25 @@ namespace JsEngine
 
 			// The sum is after the first words, and over what comes after the first line. A new end of the lines would change it.
 			uint sum = 2166136261;
-			var lines = new List<int> { at };
+			int count = 0;
 
 			for (int k = at; k < text.Length; k++)
 			{
 				sum = unchecked((sum ^ text[k]) * 16777619);
 
-				if (text[k] == '\n' && k + 1 < text.Length)
-					lines.Add(k + 1);
+				if (text[k] == '\n')
+					count++;
 			}
 
 			if (string.CompareOrdinal(text, first.Length, sum.ToString("x8"), 0, 8) != 0)
 				throw new ArgumentException("zones.txt is damaged: its sum is another one", nameof(text));
 
-			return new FileZones(text, lines.ToArray());
+			var lines = new int[count];
+
+			for (int k = 0; k < count; k++, at = text.IndexOf('\n', at) + 1)
+				lines[k] = at;
+
+			return new FileZones(text, lines);
 		}
 
 		// The zone with this name in any capitals, or null.

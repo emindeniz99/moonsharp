@@ -169,9 +169,9 @@ namespace JsEngine
 		static IsoDate LocalOf(Zone zone, Wide epoch, out long time) { return IsoDate.FromEpoch(epoch + zone.OffsetAt(epoch), out time); }
 
 		// A Temporal.ZonedDateTime.
-		static Moment InZone(Wide epoch, Zone zone)
+		static Moment InZone(Wide epoch, Zone zone, Calendar calendar)
 		{
-			var m = new Moment(Kind.Zoned) { Epoch = epoch, Zone = zone, Offset = zone.OffsetAt(epoch) };
+			var m = new Moment(Kind.Zoned, calendar) { Epoch = epoch, Zone = zone, Offset = zone.OffsetAt(epoch) };
 			m.Date = IsoDate.FromEpoch(epoch + m.Offset, out m.Time);
 			return m;
 		}

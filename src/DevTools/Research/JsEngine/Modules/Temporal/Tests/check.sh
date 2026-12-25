@@ -13,6 +13,7 @@ if [ -n "$node" ]; then
   FILE="$("$here/../../Zones/Tool/zones.sh")"; export FILE
   "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
   SCRIPT=texts "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
+  SCRIPT=calendars "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
   SCRIPT=hostile "$here/random.sh" "$node" 1 "${SEEDS:-4}" 20000 || bad=1
   "$here/zones.sh" "$node" || bad=1
 fi

@@ -20,10 +20,15 @@ namespace JsEngine
 		public Wide Epoch; // nanoseconds since 1970 in UTC, of an instant and with a zone
 		public Zone Zone; // Date and Time are the local ones there
 		public long Offset; // of the zone then, in nanoseconds
+		public readonly Calendar Calendar;
 
-		public const int Bytes = 80;
+		public const int Bytes = 88;
 
-		public Moment(Kind kind) { Kind = kind; }
+		public Moment(Kind kind, Calendar calendar)
+		{
+			Kind = kind;
+			Calendar = calendar;
+		}
 
 		public void Visit(MemoryMeter meter) { meter.Count(Bytes); }
 
@@ -42,7 +47,7 @@ namespace JsEngine
 			}
 		}
 
-		string ITemporalValue.Calendar { get { return "iso8601"; } }
+		string ITemporalValue.Calendar { get { return Calendar.Id; } }
 		string ITemporalValue.ZoneId { get { return Zone?.Id; } }
 	}
 

@@ -419,6 +419,7 @@ namespace JsEngine
 			Value v;
 			IsoDate date;
 			long time;
+			Calendar calendar;
 			relative = null;
 
 			if (options.IsUndefined)
@@ -434,7 +435,7 @@ namespace JsEngine
 
 			if (m != null && m.Kind <= Kind.Zoned && m.Kind != Kind.YearMonth && m.Kind != Kind.MonthDay)
 			{
-				relative = m.Kind == Kind.DateTime ? new Moment(Kind.Date) { Date = m.Date } : m;
+				relative = m.Kind == Kind.DateTime ? new Moment(Kind.Date, m.Calendar) { Date = m.Date } : m;
 				return true;
 			}
 
@@ -445,7 +446,7 @@ namespace JsEngine
 			{
 				Fields f;
 
-				if (!CalendarOf(v) || !ReadFields(v, Field.Date | Field.Time | Field.Offset | Field.Zone, 0, false, out f) || !DateFrom(f, false, out date) || !Regulate(f.Time, false, out time))
+				if (!CalendarOf(v, out calendar) || !ReadFields(v, calendar, Field.Date | Field.Time | Field.Offset | Field.Zone, 0, false, out f) || !DateFrom(f, false, out date) || !Regulate(f.Time, false, out time))
 					return false;
 
 				zone = f.Zone;
@@ -456,7 +457,7 @@ namespace JsEngine
 			{
 				IsoReader text;
 
-				if (!Read(v, IsoReader.Goals.Zoned | IsoReader.Goals.DateTime, "relativeTo", out text) || !ZoneIn(text, out zone) || text.Calendar != null && !IsCalendar(text.Calendar))
+				if (!Read(v, IsoReader.Goals.Zoned | IsoReader.Goals.DateTime, "relativeTo", out text) || !ZoneIn(text, out zone) || !CalendarIn(text, out calendar))
 					return false;
 
 				date = new IsoDate(text.Year, text.Month, text.Day);
@@ -466,7 +467,7 @@ namespace JsEngine
 
 			if (zone == null)
 			{
-				relative = new Moment(Kind.Date) { Date = date };
+				relative = new Moment(Kind.Date, calendar) { Date = date };
 				return IsoDate.AreInRange(date.Days) || FailLimits();
 			}
 
@@ -475,7 +476,7 @@ namespace JsEngine
 			if (!Interpret(date, time, zone, ref how, out epoch))
 				return false;
 
-			relative = InZone(epoch, zone);
+			relative = InZone(epoch, zone, calendar);
 			return true;
 		}
 	}

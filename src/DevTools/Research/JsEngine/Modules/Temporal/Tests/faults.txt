@@ -72,8 +72,8 @@ file Relative.cs
 
 == zone-second: a change begins one second late
 file ../Zones/FileZone.cs
-- return k >= 0 ? k + 1 : ~k;
-+ return k >= 0 ? k : ~k;
+- if (m_Times[middle] <= second)
++ if (m_Times[middle] < second)
 
 == zone-rule-end: the end of the summer is read in winter time
 file ../Zones/FileZone.cs
@@ -104,6 +104,46 @@ file ../Zones/JsZones.cs
 file ../Zones/SystemZone.cs
 - const long Day = 86400, Step = 5 * Day; // the shortest summer of a zone had six days and 23 hours, in Brazil in 2000
 + const long Day = 86400, Step = 10 * Day;
+
+== calendar-shift: the years of roc begin a year late
+file Calendar.cs
+- new Calendar("roc", -1911, new Era { Name = "roc", From = Number(1912, 1, 1), Zero = 1911 }, new Era { Name = "broc", From = int.MinValue, Zero = 1912, IsBack = true })
++ new Calendar("roc", -1912, new Era { Name = "roc", From = Number(1912, 1, 1), Zero = 1911 }, new Era { Name = "broc", From = int.MinValue, Zero = 1912, IsBack = true })
+
+== calendar-era-start: heisei begins on the first of January
+file Calendar.cs
+- new Calendar("japanese", 0, Japan("reiwa", 2019, 5, 1), Japan("heisei", 1989, 1, 8), Japan("showa", 1926, 12, 25), Japan("taisho", 1912, 7, 30),
++ new Calendar("japanese", 0, Japan("reiwa", 2019, 5, 1), Japan("heisei", 1989, 1, 1), Japan("showa", 1926, 12, 25), Japan("taisho", 1912, 7, 30),
+
+== calendar-lost: a date that is added to is one of ISO
+file Dates.cs
+- return Add(self.Date, ref s, rejects, out date) && GiveDate(to, date, self.Calendar);
++ return Add(self.Date, ref s, rejects, out date) && GiveDate(to, date, Calendar.Iso);
+
+== calendar-two-years: the year is not compared with that of the era
+file Fields.cs
+- if ((f.Has & Field.Year) != 0 && f.Year != year)
++ if (f.Has == 0)
+
+== calendar-old-era: a new year leaves the old era
+file Fields.cs
+- to.Has &= ~Field.Years;
++
+
+== calendar-text: the text of a date does not say its calendar
+file Fields.cs
+- text = which == 2 || which == 0 && calendar.IsIso ? "" : (which == 3 ? "[!u-ca=" : "[u-ca=") + calendar.Id + "]";
++ text = which == 2 || which == 0 ? "" : (which == 3 ? "[!u-ca=" : "[u-ca=") + calendar.Id + "]";
+
+== calendar-difference: two calendars have a difference
+file Dates.cs
+- return a.Calendar == b.Calendar || FailRange("The calendars " + a.Calendar.Id + " and " + b.Calendar.Id + " have no difference in common: use withCalendar");
++ return a != b || FailRange("The calendars " + a.Calendar.Id + " and " + b.Calendar.Id + " have no difference in common: use withCalendar");
+
+== calendar-month: the number of a month needs no year
+file Fields.cs
+- if (needed == Field.Day && !f.Calendar.IsIso && (f.Has & (Field.Month | Field.MonthCode)) != Field.MonthCode)
++ if (needed == Field.Day && !f.Calendar.IsIso && (f.Has & (Field.Month | Field.MonthCode)) == 0)
 
 == memory: Temporal objects cost nothing
 file TemporalLibrary.cs

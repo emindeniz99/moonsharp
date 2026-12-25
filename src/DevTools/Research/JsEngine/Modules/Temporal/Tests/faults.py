@@ -4,7 +4,7 @@
     faults.py [WORD...]         those of Temporal with one of these words in the name, or all
     faults.py Package [WORD...] those of the module Package, for which there is package-tests host alone
 
-A fault is noticed when `temporal-tests host` ends otherwise, or when random calls (random.js, hostile.js) or the zones (zones.js) give something else than without it.
+A fault is noticed when `temporal-tests host` ends otherwise, or when random calls (random.js, hostile.js, calendars.js) or the zones (zones.js) give something else than without it.
 Run check.sh with a Node before: it judges the unbroken program. Ends with 1 when a fault is not noticed, is no longer in the sources or does not compile.
 """
 import importlib.util, queue, shutil, subprocess, sys, tempfile, time
@@ -30,7 +30,7 @@ def main():
         folder = Path(temporary)
         zones = '["Europe/Paris", "America/St_Johns", "Africa/Casablanca", "Antarctica/Casey", "America/Boa_Vista", "Australia/Lord_Howe"]'
         scripts = []
-        for name, head in [("random", "SEED = 1, COUNT = 20000, ZONES = " + zones), ("random", "SEED = 2, COUNT = 20000, ZONES = " + zones), ("hostile", "SEED = 1, COUNT = 20000"),
+        for name, head in [("random", "SEED = 1, COUNT = 20000, ZONES = " + zones), ("random", "SEED = 2, COUNT = 20000, ZONES = " + zones), ("hostile", "SEED = 1, COUNT = 20000"), ("calendars", "SEED = 1, COUNT = 20000"),
                            ("zones", f"NAMES = {zones}.map((n, k) => [n, k + 1]), FROM = '1800', TO = 2100, COUNT = 0")]:
             scripts.append(folder / f"{len(scripts)}-{name}.js")
             scripts[-1].write_text(f"const {head};\n" + (HERE / (name + ".js")).read_text(encoding="utf-8"), encoding="utf-8")

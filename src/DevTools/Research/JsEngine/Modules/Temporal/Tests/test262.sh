@@ -25,7 +25,11 @@ others() { # FOLDER
     case " ${wanted[*]} " in *" $name "*) ;; *" $name/"*) others "$name/" ;; *) echo "path test/$name$([ -d "$path" ] && echo /) # not Temporal" ;; esac
   done
 }
-{ grep -v -e '^feature Temporal' -e '^path ' "$runner/left-out/new-engine.txt"; others ""; } > "$out/left-out.txt"
+# Calendars with other months than ISO's, by the names of their tests. Tests of all calendars together stay in the list of what fails.
+calendars() {
+  (cd "$JS_CONFORMANCE/test262" && find test/intl402/Temporal -name '*.js' | grep -E 'chinese|coptic|dangi|ethioaa|ethiopic|hebrew|indian|islamic|persian' | sort | sed 's/$/ # a calendar that waits until a user asks for it/; s/^/path /')
+}
+{ grep -v -e '^feature Temporal' -e '^path ' "$runner/left-out/new-engine.txt"; others ""; calendars; } > "$out/left-out.txt"
 # The adapter of the runner with one line more, and the zones of zones.txt; ZONES=system asks TimeZoneInfo.
 zones="$("$here/../../Zones/Tool/zones.sh")"
 if [ "${ZONES:-}" = system ]; then temporal='JsTemporal.With(JsZones.OfSystem)'; else temporal="JsTemporal.With(JsZones.Read(System.IO.File.ReadAllText(\"$(sed 's/\//\\\//g' <<< "$zones")\")))"; fi

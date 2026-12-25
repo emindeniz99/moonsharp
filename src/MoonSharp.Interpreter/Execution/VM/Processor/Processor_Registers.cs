@@ -266,7 +266,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// The slow path of the countdown: <see cref="ExecutionCheckpoint"/>, and a debugger that looks at each statement
-		/// (<see cref="ListenDebugger"/>). Returns NO_ADDRESS, or the address to go on at in stack code.
+		/// (<see cref="ListenDebugger"/>). Returns NO_ADDRESS, or YIELD_SPECIAL_TRAP.
 		/// </summary>
 		private int RegisterCheckpoint(RegisterProto p, int pc, int open)
 		{

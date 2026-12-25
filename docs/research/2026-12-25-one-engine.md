@@ -61,7 +61,7 @@ and a second kind of target in the compiler, the check of a dump and the names i
 | What | State | What it takes |
 |---|---|---|
 | **A debugger** | Nothing left [C]. `ByteCodeStepIn`, `-Over`, `-Out` are steps by statement in register code | When no function is stack code: `OpCode.Trap`, `ByteCode.Traps`, `ListenDebugger` for stack code and the stack half of `BreakpointTraps.cs` go |
-| **The statement checks of a dump** | `CheckHandOver` (`DumpCheck_Registers.cs:1391`) asks that each statement of register code starts with the values of the stack code at its address. That was for the debugger's way out, which is gone [C] | Delete the rule and `RStatement.Temporaries`. A statement then needs a valid position only |
+| **The statement checks of a dump** | **Done.** `CheckHandOver` asked that each statement of register code starts with the values of the stack code at its address, for the debugger's way out, which is gone [C] | Two parts of it stay, in `CheckStatement` and `m_LiveTo` (`DumpCheck_Registers.cs`): a local in scope has a value, because a debugger that stops there shows it, and a register above `RStatement.Temporaries` is not read again, because a checkpoint clears it (`ForgetDeadTemporaries`). So `Temporaries` stays (`CheckedRegisters_AStatementStartsWithTheRegistersThatItSays`) |
 | **Chunks from bytecode without register code** | Run as stack code [C] | The lead's decision: refused, "make this bytecode again with this version". A dump of MoonSharp 2.0.0 is refused today: one format number, `DUMP_CHUNK_VERSION`, and every other is "the chunk was made by another version of MoonSharp: compile it again" (`Processor_BinaryDump.cs:238`) [C] |
 | **A dump with register code** | The register block leaves out what the stack code beside it has [C] | The block holds them itself: symbol lists, positions, keys of the cache sites, the records of the inner functions, names. Then the stack code leaves the format and the format gets a new number. `DumpCheck.cs` (the check of stack code, 1,156 lines) goes; the rules of `DumpCheck_Registers.cs` that compare with stack code go or change. 2 to 3 days [U], the dump session's ground |
 | **`RegisterVm = false`** | Compiles stack code only | Ignored: the property stays, is marked obsolete, and MIGRATING says so. A dump load with it off (`Processor_RegisterDump.cs:307`) reads the register code all the same |
@@ -101,7 +101,7 @@ Lines are of the files at the commit [C]; how much of a shared file goes is [U].
 | 16 `Compile(ByteCode)` methods of the tree, `Tree/Statements`, `Tree/Expressions` | | The bodies; the nodes stay |
 | `Execution/VM/OpCode.cs`, `Instruction.cs` | 405 | All but what the six shared addresses need |
 | `Processor_BinaryDump.cs`, the stack half of `Processor_Debugger.cs` and `BreakpointTraps.cs`, `Processor_VariableNames.cs` for stack instructions | | Parts |
-| `RegisterProto.Stack`, `RStatement.Address`, `Temporaries`, the copies for fusion | | Fields |
+| `RegisterProto.Stack`, `RStatement.Address`, the copies for fusion | | Fields |
 
 Together about 7,000 to 9,000 of the interpreter's 82,159 lines [U].
 
@@ -132,7 +132,7 @@ Nothing public has to be removed for one engine.
 
 1. This page.
 2. The eight small shapes, then nesting, then the long function: each a commit with its tests. **Done.**
-3. `CheckHandOver` out of the check of a dump.
+3. `CheckHandOver` out of the check of a dump. **Done.**
 4. Group A, what is left of it.
 5. Group D: the register compiler without the stack compiler. From here a load can leave the stack code out, behind a
    switch that only tests set, and the unit suite runs both ways.

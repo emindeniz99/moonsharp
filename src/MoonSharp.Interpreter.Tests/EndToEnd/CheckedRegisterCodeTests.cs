@@ -564,8 +564,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const string loop = "local s = 0 for i = 1, 10 do s = s + i end return s";
 			StringAssert.Contains("FORPREP: not the three numbers of a for", Changed(loop, f => f.The("LoadN", 2).Op = RegisterBlock.Op("LoadNil")));
 			StringAssert.Contains("not the three numbers of a for", Changed(loop, f => f.The("ForLoop").A--));
-			// What the body does to them counts as well: here the next statement starts without the numbers of the stack code.
-			StringAssert.Contains("a statement that does not start with the values of the stack code", Changed(loop, f => f.The("AddRR").A = f.The("ForLoop").A + 1));
+			// What the body does to them counts as well.
+			StringAssert.Contains("FORLOOP: not the three numbers of a for", Changed(loop, f => f.The("AddRR").A = f.The("ForLoop").A + 1));
 		}
 
 		[Test]
@@ -734,13 +734,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void CheckedRegisters_AStatementStartsAsTheStackCodeDoes()
+		public void CheckedRegisters_AStatementStartsWithTheRegistersThatItSays()
 		{
 			const string source = "local a, f = ... local b = f(a) + 1 a = b * 2 return a";
+			const string loop = "local t, s = ..., 0 for i = 1, 10 do s = s + i end for _, v in ipairs(t) do s = s + v end return s";
 
-			// At the start of a statement a debugger takes the function over as stack code, from that address on.
-			StringAssert.Contains("a statement that does not start with the values of the stack code", Changed(source, f => { f.Statements[1].Temporaries++; f.FrameSize++; }));
-			StringAssert.Contains("a statement", Changed(source, f => f.Statements[1].Address++));
+			// A checkpoint clears the temporaries above the number of the statement: the code that still reads one is refused.
+			for (int less = 1; less <= 3; less++)
+			{
+				StringAssert.Contains("not the three numbers of a for", Changed(loop, f => f.Statements.First(s => s.Temporaries == 3).Temporaries -= less));
+				StringAssert.Contains("a register without a value", Changed(loop, f => f.Statements.Last(s => s.Temporaries == 3).Temporaries -= less));
+			}
+
+			// It keeps one more than it must: no harm.
+			StringAssert.Contains("loaded", Changed(source, f => { f.Statements[1].Temporaries++; f.FrameSize++; }));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Statements[1].Temporaries = f.FrameSize));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Statements[1].Temporaries = -1));
+
+			// The address is a position of this function, for a debugger.
+			StringAssert.Contains("loaded", Changed(source, f => f.Statements[1].Address++));
+			StringAssert.Contains("the starts of the statements", Changed(source, f => f.Statements[1].Address = 0));
+			StringAssert.Contains("a statement that starts with a local without a value", Changed("local a, c = ... local b = c a = c return a", f => f.The("Move").A = 3));
 			StringAssert.Contains("the starts of the statements", Changed(source, f => f.Statements[1].Pc = f.Statements[2].Pc + 1));
 			StringAssert.Contains("the starts of the statements", Changed(source, f => f.Statements[1].Pc = f.Code.Count));
 		}
@@ -750,7 +764,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			const string source = "local a = ... do local x <close> = a a = 1 end return a";
 
-			StringAssert.Contains("a value waits that the stack code does not close", Changed(source, f => { int at = f.At("CloseFrom"); f.Code[at].Op = RegisterBlock.Op("Jmp"); f.Code[at].C = 0; }, LuaVersion.Lua55));
+			StringAssert.Contains("a value still waits to be closed", Changed(source, f => { int at = f.At("CloseFrom"); f.Code[at].Op = RegisterBlock.Op("Jmp"); f.Code[at].C = 0; }, LuaVersion.Lua55));
 		}
 	}
 }

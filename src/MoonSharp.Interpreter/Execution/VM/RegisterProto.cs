@@ -3,11 +3,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 	// Register code of a function, next to its stack code (ScriptOptions.RegisterVm). Tree/RegisterCompiler.cs makes
 	// it, Processor_Registers.cs runs it, docs/research/2026-12-24-register-engine-plan.md says where it goes.
 	//
-	// R(x) is the slot base + x of the value stack. A local has the slot that the stack code gives it, and the
-	// state of a loop stands where the stack code keeps it, so between two statements a register frame is a
-	// stack frame, and a debugger that is attached goes on in the stack code (RegisterProto.Statements).
-	// RK(x) is R(x), or the constant K[~x] when x < 0. A jump goes by C: that many instructions on from the one behind it,
-	// or back. A list that ends in a call or '...' has the count -1 - n, n being the values before it: the last call left the number of the others.
+	// R(x) is the slot base + x of the value stack. A local has the slot that the stack code gives it. RK(x) is R(x), or the constant
+	// K[~x] when x < 0. A jump goes by C: that many instructions on from the one behind it, or back. A list that ends in a call
+	// or '...' has the count -1 - n, n being the values before it: the last call left the number of the others.
 	internal enum ROp : byte
 	{
 		Move,       // R(A) = R(B)

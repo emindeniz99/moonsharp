@@ -1126,7 +1126,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					new[] { "do ", "4" }, new[] { "if x then ", "4" }, new[] { "for i = 1, 1 do local y = i ", "4" }, new[] { "for _, v in ipairs({ 1 }) do ", "4" }, new[] { "while x == 3 do ", "4" } })
 				{
 					string source = "local x = 3 " + Repeat(c[0], n) + "x = x + 1" + Repeat(" end", n) + " return x";
-					cases.Add(c[0].StartsWith("for") && n > 60 ? new[] { source, c[1], "its dump is refused: too costly to check" } : new[] { source, c[1] });
+					cases.Add(c[0].StartsWith("for i") && n > 60 ? new[] { source, c[1], "its dump is refused: too costly to check" } : new[] { source, c[1] });
 				}
 
 			cases.Add(new[] { "local x = 3 return " + Repeat("(function() return ", 60) + "x" + Repeat(" end)()", 60), "3" });

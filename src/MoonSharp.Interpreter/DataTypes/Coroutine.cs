@@ -326,11 +326,6 @@ namespace MoonSharp.Interpreter
 			return stack.GetRange(skip, stack.Count - skip).ToArray();
 		}
 
-		internal bool CalledAsTailCall(WatchItem frame)
-		{
-			return m_Processor.CalledAsTailCall(frame);
-		}
-
 		/// <summary>
 		/// Gets the script owning this resource.
 		/// </summary>

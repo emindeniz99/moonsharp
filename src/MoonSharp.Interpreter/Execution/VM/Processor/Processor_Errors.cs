@@ -1,4 +1,5 @@
-﻿using MoonSharp.Interpreter.Debugging;
+﻿using System;
+using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -68,6 +69,26 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return null;
 		}
 
+		// Whether a frame of this loop has the handler of a pcall for the error, and no debugger looks at it first.
+		private bool IsCaughtHere(InterpreterException ex)
+		{
+			if (!(ex is ScriptRuntimeException || ex is SyntaxErrorException) || m_Debug.ActiveDebugger != null)
+				return false;
+
+			for (int i = 0; i < m_ExecutionStack.Count; i++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(i);
+
+				if (frame.ErrorHandler != null)
+					return true;
+
+				if ((frame.Flags & CallStackItemFlags.EntryPoint) != 0)
+					break;
+			}
+
+			return false;
+		}
+
 		private void FillDebugData(InterpreterException ex, int ip)
 		{
 			// adjust IP
@@ -107,7 +128,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// The innermost level sees every frame; outer levels see what is left after the inner ones
 			// unwound. Building the list again at each of N nested levels costs O(N^2).
-			if (ex.CallStack == null)
+			if (ex.CallStack == null && IsCaughtHere(ex))
+			{
+				// Nobody sees the exception of an error that a pcall of this loop catches, only its value: no list of the calls.
+				m_Debug.LibraryWork += 1000 + Math.Min(m_ExecutionStack.Count, 2 * ScriptStackTrace.KEPT);
+			}
+			else if (ex.CallStack == null)
 			{
 				ex.CallStack = Debugger_GetCallStack(sref, ScriptStackTrace.KEPT);
 

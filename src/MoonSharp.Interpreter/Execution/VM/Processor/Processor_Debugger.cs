@@ -826,9 +826,49 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// here the frame stays below the threshold of the tail call optimisation, and the levels of error()
 		/// step over it. A metamethod returns to the same place and is no tail call.
 		/// </summary>
-		internal bool CalledAsTailCall(WatchItem frame)
+		private bool CalledAsTailCall(int frame)
 		{
-			return frame.FrameIndex >= 0 && frame.Address >= 0 && ReturnsFromTailCall(frame.RetAddress, frame.FrameIndex + 1);
+			return ReturnsFromTailCall(m_ExecutionStack.Peek(frame).ReturnAddress, frame + 1);
+		}
+
+		/// <summary>
+		/// Where the call <paramref name="level"/> levels below the top is, for the message of error(): the top one is at
+		/// <paramref name="location"/>. A C# function that waits for the result of a call (pcall) is a level of its own, and a
+		/// function that ended in a tail call is none: "return raise(msg)" with error(msg, 2) in raise names the caller of the
+		/// function that says so. A tail call of a C# function keeps the level, in Lua too. Null when the stack is not that
+		/// deep, or for a C# function, whose location is the call of it and not where the error is.
+		/// </summary>
+		internal SourceRef LocationOfLevel(int level, SourceRef location)
+		{
+			if (State != CoroutineState.Running && State != CoroutineState.Main)
+				location = GetCoroutineSuspendedLocation();
+
+			// The frame above is one of a Lua function, with no level in between.
+			bool belowLua = false;
+
+			for (int i = 0; i < m_ExecutionStack.Count; i++)
+			{
+				ref CallStackItem c = ref CompleteFrame(i);
+				bool isLua = c.ClrFunction == null;
+
+				if (!(isLua && belowLua && CalledAsTailCall(i - 1)) && level-- == 0)
+				{
+					LibraryWork(i);
+					return isLua || (location != null && location.IsClrLocation) ? location : null;
+				}
+
+				location = CallLocation(ref c, i + 1);
+				belowLua = isLua && c.Continuation == null;
+
+				if (c.Continuation != null && level-- == 0)
+				{
+					LibraryWork(i);
+					return SourceRef.GetClrLocation();
+				}
+			}
+
+			LibraryWork(m_ExecutionStack.Count);
+			return null;
 		}
 
 		/// <summary>

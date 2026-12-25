@@ -674,11 +674,11 @@ worktrees of this repository, `lib` with the DLLs. Everything that `il2cpp.sh` b
 cp ../VmLoops/ops.lua ops.lua; python3 games-only.py ops.lua > games.lua
 ./bnetall.sh                                    # the program for each engine on .NET, into out/net
 ./queue.sh ms-a:inc ms-b:inc luacs:inc nova:inc # as IL2CPP code, into out/il2cpp; 2 to 3 minutes each with two compilers
-./il2cpp-rounds.sh OUT 5 inc "ms-a ms-b,REGISTER_VM=1 luacs nova" games $PWD/ops.lua game_ 3 0.3
-./il2cpp-rounds.sh OUT 5 inc "ms-a ms-b,REGISTER_VM=1 luacs nova" calls 7
-KEEP=1 ./net-rounds.sh OUT 7 "ms-a ms-b,REGISTER_VM=1 luacs lunil nova" games $PWD/ops.lua game_ 9 0.3
+./il2cpp-rounds.sh OUT 5 inc "ms-a ms-b luacs nova" games $PWD/ops.lua game_ 3 0.3
+./il2cpp-rounds.sh OUT 5 inc "ms-a ms-b luacs nova" calls 7
+KEEP=1 ./net-rounds.sh OUT 7 "ms-a ms-b luacs lunil nova" games $PWD/ops.lua game_ 9 0.3
 python3 table.py OUT "ms-a ms-b luacs nova"     # add median, or bytes for runs with BYTES=1
-./count.sh ms-b $PWD/more.lua load_5kb_new 0.3 REGISTER_VM=1   # instructions, by callgrind
+./count.sh ms-b $PWD/more.lua load_5kb_new 0.3   # instructions, by callgrind
 ./conformance.sh nova LUA=52
 ```
 

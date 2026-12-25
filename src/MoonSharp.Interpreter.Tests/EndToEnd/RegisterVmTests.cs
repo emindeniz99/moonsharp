@@ -8,9 +8,8 @@ using NUnit.Framework;
 namespace MoonSharp.Interpreter.Tests.EndToEnd
 {
 	/// <summary>
-	/// Register code must give the same results and the same errors,
-	/// positions included, as the stack VM. Every case runs once with ScriptOptions.RegisterVm off and once
-	/// with it on, on values that take the fast paths (numbers, strings, plain tables) and values that
+	/// Register code must give the same results and the same errors, positions included, as the engine for stack code before it
+	/// (<see cref="StackEngineResults"/>), on values that take the fast paths (numbers, strings, plain tables) and values that
 	/// leave them (string coercion, metamethods written in Lua and C#, __index and __newindex functions
 	/// and tables, __call, errors).
 	/// </summary>
@@ -46,10 +45,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			function ops.add(a, b) return a + b end
 			function ops.lt(a, b) return a < b end";
 
-		static Script NewScript(bool registers)
+		static Script NewScript()
 		{
 			Script s = new Script();
-			s.Options.RegisterVm = registers;
 			s.DoString(Setup);
 			return s;
 		}
@@ -73,7 +71,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			{
 				var sb = new StringBuilder("tuple");
 				foreach (DynValue v in r.Tuple)
-					sb.Append(' ').Append(v.Type == DataType.Void ? Show(DynValue.Nil) : Show(v)); // f(none(), 1): the stack code passes void
+					sb.Append(' ').Append(v.Type == DataType.Void ? Show(DynValue.Nil) : Show(v)); // f(none(), 1): the stack code passed void
 				return sb.ToString();
 			}
 
@@ -83,25 +81,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return r.Type + " " + r.ToPrintString();
 		}
 
-		static void AssertSame(IEnumerable<string> sources, int minimum)
+		static void AssertSame(IEnumerable<string> sources, int minimum, [System.Runtime.CompilerServices.CallerMemberName] string test = null)
 		{
-			Script off = NewScript(false), on = NewScript(true);
-			var mismatches = new List<string>();
-			int checkedCount = 0;
-
-			foreach (string src in sources)
-			{
-				checkedCount++;
-				string a = Run(off, src), b = Run(on, src);
-
-				if (a != b)
-					mismatches.Add(src.Replace("\n", " | ") + "\n    stack:    " + a + "\n    register: " + b);
-			}
-
-			Assert.IsTrue(checkedCount >= minimum);
-
-			if (mismatches.Count > 0)
-				Assert.Fail(string.Format("{0} of {1} differ:\n{2}", mismatches.Count, checkedCount, string.Join("\n", mismatches.GetRange(0, Math.Min(40, mismatches.Count)).ToArray())));
+			Script s = NewScript();
+			List<string> cases = sources.ToList();
+			Assert.IsTrue(cases.Count >= minimum);
+			StackEngineResults.Check(cases, cases.Select(source => Run(s, source)).ToList(), test);
 		}
 
 		static readonly string[] Literals = { "1", "2.5", "-3", "0", "\"10\"", "\"0x10\"", "\" 5 \"", "\"a\"", "nil", "true" };
@@ -392,26 +377,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					return table.concat(r, ' ')
 				end";
 
+			var results = new List<string>();
+
 			for (int counter = 1; counter < 12; counter++)
 			{
-				string[] results = new string[2];
+				Script s = new Script();
+				Coroutine co = s.CreateCoroutine(s.DoString(source)).Coroutine;
+				co.AutoYieldCounter = counter;
+				DynValue r = co.Resume();
 
-				for (int k = 0; k < 2; k++)
-				{
-					Script s = new Script();
-					s.Options.RegisterVm = k == 1;
-					Coroutine co = s.CreateCoroutine(s.DoString(source)).Coroutine;
-					co.AutoYieldCounter = counter;
-					DynValue r = co.Resume();
+				while (co.State == CoroutineState.ForceSuspended)
+					r = co.Resume();
 
-					while (co.State == CoroutineState.ForceSuspended)
-						r = co.Resume();
-
-					results[k] = r.String;
-				}
-
-				Assert.AreEqual(results[0], results[1]);
+				results.Add(r.String);
 			}
+
+			StackEngineResults.Check(results.Select((x, k) => "a yield every " + (k + 1)).ToList(), results);
 		}
 
 		[Test]
@@ -431,38 +412,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local function parts(...) for i = 1, select('#', ...) do local a, b, c = select(i, ...) P(a, b, c) end end
 				parts() parts(1) parts(1, nil, 3, 4)
 				return table.concat(out, ' ')";
-			string[] results = new string[2];
-
-			for (int k = 0; k < 2; k++)
-			{
-				Script s = new Script();
-				s.Options.RegisterVm = k == 1;
-				results[k] = s.DoString(source).String;
-			}
-
-			Assert.AreEqual(results[0], results[1]);
-			StringAssert.StartsWith("true,0 true,2,1,nil true,3,1,2,3 true,0 true true,true,1,7 2,nil,nil ", results[1]);
+			string result = new Script().DoString(source).String;
+			StackEngineResults.Check(result);
+			StringAssert.StartsWith("true,0 true,2,1,nil true,3,1,2,3 true,0 true true,true,1,7 2,nil,nil ", result);
 		}
 
 		[Test]
 		public void RegisterVm_TheMemoryLimitCountsTheCodeOfALoadAtOnce()
 		{
-			long[] held = new long[2];
+			Script s = new Script(CoreModules.None);
+			s.LoadString("local a = 1");
+			long before = s.MeasureMemory();
+			s.Registry["f"] = s.LoadString(string.Concat(System.Linq.Enumerable.Repeat("a = a + b ", 1000)));
+			long held = s.MeasureMemory() - before;
 
-			for (int k = 0; k < 2; k++)
-			{
-				Script s = new Script(CoreModules.None);
-				s.Options.RegisterVm = k == 1;
-				s.LoadString("local a = 1");
-				long before = s.MeasureMemory();
-				s.Registry["f"] = s.LoadString(string.Concat(System.Linq.Enumerable.Repeat("a = a + b ", 1000)));
-				held[k] = s.MeasureMemory() - before;
-			}
-
-			// For each statement two instructions of 12 bytes and three names of 112, each with its cache, but none of the 6 instructions of
-			// 36 bytes that stack code has.
-			Assert.Greater(held[1], 1000 * (2 * 12 + 3 * 112));
-			Assert.Less(held[1], held[0] - 1000 * 6 * 36);
+			// For each statement two instructions of 12 bytes, three names of 112, each with its cache, a position and the text. .NET 10 held
+			// 462,624 bytes once it had run.
+			Assert.Greater(held, 1000 * (2 * 12 + 3 * 112));
+			Assert.Less(held, 485000);
 		}
 
 		[Test]
@@ -489,17 +456,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					out[#out + 1] = tostring(select(2, pcall(function() setmetatable({}, 1) end))) out[#out + 1] = tostring(select(2, pcall(function() setmetatable({}) end)))
 				end
 				return table.concat(out, ' ')";
-			string[] results = new string[2];
-
-			for (int k = 0; k < 2; k++)
-			{
-				Script s = new Script();
-				s.Options.RegisterVm = k == 1;
-				results[k] = s.DoString(source).String;
-			}
-
-			Assert.AreEqual(results[0], results[1]);
-			StringAssert.StartsWith("0,b=1,a=x,e=1 4,x=1,1=x,2=1,3=1,4=2 ", results[1]);
+			string result = new Script().DoString(source).String;
+			StackEngineResults.Check(result);
+			StringAssert.StartsWith("0,b=1,a=x,e=1 4,x=1,1=x,2=1,3=1,4=2 ", result);
 		}
 
 		// Steps from statement to statement and notes the locals of the function.
@@ -558,44 +517,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"function g(...) return ... end\nfunction h()\nattach()\nlocal a = 1\nreturn a\nend\nfunction f(...)\nlocal x = select('#', g(1, 2, 3)) + #{ g(4, ...) }\nlocal y = h()\nreturn x + y\nend",
 			};
 
+			// The stack engine stopped at more places: after a call in what is left of its line, at 'repeat' and at the 'end' of a block.
+			// Where both stopped they showed the same, so these are the stops of register code.
+			var results = new List<string>();
+
 			foreach (string source in sources)
 			{
-				string[] results = new string[2];
-
-				for (int k = 0; k < 2; k++)
+				Script s = new Script();
+				var watcher = new Watcher();
+				bool attached = false;
+				s.Globals["attach"] = (Action)(() =>
 				{
-					Script s = new Script();
-					s.Options.RegisterVm = k == 1;
-					var watcher = new Watcher();
-					bool attached = false;
-					s.Globals["attach"] = (Action)(() =>
-					{
-						if (!attached)
-							s.AttachDebugger(watcher);
+					if (!attached)
+						s.AttachDebugger(watcher);
 
-						attached = true;
-					});
-					s.DoString(source);
-					string result = s.Call(s.Globals["f"], 7).ToString();
-					string text = watcher.Text.ToString();
-
-					// The stack engine stops first in what is left of the line that attached.
-					results[k] = result + (k == 0 ? text.Substring(text.IndexOf('\n', 1)) : text);
-				}
-
-				// Register code stops where a statement starts, stack code at more places: after a call in what is left of
-				// its line, at 'repeat' and at the 'end' of a block. Where both stop they show the same.
-				string[] stack = results[0].Split('\n'), registers = results[1].Split('\n');
-				int at = 0;
-
-				foreach (string stop in registers)
-				{
-					at = Array.IndexOf(stack, stop, at) + 1;
-					Assert.Greater(at, 0, source + "\n" + stop + "\n" + results[0]);
-				}
-
-				Assert.Greater(registers.Length, 3, source);
+					attached = true;
+				});
+				s.DoString(source);
+				string result = s.Call(s.Globals["f"], 7).ToString();
+				results.Add(result + watcher.Text);
+				Assert.Greater(watcher.Text.ToString().Split('\n').Length, 3, source);
 			}
+
+			StackEngineResults.Check(sources, results);
 		}
 
 		// The view of the value stack also shows registers that calls have used. A '...' in one of them names slots that hold anything
@@ -633,7 +577,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void RegisterVm_ADebuggerThatAsksForNoFrameChangesNothing()
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = true;
 			s.Globals["attach"] = (Action)(() => s.AttachDebugger(new Watcher() { AsksForNoFrame = true }));
 			string text = s.DoString("local function deep()\nlocal t = debug.traceback('')\nreturn t\nend\nlocal function last() attach() end local function f()\n\nlast()\nlocal a = 1\nlocal t = deep()\nreturn t\nend\nlocal t = f()\nreturn t", null, "program").String;
 			string lines = string.Join(" ", System.Text.RegularExpressions.Regex.Matches(text, @"program:\(?(\d+)").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).ToArray());
@@ -648,7 +591,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void RegisterVm_AMeasurementOfADeepRecursionIsFast()
 		{
 			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = true;
 			long best = long.MaxValue;
 			s.Globals["measure"] = (Action)(() =>
 			{
@@ -692,23 +634,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local s = '' for i, v in ipairs({ ... }) do local w = v s = s .. i .. tostring(w) end return s", "local s = 0 for i = 5, 1, -2 do local f = function() return i end s = s * 10 + f() end return s",
 			};
 
+			List<string> cases = new List<string>(), results = new List<string>();
+
 			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 				foreach (string body in bodies)
 				{
 					string source = prelude + "local function main(a, b, ...) " + body + " end return main(1, 2, 'p', 'q', 'r', 's')";
 					string expected = null;
 
-					for (int k = -1; k <= 13; k++)
+					for (int k = 0; k <= 13; k++)
 					{
 						Script s = new Script(CoreModules.Preset_Complete, version);
-						s.Options.RegisterVm = k >= 0;
 						DynValue f = s.LoadString(source);
 
-						if (k <= 0)
+						if (k == 0)
 						{
-							string usual = f.Function.Call().ToString();
-							Assert.AreEqual(expected ?? usual, usual, body);
-							expected = usual;
+							expected = f.Function.Call().ToString();
+							cases.Add(version + ": " + body);
+							results.Add(expected);
 							continue;
 						}
 
@@ -726,6 +669,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						Assert.AreEqual(expected, result.ToString(), body + ", a yield every " + k);
 					}
 				}
+
+			StackEngineResults.Check(cases, results);
 		}
 
 		// The value stack holds more than the 131,072 values that a '...' was made for.
@@ -748,20 +693,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local function f(...) local s = 0 for i = N - 2, N do s = s + (select(i, ...)) end return s end return f(values(1, N))",
 				"return select('#', string.byte(string.rep('b', N), 1, -1)), (select(-1, string.byte(string.rep('b', N), 1, -1)))",
 			};
+			List<string> names = new List<string>(), few = new List<string>();
 			int right = 0;
 
 			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 				foreach (int n in version == LuaVersion.Lua52 ? new[] { 262143, 262144, 262145, 999000 } : new[] { 1000, 300000, 999990 })
 					foreach (string c in cases)
 					{
-						string[] results = new string[3];
+						string[] results = new string[2];
 
-						// Stack code with few values says what is right; with many it can say "stack overflow".
-						for (int k = 0; k < 3; k++)
+						// The first with few values says what is right: the stack engine gave the same.
+						for (int k = 0; k < 2; k++)
 						{
 							int count = k == 0 ? 1000 : n;
 							Script s = new Script(CoreModules.Preset_Complete, version);
-							s.Options.RegisterVm = k == 2;
 							s.Globals["count"] = DynValue.NewCallback((x, args) => DynValue.NewTuple(DynValue.NewNumber(args.Count), args[args.Count - 1]));
 							s.DoString("local t = {} for i = 1, " + count + " do t[i] = i end local unpack = table.unpack function values(i, j) return unpack(t, i, j) end");
 
@@ -779,18 +724,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							m.Value == "500" ? (n / 2).ToString() : m.Value == "2997" ? (3L * n - 3).ToString() : (n - 1000 + int.Parse(m.Value)).ToString());
 						string what = c + " with " + n + ", " + version;
 
-						if (results[1] != "stack overflow" && !results[1].Contains("too many"))
-							Assert.AreEqual(many, results[1], what + ", stack code");
+						few.Add(results[0]);
+						names.Add(what);
 
-						if (results[2].Contains("stack overflow") || results[2].Contains("too many"))
+						if (results[1].Contains("stack overflow") || results[1].Contains("too many"))
 						{
-							Assert.Greater(n, 300000, what + ": " + results[2]);
+							Assert.Greater(n, 300000, what + ": " + results[1]);
 							continue;
 						}
 
-						Assert.AreEqual(many, results[2], what);
+						Assert.AreEqual(many, results[1], what);
 						right++;
 					}
+
+			StackEngineResults.Check(names, few);
 
 			Assert.Greater(right, 70);
 		}
@@ -821,6 +768,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"do local q = i * 10 fs[#fs + 1] = function() return q end end attach()", // register code closes q at the end of the loop
 				"",
 			};
+			List<string> cases = new List<string>(), results = new List<string>();
 			int programs = 0;
 
 			foreach (string[] block in blocks)
@@ -841,13 +789,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					string expected = null;
 					int calls = 1;
 
-					// Without a debugger, then with one of each kind that comes at each call of attach. The first of all is the
-					// stack engine.
+					// Without a debugger, then with one of each kind that comes at each call of attach.
 					for (int at = 0; at <= calls; at++)
-						for (int k = at == 0 ? 0 : 1; k < (at == 0 ? 2 : 3); k++)
+						for (int k = 1; k < (at == 0 ? 2 : 3); k++)
 						{
 							Script s = new Script(CoreModules.Preset_Default, LuaVersion.Lua55);
-							s.Options.RegisterVm = k >= 1;
 							int count = 0;
 							var step = k == 2 ? DebuggerAction.ActionType.ByteCodeStepIn : DebuggerAction.ActionType.StepIn;
 							s.Globals["attach"] = (Func<bool>)(() =>
@@ -871,33 +817,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							}
 
 							string result = f.Function.Call().String;
-							Assert.AreEqual(expected ?? result, result, block[0] + " " + end + " " + block[1] + ", at call " + at + (k == 0 ? ", stack code" : k == 2 ? ", by instruction" : ""));
+							Assert.AreEqual(expected ?? result, result, block[0] + " " + end + " " + block[1] + ", at call " + at + (k == 2 ? ", by instruction" : ""));
 							expected = result;
 							calls = count;
 							programs++;
 						}
+
+					cases.Add(block[0] + " " + end + " " + block[1]);
+					results.Add(expected ?? "no program");
 				}
+
+			StackEngineResults.Check(cases, results);
 
 			Assert.Greater(programs, 1000);
 		}
 
-		// Of the chunk of the function: all functions of one have register code, or none.
-		private static bool IsRegisterCode(DynValue function)
-		{
-			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-			object chunk = typeof(Closure).GetField("Chunk", any).GetValue(function.Function);
-			// NativeAOT keeps the field for the name of its type. The interpreter can also be compiled into the tests.
-			Type type = Type.GetType("MoonSharp.Interpreter.Execution.VM.ByteCode, MoonSharp.Interpreter") ?? chunk.GetType();
-			return ((Array)type.GetField("Registers", any).GetValue(chunk)).Length > 0;
-		}
-
 		// Script.LoadFunction with a table: the function has _ENV as a local, which it reads from its upvalue when it starts.
-		[TestCase(true)]
-		[TestCase(false)]
-		public void RegisterVm_AFunctionWithItsOwnEnvironment(bool registers)
+		[Test]
+		public void RegisterVm_AFunctionWithItsOwnEnvironment()
 		{
 			Script script = new Script();
-			script.Options.RegisterVm = registers;
 			Table globals = new Table(script);
 			globals["b"] = 10;
 			script.Globals["b"] = 1000;
@@ -920,15 +859,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The count of a call is a byte: from 121 arguments on they are open values (ROp.Open).
-		[TestCase(true)]
-		[TestCase(false)]
-		public void RegisterVm_ACallWithManyArguments(bool registers)
+		[Test]
+		public void RegisterVm_ACallWithManyArguments()
 		{
 			foreach (int count in new[] { 119, 120, 121, 130, 300 })
 			{
 				string arguments = string.Join(", ", new string[count].Select((x, k) => (k + 1).ToString()).ToArray());
 				Script script = new Script(CoreModules.Preset_Complete);
-				script.Options.RegisterVm = registers;
 				script.Options.BinaryChunks = BinaryChunks.Allowed;
 				script.DoString(@"
 					function sum(...) local s = 0 for _, v in ipairs({ ... }) do s = s + v end return s, select('#', ...) end
@@ -938,7 +875,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				script.DoString("function calls(...) return "
 					+ "{ sum(" + arguments + ") }, { select('#', " + arguments + ") }, { o:m(" + arguments + ") }, "
 					+ "{ sum(" + arguments + ", two()) }, { sum(" + arguments + ", ...) }, { select(" + count + ", " + arguments + ", ...) } end");
-				Assert.AreEqual(registers, IsRegisterCode(script.Globals.Get("calls")));
 
 				int total = count * (count + 1) / 2;
 				string expected = total + " " + count + ", " + count + ", " + (5 + count) + " " + count + ", "
@@ -957,13 +893,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return string.Join(", ", (r.Type == DataType.Tuple ? r.Tuple : new[] { r }).Select(v => v.ToPrintString()).ToArray());
 		}
 
-		// Runs each source, from the source and, unless it has a third part that says why not, from its dump, and asks for its result; as
-		// register code nothing may stay stack code.
-		private static void AssertRuns(bool registers, string before, IEnumerable<string[]> cases)
+		// Runs each source, from the source and, unless it has a third part that says why not, from its dump, and asks for its result.
+		private static void AssertRuns(string before, IEnumerable<string[]> cases)
 		{
 			UserData.RegisterType<Grid>();
 			Script script = new Script(CoreModules.Preset_Complete);
-			script.Options.RegisterVm = registers;
 			script.Options.BinaryChunks = BinaryChunks.Allowed;
 			script.Options.LuauFeatures = LuauFeatures.CompoundAssignment;
 			script.Globals["grid"] = new Grid();
@@ -972,7 +906,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (string[] c in cases)
 			{
 				DynValue f = script.LoadString(c[0]);
-				Assert.AreEqual(registers, IsRegisterCode(f), c[0]);
 				Assert.AreEqual(c[1], TextOf(script.Call(f)), c[0]);
 
 				if (c.Length > 2)
@@ -984,10 +917,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// { f(), x = g() } in Lua 5.2: all the values of f have to wait while g runs, as one (ROp.Pack).
-		[TestCase(true)]
-		[TestCase(false)]
+		[Test]
 		[EveryLuaVersion]
-		public void RegisterVm_ACallBeforeANamedField(bool registers)
+		public void RegisterVm_ACallBeforeANamedField()
 		{
 			const string before = @"
 				function none() end
@@ -1021,7 +953,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			};
 
 			bool one = Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55;
-			AssertRuns(registers, before, cases.Select(c => new[] { c[0], one && c.Length > 2 ? c[2] : c[1] }));
+			AssertRuns(before, cases.Select(c => new[] { c[0], one && c.Length > 2 ? c[2] : c[1] }));
 		}
 
 		// Says which indexes it got.
@@ -1035,10 +967,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// a, t[f()] = 1, 2: an object gets all the values of f as indexes, a table the first.
-		[TestCase(true)]
-		[TestCase(false)]
+		[Test]
 		[EveryLuaVersion]
-		public void RegisterVm_ACallAsAnIndexAmongSeveralTargets(bool registers)
+		public void RegisterVm_ACallAsAnIndexAmongSeveralTargets()
 		{
 			const string before = @"
 				function none() end
@@ -1046,7 +977,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				log = ''
 				function note(x, ...) log = log .. x return ... end";
 
-			AssertRuns(registers, before, new[]
+			AssertRuns(before, new[]
 			{
 				new[] { "local t, a = {} a, t[two()] = 5, 6 return a, t[1], t[2]", "5, 6, nil" },
 				new[] { "local t = {} t[two()], t[(two())] = 5, 6 return t[1], t[2]", "5, nil" },
@@ -1070,10 +1001,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// A chain parses in a loop into a tree as deep as the chain is long. The register compiler goes down 32 operands at a time
 		// (RegisterCompiler.Shorten) and gave a function up at 100.
-		[TestCase(true)]
-		[TestCase(false)]
+		[Test]
 		[EveryLuaVersion]
-		public void RegisterVm_ChainsOfAnyLength(bool registers)
+		public void RegisterVm_ChainsOfAnyLength()
 		{
 			const string before = "function counter() local c = 0 return function(a) c = c + (a or 1) return c end end t = { n = 5 } t.a = t t[1] = t";
 			string point = Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55 ? ".0" : "";
@@ -1103,25 +1033,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					? "false, attempt to index a nil value (field 'b')" : "false, attempt to index field 'b' (a nil value)" });
 			}
 
-			foreach (string[] c in cases)
-				c[1] = c[1] ?? OfTheStackEngine(before, c[0]);
-
-			AssertRuns(registers, before, cases);
+			ResultsOfTheRecord(before, cases);
+			AssertRuns(before, cases);
 		}
 
-		private static string OfTheStackEngine(string before, string source)
+		// The cases without a result here have it from the stack engine.
+		private static void ResultsOfTheRecord(string before, List<string[]> cases, [System.Runtime.CompilerServices.CallerMemberName] string test = null)
 		{
-			Script script = new Script(CoreModules.Preset_Complete);
-			script.Options.RegisterVm = false;
-			script.DoString(before);
-			return TextOf(script.DoString(source));
+			List<string[]> recorded = cases.Where(c => c[1] == null).ToList();
+
+			foreach (string[] c in recorded)
+			{
+				Script script = new Script(CoreModules.Preset_Complete);
+				script.DoString(before);
+				c[1] = TextOf(script.DoString(c[0]));
+			}
+
+			StackEngineResults.Check(recorded.Select(c => c[0]).ToList(), recorded.Select(c => c[1]).ToList(), test);
 		}
 
-		// What the parser takes has register code: Lua's 200 levels.
-		[TestCase(true)]
-		[TestCase(false)]
+		// What the parser takes runs: Lua's 200 levels.
+		[Test]
 		[EveryLuaVersion]
-		public void RegisterVm_NestingAsDeepAsTheParserTakes(bool registers)
+		public void RegisterVm_NestingAsDeepAsTheParserTakes()
 		{
 			var cases = new List<string[]>();
 
@@ -1141,10 +1075,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			cases.Add(new[] { "local x = 3 return " + Repeat("(function() return ", 60) + "x" + Repeat(" end)()", 60), "3" });
 
-			foreach (string[] c in cases)
-				c[1] = c[1] ?? OfTheStackEngine("", c[0]);
+			ResultsOfTheRecord("", cases);
 
-			AssertRuns(registers, "function f(x) return x + 1 end", cases);
+			AssertRuns("function f(x) return x + 1 end", cases);
 		}
 
 		// Eight operators of rising priority in each other are one level for the parser here and eight for Lua, which takes 22 of these.
@@ -1172,10 +1105,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// Calls among the positional values and the named fields of a constructor run as they are written, so the values wait in registers. There
 		// was a limit of 100 for them; with 3,300 of them the table gets its values in parts.
-		[TestCase(true)]
-		[TestCase(false)]
+		[Test]
 		[EveryLuaVersion]
-		public void RegisterVm_ALongConstructorWithCalls(bool registers)
+		public void RegisterVm_ALongConstructorWithCalls()
 		{
 			const string before = @"
 				function none() end
@@ -1214,14 +1146,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						+ ", " + (pairs * (pairs + 1) / 2 + 5 * pairs + (last.EndsWith("f(9)") ? 9 : 0)) });
 				}
 
-			AssertRuns(registers, before, cases);
+			AssertRuns(before, cases);
 		}
 
 		// The count of the variables is a byte of the instruction: from 127 on it is in the one that follows.
-		[TestCase(true)]
-		[TestCase(false)]
+		[Test]
 		[EveryLuaVersion]
-		public void RegisterVm_AGenericForWithManyVariables(bool registers)
+		public void RegisterVm_AGenericForWithManyVariables()
 		{
 			const string before = @"
 				function count(...) local n = 0 for k = 1, select('#', ...) do if select(k, ...) ~= nil then n = n + 1 end end return n end
@@ -1233,7 +1164,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				string loop = "local n, last = 0 local list = setmetatable({ 7, 8, 9 }, { __index = function() end }) for " + names + " in {0} do n = n * 10 + count(" + names + ") last = v" + variables + " v"
 					+ variables + ", v3 = 5, 6 end return n, last";
 
-				AssertRuns(registers, before, new[]
+				AssertRuns(before, new[]
 				{
 					new[] { loop.Replace("{0}", "pairs({ 7, 8, 9 })"), "222, nil" },
 					new[] { loop.Replace("{0}", "ipairs({ 7, 8, 9 })"), "222, nil" },
@@ -1246,12 +1177,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Lua 5.2 here takes f(..., a), which Lua refuses: '...' is one of the parameters then, with one value.
-		[TestCase(true)]
-		[TestCase(false)]
+		[Test]
 		[Lua52]
-		public void RegisterVm_AParameterAfterVarArgs(bool registers)
+		public void RegisterVm_AParameterAfterVarArgs()
 		{
-			AssertRuns(registers, "", new[]
+			AssertRuns("", new[]
 			{
 				new[] { "local function f(..., a) return a, ..., a end return f(1, 2, 3)", "2, 1, 2" },
 				new[] { "local function f(..., a) return a, ... end return f(1), select('#', f())", "nil, 2" },
@@ -1266,17 +1196,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// x[1, 2]: only a C# object takes several indexes.
-		[TestCase(true)]
-		[TestCase(false)]
+		[Test]
 		[EveryLuaVersion]
-		public void RegisterVm_SeveralIndexes(bool registers)
+		public void RegisterVm_SeveralIndexes()
 		{
 			const string before = @"
 				function none() end
 				function two() return 1, 2 end
 				function wrong(f, ...) return (select(2, pcall(f, ...)):match('cannot multi%-index.*')) end";
 
-			AssertRuns(registers, before, new[]
+			AssertRuns(before, new[]
 			{
 				new[] { "local x = false if x then x[1, 2] = 3 end return 4", "4" },
 				new[] { "return grid[3, 4], grid[two(), 5], grid[7, two()], grid.Taken()", "12, 5, 7, get 3,4;get 1,5;get 7,1,2;" },
@@ -1297,11 +1226,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A jump, the number of a constant, of an access to a field and of an inner function have 16 bits in an instruction. What needs
-		// more has instructions of its own (JmpX, LoadKX), or does without a cache; such a function was stack code.
-		[TestCase(true)]
-		[TestCase(false)]
+		// more has instructions of its own (JmpX, LoadKX), or does without a cache.
+		[Test]
 		[EveryLuaVersion]
-		public void RegisterVm_AFunctionOfAnyLength(bool registers)
+		public void RegisterVm_AFunctionOfAnyLength()
 		{
 			const int m = 33000;
 			bool lua55 = Script.DefaultOptions.LanguageVersion == LuaVersion.Lua55;
@@ -1348,29 +1276,40 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				cases.Add(new[] { "local x, log = 0, '' do local a <close> = setmetatable({}, { __close = function() log = log .. 'a' end }) for i = 1, 2 do local b <close> = setmetatable({}, { __close = function() log = log .. 'b' .. i end }) "
 					+ far + "if i == 2 then break end end end return x, log", 2 * m + ", b1b2a" });
 
-			AssertRuns(registers, "", cases);
+			AssertRuns("", cases);
 		}
 
-		// A function has as many registers as locals in all its blocks, and the temporaries. With more than 16,000 its chunk gets stack
-		// code, the only one that does. Lua refuses the function.
-		[TestCase(true)]
-		[TestCase(false)]
+		// A function has as many registers as locals in all its blocks, and the temporaries. An instruction can name 16,000. Lua refuses the
+		// function much earlier, at 200 locals and 255 registers, with the same words.
+		[Test]
 		[EveryLuaVersion]
-		public void RegisterVm_MoreRegistersThanAnInstructionCanName(bool registers)
+		public void RegisterVm_MoreRegistersThanAnInstructionCanName()
 		{
 			Script script = new Script(CoreModules.Preset_Complete);
-			script.Options.RegisterVm = registers;
 
 			foreach (int n in new[] { 15900, 16001, 40000 })
 			{
-				DynValue locals = script.DoString("return function() local n = 0 " + Repeat("do local a = 1 n = n + a end ", n) + " return n end");
-				Assert.AreEqual(n, script.Call(locals).Number);
-				DynValue arguments = script.DoString("return function() return (select('#'" + Repeat(", 1", n) + ")) end");
-				Assert.AreEqual(n, script.Call(arguments).Number);
+				string[] functions = {
+					"return function() local n = 0 " + Repeat("do local a = 1 n = n + a end ", n) + " return n end",
+					"return function() return (select('#'" + Repeat(", 1", n) + ")) end",
+					"local function f(a) return a + 1 end local function g() " + Repeat("local a = 1 ", n) + " return f(a) end return g",
+				};
 
-				DynValue both = script.LoadString("local function f(a) return a + 1 end local function g() " + Repeat("local a = 1 ", n) + " return f(a) end return g()");
-				Assert.AreEqual(2, script.Call(both).Number);
-				Assert.AreEqual(registers && n < 16000, IsRegisterCode(both));
+				foreach (string source in functions)
+				{
+					if (n < 16000)
+					{
+						Assert.AreEqual(source == functions[2] ? 2 : n, script.Call(script.DoString(source)).Number);
+						continue;
+					}
+
+					var error = Assert.Throws<SyntaxErrorException>(() => script.LoadString("\n" + source, null, "many"));
+					StringAssert.StartsWith("many:(2,", error.DecoratedMessage);
+					StringAssert.EndsWith("function or expression needs too many registers", error.DecoratedMessage);
+					// The script goes on, also a load in it, which gets the error as a value.
+					script.Globals["source"] = source;
+					StringAssert.EndsWith("too many registers", script.DoString("return select(2, load(source))").String);
+				}
 			}
 
 			// One register for all the tables on the way to the last name.
@@ -1408,10 +1347,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void RegisterVm_BothKindsOfCodeCallEachOther()
+		public void RegisterVm_TwoChunksCallEachOther()
 		{
-			// even is stack code: its chunk is loaded with the option off. odd is register code. 200 calls deep, with something of each
-			// frame still to do after its call: arguments, results, varargs and locals of both have to survive what happens at the bottom.
+			// even and odd are of two chunks. 200 calls deep, with something of each frame still to do after its call: arguments, results,
+			// varargs and locals of both have to survive what happens at the bottom.
 			const string evenSource = @"
 				local odd
 				local steps, up = 0, 0
@@ -1476,25 +1415,23 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				foreach (int stops in new[] { 1, 2, 5, 9, 14, 30, 200, 100000 })
 					runs.Add(new[] { how, "200", stops.ToString() });
 
+			List<string> cases = new List<string>(), all = new List<string>();
+
 			foreach (string[] run in runs)
 			{
-				string[] results = new string[4];
+				string[] results = new string[2];
 
-				// Engine off and on, then both with a yield every few instructions. Each Resume by the host counts anew, so
+				// As usual, then with a yield every few instructions. Each Resume by the host counts anew, so
 				// no limit ends the endless loop there.
-				for (int k = 0; k < (run[0] == "endless" ? 2 : 4); k++)
+				for (int k = 0; k < (run[0] == "endless" ? 1 : 2); k++)
 				{
 					Script s = new Script(CoreModules.Preset_Complete);
-					s.Options.RegisterVm = k % 2 == 1;
 					s.Options.UseLuaErrorLocations = true;
 					bool stop = run[0] == "endless";
 					s.Options.InterruptHandler = n => stop && n > 100000;
 					s.Globals["host"] = (Func<Closure, double, DynValue>)((f, x) => f.Call(x));
 					s.Globals["debugit"] = (Action)(() => s.AttachDebugger(new Leaver { Script = s, Stops = int.Parse(run[2]) }));
-					bool registers = s.Options.RegisterVm;
-					s.Options.RegisterVm = false;
 					s.DoString(evenSource);
-					s.Options.RegisterVm = registers;
 					s.DoString(src);
 
 					if (run[0] == "memory")
@@ -1504,7 +1441,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					{
 						try
 						{
-							if (k < 2)
+							if (k == 0)
 								results[k] += s.Call(s.Globals["run"], run[0], int.Parse(run[1])).String + "\n";
 							else
 							{
@@ -1531,9 +1468,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 
 				string name = string.Join(" ", run);
-				Assert.AreEqual(results[0], results[1], name);
-				Assert.AreEqual(results[2], results[3], name + " with yields");
+				cases.AddRange(new[] { name, name + " with yields" });
+				all.AddRange(new[] { results[0], results[1] ?? "" });
 			}
+
+			StackEngineResults.Check(cases, all);
 		}
 
 		// An object whose members call Lua, deep enough for a larger stack.
@@ -1613,48 +1552,42 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return table.concat(out, ' ', 1, 6)
 			end");
 
-			var functions = new Closure[2];
+			Closure function;
 
-			for (int k = 0; k < 2; k++)
-			{
-				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				s.Options.RegisterVm = k == 1;
-				UserData.RegisterType<DeepCaller>();
-				s.Globals["host"] = (Func<Closure, DynValue>)(f => f.Call());
-				s.Globals["call"] = DynValue.NewCallback((c, args) => { s.Call(s.Globals["bigger"], args[0]); return DynValue.NewNumber(args.Count); });
-				s.DoString("function bigger(change) local function deep(n) local a, b, c, d = 1, 2, 3, 4 if n == 0 then return 0 end return deep(n - 1) + a end deep(90) change() return 4 end");
-				// hold is set without a push, so that the member is the first to need a slot.
-				s.Globals["obj"] = new DeepCaller() { Bigger = (Closure)s.Globals["bigger"], F = s.DoString("return function() hold() end").Function };
-				s.Globals["host2"] = DynValue.NewCallback((c, args) => { c.Call(args[0]); return DynValue.NewNumber(3); });
-				functions[k] = s.DoString(source.ToString()).Function;
-			}
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			UserData.RegisterType<DeepCaller>();
+			s.Globals["host"] = (Func<Closure, DynValue>)(f => f.Call());
+			s.Globals["call"] = DynValue.NewCallback((c, args) => { s.Call(s.Globals["bigger"], args[0]); return DynValue.NewNumber(args.Count); });
+			s.DoString("function bigger(change) local function deep(n) local a, b, c, d = 1, 2, 3, 4 if n == 0 then return 0 end return deep(n - 1) + a end deep(90) change() return 4 end");
+			// hold is set without a push, so that the member is the first to need a slot.
+			s.Globals["obj"] = new DeepCaller() { Bigger = (Closure)s.Globals["bigger"], F = s.DoString("return function() hold() end").Function };
+			s.Globals["host2"] = DynValue.NewCallback((c, args) => { c.Call(args[0]); return DynValue.NewNumber(3); });
+			function = s.DoString(source.ToString()).Function;
+
+			List<string> cases = new List<string>(), results = new List<string>();
 
 			for (int k = 0; k < bodies.Length; k++)
 			{
 				for (int extra = 0; extra <= 140; extra++)
 				{
-					string expected = functions[0].Call(k + 1, extra).String;
-					StringAssert.StartsWith("true ", expected, bodies[k]);
-					Assert.AreEqual(expected, functions[1].Call(k + 1, extra).String, bodies[k] + " with " + extra);
+					cases.Add(bodies[k] + " with " + extra);
+					results.Add(function.Call(k + 1, extra).String);
+					StringAssert.StartsWith("true ", results[results.Count - 1], bodies[k]);
 				}
 			}
 
-			Assert.AreEqual("true 12 117 6 nil 12117", functions[1].Call(1, 0).String);
+			StackEngineResults.Check(cases, results);
+			Assert.AreEqual("true 12 117 6 nil 12117", function.Call(1, 0).String);
 		}
 
 		[Test]
 		public void RegisterVm_ClosesOnTheLineOfTheStackCode()
 		{
 			// A __close and its errors see where the block, the iteration, the function or the jump ended.
-			string[] results = new string[2];
-
-			for (int k = 0; k < 2; k++)
-			{
-				var text = new System.Text.StringBuilder();
-				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				s.Options.RegisterVm = k == 1;
-				s.Options.DebugPrint = line => text.AppendLine(line);
-				s.DoString(@"
+			var text = new System.Text.StringBuilder();
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.DebugPrint = line => text.AppendLine(line);
+			s.DoString(@"
 					local function C(n) return setmetatable({}, { __close = function(_, e)
 					  print('close ' .. n, e, debug.traceback('', 1), debug.getinfo(2, 'l').currentline)
 					  print(pcall(error, 'x', 2)) end }) end
@@ -1722,25 +1655,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					  print(i)
 					  ::continue:: end
 					end)");
-				results[k] = text.ToString();
-			}
-
-			Assert.AreEqual(results[0], results[1]);
-			StringAssert.Contains("close 4", results[0]);
+			StackEngineResults.Check(text.Replace("\r", "").ToString());
+			StringAssert.Contains("close 4", text.ToString());
 		}
 
 		[Test]
 		public void RegisterVm_CompilesLua55()
 		{
 			// Integers, the operators, both kinds of loops, <close>, goto out of a block that closes, and global.
-			var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-			string[] results = new string[2];
-
-			for (int k = 0; k < 2; k++)
-			{
-				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				s.Options.RegisterVm = k == 1;
-				DynValue f = s.DoString(@"return function(...)
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			DynValue f = s.DoString(@"return function(...)
 					local out, t = {}, {}
 					local function P(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
 					local function C(n) return setmetatable({}, { __close = function(_, e) P('close ' .. n, e) end }) end
@@ -1763,19 +1687,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					for i, v in ipairs({ 'a' }) do P(i, v) end for k, v in pairs({ [2^53] = 1 }) do P(k, v) end
 					return table.concat(out, ' '), ...
 				end");
-				Assert.AreEqual(k == 1, register.GetValue(f.Function) != null);
-				results[k] = s.Call(f).String;
-			}
-
-			Assert.AreEqual(results[0], results[1]);
-			StringAssert.StartsWith("6 4 2 1 2 1.0 2.0 3 3 -4 -2 3.5 4.0 true true 7 2 2 -6 8 16 3.0 11 1.0 true 3.0 2 false ", results[1]);
+			string result = s.Call(f).String;
+			StackEngineResults.Check(result);
+			StringAssert.StartsWith("6 4 2 1 2 1.0 2.0 3 3 -4 -2 3.5 4.0 true true 7 2 2 -6 8 16 3.0 11 1.0 true 3.0 2 false ", result);
 		}
 
 		[Test]
 		public void RegisterVm_CompilesEveryConstruct()
 		{
 			Script s = new Script();
-			s.Options.RegisterVm = true;
 			var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 			DynValue f = s.DoString(@"return function(a, ...)
 				local t = { 1, x = 2, ... }
@@ -1792,7 +1712,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			// Registers keep what they held until the call from C# ends, also when C# called back in between.
 			Script s = new Script();
-			s.Options.RegisterVm = true;
 			s.DoString("function make(n) local t = { n } if n > 0 then return make(n - 1), { t } end return t end\nfunction run() local a, b = {}, { make(50) } table.sort({ 3, 1, 2 }, function(x, y) local z = { x } return x < y end) local c = { a, b } return 1 end");
 			s.Call(s.Globals["run"]);
 
@@ -1832,7 +1751,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			local Point = {} Point.__index = Point
 			function Point.new(x, y) return setmetatable({ x = x, y = y, name = 'p' .. x }, Point) end
 			function Point:add(o) return Point.new(self.x + o.x, self.y + o.y) end
-			local function stack(t, f) t[f()], t.z = 1, 2 return t.a end -- stays stack code
+			local function stack(t, f) t[f()], t.z = 1, 2 return t.a end
 			local out = {}
 			for i = 1, 3 do up = up + i out[#out + 1] = function() return up * i end end
 			for k, v in pairs({ q = true, [1] = false }) do out[#out + 1] = tostring(k) .. tostring(v) end
@@ -1849,7 +1768,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		static string WithMeasurements(string code)
 		{
 			Script s = new Script(CoreModules.Preset_Default, LuaVersion.Lua52);
-			s.Options.RegisterVm = true;
 			s.Options.InterruptHandler = executed => { s.MeasureMemory(); return false; };
 			return s.DoString(code).ToString();
 		}
@@ -1882,57 +1800,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				return missing"));
 		}
 
-		static byte[] DumpOf(bool registers, string code, bool locations = true, LuaVersion version = LuaVersion.Lua55)
+		static byte[] DumpOf(string code, bool locations = true, LuaVersion version = LuaVersion.Lua55)
 		{
 			Script s = new Script(CoreModules.Preset_Default, version);
-			s.Options.RegisterVm = registers;
 			var stream = new System.IO.MemoryStream();
 			s.Dump(s.LoadString(code, null, "program"), stream, locations);
 			return stream.ToArray();
 		}
 
-		// A dump has one kind of code. Register code runs in every Script; stack code only in one that has no register code.
+		// A program from its dump does what it did from its source, and a dump of that is the same again.
 		[Test]
 		public void RegisterVm_ADumpHoldsTheRegisterCode()
 		{
-			var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-
 			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
 			foreach (bool locations in new[] { true, false })
 			{
-				string expected = null;
+				Script s = new Script(CoreModules.Preset_Default, version);
+				byte[] dump = DumpOf(DumpedProgram, locations, version);
+				Assert.AreEqual(8, dump[11] & 8);
+				var stream = new System.IO.MemoryStream(dump);
+				DynValue f = s.LoadStream(stream, null, "program");
+				Assert.AreEqual(dump.Length, stream.Position, "all is read");
+				string result = f.Function.Call().ToString();
 
-				// written with it and without, read with it and without
-				for (int k = 0; k < 4; k++)
-				{
-					Script s = new Script(CoreModules.Preset_Default, version);
-					s.Options.RegisterVm = (k & 1) != 0;
-					byte[] dump = DumpOf(k >= 2, DumpedProgram, locations, version);
-					Assert.AreEqual(k >= 2 ? 8 : 0, dump[11] & 8);
-					var stream = new System.IO.MemoryStream(dump);
+				if (locations)
+					Assert.AreEqual(s.DoString(DumpedProgram, null, "program").ToString(), result);
 
-					if (k == 1)
-					{
-						var ex = Assert.Throws<SyntaxErrorException>(() => s.LoadStream(stream, null, "program"));
-						Assert.AreEqual("bad binary format (the chunk has no register code: make this bytecode again with this version)", ex.Message);
-						continue;
-					}
-
-					DynValue f = s.LoadStream(stream, null, "program");
-					Assert.AreEqual(dump.Length, stream.Position, "all is read");
-					string result = f.Function.Call().ToString();
-					Assert.AreEqual(expected ?? result, result, k.ToString());
-					expected = result;
-					Assert.AreEqual(k >= 2, register.GetValue(f.Function) != null, k.ToString());
-
-					// and once more from there
-					stream = new System.IO.MemoryStream();
-					s.Dump(f, stream, locations);
-					Assert.AreEqual(dump, stream.ToArray(), k.ToString());
-				}
-
-				StringAssert.StartsWith("\"16 32 48 ", expected);
-				StringAssert.Contains("program:(" + (locations ? "15,4-26" : "0,0") + "): attempt to index " + (version == LuaVersion.Lua52 ? "local 'nothing' (a nil value)" : "a nil value (local 'nothing')"), expected);
+				stream = new System.IO.MemoryStream();
+				s.Dump(f, stream, locations);
+				Assert.AreEqual(dump, stream.ToArray());
+				StringAssert.StartsWith("\"16 32 48 ", result);
+				StringAssert.Contains("program:(" + (locations ? "15,4-26" : "0,0") + "): attempt to index " + (version == LuaVersion.Lua52 ? "local 'nothing' (a nil value)" : "a nil value (local 'nothing')"), result);
 			}
 		}
 
@@ -2034,7 +1932,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				foreach (string program in programs)
 				{
 					Script source = new Script(CoreModules.Preset_Default, version), loaded = new Script(CoreModules.Preset_Default, version);
-					source.Options.RegisterVm = loaded.Options.RegisterVm = true;
 					source.Options.LuauFeatures = loaded.Options.LuauFeatures = luau;
 					var stream = new System.IO.MemoryStream();
 
@@ -2090,7 +1987,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_ADamagedDumpLeavesTheScriptUsable()
 		{
-			byte[] dump = DumpOf(true, DumpedProgram, false);
+			byte[] dump = DumpOf(DumpedProgram, false);
 			int from = 12 + Script.VERSION.Length + 1; // after the header
 			Script s = null;
 			int ran = 0;
@@ -2100,7 +1997,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				if (s == null || at % 32 == 0) // what loads stays loaded
 				{
 					s = new Script(CoreModules.Preset_Default, LuaVersion.Lua55);
-					s.Options.RegisterVm = true;
 					s.MemoryLimit = 1 << 24;
 				}
 
@@ -2145,7 +2041,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void RegisterVm_LetsGoOfTheRegistersOfTheCallerToo()
 		{
 			Script s = new Script();
-			s.Options.RegisterVm = true;
 			s.DoString("function small() for i = 1, 30000 do end end function big() local a = 1 do local p, q, r, s, t, u, v small() p, q, r, s, t, u, v = {}, {}, {}, {}, {}, {}, {} end return a end function run() return big() + 1 end");
 			Assert.AreEqual(2, s.Call(s.Globals["run"]).Number);
 			AssertNoObjects(s);
@@ -2162,7 +2057,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (int depth in new[] { 1, 30, 62, 64, 66, 70, 90, 97, 100, 150, 1000 })
 			{
 				Script s = new Script(CoreModules.Preset_Complete, version);
-				s.Options.RegisterVm = true;
 				int above = -1;
 				s.Globals["measured"] = (Action)(() =>
 				{
@@ -2196,7 +2090,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (int depth in new[] { 1, 30, 62, 64, 66, 70, 90, 97, 100, 150, 1000 })
 			{
 				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
-				s.Options.RegisterVm = true;
 				int above = -1;
 				s.Globals["measured"] = (Action)(() =>
 				{
@@ -2209,7 +2102,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				if (fromDump)
 				{
 					Script compiler = new Script(CoreModules.None, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
-					compiler.Options.RegisterVm = true;
 					var dump = new System.IO.MemoryStream();
 					compiler.Dump(compiler.LoadString(big), dump);
 					dump.Position = 0;
@@ -2227,16 +2119,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
-		// A handler in a handler of a stack overflow got more values, and the frames of the first one. Register code has more room for
-		// values and meets the limit of frames: the inner handler had none left and the message was "error in error handling".
+		// A handler in a handler of a stack overflow got more values, and the frames of the first one. There is more room for
+		// values than for frames, which ends first: the inner handler had none left and the message was "error in error handling".
 		[Test]
 		public void RegisterVm_AHandlerInAHandlerOfAStackOverflow()
 		{
 			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-			foreach (bool registers in new[] { false, true })
 			{
 				Script s = new Script(CoreModules.Preset_Complete, version);
-				s.Options.RegisterVm = registers;
 				Assert.AreEqual("bottom bottom bottom", s.DoString(@"
 					local function inf(n) return 1 + inf(n) end
 					local function deep(k)
@@ -2255,7 +2145,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (string wait in new[] { "for i = 1, 30000 do end", "coroutine.wrap(function() d(5) coroutine.yield() end)()" })
 			{
 				Script s = new Script();
-				s.Options.RegisterVm = true;
 				var seen = new System.Collections.Generic.List<Table>();
 				s.Globals["track"] = DynValue.NewCallback((c, a) => { seen.Add(a[0].Table); return DynValue.Nil; });
 				// not what the collector says: Mono's keeps what it finds on the native stack
@@ -2287,15 +2176,28 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				for (double limit = 300000; limit < 3000000; limit *= 1.05)
 				{
 					Script s = new Script();
-					s.Options.RegisterVm = true;
 					s.MemoryLimit = (long)limit;
 					var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString(program), program + " with " + limit);
 					StringAssert.Contains("not enough memory", ex.Message);
 				}
 		}
 
+		// The option that chose the stack engine: an error, not silence, for a host that still asks for it.
+		[Test]
+		public void RegisterVm_OffIsAnErrorThatSaysWhatToDo()
+		{
+#pragma warning disable 618
+			Script script = new Script();
+			var ex = Assert.Throws<NotSupportedException>(() => script.Options.RegisterVm = false);
+			StringAssert.EndsWith("every script runs as register code. Take the line out.", ex.Message);
+			script.Options.RegisterVm = true;
+			Assert.IsTrue(script.Options.RegisterVm && Script.DefaultOptions.RegisterVm);
+#pragma warning restore 618
+			Assert.AreEqual(3, script.DoString("return 1 + 2").Number);
+		}
+
 		// The variables of a block that has ended: a coroutine that yields for the rest of the game, or a loop without an end, must
-		// not keep what they held. Stack code clears them at the end of the block.
+		// not keep what they held.
 		[Test]
 		public void RegisterVm_LetsGoOfWhatBlocksHeld()
 		{
@@ -2313,7 +2215,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					foreach (string wait in new[] { "coroutine.yield()", "for i = 1, 30000 do end look()", "measure() look()" })
 					{
 						Script s = new Script(CoreModules.Preset_Complete, version);
-						s.Options.RegisterVm = true;
 						var made = new List<Table>();
 						Coroutine co = null;
 						int held = -1;
@@ -2341,7 +2242,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			for (int every = 1; every < 40; every++)
 			{
 				Script s = new Script();
-				s.Options.RegisterVm = true;
 				s.MemoryLimit = 1 << 26;
 				DynValue body = s.DoString(@"
 					local function f(a, ...) return a, ... end
@@ -2384,7 +2284,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				for (int kilobytes = 100; kilobytes < 400; kilobytes += 10)
 				{
 					Script s = new Script();
-					s.Options.RegisterVm = true;
 					s.MemoryLimit = kilobytes * 1024;
 					Assert.AreEqual(0, s.DoString("for i = 1, 5000 do " + body + " end return 0").Number, body);
 				}
@@ -2394,7 +2293,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_AFreeTemporaryDoesNotCountForTheMemoryLimit()
 		{
-			// Each fits with stack code. The strings have 2 MB, the sum of those in use is below the limit.
+			// The strings have 2 MB, the sum of those in use is below the limit. The numbers are the least limits, in KB, of the stack engine.
 			string[] programs =
 			{
 				"local s = ('x'):rep(1e6) local n = 0 for i = 1, 30 do local c = s .. s .. s n = n + #c end return n",
@@ -2402,32 +2301,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"local s = ('x'):rep(1e6) local t = {} for i = 1, 30 do t.x = nil t.x = s .. i .. s t.y = nil t.y = #(s .. 1) end return t.y",
 			};
 
+			var results = new List<int>();
+
 			foreach (string program in programs)
 			{
-				int[] least = new int[2];
+				int least = 5000;
 
-				for (int k = 0; k < 2; k++)
+				for (; ; least += 128)
 				{
-					for (least[k] = 5000; ; least[k] += 128)
-					{
-						Script s = new Script();
-						s.Options.RegisterVm = k == 1;
-						s.MemoryLimit = least[k] * 1024L;
+					Script s = new Script();
+					s.MemoryLimit = least * 1024L;
 
-						try
-						{
-							s.DoString(program);
-							s.DoString(program);
-							break;
-						}
-						catch (ScriptRuntimeException)
-						{
-						}
+					try
+					{
+						s.DoString(program);
+						s.DoString(program);
+						break;
+					}
+					catch (ScriptRuntimeException)
+					{
 					}
 				}
 
-				Assert.LessOrEqual(least[1], least[0] + 128, program);
+				results.Add(least);
 			}
+
+			Assert.AreEqual("7944 7944 7944", string.Join(" ", results.Select(x => x.ToString()).ToArray()));
 		}
 
 		private static void AssertNoObjects(Script s)
@@ -2472,15 +2371,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// The getter calls Lua 30 levels deep, so the values move to a larger array before the result has its place. (After a long run
 			// a checkpoint would hide a loop that goes on with the old one.)
 			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-				foreach (bool registers in new[] { false, true })
-				{
-					UserData.RegisterType<Caller>();
-					Script s = new Script(CoreModules.Preset_Complete, version);
-					s.Options.RegisterVm = registers;
-					s.Globals["c"] = new Caller() { Script = s };
-					s.DoString("function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end");
-					Assert.AreEqual(42, s.DoString("local function f(x) local a = c.Deep return a + x end return f(12)").Number);
-					Assert.AreEqual("30 1 2 31 7 nil 7 9 30 | 7,nil,1 | false", s.DoString(@"
+			{
+				UserData.RegisterType<Caller>();
+				Script s = new Script(CoreModules.Preset_Complete, version);
+				s.Globals["c"] = new Caller() { Script = s };
+				s.DoString("function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end");
+				Assert.AreEqual(42, s.DoString("local function f(x) local a = c.Deep return a + x end return f(12)").Number);
+				Assert.AreEqual("30 1 2 31 7 nil 7 9 30 | 7,nil,1 | false", s.DoString(@"
 						local function f(x, y)
 							local a = c.Deep
 							local b, d = c.Two, c.None
@@ -2490,7 +2387,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						end
 						local t = { c.Two, c.None, 1 }
 						return f(1, 2) .. ' | ' .. tostring(t[1]) .. ',' .. tostring(t[2]) .. ',' .. t[3] .. ' | ' .. tostring((pcall(function() return c.Missing.x end)))").String);
-				}
+			}
 		}
 
 		public class Unit
@@ -2544,34 +2441,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			UserData.RegisterType<Tagged>();
 
 			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
-				foreach (bool registers in new[] { false, true })
-					for (int k = 0; k < cases.GetLength(0); k++)
+				for (int k = 0; k < cases.GetLength(0); k++)
+				{
+					string code = cases[k, 0];
+					Script s = new Script(CoreModules.Preset_Complete, version);
+					s.DoString("function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end");
+					s.Globals["a"] = new Unit { Id = 1, Script = s };
+					s.Globals["b"] = new Unit { Id = 1 };
+					s.Globals["c"] = new Unit { Id = 2 };
+					s.Globals["bad"] = new Unit { Id = 9 };
+					s.Globals["Unit"] = typeof(Unit);
+					s.Globals["t1"] = new Tagged { Id = 5 };
+					s.Globals["t2"] = new Tagged { Id = -5 };
+					s.Globals["t3"] = new Tagged { Id = 5 };
+					string got;
+
+					try
 					{
-						string code = cases[k, 0];
-						Script s = new Script(CoreModules.Preset_Complete, version);
-						s.Options.RegisterVm = registers;
-						s.DoString("function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end");
-						s.Globals["a"] = new Unit { Id = 1, Script = s };
-						s.Globals["b"] = new Unit { Id = 1 };
-						s.Globals["c"] = new Unit { Id = 2 };
-						s.Globals["bad"] = new Unit { Id = 9 };
-						s.Globals["Unit"] = typeof(Unit);
-						s.Globals["t1"] = new Tagged { Id = 5 };
-						s.Globals["t2"] = new Tagged { Id = -5 };
-						s.Globals["t3"] = new Tagged { Id = 5 };
-						string got;
-
-						try
-						{
-							got = s.DoString(code, null, "c").ToPrintString(s);
-						}
-						catch (ScriptRuntimeException ex)
-						{
-							got = ex.DecoratedMessage.Replace(typeof(Unit).FullName, "Unit");
-						}
-
-						Assert.AreEqual(cases[k, 1], got, code + " " + version + (registers ? " registers" : " stack"));
+						got = s.DoString(code, null, "c").ToPrintString(s);
 					}
+					catch (ScriptRuntimeException ex)
+					{
+						got = ex.DecoratedMessage.Replace(typeof(Unit).FullName, "Unit");
+					}
+
+					Assert.AreEqual(cases[k, 1], got, code + " " + version);
+				}
 		}
 
 		[Test]
@@ -2580,7 +2475,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			foreach (string handler in new[] { "function() return 5 end", "function(a) return 5 end", "function(...) return 5 end", "function(a, b, c, d, e) return e == nil and 5 end" })
 			{
 				Script s = new Script(CoreModules.Preset_Complete);
-				s.Options.RegisterVm = true;
 				var caller = new Caller() { Handler = s.DoString("return " + handler).Function };
 				s.Globals["fire"] = (Func<int>)(() => caller.Fire(new Table(s)));
 				Assert.AreEqual(5, s.DoString("local a, b = 1, 2 local r = fire() assert(a == 1 and b == 2) return r").Number, handler);
@@ -2605,36 +2499,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			src.Append("local n = #t / 2 for i = 1, n do assert(rawequal(t[i], t[i + n]) and math.type(t[i]) == math.type(t[i + n])) end\n");
 			src.Append("local s = {} for i = 1, n do s[i] = math.type(t[i]) and 1 / t[i] .. math.type(t[i]) or tostring(t[i]) end return table.concat(s, ' ')");
-			string[] results = new string[2];
-
-			for (int k = 0; k < 2; k++)
-			{
-				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55); // integers and floats
-				s.Options.RegisterVm = k == 1;
-				results[k] = s.DoString(src.ToString()).String;
-			}
-
-			StringAssert.StartsWith("true false inffloat -inffloat infinteger true  1.0integer 1.0float", results[0]);
-			Assert.AreEqual(results[0], results[1]);
+			string result = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(src.ToString()).String; // integers and floats
+			StringAssert.StartsWith("true false inffloat -inffloat infinteger true  1.0integer 1.0float", result);
+			StackEngineResults.Check(result);
 		}
 
 		[Test]
-		public void RegisterVm_RunsFewerInstructionsPerIteration()
+		public void RegisterVm_TwoInstructionsPerIteration()
 		{
 			// The interrupt handler first runs after 10000 instructions: the loop has then run 10000 divided
-			// by its instructions per iteration. This loop is 2 register instructions, more on the stack VM.
-			int[] iterations = new int[2];
-
-			for (int k = 0; k < 2; k++)
-			{
-				Script s = new Script();
-				s.Options.RegisterVm = k == 1;
-				s.Options.InterruptHandler = executed => true;
-				Assert.Throws<ScriptInterruptedException>(() => s.DoString("for i = 1, 1e9 do c = i end"));
-				iterations[k] = (int)s.Globals.Get("c").Number;
-			}
-
-			Assert.IsTrue(iterations[1] > iterations[0] * 3 / 2, string.Format("register {0}, stack {1}", iterations[1], iterations[0]));
+			// by its instructions per iteration. This loop has 2, the store and the step; it had 3 as stack code.
+			Script s = new Script();
+			s.Options.InterruptHandler = executed => true;
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("for i = 1, 1e9 do c = i end"));
+			double turns = s.Globals.Get("c").Number;
+			Assert.IsTrue(turns >= 4990 && turns <= 5010, turns.ToString());
 		}
 
 		[Test]
@@ -2659,33 +2538,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					end
 				end
 				return table.concat(out, '\n')";
-			string[] results = new string[2];
-
-			for (int k = 0; k < 2; k++)
-			{
-				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				s.Options.RegisterVm = k == 1;
-				results[k] = s.DoString(Source).String;
-				// What Lua 5.5.1 says where the nearest float of the integer is the float: 2^53 + 1 and 2^53, maxinteger and 2^63.
-				Assert.AreEqual("false false true true true true false false", s.DoString(@"
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			StackEngineResults.Check(s.DoString(Source).String);
+			// What Lua 5.5.1 says where the nearest float of the integer is the float: 2^53 + 1 and 2^53, maxinteger and 2^63.
+			Assert.AreEqual("false false true true true true false false", s.DoString(@"
 					local i, f, m, g, r = 9007199254740993, 2^53, math.maxinteger, 2^63, {}
 					local function p(x) r[#r + 1] = tostring(x) end
 					if i < f then p(true) else p(false) end if i <= f then p(true) else p(false) end if f < i then p(true) else p(false) end if f <= i then p(true) else p(false) end
 					if m < g then p(true) else p(false) end if m <= g then p(true) else p(false) end if g < m then p(true) else p(false) end if g <= m then p(true) else p(false) end
 					return table.concat(r, ' ')").String);
-			}
-
-			Assert.AreEqual(results[0], results[1]);
 		}
 
 		[Test]
-		public void RegisterVm_AnIntegerAndAFloatNeedNoStackCode()
+		public void RegisterVm_AnIntegerAndAFloatTakeNoGeneralWay()
 		{
-			// The instructions of the stack code take their operands from above the registers. Marks there show whether one ran:
+			// The general methods take their operands from above the registers. Marks there show whether one ran:
 			// for a comparison that took 543 machine instructions instead of 60.
 			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
 			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-			s.Options.RegisterVm = true;
 			object processor = typeof(Script).GetField("m_MainProcessor", any).GetValue(s);
 			object stack = processor.GetType().GetField("m_ValueStack", any).GetValue(processor);
 			var itemsOf = stack.GetType().GetField("Items", any);
@@ -2723,7 +2593,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Func<string, string, string, int> run = (x, y, body) => (int)s.DoString("local x, y = " + x + ", " + y
 				+ " local z mark(true) " + body + " local n = used(true) mark(false) return n").Number;
 
-			Assert.AreNotEqual(0, run("'1'", "2", "z = x + y"), "a string takes the way of the stack code");
+			Assert.AreNotEqual(0, run("'1'", "2", "z = x + y"), "a string takes the general way");
 
 			foreach (string body in new string[] { "if x < y then z = 1 end", "if x <= y then z = 1 end", "if not (x < y) then z = 1 end", "if x > y or x >= y then z = 1 end",
 				"if x < 1 then z = 1 end", "if 1.0 <= x then z = 1 end", "z = x + y", "z = x - y", "z = x * y", "z = x / y", "z = x % y", "z = x // y", "z = x + 1", "z = x * 0.5", "z = -x",
@@ -2756,17 +2626,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void RegisterVm_StartsLoopsAtTheEndsOfTheIntegers()
 		{
-			string[] results = new string[2];
-
-			for (int k = 0; k < 2; k++)
-			{
-				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				s.Options.RegisterVm = k == 1;
-				results[k] = s.DoString(LoopStarts).String;
-			}
-
-			Assert.AreEqual(results[0], results[1]);
-			string[] lines = results[1].Split('\n');
+			string result = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(LoopStarts).String;
+			StackEngineResults.Check(result);
+			string[] lines = result.Split('\n');
 			// The first runs 2^64 times, and counts 2^64 - 1 more after its start.
 			Assert.AreEqual("integer:0x8000000000000000 integer:-9223372036854775807 integer:-9223372036854775806", lines[0]);
 			Assert.AreEqual("integer:9223372036854775807 integer:9223372036854775806 integer:9223372036854775805", lines[1]);
@@ -2790,36 +2652,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				p(x + 1.0) p(x * 0.5) p(x / 2.0) p(math.mininteger < -2^63) p(math.maxinteger < 2^63) p(-math.mininteger)
 				return table.concat(out, ' ')";
 
-			for (int k = 0; k < 2; k++)
+			// A limit that ends the script after every number of instructions, and a script in order after it.
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			DynValue f = s.LoadString(Source);
+			string expected = s.Call(f).String;
+			Assert.AreEqual("3.5 1 1.0 0.5 1.0 1.0 2.0 -1 -2 -3 2 9007199254740992.0 4503599627370496.0 4503599627370496.0 false true -9223372036854775808", expected);
+
+			for (int limit = 1; limit < 400; limit++)
 			{
-				// A limit that ends the script after every number of instructions, and a script in order after it.
-				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				s.Options.RegisterVm = k == 1;
-				DynValue f = s.LoadString(Source);
-				string expected = s.Call(f).String;
-				Assert.AreEqual("3.5 1 1.0 0.5 1.0 1.0 2.0 -1 -2 -3 2 9007199254740992.0 4503599627370496.0 4503599627370496.0 false true -9223372036854775808", expected);
+				Coroutine co = s.CreateCoroutine(f).Coroutine;
+				co.AutoYieldCounter = limit;
+				DynValue v = co.Resume();
 
-				for (int limit = 1; limit < 400; limit++)
-				{
-					Coroutine co = s.CreateCoroutine(f).Coroutine;
-					co.AutoYieldCounter = limit;
-					DynValue v = co.Resume();
+				if (limit % 2 == 0) // the others are left where the limit stopped them
+					while (v.Type == DataType.YieldRequest)
+						v = co.Resume();
 
-					if (limit % 2 == 0) // the others are left where the limit stopped them
-						while (v.Type == DataType.YieldRequest)
-							v = co.Resume();
-
-					Assert.IsTrue(v.Type == DataType.YieldRequest || v.String == expected, "after " + limit);
-				}
-
-				Assert.AreEqual(expected, s.Call(f).String);
+				Assert.IsTrue(v.Type == DataType.YieldRequest || v.String == expected, "after " + limit);
 			}
+
+			Assert.AreEqual(expected, s.Call(f).String);
 		}
 
 		[Test]
 		public void RegisterVm_AppendsLikeTheStackVm()
 		{
-			// The register engine stores t[#t + 1] = v itself when all keys came one after the other (Table.TryAppend).
+			// The loop stores t[#t + 1] = v itself when all keys came one after the other (Table.TryAppend).
 			const string Source = @"
 				local out = {}
 				local function p(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
@@ -2838,27 +2696,20 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				local len = setmetatable({ 1, 2, 3 }, { __len = function() return 1 end }) len[#len + 1] = 'two' p(rawlen(len), len[2])
 				p(pcall(function() local t = { 1 } t[#t + 1] = nil return #t end)) p(pcall(function() local t = { 1 } t[math.maxinteger] = 1 t[math.mininteger] = 2 t[-1] = 3 return #t, t[math.maxinteger] end))
 				return table.concat(out, ' ')";
-			string[] results = new string[2];
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			string result = s.DoString(Source).String;
 
-			for (int k = 0; k < 2; k++)
-			{
-				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				s.Options.RegisterVm = k == 1;
-				results[k] = s.DoString(Source).String;
-
-				// A table that the host made read-only, and a value of another script.
-				s.Globals["fixed"] = new Table(s, DynValue.NewNumber(1), DynValue.NewNumber(2)) { ReadOnly = true };
-				Table other = new Table(new Script());
-				s.Globals["give"] = (Func<DynValue>)(() => DynValue.NewTable(other));
-				results[k] += s.DoString("return tostring(pcall(function() fixed[#fixed + 1] = 3 end)) .. ' ' .. #fixed").String;
-				results[k] += s.DoString("local t = { 'a', 'b', 'c' } t[4] = nil return tostring(pcall(function() t[#t] = give() end)) .. #t").String;
-				results[k] += s.DoString("local t = {} return tostring(pcall(function() t[#t + 1] = give() end)) .. #t .. tostring(t[1])").String;
-				s.Globals["none"] = new Table(s) { ReadOnly = true };
-				results[k] += s.DoString("return tostring(pcall(function() none[1] = 3 end)) .. tostring(pcall(function() none[1] = 'a' end)) .. #none").String;
-			}
-
-			Assert.AreEqual(results[0], results[1]);
-			StringAssert.EndsWith("false0nilfalsefalse0", results[1]);
+			// A table that the host made read-only, and a value of another script.
+			s.Globals["fixed"] = new Table(s, DynValue.NewNumber(1), DynValue.NewNumber(2)) { ReadOnly = true };
+			Table other = new Table(new Script());
+			s.Globals["give"] = (Func<DynValue>)(() => DynValue.NewTable(other));
+			result += s.DoString("return tostring(pcall(function() fixed[#fixed + 1] = 3 end)) .. ' ' .. #fixed").String;
+			result += s.DoString("local t = { 'a', 'b', 'c' } t[4] = nil return tostring(pcall(function() t[#t] = give() end)) .. #t").String;
+			result += s.DoString("local t = {} return tostring(pcall(function() t[#t + 1] = give() end)) .. #t .. tostring(t[1])").String;
+			s.Globals["none"] = new Table(s) { ReadOnly = true };
+			result += s.DoString("return tostring(pcall(function() none[1] = 3 end)) .. tostring(pcall(function() none[1] = 'a' end)) .. #none").String;
+			StackEngineResults.Check(result);
+			StringAssert.EndsWith("false0nilfalsefalse0", result);
 		}
 
 		// Each constant is there once, however often a function names it: numbers, integers and texts, more than one table of
@@ -2883,7 +2734,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				code.Append("end");
 
 				var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
-				s.Options.RegisterVm = true;
 				s.DoString(code.ToString());
 				sizes[different] = s.MeasureMemory();
 			}

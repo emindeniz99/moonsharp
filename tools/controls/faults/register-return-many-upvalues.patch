@@ -1,6 +1,6 @@
 Fault: register code: a return of no or several values does not close the upvalues of the function
-Test: unit ClosureTests.ClosuresShareAnUpvalue REGISTER_VM=1
-Test: unit ClosureTests.ClosuresShareAnUpvalue REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit ClosureTests.ClosuresShareAnUpvalue
+Test: unit ClosureTests.ClosuresShareAnUpvalue MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..e0297858 100644

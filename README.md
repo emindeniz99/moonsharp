@@ -268,7 +268,7 @@ Give the version another number each time you pack: NuGet keeps the first packag
 - **C# from Lua and Lua from C#** ([docs/csharp-types.md](docs/csharp-types.md)). Scripts reach the types that you name and
   nothing else ([docs/registration.md](docs/registration.md)).
 - **Register code**, the form of bytecode that the scripts run as: about 0.6 of the time of the engine before it, as IL2CPP
-  code on Linux x64. One option turns it off ([docs/register-code.md](docs/register-code.md)).
+  code on Linux x64 ([docs/register-code.md](docs/register-code.md)).
 - **Generated bindings**, about three times faster than reflection in an IL2CPP player
   ([docs/source-generator.md](docs/source-generator.md)).
 - **A sandbox in one line** for scripts you do not trust, a mod or a level from a player: `Script.CreateSandboxed()` has no files, no

@@ -128,9 +128,11 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   `routines.start(f, owner)`, `wait(seconds)`, `wait_until(condition)` and `routines.stop(owner)`, called once in a frame.
   No garbage in a frame, and none for a start after a function has ended. A wait outside of such a function, and a value
   where `wait_until` or `routines.start` need a function, are errors in the line of the game's script.
-- A new engine runs scripts as register code: game programs take about 0.7 of the time as IL2CPP code. `ScriptOptions.RegisterVm = false`
-  turns it off ([docs/register-code.md](docs/register-code.md)). No stack code is made beside it: a load takes half the time that it took with
-  both, and code and bytecode half the room. Compile stored bytecode again: that of before is refused.
+- A new engine runs scripts as register code: game programs take about 0.6 of the time as IL2CPP code
+  ([docs/register-code.md](docs/register-code.md)). A load takes half the time that it took with the stack code of before beside it, and code and
+  bytecode half the room. Compile stored bytecode again: that of before is refused. **The stack engine is gone**, which makes the download of a game
+  about 90 KB smaller; `ScriptOptions.RegisterVm = false` is an error that says so
+  ([MIGRATING](docs/MIGRATING.md#the-stack-engine-is-gone)).
 - In a Lua 5.5 script a float and an integer together are nearly as fast as two of one kind: `hp > 0` with a float in `hp` took nine
   times the instructions. So are loops with a step other than 1.
 - Typed calls from C# to Lua (`Closure.Call<T1..T4, TResult>`) and Lua functions
@@ -406,7 +408,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   `x ^ 2` is `x * x`, as in real Lua, and takes about half of the time.
 - An assignment evaluates its table and key before the value, as Lua does: `log[#log + 1] = f()`, where `f` adds to `log`, and `t[next()] = next()`
   gave other results than in Lua ([MIGRATING](docs/MIGRATING.md#a-single-assignment-evaluates-its-target-first)).
-- A property whose getter gives no value or several is one value in the stack engine too
+- A property whose getter gives no value or several is one value
   ([MIGRATING](docs/MIGRATING.md#a-property-of-a-userdata-is-one-value)).
 - **The log of a game on Unity 2021.3 or 2022.3 names the C# method that threw**, when the exception went out through a script. The stack
   trace began at `Script.Call` in an IL2CPP player.
@@ -432,7 +434,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   string as its second argument ([MIGRATING](docs/MIGRATING.md#library-calls-that-worked-for-seconds-now-ask-the-limits)). A check in CI
   (`src/TestRunners/LibraryLoops`) now reads every loop of the library.
 - **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to
-  index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does. Register code only
+  index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does
   ([MIGRATING](docs/MIGRATING.md#scripts-run-as-register-code)).
 - **A script could read and set a property that `[MoonSharpHidden]` hides**, with `player:get_Secret()` and `player:set_Secret(x)`, and use a hidden indexer
   or event. With `InteropRegistrationPolicy.Automatic` `player:GetType()` led to all of C#. Both are closed, and so are six more methods of Godot that call by a

@@ -69,7 +69,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The time limit of the hosts covers compiling](#the-time-limit-of-the-hosts-covers-compiling)
 
 </details>
-<details><summary><b>Bytecode and register code</b> (12)</summary>
+<details><summary><b>Bytecode and register code</b> (13)</summary>
 
 - [Dumps have one format, and a dump of another version is refused](#dumps-have-one-format-and-a-dump-of-another-version-is-refused)
 - [The code of a dump is checked when it is loaded](#the-code-of-a-dump-is-checked-when-it-is-loaded)
@@ -83,6 +83,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A generic `for` keeps three values on the stack; dump format 0x15E](#a-generic-for-keeps-three-values-on-the-stack-dump-format-0x15e)
 - [`BinaryChunks.Refused` holds for the host too](#binarychunksrefused-holds-for-the-host-too)
 - [A load makes register code alone, and a dump holds nothing else](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)
+- [The stack engine is gone](#the-stack-engine-is-gone)
 
 </details>
 <details><summary><b>Debuggers</b> (5)</summary>
@@ -961,7 +962,7 @@ can be noticed besides the default:
 `Script.Dump` and `string.dump` write one format, number 0x172, and after the
 number one byte of flags that says what the dump holds: 1 source locations,
 2 an instruction that only Luau's syntax compiles to, 4 a Lua 5.5 script,
-8 register code, and then no stack code. Before, each combination had a number of its
+8 register code, which every dump has. Before, each combination had a number of its
 own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
 0x155 to 0x158) still loaded unless they held a generic `for`.
 
@@ -974,8 +975,7 @@ own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
 - After the flags comes `Script.VERSION`. A dump loads only into the release that wrote it, also when two releases have
   the same format number. `Script.CanLoadDump(stream)` asks for this and for the version of Lua without an exception: a
   host that keeps dumps compiles its source again when it is false.
-- [A dump holds register code alone](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else); one with stack code does not load
-  into a script that runs register code.
+- [A dump holds register code alone](#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else); one without does not load.
 - A flag that this version does not know is "bad binary format (Invalid
   flags)".
 - Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.
@@ -5043,10 +5043,8 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 
 ## Scripts run as register code
 
-**Before:** scripts ran as stack code. **After:** each function is compiled to register code and runs that. `ScriptOptions.RegisterVm = false`, set
-before a chunk is loaded, or in `Script.DefaultOptions` for all scripts, brings the old engine back. Results,
-errors and their positions are those of the stack code. A debugger that is attached and functions with something
-that register code does not have run as before ([register-code.md](register-code.md) lists them).
+**Before:** scripts ran as stack code. **After:** each function is compiled to register code and runs that. Results, errors and their positions are those of the stack code. The old engine is gone since
+([what its users have to do](#the-stack-engine-is-gone)).
 
 **Affected:** every host. What it can notice:
 
@@ -5718,7 +5716,7 @@ the line that called `check`, or none where Lua has none (the caller is `pcall` 
 that called `log`, with the line of that call, and `write` says `istailcall = true`. The level of `debug.traceback(msg, level)` counts
 the same way. The traceback itself still has the line of `log`, now with `(tail call)` behind it, where Lua writes
 `(...tail calls...)` and no line: the interpreter keeps that frame and Lua cannot, and `return spawn(x)` is often the line that the reader
-of an error looks for. The same with register code and on the stack engine, and across chunks.
+of an error looks for. The same across chunks.
 
 **Affected:** scripts that read a level of `debug.getinfo` through such a call: a helper written for Lua that reports "the caller's line"
 now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
@@ -5797,8 +5795,7 @@ of the function that failed.
 **After:** `debug.getlocal([thread,] level, n)` returns the name and the value of the `n`-th local variable that is in scope at
 that level, in the order of the declarations, and nil when there are fewer; `debug.getlocal(f, n)` returns the name of the
 `n`-th parameter of a function; `debug.setlocal([thread,] level, n, value)` assigns and returns the name. A level that does not
-exist is "bad argument #1 to 'getlocal' (level out of range)". It is so in a Lua 5.2 and in a Lua 5.5 script, with register code
-and without, and the levels are those of `debug.getinfo`: through `pcall`, `xpcall` and its handler, a function that
+exist is "bad argument #1 to 'getlocal' (level out of range)". It is so in a Lua 5.2 and in a Lua 5.5 script, and the levels are those of `debug.getinfo`: through `pcall`, `xpcall` and its handler, a function that
 `table.sort` or `string.gsub` calls, a metamethod, a coroutine. They are part of the `debug` module, which only
 `CoreModules.Preset_Complete` includes: with `setlocal` a script changes the variables of every function that waits on the
 stack, as it could change their upvalues with `debug.setupvalue`.
@@ -6172,17 +6169,13 @@ a debugger that looks: it asks where each of its statements starts.
   A step no longer stops at `repeat`, at `else`, at the `end` of an `if` or of a `do` block, or a second time on the
   line of a `for ... in` when its loop ends. It still stops at the `end` of a loop in each round, at `while` and
   `for ... in` in each round, at an `elseif` and at the `end` of a function. A debugger that steps by `SourceRef`, not by line, gets
-  one stop for a statement, not one for each part of it. Functions that
-  [run as stack code](register-code.md#what-still-runs-as-stack-code) stop at these places too, with what is left
-  of the old ones: once more on the `end` line of a `for` loop when the loop is left from its first line, on the line
-  of a call once more after a step out of the function, and by statement also where a function is made.
+  one stop for a statement, not one for each part of it.
 - `else`, `repeat` and the `end` of an `if` or of a `do` block are no places for a breakpoint: their `SourceRef` has
   `CannotBreakpoint`, `DebugService.GetBreakpointLines` leaves their lines out, and `ResetBreakPoints` does not set
   one there. The VS Code server moves such a breakpoint to the next line with a statement, as it does from an empty
   line. A dump that was written before keeps these places.
 - `DebuggerAction.ActionType.ByteCodeStepIn`, `ByteCodeStepOver` and `ByteCodeStepOut` are steps by statement
-  (`StepIn`, `StepOver`, `StepOut`) when the stop is in register code, which has no instructions of stack code to
-  step through. Neither debug server sends them.
+  (`StepIn`, `StepOver`, `StepOut`). Neither debug server sends them.
 - A pause stops where the next statement starts, which can be one statement earlier than before.
 - A function with a breakpoint counts more instructions for `InterruptHandler` than without, as every function did.
 - The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
@@ -6254,9 +6247,9 @@ local first: `local entry = sub() log[#log + 1] = entry`. Scripts that ran on re
 ## A property of a userdata is one value
 
 **Before:** a getter that returned a `DynValue` with several values gave all of them where a list ends (`return u.Both`, `f(u.Both)`, `{u.Both}`), and
-one that returned `DynValue.Void` gave none. Only the stack engine did so; register code, the default, gave one value.
+one that returned `DynValue.Void` gave none. Only the stack engine did so, which [is gone](#the-stack-engine-is-gone); register code gave one value.
 
-**After:** in both the first value, and nil for none, as each index in Lua.
+**After:** the first value, and nil for none, as each index in Lua.
 
 **Affected:** properties and indexers that return a tuple. Make them a method.
 
@@ -6365,22 +6358,18 @@ nothing changes.
 
 **Before:** a load compiled each function to stack code and then to register code, and kept both. A dump held both.
 
-**After:** a script with `ScriptOptions.RegisterVm`, the default, compiles to register code alone, and its dumps hold that alone. For 197 files with
+**After:** a script compiles to register code alone, and its dumps hold that alone. For 197 files with
 455,000 characters (.NET 10, x64) a load from source takes 23 ms, not 51, and one from dumps 12, not 25; the code that stays takes 5.0 MB, not 10.5,
 and the dumps 505 KB, not 908.
 
 **Affected:**
 
 - **Stored bytecode.** Every dump of before is refused: "bad binary format (the chunk was made by another version of MoonSharp: make this bytecode again
-  with this version)". A dump made with `RegisterVm = false` holds stack code and loads only where the option is false; elsewhere it is "bad
-  binary format (the chunk has no register code: make this bytecode again with this version)", and `Script.CanLoadDump` is false.
-- A dump with register code loads into every script and runs as register code, also where `RegisterVm` is false.
+  with this version)".
 - **Limits.** A load counts less work for `InterruptHandler`, for an instruction limit and for a memory limit, because it does less.
   `Script.MeasureMemory` counts less for code: 192 bytes for `a = 1`, with the cache that the name gets when it runs.
 - **The text of a refusal.** A dump that is cut is "bad binary format (the chunk ends too early)", one whose bytes cannot be read, or that is no
   Base64, "bad binary format (the chunk is damaged)". They were texts of .NET, and others on Mono and IL2CPP.
-- **A chunk with a function that needs more than 16,000 registers** runs as stack code as a whole, not only that function, and so do its
-  dumps. Lua refuses such a source.
 - **A debugger of your own.** `IDebugger.SetByteCode` gets one line for each instruction of register code, `GetAction` a line of that text in `ip`.
   After a block `do local a ... end` whose last statement is a label, `a` can show once more,
   at the first statement of a `repeat` that follows.
@@ -6389,6 +6378,30 @@ and the dumps 505 KB, not 908.
 - **A statement whose first part is a function,** as `function t.f(a)` or `for k, v in function(s, c) ... end do`, has its own position when a debugger
   stops there. It had that of the function's parameters, and such a loop stopped twice, the first time there.
 - **A stack overflow while a chunk is entered** has the position of the call, as in Lua. It was that of the chunk's first statement.
+
+## The stack engine is gone
+
+**Before:** `ScriptOptions.RegisterVm = false`, for a script or in `Script.DefaultOptions`, ran scripts on the engine of MoonSharp 2 and 3, as
+stack code.
+
+**After:** every script runs as [register code](register-code.md), as it did by default. The option stays for one version, `[Obsolete]`, and only
+says what happened. An IL2CPP game downloads about 90 KB less (ARM64, High stripping).
+
+**Affected:** hosts that turned register code off. What to do:
+
+- **Take the line `RegisterVm = false` out.** It is a `NotSupportedException` with that advice now, so that no game runs for months on something else
+  than its author chose. `RegisterVm = true` does nothing; take it out too.
+- **Make stored bytecode again** that such a script wrote. It is refused: "bad binary format (the chunk has no register code: make this
+  bytecode again with this version)", and `Script.CanLoadDump` is false.
+- **Look at limits that count.** A loop counts about half the instructions for `InterruptHandler`, for an instruction limit and for
+  `Coroutine.AutoYieldCounter`, so a budget lasts longer, and code takes less of a memory limit. What else such a script can notice is the list in
+  [Scripts run as register code](#scripts-run-as-register-code).
+- **The environment variable `REGISTER_VM=0`** of this repository's test runners and of `moonsharp-host` ends them with a message. Take it out.
+- **Tell us** if a script ran on the old engine because it behaves differently on the new one: that is a bug here.
+
+**Affected without the option:** a source with a function that needs more than 16,000 registers, one for each local in all its blocks and for each value
+that waits, such as the arguments of one call. It ran as stack code, and is the syntax error "function or expression needs too many registers" now, as
+in Lua, which ends at 255. Put such values into a table, whose constructor can have any length.
 
 ## A named field after a call or `...` cuts it to one value in Lua 5.5
 

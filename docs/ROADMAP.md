@@ -28,9 +28,8 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | Date | Decision | Reason |
 |---|---|---|
 | 2026-12-24 | The goal is to run scripts that arrive at run time, as source or as bytecode, for example from a server. Lua is not translated to C# in the build, not even as a trial. | Code that is made in the build cannot do that ([verdict](research/2026-12-24-next-engine-verdict.md)). |
-| 2026-12-24 | The register engine is the default. `ScriptOptions.RegisterVm = false` turns it off, and CI keeps running the stack engine. This replaces "not now" of 2026-10-29. | It passes every suite in both versions of Lua, and nine game programs take 0.65 to 0.72 of the stack engine's time as IL2CPP code ([plan](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)). |
-| 2026-12-24 | A debugger runs stack code. Debugging on register code itself (decided on 2026-10-29) waits until the stack code is to go. | While the stack code exists it brings the user nothing ([plan](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)). |
-| 2026-12-25 | A debugger debugs register code where it is: breakpoints are traps, and a step or a pause stops where a statement starts. This replaces the row above. | The owner wants the stack engine deleted once everything runs on register code, and the debugger was what still needed it ([design](research/2026-12-24-debugger-registers.md)). The coarser stops are those of Lua's line hook. |
+| 2026-12-24 | The register engine is the default. This replaces "not now" of 2026-10-29. | It passes every suite in both versions of Lua, and nine game programs take 0.65 to 0.72 of the stack engine's time as IL2CPP code ([plan](research/2026-12-24-register-engine-plan.md#the-way-to-the-default)). |
+| 2026-12-25 | A debugger debugs register code where it is: breakpoints are traps, and a step or a pause stops where a statement starts. | The owner wants the stack engine deleted once everything runs on register code, and the debugger was what still needed it ([design](research/2026-12-24-debugger-registers.md)). The coarser stops are those of Lua's line hook. |
 | 2026-12-24 | Lua 5.5 is the default, Lua 5.2 is one setting. This replaces "64-bit integers are a library type" of 2026-10-28; that type stays for Lua 5.2 scripts ([int64.md](int64.md)). | A 5.2 script pays almost nothing for it, and a new script gets integers ([lua-5.5](research/2026-12-24-lua-5.5.md)). |
 | 2026-10-29 | A value takes 24 bytes in a table. A 16-byte value brings the JavaScript core nothing over one of 24 ([measured](research/2026-12-25-what-the-javascript-core-does-better.md#numbers)). | Tables of fractions, strings and tables shrank by a third, tables of small integers grew to 1.9 times. The smaller value costs a type test at every read ([row A](research/2026-12-24-next-engine-verdict.md)). |
 | 2026-10-28 | Modernise MoonSharp in place, one measured step at a time, and do not start again from Lua-CSharp. | Lua-CSharp cannot call C# types that you do not own, and had no debugger and no synchronous coroutines. |
@@ -127,9 +126,9 @@ like `perf/register-paths` in these documents is such a branch. What somebody ca
 The plan is [the verdict](research/2026-12-24-next-engine-verdict.md#3-one-plan) on three studies. It has for each item what a player gets,
 the days, the risk, and the cheapest experiment that could stop it.
 
-**One engine** (branch `refactor/one-engine`): every function has register code, and a load makes no stack code any more. The stack engine runs only a
-script that asks for it, and is deleted when a phone has run this and the lead says so. The delete is prepared:
-[which lines and tests go, what a player saves and what a host sees](research/2026-12-25-one-engine.md).
+**One engine:** done, the stack engine is deleted
+([which lines and tests went, what a player saves and what a host sees](research/2026-12-25-one-engine.md)). `ScriptOptions.RegisterVm`, which only
+gives a clear error, and the same for `REGISTER_VM=0` in the test runners go with the version after the first release.
 
 **Calls from C# into Lua** (`gsub` with a function, `table.sort`, events): 1,100 instructions to enter and leave, spread over a dozen methods
 ([where they are](research/2026-12-25-start-and-text.md#left)). It belongs to a smaller call frame, after the branch above.
@@ -137,13 +136,13 @@ script that asks for it, and is deleted when a phone has run this and the lead s
 1. **Register code in dumps, checked at load:** done ([rules and attack](research/2026-12-24-checked-register-code.md)). A chunk from a dump runs as fast as one
    from source. The load is 0.7 of the one from source as IL2CPP code (209 KB of source: 20.9 ms of 29.4, the best of 30) before the reader took the dump in
    blocks; on NativeAOT that made it 0.81 instead of 0.93 (164 KB: 6.9 ms of 8.5), and 3.6 ms with `Script.LoadVerifiedDump`, which checks nothing.
-   The check of the stack code takes 1.3 ms there and the one of the register code 1.9. Since then a dump holds
+   The check takes 1.9 ms there. Since then a dump holds
    register code alone, 0.56 of the file, with one check. A game keeps the dump of a downloaded script
    ([script-updates.md](script-updates.md)) when that is there and measured.
 2. **Register against stack engine on real ARM64 processors**: measured on 2026-12-25 with `arm64.yml`
    ([results](../tools/arm64/results/2026-12-25-games.md)). The nine games take 0.61 to 0.64 of the stack engine's time on a Neoverse N2 and
    0.65 to 0.67 on an Apple M1. A phone is still to run.
-3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in both engines and in later versions.
+3. **One unit for limits**: counted for each block and weighted, so that a budget means the same in later versions.
    In speed it gives an IL2CPP game 3.5% fewer instructions at most (x64; [measured](research/2026-12-25-il2cpp-inlining.md#tried-and-not-kept)),
    and debugger stops, `AutoYieldCounter` and a debugger that attaches need another way than the count in front of every instruction.
 4. **The call from register code into C#** without the way through the stack engine: done (`RegisterClrFunction`).
@@ -235,8 +234,8 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.
-- **Count calls and backward jumps in place of instructions?** `InterruptHandler` gets a number that is another one in register code and in stack code, so
-  a budget does not mean the same after an update. Calls and turns of loops would be the same in both and in later versions. A long straight piece of
+- **Count calls and backward jumps in place of instructions?** `InterruptHandler` gets a number of instructions, which the compiler can change, so
+  a budget does not mean the same after an update. Calls and turns of loops would be the same in later versions. A long straight piece of
   code has neither, so each start of a function would add its length as the source gives it (statements), and steps of the library stay apart as
   now. It changes what every budget means, so it belongs in the release that makes register code the default, or nowhere.
 
@@ -325,10 +324,9 @@ answers most of this list.
   since it is from October 2026; `WasmEnableSIMD=false` when the Lua workloads change; a cached runtime for repeat visits; whether the exact
   rounding of `string.format` is worth the 25 KB of `System.Runtime.Numerics`.
 - **What a debugger that looks costs**, 6 times the time ([measured](research/2026-12-24-debugger-traps.md)); at rest it costs nothing since `perf/debugger-idle`, and a breakpoint only its function since `feat/debugger-traps`. During a step and from a pause to its stop it is asked at each statement of register code since `feat/debugger-register-steps`, 3 times the time. In this order ([design](research/2026-12-24-debugger-registers.md)):
-  1. Done on `feat/debugger-no-way-out`: no way out of register code for a debugger. What it leaves: stack code still differs in four kinds of stops ([research](research/2026-12-24-debugger-registers.md#step-3-as-built)), so the debugger tests run register code. With the stack engine, `ListenDebugger` for stack code, the traps of stack code (`OpCode.Trap`, `ByteCode.Traps`) and the `ByteCodeStep` actions go too.
-  2. While a debugger looks, every instruction of register code goes through the checkpoint to find the next statement: a flag per instruction, or a countdown to the next statement, would take most of the 3 times away.
-  3. The condition of a breakpoint costs a microsecond each time: compile it once instead of walking its tree, when somebody has a conditional breakpoint in a hot loop.
-  4. A stop that suspends a script that can wait and lets the game go on, 2 to 3 weeks, after a release.
+  1. While a debugger looks, every instruction of register code goes through the checkpoint to find the next statement: a flag per instruction, or a countdown to the next statement, would take most of the 3 times away.
+  2. The condition of a breakpoint costs a microsecond each time: compile it once instead of walking its tree, when somebody has a conditional breakpoint in a hot loop.
+  3. A stop that suspends a script that can wait and lets the game go on, 2 to 3 weeks, after a release.
 - **Debugger** ([limits](debugging.md#limits)): source maps ([#244](https://github.com/moonsharp-devs/moonsharp/issues/244)); parameters in
   their order; the frames below a coroutine; watches that call functions and read C# objects.
 - **LuaCATS:** `List<string?>` with its mark inside, if somebody needs it; lua-language-server 3.19.2 once its digests have been read.
@@ -364,8 +362,7 @@ For app or game logic that a server sends and every client runs. The owner wante
 
 **To do, without a decision:**
 
-- **The phone run and the editor**, on a Mac: [PHONE.md](../src/Unity/PhoneTest/PHONE.md). `phone.py doctor` says what is missing. The delete of the
-  stack engine waits for one with `refactor/one-engine` in it ([one engine](research/2026-12-25-one-engine.md#6-order)).
+- **The phone run and the editor**, on a Mac: [PHONE.md](../src/Unity/PhoneTest/PHONE.md). `phone.py doctor` says what is missing.
 - **Unity secrets** for `.github/workflows/unity.yml`:
   1. Turn on two-factor sign-in of the Unity account (a Personal licence is enough) with an authenticator app, not email. Keep the setup
      key, the base32 text behind the QR code: that is `UNITY_TOTP_KEY`, not a six-digit code.

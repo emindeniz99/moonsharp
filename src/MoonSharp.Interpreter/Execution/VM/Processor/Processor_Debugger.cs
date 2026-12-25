@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.DataStructs;
@@ -109,19 +109,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		private void StackTrap(int address)
-		{
-			TrapSite site;
-
-			if (m_RunningChunk.Traps != null && m_RunningChunk.Traps.TryGetValue(address, out site) && site.IsTrap)
-				TrapNote(address, address, site.First);
-		}
-
 		/// <summary>
-		/// A line can begin at <paramref name="address"/>, in stack code or in register code, of a function with a
+		/// A line can begin at <paramref name="address"/> of a function with a
 		/// breakpoint: what <see cref="ListenDebugger"/> does there for a debugger that looks at every instruction,
 		/// without the pause and the steps, which make a debugger look. <paramref name="order"/> grows from one place of the function to the
-		/// next, as the addresses of stack code and the numbers of the statements of register code do.
+		/// next, as the numbers of its statements do.
 		/// </summary>
 		private void TrapNote(int address, int order, bool first)
 		{
@@ -188,8 +180,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Decides whether the debugger has to see every instruction from here on. It has nothing to look for when its
-		/// last answer was to run, no breakpoint is set and no pause is asked for: the script then runs its fused
-		/// instructions and its register code, as without a debugger. Called where a call of the host begins, at every
+		/// last answer was to run, no breakpoint is set and no pause is asked for: the script then runs
+		/// as without a debugger. Called where a call of the host begins, at every
 		/// checkpoint of a debugger that rests (every INTERRUPT_INTERVAL instructions, and at once after the first
 		/// breakpoint is set), so a breakpoint or a pause that another thread brings is seen then.
 		/// </summary>
@@ -202,7 +194,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (watch && !attached.Watching)
 			{
 				attached.ForgetTraces();
-				attached.InStatement = true;
 			}
 
 			attached.Watching = watch;
@@ -238,29 +229,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 
-		private void ListenDebugger(AttachedDebugger attached, int instructionPtr, int order, bool registers = false, bool first = false)
+		private void ListenDebugger(AttachedDebugger attached, int instructionPtr, int order, bool first)
 		{
 			SourceRef here = m_RunningChunk.SourceOf(instructionPtr);
-			// Register code comes where a statement starts.
-			OpCode opcode = registers ? OpCode.Nop : m_RunningChunk.Code[instructionPtr].OpCode;
-			ref FrameTrace trace = ref TraceOfFrame(attached, registers && first);
+			ref FrameTrace trace = ref TraceOfFrame(attached, first);
 
-			if (opcode == OpCode.Meta || opcode == OpCode.BeginFn)
-				trace = new FrameTrace() { Header = here, HeaderBreakpoint = here != null && here.Breakpoint, HasHeader = true };
-
-			// No statement is under way where one starts.
-			if (registers)
-				attached.InStatement = false;
-
-			if (attached.InStatement)
-			{
-				attached.InStatement = false;
-
-				if (opcode != OpCode.Meta && opcode != OpCode.BeginFn)
-					trace.Statement = here;
-			}
 			// A jump back starts a line again, as for Lua's line hook: a loop on one line.
-			else if (order <= trace.Order)
+			if (order <= trace.Order)
 				trace.Statement = null;
 
 			trace.Order = order;
@@ -292,7 +267,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (isNew && here.Breakpoint)
 				stop |= IsBreakpointHit(attached, here);
 
-			if (stop || IsStepDone(attached, instructionPtr, inStatement, isNew))
+			if (stop || IsStepDone(attached, inStatement, isNew))
 				BreakInDebugger(attached, instructionPtr);
 		}
 
@@ -303,8 +278,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (function == null)
 				return null;
 
-			int meta = function.EntryPointByteCodeLocation;
-			return m_RunningChunk.FindMeta(ref meta) ? m_RunningChunk.SourceOf(meta) : null;
+			return m_RunningChunk.SourceOf(function.EntryPointByteCodeLocation);
 		}
 
 		private static bool IsSameStop(AttachedDebugger attached, SourceRef a, SourceRef b)
@@ -331,19 +305,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		private bool IsStepDone(AttachedDebugger attached, int instructionPtr, bool inStatement, bool isNew)
+		private bool IsStepDone(AttachedDebugger attached, bool inStatement, bool isNew)
 		{
 			switch (attached.CurrentAction)
 			{
 				case DebuggerAction.ActionType.Run:
 					return false;
-				case DebuggerAction.ActionType.ByteCodeStepIn:
-					return true;
-				case DebuggerAction.ActionType.ByteCodeStepOver:
-					return attached.ByteCodeTarget.Is(m_RunningChunk, instructionPtr);
-				case DebuggerAction.ActionType.ByteCodeStepOut:
-					return HasStepFrameReturned(attached);
-				// A step ends where a statement starts, in stack code as in register code: not in what is left of the
+				// A step ends where a statement starts: not in what is left of the
 				// statement that made a call, after the call has returned.
 				case DebuggerAction.ActionType.StepOut:
 					return isNew && HasStepFrameReturned(attached);
@@ -392,34 +360,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 				var action = attached.Debugger.GetAction(line, m_RunningChunk.SourceOf(instructionPtr));
 				DebuggerAction.ActionType step = action.Action;
 
-				// Register code has no instructions of stack code to step through: its steps are statements.
-				if (m_ExecutionStack.Count > 0 && (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) != 0)
-				{
-					if (step == DebuggerAction.ActionType.ByteCodeStepIn)
-						step = DebuggerAction.ActionType.StepIn;
-					else if (step == DebuggerAction.ActionType.ByteCodeStepOver)
-						step = DebuggerAction.ActionType.StepOver;
-					else if (step == DebuggerAction.ActionType.ByteCodeStepOut)
-						step = DebuggerAction.ActionType.StepOut;
-				}
+				// Its steps are statements.
+				if (step == DebuggerAction.ActionType.ByteCodeStepIn)
+					step = DebuggerAction.ActionType.StepIn;
+				else if (step == DebuggerAction.ActionType.ByteCodeStepOver)
+					step = DebuggerAction.ActionType.StepOver;
+				else if (step == DebuggerAction.ActionType.ByteCodeStepOut)
+					step = DebuggerAction.ActionType.StepOut;
 
 				switch (step)
 				{
 					case DebuggerAction.ActionType.StepIn:
 					case DebuggerAction.ActionType.StepOver:
 					case DebuggerAction.ActionType.StepOut:
-					case DebuggerAction.ActionType.ByteCodeStepOut:
 						attached.CurrentAction = step;
 						attached.StepProcessor = this;
 						attached.StepDepth = m_ExecutionStack.Count;
 						return;
-					case DebuggerAction.ActionType.ByteCodeStepIn:
 					case DebuggerAction.ActionType.Run:
 						attached.CurrentAction = step;
-						return;
-					case DebuggerAction.ActionType.ByteCodeStepOver:
-						attached.CurrentAction = step;
-						attached.ByteCodeTarget = new CodeAddress(m_RunningChunk, instructionPtr + 1);
 						return;
 					case DebuggerAction.ActionType.ToggleBreakpoint:
 						ToggleBreakPoint(action, null);
@@ -917,19 +876,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return false;
 
 			// Register code returns from a tail call to one place, in every chunk.
-			if (address == ByteCode.RegisterTailReturn)
-				return true;
-
-			// The address is in the code of the caller, which can be of another chunk.
-			ByteCode chunk = m_ExecutionStack.Peek(caller).Function?.Chunk;
-
-			if (chunk == null || address >= chunk.Count)
-				return false;
-
-			OpCode call = chunk.Code[address - 1].OpCode;
-			ref CodeInstruction I = ref chunk.Code[address];
-
-			return (call == OpCode.Call || call == OpCode.ThisCall) && I.OpCode == OpCode.Ret && I.NumVal == 1;
+			return address == ByteCode.RegisterTailReturn;
 		}
 
 		/// <summary>
@@ -957,13 +904,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ref CallStackItem c = ref CompleteFrame(i);
 
 				ByteCode chunk = c.Function != null ? c.Function.Chunk : null;
-				string callname;
-
-				// A function with register code says its name itself; the Meta of stack code has the others'.
-				if (chunk != null && c.Function.Register != null)
-					callname = chunk.NameOf(c.Function.Register);
-				else
-					callname = chunk != null && chunk.Code[c.Debug_EntryPoint].OpCode == OpCode.Meta ? chunk.NameOf(ref chunk.Code[c.Debug_EntryPoint]) : null;
+				string callname = chunk != null ? chunk.NameOf(c.Function.Register) : null;
 
 				if (c.ClrFunction != null)
 				{

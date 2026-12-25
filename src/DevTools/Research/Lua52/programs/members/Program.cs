@@ -67,7 +67,7 @@ public class Node
 /// <summary>
 /// members PROGRAMS OUT [SEED]: runs the programs of members.py, whose objects are C# objects here and tables of members.lua
 /// on Lua. OUT gets what they print. Each program runs with each way of access and again after runs that a limit ended, in
-/// the same Script: the output has to stay the same. Environment: LUA_VERSION, REGISTER_VM.
+/// the same Script: the output has to stay the same. Environment: LUA_VERSION.
 /// </summary>
 static class Members
 {
@@ -81,7 +81,6 @@ static class Members
 		UserData.RegisterType<Node>(mode);
 		UserData.RegisterType<Vec>(mode);
 		var script = new Script(CoreModules.Preset_Complete, version);
-		script.Options.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") != "0";
 
 		if (watched)
 		{

@@ -67,8 +67,8 @@ TOP=10 src/DevTools/Research/VmLoops/barriers.sh UNITY_DATA_DIR OUT pairs,meta_ 
 
 `next_address.py PROGRAM` reads the ARM64 assembly of the instruction loops, from IL2CPP or NativeAOT, and fails when a conditional
 select computes the address of the next instruction of the script; clang does that on ARM64 only, and the processor cannot predict it.
-Run it after every change of either loop, on an ARM64 program of [UnityLocal](../UnityLocal/README.md). The stack engine has five such places,
-known and left alone: phones run register code, which must print 0.
+Run it after every change of either loop, on an ARM64 program of [UnityLocal](../UnityLocal/README.md). It must
+print 0.
 
 `instruction-map.py arm64|x64 BUILD` prints for each register instruction how often the nine games run it, its machine instructions and
 its share of all of them, from an IL2CPP program of UnityLocal under qemu; no processor of that kind is needed. About three minutes.

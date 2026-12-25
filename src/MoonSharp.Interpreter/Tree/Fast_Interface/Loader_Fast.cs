@@ -58,7 +58,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 
 		// Fills bytecode with the register code of the function, or with the instructions that compile gives, and returns the address where
 		// it starts.
-		private static int Emit(Script script, SourceCode source, ByteCode bytecode, ScriptLoadingContext lcontext, RegisterCandidate function, Func<int> compile)
+		private static int Emit(Script script, SourceCode source, ByteCode bytecode, ScriptLoadingContext lcontext, RegisterCandidate function)
 		{
 			lcontext.Lexer.CountTokens();
 			source.Refs = lcontext.Refs.ToArray();
@@ -68,29 +68,9 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 
 			using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
 			{
-				if (script.Options.RegisterVm)
-				{
-					int address = RegisterCompiler.CompileAll(bytecode, function);
-
-					if (address >= 0)
-					{
-						bytecode.Seal();
-						return address;
-					}
-
-					if (bytecode.Hot != null)
-						return -1;
-				}
-
-				// Scripts have 0.9 to 1.2 instructions per token.
-				bytecode.Reserve(lcontext.Lexer.AllTokens + lcontext.Lexer.AllTokens / 8);
-				int beginIp;
-
-				using (bytecode.EnterSource(null))
-					beginIp = compile();
-
-				bytecode.Seal(beginIp);
-				return beginIp;
+				int address = RegisterCompiler.CompileAll(bytecode, function);
+				bytecode.Seal();
+				return address;
 			}
 		}
 
@@ -111,22 +91,14 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 					stat = new ChunkStatement(lcontext);
 
 				if (hot != null && hot.Refused != null)
-					return LoadChunkAsUsual(script, source, bytecode, lcontext);
-
-				int start = Emit(script, source, bytecode, lcontext, stat.Candidate(), () =>
 				{
-					bytecode.Emit_Nop(string.Format("Begin chunk {0}", source.Name));
-					int beginIp = bytecode.GetJumpPointForLastInstruction();
-					stat.Compile(bytecode);
-					bytecode.Emit_Nop(string.Format("End chunk {0}", source.Name));
-					return beginIp;
-				});
-
-				if (start < 0)
-				{
-					hot.Refused = "a function with more variables than register code has";
-					return LoadChunkAsUsual(script, source, bytecode, lcontext);
+					// This text cannot be exchanged: it is loaded as any other.
+					lcontext.Refs.Clear();
+					bytecode.Hot = null;
+					return LoadChunk(script, source, bytecode);
 				}
+
+				int start = Emit(script, source, bytecode, lcontext, stat.Candidate());
 
 				if (hot != null)
 					hot.Compiled(bytecode, start);
@@ -146,14 +118,6 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			}
 		}
 
-		// A text that cannot be exchanged (HotSource.Refused).
-		static int LoadChunkAsUsual(Script script, SourceCode source, ByteCode bytecode, ScriptLoadingContext lcontext)
-		{
-			lcontext.Refs.Clear();
-			bytecode.Hot = null;
-			return LoadChunk(script, source, bytecode);
-		}
-
 		internal static int LoadFunction(Script script, SourceCode source, ByteCode bytecode, bool usesGlobalEnv)
 		{
 			long held = script.LoadBytes;
@@ -166,13 +130,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 				using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.AstCreation))
 					fnx = new FunctionDefinitionExpression(lcontext, usesGlobalEnv);
 
-				return Emit(script, source, bytecode, lcontext, fnx.Candidate(source.Name), () =>
-				{
-					bytecode.Emit_Nop(string.Format("Begin function {0}", source.Name));
-					int beginIp = fnx.CompileBody(bytecode, source.Name);
-					bytecode.Emit_Nop(string.Format("End function {0}", source.Name));
-					return beginIp;
-				});
+				return Emit(script, source, bytecode, lcontext, fnx.Candidate(source.Name));
 			}
 			catch (SyntaxErrorException ex)
 			{

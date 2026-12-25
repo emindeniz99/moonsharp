@@ -6,7 +6,7 @@ using MoonSharp.Interpreter;
 /// <summary>
 /// structs SEED ROUNDS: structs of C# as keys of tables, stored, read, changed and removed by a script and by C#, against a
 /// dictionary. The key is the value at the time of the store; the script goes on with its own object. A third of the rounds
-/// have a memory limit: a store that is refused changes nothing. Environment: LUA_VERSION, REGISTER_VM.
+/// have a memory limit: a store that is refused changes nothing. Environment: LUA_VERSION.
 /// </summary>
 static class Structs
 {
@@ -67,7 +67,6 @@ static class Structs
 		int seed = int.Parse(args[0]), rounds = int.Parse(args[1]), found = 0;
 		long steps = 0, refused = 0;
 		Script.DefaultOptions.LanguageVersion = Environment.GetEnvironmentVariable("LUA_VERSION") == "5.2" ? LuaVersion.Lua52 : LuaVersion.Lua55;
-		Script.DefaultOptions.RegisterVm = Environment.GetEnvironmentVariable("REGISTER_VM") != "0";
 		foreach (Type t in new[] { typeof(Plain), typeof(Named), typeof(Own), typeof(Same), typeof(Pair<int>), typeof(Pair<double>) })
 			UserData.RegisterType(t);
 

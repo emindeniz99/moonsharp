@@ -121,7 +121,7 @@ def prepare(arch, build, out):
 def trace(arch, build, out, marks, program, script, case, operations):
     """The blocks that ran between the two marks, as addresses in the program."""
     total = int(re.search(r'^case\("%s", (\d+)' % case, script.read_text(), re.M)[1])
-    environment = dict(os.environ, GC_DONT_GC="1", LUA_VERSION=os.environ.get("LUA_VERSION", "5.5"), REGISTER_VM="1")
+    environment = dict(os.environ, GC_DONT_GC="1", LUA_VERSION=os.environ.get("LUA_VERSION", "5.5"))
     root = ["-L", os.environ["CROSS_ROOT"] + "/usr/aarch64-linux-gnu"] if arch == "arm64" else []
     qemu = subprocess.Popen(["qemu-aarch64" if arch == "arm64" else "qemu-x86_64", *root, "-E", "LD_LIBRARY_PATH=%s" % out, "-d", "exec,nochain",
                              "-D", "/dev/stderr", "./app", "count", str(script), "^%s$" % case, repr((operations + 0.01) / total)],

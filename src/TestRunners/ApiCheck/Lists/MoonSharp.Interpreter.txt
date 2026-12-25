@@ -1499,7 +1499,7 @@ MoonSharp.Interpreter.ScriptOptions.HotReload: public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.InterruptHandler: public Func<long, bool> { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LanguageVersion: public LuaVersion { get; set; }
 MoonSharp.Interpreter.ScriptOptions.LuauFeatures: public LuauFeatures { get; set; }
-MoonSharp.Interpreter.ScriptOptions.RegisterVm: public bool { get; set; }
+MoonSharp.Interpreter.ScriptOptions.RegisterVm: [Obsolete] public bool { get; set; }
 MoonSharp.Interpreter.ScriptOptions.ScriptLoader: public IScriptLoader { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stderr: public Stream { get; set; }
 MoonSharp.Interpreter.ScriptOptions.Stdin: public Stream { get; set; }

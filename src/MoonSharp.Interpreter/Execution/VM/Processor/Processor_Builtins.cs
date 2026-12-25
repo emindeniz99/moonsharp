@@ -24,7 +24,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
 		internal const int BuiltinNext = 40, BuiltinNextIndex = 41, BuiltinInOrder = 42;
 
-		// RegisterLibrary does these, for stack code the first three. The last one is an iterator of gmatch (RegisterForEach).
+		// RegisterLibrary does these. The last one is an iterator of gmatch (RegisterForEach).
 		internal const int BuiltinLen = 14, BuiltinSub = 15, BuiltinByte = 16, BuiltinFind = 17, BuiltinMatch = 18, BuiltinToNumber = 19,
 			BuiltinToString = 20, BuiltinChar = 21, BuiltinUpper = 22, BuiltinLower = 23, BuiltinFormat = 24, BuiltinGMatch = 43;
 
@@ -229,77 +229,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 				default:
 					return false;
 			}
-		}
-
-		/// <summary>
-		/// One step of a generic for over next (<c>pairs</c>), over the iterator of <c>ipairs</c> or over Luau's,
-		/// where the loop calls it: with more than two variables, or under a debugger. The key and the value are left
-		/// as the results of the call (RESULTS_TRAP), so a step allocates nothing. NOT_FUSED, with nothing changed, for
-		/// what the library reports: not a table, or a key that is not in it.
-		/// </summary>
-		private int IteratorStep(int id, int argc, int instructionPtr)
-		{
-			if (argc != 2)
-				return NOT_FUSED;
-
-			// stack: f, s, var, the function, s, var
-			LuaValue[] st = m_ValueStack.Items;
-			int first = m_ValueStack.Count - argc;
-
-			if (st[first].Type != DataType.Table)
-				return NOT_FUSED;
-
-			Table table = (Table)st[first].Object;
-			LuaValue key = default(LuaValue), value = default(LuaValue);
-
-			if (id == BuiltinNext)
-			{
-				int steps;
-
-				if (!table.Next(st[first + 1], ref key, ref value, out steps, ref NextPosition))
-					return NOT_FUSED;
-
-				if (steps >= 64)
-					LibraryWork(steps);
-
-				if (m_Lua55)
-					Table.ToIntegerKey(ref key);
-			}
-			else if (id == BuiltinInOrder)
-			{
-				// The loop's own slot of the iterator holds where the walk stands: three below the copy that is called.
-				// Code from a damaged binary chunk can call it from anywhere.
-				if (first < 4 || st[first - 4].Object != st[first - 1].Object || !StepInOrder(st, first - 4, ref key, ref value))
-					return NOT_FUSED;
-			}
-			else
-			{
-				if (id != BuiltinNextIndex || st[first + 1].Type != DataType.Number)
-					return NOT_FUSED;
-
-				int index = (int)st[first + 1].Number + 1;
-
-				// From the second value on the index is 2 or more, and the plain cast is exact. Below that it can be
-				// a number of the script's own (f(t, 0/0), "for i, v in f, t, 2^31"), which each processor casts its way.
-				if (index <= 1)
-					index = Interop.Converters.NumericConversions.TruncateToInt32(st[first + 1].Number) + 1;
-
-				value = table.RawGetValue(index);
-				key = value.Type == DataType.Nil ? LuaValue.Nil : LuaValue.FromNumber(index);
-			}
-
-			if (key.Type == DataType.Nil)
-			{
-				FastResult(argc, LuaValue.Nil);
-				return instructionPtr;
-			}
-
-			st[first].Set(ref key);
-			st[first + 1].Set(ref value);
-			m_FirstResult = first;
-			m_ResultsFunction = first - 1;
-			m_ResultsAddress = instructionPtr;
-			return RESULTS_TRAP;
 		}
 
 		/// <summary>

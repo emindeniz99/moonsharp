@@ -1,6 +1,6 @@
 Fault: register code: a return of one value does not close the upvalues of the function, so a closure sees values of a later call
-Test: unit ClosureTests.NestedOutOfScopeUpvalues REGISTER_VM=1
-Test: unit ClosureTests.NestedOutOfScopeUpvalues REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit ClosureTests.NestedOutOfScopeUpvalues
+Test: unit ClosureTests.NestedOutOfScopeUpvalues MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..ca7c5620 100644

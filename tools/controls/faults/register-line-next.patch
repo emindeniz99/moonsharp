@@ -1,6 +1,6 @@
 Fault: register code: an error has the position of the next instruction
-Test: unit CompilerFusionTests.Arithmetic_ErrorsReportTheirLine REGISTER_VM=1
-Test: unit CompilerFusionTests.Arithmetic_ErrorsReportTheirLine REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit CompilerFusionTests.Arithmetic_ErrorsReportTheirLine
+Test: unit CompilerFusionTests.Arithmetic_ErrorsReportTheirLine MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs

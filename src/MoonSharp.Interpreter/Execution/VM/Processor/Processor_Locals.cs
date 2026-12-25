@@ -54,17 +54,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			ByteCode chunk = closure.Chunk;
 
-			if (closure.Register != null)
-				return chunk.SymbolLists[closure.Register.SymbolList][n - 1].i_Name;
-
-			CodeInstruction[] code = chunk.Code;
-			int meta = MetaAddress(closure);
-
-			for (int i = meta + 2; ; i++)
-			{
-				if (code[i].OpCode == OpCode.Args)
-					return chunk.SymbolLists[code[i].Ref][n - 1].i_Name;
-			}
+			return chunk.SymbolLists[closure.Register.SymbolList][n - 1].i_Name;
 		}
 	}
 }

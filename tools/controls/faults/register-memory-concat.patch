@@ -1,6 +1,6 @@
 Fault: register code: the memory limit does not see the strings of ..
-Test: unit MemoryLimitTests.MemoryLimit_Strings REGISTER_VM=1
-Test: unit MemoryLimitTests.MemoryLimit_Strings REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit MemoryLimitTests.MemoryLimit_Strings
+Test: unit MemoryLimitTests.MemoryLimit_Strings MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..c7b0146a 100644

@@ -115,9 +115,8 @@ is left, so the two builds also test both levels. To leave no doubt about the sp
   number of half-built objects says whether this phone would show the fault: with
   0 the other two prove less.
 
-The game programs, BENCH and FRAMES run four times: Lua 5.5 and Lua 5.2, each on the
-[register engine](../../../docs/register-code.md) and on the stack engine, and are compared. `phone.py` finds
-these two options (`LuaVersion`, `ScriptOptions.RegisterVm`) in the source. A new option needs a line in `SWITCHES` (`phone.py`) and one in
+The game programs, BENCH and FRAMES run twice, as Lua 5.5 and as Lua 5.2, and are compared. `phone.py` finds
+that option (`LuaVersion`) in the source. A new option needs a line in `SWITCHES` (`phone.py`) and one in
 [PhoneEngines.cs](Assets/Phone/PhoneEngines.cs).
 
 ## For developers

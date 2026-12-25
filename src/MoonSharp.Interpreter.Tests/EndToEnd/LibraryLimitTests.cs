@@ -11,26 +11,22 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class LibraryLimitTests
 	{
-		static Script Sandbox(LuaVersion version, long memoryLimit, bool registers = true)
+		static Script Sandbox(LuaVersion version, long memoryLimit)
 		{
 			Script s = Script.CreateSandboxed(CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods, 0, memoryLimit, version);
 			s.Options.DebugPrint = text => { };
-			s.Options.RegisterVm = registers;
 			return s;
 		}
 
 		// How often the interrupt handler gets its turn while the code runs, which a time limit needs.
 		static void AssertLooks(int least, string setup, string code, LuaVersion version = LuaVersion.Lua55)
 		{
-			foreach (bool registers in new[] { true, false })
-			{
-				Script s = Sandbox(version, 0, registers);
-				s.DoString(setup);
-				int looks = 0;
-				s.Options.InterruptHandler = n => { looks++; return false; };
-				s.DoString(code);
-				Assert.GreaterOrEqual(looks, least, code + (registers ? " as register code" : ""));
-			}
+			Script s = Sandbox(version, 0);
+			s.DoString(setup);
+			int looks = 0;
+			s.Options.InterruptHandler = n => { looks++; return false; };
+			s.DoString(code);
+			Assert.GreaterOrEqual(looks, least, code);
 		}
 
 		// "not enough memory" before the function has allocated more than a few times the limit of 4 MB.
@@ -107,7 +103,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			string slow = "s = ('a'):rep(3e4) after = false function f() return s:find('.-.-b') end ";
 
-			foreach (bool registers in new[] { true, false })
 			foreach (string code in new[]
 			{
 				"f()", "s:match('.-.-b')", "for w in s:gmatch('a*a*b') do end", "s:gsub('a*a*b', '')",
@@ -119,7 +114,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"coroutine.wrap(function() pcall(f) after = true end)() after = true",
 			})
 			{
-				Script script = Sandbox(LuaVersion.Lua55, 0, registers);
+				Script script = Sandbox(LuaVersion.Lua55, 0);
 				script.DoString(slow);
 				int asked = 0;
 				script.Options.InterruptHandler = n => ++asked >= 3;

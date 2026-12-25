@@ -326,6 +326,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("3", Eval(script, "get()"));
 		}
 
+		// Found by the compiler, after the parser has read the whole text.
+		[Test]
+		public void AfterAFunctionWithTooManyRegistersTheOldTextGoesOn()
+		{
+			Script script = NewScript("local n = 1 function get() return n end");
+			string many = string.Concat(Enumerable.Range(0, 17000).Select(k => "local a" + k + " "));
+			SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => Reload(script, "local n = 2 function get() return 'new' end function f() " + many + "end"));
+			Assert.IsTrue(e.DecoratedMessage.Contains("function or expression needs too many registers"), e.DecoratedMessage);
+			Assert.AreEqual("1", Eval(script, "get()"));
+			Reload(script, "local n = 3 function get() return n end");
+			Assert.AreEqual("3", Eval(script, "get()"));
+		}
+
 		[Test]
 		public void AfterAnErrorOfAStatementTheOldTextGoesOn()
 		{

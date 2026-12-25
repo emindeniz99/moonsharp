@@ -69,20 +69,10 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			lcontext.LeaveSyntaxLevel();
 		}
 
-
 		internal CompositeStatement(ScriptLoadingContext lcontext, params Statement[] statements)
 			: base(lcontext)
 		{
 			m_Statements = statements;
-		}
-
-		public override void Compile(Execution.VM.ByteCode bc)
-		{
-			if (m_Statements != null)
-			{
-				foreach (Statement s in m_Statements)
-					s.Compile(bc);
-			}
 		}
 	}
 }

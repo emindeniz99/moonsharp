@@ -75,6 +75,10 @@ def runs():
         ("locals after an exception", program("Research/AotExceptions"), 0, ""),
         # The 27 are known: README.md of the harness.
         ("awaits", [*program("Research/AwaitHarness"), R / "AwaitHarness/corpus.lua"], 1, "1974 async runs compared, 27 differ"),
+        # Another program of the same project, so in folders of its own.
+        ("waits in every position", ["sh", "-c", 'dotnet build -c Release -nologo -v quiet -clp:ErrorsOnly -p:Positions=true '
+                                     '-p:IntermediateOutputPath="$2/positions-obj/" -o "$2/positions" "$1" && dotnet "$2/positions/AwaitHarness.dll" "$1"',
+                                     "sh", R / "AwaitHarness", work], 0, "TOTAL 6344 runs, 0 programs differ"),
         ("calls to C#", [*program("Research/ClrCalls"), "time", R / "ClrCalls/calls.lua", "Generated", "prop_", "1", "0.1"], 0, "prop_"),
         ("heap census", [*program("Research/CollectionLength"), R / "CollectionLength", "census"], 0, "objects"),
         ("garbage of a frame", [*program("Research/FrameGarbage"), R / "FrameGarbage", "normal", "bytes"], 0, r"normal\s+all"),

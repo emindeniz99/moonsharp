@@ -1444,14 +1444,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		// The same steps on a list of numbers and on a table that never was one, which began with a text: the length, the order and
 		// what next says for every key, also for those that are gone, must be the same after each step.
-		[TestCase(LuaVersion.Lua52, false)]
-		[TestCase(LuaVersion.Lua52, true)]
-		[TestCase(LuaVersion.Lua55, false)]
-		[TestCase(LuaVersion.Lua55, true)]
-		public void ListOfNumbers_IsLikeAnyOtherTableAfterRandomSteps(LuaVersion version, bool registers)
+		[TestCase(LuaVersion.Lua52)]
+		[TestCase(LuaVersion.Lua55)]
+		public void ListOfNumbers_IsLikeAnyOtherTableAfterRandomSteps(LuaVersion version)
 		{
 			var script = new Script(CoreModules.Preset_Complete, version);
-			script.Options.RegisterVm = registers;
 			script.Globals["collect"] = (Action<Table>)(t => t.CollectDeadKeys());
 			Assert.AreEqual("", script.DoString(@"
 				local seed = 1

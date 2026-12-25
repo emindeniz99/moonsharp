@@ -113,30 +113,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(N, Left(NewScript(), "t = weak('k') for i = 1, N do t[i] = {} end"), "weak keys, values in a list");
 		}
 
-		// What a function still uses stays, and what it is done with goes, in register code (dead registers are not cleared until a
-		// measurement) as in stack code. A hundred frames, because one word on the stack may keep one object.
+		// What a function still uses stays, and what it is done with goes, though dead registers are not cleared until a
+		// measurement. A hundred frames, because one word on the stack may keep one object.
 		[Test]
 		public void Weak_LocalsAndTemporariesOfRunningFunctions()
 		{
-			foreach (bool registers in new[] { true, false })
+			foreach (string[] test in new[]
 			{
-				foreach (string[] test in new[]
-				{
-					new[] { "local o = {} t[o] = n local r = next_(n) return r, o", "live" },
-					new[] { "local o = {} t[o] = n local r = next_(n) if n < 0 then return o end return r", "live" },
-					new[] { "for _, o in ipairs({ {} }) do t[o] = n return (next_(n)), o end", "live" },
-					new[] { "return second(keep({}), next_(n))", "live" },
-					new[] { "local o = { v = keep({}), next_(n) } return o[1]", "live" },
-					new[] { "local up = {} t[up] = n local function f() return up end local r = next_(n) return r, f()", "live" },
-					new[] { "do local o = {} t[o] = n end local r = next_(n) return r", "gone" },
-					new[] { "for i = 1, 1 do local o = {} t[o] = i end local r = next_(n) return r", "gone" },
-					new[] { "local function make() local o = {} t[o] = n end make() local r = next_(n) return r", "gone" },
-				})
-				{
-					Script s = NewScript();
-					s.Options.RegisterVm = registers;
-					int left = -1;
-					Elsewhere(() => left = (int)s.DoString(@"
+				new[] { "local o = {} t[o] = n local r = next_(n) return r, o", "live" },
+				new[] { "local o = {} t[o] = n local r = next_(n) if n < 0 then return o end return r", "live" },
+				new[] { "for _, o in ipairs({ {} }) do t[o] = n return (next_(n)), o end", "live" },
+				new[] { "return second(keep({}), next_(n))", "live" },
+				new[] { "local o = { v = keep({}), next_(n) } return o[1]", "live" },
+				new[] { "local up = {} t[up] = n local function f() return up end local r = next_(n) return r, f()", "live" },
+				new[] { "do local o = {} t[o] = n end local r = next_(n) return r", "gone" },
+				new[] { "for i = 1, 1 do local o = {} t[o] = i end local r = next_(n) return r", "gone" },
+				new[] { "local function make() local o = {} t[o] = n end make() local r = next_(n) return r", "gone" },
+			})
+			{
+				Script s = NewScript();
+				int left = -1;
+				Elsewhere(() => left = (int)s.DoString(@"
 						t = weak('k')
 						local deep
 						local function next_(n) if n == 100 then collectgarbage() return count(t) end return (deep(n + 1)) end
@@ -145,11 +142,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						function deep(n) " + test[0] + @" end
 						return (deep(1))").Number);
 
-					if (test[1] == "live")
-						Assert.AreEqual(100, left, registers + ": " + test[0]);
-					else
-						Assert.LessOrEqual(left, Few, registers + ": " + test[0]);
-				}
+				if (test[1] == "live")
+					Assert.AreEqual(100, left, test[0]);
+				else
+					Assert.LessOrEqual(left, Few, test[0]);
 			}
 		}
 
@@ -297,20 +293,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Weak_ATableIsListedOnce()
 		{
-			foreach (bool registers in new[] { true, false })
+			foreach (string code in new[]
 			{
-				foreach (string code in new[]
-				{
-					"local mt, t = { __mode = 'k' }, {} for i = 1, 300000 do setmetatable(t, mt) end",
-					"local t = {} for i = 1, 300000 do setmetatable(t, { __mode = 'k' }) end",
-					"local t = {} for i = 1, 100000 do setmetatable(t, nil) setmetatable(t, { __mode = 'v' }) end",
-				})
-				{
-					Script s = NewScript(false);
-					s.Options.RegisterVm = registers;
-					s.DoString(code);
-					Assert.AreEqual(1, Listed(s), code);
-				}
+				"local mt, t = { __mode = 'k' }, {} for i = 1, 300000 do setmetatable(t, mt) end",
+				"local t = {} for i = 1, 300000 do setmetatable(t, { __mode = 'k' }) end",
+				"local t = {} for i = 1, 100000 do setmetatable(t, nil) setmetatable(t, { __mode = 'v' }) end",
+			})
+			{
+				Script s = NewScript(false);
+				s.DoString(code);
+				Assert.AreEqual(1, Listed(s), code);
 			}
 		}
 
@@ -359,49 +351,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Weak_LimitsStopACollection()
 		{
-			foreach (bool registers in new[] { true, false })
+			Script s = null;
+			var stops = new long[2];
+
+			// A limit of instructions, which counts them, stops at the same one each time. Nothing can go here: on Mono an entry that stays
+			// for a while would be one step more.
+			for (int k = 0; k < 2; k++)
 			{
-				Script s = null;
-				var stops = new long[2];
-
-				// A limit of instructions, which counts them, stops at the same one each time. Nothing can go here: on Mono an entry that stays
-				// for a while would be one step more.
-				for (int k = 0; k < 2; k++)
-				{
-					s = NewScript();
-					s.Options.RegisterVm = registers;
-					s.DoString("t = weak('k') keep = {} for i = 1, 30000 do keep[i] = {} t[keep[i]] = i end");
-					s.Options.InterruptHandler = n => { stops[k] = n; return n > 2000000; };
-					Assert.Throws<ScriptInterruptedException>(() => s.DoString("rounds = 0 while rounds < 25 do collectgarbage() rounds = rounds + 1 end"));
-					s.Options.InterruptHandler = null;
-				}
-
-				Assert.AreEqual(stops[0], stops[1]);
-
-				// The walk alone takes longer than this.
-				s.DoString("for i = 1, 60000 do t[{}] = i end");
-				double all = s.DoString("return (count(t))").Number;
-				s.TimeLimitMs = 1;
-				Assert.Throws<ScriptInterruptedException>(() => s.DoString("collectgarbage()"));
-				s.TimeLimitMs = 0;
-				Assert.AreEqual(all, s.DoString("return (count(t))").Number);
-
-				for (int limit = 1; limit < 60; limit += 7)
-				{
-					s.DoString("for i = 1, 60000 do t[{}] = i end");
-					s.TimeLimitMs = limit;
-
-					try { s.DoString("while true do collectgarbage() end"); }
-					catch (ScriptInterruptedException) { }
-
-					s.TimeLimitMs = 0;
-					Assert.IsTrue(s.DoString("local n = 0 for k, v in pairs(t) do n = n + 1 if type(k) ~= 'table' or type(v) ~= 'number' or t[k] ~= v then return false end end "
-						+ "for _, x in ipairs(keep) do if not t[x] then return false end end return n >= #keep").Boolean, "limit " + limit);
-				}
-
-				// Of 540,000 that this thread made; a collection that did not end leaves thousands.
-				Assert.LessOrEqual(Left(s, ""), 30000 + 10 * Few);
+				s = NewScript();
+				s.DoString("t = weak('k') keep = {} for i = 1, 30000 do keep[i] = {} t[keep[i]] = i end");
+				s.Options.InterruptHandler = n => { stops[k] = n; return n > 2000000; };
+				Assert.Throws<ScriptInterruptedException>(() => s.DoString("rounds = 0 while rounds < 25 do collectgarbage() rounds = rounds + 1 end"));
+				s.Options.InterruptHandler = null;
 			}
+
+			Assert.AreEqual(stops[0], stops[1]);
+
+			// The walk alone takes longer than this.
+			s.DoString("for i = 1, 60000 do t[{}] = i end");
+			double all = s.DoString("return (count(t))").Number;
+			s.TimeLimitMs = 1;
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("collectgarbage()"));
+			s.TimeLimitMs = 0;
+			Assert.AreEqual(all, s.DoString("return (count(t))").Number);
+
+			for (int limit = 1; limit < 60; limit += 7)
+			{
+				s.DoString("for i = 1, 60000 do t[{}] = i end");
+				s.TimeLimitMs = limit;
+
+				try { s.DoString("while true do collectgarbage() end"); }
+				catch (ScriptInterruptedException) { }
+
+				s.TimeLimitMs = 0;
+				Assert.IsTrue(s.DoString("local n = 0 for k, v in pairs(t) do n = n + 1 if type(k) ~= 'table' or type(v) ~= 'number' or t[k] ~= v then return false end end "
+					+ "for _, x in ipairs(keep) do if not t[x] then return false end end return n >= #keep").Boolean, "limit " + limit);
+			}
+
+			// Of 540,000 that this thread made; a collection that did not end leaves thousands.
+			Assert.LessOrEqual(Left(s, ""), 30000 + 10 * Few);
 		}
 
 		// The word in a dump counts as in a text.

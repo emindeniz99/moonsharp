@@ -126,20 +126,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (sref == null && m_ExecutionStack.Count > 0 && (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) != 0)
 				sref = NearestPlace(ref m_ExecutionStack.Peek());
 
-			// A chunk starts with instructions that have no position (BeginFn, then _ENV set up). An error
-			// there, the value stack overflowing as a chunk starts (a cyclic require), is reported at the
-			// chunk's first statement instead of as "bytecode:<n>".
-			if (sref == null && ip >= 0 && ip < m_RunningChunk.Count && m_RunningChunk.Code[ip].OpCode == OpCode.BeginFn)
-			{
-				for (int i = ip + 1; sref == null && i < m_RunningChunk.Count && m_RunningChunk.Code[i].OpCode != OpCode.Ret; i++)
-					sref = m_RunningChunk.SourceOf(i);
-			}
-
-			// The return that ends a chunk has no position either: a __close that fails there is reported at the
-			// last statement before it.
-			for (int i = ip - 1; sref == null && i >= 0 && i < m_RunningChunk.Count && m_RunningChunk.Code[i].OpCode != OpCode.Meta; i--)
-				sref = m_RunningChunk.SourceOf(i);
-
 			if (ex.NameAt > 0 && m_ExecutionStack.Count > 0)
 				ex.NameTheFunction(m_ExecutionStack.Peek().ClrFunction?.Name);
 

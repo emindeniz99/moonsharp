@@ -623,7 +623,8 @@ nilnilnil".Replace("\r", ""), r.String);
 			s.Options.TailCallOptimizationThreshold = 1;
 			Assert.AreEqual(VarArgsShapesExpected.TrimEnd('\n'), s.DoString(VarArgsShapes).String);
 		}
-			[Test]
+
+		[Test]
 		public void CallPath_ArgumentReadersAndReturnWithoutDynValues()
 		{
 			// TypeAt, NumberAt and the other readers give what RawGet(i, false) ?? DynValue.Void would, in
@@ -632,7 +633,6 @@ nilnilnil".Replace("\r", ""), r.String);
 			foreach (bool inPlace in new[] { false, true })
 			{
 				Script script = new Script();
-				script.Options.RegisterVm = false; // none() in the middle of the arguments is nil, not void
 				var describe = new CallbackFunction((ctx, args) =>
 				{
 					var parts = new System.Collections.Generic.List<string>();
@@ -665,7 +665,7 @@ nilnilnil".Replace("\r", ""), r.String);
 				Assert.AreEqual("Number:5:True:-:False:False:False:Number Boolean:1:True:-:False:False:False:Boolean " +
 					"String:0:False:s:False:False:False:String Table:0:False:-:True:False:False:Table " +
 					"ClrFunction:0:False:-:False:False:False:ClrFunction Function:0:False:-:False:True:False:Function " +
-					"UserData:0:False:-:False:False:True:UserData Void:0:False:-:False:False:False:Void " +
+					"UserData:0:False:-:False:False:True:UserData Nil:0:False:-:False:False:False:Nil " +
 					"Nil:0:False:-:False:False:False:Nil String:0:False:x:False:False:False:String " +
 					"String:0:False:y:False:False:False:String Void:0:False:-:False:False:False:Void", r.Tuple[0].String, "in place: " + inPlace);
 				// Before the last argument, a call and '...' give their first value.

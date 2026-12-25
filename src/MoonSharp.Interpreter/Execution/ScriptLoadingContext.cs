@@ -77,11 +77,6 @@ namespace MoonSharp.Interpreter.Execution
 		// the levels above it are new. Before a first probe at level 8: as if there was one 16 levels below.
 		int m_LowestLevel = 8 - LevelsPerProbe;
 
-		// Values the loops around the statement being parsed keep on the value stack, within the current
-		// function: 3 per numeric for (limit, step, counter), 1 per generic for (its iterator state). A goto
-		// that leaves loops pops the difference (GotoStatement).
-		public int LoopStackValues;
-
 		// The operands and operators of the chains that are being parsed (BinaryOperatorExpression.ChainItem).
 		internal Tree.Expressions.BinaryOperatorExpression.ChainItem[] Chain;
 		internal int ChainCount;

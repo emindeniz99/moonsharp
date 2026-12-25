@@ -1,6 +1,6 @@
 Fault: register code: the steps of long values do not add up, so a time limit comes late in a loop over them
-Test: unit InterruptTests.Interrupt_CountsTheLengthOfWhatACallGoesOver REGISTER_VM=1
-Test: unit InterruptTests.Interrupt_CountsTheLengthOfWhatACallGoesOver REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
+Test: unit InterruptTests.Interrupt_CountsTheLengthOfWhatACallGoesOver
+Test: unit InterruptTests.Interrupt_CountsTheLengthOfWhatACallGoesOver MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 index ecc283c0..8e319116 100644

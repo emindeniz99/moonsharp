@@ -27,7 +27,6 @@ namespace MoonSharp.Interpreter.Tree
 		/// <summary>
 		/// The tokens that <see cref="CountTokens"/> has counted.
 		/// </summary>
-		internal int AllTokens;
 		long m_TextLength;
 
 		// The tokens that were read, for a text that can be exchanged (HotSource), or null. Asked where JSON is, once a token.
@@ -141,7 +140,6 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			int tokens = m_Tokens, work = m_Work;
 			long textLength = m_TextLength;
-			AllTokens += tokens;
 			m_Tokens = m_Work = 0;
 			m_TextLength = 0;
 

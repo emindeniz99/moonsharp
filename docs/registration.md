@@ -29,6 +29,7 @@ types that have a descriptor. With the default registration policy
   `System.Type` a script could reflect on.
 - A class of Unity or Godot, and a type that derives from one, does not show the engine's methods that reach C# by a name in text
   (`SendMessage`, `Invoke`, `StartCoroutine(string)`), nor static members that it inherits (`Destroy`).
+  What stops the object's own work stays: a script that gets a component can call `StopAllCoroutines` and `CancelInvoke` on it.
   `[MoonSharpShowMember("SendMessage")]` on your class, the same attribute on the assembly, or `UserData.ShowMember` shows one
   ([details](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
   Godot's `SetScript` stays visible: it swaps the code of an object, so hide it with `[MoonSharpHideMember("SetScript")]`.

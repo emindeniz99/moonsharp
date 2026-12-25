@@ -1,0 +1,116 @@
+# Planted faults for faults.py, in the format of ../../../Tests/faults/faults.txt: each breaks one place in a way that a programmer could.
+
+== at-load: the map is read when the script is compiled for the debugger that is off
+file Engine/Debugger.cs
+- if (m_IsOn && m_Runtime.MapOf != null)
++ if (m_Runtime.MapOf != null && false)
+
+== asked-again: the loader is asked at each error
+file Modules/SourceMaps/JsSourceMaps.cs
+- return entry.Map;
++ if (entry.Map == null) return null; else m_Entries.Remove(code.Source);
+
+== loader-error: what the loader throws comes out in place of the error of the script
+file Modules/SourceMaps/JsSourceMaps.cs
+- catch (Exception) { return null; } // the error that somebody asked for is worth more than that of the loader
++ catch (FormatException) { return null; }
+
+== loader-name: a bundler's "game.js.map" is asked for as if it were a package
+file Modules/SourceMaps/JsSourceMaps.cs
+- try { return m_Runtime.AskLoader(isWhole ? url : "./" + url, file)?.Text; }
++ try { return m_Runtime.AskLoader(url, file)?.Text; }
+
+== beside-script: sources are beside the script and not beside the map
+file Modules/SourceMaps/JsSourceMaps.cs
+- return entry.Map = text != null ? MapFile.Read(text, code.Source, isInside ? code.File : MapFile.Join(code.File, url)) : null;
++ return entry.Map = text != null ? MapFile.Read(text, code.Source, code.File.Substring(code.File.IndexOf('/') + 1)) : null;
+
+== same-line: a place of the line before counts for a line that has none
+file Modules/SourceMaps/MapFile.cs
+- if (at.Line == l)
++
+
+== mark-apart: the search ends one place too early after a mark
+file Modules/SourceMaps/MapFile.cs
+- for (int n = 0; n < Apart && at.Next(part.Text) && (at.Line < l || at.Line == l && at.Column <= c); n++)
++ for (int n = 0; n < Apart - 1 && at.Next(part.Text) && (at.Line < l || at.Line == l && at.Column <= c); n++)
+
+== minus: -2 is 2 in the mappings
+file Modules/SourceMaps/MapFile.cs
+- to = unchecked(to + ((n & 1) != 0 ? -(int)((uint)n >> 1) : (int)((uint)n >> 1)));
++ to = unchecked(to + (int)((uint)n >> 1));
+
+== column-of-line: the column goes on in the next line
+file Modules/SourceMaps/MapFile.cs
+- Column = 0;
++
+
+== section-column: a section that begins in the middle of a line counts from the start of the line
+file Modules/SourceMaps/MapFile.cs
+- c -= part.Column;
++ c -= 0;
+
+== section-files: each section has the files of the first one
+file Modules/SourceMaps/MapFile.cs
+- file = part.FirstFile + best.File;
++ file = best.File;
+
+== long-root: a long sourceRoot for many files takes all memory
+file Modules/SourceMaps/MapFile.cs
+- if ((m_Names += (name ?? "").Length + root.Length) > MostNames)
++ if ((m_Names += (name ?? "").Length) < 0)
+
+== line-ends: \r\n is two lines
+file Modules/SourceMaps/MapFile.cs
+- if (c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r' && !(k + 1 < code.Length && code[k + 1] == '\n'))
++ if (c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r')
+
+== url-in-text: a text in the script that looks like the line is taken for it
+file Modules/SourceMaps/MapFile.cs
+- else if (code[k] > ' ')
++ else if (code[k] > 127)
+
+== deep: a value in brackets ends at the first one that closes
+file Modules/SourceMaps/MapFile.cs
+- while (depth > 0);
++ while (depth > 1);
+
+== backslash: "\/" in the mappings is not a slash
+file Modules/SourceMaps/MapFile.cs
+- if (slash >= 0)
++ if (slash < -1)
+
+== class-name: an instance of a class has the short name of the class in the stack
+file Engine/Errors.cs
+- string ClassName(JsFunction f) { return (f.Code != null ? WrittenName(f.Code, null, 0) : null) ?? NameNow(f); }
++ string ClassName(JsFunction f) { return NameNow(f); }
+
+== given-name: a name that a bundler gave back with defineProperty is not looked for
+file Engine/Errors.cs
+- return slot >= 0 && f.Slot(slot).IsText ? Rope.TextOf(f.Slot(slot).Object) : f.Name;
++ return f.Name;
+
+== caller-name: a function without a name does not get that of where it is called
+file Engine/Errors.cs
+- return caller != null && ReferenceEquals(caller.Source, code.Source) && map.Find(Places.Find(caller.Places, Math.Max(pc, 0)), out k, out line, out column, out name) ? name : null;
++ return null;
+
+== profile-place: the profiler names the bundle
+file Engine/Profiler.cs
+- m_Runtime.PlaceOf(code, code.Start, out file, out line, out column);
++ file = code.File; Places.LineOf(code.Source, code.Start, out line, out column);
+
+== breakpoint-place: a breakpoint in a file of the map stops at the first statement of it
+file Engine/Debugger.cs
+- if (mapped.Files[k] == file && (mapped.Lines[k] > b.Line || mapped.Lines[k] == b.Line && mapped.Columns[k] >= b.Column)
++ if (mapped.Files[k] == file && (mapped.Lines[k] > 0 || mapped.Lines[k] == b.Line && mapped.Columns[k] >= b.Column)
+
+== source-text: the editor does not get the text of a file that it does not have
+file Engine/Debugger.cs
+- string text = k >= 0 ? one.Map.TextOf(k) : null;
++ string text = null;
+
+== step-place: a step stops in what the bundler added
+file Engine/Debugger.cs
+- return map == null || map.Find(position, out file, out line, out column, out name);
++ return true;

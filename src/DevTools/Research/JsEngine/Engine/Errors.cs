@@ -182,7 +182,7 @@ namespace JsEngine
 			int k, line, column, at = code.Start, after = at + 5;
 			bool isClass = string.CompareOrdinal(s, at, "class", 0, 5) == 0 && after < s.Length && s[after] != '(' && !IsNamePart(s[after]);
 
-			if (isClass && IsNamePart(s[after + 1]))
+			if (isClass && s[after] == ' ' && IsNamePart(s[after + 1]))
 				at = after + 1;
 			else if (isClass || code.Kind == Parsing.FunctionKind.Arrow)
 			{

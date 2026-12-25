@@ -22,6 +22,7 @@ namespace JsEngine.Editor
 		internal static readonly Module[] All =
 		{
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", KB = 109, Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date" },
+			new Module { Name = "SourceMaps", Symbol = "JSENGINE_SOURCEMAPS", KB = 0, Globals = new string[0], Text = "errors, the profiler and the debugger name the files that a bundler or a minifier made a script from" },
 		};
 
 #if UNITY_EDITOR // the tests compile this for a player too
@@ -40,7 +41,7 @@ namespace JsEngine.Editor
 		[SettingsProvider]
 		internal static SettingsProvider Page()
 		{
-			return new SettingsProvider("Project/JavaScript Engine", SettingsScope.Project, new[] { "JavaScript", "TypeScript", "Temporal", "module" }) { guiHandler = search => Show() };
+			return new SettingsProvider("Project/JavaScript Engine", SettingsScope.Project, new[] { "JavaScript", "TypeScript", "Temporal", "source map", "module" }) { guiHandler = search => Show() };
 		}
 
 		// No module but a part of the engine's own assembly: Engine/Api/Engine.Debugger.cs.

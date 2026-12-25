@@ -272,8 +272,8 @@ namespace JsEngine
 				path = path.Replace('\\', '/');
 				file = file.Replace('\\', '/');
 
-				if (file.StartsWith("./", StringComparison.Ordinal))
-					file = file.Substring(2);
+				while (file.StartsWith("./", StringComparison.Ordinal) || file.StartsWith("../", StringComparison.Ordinal))
+					file = file.Substring(file.IndexOf('/') + 1);
 
 				return file.Length > 0 && path.EndsWith(file, StringComparison.OrdinalIgnoreCase) && (path.Length == file.Length || file[0] == '/' || path[path.Length - file.Length - 1] == '/');
 			}

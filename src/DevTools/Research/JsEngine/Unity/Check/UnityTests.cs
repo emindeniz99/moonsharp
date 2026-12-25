@@ -320,8 +320,10 @@ static class UnityTests
 		string wrong = "nothing";
 		try { JsGame.Start(make("3", "export const by = ;"), done); } catch (JsException e) { wrong = e.FileName + ":" + e.Line; }
 		Scene.Frame(); Equal("a mistake", wrong + told() + JsGame.Scripts.Version, "Assets/b.ts:1| 2");
-		JsGame.Start(make("4", "throw new Error('top');"), done); Scene.Frame();
-		Equal("an error at the top: the scripts before go on", told().Replace("\n", "") + JsGame.Scripts.Version, "(JsException: Error: top) | JsException: Error: top (Assets/b.ts:1:7) |  at script () (at Assets/b.ts:1)2");
+		JsGame.Start(make("4", "export const by = 1; throw new Error('top');"), done); Scene.Frame();
+		Equal("an error at the top: the scripts before go on", told().Replace("\n", "") + JsGame.Scripts.Version, "(JsException: Error: top) | JsException: Error: top (Assets/b.ts:1:28) |  at script () (at Assets/b.ts:1)2");
+		JsGame.Start(make("4", "export const on = 1;"), done); Scene.Frame();
+		Equal("a file without what another one imports", told().Replace("\n", "").Split('|')[0] + JsGame.Scripts.Version, "(JsException: SyntaxError: The requested module './b' does not provide an export named 'by') 2");
 		foreach (string late in new[] { "constructor() { super(); null.x; }", "start() { null.x; }", "update() { null.x; }", "fixedUpdate() { null.x; }", "lateUpdate() { null.x; }", "start() { Promise.reject(new TypeError('Cannot read properties of null')); }", "onEnable() { for (;;) { } }" })
 		{
 			JsGame.Options.TimeLimitMs = 50;

@@ -1575,8 +1575,8 @@ test bytecode
 == bytecode-file-name: import() in a file keeps the name of the build
 file Engine/Rare.cs
 test api
-- return Import(specifier, type, function.From == null ? (string)c.Object : function.From.Importer, a);
-+ return Import(specifier, type, (string)c.Object, a);
+- return Import(specifier, type, function.From == null ? (string)c.Object : function.From.Importer, a, true);
++ return Import(specifier, type, (string)c.Object, a, true);
 
 == bytecode-wide: a text with letters beyond 2047
 file Engine/BytecodeWriter.cs

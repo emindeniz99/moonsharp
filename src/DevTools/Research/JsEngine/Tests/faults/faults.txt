@@ -975,13 +975,13 @@ test debugger
 # ---- new scripts after a release ----
 
 == update-hash: a damaged download is taken
-file Unity/Components/JsScripts.cs
+file Engine/Api/JsScripts.cs
 test unity
 - if (a[k] != b[k])
 + if (a[k] != b[k] && k > 31)
 
 == update-unsigned: scripts without a signature pass when the game asks for one
-file Unity/Components/JsScripts.cs
+file Engine/Api/JsScripts.cs
 test unity
 - return signature.Length > 0 && check(content, signature);
 + return signature.Length == 0 || check(content, signature);

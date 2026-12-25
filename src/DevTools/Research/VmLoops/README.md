@@ -44,6 +44,9 @@ python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12          
 python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12 Table:HashString   # who has a string hashed
 ```
 
+`dotnet $WORK/new/core/ops.dll profiler src/DevTools/Research/VmLoops/ops.lua game_` (or `mono $WORK/new/mono/ops.exe ...`) says what a
+`ScriptProfiler` costs that is on ([docs/profiling.md](../../../../docs/profiling.md)).
+
 `barriers.sh` counts the write barriers that Unity's incremental collector brings into IL2CPP code, per operation of the calls and
 the games, and fails when one has more than `barriers.txt` says. It needs Unity's editor files ([UnityLocal](../UnityLocal/README.md)) and
 no licence; the first build takes about 5 minutes with four compilers. A barrier inside libil2cpp, such as those of `Array.Copy`, is not counted.

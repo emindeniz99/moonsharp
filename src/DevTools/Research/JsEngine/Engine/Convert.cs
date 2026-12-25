@@ -236,6 +236,9 @@ namespace JsEngine
 			}
 			else
 			{
+				if (l.IsText && r.IsNumber || l.IsNumber && r.IsText)
+					return Join(ref l, ref r, to);
+
 				if (!ToPrimitive(ref l, false, out a, "default") || !ToPrimitive(ref r, false, out b, "default"))
 					return false;
 
@@ -417,41 +420,33 @@ namespace JsEngine
 		// Two values that are no objects, of which one is a text.
 		bool Join(ref Value l, ref Value r, int to)
 		{
-			string a, b;
+			string a = null, b = null;
 
-			if (l.IsText && r.IsText || l.Is(Tag.Rope))
-			{
-				object right = r.Object;
-
-				if (!r.IsText)
-				{
-					if (!ToText(ref r, out b))
-						return false;
-
-					right = b;
-				}
-
-				long length = (long)Rope.LengthOf(l.Object) + Rope.LengthOf(right);
-
-				if (length >= Rope.Least)
-				{
-					// The text itself is charged when somebody reads it; one that could never be made is an error now.
-					if (length > MaxText)
-						return Fail("RangeError", "Invalid string length");
-
-					if (2 * length > m_MemoryLimit)
-						return Stop("RangeError", "out of memory");
-
-					Charge(Rope.Bytes);
-					Stack[to].SetObject(Tag.Rope, new Rope(this, l.Object, right, (int)length));
-					return true;
-				}
-			}
-
-			if (!ToText(ref l, out a) || !ToText(ref r, out b) || !RoomForText((long)a.Length + b.Length))
+			if (!l.IsText && !ToText(ref l, out a) || !r.IsText && !ToText(ref r, out b))
 				return false;
 
-			Stack[to].SetObject(Tag.String, string.Concat(a, b));
+			object left = a ?? l.Object, right = b ?? r.Object;
+			long length = (long)Rope.LengthOf(left) + Rope.LengthOf(right);
+
+			if (length >= Rope.Least)
+			{
+				// The text itself is charged when somebody reads it; one that could never be made is an error now.
+				if (length > MaxText)
+					return Fail("RangeError", "Invalid string length");
+
+				if (2 * length > m_MemoryLimit)
+					return Stop("RangeError", "out of memory");
+
+				Charge(Rope.Bytes);
+				Stack[to].SetObject(Tag.Rope, new Rope(this, left, right, (int)length));
+				return true;
+			}
+
+			if (!RoomForText(length))
+				return false;
+
+			// Shorter than a Rope, so both are strings or have been read.
+			Stack[to].SetObject(Tag.String, string.Concat(Rope.TextOf(left), Rope.TextOf(right)));
 			return true;
 		}
 

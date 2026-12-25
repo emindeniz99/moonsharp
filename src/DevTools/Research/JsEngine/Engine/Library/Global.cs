@@ -4,8 +4,8 @@ namespace JsEngine
 	{
 		void SetupGlobal()
 		{
-			// eval called by its name is another thing, which sees the variables around it: the compiler refuses that so far.
-			Method(Global, "eval", 1, (r, at, n, to) =>
+			// Called by its name it sees the variables around the call: Compiler.Eval.cs.
+			m_Eval = Method(Global, "eval", 1, (r, at, n, to) =>
 			{
 				Value text = r.Argument(at, n, 0);
 				return text.IsText ? r.EvaluateInside(Rope.TextOf(text.Object), to) : r.Return(to, text);

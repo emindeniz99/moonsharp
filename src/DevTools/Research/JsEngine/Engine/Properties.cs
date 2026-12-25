@@ -11,7 +11,17 @@ namespace JsEngine
 		// The name with this text. With add false null when no object ever had it: then no object has it now.
 		public Name NameOf(string text, bool add)
 		{
+			if (text.Length > LongText)
+				CountText(text.Length >> 3); // its hash
+
 			Name name = m_Names.Find(text, false);
+
+			// A script can look for texts with the same hash where the runtime of .NET does not change it from run to run: Mono, IL2CPP.
+			if (m_Names.Steps > 0)
+			{
+				CountText(m_Names.Steps);
+				m_Names.Steps = 0;
+			}
 
 			if (name == null && add)
 			{
@@ -243,6 +253,10 @@ namespace JsEngine
 
 			o.Slot(slot).Set(ref value);
 			Forget(o, name);
+
+			// Another getter under the same name: who remembers what the one before gave has to ask again.
+			if ((flags & Flags.Accessor) != 0)
+				Changed(o);
 		}
 
 		// new f() makes objects of another prototype from now on.
@@ -638,7 +652,32 @@ namespace JsEngine
 		}
 
 		// The elements of an object, or null.
-		static JsArray ElementsOf(JsObject o) { return o as JsArray ?? o.Data as JsArray; }
+		static JsArray ElementsOf(JsObject o) { return o as JsArray ?? o.Data as JsArray ?? (o.Data != null && o.Shape != null ? ElementsBeside(o) : null); }
+
+		// Those of an object that holds something else already, such as a Map or a Date: under a name that nobody sees.
+		static readonly Name s_Elements = new Name(null, "elements", 0x5bd1e995, true);
+
+		static JsArray ElementsBeside(JsObject o)
+		{
+			int slot = o.Shape.Find(s_Elements);
+			return slot < 0 ? null : (JsArray)o.Slot(slot).Object;
+		}
+
+		JsArray MakeElements(JsObject o)
+		{
+			var made = new JsArray(ArrayShape, new Value[0], 0);
+			Charge(JsArray.Bytes);
+
+			if (o.Data is Trace)
+				ForgetTrace(o);
+
+			if (o.Data == null)
+				o.Data = made;
+			else
+				Define(o, s_Elements, Flags.None, Value.Of(made));
+
+			return made;
+		}
 
 		static bool FindItem(JsObject from, int at, out Value value)
 		{
@@ -892,7 +931,7 @@ namespace JsEngine
 			int epoch = Epoch;
 			int slot = before.Find(name);
 
-			if (slot >= 0 && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength))
+			if (slot >= 0 && !(defines && name.IsPrivate) && v.HasItems && (before.FlagsOf(slot) & (Flags.Writable | Flags.Accessor)) == Flags.Writable && !(v.IsArray && name == NameLength))
 			{
 				Remember(ref c, before, null, slot, null, epoch);
 				o.Slot(slot).Set(ref value);
@@ -1013,6 +1052,9 @@ namespace JsEngine
 			if (d > o.Length + 1000000)
 				return Fail("RangeError", "arrays with holes as large as this are not there yet");
 
+			if (!Work((int)Math.Abs(d - o.Length) >> 3))
+				return false;
+
 			for (int k = (int)d; k < o.Length; k++)
 				o.Items[k].SetEmpty(Tag.Undefined);
 
@@ -1061,16 +1103,10 @@ namespace JsEngine
 
 			if (elements == null)
 			{
-				if (o.Data is Trace)
-					ForgetTrace(o);
-				else if (o.Data != null)
-					return FailType("elements of an object of this kind are not there yet");
-
 				if (o.IsClosed)
 					return Refuse("Cannot add property " + at + ", object is not extensible");
 
-				Charge(JsArray.Bytes);
-				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0);
+				elements = MakeElements(o);
 			}
 
 			return SetItem(elements, at, ref value, o == elements);
@@ -1103,6 +1139,9 @@ namespace JsEngine
 				Array.Resize(ref o.Items, length);
 				return SetItem(o, at, ref copy, isArray); // value can have been in the old array
 			}
+
+			if (at - o.Length > 1024 && !Work(at - o.Length >> 3))
+				return false;
 
 			for (; o.Length < at; o.Length++)
 				o.Items[o.Length].SetEmpty(Tag.Hole);
@@ -1176,6 +1215,12 @@ namespace JsEngine
 				return DeleteKey(o, at, name, out done) && Return(to, Value.Of(done)) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
 			}
 
+			if (self.IsText && (name == NameLength || at >= 0 && at < Rope.LengthOf(self.Object)))
+			{
+				Stack[to].SetBoolean(false);
+				return Refuse("Cannot delete property '" + KeyText(at, name) + "' of [object String]");
+			}
+
 			if (o == null)
 			{
 				if (self.IsNullish)
@@ -1226,7 +1271,7 @@ namespace JsEngine
 					if ((o.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
 					{
 						Stack[to].SetBoolean(false);
-						return Refuse("Cannot delete property '" + name + "' of " + NameOfObject(ref self));
+						return Refuse("Cannot delete property '" + name + "' of " + (self.IsFunction ? Shortened(TextOf(self)) : NameOfObject(ref self)));
 					}
 
 					Rebuild(o, o.Shape.Proto, slot, true, 0);

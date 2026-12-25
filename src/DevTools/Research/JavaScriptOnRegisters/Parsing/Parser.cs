@@ -25,6 +25,10 @@ namespace JsEngine.Parsing
 		public int MaxDepth = 200;
 		/// <summary>The engine's names. Without one the parse has its own.</summary>
 		public NameTable Names = null;
+		/// <summary>For the text of a direct eval: the scope with the call, the place there, and the private names that are known there.</summary>
+		public Scope Outer;
+		public EvalPlace Place;
+		public System.Collections.Generic.ICollection<string> PrivateNames;
 	}
 
 	internal sealed partial class Parser
@@ -71,6 +75,17 @@ namespace JsEngine.Parsing
 			m_MaxDepth = options.MaxDepth;
 			m_Strict = options.Module;
 
+			if (options.Outer != null)
+			{
+				m_Place = options.Place;
+				m_PrivatesAround = options.PrivateNames;
+				m_Scope = options.Outer;
+				m_Strict = options.Outer.Strict;
+				m_InClassField = m_Place.InClassField;
+				m_AllowNewTarget = m_Place.NewTarget;
+				m_AllowSuperProperty = m_Place.SuperProperty;
+			}
+
 			n_let = m_Names.Intern("let"); n_static = m_Names.Intern("static"); n_async = m_Names.Intern("async");
 			n_await = m_Names.Intern("await"); n_yield = m_Names.Intern("yield"); n_of = m_Names.Intern("of");
 			n_get = m_Names.Intern("get"); n_set = m_Names.Intern("set"); n_as = m_Names.Intern("as"); n_from = m_Names.Intern("from");
@@ -80,6 +95,12 @@ namespace JsEngine.Parsing
 			n_import = m_Names.Intern("import"); n_default = m_Names.Intern("default"); n_useStrict = "use strict";
 			InternTypeScriptNames();
 		}
+
+		readonly EvalPlace m_Place; // of a text of eval, else null
+		readonly System.Collections.Generic.ICollection<string> m_PrivatesAround;
+		int m_LastEvalAt = -1;
+
+		bool IsPrivateAround(string name) { return m_PrivatesAround != null && m_PrivatesAround.Contains(name); }
 
 		/// <summary>The tree of a file, or null and the error.</summary>
 		public static Program Parse(string source, ParserOptions options, out ParseError error)
@@ -243,6 +264,9 @@ namespace JsEngine.Parsing
 		{
 			Scope s = m_Scope;
 			m_Scope = s.Parent;
+			if (s.HasEval)
+				s.OpenToEval();
+
 			return s.Count > 0 || s.Kind <= ScopeKind.Arrow || s.Kind == ScopeKind.Class || s.Kind == ScopeKind.ClassStaticBlock || s.Kind == ScopeKind.With ? s : null;
 		}
 
@@ -363,6 +387,23 @@ namespace JsEngine.Parsing
 			}
 
 			id.Variable = caught ?? v;
+
+			// In a with the value goes to its object if that has the name; in a text of eval it is a variable of the function around the call.
+			if (caught == null && m_Place != null && !m_Strict && scope == m_ItemScope && (kind == VariableKind.Var || kind == VariableKind.Function))
+				v.IsOutside = true;
+
+			bool inWith = false;
+
+			for (Scope s = m_Scope; kind == VariableKind.Var && s != s.Function; s = s.Parent)
+				inWith |= s.Kind == ScopeKind.With;
+
+			if (caught == null && (v.IsOutside || inWith))
+			{
+				id.Variable = null;
+				id.Written = true;
+				AddRef(id);
+			}
+
 			return v;
 		}
 
@@ -439,19 +480,25 @@ namespace JsEngine.Parsing
 			{
 				string name = id.Name;
 				Scope outer = null; // the outermost function between the use and the declaration
-				bool dynamic = false;
+				bool dynamic = false, inEval = false; // the name comes from a text of eval, and s is a scope around the call
+				int at = id.Start;
 
 				for (Scope s = from; s != null; s = s.Parent)
 				{
 					Variable v = s.FindHere(name);
 
-					// A default does not see what the body declares.
-					if (v != null && s.BodyStart > id.Start && v.Kind != VariableKind.Parameter && v.Kind != VariableKind.FunctionName && v.Declared >= s.BodyStart)
+					if (v != null && v.IsOutside)
+						v = null;
+
+					if (v != null && v.Body != null && inEval && at >= s.BodyStart)
+						v = v.Body;
+
+					if (v != null && s.BodyStart > at && v.Kind != VariableKind.Parameter && v.Kind != VariableKind.FunctionName && v.Declared >= s.BodyStart)
 						v = null;
 
 					if (v != null)
 					{
-						if (outer != null && v.Kind == VariableKind.Parameter && v.LastVar >= 0 && id.Start < s.BodyStart && v.Body == null)
+						if (outer != null && !inEval && v.Kind == VariableKind.Parameter && v.LastVar >= 0 && id.Start < s.BodyStart && v.Body == null)
 						{
 							m_HasSplit = true;
 							v.Body = s.Split(v);
@@ -470,7 +517,7 @@ namespace JsEngine.Parsing
 							v.Writes++;
 						}
 
-						if (!v.NeedsCheck && (v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Class || v.Kind == VariableKind.Parameter))
+						if (!inEval && !v.NeedsCheck && (v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Class || v.Kind == VariableKind.Parameter))
 						{
 							if (dynamic || s.Kind == ScopeKind.Switch)
 								v.NeedsCheck = true;
@@ -498,8 +545,14 @@ namespace JsEngine.Parsing
 						outer = s;
 
 						// evaluated code that is not strict can declare a var here
-						if (s.HasEval && !s.Strict)
+						if (s.DeclaresByEval)
 							dynamic = true;
+
+						if (s.IsEval)
+						{
+							at = s.EvalAt;
+							inEval = true;
+						}
 					}
 					else if (s.Kind == ScopeKind.With)
 					{
@@ -518,6 +571,13 @@ namespace JsEngine.Parsing
 		{
 			var program = new Program { Module = m_Module };
 			m_ItemScope = OpenScope(m_Module ? ScopeKind.Module : ScopeKind.Script);
+
+			if (m_Place != null)
+			{
+				m_ItemScope.IsEval = true;
+				m_ItemScope.EvalAt = m_Place.At;
+			}
+
 			L.Next();
 			int mark = m_Sp, octalAt = -1;
 			bool directives = true;
@@ -532,6 +592,13 @@ namespace JsEngine.Parsing
 			program.Body = Take<Statement>(mark);
 			program.Scope = m_Scope;
 			program.Scope.Strict = m_Strict;
+
+			if (m_Scope.HasEval)
+				m_Scope.OpenToEval();
+
+			if (m_Place != null && m_InClassField && m_ArgumentsAt >= 0)
+				CheckArguments(0);
+
 			program.ContainsAwait = m_ContainsAwait;
 			m_Scope = null;
 			program.Start = 0;
@@ -833,7 +900,7 @@ namespace JsEngine.Parsing
 						Expect(T.RParen);
 						OpenScope(ScopeKind.With);
 						n.Body = ParseStatement(true);
-						CloseScope();
+						n.Scope = CloseScope();
 						return Finish(n, start);
 					}
 				case T.Debugger:
@@ -1493,6 +1560,9 @@ namespace JsEngine.Parsing
 				if (found)
 					continue;
 
+				if (m_ClassDepth == 1 && IsPrivateAround(use.Name))
+					continue;
+
 				if (m_ClassDepth == 1)
 					FailAt("Private field '#" + use.Name + "' must be declared in an enclosing class", use.Start);
 				else
@@ -1666,6 +1736,18 @@ namespace JsEngine.Parsing
 			v.Assigned = true;
 			v.Writes++;
 			f.Outer = new Identifier { Name = name, Start = f.Id.Start, End = f.Id.End, Variable = v };
+
+			if (function.HasEval)
+				Scope.OpenToEval(v);
+
+			if (function.IsEval && !function.Strict)
+			{
+				v.IsOutside = true;
+				f.Outer.Variable = null;
+				f.Outer.Written = true;
+				AddRef(f.Outer);
+				m_RefScopes[m_RefCount - 1] = function;
+			}
 		}
 
 		// From ( to the end of the body, in the function's scope. False for a signature of TypeScript without a body.

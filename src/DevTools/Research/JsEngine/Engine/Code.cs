@@ -47,6 +47,11 @@ namespace JsEngine
 		LoopLt,     // R(A)++, to C if R(A) < RK(B)
 
 		Call,       // R(B) = R(A) with this R(A + 1) and N arguments after it; N < 0: ~N of them, then those of Spread, which left the end of the list in the frame. C = 1: this is undefined
+		// Call of a function that a variable holds to which nobody assigns, with undefined as this: it is read when the arguments are there, and no register gets it.
+		CallRegister, // R(C)
+		CallCell,   // the cell in R(C)
+		CallUp,     // the variable C of the closure
+		CallValue,  // the value C that the closure took with it
 		New,        // R(B) = new R(A) ..; C = -1: super(..), for the new.target of this function, C > 0: for the new.target R(C)
 		Spread,     // the elements of R(A) into R(A) ..; N = 1: those of the rest parameter R(B), which can be under the frame (RestOnStack)
 		Ret,        // return RK(A)
@@ -89,7 +94,7 @@ namespace JsEngine
 		Method,     // the function R(C) becomes R(A)[RK(B)]; N: MemberKind, 4: static, 8: R(A) is a literal and not a class
 		SetProto,   // the prototype of the literal R(A) = R(B)
 		CopyProperties, // ...R(B) in the literal R(A)
-		RestProperties, // R(A) = what R(B) has but for the N keys from R(C) on
+		RestProperties, // R(A) = what R(B) has but for the N keys from R(C) on; N < 0: their number is in R(C), before them
 		CheckObject, // an error if R(A) is undefined or null
 		IteratorNext, // R(B) = the next value of the iterator R(A), or undefined
 		IteratorRest, // R(B) = an array of those that are left
@@ -106,10 +111,21 @@ namespace JsEngine
 		AsyncValue, // R(B), awaited, = the value; R(A + 3) = whether that was the end
 		AsyncClose, // R(B) = what to await when the loop is left
 		KeysIn,     // R(A) = the array of the names that for (x in R(A)) visits
-		AddList,    // ...R(B) at the end of the array R(A)
+		AddList,    // ...R(B) at the end of the array R(A); N = 1: R(B) is an array of the engine, whose iterator nobody asks for
 		Import,     // R(A) = import(R(B), R(B + 1)) in the module with the name K[C]
+		Data,       // R(A) = a copy of the DataLiteral K[B]
 		Power,      // R(A) = R(B) ** R(C)
 		Using,      // R(A) = what collects the values of `using` in a block; N = 1, 2: R(B) goes into it, 2: with await; 3: the error R(B) does
+		FindName,   // R(A) = the object R(B) if it has the name C, for with and eval, else undefined
+		GetHeld,    // R(A) = the name C of the object R(B) that FindName found; N = 1: no error when it is gone
+		SetHeld,    // the name B of the object R(A) = RK(C)
+		HeldThis,   // R(A) = the object R(B) if it is that of a with, else undefined: the this of a call
+		ToObject,   // R(A) as an object
+		EvalVariables, // R(A) = a new object for the variables that eval declares
+		DeclareIn,  // the variable B in that object R(A); N = 1: = R(C), a function
+		IsEval,     // R(A) = whether R(B) is the eval of the language
+		DirectEval, // R(A) = eval(R(B)) with this, arguments and new.target in R(C) ..; N = 1: R(B) is a list. The next instruction, Site, says which EvalSite
+		Site,
 		UsingEnd,   // a step of disposing of what is in R(A): R(A + 1) = whether R(C) has to be awaited; R(B) is that of the finally
 	}
 
@@ -201,6 +217,9 @@ namespace JsEngine
 			foreach (Name name in Names)
 				changes |= name.IsPrivate && names.ContainsKey(name);
 
+			foreach (EvalSite site in Sites)
+				changes |= site.Private != null;
+
 			foreach (Value v in K)
 				changes |= v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object);
 
@@ -212,6 +231,7 @@ namespace JsEngine
 			copy.Caches = new PropertyCache[Caches.Length];
 			copy.Names = System.Array.ConvertAll(Names, name => names.ContainsKey(name) ? names[name] : name);
 			copy.K = System.Array.ConvertAll(K, v => v.Is(Tag.Symbol) && names.ContainsKey((Name)v.Object) ? Value.Of(Tag.Symbol, names[(Name)v.Object]) : v);
+			copy.Sites = System.Array.ConvertAll(Sites, s => s.With(names));
 			copy.Classes = System.Array.ConvertAll(Classes, c => c.Again());
 			copy.CopiedBytes = 300 + 48 * Names.Length + 16 * K.Length;
 
@@ -233,6 +253,7 @@ namespace JsEngine
 		public string Source;
 		public int Start, End; // in the source
 		public FunctionCode[] Functions;
+		public EvalSite[] Sites; // of its calls of eval
 		public Capture[] Captures;
 		public Capture[] Values; // Cells: a value of the function around it; Value: one of its registers
 		public ObjectLiteral[] Objects;
@@ -251,6 +272,17 @@ namespace JsEngine
 		public int Arguments; // the register for `arguments`, or -1
 		public bool HasPlainArguments; // `arguments` is not tied to the parameters, and arguments.callee is an error
 		public int Length; // as a script sees it: the parameters before the first with a default
+
+		// A script can make functions out of texts, as many and as long as it likes.
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + Places.Length + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length);
+			meter.Add(Source);
+			meter.Add(K, K.Length);
+
+			foreach (FunctionCode inner in Functions)
+				meter.Add(inner);
+		}
 		public DebugInfo Debug; // null if there was no debugger when it was compiled
 	}
 }

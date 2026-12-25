@@ -191,7 +191,7 @@ namespace JsEngine
 		{
 			m = null;
 
-			if (type != null && type != "json")
+			if (type != null && type != "json" && type != "text")
 				return FailType("Import attribute type '" + type + "' is not supported");
 
 			ModuleSource source = ModuleLoader != null ? ModuleLoader(specifier, referrer) : null;
@@ -216,7 +216,13 @@ namespace JsEngine
 				if (!Hold(6, out own, out before))
 					return false;
 
-				bool ok = ReadJson(source.Text, own);
+				bool ok = true;
+
+				if (type == "json")
+					ok = ReadJson(source.Text, own);
+				else
+					Stack[own] = Value.Of(source.Text);
+
 				m.Own["default"] = new Cell { Value = Stack[own] };
 				m.Exports["default"] = new ModuleImport { Own = "default" };
 				m.Imported = new Module[0];

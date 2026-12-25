@@ -14,6 +14,13 @@ namespace JsEngine
 
 		void SetupArray()
 		{
+			var hidden = new PlainObject(NewRoot(null)); // from a with
+
+			foreach (string name in new[] { "at", "copyWithin", "entries", "fill", "find", "findIndex", "findLast", "findLastIndex", "flat", "flatMap", "includes", "keys", "toReversed", "toSorted", "toSpliced", "values" })
+				AddProperty(hidden, NameOf(name, true), Flags.All, Value.Of(true));
+
+			Define(ArrayProto, SymbolUnscopables, Flags.Configurable, Value.Of(hidden));
+
 			JsFunction array = m_Array = Constructor("Array", 1, ArrayProto, (r, at, n, to) => r.NewArray(at, n, to));
 			Method(PropertiesOf(array), "isArray", 1, (r, at, n, to) =>
 			{
@@ -153,8 +160,13 @@ namespace JsEngine
 				if (!r.Work(o.Length >> 2))
 					return false;
 
-				while (k >= 0 && !Value.StrictEquals(ref o.Items[k], ref wanted))
+				while (k >= 0 && !r.AreSame(ref o.Items[k], ref wanted))
+				{
 					k--;
+
+					if (r.CountedOut())
+						return false;
+				}
 
 				r.Stack[to].SetNumber(Math.Max(k, -1));
 				return true;
@@ -200,21 +212,42 @@ namespace JsEngine
 			Copying("toReversed", 0, (r, at, n, to) => { var o = (JsArray)r.Stack[at].Object; Array.Reverse(o.Items, 0, o.Length); return r.Return(to, r.Stack[at]); });
 			Copying("toSorted", 1, (r, at, n, to) => r.Sort(at, n) && r.Return(to, r.Stack[at]));
 			Copying("toSpliced", 2, (r, at, n, to) => { Value o = r.Stack[at]; return Splice(r, at, n, to) && r.Return(to, o); });
-			Copying("with", 2, (r, at, n, to) =>
+			Method(ArrayProto, "with", 2, (r, at, n, to) =>
 			{
-				var o = (JsArray)r.Stack[at].Object;
-				double d;
+				double length, d;
+				int c;
 
-				if (!r.WholeArgument(at, n, 0, out d))
+				if (!r.ThisObject(at) || !r.Reserve(2, out c) || !r.GetLength(at, r.NameLength, c, out length) || !r.WholeArgument(at, n, 0, out d))
 					return false;
 
-				d = d < 0 ? d + o.Length : d;
+				d = d < 0 ? d + length : d;
 
-				if (d < 0 || d >= o.Length)
+				if (d < 0 || d >= length)
 					return r.Fail("RangeError", "Invalid index : " + r.TextOf(r.Argument(at, n, 0)));
 
-				o.Items[(int)d] = r.Argument(at, n, 1);
-				return r.Return(to, r.Stack[at]);
+				if (length > uint.MaxValue)
+					return r.Fail("RangeError", "Invalid array length");
+
+				if (!r.Room(JsArray.Bytes + 16L * (long)length) || !r.Work((int)Math.Min(length, 1 << 28)))
+					return false;
+
+				JsArray made = r.MakeArray(new Value[(int)length], (int)length);
+				r.Stack[c + 1] = Value.Of(made);
+
+				// The one that it replaces is not asked for.
+				for (int k = 0; k < made.Length; k++)
+				{
+					Value key = Value.Of((double)k);
+
+					if (k == d)
+						made.Items[k] = r.Argument(at, n, 1);
+					else if (r.ReadElement(ref r.Stack[at], ref key, c))
+						made.Items[k].Set(ref r.Stack[c]);
+					else
+						return false;
+				}
+
+				return r.Return(to, Value.Of(made));
 			});
 		}
 
@@ -689,14 +722,15 @@ namespace JsEngine
 			if (n > 0)
 				count = n == 1 ? length - from : (int)Math.Max(0, Math.Min(d, length - from));
 
-			// The arguments can have taken items away.
+			// The arguments can have taken items away, and so can the class of what it gives.
 			Value before = Value.Of((double)length);
 
 			if (o.Length != length && !r.SetLength(o, ref before))
 				return false;
 
 			int made;
-			return r.Reserve(1, out made) && r.OpenSpecies(at, count, made) && r.Part(o, from, count, out gone) && r.FillSpecies(made, gone, true, to) && r.PutIn(o, from, count, at + 3, Math.Max(0, n - 2));
+			return r.Reserve(1, out made) && r.OpenSpecies(at, count, made) && r.Part(o, from, count, out gone) && r.FillSpecies(made, gone, true, to)
+				&& (o.Length == length || r.SetLength(o, ref before)) && r.PutIn(o, from, count, at + 3, Math.Max(0, n - 2));
 		}
 
 		static bool CopyWithin(Runtime r, int at, int n, int to)
@@ -851,8 +885,11 @@ namespace JsEngine
 			{
 				ref Value item = ref o.Items[k];
 
-				if (Value.StrictEquals(ref item, ref wanted) || nothing && item.IsHole || nan && item.IsNumber && double.IsNaN(item.Number))
+				if (AreSame(ref item, ref wanted) || nothing && item.IsHole || nan && item.IsNumber && double.IsNaN(item.Number))
 					found = k;
+
+				if (CountedOut())
+					return false;
 			}
 
 			// An argument took the last ones away.
@@ -890,7 +927,7 @@ namespace JsEngine
 				return false;
 
 			var parts = new string[o.Length];
-			long length = 0;
+			long length = 0, held = m_HeldBytes;
 			m_Joining.Add(o);
 			bool ok = true;
 
@@ -898,19 +935,20 @@ namespace JsEngine
 			{
 				Value item = Item(o, k);
 				parts[k] = "";
-				ok = item.IsNullish || ToText(ref item, out parts[k]);
+				ok = item.IsNullish || ToText(ref item, out parts[k]) && (item.IsText || HoldText(parts[k]));
 
 				if (ok)
 					length += parts[k].Length + separator.Length;
 			}
 
 			m_Joining.Remove(o);
+			ok = ok && RoomForText(length);
+			m_HeldBytes = held;
 
-			if (!ok || !RoomForText(length))
-				return false;
+			if (ok)
+				text = string.Join(separator, parts);
 
-			text = string.Join(separator, parts);
-			return true;
+			return ok;
 		}
 
 		// ---- sort ----
@@ -924,6 +962,14 @@ namespace JsEngine
 		// Sorts the array at Stack[at]: what is undefined after everything else, holes at the end. Two lists of places are merged, so nothing gets lost whatever the
 		// function says, and equal ones stay in their order.
 		bool Sort(int at, int count)
+		{
+			long held = m_HeldBytes;
+			bool ok = SortItems(at, count);
+			m_HeldBytes = held;
+			return ok;
+		}
+
+		bool SortItems(int at, int count)
 		{
 			JsFunction f = null;
 			Value by = Argument(at, count, 0);
@@ -966,7 +1012,7 @@ namespace JsEngine
 				{
 					Value item = items[k];
 
-					if (!ToText(ref item, out texts[k]) || !Room(item.IsText ? 0 : 24 + 2 * texts[k].Length) || !Work(1))
+					if (!ToText(ref item, out texts[k]) || !item.IsText && !HoldText(texts[k]) || !Work(1))
 						return false;
 				}
 			}
@@ -1031,7 +1077,7 @@ namespace JsEngine
 		{
 			after = false;
 
-			if (!Work(1))
+			if (!Work(f == null ? 1 + (Math.Min(texts[a].Length, texts[b].Length) >> 6) : 1))
 				return false;
 
 			if (f == null)

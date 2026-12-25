@@ -1284,6 +1284,14 @@ namespace JsEngine
 
 		bool ReplaceSlow(int at, string s, JsFunction f, string template, int to)
 		{
+			long held = m_HeldBytes;
+			bool ok = ReplaceByResults(at, s, f, template, to);
+			m_HeldBytes = held;
+			return ok;
+		}
+
+		bool ReplaceByResults(int at, string s, JsFunction f, string template, int to)
+		{
 			int c, last = 0;
 			string flags, matched;
 
@@ -1321,9 +1329,11 @@ namespace JsEngine
 
 			StringBuilder b = TakeBuilder();
 			int top = m_NativeTop;
+			long held = m_HeldBytes;
 
 			for (int n = 0; n < results.Length; n++)
 			{
+				m_HeldBytes = held;
 				double length, position;
 				string text = null;
 				Stack[c + 1].Set(ref results.Items[n]);
@@ -1340,7 +1350,7 @@ namespace JsEngine
 				var texts = new string[groups];
 
 				for (int k = 0; k < groups; k++)
-					if (!GetItemText(c + 1, k + 1, c + 2, out texts[k]))
+					if (!GetItemText(c + 1, k + 1, c + 2, out texts[k]) || texts[k] != null && !HoldText(texts[k]))
 						return false;
 
 				Value result = Stack[c + 1];

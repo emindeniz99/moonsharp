@@ -188,7 +188,7 @@ namespace JsEngine
 					Instr call = code.Code[pc - 1];
 					int a = frame.Base + call.A;
 
-					if ((call.Op == Op.Call || call.Op == Op.New) && Stack[a].IsFunction && ((JsFunction)Stack[a].Object).Native != null)
+					if ((call.Op >= Op.Call && call.Op <= Op.New) && Stack[a].IsFunction && ((JsFunction)Stack[a].Object).Native != null)
 					{
 						var f = (JsFunction)Stack[a].Object;
 
@@ -392,7 +392,7 @@ namespace JsEngine
 			start = -1;
 			end = SkipBack(s, end);
 
-			if (end == 0 || depth > 20)
+			if (end <= 0 || depth > 20)
 				return Something;
 
 			char last = s[end - 1];
@@ -580,7 +580,7 @@ namespace JsEngine
 
 			code = m_Frames[m_FrameCount - 1].Function.Code;
 			pc = m_Pc - 1;
-			return pc >= 0 && pc < code.Code.Length && code.Code[pc].Op != Op.Call && code.Code[pc].Op != Op.New;
+			return pc >= 0 && pc < code.Code.Length && (code.Code[pc].Op < Op.Call || code.Code[pc].Op > Op.New);
 		}
 
 		// const { name } = v, where v is undefined or null; name is null for a pattern without one.
@@ -599,7 +599,10 @@ namespace JsEngine
 				if (name != null)
 					for (; k < s.Length && s[k] != '}'; k++)
 						if (s[k] == '{' || s[k] == '[' || s[k] == '(')
-							k = Behind(s, k) - 1;
+						{
+							int end = Behind(s, k);
+							k = end < 0 ? s.Length : end - 1; // -1: a quote in a pattern has led it astray
+						}
 
 				for (k = name != null ? k + 1 : k; k < s.Length && IsBlank(s[k]); k++) { }
 
@@ -641,10 +644,28 @@ namespace JsEngine
 
 		static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
 
-		// An object by its class: #<Object>.
+		// An object by its class: #<Object>, or [object Date] if it has a toString of its own.
+		string ClassOf(JsObject o)
+		{
+			if (o.Kind == ObjectKind.Error)
+				return HeaderOf(o);
+
+			int slot = -1;
+			JsObject from = o;
+
+			for (; from != null && (slot = from.Shape.Find(NameToString)) < 0; from = from.Shape.Proto) { }
+
+			if (from == ObjectProto)
+				return "#<" + TypeName(o) + ">";
+
+			Value inner = Unbox(Value.Of(o));
+			string kind = o.Kind == ObjectKind.RegExp ? "RegExp" : inner.IsText ? "String" : inner.IsNumber ? "Number" : inner.IsBoolean ? "Boolean" : inner.Type == Tag.Symbol ? "Symbol" : o.Data is DateData ? "Date" : "Object";
+			return "[object " + PlainText(o, SymbolToStringTag, kind) + "]";
+		}
+
 		string NameOfObject(ref Value v)
 		{
-			return v.IsArray ? "[object Array]" : v.IsObject && Unbox(v).IsText ? "[object String]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? "#<" + TypeName((JsObject)v.Object) + ">" : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
+			return v.IsArray ? "[object Array]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? ClassOf((JsObject)v.Object) : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
 		}
 
 		string NameOfObject(JsObject o)

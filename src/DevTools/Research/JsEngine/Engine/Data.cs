@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using JsEngine.Parsing;
+
+namespace JsEngine
+{
+	// A literal that is only numbers, texts and other such literals: a table of a game. It is one constant, and one instruction copies it, so its length does not
+	// count for the code of the function.
+	sealed class DataLiteral
+	{
+		public Value[] Items; // a DataLiteral inside has the Tag.Literal
+		public ObjectLiteral Object; // null for an array
+		public int Count; // of all values, those inside too
+
+		public const int Fewest = 32; // with less, separate instructions are as good
+	}
+
+	sealed partial class Compiler
+	{
+		// The value of e when it is data, else null for what is none.
+		bool IsData(Expression e, out Value v, ref int count)
+		{
+			var a = e as ArrayExpression;
+			var o = e as ObjectExpression;
+			count++;
+
+			if (a == null && o == null)
+				return IsConstant(e, out v);
+
+			v = Value.Undefined;
+			int before = count - 1;
+			var d = new DataLiteral { Items = new Value[a != null ? a.Elements.Length : o.Properties.Length] };
+			var names = o != null ? new HashSet<string>() : null;
+			var keys = o != null ? new Name[o.Properties.Length] : null;
+
+			for (int k = 0; k < d.Items.Length; k++)
+			{
+				Expression one;
+
+				if (a != null)
+					one = a.Elements[k];
+				else
+				{
+					var p = o.Properties[k] as Property;
+
+					if (p == null || p.Computed || p.PropertyKind != PropertyKind.Init || p.Method)
+						return false;
+
+					string key = KeyText(p.Key);
+
+					if (Runtime.IndexOf(key) >= 0 || key == "__proto__" || !names.Add(key))
+						return false;
+
+					keys[k] = m_Runtime.NameOf(key, true);
+					one = p.Value as Expression;
+				}
+
+				if (one == null)
+					d.Items[k].SetEmpty(Tag.Hole);
+				else if (!IsData(one, out d.Items[k], ref count))
+					return false;
+			}
+
+			if (o != null)
+				d.Object = new ObjectLiteral { Keys = keys };
+
+			d.Count = count - before;
+			v = Value.Of(Tag.Literal, d);
+			return true;
+		}
+
+		// A literal that is worth it as data, into `to`.
+		bool Data(Expression e, int to)
+		{
+			Value v;
+			int count = 0;
+
+			// A value takes a character and a comma: what is shorter has too few, and nobody looks at it twice.
+			if (e.End - e.Start < 2 * DataLiteral.Fewest || !IsData(e, out v, ref count) || count < DataLiteral.Fewest)
+				return false;
+
+			EmitData((DataLiteral)v.Object, to);
+			return true;
+		}
+
+		void EmitData(DataLiteral d, int to)
+		{
+			m_K.Add(Value.Of(Tag.Literal, d));
+			Emit(Op.Data, to, m_K.Count - 1, 0);
+		}
+
+		// The elements from k on that are data, as one array; null when they are few. next: the first one that is not.
+		DataLiteral Run(Expression[] elements, int k, out int next)
+		{
+			var items = new Rows<Value>();
+			int count = 1;
+
+			for (next = k; next < elements.Length; next++)
+			{
+				Value v = Value.Of(Tag.Hole, null);
+				int more = 0;
+
+				if (elements[next] != null && !IsData(elements[next], out v, ref more))
+					break;
+
+				items.Add(v);
+				count += more;
+			}
+
+			return items.Count < DataLiteral.Fewest ? null : new DataLiteral { Items = items.ToArray(), Count = count };
+		}
+	}
+
+	sealed partial class Runtime
+	{
+		bool CopyData(DataLiteral d, int to)
+		{
+			return Room(40L * d.Count) && Work(d.Count) && Return(to, Copy(d));
+		}
+
+		// As deep as the parser lets a script nest.
+		Value Copy(DataLiteral d)
+		{
+			if (d.Object == null)
+			{
+				var items = new Value[d.Items.Length];
+
+				for (int k = 0; k < items.Length; k++)
+					items[k] = d.Items[k].Is(Tag.Literal) ? Copy((DataLiteral)d.Items[k].Object) : d.Items[k];
+
+				return Value.Of(MakeArray(items, items.Length));
+			}
+
+			var o = new PlainObject(d.Object.Shape ?? MakeLiteral(d.Object));
+			o.Make(d.Items.Length);
+
+			for (int k = 0; k < d.Items.Length; k++)
+				o.At(k) = d.Items[k].Is(Tag.Literal) ? Copy((DataLiteral)d.Items[k].Object) : d.Items[k];
+
+			return Value.Of(o);
+		}
+	}
+}

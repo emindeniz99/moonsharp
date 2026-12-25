@@ -318,15 +318,7 @@ namespace JsEngine
 			JsArray elements = ElementsOf(o);
 
 			if (elements == null)
-			{
-				if (o.Data is Trace)
-					ForgetTrace(o);
-				else if (o.Data != null)
-					return FailType("elements of an object of this kind are not there yet");
-
-				Charge(JsArray.Bytes);
-				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0);
-			}
+				elements = MakeElements(o);
 
 			if (at < elements.Length)
 			{
@@ -436,7 +428,10 @@ namespace JsEngine
 					return d.Setter != null ? CallWith(d.Setter, Value.Of(o), 1, value, Top()) : Refuse("Cannot set property " + at + " of " + NameOfObject(o) + " which has only a getter");
 
 				if ((d.Flags & Flags.Writable) == 0)
-					return Refuse("Cannot assign to read only property '" + at + "' of object '" + NameOfObject(o) + "'");
+				{
+					Value self = Value.Of(o);
+					return Refuse(ReadOnly(at, ref self));
+				}
 
 				if (x == o)
 					return PlaceItem(o, at, ref value);

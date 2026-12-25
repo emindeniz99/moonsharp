@@ -68,7 +68,8 @@ What the script gets arrives in the next `Engine.Tick`.
 
 ## Which one: C# or JavaScript?
 
-Each part was JavaScript first. µs for a call, NativeAOT and IL2CPP (Unity 6000.0.85f1, `-O3`), both x64; a phone takes longer, not measured. **Bold** is what the module does.
+Each part was JavaScript first. µs for a call, NativeAOT and IL2CPP (Unity 6000.0.85f1, `-O3`), both x64, on a cloud machine with 4 cores at
+28d975f5, the best of several runs; two runs differ by up to 10%. A phone takes longer, not measured. **Bold** is what the module does.
 
 | | in C# | in JavaScript |
 |---|---:|---:|
@@ -114,5 +115,5 @@ A game without the tick has nothing of it: at High the same bytes as before.
 - **Node 24**, line by line: 40,000 random addresses, 3,000 random values for `structuredClone`, 666 lines of encodings, and `parts.js`, which also compares which members each class has.
 - **Packages of npm** (`Tests/npm.sh`): `ky`, `axios`, `uuid`, `nanoid`, `jwt-decode`, `openapi-fetch`, `wretch`, `reconnecting-websocket`, `partysocket` and `js-base64` against a server, 21 of 21.
 - **Scripts that do harm** (`web-tests hostile SEED COUNT`): random calls with values that throw, are huge or lie, after the script has replaced parts of the library, and a network that answers twice, late, with nonsense or never.
-  The host gets a `JsException` and nothing else, and the limits for time and memory hold.
+  The host gets a `JsException` and nothing else, and the limits for time and memory hold: 600 scripts in IL2CPP, the longest call 156 ms with a limit of 150.
 - What only C# can ask (`Host.cs`), `HttpClient` and `ClientWebSocket` against a server (`network.js`), and the types (`Tests/types.sh`, with `tsc`).

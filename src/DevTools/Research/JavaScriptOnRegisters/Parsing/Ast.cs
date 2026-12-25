@@ -690,6 +690,9 @@ namespace JsEngine.Parsing
 		public Expression Value;
 		public bool Computed, Static, Accessor;
 		public Decorator[] Decorators;
+		/// <summary>The compiler's, for the field behind `accessor x`: its name in the source, and the variable that gets it if it is computed.</summary>
+		public Expression AccessorKey;
+		public Variable AccessorName;
 		public Scope Scope;
 		public PropertyDefinition() : base(NodeKind.PropertyDefinition) { }
 	}

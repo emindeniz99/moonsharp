@@ -86,7 +86,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (34)</summary>
+<details><summary><b>Limits, memory and threads</b> (36)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -122,6 +122,8 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Failed loads, empty matches and long JSON strings count as work](#failed-loads-empty-matches-and-long-json-strings-count-as-work)
 - [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
 - [Tables take less memory, and the memory limit counts less for them](#tables-take-less-memory-and-the-memory-limit-counts-less-for-them)
+- [Two threads that load into one `Script` at the same time are refused](#two-threads-that-load-into-one-script-at-the-same-time-are-refused)
+- [`Table.CollectDeadKeys` needs no memory and gives some back](#tablecollectdeadkeys-needs-no-memory-and-gives-some-back)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>
@@ -138,7 +140,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`require` names the module that does not compile](#require-names-the-module-that-does-not-compile)
 
 </details>
-<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (33)</summary>
+<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (34)</summary>
 
 - [string.format: the C sprintf port is gone from LuaBase](#stringformat-the-c-sprintf-port-is-gone-from-luabase)
 - [Script.Call finishes a tail call returned by a C# function](#scriptcall-finishes-a-tail-call-returned-by-a-c-function)
@@ -173,6 +175,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`DecoratedMessage` is never null, and a foreign function is named](#decoratedmessage-is-never-null-and-a-foreign-function-is-named)
 - [A metatable of another script is refused](#a-metatable-of-another-script-is-refused)
 - [`Table`, `Closure`, `Coroutine` and `UserData` are sealed](#table-closure-coroutine-and-userdata-are-sealed)
+- [The continuation of a tail call can end in a tail call](#the-continuation-of-a-tail-call-can-end-in-a-tail-call)
 
 </details>
 <details><summary><b>Coroutines and tasks</b> (13)</summary>
@@ -5649,6 +5652,36 @@ that it is still "value out of range". `string.unicode` gives integers. **A Lua 
 
 **Affected:** hosts that use one where C# needs a constant (an attribute, a `case`, another `const`), and any host that was compiled before:
 compile it again.
+
+## Two threads that load into one `Script` at the same time are refused
+
+**Before:** a load was refused only while a call ran on another thread. Two loads at the same moment ran into each other: exceptions such as
+`ArgumentOutOfRangeException` and `NullReferenceException`, now and then. A call could also start while another thread loaded.
+
+**After:** the second one gets the `InvalidOperationException` "Cannot enter the same MoonSharp processor from two different threads", whether it
+calls or loads. That holds for `LoadString`, `LoadFile`, `LoadStream`, `LoadFunction`, their `Do...` forms and `CreateDynamicExpression`, in
+every build. A load on another thread while nothing else runs is allowed, as before.
+
+**Affected:** hosts that load on a background thread and use the same `Script` meanwhile. Wait for the load, or use a lock.
+`ScriptOptions.CheckThreadAccess = false` turns the check off, not the danger.
+
+## The continuation of a tail call can end in a tail call
+
+**Before:** when `TailCallData.Continuation` or `ErrorHandler` returned `DynValue.NewTailCallReq(...)`, the script got the request itself as a value, and
+using it raised "Unexpected LuaType TailCallRequest".
+
+**After:** the call is made, and its results are those of the continuation. It is a call from C#, so the function it calls cannot yield.
+
+**Affected:** C# functions that return such requests; nothing worked before that does not now.
+
+## `Table.CollectDeadKeys` needs no memory and gives some back
+
+**Before:** it counted its new array on top of the old one, so with a memory limit it could raise "not enough memory", as could a script that added and removed
+keys in a table that took more than half of the limit. On a table that was more than half full it doubled the array.
+
+**After:** the array is as large as the keys that are left need, and only an array that grows is counted.
+
+**Affected:** nobody who did not get the error.
 
 ## What the original changed between 2.0.0 and the base of this fork
 

@@ -1289,10 +1289,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						var cbargs = new DynValue[] { m_Script.ChargeErrorValue(ex.ErrorValue) };
 
-						DynValue handled = csi.ErrorHandler.Invoke(new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr)), cbargs);
+						var context = new ScriptExecutionContext(this, csi.ErrorHandler, GetCurrentSourceRef(instructionPtr));
+						DynValue handled = csi.ErrorHandler.Invoke(context, cbargs);
 
-						// A handler that asks to wait or to yield: an error of its own, for the next handler.
-						ScriptRuntimeException refused = RefusedRequest(handled);
+						// A handler that asks to wait or to yield, or whose tail call fails: an error of its own, for the next handler.
+						ScriptRuntimeException refused = FinishRequest(context, ref handled);
 
 						if (refused != null)
 						{
@@ -3123,11 +3124,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// What the continuation or the error handler of a callback's tail call returns is a value of the script:
-		/// the frame of that callback is gone, so a request to wait or to yield cannot be carried out there. It was
-		/// handed to the script as a value. Null for anything else.
+		/// the frame of that callback is gone. A request for a tail call is carried out here, as a call from C#, and
+		/// <paramref name="result"/> becomes what it returns. One to wait or to yield cannot be. The error, or null.
 		/// </summary>
-		private static ScriptRuntimeException RefusedRequest(DynValue result)
+		private static ScriptRuntimeException FinishRequest(ScriptExecutionContext context, ref DynValue result)
 		{
+			if (result != null && result.Type == DataType.TailCallRequest)
+			{
+				try
+				{
+					result = context.Finish(result);
+				}
+				catch (ScriptRuntimeException ex)
+				{
+					return ex;
+				}
+			}
+
 			if (result == null || result.Type != DataType.YieldRequest)
 				return null;
 
@@ -3144,9 +3157,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ProtectedCallReturned();
 			else if (handlers.Continuation != null)
 			{
-				DynValue continued = handlers.Continuation.Invoke(new ScriptExecutionContext(this, handlers.Continuation, sourceRef),
-					new DynValue[1] { m_ValueStack.Pop().ToDynValue() });
-				ScriptRuntimeException refused = RefusedRequest(continued);
+				var context = new ScriptExecutionContext(this, handlers.Continuation, sourceRef);
+				DynValue continued = handlers.Continuation.Invoke(context, new DynValue[1] { m_ValueStack.Pop().ToDynValue() });
+				ScriptRuntimeException refused = FinishRequest(context, ref continued);
 
 				if (refused != null)
 					throw refused;

@@ -520,7 +520,37 @@ namespace JsEngine
 			ref Frame caller = ref m_Frames[m_FrameCount - 2];
 			FunctionCode code = caller.Function.Code;
 			ref Instr next = ref code.Code[caller.Pc];
-			return next.Op == Op.Unpack ? code.Patterns[next.B] : null;
+			return next.Op == Op.Unpack && next.C == 0 ? code.Patterns[next.B] : null;
+		}
+
+		// const [a, b] = an array that is iterated as arrays are. False: its iterator has to say what it has.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool TakeItems(PatternCode pattern, JsArray o, int bp)
+		{
+			int[] registers = pattern.Registers;
+
+			if (pattern.Keys != null || !IteratesPlainly(o))
+				return false;
+
+			Value[] items = o.Items;
+			int count = Math.Min(o.Length, registers.Length);
+
+			for (int k = 0; k < count; k++)
+				if (items[k].IsHole)
+					return false;
+
+			for (int k = 0; k < registers.Length; k++)
+			{
+				if (registers[k] < 0)
+					continue;
+
+				if (k < count)
+					Stack[bp + registers[k]].Set(ref items[k]);
+				else
+					Stack[bp + registers[k]].SetEmpty(Tag.Undefined);
+			}
+
+			return true;
 		}
 
 		// The same for [..] and [a, b], as long as nobody has changed how arrays are iterated.
@@ -1809,6 +1839,9 @@ namespace JsEngine
 						stack = Stack;
 						continue;
 					case Op.Unpack:
+						if (stack[bp + i.A].IsArray && TakeItems(function.Patterns[i.B], (JsArray)stack[bp + i.A].Object, bp))
+							pc = function.Patterns[i.B].After;
+
 						continue;
 					case Op.NewObject:
 						{
@@ -1869,6 +1902,23 @@ namespace JsEngine
 							if (!at.IsNumber)
 							{
 								m_Pc = pc;
+								ref Instr next = ref code[pc];
+
+								if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
+								{
+									int pair = StepPair(ref i, function.Patterns[next.B], bp);
+
+									if (pair != NoPair)
+									{
+										if (pair < 0 || --m_Countdown <= 0 && !Interrupt())
+											goto raise;
+
+										stack = Stack;
+										pc = pair == 0 ? i.C : function.Patterns[next.B].After;
+										continue;
+									}
+								}
+
 								Value last = stack[bp + i.B];
 								int step = StepIterator(bp + i.A, bp + i.B);
 

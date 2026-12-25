@@ -7,6 +7,8 @@ namespace JsEngine
 	abstract class LibraryIterator : IHeld
 	{
 		public abstract int Step(Runtime r, int to); // 1: a value in r.Stack[to], 0: the end, -1: an error
+		// The same for one that gives pairs, without the pair: its two items in r.Stack[key] and r.Stack[value]. NoPair: it gives something else.
+		public virtual int StepPair(Runtime r, int key, int value) { return Runtime.NoPair; }
 		public abstract void Visit(MemoryMeter meter);
 	}
 
@@ -20,7 +22,22 @@ namespace JsEngine
 			public IterationKind Kind;
 			double m_At;
 
-			public override int Step(Runtime r, int to)
+			public override int Step(Runtime r, int to) { return Step(r, to, Kind == IterationKind.Entries); }
+
+			public override int StepPair(Runtime r, int key, int value)
+			{
+				if (Kind != IterationKind.Entries)
+					return NoPair;
+
+				int step = Step(r, value, false);
+
+				if (step > 0)
+					r.Stack[key].SetNumber(m_At - 1);
+
+				return step;
+			}
+
+			int Step(Runtime r, int to, bool asPair)
 			{
 				if (Of.IsUndefined)
 					return 0;
@@ -56,7 +73,7 @@ namespace JsEngine
 				if (!r.ReadElement(ref Of, ref key, to))
 					return -1;
 
-				if (Kind == IterationKind.Entries)
+				if (asPair)
 				{
 					r.Charge(JsArray.Bytes + 32);
 					var pair = new Value[2];
@@ -296,6 +313,37 @@ namespace JsEngine
 
 			if (step <= 0)
 				ForgetIterator(at);
+
+			return step;
+		}
+
+		public const int NoPair = -2;
+
+		// A round of for (const [key, value] of map): the two go to their registers, and nobody makes the array of them.
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		int StepPair(ref Instr i, PatternCode pattern, int bp)
+		{
+			int at = bp + i.A;
+
+			if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
+				return NoPair;
+
+			var iterator = ((PlainObject)Stack[at].Object).Data as LibraryIterator;
+
+			if (iterator == null)
+				return NoPair;
+
+			// What the pattern has no name for goes where the pair would be.
+			int[] registers = pattern.Registers;
+			int none = bp + i.B, key = registers[0] >= 0 ? bp + registers[0] : none, value = registers.Length > 1 && registers[1] >= 0 ? bp + registers[1] : none;
+			int step = iterator.StepPair(this, key, value);
+
+			if (step == 0 || step == -1)
+				ForgetIterator(at);
+
+			for (int k = 2; step > 0 && k < registers.Length; k++)
+				if (registers[k] >= 0)
+					Stack[bp + registers[k]].SetEmpty(Tag.Undefined);
 
 			return step;
 		}

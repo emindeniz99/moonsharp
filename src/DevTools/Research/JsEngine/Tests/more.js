@@ -43,5 +43,7 @@ add("classes_update", 300, function (n) { let c = 0; for (let i = 0; i < n; i++)
 add("classes_new", 300, function (n) { let c = 0; for (let i = 0; i < n; i++) c = c + new Orc(i).x + new Elf(i).x + new Rat(i).x; return c; });
 add("list_functions", 300, function (n) { let c = 0; for (let i = 0; i < n; i++) { beings.forEach(e => { c = c + e.hp; }); c = c + beings.filter(e => e.hp > 5).map(e => e.hp).length + beings.find(e => e.bow === 2).bow; } return c; });
 add("objects_copy", 300, function (n) { const o = { a: 1, b: 2, c: 3, d: 4 }; let c = 0; for (let i = 0; i < n; i++) { const p = { ...o, e: i }; for (const k in p) c = c + p[k]; c = c + Object.keys(p).length; } return c; });
+add("pairs", 100, function (n) { const m = new Map(); for (let i = 0; i < 20; i++) m.set("id" + i, i); const at = [3, 4]; let c = 0; for (let i = 0; i < n; i++) { for (const [k, v] of m) c = c + v + k.length; const [x, y] = at; c = c + x * y; } return c; });
+add("generators", 100, function (n) { function* wait(k) { for (let i = 0; i < k; i++) yield i; return k; } function* walk(k) { const a = yield* wait(k); const b = yield a; yield b; } let c = 0; for (let i = 0; i < n; i++) for (const v of walk(10)) c = c + (v || 0); return c; });
 return games;
 })()

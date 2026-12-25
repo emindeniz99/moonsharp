@@ -55,6 +55,22 @@ namespace JsEngine
 				return 1;
 			}
 
+			public override int StepPair(Runtime r, int key, int value)
+			{
+				if (Kind != IterationKind.Entries)
+					return NoPair;
+
+				if (Place == null || !Place.Next())
+				{
+					Place = null;
+					return 0;
+				}
+
+				r.Stack[key].Set(ref Of.Keys[Place.At]);
+				r.Stack[value].Set(ref (Of.IsMap ? ref Of.Values[Place.At] : ref Of.Keys[Place.At]));
+				return 1;
+			}
+
 			public override void Visit(MemoryMeter meter)
 			{
 				meter.Count(100);

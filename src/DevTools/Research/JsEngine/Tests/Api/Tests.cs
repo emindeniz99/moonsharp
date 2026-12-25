@@ -303,6 +303,30 @@ static class Tests
 		Check.That(default(JsValue).TryGetResult(out result) && result.Type == JsType.Undefined, "undefined");
 	}
 
+	// Modules that import one another, when one of them cannot be loaded or there are very many.
+	static void WrongModules()
+	{
+		var files = new Dictionary<string, string> { ["m"] = "import 'a'; import 'missing'; export const m = 1;", ["a"] = "import 'm'; export const a = 2;", ["n"] = "import 'b'; import 'throws';", ["b"] = "import 'n'; export const b = 3;" };
+		using var engine = new Engine(new EngineOptions
+		{
+			ModuleLoader = (name, from) => name == "throws" ? throw new TimeoutException("disk") : files.ContainsKey(name) ? new JsSource(name, files[name])
+				: name.StartsWith("deep") ? new JsSource(name, name == "deep0" ? "export const x = 1;" : "export * from 'deep" + (int.Parse(name.Substring(4)) - 1) + "';") : null
+		});
+
+		// The first one that fails leaves no half of a module for the second.
+		foreach (string name in new[] { "m", "a", "m", "a" })
+			Check.That(Check.Throws<JsException>(() => engine.Import(name)).ErrorText.Contains("Cannot find module 'missing'"), name);
+
+		foreach (string name in new[] { "n", "b", "n", "b" })
+			Check.Throws<TimeoutException>(() => engine.Import(name));
+
+		files["missing"] = "export const x = 1;";
+		Check.Same(2.0, engine.Import("a").Get("a").AsNumber());
+		Check.Same(1.0, engine.Import("m").Get("m").AsNumber());
+		Check.Same(1.0, engine.Import("deep300").Get("x").AsNumber());
+		Check.That(Check.Throws<JsException>(() => engine.Import("deep100000")).ErrorText.StartsWith("RangeError: More than"), "a chain without an end");
+	}
+
 	static void Modules()
 	{
 		var files = new Dictionary<string, string>

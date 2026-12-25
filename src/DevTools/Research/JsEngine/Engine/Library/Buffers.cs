@@ -1137,6 +1137,16 @@ namespace JsEngine
 
 			static bool Join(Runtime r, int at, int to, Value by, bool local)
 			{
+				long held = r.m_HeldBytes;
+				string text;
+				bool ok = JoinTexts(r, at, by, local, out text);
+				r.m_HeldBytes = held;
+				return ok && r.Return(to, Value.Of(text));
+			}
+
+			static bool JoinTexts(Runtime r, int at, Value by, bool local, out string text)
+			{
+				text = null;
 				TypedView view;
 				string separator = ",";
 				int own;
@@ -1174,13 +1184,18 @@ namespace JsEngine
 						else
 							parts[k] = r.NumberText(item.Number);
 
-						r.Charge(24 + 2 * parts[k].Length);
+						if (!r.HoldText(parts[k]))
+							return false;
 					}
 
 					size += parts[k].Length + separator.Length;
 				}
 
-				return r.RoomForText(size) && r.Work((int)Math.Min(int.MaxValue, size >> 4)) && r.Return(to, Value.Of(string.Join(separator, parts)));
+				if (!r.RoomForText(size) || !r.Work((int)Math.Min(int.MaxValue, size >> 4)))
+					return false;
+
+				text = string.Join(separator, parts);
+				return true;
 			}
 
 			static bool Reverse(Runtime r, TypedView view)

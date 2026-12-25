@@ -123,7 +123,7 @@ namespace JsEngine
 						Name name = function.Names[i.C];
 						bool found = m_ScriptVariables.ContainsKey(name.Text);
 
-						for (JsObject o = Global; o != null && !found; o = o.Shape.Proto)
+						for (JsObject o = Global; o != null && !found; o = Above(o))
 							found = o.Shape.Find(name) >= 0;
 
 						return found ? ReadGlobal(ref function.Caches[i.C], name, a) : Return(a, Value.Undefined);
@@ -378,6 +378,8 @@ namespace JsEngine
 						AddError(d, b);
 						return true;
 					}
+				case Op.Steps:
+					return Work(i.A);
 				case Op.UsingEnd:
 					return EndUsing(a, bp + i.B, bp + i.C);
 				default: // Op.Power

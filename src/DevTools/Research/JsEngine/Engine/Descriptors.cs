@@ -425,7 +425,7 @@ namespace JsEngine
 		{
 			handled = true;
 
-			for (JsObject x = o; x != null && x.Kind != ObjectKind.View; x = x.Shape.Proto)
+			for (JsObject x = o; x != null && x.Kind != ObjectKind.View; x = Above(x))
 			{
 				Descriptor d;
 

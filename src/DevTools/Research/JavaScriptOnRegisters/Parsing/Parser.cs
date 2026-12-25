@@ -3,6 +3,7 @@
 // An error stops the lexer, which then gives EOF for ever; every loop here ends at EOF, so the parser falls out of
 // its recursion and Parse returns null with the first error. Nothing is thrown for a wrong script.
 using System;
+using System.Collections.Generic;
 
 namespace JsEngine.Parsing
 {
@@ -1444,19 +1445,26 @@ namespace JsEngine.Parsing
 		// private names: those that the classes around declare, and the uses that no class has answered yet
 		string[] m_PrivateNames = new string[8];
 		byte[] m_PrivateKinds = new byte[8];
+		int[] m_PrivateBefore = new int[8]; // the place of the same name in a class around, or -1
+		Dictionary<string, int> m_PrivatePlaces; // of the innermost one of each name
 		int m_PrivateCount, m_ClassDepth;
 		PrivateIdentifier[] m_PrivateUses = new PrivateIdentifier[8];
 		int m_PrivateUseCount;
 
 		const byte PrivateGetter = 1, PrivateSetter = 2, PrivateOther = 3, PrivateStatic = 4;
 
+		int PrivatePlace(string name)
+		{
+			int place;
+			return m_PrivatePlaces != null && m_PrivatePlaces.TryGetValue(name, out place) ? place : -1;
+		}
+
 		void DeclarePrivate(string name, byte kind, int from, int at)
 		{
-			for (int i = from; i < m_PrivateCount; i++)
-			{
-				if ((object)m_PrivateNames[i] != name)
-					continue;
+			int i = PrivatePlace(name);
 
+			if (i >= from)
+			{
 				byte had = m_PrivateKinds[i];
 
 				if ((had & PrivateStatic) == (kind & PrivateStatic) && (had & 3) + (kind & 3) == 3 && (had & 3) != 3 && (kind & 3) != 3)
@@ -1471,8 +1479,12 @@ namespace JsEngine.Parsing
 			{
 				Array.Resize(ref m_PrivateNames, m_PrivateCount * 2);
 				Array.Resize(ref m_PrivateKinds, m_PrivateCount * 2);
+				Array.Resize(ref m_PrivateBefore, m_PrivateCount * 2);
 			}
 
+			m_PrivatePlaces = m_PrivatePlaces ?? new Dictionary<string, int>();
+			m_PrivatePlaces[name] = m_PrivateCount;
+			m_PrivateBefore[m_PrivateCount] = i;
 			m_PrivateNames[m_PrivateCount] = name;
 			m_PrivateKinds[m_PrivateCount++] = kind;
 		}
@@ -1485,12 +1497,8 @@ namespace JsEngine.Parsing
 			for (int i = uses; i < m_PrivateUseCount; i++)
 			{
 				PrivateIdentifier use = m_PrivateUses[i];
-				bool found = false;
 
-				for (int k = names; k < m_PrivateCount && !found; k++)
-					found = (object)m_PrivateNames[k] == use.Name;
-
-				if (found)
+				if (PrivatePlace(use.Name) >= names)
 					continue;
 
 				if (m_ClassDepth == 1)
@@ -1503,7 +1511,12 @@ namespace JsEngine.Parsing
 				m_PrivateUses[i] = null;
 
 			m_PrivateUseCount = keep;
-			m_PrivateCount = names;
+
+			while (m_PrivateCount > names)
+			{
+				m_PrivateCount--;
+				m_PrivatePlaces[m_PrivateNames[m_PrivateCount]] = m_PrivateBefore[m_PrivateCount];
+			}
 		}
 
 		Outer EnterFunction(bool isAsync, bool generator, bool arrow)

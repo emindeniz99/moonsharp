@@ -270,9 +270,9 @@ namespace JsEngine
 		}
 
 		// The text of a property that is plain data, without calling anything.
-		static string PlainText(JsObject o, Name name, string missing)
+		string PlainText(JsObject o, Name name, string missing)
 		{
-			for (; o != null; o = o.Shape.Proto)
+			for (; o != null; o = Above(o))
 			{
 				int slot = o.Shape.Find(name);
 
@@ -292,6 +292,8 @@ namespace JsEngine
 		string TraceText(string header, TraceFrame[] frames)
 		{
 			var text = new StringBuilder(header);
+			Charge(2 * header.Length);
+			CountOnly(header.Length >> 4);
 
 			foreach (TraceFrame f in frames)
 			{
@@ -341,7 +343,7 @@ namespace JsEngine
 			if (tag.Length > 0)
 				return tag;
 
-			for (JsObject p = o.Kind == ObjectKind.Function ? null : o.Shape.Proto; p != null; p = p.Shape.Proto)
+			for (JsObject p = o.Kind == ObjectKind.Function ? null : o.Shape.Proto; p != null; p = Above(p))
 			{
 				int slot = p.Shape.Find(NameConstructor);
 
@@ -760,9 +762,13 @@ namespace JsEngine
 
 			JsFunction f = m_ThrownIn;
 			int pc = m_ThrownPc;
+			bool isLimit = m_Stopped && trace != null;
 			m_Stopped = false;
 
-			if (!ToText(ref error, out text))
+			// The error of a limit has no time and no memory left for a method.
+			if (isLimit)
+				text = HeaderOf((JsObject)error.Object);
+			else if (!ToText(ref error, out text))
 				text = "an error without a text";
 
 			if (trace != null)

@@ -216,6 +216,25 @@ stops "$T" 200 $all "$R"' let p = ""; for (let k = 0; k < 20000; k++) p += "(?<a
 stops "$T" 200 $all "$R"' f("\\p{RGI_Emoji}".repeat(3000), "v");'
 stops "$T" 200 $all "$R"' f("\\p{L}".repeat(20000) + "[^\\P{Ll}]".repeat(5000), "iu");'
 stops "$T" 200 $all 'new RegExp("[a-c]".repeat(240000) + "d").test("a".repeat(1000000));'
+# Thousands of instructions between two jumps back or calls count too, and so does a class with many names.
+stops "$T" 200 $all 'const f = new Function("o", "while (true) { " + "o.b=o.a**2.5%7;".repeat(4000) + " }"); f({ a: 1.1 });'
+stops "$T" 200 $all 'const f = new Function("o", "return " + "o.a*2+".repeat(8000) + "1"), o = { a: 1 }; while (true) f(o);'
+stops "$T" 200 $all 'const f = new Function("o", "for (const x of o) { " + "o.b=o.a**2.5%7;".repeat(4000) + " }"); const a = Array(1000).fill(1); a.a = 1.1; while (true) f(a);'
+stops "$T" 200 $all 'let s = "class A {"; for (let k = 0; k < 30000; k++) s += "#k" + k + ";"; s += " m() {"; for (let k = 0; k < 30000; k++) s += "this.#k" + k + ";"; while (true) try { new Function(s + "} }"); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }'
+# What the console shows has an end, with long names too.
+stops "undefined" 9000 $all 'const o = {}; for (let k = 0; k < 90; k++) o["x".repeat(100000) + k] = 1; console.table(Array(900).fill(o));'
+stops "undefined" 9000 $all 'const e = new Error("x\n".repeat(500000)); let o = e; for (let k = 0; k < 40; k++) o = [o, o, o]; console.dir(o, { depth: 50 });'
+# To make a text takes time, also for a host that sets no limit for memory.
+L='const s = "x".repeat(1000000);'
+for one in 's.concat(s)' 's.anchor(s)' 's.big()' 'String(Symbol(s))' 'String(new Error(s))' 'Error.captureStackTrace({ __proto__: new Error(s) })' 'new AggregateError(Array(100000))' 'JSON.parse("9".repeat(100000))'; do stops "$T" 200 100000000000 "$L while (true) { $one; }"; done
+# Each of many prototypes is a step.
+P='let p = Object.create(null); for (let k = 0; k < 200000; k++) p = Object.create(p);'
+for one in '"x" in p' 'Reflect.get(p, "x")' 'Reflect.set(p, "x", 1); delete p.x' 'p[5]' 'p[5] = 1; delete p[5]' 'Iterator.from({ __proto__: p, next() { } })' 'JSON.stringify({ a: p })' 'try { String(p); } catch (e) { }' 'try { p.x(); } catch (e) { }' 'new Error("x", p)' \
+  'console.log(p)' 'const a = [, 1]; Object.setPrototypeOf(a, p); Array.prototype.indexOf.call(a, 1)' 'Object.setPrototypeOf({}, p)' 'Object.prototype.__lookupGetter__.call(p, "x")'; do stops "$T" 500 $all "$P while (true) { $one; }"; done
+stops "$T" 500 $all 'let p = {}; while (true) p = { __proto__: p };'
+stops "$T" 500 $all 'let p = {}; for (let k = 0; k < 200000; k++) p = new Proxy(p, {}); while (true) Array.isArray(p);'
+stops "$T" 500 $all 'const s = " ".repeat(4000000); while (true) parseInt(s, 1);'
+stops "$M" 9000 10000000 'Number.prototype.toLocaleString = () => "x".repeat(1000000) + Math.random(); new Uint8Array(100000).toLocaleString();'
 # A long literal is one instruction.
 L="$(python3 -c 'print("[" + "1,[2,{a:3}]," * 5000 + "]")')"
 stops "$T" 200 $all "while (true) $L;"

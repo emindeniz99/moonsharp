@@ -336,6 +336,7 @@ namespace JsEngine
 			if (!Room(TreeBytes(source)))
 				return false;
 
+			CountOnly((int)Math.Min(4L * source.Length, int.MaxValue / 2));
 			Parsing.ParseError error;
 			Parsing.Program program = Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error);
 

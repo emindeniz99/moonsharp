@@ -66,7 +66,8 @@ namespace JsEngine
 					|| !r.Stack[end].IsUndefined && !r.ToText(ref r.Stack[end], out message))
 					return false;
 
-				return r.Return(to, Value.Of(message.Length == 0 ? name : name.Length == 0 ? message : name + ": " + message));
+				return message.Length == 0 || name.Length == 0 ? r.Return(to, Value.Of(name.Length == 0 ? message : name))
+					: r.RoomForText((long)name.Length + message.Length + 2) && r.Return(to, Value.Of(name + ": " + message));
 			});
 		}
 
@@ -82,7 +83,7 @@ namespace JsEngine
 
 			Name cause = NameOf("cause", true);
 
-			for (JsObject o = ObjectOf(ref options); o != null; o = o.Shape.Proto)
+			for (JsObject o = ObjectOf(ref options); o != null; o = Above(o))
 			{
 				if (o.Shape.Find(cause) < 0)
 					continue;

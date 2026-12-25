@@ -141,6 +141,7 @@ namespace JsEngine
 
 			try
 			{
+				CountOnly((int)Math.Min(8L * source.Length, int.MaxValue / 2));
 				f = Compiler.CompileScript(this, source, false, true);
 			}
 			catch (JsError e)

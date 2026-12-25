@@ -16,6 +16,8 @@ namespace JsEngine
 			return new Name(null, description, unchecked(++m_SymbolCount * (int)2654435769));
 		}
 
+		bool SymbolText(Name symbol, int to) { return RoomForText(symbol.Description?.Length ?? 0) && Return(to, Value.Of(symbol.ToString())); }
+
 		void SetupSymbol()
 		{
 			JsFunction symbol = Constructor("Symbol", 0, SymbolProto, (r, at, n, to) =>
@@ -56,7 +58,7 @@ namespace JsEngine
 				Name found;
 				return r.Return(to, name.Description != null && r.m_SymbolsByKey.TryGetValue(name.Description, out found) && found == name ? Value.Of(name.Description) : Value.Undefined);
 			});
-			Method(SymbolProto, "toString", 0, (r, at, n, to) => r.Stack[at].Is(Tag.Symbol) ? r.Return(to, Value.Of(r.Stack[at].Object.ToString())) : r.FailType("Symbol.prototype.toString was called on something else"));
+			Method(SymbolProto, "toString", 0, (r, at, n, to) => r.Stack[at].Is(Tag.Symbol) ? r.SymbolText((Name)r.Stack[at].Object, to) : r.FailType("Symbol.prototype.toString was called on something else"));
 			Method(SymbolProto, "valueOf", 0, (r, at, n, to) => r.Stack[at].Is(Tag.Symbol) ? r.Return(to, r.Stack[at]) : r.FailType("Symbol.prototype.valueOf was called on something else"));
 			Getter(SymbolProto, "description", (r, at, n, to) =>
 			{

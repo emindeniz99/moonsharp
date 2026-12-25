@@ -21,7 +21,7 @@ namespace JsEngine
 				string s = "";
 
 				if (r.NewTarget == null && r.Argument(at, n, 0).Is(Tag.Symbol))
-					return r.Return(to, Value.Of(r.Stack[at + 1].Object.ToString()));
+					return r.SymbolText((Name)r.Stack[at + 1].Object, to);
 
 				bool boxed = r.NewTarget != null;
 

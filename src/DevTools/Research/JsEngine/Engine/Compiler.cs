@@ -287,6 +287,7 @@ namespace JsEngine
 				Emit(Op.StartAsync, 0, 0, 0);
 
 			int start = Here;
+			CountLong(f);
 
 			// With defaults and patterns a parameter can be read by a function that was made before it has its value, if a default can call one. This decides
 			// whether it is in a cell, so it comes before the registers are given out.
@@ -1505,6 +1506,7 @@ namespace JsEngine
 						Condition(w.Test, false, loop.Breaks);
 						m_Next = save;
 						int body = Here;
+						CountLong(w);
 						Statement(w.Body);
 						Patch(loop.Continues, Here);
 						Note(w.Test.Start);
@@ -1519,6 +1521,7 @@ namespace JsEngine
 						Loop loop = Open(true, false);
 						var yes = new List<int>();
 						int body = Here;
+						CountLong(w);
 						Statement(w.Body);
 						Patch(loop.Continues, Here);
 						Note(w.Test.Start);
@@ -1896,6 +1899,7 @@ namespace JsEngine
 
 			m_Next = save;
 			int body = Here;
+			CountLong(f);
 			Statement(f.Body);
 			Patch(loop.Continues, Here);
 			Note((f.Update ?? f.Test ?? (Node)f).Start);
@@ -1931,6 +1935,16 @@ namespace JsEngine
 			}
 
 			Close(loop);
+		}
+
+		// The limits are looked at after some thousand jumps back and calls, whatever is between two of them. So thousands of instructions there count too: by the
+		// length of the source, which is known before them. What is shorter has no instruction for it.
+		void CountLong(Node n)
+		{
+			int steps = n.End - n.Start >> 7;
+
+			if (steps >= 16)
+				Emit(Op.Steps, Math.Min(steps, short.MaxValue), 0, 0);
 		}
 
 		void NextCells(Scope scope)
@@ -2026,6 +2040,8 @@ namespace JsEngine
 			}
 			else
 				loop.Breaks.Add(Emit(Op.ForOf, state, to, 0));
+
+			CountLong(f);
 
 			int start = Here;
 

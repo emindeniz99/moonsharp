@@ -112,6 +112,7 @@ namespace JsEngine
 		Power,      // R(A) = R(B) ** R(C)
 		Using,      // R(A) = what collects the values of `using` in a block; N = 1, 2: R(B) goes into it, 2: with await; 3: the error R(B) does
 		UsingEnd,   // a step of disposing of what is in R(A): R(A + 1) = whether R(C) has to be awaited; R(B) is that of the finally
+		Steps,      // here begins a round of a long loop or a long function, which counts as A calls for the limits
 	}
 
 	struct Instr

@@ -231,7 +231,7 @@ namespace JsEngine
 			if (o.IsClosed || o == ObjectProto)
 				return false;
 
-			for (JsObject p = proto; p != null; p = p.Shape.Proto)
+			for (JsObject p = proto; p != null; p = Above(p))
 				if (p == o)
 					return false;
 
@@ -344,7 +344,7 @@ namespace JsEngine
 
 			if (slot < 0 || (Global.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
 			{
-				for (JsObject o = Global; o != null; o = o.Shape.Proto)
+				for (JsObject o = Global; o != null; o = Above(o))
 					if (o.Shape.Find(name) >= 0)
 						return GetFrom(o, Value.Of(Global), name, to);
 
@@ -387,7 +387,7 @@ namespace JsEngine
 			{
 				bool found = false;
 
-				for (JsObject o = Global; o != null && !found; o = o.Shape.Proto)
+				for (JsObject o = Global; o != null && !found; o = Above(o))
 					found = o.Shape.Find(name) >= 0;
 
 				if (!found)
@@ -435,7 +435,7 @@ namespace JsEngine
 			if (ReadLength(ref v, name, to))
 				return true;
 
-			for (JsObject o = start; o != null; o = o.Shape.Proto)
+			for (JsObject o = start; o != null; o = Above(o))
 			{
 				int slot = o.Shape.Find(name);
 
@@ -574,7 +574,7 @@ namespace JsEngine
 
 			if (name != null)
 			{
-				for (JsObject o = start; o != null; o = o.Shape.Proto)
+				for (JsObject o = start; o != null; o = Above(o))
 				{
 					int slot = o.Shape.Find(name);
 
@@ -718,7 +718,7 @@ namespace JsEngine
 			if (o == null || o.Kind != ObjectKind.View && !m_ViewIsProto || at < 0 && !IsNumeral(name))
 				return null;
 
-			for (; o != null; o = o.Shape.Proto)
+			for (; o != null; o = Above(o))
 			{
 				Value item;
 
@@ -825,7 +825,7 @@ namespace JsEngine
 			if (EndsAtProxy(start))
 				return GetKey(start, at, null, self, to);
 
-			for (JsObject o = start; o != null; o = o.Shape.Proto)
+			for (JsObject o = start; o != null; o = Above(o))
 			{
 				Value found;
 
@@ -883,7 +883,7 @@ namespace JsEngine
 			if (!found && EndsAtProxy(o))
 				return HasKey(o, at, name, out found) && Return(to, Value.Of(found));
 
-			for (; o != null && !found; o = o.Shape.Proto)
+			for (; o != null && !found; o = Above(o))
 			{
 				Value item;
 				found = at >= 0 ? FindItem(o, at, out item) || m_HasOdd && AccessorAt(o, at) != null : name != null && o.Shape.Find(name) >= 0;
@@ -957,7 +957,7 @@ namespace JsEngine
 			if (EndsAtProxy(start))
 				return PutThrough(start, -1, name, value, v);
 
-			for (JsObject o = start; o != null; o = o.Shape.Proto)
+			for (JsObject o = start; o != null; o = Above(o))
 			{
 				int slot = o.Shape.Find(name);
 

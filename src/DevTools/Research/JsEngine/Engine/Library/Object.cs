@@ -458,7 +458,7 @@ namespace JsEngine
 					if (!r.ToObject(r.Stack[at], out x) || !r.KeyOf(ref key, false, out place, out name))
 						return false;
 
-					for (; x != null; x = x.Shape.Proto)
+					for (; x != null; x = r.Above(x))
 					{
 						Descriptor d;
 

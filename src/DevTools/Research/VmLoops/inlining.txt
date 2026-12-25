@@ -69,12 +69,13 @@ Processor:ToFloat 2
 Processor:TryFastCall 1
 Processor:TryFastCall55 1
 Processor:UseResults 1
-Table:CheckOwnership 1
+Table:CheckOwnership 2
 Table:FindBorder 2
 Table:SetString 1
-Table:TryGetArrayValue 2
-Table:TrySetArrayValue 1
+Table:TryGetArrayValue 1
+Table:TryGetListValue 1
 Table:TrySetEntry 1
+Table:TrySetListValue 1
 Upvalue:get_Slot 2
 ValueStack:PushCopies 9
 ValueStack:PushCopy 7

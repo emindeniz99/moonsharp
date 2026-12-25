@@ -19,7 +19,7 @@ namespace JsEngine
 						return false;
 
 					// Of a class that extends this one the constructor is no part of the way to the error either.
-					JsObject error = r.MakeError(r.m_ErrorProtos[name], message, r.NewTarget != null && r.NewTarget.Native == null ? r.NewTarget : null);
+					JsObject error = r.MakeError(proto, message, r.NewTarget != null && r.NewTarget.Native == null ? r.NewTarget : null);
 					return r.AddCause(error, r.Argument(at, n, 1)) && r.Return(to, Value.Of(error));
 				});
 				Define(proto, NameName, Flags.Writable | Flags.Configurable, Value.Of(name));

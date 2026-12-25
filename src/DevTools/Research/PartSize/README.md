@@ -17,4 +17,13 @@ WITHOUT="json io os" src/DevTools/Research/UnityLocal/size.sh DATA /tmp/parts th
 The last column is the last line that the program wrote: `abab42`, or an error when it needs the part. The size counts either way.
 A minute for each with ccache.
 
-Cited by [2026-12-25-binding-size.md](../../../../docs/research/2026-12-25-binding-size.md#what-each-part-costs-a-download).
+For another library, `LIBRARY` of `size.sh` is a folder with its DLLs, and the tool runs on a copy of them before. [jint.txt](jint.txt) has
+the parts of Jint 4.18.2; `~` in it is a pattern for a whole class name with its namespace. Neither Jint nor Acornima is in this folder.
+
+```sh
+REFERENCES=DATA/NetStandard/ref/2.1.0:DATA/NetStandard/compat/2.1.0/shims/netfx:COPY \
+  dotnet /tmp/partsize/PartSize.dll COPY/Jint.dll src/DevTools/Research/PartSize/jint.txt intl temporal   # and COPY/Acornima.dll
+LIBRARY=COPY src/DevTools/Research/UnityLocal/size.sh DATA /tmp/parts jint arm64 Experimental main.cs
+```
+
+Cited by [2026-12-25-javascript-size.md](../../../../docs/research/2026-12-25-javascript-size.md) and [2026-12-25-binding-size.md](../../../../docs/research/2026-12-25-binding-size.md#what-each-part-costs-a-download).

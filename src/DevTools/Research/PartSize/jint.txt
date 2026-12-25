@@ -1,0 +1,20 @@
+# Parts of Jint 4.18.2 and Acornima 1.9.1, as in parts.txt; ~ is a regular expression for the whole name of a class
+intl: ~Jint\.Native\.Intl\..*
+temporal: ~Jint\.Native\.Temporal\..*
+date: ~Jint\.Native\.Date\..* ~Jint\.Runtime\.DefaultTimeSystem.*
+interop: ~Jint\.Runtime\.Interop\..*
+expressions: @System.Linq.Expressions
+regex: ~Jint\.Runtime\.RegExp\..* ~Jint\.Native\.RegExp\..* ~Acornima\..*RegExp.* @System.Text.RegularExpressions
+net-regex: @System.Text.RegularExpressions
+typed-arrays: ~Jint\.Native\.(TypedArray|ArrayBuffer|SharedArrayBuffer|DataView|Atomics)\..* ~Jint\.Native\.JsTypedArray.*
+promises: ~Jint\.Native\.(Promise|AsyncFunction|AsyncGenerator)\..*
+modules: ~Jint\.Runtime\.Modules\..*
+json: ~Jint\.Native\.Json\..*
+math: ~Jint\.Native\.Math\..*
+bigint: @System.Numerics.BigInteger
+newer: ~Jint\.Native\.(Disposable|ShadowRealm|SuppressedError|FinalizationRegistry|WeakRef)\..*
+debugger: ~Jint\.Runtime\.Debugger\..*
+uri: @System.Uri
+resources: @System.Resources
+convert: @System.Convert::ChangeType @System.Enum::TryParse @System.DateTime::TryParse
+linq: @System.Linq.Enumerable

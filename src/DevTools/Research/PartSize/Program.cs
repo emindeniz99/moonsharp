@@ -14,8 +14,9 @@ static class Program
 	{
 		string[] patterns = File.ReadAllLines(args[1]).Where(l => l.Contains(": ") && args.Skip(2).Contains(l.Substring(0, l.IndexOf(':'))))
 			.SelectMany(l => l.Substring(l.IndexOf(':') + 1).Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
-		var names = patterns.Where(p => p[0] != '@').Select(p => new Regex("^(" + p + ")$")).ToArray();
 		string[] uses = patterns.Where(p => p[0] == '@').Select(p => p.Substring(1)).ToArray();
+		var spaces = patterns.Where(p => p[0] == '~').Select(p => new Regex("^(" + p.Substring(1) + ")$")).ToArray();
+		var names = patterns.Where(p => p[0] != '@' && p[0] != '~').Select(p => new Regex("^(" + p + ")$")).ToArray();
 
 		var resolver = new DefaultAssemblyResolver();
 		foreach (string folder in (Environment.GetEnvironmentVariable("REFERENCES") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries))
@@ -33,7 +34,7 @@ static class Program
 					if (method.Name == ".cctor")
 						continue;
 
-					if (names.Any(p => p.IsMatch(name)) || uses.Any(u => u != "System.Linq.Enumerable" && Uses(method, u)))
+					if (names.Any(p => p.IsMatch(name)) || spaces.Any(p => p.IsMatch(type.FullName)) || uses.Any(u => u != "System.Linq.Enumerable" && Uses(method, u)))
 					{
 						method.Body = new MethodBody(method);
 						ILProcessor il = method.Body.GetILProcessor();

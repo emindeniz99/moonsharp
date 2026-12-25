@@ -18,7 +18,7 @@ export -f bytes parts modules; export here data out page PACKAGE="$out/package"
 # One of both levels after the other, for they share what was compiled.
 printf '%s\n' FULL $names | xargs -P "${JOBS:-2}" -I{} bash -euc 'set -o pipefail; bytes {} Experimental; bytes {} Minimal'
 for name in $names; do
-  if [ "$name" = SMALL ]; then symbol=SMALL; elif [ "$name" = DEBUGGER ] || modules | grep -iqx "$name"; then symbol="JSENGINE_$name"; else symbol="JSENGINE_NO_$name"; fi
+  if [ "$name" = SMALL ]; then symbol=SMALL; elif [ "$name" = DEBUGGER ] || [ -n "$(modules | grep -ix "$name")" ]; then symbol="JSENGINE_$name"; else symbol="JSENGINE_NO_$name"; fi
   kb=(); for level in Experimental Minimal; do more=$(($(< "$out/FULL-$level.txt") - $(< "$out/$name-$level.txt"))); kb+=($(((${more#-} + 500) / 1000))); done
   echo "$symbol ${kb[*]}"
   line="				case \"$symbol\": return isHigh ? ${kb[0]} : ${kb[1]};"

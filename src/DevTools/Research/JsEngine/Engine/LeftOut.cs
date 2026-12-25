@@ -17,7 +17,7 @@ namespace JsEngine
 #if JSENGINE_NO_PROXY
 				case "Proxy": return Proxy;
 #endif
-#if JSENGINE_NO_WEAKREF
+#if JSENGINE_NO_WEAKREF && !JSENGINE_WEB
 				case "WeakRef": case "FinalizationRegistry": case "DisposableStack": case "AsyncDisposableStack": case "SuppressedError": return WeakRef;
 #endif
 #if JSENGINE_NO_TYPED_ARRAYS && !JSENGINE_ATOMICS && !JSENGINE_WEB

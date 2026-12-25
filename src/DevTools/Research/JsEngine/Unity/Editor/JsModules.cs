@@ -49,9 +49,9 @@ namespace JsEngine.Editor
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Globals = new[] { "Temporal" }, Text = "dates and times that know time zones, in place of Date. It keeps the big integers",
 				Error = "ReferenceError: Temporal is not defined", Needs = new[] { "JSENGINE_NO_BIG_INTEGERS" } },
 			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", Text = "libraries of npm as a part of the engine. A line for each in C#: JsGame.Options.Libraries.Add(JsPackage.Global(name, () => file.Code))" },
-			new Module { Name = "Web", Symbol = "JSENGINE_WEB", Needs = new[] { "JSENGINE_PACKAGE", "JSENGINE_NO_TYPED_ARRAYS" }, Error = "ReferenceError: fetch is not defined",
+			new Module { Name = "Web", Symbol = "JSENGINE_WEB", Needs = new[] { "JSENGINE_PACKAGE", "JSENGINE_NO_TYPED_ARRAYS", "JSENGINE_NO_WEAKREF" }, Error = "ReferenceError: fetch is not defined",
 				Text = "URL, fetch, WebSocket, TextEncoder and more that libraries of npm ask for. They are files in Modules/Web of this package: the sample Web gives the engine those that the game needs. "
-					+ "It ticks Package and keeps the typed arrays",
+					+ "It ticks Package, which is in its KB, and keeps the typed arrays and WeakRef",
 				Globals = ("DOMException Event CustomEvent EventTarget AbortController AbortSignal URL URLSearchParams atob btoa TextEncoder TextDecoder structuredClone performance crypto fetch Headers Request Response Blob File FormData "
 					+ "WebSocket MessageEvent CloseEvent").Split(' ') },
 			new Module { Name = "Atomics", Symbol = "JSENGINE_ATOMICS", Globals = new[] { "Atomics", "SharedArrayBuffer" }, Text = "with SharedArrayBuffer, for libraries that ask for them. It keeps the typed arrays",

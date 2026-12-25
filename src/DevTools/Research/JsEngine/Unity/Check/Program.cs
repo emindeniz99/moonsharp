@@ -188,12 +188,14 @@ static class SampleCheck
 		Is("a forgotten tick", Lines().Split("; ").Last(), "Warning: JavaScript: this game does not contain Temporal. Project Settings > JavaScript Engine has a tick for it");
 #else
 		Is("a tick", Lines(), "function");
+#if JSENGINE_WEB
 		Scene.Stop();
 		JsLibrary url = JsWeb.Url(() => File.ReadAllText(Path.Combine(args[0], "Modules", "Web", "url.js")));
 		JsGame.Options.Libraries.Add(url);
 		Scene.Play();
 		Is("the parts that a game adds and those of a tick", JsGame.Engine.Run("[new URL('../b?c=d#e', 'http://x/a/').href, Atomics.load(new Int8Array([7]), 0), Math.sin(2.5)].join()").AsString(), "http://x/b?c=d#e,7,0.5984721441039564");
 		JsGame.Options.Libraries.Remove(url);
+#endif
 #endif
 #if !JSENGINE_NO_BIG_INTEGERS || JSENGINE_TEMPORAL
 		Is("big integers without a line of C#", JsGame.Engine.Run("String(2n ** 70n)").ToString(), "1180591620717411303424");

@@ -22,6 +22,8 @@ damage() { # a seed for each of the four; the memory of the process is limited t
 export DOTNET_GCHeapHardLimit=0x20000000
 timeout 60 "$@" hostile || { echo "hostile ended with $?"; wrong; }
 "$@" hidden 5 "$from" > "$tmp/hidden" 2>&1 || { echo "hidden values:"; head -5 "$tmp/hidden"; wrong; }
+# A host that asks the values of damaged files everything.
+JS_BYTECODE=places "$@" exposed "${ENGINES:-400}" "$from" "$here"/{language,semantics,iterators,patterns,closures,data,errors}.js "$here/typescript/decorators.ts" "$here/modules/main.mjs" || wrong
 for seed in $(seq "$from" $((from + 3))); do damage "$@" & [ "$jobs" -ge 4 ] || wait; done; wait
 [ ! -e "$tmp/bad" ] || wrong
 unset DOTNET_GCHeapHardLimit

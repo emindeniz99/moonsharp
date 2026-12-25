@@ -185,7 +185,7 @@ static class Damage
 		return bad == 0 ? 0 : 1;
 	}
 
-	static byte[] Break(byte[] good, Random random)
+	internal static byte[] Break(byte[] good, Random random)
 	{
 		var bad = (byte[])good.Clone();
 

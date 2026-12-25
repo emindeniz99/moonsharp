@@ -89,6 +89,9 @@ static class App
 		if (args[0] == "damage") // COUNT SEED FILE...
 			return Damage.Run(int.Parse(args[1]), int.Parse(args[2]), args.AsSpan(3).ToArray());
 
+		if (args[0] == "exposed") // COUNT SEED FILE...
+			return Exposed.Run(int.Parse(args[1]), int.Parse(args[2]), args.AsSpan(3).ToArray());
+
 		if (args[0] == "hostile")
 			return Hostile.Run();
 

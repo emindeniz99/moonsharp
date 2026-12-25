@@ -157,7 +157,7 @@ Nanoseconds per step, in brackets the ratio to the first column. Lower is faster
 **Size.** Jint adds 15.6 MB of program and 2.6 MB of metadata to an empty IL2CPP program for x64, MoonSharp 3.9 and 0.7. Both whole: stripping level Minimal keeps an assembly
 that the program names. A game that strips more gets less of both. The C hosts are 1.1 MB (QuickJS-ng) and 0.3 MB (Lua) in all, stripped.
 
-[games.js](games.js) is the JavaScript text. It follows the Lua one line by line, all engines return the same results, and it calls no function of a host. Its head
+[games.js](../VmLoops/games.js) is the JavaScript text. It follows the Lua one line by line, all engines return the same results, and it calls no function of a host. Its head
 lists where the languages differ. Two of the choices matter for speed, so they were tried the other way in QuickJS-ng (one run each):
 
 - Two results come back as an object with two fields. As an array taken apart with `const [a, b]` they pass through the array's iterator: `game_results` 428 ns instead of 311.

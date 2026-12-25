@@ -33,7 +33,8 @@ static void show(const char *name, int none, double value) { if (none) printf("%
 #ifdef QUICKJS
 #include "quickjs.h"
 static JSContext *ctx;
-static JSValue list;
+static JSValue games;
+static JSPropertyEnum *names;
 
 static JSValue checked(JSValue v)
 {
@@ -43,22 +44,21 @@ static JSValue checked(JSValue v)
 
 static int open_file(const char *path)
 {
-  size_t length; int64_t count;
+  size_t length; uint32_t count;
   char *text = read_file(path, &length);
   JSRuntime *rt = JS_NewRuntime();
   ctx = JS_NewContext(rt);
-  list = checked(JS_Eval(ctx, text, length, path, JS_EVAL_TYPE_GLOBAL));
-  JS_GetLength(ctx, list, &count);
+  games = checked(JS_Eval(ctx, text, length, path, JS_EVAL_TYPE_GLOBAL));
+  JS_GetOwnPropertyNames(ctx, &names, &count, games, JS_GPN_STRING_MASK);
   return (int)count;
 }
 
 static JSValue current;
 static const char *pick(int i, double *steps)
 {
-  JSValue entry = JS_GetPropertyUint32(ctx, list, i), n = JS_GetPropertyUint32(ctx, entry, 1);
-  current = JS_GetPropertyUint32(ctx, entry, 2);
-  JS_ToFloat64(ctx, steps, n);
-  return JS_ToCString(ctx, JS_GetPropertyUint32(ctx, entry, 0));
+  current = JS_GetProperty(ctx, games, names[i].atom);
+  JS_ToFloat64(ctx, steps, JS_GetPropertyStr(ctx, current, "steps"));
+  return JS_AtomToCString(ctx, names[i].atom);
 }
 
 static int run(double n, double *result)

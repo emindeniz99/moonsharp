@@ -1,6 +1,7 @@
-// The nine game_* programs of ../VmLoops/ops.lua in JavaScript, line by line the same work with the same results.
+// The nine game_* programs of ops.lua in JavaScript, line by line the same work with the same results.
 //
-// The file is one expression: evaluated, it gives a list of [name, steps, function(steps)]. It calls nothing of a host.
+// ES2015, a plain script without modules, and nothing of a host. Evaluated, the file gives an object with the nine functions by their
+// names. Each takes the number of steps; its property "steps" is the number that ops.lua gives the same program.
 //
 // Where the languages differ:
 //   metatables with __index          a class
@@ -8,12 +9,12 @@
 //   a table with holes (dist)        an object with numbers as keys, as the table is
 //   nil                              null in a field, undefined for what is not there
 //   two results                      an object with two fields, taken apart by name: an array would go through its iterator
-//   text:gmatch("(%w+)=([^;]+)")     text.matchAll(/([A-Za-z0-9]+)=([^;]+)/g)
+//   text:gmatch("(%w+)=([^;]+)")     a new /([A-Za-z0-9]+)=([^;]+)/g each time, and exec until it gives null
 //   tonumber(v) or v                 Number(v), or v where that is NaN
 (function () {
 "use strict";
-const cases = [];
-function add(name, n, f) { cases.push([name, n, f]); }
+const games = {};
+function add(name, n, f) { f.steps = n; games[name] = f; }
 
 // Entities with a state machine, written as classes.
 class Vec {
@@ -156,7 +157,7 @@ add("game_inventory", 300, function (n) {
 // Functions with several results, and options with defaults.
 add("game_results", 5000, function (n) {
   function split(v) { return { a: Math.floor(v), b: v % 1 }; }
-  function clamp(v, lo, hi) { lo = lo ?? 0; hi = hi ?? 1; if (v < lo) return { c: lo, cut: true }; else if (v > hi) return { c: hi, cut: true }; return { c: v, cut: false }; }
+  function clamp(v, lo, hi) { lo = lo || 0; hi = hi || 1; if (v < lo) return { c: lo, cut: true }; else if (v > hi) return { c: hi, cut: true }; return { c: v, cut: false }; }
   let s = 0;
   for (let i = 1; i <= n; i++) {
     const { a, b } = split(i / 7);
@@ -190,11 +191,13 @@ add("game_parse", 1000, function (n) {
   let c = 0;
   for (let i = 1; i <= n; i++) {
     const t = {};
-    for (const m of text.matchAll(/([A-Za-z0-9]+)=([^;]+)/g)) { const v = m[2], x = Number(v); t[m[1]] = Number.isNaN(x) ? v : x; }
+    const pairs = /([A-Za-z0-9]+)=([^;]+)/g;
+    let m;
+    while ((m = pairs.exec(text)) !== null) { const v = m[2], x = Number(v); t[m[1]] = Number.isNaN(x) ? v : x; }
     if (t.hp === 10 && t.name.substring(0, 1) === "b") c = c + t.name.toUpperCase().length;
   }
   return c;
 });
 
-return cases;
+return games;
 })()

@@ -18,14 +18,13 @@ static class App
 		int repetitions = check ? 1 : int.Parse(args[2]);
 		double scale = check ? 0.05 : double.Parse(args[3], CultureInfo.InvariantCulture);
 		var engine = new Engine();
-		var list = engine.Evaluate(File.ReadAllText(args[1])).AsArray();
+		var games = engine.Evaluate(File.ReadAllText(args[1])).AsObject();
 
-		for (uint i = 0; i < list.Length; i++)
+		foreach (JsValue key in games.GetOwnPropertyKeys())
 		{
-			var entry = list[i].AsArray();
-			string name = entry[0].AsString();
-			JsValue f = entry[2];
-			double n = Math.Max(1, Math.Floor(entry[1].AsNumber() * scale));
+			string name = key.AsString();
+			JsValue f = games.Get(key);
+			double n = Math.Max(1, Math.Floor(f.AsObject().Get("steps").AsNumber() * scale));
 			JsValue result = engine.Invoke(f, n);
 
 			if (check)

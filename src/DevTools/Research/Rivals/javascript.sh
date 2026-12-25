@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# javascript.sh build|run|net: the nine games of games.js in two JavaScript engines without a JIT beside MoonSharp and real Lua.
+# javascript.sh build|run|net: the nine games of ../VmLoops/games.js in two JavaScript engines without a JIT beside MoonSharp and real Lua.
 #   build: downloads Jint, QuickJS-ng and Lua (checked against a hash) and makes $WORK/bin/{ours,jint,qjs,lua}/app-{0..3}
 #   run ROUNDS: all of them in turn on one core, into $WORK/res
 #   net ROUNDS: Jint and MoonSharp on .NET 10, with tiered compilation off, into $WORK/res-net
@@ -44,7 +44,7 @@ build_lua() {
 
 run_games() { # rounds
   local round order column name file command
-  mkdir -p res; python3 "$here/games-only.py" "$here/../VmLoops/ops.lua" > games.lua; cp "$here/games.js" .
+  mkdir -p res; python3 "$here/games-only.py" "$here/../VmLoops/ops.lua" > games.lua; cp "$here/../VmLoops/games.js" .
   for round in $(seq "$1"); do
     for order in 0 1 2 3; do
       for column in $(shuf -e ${COLUMNS:-ours jint qjs lua again}); do

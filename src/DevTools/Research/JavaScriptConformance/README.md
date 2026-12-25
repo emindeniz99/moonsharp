@@ -70,8 +70,44 @@ python3 table.py census.tsv left-out/new-engine.txt QuickJS-ng=q.tsv Jint=j.tsv 
 - **`--expected FILE`**: exit 1 for a failure that is not on the list, one with another outcome, a line whose test passes now, and a line whose test did
   not run. The list may only get shorter: `--shorten` takes lines out and never adds any. Without the file the first run makes it.
 - **`--left-out FILE`**: what an engine leaves out by decision, by feature or path, each line with its reason.
+- `$bench random quickjs-ng jint 0 20 --out r.tsv` and `$bench eval jint 'print(1)'` are for the random programs. One process runs 20 programs in a few seconds; start several for more.
 - `--jobs`, `--timeout` (30 seconds) and `--memory` (2,048 MB) are for one test. A test that crashes, hangs or takes too much costs one worker process;
   it runs once more alone before it counts. With nothing left out Jint has one crash and two hangs in `test/staging`, and the run ends in 5 minutes.
+
+## Random programs: what test262 does not see
+
+`bench random ENGINE ENGINE FROM COUNT` makes programs of 40 independent pieces, runs them in both engines, compares what they print and shrinks each piece that differs.
+QuickJS-ng against Jint, in three rounds; after each one the generator was told to avoid what was understood:
+
+| Round | Programs | Pieces compared | Different |
+|---|---:|---:|---:|
+| 1, before artefacts of the comparison itself were out | 875 | 33,145 | 1,812 |
+| 2 | 2,300 | 87,388 | 106 |
+| 3 (seeds 10000 to 13999) | 3,860 | 146,252 | 41 |
+
+**Both engines pass nearly all of test262, and both have faults that a script can meet.** Each was reproduced alone (`bench eval`):
+
+| Engine | Fault | What the standard says |
+|---|---|---|
+| Jint | `for (let v of <throws>)`: when the head throws, its scope stays, and an outer `let` cannot be read any more: "Cannot access 'i' before initialization". `ForIn/OfHeadEvaluation` in `JintForInForOfStatement.cs` puts the old scope back without a `finally`. One shrunk piece ended in a `NullReferenceException` | The old scope comes back |
+| Jint | `generator.return()` at a `yield` inside an expression runs the rest of the expression: with `f(yield 1)`, `f` is called | It ends there; `f` is not called |
+| Jint | A script that recurses in `toString` ends the process (stack overflow). As the bench sets it up, without a limit for recursion | An error that a host survives |
+| Jint | `"0".startsWith("0", 2147483648)` is true | false |
+| Jint | `new Uint8Array([5]).reduce(f, undefined)` takes the `undefined` for "no initial value" | It is the initial value |
+| Jint | `new Int16Array(1).fill(1.7976931348623157e308)` gives -1; `-0 in new Uint8Array(1)` is false; `BigInt()` gives `0n`; `JSON.stringify(Array.prototype)` gives `{}` | 0; true; TypeError; `[]` |
+| Jint | `/\b/` matches beside `ß`; the group in `/(a*)*/.exec("b")` is `""` | No match; `undefined` |
+| QuickJS-ng | `({..."abc"})` is empty | `{0: "a", 1: "b", 2: "c"}` |
+| QuickJS-ng | `[{}].values().drop(1).next()` leaks each dropped object; a debug assertion ends the process when the runtime is freed | |
+| QuickJS-ng | The iterator of an array-like object with `length: -1` runs 4,294,967,295 times | Not at all |
+| QuickJS-ng | `"x".anchor()` without an argument throws | `<a name="undefined">` |
+
+Open in the standard, so no fault of either: the digits of `toString(radix)` of a fraction and of `Math.hypot` (though 0 for `Math.hypot(5e-324)` and infinity for `Math.hypot(1e200, 1e200)`
+in Jint are poor), sorting with a comparator that contradicts itself, messages, the order of the properties of built-in objects, `caller` on sloppy functions. `new Date("2021-02-29T00:00:00Z")`
+is 1 March in QuickJS-ng and invalid in Jint; the standard's text is on Jint's side.
+
+Of round 3 about half were sorts with such a comparator, messages in texts, and the globals of the bench. Not looked into: six groups of 20 programs ended early in Jint's stack overflow, one in a
+`join` over 2,147,483,647 elements, which is no fault. For a new engine two entries matter most: scopes after an exception, and `return()` of a generator.
+Nothing was reported to either project.
 
 ## A new engine
 
@@ -103,7 +139,7 @@ QuickJS-ng. Both gave the results of the worker processes: 44,205 passed, 504 fa
 |---|---|
 | `setup.sh`, `quickjs/bench.c` | Downloads at pinned commits; QuickJS-ng behind six C functions, with the `$262` of its own `run-test262.c` |
 | `Core/` | Reads a test, runs it, judges it; the lists; `SelfCheck`; `OnDevice` |
-| `Bench/` | Worker processes, the two engines, the census, `pack` and `device` |
+| `Bench/` | Worker processes, the two engines, the census, the random programs, `pack` and `device` |
 | `DeviceCheck/` | `OnDevice` on NativeAOT and Mono |
 | `left-out/` | What each engine leaves out. `make.py` writes those of QuickJS-ng and Jint from their own configurations |
 | `expected/` | Known failures with `left-out/new-engine.txt` |

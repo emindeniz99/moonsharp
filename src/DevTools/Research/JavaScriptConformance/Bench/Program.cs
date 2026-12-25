@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace JavaScriptConformance;
 
@@ -9,10 +10,13 @@ namespace JavaScriptConformance;
 /// bench census FILE: what each test needs, for table.py.
 /// bench pack FILE.zip [PATH...]: the harness and the tests under these paths in one file, for a program on a device.
 /// bench device ENGINE FILE.zip JOURNAL: runs them in this process, as such a program does.
+/// bench random ENGINE ENGINE FROM COUNT: runs the random programs of COUNT seeds in both engines and compares what they print.
+/// bench eval ENGINE TEXT|FILE: what a script prints, with print(x).
 /// ../README.md has the options.
 /// </summary>
 static class Program
 {
+	static readonly string[] s_Commands = { "run", "check", "census", "pack", "device", "random", "eval", "worker" };
 	static string s_Work, s_Tests;
 
 	static IEngine Create(string name) => name switch
@@ -24,10 +28,10 @@ static class Program
 
 	static int Main(string[] args)
 	{
-		if (args.Length < 2)
+		if (args.Length < 2 || !s_Commands.Contains(args[0]))
 		{
 			Console.Error.WriteLine("usage: bench run jint|quickjs-ng [--work FOLDER] [--tests FOLDER] [--left-out FILE]... [--only PATH]... [--expected FILE] [--shorten]\n"
-				+ "                 [--out FILE] [--jobs N] [--timeout SECONDS] [--memory MB]\n       bench census FILE\n       bench pack FILE.zip [PATH]...\n       bench device ENGINE FILE.zip JOURNAL [--timeout SECONDS]");
+				+ "                 [--out FILE] [--jobs N] [--timeout SECONDS] [--memory MB]\n       bench census FILE\n       bench pack FILE.zip [PATH]...\n       bench device ENGINE FILE.zip JOURNAL [--timeout SECONDS]\n       bench random ENGINE ENGINE FROM COUNT [--out FILE]\n       bench eval ENGINE TEXT|FILE");
 			return 64;
 		}
 
@@ -51,6 +55,15 @@ static class Program
 
 		if (args[0] == "worker")
 			return Workers.Work(Create(rest[0]), files);
+
+		if (args[0] == "random")
+			return Compare(Create(rest[0]), Create(rest[1]), files, int.Parse(rest[2]), int.Parse(rest[3]), Option("--out", null));
+
+		if (args[0] == "eval")
+		{
+			Console.WriteLine(Run(Create(rest[0]), files, File.Exists(rest[1]) ? File.ReadAllText(rest[1]) : rest[1]));
+			return 0;
+		}
 
 		if (args[0] == "check")
 		{
@@ -190,6 +203,115 @@ static class Program
 		}
 
 		return bad.Count + good.Count + unknown.Count == 0 ? 0 : 1;
+	}
+
+	/// <summary>One line for each piece that differs: the seed, what each engine printed for the shrunk piece, that piece, the whole one.</summary>
+	static int Compare(IEngine left, IEngine right, ITestFiles files, int from, int count, string file)
+	{
+		const int c_Pieces = 40;
+		using TextWriter writer = file == null ? TextWriter.Null : new StreamWriter(file, false, new UTF8Encoding(false, false));
+		int pieces = 0, different = 0, refused = 0;
+
+		for (int seed = from; seed < from + count; seed++)
+		{
+			// A piece that no engine reads, such as a use of "??" beside "||", would take its whole program with it.
+			var good = new List<string>();
+
+			foreach (string piece in new RandomPrograms(seed).Pieces(c_Pieces))
+			{
+				string test = "function f(log) {\n" + piece + "\n}";
+				string l = Run(left, files, test), r = Run(right, files, test);
+
+				if (l != r)
+				{
+					different++;
+					writer.WriteLine(string.Join("\t", seed, "read", Workers.Escape(l), Workers.Escape(r), Workers.Escape(piece)));
+				}
+				else if (l != "")
+					refused++;
+				else
+					good.Add(piece);
+			}
+
+			string source = RandomPrograms.Program(good);
+			writer.Flush();
+			string[] a = Run(left, files, source).Split('\n'), b = Run(right, files, source).Split('\n');
+			pieces += good.Count;
+
+			for (int i = 0; i < Math.Max(a.Length, b.Length); i++)
+			{
+				string x = i < a.Length ? a[i] : "nothing", y = i < b.Length ? b[i] : "nothing";
+
+				if (x == y)
+					continue;
+
+				different++;
+				string small = "";
+
+				if (i < good.Count)
+				{
+					small = Shrink(good[i], text =>
+					{
+						if (RandomPrograms.Known.Matches(text).Count > RandomPrograms.Known.Matches(good[i]).Count)
+							return false;
+
+						string source = RandomPrograms.Program(new[] { text }), l = Run(left, files, source);
+						return !l.StartsWith("Parse") && Run(right, files, source) is var r && !r.StartsWith("Parse") && l != r;
+					});
+					string whole = RandomPrograms.Program(new[] { small });
+					(x, y) = (Run(left, files, whole), Run(right, files, whole));
+				}
+
+				writer.WriteLine(string.Join("\t", seed, i, Workers.Escape(x), Workers.Escape(y), Line(small), Line(i < good.Count ? good[i] : "")));
+				writer.Flush();
+			}
+		}
+
+		Console.WriteLine("{0} programs of {1} pieces, {2} pieces refused by both, {3} different", count, pieces, refused, different);
+		return different == 0 ? 0 : 1;
+	}
+
+	static string Line(string piece) => piece.Replace("\n", " ");
+
+	static string Run(IEngine engine, ITestFiles files, string source)
+	{
+		var lines = new List<string>();
+
+		try
+		{
+			using IRealm realm = engine.Open(TestFile.Parse("random.js", source), files, lines.Add);
+			realm.RunScript(source, "random.js");
+		}
+		catch (ScriptError e)
+		{
+			lines.Add(e.Phase + " " + e.Name);
+		}
+		catch (Exception e)
+		{
+			lines.Add("the engine: " + e.GetType().Name + " " + e.Message);
+		}
+
+		return string.Join("\n", lines).TrimEnd('\n');
+	}
+
+	/// <summary>Takes tokens out of a piece as long as the two engines still print different things, neither of them because it cannot read the piece.</summary>
+	static string Shrink(string piece, Func<string, bool> differs)
+	{
+		List<string> tokens = Regex.Matches(piece, "\\(let \\w+ = 0; \\w+ < \\d+; \\w+\\+\\+\\)|`(?:[^`$]|\\$\\{[^}]*\\})*`|\"(?:[^\"\\\\]|\\\\.)*\"|'[^']*'|\\w+|=>|\\s+|.").Select(x => x.Value).ToList();
+
+		// Again from the start after each round that took something: a piece often goes only after a later one.
+		for (int n = tokens.Count / 2, count = tokens.Count; n > 0; n = n > 1 ? n / 2 : tokens.Count < count ? (count = tokens.Count) / 2 : 0)
+			for (int i = 0; i < tokens.Count;)
+			{
+				List<string> shorter = tokens.Take(i).Concat(tokens.Skip(i + n)).ToList();
+
+				if (differs(string.Concat(shorter)))
+					tokens = shorter;
+				else
+					i += n;
+			}
+
+		return string.Concat(tokens);
 	}
 
 	static int Pack(ITestFiles files, List<string> rest)

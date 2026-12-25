@@ -1,6 +1,6 @@
 #!/bin/bash
 # setup.sh [folder]: downloads the pinned commits of test262, QuickJS-ng and Jint into the folder (default ~/.cache/javascript-conformance),
-# never into the repository, and compiles QuickJS-ng with bench.c. No build script of theirs runs. Needs git, cc and about 450 MB.
+# never into the repository, and compiles QuickJS-ng with bench.c. No build script of theirs runs. Needs git, cc and about 650 MB.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); work=${1:-${JS_CONFORMANCE:-$HOME/.cache/javascript-conformance}}; mkdir -p "$work"; cd "$work"
 

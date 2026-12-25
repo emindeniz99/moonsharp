@@ -418,7 +418,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An error that a script catches has no list of its calls](#an-error-that-a-script-catches-has-no-list-of-its-calls)
 
 </details>
-<details><summary><b>The language</b> (38)</summary>
+<details><summary><b>The language</b> (39)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [No name has a meaning for the interpreter](#no-name-has-a-meaning-for-the-interpreter)

@@ -1367,6 +1367,7 @@ MoonSharp.Interpreter.Script.Call<T1, T2>(DynValue function, T1 arg1, T2 arg2): 
 MoonSharp.Interpreter.Script.Call<T1, T2>(object function, T1 arg1, T2 arg2): public DynValue
 MoonSharp.Interpreter.Script.Call<T1>(DynValue function, T1 arg1): public DynValue
 MoonSharp.Interpreter.Script.Call<T1>(object function, T1 arg1): public DynValue
+MoonSharp.Interpreter.Script.CanLoadDump(Stream stream): public bool
 MoonSharp.Interpreter.Script.CheckStream(Stream stream, string codeFriendlyName = null): public void
 MoonSharp.Interpreter.Script.CheckString(string code, string codeFriendlyName = null): public void
 MoonSharp.Interpreter.Script.CreateConstantDynamicExpression(string code, DynValue constant): public DynamicExpression
@@ -1393,6 +1394,7 @@ MoonSharp.Interpreter.Script.LoadFile(string filename, Table globalContext = nul
 MoonSharp.Interpreter.Script.LoadFunction(string code, Table globalTable = null, string funcFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.LoadStream(Stream stream, Table globalTable = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.LoadString(string code, Table globalTable = null, string codeFriendlyName = null): public DynValue
+MoonSharp.Interpreter.Script.LoadVerifiedDump(Stream stream, Table globalTable = null, string codeFriendlyName = null): public DynValue
 MoonSharp.Interpreter.Script.MakeLibrariesReadOnly(): public void
 MoonSharp.Interpreter.Script.MeasureMemory(): public long
 MoonSharp.Interpreter.Script.MemoryLimit: public long { get; set; }

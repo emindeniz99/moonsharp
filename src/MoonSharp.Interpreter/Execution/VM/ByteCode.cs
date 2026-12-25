@@ -104,7 +104,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// Ends what <see cref="Tree.RegisterCompiler.CompileAll"/> did.
+		/// Ends what <see cref="Tree.RegisterCompiler.CompileAll"/> or the load of a dump did.
 		/// </summary>
 		internal void SealRegisters()
 		{
@@ -193,9 +193,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Ends a chunk: its instructions become code, fused from <paramref name="fuseFrom"/> on. With register code the
-		/// RegisterCompiler follows, and fuses the functions that stay stack code.
+		/// RegisterCompiler follows, and fuses the functions that stay stack code. A dump brings its
+		/// <paramref name="registers"/>, by the address of the function.
 		/// </summary>
-		internal void Seal(int fuseFrom)
+		internal void Seal(int fuseFrom, List<KeyValuePair<int, RegisterProto>> registers = null)
 		{
 			Script.CountCode(this);
 
@@ -218,8 +219,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 			Trim(ref m_Sources, m_SourceCount);
 			Code[Count].OpCode = OpCode.Invalid; // where fusion stops looking
 
-			if (RegisterCandidates.Count == 0)
+			if (registers != null && registers.Count > 0)
+			{
+				foreach (KeyValuePair<int, RegisterProto> function in registers)
+					AddRegisterCode(function.Key, function.Value);
+
+				SealRegisters();
+				Script.CountCode(this);
+
+				for (int p = fuseFrom; p < Count; p++)
+				{
+					if (Code[p].OpCode == OpCode.Meta && RegisterCodeAt(p) == null)
+						InstructionFusion.FuseFunction(this, p);
+				}
+			}
+			else if (RegisterCandidates.Count == 0)
+			{
 				InstructionFusion.Fuse(this, fuseFrom, Count);
+			}
 		}
 
 		int Emit(OpCode opcode, int numVal = 0, int numVal2 = 0, int numVal3 = 0, int slot = -1, int reference = -1)
@@ -344,6 +361,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 		int AddSymbolList(SymbolRef[] symbols)
 		{
 			Append(ref SymbolLists, ref m_SymbolListCount, symbols);
+
+			// The list itself, which a dump can make as long as it is: counted with the strings, the other part of
+			// the code without a size of its own.
+			m_StringBytes += 8L * symbols.Length;
 			return m_SymbolListCount - 1;
 		}
 
@@ -620,6 +641,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public void Emit_Call(int argCount, string debugName)
 		{
 			Emit(OpCode.Call, argCount, reference: AddName(debugName));
+		}
+
+		/// <summary>
+		/// The call of a generic for's iterator with its state and its control value. An instruction of its own, so
+		/// that nothing has to know this call by a name.
+		/// </summary>
+		public void Emit_IterCall()
+		{
+			Emit(OpCode.IterCall, 2);
 		}
 
 		public void Emit_ThisCall(int argCount, string debugName)

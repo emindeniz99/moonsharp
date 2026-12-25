@@ -21,8 +21,9 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#scripts-run-as-register
 
 ## What still runs as stack code
 
-- **Chunks from bytecode.** A dump holds stack code only. So [a game that compiles its scripts in the build](game-start.md#compile-the-scripts-when-you-build)
-  starts faster and then runs them slower.
+- **Chunks from bytecode without register code,** or loaded by a script that has the option off. Bytecode made with the option on holds
+  register code, which is checked at every load like the stack code beside it
+  ([research](research/2026-12-24-checked-register-code.md)) and then runs.
 - **Everything while a debugger looks at the instructions:** while a breakpoint is set, during a step, and until the first stop after
   the debugger came. A function that runs then changes over at its next statement and stays stack code until it returns, so a chunk
   that is started with a debugger attached is stack code to its end; the functions that it calls later are not.

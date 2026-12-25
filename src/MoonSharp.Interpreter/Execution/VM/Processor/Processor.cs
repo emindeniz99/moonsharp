@@ -679,6 +679,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (m_YieldValues != null)
 				meter.Bytes += (long)MemoryMeter.ValueBytes * m_YieldValues.Length; // empty between two yields
 
+			if (m_PendingCloses != null)
+				meter.Bytes += (long)PendingCloseBytes * m_PendingCloses.Length;
+
 			if (m_CoroutinesStack != null)
 				foreach (Processor processor in m_CoroutinesStack)
 					meter.Add(processor.AssociatedCoroutine);

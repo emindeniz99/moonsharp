@@ -922,16 +922,107 @@ can be noticed besides the default:
 - Browser: the export `CreateContext` takes a seventh argument. The package's
   own `moonsharp.js` passes it; only code that called the export directly is
   affected.
-- A chunk dumped by a Lua 5.5 script has its own format numbers (0x161 without
-  and 0x162 with source locations; 0x163 and 0x164 when the chunk also uses
-  the opcodes of Luau's syntax). A Lua 5.2 script writes what it wrote
-  before and loads what it loaded before. Loading a chunk of the other
-  version fails with `SyntaxErrorException`, "bad binary format (the chunk
-  was compiled for Lua 5.5 and this script runs Lua 5.2)". Older builds of
-  the interpreter refuse a Lua 5.5 chunk with "bad binary format (Invalid
-  version)".
+- A chunk dumped by a Lua 5.5 script says so in its header (a flag; see
+  "Dumps have one format, and a dump of another version is refused").
+  Loading a chunk of the other version fails with `SyntaxErrorException`,
+  "bad binary format (the chunk was compiled for Lua 5.5 and this script
+  runs Lua 5.2)".
 - The command line tools take the version: `moonsharp --lua 5.5 ...` and
   `moonsharp-host run|validate|compile --lua 5.5 ...`.
+
+## Dumps have one format, and a dump of another version is refused
+
+`Script.Dump` and `string.dump` write one format, number 0x171, and after the
+number one byte of flags that says what the dump holds: 1 source locations,
+2 an instruction that only Luau's syntax compiles to, 4 a Lua 5.5 script,
+8 one more block after everything else, with its length in bytes in front,
+which this version passes over. Before, each combination had a number of its
+own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
+0x155 to 0x158) still loaded unless they held a generic `for`.
+
+- **A dump made by any other version does not load:** `SyntaxErrorException`,
+  "bad binary format (the chunk was made by another version of MoonSharp:
+  compile it again)". A dump belongs to the version of the library that wrote
+  it; ship bytecode with the library that loads it, or ship source
+  ([game-start.md](game-start.md)). Earlier versions refuse the new format
+  with "Invalid version".
+- After the flags comes `Script.VERSION`. A dump loads only into the release that wrote it, also when two releases have
+  the same format number. `Script.CanLoadDump(stream)` asks for this and for the version of Lua without an exception: a
+  host that keeps dumps compiles its source again when it is false.
+- A flag that this version does not know is "bad binary format (Invalid
+  flags)".
+- Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.
+- Who is affected: a host that stored dumps and loads them with a newer
+  library. Compile them again; the source is the only thing that lasts.
+- The code that read the old formats is gone, with the two instructions that
+  only they used; the library is 512 bytes smaller.
+
+## No name has a meaning for the interpreter
+
+The call of a generic `for`'s iterator was a call instruction with the name
+"for..in", and `...` was the local with the name "...". The fusion pass, the
+short way to `next`, the debugger and the check of dumps knew both by those
+names. Source cannot write either name, but a dump can, and so can whatever
+else builds symbols. Now the call is an instruction of its own (`IterCall`)
+and the `...` of a function has a mark on its symbol (in a dump, the high bit
+of the symbol's type). Names are for messages and the debugger only.
+
+- **The message of a `for ... in` over a value that cannot be called** lost
+  its tail. Before: "attempt to call a nil value near 'for..in'". After:
+  "attempt to call a nil value", which is the text of Lua 5.2. The position
+  in front and the traceback ("in function 'for iterator'") are the same.
+- **A dump of a function with a parameter after `...`** (`function(..., a)`,
+  which Lua 5.2 mode accepts and where `...` is then one value) loads. The
+  check of dumps refused it by the name of that parameter.
+- Dumps: part of the one new format (see below); nothing else to do.
+
+## The code of a dump is checked when it is loaded
+
+Every dump is checked before any of it runs, by `load`, `LoadStream`,
+`LoadFile` and the hosts alike
+([research/2026-12-24-checked-bytecode.md](research/2026-12-24-checked-bytecode.md)).
+Before, only the header and the counts were read with care, and a dump that
+somebody had changed could fail with any .NET exception, end the process or
+write into the locals of its caller. What can be noticed:
+
+- A dump that `Script.Dump` or `string.dump` wrote loads and runs as before.
+  The check costs about a tenth of the load (129 files: 18.4 ms without it,
+  20.3 ms with it, 36.8 ms from source).
+- A dump that was changed, or written by another tool, is refused with
+  `SyntaxErrorException`, "bad binary format (...)", when the compiler could
+  not have written it: a jump out of its function, a local, upvalue or
+  constant that does not exist, a value stack of two depths at one
+  instruction, an instruction of another format, a chunk without `_ENV`. The
+  message names the instruction. Nothing is repaired.
+- Dumps of the older formats are not read any more (the next section).
+- `ScriptOptions.BinaryChunks` and the hosts' `allowBytecode` are unchanged,
+  with the same defaults.
+- With a memory limit, the values that wait to be closed (`local x <close>`)
+  and the lists of upvalues of a closure count. A limit that a script met by
+  a few bytes can refuse it now.
+- Lua 5.5: a named vararg table (`...t`) whose `n` cannot be read is the
+  error "vararg table has no proper 'n'" in every case; a dump could make it a
+  `NullReferenceException`.
+- A dump with Luau's instructions (the flag in its header: `//`, `{}` in a
+  string, or any `for ... in` loop compiled with `GeneralizedIteration`) loads
+  only in a `Script` that has `LuauFeatures` set. Before, any `Script` loaded
+  it, also one that refuses the same source. Set the option where the dump is
+  loaded, or compile without it.
+- A string or a file is one dump: bytes after its end are "bad binary format
+  (Bytes after the end of the chunk)". Before, they were ignored. A stream that
+  the host passes to `LoadStream` is read up to the end of the dump and can
+  hold more behind it, as before.
+- A text that starts with `MoonSharp_dump_b64::` is a dump: under mode `t` (and
+  for `LoadString` and `DoString` where `BinaryChunks` is not `Allowed`) it is
+  "attempt to load a binary chunk", and when its base64 holds no dump it is
+  "bad binary format (Not a MoonSharp chunk)". Before, source text in that
+  wrapping was compiled as source.
+- What the check needs while it runs counts against `MemoryLimit` and is given
+  back when the load ends: about 13 bytes for an instruction, more for code
+  with deep expressions. A dump whose check needs more than a few times its
+  own length is refused ("the dump takes too much to check").
+- A script that loads a long dump with `load` can be stopped by
+  `InterruptHandler` during the check.
 
 ## `debug.getmetatable` returns nil for values without a metatable
 
@@ -4923,7 +5014,7 @@ as errors that stops the build. `ExcludeAssets="analyzers"` on the `PackageRefer
 
 **Before:** scripts ran as stack code. **After:** each function has register code next to it and runs that. `ScriptOptions.RegisterVm = false`, set
 before a chunk is loaded, or in `Script.DefaultOptions` for all scripts, brings the old engine back. Results,
-errors and their positions are those of the stack code. A debugger that is attached, chunks from bytecode and functions with something
+errors and their positions are those of the stack code. A debugger that is attached and functions with something
 that register code does not have run as before ([register-code.md](register-code.md) lists them).
 
 **Affected:** every host. What it can notice:
@@ -4932,6 +5023,10 @@ that register code does not have run as before ([register-code.md](register-code
 - A call that returns nothing gives nil where one value is asked for in the middle of a list, as in Lua: `f(none(), 1)` calls `f` with
   nil and 1. In stack code a C# function gets a value of type `Void` there.
 - The code of a chunk holds more memory, which the memory limit counts.
+- `Script.Dump` and `string.dump` write the register code too, as the last block of [the one format](#dumps-have-one-format-and-a-dump-of-another-version-is-refused).
+  A script with the option checks that block at every load, by rules of its own, and runs the register code; a block that breaks a rule is
+  the load error `bad binary format (register code: ...)`, also where the stack code of the same dump is in order. A script without the
+  option does not read the block and runs the stack code. A dump gets larger by about half of what the same dump has without it.
 - An error names its operand more often, as Lua 5.2.4 and 5.5.1 do. Register code knows the register that the operand is in; stack code
   looks back over its instructions and gives up at a comparison or a jump in the other operand. `local t, x; t[1] = (x == nil)`:
   "attempt to index local 't' (a nil value)" where stack code says "attempt to index a nil value". No message names another variable
@@ -5051,9 +5146,8 @@ after `in`, `__pairs`, `__ipairs`, `__iterator`, `__call`, Luau's `for k, v in t
 
 **Affected:**
 
-- **Dumps.** `Script.Dump` and `string.dump` write format 0x15E, or 0x15D without source locations (0x160 and 0x15F with Luau's
-  opcodes). Earlier versions refuse them with "Invalid version". This version still loads the earlier formats, except a dump that holds
-  a generic `for`: "bad binary format (a 'for ... in' loop of an older version: compile the script again)". Bytecode comes from the
+- **Dumps.** The format changed, and dumps of earlier versions do not load (see "Dumps have one format, and a dump of another
+  version is refused"). Bytecode comes from the
   version of the library that loads it ([game-start.md](game-start.md)).
 - **Instruction counts.** A loop that is not run as one fused instruction (three or more variables, an iterator other than `next` or
   that of `ipairs`, a debugger) counts two instructions more in each iteration, and a loop with three expressions after `in` one fewer

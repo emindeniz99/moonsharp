@@ -50,6 +50,7 @@ notes from before that change have numbers of Lua 5.2.
 | [AwaitHarness](AwaitHarness/README.md) | Scripts that wait for C# against the same scripts without a wait | none |
 | [EngineScan](EngineScan/README.md) | Six programs on this library, xLua's library and real Lua | 2026-12-24-unity-scripting-scan.md |
 | [StackReserve](StackReserve/README.md) | How much stack an endless recursion leaves untouched on .NET 8 and .NET 10 | 2026-12-24-stack-net10.md |
+| [CheckedBytecode](CheckedBytecode/README.md) | The check of a dump's code: every dump of the repository's scripts accepted and run, changed dumps (random bytes, and changes by a tool that knows the format) in a sandbox with canaries, the cost of the check at a load, and a patch that compares the real stack depth with the checked one | 2026-12-24-checked-bytecode.md |
 
 Rules for this folder:
 

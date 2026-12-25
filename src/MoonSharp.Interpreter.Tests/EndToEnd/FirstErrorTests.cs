@@ -135,6 +135,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(expected, MessageOf(() => s.Call(method, "x")));
 		}
 
+		internal class Shop
+		{
+			public void Sell(int item, int price) { }
+			public static void Close(int day, int hour) { }
+		}
+
+		// However the call is made, with a frame for the function or without, the text is one.
+		[Test]
+		public void FirstError_EachWayToCallNamesTheMethodInTheSameWay()
+		{
+			foreach (InteropAccessMode mode in new[] { InteropAccessMode.Reflection, InteropAccessMode.Preoptimized })
+			{
+				UserData.UnregisterType<Shop>();
+				UserData.RegisterType<Shop>(mode);
+
+				foreach (bool registers in new[] { true, false })
+				{
+					Script s = new Script();
+					s.Options.RegisterVm = registers;
+					s.Globals["shop"] = new Shop();
+					s.Globals["Shop"] = typeof(Shop);
+
+					foreach (string name in new[] { "Sell", "Close" })
+					{
+						string f = name == "Sell" ? "shop.Sell" : "Shop.Close";
+						string method = name == "Sell" ? "shop:Sell" : "Shop.Close";
+
+						foreach (string call in new[]
+						{
+							"f(1, 'x')", "local r = f(1, 'x')", "return f(1, 'x')", method + "(1, 'x')", "return " + method + "(1, 'x')", "for i = 1, 3 do " + method + "(1, i == 3 and 'x' or i) end",
+							"check(pcall(f, 1, 'x'))", "check(xpcall(f, function(m) return m end, 1, 'x'))", "check(pcall(function() f(1, 'x') end))",
+							"check(coroutine.resume(coroutine.create(f), 1, 'x'))", "check(coroutine.resume(coroutine.create(function() " + method + "(1, 'x') end)))",
+							"coroutine.wrap(function() coroutine.yield() f(1, 'x') end)()", "local t = setmetatable({}, { __index = function() return f(1, 'x') end }) return t.a",
+							"(('a'):gsub('a', function() f(1, 'x') end))", "table.sort({ 1, 2 }, function() f(1, 'x') end)",
+						})
+						{
+							string code = "local f = " + f + " local function check(ok, m) assert(not ok) error(m, 0) end " + (call[0] == '(' ? "local r = " + call : call);
+
+							if (call.StartsWith("coroutine.wrap"))
+								code = code.Replace(" end)()", " end) local w = 1").Replace("coroutine.wrap(", "local go = coroutine.wrap(") + " go() go()";
+
+							StringAssert.EndsWith("bad argument #2 '" + (name == "Sell" ? "price" : "hour") + "' to '" + name + "' (int expected, got string)",
+								Assert.Throws<ScriptRuntimeException>(() => s.DoString(code), code).DecoratedMessage, mode + ", register code " + registers + ": " + code);
+						}
+					}
+				}
+			}
+		}
+
 		[Test]
 		public void FirstError_CallOfAFunctionThatTheScriptDoesNotDefine()
 		{

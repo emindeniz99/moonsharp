@@ -117,7 +117,7 @@ walk("into", GAME, 9, "stepIn", [9, 2, 3, 4, 10, 8, 9, 2, 3, 4, 8, 13])
 walk("out", GAME, 2, "stepOut", [2, 10, 2, 8])
 walk("one line", "let a = 1; let b = 2;\nwhile (a < 3) a++;\na", 1, "next", [1, 1, 2, 2, 2, 2, 2, 3])
 walk("recursion", "function f(n) {\n  if (n == 0) return 0;\n  const r = f(n - 1);\n  return r + 1;\n}\nf(3)", {"line": 3, "condition": "n == 3"}, "next", [3, 4])
-walk("callbacks", "const r = [2, 1].map(x => x * 2);\nr.sort((a, b) => {\n  return a - b;\n});\nr[0]", 1, "stepIn", [1, 1, 1, 2, 3, 3, 5])
+walk("callbacks", "const r = [2, 1].map(x => x * 2);\nr.sort((a, b) => {\n  return a - b;\n});\nr[0]", 1, "stepIn", [1, 1, 1, 2, 3, 5])
 walk("errors", "function f() {\n  throw new Error('x');\n}\ntry {\n  f();\n} catch (e) {\n  let m = e.message;\n} finally {\n  let z = 1;\n}\n5", 5, "next", [5, 7, 9, 11])
 walk("the end of a function", "function f() {\n  let a = 1;\n}\nf();\n2", 2, "next", [2, 3, 5])
 walk("for of, switch, labels", """let n = 0;

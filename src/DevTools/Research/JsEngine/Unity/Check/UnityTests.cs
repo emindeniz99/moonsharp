@@ -75,7 +75,12 @@ static class UnityTests
 		js("const child = new GameObject('child'); child.transform.setParent(t); [t.childCount, t.getChild(0).gameObject === child, t.find('child') === child.transform, child.transform.parent === t].join()", "1,true,true,true");
 		js("child.transform.setParent(null); child.transform.parent", "null"); js("const copy = UnityObject.instantiate(cube, p, Quaternion.identity); copy.name + copy.transform.position.x", "cube(Clone)10");
 		js("[Time.deltaTime, Time.frameCount, Input.getAxis('Horizontal'), Input.getKey('space'), Input.getMousePosition(q).y].join()", "0.25,0,0.5,false,20");
-		js("Debug.log('hi'); Debug.log(5); Debug.logWarning({a: 1}); Debug.drawLine(p, q, Color.red); 0", "0"); Equal("log", Lines(), "hi; 5; Warning: { a: 1 }; line 10 1");
+#if JSENGINE_NO_CONSOLE_TEXT
+		const string shown = "[object Object]";
+#else
+		const string shown = "{ a: 1 }";
+#endif
+		js("Debug.log('hi'); Debug.log(5); Debug.logWarning({a: 1}); Debug.drawLine(p, q, Color.red); 0", "0"); Equal("log", Lines(), "hi; 5; Warning: " + shown + "; line 10 1");
 		js("[Debug.isAlive(child), UnityObject.destroy(child), Debug.isAlive(null)].join()", "true,,false"); Scene.Frame(); js("Debug.isAlive(child)", "false"); js("child.name", "Error: The object of type 'GameObject' has been destroyed but you are still trying to access it.");
 		js("new Transform()", "TypeError: Transform cannot be made by a script"); js("new Time()", "TypeError: Time cannot be made by a script"); js("Object.keys({a: 1}).length + typeof UnityObject.find", "1undefined");
 	}
@@ -325,7 +330,7 @@ static class UnityTests
 		string wrong = "nothing";
 		try { JsGame.Start(make("3", "export const by = ;"), done); } catch (JsException e) { wrong = e.FileName + ":" + e.Line; }
 		Scene.Frame(); Equal("a mistake", wrong + told() + JsGame.Scripts.Version, "Assets/b.ts:1| 2");
-		JsGame.Start(make("4", "throw new Error('top');"), done); Scene.Frame();
+		JsGame.Start(make("4", "throw new Error('top'); export const by = 4;"), done); Scene.Frame();
 		Equal("an error at the top: the scripts before go on", told().Replace("\n", "") + JsGame.Scripts.Version, "(JsException: Error: top) | JsException: Error: top (Assets/b.ts:1:7) |  at script () (at Assets/b.ts:1)2");
 		foreach (string late in new[] { "constructor() { super(); null.x; }", "start() { null.x; }", "update() { null.x; }", "fixedUpdate() { null.x; }", "lateUpdate() { null.x; }", "start() { Promise.reject(new TypeError('Cannot read properties of null')); }", "onEnable() { for (;;) { } }" })
 		{

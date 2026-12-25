@@ -291,7 +291,8 @@ namespace JsEngine.Parsing
 			{
 				m_ByName = new Dictionary<string, Variable>(32, NameComparer.Instance);
 
-				for (int i = 0; i < Count; i++)
+				// The first one of a name, as above: the variable of the body beside a parameter comes after it.
+				for (int i = Count - 1; i >= 0; i--)
 					m_ByName[Variables[i].Name] = Variables[i];
 			}
 

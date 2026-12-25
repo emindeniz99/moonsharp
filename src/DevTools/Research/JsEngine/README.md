@@ -185,6 +185,9 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 
 ## Measured
 
+Direct `eval`, `with` and the repairs from the npm libraries (`research/javascript-fixes` at 7ae8b687 against the core at 0dcd77b7), NativeAOT, x64, the best of 14 short processes: games 1.001, `more.js` 1.004; the core
+twice 0.995 and 0.996. Ten files without the two, from the games to mathjs (113,388 instructions), compile to exactly as many instructions as before. The program is 181 KB larger. Not measured: IL2CPP.
+
 The fixes for test262 (`research/javascript-fixes` at 31c8485c against the core at 12c6e681, with what other branches brought in between), NativeAOT, x64, the best of 10 short processes: games 1.005, `more.js` 1.008; the
 old program twice 1.011 and 1.002. `missing_name` takes 1.16. In loops of a million, three processes: a function that adds up its `arguments` takes about 0.05 µs more for a call, `new` of a class with a private method
 0.03 µs more, and calls of the method no more.

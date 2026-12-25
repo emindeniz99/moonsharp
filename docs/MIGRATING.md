@@ -400,7 +400,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (30)</summary>
+<details><summary><b>The language</b> (31)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -432,6 +432,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Seven small things of a Lua 5.5 script that the official tests found](#seven-small-things-of-a-lua-55-script-that-the-official-tests-found)
 - [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
 - [A stop holds until the host's call has returned](#a-stop-holds-until-the-hosts-call-has-returned)
+- [The parser takes three texts as Lua does](#the-parser-takes-three-texts-as-lua-does)
 
 </details>
 <!-- end of the index -->
@@ -5812,8 +5813,9 @@ items: 10 MB for as long as the host kept the exception, 20 MB once `ScriptStack
 
 **After:** of more than 200 calls they have the first 100 and the last 100, and between them one item for the others: in `CallStack` one with the
 name "... 130872 more" and no location, in `ScriptStack` one whose `Omitted` is 130872. The exception keeps 17 KB. The message and
-`StackTrace` are as before, and so is the JSON of the hosts. The same holds for the calls in the `Data` of an exception of C#. A debugger, `debug.traceback` and
-`Coroutine.GetStackTrace` still see every call.
+`StackTrace` are as before, and so is the JSON of the hosts. The same holds for the calls in the `Data` of an exception of C#, and for the frames
+that a coroutine keeps after an error: the text of `debug.traceback(co)` is as before, `Coroutine.GetStackTrace` has the item in the middle,
+and `debug.getinfo(co, level)` knows 200 levels. For code that runs, a debugger, `debug.traceback` and `GetStackTrace` still see every call.
 
 **Affected:** hosts that count the items of `CallStack` to know the depth, or that expect a `Location` or a function in each.
 
@@ -5938,3 +5940,14 @@ With some limits (one in ten in a test) every allocation after it failed too, un
 **After:** the stacks are given back when the error is caught, as Lua does.
 
 **Affected:** nobody who relied on it; such scripts work now.
+
+## The parser takes three texts as Lua does
+
+**Before:** `\n\r` was two line ends, `1.0local` was a number and a keyword in every script, and a second `)` after the parameters of a function was
+skipped: `function f(a)) end` loaded. So was the second `|` of `|a| |b| a + b`, which did not load.
+
+**After:** `\n\r` is one line end, as `\r\n` and `\r` are. In a Lua 5.5 script a letter, a `_` or a second dot right after a number is "malformed
+number near '1.0l'", as Lua 5.5 says; so are `1e` and `0x`, which were other errors. A Lua 5.2 script still reads `1.0local`, because old minified
+scripts have it. The second `)` is an error, "unexpected symbol near ')'", and a lambda can return a lambda.
+
+**Affected:** Lua 5.5 scripts without a space after a number, scripts with a `)` too many, and line numbers in files with `\n\r`.

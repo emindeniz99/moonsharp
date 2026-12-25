@@ -1310,7 +1310,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 						EnterTopChunk();
 						m_Kept = default(KeptStack);
 
-						if (m_Script.MemoryLimit != 0)
+						// A handler of a memory error runs on a reserve (BeginRecovery), which goes back to the length before it.
+						if (m_Script.MemoryLimit != 0 && !m_Debug.Recovering)
 							ShrinkStacksAfterError();
 
 						var cbargs = new DynValue[] { m_Script.ChargeErrorValue(ex.ErrorValue) };

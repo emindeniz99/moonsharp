@@ -366,6 +366,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 - An argument that does not fit a C# method names the method too: "bad argument #2 'health' to 'Spawn' (int expected, got string)".
 - NativeAOT and IL2CPP before Unity 2022.1: a table for an `IEnumerable<short>` works with generated bindings, and else gives an error that `pcall`
   catches and that says what to write.
+- `function f(a)) end` is an error; the second `)` was skipped. In a Lua 5.5 script a name right after a number, as in `1.0local`, is "malformed
+  number", and `\n\r` is one line end ([MIGRATING](docs/MIGRATING.md#the-parser-takes-three-texts-as-lua-does)).
 - Two threads that load into one `Script` at the same time, or a call during a load, are refused with a clear message; the loads failed now and then with .NET exceptions.
 - A table that takes more than half of the memory limit can add and remove keys, and `Table.CollectDeadKeys` never raises "not enough memory".
 - **A script could outlive its stop.** When a C# function called the script again and caught every exception, a stop by

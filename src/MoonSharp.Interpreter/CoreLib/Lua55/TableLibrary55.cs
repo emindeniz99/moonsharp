@@ -450,12 +450,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				// Backwards when the ranges overlap and the target is behind the source.
 				bool forward = to > end || to <= from || target.Table != source.Table;
 
-				// table.move(t, 2, #t + 1, 1) stores a nil last.
-				if (to < from && target.Table == source.Table && end <= int.MaxValue)
-				{
-					LuaValue last = source.Table.RawGetValue((int)end);
-					source.Table.LeaveListFor(ref last);
-				}
+				if (!target.Table.KeepsListFor(source.Table, from, end))
+					LeaveListFor(executionContext, target.Table, to, source.Table, from, count);
 
 				for (long k = 0; k < count; k++)
 				{
@@ -468,6 +464,40 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 
 			return target;
+		}
+
+		// A value of another kind ends the form in which the target keeps a list of numbers, and that takes memory. So it comes before
+		// the first store: a refusal in the middle would have overwritten values. table.move(t, 2, #t + 1, 1) stores a nil last.
+		static void LeaveListFor(ScriptExecutionContext executionContext, Table target, long to, Table source, long from, long count)
+		{
+			long length = target.Length;
+			bool gap = false;
+
+			if (to > length || to + (count - 1) < 1)
+				return;
+
+			for (long k = to < 1 ? 1 - to : 0; k < count; k++)
+			{
+				LuaValue key = Key(from + k);
+				LuaValue value = source.RawGetValue(ref key);
+
+				// Behind the list a nil changes nothing, but any value after it ends the form. An __index can give one of any kind.
+				if (to + k > length && value.Type == DataType.Nil && source.MetaTable == null)
+				{
+					gap = true;
+				}
+				else
+				{
+					if (gap)
+						value = LuaValue.Nil;
+
+					if (target.LeaveListFor(ref value))
+						return;
+				}
+
+				if ((k & 1023) == 1023)
+					executionContext.LibraryWork(1024);
+			}
 		}
 
 		static DynValue create(ScriptExecutionContext executionContext, CallbackArguments args)

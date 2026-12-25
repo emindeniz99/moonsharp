@@ -720,6 +720,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					wis.Add(ScriptStackTrace.OmittedCalls(i - edge));
 					startingRef = CallLocation(ref CompleteFrame(i - 1), i);
 				}
+				else if (i == ScriptStackTrace.KEPT && m_ExecutionStack.Omitted > 0)
+				{
+					// of a coroutine that has died
+					wis.Add(ScriptStackTrace.OmittedCalls(m_ExecutionStack.Omitted));
+				}
 
 				ref CallStackItem c = ref CompleteFrame(i);
 

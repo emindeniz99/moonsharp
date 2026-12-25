@@ -248,14 +248,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Keeps the frames for debug.traceback, in case <paramref name="error"/> ends this coroutine. The innermost loop that
-		/// it leaves sees all of them.
+		/// it leaves sees all of them. Not the middle of a deep stack: the memory limit does not count what is made here.
 		/// </summary>
 		private void KeepStack(Exception error, int address)
 		{
 			if (m_Parent == null || ReferenceEquals(error, m_Kept.Error))
 				return;
 
-			m_Kept = new KeptStack { Error = error, Location = GetCurrentSourceRef(address), Frames = m_ExecutionStack.Copy() };
+			int last = m_ExecutionStack.Count - ScriptStackTrace.KEPT;
+			SourceRef afterGap = last > ScriptStackTrace.KEPT ? CallLocation(ref CompleteFrame(last - 1), last) : null;
+			m_Kept = new KeptStack { Error = error, Location = GetCurrentSourceRef(address), Frames = m_ExecutionStack.Copy(ScriptStackTrace.KEPT, afterGap) };
 		}
 
 		/// <summary>

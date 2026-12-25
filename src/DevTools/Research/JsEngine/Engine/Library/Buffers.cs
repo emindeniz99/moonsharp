@@ -1738,7 +1738,7 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		public bool ViewBytes(ArraySegment<byte> bytes, out Value view) { throw new NotSupportedException(LeftOut.Why("a typed array")); }
+		public bool ViewBytes(ArraySegment<byte> bytes, out Value view) { throw new NotSupportedException(LeftOut.Why("a typed array", LeftOut.TypedArrays)); }
 
 		public static bool BytesOf(Value v, out ArraySegment<byte> bytes)
 		{

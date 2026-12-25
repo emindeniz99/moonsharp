@@ -174,7 +174,7 @@ namespace JsEngine
 
 			if (r.IsSparse(at))
 			{
-				var places = new List<double>();
+				var places = new Rows<double>();
 				JsArray items;
 
 				if (!r.TakeItems(at, places, out items))
@@ -183,7 +183,7 @@ namespace JsEngine
 				var other = new double[places.Count];
 
 				for (int k = 0; k < other.Length; k++)
-					other[k] = length - 1 - places[k];
+					other[k] = length - 1 - places.Items[k];
 
 				return r.PlaceItems(at, places, items, other) && r.Return(to, r.Stack[at]);
 			}
@@ -319,7 +319,7 @@ namespace JsEngine
 			r.Stack[c].Set(ref r.Stack[at]);
 			r.Stack[c + 1] = r.Argument(at, n, 0);
 
-			List<double> places = r.IsSparse(at) ? new List<double>() : null;
+			Rows<double> places = r.IsSparse(at) ? new Rows<double>() : null;
 			JsArray items = null;
 
 			if (places != null ? !r.TakeItems(at, places, out items) || !r.Return(c, items) : !r.Snapshot(c, true))
@@ -332,7 +332,7 @@ namespace JsEngine
 
 			if (places != null)
 				for (int k = 0; k < places.Count; k++)
-					if (places[k] >= sorted.Length && !r.DeleteAt(at, places[k], c + 2))
+					if (places.Items[k] >= sorted.Length && !r.DeleteAt(at, places.Items[k], c + 2))
 						return false;
 
 			for (int k = 0; k < sorted.Length; k++)

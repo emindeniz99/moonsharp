@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MoonSharp.Interpreter.Loaders;
@@ -89,7 +91,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void FirstError_MissingArgument()
 		{
-			Assert.AreEqual("bad argument #1 'n' (int expected, got no value)",
+			Assert.AreEqual("bad argument #1 'n' to 'OneNumber' (int expected, got no value)",
 				MessageOf(() => NewScript().DoString("host:OneNumber()")));
 			Assert.AreEqual("function call doesn't match any overload of Pick", MessageOf(() => NewScript().DoString("host:Pick({})")));
 		}
@@ -100,12 +102,37 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			Script s = NewScript();
 
-			Assert.AreEqual("bad argument #1 'n' (int expected, got string)", MessageOf(() => s.DoString("host:OneNumber('strong')")));
-			Assert.AreEqual("bad argument #1 'n' (int expected, got table)", MessageOf(() => s.DoString("host:OneNumber({})")));
-			Assert.AreEqual("bad argument #1 'n' (int expected, got Host)", MessageOf(() => s.DoString("host:OneNumber(host)")));
+			Assert.AreEqual("bad argument #1 'n' to 'OneNumber' (int expected, got string)", MessageOf(() => s.DoString("host:OneNumber('strong')")));
+			Assert.AreEqual("bad argument #1 'n' to 'OneNumber' (int expected, got table)", MessageOf(() => s.DoString("host:OneNumber({})")));
+			Assert.AreEqual("bad argument #1 'n' to 'OneNumber' (int expected, got Host)", MessageOf(() => s.DoString("host:OneNumber(host)")));
 
 			// A number that does not fit says what is wrong with the number.
 			StringAssert.Contains(s.Options.LanguageVersion == LuaVersion.Lua55 ? "out of range" : "cannot convert a number to a clr type System.Int32", MessageOf(() => s.DoString("host:OneNumber(1099511627776)")));
+		}
+
+		// Whatever calls the method: the script, pcall, C# and a C# function that is called by another one.
+		[Test]
+		public void FirstError_AnArgumentNamesTheMethod()
+		{
+			const string expected = "bad argument #1 'n' to 'OneNumber' (int expected, got string)";
+			Script s = NewScript();
+			DynValue method = s.DoString("return host.OneNumber");
+			s.Globals["outer"] = DynValue.NewCallback((c, a) => c.Call(a[0], a[1]), "outer");
+			s.Globals["outer2"] = DynValue.NewCallback((c, a) => s.Call(a[0], a[1]), "outer2");
+			s.Globals["lambda"] = (Action<int>)(n => { });
+
+			foreach (bool registers in new[] { true, false })
+			{
+				s.Options.RegisterVm = registers;
+				StringAssert.EndsWith(expected, s.DoString("return select(2, pcall(function() host:OneNumber('x') end))").String);
+				StringAssert.EndsWith(expected, s.DoString("return select(2, pcall(host.OneNumber, 'x'))").String);
+				Assert.AreEqual(expected, MessageOf(() => s.DoString("outer(host.OneNumber, 'x')")));
+				Assert.AreEqual(expected, MessageOf(() => s.DoString("outer2(host.OneNumber, 'x')")));
+				// The compiler's name of a lambda says nothing.
+				Assert.AreEqual("bad argument #1 'n' (int expected, got string)", MessageOf(() => s.DoString("lambda('x')")));
+			}
+
+			Assert.AreEqual(expected, MessageOf(() => s.Call(method, "x")));
 		}
 
 		[Test]
@@ -125,7 +152,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("host:OneNumber(1)");
 			UserData.RegisterExtensionType(typeof(FirstErrorExtensions));
 
-			Assert.AreEqual("bad argument #1 'n' (int expected, got no value)",
+			Assert.AreEqual("bad argument #1 'n' to 'OneNumber' (int expected, got no value)",
 				MessageOf(() => s.DoString("host:OneNumber()")));
 		}
 
@@ -251,6 +278,64 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains(" more\n", trace);
 			StringAssert.Contains("  at main chunk () (at main.lua:2)\n", trace);
 			Assert.IsTrue(trace.Length < 20000, trace.Length.ToString());
+		}
+
+		// The list had an item for each of the 131,072 calls: 10 to 20 MB for as long as the host kept the exception.
+		[Test]
+		public void FirstError_AnEndlessRecursionKeepsTwoHundredCalls()
+		{
+			foreach (bool registers in new[] { true, false })
+			{
+				Script s = new Script();
+				s.Options.RegisterVm = registers;
+				s.Globals["clr"] = (Action)(() => { throw new InvalidOperationException("of the game"); });
+				var ex = (InterpreterException)Caught(s, "local function f(n) return f(n + 1) + 1 end\nf(1)");
+
+				StringAssert.EndsWith("stack overflow", ex.Message);
+				Assert.AreEqual(201, ex.CallStack.Count);
+				StringAssert.StartsWith("... ", ex.CallStack[100].Name);
+				Assert.IsNull(ex.CallStack[100].Location);
+				Assert.AreEqual(1, ex.CallStack[99].Location.FromLine);
+				Assert.AreEqual(1, ex.CallStack[101].Location.FromLine);
+				Assert.AreEqual(2, ex.CallStack[200].Location.FromLine);
+
+				Assert.AreEqual(201, ex.ScriptStack.Count);
+				ScriptStackFrame gap = ex.ScriptStack[100];
+				Assert.Greater(gap.Omitted, 10000);
+				Assert.AreEqual(ex.CallStack[100].Name, gap.ToString());
+				Assert.AreEqual(gap.Omitted, ex.CallStack[200].FrameIndex + 1 - 200);
+				Assert.AreEqual(0, ex.ScriptStack[99].Omitted);
+				Assert.AreEqual(2, ex.ScriptStack[200].Line);
+				StringAssert.Contains("  ... " + (gap.Omitted + 100) + " more\n", ex.StackTrace);
+
+				// 200 calls are all there, one more is not.
+				foreach (int calls in new[] { 200, 201 })
+				{
+					ex = (InterpreterException)Caught(s, "local function f(n) if n == 0 then local t; t.x = 1 end return f(n - 1) + 1 end\nf(" + (calls - 2) + ")");
+					Assert.AreEqual(calls, ex.ScriptStack.Sum(f => Math.Max(f.Omitted, 1)));
+					Assert.AreEqual(calls == 200 ? 0 : 1, ex.ScriptStack.Sum(f => f.Omitted));
+				}
+
+				var clr = Assert.Throws<InvalidOperationException>(() => s.DoString("local function f(n) if n == 0 then clr() end return f(n - 1) + 1 end f(1000)"));
+				Assert.AreEqual(201, ((IReadOnlyList<ScriptStackFrame>)clr.Data[InterpreterException.ScriptStackKey]).Count);
+			}
+		}
+
+		[Test]
+		public void FirstError_ExceptionsOfEndlessRecursionsAreSmall()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+			Script s = new Script();
+			DynValue f = s.DoString("local function f(n) return f(n + 1) + 1 end return function() f(1) end");
+			Assert.Throws<ScriptRuntimeException>(() => s.Call(f));
+			var kept = new List<Exception>();
+			long before = AllocationBudgetTests.AllocatedBytes();
+
+			for (int i = 0; i < 5; i++)
+				kept.Add(Assert.Throws<ScriptRuntimeException>(() => s.Call(f)));
+
+			// 11 MB for each before
+			Assert.Less((AllocationBudgetTests.AllocatedBytes() - before) / kept.Count, 200000);
 		}
 
 		[Test]

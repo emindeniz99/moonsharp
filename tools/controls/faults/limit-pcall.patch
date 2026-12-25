@@ -1,11 +1,12 @@
-Fault: pcall catches the interruption, so a script that loops over pcall never ends
+Fault: a stop does not hold and pcall catches it, so a script that loops over pcall never ends
 Test: unit InterruptTests.Interrupt_IsNotCaughtByScriptErrorHandlers
 Test: corpus limits.suite.json
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
+index 50f5d8d7..04756e63 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs
-@@ -756,7 +756,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -1265,7 +1265,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  
  			// Script error handlers (pcall, xpcall) see runtime errors and compile errors raised while
  			// running (require of a broken module), as in Lua; an interrupt passes them by.
@@ -14,3 +15,12 @@ diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Instruct
  			{
  				AttachedDebugger attached = m_Debug.ActiveDebugger;
  
+@@ -1463,7 +1463,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 		private ScriptInterruptedException Stop(long executed)
+ 		{
+ 			// Outside of any call (a load by the host) nothing goes on after it.
+-			if (m_Debug.EntryDepth > 0)
++			if (m_Debug.EntryDepth < 0)
+ 			{
+ 				m_Debug.StoppedAt = executed;
+ 				m_Debug.LibraryWork = INTERRUPT_INTERVAL;

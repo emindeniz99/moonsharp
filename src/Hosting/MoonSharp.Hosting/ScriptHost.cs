@@ -434,7 +434,7 @@ namespace MoonSharp.Hosting
 					// A script chooses how long the names of its functions and chunks are.
 					for (int i = 0; i < calls.Count && stackLength <= max; i++)
 					{
-						// Endless recursion has 65,000 frames. The first and the last 50 tell where it began and what it repeats.
+						// Endless recursion has 131,072 frames, of which the exception keeps 200. The first and the last 50 tell where it began and what it repeats.
 						if (i == 50 && calls.Count > 100)
 						{
 							stack.Add("...");
@@ -505,8 +505,20 @@ namespace MoonSharp.Hosting
 
 				if (i == 50 && frames.Count > 100)
 				{
-					sb.Append("{\"omitted\":").Append((frames.Count - 100).ToString(CultureInfo.InvariantCulture)).Append("},");
-					i = frames.Count - 50;
+					int omitted = 0;
+
+					for (; i < frames.Count - 50; i++)
+						omitted += Math.Max(frames[i].Omitted, 1);
+
+					WriteOmitted(omitted, sb);
+					sb.Append(',');
+				}
+
+				// In the middle of a long stack of which most is the library's.
+				if (frames[i].Omitted > 0)
+				{
+					WriteOmitted(frames[i].Omitted, sb);
+					continue;
 				}
 
 				sb.Append("{\"function\":");
@@ -515,6 +527,11 @@ namespace MoonSharp.Hosting
 				new ScriptPosition(frames[i]).Write(sb, max);
 				sb.Append('}');
 			}
+		}
+
+		static void WriteOmitted(int count, StringBuilder sb)
+		{
+			sb.Append("{\"omitted\":").Append(count.ToString(CultureInfo.InvariantCulture)).Append('}');
 		}
 
 		static void WriteText(string text, StringBuilder sb, int max)

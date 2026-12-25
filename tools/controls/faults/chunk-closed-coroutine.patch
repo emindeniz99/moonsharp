@@ -3,11 +3,11 @@ Test: unit ChunkCodeTests.Chunk_AClosedCoroutineHasNoTraceback
 Test: unit ChunkCodeTests.Chunk_GoesWithAClosedOrAbandonedCoroutine
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs
-index 051effc4..efc500b3 100644
+index 1e008e9c..c2dc8be8 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs
-@@ -285,7 +285,8 @@ namespace MoonSharp.Interpreter.Execution.VM
- 			{
+@@ -310,7 +310,8 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 				IsBeingClosed = false;
  				m_State = CoroutineState.Dead;
  				DropPendingCloses(-1);
 -				LetGo(false);

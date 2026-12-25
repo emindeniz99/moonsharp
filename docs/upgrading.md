@@ -76,8 +76,8 @@ Messages that changed, old first:
 | 2.0.0 | Now |
 |---|---|
 | `attempt to index a nil value` | `attempt to index local 't' (a nil value)`: the name of the variable or field, also for calls, arithmetic and `..` |
-| `cannot convert a string to a clr type System.Int32` | `bad argument #1 'damage' (int expected, got string)` |
-| `function call doesn't match any overload`, for a missing argument | `bad argument #1 'damage' (int expected, got no value)` |
+| `cannot convert a string to a clr type System.Int32` | `bad argument #1 'damage' to 'Hit' (int expected, got string)` |
+| `function call doesn't match any overload`, for a missing argument | `bad argument #1 'damage' to 'Hit' (int expected, got no value)` |
 | `cannot access field Speed of userdata<Hero>` | the same and `: it has no public member of that name` |
 | `function is not a function and has no __call metamethod.` (`ArgumentException` of `script.Call`) | `a nil value is not a function and has no __call metamethod: does the script define the function that you call, and did the script load?` |
 | an empty `Message` when a dead coroutine is resumed | `cannot resume dead coroutine` |

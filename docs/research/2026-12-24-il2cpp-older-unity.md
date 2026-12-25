@@ -73,8 +73,8 @@ the table says otherwise. The C++ is compiled by clang 18 with the flags of [Uni
 | Suite, x64, with the search for [missing write barriers](2026-12-24-incremental-collector.md) | 5.5 | 2,739, 0, 106 | 8,013,557,727 references searched, none without its barrier |
 | | 5.2 | 2,739, 0, 106 | 7,860,536,523 |
 | Suite, x64, stack engine | 5.5 and 5.2 | 2,737, 2, 106 | before the repair of the two tests below |
-| Suite, ARM64 under qemu | 5.5 | running | the first 2,207 tests: only the two below failed |
-| | 5.2 | running | the same |
+| Suite, ARM64 under qemu | 5.5 | 2,739, 0, 106 | in four parts, one test after its repair, see below |
+| | 5.2 | 2,739, 0, 106 | the same |
 | Samples of the package, x64 and ARM64 | 5.5 | 398 of 398 checks | on x64 also with the search |
 | Soak, 100,000 frames, x64 | 5.5 | | nothing without its barrier |
 | Suite on 6000.0.85f1, x64, for comparison | 5.5 and 5.2 | 2,737, 2, 106 | the same two |
@@ -82,6 +82,13 @@ the table says otherwise. The C++ is compiled by clang 18 with the flags of [Uni
 **Nothing of the library failed, and no failure is left.** Two tests had failed in every IL2CPP run and stood here as known. `StringFormat_MatchesGoldenFile` wants the sign that 0/0 has on x64, and
 il2cpp writes `double.NaN` without it: the test makes its number with the sign now. `AppendMode_OpensAPipe` started `mkfifo`, and `Process.Start` fails: it calls the function of libc there, so appending
 to a pipe has run as IL2CPP code for the first time. Both pass on x64 and on ARM64. The others of the table above were repaired before.
+
+**ARM64 showed two more tests that asked too much**, `Weak_LimitsStopACollection` and `Weak_InADump`: now and then 15 to 39 dead entries of a weak table were left where 10 are allowed. MoonSharp holds none of
+them [C]: a program with the same steps has 42 of 540,000 left after one collection and 3 after the next, and never more than 6 when another thread, whose stack is gone, filled the table. The collector takes
+old addresses on a stack for references. The tests collect twice on IL2CPP now, and the first allows 100 of 540,000. A script that counts on `collectgarbage()` to empty a weak table at once can see the same.
+
+The emulated suite takes over three hours, because throwing an exception is slow there, so it ran in parts: 2,207 tests in one process, the rest in others. Each of the 2,739 tests that pass on x64 passed there in both
+languages.
 
 ### Speed: 2022.3 against 6000.0
 

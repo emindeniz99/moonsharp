@@ -24,7 +24,7 @@ symptom and its remedy, most frequent first.
 
 What it has not done yet: nobody has opened this fork's package in a Unity editor or run it on an iPhone. An older state ran on an
 [Android phone](docs/comparison-xlua-ng.md) in October 2026, and nothing since. The tests run as IL2CPP code of Unity 2021.3, 2022.3 and
-6000.0 on Linux, without the engine. On 2022.3 all 2,739 that can run there pass; on the others a few of an older state failed, for reasons outside the library
+6000.0 on Linux, without the engine. On 2022.3 all 2,739 that can run there pass, on x64 and on emulated ARM64; on the others a few of an older state failed, for reasons outside the library
 ([numbers](docs/research/2026-12-24-incremental-collector.md#result), [reasons](docs/research/2026-12-24-il2cpp-older-unity.md#result)).
 
 <a id="unity-package"></a>

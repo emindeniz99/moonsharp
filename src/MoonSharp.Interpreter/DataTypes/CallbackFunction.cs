@@ -85,10 +85,18 @@ namespace MoonSharp.Interpreter
 				DynValue ret = InvokeFromProcessor(executionContext, args, isMethodCall);
 				return executionContext != null ? executionContext.Resolve(ret) : ret;
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+			{
+				ex.NameTheFunction(Name);
+				throw;
+			}
+#else
 			catch (ScriptRuntimeException ex) when (ex.NameTheFunction(Name))
 			{
 				throw; // not reached: the filter only looks
 			}
+#endif
 		}
 
 		/// <summary>

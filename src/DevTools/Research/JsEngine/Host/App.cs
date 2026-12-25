@@ -63,6 +63,29 @@ static class App
 			}
 		}
 
+		if (args[0] == "parse") // the files that a file lists, each with "ok" or the error: Tests/typescript.cjs
+		{
+			foreach (string path in File.ReadAllLines(args[1]))
+			{
+				string answer;
+
+				try
+				{
+					JsEngine.Parsing.ParseError error;
+					JsEngine.Parsing.Parser.Parse(File.ReadAllText(path), new JsEngine.Parsing.ParserOptions { TypeScript = true, Module = true }, out error);
+					answer = error == null ? "ok" : error.ToString();
+				}
+				catch (Exception e)
+				{
+					answer = "crash: " + e.Message;
+				}
+
+				Console.WriteLine(path + "\t" + answer);
+			}
+
+			return 0;
+		}
+
 		if (args[0] == "load") // the parser alone, and with the compiler: the first time and the best of many, in ms
 		{
 			string source = File.ReadAllText(args[1]);

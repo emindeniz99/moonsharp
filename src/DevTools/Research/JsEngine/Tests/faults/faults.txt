@@ -1107,20 +1107,20 @@ test pairs.js
 == speed-unpack-iterator: [a, b] of an array with an iterator of its own
 file Engine/Runtime.cs
 test pairs.js
-- if (pattern.Keys != null || !IteratesPlainly(o))
-+ if (pattern.Keys != null)
+- if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
++ if (pattern.Keys != null || HasReturn())
 
 == speed-pair-iterator: for (const [k, v] of map) after a change of how arrays are iterated
 file Engine/Library/Iterator.cs
 test pairs.js
-- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
-+ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext))
+- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
++ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction)
 
 == speed-pair-next: for (const [k, v] of map) after a change of the iterator's next
 file Engine/Library/Iterator.cs
 test pairs.js
-- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
-+ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
+- if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next))
++ if (iterator == null)
 
 == speed-pair-third: the third variable of a pair keeps what its register had
 file Engine/Library/Iterator.cs

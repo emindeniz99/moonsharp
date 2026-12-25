@@ -315,6 +315,10 @@ namespace JsEngine
 			if (!ToNumeric(ref v, out a))
 				return false;
 
+			// i++: what is one more next is this number, and not the object again.
+			if (n != 0)
+				v = a;
+
 			if (!a.IsNumber && op == Op.Neg)
 				return BigInts.Arithmetic(BigIntRules.Negative, ref a, ref a, to);
 
@@ -392,8 +396,9 @@ namespace JsEngine
 			if (!ToPrimitive(ref l, false, out a, "default") || !ToPrimitive(ref r, false, out b, "default"))
 				return -1;
 
-			if (a.IsText && b.IsText || a.Is(Tag.Symbol) || b.Is(Tag.Symbol))
-				return AreSame(ref a, ref b) ? 1 : 0;
+			// Null of an object is no number.
+			if (a.IsNullish || b.IsNullish || a.IsText && b.IsText || a.Is(Tag.Symbol) || b.Is(Tag.Symbol))
+				return a.IsNullish && b.IsNullish ? 1 : AreSame(ref a, ref b) ? 1 : 0;
 
 			if (a.Is(Tag.BigInt) || b.Is(Tag.BigInt))
 			{

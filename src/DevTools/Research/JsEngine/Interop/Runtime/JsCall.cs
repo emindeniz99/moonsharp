@@ -223,6 +223,12 @@ namespace JsEngine.Generated
 
 			var array = (JsArray)Runtime.Stack[m_At + 1 + k].Object;
 
+			if (array.Data != null)
+			{
+				count = 0;
+				return Runtime.Fail("RangeError", "Invalid array length");
+			}
+
 			if (!Runtime.OpenItems(array, out at))
 				return false;
 

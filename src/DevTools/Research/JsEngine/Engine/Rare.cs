@@ -282,7 +282,7 @@ namespace JsEngine
 		}
 
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
-		bool OwnKeys(JsObject o, List<Value> items, HashSet<string> seen)
+		bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
 			JsArray elements = ElementsOf(o);
 			int before = items.Count;
@@ -322,7 +322,7 @@ namespace JsEngine
 
 		bool KeysIn(int at)
 		{
-			var items = new List<Value>();
+			var items = new Rows<Value>();
 
 			if (Stack[at].IsText)
 			{
@@ -371,7 +371,7 @@ namespace JsEngine
 			if (o == null)
 				return true;
 
-			var keys = new List<Value>();
+			var keys = new Rows<Value>();
 
 			if (!OwnKeys(o, keys, null))
 				return false;
@@ -381,8 +381,9 @@ namespace JsEngine
 				if (o.Shape.KeyOf(k).Text == null && !o.Shape.KeyOf(k).IsPrivate && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
 					keys.Add(Value.Of(Tag.Symbol, o.Shape.KeyOf(k)));
 
-			foreach (Value one in keys)
+			for (int next = 0; next < keys.Count; next++)
 			{
+				Value one = keys.Items[next];
 				Value key = one;
 
 				if (but != null && but.Contains(key.IsText ? NameOf((string)key.Object, true) : key.Object))

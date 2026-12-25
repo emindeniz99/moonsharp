@@ -20,7 +20,7 @@ namespace JsEngine
 			public bool IsFinally;
 			public int Kind;
 			public List<int> Entries = new List<int>();
-			public List<Exit> Exits = new List<Exit>();
+			public Rows<Exit> Exits = new Rows<Exit>();
 
 			// For for-of: the register of the iterator, which has to be closed when the loop is left early.
 			public int Iterator = -1;
@@ -53,18 +53,18 @@ namespace JsEngine
 		readonly Dictionary<PropertyDefinition, Variable> m_FieldKeys;
 		readonly bool m_Strict;
 		Scope m_Scope;
-		readonly List<Instr> m_Code = new List<Instr>();
-		readonly List<Value> m_K = new List<Value>();
-		readonly Dictionary<double, int> m_Numbers = new Dictionary<double, int>();
+		readonly Rows<Instr> m_Code = new Rows<Instr>();
+		readonly Rows<Value> m_K = new Rows<Value>();
+		readonly Dictionary<string, int> m_Numbers = new Dictionary<string, int>(); // by BitsOf: a dictionary of double would be 20 KB of machine code
 		readonly Dictionary<string, int> m_Strings = new Dictionary<string, int>();
 		readonly List<Name> m_Names = new List<Name>();
 		readonly List<FunctionCode> m_Functions = new List<FunctionCode>();
-		readonly List<Capture> m_Captures = new List<Capture>();
+		readonly Rows<Capture> m_Captures = new Rows<Capture>();
 		readonly List<Variable> m_Captured = new List<Variable>();
 		readonly List<ObjectLiteral> m_Objects = new List<ObjectLiteral>();
 		readonly List<ClassCode> m_Classes = new List<ClassCode>();
 		readonly List<Loop> m_Loops = new List<Loop>();
-		readonly List<Handler> m_Handlers = new List<Handler>();
+		readonly Rows<Handler> m_Handlers = new Rows<Handler>();
 		readonly List<int> m_Positions = new List<int>();
 		readonly List<Identifier> m_ParameterFields = new List<Identifier>();
 		readonly List<Variable> m_InRegisters = new List<Variable>();
@@ -516,9 +516,9 @@ namespace JsEngine
 
 		void Patch(int jump, int target)
 		{
-			Instr i = m_Code[jump];
+			Instr i = m_Code.Items[jump];
 			i.C = (short)target;
-			m_Code[jump] = i;
+			m_Code.Items[jump] = i;
 		}
 
 		void Patch(List<int> jumps, int target)
@@ -537,9 +537,9 @@ namespace JsEngine
 
 			if (v.IsNumber && v.Number != 0 && !double.IsNaN(v.Number))
 			{
-				if (!m_Numbers.TryGetValue(v.Number, out k))
+				if (!m_Numbers.TryGetValue(BitsOf(v.Number), out k))
 				{
-					m_Numbers[v.Number] = k = m_K.Count;
+					m_Numbers[BitsOf(v.Number)] = k = m_K.Count;
 					m_K.Add(v);
 				}
 
@@ -561,11 +561,17 @@ namespace JsEngine
 
 			// Few: 0, -0, NaN, undefined, null, true, false, regular expressions.
 			for (k = 0; k < m_K.Count; k++)
-				if (m_K[k].Type == v.Type && Same(m_K[k], v))
+				if (m_K.Items[k].Type == v.Type && Same(m_K.Items[k], v))
 					return k;
 
 			m_K.Add(v);
 			return k;
+		}
+
+		static string BitsOf(double d)
+		{
+			long bits = BitConverter.DoubleToInt64Bits(d);
+			return new string(new[] { (char)bits, (char)(bits >> 16), (char)(bits >> 32), (char)(bits >> 48) });
 		}
 
 		static bool Same(Value a, Value b) { return Value.Same(ref a, ref b); }
@@ -1230,13 +1236,13 @@ namespace JsEngine
 
 				if (l.IsFinally)
 				{
-					int number = l.Exits.FindIndex(e => e.Kind == exit.Kind && e.Loop == exit.Loop);
+					int number = 0;
 
-					if (number < 0)
-					{
-						number = l.Exits.Count;
+					while (number < l.Exits.Count && (l.Exits.Items[number].Kind != exit.Kind || l.Exits.Items[number].Loop != exit.Loop))
+						number++;
+
+					if (number == l.Exits.Count)
 						l.Exits.Add(exit);
-					}
 
 					if (exit.Kind == ExitKind.Return)
 						Load(l.Kind + 1, value);
@@ -1337,7 +1343,7 @@ namespace JsEngine
 			for (int k = 0; k < last.Exits.Count; k++)
 			{
 				next = Emit(Op.EqJf, kind, ~Constant(k + 2), 0);
-				Leave(last.Exits[k], kind + 1);
+				Leave(last.Exits.Items[k], kind + 1);
 				Patch(next, Here);
 			}
 		}

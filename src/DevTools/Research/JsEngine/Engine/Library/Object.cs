@@ -222,7 +222,7 @@ namespace JsEngine
 			Method(o, "getOwnPropertyDescriptors", 1, (r, at, n, to) =>
 			{
 				JsObject x;
-				var keys = new List<Value>();
+				var keys = new Rows<Value>();
 				int c;
 
 				if (!r.ToObject(r.Argument(at, n, 0), out x) || !r.OwnKeysOf(x, keys, true, true) || !r.Reserve(1, out c))
@@ -232,8 +232,9 @@ namespace JsEngine
 				var made = new PlainObject(r.ObjectShape);
 				r.Stack[c] = Value.Of(made);
 
-				foreach (Value one in keys)
+				for (int next = 0; next < keys.Count; next++)
 				{
+					Value one = keys.Items[next];
 					Value key = one;
 					int place;
 					Name name;
@@ -486,7 +487,7 @@ namespace JsEngine
 		{
 			JsObject o;
 			int c;
-			var keys = new List<Value>();
+			var keys = new Rows<Value>();
 
 			if (!ToObject(v, out o) || !Reserve(2, out c))
 				return false;
@@ -503,8 +504,9 @@ namespace JsEngine
 			Value self = Stack[c];
 			Stack[c + 1] = Value.Of(list);
 
-			foreach (Value one in keys)
+			for (int next = 0; next < keys.Count; next++)
 			{
+				Value one = keys.Items[next];
 				Value key = one, item;
 				int place, own;
 				Name name;
@@ -543,7 +545,7 @@ namespace JsEngine
 		bool OwnKeyList(Value v, bool texts, bool symbols, int to)
 		{
 			JsObject o;
-			var keys = new List<Value>();
+			var keys = new Rows<Value>();
 			return ToObject(v, out o) && OwnKeysOf(o, keys, texts, symbols) && Room(JsArray.Bytes + 16L * keys.Count) && Return(to, Value.Of(MakeArray(keys.ToArray(), keys.Count)));
 		}
 
@@ -551,7 +553,7 @@ namespace JsEngine
 		bool Assign(Value target, Value from)
 		{
 			JsObject o;
-			var keys = new List<Value>();
+			var keys = new Rows<Value>();
 
 			if (from.IsNullish)
 				return true;
@@ -561,8 +563,9 @@ namespace JsEngine
 
 			Value self = Value.Of(o);
 
-			foreach (Value key in keys)
+			for (int next = 0; next < keys.Count; next++)
 			{
+				Value key = keys.Items[next];
 				Value one = key;
 				int place, own;
 				Name name;
@@ -666,8 +669,8 @@ namespace JsEngine
 		bool DefineProperties(JsObject o, Value from)
 		{
 			JsObject x;
-			var keys = new List<Value>();
-			var all = new List<KeyValuePair<Value, Descriptor>>();
+			var keys = new Rows<Value>();
+			var all = new Rows<KeyValuePair<Value, Descriptor>>();
 			int c;
 
 			if (!ToObject(from, out x) || !Reserve(1, out c) || !OwnKeysOf(x, keys, true, true))
@@ -678,8 +681,9 @@ namespace JsEngine
 			Name name;
 
 			// All are read before the first is defined.
-			foreach (Value one in keys)
+			for (int next = 0; next < keys.Count; next++)
 			{
+				Value one = keys.Items[next];
 				Value key = one;
 				Descriptor d;
 
@@ -695,8 +699,9 @@ namespace JsEngine
 				all.Add(new KeyValuePair<Value, Descriptor>(key, d));
 			}
 
-			foreach (KeyValuePair<Value, Descriptor> one in all)
+			for (int next = 0; next < all.Count; next++)
 			{
+				KeyValuePair<Value, Descriptor> one = all.Items[next];
 				Value key = one.Key;
 				Descriptor d = one.Value;
 				bool done;

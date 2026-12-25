@@ -18,6 +18,7 @@ namespace MoonSharp.VsCodeDebugger
 	{
 		// A client that reads nothing for this long is dropped: until then, a script that sends it something waits.
 		const int SEND_TIMEOUT = 10000;
+		const int POLL_INTERVAL = 200000; // microseconds
 
 		readonly int m_Port;
 		readonly object m_Lock = new object();
@@ -275,12 +276,19 @@ namespace MoonSharp.VsCodeDebugger
 			}
 
 			int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+			Socket server = listener.Server;
 			System.Threading.Thread clientThread = null;
 
 			try
 			{
 				while (true)
 				{
+					while (!WaitForInput(server))
+					{
+						// again
+					}
+
+					session.IsWorking = true;
 					Socket clientSocket = listener.AcceptSocket();
 
 					try
@@ -297,6 +305,7 @@ namespace MoonSharp.VsCodeDebugger
 						{
 							Log("[{0}] : Rejecting connection because a debug client is already connected", port);
 							Close(clientSocket);
+							session.IsWorking = false;
 							continue;
 						}
 
@@ -320,7 +329,7 @@ namespace MoonSharp.VsCodeDebugger
 						{
 							try
 							{
-								session.ProcessLoop(stream);
+								session.ProcessLoop(stream, () => WaitForInput(clientSocket));
 							}
 							catch (Exception ex)
 							{
@@ -336,10 +345,11 @@ namespace MoonSharp.VsCodeDebugger
 						// This client has gone already: Mono raises for the address of its socket.
 						Log("[{0}] : Client connection failed : {1}", port, ex.Message);
 						Close(clientSocket);
+						session.IsWorking = false;
 					}
 				}
 			}
-			catch (SocketException)
+			catch (Exception ex) when (ex is SocketException || ex is ObjectDisposedException || ex is InvalidOperationException)
 			{
 				// expected when stopping listener
 			}
@@ -347,6 +357,17 @@ namespace MoonSharp.VsCodeDebugger
 			{
 				Log("Fatal error in listening thread : {0}", ex.Message);
 			}
+		}
+
+		// A program that ends with this server still there: IL2CPP ends its threads first, and can do that only while they sleep or
+		// wait for each other. A thread that waits for a socket would keep the program from ending.
+		static bool WaitForInput(Socket socket)
+		{
+			if (socket.Poll(POLL_INTERVAL, SelectMode.SelectRead))
+				return true;
+
+			System.Threading.Thread.Sleep(1);
+			return false;
 		}
 
 		void Log(string format, params object[] args)

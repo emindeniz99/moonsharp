@@ -39,6 +39,8 @@ server.Dispose(); // when the host ends; a stopped script goes on
   takes four to six times as long while it has one, the others do not. During a step, and from a pause to its stop,
   the debugger is asked where each statement starts: a step over a long call takes about three times as long as the
   call alone. The functions that run at that moment go on as they were.
+- While the server reads a request, a running script waits for it, 20 ms at most: with IL2CPP a script that allocates without a pause
+  would keep the server's thread from its turn for seconds.
 - The server lets anyone on the machine read and change the scripts. Leave it out of the builds you ship;
   [in Unity](#in-unity) it is out by itself.
 

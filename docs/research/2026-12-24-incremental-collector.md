@@ -60,6 +60,8 @@ The failures are those of [2026-12-24-il2cpp-older-unity.md](2026-12-24-il2cpp-o
 | | 2022.3 | 5.2 | 2,259, 3, 91 | 7,205,173,982 |
 | | 2021.3 | 5.5 | 2,258, 4, 91 | 6,963,043,959 |
 | | 2021.3 | 5.2 | 2,258, 4, 91 | 7,552,479,009 |
+| `next` 121698ab, `test/unity-2022` | 2022.3, High | 5.5 | 2,739, 0, 106 | 8,013,557,727 |
+| | 2022.3, High | 5.2 | 2,739, 0, 106 | 7,860,536,523 |
 
 The failures are the known ones of each version ([table](2026-12-24-il2cpp-older-unity.md#result)); none is new.
 

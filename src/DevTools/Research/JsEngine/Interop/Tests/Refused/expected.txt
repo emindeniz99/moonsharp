@@ -1,0 +1,13 @@
+Refused.cs(10,14): warning JSX001: 'Refused.Params(params int[])' is not there for scripts: params is not there yet; [JsHidden] says that this is meant
+Refused.cs(11,14): warning JSX001: 'Refused.Generic<T>(T)' is not there for scripts: generic methods are not there yet; [JsHidden] says that this is meant
+Refused.cs(12,19): warning JSX001: 'Refused.List()' is not there for scripts: System.Collections.Generic.List<int> is not exported to scripts; [JsHidden] says that this is meant
+Refused.cs(13,14): warning JSX001: 'Refused.Task()' is not there for scripts: System.Threading.Tasks.Task is not exported to scripts; [JsHidden] says that this is meant
+Refused.cs(14,15): warning JSX001: 'Refused.Other' is not there for scripts: Other is not exported to scripts; [JsHidden] says that this is meant
+Refused.cs(15,13): warning JSX001: 'Refused.this[int]' is not there for scripts: indexers and results by reference are not there yet; [JsHidden] says that this is meant
+Refused.cs(16,23): warning JSX001: 'Refused.Result()' is not there for scripts: a delegate as a result is not there yet; [JsHidden] says that this is meant
+Refused.cs(17,17): warning JSX001: 'Refused.Money' is not there for scripts: decimal is not exported to scripts; [JsHidden] says that this is meant
+Refused.cs(18,13): warning JSX001: 'Refused.Same' is not there for scripts: there is something else with the name 'same' already; [JsHidden] says that this is meant
+Refused.cs(24,26): error JSX002: 'WithText' cannot be exported: WithText is a struct with something else than public fields of number types
+Refused.cs(25,25): error JSX002: 'OfT<T>' cannot be exported: generic types are not there yet
+Refused.cs(8,14): warning JSX001: 'Refused.Ref(ref int)' is not there for scripts: ref and out are not there yet; [JsHidden] says that this is meant
+Refused.cs(9,14): warning JSX001: 'Refused.Out(out int)' is not there for scripts: ref and out are not there yet; [JsHidden] says that this is meant

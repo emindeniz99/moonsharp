@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../JavaScriptOnRegisters/Parsing/*.cs" LinkBase="Parsing" />
+    <Compile Include="../Interop/Runtime/*.cs" LinkBase="Interop" />
     <InternalsVisibleTo Include="app" />
   </ItemGroup>
 </Project>

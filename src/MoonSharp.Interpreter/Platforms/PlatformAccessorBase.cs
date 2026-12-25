@@ -29,7 +29,7 @@ namespace MoonSharp.Interpreter.Platforms
 			{
 				if (PlatformAutoDetector.IsUnityNative)
 				{
-					suffix = "unity." + GetUnityPlatformName().ToLowerInvariant() + "." + GetUnityRuntimeName();
+					suffix = "unity." + GetUnityPlatformName() + "." + GetUnityRuntimeName();
 				}
 				else
 				{
@@ -73,31 +73,31 @@ namespace MoonSharp.Interpreter.Platforms
 		private string GetUnityPlatformName()
 		{
 #if UNITY_STANDALONE_OSX
-			return "OSX";
+			return "osx";
 #elif UNITY_STANDALONE_WIN
-			return "WIN";
+			return "win";
 #elif UNITY_STANDALONE_LINUX
-			return "LINUX";
+			return "linux";
 #elif UNITY_STANDALONE
-			return "STANDALONE";
+			return "standalone";
 #elif UNITY_IOS
-			return "IOS";
+			return "ios";
 #elif UNITY_ANDROID
-			return "ANDROID";
+			return "android";
 #elif UNITY_PS4
-			return "PS4";
+			return "ps4";
 #elif UNITY_XBOXONE
-			return "XBOXONE";
+			return "xboxone";
 #elif UNITY_TVOS
-			return "TVOS";
+			return "tvos";
 #elif UNITY_WSA_10_0
-			return "WSA_10_0";
+			return "wsa_10_0";
 #elif UNITY_WSA
-			return "WSA";
+			return "wsa";
 #elif UNITY_WEBGL
-			return "WEBGL";
+			return "webgl";
 #else
-			return "UNKNOWNHW";
+			return "unknownhw";
 #endif
 		}
 

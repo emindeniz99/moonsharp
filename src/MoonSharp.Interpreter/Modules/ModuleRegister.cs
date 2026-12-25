@@ -5,6 +5,7 @@ using MoonSharp.Interpreter.Compatibility;
 using MoonSharp.Interpreter.CoreLib;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Platforms;
+using MoonSharp.Interpreter.DataStructs;
 
 namespace MoonSharp.Interpreter
 {
@@ -22,6 +23,10 @@ namespace MoonSharp.Interpreter
 		public static Table RegisterCoreModules(this Table table, CoreModules modules)
 		{
 			modules = Script.GlobalOptions.Platform.FilterSupportedCoreModules(modules);
+
+			// All of them have about 40 globals. A table that grows to that is copied four times.
+			if (modules.Has(CoreModules.Basic | CoreModules.String | CoreModules.Table))
+				table.ReserveHash(64);
 
 			if (modules.Has(CoreModules.GlobalConsts)) RegisterConstants(table);
 			if (modules.Has(CoreModules.TableIterators)) RegisterModuleType<TableIteratorsModule>(table);
@@ -64,6 +69,7 @@ namespace MoonSharp.Interpreter
 		{
 			DynValue moonsharp_table = DynValue.NewTable(table.OwnerScript);
 			Table m = moonsharp_table.Table;
+			m.ReserveHash(8);
 
 			table.Set("_G", DynValue.NewTable(table));
 			// A Lua 5.5 script gets Lua's own text, which libraries read ("Lua (%d%.%d)"); _MOONSHARP has ours.
@@ -100,7 +106,8 @@ namespace MoonSharp.Interpreter
 				return RegisterModuleTypeUncached(gtable, t);
 
 			Table table = CreateModuleNamespace(gtable, reg.Namespace);
-			table.ReserveHash(reg.Members.Length);
+			// With room for what Lua 5.5 adds.
+			table.ReserveHash(reg.Members.Length + reg.Members.Length / 4 + 1);
 
 			foreach (ModuleMember m in reg.Members)
 			{
@@ -142,7 +149,9 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		private sealed class ModuleRegistration
 		{
+			public Type Module;
 			public string Namespace;
+			// Null for a type that has none.
 			public ModuleMember[] Members;
 		}
 
@@ -171,7 +180,8 @@ namespace MoonSharp.Interpreter
 			public double Number;
 		}
 
-		private static readonly Dictionary<Type, ModuleRegistration> s_Registrations = new Dictionary<Type, ModuleRegistration>();
+		// One for each module type of the process. Not a dictionary, whose type takes longer to set up than the search of a start.
+		private static readonly GrowingArray<ModuleRegistration> s_Registrations = new GrowingArray<ModuleRegistration>();
 
 		/// <summary>
 		/// Returns the cached registration of a module type, or null for a type whose registration fails
@@ -180,15 +190,14 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		private static ModuleRegistration GetRegistration(Type t)
 		{
-			ModuleRegistration reg;
-
 			lock (s_Registrations)
 			{
-				if (s_Registrations.TryGetValue(t, out reg))
-					return reg;
+				for (int k = 0; k < s_Registrations.Count; k++)
+					if (s_Registrations[k].Module == t)
+						return s_Registrations[k].Members != null ? s_Registrations[k] : null;
 			}
 
-			reg = LibraryRegistration(t);
+			ModuleRegistration reg = LibraryRegistration(t);
 
 			if (reg == null)
 			{
@@ -205,10 +214,12 @@ namespace MoonSharp.Interpreter
 				Interop.UserDataRegistries.UnloadableTypes.Watch(t);
 			}
 
+			ModuleRegistration known = reg ?? new ModuleRegistration();
+			known.Module = t;
+
+			// Another thread can have added one meanwhile: the first is found.
 			lock (s_Registrations)
-			{
-				s_Registrations[t] = reg;
-			}
+				s_Registrations.Add(known);
 
 			return reg;
 		}
@@ -216,7 +227,14 @@ namespace MoonSharp.Interpreter
 		internal static void Forget(Func<Type, bool> unloading)
 		{
 			lock (s_Registrations)
-				Interop.UserDataRegistries.UnloadableTypes.Forget(s_Registrations, unloading);
+			{
+				ModuleRegistration[] all = s_Registrations.ToArray();
+				s_Registrations.Clear();
+
+				foreach (ModuleRegistration registration in all)
+					if (!unloading(registration.Module))
+						s_Registrations.Add(registration);
+			}
 		}
 
 		private static ModuleRegistration BuildRegistration(Type t)
@@ -424,6 +442,7 @@ namespace MoonSharp.Interpreter
 				if (package == null)
 				{
 					package = new Table(gtable.OwnerScript);
+					package.ReserveHash(8);
 					gtable.Set("package", DynValue.NewTable(package));
 				}
 
@@ -432,6 +451,7 @@ namespace MoonSharp.Interpreter
 				if (loaded == null)
 				{
 					loaded = new Table(gtable.OwnerScript);
+					loaded.ReserveHash(16);
 					package.Set("loaded", DynValue.NewTable(loaded));
 				}
 

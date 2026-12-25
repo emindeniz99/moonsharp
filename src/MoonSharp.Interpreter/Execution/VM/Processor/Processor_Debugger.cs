@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
+using MoonSharp.Interpreter.DataStructs;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -14,7 +15,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal void ForgetBreakpoints(Predicate<SourceRef> isGone)
 		{
-			m_Debug.BreakPoints.RemoveAll(isGone);
+			if (m_Debug.BreakPoints != null)
+				m_Debug.BreakPoints.RemoveAll(isGone);
 		}
 
 		internal void AttachDebugger(IDebugger debugger)
@@ -52,9 +54,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal void TrapsChanged(ByteCode chunk)
 		{
-			lock (m_Debug.StaleTraps)
+			lock (m_Debug)
 			{
 				ByteCode stale = null;
+				m_Debug.StaleTraps = m_Debug.StaleTraps ?? new List<WeakReference<ByteCode>>();
 
 				foreach (WeakReference<ByteCode> w in m_Debug.StaleTraps)
 				{
@@ -83,7 +86,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			WeakReference<ByteCode>[] chunks;
 
-			lock (m_Debug.StaleTraps)
+			lock (m_Debug)
 			{
 				chunks = m_Debug.StaleTraps.ToArray();
 				m_Debug.StaleTraps.Clear();
@@ -499,6 +502,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			SourceCode src = m_Script.GetSourceCode(action.SourceID);
 
+			m_Debug.BreakPoints = m_Debug.BreakPoints ?? new List<SourceRef>();
 			bool found = false;
 			foreach (SourceRef srf in src.Refs)
 			{
@@ -596,7 +600,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			attached.Debugger.Update(WatchType.Threads, threads, -1);
 
 			if (hard)
-				attached.Debugger.RefreshBreakpoints(m_Debug.BreakPoints);
+				attached.Debugger.RefreshBreakpoints(m_Debug.BreakPoints ?? new List<SourceRef>());
 		}
 
 		/// <summary>
@@ -687,13 +691,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private List<WatchItem> Debugger_RefreshThreads(ScriptExecutionContext context)
 		{
-			List<Processor> coroutinesStack = m_Parent != null ? m_Parent.m_CoroutinesStack : this.m_CoroutinesStack;
+			GrowingArray<Processor> coroutinesStack = m_Parent != null ? m_Parent.m_CoroutinesStack : this.m_CoroutinesStack;
+			var threads = new List<WatchItem>();
 
-			return coroutinesStack.ConvertAll(c => new WatchItem()
+			for (int k = 0; k < coroutinesStack.Count; k++)
 			{
-				Address = c.AssociatedCoroutine.ReferenceID,
-				Name = "coroutine #" + c.AssociatedCoroutine.ReferenceID.ToString()
-			});
+				int id = coroutinesStack[k].AssociatedCoroutine.ReferenceID;
+				threads.Add(new WatchItem() { Address = id, Name = "coroutine #" + id.ToString() });
+			}
+
+			return threads;
 		}
 
 		// A register that is not in use can have the type of what was in it.

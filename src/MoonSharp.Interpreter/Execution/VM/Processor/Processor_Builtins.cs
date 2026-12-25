@@ -64,68 +64,35 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal static int BuiltinId(Type module, string name)
 		{
-			if (module == typeof(MathModule))
+			// The name first: every start asks for each function of the library, and typeof is a search on IL2CPP.
+			switch (name)
 			{
-				switch (name)
-				{
-					case "abs": return BuiltinAbs;
-					case "ceil": return BuiltinCeil;
-					case "floor": return BuiltinFloor;
-					case "sqrt": return BuiltinSqrt;
-					case "sin": return BuiltinSin;
-					case "cos": return BuiltinCos;
-					case "exp": return BuiltinExp;
-					case "max": return BuiltinMax;
-					case "min": return BuiltinMin;
-				}
+				case "abs": return module == typeof(MathModule) ? BuiltinAbs : 0;
+				case "ceil": return module == typeof(MathModule) ? BuiltinCeil : 0;
+				case "floor": return module == typeof(MathModule) ? BuiltinFloor : 0;
+				case "sqrt": return module == typeof(MathModule) ? BuiltinSqrt : 0;
+				case "sin": return module == typeof(MathModule) ? BuiltinSin : 0;
+				case "cos": return module == typeof(MathModule) ? BuiltinCos : 0;
+				case "exp": return module == typeof(MathModule) ? BuiltinExp : 0;
+				case "max": return module == typeof(MathModule) ? BuiltinMax : 0;
+				case "min": return module == typeof(MathModule) ? BuiltinMin : 0;
+				case "len": return module == typeof(StringModule) ? BuiltinLen : 0;
+				case "sub": return module == typeof(StringModule) ? BuiltinSub : 0;
+				case "byte": return module == typeof(StringModule) ? BuiltinByte : 0;
+				case "find": return module == typeof(StringModule) ? BuiltinFind : 0;
+				case "match": return module == typeof(StringModule) ? BuiltinMatch : 0;
+				case "type": return module == typeof(BasicModule) ? BuiltinType : 0;
+				case "select": return module == typeof(BasicModule) ? BuiltinSelect : 0;
+				case "tonumber": return module == typeof(BasicModule) ? BuiltinToNumber : 0;
+				case "insert": return module == typeof(TableModule) ? BuiltinInsert : 0;
+				case "setmetatable": return module == typeof(MetaTableModule) ? BuiltinSetMetatable : 0;
+				case "next": return module == typeof(TableIteratorsModule) ? BuiltinNext : 0;
+				case "pairs": return module == typeof(TableIteratorsModule) ? BuiltinPairs : 0;
+				case "ipairs": return module == typeof(TableIteratorsModule) ? BuiltinIndexPairs : 0;
+				case "pcall": return module == typeof(ErrorHandlingModule) ? BuiltinProtectedCall : 0;
+				case "xpcall": return module == typeof(ErrorHandlingModule) ? BuiltinProtectedCallWithMessageHandler : 0;
+				default: return 0;
 			}
-			else if (module == typeof(StringModule))
-			{
-				switch (name)
-				{
-					case "len": return BuiltinLen;
-					case "sub": return BuiltinSub;
-					case "byte": return BuiltinByte;
-					case "find": return BuiltinFind;
-					case "match": return BuiltinMatch;
-				}
-			}
-			else if (module == typeof(BasicModule))
-			{
-				switch (name)
-				{
-					case "type": return BuiltinType;
-					case "select": return BuiltinSelect;
-					case "tonumber": return BuiltinToNumber;
-				}
-			}
-			else if (module == typeof(TableModule) && name == "insert")
-			{
-				return BuiltinInsert;
-			}
-			else if (module == typeof(MetaTableModule) && name == "setmetatable")
-			{
-				return BuiltinSetMetatable;
-			}
-			else if (module == typeof(TableIteratorsModule))
-			{
-				switch (name)
-				{
-					case "next": return BuiltinNext;
-					case "pairs": return BuiltinPairs;
-					case "ipairs": return BuiltinIndexPairs;
-				}
-			}
-			else if (module == typeof(ErrorHandlingModule))
-			{
-				switch (name)
-				{
-					case "pcall": return BuiltinProtectedCall;
-					case "xpcall": return BuiltinProtectedCallWithMessageHandler;
-				}
-			}
-
-			return 0;
 		}
 
 		/// <summary>

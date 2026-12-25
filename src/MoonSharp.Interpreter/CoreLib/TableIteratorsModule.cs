@@ -29,7 +29,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			DynValue v = CallbackFunction.NewInternal(function);
 			v.Callback.MovesValues = true;
-			v.Callback.BuiltinId = builtinId;
+			v.Callback.BuiltinId = (short)builtinId;
 			return v.AsReadOnly();
 		}
 

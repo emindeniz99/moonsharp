@@ -7,7 +7,7 @@ compiler/arrayToLocaleStringES2015.ts	run	says str = "0,0,0" and not str = "€0
 compiler/arrayToLocaleStringES2020.ts	run	ends with ReferenceError (ReferenceError: BigInt64Array is not defined (arrayToLocaleStringES2020.ts:68:27)) and not ran
 compiler/arrayToLocaleStringES5.ts	run	says str = "0,0,0" and not str = "€0.00,€0.00,€0.00"
 compiler/assignmentToInstantiationExpression.ts	run	says getValue = function getValue/0{} and not getValue = function /0{}
-compiler/bluebirdStaticThis.ts	run	ends with TypeError (TypeError: Promise.try is not a function (bluebirdStaticThis.ts:130:19)) and not ran
+compiler/bluebirdStaticThis.ts	run	says nothing and not unhandled TypeError
 compiler/classNameReferencesInStaticElements.ts	run	says [class Foo] [class Foo] and not [class Foo] undefined
 compiler/computedEnumMemberSyntacticallyString2.ts	run	says Foo = Object{A="bar", B="LOCAL", C="LOCAL", D="LOCALBAR", E1="bar", E2="bar", F="bar", bar="F", G="2bar", 2bar="G", H="bar", I="barbar", J="bar"} and not Foo = Object{A="bar", B="LOCAL", C="LOCAL", D="LOCALBAR", E1="bar", bar="F", E2="bar", F="bar", G="2bar", 2bar="G", H="bar", I="barbar", J="b
 compiler/concatClassAndString.ts	run	says f = "class f { }" and not f = "class f {\n}"
@@ -58,7 +58,6 @@ compiler/interfaceMayNotBeExtendedWitACall.ts	parse	interfaceMayNotBeExtendedWit
 compiler/interfaceMayNotBeExtendedWitACall.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '(' (interfaceMayNotBeExtendedWitACall.ts:3:29)) and not ran
 compiler/intrinsics.ts	run	says hasOwnProperty = undefined and not hasOwnProperty = native
 compiler/invalidReferenceSyntax1.ts	parse	invalidReferenceSyntax1.ts: takes what is wrong: Invalid 'reference' directive syntax.
-compiler/library_StringSlice.ts	run	ends with TypeError (TypeError: String.prototype.toString requires that 'this' be a String (library_StringSlice.ts:2:18)) and not ran
 compiler/literalsInComputedProperties1.ts	parse	literalsInComputedProperties1.ts: SyntaxError: Unexpected token '1' (40:5)
 compiler/literalsInComputedProperties1.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '1' (literalsInComputedProperties1.ts:40:5)) and not TypeError (Cannot read properties of undefined (reading '1'))
 compiler/moduleSharesNameWithImportDeclarationInsideIt3.ts	parse	moduleSharesNameWithImportDeclarationInsideIt3.ts: SyntaxError: Identifier 'M' has already been declared (11:12)
@@ -76,7 +75,6 @@ compiler/parseInvalidNonNullableTypes.ts	run	ends with SyntaxError (SyntaxError:
 compiler/parseInvalidNullableTypes.ts	parse	parseInvalidNullableTypes.ts: SyntaxError: Unexpected token '?' (2:30)
 compiler/parseInvalidNullableTypes.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '?' (parseInvalidNullableTypes.ts:2:30)) and not ran
 compiler/privacyLocalInternalReferenceImportWithExport.ts	run	says import_public = Object{im_public_c_private=class c_private/0{}[], im_public_e_private=Object{0="Happy", 1="Grumpy", Happy=0, Grumpy=1}, im_public_f_private=function f_private/0{}[], im_public_v_privat and not import_public = Object{im_public_c_private=class c_private/0{}[], im_public_e_private=
-compiler/promiseTry.ts	run	ends with TypeError (TypeError: Promise.try is not a function (promiseTry.ts:2:9)) and not ran
 compiler/sideEffectImports3.ts	run	ends with Error (Error: Cannot find module './not-a-module' imported from index.ts) and not ran
 compiler/sourceMap-LineBreaks.ts	parse	sourceMap-LineBreaks.ts: SyntaxError: Invalid or unexpected token (3:26)
 compiler/sourceMap-LineBreaks.ts	run	ends with SyntaxError (SyntaxError: Invalid or unexpected token (sourceMap-LineBreaks.ts:3:26)) and not ran

@@ -48,7 +48,7 @@ namespace JsEngine
 		Shape m_RegExpShape, m_MatchShape, m_IndicesShape, m_RegExpProtoShape;
 		Name NameLastIndex, NameExec, NameFlags, NameIndex, NameGroups;
 		int m_ExecSlot, m_FlagsSlot, m_ConstructorSlot, m_SpeciesSlot;
-		JsFunction m_RegExp;
+		JsFunction m_RegExp, m_MatchMethod, m_MatchAllMethod, m_SearchMethod;
 		object m_Species;
 		object m_Exec, m_Flags;
 
@@ -125,9 +125,9 @@ namespace JsEngine
 				r.Stack[to].SetBoolean(found);
 				return true;
 			});
-			Method(RegExpProto, SymbolMatch, "[Symbol.match]", 1, (r, at, n, to) => r.PatternMethod(at, n, to, "@@match"));
-			Method(RegExpProto, SymbolMatchAll, "[Symbol.matchAll]", 1, (r, at, n, to) => r.PatternMethod(at, n, to, "@@matchAll"));
-			Method(RegExpProto, SymbolSearch, "[Symbol.search]", 1, (r, at, n, to) => r.PatternMethod(at, n, to, "@@search"));
+			m_MatchMethod = Method(RegExpProto, SymbolMatch, "[Symbol.match]", 1, (r, at, n, to) => r.PatternMethod(at, n, to, "@@match"));
+			m_MatchAllMethod = Method(RegExpProto, SymbolMatchAll, "[Symbol.matchAll]", 1, (r, at, n, to) => r.PatternMethod(at, n, to, "@@matchAll"));
+			m_SearchMethod = Method(RegExpProto, SymbolSearch, "[Symbol.search]", 1, (r, at, n, to) => r.PatternMethod(at, n, to, "@@search"));
 			Method(RegExpProto, SymbolReplace, "[Symbol.replace]", 2, (r, at, n, to) => r.PatternMethod(at, n, to, "@@replace"));
 			Method(RegExpProto, SymbolSplit, "[Symbol.split]", 2, (r, at, n, to) => r.PatternMethod(at, n, to, "@@split"));
 			Getter(constructor, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
@@ -141,19 +141,17 @@ namespace JsEngine
 				JsObject o;
 				Pattern p;
 
-				if (!r.ThisRegExp(at, "compile", out o) || !r.PatternArguments(at, n, out p))
+				if (!r.ThisRegExp(at, "compile", out o) || !r.PatternArguments(at, n, true, out p))
 					return false;
 
 				o.Data = p;
-				o.Slot(0).SetNumber(0);
-				return r.Return(to, r.Stack[at]);
+				return r.MoveTo(o, 0) && r.Return(to, r.Stack[at]);
 			});
 
-			Getter(RegExpProto, "flags", (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(p.Flags))
-				: r.Stack[at].HasProperties ? r.Return(to, Value.Of("")) : r.FailType("RegExp.prototype.flags getter called on non-object"));
+			Getter(RegExpProto, "flags", (r, at, n, to) => r.IsUntouched(ref r.Stack[at]) ? r.Return(to, Value.Of(((Pattern)((JsObject)r.Stack[at].Object).Data).Flags)) : r.FlagsOf(at, to));
 			Getter(RegExpProto, "source", (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(SourceText(p.Program.Source)))
 				: r.Stack[at].Object == r.RegExpProto ? r.Return(to, Value.Of("(?:)")) : r.FailType("RegExp.prototype.source getter called on non-RegExp object"));
-			string[] names = { "hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode", "unicodeSets", "sticky" };
+			string[] names = s_FlagNames;
 
 			for (int k = 0; k < names.Length; k++)
 			{
@@ -172,6 +170,32 @@ namespace JsEngine
 			m_Species = m_RegExp.Slot(m_SpeciesSlot).Object;
 			m_Exec = RegExpProto.Slot(m_ExecSlot).Object;
 			m_Flags = RegExpProto.Slot(m_FlagsSlot).Object;
+		}
+
+		static readonly string[] s_FlagNames = { "hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode", "unicodeSets", "sticky" };
+
+		// The flags of anything that has properties with their names.
+		bool FlagsOf(int at, int to)
+		{
+			int c;
+			string flags = "";
+
+			if (!Stack[at].HasProperties)
+				return FailType("RegExp.prototype.flags getter called on non-object " + TextOf(Stack[at]));
+
+			if (!Reserve(1, out c))
+				return false;
+
+			for (int k = 0; k < s_FlagNames.Length; k++)
+			{
+				if (!Get(ref Stack[at], NameOf(s_FlagNames[k], true), c))
+					return false;
+
+				if (Stack[c].Truthy)
+					flags += "dgimsuvy"[k];
+			}
+
+			return Return(to, Value.Of(flags));
 		}
 
 		// Nothing that the methods ask for is other than it was: no property of its own, no other prototype, exec or flags.
@@ -229,15 +253,48 @@ namespace JsEngine
 
 		static bool NewRegExp(Runtime r, int at, int count, int to)
 		{
-			// RegExp(r) is r.
-			if (r.NewTarget == null && count > 0 && r.Stack[at + 1].Object is JsObject same && same.Data is Pattern && (count < 2 || r.Stack[at + 2].IsUndefined))
-				return r.Return(to, r.Stack[at + 1]);
-
 			Pattern p;
-			return r.PatternArguments(at, count, out p) && r.Return(to, Value.Of(r.MakeRegExp(p)));
+			int c;
+			bool isPattern, withFlags = count > 1 && !r.Stack[at + 2].IsUndefined;
+
+			if (!r.IsRegExp(r.Argument(at, count, 0), out isPattern))
+				return false;
+
+			if (isPattern)
+			{
+				Value v = r.Stack[at + 1];
+
+				// RegExp(r) is r.
+				if (r.NewTarget == null && !withFlags)
+				{
+					if (!r.Reserve(1, out c) || !r.Get(ref v, r.NameConstructor, c))
+						return false;
+
+					if (r.Stack[c].Object == r.m_RegExp)
+						return r.Return(to, v);
+				}
+
+				// Something like a pattern, by its Symbol.match.
+				if (!(((JsObject)v.Object).Data is Pattern))
+				{
+					string source, flags;
+
+					if (!r.Reserve(2, out c) || !r.Get(ref v, r.NameOf("source", true), c) || !withFlags && !r.Get(ref v, r.NameFlags, c + 1))
+						return false;
+
+					if (withFlags)
+						r.Stack[c + 1].Set(ref r.Stack[at + 2]);
+
+					source = flags = "";
+					return (r.Stack[c].IsUndefined || r.ToText(ref r.Stack[c], out source)) && (r.Stack[c + 1].IsUndefined || r.ToText(ref r.Stack[c + 1], out flags)) && r.MakePattern(source, flags, out p)
+						&& r.Return(to, Value.Of(r.MakeRegExp(p)));
+				}
+			}
+
+			return r.PatternArguments(at, count, false, out p) && r.Return(to, Value.Of(r.MakeRegExp(p)));
 		}
 
-		bool PatternArguments(int at, int count, out Pattern p)
+		bool PatternArguments(int at, int count, bool compiles, out Pattern p)
 		{
 			p = null;
 			string source = "", flags = "";
@@ -246,6 +303,9 @@ namespace JsEngine
 
 			if (from != null)
 			{
+				if (compiles && withFlags)
+					return FailType("Invalid flags supplied to RegExp constructor");
+
 				source = from.Program.Source;
 				flags = from.Flags;
 			}
@@ -394,23 +454,30 @@ namespace JsEngine
 			int from = 0;
 			found = false;
 
-			if (p.Moves)
+			ref Value place = ref o.Slot(0);
+
+			// Without g and y it is only asked for.
+			if (p.Moves || !place.IsNumber)
 			{
-				ref Value place = ref o.Slot(0);
 				double last = place.IsNumber ? place.Number : 0;
 
 				if (!place.IsNumber && !ToNumber(ref place, out last))
 					return false;
 
-				from = last > 0 ? last > s.Length ? s.Length + 1 : (int)last : 0;
+				from = !p.Moves ? 0 : last > 0 ? last > s.Length ? s.Length + 1 : (int)last : 0;
+				p = (Pattern)o.Data;
 			}
 
-			if (!Match(p.Program, s, from, out found))
-				return false;
+			return Match(p.Program, s, from, out found) && (!p.Moves || MoveTo(o, found ? m_Matcher.End(0) : 0));
+		}
 
-			if (p.Moves)
-				o.Slot(0).SetNumber(found ? m_Matcher.End(0) : 0);
+		// lastIndex = place, which is an error if somebody has frozen the object.
+		bool MoveTo(JsObject o, double place)
+		{
+			if (!ReferenceEquals(o.Shape, m_RegExpShape) && (o.Shape.FlagsOf(0) & Flags.Writable) == 0)
+				return FailType("Cannot assign to read only property 'lastIndex' of object '[object RegExp]'");
 
+			o.Slot(0).SetNumber(place);
 			return true;
 		}
 
@@ -589,7 +656,9 @@ namespace JsEngine
 			}
 
 			JsArray all = null;
-			o.Slot(0).SetNumber(0);
+
+			if (!MoveTo(o, 0))
+				return false;
 
 			for (int from = 0; ; )
 			{
@@ -805,15 +874,18 @@ namespace JsEngine
 			int from = 0, last = 0, groups = program.GroupCount, c = 0;
 
 			if (global)
-				o.Slot(0).SetNumber(0);
+			{
+				if (!MoveTo(o, 0))
+					return false;
+			}
 			else if (p.Moves && !LastIndex(o, s, out from))
 				return false;
 
 			if (!Match(program, s, from, out found))
 				return false;
 
-			if (p.Moves && !global)
-				o.Slot(0).SetNumber(found ? m_Matcher.End(0) : 0);
+			if (p.Moves && !global && !MoveTo(o, found ? m_Matcher.End(0) : 0))
+				return false;
 
 			if (!found)
 				return Return(to, Value.Of(s));
@@ -1192,7 +1264,7 @@ namespace JsEngine
 			if (!Get(ref self, NameLastIndex, c + 3))
 				return false;
 
-			if (!(Stack[c + 3].IsNumber && Stack[c + 3].Number == 0) && !PutLastIndex(c, 0) || !ExecOf(c, s, c + 1) || !Get(ref self, NameLastIndex, c + 2))
+			if (!(Stack[c + 3].IsNumber && Stack[c + 3].Number == 0 && 1 / Stack[c + 3].Number > 0) && !PutLastIndex(c, 0) || !ExecOf(c, s, c + 1) || !Get(ref self, NameLastIndex, c + 2))
 				return false;
 
 			if (!Value.StrictEquals(ref Stack[c + 2], ref Stack[c + 3]))
@@ -1211,6 +1283,14 @@ namespace JsEngine
 		}
 
 		bool ReplaceSlow(int at, string s, JsFunction f, string template, int to)
+		{
+			long held = m_HeldBytes;
+			bool ok = ReplaceByResults(at, s, f, template, to);
+			m_HeldBytes = held;
+			return ok;
+		}
+
+		bool ReplaceByResults(int at, string s, JsFunction f, string template, int to)
 		{
 			int c, last = 0;
 			string flags, matched;
@@ -1249,9 +1329,11 @@ namespace JsEngine
 
 			StringBuilder b = TakeBuilder();
 			int top = m_NativeTop;
+			long held = m_HeldBytes;
 
 			for (int n = 0; n < results.Length; n++)
 			{
+				m_HeldBytes = held;
 				double length, position;
 				string text = null;
 				Stack[c + 1].Set(ref results.Items[n]);
@@ -1268,7 +1350,7 @@ namespace JsEngine
 				var texts = new string[groups];
 
 				for (int k = 0; k < groups; k++)
-					if (!GetItemText(c + 1, k + 1, c + 2, out texts[k]))
+					if (!GetItemText(c + 1, k + 1, c + 2, out texts[k]) || texts[k] != null && !HoldText(texts[k]))
 						return false;
 
 				Value result = Stack[c + 1];

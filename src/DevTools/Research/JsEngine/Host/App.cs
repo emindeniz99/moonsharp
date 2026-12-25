@@ -255,7 +255,7 @@ static class App
 			string source = File.ReadAllText(args[1]);
 			double firstParse = 0, parse = double.MaxValue, first = 0, best = double.MaxValue;
 
-			for (int r = 0; r < 200; r++)
+			for (int r = 0; r < (args.Length > 2 ? int.Parse(args[2]) : 200); r++)
 			{
 				long start = Stopwatch.GetTimestamp();
 				JsEngine.Parsing.ParseError error;

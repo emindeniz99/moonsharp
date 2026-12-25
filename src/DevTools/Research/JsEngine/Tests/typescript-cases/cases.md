@@ -4,8 +4,8 @@ Made by `cases.sh`; [README.md](README.md) says what the columns mean.
 
 | Folder | Cases | Read | | To run | As in Node | | of them: types only | only define | Broken |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **all** | 11370 | 11308 | 99.4% | 8799 | 8584 | 97.5% | 507 | 3453 | 0 |
-| **compiler** | 6130 | 6100 | 99.5% | 4975 | 4914 | 98.7% | 333 | 2022 | 0 |
+| **all** | 11370 | 11308 | 99.4% | 8799 | 8586 | 97.5% | 507 | 3453 | 0 |
+| **compiler** | 6130 | 6100 | 99.5% | 4975 | 4916 | 98.8% | 333 | 2022 | 0 |
 | **conformance** | 5240 | 5208 | 99.3% | 3824 | 3670 | 95.9% | 174 | 1431 | 0 |
 | conformance/Symbols | 8 | 8 | 100.0% | 8 | 8 | 100.0% | 0 | 5 | 0 |
 | conformance/additionalChecks | 1 | 1 | 100.0% | 1 | 1 | 100.0% | 0 | 0 | 0 |

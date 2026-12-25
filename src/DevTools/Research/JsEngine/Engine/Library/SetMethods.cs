@@ -102,7 +102,7 @@ namespace JsEngine
 					found = Stack[c + 4].Truthy;
 				}
 				else
-					found = t.Find(ref key) >= 0;
+					found = t.Find(this, ref key) >= 0;
 
 				if (isTest)
 				{
@@ -118,7 +118,7 @@ namespace JsEngine
 					return false;
 
 				if (!adds && method != "intersection" && (found || !asks))
-					made.Remove(ref key);
+					made.Remove(this, ref key);
 			}
 
 			return step >= 0 && Return(to, isTest ? Value.Of(true) : Stack[c]);
@@ -154,7 +154,7 @@ namespace JsEngine
 						return r.CloseIterator(c + 1, true);
 
 					Value key = r.Stack[c + 4], list;
-					int place = made.Find(ref key);
+					int place = made.Find(r, ref key);
 
 					if (place < 0)
 					{

@@ -20,7 +20,7 @@
 			"ES2020.Promise", "ES2020.String", "ES2020.Symbol.WellKnown",
 			"ES2021.Promise", "ES2021.String", "ES2021.WeakRef",
 			"ES2022.Array", "ES2022.Error", "ES2022.Object", "ES2022.RegExp", "ES2022.String",
-			"ES2023.Array", "ES2024.ArrayBuffer", "ES2024.Collection", "ES2024.Object", "ES2024.Promise", "ES2024.RegExp", "ES2024.String", "ESNext.Collection", "ESNext.Disposable", "ESNext.Float16", "ESNext.Iterator"
+			"ES2023.Array", "ES2024.ArrayBuffer", "ES2024.Collection", "ES2024.Object", "ES2024.Promise", "ES2024.RegExp", "ES2024.String", "ESNext.Collection", "ESNext.Disposable", "ESNext.Error", "ESNext.Float16", "ESNext.Iterator", "ESNext.Promise"
 		],
 		"types": []
 	},

@@ -12,7 +12,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// The call of the C# function in register <paramref name="at"/>, whose arguments follow it on top of the value stack:
-		/// <see cref="Internal_ExecCall"/> without the copies. The results of a function that reads its arguments where they are go
+		/// <see cref="Internal_ExecCall"/> without the copies. The results of a method, or of a function that reads its arguments where they are, go
 		/// straight to their registers, and then this is CALL_DONE. NOT_DIRECT, or else where the code goes on.
 		/// Not a part of RegisterLoop, where it would cost the calls of Lua functions.
 		/// </summary>
@@ -46,7 +46,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return CALL_DONE;
 			}
 
-			if (!toRegisters || !callback.ReadsArgumentsInPlace || id >= BuiltinNext || arguments >= 64 || m_Debug.Profiler != null)
+			// A function that is a method of C#. Asked after the library: its functions are none, and text programs call little else.
+			bool method = callback.Method != null && (callback.ServesEveryObject
+				? arguments > 0 && m_ValueStack.Items[at + 1].Type == DataType.UserData : callback.Method.Script == m_Script);
+
+			if (!toRegisters || !(method || callback.ReadsArgumentsInPlace) || id >= BuiltinNext || arguments >= 64 || m_Debug.Profiler != null)
 				return NOT_DIRECT;
 
 			int call = p.Stack[pc - 1];
@@ -70,14 +74,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			ScriptExecutionContext context = CallContext(depth, callback, sref);
 			int top = m_ValueStack.Count;
-			DynValue ret = callback.InvokeOnStack(context, CallArguments(depth), m_ValueStack, at + 1, arguments, thisCall);
+			CallbackArguments.StackArguments args = CallArguments(depth);
+			DynValue ret;
+
+			if (method)
+			{
+				object self = callback.ServesEveryObject ? ((UserData)m_ValueStack.Items[at + 1].Object).Object : callback.Method.Object;
+				callback.SetArguments(context, args, m_ValueStack, at + 1, arguments, thisCall);
+				ret = callback.Method.Overloads.PerformOverloadedCall(m_Script, self, context, args) ?? DynValue.Nil;
+			}
+			else
+				ret = callback.InvokeOnStack(context, args, m_ValueStack, at + 1, arguments, thisCall);
 
 			if (--m_Debug.CallsUntilClock <= 0)
 				LookAtClock();
 
 			int count = m_ValueStack.Count - top;
 
-			if (count == 0 && ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && CallResult.IsSingle)
+			if (count == 0 && ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && IsOneResult(CallResult.Type))
 			{
 				if (m_Script.MemoryLimit != 0)
 					ChargeResult(callback, CallResult, arguments);

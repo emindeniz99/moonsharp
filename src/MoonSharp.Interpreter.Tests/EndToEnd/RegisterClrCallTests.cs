@@ -115,5 +115,15 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<ScriptInterruptedException>(() => script.DoString("for i = 1, 100 do local a = slow() end"));
 			Assert.Less(calls, 10);
 		}
+
+		// A method can return the request to call a Lua function, as any other result.
+		[Test]
+		public void ClrCall_ATailCallGivenAsResultIsMade()
+		{
+			Script script = NewScript();
+			script.Globals["forward"] = (System.Func<DynValue, DynValue, DynValue>)((f, n) => DynValue.NewTailCallReq(f, n));
+
+			Assert.AreEqual("6 6", script.DoString("local function f(n) return n * 2 end local a = forward(f, 3) local b, c = forward(f, 3) return a .. ' ' .. b").ToPrintString().Replace(".0", ""));
+		}
 	}
 }

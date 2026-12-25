@@ -4,13 +4,13 @@ Test: unit RegisterClrCallTests.ClrCall_SlowFunctionsAskTheInterruptHandler
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ClrCall.cs
-@@ -74,9 +74,6 @@
- 			int top = m_ValueStack.Count;
- 			DynValue ret = callback.InvokeOnStack(context, CallArguments(depth), m_ValueStack, at + 1, arguments, thisCall);
+@@ -86,9 +86,6 @@
+ 			else
+ 				ret = callback.InvokeOnStack(context, args, m_ValueStack, at + 1, arguments, thisCall);
  
 -			if (--m_Debug.CallsUntilClock <= 0)
 -				LookAtClock();
 -
  			int count = m_ValueStack.Count - top;
  
- 			if (count == 0 && ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && CallResult.IsSingle)
+ 			if (count == 0 && ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && IsOneResult(CallResult.Type))

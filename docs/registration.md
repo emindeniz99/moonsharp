@@ -30,6 +30,7 @@ types that have a descriptor. With the default registration policy
   (`SendMessage`, `Invoke`, `StartCoroutine(string)`), nor static members that it inherits (`Destroy`).
   `[MoonSharpShowMember("SendMessage")]` on your class, the same attribute on the assembly, or `UserData.ShowMember` shows one
   ([details](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+  Godot's `SetScript` stays visible: it swaps the code of an object, so hide it with `[MoonSharpHideMember("SetScript")]`.
 - A type that is not registered but derives from a registered type, or
   implements a registered interface, is seen through that type's members
   only.

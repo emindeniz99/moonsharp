@@ -578,41 +578,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private int RegisterMember(RegisterProto p, int pc, int register, ref LuaValue table, int resume)
 		{
 			ValueStack stack = m_ValueStack;
-			int top = stack.Count;
-			ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
 
-			if (table.Type == DataType.UserData && i.OpCode == OpCode.IndexN)
+			if (table.Type == DataType.UserData)
 			{
-				UserData ud = (UserData)table.Object;
-				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
+				int read = RegisterReadMember(p, pc, register, (UserData)table.Object, resume);
 
-				if (descriptor != null)
-				{
-					DynValue name = m_RunningChunk.Fields[i.Ref].Key;
-					LuaValue member;
-
-					if (!descriptor.IndexUserData(m_Script, ud, name, out member))
-						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
-
-					if (--m_Debug.CallsUntilClock <= 0)
-						LookAtClock();
-
-					if (m_Script.MemoryLimit != 0)
-						m_Script.ChargeValue(ref member);
-
-					if (member.IsSingle)
-					{
-						stack.Items[register].Set(ref member);
-						return NO_ADDRESS;
-					}
-
-					stack.Push(member);
-					return resume;
-				}
+				if (read != NOT_READ)
+					return read;
 			}
 
+			int top = stack.Count;
 			stack.PushCopy(ref table); // not PushSlot().Set: growing clears the array that table can be in
-			int address = ExecIndex(ref i, resume);
+			int address = ExecIndex(ref m_RunningChunk.Code[p.Stack[pc - 1]], resume);
 
 			if (address != resume || stack.Count != top + 1)
 				return address;
@@ -640,26 +617,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private int RegisterIndexSetField(RegisterProto p, int pc, ref LuaValue table, ref LuaValue value, int resume)
 		{
-			// A member of an object, straight from the registers.
-			if (table.Type == DataType.UserData && value.IsSingle)
-			{
-				UserData ud = (UserData)table.Object;
-				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
-				ref CodeInstruction i = ref m_RunningChunk.Code[p.Stack[pc - 1]];
-
-				if (descriptor != null && i.OpCode == OpCode.IndexSetN)
-				{
-					DynValue name = m_RunningChunk.Fields[i.Ref].Key;
-
-					if (!descriptor.SetUserData(m_Script, ud, name, name.ToLuaValue(), value, true))
-						return Raise(ScriptRuntimeException.UserDataMissingField(descriptor, name.String));
-
-					if (--m_Debug.CallsUntilClock <= 0)
-						LookAtClock();
-
-					return NO_ADDRESS;
-				}
-			}
+			if (table.Type == DataType.UserData && RegisterWriteMember(p, pc, (UserData)table.Object, ref value))
+				return NO_ADDRESS;
 
 			LuaValue none = default(LuaValue);
 			return RegisterIndexSet(p, pc, ref table, ref none, ref value, resume);
@@ -2599,8 +2558,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 										goto finish;
 								}
 
-								int call = p.Stack[pc - 1];
 								int depth = m_ExecutionStack.Count;
+								int call = p.Stack[pc - 1];
 
 								// The tail call can remove this frame before it fails, and another one is on top then.
 								if (ins.Op == ROp.CallT)

@@ -283,6 +283,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			UserData.RegisterType<SlowObject>();
 
 			foreach (string code in new[] { "for i = 1, 50 do slow() end", "for i = 1, 50 do pcall(slow) end", "for i = 1, 50 do local x = object.Slow end", "for i = 1, 50 do object.Slow = 1 end",
+				"for i = 1, 50 do object:Wait() end", "local o = object for i = 1, 50 do local x = o:Wait() end", "local f = object.Wait for i = 1, 50 do f(object) end",
 				"local t = setmetatable({}, { __index = slow }) for i = 1, 50 do local x = t.a end", "for i = 1, 50 do coroutine.wrap(slow)() end", "for x in slow do end", "local t = {} for i = 1, 50 do t[i] = -i end table.sort(t, less)",
 				"for i = 1, 200 do fast() end for i = 1, 50 do slow() end" })
 			{
@@ -331,6 +332,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			internal System.Func<double> Sleep;
 			public double Slow { get { return Sleep(); } set { Sleep(); } }
+			public double Wait() { return Sleep(); }
+			public int Take(object a, object b) { return 1; }
 		}
 
 		// An operation on a long string or a long table takes long too, and between two looks at the handler
@@ -339,12 +342,14 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Interrupt_CountsTheLengthOfWhatACallGoesOver()
 		{
+			UserData.RegisterType<SlowObject>();
+
 			string[] chunks =
 			{
 				"s:upper()", "s:lower()", "s:reverse()", "s:sub(2)", "s:rep(1)", "s:byte(1, 2)", "local x = s .. 'x'", "local x = u[s]", "u[s] = 1",
 				"tonumber(n)", "local x = n + 1", "local x = -n", "for i = 1, n do break end", "for i = n, 1, -1 do break end", "('b'):find(s)", "string.format('%s', s)", "string.format('%q', s)", "s:match('^%a*')", "s:find('x', 1, true)",
 				"b:match('%b()')", "b:find(('a?'):rep(50000))", "('a'):rep(100):gsub('a', p)", "table.insert(t, 1, 1)", "table.remove(t, 1)", "table.unpack(t, 1, 50000)",
-				"select(1, table.unpack(t, 1, 50000))", "local x = { table.unpack(t, 1, 50000) }", "json.serialize(t)", "json.parse(j)", "load(l)", "load('return [' .. b)",
+				"select(1, table.unpack(t, 1, 50000))", "local x = { table.unpack(t, 1, 50000) }", "json.serialize(t)", "json.parse(j)", "load(l)", "o:Take(1, s)", "o:Take(s, 1)", "load('return [' .. b)",
 				"local u, k = u, s local x = u[k]", "local u, k = u, s if u[k] then end", "local u, k = u, s u[k] = 1", "load(os.date)", "load(os.time)", "dynamic.eval(d)", "dynamic.eval(w)", "collectgarbage()", "pcall(function() error(s) end)",
 			};
 
@@ -353,6 +358,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Script s = new Script(CoreModules.Preset_Complete);
 				bool armed = false;
 				s.Options.InterruptHandler = n => armed;
+				s.Globals["o"] = new SlowObject();
 				s.DoString(@"
 					s, n, b, p, u = ('aB'):rep(100000), ('1'):rep(100000), ('('):rep(100000), ('%0'):rep(5000), {}
 					t = {} for i = 1, 100000 do t[i] = i end

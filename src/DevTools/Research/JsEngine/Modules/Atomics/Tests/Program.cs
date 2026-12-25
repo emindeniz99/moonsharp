@@ -91,16 +91,17 @@ static class Program
 		Is("bytes for C#", engine.Run("Atomics.store(a, 0, 0x01020304); a.buffer").AsBytes().Slice(0, 4)[0].ToString(), "4");
 		Is("nothing between two engines", Fails(() => { using Engine other = Make(5000, 0); other.Run("b => b.byteLength").Call(engine.Run("a.buffer")); }), "ArgumentException");
 
-		// What waits, and a buffer, count for the limits. The engine lives on, but what waits is still there, as an array in a global variable would be.
-		foreach (string code in new[] { "while (true) Atomics.waitAsync(a, 0, 0)", "while (true) Atomics.waitAsync(a, 0, 0, 1e9)", "const all = []; while (true) all.push(new SharedArrayBuffer(1e6))", "new SharedArrayBuffer(1e9)",
+		// What waits, and a buffer, count for the memory limit. The engine lives on, and what waits can still be woken.
+		foreach (string code in new[] { "while (true) Atomics.waitAsync(a, 0, 0)", "while (true) Atomics.waitAsync(a, 0, 0, 1e9)", "{ const all = []; while (true) all.push(new SharedArrayBuffer(1e6)); }", "new SharedArrayBuffer(1e9)",
 			"const b = new SharedArrayBuffer(1, { maxByteLength: 2e9 }); b.grow(1e9)" })
 		{
 			using Engine small = Make(5000, 16 << 20);
 			small.Run("var a = new Int32Array(new SharedArrayBuffer(16))");
-			Is(code, Fails(() => small.Run(code)), "limit");
-			string after = "";
-			string error = Fails(() => after = small.Run("1 + 1").ToString());
-			Is(code + ", after", after + error, code.Contains("waitAsync") ? "limit" : "2no error");
+			long before = GC.GetTotalMemory(true);
+			Is(code, Fails(() => small.Run(code), "out of memory"), "limit");
+			long held = GC.GetTotalMemory(true) - before >> 20;
+			Is(code + ", MB held", held < 24 ? "few" : held.ToString(), "few");
+			Is(code + ", after", small.Run("Atomics.notify(a, 0) > 10000").ToString(), code.Contains("waitAsync") ? "true" : "false");
 		}
 
 		using (Engine slow = Make(300, 0))
@@ -110,7 +111,7 @@ static class Program
 		return s_Bad == 0 ? 0 : 1;
 	}
 
-	static string Fails(Action what)
+	static string Fails(Action what, string limit = "")
 	{
 		try
 		{
@@ -119,7 +120,7 @@ static class Program
 		}
 		catch (JsException e)
 		{
-			return e.IsLimit ? "limit" : e.Message;
+			return e.IsLimit && e.Message.Contains(limit) ? "limit" : e.Message;
 		}
 		catch (Exception e)
 		{

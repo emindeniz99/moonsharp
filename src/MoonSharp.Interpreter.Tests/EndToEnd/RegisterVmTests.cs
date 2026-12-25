@@ -899,6 +899,34 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// The list in docs/register-code.md. Who adds a construct that has no register code adds it to both.
+		// Script.LoadFunction with a table: the function has _ENV as a local, which it reads from its upvalue when it starts.
+		[TestCase(true)]
+		[TestCase(false)]
+		public void RegisterVm_AFunctionWithItsOwnEnvironment(bool registers)
+		{
+			Script script = new Script();
+			script.Options.RegisterVm = registers;
+			Table globals = new Table(script);
+			globals["b"] = 10;
+			script.Globals["b"] = 1000;
+
+			Func<string, object[], string> call = (code, arguments) =>
+			{
+				DynValue result = script.Call(script.LoadFunction(code, globals), arguments);
+				return string.Join(", ", (result.Type == DataType.Tuple ? result.Tuple : new[] { result }).Select(v => v.ToPrintString()).ToArray());
+			};
+
+			Assert.AreEqual("12", call("function(a) return a + b end", new object[] { 2 }));
+			Assert.AreEqual("3, 13, 2", call("function(a, ...) local n = #{ ... } return a, a + b, n end", new object[] { 3, 4, 5 }));
+			Assert.AreEqual("16", call("function(a) local function inner(x) return x + b end return inner(a) end", new object[] { 6 }));
+			Assert.AreEqual("false, 7", call("function(a) c = a return _ENV == nil, c end", new object[] { 7 }));
+			Assert.AreEqual(7.0, globals.Get("c").Number, "a global of the function is a field of its table");
+			Assert.AreEqual("5", call("function(a) local _ENV = { b = 4 } return a + b end", new object[] { 1 }));
+
+			var error = Assert.Throws<ScriptRuntimeException>(() => call("function(a) return a + missing end", new object[] { 1 }));
+			StringAssert.Contains("global 'missing'", error.DecoratedMessage);
+		}
+
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
@@ -937,13 +965,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.AreEqual(results[0], results[1], c[0]);
 			}
 
-			// An environment of its own.
+			// An environment of its own is no reason.
 			Script env = new Script();
 			Table globals = new Table(env);
 			globals["b"] = 1;
 			env.Options.RegisterVm = true;
 			var loaded = Fallbacks(() => Assert.AreEqual(3, env.Call(env.LoadFunction("function(a) return a + b end", globals), 2).Number));
-			Assert.AreEqual("LoadFunction", string.Join(", ", loaded.Keys.ToArray()));
+			Assert.AreEqual("", string.Join(", ", loaded.Keys.ToArray()));
 
 			// Nothing else in the programs of the test suite.
 			if (System.IO.Directory.Exists("TestMore"))

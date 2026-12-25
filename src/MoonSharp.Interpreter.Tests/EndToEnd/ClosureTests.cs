@@ -43,6 +43,13 @@ return g(|x,y|f(x,y,1), 2)
 
 
 
+		// The '|' after the parameters was lost.
+		[Test]
+		public void LambdaThatReturnsALambda()
+		{
+			Assert.AreEqual(3, new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).DoString("local add = |a| |b| a + b return add(1)(2)").Number);
+		}
+
 		[Lua52]
 		[Test]
 		public void ClosureOnParamLambda()

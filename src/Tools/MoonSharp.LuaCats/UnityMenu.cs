@@ -9,7 +9,7 @@ using UnityEngine;
 namespace MoonSharp.LuaCats
 {
 	/// <summary>
-	/// Marks the method that makes the game's script, for MoonSharp > Generate LuaCATS Definitions: static, without
+	/// Marks the method that makes the game's script, for MoonSharp > Generate LuaCATS Definitions and MoonSharp > List What Scripts Reach: static, without
 	/// parameters, returning a <see cref="Script"/> with its types registered and its globals set. One in the project, in
 	/// code of the editor (a folder called Editor), so that nothing of it is in the game.
 	/// </summary>
@@ -48,6 +48,16 @@ namespace MoonSharp.LuaCats
 				Debug.LogWarning(Settings + " is not changed, since it may have settings of yours. The definitions need these in it:\n" + settings);
 
 			Debug.Log("Wrote " + result.Files.Count + " files to " + Path.GetFullPath(Folder));
+		}
+
+		/// <summary>
+		/// Writes <see cref="ReachReport"/> to <c>LuaReach.txt</c> beside Assets, to keep in version control.
+		/// </summary>
+		[MenuItem("MoonSharp/List What Scripts Reach")]
+		public static void Reach()
+		{
+			File.WriteAllText("LuaReach.txt", ReachReport.Create(CreateScript()));
+			Debug.Log("Wrote " + Path.GetFullPath("LuaReach.txt") + ". Keep it in version control: a new line in it is something new that a script can call.");
 		}
 
 		static Script CreateScript()

@@ -1,0 +1,20 @@
+Fault: a list of numbers reads 0 behind its end, where it has room
+Test: unit TableStorageTests.ListOfNumbers_HasNothingBehindItsEnd
+Test: unit TableStorageTests.ListOfNumbers_HasNothingBehindItsEnd MOONSHARP_TEST_LUA=5.2
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -262,11 +262,11 @@ namespace MoonSharp.Interpreter
+ 
+ 			if (arr == null)
+ 			{
+ 				long[] list = m_List;
+ 
+-				if (list == null || k != key || (uint)(k - 1) >= (uint)m_Prefix)
++				if (list == null || k != key || (uint)(k - 1) >= (uint)list.Length)
+ 					return false;
+ 
+ 				value.StoreObject(null);
+ 				value.Integer = list[k - 1];
+ 				value.Type = ListType;

@@ -12,7 +12,7 @@ made, so a later entry can change what an earlier one says.
 A script sorts the entries by the words in their headings. If you do not find one here, search the page.
 
 <!-- index: python3 tools/check-docs.py --index -->
-<details><summary><b>Unity, IL2CPP and other platforms</b> (27)</summary>
+<details><summary><b>Unity, IL2CPP and other platforms</b> (28)</summary>
 
 - [The Unity package requires Unity 2021.3](#the-unity-package-requires-unity-20213)
 - [NativeAOT counts as an AOT platform](#nativeaot-counts-as-an-aot-platform)
@@ -40,6 +40,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [What of the public API of MoonSharp 2.0.0 is gone or different](#what-of-the-public-api-of-moonsharp-200-is-gone-or-different)
 - [The public API before the first release: members that go](#the-public-api-before-the-first-release-members-that-go)
 - [Scripts do not see what Unity's classes call by name](#scripts-do-not-see-what-unitys-classes-call-by-name)
+- [`new Script()` has no files and no system functions, on .NET as in Unity](#new-script-has-no-files-and-no-system-functions-on-net-as-in-unity)
 - [What the original changed between 2.0.0 and the base of this fork](#what-the-original-changed-between-200-and-the-base-of-this-fork)
 
 </details>
@@ -88,7 +89,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger is asked for a pause less often](#a-debugger-is-asked-for-a-pause-less-often)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (38)</summary>
+<details><summary><b>Limits, memory and threads</b> (41)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -124,10 +125,13 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Failed loads, empty matches and long JSON strings count as work](#failed-loads-empty-matches-and-long-json-strings-count-as-work)
 - [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
 - [Tables take less memory, and the memory limit counts less for them](#tables-take-less-memory-and-the-memory-limit-counts-less-for-them)
+- [Library calls that worked for seconds now ask the limits](#library-calls-that-worked-for-seconds-now-ask-the-limits)
 - [Two threads that load into one `Script` at the same time are refused](#two-threads-that-load-into-one-script-at-the-same-time-are-refused)
 - [`Table.CollectDeadKeys` needs no memory and gives some back](#tablecollectdeadkeys-needs-no-memory-and-gives-some-back)
 - [A message handler that runs out of memory leaves the error as it was](#a-message-handler-that-runs-out-of-memory-leaves-the-error-as-it-was)
 - [A pattern counts towards the memory limit](#a-pattern-counts-towards-the-memory-limit)
+- [The limits see the time in C# functions](#the-limits-see-the-time-in-c-functions)
+- [A script can go on after a recursion that ran out of memory](#a-script-can-go-on-after-a-recursion-that-ran-out-of-memory)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>
@@ -144,7 +148,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`require` names the module that does not compile](#require-names-the-module-that-does-not-compile)
 
 </details>
-<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (34)</summary>
+<details><summary><b>C# API: Script, DynValue, Table, exceptions</b> (35)</summary>
 
 - [string.format: the C sprintf port is gone from LuaBase](#stringformat-the-c-sprintf-port-is-gone-from-luabase)
 - [Script.Call finishes a tail call returned by a C# function](#scriptcall-finishes-a-tail-call-returned-by-a-c-function)
@@ -180,6 +184,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A metatable of another script is refused](#a-metatable-of-another-script-is-refused)
 - [`Table`, `Closure`, `Coroutine` and `UserData` are sealed](#table-closure-coroutine-and-userdata-are-sealed)
 - [The continuation of a tail call can end in a tail call](#the-continuation-of-a-tail-call-can-end-in-a-tail-call)
+- [An exception keeps 200 calls of a deep stack](#an-exception-keeps-200-calls-of-a-deep-stack)
 
 </details>
 <details><summary><b>Coroutines and tasks</b> (13)</summary>
@@ -199,7 +204,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
 
 </details>
-<details><summary><b>C# types in scripts: members, overloads, conversions</b> (61)</summary>
+<details><summary><b>C# types in scripts: members, overloads, conversions</b> (62)</summary>
 
 - [One descriptor per CLR type resolved through interfaces](#one-descriptor-per-clr-type-resolved-through-interfaces)
 - [Overloaded methods called with many userdata signatures](#overloaded-methods-called-with-many-userdata-signatures)
@@ -262,6 +267,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Script handlers are on the event like C# handlers](#script-handlers-are-on-the-event-like-c-handlers)
 - [An overload that drops arguments comes last](#an-overload-that-drops-arguments-comes-last)
 - [An argument that a C# method cannot take names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter)
+- [A struct of C# as a table key is found by its value, and the table keeps a copy](#a-struct-of-c-as-a-table-key-is-found-by-its-value-and-the-table-keeps-a-copy)
 
 </details>
 <details><summary><b>Files, os and io</b> (23)</summary>
@@ -340,7 +346,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [On Mono a number has the digits that .NET writes](#on-mono-a-number-has-the-digits-that-net-writes)
 
 </details>
-<details><summary><b>Tables, pairs and sort</b> (20)</summary>
+<details><summary><b>Tables, pairs and sort</b> (21)</summary>
 
 - [`table.remove` on an empty table follows Lua 5.2](#tableremove-on-an-empty-table-follows-lua-52)
 - [`debug.getmetatable` returns nil for values without a metatable](#debuggetmetatable-returns-nil-for-values-without-a-metatable)
@@ -362,6 +368,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Missing arguments of `rawequal`, `rawget`, `rawset`, `getmetatable` and `setmetatable`](#missing-arguments-of-rawequal-rawget-rawset-getmetatable-and-setmetatable)
 - [Tables with four or eight fields take less room](#tables-with-four-or-eight-fields-take-less-room)
 - [`setmetatable` runs without a call frame](#setmetatable-runs-without-a-call-frame)
+- [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
 <details><summary><b>Errors, messages and the debug library</b> (25)</summary>
@@ -393,7 +400,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (28)</summary>
+<details><summary><b>The language</b> (32)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -422,7 +429,11 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
 - [A script can run Lua 5.5](#a-script-can-run-lua-55)
 - [A chunk goes with its last function](#a-chunk-goes-with-its-last-function)
+- [Four more things of a Lua 5.5 script that the official tests found](#four-more-things-of-a-lua-55-script-that-the-official-tests-found)
+- [Seven small things of a Lua 5.5 script that the official tests found](#seven-small-things-of-a-lua-55-script-that-the-official-tests-found)
 - [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
+- [A stop holds until the host's call has returned](#a-stop-holds-until-the-hosts-call-has-returned)
+- [The parser takes three texts as Lua does](#the-parser-takes-three-texts-as-lua-does)
 
 </details>
 <!-- end of the index -->
@@ -816,6 +827,8 @@ instead of refusing. It now reads `RuntimeFeature.IsDynamicCodeSupported`
 where the runtime has it, and returns true on NativeAOT. There, as on IL2CPP,
 every descriptor uses `InteropAccessMode.Reflection` whatever mode was asked
 for, `_MOONSHARP.is_aot` is true and the platform name ends in `.aot`.
+An IL2CPP player has no code for the other modes any more, so there it is `Reflection` also when an
+`IPlatformAccessor` of the host says that the platform is not AOT.
 Affected: hosts published with NativeAOT that checked these values or
 counted adapter compilations.
 
@@ -2392,7 +2405,8 @@ to 'pairs' (table expected, got number)" at the call.
 
 **Now:** `tostring` returns the first result of `__tostring`, whatever it is, as
 Lua 5.2.4 does. `print` still raises the error for a result that is neither a
-string nor a number.
+string nor a number. In a Lua 5.5 script `tostring` raises it too, as Lua 5.5 does
+([seven small things](#seven-small-things-of-a-lua-55-script-that-the-official-tests-found)).
 
 **Affected:** code that assumes `type(tostring(x)) == "string"` for objects with
 such a `__tostring`.
@@ -4967,7 +4981,7 @@ In a Lua 5.5 script:
 | an integer, for `object`, or `value.ToObject()` | a `long` |
 | an integer, for `string` or `decimal` | all its digits |
 | a float with the value of an integer (`3.0`), for an integral type | that number |
-| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' (number 2.5 has no integer representation: use // or math.floor)` |
+| a float with a fraction, for an integral type | a script error that names the parameter: `bad argument #1 'damage' to 'Hit' (number 2.5 has no integer representation: use // or math.floor)` |
 | any number, for `double` or `float` | the nearest one |
 
 - **Overloads.** An integer takes the smallest integral type that holds it, and `double`, `decimal`, `float` and `object`, in this order, only
@@ -5007,11 +5021,15 @@ float and `7 % 0` gave `nan`. `DynValue.ToPrintString(script)` writes each value
 
 ## IL2CPP before Unity 6: errors in place of wrong values and exceptions of the runtime
 
-All three are about types without generated bindings, in a player.
+All are about a player, and all but the second about types without generated bindings.
 
 **A Lua function as a delegate over value types** (`Action<int>`), Unity 2021.3. **Before:** the script could pass the function, and the
 player threw an `ExecutionEngineException` when the game called the delegate. **After:** passing it is a script error that names the fix,
 as on NativeAOT: list the delegate type in `[assembly: MoonSharpUserDataTypes]`, or register a factory with `UserData.RegisterDelegateType`.
+
+**The stack trace of a C# exception that left a script**, IL2CPP players of Unity 2021.3 and 2022.3. **Before:** it began at `Script.Call`; the C# method
+that threw was missing, except when the script had called it by reflection. **After:** it is there, followed by "End of stack trace from previous location"
+and the callers. **Affected:** hosts that log C# errors, for the better, and hosts that compare such a trace as a text.
 
 **A nullable enum parameter with a default** (`Fruit? f = Fruit.Plum`), Unity 2021.3 and 2022.3. **Before:** a call that left it out passed
 a random number: libil2cpp reads memory it did not write. **After:** the call is a script error that names the parameter.
@@ -5467,8 +5485,8 @@ result does not fit.
 **Before:** a call of a C# method with an argument missing, or with a string, a table or an object where a number belongs, gave
 "cannot convert a void to a clr type System.Int32 (is an argument missing?)" or "cannot convert a string to a clr type System.Int32".
 
-**After:** "bad argument #2 'health' (int expected, got no value)", "... (int expected, got string)", "... (Enemy expected, got Tower)": the
-number of the argument, the name of the parameter, its type as C# code writes it, and what the script gave, with reflection, generated and
+**After:** "bad argument #2 'health' to 'Spawn' (int expected, got no value)", "... (int expected, got string)", "... (Enemy expected, got Tower)": the
+number of the argument, the names of the parameter and of the method, the type as C# code writes it, and what the script gave, with reflection, generated and
 Hardwire bindings alike. It is the form that a fraction for an `int` parameter already had. The position of the call is in front, as before.
 A number that does not fit its type keeps its text, and so do a value for a property or a field (`tower.Reload = "fast"`), an element inside
 a table that is converted, and a method with overloads ("function call doesn't match any overload of Pick"). A reference type or a
@@ -5521,6 +5539,21 @@ To show one, take what fits, best first:
 
 **Affected:** scripts, also those of 2.0.0, that call these methods on a component or a `GameObject`. Bindings that were generated or hardwired before have to be made again.
 
+## Library calls that worked for seconds now ask the limits
+
+**Before:** some calls worked for seconds without a call of `ScriptOptions.InterruptHandler`, or took many times `Script.MemoryLimit`
+before it was asked. With 16 MB and .NET 10: `string.pack("c400000000", "x")` took 1.5 GB; `package.searchpath` or `require` with a long
+name and many `?` took 8 GB and ended with a .NET exception; a pattern with a set of a million characters before a `-` ran for
+more than 12 seconds; `math.fmod(1, s)` with a string of three million characters in a loop for 9 seconds.
+
+**After:** each long string that a script gives to a C# function counts as work, not only the first argument. `string.pack`, `string.unpack`,
+`string.byte`, `string.unicode`, `string.format("%q")`, `utf8.codepoint`, `os.date`, `warn`, `package.searchpath`, `require` and its searchers
+raise "not enough memory" before they take the memory, and long ones let the handler run on their way, as do
+patterns, `table.sort` on a table with a metatable, `print` and `json.serialize`. The results are the same.
+
+**Affected:** a handler is called more often while a script works on long texts; the count of instructions that it gets does not change. A
+script close to its memory limit can get "not enough memory" from these functions where it went over the limit before.
+
 ## Syntax errors name what is missing, as Lua does
 
 **Before:** most syntax errors said "unexpected symbol near" the token: `if x = 1 then end` gave "unexpected symbol near '='", a block
@@ -5564,6 +5597,40 @@ of an error looks for. The same with register code and on the stack engine, and 
 now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
 `(tail call)` at the end of some lines.
 
+## Four more things of a Lua 5.5 script that the official tests found
+
+Each is what Lua 5.5.1 does. The cases, with Lua's answers, are the last three groups of
+`src/DevTools/Research/Lua55/library-cases.txt` and the last of `syntax-cases.txt`.
+
+| What | Before | After |
+|---|---|---|
+| `pcall(t)` and `xpcall(t, h)` when the `__call` of `t` is a table with a `__call` | "attempt to call a table value", where `t()` ran the function | the function at the end of the chain runs, with each table of the chain before the arguments. When the chain ends in no function, the message has the type of its last value. A Lua 5.2 script keeps one look, as Lua 5.2 has it |
+| `global _ENV` | a syntax error at the declaration | compiles. The first global variable that is used in its scope is the error, by its name: "_ENV is global when accessing variable 'a'"; an undeclared name is still "variable 'a' not declared". `global _ENV = 1` stays a syntax error, which Lua compiles |
+| A bitwise operator on a float that is no whole number: `math.huge << 1` | "number has no integer representation" | "number (field 'huge') has no integer representation": the variable is named as in the error of an operand of the wrong type, and a constant or a result has no name |
+| The type of a table whose metatable has a string `__name`, in a message | "table" | the name: "attempt to perform arithmetic on a My Type value (global 'XX')", "attempt to compare two My Type values", "bad 'for' limit (number expected, got My Type)", "bad argument #1 to 'sin' (number expected, got My Type)". A file is a `FILE*` in the messages of operators, comparisons and `for` |
+
+`ScriptRuntimeException.CompareInvalidType` is as it was for a host that calls it: it has the plain types.
+
+**Affected:** scripts and tests that compare these texts, and a script that called `pcall` with such a table to see it fail.
+
+## Seven small things of a Lua 5.5 script that the official tests found
+
+Each is what Lua 5.5.1 does; a Lua 5.2 script keeps what it had. The cases, with Lua's answers, are the last group of
+`src/DevTools/Research/Lua55/library-cases.txt`.
+
+| What | Before | After |
+|---|---|---|
+| A metamethod that is no function: `setmetatable({}, {__add = 34}) + 1` | "attempt to call a number value" | "attempt to call a number value (metamethod 'add')", for every operator. A `__close` that is no function at the end of a chunk said "bytecode:28:" for its position; it has the line now |
+| `tostring(v)` when `__tostring` returns no string and no number | returned that value, also nil or a table | "'__tostring' must return a string". `print` said "'tostring' must return a string to 'print'" and says the same text now |
+| `string.format("%-----------d", 42)` | "invalid format (repeated flags)" from six flags on | accepted: Lua 5.5 counts the flags, digits and periods together, and 21 or more are "invalid format (too long)", which was "invalid format string to 'format'" |
+| `string.format("%s", t)` and `print(t)` when the metatable of `t` has a string `__name` | `table: 0x...` | `name: 0x...`, as `tostring(t)` already gave |
+| `coroutine.isyieldable()` inside a function that `string.gsub`, `table.sort` or the host calls | true in every coroutine | false: a `coroutine.yield()` there is refused |
+| `coroutine.close(co)` inside the `__close` handler that a `coroutine.close(co)` runs | "cannot close a normal coroutine" | true; the first call closes the rest. Lua ends the handler at that call; here it goes on after it |
+| The iterator of `ipairs` called by hand with an index beyond 2,147,483,647 | counted in 32 bits | adds one as Lua's integers do, around the end; with a float index such as `1.0` the next index is an integer |
+
+**Affected:** scripts and tests that compare these texts, and a `__tostring` that returns nothing: `tostring` raised no error for
+it and does now.
+
 ## `require` names the module that does not compile
 
 **Before:** `require "bad"` of a module with a syntax error raised the syntax error alone: "bad.lua:(1,10-11): unexpected symbol near '='".
@@ -5595,6 +5662,25 @@ follows the locale of the machine, so nothing else changes. A library that tries
 success (dkjson's tests do) now sees that it cannot have it.
 
 **Affected:** scripts that compared the result with "n/a".
+
+## `new Script()` has no files and no system functions, on .NET as in Unity
+
+**Before:** on .NET `new Script()`, `new Script(LuaVersion)`, `Script.RunString` and `Script.RunFile` gave a script the modules of
+`CoreModules.Preset_Default`: `io`, and `os.execute`, `os.exit`, `os.getenv`, `os.remove`, `os.rename`, `os.setlocale` and `os.tmpname` among them. In Unity
+the same line had none of these.
+
+**After:** it has none of them anywhere. `new Script(CoreModules.Preset_Default)` has them, as before: the value of the preset did not change. `io`
+and the functions are nil, so `if io then` works, and a script that uses them reads why: "attempt to index a nil value (global 'io'): this script was
+created without files; the host can give them with new Script(CoreModules.Preset_Default)". For `os.exit` it is "... without system functions; ...", and where
+the platform has neither, as in Unity, "MoonSharp has no files and no system functions (io) on this platform". Nothing is added when the host gave the
+module and the script took it away.
+
+This is no sandbox: `load`, `require` and `dofile` stay, and the last two read Lua files from the disk. [`Script.CreateSandboxed()`](safe-scripts.md) is
+the way without. `Script.MeasureMemory()` of a new script is 5 KB less. The JSON hosts (worker, browser, Java) are as before, since they never had
+these modules; the command line `moonsharp` has them, as before.
+
+**Affected:** .NET hosts whose scripts use files or the system after a plain `new Script()`: one argument for each place. A DLL that was compiled
+against MoonSharp 2.0.0 and does so needs a new build.
 
 ## Errors have fields for what tools read from the text
 
@@ -5672,6 +5758,30 @@ that it is still "value out of range". `string.unicode` gives integers. **A Lua 
 **Affected:** hosts that use one where C# needs a constant (an attribute, a `case`, another `const`), and any host that was compiled before:
 compile it again.
 
+## A struct of C# as a table key is found by its value, and the table keeps a copy
+
+**Before:** all keys of one struct type shared one hash code, so a table with many of them compared one after the other: with 4,000 `Vector3`
+a read took 7 µs on .NET 10, and 18 µs for a struct without an `Equals` of its own. The table held the script's own object: a script that
+changed `p.X` after `t[p] = 1` changed the key too, and ten writes with a changed `p` made one entry.
+
+**After:** the hash comes from the struct's `GetHashCode`, and a read takes 0.5 µs for any number of keys. The table keeps a copy of a new key, so ten
+values make ten entries, as in a `Dictionary` of C#. That is 88 bytes more for a new `Vector3` key, which `MemoryLimit` counts at once. A struct with its own `Equals` and no `GetHashCode` of
+its own breaks the rule of C# and works as before. So do classes: the ones with their own `Equals` still share one hash.
+
+**Affected:** scripts that changed a struct after they used it as a key and looked it up by the new value, and scripts that change `k` in
+`for k, v in pairs(t)`: `k` is the key in the table, the loop goes on, but `t[k]` does not find a changed key any more.
+
+## A table that becomes a list the build has no code for is an error of the script
+
+**Before:** on NativeAOT, and with IL2CPP before Unity 2022.1, a table for an `IEnumerable<short>` parameter was an exception of .NET
+(`NotSupportedException`) that passes `pcall`, when no C# code of the app makes a `List<short>`.
+
+**After:** "cannot make a List<short> from a table: this build has no code for it. Write 'new List<short>();' in C# code that runs when the game
+starts". `pcall` catches it. With generated bindings it does not happen: `GeneratedUserData.RegisterAll()` makes one of each list and
+dictionary of value types that the members of generated types take.
+
+**Affected:** nobody whose calls worked.
+
 ## Two threads that load into one `Script` at the same time are refused
 
 **Before:** a load was refused only while a call ran on another thread. Two loads at the same moment ran into each other: exceptions such as
@@ -5708,9 +5818,23 @@ keys in a table that took more than half of the limit. On a table that was more 
 lost: the handler of a recursion that had reached `Script.MemoryLimit` mostly had no room to run.
 
 **After:** under a memory limit a message handler and a `__close` have room for 256 values and 64 calls that the limit does not count, one at a
-time in a `Script`, until they return. When that is not enough, `xpcall` gives the error that the handler was called for.
+time in a `Script`, until they return. When that is not enough, `xpcall` gives "not enough memory", as Lua does: for a handler of such an error the
+error itself, with its place, else that of the handler.
 
 **Affected:** scripts and hosts that compare the message of such an error. A handler that fails in another way still gives "error in error handling".
+
+## An exception keeps 200 calls of a deep stack
+
+**Before:** `InterpreterException.CallStack` and `ScriptStack` had an item for every call that ran. After an endless recursion that was 131,072
+items: 10 MB for as long as the host kept the exception, 20 MB once `ScriptStack` was read, and no `MemoryLimit` counted them.
+
+**After:** of more than 200 calls they have the first 100 and the last 100, and between them one item for the others: in `CallStack` one with the
+name "... 130872 more" and no location, in `ScriptStack` one whose `Omitted` is 130872. The exception keeps 17 KB, or 35 KB when both lists are read. The message and
+`StackTrace` are as before, and so is the JSON of the hosts. The same holds for the calls in the `Data` of an exception of C#, and for the frames
+that a coroutine keeps after an error: the text of `debug.traceback(co)` is as before, `Coroutine.GetStackTrace` has the item in the middle,
+and `debug.getinfo(co, level)` knows 200 levels. For code that runs, a debugger, `debug.traceback` and `GetStackTrace` still see every call.
+
+**Affected:** hosts that count the items of `CallStack` to know the depth, or that expect a `Location` or a function in each.
 
 ## A pattern counts towards the memory limit
 
@@ -5797,3 +5921,50 @@ without a debugger, and `IsPauseRequested` is called when a call of the host beg
 - The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
 
 **Affected:** hosts with an `IDebugger` of their own. Scripts and the two debug servers: nothing but the speed.
+
+## A stop holds until the host's call has returned
+
+**Before:** when `ScriptOptions.InterruptHandler` returned true or `Script.TimeLimitMs` was over, the VM threw `ScriptInterruptedException`
+once. A C# function between the script and the host, as in `try { f.Call(); } catch (Exception) { }`, could catch it, and the script went on. With a
+handler that says it once, it went on for good.
+
+**After:** the stop holds until the host's outermost call into the `Script` has returned. Whatever catches the exception, it is thrown
+again at the next check: the next function that starts, the next call of the script from C#, the next resume of a coroutine and the next long library
+step. That call ends with `ScriptInterruptedException` also when the C# function was the last thing in it, or asks to wait. C# `__close`
+functions run as before. The next call from outside, and a coroutine that the host resumes, start anew.
+
+**Affected:** hosts that caught `ScriptInterruptedException` inside a callback to stop only a part of a script. Run that part in a `Script` of its own.
+
+## The limits see the time in C# functions
+
+**Before:** the handler and the time limit were asked every 10,000 instructions or library steps. `for i = 1, 50 do slow() end` with a C#
+function of 20 ms ran for a second under a limit of 100 ms.
+
+**After:** they are asked as well when 10 ms or more have gone by between two looks at a clock, which the VM takes after calls of C#
+functions, methods and properties: after each one while they are slow, after every fourth while they are fast. The handler gets **the count of its last call
+again** then, 1 before the first, so a budget such as `n => n >= limit` stops a script at the same instruction as before. A single call of a C#
+function is never cut short.
+
+With a handler or a time limit a call of a C# function costs 5 to 10 ns more, of 60 to 120. Without one nothing changed that could be measured.
+
+**Affected:** handlers that count how often they are called, or that expect a higher count each time.
+
+## A script can go on after a recursion that ran out of memory
+
+**Before:** under `Script.MemoryLimit` a `pcall` caught the "not enough memory" of a deep recursion, but the stacks that it had filled still counted.
+With some limits (one in ten in a test) every allocation after it failed too, until the host's call returned.
+
+**After:** the stacks are given back when the error is caught, as Lua does.
+
+**Affected:** nobody who relied on it; such scripts work now.
+
+## The parser takes three texts as Lua does
+
+**Before:** `\n\r` was two line ends, `1.0local` was a number and a keyword in every script, and a second `)` after the parameters of a function was
+skipped: `function f(a)) end` loaded. So was the second `|` of `|a| |b| a + b`, which did not load.
+
+**After:** `\n\r` is one line end, as `\r\n` and `\r` are. In a Lua 5.5 script a letter, a `_` or a second dot right after a number is "malformed
+number near '1.0l'", as Lua 5.5 says; so are `1e` and `0x`, which were other errors. A Lua 5.2 script still reads `1.0local`, because old minified
+scripts have it. The second `)` is an error, "unexpected symbol near ')'", and a lambda can return a lambda.
+
+**Affected:** Lua 5.5 scripts without a space after a number, scripts with a `)` too many, and line numbers in files with `\n\r`.

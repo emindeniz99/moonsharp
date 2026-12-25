@@ -359,7 +359,7 @@ namespace JsEngine
 			if (p == null)
 			{
 				found = GetOwn(o, at, name, out d);
-				return true;
+				return !found || !(o.Data is NamespaceCells) || IsThere((NamespaceCells)o.Data, name);
 			}
 
 			d = default(Descriptor);

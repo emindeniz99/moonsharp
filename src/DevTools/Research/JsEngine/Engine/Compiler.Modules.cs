@@ -37,15 +37,20 @@ namespace JsEngine
 						c.CaptureOf(c.External(program.Scope.Variables[k]));
 			}
 
-			if (c.m_IsAsync)
-			{
-				c.m_Generator = c.Temporary();
-				c.Emit(Op.StartAsync, 0, 0, 0);
-			}
-
-			int start = c.Here;
+			// The first call makes the functions and stops: in a cycle another module can call them before this one runs.
+			c.m_Generator = c.Temporary();
 			c.Prologue(program.Scope);
 
+			foreach (Statement s in program.Body)
+				if (IsNamelessFunction(s))
+					c.Unless(s, () => c.DefaultFunction((ExportDefaultDeclaration)s));
+
+			c.Emit(Op.StartGenerator, 1, 0, 0);
+
+			if (c.m_IsAsync)
+				c.Emit(Op.StartAsync, 0, 0, 0);
+
+			int start = c.Here;
 			c.Statements(program.Body, c.ModuleStatement);
 
 			c.Emit(c.m_IsAsync ? Op.AsyncReturn : Op.Ret, ~c.Constant(Value.Undefined), 0, 0);
@@ -272,10 +277,28 @@ namespace JsEngine
 			}
 		}
 
-		void ModuleStatement(Statement s)
+		void ModuleStatement(Statement s) { Unless(s, () => RunStatement(s)); }
+
+		// export default function () { }
+		static bool IsNamelessFunction(Statement s)
+		{
+			return s.Kind == NodeKind.ExportDefaultDeclaration && !((ExportDefaultDeclaration)s).IsType && ((ExportDefaultDeclaration)s).Declaration.Kind == NodeKind.FunctionDeclaration && DefaultName((ExportDefaultDeclaration)s) == null;
+		}
+
+		void DefaultFunction(ExportDefaultDeclaration s)
+		{
+			int save = m_Next, value = Temporary();
+			Note(s.Start);
+			Emit(Op.Closure, value, Function((FunctionNode)s.Declaration, "default"), 0);
+			WriteVariable(m_Default, value, true);
+			m_Next = save;
+		}
+
+		// A new text of a module jumps over what is as before.
+		void Unless(Statement s, System.Action run)
 		{
 			int kept = m_Reload != null && m_Reload.Skips.Contains(s.Start) ? Emit(Op.Jmp, 0, 0, 0) : -1;
-			RunStatement(s);
+			run();
 
 			if (kept >= 0)
 				Patch(kept, Here);
@@ -294,7 +317,7 @@ namespace JsEngine
 
 					break;
 				case NodeKind.ExportDefaultDeclaration:
-					if (!((ExportDefaultDeclaration)s).IsType)
+					if (!((ExportDefaultDeclaration)s).IsType && !IsNamelessFunction(s))
 					{
 						Expression d = ((ExportDefaultDeclaration)s).Declaration;
 						Identifier id = DefaultName((ExportDefaultDeclaration)s);

@@ -583,6 +583,10 @@ namespace JsEngine
 		// The elements of a typed array stay as they are.
 		bool MayRestrict(JsObject o, string what)
 		{
+			if (o.Data is NamespaceCells && what == "freeze")
+				foreach (Name name in ((NamespaceCells)o.Data).Cells.Keys)
+					return IsThere((NamespaceCells)o.Data, name) && FailType("Cannot assign to read only property '" + name + "' of object '[object Module]'");
+
 			if (o.Kind != ObjectKind.View)
 				return true;
 
@@ -631,7 +635,7 @@ namespace JsEngine
 
 		bool IsRestricted(JsObject o, bool frozen)
 		{
-			if (!o.IsClosed)
+			if (!o.IsClosed || frozen && o.Data is NamespaceCells && ((NamespaceCells)o.Data).Cells.Count > 0)
 				return false;
 
 			for (int k = 0; k < o.Shape.Count; k++)

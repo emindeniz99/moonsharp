@@ -1154,18 +1154,13 @@ namespace JsEngine
 
 		// ---- texts ----
 
+		JsFunction m_ObjectText; // the toString that Object.prototype has at first
+
 		bool ArrayText(int at, int to)
 		{
 			int c;
 
-			if (!Reserve(1, out c) || !Get(ref Stack[at], NameOf("join", true), c))
-				return false;
-
-			if (Stack[c].IsFunction)
-				return Call((JsFunction)Stack[c].Object, at, 0, to);
-
-			Value proto = Value.Of(ObjectProto);
-			return Get(ref proto, NameOf("toString", true), c) && (Stack[c].IsFunction ? Call((JsFunction)Stack[c].Object, at, 0, to) : FailType("toString is not a function"));
+			return Reserve(1, out c) && Get(ref Stack[at], NameOf("join", true), c) && Call(Stack[c].IsFunction ? (JsFunction)Stack[c].Object : m_ObjectText, at, 0, to);
 		}
 
 		bool JoinHole(JsArray o, int k, out Value item)

@@ -647,15 +647,23 @@ namespace JsEngine
 		{
 			Value self = Stack[at];
 			Stack[to].SetEmpty(Tag.Undefined);
+			Stack[at + 3].SetBoolean(Stack[at + 2].IsTrue); // whether there is something to wait for
 
 			if (Stack[at + 2].IsTrue)
 				return CloseIterator(at, false);
 
 			ForgetIterator(at);
 
-			if (self.IsUndefined || !Get(ref self, NameReturn, to) || Stack[to].IsNullish)
-				return self.IsUndefined || Stack[to].IsNullish;
+			if (self.IsUndefined)
+				return true;
 
+			if (!Get(ref self, NameReturn, to))
+				return false;
+
+			if (Stack[to].IsNullish)
+				return true;
+
+			Stack[at + 3].SetBoolean(true);
 			return Stack[to].IsFunction ? CallWith((JsFunction)Stack[to].Object, self, 0, default(Value), to) : FailType(TextOf(Stack[to]) + " is not a function");
 		}
 	}

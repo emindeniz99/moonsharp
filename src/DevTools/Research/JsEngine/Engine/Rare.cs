@@ -328,7 +328,7 @@ namespace JsEngine
 				case Op.AsyncValue:
 					return ValueAsync(a, bp + i.B);
 				case Op.AsyncClose:
-					return i.C == 0 ? CloseAsync(a, bp + i.B) : CloseRejected(a, i.C == 2 ? bp + i.B + 1 : -1);
+					return i.C == 0 ? CloseAsync(a, bp + i.B) : i.C == 3 ? Stack[a + 2].IsTrue || b.HasProperties || FailType("Iterator result " + TextOf(b) + " is not an object") : CloseRejected(a, i.C == 2 ? bp + i.B + 1 : -1);
 				case Op.KeysIn:
 					return KeysIn(a);
 				case Op.Data:
@@ -364,7 +364,7 @@ namespace JsEngine
 							return Return(a, failed);
 						}
 
-						return Import(specifier, type, (string)c.Object, a);
+						return Import(specifier, type, (string)c.Object, a, true);
 					}
 				case Op.Using:
 					{
@@ -500,6 +500,11 @@ namespace JsEngine
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
 		public bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
+			if (o.Data is NamespaceCells)
+				foreach (KeyValuePair<Name, Cell> one in ((NamespaceCells)o.Data).Cells)
+					if (!IsThere((NamespaceCells)o.Data, one.Key))
+						return false;
+
 			JsArray elements = ElementsOf(o);
 			int before = items.Count, viewed = o.Kind == ObjectKind.View ? ((ElementView)o.Data).Length : 0;
 

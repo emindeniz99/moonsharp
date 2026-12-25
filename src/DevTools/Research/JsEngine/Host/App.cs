@@ -87,7 +87,7 @@ static class App
 		if (args[0] == "cases") // FILE FIRST: Tests/typescript-cases
 			return Cases.Run(args[1], int.Parse(args[2]));
 
-#if !UNITY_5_3_OR_NEWER
+#if !UNITY_5_3_OR_NEWER || DEVELOPMENT_BUILD
 		if (args[0] == "late") // before run and the others: every function that can be is compiled at its first call
 		{
 			JsEngine.Parsing.ParserOptions.ShortestLateText = JsEngine.Parsing.ParserOptions.ShortestLate = 0;

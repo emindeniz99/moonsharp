@@ -1516,7 +1516,7 @@ test generator-loops.js
 file Engine/Generators.cs
 test generator-loops.js
 -g.State = GeneratorState.Done;
--g.Registers = null;
+-LetGoOf(g);
 -EndSteps(loop.Base, loop.Function.Code, loop.Pc);
 +g.State = GeneratorState.Suspended;
 

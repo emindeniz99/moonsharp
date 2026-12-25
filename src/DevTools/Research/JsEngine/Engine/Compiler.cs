@@ -638,7 +638,7 @@ namespace JsEngine
 			}
 
 			// The variable of a parameter can be one of a function in the body with the same name.
-			return System.Array.TrueForAll(f.Params, p => Of((Identifier)Target(p)).Kind == VariableKind.Parameter);
+			return !System.Array.Exists(f.Params, p => Of((Identifier)Target(p)).Kind != VariableKind.Parameter);
 		}
 
 		// What a parameter is without its default.

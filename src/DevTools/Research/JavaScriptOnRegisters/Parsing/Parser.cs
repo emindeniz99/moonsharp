@@ -34,7 +34,7 @@ namespace JsEngine.Parsing
 		public EvalPlace Place;
 		public System.Collections.Generic.ICollection<string> PrivateNames;
 
-#if UNITY_5_3_OR_NEWER
+#if UNITY_5_3_OR_NEWER && !DEVELOPMENT_BUILD
 		public const int ShortestLate = 100, ShortestLateText = 12000;
 #else
 		// Characters of a function: a shorter one is compiled in the time that it takes to note what it needs. And of all that an engine has loaded.

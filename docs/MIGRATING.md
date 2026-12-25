@@ -5749,6 +5749,7 @@ Who is affected: a test that compares the line of such a message. Without the op
 `error(404)` inside the function of `coroutine.wrap` arrived at the caller as the string `c:1: 404`: the position of the call in
 front of the number, which is what Lua 5.2 does and what a Lua 5.2 script still gets. Lua 5.5 puts the position in front of a
 string only. A Lua 5.5 script now gets the number, so `if err == 404` holds, as it did with `coroutine.resume` already.
+"not enough memory" keeps its text there too, as in Lua 5.5.
 
 Who is affected: a Lua 5.5 script that read the position out of such a message. A string message has its position as before.
 

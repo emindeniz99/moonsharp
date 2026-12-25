@@ -9,7 +9,7 @@ The most important first. "Owner" is what nobody else can do.
 
 | # | What | Who | Why it cannot come after |
 |---|---|---|---|
-| 1 | **A Unity editor and a phone** ([steps](#3-the-phone-run)) | Owner | No editor has opened the package. The `.lua` importer, a script that changes in Play mode, the menu items and the samples ran on a stub of Unity's API only |
+| 1 | **A Unity editor and a phone** ([steps](#3-the-phone-run)) | Owner | In an editor and on a phone only the reload of scripts was tried, on a Mac on 2026-12-25. The samples, the other menu items and the test app ran on a stub of Unity's API only |
 | 2 | **`next` on `master`** | Owner allows, we merge | A visitor reads `master`, 276 commits behind `next`: it has another engine, no reload, and a README whose first command took a package of `next` 1,293 commits old. That command is repaired on `next` |
 | 3 | **Names and version** ([table](#2-names-and-version)) | Owner | They are in the projects of users from the first day |
 | 4 | **Four names that are new since 2.0.0** and that we would regret ([1 to 4 of the list](research/2026-12-24-promised-api-regrets.md#for-the-owner-by-what-a-release-makes-dearer)) | Owner decides, we change: 1 hour | Afterwards each is a breaking change |
@@ -148,7 +148,7 @@ From 2026-12-24, `batch/2026-12-24-i` (308596a), before Lua 5.5 and register cod
 | A place for bugs | The form `.github/ISSUE_TEMPLATE`, once Issues are on |
 | CI | Green on `master` (84503018) on 2026-12-25: CI, Hosting and LuaCATS |
 
-**Not proven by anybody:** a Unity editor, a phone, macOS and Windows with the package.
+**Not proven by anybody:** a Unity editor and a phone, but for the reload of scripts; Windows with the package.
 
 ## What we can do
 

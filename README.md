@@ -128,7 +128,7 @@ Press Play. The Console shows `gold: 5`.
   typeof(Transform), typeof(Vector3))]`. A script then reaches all their public members. Warning MSUD003 names the few that
   stay slower; the script can use them.
 - **A `.lua` file that you save while the game plays** goes on in the running game: functions and numbers change, variables stay
-  ([docs/script-reload.md](docs/script-reload.md)). Nobody has tried this in an editor yet.
+  ([docs/script-reload.md](docs/script-reload.md)).
 - `print` writes to the Console. Without the `try`, Unity logs the error too, with the lines of the script in the
   stack trace.
 - **C# calls a function of the script** with `script.Call(script.Globals["on_hit"], enemy, 5)`, inside the same `try`. A name

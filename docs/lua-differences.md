@@ -93,7 +93,7 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | `string.pack("!i16", 1)`, `"!"` without a number | the alignment of the platform's C compiler, 8 or 16 | 16 on every platform, as on Linux x64, macOS and Android ARM64 |
 | `("é"):upper()`, `%a`, `%l`, `%u`, `%s`, `%p`, `%c` with a char above 127 | what the C locale says, nothing in the "C" locale | only the letters and classes of ASCII, as in the "C" locale |
 | `for i = 0/0, 5 do`, `for i = 1.0, 0/0 do`, `for i = 1, 0/0, -1 do`: a NaN as the start or the limit | 5.5.1 as released: the body runs once; the last one counts down without end | the body does not run, as in Lua's repository after the release |
-| `tostring(-(0/0))`, `string.format("%f", 0/0)` | `-nan` or `nan`, as the processor made it | `nan` on .NET, the sign as the runtime gives it elsewhere |
+| `tostring(0/0)`, `tostring(-(0/0))` | `-nan` or `nan`, as the processor made it | `nan` for both on .NET, the sign as the runtime gives it elsewhere; `string.format("%f", x)` shows the sign |
 | `#t` of a table with holes | one border, by the layout of the table in C | another border, by the layout here; both are allowed. binser (a template with a nil value) and serpent (a list with holes) count on Lua's |
 | `getmetatable("").__add` and the other arithmetic metamethods of strings | functions that convert the string; a script can replace them | not there: `"10" + 1` converts in the operator, and nothing can replace that |
 | `coroutine.status(co)` inside a `__close` that `coroutine.close(co)` runs | `running` | `normal`; `coroutine.resume(co)` is refused in both |
@@ -115,7 +115,7 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | The host's interrupt or a C# exception that is no script error passes a `<close>` variable | does not exist | The host has stopped the script, and no Lua code runs any more: a `__close` that is a Lua function is not called. One that is a C# function is called once with the exception's message; what it throws is dropped, a call into the script from it is refused, and the host gets its own exception |
 | Many `<close>` variables in nested calls whose handlers all raise an error | linear in the depth | each handler's error is unwound through the frames above it, so the time grows with the square of the depth; the instruction limit and the interrupt handler count all of it |
 | `for v in next, nil do end` | "bad argument #1 to 'for iterator'" | "bad argument #1 to 'next'" |
-| `load("\27Lua", "b", "t")` | "attempt to load a binary chunk (mode is 't')" | a syntax error: `mode` is not looked at |
+| `load("\27Lua", "b", "t")` | "attempt to load a binary chunk (mode is 't')" | a syntax error: real Lua's bytecode is read as source. For a dump made here `mode` counts, with Lua's messages |
 
 ## Only here
 
@@ -126,7 +126,7 @@ These work here and fail in real Lua, so leave them out of a script that has to 
 - the `json` library and functions such as `string.contains`;
 - `for v in t do` with a table, which goes over its values;
 - `\[`, `\]` and `\/` in a string;
-- a `__call` that is not a function but a table with a `__call` of its own;
+- in a Lua 5.2 script, a `__call` that is not a function but a table with a `__call` of its own (Lua 5.4 and later have it);
 - in a Lua 5.2 script, a name or keyword right after a number, as in `return 1and 2`: "malformed number" in Lua, which takes `x = 4y = 1`
   and `1or 2`. In a Lua 5.5 script it is that error here too;
 - letters outside ASCII in names, as in `größe = 1`. Lua takes them only when it is built with `LUA_UCID`.
@@ -166,7 +166,7 @@ the same instructions, but for one instruction of each generic `for`. A script t
 | `ContinueStatement` | `continue` | The last statement of its block. It must not jump over a local that the condition after `until` reads, also in a function there. `continue` stays a name elsewhere: `continue = 1`, `continue()` |
 | `StringInterpolation` | `` `{name} has {count + 1}` `` | Values as `tostring` gives them, with `__tostring`. `` \` ``, `\{` and `\}` stand for the character; `{{` is an error. As an argument it needs parentheses: `` f(`x`) `` |
 | `IfExpression` | `if a then b elseif c then d else e` | `else` is required. One value, also of a call. The last part takes the rest of the expression: `if a then 1 else 2 + 3` is 1 or 5 |
-| `FloorDivision` | `a // b` | `math.floor(a / b)`: `-7 // 2` is -4, `1 // 0` is `inf`, `0 // 0` is `nan`. Metamethod `__idiv` |
+| `FloorDivision` | `a // b` | `math.floor(a / b)`: `-7 // 2` is -4, `1 // 0` is `inf`, `0 // 0` is `nan`. Metamethod `__idiv`. For a Lua 5.2 script: a Lua 5.5 script has its own `//`, where a whole number by 0 is an error |
 | `NumberLiterals` | `0b1010`, `1_000_000`, `0xFF_FF` | `_` can stand anywhere after the first digit. In source only: `tonumber("0b1")` is nil |
 | `TypeAnnotations` | see below | Read and ignored: no check, no conversion, nothing at run time |
 | `GeneralizedIteration` | `for key, value in t do` | Over a table without `pairs`: first 1, 2 and so on up to the first key without a value, then the other keys in the order of `pairs`, as fast as `pairs`. Setting the current key to nil is fine; what else the loop adds or removes may or may not come up. The metamethod `__iter` gives the three values of the loop, else `__call` is the iterator; `__pairs` is not asked. **Without the flag such a loop gives the values of the table only**, an old extension of this interpreter |
@@ -192,7 +192,7 @@ Not supported:
 | `'\q'`, an escape that does not exist | A syntax error, as in Lua 5.2. Luau reads a `q` |
 | A binary literal of more than 64 digits | A syntax error. Luau rounds it |
 | `goto` as a name | A keyword of Lua 5.2. `x ::name::` is a label, so `x :: T` before another `::` needs parentheses |
-| Luau's library (`table.create`, `string.split`, `buffer`, `vector`, `task`) | Lua 5.2's library |
+| Luau's library (`table.create`, `string.split`, `buffer`, `vector`, `task`) | the library of the script's Lua version, where 5.5 has `table.create` |
 
 `|x| x + 1`, which only this interpreter has, works with the option too in a Lua 5.2 script; its parameters cannot have types.
 

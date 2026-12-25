@@ -100,7 +100,7 @@ Either key may sign, and an app knows only the keys that were in it when you bui
 ## Limits
 
 They are your scripts, but a mistake reaches every phone at once. So the sample gives them what
-[Running scripts you do not trust](safe-scripts.md) recommends: no files and no programs (`Preset_SoftSandbox`), 16 MB, and one second for loading. In your
+[Running scripts you do not trust](safe-scripts.md) recommends: no files and no programs (`Preset_SoftSandbox`, and `require` for the version's own scripts), 16 MB, and one second for loading. In your
 game, set the time again before each call. The second is time on the clock, so a busy phone or a pause can use it up:
 such a version is tried once more at the next start, and then given up.
 

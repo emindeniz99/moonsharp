@@ -15,14 +15,28 @@
     <!-- The folder of setup.sh. -->
     <Work Condition="'$(Work)' == ''">$(JS_CONFORMANCE)</Work>
     <Work Condition="'$(Work)' == ''">$(HOME)/.cache/javascript-conformance</Work>
+    <!-- Our engine: its sources. Another checkout of it: -p:Engine=FOLDER, with the folder JsEngine/Engine of that one. -->
+    <Engine Condition="'$(Engine)' == ''">$(MSBuildThisFileDirectory)../../JsEngine/Engine</Engine>
+    <!-- Jint and QuickJS-ng are there when setup.sh has brought them. Without them the program has our engine only. -->
+    <Others Condition="'$(Others)' == '' And Exists('$(Work)/jint')">true</Others>
+    <DefineConstants Condition="'$(Others)' == 'true'">$(DefineConstants);OTHERS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
+    <Compile Include="$(Engine)/**/*.cs" Exclude="$(Engine)/bin/**;$(Engine)/obj/**" LinkBase="Engine" />
+    <Compile Include="$(Engine)/../../JavaScriptOnRegisters/Parsing/*.cs" LinkBase="Parsing" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Others)' != 'true'">
+    <Compile Remove="JintEngine.cs;TemporalHelpers.cs;QuickJs.cs;Census.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Others)' == 'true'">
     <PackageReference Include="Jint" Version="4.18.2" />
     <PackageReference Include="ICU4N" Version="60.1.0-alpha.440" />
     <PackageReference Include="NodaTime" Version="3.3.3" />
     <!-- Jint is tested with the data of ICU and of the time zone database, through these two files of its tests. -->
     <Compile Include="$(Work)/jint/Jint.Tests.Test262/IcuCldrProvider.cs;$(Work)/jint/Jint.Tests.Test262/NodaTimeZoneProvider.cs" LinkBase="Jint" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="System" />
     <Using Include="System.Collections.Generic" />
     <Using Include="System.IO" />

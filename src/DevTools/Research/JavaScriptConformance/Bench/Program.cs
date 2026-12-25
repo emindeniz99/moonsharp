@@ -21,8 +21,11 @@ static class Program
 
 	static IEngine Create(string name) => name switch
 	{
+		"own" => new OwnEngine(),
+#if OTHERS
 		"jint" => new JintEngine(),
 		"quickjs-ng" => new QuickJs(s_Work, s_Tests),
+#endif
 		_ => throw new ArgumentException("unknown engine: " + name),
 	};
 
@@ -30,7 +33,7 @@ static class Program
 	{
 		if (args.Length < 2 || !s_Commands.Contains(args[0]))
 		{
-			Console.Error.WriteLine("usage: bench run jint|quickjs-ng [--work FOLDER] [--tests FOLDER] [--left-out FILE]... [--only PATH]... [--expected FILE] [--shorten]\n"
+			Console.Error.WriteLine("usage: bench run own|jint|quickjs-ng [--work FOLDER] [--tests FOLDER] [--left-out FILE]... [--only PATH]... [--expected FILE] [--shorten]\n"
 				+ "                 [--out FILE] [--jobs N] [--timeout SECONDS] [--memory MB]\n       bench census FILE\n       bench pack FILE.zip [PATH]...\n       bench device ENGINE FILE.zip JOURNAL [--timeout SECONDS]\n       bench random ENGINE ENGINE FROM COUNT [--out FILE]\n       bench eval ENGINE TEXT|FILE");
 			return 64;
 		}
@@ -72,6 +75,7 @@ static class Program
 			return wrong.Count == 0 ? 0 : 1;
 		}
 
+#if OTHERS
 		if (args[0] == "census")
 		{
 			var census = new Census(files);
@@ -87,6 +91,7 @@ static class Program
 
 			return 0;
 		}
+#endif
 
 		// What an app does: this process runs the tests of the zip file and ends when one hangs. Exit code 3: start it again.
 		if (args[0] == "device")
@@ -168,6 +173,12 @@ static class Program
 		if (options.ContainsKey("--out"))
 			File.WriteAllLines(Option("--out", null), results.Select(x => string.Join("\t", x.Path, x.Mode, x.Outcome, x.Milliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), Workers.Escape(x.Message))));
 
+		if (options.ContainsKey("--table"))
+			File.WriteAllText(Option("--table", null), KnownFailures.Table(results));
+
+		if (options.ContainsKey("--known"))
+			return Compare(results, Option("--known", null), only.Count == 0 && options.ContainsKey("--shorten"));
+
 		string expected = Option("--expected", null);
 
 		if (expected == null)
@@ -203,6 +214,30 @@ static class Program
 		}
 
 		return bad.Count + good.Count + unknown.Count == 0 ? 0 : 1;
+	}
+
+	/// <summary>What got better and worse against the list of our engine. Exit 1 when something got worse.</summary>
+	static int Compare(Result[] results, string file, bool shorten)
+	{
+		const int c_Names = 30;
+		var known = new KnownFailures(file, results);
+		List<Result> worse = known.Worse(results), better = known.Better(results);
+
+		foreach (var (name, list) in new[] { ("better", better), ("WORSE", worse) })
+		{
+			foreach (Result x in list.Take(c_Names))
+				Console.WriteLine("{0}: {1} {2}{3}", name, x.Path, x.Mode, x.Outcome == Outcome.Passed ? "" : " " + x.Outcome + ": " + Workers.Escape(x.Message));
+
+			if (list.Count > c_Names)
+				Console.WriteLine("... {0} more; --out FILE has every result", list.Count - c_Names);
+		}
+
+		Console.WriteLine("{0} better, {1} worse than {2}", better.Count, worse.Count, file);
+
+		if (shorten || !File.Exists(file))
+			known.Write(file, results);
+
+		return worse.Count == 0 ? 0 : 1;
 	}
 
 	/// <summary>One line for each piece that differs: the seed, what each engine printed for the shrunk piece, that piece, the whole one.</summary>

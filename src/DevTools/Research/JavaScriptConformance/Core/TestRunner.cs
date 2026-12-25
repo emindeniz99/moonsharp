@@ -10,6 +10,8 @@ namespace JavaScriptConformance
 		Passed,
 		/// <summary>The test says that the engine is wrong.</summary>
 		Failed,
+		/// <summary>The engine says that it does not have something yet, with a NotSupportedException.</summary>
+		NotYet,
 		/// <summary>The engine threw an exception of its own instead of a JavaScript error.</summary>
 		Broken,
 		/// <summary>It did not end. Only a process around this one, or the engine, can stop such a test.</summary>
@@ -65,6 +67,12 @@ namespace JavaScriptConformance
 			{
 				message = Try(test, mode);
 				outcome = message == null ? Outcome.Passed : Outcome.Failed;
+			}
+			catch (NotSupportedException e)
+			{
+				// A text that has to be refused was read, whatever would come after it.
+				outcome = test.NegativePhase == Phase.Parse && test.NegativeType != null ? Outcome.Failed : Outcome.NotYet;
+				message = outcome == Outcome.Failed ? "no error, expected " + test.NegativeType : e.Message;
 			}
 			catch (Exception e) when (!(e is OutOfMemoryException))
 			{

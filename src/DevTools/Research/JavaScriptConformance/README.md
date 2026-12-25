@@ -1,7 +1,7 @@
 # test262 for a JavaScript engine in C#
 
 A runner for [test262](https://github.com/tc39/test262), the conformance tests of ECMAScript, with the engine behind a small interface. Made on
-2026-12-25 for an engine that does not exist yet, and proven on two that do. The tests are downloaded at pinned commits, never committed here.
+2026-12-25 for [our engine](../JsEngine/README.md), and proven on two others. The tests are downloaded at pinned commits, never committed here.
 
 ## Is the runner right?
 
@@ -74,6 +74,25 @@ python3 table.py census.tsv left-out/new-engine.txt QuickJS-ng=q.tsv Jint=j.tsv 
 - `--jobs`, `--timeout` (30 seconds) and `--memory` (2,048 MB) are for one test. A test that crashes, hangs or takes too much costs one worker process;
   it runs once more alone before it counts. With nothing left out Jint has one crash and two hangs in `test/staging`, and the run ends in 5 minutes.
 
+## Our engine
+
+```sh
+./own.sh                                   # all of it, 20 seconds with 4 cores: what got better and WORSE, exit 1 when something got worse
+./own.sh test/language/expressions/        # a part
+./own.sh --engine ../../../../../other-checkout/src/DevTools/Research/JsEngine/Engine --out results.tsv
+./own.sh --shorten                         # before a commit: takes what passes now out of expected/own.txt and writes own.md anew
+```
+
+The first time it downloads test262 (260 MB). It needs neither Jint nor QuickJS-ng. [own.md](own.md) has the numbers by folder and the 40 most frequent causes.
+
+- **`expected/own.txt`** has every test that does not pass, by folder; the head of `Bench/KnownFailures.cs` says how. It may only get shorter. After a merge conflict in it take either side and run `--shorten`.
+- **Not there yet** is counted apart from failed: the engine threw `NotSupportedException`, said "not there yet" in an error, or a script asked for a global of the standard that is missing. A method that is missing
+  counts as failed. A text that has to be refused and was read is a failure, whatever the compiler says after it.
+- **Limits**: 5 seconds and 512 MB inside the engine, 10 seconds and 2 GB around it.
+- **The harness and the test are one program**, because a script does not see yet what an earlier one declared. The adapter notices when that changes. Until then `$262.evalScript` cannot be right.
+- **An error's kind** is the first word of its text, as `Evaluate` gives nothing else to C#.
+- Of the passes 7,544 are texts that must be refused, which the parser does alone.
+
 ## Random programs: what test262 does not see
 
 `bench random ENGINE ENGINE FROM COUNT` makes programs of 40 independent pieces, runs them in both engines, compares what they print and shrinks each piece that differs.
@@ -122,24 +141,14 @@ a journal says what is running, so a crash or a hang costs one start of the app,
 **It has not run on IL2CPP**: the machine had no Unity. `DeviceCheck` runs the same code on NativeAOT and on Mono, all 44,709 runs of `test/language` with
 QuickJS-ng. Both gave the results of the worker processes: 44,205 passed, 504 failed, in 37 and 44 seconds.
 
-## Okojo
-
-[Okojo](https://github.com/akeit0/okojo) at `f4173296` **has not run here**: no adapter for it was built, so nothing is known about its passes, failures, crashes or hangs. From reading its runner and its lists only, against test262 `e4fbf577`:
-
-- Its runner takes *any* exception for a good result of a test that has to fail (`Test262Runner.Execution.cs`, `RunCaseCore`: "ok (negative expected)"), whatever its
-  type or phase. That is 4,754 tests. "Nothing fails" says little about these until another runner looks.
-- It leaves out about 9,900 tests outside of `staging`: `Temporal` 6,731, direct `eval` 810, Annex B 748, imports with `defer` and `source` about 500, `with` 204,
-  `caller` and `callee` 147, `Symbol.species` 109, `Map.getOrInsert` 72, `Iterator.zip` 82, `raw` tests 32, `Error.isError` 12, and some more.
-- What of that could matter to a game, in our judgement: Annex B, because older npm packages use `substr`, `escape` and functions declared inside blocks of sloppy
-  code, and `__proto__`. Direct `eval` sees no local variables; few programs of a game do that. The rest is new or rare.
-
 ## Files
 
 | | |
 |---|---|
 | `setup.sh`, `quickjs/bench.c` | Downloads at pinned commits; QuickJS-ng behind six C functions, with the `$262` of its own `run-test262.c` |
 | `Core/` | Reads a test, runs it, judges it; the lists; `SelfCheck`; `OnDevice` |
-| `Bench/` | Worker processes, the two engines, the census, the random programs, `pack` and `device` |
+| `own.sh`, `own.md`, `expected/own.txt` | Our engine |
+| `Bench/` | Worker processes, the engines, the census, the random programs, `pack` and `device` |
 | `DeviceCheck/` | `OnDevice` on NativeAOT and Mono |
 | `left-out/` | What each engine leaves out. `make.py` writes those of QuickJS-ng and Jint from their own configurations |
 | `expected/` | Known failures with `left-out/new-engine.txt` |

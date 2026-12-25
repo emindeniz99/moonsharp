@@ -80,6 +80,7 @@ namespace JsEngine
 				case Name name:
 					m_Bytes += Name.Bytes;
 					Add(name.Text);
+					Add(name.Entries);
 					break;
 				case Shape shape:
 					m_Bytes += Shape.Bytes + (shape.IsOwn ? 80 * shape.Count : 0);

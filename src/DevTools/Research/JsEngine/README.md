@@ -75,33 +75,56 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   `Math.random` repeat itself. `toLocaleString` of numbers and dates writes American English whatever is asked for, and knows `minimumFractionDigits` and `maximumFractionDigits` only.
 - **JSON** reads and writes without calling itself, so a text of 100,000 levels works. The language says that a setter of `Date` reads the time before it asks for its arguments; V8 does it after.
 
-Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, big integers, `with` and direct `eval`, `using`. `NotSupportedException` says so while it compiles where it is syntax.
+Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, big integers, `with` and direct `eval`, `using`, `Array.fromAsync`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
 
-test262, with the runner of `research/javascript-conformance`: 70,474 of 82,908 runs pass (85%), under `language` 39,820 of 43,780 (90%), and none ends in an exception of C#; 7,371 need something of the list above. Different from the standard on purpose so far: private methods are found through the prototype, not added to each object; a class that is evaluated twice has the same private names; `arguments` has the values of the call, also after an assignment to a parameter; a `var` of the body with the name of a parameter is that parameter, also for functions in defaults.
+test262, with the runner of `research/javascript-conformance`: 71,859 of 82,908 runs pass (86%), under `language` 39,824 of 43,780 (90%), and none ends in an exception of C#; 7,005 need something of the list above. Different from the standard on purpose so far: private methods are found through the prototype, not added to each object; a class that is evaluated twice has the same private names; `arguments` has the values of the call, also after an assignment to a parameter; a `var` of the body with the name of a parameter is that parameter, also for functions in defaults.
 
-Known gaps: `push`, `pop` and the other methods of arrays do not ask yet whether an element or the length is fixed, except where they add; a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+Known gaps: a boxed value or a `Map` cannot have elements (`Object(1)[0] = 1` is an error); a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; a function declared in a block is not
 visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 
-- **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2020, and `at`, `findLast`, `toSorted`, `toReversed`, `toSpliced`, `with`. The methods with a function read `this` item by item; the others work
-  on an array, and what is only like one is copied and written back. The sort merges places in a list, so it is stable and loses nothing when the function lies. The entry of a weak collection is a private
-  property of its key: the values of a `WeakMap` that is gone stay as long as their keys. `array.js`, `array-iterate.js` and `collections.js` have 214 lines, `arrays-fuzz.py` makes random calls.
-  Not as in Node: `Array.prototype` is no array itself, an array of more than 67 million items is refused, `next` of one kind of library iterator works on another, and what a method calls
-  with an object that is only like an array can come in another order.
+- **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the
+  items of a plain array (`IsPlainArray`); an array with fixed elements or getters, one whose prototype has elements and what is only like an array go step by step as the standard says
+  (`ArrayLike.cs`). The sort merges places in a list, so it is stable and loses nothing when the function lies. The entry of a weak collection is a private property of its key, an object or a symbol:
+  the values of a `WeakMap` that is gone stay as long as their keys. `arrays-fuzz.py` makes random calls.
+  Not as in Node: `Array.prototype` is no array itself, an array of more than 67 million items is refused, `next` of one kind of library iterator works on another, and what `join`, `flat` and the
+  methods that copy ask of an object that is only like an array can come in another order.
+- **`Iterator`** with `map`, `filter`, `take`, `drop`, `flatMap`, `reduce`, `toArray`, `forEach`, `some`, `every`, `find` and `Iterator.from`. An argument that is wrong closes the iterator, as the standard
+  says since 2025 and Node 22 does not. Helpers of helpers go 200 deep.
+- **`WeakRef` and `FinalizationRegistry`** see what the collector of .NET does. An object that a job has seen stays until the next job or the next call from C#. A cleanup function runs in `RunJobs()`, when
+  the collector has run since the last look, so a host that never calls it never hears of anything. Unity's collector looks at the stack without knowing what is a pointer there and may keep an
+  object for any time: nothing in a game should need the call.
+- **`encodeURI`, `decodeURI`**, both with `Component`, `escape`, `unescape`, without `System.Uri`.
+- **Hostile calls.** `Tests/hostile.py` calls every function a script can reach with frozen arrays, iterators that lie, getters that throw and the like, 20,000 calls for each seed. Only an exception of .NET
+  or a hang is a failure; 60 seeds have none.
 
 ## Size
 
-ARM64 code of IL2CPP, `-Os`, stripping level High, compressed, what it adds to an empty program (`UnityLocal/size.sh` with `LIBRARY`, 2026-12-25), without the rest of the library:
+ARM64 code of IL2CPP, `-Os`, stripping level High, compressed, what it adds to an empty program (`UnityLocal/size.sh` with `LIBRARY`, 2026-12-25). A group is what goes when its `Setup` method is empty; what
+two groups share is in neither.
 
 | | download | machine code |
 |---|---:|---:|
-| the engine with its parser | 391,941 | 714,420 |
-| of it the methods of arrays | 20,274 | 33,692 |
-| of it `Map`, `Set` and the weak ones | 11,474 | 17,620 |
+| the engine with its parser and all groups | 647,009 | 973,868 |
+| `String` | 50,469 | 43,712 |
+| of it `normalize`, with the tables of .NET | 29,827 | 9,996 |
+| `RegExp` | 39,062 | 30,128 |
+| `Array` | 25,059 | 46,756 |
+| `Object` and `Reflect` | 19,650 | 40,456 |
+| `Map`, `Set` and the weak ones | 11,644 | 24,124 |
+| of it the methods of `Set` from 2025 and `groupBy` | 3,839 | 7,216 |
+| `Promise` | 9,613 | 18,696 |
+| `JSON` | 8,175 | 18,360 |
+| `Math` | 7,963 | 17,088 |
+| `Number` | 7,131 | 15,768 |
+| `Iterator` with its helpers | 6,522 | 12,892 |
+| `WeakRef`, `FinalizationRegistry` | 5,023 | 9,136 |
+| `Function` | 4,112 | 7,080 |
+| `encodeURI` and the like | 2,699 | 5,324 |
 
-One call of `Uri.IsHexDigit` for `0x` numbers had brought 90 KB of `System.Uri` with it. A `List`, `Queue` or `Dictionary` of a struct costs 13 to 21 KB of machine code
-for each struct, since all its methods are compiled again for it. `Rows<T>` is the list and the queue here and has three methods: with it in place of nine lists, two queues and a dictionary the engine
-with the whole library is 66,152 bytes smaller to download and 209,940 in machine code.
+What cost much and gave nothing: `Uri.IsHexDigit` for `0x` numbers brought 90 KB of `System.Uri`. A `List`, `Queue` or `Dictionary` of a struct is compiled again for each struct, 13 to 21 KB of machine code
+each: `Rows<T>` is the list and the queue here and has three methods, and in place of nine lists, two queues and a dictionary it made the engine 66,152 bytes smaller to download and 209,940 in machine code.
+One array of pairs in `Math` was 14 KB of machine code.
 
 ## Writing a library function
 

@@ -233,6 +233,9 @@ namespace JsEngine
 
 				if (o.IsClosed || array != null && at >= array.Length && array.Odd != null && array.Odd.LengthIsFixed)
 					return !mustDo || FailType("Cannot define property " + KeyText(at, name) + ", object is not extensible");
+
+				if (o.Kind == ObjectKind.Array && (at < 0 ? IsFarPlace(name) : at > ((JsArray)o).Length + 1000000L))
+					return Fail("RangeError", "arrays with holes as large as this are not there yet");
 			}
 			else if ((old.Flags & Flags.Configurable) == 0)
 			{

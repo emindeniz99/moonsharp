@@ -120,6 +120,13 @@ namespace JsEngine
 				Epoch++;
 		}
 
+		// A place in an array that KeyOf takes for a name, from 10^9 to 2^32 - 2: the length would not change.
+		static bool IsFarPlace(Name name)
+		{
+			uint place;
+			return name.Text != null && name.Text.Length == 10 && name.Text[0] > '0' && uint.TryParse(name.Text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out place) && place < uint.MaxValue;
+		}
+
 		public void AddProperty(JsObject o, Name name, Flags flags, Value value)
 		{
 			int k = o.Shape.Count;
@@ -1291,6 +1298,9 @@ namespace JsEngine
 
 			if (start.IsClosed)
 				return Refuse("Cannot add property " + name + ", object is not extensible");
+
+			if (start.Kind == ObjectKind.Array && IsFarPlace(name))
+				return Fail("RangeError", "arrays with holes as large as this are not there yet");
 
 			AddProperty(start, name, Flags.All, value);
 			return true;

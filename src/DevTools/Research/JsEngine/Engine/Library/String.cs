@@ -29,20 +29,20 @@ namespace JsEngine
 
 				bool boxed = r.NewTarget != null;
 
-				if (n > 0 && !r.ToText(ref r.Stack[at + 1], out s))
+				if (n > 0 && (s = r.ToText(ref r.Stack[at + 1])) == null)
 					return false;
 
 				if (!boxed)
-					return r.Return(to, Value.Of(s));
+					return r.Return(to, s);
 
 				PlainObject box = r.Box(Value.Of(s), r.StringProto);
-				return box != null && r.Return(to, Value.Of(box));
+				return box != null && r.Return(to, box);
 			});
 			PropertiesOf(constructor);
 			Method(constructor, "fromCharCode", 1, (r, at, n, to) =>
 			{
 				if (n == 1 && r.Stack[at + 1].IsNumber)
-					return r.Return(to, Value.Of(r.Character(unchecked((char)ToInt32(r.Stack[at + 1].Number)))));
+					return r.Return(to, r.Character(unchecked((char)ToInt32(r.Stack[at + 1].Number))));
 
 				if (!r.RoomForText(n))
 					return false;
@@ -59,7 +59,7 @@ namespace JsEngine
 					text[k] = unchecked((char)ToInt32(d));
 				}
 
-				return r.Return(to, Value.Of(new string(text)));
+				return r.Return(to, new string(text));
 			});
 			Method(constructor, "fromCodePoint", 1, (r, at, n, to) =>
 			{
@@ -81,7 +81,7 @@ namespace JsEngine
 					AppendCodePoint(text, (int)d);
 				}
 
-				return r.Return(to, Value.Of(text.ToString()));
+				return r.Return(to, text.ToString());
 			});
 			Method(constructor, "raw", 1, Raw);
 
@@ -94,20 +94,20 @@ namespace JsEngine
 			{
 				string s;
 				double k;
-				return r.ThisText(at, out s) && r.WholeArgument(at, n, 0, 0, out k) && r.Return(to, Value.Of(k >= 0 && k < s.Length ? r.Character(s[(int)k]) : ""));
+				return (s = r.ThisText(at)) != null && r.WholeArgument(at, n, 0, 0, out k) && r.Return(to, k >= 0 && k < s.Length ? r.Character(s[(int)k]) : "");
 			});
 			Method(StringProto, "charCodeAt", 1, (r, at, n, to) =>
 			{
 				string s;
 				double k;
-				return r.ThisText(at, out s) && r.WholeArgument(at, n, 0, 0, out k) && r.Return(to, Value.Of(k >= 0 && k < s.Length ? s[(int)k] : double.NaN));
+				return (s = r.ThisText(at)) != null && r.WholeArgument(at, n, 0, 0, out k) && r.Return(to, k >= 0 && k < s.Length ? s[(int)k] : double.NaN);
 			});
 			Method(StringProto, "codePointAt", 1, (r, at, n, to) =>
 			{
 				string s;
 				double k;
 
-				if (!r.ThisText(at, out s) || !r.WholeArgument(at, n, 0, 0, out k))
+				if ((s = r.ThisText(at)) == null || !r.WholeArgument(at, n, 0, 0, out k))
 					return false;
 
 				return r.Return(to, k >= 0 && k < s.Length ? Value.Of((double)CodePointAt(s, (int)k)) : Value.Undefined);
@@ -117,7 +117,7 @@ namespace JsEngine
 				string s;
 				double k;
 
-				if (!r.ThisText(at, out s) || !r.WholeArgument(at, n, 0, 0, out k))
+				if ((s = r.ThisText(at)) == null || !r.WholeArgument(at, n, 0, 0, out k))
 					return false;
 
 				if (k < 0)
@@ -133,7 +133,7 @@ namespace JsEngine
 				string s;
 				int from, end;
 
-				if (!r.ThisText(at, out s) || !r.PlaceArgument(at, n, 0, 0, s.Length, false, out from) || !r.PlaceArgument(at, n, 1, s.Length, s.Length, false, out end))
+				if ((s = r.ThisText(at)) == null || !r.PlaceArgument(at, n, 0, 0, s.Length, false, out from) || !r.PlaceArgument(at, n, 1, s.Length, s.Length, false, out end))
 					return false;
 
 				r.Stack[to].SetObject(Tag.String, r.Piece(s, Math.Min(from, end), Math.Max(from, end)));
@@ -144,7 +144,7 @@ namespace JsEngine
 				string s;
 				int from, end;
 
-				if (!r.ThisText(at, out s) || !r.PlaceArgument(at, n, 0, 0, s.Length, true, out from) || !r.PlaceArgument(at, n, 1, s.Length, s.Length, true, out end))
+				if ((s = r.ThisText(at)) == null || !r.PlaceArgument(at, n, 0, 0, s.Length, true, out from) || !r.PlaceArgument(at, n, 1, s.Length, s.Length, true, out end))
 					return false;
 
 				r.Stack[to].SetObject(Tag.String, r.Piece(s, from, end));
@@ -156,23 +156,23 @@ namespace JsEngine
 				int from;
 				double count;
 
-				if (!r.ThisText(at, out s) || !r.PlaceArgument(at, n, 0, 0, s.Length, true, out from) || !r.WholeArgument(at, n, 1, s.Length, out count))
+				if ((s = r.ThisText(at)) == null || !r.PlaceArgument(at, n, 0, 0, s.Length, true, out from) || !r.WholeArgument(at, n, 1, s.Length, out count))
 					return false;
 
-				return r.Return(to, Value.Of(r.Piece(s, from, from + (int)Math.Max(0, Math.Min(count, s.Length - from)))));
+				return r.Return(to, r.Piece(s, from, from + (int)Math.Max(0, Math.Min(count, s.Length - from))));
 			});
 			Method(StringProto, "concat", 1, (r, at, n, to) =>
 			{
 				string s, other;
 
-				if (!r.ThisText(at, out s))
+				if ((s = r.ThisText(at)) == null)
 					return false;
 
 				StringBuilder all = r.TakeBuilder().Append(s);
 
 				for (int k = 0; k < n; k++)
 				{
-					if (!r.ToText(ref r.Stack[at + 1 + k], out other) || !r.AppendPart(all, other, 0, other.Length))
+					if ((other = r.ToText(ref r.Stack[at + 1 + k])) == null || !r.AppendPart(all, other, 0, other.Length))
 						return false;
 				}
 
@@ -183,14 +183,14 @@ namespace JsEngine
 				string s;
 				double count;
 
-				if (!r.ThisText(at, out s) || !r.WholeArgument(at, n, 0, 0, out count))
+				if ((s = r.ThisText(at)) == null || !r.WholeArgument(at, n, 0, 0, out count))
 					return false;
 
 				if (count < 0 || double.IsInfinity(count))
 					return r.Fail("RangeError", "Invalid count value: " + r.TextOf(r.Argument(at, n, 0)));
 
 				if (s.Length == 0 || count == 0)
-					return r.Return(to, Value.Of(""));
+					return r.Return(to, "");
 
 				if (s.Length * count > MaxText)
 					return r.Fail("RangeError", "Invalid string length");
@@ -200,7 +200,7 @@ namespace JsEngine
 				if (!r.RoomForText(length) || !r.Work(length >> 4))
 					return false;
 
-				return r.Return(to, Value.Of(s.Length == 1 ? new string(s[0], length) : new StringBuilder(length).Insert(0, s, (int)count).ToString()));
+				return r.Return(to, s.Length == 1 ? new string(s[0], length) : new StringBuilder(length).Insert(0, s, (int)count).ToString());
 			});
 			Method(StringProto, "padStart", 1, (r, at, n, to) => r.Pad(at, n, to, true));
 			Method(StringProto, "padEnd", 1, (r, at, n, to) => r.Pad(at, n, to, false));
@@ -216,40 +216,40 @@ namespace JsEngine
 			{
 				string s, wanted;
 				int from, found;
-				return r.ThisText(at, out s) && r.TextArgument(at, n, 0, out wanted) && r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) && r.Find(s, wanted, from, out found) && r.Return(to, Value.Of((double)found));
+				return (s = r.ThisText(at)) != null && (wanted = r.TextArgument(at, n, 0)) != null && r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) && r.Find(s, wanted, from, out found) && r.Return(to, (double)found);
 			});
 			Method(StringProto, "includes", 1, (r, at, n, to) =>
 			{
 				string s, wanted;
 				int from, found;
-				return r.ThisText(at, out s) && r.PlainTextArgument(at, n, "includes", out wanted) && r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) && r.Find(s, wanted, from, out found) && r.Return(to, Value.Of(found >= 0));
+				return (s = r.ThisText(at)) != null && r.PlainTextArgument(at, n, "includes", out wanted) && r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) && r.Find(s, wanted, from, out found) && r.Return(to, found >= 0);
 			});
 			Method(StringProto, "startsWith", 1, (r, at, n, to) =>
 			{
 				string s, wanted;
 				int from;
 
-				if (!r.ThisText(at, out s) || !r.PlainTextArgument(at, n, "startsWith", out wanted) || !r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) || !r.Work(wanted.Length >> 3))
+				if ((s = r.ThisText(at)) == null || !r.PlainTextArgument(at, n, "startsWith", out wanted) || !r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) || !r.Work(wanted.Length >> 3))
 					return false;
 
-				return r.Return(to, Value.Of(IsAt(s, wanted, from)));
+				return r.Return(to, IsAt(s, wanted, from));
 			});
 			Method(StringProto, "endsWith", 1, (r, at, n, to) =>
 			{
 				string s, wanted;
 				int end;
 
-				if (!r.ThisText(at, out s) || !r.PlainTextArgument(at, n, "endsWith", out wanted) || !r.PlaceArgument(at, n, 1, s.Length, s.Length, false, out end) || !r.Work(wanted.Length >> 3))
+				if ((s = r.ThisText(at)) == null || !r.PlainTextArgument(at, n, "endsWith", out wanted) || !r.PlaceArgument(at, n, 1, s.Length, s.Length, false, out end) || !r.Work(wanted.Length >> 3))
 					return false;
 
-				return r.Return(to, Value.Of(end >= wanted.Length && IsAt(s, wanted, end - wanted.Length)));
+				return r.Return(to, end >= wanted.Length && IsAt(s, wanted, end - wanted.Length));
 			});
 			Method(StringProto, "lastIndexOf", 1, (r, at, n, to) =>
 			{
 				string s, wanted;
 				double last;
 
-				if (!r.ThisText(at, out s) || !r.TextArgument(at, n, 0, out wanted) || !r.NumberArgument(at, n, 1, out last))
+				if ((s = r.ThisText(at)) == null || (wanted = r.TextArgument(at, n, 0)) == null || !r.NumberArgument(at, n, 1, out last))
 					return false;
 
 				int k = double.IsNaN(last) || last > s.Length - wanted.Length ? s.Length - wanted.Length : last > 0 ? (int)last : Math.Min(0, s.Length - wanted.Length);
@@ -262,7 +262,7 @@ namespace JsEngine
 						return false;
 				}
 
-				return r.Return(to, Value.Of(k < 0 ? -1.0 : k));
+				return r.Return(to, k < 0 ? -1.0 : k);
 			});
 
 			// ---- letters ----
@@ -275,24 +275,24 @@ namespace JsEngine
 			Method(StringProto, "localeCompare", 1, (r, at, n, to) =>
 			{
 				string s, other;
-				return r.ThisText(at, out s) && r.TextArgument(at, n, 0, out other) && r.Work(Math.Min(s.Length, other.Length)) && r.Return(to, Value.Of((double)CompareTexts(s, other)));
+				return (s = r.ThisText(at)) != null && (other = r.TextArgument(at, n, 0)) != null && r.Work(Math.Min(s.Length, other.Length)) && r.Return(to, (double)CompareTexts(s, other));
 			});
 			Method(StringProto, "isWellFormed", 0, (r, at, n, to) =>
 			{
 				string s;
-				return r.ThisText(at, out s) && r.Work(s.Length >> 2) && r.Return(to, Value.Of(LoneSurrogate(s, 0) < 0));
+				return (s = r.ThisText(at)) != null && r.Work(s.Length >> 2) && r.Return(to, LoneSurrogate(s, 0) < 0);
 			});
 			Method(StringProto, "toWellFormed", 0, (r, at, n, to) =>
 			{
 				string s;
 
-				if (!r.ThisText(at, out s) || !r.Work(s.Length >> 2))
+				if ((s = r.ThisText(at)) == null || !r.Work(s.Length >> 2))
 					return false;
 
 				int k = LoneSurrogate(s, 0);
 
 				if (k < 0)
-					return r.Return(to, Value.Of(s));
+					return r.Return(to, s);
 
 				if (!r.RoomForText(s.Length))
 					return false;
@@ -302,7 +302,7 @@ namespace JsEngine
 				for (; k >= 0; k = LoneSurrogate(s, k + 1))
 					text[k] = '\uFFFD';
 
-				return r.Return(to, Value.Of(new string(text)));
+				return r.Return(to, new string(text));
 			});
 
 			// ---- with patterns ----
@@ -326,10 +326,10 @@ namespace JsEngine
 				{
 					string s, value = "";
 
-					if (!r.ThisText(at, out s) || attribute.Length > 0 && !r.TextArgument(at, n, 0, out value) || !r.RoomForText(s.Length + 6L * value.Length + 40))
+					if ((s = r.ThisText(at)) == null || attribute.Length > 0 && (value = r.TextArgument(at, n, 0)) == null || !r.RoomForText(s.Length + 6L * value.Length + 40))
 						return false;
 
-					return r.Return(to, Value.Of("<" + tag + (attribute.Length > 0 ? " " + attribute + "=\"" + value.Replace("\"", "&quot;") + "\"" : "") + ">" + s + "</" + tag + ">"));
+					return r.Return(to, "<" + tag + (attribute.Length > 0 ? " " + attribute + "=\"" + value.Replace("\"", "&quot;") + "\"" : "") + ">" + s + "</" + tag + ">");
 				});
 			}
 		}
@@ -352,7 +352,7 @@ namespace JsEngine
 			if (!IsRegExp(Argument(at, count, 0), out isPattern))
 				return false;
 
-			return isPattern ? FailType("First argument to String.prototype." + method + " must not be a regular expression") : TextArgument(at, count, 0, out s);
+			return isPattern ? FailType("First argument to String.prototype." + method + " must not be a regular expression") : (s = TextArgument(at, count, 0)) != null;
 		}
 
 		StringBuilder TakeBuilder()
@@ -382,7 +382,7 @@ namespace JsEngine
 			if (b.Capacity <= 4096)
 				m_Builder = b;
 
-			return Return(to, Value.Of(text));
+			return Return(to, text);
 		}
 
 		bool AppendPart(StringBuilder b, string s, int from, int end)
@@ -461,7 +461,7 @@ namespace JsEngine
 		{
 			string s;
 
-			if (!ThisText(at, out s))
+			if ((s = ThisText(at)) == null)
 				return false;
 
 			int from = 0, last = s.Length;
@@ -469,7 +469,7 @@ namespace JsEngine
 			while (start && from < last && IsSpace(s[from])) from++;
 			while (end && last > from && IsSpace(s[last - 1])) last--;
 
-			return Work(s.Length - (last - from) >> 2) && Return(to, Value.Of(Piece(s, from, last)));
+			return Work(s.Length - (last - from) >> 2) && Return(to, Piece(s, from, last));
 		}
 
 		bool Pad(int at, int count, int to, bool start)
@@ -477,17 +477,17 @@ namespace JsEngine
 			string s, filler = " ";
 			double wanted;
 
-			if (!ThisText(at, out s) || !WholeArgument(at, count, 0, 0, out wanted))
+			if ((s = ThisText(at)) == null || !WholeArgument(at, count, 0, 0, out wanted))
 				return false;
 
 			if (wanted <= s.Length)
-				return Return(to, Value.Of(s));
+				return Return(to, s);
 
-			if (count > 1 && !Stack[at + 2].IsUndefined && !ToText(ref Stack[at + 2], out filler))
+			if (count > 1 && !Stack[at + 2].IsUndefined && (filler = ToText(ref Stack[at + 2])) == null)
 				return false;
 
 			if (filler.Length == 0)
-				return Return(to, Value.Of(s));
+				return Return(to, s);
 
 			if (wanted > MaxText)
 				return Fail("RangeError", "Invalid string length");
@@ -503,7 +503,7 @@ namespace JsEngine
 				text[first + k] = filler[k % filler.Length];
 
 			s.CopyTo(0, text, start ? missing : 0, s.Length);
-			return Return(to, Value.Of(new string(text)));
+			return Return(to, new string(text));
 		}
 
 		static bool Raw(Runtime r, int at, int count, int to)
@@ -534,7 +534,7 @@ namespace JsEngine
 			length = length >= 1 ? Math.Floor(length) : 0;
 
 			if (length == 0)
-				return r.Return(to, Value.Of(""));
+				return r.Return(to, "");
 
 			StringBuilder all = r.TakeBuilder();
 
@@ -542,10 +542,10 @@ namespace JsEngine
 			{
 				Value key = Value.Of((double)k);
 
-				if (!r.ReadElement(ref raw, ref key, c) || !r.ToText(ref r.Stack[c], out part) || !r.AppendPart(all, part, 0, part.Length) || !r.Work(4))
+				if (!r.ReadElement(ref raw, ref key, c) || (part = r.ToText(ref r.Stack[c])) == null || !r.AppendPart(all, part, 0, part.Length) || !r.Work(4))
 					return false;
 
-				if (k + 1 < length && k + 1 < count && (!r.ToText(ref r.Stack[at + 2 + k], out part) || !r.AppendPart(all, part, 0, part.Length)))
+				if (k + 1 < length && k + 1 < count && ((part = r.ToText(ref r.Stack[at + 2 + k])) == null || !r.AppendPart(all, part, 0, part.Length)))
 					return false;
 			}
 
@@ -558,29 +558,30 @@ namespace JsEngine
 		{
 			string s;
 
-			if (!ThisText(at, out s))
+			if ((s = ThisText(at)) == null)
 				return false;
 
+			ReadOnlySpan<char> from = s;
 			int k = 0;
 
 			// Most texts are ASCII, and many do not change.
-			for (; k < s.Length; k++)
-				if (s[k] >= 128 || (upper ? s[k] >= 'a' && s[k] <= 'z' : s[k] >= 'A' && s[k] <= 'Z'))
+			for (; k < from.Length; k++)
+				if (from[k] >= 128 || (upper ? from[k] >= 'a' && from[k] <= 'z' : from[k] >= 'A' && from[k] <= 'Z'))
 					break;
 
 			if (k == s.Length)
-				return Work(k >> 3) && Return(to, Value.Of(s));
+				return Work(k >> 3) && Return(to, s);
 
 			if (!RoomForText(s.Length) || !Work(s.Length >> 2))
 				return false;
 
 			var text = new char[s.Length];
 
-			for (k = 0; k < s.Length && s[k] < 128; k++)
-				text[k] = (char)(upper ? s[k] >= 'a' && s[k] <= 'z' ? s[k] - 32 : s[k] : s[k] >= 'A' && s[k] <= 'Z' ? s[k] + 32 : s[k]);
+			for (k = 0; k < from.Length && from[k] < 128; k++)
+				text[k] = (char)(upper ? from[k] >= 'a' && from[k] <= 'z' ? from[k] - 32 : from[k] : from[k] >= 'A' && from[k] <= 'Z' ? from[k] + 32 : from[k]);
 
 			if (k == s.Length)
-				return Return(to, Value.Of(new string(text)));
+				return Return(to, new string(text));
 
 			if (!RoomForText(3L * s.Length) || !Work(8 * (s.Length - k)))
 				return false;
@@ -683,7 +684,7 @@ namespace JsEngine
 		{
 			string s, form = "NFC";
 
-			if (!r.ThisText(at, out s) || count > 0 && !r.Stack[at + 1].IsUndefined && !r.ToText(ref r.Stack[at + 1], out form))
+			if ((s = r.ThisText(at)) == null || count > 0 && !r.Stack[at + 1].IsUndefined && (form = r.ToText(ref r.Stack[at + 1])) == null)
 				return false;
 
 			NormalizationForm wanted = form == "NFD" ? NormalizationForm.FormD : form == "NFKC" ? NormalizationForm.FormKC : form == "NFKD" ? NormalizationForm.FormKD : NormalizationForm.FormC;
@@ -696,7 +697,7 @@ namespace JsEngine
 			while (k < s.Length && s[k] < 128) k++;
 
 			if (k == s.Length)
-				return r.Work(k >> 3) && r.Return(to, Value.Of(s));
+				return r.Work(k >> 3) && r.Return(to, s);
 
 			if (!r.RoomForText(4L * s.Length) || !r.Work(8 * s.Length))
 				return false;
@@ -810,28 +811,23 @@ namespace JsEngine
 			if (done)
 				return true;
 
-			if (!ToText(ref Stack[at], out s) || count > 0 && !Stack[at + 1].IsUndefined && !ToText(ref Stack[at + 1], out source) || !MakePattern(source, flags, out p))
+			if ((s = ToText(ref Stack[at])) == null || count > 0 && !Stack[at + 1].IsUndefined && (source = ToText(ref Stack[at + 1])) == null || !MakePattern(source, flags, out p))
 				return false;
 
 			JsObject o = MakeRegExp(p);
+			Value rx = Value.Of(o);
 			int c;
 
-			if (!Reserve(2, out c))
+			if (!Reserve(2, out c) || !Get(ref rx, symbol, c + 1))
 				return false;
 
-			Stack[c] = Value.Of(o);
+			JsFunction f = Stack[c + 1].IsFunction ? (JsFunction)Stack[c + 1].Object : null;
 
-			if (!Get(ref Stack[c], symbol, c + 1))
-				return false;
-
-			if (Stack[c + 1].Object != (symbol == SymbolMatch ? m_MatchMethod : symbol == SymbolSearch ? m_SearchMethod : m_MatchAllMethod))
+			if (f == null || !IsUntouched(ref rx) || f != (symbol == SymbolMatch ? m_Match : symbol == SymbolSearch ? m_Search : m_MatchAll) || symbol == SymbolMatchAll && !MakesPlainCopies())
 			{
-				if (!Stack[c + 1].IsFunction)
-					return FailType(TextOf(Stack[c + 1]) + " is not a function");
-
-				var f = (JsFunction)Stack[c + 1].Object;
-				Stack[c + 1] = Value.Of(s);
-				return Call(f, c, 1, to);
+				Stack[c].Set(ref rx);
+				Stack[c + 1].SetObject(Tag.String, s);
+				return f != null ? Call(f, c, 1, to) : FailType("RegExp.prototype[" + symbol + "] is not a function");
 			}
 
 			return symbol == SymbolMatch ? MatchFast(o, s, to) : symbol == SymbolSearch ? SearchFast(o, s, to) : MatchAll(o, s, to);
@@ -857,7 +853,7 @@ namespace JsEngine
 			if (Stack[c].IsNullish)
 				return FailType("String.prototype." + name + " called with an object without flags");
 
-			return ToText(ref Stack[c], out flags) && (flags.IndexOf('g') >= 0 || FailType("String.prototype." + name + " called with a non-global RegExp argument"));
+			return (flags = ToText(ref Stack[c])) != null && (flags.IndexOf('g') >= 0 || FailType("String.prototype." + name + " called with a non-global RegExp argument"));
 		}
 
 		bool Replace(int at, int count, int to, bool all)
@@ -877,11 +873,11 @@ namespace JsEngine
 
 			JsFunction f = Argument(at, count, 1).IsFunction ? (JsFunction)Stack[at + 2].Object : null;
 
-			if (!ToText(ref Stack[at], out s) || !TextArgument(at, count, 0, out wanted) || f == null && !TextArgument(at, count, 1, out template) || !Find(s, wanted, 0, out found))
+			if ((s = ToText(ref Stack[at])) == null || (wanted = TextArgument(at, count, 0)) == null || f == null && (template = TextArgument(at, count, 1)) == null || !Find(s, wanted, 0, out found))
 				return false;
 
 			if (found < 0)
-				return Return(to, Value.Of(s));
+				return Return(to, s);
 
 			if (f != null && !Reserve(4, out c))
 				return false;
@@ -903,7 +899,7 @@ namespace JsEngine
 					Stack[c + 2].SetNumber(found);
 					Stack[c + 3].SetObject(Tag.String, s);
 
-					if (!Call(f, c, 3, c) || !ToText(ref Stack[c], out text) || !AppendPart(b, text, 0, text.Length))
+					if (!Call(f, c, 3, c) || (text = ToText(ref Stack[c])) == null || !AppendPart(b, text, 0, text.Length))
 						return false;
 				}
 				else if (!AppendTemplate(b, template, s, found, last, None, null, Value.Undefined, c))
@@ -934,7 +930,7 @@ namespace JsEngine
 			if (done)
 				return true;
 
-			if (!r.ToText(ref r.Stack[at], out s) || !r.LimitArgument(at, count, 1, out limit) || !r.TextArgument(at, count, 0, out separator))
+			if ((s = r.ToText(ref r.Stack[at])) == null || !r.LimitArgument(at, count, 1, out limit) || (separator = r.TextArgument(at, count, 0)) == null)
 				return false;
 
 			JsArray parts;
@@ -943,10 +939,10 @@ namespace JsEngine
 				return false;
 
 			if (limit == 0)
-				return r.Return(to, Value.Of(parts));
+				return r.Return(to, parts);
 
 			if (r.Argument(at, count, 0).IsUndefined)
-				return r.AddPart(parts, Value.Of(s)) && r.Return(to, Value.Of(parts));
+				return r.AddPart(parts, Value.Of(s)) && r.Return(to, parts);
 
 			if (separator.Length == 0)
 			{
@@ -960,7 +956,7 @@ namespace JsEngine
 				for (int k = 0; k < length; k++)
 					items[k].SetObject(Tag.String, r.Character(s[k]));
 
-				return r.Return(to, Value.Of(r.MakeArray(items, length)));
+				return r.Return(to, r.MakeArray(items, length));
 			}
 
 			for (int last = 0; ; )
@@ -971,7 +967,7 @@ namespace JsEngine
 					return false;
 
 				if (found < 0 || parts.Length >= limit)
-					return r.Return(to, Value.Of(parts));
+					return r.Return(to, parts);
 
 				last = found + separator.Length;
 			}
@@ -1007,6 +1003,14 @@ namespace JsEngine
 			return true;
 		}
 
-		bool AddPart(JsArray parts, Value v) { return SetItem(parts, parts.Length, ref v) && Work(2); }
+		// To an array of Collect, which no script has seen.
+		bool AddPart(JsArray parts, Value v)
+		{
+			if (parts.Length == parts.Items.Length)
+				return SetItem(parts, parts.Length, ref v) && Work(2);
+
+			parts.Items[parts.Length++].Set(ref v);
+			return Work(2);
+		}
 	}
 }

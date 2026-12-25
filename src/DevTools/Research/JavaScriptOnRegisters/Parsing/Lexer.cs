@@ -71,7 +71,7 @@ namespace JsEngine.Parsing
 
 		static bool IsSame(string name, char[] text, int start, int length)
 		{
-			ReadOnlySpan<char> s = name;
+			string s = name; // not a ReadOnlySpan: Mono 6.8 has another indexer for it than netstandard2.1 says
 
 			if (s.Length != length)
 				return false;

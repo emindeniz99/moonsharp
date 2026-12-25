@@ -142,7 +142,7 @@ static class Tests
 		Check.Same("b.ts|1|9|Undefined|False", e.FileName + "|" + e.Line + "|" + e.Column + "|" + e.Value.Type + "|" + e.IsLimit);
 		Check.That(e.ErrorText.StartsWith("SyntaxError: "), e.ErrorText);
 		Check.Same(5.0, Check.Throws<JsException>(() => engine.Run("throw 5")).Value.AsNumber());
-		e = Check.Throws<JsException>(() => engine.Run("with ({}) { }", "w.js"));
+		e = Check.Throws<JsException>(() => engine.Run("for (f() of []) { }", "w.js"));
 		Check.Same("w.js", e.FileName);
 	}
 
@@ -242,6 +242,19 @@ static class Tests
 		Check.Same("Error: one", string.Join(",", errors));
 		Check.That(log().EndsWith("after"), "the timers after a wrong one");
 		Check.That(Check.Throws<JsException>(() => engine.Run("setTimeout('text', 0)")).ErrorText.StartsWith("TypeError"), "a text is no function");
+	}
+
+	static void Debugger()
+	{
+		var engine = new Engine();
+		int port = engine.StartDebugger();
+		Check.Throws<InvalidOperationException>(() => engine.StartDebugger());
+		Check.Same(false, engine.WaitForDebugger(1));
+		var client = new System.Net.Sockets.TcpClient("127.0.0.1", port);
+		Check.Same(3.0, engine.Run("1 + 2").AsNumber()); // nobody has said what is to stop
+		client.Close();
+		engine.Dispose();
+		Check.Throws<System.Net.Sockets.SocketException>(() => new System.Net.Sockets.TcpClient("127.0.0.1", port));
 	}
 
 	static void Finalizers()
@@ -478,14 +491,14 @@ static class Tests
 		for (int k = 0; k < 30000; k++)
 		{
 			if (k == 10000)
-				before = GC.GetAllocatedBytesForCurrentThread();
+				before = Check.Bytes();
 
 			sum += update.Call(k, 2, 3).AsNumber() + update.Call(many).AsNumber() + player.Get("hp").AsNumber() + player.Invoke("hit", 1).AsNumber() + call.Call(1).AsNumber();
 			player.Set("hp", k);
 			engine.Tick(0.016);
 		}
 
-		before = GC.GetAllocatedBytesForCurrentThread() - before;
+		before = Check.Bytes() - before;
 		Check.Same(0L, before);
 	}
 }

@@ -163,7 +163,7 @@ namespace JsEngine.Parsing
 			int at = L.Start;
 			int paren = m_ParenDepthForOptional;
 			m_ParenDepthForOptional = 0;
-			n.Consequent = ParseMaybeAssign(false);
+			n.Consequent = m_TS ? ParseConsequent() : ParseMaybeAssign(false);
 			m_ParenDepthForOptional = paren;
 			CheckCover(at);
 			Expect(T.Colon);
@@ -322,7 +322,7 @@ namespace JsEngine.Parsing
 
 			if (IsName(n_await) && (m_Async || (m_Module && !m_InFunction) || m_InStaticBlock))
 			{
-				if (m_InStaticBlock || m_InClassField)
+				if (m_InStaticBlock || m_InClassField && !m_Async)
 					Fail("await is not valid here");
 
 				var n = new YieldExpression(NodeKind.AwaitExpression);
@@ -607,10 +607,29 @@ namespace JsEngine.Parsing
 								if (a is SpreadElement s0 ? IsArguments(s0.Argument) : IsArguments(a) && callee != null && !callee.Computed && (callee.Name == "apply" || callee.Name == "call"))
 									ArgumentsGoOut(-1);
 
-							if (name != null && (object)name.Name == n_eval && !name.Parenthesized)
+							if (name != null && (object)name.Name == n_eval)
 							{
 								for (Scope s = m_Scope; s != null; s = s.Parent)
 									s.HasEval = true;
+
+								if (!m_Strict)
+									m_Scope.Function.DeclaresByEval = true;
+
+								m_LastEvalAt = start;
+								call.Eval = new EvalPlace { At = start, InClassField = m_InClassField || m_InStaticBlock, NewTarget = m_AllowNewTarget, SuperProperty = m_AllowSuperProperty, Names = m_Names };
+								MarkOwner(UseThis | UseNewTarget | (m_AllowSuperProperty ? UseSuper : 0));
+								Scope owner = m_Scope.Function;
+
+								while (owner.Kind == ScopeKind.Arrow && owner.Parent != null)
+									owner = owner.Parent.Function;
+
+								owner.ArrowsUseThis = true;
+
+								if (owner.Kind == ScopeKind.Function)
+								{
+									owner.UsesArguments = true;
+									owner.ArgumentsGoOut++;
+								}
 							}
 
 							e = Finish(call, start);
@@ -723,7 +742,7 @@ namespace JsEngine.Parsing
 
 			if (use)
 			{
-				if (m_ClassDepth == 0)
+				if (m_ClassDepth == 0 && !IsPrivateAround(id.Name))
 					FailAt("Private field '#" + id.Name + "' must be declared in an enclosing class", start);
 
 				if (m_PrivateUseCount == m_PrivateUses.Length)
@@ -798,7 +817,7 @@ namespace JsEngine.Parsing
 			var n = new NumericLiteral { Value = L.Number };
 			int start = L.Start;
 
-			if (L.LegacyOctal && m_Strict)
+			if (L.LegacyOctal && (m_Strict || m_TS))
 				Fail("Octal literals are not allowed in strict mode");
 
 			L.Next();
@@ -1313,6 +1332,12 @@ namespace JsEngine.Parsing
 			int scopesBefore = m_ScopeCount;
 			Scope scope = OpenScope(ScopeKind.Arrow);
 
+			if (m_LastEvalAt >= start)
+			{
+				scope.HasEval = true;
+				scope.DeclaresByEval = !m_Strict;
+			}
+
 			for (int i = scopeMark; i < scopesBefore; i++)
 			{
 				Scope s = m_Scopes[i];
@@ -1369,6 +1394,10 @@ namespace JsEngine.Parsing
 			else
 			{
 				int at = L.Start;
+
+				if (!simple)
+					m_Scope.BodyStart = at;
+
 				f.Body = ParseMaybeAssign(false);
 				CheckCover(at);
 				f.ContainsAwait = m_ContainsAwait;

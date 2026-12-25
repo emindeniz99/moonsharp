@@ -50,8 +50,8 @@ namespace JavaScriptRegExp
 			Anchored = compiler.Anchored;
 			SkipsRun = compiler.SkipsRun;
 			GroupCount = parser.Groups;
-			GroupNames = parser.Names.ToArray();
-			GroupNumbers = parser.NameGroups.ToArray();
+			GroupNames = parser.Names != null ? parser.Names.ToArray() : new string[0];
+			GroupNumbers = parser.NameGroups != null ? parser.NameGroups.ToArray() : new int[0];
 			Cost = JavaScriptRegExp.Cost.Now;
 		}
 	}

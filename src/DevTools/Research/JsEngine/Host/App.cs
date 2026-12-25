@@ -62,11 +62,23 @@ static class App
 			AppDomain.CurrentDomain.ProcessExit += (s, e) => Console.Error.WriteLine(stops + " stops");
 	}
 
+	static double Since(ref long from)
+	{
+		long now = Stopwatch.GetTimestamp();
+		double ms = (now - from) * 1e3 / Stopwatch.Frequency;
+		from = now;
+		return ms;
+	}
+
 	static int Main(string[] args)
 	{
 		CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 		if (args.Length == 0)
 			return 0; // the build script starts what it built
+
+		long began = Stopwatch.GetTimestamp();
+		if (args[0] == "cases") // FILE FIRST: Tests/typescript-cases
+			return Cases.Run(args[1], int.Parse(args[2]));
 
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);
@@ -95,14 +107,21 @@ static class App
 		runtime.Console = (level, text) => Console.WriteLine(text);
 		string port = Environment.GetEnvironmentVariable("JS_DEBUG_PORT");
 
-		// "0": a free one. The script waits for an editor.
-		if (port != null)
+		// "0": a free one. The script waits for an editor. JS_LEAVE: nobody disposes it.
+		JsEngine.Debugging.DebugServer server = port == null ? null : new JsEngine.Debugging.DebugServer(runtime, int.Parse(port)) { Log = text => Console.Error.WriteLine("debug server: " + text) };
+
+		using IDisposable disposed = Environment.GetEnvironmentVariable("JS_LEAVE") == null ? server : null;
+
+		if (server != null)
 		{
-			var server = new JsEngine.Debugging.DebugServer(runtime, int.Parse(port)) { Log = text => Console.Error.WriteLine("debug server: " + text) };
 			runtime.Console = (level, text) => { Console.WriteLine(text); server.Print(text); };
 			Console.Error.WriteLine("port " + server.Port);
 
-			if (!server.WaitForClient(30000))
+			// For debugger-fuzz.py, whose script runs until a file is there.
+			string end = Environment.GetEnvironmentVariable("JS_END");
+			runtime.Define("stopped", (r, at, n, to) => { r.Stack[to].SetBoolean(File.Exists(end)); return true; });
+
+			if (!server.WaitForClient(120000))
 				return 3;
 		}
 
@@ -244,6 +263,31 @@ static class App
 			int instructions = 0, bytes = 0;
 			Count(Compiler.CompileScript(runtime, File.ReadAllText(args[1]), args[1].EndsWith(".ts"), true).Code, ref instructions, ref bytes);
 			Console.WriteLine(instructions + " instructions, " + bytes + " bytes for their places");
+			return 0;
+		}
+
+		if (args[0] == "start") // what a game waits for: the engine, its script, and the first and the second step of each program in it, in ms
+		{
+			double made = Since(ref began);
+			string text = File.ReadAllText(args[1]);
+			began = Stopwatch.GetTimestamp();
+			Value programs = runtime.Evaluate(text);
+			double loaded = Since(ref began);
+			var each = (JsObject)programs.Object;
+			double[] steps = new double[2];
+
+			for (int r = 0; r < 2; r++)
+			{
+				for (int g = 0; g < each.Shape.Count; g++)
+				{
+					Value one = Value.Of(1);
+					runtime.CallFunction((JsFunction)each.Slot(g).Object, Value.Undefined, one);
+				}
+
+				steps[r] = Since(ref began);
+			}
+
+			Console.WriteLine("engine " + made.ToString("F2") + ", script " + loaded.ToString("F2") + ", first step of all " + steps[0].ToString("F2") + ", second " + steps[1].ToString("F2"));
 			return 0;
 		}
 

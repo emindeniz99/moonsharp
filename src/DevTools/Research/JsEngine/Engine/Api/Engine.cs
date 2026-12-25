@@ -7,7 +7,7 @@ namespace JsEngine
 	/// A JavaScript engine: its own globals, library and limits. Several can live beside each other and share nothing. One thread at a time may use an
 	/// engine and its values; it may be made on one thread and used on another later.
 	/// </summary>
-	public sealed class Engine : IDisposable
+	public sealed partial class Engine : IDisposable
 	{
 		readonly Action<JsException> m_UnhandledError;
 		Runtime m_Runtime; // null after Dispose
@@ -128,6 +128,9 @@ namespace JsEngine
 			r.Advance(deltaSeconds);
 			long deadline = r.NewDeadline;
 
+			if (m_Registry != null)
+				m_Registry.Settle();
+
 			try
 			{
 				Try(null, ref first);
@@ -225,6 +228,10 @@ namespace JsEngine
 			if (m_Thread != 0)
 				throw new InvalidOperationException("the engine is running a script");
 
+			if (m_Registry != null)
+				m_Registry.Dispose();
+
+			CloseDebugger();
 			m_Runtime = null;
 		}
 
@@ -234,6 +241,8 @@ namespace JsEngine
 		{
 			return file.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".mts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".cts", StringComparison.OrdinalIgnoreCase);
 		}
+
+		internal bool IsDisposed { get { return m_Runtime == null; } }
 
 		// The runtime, for a thread that may use it.
 		internal Runtime Used
@@ -297,7 +306,7 @@ namespace JsEngine
 			return state != PromiseState.Pending;
 		}
 
-		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject }
+		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject, Attach }
 
 		// The one way into the runtime for whatever can run code of a script. o is what it is done to: the object, the function, the promise. With more than three
 		// arguments they are in `more`.
@@ -340,6 +349,9 @@ namespace JsEngine
 							r.RejectPromise((JsObject)o.Object, r.NewError(r.TextOf(r.Stack[at + 1])));
 							ok = true;
 							break;
+						case Doing.Attach:
+							ok = m_Registry.Attach((JsFunction)o.Object, more, at);
+							break;
 						case Doing.Invoke:
 							ok = r.CallMethod(o, key, at, count);
 							break;
@@ -373,6 +385,14 @@ namespace JsEngine
 			return e == null ? result : throw e;
 		}
 
+		// An exception of C# in a call from a script becomes an error; what another script threw goes on as it was.
+		internal bool Failed(Runtime r, Exception e)
+		{
+			// No filter: with the il2cpp before Unity 6 an exception that passes one loses its stack trace.
+			var ours = e as JsException;
+			return ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(this) ? r.Rethrow(ours.Value.For(this), ours.IsLimit) : r.FailFor(e);
+		}
+
 		// A function of C# that a script calls.
 		bool CallBack(JsCallback callback, int at, int count, int to)
 		{
@@ -386,9 +406,7 @@ namespace JsEngine
 			}
 			catch (Exception e)
 			{
-				// No filter: with the il2cpp before Unity 6 an exception that passes one loses its stack trace.
-				var ours = e as JsException;
-				return ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(this) ? r.Rethrow(ours.Value.For(this), ours.IsLimit) : r.FailFor(e);
+				return Failed(r, e);
 			}
 		}
 	}

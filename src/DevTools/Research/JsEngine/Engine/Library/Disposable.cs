@@ -247,13 +247,13 @@ namespace JsEngine
 			{
 				string message = null;
 
-				if (n > 2 && !r.Stack[at + 3].IsUndefined && !r.ToText(ref r.Stack[at + 3], out message))
+				if (n > 2 && !r.Stack[at + 3].IsUndefined && (message = r.ToText(ref r.Stack[at + 3])) == null)
 					return false;
 
 				JsObject made = r.MakeError(r.m_ErrorProtos["SuppressedError"], message);
 				r.Define(made, r.NameOf("error", true), Flags.Writable | Flags.Configurable, r.Argument(at, n, 0));
 				r.Define(made, r.NameOf("suppressed", true), Flags.Writable | Flags.Configurable, r.Argument(at, n, 1));
-				return r.Return(to, Value.Of(made));
+				return r.Return(to, made);
 			});
 			SetPrototype(constructor, (JsFunction)Global.Slot(Global.Shape.Find(NameOf("Error", true))).Object);
 			Define(error, NameName, Flags.Writable | Flags.Configurable, Value.Of("SuppressedError"));
@@ -308,7 +308,7 @@ namespace JsEngine
 						Target = new Capability { Promise = promise },
 					});
 
-				return r.Return(to, Value.Of(promise));
+				return r.Return(to, promise);
 			}, Flags.Writable | Flags.Configurable);
 		}
 
@@ -322,7 +322,7 @@ namespace JsEngine
 					return r.FailType("Constructor " + name + " requires 'new'");
 
 				r.Charge(PlainObject.Bytes + 100);
-				return r.Return(to, Value.Of(new PlainObject(shape) { Data = new Disposer { IsAsync = isAsync } }));
+				return r.Return(to, new PlainObject(shape) { Data = new Disposer { IsAsync = isAsync } });
 			});
 			string end = isAsync ? "disposeAsync" : "dispose";
 
@@ -344,7 +344,7 @@ namespace JsEngine
 				var moved = new Disposer { IsAsync = isAsync, Items = d.Items };
 				d.Items = new List<Disposal>();
 				d.Ended = true;
-				return r.Return(to, Value.Of(new PlainObject(shape) { Data = moved }));
+				return r.Return(to, new PlainObject(shape) { Data = moved });
 			});
 			JsFunction dispose = Method(proto, end, 0, (r, at, n, to) =>
 			{
@@ -368,7 +368,7 @@ namespace JsEngine
 						r.DisposeAsync(d, promise);
 					}
 
-					return !r.m_Stopped && r.Return(to, Value.Of(promise));
+					return !r.m_Stopped && r.Return(to, promise);
 				}
 
 				if (wrong)
@@ -420,7 +420,7 @@ namespace JsEngine
 			Disposer d;
 			JsFunction f;
 
-			if (!OpenDisposer(at, isAsync, out d) || !FunctionArgument(at, n, withValue ? 1 : 0, out f))
+			if (!OpenDisposer(at, isAsync, out d) || (f = FunctionArgument(at, n, withValue ? 1 : 0)) == null)
 				return false;
 
 			Charge(56);

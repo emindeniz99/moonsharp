@@ -1,0 +1,2 @@
+< prototype first: ["RangeError",true,"Hit","RangeError","RangeError","RangeError",Object{},Object{},true,"Hit",true,["n","max","proto","n","proto","proto","n","n","proto","proto","proto","proto","proto","proto","len","proto"]]
+> prototype first: ["RangeError",true,"Hit","RangeError","RangeError","RangeError","ReferenceError",Object{},true,"Hit",true,["n","max","n","proto","proto","n","n","proto","proto","proto","proto","proto","proto","proto","len"]]

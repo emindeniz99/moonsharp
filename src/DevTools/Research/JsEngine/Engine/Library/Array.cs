@@ -14,11 +14,18 @@ namespace JsEngine
 
 		void SetupArray()
 		{
+			var hidden = new PlainObject(NewRoot(null)); // from a with
+
+			foreach (string name in new[] { "at", "copyWithin", "entries", "fill", "find", "findIndex", "findLast", "findLastIndex", "flat", "flatMap", "includes", "keys", "toReversed", "toSorted", "toSpliced", "values" })
+				AddProperty(hidden, NameOf(name, true), Flags.All, Value.Of(true));
+
+			Define(ArrayProto, SymbolUnscopables, Flags.Configurable, Value.Of(hidden));
+
 			JsFunction array = m_Array = Constructor("Array", 1, ArrayProto, (r, at, n, to) => r.NewArray(at, n, to));
 			Method(PropertiesOf(array), "isArray", 1, (r, at, n, to) =>
 			{
 				bool yes;
-				return r.IsList(r.Argument(at, n, 0), out yes) && r.Return(to, Value.Of(yes));
+				return r.IsList(r.Argument(at, n, 0), out yes) && r.Return(to, yes);
 			});
 			Method(array, "of", 0, (r, at, n, to) =>
 			{
@@ -27,8 +34,8 @@ namespace JsEngine
 				return r.Reserve(1, out made) && r.OpenOf(r.Stack[at], n, made) && r.CopyOf(at + 1, n, out items) && r.FillSpecies(made, items, true, to);
 			});
 			Method(array, "from", 1, ArrayFrom);
+			Scripted(array, "fromAsync", 1, FromAsync);
 			Getter(array, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
-			Define(ArrayProto, NameLength, Flags.Writable, Value.Of(0.0));
 
 			Callback("forEach", Walk.ForEach);
 			Callback("map", Walk.Map);
@@ -78,7 +85,7 @@ namespace JsEngine
 			Method("unshift", 1, LikeUnshift, (r, at, n, to) =>
 			{
 				var o = (JsArray)r.Stack[at].Object;
-				return r.PutIn(o, 0, 0, at + 1, n) && r.Return(to, Value.Of((double)o.Length));
+				return r.PutIn(o, 0, 0, at + 1, n) && r.Return(to, (double)o.Length);
 			});
 			Method("splice", 2, LikeSplice, Splice);
 			Method("reverse", 0, LikeReverse, (r, at, n, to) =>
@@ -164,74 +171,135 @@ namespace JsEngine
 				r.Stack[to].SetNumber(Math.Max(k, -1));
 				return true;
 			});
-			Reading("join", 1, (r, at, n, to) =>
+			Method(ArrayProto, "join", 1, (r, at, n, to) =>
 			{
 				string separator = ",", text;
-				return (n == 0 || r.Stack[at + 1].IsUndefined || r.ToText(ref r.Stack[at + 1], out separator)) && r.JoinItems((JsArray)r.Stack[at].Object, separator, out text) && r.Return(to, Value.Of(text));
+				double length = 0;
+				bool plain = r.IsPlainArray(at);
+				object self = r.Stack[at].Object;
+
+				if (!plain && (!r.ThisObject(at) || !r.LengthOf(at, out length)) || n > 0 && !r.Stack[at + 1].IsUndefined && (separator = r.ToText(ref r.Stack[at + 1])) == null)
+					return false;
+
+				return (plain || r.m_Joining.IndexOf(self as JsObject) >= 0 || r.Snapshot(at, false, false, false, length)) && r.JoinItems(self as JsObject ?? (JsObject)r.Stack[at].Object, r.Stack[at].Object as JsArray, separator, out text) && r.Return(to, text);
 			});
 			Method(ArrayProto, "toString", 0, (r, at, n, to) => r.ArrayText(at, to));
 
 			Method(ArrayProto, "toLocaleString", 0, (r, at, n, to) =>
 			{
 				int c;
-				string text;
+				double length;
+				string one;
 
-				if (!r.ThisObject(at) || !r.Reserve(2, out c) || !(r.IsPlainArray(at) || r.Snapshot(at, false)))
+				if (!r.ThisObject(at) || !r.LengthOf(at, out length) || !r.Reserve(1, out c))
 					return false;
 
-				var o = (JsArray)r.Stack[at].Object;
-				var parts = r.MakeArray(new Value[0], 0);
-				r.Stack[c].SetObject(Tag.Array, parts);
+				var o = (JsObject)r.Stack[at].Object;
 
-				if (r.m_Joining.Contains(o))
-					return r.Return(to, Value.Of(""));
+				if (r.m_Joining.IndexOf(o) >= 0)
+					return r.Return(to, "");
 
+				var b = new System.Text.StringBuilder();
+				int joining = r.m_Joining.Count;
 				r.m_Joining.Add(o);
 				bool ok = true;
 
-				for (int k = 0; k < o.Length && ok; k++)
+				for (double k = 0; k < length && ok; k++)
 				{
-					Value item = r.Item(o, k), none = Value.Of("");
-					ok = item.IsNullish ? r.SetItem(parts, k, ref none) : r.Get(ref item, r.NameOf("toLocaleString", true), c + 1)
-						&& (r.Stack[c + 1].IsFunction ? r.CallWith((JsFunction)r.Stack[c + 1].Object, item, 0, default(Value), c + 1) : r.FailType("toLocaleString is not a function"))
-						&& r.SetItem(parts, k, ref r.Stack[c + 1]) && r.Work(2);
+					bool there;
+					ok = r.ReadAt(at, k, c, out there, false) && r.RoomForText(b.Length) && r.Work(2);
+					Value item = r.Stack[c];
+
+					if (ok && k > 0)
+						b.Append(',');
+
+					if (!ok || item.IsNullish)
+						continue;
+
+					ok = r.Get(ref item, r.NameOf("toLocaleString", true), c)
+						&& (r.Stack[c].IsFunction ? r.CallWith((JsFunction)r.Stack[c].Object, item, 0, default(Value), c) : r.FailType("toLocaleString is not a function"))
+						&& (one = r.ToText(ref r.Stack[c])) != null && r.RoomForText((long)b.Length + one.Length) && b.Append(one) != null;
 				}
 
-				r.m_Joining.Remove(o);
-				return ok && r.JoinItems(parts, ",", out text) && r.Return(to, Value.Of(text));
+				r.m_Joining.Cut(joining);
+				return ok && r.Return(to, b.ToString());
 			});
 
 			// Copies with one thing changed.
 			Copying("toReversed", 0, (r, at, n, to) => { var o = (JsArray)r.Stack[at].Object; Array.Reverse(o.Items, 0, o.Length); return r.Return(to, r.Stack[at]); });
 			Copying("toSorted", 1, (r, at, n, to) => r.Sort(at, n) && r.Return(to, r.Stack[at]));
-			Copying("toSpliced", 2, (r, at, n, to) => { Value o = r.Stack[at]; return Splice(r, at, n, to) && r.Return(to, o); });
-			Copying("with", 2, (r, at, n, to) =>
+			Method(ArrayProto, "toSpliced", 2, (r, at, n, to) =>
 			{
-				var o = (JsArray)r.Stack[at].Object;
-				double d;
+				double length, from, skip = 0;
+				int made, added = Math.Max(0, n - 2);
+				JsArray result;
 
-				if (!r.WholeArgument(at, n, 0, out d))
+				if (!r.ThisObject(at) || !r.LengthOf(at, out length) || !r.PlaceIn(at, n, 0, 0, length, out from) || n > 1 && !r.WholeArgument(at, n, 1, out skip))
 					return false;
 
-				d = d < 0 ? d + o.Length : d;
+				skip = n == 0 ? 0 : n == 1 ? length - from : Math.Max(0, Math.Min(skip, length - from));
+				length += added - skip;
 
-				if (d < 0 || d >= o.Length)
+				if (length > MaxLength)
+					return r.FailType("Invalid array length");
+
+				if (!r.Holes(length, out result) || !r.Reserve(2, out made))
+					return false;
+
+				r.Stack[made].SetObject(Tag.Array, result);
+
+				for (int k = 0; k < result.Length; k++)
+				{
+					bool there;
+
+					if (k >= from && k < from + added)
+						result.Items[k].Set(ref r.Stack[at + 3 + k - (int)from]);
+					else if (!r.ReadAt(at, k < from ? k : k - added + skip, made + 1, out there, false) || !r.Work(1))
+						return false;
+					else
+						result.Items[k].Set(ref r.Stack[made + 1]);
+				}
+
+				return r.Return(to, r.Stack[made]);
+			});
+			Method(ArrayProto, "with", 2, (r, at, n, to) =>
+			{
+				double length, d;
+				int made;
+				JsArray result;
+
+				if (!r.ThisObject(at) || !r.LengthOf(at, out length) || !r.WholeArgument(at, n, 0, out d))
+					return false;
+
+				d = d < 0 ? d + length : d;
+
+				if (d < 0 || d >= length)
 					return r.Fail("RangeError", "Invalid index : " + r.TextOf(r.Argument(at, n, 0)));
 
-				o.Items[(int)d] = r.Argument(at, n, 1);
-				return r.Return(to, r.Stack[at]);
+				if (!r.Holes(length, out result) || !r.Reserve(2, out made))
+					return false;
+
+				r.Stack[made].SetObject(Tag.Array, result);
+
+				for (int k = 0; k < result.Length; k++)
+				{
+					bool there;
+
+					if (k == d)
+						result.Items[k] = r.Argument(at, n, 1);
+					else if (!r.ReadAt(at, k, made + 1, out there, false) || !r.Work(1))
+						return false;
+					else
+						result.Items[k].Set(ref r.Stack[made + 1]);
+				}
+
+				return r.Return(to, r.Stack[made]);
 			});
 		}
 
 		// ---- `this` ----
 
 		void Callback(string name, Walk walk) { Method(ArrayProto, name, 1, (r, at, n, to) => r.Each(at, n, to, walk)); }
-
-		// A method for whose code Stack[at] is a JsArray.
-		JsFunction Reading(string name, int length, Native f)
-		{
-			return Method(ArrayProto, name, length, (r, at, n, to) => (r.IsPlainArray(at) || r.ThisObject(at) && r.Snapshot(at, false)) && f(r, at, n, to));
-		}
 
 		// A method with its code for a plain array and that for everything else.
 		void Method(string name, int length, Native like, Native plain)
@@ -244,7 +312,7 @@ namespace JsEngine
 		{
 			Method(ArrayProto, name, length, (r, at, n, to) =>
 			{
-				if (!r.ThisObject(at) || name == "toSorted" && !r.Compares(at, n) || !r.Snapshot(at, true))
+				if (!r.ThisObject(at) || name == "toSorted" && !r.Compares(at, n) || !r.Snapshot(at, true, false, name == "toReversed"))
 					return false;
 
 				var o = (JsArray)r.Stack[at].Object;
@@ -261,8 +329,20 @@ namespace JsEngine
 		bool HasProtoItems(JsArray o)
 		{
 			for (JsObject p = o.Shape.Proto; p != null; p = Above(p))
-				if (ElementsOf(p) != null)
+			{
+				JsArray elements = ElementsOf(p);
+
+				if (elements == null)
+					continue;
+
+				// What was deleted leaves holes.
+				for (int k = 0; k < elements.Length; k++)
+					if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null)
+						return true;
+
+				if (elements.Data != null)
 					return true;
+			}
 
 			return false;
 		}
@@ -291,29 +371,30 @@ namespace JsEngine
 			return true;
 		}
 
-		// Stack[at], an array or like one, as a new array of the same items and holes.
-		bool Snapshot(int at, bool always)
+		// Stack[at], an array or like one, as a new array of the same items and holes. asks: as ReadAt; back: from the end; known: its length, if that was read before.
+		bool Snapshot(int at, bool always, bool asks = true, bool back = false, double known = -1)
 		{
-			double length;
+			double length = known;
 			int c, top = m_NativeTop;
 			JsArray items;
 
 			if (always && IsPlainArray(at))
 			{
 				var o = (JsArray)Stack[at].Object;
-				return Part(o, 0, o.Length, out items) && Return(at, Value.Of(items));
+				return Part(o, 0, o.Length, out items) && Return(at, items);
 			}
 
-			if (!LengthOf(at, out length) || !Holes(length, out items) || !Reserve(2, out c))
+			if (length < 0 && !LengthOf(at, out length) || !Holes(length, out items) || !Reserve(2, out c))
 				return false;
 
 			Stack[c].SetObject(Tag.Array, items);
 
-			for (int k = 0; k < items.Length; k++)
+			for (int i = 0; i < items.Length; i++)
 			{
 				bool there;
+				int k = back ? items.Length - 1 - i : i;
 
-				if (!ReadAt(at, k, c + 1, out there) || !Work(1))
+				if (!ReadAt(at, k, c + 1, out there, asks) || !Work(1))
 					return false;
 
 				if (there)
@@ -326,7 +407,8 @@ namespace JsEngine
 		}
 
 		// Stack[to] = this[k]; there: whether it has such an item.
-		bool ReadAt(int at, double k, int to, out bool there)
+		// asks: a proxy is asked for `has` first; else there is something everywhere.
+		bool ReadAt(int at, double k, int to, out bool there, bool asks = true)
 		{
 			if (Stack[at].IsArray)
 			{
@@ -346,7 +428,7 @@ namespace JsEngine
 			}
 
 			Value key = Value.Of(k), self = Stack[at];
-			there = self.IsText;
+			there = self.IsText || !asks;
 
 			if (!there)
 			{
@@ -428,7 +510,7 @@ namespace JsEngine
 		bool Hold(JsObject o)
 		{
 			int c;
-			return Reserve(1, out c) && Return(c, Value.Of(o));
+			return Reserve(1, out c) && Return(c, o);
 		}
 
 		bool NewArray(int at, int count, int to)
@@ -436,14 +518,14 @@ namespace JsEngine
 			JsArray o;
 
 			if (count != 1 || !Stack[at + 1].IsNumber)
-				return CopyOf(at + 1, count, out o) && Return(to, Value.Of(o));
+				return CopyOf(at + 1, count, out o) && Return(to, o);
 
 			double length = Stack[at + 1].Number;
 
 			if (!(length >= 0) || length != Math.Floor(length) || length > uint.MaxValue)
 				return Fail("RangeError", "Invalid array length");
 
-			return Holes(length, out o) && Return(to, Value.Of(o));
+			return Holes(length, out o) && Return(to, o);
 		}
 
 		// Array.from: what for-of takes, or else what is like an array.
@@ -459,7 +541,7 @@ namespace JsEngine
 				return r.FailType((source.IsUndefined ? "undefined" : "object null") + " is not iterable (cannot read property Symbol(Symbol.iterator))");
 
 			// The iterator or the source, the result, and the registers of the call.
-			if (count > 1 && !r.Stack[at + 2].IsUndefined && !r.FunctionArgument(at, count, 1, out f) || !r.Reserve(1, out made) || !r.Reserve(6, out c) || !r.Get(ref source, r.SymbolIterator, c))
+			if (count > 1 && !r.Stack[at + 2].IsUndefined && (f = r.FunctionArgument(at, count, 1)) == null || !r.Reserve(1, out made) || !r.Reserve(6, out c) || !r.Get(ref source, r.SymbolIterator, c))
 				return false;
 
 			bool iterates = !r.Stack[c].IsNullish;
@@ -493,7 +575,7 @@ namespace JsEngine
 					return iterates ? r.CloseIterator(c, true) : false;
 			}
 
-			return r.Stack[made].IsUndefined ? r.Return(to, Value.Of(items)) : r.PutLength(made, k) && r.Return(to, r.Stack[made]);
+			return r.Stack[made].IsUndefined ? r.Return(to, items) : r.PutLength(made, k) && r.Return(to, r.Stack[made]);
 		}
 
 		// ---- a function for each item ----
@@ -505,7 +587,7 @@ namespace JsEngine
 			JsArray result = null;
 			int c, made, kept = 0;
 
-			if (!ThisObject(at) || !LengthOf(at, out length) || !FunctionArgument(at, count, 0, out f) || !Reserve(1, out made))
+			if (!ThisObject(at) || !LengthOf(at, out length) || (f = FunctionArgument(at, count, 0)) == null || !Reserve(1, out made))
 				return false;
 
 			Value self = Argument(at, count, 1);
@@ -534,7 +616,7 @@ namespace JsEngine
 				double k = back ? length - 1 - i : i;
 				bool there;
 
-				if (!ReadAt(at, k, call + 1, out there) || !Work(1))
+				if (!ReadAt(at, k, call + 1, out there, !looksAtHoles) || !Work(1))
 					return false;
 
 				if (!there && !looksAtHoles)
@@ -574,7 +656,7 @@ namespace JsEngine
 					case Walk.Some:
 					case Walk.Every:
 						if (Stack[call].Truthy == (walk == Walk.Some))
-							return Return(to, Value.Of(walk == Walk.Some));
+							return Return(to, walk == Walk.Some);
 
 						break;
 					default:
@@ -600,7 +682,7 @@ namespace JsEngine
 			double length;
 			int c;
 
-			if (!ThisObject(at) || !LengthOf(at, out length) || !FunctionArgument(at, count, 0, out f) || !Reserve(6, out c))
+			if (!ThisObject(at) || !LengthOf(at, out length) || (f = FunctionArgument(at, count, 0)) == null || !Reserve(6, out c))
 				return false;
 
 			// The result so far, and the registers of the call.
@@ -742,7 +824,7 @@ namespace JsEngine
 			JsArray result = r.MakeArray(new Value[0], 0);
 			int c;
 
-			if (!r.ThisObject(at) || !r.Room(JsArray.Bytes) || !r.Reserve(3, out c) || !r.OpenSpecies(at, 0, c + 2))
+			if (!r.ThisObject(at) || !r.Room(JsArray.Bytes) || !r.Reserve(4, out c) || !r.OpenSpecies(at, 0, c + 2))
 				return false;
 
 			r.Stack[c].SetObject(Tag.Array, result);
@@ -783,8 +865,34 @@ namespace JsEngine
 					if (length + result.Length > MaxLength)
 						return r.FailType("Invalid array length");
 
-					if (!r.Snapshot(c + 1, false))
+					// One after the other: such a list can say that it has more items than anybody can hold.
+					double start = result.Length;
+
+					for (double i = 0; i < length; i++)
+					{
+						bool there;
+
+						if (!r.ReadAt(c + 1, i, c + 3, out there) || !r.Work(1))
+							return false;
+
+						if (!there)
+							continue;
+
+						Value one = r.Stack[c + 3];
+
+						if (start + i >= MostHoles)
+							return r.Fail("RangeError", "Invalid array length");
+
+						if (!r.SetItem(result, (int)(start + i), ref one))
+							return false;
+					}
+
+					Value end = Value.Of(start + length);
+
+					if (result.Length < start + length && !r.SetLength(result, ref end))
 						return false;
+
+					continue;
 				}
 
 				if (!r.Append(result, (JsArray)r.Stack[c + 1].Object))
@@ -829,7 +937,32 @@ namespace JsEngine
 			{
 				ref Value item = ref from.Items[k];
 
-				if (!item.IsHole && !(item.IsArray && depth >= 1 ? Flatten((JsArray)item.Object, depth - 1, to, nested + 1) : SetItem(to, to.Length, ref item)))
+				if (item.IsHole)
+					continue;
+
+				if (depth >= 1 && item.HasProperties && (item.IsArray || m_HasProxy))
+				{
+					bool isList;
+					int at, before = m_NativeTop;
+
+					if (!IsList(item, out isList) || !Reserve(1, out at))
+						return false;
+
+					Stack[at].Set(ref from.Items[k]);
+
+					if (isList)
+					{
+						if (!IsPlainArray(at) && !Snapshot(at, false) || !Flatten((JsArray)Stack[at].Object, depth - 1, to, nested + 1))
+							return false;
+
+						m_NativeTop = before;
+						continue;
+					}
+
+					m_NativeTop = before;
+				}
+
+				if (!SetItem(to, to.Length, ref from.Items[k]))
 					return false;
 			}
 
@@ -887,12 +1020,13 @@ namespace JsEngine
 			return Get(ref proto, NameOf("toString", true), c) && (Stack[c].IsFunction ? Call((JsFunction)Stack[c].Object, at, 0, to) : FailType("toString is not a function"));
 		}
 
-		bool JoinItems(JsArray o, string separator, out string text)
+		// self: whose items they are, if o has copies.
+		bool JoinItems(JsObject self, JsArray o, string separator, out string text)
 		{
 			text = "";
 
 			// An array inside itself is empty there.
-			if (m_Joining.Contains(o))
+			if (m_Joining.IndexOf(self) >= 0)
 				return true;
 
 			if (!Room(24 + 8L * o.Length) || !Work(o.Length))
@@ -900,20 +1034,28 @@ namespace JsEngine
 
 			var parts = new string[o.Length];
 			long length = 0, held = m_HeldBytes;
-			m_Joining.Add(o);
+			int joining = m_Joining.Count;
+			m_Joining.Add(self);
 			bool ok = true;
 
 			for (int k = 0; k < parts.Length && ok; k++)
 			{
 				Value item = Item(o, k);
-				parts[k] = "";
-				ok = item.IsNullish || ToText(ref item, out parts[k]) && (item.IsText || HoldText(parts[k]));
+				string part = "";
+
+				if (item.IsString)
+					part = (string)item.Object;
+				else
+					ok = item.IsNullish || (part = ToText(ref item)) != null && (item.IsText || HoldText(part));
 
 				if (ok)
-					length += parts[k].Length + separator.Length;
+				{
+					parts[k] = part;
+					length += part.Length + separator.Length;
+				}
 			}
 
-			m_Joining.Remove(o);
+			m_Joining.Cut(joining);
 			ok = ok && RoomForText(length);
 			m_HeldBytes = held;
 
@@ -984,7 +1126,7 @@ namespace JsEngine
 				{
 					Value item = items[k];
 
-					if (!ToText(ref item, out texts[k]) || !item.IsText && !HoldText(texts[k]) || !Work(1))
+					if ((texts[k] = ToText(ref item)) == null || !item.IsText && !HoldText(texts[k]) || !Work(1))
 						return false;
 				}
 			}

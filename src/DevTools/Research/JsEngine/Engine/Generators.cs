@@ -80,10 +80,10 @@ namespace JsEngine
 					g.Awaits = false;
 					break;
 				case Op.Await:
-					g.Awaits = true;
-
 					if (!Await(g, Stack[bp + i.B]))
 						return false;
+
+					g.Awaits = true;
 
 					m_Result = g.Promise != null ? Value.Of(g.Promise) : Value.Undefined;
 					break;
@@ -231,12 +231,12 @@ namespace JsEngine
 			{
 				FailType("a method of an async generator was called on something else");
 				RejectPromise(promise, Error);
-				return Return(to, Value.Of(promise));
+				return Return(to, promise);
 			}
 
 			Charge(48);
 			g.Requests.Add(new GeneratorRequest { Mode = mode, Value = v, Promise = promise });
-			return (g.State == GeneratorState.Running || g.Awaits || g.Requests.Count - g.Requests.First > 1 || Drain(g)) && Return(to, Value.Of(promise));
+			return (g.State == GeneratorState.Running || g.Awaits || g.Requests.Count - g.Requests.First > 1 || Drain(g)) && Return(to, promise);
 		}
 
 		// Answers requests until there is none, or the generator awaits something.
@@ -250,8 +250,18 @@ namespace JsEngine
 				{
 					// What return() gets is awaited first.
 					g.State = GeneratorState.Done;
-					g.Awaits = true;
-					return Await(g, one.Value);
+
+					if (Await(g, one.Value))
+					{
+						g.Awaits = true;
+						return true;
+					}
+
+					if (m_Stopped)
+						return false;
+
+					Answer(g, false, true, Error);
+					continue;
 				}
 
 				if (!Go(g, one.Mode, one.Value))

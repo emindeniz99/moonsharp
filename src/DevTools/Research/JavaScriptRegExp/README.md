@@ -39,6 +39,9 @@ node make-tables.mjs /tmp/unicode
 
 ## The checks
 
+**A slow pattern** of `fuzz.py regexp 2000 2`, `(?:.|(?:(a??a[a]* {1,}|.*?\W{0,2}?|){1,}|( [\w]+[^1a]_+|a|\w))*)c\S` on 12 characters without a `c`, takes 9 s here, 0.8 s in V8's interpreter and 0.13 s in its
+machine code. In all three each character more takes about six times as long, so only the time limit stops it. Leaving out a way back where the next character does not fit gave 8% there and nothing elsewhere.
+
 The judge is V8 in the Chromium of Playwright. Node's own V8 is too old for it: 12.4 has faults in modifiers, duplicate names and
 `\q{...}`. test262 and QuickJS-ng were not used, see the note.
 

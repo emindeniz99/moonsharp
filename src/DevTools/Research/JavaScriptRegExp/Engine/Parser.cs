@@ -42,13 +42,14 @@ namespace JavaScriptRegExp
 		bool m_IgnoreCase, m_Multiline, m_DotAll, m_HasNames;
 		int m_At, m_Depth, m_Total, m_Choices;
 		readonly List<Place> m_Path = new List<Place>();
-		readonly List<Place[]> m_NamePaths = new List<Place[]>();
-		readonly List<BackReferenceNode> m_ByName = new List<BackReferenceNode>();
+		// These four are null until a group has a name: the first List of each type costs IL2CPP 0.2 million instructions.
+		List<Place[]> m_NamePaths;
+		List<BackReferenceNode> m_ByName;
 		Dictionary<string, Property> m_Properties; // each \p{...} that was there, by its text and what changes the set
 
 		internal int Groups = 1;
-		internal readonly List<string> Names = new List<string>();
-		internal readonly List<int> NameGroups = new List<int>();
+		internal List<string> Names;
+		internal List<int> NameGroups;
 
 		internal Parser(string source, RegExpFlags flags)
 		{
@@ -85,11 +86,12 @@ namespace JavaScriptRegExp
 			Node node = Choice();
 			if (m_At < m_Source.Length)
 				throw Error("Unmatched ')'");
-			foreach (BackReferenceNode reference in m_ByName)
+			for (int k = 0; m_ByName != null && k < m_ByName.Count; k++)
 			{
+				BackReferenceNode reference = m_ByName[k];
 				List<int> groups = new List<int>();
-				Cost.Add(Names.Count);
-				for (int i = 0; i < Names.Count; i++)
+				Cost.Add(Names != null ? Names.Count : 0);
+				for (int i = 0; Names != null && i < Names.Count; i++)
 					if (Names[i] == reference.Name)
 						groups.Add(NameGroups[i]);
 				if (groups.Count == 0)
@@ -353,6 +355,13 @@ namespace JavaScriptRegExp
 			if (name != null)
 			{
 				Place[] path = m_Path.ToArray();
+				if (Names == null)
+				{
+					Names = new List<string>();
+					NameGroups = new List<int>();
+					m_NamePaths = new List<Place[]>();
+				}
+
 				Cost.Add(Names.Count);
 				for (int i = 0; i < Names.Count; i++)
 					if (Names[i] == name && !Apart(path, m_NamePaths[i]))
@@ -593,7 +602,7 @@ namespace JavaScriptRegExp
 				if (!Take('<'))
 					throw Error("Invalid named reference");
 				BackReferenceNode node = new BackReferenceNode(0, Name(), m_IgnoreCase);
-				m_ByName.Add(node);
+				(m_ByName = m_ByName ?? new List<BackReferenceNode>()).Add(node);
 				return node;
 			}
 			if (c >= '1' && c <= '9')

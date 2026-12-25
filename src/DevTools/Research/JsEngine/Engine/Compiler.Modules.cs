@@ -9,8 +9,7 @@ namespace JsEngine
 	{
 		static readonly Variable s_Meta = new Variable { Name = "import.meta", Kind = VariableKind.Const };
 
-		readonly HashSet<Variable> m_External; // of a module, shared with the functions in it; else null
-		readonly string m_File; // the name of the module, for import()
+		string m_File; // the name of the module, for import()
 
 		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript)
 		{
@@ -21,7 +20,7 @@ namespace JsEngine
 				throw Refused(error, module.Name);
 
 			RefuseForms(program, source, module.Name);
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, module.Name, runtime.Debugger != null) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
 			c.External(s_Meta);
 			var links = new Dictionary<Variable, ModuleImport>();
 
@@ -78,7 +77,7 @@ namespace JsEngine
 		Variable External(Variable v)
 		{
 			v.Captured = true;
-			m_External.Add(v);
+			v.IsExternal = true;
 			return v;
 		}
 
@@ -115,7 +114,7 @@ namespace JsEngine
 
 						foreach (ModuleSpecifier one in i.Specifiers ?? new ModuleSpecifier[0])
 						{
-							Variable v = scope.FindHere(NameOf(one.Local));
+							Variable v = ((Identifier)one.Local).Variable;
 							External(v);
 							links[v] = new ModuleImport { From = from, Name = one.Kind == NodeKind.ImportNamespaceSpecifier ? null : one.Kind == NodeKind.ImportDefaultSpecifier ? "default" : NameOf(one.Imported ?? one.Local), At = one.Start };
 						}
@@ -143,6 +142,9 @@ namespace JsEngine
 							Variable v = scope.FindHere(local);
 							ModuleImport link;
 
+							if (v == null && m_Types != null)
+								continue; // a type: the parser asked
+
 							if (v == null)
 								Refuse("Export '" + local + "' is not defined in module", one.Start, m_Source, module.Name);
 
@@ -162,11 +164,12 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.TSImportEqualsDeclaration:
-					if (((TSImportEqualsDeclaration)s).Export)
+					if (((TSImportEqualsDeclaration)s).Export && !((TSImportEqualsDeclaration)s).IsType)
 						module.Exports[((TSImportEqualsDeclaration)s).Id.Name] = OwnExport(External(((TSImportEqualsDeclaration)s).Id.Variable));
 
 					break;
 				case NodeKind.ExportDefaultDeclaration:
+					if (!((ExportDefaultDeclaration)s).IsType)
 					{
 						Identifier id = DefaultName((ExportDefaultDeclaration)s);
 						module.Exports["default"] = OwnExport(id != null ? External(id.Variable) : External(m_Default));
@@ -260,6 +263,7 @@ namespace JsEngine
 
 					break;
 				case NodeKind.ExportDefaultDeclaration:
+					if (!((ExportDefaultDeclaration)s).IsType)
 					{
 						Expression d = ((ExportDefaultDeclaration)s).Declaration;
 						Identifier id = DefaultName((ExportDefaultDeclaration)s);

@@ -94,6 +94,11 @@ namespace JsEngine.Parsing
 	{
 		/// <summary>The expression stood in parentheses: (a, b), (a) = 1, (function () {})().</summary>
 		public bool Parenthesized;
+		// Of an Identifier. Here they fill the 8 bytes of Parenthesized; there they would be 8 bytes more for the most frequent node.
+		/// <summary>The parser's note that this use is the target of an assignment, until the variable is known.</summary>
+		internal bool Written;
+		/// <summary>A with or a direct eval may answer this name first when the script runs.</summary>
+		public bool Dynamic;
 
 		protected Expression(NodeKind kind) : base(kind) { }
 	}
@@ -138,6 +143,10 @@ namespace JsEngine.Parsing
 		public bool NeedsCheck;
 		/// <summary>Some code names it. TypeScript drops an import that has no use: it can be a type.</summary>
 		public bool Used;
+		/// <summary>For the compiler: it is in a cell that a script, a module or a debugger holds; or a property of the global object.</summary>
+		public bool IsExternal, IsGlobal;
+		/// <summary>TypeScript: import or import a = N.b, which can stand for a type and then stands beside a value of its name.</summary>
+		internal bool IsImport;
 		/// <summary>TypeScript: it is a property of the object in this variable: what a namespace exports, a member of an enum.</summary>
 		public Variable Holder;
 		/// <summary>For the compiler: a register, or the place in a cell.</summary>
@@ -151,6 +160,8 @@ namespace JsEngine.Parsing
 		/// </summary>
 		public Variable StartsAs;
 		public bool StartsAsArguments;
+		/// <summary>A var or function of a text of eval: it is one of the function around the call, or of the global object, and no name finds it here.</summary>
+		public bool IsOutside;
 		internal Variable Body; // of a parameter: the one that has it in StartsAs
 	}
 
@@ -181,6 +192,13 @@ namespace JsEngine.Parsing
 		public int FunctionCount;
 		/// <summary>A direct call of eval inside, here or deeper: names cannot be resolved ahead.</summary>
 		public bool HasEval;
+		/// <summary>Function scopes: a direct eval of code that is not strict, in the function itself, can add variables to it.</summary>
+		public bool DeclaresByEval;
+		/// <summary>The scope of a text that a direct eval runs: its Parent is a scope of the code with the call, and EvalAt the place there.</summary>
+		public bool IsEval;
+		public int EvalAt;
+		/// <summary>For the compiler: what a `with` looks into, or the object with the variables that an eval added to a function.</summary>
+		public Variable Dynamic;
 		/// <summary>Function scopes: `arguments`, `this`, `new.target` or `super` is used here or in an arrow function inside; an arrow function has them set when it must capture them.</summary>
 		public bool UsesArguments, UsesThis, UsesNewTarget, UsesSuper;
 		/// <summary>Function scopes: how often `arguments` is used other than to read arguments[i] and arguments.length or to pass it on with apply, call or `...`: who has it can write to it.</summary>
@@ -194,6 +212,20 @@ namespace JsEngine.Parsing
 		Dictionary<string, Variable> m_ByName; // from the ninth variable on
 
 		/// <summary>The variable of the body beside a parameter of the same name. No name finds it: the parser gives it to the uses in the body.</summary>
+		internal void OpenToEval()
+		{
+			for (int i = 0; i < Count; i++)
+				OpenToEval(Variables[i]);
+		}
+
+		// A text can read and write it at any time.
+		internal static void OpenToEval(Variable v)
+		{
+			v.Captured = v.Assigned = v.Used = true;
+			v.Writes = 2;
+			v.NeedsCheck |= v.Kind == VariableKind.Let || v.Kind == VariableKind.Const || v.Kind == VariableKind.Class;
+		}
+
 		internal Variable Split(Variable parameter)
 		{
 			var v = new Variable { Name = parameter.Name, Kind = VariableKind.Var, Scope = this, Captured = true, Assigned = true, Writes = 2, StartsAs = parameter };
@@ -261,6 +293,23 @@ namespace JsEngine.Parsing
 			return v;
 		}
 
+		internal void Replace(Variable old, Variable v)
+		{
+			Variables[System.Array.IndexOf(Variables, old)] = v;
+
+			if (m_ByName != null)
+				m_ByName[v.Name] = v;
+		}
+
+		internal void RemoveLast()
+		{
+			Variable v = Variables[--Count];
+			Variables[Count] = null;
+
+			if (m_ByName != null)
+				m_ByName.Remove(v.Name);
+		}
+
 		internal void AddFunction(FunctionNode f)
 		{
 			if (Functions == null)
@@ -283,6 +332,10 @@ namespace JsEngine.Parsing
 		/// <summary>A module with await at its top level.</summary>
 		public bool ContainsAwait;
 		public Scope Scope;
+		/// <summary>The uses of names, in the order of the text, and the scope that each stands in. UseCount says how many.</summary>
+		public Identifier[] Uses;
+		public Scope[] UsedIn;
+		public int UseCount;
 		public Program() : base(NodeKind.Program) { }
 	}
 
@@ -302,13 +355,19 @@ namespace JsEngine.Parsing
 		public BlockStatement() : base(NodeKind.BlockStatement) { }
 	}
 
-	internal sealed class EmptyStatement : Statement { public EmptyStatement() : base(NodeKind.EmptyStatement) { } }
+	internal sealed class EmptyStatement : Statement
+	{
+		/// <summary>TypeScript: it was an interface, a type or an import of types. A namespace of nothing else makes no object.</summary>
+		public bool IsType;
+		public EmptyStatement() : base(NodeKind.EmptyStatement) { }
+	}
 	internal sealed class DebuggerStatement : Statement { public DebuggerStatement() : base(NodeKind.DebuggerStatement) { } }
 
 	internal sealed class WithStatement : Statement
 	{
 		public Expression Object;
 		public Statement Body;
+		public Scope Scope;
 		public WithStatement() : base(NodeKind.WithStatement) { }
 	}
 
@@ -479,6 +538,8 @@ namespace JsEngine.Parsing
 	{
 		/// <summary>An expression; a function or a class with or without a name has the kind of a declaration.</summary>
 		public Expression Declaration;
+		/// <summary>TypeScript: the name of something that is only a type.</summary>
+		public bool IsType;
 		public ExportDefaultDeclaration() : base(NodeKind.ExportDefaultDeclaration) { }
 	}
 
@@ -500,10 +561,6 @@ namespace JsEngine.Parsing
 		public string Name;
 		/// <summary>After the parse: the variable that a use or a declaration names. Null: a global, a property name or a label.</summary>
 		public Variable Variable;
-		/// <summary>The parser's note that this use is the target of an assignment, until the variable is known.</summary>
-		internal bool Written;
-		/// <summary>A with or a direct eval may answer this name first when the script runs.</summary>
-		public bool Dynamic;
 		public Identifier() : base(NodeKind.Identifier) { }
 	}
 
@@ -620,6 +677,8 @@ namespace JsEngine.Parsing
 		public bool Async, Generator;
 		/// <summary>No parameter has a default, a pattern or a rest.</summary>
 		public bool SimpleParameters;
+		/// <summary>TypeScript: where a decorator of a parameter stands, or 0. Only the older decorators have that.</summary>
+		public int DecoratorAt;
 		/// <summary>A yield or an await stands in the body, not counting functions inside: the function can be suspended.</summary>
 		public bool ContainsYield, ContainsAwait;
 		public Scope Scope;
@@ -723,6 +782,8 @@ namespace JsEngine.Parsing
 		public Expression[] Arguments;
 		/// <summary>f?.()</summary>
 		public bool Optional;
+		/// <summary>Of eval(..), called by its name; else null.</summary>
+		public EvalPlace Eval;
 		public CallExpression(NodeKind kind) : base(kind) { }
 	}
 
@@ -777,6 +838,14 @@ namespace JsEngine.Parsing
 	}
 
 	/// <summary>import(source, options)</summary>
+	/// <summary>What a direct eval has to know of the place where it stands.</summary>
+	internal sealed class EvalPlace
+	{
+		public int At;
+		public bool InClassField, NewTarget, SuperProperty;
+		public NameTable Names;
+	}
+
 	internal sealed class ImportExpression : Expression
 	{
 		public Expression Source, Options;
@@ -845,6 +914,7 @@ namespace JsEngine.Parsing
 		/// <summary>A variable of Scope for the object of the namespace.</summary>
 		public Variable Object;
 		internal TSModuleDeclaration Outer; // the namespace that exports it
+		internal bool HasCode;
 		public TSModuleDeclaration() : base(NodeKind.TSModuleDeclaration) { }
 	}
 
@@ -865,6 +935,8 @@ namespace JsEngine.Parsing
 		/// <summary>Identifier or MemberExpression, or null.</summary>
 		public Expression Reference;
 		public bool Export;
+		/// <summary>It names something that is only a type.</summary>
+		public bool IsType;
 		public TSImportEqualsDeclaration() : base(NodeKind.TSImportEqualsDeclaration) { }
 	}
 

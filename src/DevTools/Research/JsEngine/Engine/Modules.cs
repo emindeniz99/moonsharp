@@ -63,7 +63,7 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		readonly Dictionary<string, Module> m_Modules = new Dictionary<string, Module>();
+		Dictionary<string, Module> m_Modules; // null until there is one
 		const int MostModulesDeep = 400; // each that imports the next one nests C# calls, and the last one has to be compiled there
 
 		// The host's: the module that `specifier` means in the module `referrer`, or null. Text is asked for only the first time that a Name comes.
@@ -84,6 +84,9 @@ namespace JsEngine
 
 		void VisitModules(MemoryMeter meter)
 		{
+			if (m_Modules == null)
+				return;
+
 			foreach (Module m in m_Modules.Values)
 			{
 				meter.Count(200);
@@ -135,7 +138,7 @@ namespace JsEngine
 				RejectPromise(promise, Error);
 			}
 
-			return Return(to, Value.Of(promise));
+			return Return(to, promise);
 		}
 
 		// The type that import(x, options) asks for. What is wrong with the options is a rejection.
@@ -212,7 +215,7 @@ namespace JsEngine
 			if (depth > MostModulesDeep)
 				return Fail("RangeError", "More than " + MostModulesDeep + " modules import one another in a row");
 
-			if (type != null && type != "json")
+			if (type != null && type != "json" && type != "text")
 				return FailType("Import attribute type '" + type + "' is not supported");
 
 			ModuleSource source = ModuleLoader != null ? ModuleLoader(specifier, referrer) : null;
@@ -221,6 +224,8 @@ namespace JsEngine
 				return Fail("Error", "Cannot find module '" + specifier + "'" + (referrer.Length > 0 ? " imported from " + referrer : ""));
 
 			string key = type == null ? source.Name : source.Name + " as " + type;
+
+			m_Modules = m_Modules ?? new Dictionary<string, Module>();
 
 			if (m_Modules.TryGetValue(key, out m))
 				return true;
@@ -237,7 +242,13 @@ namespace JsEngine
 				if (!Hold(6, out own, out before))
 					return false;
 
-				bool ok = ReadJson(source.Text, own);
+				bool ok = true;
+
+				if (type == "json")
+					ok = ReadJson(source.Text, own);
+				else
+					Stack[own] = Value.Of(source.Text);
+
 				m.Own["default"] = new Cell { Value = Stack[own] };
 				m.Exports["default"] = new ModuleImport { Own = "default" };
 				m.Imported = new Module[0];

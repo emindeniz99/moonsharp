@@ -24,7 +24,7 @@ namespace JsEngine
 		public abstract void Variable(Parsing.Variable v, int slot, bool inCell, int pc);
 		public abstract void EndOfVariables(int from, int pc);
 		public abstract void Catch(int target);
-		public abstract DebugInfo Finish(Rows<Instr> code, List<int> positions, Rows<Handler> handlers, List<Parsing.Variable> cells, List<Parsing.Variable> values);
+		public abstract DebugInfo Finish(Rows<Instr> code, Rows<int> positions, Rows<Handler> handlers, Many<Parsing.Variable> cells, Many<Parsing.Variable> values);
 	}
 
 	// What only the debugger reads. A trap replaces the opcode of the first instruction of a statement. Behind the code of the function is an island for each of them:

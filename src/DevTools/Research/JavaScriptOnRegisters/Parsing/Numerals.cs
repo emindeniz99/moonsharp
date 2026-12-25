@@ -543,8 +543,9 @@ namespace JsEngine
 		}
 
 		// StringToNumber.
-		public static double ToNumber(string s)
+		public static double ToNumber(string text)
 		{
+			ReadOnlySpan<char> s = text; // the indexer of a string is a call in IL2CPP code
 			int from = 0, to = s.Length, end;
 
 			while (from < to && IsSpace(s[from])) from++;
@@ -559,25 +560,26 @@ namespace JsEngine
 
 				if (radix > 0)
 				{
-					double whole = Whole(s, from + 2, to, radix, out end);
+					double whole = Whole(text, from + 2, to, radix, out end);
 					return end == to ? whole : double.NaN;
 				}
 			}
 
-			double d = Read(s, from, to, out end);
+			double d = Read(text, from, to, out end);
 			return end == to ? d : double.NaN;
 		}
 
 		// The longest decimal number at from. If there is none end is from, and the result NaN.
-		public static double Read(string s, int from, int to, out int end)
+		public static double Read(string text, int from, int to, out int end)
 		{
+			ReadOnlySpan<char> s = text;
 			int at = from;
 			bool negative = at < to && s[at] == '-';
 
 			if (at < to && (s[at] == '-' || s[at] == '+'))
 				at++;
 
-			if (string.CompareOrdinal(s, at, "Infinity", 0, 8) == 0 && at + 8 <= to)
+			if (at < to && s[at] == 'I' && string.CompareOrdinal(text, at, "Infinity", 0, 8) == 0 && at + 8 <= to)
 			{
 				end = at + 8;
 				return negative ? double.NegativeInfinity : double.PositiveInfinity;
@@ -645,7 +647,7 @@ namespace JsEngine
 				exponent += down ? -given : given;
 			}
 
-			double d = Nearest(n, exponent, more, s, start);
+			double d = Nearest(n, exponent, more, text, start);
 			return negative ? -d : d;
 		}
 

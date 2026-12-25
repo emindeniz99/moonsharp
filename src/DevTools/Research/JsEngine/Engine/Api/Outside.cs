@@ -28,7 +28,7 @@ namespace JsEngine
 		public JsFunction JobRunner { get { return m_RunJobs; } }
 
 		// Something for the job runner: a job, or an object that is gone and that a FinalizationRegistry waits for.
-		public bool HasWork { get { return HasJobs || m_Registries.Count > 0; } }
+		public bool HasWork { get { return HasJobs || m_Registries != null && m_Registries.Count > 0; } }
 
 		public bool IsStopped { get { return m_Stopped; } }
 
@@ -39,7 +39,7 @@ namespace JsEngine
 			if (entry.IsOutermost)
 			{
 				m_HeldBytes = 0;
-				m_Kept.Clear();
+				m_Kept?.Clear();
 				StartClock();
 
 				if (m_Debugger != null)
@@ -61,12 +61,15 @@ namespace JsEngine
 
 		public void Close(ref Entry entry)
 		{
+			m_NativeTop = entry.Top;
+
 			if (!entry.IsOutermost)
 				return;
 
 			Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
 			m_Used = 0;
-			m_Result = Error = Value.Undefined;
+			m_Result.SetEmpty(Tag.Undefined);
+			Error.SetEmpty(Tag.Undefined);
 		}
 
 		// A .NET exception went through the runtime.
@@ -118,6 +121,15 @@ namespace JsEngine
 			m_HostError = e;
 			m_HostErrorObject = Error.Object;
 			return false;
+		}
+
+		// The same without a call that fails.
+		public Value ErrorOf(Exception e)
+		{
+			Value error = NewError(e.Message);
+			m_HostError = e;
+			m_HostErrorObject = error.Object;
+			return error;
 		}
 
 		// An error of a script that went through a function of C#.
@@ -210,7 +222,7 @@ namespace JsEngine
 			JsFunction f;
 			double delay = 0;
 
-			if (!FunctionArgument(at, count, 0, out f) || count > 1 && !ToNumber(ref Stack[at + 2], out delay))
+			if ((f = FunctionArgument(at, count, 0)) == null || count > 1 && !ToNumber(ref Stack[at + 2], out delay))
 				return false;
 
 			var timer = new TimerData { Id = ++m_LastTimer, Function = f, Arguments = new Value[Math.Max(0, count - 2)] };

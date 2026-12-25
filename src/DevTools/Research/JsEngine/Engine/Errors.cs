@@ -39,14 +39,14 @@ namespace JsEngine
 	// many instructions further, 1 to 3, and 6 bits how much further in the text, -32 to 31. When that is not enough, 0 and both numbers in 7 bits a byte.
 	static class Places
 	{
-		public static byte[] Pack(List<int> positions)
+		public static byte[] Pack(Rows<int> positions)
 		{
 			var bytes = new Rows<byte>();
 			int last = 0, from = -1;
 
 			for (int k = 0; k < positions.Count; k++)
 			{
-				int step = positions[k] - last;
+				int step = positions.Items[k] - last;
 
 				if (step == 0)
 					continue;
@@ -60,7 +60,7 @@ namespace JsEngine
 					Put(bytes, step < 0 ? ~step << 1 | 1 : step << 1);
 				}
 
-				last = positions[k];
+				last = positions.Items[k];
 				from = k;
 			}
 
@@ -142,17 +142,9 @@ namespace JsEngine
 		readonly TraceFrame[] m_Traced = new TraceFrame[MostTraced + 1]; // for Frames, empty outside
 		Name NameStack, NameTraceLimit;
 		JsFunction m_ErrorConstructor;
-		readonly HashSet<JsFunction> m_ErrorConstructors = new HashSet<JsFunction>();
+		readonly Many<JsFunction> m_ErrorConstructors = new Many<JsFunction>();
 		JsFunction m_ThrownIn; // where the error that is on its way was thrown
 		int m_ThrownPc;
-
-		// Data of an error is its trace, and numbers as names need that place: the text of the stack becomes a property of its own.
-		void ForgetTrace(JsObject o)
-		{
-			var trace = (Trace)o.Data;
-			Define(o, NameStack, Flags.Writable | Flags.Configurable, Value.Of(TraceText(trace.Header ?? HeaderOf(o), trace.Frames)));
-			o.Data = null;
-		}
 
 		int TraceLimit()
 		{
@@ -207,7 +199,7 @@ namespace JsEngine
 						// `new Error` itself is not a part of the way to the error.
 						if (!found)
 							found = f == until;
-						else if (f != null && (!m_ErrorConstructors.Contains(f) || count > 0))
+						else if (f != null && (m_ErrorConstructors.IndexOf(f) < 0 || count > 0))
 							all[count++] = new TraceFrame { Function = f, This = self, Pc = -1, Constructs = call.Op == Op.New };
 					}
 				}
@@ -646,10 +638,28 @@ namespace JsEngine
 
 		static string Shortened(string s) { return s.Length > 100 ? s.Substring(0, 100) + "..." : s; }
 
-		// An object by its class: #<Object>.
+		// An object by its class: #<Object>, or [object Date] if it has a toString of its own.
+		string ClassOf(JsObject o)
+		{
+			if (o.Kind == ObjectKind.Error)
+				return HeaderOf(o);
+
+			int slot = -1;
+			JsObject from = o;
+
+			for (; from != null && (slot = from.Shape.Find(NameToString)) < 0; from = from.Shape.Proto) { }
+
+			if (from == ObjectProto)
+				return "#<" + TypeName(o) + ">";
+
+			Value inner = Unbox(Value.Of(o));
+			string kind = o.Kind == ObjectKind.RegExp ? "RegExp" : inner.IsText ? "String" : inner.IsNumber ? "Number" : inner.IsBoolean ? "Boolean" : inner.Type == Tag.Symbol ? "Symbol" : o.Data is DateData ? "Date" : "Object";
+			return "[object " + PlainText(o, SymbolToStringTag, kind) + "]";
+		}
+
 		string NameOfObject(ref Value v)
 		{
-			return v.IsArray ? "[object Array]" : v.IsObject && Unbox(v).IsText ? "[object String]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? "#<" + TypeName((JsObject)v.Object) + ">" : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
+			return v.IsArray ? "[object Array]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? ClassOf((JsObject)v.Object) : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
 		}
 
 		string NameOfObject(JsObject o)
@@ -703,7 +713,7 @@ namespace JsEngine
 				if (trace.Header == null)
 					trace.Header = r.HeaderOf((JsObject)r.Stack[at].Object);
 
-				return r.Work(100 * trace.Frames.Length) && r.Return(to, Value.Of(r.TraceText(trace.Header, trace.Frames)));
+				return r.Work(100 * trace.Frames.Length) && r.Return(to, r.TraceText(trace.Header, trace.Frames));
 			}, (r, at, n, to) =>
 			{
 				if (r.Stack[at].HasProperties)
@@ -711,7 +721,7 @@ namespace JsEngine
 
 				return r.Return(to, Value.Undefined);
 			});
-			Method(m_ErrorConstructor, "isError", 1, (r, at, n, to) => { Value v = r.Argument(at, n, 0); return r.Return(to, Value.Of(v.IsObject && ((JsObject)v.Object).Kind == ObjectKind.Error)); });
+			Method(m_ErrorConstructor, "isError", 1, (r, at, n, to) => { Value v = r.Argument(at, n, 0); return r.Return(to, v.IsObject && ((JsObject)v.Object).Kind == ObjectKind.Error); });
 			Method(m_ErrorConstructor, "captureStackTrace", 2, (r, at, n, to) =>
 			{
 				JsObject o = n > 0 ? r.ObjectOf(ref r.Stack[at + 1]) : null;
@@ -767,9 +777,9 @@ namespace JsEngine
 			m_Stopped = false;
 
 			// The error of a limit has no time and no memory left for a method.
-			if (isLimit)
-				text = HeaderOf((JsObject)error.Object);
-			else if (!ToText(ref error, out text))
+			text = isLimit ? HeaderOf((JsObject)error.Object) : ToText(ref error);
+
+			if (text == null)
 				text = "an error without a text";
 
 			if (trace != null)

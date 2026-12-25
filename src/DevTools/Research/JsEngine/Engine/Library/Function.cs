@@ -27,7 +27,7 @@ namespace JsEngine
 		void SetupFunction()
 		{
 			Constructor("Function", 1, FunctionProto, (r, at, n, to) => r.FunctionFromText(at, n, to, "function"));
-			Method(FunctionProto, "toString", 0, (r, at, n, to) => r.Stack[at].IsFunction ? r.Return(to, Value.Of(SourceOf((JsFunction)r.Stack[at].Object)))
+			Method(FunctionProto, "toString", 0, (r, at, n, to) => r.Stack[at].IsFunction ? r.Return(to, SourceOf((JsFunction)r.Stack[at].Object))
 				: r.FailType("Function.prototype.toString requires that 'this' be a Function"));
 			Method(FunctionProto, "call", 1, (r, at, n, to) =>
 			{
@@ -63,7 +63,7 @@ namespace JsEngine
 			m_HasInstance = Method(FunctionProto, SymbolHasInstance, "[Symbol.hasInstance]", 1, (r, at, n, to) =>
 			{
 				Value self = r.Stack[at], v = r.Argument(at, n, 0);
-				return self.IsFunction ? r.IsInstance(ref v, ref self, to) : r.Return(to, Value.Of(false));
+				return self.IsFunction ? r.IsInstance(ref v, ref self, to) : r.Return(to, false);
 			}, Flags.None);
 
 			var thrower = new JsFunction { Name = "", Native = (r, at, n, to) => r.FailType("'caller', 'callee', and 'arguments' properties may not be accessed on strict mode functions or the arguments objects for calls to them") };
@@ -203,7 +203,7 @@ namespace JsEngine
 
 			f.Name = "bound " + name;
 			Define(f, NameName, Flags.Configurable, Value.Of(f.Name));
-			return Return(to, Value.Of(f));
+			return Return(to, f);
 		}
 
 		public bool CallBound(BoundFunction bound, int at, int n, int to)
@@ -237,6 +237,7 @@ namespace JsEngine
 			if (f.Native != null)
 			{
 				NewTarget = target;
+				m_ReadFor = null;
 				ok = f.Native(this, at, count, to) && (target == f || f.Native.Target is BoundFunction || f.Native.Target is ProxyTarget || Adopt(to, target)); // a bound one has seen to it
 			}
 			else
@@ -299,7 +300,7 @@ namespace JsEngine
 
 			for (int k = 0; k < n; k++)
 			{
-				if (!ToText(ref Stack[at + 1 + k], out text) || !HoldText(text))
+				if ((text = ToText(ref Stack[at + 1 + k])) == null || !HoldText(text))
 				{
 					m_HeldBytes = held;
 					return false;
@@ -312,11 +313,11 @@ namespace JsEngine
 			}
 
 			m_HeldBytes = held;
-			string source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
+			// Inside, the name is not known: it is compiled without one, at the same places.
+			string source = "(" + start + "          (" + parameters + "\n) {\n" + body + "\n})";
 
 			// Each part has to be right alone: "*/) {" and "/*" are none.
-			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !IsFunction("(" + start + " anonymous(\n) {\n" + body + "\n})")
-				|| parameters.Length > 0 && !IsFunction("(" + start + " anonymous(" + parameters + "\n) {\n})"))
+			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !IsFunction("(" + start + "(" + parameters + "\n) {\n})") || !IsFunction("(" + start + "(\n) {\n" + body + "\n})") || !IsFunction(source))
 				return false;
 
 			int c;
@@ -325,9 +326,11 @@ namespace JsEngine
 				return false;
 
 			var made = (JsFunction)Stack[c].Object;
+			made.Name = "anonymous";
+			made.Code.Source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
 			made.Code.Start = 1;
 			made.Code.End = source.Length - 1;
-			return Return(to, Value.Of(made));
+			return Return(to, made);
 		}
 
 		// And no more than one: "}); (function() {" would end it and begin another one.
@@ -343,8 +346,8 @@ namespace JsEngine
 			if (program == null)
 				return Fail("SyntaxError", error.Message);
 
-			var only = program.Body.Length == 1 ? program.Body[0] as Parsing.ExpressionStatement : null;
-			return only != null && only.Expression is Parsing.FunctionNode || Fail("SyntaxError", "Unexpected token '}'");
+			var all = program.Body.Length == 1 ? program.Body[0] as Parsing.ExpressionStatement : null;
+			return all != null && all.Expression is Parsing.FunctionNode || Fail("SyntaxError", "Unexpected token '}'");
 		}
 	}
 }

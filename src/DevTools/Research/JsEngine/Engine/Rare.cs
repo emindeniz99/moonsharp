@@ -72,7 +72,7 @@ namespace JsEngine
 
 					return true;
 				case Op.Callee:
-					return Return(a, Value.Of(self));
+					return Return(a, self);
 				case Op.CheckThis:
 					return !Stack[bp].IsHole || Fail("ReferenceError", "Must call super constructor in derived class before accessing 'this' or returning from derived constructor");
 				case Op.SetHome:
@@ -150,6 +150,9 @@ namespace JsEngine
 
 						if (slot < 0 && Global.IsClosed || slot >= 0 && (flags & Flags.Configurable) == 0 && (flags & (Flags.Accessor | Flags.Writable | Flags.Enumerable)) != (Flags.Writable | Flags.Enumerable))
 							return FailType("Cannot declare global function '" + name + "'");
+
+						if (i.N == 2)
+							return true;
 
 						if ((flags & Flags.Configurable) != 0)
 							flags = function.Eval ? Flags.All : Flags.Writable | Flags.Enumerable;
@@ -324,7 +327,7 @@ namespace JsEngine
 				case Op.AsyncValue:
 					return ValueAsync(a, bp + i.B);
 				case Op.AsyncClose:
-					return CloseAsync(a, bp + i.B);
+					return i.C == 0 ? CloseAsync(a, bp + i.B) : CloseRejected(a, i.C == 2 ? bp + i.B + 1 : -1);
 				case Op.KeysIn:
 					return KeysIn(a);
 				case Op.Data:
@@ -350,14 +353,14 @@ namespace JsEngine
 					{
 						string specifier, type = null;
 
-						if (!ToText(ref b, out specifier) || !TypeOf(ref Stack[bp + i.B + 1], out type))
+						if ((specifier = ToText(ref b)) == null || !TypeOf(ref Stack[bp + i.B + 1], out type))
 						{
 							if (m_Stopped)
 								return false;
 
 							JsObject failed = NewPromise();
 							RejectPromise(failed, Error);
-							return Return(a, Value.Of(failed));
+							return Return(a, failed);
 						}
 
 						return Import(specifier, type, (string)c.Object, a);
@@ -367,7 +370,7 @@ namespace JsEngine
 						if (i.N == 0)
 						{
 							Charge(PlainObject.Bytes + 100);
-							return Return(a, Value.Of(new PlainObject(m_DisposerShape) { Data = new Disposer() }));
+							return Return(a, new PlainObject(m_DisposerShape) { Data = new Disposer() });
 						}
 
 						var d = (Disposer)((PlainObject)Stack[a].Object).Data;
@@ -378,6 +381,37 @@ namespace JsEngine
 						AddError(d, b);
 						return true;
 					}
+				case Op.FindName:
+					return FindName(b, function.Names[i.C], a);
+				case Op.GetHeld:
+					return GetHeld(b, function.Names[i.C], i.N != 0, a);
+				case Op.SetHeld:
+					return SetHeld(Stack[a], function.Names[i.B], c);
+				case Op.HeldThis:
+					return Return(a, b.IsObject && ((PlainObject)b.Object).Data is EvalVariables ? Value.Undefined : b);
+				case Op.ToObject:
+					{
+						JsObject o;
+						return ToObject(Stack[a], out o) && Return(a, ValueOf(o));
+					}
+				case Op.EvalVariables:
+					Charge(PlainObject.Bytes);
+					return Return(a, new PlainObject(NewRoot(null)) { Data = new EvalVariables() });
+				case Op.DeclareIn:
+					{
+						JsObject o = ObjectOf(ref Stack[a]);
+
+						if (i.N != 0 || o.Shape.Find(function.Names[i.B]) < 0)
+							Define(o, function.Names[i.B], Flags.All, i.N != 0 ? c : Value.Undefined);
+
+						return true;
+					}
+				case Op.IsEval:
+					return Return(a, b.IsFunction && b.Object == m_Eval);
+				case Op.DirectEval:
+					return DirectEval(function.Sites[function.Code[m_Pc].A], bp, b, bp + i.C, a);
+				case Op.Site:
+					return true;
 				case Op.Steps:
 					return Work(i.A);
 				case Op.UsingEnd:

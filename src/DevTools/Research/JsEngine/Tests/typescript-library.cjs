@@ -5,7 +5,7 @@ const fs = require('fs'), os = require('os'), path = require('path'), { spawnSyn
 const [dir, engine] = process.argv.slice(2, 4), app = process.argv.slice(process.argv.indexOf('--') + 1), ts = require(path.join(dir, 'lib/typescript.js'));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-')), config = ts.readConfigFile(path.join(engine, 'types/tsconfig.json'), ts.sys.readFile).config;
 // An object of each kind, where the class alone does not show all that an object has.
-const samples = { Error: 'new Error("", { cause: 1 })', AggregateError: 'new AggregateError([], "", { cause: 1 })', RegExp: '/x/', String: 'Object("")', Function: 'function f() {}', Generator: '(function*() {})()',
+const samples = { Error: 'new Error("", { cause: 1 })', AggregateError: 'new AggregateError([], "", { cause: 1 })', SuppressedError: 'new SuppressedError(1, 2)', RegExp: '/x/', String: 'Object("")', Function: 'function f() {}', Generator: '(function*() {})()',
   ArrayIterator: '[][Symbol.iterator]()', AsyncGenerator: '(async function*() {})()', RegExpExecArray: '/(?<a>x)/d.exec("x")' };
 const empty = path.join(tmp, 'empty.ts'); fs.writeFileSync(empty, '');
 const options = ts.convertCompilerOptionsFromJson(config.compilerOptions, tmp).options;

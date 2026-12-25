@@ -102,6 +102,18 @@ namespace JsEngine
 		}
 	}
 
+	// The elements of an object whose Data is something else, a Date or an error, as a property that nobody sees.
+	static class HiddenItems
+	{
+		public static readonly Name Name = new Name(null, "#elements", 0x23, true);
+
+		public static JsArray Of(JsObject o)
+		{
+			int slot = o.Shape != null ? o.Shape.Find(Name) : -1;
+			return slot >= 0 ? (JsArray)o.Slot(slot).Object : null;
+		}
+	}
+
 	// Properties with all that the standard says of them: own ones, their descriptors, their order. What the loop and Properties.cs do in a hurry is the same for
 	// plain ones.
 	sealed partial class Runtime
@@ -319,13 +331,7 @@ namespace JsEngine
 
 			if (elements == null)
 			{
-				if (o.Data is Trace)
-					ForgetTrace(o);
-				else if (o.Data != null)
-					return FailType("elements of an object of this kind are not there yet");
-
-				Charge(JsArray.Bytes);
-				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0);
+				elements = AddElements(o);
 			}
 
 			if (at < elements.Length)
@@ -436,7 +442,10 @@ namespace JsEngine
 					return d.Setter != null ? CallWith(d.Setter, Value.Of(o), 1, value, Top()) : Refuse("Cannot set property " + at + " of " + NameOfObject(o) + " which has only a getter");
 
 				if ((d.Flags & Flags.Writable) == 0)
-					return Refuse("Cannot assign to read only property '" + at + "' of object '" + NameOfObject(o) + "'");
+				{
+					Value self = Value.Of(o);
+					return Refuse(ReadOnly(at, ref self));
+				}
 
 				if (x == o)
 					return PlaceItem(o, at, ref value);
@@ -567,6 +576,19 @@ namespace JsEngine
 
 			if (elements != null)
 			{
+				// An element of `arguments` that cannot be written any more keeps what the parameter has now.
+				if ((keep & Flags.Writable) == 0)
+					foreach (int at in new List<int>(elements.Odd.Accessors))
+					{
+						Accessor pair = elements.Odd.AccessorAt(at);
+
+						if (pair.Cell == null)
+							continue;
+
+						elements.Items[at] = pair.Cell.Value;
+						elements.Odd.Set(at, elements.Odd.FlagsOf(at), null);
+					}
+
 				elements.Odd.Restrict(keep);
 
 				if (elements == o && (keep & Flags.Writable) == 0)

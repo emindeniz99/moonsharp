@@ -14,8 +14,9 @@ namespace JsEngine
 		// How many characters one call prints before the rest becomes "...", how many of an object, and how deep the objects in it are shown.
 		public int ConsoleLength = 100000, ConsoleObjectLength = 10000, ConsoleDepth = 2;
 
-		readonly Dictionary<string, System.Diagnostics.Stopwatch> m_Timers = new Dictionary<string, System.Diagnostics.Stopwatch>();
-		readonly Dictionary<string, int> m_Counters = new Dictionary<string, int>();
+		// Null until a script counts or times: the first Dictionary of two types costs IL2CPP more than the whole console.
+		Dictionary<string, System.Diagnostics.Stopwatch> m_Timers;
+		Dictionary<string, int> m_Counters;
 		string m_Indentation = "";
 
 		const int MostLabels = 1000;
@@ -25,8 +26,11 @@ namespace JsEngine
 			var o = new PlainObject(ObjectShape);
 			Define(Global, NameOf("console", true), Flags.Writable | Flags.Configurable, Value.Of(o));
 
-			foreach (ConsoleLevel level in new[] { ConsoleLevel.Log, ConsoleLevel.Info, ConsoleLevel.Warn, ConsoleLevel.Error, ConsoleLevel.Debug })
-				Method(o, level.ToString().ToLowerInvariant(), 0, (r, at, n, to) => r.Print(level, at, 0, n, "", to));
+			Method(o, "log", 0, (r, at, n, to) => r.Print(ConsoleLevel.Log, at, 0, n, "", to));
+			Method(o, "info", 0, (r, at, n, to) => r.Print(ConsoleLevel.Info, at, 0, n, "", to));
+			Method(o, "warn", 0, (r, at, n, to) => r.Print(ConsoleLevel.Warn, at, 0, n, "", to));
+			Method(o, "error", 0, (r, at, n, to) => r.Print(ConsoleLevel.Error, at, 0, n, "", to));
+			Method(o, "debug", 0, (r, at, n, to) => r.Print(ConsoleLevel.Debug, at, 0, n, "", to));
 
 			Method(o, "trace", 0, (r, at, n, to) =>
 			{
@@ -57,6 +61,7 @@ namespace JsEngine
 				if (!r.LabelArgument(at, n, out label))
 					return false;
 
+				r.m_Counters = r.m_Counters ?? new Dictionary<string, int>();
 				r.m_Counters.TryGetValue(label, out count);
 
 				if (r.m_Counters.Count >= MostLabels)
@@ -72,7 +77,7 @@ namespace JsEngine
 			Method(o, "countReset", 0, (r, at, n, to) =>
 			{
 				string label;
-				return r.LabelArgument(at, n, out label) && (r.m_Counters.Remove(label) ? r.Return(to, Value.Undefined) : r.Print(ConsoleLevel.Warn, "Warning: Count for '" + label + "' does not exist", to));
+				return r.LabelArgument(at, n, out label) && (r.m_Counters != null && r.m_Counters.Remove(label) ? r.Return(to, Value.Undefined) : r.Print(ConsoleLevel.Warn, "Warning: Count for '" + label + "' does not exist", to));
 			});
 			Method(o, "time", 0, (r, at, n, to) =>
 			{
@@ -80,6 +85,8 @@ namespace JsEngine
 
 				if (!r.LabelArgument(at, n, out label))
 					return false;
+
+				r.m_Timers = r.m_Timers ?? new Dictionary<string, System.Diagnostics.Stopwatch>();
 
 				if (r.m_Timers.ContainsKey(label))
 					return r.Print(ConsoleLevel.Warn, "Warning: Label '" + label + "' already exists for console.time()", to);
@@ -138,7 +145,7 @@ namespace JsEngine
 		bool LabelArgument(int at, int count, out string label)
 		{
 			label = "default";
-			return count == 0 || Stack[at + 1].IsUndefined || ToText(ref Stack[at + 1], out label);
+			return count == 0 || Stack[at + 1].IsUndefined || (label = ToText(ref Stack[at + 1])) != null;
 		}
 
 		bool PrintTime(int at, int count, int to, string method)
@@ -152,18 +159,18 @@ namespace JsEngine
 			if (Console == null)
 			{
 				if (method == "timeEnd")
-					m_Timers.Remove(label);
+					m_Timers?.Remove(label);
 
 				return Return(to, Value.Undefined);
 			}
 
-			if (!m_Timers.TryGetValue(label, out since))
+			if (m_Timers == null || !m_Timers.TryGetValue(label, out since))
 				return Print(ConsoleLevel.Warn, "Warning: No such label '" + label + "' for console." + method + "()", to);
 
 			double ms = since.Elapsed.TotalMilliseconds;
 
 			if (method == "timeEnd")
-				m_Timers.Remove(label);
+				m_Timers?.Remove(label);
 			else if (count > 1 && !Format(at, 1, count, out text))
 				return false;
 
@@ -269,7 +276,7 @@ namespace JsEngine
 
 						if (v.Is(Tag.Symbol))
 							text = v.Object.ToString();
-						else if (!ToText(ref self, out text))
+						else if ((text = ToText(ref self)) == null)
 							return false;
 
 						Append(b, text, 0, text.Length);

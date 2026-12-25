@@ -311,6 +311,9 @@ namespace JsEngine
 					return null;
 			}
 
+			if (proto == null && !IsAlive(f))
+				return null;
+
 			if (proto == null && otherwise != null)
 				return RootOf(otherwise);
 
@@ -322,11 +325,56 @@ namespace JsEngine
 			return shape;
 		}
 
+		JsFunction m_ReadFor; // whose prototype ReadPrototype got already
+		Shape m_ReadShape;
+
+		bool HasPrototype(JsFunction target, Shape shape)
+		{
+			m_ReadFor = target;
+			m_ReadShape = shape;
+			return true;
+		}
+
+		// For a constructor that calls scripts: the standard reads the prototype for the new object before that, and only a getter can tell.
+		// from: what NewTarget was at the start, when a script ran since then.
+		bool ReadPrototype(JsObject usual, JsFunction from = null)
+		{
+			JsFunction target = from ?? NewTarget;
+
+			if (target == null || target.Instance != null)
+				return true;
+
+			Shape shape = MakeInstance(target, usual);
+
+			if (!ReferenceEquals(NewTarget, target))
+				NewTarget = target;
+
+			return shape != null && HasPrototype(target, shape);
+		}
+
+		// The usual prototype is that of the realm of a function, and a proxy that was revoked has none.
+		bool IsAlive(JsFunction f)
+		{
+			while (f != null && f.Native != null)
+			{
+				var bound = f.Native.Target as BoundFunction;
+				var proxy = f.Native.Target as ProxyTarget;
+
+				if (proxy != null && proxy.Target == null)
+					return FailType("Cannot perform 'get' on a proxy that has been revoked");
+
+				f = bound != null ? bound.Target : proxy != null ? proxy.Target as JsFunction : null;
+			}
+
+			return true;
+		}
+
 		// What a class of the library made for a class of a script that extends it.
 		bool Adopt(int at, JsFunction target)
 		{
 			JsObject o = ObjectOf(ref Stack[at]);
-			Shape shape = target.Instance ?? MakeInstance(target, o.Shape.Proto);
+			Shape shape = target.Instance ?? (target == m_ReadFor ? m_ReadShape : MakeInstance(target, o.Shape.Proto));
+			m_ReadFor = null;
 			return shape != null && (shape.Proto == o.Shape.Proto || SetPrototype(o, shape.Proto));
 		}
 
@@ -398,6 +446,8 @@ namespace JsEngine
 			return Put(ref self, name, ref value);
 		}
 
+		readonly PlainObject m_ArrayMirror = new PlainObject(null), m_FunctionMirror = new PlainObject(null);
+
 		static void Remember(ref PropertyCache c, Shape shape, PlainObject holder, int slot, Shape next, int epoch)
 		{
 			c.Shape = shape;
@@ -407,14 +457,35 @@ namespace JsEngine
 			c.Epoch = epoch;
 		}
 
+		// The same for a getter or a setter of a prototype. Shape stays null, so that the loop does not take its slot for a value.
+		static void RememberAccessor(ref PropertyCache c, Shape shape, PlainObject holder, int slot, int epoch)
+		{
+			Remember(ref c, null, holder, slot, shape, epoch);
+		}
+
+		bool IsRemembered(ref Value v, ref PropertyCache c)
+		{
+			return c.Shape == null && c.Epoch == Epoch && v.IsObject && ((PlainObject)v.Object).Shape == c.Next;
+		}
+
 		bool ReadField(ref Value v, ref PropertyCache c, Name name, int to)
 		{
+			// A method of a text: the loop looks at objects only.
+			if (v.IsString && StringProto.Shape == c.Shape && c.Holder == null && c.Epoch == Epoch && c.Slot >= 0)
+			{
+				Stack[to].Set(ref StringProto.At(c.Slot));
+				return true;
+			}
+
+			if (IsRemembered(ref v, ref c))
+				return CallGetter((Accessor)c.Holder.At(c.Slot).Object, v, to);
+
 			JsObject start = v.IsString ? StringProto : StartOf(ref v, name, "read");
 
 			if (start == null)
 				return false;
 
-			// The cache of a method of a text or a function: the loop looks at objects only.
+			// The same for a function.
 			if (start.Shape == c.Shape && c.Epoch == Epoch && c.Slot >= 0)
 			{
 				Stack[to].Set(ref (c.Holder != null ? ref c.Holder.At(c.Slot) : ref start.Slot(c.Slot)));
@@ -442,6 +513,8 @@ namespace JsEngine
 				if (slot < 0)
 					continue;
 
+				var holder = o as PlainObject;
+
 				if ((o.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
 				{
 					var pair = (Accessor)o.Slot(slot).Object;
@@ -452,14 +525,25 @@ namespace JsEngine
 						m_LengthShape = start.Shape;
 						m_LengthEpoch = Epoch;
 					}
+					else if (o != start && !start.Shape.IsOwn && holder != null)
+						RememberAccessor(ref c, start.Shape, holder, slot, Epoch);
 
 					return CallGetter(pair, v, to);
 				}
 
-				var holder = o as PlainObject;
+				if (o == ArrayProto || o == FunctionProto)
+				{
+					// The loop reads from a PlainObject: one that has the same values behind its first ones.
+					holder = o == ArrayProto ? m_ArrayMirror : m_FunctionMirror;
+					holder.Slots = o.Slots;
+					slot += PlainObject.Inline;
+				}
 
 				if (o == start || !start.Shape.IsOwn && holder != null)
-					Remember(ref c, start.Shape, o == start ? null : holder, slot, null, Epoch);
+					Remember(ref c, start.Shape, o == start ? null : holder, o == start ? start.Shape.Find(name) : slot, null, Epoch);
+
+				if (holder != o)
+					slot = o.Shape.Find(name);
 
 				Stack[to].Set(ref o.Slot(slot));
 				return true;
@@ -467,6 +551,14 @@ namespace JsEngine
 
 			if (EndsAtProxy(start))
 				return GetKey(start, -1, name, v, to);
+
+			JsArray above = name == NameLength ? ArrayAbove(start) : null;
+
+			if (above != null)
+			{
+				Stack[to].SetNumber(above.Length);
+				return true;
+			}
 
 			if (!start.Shape.IsOwn)
 				Remember(ref c, start.Shape, null, -1, null, Epoch);
@@ -542,6 +634,15 @@ namespace JsEngine
 			return true;
 		}
 
+		// Object.create(Array.prototype).length: an array has it in no shape.
+		JsArray ArrayAbove(JsObject o)
+		{
+			while (o != null && o.Kind != ObjectKind.Array)
+				o = o.Shape.Proto;
+
+			return o as JsArray;
+		}
+
 		bool CallGetter(Accessor pair, Value self, int to)
 		{
 			if (pair.Getter != null)
@@ -590,6 +691,14 @@ namespace JsEngine
 
 				if (EndsAtProxy(start))
 					return GetKey(start, -1, name, self, to);
+
+				JsArray above = name == NameLength ? ArrayAbove(start) : null;
+
+				if (above != null)
+				{
+					Stack[to].SetNumber(above.Length);
+					return true;
+				}
 			}
 
 			Stack[to].SetEmpty(Tag.Undefined);
@@ -599,17 +708,19 @@ namespace JsEngine
 		// "12" is the same key as 12.
 		public static int IndexOf(string key)
 		{
-			if (key.Length == 0 || key.Length > 9 || key[0] < '0' || key[0] > '9' || (key[0] == '0' && key.Length > 1))
+			ReadOnlySpan<char> s = key;
+
+			if (s.Length == 0 || s.Length > 9 || s[0] < '0' || s[0] > '9' || s[0] == '0' && s.Length > 1)
 				return -1;
 
 			int n = 0;
 
-			foreach (char c in key)
+			for (int k = 0; k < s.Length; k++)
 			{
-				if (c < '0' || c > '9')
+				if (s[k] < '0' || s[k] > '9')
 					return -1;
 
-				n = 10 * n + (c - '0');
+				n = 10 * n + (s[k] - '0');
 			}
 
 			return n;
@@ -640,7 +751,7 @@ namespace JsEngine
 			if (key.HasProperties)
 				return ToPrimitive(ref key, true, out simple) && KeyOf(ref simple, add, out at, out name);
 
-			if (!ToText(ref key, out text))
+			if ((text = ToText(ref key)) == null)
 				return false;
 
 			at = IndexOf(text);
@@ -652,7 +763,20 @@ namespace JsEngine
 		}
 
 		// The elements of an object, or null.
-		static JsArray ElementsOf(JsObject o) { return o as JsArray ?? o.Data as JsArray; }
+		static JsArray ElementsOf(JsObject o) { return o as JsArray ?? o.Data as JsArray ?? (o.Data != null ? HiddenItems.Of(o) : null); }
+
+		JsArray AddElements(JsObject o)
+		{
+			Charge(JsArray.Bytes);
+			var elements = new JsArray(ArrayShape, new Value[0], 0);
+
+			if (o.Data == null)
+				o.Data = elements;
+			else
+				AddProperty(o, HiddenItems.Name, Flags.None, Value.Of(elements));
+
+			return elements;
+		}
 
 		static bool FindItem(JsObject from, int at, out Value value)
 		{
@@ -745,10 +869,23 @@ namespace JsEngine
 			if (!ToNumber(ref value, out d))
 				return false;
 
-			var view = (ElementView)o.Data;
+			((ElementView)o.Data).TrySet(at, d);
+			return true;
+		}
 
-			if ((uint)at < (uint)view.Length)
-				view.Set(at, d);
+		// o[key] of a typed array; false: it is none.
+		bool ReadView(PlainObject o, double key, int to)
+		{
+			if (o.Kind != ObjectKind.View)
+				return false;
+
+			int at = (int)key;
+			double d;
+
+			if (at == key && ((ElementView)o.Data).TryGet(at, out d))
+				Stack[to].SetNumber(d);
+			else
+				Stack[to].SetEmpty(Tag.Undefined);
 
 			return true;
 		}
@@ -758,18 +895,8 @@ namespace JsEngine
 			int at;
 			Name name;
 
-			if (key.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
-			{
-				var view = (ElementView)((PlainObject)v.Object).Data;
-				at = (int)key.Number;
-
-				if (at == key.Number && (uint)at < (uint)view.Length)
-					Stack[to].SetNumber(view.Get(at));
-				else
-					Stack[to].SetEmpty(Tag.Undefined);
-
+			if (key.IsNumber && v.IsObject && ReadView((PlainObject)v.Object, key.Number, to))
 				return true;
-			}
 
 			if (v.IsNullish)
 			{
@@ -779,7 +906,7 @@ namespace JsEngine
 				if (key.HasProperties)
 					return FailType("Cannot read properties of " + TextOf(v));
 
-				return ToText(ref key, out text) && StartOf(ref v, NameOf(text, true), "read") != null;
+				return (text = ToText(ref key)) != null && StartOf(ref v, NameOf(text, true), "read") != null;
 			}
 
 			// An object as a map: the same as below, without the ways that it does not need.
@@ -868,7 +995,7 @@ namespace JsEngine
 				if (key.HasProperties)
 					return FailType("Cannot use 'in' operator to search for '" + ReceiverText(key) + "' in " + TextOf(v));
 
-				return ToText(ref key, out text) && ToText(ref v, out other) && FailType("Cannot use 'in' operator to search for '" + text + "' in " + other);
+				return (text = ToText(ref key)) != null && (other = ToText(ref v)) != null && FailType("Cannot use 'in' operator to search for '" + text + "' in " + other);
 			}
 
 			bool isArray = v.IsArray;
@@ -881,10 +1008,10 @@ namespace JsEngine
 			if (name != null && name.IsPrivate)
 			{
 				JsObject holder = PrivateHolder(o, name);
-				return Return(to, Value.Of(holder != null && holder.Shape.Find(name) >= 0));
+				return Return(to, holder != null && holder.Shape.Find(name) >= 0);
 			}
 
-			bool found = isArray && name == NameLength;
+			bool found = name == NameLength && ArrayAbove(o) != null;
 			JsObject view = ViewFor(o, at, name);
 
 			if (view != null)
@@ -895,7 +1022,7 @@ namespace JsEngine
 			}
 
 			if (!found && EndsAtProxy(o))
-				return HasKey(o, at, name, out found) && Return(to, Value.Of(found));
+				return HasKey(o, at, name, out found) && Return(to, found);
 
 			for (; o != null && !found; o = Above(o))
 			{
@@ -911,6 +1038,14 @@ namespace JsEngine
 
 		bool WriteField(ref Value v, ref PropertyCache c, Name name, ref Value value, bool defines = false)
 		{
+			if (!defines && IsRemembered(ref v, ref c))
+			{
+				JsFunction setter = ((Accessor)c.Holder.At(c.Slot).Object).Setter;
+
+				if (setter != null)
+					return CallWith(setter, v, 1, value, Top());
+			}
+
 			JsObject o = StartOf(ref v, name, "set");
 
 			if (o == null)
@@ -944,14 +1079,46 @@ namespace JsEngine
 
 				Define(o, name, Flags.All, value);
 			}
-			else if (!Put(ref v, name, ref value))
-				return false;
+			else
+			{
+				bool calls = slot < 0 && FindSetter(ref c, before, name);
+
+				if (!Put(ref v, name, ref value))
+					return false;
+
+				if (calls)
+					return true; // what it did is not what the next assignment does
+			}
 
 			// A name was added, and nothing else happened: the next object of this shape can do the same.
 			if (v.HasItems && slot < 0 && epoch == Epoch && !o.Shape.IsOwn && o.Shape == before.With(name) && !EndsAtProxy(o))
 				Remember(ref c, before, null, before.Count, o.Shape, epoch);
 
 			return true;
+		}
+
+		// Whether an assignment is going to call a setter of a prototype. Remembers it.
+		bool FindSetter(ref PropertyCache c, Shape shape, Name name)
+		{
+			for (JsObject o = shape.IsOwn ? null : shape.Proto; o != null; o = o.Shape.Proto)
+			{
+				int slot = o.Shape.Find(name);
+
+				if (slot < 0)
+					continue;
+
+				var holder = o as PlainObject;
+
+				if ((o.Shape.FlagsOf(slot) & Flags.Accessor) == 0)
+					return false;
+
+				if (holder != null)
+					RememberAccessor(ref c, shape, holder, slot, Epoch);
+
+				return true;
+			}
+
+			return false;
 		}
 
 		// v[name] = value.
@@ -993,7 +1160,8 @@ namespace JsEngine
 				if ((flags & Flags.Writable) == 0)
 					return Refuse(ReadOnly(name, ref v));
 
-				if (o != start)
+				// For a number or a text the search starts at its prototype, which is not what is written to.
+				if (o != start || !v.HasProperties)
 					break;
 
 				o.Slot(slot).Set(ref value);
@@ -1018,7 +1186,11 @@ namespace JsEngine
 		{
 			double d;
 
-			if (!ToNumber(ref value, out d))
+			if (o.Odd != null && o.Odd.LengthIsFixed)
+				return Refuse("Cannot assign to read only property 'length' of object '[object Array]'");
+
+			// The standard converts it two times, which only an object can see.
+			if (!ToNumber(ref value, out d) || value.HasProperties && !ToNumber(ref value, out d))
 				return false;
 
 			if (d < 0 || d != Math.Floor(d) || d > uint.MaxValue)
@@ -1092,16 +1264,10 @@ namespace JsEngine
 
 			if (elements == null)
 			{
-				if (o.Data is Trace)
-					ForgetTrace(o);
-				else if (o.Data != null)
-					return FailType("elements of an object of this kind are not there yet");
-
 				if (o.IsClosed)
 					return Refuse("Cannot add property " + at + ", object is not extensible");
 
-				Charge(JsArray.Bytes);
-				o.Data = elements = new JsArray(ArrayShape, new Value[0], 0);
+				elements = AddElements(o);
 			}
 
 			return SetItem(elements, at, ref value, o == elements);
@@ -1115,7 +1281,7 @@ namespace JsEngine
 
 			if (at >= o.Items.Length)
 			{
-				if (isArray ? at > o.Length + 1000000L : at > 1024 && at > 4L * o.Length)
+				if (isArray ? at > o.Length + 1000000L : at > 1024 && at > o.Length + o.Length / 4) // 1 << 11, 1 << 12 .., the flags of an enum, are far
 				{
 					if (isArray)
 						return Fail("RangeError", "arrays with holes as large as this are not there yet");
@@ -1138,8 +1304,25 @@ namespace JsEngine
 			if (at - o.Length > 1024 && !Work(at - o.Length >> 3))
 				return false;
 
+			var far = isArray ? null : o.Data as Dictionary<int, Cell>; // only places behind Length
+
 			for (; o.Length < at; o.Length++)
-				o.Items[o.Length].SetEmpty(Tag.Hole);
+			{
+				Cell there;
+
+				if (far != null && far.TryGetValue(o.Length, out there))
+				{
+					o.Items[o.Length].Set(ref there.Value);
+					far.Remove(o.Length);
+				}
+				else
+				{
+					o.Items[o.Length].SetEmpty(Tag.Hole);
+				}
+			}
+
+			if (far != null)
+				far.Remove(at);
 
 			o.Items[at].Set(ref value);
 
@@ -1213,7 +1396,13 @@ namespace JsEngine
 			if (m_HasProxy && ProxyOf(o) != null)
 			{
 				bool done;
-				return DeleteKey(o, at, name, out done) && Return(to, Value.Of(done)) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
+				return DeleteKey(o, at, name, out done) && Return(to, done) && (done || Refuse("'deleteProperty' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
+			}
+
+			if (self.IsText && (name == NameLength || at >= 0 && at < Rope.LengthOf(self.Object)))
+			{
+				Stack[to].SetBoolean(false);
+				return Refuse("Cannot delete property '" + KeyText(at, name) + "' of [object String]");
 			}
 
 			if (o == null)
@@ -1266,7 +1455,7 @@ namespace JsEngine
 					if ((o.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
 					{
 						Stack[to].SetBoolean(false);
-						return Refuse("Cannot delete property '" + name + "' of " + NameOfObject(ref self));
+						return Refuse("Cannot delete property '" + name + "' of " + (self.IsFunction ? Shortened(TextOf(self)) : NameOfObject(ref self)));
 					}
 
 					Rebuild(o, o.Shape.Proto, slot, true, 0);
@@ -1319,7 +1508,7 @@ namespace JsEngine
 			}
 
 			if (!v.HasProperties)
-				return Return(to, Value.Of(false));
+				return Return(to, false);
 
 			Value self = v;
 			int at = Top();
@@ -1334,11 +1523,14 @@ namespace JsEngine
 
 			bool found = false;
 
-			while (!found && Work(1) && PrototypeOf(o, out o) && o != null)
-				found = o == proto;
+			do
+			{
+				if (!Work(1) || !PrototypeOf(o, out o))
+					return false;
 
-			if (o != null && !found)
-				return false; // a proxy, or the time is over
+				found = o == proto;
+			}
+			while (!found && o != null);
 
 			Stack[to].SetBoolean(found);
 			return true;

@@ -62,7 +62,7 @@ namespace JsEngine
 				return false;
 
 			foreach (ModuleSpecifier one in i.Specifiers)
-				if (scope.FindHere(NameOf(one.Local)).Used)
+				if (((Identifier)one.Local).Variable.Used)
 					return false;
 
 			return true;
@@ -89,7 +89,7 @@ namespace JsEngine
 		{
 			Variable v = id.Variable;
 			bool isLet = v.Kind != VariableKind.Class && v.Kind != VariableKind.Function;
-			bool isNew = holder == null && m_Types.Made.Add(v) && isLet;
+			bool isNew = holder == null && m_Types.Made.Add(v) && isLet && v.Scope.Kind != ScopeKind.Script; // another script can have it
 			int o = Temporary(), save = m_Next, over = -1;
 
 			if (!isNew)
@@ -105,20 +105,32 @@ namespace JsEngine
 			m_Objects.Add(new ObjectLiteral { Keys = new Name[0] });
 			Emit(Op.NewObject, o, 0, m_Objects.Count - 1);
 
+			// Only a new one: a class can have inherited the namespace that is there.
+			if (holder != null)
+				Emit(Op.SetField, ReadVariable(holder, Temporary()), Cache(id.Name), o);
+
 			if (over >= 0)
 				Patch(over, Here);
 
 			if (isLet)
 				Write(id, o, true);
 
-			if (holder != null)
-				Emit(Op.SetField, ReadVariable(holder, Temporary()), Cache(id.Name), o);
-
 			m_Next = save;
 			return o;
 		}
 
 		// ---- enum ----
+
+		static bool IsTextMember(Expression x, TSEnumDeclaration e, HashSet<string> texts)
+		{
+			var id = x as Identifier;
+			var b = x as BinaryExpression;
+
+			if (b != null && b.Operator == Operator.Add)
+				return IsTextMember(b.Left, e, texts) || IsTextMember(b.Right, e, texts);
+
+			return id != null ? id.Variable != null && id.Variable.Holder == e.Object && texts.Contains(id.Name) : IsText(x);
+		}
 
 		void Enum(TSEnumDeclaration e, Variable holder = null)
 		{
@@ -133,6 +145,7 @@ namespace JsEngine
 
 			EnterScope(e.Scope);
 			WriteVariable(e.Object, o, true);
+			var texts = new HashSet<string>(); // the members that are texts by the look of it, which have no way back from the value to the name
 			Value next = Value.Of(0.0); // of a member without a value; undefined after one that is no known number
 
 			foreach (TSEnumMember m in e.Members)
@@ -150,7 +163,9 @@ namespace JsEngine
 
 				Emit(Op.DefineElem, o, ~Constant(Value.Of(name)), rk);
 
-				if (isKnown ? !value.IsText : !IsText(m.Initializer))
+				if (isKnown ? value.IsText : IsTextMember(m.Initializer, e, texts))
+					texts.Add(name);
+				else
 					Emit(Op.DefineElem, o, rk, ~Constant(Value.Of(name)));
 
 				m_Next = save;
@@ -237,24 +252,7 @@ namespace JsEngine
 							return text.Length <= LongestKnown;
 						}
 
-						double x = v.Number, y = r.Number;
-						int i = Runtime.ToInt32(x), n = Runtime.ToInt32(y);
-
-						switch (b.Operator)
-						{
-							case Operator.Add: v = Value.Of(x + y); return true;
-							case Operator.Subtract: v = Value.Of(x - y); return true;
-							case Operator.Multiply: v = Value.Of(x * y); return true;
-							case Operator.Divide: v = Value.Of(x / y); return true;
-							case Operator.BitOr: v = Value.Of((double)(i | n)); return true;
-							case Operator.BitAnd: v = Value.Of((double)(i & n)); return true;
-							case Operator.BitXor: v = Value.Of((double)(i ^ n)); return true;
-							case Operator.ShiftLeft: v = Value.Of((double)(i << (n & 31))); return true;
-							case Operator.ShiftRight: v = Value.Of((double)(i >> (n & 31))); return true;
-							case Operator.ShiftRightUnsigned: v = Value.Of((double)((uint)i >> (n & 31))); return true;
-						}
-
-						return false; // % and ** give a number when they run, which is enough
+						return Calculate(b.Operator, v.Number, r.Number, out v);
 					}
 			}
 
@@ -268,6 +266,28 @@ namespace JsEngine
 			bool isThere = values.TryGetValue(key, out cell);
 			v = isThere ? cell.Value : Value.Undefined;
 			return isThere;
+		}
+
+		static bool Calculate(Operator o, double x, double y, out Value v)
+		{
+			int i = Runtime.ToInt32(x), n = Runtime.ToInt32(y);
+			v = Value.Undefined;
+
+			switch (o)
+			{
+				case Operator.Add: v = Value.Of(x + y); return true;
+				case Operator.Subtract: v = Value.Of(x - y); return true;
+				case Operator.Multiply: v = Value.Of(x * y); return true;
+				case Operator.Divide: v = Value.Of(x / y); return true;
+				case Operator.BitOr: v = Value.Of((double)(i | n)); return true;
+				case Operator.BitAnd: v = Value.Of((double)(i & n)); return true;
+				case Operator.BitXor: v = Value.Of((double)(i ^ n)); return true;
+				case Operator.ShiftLeft: v = Value.Of((double)(i << (n & 31))); return true;
+				case Operator.ShiftRight: v = Value.Of((double)(i >> (n & 31))); return true;
+				case Operator.ShiftRightUnsigned: v = Value.Of((double)((uint)i >> (n & 31))); return true;
+			}
+
+			return false; // % and ** give a number when they run, which is enough
 		}
 
 		// E.A or E["A"] of an enum that was compiled before this place.
@@ -293,14 +313,6 @@ namespace JsEngine
 		// namespace N { .. } is a function that is called with the object of N. Without code in it there is no N either.
 		void Namespace(TSModuleDeclaration n, Variable holder = null)
 		{
-			if (!HasCode(n))
-			{
-				if (holder == null && n.Id.Variable.Kind == VariableKind.Let && !m_Types.Made.Contains(n.Id.Variable))
-					Write(n.Id, ~Constant(Value.Undefined), true);
-
-				return;
-			}
-
 			int o = SharedObject(n.Id, holder), f = Temporary(3);
 			var inner = new Compiler(m_Runtime, this, n.Scope, FunctionKind.Function) { m_Position = n.Start };
 			int target = inner.Temporary();
@@ -345,22 +357,13 @@ namespace JsEngine
 			Emit(Op.Call, f, f, 1, 1);
 		}
 
-		static bool HasCode(TSModuleDeclaration n)
-		{
-			foreach (Statement s in n.Body)
-			{
-				Statement d = s is ExportNamedDeclaration ? ((ExportNamedDeclaration)s).Declaration : s;
-
-				if (d != null && d.Kind != NodeKind.EmptyStatement && (d.Kind != NodeKind.TSModuleDeclaration || HasCode((TSModuleDeclaration)d)))
-					return true;
-			}
-
-			return false;
-		}
-
 		// import a = N.b.c: a constant. When N has only types there is none, and no code can use it.
 		void Alias(TSImportEqualsDeclaration a)
 		{
+			// It can stand for a type.
+			if (a.IsType || !a.Id.Variable.Used && !a.Export)
+				return;
+
 			int save = m_Next;
 			Write(a.Id, Operand(a.Reference), true);
 			m_Next = save;

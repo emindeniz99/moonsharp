@@ -123,7 +123,8 @@ namespace JsEngine
 
 				for (int k = from + 2; k < to && radix > 0; k++)
 				{
-					int digit = Uri.IsHexDigit(s[k]) ? Uri.FromHex(s[k]) : 99;
+					int letter = s[k] | 0x20; // not Uri.FromHex: all of System.Uri would come into a player with it, 90 KB of a download
+					int digit = s[k] >= '0' && s[k] <= '9' ? s[k] - '0' : letter >= 'a' && letter <= 'f' ? letter - 'a' + 10 : 99;
 
 					if (digit >= radix)
 						return double.NaN;

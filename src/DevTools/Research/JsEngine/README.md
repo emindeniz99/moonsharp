@@ -32,10 +32,34 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   accessors, computed and private names; destructuring; spread; `switch`, `for-in`, `for-of`, labels, `?.`, `??`, templates and all assignment operators. `language.js` has 106 lines that agree
   with Node.
 
-Not there: generators, `async`, modules, the iterator protocol (`for-of`, spread and patterns take arrays and texts only), `with` and direct `eval`, tagged templates, big integers, `enum` and `namespace` of TypeScript, `super()` and `new.target` in an arrow function, and most of the library. `NotSupportedException` says so while it compiles.
+- **Waiting.** A generator or an async function that waits is a copy of its registers and a place in its code (`Generators.cs`). Promises are in `Library/Promise.cs`; the host runs what they
+  have waiting with `RunJobs()` and hears of rejections that nobody handles through `UnhandledRejection`. `iterators.js` compares the order of all of it with Node.
+- **TypeScript.** Types are dropped; `enum`, `namespace` and parameter fields have code (`types.ts`).
 
-Known gaps: `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a function declared in a block is not
+Not there: modules, `yield*` in an async generator, `with` and direct `eval`, big integers, `super()` and `new.target` in an arrow function, and most of the library.
+`NotSupportedException` says so while it compiles.
+
+Known gaps: `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; a namespace's exported variable is copied when it is declared; generators inside generators go 200 deep; a function declared in a block is not
 visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
+
+- **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2020, and `at`, `findLast`, `toSorted`, `toReversed`, `toSpliced`, `with`. The methods with a function read `this` item by item; the others work
+  on an array, and what is only like one is copied and written back. The sort merges places in a list, so it is stable and loses nothing when the function lies. The entry of a weak collection is a private
+  property of its key: the values of a `WeakMap` that is gone stay as long as their keys. `array.js`, `array-iterate.js` and `collections.js` have 214 lines, `arrays-fuzz.py` makes random calls.
+  Not as in Node: `Array.prototype` is no array itself, an array of more than 67 million items is refused, `next` of one kind of library iterator works on another, and what a method calls
+  with an object that is only like an array can come in another order.
+
+## Size
+
+ARM64 code of IL2CPP, `-Os`, stripping level High, compressed, what it adds to an empty program (`UnityLocal/size.sh` with `LIBRARY`, 2026-12-25), without the rest of the library:
+
+| | download | machine code |
+|---|---:|---:|
+| the engine with its parser | 391,941 | 714,420 |
+| of it the methods of arrays | 20,274 | 33,692 |
+| of it `Map`, `Set` and the weak ones | 11,474 | 17,620 |
+
+One call of `Uri.IsHexDigit` for `0x` numbers had brought 90 KB of `System.Uri` with it. A `List` of a struct costs 13 to 15 KB of machine code for each struct; `Instr`, `Handler`, `Capture`, `Exit`, `Value`,
+`RegExpProgram.Node` and `MemberKind` are in one now.
 
 ## Writing a library function
 
@@ -45,9 +69,11 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 2. The result goes to `r.Stack[to]` last, because `to` can be the place of `this`: `return r.Return(to, Value.Of(..))`, or `SetNumber`, `SetBoolean`, `SetObject`, which copy less.
 3. An error is `return r.FailType("..")` or `return r.Fail("RangeError", "..")`; both are false. Whatever returns false has set the error: pass it on at once. Never throw.
 4. Arguments: `NumberArgument`, `PlaceArgument` (a place in a text or array), `FunctionArgument`, `ObjectArgument`, `ThisArray`, `ThisText`, `ThisData<T>` (the C# object behind a Map or a Date).
-   `ToNumber`, `ToText`, `ToPrimitive`, `Get`, `Put` can call a script, for a getter or `valueOf`. `ToList(register)` makes an array of anything that `for-of` takes.
+   `ToNumber`, `ToText`, `ToPrimitive`, `Get`, `Put` can call a script, for a getter or `valueOf`.
+   Anything iterable: `ToList(register)` makes an array of it, to be read only, since a plain array is one itself. One by one it takes two registers: `OpenIterator(at)`, `StepIterator(at, to)`
+   (1 a value, 0 the end, -1 an error), and `CloseIterator(at, failed)` when you stop before the end. An iterator of the library is a sealed class from `LibraryIterator`: `Library/Iterator.cs`.
 5. After anything that can call a script `r.Stack` can be another array, and arrays and objects can have changed: hold no `ref` into the stack or into `Items`, and read `Length` again.
-6. To call back: `int c; if (!r.Reserve(4, out c)) return false;`, then `this` in `Stack[c]`, arguments after it, `if (!r.Call(f, c, 3, c)) return false;`, the result is in `Stack[c]`. What only C#
+6. To call back: `int c; if (!r.Reserve(4, out c)) return false;`, then `this` in `Stack[c]`, arguments after it, `if (!r.Call(f, c, 3, c)) return false;`, the result is in `Stack[c]`. `Construct(f, c, 3, c)` is `new f(..)`. What only C#
    holds across a call is not counted for the memory limit; put it in a reserved register.
 7. Memory: `if (!r.Room(bytes)) return false;` before an allocation whose size the script chooses (`RoomForText(length)` for a text), `r.Charge(bytes)` for a small one. Sizes: `PlainObject.Bytes`,
    `JsArray.Bytes + 16 * items`, texts `24 + 2 * length`. A C# object in `Data` that holds more implements `IHeld`.

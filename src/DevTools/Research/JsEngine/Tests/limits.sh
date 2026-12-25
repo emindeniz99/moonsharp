@@ -59,6 +59,17 @@ stops "$M" 9000 10000000 'const a = [1, 2, 3], b = []; while (true) b.push(a.map
 stops "$M" 9000 10000000 'const a = Array(100000).fill(1); a.map(x => new Array(1000));'
 stops "Maximum call stack" 9000 $all 'const a = [1]; a.push(a); a.flat(Infinity);'
 stops "Maximum call stack" 9000 $all 'function f() { return [1].map(f); } f();'
+stops "$T" 200 $all 'function* g() { while (true) yield 1; } for (const x of g()) { }'
+stops "$T" 200 $all 'function* g() { try { while (true) yield 1; } finally { while (true) { } } } for (const x of g()) break;'
+stops "$T" 200 $all 'const f = () => Promise.resolve().then(f); f();'
+stops "$T" 200 $all '(async () => { while (true) { try { await 1; } catch (e) { } } })();'
+stops "$T" 200 $all '(async () => { await 1; while (true) { } })();'
+stops "$T" 200 $all 'const [a] = { [Symbol.iterator]() { return { next() { while (true) { } } }; } };'
+stops "$M" 9000 10000000 'function* g() { while (true) yield 1; } [...g()];'
+stops "$M" 9000 10000000 'function* g() { yield 1; } const a = []; while (true) { const i = g(); i.next(); a.push(i); }'
+stops "$M" 9000 10000000 'const p = new Promise(() => { }); while (true) p.then(() => 1);'
+stops "$M" 9000 10000000 'while (true) queueMicrotask(() => 1);'
+stops "RangeError" 9000 $all 'function* g(n) { yield* g(n + 1); } for (const x of g(0));'
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 rm -f "$file"; exit $bad

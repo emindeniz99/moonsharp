@@ -31,7 +31,11 @@ static class App
 				if (args.Length > 3)
 					runtime.MemoryLimit = long.Parse(args[3]);
 
-				Console.WriteLine(runtime.TextOf(runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"))));
+				// A script can give its value later: a function `later` that is asked after the jobs.
+				runtime.UnhandledRejection = v => Console.WriteLine("unhandled: " + runtime.TextOf(v));
+				Value result = runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"));
+				runtime.RunJobs();
+				Console.WriteLine(runtime.TextOf(result.IsFunction ? runtime.CallFunction((JsFunction)result.Object, Value.Undefined) : result));
 				return 0;
 			}
 			catch (JsError e)

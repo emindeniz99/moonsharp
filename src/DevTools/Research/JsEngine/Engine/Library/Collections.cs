@@ -6,21 +6,79 @@ namespace JsEngine
 	// Map, Set, WeakMap, WeakSet.
 	sealed partial class Runtime
 	{
-		JsObject m_MapProto, m_SetProto;
+		JsObject m_MapIteratorProto, m_SetIteratorProto;
 		Name m_NameSet, m_NameAdd;
 
 		void SetupCollections()
 		{
 			m_NameSet = NameOf("set", true);
 			m_NameAdd = NameOf("add", true);
-			SetupTable("Map", m_MapProto = NewProto(), false);
-			SetupTable("Set", m_SetProto = NewProto(), true);
+			m_MapIteratorProto = NewIteratorProto("Map Iterator");
+			m_SetIteratorProto = NewIteratorProto("Set Iterator");
+			SetupTable("Map", NewProto(), false);
+			SetupTable("Set", NewProto(), true);
 			SetupWeak("WeakMap", NewProto(), m_NameSet);
 			SetupWeak("WeakSet", NewProto(), m_NameAdd);
 		}
 
+		// The entries of a Map or a Set one after the other, for for-of and for next().
+		sealed class TableIterator : LibraryIterator
+		{
+			public Table Of;
+			public TablePlace Place; // null after the end
+			public IterationKind Kind;
+
+			public override int Step(Runtime r, int to)
+			{
+				if (Place == null || !Place.Next())
+				{
+					Place = null;
+					return 0;
+				}
+
+				ref Value key = ref Of.Keys[Place.At];
+				ref Value value = ref (Of.IsMap ? ref Of.Values[Place.At] : ref key);
+
+				if (Kind == IterationKind.Entries)
+				{
+					r.Charge(JsArray.Bytes + 32);
+					var pair = new Value[2];
+					pair[0].Set(ref key);
+					pair[1].Set(ref value);
+					r.Stack[to].SetObject(Tag.Array, r.MakeArray(pair, 2));
+				}
+				else
+					r.Stack[to].Set(ref (Kind == IterationKind.Keys ? ref key : ref value));
+
+				return 1;
+			}
+
+			public override void Visit(MemoryMeter meter)
+			{
+				meter.Count(100);
+				meter.Add(Of);
+			}
+		}
+
+		JsFunction Iterates(JsObject proto, string name, bool isSet, IterationKind kind)
+		{
+			return Method(proto, name, 0, (r, at, n, to) =>
+			{
+				Table t;
+				return r.ThisTable(at, isSet, name, out t) && r.Return(to, r.MakeIterator(isSet ? r.m_SetIteratorProto : r.m_MapIteratorProto, new TableIterator { Of = t, Place = new TablePlace(t), Kind = kind }));
+			});
+		}
+
 		void SetupTable(string name, JsObject proto, bool isSet)
 		{
+			JsFunction entries = Iterates(proto, "entries", isSet, IterationKind.Entries), values = Iterates(proto, "values", isSet, IterationKind.Values);
+
+			if (isSet)
+				Define(proto, NameOf("keys", true), Flags.Writable | Flags.Configurable, Value.Of(values));
+			else
+				Iterates(proto, "keys", isSet, IterationKind.Keys);
+
+			Define(proto, SymbolIterator, Flags.Writable | Flags.Configurable, Value.Of(isSet ? values : entries));
 			JsFunction f = Constructor(name, 0, proto, (r, at, n, to) => r.NewCollection(at, n, to, name, new Table(!isSet), isSet ? r.m_NameAdd : r.m_NameSet));
 			Getter(f, SymbolSpecies, "[Symbol.species]", (r, at, n, to) => r.Return(to, r.Stack[at]));
 			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(name));
@@ -168,32 +226,29 @@ namespace JsEngine
 			var add = (JsFunction)Stack[c + 1].Object;
 			Stack[c + 2].Set(ref items);
 
-			if (!ToList(c + 2))
+			if (!OpenIterator(c + 2))
 				return false;
 
-			var list = (JsArray)Stack[c + 2].Object;
+			int step;
+			bool ok = true;
 
-			for (int k = 0; k < list.Length; k++)
+			while (ok && (step = StepIterator(c + 2, c + 5)) != 0)
 			{
-				Stack[c + 3].Set(ref made);
-				Stack[c + 4].Set(ref Item(list, k));
+				if (step < 0)
+					return false;
+
+				Stack[c + 4].Set(ref made);
 
 				if (adds == m_NameSet)
 				{
-					Value pair = Stack[c + 4], zero = Value.Of(0.0), one = Value.Of(1.0);
-
-					if (!pair.HasProperties)
-						return FailType("Iterator value " + TextOf(pair) + " is not an entry object");
-
-					if (!ReadElement(ref pair, ref zero, c + 4) || !ReadElement(ref pair, ref one, c + 5))
-						return false;
+					Value pair = Stack[c + 5], zero = Value.Of(0.0), one = Value.Of(1.0);
+					ok = pair.HasProperties ? ReadElement(ref pair, ref zero, c + 5) && ReadElement(ref pair, ref one, c + 6) : FailType("Iterator value " + TextOf(pair) + " is not an entry object");
 				}
 
-				if (!Call(add, c + 3, adds == m_NameSet ? 2 : 1, c + 3) || !Work(1))
-					return false;
+				ok = ok && Call(add, c + 4, adds == m_NameSet ? 2 : 1, c + 4) && Work(1);
 			}
 
-			return Return(to, made);
+			return ok ? Return(to, made) : CloseIterator(c + 2, true);
 		}
 
 		// ---- weak ones ----

@@ -500,104 +500,54 @@ namespace JsEngine
 			return (!setsLength || Put(ref made, NameLength, ref length)) && Return(to, made);
 		}
 
-		// new f(..) from C#: the arguments are after Stack[at].
-		bool Construct(JsFunction f, int at, int count, int to)
-		{
-			if (m_NativeDepth >= MaxNativeDepth)
-				return Fail("RangeError", "Maximum call stack size exceeded");
-
-			int top = m_NativeTop;
-			bool ok;
-			m_NativeDepth++;
-
-			if (f.Native != null)
-			{
-				m_NativeTop = at + 1 + count;
-				NewTarget = f;
-				ok = f.Native(this, at, count, to);
-				NewTarget = null;
-			}
-			else
-			{
-				if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
-					Stack[at].SetEmpty(Tag.Hole); // its super() makes the object
-				else
-				{
-					Charge(PlainObject.Bytes);
-					Stack[at].SetObject(Tag.Object, new PlainObject(f.Instance ?? MakeInstance(f)));
-				}
-
-				m_NativeTop = 0;
-				ok = Enter(f, at, count, 0, true, true);
-
-				if (ok)
-				{
-					m_Frames[m_FrameCount - 1].NewTarget = f;
-					ok = Run();
-				}
-
-				if (ok)
-					Stack[to].Set(ref m_Result);
-			}
-
-			m_NativeDepth--;
-			m_NativeTop = top;
-			return ok;
-		}
-
+		// Array.from: what for-of takes, or else what is like an array.
 		static bool ArrayFrom(Runtime r, int at, int count, int to)
 		{
 			JsFunction f = null;
-			JsArray items;
+			JsArray items = r.MakeArray(new Value[0], 0);
+			double length = double.PositiveInfinity;
 			int c;
 			Value source = r.Argument(at, count, 0), self = r.Argument(at, count, 2);
 
 			if (source.IsNullish)
 				return r.FailType((source.IsUndefined ? "undefined" : "object null") + " is not iterable (cannot read property Symbol(Symbol.iterator))");
 
-			if (count > 1 && !r.Stack[at + 2].IsUndefined && !r.FunctionArgument(at, count, 1, out f) || !r.Reserve(5, out c))
+			// The iterator or the source, the result, and the registers of the call.
+			if (count > 1 && !r.Stack[at + 2].IsUndefined && !r.FunctionArgument(at, count, 1, out f) || !r.Reserve(6, out c) || !r.Get(ref source, r.SymbolIterator, c))
 				return false;
 
+			bool iterates = !r.Stack[c].IsNullish;
 			r.Stack[c].Set(ref source);
+			r.Stack[c + 2].SetObject(Tag.Array, items);
 
-			// What for-of takes, or else what is like an array.
-			if (source.IsArray || source.IsText)
-			{
-				if (!r.ToList(c))
-					return false;
-			}
-			else if (!source.HasProperties)
-				r.Stack[c].SetObject(Tag.Array, r.MakeArray(new Value[0], 0));
-			else if (!r.Snapshot(c, false))
+			if (iterates ? !r.OpenIterator(c) : !r.LengthOf(c, out length))
 				return false;
 
-			bool isList = source.IsArray || source.IsText;
-			var list = (JsArray)r.Stack[c].Object;
-
-			if (!r.Part(list, 0, list.Length, out items))
-				return false;
-
-			r.Stack[c].SetObject(Tag.Array, items);
-
-			for (int k = 0; k < items.Length; k++)
+			for (double k = 0; k < length; k++)
 			{
-				if (items.Items[k].IsHole)
-					items.Items[k].SetEmpty(Tag.Undefined);
+				bool there;
+				int step = iterates ? r.StepIterator(c, c + 4) : r.ReadAt(c, k, c + 4, out there) ? 1 : -1;
 
-				if (f == null)
-					continue;
+				if (step == 0)
+					break;
 
-				r.Stack[c + 1].Set(ref self);
-				r.Stack[c + 2].Set(ref items.Items[k]);
-				r.Stack[c + 3].SetNumber(k);
-
-				if (!r.Call(f, c + 1, 2, c + 1) || !r.Work(1))
+				if (step < 0)
 					return false;
 
-				items.Items[k].Set(ref r.Stack[c + 1]);
+				bool ok = true;
+
+				if (f != null)
+				{
+					r.Stack[c + 3].Set(ref self);
+					r.Stack[c + 5].SetNumber(k);
+					ok = r.Call(f, c + 3, 2, c + 4);
+				}
+
+				if (!ok || !r.SetItem(items, items.Length, ref r.Stack[c + 4]) || !r.Work(1))
+					return iterates ? r.CloseIterator(c, true) : false;
 			}
 
-			return r.Work(items.Length >> 2) && r.GiveTo(r.Stack[at], items, isList ? -1 : items.Length, true, to);
+			return r.GiveTo(r.Stack[at], items, iterates ? -1 : items.Length, true, to);
 		}
 
 		// ---- a function for each item ----

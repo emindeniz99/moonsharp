@@ -5,7 +5,7 @@ using JavaScriptRegExp;
 namespace JsEngine
 {
 	// A compiled pattern: the constant of a literal, and the Data of a RegExp object.
-	sealed class Pattern
+	sealed class Pattern : IHeld
 	{
 		public readonly RegExpProgram Program;
 		public readonly string Flags; // in the order of the flags property
@@ -24,8 +24,12 @@ namespace JsEngine
 					Flags += "dgimsuvy"[k];
 		}
 
-		// What it takes in memory.
-		public int Bytes { get { return 300 + 2 * Program.Source.Length + 4 * (Program.Code.Length + Program.Data.Length); } }
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(300 + 4 * (Program.Code.Length + Program.Data.Length));
+			meter.Add(Program.Source);
+			meter.Add(Groups);
+		}
 
 		public bool Has(RegExpFlags flag) { return (Program.Flags & flag) != 0; }
 	}
@@ -40,7 +44,7 @@ namespace JsEngine
 		readonly RegExpMatcher m_Matcher = new RegExpMatcher();
 		Shape m_RegExpShape, m_MatchShape, m_IndicesShape;
 
-		void AddRegExps()
+		void SetupRegExp()
 		{
 			RegExpUnicode.Use();
 			m_Matcher.Host = this;
@@ -48,10 +52,10 @@ namespace JsEngine
 			m_IndicesShape = ArrayShape.With(NameOf("groups", true));
 			m_MatchShape = ArrayShape.With(NameOf("index", true)).With(NameOf("input", true)).With(NameOf("groups", true));
 
-			JsFunction constructor = DefineConstructor("RegExp", RegExpProto, NewRegExp);
-			Define(PropertiesOf(constructor), "escape", (r, at, n, to) => n > 0 && r.Stack[at + 1].IsText ? r.Escape(Rope.TextOf(r.Stack[at + 1].Object), to) : r.FailType("Input is not a string"));
+			JsFunction constructor = Constructor("RegExp", 2, RegExpProto, NewRegExp);
+			Method(PropertiesOf(constructor), "escape", 1, (r, at, n, to) => n > 0 && r.Stack[at + 1].IsText ? r.Escape(Rope.TextOf(r.Stack[at + 1].Object), to) : r.FailType("Input is not a string"));
 
-			Define(RegExpProto, "exec", (r, at, n, to) =>
+			Method(RegExpProto, "exec", 1, (r, at, n, to) =>
 			{
 				JsObject o;
 				string s;
@@ -66,7 +70,7 @@ namespace JsEngine
 				r.Stack[to].SetEmpty(Tag.Null);
 				return true;
 			});
-			Define(RegExpProto, "test", (r, at, n, to) =>
+			Method(RegExpProto, "test", 1, (r, at, n, to) =>
 			{
 				JsObject o;
 				string s;
@@ -78,12 +82,12 @@ namespace JsEngine
 				r.Stack[to].SetBoolean(found);
 				return true;
 			});
-			Define(RegExpProto, "toString", (r, at, n, to) =>
+			Method(RegExpProto, "toString", 0, (r, at, n, to) =>
 			{
 				JsObject o;
 				return r.ThisRegExp(at, "toString", out o) && r.Return(to, Value.Of("/" + SourceText(((Pattern)o.Data).Program.Source) + "/" + ((Pattern)o.Data).Flags));
 			});
-			Define(RegExpProto, "compile", (r, at, n, to) =>
+			Method(RegExpProto, "compile", 2, (r, at, n, to) =>
 			{
 				JsObject o;
 				Pattern p;
@@ -96,9 +100,9 @@ namespace JsEngine
 				return r.Return(to, r.Stack[at]);
 			});
 
-			DefineGetter(RegExpProto, "flags", (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(p.Flags))
+			Getter(RegExpProto, "flags", (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(p.Flags))
 				: r.Stack[at].HasProperties ? r.Return(to, Value.Of("")) : r.FailType("RegExp.prototype.flags getter called on non-object"));
-			DefineGetter(RegExpProto, "source", (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(SourceText(p.Program.Source)))
+			Getter(RegExpProto, "source", (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(SourceText(p.Program.Source)))
 				: r.Stack[at].Object == r.RegExpProto ? r.Return(to, Value.Of("(?:)")) : r.FailType("RegExp.prototype.source getter called on non-RegExp object"));
 			string[] names = { "hasIndices", "global", "ignoreCase", "multiline", "dotAll", "unicode", "unicodeSets", "sticky" };
 
@@ -106,15 +110,9 @@ namespace JsEngine
 			{
 				var flag = (RegExpFlags)(1 << k);
 				string name = names[k];
-				DefineGetter(RegExpProto, name, (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(p.Has(flag)))
+				Getter(RegExpProto, name, (r, at, n, to) => r.Stack[at].Object is JsObject o && o.Data is Pattern p ? r.Return(to, Value.Of(p.Has(flag)))
 					: r.Stack[at].Object == r.RegExpProto ? r.Return(to, Value.Undefined) : r.FailType("RegExp.prototype." + name + " getter called on non-RegExp object"));
 			}
-		}
-
-		void DefineGetter(JsObject o, string name, Native native)
-		{
-			Value on = ValueOf(o), getter = Value.Of(new JsFunction { Native = native, Name = "get " + name }), none = Value.Undefined;
-			DefineAccessors(ref on, NameOf(name, true), ref getter, ref none, Flags.Configurable);
 		}
 
 		// The text of the k-th argument; "undefined" when there is none.

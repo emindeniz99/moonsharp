@@ -411,6 +411,7 @@ namespace JsEngine
 		public Cell[] Cells;
 		public Native Native;
 		public string Name;
+		public int Length; // of a library function
 		public bool IsClass;
 		public JsObject Home; // super.x starts at its prototype
 		public bool Constructs; // a library function that new may call: Runtime.NewTarget is the function after new then
@@ -423,6 +424,12 @@ namespace JsEngine
 		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
+	}
+
+	// C# objects of the library that a script object has as its Data and that hold memory of the script: the entries of a Map ..
+	interface IHeld
+	{
+		void Visit(MemoryMeter meter); // Add what it holds and Count its own bytes
 	}
 
 	// For C# outside: what a script did not catch.

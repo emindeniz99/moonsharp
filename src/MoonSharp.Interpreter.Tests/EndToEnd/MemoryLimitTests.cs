@@ -20,7 +20,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static Script Limited(long limit = Limit)
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.Options.DebugPrint = text => { };
 			s.MemoryLimit = limit;
 			return s;
@@ -810,7 +810,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static double Growth(string code)
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.DoString("held = nil");
 			long before = s.MeasureMemory();
 			s.DoString(code);
@@ -1053,6 +1053,50 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					s.MemoryLimit = s.MeasureMemory() + (long)room;
 					Assert.AreEqual(260, s.DoString(code).Number, registers + " " + room);
 				}
+			}
+		}
+
+		// The value stack doubles, and the new array was counted when it was there: a script held twice its limit. The handler of
+		// xpcall sees the stacks as they are at the error.
+		[TestCase(false, false)]
+		[TestCase(false, true)]
+		[TestCase(true, false)]
+		[TestCase(true, true)]
+		public void MemoryLimit_AStackIsCountedBeforeItGrows(bool lua55, bool registers)
+		{
+			foreach (string function in new[] {
+				"function(n) local a, b, c, d, e, f2, g, h = n, n, n, n, n, n, n, n return f(n + 1) + a end",
+				"function(n, ...) local a, b, c, d, e = n, n, n, n, n return f(n + 1, n, n, ...) + a end",
+				"setmetatable({}, { __call = function(self, n) local a, b, c, d, e = n, n, n, n, n return f(n + 1) + a end })",
+				"function(n) return f(n + 1, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n) + 1 end",
+				"function(n, ...) return n + f(n + 1, select('#', ...), ...) end",
+				"function(n) return math.max(n, table.unpack({ n, n, n, n, n, n, n, n, f(n + 1) })) end" })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, lua55 ? LuaVersion.Lua55 : LuaVersion.Lua52);
+				s.Options.RegisterVm = registers;
+				int refused = 0;
+				long limit = 0;
+				s.Globals["handler"] = DynValue.NewCallback((c, a) =>
+				{
+					if (a[0].String.Contains("not enough memory"))
+					{
+						refused++;
+						Assert.LessOrEqual(s.MeasureMemory(), limit * 1.1, function);
+					}
+
+					return a[0];
+				});
+				DynValue run = s.DoString("local f f = " + function + " return function() xpcall(f, handler, 1) coroutine.wrap(function() xpcall(f, handler, 1) end)() end");
+
+				for (int k = 0; k < 24; k++)
+				{
+					long held = s.MeasureMemory();
+					s.MemoryLimit = limit = held + (long)(100000 * Math.Pow(1.15, k));
+					s.Call(run);
+					s.MemoryLimit = 0;
+				}
+
+				Assert.AreEqual(48, refused, function);
 			}
 		}
 	}

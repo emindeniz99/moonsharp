@@ -38,7 +38,8 @@ is the list that came from doing it: a host and the tutorials of 2.0.0 on this p
     remedy: `new Script(CoreModules.Preset_Default)`.
 
 Compile bytecode (`Script.Dump`) again: a dump of 2.0 does not load, one belongs to one version of Lua, and a dump of today keeps the
-positions of errors.
+positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take source only, unless
+`Options.BinaryChunks` is `Allowed`.
 
 ### Added
 
@@ -52,6 +53,8 @@ positions of errors.
   out of the library, the JSON hosts included ([docs/features.md](docs/features.md#errors-as-data)). The texts may change, these fields may not.
 - `ScriptProfiler` says which Lua and C# functions of a script cost the time, for 0 to 5% more time in game programs while it is on; a Unity sample writes the
   ten most expensive ones to the Console ([docs/profiling.md](docs/profiling.md)).
+- An unused debug server no longer stays in a Unity player built with stripping level Medium or High, or in a trimmed .NET program, and a used
+  one needs no `link.xml` ([docs/debugging.md](docs/debugging.md#in-unity), with a component for Unity).
 - A list of the types whose API stays for a major version ([docs/features.md](docs/features.md#which-api-stays)). The other public types may change.
 - Lua 5.5 scripts: `string.byte` gives the UTF-16 unit above 255 too, and `string.char` takes it. Lua 5.2 scripts keep 63.
 - Lua 5.5 scripts: `string.unpack` and a binary file refuse a character above 255; they took its low byte.
@@ -198,6 +201,10 @@ positions of errors.
   `GeneratedUserData.RegisterAll()`, and a fraction for an integer of C# names the number, `//` and `math.floor`.
 - C# events hold each Lua function as a delegate of its own, as with `+=` in C#: raising `Action<string>` makes no garbage (it was 104 bytes) and
   takes 62 ns instead of 106, an `EventHandler` half of its 224 bytes. When a function was added twice, `remove` takes the last one.
+- **A text is never bytecode unless the host says so:** `Options.BinaryChunks` is `FromScriptLoader` in a new `Script`, it was
+  `Allowed`. `load(string.dump(f))` returns nil and "attempt to load a binary chunk (mode is 't')", and `DoString` and `LoadString`
+  refuse a dump as text. Bytecode loads as before with `DoFile`, `LoadFile`, `DoStream`, `LoadStream` and `require`.
+  `Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed` brings the old behaviour back.
 - `BinaryChunks.Refused` refuses bytecode in the host's own `DoFile`, `LoadFile`, `RequireModule` and `LoadStream` too, not only in
   what a script loads. Who ships bytecode uses `FromScriptLoader`.
 - `DoStringAsync`, `DoFileAsync`, `DoStreamAsync`, `CallAsync` and `ResumeAsync` start the script on the caller's thread and
@@ -387,6 +394,8 @@ positions of errors.
 - `tostring(1e21)` is `1e+21`, as in Lua, not `1E+21`; the same for `..`, `print` and every other text of a number.
 - On .NET 11 a number of a script gave a C# `decimal` too many digits (0.1 was 0.1000000000000000055511151231, as .NET 11's own cast
   gives), and `os.date("*t")` had `isdst = false` in the first of the two hours when summer time ends. Both are as on .NET 10.
+- With a memory limit, a deep recursion could hold 2.7 times the limit for a moment: the stack doubled and was counted
+  afterwards. It is counted first now, and refused without the larger array.
 - With a memory limit, a long string that C# hands to a script again and again counts once until the next measurement. A property of
   1.5 million characters used up the room of 8 MB at every second read, and each time everything the script holds was measured.
 - `table.unpack` of many values under a memory limit fails before it makes the list of the results: 900,000 nils were 7 MB under any
@@ -405,6 +414,8 @@ positions of errors.
 - In Lua 5.5 mode an optional argument that is a call without a result, as in `s:sub(2, f(), 3)`, is left out, as in Lua. It was the error
   "number expected, got nil" in `string.byte`, `string.sub`, `table.concat`, `table.unpack`, `utf8.len` and others.
 - With a memory limit, a recursion that called C# functions 5,000 levels deep left 0.3 MB that counted for good, and a deeper one more.
+- A time limit without a memory limit could come seconds late in a loop over `{ ... }`, over `object[...]` of a C# object or over `math.max(...)`
+  with tens of thousands of values: 5.2 s instead of 0.1 s over 200,000. Their values count now, whichever way the script runs.
 - `return n, f(n - 1)`, many levels deep, copies the values again at each level, and the interrupt handler was not asked meanwhile: a time
   limit stopped 20,000 levels up to 0.7 s late. The copies count as work now, as those of arguments do.
 - With a memory limit, `pcall` of an iterator of `string.gmatch` kept its text after the call, one in each coroutine, and nothing

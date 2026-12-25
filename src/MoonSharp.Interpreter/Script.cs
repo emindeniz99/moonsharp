@@ -107,6 +107,7 @@ namespace MoonSharp.Interpreter
 
 			DefaultOptions = new ScriptOptions()
 			{
+				BinaryChunks = BinaryChunks.FromScriptLoader,
 				DebugPrint = s => { Script.GlobalOptions.Platform.DefaultPrint(s); },
 				DebugInput = s => { return Script.GlobalOptions.Platform.DefaultInput(s); },
 				CheckThreadAccess = true,

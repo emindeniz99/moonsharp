@@ -20,10 +20,14 @@ namespace MoonSharp.Samples
 		public TextAsset luaFile;
 		public int frames = 300;
 		public int functions = 10;
+		[Tooltip("Draws the text on the screen too: for a phone without a cable.")]
+		public bool onScreen;
 
 		ScriptProfiler profiler;
 		Action<float> update;
 		int frame;
+		string text = "";
+		GUIStyle style;
 
 		public void Watch(Script script)
 		{
@@ -59,9 +63,25 @@ namespace MoonSharp.Samples
 			if (profiler == null || ++frame < frames)
 				return;
 
-			Debug.Log(frames + " frames: " + profiler.ToString(functions));
+			// Once for all these frames: the text is some KB of garbage, looking at the script makes none.
+			text = frames + " frames: " + profiler.ToString(functions);
+			Debug.Log(text);
 			profiler.Reset();
 			frame = 0;
+		}
+
+		void OnGUI()
+		{
+			if (!onScreen)
+				return;
+
+			if (style == null)
+				style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Min(Screen.width, Screen.height) / 36, wordWrap = true };
+
+			Rect safe = Screen.safeArea;
+			GUILayout.BeginArea(new Rect(safe.x, Screen.height - safe.yMax, safe.width, safe.height));
+			GUILayout.Label(text, style);
+			GUILayout.EndArea();
 		}
 
 		void OnDestroy()

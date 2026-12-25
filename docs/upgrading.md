@@ -63,6 +63,7 @@ Console.WriteLine(hp.ToObject().GetType().Name + " " + b + " " + c);
 | A script takes another way after `pcall` | scripts that tried what 2.0.0 refused: a Lua function for an `Action` or `Func` of C#, `hero.Hurt.add(f)` on an `event Action<int>`, `for item in hero:Items()` on an `IEnumerable<string>`, `string.format("%s", nil)` | these work now |
 | `SendMessage is a method of UnityEngine.GameObject that reaches C# by a name in text`, the same for `Invoke`, `InvokeRepeating` and `BroadcastMessage`; `StartCoroutine("Name")` is a bad argument | Unity: scripts that call these on a component or a `GameObject` | `[assembly: MoonSharpShowMember(typeof(GameObject), "SendMessage")]`, or a method of your own ([why](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)) |
 | `bad binary format (Invalid version)` | games that ship `Script.Dump` output | dump again; bytecode belongs to one version of the library and of Lua |
+| `attempt to load a binary chunk (mode is 't')`, from `load(string.dump(f))` as `nil` and a message, from `DoString(dumpAsText)` as a `SyntaxErrorException` | scripts that copy functions through a dump, hosts that keep bytecode as text | a text is source; load your own dump with `DoStream`, `DoFile` or `require`, or set `script.Options.BinaryChunks = BinaryChunks.Allowed` when no text comes from a player |
 
 ```lua
 print(#{1, 2, nil, 4}, "Z" < "a")       -- 2.0.0: 2 false, now: 4 true

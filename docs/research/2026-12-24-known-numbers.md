@@ -148,7 +148,7 @@ own tests, 2.0 billion instructions, both language versions together; a Lua 5.2 
 So `<` and `<=` pay in games, `/` and `%` in libraries. `==`, `^`, keys, loops and the library functions are near the cost of their pure forms or are never mixed: left alone.
 `-x` of an integer is rare and was one branch.
 
-**How.** The four comparisons leave to one place in the loop instead of four copies of the slow path. It converts both numbers to floats. If those differ, their
+**How, in the first version.** What is in the engine now is [version b below](#as-unity-code). The four comparisons leave to one place in the loop instead of four copies of the slow path. It converts both numbers to floats. If those differ, their
 order is the answer: the float nearest to an integer never lands on the other side of a float, so the rounding can hide a difference but not turn it around. Only when both
 come out equal does the exact `NumberLess` or `NumberLessEq` decide (2^53 + 1 against 2^53, `math.maxinteger` against 2^63). A nan is equal to nothing and less than nothing.
 **This needs nothing from the compiler**: a constant marked as "exactly a float" would save little more than the conversion of one integer [U], and need more
@@ -199,6 +199,28 @@ Time as NativeAOT code against `batch/2026-12-25-a` (`ce71c4a8`), best of 9 roun
 | **Nine games** | **0.880** | **0.867** |
 
 The other loops take 0.991 of the instructions of `94d17653`, the worst 1.008. One thing got slower, on .NET only: an iteration of `while_loop` takes 7.4 ns instead of 6.8.
+
+### As Unity code
+
+The lead session timed both branches as IL2CPP code: Unity 6000.0, x64, incremental collector, best of 20 rounds in turn, against `ce71c4a8` [S]. There the shared place
+and its helper lose to the four copies: 0.917 for the nine games, 0.889 for `94d17653`. `game_results` 0.935 against 0.871, `game_behaviour` 0.916 against 0.832. The likely reason: `NoInlining`,
+right for .NET and NativeAOT, stays a call in il2cpp's code [U].
+
+Three versions followed, 15 rounds, against `d5fe8041` [S]:
+
+| | | Nine games | Text programs |
+|---|---|---:|---:|
+| the base against itself | | 1.002 | 1.003 |
+| a, `dc88aeff` | the short start of loops by 1 back in the loop | 0.973 | 1.007 |
+| **b, `b467f7c0`** | a, and `NumberLess` or `NumberLessEq` in each of the four comparisons | **0.968** | **0.996** |
+| c, `23b7125a` | the places of b, with the comparison of floats, and the helpers inlined by force on IL2CPP | 0.970 | 1.000 |
+
+One game moves by up to 1.9% in the base against itself, so under 2% on a game and under 0.5% on the mean is noise. **b is in the engine**: `game_behaviour` 0.929, `game_particles` 0.942,
+`game_path` 0.954, `game_events` 0.988, `game_parse` 1.000. b and c are the same within the noise, and b has less code. As NativeAOT code the three
+differ by 0.5% on the games, and b makes calls 2% dearer: **what NativeAOT says of a helper does not hold for Unity.**
+
+Proof of b on `batch/2026-12-25-c`: 40,000 runs of programs of the kind `mixed` and 20,000 of all kinds, half of them on each engine, equal to Lua 5.5.1; 2,000 programs on the build that moves the
+stack; the unit suite as NativeAOT code.
 
 **The stack engine** has no such path. Its fused instructions for Lua 5.5 handle mixed numbers already (`FusedNumberOp`): 15 to 65 instructions more than two of one kind [S]. Unchanged.
 

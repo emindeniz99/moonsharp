@@ -60,9 +60,11 @@ when your function calls the script again and catches every exception, the scrip
 The error of `MemoryLimit` is a Lua error, which a script and your code can catch; the next allocation raises it again when nothing was given back.
 A script that [waits for C#](await.md) has the whole time again when it goes on.
 
-**Bytecode.** A text from a player is source, never bytecode, and with the default `Allowed` a text that starts with `MoonSharp_dump_b64::` runs as a dump.
-`Refused` holds for your own `DoFile`, `LoadFile`, `LoadStream` and `RequireModule` too. If you ship bytecode, `FromScriptLoader` allows it there,
-and to `require`, `dofile` and `loadfile` of a script.
+**Bytecode.** A text is source, never bytecode: with the default,
+`BinaryChunks.FromScriptLoader`, `load` refuses a dump, and so do `DoString` and `LoadString` for a text that starts with
+`MoonSharp_dump_b64::`. Do not set `Allowed` where a text can come from a player.
+The default takes bytecode from your own `DoFile`, `LoadFile`, `LoadStream` and `RequireModule`, and from `require`, `dofile` and `loadfile`
+of a script: set `script.Options.BinaryChunks = BinaryChunks.Refused` when you ship none, or when a script can write where the loader reads.
 **A dump is trusted input:** in a test, 296 of 9,576 dumps with one changed byte loaded and then failed with a .NET exception.
 A host that loads dumps it did not make itself has no protection: MoonSharp does not check the code of a dump, and
 `pcall` and the limits do not catch what broken code does, because it fails inside the interpreter (wrong stack
@@ -119,9 +121,9 @@ without memory: a script that keeps its table or string in a global (set the glo
 | Replacing the global `print` | globals of its own for each chunk ([hosting.md](hosting.md#read-only-libraries)) | no error; other chunks keep theirs | `Hostile_OverwritingGlobals` |
 | `load` of a long text, or of a function that never ends | memory | error "not enough memory" | `Hostile_LongLoad` |
 | `load` of short texts in a loop | memory | error "not enough memory" when the script keeps the functions. Of the other chunks a `Script` keeps the name only, 130 bytes or so. When names fill the limit, every call fails from then on: make a new `Script`, or use an instruction limit, which stops the script earlier. | `Hostile_LongLoad` |
-| `load` of a changed dump | `BinaryChunks.Refused` | `load` returns nil | `Hostile_LongLoad` |
+| `load` of a changed dump | the default, or `BinaryChunks.Refused` | `load` returns nil | `Hostile_LongLoad` |
 | A dump in a file that you run with `DoFile` | `BinaryChunks.Refused` | error "attempt to load a binary chunk (ScriptOptions.BinaryChunks is Refused)" | `BinDump_HostCanRefuseTheDumpsOfScripts` |
-| A dump as the text for `DoString` | `BinaryChunks.Refused` or `FromScriptLoader` | error "attempt to load a binary chunk (mode is 't')" | `BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed` |
+| A dump as the text for `DoString` | the default, or `BinaryChunks.Refused` | error "attempt to load a binary chunk (mode is 't')" | `BinDump_ATextFromTheHostIsADumpOnlyWhereDumpsAreAllowed` |
 | Metamethod that calls itself | nothing to set: 200 levels | error "C stack overflow" | `Hostile_MetamethodLoops` |
 | Table that is its own `__index` or `__newindex` | nothing to set | error "loop in gettable", "loop in settable" | `Hostile_MetamethodLoops` |
 | Metamethod that never returns | time | stopped | `Hostile_MetamethodLoops` |

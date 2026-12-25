@@ -774,8 +774,8 @@ caller. With `CoreModules.LoadMethods`, which the sandbox presets leave out, set
 Do not give untrusted scripts the `debug` module: `debug.setupvalue` and
 `debug.getregistry` change state that no read-only table protects.
 
-When they have `load`, also set `script.Options.BinaryChunks` to
-`BinaryChunks.FromScriptLoader` or `Refused`: MoonSharp does not check the code
+When they have `load`, leave `script.Options.BinaryChunks` at its default,
+`BinaryChunks.FromScriptLoader`, or set `Refused`: MoonSharp does not check the code
 of a dump, and one that a script changed can end the process.
 
 ## Memory limit

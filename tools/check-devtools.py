@@ -28,6 +28,7 @@ HOST = REPO / "src/Hosting/MoonSharp.Hosting.Cli"
 
 # Projects that need what is not in the repository, and why.
 SKIPPED = {
+    "Research/KnownNumbers/KnownNumbers.csproj": "a copy of the interpreter that count.sh makes",
     "Research/OtherEngines/wslib/wslib.csproj": "the sources of WattleScript",
     "Research/RegisterVm/b1/b1.csproj": "a build of the branch spike/register-vm",
     "Research/RegisterVm/bench/bench.csproj": "a build of the branch spike/register-vm and Lua-CSharp",
@@ -75,6 +76,7 @@ def runs():
         ("hostile scripts", [sys.executable, R / "Hostile/run.py", " ".join(map(str, program("Research/Hostile"))), "cases", "1536", "2000",
                              "1", "40", R / "Hostile/cases/recursion.txt"], 0, "'OK'"),
         ("JSON fuzz", [sys.executable, R / "HostFuzz/json_fuzz.py", HOST / "bin/Release/net10.0/moonsharp-host.dll", "1", "500"], 0, ""),
+        ("known numbers", ["env", "WORK=%s" % work, R / "KnownNumbers/count.sh", "0.002"], 0, "arithmetic: mean of the games"),
         ("memory limit", [*program("Research/MemoryLimit"), "sizes"], 0, "loaded chunks"),
         ("cost of a load", [*program("Research/Parser"), "bytes", REPO, R / "Parser/sources.txt"], 0, "Tree"),
         ("cost of a sandbox", [*program("Research/Sandbox"), "stop", "20", "4000000"], 0, r"\| empty loop \| stopped"),

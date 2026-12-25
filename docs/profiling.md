@@ -45,6 +45,9 @@ functions of the last 300 frames to the Console:
 gameObject.AddComponent<ScriptCosts>().Watch(script);
 ```
 
+**On a phone without a cable** set `onScreen` of the component, in the Inspector or in code: it draws the same text over the game. It is off
+from the start, since the drawing itself (IMGUI) costs time and garbage in each frame. None of that is in the numbers, which are of the script only.
+
 **Unity's own Profiler** shows a script as one block: the C# method that calls it. It can show more only when each function says when it
 begins and ends, with a `ProfilerMarker` or `Profiler.BeginSample`. This would be code in every Lua call, also of the quick functions, and
 begin and end must be in the same frame, which a coroutine or an error breaks. The samples of `ScriptProfiler` come after the fact, and
@@ -63,6 +66,9 @@ then shows in which frame the script is slow, and `ScriptProfiler` in which func
   slow once in a while, that time can be in the Lua function that called it.
 - **A garbage collection** counts for the function that ran when it came, not for the one that made the garbage. There is no
   garbage per function: .NET Standard 2.0 cannot ask for it cheaply. Use [frame-garbage.md](frame-garbage.md) for that.
+- **The text is garbage too**: 8 KB for ten of 41 functions, and 20 to 50 microseconds (.NET 10 and Mono). The profiler does not count that
+  time, but the collection may come later, in a function of the script. So make the text once in some hundred frames, as the
+  sample does. Looking at the script allocates nothing once each function has been seen.
 - **With a debugger attached** a script runs other, slower code, and so the shares are others too.
 - **A slow phone is not your PC.** C# and Lua do not get slower by the same factor, so measure where it matters.
 

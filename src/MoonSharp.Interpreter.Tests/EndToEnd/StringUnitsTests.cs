@@ -11,7 +11,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		static string Run(LuaVersion version, string code)
 		{
-			Script s = new Script(CoreModules.Preset_Complete, version);
+			Script s = new Script(CoreModules.Preset_Complete, version).AllowingDumps();
 			return s.DoString(code).ToPrintString(s);
 		}
 

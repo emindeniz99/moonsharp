@@ -158,6 +158,7 @@ As of 2026-12-24, 22:20 UTC. The branch has the documents.
 |---|---|
 | `feat/register-vm-dumps` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-bytecode` | The code of a dump is checked when it is loaded |
+| `feat/binary-chunks-from-loader` | `BinaryChunks.FromScriptLoader` as the default: `load` and `DoString` take source only |
 | `feat/weak-tables` | `__mode`, on top of `perf/chunk-code` |
 | `perf/load-speed` | A load of source makes 18% less garbage on Mono |
 | `perf/table-memory` | Lists of numbers in 8 bytes a value, smaller tables with fields; members of C# objects without a detour in register code |
@@ -252,8 +253,6 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   `AutoYieldCounter` gives the fast path back. After one failed assertion, `TestRunner` repeats its message in every later failure.
   `QueueOverGrowingIntegerKeysStaysSmall` failed as NativeAOT code on ARM64 macOS; its next run there prints the number. Dead code in the
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
-- Stack code does not count the values that `{ ... }`, and `{ f() }` of a C# function, copy. With 50,000 of them a loop runs for 1 to 2
-  seconds between two checks of a time limit; register code stops it after 8 ms ([planted faults](research/2026-12-24-planted-faults.md#register-code)).
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.
 - **Count calls and backward jumps in place of instructions?** `InterruptHandler` gets a number that is another one in register code and in stack code, so
@@ -323,8 +322,6 @@ answers most of this list.
 - `unity.yml`: a player at High stripping, which would show that the `link.xml` of the package arrives; Unity 6000.3; bindings made by
   Hardwire; Android and iOS players; the corpus through `ScriptHost`. Its IL2CPP legs will report [the known
   failures](research/2026-12-24-il2cpp-older-unity.md#result) as failed.
-- The debugger's `link.xml` keeps the debug server in every player of a project that has its package (75 KB of IL), also when no code uses
-  it. An entry for each message type that applies only when the type is used would end that.
 
 ## Open: hosts, browser and tools
 
@@ -408,7 +405,9 @@ For app or game logic that a server sends and every client runs. The owner wante
   10. Until it does something, the documentation for users does not name it.
 - **Fourteen names to take out of the promise or to change now** ([list](research/2026-12-24-promised-api-regrets.md), the most urgent first).
   The first four are new since MoonSharp 2.0.0 and are free to change only until the first release.
-- **Bytecode from scripts:** `BinaryChunks` starts as `Allowed`. Should it start as `FromScriptLoader`, or stay once dumps are checked?
+- **Bytecode from scripts:** branch `feat/binary-chunks-from-loader` starts `BinaryChunks` as `FromScriptLoader`: a text is source, and
+  `load(string.dump(f))` returns nil unless the host sets `Allowed` ([MIGRATING](MIGRATING.md#a-text-is-never-bytecode-unless-the-host-says-so)).
+  Merge it, or keep `Allowed` as in Lua?
 - **Decisions on Lua 5.5 that were taken without the owner**, to confirm or change
   ([list](research/2026-12-24-lua-5.5.md#decisions-taken-without-the-owner)): 5.5 and not 5.4; no `|x| expr`; a `ulong` above
   `long.MaxValue` becomes a float; `ToObject()` of an integer gives a `long`; no `int64` module; after a stop by the host no `__close`
@@ -422,6 +421,9 @@ For app or game logic that a server sends and every client runs. The owner wante
   project, and should `UserData.Create` throw for a type that is not registered?
 - **Unity 7:** should the package dispose debug servers by itself when a play session starts or code unloads? Should `UserData` get a call
   that forgets the types of an assembly?
+- **The debug server in release players.** At the stripping levels Minimal (the default) and Low, Unity keeps the code of the debugger package, 75 KB
+  of IL, in every player ([debugging.md](debugging.md#in-unity)). `#if UNITY_EDITOR || DEVELOPMENT_BUILD` inside the package would take it out of every release build
+  without work for the developer. The price: a server in a release build, which works today, would need a define.
 - **What to delete:** the remote debugger, Hardwire, old folders ([review](research/2026-12-24-independent-review.md)).
 - **How Unity users get the package after a release.** From 6.7 on Unity blocks unsigned tarballs and registry packages by default, and a
   signature of ours would not help. A git URL and a folder in `Packages` are not in the list of what it checks

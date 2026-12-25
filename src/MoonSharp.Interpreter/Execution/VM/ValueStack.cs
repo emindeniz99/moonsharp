@@ -17,9 +17,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// done with (Processor.ForgetDeadRegisters).
 		internal int DeadFrom, DeadTo;
 		int m_MaxCapacity;
+		readonly Script m_Script; // counts what the stack takes, or null for one that never grows
 
-		public ValueStack(int initialCapacity, int maxCapacity)
+		public ValueStack(int initialCapacity, int maxCapacity, Script script = null)
 		{
+			m_Script = script;
 			Items = new LuaValue[initialCapacity];
 			m_MaxCapacity = maxCapacity;
 		}
@@ -155,7 +157,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (count < Count)
 				RemoveLast(Count - count);
 			else if (count > Items.Length)
+			{
+				Count = Items.Length; // the values above the count are in use too, when Grow measures the memory
 				Grow(count);
+			}
 
 			Count = count;
 		}
@@ -166,6 +171,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw new ScriptRuntimeException("stack overflow");
 
 			int newCapacity = Math.Max(requiredCapacity, Math.Min(Items.Length * 2, m_MaxCapacity));
+
+			if (m_Script != null)
+				m_Script.Charge((long)MemoryMeter.ValueBytes * newCapacity);
+
 			LuaValue[] old = Items;
 			LuaValue[] items = new LuaValue[newCapacity];
 			Array.Copy(old, items, old.Length);
@@ -200,9 +209,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		public void ShrinkTo(int capacity)
 		{
+			LuaValue[] old = Items;
 			LuaValue[] items = new LuaValue[capacity];
-			Array.Copy(Items, items, capacity);
+			Array.Copy(old, items, capacity);
 			Items = items;
+			Array.Clear(old, 0, old.Length); // see Grow
 		}
 
 		/// <summary>

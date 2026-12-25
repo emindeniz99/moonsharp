@@ -387,7 +387,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (27)</summary>
+<details><summary><b>The language</b> (28)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -409,6 +409,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The value before a call that returns nothing](#the-value-before-a-call-that-returns-nothing)
 - [`{ [f()] = v }` uses the first value of `f()`](#-f--v--uses-the-first-value-of-f)
 - [Metamethods that cannot be called](#metamethods-that-cannot-be-called)
+- [A text is never bytecode unless the host says so](#a-text-is-never-bytecode-unless-the-host-says-so)
 - [A dynamic expression is a whole expression](#a-dynamic-expression-is-a-whole-expression)
 - [A comment that starts with `--=[` ends with its line](#a-comment-that-starts-with----ends-with-its-line)
 - [Luau's syntax can be turned on](#luaus-syntax-can-be-turned-on)
@@ -2773,6 +2774,7 @@ each `.lua` file. Delete the copy.
 This changes nothing for a script without a debugger. With one attached, through
 the debug server or a host's own `IDebugger`:
 
+- **Each message of the server has its number, `seq`,** as the protocol asks. It was left out.
 - **Stops follow statements.** A debugger with `HasLineBasedBreakpoints` stops
   when a line starts, as Lua's line hook does: once per execution of the line, and
   again when a loop on one line starts over. Before, a line with a call in it
@@ -3171,7 +3173,8 @@ and during the longest library loops. An operation on a long string or table cou
 could not be stopped at all.
 
 **After:** what an operation goes over counts too: 16 characters of a string that is copied or hashed, a token that
-`load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, an
+`load` or `json.parse` reads, a table that `json.serialize` writes, an argument of a call with 64 or more, a
+value of a list of 64 or more that `{ ... }`, `{ f() }` or an indexer of C# (`object[...]`) takes, an
 element that `table.insert` or `table.remove` moves. An error counts as 1,000, and a frame in its stack trace as one. `collectgarbage()` always
 asks. A comparison of two strings counts by the shorter one, and `next` by the places of removed keys that it goes
 over. The hosts also stop writing a result when the time is over (error kind `interrupted`). The instruction count that the handler
@@ -3230,17 +3233,46 @@ stack of the VM, and an `IndexOutOfRangeException` reached the host.
 **Before:** a script could `load` what `string.dump` gave, also after it had changed the bytes. MoonSharp does not check
 the code of a dump, so such a script could end the process.
 
-**After:** the same by default. `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
+**After:** `script.Options.BinaryChunks` limits the dumps that `load`, `loadstring`, `loadsafe`,
 `loadfile`, `loadfilesafe`, `dofile` and `require` take: `Allowed`, `FromScriptLoader` (only the files that the script
 loader returns) or `Refused`. A refused dump gives the error of `load`'s mode argument, "attempt to load a binary
 chunk (mode is 't')". What the host loads itself with `LoadStream` and `LoadFile` is limited by `Refused` only (see
-"`BinaryChunks.Refused` holds for the host too").
+"`BinaryChunks.Refused` holds for the host too"). The default is `FromScriptLoader` (see "A text is never bytecode
+unless the host says so").
 
 `ScriptHost` uses `Refused`, and `FromScriptLoader` when the context was created with `allowBytecode` (see "A
 `ScriptHost` takes a dump only with `allowBytecode`").
 
 **Affected:** scripts in a `ScriptHost` that call `load` with a dump. A host that wants it back sets
 `host.Script.Options.BinaryChunks = BinaryChunks.Allowed`.
+
+## A text is never bytecode unless the host says so
+
+**Before:** `Options.BinaryChunks` was `Allowed` in a new `Script`: `load(string.dump(f))` gave the function back, and
+`DoString`, `LoadString` and `Script.RunString` ran a text that started with `MoonSharp_dump_b64::` as a dump. A host that
+never thought of bytecode ran a player's bytecode, which nothing checks, when it gave the player's text to `DoString` or
+its scripts a `load`.
+
+**After:** the default is `FromScriptLoader`. A dump loads from where the host keeps its files: `require`, `dofile` and
+`loadfile` of a script, and the host's `DoFile`, `LoadFile`, `DoStream`, `LoadStream` and `RequireModule`, as bytes or as
+the text `MoonSharp_dump_b64::...`. It does not load from a text:
+
+| Call | Before | After |
+|---|---|---|
+| `load(string.dump(f))`, `loadstring`, `loadsafe`, with a string or a reader function | the function | `nil, "attempt to load a binary chunk (mode is 't')"` |
+| `load(dump, name, 'b')` and `'bt'` | the function | `nil, "attempt to load a binary chunk (mode is '')"`, and `(mode is 't')` for `'bt'` |
+| `load('return 1', name, 'b')` | `nil, "attempt to load a text chunk (mode is 'b')"` | `nil, "attempt to load a text chunk (mode is '')"` |
+| `script.DoString(dumpAsText)`, `LoadString`, `Script.RunString`, their `Async` forms | runs the dump | `SyntaxErrorException`, "attempt to load a binary chunk (mode is 't')" |
+| `script.DoStream(new MemoryStream(dump))`, `DoFile`, `LoadFile`, `require` of a dump | runs | runs |
+| `string.dump(f)`, `script.Dump` | the dump | the dump |
+
+`script.Options.BinaryChunks = BinaryChunks.Allowed` brings the old behaviour back for one `Script`, and
+`Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed` for every `Script` that is made after that line.
+
+**Affected:** scripts that copy a function with `load(string.dump(f))` or keep dumps in strings, and hosts that give
+their own dump as text to `DoString` or `LoadString`: use `DoStream` or `LoadStream` for it, or set `Allowed` when every
+text is yours. Hosts that ship bytecode in files or assets change nothing. `ScriptHost` and the hosts on it set the
+option themselves, as before.
 
 ## `debug.setupvalue` and `debug.upvaluejoin` leave the functions of another `Script` alone
 
@@ -3269,7 +3301,7 @@ nil in the script is `DynValue.Nil`, or `DynValue.FromObject`, which gives nil f
 text started with `MoonSharp_dump_b64::`, whatever `Options.BinaryChunks` said. A host that gave a player's text to
 `DoString` ran the player's bytecode, which nothing checks.
 
-**After:** with `BinaryChunks.Allowed`, the default, the same. With `FromScriptLoader` or `Refused` such a text is
+**After:** with `BinaryChunks.Allowed` the same. With `FromScriptLoader`, the default, or `Refused` such a text is
 refused with the error of `load`, a `SyntaxErrorException` "attempt to load a binary chunk (mode is 't')". Source is
 compiled as before. Unless the value is `Refused`, `LoadStream`, `DoStream`, `LoadFile` and `DoFile` take every dump, as
 bytes or as text: they are the way for a dump the host made itself.
@@ -3729,10 +3761,11 @@ assembly `UnityEngine.CoreModule`.
 the other library tables, unless the project had its own `link.xml` for MoonSharp. The one in the package was never
 read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal, does not strip the package.
 
-**After:** editor code in the package gives its `link.xml`, and that of the VS Code debugger package, to every build.
+**After:** editor code in the package gives its `link.xml` to every build. The VS Code debugger package needs none: its messages are not
+read by reflection any more, so a server that is used works at every level, and one that is not used goes at Medium and High. At Minimal and
+Low its code stays in the player ([debugging.md](debugging.md#in-unity)).
 
-**Affected:** projects that build at Medium or High. The player grows by what was missing. The debugger package, when it
-is installed, stays in such a player whole, also when no code uses it: remove the package for a release build.
+**Affected:** projects that build at Medium or High. The player grows by what was missing.
 
 ## Arrays, large whole numbers, events and private setters on IL2CPP
 

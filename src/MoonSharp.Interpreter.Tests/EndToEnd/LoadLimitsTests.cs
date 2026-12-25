@@ -182,7 +182,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void LoadLimits_ADumpIsCountedWhileItIsRead()
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.DoString("text = string.dump(load(('f()'):rep(100000)))");
 			s.MemoryLimit = s.MeasureMemory() + 8 * MB;
 			DynValue r = s.DoString("return pcall(load, text)");

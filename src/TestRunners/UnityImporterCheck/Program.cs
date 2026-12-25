@@ -37,7 +37,6 @@ namespace MoonSharp.UnityImporterCheck
 				Definitions(dir);
 				Bytecode(dir);
 				LinkXml(new InterpreterLinkXml(), "org.moonsharp.moonsharp", dir);
-				LinkXml(new DebuggerLinkXml(), "org.moonsharp.debugger.vscode", dir);
 			}
 			finally
 			{

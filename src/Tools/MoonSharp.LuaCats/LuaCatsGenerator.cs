@@ -10,6 +10,7 @@ using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Interop;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 using MoonSharp.Interpreter.Interop.StandardDescriptors.HardwiredDescriptors;
+using Closure = MoonSharp.Interpreter.Closure; // the .NET Framework, against which Unity compiles editor code, has one too
 
 namespace MoonSharp.LuaCats
 {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Runtime.CompilerServices;
 
 namespace JavaScriptRegExp
 {
@@ -124,7 +125,7 @@ namespace JavaScriptRegExp
 
 		void Deeper()
 		{
-			if (++m_Depth > MaxDepth)
+			if (++m_Depth > MaxDepth || (m_Depth & 15) == 0 && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
 				throw Error("Regular expression too large");
 		}
 

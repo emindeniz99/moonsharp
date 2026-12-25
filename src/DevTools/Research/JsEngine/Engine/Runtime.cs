@@ -201,10 +201,14 @@ namespace JsEngine
 			return frame.Base + frame.Function.Code.FrameSize + 1;
 		}
 
+		// 200 calls from C# into a script take 0.3 to 0.5 MB of optimized code, but more than 1 MB of what .NET runs first and of a debug build: so .NET is asked
+		// whether 128 KB are left. IL2CPP and Mono always say yes; IL2CPP has optimized code.
+		bool IsTooDeep { get { return m_NativeDepth >= MaxNativeDepth || m_NativeDepth >= 16 && !RuntimeHelpers.TryEnsureSufficientExecutionStack(); } }
+
 		// Calls f from C#: this and count arguments are at Stack[at], the result goes to Stack[to].
 		public bool Call(JsFunction f, int at, int count, int to)
 		{
-			if (m_NativeDepth >= MaxNativeDepth)
+			if (IsTooDeep)
 				return Fail("RangeError", "Maximum call stack size exceeded");
 
 			int top = m_NativeTop;

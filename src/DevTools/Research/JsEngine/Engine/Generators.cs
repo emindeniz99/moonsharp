@@ -146,7 +146,7 @@ namespace JsEngine
 				return false;
 			}
 
-			if (m_NativeDepth >= MaxNativeDepth)
+			if (IsTooDeep)
 				return Fail("RangeError", "Maximum call stack size exceeded");
 
 			int at = Top(), top = m_NativeTop;

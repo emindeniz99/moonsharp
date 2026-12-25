@@ -223,7 +223,7 @@ namespace JsEngine
 		// new f(..) with count arguments behind Stack[at], for target, the function that new.target gives.
 		bool Construct(JsFunction f, int at, int count, JsFunction target, int to)
 		{
-			if (m_NativeDepth >= MaxNativeDepth)
+			if (IsTooDeep)
 				return Fail("RangeError", "Maximum call stack size exceeded");
 
 			int top = m_NativeTop;

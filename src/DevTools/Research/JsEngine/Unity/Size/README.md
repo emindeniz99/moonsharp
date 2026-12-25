@@ -18,9 +18,9 @@ component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,88
 | TypeScript | 21 | 26 |
 | **Small**: the first seven off | **135** | **130** |
 | Temporal, which a new project does not have, like the rest | 97 | 94 |
-| Package | 14 | 11 |
-| Web, with Package in it, and without the texts of its parts, which are assets: 31 KB for all, with gzip | 29 | 33 |
-| Atomics | 12 | 11 |
+| Package | 13 | 11 |
+| Web, with Package in it, and without the texts of its parts, which are assets: 31 KB for all, with gzip | 29 | 29 |
+| Atomics | 9 | 11 |
 | DeterministicMath | 17 | 14 |
 | Debugger and profiler in release builds | 156 | 158 |
 

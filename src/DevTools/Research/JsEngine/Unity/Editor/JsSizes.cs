@@ -21,9 +21,9 @@ namespace JsEngine.Editor
 				case "SMALL": return isHigh ? 130 : 135;
 				case "JSENGINE_TEMPORAL": return isHigh ? 94 : 97;
 				case "JSENGINE_DEBUGGER": return isHigh ? 158 : 156;
-				case "JSENGINE_PACKAGE": return isHigh ? 11 : 14;
-				case "JSENGINE_WEB": return isHigh ? 33 : 29;
-				case "JSENGINE_ATOMICS": return isHigh ? 11 : 12;
+				case "JSENGINE_PACKAGE": return isHigh ? 11 : 13;
+				case "JSENGINE_WEB": return isHigh ? 29 : 29;
+				case "JSENGINE_ATOMICS": return isHigh ? 11 : 9;
 				case "JSENGINE_DETERMINISTICMATH": return isHigh ? 14 : 17;
 				default: return 0;
 			}

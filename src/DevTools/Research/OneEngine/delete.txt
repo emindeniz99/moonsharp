@@ -1,0 +1,468 @@
+src/MoonSharp.Interpreter/DataStructs/FastStack.cs 1c2681b4eb25b8bc067715dd845769de61e5d82f
+gone
+src/MoonSharp.Interpreter/DataTypes/SymbolRef.cs d8a38cb9d56a97e4fc01068c55c88069cd1d3c6d
+d18 2
+d106 41
+src/MoonSharp.Interpreter/Diagnostics/ScriptProfiler.cs e844d3181400c83b9612b17b0aabfa8937b1095f
+d283 6
+a288 2
+			string name = ScriptStackTrace.FunctionName(chunk.NameOf(chunk.RegisterCodeAt(address)));
+			SourceRef location = chunk.SourceAt(chunk.RegisterCodeAt(address).FirstSource);
+src/MoonSharp.Interpreter/Execution/InstructionFieldUsage.cs 3feb5509ae40f95e87ecd15575ee8d9b8cba0f18
+gone
+src/MoonSharp.Interpreter/Execution/Scopes/LoopTracker.cs 6d20ebc13b8d78428faae158b8493ac593eb33d9
+gone
+src/MoonSharp.Interpreter/Execution/VM/BreakpointTraps.cs 5e36b59eeae9029a208af5274e07c584298d837d
+d8 13
+d29 2
+a30 1
+	/// A trap is ROp.Trap at the start of each statement
+d41 8
+d63 17
+a79 3
+			foreach (RegisterProto p in chunk.Registers)
+				if (HasBreakpoint(chunk, p))
+					Registers(p);
+d98 87
+src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs 28ab375dc51c5bdc925cc017e3794cf3b18a104a
+d1 1
+a1 1
+#define EMIT_DEBUG_OPS
+d28 4
+d33 1
+d35 2
+a36 1
+		int m_SymbolListCount, m_SourceCount;
+d51 5
+d57 1
+d61 2
+d78 11
+d98 21
+a118 1
+			Count++;
+d143 1
+a143 1
+			return address < RegisterReturns ? null : Registers[address - RegisterReturns];
+d149 4
+d154 1
+d156 41
+a196 2
+			Append(ref m_Sources, ref m_SourceCount, null);
+			Count = RegisterReturns;
+d211 3
+d228 15
+d246 1
+a246 1
+		internal void Seal()
+d253 2
+d256 1
+d259 5
+d265 1
+d268 122
+d436 9
+d455 39
+d506 6
+d533 19
+d565 56
+d632 11
+d664 1
+a664 1
+			return m_Sources[IsPosition(address) ? FirstPosition - address : address < RegisterReturns || RegisterCodeAt(address).IsChunk ? 0 : RegisterCodeAt(address).FirstSource];
+d692 3
+a694 2
+				return (long)MemoryMeter.SymbolBytes * m_SymbolListCount + (long)MemoryMeter.SourceRefBytes * m_SourceCount + m_RegisterBytes + UnfinishedBytes + m_StringBytes
+					+ MemoryMeter.ChunkBytes + 8L * Names.Count;
+d697 18
+d721 317
+d1063 5
+src/MoonSharp.Interpreter/Execution/VM/CodeInstruction.cs f6f80a9245ac7a1aea3178f279e4a8d0f8ea108f
+gone
+src/MoonSharp.Interpreter/Execution/VM/DumpCheck.cs 30dbb58b70c018f1e0c37d322868a83137807810
+gone
+src/MoonSharp.Interpreter/Execution/VM/FieldCache.cs 53784f1da7c265e9e7bfce57c52207c2a308f6d4
+d128 8
+src/MoonSharp.Interpreter/Execution/VM/Instruction.cs 3a52be454e05a7e440bd8ce61c5f17c682d89768
+gone
+src/MoonSharp.Interpreter/Execution/VM/InstructionFusion.cs 25a70e0b141b0ae31eb0b9384b6a6083474261c2
+gone
+src/MoonSharp.Interpreter/Execution/VM/LoadBuffers.cs 72bc7aca387c846ca7e25cae9ba38a4e3e7c8158
+d21 5
+d27 1
+d47 1
+a47 1
+			if (Sources.Length <= MaxSmall)
+src/MoonSharp.Interpreter/Execution/VM/OpCode.cs 8fcc04d03c6b71bb9a432c60ac0f80d7c3902523
+d1 2
+a2 1
+﻿namespace MoonSharp.Interpreter.Execution.VM
+a3 1
+	// The operators of arithmetic, for the functions that several instructions of register code share.
+d6 141
+a146 1
+		Add, Sub, Mul, Div, Mod, Neg, Power, FloorDiv, Mod55, IDiv, BAnd, BOr, BXor, Shl, Shr, BNot,
+src/MoonSharp.Interpreter/Execution/VM/Processor/DebugContext.cs 82fd3c470a215360da9cffb02b45fc4c76a55d43
+d144 3
+d149 1
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_BinaryDump.cs 8f14bb9d034b8cfd2cf47f1fe87c72f541ce7ff2
+d59 5
+d69 156
+a224 3
+				List<RegisterProto> functions = WithInnerFunctions(chunk.RegisterCodeAt(baseAddress));
+				WriteHeader(bw, (byte)(flags | DUMP_FLAG_REGISTERS | (HasLuau(functions) ? DUMP_FLAG_LUAU : 0)), hasUpvalues);
+				WriteRegisterCode(chunk, bw, functions, includeSourceLocations);
+d228 6
+d258 1
+a258 1
+			if ((flags & DUMP_FLAG_REGISTERS) == 0)
+d305 53
+a357 1
+				ReadRegisterCode(br, chunk, sourceID, (flags & DUMP_FLAG_LOCATIONS) != 0, hasUpvalues, verified ? null : new RegisterCheck(this, chunk, lua55, luau));
+d359 1
+a359 1
+				chunk.Seal();
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Builtins.cs dd9878fa0adb80d69660c07c09c90b2c58ce14ef
+d250 71
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_CallInfo.cs 55bd467d1c9014d1fae5c54d0836980fd4708195
+d100 1
+a100 1
+						if ((callerFrame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+d102 2
+d152 59
+d301 1
+a301 1
+			if (!m_Lua55 || (uint)address >= ByteCode.RegisterReturns || (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) == 0)
+d304 4
+a307 1
+			name = RegisterCalleeName(m_ExecutionStack.Peek().Function, Math.Max(m_ExecutionStack.Peek().SavedPc - 1, 0), ref kind);
+d313 11
+d328 2
+d346 20
+d376 1
+d386 18
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Debugger.cs f61060a94cf06a39f455c2cd9d5d6afd7eb7d59b
+d1 1
+a1 1
+using System;
+d109 8
+d202 1
+d238 1
+a238 1
+		private void ListenDebugger(AttachedDebugger attached, int instructionPtr, int order, bool first)
+d241 14
+a254 1
+			ref FrameTrace trace = ref TraceOfFrame(attached, first);
+d256 3
+d260 1
+a260 1
+			if (order <= trace.Order)
+d303 2
+a304 1
+			return m_RunningChunk.SourceOf(function.EntryPointByteCodeLocation);
+d337 6
+d392 10
+a401 7
+				// Its steps are statements.
+				if (step == DebuggerAction.ActionType.ByteCodeStepIn)
+					step = DebuggerAction.ActionType.StepIn;
+				else if (step == DebuggerAction.ActionType.ByteCodeStepOver)
+					step = DebuggerAction.ActionType.StepOver;
+				else if (step == DebuggerAction.ActionType.ByteCodeStepOut)
+					step = DebuggerAction.ActionType.StepOut;
+d408 1
+d413 1
+d417 4
+d913 13
+a925 1
+			return address == ByteCode.RegisterTailReturn;
+d956 4
+a959 1
+				callname = chunk != null ? chunk.NameOf(c.Function.Register) : null;
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Errors.cs a5263e24246920e57206e34d5f96712de5aeaef8
+d129 14
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_InstructionLoop.cs 5328fb5353a4c30a93d53c1bf2829833e8119f51
+d79 10
+d94 1
+d96 7
+a102 1
+			EnterChunk(frame.Function);
+d104 6
+a109 1
+			switch (instructionPtr)
+d111 946
+a1056 17
+				case ByteCode.RegisterResume:
+					instructionPtr = RegisterLoop(ref errorPtr, true);
+					break;
+				case ByteCode.RegisterContinue:
+					m_AutoYieldExecuted--; // or a coroutine that may run one instruction would never go on
+					instructionPtr = RegisterLoop(ref errorPtr, false);
+					break;
+				case ByteCode.RegisterTailReturn:
+					errorPtr = instructionPtr + 1;
+					instructionPtr = ExecRet(1, instructionPtr, ref errorPtr);
+					break;
+				default:
+					errorPtr = instructionPtr + 2;
+					RegisterStart(frame.Function.Register);
+					instructionPtr = RegisterLoop(ref errorPtr, false);
+					break;
+			}
+d1058 38
+a1095 2
+			if (instructionPtr < 0 && instructionPtr > YIELD_SPECIAL_TRAP)
+				goto return_to_native_code;
+d1097 47
+a1143 1
+			goto frame_changed;
+d1490 10
+d1959 22
+d2005 32
+a2036 1
+		private void ExecMkTuple(int count)
+d2038 1
+d2094 12
+d2164 119
+d2417 223
+d2709 58
+d2777 64
+d2917 7
+d3032 4
+a3035 1
+			return Raise(NamedTypeError("call", fn.Type, instructionPtr - 1, argsCount, TypeName(ref fn)) ?? ScriptRuntimeException.AttemptToCallNonFunc(fn.Type));
+d3508 4
+a3511 1
+			if (returnAddress != ByteCode.RegisterTailReturn)
+d3587 3
+a3589 1
+				if (frame.ReturnAddress != ByteCode.RegisterTailReturn)
+d3591 1
+a3591 1
+					if (frame.ReturnAddress != ByteCode.RegisterResume)
+d3629 1
+a3629 1
+			return GiveResults(function, first, count, returnAddress);
+d3701 2
+d3705 1
+d3708 2
+a3709 2
+				if (m_ResultsAddress == ByteCode.RegisterResume)
+					return GiveResults(m_ResultsFunction, m_FirstResult, count, m_ResultsAddress);
+d3711 1
+a3711 1
+				if (m_ResultsAddress == ByteCode.RegisterTailReturn)
+d3740 72
+d3817 1
+a3817 1
+		private int GiveResults(int function, int first, int count, int address)
+d3826 3
+d3835 80
+a3914 1
+			// The values take the place of the function in the frame of register code.
+d3916 1
+a3916 1
+				items[function + k] = items[first + k];
+d3919 6
+a3924 2
+			m_ExecutionStack.Peek().Results = count + 1;
+			return address;
+d3997 1
+a3997 1
+				if (handlers.ProtectedLuaCall && retpoint >= 0 && retpoint == ByteCode.RegisterResume && !IsLongList(ref m_ValueStack.Peek()))
+d4010 1
+a4010 1
+					return GiveResults(function, function, count, retpoint);
+d4103 31
+d4250 1
+a4250 1
+		private int ExecNeg(int instructionPtr)
+d4282 1
+a4282 1
+		private int ExecEq(int instructionPtr)
+d4381 1
+a4381 1
+		private int ExecLess(int instructionPtr)
+d4423 1
+a4423 1
+		private int ExecLessEq(int instructionPtr)
+d4465 1
+a4465 1
+		private int ExecLen(int instructionPtr)
+d4506 1
+a4506 1
+		private int ExecConcat(int instructionPtr)
+d4550 55
+d4622 45
+d4854 290
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Integers.cs 7c537c13be64129c679feddf3ac1b2c5157c7055
+d127 24
+d223 59
+d541 11
+d638 30
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Locals.cs 25a265938db767a4c76fba1c2a9890d6ef4df043
+d57 11
+a67 1
+			return chunk.SymbolLists[closure.Register.SymbolList][n - 1].i_Name;
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs 436280322705d4896e980bfeb9ac83e90bf49de5
+d26 1
+d257 1
+a257 1
+					ListenDebugger(watcher, ByteCode.AddressOfPosition(s.Source), statement, s.Pc == p.FirstStatement);
+d1347 2
+a1348 1
+				ExecMkTuple(count);
+d2041 1
+a2041 1
+							address = ExecEq(resume);
+d2220 1
+a2220 1
+							address = ExecNeg(resume);
+d2244 1
+a2244 1
+							address = ExecLen(resume);
+d2270 1
+a2270 1
+							address = ExecConcat(resume);
+d2330 1
+a2330 1
+							address = ExecLess(resume);
+d2348 1
+a2348 1
+							address = ExecLess(resume);
+d2366 1
+a2366 1
+							address = ExecLessEq(resume);
+d2384 1
+a2384 1
+							address = ExecLessEq(resume);
+d2417 1
+a2417 1
+							address = ExecEq(resume);
+d2935 1
+a2935 1
+					address = op < 2 ? ExecLess(resume) : ExecLessEq(resume);
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Scope.cs c878e74df71700f9940cebfd9c6759e5055cdd7b
+d7 19
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_ToBeClosed.cs 2e6f0db4021ac343b863c4e6740b8a831e219d85
+d27 45
+src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_VariableNames.cs 80ab675e41e268f976d91d22f884a3c56560d8e4
+d19 12
+a30 1
+			name = RegisterOperandName(RegisterFunction(), depth, out kind, out negation, out of);
+d280 3
+a282 1
+			string name = RegisterOperandName(RegisterFunction(), depth, out kind, out negation, out of);
+a294 2
+		const string ArithmeticOperation = "perform arithmetic on";
+
+d298 78
+d390 153
+src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs e56bd232a16e0223702a4e23233bfc04a7ad0573
+d136 18
+src/MoonSharp.Interpreter/Script.cs 1e1722c8b88d3a78a24f6122062931cc9b9c2c1c
+d1323 1
+a1323 1
+				if (chunk.RegisterCodeAt(address).IsChunk)
+d1327 1
+a1327 1
+						new DynValue[1]);
+src/MoonSharp.Interpreter/Tree/Expression_.cs 733fe37329cd33447e7737e1c2ee98a169f46fb0
+d36 50
+src/MoonSharp.Interpreter/Tree/Expressions/AdjustmentExpression.cs ff0e0cdeb3155f9e402ca95319f4b219b676848d
+d16 6
+src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs 228aca7b7b98fa7d3e231e2eda351f865502d06a
+d314 5
+d323 9
+d377 92
+src/MoonSharp.Interpreter/Tree/Expressions/DynamicExprExpression.cs 80a5491ab4c0be1b4b171f99fef874961789aa7a
+d23 5
+src/MoonSharp.Interpreter/Tree/Expressions/ExprListExpression.cs 11325f3b4acb467d836c16b9ed603f6b7de9d9af
+d24 9
+src/MoonSharp.Interpreter/Tree/Expressions/FunctionCallExpression.cs 1bb00932f165518fb44e7ada9885c19d9b2adc9a
+d73 39
+src/MoonSharp.Interpreter/Tree/Expressions/FunctionDefinitionExpression.cs 4d6424fd782cf503fd1652e3febaf5301dc526d3
+d343 75
+src/MoonSharp.Interpreter/Tree/Expressions/IfExpression.cs aab6e470fa386a152e54ce5af7f933ca0db87857
+d36 19
+src/MoonSharp.Interpreter/Tree/Expressions/IndexExpression.cs bec756ccbd67df7bf0efd4e33db0372d1e5e4c27
+d30 20
+d55 19
+d112 132
+src/MoonSharp.Interpreter/Tree/Expressions/InterpolatedStringExpression.cs 74edc955cfc9eb120f2d7b26762cd48654186743
+d76 30
+src/MoonSharp.Interpreter/Tree/Expressions/LiteralExpression.cs d87438ea0b9c154bbb8451fd232ad226fb09510c
+d87 5
+src/MoonSharp.Interpreter/Tree/Expressions/SymbolRefExpression.cs 3329cdcdb1717754a2df0c37ea7bf5038f6b10f1
+d73 6
+d86 36
+src/MoonSharp.Interpreter/Tree/Expressions/TableConstructor.cs d9aa7312875f85814fbf950769a7fbc659c2923c
+d129 71
+src/MoonSharp.Interpreter/Tree/Expressions/UnaryOperatorExpression.cs a8b159562d489fcb4d72526dd462d2a44e05d836
+d38 27
+src/MoonSharp.Interpreter/Tree/Fast_Interface/Loader_Fast.cs 9da2fce8b8d95a821a8f67accc55283bd9767f88
+d60 1
+a60 1
+		private static int Emit(Script script, SourceCode source, ByteCode bytecode, ScriptLoadingContext lcontext, RegisterCandidate function)
+d70 20
+a89 3
+				int address = RegisterCompiler.CompileAll(bytecode, function);
+				bytecode.Seal();
+				return address;
+d104 8
+a111 1
+				return Emit(script, source, bytecode, lcontext, stat.Candidate());
+d138 7
+a144 1
+				return Emit(script, source, bytecode, lcontext, fnx.Candidate(source.Name));
+src/MoonSharp.Interpreter/Tree/IVariable.cs af79e4685c217eb51a57440f921a0dbe09ac2030
+d6 7
+src/MoonSharp.Interpreter/Tree/Loop.cs 8f403d2edf5d38766a4fda4a867ae64f03034222
+gone
+src/MoonSharp.Interpreter/Tree/NodeBase.cs 4745ee7cb62642c8382dcdda7eb5e91bc891f684
+d14 3
+src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs 6748b527c8f175c32890bc10e21210c4dc61e6d1
+d40 5
+d96 1
+d116 6
+d415 1
+a415 1
+				throw new SyntaxErrorException(m_Bc.Script, m_Bc.SourceAt(m_Position), "function or expression needs too many registers");
+src/MoonSharp.Interpreter/Tree/Statements/AssignmentStatement.cs bd5db1781711a78c817f91640ad8af99aa1b443f
+d146 37
+d217 119
+src/MoonSharp.Interpreter/Tree/Statements/BreakStatement.cs 036180e17b85ace495f669fdd4328a61cbb2f0e1
+d24 8
+src/MoonSharp.Interpreter/Tree/Statements/ChunkStatement.cs e27433f02c76fa464a5fd92fb4a5381b59447104
+d44 22
+src/MoonSharp.Interpreter/Tree/Statements/CompositeStatement.cs e152e0fc69152c54ce98992a6ba2952a0beada61
+d71 10
+src/MoonSharp.Interpreter/Tree/Statements/ContinueStatement.cs 018378364e660ed9971fa68ad85bc4209549c3f7
+d52 6
+src/MoonSharp.Interpreter/Tree/Statements/EmptyStatement.cs b0076749d7679aca89ab16332324a6520aa5a0ec
+d11 5
+src/MoonSharp.Interpreter/Tree/Statements/ForEachLoopStatement.cs 5f24f1abc97b18d303558e905867b64225000121
+d89 121
+src/MoonSharp.Interpreter/Tree/Statements/ForLoopStatement.cs ce59a3a233856a2f9c472040f4ccac2dd05c9798
+d63 115
+src/MoonSharp.Interpreter/Tree/Statements/FunctionCallStatement.cs ae1f271a40aba713ff51954d57fc0bc7435f1931
+d21 10
+src/MoonSharp.Interpreter/Tree/Statements/FunctionDefinitionStatement.cs 8e583843bc38ba7c8f96b5ff8b7272142cb6cc77
+d111 20
+d135 25
+src/MoonSharp.Interpreter/Tree/Statements/GlobalStatement.cs 0008601ceb2742f8953368009e3746e5631d05e3
+d118 34
+src/MoonSharp.Interpreter/Tree/Statements/GotoStatement.cs de2cf2365094ae16f33f60e64215029ccef196c7
+d50 20
+d93 9
+src/MoonSharp.Interpreter/Tree/Statements/IfStatement.cs 079290347262b81e0c558ed3a063e45cf165ca69
+d17 1
+d81 45
+src/MoonSharp.Interpreter/Tree/Statements/LabelStatement.cs 4be7eef3147dd8f6c105189550fb8dc0cace7ae5
+d54 15
+src/MoonSharp.Interpreter/Tree/Statements/RepeatStatement.cs d2e3e376988b5696b579ed534976ae91515a58bc
+d39 36
+src/MoonSharp.Interpreter/Tree/Statements/ReturnStatement.cs d653952f9345ed7343b73b092b8420e087fc9728
+d51 28
+src/MoonSharp.Interpreter/Tree/Statements/ScopeBlockStatement.cs 7940c09c938a329a203ecddbf3973e8f33890e63
+d31 13
+src/MoonSharp.Interpreter/Tree/Statements/WhileStatement.cs 330fbe38de6c52faaef4ef5c34ad71734c6bfb31
+d39 42

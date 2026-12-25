@@ -145,6 +145,10 @@ compiler itself.
 - What A leaves: `StackAddress`, for `InterpreterException.InstructionPtr`, `WatchItem.Address` and the number that a
   debugger gets with a stop. D gives them something else.
 
+- **D and the dump**, on `refactor/one-engine` (2026-12-25): the register compiler takes everything from the syntax tree, and a load with register
+  code makes no stack code. The nodes hold no addresses any more. `StackAddress` is `PlaceAddress`: the number of a position. A dump holds what the
+  stack code beside it said before. So no row of A to E is left for a script with register code; [one engine](2026-12-25-one-engine.md) goes on from here.
+
 ## What C costs at a load
 
 C and A take reads away; they do not make a load shorter or a script smaller. Measured for C on 2026-12-25 [C]:

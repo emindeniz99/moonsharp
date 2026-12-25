@@ -6349,8 +6349,10 @@ and the dumps 505 KB, not 908.
 - **A chunk with a function that needs more than 16,000 registers** runs as stack code as a whole, not only that function, and so do its
   dumps. Lua refuses such a source.
 - **A debugger of your own.** `IDebugger.SetByteCode` gets one line for each instruction of register code, `GetAction` a line of that text in `ip`.
-  `WatchItem.Address` is -1 in a frame of register code. After a block `do local a ... end` whose last statement is a label, `a` can show once more,
+  After a block `do local a ... end` whose last statement is a label, `a` can show once more,
   at the first statement of a `repeat` that follows.
+- **Numbers of instructions.** `InterpreterException.InstructionPtr` is -1 for an error in register code. `Closure.EntryPointByteCodeLocation` and
+  `WatchItem.Address` count the functions of a chunk from 6 on. They were addresses in stack code.
 - **A statement whose first part is a function,** as `function t.f(a)` or `for k, v in function(s, c) ... end do`, has its own position when a debugger
   stops there. It had that of the function's parameters, and such a loop stopped twice, the first time there.
 - **A stack overflow while a chunk is entered** has the position of the call, as in Lua. It was that of the chunk's first statement.

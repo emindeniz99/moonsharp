@@ -1,29 +1,27 @@
 # One engine: what the stack engine is still needed for
 
-Date: 2026-12-25. Commit: `batch/2026-12-25-h` at `10add8ab`. Found by reading the source; nothing was measured for this
-page, and the numbers of other pages are marked [S] with their page. [C] is read in the code at that commit, [U] is an
-estimate. Paths are below `src/MoonSharp.Interpreter`.
+Date: 2026-12-25. Part 1 was written at `10add8ab`, the rest at the end of the work, on `refactor/one-engine` at `3f766506`. [C] is read in the code
+or measured there, [S] comes from another page, [U] is an estimate. Paths are below `src/MoonSharp.Interpreter`.
 
 The owner's decision: the stack engine is deleted once everything runs on register code and a phone has run it. This
-page says what "everything" still lacks, in what order to do it, and what can go at the end. It continues
-[the list of the readers of stack code](2026-12-25-stack-code-readers.md), whose groups A to E are used below.
+page says what stood in the way, and what goes with it. It continues [the list of the readers of stack code](2026-12-25-stack-code-readers.md).
 
 ## Summary
 
-- **Every function has register code** since 2026-12-25, but one with more than 16,000 registers. Nine shapes had none.
-- **The debugger** needs stack code for nothing since `feat/debugger-no-way-out` [C].
-- **A dump** holds stack code and, beside it, register code; the load takes the names, positions, field keys and inner
-  functions of the register code from the stack code of the same dump (`AddWhatStackCodeHas`,
-  `Execution/VM/Processor/Processor_RegisterDump.cs`) [C]. A dump without stack code is a new format, not a smaller one.
-- **The register compiler runs after the stack compiler** and reads what that left in the tree: addresses, symbol
-  lists, the length of a function (group D) [C]. This is the largest piece, and nothing can be deleted before it.
-- Until the delete, every step is a change that both engines pass, so each can go in alone.
+- **Nothing needs the stack engine any more** [C], except a script that asks for it (`RegisterVm = false`), bytecode of such a script, and a chunk
+  with a function of more than 16,000 registers. A load makes register code alone, and a dump holds it alone.
+- **The delete is one command:** `python3 src/DevTools/Research/OneEngine/delete.py` takes 8,328 lines out of 66 files, by a list of lines. It has not
+  been run on any branch: the lead says when.
+- **It was tried in a copy** [C]: that builds, 2,903 unit tests pass in each version of Lua, and the 63 that do not are listed in part 3. The corpus
+  passes from source and from bytecode, 470 of 470, and the official tests of Lua 5.5.1 stop where they stop today.
+- **What it saves:** 78,336 bytes of the DLL (911,872 to 833,536), and 96,890 bytes of the download (IL2CPP, x64, compressed).
+- **What a host can still see change** is in part 5: four things.
 
 ## 1. The nine shapes
 
 All of them have register code now. `RegisterVm_TheFunctionsThatStayStackCode` listed them, and went with the last one: a
-construct that the register compiler does not know ends the load, and one way back to stack code is left, for a function
-with too many registers [C]. For each: where the compiler gives up, why, and what moves it. Days are [U].
+construct that the register compiler does not know ends the load, and one way back to stack code is left, for a chunk with a function
+of too many registers [C]. For each: where the compiler gives up, why, and what moves it. Days are [U].
 
 | Shape | Where it gives up | Why | What moves it | Days |
 |---|---|---|---|---|
@@ -38,12 +36,11 @@ with too many registers [C]. For each: where the compiler gives up, why, and wha
 | Blocks or expressions nested about 100 deep | `:485`, `MaxDepth = 100` | The register compiler calls itself for each level, as the check of a dump does | **Done:** what the parser takes, 200 levels, has register code. Two things were deep without being nested: a chain (`a + b + c`, `a or b`, `a.b.c`, `f()()()`) is a tree as deep as it is long, and the compiler now goes down it 32 operands at a time; `a .. b .. c` and `a ^ b ^ c` are loops. 5,000 links take 70 KB of stack. Measured with 190 levels on .NET 10: 199 KB for blocks where the parser takes 148, 223 for `if` where it takes 178, and no more than the parser for calls, tables, functions and loops; on Mono never more. The limit is 450 calls, which only operators of rising priority in each other meet, 38 times `x or x and x == x .. x + x * -x ^ (`: a syntax error then, with the parser's words; Lua ends at 22 of them (`RegisterVm_ChainsOfAnyLength`, `RegisterVm_NestingAsDeepAsTheParserTakes`, `RegisterVm_OperatorsNestedTooDeepAreASyntaxError`, three lines in `EndlessRecursions.cs`) | done |
 | More than 32,767 instructions, constants, field sites or inner functions | `:198`, `:233` | `RInstr.A`, `B`, `C` are 16 bits: jump targets, indexes into `K`, cache sites | **Done,** see below (`RegisterVm_AFunctionOfAnyLength`) | done |
 
-**What is left:** a function with more than 16,000 registers, one for each local in all its blocks and one for each value
+**What is left:** a chunk with a function of more than 16,000 registers, one for each local in all its blocks and one for each value
 that waits, such as the arguments of a call. An instruction names a register with 16 bits, of which the sign says
-"constant". Lua stops at 200 locals and 255 registers. Two tests hold that MoonSharp loads such a program:
+"constant". Lua stops at 200 locals and 255 registers. Such a chunk is stack code as a whole. Two tests hold that MoonSharp loads it:
 `Load_ManyUpvalues` (60,000 locals, and as many upvalues) and `RegisterVm_MoreRegistersThanAnInstructionCanName`. When
-the stack engine goes, it becomes a syntax error in Lua's words, "function or expression needs too many registers", and
-the two tests change; that is a decision (below).
+the stack engine goes, it becomes the syntax error "function or expression needs too many registers", Lua's words.
 
 **The long function** is the one that real games have: a data file that is one table of 15,000 entries.
 
@@ -59,99 +56,113 @@ jumps (0.6% at most, `game_vectors`; NativeAOT, callgrind, `VmLoops/count.sh`, 2
 fewer than before this branch. The other way, absolute jumps with a list of far targets, would have cost them nothing,
 and a second kind of target in the compiler, the check of a dump and the names in errors.
 
-## 2. Everything else that needs stack code
+## 2. What else needed stack code
 
-| What | State | What it takes |
-|---|---|---|
-| **A debugger** | Nothing left [C]. `ByteCodeStepIn`, `-Over`, `-Out` are steps by statement in register code | When no function is stack code: `OpCode.Trap`, `ByteCode.Traps`, `ListenDebugger` for stack code and the stack half of `BreakpointTraps.cs` go |
-| **The statement checks of a dump** | **Done.** `CheckHandOver` asked that each statement of register code starts with the values of the stack code at its address, for the debugger's way out, which is gone [C] | Two parts of it stay, in `CheckStatement` and `m_LiveTo` (`DumpCheck_Registers.cs`): a local in scope has a value, because a debugger that stops there shows it, and a register above `RStatement.Temporaries` is not read again, because a checkpoint clears it (`ForgetDeadTemporaries`). So `Temporaries` stays (`CheckedRegisters_AStatementStartsWithTheRegistersThatItSays`) |
-| **Chunks from bytecode without register code** | Run as stack code [C] | The lead's decision: refused, "make this bytecode again with this version". A dump of MoonSharp 2.0.0 is refused today: one format number, `DUMP_CHUNK_VERSION`, and every other is "the chunk was made by another version of MoonSharp: compile it again" (`Processor_BinaryDump.cs:238`) [C] |
-| **A dump with register code** | The register block leaves out what the stack code beside it has [C] | The block holds them itself: symbol lists, positions, keys of the cache sites, the records of the inner functions, names. Then the stack code leaves the format and the format gets a new number. `DumpCheck.cs` (the check of stack code, 1,156 lines) goes; the rules of `DumpCheck_Registers.cs` that compare with stack code go or change. 2 to 3 days [U], the dump session's ground |
-| **`RegisterVm = false`** | Compiles stack code only | Ignored: the property stays, is marked obsolete, and MIGRATING says so. A dump load with it off (`Processor_RegisterDump.cs:307`) reads the register code all the same |
-| **Group A**, register code that reads a stack instruction as data | **Done** ([what each read became](2026-12-25-stack-code-readers.md#done)) | |
-| **Group B and C**, errors, `debug`, the identity of a function | Positions and names done; the entry address is a number that nothing reads for register code [S] | `Closure.EntryPointByteCodeLocation`, `WatchItem.Address`, `InterpreterException.InstructionPtr`: see the public names |
-| **Group D**, the register compiler behind the stack compiler | Not begun [C] | The register compiler fills `SymbolLists` itself and takes positions from the nodes. `RegisterProto.Stack` and `RStatement.Address` become numbers of source references, which `Sources` already is. The largest piece: 3 to 5 days [U] |
-| **The loop around register code** | A call from C#, a coroutine and a return go through `Processing_Loop` and the six shared return addresses at the start of a chunk [S] | Stays in a small form: what is left of `Processor_InstructionLoop.cs` is the entry, the exits and the functions that both engines call (`ExecIndex`, the calls of C#, metamethods) |
+All of it is done [C].
+
+| What | Now |
+|---|---|
+| **A debugger** | Breakpoints, steps, a pause and an attach in the middle of a run are of register code. `IDebugger.SetByteCode` gets its instructions as text, `GetAction` a line of that text. 3,000 random programs, 117,000 stops with the variables of all frames: a debugger that is there from the start and one that comes in the middle show the same (`src/DevTools/Research/Debugger/midway`) |
+| **The register compiler behind the stack compiler** (group D) | It reads the syntax tree alone, breadth first: the functions and their upvalues, positions from the statements and expressions, names, statements and scopes. The stack compiler runs only for `RegisterVm = false` and for the chunk of part 1 |
+| **A dump** | Holds register code or stack code, never both; number 0x172. `RegisterCheck.cs` checks register code by itself, with rules for what the stack code said before: positions, inner functions and upvalues, caches and their keys. 1,100,000 changed dumps with poisoned registers: refused, an error of the script or a stop, nothing else ([attack](2026-12-24-checked-register-code.md#since-2026-12-25-a-dump-of-register-code-alone)) |
+| **Chunks from bytecode without register code** | "bad binary format (the chunk has no register code: make this bytecode again with this version)" where `RegisterVm` is on; dumps of earlier versions are refused by their number, with the same advice |
+| **Group A**, register code that read a stack instruction | [What each read became](2026-12-25-stack-code-readers.md#done) |
+| **Groups B and C**, errors, `debug`, the identity of a function | From the register code of the frame. The number of a function is its place in the chunk, from 6 on; `InterpreterException.InstructionPtr` is -1 |
+| **The loop around register code** | Of the 5,339 lines of `Processor_InstructionLoop.cs` 3,125 stay: the entry, four ways back into register code, and the functions that its instructions share (`Index`, calls of C#, metamethods, errors) |
 
 ## 3. Tests and tools
 
-Counted at the commit [C]:
+The 63 tests of the unit suite that fail in the copy without the stack engine, in both versions of Lua [C]:
 
-- 36 test files name the option or `REGISTER_VM`; 17 lines set `RegisterVm = false`. Tests that compare the two engines
-  (`RegisterVm_*` with both, `Compare_*`, the await engines, `tracebacks.py` side by side) lose their second side; what
-  they compared is then held by the differential cases against real Lua and by the corpus. Before the delete each of
-  them needs a look: is its expectation written down, or is it "the same as the other engine"?
-- The four runs of the unit suite (`REGISTER_VM` 1 and 0, Lua 5.5 and 5.2) become two. Three workflows name the
-  variable.
-- 42 files of `tools/controls/faults` name it, 7 with `REGISTER_VM=0`: faults planted in stack code go with it, the
-  others lose the variable.
-- `src/DevTools/Research`: `VmLoops`, `RegisterVm`, `CheckedBytecode`, `AwaitHarness`, `Rivals` switch engines to
-  compare. They keep working while the option is ignored; their numbers for the stack engine end with the last commit
-  that has it, which the page of each should name.
-- `src/Unity/PhoneTest` measures both engines on a phone. The last run with both is the record to keep
-  ([engines on a phone](2026-12-25-engines-on-a-phone.md)).
+- **Go**, because they are about stack code itself: the 23 `Checked_*` of `CheckedBytecodeTests` (`DumpCheck`; the rules of register code have the
+  24 `CheckedRegisters_*`); 7 of `CompilerFusionTests` (`Arithmetic_LocalAndConstantOperandsAreOneInstruction`, `Compare_ConditionIsOneInstruction`,
+  `Compare_WhileConditionIsOneInstruction`, `Constructors_FieldOfALocalOrAConstantIsOneInstruction`, `Folding_ConstantOperandsAreOneOperand`,
+  `ForLoop_EmptyIterationIsOneInstruction`, `Loops_AnIterationWithoutABodyIsTwoInstructions`); `BinDump_AWrongInstructionCountIsRefused`,
+  `BinDump_DamagedJumpsEndTheLoadAndLeaveTheScriptUsable`; `ProcessorLoop_LeavesNoObjectInAFreeSlot` (its twin is
+  `RegisterVm_LetsGoOfObjectsWhileTheCallRuns`), `Debugger_GetsTheBytecodeOfALoopInLuausSyntax`, `RegisterVm_RunsFewerInstructionsPerIteration`.
+- **Lose their second side**, the run with `RegisterVm = false`: the `(False)` of 11 `RegisterVm_*` tests (the nine shapes, `ChainsOfAnyLength`,
+  `NestingAsDeepAsTheParserTakes`), `RegisterVm_ADebuggerThatAttachesShowsTheLocals`, `RegisterVm_ADumpHoldsTheRegisterCode`,
+  `RegisterVm_CompilesLua55`, `RegisterVm_TheMemoryLimitCountsTheCodeOfALoadAtOnce`, `MemoryLimit_Stacks`,
+  `CallPath_ArgumentReadersAndReturnWithoutDynValues`, `Lua55_DumpNamesItsLanguageVersion`, `BinDump_TheFlagsSayWhatADumpHolds`,
+  `BinDump_WithoutLocationsLeavesOutTheLocationTable`, `BinDump_EachCheckOfTheReaderRefusesItsDamage`.
+- **Get another number or text:** `Load_ManyUpvalues` and both `RegisterVm_MoreRegistersThanAnInstructionCanName` (the syntax error),
+  `ProcessorLoop_AutoYieldCountsEveryInstruction`, `MeasureMemory_CountsCompiledCode`, `MeasureMemory_FindsWhatOneObjectAloneHolds`,
+  `BinDump_TheFormatHasANewNumberWhenTheInstructionsChange`.
+- **Not of this:** `Interop_Members_WhatADescriptorRemembersIsBounded`, which depends on the tests that ran before it.
 
-## 4. What can be deleted then
+Also:
 
-Lines are of the files at the commit [C]; how much of a shared file goes is [U].
+- The four runs of the unit suite (`REGISTER_VM` 1 and 0, Lua 5.5 and 5.2) become two. `ci.yml`, `hosting.yml` and `arm64.yml` name the variable.
+- `tools/controls/faults`: the faults with `REGISTER_VM=0` are in stack code and go; the others lose the variable.
+- `src/DevTools/Research`: `VmLoops`, `RegisterVm`, `CheckedBytecode`, `AwaitHarness` and `Rivals` switch engines to compare. They go on running;
+  their numbers of the stack engine end with the last commit that has it.
+- `src/Unity/PhoneTest` measures both engines. The last run with both is the record to keep ([engines on a phone](2026-12-25-engines-on-a-phone.md)).
 
-| What | Lines | Goes |
-|---|---:|---|
-| `Execution/VM/Processor/Processor_InstructionLoop.cs` | 5,285 | The loop and the `Exec` functions of opcodes that only it runs: about half [U] |
-| `Execution/VM/InstructionFusion.cs` | 732 | All |
-| `Execution/VM/DumpCheck.cs` | 1,156 | All, with the stack code in a dump |
-| `Execution/VM/ByteCode.cs`, 51 uses of `Emit_` | 1,009 | The emitters and the tables of stack code: most [U] |
-| 16 `Compile(ByteCode)` methods of the tree, `Tree/Statements`, `Tree/Expressions` | | The bodies; the nodes stay |
-| `Execution/VM/OpCode.cs`, `Instruction.cs` | 405 | All but what the six shared addresses need |
-| `Processor_BinaryDump.cs`, the stack half of `Processor_Debugger.cs` and `BreakpointTraps.cs`, `Processor_VariableNames.cs` for stack instructions | | Parts |
-| `RegisterProto.Stack`, `RStatement.Address`, the copies for fusion | | Fields |
+## 4. What goes
 
-Together about 7,000 to 9,000 of the interpreter's 82,159 lines [U].
+`src/DevTools/Research/OneEngine/delete.txt` has every line, for the files as they are at `3f766506`; `delete.py` applies it, and refuses when one of the
+files has changed since (its first lines say what to do then). It was found by cutting the entries of the stack engine, the loader, the dump and
+the loop, then letting .NET's linker say what the public API no longer reaches, and then by hand what a shared function did for stack code.
 
-- **DLL:** not measured. The DLL has 907,264 bytes on the step 3 branch [C]. A count by method in the built DLL is the
-  first thing to do in the batch that deletes; a guess from the lines is 60 to 90 KB [U].
-- **Memory of a loaded function** [S, [kept by a load](2026-12-25-kept-by-a-load.md)]: stack code is 9,299 of the
-  22,556 bytes that a script keeps for each KB of source on .NET, and 10,197 of 24,690 in the model of IL2CPP. Without
-  it, and with the 0.3 KB that register code then has to know itself, a script keeps about 10 KB less for each KB of
-  source: 43%.
-- **Time of a load** [S, [the list of readers](2026-12-25-stack-code-readers.md)]: making stack code is 21% of the
-  instructions of a load on Mono, 17% on .NET 8, and 35% of the bytes that a load allocates.
-- **Speed of scripts:** none expected. The loop of register code does not change.
+| What | Lines |
+|---|---:|
+| `Execution/VM/Processor/Processor_InstructionLoop.cs`: the loop, the `Exec` functions of opcodes, fused compare, arithmetic, field access | 2,214 of 5,339 |
+| `Execution/VM/DumpCheck.cs` | 1,154, all |
+| `Execution/VM/ByteCode.cs`: instructions, their tables, `Emit_*` | 729 of 1,070 |
+| `Execution/VM/InstructionFusion.cs` | 711, all |
+| `Execution/VM/Instruction.cs`, `CodeInstruction.cs`, `OpCode.cs` (the operators of arithmetic stay), `Execution/InstructionFieldUsage.cs` | 574 |
+| `Compile` and what it calls in 38 files: `Tree/Statements`, `Tree/Expressions`, `Tree/Loop.cs`, `Execution/Scopes/LoopTracker.cs` | 1,559 |
+| `Processor_VariableNames.cs`, `Processor_CallInfo.cs`, `Processor_BinaryDump.cs`, `Processor_Integers.cs`, `Processor_Debugger.cs`, `Processor_Builtins.cs`, `BreakpointTraps.cs`, `Processor_ToBeClosed.cs`: the halves for stack code | 1,024 |
+| A few lines in 11 more files: `SymbolRef.cs`, `Processor_Scope.cs`, `ValueStack.cs`, `Processor_Registers.cs` and others | 146 |
+| `DataStructs/FastStack.cs`, nothing else uses it | 217, all |
 
-## 5. Public names
+Together 8,328 lines, and 114 come in their place [C]. After it the comments that explain register code by "as the stack code does" need a reading.
 
-| Name | Proposal |
-|---|---|
-| `ScriptOptions.RegisterVm` | Stays, does nothing, `[Obsolete]` with the reason. It is on the list "may change" of `ApiCheck` [C]. MIGRATING: a host that turned it off gets register code |
-| `DebuggerAction.ActionType.ByteCodeStepIn`, `-Over`, `-Out` | Stay; steps by statement (decided on 2026-12-25) |
-| `DebuggerCaps.CanDebugByteCode`, `IDebugger.SetByteCode(string[])` | Stay, so that a debugger of a host compiles. `SetByteCode` is no longer called, or gets a listing of register code: a decision, the first is less work |
-| `Closure.EntryPointByteCodeLocation`, `WatchItem.Address`, `InterpreterException.InstructionPtr` | Stay as numbers. Proposal of the list of readers: -1, or a position in register code; a host can only have used them as an identity or in a log |
-| `Script.Dump`, `LoadVerifiedDump`, `CanLoadDump` | Stay. `CanLoadDump` answers false for a dump of the old format |
-| `IDebugger.GetAction(int ip, SourceRef)` | Stays; `ip` is the number of the statement's position, no address |
+Measured on the copy [C]:
 
-Nothing public has to be removed for one engine.
+| | With the stack engine | Without | |
+|---|---:|---:|---:|
+| `MoonSharp.Interpreter.dll`, `netstandard2.0` | 911,872 | 833,536 | -78,336 |
+| A program with the library as IL2CPP code, stripped file | 9,754,672 | 9,543,584 | -211,088 |
+| Its machine code | 5,173,369 | 5,037,990 | -135,379 |
+| Its metadata | 1,796,896 | 1,762,908 | -33,988 |
+| **File and metadata, compressed** | 4,041,596 | 3,944,706 | **-96,890** |
+| What a chunk `a = 1` holds, by the memory limit | 1,940 | 1,688 | -252 |
+
+The program is `tools/size/probe/Program.cs`, built by `src/DevTools/Research/UnityLocal/size.sh` with Unity 6000.0.85f1's own linker, il2cpp and libil2cpp:
+x64, `-Os`, Minimal, incremental collector, `edf6746f` and the copy at that commit. It has no engine in it, so it is no player [U for the phone's bytes;
+[one was within 0.6%](2026-12-25-binding-size.md#the-library)].
+
+**Until the delete this branch costs a player 12,877 bytes more** than the commit it began from (`121698ab`: 4,028,719), more than the 5 KB that a change
+should cost. The reason: both engines are still there, and each now stands alone. The check of register code no longer leans on the one of stack code, a dump
+has a writer and a reader for each, and the register compiler finds positions, names and functions that the stack compiler found for it. With
+the delete it is 84,013 bytes less than before the branch.
+
+Time and memory of a load, and the size of a dump, do not change with the delete: they changed when a load left the stack code out
+([numbers](../MIGRATING.md#a-load-makes-register-code-alone-and-a-dump-holds-nothing-else)). The nine games take 1.002
+of the instructions of `next` (`d5943c74`) on this branch and 1.003 in the copy, at most 1.006 (`game_results`, `game_behaviour`): NativeAOT, callgrind,
+`VmLoops/count.sh`.
+
+## 5. What a host can still see change
+
+No public name has to go.
+
+1. **`ScriptOptions.RegisterVm = false` does nothing.** Proposal: the property stays, `[Obsolete]` with the reason. A host that turned it off gets fewer
+   counts in `InterruptHandler` and `AutoYieldCounter`, and `f(none(), 1)` passes nil where stack code gave a value of type `Void`; and in
+   `for k in a, b, f()` of Lua 5.5 the second result of `f` is closed at the end, as in Lua, which stack code forgets.
+2. **Bytecode of stack code** is refused in every script, as it is today where the option is on. `Script.CanLoadDump` says so.
+3. **A function that needs more than 16,000 registers** is a syntax error.
+4. **`Script.MeasureMemory` and the memory limit** count 252 bytes less for each chunk and 36 less for each function.
+
+What stays as it is after this branch: `DebuggerAction.ActionType.ByteCodeStepIn`, `-Over` and `-Out` are steps by statement;
+`IDebugger.SetByteCode` and `GetAction` have the text of register code; `Closure.EntryPointByteCodeLocation` and `WatchItem.Address` are the number of a
+function in its chunk; `InterpreterException.InstructionPtr` is -1.
 
 ## 6. Order
 
-1. This page.
-2. The eight small shapes, then nesting, then the long function: each a commit with its tests. **Done.**
-3. `CheckHandOver` out of the check of a dump. **Done.**
-4. Group A, what is left of it. **Done.**
-5. Group D: the register compiler without the stack compiler. From here a load can leave the stack code out, behind a
-   switch that only tests set, and the unit suite runs both ways.
-6. The dump: the register block complete, the new format number, a dump without it refused.
-7. `RegisterVm = false` ignored; the tests and tools of section 3.
-8. A full run and a phone test. Then, when the lead says so and not before, the delete, in a batch of its own, with the
-   size of the DLL, the memory of a load and the time of a load measured before and after.
-
-Steps 2 to 4 change nothing that a host can observe except the shapes that get faster. Step 6 breaks every dump on
-disk once, which a new format number does anyway.
-
-## Needs a decision
-
-- A function with more than 16,000 registers, when the stack engine goes: the syntax error of Lua, as proposed in part 1,
-  or instructions that reach further. Nobody writes one by hand; a generated file can be one long list of locals.
-- `IDebugger.SetByteCode`: no longer called, or a listing of register code.
+1. This page, the nine shapes, the checks of a dump, group A, group D, the dump: **done.**
+2. A phone runs this branch ([engines on a phone](2026-12-25-engines-on-a-phone.md)).
+3. When the lead says so and not before, in a batch of its own: `delete.py`, the tests and tools of part 3, `RegisterVm` obsolete, MIGRATING with part 5.
 
 Decided on the way: `function(..., a)` stays accepted in Lua 5.2, because refusing it would stop scripts that run, and
-nesting goes as deep as the parser takes it.
+nesting goes as deep as the parser takes it. `IDebugger.SetByteCode` lists register code: a debugger that shows it goes on working.

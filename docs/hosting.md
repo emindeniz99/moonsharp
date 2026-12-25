@@ -813,8 +813,8 @@ userdata (56 bytes each, not the C# object behind it) and compiled code with its
 text, by their size on 64-bit .NET. A chunk counts its string
 constants and names too, and one that does not compile leaves nothing behind. The lines of a source (`SourceCode.Lines`) count from the first time a
 debugger or the host reads them. These sizes are constants, so a script counts
-almost the same on every runtime. Compiled code counts 36 bytes per instruction
-and what the instructions refer to: with its [register code](register-code.md) a chunk
+almost the same on every runtime. Compiled code counts its [instructions](register-code.md), 12 bytes each with their position,
+and what they refer to: a chunk
 `a = 1` takes 1.9 KB and a function with two loops, 150 characters of source, 4.4 KB. Memory that the script no longer refers to does not count.
 When a script has allocated as much as its limit leaves, MoonSharp walks over
 everything the script can reach, adds it up, and lets the script go on if that

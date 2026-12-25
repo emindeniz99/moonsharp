@@ -5,6 +5,24 @@
 `src/DevTools/Research/CheckedBytecode`. Marks: [C] read in the source at the place named or measured here,
 [U] expected and not shown.
 
+## Since 2026-12-25: a dump of register code alone
+
+What follows was written for register code as a block behind the stack code of the same dump. Stack code is not in such a dump any more
+([one engine](2026-12-25-one-engine.md)), and `Execution/VM/RegisterCheck.cs` is the check, by itself. What changed in the rules [C]:
+
+- **Rule 8 is gone** with the stack instruction that it compared with. What it held is in the register code and has rules of its own: an instruction
+  that remembers a field has a cache that no other has, and the key of the cache is a name; a function inside has its number, and
+  its upvalues are locals or upvalues of the function around it; each function but the first is inside exactly one other, in the order in which
+  the compiler numbers them.
+- **Positions** exist, for each instruction, statement and function. The stack addresses of rules 2 and 9 are gone.
+- **Rule 1** asks for no stack code: the counts of the header have to fit each other, and the parameters come first among the locals.
+- The refusals are the same, "bad binary format (register code: ...)", but for counts that cannot be: "Invalid register code".
+
+The attack has a model of the new form (`Block.cs`) and changes positions, keys, names of locals, upvalues and the order of functions too:
+60,000 changed dumps while it was built, and at `d3373316`, with poisoned registers, 750,000 with changed fields, 150,000 more with `HANDOVER=1` and
+200,000 with changed bytes. No failure: 352,822 of these 1,100,000 broke no rule and ran, the others were refused or stopped by the limit. Seven were "slow" on a
+machine with five times too much to do; alone two are, 2.7 s against the tool's 2 s: scripts without end, stopped, with every few instructions measured.
+
 ## The question
 
 A dump made with `ScriptOptions.RegisterVm` ends with the register code of its functions

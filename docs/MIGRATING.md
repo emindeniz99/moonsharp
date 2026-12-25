@@ -419,7 +419,6 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`and` and `or` give one value](#and-and-or-give-one-value)
 - [`^` binds tighter than a unary operator inside an expression](#-binds-tighter-than-a-unary-operator-inside-an-expression)
 - [Multiple assignment evaluates every target first](#multiple-assignment-evaluates-every-target-first)
-- [A single assignment evaluates its target first](#a-single-assignment-evaluates-its-target-first)
 - [`goto` may jump to a label at the end of a block](#goto-may-jump-to-a-label-at-the-end-of-a-block)
 - [`collectgarbage` follows Lua 5.2's options and results](#collectgarbage-follows-lua-52s-options-and-results)
 - [A call of a call takes the first value](#a-call-of-a-call-takes-the-first-value)
@@ -443,6 +442,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
 - [A stop holds until the host's call has returned](#a-stop-holds-until-the-hosts-call-has-returned)
 - [The parser takes three texts as Lua does](#the-parser-takes-three-texts-as-lua-does)
+- [A single assignment evaluates its target first](#a-single-assignment-evaluates-its-target-first)
 
 </details>
 <!-- end of the index -->

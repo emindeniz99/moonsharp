@@ -6,7 +6,7 @@
 # Nothing in WORK may be published: it holds Unity's code. ours is this worktree, msmaster its ancestor fbd03678, the last commit of upstream.
 # The compiler, linker, il2cpp and flags are those of UnityLocal/unity-il2cpp.sh: stripping Minimal, incremental collector on.
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../../.." && pwd)"; local_il2cpp="$here/../UnityLocal"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; repo="$(cd "$here/../../../.." && pwd)"; local_il2cpp="$here/../UnityLocal"
 : "${WORK:?}" "${UNITY:?}"; mkdir -p "$WORK"; cd "$WORK"
 export ARCH=x64 INCREMENTAL=3 RULE_SET=Minimal JOBS="${JOBS:-4}"
 defines="UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_2022_1_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;UNITY_STANDALONE_LINUX;ENABLE_IL2CPP;NETSTANDARD;NETSTANDARD2_1"
@@ -35,11 +35,11 @@ orders() { # name, folder of unity-il2cpp.sh
   echo "$1: built"
 }
 
-foreign() { # name, host file, folder with the DLLs of the engine, arguments for csc
+foreign() { # name, host file or "", folder with the DLLs of the engine, arguments for csc; MAIN, a program in place of Main.cs
   local name="$1" host="$2" dlls="$3" out="$WORK/out-$1" roots dll args; shift 3
   rm -rf "$out"; mkdir -p "$out/in" "$out/build"
   cp "$dlls"/*.dll "$out/in/"; roots="$(cd "$out/in" && ls ./*.dll)"
-  csc "$dlls" -target:exe "-out:$out/in/app.exe" "$here/src/Main.cs" "$here/src/$host" "$@"
+  csc "$dlls" -target:exe "-out:$out/in/app.exe" "${MAIN-$here/src/Main.cs}" ${host:+"$here/src/$host"} "$@"
   cp -n "$UNITY"/MonoBleedingEdge/lib/mono/unityaot-linux/*.dll "$UNITY"/MonoBleedingEdge/lib/mono/unityaot-linux/Facades/*.dll "$out/in/"
   echo '<linker><assembly fullname="app" preserve="all"/></linker>' > "$out/app.xml"
   args=(--out="$out/linked" --search-directory="$out/in" --include-directory="$out/in" --dotnetruntime=il2cpp --dotnetprofile=unityaot-linux
@@ -115,6 +115,8 @@ run() {
   done
   find res -name '*.err' -empty -delete
 }
+
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0 # javascript.sh takes the functions
 
 case "${1:-}" in
   build) for column in ${COLUMNS:-ours ms200 msmaster luacs}; do "build_$column"; done ;;

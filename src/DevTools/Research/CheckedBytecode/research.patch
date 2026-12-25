@@ -69,10 +69,10 @@ index 0995c226..754fa32c 100644
  
  		// Counts the instructions that were looked at, so that a time limit of the host stops a long check too.
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/DumpCheck_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/DumpCheck_Registers.cs
-index 89a228ca..64b15efa 100644
+index 5575fa18..c02bd320 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/DumpCheck_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/DumpCheck_Registers.cs
-@@ -89,6 +89,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -101,6 +101,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		/// </summary>
  		internal void CheckRegisterCode(int meta, RegisterProto p)
  		{
@@ -227,7 +227,7 @@ index e56bd232..a23887d6 100644
  		}
  
 diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
-index a88ff51c..1e338375 100755
+index a88ff51c..919c696f 100755
 --- a/src/MoonSharp.Interpreter/Script.cs
 +++ b/src/MoonSharp.Interpreter/Script.cs
 @@ -780,8 +780,10 @@ namespace MoonSharp.Interpreter
@@ -242,7 +242,7 @@ index a88ff51c..1e338375 100755
  		}
  
  		private void SignalByteCodeChange(IDebugger debugger, ByteCode chunk)
-@@ -817,6 +819,71 @@ namespace MoonSharp.Interpreter
+@@ -817,6 +819,83 @@ namespace MoonSharp.Interpreter
  			return LoadString(code, globalTable, codeFriendlyName, Options.BinaryChunks == BinaryChunks.Allowed ? null : "t");
  		}
  
@@ -292,7 +292,19 @@ index a88ff51c..1e338375 100755
 +
 +				try
 +				{
-+					CheckStream(new MemoryStream(ms.ToArray()));
++					// Whatever the Script takes from others: this is its own dump.
++					BinaryChunks takes = Options.BinaryChunks;
++					Options.BinaryChunks = BinaryChunks.Allowed;
++
++					try
++					{
++						CheckStream(new MemoryStream(ms.ToArray()));
++					}
++					finally
++					{
++						Options.BinaryChunks = takes;
++					}
++
 +					lock (s_CheckAllLock) s_Chunks[v]++;
 +				}
 +				catch (Exception ex)
@@ -314,7 +326,7 @@ index a88ff51c..1e338375 100755
  		/// <summary>
  		/// Compiles a chunk as <see cref="LoadString(string, Table, string)"/> does, and keeps nothing of it: the
  		/// source, the code and what they count of <see cref="MemoryLimit"/> are taken back, as for a chunk that does
-@@ -875,7 +942,9 @@ namespace MoonSharp.Interpreter
+@@ -875,7 +954,9 @@ namespace MoonSharp.Interpreter
  
  			SourceCode source = AddSource(codeFriendlyName ?? chunkName, code);
  

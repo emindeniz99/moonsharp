@@ -129,6 +129,20 @@ interrupt handler 2. Before the jump pointers of the stack check
 ([2026-12-24-checked-bytecode.md](2026-12-24-checked-bytecode.md), "As built") 22 of the 16,806 random chunks were refused, by
 the stack check and not by these rules.
 
+The zero of the last row was not true: a function over the budget ran as stack code then and was counted as accepted.
+With the refusal, on `batch/2026-12-25-d` (`71eb3259`, 2026-12-25), and with the switch checking a chunk whatever the
+Script's `BinaryChunks` says [C]:
+
+| What compiled | Chunks | Functions | Refused by the check |
+|---|---:|---:|---:|
+| The unit suite, Lua 5.2 | 195,001 | 251,259 | 0 |
+| The unit suite, Lua 5.5 and Luau's syntax | 218,057 | 342,634 | 1: the test that builds a function too costly to check |
+| The conformance corpus, from bytecode and from source | 402 | 518 | 0 |
+| 10,500 random Luau programs, each as Lua 5.2 and as Lua 5.5 | 16,806 | not counted | 4 chunks of 3 programs, all "too costly to check" |
+
+3,212 more loads of the suite were not checked: 3,161 where a test loads on another thread while the switch holds the
+Script, 40 at a memory limit, 11 at an interrupt handler.
+
 Test for all of them: `CheckedRegisters_CodeOfTheCompilerKeepsTheRules`, which fails without each repair. The unit
 suite is 2,539 of 2,539, and the same with `REGISTER_VM=1`, where the tests that dump load their own register code.
 

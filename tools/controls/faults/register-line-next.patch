@@ -12,9 +12,9 @@ diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Register
  			{
  				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
  
- 				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
--					return frame.Function.Chunk.SourceAt(frame.Function.Register.SourceNumber(Math.Max(frame.SavedPc - 1, 0)));
-+					return frame.Function.Chunk.SourceAt(frame.Function.Register.SourceNumber(Math.Min(frame.SavedPc, frame.Function.Register.Code.Length - 1)));
+ 				if ((frame.Flags & CallStackItemFlags.HasRegisters) != 0)
+-					return frame.Function.Chunk.SourceAt(frame.Function.Code.SourceNumber(Math.Max(frame.SavedPc - 1, 0)));
++					return frame.Function.Chunk.SourceAt(frame.Function.Code.SourceNumber(Math.Min(frame.SavedPc, frame.Function.Code.Code.Length - 1)));
  			}
  
  			return null;

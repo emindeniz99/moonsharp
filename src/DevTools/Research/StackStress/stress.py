@@ -134,8 +134,8 @@ edit("Execution/VM/Processor/Processor.cs",
 edit("Execution/VM/Processor/Processor_InstructionLoop.cs",
 ("		// Instructions between two calls of ScriptOptions.InterruptHandler", "		static readonly string[] s_RegisterOpNames = Enum.GetNames(typeof(ROp));\n\n		// Instructions between two calls of ScriptOptions.InterruptHandler", 1))
 edit("Execution/VM/Processor/Processor_Registers.cs",
-("			while (true)\n			{\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", "			while (true)\n			{\n				m_ValueStack.NextInstruction(s_RegisterOpNames[(int)code[pc].Op]);\n				RegisterStress(pc, open);\n\n				if (--debug.Countdown <= 0)\n				{\n					address = RegisterCheckpoint", 1),
-("		private int RegisterCheckpoint(RegisterProto p, int pc, int open)\n", """		// What a checkpoint, a yield or a measurement of memory before this instruction may do with the stack: it drops the locals that
+("			while (true)\n			{\n				if (--debug.Countdown <= 0)\n				{\n					address = Checkpoint", "			while (true)\n			{\n				m_ValueStack.NextInstruction(s_RegisterOpNames[(int)code[pc].Op]);\n				RegisterStress(pc, open);\n\n				if (--debug.Countdown <= 0)\n				{\n					address = Checkpoint", 1),
+("		private int Checkpoint(FunctionCode p, int pc, int open)\n", """		// What a checkpoint, a yield or a measurement of memory before this instruction may do with the stack: it drops the locals that
 		// are not in use, and what is above the count is gone.
 		readonly Random m_Bursts = new Random(1);
 		int m_Burst;
@@ -163,7 +163,7 @@ edit("Execution/VM/Processor/Processor_Registers.cs",
 			m_ValueStack.CheckRest(Math.Max(m_RegisterTop, m_ValueStack.Count));
 		}
 
-		private int RegisterCheckpoint(RegisterProto p, int pc, int open)
+		private int Checkpoint(FunctionCode p, int pc, int open)
 """, 1))
 edit("Execution/VM/Processor/Processor.cs",
 ("			// Last: from here on another thread may be inside.\n", """			// The script rests: nothing is left of the calls.
@@ -178,7 +178,7 @@ edit("Script.cs",
 ("		internal void ChargeString(string s)\n		{\n", "		internal void ChargeString(string s)\n		{\n			m_MainProcessor?.StressMeasure();\n\n", 1),
 ("		internal void CheckBuffer(int length)\n		{\n", "		internal void CheckBuffer(int length)\n		{\n			m_MainProcessor?.StressMeasure();\n\n", 1))
 edit("Execution/VM/Processor/Processor_Registers.cs",
-("		private int RegisterCheckpoint(RegisterProto p, int pc, int open)\n", """		internal void StressMeasure()
+("		private int Checkpoint(FunctionCode p, int pc, int open)\n", """		internal void StressMeasure()
 		{
 			if (m_CoroutinesStack != null)
 				for (int k = 0; k < m_CoroutinesStack.Count; k++)
@@ -192,7 +192,7 @@ edit("Execution/VM/Processor/Processor_Registers.cs",
 			m_ValueStack.PoisonFree(top);
 		}
 
-		private int RegisterCheckpoint(RegisterProto p, int pc, int open)
+		private int Checkpoint(FunctionCode p, int pc, int open)
 """, 1))
 edit("Execution/VM/CallStack.cs",
 ("			if (m_Count == m_Items.Length)\n				Grow();\n", """			if (m_Count == m_Items.Length)

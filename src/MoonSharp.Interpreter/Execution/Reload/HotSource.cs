@@ -22,7 +22,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		public readonly List<HotFunction> Functions = new List<HotFunction>(); // right inside it
 		public bool Changed; // its own text, without that of the functions in it
 
-		public RegisterProto Code;
+		public FunctionCode Code;
 		public int Address;
 		public SymbolRef[] Upvalues; // what each is in the function around it
 
@@ -205,8 +205,8 @@ namespace MoonSharp.Interpreter.Execution.Reload
 
 			if (target is SymbolRefExpression)
 				name = ((SymbolRefExpression)target).m_VarName;
-			else if (target is IndexExpression && RegisterCompiler.IsFieldName((IndexExpression)target))
-				name = "." + RegisterCompiler.FieldName((IndexExpression)target);
+			else if (target is IndexExpression && Compiler.IsFieldName((IndexExpression)target))
+				name = "." + Compiler.FieldName((IndexExpression)target);
 
 			if (name != null)
 			{
@@ -361,14 +361,14 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		{
 			Chunk = chunk;
 			Main.Address = address;
-			Main.Code = chunk.RegisterCodeAt(address);
+			Main.Code = chunk.FunctionAt(address);
 			File.Functions[Main.Code] = Main;
 
 			for (int k = 0; k < m_Compiled.Count; k++)
 			{
 				HotFunction f = m_Compiled[k];
 				f.Address = m_Addresses[k];
-				f.Code = chunk.RegisterCodeAt(f.Address);
+				f.Code = chunk.FunctionAt(f.Address);
 				File.Functions[f.Code] = f;
 			}
 
@@ -482,7 +482,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 			s.Key = s.Statement is EmptyStatement || s.Statement.Place == null ? "" : key.ToString();
 
 			if (value != null && (s.IsReturn || (s.HasTarget && s.Targets.Count == 1)))
-				DescribeTable(s, RegisterCompiler.Unwrap(value), at);
+				DescribeTable(s, Compiler.Unwrap(value), at);
 		}
 
 		HotTarget TargetOf(FunctionDefinitionStatement s)
@@ -519,7 +519,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 		{
 			var keys = new List<DynValue>();
 
-			for (; e is IndexExpression; e = RegisterCompiler.Unwrap(((IndexExpression)e).m_BaseExp))
+			for (; e is IndexExpression; e = Compiler.Unwrap(((IndexExpression)e).m_BaseExp))
 			{
 				IndexExpression index = (IndexExpression)e;
 				LiteralExpression literal = index.m_IndexExp as LiteralExpression;
@@ -657,7 +657,7 @@ namespace MoonSharp.Interpreter.Execution.Reload
 					{
 						f.Value = e.m_PositionalValues[positional++];
 						f.Constant = DynValue.NewNumber(positional);
-						f.Many = positional == e.m_PositionalValues.Length && RegisterCompiler.IsMulti(f.Value);
+						f.Many = positional == e.m_PositionalValues.Length && Compiler.IsMulti(f.Value);
 					}
 
 					if (f.Constant != null)
@@ -675,8 +675,8 @@ namespace MoonSharp.Interpreter.Execution.Reload
 					if (table.Find(f.Name) != null)
 						return null;
 
-					if (RegisterCompiler.Unwrap(f.Value) is TableConstructor)
-						f.Table = TableAt((TableConstructor)RegisterCompiler.Unwrap(f.Value), f.From, f.To);
+					if (Compiler.Unwrap(f.Value) is TableConstructor)
+						f.Table = TableAt((TableConstructor)Compiler.Unwrap(f.Value), f.From, f.To);
 
 					table.Fields.Add(f);
 				}

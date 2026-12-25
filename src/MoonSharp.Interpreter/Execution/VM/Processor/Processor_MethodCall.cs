@@ -4,17 +4,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 {
 	sealed partial class Processor
 	{
-		// RegisterReadMember has done nothing. Not NOT_FUSED, which is the same number as NO_ADDRESS.
+		// ReadMember has done nothing. Not NOT_FUSED, which is the same number as NO_ADDRESS.
 		const int NOT_READ = -103;
 
 		/// <summary>
 		/// object.Name of a C# object, into a register: ExecIndex for a field or property, without the value stack. NOT_READ,
 		/// with nothing done, for anything else.
 		/// </summary>
-		private int RegisterReadMember(RegisterProto p, int pc, int register, UserData ud, int resume)
+		private int ReadMember(FunctionCode p, int pc, int register, UserData ud, int resume)
 		{
 			int site = p.Code[pc - 1].C;
-			FieldCache cache = p.Caches[site] ?? RegisterCache(p, site);
+			FieldCache cache = p.Caches[site] ?? CacheAt(p, site);
 			Interop.BasicDescriptors.IValueMemberDescriptor member = cache.ValueOf(ud);
 			LuaValue value;
 
@@ -61,12 +61,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// object.Name = value of a C# object, as <see cref="RegisterReadMember"/>. False when nothing is done.
+		/// object.Name = value of a C# object, as <see cref="ReadMember"/>. False when nothing is done.
 		/// </summary>
-		private bool RegisterWriteMember(RegisterProto p, int pc, UserData ud, ref LuaValue value)
+		private bool WriteMember(FunctionCode p, int pc, UserData ud, ref LuaValue value)
 		{
 			int site = p.Code[pc - 1].B;
-			FieldCache cache = p.Caches[site] ?? RegisterCache(p, site);
+			FieldCache cache = p.Caches[site] ?? CacheAt(p, site);
 			Interop.BasicDescriptors.IValueMemberDescriptor member = cache.ValueOf(ud);
 
 			if (member == null)

@@ -181,7 +181,7 @@ static class Census
 			DynValue f = script.LoadString(s.Value, null, s.Key);
 			try { script.Call(f); } catch (InterpreterException e) { stopped++; if (Environment.GetEnvironmentVariable("SHOW") != null) Console.Error.WriteLine(s.Key + ": " + e.DecoratedMessage); }
 
-			foreach (object p in ((Array)Get(Get(f.Function, "Chunk"), "Registers")).Cast<object>().Where(p => p != null))
+			foreach (object p in ((Array)Get(Get(f.Function, "Chunk"), "Functions")).Cast<object>().Where(p => p != null))
 				foreach (object cache in (Array)Get(p, "Caches"))
 				{
 					sites++;
@@ -231,7 +231,7 @@ static class Census
 		{
 			object chunk = Get(f.Function, "Chunk");
 			object text = Get(chunk, "Text");
-			var registers = (Array)Get(chunk, "Registers"); // with up to 8 empty places at the end, as the other arrays
+			var registers = (Array)Get(chunk, "Functions"); // with up to 8 empty places at the end, as the other arrays
 			int count = (int)Get(chunk, "Count");
 			Count("stack instructions", count);
 			Count("functions with register code", registers.Cast<object>().Count(p => p != null));
@@ -250,12 +250,12 @@ static class Census
 				Count("statements", ((Array)Get(p, "Statements")).Length);
 				Count("empty arrays of functions", new[] { "Code", "Sources", "K", "Caches", "Statements", "Scopes", "Names" }.Count(f => ((Array)Get(p, f)).Length == 0));
 				s_Seen.Add(p);
-				Add("register: the RegisterProto objects", p);
+				Add("register: the FunctionCode objects", p);
 				foreach (string field in new[] { "Code", "Sources", "K", "Caches", "Keys", "Statements", "Scopes", "Names" })
 					Walk("register: " + field, Get(p, field), true);
 			}
 
-			Walk("register: the RegisterProto objects", registers, true);
+			Walk("register: the FunctionCode objects", registers, true);
 			Walk("stack: instructions", Get(chunk, "Code"), true);
 			Walk("stack: constants", Get(chunk, "Constants"), true);
 			Walk("both: the arrays of symbols", Get(chunk, "SymbolLists"), true);

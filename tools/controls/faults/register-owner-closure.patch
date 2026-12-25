@@ -8,10 +8,10 @@ index 34ac1f7..783ac6f 100644
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 @@ -3208,7 +3208,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		[MethodImpl(MethodImplOptions.AggressiveInlining)]
- 		private RegisterProto RegisterCodeOf(Closure closure)
+ 		private FunctionCode CodeOf(Closure closure)
  		{
--			return closure.OwnerScript == m_Script ? closure.Register : null;
-+			return closure.Register;
+-			return closure.OwnerScript == m_Script ? closure.Code : null;
++			return closure.Code;
  		}
  
  		// A call of its own: in the loop its variables cost each call 2%, and what it inlines makes .NET stop inlining in the

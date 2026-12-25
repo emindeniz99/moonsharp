@@ -7,10 +7,10 @@ index e9faf24..a02af0b 100644
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ByteCode.cs
 @@ -64,7 +64,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  		/// </summary>
- 		internal void AddRegisterCode(RegisterProto code)
+ 		internal void AddFunction(FunctionCode code)
  		{
 -			Script.LargestFrame = Math.Max(Script.LargestFrame, code.FrameSize);
 +			Script.LargestFrame = code.FrameSize;
- 			Append(ref Registers, ref m_RegisterCount, code);
+ 			Append(ref Functions, ref m_FunctionCount, code);
  			UnfinishedBytes = 0;
- 			m_RegisterBytes += code.Bytes;
+ 			m_FunctionBytes += code.Bytes;

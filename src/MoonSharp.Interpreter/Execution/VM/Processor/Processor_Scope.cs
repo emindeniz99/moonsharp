@@ -112,9 +112,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					ref CallStackItem stackframe = ref CompleteFrame(frameIndex);
 
-					if ((stackframe.Flags & CallStackItemFlags.RegisterFrame) != 0)
+					if ((stackframe.Flags & CallStackItemFlags.HasRegisters) != 0)
 					{
-						SymbolRef[] symbols = stackframe.Function.Register.Symbols;
+						SymbolRef[] symbols = stackframe.Function.Code.Symbols;
 
 						for (int i = symbols.Length - 1; i >= 0; i--)
 						{

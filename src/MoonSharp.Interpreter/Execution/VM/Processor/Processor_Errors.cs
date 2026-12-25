@@ -7,7 +7,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	{
 		private SourceRef GetCurrentSourceRef(int instructionPtr)
 		{
-			return RegisterSource(instructionPtr)
+			return SourceOfFrame(instructionPtr)
 				?? (m_RunningChunk != null && m_RunningChunk.IsAddress(instructionPtr) ? m_RunningChunk.SourceOf(instructionPtr) : null);
 		}
 
@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private SourceRef CallLocation(ref CallStackItem frame, int below)
 		{
-			return frame.CallingSourceRef ?? RegisterSource(frame.ReturnAddress - 1, below);
+			return frame.CallingSourceRef ?? SourceOfFrame(frame.ReturnAddress - 1, below);
 		}
 
 		/// <summary>
@@ -25,7 +25,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private SourceRef CallSource(int returnAddress)
 		{
-			return RegisterSource(returnAddress - 1);
+			return SourceOfFrame(returnAddress - 1);
 		}
 
 		/// <summary>
@@ -71,7 +71,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		private static SourceRef NearestPlace(ref CallStackItem frame)
 		{
 			ByteCode chunk = frame.Function.Chunk;
-			RegisterProto p = frame.Function.Register;
+			FunctionCode p = frame.Function.Code;
 			SourceRef place = null;
 
 			for (int pc = Math.Min(frame.SavedPc, p.Code.Length) - 1; pc >= 0 && place == null; pc--)
@@ -91,14 +91,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (!ByteCode.IsPosition(ip))
 				ip -= 1;
 
-			SourceRef sref = RegisterSource(ip);
+			SourceRef sref = SourceOfFrame(ip);
 			ip = PlaceAddress(ip);
 			ex.Address = ip;
 
 			if (sref == null)
 				sref = GetCurrentSourceRef(ip);
 
-			if (sref == null && m_ExecutionStack.Count > 0 && (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) != 0)
+			if (sref == null && m_ExecutionStack.Count > 0 && (m_ExecutionStack.Peek().Flags & CallStackItemFlags.HasRegisters) != 0)
 				sref = NearestPlace(ref m_ExecutionStack.Peek());
 
 			if (ex.NameAt > 0 && m_ExecutionStack.Count > 0)

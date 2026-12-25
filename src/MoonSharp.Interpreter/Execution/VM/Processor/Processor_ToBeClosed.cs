@@ -34,7 +34,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (GetMetamethod(value, "__close") == null)
 			{
-				string name = (key & 1) == 0 ? "(for state)" : m_ExecutionStack.Peek().Function.Register.Symbols[key >> 1].i_Name;
+				string name = (key & 1) == 0 ? "(for state)" : m_ExecutionStack.Peek().Function.Code.Symbols[key >> 1].i_Name;
 				throw new ScriptRuntimeException("variable '{0}' got a non-closable value", name);
 			}
 

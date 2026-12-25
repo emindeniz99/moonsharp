@@ -2,10 +2,10 @@ Fault: register code: the body of a generic for uses the register of its control
 Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage
 Test: unit AllocationBudgetTests.AllocationBudget_AGenericForMakesNoGarbage MOONSHARP_TEST_LUA=5.2
 
-diff --git a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+diff --git a/src/MoonSharp.Interpreter/Tree/Compiler.cs b/src/MoonSharp.Interpreter/Tree/Compiler.cs
 index ab38ec6..0f4119d 100644
---- a/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
-+++ b/src/MoonSharp.Interpreter/Tree/RegisterCompiler.cs
+--- a/src/MoonSharp.Interpreter/Tree/Compiler.cs
++++ b/src/MoonSharp.Interpreter/Tree/Compiler.cs
 @@ -1491,7 +1491,7 @@ namespace MoonSharp.Interpreter.Tree
  				FarJump(ref end, exits);
  			}

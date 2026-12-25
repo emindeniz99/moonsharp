@@ -3,10 +3,10 @@ using System.Collections.Generic;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
-	// The register code of a dump (RegisterProto.cs), checked before any of it runs: a function is taken only when it keeps what
-	// Processor_Registers.cs relies on and Tree/RegisterCompiler.cs always keeps. A dump that does not prove it is refused; nothing is
+	// The register code of a dump (FunctionCode.cs), checked before any of it runs: a function is taken only when it keeps what
+	// Processor_Registers.cs relies on and Tree/Compiler.cs always keeps. A dump that does not prove it is refused; nothing is
 	// repaired. See docs/research/2026-12-24-checked-register-code.md. That the functions lie inside each other, and that the variables they
-	// take and the positions exist, is what the reader finds (Processor_RegisterDump.cs).
+	// take and the positions exist, is what the reader finds (Processor_CodeDump.cs).
 	//
 	// - Every register, constant, upvalue, cache, list of names, function and jump is one of the function, and each cache is for one
 	//   instruction.
@@ -24,7 +24,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	// One walk over the instructions that a way reaches, and one more from each jump whose target another way had
 	// reached with more known: the walks are counted, and a function that needs too many is refused. What the check needs is counted
 	// against the memory limit, and the interrupt handler is asked while it runs.
-	sealed class RegisterCheck
+	sealed class CodeCheck
 	{
 		// The interrupt handler is asked once for this many instructions.
 		const int WorkUnit = 4096;
@@ -45,7 +45,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		readonly ByteCode m_ByteCode;
 		readonly bool m_Lua55, m_Luau;
 
-		RegisterProto m_P;
+		FunctionCode m_P;
 		RInstr[] m_R;
 		int m_F, m_Upvalues, m_RLocals, m_RFrame;
 
@@ -70,7 +70,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		long m_RWork, m_RSaved;
 		int[] m_Scratch = new int[32], m_Kept = new int[16];
 
-		internal RegisterCheck(Processor processor, ByteCode byteCode, bool lua55, bool luau)
+		internal CodeCheck(Processor processor, ByteCode byteCode, bool lua55, bool luau)
 		{
 			m_Processor = processor;
 			m_ByteCode = byteCode;
@@ -117,7 +117,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Checks the function with the number <paramref name="function"/> of a dump, which has so many upvalues.
 		/// </summary>
-		internal void Check(RegisterProto p, int function, int upvalues)
+		internal void Check(FunctionCode p, int function, int upvalues)
 		{
 			m_F = function;
 			m_Upvalues = upvalues;
@@ -130,7 +130,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (p.VarArgs >= 0 && p.VarArgs < p.Parameters)
 				throw RBad(0, "a parameter in the place of '...'");
 
-			// _ENV comes from the first upvalue, where the arguments are put in place (RegisterStart): the short way
+			// _ENV comes from the first upvalue, where the arguments are put in place (StartFunction): the short way
 			// into a function without '...' does not do it.
 			if (p.IsChunk && (upvalues < 1 || p.VarArgs < 0 || p.Parameters != 0))
 				throw RBad(0, "a chunk without _ENV or '...'");
@@ -169,10 +169,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if ((i.Op == ROp.ForPrep || i.Op == ROp.ForLoop || i.Op == ROp.ForLoopI) && i.A >= 0 && i.A < m_RFrame)
 					m_ForNumbers[i.A] = m_ForNumbers[i.A + 1] = m_ForNumbers[i.A + 2] = true;
 
-			CheckRegisterCaches();
-			CheckRegisterJumps(n);
-			CheckRegisterScopes(n);
-			CheckRegisterStatements(n);
+			CheckCaches();
+			CheckJumps(n);
+			CheckScopes(n);
+			CheckStatements(n);
 
 			// The way into the function: the parameters have their values, '...' its own, a chunk _ENV.
 			m_Top = m_RLocals;
@@ -216,7 +216,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					m_W1 = m_W1End = m_W2 = m_W2End = 0;
 
-					if (!RegisterStep(pc, pending))
+					if (!CheckStep(pc, pending))
 						break;
 
 					if (pc + 1 >= n)
@@ -244,7 +244,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// ---- what does not depend on the way ----
 
 		// A cache is for one instruction: what it keeps of a field that is read is not what a store into it needs.
-		void CheckRegisterCaches()
+		void CheckCaches()
 		{
 			var used = new bool[m_P.Caches.Length];
 
@@ -275,7 +275,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		void CheckRegisterJumps(int n)
+		void CheckJumps(int n)
 		{
 			for (int pc = 0; pc < n; pc++)
 			{
@@ -330,7 +330,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		// The scopes say where a measurement of the memory keeps a local and where a debugger finds it. They lie inside
 		// each other and come in the order in which they start, as blocks do.
-		void CheckRegisterScopes(int n)
+		void CheckScopes(int n)
 		{
 			RScope[] scopes = m_P.Scopes;
 			m_ScopeOf = new int[m_RLocals];
@@ -381,7 +381,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		void CheckRegisterStatements(int n)
+		void CheckStatements(int n)
 		{
 			RStatement[] statements = m_P.Statements;
 			m_IsStatement = new bool[n];
@@ -876,7 +876,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		// One instruction: what it reads and writes on the way to the next one. False when the next one does not follow it.
-		bool RegisterStep(int pc, List<int> pending)
+		bool CheckStep(int pc, List<int> pending)
 		{
 			ref RInstr i = ref m_R[pc];
 			ROp op = i.Op;

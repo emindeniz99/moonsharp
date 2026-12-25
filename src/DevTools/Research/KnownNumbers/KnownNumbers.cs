@@ -17,7 +17,7 @@ namespace MoonSharp.Interpreter
 
 		sealed class Counts
 		{
-			public RegisterProto Proto;
+			public FunctionCode Proto;
 			public SymbolRef[] Symbols;
 			public long[] Runs;
 			public long[] Seen; // four for each instruction: two integers, two floats, one of each, anything else
@@ -28,10 +28,10 @@ namespace MoonSharp.Interpreter
 			public long Runs, Both, OneConstant, One, Integers, Floats, Mixed, Other;
 		}
 
-		static readonly Dictionary<RegisterProto, Counts> s_Counts = new Dictionary<RegisterProto, Counts>();
+		static readonly Dictionary<FunctionCode, Counts> s_Counts = new Dictionary<FunctionCode, Counts>();
 		static Counts s_Last;
 
-		internal static void Count(RegisterProto p, SymbolRef[][] symbols, int pc, LuaValue[] items, int bp)
+		internal static void Count(FunctionCode p, SymbolRef[][] symbols, int pc, LuaValue[] items, int bp)
 		{
 			if (s_Last == null || s_Last.Proto != p)
 			{
@@ -55,7 +55,7 @@ namespace MoonSharp.Interpreter
 		static readonly long[] s_Kinds = new long[4 * 256];
 		static bool s_Exits;
 
-		static void CountKinds(RegisterProto p, ref RInstr i, LuaValue[] items, int bp)
+		static void CountKinds(FunctionCode p, ref RInstr i, LuaValue[] items, int bp)
 		{
 			// Of any program: KNOWN_NUMBERS_OUT names a folder that gets a file for each process.
 			if (!s_Exits)
@@ -185,7 +185,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		static Kind[][] Analyse(Counts c, bool generous)
 		{
-			RegisterProto p = c.Proto;
+			FunctionCode p = c.Proto;
 			Kind[][] before = new Kind[p.Code.Length + 3][];
 			Kind[] entry = new Kind[p.FrameSize + 8];
 
@@ -266,7 +266,7 @@ namespace MoonSharp.Interpreter
 				work.Push(pc);
 		}
 
-		static void Step(RegisterProto p, ref RInstr i, Kind[] r, bool generous)
+		static void Step(FunctionCode p, ref RInstr i, Kind[] r, bool generous)
 		{
 			int a, b;
 

@@ -35,13 +35,13 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// Lua reads a local in the instruction that stores, and an upvalue too: in Lua 5.5 only for a name as the key.
 		internal bool IsTableLate(bool lua55)
 		{
-			Expression table = RegisterCompiler.Unwrap(m_BaseExp);
-			return RegisterCompiler.LocalOf(table) != null || (RegisterCompiler.IsQuiet(table) && table is SymbolRefExpression && (!lua55 || RegisterCompiler.IsFieldName(this)));
+			Expression table = Compiler.Unwrap(m_BaseExp);
+			return Compiler.LocalOf(table) != null || (Compiler.IsQuiet(table) && table is SymbolRefExpression && (!lua55 || Compiler.IsFieldName(this)));
 		}
 
 		internal bool IsKeyLate
 		{
-			get { return HasConstantKey || RegisterCompiler.LocalOf(m_IndexExp) != null; }
+			get { return HasConstantKey || Compiler.LocalOf(m_IndexExp) != null; }
 		}
 
 		/// <summary>
@@ -57,7 +57,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (values.Length > 1)
 				return true;
 
-			SymbolRef local = RegisterCompiler.LocalOf(values[0]);
+			SymbolRef local = Compiler.LocalOf(values[0]);
 
 			if (values[0] is LiteralExpression || values[0] is FunctionDefinitionExpression || (local != null && !local.i_Captured))
 				return false;
@@ -68,7 +68,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// A global too: only an __index of the globals could tell x.y = z from Lua's order.
 		static bool IsVariable(Expression e)
 		{
-			SymbolRefExpression symbol = RegisterCompiler.Unwrap(e) as SymbolRefExpression;
+			SymbolRefExpression symbol = Compiler.Unwrap(e) as SymbolRefExpression;
 			return symbol != null && !symbol.IsVarArgs;
 		}
 

@@ -403,7 +403,7 @@ namespace MoonSharp.Interpreter
 		}
 
 		// Kept for the next load, with the room of its lists.
-		internal Tree.RegisterCompiler RegisterCompiler;
+		internal Tree.Compiler Compiler;
 
 		// No function of any chunk has more registers, also of those that are gone (Processor.ClearRegisters).
 		internal int LargestFrame;
@@ -1226,7 +1226,7 @@ namespace MoonSharp.Interpreter
 
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || MOONSHARP_HOT_RELOAD
 			// The chunk of a file that can be reloaded has variables around it: its text is compiled as without the option.
-			if (function.Function.Chunk.Hot != null && function.Function.Register.IsChunk)
+			if (function.Function.Chunk.Hot != null && function.Function.Code.IsChunk)
 			{
 				string text = function.Function.Chunk.Hot.Text;
 				function = LoadString(text.StartsWith("#", StringComparison.Ordinal) ? "--" + text : text, null, function.Function.Chunk.Hot.File.Name, "t");
@@ -1394,7 +1394,7 @@ namespace MoonSharp.Interpreter
 		private DynValue MakeClosure(ByteCode chunk, int address, Table envTable = null)
 		{
 			this.CheckScriptOwnership(envTable);
-			RegisterProto code = chunk.RegisterCodeAt(address);
+			FunctionCode code = chunk.FunctionAt(address);
 			Closure c;
 
 			if (envTable == null)

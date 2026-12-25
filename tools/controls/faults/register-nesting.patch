@@ -9,7 +9,7 @@ index ecc283c0..241c461c 100644
 @@ -2490,7 +2490,7 @@ namespace MoonSharp.Interpreter.Execution.VM
  								frame.ReturnAddress = ins.Op == ROp.CallT ? resume + 2 : resume;
  								frame.Function = closure;
- 								frame.Flags = CallStackItemFlags.RegisterCall | CallStackItemFlags.RegisterFrame;
+ 								frame.Flags = CallStackItemFlags.CalledByLua | CallStackItemFlags.HasRegisters;
 -								frame.CCalls = cCalls;
 +								frame.CCalls = 0;
  

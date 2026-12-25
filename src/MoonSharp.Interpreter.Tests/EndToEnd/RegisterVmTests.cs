@@ -1000,7 +1000,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// A chain parses in a loop into a tree as deep as the chain is long. The register compiler goes down 32 operands at a time
-		// (RegisterCompiler.Shorten) and gave a function up at 100.
+		// (Compiler.Shorten) and gave a function up at 100.
 		[Test]
 		[EveryLuaVersion]
 		public void RegisterVm_ChainsOfAnyLength()
@@ -1697,7 +1697,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public void RegisterVm_CompilesEveryConstruct()
 		{
 			Script s = new Script();
-			var register = typeof(Closure).GetField("Register", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+			var register = typeof(Closure).GetField("Code", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
 			DynValue f = s.DoString(@"return function(a, ...)
 				local t = { 1, x = 2, ... }
 				for k, v in pairs(t) do if k and v or a then goto done end ::done:: end
@@ -1836,12 +1836,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		// Everything that the Script holds as register code, without the caches.
-		static string RegisterCodeOf(DynValue function)
+		static string CodeOf(DynValue function)
 		{
 			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
 			object chunk = typeof(Closure).GetField("Chunk", any).GetValue(function.Function);
 			var text = new System.Text.StringBuilder();
-			Write(chunk.GetType().GetField("Registers", any).GetValue(chunk));
+			Write(chunk.GetType().GetField("Functions", any).GetValue(chunk));
 			return text.ToString();
 
 			void Write(object o)
@@ -1867,7 +1867,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						text.Append(field.Name).Append('=');
 
 						// A chunk numbers its positions as they come: what they are has to be the same.
-						if (o.GetType().Name == "RegisterProto" && (field.Name == "Name" || field.Name == "NameSource"))
+						if (o.GetType().Name == "FunctionCode" && (field.Name == "Name" || field.Name == "NameSource"))
 						{
 							// A function without a name is called after its position: source keeps the position, a dump the text.
 							value = field.Name == "Name" ? chunk.GetType().GetMethod("NameOf", any, null, new[] { o.GetType() }, null).Invoke(chunk, new[] { o }) : "in Name";
@@ -1878,7 +1878,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							var sourceAt = chunk.GetType().GetMethod("SourceAt", any);
 							Converter<int, string> position = k => k >= 0 && sourceAt.Invoke(chunk, new object[] { k }) is SourceRef at
 								? at.FromLine + ":" + at.FromChar + "-" + at.ToLine + ":" + at.ToChar + (at.IsStepStop ? "s" : "") : "none";
-							// The complement of one is a call with a colon, or a name in brackets (RegisterProto.IsFlagged).
+							// The complement of one is a call with a colon, or a name in brackets (FunctionCode.IsFlagged).
 							value = value is int one ? (object)position(one) : Array.ConvertAll((int[])value, k => k < 0 ? "flagged " + position(~k) : position(k));
 						}
 
@@ -1949,9 +1949,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					}
 
 					stream.Position = 0;
-					string expected = RegisterCodeOf(function);
+					string expected = CodeOf(function);
 					Assert.Greater(expected.Length, 100, program);
-					Assert.AreEqual(expected, RegisterCodeOf(loaded.LoadStream(stream, null, "program")), program);
+					Assert.AreEqual(expected, CodeOf(loaded.LoadStream(stream, null, "program")), program);
 					count++;
 				}
 

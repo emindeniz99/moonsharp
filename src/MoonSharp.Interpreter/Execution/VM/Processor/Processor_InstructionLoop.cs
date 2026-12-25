@@ -67,19 +67,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			switch (instructionPtr)
 			{
-				case ByteCode.RegisterResume:
+				case ByteCode.Resume:
 					instructionPtr = RegisterLoop(ref errorPtr, true);
 					break;
-				case ByteCode.RegisterContinue:
+				case ByteCode.Continue:
 					instructionPtr = RegisterLoop(ref errorPtr, false);
 					break;
-				case ByteCode.RegisterTailReturn:
+				case ByteCode.TailReturn:
 					errorPtr = instructionPtr + 1;
 					instructionPtr = ExecRet(instructionPtr, ref errorPtr);
 					break;
 				default:
 					errorPtr = instructionPtr + 1;
-					RegisterStart(frame.Function.Register);
+					StartFunction(frame.Function.Code);
 					instructionPtr = RegisterLoop(ref errorPtr, false);
 					break;
 			}
@@ -162,7 +162,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int address = instructionPtr;
 
 				// An error before the first instruction of a function has the position of the function.
-				if (address >= ByteCode.RegisterReturns)
+				if (address >= ByteCode.FirstFunction)
 					instructionPtr = address + 1;
 
 				if (m_Debug.LibraryWork >= INTERRUPT_INTERVAL)
@@ -182,12 +182,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 					EnterTopChunk();
 
 				// Straight into the function, without ExecuteInstructions around it: nearly every call from C#.
-				if (address >= ByteCode.RegisterReturns)
+				if (address >= ByteCode.FirstFunction)
 				{
-					RegisterStart(called.Register);
+					StartFunction(called.Code);
 					address = RegisterLoop(ref instructionPtr, false);
 				}
-				else if (address == ByteCode.RegisterResume)
+				else if (address == ByteCode.Resume)
 				{
 					address = RegisterLoop(ref instructionPtr, true);
 				}
@@ -436,7 +436,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (m_AutoYields && m_CanYield && ++m_AutoYieldExecuted > AutoYieldCounter)
 			{
-				m_SavedInstructionPtr = ByteCode.RegisterContinue;
+				m_SavedInstructionPtr = ByteCode.Continue;
 				return true;
 			}
 
@@ -894,7 +894,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			for (int k = 0; k < parts; k++)
 			{
-				texts[k] = RegisterText(ref items[first + k]) ?? items[first + k].ToScalar().CastToString();
+				texts[k] = TextOf(ref items[first + k]) ?? items[first + k].ToScalar().CastToString();
 
 				if (texts[k] == null)
 					throw new ScriptRuntimeException("'__tostring' must return a string");
@@ -1629,7 +1629,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		private bool IsTailCall(int returnAddress)
 		{
-			if (returnAddress != ByteCode.RegisterTailReturn)
+			if (returnAddress != ByteCode.TailReturn)
 				return false;
 
 			ref CallStackItem csi = ref m_ExecutionStack.Peek();
@@ -1701,9 +1701,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (caller == null)
 					return NOT_FUSED;
 
-				if (frame.ReturnAddress != ByteCode.RegisterTailReturn)
+				if (frame.ReturnAddress != ByteCode.TailReturn)
 				{
-					if (frame.ReturnAddress != ByteCode.RegisterResume)
+					if (frame.ReturnAddress != ByteCode.Resume)
 						return NOT_FUSED;
 
 					break;
@@ -1804,10 +1804,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				int count = m_ValueStack.Count - m_FirstResult;
 
-				if (m_ResultsAddress == ByteCode.RegisterResume)
+				if (m_ResultsAddress == ByteCode.Resume)
 					return GiveResults(m_ResultsFunction, m_FirstResult, count, m_ResultsAddress);
 
-				if (m_ResultsAddress == ByteCode.RegisterTailReturn)
+				if (m_ResultsAddress == ByteCode.TailReturn)
 				{
 					int next = FusedReturnMany(count, m_FirstResult, ref errorPtr);
 
@@ -1923,7 +1923,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (handlers != null)
 			{
-				if (handlers.ProtectedLuaCall && retpoint == ByteCode.RegisterResume && !IsLongList(ref m_ValueStack.Peek()))
+				if (handlers.ProtectedLuaCall && retpoint == ByteCode.Resume && !IsLongList(ref m_ValueStack.Peek()))
 				{
 					// pcall: true and the results.
 					LuaValue results = m_ValueStack.Pop();
@@ -2130,7 +2130,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 
 		/// <summary>
-		/// Two tables, or an object and another value, for which <see cref="RegisterEquals"/> has no answer.
+		/// Two tables, or an object and another value, for which <see cref="AreEqual"/> has no answer.
 		/// </summary>
 		private int ExecEq(ref LuaValue left, ref LuaValue right, int resume)
 		{
@@ -2256,13 +2256,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return r.Type == DataType.String && r.Object != null ? NumberFormatting.Concat(m_Script.JoinBuffer(), (string)r.Object, ref l, true, m_Lua55) : null;
 		}
 
-		// For two values that RegisterConcat does not join.
+		// For two values that ConcatTexts does not join.
 		private int ExecConcat(ref LuaValue left, ref LuaValue right, int resume)
 		{
 			LuaValue l = left.ToScalar(), r = right.ToScalar();
 			LuaValue joined = default(LuaValue);
 
-			if ((!left.IsSingle || !right.IsSingle) && RegisterConcat(ref l, ref r, ref joined))
+			if ((!left.IsSingle || !right.IsSingle) && ConcatTexts(ref l, ref r, ref joined))
 			{
 				m_ValueStack.Push(joined);
 				return resume;

@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-OPCODES = HERE.parents[2] / "MoonSharp.Interpreter/Execution/VM/RegisterProto.cs"
+OPCODES = HERE.parents[2] / "MoonSharp.Interpreter/Execution/VM/FunctionCode.cs"
 GAMES = dict(game_entities=120, game_vectors=1000, game_particles=60, game_path=3, game_events=150, game_inventory=12, game_results=500,
              game_behaviour=250, game_parse=25)
 BARRIER = re.compile("GC_end_stubborn_change|ldset8_relax|WriteBarrier")

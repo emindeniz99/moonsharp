@@ -66,7 +66,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 
 			using (script.PerformanceStats.StartStopwatch(Diagnostics.PerformanceCounter.Compilation))
 			{
-				int address = RegisterCompiler.CompileAll(bytecode, function);
+				int address = Compiler.CompileAll(bytecode, function);
 				bytecode.Seal();
 				return address;
 			}

@@ -16,7 +16,7 @@ UNNAMED = len(sys.argv) > 4 and sys.argv[4] == 'core'
 PHASES = [
     ('lexer and tokens', r'Tree\.(Lexer|LexerUtils|Token|NameTable)\b'),
     ('fusing', r'InstructionFusion'),
-    ('register code', r'RegisterCompiler|RegisterProto|RegisterCandidate|AddRegisterCode|EmitRegisterReturns|VM\.RInstr'),
+    ('register code', r'Compiler|FunctionCode|RegisterCandidate|AddFunction|FirstFunction|VM\.RInstr'),
     ('emitting', r':Compile|ByteCode|VM\.Instruction|SourceRef|SourceCode'),
     # with the two helpers that only the scopes call during a load
     ('scopes', r'Scope|SymbolRef:|Extension_Methods:GetOrDefault|Enumerable:TryGetLast|Enumerable:Last'),

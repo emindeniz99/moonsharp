@@ -7,9 +7,9 @@ index 8d56acf1..49af6238 100644
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 @@ -2561,7 +2561,6 @@ namespace MoonSharp.Interpreter.Execution.VM
  							int function = bp - frame.ArgCount - 1;
- 							m_ExecutionStack.RemoveRegisterCall();
+ 							m_ExecutionStack.RemoveLuaCall();
  							frame = ref m_ExecutionStack.Peek();
 -							EnterChunk(frame.Function);
- 							p = frame.Function.Register;
+ 							p = frame.Function.Code;
  							pc = frame.SavedPc;
  							bp = frame.BasePointer;

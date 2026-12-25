@@ -28,14 +28,14 @@ namespace MoonSharp.Interpreter.Tree
 	}
 
 	/// <summary>
-	/// Compiles the functions of a chunk to register code (RegisterProto.cs), from the syntax tree: all of them, or none when one has more
+	/// Compiles the functions of a chunk to register code (FunctionCode.cs), from the syntax tree: all of them, or none when one has more
 	/// than MaxRegisters.
 	///
 	/// Register allocation follows Lua 5.2's lcode.c in spirit (ideas only, no code): temporaries are a stack
 	/// above the locals, and a call has its function and arguments in consecutive registers at the top, so the
 	/// frame of the callee starts at its first argument.
 	/// </summary>
-	internal sealed class RegisterCompiler
+	internal sealed class Compiler
 	{
 		// The calls of this class inside each other. The parser stops at 200 levels of blocks and expressions, of which one is two here
 		// at most, but for operators of many priorities in each other. Chains are no levels (Shorten).
@@ -80,8 +80,8 @@ namespace MoonSharp.Interpreter.Tree
 		internal static int CompileAll(ByteCode bc, RegisterCandidate main)
 		{
 			Script script = bc.Script;
-			RegisterCompiler compiler = script.RegisterCompiler ?? new RegisterCompiler();
-			script.RegisterCompiler = null; // the interrupt handler can load inside this load
+			Compiler compiler = script.Compiler ?? new Compiler();
+			script.Compiler = null; // the interrupt handler can load inside this load
 			compiler.m_Bc = bc;
 			compiler.m_Lua55 = script.Lua55;
 			int first = compiler.m_FirstAddress = bc.Count;
@@ -92,7 +92,7 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				int count = candidates.Count;
 				compiler.m_Far = compiler.m_TooFar = false;
-				RegisterProto p = compiler.Compile(candidates[k]);
+				FunctionCode p = compiler.Compile(candidates[k]);
 
 				if (compiler.m_TooFar)
 				{
@@ -102,7 +102,7 @@ namespace MoonSharp.Interpreter.Tree
 					p = compiler.Compile(candidates[k]);
 				}
 
-				bc.AddRegisterCode(p);
+				bc.AddFunction(p);
 				compiler.CountLoad(compiler.m_Code.Count % CountInterval, 0);
 			}
 
@@ -113,10 +113,10 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				compiler.Clear();
 				compiler.m_Bc = null;
-				script.RegisterCompiler = compiler;
+				script.Compiler = compiler;
 			}
 
-			bc.SealRegisters();
+			bc.SealFunctions();
 			return first;
 		}
 
@@ -150,7 +150,7 @@ namespace MoonSharp.Interpreter.Tree
 			m_Symbols = null;
 		}
 
-		RegisterProto Compile(RegisterCandidate c)
+		FunctionCode Compile(RegisterCandidate c)
 		{
 			Clear();
 			m_Nil = m_True = m_False = -1;
@@ -198,7 +198,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			RInstr[] code = m_Code.ToArray();
 
-			return new RegisterProto()
+			return new FunctionCode()
 			{
 				Code = code,
 				Run = code,
@@ -278,7 +278,7 @@ namespace MoonSharp.Interpreter.Tree
 			return pc;
 		}
 
-		// Of the last instruction: RegisterProto.IsFlagged.
+		// Of the last instruction: FunctionCode.IsFlagged.
 		void Flag(bool flag)
 		{
 			if (flag)

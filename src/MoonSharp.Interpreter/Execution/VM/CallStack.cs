@@ -201,7 +201,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 #if ENABLE_IL2CPP
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 #endif
-		public void RemoveRegisterCall()
+		public void RemoveLuaCall()
 		{
 			ref CallStackItem frame = ref m_Items[--m_Count];
 			frame.Function = null;

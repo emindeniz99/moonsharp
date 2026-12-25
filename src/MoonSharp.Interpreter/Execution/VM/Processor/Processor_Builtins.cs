@@ -24,7 +24,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// next, the iterator of ipairs and that of a loop over a table in Luau: fast only as the call of a generic for (IteratorStep).
 		internal const int BuiltinNext = 40, BuiltinNextIndex = 41, BuiltinInOrder = 42;
 
-		// RegisterLibrary does these. The last one is an iterator of gmatch (RegisterForEach).
+		// CallLibrary does these. The last one is an iterator of gmatch (ForEachStep).
 		internal const int BuiltinLen = 14, BuiltinSub = 15, BuiltinByte = 16, BuiltinFind = 17, BuiltinMatch = 18, BuiltinToNumber = 19,
 			BuiltinToString = 20, BuiltinChar = 21, BuiltinUpper = 22, BuiltinLower = 23, BuiltinFormat = 24, BuiltinGMatch = 43;
 
@@ -32,7 +32,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// (ProtectedCallOfLuaFunction). They share the guard, the identity of the registered function.
 		internal const int BuiltinProtectedCall = 46, BuiltinProtectedCallWithMessageHandler = 47;
 
-		// pairs and ipairs of a table without a metatable, where a call names the registers for their results (RegisterLoopStart).
+		// pairs and ipairs of a table without a metatable, where a call names the registers for their results (StartLibraryLoop).
 		internal const int BuiltinPairs = 44, BuiltinIndexPairs = 45;
 
 		/// <summary>
@@ -186,7 +186,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case BuiltinUpper:
 				case BuiltinLower:
 				case BuiltinFormat:
-					if (!RegisterLibrary(id, first, argc, first - 1, -1))
+					if (!CallLibrary(id, first, argc, first - 1, -1))
 						return false;
 
 					m_ValueStack.RemoveLast(argc);

@@ -97,8 +97,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						ref CallStackItem callerFrame = ref m_ExecutionStack.Peek(i + 1);
 
-						if ((callerFrame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-							info.Name = RegisterCalleeName(callerFrame.Function, Math.Max(callerFrame.SavedPc - 1, 0), ref info.NameWhat);
+						if ((callerFrame.Flags & CallStackItemFlags.HasRegisters) != 0)
+							info.Name = CalleeName(callerFrame.Function, Math.Max(callerFrame.SavedPc - 1, 0), ref info.NameWhat);
 					}
 
 					return true;
@@ -151,9 +151,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// The name of the function that the register instruction at <paramref name="pc"/> of <paramref name="function"/>
 		/// called, or null: CalleeName for register code.
 		/// </summary>
-		private string RegisterCalleeName(Closure function, int pc, ref string kind)
+		private string CalleeName(Closure function, int pc, ref string kind)
 		{
-			RegisterProto p = function.Register;
+			FunctionCode p = function.Code;
 			RInstr i = p.Code[pc];
 			string metamethod;
 
@@ -209,10 +209,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int address = returnAddress - 1;
 			string kind = null, name;
 
-			if (!m_Lua55 || (uint)address >= ByteCode.RegisterReturns || (m_ExecutionStack.Peek().Flags & CallStackItemFlags.RegisterFrame) == 0)
+			if (!m_Lua55 || (uint)address >= ByteCode.FirstFunction || (m_ExecutionStack.Peek().Flags & CallStackItemFlags.HasRegisters) == 0)
 				return null;
 
-			name = RegisterCalleeName(m_ExecutionStack.Peek().Function, Math.Max(m_ExecutionStack.Peek().SavedPc - 1, 0), ref kind);
+			name = CalleeName(m_ExecutionStack.Peek().Function, Math.Max(m_ExecutionStack.Peek().SavedPc - 1, 0), ref kind);
 
 			return kind != "metamethod" ? null
 				: new ScriptRuntimeException("attempt to call a {0} value (metamethod '{1}')", type.ToErrorTypeString(), name.Substring(2));
@@ -223,7 +223,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (closure.OwnerScript != m_Script)
 				throw FunctionOfAnotherScript();
 
-			RegisterProto p = closure.Register;
+			FunctionCode p = closure.Code;
 			SourceRef start = closure.Chunk.SourceAt(p.FirstSource);
 
 			return new FunctionSource()
@@ -247,8 +247,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (closure.OwnerScript != m_Script)
 				throw FunctionOfAnotherScript();
 
-			isVarArg = closure.Register.VarArgs >= 0;
-			return closure.Register.Parameters;
+			isVarArg = closure.Code.VarArgs >= 0;
+			return closure.Code.Parameters;
 		}
 	}
 }

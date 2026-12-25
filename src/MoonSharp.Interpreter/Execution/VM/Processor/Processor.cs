@@ -246,7 +246,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (m_State == CoroutineState.Suspended || m_State == CoroutineState.ForceSuspended)
 					ForgetDeadLocals(LET_GO_LEVELS);
 
-				if (m_State == CoroutineState.ForceSuspended && m_SavedInstructionPtr == ByteCode.RegisterContinue)
+				if (m_State == CoroutineState.ForceSuspended && m_SavedInstructionPtr == ByteCode.Continue)
 					ForgetDeadTemporaries();
 			}
 
@@ -327,8 +327,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(i);
 
-				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-					used = Math.Max(used, frame.BasePointer + frame.Function.Register.FrameSize);
+				if ((frame.Flags & CallStackItemFlags.HasRegisters) != 0)
+					used = Math.Max(used, frame.BasePointer + frame.Function.Code.FrameSize);
 			}
 
 			if (used >= length / 4)
@@ -714,7 +714,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef GetCoroutineSuspendedLocation()
 		{
-			return m_State == CoroutineState.Dead ? m_Kept.Location : RegisterSource(m_SavedInstructionPtr);
+			return m_State == CoroutineState.Dead ? m_Kept.Location : SourceOfFrame(m_SavedInstructionPtr);
 		}
 	}
 }

@@ -427,8 +427,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
 
-				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
-					return frame.Function.Chunk.LineOfText(frame.Function.Register, Math.Max(frame.SavedPc - 1, 0));
+				if ((frame.Flags & CallStackItemFlags.HasRegisters) != 0)
+					return frame.Function.Chunk.LineOfText(frame.Function.Code, Math.Max(frame.SavedPc - 1, 0));
 			}
 
 			return instructionPtr;
@@ -725,9 +725,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			ref CallStackItem frame = ref CompleteFrame(stackFrameIndex);
 
-			if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+			if ((frame.Flags & CallStackItemFlags.HasRegisters) != 0)
 			{
-				SymbolRef[] symbols = frame.Function.Register.Symbols;
+				SymbolRef[] symbols = frame.Function.Code.Symbols;
 				int len = Math.Min(symbols.Length, m_ValueStack.Count - frame.BasePointer);
 
 				for (int i = 0; i < len; i++)
@@ -876,7 +876,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				return false;
 
 			// Register code returns from a tail call to one place, in every chunk.
-			return address == ByteCode.RegisterTailReturn;
+			return address == ByteCode.TailReturn;
 		}
 
 		/// <summary>
@@ -904,7 +904,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ref CallStackItem c = ref CompleteFrame(i);
 
 				ByteCode chunk = c.Function != null ? c.Function.Chunk : null;
-				string callname = chunk != null ? chunk.NameOf(c.Function.Register) : null;
+				string callname = chunk != null ? chunk.NameOf(c.Function.Code) : null;
 
 				if (c.ClrFunction != null)
 				{

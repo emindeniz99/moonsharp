@@ -1,0 +1,93 @@
+# Reads and writes of lists: `t[i]`, `t[i] = v`, `t[#t + 1] = v`
+
+Date: 2026-12-25. Base: `cd8126b0` (`batch/2026-12-25-c`), register engine, Lua 5.5. Marks: [S] measured, [C] read in the code, [U] a guess.
+
+## Answer
+
+1. A read or a write of a list that hits is a third of what the nine games do with tables, and most of its cost was the way there: a call from the loop into `Table`.
+   **On IL2CPP the array read and write inside the loop bring the games to 0.962 of the time** [S]. They are in the engine (`cf5d575d`, "C").
+2. Integer keys took a way over a float. Without it a read is 4 machine instructions shorter: nothing alone.
+3. An append goes into the table directly when the keys came one after the other: 781 machine instructions instead of 940.
+4. One instruction for `t[#t + 1] = v` was not built: 0.4% of the register instructions of the games, 0.00% of the libraries.
+
+## What programs do
+
+Percent of all register instructions [S], `src/DevTools/Research/ListAccess/count.sh`. The games at scale 0.1; 28 libraries with their own tests.
+
+| | Nine games | Libraries |
+|---|---:|---:|
+| read, in the array | 7.49 | 1.12 |
+| read, list of 8-byte numbers | 1.79 | 2.13 |
+| read, no value | 0.13 | 0.00 |
+| read, integer key in the hash part | 0.37 | 0.01 |
+| read, key that is no integer | 0.55 | 0.25 |
+| write over a value, in the array | 2.28 | 0.05 |
+| write over a value, list of numbers | | 0.69 |
+| append, there is room | 0.59 | 0.16 |
+| append, first value or the list grows | 0.13 | 0.01 |
+| any other write | 0.31 | 0.08 |
+| of them written as `t[#t + 1] = v` | 0.39 | 0.00 |
+| `#t` | 1.26 | 0.02 |
+
+## Three candidates, one step apart
+
+- **A** `28e6eeb7`: integer keys without the way over a float; `Table.TryAppend`.
+- **B** `51f833e1`: A, and the read of an array is part of the loop (`AggressiveInlining`).
+- **C** `cf5d575d`: B, and the write of an array too.
+
+As IL2CPP code, timed by the lead session: Unity 6000.0, x64, 15 rounds in turn, against the base [S]:
+
+| | A | B | **C** |
+|---|---:|---:|---:|
+| Nine games | 0.983 | 0.981 | **0.962** |
+| Text programs | 0.997 | 0.989 | 0.992 |
+| Loops: `write_append_tables` | 0.822 | 0.809 | 0.801 |
+| `read_strings` | 0.959 | 0.944 | 0.930 |
+| `write_numbers` | 1.065 | 0.928 | 0.904 |
+| `write_tables` | | | 0.928 |
+| `read_numbers` | | | 0.994 |
+| `write_new` | | | 1.024 |
+
+With C `game_particles` 0.856, `game_results` 0.921, `game_entities` 0.955. The program is 1.5 KB larger. `call_string` 1.070 and `call_method` 1.029: probably where clang put the code of the loop [U].
+
+NativeAOT, in instructions, said 0.991, 0.997 and 0.991 for the games, and calls 2 to 3% dearer in B and C: it cannot tell the three apart. The reason is the border between files.
+il2cpp writes `Table` and `Processor` into different C++ files, so clang has to call where .NET inlines or calls cheaply [U]. **A method of another class that the loop runs in every instruction is a
+candidate for `AggressiveInlining`; NativeAOT does not show it.**
+
+## After C
+
+Two candidates on top of it, not timed as IL2CPP code yet. Machine instructions, NativeAOT, x64, without the loop around [S], against `d83276e2`:
+
+| | with C | `perf/list-numbers` | `perf/list-access-d` |
+|---|---:|---:|---:|
+| read, 8-byte list | 109 | **93** | 109 |
+| read, array | 119 | 116 | 119 |
+| `t = {} t[1] = "text"` | 1,089 | 1,093 | **909** |
+| `t = {} t[1] = 5` | 929 | 933 | **806** |
+| a new table with 4 texts | 2,548 | 2,564 | **2,359** |
+| a new table with 20 texts, by `t[#t + 1]` | 14,657 | 14,737 | **13,686** |
+| one append with room, array | 754 | 758 | 734 |
+| one append with room, 8-byte list | 636 | 640 | 653 |
+
+- **`perf/list-numbers`**: the read of an 8-byte list is part of the loop too. 22 of the 109 instructions were in the called method. The array is asked for first, so its read does not pay.
+- **`perf/list-access-d`**: `TryAppend` starts and grows the list itself. Before, the first value of a new table went through it (38 instructions and 10 for the call), found no room, and took the general way
+  as well. That is `write_new`.
+
+## Proof
+
+- `RegisterVm_AppendsLikeTheStackVm`: appends with holes, removed keys, other keys, read-only tables, `__newindex`, `__len`, on both engines. It notices a table with other keys that counts as a list, a removed key
+  that is forgotten, and a list of numbers that goes on with a text in it.
+- 32,000 random programs with tables (`numbers.py`, `keys,tables,steps,strs`) print the same as the build before, A and C; 40,000 for D.
+- The unit suite as NativeAOT code, and the build that moves the stack.
+
+## Found on the way
+
+- `StackStress/stress.py` no longer fitted the engine, and stopped after half of its changes. Nothing runs it but people. Repaired.
+- On that build the tests of the memory limit do not end: each push measures the whole heap. Skip those whose name has `Memory`.
+
+## Again
+
+```sh
+WORK=/tmp/list src/DevTools/Research/ListAccess/count.sh        # LIBRARIES=1 for those too, 5 minutes
+OPS=$PWD/src/DevTools/Research/ListAccess/list.lua WORK=/tmp/list LUA_VERSION=5.5 src/DevTools/Research/VmLoops/count.sh BUILD aot "" 0.05
+```

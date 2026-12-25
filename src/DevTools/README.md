@@ -37,6 +37,7 @@ says; those without were not tried on that day.
 | Which small operation changed? `count.sh` counts instructions, `barriers.sh` write barriers on IL2CPP | `WORK=$o/vm $r/VmLoops/build.sh new && WORK=$o/vm $r/VmLoops/ab.sh new new 1 core method_ 1`; build `old` in a worktree of the old commit | 19 s for this one round |
 | Does .NET still inline the small methods in the loop of register code? | `python3 $r/VmLoops/inlining.py src/Hosting/MoonSharp.Hosting.Cli/bin/Release/net10.0/moonsharp-host.dll` | 1 s |
 | How many operands of arithmetic could the compiler prove to be integers or floats? | `WORK=$o/kn $r/KnownNumbers/count.sh` | 20 s |
+| Which way do reads and writes of lists go? | `WORK=$o/la $r/ListAccess/count.sh` | 5 s |
 | ... on ARM64, between two commits | `tools/arm64/speed.py origin/next my-branch`, 15 minutes says its README | |
 | What does a call between Lua and C# cost, for each binding? | `WORK=$o/clr $r/ClrCalls/build.sh new && WORK=$o/clr $r/ClrCalls/count.sh new core Generated prop_` | 41 s |
 | What does loading cost per KB of source? | `WORK=$o/pa $r/Parser/build.sh new && dotnet $o/pa/new/core/loads.dll bytes . $r/Parser/sources.txt` | 27 s |

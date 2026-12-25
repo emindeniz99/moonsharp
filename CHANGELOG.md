@@ -172,7 +172,7 @@ positions of errors.
   It took 6 to 12 times as long from `AttachToScript` on, also with no client connected, and ran no register code. A
   breakpoint slows only the function that it is in, and a step over a long call takes 3 times as long as the call
   alone, not 10. A step stops where a statement starts: no longer in the rest of a line after a call, at `repeat`, at
-  `else` or at the `end` of an `if` ([debugging.md](docs/debugging.md#limits)). `DebugService.RequestPause()` is new,
+  `else` or at the `end` of an `if`, and a breakpoint on such a line moves to the next statement ([debugging.md](docs/debugging.md#limits)). `DebugService.RequestPause()` is new,
   for a debugger of your own that asks for a pause ([MIGRATING](docs/MIGRATING.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.

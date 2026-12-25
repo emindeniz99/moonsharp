@@ -5678,7 +5678,15 @@ a debugger that looks: it asks where each of its statements starts.
   line of a `for ... in` when its loop ends. It still stops at the `end` of a loop in each round, at `while` and
   `for ... in` in each round, at an `elseif` and at the `end` of a function. A debugger that steps by `SourceRef`, not by line, gets
   one stop for a statement, not one for each part of it. Functions that
-  [run as stack code](register-code.md#what-still-runs-as-stack-code) stop where they did.
+  [run as stack code](register-code.md#what-still-runs-as-stack-code), as those of a dump, stop at the same places,
+  and once more on the `end` line of a `for` loop when the loop is left from its first line.
+- `else`, `repeat` and the `end` of an `if` or of a `do` block are no places for a breakpoint: their `SourceRef` has
+  `CannotBreakpoint`, `DebugService.GetBreakpointLines` leaves their lines out, and `ResetBreakPoints` does not set
+  one there. The VS Code server moves such a breakpoint to the next line with a statement, as it does from an empty
+  line. A dump that was written before keeps these places.
+- `DebuggerAction.ActionType.ByteCodeStepIn`, `ByteCodeStepOver` and `ByteCodeStepOut` are steps by statement
+  (`StepIn`, `StepOver`, `StepOut`) when the stop is in register code, which has no instructions of stack code to
+  step through. Neither debug server sends them.
 - A pause stops where the next statement starts, which can be one statement earlier than before.
 - A function with a breakpoint counts more instructions for `InterruptHandler` than without, as every function did.
 - The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.

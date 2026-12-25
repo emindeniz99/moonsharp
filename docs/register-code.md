@@ -23,12 +23,8 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#scripts-run-as-register
 
 - **Chunks from bytecode.** A dump holds stack code only. So [a game that compiles its scripts in the build](game-start.md#compile-the-scripts-when-you-build)
   starts faster and then runs them slower.
-- **Everything while a debugger steps through instructions,** with the `ByteCodeStep` actions that a debugger of your own
-  can answer with; the two debug servers do not. A function that runs then changes over at its next statement and stays stack
-  code until it returns. A step through statements, a pause and a debugger that comes in the middle of a run change nothing:
-  register code asks the debugger where its statements start.
-- **A function with a breakpoint that register code cannot stop at:** one on a line where none of its statements starts, as
-  `else`, `repeat`, or the `end` of an `if` or of a `do` block. With any other breakpoint the function stays register code.
+- **Nothing for a debugger.** Breakpoints, steps, a pause and a debugger that comes in the middle of a run change nothing:
+  register code asks the debugger where its statements start ([debugging.md](debugging.md#limits)).
 - **A function with one of these.** Only that function: the ones inside it and around it keep their register code.
 
 | In the function | Example |

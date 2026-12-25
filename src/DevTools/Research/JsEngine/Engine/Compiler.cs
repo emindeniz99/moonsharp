@@ -505,7 +505,7 @@ namespace JsEngine
 			else
 			{
 				Note(((Expression)f.Body).Start);
-				EmitReturn(Result((Expression)f.Body));
+				Return((Expression)f.Body);
 			}
 
 			if (answers)
@@ -1462,22 +1462,7 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.ReturnStatement:
-					{
-						Expression e = ((ReturnStatement)n).Argument;
-						int value = e == null ? ~Constant(Value.Undefined) : Result(e);
-
-						if (value >= 0 && IsInTryOrOf() && VariableIn(value) != null)
-							value = Move(Temporary(), value); // the finally can change the variable
-
-						if (m_IsAsync && m_IsGenerator && e != null)
-						{
-							int waits = Temporary();
-							Emit(Op.Await, waits, Load(Temporary(), value), 0);
-							value = waits;
-						}
-
-						Leave(new Exit { Kind = ExitKind.Return }, value);
-					}
+					Return(((ReturnStatement)n).Argument);
 					break;
 				case NodeKind.ThrowStatement:
 					{
@@ -1667,6 +1652,36 @@ namespace JsEngine
 
 				m_Next = save;
 			}
+		}
+
+		void Return(Expression e)
+		{
+			int save = m_Next;
+
+			// c ? a : b is two returns.
+			for (ConditionalExpression c; (c = e as ConditionalExpression) != null && !IsInTryOrOf(); e = c.Alternate)
+			{
+				var no = new Rows<int>();
+				Condition(c.Test, false, no);
+				m_Next = save;
+				Return(c.Consequent);
+				Patch(no, Here);
+				m_Next = save;
+			}
+
+			int value = e == null ? ~Constant(Value.Undefined) : Result(e);
+
+			if (value >= 0 && IsInTryOrOf() && VariableIn(value) != null)
+				value = Move(Temporary(), value); // the finally can change the variable
+
+			if (m_IsAsync && m_IsGenerator && e != null)
+			{
+				int waits = Temporary();
+				Emit(Op.Await, waits, Load(Temporary(), value), 0);
+				value = waits;
+			}
+
+			Leave(new Exit { Kind = ExitKind.Return }, value);
 		}
 
 		void EmitReturn(int value)

@@ -10,7 +10,7 @@ namespace JsEngine
 		readonly Name NameLength, NamePrototype, NameConstructor, NameToString, NameValueOf, NameMessage, NameName;
 		public readonly JsObject ObjectProto, FunctionProto, ArrayProto, StringProto, SymbolProto, NumberProto, BooleanProto, RegExpProto;
 		public readonly PlainObject Global;
-		readonly Shape ObjectShape, FunctionShape, ArrayShape, RegExpShape, MatchShape;
+		readonly Shape ObjectShape, FunctionShape, ArrayShape;
 		readonly Dictionary<string, JsObject> m_ErrorProtos = new Dictionary<string, JsObject>();
 		readonly List<JsArray> m_Joining = new List<JsArray>();
 		readonly string[] m_Numbers = new string[1024];
@@ -25,6 +25,7 @@ namespace JsEngine
 			NameValueOf = NameOf("valueOf", true);
 			NameMessage = NameOf("message", true);
 			NameName = NameOf("name", true);
+			NameValue = NameOf("value", true);
 
 			ObjectProto = new PlainObject(new Shape(null)) { IsProto = true };
 			ObjectShape = new Shape(ObjectProto);
@@ -37,8 +38,6 @@ namespace JsEngine
 			BooleanProto = NewProto();
 			RegExpProto = NewProto();
 			ArrayShape = new Shape(ArrayProto);
-			RegExpShape = new Shape(RegExpProto).With(NameOf("lastIndex", true), Flags.Writable);
-			MatchShape = ArrayShape.With(NameOf("index", true)).With(NameOf("input", true)).With(NameOf("groups", true));
 			Global = new PlainObject(ObjectShape);
 
 			SymbolIterator = NewSymbol("Symbol.iterator");
@@ -57,6 +56,8 @@ namespace JsEngine
 
 			SetupObject();
 			SetupFunction();
+			SetupReflect();
+			SetupProxy();
 			SetupError();
 			SetupArray();
 			SetupSymbol();
@@ -64,12 +65,15 @@ namespace JsEngine
 			SetupString();
 			SetupRegExp();
 			SetupNumber();
+			SetupBoolean();
 			SetupMath();
 			SetupJson();
 			SetupDate();
 			SetupCollections();
 			SetupPromise();
 			SetupGlobal();
+			SetupTraces();
+			SetupConsole();
 		}
 
 		public void Visit(MemoryMeter meter)
@@ -83,17 +87,53 @@ namespace JsEngine
 				meter.Add(m_Frames[k].Function);
 
 			m_Names.Visit(meter);
+			meter.Count(m_Matcher.Bytes);
+
+			for (int k = 0; k < m_OpenBuilders.Count; k++)
+				if (m_OpenBuilders.Items[k].Key <= m_NativeDepth)
+					meter.Count(2L * m_OpenBuilders.Items[k].Value.Capacity);
 			VisitJobs(meter);
 			VisitModules(meter);
+
+			foreach (ScriptVariable v in m_ScriptVariables.Values)
+				meter.Add(v.Cell);
 		}
 
 		// ---- for C# outside ----
 
 		public void Define(string name, Native native) { Method(Global, name, 0, native); }
 
-		public Value Evaluate(string source, bool typeScript = false)
+		// file: the name of the source, for the places of errors.
+		public Value Evaluate(string source, bool typeScript = false, string file = "<anonymous>")
 		{
-			return CallFunction(new JsFunction { Code = Compiler.Compile(this, source, typeScript), Name = "" }, Value.Undefined);
+			return CallFunction(Compiler.CompileScript(this, source, typeScript, false, file), Value.Of(Global));
+		}
+
+		// The let, const and class at the top of all scripts, which are no properties of the global object.
+		readonly Dictionary<string, ScriptVariable> m_ScriptVariables = new Dictionary<string, ScriptVariable>();
+
+		// A script inside a running one, such as what eval(..) called through another name runs. Its value goes to Stack[to].
+		bool EvaluateInside(string source, int to)
+		{
+			JsFunction f;
+
+			if (!Room(20L * source.Length))
+				return false;
+
+			try
+			{
+				f = Compiler.CompileScript(this, source, false, true);
+			}
+			catch (JsError e)
+			{
+				return Fail("SyntaxError", e.Message);
+			}
+			catch (NotSupportedException e)
+			{
+				return Fail("SyntaxError", e.Message);
+			}
+
+			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}
 
 		// The text of a value, for C#; "[object]" if a script's toString fails.
@@ -141,7 +181,7 @@ namespace JsEngine
 		JsFunction MakeClosure(FunctionCode code, int bp, Cell[] cells, JsFunction outer)
 		{
 			Charge(JsFunction.Bytes + 32 + 8 * code.Captures.Length);
-			var f = new JsFunction { Code = code, Name = code.Name };
+			var f = new JsFunction { Code = code };
 			Capture[] captures = code.Captures;
 
 			if (captures.Length > 0)
@@ -165,6 +205,19 @@ namespace JsEngine
 				}
 
 				f.Cells = own;
+			}
+
+			captures = code.Values;
+
+			if (captures.Length > 0)
+			{
+				Charge(24 + 16 * captures.Length);
+				var values = new Value[captures.Length];
+
+				for (int k = 0; k < values.Length; k++)
+					values[k].Set(ref (captures[k].From == CaptureFrom.Value ? ref Stack[bp + captures[k].Index] : ref outer.Values[captures[k].Index]));
+
+				f.Values = values;
 			}
 
 			if (code.Kind == Parsing.FunctionKind.Arrow)
@@ -192,7 +245,7 @@ namespace JsEngine
 				if (!parent.Is(Tag.Null))
 				{
 					if (!parent.IsFunction || !((JsFunction)parent.Object).IsConstructor)
-						return FailType("Class extends value " + (parent.HasProperties ? "" : TextOf(parent) + " ") + "is not a constructor or null");
+						return FailType("Class extends value " + Shortened(TextOf(parent)) + " is not a constructor or null");
 
 					if (!Get(ref parent, NamePrototype, to))
 						return false;
@@ -200,7 +253,7 @@ namespace JsEngine
 					above = ObjectOf(ref Stack[to]);
 
 					if (above == null && !Stack[to].Is(Tag.Null))
-						return FailType("Class extends value does not have valid prototype property");
+						return FailType("Class extends value does not have valid prototype property " + TextOf(Stack[to]));
 
 					SetPrototype(f, ObjectOf(ref parent));
 				}
@@ -329,6 +382,18 @@ namespace JsEngine
 			return k >= count || ToNumber(ref Stack[at + 1 + k], out d);
 		}
 
+		// Without its fraction; 0 for one that is missing or no number.
+		bool WholeArgument(int at, int count, int k, out double d)
+		{
+			d = 0;
+
+			if (k < count && !ToNumber(ref Stack[at + 1 + k], out d))
+				return false;
+
+			d = double.IsNaN(d) ? 0 : Math.Truncate(d);
+			return true;
+		}
+
 		// A place between 0 and length; with fromEnd negative ones count from the end.
 		bool PlaceArgument(int at, int count, int k, int missing, int length, bool fromEnd, out int place)
 		{
@@ -338,7 +403,7 @@ namespace JsEngine
 			if (k >= count || Stack[at + 1 + k].IsUndefined)
 				return true;
 
-			if (!ToNumber(ref Stack[at + 1 + k], out d))
+			if (!WholeArgument(at, count, k, out d))
 				return false;
 
 			if (fromEnd && d < 0)
@@ -357,19 +422,19 @@ namespace JsEngine
 		bool ThisText(int at, out string s)
 		{
 			s = null;
-			return Stack[at].IsNullish ? FailType("String.prototype method called on null or undefined") : ToText(ref Stack[at], out s);
+			return Stack[at].IsNullish ? FailType("String.prototype." + NativeName(at) + " called on null or undefined") : ToText(ref Stack[at], out s);
 		}
 
 		bool FunctionArgument(int at, int count, int k, out JsFunction f)
 		{
 			f = k < count && Stack[at + 1 + k].IsFunction ? (JsFunction)Stack[at + 1 + k].Object : null;
-			return f != null || FailType((k < count ? TypeOf(ref Stack[at + 1 + k]) : "undefined") + " is not a function");
+			return f != null || FailType((k >= count ? "undefined" : Described(ref Stack[at + 1 + k])) + " is not a function");
 		}
 
 		bool ObjectArgument(int at, int count, int k, out JsObject o)
 		{
 			o = k < count ? ObjectOf(ref Stack[at + 1 + k]) : null;
-			return o != null || FailType("this function wants an object");
+			return o != null || FailType(k >= count || Stack[at + 1 + k].IsNullish ? "Cannot convert undefined or null to object" : NativeName(at) + " called on non-object");
 		}
 	}
 }

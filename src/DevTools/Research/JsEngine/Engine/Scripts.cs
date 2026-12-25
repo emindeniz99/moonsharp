@@ -1,0 +1,39 @@
+using System.Collections.Generic;
+
+namespace JsEngine
+{
+	// A let, const or class at the top of a script, which later scripts see too.
+	sealed class ScriptVariable
+	{
+		public Parsing.Variable Variable;
+		public Cell Cell;
+		public bool IsConstant;
+	}
+
+	sealed partial class Runtime
+	{
+		public bool FindScriptVariable(string name, out ScriptVariable v) { return m_ScriptVariables.TryGetValue(name, out v); }
+
+		// isGlobal: var or a function.
+		public void CheckDeclaration(string name, bool isGlobal)
+		{
+			Name known = NameOf(name, false);
+			int slot = isGlobal || known == null ? -1 : Global.Shape.Find(known);
+
+			if (m_ScriptVariables.ContainsKey(name) || slot >= 0 && (Global.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
+				throw new JsError("SyntaxError: Identifier '" + name + "' has already been declared");
+		}
+
+		public void Declare(List<ScriptVariable> added)
+		{
+			foreach (ScriptVariable v in added)
+			{
+				m_ScriptVariables[v.Variable.Name] = v;
+
+				// It hides a property of the global object: what found that one by its place has to look again.
+				if (Global.Shape.Find(NameOf(v.Variable.Name, true)) >= 0)
+					Global.Shape = Global.Shape.Copy();
+			}
+		}
+	}
+}

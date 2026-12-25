@@ -6,6 +6,12 @@ namespace JsEngine
 {
 	sealed partial class Compiler
 	{
+		Pattern PatternOf(RegExpLiteral e)
+		{
+			try { return new Pattern(e.Pattern, e.Flags); }
+			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw Refused(error.Message); }
+		}
+
 		// ---- conditions ----
 
 		// Jumps when the truth of e is `when`.
@@ -193,7 +199,7 @@ namespace JsEngine
 		// With the name that a function or class without one gets from what it is assigned to. As Operand when to is -1.
 		int Named(Expression e, string name, int to)
 		{
-			if (!e.Parenthesized && (e.Kind == NodeKind.ArrowFunctionExpression || e.Kind == NodeKind.FunctionExpression && ((FunctionNode)e).Id == null || e.Kind == NodeKind.ClassExpression && ((ClassNode)e).Id == null))
+			if (e.Kind == NodeKind.ArrowFunctionExpression || e.Kind == NodeKind.FunctionExpression && ((FunctionNode)e).Id == null || e.Kind == NodeKind.ClassExpression && ((ClassNode)e).Id == null)
 				m_NameHint = name;
 
 			return to < 0 ? Operand(e) : Expr(e, to);
@@ -347,7 +353,7 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.RegExpLiteral:
-					Emit(Op.RegExp, to, Constant(Value.Of(Tag.Literal, new RegExpProgram(((RegExpLiteral)e).Pattern, ((RegExpLiteral)e).Flags))), 0);
+					Emit(Op.RegExp, to, Constant(Value.Of(Tag.Literal, PatternOf((RegExpLiteral)e))), 0);
 					break;
 				case NodeKind.YieldExpression:
 					Yield((YieldExpression)e, to);
@@ -365,7 +371,7 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.ImportExpression:
-					Emit(Op.Import, to, Register(((ImportExpression)e).Source), ~Constant(Value.Of(m_File)));
+					Emit(Op.Import, to, Register(((ImportExpression)e).Source), ~Constant(Value.Of(m_File ?? "")));
 					break;
 				case NodeKind.MetaProperty:
 					if (((MetaProperty)e).Property != "target")
@@ -375,7 +381,10 @@ namespace JsEngine
 					}
 
 					if (m_Kind == FunctionKind.Arrow)
-						throw NotYet("new.target in an arrow function");
+					{
+						Emit(Op.GetUp, to, CaptureOf(s_NewTarget), 0);
+						break;
+					}
 
 					Emit(Op.GetNewTarget, to, 0, 0);
 					break;
@@ -418,7 +427,10 @@ namespace JsEngine
 						Reference r = MakeReference((MemberExpression)target, null);
 
 						if (r.IsSuper)
-							throw NotYet("delete of super.x");
+						{
+							Emit(Op.Fail, Constant(Value.Of("Unsupported reference to 'super'")), 0, 0, 1);
+							break;
+						}
 
 						Emit(Op.Delete, to, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key);
 					}
@@ -482,6 +494,7 @@ namespace JsEngine
 
 		void Binary(BinaryExpression b, int to)
 		{
+			m_Position = After(b.Left);
 			Operator o = b.Operator;
 
 			if (o == Operator.Add && IsText(b))
@@ -557,7 +570,7 @@ namespace JsEngine
 				return;
 			}
 
-			if (o != Operator.Exponent && right < 0 && m_K[~right].IsNumber)
+			if (o != Operator.Exponent && right < 0 && m_K.Items[~right].IsNumber)
 			{
 				Emit((Op)((int)Op.AddRK + (o - Operator.Add)), to, left, ~right);
 				return;
@@ -576,7 +589,7 @@ namespace JsEngine
 			public int Object; // the register
 			public Name Name;  // or else
 			public int Key;    // a register or a constant
-			public bool IsSuper;
+			public bool IsSuper, IsMade;
 		}
 
 		static string KeyText(Expression key)
@@ -585,16 +598,41 @@ namespace JsEngine
 			{
 				case NodeKind.Identifier: return ((Identifier)key).Name;
 				case NodeKind.StringLiteral: return ((StringLiteral)key).Value;
-				case NodeKind.NumericLiteral: return Runtime.NumberToText(((NumericLiteral)key).Value);
+				case NodeKind.NumericLiteral: return Numerals.ToText(((NumericLiteral)key).Value);
 				case NodeKind.PrivateIdentifier: return "#" + ((PrivateIdentifier)key).Name;
 				default: throw NotYet("a key of the kind " + key.Kind);
 			}
 		}
 
-		// Evaluates the object and the key. then: what runs before they are used.
-		Reference MakeReference(MemberExpression m, Node then, int objectTo = -1)
+		// Where the token after a node begins, parentheses around the node passed over: an operator, or the "(" of a call. Errors stand there, as in V8.
+		int After(Node n)
 		{
-			var r = new Reference { IsSuper = m.Object.Kind == NodeKind.Super };
+			int k = n.End;
+
+			for (; k < m_Source.Length; k++)
+			{
+				char c = m_Source[k];
+
+				if (c == '/' && k + 1 < m_Source.Length && (m_Source[k + 1] == '/' || m_Source[k + 1] == '*'))
+				{
+					int end = m_Source[k + 1] == '/' ? m_Source.IndexOf('\n', k) : m_Source.IndexOf("*/", k + 2, StringComparison.Ordinal) + 1;
+
+					if (end <= k)
+						break;
+
+					k = end;
+				}
+				else if (c != ')' && c != ' ' && c != '\t' && c != '\n' && c != '\r')
+					break;
+			}
+
+			return k;
+		}
+
+		// Evaluates the object and the key. then: what runs before they are used.
+		Reference MakeReference(MemberExpression m, Node then, int objectTo = -1, bool twice = false)
+		{
+			var r = new Reference { IsSuper = m.Object.Kind == NodeKind.Super, IsMade = true };
 			// The key can change the variable of the object, and `then` that of both.
 			Node after = m.Computed ? then != null && m.Property.Kind != NodeKind.StringLiteral && m.Property.Kind != NodeKind.NumericLiteral
 				? new SequenceExpression { Expressions = new[] { m.Property, then as Expression } } : (Node)m.Property : then;
@@ -611,10 +649,24 @@ namespace JsEngine
 
 			if (!m.Computed)
 				r.Name = m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true);
-			else if (m.Property.Kind == NodeKind.StringLiteral && Runtime.IndexOf(((StringLiteral)m.Property).Value) < 0)
+			else if (m.Property.Kind == NodeKind.StringLiteral && Runtime.IndexOf(((StringLiteral)m.Property).Value) < 0 && !m_Runtime.IsNumeral(((StringLiteral)m.Property).Value))
 				r.Name = m_Runtime.NameOf(((StringLiteral)m.Property).Value, true);
 			else
+			{
 				r.Key = then != null ? OperandBefore(m.Property, then) : Operand(m.Property);
+
+				// For x[k] += 1, which uses the key two times.
+				if (twice && r.Key >= 0)
+				{
+					if (VariableIn(r.Key) != null)
+						r.Key = Move(Temporary(), r.Key);
+
+					Emit(Op.ToKey, r.Key, r.Object, 0, r.IsSuper ? 0 : 1);
+				}
+			}
+
+			// An error in what follows is one of this name.
+			m_Position = m.Computed ? After(m.Object) : m.Property != null ? m.Property.Start : m.NameStart;
 
 			return r;
 		}
@@ -632,9 +684,8 @@ namespace JsEngine
 		void SetMember(Reference r, int value)
 		{
 			if (r.IsSuper)
-				throw NotYet("an assignment to super.x");
-
-			if (r.Name != null)
+				Emit(Op.SetSuper, r.Object, r.Name != null ? ~Constant(Value.Of(r.Name.Text)) : r.Key, value);
+			else if (r.Name != null)
 				Emit(Op.SetField, r.Object, Cache(r.Name), value);
 			else
 				Emit(Op.SetElem, r.Object, r.Key, value);
@@ -666,6 +717,7 @@ namespace JsEngine
 
 		int Assignment(AssignmentExpression a, int to)
 		{
+			int at = m_Position = After(a.Left);
 			var o = (Operator)(a.Operator - Operator.Assign);
 			var id = a.Left as Identifier;
 
@@ -682,17 +734,20 @@ namespace JsEngine
 					Read(id, to);
 				else
 				{
-					r = MakeReference((MemberExpression)a.Left, a.Right);
+					r = MakeReference((MemberExpression)a.Left, a.Right, -1, true);
 					GetMember(r, to);
 				}
 
 				int over = Emit(Op.OrJmp, to, to, 0, ShortCut(o));
-				Named(a.Right, id != null ? id.Name : null, to);
+				Named(a.Right, id != null && !id.Parenthesized ? id.Name : null, to);
 
 				if (id != null)
 					Write(id, to, false);
 				else
-					SetMember(r, to);
+					{
+						m_Position = at;
+						SetMember(r, to);
+					}
 
 				Patch(over, Here);
 				return to;
@@ -716,11 +771,11 @@ namespace JsEngine
 				else if (v != null && (WritesLast(a.Right) || m_Try == 0 && !Uses(a.Right, v, false)
 					|| m_Try == 0 && a.Right.Kind == NodeKind.LogicalExpression && ((BinaryExpression)a.Right).Left.Kind == NodeKind.Identifier && !Uses(((BinaryExpression)a.Right).Right, v, false)))
 				{
-					Named(a.Right, id.Name, v.Slot);
+					Named(a.Right, id.Parenthesized ? null : id.Name, v.Slot);
 					return to >= 0 ? Move(to, v.Slot) : v.Slot;
 				}
 				else
-					r = Named(a.Right, id.Name, -1);
+					r = Named(a.Right, id.Parenthesized ? null : id.Name, -1);
 
 				if (v == null || r != v.Slot)
 					Write(id, r, false);
@@ -732,7 +787,7 @@ namespace JsEngine
 
 			if (a.Left.Kind == NodeKind.MemberExpression)
 			{
-				Reference r = MakeReference((MemberExpression)a.Left, a.Right);
+				Reference r = MakeReference((MemberExpression)a.Left, a.Right, -1, o != Operator.None);
 
 				if (o != Operator.None)
 				{
@@ -743,8 +798,11 @@ namespace JsEngine
 				else
 					value = Operand(a.Right);
 
+				m_Position = at;
 				SetMember(r, value);
 			}
+			else if (a.Left.Kind == NodeKind.CallExpression)
+				return NoTarget((Expression)a.Left, to);
 			else
 			{
 				value = Operand(a.Right);
@@ -759,8 +817,22 @@ namespace JsEngine
 			return value < 0 ? Load(to < 0 ? Temporary() : to, value) : to >= 0 ? Move(to, value) : value;
 		}
 
+		// f() = 1, which is an error only when it runs.
+		int NoTarget(Expression call, int to)
+		{
+			Effect(call);
+			Emit(Op.Fail, Constant(Value.Of("Invalid left-hand side in assignment")), 0, 0, 1);
+			return to < 0 ? Temporary() : to;
+		}
+
 		void Update(UnaryExpression u, int to, bool effect)
 		{
+			if (u.Argument.Kind == NodeKind.CallExpression)
+			{
+				NoTarget(u.Argument, 0);
+				return;
+			}
+
 			int by = u.Operator == Operator.Increment ? 1 : -1, save = m_Next, r;
 			var id = u.Argument as Identifier;
 			Variable v = id != null ? InRegister(id) : null;
@@ -768,7 +840,7 @@ namespace JsEngine
 
 			if (id == null)
 			{
-				member = MakeReference((MemberExpression)u.Argument, null);
+				member = MakeReference((MemberExpression)u.Argument, null, -1, true);
 				r = Temporary();
 				GetMember(member, r);
 			}
@@ -821,7 +893,7 @@ namespace JsEngine
 			int list = Temporary();
 			var id = spread == arguments.Length - 1 && plain == spread ? ((SpreadElement)arguments[spread]).Argument as Identifier : null;
 
-			if (id != null && id.Variable != null && id.Variable == m_Rest)
+			if (id != null && Of(id) != null && Of(id) == m_Rest)
 			{
 				Emit(Op.Spread, list, m_Rest.Slot, 0, 1);
 				return ~plain;
@@ -836,7 +908,10 @@ namespace JsEngine
 				Array(rest, list);
 			}
 
+			int position = m_Position;
+			m_Position = ((SpreadElement)arguments[spread]).Argument.Start;
 			Emit(Op.Spread, list, 0, 0);
+			m_Position = position;
 			return ~plain;
 		}
 
@@ -847,19 +922,34 @@ namespace JsEngine
 
 			if (callee.Kind == NodeKind.Super)
 			{
-				if (m_Kind != FunctionKind.DerivedConstructor)
-					throw NotYet("super() in an arrow function");
+				bool isArrow = m_Kind == FunctionKind.Arrow;
+				int target = -1;
 
-				// The object goes to register 0, after the check that there is none yet.
-				Emit(Op.SuperConstructor, f, 0, 0);
+				if (isArrow)
+				{
+					Emit(Op.GetUp, f, CaptureOf(s_Callee), 0);
+					Emit(Op.SuperConstructor, f, f, 0, 1);
+				}
+				else
+					Emit(Op.SuperConstructor, f, 0, 0);
+
 				int count = Arguments(arguments), made = Temporary();
-				Emit(Op.New, f, made, 1, count);
-				Emit(Op.SetThis, 0, made, 0);
+
+				if (isArrow)
+					Emit(Op.GetUp, target = Temporary(), CaptureOf(s_NewTarget), 0);
+
+				Emit(Op.New, f, made, target, count);
+
+				if (isArrow)
+					Emit(Op.SetThis, 0, made, CaptureOf(s_This), 2);
+				else
+					Emit(Op.SetThis, 0, made, m_ThisCell >= 0 ? m_ThisCell : 0, m_ThisCell >= 0 ? 1 : 0);
+
 				bool before = m_ThisIsThere;
 				m_ThisIsThere = true;
 				Fields();
+				Move(to, isArrow ? made : 0);
 				m_ThisIsThere = before;
-				Move(to, 0);
 				return;
 			}
 
@@ -876,7 +966,11 @@ namespace JsEngine
 					m_Chain = new List<int>();
 
 				if (m.Object.Kind != NodeKind.Super && !m.Optional && !m.Computed)
-					Emit(Op.Self, f, Register(m.Object), Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));
+				{
+					int o = Register(m.Object);
+					m_Position = m.Property != null ? m.Property.Start : m.NameStart;
+					Emit(Op.Self, f, o, Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));
+				}
 				else
 					GetMember(MakeReference(m, null, f + 1), f);
 
@@ -905,25 +999,32 @@ namespace JsEngine
 			if (template != null)
 				n++;
 
+			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
 			Emit(Op.Call, f, to, m == null ? 1 : 0, n);
 		}
 
 		void Yield(YieldExpression y, int to)
 		{
-			int state = y.Delegate ? Temporary(2) : 0, t = Temporary(3);
+			int state = y.Delegate ? Temporary(m_IsAsync ? 4 : 2) : 0, t = Temporary(3);
 
 			if (y.Delegate)
 			{
-				if (m_IsAsync)
-					throw NotYet("yield* in an async generator");
-
 				Expr(y.Argument, state);
-				Emit(Op.ForOfPrep, state, 0, 0);
+				Emit(m_IsAsync ? Op.AsyncOpen : Op.ForOfPrep, state, 0, 0);
 				Emit(Op.LoadK, t, Constant(Value.Undefined), 0);
 				Emit(Op.LoadK, t + 1, Constant((int)ResumeMode.Next), 0);
 				int begin = Here;
-				Emit(Op.Delegate, state, t, 0);
-				int ended = Emit(Op.JmpT, t + 2, 0, 0);
+
+				if (m_IsAsync)
+				{
+					Emit(Op.AsyncDelegate, state, t, 0);
+					Emit(Op.Await, t, t, 0);
+					Emit(Op.AsyncDelegated, state, t, 0);
+				}
+				else
+					Emit(Op.Delegate, state, t, 0);
+
+				int ended = Emit(Op.JmpT, m_IsAsync ? state + 3 : t + 2, 0, 0);
 				int from = Here;
 				Emit(Op.Yield, t, t, 0);
 				int over = Emit(Op.Jmp, 0, 0, begin);
@@ -949,140 +1050,12 @@ namespace JsEngine
 			// return() on the generator: a return here, with every finally around it.
 			int next = Emit(Op.EqJf, t + 1, ~Constant((int)ResumeMode.Return), 0);
 
-			if (m_IsAsync)
+			if (m_IsAsync && !y.Delegate)
 				Emit(Op.Await, t, t, 0);
 
 			Leave(new Exit { Kind = ExitKind.Return }, t);
 			Patch(next, Here);
 			Move(to, t);
-		}
-
-		// ---- TypeScript ----
-
-		// The object of an enum or a namespace: the one that there is, or a new one. In a register.
-		int SharedObject(Identifier id)
-		{
-			Variable v = id.Variable;
-			bool isNew = m_Shared.Add(v) && v.Kind != VariableKind.Class && v.Kind != VariableKind.Function;
-			int o = isNew ? Temporary() : Read(id, Temporary()), save = m_Next;
-			int over = isNew ? -1 : Emit(Op.JmpT, o, 0, 0);
-			m_Objects.Add(new ObjectLiteral { Keys = new Name[0] });
-			Emit(Op.NewObject, o, 0, m_Objects.Count - 1);
-			Write(id, o, true);
-
-			if (over >= 0)
-				Patch(over, Here);
-
-			m_Next = save;
-			return o;
-		}
-
-		void Enum(TSEnumDeclaration e)
-		{
-			int o = SharedObject(e.Id), last = -1; // the register of the member before
-			EnterScope(e.Scope);
-
-			foreach (TSEnumMember m in e.Members)
-			{
-				string name = KeyText(m.Key);
-				int value = Temporary();
-				Value k;
-				bool isText = m.Initializer != null && IsText(m.Initializer);
-
-				if (m.Initializer != null)
-					Expr(m.Initializer, value);
-				else if (last < 0)
-					Emit(Op.LoadK, value, Constant(0), 0);
-				else
-					Emit(Op.AddRK, value, last, Constant(1));
-
-				if (m.Initializer != null && IsConstant(m.Initializer, out k))
-					isText = k.IsText;
-
-				Variable v = e.Scope != null ? e.Scope.FindHere(name) : null;
-
-				if (v != null)
-					WriteVariable(v, value, true);
-
-				Emit(Op.DefineElem, o, ~Constant(Value.Of(name)), value);
-
-				if (!isText)
-					Emit(Op.DefineElem, o, value, ~Constant(Value.Of(name)));
-
-				last = value;
-			}
-		}
-
-		// namespace N { .. } is a function that is called with the object of N. What it exports is written there after its declaration.
-		void Namespace(TSModuleDeclaration n)
-		{
-			int o = SharedObject(n.Id), f = Temporary(3);
-			var inner = new Compiler(m_Runtime, this, n.Scope, FunctionKind.Function) { m_Position = n.Start };
-			int target = inner.Temporary();
-
-			for (int k = 0; k < n.Scope.Count; k++)
-				n.Scope.Variables[k].Slot = -1;
-
-			inner.Prologue(n.Scope);
-
-			foreach (Statement s in n.Body)
-			{
-				var e = s as ExportNamedDeclaration;
-
-				if (e == null)
-				{
-					inner.Statement(s);
-					continue;
-				}
-
-				if (e.Declaration == null)
-					throw NotYet("a list of exports in a namespace");
-
-				inner.Statement(e.Declaration);
-				inner.Export(e.Declaration, target);
-			}
-
-			inner.Emit(Op.Ret, ~inner.Constant(Value.Undefined), 0, 0);
-			m_Functions.Add(inner.Finish(n.Id.Name, 1, false));
-			Emit(Op.Closure, f, m_Functions.Count - 1, 0);
-			Move(f + 2, o);
-			Emit(Op.Call, f, f, 1, 1);
-		}
-
-		void Export(Statement s, int target)
-		{
-			switch (s.Kind)
-			{
-				case NodeKind.VariableDeclaration:
-					foreach (VariableDeclarator d in ((VariableDeclaration)s).Declarations)
-					{
-						if (d.Id.Kind != NodeKind.Identifier)
-							throw NotYet("a pattern that a namespace exports");
-
-						Export((Identifier)d.Id, target);
-					}
-
-					break;
-				case NodeKind.DeclarationStatement:
-					{
-						Expression d = ((DeclarationStatement)s).Declaration;
-						Export(d is ClassNode ? ((ClassNode)d).Id : ((FunctionNode)d).Id, target);
-					}
-					break;
-				case NodeKind.TSEnumDeclaration:
-					Export(((TSEnumDeclaration)s).Id, target);
-					break;
-				case NodeKind.TSModuleDeclaration:
-					Export(((TSModuleDeclaration)s).Id, target);
-					break;
-			}
-		}
-
-		void Export(Identifier id, int target)
-		{
-			int save = m_Next;
-			Emit(Op.SetField, target, Cache(id.Name), Read(id, -1));
-			m_Next = save;
 		}
 
 		// ---- literals ----
@@ -1115,7 +1088,10 @@ namespace JsEngine
 				if (spread)
 				{
 					Expr((Expression)((SpreadElement)e).Argument, Temporary());
+					int position = m_Position;
+					m_Position = ((SpreadElement)e).Argument.Start;
 					Emit(Op.AddList, made, first, 0);
+					m_Position = position;
 					m_Next = first;
 				}
 				else
@@ -1218,8 +1194,8 @@ namespace JsEngine
 			FunctionNode constructor = null;
 			var names = new List<Name>();
 			var functions = new List<int>();
-			var kinds = new List<MemberKind>();
-			var statics = new List<bool>();
+			var kinds = new Rows<MemberKind>();
+			var statics = new Rows<bool>();
 			var later = new List<MethodDefinition>();
 
 			foreach (Node n in c.Body)
@@ -1259,8 +1235,9 @@ namespace JsEngine
 
 				var key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
 				NewVariable(key);
-				int save = m_Next;
-				WriteVariable(key, Operand(p.Key), true);
+				int save = m_Next, value = Expr(p.Key, Temporary());
+				Emit(Op.ToKey, value, 0, 0);
+				WriteVariable(key, value, true);
 				m_Next = save;
 				m_FieldKeys[p] = key;
 			}
@@ -1281,7 +1258,7 @@ namespace JsEngine
 					int f = inner.Temporary(3);
 					inner.Emit(Op.SuperConstructor, f, 0, 0);
 					inner.Emit(Op.Spread, f + 2, inner.m_Rest.Slot, 0, 1);
-					inner.Emit(Op.New, f, f, 1, ~0);
+					inner.Emit(Op.New, f, f, -1, ~0);
 					inner.Emit(Op.SetThis, 0, f, 0);
 				}
 
@@ -1300,7 +1277,8 @@ namespace JsEngine
 
 				string text = m.Computed ? null : KeyText(m.Key);
 
-				if (text == null || Runtime.IndexOf(text) >= 0)
+				// After one with a computed key all others: the last one of a name counts.
+				if (text == null || Runtime.IndexOf(text) >= 0 || later.Count > 0 && m.Key.Kind != NodeKind.PrivateIdentifier)
 				{
 					later.Add(m);
 					continue;

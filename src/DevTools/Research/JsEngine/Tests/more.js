@@ -21,5 +21,6 @@ add("text_keys", 5000, function (n) { const o = {}; for (let i = 0; i < n; i++) 
 add("text_chars", 100, function (n) { const t = "the quick brown fox jumps over the lazy dog"; let c = 0; for (let k = 0; k < n; k++) for (let i = 0; i < t.length; i++) if (t[i] === "o") c = c + 1; return c; });
 add("objects", 10000, function (n) { let o = null; for (let i = 0; i < n; i++) o = { x: i, y: i + 1, next: null }; return o.x + o.y; });
 add("closures", 10000, function (n) { let s = 0; for (let i = 0; i < n; i++) { const f = function (a) { return a + i; }; s = s + f(1); } return s; });
+add("two_results", 10000, function (n) { function split(v, k) { return [v % k, v + k]; } let s = 0; for (let i = 0; i < n; i++) { const [a, b] = split(i, 7); s = s + a - b; } return s; });
 return games;
 })()

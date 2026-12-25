@@ -11,7 +11,6 @@ namespace JsEngine
 
 		readonly HashSet<Variable> m_External; // of a module, shared with the functions in it; else null
 		readonly string m_File; // the name of the module, for import()
-		readonly HashSet<Variable> m_Shared = new HashSet<Variable>(); // enums and namespaces whose object is made
 
 		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript)
 		{
@@ -19,9 +18,10 @@ namespace JsEngine
 			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, Module = true }, out error);
 
 			if (program == null)
-				throw new JsError(module.Name + ": " + error);
+				throw Refused(error, module.Name);
 
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name) { m_IsAsync = program.ContainsAwait };
+			RefuseForms(program, source, module.Name);
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name) { m_Source = source, m_IsAsync = program.ContainsAwait, m_Types = typeScript ? new TypeScriptFile() : null };
 			c.External(s_Meta);
 			var links = new Dictionary<Variable, ModuleImport>();
 
@@ -50,7 +50,8 @@ namespace JsEngine
 			}
 
 			FunctionCode code = c.Finish(module.Name, 0, false);
-			SetSource(code, source);
+			SetSource(code, source, module.Name);
+			code.IsTop = true;
 			module.Code = code;
 			module.Cells = new ModuleImport[c.m_Captured.Count];
 
@@ -88,6 +89,10 @@ namespace JsEngine
 				case NodeKind.ImportDeclaration:
 					{
 						var i = (ImportDeclaration)s;
+
+						if (m_Types != null && ImportsTypesOnly(i, scope))
+							break;
+
 						int from = module.Request(i.Source.Value);
 
 						foreach (ModuleSpecifier one in i.Specifiers ?? new ModuleSpecifier[0])
@@ -137,6 +142,11 @@ namespace JsEngine
 						else
 							module.Stars.Add(from);
 					}
+					break;
+				case NodeKind.TSImportEqualsDeclaration:
+					if (((TSImportEqualsDeclaration)s).Export)
+						module.Exports[((TSImportEqualsDeclaration)s).Id.Name] = OwnExport(External(((TSImportEqualsDeclaration)s).Id.Variable));
+
 					break;
 				case NodeKind.ExportDefaultDeclaration:
 					{

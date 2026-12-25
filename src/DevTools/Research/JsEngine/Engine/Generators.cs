@@ -18,7 +18,7 @@ namespace JsEngine
 		public bool Awaits; // it waits for a promise and not for next()
 		public GeneratorState State;
 		public JsObject Promise; // of an async function
-		public Queue<GeneratorRequest> Requests; // of an async generator
+		public Rows<GeneratorRequest> Requests; // of an async generator
 
 		public void Visit(MemoryMeter meter)
 		{
@@ -30,11 +30,11 @@ namespace JsEngine
 				meter.Add(Registers, Registers.Length);
 
 			if (Requests != null)
-				foreach (GeneratorRequest r in Requests)
+				for (int k = Requests.First; k < Requests.Count; k++)
 				{
 					meter.Count(48);
-					meter.Add(r.Value.Object);
-					meter.Add(r.Promise);
+					meter.Add(Requests.Items[k].Value.Object);
+					meter.Add(Requests.Items[k].Promise);
 				}
 		}
 	}
@@ -56,7 +56,7 @@ namespace JsEngine
 			if (i.Op == Op.StartGenerator)
 			{
 				JsFunction f = m_Frames[m_FrameCount - 1].Function;
-				var made = new Generator { Function = f, Requests = code.IsAsync ? new Queue<GeneratorRequest>() : null };
+				var made = new Generator { Function = f, Requests = code.IsAsync ? new Rows<GeneratorRequest>() : null };
 				PropertiesOf(f);
 				JsObject proto = ObjectOf(ref f.Slot(f.Shape.Find(NamePrototype)));
 				Charge(PlainObject.Bytes + 100);
@@ -173,10 +173,10 @@ namespace JsEngine
 			if (mode == ResumeMode.Throw)
 			{
 				Error = v;
-				ok = Unwind() && Run();
+				ok = Unwind() && RunInside();
 			}
 			else
-				ok = Run();
+				ok = RunInside();
 
 			m_NativeDepth--;
 			m_NativeTop = top;
@@ -235,8 +235,8 @@ namespace JsEngine
 			}
 
 			Charge(48);
-			g.Requests.Enqueue(new GeneratorRequest { Mode = mode, Value = v, Promise = promise });
-			return (g.State == GeneratorState.Running || g.Awaits || g.Requests.Count > 1 || Drain(g)) && Return(to, Value.Of(promise));
+			g.Requests.Add(new GeneratorRequest { Mode = mode, Value = v, Promise = promise });
+			return (g.State == GeneratorState.Running || g.Awaits || g.Requests.Count - g.Requests.First > 1 || Drain(g)) && Return(to, Value.Of(promise));
 		}
 
 		// Answers requests until there is none, or the generator awaits something.
@@ -244,7 +244,7 @@ namespace JsEngine
 		{
 			while (g.Requests.Count > 0)
 			{
-				GeneratorRequest one = g.Requests.Peek();
+				GeneratorRequest one = g.Requests.Items[g.Requests.First];
 
 				if (one.Mode == ResumeMode.Return && (g.State == GeneratorState.Done || g.State == GeneratorState.Start))
 				{
@@ -274,8 +274,7 @@ namespace JsEngine
 			if (!held)
 				return false;
 
-			g.Awaits = false;
-			bool ok = Resume(g, mode, v, to, out done);
+			bool ok = Resume(g, mode, v, to, out done); // it asks g.Awaits what the instruction waits for
 			Value result = ok ? Stack[to] : Error;
 			m_NativeTop = before;
 
@@ -292,7 +291,7 @@ namespace JsEngine
 
 		void Answer(Generator g, bool ok, bool done, Value v)
 		{
-			JsObject promise = g.Requests.Dequeue().Promise;
+			JsObject promise = g.Requests.Take().Promise;
 
 			if (ok)
 				FulfillPromise(promise, Value.Of(ResultOf(v, done)));
@@ -411,6 +410,89 @@ namespace JsEngine
 				Stack[value + 1].SetNumber((int)ResumeMode.Next);
 
 			return Get(ref result, NameValue, value);
+		}
+
+		// The same in an async generator, in two halves, with an await of Stack[value] between them. The iterator is one of OpenAsync.
+		// Stack[state + 3] = the end, also when a return() finds no method; then nothing has to be asked any more.
+		bool DelegateAsync(int state, int value)
+		{
+			var mode = (ResumeMode)(int)Stack[value + 1].Number;
+			Value received = Stack[value], self = Stack[state], next = Stack[state + 1];
+			Stack[state + 3].SetBoolean(false);
+
+			if (mode == ResumeMode.Next && next.IsNumber)
+			{
+				int step = StepIterator(state, value);
+				Stack[state + 3].SetBoolean(step == 0);
+				return step >= 0;
+			}
+
+			Value method = next;
+
+			if (mode != ResumeMode.Next)
+			{
+				int own, before;
+
+				if (!Hold(1, out own, out before))
+					return false;
+
+				bool ok = next.IsNumber || Get(ref self, mode == ResumeMode.Throw ? NameThrow : NameReturn, own);
+				method = Stack[own];
+				m_NativeTop = before;
+
+				if (!ok)
+					return false;
+
+				if (method.IsNullish)
+				{
+					Stack[state + 3].SetBoolean(true);
+
+					if (mode == ResumeMode.Return)
+						return true;
+
+					return (Stack[state + 2].IsTrue ? CloseIterator(state, false) : CallReturn(self)) && FailType("The iterator does not provide a 'throw' method");
+				}
+			}
+
+			if (!method.IsFunction)
+				return FailType(TextOf(method) + " is not a function");
+
+			if (!CallWith((JsFunction)method.Object, self, 1, received, value))
+				return false;
+
+			if (!Stack[state + 2].IsTrue)
+				return true;
+
+			// An iterator that is not async: its value is awaited, and whether it has ended is known now.
+			bool done;
+
+			if (!ReadResult(value, out done))
+				return false;
+
+			Stack[state + 3].SetBoolean(done);
+
+			if (mode == ResumeMode.Throw)
+				Stack[value + 1].SetNumber((int)ResumeMode.Next);
+
+			return true;
+		}
+
+		bool DelegatedAsync(int state, int value)
+		{
+			bool done;
+
+			if (Stack[state + 2].IsTrue || Stack[state + 3].IsTrue)
+				return true;
+
+			if (!ReadResult(value, out done))
+				return false;
+
+			Stack[state + 3].SetBoolean(done);
+
+			if ((ResumeMode)(int)Stack[value + 1].Number == ResumeMode.Throw)
+				Stack[value + 1].SetNumber((int)ResumeMode.Next);
+
+			return true;
 		}
 	}
 }

@@ -1,5 +1,5 @@
-"""fuzz.py regexp|programs COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
-import random, sys, json
+"""fuzz.py regexp|programs|numbers|dates|strings COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
+import random, re, sys, json
 kind, count, r = sys.argv[1], int(sys.argv[2]), random.Random(int(sys.argv[3]))
 
 def atom(d):
@@ -67,6 +67,60 @@ if kind == 'regexp':
     for _ in range(count):
         p = either(0)
         if p: print('t(/%s/%s, %s);' % (p, r.choice(['g', 'g', 'gm']), json.dumps(''.join(r.choice('aaabbbc1 _\n') for _ in range(r.randrange(14))))))
+    print('return out.join("\\n"); })()')
+elif kind == 'numbers':
+    def number():
+        k = r.randrange(6)
+        if k == 0: return repr(r.randrange(10 ** r.randrange(1, 9)) / 10 ** r.randrange(5))
+        if k == 1: return '%se%d' % (r.randrange(10 ** r.randrange(1, 25)), r.randrange(-345, 310))
+        if k == 2: return '%s.%s' % (r.randrange(10 ** r.randrange(1, 30)), r.randrange(10 ** r.randrange(1, 30)))
+        if k == 3: return repr((r.randrange(4000) + .5) / 2 ** r.randrange(12))
+        # the point between two doubles, and a little beside it
+        m, q = 2 * r.randrange(2 ** 52, 2 ** 53) + 1, r.randrange(0, 1000)
+        return '%d' % ((m << q) + r.choice([0, 0, 1, -1])) if k == 4 and q < 900 else '%de-%d' % (m * 5 ** q * 100 + r.choice([0, 0, 1, -1]), q + 2)
+    print('(function () { const out = []; function t(s, k, b) { const d = +s; out.push("" + d + " " + (d < 1e21 ? d.toFixed(k) : "") + " " + d.toPrecision(k + 1) + " " + d.toExponential(k) + " " + d.toString(b) + " " + parseInt(s, b) + " " + parseFloat(s + "x") + " " + JSON.stringify(-d)); }')
+    for _ in range(count): print('t("%s", %d, %d);' % (number(), r.choice([0, 1, 2, 3, 6, r.randrange(100)]), r.randrange(2, 37)))
+    print('return out.join("\\n"); })()')
+elif kind == 'dates':
+    pick = r.choice
+    def part():
+        return pick([str(r.randrange(100)), str(r.randrange(1, 32)), '%02d' % r.randrange(1, 32), str(r.randrange(1900, 2100)), pick(['Jan', 'feb', 'March', 'DEC', 'Sept', 'mayor']), pick(['Tue', 'x', 'Z', 'GMT', 'UTC', 'EST', 'pdt', 'T', 'AM', 'pm']),
+            '%d:%02d' % (r.randrange(26), r.randrange(61)), '%02d:%02d:%02d' % (r.randrange(25), r.randrange(60), r.randrange(60)), '%d:%d:%d.%d' % (r.randrange(24), r.randrange(60), r.randrange(60), r.randrange(10 ** r.randrange(1, 8))),
+            pick('+-') + str(r.randrange(10 ** r.randrange(1, 6))), pick('+-') + '%02d:%02d' % (r.randrange(24), r.randrange(60)), '(' + pick(['x', '1', 'a(b)c', '']) + pick([')', ')', ')', ''])])
+    def text():
+        if r.random() < .35: return ''.join(part() + pick([' ', ' ', '/', '-', ', ', '.', ':', '', 'T']) for _ in range(r.randrange(1, 7)))
+        if r.random() < .5: return pick(['', '', '', '+00', '-00', '+20']) + '%04d-%02d-%02d' % (r.randrange(10000), r.randrange(14), r.randrange(33)) + pick(['', 'T', ' ', 't']) + pick(['', '%02d:%02d' % (r.randrange(25), r.randrange(60)), '%02d:%02d:%02d.%d' % (r.randrange(24), r.randrange(60), r.randrange(60), r.randrange(10000))]) + pick(['', 'Z', '+03:00', '-0830', ' GMT', '+3'])
+        return ' '.join(part() for _ in range(r.randrange(2, 6)))
+    print('(function () { const out = []; function s(x) { out.push(x + ": " + Date.parse(x)); } function t(n, k, v) { const d = new Date(n); const i = Date.parse(d.toISOString()), a = d["set" + k](v); out.push(n + " " + i + " " + a + " " + d + " " + d.toUTCString() + " " + d.toLocaleString() + " " + d.getDay()); }')
+    for _ in range(count):
+        if r.random() < .6:
+            s = text()
+            if not re.search(r'[+-]\d{6}', s[1:]): print('s(%s);' % json.dumps(s)) # V8's 32 bits overflow in a zone of a million hours
+        else: print('t(%d, "%s", %d);' % (r.randrange(-10 ** 13, 10 ** 13) if r.random() < .5 else r.randrange(-8640000000000000, 8640000000000001), pick(['FullYear', 'Month', 'Date', 'Hours', 'Minutes', 'Seconds', 'Milliseconds', 'UTCMonth', 'UTCDate', 'Time']), pick([r.randrange(-5, 70), r.randrange(-10 ** 6, 10 ** 6)])))
+    print('return out.join("\\n"); })()')
+elif kind == 'strings':
+    # Random calls of the methods of a text, with patterns and without.
+    T = lambda: json.dumps(''.join(r.choice('aaabbbc1 ,AßΣσé😀') for _ in range(r.randrange(9))))
+    N = lambda: r.choice(['0', '1', '2', '3', '-1', '-2', '9', 'undefined', 'NaN', '1.5', 'Infinity', '"2"', 'null'])
+    def P(flags):
+        while True:
+            p = either(1)
+            if p: return '/%s/%s' % (p, r.choice(flags))
+    W = lambda: r.choice([json.dumps(r.choice(['$&', '[$1]', '$2$1', "$`-$'", '$$', '$0', '$11', 'x', '', '$<a>', '$'])), 'f'])
+    def call():
+        k = r.randrange(16)
+        if k < 3: return 'replace(%s, %s)' % (r.choice([T(), P(['', 'g', 'gi', 'y', 'gu', 'm'])]), W())
+        if k == 3: return 'replaceAll(%s, %s)' % (r.choice([T(), P(['g', 'gu', 'gy'])]), W())
+        if k < 6: return 'split(%s%s)' % (r.choice([T(), P(['', 'g', 'i', 'u', 'y'])]), r.choice(['', '', ', ' + N()]))
+        if k < 8: return 'match(%s)' % P(['', 'g', 'gi', 'gu', 'y', 'gy'])
+        if k == 8: return 'search(%s)' % P(['', 'g', 'y', 'u'])
+        if k == 9: return '%s()' % r.choice(['trim', 'trimStart', 'trimEnd', 'toUpperCase', 'toLowerCase', 'normalize', 'isWellFormed', 'toWellFormed'])
+        if k < 12: return '%s(%s%s)' % (r.choice(['indexOf', 'lastIndexOf', 'includes', 'startsWith', 'endsWith']), T(), r.choice(['', ', ' + N()]))
+        if k < 14: return '%s(%s, %s)' % (r.choice(['slice', 'substring', 'substr']), N(), N())
+        if k == 14: return '%s(%s, %s)' % (r.choice(['padStart', 'padEnd']), N().replace('Infinity', '7'), T())
+        return '%s(%s)' % (r.choice(['at', 'charAt', 'charCodeAt', 'codePointAt']), N())
+    print('(function () { const out = []; function f(...a) { return "<" + a.join() + ">"; } function show(x) { return x === null ? "n" : x === undefined ? "u" : Array.isArray(x) ? "[" + x.map(show).join("|") + "]" + x.index : typeof x === "string" ? "S" + x : "" + x; }')
+    for k in range(count): print('%sout.push(show(%s.%s));%s' % ('(function () { ' if k % 100 == 0 else '', T(), call(), ' })();' if k % 100 == 99 or k == count - 1 else ''))
     print('return out.join("\\n"); })()')
 else:
     print('(function () { "use strict"; const out = []; let steps = 0; class K { constructor(v) { this.v = v; } m() { return this.v + 1; } }')

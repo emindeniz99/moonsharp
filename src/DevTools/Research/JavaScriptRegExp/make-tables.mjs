@@ -101,4 +101,30 @@ const wrap = list => { let out = '', line = '\t\t\t'; for (const x of list) { if
 const file = (name, body) => writeFileSync(path.join(here, 'Engine', name), `// Written by make-tables.mjs from the data of Unicode 17.0.0 (Unicode License v3). Do not edit.\nnamespace JavaScriptRegExp\n{\n${body}}\n`);
 file('CaseTables.cs', `\tstatic class CaseTables\n\t{\n\t\t// In fours: the first character, how many, the step between them, what to add.\n\t\tinternal static readonly int[] Upper =\n\t\t{\n${wrap(runs(upper))}\n\t\t};\n\n\t\tinternal static readonly int[] Fold =\n\t\t{\n${wrap(runs(fold))}\n\t\t};\n\t}\n`);
 file('UnicodeTables.cs', `\tstatic class UnicodeTables\n\t{\n\t\tinternal const string Names =\n${names.join(';').match(/.{1,150}/g).map(l => '\t\t\t"' + l + '"').join(' +\n')};\n\n\t\tinternal static readonly byte[] Ranges =\n\t\t{\n${wrap(data)}\n\t\t};\n\n\t\tinternal const string Flags = "${flags}";\n\t\tinternal const string Tags = "${tags.join(' ')}";\n\n\t\tinternal static readonly int[] JoinedLetters = { ${letters.join(', ')} };\n\n\t\tinternal static readonly byte[] Joined =\n\t\t{\n${wrap(text)}\n\t\t};\n\t}\n`);
+// toUpperCase and toLowerCase of the engine around it: one code point each, and the ones that become several.
+const map = async kind => [...(await load(`Simple_Case_Mapping/${kind}/code-points.mjs`))].sort((a, b) => a[0] - b[0]);
+const quote = s => [...s].map(c => c.length === 1 ? '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0') : c).join('');
+const several = [...(await load('Special_Casing/Uppercase/code-points.mjs'))].filter(([, to]) => to.length > 1).sort((a, b) => a[0] - b[0]);
+writeFileSync(path.join(here, '../JsEngine/Engine/Library/CaseMappings.cs'), `// Written by ../JavaScriptRegExp/make-tables.mjs from the data of Unicode 17.0.0 (Unicode License v3). Do not edit.
+namespace JsEngine
+{
+	static class CaseMappings
+	{
+		// In fours, as CaseTables: the first character, how many, the step between them, what to add.
+		internal static readonly int[] Upper =
+		{
+${wrap(runs(await map('Uppercase')))}
+		};
+
+		internal static readonly int[] Lower =
+		{
+${wrap(runs(await map('Lowercase')))}
+		};
+
+		// A character and the two or three that are its upper case, padded with a space.
+		internal const string Several =
+${several.map(([c, to]) => quote(String.fromCodePoint(c)) + quote(String.fromCodePoint(...to).padEnd(3))).join('').match(/.{1,144}/g).map(l => '\t\t\t"' + l + '"').join(' +\n')};
+	}
+}
+`);
 console.log(`names ${names.join(';').length}, ranges ${data.length}, joined ${text.length} of ${joined.length} in ${set.size}, letters ${letters.length}, upper ${runs(upper).length} runs of ${upper.length}, fold ${runs(fold).length} runs of ${fold.length}`);

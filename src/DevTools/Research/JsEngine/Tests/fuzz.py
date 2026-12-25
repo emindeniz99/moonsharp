@@ -1,4 +1,4 @@
-"""fuzz.py regexp|programs COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
+"""fuzz.py regexp|strings|programs COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
 import random, sys, json
 kind, count, r = sys.argv[1], int(sys.argv[2]), random.Random(int(sys.argv[3]))
 
@@ -67,6 +67,30 @@ if kind == 'regexp':
     for _ in range(count):
         p = either(0)
         if p: print('t(/%s/%s, %s);' % (p, r.choice(['g', 'g', 'gm']), json.dumps(''.join(r.choice('aaabbbc1 _\n') for _ in range(r.randrange(14))))))
+    print('return out.join("\\n"); })()')
+elif kind == 'strings':
+    # Random calls of the methods of a text, with patterns and without.
+    T = lambda: json.dumps(''.join(r.choice('aaabbbc1 ,AßΣσé😀') for _ in range(r.randrange(9))))
+    N = lambda: r.choice(['0', '1', '2', '3', '-1', '-2', '9', 'undefined', 'NaN', '1.5', 'Infinity', '"2"', 'null'])
+    def P(flags):
+        while True:
+            p = either(1)
+            if p: return '/%s/%s' % (p, r.choice(flags))
+    W = lambda: r.choice([json.dumps(r.choice(['$&', '[$1]', '$2$1', "$`-$'", '$$', '$0', '$11', 'x', '', '$<a>', '$'])), 'f'])
+    def call():
+        k = r.randrange(16)
+        if k < 3: return 'replace(%s, %s)' % (r.choice([T(), P(['', 'g', 'gi', 'y', 'gu', 'm'])]), W())
+        if k == 3: return 'replaceAll(%s, %s)' % (r.choice([T(), P(['g', 'gu', 'gy'])]), W())
+        if k < 6: return 'split(%s%s)' % (r.choice([T(), P(['', 'g', 'i', 'u', 'y'])]), r.choice(['', '', ', ' + N()]))
+        if k < 8: return 'match(%s)' % P(['', 'g', 'gi', 'gu', 'y', 'gy'])
+        if k == 8: return 'search(%s)' % P(['', 'g', 'y', 'u'])
+        if k == 9: return '%s()' % r.choice(['trim', 'trimStart', 'trimEnd', 'toUpperCase', 'toLowerCase', 'normalize', 'isWellFormed', 'toWellFormed'])
+        if k < 12: return '%s(%s%s)' % (r.choice(['indexOf', 'lastIndexOf', 'includes', 'startsWith', 'endsWith']), T(), r.choice(['', ', ' + N()]))
+        if k < 14: return '%s(%s, %s)' % (r.choice(['slice', 'substring', 'substr']), N(), N())
+        if k == 14: return '%s(%s, %s)' % (r.choice(['padStart', 'padEnd']), N().replace('Infinity', '7'), T())
+        return '%s(%s)' % (r.choice(['at', 'charAt', 'charCodeAt', 'codePointAt']), N())
+    print('(function () { const out = []; function f(...a) { return "<" + a.join() + ">"; } function show(x) { return x === null ? "n" : x === undefined ? "u" : Array.isArray(x) ? "[" + x.map(show).join("|") + "]" + x.index : typeof x === "string" ? "S" + x : "" + x; }')
+    for k in range(count): print('%sout.push(show(%s.%s));%s' % ('(function () { ' if k % 100 == 0 else '', T(), call(), ' })();' if k % 100 == 99 or k == count - 1 else ''))
     print('return out.join("\\n"); })()')
 else:
     print('(function () { "use strict"; const out = []; let steps = 0; class K { constructor(v) { this.v = v; } m() { return this.v + 1; } }')

@@ -159,7 +159,12 @@ namespace JavaScriptRegExp
 		{
 			if (c < 128)
 				return fold ? (c >= 'A' && c <= 'Z' ? c + 32 : c) : (c >= 'a' && c <= 'z' ? c - 32 : c);
-			int[] runs = fold ? CaseTables.Fold : CaseTables.Upper;
+			return Look(fold ? CaseTables.Fold : CaseTables.Upper, c);
+		}
+
+		/// <summary>What a table of runs in fours makes of a character.</summary>
+		internal static int Look(int[] runs, int c)
+		{
 			int low = 0, high = runs.Length >> 2;
 			while (low < high)
 			{

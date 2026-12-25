@@ -19,7 +19,8 @@ namespace JsEngine.Editor
 		// A line for each folder in Modules of the package. The sizes are those of Modules/README.md in the repository.
 		internal static readonly Module[] All =
 		{
-			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Text = "Temporal, new dates and times. In C#: Libraries.Add(JsTemporal.Library)" },
+			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Text = "Temporal, new dates and times: 95 to 110 KB more to download. In C#: Libraries.Add(JsTemporal.Library)" },
+			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", Text = "Packages, libraries of npm as a part of the engine. In C#: Libraries.Add(JsPackage.Global(name, () => text))" },
 			new Module { Name = "Atomics", Symbol = "JSENGINE_ATOMICS", Text = "Atomics and SharedArrayBuffer, for libraries that ask for them. In C#: Libraries.Add(JsAtomics.Library)" },
 			new Module { Name = "DeterministicMath", Symbol = "JSENGINE_DETERMINISTICMATH", Text = "Math.sin, Math.pow and the like with the same last digit on every device. In C#: Libraries.Add(JsDeterministicMath.Library)" },
 		};

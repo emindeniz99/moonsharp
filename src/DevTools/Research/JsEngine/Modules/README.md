@@ -11,6 +11,7 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 | [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
 | [Atomics](Atomics/README.md) | `JsAtomics.Library` | `JSENGINE_ATOMICS` | `SharedArrayBuffer` and `Atomics`, for libraries that name them; an engine is one thread |
 | [DeterministicMath](DeterministicMath/README.md) | `JsDeterministicMath.Library` | `JSENGINE_DETERMINISTICMATH` | `Math.sin`, `**` and the like with the same last digit on every device |
+| [Package](Package/README.md) | `JsPackage.Global(name, () => text)` | `JSENGINE_PACKAGE` | libraries in JavaScript, such as those of npm, as a part of the engine: in the game or downloaded |
 
 **In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The line above
 is still needed, and code that has to compile without the tick stands in `#if JSENGINE_TEMPORAL`.
@@ -19,14 +20,14 @@ is still needed, and code that has to compile without the tick stands in `#if JS
 
 ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there.
 
-**Without a module** a finished game is the same as before the modules came, against the core at b63eeb93: 5,169,812 bytes of machine code, 9,737,736 of the stripped file and 1,692,300 of metadata at Minimal,
-3,921,312, 7,578,656 and 1,157,340 at High. The download is 17 bytes larger (3,786,180 and 2,928,726 with zip), since the metadata says of some methods that they are internal and not private.
+**Without a module** a finished game is the same as before the modules came, against the core at 61ba9ca6 and in a game with `UnityEngine`: 9,605,360 bytes of machine code, 18,164,512 of the stripped file and
+2,997,112 of metadata at Minimal, 8,449,168, 16,177,264 and 2,481,036 at High. The download is 27 and 22 bytes larger, since the metadata says of some methods that they are internal and not private.
 
-**With it:**
+**With it**, against the same game without it:
 
 | | machine code, High | download | machine code, Minimal | download |
 |---|---:|---:|---:|---:|
-| `Temporal`, `PlainTime` alone, with the big integers | 50,988 | 36,359 | 26,364 | 19,773 |
+| `Temporal`, all of it, with the big integers and zones from `TimeZoneInfo` | 155,668 | 109,248 | 136,640 | 95,487 |
 | `Atomics` | 13,752 | 7,265 | 13,752 | 10,075 |
 | `DeterministicMath` | 15,700 | 14,119 | 15,636 | 14,042 |
 

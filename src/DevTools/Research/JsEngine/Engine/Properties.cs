@@ -73,7 +73,7 @@ namespace JsEngine
 		}
 
 		// Where the search for a property of a value begins, or null and an error.
-		JsObject StartOf(ref Value v, Name name, string what)
+		internal JsObject StartOf(ref Value v, Name name, string what)
 		{
 			switch (v.Type)
 			{
@@ -461,7 +461,7 @@ namespace JsEngine
 
 		readonly PlainObject m_ArrayMirror = new PlainObject(null), m_FunctionMirror = new PlainObject(null);
 
-		static void Remember(ref PropertyCache c, Shape shape, PlainObject holder, int slot, Shape next, int epoch)
+		internal static void Remember(ref PropertyCache c, Shape shape, PlainObject holder, int slot, Shape next, int epoch)
 		{
 			c.Shape = shape;
 			c.Holder = holder;
@@ -501,18 +501,31 @@ namespace JsEngine
 		}
 
 		// The same for a getter or a setter of a prototype. Shape stays null, so that the loop does not take its slot for a value.
-		static void RememberAccessor(ref PropertyCache c, Shape shape, PlainObject holder, int slot, int epoch)
+		internal static void RememberAccessor(ref PropertyCache c, Shape shape, PlainObject holder, int slot, int epoch)
 		{
 			Remember(ref c, null, holder, slot, shape, epoch);
 		}
 
-		bool IsRemembered(ref Value v, ref PropertyCache c)
+		internal bool IsRemembered(ref Value v, ref PropertyCache c)
 		{
 			return c.Shape == null && c.Epoch == Epoch && v.IsObject && ((PlainObject)v.Object).Shape == c.Next;
 		}
 
+#if JSENGINE_PACKAGE
+		// For the code of packages (../Modules/Package): their names have this mark, and Originals reads them.
+		public delegate bool ReadNative(ref Value v, ref PropertyCache c, Name name, int to);
+		public ReadNative ReadOriginal;
+		public string OriginalMark;
+		public object Originals;
+#endif
+
 		bool ReadField(ref Value v, ref PropertyCache c, Name name, int to)
 		{
+#if JSENGINE_PACKAGE
+			if (name.Description != null && ReferenceEquals(name.Description, OriginalMark))
+				return ReadOriginal(ref v, ref c, name, to);
+
+#endif
 			if (v.IsObject)
 			{
 				var o = (PlainObject)v.Object;
@@ -683,7 +696,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool ReadLength(ref Value v, Name name, int to)
+		internal bool ReadLength(ref Value v, Name name, int to)
 		{
 			if (name != NameLength)
 				return false;
@@ -710,7 +723,7 @@ namespace JsEngine
 			return o as JsArray;
 		}
 
-		bool CallGetter(Accessor pair, Value self, int to)
+		internal bool CallGetter(Accessor pair, Value self, int to)
 		{
 			if (pair.Getter != null)
 				return CallWith(pair.Getter, self, 0, default(Value), to);
@@ -1493,7 +1506,7 @@ namespace JsEngine
 			return SetElement(ObjectOf(ref self), at, ref copy);
 		}
 
-		bool DeleteElement(ref Value v, ref Value key, int to)
+		internal bool DeleteElement(ref Value v, ref Value key, int to)
 		{
 			int at;
 			Name name;

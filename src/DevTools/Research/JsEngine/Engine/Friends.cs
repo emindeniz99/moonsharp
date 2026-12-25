@@ -14,3 +14,6 @@ using System.Runtime.CompilerServices;
 #if JSENGINE_DETERMINISTICMATH
 [assembly: InternalsVisibleTo("JsEngine.DeterministicMath")]
 #endif
+#if JSENGINE_PACKAGE
+[assembly: InternalsVisibleTo("JsEngine.Package")]
+#endif

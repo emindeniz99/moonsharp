@@ -230,8 +230,10 @@ namespace JsEngine
 			var f = new JsFunction { Code = code };
 			Capture[] captures = code.Captures;
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 			if (code.Living != null)
 				code.Living.Add(f);
+#endif
 
 			if (captures.Length > 0)
 			{

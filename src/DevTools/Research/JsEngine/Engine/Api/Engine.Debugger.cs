@@ -1,16 +1,20 @@
 using System;
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
 using JsEngine.Debugging;
+#endif
 
 namespace JsEngine
 {
 	public sealed partial class Engine
 	{
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
 		DebugServer m_Debugger;
 
 		/// <summary>
 		/// Lets a code editor stop the scripts of this engine, step through them and look at their variables: the Debug Adapter Protocol over a socket of this machine. Call it
 		/// before the first script is read, and only in development: who can connect can run any code in the game. Until somebody connects, scripts run as fast as without.
-		/// While a script is stopped, the thread that called it waits. <see cref="Dispose"/> closes the port. A program that never calls this method need not contain the debugger.
+		/// While a script is stopped, the thread that called it waits. <see cref="Dispose"/> closes the port. A finished game of Unity has no debugger, and this method
+		/// is an exception there, but for the editor, development builds and a tick in Project Settings > JavaScript Engine.
 		/// </summary>
 		/// <param name="port">The port, 0 for a free one.</param>
 		/// <returns>The port.</returns>
@@ -72,5 +76,19 @@ namespace JsEngine
 
 			m_Debugger = null;
 		}
+#else
+		/// <summary>Not in this build.</summary>
+		public int StartDebugger(int port = 0)
+		{
+			throw new NotSupportedException("this build has no JavaScript debugger. It is in the editor and in development builds, and with the tick in Project Settings > JavaScript Engine");
+		}
+
+		/// <summary>Not in this build.</summary>
+		public bool WaitForDebugger(int milliseconds) { return false; }
+
+		internal bool HasDebugger { get { return false; } }
+		internal void HandDebuggerTo(Engine next) { }
+		void CloseDebugger() { }
+#endif
 	}
 }

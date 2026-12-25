@@ -30,7 +30,9 @@ namespace JsEngine
 		int m_Used; // how far registers were used, to let go of objects
 		internal int m_NativeTop; // while a library function runs: the end of its arguments
 		int m_NativeDepth;
+#pragma warning disable 0649 // a finished game has no debugger
 		DebugHook m_Debugger;
+#pragma warning restore 0649
 		Value m_Result;
 
 		// What was thrown, after something returned false.

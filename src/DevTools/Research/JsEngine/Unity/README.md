@@ -96,7 +96,8 @@ own classes in every script, and underline what is wrong. The file is written an
 
 1. Copy the folder `VSCode~` of the package to `.vscode/extensions/jsengine-debug` in your home folder and start VS Code again. It is a description without code. Or build a file with
    `src/DevTools/Research/JsEngine/Unity/vsix.sh jsengine-debug.vsix` in the repository and choose *Extensions: Install from VSIX* in VS Code.
-2. Switch *Debugger* on at one *JavaScript* component. It counts in the editor and in development builds only, for all scripts of the game.
+2. Switch *Debugger* on at one *JavaScript* component. It counts in the editor and in development builds, for all scripts of the game. A finished game does not
+   contain the debugger, and says so in its log; *Project Settings > JavaScript Engine* has a tick for it, to look for a fault there. Take it out again: who can connect can run any code in the game.
 3. Press Play. The Console says the port, mostly 4711. In VS Code, with the folder of the project open, choose *Run > Add Configuration > JavaScript in Unity*, and start it.
 
 Breakpoints, steps, variables and errors work in `.js` and `.ts` files, and the connection stays when a file changes. Unity stands still while a script is stopped. For a phone on a cable:

@@ -1,3 +1,4 @@
+#pragma warning disable 0162 // m_Reload is a constant in a finished game
 using System;
 using System.Collections.Generic;
 using JsEngine.Parsing;
@@ -92,7 +93,11 @@ namespace JsEngine
 		static readonly Variable s_This = new Variable { Name = "this" }, s_Arguments = new Variable { Name = "arguments" }, s_NewTarget = new Variable { Name = "new.target" },
 			s_Callee = new Variable { Name = "the constructor" };
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 		Reloading m_Reload; // for a module that can get another text while it runs, else null
+#else
+		const Reloading m_Reload = null; // and the C# compiler leaves out what asks for it
+#endif
 		readonly Runtime m_Runtime; // for its table of names
 		readonly Compiler m_Parent;
 		readonly FunctionKind m_Kind;
@@ -183,7 +188,9 @@ namespace JsEngine
 			if (parent != null)
 			{
 				m_Private = parent.m_Private;
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 				m_Reload = parent.m_Reload;
+#endif
 				m_Depth = parent.m_Depth;
 				m_Types = parent.m_Types;
 				m_FieldKeys = parent.m_FieldKeys;
@@ -739,7 +746,9 @@ namespace JsEngine
 
 			if (m_Reload != null)
 			{
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 				code.Living = new Living();
+#endif
 				code.Captured = m_Captured.ToArray();
 				code.Taken = m_TakenVariables.ToArray();
 			}

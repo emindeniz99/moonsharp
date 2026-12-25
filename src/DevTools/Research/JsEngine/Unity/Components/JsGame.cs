@@ -45,9 +45,7 @@ namespace JsEngine
 				if (s_Engine == null)
 				{
 					s_Engine = NewEngine();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 					StartDebugger();
-#endif
 
 					if (Runner == null && Application.isPlaying)
 					{
@@ -164,7 +162,6 @@ namespace JsEngine
 			return engine;
 		}
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
 		const int DebuggerPort = 4711;
 
 		// If a component has the switch, also one that is not awake yet: the engine writes down what the debugger needs only while it reads the scripts.
@@ -179,6 +176,11 @@ namespace JsEngine
 			{
 				port = s_Engine.StartDebugger(DebuggerPort);
 			}
+			catch (NotSupportedException e)
+			{
+				Debug.LogWarning("JavaScript: a component has the switch Debugger, but " + e.Message);
+				return;
+			}
 			catch (System.Net.Sockets.SocketException)
 			{
 				port = s_Engine.StartDebugger(); // another game has it
@@ -186,7 +188,6 @@ namespace JsEngine
 
 			Debug.Log("JavaScript: a code editor can connect to port " + port + " of this device");
 		}
-#endif
 
 		static JsSource Load(string specifier, string importer)
 		{

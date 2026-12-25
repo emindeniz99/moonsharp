@@ -190,6 +190,13 @@ namespace JsEngine
 			return v != null && v.Assigned && Uses(then, v, true) ? Move(Temporary(), r) : r;
 		}
 
+		// Whether a call of something can change a variable that this function only reads.
+		bool MayChange(Identifier id)
+		{
+			Variable v = Of(id);
+			return v == null || id.Dynamic || InCell(v) || !IsOwn(v) && !ByValue(v);
+		}
+
 		int RegisterBefore(Expression e, Node then)
 		{
 			int r = OperandBefore(e, then);
@@ -912,8 +919,8 @@ namespace JsEngine
 		{
 			var r = new Reference { IsSuper = m.Object.Kind == NodeKind.Super, IsMade = true };
 			// The key can change the variable of the object, and `then` that of both.
-			Node after = m.Computed ? then != null && m.Property.Kind != NodeKind.StringLiteral && m.Property.Kind != NodeKind.NumericLiteral
-				? new SequenceExpression { Expressions = new[] { m.Property, then as Expression } } : (Node)m.Property : then;
+			bool isLiteral = m.Computed && (m.Property.Kind == NodeKind.StringLiteral || m.Property.Kind == NodeKind.NumericLiteral);
+			Node after = !m.Computed || isLiteral && then != null ? then : then != null ? new SequenceExpression { Expressions = new[] { m.Property, then as Expression } } : (Node)m.Property;
 
 			if (r.IsSuper)
 				r.Object = This(objectTo);
@@ -1676,7 +1683,7 @@ namespace JsEngine
 					int key = text != null ? ~Constant(Value.Of(text)) : Expr(p.Key, Temporary());
 
 					// An object as the key becomes a text before the value is looked at.
-					if (text == null && !IsPlain((Expression)p.Value) && p.Key.Kind != NodeKind.StringLiteral && p.Key.Kind != NodeKind.NumericLiteral && !(p.Value is FunctionNode))
+					if (text == null && (!IsPlain((Expression)p.Value) || p.Value.Kind == NodeKind.Identifier && MayChange((Identifier)p.Value)) && p.Key.Kind != NodeKind.StringLiteral && p.Key.Kind != NodeKind.NumericLiteral && !(p.Value is FunctionNode))
 						Emit(Op.ToKey, key, 0, 0);
 
 					int value = p.PropertyKind == PropertyKind.Init && !UsesSuper(p.Value) ? Named((Expression)p.Value, text, -1) : Register((Expression)p.Value);

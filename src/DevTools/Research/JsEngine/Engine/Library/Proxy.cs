@@ -8,7 +8,7 @@ namespace JsEngine
 	// remember nothing of it, a search along the prototypes ends there, and only then somebody asks whether the last one was a proxy.
 	sealed class ProxyTarget : IHeld
 	{
-		public JsObject Target, Handler; // null after revoke()
+		public JsObject Target, Handler; // null in the one that an object has after revoke()
 
 		public bool Call(Runtime r, int at, int count, int to) { return r.CallProxy(this, at, count, to); }
 
@@ -36,7 +36,8 @@ namespace JsEngine
 				if (!r.Reserve(1, out c) || !r.MakeProxy(r.Argument(at, n, 0), r.Argument(at, n, 1), c))
 					return false;
 
-				ProxyTarget p = ProxyOf(r.ObjectOf(ref r.Stack[c]));
+				Value made = r.Stack[c];
+				ProxyTarget p = ProxyOf(r.ObjectOf(ref made));
 				var o = new PlainObject(r.ObjectShape);
 				r.Charge(PlainObject.Bytes + JsFunction.Bytes);
 				r.Define(o, r.NameOf("proxy", true), Flags.All, r.Stack[c]);
@@ -45,7 +46,20 @@ namespace JsEngine
 					Name = "",
 					Native = (x, a, m, t) =>
 					{
-						p.Target = p.Handler = null;
+						// Another one: a trap that is asked for right now goes on with what the proxy had.
+						if (p != null)
+						{
+							JsObject proxy = x.ObjectOf(ref made);
+							var none = new ProxyTarget();
+							proxy.Data = none;
+
+							if (proxy is JsFunction)
+								((JsFunction)proxy).Native = none.Call;
+
+							p = null;
+							made = Value.Undefined;
+						}
+
 						return x.Return(t, Value.Undefined);
 					}
 				}));
@@ -106,9 +120,6 @@ namespace JsEngine
 
 			if (!Deeper(Get(ref handler, NameOf(what, true), own)))
 				return false;
-
-			if (p.Handler == null)
-				return FailType("Cannot perform '" + what + "' on a proxy that has been revoked");
 
 			if (Stack[own].IsNullish)
 				return true;
@@ -233,6 +244,20 @@ namespace JsEngine
 			return SetWithReceiver(start, at, name, value, receiver, out done) && (done || Refuse("'set' on proxy: trap returned falsish for property '" + KeyText(at, name) + "'"));
 		}
 
+		// Whether the global object or its prototypes have a name.
+		bool HasGlobal(Name name, out bool found)
+		{
+			if (m_HasProxy)
+				return HasKey(Global, -1, name, out found);
+
+			found = false;
+
+			for (JsObject o = Global; o != null && !found; o = Above(o))
+				found = o.Shape.Find(name) >= 0;
+
+			return true;
+		}
+
 		bool HasKey(JsObject start, int at, Name name, out bool found)
 		{
 			found = false;
@@ -335,7 +360,7 @@ namespace JsEngine
 			if (p == null)
 			{
 				found = GetOwn(o, at, name, out d);
-				return true;
+				return !found || !(o.Data is NamespaceCells) || IsThere((NamespaceCells)o.Data, name);
 			}
 
 			d = default(Descriptor);
@@ -649,7 +674,10 @@ namespace JsEngine
 
 			if (p == null)
 			{
-				Close(o);
+				// Elements that can come later are new properties.
+				if (done = !HasLooseLength(o))
+					Close(o);
+
 				return true;
 			}
 

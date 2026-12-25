@@ -2,7 +2,7 @@
   <!-- Package is the staged package, and Work a scratch folder. The assemblies are those that Unity makes, with UnityStub.cs in JsEngine.Unity; the samples are in one with the
        importer, which may use what is internal. As the editor, and with Player=true as a finished game. -->
   <PropertyGroup>
-    <BaseIntermediateOutputPath>$(Work)/obj-$(MSBuildProjectName)$(Player)$(Ticks)$(UnityCompiler)$(Library)/</BaseIntermediateOutputPath>
+    <BaseIntermediateOutputPath>$(Work)/obj-$(MSBuildProjectName)$(Player)$(Ticks)$(Without.Length)$(UnityCompiler)$(Library)/</BaseIntermediateOutputPath>
     <TargetFramework>net10.0</TargetFramework>
     <TargetFramework Condition="'$(Library)' != ''">$(Library)</TargetFramework>
     <LangVersion>9.0</LangVersion>
@@ -13,6 +13,7 @@
     <!-- The finished game has the tick of each module, and the editor only with Ticks=true. -->
     <Ticks Condition="'$(Ticks)' == ''">$(Player)</Ticks>
     <DefineConstants Condition="'$(Ticks)' == 'true'">$(DefineConstants);$(Symbols)</DefineConstants>
+    <DefineConstants Condition="'$(Player)' == 'true'">$(DefineConstants);$(Without)</DefineConstants>
     <DefineConstants Condition="'$(Player)' != 'true'">$(DefineConstants);UNITY_EDITOR;ENABLE_PROFILER</DefineConstants>
   </PropertyGroup>
 </Project>

@@ -646,7 +646,7 @@ namespace JsEngine
 	{
 		sealed class EvalVariables { }
 		JsFunction m_Eval;
-		bool CanEvaluate() { return Fail("EvalError", LeftOut.Why("Code from a text (eval, new Function)")); }
+		bool CanEvaluate() { return Fail("EvalError", LeftOut.Why("Code from a text (eval, new Function)", LeftOut.Eval)); }
 		bool FindName(Value of, Name name, int to) { throw LeftOut.Never(); }
 		bool GetHeld(Value holder, Name name, bool orUndefined, int to) { throw LeftOut.Never(); }
 		bool SetHeld(Value holder, Name name, Value value) { throw LeftOut.Never(); }

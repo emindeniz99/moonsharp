@@ -1,4 +1,4 @@
-#if !JSENGINE_NO_BIG_INTEGERS // a tick of a Unity game: LeftOut.cs
+#if !JSENGINE_NO_BIG_INTEGERS || JSENGINE_TEMPORAL // a tick of a Unity game: LeftOut.cs
 using System.Globalization;
 
 namespace JsEngine

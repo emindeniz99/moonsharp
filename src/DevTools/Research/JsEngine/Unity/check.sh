@@ -16,9 +16,15 @@ for kind in "editor false false" "ticks false true" "player true true"; do # the
   read -r name player ticks <<< "$kind"; mkdir "$work/project-$name"
   build Check "play-$name" -p:Player=$player -p:Ticks=$ticks "-p:Symbols=$symbols" && dotnet "$work/play-$name/JsEngine.Editor.dll" "$package" "$work/project-$name" || { echo "$name: failed"; bad=1; }
 done
+# The page's Small, with all samples, and the game without any part that has a tick.
+parts() { sed -n "s/.*Part(\"[^\"]*\", \"\([A-Z_]*\)\", \($1\),.*/JSENGINE_NO_\1/p" "$package/Editor/JsModules.cs" | paste -sd ' ' | sed 's/ /%3B/g'; }
+mkdir "$work/project-small"
+build Check play-small -p:Player=true "-p:Symbols=$symbols" "-p:Without=$(parts false)" && dotnet "$work/play-small/JsEngine.Editor.dll" "$package" "$work/project-small" || bad=1
+build Check play-none -p:Player=true "-p:Symbols=" "-p:Without=$(parts 'false\|true')" && dotnet "$work/play-none/JsEngine.Editor.dll" "$package" "$work" none || bad=1
 if [ -n "${UNITY_DATA:-}" ]; then
   for data in $UNITY_DATA; do
     "$here/unity-csc.sh" "$data" "$package" "$work/unity" || bad=1
+    for off in false 'false\|true'; do DEFINES="$(parts "$off" | sed 's/%3B/;/g')" "$here/unity-csc.sh" "$data" "$package" "$work/unity-off" || bad=1; done
     "$here/types.sh" "$work/unity" "$work/unity.d.ts" || bad=1
     diff <(sort "$here/../Interop/Tests/types/unity.d.ts") <(sort "$work/unity.d.ts") > /dev/null || { echo "Interop/Tests/types/unity.d.ts is not what types.sh writes"; bad=1; }
   done

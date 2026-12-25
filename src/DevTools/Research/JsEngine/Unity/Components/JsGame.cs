@@ -33,7 +33,7 @@ namespace JsEngine
 			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = e => Report(e, null), ModuleLoader = Load,
 			Libraries =
 			{
-				JsLibrary.TypedArrays,
+				JsLibrary.TypedArrays, JsLibrary.BigIntegers, // nothing without their ticks
 #if JSENGINE_TEMPORAL // a tick in Project Settings > JavaScript Engine; a module that is added here is in all games with its tick
 				JsTemporal.Library,
 #endif

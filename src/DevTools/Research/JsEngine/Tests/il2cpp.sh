@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # il2cpp.sh UNITY_DATA OUT: the host as an IL2CPP program for Linux x64, OUT/app, for check.sh and limits.sh: faults that .NET hides show there. No engine and no
-# licence; UNITY_DATA and what it needs are in ../../UnityLocal/README.md. PROGRAM: another folder in place of ../Host, such as ../Modules/Temporal, whose tests are a program. ANALYZER: the source generator, for a program with [JsExport]. RULE_SET: the stripping level, default Aggressive, which is High in the editor.
+# licence; UNITY_DATA and what it needs are in ../../UnityLocal/README.md. PROGRAM: another folder in place of ../Host, such as ../Modules/Temporal, whose tests are a program. ANALYZER: the source generator, for a program with [JsExport]. RULE_SET: the stripping level, default Aggressive, which is High in the editor. DEVELOPMENT_BUILD is for the debugger, the profiler and Reload, which a finished game does not have.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; research="$here/../.."; unity="$(cd "$1" && pwd)"; mkdir -p "$2"; out="$(cd "$2" && pwd)"; in="$out/in"
 rm -rf "$in" "$out/linked" "$out/cpp" "$out/build"; mkdir -p "$in" "$out/build"

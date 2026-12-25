@@ -57,7 +57,7 @@ namespace JsEngine.Parsing
 	internal sealed partial class Parser
 	{
 #if UNITY_5_3_OR_NEWER && !JSENGINE_JSX
-		static string Missing { get { return LeftOut.Why("JSX"); } }
+		static string Missing { get { return LeftOut.Why("JSX", LeftOut.Jsx); } }
 #else
 		const string Missing = "JSX needs JsJsx.Library in EngineOptions.Libraries";
 #endif

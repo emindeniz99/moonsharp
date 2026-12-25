@@ -73,8 +73,7 @@ own classes in every script, and underline what is wrong. The file is written an
 - **`import { x } from "./other"`** finds `.ts`, `.tsx`, `.js` and `.jsx` files next to each other. Files share one engine, and each runs once: a variable at the top of a file is the same for all.
 - **`await`, `setTimeout`, `setInterval`, classes, generators, maps, regular expressions, JSON, Date** are there. `Intl` and `fetch` are not.
 - **JSX and packages of npm** have a tick each: [below](#jsx-and-packages-of-npm).
-- **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` need `JsGame.Options.Libraries.Add(JsLibrary.BigIntegers);` before
-  the first script.
+- **`Uint8Array`, `DataView` and the like** are there too, for packets: `JsGame.Engine.NewBytes(bytes)` and `value.AsBytes()` in C#. Big integers such as `10n` too.
 - **Types are left out, not checked.** Your code editor checks them (step 6). `enum` and `constructor(private x)` work.
 
 ## When something is wrong
@@ -84,8 +83,10 @@ own classes in every script, and underline what is wrong. The file is written an
   changes.
 - **When you save a file in Play mode**, its new code goes into the running game: objects keep their variables, and `start()` does not run again. The Console says so in one line. A line at the top of a file
   runs again only if you changed it.
-- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class. Then all scripts start again, with `onDisable()`,
+- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class, the first `#private` method.
+  The same is true for an `async` function that waits in its middle and has another text now, and for an import that the other file does not export any more. Then all scripts start again, with `onDisable()`,
   `onDestroy()`, a new object, `onEnable()` and `start()`, and the Console says why. What was in their variables is gone then; what is in C# stays.
+- One thing changes without a word: an object that a function made with `{ .. }` keeps its values, and does not get a function that is new in it. Its other functions have the new code. Stop and play again there.
 - With a mistake in a file the old code goes on until it is repaired.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
@@ -98,91 +99,22 @@ own classes in every script, and underline what is wrong. The file is written an
 1. Copy the folder `VSCode~` of the package to `.vscode/extensions/jsengine-debug` in your home folder and start VS Code again. It is a description without code. Or build a file with
    `src/DevTools/Research/JsEngine/Unity/vsix.sh jsengine-debug.vsix` in the repository and choose *Extensions: Install from VSIX* in VS Code.
 2. Switch *Debugger* on at one *JavaScript* component. It counts in the editor and in development builds, for all scripts of the game. A finished game does not
-   contain the debugger, and says so in its log; *Project Settings > JavaScript Engine* has a tick for it, to look for a fault there. Take it out again: who can connect can run any code in the game.
-3. Press Play. The Console says the port, mostly 4711. In VS Code, with the folder of the project open, choose *Run > Add Configuration > JavaScript in Unity*, and start it.
+   contain the debugger, and says so in its log; *Project Settings > JavaScript Engine* says how much of JavaScript the game contains:
 
-Breakpoints, steps, variables and errors work in `.js` and `.ts` files, and the connection stays when a file changes. Unity stands still while a script is stopped. For a phone on a cable:
-`adb forward tcp:4711 tcp:4711`, with nothing else on port 4711 of your computer.
+- **Full**: all of it. A new project begins with this.
+- **Small**: without what most games never use: typed arrays, objects in `console.log`, `WeakRef` and `using`, `Proxy`, big integers, decorators, `eval` and `with`. The page says how much smaller the download is.
+- **Custom**: a tick for each of these, and for regular expressions, `\p{..}` in them and TypeScript, with what each adds to the download, what it is for, and the error that a script gets without it.
 
-## New scripts after the game is in the store
+Nothing of a part without its tick is compiled. A script that uses it gets an error that names the tick, in the editor too: `Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine,
+tick "Proxy"`. For syntax, such as `10n`, a decorator or a pattern, the error comes when the file is imported. `console.log` shows objects in the editor and in development builds whatever the tick says.
 
-A script is text, so a game can get new ones without a new build. The package takes them, checks them and starts them; how they come to the player is up to the game.
-
-```csharp
-// in the editor, or in a build script: all .js and .ts files below Assets, also as Assets > Write Scripts for Players
-byte[] bytes = ScriptExport.All("1.0.1").ToBytes(Sign);
-
-// in the game, with the bytes from your server
-JsGame.Start(JsScripts.Read(bytes, IsSigned), error =>
-{
-    if (error == null)
-        File.WriteAllBytes(kept, bytes); // they work
-});
-
-// and at each later start of the game, before the first script of any scene; Awake can be too late
-[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-static void StartKept() { .. JsGame.Start(JsScripts.Read(File.ReadAllBytes(kept), IsSigned)); }
-```
-
-- **`JsScripts.Read`** finds a damaged download by its hash, and with a function of yours a wrong signature: an `InvalidDataException`.
-- **`JsGame.Start`** reads all files first. A mistake in the syntax of one is a `JsException`, and nothing has changed. Else all scripts start again with the next frame, with nothing kept:
-  what was in their variables is gone, what is in C# stays.
-- **If a script fails at its start**, in the constructor, `start()`, or its first `update()`, `lateUpdate()` or `fixedUpdate()`, an endless loop included, the scripts of the build start again. `error` and the Console say which
-  script and why. A script that failed with the scripts before too does not count. What the new scripts have done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
-- **A file replaces the one with the same path** in the project. The set need not have all files, and can have new ones that others import. A new component, scene or C# class needs a new build.
-- **Keep the version of the build in the name of the file**, as the sample *Update* does. Else old scripts from your server hide newer ones of the next build.
-- **Sign them.** HTTPS protects the way, not the server. The private key stays with you, never in the game:
-
-```csharp
-static bool IsSigned(byte[] data, byte[] signature)
-{
-    using (RSA rsa = RSA.Create())
-    {
-        rsa.ImportParameters(new RSAParameters { Modulus = Convert.FromBase64String("..your public key.."), Exponent = new byte[] { 1, 0, 1 } });
-        return rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-    }
-}
-```
-
-  An old set stays signed: compare `Version` if nobody shall be able to bring one back.
-- The stores have rules for code that comes later. Read them for your game.
-
-## Which script takes the time?
-
-- **Unity's Profiler** shows each script's `update` by the name of its class, in the editor and in development builds.
-- **Which function, and which line:** a profile over some seconds, from C#, in the editor and in development builds (a finished game needs the same tick as the debugger):
-
-```csharp
-JsProfile profile = JsGame.Engine.StartProfiling();
-// some hundred frames later
-profile.Stop();
-Debug.Log(profile.ToString(10));
-File.WriteAllText("game.cpuprofile", profile.ToCpuProfile(Directory.GetCurrentDirectory())); // open it in VS Code: a click on a function opens its file
-```
-
-When a script file changes, the scripts get a new engine, and the profile ends.
-
-## From C#
-
-```csharp
-JsValue enemy = GetComponent<JsBehaviour>().Instance;   // the object of the script's class
-enemy.Invoke("hit", 5);
-
-JsGame.Engine.Run("1 + 1").AsNumber();                  // the engine that all share
-var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your own, without components
-```
-
-`Documentation~/API.md` has everything that is public, with what it costs.
-
-## Parts that are off
-
-*Project Settings > JavaScript Engine* has a tick for each part of JavaScript that most games do not need, with what it adds to a download. With the tick all scripts of the game have it. Without it nothing of
-it is compiled, and a script that uses it gets an error that says where the tick is. A tick is a scripting define symbol for all platforms, `JSENGINE_TEMPORAL` for example. An engine of your own gets such a part
-with `Libraries = { JsTemporal.Library }`.
+Below that is what a new project does not have: **Temporal**, [**JSX** and **packages of npm**](#jsx-and-packages-of-npm), and the debugger in release builds. **Apply** writes all changes at once, as scripting define symbols for all platforms, and Unity compiles once. A
+build script can set them too: `JSENGINE_NO_PROXY`, `JSENGINE_TEMPORAL` and so on. What has no tick stays: nearly every script needs it, or it is a few KB that nobody should have to think about. An engine of your
+own gets Temporal with `Libraries = { JsTemporal.Library }`.
 
 ## JSX and packages of npm
 
-Two of these ticks, *Jsx* and *Packages*.
+Two of the ticks below *More for the game*: *JSX* and *Packages of npm*.
 
 **Packages.** Run `npm install immer` in the folder of the project, beside `Assets`, never in it: Unity would take its files for scripts of the game. Then `import { produce } from "immer"` works in every script.
 
@@ -202,7 +134,7 @@ import { render } from "preact";
 
 Neither React nor Preact knows how to draw in Unity: they need a renderer, which makes your UI from the elements. Two small ones are in the repository, `Modules/Packages/Tests/Screen/app`, of 33 and 50 lines.
 
-`Modules/Jsx` and `Modules/Packages` in the repository have a page each with the details. For your own files beside a script, `import levels from "./levels.json"` works with the tick *Packages*.
+`Modules/Jsx` and `Modules/Packages` in the repository have a page each with the details. For your own files beside a script, `import levels from "./levels.json"` works with the tick *Packages of npm*.
 
 ## On a phone
 
@@ -217,9 +149,10 @@ C# of an Android game (ARM64, IL2CPP, `-Os`) in KB, against the same game withou
 
 | | code, stripping High | download | code, Minimal | download |
 |---|---:|---:|---:|---:|
-| the engine | 1,320 | 856 | 1,527 | 998 |
-| this package around it: components, Unity's types, new scripts | 265 | 170 | 203 | 121 |
-| `JsPhysics` and `JsPhysics2D` | 13 | 9 | 12 | 11 |
+| the engine | 1,322 | 869 | 1,430 | 959 |
+| this package around it: components, Unity's types, big integers | 231 | 155 | 217 | 136 |
+| `JsPhysics` and `JsPhysics2D` | 12 | 8 | 11 | 9 |
+| with **Small** instead of Full | | −130 | | −135 |
 
 Unity also keeps its native code for physics when C# of the game names a collision. That is why these two are assemblies of their own. How much that is was not measured.
 

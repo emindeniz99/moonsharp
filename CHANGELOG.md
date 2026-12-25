@@ -729,6 +729,7 @@ positions of errors.
   dump. `LoadStream` and `LoadFile` take the host's own dumps as before.
 - **Syntax errors say what is missing**, in Lua's words: "'then' expected near '='", "'end' expected (to close 'if' at line 1)
   near <eof>". Most of them said "unexpected symbol". `function f(a,) end` is refused, as in Lua.
+  An error at `..` or `...` names it; it said `'.'` and `'..'`.
 - `error(msg, 2)` names the caller that Lua names when the function between them ended in a tail call
   (`return raise(msg)`): the levels do not count a function whose frame Lua has given away. The JSON library lunajson
   reports its parse errors that way.

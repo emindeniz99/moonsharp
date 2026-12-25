@@ -5432,7 +5432,7 @@ without its `end` gave "unexpected symbol near '<eof>'". A closing bracket named
 **After:** the texts of Lua 5.2.4 and 5.5.1, which are the same: "'then' expected near '='", "'do' expected", "<name> expected",
 "'=' or 'in' expected", "function arguments expected near '='", "syntax error near 'x'" for an expression that is no statement,
 "'end' expected (to close 'if' at line 1) near <eof>" for a block (the opening keyword is named when it is on another line, and the end
-of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'" for the comma. `SyntaxErrorException` and its
+of the chunk is `<eof>` without quotes), and "<name> or '...' expected near ')'" for the comma. An error at `..` or `...` says so; it said "near '.'" and "near '..'". `SyntaxErrorException` and its
 `IsPrematureStreamTermination` are as before. A template library that passes the message of `load` on to its user (etlua does) now
 passes Lua's.
 

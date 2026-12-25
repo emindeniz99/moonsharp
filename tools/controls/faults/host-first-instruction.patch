@@ -2,10 +2,10 @@ Fault: a debugger misses the first 10,000 instructions of a call
 Test: unit DebuggerTests.Debugger_BreakpointIsHitOncePerExecutionOfItsLine
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
-index b32fcb3a..9ba93c7b 100755
+index 0975bbd6..094af464 100755
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor.cs
-@@ -372,8 +372,6 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -423,8 +423,6 @@ namespace MoonSharp.Interpreter.Execution.VM
  				{
  					LookOrRest(attached);
  

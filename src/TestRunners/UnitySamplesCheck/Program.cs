@@ -330,7 +330,8 @@ namespace MoonSharp.UnitySamplesCheck
 			Type("players: limits hold in pcall", sample, "while true do pcall(function() while true do end end) end", "Stopped: it ran more than");
 			Type("players: endless output", sample, "for i = 1, 1000 do print(('x'):rep(1000)) end", "xxx", "x...\nFinished.");
 			Type("players: a long error", sample, "error(('x'):rep(100000))", "Error: ", "xxx...");
-			Type("players: nothing stays", sample, "string.rep = nil shared = 1", "Finished.");
+			Type("players: libraries are read-only", sample, "string.rep = nil", "Error: script:(1,", "attempt to modify a read-only table");
+			Type("players: nothing stays", sample, "shared = 1", "Finished.");
 			Type("players: a new script for each run", sample, "print(string.rep ~= nil, shared)", "true\tnil\nFinished.");
 
 			// Compiled code as text, which DoString takes.

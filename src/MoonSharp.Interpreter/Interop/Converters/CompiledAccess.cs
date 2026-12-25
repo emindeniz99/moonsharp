@@ -13,6 +13,22 @@ namespace MoonSharp.Interpreter.Interop.Converters
 	internal static class CompiledAccess
 	{
 		/// <summary>
+		/// Whether every member uses reflection, whatever access mode a host asks for. An IL2CPP build has no code for expression
+		/// trees. It would never run it, but Unity's linker can keep all of a package, and with that 1.3 MB.
+		/// </summary>
+		public static bool IsOff
+		{
+			get
+			{
+#if ENABLE_IL2CPP
+				return true;
+#else
+				return Script.GlobalOptions.Platform.IsRunningOnAOT();
+#endif
+			}
+		}
+
+		/// <summary>
 		/// Whether <see cref="TryGet(LuaValue, out double)"/> and <see cref="Value(Script, double)"/> have an overload for the type.
 		/// </summary>
 		public static bool IsUnboxed(Type t)
@@ -20,6 +36,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			return t == typeof(double) || t == typeof(float) || t == typeof(int) || t == typeof(bool);
 		}
 
+#if !ENABLE_IL2CPP
 		/// <summary>TryGet(value, out result).</summary>
 		public static Expression CallTryGet(Expression value, ParameterExpression result)
 		{
@@ -65,6 +82,7 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		{
 			return type.IsValueType ? Expression.Unbox(obj, type) : Expression.Convert(obj, type);
 		}
+#endif
 
 		static bool IsPlain(LuaValue v, DataType type, Type to)
 		{

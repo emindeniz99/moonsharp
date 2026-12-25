@@ -116,6 +116,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Items = new CallStackItem[capacity];
 		}
 
+		/// <summary>
+		/// The same for a stack that is not empty, when a quarter of it would do.
+		/// </summary>
+		public void ShrinkToUsed(int capacity)
+		{
+			if (m_Items.Length > 16 * capacity && m_Count < m_Items.Length / 4)
+				Array.Resize(ref m_Items, Math.Max(capacity, 2 * m_Count));
+		}
+
 		internal void Measure(MemoryMeter meter)
 		{
 			meter.Bytes += (long)MemoryMeter.FrameBytes * (m_Items.Length == m_Reserve ? m_BeforeReserve : m_Items.Length);

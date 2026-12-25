@@ -364,28 +364,32 @@ namespace MoonSharp.Interpreter.Interop
 
 		private byte[] GetIntegerKinds()
 		{
-			var types = new HashSet<TypeCode>();
+			int types = 0; // a bit for each TypeCode
 
 			foreach (IOverloadableMemberDescriptor overload in m_Overloads)
 				foreach (ParameterDescriptor p in overload.Parameters)
 				{
 					Type type = p.IsVarArgs ? overload.VarArgsElementType ?? p.NonByRefType : p.NonByRefType;
-					types.Add(IntegerConversions.CodeOf(Nullable.GetUnderlyingType(type) ?? type));
+					types |= 1 << (int)IntegerConversions.CodeOf(Nullable.GetUnderlyingType(type) ?? type);
 				}
 
 			var kinds = new byte[s_IntegerRanges.Length];
 
 			for (int i = 0; i < kinds.Length; i++)
-				while (types.Any(t => !WeighsTheSame(s_IntegerRanges[i], s_IntegerRanges[kinds[i]], t)))
+				while (!WeighTheSame(s_IntegerRanges[i], s_IntegerRanges[kinds[i]], types))
 					kinds[i]++;
 
 			Volatile.Write(ref m_IntegerKinds, kinds); // another thread must not see it before its numbers
 			return kinds;
 		}
 
-		static bool WeighsTheSame(long a, long b, TypeCode type)
+		static bool WeighTheSame(long a, long b, int types)
 		{
-			return IntegerConversions.Fits(a, type) == IntegerConversions.Fits(b, type);
+			for (int type = 0; types >> type != 0; type++)
+				if ((types >> type & 1) != 0 && IntegerConversions.Fits(a, (TypeCode)type) != IntegerConversions.Fits(b, (TypeCode)type))
+					return false;
+
+			return true;
 		}
 
 		private bool TryGetSignature(bool hasObject, CallbackArguments args, out long signature)

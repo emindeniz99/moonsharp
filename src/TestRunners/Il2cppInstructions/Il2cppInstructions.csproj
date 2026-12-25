@@ -2,7 +2,8 @@
 
     <!--
       Compiles the package and the tests as an IL2CPP player of Unity 2021.3 does (UnityTestSources), and fails
-      when they hold an IL instruction that its il2cpp cannot convert. It needs nothing of Unity's.
+      when they hold an IL instruction that its il2cpp cannot convert, or when the interpreter has a collection that
+      il2cpp makes much code for. It needs nothing of Unity's.
     -->
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
@@ -12,7 +13,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\UnityTestSources\UnityTestSources.csproj;..\..\MoonSharp.VsCodeDebugger\MoonSharp.VsCodeDebugger.csproj"
+        <ProjectReference Include="..\UnityTestSources\UnityTestSources.csproj;..\..\MoonSharp.Interpreter\MoonSharp.Interpreter.csproj;..\..\MoonSharp.VsCodeDebugger\MoonSharp.VsCodeDebugger.csproj"
                           ReferenceOutputAssembly="false"
                           OutputItemType="None" CopyToOutputDirectory="PreserveNewest" Link="unity\%(Filename).dll" />
     </ItemGroup>

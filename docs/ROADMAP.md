@@ -50,6 +50,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-24 | `new Script()` has no files and no system functions on .NET either; `new Script(CoreModules.Preset_Default)` has them ([MIGRATING](MIGRATING.md#new-script-has-no-files-and-no-system-functions-on-net-as-in-unity)). One commit, so that the owner can take it back. | One line gives the same script everywhere, and after a release the change would break more hosts. A plugin compiled against 2.0.0 that needs files needs a new build. |
 | 2026-12-24 | A type that derives from a class of Unity or Godot does not show scripts the inherited members that reach C# by a name in text, nor the static ones ([MIGRATING](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)). | `hero:SendMessage("Secret")` ran private methods. |
 | 2026-12-22 | No cache that gives the same C# object the same userdata, not even as an option. | It saves 56 bytes for a known object, and a new one takes 1.7 to 2.1 times as long ([measured](research/2026-12-22-userdata-identity-cache.md)). A host that passes one object often keeps its `DynValue`. |
 | 2026-10-29 | A callback that the host wrote gets a new `ScriptExecutionContext` for each call. `CallbackFunction.UsesArgumentsOnlyDuringCall` is off until the host sets it. | A host that keeps its context must never see another call's data. The price is 48 bytes a call. |
@@ -97,6 +98,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 | `MoonSharp.Interpreter.dll`, `netstandard2.0` Release, as `tools/size/size.sh` builds it | Job `size` of `ci.yml`. It warns when the size is more than 512 bytes away from `tools/size/interpreter-dll.baseline` |
 | What MoonSharp adds to a NativeAOT program: `tools/size/probe` against `tools/size/hello` | The same job, a report without a baseline |
 | What MoonSharp adds to a Linux IL2CPP player, for each Unity version: `src/Unity/SizeProbe` | `unity.yml`. **Not run yet**, it needs the Unity secrets |
+| The generic code in an IL2CPP program, by class and by type: `tools/size/il2cpp-generics.py` | By hand, with Unity's il2cpp on the machine ([what it found](research/2026-12-25-il2cpp-generics.md)). `src/TestRunners/Il2cppInstructions` looks for new collections of structs in CI |
 
 | branch `feat/errors-as-data` | Errors as data ([features.md](features.md#errors-as-data)): `InterpreterException` has `Kind`, `Column`, `EndLine`, `EndColumn`, `VariableKind`, `VariableName` and `ScriptStack`, the JSON contract the same and the kind `memory`. Texts may change after the release, these may not. The fields are read when an error is made, so code without errors pays nothing. Which API stays: `ApiCheck` fails for a change in the types of `Lists/promised.txt` (950 of 1,783 types and members, single ones can be left out) and only prints one in the others. `Script.VERSION` and `LUA_VERSION` are no constants any more. `tostring({})` counts per `Script` and only what is shown: an empty table takes 40.0 ns instead of 44.1 to create (the best of 31 rounds, alternating, .NET 10; the A/A run gave 44.1 and 44.1) and the same bytes |
 | branch `fix/upgrade-from-2` | What `docs/upgrade-from-2` found for the code. A DLL compiled against 2.0.0 and not compiled again runs: the five methods that got an optional parameter (`Script.Dump`, `SerializeObjectToDynValue`, `DoStringAsync`, `DoStreamAsync`, `DoFileAsync`) have their old signature too, hidden from the editor's list; `src/TestRunners/BinaryCompatCheck` compiles a plugin against the NuGet package 2.0.0 and runs it with this library in CI (3 seconds; without the overloads: `MissingMethodException` for `Script.Dump`). Size 704,512 bytes, +512. MIGRATING has an entry for what the original changed between 2.0.0 and the fork's base. The study is kept: `src/DevTools/Research/UpgradeFrom2` with `run.sh` and its six outputs. Open, with the session that does number texts: Lua 5.2 mode prints `100 * 1.1` as `110.00000000000001` on every runtime; when it prints `110` again, the first row of part 2 of [upgrading.md](upgrading.md) goes. |
@@ -249,11 +251,15 @@ Measured before the register engine unless a line says otherwise. Bytes are for 
   loop is listed in [planted faults](research/2026-12-24-planted-faults.md); remove it with the next measured change there.
 - **Suites that say Lua 5.2:** ten of the seventeen corpus suites and 158 `[Lua52]` labels in the tests. Read the suites case by case for
   what holds in Lua 5.5 too. The benchmarks create scripts with the default version and cannot be told another.
+- **Count calls and backward jumps in place of instructions?** `InterruptHandler` gets a number that is another one in register code and in stack code, so
+  a budget does not mean the same after an update. Calls and turns of loops would be the same in both and in later versions. A long straight piece of
+  code has neither, so each start of a function would add its length as the source gives it (statements), and steps of the library stay apart as
+  now. It changes what every budget means, so it belongs in the release that makes register code the default, or nowhere.
 
 ### What Lua 5.5 mode still lacks
 
 Each line was run against Lua 5.5.1 on 2026-12-24. Of the 32 files of [the official test
-suite](../src/DevTools/Research/Lua55/official-suite.md) 12 pass, and most of the others stop at one of these. What is different on purpose
+suite](../src/DevTools/Research/Lua55/official-suite.md) 13 pass, and most of the others stop at one of these. What is different on purpose
 is in [lua-differences.md](lua-differences.md#lua-55-mode).
 
 - **`<close>`:** a `__close` handler cannot yield, and a coroutine cannot close itself.
@@ -263,6 +269,11 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
 - **The rest:** no `io.popen`; `pairs(io)` does not list the standard streams; a file has no metatable that a script can see;
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
   code point above `10FFFF` is a syntax error.
+- **Small, from the official tests**, each with its price in [the list of the
+  stops](../src/DevTools/Research/Lua55/official-suite.md#what-is-behind-each-stop-and-what-a-repair-would-cost): `global _ENV` is refused
+  where it is declared and not at the first global after it; "number has no integer representation" does not name the variable; `pcall(t)`
+  does not follow a `__call` that is a table with a `__call`, and no chain is "too long"; error messages do not use `__name` for the type;
+  `debug.getinfo` inside a `__close` handler after an error still sees the function that failed.
 - **Players for ARMv7:** `MOONSHARP_COMPACT_VALUES` has run on no device.
 
 ## Open: C# types and calls
@@ -391,8 +402,6 @@ For app or game logic that a server sends and every client runs. The owner wante
   10. Until it does something, the documentation for users does not name it.
 - **Fourteen names to take out of the promise or to change now** ([list](research/2026-12-24-promised-api-regrets.md), the most urgent first).
   The first four are new since MoonSharp 2.0.0 and are free to change only until the first release.
-- **What `new Script()` contains on .NET**: files and processes are in `Preset_Default`. A named safe preset beside it, or another default?
-  Unity leaves them out already ([verdict, part 4](research/2026-12-24-next-engine-verdict.md)).
 - **Bytecode from scripts:** branch `feat/binary-chunks-from-loader` starts `BinaryChunks` as `FromScriptLoader`: a text is source, and
   `load(string.dump(f))` returns nil unless the host sets `Allowed` ([MIGRATING](MIGRATING.md#a-text-is-never-bytecode-unless-the-host-says-so)).
   Merge it, or keep `Allowed` as in Lua?

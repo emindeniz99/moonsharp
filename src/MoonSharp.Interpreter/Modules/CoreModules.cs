@@ -99,7 +99,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		Preset_SoftSandbox = Preset_HardSandbox | Metatables | ErrorHandling | Coroutine | OS_Time | Dynamic | Json,
 		/// <summary>
-		/// The default preset. Includes everything except "debug" as now.
+		/// Everything except "debug". <c>new Script()</c> has this without <see cref="IO"/> and <see cref="OS_System"/>.
 		/// Beware that using this preset allows scripts unlimited access to the system.
 		/// </summary>
 		Preset_Default = Preset_SoftSandbox | LoadMethods | OS_System | IO,

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -1107,6 +1108,29 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			int n = 0;
 			s.Globals["give"] = (Func<string>)(() => { string text = new string('y', 100000); given[n++] = new WeakReference(text); return text; });
 			s.DoString("for i = 1, 4 do local s = give() end for i = 1, 100 do local a, b, c, d = i, i, i, i end");
+		}
+
+		// The stacks that a recursion had filled stayed until the host's call returned, so with some limits nothing after the
+		// pcall could allocate: one limit in ten here, one in five with register code.
+		[Test]
+		public void MemoryLimit_AScriptGoesOnAfterADeepRecursion()
+		{
+			// The caller has more locals than the stack that is left has room for.
+			string names = string.Join(", ", Enumerable.Range(0, 180).Select(i => "v" + i).ToArray());
+			string code = "local function f(n) local a, b, c, d, e = n, n return 1 + f(n - 1) end "
+				+ "local function caller() local " + names + " = 7 v179 = 8 local ok = pcall(f, 200000) local t = {} for k = 1, 50 do t[k] = k end return v0 + v179 + #t end "
+				+ "local sum = 0 for i = 1, 3 do sum = sum + caller() end return sum + select(2, coroutine.resume(coroutine.create(caller)))";
+
+			foreach (bool registers in new[] { false, true })
+			{
+				for (double room = 900000; room < 6000000; room *= 1.02)
+				{
+					Script s = new Script(CoreModules.Preset_Complete);
+					s.Options.RegisterVm = registers;
+					s.MemoryLimit = s.MeasureMemory() + (long)room;
+					Assert.AreEqual(260, s.DoString(code).Number, registers + " " + room);
+				}
+			}
 		}
 
 		// A list of numbers takes 8 bytes a value until something else is stored in it. table.insert and table.remove moved the

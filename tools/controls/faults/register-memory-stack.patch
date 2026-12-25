@@ -3,7 +3,7 @@ Test: unit MemoryLimitTests.MemoryLimit_Stacks REGISTER_VM=1
 Test: unit MemoryLimitTests.MemoryLimit_Stacks REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
-index bcc16c5e..b4a0c3e3 100644
+index e56bd232..ce1aea4b 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 @@ -191,7 +191,7 @@ namespace MoonSharp.Interpreter.Execution.VM

@@ -13,18 +13,21 @@ namespace MoonSharp.LuaCats.Cli
 	public static class Program
 	{
 		const string Usage = @"usage: moonsharp-luacats <host.dll> <Namespace.Type.Method> <out-dir> [--luarc <file>] [--check]
+       moonsharp-luacats <host.dll> <Namespace.Type.Method> --reach <file> [--check]
 
 Loads host.dll and calls the method: public, static, no parameters, returning a configured
 MoonSharp Script (types registered, globals set, the modules the host uses). Writes LuaCATS
 definitions of what that script can reach into out-dir, replacing earlier generated files.
 
   --luarc <file>  also write a .luarc.json for lua-language-server that uses out-dir
-  --check         write nothing; exit 1 when out-dir (and the .luarc.json) are not up to date";
+  --check         write nothing; exit 1 when out-dir (and the .luarc.json) are not up to date
+  --reach <file>  write one sorted list of everything that a script can reach instead, to keep in
+                  version control; with --check, exit 1 and print the lines that are new or gone";
 
 		public static int Main(string[] args)
 		{
 			var positional = new List<string>();
-			string luarc = null;
+			string luarc = null, reach = null;
 			bool check = false;
 
 			for (int i = 0; i < args.Length; i++)
@@ -33,13 +36,15 @@ definitions of what that script can reach into out-dir, replacing earlier genera
 					check = true;
 				else if (args[i] == "--luarc" && i + 1 < args.Length)
 					luarc = args[++i];
+				else if (args[i] == "--reach" && i + 1 < args.Length)
+					reach = args[++i];
 				else if (args[i].StartsWith("--"))
 					return Fail(Usage);
 				else
 					positional.Add(args[i]);
 			}
 
-			if (positional.Count != 3)
+			if (positional.Count != (reach != null ? 2 : 3) || reach != null && luarc != null)
 				return Fail(Usage);
 
 			Script script;
@@ -52,6 +57,9 @@ definitions of what that script can reach into out-dir, replacing earlier genera
 			{
 				return Fail("error: " + ex.Message);
 			}
+
+			if (reach != null)
+				return Reach(ReachReport.Create(script), reach, check);
 
 			LuaCatsResult result = LuaCatsGenerator.Generate(script);
 
@@ -94,6 +102,34 @@ definitions of what that script can reach into out-dir, replacing earlier genera
 
 			Console.WriteLine("wrote " + result.Files.Count + " files to " + outDir);
 			return 0;
+		}
+
+		static int Reach(string report, string file, bool check)
+		{
+			if (!check)
+			{
+				File.WriteAllText(file, report);
+				Console.WriteLine("wrote " + file);
+				return 0;
+			}
+
+			string[] now = report.Split('\n');
+			string[] before = File.Exists(file) ? File.ReadAllText(file).Replace("\r\n", "\n").Split('\n') : new string[0];
+
+			foreach (string line in now.Except(before))
+				Console.WriteLine("new:  " + line);
+
+			foreach (string line in before.Except(now))
+				Console.WriteLine("gone: " + line);
+
+			if (now.SequenceEqual(before))
+			{
+				Console.WriteLine("up to date: " + file);
+				return 0;
+			}
+
+			Console.WriteLine("A script can reach something else than " + file + " says. If that is meant, run the same command without --check.");
+			return 1;
 		}
 
 		static Script CreateScript(string assemblyPath, string method)

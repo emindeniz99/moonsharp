@@ -3,7 +3,7 @@ Test: unit MemoryLimitTests.MemoryLimit_AStackIsCountedBeforeItGrows REGISTER_VM
 Test: unit MemoryLimitTests.MemoryLimit_AStackIsCountedBeforeItGrows REGISTER_VM=0
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
-index bcc16c5e..9e232662 100644
+index e56bd232..452d59df 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs
 @@ -191,10 +191,14 @@ namespace MoonSharp.Interpreter.Execution.VM

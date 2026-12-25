@@ -45,6 +45,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// interrupt handler is due next.
 			public long Executed;
 			public long NextInterruptCheck;
+			// When that call has run for Script.TimeLimitMs, as Stopwatch.GetTimestamp counts. 0 without a limit.
+			public long Deadline;
+			// The same for a load that the host starts outside a call (Processor.BeginLoad), and its steps since the last look.
+			public long LoadDeadline;
+			public int LoadWork;
 			// Coroutines with an AutoYieldCounter that run now: every instruction takes the slow path.
 			public int AutoYielding;
 			// Calls into the Script that have not returned yet (host calls, callbacks, resumes).
@@ -53,6 +58,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			public int OwningThread;
 			// Steps of library loops since the interrupt handler last ran for them (Processor.LibraryWork).
 			public int LibraryWork;
+			// The count at which the interrupt handler or the time limit stopped the call of the host that runs, or -1. It holds until that call
+			// returns, also when a C# function catches the exception.
+			public long StoppedAt = -1;
+			// Calls of C# functions until the next look at the clock, how many there are between two looks, the time of the last
+			// one (Environment.TickCount), and whether the interrupt handler has to be asked because much time has gone by.
+			public int CallsUntilClock = 1;
+			public int CallsPerClock = 1;
+			public int Clock;
+			public bool AskSoon;
 
 			// Null while no profiler is on.
 			public ScriptProfiler Profiler;

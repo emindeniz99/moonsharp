@@ -20,6 +20,7 @@ namespace JsEngine
 		NextCell,   // R(A) = a cell with the value of the cell R(A): the next iteration has its own
 		GetField,   // R(A) = R(B).name, with cache C
 		GetLength,  // the same for length
+		Through,    // the N reads behind it are list[i].pos.x: done at once if each finds what is usual, and nothing is stored that only the next one reads
 		SetField,   // R(A).name = RK(C), with cache B; N = 1: it is the field of a class, which asks no prototype
 		GetElem,    // R(A) = R(B)[RK(C)]
 		SetElem,    // R(A)[RK(B)] = RK(C)

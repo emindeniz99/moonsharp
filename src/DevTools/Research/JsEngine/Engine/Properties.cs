@@ -708,17 +708,19 @@ namespace JsEngine
 		// "12" is the same key as 12.
 		public static int IndexOf(string key)
 		{
-			if (key.Length == 0 || key.Length > 9 || key[0] < '0' || key[0] > '9' || (key[0] == '0' && key.Length > 1))
+			ReadOnlySpan<char> s = key;
+
+			if (s.Length == 0 || s.Length > 9 || s[0] < '0' || s[0] > '9' || s[0] == '0' && s.Length > 1)
 				return -1;
 
 			int n = 0;
 
-			foreach (char c in key)
+			for (int k = 0; k < s.Length; k++)
 			{
-				if (c < '0' || c > '9')
+				if (s[k] < '0' || s[k] > '9')
 					return -1;
 
-				n = 10 * n + (c - '0');
+				n = 10 * n + (s[k] - '0');
 			}
 
 			return n;

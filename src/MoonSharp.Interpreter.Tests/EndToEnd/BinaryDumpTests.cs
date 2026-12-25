@@ -857,7 +857,7 @@ return y;
 			Assert.AreEqual("loaded", LoadError(s, dump, symbol, dump[symbol]));
 
 			foreach (byte index in new byte[] { 40, 100, 0x7D })
-				Assert.AreEqual("bad binary format (" + new IndexOutOfRangeException().Message + ")", LoadError(s, dump, symbol, index), "symbol " + index);
+				Assert.AreEqual("bad binary format (the chunk is damaged)", LoadError(s, dump, symbol, index), "symbol " + index);
 
 			// A constant: its type, then the number of its string and, the first time, the string.
 			dump = DumpOf("return 'qqq'", false);
@@ -875,6 +875,34 @@ return y;
 
 			foreach (byte marker in new byte[] { 20, 29, 0xF4 }) // more instructions have it than there are
 				Assert.AreEqual("bad binary format (Invalid source location in dump)", LoadError(s, dump, locations, marker), "marker " + marker);
+		}
+
+		// Mono, IL2CPP and .NET have other texts for the exceptions of their readers: a refusal has the library's own.
+		[TestCase(true)]
+		[TestCase(false)]
+		public void BinDump_ADumpThatIsCutSaysSo(bool registers)
+		{
+			Script s = new Script();
+			s.Options.RegisterVm = registers;
+			var stream = new MemoryStream();
+			s.Dump(s.LoadString("local a, t = 1, { x = 'text' } return function(b) return a + b + t.x end"), stream);
+			byte[] dump = stream.ToArray();
+			var refusals = new HashSet<string>();
+
+			for (int length = 8; length < dump.Length; length++)
+				refusals.Add(Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(dump, 0, length)), length + " bytes").Message);
+
+			refusals.ExceptWith(new[] { "bad binary format (the chunk ends too early)", "bad binary format (Invalid register code)",
+				"bad binary format (Invalid instruction count)", "bad binary format (Invalid symbol count)" });
+			Assert.AreEqual("", string.Join("\n", refusals.ToArray()));
+			Assert.AreEqual("bad binary format (the chunk ends too early)",
+				Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(dump, 0, dump.Length - 1))).Message);
+
+			// The length of the first string, in more bytes than a number has.
+			int name = Enumerable.Range(0, dump.Length).First(i => dump[i] == 4 && dump[i + 1] == '_' && dump[i + 2] == 'E');
+			dump = dump.Take(name).Concat(Enumerable.Repeat((byte)255, 6)).Concat(dump.Skip(name + 1)).ToArray();
+			Assert.AreEqual("bad binary format (the chunk is damaged)", Assert.Throws<SyntaxErrorException>(() => s.LoadStream(new MemoryStream(dump))).Message);
+			Assert.AreEqual("bad binary format (the chunk is damaged)", Assert.Throws<SyntaxErrorException>(() => s.AllowingDumps().LoadString("MoonSharp_dump_b64::!!")).Message);
 		}
 
 		// A dump with a wrong number of instructions loaded, and then the call or Script.Dump raised IndexOutOfRangeException.

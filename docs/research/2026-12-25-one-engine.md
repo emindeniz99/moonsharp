@@ -14,7 +14,8 @@ page says what stood in the way, and what goes with it. It continues [the list o
   been run on any branch: the lead says when.
 - **It was tried in a copy** [C]: that builds, 2,912 unit tests pass in each version of Lua, and the 62 that do not are listed in part 3. The corpus
   passes from source and from bytecode, 470 of 470, and the official tests of Lua 5.5.1 stop where they stop today.
-- **What it saves:** 78,336 bytes of the DLL (912,384 to 834,048), and 96,890 bytes of the download (IL2CPP, x64, compressed).
+- **What it saves:** 78,336 bytes of the DLL (912,384 to 834,048), and 89 KB of the download at High on ARM64 (89,256 bytes, IL2CPP,
+  compressed), 96 KB at Minimal.
 - **What a host can still see change** is in part 5: four things.
 
 ## 1. The nine shapes
@@ -131,6 +132,18 @@ Measured on the copy [C]:
 The program is `tools/size/probe/Program.cs`, built by `src/DevTools/Research/UnityLocal/size.sh` with Unity 6000.0.85f1's own linker, il2cpp and libil2cpp:
 x64, `-Os`, Minimal, incremental collector, `edf6746f` and the copy at that commit. It has no engine in it, so it is no player [U for the phone's bytes;
 [one was within 0.6%](2026-12-25-binding-size.md#the-library)].
+
+The same at `d3c900d3`, before and after `delete.py`, file and metadata compressed. High is the rule set "Experimental" of `size.sh`; each program ran, the ones
+for ARM64 under qemu [C]:
+
+| | With the stack engine | Without | |
+|---|---:|---:|---:|
+| ARM64, High | 3,126,162 | 3,036,906 | **-89,256** |
+| ARM64, Minimal | 3,991,053 | 3,894,786 | **-96,267** |
+| x64, High | 3,171,871 | 3,080,351 | -91,520 |
+| ARM64, High: machine code alone, not compressed | 4,283,972 | 4,144,476 | -139,496 |
+
+Unity's linker crashed once in seven builds (x64, High, with the stack engine) and not when the same build ran again.
 
 **Until the delete this branch costs a player 12,877 bytes more** than the commit it began from (`121698ab`: 4,028,719), more than the 5 KB that a change
 should cost. The reason: both engines are still there, and each now stands alone. The check of register code no longer leans on the one of stack code, a dump

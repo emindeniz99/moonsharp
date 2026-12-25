@@ -7,9 +7,9 @@ What a game pays before its first frame of Lua, and what to do about it. Two thi
 2. **[Generate the bindings](source-generator.md)** of your C# types. 50 types are ready in 4.5 ms instead of 13.
 
 Measured on 2026-12-25 on IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without the engine, with the incremental collector on.
-A phone takes longer: on a Moto G Play (2024) a script of 199 KB loads in 80 ms from source, in 54 from bytecode, and in 33 from bytecode that your
-game has verified itself ([`LoadVerifiedDump`](script-updates.md)); medians of 160 loads. The first time in a process, medians of 40. "At first" is the package before the
-changes of 2026-12-24, measured that day with the incremental collector off.
+The first time in a process, medians of 40. "At first" is the package before the changes of 2026-12-24, measured that day with the incremental
+collector off. **A phone takes longer:** on a Moto G Play (2024) a script of 199 KB loads in 80 ms from source, in 54 from bytecode, and in 33 from
+bytecode that your game has verified itself ([`LoadVerifiedDump`](script-updates.md)); medians of 160 loads.
 
 | | Time, ms, at first | Now | Memory taken, MB, at first | Now |
 |---|---:|---:|---:|---:|

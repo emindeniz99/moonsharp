@@ -46,6 +46,25 @@ Known gaps: `arguments` is an array and not tied to the parameters; a private na
 cycle is there only when that module starts; generators inside generators go 200 deep; a function declared in a block is not
 visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 
+- **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2020, and `at`, `findLast`, `toSorted`, `toReversed`, `toSpliced`, `with`. The methods with a function read `this` item by item; the others work
+  on an array, and what is only like one is copied and written back. The sort merges places in a list, so it is stable and loses nothing when the function lies. The entry of a weak collection is a private
+  property of its key: the values of a `WeakMap` that is gone stay as long as their keys. `array.js`, `array-iterate.js` and `collections.js` have 214 lines, `arrays-fuzz.py` makes random calls.
+  Not as in Node: `Array.prototype` is no array itself, an array of more than 67 million items is refused, `next` of one kind of library iterator works on another, and what a method calls
+  with an object that is only like an array can come in another order.
+
+## Size
+
+ARM64 code of IL2CPP, `-Os`, stripping level High, compressed, what it adds to an empty program (`UnityLocal/size.sh` with `LIBRARY`, 2026-12-25), without the rest of the library:
+
+| | download | machine code |
+|---|---:|---:|
+| the engine with its parser | 391,941 | 714,420 |
+| of it the methods of arrays | 20,274 | 33,692 |
+| of it `Map`, `Set` and the weak ones | 11,474 | 17,620 |
+
+One call of `Uri.IsHexDigit` for `0x` numbers had brought 90 KB of `System.Uri` with it. A `List` of a struct costs 13 to 15 KB of machine code for each struct; `Instr`, `Handler`, `Capture`, `Exit`, `Value`,
+`RegExpProgram.Node` and `MemberKind` are in one now.
+
 ## Writing a library function
 
 One file of `Engine/Library/` for each group, one `Setup..` method in it that the constructor of `Runtime` calls. `Array.cs`, `Error.cs` and `Symbol.cs` are examples.

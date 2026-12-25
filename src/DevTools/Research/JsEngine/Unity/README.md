@@ -82,10 +82,8 @@ own classes in every script, and underline what is wrong. The file is written an
   changes.
 - **When you save a file in Play mode**, its new code goes into the running game: objects keep their variables, and `start()` does not run again. The Console says so in one line. A line at the top of a file
   runs again only if you changed it.
-- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class, the first `#private` method.
-  The same is true for an `async` function that waits in its middle and has another text now, and for an import that the other file does not export any more. Then all scripts start again, with `onDisable()`,
+- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class. Then all scripts start again, with `onDisable()`,
   `onDestroy()`, a new object, `onEnable()` and `start()`, and the Console says why. What was in their variables is gone then; what is in C# stays.
-- One thing changes without a word: an object that a function made with `{ .. }` keeps its values, and does not get a function that is new in it. Its other functions have the new code. Stop and play again there.
 - With a mistake in a file the old code goes on until it is repaired.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
@@ -98,7 +96,85 @@ own classes in every script, and underline what is wrong. The file is written an
 1. Copy the folder `VSCode~` of the package to `.vscode/extensions/jsengine-debug` in your home folder and start VS Code again. It is a description without code. Or build a file with
    `src/DevTools/Research/JsEngine/Unity/vsix.sh jsengine-debug.vsix` in the repository and choose *Extensions: Install from VSIX* in VS Code.
 2. Switch *Debugger* on at one *JavaScript* component. It counts in the editor and in development builds, for all scripts of the game. A finished game does not
-   contain the debugger, and says so in its log; *Project Settings > JavaScript Engine* says how much of JavaScript the game contains:
+   contain the debugger, and says so in its log; *Project Settings > JavaScript Engine* has a tick for it, to look for a fault there. Take it out again: who can connect can run any code in the game.
+3. Press Play. The Console says the port, mostly 4711. In VS Code, with the folder of the project open, choose *Run > Add Configuration > JavaScript in Unity*, and start it.
+
+Breakpoints, steps, variables and errors work in `.js` and `.ts` files, and the connection stays when a file changes. Unity stands still while a script is stopped. For a phone on a cable:
+`adb forward tcp:4711 tcp:4711`, with nothing else on port 4711 of your computer.
+
+## New scripts after the game is in the store
+
+A script is text, so a game can get new ones without a new build. The package takes them, checks them and starts them; how they come to the player is up to the game.
+
+```csharp
+// in the editor, or in a build script: all .js and .ts files below Assets, also as Assets > Write Scripts for Players
+byte[] bytes = ScriptExport.All("1.0.1").ToBytes(Sign);
+
+// in the game, with the bytes from your server
+JsGame.Start(JsScripts.Read(bytes, IsSigned), error =>
+{
+    if (error == null)
+        File.WriteAllBytes(kept, bytes); // they work
+});
+
+// and at each later start of the game, before the first script of any scene; Awake can be too late
+[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+static void StartKept() { .. JsGame.Start(JsScripts.Read(File.ReadAllBytes(kept), IsSigned)); }
+```
+
+- **`JsScripts.Read`** finds a damaged download by its hash, and with a function of yours a wrong signature: an `InvalidDataException`.
+- **`JsGame.Start`** reads all files first. A mistake in the syntax of one is a `JsException`, and nothing has changed. Else all scripts start again with the next frame, with nothing kept:
+  what was in their variables is gone, what is in C# stays.
+- **If a script fails at its start**, in the constructor, `start()`, or its first `update()`, `lateUpdate()` or `fixedUpdate()`, an endless loop included, the scripts of the build start again. `error` and the Console say which
+  script and why. A script that failed with the scripts before too does not count. What the new scripts have done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
+- **A file replaces the one with the same path** in the project. The set need not have all files, and can have new ones that others import. A new component, scene or C# class needs a new build.
+- **Keep the version of the build in the name of the file**, as the sample *Update* does. Else old scripts from your server hide newer ones of the next build.
+- **Sign them.** HTTPS protects the way, not the server. The private key stays with you, never in the game:
+
+```csharp
+static bool IsSigned(byte[] data, byte[] signature)
+{
+    using (RSA rsa = RSA.Create())
+    {
+        rsa.ImportParameters(new RSAParameters { Modulus = Convert.FromBase64String("..your public key.."), Exponent = new byte[] { 1, 0, 1 } });
+        return rsa.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+    }
+}
+```
+
+  An old set stays signed: compare `Version` if nobody shall be able to bring one back.
+- The stores have rules for code that comes later. Read them for your game.
+
+## Which script takes the time?
+
+- **Unity's Profiler** shows each script's `update` by the name of its class, in the editor and in development builds.
+- **Which function, and which line:** a profile over some seconds, from C#, in the editor and in development builds (a finished game needs the same tick as the debugger):
+
+```csharp
+JsProfile profile = JsGame.Engine.StartProfiling();
+// some hundred frames later
+profile.Stop();
+Debug.Log(profile.ToString(10));
+File.WriteAllText("game.cpuprofile", profile.ToCpuProfile(Directory.GetCurrentDirectory())); // open it in VS Code: a click on a function opens its file
+```
+
+When a script file changes, the scripts get a new engine, and the profile ends.
+
+## From C#
+
+```csharp
+JsValue enemy = GetComponent<JsBehaviour>().Instance;   // the object of the script's class
+enemy.Invoke("hit", 5);
+
+JsGame.Engine.Run("1 + 1").AsNumber();                  // the engine that all share
+var mine = new Engine(new EngineOptions { TimeLimitMs = 50 }); // or one of your own, without components
+```
+
+`Documentation~/API.md` has everything that is public, with what it costs.
+
+## Parts that are off
+
+*Project Settings > JavaScript Engine* says how much of JavaScript the game contains:
 
 - **Full**: all of it. A new project begins with this.
 - **Small**: without what most games never use: typed arrays, objects in `console.log`, `WeakRef` and `using`, `Proxy`, big integers, decorators, `eval` and `with`. The page says how much smaller the download is.

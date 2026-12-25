@@ -31,11 +31,57 @@ using System.IO;
 using System.Text.RegularExpressions;
 using MoonSharp.Interpreter;
 using MoonSharp.Interpreter.Serialization.Json;
-using MoonSharp.Interpreter.Serialization;
 
 namespace MoonSharp.VsCodeDebugger.SDK
 {
-	internal class ProtocolMessage
+	/// <summary>
+	/// A message, or a part of one, that is sent to the client. Each one names its fields itself: read by reflection, they need a
+	/// list for every trimmer, or an IL2CPP player and a NativeAOT program send "{}".
+	/// </summary>
+	internal abstract class ProtocolObject
+	{
+		public abstract Table ToTable();
+
+		/// <summary>Names and values by turns. The protocol leaves out what has no value.</summary>
+		public static Table Object(params object[] fields)
+		{
+			var table = new Table(null);
+
+			for (int i = 0; i < fields.Length; i += 2)
+			{
+				if (fields[i + 1] != null)
+					table.Set((string)fields[i], Value(fields[i + 1]));
+			}
+
+			return table;
+		}
+
+		static DynValue Value(object value)
+		{
+			switch (value)
+			{
+				case string text: return DynValue.NewString(text);
+				case int number: return DynValue.NewNumber(number);
+				case bool boolean: return DynValue.NewBoolean(boolean);
+				case Table table: return DynValue.NewTable(table);
+				case ProtocolObject part: return DynValue.NewTable(part.ToTable());
+			}
+
+			var list = (Array)value;
+
+			if (list.Length == 0)
+				return JsonEmptyArray.Create();
+
+			var items = new Table(null);
+
+			foreach (object item in list)
+				items.Append(Value(item));
+
+			return DynValue.NewTable(items);
+		}
+	}
+
+	internal abstract class ProtocolMessage : ProtocolObject
 	{
 		public int seq;
 		public string type { get; private set; }
@@ -52,25 +98,9 @@ namespace MoonSharp.VsCodeDebugger.SDK
 		}
 	}
 
-	internal class Request : ProtocolMessage
+	/// <summary>The body of a response. The names in ToTable are those of the protocol.</summary>
+	internal abstract class ResponseBody : ProtocolObject
 	{
-		public string command;
-		public Table arguments;
-
-		public Request(int id, string cmd, Table arg) : base("request", id)
-		{
-			command = cmd;
-			arguments = arg;
-		}
-	}
-
-	/*
-	 * subclasses of ResponseBody are serialized as the body of a response.
-	 * Don't change their instance variables since that will break the debug protocol.
-	 */
-	internal class ResponseBody
-	{
-		// empty
 	}
 
 	internal class Response : ProtocolMessage
@@ -100,17 +130,27 @@ namespace MoonSharp.VsCodeDebugger.SDK
 			message = msg;
 			body = bdy;
 		}
+
+		public override Table ToTable()
+		{
+			return Object("success", success, "message", message, "request_seq", request_seq, "command", command, "body", body, "type", type);
+		}
 	}
 
 	internal class Event : ProtocolMessage
 	{
 		public string @event { get; private set; }
-		public object body { get; private set; }
+		public Table body { get; private set; }
 
-		public Event(string type, object bdy = null) : base("event")
+		public Event(string type, Table bdy = null) : base("event")
 		{
 			@event = type;
 			body = bdy;
+		}
+
+		public override Table ToTable()
+		{
+			return Object("event", @event, "body", body, "type", type);
 		}
 	}
 
@@ -313,9 +353,7 @@ namespace MoonSharp.VsCodeDebugger.SDK
 
 		private static byte[] ConvertToBytes(ProtocolMessage request)
 		{
-			// Without a value for null: the protocol leaves out what has no value.
-			Table message = ObjectValueConverter.SerializeObjectToDynValue(null, request, null, JsonEmptyArray.Create()).Table;
-			var asJson = EscapeControlCharacters(message.TableToJson());
+			var asJson = EscapeControlCharacters(request.ToTable().TableToJson());
 			byte[] jsonBytes = Encoding.GetBytes(asJson);
 
 			string header = string.Format("Content-Length: {0}{1}", jsonBytes.Length, TWO_CRLF);

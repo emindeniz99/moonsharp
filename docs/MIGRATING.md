@@ -3727,10 +3727,11 @@ assembly `UnityEngine.CoreModule`.
 the other library tables, unless the project had its own `link.xml` for MoonSharp. The one in the package was never
 read: Unity looks for `link.xml` under `Assets` only. The default level, Minimal, does not strip the package.
 
-**After:** editor code in the package gives its `link.xml`, and that of the VS Code debugger package, to every build.
+**After:** editor code in the package gives its `link.xml` to every build. The VS Code debugger package needs none: its messages are not
+read by reflection any more, so a server that is used works at every level, and one that is not used goes at Medium and High. At Minimal and
+Low its code stays in the player ([debugging.md](debugging.md#in-unity)).
 
-**Affected:** projects that build at Medium or High. The player grows by what was missing. The debugger package, when it
-is installed, stays in such a player whole, also when no code uses it: remove the package for a release build.
+**Affected:** projects that build at Medium or High. The player grows by what was missing.
 
 ## Arrays, large whole numbers, events and private setters on IL2CPP
 

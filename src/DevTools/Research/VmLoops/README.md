@@ -44,6 +44,9 @@ python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12          
 python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12 Table:HashString   # who has a string hashed
 ```
 
+`dotnet $WORK/new/core/ops.dll profiler src/DevTools/Research/VmLoops/ops.lua game_` (or `mono $WORK/new/mono/ops.exe ...`) says what a
+`ScriptProfiler` costs that is on ([docs/profiling.md](../../../../docs/profiling.md)).
+
 `arm64.py` counts what a method such as `Processor_RegisterLoop` does per iteration of a small loop (`arm64.lua`) as IL2CPP code for ARM64:
 instructions, and which variables the compiler keeps on the stack. It needs qemu, no ARM64 machine, and says nothing about time.
 

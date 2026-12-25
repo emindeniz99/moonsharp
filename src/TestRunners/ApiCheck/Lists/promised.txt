@@ -47,6 +47,10 @@ MoonSharp.Interpreter.InternalErrorException
 MoonSharp.Interpreter.ScriptErrorKind
 MoonSharp.Interpreter.ScriptStackFrame
 
+# Which function costs the time
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler
+
 # Where a script is: Coroutine.GetStackTrace, InterpreterException.CallStack, Script.GetSourceCode
 MoonSharp.Interpreter.Debugging.SourceCode
 MoonSharp.Interpreter.Debugging.SourceRef

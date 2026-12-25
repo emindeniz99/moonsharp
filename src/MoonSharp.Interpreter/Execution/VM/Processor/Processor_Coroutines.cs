@@ -173,6 +173,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (m_Debug.ActiveDebugger == null)
 				m_Debug.Armed = m_Debug.Countdown = (int)Math.Max(0, m_WaitRemaining);
+
+			if (m_Debug.Profiler != null)
+			{
+				m_Debug.Profiler.Due += m_WaitExecuted;
+				m_Debug.ArmProfiler();
+			}
 		}
 
 		/// <summary>

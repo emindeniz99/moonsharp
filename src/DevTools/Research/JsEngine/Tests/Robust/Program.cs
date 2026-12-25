@@ -7,6 +7,7 @@ using System.Threading;
 // robust KIND SEED COUNT [FILE]      cases SEED .. SEED + COUNT - 1; each can be run again alone with its number
 //   broken: texts of the tests that are cut, doubled and mixed; an engine may refuse one with a SyntaxError or run it
 //   host:   an engine used wrongly by C#: from callbacks, after Dispose, from a second thread, with scripts that throw in every getter
+//   reload: a module that gets new texts while its objects live, against an engine that begins with the newest
 //   FILE: for broken, the texts and whether the engine took them, which node-takes.cjs compares with Node
 static class Program
 {
@@ -42,7 +43,7 @@ static class Program
 					since[me].Restart();
 					string how;
 
-					try { how = texts != null ? texts.Run(n, list) : new Host(n).Run(); }
+					try { how = texts != null ? texts.Run(n, list) : args[0] == "reload" ? new Reloads(n).Run() : new Host(n).Run(); }
 					catch (Exception e)
 					{
 						how = "WRONG";

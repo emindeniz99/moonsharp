@@ -3,6 +3,7 @@
 #   mixed   random functions with everything inside everything (fuzz_mixed.py), line by line against Node
 #   broken  texts of the tests cut, doubled and mixed: a SyntaxError or it runs, and whether it is one is compared with Node
 #   host    C# that uses engines at the wrong time (Robust/Host.cs)
+#   reload  a module that gets new texts while its objects live, against an engine that begins with the newest (Robust/Reloads.cs)
 # SCALE=100 is a hundred times as much, FROM=1000 other seeds. Each line of a fault has the seed that makes it again.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; export here tmp; scale="${SCALE:-1}" from="${FROM:-1}" bad=0
@@ -25,5 +26,5 @@ dotnet build "$here/Robust" -c Release -o "$tmp/robust" -v q -nologo -clp:"Error
 dotnet "$tmp/robust/Robust.dll" broken "$from" $((20000 * scale)) "$tmp/texts" || bad=1
 node "$here/Robust/node-takes.cjs" "$tmp/texts" | grep -v '^[^\t]*\t.*\(using\|accessor\|@\)' > "$tmp/other"; tail -1 "$tmp/other" | sed 's/^/broken against Node: /'
 [ "$(wc -l < "$tmp/other")" = 1 ] || { head -5 "$tmp/other" | cut -c1-400; bad=1; }
-dotnet "$tmp/robust/Robust.dll" host "$from" $((2000 * scale)) || bad=1
+for kind in host reload; do dotnet "$tmp/robust/Robust.dll" $kind "$from" $((1500 * scale)) || bad=1; done
 exit $bad

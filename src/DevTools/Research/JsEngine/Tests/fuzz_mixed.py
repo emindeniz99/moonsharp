@@ -25,7 +25,7 @@ function show(x, d = 0) {
   for (const k of Object.keys(x)) { if (n++ > 8) break; const at = Object.getOwnPropertyDescriptor(x, k); s += k + ':' + (at && 'value' in at ? show(at.value, d + 1) : 'get') + ' '; }
   return s + '}';
 }
-function p(x) { if (++said > 900) throw new RangeError('said'); if (line.length < 4000) line += show(x) + ' '; return x; }
+function p(x) { if (++said > 900) throw new RangeError('said'); if (line.length < 9000) line += show(x) + ' '; return x; }
 function few() { return ++fews < 50; } // before what can call itself through C#: the engines end that at other depths
 function tick() { if (++steps > 4000) throw new RangeError('steps'); return true; }
 function tag(t, ...v) { return t.raw.join('|') + v.map(x => typeof x).join(); }
@@ -42,9 +42,14 @@ TAIL = r'''
 (async () => {
   for (let k = 0; k < tests.length; k++) {
     line = ''; steps = said = fews = 0; Base.made = 0;
-    try { p(await tests[k](1, 'two', [3, 4])); } catch (e) { line += '! ' + show(e); }
-    restore();
-    for (let w = 0; w < 60; w++) await null;
+    // Three times with values of other kinds: what an instruction remembers of the first must not count for the next.
+    for (const all of [[1, 'two', [3, 4]], [2.5, 'x' + k, [{ x: 1, y: 'q' }, , 'b']], [3, '', new Array(3).fill(null)], [{ x: 5, y: [1] }, 7, new Uint8Array(2)]]) {
+      steps = said = fews = 0;
+      try { p(await tests[k](...all)); } catch (e) { line += '! ' + show(e); }
+      restore();
+      for (let w = 0; w < 60; w++) await null;
+      line += '/ ';
+    }
     out.push(k + ': ' + line);
   }
 })();

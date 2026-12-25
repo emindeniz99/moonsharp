@@ -1,4 +1,4 @@
-// A decorator that nobody defined: the place is that of its name.
+// A decorator that nobody made.
 class Enemy {
   name = "orc";
   @saved health = 10;

@@ -1,4 +1,5 @@
 - `check.sh PROGRAM...`: the games, `more.js`, `semantics.js`, `errors.js`, `language.js`, random programs, random regular expressions and random big integers against Node, and `numbers.js`, `json.js` and `dates.js` (in three time zones) with random numbers and dates.
+- `review.js`: what [the review](../../../../../docs/research/2026-12-25-javascript-review.md) found, one line for each fault. `check.sh` runs it like the other files here.
 - `limits.sh PROGRAM...`: endless loops and endless memory, stopped by the host's limits.
 - `bench.sh ROUNDS NAME=PROGRAM...`: medians.
 - `typescript-compiler/`: the compiler of TypeScript itself in the engine: `app tsc` of the host and `node.cjs` check a folder, or a list of test cases, and must say the same.
@@ -8,3 +9,4 @@
 - `typescript.sh PROGRAM...`: the `.ts` files of `typescript/` against `transpileModule` of the package `typescript` and Node, and what our parser takes against its parser. `errors.txt` holds wrong texts after the message, line and column that they must give. `game/` is a game of 14 files, against Node and TypeScript's checker with `../types`, and `game-errors.txt` small ones that are wrong. `typescript-library.cjs` compares `../types` with what the engine has, name by name; `typescript-library.txt` is the difference. `typescript-random.cjs` writes random texts for the last part, valid ones and the same with one token changed (`SEEDS`, `FROM`). It downloads the package once, by hash.
 - `Api/`: `dotnet run -c Release` there: the public types, the samples of `../API.md`, and that the page names every public member.
 - `il2cpp.sh UNITY_DATA OUT`: the host as an IL2CPP program for Linux x64, `OUT/app`, in about two and a half minutes. `check.sh`, `limits.sh` and `chains.sh` take it as their program: run them on it whenever branches are joined.
+- `bits-time.js`: no test but a measurement, `PROGRAM run bits-time.js`: what bits, big integers and the bytes of a message cost, for [Bits and bytes](../README.md#bits-and-bytes).

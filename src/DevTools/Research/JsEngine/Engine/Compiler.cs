@@ -734,8 +734,9 @@ namespace JsEngine
 			{
 				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
-				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
+				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, PlainCount = !rest && m_Arguments < 0 ? parameters : -1, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
+				IsConstructor = m_Kind == Parsing.FunctionKind.Function && m_Generator < 0 || m_Kind >= Parsing.FunctionKind.Constructor,
 			};
 
 			if (m_Reload != null)
@@ -799,7 +800,7 @@ namespace JsEngine
 			if (v.IsNumber && v.Number != 0 && !double.IsNaN(v.Number) && v.Object == null)
 			{
 				for (k = 0; k < m_K.Count && k < Searched; k++)
-					if (m_K.Items[k].IsNumber && m_K.Items[k].Number == v.Number)
+					if (m_K.Items[k].IsNumber && m_K.Items[k].Number == v.Number && m_K.Items[k].Object == null) // the -1 of ~ is another one
 						return k;
 
 				return k < Searched ? NewConstant(v) : Constant(BitsOf(v.Number), v);
@@ -810,7 +811,7 @@ namespace JsEngine
 				string s = m_Runtime.NameOf((string)v.Object, true).Text;
 
 				for (k = 0; k < m_K.Count && k < Searched; k++)
-					if ((object)s == m_K.Items[k].Object)
+					if ((object)s == m_K.Items[k].Object && m_K.Items[k].IsText)
 						return k;
 
 				return k < Searched ? NewConstant(Value.Of(s)) : Constant("t" + s, Value.Of(s));
@@ -1469,6 +1470,9 @@ namespace JsEngine
 						if (pattern != null)
 							pattern.After = Here;
 					}
+					break;
+				case NodeKind.CallExpression:
+					NoTarget((Expression)target, 0, "for-loop"); // for (f() of list): elsewhere the parser refuses it
 					break;
 				default:
 					throw NotYet("an assignment to " + target.Kind);

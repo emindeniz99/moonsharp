@@ -222,14 +222,14 @@ namespace JsEngine
 			{
 				string s, wanted;
 				int from, found;
-				return (s = r.ThisText(at)) != null && r.PlainTextArgument(at, n, "includes", out wanted) && r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) && r.Find(s, wanted, from, out found) && r.Return(to, found >= 0);
+				return (s = r.ThisText(at)) != null && (wanted = r.PlainTextArgument(at, n, "includes")) != null && r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) && r.Find(s, wanted, from, out found) && r.Return(to, found >= 0);
 			});
 			Method(StringProto, "startsWith", 1, (r, at, n, to) =>
 			{
 				string s, wanted;
 				int from;
 
-				if ((s = r.ThisText(at)) == null || !r.PlainTextArgument(at, n, "startsWith", out wanted) || !r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) || !r.Work(wanted.Length >> 3))
+				if ((s = r.ThisText(at)) == null || (wanted = r.PlainTextArgument(at, n, "startsWith")) == null || !r.PlaceArgument(at, n, 1, 0, s.Length, false, out from) || !r.Work(wanted.Length >> 3))
 					return false;
 
 				return r.Return(to, IsAt(s, wanted, from));
@@ -239,7 +239,7 @@ namespace JsEngine
 				string s, wanted;
 				int end;
 
-				if ((s = r.ThisText(at)) == null || !r.PlainTextArgument(at, n, "endsWith", out wanted) || !r.PlaceArgument(at, n, 1, s.Length, s.Length, false, out end) || !r.Work(wanted.Length >> 3))
+				if ((s = r.ThisText(at)) == null || (wanted = r.PlainTextArgument(at, n, "endsWith")) == null || !r.PlaceArgument(at, n, 1, s.Length, s.Length, false, out end) || !r.Work(wanted.Length >> 3))
 					return false;
 
 				return r.Return(to, end >= wanted.Length && IsAt(s, wanted, end - wanted.Length));
@@ -344,15 +344,23 @@ namespace JsEngine
 		}
 
 		// A text that must not be a regular expression.
-		bool PlainTextArgument(int at, int count, string method, out string s)
+		string PlainTextArgument(int at, int count, string method)
 		{
-			bool isPattern;
-			s = null;
+			if (count > 0 && Stack[at + 1].HasProperties)
+			{
+				bool isPattern;
 
-			if (!IsRegExp(Argument(at, count, 0), out isPattern))
-				return false;
+				if (!IsRegExp(Stack[at + 1], out isPattern))
+					return null;
 
-			return isPattern ? FailType("First argument to String.prototype." + method + " must not be a regular expression") : (s = TextArgument(at, count, 0)) != null;
+				if (isPattern)
+				{
+					FailType("First argument to String.prototype." + method + " must not be a regular expression");
+					return null;
+				}
+			}
+
+			return TextArgument(at, count, 0);
 		}
 
 		StringBuilder TakeBuilder()
@@ -401,7 +409,20 @@ namespace JsEngine
 
 		static bool IsAt(string s, string wanted, int at)
 		{
-			return at + wanted.Length <= s.Length && (wanted.Length == 0 || s[at] == wanted[0] && string.CompareOrdinal(s, at, wanted, 0, wanted.Length) == 0);
+			if (at + wanted.Length > s.Length)
+				return false;
+
+			// (SequenceEqual of two spans asks IL2CPP for the type of char, a search under a lock, in each call.)
+			if (wanted.Length > 32)
+				return string.CompareOrdinal(s, at, wanted, 0, wanted.Length) == 0;
+
+			ReadOnlySpan<char> a = s.AsSpan(at, wanted.Length), b = wanted.AsSpan();
+
+			for (int k = 0; k < b.Length; k++)
+				if (a[k] != b[k])
+					return false;
+
+			return true;
 		}
 
 		// The first place of a text in another one from a place on, or -1. Each place where the first character fits is work: a script chooses both texts.

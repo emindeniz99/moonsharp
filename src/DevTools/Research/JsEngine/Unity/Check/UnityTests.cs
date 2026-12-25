@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using JsEngine;
 using UnityEngine;
@@ -79,6 +80,140 @@ static class UnityTests
 		js("new Transform()", "TypeError: Transform cannot be made by a script"); js("new Time()", "TypeError: Time cannot be made by a script"); js("Object.keys({a: 1}).length + typeof UnityObject.find", "1undefined");
 	}
 
+	// A script has one form.
+	static void Forms()
+	{
+		Scene.Play();
+		int k = 0;
+
+		foreach (string code in new[] { "export default class Ship { constructor(self) { } }", "export default class extends Map { }", "class Ship extends JsBehaviour { }" })
+		{
+			string file = "Assets/form" + k++ + ".js";
+			File.WriteAllText(file, code);
+			new GameObject("form").AddComponent<JsBehaviour>().Script = (JsFile)Scene.Import(file);
+			Equal(code, Lines().Split('|')[0], "InvalidOperationException: " + file + " needs this line: export default class " + (k == 1 ? "Ship" : "MyScript") + " extends JsBehaviour { ");
+		}
+
+		Scene.Stop();
+
+		while (k > 0)
+			File.Delete("Assets/form" + --k + ".js");
+	}
+
+#if UNITY_EDITOR
+	// A file is saved while the game runs: objects keep their variables, and where that cannot be the scripts start again and say why.
+	static void Reloads()
+	{
+		const string took = "JavaScript: took the new code of Assets/live.ts. Variables stay, and start() does not run again", again = "JavaScript: started again, since ";
+		string ship = @"import { step } from './part'; import { other } from './part';
+			export default class Ship extends JsBehaviour {
+				count = 0; hit = () => { console.log('hit ' + this.count); };
+				constructor() { super(); console.log('made'); }
+				start() { console.log('start'); setInterval(this.hit, 500); }
+				update(seconds: number) { this.count += step(); }
+				onDestroy() { console.log('destroyed ' + this.count); }
+			}";
+		File.WriteAllText("Assets/live.ts", ship); File.WriteAllText("Assets/part.ts", "export const other = 1; export function step() { return 1; }");
+		Scene.Play();
+		var b = new GameObject("live").AddComponent<JsBehaviour>();
+		b.Script = (JsFile)Scene.Import("Assets/live.ts");
+		Engine engine = JsGame.Engine;
+		int hour = 0;
+
+		// Saves files and plays until the editor has looked.
+		Func<string[], string> save = files =>
+		{
+			Lines();
+
+			for (int k = 0; k < files.Length; k += 2)
+			{
+				File.WriteAllText(files[k], files[k + 1]);
+				File.SetLastWriteTimeUtc(files[k], DateTime.UtcNow.AddHours(++hour));
+			}
+
+			Scene.Frame(); Scene.Frame(); Scene.Frame();
+			return string.Join("; ", Lines().Split(new[] { "; " }, StringSplitOptions.None).Where(l => !l.StartsWith("hit") || l.Contains("!")).Select(l => l.Split('|')[0].Trim()));
+		};
+		Func<string, string> change = text => save(new[] { "Assets/live.ts", ship = text });
+		Func<double> count = () => b.Instance.Get("count").AsNumber();
+
+		Scene.Frame(); Scene.Frame();
+		Equal("begins", Lines().StartsWith("made; start"), true);
+		double before = count(); JsValue instance = b.Instance;
+		Equal("update", change(ship.Replace("+= step()", "+= 100 * step()")), took);
+		Equal("the variables stay", count() > 100 && count() % 100 >= before && count() % 100 < before + 3 && b.Instance.Equals(instance), true);
+		Equal("a timer has the new code", change(ship.Replace("'hit ' + ", "'hit! ' + ")).Contains("hit! "), true);
+		Equal("a new method of Unity", change(ship.Replace("onDestroy()", "lateUpdate() { this.late = true; } onDestroy()")).Contains(took) + " " + b.Instance.Get("late"), "True true");
+		Equal("and gone", change(ship.Replace("lateUpdate() { this.late = true; } ", "")).Contains(took) + " " + (b.LateEach == null), "True True");
+		Equal("onTriggerEnter2D, which nobody sends", change(ship.Replace("onDestroy()", "onTriggerEnter2D() { } onDestroy()")).Contains("onTriggerEnter2D() of a script is never called"), true);
+
+		// Two files, and the one that needs the other comes first
+		string part = "export const other = 1, more = 5; export function step() { return 1; }";
+		string both = save(new[] { "Assets/live.ts", ship = ship.Replace("{ other }", "{ more }").Replace("100 * step()", "more * step()"), "Assets/part.ts", part });
+		Equal("two files", both.Contains("took the new code of Assets/part.ts, Assets/live.ts") && !both.Contains("Error"), true);
+
+		// A mistake changes nothing, and its repair neither
+		before = count();
+		Equal("a mistake", change(ship + "}").Contains("SyntaxError: Unexpected token '}' (Assets/live.ts:"), true);
+		Equal("goes on", count() > before && b.Instance.Equals(instance), true);
+		Equal("repaired", change(ship = ship.Substring(0, ship.Length - 1)).Contains("Error"), false);
+		before = count();
+
+		// A file that is not there yet
+		string missing = change("import { late } from './late';\n" + ship.Replace("more * step()", "late"));
+		Equal("no such file", missing.Contains("Cannot find module './late'"), true);
+		string there = save(new[] { "Assets/late.ts", "export const late = 1000;" });
+		Equal("now it is there", there.Contains("took the new code of Assets/live.ts") + " " + (count() > before + 1000) + b.Instance.Equals(instance) + ReferenceEquals(engine, JsGame.Engine), "True TrueTrueTrue");
+
+		// Not a file of the project
+		File.WriteAllText("private.ts", "export const secret = 1;");
+		Equal("the disk of the developer", save(new[] { "Assets/idle.js", "import { secret } from '../private.ts'; console.log(secret);" , "Assets/live.ts", "import './idle.js';\n" + ship }).Contains("Cannot find module '../private.ts'"), true);
+		save(new[] { "Assets/idle.js", "", "Assets/live.ts", ship });
+
+		// What only a new object has
+		string last = "";
+		Func<string, string, string> start = (from, to) =>
+		{
+			string all = change(ship.Replace(from, to));
+			Equal("a new object after " + to, all.Contains("destroyed ") && all.Contains("; made") && all.Contains("; start"), true);
+			last = all.Substring(all.IndexOf(again) + again.Length);
+			return last.Split(new[] { "; " }, StringSplitOptions.None)[0];
+		};
+		Equal("a field", start("count = 0;", "count = 0; speed = 5;"), "the field speed of Ship is new (Assets/live.ts)");
+		Equal("its value", start("speed = 5", "speed = 6"), "the field speed of Ship has changed (Assets/live.ts)");
+		Equal("another engine", ReferenceEquals(engine, JsGame.Engine), false);
+		Equal("a function in a field", change(ship.Replace("'hit! ' + ", "'hit!! ' + ")).Contains(took), true);
+		Equal("constructor", start("super();", "super(); this.x = 1;"), "constructor() of Ship has changed (Assets/live.ts)");
+		Equal("start", start("console.log('start');", "console.log('start'); this.y = 1;"), "start() of Ship has changed (Assets/live.ts)");
+		Equal("a function in start", change(ship.Replace("setInterval(this.hit, 500);", "setInterval(this.hit, 500); setTimeout(() => { console.log('x!'); }, 1e9);")).Contains(again), true);
+		Equal("and its text", change(ship.Replace("'x!'", "'y!'")).Contains(took), true);
+		start("this.y = 1;", "const far = 3; setInterval(() => { console.log('z!'); }, 500);");
+		Equal("a function that is held wants another variable", start("'z!'", "'z!' + far"), "a function that is held never saw the variable far, which it wants now (Assets/live.ts)");
+		Equal("another parent", start("export default class Ship extends JsBehaviour", "class Base extends JsBehaviour { } export default class Ship extends Base").Contains("Ship"), true);
+		File.Delete("Assets/part.ts"); File.Delete("Assets/late.ts"); Lines(); Scene.Frame(); Scene.Frame(); Scene.Frame();
+		Equal("a file that is gone", Lines().Contains(again + "Assets/late.ts is gone"), true);
+
+		// A new start with a mistake in it: the old scripts go on, until a change repairs it
+		before = count();
+		string wrong = change(ship.Replace("speed = 6", "speed = 7") + " null.x;");
+		Equal("a mistake in a new start", wrong.Contains("Cannot read properties of null") && !wrong.Contains("destroyed") && count() > before, true);
+		Equal("a good one", change(ship.Replace(" null.x;", "")).Contains(again), true);
+
+		// A file that never ran
+		File.WriteAllText("Assets/idle.js", "export default class Idle extends JsBehaviour { update() { console.log('idle!'); } start( }");
+		new GameObject("idle").AddComponent<JsBehaviour>().Script = (JsFile)Scene.Import("Assets/idle.js");
+		Equal("a mistake from the beginning", Lines().Contains("SyntaxError"), true);
+		before = count();
+		Equal("begins now", save(new[] { "Assets/idle.js", "export default class Idle extends JsBehaviour { update() { console.log('idle!'); } }" }).Contains("idle!") && count() > before, true);
+		Scene.Stop();
+
+		foreach (string file in new[] { "live.ts", "idle.js", "../private.ts" })
+			File.Delete("Assets/" + file);
+
+		Lines();
+	}
+#endif
+
 	static void Behaviours()
 	{
 		Scene.Play();
@@ -98,7 +233,7 @@ static class UnityTests
 			class Bad extends JsBehaviour { update() { null.x; } }
 			class Maker extends JsBehaviour { start() { made.push(this.gameObject.name); } update() { if (made.length < 3) add(new GameObject('m' + made.length)); } }
 			class Quits extends JsBehaviour { update() { UnityObject.destroy(this.gameObject); made.push('quits'); } }
-			class Plain { constructor(self) { this.self = self; } start() { Debug.log('plain ' + this.self.transform.position.x); } }
+			class Plain { start() { } }
 			let made = [];");
 		var o = new GameObject("a");
 		JsBehaviour b = JsBehaviour.Create(o, engine.Run("Life"));
@@ -137,9 +272,10 @@ static class UnityTests
 		for (int k = 0; k < 4; k++) Scene.Frame();
 		Equal("made and destroyed in update", engine.Run("made.join()") + Lines(), "m,quits,m1");
 		JsBehaviour.Create(new GameObject("p"), engine.Run("Plain")); Scene.Frame();
-		Equal("a class that extends nothing", Lines(), "plain 0");
+		Equal("a class that extends nothing", Lines().Split('|')[0], "InvalidOperationException: the script of a component is a class with this line: class Plain extends JsBehaviour { ");
 		JsBehaviour.Create(new GameObject("n"), engine.Run("made"));
-		Equal("no class", Lines().Split('|')[0], "InvalidOperationException: the script has no `export default class` ");
+		Equal("no class", Lines().Split('|')[0], "InvalidOperationException: the script of a component is a class with this line: class MyScript extends JsBehaviour { ");
+
 
 		// a promise and a timer go on in the frame
 		engine.Run("(async () => { await null; Debug.log('later'); setTimeout(() => Debug.log('timer'), 400); })()");
@@ -186,6 +322,8 @@ static class UnityTests
 		JsGame.Start(null, done); Scene.Frame(); Scene.Frame(); Equal("the own ones again", told() + (JsGame.Scripts == null), "good | own 1True");
 		JsGame.Start(make("7", "export const by = 7;"), done); JsGame.Start(make("8", "export const by = 8;"), done); Scene.Frame(); Scene.Frame();
 		Equal("two at once", told(), "(OperationCanceledException: JsGame.Start was called again) good | end; own 8");
+		JsGame.Start(make("7", "export const by = 7;"), e => { said += "again "; JsGame.Start(make("9", "export const by = 9;"), done); }); JsGame.Start(make("8", "export const by = 8;"), e => said += e.GetType().Name + " "); Scene.Frame(); Scene.Frame();
+		Equal("one that starts again when it hears that", told(), "again OperationCanceledException good | end; own 9");
 		Scene.Stop(); Lines(); Equal("the next play begins with the own ones", JsGame.Scripts == null, true);
 
 		// from the start, as with bytes that the game kept
@@ -208,6 +346,10 @@ static class UnityTests
 		Func<byte[], string> refuses = data => { try { JsScripts.Read(data, isSigned); return "nothing"; } catch (InvalidDataException e) { return e.Message.Split(':')[0]; } };
 		Equal("no signature", refuses(set.ToBytes()), "the signature of the scripts is wrong"); Equal("another one", refuses(set.ToBytes(data => new byte[256])), "the signature of the scripts is wrong");
 		Equal("a check that throws", Thrown(() => JsScripts.Read(bytes, (data, signature) => throw new Exception("oh"))), "InvalidDataException: the signature of the scripts is wrong"); Equal("no scripts", refuses(new byte[] { 1, 2, 3, 4, 5 }), "these are no scripts of JsScripts.ToBytes");
+		byte[] large = (byte[])bytes.Clone(); large[39] = 0x7f; Equal("a signature of 2 GB", refuses(large), "the scripts are damaged");
+		byte[] content; using (var w = new MemoryStream()) { w.WriteByte(1); w.WriteByte(65); w.Write(new byte[] { 1, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0x0f }, 0, 9); content = w.ToArray(); }
+		byte[] odd; using (var w = new MemoryStream()) using (SHA256 sha = SHA256.Create()) { w.Write(bytes, 0, 4); w.Write(sha.ComputeHash(content), 0, 32); w.Write(new byte[4], 0, 4); w.Write(content, 0, content.Length); odd = w.ToArray(); }
+		Equal("a text with a length below 0", Thrown(() => JsScripts.Read(odd)), "InvalidDataException: the scripts are damaged: something is missing");
 		int passed = 0;
 
 		for (int k = 0; k < bytes.Length; k++)
@@ -412,6 +554,10 @@ static class UnityTests
 	internal static int RunAll()
 	{
 		Types();
+		Forms();
+#if UNITY_EDITOR
+		Reloads();
+#endif
 		Behaviours();
 		Later();
 		Hint();

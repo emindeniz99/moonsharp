@@ -238,7 +238,7 @@ namespace JsEngine
 		internal static int WholeOf(double d) { return ToInt32(d); }
 
 		// A nested class, so that nothing of it is in a Runtime without buffers.
-		sealed class BufferLibrary
+		sealed partial class BufferLibrary
 		{
 			const int Longest = 0x7FFFFFC7; // bytes in an array of .NET
 			const double MaxSafe = 9007199254740991;
@@ -267,6 +267,7 @@ namespace JsEngine
 				for (ElementType type = 0; type < ElementType.BigInt64; type++)
 					SetupType(r, type);
 
+				SetupBase64(r);
 				m_DataProto = r.NewProto();
 				m_DataShape = r.NewRoot(m_DataProto);
 				r.Constructor("DataView", 1, m_DataProto, NewData);
@@ -880,7 +881,7 @@ namespace JsEngine
 
 					d = Whole(d);
 					d = d < 0 ? d + length : d;
-					return r.Return(to, d >= 0 && d < view.Length ? view.Item((int)d) : Value.Undefined);
+					return r.Return(to, d >= 0 && d < Math.Min(length, view.Length) ? view.Item((int)d) : Value.Undefined);
 				});
 				runtime.Method(proto, "copyWithin", 2, CopyWithin);
 				runtime.Method(proto, "fill", 1, (r, at, n, to) =>
@@ -1032,6 +1033,14 @@ namespace JsEngine
 
 			bool Each(Runtime r, int at, int count, int to, Visit how)
 			{
+				long held = r.m_HeldBytes;
+				bool ok = EachItem(r, at, count, to, how);
+				r.m_HeldBytes = held;
+				return ok;
+			}
+
+			bool EachItem(Runtime r, int at, int count, int to, Visit how)
+			{
 				TypedView view, made = null;
 				JsFunction f;
 				int own;
@@ -1070,7 +1079,13 @@ namespace JsEngine
 						case Visit.Filter:
 							if (yes)
 							{
-								r.Charge(16);
+								// Only this list has them until the end.
+								int bytes = view.Big != null ? 16 + BigInt.Bytes : 16;
+
+								if (!r.Room(bytes))
+									return false;
+
+								r.m_HeldBytes += bytes;
 								kept.Add(item);
 							}
 

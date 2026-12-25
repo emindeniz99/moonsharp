@@ -61,5 +61,6 @@
 	t("nobody asks for a key of undefined", () => { const seen = [], k = { toString() { seen.push("asked"); return "a"; } }, u = undefined; [() => u[k], () => u[k] = seen.push("value"), () => u[k](), () => delete u[k], () => { u[k]++; }, () => k in u].forEach(f => { try { f(); } catch (e) { seen.push(e.name); } }); return seen; });
 	t("delete with ?.", () => { const o = { a: { b: 1, c: 2 }, f() { return this.a; } }, n = null; return [delete n?.a, delete n?.a.b.c, delete o?.a.b, delete o.x?.y, delete o.f?.().c, delete n?.[missing()], o]; });
 	t("the value of a try", () => ["try { 8 } finally { 9 }", "do { try { 2 } finally { 3; break } } while (0)", "try { throw 1 } catch { 5 } finally { 6 }", "for (const x of [1, 2]) try { x } finally { x * 10 }"].map(s => (0, eval)(s)));
+	t("-1 beside ~", () => [x => { ~1; return x ^ -1; }, x => { const y = x ^ -1; return [y, ~x]; }].map(f => { try { return f(3n); } catch (e) { return e.name; } }));
 	return out.join("\n");
 })()

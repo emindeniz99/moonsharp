@@ -495,8 +495,19 @@ namespace JsEngine
 
 		bool NumberArgument(int at, int count, int k, out double d)
 		{
+			if (k < count)
+			{
+				ref Value v = ref Stack[at + 1 + k];
+
+				if (!v.IsNumber)
+					return ToNumber(ref v, out d);
+
+				d = v.Number;
+				return true;
+			}
+
 			d = double.NaN;
-			return k >= count || ToNumber(ref Stack[at + 1 + k], out d);
+			return true;
 		}
 
 		// Without its fraction; 0 for one that is missing or no number.

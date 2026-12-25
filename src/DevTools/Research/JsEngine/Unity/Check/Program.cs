@@ -38,24 +38,24 @@ static class SampleCheck
 		cube.Turned = 0;
 		Frames(4);
 #if UNITY_EDITOR
-		// start() comes with the next frame
-		Is("changed", (cube.Turned < 90) + Lines(), "TrueJavaScript: started again with the changed files; Hello from Cube");
+		const string took = "JavaScript: took the new code of Assets/Spinner/Resources/Spinner.js. Variables stay, and start() does not run again";
+		Is("changed", (cube.Turned < 90) + Lines(), "True" + took);
 		Frames(4);
 		Change(spinner, code.Replace("90 *", "90 * *"));
 		cube.Turned = 0;
 		Frames(4);
-		Is("a mistake", cube.Turned + " " + Lines(), "10 JsException: SyntaxError: Unexpected token '*' (" + spinner + ":13:39) |  at script () (at " + spinner + ":13)");
+		Is("a mistake", cube.Turned + " " + Lines(), "10 JsException: SyntaxError: Unexpected token '*' (" + spinner + ":10:39) |  at script () (at " + spinner + ":10)");
 		Change(spinner, code.Replace("seconds, 0)", "seconds, 0); null.x"));
 		Frames(4);
 		string error = Lines().Split("; ").Last();
-		Is("an error with its place", error, "JsException: TypeError: Cannot read properties of null (reading 'x') (" + spinner + ":13:57) |  at Spinner.update () (at " + spinner + ":13)");
+		Is("an error with its place", error, "JsException: TypeError: Cannot read properties of null (reading 'x') (" + spinner + ":10:57) |  at Spinner.update () (at " + spinner + ":10)");
 		Frames(200);
 		Is("the same error in every frame", string.Join(" | ", Lines().Split("; ").Select(l => l.Split('(')[0])),
 			"Error: 10 times: TypeError: Cannot read properties of null  | Error: 100 times: TypeError: Cannot read properties of null  | Error: " + spinner + ": update");
 		Change(spinner, code);
 		cube.Turned = 0;
 		Frames(4);
-		Is("a repaired script", (cube.Turned > 0) + Lines(), "TrueJavaScript: started again with the changed files; Hello from Cube");
+		Is("a repaired script", (cube.Turned > 0) + Lines(), "True" + took);
 #else
 		Is("a player reads no files", cube.Turned + Lines(), "90");
 #endif
@@ -63,7 +63,7 @@ static class SampleCheck
 		cube.Turned = 0;
 		Frames(4);
 		Is("C# compiled in play mode", cube.Turned + " " + Lines() + " " + Scene.Objects.Count(o => o.name == "JavaScript"), "90 Hello from Cube 1");
-		Import(cube, "Assets/End.js", "export default class { constructor(self) { this.self = self; } onDestroy() { console.log(`end of ${this.self.transform.name}`); } }");
+		Import(cube, "Assets/End.js", "export default class extends JsBehaviour { onDestroy() { console.log(`end of ${this.name}`); } }");
 		Scene.Stop();
 		Is("the end of a script", Lines(), "end of Cube");
 		Is("the end", Lines() + JsGame.Behaviours.Count + (JsGame.Runner == null), "0True");
@@ -73,7 +73,7 @@ static class SampleCheck
 		Scene.Play();
 		var debugged = new GameObject("Debugged").AddComponent<JsBehaviour>();
 		typeof(JsBehaviour).GetField("debugger", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(debugged, true);
-		File.WriteAllText("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tthis.all = seconds;\n\t}\n}");
+		File.WriteAllText("Assets/Stop.js", "export default class Stop extends JsBehaviour {\n\tupdate(seconds) {\n\t\tthis.all = seconds;\n\t}\n}");
 		debugged.Script = (JsFile)Scene.Import("Assets/Stop.js");
 		int port = int.Parse(System.Text.RegularExpressions.Regex.Match(Lines(), "port ([0-9]+)").Groups[1].Value);
 
@@ -81,12 +81,12 @@ static class SampleCheck
 		{
 			Scene.Frame();
 			Is("a stop", string.Join(" ", editor.Stops), "update:3");
-			Change("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tconsole.log('changed');\n\t}\n}");
+			Change("Assets/Stop.js", "export default class Stop extends JsBehaviour {\n\tupdate(seconds) {\n\t\tconsole.log('changed');\n\t}\n}");
 			Frames(3);
 			editor.Stops.Clear();
 			Scene.Frame();
 			Is("a stop in the changed file", string.Join(" ", editor.Stops) + " " + editor.Output.Contains("changed"), "update:3 True");
-			Change("Assets/Stop.js", "export default class Stop {\n\tupdate(seconds) {\n\t\tconsole.log('wrong);\n\t}\n}");
+			Change("Assets/Stop.js", "export default class Stop extends JsBehaviour {\n\tupdate(seconds) {\n\t\tconsole.log('wrong);\n\t}\n}");
 			Frames(3);
 			editor.Stops.Clear();
 			Scene.Frame();

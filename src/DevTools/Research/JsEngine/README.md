@@ -50,8 +50,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   then asks the countdown, each step as much as four instructions, and its stack is asked of the memory limit. `test`, `replace`, `search`, `split` and `match` with `g` make no text for a group that
   nobody gets. They have a short way for an object that nothing was changed of (`IsUntouched`) and the way of the standard for others.
 - **Texts.** All of `String` but `new String`. Upper and lower case come from tables of Unicode 17 (`CaseMappings.cs`), so they are the same on every runtime. `normalize` asks .NET, which knows only ASCII in a
-  program with invariant globalization, as `Host` is; `localeCompare` has the order of ICU for ASCII and code units for the rest.
-
+  program with invariant globalization, as `Host` is; `localeCompare` has the order of ICU for ASCII and code units for the rest. Unity's own (IL2CPP) agrees with V8 for all accented Latin, Greek and Cyrillic letters and Hangul, and differs for some 600 rare characters: compatibility forms of Chinese ones, Balinese, most above 0xFFFF.
 - **The language.** Functions with defaults, rest and patterns; arrow functions, which take `this`, `super` and `arguments` with them; classes with `extends`, `super`, fields, static blocks,
   accessors, computed and private names; destructuring; spread; `switch`, `for-in`, `for-of`, labels, `?.`, `??`, templates and all assignment operators. `language.js` has 106 lines that agree
   with Node.
@@ -81,7 +80,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
 
 - **Waiting.** A generator or an async function that waits is a copy of its registers and a place in its code (`Generators.cs`). Promises are in `Library/Promise.cs`; the host runs what they
   have waiting with `RunJobs()` and hears of rejections that nobody handles through `UnhandledRejection`. `iterators.js` compares the order of all of it with Node.
-- **TypeScript.** Types are dropped; `enum`, `namespace`, `import a = N.b` and parameter fields have code (`Compiler.TypeScript.cs`), with the output of `tsc` for ES2022 as the judge
+- **TypeScript** ([in short](../../../../docs/TypeScript.md))**.** Types are dropped; `enum`, `namespace`, `import a = N.b` and parameter fields have code (`Compiler.TypeScript.cs`), with the output of `tsc` for ES2022 as the judge
   (`typescript.sh`). Types are read by the grammar of TypeScript 5.9's parser, so a wrong one is refused with its line and column; what only its checker finds is not looked for. In 64,000 random texts
   no valid one was refused, and TypeScript's own test cases are read to 99.4% and run as in Node to 98.9% ([cases.md](Tests/typescript-cases/cases.md)); of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
   no code uses is not loaded. Decorators are those of the standard (TypeScript 5 without a flag); the older kind, `experimentalDecorators`, is not there, and a parameter with a decorator is refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
@@ -107,9 +106,12 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   into pieces. Everything else in a function is limited to 32,767 constants, registers, names and functions, and a jump to the first 65,535 instructions, since a field of an instruction has 16 bits; beyond that is a SyntaxError.
 - **JSON** reads and writes without calling itself, so a text of 100,000 levels works. The language says that a setter of `Date` reads the time before it asks for its arguments; V8 does it after.
 
-Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
+Not there: daylight saving time, the languages of `Intl` and `Temporal`. `NotSupportedException` says so while it compiles where it is syntax.
 
-test262, with the runner of `research/javascript-conformance`: 73,321 of 82,908 runs pass (88%), under `language` 40,347 of 43,780 (92%), and none ends in an exception of C#; 5,076 need something of the list above.
+Of the draft of December 2026 all functions are there that work without a second thread: `Iterator.concat`, `zip`, `zipKeyed`, `chunks`, `windows`, `includes` and `join`, `getOrInsert`, base64 and hex of `Uint8Array`,
+`Math.sumPrecise`, `JSON.rawJSON` and the source text for a reviver (`Tests/library-2027.js`). Left out: immutable buffers, `Promise.allKeyed` and what else is still a proposal.
+
+test262, with the runner of `research/javascript-conformance`: its [own.md](../JavaScriptConformance/own.md) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
 
 Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
@@ -300,6 +302,50 @@ NativeAOT code (`buffers-big.js`, 170 lines as in Node). `Uint8Array` and the ot
 
 **Not there:** `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
 An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is a property, as in every other engine.
+
+## Bits and bytes
+
+What to use, with the ns of one operation without the loop around it (x64, 2026-12-25, one core, the best of 21 rounds; `Tests/bits-time.js`; before `& 255` and such had an instruction of their own). IL2CPP is Unity 6000.0.85f1 with `-O3`, QuickJS-ng v0.19.0 with `clang -O2`.
+
+**Up to 32 bits: plain numbers.** `| & ^ ~ << >>` work on whole numbers of 32 bits and make no garbage. `>>> 0` gives the same bits without a sign, `| 0` with one, and `Math.imul` multiplies: `*` loses the lowest bits above 2 ** 53.
+
+| | NativeAOT | IL2CPP | QuickJS-ng |
+|---|---:|---:|---:|
+| set a flag `f \|= 1 << 5`, test it `(f & 32) !== 0` | 11 | 11 | 10 |
+| a round of a hash `h = Math.imul(h ^ byte, 16777619)` | 54 | 46 | 34 |
+| a random number, xorshift32 | 46 | 36 | 38 |
+| a better one, sfc32 with 128 bits of state | 104 | 96 | 82 |
+
+**64 bits: `BigInt` for ids, two numbers for flags, 32 bits at a time for hashes and random numbers.** Each result of a `BigInt` is a new object, about 60 ns with Unity's collector, so it is for what you compare, look up and send and not for
+what runs a thousand times in a frame. Whole numbers up to 2 ** 53 need none of it: `hi * 4294967296 + lo` is exact as long as `hi` is below 2 ** 21, so a time in microseconds is a plain number.
+
+| | NativeAOT | IL2CPP | QuickJS-ng |
+|---|---:|---:|---:|
+| an id: `a === b` | 8 | 8 | 16 |
+| `map.get(id)`, and with the id as a text | 43, 50 | 36, 42 | 38, 34 |
+| 64 flags in a `BigInt`: `f \|= BIT`, `(f & BIT) !== 0n` | 36, 32 | 62, 68 | 31, 38 |
+| 64 flags in two numbers: `hi \|= 1 << 8` | 11 | 11 | 10 |
+| a round of FNV-1a with 64 bits | 104 | 212 | 121 |
+| a random number, xorshift64 | 188 | 512 | 288 |
+| `hi * 4294967296 + lo` | 5 | 6 | 15 |
+
+The table under [Big integers](#big-integers) has some of these with the constants outside the function, where each use costs a little more. Cut to 64 bits with `BigInt.asUintN(64, x)`, once at the end of an expression: `BigInt.asUintN(64, (h ^ b) * P)`. An array for many of them is `BigUint64Array`, 8 bytes each instead of 64.
+
+**Messages: `DataView` when another program says how the bytes lie, typed arrays when you do.** `DataView` takes any place and has the highest byte first, as network protocols do; `true` as the last argument is for the lowest first. Each call
+costs about 65 ns. A typed array over the same buffer is an index and not a call, but an element of 4 bytes has to lie at a multiple of 4, and the lowest byte is always first.
+
+| | NativeAOT | IL2CPP | QuickJS-ng |
+|---|---:|---:|---:|
+| `d.setUint32(4, v)`, `v = d.getUint32(4)` | 68, 63 | 74, 62 | 28, 31 |
+| `u32[1] = v`, `v = u32[1]` | 27, 18 | 27, 18 | 10, 18 |
+| the same 4 bytes one by one: `u8[4] = v >>> 24` .. | 104 | 96 | 50 |
+| an id: `d.setBigUint64(8, id)`, `id = d.getBigUint64(8)` | 74, 68 | 74, 112 | 31, 38 |
+| `b64[1] = id`, `id = b64[1]` | 27, 24 | 24, 68 | 16, 28 |
+| **a message** of a kind, an id, x, y and health: `DataView`, 15 bytes, written and read | 396, 379 | 396, 429 | 162, 388 |
+| typed arrays over one buffer, 20 bytes | 171, 146 | 154, 229 | 76, 288 |
+| `JSON.stringify` and `JSON.parse`, 49 bytes | 717, 384 | 1,517, 1,317 | 1,883, 950 |
+
+Make the buffer and its views once and use them for each message; `new DataView` for each is garbage. `bytes.slice(0, length)` is the copy to hand out.
 
 ## Big integers
 

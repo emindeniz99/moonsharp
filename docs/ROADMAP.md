@@ -264,8 +264,7 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
 - **Source generator:** a `link.xml` for the members that it binds by reflection; `void` delegates that drop the result without a `DynValue`
   ([follow-ups](source-generator.md#follow-ups)). A store into a generated member takes 4 to 8% more time on .NET than it did, for 40 bytes
   less, because generated code cannot see the VM's own value type.
-- **Public API before the first release** ([note](research/2026-12-24-public-api.md)): the remote debugger shows its web server;
-  `IoModule.CloseFiles(script)` is where nobody looks for it.
+- **Public API before the first release** ([note](research/2026-12-24-public-api.md)): `IoModule.CloseFiles(script)` is where nobody looks for it.
 - **Numbers as text** ([what is left](research/2026-12-24-number-text.md#left)): `string.format` builds in a `StringBuilder`, whose calls are 30%
   of `format('%d', i)` on Mono; `tostring(x)` is two thirds call and one third digits; `print` of one number leaves 273 bytes.
 
@@ -389,7 +388,7 @@ For app or game logic that a server sends and every client runs. The owner wante
   project, and should `UserData.Create` throw for a type that is not registered?
 - **Unity 7:** should the package dispose debug servers by itself when a play session starts or code unloads? Should `UserData` get a call
   that forgets the types of an assembly?
-- **What to delete:** the remote debugger, Hardwire, old folders ([review](research/2026-12-24-independent-review.md)).
+- **What to delete:** Hardwire, old folders ([review](research/2026-12-24-independent-review.md)).
 - **How Unity users get the package after a release.** From 6.7 on Unity blocks unsigned tarballs and registry packages by default, and a
   signature of ours would not help. A git URL and a folder in `Packages` are not in the list of what it checks
   ([note](research/2026-12-24-first-phone-build.md)).

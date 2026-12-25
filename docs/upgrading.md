@@ -1,6 +1,6 @@
 # Upgrading from MoonSharp 2.0.0
 
-For a game that runs on the original MoonSharp 2.0.0 and puts this package in its place. The list was made by doing it, last on 2026-12-25: the 32
+For a game that runs on the original MoonSharp 2.0.0 and puts this package in its place. The list was made by doing it, last on 2026-12-25: the
 tutorials of the original, a host of 400 lines (registered types, events, coroutines, a loader, both debuggers, JSON, bytecode, code that Hardwire
 2.0.0 wrote, a script of 120 lines) and 268 small cases ran on 2.0.0 from NuGet, then on this package with nothing else changed, on Mono
 ([the programs and their outputs](../src/DevTools/Research/UpgradeFrom2/README.md)). The small cases ran on .NET 10 too. **Nobody did this in Unity.**
@@ -174,21 +174,21 @@ Messages that changed, old first:
 ## 4. C# that does not compile, or does not load
 
 The C# code of the tutorials and of the host, compiled as Unity does it, with the C# compiler of 2021.3 and with that of 6000.0, stops at the first two rows and
-at nothing else. 150 more calls, written as old code writes them, stop at the third and the fourth. All compilers agree.
+at nothing else but the debugger in the browser. 150 more calls, written as old code writes them, stop at `Table` and at `new Script(0)`. All compilers agree.
 
 | Symptom | Who | Remedy |
 |---|---|---|
 | `CS1061: 'MoonSharpVsCodeDebugServer' does not contain a definition for 'Current'` | hosts that chose the script for VS Code | delete the line: the client sees every script of `AttachToScript` |
 | `CS0535: ... does not implement interface member 'IDebugger.Update(WatchType, IEnumerable<WatchItem>, int)'` | hosts with a debugger of their own | add `int stackFrameIndex` |
 | `CS0509: cannot derive from sealed type 'Table'`, the same for `Closure`, `Coroutine` and `UserData` | hosts with a class derived from one of them | keep the `Table` in a field of your class |
+| `CS0234: The type or namespace name 'RemoteDebugger' does not exist in the namespace 'MoonSharp'` | hosts that start the debugger in the browser, `new RemoteDebuggerService()`. Its page needs Flash, which no browser has | the debugger for VS Code: `var server = new MoonSharpVsCodeDebugServer(41912).Start(); server.AttachToScript(script, "game");` ([the lines](MIGRATING.md#the-flash-debugger-is-gone)) |
 | `CS0121: The call is ambiguous` for `new Script(0)` | hosts that wrote 0 for no modules | `new Script(CoreModules.None)` |
 | `CS1503`, `CS1729` or `CS1061` for `DebugService.ResetBreakPoints(source, lines)` with a `HashSet<int>`, `new MoonSharpVsCodeDebugServer(script, port)` and `GetDebugger()` | hosts with a debugger of their own, or with the calls that 2.0.0 called obsolete | [the list of members](MIGRATING.md#what-of-the-public-api-of-moonsharp-200-is-gone-or-different) |
 | `MissingMethodException` for `set_Current`, `TypeLoadException` for a class with `IDebugger` | a DLL that was compiled against 2.0.0, such as a plugin, and uses one of the two members above | compile it again with the change. Any other such DLL runs as it is: a test runs one. The exception: one that calls `new Script()` and whose scripts use `io` or the system functions of `os` needs a new build with `new Script(CoreModules.Preset_Default)` |
 | `CS0133`, `CS0182`: an expression that must be constant | `Script.VERSION` in an attribute, a `case` or a `const` | it is a field now: `static readonly` instead of `const` |
 | Two warnings, `CS0618`: `JsonTableConverter.JsonToTable`, `SetClrToScriptCustomConversion<T>(Func<T, DynValue>)` | hosts with JSON or converters | `JsonTableConverter.ParseString(json, script).Table`; the second one had the warning in 2.0.0 |
 
-The remote debugger and the VS Code debugger start, attach and detach with the calls of 2.0.0. The package of the remote
-debugger of 2.0.0 does not load beside this library: take the new one.
+The VS Code debugger starts, attaches and detaches with the calls of 2.0.0.
 
 ## 5. In Unity
 

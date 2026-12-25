@@ -527,9 +527,6 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   raise an error in the host), in chunks from bytecode and in chunks named
   `@file`. It cuts off huge strings and tables, and a pause stops between
   statements.
-- The older `MoonSharp.RemoteDebugger` no longer ends the application on a
-  message that is not XML or leaves a script stopped forever after `Dispose`, and
-  it can attach more than one script.
 - `dynamic.eval` and the debugger's watches and conditions refuse text after the
   expression: `a = 5` was read as `a`.
 - `IDebugger.SetSourceCode` and `SetByteCode` are called only when
@@ -845,6 +842,8 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
 
 ### Removed
 
+- `MoonSharp.RemoteDebugger`, the debugger in the browser: its page needs Flash. `MoonSharp.VsCodeDebugger` is the debugger, and `!debug` in the
+  `moonsharp` program starts its server ([the lines to change](docs/MIGRATING.md#the-flash-debugger-is-gone)).
 - The public `LuaBase`, `CharPtr` and `LuaLBuffer` classes (KopiLua's string
   helpers).
 - Public names that no host needs: the protocol classes of the VS Code debugger, two methods that `MoonSharpVsCodeDebugServer.Port`

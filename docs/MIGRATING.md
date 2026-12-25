@@ -82,12 +82,13 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`BinaryChunks.Refused` holds for the host too](#binarychunksrefused-holds-for-the-host-too)
 
 </details>
-<details><summary><b>Debuggers</b> (4)</summary>
+<details><summary><b>Debuggers</b> (5)</summary>
 
 - [Debugger: stops, steps and what a debugger is sent](#debugger-stops-steps-and-what-a-debugger-is-sent)
-- [Debugger: files, large values and the older debugger](#debugger-files-large-values-and-the-older-debugger)
+- [Debugger: files and large values](#debugger-files-and-large-values)
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
 - [A debugger is asked for a pause less often](#a-debugger-is-asked-for-a-pause-less-often)
+- [The Flash debugger is gone](#the-flash-debugger-is-gone)
 
 </details>
 <details><summary><b>Limits, memory and threads</b> (41)</summary>
@@ -3509,7 +3510,7 @@ breakpoint with the condition `a = 5` stopped whenever `a` was not nil or false.
 
 **Affected:** code that evaluates text such as `"a; b"` or `"a, b"` and wants only `a`.
 
-## Debugger: files, large values and the older debugger
+## Debugger: files and large values
 
 This changes nothing for a script without a debugger.
 
@@ -3526,22 +3527,6 @@ This changes nothing for a script without a debugger.
 - **Messages leave out** the fields that have no value. They were `null`, which the protocol does not allow.
 - **A connection that is not the debug protocol** ends after 4,096 bytes without a header. The server kept reading, and
   the time for it grew with the square of the size.
-
-In `MoonSharp.RemoteDebugger`:
-
-- A message that is no valid command ends its connection. Before, it ended the application, and a web page could send
-  one.
-- `Dispose` detaches the scripts, lets a stopped one go on and closes the connections. A script that was stopped
-  waited forever.
-- Each attached script listens at a port of its own: `RpcPortBase`, then the next one. The second `Attach` raised a
-  `SocketException`.
-- `Dispose` works without `HttpPort`. It raised a `NullReferenceException`.
-- `new RemoteDebuggerService()` works. Its web pages were not in the DLL, which raised a `NullReferenceException`. The DLL
-  grows by 1.5 MB. The debugging page needs Flash, which no current browser has.
-- A character that XML does not have, such as `"\0"`, is shown as `?`. It raised an error in the script's call.
-- A client that reads nothing for 10 seconds is dropped. The script waited for it.
-
-**Affected:** clients of the remote debugger that expect several scripts at one port; there was only ever the first.
 
 ## A property override with one accessor keeps the other
 
@@ -5975,8 +5960,8 @@ without a debugger, and `IsPauseRequested` is called when a call of the host beg
 
 - An `IDebugger` that sets a flag of its own and answers it in `IsPauseRequested` still stops the script, but up to
   10,000 instructions later, or with the next call of the host. For a stop at the next statement it calls the new
-  `DebugService.RequestPause()`, from any thread; it need not answer true in `IsPauseRequested` then. Both servers of
-  the library do.
+  `DebugService.RequestPause()`, from any thread; it need not answer true in `IsPauseRequested` then. The debug server of
+  the library does.
 - A breakpoint counts when `DebugService.ResetBreakPoints` or a `DebuggerAction` sets it. One written directly into
   `SourceRef.Breakpoint` is hit only while the debugger looks for another reason. The field cannot tell the script: it
   is a public field since 2.0.0, which a compiled debugger writes as a field, and a `SourceRef` does not know its `Script`.
@@ -5984,7 +5969,7 @@ without a debugger, and `IsPauseRequested` is called when a call of the host beg
   rest of the line with `pcall` when the function was stack code from its start.
 - The count that `ScriptOptions.InterruptHandler` gets is that of a script without a debugger while the debugger rests.
 
-**Affected:** hosts with an `IDebugger` of their own. Scripts and the two debug servers: nothing but the speed.
+**Affected:** hosts with an `IDebugger` of their own. Scripts and the debug server: nothing but the speed.
 
 ## A stop holds until the host's call has returned
 
@@ -6075,3 +6060,37 @@ to `run` or `validate` was compiled to its end first: 7 MB took 2.2 s under a li
 are `null`. `ScriptHost.TimeLimitMs` is the `TimeLimitMs` of its `Script`, so setting one sets the other, and each call through `Script` has that time for itself.
 
 **Affected:** hosts that validate long sources under a short limit: validate in a context with a longer one, or with none for sources of your own.
+
+## The Flash debugger is gone
+
+**Before:** `MoonSharp.RemoteDebugger` (on NuGet `MoonSharp.Debugger`) served a debugger as a web page: `new RemoteDebuggerService()`, `Attach`, and
+`HttpUrlStringLocalHost` for the browser. The page is a Flash file, which no browser has run since 2021.
+
+**After:** the project, its DLL and its public types are gone. `MoonSharp.VsCodeDebugger` is the debugger of the library: breakpoints, steps, variables and watches
+in Visual Studio Code, or in any other client of the Debug Adapter Protocol.
+
+```csharp
+using MoonSharp.Interpreter;
+using MoonSharp.VsCodeDebugger;
+
+var script = new Script();
+
+// Before:
+//   var debugger = new RemoteDebuggerService();
+//   debugger.Attach(script, "game logic", false);
+//   Process.Start(debugger.HttpUrlStringLocalHost);
+var debugger = new MoonSharpVsCodeDebugServer(41912).Start();
+debugger.AttachToScript(script, "game logic");    // before the script loads its files
+// ...
+debugger.Dispose();
+```
+
+Then attach from the editor ([debugging.md](debugging.md)). `Attach` with `false` as its last argument stopped the script at its first statement until the page said
+"run". The new server lets it run: set a breakpoint, or wait for the client before you start the script.
+
+The command `!debug` of the program `moonsharp` starts this server and says at which port. It opened the page.
+
+`IDebugger`, `DebugService` and `Script.AttachDebugger`, for a debugger of your own, are as they were. The old `MoonSharp.Debugger` package does not
+load beside this library: its class lacks a member that `IDebugger` has now.
+
+**Affected:** hosts that start the web page.

@@ -6,7 +6,7 @@ namespace JsEngine.TypeCheck
 {
 	// Checks the types of scripts with the compiler of TypeScript, which runs in an engine of its own on a thread of its own. The thread begins with the first check.
 	// Check, TryGet and Dispose are for one thread, that of the editor, and none of them waits.
-	public sealed class TypeChecker : IDisposable
+	sealed class TypeChecker : IDisposable
 	{
 		readonly Func<CompilerPackage> m_Package;
 		readonly Func<string, string> m_Read;

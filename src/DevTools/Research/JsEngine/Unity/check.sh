@@ -2,6 +2,7 @@
 # check.sh [ZIP]: stages the package, also as ZIP, and checks it: a .meta with a GUID of its own for everything, no IL that il2cpp cannot convert, and the samples played on
 # stubs of Unity as in the editor and as in a player. For each folder in UNITY_DATA, "/opt/2021.3/Editor/Data /opt/6000.0/Editor/Data", it is also compiled with that
 # editor's own compiler and reference assemblies (unity-csc.sh); without one, with compilers as old as Unity's, which proves less.
+# TYPESCRIPT_TGZ: typescript-6.0.3.tgz of npm, for the check of types in the Console.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../../../.." && pwd)"; work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 package="$work/package"; "$here/stage.sh" "$package" "${1:-$work/package.zip}"
@@ -13,7 +14,7 @@ for sample in "$package"/Samples~/*/; do grep -q "Samples~/$(basename "$sample")
 build() { dotnet build "$here/Check/$1.csproj" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" "-p:Package=$package" "-p:Work=$work" -o "$work/$2" "${@:3}"; }
 for player in false true; do
   mkdir "$work/project-$player"
-  build Check "play-$player" -p:Player=$player && dotnet "$work/play-$player/JsEngine.Editor.dll" "$package" "$work/project-$player" || bad=1
+  build Check "play-$player" -p:Player=$player && dotnet "$work/play-$player/JsEngine.Editor.dll" "$package" "$work/project-$player" ${TYPESCRIPT_TGZ:+"$TYPESCRIPT_TGZ"} || bad=1
 done
 if [ -n "${UNITY_DATA:-}" ]; then
   for data in $UNITY_DATA; do

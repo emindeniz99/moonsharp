@@ -39,6 +39,8 @@ namespace JsEngine.Editor
 				if (EditorGUILayout.ToggleLeft(m.Text, isOn) != isOn)
 					Set(m, !isOn);
 			}
+
+			TypeErrors.Show();
 		}
 
 		static bool IsOn(Module m, NamedBuildTarget target)

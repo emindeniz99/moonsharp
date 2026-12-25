@@ -26,6 +26,7 @@ static class SampleCheck
 		};
 		Copy(Path.Combine(args[0], "Samples~"), "Assets");
 		Copy(Path.Combine(args[0], "Editor", "Types"), "Packages/org.moonsharp.jsengine/Editor/Types");
+		Copy(Path.Combine(args[0], "Editor", "TypeCheck"), "Packages/org.moonsharp.jsengine/Editor/TypeCheck");
 
 		// JavaScript, and a change while the game runs
 		Scene.Play();
@@ -167,6 +168,9 @@ static class SampleCheck
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
 			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), 1);
 
+#if UNITY_EDITOR
+		s_Bad += TypeCheckTests.Run(args.Length > 2 ? args[2] : null);
+#endif
 		s_Bad += UnityTests.RunAll();
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");
 		return s_Bad;

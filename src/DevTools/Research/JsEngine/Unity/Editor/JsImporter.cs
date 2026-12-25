@@ -13,9 +13,9 @@ namespace JsEngine.Editor
 	/// can be chosen for a file in the Inspector.
 	/// </summary>
 #if JSENGINE_NO_IMPORTER
-	[ScriptedImporter(1, new string[0], new[] { "ts", "mts", "mjs", "js" })]
+	[ScriptedImporter(2, new string[0], new[] { "ts", "mts", "mjs", "js" })]
 #else
-	[ScriptedImporter(1, new[] { "ts", "mts", "mjs" }, new[] { "js" })]
+	[ScriptedImporter(2, new[] { "ts", "mts", "mjs" }, new[] { "js" })]
 #endif
 	public sealed class JsImporter : ScriptedImporter
 	{
@@ -26,6 +26,7 @@ namespace JsEngine.Editor
 			// A .d.ts file only tells an editor of types.
 			bool isScript = !ctx.assetPath.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase);
 			Add(ctx, modules, ctx.assetPath, File.ReadAllText(ctx.assetPath));
+			TypeErrors.Report(ctx, modules[0].Code);
 
 			for (int k = 0; k < modules.Count && isScript; k++)
 			{

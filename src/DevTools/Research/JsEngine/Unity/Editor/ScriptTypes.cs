@@ -15,7 +15,8 @@ namespace JsEngine.Editor
 	/// </summary>
 	static class ScriptTypes
 	{
-		const string Declarations = "Assets/JsEngine.d.ts", Project = "Assets/tsconfig.json";
+		internal const string Declarations = "Assets/JsEngine.d.ts";
+		const string Project = "Assets/tsconfig.json";
 
 		const string Own = "Packages/org.moonsharp.jsengine/Editor/Types/";
 

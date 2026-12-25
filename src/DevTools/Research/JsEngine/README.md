@@ -50,8 +50,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   then asks the countdown, each step as much as four instructions, and its stack is asked of the memory limit. `test`, `replace`, `search`, `split` and `match` with `g` make no text for a group that
   nobody gets. They have a short way for an object that nothing was changed of (`IsUntouched`) and the way of the standard for others.
 - **Texts.** All of `String` but `new String`. Upper and lower case come from tables of Unicode 17 (`CaseMappings.cs`), so they are the same on every runtime. `normalize` asks .NET, which knows only ASCII in a
-  program with invariant globalization, as `Host` is; `localeCompare` has the order of ICU for ASCII and code units for the rest.
- Unity's own (IL2CPP) agrees with V8 for all accented Latin, Greek and Cyrillic letters and Hangul, and differs for some 600 rare characters: compatibility forms of Chinese ones, Balinese, most above 0xFFFF.
+  program with invariant globalization, as `Host` is; `localeCompare` has the order of ICU for ASCII and code units for the rest. Unity's own (IL2CPP) agrees with V8 for all accented Latin, Greek and Cyrillic letters and Hangul, and differs for some 600 rare characters: compatibility forms of Chinese ones, Balinese, most above 0xFFFF.
 - **The language.** Functions with defaults, rest and patterns; arrow functions, which take `this`, `super` and `arguments` with them; classes with `extends`, `super`, fields, static blocks,
   accessors, computed and private names; destructuring; spread; `switch`, `for-in`, `for-of`, labels, `?.`, `??`, templates and all assignment operators. `language.js` has 106 lines that agree
   with Node.

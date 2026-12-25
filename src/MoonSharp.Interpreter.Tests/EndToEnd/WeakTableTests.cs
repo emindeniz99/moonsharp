@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using NUnit.Framework;
 
@@ -276,6 +277,127 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				Assert.LessOrEqual(Left(s, "t = weak('k') for i = 1, N do local x = {} t[x] = true x.cache = weak('" + mode + "') x.cache[world()] = { x } end"), Few, mode);
 				GC.KeepAlive(world);
 			}
+		}
+
+		private static int Listed(Script s)
+		{
+			return ((List<WeakReference>)typeof(Script).GetField("m_WeakTables", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(s)).Count;
+		}
+
+		// Each setmetatable with a __mode added a WeakReference: a sandboxed script took the whole process down.
+		[Test]
+		public void Weak_ATableIsListedOnce()
+		{
+			foreach (bool registers in new[] { true, false })
+			{
+				foreach (string code in new[]
+				{
+					"local mt, t = { __mode = 'k' }, {} for i = 1, 300000 do setmetatable(t, mt) end",
+					"local t = {} for i = 1, 300000 do setmetatable(t, { __mode = 'k' }) end",
+					"local t = {} for i = 1, 100000 do setmetatable(t, nil) setmetatable(t, { __mode = 'v' }) end",
+				})
+				{
+					Script s = NewScript(false);
+					s.Options.RegisterVm = registers;
+					s.DoString(code);
+					Assert.AreEqual(1, Listed(s), code);
+				}
+			}
+		}
+
+		// Of tables that live shortly, the list has those that live and those that no collection has seen yet.
+		[Test]
+		public void Weak_TheListStaysInProportion()
+		{
+			Script s = NewScript(false);
+			int most = 0;
+			s.Globals["look"] = (Action)(() =>
+			{
+				GC.Collect();
+				s.DoString("for i = 1, 3000 do setmetatable({}, mt) end");
+				most = Math.Max(most, Listed(s));
+			});
+			s.DoString("mt, held = { __mode = 'k' }, {} for i = 1, 1000 do held[i] = setmetatable({}, mt) end for i = 1, 200 do look() end");
+			Assert.GreaterOrEqual(most, 1000);
+			Assert.Less(most, 20000, "of 601,000");
+		}
+
+		[Test]
+		public void Weak_ListedTablesCountForTheMemoryLimit()
+		{
+			Script s = NewScript(false);
+			s.DoString("mt, held = { __mode = 'k' }, {} for i = 1, 1000 do held[i] = {} end");
+			long before = s.MeasureMemory();
+			s.DoString("for i = 1, 1000 do setmetatable(held[i], mt) end");
+			Assert.Greater(s.MeasureMemory() - before, 50000);
+
+			// Tables that nothing holds do not end in an error, however many.
+			s = Script.CreateSandboxed(CoreModules.Preset_SoftSandbox | CoreModules.Metatables, 0, 4000000);
+			s.DoString("local mt = { __mode = 'k' } for i = 1, 200000 do setmetatable({}, mt) end");
+			var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local mt, held = { __mode = 'k' }, {} for i = 1, 1e9 do held[i] = setmetatable({}, mt) end"));
+			StringAssert.Contains("not enough memory", ex.Message);
+		}
+
+		// A stop comes before the first entry is taken out.
+		[Test]
+		public void Weak_LimitsStopACollection()
+		{
+			foreach (bool registers in new[] { true, false })
+			{
+				Script s = null;
+				var stops = new long[2];
+
+				// A limit of instructions, which counts them, stops at the same one each time. Nothing can go here: on Mono an entry that stays
+				// for a while would be one step more.
+				for (int k = 0; k < 2; k++)
+				{
+					s = NewScript();
+					s.Options.RegisterVm = registers;
+					s.DoString("t = weak('k') keep = {} for i = 1, 30000 do keep[i] = {} t[keep[i]] = i end");
+					s.Options.InterruptHandler = n => { stops[k] = n; return n > 2000000; };
+					Assert.Throws<ScriptInterruptedException>(() => s.DoString("rounds = 0 while rounds < 25 do collectgarbage() rounds = rounds + 1 end"));
+					s.Options.InterruptHandler = null;
+				}
+
+				Assert.AreEqual(stops[0], stops[1]);
+
+				// The walk alone takes longer than this.
+				s.DoString("for i = 1, 60000 do t[{}] = i end");
+				double all = s.DoString("return (count(t))").Number;
+				s.TimeLimitMs = 1;
+				Assert.Throws<ScriptInterruptedException>(() => s.DoString("collectgarbage()"));
+				s.TimeLimitMs = 0;
+				Assert.AreEqual(all, s.DoString("return (count(t))").Number);
+
+				for (int limit = 1; limit < 60; limit += 7)
+				{
+					s.DoString("for i = 1, 60000 do t[{}] = i end");
+					s.TimeLimitMs = limit;
+
+					try { s.DoString("while true do collectgarbage() end"); }
+					catch (ScriptInterruptedException) { }
+
+					s.TimeLimitMs = 0;
+					Assert.IsTrue(s.DoString("local n = 0 for k, v in pairs(t) do n = n + 1 if type(k) ~= 'table' or type(v) ~= 'number' or t[k] ~= v then return false end end "
+						+ "for _, x in ipairs(keep) do if not t[x] then return false end end return n >= #keep").Boolean, "limit " + limit);
+				}
+
+				Assert.LessOrEqual(Left(s, ""), 30000 + Few);
+			}
+		}
+
+		// The word in a dump counts as in a text.
+		[Test]
+		public void Weak_InADump()
+		{
+			Script s = NewScript(false);
+			var stream = new System.IO.MemoryStream();
+			s.Dump(s.LoadString("t = setmetatable({}, { __mode = 'k' }) for i = 1, N do t[{}] = i end late = {} setmetatable(late, meta) meta.__mode = 'k' for i = 1, N do late[{}] = i end"), stream);
+			Script other = NewScript(false);
+			other.DoString("meta = {}");
+			Elsewhere(() => { stream.Position = 0; other.DoStream(stream); });
+			Assert.LessOrEqual(Left(other, ""), Few);
+			Assert.LessOrEqual(other.DoString("return count(late)").Number, Few);
 		}
 
 		// A field that was set to nil keeps its key until the next new one, for next.

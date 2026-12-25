@@ -101,6 +101,9 @@ namespace JsEngine
 			}
 		}
 
+		// As Math.Pow but for two cases.
+		static double Power(double x, double y) { return double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y) ? double.NaN : Math.Pow(x, y); }
+
 		// StringToNumber.
 		static double ParseNumber(string s)
 		{
@@ -316,7 +319,7 @@ namespace JsEngine
 				case 7: x = ToInt32(x) ^ ToInt32(y); break;
 				case 8: x = ToInt32(x) << (ToInt32(y) & 31); break;
 				case 9: x = ToInt32(x) >> (ToInt32(y) & 31); break;
-				case 11: x = double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y) ? double.NaN : Math.Pow(x, y); break;
+				case 11: x = Power(x, y); break;
 				default: x = (uint)ToInt32(x) >> (ToInt32(y) & 31); break;
 			}
 

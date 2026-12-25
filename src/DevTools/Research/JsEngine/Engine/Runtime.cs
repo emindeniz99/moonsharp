@@ -760,7 +760,7 @@ namespace JsEngine
 							{
 								int at = (int)key.Number;
 
-								if (at == key.Number && (uint)at < (uint)o.Length)
+								if (at == key.Number && (uint)at < (uint)o.Length && o.Odd == null)
 								{
 									o.Items[at].Set(ref value);
 									continue;

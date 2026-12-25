@@ -3,8 +3,8 @@
 This repository is a GitHub fork of
 [moonsharp-devs/moonsharp](https://github.com/moonsharp-devs/moonsharp). It
 keeps MoonSharp's namespace, public API, package id (`org.moonsharp.moonsharp`)
-and licence (BSD-3-Clause). Generic fixes go upstream as small pull requests;
-everything else stays in clearly separate directories.
+and licence (BSD-3-Clause). It has changed most of the interpreter since. What could go upstream is marked below; nothing has
+gone there yet, and nothing goes without the owner's approval ([AGENTS.md](../AGENTS.md)).
 
 ## Base
 
@@ -14,7 +14,8 @@ everything else stays in clearly separate directories.
 | Latest upstream release tag `v3.0.0-beta.1` | `7b2e3e4b981ebae1e78a1c3c2e936d461d1ef105` | 2026-03-03 |
 
 At the base, `Script.VERSION` is `3.0.0.0` and `Script.LUA_VERSION` is `5.2` (the fork's is `5.5`, its default).
-MoonSharp 3 is not Lua 5.3: numbers are doubles and there is no integer subtype.
+MoonSharp 3 of the original is not Lua 5.3: its numbers are doubles, without integers. Scripts of this fork have integers when they run
+Lua 5.5. How fast the base was: [baseline.md](baseline.md).
 
 ## Remotes
 
@@ -33,12 +34,14 @@ Bring upstream in with a merge commit; never rebase or force-push `master`.
 - A behaviour fix carries a test that fails before it.
 - A performance change carries before/after numbers from
   `src/DevTools/Benchmarks` (`ab` mode interleaves the two builds).
-- Fork-only code lives in `src/Hosting` and `docs/hosting.md`. Upstream pull
-  requests never include it.
+- An upstream pull request holds one fix for the interpreter and its test, never something of `src/Hosting`.
 - Public commits and pull requests use generic examples and synthetic
   fixtures only.
 
 ## Divergence from upstream
+
+The first pull requests, which are the ones that upstream could take as they are. Everything later is in
+[CHANGELOG.md](../CHANGELOG.md) and [MIGRATING.md](MIGRATING.md).
 
 | Change | Fork PR | In fork `master` | Upstream candidate | Upstream reference |
 |---|---|---|---|---|
@@ -46,7 +49,7 @@ Bring upstream in with a merge commit; never rebase or force-push `master`.
 | Benchmarks (lifecycle, hot calls, A/B builds, native-Lua workloads) | [#2](https://github.com/emindeniz99/moonsharp/pull/2) | merged | yes | |
 | Allocate VM stacks on demand | [#3](https://github.com/emindeniz99/moonsharp/pull/3) | merged | yes | [#304](https://github.com/moonsharp-devs/moonsharp/issues/304) |
 | JSON numbers, string case and string order independent of culture | [#4](https://github.com/emindeniz99/moonsharp/pull/4) | merged | yes (the order change needs a maintainer decision) | none yet |
-| Hosting: JSON host, browser, Java worker, fixtures | [#5](https://github.com/emindeniz99/moonsharp/pull/5) | open | no (fork-only) | |
+| Hosting: JSON host, browser, Java worker, fixtures | [#5](https://github.com/emindeniz99/moonsharp/pull/5) | merged | no (fork-only) | |
 | Keep source locations in binary dumps | [#6](https://github.com/emindeniz99/moonsharp/pull/6) | merged | yes | [#348](https://github.com/moonsharp-devs/moonsharp/issues/348) |
 | Baseline, upstream tracking, comparison with native Lua | [#7](https://github.com/emindeniz99/moonsharp/pull/7) | merged | no (fork docs) | |
 | `io` on browser WebAssembly, trim descriptor, `io.read("*n")` culture, remove unused `ExecutionState` | [#8](https://github.com/emindeniz99/moonsharp/pull/8) | merged | yes | none yet |
@@ -73,8 +76,8 @@ the standard library disappearing from trimmed apps, culture-dependent
   methods: open; maintainers prefer explicit wrappers. Not duplicated here.
 - [#300](https://github.com/moonsharp-devs/moonsharp/issues/300) integers and
   [#334](https://github.com/moonsharp-devs/moonsharp/pull/334) bitwise
-  operators: #334 targets `legacy/2.0`. A native integer subtype is a VM
-  change and needs an upstream design discussion first.
+  operators: #334 targets `legacy/2.0`. This fork has both in Lua 5.5 scripts. For upstream it is a change of the VM and
+  needs a design discussion first.
 - The [`luau` branch](https://github.com/moonsharp-devs/moonsharp/tree/luau) (last commit `ab172c2`, 2026-08-04) adds
   Luau's syntax. Ported by meaning on `feat/luau-syntax`, a commit for each of its commits with its author and link, with the
   same public names (`LuauFeatures`, `ScriptOptions.LuauFeatures`, `--luau`) and its tests. Different here: `//` is

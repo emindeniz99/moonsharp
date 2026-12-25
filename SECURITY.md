@@ -22,15 +22,16 @@ not in a public issue. Include:
 ## Scope
 
 - A script runs with what the host grants it. The modules a `Script` gets
-  (`CoreModules`), the CLR types the host registers and the per-call instruction
-  and time limits of the hosting contract ([docs/hosting.md](docs/hosting.md))
-  set what a script can reach and how long it can run.
+  (`CoreModules`), the CLR types the host registers, and the limits on time,
+  instructions and memory that the host sets
+  ([docs/safe-scripts.md](docs/safe-scripts.md)) decide what a script can reach, how
+  long it can run and how much it can hold. All limits are off until the host sets them.
 - In scope: a script that reaches something its host did not grant, that ends or
   corrupts the host process instead of raising a Lua error, or that gets past the
   hosting limits; and flaws in the hosting transports (JSON contract, JNI shim,
   browser worker).
 - Out of scope: what a host exposes on purpose. A script that can call a
   registered type, or that has the `io`, `os` or `load` modules, can do whatever
-  those allow. A memory limit per script does not exist yet
-  ([docs/ROADMAP.md](docs/ROADMAP.md)), so unbounded allocation is a known gap
-  rather than a new finding.
+  those allow. Bytecode is trusted input: MoonSharp does not check it. That, and what
+  the limits do not count, is in
+  [What is not protected](docs/safe-scripts.md#what-is-not-protected).

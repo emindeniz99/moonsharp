@@ -187,11 +187,13 @@ namespace MoonSharp.Interpreter.CoreLib
 			if (args.Count < 1) throw ScriptRuntimeException.BadArgumentValueExpected(0, "tostring");
 
 			DynValue v = args[0];
-			DynValue tail = executionContext.GetMetamethodTailCall(v, "__tostring", v);
+			DynValue meta = executionContext.GetMetamethod(v, "__tostring");
 
-			if (tail == null || tail.IsNil())
+			// Before the call is prepared: its array of arguments would be garbage for every number.
+			if (meta == null)
 				return executionContext.Result(v.ToPrintStringPlain());
 
+			DynValue tail = DynValue.NewTailCallReq(meta, v);
 			tail.TailCallData.Continuation = s_FirstResult;
 
 			return tail;
@@ -320,7 +322,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				else if (executionContext.Lua55)
 					throw ScriptRuntimeException.BadArgument(0, "tonumber", DataType.String, DataType.Number, false);
 				else
-					ee = DynValue.NewString(NumberFormatting.ToShortestString(args[0].Number));
+					ee = DynValue.NewString(NumberFormatting.ToLua52String(args[0].Number));
 
 				if (bb < 2 || bb > 36)
 					throw new ScriptRuntimeException("bad argument #2 to 'tonumber' (base out of range)");

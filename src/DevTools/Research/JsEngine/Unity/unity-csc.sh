@@ -19,7 +19,7 @@ for kind in editor player; do
   csc "$o/JsEngine.dll" "$package/Runtime" "-define:$d"
   csc "$o/JsEngine.Unity.dll" "$package/Components" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll"
   [ $kind = editor ] && csc "$o/JsEngine.Editor.dll" "$package/Editor" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
-  [ $kind = player ] && csc "$out/NoPhysics.dll" "$package/Components" "-define:${d//;JSENGINE_PHYSICS*2D/}" "${r[@]}" "-r:$o/JsEngine.dll" # a project without the modules
+  [ $kind = player ] && mkdir -p "$out/no-physics" && csc "$out/no-physics/JsEngine.Unity.dll" "$package/Components" "-define:${d//;JSENGINE_PHYSICS*2D/}" "${r[@]}" "-r:$o/JsEngine.dll" # a project without the modules
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"
 done

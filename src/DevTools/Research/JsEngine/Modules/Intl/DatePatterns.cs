@@ -46,7 +46,7 @@ namespace JsEngine
 
 		const int Numeric = 0x100, Narrow = -0x101, Short = -0x103, Long = -0x104, Delta = 0x10;
 		const int DateMask = (1 << (int)DateField.DayPeriod) - 1, AllMask = (1 << (int)DateField.Count) - 1;
-		static readonly string[] s_Appended = { "Era", "Year", "Month", "Day-Of-Week", "Day", "", "Hour", "Minute", "Second", "", "Timezone" };
+		static readonly string[] s_Appended = { "Era", "Year", "Month", "Day-Of-Week", "Day", "Dayperiod", "Hour", "Minute", "Second", "Fraction", "Timezone" };
 
 		public DatePatterns(LocaleData data)
 		{
@@ -61,10 +61,6 @@ namespace JsEngine
 			{
 				Add(dates[k], null);
 				Add(times[k], null);
-
-				// Of "h:mm:ss a" also "mm:ss".
-				if (k == 2)
-					AddMinutes(times[k]);
 			}
 
 			foreach (string skeleton in data.Keys("g.s."))
@@ -88,14 +84,6 @@ namespace JsEngine
 				k++;
 
 			return e.Skeleton.Letters[k];
-		}
-
-		void AddMinutes(string time)
-		{
-			int from = time.IndexOf('m'), to = time.LastIndexOf('s') + 1;
-
-			if (from >= 0 && to > from)
-				Add(time.Substring(from, to - from), null);
 		}
 
 		void Add(string pattern, string named)
@@ -336,18 +324,19 @@ namespace JsEngine
 			return best;
 		}
 
-		// The best pattern for some parts, and beside it what it does not have. Null for no parts.
+		// The best pattern for some parts, and beside it what it does not have. Null for no parts. ICU adds only one pattern, so that a part of an odd choice can be missing: every
+		// browser has it like that, and the ugly brackets too.
 		string Appended(Skeleton wanted, int mask)
 		{
 			if (mask == 0)
 				return null;
 
-			int missing, extra, last = 0;
+			int missing, extra;
 			Entry e = Nearest(wanted, mask, out missing, out extra);
 			string result = Adjust(e.Pattern, e, wanted, false);
 			const int fraction = 1 << (int)DateField.Fraction, second = 1 << (int)DateField.Second;
 
-			while (missing != 0 && missing != last)
+			for (bool isOver = false; missing != 0 && !isOver;)
 			{
 				if ((missing & (second | fraction)) == fraction && (mask & (second | fraction)) == (second | fraction))
 				{
@@ -364,12 +353,9 @@ namespace JsEngine
 				while (found >> top + 1 != 0)
 					top++;
 
-				string append = m_Data.Find("g.append." + s_Appended[top]);
-
-				if (append != null)
-					result = append.Replace("{0}", result).Replace("{1}", more).Replace("{2}", "'" + LocaleData.Labelled(m_Data.Find("g.names"), s_Appended[top]) + "'");
-
-				last = before;
+				string append = m_Data.Find("g.append." + s_Appended[top]) ?? "{0} ├{2}: {1}┤", name = LocaleData.Labelled(m_Data.Find("g.names"), s_Appended[top]) ?? "F14";
+				result = append.Replace("{0}", result).Replace("{1}", more).Replace("{2}", "'" + name + "'");
+				isOver = true;
 			}
 
 			return result;

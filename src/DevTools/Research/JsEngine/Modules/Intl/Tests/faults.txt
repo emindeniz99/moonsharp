@@ -1,0 +1,219 @@
+# Planted faults for faults.py, in the format of ../../../Tests/faults/faults.txt: each breaks one place in a way that a programmer could. test: the file that should notice it.
+
+== round-half: a half goes down for a negative number with halfCeil's rule
+file Digits.cs
+test rounding
+- case RoundingMode.HalfCeil: return !isNegative;
++ case RoundingMode.HalfCeil: return isNegative;
+
+== round-even: halfEven looks at the wrong neighbour
+file Digits.cs
+test rounding
+- default: return isOdd;
++ default: return !isOdd;
+
+== round-rest: 0.125000001 counts as a half
+file Digits.cs
+test rounding
+- for (int k = Math.Max(keep, 0) + 1; k < Count; k++)
++ for (int k = Math.Max(keep, 0) + 2; k < Count; k++)
+
+== round-carry: 9.99 becomes 0.0
+file Digits.cs
+test numbers
+- Point++;
+- k = 0;
++ k = 0;
+
+== group-next: 12,34,567 as 1,234,567
+file NumberFormatter.cs
+test numbers
+- next = before < 0 ? first : last - before - 1;
++ next = first;
+
+== group-least: Spanish writes 1.234 instead of 1234
+file NumberFormatter.cs
+test numbers
+- m_Least = Grouping == Grouping.Always ? 1 : Grouping == Grouping.Min2 ? Math.Max(2, least) : least;
++ m_Least = Grouping == Grouping.Always ? 1 : Grouping == Grouping.Min2 ? 2 : 1;
+
+== compact-carry: 999,999 stays 1000K
+file NumberFormatter.cs
+test numbers
+- if (other != r.Exponent)
++ if (false)
+
+== compact-largest: numbers beyond the last pattern
+file NumberFormatter.cs
+test numbers
+- string pattern = CompactPattern("other", Math.Min(magnitude, m_Largest));
++ string pattern = CompactPattern("other", Math.Min(magnitude, 14));
+
+== currency-gap: CHF 5 without the space
+file NumberFormatter.cs
+test numbers
+- if (hasGap && isBefore)
++ if (hasGap && !isBefore && isAbout)
+
+== accounting: brackets without accounting
+file NumberFormatter.cs
+test numbers
+- pattern = pattern.Split('|')[IsAccounting ? 1 : 0];
++ pattern = pattern.Split('|')[1];
+
+== sign-zero: exceptZero writes a sign for zero
+file NumberFormatter.cs
+test numbers
+- case SignDisplay.ExceptZero: r.Sign = d.IsZero || d.IsNaN ? 0 : isNegative ? -1 : 1; break;
++ case SignDisplay.ExceptZero: r.Sign = d.IsNaN ? 0 : isNegative ? -1 : 1; break;
+
+== range-shared: 3 € – 5 € with one sign too few
+file NumberFormatter.cs
+test rounding
+- isShared &= left.Length + right.Length > 1;
++ isShared &= left.Length + right.Length > 0;
+
+== unit-per: kilometers per hour takes the wrong plural
+file NumberFormatter.cs
+test units
+- return Data.Find("u.", UnitWidth, "per").Replace("{0}", upper).Replace("{1}", single);
++ return Data.Find("u.", UnitWidth, "per").Replace("{0}", single).Replace("{1}", upper);
+
+== plural-range: 3..4 ends before its last number
+file PluralRule.cs
+test plurals
+- found |= value >= from && value <= to && Math.Floor(value) == value;
++ found |= value >= from && (value < to || from == to && value == to) && Math.Floor(value) == value;
+
+== plural-or: a rule with "or" is over after its first part
+file PluralRule.cs
+test plurals
+- if (!Word(rule, ref at, "or"))
++ if (true)
+
+== plural-decimals: 1.0 counts as 1
+file Digits.cs
+test plurals
+- var o = new Operands { V = Math.Max(0, decimals - exponent), E = Math.Max(0, exponent) };
++ var o = new Operands { V = 0, E = Math.Max(0, exponent) };
+
+== list-two: two elements with the pattern for more
+file ListFormat.cs
+test lists
+- AddBetween(f, items.Count == 2 ? f.Two : k == 1 ? f.Start : k == items.Count - 1 ? f.End : f.Middle, items[k], to);
++ AddBetween(f, k == 1 ? f.Start : k == items.Count - 1 ? f.End : f.Middle, items[k], to);
+
+== list-spanish: e before hielo
+file ListFormat.cs
+test lists
+- return (s[0] | 32) == 'h' && s.Length > 1 && (s[1] | 32) == 'i' && (s.Length == 2 || (s[2] | 32) != 'a' && (s[2] | 32) != 'e');
++ return (s[0] | 32) == 'h' && s.Length > 1 && (s[1] | 32) == 'i';
+
+== relative-zero: in 0 days for -0
+file RelativeTimeFormat.cs
+test lists
+- bool isPast = value < 0 || value == 0 && 1 / value < 0;
++ bool isPast = value < 0;
+
+== date-era: the year 0 is no year before Christ
+file DateTimeFormatter.cs
+test dates-random
+- static int EraOf(Clock c) { return c.Year > 0 ? 1 : 0; }
++ static int EraOf(Clock c) { return c.Year >= 0 ? 1 : 0; }
+
+== date-century: the 29th of February 1900
+file DateTimeFormatter.cs
+test dates-random
+- int inPeriod = (int)(z - period * 146097), year = (inPeriod - inPeriod / 1460 + inPeriod / 36524 - inPeriod / 146096) / 365;
++ int inPeriod = (int)(z - period * 146097), year = (inPeriod - inPeriod / 1460) / 365;
+
+== date-noon: 12 at night is 0 at noon
+file DateTimeFormatter.cs
+test dates
+- Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : (c.Hour + 11) % 12 + 1, length, Field.Hour, to);
++ Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : c.Hour % 12, length, Field.Hour, to);
+
+== date-period: the evening begins an hour late
+file DateTimeFormatter.cs
+test dates
+- if (from < end ? c.Hour >= from && c.Hour < end : c.Hour >= from || c.Hour < end)
++ if (from < end ? c.Hour > from && c.Hour < end : c.Hour >= from || c.Hour < end)
+
+== date-best: a pattern with a part too much is as good as one with a part too little
+file DatePatterns.cs
+test dates-random
+- distance += 0x10000;
++ distance += 0x1000;
+
+== zone-minutes: GMT+5 for +05:30
+file DateTimeFormatter.cs
+test dates-random
+- if (isLong || minutes > 0 || seconds > 0)
++ if (isLong || seconds > 0)
+
+== range-half-day: 10 to 13 o'clock differ in their hour alone
+file DateTimeFormatter.cs
+test date-ranges
+- DateField largest = EraOf(a) != EraOf(b) ? DateField.Era : a.Year != b.Year ? DateField.Year : a.Month != b.Month ? DateField.Month : a.Day != b.Day ? DateField.Day : a.Hour / 12 != b.Hour / 12 ? DateField.DayPeriod
++ DateField largest = EraOf(a) != EraOf(b) ? DateField.Era : a.Year != b.Year ? DateField.Year : a.Month != b.Month ? DateField.Month : a.Day != b.Day ? DateField.Day : false ? DateField.DayPeriod
+
+== duration-carry: 1,500 milliseconds are no second and a half
+file DurationFormat.cs
+test durations
+- whole += nanos / 1000000000;
++ whole += 0;
+
+== duration-sign: each unit of a negative duration has a sign
+file DurationFormat.cs
+test durations
+- showsSign = false;
+- }
++ }
+
+== name-brackets: brackets within brackets
+file DisplayNames.cs
+test names
+- more = patterns[0].IndexOf('（') >= 0 ? more.Replace('（', '［').Replace('）', '］') : more.Replace('(', '[').Replace(')', ']');
++
+
+== tag-likely: minimize forgets to try the region
+file LanguageTag.cs
+test locales
+- var less = new LanguageTag { Language = Language, Region = k == 1 ? Region : "", Script = k == 2 ? Script : "" };
++ var less = new LanguageTag { Language = Language, Region = "", Script = k == 2 ? Script : "" };
+
+== tag-once: an old name leads to no second one
+file LanguageTag.cs
+test locales
+- for (int k = 0; k < 8 && RenameOnce(tags); k++) { }
++ RenameOnce(tags);
+
+== tag-attributes: an attribute that comes twice stays twice
+file LanguageTag.cs
+test locales
+- if (k == 0 || Attributes[k] != Attributes[k - 1])
++ if (true)
+
+== case-dot: I with a dot in Turkish
+file Texts.cs
+test texts
+- else if ((dot = MarkAfter(s, k, true)) < 0)
++ else if ((dot = -1) < 0)
+
+== limit-variants: a tag can have any number of variants
+file LanguageTag.cs
+test limits
+- public const int MostVariants = 32;
++ public const int MostVariants = int.MaxValue;
+
+== limit-held: the meter does not see the objects of Intl
+file IntlLibrary.cs
+test limits
+- meter.Count(Bytes);
++ meter.Count(0);
+
+== limit-list: the texts of a list that only C# holds
+file IntlLibrary.cs
+test limits
+- m_Held += bytes;
++ m_Held += 0;

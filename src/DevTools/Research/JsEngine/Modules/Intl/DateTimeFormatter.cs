@@ -67,8 +67,11 @@ namespace JsEngine
 
 			foreach (char letter in pattern)
 			{
-				hasMinutes |= letter == 'm';
-				hasSeconds |= letter == 's';
+				if (letter == '\'')
+					isQuoted = !isQuoted;
+
+				hasMinutes |= !isQuoted && letter == 'm';
+				hasSeconds |= !isQuoted && letter == 's';
 			}
 
 			for (int k = 0; k < pattern.Length;)

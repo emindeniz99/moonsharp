@@ -1,7 +1,7 @@
 // Durations in every language and style.
 (function () {
 	const languages = ["en", "tr", "de", "fr", "es", "pt", "ru", "ar", "hi", "ja", "ko", "zh", "en-AU", "es-MX", "ar-EG", "hi-u-nu-deva"], out = [];
-	const durations = [{ years: 1, months: 2, weeks: 3, days: 4, hours: 5, minutes: 6, seconds: 7, milliseconds: 8, microseconds: 9, nanoseconds: 10 }, { hours: 1, minutes: 5 }, { hours: 1, seconds: 5 }, { minutes: 5 }, { seconds: 61, milliseconds: 1500 }, { days: -3, hours: -4 }, { hours: -1, seconds: -3 },
+	const durations = [{ years: 1, months: 2, weeks: 3, days: 4, hours: 5, minutes: 6, seconds: 7, milliseconds: 8, microseconds: 9, nanoseconds: 10 }, { hours: 1, minutes: 5 }, { hours: 1, seconds: 5 }, { minutes: 5 }, { seconds: 61, milliseconds: 1500 }, { milliseconds: 999, microseconds: 1500, nanoseconds: 3000001 }, { seconds: 1, milliseconds: 999, microseconds: 999, nanoseconds: 1001 }, { days: -3, hours: -4 }, { hours: -1, seconds: -3 },
 		{ milliseconds: 123, microseconds: 456 }, { days: 0 }, { hours: 12345 }, { days: 2, seconds: 30 }, { seconds: 9007199254740991 - 1, nanoseconds: 999999999 }];
 	const all = [{}, { style: "long" }, { style: "narrow" }, { style: "digital" }, { hours: "numeric" }, { hours: "2-digit" }, { minutes: "2-digit" }, { milliseconds: "numeric" }, { style: "digital", fractionalDigits: 3 }, { style: "long", microseconds: "numeric", fractionalDigits: 2 }, { daysDisplay: "always" },
 		{ style: "digital", hoursDisplay: "auto" }, { style: "digital", hoursDisplay: "auto", minutesDisplay: "auto" }, { years: "long", days: "narrow" }, { seconds: "numeric" }, { style: "digital", days: "long", secondsDisplay: "auto" }];

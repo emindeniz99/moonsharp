@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Do the tests of Intl notice faults? Plants those of faults.txt, one at a time in a copy of the sources, and runs them.
+
+    faults.py [WORD...]         those with one of these words in the name, or all
+
+A fault is noticed when one of the files here gives other lines than without it, or when the limits fail; the file that the fault names comes first. Node is not
+needed: run check.sh before, which judges the unbroken program. Ends with 1 when a fault is not noticed, is no longer in the sources or does not compile.
+"""
+import importlib.util, queue, shutil, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("check", HERE.parents[2] / "Tests/faults/check.py")
+check = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(check)
+check.HERE = HERE  # of faults.txt
+MODULE, JOBS = "Modules/Intl", 4
+
+
+def main():
+    faults = [f for f in check.read_faults() if len(sys.argv) < 2 or any(w in f["name"] for w in sys.argv[1:])]
+    started, trees = time.time(), queue.Queue()
+    steps = {f.stem: (["run", f], 30) for f in sorted(HERE.glob("*.js"))}
+    steps["limits"] = (["limits"], 60)
+
+    with tempfile.TemporaryDirectory(prefix="intl-faults-") as temporary:
+        for k in range(JOBS):
+            tree = Path(temporary) / f"tree{k}/src/DevTools/Research"
+            for part in check.SOURCES[:3]:
+                shutil.copytree(check.REPOSITORY / part, tree.parents[2] / part, ignore=shutil.ignore_patterns("bin", "obj", "out"))
+            trees.put(tree)
+
+        def result(tree, name):
+            arguments, timeout = steps[name]
+            text, code = check.run(["dotnet", tree / "intl/intl-tests.dll", *arguments], timeout)
+            return code if name == "limits" else (text, code)  # the limits print times when one is wrong
+
+        build = lambda tree: check.build(tree, MODULE + "/Tests", "intl")
+        with ThreadPoolExecutor(JOBS) as pool:
+            wrong = [w for w in pool.map(build, list(trees.queue)) if w]
+            if wrong:
+                sys.exit("the sources without a fault: " + wrong[0])
+            clean = trees.queue[0]
+            expected = dict(zip(steps, pool.map(lambda name: result(clean, name), steps)))
+        bad = [name for name, got in expected.items() if (got if name == "limits" else got[1]) != 0]
+        if bad:
+            sys.exit("without a fault these fail: " + ", ".join(bad))
+
+        def judge(fault):
+            tree = trees.get()
+            fault = {**fault, "file": f"{MODULE}/{fault['file']}"}
+            path = tree / "JsEngine" / fault["file"]
+            before = path.read_bytes()
+            try:
+                wrong = check.plant(tree, fault) or build(tree)
+                if wrong:
+                    return "broken", wrong
+                order = sorted(steps, key=lambda name: (name != fault["test"], name == "limits"))
+                return next((("noticed", name) for name in order if result(tree, name) != expected[name]), ("NOT NOTICED", fault["what"]))
+            finally:
+                path.write_bytes(before)
+                trees.put(tree)
+
+        with ThreadPoolExecutor(JOBS) as pool:
+            all_of_them = list(zip(faults, pool.map(judge, faults)))
+    for fault, (how, note) in all_of_them:
+        print(f"{how:12} {fault['name']}: {note}" + ("" if how != "noticed" or note == fault["test"] else f", and not {fault['test']}"))
+    bad = sum(how != "noticed" for _, (how, _) in all_of_them)
+    print(f"{len(faults)} faults, {len(faults) - bad} noticed; {time.time() - started:.0f} s")
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

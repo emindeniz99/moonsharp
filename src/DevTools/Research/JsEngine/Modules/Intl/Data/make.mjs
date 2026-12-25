@@ -171,7 +171,7 @@ function dates(locale, out) {
 
 	// "2026 (day: 25)" says what a number is that no pattern has.
 	const fields = part("dates", locale, "dateFields").dates.fields;
-	out["g.names"] = ["Month", "Day", "Hour", "Minute", "Second"].map(k => k + ":" + fields[k.toLowerCase()].displayName).join("|");
+	out["g.names"] = ["Month", "Day", "Hour", "Minute", "Second", "Dayperiod"].map(k => k + ":" + fields[k.toLowerCase()].displayName).join("|");
 
 	for (const [skeleton, patterns] of Object.entries(d.intervalFormats))
 		out[skeleton === "intervalFormatFallback" ? "g.i" : "g.i." + skeleton] = typeof patterns === "string" ? patterns

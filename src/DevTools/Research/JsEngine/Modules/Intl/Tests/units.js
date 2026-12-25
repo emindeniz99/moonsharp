@@ -12,6 +12,16 @@
 				out.push(l + " " + unit + " " + unitDisplay + ": " + numbers.map(n => f.format(n)).join("; "));
 			}
 
+		// Those with a name of their own, and those that are put together.
+		for (const unit of ["kilometer-per-hour", "mile-per-gallon", "liter-per-kilometer", "byte-per-day", "gram-per-liter", "meter-per-minute", "day-per-week", "percent-per-year", "foot-per-inch", "liter-per-acre", "meter-per-degree", "byte-per-bit", "kilogram-per-hectare", "second-per-mile-scandinavian"])
+			for (const unitDisplay of ["long", "short", "narrow"]) {
+				if (unit === "percent-per-year" && unitDisplay !== "long")
+					continue; // ICU forgets the year
+
+				const f = new Intl.NumberFormat(l, { style: "unit", unit, unitDisplay });
+				out.push(l + " " + unit + " " + unitDisplay + ": " + numbers.map(n => f.format(n)).join("; "));
+			}
+
 		for (const currency of currencies)
 			for (const currencyDisplay of ["symbol", "narrowSymbol", "code", "name"]) {
 				if (l === "tr" && currency === "TRY" && currencyDisplay === "name")

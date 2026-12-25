@@ -15,6 +15,7 @@ static class Limits
 	{
 		"while (true) Intl.getCanonicalLocales(tag)",
 		"while (true) new Intl.Locale(tag).maximize()",
+		"while (true) try { Intl.getCanonicalLocales('en-' + v.join('-')) } catch (e) { }",
 		"while (true) Intl.getCanonicalLocales(keys)",
 		"while (true) Intl.getCanonicalLocales(list)",
 		"while (true) new Intl.NumberFormat(list)",

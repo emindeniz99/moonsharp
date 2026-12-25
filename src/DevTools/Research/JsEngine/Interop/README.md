@@ -150,32 +150,32 @@ Bytes for one, on .NET. `Tests/Program.cs` fails when they grow.
 ## Measured
 
 `Bench/Bench.cs` holds both engines in one program with the same class, as IL2CPP code (Unity 6000.0.85f1, x64). Best of six processes with 25 rounds of
-20,000, in ns with the loop, 2026-12-25, core 0dcd77b7, on a shared machine. The quotients of the six processes differ by up to 0.11. The last three columns are with the incremental collector, which
+20,000, in ns with the loop, 2026-12-25, core 67423b68, on a shared machine. The quotients of the six processes differ by up to 0.10. The last three columns are with the incremental collector, which
 Unity has on by default. Bytes are the same in both.
 
 | | MoonSharp | here | times | bytes, MoonSharp | bytes, here | MoonSharp, incremental | here | times |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `call_method`, `u.add(i, 2)` | 99.4 | 38.2 | 0.38 | 0 | 0 | 111.9 | 46.4 | 0.41 |
-| `read_property` | 34.3 | 29.9 | 0.87 | 0 | 0 | 37.7 | 39.5 | 1.05 |
-| `write_property` | 29.5 | 33.9 | 1.15 | 0 | 0 | 50.2 | 41.8 | 0.83 |
-| `call_string` | 86.7 | 35.5 | 0.41 | 0 | 0 | 119.9 | 56.0 | 0.47 |
-| `call_struct`, a new object for the result | 293.7 | 152.4 | 0.52 | 96 | 128 | 328.4 | 215.4 | 0.66 |
-| `call_struct_into`, against the row above | 244.0 | 68.8 | 0.28 | 96 | 0 | 354.3 | 104.2 | 0.29 |
-| `read_list`, a property with 10 numbers | 2029.2 | 174.5 | 0.09 | 1670 | 296 | 3027.4 | 340.6 | 0.11 |
-| `pass_list`, 10 numbers to an `int[]` | 5733.1 | 152.6 | 0.03 | 1479 | 80 | 7200.1 | 254.4 | 0.04 |
-| `read_struct_field` | 33.6 | 10.3 | 0.31 | 0 | 0 | 39.5 | 9.9 | 0.25 |
-| `csharp_calls_numbers` | 191.3 | 76.7 | 0.40 | 0 | 0 | 231.0 | 85.7 | 0.37 |
-| `csharp_calls_object` | 262.7 | 87.1 | 0.33 | 64 | 0 | 378.1 | 95.7 | 0.25 |
-| the same, class not partial | 262.3 | 155.2 | 0.59 | 64 | 0 | 372.9 | 192.9 | 0.52 |
-| `csharp_calls_string` | 164.6 | 68.6 | 0.42 | 0 | 0 | 236.5 | 99.8 | 0.42 |
-| an empty loop | 3.9 | 5.4 | 1.38 | 0 | 0 | 4.2 | 5.6 | 1.33 |
+| `call_method`, `u.add(i, 2)` | 103.8 | 39.1 | 0.38 | 0 | 0 | 117.4 | 41.0 | 0.35 |
+| `read_property` | 34.9 | 29.3 | 0.84 | 0 | 0 | 39.0 | 39.3 | 1.01 |
+| `write_property` | 29.5 | 34.0 | 1.15 | 0 | 0 | 52.0 | 42.8 | 0.82 |
+| `call_string` | 87.2 | 34.6 | 0.40 | 0 | 0 | 121.0 | 47.3 | 0.39 |
+| `call_struct`, a new object for the result | 303.4 | 197.9 | 0.65 | 96 | 128 | 329.9 | 228.5 | 0.69 |
+| `call_struct_into`, against the row above | 236.1 | 76.1 | 0.32 | 96 | 0 | 355.1 | 98.6 | 0.28 |
+| `read_list`, a property with 10 numbers | 2000.8 | 162.8 | 0.08 | 1670 | 296 | 3102.2 | 378.0 | 0.12 |
+| `pass_list`, 10 numbers to an `int[]` | 5712.4 | 156.2 | 0.03 | 1479 | 80 | 7421.3 | 257.4 | 0.03 |
+| `read_struct_field` | 33.8 | 10.2 | 0.30 | 0 | 0 | 39.5 | 10.2 | 0.26 |
+| `csharp_calls_numbers` | 193.5 | 81.1 | 0.42 | 0 | 0 | 236.9 | 84.3 | 0.36 |
+| `csharp_calls_object` | 246.2 | 86.8 | 0.35 | 64 | 0 | 376.2 | 101.5 | 0.27 |
+| the same, class not partial | 249.0 | 157.6 | 0.63 | 64 | 0 | 382.2 | 190.5 | 0.50 |
+| `csharp_calls_string` | 164.1 | 72.0 | 0.44 | 0 | 0 | 238.6 | 102.4 | 0.43 |
+| an empty loop | 4.0 | 5.3 | 1.32 | 0 | 0 | 4.2 | 5.6 | 1.33 |
 
 - `call_struct_into` stands beside MoonSharp's `call_struct`: MoonSharp has no such form.
 - A property needed the engine to remember where a getter was found (`IsRemembered`); before that a write took 1.72 times MoonSharp's.
 - IL2CPP has a write barrier for each reference that goes into a struct, also on the stack. With one reference in `JsCall` in place of three, `read_property` fell
   from 46.7 to 30.9 with the incremental collector, on the core of f86a4d2f.
 - A call from C# takes about 27 ns more than before it kept the rules of `Engine`: one thread at a time, and an engine that works on after an exception of the host's console.
-- Not measured: the speed on ARM64, a phone, the editor's Mono, and what `JsEngine.Unity` adds to a game.
+- Not measured: the speed on ARM64, a phone, the editor's Mono. What the Unity package adds to a game is in [its README](../Unity/README.md).
 
 ```sh
 tools/upm/stage-local-package.sh   # in the root of the repository

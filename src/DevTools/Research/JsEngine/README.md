@@ -286,7 +286,7 @@ number, always by one or two last places (three for `cbrt`), 2026-12-25:
 | `hypot`, `sqrt` | 0 | 0 | 0 | 0 |
 
 .NET, Mono and IL2CPP on one x64 PC gave the same numbers, since all ask glibc; IL2CPP for ARM64 with glibc differs from that in 4% of `cbrt` and 0.02% of `asinh`. But glibc also chooses by processor: without FMA
-instructions 0.1% of `sin` differ and 0.04% of `pow`, so two PCs can disagree. musl is where the library of a Web build comes from. Not measured, because they are not to be had here: the libraries of Apple and Windows and
+instructions 0.1% of `sin` differ and 0.04% of `pow`, so two PCs can disagree. A Web build has a library made from musl. Not measured, because they are not to be had here: the libraries of Apple and Windows and
 those of real phones, whose Android has its own version. Expect the same of them.
 
 **For a game that runs in lockstep on several devices, or replays inputs**, one last digit is enough: it grows until a comparison goes the other way. Such a game needs
@@ -296,20 +296,41 @@ those of real phones, whose Android has its own version. Expect the same of them
 - `RandomSeed`, and no `Date.now()`, `performance.now()` or timers in what must repeat;
 - no numbers from Unity that are not the same either: `Mathf.Sin`, physics, `Time.deltaTime`.
 
-**The group** is fdlibm, which V8 has compiled in, so all but the power also give what Node and most browsers with V8 give (a build of V8 can take glibc's `sin` and `cos` instead). V8 asks the device for the power. That of
+**The group** is fdlibm, which V8 has compiled in, so all but the power also give what Node 24 gives (V8 can be built with glibc's `sin` and `cos` instead). V8 asks the device for the power. That of
 fdlibm misses the nearest double in 8.7% of 20,000 cases, `10 ** -5` among them, which would show as 0.000009999999999999999. The last step is therefore another here: 0.19%, at most 0.52 of a last place, glibc 0.05% and
 0.50, and all `10 ** k` from -200 to 200 are right. Checked against V8's C++ text, with the same last step, bit by bit: 460,000 usual arguments, 420,000 odd ones and 60,000 angles up to 1.8e308 with the 3,006 nearest to
 multiples of pi/2, on .NET, NativeAOT, Unity's Mono and as IL2CPP code for x64 and ARM64 (qemu). `Tests/same-math.js` keeps it so.
 
-It costs 15,356 bytes of machine code and 11,227 to download (ARM64, `-Os`, stripping High), and nothing if no code names it. ns for one call with its loop, x64, 2026-12-25:
+It costs 15,276 bytes of machine code and 15,317 to download (ARM64, `-Os`, stripping High), and nothing if no code names it. ns for a round of `sink += Math.sin(a[i])`, of which 20 to 22 are the loop's and 36
+QuickJS-ng's; the best of 5 runs in turn on one core, x64, 2026-12-25:
 
-| | `sin` | `cos` | `tan` | `atan2` | `exp` | `log` | `cbrt` | `x ** y` | `x ** 3` | `x ** 2` |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| NativeAOT, the device's | 50 | 50 | 50 | 70 | 30 | 30 | 55 | 60 | 50 | 30 |
-| with the group | 65 | 60 | 70 | 80 | 50 | 45 | 45 | 140 | 130 | 35 |
-| IL2CPP, the device's | 50 | 45 | 50 | 65 | 30 | 30 | 60 | 65 | 65 | 25 |
-| with the group | 55 | 55 | 65 | 65 | 50 | 45 | 55 | 130 | 125 | 30 |
-| QuickJS-ng | 80 | 75 | 90 | 110 | 70 | 60 | 85 | 110 | 60 | 60 |
+| | `sin` | `cos` | `tan` | `atan2` | `asin` | `exp` | `log` | `cbrt` | `x ** y` | `x ** 3` | `x ** 2` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| NativeAOT, the device's | 47 | 48 | 70 | 68 | 66 | 34 | 34 | 76 | 76 | 70 | 51 |
+| with the group | 60 | 60 | 90 | 74 | 68 | 57 | 48 | 66 | 152 | 152 | 59 |
+| IL2CPP, the device's | 45 | 45 | 66 | 64 | 59 | 33 | 32 | 76 | 82 | 76 | 40 |
+| with the group | 49 | 51 | 76 | 62 | 60 | 49 | 45 | 66 | 141 | 141 | 44 |
+| QuickJS-ng | 84 | 82 | 88 | 98 | 86 | 74 | 66 | 86 | 74 | 74 | 74 |
+
+**The speed of numbers and texts**, ns in the same kind of loop for one number (`sink += ('' + a[i]).length`), QuickJS-ng v0.19.0 with `clang -O2`. *Before* is what toString with a radix, `toPrecision` and
+`toExponential` took until they stopped to make arrays and to write digits that nobody sees:
+
+| | NativeAOT | IL2CPP | before | QuickJS-ng |
+|---|---:|---:|---:|---:|
+| `'' + x`: 0 to 7,000; 9 digits | 92, 94 | 117, 129 | 76, 74; 121, 137 | 92, 96 |
+| `'' + 123.45` | 109 | 156 | | 375 |
+| `'' + x` with 17 digits; `1.2e-100` | 180, 195 | 273, 297 | | 312, 1,750 |
+| `toFixed(2)`, `toFixed(0)` | 102, 96 | 144, 137 | | 117, 102 |
+| `toPrecision(4)`, `toExponential(3)` | 102, 106 | 148, 152 | 359, 367; 469, 453 | 129, 133 |
+| `toString(16)` of 9 digits | 137 | 141 | 609; 2,125 | 82 |
+| `toString(36)` of a fraction | 250 | 305 | 672; 2,250 | 391 |
+| `+'4242'`, `+'123.45'` | 62, 66 | 60, 66 | | 98, 152 |
+| `+` of 17 digits, `+'1.2e-100'` | 109, 164 | 133, 211 | | 211, 641 |
+| `parseFloat('123.45')`, `parseInt('123456789')` | 62, 86 | 66, 109 | | 160, 129 |
+| `JSON.stringify` of 1,000 whole numbers, of 123.45, of 17 digits | 55, 68, 144 | 106, 102, 250 | | 78, 359, 289 |
+| `JSON.parse` of the same | 38, 53, 109 | 44, 66, 141 | | 82, 109, 156 |
+
+Behind QuickJS-ng are the whole numbers as a text (from 0 to 1,023 the text is kept, which costs nothing) and `toString(16)`: as IL2CPP code a third of that is the new text, and each character that is written is checked.
 
 ## Typed arrays
 

@@ -11,28 +11,38 @@ namespace JsEngine.Generated
 		object JsObject { get; set; }
 	}
 
+	interface IHeldByHost
+	{
+		void LetGo();
+	}
+
 	// What one engine knows of the types of C#.
 	public sealed class JsRegistry
 	{
-		internal readonly Engine Engine;
-		internal readonly Runtime Runtime;
+		internal Engine Engine { get; private set; } // null after Dispose
+		internal Runtime Runtime { get; private set; }
 		readonly Dictionary<Type, JsClass> m_Classes = new Dictionary<Type, JsClass>();
 		readonly Dictionary<string, JsClass> m_Named = new Dictionary<string, JsClass>(); // as scripts name them
 		readonly Dictionary<Type, JsStruct> m_Structs = new Dictionary<Type, JsStruct>();
 		readonly Dictionary<Type, Func<JsFunctionHandle, Delegate>> m_Delegates = new Dictionary<Type, Func<JsFunctionHandle, Delegate>>();
 		// The script's object of a C# object whose class is not partial.
-		readonly ConditionalWeakTable<object, PlainObject> m_Objects = new ConditionalWeakTable<object, PlainObject>();
-		readonly ConditionalWeakTable<JsFunction, JsFunctionHandle> m_Handles = new ConditionalWeakTable<JsFunction, JsFunctionHandle>();
+		ConditionalWeakTable<object, PlainObject> m_Objects = new ConditionalWeakTable<object, PlainObject>();
+		ConditionalWeakTable<JsFunction, JsFunctionHandle> m_Handles = new ConditionalWeakTable<JsFunction, JsFunctionHandle>();
 
 #if UNITY_EDITOR
 		// A script has read a property with a struct as a new object: Transform.position.
 		internal Action<string> Copied;
 #endif
 
-		sealed class Link
+		sealed class Link : IHeldByHost
 		{
 			public JsRegistry Registry;
 			public PlainObject Object;
+
+			void IHeldByHost.LetGo() { Object = null; }
+
+			// Not that of another object: MemberwiseClone copies the link too.
+			public bool Is(JsRegistry registry, object o) { return Registry == registry && Object != null && Object.Data == o; }
 		}
 
 		internal JsRegistry(Engine engine, Runtime runtime)
@@ -91,42 +101,58 @@ namespace JsEngine.Generated
 
 		public JsStruct StructOf(Type type) { return m_Structs[type]; }
 
-		// The functions of scripts that events of C# have. The event keeps them; here is only what Dispose needs.
-		readonly List<WeakReference<JsFunctionHandle>> m_Listeners = new List<WeakReference<JsFunctionHandle>>();
+		// What C# can hold of the scripts: functions, and objects with fields of a script's class. C# keeps them; here is only what Dispose needs.
+		readonly List<WeakReference<IHeldByHost>> m_Held = new List<WeakReference<IHeldByHost>>();
 		int m_NextCleaning = 64;
 
-		internal void Listen(JsFunctionHandle handle)
+		internal void Note(IHeldByHost held)
 		{
-			JsFunctionHandle alive;
+			IHeldByHost alive;
 
-			if (m_Listeners.Count >= m_NextCleaning)
+			if (m_Held.Count >= m_NextCleaning)
 			{
-				m_Listeners.RemoveAll(l => !l.TryGetTarget(out alive));
-				m_NextCleaning = Math.Max(64, 2 * m_Listeners.Count);
+				m_Held.RemoveAll(h => !h.TryGetTarget(out alive));
+				m_NextCleaning = Math.Max(64, 2 * m_Held.Count);
 			}
 
-			m_Listeners.Add(new WeakReference<JsFunctionHandle>(handle));
+			m_Held.Add(new WeakReference<IHeldByHost>(held));
 		}
 
-		// Events of C# go on without the scripts, and keep nothing of them.
+		// Events, delegates and objects of C# go on without the scripts, and keep nothing of them: a static event would hold each engine that there ever was.
 		internal void Dispose()
 		{
-			foreach (WeakReference<JsFunctionHandle> listener in m_Listeners)
+			foreach (WeakReference<IHeldByHost> one in m_Held)
 			{
-				JsFunctionHandle handle;
+				IHeldByHost held;
 
-				if (listener.TryGetTarget(out handle))
-					handle.Function = null;
+				if (one.TryGetTarget(out held))
+					held.LetGo();
 			}
 
-			m_Listeners.Clear();
+			foreach (JsClass c in m_Classes.Values)
+				c.Shape.LetGo();
+
+			foreach (JsStruct s in m_Structs.Values)
+				s.LetGo(); // a delegate can have it
+
+			Results.Runtime = null;
+
+			m_Held.Clear();
+			m_Classes.Clear();
+			m_Named.Clear();
+			m_Structs.Clear();
+			m_Objects = null;
+			m_Handles = null;
+			Engine = null;
+			Runtime = null;
 		}
 
 		// ---- a script's class for an object that C# has made ----
 
 		object m_Waiting; // what the constructor of its exported class gives, in place of a new one
+		JsFunction m_WaitingFor; // the class whose super() asks: it can make other objects before
 
-		internal bool IsWaiting { get { return m_Waiting != null; } }
+		internal bool IsWaiting { get { return m_Waiting != null && Runtime.NewTarget == m_WaitingFor; } }
 
 		internal object TakeWaiting(JsClass c)
 		{
@@ -140,49 +166,57 @@ namespace JsEngine.Generated
 			PlainObject found;
 			var exported = o as IJsExported;
 
-			if (exported != null && exported.JsObject is Link link && link.Registry == this || m_Objects.TryGetValue(o, out found))
+			if (exported != null && exported.JsObject is Link link && link.Is(this, o) || m_Objects.TryGetValue(o, out found))
 				throw new InvalidOperationException("scripts have an object for this one already");
 
 			if (!type.IsConstructor)
 				return Runtime.FailType("the value is not a class");
 
+			object before = m_Waiting;
+			JsFunction beforeFor = m_WaitingFor;
+			bool ok = false;
 			m_Waiting = o;
+			m_WaitingFor = type;
 
 			try
 			{
-				return Runtime.Construct(type, at, 0, at) && (m_Waiting == null && Runtime.Stack[at].IsObject && ((PlainObject)Runtime.Stack[at].Object).Data == o
+				ok = Runtime.Construct(type, at, 0, at) && (m_Waiting == null && Runtime.Stack[at].IsObject && ((PlainObject)Runtime.Stack[at].Object).Data == o
 					|| Runtime.FailType("the class does not extend one of C#, or its constructor returns something else"));
+
+				if (ok && exported != null && exported.JsObject is Link made && made.Is(this, o))
+					Note(made); // it has the fields of a script's class
+
+				return ok;
 			}
 			finally
 			{
-				m_Waiting = null;
+				m_Waiting = before;
+				m_WaitingFor = beforeFor;
+
+				// The next try can go better.
+				if (!ok)
+				{
+					m_Objects.Remove(o);
+
+					if (exported != null && exported.JsObject is Link half && half.Is(this, o))
+						exported.JsObject = null;
+				}
 			}
 		}
 
-		readonly List<JsTask> m_Ended = new List<JsTask>(); // its own lock: any thread puts one in
+		readonly Queue<JsTask> m_Ended = new Queue<JsTask>(); // its own lock: any thread puts one in
 
 		internal void Later(JsTask task)
 		{
 			lock (m_Ended)
-				m_Ended.Add(task);
+				m_Ended.Enqueue(task);
 		}
 
-		// Settles the promises of the tasks that have ended.
-		internal void Settle()
+		// The next task that has ended, whose promise Engine.Tick settles.
+		internal JsTask TakeEnded()
 		{
-			JsTask[] ended;
-
 			lock (m_Ended)
-			{
-				if (m_Ended.Count == 0)
-					return;
-
-				ended = m_Ended.ToArray();
-				m_Ended.Clear();
-			}
-
-			foreach (JsTask task in ended)
-				task.Settle();
+				return m_Ended.Count == 0 ? null : m_Ended.Dequeue();
 		}
 
 		internal void SetObject(ref Value to, object value)
@@ -245,7 +279,7 @@ namespace JsEngine.Generated
 			{
 				var link = exported.JsObject as Link;
 
-				if (link != null && link.Registry == this)
+				if (link != null && link.Is(this, o))
 					return link.Object;
 			}
 
@@ -267,7 +301,7 @@ namespace JsEngine.Generated
 			PlainObject made = Runtime.MakeExported(c.Shape, o);
 			var link = exported == null ? null : exported.JsObject as Link;
 
-			if (exported != null && (link == null || link.Registry.Engine.IsDisposed)) // an engine that is gone needs it no more
+			if (exported != null && (link == null || link.Registry.Engine == null || link.Object == null || link.Object.Data != o)) // an engine that is gone needs it no more
 				exported.JsObject = new Link { Registry = this, Object = made };
 			else
 				m_Objects.Add(o, made); // of somebody else, or it belongs to another engine already

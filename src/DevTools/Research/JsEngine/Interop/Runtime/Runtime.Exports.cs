@@ -138,9 +138,19 @@ namespace JsEngine
 			return o;
 		}
 
+		// To copy a list takes time too: a script can read one with a million numbers in each step of a loop.
+		internal void CountItems(int count)
+		{
+			CountOnly(count);
+
+			if ((m_MemoryLeft -= 16L * count) < 0)
+				m_Countdown = 0;
+		}
+
 		internal JsArray NewItems(int capacity)
 		{
-			Charge(JsArray.Bytes + 16 * capacity);
+			Charge(JsArray.Bytes);
+			CountItems(capacity);
 			return MakeArray(capacity == 0 ? Array.Empty<Value>() : new Value[capacity], 0);
 		}
 

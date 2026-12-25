@@ -767,13 +767,13 @@ namespace JsEngine
 			if (trace != null && trace.Refused != null)
 			{
 				m_ThrownIn = null;
-				m_Stopped = false;
+				m_Stopped &= m_NativeDepth > 0;
 				return trace.Refused;
 			}
 
 			JsFunction f = m_ThrownIn;
 			int pc = m_ThrownPc;
-			bool isLimit = m_Stopped && trace != null;
+			bool isLimit = m_Stopped && trace != null, isStopped = m_Stopped && m_NativeDepth > 0; // a script waits below: it ends too
 			m_Stopped = false;
 
 			// The error of a limit has no time and no memory left for a method.
@@ -781,6 +781,8 @@ namespace JsEngine
 
 			if (text == null)
 				text = "an error without a text";
+
+			m_Stopped = isStopped;
 
 			if (trace != null)
 			{

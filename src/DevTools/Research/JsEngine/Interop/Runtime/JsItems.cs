@@ -21,7 +21,7 @@ namespace JsEngine.Generated
 		{
 			if (m_Array.Length == m_Array.Items.Length)
 			{
-				m_Registry.Runtime.Charge(16 * (m_Array.Length + 4));
+				m_Registry.Runtime.CountItems(m_Array.Length + 4);
 				Array.Resize(ref m_Array.Items, 2 * m_Array.Length + 4);
 			}
 

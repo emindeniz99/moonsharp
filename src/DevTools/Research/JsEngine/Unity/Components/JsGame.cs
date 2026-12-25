@@ -357,8 +357,13 @@ namespace JsEngine
 
 		static bool ReadFile(string path, out string code)
 		{
-			s_Files[path] = File.GetLastWriteTimeUtc(path);
 			code = null;
+
+			// A script cannot read the disk of who develops the game: import "../../../notes.json".
+			if (!path.StartsWith("Assets/", StringComparison.Ordinal) && !path.StartsWith("Packages/", StringComparison.Ordinal) || Array.IndexOf(path.Split('/', '\\'), "..") >= 0)
+				return false;
+
+			s_Files[path] = File.GetLastWriteTimeUtc(path);
 
 			if (!File.Exists(path))
 				return false;

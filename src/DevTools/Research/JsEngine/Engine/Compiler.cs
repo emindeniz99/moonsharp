@@ -796,7 +796,7 @@ namespace JsEngine
 			if (v.IsNumber && v.Number != 0 && !double.IsNaN(v.Number) && v.Object == null)
 			{
 				for (k = 0; k < m_K.Count && k < Searched; k++)
-					if (m_K.Items[k].IsNumber && m_K.Items[k].Number == v.Number)
+					if (m_K.Items[k].IsNumber && m_K.Items[k].Number == v.Number && m_K.Items[k].Object == null) // the -1 of ~ is another one
 						return k;
 
 				return k < Searched ? NewConstant(v) : Constant(BitsOf(v.Number), v);
@@ -807,7 +807,7 @@ namespace JsEngine
 				string s = m_Runtime.NameOf((string)v.Object, true).Text;
 
 				for (k = 0; k < m_K.Count && k < Searched; k++)
-					if ((object)s == m_K.Items[k].Object)
+					if ((object)s == m_K.Items[k].Object && m_K.Items[k].IsText)
 						return k;
 
 				return k < Searched ? NewConstant(Value.Of(s)) : Constant("t" + s, Value.Of(s));

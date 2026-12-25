@@ -311,4 +311,10 @@ stops "$T" 200 $all 'const a = new BigInt64Array(1000); while (true) a.sort((x, 
 stops "$T" 200 $all 'const a = Array.from({ length: 100000 }, (_, k) => BigInt(k)); while (true) new BigInt64Array(a);'
 stops "$T" 200 $all 'const d = new DataView(new ArrayBuffer(8)); while (true) d.setBigInt64(0, d.getBigUint64(0) + 5n);'
 stops "$M" 9000 10000000 'const a = new BigInt64Array(100000).fill(-1n); const l = []; while (true) l.push(a.slice());'
-rm -f "$file"; exit $bad
+# TypeScript computes what it knows while it compiles, and a block of a namespace knows the names of the other ones.
+script="$file"; file="$file.ts"
+stops "$M" 9000 10000000 "$(python3 -c 'print("const a0 = \"xxxxxxxxxx\";" + "".join("const a%d = a%d + a%d;" % (k, k - 1, k - 1) for k in range(1, 40)))')"
+stops "$M" 9000 10000000 "$(python3 -c 'print("enum E { a0 = \"xxxxxxxxxx\"" + "".join(", a%d = \x60\x24{a%d}\x24{a%d}\x60" % (k, k - 1, k - 1) for k in range(1, 40)) + "}")')"
+stops "too many" 9000 $all "$(python3 -c 'print("".join("namespace N { export let a%d = 1 } " % k for k in range(3000)))')"
+stops "4950" 9000 $all "$(python3 -c 'print("".join("namespace N { export let a%d = %d } " % (k, k) for k in range(100)) + "let n = 0; for (const k in N) n += N[k]; n")')"
+rm -f "$file" "$script"; exit $bad

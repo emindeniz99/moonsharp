@@ -45,7 +45,8 @@ public void OnDestroy()
 ```
 
 `Tick` runs what promises have waiting, then the callbacks of `setTimeout` and `setInterval` whose time has come. Nothing of that happens at another time, so a script never runs where the game does
-not expect it. A game that is paused gives 0 seconds.
+not expect it. A game that is paused gives 0 seconds. Each callback has `TimeLimitMs` for itself, but none
+starts once a `Tick` has run that long: it waits for the next one. So a `Tick` takes at most twice the limit, however many timers a script sets.
 
 A call with up to three arguments makes no garbage, nor do `Get`, `Set`, `Tick` and a call from the script into C#: 0 bytes in 20,000 rounds of all of them (a test). With more arguments, keep the array.
 

@@ -1,6 +1,15 @@
-// What JsEngine.Unity adds to a game: size.sh measures it without a symbol, with TYPES and with GAME.
+// What JsEngine.Unity adds to a game: size.sh measures it for a game with a component of its own (UNITY), with the engine too (ENGINE), with Unity's types for scripts (TYPES), with
+// components of scripts (GAME), and with collisions (PHYSICS).
 using System;
+using UnityEngine;
+#if !UNITY
 using JsEngine;
+#endif
+
+public class Own : MonoBehaviour
+{
+	void Update() { transform.position += new Vector3(Time.deltaTime, 0, 0); }
+}
 
 static class Program
 {
@@ -8,9 +17,13 @@ static class Program
 	{
 		try
 		{
-#if GAME
-			JsBehaviour.Create(new UnityEngine.GameObject(), JsGame.Engine.Run("class A extends JsBehaviour { } A"));
-#else
+#if GAME || PHYSICS
+#if PHYSICS
+			JsGame.Add(JsPhysics.AddTo);
+			JsGame.Add(JsPhysics2D.AddTo);
+#endif
+			JsBehaviour.Create(new GameObject(), JsGame.Engine.Run("class A extends JsBehaviour { } A"));
+#elif !UNITY
 			var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays }, ModuleLoader = (name, from) => null, TimeLimitMs = 2000 });
 #if TYPES
 			UnityTypes.AddTo(engine);
@@ -18,6 +31,7 @@ static class Program
 			Console.WriteLine(engine.Run("7").AsNumber());
 			engine.Import("a");
 #endif
+			new GameObject().AddComponent<Own>();
 		}
 		catch (Exception e)
 		{

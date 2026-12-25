@@ -1449,6 +1449,9 @@ namespace JsEngine
 							pattern.After = Here;
 					}
 					break;
+				case NodeKind.CallExpression:
+					NoTarget((Expression)target, 0, "for-loop"); // for (f() of list): elsewhere the parser refuses it
+					break;
 				default:
 					throw NotYet("an assignment to " + target.Kind);
 			}

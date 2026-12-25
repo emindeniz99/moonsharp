@@ -134,7 +134,7 @@ A script made with `LuaVersion.Lua55` runs the language and the library of Lua 5
 | A chunk name of more than 60 characters, in a message | cut, with `...` | whole |
 | `debug.getinfo(2)` inside a `__close` handler that an error runs | `pcall`, or whatever catches the error: the function that failed is gone | the function that failed: handlers run before its frame is taken off |
 | `calling 'sub' on bad self` for `obj:sub()` where `obj` is no string | that text | "bad argument #1 to 'sub' (string expected, got table)" |
-| `for k in` with the value on a later line, and it is no function | the line of the value, "(for iterator 'for iterator')" | the line of `for`, "near 'for..in'" |
+| `for k in v` where `v` is no function | "attempt to call a nil value (for iterator 'for iterator')" | "attempt to call a nil value", at the same line |
 | More than 250 formats for `io.lines` or `f:read`, more than 254 results of a function, 200 locals, 255 upvalues | "too many arguments", "too many returns", "too many local variables", "too many upvalues": the limits of C Lua's stack and of its instructions | no such limits; `Script.MemoryLimit` and the depth of the stack end what grows too far |
 | `collectgarbage("param", "pause", 100)`, `collectgarbage("count")` after `table.create(n)`, `table.create(0, 2^31 - 1)` | the parameter is kept; the count grows by the table; "table overflow" | the default again, because the collector is .NET's; the count is what .NET reports, in its steps; the size is a hint, and a table is made |
 

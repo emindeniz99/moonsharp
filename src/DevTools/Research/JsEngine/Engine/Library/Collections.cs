@@ -13,8 +13,8 @@ namespace JsEngine
 		{
 			m_NameSet = NameOf("set", true);
 			m_NameAdd = NameOf("add", true);
-			m_MapIteratorProto = NewIteratorProto("Map Iterator");
-			m_SetIteratorProto = NewIteratorProto("Set Iterator");
+			m_MapIteratorProto = NewIteratorProto("Map Iterator", s_NextEntry);
+			m_SetIteratorProto = NewIteratorProto("Set Iterator", s_NextValue);
 			m_NameHas = NameOf("has", true);
 			SetupTable("Map", m_MapProto = NewProto(), false);
 			SetupTable("Set", m_SetProto = NewProto(), true);
@@ -24,7 +24,19 @@ namespace JsEngine
 		}
 
 		// The entries of a Map or a Set one after the other, for for-of and for next().
-		sealed class TableIterator : LibraryIterator
+		sealed class MapIterator : TableIterator
+		{
+			public override Native Next { get { return s_NextEntry; } }
+		}
+
+		sealed class SetIterator : TableIterator
+		{
+			public override Native Next { get { return s_NextValue; } }
+		}
+
+		static readonly Native s_NextEntry = NextOf<MapIterator>(), s_NextValue = NextOf<SetIterator>();
+
+		abstract class TableIterator : LibraryIterator
 		{
 			public Table Of;
 			public TablePlace Place; // null after the end
@@ -83,7 +95,7 @@ namespace JsEngine
 			return Method(proto, name, 0, (r, at, n, to) =>
 			{
 				Table t;
-				return (t = r.ThisTable(at, isSet, name)) != null && r.Return(to, r.MakeIterator(isSet ? r.m_SetIteratorProto : r.m_MapIteratorProto, new TableIterator { Of = t, Place = new TablePlace(t), Kind = kind }));
+				return (t = r.ThisTable(at, isSet, name)) != null && r.Return(to, r.MakeIterator(isSet ? r.m_SetIteratorProto : r.m_MapIteratorProto, isSet ? new SetIterator { Of = t, Place = new TablePlace(t), Kind = kind } : (TableIterator)new MapIterator { Of = t, Place = new TablePlace(t), Kind = kind }));
 			});
 		}
 

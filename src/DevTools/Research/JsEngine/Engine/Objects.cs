@@ -72,6 +72,7 @@ namespace JsEngine
 		int m_OldCount, m_UnusedCount;
 		Old m_Unused; // entries whose names are gone, for the next ones: a new one costs much
 		public int Steps; // of a search that was long; who sees it counts them and sets it to 0
+		public bool HasFar; // there is a name for which IsFar is true
 		public int MostStrong = 16384;
 
 		// add: make it if there is none; else null then.
@@ -140,7 +141,27 @@ namespace JsEngine
 
 			var name = new Name(text, null, hash, unchecked(++m_Made * (int)2654435769), false);
 			Put(name);
+			HasFar |= IsFar(text);
 			return name;
+		}
+
+		// A whole number that is a name because it is too large for a place, but that comes among the places when somebody asks for all keys: 1000000000 to 4294967294.
+		public static bool IsFar(string text)
+		{
+			if (text == null || text.Length != 10 || text[0] == '0' || text[0] > '4')
+				return false;
+
+			long number = 0;
+
+			foreach (char c in text)
+			{
+				if (c < '0' || c > '9')
+					return false;
+
+				number = 10 * number + c - '0';
+			}
+
+			return number < uint.MaxValue;
 		}
 
 		void IsLast(string text, Name n)
@@ -740,11 +761,16 @@ namespace JsEngine
 	{
 		// Holes among them are Tag.Hole.
 		public Value[] Items;
-		public int Length;
+		public int Length; // the bits of an uint: it is negative from 2^31 on
 		// Null, or what is special about some elements or about the length. Then write only with SetElement, and an accessor is a hole in Items.
 		public OddItems Odd;
 
 		public const int Bytes = 64 + 24;
+
+		public double Size { get { return (uint)Length; } }
+
+		// How many of the places are in Items: all, but for a sparse array (SparseItems.cs).
+		public int Near { get { return (uint)Length <= (uint)Items.Length ? Length : Items.Length; } }
 
 		public JsArray(Shape shape, Value[] items, int length) : base(ObjectKind.Array, shape)
 		{

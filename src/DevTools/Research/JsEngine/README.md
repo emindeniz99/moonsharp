@@ -65,6 +65,11 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   hands `arguments` out, other than with `apply`, `call` or `...`, pays for it with parameters in cells. `arguments.js` has 20 lines.
 - **Private methods** stay in the prototype; an object gets one hidden property, the brand, whose value is that prototype. A class with private names that is made a second time gets a copy of its code with new
   names, so the first one, which is all that most programs have, pays nothing (`private.js`).
+- **Arrays with holes that nobody has room for** (`SparseItems.cs`, `sparse.js`). A write more than 2^20 places behind the last one, or a length more than 2^22 larger, makes an array sparse: `Items` keeps the
+  places at the start, the rest is by place in `FarItems`, and a place from 1e9 on is a name that also counts for the length. The loop does not know it: such an array has `Odd`, so a write goes to `SetElement`, a read
+  outside of `Items` to `ReadElement`, and `for-of` to `StepIterator`. `forEach`, `slice`, `concat`, `splice`, `sort`, `reverse`, `indexOf` and the like go from item to item (`NextPlace`). When `Items` reaches the
+  length, it is a plain array again. What needs a dense copy (`with`, `toSorted`, `toReversed`, `toSpliced`, a list for C#) says `Invalid array length` from 2^26 holes on.
+- **`RegExp.$1` and the other old names** (`Library/RegExpStatics.cs`) keep which expression matched last and where the search began, and do that match again when somebody reads one: a match costs three writes more.
 - **Direct `eval` and `with`** (`Compiler.Eval.cs`, `eval.js`). A call of `eval` by its name keeps the parser's scopes; the text is parsed with them around it and compiled like an arrow function there, so names,
   `this`, `super` and `#x` are what they are at the call. Variables that such a text can see are in cells. A name that a `with` or a `var` of such a text can take first asks a hidden object. Code without the
   two has no instruction more. An `eval` costs a parse each time and one of the 200 levels of C# calls.
@@ -109,13 +114,22 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
 
 Not there: daylight saving time, the languages of `Intl` and `Temporal`. `NotSupportedException` says so while it compiles where it is syntax.
 
+`Tests/engine-tests` runs the tests that V8, JavaScriptCore and SpiderMonkey have for themselves; its [README](Tests/engine-tests/README.md) says how they are judged and what fails.
+
 Of the draft of December 2026 all functions are there that work without a second thread: `Iterator.concat`, `zip`, `zipKeyed`, `chunks`, `windows`, `includes` and `join`, `getOrInsert`, base64 and hex of `Uint8Array`,
 `Math.sumPrecise`, `JSON.rawJSON` and the source text for a reviver (`Tests/library-2027.js`). Left out: immutable buffers, `Promise.allKeyed` and what else is still a proposal.
 
 test262, with the runner of `research/javascript-conformance`: its own.md (`own.md` on the branch `research/javascript-conformance`) has the numbers. None ends in an exception of C#. As IL2CPP code (x64) 47,955 files, all but the modules, end as on .NET, but for three of `normalize`, which only Unity gets right.
 
-Known gaps: a getter in the argument of `Math.floor(o.x)` that puts another function into `Math.floor` does it for this call too; a place above 999,999,999, such as an id of 32 bits, is a name of an object and comes after the smaller ones, in the order in which it was added; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
-cycle is there only when that module starts; generators inside generators go 200 deep; an array cannot have holes of more than a million places, which is a RangeError.
+Left out on purpose: `f.caller` and `f.arguments` say what the standard lets every engine say, a TypeError, also for a function that is not strict, where browsers give the caller or null. `caller` would let any
+script walk up to the functions of the game that called it, and both need a look at the frames while they run: a frame has neither the arguments that were passed nor a way to it from the function. `arguments` and
+`arguments.callee` are there.
+
+A write into a hole does not call a setter that a script put at that place of `Array.prototype` or `Object.prototype`, since the loop would have to look at the hole before each write; a write behind the end does.
+`super.x`, `#x` and closures in the computed names of a class are fine, but a closure made there does not see the private names of the class.
+
+Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; a getter in the argument of `Math.floor(o.x)` that puts another function into `Math.floor` does it for this call too; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+cycle is there only when that module starts; generators inside generators go 200 deep; 
 
 - **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the
   items of a plain array (`IsPlainArray`); an array with fixed elements or getters, one whose prototype has elements and what is only like an array go step by step as the standard says
@@ -360,7 +374,8 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 321 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 177 faults, one at a time, and says which test notices each.
+`limits.sh` has 327 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 201 faults, one at a time, and says which test notices each.
+`robust.sh` runs a minute of random programs against Node, broken texts and hosts that call at the wrong time; its first run, over some hundred thousand of each, is in [Tests](Tests/README.md#what-the-random-programs-found).
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:
 

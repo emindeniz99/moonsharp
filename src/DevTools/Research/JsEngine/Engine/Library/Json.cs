@@ -836,7 +836,7 @@ namespace JsEngine
 					var o = level.Object.Object as JsArray;
 					key = Value.Of((double)k);
 
-					if (o != null && k < o.Length && !o.Items[k].IsHole)
+					if (o != null && k < o.Near && !o.Items[k].IsHole)
 						R.Stack[m_Value].Set(ref o.Items[k]);
 					else
 						ok = R.ReadElement(ref level.Object, ref key, m_Value);
@@ -968,7 +968,7 @@ namespace JsEngine
 					return false;
 
 				if (v.IsArray)
-					level.Count = ((JsArray)o).Length;
+					level.Count = (int)Math.Min(((JsArray)o).Size, int.MaxValue);
 				else if (level.IsList)
 				{
 					double length;
@@ -983,7 +983,7 @@ namespace JsEngine
 					level.Keys = m_Names;
 					level.Count = m_Names.Length;
 				}
-				else if (o.Shape.IsOwn || o.Kind == ObjectKind.View || ElementsOf(o) != null)
+				else if (o.Shape.IsOwn || R.m_Names.HasFar || o.Kind == ObjectKind.View || ElementsOf(o) != null)
 				{
 					if (!ReadKeys(level))
 						return false;

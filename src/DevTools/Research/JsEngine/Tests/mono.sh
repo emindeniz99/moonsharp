@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # mono.sh: builds the host for netstandard2.1 in a copy and runs check.sh with Mono, whose class library is another one than that of .NET. SEEDS=1 is enough.
 # Mono 6.8 of Debian has the indexer of ReadOnlySpan without the modifier that netstandard2.1 and the class libraries of Unity have (Unity/Members/README.md): so the
-# reference to it in the copy's DLLs loses it too, and the code is the same. Known: line "near" of numbers.js, where Mono 6.8 gives other last digits for Math.pow and such.
+# reference to it in the copy's DLLs loses it too, and the code is the same. Known: line "near" of numbers.js, and the sine and cosine of 4503599627370497.5 in known-math.js, where Mono 6.8 gives other digits.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; copy="$(mktemp -d)"; trap 'rm -rf "$copy"' EXIT
 cd "$here/../.."; tar -c --exclude=bin --exclude=obj --exclude=out JsEngine JavaScriptOnRegisters/Parsing JavaScriptRegExp/Engine | tar -x -C "$copy"

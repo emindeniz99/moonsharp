@@ -46,6 +46,7 @@ python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12 Table:Has
 
 `arm64.py` counts what a method such as `Processor_RegisterLoop` does per iteration of a small loop (`arm64.lua`) as IL2CPP code for ARM64:
 instructions, and which variables the compiler keeps on the stack. It needs qemu, no ARM64 machine, and says nothing about time.
+`arm64_games.py` counts the nine games in the same way, in the loop and the small methods it calls, and compares programs.
 
 `barriers.sh` counts the write barriers that Unity's incremental collector brings into IL2CPP code, per operation of the calls and
 the games, and fails when one has more than `barriers.txt` says. It needs Unity's editor files ([UnityLocal](../UnityLocal/README.md)) and

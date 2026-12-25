@@ -1112,23 +1112,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.DoString("for i = 1, 4 do local s = give() end for i = 1, 100 do local a, b, c, d = i, i, i, i end");
 		}
 
-		// One endless recursion left 22 MB of stacks in the Script for good when it had no memory limit.
-		[TestCase(false)]
-		[TestCase(true)]
-		public void MemoryLimit_WithoutOneTheStacksOfAnEndlessRecursionGoToo(bool registers)
-		{
-			Script s = new Script(CoreModules.Preset_Complete);
-			s.Options.RegisterVm = registers;
-			s.DoString("function f(n) return 1 + f(n + 1) end function caught() local ok = pcall(f, 1) return measure() end");
-			s.Globals["measure"] = (Func<double>)(() => s.MeasureMemory());
-			long before = s.MeasureMemory();
-
-			Assert.Less(s.Call(s.Globals["caught"]).Number - before, 2000000, "in the call that caught it");
-			Assert.Less(s.MeasureMemory() - before, 100000, "after it");
-			Assert.Throws<ScriptRuntimeException>(() => s.Call(s.Globals["f"], 1));
-			Assert.Less(s.MeasureMemory() - before, 100000, "after one that nobody caught");
-		}
-
 		// The stacks that a recursion had filled stayed until the host's call returned, so with some limits nothing after the
 		// pcall could allocate: one limit in ten here, one in five with register code.
 		[Test]
@@ -1400,6 +1383,41 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// 7 and 12: limits too small for the script, and a little more than the limit until the next measurement. When the
 			// room of the 40 handlers stays, 60 and more.
 			Assert.Less(bad, 25);
+		}
+
+		// Under calls that fill more than a quarter of the stack nothing else gives the room back (Processor.ShrinkStacksAfterError).
+		[TestCase(false)]
+		[TestCase(true)]
+		public void MemoryLimit_TheReserveOfAHandlerGoesBackUnderOtherCalls(bool registers)
+		{
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			s.Options.RegisterVm = registers;
+			long most = 0;
+			s.Globals["measure"] = (Action)(() => most = Math.Max(most, s.MeasureMemory()));
+			DynValue run = s.DoString(@"
+				local function deep(n) local a, b, c, d, e, f, g, h, i, j, k, l = n return deep(n + 1) + a end
+				local function handler(m) local " + string.Join(", ", Enumerable.Range(0, 150).Select(i => "v" + i)) + @" = m return v0 end
+				local function under(n)
+					local a, b, c, d = n, n, n, n
+					if n > 0 then under(n - 1) return end
+					for i = 1, 60 do xpcall(deep, handler, 1) end
+					measure()
+				end
+				return under");
+			long over = long.MinValue;
+
+			for (int k = 0; k < 40; k++)
+			{
+				long limit = s.MeasureMemory() + 200000 + 5003 * k;
+				s.MemoryLimit = limit;
+				most = 0;
+				s.Call(run, 200);
+				s.MemoryLimit = 0;
+				over = Math.Max(over, most - limit);
+			}
+
+			// 26 KB below it. When the room stays, 3 KB above with stack code; register code runs out of memory outside of every xpcall.
+			Assert.LessOrEqual(over, 0);
 		}
 
 		// A coroutine has stacks of its own. With a reserve for each, a script could hold as many as it nests handlers.

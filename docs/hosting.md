@@ -846,7 +846,8 @@ memory and stops that one.
 
 A script that is over its limit cannot run new code that allocates. To go on with
 the same `Script`, clear the globals that hold the memory from C#, or raise the
-limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. A chunk
+limit. The stacks of a deep recursion (up to 22 MB) go when the error is caught or the call from the host ends. **Without
+a limit they stay** for as long as the `Script`: a script that fails so in each frame would otherwise make them anew each time. A chunk
 that a script compiles counts while something holds a function of it.
 
 ## Reloading scripts

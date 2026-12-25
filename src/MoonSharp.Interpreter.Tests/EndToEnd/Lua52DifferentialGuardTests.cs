@@ -204,7 +204,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			while (lines.Count < count)
 			{
 				var output = new StringBuilder();
-				var script = new Script(CoreModules.Preset_Complete);
+				var script = new Script(CoreModules.Preset_Complete).AllowingDumps(); // the reference Lua loads dumps
 				script.Options.InterruptHandler = executed => executed > InstructionLimit;
 				script.Options.DebugPrint = s => { };
 				script.Options.UseLuaErrorLocations = luaLocations;

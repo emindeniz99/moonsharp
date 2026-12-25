@@ -273,7 +273,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Chunk_CallsAndResultsBetweenChunks()
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.DoString("function none() end");
 			s.DoString("local pad = { 1, 2, 3, x = { y = 1 } } function three(a) return a, a + 1, a + 2 end");
 			s.DoString("function all(...) return ... end");

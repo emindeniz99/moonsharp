@@ -228,7 +228,9 @@ Each can come later without a change to what is here; none can go once it is in.
 
 [Unity](Unity) has the package: `Unity/stage.sh OUT` writes it with all sources, and a game names that folder in `Packages/manifest.json`. `Unity/check.sh` checks it without Unity.
 
-- One assembly, `JsEngine`, that does not refer to the engine of Unity, and one for the editor, which imports `.ts`, `.mts`, `.mjs` and `.cjs` files as text assets. `.js` is only offered for single files.
+- `JsEngine.Unity.UnityTypes.AddTo(engine)` gives scripts `Vector2`, `Vector3`, `Quaternion`, `Color`, `GameObject`, `Transform`, `Time`, `Input` and `Debug`: what games call often. `unity.d.ts` has the types.
+- `Assets > Write TypeScript Types of C#` writes `exports.d.ts` with the types of all that has `[JsExport]`, those of Unity too.
+- One assembly, `JsEngine`, that does not refer to the engine of Unity, `JsEngine.Unity` for the line above, and one for the editor, which imports `.ts`, `.mts`, `.mjs` and `.cjs` files as text assets. `.js` is only offered for single files.
 - No `link.xml`: the engine uses no reflection, so stripping may take whatever no code names.
 - The sample `FirstScript` turns a cube with a TypeScript file and the module that it imports.
 
@@ -301,6 +303,8 @@ JsException.Value: public JsValue { get; }
 JsException: sealed class : Exception, ISerializable
 JsExportAttribute..ctor(): public constructor
 JsExportAttribute..ctor(params Type[] types): public constructor
+JsExportAttribute.Name: public string { get; set; }
+JsExportAttribute.Only: public string[] { get; set; }
 JsExportAttribute.Types: public Type[] { get; }
 JsExportAttribute: sealed class : Attribute
 JsHiddenAttribute..ctor(): public constructor

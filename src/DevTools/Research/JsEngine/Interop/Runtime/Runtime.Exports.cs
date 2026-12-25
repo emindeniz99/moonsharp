@@ -32,7 +32,9 @@ namespace JsEngine
 		{
 			s.Runtime = this;
 			s.Fields = new Name[s.FieldNames.Length];
-			Shape shape = new Shape(NewProto());
+			JsObject proto = NewProto();
+			proto.Data = s; // for JsCall.IsStruct
+			Shape shape = new Shape(proto);
 
 			for (int k = 0; k < s.Fields.Length; k++)
 				shape = shape.With(s.Fields[k] = NameOf(s.FieldNames[k], true), Flags.Writable | Flags.Enumerable);

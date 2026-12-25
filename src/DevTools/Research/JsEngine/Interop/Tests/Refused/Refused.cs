@@ -2,6 +2,9 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using JsEngine;
 
+[assembly: JsExport(typeof(System.Version), Only = new[] { "Major", "Nothing" })]
+[assembly: JsExport(typeof(System.Object))]
+
 [JsExport]
 public class Refused
 {

@@ -18,6 +18,13 @@ namespace JsEngine.Generator
 		static readonly DiagnosticDescriptor s_Foreign = new DiagnosticDescriptor("JSX003", "Members of a type of another assembly are not there for scripts",
 			"{0} has members that are not there for scripts: {1}", "JsEngine", DiagnosticSeverity.Info, true);
 
+		// Global names of JavaScript that a type with the same name would hide.
+		static readonly HashSet<string> s_Taken = new HashSet<string>
+		{
+			"Object", "Function", "Array", "String", "Number", "Boolean", "Symbol", "BigInt", "Date", "Math", "JSON", "Reflect", "Proxy", "Promise", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "WeakRef",
+			"FinalizationRegistry", "Iterator", "Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "EvalError", "URIError", "AggregateError", "ArrayBuffer", "DataView", "NaN", "Infinity", "console"
+		};
+
 		public void Initialize(GeneratorInitializationContext context) { }
 
 		public void Execute(GeneratorExecutionContext context)
@@ -29,11 +36,10 @@ namespace JsEngine.Generator
 
 			var types = new Types();
 
-			foreach (AttributeData a in compilation.Assembly.GetAttributes())
-				if (a.AttributeClass != null && a.AttributeClass.ToDisplayString() == "JsEngine.JsExportAttribute" && a.ConstructorArguments.Length == 1)
-					foreach (TypedConstant t in a.ConstructorArguments[0].Values)
-						if (t.Value is INamedTypeSymbol named)
-							Add(types.Exported, named);
+			types.ReadAssembly(compilation.Assembly, true);
+
+			foreach (IAssemblySymbol other in compilation.SourceModule.ReferencedAssemblySymbols)
+				types.ReadAssembly(other, false);
 
 			Find(compilation.Assembly.GlobalNamespace, types.Exported);
 
@@ -53,6 +59,17 @@ namespace JsEngine.Generator
 					reason = "generated code cannot reach it";
 				else if (t.TypeKind == TypeKind.Struct || t.TypeKind == TypeKind.Delegate)
 					types.KindOf(t, out reason);
+
+				if (reason == null && t.TypeKind != TypeKind.Delegate && s_Taken.Contains(types.NameOf(t)))
+					reason = "scripts have a " + types.NameOf(t) + " of JavaScript; give it another name with [JsName] or JsExport's Name";
+
+				if (reason == null && types.Only.TryGetValue(t, out HashSet<string> only))
+				{
+					string missing = only.FirstOrDefault(name => !t.GetMembers(name ?? "").Any());
+
+					if (missing != null)
+						reason = "Only names '" + missing + "', which it does not declare itself";
+				}
 
 				if (reason != null)
 					context.ReportDiagnostic(Diagnostic.Create(s_Type, Place(t), t.ToDisplayString(), reason));

@@ -17,6 +17,12 @@ namespace JsEngine
 
 		/// <summary>The types of other assemblies, or null.</summary>
 		public Type[] Types { get; }
+
+		/// <summary>The name of the one type for scripts, if it is to be another one than in C#.</summary>
+		public string Name { get; set; }
+
+		/// <summary>The only members of the one type that scripts get, by their names in C#: <c>Only = new[] { nameof(Transform.position) }</c>. Constructors stay.</summary>
+		public string[] Only { get; set; }
 	}
 
 	/// <summary>Not for scripts, although it is public.</summary>

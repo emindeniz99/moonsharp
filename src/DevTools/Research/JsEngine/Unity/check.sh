@@ -20,6 +20,8 @@ if [ -n "${UNITY_DATA:-}" ]; then
   mkdir "$work/unity"
   csc -define:UNITY_5_3_OR_NEWER -define:ENABLE_IL2CPP -out:"$work/unity/JsEngine.dll" $(find "$package/Runtime" -name '*.cs') &&
     csc $engine "-out:$work/unity/JsEngine.Editor.dll" $(find "$package/Editor" -name '*.cs') &&
-    csc $engine "-r:$work/unity/JsEngine.dll" -nowarn:0649 "-out:$work/unity/Assembly-CSharp.dll" $(find "$package/Samples~" -name '*.cs') && echo "compiled with $UNITY_DATA" || bad=1
+    csc $engine "-r:$work/unity/JsEngine.dll" -nowarn:0649 "-out:$work/unity/Assembly-CSharp.dll" $(find "$package/Samples~" -name '*.cs') &&
+    "$here/types.sh" "$UNITY_DATA" "$work/unity/JsEngine.dll" "$package/Runtime/Analyzers/JsEngine.Generator.dll" "$work/types" &&
+    { diff "$package/Unity/unity.d.ts" "$work/types/unity.d.ts" > /dev/null || { echo "Types/unity.d.ts is not what types.sh writes"; false; }; } && echo "compiled with $UNITY_DATA" || bad=1
 else echo "not compiled with an editor's own compiler: no UNITY_DATA"; fi
 [ $bad = 0 ] && echo "PACKAGE_PASS" || { echo "PACKAGE_FAIL"; exit 1; }

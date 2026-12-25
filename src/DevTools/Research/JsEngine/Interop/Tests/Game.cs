@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using JsEngine;
 
-[assembly: JsExport(typeof(Foreign.Vector3), typeof(Foreign.Loose), typeof(Action))]
+[assembly: JsExport(typeof(Foreign.Vector3), typeof(Foreign.Loose), typeof(Foreign.Turn), typeof(Action))]
 
 namespace Foreign
 {
@@ -19,6 +19,13 @@ namespace Foreign
 		public static float Dot(Vector3 a, Vector3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 		public static Vector3 operator +(Vector3 a, Vector3 b) { return new Vector3(a.x + b.x, a.y + b.y, a.z + b.z); }
 		public static Vector3 operator *(Vector3 a, float f) { return new Vector3(a.x * f, a.y * f, a.z * f); }
+	}
+
+	public struct Turn
+	{
+		public float x, y, z, w;
+		public static Turn Look(Vector3 forward) { return new Turn { w = 1 }; }
+		public static Turn Look(Vector3 forward, Vector3 up) { return new Turn { w = 2 }; }
 	}
 
 	public class Loose { public int N { get; set; } }
@@ -113,6 +120,17 @@ namespace Game
 		public float Length(Vector3[] path) { float sum = 0; foreach (Vector3 v in path) sum += v.magnitude; return sum; }
 		public int Total(Func<List<int>, List<int>> f) { List<int> l = f(Numbers); int sum = 0; foreach (int n in l) sum += n; return sum; }
 		public string Ask(Func<int?, int?> f, int? x) { int? y = f(x); return y == null ? "null" : y.ToString(); }
+	}
+
+	[JsExport]
+	public class Any
+	{
+		public JsValue Keep { get; set; }
+		public string Describe(JsValue v) { return v.Type + " " + v; }
+		public JsValue[] Twice(JsValue v) { return new[] { v, v }; }
+		public JsValue Apply(Func<JsValue, JsValue> f, JsValue x) { return f(x); }
+		public string Kind(int a) { return "int"; }
+		public string Kind(JsValue a) { return "any"; }
 	}
 
 	[JsExport]

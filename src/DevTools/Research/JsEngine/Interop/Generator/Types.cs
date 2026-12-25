@@ -5,7 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace JsEngine.Generator
 {
-	enum Kind { None, Number, Whole, Long, Boolean, Text, Enum, Struct, Class, Delegate, List, Nullable, Task }
+	enum Kind { None, Number, Whole, Long, Boolean, Text, Enum, Struct, Class, Delegate, List, Nullable, Task, Value }
 
 	// Which types a script can have, and how the generated code writes them.
 	sealed class Types
@@ -14,6 +14,37 @@ namespace JsEngine.Generator
 		public readonly List<INamedTypeSymbol> Structs = new List<INamedTypeSymbol>(); // that generated code reads or writes
 		public readonly List<INamedTypeSymbol> Delegates = new List<INamedTypeSymbol>();
 		public readonly List<ITypeSymbol> Lists = new List<ITypeSymbol>(); // arrays too
+
+		public readonly HashSet<ITypeSymbol> Elsewhere = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default); // exported by an assembly that this one refers to
+		public readonly Dictionary<ITypeSymbol, string> Names = new Dictionary<ITypeSymbol, string>(SymbolEqualityComparer.Default); // by JsExport.Name
+		public readonly Dictionary<ITypeSymbol, HashSet<string>> Only = new Dictionary<ITypeSymbol, HashSet<string>>(SymbolEqualityComparer.Default);
+
+		// [assembly: JsExport(..)] of an assembly.
+		public void ReadAssembly(IAssemblySymbol assembly, bool isOwn)
+		{
+			foreach (AttributeData a in assembly.GetAttributes())
+			{
+				if (a.AttributeClass == null || a.AttributeClass.ToDisplayString() != "JsEngine.JsExportAttribute" || a.ConstructorArguments.Length != 1)
+					continue;
+
+				foreach (TypedConstant given in a.ConstructorArguments[0].Values)
+				{
+					if (!(given.Value is INamedTypeSymbol t))
+						continue;
+
+					if (!isOwn)
+						Elsewhere.Add(t);
+					else if (!Exported.Contains(t, SymbolEqualityComparer.Default))
+						Exported.Add(t);
+
+					foreach (KeyValuePair<string, TypedConstant> option in a.NamedArguments)
+						if (option.Key == "Name" && option.Value.Value is string name)
+							Names[t] = name;
+						else if (option.Key == "Only" && isOwn && !option.Value.IsNull)
+							Only[t] = new HashSet<string>(option.Value.Values.Select(v => v.Value as string));
+				}
+			}
+		}
 
 		static readonly SymbolDisplayFormat s_Full = SymbolDisplayFormat.FullyQualifiedFormat;
 
@@ -26,12 +57,15 @@ namespace JsEngine.Generator
 
 		public bool IsExported(ITypeSymbol t)
 		{
-			return t is INamedTypeSymbol && (Exported.Contains(t, SymbolEqualityComparer.Default) || Attribute(t, "JsExportAttribute") != null);
+			return t is INamedTypeSymbol && (Exported.Contains(t, SymbolEqualityComparer.Default) || Elsewhere.Contains(t) || Attribute(t, "JsExportAttribute") != null);
 		}
 
 		// The name for scripts: that of the attribute, or the C# name; members begin with a small letter.
-		public static string NameOf(ISymbol s)
+		public string NameOf(ISymbol s)
 		{
+			if (s is ITypeSymbol type && Names.TryGetValue(type, out string chosen))
+				return chosen;
+
 			AttributeData a = Attribute(s, "JsNameAttribute");
 
 			if (a != null && a.ConstructorArguments.Length == 1 && a.ConstructorArguments[0].Value is string given)
@@ -77,6 +111,9 @@ namespace JsEngine.Generator
 				case SpecialType.System_String:
 					return Kind.Text;
 			}
+
+			if (t.Name == "JsValue" && t.ContainingNamespace != null && t.ContainingNamespace.ToDisplayString() == "JsEngine")
+				return Kind.Value;
 
 			var named = t as INamedTypeSymbol;
 			ITypeSymbol element = ElementOf(t);

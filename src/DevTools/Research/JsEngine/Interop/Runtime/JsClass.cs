@@ -63,8 +63,9 @@ namespace JsEngine.Generated
 
 		public JsRegistry Registry { get { return Class.Registry; } }
 
-		// A line for each member, in the order of their numbers from 1 on: what it is (m a method, p a property, r one that can only be read, a capital for static), how
-		// many arguments it takes, and its name. p has two numbers. One text takes less room than a call for each.
+		// A line for each member, in the order of their numbers from 1 on: what it is (m a method, p a property, r one that can only be read, q and s the same for a struct, with
+		// a method getName(into) beside them; a capital for static), how
+		// many arguments it takes, and its name. p and q have two numbers. One text takes less room than a call for each.
 		public void Add(string members)
 		{
 			int member = 1;
@@ -85,13 +86,17 @@ namespace JsEngine.Generated
 
 				Native setter = null;
 
-				if (kind == 'p')
+				if (kind == 'p' || kind == 'q')
 				{
 					Class.NameMember(member, name);
 					setter = Runtime.NativeOf(Class, member++);
 				}
 
-				Runtime.AddProperty(o, name, Runtime.NativeOf(Class, first), setter);
+				Native getter = Runtime.NativeOf(Class, first);
+				Runtime.AddProperty(o, name, getter, setter);
+
+				if (kind == 'q' || kind == 's')
+					Runtime.AddMethod(o, "get" + char.ToUpperInvariant(name[0]) + name.Substring(1), 1, getter);
 			}
 		}
 	}

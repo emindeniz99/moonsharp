@@ -53,6 +53,7 @@ namespace JsEngine.Generated
 		public void Set(string value) { m_Registry.Runtime.SetText(ref m_Value, value); }
 		public void SetLong(long value) { m_Value.SetNumber(JsCall.Exactly(value)); }
 		public void SetLong(ulong value) { m_Value.SetNumber(JsCall.Exactly(value)); }
+		public void Set(JsValue value) { m_Value = value.For(m_Registry.Engine); }
 		public void SetNull() { m_Value.SetEmpty(Tag.Null); }
 		public void SetObject(object value) { m_Registry.SetObject(ref m_Value, value); }
 		public JsItems SetItems(int capacity) { return new JsItems(m_Registry, capacity, false, ref m_Value); }

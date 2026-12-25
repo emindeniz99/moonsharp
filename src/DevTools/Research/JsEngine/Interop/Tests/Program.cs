@@ -95,8 +95,14 @@ static class InteropTests
 		return new WeakReference(enemy);
 	}
 
-	static int Main()
+	static int Main(string[] args)
 	{
+		if (args.Length == 1) // types FILE
+		{
+			System.IO.File.WriteAllText(args[0], JsExports.TypeScript);
+			return 0;
+		}
+
 		s_Engine = Make();
 		var enemy = new Enemy { Name = "orc" };
 		s_Engine.Global.Set("e", s_Engine.Export(enemy));
@@ -129,9 +135,17 @@ static class InteropTests
 		Error("e.which()", "TypeError: Enemy.which cannot be called with ()");
 		Error("e.which(Symbol())", "TypeError: Enemy.which cannot be called with (an object)");
 
+		Js("const from = new Vector3(3, 4, 0), turn = new Turn(); [Turn.look(from, turn) === turn, turn.w, Turn.look(from, from).w, Turn.look(from, {x: 1, y: 0, z: 0}).w].join()", "true,1,2,2");
+
+		// JsValue
+		s_Engine.Global.Set("any", s_Engine.Export(new Any()));
+		Js("[any.describe(5), any.describe('x'), any.describe([1, 'a']), any.describe(null), any.describe({a: 1})].join('; ')", "Number 5; String x; Object [ 1, 'a' ]; Null null; Object { a: 1 }");
+		Js("const held = {}; any.keep = held; any.keep === held && any.twice(held)[1] === held", "true"); Js("any.apply(x => x + 1, 4) + any.kind(1) + any.kind(null) + any.kind('s')", "5intanyany");
+
 		// structs
 		Js("v = new Vector3(1, 2, 3); v.x += 1; [v.x, v.y, v.z].join()", "2,2,3");
 		Js("e.position = v; v.x = 50; e.position.x", "2");
+		Js("const into = new Vector3(); e.position = {x: 7, y: 8, z: 9}; e.getPosition(into) === into && into.z + e.getPosition().x", "16"); Js("e.position = {x: 2, y: 2, z: 3}; into.x + typeof Vector3.getUp", "7undefined");
 		Js("e.move({x: 1, y: 1, z: 1}).x", "3"); Js("Vector3.dot(v, Vector3.up)", "2");
 		Js("Vector3.add(v, v).x + Vector3.multiply(v, 2).y", "104");
 		Js("v.set(3, 4, 0); v.magnitude", "5"); Js("Object.keys(v).join()", "x,y,z");
@@ -342,6 +356,7 @@ static class InteropTests
 		Allocates("C# calls with numbers", () => add(1, 2), 0); Allocates("C# calls with an object", () => hp(enemy), 0);
 		Allocates("a frozen list of 3 numbers", s_Engine.Run("() => { bag.numbers }").To<Action>(), 220); Allocates("a list of 3 numbers", s_Engine.Run("() => { bag.fresh(3) }").To<Action>(), 220);
 		Allocates("10 structs, a new object for each", () => vecs(10), 1600); Allocates("10 structs into one", () => vecsTo(10), 0);
+		Allocates("a struct property into one", s_Engine.Run("() => { e.getPosition(out) }").To<Action>(), 0);
 
 		Console.WriteLine(s_All - s_Bad + " of " + s_All + " passed");
 		return s_Bad == 0 ? 0 : 1;

@@ -11,6 +11,7 @@ namespace JsEngine.Generator
 	sealed class Writer
 	{
 		readonly Types m_Types;
+		readonly TypeScript m_TypeScript;
 		readonly Action<ISymbol, string> m_LeftOut;
 		readonly StringBuilder m_Out = new StringBuilder();
 		int m_Indent;
@@ -19,6 +20,7 @@ namespace JsEngine.Generator
 		{
 			m_Types = types;
 			m_LeftOut = leftOut;
+			m_TypeScript = new TypeScript(types);
 		}
 
 		void Line(string text = "")
@@ -45,7 +47,11 @@ namespace JsEngine.Generator
 			foreach (INamedTypeSymbol t in exported)
 			{
 				if (t.TypeKind == TypeKind.Enum)
+				{
+					m_TypeScript.Enum(t, t.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue)
+						.Select(f => new KeyValuePair<string, object>(Types.Attribute(f, "JsNameAttribute") != null ? m_Types.NameOf(f) : f.Name, f.ConstantValue)));
 					continue;
+				}
 
 				string name = "C" + classes.Count + "_" + t.Name;
 				classes.Add("script.Add(new " + name + "());");
@@ -61,13 +67,17 @@ namespace JsEngine.Generator
 			Line("/// <summary>What this assembly exports to scripts.</summary>");
 			Line("internal static class JsExports");
 			Line("{");
+			Line("#if UNITY_EDITOR || JS_EXPORT_TYPES");
+			Line("/// <summary>The same for TypeScript: the text of a .d.ts file. Not in a finished game.</summary>");
+			Line("public const string TypeScript = " + Types.Quote(m_TypeScript.ToString()) + ";");
+			Line("#endif");
 			Line("/// <summary>Gives the scripts of an engine all types with [JsExport] in this assembly. Once for each engine, before its first script.</summary>");
 			Line("public static void AddTo(Engine engine)");
 			Line("{");
 			Line("JsRegistry script = JsRegistry.Of(engine);");
 
 			foreach (INamedTypeSymbol s in m_Types.Structs)
-				Line("script.Add(new JsStruct(" + Types.Quote(Types.NameOf(s)) + ", typeof(" + Types.Full(s) + ")" + string.Concat(Types.FieldsOf(s, out _).Select(f => ", " + Types.Quote(Types.NameOf(f)))) + "));");
+				Line("script.Add(new JsStruct(" + Types.Quote(m_Types.NameOf(s)) + ", typeof(" + Types.Full(s) + ")" + string.Concat(Types.FieldsOf(s, out _).Select(f => ", " + Types.Quote(m_Types.NameOf(f)))) + "));");
 
 			foreach (string add in classes)
 				Line(add);
@@ -75,7 +85,7 @@ namespace JsEngine.Generator
 			foreach (INamedTypeSymbol e in exported.Where(t => t.TypeKind == TypeKind.Enum))
 			{
 				var values = e.GetMembers().OfType<IFieldSymbol>().Where(f => f.HasConstantValue).ToList();
-				Line("script.AddEnum(" + Types.Quote(Types.NameOf(e)) + ", new string[] { " + string.Join(", ", values.Select(f => Types.Quote(Types.Attribute(f, "JsNameAttribute") != null ? Types.NameOf(f) : f.Name))) + " }, new double[] { "
+				Line("script.AddEnum(" + Types.Quote(m_Types.NameOf(e)) + ", new string[] { " + string.Join(", ", values.Select(f => Types.Quote(Types.Attribute(f, "JsNameAttribute") != null ? m_Types.NameOf(f) : f.Name))) + " }, new double[] { "
 					+ string.Join(", ", values.Select(f => "(double)" + Types.Full(e) + ".@" + f.Name)) + " });");
 			}
 
@@ -177,7 +187,7 @@ namespace JsEngine.Generator
 		// The result of a function of a script.
 		void Finish(ITypeSymbol result)
 		{
-			string full = Types.Full(result), wrong = " : throw i.Wrong(" + Types.Quote("a " + Types.NameOf(result)) + ");";
+			string full = Types.Full(result), wrong = " : throw i.Wrong(" + Types.Quote("a " + m_Types.NameOf(result)) + ");";
 
 			switch (m_Types.KindOf(result, out _))
 			{
@@ -193,6 +203,7 @@ namespace JsEngine.Generator
 					Line("return v;");
 					break;
 				case Kind.Number: Line("return (" + full + ")i.EndAsNumber();"); break;
+				case Kind.Value: Line("return i.EndAsValue();"); break;
 				case Kind.Boolean: Line("return i.EndAsBoolean();"); break;
 				case Kind.Text: Line("return i.EndAsString();"); break;
 				case Kind.Struct:
@@ -409,6 +420,7 @@ namespace JsEngine.Generator
 			Line("{");
 			int head = m_Out.Length;
 
+			m_TypeScript.Begin(t);
 			Constructors(t);
 
 			foreach (IGrouping<string, IMethodSymbol> group in t.GetMembers().OfType<IMethodSymbol>().Where(IsForScripts).Where(m => ScriptName(m) != null).GroupBy(m => (m.IsStatic ? "static " : "") + ScriptName(m)))
@@ -430,6 +442,7 @@ namespace JsEngine.Generator
 					Event(e);
 			}
 
+			m_TypeScript.End();
 			structs = m_Types.Structs.Count;
 			string body = m_Out.ToString(head, m_Out.Length - head);
 			m_Out.Length = head;
@@ -439,7 +452,7 @@ namespace JsEngine.Generator
 			foreach (int k in used)
 				Line("JsStruct m_S" + k + ";");
 
-			Line("public " + name + "() : base(" + Types.Quote(Types.NameOf(t)) + ", typeof(" + m_ClassName + ")) { }");
+			Line("public " + name + "() : base(" + Types.Quote(m_Types.NameOf(t)) + ", typeof(" + m_ClassName + ")) { }");
 			Line();
 			Line("public override void AddMembers(JsMembers m)");
 			Line("{");
@@ -511,6 +524,9 @@ namespace JsEngine.Generator
 			if (obsolete != null && obsolete.ConstructorArguments.Length == 2 && true.Equals(obsolete.ConstructorArguments[1].Value))
 				return false;
 
+			if (m_Types.Only.TryGetValue(m.ContainingType, out HashSet<string> only) && !only.Contains(m.Name) && !(m is IMethodSymbol c && c.MethodKind == MethodKind.Constructor))
+				return false;
+
 			var overrides = m as IMethodSymbol;
 
 			// Equals, GetHashCode; ToString is what String(object) gives. What a base class that scripts have declares is there already.
@@ -520,10 +536,10 @@ namespace JsEngine.Generator
 			return !m.IsOverride && !EngineMemberNames.ReachesByName(m.ContainingType.ToDisplayString(), m.Name);
 		}
 
-		static string ScriptName(IMethodSymbol m)
+		string ScriptName(IMethodSymbol m)
 		{
 			if (m.MethodKind == MethodKind.Ordinary)
-				return m.Name == "Equals" || m.Name == "GetHashCode" ? null : Types.NameOf(m);
+				return m.Name == "Equals" || m.Name == "GetHashCode" ? null : m_Types.NameOf(m);
 
 			if (m.MethodKind != MethodKind.UserDefinedOperator)
 				return null;
@@ -583,6 +599,7 @@ namespace JsEngine.Generator
 				case Kind.Whole: return "return c.Return((double)" + value + ");";
 				case Kind.Long:
 				case Kind.Enum: return "return c.ReturnLong((" + (Types.IsUnsigned64(t) ? "ulong" : "long") + ")" + value + ");";
+				case Kind.Value:
 				case Kind.Boolean:
 				case Kind.Text: return "return c.Return(" + value + ");";
 				case Kind.Class: return "return c.ReturnObject(" + value + ");";
@@ -650,6 +667,9 @@ namespace JsEngine.Generator
 			IMethodSymbol first = overloads[0].Method;
 			Declare(first, 'm', overloads.Min(o => o.Least), ScriptName(first));
 
+			foreach (Overload o in overloads)
+				m_TypeScript.Method(o.Method, ScriptName(first), o.In, o.Least, o.All.Where(IsResult).Select(p => p.Type));
+
 			if (overloads.Count == 1 && overloads[0].All.Count == 0 && first.MethodKind == MethodKind.Ordinary && (first.IsStatic || m_Class.TypeKind != TypeKind.Struct))
 			{
 				string call = Target(first) + ".@" + first.Name + "()";
@@ -672,13 +692,19 @@ namespace JsEngine.Generator
 			Line();
 			Line("bool M0(ref JsCall c)");
 			Line("{");
-			var overloads = t.IsAbstract || t.TypeKind == TypeKind.Interface || IsUnityObject(t) ? new List<Overload>()
+			var overloads = t.IsAbstract || t.TypeKind == TypeKind.Interface || IsMadeByUnity(t) || IsStaticOnly(t) ? new List<Overload>()
 				: t.InstanceConstructors.Where(IsForScripts).Select(Plan).Where(o => o != null).ToList();
 
 			if (overloads.Count == 0)
+			{
 				Line("return c.NoConstructor();");
+				m_TypeScript.NoConstructor();
+			}
 			else
 			{
+				foreach (Overload o in overloads)
+					m_TypeScript.Constructor(o.In, o.Least);
+
 				Line("if (!c.IsNew) return c.NeedsNew();");
 				Choose(overloads, Call);
 			}
@@ -686,8 +712,18 @@ namespace JsEngine.Generator
 			Line("}");
 		}
 
-		static bool IsUnityObject(INamedTypeSymbol t)
+		// Of Time only static members are chosen, although it is no static class.
+		bool IsStaticOnly(INamedTypeSymbol t)
 		{
+			return m_Types.Only.TryGetValue(t, out HashSet<string> only) && t.TypeKind == TypeKind.Class && only.All(name => t.GetMembers(name).All(m => m.IsStatic));
+		}
+
+		// new of a component makes one that Unity does not know.
+		static bool IsMadeByUnity(INamedTypeSymbol t)
+		{
+			if (t.ToDisplayString() == "UnityEngine.GameObject")
+				return false;
+
 			for (; t != null; t = t.BaseType)
 				if (t.ToDisplayString() == "UnityEngine.Object")
 					return true;
@@ -739,13 +775,14 @@ namespace JsEngine.Generator
 			for (INamedTypeSymbol b = t.BaseType; b != null; b = b.BaseType)
 				depth++;
 
-			return t.SpecialType == SpecialType.System_Double || t.SpecialType == SpecialType.System_Single ? 100 : t.IsValueType || t.SpecialType == SpecialType.System_String ? 50 : 100 - depth;
+			return t.SpecialType == SpecialType.System_Double || t.SpecialType == SpecialType.System_Single ? 100 : t.Name == "JsValue" ? 1000 : t.IsValueType || t.SpecialType == SpecialType.System_String ? 50 : 100 - depth;
 		}
 
 		string Test(Kind kind, ITypeSymbol t, int k)
 		{
 			switch (kind)
 			{
+				case Kind.Value: return "c.Count > " + k;
 				case Kind.Number: return "c.IsNumber(" + k + ")";
 				case Kind.Boolean: return "c.IsBoolean(" + k + ")";
 				case Kind.Text: return "c.IsText(" + k + ")";
@@ -788,7 +825,7 @@ namespace JsEngine.Generator
 
 		void Property(ISymbol m, ITypeSymbol type, bool reads, bool writes, bool getterChanges)
 		{
-			string reason, name = Types.NameOf(m);
+			string reason, name = m_Types.NameOf(m);
 			Kind kind = m_Types.KindOf(type, out reason);
 
 			if (kind == Kind.Task)
@@ -809,7 +846,11 @@ namespace JsEngine.Generator
 			if (!Take(m, name))
 				return;
 
-			Declare(m, writes ? 'p' : 'r', 0, name);
+			// A struct also through a method that takes the object for it, without garbage: getPosition(v). Not Vector3.up, which a script asks for once.
+			string into = kind == Kind.Struct && reads && !SymbolEqualityComparer.Default.Equals(type, m_Class) ? "get" + char.ToUpperInvariant(name[0]) + name.Substring(1) : null;
+			bool hasInto = into != null && !m_Class.GetMembers().Any(o => o.IsStatic == m.IsStatic && !SymbolEqualityComparer.Default.Equals(o, m) && m_Types.NameOf(o) == into) && m_Names.Add((m.IsStatic ? "static " : "") + into);
+			Declare(m, hasInto ? writes ? 'q' : 's' : writes ? 'p' : 'r', 0, name);
+			m_TypeScript.Property(m, name, type, reads, writes, hasInto ? into : null);
 			string value = Target(m) + ".@" + m.Name, simple = reads ? InOne(type, value) : "return c.Return();";
 
 			if (simple != null)
@@ -817,7 +858,7 @@ namespace JsEngine.Generator
 			else
 			{
 				Begin(m);
-				Return(type, value, m, false, 1 << 20);
+				Return(type, value, m, false, hasInto ? 0 : 1 << 20);
 				Line("}");
 			}
 
@@ -835,7 +876,7 @@ namespace JsEngine.Generator
 		// enemy.onDied(f) gives the function that takes f away again.
 		void Event(IEventSymbol e)
 		{
-			string reason, name = Types.Attribute(e, "JsNameAttribute") != null ? Types.NameOf(e) : "on" + char.ToUpperInvariant(e.Name[0]) + e.Name.Substring(1);
+			string reason, name = Types.Attribute(e, "JsNameAttribute") != null ? m_Types.NameOf(e) : "on" + char.ToUpperInvariant(e.Name[0]) + e.Name.Substring(1);
 			m_Types.KindOf(e.Type, out reason);
 
 			if (reason == null && m_Class.TypeKind == TypeKind.Struct && !e.IsStatic)
@@ -851,6 +892,7 @@ namespace JsEngine.Generator
 				return;
 
 			Declare(e, 'm', 1, name);
+			m_TypeScript.Event(e, name, e.Type);
 			Begin(e);
 			Read(e.Type, 0, null);
 			Line(Target(e) + ".@" + e.Name + " += a0;");
@@ -884,6 +926,7 @@ namespace JsEngine.Generator
 
 			switch (kind)
 			{
+				case Kind.Value: Line(a + " = " + from + ".Any(" + k + ");"); break;
 				case Kind.Boolean: Line("if (!" + from + ".Boolean(" + k + ", out " + a + end); break;
 				case Kind.Text: Line("if (!" + from + ".Text(" + k + ", out " + a + end); break;
 				case Kind.List: Line("if (!JsExports.ReadL" + ListNumber(t) + "(ref " + from + ", " + k + ", out " + a + end); break;
@@ -901,7 +944,7 @@ namespace JsEngine.Generator
 					break;
 				case Kind.Class:
 					Line(a + " = " + from + ".Peek(" + k + ") as " + full + ";");
-					Line("if ((object)" + a + " == null && !" + from + ".IsNull(" + k + ")) return " + from + ".Wrong(" + k + ", " + Types.Quote("a " + Types.NameOf(t)) + ");");
+					Line("if ((object)" + a + " == null && !" + from + ".IsNull(" + k + ")) return " + from + ".Wrong(" + k + ", " + Types.Quote("a " + m_Types.NameOf(t)) + ");");
 					break;
 				case Kind.Delegate:
 					Line("global::System.Delegate d_" + a + ";");

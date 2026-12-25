@@ -8,7 +8,7 @@ out="${1:?stage.sh OUT}"; scope=org.moonsharp.jsengine
 if [ -e "$out" ] && ! grep -qs "\"$scope\"" "$out/package.json"; then echo "$out is there and is not this package" >&2; exit 1; fi
 rm -rf "$out"; mkdir -p "$out/Runtime"
 cp "$here/package.json" "$repo/LICENSE" "$out/"; cp "$here/../API.md" "$out/README.md"
-cp -r "$here/Editor" "$out/Editor"; cp -r "$here/Samples" "$out/Samples~"; cp "$here/Runtime/JsEngine.asmdef" "$out/Runtime/"
+cp -r "$here/Editor" "$out/Editor"; cp -r "$here/Samples" "$out/Samples~"; cp "$here/Runtime/JsEngine.asmdef" "$out/Runtime/"; cp -r "$here/Types" "$out/Unity"
 upm_rsync_filtered "$here/../Engine" "$out/Runtime/Engine"
 mkdir "$out/Runtime/Parsing" "$out/Runtime/RegExp"
 mkdir "$out/Runtime/Interop" "$out/Runtime/Analyzers"; cp "$here"/../Interop/Runtime/*.cs "$out/Runtime/Interop/"

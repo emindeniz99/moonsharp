@@ -71,6 +71,10 @@ namespace JsEngine.Generated
 			if (o.Shape == s.Shape)
 				return true;
 
+			// A Quaternion has the names of a Vector3 too, and may be the object for the result.
+			if (o.Shape.Proto != null && o.Shape.Proto.Data is JsStruct)
+				return false;
+
 			foreach (Name name in s.Fields)
 				if (o.Shape.Find(name) < 0)
 					return false;
@@ -128,6 +132,8 @@ namespace JsEngine.Generated
 			value = 0;
 			return Wrong(k, "a whole number from " + Numerals.ToText(least) + " to " + Numerals.ToText(most));
 		}
+
+		public JsValue Any(int k) { return k < Count ? new JsValue(m_Class.Registry.Engine, Runtime.Stack[m_At + 1 + k]) : default(JsValue); }
 
 		public bool Boolean(int k, out bool value)
 		{
@@ -334,6 +340,12 @@ namespace JsEngine.Generated
 				Runtime.Stack[m_To].SetObject(Tag.String, value);
 			}
 
+			return true;
+		}
+
+		public bool Return(JsValue value)
+		{
+			Runtime.Stack[m_To] = value.For(m_Class.Registry.Engine);
 			return true;
 		}
 

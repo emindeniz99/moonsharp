@@ -68,6 +68,7 @@ namespace JsEngine.Generated
 		public void SetObject(int k, object value) { m_Handle.Registry.SetObject(ref m_Handle.Runtime.Stack[m_At + 1 + k], value); }
 		public void SetLong(int k, long value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetNumber(JsCall.Exactly(value)); }
 		public void SetLong(int k, ulong value) { m_Handle.Runtime.Stack[m_At + 1 + k].SetNumber(JsCall.Exactly(value)); }
+		public void Set(int k, JsValue value) { m_Handle.Runtime.Stack[m_At + 1 + k] = value.For(m_Handle.Registry.Engine); }
 		public void SetNull(int k) { m_Handle.Runtime.Stack[m_At + 1 + k].SetEmpty(Tag.Null); }
 		public JsItems SetItems(int k, int capacity) { return new JsItems(m_Handle.Registry, capacity, false, ref m_Handle.Runtime.Stack[m_At + 1 + k]); }
 
@@ -142,6 +143,8 @@ namespace JsEngine.Generated
 			return v.IsNumber && v.Number >= least && v.Number <= most && v.Number == Math.Floor(v.Number) ? v.Number
 				: throw Wrong("a whole number from " + Numerals.ToText(least) + " to " + Numerals.ToText(most), v);
 		}
+
+		public JsValue EndAsValue() { return new JsValue(m_Handle.Registry.Engine, Take()); }
 
 		public bool EndAsBoolean()
 		{

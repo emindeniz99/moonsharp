@@ -32,6 +32,7 @@ namespace JsEngine.Generated
 		public void Add(bool value) { Next().SetBoolean(value); }
 		public void AddLong(long value) { Next().SetNumber(JsCall.Exactly(value)); }
 		public void AddLong(ulong value) { Next().SetNumber(JsCall.Exactly(value)); }
+		public void Add(JsValue value) { Next() = value.For(m_Registry.Engine); }
 		public void AddNull() { Next().SetEmpty(Tag.Null); }
 		public void Add(string value) { m_Registry.Runtime.SetText(ref Next(), value); }
 		public void AddObject(object value) { m_Registry.SetObject(ref Next(), value); }

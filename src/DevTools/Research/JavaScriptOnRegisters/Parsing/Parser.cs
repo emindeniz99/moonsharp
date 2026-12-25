@@ -332,7 +332,23 @@ namespace JsEngine.Parsing
 			}
 
 			if (kind == VariableKind.Var)
+			{
 				v.LastVar = id.Start;
+
+				if (v.Kind == VariableKind.Parameter && v.Scope.BodyStart > 0)
+				{
+					if (m_BodyVarCount == m_BodyVars.Length)
+						Array.Resize(ref m_BodyVars, 2 * m_BodyVarCount);
+
+					m_BodyVars[m_BodyVarCount++] = id;
+				}
+
+				if ((object)name == n_arguments && v.Kind == VariableKind.Var && scope.Kind == ScopeKind.Function)
+				{
+					scope.UsesArguments = true;
+					v.StartsAsArguments = true;
+				}
+			}
 
 			id.Variable = v;
 			return v;
@@ -378,7 +394,34 @@ namespace JsEngine.Parsing
 				if (id.Variable != null)
 					continue; // it turned out to be a parameter of an arrow function
 
-				Scope from = m_RefScopes[i];
+				Resolve(id, m_RefScopes[i]);
+			}
+
+			// The names that the body has for itself.
+			for (int i = 0; i < m_BodyVarCount; i++)
+				ToBody(m_BodyVars[i]);
+
+			for (int i = 0; i < m_RefCount && m_HasSplit; i++)
+				ToBody(m_Refs[i]);
+		}
+
+		Identifier[] m_BodyVars = new Identifier[4]; // var x in the body of a function with a parameter x
+		int m_BodyVarCount;
+		bool m_HasSplit;
+
+		void ToBody(Identifier id)
+		{
+			Variable v = id.Variable;
+
+			if (v == null || v.Body == null || id.Start < v.Scope.BodyStart)
+				return;
+
+			id.Variable = v.Body;
+		}
+
+		void Resolve(Identifier id, Scope from)
+		{
+			{
 				string name = id.Name;
 				Scope outer = null; // the outermost function between the use and the declaration
 				bool dynamic = false;
@@ -387,8 +430,18 @@ namespace JsEngine.Parsing
 				{
 					Variable v = s.FindHere(name);
 
+					// A default does not see what the body declares.
+					if (v != null && s.BodyStart > id.Start && v.Kind != VariableKind.Parameter && v.Kind != VariableKind.FunctionName && v.Declared >= s.BodyStart)
+						v = null;
+
 					if (v != null)
 					{
+						if (outer != null && v.Kind == VariableKind.Parameter && v.LastVar >= 0 && id.Start < s.BodyStart && v.Body == null)
+						{
+							m_HasSplit = true;
+							v.Body = s.Split(v);
+						}
+
 						id.Variable = v;
 						id.Dynamic = dynamic;
 						v.Used = true;
@@ -562,6 +615,14 @@ namespace JsEngine.Parsing
 					if (IsName(n_let) && IsLetDeclaration())
 						return ParseVariableStatement(DeclarationKind.Let);
 
+					if (IsUsing(false) != DeclarationKind.Var)
+					{
+						if (m_Scope.Kind == ScopeKind.Script || m_Scope.Kind == ScopeKind.Switch)
+							Fail("'using' may not stand at the top level of a script or in a case of a switch");
+
+						return ParseVariableStatement(IsUsing(false));
+					}
+
 					if (IsName(n_async) && PeekSameLine() == T.Function)
 					{
 						int start = L.Start;
@@ -588,6 +649,37 @@ namespace JsEngine.Parsing
 		{
 			T next = Peek();
 			return next == T.Name || next == T.LBracket || next == T.LBrace || (next > T.RegExp && next < T.LBrace && m_Strict);
+		}
+
+		// Using for `using x`, AwaitUsing for `await using x`, all on one line; else Var.
+		DeclarationKind IsUsing(bool forHead)
+		{
+			bool isAwait = IsName(n_await) && (m_Async || m_Module && !m_InFunction);
+
+			if (!isAwait && !IsName(n_using))
+				return DeclarationKind.Var;
+
+			LexerState s = L.Save();
+			L.Next();
+			bool ok = true;
+
+			if (isAwait)
+			{
+				ok = IsName(n_using) && !L.NewlineBefore;
+				L.Next();
+			}
+
+			ok &= L.Kind == T.Name && !L.NewlineBefore;
+
+			// for (using of x): a variable `using`
+			if (ok && forHead && !isAwait && IsName(n_of))
+			{
+				L.Next();
+				ok = L.Kind == T.Assign;
+			}
+
+			L.Restore(s);
+			return !ok ? DeclarationKind.Var : isAwait ? DeclarationKind.AwaitUsing : DeclarationKind.Using;
 		}
 
 		// sub: the statement is the body of an if, a loop, a with or a label in one: no declaration may stand there
@@ -977,6 +1069,13 @@ namespace JsEngine.Parsing
 		{
 			var d = new VariableDeclaration { DeclarationKind = kind };
 			int start = L.Start;
+
+			if (kind == DeclarationKind.AwaitUsing)
+			{
+				m_ContainsAwait = true;
+				L.Next();
+			}
+
 			L.Next();
 			int mark = m_Sp;
 			VariableKind variableKind = kind == DeclarationKind.Var ? VariableKind.Var : kind == DeclarationKind.Let ? VariableKind.Let : VariableKind.Const;
@@ -987,7 +1086,7 @@ namespace JsEngine.Parsing
 				int at = L.Start;
 				Scope scope = m_Scope;
 				int declaredBefore = scope.Count;
-				v.Id = ParseBindingTarget(variableKind);
+				v.Id = kind >= DeclarationKind.Using ? ParseBindingIdentifier(variableKind) : ParseBindingTarget(variableKind);
 
 				if (m_TS)
 				{
@@ -1006,7 +1105,7 @@ namespace JsEngine.Parsing
 				}
 				else if (!forHead || !(L.Kind == T.In || IsName(n_of)))
 				{
-					if (kind == DeclarationKind.Const && !m_TS)
+					if (kind >= DeclarationKind.Using || kind == DeclarationKind.Const && !m_TS)
 						Fail("Missing initializer in const declaration");
 					else if (v.Id.Kind != NodeKind.Identifier)
 						Fail("Missing initializer in destructuring declaration");
@@ -1052,6 +1151,13 @@ namespace JsEngine.Parsing
 			else if (L.Kind == T.Var || L.Kind == T.Const || (IsName(n_let) && IsLetDeclaration()))
 			{
 				init = ParseVariableDeclaration(L.Kind == T.Var ? DeclarationKind.Var : L.Kind == T.Const ? DeclarationKind.Const : DeclarationKind.Let, true);
+			}
+			else if (IsUsing(true) != DeclarationKind.Var)
+			{
+				init = ParseVariableDeclaration(IsUsing(true), true);
+
+				if (L.Kind == T.In)
+					Unexpected();
 			}
 			else
 			{
@@ -1585,6 +1691,10 @@ namespace JsEngine.Parsing
 
 			int start = L.Start;
 			bool strictBefore = m_Strict;
+
+			if (!f.SimpleParameters)
+				m_Scope.BodyStart = start;
+
 			Expect(T.LBrace);
 			int mark = m_Sp, octalAt = -1;
 			bool directives = true, sawBefore = m_SawUseStrict;

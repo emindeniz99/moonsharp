@@ -433,6 +433,9 @@ namespace JsEngine.Parsing
 			return IsNameCodePoint(char.IsHighSurrogate(c) && i + 1 < m_Src.Length && char.IsLowSurrogate(m_Src[i + 1]) ? char.ConvertToUtf32(c, m_Src[i + 1]) : c, true);
 		}
 
+		/// <summary>For a letter that .NET does not know yet: whether a table of the host has it. The bool: at the start of a name.</summary>
+		public static System.Func<int, bool, bool> IsNewerName;
+
 		static bool IsNameCategory(UnicodeCategory k, bool start)
 		{
 			switch (k)
@@ -470,7 +473,7 @@ namespace JsEngine.Parsing
 				return false; // half a pair
 
 			string s = char.ConvertFromUtf32(cp);
-			return IsNameCategory(CharUnicodeInfo.GetUnicodeCategory(s, 0), start);
+			return IsNameCategory(CharUnicodeInfo.GetUnicodeCategory(s, 0), start) || IsNewerName != null && IsNewerName(cp, start);
 		}
 
 		// A name with a character outside ASCII or with an escape; m_Pos is at its first character.

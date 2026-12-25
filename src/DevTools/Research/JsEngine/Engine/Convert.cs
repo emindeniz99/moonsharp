@@ -167,7 +167,7 @@ namespace JsEngine
 
 		static double Remainder(double x, double y)
 		{
-			if (y == 1 && x >= 0 && x < 4503599627370496)
+			if (y == 1 && x > 0 && x < 4503599627370496)
 				return x - Math.Floor(x);
 
 			return x % y;
@@ -224,12 +224,18 @@ namespace JsEngine
 		}
 
 		// l < r or l <= r: 1, 0, or -1 for an error.
-		int Compare(ref Value l, ref Value r, bool orEqual)
+		// swapped: the script has r < l, and what l and r do when they become numbers comes in that order.
+		int Compare(ref Value l, ref Value r, bool orEqual, bool swapped)
 		{
 			Value a, b;
 			double x, y;
 
-			if (!ToPrimitive(ref l, false, out a) || !ToPrimitive(ref r, false, out b))
+			if (swapped)
+			{
+				if (!ToPrimitive(ref r, false, out b) || !ToPrimitive(ref l, false, out a))
+					return -1;
+			}
+			else if (!ToPrimitive(ref l, false, out a) || !ToPrimitive(ref r, false, out b))
 				return -1;
 
 			if (a.IsText && b.IsText)

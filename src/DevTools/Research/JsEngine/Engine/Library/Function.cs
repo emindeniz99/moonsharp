@@ -26,7 +26,7 @@ namespace JsEngine
 
 		void SetupFunction()
 		{
-			Constructor("Function", 1, FunctionProto, (r, at, n, to) => r.FunctionFromText(at, n, to));
+			Constructor("Function", 1, FunctionProto, (r, at, n, to) => r.FunctionFromText(at, n, to, "function"));
 			Method(FunctionProto, "toString", 0, (r, at, n, to) => r.Stack[at].IsFunction ? r.Return(to, Value.Of(SourceOf((JsFunction)r.Stack[at].Object)))
 				: r.FailType("Function.prototype.toString requires that 'this' be a Function"));
 			Method(FunctionProto, "call", 1, (r, at, n, to) =>
@@ -71,7 +71,14 @@ namespace JsEngine
 			Value on = Value.Of(FunctionProto), pair = Value.Of(thrower);
 			DefineAccessors(ref on, NameOf("caller", true), ref pair, ref pair, Flags.Configurable);
 			DefineAccessors(ref on, NameOf("arguments", true), ref pair, ref pair, Flags.Configurable);
+			Shape arguments = ObjectShape.With(NameLength, Flags.Writable | Flags.Configurable).With(SymbolIterator, Flags.Writable | Flags.Configurable);
+			m_ArgumentsShape = arguments.With(NameOf("callee", true), Flags.Writable | Flags.Configurable);
+			m_PlainArgumentsShape = arguments.With(NameOf("callee", true), Flags.Accessor);
+			m_ArgumentsThrower = Value.Of(Tag.Literal, new Accessor { Getter = thrower, Setter = thrower });
 		}
+
+		Shape m_ArgumentsShape, m_PlainArgumentsShape;
+		Value m_ArgumentsThrower, m_ArgumentsIterator;
 
 		static string SourceOf(JsFunction f)
 		{
@@ -104,6 +111,25 @@ namespace JsEngine
 
 				count = o.Length;
 				return true;
+			}
+
+			// What a function got, passed on as it is.
+			if (list.IsObject && ((PlainObject)list.Object).Kind == ObjectKind.Arguments)
+			{
+				var passed = (PlainObject)list.Object;
+				var items = (JsArray)passed.Data;
+
+				if (items.Odd == null && (passed.Shape == m_ArgumentsShape || passed.Shape == m_PlainArgumentsShape) && passed.Slot(0).IsNumber && passed.Slot(0).Number == items.Length && items.Length <= MaxStack)
+				{
+					if (!Work(items.Length >> 2) || !Reserve(items.Length, out c))
+						return false;
+
+					for (int k = 0; k < items.Length; k++)
+						Stack[c + k].Set(ref Item(items, k));
+
+					count = items.Length;
+					return true;
+				}
 			}
 
 			if (!Spare(1, out c) || !Get(ref list, NameLength, c) || !ToNumber(ref Stack[c], out length))
@@ -245,7 +271,28 @@ namespace JsEngine
 
 		// ---- new Function("a", "b", "return a + b") ----
 
-		bool FunctionFromText(int at, int n, int to)
+		readonly Shape[] m_SpecialShapes = new Shape[4]; // of functions that are generators (1), async (2) or both
+
+		// The prototype and the constructor of these functions; the constructor is no global name.
+		void SetupSpecial(int kind, string name, string start, JsObject instances)
+		{
+			JsObject proto = new PlainObject(NewRoot(FunctionProto)) { IsProto = true };
+			m_SpecialShapes[kind] = new Shape(proto);
+			var f = new JsFunction { Name = name, Length = 1, Constructs = true, Native = (r, at, n, to) => r.FunctionFromText(at, n, to, start) };
+			Value above = Global.Slot(Global.Shape.Find(NameOf("Function", true)));
+			SetPrototype(PropertiesOf(f), (JsObject)above.Object);
+			Define(f, NamePrototype, Flags.None, Value.Of(proto));
+			Define(proto, NameConstructor, Flags.Configurable, Value.Of(f));
+			Define(proto, SymbolToStringTag, Flags.Configurable, Value.Of(name));
+
+			if (instances == null)
+				return;
+
+			Define(proto, NamePrototype, Flags.Configurable, Value.Of(instances));
+			Define(instances, NameConstructor, Flags.Configurable, Value.Of(proto));
+		}
+
+		bool FunctionFromText(int at, int n, int to, string start)
 		{
 			string parameters = "", body = "", text;
 
@@ -260,10 +307,10 @@ namespace JsEngine
 					parameters += (k > 0 ? "," : "") + text;
 			}
 
-			string source = "(function anonymous(" + parameters + "\n) {\n" + body + "\n})";
+			string source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
 
 			// Each part has to be right alone: "*/) {" and "/*" are none.
-			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !CanRead("(function anonymous(" + parameters + "\n) {\n})") || !CanRead("(function anonymous(\n) {\n" + body + "\n})") || !CanRead(source))
+			if (!RoomForText(2 * source.Length) || !Work(source.Length) || !CanRead("(" + start + " anonymous(" + parameters + "\n) {\n})") || !CanRead("(" + start + " anonymous(\n) {\n" + body + "\n})") || !CanRead(source))
 				return false;
 
 			int c;

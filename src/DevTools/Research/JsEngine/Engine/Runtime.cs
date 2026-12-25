@@ -276,7 +276,7 @@ namespace JsEngine
 			for (int k = count; k < code.Parameters; k++)
 				Stack[at + 1 + k].SetEmpty(Tag.Undefined);
 
-			if (!code.IsPlain && !Prepare(code, ref at, count))
+			if (!code.IsPlain && !Prepare(f, ref at, count))
 				return false;
 
 			if (fromHost && m_FrameCount > 0)
@@ -310,8 +310,9 @@ namespace JsEngine
 		}
 
 		// What a function with `arguments` or a rest parameter needs before it runs.
-		bool Prepare(FunctionCode code, ref int at, int count)
+		bool Prepare(JsFunction f, ref int at, int count)
 		{
+			FunctionCode code = f.Code;
 			int rest = Math.Max(0, count - code.Parameters);
 
 			if (code.RestOnStack)
@@ -339,15 +340,31 @@ namespace JsEngine
 				return true;
 			}
 
-			JsArray arguments = code.Arguments >= 0 ? ArrayOf(at + 1, count) : null;
+			JsObject arguments = code.Arguments >= 0 ? ArgumentsOf(f, at + 1, count) : null;
 
 			if (code.HasRest)
 				Stack[at + 1 + code.Parameters].SetObject(Tag.Array, ArrayOf(at + 1 + code.Parameters, rest));
 
 			if (arguments != null)
-				Stack[at + code.Arguments].SetObject(Tag.Array, arguments);
+				Stack[at + code.Arguments].SetObject(Tag.Object, arguments);
 
 			return true;
+		}
+
+		JsObject ArgumentsOf(JsFunction f, int first, int count)
+		{
+			Charge(PlainObject.Bytes);
+			bool isPlain = f.Code.HasPlainArguments;
+			var o = new PlainObject(isPlain ? m_PlainArgumentsShape : m_ArgumentsShape, ObjectKind.Arguments) { Data = ArrayOf(first, count) };
+			o.Slot(0).SetNumber(count);
+			o.Slot(1).Set(ref m_ArgumentsIterator);
+
+			if (isPlain)
+				o.Slot(2).Set(ref m_ArgumentsThrower);
+			else
+				o.Slot(2).SetObject(Tag.Function, f);
+
+			return o;
 		}
 
 		JsArray ArrayOf(int first, int count)
@@ -1191,13 +1208,13 @@ namespace JsEngine
 							if (!l.IsNumber || !r.IsNumber)
 								m_Pc = pc;
 
-							int less = l.IsNumber && r.IsNumber ? l.Number < r.Number ? 1 : 0 : Compare(ref l, ref r, false);
+							int less = l.IsNumber && r.IsNumber ? l.Number < r.Number ? 1 : 0 : Compare(ref l, ref r, false, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
 
 							stack = Stack;
-							stack[bp + i.A].SetBoolean((less != 0) != (i.N != 0));
+							stack[bp + i.A].SetBoolean((less != 0) != ((i.N & 1) != 0));
 						}
 						continue;
 					case Op.CmpLe:
@@ -1207,13 +1224,13 @@ namespace JsEngine
 							if (!l.IsNumber || !r.IsNumber)
 								m_Pc = pc;
 
-							int less = l.IsNumber && r.IsNumber ? l.Number <= r.Number ? 1 : 0 : Compare(ref l, ref r, true);
+							int less = l.IsNumber && r.IsNumber ? l.Number <= r.Number ? 1 : 0 : Compare(ref l, ref r, true, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
 
 							stack = Stack;
-							stack[bp + i.A].SetBoolean((less != 0) != (i.N != 0));
+							stack[bp + i.A].SetBoolean((less != 0) != ((i.N & 1) != 0));
 						}
 						continue;
 					case Op.CmpEq:
@@ -1260,7 +1277,7 @@ namespace JsEngine
 							}
 
 							m_Pc = pc;
-							int less = Compare(ref l, ref r, false);
+							int less = Compare(ref l, ref r, false, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
@@ -1285,7 +1302,7 @@ namespace JsEngine
 							}
 
 							m_Pc = pc;
-							int less = Compare(ref l, ref r, false);
+							int less = Compare(ref l, ref r, false, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
@@ -1310,7 +1327,7 @@ namespace JsEngine
 							}
 
 							m_Pc = pc;
-							int less = Compare(ref l, ref r, true);
+							int less = Compare(ref l, ref r, true, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
@@ -1335,7 +1352,7 @@ namespace JsEngine
 							}
 
 							m_Pc = pc;
-							int less = Compare(ref l, ref r, true);
+							int less = Compare(ref l, ref r, true, (i.N & 2) != 0);
 
 							if (less < 0)
 								goto raise;
@@ -1396,7 +1413,7 @@ namespace JsEngine
 
 							stack = Stack;
 							stack[bp + i.A].SetNumber(x + 1);
-							int less = Compare(ref stack[bp + i.A], ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]), false);
+							int less = Compare(ref stack[bp + i.A], ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]), false, false);
 
 							if (less < 0)
 								goto raise;
@@ -1642,12 +1659,6 @@ namespace JsEngine
 						stack[bp + i.A].SetObject(Tag.Object, MakeRegExp((Pattern)K[i.B].Object));
 						continue;
 					case Op.ForOfPrep:
-						if (i.N != 0)
-						{
-							stack[bp + i.A + 1].SetNumber(0);
-							continue;
-						}
-
 						m_Pc = pc;
 
 						if (!OpenIterator(bp + i.A))
@@ -1662,6 +1673,7 @@ namespace JsEngine
 							if (!at.IsNumber)
 							{
 								m_Pc = pc;
+								Value last = stack[bp + i.B];
 								int step = StepIterator(bp + i.A, bp + i.B);
 
 								if (step < 0 || --m_Countdown <= 0 && !Interrupt())
@@ -1670,7 +1682,10 @@ namespace JsEngine
 								stack = Stack;
 
 								if (step == 0)
+								{
+									stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
 									pc = i.C;
+								}
 
 								continue;
 							}

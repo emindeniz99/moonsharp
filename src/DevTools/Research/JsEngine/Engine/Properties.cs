@@ -28,7 +28,7 @@ namespace JsEngine
 		{
 			if (f.Shape == null)
 			{
-				f.Shape = FunctionShape;
+				f.Shape = f.Code == null || !f.Code.IsGenerator && !f.Code.IsAsync ? FunctionShape : m_SpecialShapes[(f.Code.IsGenerator ? 1 : 0) + (f.Code.IsAsync ? 2 : 0)];
 
 				AddProperty(f, NameLength, Flags.Configurable, Value.Of((double)(f.Code != null ? f.Code.Length : f.Length)));
 				AddProperty(f, NameName, Flags.Configurable, Value.Of(f.Name ?? ""));
@@ -474,7 +474,11 @@ namespace JsEngine
 			if (pair.Getter != null)
 				return CallWith(pair.Getter, self, 0, default(Value), to);
 
-			Stack[to].SetEmpty(Tag.Undefined);
+			if (pair.Cell != null)
+				Stack[to].Set(ref pair.Cell.Value);
+			else
+				Stack[to].SetEmpty(Tag.Undefined);
+
 			return true;
 		}
 
@@ -541,7 +545,7 @@ namespace JsEngine
 			name = null;
 			at = -1;
 
-			if (key.IsNumber && (int)key.Number == key.Number && key.Number >= 0)
+			if (key.IsNumber && key.Number >= 0 && key.Number < 1e9 && (int)key.Number == key.Number)
 			{
 				at = (int)key.Number;
 				return true;
@@ -1143,6 +1147,11 @@ namespace JsEngine
 				if (elements != null && at < elements.Length)
 					elements.Items[at].SetEmpty(Tag.Hole);
 			}
+			else if (o.Kind == ObjectKind.Array && name == NameLength)
+			{
+				Stack[to].SetBoolean(false);
+				return Refuse("Cannot delete property 'length' of [object Array]");
+			}
 			else if (name != null)
 			{
 				int slot = o.Shape.Find(name);
@@ -1159,6 +1168,7 @@ namespace JsEngine
 				}
 			}
 
+			m_Deletes++;
 			Stack[to].SetBoolean(true);
 			return true;
 		}

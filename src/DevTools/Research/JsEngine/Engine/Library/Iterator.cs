@@ -99,6 +99,8 @@ namespace JsEngine
 			}
 		}
 
+		readonly JsFunction m_StepLibrary = new JsFunction { Name = "next", Native = s_LibraryNext };
+
 		static readonly Native s_LibraryNext = (r, at, n, to) =>
 		{
 			LibraryIterator i;
@@ -168,6 +170,7 @@ namespace JsEngine
 				return r.ThisText(at, out s) && r.Return(to, r.MakeIterator(r.TextIteratorProto, new TextIterator { Text = s }));
 			});
 
+			m_ArgumentsIterator = Value.Of(m_ArrayValues);
 			GeneratorProto = new PlainObject(NewRoot(IteratorProto)) { IsProto = true };
 			Method(GeneratorProto, "next", 1, s_GeneratorNext);
 			Method(GeneratorProto, "return", 1, (r, at, n, to) => r.GeneratorStep(at, n, to, ResumeMode.Return));
@@ -179,6 +182,9 @@ namespace JsEngine
 			Method(AsyncGeneratorProto, "return", 1, (r, at, n, to) => r.AsyncGeneratorStep(at, n, to, ResumeMode.Return));
 			Method(AsyncGeneratorProto, "throw", 1, (r, at, n, to) => r.AsyncGeneratorStep(at, n, to, ResumeMode.Throw));
 			Define(AsyncGeneratorProto, SymbolToStringTag, Flags.Configurable, Value.Of("AsyncGenerator"));
+			SetupSpecial(1, "GeneratorFunction", "function*", GeneratorProto);
+			SetupSpecial(2, "AsyncFunction", "async function", null);
+			SetupSpecial(3, "AsyncGeneratorFunction", "async function*", AsyncGeneratorProto);
 		}
 
 		bool IterateArray(int at, int to, IterationKind kind)

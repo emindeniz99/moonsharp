@@ -17,6 +17,7 @@ namespace JsEngine
 	sealed class Accessor
 	{
 		public JsFunction Getter, Setter;
+		public Cell Cell; // neither: an element of an arguments object, which is this parameter
 	}
 
 	// The name of a property: one object for each text (Runtime.NameOf), or a symbol, whose Text is null. Compared by reference.
@@ -333,7 +334,7 @@ namespace JsEngine
 		}
 	}
 
-	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error, View }
+	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error, View, Arguments }
 
 	// Everything with properties. Each of the kinds of value that a script can hold as an object has one sealed class, so the loop casts to exactly that,
 	// which is one comparison; whatever is not in a hurry uses this one.

@@ -104,7 +104,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 The sections of a DLL are padded to 512 bytes, so the size moves in such steps. Two builds of one source are the same byte for byte.
 `size.sh` turns off the version stamp and maps the paths of the sources, because both change the bytes.
 
-The DLL had 371,712 bytes at the fork point, 452,608 when the phone was measured in October 2026, and has 828,928 on 2026-12-25.
+The DLL had 371,712 bytes at the fork point, 452,608 when the phone was measured in October 2026, and has 837,120 on 2026-12-25 without the stack engine.
 
 Open:
 

@@ -100,3 +100,4 @@ clones are named by repository and commit, not by a local path.
 | [2026-12-25-il2cpp-generics.md](2026-12-25-il2cpp-generics.md) | Which generic classes cost how much in an IL2CPP program, and how 2 MB of machine code went |
 | [2026-12-25-sandbox-bindings.md](2026-12-25-sandbox-bindings.md) | What a hostile script reaches through reflection, generated and hardwired bindings, attributes, proxies, structs, automatic registration and Godot, and three gaps that were closed |
 | [2026-12-25-memory-limit-il2cpp.md](2026-12-25-memory-limit-il2cpp.md) | What `MemoryLimit` counts, what a script holds and how large the heap gets, in an IL2CPP player and on .NET, for nine shapes of data |
+| [2026-12-25-javascript-speed.md](2026-12-25-javascript-speed.md) | What made our JavaScript engine 1.5 times as fast as QuickJS-ng as IL2CPP code, on x64 and by instructions on ARM64, and what IL2CPP does not say |

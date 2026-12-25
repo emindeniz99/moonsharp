@@ -127,6 +127,7 @@ namespace JsEngine
 		DirectEval, // R(A) = eval(R(B)) with this, arguments and new.target in R(C) ..; N = 1: R(B) is a list. The next instruction, Site, says which EvalSite
 		Site,
 		UsingEnd,   // a step of disposing of what is in R(A): R(A + 1) = whether R(C) has to be awaited; R(B) is that of the finally
+		Steps,      // here begins a round of a long loop or a long function, which counts as A calls for the limits
 	}
 
 	struct Instr

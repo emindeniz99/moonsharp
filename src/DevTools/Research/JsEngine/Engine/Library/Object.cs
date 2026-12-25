@@ -463,7 +463,7 @@ namespace JsEngine
 						Descriptor d;
 						bool found;
 
-						if (!r.FindOwn(x, place, name, out d, out found) || !found && !r.PrototypeOf(x, out x))
+						if (!r.FindOwn(x, place, name, out d, out found) || !found && !(r.Work(1) && r.PrototypeOf(x, out x)))
 							return false;
 
 						if (found)

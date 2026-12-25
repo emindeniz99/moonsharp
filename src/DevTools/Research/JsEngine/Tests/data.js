@@ -8,6 +8,9 @@
 	t("objects", "[" + each(30000, i => "{ id: " + i + ", name: 'n" + i + "', pos: [" + i + ", 1.5], on: " + !!(i % 2) + ", 'a b': null }") + "]", a => [a.length, show(a[29999]), Object.keys(a[5])]);
 	t("one object with many names", "{" + each(40000, i => "k" + i + ": " + i) + "}", o => [Object.keys(o).length, o.k39999, o.none]);
 	t("holes", "[" + each(100, i => i % 3 ? i : "") + ",,]", a => [a.length, 0 in a, 1 in a, a.length - Object.keys(a).length, a[99], 99 in a]);
+	t("holes after a spread", "[...'ab',,," + each(33, () => "3") + "]", a => [2 in a, 3 in a, a.length, a.lastIndexOf(3)]);
+	t("a spread list with holes", "[...[1,,2]," + each(33, () => "3") + "]", a => [1 in a, a[1], a.length]);
+	t("a long list that something is done with", "[[" + each(40000, i => i) + "].map(x => x + 1), 5]", a => [a.length, a[0][39999]]);
 	t("a function in between", "[" + each(60000, i => i === 30000 ? "() => 5" : i === 50000 ? "...[7, 8]" : i) + "]", a => [a.length, a[30000](), a[50000], a[50001], a[60000]]);
 	t("many functions", "[" + each(300, i => i % 40 ? i : "() => " + i) + "]", a => [a.length, a[280](), a[299], a[0]()]);
 	t("an object with functions", "{" + each(5000, i => "k" + i + ": " + (i % 100 ? "[" + i + ", { x: " + i + " }]" : "() => " + i)) + "}", o => [Object.keys(o).length, o.k4900(), show(o.k4999), o.k300.name]);

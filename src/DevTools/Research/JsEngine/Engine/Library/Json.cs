@@ -374,6 +374,7 @@ namespace JsEngine
 					return false;
 			}
 
+			CountOnly(at - start >> 2);
 			d = Numerals.Read(s, start, at, out end);
 			return true;
 		}

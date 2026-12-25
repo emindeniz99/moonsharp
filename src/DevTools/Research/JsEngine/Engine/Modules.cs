@@ -64,6 +64,7 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		Dictionary<string, Module> m_Modules; // null until there is one
+		const int MostModulesDeep = 400; // each that imports the next one nests C# calls, and the last one has to be compiled there
 
 		// The host's: the module that `specifier` means in the module `referrer`, or null. Text is asked for only the first time that a Name comes.
 		public Func<string, string, ModuleSource> ModuleLoader;
@@ -104,7 +105,23 @@ namespace JsEngine
 		{
 			JsObject promise = NewPromise();
 			Module m = null;
-			bool ok = Load(specifier, type, referrer, out m) && Link(m);
+			var added = new List<string>();
+			bool ok = false;
+
+			try
+			{
+				ok = Load(specifier, type, referrer, added, 0, out m);
+			}
+			finally
+			{
+				// One that is there without all that it imports would be found by the next import. Nothing older knows these. An exception of the host's
+				// loader comes by here too.
+				if (!ok)
+					foreach (string name in added)
+						m_Modules.Remove(name);
+			}
+
+			ok = ok && Link(m);
 
 			if (ok)
 			{
@@ -190,9 +207,13 @@ namespace JsEngine
 			return wrong == null || FailType("Import attribute '" + wrong + "' is not supported");
 		}
 
-		bool Load(string specifier, string type, string referrer, out Module m)
+		// added: the names of the modules that were not there before.
+		bool Load(string specifier, string type, string referrer, List<string> added, int depth, out Module m)
 		{
 			m = null;
+
+			if (depth > MostModulesDeep)
+				return Fail("RangeError", "More than " + MostModulesDeep + " modules import one another in a row");
 
 			if (type != null && type != "json")
 				return FailType("Import attribute type '" + type + "' is not supported");
@@ -209,7 +230,7 @@ namespace JsEngine
 			if (m_Modules.TryGetValue(key, out m))
 				return true;
 
-			if (!Room(20L * source.Text.Length))
+			if (!Room(TreeBytes(source.Text)))
 				return false;
 
 			m = new Module { Name = source.Name };
@@ -229,7 +250,10 @@ namespace JsEngine
 				m_NativeTop = before;
 
 				if (ok)
+				{
 					m_Modules[key] = m;
+					added.Add(key);
+				}
 
 				return ok;
 			}
@@ -248,14 +272,12 @@ namespace JsEngine
 			}
 
 			m_Modules[m.Name] = m;
+			added.Add(m.Name);
 			m.Imported = new Module[m.Requests.Count];
 
 			for (int k = 0; k < m.Imported.Length; k++)
-				if (!Load(m.Requests[k], m.Types[k], m.Name, out m.Imported[k]))
-				{
-					m_Modules.Remove(m.Name);
+				if (!Load(m.Requests[k], m.Types[k], m.Name, added, depth + 1, out m.Imported[k]))
 					return false;
-				}
 
 			return true;
 		}
@@ -388,7 +410,7 @@ namespace JsEngine
 			return twice ? null : found;
 		}
 
-		void NamesOf(Module m, SortedSet<string> names, HashSet<Module> seen, bool withDefault)
+		void NamesOf(Module m, HashSet<string> names, HashSet<Module> seen, bool withDefault)
 		{
 			if (!seen.Add(m))
 				return;
@@ -411,8 +433,10 @@ namespace JsEngine
 			var data = new NamespaceCells { Own = new Cell { Value = Value.Of(o) } };
 			m.Namespace = o;
 			o.Data = data;
-			var names = new SortedSet<string>(StringComparer.Ordinal);
-			NamesOf(m, names, new HashSet<Module>(), true);
+			var all = new HashSet<string>();
+			NamesOf(m, all, new HashSet<Module>(), true);
+			var names = new List<string>(all);
+			names.Sort(string.CompareOrdinal);
 			Value on = Value.Of(o), none = Value.Undefined;
 
 			foreach (string name in names)

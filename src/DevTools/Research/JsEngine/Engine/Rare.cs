@@ -123,7 +123,7 @@ namespace JsEngine
 						Name name = function.Names[i.C];
 						bool found = m_ScriptVariables.ContainsKey(name.Text);
 
-						for (JsObject o = Global; o != null && !found; o = o.Shape.Proto)
+						for (JsObject o = Global; o != null && !found; o = Above(o))
 							found = o.Shape.Find(name) >= 0;
 
 						return found ? ReadGlobal(ref function.Caches[i.C], name, a) : Return(a, Value.Undefined);
@@ -342,8 +342,9 @@ namespace JsEngine
 						var from = (JsArray)Stack[bp + i.B].Object;
 						int count = from.Length;
 
+						// The holes of a literal stay holes; those of a list that was spread are undefined.
 						for (int k = 0; k < count; k++)
-							if (!SetItem(list, list.Length, ref Item(from, k)))
+							if (!SetItem(list, list.Length, ref i.N == 1 ? ref from.Items[k] : ref Item(from, k)))
 								return false;
 
 						return Work(count >> 2);
@@ -411,6 +412,8 @@ namespace JsEngine
 					return DirectEval(function.Sites[function.Code[m_Pc].A], bp, b, bp + i.C, a);
 				case Op.Site:
 					return true;
+				case Op.Steps:
+					return Work(i.A);
 				case Op.UsingEnd:
 					return EndUsing(a, bp + i.B, bp + i.C);
 				default: // Op.Power
@@ -502,7 +505,7 @@ namespace JsEngine
 					items.Add(Value.Of(NumberText(k)));
 			}
 
-			var far = elements != null ? elements.Data as Dictionary<int, Value> : null;
+			var far = elements != null ? elements.Data as Dictionary<int, Cell> : null;
 
 			if (far != null)
 			{

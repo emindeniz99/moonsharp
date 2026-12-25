@@ -87,6 +87,10 @@ argument of nothing|local function f() end return pcall(tostring, f()), type(pca
 varargs with nil|local function f(...) return select('#', ...), (...) end return f(nil, nil)
 varargs in a table|local function f(...) local t = { ... } return #t end return f(1, 2, 3), f()
 assignment order|local i, t = 1, {} i, t[i] = i + 1, 20 return i, t[1], t[2]
+assignment to a place that the value changes|local log = {} local function f() log[#log + 1] = 'inner' return 'outer' end log[#log + 1] = f() return #log, log[1], log[2]
+assignment with a global counter|t, n = {}, 1 function take() n = n + 1 return 'x' end t[n] = take() return n, t[1], t[2]
+assignment with a local counter|local t, n = {}, 1 local function take() n = n + 1 return 'x' end t[n] = take() return n, t[1], t[2]
+assignment to a field of a table that the value replaces|local a = { x = 0 } local old = a local function f() a = { x = 0 } return 5 end a.x = f() return old.x, a.x
 swap|local a, b = 1, 2 a, b = b, a return a, b
 local without a value|local a for i = 1, 2 do local b if i == 1 then b = 5 end a = b end return a
 closures in a loop|local t = {} for i = 1, 3 do t[i] = function() i = i + 1 return i end end return t[1](), t[1](), t[2]()

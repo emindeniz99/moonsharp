@@ -228,6 +228,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private void LeaveProcessor(NativeThread thread)
 		{
+			if (m_Debug.Profiler != null)
+				LeaveProfiler();
+
 			m_Debug.EntryDepth -= 1;
 			thread.Nesting--;
 
@@ -285,15 +288,29 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Refuses a thread that brings code while another thread is inside the Script, as <see cref="EnterProcessor"/>
-		/// refuses its call: a load changes the code and the sources that the other thread reads. It does not
-		/// enter, so a load is free on any thread while no call runs, and inside a call on the call's thread.
+		/// refuses its call: a load changes the code and the sources that the other thread reads. Until
+		/// <see cref="LeaveLoad"/>, which takes the result, a call or a load of another thread is refused too. A load is
+		/// free on any thread while nothing else runs, and inside a call on the call's thread.
 		/// </summary>
-		internal void CheckLoadingThread()
+		internal bool EnterLoad()
 		{
-			int owner = Volatile.Read(ref m_Debug.OwningThread);
+			if (!m_Script.Options.CheckThreadAccess)
+				return false;
 
-			if (owner != 0 && m_Script.Options.CheckThreadAccess && owner != CurrentThread().Id)
-				throw TwoThreads(owner, CurrentThread().Id);
+			int threadID = CurrentThread().Id;
+			int owner = Interlocked.CompareExchange(ref m_Debug.OwningThread, threadID, 0);
+
+			if (owner != 0 && owner != threadID)
+				throw TwoThreads(owner, threadID);
+
+			return owner == 0;
+		}
+
+		internal void LeaveLoad(bool entered)
+		{
+			// Unless a call on the way, of a debugger, has opened the script and another thread is inside.
+			if (entered)
+				Interlocked.CompareExchange(ref m_Debug.OwningThread, 0, CurrentThread().Id);
 		}
 
 		/// <summary>
@@ -349,9 +366,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
 				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
 
-				if (m_Debug.ActiveDebugger != null)
-					m_Debug.Armed = m_Debug.Countdown = 0;
+				AttachedDebugger attached = m_Debug.ActiveDebugger;
+
+				if (attached != null)
+				{
+					LookOrRest(attached);
+
+					if (attached.Watching)
+						m_Debug.Armed = m_Debug.Countdown = 0;
+				}
+
+				m_Debug.ArmProfiler();
 			}
+
+			if (m_Debug.Profiler != null)
+				m_Debug.Profiler.Enter(m_Debug.EntryDepth);
 
 			if (m_Parent != null)
 			{
@@ -379,6 +408,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// The level that had no stack left, since the thread last came through level 8; 0 when none had. To
 			// find it out takes Mono 25 to 100 ms, so a recursion that goes on after the error asks only once.
 			public int End;
+
+			// On Mono for ARM64 the size of the stack and the levels that fit in it (MonoArm64Stack); elsewhere 0 and all.
+			public readonly int StackKilobytes = MonoArm64Stack.Kilobytes();
+			public readonly int Levels;
+
+			public NativeThread()
+			{
+				Levels = StackKilobytes == 0 ? MAX_NATIVE_NESTING : Math.Min(MAX_NATIVE_NESTING, MonoArm64Stack.Levels(StackKilobytes));
+			}
 		}
 
 		[ThreadStatic]
@@ -405,7 +443,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			int nesting = thread.Nesting;
 
-			if (nesting >= MAX_NATIVE_NESTING || !(nesting < 8 ? HasStackLeft(nesting) : DeepLevelHasStackLeft(thread)))
+			if (nesting >= thread.Levels || !(nesting < 8 ? HasStackLeft(nesting) : DeepLevelHasStackLeft(thread)))
 				throw new ScriptRuntimeException("C stack overflow").WithoutLuaPosition();
 
 			thread.Nesting = nesting + 1;
@@ -420,7 +458,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			else if (thread.End != 0 && nesting >= thread.End)
 				return false;
 
-			if (HasStackLeft(nesting))
+			if (thread.StackKilobytes != 0 || HasStackLeft(nesting))
 				return true;
 
 			thread.End = nesting;
@@ -431,18 +469,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// Whether the thread has the stack for more recursion, in code that is <paramref name="depth"/> levels
 		/// deep: 128 KB on 64-bit .NET. Mono's EnsureSufficientExecutionStack checks nothing, but Mono raises an
 		/// exception when managed code runs out of stack (native code that does ends the process), and lets a
-		/// frame at least 64 KB above catch it. So there a method uses 96 KB, less than 0.1 ms, at every
+		/// frame at least 64 KB above catch it, except on ARM64 (<see cref="MonoArm64Stack"/>). So there a method uses 96 KB, less than 0.1 ms, at every
 		/// fourth level from the eighth on: four levels take less than the 32 KB between. IL2CPP has neither.
 		/// </summary>
 		internal static bool HasStackLeft(int depth)
 		{
-			return HasStackLeft(depth >= 8 && (depth & 3) == 0);
+			return HasStackLeft(depth >= 8 && (depth & 3) == 0, depth);
 		}
 
 		/// <summary>
 		/// <see cref="HasStackLeft(int)"/> for a recursion that knows itself at which levels Mono needs the probe.
 		/// </summary>
-		internal static bool HasStackLeft(bool probe)
+		internal static bool HasStackLeft(bool probe, int depth)
 		{
 			try
 			{
@@ -455,6 +493,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (!probe || !PlatformAutoDetector.IsRunningOnMono || PlatformAutoDetector.IsRunningOnAOT)
 				return true;
+
+			NativeThread thread = CurrentThread();
+
+			if (thread.StackKilobytes != 0)
+				return MonoArm64Stack.Fits(thread.StackKilobytes, thread.Nesting, depth);
 
 			try
 			{
@@ -592,7 +635,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef GetCoroutineSuspendedLocation()
 		{
-			return m_State == CoroutineState.Dead ? m_Kept.Location : ReturnPoint(StackAddress(m_SavedInstructionPtr)).Source;
+			return m_State == CoroutineState.Dead ? m_Kept.Location : RegisterSource(m_SavedInstructionPtr) ?? ReturnPoint(StackAddress(m_SavedInstructionPtr)).Source;
 		}
 	}
 }

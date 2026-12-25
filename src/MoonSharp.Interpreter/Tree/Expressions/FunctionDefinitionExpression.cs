@@ -292,13 +292,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		public int CompileBody(ByteCode bc, string friendlyName)
 		{
-			string funcName = friendlyName ?? ("<" + this.m_Begin.FormatLocation(bc.Script, true) + ">");
-
 			bc.PushSourceRef(m_Begin);
 
 			int jump = bc.Emit_Jump(OpCode.Jump, -1);
 
-			int meta = bc.Emit_Meta(funcName, OpCodeMetadataType.FunctionEntrypoint);
+			int meta = bc.Emit_FunctionEntry(friendlyName);
 
 			bc.Emit_BeginFn(m_StackFrame);
 

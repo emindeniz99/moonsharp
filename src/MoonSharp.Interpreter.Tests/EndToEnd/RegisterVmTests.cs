@@ -1469,6 +1469,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// A handler in a handler of a stack overflow got more values, and the frames of the first one. Register code has more room for
+		// values and meets the limit of frames: the inner handler had none left and the message was "error in error handling".
+		[Test]
+		public void RegisterVm_AHandlerInAHandlerOfAStackOverflow()
+		{
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+			foreach (bool registers in new[] { false, true })
+			{
+				Script s = new Script(CoreModules.Preset_Complete, version);
+				s.Options.RegisterVm = registers;
+				Assert.AreEqual("bottom bottom bottom", s.DoString(@"
+					local function inf(n) return 1 + inf(n) end
+					local function deep(k)
+						if k == 0 then return 'bottom' end
+						return (select(2, xpcall(inf, function() return deep(k - 1) end, 1)))
+					end
+					return deep(1) .. ' ' .. deep(2) .. ' ' .. deep(5)").String);
+			}
+		}
+
 		[Test]
 		public void RegisterVm_LetsGoOfObjectsWhileTheCallRuns()
 		{
@@ -1714,6 +1734,87 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				}
 		}
 
+		public class Unit
+		{
+			public int Id;
+			public string Name;
+			public Unit Target;
+			public Script Script;
+			public double Speed { get { return 2; } set { Id += (int)Script.Call(Script.Globals.Get("deep"), 30).Number; } }
+			public int ReadOnly { get { return 1; } }
+			public override bool Equals(object obj)
+			{
+				if (Id == 9)
+					throw new ScriptRuntimeException("no equality");
+
+				return obj is Unit && ((Unit)obj).Id == Id;
+			}
+			public override int GetHashCode() { return Id; }
+		}
+
+		// Says with an __eq of its own what is equal.
+		public class Tagged
+		{
+			public int Id;
+			[MoonSharpUserDataMetamethod("__eq")]
+			public static bool Same(Tagged a, Tagged b) { return a.Id == -b.Id; }
+			public override bool Equals(object obj) { throw new InvalidOperationException("not asked"); }
+			public override int GetHashCode() { return Id; }
+		}
+
+		// Objects are compared and their members read and written without a call set up for it.
+		[Test]
+		public void RegisterVm_ObjectsAsOnTheStackEngine()
+		{
+			string[,] cases =
+			{
+				{ "return a == b, a ~= b, a == c, a ~= c, a == a, a == 1, 1 == a, a == nil", "true\tfalse\tfalse\ttrue\ttrue\tfalse\tfalse\tfalse" },
+				{ "return t1 == t2, t1 ~= t2, t1 == t3, a == Unit, Unit == a, Unit == Unit", "true\tfalse\tfalse\tfalse\tfalse\ttrue" },
+				{ "a.Target = b if a.Target == b then a.Name = 'hit' end while a.Target ~= b do end return a.Name, a.Target.Id", "hit\t1" },
+				{ "a.Target = nil a.Name = nil return a.Target, a.Name, a.Target == nil, a.Name == b", "nil\tnil\ttrue\tfalse" },
+				{ "local function f(x) a.Speed = 3 return x + 1 end local r = f(1) return r, a.Id", "2\t31" },
+				{ "return bad == a", "c:(1,0-15): no equality" },
+				{ "return pcall(function() return bad == a end)", "false\tc:(1,24-39): no equality" },
+				{ "return a.Missing", "c:(1,0-16): cannot access field Missing of userdata<Unit>: it has no public member of that name" },
+				{ "a.Missing = 1", "c:(1,0-13): cannot access field Missing of userdata<Unit>: it has no public member of that name" },
+				{ "a.Id = 'x'", "c:(1,0-10): cannot convert a string to a clr type System.Int32" },
+				{ "a.ReadOnly = 1", "c:(1,0-14): userdata member ReadOnly cannot be assigned to." },
+			};
+
+			UserData.RegisterType<Unit>();
+			UserData.RegisterType<Tagged>();
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua52, LuaVersion.Lua55 })
+				foreach (bool registers in new[] { false, true })
+					for (int k = 0; k < cases.GetLength(0); k++)
+					{
+						string code = cases[k, 0];
+						Script s = new Script(CoreModules.Preset_Complete, version);
+						s.Options.RegisterVm = registers;
+						s.DoString("function deep(n) if n == 0 then return 0 end return 1 + deep(n - 1) end");
+						s.Globals["a"] = new Unit { Id = 1, Script = s };
+						s.Globals["b"] = new Unit { Id = 1 };
+						s.Globals["c"] = new Unit { Id = 2 };
+						s.Globals["bad"] = new Unit { Id = 9 };
+						s.Globals["Unit"] = typeof(Unit);
+						s.Globals["t1"] = new Tagged { Id = 5 };
+						s.Globals["t2"] = new Tagged { Id = -5 };
+						s.Globals["t3"] = new Tagged { Id = 5 };
+						string got;
+
+						try
+						{
+							got = s.DoString(code, null, "c").ToPrintString(s);
+						}
+						catch (ScriptRuntimeException ex)
+						{
+							got = ex.DecoratedMessage.Replace(typeof(Unit).FullName, "Unit");
+						}
+
+						Assert.AreEqual(cases[k, 1], got, code + " " + version + (registers ? " registers" : " stack"));
+					}
+		}
+
 		[Test]
 		public void RegisterVm_ArgumentsThatAHandlerDoesNotTakeAreLetGo()
 		{
@@ -1925,6 +2026,47 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				Assert.AreEqual(expected, s.Call(f).String);
 			}
+		}
+
+		[Test]
+		public void RegisterVm_AppendsLikeTheStackVm()
+		{
+			// The register engine stores t[#t + 1] = v itself when all keys came one after the other (Table.TryAppend).
+			const string Source = @"
+				local out = {}
+				local function p(...) for i = 1, select('#', ...) do out[#out + 1] = tostring((select(i, ...))) end end
+				local function show(t) local n = 0 for k, v in pairs(t) do p(k, v) n = n + 1 end p('#' .. #t, n) for i, v in ipairs(t) do p(v) end end
+				local function fill(t, n, f) for i = 1, n do t[#t + 1] = f(i) end return t end
+				local text, whole, float, mixed = function(i) return 'v' .. i end, function(i) return i end, function(i) return i + 0.5 end, function(i) return i % 3 == 0 and 'x' or i % 3 == 1 and i or i / 2 end
+				for _, f in ipairs({ text, whole, float, mixed }) do
+					show(fill({}, 9, f)) show(fill({ 1, 2 }, 5, f)) show(fill({ 'a' }, 5, f)) show(fill({ x = 1 }, 5, f)) show(fill({ 1, nil, 3 }, 5, f)) show(fill({ nil, nil, 3 }, 3, f))
+					local t = fill({}, 6, f) t[#t] = nil t[#t] = nil show(fill(t, 4, f)) t.name = 'n' show(fill(t, 3, f)) t[3] = nil show(fill(t, 2, f))
+					t = fill({}, 6, f) t[2] = nil t[#t + 1] = f(7) p(t[7], #t) show(t) t[2] = f(2) show(t) t = fill({}, 6, f) t[2] = nil t[7] = f(7) t[2] = f(2) show(t)
+					t = fill({}, 3, f) t[6] = f(6) t[4] = f(4) p(#t) t[5] = f(5) p(#t) t[7] = f(7) show(t)
+					t = {} for i = 1, 5 do t[i] = f(i) end t[0] = 0 t[6] = f(6) show(t) t[7.0] = f(7) t[8] = nil t[9] = nil show(t)
+					t = fill({}, 5, f) for k in pairs(t) do t[k] = nil end t[1] = f(1) show(t) table.remove(t) table.insert(t, f(2)) show(fill(t, 2, f))
+				end
+				local log = {} local m = setmetatable({}, { __newindex = function(t, k, v) log[#log + 1] = k rawset(t, k, v) end }) fill(m, 6, text) p(#log, #m) m[2] = 'again' p(#log)
+				local len = setmetatable({ 1, 2, 3 }, { __len = function() return 1 end }) len[#len + 1] = 'two' p(rawlen(len), len[2])
+				p(pcall(function() local t = { 1 } t[#t + 1] = nil return #t end)) p(pcall(function() local t = { 1 } t[math.maxinteger] = 1 t[math.mininteger] = 2 t[-1] = 3 return #t, t[math.maxinteger] end))
+				return table.concat(out, ' ')";
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(Source).String;
+
+				// A table that the host made read-only, and a value of another script.
+				s.Globals["fixed"] = new Table(s, DynValue.NewNumber(1), DynValue.NewNumber(2)) { ReadOnly = true };
+				Table other = new Table(new Script());
+				s.Globals["give"] = (Func<DynValue>)(() => DynValue.NewTable(other));
+				results[k] += s.DoString("return tostring(pcall(function() fixed[#fixed + 1] = 3 end)) .. ' ' .. #fixed").String;
+				results[k] += s.DoString("local t = { 'a', 'b', 'c' } t[4] = nil return tostring(pcall(function() t[#t] = give() end)) .. #t").String;
+			}
+
+			Assert.AreEqual(results[0], results[1]);
 		}
 	}
 }

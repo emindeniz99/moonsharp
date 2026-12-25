@@ -1,0 +1,15 @@
+Fault: find and match from register code read captures after a search that found nothing
+Test: unit LibraryAllocationTests.Text_EveryNumberOfResultsIsTheSameAsStackCode
+
+diff --git a/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatterns.cs b/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatterns.cs
+index 3622148c..cca6be2d 100644
+--- a/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatterns.cs
++++ b/src/MoonSharp.Interpreter/CoreLib/StringLib/LuaPatterns.cs
+@@ -268,7 +268,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
+ 				return s1;
+ 
+ 			ms.Release();
+-			ms = null;
+ 			return -1;
+ 		}
+ 

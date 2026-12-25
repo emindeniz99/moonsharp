@@ -74,10 +74,10 @@ To clean up, delete the two apps and `~/moonsharp-phone`.
 
 | | Do | You should see |
 |---|---|---|
-| 1 | Copy the folder `.upm-staging/org.moonsharp.moonsharp`, which step 2 made in this repository, into `Packages` of the new project and open it | No red line in the Console. Window > Package Manager > In Project: MoonSharp with six samples |
+| 1 | Copy the folder `.upm-staging/org.moonsharp.moonsharp`, which step 2 made in this repository, into `Packages` of the new project and open it | No red line in the Console. Window > Package Manager > In Project: MoonSharp with seven samples |
 | 2 | [The script and the type](../../../README.md#2-write-a-script-and-a-type-for-it) of the README, Play | `gold: 5` |
 | 3 | Write `player.Gld` in line 1 of `main.lua`, Play | A red line that starts with `main.lua:(1,` and names `Gld` |
-| 4 | Import each sample, add its component to a cube, Play | The Lua file is in the component's field by itself. The cube turns; the others show buttons or text, and "Go!" at the end of the one that waits |
+| 4 | Import each sample, add its component to a cube, Play | The Lua file is in the component's field by itself. The cube turns; the others show buttons or text, and "Go!" at the end of the one that waits. "What does a function cost?" writes to the Console every 300 frames, `nearest` first |
 | 5 | In Game rules, change `damage = 8` and save while it plays | The next click on Hit takes the new number |
 | 6 | Turn Domain Reload off (Project Settings > Editor). Play, stop, change a script, Play | The new text runs |
 | 7 | [The class with `[LuaCatsScript]`](../../../docs/luacats.md#in-unity), then MoonSharp > Generate LuaCATS Definitions | A folder `LuaTypes` beside `Assets`; Visual Studio Code with the Lua extension offers `Gold` after `player.` |

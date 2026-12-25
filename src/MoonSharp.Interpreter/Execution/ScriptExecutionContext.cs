@@ -14,6 +14,8 @@ namespace MoonSharp.Interpreter
 	{
 		Processor m_Processor;
 
+		internal Processor Processor { get { return m_Processor; } }
+
 		// Whether a function that this context calls can wait for C# work.
 		internal bool CanWait { get { return m_Processor.CanWait; } }
 		CallbackFunction m_Callback;
@@ -559,8 +561,14 @@ namespace MoonSharp.Interpreter
 		// C# function gets none, so that it runs at the last level too. What it calls is counted again.
 		internal DynValue CallClr(DynValue func, DynValue[] args)
 		{
-			DynValue ret = InvokeFromClr(func.Callback, args);
+			return Finish(InvokeFromClr(func.Callback, args));
+		}
 
+		/// <summary>
+		/// Carries out the tail call that a C# function asked for, when no frame of the VM can.
+		/// </summary>
+		internal DynValue Finish(DynValue ret)
+		{
 			if (ret.Type == DataType.YieldRequest)
 				throw (ret.YieldRequest.Awaited != null ? ScriptRuntimeException.CannotWait(false) : ScriptRuntimeException.CannotYield()).WithoutLuaPosition();
 
@@ -686,7 +694,7 @@ namespace MoonSharp.Interpreter
 		public void PerformMessageDecorationBeforeUnwind(DynValue messageHandler, ScriptRuntimeException exception)
 		{
 			if (messageHandler != null)
-				exception.SetErrorValue(m_Processor.PerformMessageDecorationBeforeUnwind(messageHandler, exception.ErrorValue, CallingLocation));
+				exception.SetErrorValue(m_Processor.PerformMessageDecorationBeforeUnwind(messageHandler, exception.ErrorValue, CallingLocation, exception.Kind == ScriptErrorKind.Memory));
 			else
 				exception.DecoratedMessage = exception.DecoratedMessage ?? exception.Message;
 		}

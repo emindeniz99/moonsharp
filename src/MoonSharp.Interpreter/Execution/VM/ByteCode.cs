@@ -493,7 +493,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal string NameOf(ref CodeInstruction i)
 		{
-			return i.Ref >= 0 ? m_Names[i.Ref] : null;
+			if (i.Ref >= -1)
+				return i.Ref >= 0 ? m_Names[i.Ref] : null;
+
+			// A function without a name of its own (Emit_FunctionEntry).
+			return "<" + m_Sources[-2 - i.Ref].FormatLocation(Script, true) + ">";
 		}
 
 		/// <summary>
@@ -510,6 +514,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal SourceRef SourceOf(int address)
 		{
 			return m_Sources[m_SourceOf[address]];
+		}
+
+		// A position by its number, which register code keeps for each of its instructions (RegisterProto.Sources).
+		internal int SourceIndexOf(int address)
+		{
+			return m_SourceOf[address];
+		}
+
+		internal SourceRef SourceAt(int index)
+		{
+			return m_Sources[index];
 		}
 
 		/// <summary>
@@ -754,6 +769,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Emit(OpCode.Meta, numVal2: (int)metaType, reference: AddName(funcName), slot: value != null ? AddConstant(value) : -1);
 		}
 
+
+		/// <summary>
+		/// The entry of a function. One without a <paramref name="name"/> is called by where it starts,
+		/// "&lt;chunk:line&gt;": that text is made when an error, a debugger or a dump asks for it, not at each load.
+		/// </summary>
+		public int Emit_FunctionEntry(string name)
+		{
+			int meta = Emit_Meta(name, OpCodeMetadataType.FunctionEntrypoint);
+
+			if (name == null)
+				Code[meta].Ref = -2 - m_SourceOf[meta];
+
+			return meta;
+		}
 
 		public int Emit_BeginFn(RuntimeScopeFrame stackFrame)
 		{

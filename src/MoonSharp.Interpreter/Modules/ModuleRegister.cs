@@ -112,7 +112,7 @@ namespace MoonSharp.Interpreter
 						DynValue cb = DynValue.NewCallback(m.Callback, m.Name);
 						cb.Callback.ReadsArgumentsInPlace = m.IsLibrary;
 						cb.Callback.ReusesContext = m.IsLibrary;
-						cb.Callback.BuiltinId = m.BuiltinId;
+						cb.Callback.BuiltinId = (short)m.BuiltinId;
 						cb.Callback.MovesValues = m.MovesValues;
 						table.Set(m.Name, cb);
 						break;

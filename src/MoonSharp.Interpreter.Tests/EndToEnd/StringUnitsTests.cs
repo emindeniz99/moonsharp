@@ -11,7 +11,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	{
 		static string Run(LuaVersion version, string code)
 		{
-			Script s = new Script(CoreModules.Preset_Complete, version);
+			Script s = new Script(CoreModules.Preset_Complete, version).AllowingDumps();
 			return s.DoString(code).ToPrintString(s);
 		}
 
@@ -53,6 +53,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const string code = "local a, b = string.unicode('€x', 1, 2) return string.unicode('€'), a, b, (table.pack(string.unicode(('€'):rep(300), 1, -1))[300])";
 			Assert.AreEqual("8364\t8364\t120\t8364", Run(LuaVersion.Lua55, code));
 			Assert.AreEqual("8364\t8364\t120\t8364", Run(LuaVersion.Lua52, code));
+		}
+
+		[Test]
+		public void StringUnits_UnpackRefusesTextThatIsNoBytes()
+		{
+			Assert.AreEqual("bad argument #2 to 'string.unpack' (contains a character above 255 at position 2)\tfalse\tfalse\t255\t€", Run(LuaVersion.Lua55, @"
+				local _, message = pcall(string.unpack, 'BB', 'a€')
+				return message, (pcall(string.unpack, '<d', 'abc€efgh')), (pcall(string.unpack, 'i16', ('\0'):rep(15) .. '€')),
+					(string.unpack('B', '\xFF')), (string.unpack('z', string.pack('z', '€')))"));
+		}
+
+		// A binary file wrote the low byte of the character. A Lua 5.2 script still does.
+		[Test]
+		public void StringUnits_ABinaryFileRefusesTextThatIsNoBytes()
+		{
+			if ((Script.GlobalOptions.Platform.FilterSupportedCoreModules(CoreModules.Preset_Complete) & CoreModules.IO) == 0)
+				return; // Unity
+
+			string name = System.IO.Path.GetTempFileName();
+
+			try
+			{
+				string code = @"
+					local f = io.open([[" + name + @"]], 'wb')
+					f:write('\xFF', 1)
+					local ok, message = pcall(f.write, f, 'ok', 'a€')
+					f:close()
+					f = io.open([[" + name + @"]], 'rb')
+					local text = f:read('*a')
+					f:close()
+					return ok, ok or message, #text";
+				Assert.AreEqual("false\tbad argument #2 to 'write' (contains a character above 255 at position 2)\t4", Run(LuaVersion.Lua55, code));
+				Assert.AreEqual("true\ttrue\t6", Run(LuaVersion.Lua52, code));
+				Assert.AreEqual("€", Run(LuaVersion.Lua55, "local f = io.open([[" + name + "]], 'w') f:write('€') f:close() f = io.open([[" + name + "]]) local s = f:read('a') f:close() return s"));
+			}
+			finally
+			{
+				System.IO.File.Delete(name);
+			}
 		}
 
 		// Other ways through the library that could have narrowed a unit.

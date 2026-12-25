@@ -346,8 +346,7 @@ namespace MoonSharp.Interpreter.Tree
 					{
 						char next = CursorCharNext();
 						if (next == '.')
-							// the texts have one dot less than the operators, and messages show them so
-							return PotentiallyDoubleCharOperator('.', TokenType.Op_Concat, TokenType.VarArgs, fromLine, fromCol, ".", "..");
+							return PotentiallyDoubleCharOperator('.', TokenType.Op_Concat, TokenType.VarArgs, fromLine, fromCol, "..", "...");
 						else if (LexerUtils.CharIsDigit(next))
 							return ReadNumberToken(fromLine, fromCol, true);
 						else
@@ -917,7 +916,7 @@ namespace MoonSharp.Interpreter.Tree
 					else if (CursorChar() == '=' && Has(LuauFeatures.CompoundAssignment))
 					{
 						CursorNext();
-						text = (type == TokenType.Op_Concat ? ".." : text) + "=";
+						text += "=";
 						type = TokenType.Op_CompoundAssignment;
 					}
 					break;

@@ -47,8 +47,11 @@ namespace JsEngine
 
 		JsLibrary(Action<Runtime> install) { Install = install; }
 
-		/// <summary>ArrayBuffer, DataView and the typed arrays such as Uint8Array.</summary>
+		/// <summary>ArrayBuffer, DataView and the typed arrays such as Uint8Array. With <see cref="BigIntegers"/> also BigInt64Array and BigUint64Array.</summary>
 		public static JsLibrary TypedArrays { get { return new JsLibrary(Library.Buffers.Install); } }
+
+		/// <summary>BigInt, and numbers such as 5n in the code: whole numbers of 64 bits and more. Without it they are a syntax error.</summary>
+		public static JsLibrary BigIntegers { get { return new JsLibrary(Library.BigInts.Install); } }
 	}
 
 	/// <summary>The text of a module, from <see cref="EngineOptions.ModuleLoader"/>.</summary>

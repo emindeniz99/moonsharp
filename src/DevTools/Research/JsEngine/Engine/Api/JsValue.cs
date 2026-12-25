@@ -20,12 +20,14 @@ namespace JsEngine
 		/// <summary>An object, an array too.</summary>
 		Object,
 		/// <summary>A function or a class.</summary>
-		Function
+		Function,
+		/// <summary>A big integer such as 5n, with <see cref="JsLibrary.BigIntegers"/>.</summary>
+		BigInt
 	}
 
 	/// <summary>
 	/// A value of a script: a number, a text, an object .. It is a struct, so passing numbers makes no garbage. An object belongs to the engine that made
-	/// it, and lives as long as C# holds it. The memory limit does not count what only C# holds.
+	/// it, and lives as long as C# holds it; a big integer too. The memory limit does not count what only C# holds.
 	/// </summary>
 	public readonly struct JsValue : IEquatable<JsValue>
 	{
@@ -38,7 +40,7 @@ namespace JsEngine
 		internal JsValue(Engine engine, Value value)
 		{
 			m_Value = value;
-			m_Owner = value.IsUndefined ? null : value.HasProperties ? engine : s_Nobody;
+			m_Owner = value.IsUndefined ? null : value.HasProperties || value.Is(Tag.BigInt) ? engine : s_Nobody;
 		}
 
 		/// <summary>null of JavaScript. A C# text that is null becomes it too.</summary>
@@ -74,6 +76,7 @@ namespace JsEngine
 					case Tag.Rope: return JsType.String;
 					case Tag.Symbol: return JsType.Symbol;
 					case Tag.Function: return JsType.Function;
+					case Tag.BigInt: return JsType.BigInt;
 					default: return JsType.Object;
 				}
 			}
@@ -175,6 +178,7 @@ namespace JsEngine
 				case JsType.Number: return (m_Value.Number + 0.0).GetHashCode(); // 0 and -0 are equal
 				case JsType.String: return Rope.TextOf(m_Value.Object).GetHashCode();
 				case JsType.Boolean: return m_Value.IsTrue ? 1 : 2;
+				case JsType.BigInt: return ((BigInt)m_Value.Object).Hash();
 				default: return m_Value.Object == null ? 3 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(m_Value.Object);
 			}
 		}

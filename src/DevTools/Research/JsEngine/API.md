@@ -149,7 +149,7 @@ script.Run();
 double runs = script.Run().AsNumber();
 ```
 
-`Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Today only the typed arrays can be left out that way.
+`Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Today `TypedArrays` and `BigIntegers` can be left out that way.
 
 ## Threads
 
@@ -184,6 +184,7 @@ Each can come later without a change to what is here; none can go once it is in.
 | `Delete`, `Has`, symbols as keys | `engine.Global.Get("Reflect").Invoke("deleteProperty", o, "name")` |
 | Sharing compiled scripts between engines | the code has names of its engine in it |
 | Turning `eval` and `new Function` off | `engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function")` |
+| A `long` as a big integer, and back | `engine.Global.Get("BigInt").Call("9007199254740993")`, and `long.Parse(v.Invoke("toString").AsString())` |
 | How much memory is used | |
 
 ## Room for the classes of a game
@@ -274,6 +275,7 @@ JsException.Line: public int { get; }
 JsException.ScriptStack: public string { get; }
 JsException.Value: public JsValue { get; }
 JsException: sealed class : Exception, ISerializable
+JsLibrary.BigIntegers: public static JsLibrary { get; }
 JsLibrary.TypedArrays: public static JsLibrary { get; }
 JsLibrary: sealed class
 JsPromise.Reject(string message): public void
@@ -284,6 +286,7 @@ JsSource..ctor(string name, string code): public constructor
 JsSource.Code: public string { get; }
 JsSource.Name: public string { get; }
 JsSource: sealed class
+JsType.BigInt:  = 8
 JsType.Boolean:  = 2
 JsType.Function:  = 7
 JsType.Null:  = 1

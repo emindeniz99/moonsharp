@@ -43,6 +43,44 @@ static class Tests
 		Check.That(JsValue.Null.IsNullish && default(JsValue).IsNullish && !((JsValue)0).IsNullish, "IsNullish");
 	}
 
+	static void BigIntegers()
+	{
+		using Engine engine = new Engine(new EngineOptions { Libraries = { JsLibrary.BigIntegers } }), other = new Engine();
+		JsValue make = engine.Global.Get("BigInt"), a = engine.Run("2n ** 63n + 1n"), b = make.Call("9223372036854775809"), far = engine.Run("-(2n ** 200n)");
+		Check.Same("BigInt BigInt", a.Type + " " + engine.Run("0n").Type);
+		Check.That(a.Equals(b) && a.GetHashCode() == b.GetHashCode() && !a.Equals(far) && !engine.Run("5n").Equals(5) && !a.IsNullish, "equality");
+		Check.That(far.Equals(engine.Run("-(4n ** 100n)")) && far.GetHashCode() == engine.Run("-(4n ** 100n)").GetHashCode(), "long ones");
+		Check.Same("9223372036854775809n [ 5n ]", a + " " + engine.Run("[5n]"));
+		Check.Same("9223372036854775810", engine.Run("x => x + 1n").Call(a).Invoke("toString").AsString());
+		Check.Throws<InvalidCastException>(() => a.AsNumber());
+		Check.Throws<ArgumentException>(() => other.Run("x => x").Call(a));
+		Check.That(other.Run("typeof BigInt").AsString() == "undefined" && Check.Throws<JsException>(() => other.Run("5n")).Message.Contains("BigInt is not available"), "without the library");
+	}
+
+	static void ElementsOf64Bits()
+	{
+		const string Names = "[typeof ArrayBuffer, typeof BigInt64Array, typeof BigUint64Array, 'getBigInt64' in (globalThis.DataView || Object).prototype].join()";
+		JsLibrary views = JsLibrary.TypedArrays, big = JsLibrary.BigIntegers;
+
+		string Of(params JsLibrary[] libraries)
+		{
+			var options = new EngineOptions();
+
+			foreach (JsLibrary l in libraries)
+				options.Libraries.Add(l);
+
+			using var engine = new Engine(options);
+			return engine.Run(Names).AsString() + (engine.Run("typeof BigInt64Array").AsString() == "function" ? engine.Run("new BigInt64Array([-5n]).join()").AsString() : "");
+		}
+
+		Check.Same("undefined,undefined,undefined,false", Of());
+		Check.Same("undefined,undefined,undefined,false", Of(big));
+		Check.Same("function,undefined,undefined,false", Of(views));
+		Check.Same("function,function,function,true-5", Of(views, big));
+		Check.Same("function,function,function,true-5", Of(big, views));
+		Check.Same("function,function,function,true-5", Of(big, views, big, views));
+	}
+
 	static void EqualityAndText()
 	{
 		using var engine = new Engine();

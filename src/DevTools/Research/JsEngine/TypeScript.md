@@ -27,7 +27,7 @@ Then `npx -p typescript@5.9.3 tsc -p .` in that folder checks all scripts and wr
 | Setting | |
 |---|---|
 | `"target": "ES2022"` | the syntax that the engine knows. Newer syntax, `using` for one, is an error in both |
-| `"lib": [..]` | the parts of the library that the engine has, one by one. `"ES2023"` alone brings `BigInt`, `SharedArrayBuffer`, `Atomics` and `WeakRef` too, and leaving `lib` out brings the DOM |
+| `"lib": [..]` | the parts of the library that the engine has, one by one. `"ES2023"` alone brings `SharedArrayBuffer`, `Atomics` and `WeakRef` too, and leaving `lib` out brings the DOM |
 | `"types": []` | an installed `@types/node` stays out, so `process` and `require` are errors here too |
 | `"module": "ESNext"`, `"moduleResolution": "Bundler"`, `"allowImportingTsExtensions": true` | `import { Wolf } from "./enemy"`, `"./enemy.ts"` and `"./enemy.js"` all mean `enemy.ts`, and `"./items"` can be `items/index.ts` |
 | `"isolatedModules": true` | the engine reads each file alone, as Babel and esbuild do. A type that you export again needs `export type { Unit } from "./unit"` |
@@ -36,12 +36,12 @@ Then `npx -p typescript@5.9.3 tsc -p .` in that folder checks all scripts and wr
 `strict` is a matter of taste; the engine does not care.
 
 The typed arrays and `ArrayBuffer` are there only if the host calls `Library.Buffers.Install(runtime)`. If yours does not, delete `"ES2017.TypedArrays"`, `"ES2017.ArrayBuffer"`, `"ES2024.ArrayBuffer"` and `"ESNext.Float16"`;
-`tsc` still knows the old names, since they are part of ES5.
+`tsc` still knows the old names, since they are part of ES5. `BigInt` and the arrays of it need `Library.BigInts.Install(runtime)`; without the call delete `"ES2020.BigInt"`.
 
 ## Where tsc says yes and the engine no
 
 - **Decorators**: the file is refused, with the place of the first one.
-- **`1n`**: big integers are not there, though the literal passes the check. `BigInt()` is an error in both.
+- **`1n`**, if the host does not call `Library.BigInts.Install(runtime)`: the literal passes the check whatever `lib` says, and the engine refuses it.
 - **`import x = require("x")` and `export =`**: refused, with what to write instead.
 - **Names of ES5 that the engine does not have**: `Intl`, `encodeURI`, `encodeURIComponent`, `decodeURI`, `decodeURIComponent`, `escape`, `unescape`, `RegExp.$1` and its like. ES5 is one file in TypeScript, so they cannot be
   left out one by one. `Tests/typescript-library.txt` has the whole list, and `Tests/typescript.sh` fails when it changes.

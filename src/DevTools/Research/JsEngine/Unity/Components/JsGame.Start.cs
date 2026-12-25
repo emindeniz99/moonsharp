@@ -26,8 +26,7 @@ namespace JsEngine
 			if (scripts != null)
 				scripts.Check();
 
-			// Of two in one frame the later one counts.
-			Tell(new OperationCanceledException("JsGame.Start was called again"));
+			Action<Exception> before = s_Done;
 			s_Next = scripts;
 			s_Done = done;
 
@@ -36,10 +35,13 @@ namespace JsEngine
 			{
 				Scripts = scripts;
 				Try();
-				return;
 			}
+			else
+				s_HasNext = true;
 
-			s_HasNext = true;
+			// Of two in one frame the later one counts. Last, since who hears this can call Start too.
+			if (before != null)
+				before(new OperationCanceledException("JsGame.Start was called again"));
 		}
 
 		static void Try()

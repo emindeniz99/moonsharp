@@ -384,8 +384,8 @@ namespace MoonSharp.SourceGenerator
 			/// <summary>EngineMembers.IsHidden for a member of an engine's class, which may be the type itself.</summary>
 			static bool IsHiddenEngineMember(INamedTypeSymbol declaring, ISymbol m, bool own)
 			{
-				if (m.IsStatic)
-					return !own && !EngineMemberNames.IsOperator(m.MetadataName);
+				if (m.IsStatic && !own)
+					return !EngineMemberNames.IsOperator(m.MetadataName);
 
 				var method = m as IMethodSymbol;
 				return method != null && EngineMemberNames.ReachesByName(declaring.ToDisplayString(), method.MetadataName)

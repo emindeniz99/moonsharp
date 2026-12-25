@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # il2cpp.sh UNITY_DATA OUT: the host as an IL2CPP program for Linux x64, OUT/app, for check.sh and limits.sh: faults that .NET hides show there. No engine and no
-# licence; UNITY_DATA and what it needs are in ../../UnityLocal/README.md. PROGRAM: other folders or files in place of ../Host, such as ../Modules/Temporal, whose tests are a program. RULE_SET: the stripping level, default Aggressive, which is High in the editor.
+# licence; UNITY_DATA and what it needs are in ../../UnityLocal/README.md. PROGRAM: other folders or files in place of ../Host, such as ../Modules/Temporal, whose tests are a program. RULE_SET: the stripping level, default Aggressive, which is High in the editor. DEVELOPMENT_BUILD is for the debugger, the profiler and Reload, which a finished game does not have.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; research="$here/../.."; unity="$(cd "$1" && pwd)"; mkdir -p "$2"; out="$(cd "$2" && pwd)"; in="$out/in"
 rm -rf "$in" "$out/linked" "$out/cpp" "$out/build"; mkdir -p "$in" "$out/build"
@@ -13,7 +13,7 @@ fi
 find "$here/../Engine" "$here/../Debugger" ${PROGRAM:-"$here/../Host"} "$here/../TypeCheck" "$here/../Interop/Runtime" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' -not -path '*/TypeCheck/Editor/*' > "$out/files.rsp"
 # shellcheck disable=SC2046 # one argument per reference
 dotnet "$unity/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -langversion:9.0 -optimize+ -warn:0 -target:exe -out:"$in/app.exe" \
-  "-define:JSENGINE_PACKAGE;UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;ENABLE_IL2CPP;NETSTANDARD;NETSTANDARD2_1" \
+  "-define:JSENGINE_PACKAGE;UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;DEVELOPMENT_BUILD;ENABLE_IL2CPP;NETSTANDARD;NETSTANDARD2_1" \
   "-r:$unity/NetStandard/ref/2.1.0/netstandard.dll" $(find "$unity/NetStandard/compat/2.1.0/shims" -name '*.dll' | sed 's/^/-r:/') "@$out/files.rsp"
 echo '<linker/>' > "$out/app.xml"
 cp "$unity"/MonoBleedingEdge/lib/mono/unityaot-linux/*.dll "$unity"/MonoBleedingEdge/lib/mono/unityaot-linux/Facades/*.dll "$in/"

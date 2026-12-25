@@ -22,6 +22,9 @@ static class Program
 			JsGame.Add(JsPhysics.AddTo);
 			JsGame.Add(JsPhysics2D.AddTo);
 #endif
+#if PACKAGE
+			JsGame.Options.Libraries.Add(JsPackage.Global("a", () => null)); // nothing refers to this module by itself
+#endif
 			JsBehaviour.Create(new GameObject(), JsGame.Engine.Run("class A extends JsBehaviour { } A"));
 #elif !UNITY
 			var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays }, ModuleLoader = (name, from) => null, TimeLimitMs = 2000 });

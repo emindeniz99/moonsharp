@@ -1,0 +1,13 @@
+# Parts of JsEngine.dll for size.sh; ../../../PartSize/README.md says what a line means
+typed-arrays: file:Library/Buffers.cs
+big-integers: file:Library/BigInt.cs file:Library/BigIntMath.cs file:Library/BigIntSmall.cs
+proxy: file:Library/Proxy.cs
+decorators: file:Compiler.Decorators.cs file:Library/Decorators.cs
+eval: file:Compiler.Eval.cs
+debugger: file:Debugger/DebugServer.cs file:Debugger/Protocol.cs file:Debugger/Json.cs file:Engine/Debugger.cs file:DebugHook.cs
+reload: file:Reload.cs
+typescript: file:Parser.TypeScript.cs file:Compiler.TypeScript.cs
+console: file:Library/Console.cs
+patterns: file:Library/RegExp.cs file:RegExp/Parser.cs file:RegExp/Compiler.cs file:RegExpMatcher.cs file:UnicodeProperties.cs file:CharSet.cs file:Nodes.cs
+unicode: file:UnicodeProperties.cs
+rare: file:Library/WeakRef.cs file:Library/Disposable.cs file:Library/IteratorHelpers.cs file:Library/SetMethods.cs

@@ -167,7 +167,7 @@ namespace JsEngine
 		JsFunction MakeClosure(FunctionCode code, int bp, Cell[] cells, JsFunction outer)
 		{
 			Charge(JsFunction.Bytes + 32 + 8 * code.Captures.Length);
-			var f = new JsFunction { Code = code, Name = code.Name };
+			var f = new JsFunction { Code = code };
 			Capture[] captures = code.Captures;
 
 			if (captures.Length > 0)

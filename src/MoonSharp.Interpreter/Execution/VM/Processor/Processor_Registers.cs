@@ -2565,7 +2565,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 								int depth = m_ExecutionStack.Count;
 								int call = p.Stack[pc - 1];
 
-								address = method ? RegisterMethodCall(a, arguments, resume, call, ref ins, bp, bp + p.FrameSize) : NOT_READ;
+								address = method ? RegisterMethodCall(a, arguments, resume, call, p.IsColonCall(pc - 1), ref ins, bp, bp + p.FrameSize) : NOT_READ;
 
 								if (address == METHOD_DONE)
 								{
@@ -2579,7 +2579,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 									if (ins.Op == ROp.CallT)
 										errorPtr = call + 1;
 
-									address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, m_RunningChunk.Code[call].OpCode == OpCode.ThisCall, call);
+									address = Internal_ExecCall(arguments, ins.Op == ROp.CallT ? resume + 2 : resume, null, null, p.IsColonCall(pc - 1), call);
 									errorPtr = resume;
 								}
 

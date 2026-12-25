@@ -9,7 +9,7 @@ index 765c8e97..4c6e64aa 100644
  				var descriptor = ud.Descriptor as Interop.BasicDescriptors.DispatchingUserDataDescriptor;
  
  				// object["Name"] is the indexer's, if there is one. A cache belongs to one instruction, so only here.
--				if (descriptor == null || m_RunningChunk.Code[p.Stack[pc - 1]].OpCode != OpCode.IndexN)
+-				if (descriptor == null || p.Code[pc - 1].N == 0)
 +				if (descriptor == null)
  					return NOT_READ;
  

@@ -373,6 +373,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ref RInstr ins = ref p.Code[i];
 				p.Sources[i] = bytecode.SourceIndexOf(p.Stack[i]);
+				bytecode.KindOfAccess(ref ins, p.Stack[i], ref p.Colon, i, p.Code.Length);
 				int cache;
 
 				switch (ins.Op)

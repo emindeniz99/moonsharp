@@ -542,6 +542,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// What the register instruction <paramref name="pc"/> of <paramref name="function"/> keeps of the opcode of the stack
+		/// instruction beside it: a field that is written as a name (the string indexer of a C# type gets object["Name"], a
+		/// member object.Name), and a call with a colon. The register compiler and the load of a dump call it.
+		/// </summary>
+		internal void KindOfAccess(ref RInstr instruction, int address, ref uint[] colon, int pc, int length)
+		{
+			OpCode stack = Code[address].OpCode;
+
+			switch (instruction.Op)
+			{
+				case ROp.GetField:
+				case ROp.GetTabUp:
+				case ROp.SetField:
+				case ROp.SetTabUp:
+					instruction.N = (sbyte)(stack == OpCode.IndexN || stack == OpCode.IndexSetN ? 1 : 0);
+					break;
+				case ROp.Call:
+				case ROp.CallT:
+					if (stack == OpCode.ThisCall)
+					{
+						if (colon == null)
+							colon = new uint[(length + 31) >> 5];
+
+						colon[pc >> 5] |= 1u << (pc & 31);
+					}
+					break;
+			}
+		}
+
+		/// <summary>
 		/// What the register code of the function at <paramref name="meta"/> keeps of the stack code for a traceback and for
 		/// debug.getinfo: its name, or the position to make one from, and the positions of 'function' and of 'end'. The
 		/// register compiler and the load of a dump call it. False when the Meta names what the chunk does not have.

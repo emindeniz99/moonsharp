@@ -18,8 +18,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		SetUpval,   // upvalue B = RK(A)
 		GetTabUp,   // R(A) = upvalue B [name C]
 		SetTabUp,   // upvalue A [name B] = RK(C)
-		GetField,   // R(A) = R(B) [name C]
-		SetField,   // R(A) [name B] = RK(C)
+		GetField,   // R(A) = R(B) [name C]; N = 1: written as a name, R(B).name, and not as R(B)["name"]
+		SetField,   // R(A) [name B] = RK(C); N as GetField
 		GetTable,   // R(A) = R(B) [RK(C)]
 		SetTable,   // R(A) [RK(B)] = RK(C)
 		GetTableM,  // R(A) = R(B) [the values that the last call or ... left from R(C) on]
@@ -151,6 +151,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public RStatement[] Statements;
 		public RScope[] Scopes;
 		public RNames[] Names;
+		// One bit for each instruction, or null when none is set: the call is written with a colon, object:Method(). A C#
+		// function can ask (CallbackArguments.IsMethodCall).
+		public uint[] Colon;
+
+		public bool IsColonCall(int index)
+		{
+			return Colon != null && (Colon[index >> 5] & (1u << (index & 31))) != 0;
+		}
+
 		// What its Closure instructions make, or null.
 		public RFunction[] Functions;
 		// The name of the function for a traceback, or null and the number of the position that names it (ByteCode.NameOf).
@@ -179,7 +188,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				foreach (RNames n in Names)
 					names += 80 + 12 * n.Keys.Length;
 
-				return 256 + names + (8 + 4 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + (Functions == null ? 0 : 24 * Functions.Length) + 12 * Statements.Length + 16 * Scopes.Length;
+				return 256 + names + (8 + 4 + 4) * Code.Length + MemoryMeter.ValueBytes * K.Length + (8 + 8) * Caches.Length + (Functions == null ? 0 : 24 * Functions.Length) + (Colon == null ? 0 : 4 * Colon.Length) + 12 * Statements.Length + 16 * Scopes.Length;
 			}
 		}
 	}

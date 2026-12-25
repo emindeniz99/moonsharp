@@ -217,6 +217,10 @@ namespace MoonSharp.Interpreter.Tree
 			};
 
 			m_Bc.NameAndPlace(p, c.Address);
+
+			for (int pc = 0; pc < p.Code.Length; pc++)
+				m_Bc.KindOfAccess(ref p.Code[pc], p.Stack[pc], ref p.Colon, pc, p.Code.Length);
+
 			return p;
 		}
 

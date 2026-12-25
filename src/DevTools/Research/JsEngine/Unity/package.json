@@ -1,18 +1,23 @@
 {
   "name": "org.moonsharp.jsengine",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "displayName": "JavaScript Engine",
   "description": "Runs JavaScript and TypeScript in Unity, in managed code only: Mono and IL2CPP, with limits on time and memory.",
   "unity": "2021.3",
   "author": {
     "name": "MoonSharp Contributors"
   },
-  "license": "BSD-3-Clause",
+  "license": "MIT",
   "samples": [
     {
-      "displayName": "First script",
-      "description": "Add FirstScript to a cube and press Play: a TypeScript file and the module that it imports turn it, called in every frame without garbage.",
-      "path": "Samples~/FirstScript"
+      "displayName": "Spinner",
+      "description": "JavaScript: a cube turns. Add SpinnerSample to an empty object and press Play, then change Spinner.js while the game runs.",
+      "path": "Samples~/Spinner"
+    },
+    {
+      "displayName": "Arena",
+      "description": "TypeScript with a module and a C# class of the game: add ArenaSample to an empty object and press Play.",
+      "path": "Samples~/Arena"
     }
   ]
 }

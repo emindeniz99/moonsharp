@@ -1,8 +1,7 @@
+// The types of Unity for scripts, components of scripts, UnityEvent, and what a frame with 1,000 scripts costs. Program.cs runs them.
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using JsEngine;
-using JsEngine.Unity;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -17,12 +16,10 @@ public class Button
 
 static class UnityTests
 {
-	static int s_Bad, s_All;
+	static int s_Bad;
 
 	static void Equal(string what, object got, object wanted)
 	{
-		s_All++;
-
 		if (!Equals(got, wanted))
 		{
 			s_Bad++;
@@ -34,6 +31,7 @@ static class UnityTests
 	{
 		var engine = new Engine(new EngineOptions { UnhandledError = e => Debug.LogError(e.Message) });
 		UnityTypes.AddTo(engine);
+		JsExports.AddTo(engine);
 		return engine;
 	}
 
@@ -68,55 +66,15 @@ static class UnityTests
 		js("const child = new GameObject('child'); child.transform.setParent(t); [t.childCount, t.getChild(0).gameObject === child, t.find('child') === child.transform, child.transform.parent === t].join()", "1,true,true,true");
 		js("child.transform.setParent(null); child.transform.parent", "null"); js("const copy = UnityObject.instantiate(cube, p, Quaternion.identity); copy.name + copy.transform.position.x", "cube(Clone)10");
 		js("[Time.deltaTime, Time.frameCount, Input.getAxis('Horizontal'), Input.getKey('space'), Input.getMousePosition(q).y].join()", "0.25,0,0.5,false,20");
-		js("Debug.log('hi'); Debug.log(5); Debug.logWarning({a: 1}); Debug.drawLine(p, q, Color.red); 0", "0"); Equal("log", Lines(), "log hi; log 5; warning { a: 1 }; line 10 1");
-		js("[Debug.isAlive(child), UnityObject.destroy(child), Debug.isAlive(child), Debug.isAlive(null)].join()", "true,,false,false"); js("child.name", "Error: The object of type 'GameObject' has been destroyed but you are still trying to access it.");
+		js("Debug.log('hi'); Debug.log(5); Debug.logWarning({a: 1}); Debug.drawLine(p, q, Color.red); 0", "0"); Equal("log", Lines(), "hi; 5; Warning: { a: 1 }; line 10 1");
+		js("[Debug.isAlive(child), UnityObject.destroy(child), Debug.isAlive(null)].join()", "true,,false"); Scene.Frame(); js("Debug.isAlive(child)", "false"); js("child.name", "Error: The object of type 'GameObject' has been destroyed but you are still trying to access it.");
 		js("new Transform()", "TypeError: Transform cannot be made by a script"); js("new Time()", "TypeError: Time cannot be made by a script"); js("Object.keys({a: 1}).length + typeof UnityObject.find", "1undefined");
-	}
-
-	// What Unity does by name.
-	static readonly Dictionary<string, Action<MonoBehaviour>> s_Messages = new Dictionary<string, Action<MonoBehaviour>>();
-
-	static void Send(MonoBehaviour to, string message)
-	{
-		Action<MonoBehaviour> call;
-		string key = message;
-
-		if (to is JsLoop)
-			key = message == "Update" ? "Loop.Update" : message == "FixedUpdate" ? "Loop.FixedUpdate" : message == "LateUpdate" ? "Loop.LateUpdate" : "Loop." + message;
-
-		if (!s_Messages.TryGetValue(key, out call))
-		{
-			MethodInfo m = to.GetType().GetMethod(message, BindingFlags.Instance | BindingFlags.NonPublic);
-
-			if (m != null && to is JsLoop)
-			{
-				var typed = (Action<JsLoop>)Delegate.CreateDelegate(typeof(Action<JsLoop>), m);
-				call = b => typed((JsLoop)b);
-			}
-			else if (m != null)
-			{
-				var typed = (Action<JsBehaviour>)Delegate.CreateDelegate(typeof(Action<JsBehaviour>), m);
-				call = b => typed((JsBehaviour)b);
-			}
-
-			s_Messages[key] = call;
-		}
-
-		if (call != null)
-			call(to);
-	}
-
-	static void Frame()
-	{
-		MonoBehaviour.Frame("FixedUpdate");
-		MonoBehaviour.Frame("Update");
-		MonoBehaviour.Frame("LateUpdate");
 	}
 
 	static void Behaviours()
 	{
-		Engine engine = Make();
-		JsLoop loop = JsLoop.Create(engine);
+		Scene.Play();
+		Engine engine = JsGame.Engine;
 		engine.Run(@"
 			class Life extends JsBehaviour {
 				constructor() { super(); Debug.log('made ' + this.gameObject.name + this.enabled); this.t = this.transform; }
@@ -131,57 +89,55 @@ static class UnityTests
 			}
 			class Bad extends JsBehaviour { update() { null.x; } }
 			class Maker extends JsBehaviour { start() { made.push(this.gameObject.name); } update() { if (made.length < 3) add(new GameObject('m' + made.length)); } }
-			class NoMethods extends JsBehaviour { }
 			class Quits extends JsBehaviour { update() { UnityObject.destroy(this.gameObject); made.push('quits'); } }
+			class Plain { constructor(self) { this.self = self; } start() { Debug.log('plain ' + this.self.transform.position.x); } }
 			let made = [];");
 		var o = new GameObject("a");
-		JsBehaviour b = loop.Add(o, engine.Run("Life"));
-		Equal("made", Lines(), "log made atrue; log on");
-		Frame();
-		Equal("first frame", Lines(), "log fixed 0.02; log start; log update 0.25; log late true");
-		b.enabled = false; Frame(); b.enabled = true; Frame();
-		Equal("off and on", Lines(), "log off; log on; log fixed 0.02; log update 0.25; log late true");
-		b.enabled = false; b.enabled = true; Frame();
-		Equal("off and on in one frame", Lines(), "log off; log on; log fixed 0.02; log update 0.25; log late true");
-		b.Script.To<Action<float>>("shout")(3);
-		Equal("a method of one's own", Lines() + ReferenceEquals(o.GetComponent("JsBehaviour"), b) + engine.Export(b).Equals(b.Script), "log shout 3TrueTrue");
-		UnityEngine.Object.Destroy(o); Frame();
-		Equal("destroyed", Lines(), "log off; log destroyed");
+		JsBehaviour b = JsBehaviour.Create(o, engine.Run("Life"));
+		Equal("made", Lines(), "made atrue; on");
+		Scene.Frame();
+		Equal("first frame", Lines(), "start; fixed 0.02; update 0.25; late true");
+		b.enabled = false; Scene.Frame(); b.enabled = true; Scene.Frame();
+		Equal("off and on", Lines(), "off; on; fixed 0.02; update 0.25; late true");
+		o.SetActive(false); o.SetActive(true); Scene.Frame();
+		Equal("off and on in one frame", Lines(), "off; on; fixed 0.02; update 0.25; late true");
+		b.Instance.To<Action<float>>("shout")(3);
+		Equal("a method of one's own", Lines() + ReferenceEquals(o.GetComponent("JsBehaviour"), b) + engine.Export(b).Equals(b.Instance), "shout 3TrueTrue");
+		b.enabled = false; Lines(); JsBehaviour off = JsBehaviour.Create(o, engine.Run("Life"));
+		off.enabled = false; Scene.Frame(); off.enabled = true; Scene.Frame();
+		Equal("start waits for enabled", Lines(), "made atrue; on; off; on; start; fixed 0.02; update 0.25; late true");
+		UnityEngine.Object.Destroy(off); Scene.Frame();
+		Equal("destroyed", Lines(), "fixed 0.02; update 0.25; late true; off; destroyed");
+		Equal("forgotten", b.Instance.IsNullish + " " + off.Instance.IsNullish, "False True");
+		UnityEngine.Object.Destroy(o); Scene.Frame(); Scene.Frame();
+		Equal("the object destroyed", Lines() + JsGame.Behaviours.Count, "destroyed0");
+		var asleep = new GameObject("asleep"); asleep.SetActive(false); JsBehaviour.Create(asleep, engine.Run("Life"));
+		Equal("not active", Lines(), ""); asleep.SetActive(true); Equal("active", Lines(), "made asleeptrue; on"); UnityEngine.Object.Destroy(asleep); Scene.Frame(); Lines();
 
-		loop.Add(new GameObject("bad"), engine.Run("Bad")); loop.Add(new GameObject("none"), engine.Run("NoMethods"));
-		JsBehaviour after = loop.Add(new GameObject("after"), engine.Run("(class extends JsBehaviour { update() { Debug.log('after'); } })"));
-		Frame();
+		JsBehaviour bad = JsBehaviour.Create(new GameObject("bad"), engine.Run("Bad"));
+		JsBehaviour after = JsBehaviour.Create(new GameObject("after"), engine.Run("(class extends JsBehaviour { update() { Debug.log('after'); } })"));
+		Scene.Frame();
 		string error = Lines();
-		Equal("an error", error.StartsWith("error TypeError: Cannot read properties of null (reading 'x') (script.js:") && error.EndsWith("; log after"), true);
-		Frame();
-		Equal("once", Lines(), "log after");
-		after.enabled = false;
+		Equal("an error", error.StartsWith("JsException: TypeError: Cannot read properties of null (reading 'x') (script.js:") && error.EndsWith("; after"), true);
+		Scene.Frame();
+		Equal("again, as in C#", Lines(), error);
+		bad.enabled = after.enabled = false;
 
-		engine.Global.Set("add", engine.NewFunction("add", a => loop.Add(a[0].To<GameObject>(), engine.Run("Maker")).Script));
-		loop.Add(new GameObject("m"), engine.Run("Maker"));
-		loop.Add(new GameObject("q"), engine.Run("Quits"));
-		for (int k = 0; k < 4; k++) Frame();
+		engine.Global.Set("add", engine.NewFunction("add", a => JsBehaviour.Create(a[0].To<GameObject>(), engine.Run("Maker")).Instance));
+		JsBehaviour.Create(new GameObject("m"), engine.Run("Maker"));
+		JsBehaviour.Create(new GameObject("q"), engine.Run("Quits"));
+		for (int k = 0; k < 4; k++) Scene.Frame();
 		Equal("made and destroyed in update", engine.Run("made.join()") + Lines(), "m,quits,m1");
-
-		// by the name in the Inspector
-		var field = typeof(JsBehaviour).GetField("scriptClass", BindingFlags.Instance | BindingFlags.NonPublic);
-		Action<string> byName = name => { MonoBehaviour.Creating = c => { if (c is JsBehaviour) field.SetValue(c, name); }; new GameObject("n").AddComponent<JsBehaviour>(); MonoBehaviour.Creating = null; };
-		byName("Life"); Frame();
-		Equal("by its name", Lines(), "log made ntrue; log on; log fixed 0.02; log start; log update 0.25; log late true");
-		byName("Missing"); Equal("no such class", Lines(), "error The script class Missing: ReferenceError: Missing is not defined (script.js:1:1)");
-		byName("made"); Equal("no class", Lines().StartsWith("error The script class made: the value is ["), true);
-		byName("Vector3"); Equal("another class", Lines(), "error The script class Vector3: Error: the class extends Vector3, which JsEngine.Unity.JsBehaviour is not");
+		JsBehaviour.Create(new GameObject("p"), engine.Run("Plain")); Scene.Frame();
+		Equal("a class that extends nothing", Lines(), "plain 0");
+		JsBehaviour.Create(new GameObject("n"), engine.Run("made"));
+		Equal("no class", Lines().Split('|')[0], "InvalidOperationException: the script has no `export default class` ");
 
 		// a promise and a timer go on in the frame
 		engine.Run("(async () => { await null; Debug.log('later'); setTimeout(() => Debug.log('timer'), 400); })()");
-		foreach (MonoBehaviour one in MonoBehaviour.All.ToArray()) if (!(one is JsLoop)) one.enabled = false;
-		Lines(); Frame(); Equal("tick", Lines(), "log later"); Frame(); Equal("tick", Lines(), ""); Frame(); Equal("tick", Lines(), "log timer");
-
-		UnityEngine.Object.Destroy(loop.gameObject);
-		foreach (MonoBehaviour one in MonoBehaviour.All.ToArray()) UnityEngine.Object.Destroy(one.gameObject);
-		Equal("the end", Lines() + (JsLoop.Main == null), "True");
-		byName("Life"); Equal("no loop", Lines(), "error There is no JsLoop yet for the script class Life: call JsLoop.Create before this object is there");
-		MonoBehaviour.All.Clear();
+		Scene.Frame(); Equal("tick", Lines(), "later"); Scene.Frame(); Equal("tick", Lines(), ""); Scene.Frame(); Equal("tick", Lines(), "timer");
+		Scene.Stop();
+		Equal("the end", Lines() + JsGame.Behaviours.Count, "0");
 	}
 
 	static void Events()
@@ -195,7 +151,7 @@ static class UnityTests
 		engine.Run("off(); off2(); off2();"); button.onClick.Invoke(); button.hit.Invoke(10);
 		Equal("UnityEvent let go", engine.Run("n").AsNumber(), 11.0);
 		engine.Run("button.onClick(() => { throw new Error('click'); })"); button.onClick.Invoke();
-		Equal("an error in it", Lines(), "error Error: click (script.js:1:30)");
+		Equal("an error in it", Lines(), "Error: Error: click (script.js:1:30)");
 		engine.Dispose(); button.onClick.Invoke();
 		Equal("after Dispose", Lines(), "");
 	}
@@ -204,9 +160,10 @@ static class UnityTests
 	static void Many()
 	{
 		const int Count = 1000;
-		Engine engine = Make();
-		JsLoop loop = JsLoop.Create(engine);
+		Scene.Play();
+		Engine engine = JsGame.Engine;
 		var button = new Button();
+		JsExports.AddTo(engine);
 		engine.Global.Set("button", engine.Export(button));
 		JsValue type = engine.Run(@"
 			class Mover extends JsBehaviour {
@@ -224,9 +181,9 @@ static class UnityTests
 		var all = new JsBehaviour[Count];
 
 		for (int k = 0; k < Count; k++)
-			all[k] = loop.Add(new GameObject("mover"), type);
+			all[k] = JsBehaviour.Create(new GameObject("mover"), type);
 
-		Action frame = () => { MonoBehaviour.Frame("FixedUpdate"); MonoBehaviour.Frame("Update"); button.hit.Invoke(1); };
+		Action frame = () => { Scene.Frame(); button.hit.Invoke(1); };
 
 		for (int k = 0; k < 200; k++)
 			frame();
@@ -243,8 +200,8 @@ static class UnityTests
 
 		Console.WriteLine("  1,000 scripts with update, fixedUpdate and an event: " + best.ToString("F3") + " ms and " + bytes + " bytes for a frame");
 		Equal("bytes of a frame", bytes, 0L);
-		Equal("they ran", all[999].Script.Get("hits").AsNumber() >= 400 && all[999].Script.Get("time").AsNumber() > 7 && all[0].transform.position.x != 0, true);
-		UnityEngine.Object.Destroy(loop.gameObject);
+		Equal("they ran", all[999].Instance.Get("hits").AsNumber() >= 400 && all[999].Instance.Get("time").AsNumber() > 7 && all[0].transform.position.x != 0, true);
+		Scene.Stop();
 	}
 
 #if ENABLE_IL2CPP
@@ -253,6 +210,9 @@ static class UnityTests
 
 	static long Bytes(Action frame)
 	{
+#if !UNITY_6000_0_OR_NEWER
+		return 0; // Check.Bytes of Tests/Api says why
+#endif
 		GC.Collect();
 		il2cpp_gc_disable();
 		long before = GC.GetTotalMemory(false);
@@ -270,14 +230,12 @@ static class UnityTests
 	}
 #endif
 
-	static int Main()
+	internal static int RunAll()
 	{
-		MonoBehaviour.Send = Send;
 		Types();
 		Behaviours();
 		Events();
 		Many();
-		Console.WriteLine(s_All - s_Bad + " of " + s_All + " passed");
-		return s_Bad == 0 ? 0 : 1;
+		return s_Bad;
 	}
 }

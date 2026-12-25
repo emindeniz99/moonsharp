@@ -1,4 +1,4 @@
-// Written by JsEngine.Generator for UnityTypes.cs; ../types.sh makes it anew.
+// Written by JsEngine.Generator for Unity/Components; Unity/types.sh makes it anew.
 declare class Debug {
 	protected constructor();
 	static log(message: any): void;
@@ -247,9 +247,9 @@ declare class Transform extends Component {
 declare class JsBehaviour extends Behaviour {
 	protected constructor();
 	start?(): void;
-	update?(deltaTime: number): void;
-	fixedUpdate?(deltaTime: number): void;
-	lateUpdate?(deltaTime: number): void;
+	update?(seconds: number): void;
+	fixedUpdate?(seconds: number): void;
+	lateUpdate?(seconds: number): void;
 	onEnable?(): void;
 	onDisable?(): void;
 	onDestroy?(): void;

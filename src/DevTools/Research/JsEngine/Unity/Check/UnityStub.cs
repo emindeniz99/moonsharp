@@ -1,6 +1,10 @@
-// The parts of UnityEngine that Unity/Types exports, written from the scripting API of 6000.0, so that its scripts run without Unity. Enough of the arithmetic for the tests.
+// The types of UnityEngine and UnityEditor that the package exports and uses, from the 2021.3 Scripting API, with enough of the arithmetic for the tests. This is no engine: Scene calls the messages of the
+// components, and Resources asks the importer for the files below Assets.
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
 
 namespace UnityEngine
 {
@@ -93,63 +97,103 @@ namespace UnityEngine
 
 	public class Object
 	{
-		bool m_IsDestroyed;
+		internal bool IsDestroyed;
 		string m_Name = "";
-		public string name { get { return Alive.m_Name; } set { Alive.m_Name = value; } }
+		public virtual string name { get { return Alive.m_Name; } set { Alive.m_Name = value; } }
 		public static implicit operator bool(Object o) { return o != null; }
-		public static bool operator ==(Object a, Object b) { return ReferenceEquals(a, b) || ReferenceEquals(a, null) && b.m_IsDestroyed || ReferenceEquals(b, null) && a.m_IsDestroyed; }
+		public static bool operator ==(Object a, Object b) { return ReferenceEquals(a, b) || ReferenceEquals(a, null) && b.IsDestroyed || ReferenceEquals(b, null) && a.IsDestroyed; }
 		public static bool operator !=(Object a, Object b) { return !(a == b); }
 		public override bool Equals(object o) { return ReferenceEquals(this, o); }
 		public override int GetHashCode() { return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this); }
-		protected Object Alive { get { return m_IsDestroyed ? throw new Exception("The object of type '" + GetType().Name + "' has been destroyed but you are still trying to access it.") : this; } }
-		public static void Destroy(Object obj) { Destroy(obj, 0); }
-
-		public static void Destroy(Object obj, float t)
-		{
-			if (obj is GameObject o)
-				foreach (MonoBehaviour c in o.Behaviours.ToArray())
-					Destroy(c);
-			else if (obj is MonoBehaviour b)
-				b.End();
-
-			obj.m_IsDestroyed = true;
-		}
-
+		protected Object Alive { get { return IsDestroyed ? throw new Exception("The object of type '" + GetType().Name + "' has been destroyed but you are still trying to access it.") : this; } }
+		public static void Destroy(Object obj) { Scene.Destroyed.Add(obj); }
+		public static void Destroy(Object obj, float t) { Scene.Destroyed.Add(obj); }
 		public static Object Instantiate(Object original) { return new GameObject(original.name + "(Clone)"); }
 		public static Object Instantiate(Object original, Vector3 position, Quaternion rotation) { var o = new GameObject(original.name + "(Clone)"); o.transform.position = position; return o; }
 		public static void DontDestroyOnLoad(Object target) { }
 	}
 
+	public class ScriptableObject : Object
+	{
+		public static T CreateInstance<T>() where T : ScriptableObject { return Activator.CreateInstance<T>(); }
+	}
+
 	public class GameObject : Object
 	{
-		internal readonly List<MonoBehaviour> Behaviours = new List<MonoBehaviour>();
-		readonly Transform m_Transform = new Transform();
-		public GameObject() { m_Transform.gameObject = this; }
+		public readonly List<Component> Components = new List<Component>();
+		public GameObject() { transform = AddComponent<Transform>(); Scene.Objects.Add(this); }
 		public GameObject(string name) : this() { this.name = name; }
-		public Transform transform { get { return m_Transform; } }
+		public Transform transform { get; }
 		public bool activeSelf { get; private set; } = true;
-		public void SetActive(bool value) { activeSelf = value; }
 		public string tag { get; set; } = "Untagged";
 		public bool CompareTag(string tag) { return this.tag == tag; }
 		public int layer { get; set; }
-		public static GameObject Find(string name) { return null; }
-		public T AddComponent<T>() where T : MonoBehaviour, new() { var c = new T { gameObject = this }; Behaviours.Add(c); c.Begin(); return c; }
-		public Component GetComponent(string type) { return type == "Transform" ? (Component)transform : Behaviours.Find(b => b.GetType().Name == type); }
+		public static GameObject CreatePrimitive(PrimitiveType type) { return new GameObject(type.ToString()); }
+		public static GameObject Find(string name) { return Scene.Objects.Find(o => o.name == name); }
+		public Component GetComponent(string type) { return Components.Find(c => c.GetType().Name == type); }
+
+		public void SetActive(bool value)
+		{
+			if (value == activeSelf)
+				return;
+
+			activeSelf = value;
+
+			foreach (Component c in Components.ToArray())
+				if (value)
+					c.Begin();
+				else if (c.IsAwake && c.IsEnabled)
+					Scene.Send(c, "OnDisable");
+		}
+
+		public T AddComponent<T>() where T : Component
+		{
+			var c = Activator.CreateInstance<T>();
+			c.gameObject = this;
+			Components.Add(c);
+
+			if (activeSelf)
+				c.Begin();
+
+			return c;
+		}
 	}
+
+	public enum PrimitiveType { Sphere, Capsule, Cylinder, Cube }
 
 	public class Component : Object
 	{
+		internal bool IsAwake, HasStarted, IsEnabled = true;
+		internal Action Update, FixedUpdate, LateUpdate;
 		public GameObject gameObject { get; internal set; }
 		public Transform transform { get { return ((Component)Alive).gameObject.transform; } }
+		public override string name { get { return ((Component)Alive).gameObject.name; } set { gameObject.name = value; } }
 		public string tag { get { return gameObject.tag; } set { gameObject.tag = value; } }
 		public bool CompareTag(string tag) { return gameObject.CompareTag(tag); }
 		public Component GetComponent(string type) { return gameObject.GetComponent(type); }
+
+		internal void Begin()
+		{
+			if (!IsAwake)
+			{
+				IsAwake = true;
+				// Delegates, because MethodInfo.Invoke makes garbage.
+				Update = Scene.Find(this, "Update");
+				FixedUpdate = Scene.Find(this, "FixedUpdate");
+				LateUpdate = Scene.Find(this, "LateUpdate");
+				Scene.Send(this, "Awake");
+			}
+
+			if (IsEnabled)
+				Scene.Send(this, "OnEnable");
+		}
 	}
 
 	public class Transform : Component
 	{
 		readonly List<Transform> m_Children = new List<Transform>();
 		Transform m_Parent;
+		public float Turned;
 		public Vector3 position { get; set; }
 		public Vector3 localPosition { get { return position; } set { position = value; } }
 		public Quaternion rotation { get; set; } = Quaternion.identity;
@@ -168,7 +212,7 @@ namespace UnityEngine
 		public void Translate(Vector3 translation, Space relativeTo) { position += translation; }
 		public void Translate(float x, float y, float z) { position += new Vector3(x, y, z); }
 		public void Rotate(Vector3 eulers) { eulerAngles += eulers; }
-		public void Rotate(float xAngle, float yAngle, float zAngle) { eulerAngles += new Vector3(xAngle, yAngle, zAngle); }
+		public void Rotate(float xAngle, float yAngle, float zAngle) { eulerAngles += new Vector3(xAngle, yAngle, zAngle); Turned += yAngle; }
 		public void LookAt(Transform target) { }
 		public void LookAt(Vector3 worldPosition) { }
 		public void SetPositionAndRotation(Vector3 position, Quaternion rotation) { this.position = position; this.rotation = rotation; }
@@ -178,50 +222,25 @@ namespace UnityEngine
 
 	public class Behaviour : Component
 	{
-		bool m_IsEnabled = true;
+		public bool isActiveAndEnabled { get { return IsEnabled && gameObject.activeSelf; } }
 
 		public bool enabled
 		{
-			get { return m_IsEnabled; }
+			get { return IsEnabled; }
 			set
 			{
-				if (m_IsEnabled == value)
+				if (IsEnabled == value)
 					return;
 
-				m_IsEnabled = value;
-				((MonoBehaviour)this).Say(value ? "OnEnable" : "OnDisable");
+				IsEnabled = value;
+
+				if (gameObject.activeSelf)
+					Scene.Send(this, value ? "OnEnable" : "OnDisable");
 			}
 		}
-
-		public bool isActiveAndEnabled { get { return m_IsEnabled && gameObject.activeSelf; } }
 	}
 
-	// Unity calls the methods by name; here a list of them does, so that it works as IL2CPP code and shows what each frame costs.
-	public class MonoBehaviour : Behaviour
-	{
-		public static readonly List<MonoBehaviour> All = new List<MonoBehaviour>();
-		public static Action<MonoBehaviour> Creating; // sets what the Inspector would
-		bool m_HasStarted;
-		internal void Begin() { if (Creating != null) Creating(this); All.Add(this); Say("Awake"); if (enabled) Say("OnEnable"); }
-		internal void End() { All.Remove(this); if (enabled) Say("OnDisable"); Say("OnDestroy"); }
-		// The tests know the methods of each class.
-		public static Action<MonoBehaviour, string> Send = (b, message) => { };
-		internal void Say(string message) { Send(this, message); }
-
-		public static void Frame(string message)
-		{
-			for (int k = 0; k < All.Count; k++)
-				if (All[k].isActiveAndEnabled && !All[k].m_HasStarted)
-				{
-					All[k].m_HasStarted = true;
-					All[k].Say("Start");
-				}
-
-			for (int k = 0; k < All.Count; k++)
-				if (All[k].isActiveAndEnabled)
-					All[k].Say(message);
-		}
-	}
+	public class MonoBehaviour : Behaviour { }
 
 	namespace Events
 	{
@@ -246,22 +265,6 @@ namespace UnityEngine
 		}
 	}
 
-	public class TextAsset : Object
-	{
-		public TextAsset(string text) { this.text = text; }
-		public string text { get; }
-	}
-
-	public static class Time
-	{
-		public static float deltaTime { get; set; } = 0.25f;
-		public static float unscaledDeltaTime { get { return deltaTime; } }
-		public static float fixedDeltaTime { get; set; } = 0.02f;
-		public static float time { get; set; }
-		public static float timeScale { get; set; } = 1;
-		public static int frameCount { get; set; }
-	}
-
 	public static class Input
 	{
 		public static string Down = "";
@@ -279,20 +282,210 @@ namespace UnityEngine
 		public static Vector3 mousePosition { get { return new Vector3(10, 20, 0); } }
 	}
 
+	public static class Mathf { public static int Max(int a, int b) { return Math.Max(a, b); } }
+	public static class Time
+	{
+		public static float deltaTime { get; set; } = 0.25f;
+		public static float unscaledDeltaTime { get { return deltaTime; } }
+		public static float fixedDeltaTime { get; set; } = 0.02f;
+		public static float time { get; set; }
+		public static float realtimeSinceStartup { get; set; }
+		public static float timeScale { get; set; } = 1;
+		public static int frameCount { get; set; }
+	}
+
+	public static class Application { public static bool isPlaying = true; }
+
+	public enum LogType { Error, Assert, Warning, Log, Exception }
+	public enum LogOption { None, NoStacktrace }
+
 	public static class Debug
 	{
 		public static readonly List<string> Lines = new List<string>();
-		public static void Log(object message) { Lines.Add("log " + message); }
-		public static void LogWarning(object message) { Lines.Add("warning " + message); }
-		public static void LogError(object message, Object context) { LogError(message); }
-		public static void LogError(object message) { Lines.Add("error " + message); }
-		public static void LogException(Exception e, Object context = null) { Lines.Add("exception " + e.Message); }
 		public static void DrawLine(Vector3 start, Vector3 end, Color color, float duration) { Lines.Add("line " + end.x + " " + color.r); }
+		public static void LogWarning(object message) { Lines.Add("Warning: " + message); }
+		public static void LogError(object message) { Lines.Add("Error: " + message); }
+		public static void Log(object message) { Lines.Add(message.ToString()); }
+		public static void LogFormat(LogType type, LogOption options, Object context, string format, params object[] args) { Lines.Add((type == LogType.Log ? "" : type + ": ") + string.Format(format, args)); }
+		// As the Console shows it: the message, and the first line of the stack.
+		public static void LogException(Exception e) { Lines.Add(e.GetType().Name + ": " + e.Message + " |" + e.StackTrace.Split('\n')[0]); }
+		public static void LogException(Exception e, Object context) { LogException(e); }
 	}
 
-	[AttributeUsage(AttributeTargets.All)] public class SerializeField : Attribute { }
-	[AttributeUsage(AttributeTargets.All)] public class TooltipAttribute : Attribute { public TooltipAttribute(string text) { } }
-	[AttributeUsage(AttributeTargets.All)] public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int order) { } }
-	[AttributeUsage(AttributeTargets.All)] public class AddComponentMenu : Attribute { public AddComponentMenu(string name) { } }
-	[AttributeUsage(AttributeTargets.All)] public class DisallowMultipleComponent : Attribute { }
+	public class SerializeField : Attribute { }
+	public class TooltipAttribute : Attribute { public TooltipAttribute(string text) { } }
+	public class AddComponentMenu : Attribute { public AddComponentMenu(string name) { } }
+	public class DefaultExecutionOrder : Attribute { public DefaultExecutionOrder(int order) { } }
+	public enum RuntimeInitializeLoadType { AfterSceneLoad, BeforeSceneLoad, AfterAssembliesLoaded, BeforeSplashScreen, SubsystemRegistration }
+	public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType type) { Type = type; } public RuntimeInitializeLoadType Type; }
+
+	public static class Resources
+	{
+		public static T Load<T>(string path) where T : Object { return (T)Scene.Import(Directory.GetFiles("Assets", path + ".*", SearchOption.AllDirectories).Single()); }
+	}
+
+	public static class Scene
+	{
+		public static readonly List<GameObject> Objects = new List<GameObject>();
+		public static readonly List<Object> Destroyed = new List<Object>();
+
+		internal static Action Find(Component c, string message)
+		{
+			MethodInfo m = c is MonoBehaviour ? c.GetType().GetMethod(message, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, Type.EmptyTypes, null) : null;
+			return m == null ? null : (Action)Delegate.CreateDelegate(typeof(Action), c, m);
+		}
+
+		public static void Send(Component c, string message)
+		{
+			Action call = Find(c, message);
+
+			if (call != null)
+				call();
+		}
+
+		// A message of the physics, to all components of an object, also to those that are not enabled.
+		public static void Send(GameObject to, string message, object argument)
+		{
+			foreach (Component c in to.Components.ToArray())
+			{
+				MethodInfo m = c.GetType().GetMethod(message, BindingFlags.Instance | BindingFlags.NonPublic);
+
+				if (m != null)
+					m.Invoke(c, new[] { argument });
+			}
+		}
+
+		public static void Frame()
+		{
+			Time.realtimeSinceStartup += Time.deltaTime;
+			Start();
+			Each(0);
+			Start();
+			Each(1);
+			Each(2);
+
+			while (Destroyed.Count > 0)
+			{
+				Object one = Destroyed[Destroyed.Count - 1];
+				Destroyed.RemoveAt(Destroyed.Count - 1);
+
+				if (one.IsDestroyed)
+					continue;
+
+				if (one is GameObject o)
+				{
+					foreach (Component c in o.Components.ToArray())
+						End(c);
+
+					Objects.Remove(o);
+				}
+				else if (one is Component c)
+				{
+					End(c);
+					c.gameObject.Components.Remove(c);
+				}
+
+				one.IsDestroyed = true;
+			}
+		}
+
+		static void End(Component c)
+		{
+			if (!c.IsAwake)
+				return;
+
+			if (c.IsEnabled && c.gameObject.activeSelf)
+				Send(c, "OnDisable");
+
+			Send(c, "OnDestroy");
+			c.IsDestroyed = true;
+		}
+
+		static void Start()
+		{
+			for (int k = 0; k < Objects.Count; k++)
+				for (int n = 0; n < Objects[k].Components.Count; n++)
+				{
+					Component c = Objects[k].Components[n];
+
+					if (!c.HasStarted && c.IsAwake && c.IsEnabled && Objects[k].activeSelf)
+					{
+						c.HasStarted = true;
+						Send(c, "Start");
+					}
+				}
+		}
+
+		static void Each(int phase)
+		{
+			// JsRunner comes last, as DefaultExecutionOrder says.
+			for (int turn = 0; turn < 2; turn++)
+				for (int k = 0; k < Objects.Count; k++)
+					for (int n = 0; n < Objects[k].Components.Count; n++)
+					{
+						Component c = Objects[k].Components[n];
+						Action call = phase == 0 ? c.FixedUpdate : phase == 1 ? c.Update : c.LateUpdate;
+
+						if (call != null && c.HasStarted && c.IsEnabled && Objects[k].activeSelf && turn == 1 == (c.name == "JavaScript"))
+							call();
+					}
+		}
+
+		public static void Play()
+		{
+			foreach (RuntimeInitializeLoadType when in new[] { RuntimeInitializeLoadType.SubsystemRegistration, RuntimeInitializeLoadType.BeforeSceneLoad })
+				foreach (MethodInfo m in Assemblies.SelectMany(a => a.GetTypes()).SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)))
+					if (m.GetCustomAttribute<RuntimeInitializeOnLoadMethodAttribute>() is RuntimeInitializeOnLoadMethodAttribute a && a.Type == when)
+						m.Invoke(null, null);
+		}
+
+		public static void Stop()
+		{
+			foreach (Component c in Objects.SelectMany(o => o.Components).ToArray())
+				Send(c, "OnApplicationQuit");
+
+			Destroyed.AddRange(Objects);
+			Frame();
+		}
+
+		public static readonly HashSet<Assembly> Assemblies = new HashSet<Assembly> { typeof(Scene).Assembly };
+		// The importer, which is in another assembly.
+		public static Func<string, Object> Import;
+	}
+}
+
+namespace UnityEditor.Callbacks { public class DidReloadScripts : System.Attribute { } }
+
+namespace UnityEditor
+{
+	public class MenuItem : Attribute { public MenuItem(string itemName, bool isValidateFunction, int priority) { } }
+	public static class ProjectWindowUtil { public static void CreateAssetWithContent(string filename, string content) { } }
+	public class AssetPostprocessor { }
+	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
+	public static class AssetDatabase { public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
+}
+
+namespace UnityEditor.AssetImporters
+{
+	public class AssetImportContext
+	{
+		public AssetImportContext(string path) { assetPath = path; }
+		public string assetPath { get; }
+		public UnityEngine.Object mainObject { get; private set; }
+		public readonly List<string> Sources = new List<string>();
+		public void AddObjectToAsset(string identifier, UnityEngine.Object obj) { }
+		public void DependsOnSourceAsset(string path) { Sources.Add(path); }
+		public void LogImportError(string message, UnityEngine.Object obj = null) { UnityEngine.Debug.Lines.Add("import: " + message); }
+
+		public void SetMainObject(UnityEngine.Object obj)
+		{
+			obj.name = Path.GetFileNameWithoutExtension(assetPath); // Unity names it after the file
+			mainObject = obj;
+		}
+	}
+
+	public abstract class ScriptedImporter : AssetImporter { public abstract void OnImportAsset(AssetImportContext ctx); }
+
+	[AttributeUsage(AttributeTargets.Class)]
+	public class ScriptedImporterAttribute : Attribute { public ScriptedImporterAttribute(int version, string[] exts, string[] overrideExts) { } }
 }

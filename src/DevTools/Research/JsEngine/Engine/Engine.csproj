@@ -10,7 +10,6 @@
   <ItemGroup>
     <Compile Include="../../JavaScriptOnRegisters/Parsing/*.cs" LinkBase="Parsing" />
     <Compile Include="../../JavaScriptRegExp/Engine/*.cs" LinkBase="RegExp" />
-    <Compile Include="../Interop/Runtime/*.cs" LinkBase="Interop" />
     <InternalsVisibleTo Include="app" />
     <InternalsVisibleTo Include="JsDebugger" />
   </ItemGroup>

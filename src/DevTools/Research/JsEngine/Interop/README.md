@@ -86,13 +86,8 @@ exception, and keeps nothing of it. An error in a listener goes to `EngineOption
 
 ## Unity
 
-```csharp
-UnityTypes.AddTo(engine);                 // Vector2, Vector3, Quaternion, Color, GameObject, Transform, Time, Input, Debug ..
-JsExports.AddTo(engine);                  // the game's own classes, which can use those types
-JsLoop loop = JsLoop.Create(engine);      // calls the scripts, and engine.Tick, once per frame
-engine.Run(source, "game.ts");
-loop.Add(player, engine.Run("Player"));   // or the component JsBehaviour with "Player" in the Inspector
-```
+The [package](../Unity/README.md) has a component, `JsBehaviour`, that runs the class in a file. When the class extends it, it is the component for the script. One object, `JsRunner`, calls them all once per
+frame, and `engine.Tick` after them.
 
 ```ts
 class Player extends JsBehaviour {
@@ -106,16 +101,16 @@ class Player extends JsBehaviour {
 }
 ```
 
-- Only what games call often is there, chosen by hand in `Unity/Types/UnityTypes.cs`. The rest comes with a line of the game:
+- Only what games call often is there, chosen by hand in `Unity/Components/UnityTypes.cs`. The rest comes with a line of the game:
   `[assembly: JsExport(typeof(Rigidbody), Only = new[] { nameof(Rigidbody.AddForce), nameof(Rigidbody.mass) })]`. `Only` keeps the code small; `Name` gives a type another name.
 - `UnityEngine.Object` is `UnityObject`, since `Object` is JavaScript's. A script does not see that Unity destroyed an object: `Debug.isAlive(o)` says it, and using one is an `Error`.
-- A script's error in `update` and the like is in the Console once, and the component is switched off.
+- A script's error in `update` is in the Console in each frame, as one of C# is, and the other scripts go on.
 - `engine.Attach(o, type)` is what is behind it: an object of a script's class for an object that C# has already. `value.To<T>("update")` gives a method with its `this`.
 - C# that calls a `virtual` method of an exported class does not reach a script's `override`: ask for it with `To<T>("name")`.
-- `Assets > Write TypeScript Types of C#` writes `exports.d.ts` for all that has `[JsExport]`.
+- `JsBehaviour.Create(o, type)` adds the component with a class that is there already. `UnityTypes.AddTo(engine)` gives the types to an engine of your own.
 
 1,000 objects with the class above, `fixedUpdate` with a `rotate`, and an event that all listen to: **0 bytes** for a frame, on .NET and as IL2CPP code, and 1.28 ms as IL2CPP code (x64, incremental collector, on a stand-in
-for Unity, whose own part is not in it). `Tests/Unity/UnityTests.cs` counts the bytes.
+for Unity, whose own part is not in it). `../Unity/Check/UnityTests.cs` counts the bytes.
 
 ## What makes garbage
 

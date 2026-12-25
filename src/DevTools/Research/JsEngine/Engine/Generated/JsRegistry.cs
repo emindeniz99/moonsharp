@@ -92,9 +92,13 @@ namespace JsEngine.Generated
 			m_Listeners.Add(new WeakReference<JsFunctionHandle>(handle));
 		}
 
+		internal bool IsOver { get; private set; }
+
 		// Events of C# go on without the scripts, and keep nothing of them.
 		internal void Dispose()
 		{
+			IsOver = true;
+
 			foreach (WeakReference<JsFunctionHandle> listener in m_Listeners)
 			{
 				JsFunctionHandle handle;
@@ -234,8 +238,9 @@ namespace JsEngine.Generated
 				throw new InvalidOperationException(o.GetType() + (c == null ? " is not exported to scripts: [JsExport], and JsExports.AddTo(engine)" : " is a struct, which a script has only as an argument, a result or a property"));
 
 			PlainObject made = Runtime.MakeExported(c.Shape, o);
+			var link = exported == null ? null : exported.JsObject as Link;
 
-			if (exported != null && exported.JsObject == null)
+			if (exported != null && (link == null || link.Registry.IsOver)) // an engine that is gone needs it no more
 				exported.JsObject = new Link { Registry = this, Object = made };
 			else
 				m_Objects.Add(o, made); // of somebody else, or it belongs to another engine already

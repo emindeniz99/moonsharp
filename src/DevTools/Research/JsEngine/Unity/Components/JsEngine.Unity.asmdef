@@ -1,6 +1,6 @@
 {
   "name": "JsEngine.Unity",
-  "rootNamespace": "JsEngine.Unity",
+  "rootNamespace": "JsEngine",
   "references": [
     "JsEngine"
   ],

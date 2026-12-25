@@ -15,6 +15,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		internal Expression[] m_RValues;
 		internal Statement m_Block;
 		internal int CallAddress = -1;
+		internal int LoopAddress = -1; // where each round starts
 		SourceRef m_RefFor, m_RefEnd;
 		int m_Line; // where the values after 'in' start, the line of the call of the iterator in Lua
 		internal bool m_Lua55;
@@ -148,7 +149,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Enter(m_StackFrame);
 
 			// loop start - stack : f, s, var
-			int start = bc.GetJumpPointForNextInstruction();
+			int start = LoopAddress = bc.GetJumpPointForNextInstruction();
 
 			// copies of the three - stack : f, s, var, f, s, var
 			bc.Emit_Copy(2);

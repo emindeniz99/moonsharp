@@ -504,6 +504,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			public readonly System.Text.StringBuilder Text = new System.Text.StringBuilder();
 			public bool AsksForNoFrame;
+			public DebuggerAction.ActionType Step = DebuggerAction.ActionType.StepIn;
 			DebugService m_Service;
 			int m_Line;
 
@@ -526,7 +527,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					Assert.AreEqual(0, m_Service.GetUpvalues(-1).Count);
 				}
 
-				if (sourceref.FromLine != m_Line)
+				if (sourceref != null && sourceref.FromLine != m_Line)
 				{
 					m_Line = sourceref.FromLine;
 					Text.Append("\n" + m_Line + ":");
@@ -535,7 +536,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						Text.Append(" " + item.Name + "=" + (item.Value == null ? "?" : item.Value.Type == DataType.Function ? "f" : item.Value.ToString()));
 				}
 
-				return new DebuggerAction { Action = DebuggerAction.ActionType.StepIn };
+				return new DebuggerAction { Action = Step };
 			}
 		}
 
@@ -579,9 +580,18 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					results[k] = result + (k == 0 ? text.Substring(text.IndexOf('\n', 1)) : text);
 				}
 
-				// A function that ran when the debugger came goes on to its next statement, line 10 or 8: the stack engine stops in the
-				// rest of line 9 or 7 too.
-				Assert.AreEqual(results[0].Replace("\n9: ...=7 x=5 y=?", "").Replace("\n7: ...=7 a=1", ""), results[1], source);
+				// Register code stops where a statement starts, stack code at more places: after a call in what is left of
+				// its line, at 'repeat' and at the 'end' of a block. Where both stop they show the same.
+				string[] stack = results[0].Split('\n'), registers = results[1].Split('\n');
+				int at = 0;
+
+				foreach (string stop in registers)
+				{
+					at = Array.IndexOf(stack, stop, at) + 1;
+					Assert.Greater(at, 0, source + "\n" + stop + "\n" + results[0]);
+				}
+
+				Assert.Greater(registers.Length, 3, source);
 			}
 		}
 
@@ -782,7 +792,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Greater(right, 70);
 		}
 
-		// The stack code goes on where the register code stops: a block that ends there still closes its variables, once and in order.
+		// A debugger that steps by statements looks at register code where it is. For one that steps by instructions, the stack
+		// code goes on where the register code stops: a block that ends there still closes its variables, once and in order.
 		[Test]
 		public void RegisterVm_ADebuggerThatAttachesAtTheEndOfABlock()
 		{
@@ -791,6 +802,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				new[] { "for _, i in ipairs({ 1, 2, 3 }) do", "end" }, new[] { "for i in next, { 1, 2, 3 }, nil, c('loop') do", "end" },
 				new[] { "local i = 0 while i < 3 do i = i + 1", "end" }, new[] { "local i = 0 repeat i = i + 1", "until i >= 3" },
 				new[] { "local i = 1 do", "end" }, new[] { "local i = 1 if i == 1 then", "else log('no') end" },
+				new[] { "local i = 2 if attach() and i == 1 then log('one') elseif attach() and i == 2 then", "elseif attach() then log('no') end" },
 				new[] { "for h = 1, 2 do for i = 1, 2 do", "end end" }, new[] { "for h = 1, 2 do local x <close> = c('x' .. h) for i = 1, 2 do", "end end" },
 			};
 			string[] ends = {
@@ -826,17 +838,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					string expected = null;
 					int calls = 1;
 
-					// Without a debugger, then with one that comes at each call of attach. The first of all is the stack engine.
+					// Without a debugger, then with one of each kind that comes at each call of attach. The first of all is the
+					// stack engine.
 					for (int at = 0; at <= calls; at++)
-						for (int k = at == 0 ? 0 : 1; k < 2; k++)
+						for (int k = at == 0 ? 0 : 1; k < (at == 0 ? 2 : 3); k++)
 						{
 							Script s = new Script(CoreModules.Preset_Default, LuaVersion.Lua55);
-							s.Options.RegisterVm = k == 1;
+							s.Options.RegisterVm = k >= 1;
 							int count = 0;
+							var step = k == 2 ? DebuggerAction.ActionType.ByteCodeStepIn : DebuggerAction.ActionType.StepIn;
 							s.Globals["attach"] = (Func<bool>)(() =>
 							{
 								if (++count == at)
-									s.AttachDebugger(new Watcher());
+									s.AttachDebugger(new Watcher() { Step = step });
 
 								return true;
 							});
@@ -854,7 +868,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							}
 
 							string result = f.Function.Call().String;
-							Assert.AreEqual(expected ?? result, result, block[0] + " " + end + " " + block[1] + ", at call " + at + (k == 1 ? "" : ", stack code"));
+							Assert.AreEqual(expected ?? result, result, block[0] + " " + end + " " + block[1] + ", at call " + at + (k == 0 ? ", stack code" : k == 2 ? ", by instruction" : ""));
 							expected = result;
 							calls = count;
 							programs++;
@@ -1586,6 +1600,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 						else if (field.Name == "Address")
 						{
 							value = (int)value - first;
+						}
+						else if (field.Name == "FromAddress" || (field.Name == "ToAddress" && (int)value != 0))
+						{
+							// Of the statement that declares a local and of the last one of its scope: a dump does not hold
+							// them, a load takes them from the statements. None before the first statement.
+							value = (int)value < 0 ? -1 : (int)value - first;
 						}
 
 						Write(field.Name == "Caches" ? ((Array)value).Length : value);

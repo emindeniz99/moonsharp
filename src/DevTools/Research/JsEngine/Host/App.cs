@@ -123,6 +123,9 @@ static class App
 				return 3;
 		}
 
+		if (args[0] == "tsc")
+			return CheckTypes.Run(runtime, args);
+
 		if (args[0] == "run")
 		{
 			try

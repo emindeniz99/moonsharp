@@ -706,8 +706,11 @@ namespace JsEngine
 
 		FunctionCode Finish(string name, int parameters, bool rest)
 		{
-			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Max > short.MaxValue)
-				throw Refused("The function is too long: " + m_Code.Count + " instructions, " + m_K.Count + " constants and " + m_Max + " registers, of 32767 each");
+			// An instruction names what it uses with 16 bits, of which one is a sign but for a jump.
+			int other = Math.Max(Math.Max(m_Names.Count, m_Functions.Count), Math.Max(Math.Max(m_Captures.Count, m_Taken.Count), Math.Max(Math.Max(m_Objects.Count, m_Patterns.Count), Math.Max(m_Classes.Count, m_Sites.Count))));
+
+			if (m_Code.Count > ushort.MaxValue || m_K.Count > short.MaxValue || m_Max > short.MaxValue || other > short.MaxValue)
+				throw Refused("The function is too long: " + m_Code.Count + " instructions of 65535, " + m_K.Count + " constants, " + m_Max + " registers and " + other + " names or functions of 32767 each");
 
 			DebugInfo debug = null;
 

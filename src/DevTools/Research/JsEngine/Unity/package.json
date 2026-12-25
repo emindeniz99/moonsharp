@@ -7,7 +7,7 @@
   "author": {
     "name": "MoonSharp Contributors"
   },
-  "license": "BSD-3-Clause",
+  "license": "MIT",
   "samples": [
     {
       "displayName": "Spinner",

@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; research="$here/../.."; repo="$(cd "$rese
 out="${1:?stage.sh OUT [ZIP]}"; scope=org.moonsharp.jsengine
 if [ -e "$out" ] && ! grep -qs "\"$scope\"" "$out/package.json"; then echo "$out is there and is not this package" >&2; exit 1; fi
 rm -rf "$out"; mkdir -p "$out/Runtime/Parsing" "$out/Runtime/RegExp" "$out/Documentation~"; out="$(cd "$out" && pwd)"
-cp "$here/package.json" "$here/README.md" "$here/THIRD-PARTY-NOTICES.md" "$repo/LICENSE" "$out/"
+cp "$here/package.json" "$here/README.md" "$here/THIRD-PARTY-NOTICES.md" "$here/LICENSE" "$out/"
 # Links that point into the repository
 sed -E 's/\[([^]]*)\]\((Engine|Tests|Unity|Interop)[^)]*\)/`\1`/g' "$here/../API.md" > "$out/Documentation~/API.md"
 cp -r "$here/Editor" "$here/Components" "$out/"; cp -r "$here/Samples" "$out/Samples~"; cp "$here/JsEngine.asmdef" "$out/Runtime/"

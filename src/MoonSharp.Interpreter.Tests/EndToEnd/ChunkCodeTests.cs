@@ -356,6 +356,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("3 1 8", s.DoString(@"local t = setmetatable({}, { __index = function(_, k) return #k end, __add = add, __lt = function() return true end })
 				return t.abc .. ' ' .. (t < t and 1 or 0) .. ' ' .. (pcall(add, t, t) and 8 or 9)").String);
 
+			// A function that is made after a call returned from another chunk belongs to the chunk that makes it.
+			s.DoString("function late() local n = add({ first = 1 }, { first = 2 }) return function() error('late ' .. n) end end", null, "F");
+			StringAssert.StartsWith("F:", s.DoString("local ok, message = pcall(late()) return message").String);
+
 			foreach (string call in new[] { "bad({})", "local x = bad({}) return x", "tail(bad, {})", "deep(bad, 5, {})", "table.sort({ 1, 2 }, function() bad({}) end)", "coroutine.wrap(bad)({})" })
 			{
 				var ex = Assert.Throws<ScriptRuntimeException>(() => s.DoString("local one, two\nuse(1)\n" + call, null, "E"));
@@ -914,6 +918,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Globals["call"] = call;
 				s.Globals["o"] = new Member();
 				Assert.AreEqual(12, s.DoString("local n = 0 call() n = o.Value call() o.Value = n + 5 return o.Value", null, "three").Number);
+
+				// A function that is made after the call belongs to the chunk that makes it: an error in it has that chunk's
+				// position. Register code no longer finds a member through the stack code of the running chunk.
+				StringAssert.StartsWith("four:", s.DoString("call() local f = function() error('made here') end local ok, message = pcall(f) return message", null, "four").String);
 
 				int handled = 0;
 				s.Options.InterruptHandler = executed => { handled++; call(); return false; };

@@ -437,7 +437,7 @@ namespace JsEngine
 			}
 
 			if (v.IsString)
-				return ((string)v.Object).GetHashCode();
+				return Names.HashOf((string)v.Object);
 
 			if (v.Object != null)
 				return v.Is(Tag.BigInt) ? ((BigInt)v.Object).Hash() : RuntimeHelpers.GetHashCode(v.Object);

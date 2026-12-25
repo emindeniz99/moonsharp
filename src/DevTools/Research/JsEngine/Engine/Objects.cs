@@ -57,6 +57,20 @@ namespace JsEngine
 		int m_Count;
 		public int Steps; // of a search that was long; who sees it counts them and sets it to 0
 
+		static readonly bool s_StopsAtZero = "\0a".GetHashCode() == "\0b".GetHashCode();
+
+		// Mono and IL2CPP take only the characters before the first 0 into the hash of a text: all texts that begin with one would be in one bucket.
+		public static int HashOf(string text)
+		{
+			int hash = text.GetHashCode();
+
+			if (s_StopsAtZero && text.IndexOf('\0') >= 0)
+				foreach (char c in text)
+					hash = hash * 31 + c;
+
+			return hash;
+		}
+
 		// add: make it if there is none; else null then.
 		public Name Find(string text, bool add)
 		{
@@ -70,7 +84,7 @@ namespace JsEngine
 			if (ReferenceEquals(m_LastText, text))
 				return m_LastName;
 
-			int hash = text.GetHashCode(), steps = 0;
+			int hash = HashOf(text), steps = 0;
 
 			for (Name n = m_Buckets[hash & (m_Buckets.Length - 1)]; n != null; n = n.Next)
 			{

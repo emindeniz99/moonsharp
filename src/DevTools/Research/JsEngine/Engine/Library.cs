@@ -163,10 +163,14 @@ namespace JsEngine
 		}
 
 		// What compiling a source takes for a while: some 80 bytes for each word and each sign.
-		static long TreeBytes(string source)
+		long TreeBytes(string source)
 		{
 			long bytes = 20L * source.Length;
 			bool inWord = false;
+
+			// Nobody asks for the memory: as if all were signs.
+			if (m_MemoryLimit == long.MaxValue)
+				return bytes + 80L * source.Length;
 
 			foreach (char c in source)
 			{

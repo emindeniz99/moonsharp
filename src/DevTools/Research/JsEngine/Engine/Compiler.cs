@@ -845,8 +845,9 @@ namespace JsEngine
 
 		static string BitsOf(double d)
 		{
-			long bits = BitConverter.DoubleToInt64Bits(d);
-			return new string(new[] { (char)bits, (char)(bits >> 16), (char)(bits >> 32), (char)(bits >> 48) });
+			// 13 bits for each character and never a 0, where Names.HashOf would have to look further.
+			ulong bits = (ulong)BitConverter.DoubleToInt64Bits(d);
+			return new string(new[] { (char)((bits & 8191) + 1), (char)((bits >> 13 & 8191) + 1), (char)((bits >> 26 & 8191) + 1), (char)((bits >> 39 & 8191) + 1), (char)((bits >> 52) + 1) });
 		}
 
 		static bool Same(Value a, Value b) { return Value.Same(ref a, ref b); }

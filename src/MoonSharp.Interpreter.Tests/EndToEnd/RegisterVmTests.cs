@@ -1095,6 +1095,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			}
 		}
 
+		// Lua 5.2 here takes f(..., a), which Lua refuses: '...' is one of the parameters then, with one value.
+		[TestCase(true)]
+		[TestCase(false)]
+		[Lua52]
+		public void RegisterVm_AParameterAfterVarArgs(bool registers)
+		{
+			AssertRuns(registers, "", new[]
+			{
+				new[] { "local function f(..., a) return a, ..., a end return f(1, 2, 3)", "2, 1, 2" },
+				new[] { "local function f(..., a) return a, ... end return f(1), select('#', f())", "nil, 2" },
+				new[] { "local function f(a, ..., b) return select('#', ...), ..., b, #{ ... }, a end return f(4, 5, 6, 7)", "1, 5, 6, 1, 4" },
+				new[] { "local function f(..., a) local t = { ... } local x, y = ... return #t, x, y, a, (...) end return f(1, 2, 3)", "1, 1, nil, 2, 1" },
+				new[] { "local function f(..., a) return function() a = a + 1 return a end, ... end local g, x = f(7, 8) g() return g(), x", "10, 7" },
+				new[] { "local o = { n = 5 } function o:f(..., a) return self.n, a, ... end return o:f(1, 2)", "5, 2, 1" },
+				// Of two, the last one has the values.
+				new[] { "local function f(..., a, ...) return a, ... end return f(1, 2, 3, 4)", "2, 3, 4" },
+				new[] { "local function f(..., a) return (...).x end return select(2, pcall(f, nil, 1)):match('attempt to index .*')", "attempt to index a nil value" },
+			});
+		}
+
 		// x[1, 2]: only a C# object takes several indexes.
 		[TestCase(true)]
 		[TestCase(false)]
@@ -1136,7 +1156,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 			var cases = new[] {
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },
-				new[] { "order of the parameters", "local function f(..., a) return a, ..., a end local x, y, z = f(1, 2, 3) return x, y, z" },
 				new[] { "too long", "local x = 0 " + new StringBuilder().Insert(0, "x = x + 1 ", 33000) + " return x" },
 			};
 
@@ -1146,7 +1165,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				for (int k = 0; k < 2; k++)
 				{
-					Script s = new Script(CoreModules.Preset_Complete, c[0] == "order of the parameters" ? LuaVersion.Lua52 : LuaVersion.Lua55);
+					Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
 					s.Options.RegisterVm = k == 1;
 					var fallbacks = Fallbacks(() => results[k] = Show(s.DoString(c[1])));
 

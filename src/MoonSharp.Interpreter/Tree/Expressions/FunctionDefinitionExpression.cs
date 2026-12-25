@@ -217,7 +217,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			for (int i = 0; i < ret.Length; i++)
 			{
 				ret[i] = lcontext.Scope.DefineLocal(paramnames[i]);
-				ret[i].i_VarArgs = paramnames[i] == WellKnownSymbols.VARARGS; // the parser's own name: no parameter of a script has it
+				// The parser's own name: no parameter of a script has it. In f(..., a), which Lua 5.2 here takes, it is one of them.
+				ret[i].i_VarArgs = i == ret.Length - 1 && paramnames[i] == WellKnownSymbols.VARARGS;
 			}
 
 			return ret;
@@ -316,11 +317,16 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			if (bc.Script.Options.RegisterVm)
 			{
+				int parameters = m_ParamNames.Length;
+
+				if (parameters > 0 && m_ParamNames[parameters - 1].i_VarArgs)
+					parameters--;
+
 				bc.RegisterCandidates.Add(candidate = new RegisterCandidate()
 				{
 					Body = m_Statement,
-					Parameters = m_ParamNames.Length - (m_HasVarArgs ? 1 : 0),
-					VarArgs = m_HasVarArgs ? m_ParamNames[m_ParamNames.Length - 1].i_Index : -1,
+					Parameters = parameters,
+					VarArgs = parameters < m_ParamNames.Length ? parameters : -1,
 					Env = m_UsesGlobalEnv ? m_Env.i_Index : -1,
 					VarArgTable = m_VarArgTable,
 					Closes = m_StackFrame.HasToBeClosed,

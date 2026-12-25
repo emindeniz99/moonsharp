@@ -117,8 +117,8 @@ namespace JsEngine
 				while (count > 0 && m_Pcs[count - 1] >= code.Count)
 					count--;
 
-				// A jump has 15 bits: a function that is so long has no stops.
-				if (code.Count + 2 * count > short.MaxValue)
+				// A jump has 16 bits: a function that is so long has no stops.
+				if (code.Count + 2 * count > ushort.MaxValue)
 					count = 0;
 
 				var info = new Info

@@ -15,5 +15,7 @@ node "$here/typescript.cjs" errors "$dir/typescript" "$here/typescript/errors.tx
 node "$here/typescript.cjs" game "$dir/typescript" "$here/typescript/game" "$here/typescript/game-errors.txt" -- "$@" || bad=1
 if node "$here/typescript-library.cjs" "$dir/typescript" "$here/.." -- "$@" | diff "$here/typescript-library.txt" -; then echo "types/: what the engine has, but for $(grep -c . "$here/typescript-library.txt") names"; else bad=1; fi
 node "$here/typescript.cjs" parse "$dir/typescript" "$here" "$dir/typescript/lib" "$dir/rxjs" -- "$@" || bad=1
+random="$(mktemp -d)"; for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-2} - 1))); do node "$here/typescript-decorators.cjs" "$seed" 400 > "$random/$seed.ts"; done
+node "$here/typescript.cjs" run "$dir/typescript" "$random" -- "$@" | sed 's/run:/decorators:/' || bad=1; rm -r "$random"
 for seed in $(seq "${FROM:-1}" $((${FROM:-1} + ${SEEDS:-2} - 1))); do SHOW=3 node "$here/typescript.cjs" random "$dir/typescript" "$seed" 500 -- "$@" || bad=1; done
 exit $bad

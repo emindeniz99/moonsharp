@@ -1433,14 +1433,14 @@ namespace JsEngine
 						continue;
 					case Op.JmpNullish:
 						if (stack[bp + i.A].IsNullish)
-							pc = i.C;
+							pc = i.Target;
 
 						continue;
 					case Op.OrJmp:
 						if (i.N < 2 ? stack[bp + i.B].Truthy == (i.N != 0) : !stack[bp + i.B].IsNullish)
 						{
 							stack[bp + i.A].Set(ref stack[bp + i.B]);
-							pc = i.C;
+							pc = i.Target;
 						}
 						continue;
 					case Op.LtJf:
@@ -1869,7 +1869,7 @@ namespace JsEngine
 								if (step == 0)
 								{
 									stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
-									pc = i.C;
+									pc = i.Target;
 								}
 
 								continue;
@@ -1898,7 +1898,7 @@ namespace JsEngine
 							}
 							else
 							{
-								pc = i.C;
+								pc = i.Target;
 							}
 						}
 						continue;
@@ -1928,10 +1928,10 @@ namespace JsEngine
 				}
 
 				jump:
-				if (i.C < pc && --m_Countdown <= 0 && !Interrupt())
+				if (i.Target < pc && --m_Countdown <= 0 && !Interrupt())
 					goto raise;
 
-				pc = i.C;
+				pc = i.Target;
 				continue;
 
 				raise:

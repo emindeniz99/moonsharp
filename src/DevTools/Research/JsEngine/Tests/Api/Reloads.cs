@@ -40,6 +40,25 @@ static partial class Tests
 		public void Dispose() { Engine.Dispose(); }
 	}
 
+	static void ReloadOfDecorated()
+	{
+		using var r = new Reloader("game", @"
+			const twice = (f, c) => function (...a) { return 2 * f.apply(this, a); };
+			const plus = (_, c) => x => x + 1;
+			export class Unit { @twice hit() { return 5; } @plus life = 10; }
+			export class Plain { hit() { return 1; } }
+			export const old = new Unit(), plain = new Plain();
+			export const now = () => say([old.hit(), old.life, new Unit().hit(), new Unit().life, plain.hit()].join());");
+		void Now(string expected) { r.Main.Invoke("now"); Check.Same(expected, r.Take()); }
+		Now("10,11,10,11,1");
+		Check.That(r.Change("game", "return 1;", "return 3;"), "changed"); // the class beside it: this one stays as it is
+		Now("10,11,10,11,3");
+		Check.That(r.Change("game", "return 5;", "return 7;"), "changed"); // another class: the old object keeps the old one
+		Now("10,11,14,11,3");
+		Check.That(r.Change("game", "@plus life = 10", "life = 10"), "changed");
+		Now("10,11,14,10,3");
+	}
+
 	static void ReloadKeepsWhatLives()
 	{
 		using var r = new Reloader("game", @"

@@ -4,11 +4,14 @@ You change `speed = 5` to `7` in `enemy.lua` and save. The enemies on the screen
 leave Play mode.
 
 ```csharp
-script.Options.HotReload = true;                       // before the first file is loaded
-script.DoFile("main.lua");
-...
-ScriptReload result = script.Reload("enemy.lua");      // between two frames: asks the script loader for the text again
-ScriptReload other = script.Reload("enemy.lua", text); // or with a text that you have
+var script = new Script();
+script.Options.HotReload = true;                                                   // before the first file is loaded
+script.DoString("local speed = 5 function step(x) return x + speed end", null, "enemy.lua");
+
+// Between two frames, with the new text. Without a text, script.Reload("enemy.lua") asks the script loader for it.
+ScriptReload result = script.Reload("enemy.lua", "local speed = 7 function step(x) return x + speed end");
+Console.WriteLine(result);                                                         // enemy.lua: 0 functions, 1 statement and 0 fields changed
+Console.WriteLine(script.Call(script.Globals.Get("step"), 1).Number);              // 8
 ```
 
 `result.ToString()` is what happened: "enemy.lua: 1 function, 2 statements and 1 field changed", and a line for each thing that stays old.

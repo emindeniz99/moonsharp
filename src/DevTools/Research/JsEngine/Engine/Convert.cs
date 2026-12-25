@@ -29,7 +29,7 @@ namespace JsEngine
 		}
 
 		// The value of an object as something that is none: what its valueOf or toString gives.
-		bool ToPrimitive(ref Value v, bool textFirst, out Value result, string hint = null)
+		internal bool ToPrimitive(ref Value v, bool textFirst, out Value result, string hint = null)
 		{
 			result = v;
 

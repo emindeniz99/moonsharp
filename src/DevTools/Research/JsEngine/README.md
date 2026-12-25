@@ -49,5 +49,15 @@ The program `v16`, twice, gives 1.000 and 0.997.
 So everything that the first list adds costs about 4% together. `game_events` (1.11 to 1.13), `game_parse` and `game_inventory` pay the most. `text_keys` is 1.22 to 1.27, because a text made at run
 time has to be looked up in the table of names first.
 
-As IL2CPP code (Unity 6000.0, x64, measured at 74f6bf3d, before errors and limits; times our Lua engine): 16 bytes 0.94, 24 bytes 0.97, QuickJS-ng 0.97, and 0.91 with four values inside
-every object. There an allocation costs more than under .NET. `game_events` lost by it, since arrays had the four places too; now they have not.
+As IL2CPP code (Unity 6000.0, x64, six rounds of four link orders), times our Lua engine over the nine games:
+
+| | |
+|---|---|
+| 74f6bf3d, before errors and limits, four values inside every object, arrays too | 0.91 |
+| 08f10a07, with errors and limits, four values inside plain objects only | 0.91 |
+| 08f10a07 without the four values | 0.96 |
+| QuickJS-ng | 0.97 |
+
+The mean hides that errors, limits and the classes for names and objects cost something: against 74f6bf3d `game_parse` takes 1.16, `game_path` 1.10, `text_build` 1.20, `text_chars` 1.18, `closures`
+1.10, `text_keys` 1.06; `game_vectors`, `game_results` and `game_entities` take 0.94 to 0.95. In an earlier round values of 16 bytes gave 0.94 and those of 24 bytes 0.97. In `text_build` the collector
+marks more: a text that is not joined yet has a reference to its runtime.

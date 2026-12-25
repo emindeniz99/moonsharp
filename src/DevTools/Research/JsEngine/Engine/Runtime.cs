@@ -602,6 +602,18 @@ namespace JsEngine
 								}
 							}
 
+							if (key.IsNumber && v.IsString)
+							{
+								var text = (string)v.Object;
+								int at = (int)key.Number;
+
+								if (at == key.Number && (uint)at < (uint)text.Length)
+								{
+									stack[bp + i.A].SetObject(Tag.String, Character(text[at]));
+									continue;
+								}
+							}
+
 							if (!ReadElement(ref v, ref key, bp + i.A))
 								goto raise;
 

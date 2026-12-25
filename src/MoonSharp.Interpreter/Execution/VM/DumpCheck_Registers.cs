@@ -803,8 +803,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				Require(pc, register, RPacked, "not several values as one");
 		}
 
-		void Opened(int key)
+		// A value waits to be closed: under an even key that of a loop, under an odd one a local, which the key names for an error.
+		void Opened(int pc, int key)
 		{
+			if (key < 0 || key >> 1 >= m_RLocals)
+				throw RBad(pc, "a key of no local", m_R[pc].Op);
+
 			m_Waits = m_Waits == 0 ? key + 1 : Math.Min(m_Waits, key + 1);
 		}
 
@@ -1184,9 +1188,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 						Write(pc, i.A + 1);
 						Write(pc, i.A + 2);
 
-						// What __iter gives to close waits under the key of the ToClose before the stack instruction.
-						if (m_Lua55 && StackOp(ref fn, pc, -1) == OpCode.ToClose)
-							Opened(m_Code[m_P.Stack[pc] - 1].NumVal);
+						// What __iter gives to close.
+						if (m_Lua55 && i.N == 1)
+							Opened(pc, i.B);
 					}
 					return true;
 				case ROp.ForEach:
@@ -1410,19 +1414,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return true;
 				case ROp.GlobalDef:
 					Read(pc, i.A);
-
-					if (StackOp(ref fn, pc) != OpCode.GlobalDef)
-						throw RBad(pc, "not the stack instruction that does the same", op);
-
+					ReadRK(pc, i.B); // for the text of an error
 					return true;
 				case ROp.ToClose:
 					Read(pc, i.A);
-
-					// It has the key and the name.
-					if (StackOp(ref fn, pc) != OpCode.ToClose)
-						throw RBad(pc, "not the stack instruction that does the same", op);
-
-					Opened(m_Code[m_P.Stack[pc]].NumVal);
+					Opened(pc, i.B);
 					return true;
 				case ROp.CloseFrom:
 					if (i.A < 0)

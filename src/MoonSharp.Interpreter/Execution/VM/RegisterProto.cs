@@ -42,11 +42,11 @@ namespace MoonSharp.Interpreter.Execution.VM
 		BitNot,     // R(A) = ~R(B)
 		ForPrepI,   // from start, limit and step in R(A) .. what ForLoopI works on there; R(B) = the first value, or by C when there is none
 		ForLoopI,   // the next value into R(B), then by C
-		ToClose,    // R(A) waits to be closed (Processor_ToBeClosed.cs)
+		ToClose,    // R(A) waits to be closed under the key B (Processor_ToBeClosed.cs)
 		CloseFrom,  // closes what waits from key A on
 		VarArgTbl,  // N = 1: R(A) = the table of the arguments of '...' in R(B), of function f(...t); N = 0: C values that the
 		            // table in R(B) holds into R(A) ..; C = -1: all
-		GlobalDef,  // 'global x = v': an error unless R(A), its value, is nil
+		GlobalDef,  // 'global x = v': an error unless R(A), the value of the global with the name RK(B), is nil
 		Unm,        // R(A) = -R(B)
 		Not,        // R(A) = not R(B)
 		Len,        // R(A) = #R(B)
@@ -65,7 +65,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		ForNum,     // R(A) = tonumber(R(A)), or the error of value B of a numeric for
 		ForPrep,    // R(A), R(A+1), R(A+2) are limit, step, counter: R(B) = counter, or by C when the loop is over
 		ForLoop,    // counter += step; while in range R(B) = counter, by C
-		ForEachPrep,// what a generic for keeps, iterator, state and control variable, in R(A) .. R(A+2) from its values there; N = 1: as Luau
+		ForEachPrep,// what a generic for keeps, iterator, state and control variable, in R(A) .. R(A+2) from its values there; N = 1: as Luau,
+		            // whose __iter can give a value to close under the key B
 		ForEach,    // a step over next or the iterator of ipairs into R(B) .. R(B+N-1), past the next two
 		            // instructions, or by C at the end; the next instruction for any other iterator. N = ManyVariables: as many as
 		            // the IterCall that follows has results
@@ -165,7 +166,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public int FirstStatement;
 		// For each instruction, the address of the stack instruction that does the same.
 		public int[] Stack;
-		// For each instruction, its position in the source: a number for ByteCode.SourceAt.
+		// For each instruction, its position in the source: a number for ByteCode.SourceAt. Its complement for one that is not the
+		// usual of its kind (IsFlagged).
 		public int[] Sources;
 		public LuaValue[] K;
 		// The caches of the names, null until an instruction runs, then shared with the stack instruction.
@@ -190,6 +192,22 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public int VarArgs;
 		// R(0) is _ENV, the upvalue 0.
 		public bool IsChunk;
+
+		public int SourceNumber(int pc)
+		{
+			int source = Sources[pc];
+			return source < 0 ? ~source : source;
+		}
+
+		/// <summary>
+		/// What a C# function or object asks: a call with a colon, a field whose name is in brackets, t["x"], or a
+		/// global, which is _ENV["x"], several indexes, t[a, b], and in a function that has no cache left for it a GetTable or SetTable
+		/// whose key is a name, t.x.
+		/// </summary>
+		public bool IsFlagged(int pc)
+		{
+			return Sources[pc] < 0;
+		}
 
 		/// <summary>
 		/// What it holds, for <see cref="MemoryMeter"/>.

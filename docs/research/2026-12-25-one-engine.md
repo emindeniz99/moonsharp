@@ -68,7 +68,7 @@ and a second kind of target in the compiler, the check of a dump and the names i
 | **Chunks from bytecode without register code** | Run as stack code [C] | The lead's decision: refused, "make this bytecode again with this version". A dump of MoonSharp 2.0.0 is refused today: one format number, `DUMP_CHUNK_VERSION`, and every other is "the chunk was made by another version of MoonSharp: compile it again" (`Processor_BinaryDump.cs:238`) [C] |
 | **A dump with register code** | The register block leaves out what the stack code beside it has [C] | The block holds them itself: symbol lists, positions, keys of the cache sites, the records of the inner functions, names. Then the stack code leaves the format and the format gets a new number. `DumpCheck.cs` (the check of stack code, 1,156 lines) goes; the rules of `DumpCheck_Registers.cs` that compare with stack code go or change. 2 to 3 days [U], the dump session's ground |
 | **`RegisterVm = false`** | Compiles stack code only | Ignored: the property stays, is marked obsolete, and MIGRATING says so. A dump load with it off (`Processor_RegisterDump.cs:307`) reads the register code all the same |
-| **Group A**, register code that reads a stack instruction as data | Partly done (the list's "Done") | `ExecIndex` and `ExecIndexSet` with the key and the cache as arguments; the opcode bits of a call (`ThisCall`, written with brackets); `<close>` and `global` by name from `K` |
+| **Group A**, register code that reads a stack instruction as data | **Done** ([what each read became](2026-12-25-stack-code-readers.md#done)) | |
 | **Group B and C**, errors, `debug`, the identity of a function | Positions and names done; the entry address is a number that nothing reads for register code [S] | `Closure.EntryPointByteCodeLocation`, `WatchItem.Address`, `InterpreterException.InstructionPtr`: see the public names |
 | **Group D**, the register compiler behind the stack compiler | Not begun [C] | The register compiler fills `SymbolLists` itself and takes positions from the nodes. `RegisterProto.Stack` and `RStatement.Address` become numbers of source references, which `Sources` already is. The largest piece: 3 to 5 days [U] |
 | **The loop around register code** | A call from C#, a coroutine and a return go through `Processing_Loop` and the six shared return addresses at the start of a chunk [S] | Stays in a small form: what is left of `Processor_InstructionLoop.cs` is the entry, the exits and the functions that both engines call (`ExecIndex`, the calls of C#, metamethods) |
@@ -136,7 +136,7 @@ Nothing public has to be removed for one engine.
 1. This page.
 2. The eight small shapes, then nesting, then the long function: each a commit with its tests. **Done.**
 3. `CheckHandOver` out of the check of a dump. **Done.**
-4. Group A, what is left of it.
+4. Group A, what is left of it. **Done.**
 5. Group D: the register compiler without the stack compiler. From here a load can leave the stack code out, behind a
    switch that only tests set, and the unit suite runs both ways.
 6. The dump: the register block complete, the new format number, a dump without it refused.

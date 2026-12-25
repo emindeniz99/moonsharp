@@ -1997,7 +1997,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 							var sourceAt = chunk.GetType().GetMethod("SourceAt", any);
 							Converter<int, string> position = k => k >= 0 && sourceAt.Invoke(chunk, new object[] { k }) is SourceRef at
 								? at.FromLine + ":" + at.FromChar + "-" + at.ToLine + ":" + at.ToChar + (at.IsStepStop ? "s" : "") : "none";
-							value = value is int one ? (object)position(one) : Array.ConvertAll((int[])value, position);
+							// The complement of one is a call with a colon, or a name in brackets (RegisterProto.IsFlagged).
+							value = value is int one ? (object)position(one) : Array.ConvertAll((int[])value, k => k < 0 ? "flagged " + position(~k) : position(k));
 						}
 						else if (field.Name == "Stack")
 						{

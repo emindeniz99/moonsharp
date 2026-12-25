@@ -765,6 +765,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const string source = "local a = ... do local x <close> = a a = 1 end return a";
 
 			StringAssert.Contains("a value still waits to be closed", Changed(source, f => { int at = f.At("CloseFrom"); f.Code[at].Op = RegisterBlock.Op("Jmp"); f.Code[at].C = 0; }, LuaVersion.Lua55));
+
+			// The key: which local it is, for the name in an error.
+			StringAssert.Contains("a key of no local", Changed(source, f => f.The("ToClose").B = -1, LuaVersion.Lua55));
+			StringAssert.Contains("a key of no local", Changed(source, f => f.The("ToClose").B = 2 * f.Locals, LuaVersion.Lua55));
+			StringAssert.Contains("a value still waits to be closed", Changed(source, f => f.The("ToClose").B = 0, LuaVersion.Lua55));
+			StringAssert.Contains("a register without a value", Changed("global x = 1 return x", f => f.The("GlobalDef").B = f.FrameSize++, LuaVersion.Lua55));
+			StringAssert.Contains("a constant the function does not have", Changed("global x = 1 return x", f => f.The("GlobalDef").B = -1 - f.K.Count, LuaVersion.Lua55));
 		}
 	}
 }

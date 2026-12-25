@@ -14,7 +14,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			instructionPtr = StackAddress(instructionPtr);
 
-			if (m_RunningChunk != null && instructionPtr >= 0 && instructionPtr < m_RunningChunk.Count)
+			if (m_RunningChunk != null && m_RunningChunk.IsAddress(instructionPtr))
 			{
 				return m_RunningChunk.SourceOf(instructionPtr);
 			}
@@ -97,12 +97,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ip = m_SavedInstructionPtr;
 				EnterTopChunk(); // it is a return address
 			}
-			else
+			else if (!ByteCode.IsPosition(ip))
 				ip -= 1;
 
 			SourceRef sref = RegisterSource(ip);
 			ip = StackAddress(ip);
-			ex.InstructionPtr = ip;
+			ex.Address = ip;
 
 			if (sref == null)
 				sref = GetCurrentSourceRef(ip);
@@ -124,7 +124,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (ex.NameAt > 0 && m_ExecutionStack.Count > 0)
 				ex.NameTheFunction(m_ExecutionStack.Peek().ClrFunction?.Name);
 
-			ex.DecorateMessage(m_Script, sref, ip);
+			ex.DecorateMessage(m_Script, sref, ex.InstructionPtr);
 
 			// The innermost level sees every frame; outer levels see what is left after the inner ones
 			// unwound. Building the list again at each of N nested levels costs O(N^2).

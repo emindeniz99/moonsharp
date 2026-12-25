@@ -13,7 +13,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	sealed partial class Processor
 	{
 		// A change of ROp, of RInstr or of what is written here needs another one.
-		const byte REGISTER_CODE_VERSION = 5;
+		const byte REGISTER_CODE_VERSION = 6;
 
 		const int OPERAND_A = 1, OPERAND_B = 2, OPERAND_C = 4, OPERAND_N = 8;
 		// Which of these are not 0, -1 for VarArgs: a byte at the start of a function.
@@ -42,9 +42,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.Jmp:
 					return OPERAND_C;
 				case ROp.LoadNil:
-				case ROp.ToClose:
 				case ROp.CloseFrom:
-				case ROp.GlobalDef:
 				case ROp.Ret1:
 				case ROp.Closure:
 				case ROp.Close:
@@ -63,6 +61,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.ForNum:
 				case ROp.LastArgs:
 				case ROp.Pack:
+				case ROp.ToClose:
+				case ROp.GlobalDef:
 					return OPERAND_A | OPERAND_B;
 				case ROp.JmpX:
 					return OPERAND_B | OPERAND_C;
@@ -71,9 +71,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.RetN:
 					return OPERAND_A | OPERAND_C;
 				case ROp.CallT:
-				case ROp.ForEachPrep:
 					return OPERAND_A | OPERAND_N;
 				case ROp.Open:
+				case ROp.ForEachPrep:
 					return OPERAND_A | OPERAND_B | OPERAND_N;
 				case ROp.Bits:
 				case ROp.VarArgTbl:
@@ -376,6 +376,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				ref RInstr ins = ref p.Code[i];
 				p.Sources[i] = bytecode.SourceIndexOf(p.Stack[i]);
+				OpCode same = bytecode.Code[p.Stack[i]].OpCode;
 				int cache;
 
 				switch (ins.Op)
@@ -392,6 +393,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 							p.Functions[functions++] = new RFunction() { Address = made.NumVal, Upvalues = bytecode.SymbolLists[made.Ref] };
 						}
 						continue;
+					case ROp.Call:
+					case ROp.CallT:
+						if (same == OpCode.ThisCall)
+							p.Sources[i] = ~p.Sources[i];
+						continue;
+					case ROp.GetTable:
+					case ROp.GetTableI:
+					case ROp.GetTableM:
+					case ROp.SetTable:
+					case ROp.SetTableI:
+					case ROp.SetTableM:
+						if (same == OpCode.IndexN || same == OpCode.IndexSetN || same == OpCode.IndexL || same == OpCode.IndexSetL)
+							p.Sources[i] = ~p.Sources[i];
+						continue;
 					case ROp.GetField:
 					case ROp.GetTabUp:
 					case ROp.Self:
@@ -405,6 +420,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					default:
 						continue;
 				}
+
+				if (same == OpCode.Index || same == OpCode.IndexSet)
+					p.Sources[i] = ~p.Sources[i];
 
 				// The check does not look at code that nothing reaches.
 				if ((uint)cache >= (uint)p.Keys.Length)

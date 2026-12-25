@@ -970,8 +970,9 @@ own (0x15D to 0x164), and the formats of earlier versions (0x151, 0x152,
 - After the flags comes `Script.VERSION`. A dump loads only into the release that wrote it, also when two releases have
   the same format number. `Script.CanLoadDump(stream)` asks for this and for the version of Lua without an exception: a
   host that keeps dumps compiles its source again when it is false.
-- The register code in a dump has a number of its own, 5: calls with more than 120 arguments, `{ f(), x = g() }`,
-  `a, t[f()] = 1, 2` and functions of more than 32,767 instructions need instructions that it did not have. A dump whose register code has another number is "bad binary format (Invalid register code)": make it again.
+- The register code in a dump has a number of its own, 6: calls with more than 120 arguments, `{ f(), x = g() }`,
+  `a, t[f()] = 1, 2` and functions of more than 32,767 instructions need instructions that it did not have, and `<close>` and `global`
+  have more in theirs. A dump whose register code has another number is "bad binary format (Invalid register code)": make it again.
 - A flag that this version does not know is "bad binary format (Invalid
   flags)".
 - Source locations take less than half of the bytes they took: with them a dump is about 14% smaller.

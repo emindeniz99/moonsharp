@@ -53,15 +53,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (!toRegisters || !(method || callback.ReadsArgumentsInPlace) || id >= BuiltinNext || arguments >= 64 || m_Debug.Profiler != null)
 				return NOT_DIRECT;
 
-			int call = p.Stack[pc - 1];
-
 			ArgumentWork(arguments);
 
 			ByteCode chunk = m_RunningChunk;
-			Debugging.SourceRef sref = chunk.SourceOf(call);
+			Debugging.SourceRef sref = chunk.SourceAt(p.SourceNumber(pc - 1));
 			int depth = m_ExecutionStack.Count;
 			int cCalls = m_ExecutionStack.Peek().CCalls;
-			bool thisCall = chunk.Code[call].OpCode == OpCode.ThisCall;
+			bool thisCall = p.IsFlagged(pc - 1);
 
 			ref CallStackItem frame = ref m_ExecutionStack.Push();
 			frame.ClrFunction = callback;
@@ -123,7 +121,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				RegisterResults(top, bp + ins.B, Math.Min(count, ins.C));
 			}
 			else if (count != 0 || !ReferenceEquals(ret, DynValue.Void))
-				return ClrCallReturned(callback, context, ret, top, arguments, resume, call, null);
+				return ClrCallReturned(callback, context, ret, top, arguments, resume, ByteCode.RegisterCall, null);
 
 			m_ExecutionStack.RemoveLast();
 

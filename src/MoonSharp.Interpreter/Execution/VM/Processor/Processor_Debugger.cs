@@ -636,7 +636,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			var ex = new ScriptRuntimeException(thrown, thrown.GetType().Name + ": " + thrown.Message);
 			FillDebugData(ex, instructionPtr);
 
-			if (ex.InstructionPtr < 0 || ex.InstructionPtr >= m_RunningChunk.Count)
+			if (!m_RunningChunk.IsAddress(ex.Address))
 				return false;
 
 			bool stop;
@@ -652,7 +652,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 
 			if (stop)
-				BreakInDebugger(attached, ex.InstructionPtr);
+				BreakInDebugger(attached, ex.Address);
 
 			return false;
 		}

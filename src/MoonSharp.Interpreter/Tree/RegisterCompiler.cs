@@ -242,6 +242,13 @@ namespace MoonSharp.Interpreter.Tree
 			return pc;
 		}
 
+		// Of the last instruction: RegisterProto.IsFlagged.
+		void Flag(bool flag)
+		{
+			if (flag)
+				m_Sources[m_Sources.Count - 1] = ~m_Sources[m_Sources.Count - 1];
+		}
+
 		int Here
 		{
 			get { return m_Code.Count; }
@@ -577,30 +584,34 @@ namespace MoonSharp.Interpreter.Tree
 			get { return m_Keys.Count <= short.MaxValue; }
 		}
 
-		void GetField(int address, int to, int table, string name)
+		void GetField(int address, int to, int table, string name, bool brackets = false)
 		{
 			if (HasCaches)
 			{
 				Emit(address, ROp.GetField, to, table, Cache(name));
+				Flag(brackets);
 				return;
 			}
 
 			int save = m_Next;
 			m_Next = Math.Max(m_Next, table + 1); // the caller may have given back the register of the table
 			Emit(address, m_Lua55 ? ROp.GetTableI : ROp.GetTable, to, table, Operand(Constant(DynValue.NewString(name))));
+			Flag(!brackets);
 			m_Next = save;
 		}
 
-		void SetField(int address, int table, string name, int source)
+		void SetField(int address, int table, string name, int source, bool brackets = false)
 		{
 			if (HasCaches)
 			{
 				Emit(address, ROp.SetField, table, Cache(name), source);
+				Flag(brackets);
 				return;
 			}
 
 			int save = m_Next;
 			Emit(address, m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, Operand(Constant(DynValue.NewString(name))), source);
+			Flag(!brackets);
 			m_Next = save;
 		}
 
@@ -735,7 +746,10 @@ namespace MoonSharp.Interpreter.Tree
 				{
 					foreach (IVariable v in assignment.m_LValues)
 						if (((SymbolRefExpression)v).ToClose)
-							Emit(assignment.ToCloseAddress, ROp.ToClose, ((SymbolRefExpression)v).m_Ref.i_Index, 0, 0);
+						{
+							int local = ((SymbolRefExpression)v).m_Ref.i_Index;
+							Emit(assignment.ToCloseAddress, ROp.ToClose, local, 2 * local + 1, 0);
+						}
 				}
 			}
 			else if (s is FunctionCallStatement)
@@ -946,7 +960,7 @@ namespace MoonSharp.Interpreter.Tree
 				key = Operand(e.m_IndexExp);
 
 			if (IsFieldName(e))
-				SetField(e.Address, table, FieldName(e), value);
+				SetField(e.Address, table, FieldName(e), value, e.m_Name == null);
 			else
 				Emit(e.Address, m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, value);
 		}
@@ -990,9 +1004,12 @@ namespace MoonSharp.Interpreter.Tree
 			int element = Temporary();
 
 			if (IsFieldName(e))
-				GetField(s.ReadAddress, element, table, FieldName(e));
+				GetField(s.ReadAddress, element, table, FieldName(e), e.m_Name == null);
 			else
+			{
 				Emit(s.ReadAddress, HasOpenKey(e) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, element, table, key, HasOpenKey(e) ? 1 : 0);
+				Flag(e.m_IndexExp is ExprListExpression);
+			}
 
 			Operator(s.OperatorAddress, op, element, element, value);
 			Store(e, table, key, element, !again);
@@ -1085,9 +1102,12 @@ namespace MoonSharp.Interpreter.Tree
 		void Store(IndexExpression e, int table, int key, int source, bool copy = false)
 		{
 			if (IsFieldName(e))
-				SetField(e.Address, table, FieldName(e), source);
+				SetField(e.Address, table, FieldName(e), source, e.m_Name == null);
 			else
+			{
 				Emit(e.Address, HasOpenKey(e) ? ROp.SetTableM : m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, source, copy && HasOpenKey(e) ? 1 : 0);
+				Flag(e.m_IndexExp is ExprListExpression);
+			}
 		}
 
 		void Store(SymbolRef symbol, int source, int address)
@@ -1104,11 +1124,12 @@ namespace MoonSharp.Interpreter.Tree
 					if (symbol.i_Env.i_Type == SymbolRefType.Upvalue && HasCaches)
 					{
 						Emit(address, ROp.SetTabUp, symbol.i_Env.i_Index, Cache(symbol.i_Name), source);
+						Flag(true);
 					}
 					else
 					{
 						int save = m_Next;
-						SetField(address, EnvOf(symbol), symbol.i_Name, source);
+						SetField(address, EnvOf(symbol), symbol.i_Name, source, true);
 						m_Next = save;
 					}
 					break;
@@ -1388,10 +1409,12 @@ namespace MoonSharp.Interpreter.Tree
 				for (int k = values.Length; k < wanted; k++)
 					Emit(ROp.LoadNil, state + k, 0, 0);
 
-			if (s.ToCloseAddress >= 0)
-				Emit(s.ToCloseAddress, ROp.ToClose, state + 3, 0, 0);
+			int closeKey = 2 * s.m_StackFrame.From;
 
-			Emit(s.PrepareAddress, ROp.ForEachPrep, state, 0, 0, s.m_Generalized ? 1 : 0);
+			if (s.ToCloseAddress >= 0)
+				Emit(s.ToCloseAddress, ROp.ToClose, state + 3, closeKey, 0);
+
+			Emit(s.PrepareAddress, ROp.ForEachPrep, state, m_Lua55 && s.m_Generalized ? closeKey : 0, 0, s.m_Generalized ? 1 : 0);
 
 			int start = Here;
 			int end = -1;
@@ -1536,7 +1559,7 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			int save = m_Next;
 			int value = Symbol(s.m_Names[name], Temporary(), s.Addresses[3 * name]);
-			Emit(s.Addresses[3 * name + 1], ROp.GlobalDef, value, 0, 0);
+			Emit(s.Addresses[3 * name + 1], ROp.GlobalDef, value, Operand(Constant(DynValue.NewString(s.m_Names[name].i_Name))), 0);
 			m_Next = save;
 		}
 
@@ -1798,9 +1821,12 @@ namespace MoonSharp.Interpreter.Tree
 				r = to >= 0 ? to : Temporary();
 
 				if (IsFieldName(i))
-					GetField(i.Address, r, table, FieldName(i));
+					GetField(i.Address, r, table, FieldName(i), i.m_Name == null);
 				else
+				{
 					Emit(i.Address, HasOpenKey(i) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, r, table, key);
+					Flag(i.m_IndexExp is ExprListExpression);
+				}
 			}
 			else if (e is BinaryOperatorExpression)
 			{
@@ -1926,11 +1952,14 @@ namespace MoonSharp.Interpreter.Tree
 			if (symbol.i_Type == SymbolRefType.Upvalue)
 				Emit(ROp.GetUpval, r, symbol.i_Index, 0);
 			else if (symbol.i_Env.i_Type == SymbolRefType.Upvalue && HasCaches)
+			{
 				Emit(address, ROp.GetTabUp, r, symbol.i_Env.i_Index, Cache(symbol.i_Name));
+				Flag(true);
+			}
 			else
 			{
 				int save = m_Next;
-				GetField(address, r, EnvOf(symbol), symbol.i_Name);
+				GetField(address, r, EnvOf(symbol), symbol.i_Name, true);
 				m_Next = save;
 			}
 
@@ -2425,6 +2454,7 @@ namespace MoonSharp.Interpreter.Tree
 				to = function;
 
 			Emit(e.Address, op, function, to, results, count);
+			Flag(e.m_Name != null);
 			m_Next = to == function ? function + 1 : function;
 			return to;
 		}

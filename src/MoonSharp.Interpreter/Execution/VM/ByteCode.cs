@@ -72,6 +72,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// A call that register code makes returns here (RegResume), a tail call here (Ret), and a coroutine that yielded by
 		// itself goes on here (RegCont).
 		internal const int RegisterResume = 1, RegisterTailReturn = 3, RegisterContinue = 5;
+		// The call instruction of a call that register code makes: the Nop before.
+		internal const int RegisterCall = RegisterResume - 1;
 
 		void EmitRegisterReturns()
 		{
@@ -592,9 +594,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 			return Code[address].OpCode == OpCode.Meta;
 		}
 
+		// Where an error can ask for a position with the address of an instruction, register code gives the number of the position
+		// itself (SourceAt), as an address from here down.
+		const int FirstPosition = -1000;
+
+		internal static int AddressOfPosition(int source)
+		{
+			return FirstPosition - source;
+		}
+
+		internal static bool IsPosition(int address)
+		{
+			return address <= FirstPosition;
+		}
+
+		internal bool IsAddress(int address)
+		{
+			return IsPosition(address) || (uint)address < (uint)Count;
+		}
+
 		internal SourceRef SourceOf(int address)
 		{
-			return m_Sources[m_SourceOf[address]];
+			return m_Sources[IsPosition(address) ? FirstPosition - address : m_SourceOf[address]];
 		}
 
 		internal bool HasBreakpoint()

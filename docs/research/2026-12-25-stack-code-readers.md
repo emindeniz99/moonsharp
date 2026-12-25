@@ -130,6 +130,21 @@ compiler itself.
   call has handlers; `IsMethodCall` and the question "written with brackets?" of the members of C# objects read the
   opcode of the stack instruction (`IndexN`, `IndexSetN`, `ThisCall`), so a site needs that bit beside its key.
 
+- **A**, on `refactor/one-engine` (2026-12-25): the loop of register code reads no stack instruction any more. What it took
+  from one is in the instruction or beside it:
+  - the cache of a field is made from the name (`RegisterCache`), and `Index` and `IndexSet` take the kind of the access,
+    the key and the cache; `ExecIndex` and `ExecIndexSet` ask the stack instruction for them and call these;
+  - one bit for each instruction, `RegisterProto.IsFlagged`: a call with a colon, a name in brackets, several indexes. It
+    is the sign of the number in `Sources`, so it takes no memory;
+  - `ToClose` and `ForEachPrep` have the key under which a value waits, and the name for an error comes from the symbols
+    of the function; `GlobalDef` has the name as a constant;
+  - `RegisterReturn` hands `ExecRet` the number of values. The position of an error after the frame is gone is an address
+    that says so (`ByteCode.AddressOfPosition`), where it was the address of the `Ret`.
+- `{ [k] = v }` with a key that is no constant has no cache any more: it helped only where `k` was the same string object
+  every time.
+- What A leaves: `StackAddress`, for `InterpreterException.InstructionPtr`, `WatchItem.Address` and the number that a
+  debugger gets with a stop. D gives them something else.
+
 ## What C costs at a load
 
 C and A take reads away; they do not make a load shorter or a script smaller. Measured for C on 2026-12-25 [C]:

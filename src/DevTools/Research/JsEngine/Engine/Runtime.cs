@@ -368,7 +368,7 @@ namespace JsEngine
 			int end = at + code.FrameSize, k = m_FrameCount;
 			Frame[] frames = m_Frames;
 
-			if (count != code.Parameters || !code.IsPlain || k >= frames.Length || end >= Stack.Length)
+			if (count != code.PlainCount || k >= frames.Length || end >= Stack.Length)
 				return Enter(f, at, count, result, false, false);
 
 			if (end > m_Used)
@@ -1705,10 +1705,11 @@ namespace JsEngine
 
 							m_Frames[m_FrameCount - 1].Pc = pc;
 
-							if (!Enter(f, a + 1, count, i.B, false, true))
+							if (!EnterPlain(f, f.Code, a + 1, count, i.B))
 								goto raise;
 
 							ref Frame made = ref m_Frames[m_FrameCount - 1];
+							made.Constructs = true;
 
 							if (!ReferenceEquals(made.NewTarget, target))
 								made.NewTarget = target;

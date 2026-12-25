@@ -500,7 +500,7 @@ namespace JsEngine
 			set { if (value != Name) Library.Name = value; }
 		}
 
-		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
+		public bool IsConstructor { get { return Code != null ? Code.IsConstructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
 	}

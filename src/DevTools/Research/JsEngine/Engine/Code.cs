@@ -275,6 +275,8 @@ namespace JsEngine
 		public bool HasRest; // the register after the parameters gets the array
 		public bool RestOnStack; // the rest parameter is only spread into calls: no array, the arguments stay under the frame
 		public bool IsPlain; // none of the two, and no `arguments`: a call has nothing to prepare
+		public int PlainCount; // then the number of parameters, else -1
+		public bool IsConstructor;
 		public int FrameSize;
 		public Parsing.FunctionKind Kind;
 		public bool Strict;

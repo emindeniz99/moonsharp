@@ -247,19 +247,47 @@ namespace JsEngine
 			Define(o, name, flags | Flags.Accessor, Value.Of(Tag.Literal, pair));
 		}
 
-		Shape MakeInstance(JsFunction f)
+		// otherwise: the prototype when f names none that is an object. Null: a getter failed.
+		Shape MakeInstance(JsFunction f, JsObject otherwise = null)
 		{
-			JsObject properties = PropertiesOf(f);
-			int slot = properties.Shape.Find(NamePrototype);
-			JsObject proto = slot >= 0 ? ObjectOf(ref properties.Slot(slot)) : null;
-			return f.Instance = NewRoot(proto ?? ObjectProto);
+			JsObject properties = PropertiesOf(f), proto;
+			int slot = properties.Shape.Find(NamePrototype), own, before;
+			bool isPlain = slot >= 0 && (properties.Shape.FlagsOf(slot) & Flags.Accessor) == 0;
+
+			if (isPlain)
+				proto = ObjectOf(ref properties.Slot(slot));
+			else
+			{
+				Value self = Value.Of(f);
+
+				if (!Hold(1, out own, out before))
+					return null;
+
+				bool ok = Get(ref self, NamePrototype, own);
+				proto = ok ? ObjectOf(ref Stack[own]) : null;
+				m_NativeTop = before;
+
+				if (!ok)
+					return null;
+			}
+
+			if (proto == null && otherwise != null)
+				return RootOf(otherwise);
+
+			Shape shape = NewRoot(proto ?? ObjectProto);
+
+			if (isPlain)
+				f.Instance = shape;
+
+			return shape;
 		}
 
 		// What a class of the library made for a class of a script that extends it.
 		bool Adopt(int at, JsFunction target)
 		{
 			JsObject o = ObjectOf(ref Stack[at]);
-			return SetPrototype(o, (target.Instance ?? MakeInstance(target)).Proto);
+			Shape shape = target.Instance ?? MakeInstance(target, o.Shape.Proto);
+			return shape != null && (shape.Proto == o.Shape.Proto || SetPrototype(o, shape.Proto));
 		}
 
 		// ---- reading ----

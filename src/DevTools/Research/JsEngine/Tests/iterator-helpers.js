@@ -35,7 +35,7 @@
 	t('flatMap', () => [...count().flatMap((x, i) => [x, [i]])]);
 	t('flatMap of all kinds', () => [...count().flatMap(x => x === 1 ? [] : x === 2 ? new Set([7, 8]) : x === 3 ? count(null, 2) : x === 4 ? { next() { return { done: true }; } } : new Map([[1, 2]]))]);
 	t('flatMap of a text', () => [...count().flatMap(x => 'ab')]);
-	t('flatMap of a text object', () => [...count(null, 1).flatMap(x => Object('ab'))]);
+	t('flatMap of a text object', () => [...count(null, 1).flatMap(x => new String('ab'))]);
 	t('flatMap of a number', () => [...count().flatMap(x => x)]);
 	t('a chain', () => count(null, 100).filter(x => x % 3 === 0).map(x => x * x).drop(2).take(4).flatMap(x => [x, -x]).toArray());
 	t('reduce', () => [count().reduce((a, b, i) => a + b * i, 10), count().reduce((a, b, i) => a + '(' + b + ',' + i + ')'), [undefined].values().reduce(() => 1), [].values().reduce(() => 1, undefined)]);

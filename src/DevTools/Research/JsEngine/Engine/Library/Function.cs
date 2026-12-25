@@ -216,7 +216,15 @@ namespace JsEngine
 					Stack[at].SetEmpty(Tag.Hole); // its super() makes the object
 				else
 				{
-					var o = new PlainObject(target.Instance ?? MakeInstance(target));
+					Shape shape = target.Instance ?? MakeInstance(target);
+
+					if (shape == null)
+					{
+						m_NativeDepth--;
+						return false;
+					}
+
+					var o = new PlainObject(shape);
 					Charge(PlainObject.Bytes + 16 * target.InstanceSlots);
 					o.Make(target.InstanceSlots);
 					Stack[at].SetObject(Tag.Object, o);

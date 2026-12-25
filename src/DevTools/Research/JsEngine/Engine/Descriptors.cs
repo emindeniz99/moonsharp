@@ -377,7 +377,7 @@ namespace JsEngine
 			return !handled || Refuse("Cannot add property " + at + ", object is not extensible");
 		}
 
-		static string KindText(JsObject o) { return o.Kind == ObjectKind.Array ? "[object Array]" : o.Kind == ObjectKind.Function ? "[object Function]" : "#<Object>"; }
+		static string KindText(JsObject o) { return o.Kind == ObjectKind.Array ? "[object Array]" : o.Kind == ObjectKind.Function ? "[object Function]" : Unbox(Value.Of(o)).IsText ? "[object String]" : "#<Object>"; }
 
 		// All own keys in the order of the standard: places, texts, symbols.
 		bool OwnKeysOf(JsObject o, Rows<Value> keys, bool texts, bool symbols)

@@ -329,11 +329,11 @@ namespace JsEngine
 			if (!CallWith(next, Stack[at], 0, default(Value), to))
 				return -1;
 
-			return ReadResult(to, out done) ? done ? 0 : 1 : -1;
+			return ReadResult(to, out done, false) ? done ? 0 : 1 : -1;
 		}
 
 		// Stack[to], the result object of a next, becomes its value.
-		bool ReadResult(int to, out bool done)
+		bool ReadResult(int to, out bool done, bool wantsLast = true)
 		{
 			done = false;
 
@@ -346,7 +346,7 @@ namespace JsEngine
 				return false;
 
 			done = Stack[to].Truthy;
-			return Get(ref result, NameValue, to);
+			return done && !wantsLast ? Return(to, Value.Undefined) : Get(ref result, NameValue, to);
 		}
 
 		// When nobody wants the rest. failed: because of an error, which stays the error.

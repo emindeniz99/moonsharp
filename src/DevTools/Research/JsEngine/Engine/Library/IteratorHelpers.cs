@@ -31,7 +31,12 @@ namespace JsEngine
 				if (m_Done)
 					return 0;
 
+				// One helper of another of another: the loop asks them without a call that would count.
+				if (r.m_NativeDepth >= MaxNativeDepth)
+					return r.Fail("RangeError", "Maximum call stack size exceeded") ? 1 : -1;
+
 				m_Runs = true;
+				r.m_NativeDepth++;
 
 				if (r.Hold(6, out c, out before))
 				{
@@ -42,6 +47,7 @@ namespace JsEngine
 					r.m_NativeTop = before;
 				}
 
+				r.m_NativeDepth--;
 				m_Runs = false;
 
 				if (step <= 0)
@@ -223,7 +229,7 @@ namespace JsEngine
 					return r.FailType("Abstract class Iterator not directly constructable");
 
 				r.Charge(PlainObject.Bytes);
-				return r.Return(to, Value.Of(new PlainObject(r.NewTarget.Instance ?? r.MakeInstance(r.NewTarget))));
+				return r.Return(to, Value.Of(new PlainObject(r.RootOf(r.IteratorProto))));
 			});
 			m_Iterator.Constructs = true;
 			Define(PropertiesOf(m_Iterator), NamePrototype, Flags.None, Value.Of(IteratorProto));
@@ -389,7 +395,7 @@ namespace JsEngine
 				{
 					bool ok = r.NumberArgument(at, n, 0, out left);
 
-					if (!ok || double.IsNaN(left) || Math.Truncate(left) < 0)
+					if (!ok || double.IsNaN(left) || Math.Truncate(left) < 0 || left > 9007199254740991 && !double.IsInfinity(left))
 					{
 						if (ok)
 							r.Fail("RangeError", r.TextOf(r.Argument(at, n, 0)) + " must be positive");

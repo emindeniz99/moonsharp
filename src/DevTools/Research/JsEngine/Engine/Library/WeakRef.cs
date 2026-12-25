@@ -119,8 +119,7 @@ namespace JsEngine
 					return r.FailType("WeakRef: invalid target");
 
 				r.Charge(PlainObject.Bytes + 80);
-				Shape shape = r.NewTarget.Instance ?? r.MakeInstance(r.NewTarget);
-				return r.Keep(v.Object) && r.Return(to, Value.Of(new PlainObject(shape) { Data = new Reference { Target = new WeakReference<object>(v.Object), Tag = v.Type } }));
+				return r.Keep(v.Object) && r.Return(to, Value.Of(new PlainObject(r.RootOf(proto)) { Data = new Reference { Target = new WeakReference<object>(v.Object), Tag = v.Type } }));
 			});
 			Method(proto, "deref", 0, (r, at, n, to) =>
 			{
@@ -145,7 +144,7 @@ namespace JsEngine
 					return r.FailType("FinalizationRegistry: cleanup must be callable");
 
 				r.Charge(PlainObject.Bytes + 100);
-				return r.Return(to, Value.Of(new PlainObject(r.NewTarget.Instance ?? r.MakeInstance(r.NewTarget)) { Data = new Registry { Cleanup = (JsFunction)f.Object } }));
+				return r.Return(to, Value.Of(new PlainObject(r.RootOf(registry)) { Data = new Registry { Cleanup = (JsFunction)f.Object } }));
 			});
 			Method(registry, "register", 2, (r, at, n, to) =>
 			{

@@ -285,6 +285,10 @@ function displayNames(locale, names) {
 			if (name !== code)
 				names[letter + "." + code.replace("-alt-", ".")] = name;
 
+	for (const [code, name] of Object.entries(of("variants", "variants")))
+		if (!code.includes("-alt-"))
+			names["v." + code.toLowerCase()] = name;
+
 	for (const [code, name] of Object.entries(part("localenames", locale, "localeDisplayNames")?.localeDisplayNames.types.calendar ?? {}))
 		names["k." + code.replace("-alt-", ".")] = name;
 

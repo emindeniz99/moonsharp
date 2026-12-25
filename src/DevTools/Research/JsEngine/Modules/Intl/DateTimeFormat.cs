@@ -217,16 +217,7 @@ namespace JsEngine
 		char HourLetterFor(string locale)
 		{
 			LanguageTag tag = LanguageTag.Parse(WithoutExtensions(locale));
-
-			if (tag.Region.Length == 0)
-			{
-				LocaleData data = m_Languages.Locales[Available(tag.Start())];
-
-				if (!tag.Maximize(m_Languages.Tags))
-					tag.Region = data.Find("region") ?? "001";
-			}
-
-			string group = m_Languages.GroupOf("hours.", tag.Language + "-" + tag.Region) ?? m_Languages.GroupOf("hours.", tag.Region) ?? "H";
+			string region = RegionOf(tag), group = m_Languages.GroupOf("hours.", tag.Language + "-" + region) ?? m_Languages.GroupOf("hours.", region) ?? "H";
 			return group[0];
 		}
 

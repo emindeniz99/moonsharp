@@ -576,7 +576,7 @@ namespace JsEngine
 
 		// ---- upper and lower case, by our own tables: those of .NET differ from version to version ----
 
-		bool ChangeCase(int at, int to, bool upper)
+		internal bool ChangeCase(int at, int to, bool upper)
 		{
 			string s;
 

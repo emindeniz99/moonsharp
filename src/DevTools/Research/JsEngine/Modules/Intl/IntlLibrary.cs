@@ -43,6 +43,10 @@ namespace JsEngine
 			SetupListFormat();
 			SetupRelativeTimeFormat();
 			SetupDateTimeFormat();
+			SetupLocale();
+			SetupDisplayNames();
+			SetupDurationFormat();
+			SetupTexts();
 		}
 
 		const Flags Hidden = Flags.Writable | Flags.Configurable;
@@ -50,10 +54,10 @@ namespace JsEngine
 		// ---- classes ----
 
 		// Intl.NumberFormat and the like. make gets a call without new too when isOld.
-		JsObject Class(string name, bool isOld, Native make, out JsObject proto)
+		JsObject Class(string name, bool isOld, Native make, out JsObject proto, int length = 0)
 		{
 			proto = R.NewProto();
-			JsFunction f = R.Method(m_Intl, name, 0, (r, at, n, to) => isOld || r.NewTarget != null ? make(r, at, n, to) : r.FailType("Constructor Intl." + name + " requires 'new'"));
+			JsFunction f = R.Method(m_Intl, name, length, (r, at, n, to) => isOld || r.NewTarget != null ? make(r, at, n, to) : r.FailType("Constructor Intl." + name + " requires 'new'"));
 			f.Constructs = true;
 			JsObject all = R.PropertiesOf(f);
 			R.Define(all, R.NameOf("prototype", true), Flags.None, Value.Of(proto));

@@ -2,7 +2,10 @@ using System;
 
 namespace JsEngine
 {
-	/// <summary>Intl, the numbers, dates and texts of each language: <c>new EngineOptions { Libraries = { JsIntl.Library } }</c>.</summary>
+	/// <summary>
+	/// Intl, the numbers, dates and texts of each language: <c>new EngineOptions { Libraries = { JsIntl.Library } }</c>. Behind the typed arrays and the big integers, if a game adds
+	/// those too, since their toLocaleString comes from here.
+	/// </summary>
 	public static class JsIntl
 	{
 		/// <summary>Intl with English, for scripts that name no other language.</summary>

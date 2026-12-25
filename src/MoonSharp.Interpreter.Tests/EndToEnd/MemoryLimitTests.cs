@@ -60,6 +60,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			// t[1] = nil moves the other elements into the hash part
 			AssertStopped("held = {} for i = 1, 1e7 do local t = {} for k = 1, 64 do t[k] = k end t[1] = nil t.x = 1 held[#held + 1] = t end");
 			AssertStopped("local t = {} held = t while true do t = { t } end");
+			// lists of numbers, which get their size from the constructor
+			AssertStopped("held = {} for i = 1, 1e7 do held[#held + 1] = { " + string.Join(", ", Enumerable.Range(1, 200)) + " } end");
 			AssertStopped("local t = ${} for i = 1, 1e7 do t[i] = i end");
 		}
 
@@ -1196,6 +1198,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 				Assert.AreEqual(48, refused, function);
 			}
+		}
+
+		// For a host, table.unpack makes an object for each float, five times what the list takes. It is refused before.
+		[Test]
+		public void MemoryLimit_UnpackForTheHostIsRefusedBeforeItMakesTheValues()
+		{
+			Func<long> allocated = AllocationBudgetTests.FindAllocatedBytesCounter();
+
+			if (allocated == null)
+			{
+				TestRunner.Skip();
+				Assert.Ignore("GC.GetAllocatedBytesForCurrentThread is not available on this runtime.");
+			}
+
+			Script s = Limited();
+			DynValue list = s.DoString("local t = {} for i = 1, 200000 do t[i] = i + 0.5 end return t");
+			DynValue unpack = s.DoString("return table.unpack");
+			long before = allocated();
+			Assert.Throws<ScriptRuntimeException>(() => s.Call(unpack, list));
+			Assert.Less(allocated() - before, MB);
 		}
 
 		// A refused growth leaves the stack full, and a handler needs a place on it.

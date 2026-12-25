@@ -36,6 +36,10 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   have waiting with `RunJobs()` and hears of rejections that nobody handles through `UnhandledRejection`. `iterators.js` compares the order of all of it with Node.
 - **TypeScript.** Types are dropped; `enum`, `namespace` and parameter fields have code (`types.ts`).
 
+- **`Object`, `Function`, `Reflect`, `Boolean`**, in full but for proxies and for iterators that are no arrays or texts. `objects.js` has 142 lines that agree with Node. `new Function` compiles a text at run
+  time: a host that does not want that deletes `Function` and its `constructor`. A bound function takes one of the 200 levels of C# calls.
+- **Attributes of elements.** `Object.freeze([1, 2])` or a getter at `a[0]` gives the array an `OddItems` (`Descriptors.cs`). The values stay in `Items`, so reading is as fast as before; the loop leaves
+  writing to an array that has one to `SetElement`.
 - **Modules.** The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
   that the importing functions hold like a captured variable, so an import costs what a closure costs. `import()`, `import.meta.url`, cycles and `await` at the top work (`Tests/modules/`).
 
@@ -44,12 +48,6 @@ Not there: `yield*` in an async generator, `with` and direct `eval`, big integer
 
 Known gaps: `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; a namespace's exported variable is copied when it is declared; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; a function declared in a block is not
-- **`Object`, `Function`, `Reflect`, `Boolean`**, in full but for proxies and for iterators that are no arrays or texts. `objects.js` has 142 lines that agree with Node. `new Function` compiles a text at run
-  time: a host that does not want that deletes `Function` and its `constructor`. A bound function takes one of the 200 levels of C# calls.
-- **Attributes of elements.** `Object.freeze([1, 2])` or a getter at `a[0]` gives the array an `OddItems` (`Descriptors.cs`). The values stay in `Items`, so reading is as fast as before; the loop leaves
-  writing to an array that has one to `SetElement`.
-
-
 visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 
 - **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2020, and `at`, `findLast`, `toSorted`, `toReversed`, `toSpliced`, `with`. The methods with a function read `this` item by item; the others work

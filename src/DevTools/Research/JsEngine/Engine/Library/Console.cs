@@ -5,7 +5,7 @@ using System.Text;
 
 namespace JsEngine
 {
-	enum ConsoleLevel { Debug, Log, Info, Warn, Error }
+	public enum ConsoleLevel { Debug, Log, Info, Warn, Error }
 
 	sealed partial class Runtime
 	{

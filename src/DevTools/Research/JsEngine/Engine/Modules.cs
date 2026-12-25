@@ -54,7 +54,7 @@ namespace JsEngine
 	}
 
 	// What a host gives for a specifier.
-	public sealed class ModuleSource
+	sealed class ModuleSource
 	{
 		public string Name; // one name for one module: a path. import.meta.url, and what is given back as the referrer
 		public string Text;
@@ -97,7 +97,7 @@ namespace JsEngine
 		}
 
 		// Stack[to] = the promise that import(specifier) is.
-		bool Import(string specifier, string type, string referrer, int to)
+		public bool Import(string specifier, string type, string referrer, int to)
 		{
 			JsObject promise = NewPromise();
 			Module m = null;

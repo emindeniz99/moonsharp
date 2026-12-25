@@ -414,7 +414,7 @@ namespace JsEngine
 		}
 
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
-		bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
+		public bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
 			JsArray elements = ElementsOf(o);
 			int before = items.Count, viewed = o.Kind == ObjectKind.View ? ((ElementView)o.Data).Length : 0;

@@ -339,7 +339,7 @@ For app or game logic that a server sends and every client runs. The owner wante
 2. **Limits and a sandbox.** In place: [safe-scripts.md](safe-scripts.md), with a test for each attack and the suite `hostile` on every
    host. Left: read-only libraries in the JSON hosts.
 3. **Compiled once on the device.** In place: [`ScriptCache`](script-updates.md#compile-a-script-once-on-each-device). Left: a phone, whose flash and processor decide
-   from which size it pays; the browser; and a load without the check of the code (6.5 ms of 17 for 200 KB), which needs a key made on each device
+   from which size it pays; one file for all entries, since 100 scripts of 5 KB can start slower from a slow disk and those below 4 KB get nothing; the browser; and a load without the check of the code (6.5 ms of 17 for 200 KB), which needs a key made on each device
    and kept where no other app reads it ([note](research/2026-12-25-script-cache.md#decisions)).
 4. **Signed bundles.** In place for Unity: the sample of [script-updates.md](script-updates.md), source with a signed manifest that names
    the app, the language and the API. Left: the same for the other hosts, and for bytecode, once it is checked. Which signature algorithms

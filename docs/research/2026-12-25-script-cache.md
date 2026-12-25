@@ -29,6 +29,30 @@ Where the time of a later start goes, 200 KB: the bytecode 14.4 ms, of which the
 Again with [GameStart](../../src/DevTools/Research/GameStart/README.md): `inputs.py DIR 5 20 200 640`, build as IL2CPP code, then
 `app DIR cache none DIR/game-200.lua`, and twice `app DIR cache FOLDER DIR/game-200.lua` with a new folder.
 
+## Games with many files
+
+`main` requires each file; the texts are in memory, as a `TextAsset` or a download has them. After the merge with `next` c35ab30c, medians of 15, ms [C]. The
+`cache` step of GameStart with many files does the same without `require`.
+
+| Files | 5 of 40 KB | 20 of 10 KB | 100 of 5 KB | 100 of 3 KB | 200 of 2 KB |
+|---|---:|---:|---:|---:|---:|
+| no cache | 25.1 | 27.4 | 68.9 | 44.6 | 51.6 |
+| first start | 28.1 | 31.2 | 76.9 | 43.7 | 51.6 |
+| later start | 15.4 | 18.2 | 46.5 | 43.9 | 52.2 |
+| later, entries not in the memory of the system, ext4 | 17.5 | 21.6 | 57.2 | | |
+| the same on a compressed disk image | 18.8 | 26.4 | **74.7** | | |
+| after an update of one file | 19.1 | 19.4 | 48.2 | | |
+| after an update of a quarter of them | 18.7 | 22.3 | 55.4 | | |
+| after an update of all | 28.0 | 31.1 | 76.7 | | |
+
+- **There is a case where a later start is slower:** 100 files of 5 KB on the slow disk, 74.7 against 68.9. A file of 5 KB saves 0.22 ms, and a file that has to come
+  from the disk takes 0.11 ms more on ext4 and 0.28 on the image. What a phone's flash takes is not measured.
+- **The two columns on the right are below the limit of 4,096 characters** and get nothing. With a limit of 512 they take 32.7 and 41.4 at a later start,
+  51.7 and 61.1 at the first. On a disk that is not in memory that gain would be gone, so the limit stays.
+- **Written:** 200 to 554 KB at the first start, about the size of the scripts. A later start without a change opens no file for writing (`strace`). So a week with three starts
+  a day and one update of 200 KB of scripts writes about 200 KB, and one update a day 1.5 MB. Old entries stay until there are 16 MB.
+- **What would repair both:** all entries in one file that is read once. Then small scripts could be in it too. Not built [U].
+
 ## Decisions
 
 - **SHA-256, not a faster hash.** A key that somebody can make collide would let the text of a mod put its code in the place of the game's. It costs 2 ms

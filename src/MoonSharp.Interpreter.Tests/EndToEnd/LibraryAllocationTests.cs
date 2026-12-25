@@ -329,17 +329,30 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void AllocationBudget_TableConstructorOfFourFields()
+		public void AllocationBudget_TableConstructorOfNamedFields()
 		{
 			AllocationBudgetTests.SkipUnlessMeasurable();
-			Func<string, double> bytes = fields => AllocationBudgetTests.BytesPerIteration(
-				AllocationBudgetTests.LuaLoop(new Script(), "return function(n) for i = 1, n do local t = { " + fields + " } end end"), 1000);
+			Func<string, double> bytes = body =>
+			{
+				Script script = new Script();
+				script.Options.RegisterVm = true;
+				return AllocationBudgetTests.BytesPerIteration(AllocationBudgetTests.LuaLoop(script, "return function(n) for i = 1, n do local t = " + body + " end end"), 1000);
+			};
 
-			// Entries come in powers of two, 4 at least; a value by position takes one of them.
-			double four = bytes("a = 1, b = 2, c = 3, d = 4");
-			Assert.IsTrue(Math.Abs(bytes("a = 1") - four) < 1);
-			Assert.IsTrue(four + 100 < bytes("a = 1, b = 2, c = 3, d = 4, e = 5"));
-			Assert.IsTrue(Math.Abs(bytes("a = 1, b = 2, c = 3, d = 4, e = 5") - bytes("a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7, h = 8")) < 1);
+			// As many entries as there are names, 2 at least: 4 at least before, in powers of two.
+			double two = bytes("{ a = 1, b = 2 }"), entry = bytes("{ a = 1, b = 2, c = 3 }") - two;
+			Assert.IsTrue(entry > 40 && entry < 60, "bytes of an entry: " + entry);
+			Near(two, bytes("{ a = 1 }"), 1);
+			Near(two + 3 * entry, bytes("{ a = 1, b = 2, c = 3, d = 4, e = 5 }"), 1);
+
+			// The tables of a constructor get room for another key once one of them got one: 4 entries, not 2 and then 4.
+			Near(two + 2 * entry, bytes("{ a = 1, b = 2 } t.c = 3"), 2);
+		}
+
+		// The NUnit of Unity's package has no AreEqual with a tolerance.
+		static void Near(double expected, double bytes, double by)
+		{
+			Assert.IsTrue(Math.Abs(bytes - expected) <= by, "expected " + expected + " bytes, got " + bytes);
 		}
 
 		[Test]

@@ -32,6 +32,7 @@ notes from before that change have numbers of Lua 5.2.
 | [Browser](Browser/README.md) | Lua speed per browser build and cross-build loading | docs/hosting.md |
 | [VmLoops](VmLoops/README.md) | 82 small loops of common operations against Lua 5.2 and between two builds, in time and in instructions, on .NET 8 and Mono | 2026-12-23-values-in-place.md |
 | [KnownNumbers](KnownNumbers/README.md) | How many number instructions have operands that one function proves to be integers or floats | 2026-12-24-known-numbers.md |
+| [ListAccess](ListAccess/README.md) | Which way reads and writes of lists go: in the array, a list of numbers, an append, a key of the hash part | 2026-12-25-list-access.md |
 | [Lua55](Lua55/README.md) | Lua 5.5 mode: the cases of the number model with what Lua 5.5.1 gives, and the generator of their unit tests | 2026-12-24-lua-5.5.md |
 | [GameStart](GameStart/README.md) | The first `new Script`, 50 registered types and 200 KB of Lua from source and bytecode, in time, garbage and kept memory, on IL2CPP, NativeAOT, .NET 8 and Mono | 2026-12-24-game-start.md |
 | [CollectionLength](CollectionLength/README.md) | The time of a full collection by kind of object and for the heap of a game, a census of that heap, and the steps of the incremental collector | 2026-12-24-collection-length.md |

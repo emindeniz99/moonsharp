@@ -15,7 +15,9 @@ text "&lt;main.lua:12&gt;" is made when somebody asks. That is right for a load,
 check worth a price: nobody can see either list when a `pcall` catches the error.
 
 `perf/error-names` (51d7a524), written at the same time, makes that text only once for each function. That is in the batch too and helps the errors that
-still get a list; the numbers below are without it.
+still get a list; the table below is without it. On top of it, as IL2CPP code (cc9001ea against 8c1829b7, four link orders, two series) this change still
+takes `pcall(error, "x")` to 0.48 of the time, `error("x")` in a function to 0.42, five calls deep to 0.35, `error(t)` to 0.59, an index of nil to 0.57, `xpcall`
+to 0.48 and a library function that throws to 0.87 [C].
 
 ## What was done
 

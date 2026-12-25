@@ -95,8 +95,10 @@ static class App
 		runtime.Console = (level, text) => Console.WriteLine(text);
 		string port = Environment.GetEnvironmentVariable("JS_DEBUG_PORT");
 
-		// "0": a free one. The script waits for an editor. An IL2CPP program does not end while a thread waits for a socket, so the server has to be disposed.
-		using JsEngine.Debugging.DebugServer server = port == null ? null : new JsEngine.Debugging.DebugServer(runtime, int.Parse(port)) { Log = text => Console.Error.WriteLine("debug server: " + text) };
+		// "0": a free one. The script waits for an editor. JS_LEAVE: nobody disposes it.
+		JsEngine.Debugging.DebugServer server = port == null ? null : new JsEngine.Debugging.DebugServer(runtime, int.Parse(port)) { Log = text => Console.Error.WriteLine("debug server: " + text) };
+
+		using IDisposable disposed = Environment.GetEnvironmentVariable("JS_LEAVE") == null ? server : null;
 
 		if (server != null)
 		{
@@ -107,7 +109,7 @@ static class App
 			string end = Environment.GetEnvironmentVariable("JS_END");
 			runtime.Define("stopped", (r, at, n, to) => { r.Stack[to].SetBoolean(File.Exists(end)); return true; });
 
-			if (!server.WaitForClient(30000))
+			if (!server.WaitForClient(120000))
 				return 3;
 		}
 

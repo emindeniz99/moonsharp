@@ -69,7 +69,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   places at the start, the rest is by place in `FarItems`, and a place from 1e9 on is a name that also counts for the length. The loop does not know it: such an array has `Odd`, so a write goes to `SetElement`, a read
   outside of `Items` to `ReadElement`, and `for-of` to `StepIterator`. `forEach`, `slice`, `concat`, `splice`, `sort`, `reverse`, `indexOf` and the like go from item to item (`NextPlace`). When `Items` reaches the
   length, it is a plain array again. What needs a dense copy (`with`, `toSorted`, `toReversed`, `toSpliced`, a list for C#) says `Invalid array length` from 2^26 holes on.
-- **`RegExp.$1` and the other old names** (`Library/RegExpStatics.cs`) keep which expression matched last and where the search began, and do that match again when somebody reads one: a match costs three writes more.
+- **`RegExp.$1` and the other old names** (`Library/RegExpStatics.cs`) keep which expression matched last and where the search began, and do that match again when somebody reads one: a match costs three writes more. So the last text that matched stays in memory until another one does.
 - **Direct `eval` and `with`** (`Compiler.Eval.cs`, `eval.js`). A call of `eval` by its name keeps the parser's scopes; the text is parsed with them around it and compiled like an arrow function there, so names,
   `this`, `super` and `#x` are what they are at the call. Variables that such a text can see are in cells. A name that a `with` or a `var` of such a text can take first asks a hidden object. Code without the
   two has no instruction more. An `eval` costs a parse each time and one of the 200 levels of C# calls.
@@ -211,7 +211,7 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 
 ## Measured
 
-**On programs that others chose**, Octane and JetStream 3, against QuickJS-ng and Jint: [JavaScriptBenchmarks](../JavaScriptBenchmarks/README.md). As IL2CPP code 1.17 of QuickJS-ng's time (2026-12-25).
+**On programs that others chose**, Octane and JetStream 3, against QuickJS-ng and Jint: [JavaScriptBenchmarks](../JavaScriptBenchmarks/README.md). As IL2CPP code 1.07 of QuickJS-ng's time, 0.90 without *Use incremental GC*, and 2.6 of its peak memory (2026-12-25). What each kind of value takes is there too.
 
 Direct `eval`, `with` and the repairs from the npm libraries (`research/javascript-fixes` at 7ae8b687 against the core at 0dcd77b7), NativeAOT, x64, the best of 14 short processes: games 1.001, `more.js` 1.004; the core
 twice 0.995 and 0.996. Ten files without the two, from the games to mathjs (113,388 instructions), compile to exactly as many instructions as before. The program is 181 KB larger. Not measured: IL2CPP.

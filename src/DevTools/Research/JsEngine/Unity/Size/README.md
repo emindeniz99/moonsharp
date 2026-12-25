@@ -18,6 +18,8 @@ component with one script (`game` in `Program.cs`): 4,615 KB at Minimal and 3,88
 | TypeScript | 21 | 26 |
 | **Small**: the first seven off | **135** | **130** |
 | Temporal, which a new project does not have | 97 | 94 |
+| JSX, the same | 17 | 16 |
+| Packages of npm, the same | 28 | 29 |
 | Debugger and profiler in release builds | 156 | 158 |
 
 [PartSize](../../../PartSize/README.md) (`WITHOUT="proxy eval"` with [parts.txt](parts.txt)) empties the methods of a part instead. It needs no change in the engine and is good for a first look: before the ticks

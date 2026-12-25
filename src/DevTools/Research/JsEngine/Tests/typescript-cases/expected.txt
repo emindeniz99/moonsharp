@@ -3,7 +3,7 @@ compiler/ambientNameRestrictions.ts	parse	ambientNameRestrictions.ts: SyntaxErro
 compiler/ambientNameRestrictions.ts	run	ends with SyntaxError (SyntaxError: Unexpected strict mode reserved word (ambientNameRestrictions.ts:2:14)) and not ran
 compiler/amdModuleName2.ts	parse	amdModuleName2.ts: takes what is wrong: An AMD module cannot have multiple name assignments.
 compiler/arrayToLocaleStringES2015.ts	run	says str = "0,0,0" and not str = "€0.00,€0.00,€0.00"
-compiler/arrayToLocaleStringES2020.ts	run	ends with ReferenceError (ReferenceError: BigInt64Array is not defined (arrayToLocaleStringES2020.ts:68:27)) and not ran
+compiler/arrayToLocaleStringES2020.ts	run	says str = "0,0,0" and not str = "€0.00,€0.00,€0.00"
 compiler/arrayToLocaleStringES5.ts	run	says str = "0,0,0" and not str = "€0.00,€0.00,€0.00"
 compiler/assignmentToInstantiationExpression.ts	run	says getValue = function getValue/0{} and not getValue = function /0{}
 compiler/bluebirdStaticThis.ts	run	says nothing and not unhandled TypeError
@@ -43,18 +43,17 @@ compiler/extendArray.ts	run	says arr = {length=0, constructor=native, forEach=na
 compiler/fakeInfinity3.ts	run	ends with Error (Error (fakeInfinity3.ts:12:15)) and not ReferenceError (Cannot access 'Infinity' before initialization)
 compiler/fileWithNextLine2.ts	parse	fileWithNextLine2.ts: SyntaxError: Invalid or unexpected token (3:8)
 compiler/fileWithNextLine2.ts	run	ends with SyntaxError (SyntaxError: Invalid or unexpected token (fileWithNextLine2.ts:3:8)) and not ran
-compiler/findLast.ts	run	ends with ReferenceError (ReferenceError: BigInt64Array is not defined (findLast.ts:13:5)) and not ran
 compiler/forwardRefInEnum.ts	run	says E1 = Object{4="Z", X=undefined, undefined="Y1", X1=undefined, Y=undefined, Y1=undefined, Z=4} and not E1 = Object{0="Y1", 4="Z", X=0, X1=0, Y=0, Y1=0, Z=4}
 compiler/functionAndImportNameConflict.ts	run	ends with ran and not SyntaxError (Identifier 'f' has already been declared)
 compiler/importAssertionNonstring.ts	parse	mod.mts: SyntaxError: Unexpected token '0' (1:52)
 compiler/importAssertionNonstring.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '0' (mod.mts:1:52)) and not ran
 compiler/importDeclWithExportModifier.ts	run	ends with ran and not ReferenceError (x is not defined)
 compiler/importHelpersInAmbientContext.ts	parse	a.d.ts: SyntaxError: Missing initializer in destructuring declaration (20:29)
-compiler/indexAt.ts	run	ends with ReferenceError (ReferenceError: BigInt64Array is not defined (indexAt.ts:13:5)) and not ran
 compiler/interfaceMayNotBeExtendedWitACall.ts	parse	interfaceMayNotBeExtendedWitACall.ts: SyntaxError: Unexpected token '(' (3:29)
 compiler/interfaceMayNotBeExtendedWitACall.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '(' (interfaceMayNotBeExtendedWitACall.ts:3:29)) and not ran
 compiler/intrinsics.ts	run	says hasOwnProperty = undefined and not hasOwnProperty = native
 compiler/invalidReferenceSyntax1.ts	parse	invalidReferenceSyntax1.ts: takes what is wrong: Invalid 'reference' directive syntax.
+compiler/jsxFragmentAndFactoryUsedOnFragmentUse.tsx	run	ends with ran and not ReferenceError (element is not defined)
 compiler/literalsInComputedProperties1.ts	parse	literalsInComputedProperties1.ts: SyntaxError: Unexpected token '1' (40:5)
 compiler/literalsInComputedProperties1.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '1' (literalsInComputedProperties1.ts:40:5)) and not TypeError (Cannot read properties of undefined (reading '1'))
 compiler/moduleSharesNameWithImportDeclarationInsideIt3.ts	parse	moduleSharesNameWithImportDeclarationInsideIt3.ts: SyntaxError: Identifier 'M' has already been declared (11:12)
@@ -62,7 +61,6 @@ compiler/moduleSharesNameWithImportDeclarationInsideIt3.ts	run	ends with SyntaxE
 compiler/moduleSharesNameWithImportDeclarationInsideIt5.ts	parse	moduleSharesNameWithImportDeclarationInsideIt5.ts: SyntaxError: Identifier 'M' has already been declared (11:12)
 compiler/moduleSharesNameWithImportDeclarationInsideIt5.ts	run	ends with SyntaxError (SyntaxError: Identifier 'M' has already been declared (moduleSharesNameWithImportDeclarationInsideIt5.ts:11:12)) and not ran
 compiler/optionalChainWithInstantiationExpression1.ts	parse	optionalChainWithInstantiationExpression1.ts: takes what is wrong: An instantiation expression cannot be followed by a property access.
-compiler/overshifts.ts	run	says Three = Object{1="E", 31="C", 134217727="G", A=2147483647, 2147483647="A", B=4294967295, 4294967295="H", C=31, D=4294967295, E=1, F=4294967295, G=134217727, H=4294967295} and not Three = Object{1="E", 31="C", 134217727="G", 2147483647="A", A=2147483647, B=4294967295, 4294967295="H", C=31, D=429
 compiler/parameterPropertyInConstructor3.ts	run	ends with ran and not SyntaxError (Classes may not have a field named 'constructor')
 compiler/parseAssertEntriesError.ts	parse	index.ts: takes what is wrong: Identifier or string literal expected.
 compiler/parseImportAttributesError.ts	parse	index.ts: takes what is wrong: Identifier or string literal expected.
@@ -77,7 +75,6 @@ compiler/sourceMap-LineBreaks.ts	run	ends with SyntaxError (SyntaxError: Invalid
 compiler/sourceMapValidationDecorators.ts	parse	sourceMapValidationDecorators.ts: SyntaxError: Unexpected token '...' (18:7)
 compiler/superNewCall1.ts	run	ends with not there (an expression of the kind Super is not there yet) and not SyntaxError ('super' keyword unexpected here)
 compiler/typeAliasDeclareKeywordNewlines.ts	parse	typeAliasDeclareKeywordNewlines.ts: takes what is wrong: Line break not permitted here.
-compiler/valueOfTypedArray.ts	run	ends with ReferenceError (ReferenceError: BigInt64Array is not defined (valueOfTypedArray.ts:11:41)) and not ran
 conformance/classes/classDeclarations/classHeritageSpecification/classExtendingOptionalChain.ts	parse	classExtendingOptionalChain.ts: SyntaxError: Unexpected token '?.' (9:22)
 conformance/classes/classDeclarations/classHeritageSpecification/classExtendingOptionalChain.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '?.' (classExtendingOptionalChain.ts:9:22)) and not ran
 conformance/classes/propertyMemberDeclarations/staticPropertyNameConflictsInAmbientContext.ts	parse	decl.d.ts: SyntaxError: Classes may not have a field named 'prototype' (25:12)
@@ -134,9 +131,7 @@ conformance/parser/ecmascript5/ErrorRecovery/ParameterLists/parserErrorRecovery_
 conformance/parser/ecmascript5/ErrorRecovery/ParameterLists/parserErrorRecovery_ParameterList6.ts	run	ends with SyntaxError (SyntaxError: Unexpected token 'break' (parserErrorRecovery_ParameterList6.ts:2:23)) and not ran
 conformance/parser/ecmascript5/Generics/parserMemberAccessExpression1.ts	parse	parserMemberAccessExpression1.ts: takes what is wrong: An instantiation expression cannot be followed by a property access.
 conformance/parser/ecmascript5/Generics/parserMemberAccessOffOfGenericType1.ts	parse	parserMemberAccessOffOfGenericType1.ts: takes what is wrong: An instantiation expression cannot be followed by a property access.
-conformance/parser/ecmascript5/Statements/parserForStatement6.ts	run	ends with not there (an assignment to CallExpression is not there yet) and not ReferenceError (b is not defined)
 conformance/parser/ecmascript5/parserImportDeclaration1.ts	run	ends with ran and not ReferenceError (TypeScriptServices is not defined)
-conformance/parser/ecmascript5/parserRealSource2.ts	run	says TypeScript = Object{hasFlag=function hasFlag/2{}[], ErrorRecoverySet=Object{0="None", 1="Comma", 2="SColon", 4="Asg", 8="BinOp", 16="RBrack", 32="RCurly", 64="RParen", 128="Dot", 256="Colon", 512="Pri and not TypeScript = Object{hasFlag=function hasFlag/2{}[], ErrorRecoverySet=Object{0="None", 
 conformance/scanner/ecmascript5/scannerImportDeclaration1.ts	run	ends with ran and not ReferenceError (TypeScriptServices is not defined)
 conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.1.ts	parse	awaitUsingDeclarations.1.ts: SyntaxError: 'using' may not stand at the top level of a script or in a case of a switch (42:9)
 conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.1.ts	run	ends with SyntaxError (SyntaxError: 'using' may not stand at the top level of a script or in a case of a switch (awaitUsingDeclarations.1.ts:42:9)) and not ran

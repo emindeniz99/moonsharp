@@ -16,5 +16,7 @@
     <InternalsVisibleTo Include="JsEngine.Temporal" />
     <InternalsVisibleTo Include="JsEngine.SourceMaps" />
     <InternalsVisibleTo Include="sourcemaps-tests" />
+    <InternalsVisibleTo Include="JsEngine.Jsx" />
+    <InternalsVisibleTo Include="JsEngine.Packages" />
   </ItemGroup>
 </Project>

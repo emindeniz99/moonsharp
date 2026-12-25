@@ -8,14 +8,14 @@ using UnityEngine;
 namespace JsEngine.Editor
 {
 	/// <summary>
-	/// Imports .ts, .mts, .mjs and .js files as <see cref="JsFile"/>, with the text of all files that they import. A mistake in the syntax is an error in the Console
+	/// Imports .ts, .tsx, .jsx, .mts, .mjs and .js files as <see cref="JsFile"/>, with the text of all files that they import. A mistake in the syntax is an error in the Console
 	/// at once. Unity rejects every importer of an extension that two packages claim: with the scripting define symbol JSENGINE_NO_IMPORTER this one claims none, and
 	/// can be chosen for a file in the Inspector.
 	/// </summary>
 #if JSENGINE_NO_IMPORTER
-	[ScriptedImporter(1, new string[0], new[] { "ts", "mts", "mjs", "js" })]
+	[ScriptedImporter(1, new string[0], new[] { "ts", "tsx", "jsx", "mts", "mjs", "js" })]
 #else
-	[ScriptedImporter(1, new[] { "ts", "mts", "mjs" }, new[] { "js" })]
+	[ScriptedImporter(1, new[] { "ts", "tsx", "jsx", "mts", "mjs" }, new[] { "js" })]
 #endif
 	public sealed class JsImporter : ScriptedImporter
 	{
@@ -40,7 +40,18 @@ namespace JsEngine.Editor
 					List<string> paths = ModulePaths.For(specifier, importer);
 					string path = paths.Find(File.Exists);
 
-					if (path == null)
+					// A name without a path is a package.
+					if (path == null && specifier[0] != '.' && !specifier.StartsWith("Assets/", StringComparison.Ordinal))
+					{
+#if JSENGINE_PACKAGES && UNITY_EDITOR
+						string mistake = PackageExport.WhyNot(specifier, importer);
+#else
+						string mistake = "there is no file for import \"" + specifier + "\". For a package of npm there is a tick in Project Settings > JavaScript Engine";
+#endif
+						if (mistake != null)
+							ctx.LogImportError(importer + ": " + mistake, file);
+					}
+					else if (path == null)
 					{
 						// Imported again when it is there.
 						foreach (string p in paths)
@@ -67,12 +78,15 @@ namespace JsEngine.Editor
 		// What the file imports, or null for one with a mistake.
 		static Module Read(AssetImportContext ctx, JsFile.Module file)
 		{
+			if (file.Path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+				return null;
+
 			var module = new Module { Name = file.Path };
 			string mistake;
 
 			try
 			{
-				Compiler.CompileModule(new Runtime(), module, file.Code, Engine.IsTypeScript(file.Path));
+				Compiler.CompileModule(JsScripts.NewReader(), module, file.Code, Engine.IsTypeScript(file.Path));
 				return module;
 			}
 			catch (JsError e)

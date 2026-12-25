@@ -22,6 +22,8 @@ namespace JsEngine.Editor
 				case "JSENGINE_TEMPORAL": return isHigh ? 94 : 97;
 				case "JSENGINE_SOURCEMAPS": return isHigh ? 18 : 14;
 				case "JSENGINE_DEBUGGER": return isHigh ? 158 : 156;
+				case "JSENGINE_JSX": return isHigh ? 16 : 17;
+				case "JSENGINE_PACKAGES": return isHigh ? 29 : 28;
 				default: return 0;
 			}
 		}

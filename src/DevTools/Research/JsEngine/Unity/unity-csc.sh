@@ -28,6 +28,7 @@ for kind in ${KINDS:-editor player}; do
     name="$(basename "$module")"; symbol="$(grep -o 'JSENGINE_[A-Z_]*' "$module/JsEngine.$name.asmdef")"; mkdir -p "$o/$name"
     csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbol"; csc "$o/$name/JsEngine.$name.dll" "$module" "-define:$d;$symbol" "-r:$o/$name/JsEngine.dll"
     mkdir -p "$o/$name/unity"; csc "$o/$name/unity/JsEngine.Unity.dll" "$package/Components" "-define:$d;$symbol" "${r[@]}" "-r:$o/$name/JsEngine.dll" "-r:$o/$name/JsEngine.$name.dll"
+    [ $kind = player ] || csc "$o/$name/unity/JsEngine.Editor.dll" "$package/Editor" "-define:$d;$symbol" "${r[@]}" "-r:$o/$name/JsEngine.dll" "-r:$o/$name/JsEngine.$name.dll" "-r:$o/$name/unity/JsEngine.Unity.dll"
   done
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"

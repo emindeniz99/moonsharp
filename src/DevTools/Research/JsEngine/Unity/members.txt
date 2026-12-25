@@ -341,7 +341,6 @@ System.InvalidOperationException
 System.InvalidOperationException::Void .ctor(String)
 System.InvalidTimeZoneException
 System.Linq.Enumerable
-System.Linq.Enumerable::static !!0 Single`1(System.Collections.Generic.IEnumerable`1<!!0>)
 System.Linq.Enumerable::static !!0[] ToArray`1(System.Collections.Generic.IEnumerable`1<!!0>)
 System.Linq.Enumerable::static System.Collections.Generic.IEnumerable`1<!!0> OfType`1(System.Collections.IEnumerable)
 System.Linq.Enumerable::static System.Collections.Generic.IEnumerable`1<!!0> Where`1(System.Collections.Generic.IEnumerable`1<!!0>, System.Func`2<!!0, Boolean>)
@@ -549,6 +548,7 @@ System.String::String Substring(Int32, Int32)
 System.String::String ToLowerInvariant()
 System.String::String Trim()
 System.String::String TrimEnd(Char)
+System.String::String TrimStart(Char)
 System.String::String[] Split(Char, System.StringSplitOptions)
 System.String::String[] Split(Char[])
 System.String::Void .ctor(Char, Int32)

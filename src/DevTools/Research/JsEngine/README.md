@@ -91,6 +91,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   (`typescript.sh`). Types are read by the grammar of TypeScript 5.9's parser, so a wrong one is refused with its line and column; what only its checker finds is not looked for. In 64,000 random texts
   no valid one was refused, and TypeScript's own test cases are read to 99.4% and run as in Node to 98.9% ([cases.md](Tests/typescript-cases/cases.md)); of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
   no code uses is not loaded. Decorators are those of the standard (TypeScript 5 without a flag); the older kind, `experimentalDecorators`, is not there, and a parameter with a decorator is refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
+  JSX in `.tsx` and `.jsx`, and packages of npm with CommonJS, are [modules](Modules/README.md) that a game adds.
   The compiler of TypeScript itself runs here too, and says of all its 12,046 test cases what it says in Node: [TypeCheck](TypeCheck/README.md) has a design for type errors in Unity's Console.
 
 - **A profiler**, by function and by line, which costs the loop nothing: [Profiler.md](Profiler.md).
@@ -208,8 +209,8 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 12. A large part of the language that few games need is a [module](Modules/README.md), with an assembly of its own. A smaller group that few scripts need is a nested class of `Runtime` that `Library.<Group>.Install(runtime)` makes, as `Buffers.cs` does. The core may name only an abstract class of `Objects.cs`
    (`ElementView`), never the group: then the linker takes it out of a program that does not call Install.
 13. Tests are lines in a `.js` file in `Tests/`, whose last value is a text; `check.sh` compares each with Node. A loop over a library function belongs in `limits.sh`.
-14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 24 libraries of npm, each one file, against Node: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
-    mathjs, decimal.js and others. `packages.txt` has version, file and hash; they are downloaded into a cache, never committed, and install nothing. Run it after a change of properties, shapes or the compiler: it found what test262 does not.
+14. `Tests/packages/run.py [NAME]... -- dotnet out/app.dll` runs 24 packages of npm as they come, with the module [Packages](Modules/Packages/README.md), against Node 24: lodash, ramda, underscore, immutable, immer, redux, rxjs, zod, dayjs, moment, xstate, mistreevous, matter-js, gl-matrix,
+    mathjs, decimal.js and others. `packages.txt` has version, hash and what each needs; they are downloaded into a cache, never committed, and install nothing. Run it after a change of properties, shapes or the compiler: it found what test262 does not.
 
 ## Measured
 

@@ -10,6 +10,8 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 |---|---|---|---|
 | [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
 | [SourceMaps](SourceMaps/README.md) | `JsSourceMaps.Library` | `JSENGINE_SOURCEMAPS` | errors, profiles and the debugger name the files before the bundler |
+| [Jsx](Jsx/README.md) | `JsJsx.Library` | `JSENGINE_JSX` | elements such as `<Button />` in `.jsx` and `.tsx` files |
+| [Packages](Packages/README.md) | `new JsPackages(exists, read).Library` | `JSENGINE_PACKAGES` | packages of npm, with `require` |
 
 **In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The tick is all
 that a game needs: `JsGame` gives the module to its engine. Without it a script that says `Temporal` gets an error, and the Console says which tick is missing. The line above is for an engine of one's own,
@@ -28,6 +30,8 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Tempor
 |---|---:|---:|---:|---:|
 | `Temporal`, all of it, with the big integers and zones from `TimeZoneInfo` | 155,668 | 109,248 | 136,640 | 95,487 |
 | `SourceMaps` | 29,476 | 18,020 | 21,440 | 14,380 |
+| `Jsx` (measured with Unity 2022.3.62f3) | 20,008 | 14,389 | 20,728 | 19,229 |
+| `Packages` (the same) | 41,512 | 27,181 | 39,868 | 27,226 |
 
 At High the big integers are in the number (20 KB of code, 16 KB of download): without the module that game has none. At Minimal the engine's assembly has them in any case.
 
@@ -50,5 +54,9 @@ The module `NAME`, whose folder, assembly and symbol follow from it: `size.sh`, 
 7. The state of a module is one object that its functions hold, as `TemporalLibrary` is, and never a static field. If a script can make it
    grow, it is an `IHeld` that counts itself: the memory limit finds it as the target of a function that uses nothing but `this`. It may add others: `JsTemporal` installs the big integers when the host did not.
 8. Measure `none-Minimal` and `none-Experimental` before and after: machine code, file and metadata have to be the same to the byte.
+9. A module that has to join the parser or the loading of modules cannot do without places in the core. They are in files of their own, `Engine/Jsx.cs`, `Engine/ModuleBody.cs`, `Parsing/JsxReader.cs` and
+   `Parsing/Parser.Whole.cs`: with `#if JSENGINE_NAME || !UNITY_5_3_OR_NEWER` around the code, and `#else` the few members that the core calls, empty. So the core has no `#if` for it.
+   JSX and packages together: a game without them has 1,728 bytes of machine code and 2,967 of download more at Minimal than the core at af2250a8, and 1,844 and 2,206 at High. About 500 of the code are a repair
+   that every game gets: a module that an exception of the host stopped can run again.
 
 The rest is as for any library function: [Writing a library function](../README.md#writing-a-library-function).

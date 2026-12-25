@@ -16,7 +16,9 @@ errors only TypeScript's checker finds, with the numbers 1000 to 1999 and 2369; 
 `console` prints, rejections that nobody handles, and at the end of each file the names at its top with their values, two levels deep: members and their order, getters, names and parameters of functions. Most cases define
 things and call nothing, so the table counts apart those that have types only and those that only define.
 
-**Not run, only read**, with the numbers in cases.md: JSX, JavaScript files, the older decorators, CommonJS, packages in `node_modules`, options that give the code another meaning, declarations only, and files with a syntax error.
+**JSX** runs with the module [Jsx](../../Modules/Jsx/README.md) and a `react` that notes the calls, in the form that the case asks for.
+
+**Not run, only read**, with the numbers in cases.md: JavaScript files, the older decorators, CommonJS, packages in `node_modules`, options that give the code another meaning, declarations only, and files with a syntax error.
 
 **Broken** is an exception of .NET, the end of the process, or 10 seconds without an answer.
 

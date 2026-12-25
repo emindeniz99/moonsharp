@@ -13,9 +13,9 @@ namespace JsEngine.Editor
 	/// can be chosen for a file in the Inspector.
 	/// </summary>
 #if JSENGINE_NO_IMPORTER
-	[ScriptedImporter(2, new string[0], new[] { "ts", "mts", "mjs", "js" })]
+	[ScriptedImporter(3, new string[0], new[] { "ts", "mts", "mjs", "js" })]
 #else
-	[ScriptedImporter(2, new[] { "ts", "mts", "mjs" }, new[] { "js" })]
+	[ScriptedImporter(3, new[] { "ts", "mts", "mjs" }, new[] { "js" })]
 #endif
 	public sealed class JsImporter : ScriptedImporter
 	{
@@ -23,15 +23,15 @@ namespace JsEngine.Editor
 		{
 			var file = ScriptableObject.CreateInstance<JsFile>();
 			var modules = new List<JsFile.Module>();
+			var mistakes = new List<string>(); // not LogImportError, whose messages stay in the Console: ScriptErrors
 			// A .d.ts file only tells an editor of types.
 			bool isScript = !ctx.assetPath.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase);
 			Add(ctx, modules, ctx.assetPath, File.ReadAllText(ctx.assetPath));
-			TypeErrors.Report(ctx, modules[0].Code);
 
 			for (int k = 0; k < modules.Count && isScript; k++)
 			{
 				string importer = modules[k].Path;
-				Module read = Read(ctx, modules[k]);
+				Module read = Read(ctx, modules[k], mistakes);
 
 				if (read == null)
 					continue;
@@ -47,7 +47,7 @@ namespace JsEngine.Editor
 						foreach (string p in paths)
 							ctx.DependsOnSourceAsset(p);
 
-						ctx.LogImportError(importer + ": there is no file for import \"" + specifier + "\"", file);
+						mistakes.Add(ScriptErrors.Clean(importer + ": there is no file for import \"" + specifier + "\""));
 					}
 					else if (!modules.Exists(m => m.Path == path))
 					{
@@ -58,6 +58,7 @@ namespace JsEngine.Editor
 			}
 
 			file.m_Modules = modules.ToArray();
+			file.m_Mistakes = mistakes.ToArray();
 			// References to the asset hold an id made from this name: it must never change.
 			ctx.AddObjectToAsset("script", file);
 			ctx.SetMainObject(file);
@@ -66,7 +67,7 @@ namespace JsEngine.Editor
 		static void Add(AssetImportContext ctx, List<JsFile.Module> modules, string path, string code) { modules.Add(new JsFile.Module { Path = path, Code = code }); }
 
 		// What the file imports, or null for one with a mistake.
-		static Module Read(AssetImportContext ctx, JsFile.Module file)
+		static Module Read(AssetImportContext ctx, JsFile.Module file, List<string> mistakes)
 		{
 			var module = new Module { Name = file.Path };
 			string mistake;
@@ -87,7 +88,7 @@ namespace JsEngine.Editor
 
 			// Each file says its own mistakes.
 			if (file.Path == ctx.assetPath)
-				ctx.LogImportError(mistake);
+				mistakes.Add(ScriptErrors.Clean(mistake));
 
 			return null;
 		}

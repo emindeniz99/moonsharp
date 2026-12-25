@@ -1,7 +1,7 @@
 # Type errors in Unity's Console, without Node
 
 The compiler of TypeScript is a program in JavaScript, and [our engine](../README.md) runs it. So the Unity editor can say what `tsc --noEmit` says, on a machine that has Unity and no Node.
-It is an optional part of the [Unity package](../Unity/README.md#type-errors-in-the-console), off until somebody sets a tick. **No Unity editor has run it yet.**
+It is an optional part of the [Unity package](../Unity/README.md#type-errors-in-the-console), off until somebody sets a tick. Tried in 2022.3.62f3 and 6000.3.27f2 in batch mode; nobody has looked at it in an open editor.
 
 Nothing of TypeScript is shipped with the package or part of a game. The user brings it or clicks a button that says the address and the size; the download is compared with npm's hash (SHA-512).
 
@@ -26,9 +26,13 @@ code editors, but from memory, so nobody has to write that file.
 - **A thread, not a process.** A second program would need Node or .NET on the user's machine.
 - **Nothing before the first change.** Opening a project, or pressing Play, loads no compiler. Without the tick, or without a `.ts` file, nothing ever does.
 - **A reload of C# ends it.** Unity throws away all managed state then, also at Play if Domain Reload is on. The next change of a script loads the compiler again, in the background. A check that a reload ended is made again.
-- **A message belongs to the import of its file** (`AssetImportContext.LogImportError`), as a mistake in the syntax does. Unity has no public way to take a line out of the Console, but the messages of an import are
-  those of the last one [U: not in its documentation, and to be tried in an editor]. So the messages are kept in `Library/JsEngine.TypeErrors.txt`, and a file whose messages have changed is imported once more, by
-  `AssetDatabase.RegisterCustomDependency`. While a file has another text than the one that was checked, its messages are left out: their lines would be wrong.
+- **A message stays in the Console until it is repaired**, also after Clear, Play and a reload of C#, and then goes by itself: [ScriptErrors.cs](../Unity/Editor/ScriptErrors.cs), for mistakes in the syntax too.
+  Unity has no public way to take a line out. The messages of an import (`LogImportError`) stay as well; the documentation does not say it. Tried on 2026-12-25 in 2022.3 and 6000.3, in batch mode.
+  So this one file calls two internal methods of `UnityEngine.Debug` by reflection, `LogSticky` and `RemoveLogEntriesByIdentifier`. **That is an exception to the rule "public Unity mechanisms only"**, for the editor alone:
+  2021.3, 2022.3 and 6000.0 have both, and `Unity/check.sh` says it of each editor. Without them the messages are common ones, a line says when a file has no error any more, and the page of the settings says so.
+- **What is wrong is kept** in `Library/JsEngine.Errors.txt`, so an editor that starts shows it without a check, and in `Library/JsEngine.TypeCheck.txt` the hash of each file that was checked. Unity imports files again that
+  have not changed; those are no reason to load the compiler.
+- **Errors in the declarations are not shown**, as with `skipLibCheck`: nobody could repair them. A project without Unity's physics has some.
 - **After C# was compiled** the declarations are compared with those of the last check. Only if they differ is there a check, and only then the compiler is loaded.
 - **The tick is a file in `ProjectSettings`**, not a scripting define symbol as for the modules: it changes nothing in a game, and all C# would be compiled again for it.
 - **It stops nothing.** A script with type errors runs, as everywhere else with TypeScript.
@@ -85,9 +89,10 @@ TYPESCRIPT_TGZ=typescript-6.0.3.tgz Unity/check.sh                              
 
 ## Not done
 
-- **No Unity editor ran it.** The part in the editor compiles with the compilers and against the DLLs of 2021.3, 2022.3 and 6000.0 without a warning, and `Unity/Check/Types.cs` plays it on stubs. The stubs do what we
-  believe of Unity. The steps for a real editor are in the message of the commit that added this.
-- A mistake in the syntax is said twice, by the importer at once and by the compiler after its check.
+- **No open editor.** In batch mode the check itself was right in both versions. What came of it, the messages that go when they are repaired, is played on stubs only (`Unity/Check/Types.cs`), and compiles with the
+  compilers and against the DLLs of 2021.3, 2022.3 and 6000.0. The steps are in the message of the commit that added it.
+- **Parts of the engine that a project leaves out** are missing for TypeScript's compiler too. Without big integers, `Proxy`, typed arrays, decorators,
+  TypeScript, `WeakRef`, the texts of the console or the classes of Unicode it says the same as with them; without regular expressions, `eval` and `using` it was not tried, since the engine did not compile without them on the day of the merge.
 - A reload that comes while the 9 MB are read waits for the thread, or ends it: up to 3.7 seconds in Debug, see above. A check of the time in our parser would end that too.
 - `paths`, `include` and `references` of a `tsconfig.json` are not read, nor are types from `node_modules/@types`: all `.ts` files below `Assets` are one program.
 - Loading could begin when a code editor gets the focus, or the 9 MB be compiled once and kept: loading is a third of the wait.

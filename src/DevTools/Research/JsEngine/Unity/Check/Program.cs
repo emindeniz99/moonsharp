@@ -147,11 +147,10 @@ static class SampleCheck
 		Is("modules", string.Join(" ", context.Sources) + " " + file.Path + " " + file.m_Modules.Length, "Assets/Arena/Resources/steering.ts Assets/Arena/Resources/Brain.ts 2");
 		File.WriteAllText("Assets/a.ts", "import { b } from './b'; import './nothing'; export const a = b;"); File.WriteAllText("Assets/b.js", "import { a } from './a.js'; export const b = 1;");
 		file = (JsFile)Scene.Import("Assets/a.ts");
-		Is("a circle and a file that is not there", file.m_Modules.Length + Lines(), "2import: Assets/a.ts: there is no file for import \"./nothing\"");
+		Is("a circle and a file that is not there", file.m_Modules.Length + string.Join("; ", file.m_Mistakes) + Lines(), "2Assets/a.ts: there is no file for import \"./nothing\"");
 		File.WriteAllText("Assets/c.d.ts", "declare const x: ;"); File.WriteAllText("Assets/d.ts", "let = ;");
-		Scene.Import("Assets/c.d.ts");
-		Scene.Import("Assets/d.ts");
-		Is("mistakes", Lines(), "import: SyntaxError: Unexpected strict mode reserved word (Assets/d.ts:1:1)");
+		string mistakes = string.Join("; ", ((JsFile)Scene.Import("Assets/c.d.ts")).m_Mistakes) + string.Join("; ", ((JsFile)Scene.Import("Assets/d.ts")).m_Mistakes);
+		Is("mistakes", mistakes + Lines(), "SyntaxError: Unexpected strict mode reserved word (Assets/d.ts:1:1)");
 		typeof(JsEngine.Editor.JsImporter).Assembly.GetType("JsEngine.Editor.JsFiles").GetMethod("OnPostprocessAllAssets", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
 			.Invoke(null, new object[] { new[] { "Assets/b.js", "Assets/a.ts", "Assets/WebGLTemplates/x/y.js", "Packages/p/q.js" }, null, null, null });
 		Is(".js", string.Join(" ", AssetDatabase.Overridden), "Assets/b.js");

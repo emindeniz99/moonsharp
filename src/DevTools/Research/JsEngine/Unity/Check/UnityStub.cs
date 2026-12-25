@@ -336,6 +336,10 @@ namespace UnityEngine
 	{
 		public static readonly List<string> Lines = new List<string>();
 		public static void DrawLine(Vector3 start, Vector3 end, Color color, float duration) { Lines.Add("line " + end.x + " " + color.r); }
+		// What only Unity's own packages see: an entry of the Console that stays until it is taken out.
+		public static readonly List<KeyValuePair<int, string>> Sticky = new List<KeyValuePair<int, string>>();
+		internal static void LogSticky(int identifier, LogType logType, LogOption logOptions, string message, Object context) { Sticky.Add(new KeyValuePair<int, string>(identifier, message)); }
+		internal static void RemoveLogEntriesByIdentifier(int identifier) { Sticky.RemoveAll(e => e.Key == identifier); }
 		public static void LogWarning(object message, Object context) { LogWarning(message); }
 		public static void LogWarning(object message) { Lines.Add("Warning: " + message); }
 		public static void LogError(object message, Object context) { LogError(message); }
@@ -543,7 +547,6 @@ namespace UnityEditor
 		public static void LabelField(string label, UnityEngine.GUIStyle style, params UnityEngine.GUILayoutOption[] options) { Shown.Add(label); }
 	}
 
-	public enum ImportAssetOptions { Default, ForceUpdate }
 	public enum PlayModeStateChange { EnteredEditMode, ExitingEditMode, EnteredPlayMode, ExitingPlayMode }
 
 	public static class EditorApplication
@@ -565,6 +568,7 @@ namespace UnityEditor
 		public static bool GetBool(string key, bool defaultValue) { return s_True.Contains(key) || defaultValue; }
 		public static void SetBool(string key, bool value) { if (value) s_True.Add(key); else s_True.Remove(key); }
 		public static void EraseBool(string key) { s_True.Remove(key); }
+		public static void Forget() { s_True.Clear(); }
 	}
 
 	public class FilePathAttribute : Attribute { public enum Location { PreferencesFolder, ProjectFolder } public FilePathAttribute(string relativePath, Location location) { } }
@@ -574,17 +578,9 @@ namespace UnityEditor
 	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
 	public static class EditorUtility { public static string SaveFilePanel(string title, string directory, string defaultName, string extension) { return defaultName + "." + extension; } }
 	public static class AssetDatabase { public static string[] FindAssets(string filter, string[] folders) { return Directory.GetFiles("Assets", "*.*s", SearchOption.AllDirectories).Where(f => f.EndsWith(".ts") || f.EndsWith(".js")).ToArray(); } public static string GUIDToAssetPath(string guid) { return guid.Replace('\\', '/'); } public static T LoadAssetAtPath<T>(string path) where T : UnityEngine.Object { return typeof(T) == typeof(UnityEngine.TextAsset) ? (T)(UnityEngine.Object)new UnityEngine.TextAsset { text = File.ReadAllText(path) } : (T)UnityEngine.Scene.Import(path); } public static void Refresh() { }
-		// The messages of the last import of each file, which is what the Console has of it.
-		public static readonly SortedDictionary<string, List<string>> Console = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-		public static readonly Dictionary<string, UnityEngine.Hash128> Custom = new Dictionary<string, UnityEngine.Hash128>();
-		public static readonly List<string> Imported = new List<string>();
 		public static Action<string[], string[]> Postprocess;
-		static readonly List<string> s_Waiting = new List<string>();
-		static bool s_IsEditing, s_IsImporting;
-		public static void RegisterCustomDependency(string dependency, UnityEngine.Hash128 hashOfValue) { if (s_IsImporting) throw new Exception("not in an import"); Custom[dependency] = hashOfValue; }
-		public static void StartAssetEditing() { s_IsEditing = true; }
-		public static void StopAssetEditing() { s_IsEditing = false; string[] all = s_Waiting.ToArray(); s_Waiting.Clear(); s_IsImporting = true; foreach (string path in all) { Imported.Add(path); UnityEngine.Scene.Import(path); } s_IsImporting = false; Postprocess(all, new string[0]); }
-		public static void ImportAsset(string path, ImportAssetOptions options = ImportAssetOptions.Default) { s_Waiting.Add(path); if (!s_IsEditing) StopAssetEditing(); }
+		public static UnityEngine.Object LoadMainAssetAtPath(string path) { return null; }
+		public static void ImportAsset(string path) { Postprocess(new[] { path }, new string[0]); }
 		 public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
 }
 
@@ -624,14 +620,13 @@ namespace UnityEditor.AssetImporters
 {
 	public class AssetImportContext
 	{
-		public AssetImportContext(string path) { assetPath = path; AssetDatabase.Console.Remove(path); }
-		public void DependsOnCustomDependency(string dependency) { }
+		public AssetImportContext(string path) { assetPath = path; }
 		public string assetPath { get; }
 		public UnityEngine.Object mainObject { get; private set; }
 		public readonly List<string> Sources = new List<string>();
 		public void AddObjectToAsset(string identifier, UnityEngine.Object obj) { }
 		public void DependsOnSourceAsset(string path) { Sources.Add(path); }
-		public void LogImportError(string message, UnityEngine.Object obj = null) { UnityEngine.Debug.Lines.Add("import: " + message); if (!AssetDatabase.Console.ContainsKey(assetPath)) AssetDatabase.Console[assetPath] = new List<string>(); AssetDatabase.Console[assetPath].Add(message); }
+		public void LogImportError(string message, UnityEngine.Object obj = null) { UnityEngine.Debug.Lines.Add("import: " + message); }
 
 		public void SetMainObject(UnityEngine.Object obj)
 		{

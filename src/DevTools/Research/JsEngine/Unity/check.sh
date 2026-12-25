@@ -37,4 +37,8 @@ dotnet "$work/il/Il2cppInstructions.dll" $dlls || bad=1
 for player in false true; do for part in Physics Physics2D; do build $part "std-$player" -p:Player=$player -p:Library=netstandard2.1 > /dev/null || { echo "$part does not compile for netstandard2.1"; bad=1; }; done; done
 dotnet build "$here/Members" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/members"
 dotnet "$work/members/Members.dll" ${UNITY_LIBRARIES:+--update} "$here/members.txt" ${UNITY_LIBRARIES:+"$UNITY_LIBRARIES"} "$work"/std-*/JsEngine*.dll $dlls || bad=1
+# What ScriptErrors.cs takes of Unity by reflection. An editor without it is no fault, but the errors in its Console then stay after they are repaired.
+for data in ${UNITY_DATA:-}; do
+  dotnet "$work/members/Members.dll" --has "$data/Managed/UnityEngine" UnityEngine.Debug "static Void LogSticky(Int32, UnityEngine.LogType, UnityEngine.LogOption, String, UnityEngine.Object)" "static Void RemoveLogEntriesByIdentifier(Int32)" || echo "  so repaired errors stay in the Console of $data"
+done
 [ $bad = 0 ] && echo "PACKAGE_PASS" || { echo "PACKAGE_FAIL"; exit 1; }

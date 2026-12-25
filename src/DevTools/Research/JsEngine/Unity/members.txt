@@ -198,9 +198,6 @@ System.Collections.Generic.SortedDictionary`2
 System.Collections.Generic.SortedDictionary`2+Enumerator
 System.Collections.Generic.SortedDictionary`2+Enumerator::Boolean MoveNext()
 System.Collections.Generic.SortedDictionary`2+Enumerator::System.Collections.Generic.KeyValuePair`2<!0, !1> get_Current()
-System.Collections.Generic.SortedDictionary`2::!1 get_Item(!0)
-System.Collections.Generic.SortedDictionary`2::Boolean ContainsKey(!0)
-System.Collections.Generic.SortedDictionary`2::Boolean Remove(!0)
 System.Collections.Generic.SortedDictionary`2::Int32 get_Count()
 System.Collections.Generic.SortedDictionary`2::System.Collections.Generic.SortedDictionary`2+Enumerator<!0, !1> GetEnumerator()
 System.Collections.Generic.SortedDictionary`2::Void .ctor(System.Collections.Generic.IComparer`1<!0>)

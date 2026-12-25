@@ -5,15 +5,13 @@ using System.Text;
 using System.Text.RegularExpressions;
 using JsEngine.TypeCheck;
 using UnityEditor;
-using UnityEditor.AssetImporters;
 using UnityEngine;
 
 namespace JsEngine.Editor
 {
 	/// <summary>
 	/// Type errors of the .ts files below Assets in the Console, without Node: TypeScript's own compiler runs on a thread of its own. Off until somebody sets the tick on the page JavaScript Engine
-	/// of the project's settings, and without a .ts file nothing is loaded. A message belongs to the import of its file: Unity takes it out of the Console when the file is imported again,
-	/// so a file is imported again when what the compiler says of it has changed, by a custom dependency.
+	/// of the project's settings, and without a .ts file nothing is loaded. A file counts as changed when its text is another one than at the last check: Unity also imports files that are the same.
 	/// </summary>
 	sealed class TypeErrors : AssetPostprocessor
 	{
@@ -21,7 +19,6 @@ namespace JsEngine.Editor
 			Script = "Packages/org.moonsharp.jsengine/Editor/TypeCheck/check.js.txt";
 		static readonly Regex s_Message = new Regex(@"^(.+?)\((\d+),(\d+)\): (.*)$", RegexOptions.Singleline);
 		static readonly Dictionary<string, string> s_Read = new Dictionary<string, string>(); // the hash of each file as the compiler read it; for the lock
-		static readonly HashSet<string> s_Again = new HashSet<string>(); // these are imported only for their messages
 		static TypeChecker s_Checker;
 		static volatile string s_Declarations; // the types of the engine, of Unity and of the game's own classes
 
@@ -38,7 +35,7 @@ namespace JsEngine.Editor
 					isConfig |= path == Config;
 
 					// The declarations come from ScriptTypes itself, whether the file is there or not.
-					if (IsScript(path) && path.StartsWith("Assets/", StringComparison.Ordinal) && path != ScriptTypes.Declarations && !s_Again.Contains(path))
+					if (IsScript(path) && path.StartsWith("Assets/", StringComparison.Ordinal) && path != ScriptTypes.Declarations)
 						(names = names ?? new List<string>()).Add(path);
 				}
 
@@ -47,6 +44,14 @@ namespace JsEngine.Editor
 
 			if (isConfig)
 				End();
+			else
+			{
+				CheckedFiles last = CheckedFiles.Load();
+				names.RemoveAll(path => HashOf(path) == (s_Checker == null ? last.HashOf(path) : HashAsRead(path)));
+
+				if (names.Count == 0)
+					return;
+			}
 
 			Check(names ?? new List<string>());
 		}
@@ -73,12 +78,7 @@ namespace JsEngine.Editor
 			if (!TypeCheckSettings.IsOn || EditorApplication.isPlayingOrWillChangePlaymode || !HasScripts())
 				return;
 
-			TypeMessages last = TypeMessages.Load();
-
-			foreach (string path in last.Paths)
-				AssetDatabase.RegisterCustomDependency(TypeMessages.Dependency(path), last.HashOf(path));
-
-			if (SessionState.GetBool(Waiting, false) || last.Declarations != TypeMessages.Hash(ScriptTypes.Text()))
+			if (SessionState.GetBool(Waiting, false) || CheckedFiles.Load().HashOf(ScriptTypes.Declarations) != CheckedFiles.Hash(ScriptTypes.Text()))
 				Check(new List<string>());
 		}
 
@@ -98,9 +98,12 @@ namespace JsEngine.Editor
 				{
 					End();
 					SessionState.EraseBool(Waiting);
-					Say(new TypeMessages());
+					Forget();
 				}
 			}
+
+			if (!ScriptErrors.CanRemove)
+				EditorGUILayout.LabelField("This version of Unity does not let a package take a line out of the Console: errors that are repaired stay there until you clear it.", EditorStyles.wordWrappedLabel);
 
 			if (!isOn || Package() != null)
 				return;
@@ -161,7 +164,7 @@ namespace JsEngine.Editor
 					SessionState.EraseBool(Waiting);
 
 					if (package != null) // the last script is gone
-						Say(new TypeMessages());
+						Forget();
 					else if (HasScripts() && !SessionState.GetBool(Warned, false))
 					{
 						SessionState.SetBool(Warned, true);
@@ -172,6 +175,10 @@ namespace JsEngine.Editor
 				}
 
 				s_Declarations = ScriptTypes.Text();
+
+				lock (s_Read)
+					s_Read.Clear();
+
 				package = Path.GetFullPath(package);
 				string root = Path.GetFullPath("."), config = File.Exists(Config) ? File.ReadAllText(Config) : AssetDatabase.LoadAssetAtPath<TextAsset>(Types).text;
 				s_Checker = new TypeChecker(() => new CompilerPackage(package), AssetDatabase.LoadAssetAtPath<TextAsset>(Script).text, config, name => Read(root, name));
@@ -189,7 +196,7 @@ namespace JsEngine.Editor
 			string path = Path.Combine(root, name), text = name == ScriptTypes.Declarations ? s_Declarations : File.Exists(path) ? File.ReadAllText(path) : null;
 
 			lock (s_Read)
-				s_Read[name] = text == null ? "" : TypeMessages.Hash(text);
+				s_Read[name] = text == null ? "" : CheckedFiles.Hash(text);
 
 			return text;
 		}
@@ -215,72 +222,50 @@ namespace JsEngine.Editor
 			}
 
 			SessionState.EraseBool(Waiting);
-			var all = new TypeMessages { Declarations = TypeMessages.Hash(s_Declarations) };
+			var all = new List<string[]>();
 
 			// A line that begins with a space belongs to the one before.
-			foreach (string message in Regex.Split(said, @"\n(?! )"))
+			foreach (string message in Regex.Split(ScriptErrors.Clean(said), @"\n(?! )"))
 			{
 				Match m = s_Message.Match(message);
-				string path = m.Groups[1].Value, place = path + ":" + m.Groups[2].Value, hash = null;
+				string path = m.Groups[1].Value, text = m.Groups[4].Value;
 
-				lock (s_Read)
-					s_Read.TryGetValue(path, out hash);
-
-				if (hash != null)
-					all.Add(path, hash, m.Groups[4].Value + " (" + place + ":" + m.Groups[3].Value + ")\n<a href=\"" + path + "\" line=\"" + m.Groups[2].Value + "\">" + place + "</a>");
-				else if (message.Length > 0)
-					all.Add("", "", message);
+				if (!m.Success)
+				{
+					if (message.Length > 0)
+						all.Add(new[] { ScriptErrors.Types, "", "TypeScript: " + message });
+				}
+				// Nobody can repair the declarations: without Unity's physics they name types that are not there.
+				else if (path == ScriptTypes.Declarations)
+					continue;
+				// A mistake in the syntax is there already, from the importer.
+				else if (!text.StartsWith("error TS1", StringComparison.Ordinal) || text.IndexOf(':') != 12 || !ScriptErrors.Has(ScriptErrors.Syntax, path))
+				{
+					string[] lines = text.Split(new[] { '\n' }, 2);
+					all.Add(new[] { ScriptErrors.Types, path, lines[0] + " (" + path + ":" + m.Groups[2].Value + ":" + m.Groups[3].Value + ")" + (lines.Length > 1 ? "\n" + lines[1] : "") });
+				}
 			}
 
-			Say(all);
+			ScriptErrors.Replace(ScriptErrors.Types, path => true, all);
+
+			lock (s_Read)
+				CheckedFiles.Save(s_Read);
 		}
 
-		static void Say(TypeMessages all)
+		static void Forget()
 		{
-			TypeMessages old = TypeMessages.Load();
-			all.Save();
-
-			// What belongs to no file, as a mistake in tsconfig.json, or to the declarations that nobody has written to a file.
-			foreach (string path in new[] { "", ScriptTypes.Declarations })
-				if (!File.Exists(path) && all.HashOf(path) != old.HashOf(path))
-					foreach (string message in all.For(path))
-						Debug.LogError("TypeScript: " + message);
-
-			var paths = new HashSet<string>(old.Paths);
-			paths.UnionWith(all.Paths);
-			paths.RemoveWhere(p => all.HashOf(p) == old.HashOf(p) || !File.Exists(p));
-
-			if (paths.Count == 0)
-				return;
-
-			foreach (string path in paths)
-				AssetDatabase.RegisterCustomDependency(TypeMessages.Dependency(path), all.HashOf(path));
-
-			s_Again.UnionWith(paths);
-			AssetDatabase.StartAssetEditing();
-
-			try
-			{
-				foreach (string path in paths)
-					AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
-			}
-			finally
-			{
-				AssetDatabase.StopAssetEditing();
-				s_Again.Clear();
-			}
+			ScriptErrors.Replace(ScriptErrors.Types, path => true, new List<string[]>());
+			CheckedFiles.Save(new Dictionary<string, string>());
 		}
 
-		// The importer of a script: what the compiler said of this text. While the text is another one, nobody knows yet.
-		internal static void Report(AssetImportContext ctx, string code)
+		static string HashOf(string path) { return File.Exists(path) ? CheckedFiles.Hash(File.ReadAllText(path)) : ""; }
+
+		static string HashAsRead(string path)
 		{
-			if (!IsScript(ctx.assetPath))
-				return;
+			string hash;
 
-			ctx.DependsOnCustomDependency(TypeMessages.Dependency(ctx.assetPath));
-
-			foreach (string message in TypeMessages.Load().For(ctx.assetPath, code))
-				ctx.LogImportError(message);
+			lock (s_Read)
+				return s_Read.TryGetValue(path, out hash) ? hash : "";
 		}
 
 		static void End()
@@ -294,68 +279,38 @@ namespace JsEngine.Editor
 		}
 	}
 
-	/// <summary>What the compiler said at its last check, in a file, since an importer can run in another process: the hash of the declarations, and a line for each message with the path, the hash of the text and the message.</summary>
-	sealed class TypeMessages
+	/// <summary>The hash of each file at the last check, and of the declarations, in a file: neither a project that is opened nor a file that Unity imports again is a reason for a check.</summary>
+	sealed class CheckedFiles
 	{
-		const string Kept = "Library/JsEngine.TypeErrors.txt";
-		readonly List<string[]> m_All = new List<string[]>();
-		public string Declarations = "";
-
-		public static string Dependency(string path) { return "JsEngine.TypeErrors/" + path; }
+		const string Kept = "Library/JsEngine.TypeCheck.txt";
+		readonly Dictionary<string, string> m_All = new Dictionary<string, string>();
 
 		public static string Hash(string text) { return Hash128.Compute(text).ToString(); }
 
-		public IEnumerable<string> Paths { get { return new HashSet<string>(m_All.ConvertAll(m => m[0])); } }
-
-		public void Add(string path, string hash, string message) { m_All.Add(new[] { path, hash, message.Replace("\r", "") }); }
-
-		public List<string> For(string path) { return m_All.FindAll(m => m[0] == path).ConvertAll(m => m[2]); }
-
-		public List<string> For(string path, string code)
+		public string HashOf(string path)
 		{
-			if (!m_All.Exists(m => m[0] == path))
-				return new List<string>();
-
-			string hash = Hash(code);
-			return m_All.FindAll(m => m[0] == path && m[1] == hash).ConvertAll(m => m[2]);
+			string hash;
+			return m_All.TryGetValue(path, out hash) ? hash : "";
 		}
 
-		// Another one for each other text with messages, and always the same for a file without.
-		public Hash128 HashOf(string path)
+		public static CheckedFiles Load()
 		{
-			var all = new StringBuilder();
+			var all = new CheckedFiles();
 
-			foreach (string[] m in m_All)
-				if (m[0] == path)
-					all.Append(m[1]).Append(m[2]);
-
-			return all.Length == 0 ? default(Hash128) : Hash128.Compute(all.ToString());
-		}
-
-		public static TypeMessages Load()
-		{
-			var all = new TypeMessages();
-
-			if (!File.Exists(Kept))
-				return all;
-
-			string[] lines = File.ReadAllLines(Kept);
-
-			for (int k = 0; k < lines.Length; k++)
-				if (k == 0)
-					all.Declarations = lines[k];
-				else if (lines[k].Split('\t') is string[] m && m.Length == 3)
-					all.Add(m[0], m[1], m[2].Replace('\v', '\n'));
+			if (File.Exists(Kept))
+				foreach (string line in File.ReadAllLines(Kept))
+					all.m_All[line.Substring(33)] = line.Substring(0, 32);
 
 			return all;
 		}
 
-		public void Save()
+		public static void Save(Dictionary<string, string> all)
 		{
-			var text = new StringBuilder(Declarations + "\n");
+			var text = new StringBuilder();
 
-			foreach (string[] m in m_All)
-				text.Append(m[0]).Append('\t').Append(m[1]).Append('\t').Append(m[2].Replace('\t', ' ').Replace('\n', '\v')).Append('\n');
+			foreach (KeyValuePair<string, string> one in all)
+				if (one.Value.Length > 0)
+					text.Append(one.Value).Append(' ').Append(one.Key).Append('\n');
 
 			File.WriteAllText(Kept, text.ToString());
 		}

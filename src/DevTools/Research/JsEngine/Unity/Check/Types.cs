@@ -9,7 +9,7 @@ using JsEngine.Editor;
 using UnityEditor;
 using UnityEngine;
 
-// The type errors of ../../TypeCheck in a Console that forgets what a file said when it is imported again. tgz: the package of TypeScript, or null: then only what comes before the compiler.
+// The type errors of ../../TypeCheck, and mistakes in the syntax, in a Console whose entries stay until they are taken out. tgz: the package of TypeScript, or null: then only what comes before the compiler.
 static class TypeCheckTests
 {
 	const string Own = "Packages/org.moonsharp.jsengine/Editor/Types/unity.d.ts", Tick = "Type errors of .ts files in the Console, found by TypeScript's own compiler, in the editor only";
@@ -24,8 +24,12 @@ static class TypeCheckTests
 		Directory.CreateDirectory("../types/Library");
 		Copy("Packages", "../types/Packages");
 		Directory.SetCurrentDirectory("../types");
-		AssetDatabase.Postprocess = (imported, deleted) => typeof(TypeErrors).GetMethod("OnPostprocessAllAssets", s_Static).Invoke(null, new object[] { imported, deleted, new string[0], new string[0] });
-		AssetDatabase.Console.Clear();
+		AssetDatabase.Postprocess = (imported, deleted) =>
+		{
+			foreach (Type one in new[] { typeof(TypeErrors), typeof(ScriptErrors) })
+				one.GetMethod("OnPostprocessAllAssets", s_Static).Invoke(null, new object[] { imported, deleted, new string[0], new string[0] });
+		};
+		Is("both ways into the Console", ScriptErrors.CanRemove, true);
 		Load();
 		All(tgz);
 		AssemblyReloadEvents.Reload();
@@ -51,6 +55,17 @@ static class TypeCheckTests
 			{
 				Is("the end of a script", e.IsLimit, true);
 			}
+
+		// A mistake in the syntax, without the tick
+		Save("Assets/a.ts", "let = ;\n");
+		Is("a mistake", Console_(), "SyntaxError: Unexpected strict mode reserved word (Assets/a.ts:1:1)");
+		Is("its link", Debug.Sticky[0].Value.Split('\n')[1], "<a href=\"Assets/a.ts\" line=\"1\">Assets/a.ts:1</a>");
+		Save("Assets/a.ts", "let = ;\n");
+		Is("the same once more", Debug.Sticky.Count, 1);
+		Open();
+		Is("in a new editor", Console_(), "SyntaxError: Unexpected strict mode reserved word (Assets/a.ts:1:1)");
+		Save("Assets/a.ts", "let a = 1;\n");
+		Is("a repaired mistake", Console_(), "");
 
 		// Off, and without a script
 		Save("Assets/a.ts", "export const a: number = 1;\n");
@@ -94,20 +109,32 @@ static class TypeCheckTests
 		Save("Assets/b.ts", "import { a } from \"./a\";\nexport const b: number = a;\n");
 		Done();
 		Is("two files", Console_(), "");
-		AssetDatabase.Imported.Clear();
 		Save("Assets/a.ts", "export const a: string = 5;\n");
 		Is("before the check", Console_(), "");
 		Done();
-		Is("errors in two files", Console_(), "Assets/a.ts error TS2322: Type 'number' is not assignable to type 'string'. (Assets/a.ts:1:14) | Assets/b.ts error TS2322: Type 'string' is not assignable to type 'number'. (Assets/b.ts:2:14)");
-		Is("the link", AssetDatabase.Console["Assets/a.ts"][0].Split('\n')[1], "<a href=\"Assets/a.ts\" line=\"1\">Assets/a.ts:1</a>");
-		Is("each is imported once more, and not again", string.Join(" ", AssetDatabase.Imported.Skip(1)) + " " + IsWorking(), "Assets/a.ts Assets/b.ts False");
+		Is("errors in two files", Console_(), "error TS2322: Type 'number' is not assignable to type 'string'. (Assets/a.ts:1:14) | error TS2322: Type 'string' is not assignable to type 'number'. (Assets/b.ts:2:14)");
+		Is("the link", Debug.Sticky.Find(e => e.Value.Contains("a.ts")).Value.Split('\n')[1], "<a href=\"Assets/a.ts\" line=\"1\">Assets/a.ts:1</a>");
+		AssetDatabase.ImportAsset("Assets/a.ts");
+		AssetDatabase.ImportAsset("Assets/b.ts");
+		Is("imported again without a change", IsWorking(), false);
+		Open();
+		Is("a project that is opened with errors", Console_().Split('|').Length + " " + IsBusy(), "2 False");
+		AssetDatabase.ImportAsset("Assets/a.ts");
+		Is("which Unity imports again", IsBusy(), false);
 		Save("Assets/a.ts", "// a line more\nexport const a: string = 5;\n");
-		Is("the old place is gone at once", Console_().Contains("a.ts:1"), false);
 		Done();
 		Is("the new place", Console_().Contains("(Assets/a.ts:2:14)"), true);
 		Save("Assets/a.ts", "export const a: number = 5;\n");
 		Done();
 		Is("both are gone", Console_(), "");
+
+		// A mistake in the syntax is said once, though the compiler sees it too
+		Save("Assets/a.ts", "export const a: number = ;\n");
+		Done();
+		Is("said once", Console_().Split('|').Count(m => m.Contains("a.ts")), 1);
+		Save("Assets/a.ts", "export const a: number = 5;\n");
+		Done();
+		Is("and gone", Console_(), "");
 
 		// Not while the game runs
 		EditorApplication.Change(PlayModeStateChange.ExitingEditMode);
@@ -134,7 +161,7 @@ static class TypeCheckTests
 		File.WriteAllText(Own, types + "\ndeclare class Wallet { pay(coins: string): void; }\n");
 		Compile();
 		Done();
-		Is("C# has changed a method", Console_(), "Assets/c.ts error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'. (Assets/c.ts:2:7)");
+		Is("C# has changed a method", Console_(), "error TS2345: Argument of type 'number' is not assignable to parameter of type 'string'. (Assets/c.ts:2:7)");
 		Is("no file was written for it", File.Exists("Assets/JsEngine.d.ts"), false);
 
 		// A reload in the middle of a check
@@ -148,8 +175,11 @@ static class TypeCheckTests
 		File.WriteAllText("Assets/tsconfig.json", "{ \"compilerOptions\": { \"strict\": \"yes\" } }");
 		AssetDatabase.Postprocess(new[] { "Assets/tsconfig.json" }, new string[0]);
 		Done();
-		Is("a wrong tsconfig.json", Debug.Lines.Any(l => l.StartsWith("Error: TypeScript: error TS5024")), true);
+		Is("a wrong tsconfig.json", Console_().Contains("TypeScript: error TS5024"), true);
 		File.Delete("Assets/tsconfig.json");
+		AssetDatabase.Postprocess(new string[0], new[] { "Assets/tsconfig.json" });
+		Done();
+		Is("a repaired one", Console_().Contains("TS5024"), false);
 
 		// Off, and the last file gone
 		Click(Tick);
@@ -158,10 +188,23 @@ static class TypeCheckTests
 		Done();
 		Is("on again", Console_().Contains("Assets/c.ts"), true);
 		File.Delete("Assets/c.ts");
-		AssetDatabase.Console.Remove("Assets/c.ts");
 		AssetDatabase.Postprocess(new string[0], new[] { "Assets/c.ts" });
 		Done();
 		Is("a file is gone", Console_(), "");
+
+		// A Unity without the two methods
+		foreach (string field in new[] { "s_Log", "s_Remove" })
+			typeof(ScriptErrors).GetField(field, s_Static).SetValue(null, null);
+
+		Debug.Lines.Clear();
+		Is("the page says it", Show().Any(l => l.Contains("until you clear it")), true);
+		Save("Assets/a.ts", "export const a: number = \"\";\n");
+		Done();
+		Is("a common message", Debug.Sticky.Count + Debug.Lines.Single().Split('\n')[0], "0Error: error TS2322: Type 'string' is not assignable to type 'number'. (Assets/a.ts:1:14)");
+		Debug.Lines.Clear();
+		Save("Assets/a.ts", "export const a: number = 5;\n");
+		Done();
+		Is("and that it is repaired", string.Join("", Debug.Lines), "JavaScript: Assets/a.ts has no error any more");
 	}
 
 	// The scripts of the project are compiled: the static fields of the editor begin anew.
@@ -174,10 +217,22 @@ static class TypeCheckTests
 
 	static void Load()
 	{
-		typeof(TypeErrors).GetMethod("AfterReload", s_Static).Invoke(null, null);
+		foreach (Type one in new[] { typeof(TypeErrors), typeof(ScriptErrors) })
+			one.GetMethod("AfterReload", s_Static).Invoke(null, null);
+
 		EditorApplication.CallbackFunction then = EditorApplication.delayCall;
 		EditorApplication.delayCall = null;
 		then();
+	}
+
+	// Another start of the editor, with this project
+	static void Open()
+	{
+		AssemblyReloadEvents.Reload();
+		EditorApplication.Forget();
+		Debug.Sticky.Clear();
+		SessionState.Forget();
+		Load();
 	}
 
 	static bool IsBusy() { return EditorApplication.update != null; }
@@ -197,7 +252,7 @@ static class TypeCheckTests
 		}
 	}
 
-	static string Console_() { return string.Join(" | ", AssetDatabase.Console.SelectMany(f => f.Value.Select(m => f.Key + " " + m.Split('\n')[0]))); }
+	static string Console_() { return string.Join(" | ", Debug.Sticky.Select(e => e.Value.Split('\n')[0]).OrderBy(m => m.Substring(Math.Max(0, m.LastIndexOf('('))), StringComparer.Ordinal)); }
 
 	static List<string> Show()
 	{

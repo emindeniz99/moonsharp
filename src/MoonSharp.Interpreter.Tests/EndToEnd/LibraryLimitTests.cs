@@ -70,14 +70,93 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Limits_PatternsCountEachLookAtALongSetOrCapture()
 		{
-			// A set of 100,000 characters for each of 1,000 of the subject.
-			string set = "s = ('b'):rep(1000) p = '^[' .. ('a'):rep(1e5) .. 'b]'";
+			// A set of 100,000 characters for each of 1,000 of the subject, which are above 255: a table answers for the others.
+			string set = "s = ('\u0101'):rep(1000) p = '^[' .. ('a'):rep(1e5) .. '\u0101]'";
 			AssertLooks(1000, set, "s:find(p .. '-c')");
 			AssertLooks(1000, set, "s:find(p .. '*c')");
 
 			// 10,000 comparisons of 20,000 characters and fewer.
 			AssertLooks(1000, "s = ('a'):rep(4e4)", "s:find('^(a*)%1b')");
 			AssertLooks(100, "r = ('%1'):rep(1e6)", "('a'):gsub('()', r)");
+		}
+
+		// Each goes over two million characters once: none may do that between two looks.
+		[Test]
+		public void Limits_ALongPatternCountsWhileItIsTakenApart()
+		{
+			AssertLooks(20, "p = ('a'):rep(2e6) .. '%d'", "('b'):find(p)"); // one literal
+			AssertLooks(40, "p = '[' .. ('ab'):rep(1e6) .. ']'", "('1'):find(p)"); // one set: its end, then its members
+			AssertLooks(20, "p = '[' .. ('%a'):rep(1e6)", "pcall(string.find, 'b', p)"); // a set without an end
+			AssertLooks(4, "p = ('a?'):rep(3e5) .. 'c'", "('b'):find(p)"); // items
+			AssertLooks(15, "p = ('[a]'):rep(1e4) .. 'c'", "('b'):find(p)"); // sets, of 256 places each
+		}
+
+		[Test]
+		public void Limits_ALongPatternCountsWhileItIsMatched()
+		{
+			AssertLooks(150, "p = '^' .. ('a'):rep(2e6) .. '%d' s = ('a'):rep(2e6)", "s:find(p)");
+
+			// The members above 255 are looked for in the text of the set.
+			AssertLooks(1000, "p = '^[' .. ('ab'):rep(1e6) .. '\\u{103}]*$' s = ('\\u{101}'):rep(100)", "for i = 1, 100 do s:find(p) end");
+			AssertLooks(20, "p = '[' .. ('ab'):rep(1e6) .. '\\u{103}]' s = '\\u{101}' f = s:gmatch(p)", "for i = 1, 2 do f() end");
+		}
+
+		// The handler says stop inside the matcher: nothing of the script runs any more, and the script works afterwards.
+		[Test]
+		public void Limits_AStopInsideAPatternGoesThroughEverything()
+		{
+			string slow = "s = ('a'):rep(3e4) after = false function f() return s:find('.-.-b') end ";
+
+			foreach (bool registers in new[] { true, false })
+			foreach (string code in new[]
+			{
+				"f()", "s:match('.-.-b')", "for w in s:gmatch('a*a*b') do end", "s:gsub('a*a*b', '')",
+				"pcall(f) after = true", "pcall(string.find, s, '.-.-b') after = true", "xpcall(f, function() after = true end) after = true",
+				"for i = 1, 10 do pcall(f) after = true end",
+				"s:gsub('a', function() pcall(f) after = true return 'b' end) after = true",
+				"pcall(string.gsub, s, 'a', function() pcall(f) after = true end) after = true",
+				"s:gsub('.', setmetatable({}, { __index = function() pcall(f) after = true end })) after = true",
+				"coroutine.wrap(function() pcall(f) after = true end)() after = true",
+			})
+			{
+				Script script = Sandbox(LuaVersion.Lua55, 0, registers);
+				script.DoString(slow);
+				int asked = 0;
+				script.Options.InterruptHandler = n => ++asked >= 3;
+				Assert.Throws<ScriptInterruptedException>(() => script.DoString(code), code);
+				Assert.AreEqual(3, asked, code);
+				Assert.IsFalse(script.Globals.Get("after").Boolean, code);
+
+				script.Options.InterruptHandler = null;
+				Assert.AreEqual("b1,2;3;x", script.DoString("local a, b = ('b12'):find('%d+') return ('a1'):gsub('a', 'b') .. ',' .. a .. ';' .. b .. ';' .. ('x y'):match('%a')").String, code);
+			}
+		}
+
+		// The bytes of a pattern count for the memory while it is taken apart, and no longer.
+		[Test]
+		public void Limits_AStopWhileAPatternIsTakenApartLeavesNothing()
+		{
+			Script script = Sandbox(LuaVersion.Lua55, 0);
+			script.DoString("p = ('[a]'):rep(1e5) .. 'c' function f() return ('b'):find(p) end pcall(string.find, 'b', '[a]')");
+			long before = script.MeasureMemory();
+			int asked = 0;
+			script.Options.InterruptHandler = n => ++asked >= 20;
+			Assert.Throws<ScriptInterruptedException>(() => script.Call(script.Globals["f"]));
+			script.Options.InterruptHandler = null;
+			Assert.Less(script.MeasureMemory() - before, 100000);
+		}
+
+		// Few results wanted, or none: still Lua's error of too many.
+		[Test]
+		public void Limits_ByteOfTooManyCharactersIsAnError()
+		{
+			foreach (string code in new[] { "s:byte(1, -1)", "local a = s:byte(1, -1)", "local a, b = s:byte(1, -1)", "return (s:byte(1, -1))" })
+			foreach (LuaVersion version in new[] { LuaVersion.Lua55, LuaVersion.Lua52 })
+			{
+				Script script = Sandbox(version, 0);
+				script.DoString("s = ('x'):rep(3e6)");
+				StringAssert.EndsWith("string slice too long)", Assert.Throws<ScriptRuntimeException>(() => script.DoString(code), code).Message);
+			}
 		}
 
 		[Test]

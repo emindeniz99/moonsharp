@@ -2,43 +2,60 @@ using System;
 
 namespace JsEngine
 {
-	// A global whose text runs when a script reads it the first time.
+	// Globals whose text runs when a script reads one of them the first time.
 	sealed class PackageGlobal
 	{
 		readonly Runtime R;
-		readonly string m_Name;
+		readonly string m_Name; // of the text: the first of them
+		readonly string[] m_Names;
+		readonly Accessor[] m_Offers; // what stands in the place of each until then
 		readonly Func<string> m_Text;
 		readonly Originals m_Originals;
 
-		public PackageGlobal(Runtime runtime, string name, Func<string> text)
+		public PackageGlobal(Runtime runtime, string names, Func<string> text)
 		{
 			R = runtime;
-			m_Name = name;
+			m_Names = names.Split(' ');
+			m_Name = m_Names[0];
+			m_Offers = new Accessor[m_Names.Length];
 			m_Text = text;
 			m_Originals = Originals.Of(runtime);
 		}
 
-		Name Key { get { return R.NameOf(m_Name, true); } }
+		Name Key(int k) { return R.NameOf(m_Names[k], true); }
 
-		// The global is a getter until then. An assignment puts the value there, as for any other one.
 		public void Offer()
 		{
-			var pair = new Accessor
+			for (int k = 0; k < m_Names.Length; k++)
+				Offer(k);
+		}
+
+		// The global is a getter until then. An assignment puts the value there, as for any other one.
+		void Offer(int k)
+		{
+			m_Offers[k] = new Accessor
 			{
-				Getter = new JsFunction { Name = m_Name, Native = (r, at, n, to) => Load(to) },
+				Getter = new JsFunction { Name = m_Names[k], Native = (r, at, n, to) => Load(k, to) },
 				Setter = new JsFunction
 				{
-					Name = m_Name, Length = 1, Native = (r, at, n, to) =>
+					Name = m_Names[k], Length = 1, Native = (r, at, n, to) =>
 					{
-						r.Define(r.Global, Key, Flags.Writable | Flags.Configurable, r.Argument(at, n, 0));
+						r.Define(r.Global, Key(k), Flags.Writable | Flags.Configurable, r.Argument(at, n, 0));
 						return r.Return(to, Value.Undefined);
 					}
 				}
 			};
-			R.Define(R.Global, Key, Flags.Configurable | Flags.Accessor, Value.Of(Tag.Literal, pair));
+			R.Define(R.Global, Key(k), Flags.Configurable | Flags.Accessor, Value.Of(Tag.Literal, m_Offers[k]));
 		}
 
-		bool Load(int to)
+		// False: a script has put something of its own there, or has taken it away.
+		bool IsOffered(int k)
+		{
+			int slot = R.Global.Shape.Find(Key(k));
+			return slot >= 0 && ReferenceEquals(R.Global.Slot(slot).Object, m_Offers[k]);
+		}
+
+		bool Load(int which, int to)
 		{
 			int c;
 			string text;
@@ -52,23 +69,38 @@ namespace JsEngine
 			if (!R.Reserve(2, out c))
 				return false;
 
-			// The text asks whether the global is there, and must not come here again.
-			Value global = Value.Of(R.Global), key = Value.Of(m_Name);
+			// The text asks whether a global is there, and must not come here again.
+			Value global = Value.Of(R.Global);
+			var wanted = new bool[m_Names.Length];
 
-			if (!R.DeleteElement(ref global, ref key, c))
-				return false;
-
-			if (Run(text, c) && R.Get(ref global, Key, c) && (!R.Stack[c].IsUndefined || R.Fail("Error", "The text of " + m_Name + " made no " + m_Name)))
+			for (int k = 0; k < m_Names.Length; k++)
 			{
-				R.Stack[to].Set(ref R.Stack[c]);
-				return true;
+				Value key = Value.Of(m_Names[k]);
+				wanted[k] = IsOffered(k);
+
+				if (wanted[k] && !R.DeleteElement(ref global, ref key, c))
+					return false;
 			}
 
-			Offer(); // what went wrong can be a limit, and the next call has a new one
+			wanted[which] = true; // by a getter that a script kept
+			bool ok = Run(text, c, wanted);
+
+			for (int k = 0; k < m_Names.Length && ok; k++)
+				if (wanted[k])
+					ok = R.Get(ref global, Key(k), c) && (!R.Stack[c].IsUndefined || R.Fail("Error", "The text of " + m_Name + " made no " + m_Names[k]));
+
+			if (ok)
+				return R.Get(ref global, Key(which), to);
+
+			// What went wrong can be a limit, and the next call has a new one.
+			for (int k = 0; k < m_Names.Length; k++)
+				if (wanted[k])
+					Offer(k);
+
 			return false;
 		}
 
-		bool Run(string text, int c)
+		bool Run(string text, int c, bool[] wanted)
 		{
 			if (!R.MayCompile(text))
 				return false;
@@ -76,7 +108,7 @@ namespace JsEngine
 			try
 			{
 				if (HasExport(text))
-					return RunModule(text, c);
+					return RunModule(text, c, wanted);
 
 				R.IsPackage = true;
 				JsFunction script = Compiler.CompileScript(R, text, false, false, m_Name);
@@ -116,7 +148,7 @@ namespace JsEngine
 			return false;
 		}
 
-		bool RunModule(string text, int c)
+		bool RunModule(string text, int c, bool[] wanted)
 		{
 			Value module;
 			Func<string, string, ModuleSource> before = R.ModuleLoader;
@@ -144,14 +176,17 @@ namespace JsEngine
 				return R.Rethrow(module, false);
 			}
 
-			if (!R.Get(ref module, Key, c))
-				return false;
+			for (int k = 0; k < m_Names.Length; k++)
+			{
+				if (!wanted[k])
+					continue;
 
-			if (R.Stack[c].IsUndefined && !R.Get(ref module, R.NameOf("default", true), c))
-				return false;
+				if (!R.Get(ref module, Key(k), c) || R.Stack[c].IsUndefined && k == 0 && !R.Get(ref module, R.NameOf("default", true), c))
+					return false;
 
-			if (!R.Stack[c].IsUndefined)
-				R.Define(R.Global, Key, Flags.Writable | Flags.Configurable, R.Stack[c]);
+				if (!R.Stack[c].IsUndefined)
+					R.Define(R.Global, Key(k), Flags.Writable | Flags.Configurable, R.Stack[c]);
+			}
 
 			return true;
 		}

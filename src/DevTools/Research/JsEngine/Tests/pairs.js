@@ -56,6 +56,17 @@ for (var [kk, vv] of map) { } show(kk, vv);
 try { for (const [k, v] of map) { if (v === 3) throw new Error("at " + k); } } catch (e) { show(e.message); }
 const bad = { length: 2, get 0() { throw new Error("getter"); } };
 try { for (const [k, v] of Array.prototype.entries.call(bad)) show(k, v); } catch (e) { show(e.message); }
+// What is taken apart and has a name of its own is still there afterwards.
+{ const list = () => [1, 7], object = () => ({ a: 1, b: 7 });
+  { const s = list(); const [a] = s; show(a, s); } { const s = list(), [a, b] = s; show(a, b, s.length); } { const s = object(); const { a } = s; show(a, s); } { let s; s = object(); const { a, b = 3 } = s; show(a, b, s.b); }
+  { let s; const { a } = s = object(); show(a, s); } { let s; const [a] = s = list(); show(a, s); } { var s = object(), { a, s: q } = s; show(a, q, s); } { const s = { b: 5 }; for (const c of [true, false]) { const { b } = c ? s : object(); show(b, s); } }
+  class A { static make() { return { a: 1, b: 7 }; } read() { const s = A.make(); const { a } = s; return [a, s.b]; } } show(new A().read());
+}
+for (const p of map) { const [k, v] = p; show(k, v, p, p.length); }
+for (const p of list.entries()) { const [k] = p; show(k, p[1]); }
+for (const p of Object.entries({ x: 1, y: 2 })) { const [k, v] = p; show(k, v, p); }
+for (let p of map) { let [k, v] = p; p = 0; show(k, v, p); }
+{ let p; for (p of map) { const [k, v] = p; show(k, v); } show(p); }
 // Last: nobody iterates arrays or maps as before.
 const old = Array.prototype[Symbol.iterator];
 Array.prototype[Symbol.iterator] = function* () { for (let i = this.length - 1; i >= 0; i--) yield this[i]; };

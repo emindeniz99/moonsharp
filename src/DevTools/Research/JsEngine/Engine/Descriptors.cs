@@ -472,7 +472,7 @@ namespace JsEngine
 		}
 
 		// All own keys in the order of the standard: places, texts, symbols.
-		bool OwnKeysOf(JsObject o, Rows<Value> keys, bool texts, bool symbols)
+		internal bool OwnKeysOf(JsObject o, Rows<Value> keys, bool texts, bool symbols)
 		{
 			int before = keys.Count;
 

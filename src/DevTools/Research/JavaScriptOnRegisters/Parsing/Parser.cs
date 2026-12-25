@@ -17,7 +17,7 @@ namespace JsEngine.Parsing
 		public override string ToString() { return "SyntaxError: " + Message + " (" + Line + ":" + Column + ")"; }
 	}
 
-	internal sealed class ParserOptions
+	internal sealed partial class ParserOptions
 	{
 		/// <summary>The file is a module: strict, with import and export, and await at the top.</summary>
 		public bool Module;
@@ -34,7 +34,7 @@ namespace JsEngine.Parsing
 		public EvalPlace Place;
 		public System.Collections.Generic.ICollection<string> PrivateNames;
 
-#if UNITY_5_3_OR_NEWER
+#if UNITY_5_3_OR_NEWER && !DEVELOPMENT_BUILD
 		public const int ShortestLate = 100, ShortestLateText = 12000;
 #else
 		// Characters of a function: a shorter one is compiled in the time that it takes to note what it needs. And of all that an engine has loaded.
@@ -60,12 +60,12 @@ namespace JsEngine.Parsing
 
 	internal sealed partial class Parser
 	{
-		readonly Lexer L;
-		readonly NameTable m_Names;
-		readonly bool m_TS, m_Module;
+		internal readonly Lexer L; // internal: what a JsxReader uses
+		internal readonly NameTable m_Names;
+		internal readonly bool m_TS, m_Module;
 		readonly Func<string, bool> m_IsTaken;
 		readonly int m_MaxDepth;
-		int m_Depth;
+		internal int m_Depth;
 
 		// the function that is being read
 		Scope m_Scope;
@@ -85,8 +85,8 @@ namespace JsEngine.Parsing
 		int m_ScopeCount;
 
 		// lists under construction: the children of a node are pushed here and taken as an array of the exact size
-		Held[] m_Stack;
-		int m_Sp;
+		internal Held[] m_Stack;
+		internal int m_Sp;
 
 		// where the expression starts that may be the parameters of an arrow function
 		int m_ArrowAt = -1;
@@ -97,7 +97,9 @@ namespace JsEngine.Parsing
 		Parser(string source, ParserOptions options)
 			: this(options, options.Names ?? new NameTable(), source.Length)
 		{
-			L = new Lexer(source, m_Names, options.Room != null ? options.Room.CharsFor(source) : null) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
+			SetJsx(options);
+			SetParameters(options);
+			L = new Lexer(source, m_Names, options.Room != null ? options.Room.CharsFor(source) : null) { HtmlComments = !options.Module && !options.TypeScript && !HasJsx, GoesOn = options.GoesOn };
 			m_Strict = options.Module;
 			m_MakesLate = options.Late && options.Room != null;
 
@@ -168,14 +170,14 @@ namespace JsEngine.Parsing
 		/// <summary>The tree of a file, or null and the error.</summary>
 		public static Program Parse(string source, ParserOptions options, out ParseError error)
 		{
+			options ??= new ParserOptions();
 #if JSENGINE_NO_TYPESCRIPT
-			if (options != null && options.TypeScript)
+			if (options.TypeScript)
 			{
 				error = new ParseError { Message = LeftOut.Why("TypeScript (.ts)", LeftOut.TypeScript), Line = 1, Column = 1 };
 				return null;
 			}
 #endif
-			options = options ?? new ParserOptions();
 			var p = new Parser(source, options);
 			Program program = p.ParseProgram();
 			p.KeepLists();
@@ -196,14 +198,14 @@ namespace JsEngine.Parsing
 				return program;
 			}
 
-			error = new ParseError { Message = p.L.Error, Offset = p.L.ErrorAt };
+			error = p.NoJsx(options) ?? new ParseError { Message = p.L.Error, Offset = p.L.ErrorAt };
 			error.Line = SourceText.LineOf(source, error.Offset, out error.Column);
 			return null;
 		}
 
 		// ---- the basics --------------------------------------------------------------------------------------------
 
-		bool Failed { get { return L.Error != null; } }
+		internal bool Failed { get { return L.Error != null; } }
 
 		void Fail(string message)
 		{
@@ -213,9 +215,9 @@ namespace JsEngine.Parsing
 				L.Fail(message, L.Start);
 		}
 
-		void FailAt(string message, int at) { L.Fail(message, at); }
+		internal void FailAt(string message, int at) { L.Fail(message, at); }
 
-		void Unexpected()
+		internal void Unexpected()
 		{
 			if (Failed)
 				return; // the lexer said it already, and its token can have no end
@@ -226,7 +228,7 @@ namespace JsEngine.Parsing
 				Fail("Unexpected token '" + L.Source.Substring(L.Start, Math.Min(L.End, L.Start + 20) - L.Start) + "'");
 		}
 
-		bool Eat(T kind)
+		internal bool Eat(T kind)
 		{
 			if (L.Kind != kind)
 				return false;
@@ -235,7 +237,7 @@ namespace JsEngine.Parsing
 			return true;
 		}
 
-		void Expect(T kind)
+		internal void Expect(T kind)
 		{
 			if (L.Kind == kind)
 				L.Next();
@@ -264,7 +266,7 @@ namespace JsEngine.Parsing
 				Unexpected();
 		}
 
-		bool Enter()
+		internal bool Enter()
 		{
 			bool isTooDeep = ++m_Depth > m_MaxDepth;
 
@@ -276,7 +278,7 @@ namespace JsEngine.Parsing
 			return false;
 		}
 
-		T Peek()
+		internal T Peek()
 		{
 			LexerState s = L.Save();
 			L.Next();
@@ -295,7 +297,7 @@ namespace JsEngine.Parsing
 			return kind;
 		}
 
-		void Push(Node n)
+		internal void Push(Node n)
 		{
 			if (m_Sp == m_Stack.Length)
 				Array.Resize(ref m_Stack, m_Sp * 2);
@@ -303,7 +305,7 @@ namespace JsEngine.Parsing
 			m_Stack[m_Sp++].Node = n;
 		}
 
-		T[] Take<T>(int mark) where T : Node
+		internal T[] Take<T>(int mark) where T : Node
 		{
 			int n = m_Sp - mark;
 			var result = new T[n];
@@ -324,7 +326,7 @@ namespace JsEngine.Parsing
 			return node;
 		}
 
-		Expression Bad()
+		internal Expression Bad()
 		{
 			var e = new ErrorNode();
 			e.Start = e.End = L.Start;
@@ -374,7 +376,7 @@ namespace JsEngine.Parsing
 			return s.Count > 0 || s.Kind <= ScopeKind.Arrow || s.Kind == ScopeKind.Class || s.Kind == ScopeKind.ClassStaticBlock || s.Kind == ScopeKind.With ? s : null;
 		}
 
-		void AddRef(Identifier id)
+		internal void AddRef(Identifier id)
 		{
 			if (m_RefCount == m_Refs.Length)
 			{
@@ -567,10 +569,10 @@ namespace JsEngine.Parsing
 		}
 
 		int m_LastMarkAt = -1;
-		const int UseThis = 1, UseNewTarget = 2, UseSuper = 4;
+		internal const int UseThis = 1, UseNewTarget = 2, UseSuper = 4;
 
 		// this, new.target and super belong to the nearest function that is no arrow function; the arrows between capture them.
-		void MarkOwner(int what)
+		internal void MarkOwner(int what)
 		{
 			m_LastMarkAt = L.Start;
 
@@ -766,6 +768,9 @@ namespace JsEngine.Parsing
 			int mark = m_Sp, octalAt = -1;
 			bool directives = true;
 
+			if (HasParameters)
+				Push(ParseWhole());
+
 			while (L.Kind != T.EOF)
 			{
 				Statement s = ParseStatementListItem();
@@ -775,6 +780,10 @@ namespace JsEngine.Parsing
 
 			program.Body = TakeStatements(mark);
 			program.Scope = m_Scope;
+
+			if (HasJsx && !Failed)
+				EndJsx(program);
+
 			program.Scope.Strict = m_Strict;
 
 			if (m_Scope.HasEval)
@@ -2091,7 +2100,8 @@ namespace JsEngine.Parsing
 			return true;
 		}
 
-		BlockStatement ParseFunctionBody(FunctionNode f)
+		// isWhole: the text is the body, without { and }.
+		BlockStatement ParseFunctionBody(FunctionNode f, bool isWhole = false)
 		{
 			BlockStatement block = NewBlock();
 
@@ -2104,13 +2114,15 @@ namespace JsEngine.Parsing
 			if (!f.SimpleParameters)
 				m_Scope.BodyStart = start;
 
-			Expect(T.LBrace);
+			if (!isWhole)
+				Expect(T.LBrace);
+
 			int mark = m_Sp, octalAt = -1;
 			bool directives = true, sawBefore = m_SawUseStrict;
 			int labels = m_LabelCount;
 			m_SawUseStrict = false;
 
-			while (L.Kind != T.RBrace && L.Kind != T.EOF)
+			while ((isWhole || L.Kind != T.RBrace) && L.Kind != T.EOF)
 			{
 				Statement s = ParseStatementListItem();
 				directives = directives && Directive(s, ref octalAt);
@@ -2135,7 +2147,10 @@ namespace JsEngine.Parsing
 			f.ContainsYield = m_ContainsYield;
 			f.ContainsAwait = m_ContainsAwait;
 			m_Depth--;
-			Expect(T.RBrace);
+
+			if (!isWhole)
+				Expect(T.RBrace);
+
 			return Finish(block, start);
 		}
 
@@ -2547,7 +2562,7 @@ namespace JsEngine.Parsing
 
 		static string AttributeKey(ImportAttribute a) { return a.Key is Identifier id ? id.Name : ((StringLiteral)a.Key).Value; }
 
-		StringLiteral ParseStringLiteral()
+		internal StringLiteral ParseStringLiteral()
 		{
 			StringLiteral s = NewString(L.Value ?? "", L.LegacyOctal);
 			int start = L.Start;

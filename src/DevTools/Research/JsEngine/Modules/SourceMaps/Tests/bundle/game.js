@@ -1,0 +1,2 @@
+var r=class{constructor(t,n){this.name=t;this.place=n}name;place;life=10;hit(t){let n=this.life;if(this.life-=t,this.life<0)throw new RangeError(`${this.name} had ${n}`);return this.life}},c=(e,t)=>{let n=e.x-t.x,o=e.y-t.y;return Math.sqrt(n*n+o*o)};var a={x:0,y:0};function i(e,t){let n=0;for(let o=0;o<t;o++){let l=c(a,e.place);n+=e.hit(l)}return n}var s=[new r("rat",{x:0,y:1}),new r("wolf",{x:3,y:4})];function f(){for(let e of s)console.log(e.name,i(e,3))}f();export{f as run};
+//# sourceMappingURL=game.js.map

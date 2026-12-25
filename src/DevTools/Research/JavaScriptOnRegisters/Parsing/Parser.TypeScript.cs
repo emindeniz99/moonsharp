@@ -747,7 +747,7 @@ namespace JsEngine.Parsing
 		}
 
 		/// <summary>&lt;A, B&gt; of a use.</summary>
-		void SkipTypeArguments()
+		internal void SkipTypeArguments()
 		{
 			bool no = m_NoConditional;
 			m_NoConditional = false;
@@ -1868,7 +1868,7 @@ namespace JsEngine.Parsing
 		void SkipReturnType() { throw LeftOut.Never(); }
 		void SkipType() { throw LeftOut.Never(); }
 		void SkipTypeAnnotation() { throw LeftOut.Never(); }
-		void SkipTypeArguments() { throw LeftOut.Never(); }
+		internal void SkipTypeArguments() { throw LeftOut.Never(); }
 		void SkipTypeParameters() { throw LeftOut.Never(); }
 		void TrySkipArrowReturnType() { throw LeftOut.Never(); }
 		bool SkipTypeOnlySpecifier() { throw LeftOut.Never(); }

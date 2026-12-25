@@ -1,5 +1,6 @@
 - `check.sh PROGRAM...`: the games, `more.js`, `semantics.js`, `errors.js`, `language.js`, random programs, random regular expressions and random big integers against Node, and `numbers.js`, `json.js` and `dates.js` (in three time zones) with random numbers and dates.
-- `robust.sh PROGRAM...`: about a minute in four processes. Random functions with generators, `async`, private names, patterns, `finally`, `eval`, `with`, proxies and big integers inside each other (`fuzz_mixed.py`) against Node; the texts of
+- `digits.js`: random and hard numbers through everything that writes and reads one, a hash for each 500; its last line has the seed, how many, and the number of a block to see in full. `same-math.js`: the module `DeterministicMath` against Node, bit by bit.
+- `robust.sh PROGRAM...`: about a minute in four processes. Random functions with generators, `async`, private names, patterns, `finally`, `eval`, `with`, proxies and big integers inside each other (`fuzz_mixed.py`), and declarations of several parts in every place where one can stand, whose calls give something of another kind at each run (`fuzz_parts.py`), against Node; the texts of
   the tests cut, doubled and mixed by characters and bytes, which must be a `SyntaxError` where Node says so and may never be an exception of .NET, a hang or too much memory; and C# that uses engines from callbacks, after `Dispose`, from a second
   thread and with scripts that throw in every getter; and modules that get new texts while their objects live, against an engine that begins with the newest text (`Robust/`). `SCALE=100` is a hundred times as much and `FROM=5000` others; every line of a fault has the seed that makes it again. `shrink.py PROGRAM SEED K` makes the function K of a file of `fuzz.py mixed` as small as it gets.
 - `review.js`: what [the review](../../../../../docs/research/2026-12-25-javascript-review.md) found, one line for each fault. `check.sh` runs it like the other files here.
@@ -9,10 +10,11 @@
 - `unity-mono.sh UNITY_DATA OUT`: the host on Unity's own Mono, `OUT/app`; with `DEBUG=1` as an editor whose Code Optimization is Debug.
 - `debugger.py`, `debugger-fuzz.py`, `vscode.sh` and `JS_DEBUG=step check.sh`: the debugger, see [its page](../Debugger/README.md#tests).
 - `profiler.py`: the profiler against the times that a script measures itself, and its files, see [its page](../Profiler.md#tests). `JS_PROFILE=/dev/null check.sh` runs all tests with it.
+- `../Modules/faults.py Jsx` and `Packages`: planted faults for the tests of these [modules](../Modules/README.md), whose pages say how to run them.
 - `typescript-cases/cases.sh`: the test cases of TypeScript itself, with a table by folder: [README](typescript-cases/README.md).
 - `typescript.sh PROGRAM...`: the `.ts` files of `typescript/` against `transpileModule` of the package `typescript` and Node, and what our parser takes against its parser. `errors.txt` holds wrong texts after the message, line and column that they must give. `game/` is a game of 14 files, against Node and TypeScript's checker with `../types`, and `game-errors.txt` small ones that are wrong. `typescript-library.cjs` compares `../types` with what the engine has, name by name; `typescript-library.txt` is the difference. `typescript-random.cjs` writes random texts for the last part, valid ones and the same with one token changed (`SEEDS`, `FROM`). It downloads the package once, by hash.
 - `Api/`: `dotnet run -c Release` there: the public types, the samples of `../API.md`, and that the page names every public member.
-- `il2cpp.sh UNITY_DATA OUT`: the host as an IL2CPP program for Linux x64, `OUT/app`, in about two and a half minutes. `check.sh`, `limits.sh` and `chains.sh` take it as their program: run them on it whenever branches are joined.
+- `il2cpp.sh UNITY_DATA OUT`: the host as an IL2CPP program for Linux x64, `OUT/app`, in about two and a half minutes. `check.sh`, `limits.sh` and `chains.sh` take it as their program: run them on it whenever branches are joined. `ARCH=arm64` makes the same for the processor of phones, which qemu runs ([what it needs](../../UnityLocal/README.md#il2cpp-for-arm64)): `x & 0xfffff` was wrong there and nowhere else.
 - `bits-time.js`: no test but a measurement, `PROGRAM run bits-time.js`: what bits, big integers and the bytes of a message cost, for [Bits and bytes](../README.md#bits-and-bytes).
 
 ## What the random programs found
@@ -37,6 +39,10 @@ modules with six new texts each. After the last repair the last 300 files gave n
 | a second thread that uses an engine while the first one compiles was not noticed | `InvalidOperationException`, as while a script runs |
 | a loader that throws while `Reload` asks for a module: half of it stayed, and the next `Import` was a `NullReferenceException` | nothing stays |
 | `Reload` took the end of `/https?:\/\//`, and what stands in a template in a template, for a comment: a changed value behind it on the line was not seen | it reads patterns and templates |
+| `async ({ b }) => () => b` in a loop: the compiler ended with a `NullReferenceException`, since the parser counted `b` as a variable of the function around | it compiles (`parts.js`, as the next three) |
+| `a = [,] = f()` left nothing in `a` | what `f` gave |
+| `let { a = (v = other), b } = v` took `b` from the new `v` | from the first one |
+| `join` asked a proxy, or an object with getters, for all items and then made texts of them | one after the other |
 
 What the maker leaves out, because the engines differ there on purpose or Node is wrong: `localeCompare` and `normalize` beyond ASCII, the names `stack` of errors, `Math.floor(await x)` while somebody replaces `Math.floor`, and `{ a, ...rest }` of an object with a getter `a`, which Node
 22 reads twice. "With one that has no end" are files whose lists or texts grow until Node or this engine gives up, or where one of them ends with a `RangeError` for what the

@@ -71,7 +71,7 @@ namespace JsEngine
 		/// </summary>
 		public JsValue Global { get { return new JsValue(this, Value.Of(Used.Global)); } }
 
-		/// <summary>Runs a script and gives the value of its last expression. A name that ends in .ts, .mts or .cts makes it TypeScript, whose types are left out.</summary>
+		/// <summary>Runs a script and gives the value of its last expression. A name that ends in .ts, .tsx, .mts or .cts makes it TypeScript, whose types are left out.</summary>
 		/// <param name="code">The text of the script.</param>
 		/// <param name="fileName">The name that errors show.</param>
 		public JsValue Run(string code, string fileName = "script.js") { return Compile(code, fileName).Run(); }
@@ -352,7 +352,7 @@ namespace JsEngine
 				throw new ArgumentNullException(nameof(bytes));
 
 			Hold();
-			bool isMade = Used.ViewBytes(bytes, out view);
+			bool isMade = Used.ViewBytes(bytes.Array, bytes.Offset, bytes.Count, out view);
 			LetGo();
 			return isMade ? new JsValue(this, view) : throw new InvalidOperationException("the engine has no typed arrays: JsLibrary.TypedArrays in EngineOptions.Libraries");
 		}
@@ -389,7 +389,7 @@ namespace JsEngine
 
 		internal static bool IsTypeScript(string file)
 		{
-			return file.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".mts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".cts", StringComparison.OrdinalIgnoreCase);
+			return file.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".mts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".cts", StringComparison.OrdinalIgnoreCase);
 		}
 
 		internal bool IsDisposed { get { return m_Runtime == null; } }

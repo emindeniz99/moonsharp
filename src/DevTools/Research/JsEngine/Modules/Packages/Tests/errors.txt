@@ -1,0 +1,122 @@
+What packages.cjs expects from small folders, most of them wrong: "=== what is printed", then "--- file" and its text. ./main.mjs is run.
+
+=== SyntaxError: The requested module 'a' does not provide an export named 'nothing' (main.mjs:2:10)
+--- main.mjs
+console.log("never");
+import { nothing } from "a";
+--- node_modules/a/index.js
+exports.something = 1;
+=== Error: Cannot find module 'none' imported from lib/x.mjs
+--- main.mjs
+import "./lib/x.mjs";
+--- lib/x.mjs
+import "none";
+=== Error: Cannot find module './none' imported from node_modules/a/index.js (node_modules/a/index.js:2:13)
+--- main.mjs
+import "a";
+--- node_modules/a/index.js
+exports.x = 1;
+exports.y = require("./none");
+=== Error: Package subpath './b' is not defined by "exports" in node_modules/a/package.json imported from main.mjs
+--- main.mjs
+import "a/b";
+--- node_modules/a/package.json
+{ "exports": "./index.js" }
+--- node_modules/a/b.js
+=== Error: Cannot find package 'fs' imported from node_modules/a/index.js. It is a part of Node.js, which is not here (node_modules/a/index.js:1:1)
+--- main.mjs
+import "a";
+--- node_modules/a/index.js
+require("fs");
+=== Error: 'node:fs' is a part of Node.js, which is not here imported from main.mjs
+--- main.mjs
+import fs from "node:fs";
+=== TypeError: Cannot read properties of null (reading 'x') (node_modules/a/index.js:3:15)
+--- main.mjs
+import { f } from "a"; f();
+--- node_modules/a/index.js
+exports.f = function () {
+  // the line and the column are those of the file
+  return null.x;
+};
+=== TypeError: Cannot read properties of null (reading 'x') (node_modules/a/index.js:1:39)
+--- main.mjs
+import { f } from "a"; f();
+--- node_modules/a/index.js
+exports.f = function () { return null.x; };
+=== SyntaxError: Unexpected token ';' (node_modules/a/index.js:2:13)
+--- main.mjs
+import { f } from "a"; f();
+--- node_modules/a/index.js
+exports.a = 1;
+exports.f = ;
+=== SyntaxError: Unexpected token ';' (node_modules/a/index.js:2:18)
+--- main.mjs
+import { f } from "a"; f();
+--- node_modules/a/index.js
+import x from "b";
+export const f = ;
+=== SyntaxError: Unexpected token '}' (node_modules/a/index.js:1:2)
+--- main.mjs
+import "a";
+--- node_modules/a/index.js
+ }); (function () {
+=== Error: Unknown file extension: node_modules/a/style.css is no script
+--- main.mjs
+import "a/style.css";
+--- node_modules/a/style.css
+a { }
+=== Error: Invalid package config node_modules/a/package.json: it is no JSON
+--- main.mjs
+import "a";
+--- node_modules/a/package.json
+{ "main": }
+--- node_modules/a/index.js
+=== SyntaxError: node_modules/a/x.json: Unexpected token 'o' in JSON at position 1
+--- main.mjs
+import "a/x.json";
+--- node_modules/a/x.json
+not json
+=== Error: broken (node_modules/a/b.js:1:7)
+--- main.mjs
+import "a";
+--- node_modules/a/index.js
+require("./b");
+--- node_modules/a/b.js
+throw new Error("broken");
+=== caught MODULE_NOT_FOUND
+--- main.mjs
+import "a";
+--- node_modules/a/index.js
+try { require("optional"); } catch (e) { console.log("caught", e.code); }
+=== before
+Error: later (main.mjs:2:42)
+--- main.mjs
+import { f } from "a";
+console.log("before"); await null; throw new Error("later");
+--- node_modules/a/index.js
+exports.f = 1;
+=== a.tsx App {"className":"x"}
+--- main.mjs
+import { page } from "./a.tsx"; console.log("a.tsx", page.type, JSON.stringify(page.props));
+--- a.tsx
+const App = "App"; export const page = <App className="x"/>;
+--- node_modules/react/package.json
+{ "exports": { "./jsx-runtime": "./jsx.js" } }
+--- node_modules/react/jsx.js
+exports.jsx = (type, props) => ({ type: "App", props });
+=== 1 { x: 1 }
+--- package.json
+{ "type": "module" }
+--- main.mjs
+import a, { x } from "a"; console.log(x, a); // its folder has no package.json, and that of the game says nothing of it
+--- node_modules/a/index.js
+exports.x = 1;
+=== game: 5 6
+module of Node.js: { default: 5, x: 6 } 6
+--- main.mjs
+import "./game.js"; import a, { x } from "a"; console.log("module of Node.js:", a, x);
+--- game.js
+import a, { x } from "a"; console.log("game:", a, x); // the default that the file had as a module of ES, as with bundlers
+--- node_modules/a/index.js
+Object.defineProperty(exports, "__esModule", { value: true }); exports.default = 5; exports.x = 6;

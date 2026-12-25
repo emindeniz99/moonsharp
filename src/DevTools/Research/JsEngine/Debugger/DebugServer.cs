@@ -535,7 +535,7 @@ namespace JsEngine.Debugging
 					string whole = Path.IsPathRooted(file) || m_Folder == null ? file : Path.Combine(m_Folder, file);
 
 					if (Path.IsPathRooted(whole) && File.Exists(whole))
-						path = whole;
+						path = Path.GetFullPath(whole);
 				}
 				catch (ArgumentException) { } // a name that no file can have
 

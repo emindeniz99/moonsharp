@@ -13,7 +13,7 @@ namespace JsEngine.Parsing
 		bool[] m_CoverProto = new bool[4];
 		int m_CoverCount;
 
-		void CheckCover(int from)
+		internal void CheckCover(int from)
 		{
 			if (m_CoverCount > 0 && m_Cover[m_CoverCount - 1] >= from)
 			{
@@ -40,7 +40,7 @@ namespace JsEngine.Parsing
 				m_CoverCount--;
 		}
 
-		Expression ParseExpression() { return ParseExpression(false); }
+		internal Expression ParseExpression() { return ParseExpression(false); }
 		Expression ParseExpressionNoIn() { return ParseExpression(true); }
 
 		Expression ParseExpression(bool noIn)
@@ -356,9 +356,25 @@ namespace JsEngine.Parsing
 				return n;
 			}
 
-			if (m_TS && L.Kind == T.Less)
+			if (L.Kind == T.Less && (m_TS || HasJsx))
 			{
+				if (HasJsx && !(m_TS && m_ArrowAt == start && IsArrowInJsx()))
+				{
+					Expression element = JsxElement();
+
+					if (operand)
+						return element;
+
+					// Also <a /> < b, as in TypeScript.
+					if (L.Kind == T.Less)
+						FailAt("JSX expressions must have one parent element", start);
+
+					return Exponent(element, start);
+				}
+
 				// <T>(x) => x, or the old cast <T>x
+				m_CastAt = start;
+
 				if (m_ArrowAt == start)
 				{
 					Expression arrow = TryGenericArrow(start);
@@ -604,9 +620,10 @@ namespace JsEngine.Parsing
 									if (commaAtEnd && arguments.Length > 0 && arguments[arguments.Length - 1].Kind == NodeKind.RestElement)
 										Fail("Rest parameter must be last formal parameter");
 
-									int uses = RemoveRef(name, refMark);
-									refMark -= m_RefCount - uses; // it stood right before the parameters
-									m_RefCount = uses;
+									// `async` goes, and those after it move up: the first of the parameters is at refMark - 1 then.
+									int left = RemoveRef(name, refMark);
+									refMark -= m_RefCount - left;
+									m_RefCount = left;
 									return ParseArrow(start, arguments, true, refMark, scopeMark);
 								}
 
@@ -688,7 +705,7 @@ namespace JsEngine.Parsing
 					case T.Less:
 					case T.Shl:
 						// async <const T,>(a: T) => a
-						if (m_TS && m_ArrowAt == start && e.Kind == NodeKind.Identifier && (object)((Identifier)e).Name == n_async && !((Identifier)e).Parenthesized && TrySkipArrowTypeParameters())
+						if (m_TS && m_ArrowAt == start && e.Kind == NodeKind.Identifier && (object)((Identifier)e).Name == n_async && !((Identifier)e).Parenthesized && (!HasJsx || IsArrowInJsx()) && TrySkipArrowTypeParameters())
 							continue;
 
 						if (m_TS && TrySkipTypeArgumentsInExpression())
@@ -730,7 +747,7 @@ namespace JsEngine.Parsing
 		// ---- atoms -------------------------------------------------------------------------------------------------
 
 		// After the dot: a name, which may be a reserved word, or a #name.
-		void MemberName(MemberExpression m)
+		internal void MemberName(MemberExpression m)
 		{
 			if (L.Kind == T.PrivateName)
 			{
@@ -786,7 +803,7 @@ namespace JsEngine.Parsing
 			return id;
 		}
 
-		Identifier ParseIdentifierReference()
+		internal Identifier ParseIdentifierReference()
 		{
 			Identifier id = NewIdentifier(L.Value ?? "");
 			int start = L.Start;

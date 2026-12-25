@@ -349,7 +349,7 @@ namespace JsEngine
 		}
 
 		// GetOwn for everything; false is an error.
-		bool FindOwn(JsObject o, int at, Name name, out Descriptor d, out bool found)
+		internal bool FindOwn(JsObject o, int at, Name name, out Descriptor d, out bool found)
 		{
 			ProxyTarget p = m_HasProxy ? ProxyOf(o) : null;
 			JsFunction trap;
@@ -881,7 +881,7 @@ namespace JsEngine
 			return Spare(1, out own) && DeleteElement(ref self, ref key, own);
 		}
 
-		bool FindOwn(JsObject o, int at, Name name, out Descriptor d, out bool found)
+		internal bool FindOwn(JsObject o, int at, Name name, out Descriptor d, out bool found)
 		{
 			found = GetOwn(o, at, name, out d);
 			return true;

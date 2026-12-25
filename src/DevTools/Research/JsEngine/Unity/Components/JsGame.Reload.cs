@@ -28,12 +28,24 @@ namespace JsEngine
 		static readonly HashSet<string> s_Wrong = new HashSet<string>(); // whose new text has a mistake
 		static string s_Why; // the scripts have to start again, and could not because of a mistake
 
+		// A script cannot read the disk of who develops the game: import "../../../notes.json".
+		static bool IsInProject(string path)
+		{
+			return (path.StartsWith("Assets/", StringComparison.Ordinal) || path.StartsWith("Packages/", StringComparison.Ordinal)) && Array.IndexOf(path.Split('/', '\\'), "..") < 0;
+		}
+
+		// For JsSourceMaps. Nothing starts again when it changes: the script beside it does, and a new script asks for its map.
+		static JsSource ReadMap(string path)
+		{
+			try { return IsInProject(path) && File.Exists(path) ? new JsSource(path, File.ReadAllText(path)) : null; }
+			catch (IOException) { return null; }
+		}
+
 		static bool ReadFile(string path, out string code)
 		{
 			code = null;
 
-			// A script cannot read the disk of who develops the game: import "../../../notes.json".
-			if (!path.StartsWith("Assets/", StringComparison.Ordinal) && !path.StartsWith("Packages/", StringComparison.Ordinal) || Array.IndexOf(path.Split('/', '\\'), "..") >= 0)
+			if (!IsInProject(path))
 				return false;
 
 			s_Files[path] = File.GetLastWriteTimeUtc(path);

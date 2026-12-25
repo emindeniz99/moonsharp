@@ -8,6 +8,7 @@ The engine is under the MIT licence in `LICENSE`. These parts of it keep the lic
 | [Unicode](https://www.unicode.org/) 17.0.0 | Tables made from its data files: the properties and the cases of characters | `UnicodeTables.cs`, `CaseTables.cs` and `CaseMappings.cs` in `Runtime` |
 | [Unicode CLDR](https://cldr.unicode.org/) 48.2.0 | Numbers, currencies, dates and names in each language | `Modules/Intl/Languages`, and `EnglishData.cs` and `SharedData.cs` beside it |
 | [vscode-mono-debug](https://github.com/Microsoft/vscode-mono-debug) | The protocol of the debug server | `Protocol.cs` in `Runtime/Debugger`, with its MIT licence |
+| [fdlibm](https://www.netlib.org/fdlibm/) of Sun Microsystems, as in [V8](https://v8.dev/) | `Math.sin`, `Math.pow` and the like of the module DeterministicMath | `Modules/DeterministicMath` |
 
 ## MoonSharp: the 3-clause BSD licence
 
@@ -83,4 +84,15 @@ Except as contained in this notice, the name of a copyright holder shall
 not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
+```
+
+## fdlibm
+
+```text
+Copyright (C) 1993-2004 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
 ```

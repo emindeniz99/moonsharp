@@ -177,13 +177,8 @@ namespace JsEngine
 		{
 			int n = (int)d;
 
-			if (n == d)
-			{
-				if ((uint)n >= (uint)m_Numbers.Length)
-					return n.ToString(CultureInfo.InvariantCulture);
-
-				return m_Numbers[n] ?? (m_Numbers[n] = n.ToString(CultureInfo.InvariantCulture));
-			}
+			if (n == d && (uint)n < (uint)m_Numbers.Length)
+				return m_Numbers[n] ?? (m_Numbers[n] = Numerals.ToText(n));
 
 			return Numerals.ToText(d);
 		}

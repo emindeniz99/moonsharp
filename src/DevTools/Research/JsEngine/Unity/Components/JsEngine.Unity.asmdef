@@ -5,7 +5,13 @@
     "JsEngine",
     "JsEngine.Temporal",
     "JsEngine.Intl",
-    "JsEngine.Package"
+    "JsEngine.SourceMaps",
+    "JsEngine.Jsx",
+    "JsEngine.Packages",
+    "JsEngine.Package",
+    "JsEngine.Web",
+    "JsEngine.Atomics",
+    "JsEngine.DeterministicMath"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

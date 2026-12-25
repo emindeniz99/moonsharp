@@ -10,7 +10,10 @@ namespace JsEngine
 	public static class JsPackage
 	{
 		/// <summary>A global that loads at the first touch: <c>JsPackage.Global("Temporal", () => asset.text)</c>.</summary>
-		/// <param name="name">The global, which is also the name of its lines in the stack of an error.</param>
+		/// <param name="name">
+		/// The global, which is also the name of its lines in the stack of an error. Several with spaces between them if one text makes them all: "URL URLSearchParams". What a script puts
+		/// in the place of one before the text is there stays.
+		/// </param>
 		/// <param name="text">Gives the text: a script that makes the global, as npm packages have one for browsers, or a module that exports it.</param>
 		public static JsLibrary Global(string name, Func<string> text)
 		{
@@ -46,6 +49,9 @@ namespace JsEngine
 				r.ImportLater = (specifier, to) => specifier == name ? download.Import(to) : before != null && before(specifier, to);
 			});
 		}
+
+		// A function of C# that the texts of packages see as a global of this name, and scripts do not.
+		internal static void Give(Runtime r, string name, Native native) { Originals.Of(r).Give(name, native); }
 
 		static void AddTo(Runtime r, string name, Func<string> text)
 		{

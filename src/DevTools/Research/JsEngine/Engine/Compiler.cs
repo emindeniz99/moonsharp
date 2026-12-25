@@ -203,11 +203,16 @@ namespace JsEngine
 
 		// A script as a function of its own. What it declares at its top others see: var and functions as properties of the global object, let, const and class in
 		// cells that the runtime keeps. isEval: those are its own, and what it adds to the global object can be deleted. frame: variables that a debugger lets it use.
-		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
+		// parameters: the source is the body of a function with these, and the script gives the function.
+		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null, string[] parameters = null)
 		{
 			ParseError error;
-			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && frame == null && runtime.HasMuchText(source), Names = new NameTable() };
-			options.Room = options.Late ? runtime.TakeParserRoom() : null;
+			ParserOptions options = OptionsFor(runtime, file, typeScript);
+			options.Parameters = parameters;
+
+			if (frame == null)
+				MayBeLate(options, runtime, source);
+
 			Program program = Parser.Parse(source, options, out error);
 
 			if (program == null)
@@ -216,6 +221,9 @@ namespace JsEngine
 			RefuseForms(program, source, file);
 			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, program, null, runtime.Debugger != null && !isEval) { m_Source = source, m_SourceName = file, m_Frame = frame, m_Types = typeScript ? new TypeScriptFile() : null, m_LateFile = options.Late ? new LateFile(source, file, null, options) : null };
 			var added = new Many<ScriptVariable>();
+
+			if (parameters != null)
+				c.m_File = file; // import() in it
 
 			for (int k = 0; k < program.Scope.Count; k++)
 			{
@@ -272,6 +280,21 @@ namespace JsEngine
 
 			options.Room = null;
 			return new JsFunction { Code = code, Cells = cells, Name = "" };
+		}
+
+		public static ParserOptions OptionsFor(Runtime runtime, string file, bool typeScript)
+		{
+			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn, Names = new NameTable() };
+			SetJsx(options, runtime, file);
+			return options;
+		}
+
+		// Its functions can wait until somebody calls them. Not those in a file with JSX, whose reader is there only once, and not those of a package, whose finished code
+		// is looked through before it runs (Modules/Package/Originals.cs).
+		static void MayBeLate(ParserOptions options, Runtime runtime, string source)
+		{
+			options.Late = runtime.Debugger == null && runtime.HasMuchText(source) && !runtime.IsPackage && !HasJsx(options);
+			options.Room = options.Late ? runtime.TakeParserRoom() : null;
 		}
 
 		// All functions of a script are asked for before anything of it is declared.
@@ -638,7 +661,7 @@ namespace JsEngine
 			}
 
 			// The variable of a parameter can be one of a function in the body with the same name.
-			return System.Array.TrueForAll(f.Params, p => Of((Identifier)Target(p)).Kind == VariableKind.Parameter);
+			return !System.Array.Exists(f.Params, p => Of((Identifier)Target(p)).Kind != VariableKind.Parameter);
 		}
 
 		// What a parameter is without its default.
@@ -2047,6 +2070,14 @@ namespace JsEngine
 					// var { o, p } = o: the first name would write over the object.
 					if (isVar && from >= 0 && (one.Init.Kind == NodeKind.Identifier || one.Init.Kind == NodeKind.AssignmentExpression))
 						from = Move(Temporary(), from);
+					else if (!isVar && from >= 0)
+					{
+						// let { a = (o = 1), b } = o: b is still that of the first object.
+						Variable source = VariableIn(from);
+
+						if (source != null && source.Assigned && Writes(one.Id, source))
+							from = Move(Temporary(), from);
+					}
 
 					// In the register of a variable, whose slots are before `save`, it is still needed whole: let i = f(), { x } = i.
 					Assign(one.Id, from, true, default(Reference), from < save);
@@ -2146,13 +2177,37 @@ namespace JsEngine
 			return v != null && !InCell(v) && IsOwn(v) ? v : null;
 		}
 
+		// Whether a default or a computed key in a pattern assigns to v.
+		static bool Writes(Node pattern, Variable v)
+		{
+			var o = pattern as ObjectPattern;
+			var l = pattern as ArrayPattern;
+			var a = pattern as AssignmentPattern;
+
+			if (a != null)
+				return Uses(a.Right, v, true) || Writes(a.Left, v);
+
+			if (o != null)
+				foreach (Node n in o.Properties)
+					if (n is Property p && (p.Computed && Uses(p.Key, v, true) || Writes(p.Value, v)))
+						return true;
+
+			if (l != null)
+				foreach (Node n in l.Elements)
+					if (Writes(n is SpreadElement s ? s.Argument : n, v))
+						return true;
+
+			return false;
+		}
+
 		static bool IsCall(Op op) { return op >= Op.Call && op <= Op.CallValue; }
 
 		// isKept: somebody else needs the value too, as let { x } = i does after i = f(), whose call is then the last instruction.
 		// The same for [a, b], and not only after a call: any array has its items taken at once, and a loop gives the two of a pair without the pair.
 		PatternCode UnpackItems(Node[] elements, int from, bool declares, bool isKept)
 		{
-			if (elements.Length == 0 || from < 0)
+			// An assignment gives the whole value on: x = [,] = f().
+			if (elements.Length == 0 || from < 0 || !declares)
 				return null;
 
 			bool isResult = !isKept && m_Code.Count > 0 && IsCall(m_Code.Items[m_Code.Count - 1].Op) && m_Code.Items[m_Code.Count - 1].B == from;

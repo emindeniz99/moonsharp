@@ -207,7 +207,8 @@ double runs = script.Run().AsNumber();
 ```
 
 `Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Larger
-parts are [modules](Modules/README.md), assemblies of their own: `Libraries = { JsTemporal.Library }`.
+parts are [modules](Modules/README.md), assemblies of their own: `Libraries = { JsTemporal.Library }`. One of them reads [source maps](Modules/SourceMaps/README.md): errors, profiles and the debugger name the files that a bundler made
+the script from.
 
 ## Which function takes the time?
 
@@ -284,6 +285,11 @@ socket.Send(script.Invoke("pack").AsBytes());                               // a
   a script is to keep: `new Uint8Array(b)` there. `b.buffer` shows the whole array, not only the part.
 - **`AsBytes` and not `To<byte[]>()`**, because an array of its own would always be a copy. `AsBytes().ToArray()` makes one.
 - **A big integer has the type `JsType.BigInt`** and no conversion: an id of 64 bits goes as a text, `BigInt(text)` and `String(id)`. Both groups are off by default, because a game that does not name them does not contain them.
+
+## The same numbers on every device
+
+The [module](Modules/README.md) DeterministicMath, `Libraries = { JsDeterministicMath.Library }`, makes `Math.sin`, `Math.pow`, `**` and the like the same to the last digit on every phone, PC and browser. For a game that runs in lockstep or replays inputs;
+[what else it needs](README.md#numbers), the table of who differs how much, and [what it costs](Modules/DeterministicMath/README.md).
 
 ## A debugger
 

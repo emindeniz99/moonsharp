@@ -24,6 +24,7 @@ namespace JsEngine
 			return !IsPackage && m_ScriptVariables.TryGetValue(name, out v);
 		}
 #else
+		public bool IsPackage { get { return false; } }
 		public bool FindScriptVariable(string name, out ScriptVariable v) { return m_ScriptVariables.TryGetValue(name, out v); }
 #endif
 

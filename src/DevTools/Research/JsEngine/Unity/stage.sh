@@ -15,7 +15,7 @@ sed -E 's/\[([^]]*)\]\((\.\.|README)[^)]*\)/\1/g' "$here/../Modules/Package/part
 cp -r "$here/Editor" "$here/Components" "$here/Physics" "$here/Physics2D" "$out/"; cp -r "$here/Samples" "$out/Samples~"; cp -r "$here/VSCode" "$out/VSCode~"; cp "$here/JsEngine.asmdef" "$out/Runtime/"
 upm_rsync_filtered "$here/../Engine" "$out/Runtime/Engine"; upm_rsync_filtered "$here/../Interop/Runtime" "$out/Runtime/Interop"; mkdir "$out/Runtime/Debugger"; cp "$here"/../Debugger/*.cs "$out/Runtime/Debugger/"
 # Unity compiles a module only when the project has its scripting define symbol (Editor/JsModules.cs).
-for module in "$here"/../Modules/*/; do to="$out/Modules/$(basename "$module")"; mkdir -p "$to"; cp "$module"*.cs "$module"*.asmdef "$to/"; if [ -d "$module/Languages" ]; then cp -r "$module/Languages" "$to/"; fi; done
+for module in "$here"/../Modules/*/; do to="$out/Modules/$(basename "$module")"; mkdir -p "$to"; cp "$module"*.cs "$module"*.asmdef "$to/"; find "$module" -maxdepth 1 \( -name '*.js' -o -name '*.d.ts' \) -exec cp {} "$to/" \;; if [ -d "$module/Languages" ]; then cp -r "$module/Languages" "$to/"; fi; done
 # The kind of Intl in TypeScript, which its build.mjs makes a file of the game from. Unity does not look into this folder.
 cp -r "$here/../Modules/Intl/Script" "$out/Modules/Intl/Script~"
 cp "$here"/../types/*.d.ts "$here/../types/tsconfig.json" "$out/Editor/Types/"

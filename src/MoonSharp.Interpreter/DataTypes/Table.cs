@@ -2054,7 +2054,14 @@ namespace MoonSharp.Interpreter
 				LuaValue kept = key;
 
 				if (key.Type == DataType.UserData)
-					kept.Object = ((UserData)key.Object).ToKey();
+				{
+					UserData copy = ((UserData)key.Object).ToKey();
+
+					if (!ReferenceEquals(copy, key.Object) && m_Owner != null && m_Owner.MemoryLimit != 0)
+						Charge(MemoryMeter.UserDataBytes + copy.StructBytes);
+
+					kept.Object = copy;
+				}
 
 				AddEntry(kept, h, ref value);
 				AfterInsert();

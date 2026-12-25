@@ -351,7 +351,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					// A C# function as the body (coroutine.create(select)): call it as the VM calls one. A tail
 					// call it returns runs here as the coroutine's code; a yield it returns suspends it.
-					int ip = Internal_ExecCall(PushHostArguments(args), -1);
+					string name = ((CallbackFunction)m_ValueStack.Peek().Object).Name;
+					int ip;
+
+					try
+					{
+						ip = Internal_ExecCall(PushHostArguments(args), -1);
+					}
+					catch (ScriptRuntimeException ex) when (ex.NameTheFunction(name))
+					{
+						throw; // not reached: the filter only looks
+					}
 
 					if (ip == YIELD_SPECIAL_TRAP)
 						retVal = m_ValueStack.Pop().ToScalar();

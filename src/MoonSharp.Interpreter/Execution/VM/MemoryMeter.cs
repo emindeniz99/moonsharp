@@ -244,7 +244,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					LuaPatterns.MeasureIterator(callback, this);
 					break;
 				case UserData userData:
-					Bytes += ObjectBytes(DataType.UserData, userData);
+					Bytes += ObjectBytes(DataType.UserData, userData) + userData.StructBytes;
 					Add(userData.UserValue);
 					break;
 			}

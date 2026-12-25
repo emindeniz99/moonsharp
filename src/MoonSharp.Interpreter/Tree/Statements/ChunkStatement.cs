@@ -5,6 +5,9 @@ namespace MoonSharp.Interpreter.Tree.Statements
 {
 	class ChunkStatement : Statement, IClosureBuilder
 	{
+		// What the functions of a dump show for the main chunk.
+		internal const string ROOT_NAME = "<chunk-root>";
+
 		Statement m_Block;
 		RuntimeScopeFrame m_StackFrame;
 		SymbolRef m_Env;
@@ -29,7 +32,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 		public override void Compile(Execution.VM.ByteCode bc)
 		{
-			int meta = bc.Emit_Meta("<chunk-root>", OpCodeMetadataType.ChunkEntrypoint);
+			int meta = bc.Emit_Meta(ROOT_NAME, OpCodeMetadataType.ChunkEntrypoint);
 
 			bc.Emit_BeginFn(m_StackFrame);
 

@@ -36,9 +36,18 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				TypeAnnotation.SkipAnnotation(lcontext);
 			}
 
+			// After one name both loops are possible, and Lua says so.
+			if (names.Count == 1 && lcontext.Lexer.Current.Type != TokenType.In)
+			{
+				throw new SyntaxErrorException(lcontext.Lexer.Current, "'=' or 'in' expected near {0}", Near(lcontext.Lexer.Current))
+				{
+					IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
+				};
+			}
+
 			CheckTokenType(lcontext, TokenType.In);
 
-			m_RValues = Expression.ExprList(lcontext).ToArray();
+			m_RValues = Expression.ExprList(lcontext);
 
 			lcontext.Scope.PushLoopBlock();
 
@@ -65,7 +74,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_Block = new CompositeStatement(lcontext);
 			lcontext.LoopStackValues -= 3;
 
-			m_RefEnd = CheckTokenType(lcontext, TokenType.End).GetSourceRef();
+			m_RefEnd = CheckBlockEnd(lcontext, TokenType.End, "for", forToken.FromLine).GetSourceRef();
 
 			m_StackFrame = lcontext.Scope.PopBlock();
 
@@ -189,8 +198,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 
 			bc.Emit_Pop(3);
 
-			foreach (int jump in L.BreakJumps)
-				bc.SetNumVal(jump, exitpointBreaks);
+			L.SetBreakPoint(bc, exitpointBreaks);
 
 			bc.SetNumVal(endjump, exitpointLoopExit);
 

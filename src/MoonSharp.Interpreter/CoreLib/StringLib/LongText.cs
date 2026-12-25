@@ -13,11 +13,6 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		// For a shorter string the operation is as before: a block of 64 KB fails only when little else works.
 		public const int Long = 1 << 15;
 
-		internal static ScriptRuntimeException NotEnoughMemory()
-		{
-			return new ScriptRuntimeException("not enough memory");
-		}
-
 		public static string Concat(string a, string b)
 		{
 			return a.Length + b.Length < Long ? a + b : ConcatLong(a, b);
@@ -31,7 +26,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
@@ -46,7 +41,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
@@ -78,7 +73,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
@@ -101,7 +96,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 
@@ -109,7 +104,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		public static void CheckLength(long length)
 		{
 			if (length > StringModule.MaxStringLength)
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 		}
 
 		public static string ToString(StringBuilder sb)
@@ -120,7 +115,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			}
 			catch (OutOfMemoryException)
 			{
-				throw NotEnoughMemory();
+				throw ScriptRuntimeException.NotEnoughMemory();
 			}
 		}
 	}

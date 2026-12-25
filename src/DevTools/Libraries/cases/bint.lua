@@ -1,0 +1,5 @@
+local bint = require 'bint'(256)
+local a, b = bint.fromstring('123456789012345678901234567890'), bint(987654321)
+print(a + b, a * b, a // b, a % b, -a, a == a + 0, a < b, bint.ipow(2, 200))
+print(bint.tobase(a, 16), bint.frombase('ff', 16), bint.tointeger(b), bint.isbint(a), bint.abs(-b), a >> 10, b << 100)
+local f = bint.one() for i = 1, 30 do f = f * i end print(f, bint.tonumber(f), bint.udivmod(f, bint(1000007)))

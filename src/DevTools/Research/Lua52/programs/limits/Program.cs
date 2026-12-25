@@ -220,14 +220,10 @@ static class Limits
 
 		double m_End;
 
-		/// <summary>What the script holds without the compiled chunks, which stay as long as it does.</summary>
+		/// <summary>What the script holds without the names of the chunks it loaded, which stay as long as it does.</summary>
 		public long Held()
 		{
-			const BindingFlags any = BindingFlags.Instance | BindingFlags.NonPublic;
-			Func<string, long> field = name => Convert.ToInt64(typeof(Script).GetField(name, any).GetValue(Script));
-			object code = typeof(Script).GetField("m_ByteCode", any).GetValue(Script);
-			var constants = (List<string>)code.GetType().GetField("LongStrings", any).GetValue(code);
-			return Script.MeasureMemory() - field("m_SourceBytes") - field("m_LoadBytes") - field("m_CodeBytes") - constants.Sum(c => 24 + 2L * c.Length);
+			return Script.MeasureMemory() - (long)typeof(Script).GetField("m_SourceBytes", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Script);
 		}
 
 		void Sample()
@@ -332,7 +328,7 @@ static class Limits
 			{
 				Table keep = environment.Table.Get("keep").Table;
 				// Through a global: only what the script itself can reach counts. First, because it lets go of some things.
-				Script.Globals["held"] = environment;
+				Script.Globals["held"] = DynValue.NewTable(Script, environment, chunk ?? DynValue.Nil);
 				result.Measured = Script.MeasureMemory() - measured;
 				Script.Globals["held"] = DynValue.Nil;
 				result.HeapGrowth = Heap() - m_HeapBefore;
@@ -431,7 +427,7 @@ static class Limits
 				s_Random = new Random(seed * 100003 + n);
 				string program = programs[n] + "\n";
 
-				// Code stays in a Script, so take a new one now and then.
+				// Names of chunks stay in a Script, so take a new one now and then.
 				if (used == null || n % 40 == 0)
 					used = new Host();
 

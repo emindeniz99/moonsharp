@@ -27,22 +27,26 @@ got. The sample **Script updates** (Window > Package Manager > MoonSharp > Sampl
    folder for the result. Do it on your own machine, or in a build step that only you start, never on the web server.
 
    ```bash
-   bash publish.sh my-game 1 2 scripts-key.pem Assets/Scripts/Lua public
+   bash publish.sh tower-game 1 2 scripts-key.pem Assets/Scripts/Lua public
    ```
 
    It takes the scripts of subfolders too, prints which other files it leaves out, and refuses a version that is not higher than the last one in `public`.
+   Write `LUA=5.2 bash publish.sh ...` when your app runs its scripts as Lua 5.2. In a build step nobody types the password: keep it among the secrets of
+   your build service, and let that give it to the step as the environment variable `KEY_PASSWORD`, never as text in the script.
 3. Upload `public` to any web server or CDN: **the scripts first, `manifest.txt` last.** Tell the server not to let `manifest.txt` be cached
    (`Cache-Control: no-cache`); the other files never change, since their hash is their name. Upload the files as they are: a tool that changes the ends of
    lines breaks the signature, and the apps then stay with what they have, without a word to you.
 4. Put the address of that folder into the field `url`, with `https`. Phones refuse `http` by
    default, and Unity from 2022 on.
+5. **Try the second key before you ship:** sign one version for the test app with it, and see the test app take it. A typo in that key shows only on the day
+   when you need it. The app checks at the start that each key looks like one, and says which does not, but it cannot see a wrong digit.
 
 `manifest.txt` is text. The second line is the signature of all the others.
 
 ```
 format 1
 kS0bq3...
-app my-game
+app tower-game
 lua 5.5
 api 1
 version 2
@@ -51,7 +55,9 @@ version 2
 ```
 
 An app refuses a manifest with another `app`, `lua` or `api` than its own, and with a line that it does not know. This reader stays on phones for years, so
-there is a place for later: it ignores lines that begin with `x-`.
+there is a place for later: it ignores lines that begin with `x-`. For what
+an old app must refuse, there is the first line. A rule for every later format: the first line stays among the signed bytes, and before the signature is
+checked, a reader takes from it only how to check. Otherwise somebody could change that line and have a manifest read by the rules of another format.
 
 **A version was bad?** Publish the old scripts again with a higher number. The number may only go up, or somebody could send players an old
 version with its right signature. When you put newer scripts into the app itself, raise `ownVersion`: a download that is not newer is not used.

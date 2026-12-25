@@ -6,7 +6,8 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 {
 	class FunctionCallExpression : Expression
 	{
-		internal List<Expression> m_Arguments;
+		static readonly Expression[] s_NoArguments = new Expression[0];
+		internal Expression[] m_Arguments;
 		internal Expression m_Function;
 		internal string m_Name;
 		internal string m_DebugErr;
@@ -35,7 +36,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 					Token t = lcontext.Lexer.Current;
 					if (t.Type == TokenType.Brk_Close_Round)
 					{
-						m_Arguments = new List<Expression>();
+						m_Arguments = s_NoArguments;
 						SourceRef = callToken.GetSourceRef(t);
 						lcontext.Lexer.Next();
 					}
@@ -48,22 +49,19 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				case TokenType.String:
 				case TokenType.String_Long:
 					{
-						m_Arguments = new List<Expression>();
-						Expression le = new LiteralExpression(lcontext, lcontext.Lexer.Current);
-						m_Arguments.Add(le);
+						m_Arguments = new Expression[] { new LiteralExpression(lcontext, lcontext.Lexer.Current) };
 						SourceRef = callToken.GetSourceRef(lcontext.Lexer.Current);
 					}
 					break;
 				case TokenType.Brk_Open_Curly:
 				case TokenType.Brk_Open_Curly_Shared:
 					{
-						m_Arguments = new List<Expression>();
-						m_Arguments.Add(new TableConstructor(lcontext, lcontext.Lexer.Current.Type == TokenType.Brk_Open_Curly_Shared));
+						m_Arguments = new Expression[] { new TableConstructor(lcontext, lcontext.Lexer.Current.Type == TokenType.Brk_Open_Curly_Shared) };
 						SourceRef = callToken.GetSourceRefUpTo(lcontext.Lexer.Current);
 					}
 					break;
 				default:
-					throw new SyntaxErrorException(lcontext.Lexer.Current, "function arguments expected")
+					throw new SyntaxErrorException(lcontext.Lexer.Current, "function arguments expected near {0}", Near(lcontext.Lexer.Current))
 					{
 						IsPrematureStreamTermination = (lcontext.Lexer.Current.Type == TokenType.Eof)
 					};
@@ -83,7 +81,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 		internal override void CompileSuffix(Execution.VM.ByteCode bc)
 		{
-			int argslen = m_Arguments.Count;
+			int argslen = m_Arguments.Length;
 
 			if (!string.IsNullOrEmpty(m_Name))
 			{
@@ -95,7 +93,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				++argslen;
 			}
 
-			for (int i = 0; i < m_Arguments.Count; i++)
+			for (int i = 0; i < m_Arguments.Length; i++)
 				m_Arguments[i].Compile(bc);
 
 			if (!string.IsNullOrEmpty(m_Name))

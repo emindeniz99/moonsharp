@@ -1,7 +1,9 @@
 # The register engine
 
-MoonSharp compiles each function to a second form of bytecode, register code, and runs that. Nine game programs take about 0.7 of the time
-that they take on the stack engine (IL2CPP, x64), with the same results, errors and error positions.
+MoonSharp compiles each function to a second form of bytecode, register code, and runs that. Nine game programs take 0.72 of the time
+that they take on the stack engine, the older one, with Unity's incremental collector on, and 0.65 with it off (IL2CPP code on Linux x64,
+[measured](research/2026-12-24-register-engine-plan.md#the-way-to-the-default); no phone was measured). Results, errors and error positions are the same. Calls between Lua and C# gain
+little: 0.95 ([measured](research/2026-12-24-register-vm-2.md#calls-between-c-and-lua)).
 
 One option turns it off, if a script behaves differently or its code must take less memory:
 

@@ -195,7 +195,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("t:3: <continue> at line 3 jumps over the local 'y' that the condition of the loop uses",
 				ErrorOf("local y = 1\nrepeat\nif y then continue end\nlocal y = 2\nuntil y"));
 			Assert.AreEqual("t:2: <continue> at line 2 not inside a loop", ErrorOf("for i = 1, 2 do local f = function()\ncontinue end end"));
-			Assert.AreEqual("t:1: unexpected symbol near 'print'", ErrorOf("for i = 1, 2 do continue print(i) end"));
+			Assert.AreEqual("t:1: 'end' expected near 'print'", ErrorOf("for i = 1, 2 do continue print(i) end"));
 		}
 
 		[Test]

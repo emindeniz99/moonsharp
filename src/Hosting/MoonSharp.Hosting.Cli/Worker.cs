@@ -120,7 +120,7 @@ namespace MoonSharp.Hosting.Cli
 			{
 				var sb = new StringBuilder("{\"ok\":false,\"error\":{\"kind\":\"host\",\"message\":");
 				LuaJson.WriteString(ex.GetType().Name + ": " + ex.Message, sb);
-				sb.Append(",\"chunk\":null,\"line\":null,\"stack\":[]},\"output\":\"\"}");
+				sb.Append(",\"chunk\":null,\"line\":null,\"column\":null,\"endLine\":null,\"endColumn\":null,\"variable\":null,\"stack\":[],\"frames\":[]},\"output\":\"\"}");
 				result = sb.ToString();
 			}
 

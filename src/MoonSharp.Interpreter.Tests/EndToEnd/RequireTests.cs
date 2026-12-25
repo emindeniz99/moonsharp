@@ -143,6 +143,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("error loading module 'other':\n\tno connection", r.Tuple[1].String);
 		}
 
+		// Lua 5.2 and 5.5 put the module and its file before the message of a module that does not compile. A library
+		// with a file that Lua 5.5 refuses (vstruct 2.1.1 assigns to a loop variable) showed the difference.
+		[EveryLuaVersion]
+		[Test]
+		public void ModuleWithASyntaxError_NamesTheModuleAndItsFile()
+		{
+			Script s = NewScript(new FilesLoader(new Dictionary<string, string> { { "bad", "local x = = 1" } }, "?"));
+			s.Options.UseLuaErrorLocations = true;
+
+			Assert.AreEqual("error loading module 'bad' from file 'bad':\n\tbad:1: unexpected symbol near '='",
+				s.DoString("return select(2, pcall(require, 'bad'))").String);
+			Assert.AreEqual("error loading module 'bad' from file 'bad':\n\tbad:1: unexpected symbol near '='",
+				Assert.Throws<SyntaxErrorException>(() => s.DoString("require 'bad'")).DecoratedMessage);
+		}
+
 		[Test]
 		public void Loaded_ModuleThatFillsPackageLoadedItself()
 		{

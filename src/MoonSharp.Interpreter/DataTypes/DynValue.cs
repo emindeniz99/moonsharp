@@ -746,7 +746,7 @@ namespace MoonSharp.Interpreter
 			if (m_TypeCode == (byte)DataType.Tuple)
 				return string.Join("\t", Tuple.Select(t => t.ToPrintString(script)).ToArray());
 
-			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintStringPlain();
+			return IsLua55Float(script) ? NumberFormatting.ToLua55String(m_Number) : ToPrintStringPlain(script);
 		}
 
 		/// <summary>
@@ -783,8 +783,8 @@ namespace MoonSharp.Interpreter
 			return ToPrintString(null);
 		}
 
-		// The text for a Lua 5.2 script, and for every value but a float in a Lua 5.5 script.
-		internal string ToPrintStringPlain()
+		// The text for a Lua 5.2 script, and for every value but a float in a Lua 5.5 script. The script is the one that shows it.
+		internal string ToPrintStringPlain(Script script = null)
 		{
 			if (this.m_Object != null && this.m_Object is RefIdObject)
 			{
@@ -795,18 +795,25 @@ namespace MoonSharp.Interpreter
 				if (m_Object is UserData)
 				{
 					UserData ud = (UserData)m_Object;
+
+					// a file of the io module, whose ToString shows its number
+					if (ud.Object is RefIdObject)
+						((RefIdObject)ud.Object).NumberIn(script);
+
 					string str = ud.Descriptor.AsString(ud.Object);
 					if (str != null)
 						return str;
 				}
 
-				return refid.FormatTypeString(typeString);
+				return refid.FormatTypeString(typeString, script);
 			}
 
 			switch (Type)
 			{
 				case DataType.String:
 					return String;
+				case DataType.Number:
+					return IsInteger ? Execution.VM.LuaInteger.ToString(m_Integer) : NumberFormatting.ToLua52String(m_Number);
 				case DataType.Tuple:
 					return string.Join("\t", Tuple.Select(t => t.ToPrintStringPlain()).ToArray());
 				case DataType.TailCallRequest:
@@ -1029,7 +1036,7 @@ namespace MoonSharp.Interpreter
 			DynValue rv = ToScalar();
 			if (rv.Type == DataType.Number)
 			{
-				return rv.IsInteger ? Execution.VM.LuaInteger.ToString(rv.m_Integer) : NumberFormatting.ToShortestString(rv.m_Number);
+				return rv.IsInteger ? Execution.VM.LuaInteger.ToString(rv.m_Integer) : NumberFormatting.ToLua52String(rv.m_Number);
 			}
 			else if (rv.Type == DataType.String)
 			{

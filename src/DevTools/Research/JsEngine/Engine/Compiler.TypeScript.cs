@@ -42,7 +42,7 @@ namespace JsEngine
 					Refuse("import and export need a module: load the file with ImportModule", s.Start, source, file);
 
 				if (i != null && i.Module != null)
-					Refuse("`import x = require()` is of CommonJS, which is not supported: write `import x from \"" + i.Module.Value + "\"`", s.Start, source, file);
+					Refuse("`import " + i.Id.Name + " = require()` is of CommonJS, which is not supported: write `import " + i.Id.Name + " from \"" + i.Module.Value + "\"`", s.Start, source, file);
 			}
 		}
 

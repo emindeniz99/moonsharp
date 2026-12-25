@@ -218,8 +218,12 @@ namespace JsEngine.Parsing
 
 				if (m_TS && L.Kind == T.Name && !L.NewlineBefore && minPrecedence < 8 && (IsName(n_as) || IsName(n_satisfies)))
 				{
+					bool canBeConst = IsName(n_as);
 					L.Next();
-					SkipType();
+
+					if (!canBeConst || !Eat(T.Const))
+						SkipType();
+
 					continue;
 				}
 
@@ -351,7 +355,12 @@ namespace JsEngine.Parsing
 						return arrow;
 				}
 
-				SkipTypeArguments();
+				L.Next();
+
+				if (!Eat(T.Const))
+					SkipType();
+
+				Expect(T.Greater);
 				return ParseUnary(operand);
 			}
 
@@ -412,7 +421,7 @@ namespace JsEngine.Parsing
 			n.Callee = ParseSubscripts(ParseAtom(), at, true);
 			CheckCover(at);
 
-			if (m_TS && L.Kind == T.Less)
+			if (m_TS && (L.Kind == T.Less || L.Kind == T.Shl))
 				TrySkipTypeArgumentsInExpression();
 
 			if (Eat(T.LParen))
@@ -495,6 +504,15 @@ namespace JsEngine.Parsing
 							chain = true;
 							L.Next();
 
+							if (m_TS && (L.Kind == T.Less || L.Kind == T.Shl))
+							{
+								L.SplitLess();
+								SkipTypeArguments();
+
+								if (L.Kind != T.LParen)
+									Unexpected();
+							}
+
 							if (L.Kind == T.LParen)
 							{
 								L.Next();
@@ -549,7 +567,8 @@ namespace JsEngine.Parsing
 							if (maybeAsyncArrow)
 								m_ParenDepthForOptional++;
 
-							Expression[] arguments = maybeAsyncArrow ? ParseParenItems(out _, out _) : ParseArguments();
+							int typedAt = -1;
+							Expression[] arguments = maybeAsyncArrow ? ParseParenItems(out _, out _, out typedAt) : ParseArguments();
 
 							if (maybeAsyncArrow)
 							{
@@ -564,6 +583,9 @@ namespace JsEngine.Parsing
 									m_RefCount = RemoveRef(name, refMark);
 									return ParseArrow(start, arguments, true, refMark, scopeMark);
 								}
+
+								if (typedAt >= 0)
+									FailTyped(typedAt);
 
 								foreach (Expression a in arguments)
 								{
@@ -603,6 +625,11 @@ namespace JsEngine.Parsing
 
 						break;
 					case T.Less:
+					case T.Shl:
+						// async <const T,>(a: T) => a
+						if (m_TS && m_ArrowAt == start && e.Kind == NodeKind.Identifier && (object)((Identifier)e).Name == n_async && !((Identifier)e).Parenthesized && TrySkipArrowTypeParameters())
+							continue;
+
 						if (m_TS && TrySkipTypeArgumentsInExpression())
 							continue;
 
@@ -1131,11 +1158,13 @@ namespace JsEngine.Parsing
 			return Finish(n, start);
 		}
 
+		// typedAt: the first ? or : after an item, which only a parameter can have.
 		// The items between ( and ), which may be the parameters of an arrow function: a rest and a comma at the end are let through.
-		Expression[] ParseParenItems(out bool trailingComma, out bool rest)
+		Expression[] ParseParenItems(out bool trailingComma, out bool rest, out int typedAt)
 		{
 			int mark = m_Sp;
 			trailingComma = rest = false;
+			typedAt = -1;
 
 			while (L.Kind != T.RParen && L.Kind != T.EOF)
 			{
@@ -1157,19 +1186,15 @@ namespace JsEngine.Parsing
 
 				if (m_TS)
 				{
-					bool typed = false;
+					bool typed = L.Kind == T.Question || L.Kind == T.Colon;
 
-					if (L.Kind == T.Question)
-					{
-						L.Next();
-						typed = true;
-					}
+					if (typed && typedAt < 0)
+						typedAt = L.Start;
+
+					Eat(T.Question);
 
 					if (L.Kind == T.Colon)
-					{
 						SkipTypeAnnotation();
-						typed = true;
-					}
 
 					if (typed && L.Kind == T.Assign)
 					{
@@ -1195,6 +1220,17 @@ namespace JsEngine.Parsing
 			return Take<Expression>(mark);
 		}
 
+		void FailTyped(int at)
+		{
+			if (Failed)
+				return;
+
+			if (m_TriedError != null && L.Start == m_TriedAt)
+				Fail(m_TriedError); // the result type after the parameters
+			else
+				FailAt("Unexpected token '" + L.CharAt(at) + "'", at);
+		}
+
 		Expression ParseParenthesized()
 		{
 			int start = L.Start;
@@ -1202,7 +1238,7 @@ namespace JsEngine.Parsing
 			int refMark = m_RefCount, scopeMark = m_ScopeCount;
 			L.Next();
 			m_ParenDepthForOptional++;
-			Expression[] items = ParseParenItems(out bool trailingComma, out bool rest);
+			Expression[] items = ParseParenItems(out bool trailingComma, out bool rest, out int typedAt);
 			m_ParenDepthForOptional--;
 			int innerEnd = L.LastEnd;
 			Expect(T.RParen);
@@ -1214,6 +1250,12 @@ namespace JsEngine.Parsing
 
 				if (L.Kind == T.Arrow && !L.NewlineBefore)
 					return ParseArrow(start, items, false, refMark, scopeMark);
+			}
+
+			if (typedAt >= 0)
+			{
+				FailTyped(typedAt);
+				return Bad();
 			}
 
 			if (items.Length == 0 || trailingComma || rest)
@@ -1243,6 +1285,7 @@ namespace JsEngine.Parsing
 		{
 			var f = new FunctionNode(NodeKind.ArrowFunctionExpression) { Async = isAsync, FunctionKind = FunctionKind.Arrow };
 			Scope around = m_Scope;
+			m_LastArrowAt = start;
 
 			if (m_LastYieldAt >= start)
 				FailAt("Yield expression not allowed in formal parameter", m_LastYieldAt);
@@ -1320,6 +1363,7 @@ namespace JsEngine.Parsing
 
 			f.Scope = CloseScope();
 			LeaveFunction(outer);
+			m_LastArrowAt = start; // after those in its body
 			return Finish(f, start);
 		}
 

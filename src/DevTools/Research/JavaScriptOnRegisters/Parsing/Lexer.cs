@@ -183,6 +183,7 @@ namespace JsEngine.Parsing
 				|| (c >= '\u1680' && char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator);
 		}
 
+		public char CharAt(int i) { return At(i); }
 		char At(int i) { return i < m_Src.Length ? m_Src[i] : '\0'; }
 
 		void SkipSpace()
@@ -385,6 +386,16 @@ namespace JsEngine.Parsing
 
 		void One(T kind) { Kind = kind; End = ++m_Pos; }
 		void Punct(T kind, int length) { Kind = kind; End = m_Pos += length; }
+
+		/// <summary>&lt;&lt; is two brackets where types stand: f&lt;&lt;T>() => T>().</summary>
+		public void SplitLess()
+		{
+			if (Kind == T.Shl)
+			{
+				Kind = T.Less;
+				End = m_Pos = Start + 1;
+			}
+		}
 
 		/// <summary>After '>': the longest operator that starts here.</summary>
 		public void RescanGreater()

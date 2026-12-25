@@ -102,7 +102,14 @@ namespace JsEngine.Parsing
 
 		bool Failed { get { return L.Error != null; } }
 
-		void Fail(string message) { L.Fail(message, L.Start); }
+		void Fail(string message)
+		{
+			if (m_TriedError != null && L.Start == m_TriedAt)
+				L.Fail(m_TriedError, m_TriedErrorAt); // (a): { b: } => … is wrong at the }, not at the first colon
+			else
+				L.Fail(message, L.Start);
+		}
+
 		void FailAt(string message, int at) { L.Fail(message, at); }
 
 		void Unexpected()
@@ -256,7 +263,7 @@ namespace JsEngine.Parsing
 			string name = id.Name;
 			Scope scope = m_Scope;
 
-			if (m_Strict && ((object)name == n_eval || (object)name == n_arguments))
+			if (m_Strict && m_Ambient == 0 && ((object)name == n_eval || (object)name == n_arguments))
 				FailAt("Unexpected eval or arguments in strict mode", id.Start);
 
 			bool lexical = kind == VariableKind.Let || kind == VariableKind.Const || kind == VariableKind.Class;
@@ -499,6 +506,7 @@ namespace JsEngine.Parsing
 		}
 
 		bool m_SawUseStrict, m_InParameters;
+		int m_LastArrowAt = -1; // the start of the last arrow function whose => was read
 		// where `arguments` stands in a field's value or a static block, which is an error unless it is a label
 		int m_ArgumentsAt = -1;
 
@@ -1276,7 +1284,7 @@ namespace JsEngine.Parsing
 		struct Outer
 		{
 			public bool Strict, InFunction, Async, Generator, InClassField, InStaticBlock, ContainsYield, ContainsAwait, SuperCall, SuperProperty, NewTarget, InParameters;
-			public int Loops, Breakables, LabelCount, LabelBase, DuplicateParameterAt;
+			public int Loops, Breakables, LabelCount, LabelBase, DuplicateParameterAt, LastYieldAt, LastAwaitAt;
 		}
 
 		int m_LabelBase;
@@ -1358,7 +1366,7 @@ namespace JsEngine.Parsing
 				InStaticBlock = m_InStaticBlock, ContainsYield = m_ContainsYield, ContainsAwait = m_ContainsAwait,
 				SuperCall = m_AllowSuperCall, SuperProperty = m_AllowSuperProperty, NewTarget = m_AllowNewTarget, InParameters = m_InParameters,
 				Loops = m_Loops, Breakables = m_Breakables, LabelCount = m_LabelCount, LabelBase = m_LabelBase,
-				DuplicateParameterAt = m_DuplicateParameterAt,
+				DuplicateParameterAt = m_DuplicateParameterAt, LastYieldAt = m_LastYieldAt, LastAwaitAt = m_LastAwaitAt,
 			};
 
 			m_DuplicateParameterAt = -1;
@@ -1389,6 +1397,7 @@ namespace JsEngine.Parsing
 			m_InStaticBlock = o.InStaticBlock; m_ContainsYield = o.ContainsYield; m_ContainsAwait = o.ContainsAwait;
 			m_InParameters = o.InParameters; m_AllowSuperCall = o.SuperCall; m_AllowSuperProperty = o.SuperProperty; m_AllowNewTarget = o.NewTarget;
 			m_Loops = o.Loops; m_Breakables = o.Breakables; m_LabelCount = o.LabelCount; m_LabelBase = o.LabelBase; m_DuplicateParameterAt = o.DuplicateParameterAt;
+			m_LastYieldAt = o.LastYieldAt; m_LastAwaitAt = o.LastAwaitAt; // those of the function are not in the parameters of an arrow function around it
 		}
 
 		// The token is `function`; start is where `async` stood, if it did.
@@ -1452,6 +1461,12 @@ namespace JsEngine.Parsing
 
 			if (!hasBody)
 			{
+				if (kind == NodeKind.FunctionExpression)
+				{
+					Unexpected();
+					return f;
+				}
+
 				// an overload: the declaration that follows has the body
 				Semicolon();
 				return null;
@@ -1686,7 +1701,7 @@ namespace JsEngine.Parsing
 
 			if (m_TS && EatName(n_implements))
 			{
-				do SkipType();
+				do SkipHeritage();
 				while (Eat(T.Comma));
 			}
 
@@ -1830,8 +1845,14 @@ namespace JsEngine.Parsing
 
 			if (m_TS && L.Kind == T.LBracket && IsIndexSignature())
 			{
-				SkipBalanced();
+				L.Next();
+				L.Next();
 				SkipTypeAnnotation();
+				Expect(T.RBracket);
+
+				if (L.Kind == T.Colon)
+					SkipTypeAnnotation();
+
 				Semicolon();
 				return null;
 			}
@@ -2116,6 +2137,9 @@ namespace JsEngine.Parsing
 
 		void AddExport(string name, int at)
 		{
+			if (m_Scope.Kind != ScopeKind.Module)
+				return; // of a namespace, or of a declare module
+
 			if (m_Exports == null)
 				m_Exports = new System.Collections.Generic.HashSet<string>();
 

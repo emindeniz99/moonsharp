@@ -58,7 +58,17 @@ namespace JsEngine
 			if (i.Op == Op.StartGenerator)
 			{
 				JsFunction f = m_Frames[m_FrameCount - 1].Function;
-				var made = new Generator { Function = f.ForLater(), Requests = code.IsAsync ? new Rows<GeneratorRequest>() : null };
+				var made = new Generator { Function = f.ForLater(), Requests = code.IsAsync && i.A == 0 ? new Rows<GeneratorRequest>() : null };
+
+				// A module, whose functions are there now.
+				if (i.A != 0)
+				{
+					Charge(100);
+					Stack[bp + code.Generator].SetObject(Tag.Literal, made);
+					m_Result.SetObject(Tag.Literal, made);
+					return Save(made, code, bp, 0, code.FrameSize);
+				}
+
 				PropertiesOf(f);
 				JsObject proto = ObjectOf(ref f.Slot(f.Shape.Find(NamePrototype)));
 				Charge(PlainObject.Bytes + 100);
@@ -105,7 +115,7 @@ namespace JsEngine
 					}
 			}
 
-			return Save(g, code, bp, i.A, i.C);
+			return Save(g, code, bp, i.A, i.C > 0 ? i.C : code.FrameSize);
 		}
 
 		// Array.Copy is five calls and marks all of it for the collector; most registers of a generator have the object that they had at the last yield.

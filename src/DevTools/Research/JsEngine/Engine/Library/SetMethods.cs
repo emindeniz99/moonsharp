@@ -84,12 +84,14 @@ namespace JsEngine
 						return false;
 			}
 
-			var place = new TablePlace(t);
+			// What has() does to this set changes nothing for difference, which asks about what was there.
+			Table walked = method == "difference" ? made : t;
+			var place = new TablePlace(walked);
 
 			while (asks ? place.Next() : (step = StepIterator(c + 2, c + 4)) > 0)
 			{
 				bool found;
-				Value key = asks ? t.Keys[place.At] : Stack[c + 4];
+				Value key = asks ? walked.Keys[place.At] : Stack[c + 4];
 
 				if (!Work(1))
 					return false;

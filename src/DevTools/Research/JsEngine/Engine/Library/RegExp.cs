@@ -330,7 +330,7 @@ namespace JsEngine
 				flags = flags.IsUndefined ? r.Stack[c + 1] : flags;
 			}
 
-			return r.MakePattern(source, flags, out p) && r.Return(to, r.MakeRegExp(p));
+			return r.ReadPrototype(r.RegExpProto) && r.MakePattern(source, flags, out p) && r.Return(to, r.MakeRegExp(p));
 		}
 
 		bool MakePattern(Value source, Value flags, out Pattern p)
@@ -714,7 +714,7 @@ namespace JsEngine
 				Value self = Value.Of(Matcher);
 				bool found;
 
-				if (r.IsUntouched(ref self))
+				if (r.IsUntouched(ref self) && ((Pattern)Matcher.Data).Moves)
 				{
 					var p = (Pattern)Matcher.Data;
 
@@ -1402,7 +1402,7 @@ namespace JsEngine
 
 	sealed partial class Compiler
 	{
-		Pattern PatternOf(Parsing.RegExpLiteral e) { throw Refused(LeftOut.Why("a regular expression")); }
+		Pattern PatternOf(Parsing.RegExpLiteral e) { throw Refused(LeftOut.Why("a regular expression", LeftOut.RegExp)); }
 	}
 
 	sealed partial class Runtime
@@ -1423,7 +1423,7 @@ namespace JsEngine
 		bool MakePattern(string source, string flags, out Pattern p)
 		{
 			p = null;
-			return Fail("TypeError", LeftOut.Why("a regular expression"));
+			return Fail("TypeError", LeftOut.Why("a regular expression", LeftOut.RegExp));
 		}
 	}
 }

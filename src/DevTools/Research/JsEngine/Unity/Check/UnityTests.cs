@@ -75,7 +75,12 @@ static class UnityTests
 		js("const child = new GameObject('child'); child.transform.setParent(t); [t.childCount, t.getChild(0).gameObject === child, t.find('child') === child.transform, child.transform.parent === t].join()", "1,true,true,true");
 		js("child.transform.setParent(null); child.transform.parent", "null"); js("const copy = UnityObject.instantiate(cube, p, Quaternion.identity); copy.name + copy.transform.position.x", "cube(Clone)10");
 		js("[Time.deltaTime, Time.frameCount, Input.getAxis('Horizontal'), Input.getKey('space'), Input.getMousePosition(q).y].join()", "0.25,0,0.5,false,20");
-		js("Debug.log('hi'); Debug.log(5); Debug.logWarning({a: 1}); Debug.drawLine(p, q, Color.red); 0", "0"); Equal("log", Lines(), "hi; 5; Warning: { a: 1 }; line 10 1");
+#if JSENGINE_NO_CONSOLE_TEXT
+		const string shown = "[object Object]";
+#else
+		const string shown = "{ a: 1 }";
+#endif
+		js("Debug.log('hi'); Debug.log(5); Debug.logWarning({a: 1}); Debug.drawLine(p, q, Color.red); 0", "0"); Equal("log", Lines(), "hi; 5; Warning: " + shown + "; line 10 1");
 		js("[Debug.isAlive(child), UnityObject.destroy(child), Debug.isAlive(null)].join()", "true,,false"); Scene.Frame(); js("Debug.isAlive(child)", "false"); js("child.name", "Error: The object of type 'GameObject' has been destroyed but you are still trying to access it.");
 		js("new Transform()", "TypeError: Transform cannot be made by a script"); js("new Time()", "TypeError: Time cannot be made by a script"); js("Object.keys({a: 1}).length + typeof UnityObject.find", "1undefined");
 	}
@@ -191,6 +196,14 @@ static class UnityTests
 		Equal("and its text", change(ship.Replace("'x!'", "'y!'")).Contains(took), true);
 		start("this.y = 1;", "const far = 3; setInterval(() => { console.log('z!'); }, 500);");
 		Equal("a function that is held wants another variable", start("'z!'", "'z!' + far"), "a function that is held never saw the variable far, which it wants now (Assets/live.ts)");
+		Equal("the first private method", start("onDestroy()", "#far() { return 1; } onDestroy()"), "a private method of Ship is new (Assets/live.ts)");
+		Equal("an async method", change(ship.Replace("onDestroy()", "waits() { return new Promise(r => { this.go = r; }); } async loop() { while (true) { await this.waits(); console.log('round'); } } onDestroy()")).Contains(took), true);
+		Equal("that runs", start("setInterval(this.hit, 500);", "setInterval(this.hit, 500); this.loop();"), "start() of Ship has changed (Assets/live.ts)");
+		Equal("that waits, and something else changes", change(ship.Replace("'hit!! ' + ", "'hit!!! ' + ")).Contains(took), true);
+		Equal("that waits, and changes", start("console.log('round')", "console.log('another round')"), "a function (loop) waits in its middle, with the old text (Assets/live.ts)");
+		string gone = save(new[] { "Assets/late.ts", "export const later = 5;" }); // the new start ends with the error that names the place, and the old scripts go on
+		Equal("an export that is gone", gone.Contains("does not provide an export named 'late'") + " " + gone.Contains("destroyed"), "True False");
+		Equal("and back", save(new[] { "Assets/late.ts", "export const late = 1000;" }).Contains("Error"), false);
 		Equal("another parent", start("export default class Ship extends JsBehaviour", "class Base extends JsBehaviour { } export default class Ship extends Base").Contains("Ship"), true);
 		File.Delete("Assets/part.ts"); File.Delete("Assets/late.ts"); Lines(); Scene.Frame(); Scene.Frame(); Scene.Frame();
 		Equal("a file that is gone", Lines().Contains(again + "Assets/late.ts is gone"), true);

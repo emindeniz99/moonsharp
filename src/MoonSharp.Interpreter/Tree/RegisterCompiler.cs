@@ -51,6 +51,7 @@ namespace MoonSharp.Interpreter.Tree
 		bool m_Lua55;
 		readonly List<RInstr> m_Code = new List<RInstr>();
 		readonly List<int> m_Stack = new List<int>();
+		readonly List<int> m_Sources = new List<int>();
 		readonly List<LuaValue> m_K = new List<LuaValue>();
 		readonly List<RStatement> m_Statements = new List<RStatement>();
 		readonly Dictionary<double, int> m_Numbers = new Dictionary<double, int>();
@@ -128,6 +129,7 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			m_Code.Clear();
 			m_Stack.Clear();
+			m_Sources.Clear();
 			m_K.Clear();
 			m_Keys.Clear();
 			m_Statements.Clear();
@@ -192,6 +194,7 @@ namespace MoonSharp.Interpreter.Tree
 			{
 				Code = m_Code.ToArray(),
 				Stack = m_Stack.ToArray(),
+				Sources = m_Sources.ToArray(),
 				K = m_K.ToArray(),
 				Caches = new FieldCache[m_Keys.Count],
 				Keys = m_Keys.ToArray(),
@@ -217,6 +220,7 @@ namespace MoonSharp.Interpreter.Tree
 
 			m_Code.Add(new RInstr() { Op = op, A = (short)a, B = (short)b, C = (short)c, N = (sbyte)n });
 			m_Stack.Add(m_Address);
+			m_Sources.Add(m_Bc.SourceIndexOf(m_Address));
 			return m_Code.Count - 1;
 		}
 

@@ -603,7 +603,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		internal SourceRef GetCoroutineSuspendedLocation()
 		{
-			return m_State == CoroutineState.Dead ? m_Kept.Location : ReturnPoint(StackAddress(m_SavedInstructionPtr)).Source;
+			return m_State == CoroutineState.Dead ? m_Kept.Location : RegisterSource(m_SavedInstructionPtr) ?? ReturnPoint(StackAddress(m_SavedInstructionPtr)).Source;
 		}
 	}
 }

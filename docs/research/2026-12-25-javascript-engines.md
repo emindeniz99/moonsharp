@@ -182,6 +182,27 @@ what works on texts 6 to 20%; `game_vectors`, `game_results` and `game_entities`
 - `game_events` calls `emit(name, ...args)`, and each call makes an array that is only spread again. Lua keeps them on the stack. A compiler that sees that a rest parameter is only spread could do the same [U].
 - `game_parse` spends twice as much as Lua on allocation and the collector, and 1.7 times as much in the loop. Which objects they are was not counted.
 
+**After that** the engine got its own parser and most of the language (`a2fa430b`: 0.94, `08f10a07` in the same rounds 0.92), and three changes for speed, on the branch `research/javascript-speed`. Six rounds, the Lua engine again: 1.00 [C].
+
+| Game | our Lua 5.5 | `a2fa430b` | with the three changes | QuickJS-ng |
+|---|---:|---:|---:|---:|
+| `game_entities` | 5193 | 4085 (0.79) | 4044 (0.78) | 4811 (0.93) |
+| `game_vectors` | 778 | 399 (0.51) | 400 (0.51) | 405 (0.52) |
+| `game_particles` | 2940 | 2918 (0.99) | 2943 (1.00) | 3910 (1.33) |
+| `game_path` | 101907 | 62578 (0.61) | 62690 (0.62) | 83700 (0.82) |
+| `game_events` | 489 | 767 (1.57) | 325 (0.66) | 932 (1.91) |
+| `game_inventory` | 7621 | 6295 (0.83) | 6220 (0.82) | 5029 (0.66) |
+| `game_results` | 167 | 313 (1.88) | 310 (1.86) | 300 (1.80) |
+| `game_behaviour` | 368 | 270 (0.73) | 260 (0.71) | 241 (0.66) |
+| `game_parse` | 1799 | 2430 (1.35) | 2398 (1.33) | 1643 (0.91) |
+| **geometric mean** | **1.00** | **0.94** | **0.85** | **0.96** |
+
+- **Arguments that are only passed on (`...args`) stay on the stack**: `game_events` takes half the time. This is the idea from the table above, now tried.
+- **A shorter way to a key that a script made**, and a table of names that remembers the last one: `text_keys` 169 to 127 ns, `game_events` 381 to 327.
+- **Runs of a set in a regular expression without a call per character**: `game_parse` 3%.
+- The 2% between `08f10a07` and `a2fa430b` are in part more collections (in `game_inventory` 89 instead of 77, each as dear as before) and in part a longer way into a call. Why there are more was not found.
+- Without Acornima the core adds 1.78 MB of program and 0.24 MB of metadata at stripping level High (`a2fa430b`).
+
 **What allocation costs under Unity's incremental collector.** At each slice the collector copies and clears tables of 256 KB, however small the heap is. Timed in the program that is 6 to 7% of the run in `game_results`, `game_events` and `game_parse`
 of our core, and 0.5 to 2.7% in the Lua engine, which allocates less there [C]. callgrind shows it as 33 to 39%, because it counts `rep stosb` once per byte: leave `memset` and `memcpy` out of such a profile. The share for "copying" and
 "allocation" of Jint above is therefore too high in part.

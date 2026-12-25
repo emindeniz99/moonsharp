@@ -125,6 +125,9 @@ static class App
 				return 3;
 		}
 
+		if (args[0] == "program") // LIST: ../../JavaScriptBenchmarks
+			return Programs.Run(runtime, args[1]);
+
 		if (args[0] == "run")
 		{
 			try

@@ -178,6 +178,10 @@ One file of `Engine/Library/` for each group, one `Setup..` method in it that th
 
 ## Measured
 
+The fixes for test262 (`research/javascript-fixes` at 31c8485c against the core at 12c6e681, with what other branches brought in between), NativeAOT, x64, the best of 10 short processes: games 1.005, `more.js` 1.008; the
+old program twice 1.011 and 1.002. `missing_name` takes 1.16. In loops of a million, three processes: a function that adds up its `arguments` takes about 0.05 µs more for a call, `new` of a class with a private method
+0.03 µs more, and calls of the method no more.
+
 `Object`, `Function`, `Reflect` and `Boolean` against f86a4d2f, NativeAOT, x64, the best of 12 short processes, three times: the nine games take 1.04 to 1.07, `more.js` 1.04 (the same program twice: 1.00). It is not
 work: by callgrind over `games.js` the loop runs 5,789,064 instructions instead of 5,784,589 and `Enter` as many as before, and the old engine with nothing new but the test for `Odd` takes 1.00 to 1.01. What
 is left is where the code lies. Not measured as IL2CPP code. The program grows from 4.96 to 5.10 MB.

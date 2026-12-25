@@ -162,6 +162,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		// ipairs goes on with __index where the table ends, with an index that is an integer.
+		[Test]
+		public void Lua55_IpairsReadsTheMetatableBehindTheTable()
+		{
+			Assert.AreEqual("1=1 2=2 3=30 4=40", new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).DoString(@"
+				local out, t = {}, setmetatable({ 1, 2 }, { __index = function(t, k) if k < 5 then return k * 10 end end })
+				for i, v in ipairs(t) do out[#out + 1] = i .. '=' .. v end
+				return table.concat(out, ' ')").String);
+		}
+
 		[Test]
 		public void Lua55_ForLoops()
 		{

@@ -197,9 +197,11 @@ namespace MoonSharp.Interpreter.Interop.Converters
 		/// </summary>
 		internal static ScriptRuntimeException BadArgument(CallbackArguments args, int index, string parameter, string message)
 		{
-			return args.IsValue
-				? BadValue(parameter, message)
-				: new ScriptRuntimeException("bad argument #{0} '{1}' ({2})", args.NumberInMessage(index) + 1, parameter, message);
+			if (args.IsValue)
+				return BadValue(parameter, message);
+
+			string start = string.Format("bad argument #{0} '{1}'", args.NumberInMessage(index) + 1, parameter);
+			return new ScriptRuntimeException(start + " (" + message + ")") { NameAt = start.Length };
 		}
 	}
 }

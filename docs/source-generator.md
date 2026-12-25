@@ -115,7 +115,7 @@ case 4: // int Add(int a, int b)
 where it lies on the value stack, with one test of its type, when no custom converter
 takes numbers. Everything else goes to `ToInt32Else`: `TryGetIntegral` for the
 integers of Lua 5.5 that do not fit, whose errors name the parameter ("bad argument #1
-'a' (number has no integer representation)"), and at last `DynValue.ToObject(typeof(int))` on
+'a' to 'Add' (number has no integer representation)"), and at last `DynValue.ToObject(typeof(int))` on
 `args.RawGet(i, false) ?? DynValue.Void`, the conversion reflection uses.
 Strings, booleans, tables, Lua functions, userdata, enums, `object` parameters
 and the elements of a `params` array are read in place the same way. Results and

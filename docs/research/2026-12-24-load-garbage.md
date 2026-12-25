@@ -275,8 +275,12 @@ the first error, dump or debugger. Not built; the lead decides.
    of it; emitters that take the string end it. They are in `ByteCode`, so after chunk code.
 4. [C] Scopes: a `BuildTimeScopeBlock` is 136 bytes, most of them for `goto`, labels and `<close>` that few
    blocks have; a `SymbolRefExpression` (391, 40 bytes) per use of a name; 167 arrays of `SymbolRef`.
-5. [C] The lexer on Mono is 29% of a load. A token is a struct of nine fields that is written once and copied
-   by `PeekNext` and `LookAhead`; `get_Current`, `CreateToken` and the constructor are 6.5% of a load. Each
-   number and each string makes its text with `Substring` (2.7%).
+5. [C] The lexer on Mono was 30% of a load. Two attributes took a tenth of it (2026-12-25, after the merge of
+   `batch/2026-12-25-c`): `AggressiveInlining` on the constructor of `Token` and on `Lexer.Current`, which every question
+   of the parser about the current token calls. Per KB of source: 657,588 to 639,857 instructions on Mono (2.7%), 642,456
+   to 635,738 on .NET 8 (1.0%); the lexer is 26.9% of a load on Mono now. Whether il2cpp inlines them is not measured [U].
+   Tried first and not possible: the token written in place, which needs a struct that is not readonly, and then every
+   method called through `ref readonly` copies its 40 bytes unless it is a readonly member, which C# 7.3, the language
+   version of the library, does not have. Each number and each string still makes its text with `Substring` (2.7%).
 6. [C] Fusing is 18% of a load on Mono (`InstructionFusion.OpAt` alone 4.7%) and emitting 20%.
 7. [U] IL2CPP and a phone: nothing here was measured there.

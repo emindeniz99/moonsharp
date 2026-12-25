@@ -1530,6 +1530,7 @@ MoonSharp.Interpreter.ScriptStackFrame.EndColumn: public int { get; }
 MoonSharp.Interpreter.ScriptStackFrame.EndLine: public int { get; }
 MoonSharp.Interpreter.ScriptStackFrame.FunctionName: public string { get; }
 MoonSharp.Interpreter.ScriptStackFrame.Line: public int { get; }
+MoonSharp.Interpreter.ScriptStackFrame.Omitted: public int { get; }
 MoonSharp.Interpreter.ScriptStackFrame.ToString(): public override string
 MoonSharp.Interpreter.ScriptStackFrame: sealed class
 MoonSharp.Interpreter.Serialization.Json.JsonBigIntegerMode.Int64:  = 1

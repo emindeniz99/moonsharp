@@ -8,6 +8,24 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class Lua55SyntaxTests
 	{
+		// A number goes on over the letters and dots after it, as in Lua 5.5.1. A Lua 5.2 script still reads 1 and local.
+		[Test]
+		public void Lua55_ANumberEndsBeforeAName()
+		{
+			string[] cases = { "x = 1.0local y", "1.0l", "x = 3x", "3x", "x = 1and 2", "1an", "x = 1_000", "1_", "x = 1..2", "1..2", "x = .5.5", ".5.5", "x = 1e", "1e", "x = 1e+", "1e+", "x = 0x", "0x", "x = 0xg", "0xg",
+				"x = 0x.p1", "0x.p1", "x = 0x1p", "0x1p", "x = 0x1pq", "0x1pq", "x = 0b1", "0b1", "f(1e+)", "1e+" };
+
+			for (int i = 0; i < cases.Length; i += 2)
+			{
+				SyntaxErrorException e = Assert.Throws<SyntaxErrorException>(() => new Script(CoreModules.Preset_Complete, LuaVersion.Lua55).LoadString(cases[i]), cases[i]);
+				Assert.AreEqual("malformed number near '" + cases[i + 1] + "'", e.Message, cases[i]);
+			}
+
+			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+			Assert.AreEqual("3.0 0.5 255 1.5 100.0 0.5 8.0", s.DoString("return table.concat({ 3., .5, 0xff, 0x1.8, 1e2, 5e-1, 0x1p3 }, ' ')").String);
+			Assert.AreEqual(4, new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).DoString("local x = 3local y = 1.0return x + y").Number);
+		}
+
 		// The results of a chunk as tostring gives them, or its error without the position; the second time
 		// from a dump of the chunk.
 		const string Driver = @"

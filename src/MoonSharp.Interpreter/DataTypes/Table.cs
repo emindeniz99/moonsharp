@@ -395,7 +395,7 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Stores <paramref name="value"/> (not nil) under integer key <paramref name="key"/> when that is the next one of a table
-		/// whose keys all came one after the other, and there is room: t[#t + 1] = v. Else false, and nothing is changed.
+		/// whose keys all came one after the other: t[#t + 1] = v, the first value too. Else false, and no script sees a change.
 		/// The caller has looked for __newindex.
 		/// </summary>
 		internal bool TryAppend(long key, ref LuaValue value)
@@ -403,31 +403,28 @@ namespace MoonSharp.Interpreter
 			if (key != (long)m_Prefix + 1 || m_Count != 0 || (m_Flags & (ReadOnlyFlag | FloatsFlag)) != 0 || (m_Pending != null && m_Pending.Count > 0))
 				return false;
 
-			LuaValue[] arr = m_Array;
-
-			if (arr != null)
-			{
-				if (key > arr.Length)
-					return false;
-
-				ref LuaValue slot = ref arr[(int)key - 1];
-
-				if (slot.Type != DataType.Nil || slot.Object != null)
-					return false;
-
+			if (value.Object != null)
 				CheckOwnership(ref value);
-				slot.Set(ref value);
-			}
-			else
+
+			if (m_Array == null)
 			{
-				long[] list = m_List;
+				if (m_List == null && IsNumber(ref value))
+					StartList(value.Type, 0);
 
-				if (list == null || key > list.Length || value.Type != ListType)
-					return false;
-
-				list[(int)key - 1] = value.Integer;
+				if (m_List != null && SetInList((int)key, ref value))
+					return true;
 			}
 
+			// With a hole in it the array may not have to grow: SetInt counts.
+			if ((m_Array == null || key > m_Array.Length) && ((m_Array != null && m_Length != m_Array.Length) || !TryGrowArrayFor((int)key)))
+				return false;
+
+			ref LuaValue slot = ref m_Array[(int)key - 1];
+
+			if (slot.Type != DataType.Nil || slot.Object != null)
+				return false;
+
+			slot.Set(ref value);
 			m_Prefix = (int)key;
 
 			// No key is above it, so it is the border, and the next #t need not look.

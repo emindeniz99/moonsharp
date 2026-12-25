@@ -9,7 +9,8 @@
   "scripts": {
     "build": "node build.mjs",
     "build:ts": "tsc -p tsconfig.json",
-    "smoke": "node test/smoke.mjs"
+    "smoke": "node test/smoke.mjs",
+    "test:language": "node test/language.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

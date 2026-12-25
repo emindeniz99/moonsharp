@@ -8,6 +8,12 @@ const tsc = project => execFileSync(process.execPath, ["node_modules/typescript/
 tsc("tsconfig.json");
 tsc("monaco/tsconfig.json");
 
+// What the editor knows: Lua's library, and the made-up game of moonsharp-luacats' own tests for the sample that has one.
+const { writeApi } = await import("./api.mjs");
+const made = "../../Tools/MoonSharp.LuaCats.Tests/expected";
+writeApi("wwwroot/api/library.json", "api/library.lua", `${made}/_stdlib.lua`);
+writeApi("wwwroot/api/game.json", "api/library.lua", made);
+
 fs.rmSync("wwwroot/monaco", { recursive: true, force: true });
 await build({
   entryPoints: { monaco: "monaco/monaco.ts", "editor.worker": "node_modules/monaco-editor/esm/vs/editor/editor.worker.js" },

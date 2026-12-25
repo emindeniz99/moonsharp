@@ -1,6 +1,6 @@
 // Monaco for the playground: the editor with the features that a script needs and the colours for Lua. build.mjs makes one file
 // of it, wwwroot/monaco/monaco.js; the package without it is the same as before.
-import { MarkerSeverity, editor as monaco } from "monaco-editor/editor";
+import { MarkerSeverity, Range, editor as monaco, languages } from "monaco-editor/editor";
 import "monaco-editor/features/anchorSelect/register";
 import "monaco-editor/features/bracketMatching/register";
 import "monaco-editor/features/caretOperations/register";
@@ -21,12 +21,14 @@ import "monaco-editor/features/parameterHints/register";
 import "monaco-editor/features/quickCommand/register";
 import "monaco-editor/features/smartSelect/register";
 import "monaco-editor/features/snippet/register";
-import "monaco-editor/features/suggest/register";
+import "monaco-editor/editor/contrib/suggest/browser/suggestController"; // features/suggest has only the inline ones
 import "monaco-editor/features/toggleTabFocusMode/register";
 import "monaco-editor/features/wordHighlighter/register";
 import "monaco-editor/features/wordOperations/register";
 import "monaco-editor/languages/definitions/lua/register";
 import type { Mark, ScriptEditor } from "../ts/editor";
+import { callHelp, complete, explain } from "../ts/language";
+import type { Api } from "../ts/luacats";
 
 const file = (name: string) => new URL(name, import.meta.url).href;
 
@@ -42,6 +44,43 @@ function loadStyles(): Promise<void> {
     document.head.append(link);
   });
 }
+
+const apis = new WeakMap<monaco.ITextModel, Api>();
+const kinds = { function: languages.CompletionItemKind.Function, value: languages.CompletionItemKind.Field, class: languages.CompletionItemKind.Class,
+  keyword: languages.CompletionItemKind.Keyword, local: languages.CompletionItemKind.Variable };
+// First the names of the script, then those of the host and the library, then the words of Lua.
+const order = { local: "0", function: "1", class: "1", value: "1", keyword: "2" };
+
+languages.registerCompletionItemProvider("lua", {
+  triggerCharacters: [".", ":"],
+  provideCompletionItems(model, position) {
+    const api = apis.get(model), word = model.getWordUntilPosition(position);
+    const range = new Range(position.lineNumber, word.startColumn, position.lineNumber, position.column);
+    const found = api ? complete(api, model.getValue(), model.getOffsetAt(position)) : [];
+    return { suggestions: found.map(s => ({ label: s.name, kind: kinds[s.kind], insertText: s.name, sortText: order[s.kind] + s.name, detail: s.detail, documentation: s.doc, range })) };
+  },
+});
+
+languages.registerHoverProvider("lua", {
+  provideHover(model, position) {
+    const api = apis.get(model), found = api && explain(api, model.getValue(), model.getOffsetAt(position));
+    if (!found) return null;
+    const from = model.getPositionAt(found.start), to = model.getPositionAt(found.end);
+    return { range: Range.fromPositions(from, to), contents: [{ value: "```lua\n" + found.code + "\n```" }, ...(found.doc ? [{ value: found.doc }] : [])] };
+  },
+});
+
+languages.registerSignatureHelpProvider("lua", {
+  signatureHelpTriggerCharacters: ["(", ","],
+  provideSignatureHelp(model, position) {
+    const api = apis.get(model), help = api && callHelp(api, model.getValue(), model.getOffsetAt(position));
+    if (!help) return null;
+    // The first signature that has room for the argument; the last parameter "..." takes all that follow.
+    const active = Math.max(0, help.signatures.findIndex(s => help.active < s.params.length || s.params[s.params.length - 1]?.startsWith("...")));
+    const signatures = help.signatures.map(s => ({ label: s.label, documentation: help.doc, parameters: s.params.map(label => ({ label })) }));
+    return { value: { signatures, activeSignature: active, activeParameter: Math.min(help.active, Math.max(0, help.signatures[active].params.length - 1)) }, dispose() {} };
+  },
+});
 
 export async function replace(box: HTMLTextAreaElement, host: HTMLElement): Promise<ScriptEditor> {
   await loadStyles();
@@ -67,6 +106,7 @@ export async function replace(box: HTMLTextAreaElement, host: HTMLElement): Prom
     get value() { return model.getValue(); },
     set value(text) { model.setValue(text); },
     onChange: () => {},
+    know: () => {},
     mark(marks: Mark[]) {
       monaco.setModelMarkers(model, "moonsharp", marks.map(m => {
         // Without columns the whole line is marked. A mark at the end of the text has no character to stand under.
@@ -78,6 +118,7 @@ export async function replace(box: HTMLTextAreaElement, host: HTMLElement): Prom
       }));
     },
   };
+  editor.know = api => { apis.set(model, api); };
   model.onDidChangeContent(() => editor.onChange());
   return editor;
 }

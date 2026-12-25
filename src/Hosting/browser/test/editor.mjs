@@ -85,6 +85,43 @@ for (const name of names.length ? names : ["chromium"]) {
     check(`${name} the switch for Luau's syntax checks again`, refused && await problemIs(page, ""), await problem(page));
     await page.locator("#sample").selectOption("runtime error");
     check(`${name} a sample goes into the editor`, (await page.evaluate(() => window.playground.editor.value)).includes("function M.fail"), "");
+    // Completion, hover and call help, with keys and mouse.
+    const shown = () => page.locator(".suggest-widget.visible .monaco-list-row").allTextContents().then(rows => rows.map(r => r.trim()));
+    await type(page, "local s = 'x'\n");
+    await page.keyboard.type("s:up");
+    await page.locator(".suggest-widget.visible").waitFor({ timeout: 10000 });
+    const offered = await shown();
+    await page.keyboard.press("Enter");
+    const completed = await page.evaluate(() => window.playground.editor.value);
+    check(`${name} completion by keys`, offered[0]?.startsWith("upper") && completed.endsWith("s:upper"), [offered, completed]);
+    await page.keyboard.type("() string.rep(");
+    await page.locator(".parameter-hints-widget.visible").waitFor({ timeout: 10000 });
+    check(`${name} help for a call`, (await page.locator(".parameter-hints-widget .signature").textContent()).includes("rep(s: string, n: integer, sep?: string): string"), "");
+    await type(page, "print(math.floor(1.5))");
+    await page.locator(".view-line span", { hasText: "floor" }).last().hover();
+    await page.locator(".monaco-hover:visible").first().waitFor({ timeout: 10000 });
+    const hover = await page.locator(".monaco-hover:visible").first().textContent();
+    check(`${name} hover`, hover.includes("floor(x: number): integer") && hover.includes("The largest integer"), hover);
+
+    await page.keyboard.press("ControlOrMeta+F");
+    check(`${name} find`, await page.locator(".find-widget.visible").waitFor({ timeout: 5000 }).then(() => true, () => false), "");
+    await page.keyboard.press("Escape");
+
+    // api/library.lua and the generated file have the names that a context has, no more and no fewer.
+    const differences = await page.evaluate(async () => {
+      const api = await (await fetch("./api/library.json")).json();
+      const run = window.moonsharp.runtime.createContext().run("names", `local all = {}
+        for name, value in pairs(_G) do
+          if type(name) == "string" then
+            all[#all + 1] = name
+            if type(value) == "table" and value ~= _G then for field in pairs(value) do if type(field) == "string" then all[#all + 1] = name .. "." .. field end end end
+          end
+        end
+        return all`);
+      const known = Object.entries(api.globals).flatMap(([n, m]) => [n, ...Object.keys(api.classes[m.type]?.members ?? {}).map(f => `${n}.${f}`)]);
+      return { missing: run.value.filter(n => !known.includes(n) && !n.startsWith("__")), tooMany: known.filter(n => !run.value.includes(n)) };
+    });
+    check(`${name} the names of the library are those of a context`, differences.missing.length + differences.tooMany.length === 0, differences);
     check(`${name} no error in the page`, page.errors.length === 0, page.errors);
     if (shots) { await type(page, "local n = 1\nif n = 2 then\n  print(n)\nend\n"); await problemIs(page, "Line 2"); await page.screenshot({ path: `${shots}/editor-${name}.png` }); }
     await page.context().close();

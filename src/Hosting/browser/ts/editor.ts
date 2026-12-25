@@ -9,6 +9,8 @@ export interface Mark {
   endColumn: number | null;
 }
 
+import type { Api } from "./luacats.js";
+
 export interface ScriptEditor {
   readonly kind: "monaco" | "text box";
   value: string;
@@ -16,6 +18,8 @@ export interface ScriptEditor {
   onChange: () => void;
   /** Replaces the marks. A text box has none: the page shows the message below it. */
   mark(marks: Mark[]): void;
+  /** The names for completion and hover. A text box has neither. */
+  know(api: Api): void;
 }
 
 /** What ../monaco exports. */
@@ -31,6 +35,7 @@ export function textBoxEditor(box: HTMLTextAreaElement): ScriptEditor {
     set value(text) { box.value = text; editor.onChange(); },
     onChange: () => {},
     mark: () => {},
+    know: () => {},
   };
   box.oninput = () => editor.onChange();
   return editor;

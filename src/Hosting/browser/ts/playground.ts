@@ -92,6 +92,15 @@ function showProblem(error: HostError | null) {
   $("problem").textContent = place ? `Line ${place.line}${place.column !== null ? `, column ${place.column}` : ""}: ${message}` : "";
 }
 
+// The names for completion and hover, from wwwroot/api. Without the file there are none.
+async function know(file: string) {
+  try {
+    editor.know(await (await fetch(`./api/${file}.json`)).json());
+  } catch (e) {
+    console.warn(`No names for the editor, ${file}.json did not load:`, e);
+  }
+}
+
 const checker = new Checker(() => options(), showProblem);
 
 function textChanged() {
@@ -221,7 +230,10 @@ async function main() {
 
   // After the runtime, so that the first load is no larger (test/budget.mjs).
   const monaco = await loadMonaco($<HTMLTextAreaElement>("source"), $("editor"));
-  if (monaco) editor = monaco;
+  if (monaco) {
+    editor = monaco;
+    await know("library");
+  }
   editor.onChange = textChanged;
   textChanged();
   (window as any).playground = { get editor() { return editor; } };   // used by test/editor.mjs

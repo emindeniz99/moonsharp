@@ -192,6 +192,13 @@ namespace JsEngine
 			return v != null && v.Assigned && Uses(then, v, true) ? Move(Temporary(), r) : r;
 		}
 
+		// Whether a call of something can change a variable that this function only reads.
+		bool MayChange(Identifier id)
+		{
+			Variable v = Of(id);
+			return v == null || id.Dynamic || InCell(v) || !IsOwn(v) && !ByValue(v);
+		}
+
 		int RegisterBefore(Expression e, Node then)
 		{
 			int r = OperandBefore(e, then);
@@ -598,26 +605,6 @@ namespace JsEngine
 			return b != null && b.Operator == Operator.Add && depth <= DeepLook && (IsText(b.Right, depth + 1) || IsText(b.Left, depth + 1));
 		}
 
-		// Whether an expression can give more than a number, a text and such.
-		static bool CanBeObject(Expression e)
-		{
-			switch (e.Kind)
-			{
-				case NodeKind.StringLiteral:
-				case NodeKind.NumericLiteral:
-				case NodeKind.BigIntLiteral:
-				case NodeKind.BooleanLiteral:
-				case NodeKind.NullLiteral:
-				case NodeKind.TemplateLiteral:
-				case NodeKind.UnaryExpression:
-				case NodeKind.UpdateExpression:
-				case NodeKind.BinaryExpression:
-					return false;
-				default:
-					return true;
-			}
-		}
-
 		// Whether an expression neither calls nor changes anything, nor sees a change.
 		bool IsQuiet(Expression e, int depth = 0)
 		{
@@ -638,7 +625,7 @@ namespace JsEngine
 				case NodeKind.BinaryExpression:
 					{
 						var b = (BinaryExpression)e;
-						return depth < 6 && !CanBeObject(b.Left) && !CanBeObject(b.Right) && IsQuiet(b.Left, depth + 1) && IsQuiet(b.Right, depth + 1);
+						return depth < 6 && IsSimple(b.Left) && IsSimple(b.Right) && IsQuiet(b.Left, depth + 1) && IsQuiet(b.Right, depth + 1);
 					}
 				default:
 					return false;
@@ -660,10 +647,10 @@ namespace JsEngine
 				// `${list} ${list.sort()}`: an object is asked for its text before the next part runs, and the first two of a sum after both are there.
 				if (k < active && (asText || k > 0))
 				{
-					if (!asText && k == 1 && CanBeObject(parts[0]))
+					if (!asText && k == 1 && !IsSimple(parts[0]))
 						Emit(Op.ToOperand, m_Next - 2, 0, 0);
 
-					if (CanBeObject(parts[k]))
+					if (!IsSimple(parts[k]))
 						Emit(Op.ToOperand, m_Next - 1, asText ? 1 : 0, 0);
 				}
 
@@ -686,8 +673,8 @@ namespace JsEngine
 		{
 			switch (e.Kind)
 			{
-				case NodeKind.NumericLiteral: case NodeKind.StringLiteral: case NodeKind.BooleanLiteral: case NodeKind.NullLiteral: case NodeKind.TemplateLiteral: case NodeKind.UpdateExpression: case NodeKind.UnaryExpression:
-				case NodeKind.BinaryExpression:
+				case NodeKind.NumericLiteral: case NodeKind.StringLiteral: case NodeKind.BooleanLiteral: case NodeKind.NullLiteral: case NodeKind.BigIntLiteral: case NodeKind.TemplateLiteral: case NodeKind.UpdateExpression:
+				case NodeKind.UnaryExpression: case NodeKind.BinaryExpression:
 					return true;
 				default:
 					return false;
@@ -915,8 +902,8 @@ namespace JsEngine
 		{
 			var r = new Reference { IsSuper = m.Object.Kind == NodeKind.Super, IsMade = true };
 			// The key can change the variable of the object, and `then` that of both.
-			Node after = m.Computed ? then != null && m.Property.Kind != NodeKind.StringLiteral && m.Property.Kind != NodeKind.NumericLiteral
-				? new SequenceExpression { Expressions = new[] { m.Property, then as Expression } } : (Node)m.Property : then;
+			bool isLiteral = m.Computed && (m.Property.Kind == NodeKind.StringLiteral || m.Property.Kind == NodeKind.NumericLiteral);
+			Node after = !m.Computed || isLiteral && then != null ? then : then != null ? new SequenceExpression { Expressions = new[] { m.Property, then as Expression } } : (Node)m.Property;
 
 			if (r.IsSuper)
 				r.Object = This(objectTo);
@@ -1289,7 +1276,7 @@ namespace JsEngine
 			return Op.CallUp;
 		}
 
-		// Which function of Math this is a call of, or -1. Math is asked for after the arguments, which only a script that changes it in them could see.
+		// Which function of Math this is a call of, or -1. Its arguments call nothing else, so nobody sees that Math is asked for after them.
 		int MathOf(Expression callee, Expression[] arguments)
 		{
 			var m = callee as MemberExpression;
@@ -1328,11 +1315,12 @@ namespace JsEngine
 					return IsWithoutCalls(e, depth);
 			}
 		}
+
 		void MathCall(MemberExpression callee, Expression[] arguments, int math, int f, int to)
 		{
 			// The operands stand above the places that the call wants.
 			Temporary(arguments.Length);
-			int a = arguments.Length == 0 ? 0 : arguments.Length == 1 ? Operand(arguments[0]) : OperandBefore(arguments[0], arguments[1]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+			int a = arguments.Length > 0 ? Operand(arguments[0]) : 0, b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
 			Emit(Op.MathCall, to, a, b, math);
 			int position = m_Position;
 			m_Position = callee.Object.Start;
@@ -1679,7 +1667,7 @@ namespace JsEngine
 					int key = text != null ? ~Constant(Value.Of(text)) : Expr(p.Key, Temporary());
 
 					// An object as the key becomes a text before the value is looked at.
-					if (text == null && !IsPlain((Expression)p.Value) && p.Key.Kind != NodeKind.StringLiteral && p.Key.Kind != NodeKind.NumericLiteral && !(p.Value is FunctionNode))
+					if (text == null && (!IsPlain((Expression)p.Value) || p.Value.Kind == NodeKind.Identifier && MayChange((Identifier)p.Value)) && p.Key.Kind != NodeKind.StringLiteral && p.Key.Kind != NodeKind.NumericLiteral && !(p.Value is FunctionNode))
 						Emit(Op.ToKey, key, 0, 0);
 
 					int value = p.PropertyKind == PropertyKind.Init && !UsesSuper(p.Value) ? Named((Expression)p.Value, text, -1) : Register((Expression)p.Value);

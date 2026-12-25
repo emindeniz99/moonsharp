@@ -45,7 +45,8 @@ The module `NAME`, whose folder, assembly and symbol follow from it: `size.sh`, 
    of `Components/JsEngine.Unity.asmdef`, which Unity skips while the tick is off. `Unity/check.sh` fails without the first and the last.
 6. What the module calls in the engine has to be `internal`. Make a **method** internal that was private: it costs nothing. A **field** can cost: one `internal readonly Name` was a type record more, 88 bytes in
    every game. `NameOf("prototype", true)` gives the same name.
-7. The state of a module is one object that its functions hold, as `TemporalLibrary` is, and never a static field. It may add others: `JsTemporal` installs the big integers when the host did not.
+7. The state of a module is one object that its functions hold, as `TemporalLibrary` is, and never a static field. If a script can make it
+   grow, it is an `IHeld` that counts itself: the memory limit finds it as the target of a function that uses nothing but `this`. It may add others: `JsTemporal` installs the big integers when the host did not.
 8. Measure `none-Minimal` and `none-Experimental` before and after: machine code, file and metadata have to be the same to the byte.
 
 The rest is as for any library function: [Writing a library function](../README.md#writing-a-library-function).

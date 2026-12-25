@@ -381,9 +381,17 @@ namespace JsEngine
 				if (!r.OpenFlat(c, true, "Iterator.from"))
 					return false;
 
-				for (JsObject o = r.ObjectOf(ref r.Stack[c]).Shape.Proto; o != null; o = r.Above(o))
+				for (JsObject o = r.ObjectOf(ref r.Stack[c]); ;)
+				{
+					if (!r.Work(1) || !r.PrototypeOf(o, out o))
+						return false;
+
+					if (o == null)
+						break;
+
 					if (o == r.IteratorProto)
 						return r.Return(to, r.Stack[c]);
+				}
 
 				r.Charge(PlainObject.Bytes + 56);
 				return r.Return(to, new PlainObject(r.RootOf(r.m_WrapProto)) { Data = new WrappedIterator { Source = r.Stack[c], Next = r.Stack[c + 1] } });

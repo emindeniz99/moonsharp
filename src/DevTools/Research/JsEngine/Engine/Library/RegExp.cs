@@ -349,7 +349,7 @@ namespace JsEngine
 				flags = flags.IsUndefined ? r.Stack[c + 1] : flags;
 			}
 
-			return r.MakePattern(source, flags, out p) && r.Return(to, r.MakeRegExp(p));
+			return r.ReadPrototype(r.RegExpProto) && r.MakePattern(source, flags, out p) && r.Return(to, r.MakeRegExp(p));
 		}
 
 		bool MakePattern(Value source, Value flags, out Pattern p)
@@ -720,7 +720,7 @@ namespace JsEngine
 				Value self = Value.Of(Matcher);
 				bool found;
 
-				if (r.IsUntouched(ref self))
+				if (r.IsUntouched(ref self) && ((Pattern)Matcher.Data).Moves)
 				{
 					var p = (Pattern)Matcher.Data;
 

@@ -42,6 +42,5 @@ COPY src/MoonSharp.SourceGenerator src/MoonSharp.SourceGenerator/
 COPY src/MoonSharp.VsCodeDebugger src/MoonSharp.VsCodeDebugger/
 COPY src/TestRunners/ConsoleTestRunner src/TestRunners/ConsoleTestRunner/
 COPY src/TestRunners/DotNetCoreTestRunner src/TestRunners/DotNetCoreTestRunner/
-COPY src/moonsharp_ci.sln src/moonsharp_ci.sln
 
 ENTRYPOINT ["sh", "/build/ci.sh"]

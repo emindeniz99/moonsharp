@@ -88,6 +88,7 @@ namespace JsEngine
 	{
 		public string Name; // one name for one module: a path. import.meta.url, and what is given back as the referrer
 		public string Text;
+		public byte[] Bytes; // compiled code in place of the text
 		public bool IsTypeScript;
 	}
 
@@ -260,7 +261,7 @@ namespace JsEngine
 			if (m_Modules.TryGetValue(key, out m))
 				return true;
 
-			if (!MayCompile(source.Text))
+			if (source.Text != null && !MayCompile(source.Text))
 				return false;
 
 			m = new Module { Name = source.Name };
@@ -268,6 +269,9 @@ namespace JsEngine
 			if (type != null)
 			{
 				int own, before;
+
+				if (source.Text == null)
+					return FailType(source.Name + " is bytecode and no text");
 
 				if (!Hold(6, out own, out before))
 					return false;
@@ -294,9 +298,16 @@ namespace JsEngine
 				return ok;
 			}
 
+			string text = source.Text, name;
+			bool isTypeScript = source.IsTypeScript;
+
+			if (text == null && LoadBytecode(source.Bytes, source.Name, m, out text, out isTypeScript, out name) == null && (text == null || !MayCompile(text)))
+				return false;
+
 			try
 			{
-				Compiler.CompileModule(this, m, source.Text, source.IsTypeScript);
+				if (text != null)
+					Compiler.CompileModule(this, m, text, isTypeScript);
 			}
 			catch (JsError e)
 			{
@@ -408,7 +419,13 @@ namespace JsEngine
 
 			bool twice = false;
 			cell = Resolve(from, c.Name, new HashSet<string>(), ref twice);
-			return cell != null || FailRefused(Compiler.RefusedAt("The requested module '" + m.Requests[c.From] + "' " + (twice ? "contains conflicting star exports for name '" + c.Name + "'" : "does not provide an export named '" + c.Name + "'"), c.At, m.Code.Source, m.Name));
+
+			if (cell != null)
+				return true;
+
+			var error = new Parsing.ParseError { Message = "The requested module '" + m.Requests[c.From] + "' " + (twice ? "contains conflicting star exports for name '" + c.Name + "'" : "does not provide an export named '" + c.Name + "'"), Offset = c.At };
+			Places.LineOf(m.Code, c.At, out error.Line, out error.Column);
+			return FailRefused(Compiler.Refused(error, m.Name));
 		}
 
 		// The variable that a module exports as this, wherever it is from.

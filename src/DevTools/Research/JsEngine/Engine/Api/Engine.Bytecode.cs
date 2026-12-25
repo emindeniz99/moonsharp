@@ -1,0 +1,153 @@
+using System;
+using System.IO;
+using System.Runtime.ExceptionServices;
+
+namespace JsEngine
+{
+	/// <summary>What <see cref="CompiledScript.Save"/> writes besides the code itself. Each has what the one before it has.</summary>
+	public enum JsBytecode
+	{
+		/// <summary>Only the code: an error names the file and no line.</summary>
+		Code,
+		/// <summary>Errors have their line and column.</summary>
+		Places,
+		/// <summary>The text of the script too: errors name what was called, functions show their text, and a debugger, <see cref="Engine.Reload"/> and <c>eval</c> work.</summary>
+		Source,
+	}
+
+	public sealed partial class Engine
+	{
+		/// <summary>
+		/// Reads a module without running it and without what it imports, only to <see cref="CompiledScript.Save"/> it. <see cref="EngineOptions.ModuleLoader"/> gives the bytes to an engine as
+		/// <c>new JsSource(name, bytes)</c>. A mistake in its syntax is an exception here.
+		/// </summary>
+		public CompiledScript CompileModule(string code, string name)
+		{
+			if (code == null || name == null)
+				throw new ArgumentNullException(code == null ? nameof(code) : nameof(name));
+
+			return Compile(code, null, name, new Module { Name = name });
+		}
+
+		/// <summary>
+		/// What <see cref="CompiledScript.Save"/> wrote, without reading any text. A JsException if it is damaged or from another version of the engine: see <see cref="CanLoad"/>. The bytes are read
+		/// while the script runs, so they must not change. They can do what a text can do and are as little to be trusted: take them only from whom you would take a script.
+		/// </summary>
+		public CompiledScript Load(byte[] bytes)
+		{
+			if (bytes == null)
+				throw new ArgumentNullException(nameof(bytes));
+
+			return Compile(null, bytes, null, null);
+		}
+
+		/// <summary>Whether these bytes are from <see cref="CompiledScript.Save"/> of a version whose files this one reads. If not, give the engine the text. Damage is found only by <see cref="Load"/>.</summary>
+		public static bool CanLoad(byte[] bytes) { return bytes != null && BytecodeFile.VersionOf(bytes) == Bytecode.Version; }
+
+		// What a function of a damaged file did, as an error; an exception of the host's own code goes on as it is.
+		JsException DamageIn(Exception e)
+		{
+			if (m_Runtime == null || m_Runtime.InHost || e is OutOfMemoryException)
+				ExceptionDispatchInfo.Capture(e).Throw();
+
+			string text = e is DamagedException ? e.Message : "The bytecode of a script is damaged";
+			return new JsException(new JsError(text) { Text = text, ScriptStack = "" }, default(JsValue), false, e);
+		}
+
+		internal byte[] Write(JsFunction script, Module module, JsBytecode parts)
+		{
+			FunctionCode code = module != null ? module.Code : script.Code;
+			FunctionCode evals = Evals(code);
+
+			if (evals == null)
+				return BytecodeWriter.Write(Used, code, module, parts);
+
+			if (parts == JsBytecode.Source && code.Source != null)
+				return BytecodeWriter.WriteText(code.Source, code.File, module != null);
+
+			int pc = Array.FindIndex(evals.Code, i => i.Op == Op.Site), line, column;
+			Places.LineOf(evals, Places.Find(evals.Places, pc), out line, out column);
+			throw new JsException(Compiler.Refused(new Parsing.ParseError { Message = "eval(..) by its name reads the variables around it and needs the text of the script: save it with JsBytecode.Source", Line = line, Column = column }, code.File),
+				default(JsValue), false, null);
+		}
+
+		// The first function in it that calls eval by its name.
+		static FunctionCode Evals(FunctionCode code)
+		{
+			if (code.Sites.Length > 0)
+				return code;
+
+			foreach (FunctionCode inner in code.Functions)
+			{
+				FunctionCode found = Evals(inner);
+
+				if (found != null)
+					return found;
+			}
+
+			return null;
+		}
+	}
+
+	sealed partial class Runtime
+	{
+		public bool HasBytecode; // some of its code came from a file, so that an exception of .NET can be the file's fault
+		public bool InHost; // what runs now is not the engine
+
+		// The script or the module (into) of a file. Null: Error says why. A file that has its text can give that instead.
+		public JsFunction LoadBytecode(byte[] bytes, string name, Module into, out string text, out bool isTypeScript, out string fileName)
+		{
+			string wrong = null;
+			JsFunction made = null;
+			text = null;
+			isTypeScript = false;
+			fileName = name;
+
+			// What is made of a file while it is read: some of it is there until its first function has run.
+			if (!Room(200 + 2L * bytes.Length))
+				return null;
+
+			try
+			{
+				var file = new BytecodeFile(this, bytes, name);
+				fileName = file.Name;
+
+				if (file.IsModule != (into != null))
+					wrong = file.Name + (into != null ? " is bytecode of a script and not of a module" : " is bytecode of a module: give it to EngineOptions.ModuleLoader");
+				else if (file.IsText || (m_Debugger != null || HotReload) && file.Source != null)
+				{
+					text = file.Source;
+					isTypeScript = file.IsTypeScript;
+				}
+				else
+				{
+					HasBytecode = true;
+					made = into == null ? file.Script() : file.Into(into) ? new JsFunction() : null;
+
+					if (made == null)
+						return null; // a limit
+				}
+			}
+			catch (JsError e)
+			{
+				wrong = e.Text ?? e.Message; // a name that is declared already
+			}
+			catch (DamagedException e)
+			{
+				wrong = e.Message;
+			}
+			catch (Exception e) when (!(e is OutOfMemoryException))
+			{
+				wrong = "The bytecode" + (name != null ? " of " + name : "") + " is damaged";
+			}
+
+			return wrong == null ? made : FailLoad(wrong);
+		}
+
+		JsFunction FailLoad(string wrong)
+		{
+			Fail(wrong.StartsWith("SyntaxError: ", StringComparison.Ordinal) ? "SyntaxError" : "Error", wrong.StartsWith("SyntaxError: ", StringComparison.Ordinal) ? wrong.Substring(13) : wrong);
+			return null;
+		}
+	}
+}

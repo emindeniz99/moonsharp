@@ -223,9 +223,18 @@ namespace JsEngine
 	{
 		public int CopiedBytes; // of a copy with other private names
 
+		// Of a file with compiled code, else null. Until its first call only what a closure needs is there.
+		public BytecodeFile From;
+		public int Index, BodyAt, PlacesAt;
+		public bool IsUnread;
+		public object Record; // of a script: its ScriptRecord
+
 		// The same code for a class that is made again: its private names are new ones.
 		public FunctionCode With(Dictionary<Name, Name> names)
 		{
+			if (IsUnread)
+				From.Read(this, false);
+
 			FunctionCode[] functions = System.Array.ConvertAll(Functions, f => f.With(names));
 			bool changes = false;
 
@@ -267,11 +276,13 @@ namespace JsEngine
 		public Value[] K;
 		public Name[] Names; // of the caches
 		public PropertyCache[] Caches;
-		public byte[] Places; // of the instructions in the source, packed: Places.Find
+		byte[] m_Places;
+		public byte[] Places { get { return m_Places ?? (m_Places = From.PlacesOf(this)); } set { m_Places = value; } } // of the instructions in the source, packed: Places.Find
 		public string File;
 		public bool IsTop; // the code of a file
 		public Handler[] Handlers;
-		public string Source;
+		string m_Source;
+		public string Source { get { return m_Source ?? (From != null ? From.Source : null); } set { m_Source = value; } } // null for a file without it
 		public int Start, End; // in the source
 		public FunctionCode[] Functions;
 		public EvalSite[] Sites; // of its calls of eval
@@ -299,8 +310,9 @@ namespace JsEngine
 		// A script can make functions out of texts, as many and as long as it likes.
 		public void Visit(MemoryMeter meter)
 		{
-			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + Places.Length + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length);
-			meter.Add(Source);
+			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + (m_Places != null ? m_Places.Length : 0) + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length);
+			meter.Add(m_Source);
+			meter.Add(From);
 			meter.Add(K, K.Length);
 
 			foreach (FunctionCode inner in Functions)

@@ -179,7 +179,7 @@ static class App
 				runtime.ModuleLoader = (specifier, referrer) =>
 				{
 					string path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(referrer.Length > 0 ? referrer : args[1])), specifier));
-					return File.Exists(path) ? new ModuleSource { Name = path, Text = File.ReadAllText(path), IsTypeScript = path.EndsWith("ts") } : null;
+					return ThroughBytecode.Module(File.Exists(path) ? new ModuleSource { Name = path, Text = File.ReadAllText(path), IsTypeScript = path.EndsWith("ts") } : null);
 				};
 
 				if (args[1].EndsWith(".mjs") || args[1].EndsWith(".mts"))
@@ -194,7 +194,7 @@ static class App
 					return 0;
 				}
 
-				Value result = runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1]));
+				Value result = ThroughBytecode.Evaluate(runtime, File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1]));
 				runtime.RunJobs();
 				Console.WriteLine(runtime.TextOf(result.IsFunction ? runtime.CallFunction((JsFunction)result.Object, Value.Undefined) : result));
 				return 0;
@@ -213,7 +213,8 @@ static class App
 			foreach (string path in Directory.GetFiles(args[1], "*.*", SearchOption.AllDirectories))
 				texts[Path.GetRelativePath(args[1], path).Replace('\\', '/')] = File.ReadAllText(path);
 
-			runtime.ModuleLoader = new GameFiles(texts).Load;
+			var files = new GameFiles(texts);
+			runtime.ModuleLoader = (specifier, referrer) => ThroughBytecode.Module(files.Load(specifier, referrer));
 			runtime.UnhandledRejection = v => Console.WriteLine(runtime.ErrorFor(v).Message);
 			JsObject main = runtime.ImportModule(args[2]);
 			runtime.RunJobs();
@@ -227,7 +228,7 @@ static class App
 
 		if (args[0] == "error") // what C# gets for the error of a script
 		{
-			try { runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1])); }
+			try { ThroughBytecode.Evaluate(runtime, File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1])); }
 			catch (JsError e)
 			{
 				// Without the lines of the engine; .NET and IL2CPP indent them differently.
@@ -264,8 +265,8 @@ static class App
 
 		if (args[0] == "log") // what console.log of each value of an object costs, with a host that does nothing with the text: the first time, the best of 20, and garbage
 		{
-			var values = (JsObject)runtime.Evaluate(File.ReadAllText(args[1])).Object;
-			var log = (JsFunction)runtime.Evaluate("(function (v) { console.log(v); })").Object;
+			var values = (JsObject)ThroughBytecode.Evaluate(runtime, File.ReadAllText(args[1])).Object;
+			var log = (JsFunction)ThroughBytecode.Evaluate(runtime, "(function (v) { console.log(v); })").Object;
 
 			for (int k = 0; k < values.Shape.Count; k++)
 			{
@@ -288,7 +289,7 @@ static class App
 				Console.WriteLine(values.Shape.KeyOf(k).Text.PadRight(16) + first.ToString("F3").PadLeft(9) + best.ToString("F3").PadLeft(9) + " ms" + (bytes / 1024).ToString().PadLeft(8) + " KB" + characters.ToString().PadLeft(8) + " characters");
 			}
 
-			var many = (JsFunction)runtime.Evaluate("(function (v) { const n = 1000; for (let k = 0; k < n; k++) { console.log('enemy', k, v); console.debug('%s has %d', 'x', k); console.error(v); console.count(); console.assert(false, v); console.table(v); console.group('g'); console.groupEnd(); console.dir(v); console.trace(v); console.time('t'); console.timeEnd('t'); } })").Object;
+			var many = (JsFunction)ThroughBytecode.Evaluate(runtime, "(function (v) { const n = 1000; for (let k = 0; k < n; k++) { console.log('enemy', k, v); console.debug('%s has %d', 'x', k); console.error(v); console.count(); console.assert(false, v); console.table(v); console.group('g'); console.groupEnd(); console.dir(v); console.trace(v); console.time('t'); console.timeEnd('t'); } })").Object;
 			runtime.Console = null;
 			runtime.CallFunction(many, Value.Undefined, values.Slot(0));
 			long before = GC.GetAllocatedBytesForCurrentThread();
@@ -310,7 +311,7 @@ static class App
 			double made = Since(ref began);
 			string text = File.ReadAllText(args[1]);
 			began = Stopwatch.GetTimestamp();
-			Value programs = runtime.Evaluate(text);
+			Value programs = ThroughBytecode.Evaluate(runtime, text);
 			double loaded = Since(ref began);
 			var each = (JsObject)programs.Object;
 			double[] steps = new double[2];
@@ -356,7 +357,7 @@ static class App
 		bool check = args[0] == "check";
 		int repetitions = check ? 1 : int.Parse(args[2]);
 		double scale = check ? 0.05 : double.Parse(args[3], CultureInfo.InvariantCulture);
-		var games = (JsObject)runtime.Evaluate(File.ReadAllText(args[1])).Object;
+		var games = (JsObject)ThroughBytecode.Evaluate(runtime, File.ReadAllText(args[1])).Object;
 
 		for (int g = 0; g < games.Shape.Count; g++)
 		{

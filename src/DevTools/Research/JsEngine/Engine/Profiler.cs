@@ -509,7 +509,7 @@ namespace JsEngine
 			static int LineOf(FunctionCode code, int position)
 			{
 				int line, column;
-				Places.LineOf(code.Source, position, out line, out column);
+				Places.LineOf(code, position, out line, out column);
 				return line;
 			}
 
@@ -645,7 +645,7 @@ namespace JsEngine
 
 				if (n.Code != null)
 				{
-					Places.LineOf(n.Code.Source, n.Code.Start, out line, out column);
+					Places.LineOf(n.Code, n.Code.Start, out line, out column);
 					url = folder == null ? n.Code.File : "file://" + (folder.StartsWith("/", StringComparison.Ordinal) ? "" : "/") + folder.Replace('\\', '/').TrimEnd('/') + "/" + n.Code.File;
 				}
 

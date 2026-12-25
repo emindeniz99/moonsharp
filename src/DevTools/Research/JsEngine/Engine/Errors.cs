@@ -115,6 +115,35 @@ namespace JsEngine
 			}
 		}
 
+		// 0 when a file with compiled code does not say it.
+		public static void LineOf(FunctionCode code, int position, out int line, out int column)
+		{
+			if (code.From != null)
+				code.From.LineOf(position, out line, out column);
+			else
+				LineOf(code.Source, position, out line, out column);
+		}
+
+		// Where each line but the first begins.
+		public static int[] Lines(string source)
+		{
+			var starts = new Rows<int>();
+
+			for (int k = 0; k < source.Length; k++)
+				if (EndsLine(source, k))
+					starts.Add(k + 1);
+
+			return starts.ToArray();
+		}
+
+		static bool EndsLine(string source, int k)
+		{
+			char c = source[k];
+			return c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r' && !(k + 1 < source.Length && source[k + 1] == '\n');
+		}
+
+		public static string Text(string file, int line, int column) { return line > 0 ? file + ":" + line + ":" + column : file; }
+
 		// Both from 1.
 		public static void LineOf(string source, int position, out int line, out int column)
 		{
@@ -122,15 +151,11 @@ namespace JsEngine
 			int start = 0;
 
 			for (int k = 0; k < position && k < source.Length; k++)
-			{
-				char c = source[k];
-
-				if (c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r' && !(k + 1 < source.Length && source[k + 1] == '\n'))
+				if (EndsLine(source, k))
 				{
 					line++;
 					start = k + 1;
 				}
-			}
 
 			column = position - start + 1;
 		}
@@ -347,8 +372,8 @@ namespace JsEngine
 		static string PlaceOf(FunctionCode code, int pc)
 		{
 			int line, column;
-			Places.LineOf(code.Source, Places.Find(code.Places, Math.Max(pc, 0)), out line, out column);
-			return code.File + ":" + line + ":" + column;
+			Places.LineOf(code, Places.Find(code.Places, Math.Max(pc, 0)), out line, out column);
+			return Places.Text(code.File, line, column);
 		}
 
 		// ---- the text in the source of what was called, taken apart or iterated, for "a.b(...).c is not a function": only when there is such an error ----
@@ -538,6 +563,10 @@ namespace JsEngine
 		static string SourceAt(FunctionCode code, int pc)
 		{
 			string s = code.Source;
+
+			if (s == null)
+				return code.Code[pc].Op == Op.Call || code.Code[pc].Op == Op.New ? NameOf(code, pc, code.Code[pc].A) : Something;
+
 			int at = Places.Find(code.Places, pc), end = at, start;
 
 			if (string.CompareOrdinal(s, at, "new", 0, 3) == 0 && at + 3 < s.Length && !IsNamePart(s[at + 3]))
@@ -561,6 +590,23 @@ namespace JsEngine
 			return TextBefore(s, end, 0, out start);
 		}
 
+		// The same without the source, from the instructions that put it into the register: the names of variables are not in the code, those of globals and properties are.
+		static string NameOf(FunctionCode code, int pc, int register, int depth = 0)
+		{
+			for (int k = pc - 1; k >= 0 && depth < 10; k--)
+			{
+				Instr i = code.Code[k];
+
+				// Those that only look at it.
+				if (i.A != register || i.Op == Op.MathStart || i.Op == Op.MathEnd || i.Op == Op.KnownCall || i.Op == Op.JmpNullish)
+					continue;
+
+				return i.Op == Op.GetGlobal ? code.Names[i.C].ToString() : i.Op == Op.Self || i.Op == Op.GetField ? NameOf(code, k, i.B, depth + 1) + "." + code.Names[i.C] : Something;
+			}
+
+			return Something;
+		}
+
 		// The instruction that runs and its function, when it was not a function of C# that failed.
 		bool Running(out FunctionCode code, out int pc)
 		{
@@ -582,7 +628,7 @@ namespace JsEngine
 			int pc;
 			string what = null, value = v.Is(Tag.Null) ? "null" : "undefined";
 
-			if (Running(out code, out pc))
+			if (Running(out code, out pc) && code.Source != null)
 			{
 				string s = code.Source;
 				int k = Places.Find(code.Places, pc);
@@ -615,7 +661,7 @@ namespace JsEngine
 		{
 			FunctionCode code;
 			int pc;
-			string what = Running(out code, out pc) ? TextFrom(code.Source, Places.Find(code.Places, pc)) : null;
+			string what = Running(out code, out pc) && code.Source != null ? TextFrom(code.Source, Places.Find(code.Places, pc)) : null;
 			return FailType(what != null ? what + " is not iterable" : Described(ref v) + " is not iterable (cannot read property Symbol(Symbol.iterator))");
 		}
 
@@ -803,8 +849,8 @@ namespace JsEngine
 
 			FunctionCode code = f.Code;
 			int line, column;
-			Places.LineOf(code.Source, Places.Find(code.Places, pc), out line, out column);
-			string place = code.File + ":" + line + ":" + column;
+			Places.LineOf(code, Places.Find(code.Places, pc), out line, out column);
+			string place = Places.Text(code.File, line, column);
 			return new JsError(text + " (" + place + ")") { Text = text, Name = name, File = code.File, Line = line, Column = column, ScriptStack = stack ?? text + "\n    at " + place };
 		}
 	}

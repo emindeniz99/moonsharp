@@ -237,7 +237,7 @@ namespace JsEngine
 				case Op.RestProperties:
 					{
 						var but = new HashSet<object>();
-						int at, first = bp + i.C, count = i.N >= 0 ? i.N : (int)Stack[first++].Number;
+						int at, first = bp + i.C, count = i.N >= 0 ? i.N : Math.Min(function.FrameSize, (int)Stack[first++].Number);
 						Name name;
 
 						for (int k = 0; k < count; k++)

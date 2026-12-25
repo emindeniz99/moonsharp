@@ -84,15 +84,15 @@ static class Cases
 				else if (!links.TryGetValue(referrer + "\n" + specifier, out name))
 					return null;
 
-				return modules.TryGetValue(name, out text) ? new ModuleSource { Name = name, Text = text, IsTypeScript = true } : null;
+				return ThroughBytecode.Module(modules.TryGetValue(name, out text) ? new ModuleSource { Name = name, Text = text, IsTypeScript = true } : null);
 			};
-			runtime.Evaluate(prelude);
+			ThroughBytecode.Evaluate(runtime, prelude);
 
 			foreach (string[] p in runs)
 			{
 				if (p[2] != "1")
 				{
-					runtime.Evaluate(p[3], true, p[1]);
+					ThroughBytecode.Evaluate(runtime, p[3], true, p[1]);
 					runtime.RunJobs();
 					continue;
 				}

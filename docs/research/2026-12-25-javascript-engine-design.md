@@ -227,6 +227,73 @@ What of the trial must not go into the engine: errors as C# exceptions out of th
 calls count; a library function that returns a value struct; a function that is not an object; shapes whose keys are strings
 without attributes. Each is cheap to change now and touches every library function later.
 
+## A fifth way, found later: fork Jaunt (E)
+
+Jaunt (`AIDotNet/Jaunt`, MIT, `bca5307d` of 2026-12-24) was read after the advice above was written: `JsValue.cs`,
+`Runtime/Interpreter.cs` (the loop, 2,384 lines), `Compiler/BytecodeVerifier.cs`, the frame, the call, the limits, the notices
+and the history. Nothing was built or run. OneEcma (way F) was not read. Counts are of `src/Jaunt` (63,036 lines of C#).
+
+**It is the design of this note, finished** [C]. A 16-byte value of a reference and 64 bits with the number XORed into the
+NaN space (`JsValue.cs:24-35`); shapes with slots; a cache at each access with a counter for prototypes
+(`Interpreter.cs:183-222`, as the trial has it); register code; calls and returns inside one loop (`:1326`); `throw` to a
+table of handlers without a .NET exception (`:1469`); limits for work, time, depth, tracked bytes, text length and jobs
+(`JsEngineOptions.cs:21-47`), with 112 places in the library and runtime that charge; a check of every compiled function's
+operands and jump targets (`BytecodeVerifier.cs`). Its own table says 100,167 of 100,169 test262 variants pass with nothing
+skipped (`docs/test262-summary.md`) [S]; another session repeats that run.
+
+**What our rules do not allow in it** [C]:
+
+- **470 calls of `Unsafe`, 400 of them in the loop.** Every register and every operand is read by `Unsafe.Add` with no bounds
+  check (644 in `Interpreter.cs`), and 37 casts are `Unsafe.As`. The bounds rest on the verifier, which checks every register
+  operand against the function's count, and I found no way for a script to pass it a wrong index: there is no loading of
+  bytecode from a file. The casts rest on more. Eleven of them take what a register holds for an internal object
+  (`JsPrivateName` at `:1160`, `IteratorRecord` at `:2080`, `ForInIterator` at `:2092`, an object without a test of its tag
+  at `:465` and `:515`) because the compiler put it there, and the verifier does not check types. A new frame clears only
+  its parameters and declared variables; "every other register is written before it is read" (`:1355`). So a fault of the
+  compiler's register allocation, the kind that the trial's random programs found four times in a day, is here a wrong cast
+  and a read of another object's memory, where in safe code it is a wrong result or an exception.
+- **.NET 10 and C# 14 only** (`Directory.Build.props`). Unity compiles C# 9 against `netstandard2.1`: 118 files with
+  file-scoped namespaces, 52 `required`, 47 records, primary constructors, 252 uses of `Span<`, `Vector128`,
+  `MemoryMarshal.GetArrayDataReference`. Mechanical for most, and it touches every file.
+- **The library throws**: 290 `throw new` and 189 `catch` in the engine. An error of a built-in function is a .NET exception
+  that the loop catches outside (`RunGuarded`, `:1515`).
+- **Acornima is the parser** (374 KB), and TypeScript is erased to JavaScript text before it (`TypeScriptEraser.cs`, with a
+  source map beside it): the second pass that part 5a rules out.
+- **`Intl` asks the platform's ICU**, which a phone build of Unity does not offer in that way. `Temporal`, WebAssembly,
+  `ShadowRealm` and shared memory are in the same DLL.
+- Its second speed, a compiler to IL (`Jaunt.Jit`, `Reflection.Emit`), cannot run as IL2CPP code.
+
+**Licence** [C]: `THIRD_PARTY_NOTICES.md` names Acornima with its notice, the platform ICU and the Unicode data behind the
+two generated files, and says that no code of another engine was copied. A search for "ported from", "based on", "adapted
+from" and "copyright" in the sources found nothing that contradicts it. A search does not prove it.
+
+**How it is made** [C]: one author name in the history, up to 67 commits a day, merges of work trees named after agents,
+"fixes from a fifth independent audit", a release a day in the last days. The messages say what was measured. 300 unit
+tests in 10,004 lines beside the test262 runner with a list of known failures. Recent work is the IL compiler and `Intl`,
+neither of which we would take.
+
+**Verdict: C stays, and Jaunt becomes its first source of parts and its second judge.** The reasons:
+
+1. What a fork must rewrite is what C writes anyway. The loop (to safe code), the parser (for size and for TypeScript in
+   one pass), the binding to C# (ours is generated) and the language version are the core and the border; after that the
+   fork shares no file with its upstream that still merges, so it is a copy taken once, not a fork that follows.
+2. What a fork keeps can be taken into C as well: the compiler's knowledge of the language (`CodeGen*`, `Scopes`, about
+   6,000 lines), the built-in functions (about 25,000 lines without `Intl`, `Temporal` and WebAssembly), the regular
+   expression engine, modules and promises. Unlike Jint's, they are written against a struct value with our layout, so
+   moving a file is a change of the calling convention (a result written in place and an error as a return value, where
+   Jaunt returns and throws) and not a rewrite. That is the largest and least certain part of the estimate, the library and
+   what test262 finds in it, made much cheaper. MIT allows it with the notice kept.
+3. The trial is safe C# 9, measured as IL2CPP code, and takes 0.80 of Jaunt's time on .NET 10 where Jaunt has `Unsafe` [S].
+   Jaunt made safe would be slower by a share that nobody has measured, and as IL2CPP code it has not run at all.
+
+**What would change the verdict to E**, all three, from the sessions that measure them: Jaunt converted to safe C# 9 runs as
+IL2CPP code within 1.1 of the trial over the nine games; its test262 result is repeated by us; and the DLL without `Intl`,
+`Temporal` and WebAssembly, with its parser, stays under the size of part 6. Then the copy is taken whole and the trial's
+loop goes into it, instead of its library coming into ours.
+
+**Not done**: nothing built, run or attacked; `Jaunt.Jit`, the built-in functions, the regular expression engine and the
+tests' content were counted, not read; the history was a shallow clone (159 commits from 2026-11-07).
+
 ## The design
 
 For each part: what QuickJS-ng does, what fits C# under IL2CPP, the choice, the cost.

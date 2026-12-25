@@ -249,25 +249,41 @@ namespace JsEngine
 				m_Runtime.Charge(24 + 2 * Length);
 				var characters = new char[Length];
 				int end = Length;
-				var open = new Stack<object>();
-				open.Push(this);
+				Stack<object> open = null;
+				object part = this;
 
-				// From the end: the left side is the long one, and stays a small stack that way.
-				while (open.Count > 0)
+				// From the end: the left side is the long one, and what is on the right is nearly always a text.
+				while (true)
 				{
-					object part = open.Pop();
 					var rope = part as Rope;
 
 					if (rope != null && rope.m_Right != null)
 					{
-						open.Push(rope.m_Left);
-						open.Push(rope.m_Right);
+						if (rope.m_Right is string)
+						{
+							var last = (string)rope.m_Right;
+							end -= last.Length;
+							last.CopyTo(0, characters, end, last.Length);
+							part = rope.m_Left;
+						}
+						else
+						{
+							open = open ?? new Stack<object>();
+							open.Push(rope.m_Left);
+							part = rope.m_Right;
+						}
+
 						continue;
 					}
 
 					string s = rope != null ? (string)rope.m_Left : (string)part;
 					end -= s.Length;
 					s.CopyTo(0, characters, end, s.Length);
+
+					if (open == null || open.Count == 0)
+						break;
+
+					part = open.Pop();
 				}
 
 				m_Left = new string(characters);

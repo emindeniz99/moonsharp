@@ -70,7 +70,14 @@ namespace JsEngine
 				if (r.ReadInt32() != Magic)
 					throw new InvalidDataException("these are no scripts of JsScripts.ToBytes");
 
-				byte[] hash = r.ReadBytes(32), signature = r.ReadBytes(Math.Max(0, r.ReadInt32())), content = r.ReadBytes(data.Length);
+				byte[] hash = r.ReadBytes(32);
+				int length = r.ReadInt32();
+
+				// ReadBytes makes the whole array before it reads, and one wrong bit here can ask for 2 GB.
+				if (length < 0 || length > data.Length)
+					throw new InvalidDataException("the scripts are damaged: their hash is another one");
+
+				byte[] signature = r.ReadBytes(length), content = r.ReadBytes(data.Length);
 
 				if (!Same(hash, Hash(content)))
 					throw new InvalidDataException("the scripts are damaged: their hash is another one");
@@ -87,7 +94,7 @@ namespace JsEngine
 
 				return new JsScripts(version, files);
 			}
-			catch (Exception e) when (e is EndOfStreamException || e is FormatException)
+			catch (Exception e) when (e is IOException || e is FormatException)
 			{
 				throw new InvalidDataException("the scripts are damaged: something is missing");
 			}

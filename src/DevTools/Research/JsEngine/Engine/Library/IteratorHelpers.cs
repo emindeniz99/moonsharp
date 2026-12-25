@@ -32,7 +32,7 @@ namespace JsEngine
 					return 0;
 
 				// One helper of another of another: the loop asks them without a call that would count.
-				if (r.m_NativeDepth >= MaxNativeDepth)
+				if (r.IsTooDeep)
 					return r.Fail("RangeError", "Maximum call stack size exceeded") ? 1 : -1;
 
 				m_Runs = true;

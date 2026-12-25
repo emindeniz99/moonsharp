@@ -17,7 +17,7 @@ namespace JsEngine
 
 		/// <summary>
 		/// Runs these files in place of those of the game with the same path. A mistake in the syntax of one of them is an exception here, and nothing has changed. Else all
-		/// scripts start again with the next frame, as when a file changes in the editor: onDestroy(), a new object, start(). If a script fails until each has had its first
+		/// scripts start again with the next frame, and nothing is kept: onDestroy(), a new object, start(). If a script fails until each has had its first
 		/// update and fixedUpdate, the game's own scripts start again. done gets null when that time has gone well, and the error when not: keep the bytes for the next start
 		/// of the game only after a null, so scripts that stop the game are not there again. null in place of scripts goes back to the game's own.
 		/// </summary>
@@ -26,8 +26,7 @@ namespace JsEngine
 			if (scripts != null)
 				scripts.Check();
 
-			// Of two in one frame the later one counts.
-			Tell(new OperationCanceledException("JsGame.Start was called again"));
+			Action<Exception> before = s_Done;
 			s_Next = scripts;
 			s_Done = done;
 
@@ -36,10 +35,13 @@ namespace JsEngine
 			{
 				Scripts = scripts;
 				Try();
-				return;
 			}
+			else
+				s_HasNext = true;
 
-			s_HasNext = true;
+			// Of two in one frame the later one counts. Last, since who hears this can call Start too.
+			if (before != null)
+				before(new OperationCanceledException("JsGame.Start was called again"));
 		}
 
 		static void Try()

@@ -25,10 +25,10 @@ csc() {
 }
 roots=(app.exe); xmls=("$OUT/app.xml")
 if [ -n "${LIBRARY:-}" ]; then
-  cp "$LIBRARY"/*.dll "$IN/"
+  find "$LIBRARY" -maxdepth 1 -name '*.dll' -exec cp {} "$IN/" \;
   # shellcheck disable=SC2086 # several files
   if [ -n "${ENGINE:-}" ]; then cp $ENGINE "$IN/"; fi
-  for d in "$LIBRARY"/*.dll; do roots+=("$(basename "$d")"); done
+  for d in "$LIBRARY"/*.dll; do if [ -f "$d" ]; then roots+=("$(basename "$d")"); fi; done
   if [ -f "$LIBRARY/link.xml" ]; then xmls+=("$LIBRARY/link.xml"); fi
   analyzers=(); for d in "$LIBRARY"/analyzers/*.dll; do if [ -f "$d" ]; then analyzers+=("-analyzer:$d"); fi; done
   csc -target:exe "${analyzers[@]}" -out:"$IN/app.exe" "$MAIN"

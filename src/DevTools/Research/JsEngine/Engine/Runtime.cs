@@ -37,6 +37,7 @@ namespace JsEngine
 		public Value Error;
 		// The error is a limit of the host: no try catches it.
 		bool m_Stopped;
+		string m_StoppedBy = "Error", m_StoppedWith = "the time limit is over";
 		bool m_IsNew; // nobody has noted yet where it happened
 
 		// Raised when an object that is a prototype gets or loses a name, a name's flags change there, or an object becomes a prototype or gets another one
@@ -125,6 +126,10 @@ namespace JsEngine
 		{
 			m_Countdown = Turn;
 
+			// A function of C# caught the error of a limit. The script ends all the same.
+			if (m_Stopped)
+				return Stop(m_StoppedBy, m_StoppedWith);
+
 			if (m_Debugger != null)
 				m_Debugger.Look(false);
 
@@ -151,6 +156,9 @@ namespace JsEngine
 		{
 			Fail(kind, message);
 			m_Stopped = true;
+			m_StoppedBy = kind;
+			m_StoppedWith = message;
+			m_Countdown = 0; // whoever goes on in spite of it is asked at once
 			return false;
 		}
 
@@ -201,10 +209,14 @@ namespace JsEngine
 			return frame.Base + frame.Function.Code.FrameSize + 1;
 		}
 
+		// 200 calls from C# into a script take 0.3 to 0.5 MB of optimized code, but more than 1 MB of what .NET runs first and of a debug build: so .NET is asked
+		// whether 128 KB are left. IL2CPP and Mono always say yes; IL2CPP has optimized code.
+		bool IsTooDeep { get { return m_NativeDepth >= MaxNativeDepth || m_NativeDepth >= 16 && !RuntimeHelpers.TryEnsureSufficientExecutionStack(); } }
+
 		// Calls f from C#: this and count arguments are at Stack[at], the result goes to Stack[to].
 		public bool Call(JsFunction f, int at, int count, int to)
 		{
-			if (m_NativeDepth >= MaxNativeDepth)
+			if (IsTooDeep)
 				return Fail("RangeError", "Maximum call stack size exceeded");
 
 			int top = m_NativeTop;

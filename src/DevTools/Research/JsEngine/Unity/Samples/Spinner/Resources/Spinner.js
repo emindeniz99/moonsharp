@@ -1,11 +1,8 @@
-// The JavaScript component makes one object of this class. self is the component: self.transform, self.gameObject ..
-export default class Spinner {
-    constructor(self) {
-        this.transform = self.transform;
-    }
-
+// One object of this class for each component. It is the component: this.transform, this.gameObject, this.name ..
+export default class Spinner extends JsBehaviour {
+    // Once, before the first update.
     start() {
-        console.log(`Hello from ${this.transform.name}`);
+        console.log(`Hello from ${this.name}`);
     }
 
     // Once per frame.

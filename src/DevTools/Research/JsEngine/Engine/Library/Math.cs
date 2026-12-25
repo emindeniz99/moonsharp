@@ -125,6 +125,9 @@ namespace JsEngine
 		{
 			int exponent = (int)(BitConverter.DoubleToInt64Bits(d) >> 52 & 2047) - 1023;
 
+			if (d == 0)
+				return d; // Math.Round of IL2CPP makes 0 of -0
+
 			if (exponent > 15)
 				return exponent == 1024 ? d : d > 0 ? double.PositiveInfinity : double.NegativeInfinity;
 

@@ -1,4 +1,5 @@
 - `check.sh PROGRAM...`: the games, `more.js`, `semantics.js`, `errors.js`, `language.js`, random programs, random regular expressions and random big integers against Node, and `numbers.js`, `json.js` and `dates.js` (in three time zones) with random numbers and dates.
+- `review.js`: what [the review](../../../../../docs/research/2026-12-25-javascript-review.md) found, one line for each fault. `check.sh` runs it like the other files here.
 - `limits.sh PROGRAM...`: endless loops and endless memory, stopped by the host's limits.
 - `bench.sh ROUNDS NAME=PROGRAM...`: medians.
 - `typescript-compiler/`: the compiler of TypeScript itself in the engine: `app tsc` of the host and `node.cjs` check a folder, or a list of test cases, and must say the same.

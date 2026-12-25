@@ -131,6 +131,7 @@ System.Collections.Generic.HashSet`1::Boolean SetEquals(System.Collections.Gener
 System.Collections.Generic.HashSet`1::Int32 get_Count()
 System.Collections.Generic.HashSet`1::System.Collections.Generic.HashSet`1+Enumerator<!0> GetEnumerator()
 System.Collections.Generic.HashSet`1::Void .ctor()
+System.Collections.Generic.HashSet`1::Void .ctor(System.Collections.Generic.IEnumerable`1<!0>)
 System.Collections.Generic.HashSet`1::Void .ctor(System.Collections.Generic.IEqualityComparer`1<!0>)
 System.Collections.Generic.HashSet`1::Void Clear()
 System.Collections.Generic.HashSet`1::Void UnionWith(System.Collections.Generic.IEnumerable`1<!0>)
@@ -213,6 +214,8 @@ System.DateTime
 System.DateTime::Int64 get_Ticks()
 System.DateTime::System.DateTime AddMilliseconds(Double)
 System.DateTime::Void .ctor(Int32, Int32, Int32, Int32, Int32, Int32, System.DateTimeKind)
+System.DateTime::static Boolean op_Equality(System.DateTime, System.DateTime)
+System.DateTime::static Boolean op_GreaterThan(System.DateTime, System.DateTime)
 System.DateTime::static Boolean op_Inequality(System.DateTime, System.DateTime)
 System.DateTime::static System.DateTime get_UtcNow()
 System.DateTime::static System.TimeSpan op_Subtraction(System.DateTime, System.DateTime)
@@ -287,7 +290,6 @@ System.IO.BinaryWriter::Void Write(Int32)
 System.IO.BinaryWriter::Void Write(String)
 System.IO.Directory
 System.IO.Directory::static String[] GetFiles(String, String, System.IO.SearchOption)
-System.IO.EndOfStreamException
 System.IO.File
 System.IO.File::static Boolean Exists(String)
 System.IO.File::static String ReadAllText(String)
@@ -462,6 +464,7 @@ System.Runtime.CompilerServices.CompilationRelaxationsAttribute::Void .ctor(Int3
 System.Runtime.CompilerServices.CompilerGeneratedAttribute
 System.Runtime.CompilerServices.CompilerGeneratedAttribute::Void .ctor()
 System.Runtime.CompilerServices.ConditionalWeakTable`2
+System.Runtime.CompilerServices.ConditionalWeakTable`2::Boolean Remove(!0)
 System.Runtime.CompilerServices.ConditionalWeakTable`2::Boolean TryGetValue(!0, !1&)
 System.Runtime.CompilerServices.ConditionalWeakTable`2::Void .ctor()
 System.Runtime.CompilerServices.ConditionalWeakTable`2::Void Add(!0, !1)
@@ -475,6 +478,7 @@ System.Runtime.CompilerServices.IsVolatile
 System.Runtime.CompilerServices.RuntimeCompatibilityAttribute
 System.Runtime.CompilerServices.RuntimeCompatibilityAttribute::Void .ctor()
 System.Runtime.CompilerServices.RuntimeHelpers
+System.Runtime.CompilerServices.RuntimeHelpers::static Boolean TryEnsureSufficientExecutionStack()
 System.Runtime.CompilerServices.RuntimeHelpers::static Int32 GetHashCode(Object)
 System.Runtime.CompilerServices.RuntimeHelpers::static Void InitializeArray(System.Array, System.RuntimeFieldHandle)
 System.Runtime.InteropServices.InAttribute
@@ -527,6 +531,7 @@ System.String::String Substring(Int32, Int32)
 System.String::String ToLowerInvariant()
 System.String::String Trim()
 System.String::String[] Split(Char, System.StringSplitOptions)
+System.String::String[] Split(Char[])
 System.String::Void .ctor(Char, Int32)
 System.String::Void .ctor(Char[])
 System.String::Void .ctor(Char[], Int32, Int32)

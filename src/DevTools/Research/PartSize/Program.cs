@@ -14,7 +14,8 @@ static class Program
 	{
 		string[] patterns = File.ReadAllLines(args[1]).Where(l => l.Contains(": ") && args.Skip(2).Contains(l.Substring(0, l.IndexOf(':'))))
 			.SelectMany(l => l.Substring(l.IndexOf(':') + 1).Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
-		var names = patterns.Where(p => p[0] != '@').Select(p => new Regex("^(" + p + ")$")).ToArray();
+		string[] files = patterns.Where(p => p.StartsWith("file:")).Select(p => "/" + p.Substring(5)).ToArray();
+		var names = patterns.Where(p => p[0] != '@' && !p.StartsWith("file:")).Select(p => new Regex("^(" + p + ")$")).ToArray();
 		string[] uses = patterns.Where(p => p[0] == '@').Select(p => p.Substring(1)).ToArray();
 
 		var resolver = new DefaultAssemblyResolver();
@@ -22,7 +23,7 @@ static class Program
 			resolver.AddSearchDirectory(folder);
 
 		int emptied = 0, calls = 0;
-		using (var dll = AssemblyDefinition.ReadAssembly(args[0], new ReaderParameters { ReadWrite = true, InMemory = true, AssemblyResolver = resolver }))
+		using (var dll = AssemblyDefinition.ReadAssembly(args[0], new ReaderParameters { ReadSymbols = files.Length > 0, ReadWrite = true, InMemory = true, AssemblyResolver = resolver }))
 		{
 			foreach (TypeDefinition type in dll.MainModule.GetTypes().Where(t => !t.IsInterface))
 				foreach (MethodDefinition method in type.Methods.Where(m => m.HasBody))
@@ -33,7 +34,7 @@ static class Program
 					if (method.Name == ".cctor")
 						continue;
 
-					if (names.Any(p => p.IsMatch(name)) || uses.Any(u => u != "System.Linq.Enumerable" && Uses(method, u)))
+					if (names.Any(p => p.IsMatch(name)) || files.Any(f => method.DebugInformation.SequencePoints.Any(s => s.Document.Url.EndsWith(f))) || uses.Any(u => u != "System.Linq.Enumerable" && Uses(method, u)))
 					{
 						method.Body = new MethodBody(method);
 						ILProcessor il = method.Body.GetILProcessor();

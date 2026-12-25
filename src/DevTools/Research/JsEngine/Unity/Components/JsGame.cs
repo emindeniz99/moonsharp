@@ -9,7 +9,7 @@ namespace JsEngine
 {
 	/// <summary>
 	/// The one engine that all <see cref="JsBehaviour"/> of a game share. It starts when somebody needs it, runs promises and timers once per frame, and shows
-	/// errors and console.log in Unity's Console. In the editor it starts again when a script file changes.
+	/// errors and console.log in Unity's Console. In the editor it takes new code when a script file changes.
 	/// </summary>
 	public static partial class JsGame
 	{
@@ -18,7 +18,7 @@ namespace JsEngine
 		internal static readonly List<JsBehaviour> Behaviours = new List<JsBehaviour>(), Starting = new List<JsBehaviour>(); // Starting: with a start() that is still to come
 		internal static bool HasGone; // one of them was destroyed; JsRunner takes it out between two frames
 		static Engine s_Engine;
-		static JsValue s_Extends, s_New;
+		static JsValue s_Extends;
 		internal static JsRunner Runner;
 
 		/// <summary>
@@ -30,7 +30,7 @@ namespace JsEngine
 			TimeLimitMs = 2000, MemoryLimit = 256 * 1024 * 1024, Console = Log, UnhandledError = e => Report(e, null), ModuleLoader = Load, Libraries = { JsLibrary.TypedArrays }
 		};
 
-		/// <summary>The engine. After a change of a script file in the editor it is another one, so ask each time.</summary>
+		/// <summary>The engine. When the scripts start again it is another one, so ask each time.</summary>
 		public static Engine Engine
 		{
 			get
@@ -89,16 +89,17 @@ namespace JsEngine
 			return engine.Import(file.Path);
 		}
 
-		// The script's object for a component.
-		internal static JsValue Make(JsBehaviour b, JsValue type)
+		// The script's object for a component. file: where the class comes from.
+		internal static JsValue Make(JsBehaviour b, JsValue type, string file)
 		{
 			if (s_Extends.IsNullish)
-			{
-				s_Extends = Engine.Run("C => C.prototype instanceof JsBehaviour", "JsBehaviour");
-				s_New = Engine.Run("(C, self) => new C(self)", "JsBehaviour");
-			}
+				s_Extends = Engine.Run("C => typeof C === 'function' && C.prototype instanceof JsBehaviour", "JsBehaviour");
 
-			return s_Extends.Call(type).AsBoolean() ? Engine.Attach(b, type) : s_New.Call(type, Engine.Export(b));
+			if (s_Extends.Call(type).AsBoolean())
+				return Engine.Attach(b, type);
+
+			string name = type.Type == JsType.Function ? type.Get("name").ToString() : "", line = "class " + (name == "" || name == "default" ? "MyScript" : name) + " extends JsBehaviour {";
+			throw new InvalidOperationException(file != null ? file + " needs this line: export default " + line : "the script of a component is a class with this line: " + line);
 		}
 
 		static readonly List<Action<JsBehaviour, JsValue>> s_Messages = new List<Action<JsBehaviour, JsValue>>();
@@ -137,6 +138,9 @@ namespace JsEngine
 
 		static Engine NewEngine()
 		{
+#if UNITY_EDITOR
+			Options.HotReload = true;
+#endif
 			var engine = new Engine(Options);
 
 			foreach (Action<Engine> add in s_Exports)
@@ -144,6 +148,7 @@ namespace JsEngine
 
 #if UNITY_EDITOR
 			engine.Registry.Copied = Hint;
+			engine.Used.ReloadsWhole = true;
 #endif
 			return engine;
 		}
@@ -252,7 +257,7 @@ namespace JsEngine
 				s_Engine.Dispose();
 
 			s_Engine = engine;
-			s_Extends = s_New = default(JsValue);
+			s_Extends = default(JsValue);
 			Starting.Clear();
 		}
 
@@ -285,6 +290,8 @@ namespace JsEngine
 #if UNITY_EDITOR
 			s_HasHinted = false;
 			s_Files.Clear();
+			s_Failed.Clear();
+			s_Why = null;
 #endif
 		}
 
@@ -292,9 +299,6 @@ namespace JsEngine
 		internal static Exception Restart(Action begins)
 		{
 			Engine engine = null;
-#if UNITY_EDITOR
-			s_Files.Clear();
-#endif
 			s_Errors.Clear();
 
 			try
@@ -336,54 +340,5 @@ namespace JsEngine
 
 			return null;
 		}
-
-#if UNITY_EDITOR
-		// Unity compiled C# in play mode, and does not call again what gave the exports: takes those of all assemblies.
-		internal static void AddAll()
-		{
-			foreach (System.Reflection.Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
-			{
-				Type type = assembly.IsDynamic || assembly == typeof(JsGame).Assembly ? null
-					: assembly.GetType("JsEngine.JsPhysics") ?? assembly.GetType("JsEngine.JsPhysics2D") ?? assembly.GetType("JsEngine.JsExports");
-
-				if (type != null)
-					Add((Action<Engine>)Delegate.CreateDelegate(typeof(Action<Engine>), type.GetMethod("AddTo")));
-			}
-		}
-
-		// ---- the editor reads the files themselves and looks for changes ----
-
-		static readonly Dictionary<string, DateTime> s_Files = new Dictionary<string, DateTime>(); // also those that are not there yet
-
-		static bool ReadFile(string path, out string code)
-		{
-			s_Files[path] = File.GetLastWriteTimeUtc(path);
-			code = null;
-
-			if (!File.Exists(path))
-				return false;
-
-			try
-			{
-				code = File.ReadAllText(path);
-				return true;
-			}
-			catch (IOException)
-			{
-				s_Files.Remove(path); // somebody is writing it: the text of the asset now, and the new one in the next look
-				s_Files[path] = default(DateTime);
-				return false;
-			}
-		}
-
-		internal static bool HaveFilesChanged()
-		{
-			foreach (KeyValuePair<string, DateTime> file in s_Files)
-				if (File.GetLastWriteTimeUtc(file.Key) != file.Value)
-					return true;
-
-			return false;
-		}
-#endif
 	}
 }

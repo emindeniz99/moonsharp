@@ -172,6 +172,8 @@ namespace JsEngine
 			}
 		}
 
+		const int LongestKnown = 10000; // a longer text is made when the script runs, where limits count it
+
 		// What TypeScript computes while it compiles. inside: the enum whose members are names here.
 		bool EnumValue(Node e, TSEnumDeclaration inside, out Value v)
 		{
@@ -208,6 +210,9 @@ namespace JsEngine
 								return false;
 
 							text += m_Runtime.TextOf(v) + t.Cooked[k + 1];
+
+							if (text.Length > LongestKnown)
+								return false;
 						}
 
 						v = Value.Of(text);
@@ -242,8 +247,9 @@ namespace JsEngine
 							if (b.Operator != Operator.Add)
 								return false;
 
-							v = Value.Of(m_Runtime.TextOf(v) + m_Runtime.TextOf(r));
-							return true;
+							string text = m_Runtime.TextOf(v) + m_Runtime.TextOf(r);
+							v = Value.Of(text);
+							return text.Length <= LongestKnown;
 						}
 
 						return Calculate(b.Operator, v.Number, r.Number, out v);

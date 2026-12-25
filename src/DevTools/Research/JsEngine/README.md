@@ -50,8 +50,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   then asks the countdown, each step as much as four instructions, and its stack is asked of the memory limit. `test`, `replace`, `search`, `split` and `match` with `g` make no text for a group that
   nobody gets. They have a short way for an object that nothing was changed of (`IsUntouched`) and the way of the standard for others.
 - **Texts.** All of `String` but `new String`. Upper and lower case come from tables of Unicode 17 (`CaseMappings.cs`), so they are the same on every runtime. `normalize` asks .NET, which knows only ASCII in a
-  program with invariant globalization, as `Host` is; `localeCompare` has the order of ICU for ASCII and code units for the rest.
-
+  program with invariant globalization, as `Host` is; `localeCompare` has the order of ICU for ASCII and code units for the rest. Unity's own (IL2CPP) agrees with V8 for all accented Latin, Greek and Cyrillic letters and Hangul, and differs for some 600 rare characters: compatibility forms of Chinese ones, Balinese, most above 0xFFFF.
 - **The language.** Functions with defaults, rest and patterns; arrow functions, which take `this`, `super` and `arguments` with them; classes with `extends`, `super`, fields, static blocks,
   accessors, computed and private names; destructuring; spread; `switch`, `for-in`, `for-of`, labels, `?.`, `??`, templates and all assignment operators. `language.js` has 106 lines that agree
   with Node.
@@ -81,7 +80,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
 
 - **Waiting.** A generator or an async function that waits is a copy of its registers and a place in its code (`Generators.cs`). Promises are in `Library/Promise.cs`; the host runs what they
   have waiting with `RunJobs()` and hears of rejections that nobody handles through `UnhandledRejection`. `iterators.js` compares the order of all of it with Node.
-- **TypeScript.** Types are dropped; `enum`, `namespace`, `import a = N.b` and parameter fields have code (`Compiler.TypeScript.cs`), with the output of `tsc` for ES2022 as the judge
+- **TypeScript** ([in short](../../../../docs/TypeScript.md))**.** Types are dropped; `enum`, `namespace`, `import a = N.b` and parameter fields have code (`Compiler.TypeScript.cs`), with the output of `tsc` for ES2022 as the judge
   (`typescript.sh`). Types are read by the grammar of TypeScript 5.9's parser, so a wrong one is refused with its line and column; what only its checker finds is not looked for. In 64,000 random texts
   no valid one was refused, and TypeScript's own test cases are read to 99.4% and run as in Node to 98.9% ([cases.md](Tests/typescript-cases/cases.md)); of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
   no code uses is not loaded. Decorators are those of the standard (TypeScript 5 without a flag); the older kind, `experimentalDecorators`, is not there, and a parameter with a decorator is refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
@@ -109,7 +108,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
 
 Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
 
-test262, with the runner of `research/javascript-conformance`: 73,321 of 82,908 runs pass (88%), under `language` 40,347 of 43,780 (92%), and none ends in an exception of C#; 5,076 need something of the list above.
+test262, with the runner of `research/javascript-conformance`: 80,333 of 82,908 runs pass (96%), under `language` 43,690 of 43,780 (99%), and none ends in an exception of C#; 1,118 need something of the list above. The runner compiles the folders `Interop/Runtime`, `Debugger` and `TypeCheck` too.
 
 Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.

@@ -53,9 +53,9 @@ own classes in every script, and underline what is wrong. The file is written an
 
 ## What a script can do
 
-- **The class** that a file exports as its default gets one object for each component. With `extends JsBehaviour` it is the component: `this.transform`, `this.gameObject`, `this.name`, `this.enabled`,
-  `this.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class. A class that extends nothing gets
-  the component in its constructor.
+- **`export default class Player extends JsBehaviour`** is the form of a script, as with `MonoBehaviour` in C#. Each component gets one object of the class, and the object is the component: `this.transform`, `this.gameObject`, `this.name`, `this.enabled`,
+  `this.getComponent(Purse)`, by the class or by its name as a text. It gives null if the object has no such component, and an error if scripts do not know the class.
+  A class that does not extend `JsBehaviour` is an error, which shows the line to write.
 - **`start()`, `update(seconds)`, `fixedUpdate(seconds)`, `lateUpdate(seconds)`, `onEnable()`, `onDisable()` and `onDestroy()`** are called if the class has them, after the C# of the same frame.
 - **`onApplicationPause(paused)`** is for phones: true when the game goes to the background, false when it is back.
 - **Collisions** need one line of C# before the first script runs, `JsGame.Add(JsPhysics.AddTo);`, or `JsPhysics2D`. Then a class can have `onCollisionEnter(collision)`, `onCollisionExit(collision)`,
@@ -80,8 +80,11 @@ own classes in every script, and underline what is wrong. The file is written an
 - An error is in the Console with the file and the line, and with links to them. A mistake in the syntax is there as soon as the file is saved.
 - An error that comes in every frame is shown once, and then counted: a line for 10 times, 100 times and so on. After 100 errors in a row `update` of that object is not called any more, until a script
   changes.
-- With a mistake in a file the old script goes on until it is repaired.
-- When a file changes in Play mode, **all scripts start again**: `onDestroy()`, a new object, `start()`. What was in their variables is gone; what is in C# stays.
+- **When you save a file in Play mode**, its new code goes into the running game: objects keep their variables, and `start()` does not run again. The Console says so in one line. A line at the top of a file
+  runs again only if you changed it.
+- **Some changes only a new object can have**: a field that is new or has another value, a changed `constructor()` or `start()`, another parent of a class. Then all scripts start again, with `onDisable()`,
+  `onDestroy()`, a new object, `onEnable()` and `start()`, and the Console says why. What was in their variables is gone then; what is in C# stays.
+- With a mistake in a file the old code goes on until it is repaired.
 - When Unity compiles C# in Play mode, scripts start again too.
 - A warning `JSX001` in the Console says that a public member of your class is not there for scripts, and why. `[JsHidden]` in front of it says that this is meant.
 - An endless loop ends after two seconds with an error. `JsGame.Options` has the limits; set it before the first script starts.
@@ -115,7 +118,7 @@ JsGame.Start(JsScripts.Read(bytes, IsSigned), error =>
 ```
 
 - **`JsScripts.Read`** finds a damaged download by its hash, and with a function of yours a wrong signature: an `InvalidDataException`.
-- **`JsGame.Start`** reads all files first. A mistake in the syntax of one is a `JsException`, and nothing has changed. Else all scripts start again with the next frame, as when a file changes in the editor:
+- **`JsGame.Start`** reads all files first. A mistake in the syntax of one is a `JsException`, and nothing has changed. Else all scripts start again with the next frame, with nothing kept:
   what was in their variables is gone, what is in C# stays.
 - **If a script fails in its first frame**, the constructor, `start()`, the first `update()` or `fixedUpdate()`, an endless loop included, the scripts of the build start again, and `error` says why. What
   the first frame has done to C# stays done. An error that comes later is one like any other: `JsGame.Start(null)` goes back by hand.
@@ -164,7 +167,19 @@ A tick is a scripting define symbol, `JSENGINE_TEMPORAL`, for all platforms.
 **Android:** a new project builds with Mono for 32 bits. Choose in *Project Settings > Player > Android > Other Settings* the *Scripting Backend* **IL2CPP**, and under *Target Architectures* **ARM64**. Nothing else
 is needed: no `link.xml`, no plugin, no permission.
 
+## What it adds to a game
+
+C# of an Android game (ARM64, IL2CPP, `-Os`) in KB, against the same game without scripts. Download is with zip. The numbers were made with the C# of Unity's Linux player; `Unity/Size` in the repository measures it.
+
+| | code, stripping High | download | code, Minimal | download |
+|---|---:|---:|---:|---:|
+| the engine | 1,320 | 856 | 1,527 | 998 |
+| this package around it: components, Unity's types, new scripts | 265 | 170 | 203 | 121 |
+| `JsPhysics` and `JsPhysics2D` | 13 | 9 | 12 | 11 |
+
+Unity also keeps its native code for physics when C# of the game names a collision. That is why these two are assemblies of their own. How much that is was not measured.
+
 ## What was tried
 
-In the editor of Unity 2022.3.62 and on an Android phone, both samples. With 2021.3 and 6000.0 the package is compiled with Unity's own compilers and assemblies, and its samples and tests run
+In the editor of Unity 2022.3.62 and on an Android phone, the samples Spinner and Arena of an earlier state: not yet a saved file that keeps the variables, the collisions, the sample Update and the debugger. With 2021.3 and 6000.0 the package is compiled with Unity's own compilers and assemblies, and its samples and tests run
 as code of the il2cpp of 2022.3 and 6000.0. Not tried: iOS, WebGL, HDRP (the samples' cubes are for the built-in pipeline and URP).

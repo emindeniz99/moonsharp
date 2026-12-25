@@ -35,6 +35,19 @@ namespace JsEngine
 		}
 	}
 
+	// Where the code of a file stands in the files that a person wrote, when a bundler or a minifier made it: a module reads such maps (Modules/SourceMaps), and only when somebody asks
+	// for the text of an error, for a profile or with a debugger.
+	abstract class SourceMap
+	{
+		public string[] Files;
+
+		// position is one in the source that runs; line and column are from 1. name: what is there had this name, or null. False: a bundler added this code.
+		public abstract bool Find(int position, out int file, out int line, out int column, out string name);
+
+		// The text of a file, if the map has it, else null. On any thread.
+		public abstract string TextOf(int file);
+	}
+
 	// Where the instructions of a function stand in its source: a byte for each place that is another one than that of the instruction before. 2 bits say how
 	// many instructions further, 1 to 3, and 6 bits how much further in the text, -32 to 31. When that is not enough, 0 and both numbers in 7 bits a byte.
 	static class Places
@@ -138,6 +151,59 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
+		public Func<FunctionCode, SourceMap> MapOf; // null without the module; gives null for a file that has no map
+
+		// The place of code as a person knows it.
+		void PlaceOf(FunctionCode code, int position, out string file, out int line, out int column)
+		{
+			SourceMap map = MapOf != null ? MapOf(code) : null;
+			int k;
+			string name;
+
+			if (map != null && map.Find(position, out k, out line, out column, out name))
+			{
+				file = map.Files[k];
+				return;
+			}
+
+			file = code.File;
+			Places.LineOf(code.Source, position, out line, out column);
+		}
+
+		// The name that a function had before it was made shorter, or null. The bundler says it where the parameters begin or, for one without a name of its own, where it is called.
+		string WrittenName(FunctionCode code, FunctionCode caller, int pc)
+		{
+			SourceMap map = MapOf != null ? MapOf(code) : null;
+
+			if (map == null)
+				return null;
+
+			string s = code.Source, name;
+			int k, line, column, at = code.Start, after = at + 5;
+			bool isClass = string.CompareOrdinal(s, at, "class", 0, 5) == 0 && after < s.Length && s[after] != '(' && !IsNamePart(s[after]);
+
+			if (isClass && IsNamePart(s[after + 1]))
+				at = after + 1;
+			else if (isClass || code.Kind == Parsing.FunctionKind.Arrow)
+			{
+				// name = class { .. } and name = () => ..
+				int end = SkipBack(s, at);
+				at = -1;
+
+				if (end > 0 && s[end - 1] == '=')
+					for (at = SkipBack(s, end - 1); at > 0 && IsNamePart(s[at - 1]); at--) { }
+			}
+			else
+				at = Math.Max(at, s.IndexOf('(', at, code.End - at));
+
+			name = null;
+
+			if (at >= 0 && map.Find(at, out k, out line, out column, out name) && name != null || isClass)
+				return name;
+
+			return caller != null && ReferenceEquals(caller.Source, code.Source) && map.Find(Places.Find(caller.Places, Math.Max(pc, 0)), out k, out line, out column, out name) ? name : null;
+		}
+
 		const int MostTraced = 100;
 		readonly TraceFrame[] m_Traced = new TraceFrame[MostTraced + 1]; // for Frames, empty outside
 		Name NameStack, NameTraceLimit;
@@ -287,16 +353,16 @@ namespace JsEngine
 			Charge(2 * header.Length);
 			CountOnly(header.Length >> 4);
 
-			foreach (TraceFrame f in frames)
+			for (int k = 0; k < frames.Length; k++)
 			{
 				text.Append("\n    at ");
-				AppendFrame(text, f);
+				AppendFrame(text, frames[k], k + 1 < frames.Length ? frames[k + 1] : default(TraceFrame));
 			}
 
 			return text.ToString();
 		}
 
-		void AppendFrame(StringBuilder text, TraceFrame f)
+		void AppendFrame(StringBuilder text, TraceFrame f, TraceFrame caller)
 		{
 			if (f.Waits)
 				text.Append("async ");
@@ -309,13 +375,13 @@ namespace JsEngine
 			}
 
 			FunctionCode code = f.Function.Code;
-			string name = code != null && code.IsTop ? "" : f.Function.Name ?? "";
+			string name = code != null && code.IsTop ? "" : NameNow(f.Function) ?? "", written = code != null && !code.IsTop ? WrittenName(code, caller.Function?.Code, caller.Pc) : null;
 
 			if (f.Constructs)
 				name = "new " + (name.Length > 0 ? name : "<anonymous>");
 			else if (f.This is JsObject o && o != Global && (code == null || code.Kind != Parsing.FunctionKind.Arrow && !code.IsTop))
 			{
-				string of = o is JsFunction c ? c.IsClass || c.Constructs ? c.Name : "Function" : TypeName(o);
+				string of = o is JsFunction c ? c.IsClass || c.Constructs ? ClassName(c) : "Function" : TypeName(o);
 
 				if (of.Length > 0 && !name.StartsWith(of + ".", StringComparison.Ordinal))
 					name = of + "." + (name.Length > 0 ? name : "<anonymous>");
@@ -323,8 +389,20 @@ namespace JsEngine
 			else if (f.This is string && code == null)
 				name = "String." + name;
 
+			if (written != null)
+				name = f.Constructs ? "new " + written : written;
+
 			string place = code == null ? "<anonymous>" : PlaceOf(code, f.Pc);
 			text.Append(name.Length > 0 ? name + " (" + place + ")" : place);
+		}
+
+		string ClassName(JsFunction f) { return (f.Code != null ? WrittenName(f.Code, null, 0) : null) ?? NameNow(f); }
+
+		// A script can give a function another name; bundlers do it to keep the one that a person wrote.
+		string NameNow(JsFunction f)
+		{
+			int slot = f.Code != null && f.Shape != null ? f.Shape.Find(NameName) : -1;
+			return slot >= 0 && f.Slot(slot).IsText ? Rope.TextOf(f.Slot(slot).Object) : f.Name;
 		}
 
 		// The name of the function that made an object, by its prototype, or what it calls itself: JSON. The nearest of both, since a class can extend one with a tag.
@@ -338,17 +416,18 @@ namespace JsEngine
 					return Rope.TextOf(p.Slot(slot).Object);
 
 				if (p != o && o.Kind != ObjectKind.Function && (slot = p.Shape.Find(NameConstructor)) >= 0)
-					return p.Slot(slot).IsFunction ? ((JsFunction)p.Slot(slot).Object).Name ?? "Object" : "Object";
+					return p.Slot(slot).IsFunction ? ClassName((JsFunction)p.Slot(slot).Object) ?? "Object" : "Object";
 			}
 
 			return "Object";
 		}
 
-		static string PlaceOf(FunctionCode code, int pc)
+		string PlaceOf(FunctionCode code, int pc)
 		{
+			string file;
 			int line, column;
-			Places.LineOf(code.Source, Places.Find(code.Places, Math.Max(pc, 0)), out line, out column);
-			return code.File + ":" + line + ":" + column;
+			PlaceOf(code, Places.Find(code.Places, Math.Max(pc, 0)), out file, out line, out column);
+			return file + ":" + line + ":" + column;
 		}
 
 		// ---- the text in the source of what was called, taken apart or iterated, for "a.b(...).c is not a function": only when there is such an error ----
@@ -802,10 +881,11 @@ namespace JsEngine
 				return new JsError(text) { Text = text, Name = name, ScriptStack = stack ?? text };
 
 			FunctionCode code = f.Code;
+			string file;
 			int line, column;
-			Places.LineOf(code.Source, Places.Find(code.Places, pc), out line, out column);
-			string place = code.File + ":" + line + ":" + column;
-			return new JsError(text + " (" + place + ")") { Text = text, Name = name, File = code.File, Line = line, Column = column, ScriptStack = stack ?? text + "\n    at " + place };
+			PlaceOf(code, Places.Find(code.Places, pc), out file, out line, out column);
+			string place = file + ":" + line + ":" + column;
+			return new JsError(text + " (" + place + ")") { Text = text, Name = name, File = file, Line = line, Column = column, ScriptStack = stack ?? text + "\n    at " + place };
 		}
 	}
 }

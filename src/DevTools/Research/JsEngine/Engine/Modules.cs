@@ -131,6 +131,25 @@ namespace JsEngine
 			}
 		}
 
+		// What the host's loader has for a specifier, or null.
+		public ModuleSource AskLoader(string specifier, string referrer)
+		{
+			if (ModuleLoader == null)
+				return null;
+
+			// What the loader does with the engine is inside of this call, and it must not see modules that are there without what they import.
+			bool before = m_IsLoading;
+			m_IsLoading = true;
+			m_NativeDepth++;
+
+			try { return ModuleLoader(specifier, referrer); }
+			finally
+			{
+				m_IsLoading = before;
+				m_NativeDepth--;
+			}
+		}
+
 		// Stack[to] = the promise that import(specifier) is.
 		public bool Import(string specifier, string type, string referrer, int to)
 		{
@@ -250,21 +269,7 @@ namespace JsEngine
 			if (type != null && type != "json" && type != "text")
 				return FailType("Import attribute type '" + type + "' is not supported");
 
-			ModuleSource source = null;
-
-			if (ModuleLoader != null)
-			{
-				// What the loader does with the engine is inside of this call, and it must not see modules that are there without what they import.
-				m_IsLoading = true;
-				m_NativeDepth++;
-
-				try { source = ModuleLoader(specifier, referrer); }
-				finally
-				{
-					m_IsLoading = false;
-					m_NativeDepth--;
-				}
-			}
+			ModuleSource source = AskLoader(specifier, referrer);
 
 			if (source == null)
 				return Fail("Error", "Cannot find module '" + specifier + "'" + (referrer.Length > 0 ? " imported from " + referrer : ""));

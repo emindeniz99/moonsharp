@@ -3,7 +3,7 @@
     <!--
       Compiles the package and the tests as an IL2CPP player of Unity 2021.3 does (UnityTestSources), and fails
       when they hold an IL instruction that its il2cpp cannot convert, or when the interpreter has a collection that
-      il2cpp makes much code for. It needs nothing of Unity's.
+      il2cpp makes much code for, or an exception filter that is not on the list of Program.cs. It needs nothing of Unity's.
     -->
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>

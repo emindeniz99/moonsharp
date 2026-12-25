@@ -278,7 +278,7 @@ dotnet run -c Release --project src/TestRunners/UnityImporterCheck
 dotnet run -c Release --project src/TestRunners/UnityImporterCheck -p:UnitySources=true   # compiled as Unity does
 dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly                  # the tests too
 dotnet build -c Release src/TestRunners/UnityTestSources -clp:ErrorsOnly -p:UnityCompiler=3.8.0   # with a compiler as old as Unity's; 4.3.0 too
-dotnet run -c Release --project src/TestRunners/Il2cppInstructions                        # IL and strings that il2cpp converts
+dotnet run -c Release --project src/TestRunners/Il2cppInstructions                        # IL and strings that il2cpp converts, exception filters
 ```
 
 **Unity 7 on .NET 10** (changes to static fields, registries, threads or number conversions in the interpreter

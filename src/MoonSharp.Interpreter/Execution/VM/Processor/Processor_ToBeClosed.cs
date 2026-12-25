@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.ExceptionServices;
 using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -185,10 +186,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					CallClose(value, error.ErrorValue);
 				}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+				catch (InterpreterException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+				{
+					if (!(ex is ScriptRuntimeException || ex is SyntaxErrorException))
+						throw;
+
+#else
 				catch (InterpreterException ex) when (ex is ScriptRuntimeException || ex is SyntaxErrorException)
 				{
+#endif
 					raised = ex;
 				}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+				catch (Exception thrown) // no loop is outside that would capture it
+				{
+					ExceptionDispatchInfo.Capture(thrown).Throw();
+					throw;
+				}
+#endif
 
 				if (raised != null)
 				{
@@ -307,8 +323,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 					{
 						CallClose(caller, value, error);
 					}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+					catch (InterpreterException raised) // a filter loses the stack trace of every exception: see Processing_LoopValue
+					{
+						if (!(raised is ScriptRuntimeException || raised is SyntaxErrorException))
+							throw;
+
+#else
 					catch (InterpreterException raised) when (raised is ScriptRuntimeException || raised is SyntaxErrorException)
 					{
+#endif
 						error = raised.ErrorValue;
 					}
 				}

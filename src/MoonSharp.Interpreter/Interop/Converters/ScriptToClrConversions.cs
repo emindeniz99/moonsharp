@@ -304,8 +304,16 @@ namespace MoonSharp.Interpreter.Interop.Converters
 			{
 				return DynValueToObjectOfNonByRefType(value, desiredType, defaultValue, isOptional, args.Lua55);
 			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			catch (ScriptRuntimeException e) // a filter loses the stack trace of every exception: see Processing_LoopValue
+			{
+				if (!(name != null && !args.IsValue && e.ConversionTo == desiredType && e.ConversionFrom != DataType.Number))
+					throw;
+
+#else
 			catch (ScriptRuntimeException e) when (name != null && !args.IsValue && e.ConversionTo == desiredType && e.ConversionFrom != DataType.Number)
 			{
+#endif
 			}
 
 			throw IntegerConversions.BadArgument(args, index, name, TypeText(desiredType) + " expected, got " + ValueText(value));

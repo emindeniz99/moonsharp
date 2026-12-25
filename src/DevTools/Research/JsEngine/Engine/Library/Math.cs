@@ -189,9 +189,12 @@ namespace JsEngine
 
 			for (int k = 0; k < count; k++)
 			{
+				ref Value v = ref Stack[at + 1 + k];
 				double d;
 
-				if (!NumberArgument(at, count, k, out d))
+				if (v.IsNumber)
+					d = v.Number;
+				else if (!ToNumber(ref v, out d))
 					return false;
 
 				// NaN stays; -0 is less than 0.

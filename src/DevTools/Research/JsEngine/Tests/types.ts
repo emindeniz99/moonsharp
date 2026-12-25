@@ -8,4 +8,6 @@ interface Shape { area(): number; }
 class Sq implements Shape { private side: number; constructor(side: number) { this.side = side; } area(): number { return this.side ** 2; } }
 const s: Shape = new Sq(3) as Shape;
 function id<T>(x: T): T { return x!; }
-[Color.Red, Color[5], Color.Blue, Color.Mix, Color.Text, Color[7], Color.Last, Color.More, K.B, Geo.area(2), Geo.two, Geo.E[0], s.area(), id<number>(4)].join();
+class Kept { static accessor made = 1; accessor size = 2; static accessor ['a' + 'b'] = 3; }
+Kept.made += 4; const kept = [Kept.made, Kept['ab'], new Kept().size, 'made' in Kept.prototype, 'size' in Kept, typeof Object.getOwnPropertyDescriptor(Kept, 'made')!.get];
+[...kept, Color.Red, Color[5], Color.Blue, Color.Mix, Color.Text, Color[7], Color.Last, Color.More, K.B, Geo.area(2), Geo.two, Geo.E[0], s.area(), id<number>(4)].join();

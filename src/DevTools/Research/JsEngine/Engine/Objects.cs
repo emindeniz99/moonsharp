@@ -500,7 +500,7 @@ namespace JsEngine
 			set { if (value != Name) Library.Name = value; }
 		}
 
-		public bool IsConstructor { get { return Code != null ? Code.Kind == Parsing.FunctionKind.Function && Code.Generator < 0 || Code.Kind >= Parsing.FunctionKind.Constructor : Constructs; } }
+		public bool IsConstructor { get { return Code != null ? Code.IsConstructor : Constructs; } }
 
 		public JsFunction() : base(ObjectKind.Function, null) { }
 
@@ -522,9 +522,11 @@ namespace JsEngine
 		public readonly ByteBuffer Buffer;
 		public readonly int Offset, Shift;
 		public readonly int Count; // -1: as many as the buffer has room for
+		public readonly BigIntRules Big; // of BigInt64Array and BigUint64Array, else null: their elements are GetBits and SetBits, and never a double, which can lose bits of a NaN
 
-		protected ElementView(ElementType type, ByteBuffer buffer, int offset, int shift, int count)
+		protected ElementView(ElementType type, ByteBuffer buffer, int offset, int shift, int count, BigIntRules big)
 		{
+			Big = big;
 			Type = type;
 			Buffer = buffer;
 			Offset = offset;
@@ -532,7 +534,19 @@ namespace JsEngine
 			Count = count;
 		}
 
-		// What Length and Get do, without calls for the usual types. False: there is no such element.
+		// The element as a script sees it.
+		public Value Item(int at) { return Big != null ? Value.Of(Tag.BigInt, Big.FromBits(GetBits(at), Type == ElementType.BigInt64)) : Value.Of(Get(at)); }
+
+		// A number, or a big integer for those.
+		public void Put(int at, Value item)
+		{
+			if (Big != null)
+				SetBits(at, ((BigInt)item.Object).Bits);
+			else
+				Set(at, item.Number);
+		}
+
+		// What Length and Get do, without calls for the usual types. False: there is no such element, or it is a big integer.
 		public bool TryGet(int at, out double d)
 		{
 			byte[] bytes = Buffer.Bytes;
@@ -553,7 +567,7 @@ namespace JsEngine
 				case ElementType.Int32: d = BitConverter.ToInt32(bytes, place); return true;
 				case ElementType.Float32: d = BitConverter.ToSingle(bytes, place); break;
 				case ElementType.Float64: d = BitConverter.ToDouble(bytes, place); break;
-				default: d = Get(at); return true;
+				default: d = Big == null ? Get(at) : 0; return Big == null;
 			}
 
 			// The tag of a Value is in the bits of a NaN, and a script can write any bits.
@@ -563,25 +577,31 @@ namespace JsEngine
 			return true;
 		}
 
-		// Set, if there is such an element.
-		public void TrySet(int at, double value)
+		// Set, if there is such an element. False: it wants a big integer.
+		public bool TrySet(int at, double value)
 		{
 			byte[] bytes = Buffer.Bytes;
 			int there = bytes.Length - Offset >> Shift;
 
 			if (at < 0 || at >= there || Count >= 0 && (at >= Count || Count > there))
-				return;
+				return Big == null;
 
 			if (Type == ElementType.Uint8)
 				bytes[Offset + at] = unchecked((byte)Runtime.ToInt32(value));
+			else if (Big != null)
+				return false;
 			else
 				Set(at, value);
+
+			return true;
 		}
 
 		public abstract int Length { get; } // 0 when the buffer is gone or too short now
 		public abstract bool IsOut { get; } // that one: iterators end with an error
 		public abstract double Get(int at);
 		public abstract void Set(int at, double value);
+		public abstract long GetBits(int at);
+		public abstract void SetBits(int at, long bits);
 		public abstract void Visit(MemoryMeter meter);
 	}
 

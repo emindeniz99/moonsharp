@@ -267,6 +267,10 @@ namespace JsEngine
 		{
 			var b = new StringBuilder();
 
+			// Its decorators can have replaced or noted whatever it had, so every change makes another one, which they get too.
+			if (Compiler.HasDecorators(c))
+				b.Append(Plain(source, c.Decorators != null && c.Decorators.Length > 0 ? Math.Min(c.Start, c.Decorators[0].Start) : c.Start, c.End, null));
+
 			if (c.SuperClass != null)
 				b.Append(Plain(source, c.SuperClass.Start, c.SuperClass.End, null));
 

@@ -13,7 +13,7 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 ```
 
 **For a game: [API.md](API.md)**, the public types with samples. They are a thin layer in `Engine/Api`; everything else is internal. `cd Tests/Api && dotnet run -c Release` tests them, runs the samples and
-compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.sh` stages it and checks it without Unity.
+compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.sh` stages it and checks it without Unity. It fails for a member of .NET that nobody looked for in the class libraries of Unity ([how](Unity/Members/README.md)).
 
 ## What is there
 
@@ -83,8 +83,9 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   have waiting with `RunJobs()` and hears of rejections that nobody handles through `UnhandledRejection`. `iterators.js` compares the order of all of it with Node.
 - **TypeScript.** Types are dropped; `enum`, `namespace`, `import a = N.b` and parameter fields have code (`Compiler.TypeScript.cs`), with the output of `tsc` for ES2022 as the judge
   (`typescript.sh`). Types are read by the grammar of TypeScript 5.9's parser, so a wrong one is refused with its line and column; what only its checker finds is not looked for. In 64,000 random texts
-  no valid one was refused, and TypeScript's own test cases are read to 99.4% and run as in Node to 97.5% ([cases.md](Tests/typescript-cases/cases.md)); of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
-  no code uses is not loaded. Decorators are refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
+  no valid one was refused, and TypeScript's own test cases are read to 99.4% and run as in Node to 98.9% ([cases.md](Tests/typescript-cases/cases.md)); of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
+  no code uses is not loaded. Decorators are those of the standard (TypeScript 5 without a flag); the older kind, `experimentalDecorators`, is not there, and a parameter with a decorator is refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
+  The compiler of TypeScript itself runs here too, and says of all its 12,046 test cases what it says in Node: [TypeCheck](TypeCheck/README.md) has a design for type errors in Unity's Console.
 
 - **A debugger** for editors, over a socket, which costs the loop nothing: [Debugger/README.md](Debugger/README.md). Code that looks at an instruction of a function can meet `Op.Trap` there, but not at
   the one that runs now or that called something.
@@ -103,7 +104,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   `toFixed` and its like, and the nearest number of a text. Local time is one fixed zone that the host sets, `TimeZoneMinutes` and `TimeZoneName`, UTC if it does not; `RandomSeed` makes
   `Math.random` repeat itself. `toLocaleString` of numbers and dates writes American English whatever is asked for, and knows `minimumFractionDigits` and `maximumFractionDigits` only.
 - **Long literals** (`Data.cs`). A list or an object of 32 and more numbers, texts and other such literals is one constant that one instruction copies: 100,000 items are no problem, and mixed lists are cut
-  into pieces. Everything else in a function is limited to 32,767 instructions, constants and registers, since a field of an instruction has 16 bits; beyond that is a SyntaxError.
+  into pieces. Everything else in a function is limited to 65,535 instructions and 32,767 constants, registers, names and functions, since a field of an instruction has 16 bits; beyond that is a SyntaxError.
 - **JSON** reads and writes without calling itself, so a text of 100,000 levels works. The language says that a setter of `Date` reads the time before it asks for its arguments; V8 does it after.
 
 Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
@@ -294,7 +295,10 @@ test in the loop as for arrays, writing took 23 instead of 27 and reading no les
 `ArrayBuffer` and `DataView` pass. 1,909 of the others need big integers, 176 `SharedArrayBuffer`, 44 the proposal for buffers that cannot change, 24 a second realm, 6 `Proxy`. 13 are left: `ArrayBuffer`
 and `DataView` ask for the prototype of `new.target` after their arguments and not before the memory (8 runs), and the rest needs `with`, `new Number` or a global `this` in strict code.
 
-**Not there:** `BigInt64Array`, `BigUint64Array` and the four methods of `DataView` for them: `ElementView` gives a `double`. `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
+**`BigInt64Array`, `BigUint64Array`** and the four methods of `DataView` are there with `Library.BigInts` too. Their elements never go through a `double`: some processors change the bits of a NaN on the way. They add 15 KB of
+NativeAOT code (`buffers-big.js`, 170 lines as in Node). `Uint8Array` and the others take 0 to 4% longer in a loop that does nothing else, and the games the same time.
+
+**Not there:** `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
 An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is a property, as in every other engine.
 
 ## Big integers
@@ -309,7 +313,7 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 45 cases.
+`limits.sh` has 283 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 152 faults, one at a time, and says which test notices each.
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:
 
@@ -346,6 +350,6 @@ of two `ulong` to 32 bits when it is one side of a `?:`. So write such a divisio
 
 **Judged** by Node: `bigint.js` has 713 lines, among them all pairs of 49 numbers around 32, 53, 64 and 128 bits with each operator and all pairs of 22 lengths up to 1,601 digits, and `fuzz.py bigints` makes random expressions with sizes around the borders of a digit, in all bases, beside
 numbers and texts: 1,000,000 agree. Of 24 faults planted in the long arithmetic the two find 23, and the last one changes no result; of 31 in the short one they find all. test262 (`own.sh` of `research/javascript-conformance`): 152 of the 154 runs under
-`built-ins/BigInt` pass, the other two want a second realm; in all 70,805 instead of 70,187, and none got worse. 1,944 more need `BigInt64Array` or `DataView` with it.
+`built-ins/BigInt` pass, the other two want a second realm; in all 70,805 instead of 70,187, and none got worse. 1,944 more needed `BigInt64Array` or `DataView` with it, which came later and was not counted yet.
 
 **Different from Node:** `toLocaleString` is `toString`, without the commas of a language, and `2n ** -1n` says "Exponent must be non-negative".

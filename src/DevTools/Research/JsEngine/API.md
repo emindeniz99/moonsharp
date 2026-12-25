@@ -191,7 +191,7 @@ that a script makes is on a list then, so to make one takes 0.5 µs in place of 
   for everybody, also in the modules that import it, and `const FAST = SPEED * 2` follows, but `new Player(SPEED)` does not make another player. A changed static field runs, the others stay.
 - **A text that is wrong** is an exception and changes nothing. If code at the top throws, the functions are new already, and what had to run runs again at the next `Reload`.
 - **It stays as it was:** a generator or an async function that waits, until it ends; a closure whose new code wants a variable that the old one never saw; the objects of a class that got another parent or
-  other computed names, since that is another class. Scripts of `Run` have no `Reload`: run them again.
+  other computed names, or that changed and has decorators, since that is another class. Scripts of `Run` have no `Reload`: run them again.
 
 ## Scripts that run often, and parts of the library
 

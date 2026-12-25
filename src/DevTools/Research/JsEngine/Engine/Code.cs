@@ -108,7 +108,7 @@ namespace JsEngine
 		StartAsync, // makes the promise of this async function
 		AsyncDelegate, // the same in an async generator: R(B) = what to await, for an iterator of AsyncOpen
 		AsyncDelegated, // R(B), awaited, = the value; R(A + 3) = whether it has ended
-		Delegate,   // a step of yield* over the iterator R(A) with R(B), R(B + 1) as Yield left them; R(B + 2) = whether it has ended
+		Delegate,   // a step of yield* over the iterator R(A) with R(B), R(B + 1) as Yield left them; R(B + 2) = whether it has ended, or undefined: R(B) is the object of the iterator, for a Yield with N = 1
 		AsyncOpen,  // R(A) to R(A + 3) = an iterator for `for await`
 		AsyncNext,  // R(B) = what to await for the next value of R(A)
 		AsyncValue, // R(B), awaited, = the value; R(A + 3) = whether that was the end
@@ -138,6 +138,7 @@ namespace JsEngine
 		public Op Op;
 		public sbyte N;
 		public short A, B, C;
+		public int Target { get { return (ushort)C; } } // of a jump
 	}
 
 	// What an access with a name found the last time: Slot in the object itself (Holder null) or in the prototype Holder, -1 for nowhere. For an
@@ -151,7 +152,7 @@ namespace JsEngine
 		public int Epoch;
 	}
 
-	enum CacheKind : byte { Read, Write, Define }
+	enum CacheKind : byte { Read, Write, Define, Instance }
 
 	// What a place in a script that meets objects of several shapes finds without a search: see Runtime.SecondOf.
 	struct SecondCache
@@ -281,6 +282,8 @@ namespace JsEngine
 		public bool HasRest; // the register after the parameters gets the array
 		public bool RestOnStack; // the rest parameter is only spread into calls: no array, the arguments stay under the frame
 		public bool IsPlain; // none of the two, and no `arguments`: a call has nothing to prepare
+		public int PlainCount; // then the number of parameters, else -1
+		public bool IsConstructor;
 		public int FrameSize;
 		public Parsing.FunctionKind Kind;
 		public bool Strict;

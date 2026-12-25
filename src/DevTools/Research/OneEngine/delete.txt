@@ -358,12 +358,12 @@ d298 78
 d390 153
 src/MoonSharp.Interpreter/Execution/VM/ValueStack.cs e56bd232a16e0223702a4e23233bfc04a7ad0573
 d136 18
-src/MoonSharp.Interpreter/Script.cs 1e1722c8b88d3a78a24f6122062931cc9b9c2c1c
-d1323 1
-a1323 1
+src/MoonSharp.Interpreter/Script.cs d0a993b42769e2c99495b026c1dae720fcb31617
+d1331 1
+a1331 1
 				if (chunk.RegisterCodeAt(address).IsChunk)
-d1327 1
-a1327 1
+d1335 1
+a1335 1
 						new DynValue[1]);
 src/MoonSharp.Interpreter/Tree/Expression_.cs 733fe37329cd33447e7737e1c2ee98a169f46fb0
 d36 50

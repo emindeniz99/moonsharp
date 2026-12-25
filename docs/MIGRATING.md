@@ -6346,6 +6346,9 @@ and the dumps 505 KB, not 908.
   binary format (the chunk has no register code: make this bytecode again with this version)", and `Script.CanLoadDump` is false.
 - A dump with register code loads into every script and runs as register code, also where `RegisterVm` is false.
 - **Limits.** A load counts less work for `InterruptHandler`, for an instruction limit and for a memory limit, because it does less.
+  `Script.MeasureMemory` counts less for code: 192 bytes for `a = 1`, with the cache that the name gets when it runs.
+- **The text of a refusal.** A dump that is cut is "bad binary format (the chunk ends too early)", one whose bytes cannot be read, or that is no
+  Base64, "bad binary format (the chunk is damaged)". They were texts of .NET, and others on Mono and IL2CPP.
 - **A chunk with a function that needs more than 16,000 registers** runs as stack code as a whole, not only that function, and so do its
   dumps. Lua refuses such a source.
 - **A debugger of your own.** `IDebugger.SetByteCode` gets one line for each instruction of register code, `GetAction` a line of that text in `ip`.

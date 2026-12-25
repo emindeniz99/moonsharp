@@ -1016,7 +1016,15 @@ namespace MoonSharp.Interpreter
 
 		static SyntaxErrorException BadBinaryFormat(Exception reason)
 		{
-			return new SyntaxErrorException(default(Tree.Token), "bad binary format ({0})", reason.Message);
+			string text = reason.Message;
+
+			// These are .NET's, with another text on Mono and on IL2CPP. The reader and the checks throw none of them.
+			if (reason is EndOfStreamException)
+				text = "the chunk ends too early";
+			else if (reason is FormatException || reason is IndexOutOfRangeException || reason is ArgumentOutOfRangeException)
+				text = "the chunk is damaged";
+
+			return new SyntaxErrorException(default(Tree.Token), "bad binary format ({0})", text);
 		}
 
 		// whole: the stream holds one chunk and nothing else, as a string or a file does.

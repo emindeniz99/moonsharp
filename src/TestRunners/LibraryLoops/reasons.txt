@@ -17,7 +17,7 @@ CoroutineModule.cs ResumeResults: for (int i = 0; i < ret.Tuple.Length; i++) | v
 DebugModule.cs debug: while (true) | reads what a person types, until the end of the input
 DebugModule.cs getinfo: foreach (char option in what) | the debug module is not for scripts of strangers (docs/safe-scripts.md)
 DebugModule.cs traceback: while (processor.GetCallInfo(level++, out call, location, true)) | at most 22 levels
-EmbeddedResourcesScriptLoader.cs EmbeddedResourcesScriptLoader: new HashSet<string>(m_ResourceAssembly.GetManifestResourceNames()) | what the host put into its program, read when it makes the loader
+EmbeddedResourcesScriptLoader.cs EmbeddedResourcesScriptLoader: new DataStructs.KeySet<string>(m_ResourceAssembly.GetManifestResourceNames()) | what the host put into its program, read when it makes the loader
 ErrorHandlingModule.cs FollowCall: for (int i = 0; i < (executionContext.Lua55 ? Processor.MaxIndexLoop : 1); i++) | at most 100 turns for one pcall, as a call follows a chain of __call
 ErrorHandlingModule.cs NameTheLibrary: foreach (TablePair library in script.Globals.Pairs) | the global variables, once for an error that counts as 1,000 units: 50,000 of them take 0.5 ms
 FileUserData.cs CloseAll: foreach (KeyValuePair<Stream, OpenFile> open in OpenFiles()) | files only: a script that has io is trusted (docs/safe-scripts.md)
@@ -129,6 +129,7 @@ TableLibrary55.cs MetaSorter.Sort: while (true) | each turn compares in a loop i
 TableLibrary55.cs unpack: for (int i = 0; i < values.Length; i++) | values that the VM has counted as arguments or results
 TableModule.cs Sorter.Sort: while (true) | each turn compares in a loop inside it, and LessThan reports
 TableModule.cs unpack: for (int i = 0; i < count; i++) | at most 250 values
+UnityAssetsScriptLoader.cs GetLoadedScripts: new List<string>(m_Resources.Keys) | the names of what the host put into its program, for the host; no script calls it
 UnityAssetsScriptLoader.cs LoadResourcesWithReflection: for (int i = 0; i < array.Length; i++) | what the host put into its program, read when it makes the loader
 Utf8Library55.cs Install: new string(new[] { '[', '^', '\uDC00', '-', '\uDFFF', ']', '[', '\uDC00', '-', '\uDFFF', ']', '*' }) | a fixed list in the source
 Utf8Library55.cs Next: while (n < (ulong)s.Length && IsContinuation(s, (int)n)) | a character has at most one unit after its first

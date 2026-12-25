@@ -24,6 +24,7 @@ for kind in editor player; do
   for module in "$package"/Modules/*/; do
     name="$(basename "$module")"; symbol="$(grep -o 'JSENGINE_[A-Z_]*' "$module/JsEngine.$name.asmdef")"; mkdir -p "$o/$name"
     csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbol"; csc "$o/$name/JsEngine.$name.dll" "$module" "-define:$d;$symbol" "-r:$o/$name/JsEngine.dll"
+    csc "$o/$name/JsEngine.Unity.dll" "$package/Components" "-define:$d;$symbol" "${r[@]}" "-r:$o/$name/JsEngine.dll" "-r:$o/$name/JsEngine.$name.dll"
   done
   csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"

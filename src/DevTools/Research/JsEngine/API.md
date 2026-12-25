@@ -304,7 +304,7 @@ with `UNITY_DATA` also with Unity's own compilers and assemblies, which are neve
 - **`JsBehaviour`**, the component: one object of the file's default class for each, `export default class Player extends JsBehaviour`. The object is the component for the script, by `Attach`. There is no second form, such as a constructor that gets the component: two forms would only be a question for whoever begins, and this one is `MonoBehaviour` in JavaScript. One loop calls them all.
 - **`UnityTypes.AddTo(engine)`** gives an engine of your own what `JsGame` has: `Vector3`, `Transform`, `Input` and what else games call often, and `getComponent`. `JsPhysics` and `JsPhysics2D` add collisions; they are assemblies of their own, so that a game without the line does not keep
   Unity's physics.
-- **`JsScripts` and `JsGame.Start(scripts, done)`**: files with a version, a hash and a signature, in place of those of the build. When they fail in their first frame, those of the build start again.
+- **`JsScripts` and `JsGame.Start(scripts, done)`**: files with a version, a hash and a signature, in place of those of the build. When one fails at its start that did not fail before, those of the build start again.
 - **No `link.xml`:** generated code names every member that scripts can use, and the engine uses no reflection. What no code names may be stripped.
 
 ## What it costs

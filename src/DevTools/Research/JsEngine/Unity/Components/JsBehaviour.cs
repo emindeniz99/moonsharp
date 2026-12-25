@@ -35,6 +35,17 @@ namespace JsEngine
 		const int MostFailures = 100;
 		int m_Failures, m_FailedIn; // frames with an error, one after the other, and the last one
 
+		// How many of each the game had when this object was made.
+		[NonSerialized] int m_Updates, m_FixedUpdates, m_LateUpdates;
+		[NonSerialized] internal bool IsOnTrial; // one of the first scripts after JsGame.Start
+		internal bool HadUpdate { get { return JsGame.Updates > m_Updates; } }
+		internal bool HadFixedUpdate { get { return JsGame.FixedUpdates > m_FixedUpdates; } }
+		internal bool HadLateUpdate { get { return JsGame.LateUpdates > m_LateUpdates; } }
+		internal bool IsStillToRun(bool hasTime) { return IsWaiting || !HadUpdate || !HadLateUpdate || hasTime && !HadFixedUpdate; }
+
+		// A mistake keeps it from having an object.
+		internal bool HasFailedToBegin { get { return script != null && m_Instance.IsNullish && !IsWaiting; } }
+
 		/// <summary>Adds a component that runs this class of a script, without a file: <c>JsBehaviour.Create(o, JsGame.Engine.Run("Enemy"))</c>.</summary>
 		[JsHidden]
 		public static JsBehaviour Create(GameObject to, JsValue type)
@@ -109,6 +120,9 @@ namespace JsEngine
 			if (script == null && m_Class.IsNullish)
 				return;
 
+			IsOnTrial = JsGame.IsTrying;
+			SetBeginning();
+
 			try
 			{
 				if (script != null)
@@ -141,6 +155,7 @@ namespace JsEngine
 				}
 
 				IsWaiting = false;
+				SetBeginning();
 				m_Instance = JsGame.Make(this, type, script != null ? script.Path : null);
 				m_Class = type;
 #if ENABLE_PROFILER
@@ -164,6 +179,13 @@ namespace JsEngine
 				Call(m_Enable);
 		}
 
+		void SetBeginning()
+		{
+			m_Updates = JsGame.Updates;
+			m_FixedUpdates = JsGame.FixedUpdates;
+			m_LateUpdates = JsGame.LateUpdates;
+		}
+
 		void Bind()
 		{
 			UpdateEach = m_Instance.To<Action<float>>("update");
@@ -177,13 +199,10 @@ namespace JsEngine
 		}
 
 #if UNITY_EDITOR
-		// A mistake keeps it from having an object.
-		internal bool IsIdle { get { return script != null && m_Instance.IsNullish && !IsWaiting; } }
-
 		// Its file or one that this imports has new code. Methods can be new or gone, and one that had a mistake can begin. False: its object is of another class now.
 		internal bool TakeNewCode()
 		{
-			if (IsIdle)
+			if (HasFailedToBegin)
 			{
 				Begin();
 				return true;
@@ -232,9 +251,9 @@ namespace JsEngine
 		}
 
 		// update and the like failed.
-		internal void Failed(JsException e, int frame)
+		internal void Failed(JsException e, int frame, bool isFirst)
 		{
-			JsGame.Report(e, this);
+			JsGame.Report(e, this, isFirst);
 			m_Failures = frame - m_FailedIn <= 1 ? m_Failures + 1 : 1;
 			m_FailedIn = frame;
 

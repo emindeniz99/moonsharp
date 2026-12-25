@@ -45,7 +45,6 @@ System.ArraySegment`1::!0[] ToArray()
 System.ArraySegment`1::!0[] get_Array()
 System.ArraySegment`1::Int32 get_Count()
 System.ArraySegment`1::Int32 get_Offset()
-System.ArraySegment`1::Void .ctor(!0[])
 System.ArraySegment`1::Void .ctor(!0[], Int32, Int32)
 System.AsyncCallback
 System.Attribute

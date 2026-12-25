@@ -94,5 +94,68 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual("z,a,b", r.Tuple[1].String);
 			Assert.AreEqual(0, r.Tuple[2].Number);
 		}
+
+		// pairs and ipairs of a plain table write their results into the registers of the loop; what has a metatable, other
+		// arguments or another function under the name takes the call.
+		[Test]
+		public void Builtin_LoopsOverTables()
+		{
+			DynValue r = Run(@"
+				local function sum(t) local s = '' for i, v in ipairs(t) do s = s .. i .. v end for k, v in pairs(t) do s = s .. tostring(k) .. v end return s end
+				local plain = sum({ 5, 6, x = 7 }) .. sum({})
+				local meta = sum(setmetatable({ 5 }, { __pairs = function(t) return function(_, k) if not k then return 'k', 'v' end end, t, nil end }))
+				local t = { 1, 2, 3 }
+				local a, b, c, d, e = pairs(t)
+				local f, g, h = ipairs(t)
+				local pairs_ = type(a) .. tostring(b == t) .. tostring(c) .. tostring(d) .. tostring(e)
+				local ipairs_ = type(f) .. tostring(g == t) .. h
+				local ok, message = pcall(function() for _ in pairs(nil) do end end)
+				local ipairs = function() return function(_, i) if i < 1 then return 1, 'mine' end end, nil, 0 end
+				local mine = '' for i, v in ipairs(t) do mine = mine .. i .. v end
+				return plain, meta, pairs_, ipairs_, message, mine");
+
+			Assert.AreEqual("1526x71526", r.Tuple[0].String);
+			Assert.AreEqual("15kv", r.Tuple[1].String);
+			Assert.AreEqual("functiontruenilnilnil", r.Tuple[2].String);
+			Assert.AreEqual("functiontrue0", r.Tuple[3].String);
+			StringAssert.Contains("bad argument #1 to 'pairs' (table expected, got nil)", r.Tuple[4].String);
+			Assert.AreEqual("1mine", r.Tuple[5].String);
+		}
+
+		// ipairs of an empty table: no frame, no list of arguments or results.
+		[Test]
+		public void Builtin_LoopStartAllocatesNothing()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
+			Assert.Less(AllocationBudgetTests.BytesPerIteration(AllocationBudgetTests.LuaLoop(new Script(),
+				"local t = { 1 } return function(n) for i = 1, n do for _ in ipairs(t) do end for _ in pairs(t) do end end end"), 1000), 1);
+		}
+
+		// setmetatable of a table without a metatable has a path of its own; the others go on to the library.
+		[Test]
+		public void Builtin_SetMetatable()
+		{
+			Script script = new Script();
+			script.Globals["fixed"] = new Table(script) { ReadOnly = true };
+			DynValue r = script.DoString(@"
+				local C = { v = 'c' } C.__index = C
+				local D = { __index = { v = 'd' }, __metatable = 'locked' }
+				local function tail(t, m) return setmetatable(t, m) end
+				local function kept(t, m) local x = setmetatable(t, m) return x end
+				local function dropped(t, m) setmetatable(t, m) return t end
+				local t = {}
+				local out = tail({}, C).v .. kept({}, C).v .. dropped({}, C).v .. tostring(tail(t, C) == t) .. tail(t, D).v .. select('#', setmetatable({}, C))
+				local a, b = setmetatable({}, C)
+				out = out .. a.v .. tostring(b) .. tostring(getmetatable(setmetatable(setmetatable({}, C), nil)))
+				local function fail(f, ...) local _, m = pcall(f, ...) return m end
+				return out, fail(tail, t, C), fail(kept, t, C), fail(tail, fixed, C), fail(kept, fixed, C), getmetatable(fixed)");
+
+			Assert.AreEqual("ccctrued1cnilnil", r.Tuple[0].String);
+			StringAssert.Contains("cannot change a protected metatable", r.Tuple[1].String);
+			StringAssert.Contains("cannot change a protected metatable", r.Tuple[2].String);
+			Assert.AreEqual(r.Tuple[3].String.Split(')')[1], r.Tuple[4].String.Split(')')[1]);
+			StringAssert.Contains("read", r.Tuple[3].String);
+			Assert.IsTrue(r.Tuple[5].IsNil());
+		}
 	}
 }

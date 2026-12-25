@@ -157,8 +157,9 @@ iteration, a closure's local after its block, the closing of a block and of a fu
 are equal but for one, where the stack engine shows a local that `goto` has left. **Running a debugger on register code itself (step 4) brings
 the user nothing while the stack code exists.** It is needed before the stack code can go, not before the switch.
 
-**The seams between both kinds of code** [S]. `src/DevTools/Research/RegisterVm/mix.py` puts a construct without register code into a random half of the
-functions of random programs. 1,900 such programs give the same on both engines: as they are, with a yield every seven instructions and
+**The seams between both kinds of code** [S]. A program, `mix.py`, put a construct without register code into a random half of the
+functions of random programs; since every construct has register code, `SPLIT=mixed` of
+`src/DevTools/Research/Lua52/programs/modes` loads every other function as stack code instead. 1,900 such programs give the same on both engines: as they are, with a yield every seven instructions and
 after a stop by the host (Lua 5.5), and with a debugger midway (43,000 stops). The unit test `RegisterVm_BothKindsOfCodeCallEachOther` goes 200 calls deep, alternating, with
 an error, a yield, an endless loop that the host stops, a memory limit and a debugger that leaves after 1 to 200 stops. With `feat/await` joined in a
 scratch copy, the 1,974 runs of `AwaitHarness` are the same on both engines, also mixed (four seeds) and with waits 200 calls deep. One difference: the position of an error in

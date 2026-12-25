@@ -13,7 +13,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	sealed partial class Processor
 	{
 		// A change of ROp, of RInstr or of what is written here needs another one.
-		const byte REGISTER_CODE_VERSION = 1;
+		const byte REGISTER_CODE_VERSION = 4;
 
 		const int OPERAND_A = 1, OPERAND_B = 2, OPERAND_C = 4, OPERAND_N = 8;
 		// Which of these are not 0, -1 for VarArgs: a byte at the start of a function.
@@ -62,6 +62,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.ToStr:
 				case ROp.ForNum:
 				case ROp.LastArgs:
+				case ROp.Pack:
 					return OPERAND_A | OPERAND_B;
 				case ROp.JmpIf:
 				case ROp.JmpIfNot:
@@ -70,9 +71,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.CallT:
 				case ROp.ForEachPrep:
 					return OPERAND_A | OPERAND_N;
+				case ROp.Open:
+					return OPERAND_A | OPERAND_B | OPERAND_N;
 				case ROp.Bits:
 				case ROp.VarArgTbl:
 				case ROp.TestSet:
+				case ROp.GetTableM:
+				case ROp.SetTableM:
 				case ROp.ForEach:
 				case ROp.IterCall:
 				case ROp.Call:

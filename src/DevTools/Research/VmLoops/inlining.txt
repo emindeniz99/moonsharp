@@ -51,6 +51,7 @@ Processor:RegisterLibrary 1
 Processor:RegisterMember 2
 Processor:RegisterNewObject 1
 Processor:RegisterNewTable 1
+Processor:RegisterPack 1
 Processor:RegisterResults 1
 Processor:RegisterReturn 1
 Processor:RegisterReturnNone 1

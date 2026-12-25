@@ -42,8 +42,8 @@ namespace JsEngine
 				m_Kept?.Clear();
 				StartClock();
 
-				if (m_Debugger != null)
-					m_Debugger.Look(true);
+				if (m_Watcher != null)
+					m_Watcher.Look(true);
 			}
 
 			return entry;
@@ -65,6 +65,9 @@ namespace JsEngine
 
 			if (!entry.IsOutermost)
 				return;
+
+			if (m_Watcher != null)
+				m_Watcher.Left();
 
 			Array.Clear(Stack, 0, Math.Min(m_Used + 1, Stack.Length));
 			m_Used = 0;

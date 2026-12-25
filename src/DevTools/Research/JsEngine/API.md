@@ -192,6 +192,21 @@ double runs = script.Run().AsNumber();
 
 `Compile` finds mistakes in the syntax without running anything. A `JsLibrary` that no code names is stripped from the finished game. Today only the typed arrays can be left out that way.
 
+## Which function takes the time?
+
+```csharp
+JsProfile profile = engine.StartProfiling();
+
+for (int frame = 0; frame < 300; frame++)
+	update.Call(0.016);
+
+profile.Stop();
+Debug.Log(profile.ToString(10));                                         // the ten most expensive functions, with their lines
+System.IO.File.WriteAllText(path + ".cpuprofile", profile.ToCpuProfile()); // for VS Code, or Chrome's page Performance
+```
+
+It looks at the scripts about a thousand times a second and costs next to nothing; before `StartProfiling` and after `Stop` it costs nothing at all. [Profiler.md](Profiler.md) says how to read the numbers.
+
 ## Threads
 
 One thread at a time. An engine may be made and filled on a loading thread and used on the main thread later. Using it while another thread is in a call is an `InvalidOperationException`, as a help
@@ -281,6 +296,7 @@ Engine.NewFunction(string name, JsCallback callback): public JsValue
 Engine.NewObject(): public JsValue
 Engine.NewPromise(): public JsPromise
 Engine.Run(string code, string fileName = "script.js"): public JsValue
+Engine.StartProfiling(): public JsProfile
 Engine.Tick(double deltaSeconds = 0): public void
 Engine: sealed class : IDisposable
 EngineOptions..ctor(): public constructor
@@ -323,6 +339,12 @@ JsLibrary: sealed class
 JsNameAttribute..ctor(string name): public constructor
 JsNameAttribute.Name: public string { get; }
 JsNameAttribute: sealed class : Attribute
+JsProfile.Milliseconds: public double { get; }
+JsProfile.Stop(): public void
+JsProfile.ToCpuProfile(string folder = null): public string
+JsProfile.ToString(): public override string
+JsProfile.ToString(int count): public string
+JsProfile: sealed class
 JsPromise.Reject(string message): public void
 JsPromise.Resolve(JsValue result = default): public void
 JsPromise.Value: public JsValue { get; }

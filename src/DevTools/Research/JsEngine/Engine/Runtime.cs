@@ -31,6 +31,12 @@ namespace JsEngine
 		int m_NativeTop; // while a library function runs: the end of its arguments
 		int m_NativeDepth;
 		DebugHook m_Debugger;
+		Watcher m_Watcher; // the debugger, the profiler, or null
+		long m_StoppedTime; // in the debugger: no time of a script
+		Check m_Check;
+
+		// Who looks after the limits: the loop at a jump back or before it calls a function of a script; the loop after a function of C#; or something else, and then m_Pc can be an old one.
+		enum Check : byte { Elsewhere, InLoop, AfterCSharp }
 		Value m_Result;
 
 		// What was thrown, after something returned false.
@@ -84,8 +90,22 @@ namespace JsEngine
 			// To fill it takes time, also for a host without a limit for memory. The next jump back or call asks.
 			m_Countdown -= (int)Math.Min(bytes >> 6, 1 << 20);
 
+			return (m_MemoryLeft -= bytes) >= 0 || NoRoom(bytes);
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool NoRoom(long bytes)
+		{
+			if (m_Watcher != null)
+			{
+				m_Watcher.GiveBack();
+
+				if (m_MemoryLeft >= 0)
+					return true;
+			}
+
 			// What the walk finds is without the new one.
-			return (m_MemoryLeft -= bytes) >= 0 || Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
+			return Interrupt() && ((m_MemoryLeft -= bytes) >= 0 || Stop("RangeError", "out of memory"));
 		}
 
 		// A library function or a regular expression has done as much work as so many instructions.
@@ -120,13 +140,24 @@ namespace JsEngine
 			m_Deadline = Math.Min(NewDeadline, TaskDeadline);
 		}
 
+		// For the loop, which knows the place better than m_Pc.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool Interrupt(int pc, Check check = Check.InLoop)
+		{
+			m_Pc = pc;
+			m_Check = check;
+			bool ok = Interrupt();
+			m_Check = Check.Elsewhere;
+			return ok;
+		}
+
 		// True: go on.
 		bool Interrupt()
 		{
 			m_Countdown = Turn;
 
-			if (m_Debugger != null)
-				m_Debugger.Look(false);
+			if (m_Watcher != null)
+				m_Watcher.Look(false);
 
 			if (m_MemoryLeft < 0)
 			{
@@ -355,13 +386,13 @@ namespace JsEngine
 				var f = (JsFunction)callee.Object;
 
 				if (f.Code != null && !f.IsClass)
-					return (--m_Countdown > 0 || Interrupt()) && Enter(f, a + 1, count, i.B, false, false);
+					return (--m_Countdown > 0 || Interrupt(pc)) && Enter(f, a + 1, count, i.B, false, false);
 
 				if (f.IsClass)
 					return FailClass(f);
 
 				Stack[a].Set(ref callee); // where the place of an error looks for it
-				return CallLibrary(f, null, a + 1, count, bp + i.B) && (--m_Countdown > 0 || Interrupt());
+				return CallLibrary(f, null, a + 1, count, bp + i.B) && (--m_Countdown > 0 || Interrupt(pc, Check.AfterCSharp));
 			}
 
 			return NotAFunction(function, pc - 1, ref callee, "a function");
@@ -1505,7 +1536,7 @@ namespace JsEngine
 									goto raise;
 								}
 
-								if (--m_Countdown <= 0 && !Interrupt())
+								if (--m_Countdown <= 0 && !Interrupt(pc))
 									goto raise;
 
 								m_Frames[m_FrameCount - 1].Pc = pc;
@@ -1518,7 +1549,7 @@ namespace JsEngine
 
 							m_Pc = pc;
 
-							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !Interrupt())
+							if (!CallLibrary(f, null, a + 1, count, bp + i.B) || --m_Countdown <= 0 && !Interrupt(pc, Check.AfterCSharp))
 								goto raise;
 
 							stack = Stack;
@@ -1556,7 +1587,7 @@ namespace JsEngine
 								continue;
 							}
 
-							if (--m_Countdown <= 0 && !Interrupt())
+							if (--m_Countdown <= 0 && !Interrupt(pc))
 								goto raise;
 
 							if (f.Code.Kind == Parsing.FunctionKind.DerivedConstructor)
@@ -1739,7 +1770,7 @@ namespace JsEngine
 								Value last = stack[bp + i.B];
 								int step = StepIterator(bp + i.A, bp + i.B);
 
-								if (step < 0 || --m_Countdown <= 0 && !Interrupt())
+								if (step < 0 || --m_Countdown <= 0 && !Interrupt(pc))
 									goto raise;
 
 								stack = Stack;
@@ -1771,7 +1802,7 @@ namespace JsEngine
 									stack = Stack;
 								}
 
-								if (--m_Countdown <= 0 && !Interrupt())
+								if (--m_Countdown <= 0 && !Interrupt(pc))
 									goto raise;
 							}
 							else
@@ -1806,7 +1837,7 @@ namespace JsEngine
 				}
 
 				jump:
-				if (i.C < pc && --m_Countdown <= 0 && !Interrupt())
+				if (i.C < pc && --m_Countdown <= 0 && !Interrupt(pc))
 					goto raise;
 
 				pc = i.C;

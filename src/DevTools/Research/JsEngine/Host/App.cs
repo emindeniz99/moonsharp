@@ -70,6 +70,13 @@ static class App
 		return ms;
 	}
 
+	sealed class Finally : IDisposable
+	{
+		readonly Action m_What;
+		public Finally(Action what) { m_What = what; }
+		public void Dispose() { m_What(); }
+	}
+
 	static int Main(string[] args)
 	{
 		CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -122,6 +129,32 @@ static class App
 			if (!server.WaitForClient(30000))
 				return 3;
 		}
+
+		// JS_PROFILE=FILE: where the time of the script went, as a .cpuprofile, and as a table on the console. JS_PROFILE_COUNT: without a thread.
+		string profile = Environment.GetEnvironmentVariable("JS_PROFILE");
+		Runtime.Profiler profiler = profile != null ? new Runtime.Profiler(runtime, Environment.GetEnvironmentVariable("JS_PROFILE_COUNT") == null) : null;
+		using var written = new Finally(() =>
+		{
+			if (profiler == null)
+				return;
+
+			profiler.Stop();
+			File.WriteAllText(profile, profiler.CpuProfile(null));
+
+			if (profile != "/dev/null")
+				Console.Error.WriteLine(profiler.Table(100));
+		});
+
+		if (profile != null && profile != "/dev/null") // for profiler.py; hostile.py calls everything there is, also with Infinity
+			runtime.Define("spin", (r, at, n, to) => // ms in C#
+			{
+				for (long end = Stopwatch.GetTimestamp() + (long)(r.Stack[at + 1].Number * Stopwatch.Frequency / 1000); Stopwatch.GetTimestamp() < end;) { }
+	
+				r.Stack[to].SetEmpty(Tag.Undefined);
+				return true;
+			});
+
+		runtime.Define("performanceNow", (r, at, n, to) => { r.Stack[to].SetNumber(Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency); return true; });
 
 		if (args[0] == "run")
 		{

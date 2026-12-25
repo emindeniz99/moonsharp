@@ -15,7 +15,7 @@ if [ -n "${MAIN:-}" ]; then echo "$MAIN" > "$out/files.rsp"; cp "$DLLS"/*.dll "$
 find "$here/../Engine" "$here/../Debugger" "${PROGRAM:-$here/../Host}" "$here/../TypeCheck" "$here/../Interop/Runtime" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' -not -path '*/TypeCheck/Editor/*' > "$out/files.rsp"; fi
 # shellcheck disable=SC2046 # one argument per reference
 dotnet "$unity/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -langversion:9.0 -optimize+ -warn:0 -target:exe -out:"$in/app.exe" \
-  "-define:UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;ENABLE_IL2CPP;NETSTANDARD;NETSTANDARD2_1" \
+  "-define:UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;JSENGINE_DEBUGGER;ENABLE_IL2CPP;NETSTANDARD;NETSTANDARD2_1" \
   "-r:$unity/NetStandard/ref/2.1.0/netstandard.dll" $(find "$unity/NetStandard/compat/2.1.0/shims" -name '*.dll' | sed 's/^/-r:/') "${others[@]/#/-r:}" "@$out/files.rsp"
 { echo "<linker>"; for dll in "${others[@]}"; do echo "<assembly fullname=\"$(basename "$dll" .dll)\" preserve=\"all\"/>"; done; echo "</linker>"; } > "$out/app.xml"
 cp "$unity"/MonoBleedingEdge/lib/mono/unityaot-linux/*.dll "$unity"/MonoBleedingEdge/lib/mono/unityaot-linux/Facades/*.dll "$in/"

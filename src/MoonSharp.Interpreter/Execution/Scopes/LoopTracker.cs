@@ -1,4 +1,5 @@
 ﻿using MoonSharp.Interpreter.DataStructs;
+using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Execution
@@ -13,7 +14,7 @@ namespace MoonSharp.Interpreter.Execution
 
 	internal class LoopTracker
 	{
-		public FastStack<ILoop> Loops = new FastStack<ILoop>(16, 16384);
+		public readonly GrowingArray<ILoop> Loops = new GrowingArray<ILoop>();
 
 		// The binary expressions that are being compiled, those of an operand above those of the expression
 		// around it (BinaryOperatorExpression.Compile).

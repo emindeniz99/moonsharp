@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using MoonSharp.Interpreter.DataStructs;
+using System.Collections.Generic;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Tree.Expressions;
 
@@ -76,15 +77,15 @@ namespace MoonSharp.Interpreter.Tree
 				return;
 			}
 
-			var suffixes = new Stack<Expression>();
+			var suffixes = new GrowingArray<Expression>();
 
 			for (; e.SuffixBase != null; e = e.SuffixBase)
-				suffixes.Push(e);
+				suffixes.Add(e);
 
 			e.Compile(bc);
 
 			while (suffixes.Count > 0)
-				suffixes.Pop().CompileSuffix(bc);
+				suffixes.RemoveLast().CompileSuffix(bc);
 		}
 
 		public virtual SymbolRef FindDynamic(ScriptExecutionContext context)
@@ -152,7 +153,7 @@ namespace MoonSharp.Interpreter.Tree
 				if (T.Type == TokenType.Op_Pwr)
 				{
 					int line = T.FromLine;
-					List<Expression> powerChain = new List<Expression>();
+					var powerChain = new GrowingArray<Expression>();
 					powerChain.Add(e);
 
 					while (T.Type == TokenType.Op_Pwr)

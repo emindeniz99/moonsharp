@@ -49,20 +49,20 @@ namespace MoonSharp.Interpreter.Tree
 		ByteCode m_Bc;
 		bool m_Lua55;
 		readonly GrowingArray<RInstr> m_Code = new GrowingArray<RInstr>();
-		readonly List<int> m_Stack = new List<int>();
-		readonly List<int> m_Sources = new List<int>();
+		readonly GrowingArray<int> m_Stack = new GrowingArray<int>();
+		readonly GrowingArray<int> m_Sources = new GrowingArray<int>();
 		readonly GrowingArray<RFunction> m_Functions = new GrowingArray<RFunction>();
 		readonly GrowingArray<LuaValue> m_K = new GrowingArray<LuaValue>();
 		// The constants by their hash: for each bucket the index of one, plus 1, and for each constant the index of the next.
 		// Three dictionaries, for numbers, integers and strings, were 34 KB of code in an IL2CPP player.
 		int[] m_Buckets = new int[32];
-		readonly List<int> m_NextConstant = new List<int>();
+		readonly GrowingArray<int> m_NextConstant = new GrowingArray<int>();
 		readonly GrowingArray<RStatement> m_Statements = new GrowingArray<RStatement>();
 		int m_Nil, m_True, m_False;
 		SymbolRef[] m_Symbols;
 		int m_Locals;
 		// The name of each access with a cache: the key that an error names.
-		readonly List<string> m_Keys = new List<string>();
+		readonly GrowingArray<string> m_Keys = new GrowingArray<string>();
 		int m_Next, m_Max; // registers
 		int m_Depth;
 		int m_Address; // of the stack instruction that the next register instruction stands for
@@ -76,7 +76,7 @@ namespace MoonSharp.Interpreter.Tree
 		/// </summary>
 		internal static void CompileAll(ByteCode bc)
 		{
-			List<RegisterCandidate> candidates = bc.RegisterCandidates;
+			GrowingArray<RegisterCandidate> candidates = bc.RegisterCandidates;
 
 			if (candidates.Count > 0)
 			{
@@ -87,8 +87,9 @@ namespace MoonSharp.Interpreter.Tree
 				compiler.m_Lua55 = bc.Script.Lua55;
 				int work = 0;
 
-				foreach (RegisterCandidate c in candidates)
+				for (int k = 0; k < candidates.Count; k++)
 				{
+					RegisterCandidate c = candidates[k];
 					RegisterProto p;
 					compiler.m_Far = compiler.m_TooFar = false;
 
@@ -2274,7 +2275,7 @@ namespace MoonSharp.Interpreter.Tree
 			int first = m_Next, positional = 0, stored = 0;
 			bool open = false;
 			// Of positional values side by side: the first register and how many there are, but for the open ones.
-			List<int> runs = new List<int>();
+			GrowingArray<int> runs = new GrowingArray<int>();
 
 			for (int k = 0; k <= named; k++)
 			{
@@ -2333,7 +2334,7 @@ namespace MoonSharp.Interpreter.Tree
 			StoreWaiting(e, table, keys, fields, stored, named, runs, true);
 		}
 
-		void StoreWaiting(TableConstructor e, int table, int[] keys, int[] fields, int from, int to, List<int> runs, bool last)
+		void StoreWaiting(TableConstructor e, int table, int[] keys, int[] fields, int from, int to, GrowingArray<int> runs, bool last)
 		{
 			for (int k = from; k < to; k++)
 				InitField(e.m_Fields[k].Address, table, keys[k], fields[k]);

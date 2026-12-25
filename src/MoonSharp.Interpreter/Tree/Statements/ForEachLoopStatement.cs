@@ -97,7 +97,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			{
 				Scope = m_StackFrame
 			};
-			bc.LoopTracker.Loops.Push(L);
+			bc.LoopTracker.Loops.Add(L);
 
 			// The iterator, its state and the control variable stay on the stack while the loop runs, as Lua keeps
 			// them in three registers - stack : f, s, var
@@ -189,7 +189,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			bc.Emit_Leave(m_StackFrame);
 			bc.Emit_Jump(OpCode.Jump, start);
 
-			bc.LoopTracker.Loops.Pop();
+			bc.LoopTracker.Loops.RemoveLast();
 
 			int exitpointLoopExit = bc.GetJumpPointForNextInstruction();
 			bc.Emit_Leave(m_StackFrame);

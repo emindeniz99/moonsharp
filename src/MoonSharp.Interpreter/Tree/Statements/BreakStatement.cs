@@ -25,7 +25,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 				if (bc.LoopTracker.Loops.Count == 0)
 					throw new SyntaxErrorException(bc.Script, m_Ref, "<break> at line {0} not inside a loop", m_Ref.FromLine);
 
-				ILoop loop = bc.LoopTracker.Loops.Peek();
+				ILoop loop = bc.LoopTracker.Loops[bc.LoopTracker.Loops.Count - 1];
 
 				if (loop.IsBoundary())
 					throw new SyntaxErrorException(bc.Script, m_Ref, "<break> at line {0} not inside a loop", m_Ref.FromLine);

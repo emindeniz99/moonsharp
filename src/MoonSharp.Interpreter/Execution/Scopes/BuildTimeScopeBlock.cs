@@ -71,12 +71,28 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				m_LocalIndex.Remove(name);
 		}
 
+		// The rare cases are methods of their own: il2cpp sets up what a method uses when it runs first, also what is behind an 'if'.
+		int IndexInMap(string name)
+		{
+			int found;
+			return m_LocalIndex.TryGetValue(name, out found) ? found : -1;
+		}
+
+		void HideGlobal(string name)
+		{
+			m_Globals.Remove(name);
+		}
+
+		void AddToMap(string name)
+		{
+			m_LocalIndex[name] = m_LocalCount;
+		}
+
 		int IndexOf(string name)
 		{
 			if (m_LocalIndex != null)
 			{
-				int found;
-				return m_LocalIndex.TryGetValue(name, out found) ? found : -1;
+				return IndexInMap(name);
 			}
 
 			// From the end: of two parameters with one name, the later one is meant.
@@ -224,9 +240,15 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		/// <summary>Whether the name is declared global in this block, and const.</summary>
 		internal bool FindDeclaredGlobal(string name, out bool isConst)
 		{
-			int constant = 0;
-			bool found = m_Globals != null && m_Globals.TryGetValue(name, out constant);
-			isConst = constant != 0;
+			isConst = false;
+			return m_Globals != null && FindInGlobals(name, out isConst);
+		}
+
+		bool FindInGlobals(string name, out bool isConst)
+		{
+			int constant;
+			bool found = m_Globals.TryGetValue(name, out constant);
+			isConst = found && constant != 0;
 			return found;
 		}
 
@@ -234,7 +256,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 		{
 			// A local hides a global declaration of its name made before it in the block.
 			if (m_Globals != null)
-				m_Globals.Remove(name);
+				HideGlobal(name);
 
 			SymbolRef l = SymbolRef.Local(name, -1);
 
@@ -250,7 +272,7 @@ namespace MoonSharp.Interpreter.Execution.Scopes
 				Array.Resize(ref m_Locals, m_LocalCount * 2);
 
 			if (m_LocalIndex != null)
-				m_LocalIndex[name] = m_LocalCount;
+				AddToMap(name);
 			else if (m_LocalCount == IndexFrom)
 				IndexLocals(name);
 

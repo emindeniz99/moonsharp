@@ -1,4 +1,5 @@
-﻿using System;
+﻿using MoonSharp.Interpreter.DataStructs;
+using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Debugging;
 using MoonSharp.Interpreter.Execution;
@@ -28,7 +29,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 		// a function with 50,000 upvalues.
 		Dictionary<string, int> m_ClosureIndex;
 		// _ENV as an upvalue of functions in this one, whose place here is known at its end (AddEnv).
-		List<SymbolRef> m_InnerEnvs;
+		GrowingArray<SymbolRef> m_InnerEnvs;
 
 		// The named vararg parameter of Lua 5.5 ('...t'): its name and the local that holds the table.
 		string m_VarArgTableName;
@@ -239,14 +240,14 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				FunctionDefinitionExpression function = (FunctionDefinitionExpression)outer;
 
 				if (function.m_InnerEnvs == null)
-					function.m_InnerEnvs = new List<SymbolRef>();
+					function.m_InnerEnvs = new GrowingArray<SymbolRef>();
 
 				function.m_InnerEnvs.Add(symbol);
 			}
 
 			if (m_InnerEnvs != null)
-				foreach (SymbolRef inner in m_InnerEnvs)
-					inner.i_Index = index;
+				for (int k = 0; k < m_InnerEnvs.Count; k++)
+					m_InnerEnvs[k].i_Index = index;
 		}
 
 		public SymbolRef CreateUpvalue(BuildTimeScope scope, SymbolRef symbol)
@@ -259,6 +260,26 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			return upvalue;
 		}
 
+		// Methods of their own: il2cpp sets up what a method uses when it runs first, also what is behind an 'if'.
+		void IndexUpvalues(string next)
+		{
+			m_ClosureIndex = new Dictionary<string, int> { { next, m_ClosureCount } };
+
+			for (int i = 0; i < m_ClosureCount; i++)
+				m_ClosureIndex.Add(m_Closure[i].Outer.i_Name, i);
+		}
+
+		// Where the name is, or, for a new one, will be.
+		int IndexUpvalue(string name)
+		{
+			int index;
+
+			if (!m_ClosureIndex.TryGetValue(name, out index))
+				m_ClosureIndex.Add(name, index = m_ClosureCount);
+
+			return index;
+		}
+
 		SymbolRef CreateUpvalue(SymbolRef symbol)
 		{
 			int index;
@@ -268,10 +289,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			if (m_ClosureIndex != null)
 			{
-				if (m_ClosureIndex.TryGetValue(symbol.i_Name, out index))
-					return m_Closure[index].Inner;
+				index = IndexUpvalue(symbol.i_Name);
 
-				m_ClosureIndex.Add(symbol.i_Name, m_ClosureCount);
+				if (index < m_ClosureCount)
+					return m_Closure[index].Inner;
 			}
 			else
 			{
@@ -282,12 +303,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				}
 
 				if (index == 32)
-				{
-					m_ClosureIndex = new Dictionary<string, int> { { symbol.i_Name, index } };
-
-					for (int i = 0; i < index; i++)
-						m_ClosureIndex.Add(m_Closure[i].Outer.i_Name, i);
-				}
+					IndexUpvalues(symbol.i_Name);
 			}
 
 			// The parser finds every variable, so Compile, which reads the list, comes later.
@@ -334,7 +350,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 				});
 			}
 
-			bc.LoopTracker.Loops.Push(new LoopBoundary());
+			bc.LoopTracker.Loops.Add(new LoopBoundary());
 
 			int entryPoint = bc.GetJumpPointForLastInstruction();
 
@@ -373,7 +389,7 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 
 			bc.Emit_Ret(0);
 
-			bc.LoopTracker.Loops.Pop();
+			bc.LoopTracker.Loops.RemoveLast();
 
 			bc.SetNumVal(jump, bc.GetJumpPointForNextInstruction());
 			bc.SetNumVal(meta, bc.GetJumpPointForLastInstruction() - meta);

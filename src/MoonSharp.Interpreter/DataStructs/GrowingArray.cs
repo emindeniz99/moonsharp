@@ -44,10 +44,15 @@ namespace MoonSharp.Interpreter.DataStructs
 
 		public void Clear()
 		{
-			if (Count > 0)
-				Array.Clear(m_Items, 0, Count);
+			Truncate(0);
+		}
 
-			Count = 0;
+		public void Truncate(int count)
+		{
+			if (Count > count)
+				Array.Clear(m_Items, count, Count - count);
+
+			Count = count;
 		}
 
 		public T[] ToArray()

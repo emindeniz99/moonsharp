@@ -202,6 +202,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   is ASCII ([measured](docs/research/2026-12-25-kept-by-a-load.md)). In an IL2CPP game it holds another 11% less.
 - A script loads in 0.87 of the time in an IL2CPP game and in 0.82 on .NET 10, with a fifth less garbage
   ([measured](docs/research/2026-12-25-load-time.md)).
+- An error that a script catches with `pcall` takes 0.33 to 0.55 of the time in an IL2CPP game, and a third of the garbage, however deep the script is.
+  Errors out of library functions for wrong arguments still throw an exception of .NET and take 0.85
+  ([measured](docs/research/2026-12-25-caught-errors.md), [MIGRATING](docs/MIGRATING.md#an-error-that-a-script-catches-has-no-list-of-its-calls)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
   A stack of numbers stays one: `t[#t] = nil` and `table.remove` take the last value and nothing else changes.

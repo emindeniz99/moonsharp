@@ -237,5 +237,38 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(Data, All(ex));
 			StringAssert.StartsWith("  at main chunk () (at main.lua:2)\n", ex.StackTrace);
 		}
+
+		// The list of the calls is for whoever can see the exception: the host, a C# function in between, a debugger.
+		[Test]
+		public void Errors_OnlyAnErrorThatLeavesTheScriptHasItsCalls()
+		{
+			Script script = new Script(CoreModules.Preset_Complete);
+			ScriptRuntimeException kept = null, seen = null;
+			script.Globals["fail"] = (Action)(() => { throw kept = new ScriptRuntimeException("from C#"); });
+			script.Globals["call"] = (Action<Closure>)(f =>
+			{
+				try { f.Call(); }
+				catch (ScriptRuntimeException ex) { seen = ex; throw; }
+			});
+
+			string message = script.DoString("local function f() fail() end local ok, m = pcall(f) return m", null, "main").String;
+			StringAssert.StartsWith("main:", message);
+			StringAssert.EndsWith("from C#", message);
+			Assert.IsNull(kept.CallStack);
+			Assert.AreEqual(0, kept.ScriptStack.Count);
+
+			// The function that C# called has no pcall of its own: the error leaves its run of the script.
+			script.DoString("local function inner() error('x') end pcall(function() call(function() inner() return 1 end) end)", null, "main");
+			Assert.IsNotNull(seen.CallStack);
+			StringAssert.StartsWith("inner", seen.CallStack[1].Name);
+
+			ScriptRuntimeException left = Assert.Throws<ScriptRuntimeException>(() => script.DoString("local function f() fail() end f()", null, "main"));
+			Assert.AreSame(kept, left);
+			Assert.Greater(left.ScriptStack.Count, 1);
+
+			// A message handler sees the calls that run.
+			string trace = script.DoString("local function deep() error('y') end local function f() deep() return 1 end local ok, m = xpcall(f, debug.traceback) return m", null, "main").String;
+			StringAssert.Contains("deep", trace);
+		}
 	}
 }

@@ -323,7 +323,7 @@ namespace MoonSharp.Interpreter
 				}
 				else if (sref != null)
 				{
-					this.DecoratedMessage = string.Format("{0}: {1}", sref.FormatLocation(script), this.Message);
+					this.DecoratedMessage = sref.FormatLocation(script) + ": " + this.Message;
 
 					if (sref.SourceIdx >= 0 && !sref.IsClrLocation)
 						SetPosition(script, sref);

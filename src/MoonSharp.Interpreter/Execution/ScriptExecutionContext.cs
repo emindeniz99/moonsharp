@@ -466,6 +466,12 @@ namespace MoonSharp.Interpreter
 			return m_Processor.YieldRequestFor(args);
 		}
 
+		// Processor.LocationOfLevel, for a call from the coroutine that runs.
+		internal SourceRef LocationOfLevel(int level)
+		{
+			return m_Processor.LocationOfLevel(level, CallingLocation);
+		}
+
 		/// <summary>
 		/// Reports <paramref name="units"/> steps of work done by a long library loop (pattern matching,
 		/// sorting, concatenation), so that <see cref="ScriptOptions.InterruptHandler"/> can stop it.

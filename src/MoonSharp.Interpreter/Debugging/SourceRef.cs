@@ -211,21 +211,15 @@ namespace MoonSharp.Interpreter.Debugging
 				// Lua shows a chunk name that starts with '=' or '@' without that character.
 				return ShownName(script, sc.Name) + ":" + this.FromLine.ToString();
 			}
-			else if (this.FromLine == this.ToLine)
-			{
-				if (this.FromChar == this.ToChar)
-				{
-					return string.Format("{0}:({1},{2})", sc.Name, this.FromLine, this.FromChar, this.ToLine, this.ToChar);
-				}
-				else
-				{
-					return string.Format("{0}:({1},{2}-{4})", sc.Name, this.FromLine, this.FromChar, this.ToLine, this.ToChar);
-				}
-			}
-			else
-			{
-				return string.Format("{0}:({1},{2}-{3},{4})", sc.Name, this.FromLine, this.FromChar, this.ToLine, this.ToChar);
-			}
+
+			// Joined and not formatted: every error of a script that a pcall catches makes this text.
+			if (FromLine != ToLine)
+				return sc.Name + ":(" + FromLine.ToString() + "," + FromChar.ToString() + "-" + ToLine.ToString() + "," + ToChar.ToString() + ")";
+
+			if (FromChar != ToChar)
+				return sc.Name + ":(" + FromLine.ToString() + "," + FromChar.ToString() + "-" + ToChar.ToString() + ")";
+
+			return sc.Name + ":(" + FromLine.ToString() + "," + FromChar.ToString() + ")";
 		}
 	}
 }

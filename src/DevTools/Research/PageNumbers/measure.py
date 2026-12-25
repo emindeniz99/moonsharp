@@ -237,7 +237,7 @@ def build():
     moonsharp("which", [RESEARCH / "WhichOne/Bench.cs"])
     moonsharp("engines", [RESEARCH / "Rivals/src/Main.cs", RESEARCH / "Rivals/src/Host.MoonSharp.cs"])
     (work / "start.cs").write_text((RESEARCH / "GameStart/Program.cs").read_text() + (inputs / "Types.cs").read_text())
-    moonsharp("start", [work / "start.cs"], ["whole"])
+    moonsharp("start", [work / "start.cs"])
     moonsharp("frames", [RESEARCH / "FrameGarbage/Program.cs"])
     lua_csharp()
     dotnet_programs()
@@ -252,8 +252,7 @@ def build():
                 (folder / "data").mkdir(exist_ok=True)
                 main.write_text((xlua / "Test/GameStart/Program.cs").read_text() + (folder / "Types.cs").read_text())
             # The build runs the program once; for the start that writes the bytecode.
-            xlua_program("xlua-" + name, main, {"BENCH_OPS": str(OPS), "GAMESTART_DIR": str(work / "in-xlua"), "GAMESTART_STEP": "dump"},
-                         ["whole", "inc"] if name == "which" else ["whole"])
+            xlua_program("xlua-" + name, main, {"BENCH_OPS": str(OPS), "GAMESTART_DIR": str(work / "in-xlua"), "GAMESTART_STEP": "dump"}, ["whole", "inc"])
         jit = out / "luajit"
         jit.mkdir(exist_ok=True)
         shutil.copy2(xlua / "build/plugin_luajit/Plugins/x86_64/libxlua.so", jit)
@@ -331,13 +330,14 @@ START_XLUA = ["env", "types Marked", "load source", "load bytecode"]
 
 
 def start():
-    for step in START:
-        turns("start/ms " + step, {"ms": (out / "start/whole", "./app-%d", [inputs] + step.split(), {})})
-    if xlua:
-        folder = out / "xlua-start/whole"
-        for step in START_XLUA:
-            turns("start/xlua " + step, {"xlua": (folder, "./app", xlua_args(work / "in-xlua/data"),
-                                                 {"LD_LIBRARY_PATH": folder, "GAMESTART_DIR": work / "in-xlua", "GAMESTART_STEP": step, "GAMESTART_BYTES": 0})})
+    for mode in ("inc", "whole"):
+        for step in START:
+            turns("start/ms-%s %s" % (mode, step), {"ms": (out / "start" / mode, "./app-%d", [inputs] + step.split(), {})})
+        if xlua:
+            folder = out / "xlua-start" / mode
+            for step in START_XLUA:
+                turns("start/xlua-%s %s" % (mode, step), {"xlua": (folder, "./app", xlua_args(work / "in-xlua/data"),
+                      {"LD_LIBRARY_PATH": folder, "GAMESTART_DIR": work / "in-xlua", "GAMESTART_STEP": step, "GAMESTART_BYTES": 0})})
 
 
 def frames():
@@ -485,38 +485,46 @@ def medians(name, column):
 def table_start():
     put("## Before the first frame of Lua (game-start.md, and the start of a game in choosing.md)")
     put()
-    put("Medians of the first run in a process, without the incremental collector. *Kept* is the managed heap, *taken* what the process takes.")
+    put("Medians of the first run in a process. *Kept* is the managed heap, *taken* what the process takes.")
     put()
-    put("| MoonSharp | ms | the same again, ms | kept, KB | taken, KB |")
+    for mode in ("inc", "whole"):
+        table_start_mode(mode)
+
+
+def table_start_mode(mode):
+    put("| MoonSharp, `%s` | ms | the same again, ms | kept, KB | taken, KB |" % mode)
     put("|---|---:|---:|---:|---:|")
     first = {}
     for step in START:
-        again = medians("start/ms " + step, "again")
-        for row, v in medians("start/ms " + step, "ms").items():
+        name = "start/ms-%s %s" % (mode, step)
+        again = medians(name, "again")
+        for row, v in medians(name, "ms").items():
             first[row] = v[0] / 1000
             put("| `%s` | %.2f | %.2f | %.0f | %.0f |" % (row, v[0] / 1000, again[row][0] / 1000, v[2], v[5]))
     put()
     total = {}
     for v in ("source", "bytecode"):
         total[v] = sum(first[r] for r in ("script Preset_Default", "register generated", "statics generated", "first use generated", "load " + v, "run after load " + v))
-    put("**A start, MoonSharp:** %.1f ms with source, %.1f ms with bytecode: `new Script`, 50 types registered and used, 204 KB loaded and run." % (total["source"], total["bytecode"]))
+    put("**A start, MoonSharp, `%s`:** %.1f ms with source, %.1f ms with bytecode: `new Script`, 50 types registered and used, 204 KB loaded and run."
+        % (mode, total["source"], total["bytecode"]))
     put()
-    if not (raw / "start/xlua env").is_dir():
+    if not (raw / ("start/xlua-%s env" % mode)).is_dir():
         return
-    put("| xLua-NG | ms | the same again, ms |")
+    put("| xLua-NG, `%s` | ms | the same again, ms |" % mode)
     put("|---|---:|---:|")
     first = {}
     for step in START_XLUA:
-        again = medians("start/xlua " + step, "again")
-        for row, v in medians("start/xlua " + step, "xlua").items():
+        name = "start/xlua-%s %s" % (mode, step)
+        again = medians(name, "again")
+        for row, v in medians(name, "xlua").items():
             first[step, row] = v[0] / 1000
             put("| `%s`: %s | %.2f | %.2f |" % (step, row, v[0] / 1000, again[row][0] / 1000))
-    register = [statistics.median(v) for v in initialize().values()]
+    register = [statistics.median(v) for v in initialize(mode).values()]
     put("| the bindings register themselves | %.2f | |" % (sum(register) / 1000))
     put()
     for v in ("source", "bytecode"):
         total[v] = sum(register) / 1000 + sum(ms for (step, row), ms in first.items() if (step in ("env", "types Marked", "load " + v)) and START_ROWS.search(row))
-    put("**A start, xLua-NG:** %.1f ms with source, %.1f ms with bytecode." % (total["source"], total["bytecode"]))
+    put("**A start, xLua-NG, `%s`:** %.1f ms with source, %.1f ms with bytecode." % (mode, total["source"], total["bytecode"]))
     put()
 
 
@@ -524,9 +532,9 @@ def table_start():
 START_ROWS = re.compile(r"^(?!.*(second|again))")
 
 
-def initialize():
+def initialize(mode):
     found = {}
-    for f in (raw / "start/xlua env").glob("xlua.*"):
+    for f in (raw / ("start/xlua-%s env" % mode)).glob("xlua.*"):
         for unit, us in re.findall(r"^XLUA_HOST_INITIALIZE \S*Generated\.(\w+?)_\w{8}\.\S+ (\d+) us", f.read_text(), re.M):
             found.setdefault(unit, []).append(float(us))
     return found

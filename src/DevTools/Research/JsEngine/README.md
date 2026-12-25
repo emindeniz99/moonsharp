@@ -107,9 +107,12 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   into pieces. Everything else in a function is limited to 65,535 instructions and 32,767 constants, registers, names and functions, since a field of an instruction has 16 bits; beyond that is a SyntaxError.
 - **JSON** reads and writes without calling itself, so a text of 100,000 levels works. The language says that a setter of `Date` reads the time before it asks for its arguments; V8 does it after.
 
-Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
+Not there: daylight saving time, the languages of `Intl` and `Temporal`. `NotSupportedException` says so while it compiles where it is syntax.
 
-test262, with the runner of `research/javascript-conformance`: 73,321 of 82,908 runs pass (88%), under `language` 40,347 of 43,780 (92%), and none ends in an exception of C#; 5,076 need something of the list above.
+Of the draft of December 2026 all functions are there that work without a second thread: `Iterator.concat`, `zip`, `zipKeyed`, `chunks`, `windows`, `includes` and `join`, `getOrInsert`, base64 and hex of `Uint8Array`,
+`Math.sumPrecise`, `JSON.rawJSON` and the source text for a reviver (`Tests/library-2027.js`). Left out: immutable buffers, `Promise.allKeyed` and what else is still a proposal.
+
+test262, with the runner of `research/javascript-conformance`: its [own.md](../JavaScriptConformance/own.md) has the numbers.
 
 Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.

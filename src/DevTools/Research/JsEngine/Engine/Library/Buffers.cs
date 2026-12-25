@@ -238,7 +238,7 @@ namespace JsEngine
 		internal static int WholeOf(double d) { return ToInt32(d); }
 
 		// A nested class, so that nothing of it is in a Runtime without buffers.
-		sealed class BufferLibrary
+		sealed partial class BufferLibrary
 		{
 			const int Longest = 0x7FFFFFC7; // bytes in an array of .NET
 			const double MaxSafe = 9007199254740991;
@@ -267,6 +267,7 @@ namespace JsEngine
 				for (ElementType type = 0; type < ElementType.BigInt64; type++)
 					SetupType(r, type);
 
+				SetupBase64(r);
 				m_DataProto = r.NewProto();
 				m_DataShape = r.NewRoot(m_DataProto);
 				r.Constructor("DataView", 1, m_DataProto, NewData);

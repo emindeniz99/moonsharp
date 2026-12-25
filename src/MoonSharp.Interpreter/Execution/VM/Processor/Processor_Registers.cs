@@ -120,9 +120,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (top > m_ValueStack.Items.Length)
 				m_ValueStack.Resize(top);
 
-			if (m_ValueStack.Items.Length != m_ChargedStack)
-				ChargeStack();
-
 			LuaValue[] items = m_ValueStack.Items;
 			int parameters = p.Parameters;
 			int given = Math.Min(arguments, parameters);
@@ -974,9 +971,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					m_ValueStack.Count = to + count;
 					m_RegisterTop = Math.Max(m_RegisterTop, to + count);
-
-					if (m_ValueStack.Items.Length != m_ChargedStack)
-						ChargeStack();
 				}
 
 				if (count >= 64)
@@ -1049,9 +1043,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Count = at + 1;
 			int count = ExpandLastArgument(1);
 			m_RegisterTop = Math.Max(m_RegisterTop, at + count);
-
-			if (m_ValueStack.Items.Length != m_ChargedStack)
-				ChargeStack();
 
 			for (int k = 0; k < count; k++)
 			{
@@ -2473,11 +2464,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (arguments >= 64)
 								RegisterWork(arguments >> 2);
 
-							if (callee.VarArgs < 0 && top > items.Length)
+							if (callee.VarArgs >= 0)
+								top += arguments;
+
+							// Before the call has a frame: Grow measures the memory, and looks at the registers of every frame.
+							if (top > items.Length)
 							{
 								m_ValueStack.Resize(top);
 								items = m_ValueStack.Items;
-								ChargeStack();
 							}
 
 							{
@@ -2800,7 +2794,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (at + arguments >= m_ValueStack.Items.Length)
 			{
 				m_ValueStack.Resize(at + arguments + 1);
-				ChargeStack();
 			}
 
 			// The last argument can come to lie one above the registers, and the call that follows can measure the memory.

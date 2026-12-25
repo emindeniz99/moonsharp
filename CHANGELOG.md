@@ -821,6 +821,9 @@ positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and 
   `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
 - `debug.getlocal` and `debug.setlocal`, in both versions of Lua: the named locals of a level, the parameters of a function. An
+- `debug.getinfo` gives the `source` of a file as `@` and its name with `UseLuaErrorLocations`, as Lua does. busted reads it to find the line
+  of a failed test, and gave a line of its own code before. luaunit 3.4 and busted's core print what they print in Lua
+  ([libraries](docs/libraries.md)).
   error handler or a test framework can print the locals of the function that failed.
 - A wrong argument is named as in Lua: "FILE* expected", and in a Lua 5.5 script "got FILE*" for a file and the `__name` of a
   table's metatable, in every function of the library.

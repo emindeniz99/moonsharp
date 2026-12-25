@@ -274,7 +274,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Automatic registration leaves reflection out](#automatic-registration-leaves-reflection-out)
 
 </details>
-<details><summary><b>Files, os and io</b> (23)</summary>
+<details><summary><b>Files, os and io</b> (24)</summary>
 
 - [Standard streams set after a script is created are used](#standard-streams-set-after-a-script-is-created-are-used)
 - [`io.write` to the standard streams is not buffered](#iowrite-to-the-standard-streams-is-not-buffered)
@@ -298,6 +298,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`os.time` reads a date table as local time](#ostime-reads-a-date-table-as-local-time)
 - [`assert`, `select` and `io.type` check their arguments as Lua 5.2 does](#assert-select-and-iotype-check-their-arguments-as-lua-52-does)
 - [`os.date` reaches the first and the last day that .NET has](#osdate-reaches-the-first-and-the-last-day-that-net-has)
+- [`debug.getinfo` gives the source of a file with its `@`](#debuggetinfo-gives-the-source-of-a-file-with-its-)
 - [`os.setlocale` answers "C" or nil](#ossetlocale-answers-c-or-nil)
 
 </details>
@@ -5605,6 +5606,17 @@ of an error looks for. The same with register code and on the stack engine, and 
 **Affected:** scripts that read a level of `debug.getinfo` through such a call: a helper written for Lua that reports "the caller's line"
 now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
 `(tail call)` at the end of some lines.
+
+## `debug.getinfo` gives the source of a file with its `@`
+
+With `ScriptOptions.UseLuaErrorLocations`, the `source` of a function from a file, or from code that the host named without
+a mark (`DoString(code, null, "mods/a.lua")`), is `@mods/a.lua`, as in Lua. It was `mods/a.lua`. `short_src` is the name as
+before, a name that the host gave with `@` or `=` is as before, and so is the `source` of a chunk of `load`
+(`=[string "..."]`). Without the option nothing changes.
+
+Who is affected: a script that reads `debug.getinfo(...).source`. busted compares it with its own folder to leave its
+frames out of what a failed test shows, and found none before: every failure had line 149 of its `core.lua`. A script that
+took `source` for a file name must take off the `@`, as it must in Lua; `short_src` never had it.
 
 ## `debug.getlocal` and `debug.setlocal` exist
 

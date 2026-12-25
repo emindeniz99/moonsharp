@@ -39,6 +39,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void GetInfo_TheSourceOfAFileStartsWithAnAt()
+		{
+			// Lua's mark for a file. busted and luaunit read it to leave their own frames out of what a failed test shows.
+			// With Lua's locations only: without them load names its chunk as a file is named, and nothing tells the two apart.
+			const string code = "local i = debug.getinfo(1, 'S') return i.source .. ' ' .. i.short_src";
+
+			foreach (LuaVersion version in new[] { LuaVersion.Lua55, LuaVersion.Lua52 })
+			{
+				var script = new Script(CoreModules.Preset_Complete, version);
+				script.Options.UseLuaErrorLocations = true;
+
+				Assert.AreEqual("@mods/a.lua mods/a.lua", script.DoString(code, null, "mods/a.lua").String);
+				Assert.AreEqual("@mods/a.lua mods/a.lua", script.DoString(code, null, "@mods/a.lua").String);
+				Assert.AreEqual("=console console", script.DoString(code, null, "=console").String);
+				Assert.AreEqual("=[string \"x\"] [string \"x\"]", script.DoString("return load(\"" + code + "\", 'x')()").String);
+			}
+
+			Assert.AreEqual("mods/a.lua mods/a.lua", Run(code, "mods/a.lua"));
+		}
+
+		[Test]
 		public void GetInfo_FromBytecode()
 		{
 			var script = new Script(CoreModules.Preset_Complete);

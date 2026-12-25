@@ -234,6 +234,12 @@ is in [lua-differences.md](lua-differences.md#lua-55-mode).
   every frame; `getlocal` and `setlocal` list the named locals only, without Lua's `(for state)`, `(temporary)` and the varargs at negative
   numbers; level 0 of a suspended coroutine is its function, where Lua has `yield`; numbers take
   no metatable.
+- **Test frameworks** ([libraries](libraries.md#lua-libraries-from-luarocks)): luaunit 3.4 and busted's core print what they print in
+  Lua. Open, each a decision more than work: the words of `debug.traceback` in a Lua 5.5 script (`in upvalue 'f'` in Lua 5.4 and
+  later, `in function 'f'` here; three lines of code, five tests that have the old text, and every host's log changes); `_VERSION`
+  in a Lua 5.2 script (`MoonSharp 3.0.0.0`: seven tests of luaunit and one of luassert take the branch of a later Lua); the name of
+  a metamethod's frame in `debug.getinfo` (`index` in Lua 5.5, nil here). busted's command line was not run: it needs
+  LuaFileSystem, luasystem and lua-term, which a host would have to give as C# modules.
 - **The rest:** no `io.popen`; `pairs(io)` does not list the standard streams; a file has no metatable that a script can see;
   `collectgarbage` takes the options of 5.5, but the collector is .NET's, so `"param"`, `"step"` and the generational mode change nothing; a
   code point above `10FFFF` is a syntax error.

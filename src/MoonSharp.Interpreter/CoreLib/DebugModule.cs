@@ -335,7 +335,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 						string shortName = prefixed ? source.Name.Substring(1) : source.Name;
 
-						t.Set("source", DynValue.NewString(source.Name));
+						// With Lua's locations load marks its chunks ("=[string ...]"), so a name without a mark is a file's: "@" and
+						// the name, as Lua has it. busted and luaunit read it to tell their own frames from those of a test.
+						t.Set("source", DynValue.NewString(prefixed || !script.Options.UseLuaErrorLocations ? source.Name : "@" + source.Name));
 						t.Set("short_src", DynValue.NewString(shortName));
 						t.Set("what", DynValue.NewString(source.What));
 						t.Set("linedefined", executionContext.Whole(source.FirstLine));

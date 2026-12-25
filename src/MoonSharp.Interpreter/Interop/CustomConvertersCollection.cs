@@ -153,7 +153,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// </summary>
 		internal bool ConvertsFrom(DataType from)
 		{
-			return m_Script2ClrCount > 0 && m_Script2Clr[(int)from].Count > 0;
+			return m_Script2ClrCount > 0 && (int)from <= (int)LuaTypeExtensions.MaxConvertibleTypes && m_Script2Clr[(int)from].Count > 0;
 		}
 
 		/// <summary>

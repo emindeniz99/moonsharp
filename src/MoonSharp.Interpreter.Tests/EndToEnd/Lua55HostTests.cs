@@ -916,7 +916,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					log[#log + 1] = 'resumed!'
 				end)
 				coroutine.resume(co)
-				log[#log + 1] = tostring(coroutine.close(co))
+				local closed = tostring(coroutine.close(co)) -- it adds to the log
+				log[#log + 1] = closed
 				log[#log + 1] = coroutine.status(co)
 				log[#log + 1] = tostring(select(2, coroutine.resume(co)))
 				return table.concat(log, '|')");

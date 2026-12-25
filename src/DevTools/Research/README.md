@@ -17,6 +17,7 @@ notes from before that change have numbers of Lua 5.2.
 |---|---|---|
 | [LuaCSharp](LuaCSharp/README.md) | MoonSharp against Lua-CSharp on the fork's workloads, Lua-CSharp versions against each other, Lua-CSharp's own BenchmarkDotNet suites | lua-csharp-measured.md, lua-csharp-own-bench.md, wattlescript-measured.md, PLAN.md |
 | [UpgradeFrom2](UpgradeFrom2/README.md) | A host and the tutorials of 2016 on MoonSharp 2.0.0 from NuGet, then on this library: what differs | [docs/upgrading.md](../../../docs/upgrading.md) |
+| [PageNumbers](PageNumbers/README.md) | One command that measures the speeds of the pages again, with WhichOne, Rivals, GameStart and FrameGarbage: MoonSharp, xLua-NG and Lua-CSharp | choosing.md, frame-garbage.md, game-start.md, unity-setup.md |
 | [Rivals](Rivals/README.md) | MoonSharp with both engines, Lua-CSharp, Lunil and NovaSharp in one program, as IL2CPP code and on .NET | its README |
 | [CompileBisect](CompileBisect/README.md) | `Script.LoadString` time and GCs per build; the bisect to `a700bca` | lua-csharp-own-bench.md |
 | [OtherEngines](OtherEngines/README.md) | MoonSharp fork and upstream builds against WattleScript and its history | wattlescript-measured.md, other-managed.md |

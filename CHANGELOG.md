@@ -43,6 +43,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Added
 
+- Unity: **Compile Scripts at Build** loads the bytecode that it compiled, with the check that a player runs, and stops the build with the
+  file and the message when a player would refuse it ([docs/game-start.md](docs/game-start.md#compile-the-scripts-when-you-build)).
 - `Script.CreateSandboxed()` makes a script for code you do not trust in one line: no files, no `load`, no bytecode, read-only libraries, no
   files for `require`, 100 ms for each call and 16 MB, each limit by name ([docs/safe-scripts.md](docs/safe-scripts.md)).
 - `moonsharp-luacats --reach reach.txt` and **MoonSharp > List What Scripts Reach** in Unity write one sorted line for everything that a script can call,
@@ -192,6 +194,7 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 - An IL2CPP game is about 0.6 MB smaller to download (2 MB of machine code): the library no longer brings
   `System.Linq.Expressions` into it, nor a copy of `List` and `Dictionary` for each of its own structs
   ([measured](docs/research/2026-12-25-il2cpp-generics.md)).
+- An IL2CPP game reads and writes upvalues in 0.92 of the time, and scripts of whole games take 0.985 ([measured](docs/research/2026-12-25-il2cpp-inlining.md)).
 - Lists of numbers take a third of the memory (100 numbers 1,152 bytes instead of 3,200) and tables with fields a tenth less. The garbage collector
   has less to look at. `t[#t + 1] = x` with numbers takes 0.6 of the time in an IL2CPP player.
   A stack of numbers stays one: `t[#t] = nil` and `table.remove` take the last value and nothing else changes.
@@ -240,6 +243,10 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 - Scripts that read and build text are faster: programs that parse CSV, a dialogue file or JSON take 0.44 to 0.58 of the
   time as IL2CPP code. A pattern is taken apart once, `find`, `match`, `gmatch`, `sub`, `byte` and `tonumber` run without a call frame, and
   `a .. b .. c` makes one string ([measurements](docs/research/2026-12-24-strings-registers.md)).
+- The call of a library function costs less: `string.upper`, `string.char` and `math.fmod` take 0.72 to 0.77 of the time, `gsub` and
+  `table.concat` 0.89, `string.format` of texts such as `"%s  HP %d/%d"` 0.56 to 0.68 ([measurements](docs/research/2026-12-25-library-calls.md)).
+- `table.concat`, `string.rep`, `string.char` and `table.remove` allocate nothing beside their result, and a loop over `string.gmatch` 88 bytes less
+  ([measurements](docs/research/2026-12-25-text-garbage.md)).
 - A load makes fewer objects: the lists of the tree are arrays of their exact
   length, a block keeps its locals in an array, an operator chain is parsed and
   compiled over shared stacks, and the lexer reads a character of the source
@@ -367,6 +374,10 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Fixed
 
+- An assignment evaluates its table and key before the value, as Lua does: `log[#log + 1] = f()`, where `f` adds to `log`, and `t[next()] = next()`
+  gave other results than in Lua ([MIGRATING](docs/MIGRATING.md#a-single-assignment-evaluates-its-target-first)).
+- A property whose getter gives no value or several is one value in the stack engine too
+  ([MIGRATING](docs/MIGRATING.md#a-property-of-a-userdata-is-one-value)).
 - **The log of a game on Unity 2021.3 or 2022.3 names the C# method that threw**, when the exception went out through a script. The stack
   trace began at `Script.Call` in an IL2CPP player.
 - The exception of an endless recursion keeps 200 calls and 17 to 35 KB; it kept 131,072 calls and 10 to 20 MB, which no memory limit counted
@@ -393,6 +404,11 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 - **An error names the variable also when the other operand has a comparison in it.** `local t, x; t[1] = (x == nil)` said "attempt to
   index a nil value"; it says "attempt to index local 't' (a nil value)" now, as Lua does. Register code only
   ([MIGRATING](docs/MIGRATING.md#scripts-run-as-register-code)).
+- **A script could read and set a property that `[MoonSharpHidden]` hides**, with `player:get_Secret()` and `player:set_Secret(x)`, and use a hidden indexer
+  or event. With `InteropRegistrationPolicy.Automatic` `player:GetType()` led to all of C#. Both are closed, and so are six more methods of Godot that call by a
+  name (`Tween.TweenProperty`, `MultiplayerApi.Rpc`). Make generated and hardwired bindings again: an old one that shows a hidden method is refused.
+- **A script could call private extension methods** of a class that was registered with `UserData.RegisterExtensionType`, and hidden ones.
+- A proxy type keeps its members in a trimmed program (NativeAOT, WebAssembly). A script got an error for each.
 - **A script could call private C# through a Unity component.** `hero:SendMessage("Secret")`, `Invoke`, `InvokeRepeating`,
   `BroadcastMessage` and `StartCoroutine("Secret")` came with every registered `MonoBehaviour`, and so did the static members of
   `UnityEngine.Object`. Scripts do not see them now, in no way to bind; `[MoonSharpShowMember]` shows one
@@ -481,6 +497,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   without limits, and is an error now; `validate` no longer counts against the memory limit of its context;
   a script that gives `require` another value no longer changes what the host loads; `chunk` and `line` of an
   error are the interpreter's, not read from the message ([docs/MIGRATING.md](docs/MIGRATING.md)).
+- Hosts: `timeLimitMs` also stops the compiling of a long source that the host passes to `run` or `validate`, in the worker, the browser
+  and Java alike.
+- Hosts: `ScriptHost` stopped a call that the host made itself through `ScriptHost.Script` with the clock of the operation before it.
 - Hosts: a `ScriptHost` whose scripts call a function of the host that calls the host again kept neither the
   output nor the time limit of the outer call; a context held the buffer of its longest output for good; a
   `load` that answered with an error could run later; a negative limit meant no limit
@@ -829,6 +848,10 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
   that reads `debug.getinfo(2, "Sl")` finds the line that Lua finds. `debug.traceback` keeps the line of that function and writes
   `(tail call)` behind it; Lua has only `(...tail calls...)` there.
 - `require` of a module that does not compile says "error loading module 'x' from file 'x.lua':" before the syntax error, as Lua does.
+- `debug.getlocal` and `debug.setlocal`, in both versions of Lua: the named locals of a level, the parameters of a function. An
+  error handler or a test framework can print the locals of the function that failed.
+- A wrong argument is named as in Lua: "FILE* expected", and in a Lua 5.5 script "got FILE*" for a file and the `__name` of a
+  table's metatable, in every function of the library.
 - Four more things of a Lua 5.5 script from the official tests: `pcall(t)` follows a `__call` that is a table with a `__call`, as
   `t()` does; `global _ENV` compiles and the first global used after it is the error; "number (field 'huge') has no integer
   representation" names the variable; and a message says "My Type" for a table whose metatable has that `__name`. `goto.lua` and

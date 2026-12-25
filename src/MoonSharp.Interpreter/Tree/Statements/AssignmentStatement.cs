@@ -243,6 +243,16 @@ namespace MoonSharp.Interpreter.Tree.Statements
 					return;
 				}
 
+				IndexExpression target = m_LValues[0] as IndexExpression;
+
+				if (target != null && target.ComesBefore(m_RValues, bc.Script.Lua55))
+				{
+					int slots = target.CompileBefore(bc, m_RValues);
+					bc.SetLuaLine(bc.GetJumpPointForLastInstruction(), m_Ref.ToLine);
+					bc.Emit_Pop(slots);
+					return;
+				}
+
 				foreach (var exp in m_RValues)
 				{
 					exp.Compile(bc);

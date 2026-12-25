@@ -168,7 +168,8 @@ static class Awaits
 
 			// Each program has its own count of instructions, but the handler does not know whose it is told: the same
 			// limit for both. Called between two instructions, where Arm asked for it, or for the steps of a library function.
-			Script.Options.InterruptHandler = executed => executed >= MaxInstructions || Programs[0].StopAt < MaxInstructions && executed >= Programs[0].StopAt && (long)m_Next.GetValue(m_Debug) == executed + 10000;
+			// After slow C# functions it is asked by the clock, with a count that comes from the next turn, which Arm has moved.
+			Script.Options.InterruptHandler = executed => executed >= MaxInstructions || Programs[0].StopAt < MaxInstructions && executed >= Programs[0].StopAt && (long)m_Next.GetValue(m_Debug) == executed + 10000 && (long)m_Executed.GetValue(m_Debug) == executed;
 		}
 
 		/// <summary>Every entry into the Script starts a new count of instructions: any Lua code clears the mark.</summary>

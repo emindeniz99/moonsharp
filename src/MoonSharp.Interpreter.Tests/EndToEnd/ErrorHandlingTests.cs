@@ -1276,5 +1276,37 @@ coroutine true yafter".Replace("\r", ""), res.String);
 			Assert.AreEqual(false, r.Tuple[2].Boolean);
 			Assert.AreEqual("attempt to call a table value", r.Tuple[3].String);
 		}
+
+		[Test]
+		public void DebugGetLocal_Lua52ListsTheLocalsOfACallToo()
+		{
+			// What an error handler of a mod or a test framework does: the locals of the function that failed. The
+			// answers are those of Lua 5.2.4; the cases as Lua 5.5 are in Lua55LibraryTests.
+			var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			DynValue r = script.DoString(@"
+				local function names(level)
+					local t, i = {}, 1
+					while true do
+						local n, v = debug.getlocal(level + 1, i)
+						if not n then break end
+						if n:sub(1, 1) ~= '(' then t[#t + 1] = n .. '=' .. tostring(v) end
+						i = i + 1
+					end
+					return table.concat(t, ' ')
+				end
+				local function f(a, ...)
+					local x = a * 2
+					for i = 1, 1 do x = x + i end
+					error('failed')
+				end
+				local ok, seen = xpcall(f, function(m) return names(2) end, 4, 'more')
+				local function g(p) local q = debug.setlocal(1, 1, 'new') return q, p end
+				return seen, debug.getlocal(f, 1), g('old')");
+
+			Assert.AreEqual("a=4 x=9", r.Tuple[0].String);
+			Assert.AreEqual("a", r.Tuple[1].String);
+			Assert.AreEqual("p", r.Tuple[2].String);
+			Assert.AreEqual("new", r.Tuple[3].String);
+		}
 	}
 }

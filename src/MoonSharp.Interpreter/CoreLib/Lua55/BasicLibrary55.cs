@@ -106,7 +106,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table expected, got no value");
 
 			if (args.TypeAt(0) == DataType.Table && args.TypeAt(1) != DataType.Nil && args.TypeAt(1) != DataType.Table)
-				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table expected, got " + args[1].Type.ToErrorTypeString());
+				throw ScriptRuntimeException.BadArgument(1, "setmetatable", "nil or table", args[1], true);
 
 			return MetaTableModule.setmetatable(executionContext, args);
 		}

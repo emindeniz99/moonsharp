@@ -40,6 +40,10 @@ namespace MoonSharp.Hardwire.Generators
 			ctor.Attributes = MemberAttributes.Assembly;
 			ctor.BaseConstructorArgs.Add(new CodeTypeOfExpression(type));
 
+			// A dump of an older version has the accessors of hidden properties: the library then checks the binding.
+			if (table.Get("rules").Type == DataType.Number)
+				ctor.BaseConstructorArgs.Add(new CodePrimitiveExpression((int)table.Get("rules").Number));
+
 			classCode.Members.Add(ctor);
 
 			generator.DispatchTablePairs(table.Get("members").Table,

@@ -112,7 +112,7 @@ compiler, five were rules or budgets of the check [C]:
 | `continue` in a `repeat` past a local that the condition has in scope (1 test of the unit suite, loading its own dump) | Compiler | The same, and here the condition may read the local: Luau refuses the script when it does, so nothing reads it | The same: nothing can name the local from there on |
 | `return f()` and `return ...` with a to-be-closed variable in scope; a return out of a generic `for` in Lua 5.5 | Rule 7 | `CloseFrom` stands between the call and the return, and the loop keeps the values: the calls of `__close` run above them | The values pass through `CloseFrom` |
 | A lambda, `\|x\| x + 1` (2 chunks) | Rule 9 | Its body has no statement, so its first instructions name the first stack instruction of the function | The bound is the start of the function; every instruction that reads its stack instruction asks for its kind anyway |
-| Long chains of `or` and `and` with calls (10 of 9,700 random programs) | Budget | The states ever made were counted, 8 ints for an instruction | What is held at one time is counted, 32 ints for an instruction. Measured over 234,399 functions: at most 11.8 held, and at most a tenth of the work budget used. A function that still goes over a budget is not refused: it runs as stack code, which has been checked (the author's change) |
+| Long chains of `or` and `and` with calls (10 of 9,700 random programs) | Budget | The states ever made were counted, 8 ints for an instruction | What is held at one time is counted, 32 ints for an instruction. Measured over 234,399 functions: at most 11.8 held, and at most a tenth of the work budget used. A function that still goes over a budget is refused with `register code: the function ... is too costly to check; send this script as source` (2026-12-25; before, it ran as stack code without a word, and the runs above counted it as accepted). It happens: 3 of 10,500 random Luau programs, each a constructor of 4,000 to 6,000 values that the compiler holds in the frame at once, with conditions, a call and a named entry among them; none in the libraries, the corpus or the unit suite. The cause is the form of a state, one mark for each register without a value, so 4,000 marks at each target of a jump: with the budget lifted the check of such a dump took 0.7 s where the compiler takes 0.04. That a constant is a number is kept only in the registers of a numeric `for` now, which repaired a fourth program (225 ms to 58 ms). The other three load since the compiler's repair of 2026-12-25 (`28da056b`, by the engine's author): a constructor that is evaluated as written, because a call stands before a named field, gave every value its register at the start, and those were the marks; now at most 100 wait with a register, else the function stays stack code. No source is known to reach the budget any more (25,809 random programs of the author, none refused), and the test of the refusal uses changed code |
 
 The same runs on the join with the engine's last state and with code per chunk (`batch/2026-12-25-b`; the compiler's
 own repair `EndSkipped` in place of the three above, 2026-12-25) [C]:
@@ -128,6 +128,20 @@ own repair `EndSkipped` in place of the three above, 2026-12-25) [C]:
 interrupt handler 2. Before the jump pointers of the stack check
 ([2026-12-24-checked-bytecode.md](2026-12-24-checked-bytecode.md), "As built") 22 of the 16,806 random chunks were refused, by
 the stack check and not by these rules.
+
+The zero of the last row was not true: a function over the budget ran as stack code then and was counted as accepted.
+With the refusal, on `batch/2026-12-25-d` (`71eb3259`, 2026-12-25), and with the switch checking a chunk whatever the
+Script's `BinaryChunks` says [C]:
+
+| What compiled | Chunks | Functions | Refused by the check |
+|---|---:|---:|---:|
+| The unit suite, Lua 5.2 | 195,001 | 251,259 | 0 |
+| The unit suite, Lua 5.5 and Luau's syntax | 218,057 | 342,634 | 1: the test that builds a function too costly to check |
+| The conformance corpus, from bytecode and from source | 402 | 518 | 0 |
+| 10,500 random Luau programs, each as Lua 5.2 and as Lua 5.5 | 16,806 | not counted | 4 chunks of 3 programs, all "too costly to check" |
+
+3,212 more loads of the suite were not checked: 3,161 where a test loads on another thread while the switch holds the
+Script, 40 at a memory limit, 11 at an interrupt handler.
 
 Test for all of them: `CheckedRegisters_CodeOfTheCompilerKeepsTheRules`, which fails without each repair. The unit
 suite is 2,539 of 2,539, and the same with `REGISTER_VM=1`, where the tests that dump load their own register code.
@@ -162,6 +176,10 @@ With `research.patch`, two more things are seen:
 | the same after the merge of the final engine, the lambda bound and the new budget, with `reg.lua` among the seeds | 650,000 (150,000 with `HANDOVER=1`) | 0; 4,844,167 compared, none differs |
 | `block`, `both`, `format`, `bytes`, poisoned, on the join with the engine's last state (`EndSkipped`, the fallback to stack code) and with jump pointers in the stack check | 1,300,226 (150,000 with `HANDOVER=1`; 250,000 `format` on stack code alone) | 0; 5,165,538 compared, none differs. One try took 11.5 s: the tool, not the check (below) |
 | the same with new seeds, on code per chunk (`batch/2026-12-25-b`, addresses from 0 in each load) | 1,300,226 | 0; 5,244,086 compared, none differs |
+| the same with new seeds and eight programs that join strings, on `batch/2026-12-25-c` (the join of several `Concat` in one, positions and names of fields made again at load, the refusal of a function too costly to check; `f1337caf`) | 1,300,258 | 0; 3,721,245 compared, none differs. Two flags of the harness in the debugger mode: one load that a changed constant makes run to the instruction limit took 2.1 s against the 2 s of the harness, as before; one "352 MB allocated" was seen once and did not come again, alone or among the 200 seeds around it, and is not explained |
+| a shorter run with new seeds after `batch/2026-12-25-d` came in (`f68e1bca`) | 410,258 | 0, and no flag; 1,302,726 compared, none differs |
+| with the frames of register code joined in by hand (`d21652eb` and `71eb3259`, before the branch existed) | 1,300,298 | 0; one "slow" flag of the known kind (an interrupted script over the harness's 2 s); 3,998,101 compared, none differs |
+| after the reader that takes a dump in blocks and the compiler's repair of long constructors (`966863b5`), with 450,000 of random bytes for the reader | 1,500,298 | 0; one "slow" flag of the same kind; 4,120,378 compared, none differs |
 
 Of the dumps of the last two rounds about a third run: a change that breaks no rule is another program, or the same
 one (a scope that ends later, a statement less).

@@ -183,7 +183,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				&& a.IsStepStop == b.IsStepStop && a.CannotBreakpoint == b.CannotBreakpoint;
 		}
 
-		private static void ReadSourceRefs(BinaryReader br, ByteCode code, int first, int count, int sourceID)
+		private static void ReadSourceRefs(BinDumpBinaryReader br, ByteCode code, int first, int count, int sourceID)
 		{
 			int line = 0;
 
@@ -229,7 +229,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		// Why this Script does not load a dump that starts like this, or null.
-		private string ReadHeader(BinaryReader br, out byte flags)
+		private string ReadHeader(BinDumpBinaryReader br, out byte flags)
 		{
 			flags = 0;
 
@@ -268,7 +268,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			{
 				byte flags;
 
-				using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
+				using (BinDumpBinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8))
 					return ReadHeader(br, out flags) == null;
 			}
 			catch (Exception ex) when (!(ex is ObjectDisposedException))
@@ -282,7 +282,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int baseAddress = chunk.Count;
 			SourceRef sourceRef = new SourceRef(sourceID, 0, 0, 0, 0, false);
 
-			using (BinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8, true))
+			using (BinDumpBinaryReader br = new BinDumpBinaryReader(stream, Encoding.UTF8, 4096, true))
 			{
 				byte flags;
 				string refusal = ReadHeader(br, out flags);
@@ -299,7 +299,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				int numSymbs = br.ReadInt32();
 
 				// A symbol takes four bytes or more: the count is not believed before the array is made.
-				if (numSymbs < 0 || numSymbs > (stream.Length - stream.Position) / 4)
+				if (numSymbs < 0 || numSymbs > br.Left / 4)
 					throw new ArgumentException("Invalid symbol count");
 
 				m_Script.ChargeLoad(64L * numSymbs);
@@ -312,8 +312,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					allSymbs[i].ReadBinaryEnv(br, allSymbs);
 
 				// An instruction takes a byte or more.
-				if (len > 0 && len < stream.Length - stream.Position)
-					chunk.Reserve(len + 1);
+				if (len > 0 && len < br.Left)
+					chunk.ReserveAll(len + 1);
 
 				using (chunk.EnterSource(sourceRef))
 				{
@@ -341,7 +341,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				List<KeyValuePair<int, RegisterProto>> functions = (flags & DUMP_FLAG_BLOCK) != 0 ? ReadRegisterCode(br, chunk, baseAddress, len, check) : null;
 
 				// A string or a file is one dump. A stream of the host can hold more behind it, for the next load.
-				if (whole && stream.Position != stream.Length)
+				br.Position = br.Position;
+
+				if (whole && br.Left != 0)
 					throw new ArgumentException("Bytes after the end of the chunk");
 
 				chunk.Seal(baseAddress, functions);

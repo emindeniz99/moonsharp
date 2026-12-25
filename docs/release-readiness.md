@@ -69,7 +69,7 @@ what is missing and builds nothing. Send the result files; nobody needs to read 
    files that CI made for exactly this commit. Wait until it is green.
 4. **Dry run:** Actions, **UPM Release**, Run workflow on `master`, version `0.1.0`. It publishes nothing. Look at the
    artifacts `dry-run-release` (with the release notes) and `dry-run-nuget`. Put the Unity package into a project as the
-   README says, press Play with the first sample, and import the other five.
+   README says, press Play with the first sample, and import the other six.
 5. `git tag v0.1.0 <commit of step 2> && git push origin v0.1.0`. **This publishes**: the branches `upm/v0` and `upm/v0.1`, the
    GitHub release, and last NuGet.
 6. Look at the release page and install from it once.
@@ -91,7 +91,7 @@ checks; nobody has tried either in 6.7. OpenUPM can follow later: a
 | The licence and the notices of others' code in every package | `THIRD-PARTY-NOTICES.md`, in the Unity packages (`tools/upm/check-package.sh` fails without), the NuGet packages and the command line archives; looked at in built ones. The Unity package lacked Lua's notice as a file of its own, the archives had no licence at all |
 | Links that lead to the release | `upm-release.yml` puts the tag into the links of `package.json`, the README and the changelog of the packages and into the release notes; run here for `v0.1.0` |
 | Release notes | The section of the version in `CHANGELOG.md`; without one the tag fails before anything is published |
-| A changelog that a user can read | It begins with ten things to check for somebody who comes from the original |
+| A changelog that a user can read | It begins with eleven things to check for somebody who comes from the original |
 | A rehearsal | The dry run of `upm-release.yml`. Its steps for the Unity packages ran here with a stand-in for GitHub's `gh`; **it has not run on GitHub**. It found that the Windows archive of the command line program would have been the wrong file |
 | The packages as such | `check-package.sh`; the package compiled by Unity's own compiler and IL2CPP without the editor ([research](research/2026-12-23-il2cpp-without-unity.md)); the samples on a stub (`UnitySamplesCheck`) |
 | The way of a new user | Walked: [Unity](research/2026-12-24-first-phone-build.md), [.NET](research/2026-12-24-first-hour.md) |

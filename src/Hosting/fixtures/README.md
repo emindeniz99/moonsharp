@@ -33,7 +33,7 @@ check follows quickjs-ng's test262 runner.
 | `luau` | Luau's syntax in a context with the option; that it is off elsewhere |
 | `bytecode`, `no-bytecode` | A dump as text reaches the reader only in a context with `allowBytecode`; without it, the default, it is refused. A script's own `load` refuses dumps in both. A dump of the other language version (`lua55` has the counterpart) is refused by its header |
 | `limits` | The per-call instruction limit (`interrupted` errors that `pcall` cannot catch, a usable context afterwards) and the stack guard for recursion through CLR callbacks |
-| `time-limit` | The per-call time limit |
+| `time-limit`, `load-time-limit` | The per-call time limit, while Lua runs and while a long source compiles |
 | `memory-limit` | The memory limit of a context, and of the texts the host makes for it |
 | `hostile` | The attacks of [safe-scripts.md](../../../docs/safe-scripts.md) in one context that sets every limit |
 | `host` | What a context keeps between calls: modules loaded again, printed output, no files or processes for scripts, no module after a load that failed |
@@ -70,7 +70,7 @@ owner decided ([docs/ROADMAP.md](../../../docs/ROADMAP.md#the-language-and-its-l
   says `"lua": "5.2"`. A list, `"lua": ["5.2", "5.5"]`, is for a suite whose answers are the same in each version:
   every host runs it once per version, and reports the runs after the first under the suite's name with `@` and the
   version (`limits@5.5`), which is also their name in a known-failures file. The suites about limits and the sandbox
-  (`hostile`, `limits`, `memory-limit`, `time-limit`, `no-bytecode`) and `tables` run in both. `context.luau` lets its scripts use Luau's syntax, `context.allowBytecode` lets
+  (`hostile`, `limits`, `memory-limit`, `time-limit`, `load-time-limit`, `no-bytecode`) and `tables` run in both. `context.luau` lets its scripts use Luau's syntax, `context.allowBytecode` lets
   `validate`, `load` and `run` take a dump as text (the bytecode run sets it for every suite that does not say
   `false`). `context.instructionLimit`,
   `context.timeLimitMs` and `context.memoryLimit` set the context's limits
@@ -79,7 +79,8 @@ owner decided ([docs/ROADMAP.md](../../../docs/ROADMAP.md#the-language-and-its-l
   module is loaded into the suite's context, so modules can `require` each other.
 - `op` is `invoke` (the default), `load`, `validate` or `run`. `chunk` is the chunk
   name that error messages show, and for `load` the id of the module; it defaults
-  to the case name. `load` gives the names of the functions the module exports.
+  to the case name. `load` gives the names of the functions the module exports. `repeat` (optional) is how many times the
+  `source` comes one after the other, for a long source.
 - `args` is a JSON array, `input` a JSON value. Use `argsJson` or `inputJson`
   (JSON text) for inputs a JSON parser would change or reject on the way, such as
   integers beyond 2^53 or invalid JSON: JavaScript and Jackson would round or

@@ -165,7 +165,7 @@ namespace MoonSharp.Interpreter
 			/// </summary>
 			internal bool Unconverted(int index, DataType type)
 			{
-				return index < m_Count && !m_Options.CustomConverters.ConvertsFrom(type);
+				return (uint)index < (uint)m_Count && !m_Options.CustomConverters.ConvertsFrom(type);
 			}
 
 			// The value where it lies, which may be a tuple.
@@ -272,7 +272,7 @@ namespace MoonSharp.Interpreter
 		{
 			DynValue v;
 
-			if (index >= m_Count)
+			if ((uint)index >= (uint)m_Count)
 				return null;
 
 			if (m_Args == null)
@@ -312,7 +312,7 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal LuaValue GetLuaValue(int index)
 		{
-			if (index >= m_Count)
+			if ((uint)index >= (uint)m_Count)
 				return LuaValue.Nil;
 
 			// Nearly every argument, with one copy.
@@ -331,7 +331,7 @@ namespace MoonSharp.Interpreter
 		// The argument at index as RawGet(index, false) ?? DynValue.Void gives it, without creating a DynValue.
 		internal LuaValue ValueAt(int index)
 		{
-			if (index >= m_Count)
+			if ((uint)index >= (uint)m_Count)
 				return LuaValue.Void;
 
 			return m_Args == null ? ((StackArguments)this).Value(index) : RawGet(index, false).ToLuaValue();
@@ -627,7 +627,7 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public DynValue AsType(int argNum, string funcName, DataType type, bool allowNil = false)
 		{
-			return this[argNum].CheckType(funcName, type, NumberInMessage(argNum), allowNil ? TypeValidationFlags.AllowNil | TypeValidationFlags.AutoConvert : TypeValidationFlags.AutoConvert);
+			return this[argNum].CheckType(funcName, type, NumberInMessage(argNum), allowNil ? TypeValidationFlags.AllowNil | TypeValidationFlags.AutoConvert : TypeValidationFlags.AutoConvert, Lua55);
 		}
 
 		/// <summary>
@@ -641,6 +641,13 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public T AsUserData<T>(int argNum, string funcName, bool allowNil = false)
 		{
+			DynValue v = this[argNum];
+
+			// Lua calls a file a FILE* where it expects one: "bad argument #1 to 'close' (FILE* expected, got table)".
+			if (!v.IsVoid() && !(allowNil && v.IsNil()) && !(v.Type == DataType.UserData && v.UserData.Object is T)
+				&& typeof(CoreLib.IO.FileUserDataBase).IsAssignableFrom(typeof(T)))
+				throw ScriptRuntimeException.BadArgument(NumberInMessage(argNum), funcName, "FILE*", v, Lua55);
+
 			return this[argNum].CheckUserDataType<T>(funcName, NumberInMessage(argNum), allowNil ? TypeValidationFlags.AllowNil : TypeValidationFlags.None);
 		}
 

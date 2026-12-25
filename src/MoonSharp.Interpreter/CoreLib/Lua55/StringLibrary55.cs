@@ -194,7 +194,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					return executionContext.Result(LongText.OneCharacter((char)one));
 			}
 
-			StringBuilder text = new StringBuilder(args.Count);
+			StringBuilder text = LongText.Rent(executionContext.GetScript());
 
 			for (int i = 0; i < args.Count; i++)
 			{
@@ -206,7 +206,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				text.Append((char)code);
 			}
 
-			return executionContext.Result(text.ToString());
+			return executionContext.Result(LongText.Release(executionContext.GetScript(), text));
 		}
 
 		static DynValue rep(ScriptExecutionContext executionContext, CallbackArguments args)

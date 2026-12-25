@@ -124,6 +124,7 @@ namespace DotNetCoreTestRunner
 			"CheckedRegisters_CodeOfTheCompilerKeepsTheRules",
 			"CheckedRegisters_AGenericForCallsItsIterator",
 			"CheckedRegisters_AJoinOfConcatsIsOneJoin",
+			"CheckedRegisters_AFunctionTooCostlyToCheckIsRefused",
 			"CheckedRegisters_ALocalIsReadInItsScope",
 			"CheckedRegisters_ARegisterHasAValueBeforeItIsRead",
 			"CheckedRegisters_ARegisterIsInTheFrame",
@@ -137,6 +138,8 @@ namespace DotNetCoreTestRunner
 			"CheckedRegisters_VarArgsStayWhatTheyAre",
 			"CheckedRegisters_WhatIsReadAsANumberIsOne",
 			// They read or call private members of the interpreter by reflection.
+			"Weak_ATableIsListedOnce",
+			"Weak_TheListStaysInProportion",
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
 			"TimeLimit_TheFirstCallOfAProcessGetsItOnceMore",
 			"SourceLines_AreSplitWhenSomebodyAsks",

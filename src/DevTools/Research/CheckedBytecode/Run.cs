@@ -22,6 +22,7 @@ class Arena
 	void Make()
 	{
 		S = new Script(CoreModules.Preset_SoftSandbox | CoreModules.LoadMethods, version);
+		S.Options.BinaryChunks = BinaryChunks.Allowed; // the arena hands dumps to load(), as a script would
 		S.Options.DebugPrint = x => { }; if (Luau) S.Options.LuauFeatures = LuauFeatures.All;
 		// With research.patch the handler runs every Interval instructions, where it measures the memory (which forgets the registers
 		// that are not in use) and, at its AttachAt-th call, attaches a debugger (which takes register code over as stack code).

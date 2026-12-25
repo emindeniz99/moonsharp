@@ -1013,5 +1013,61 @@ return y;
 
 			Assert.Throws<ArgumentException>(() => script.Dump(script.LoadString("return '\\u{DFFF}'"), new MemoryStream()));
 		}
+
+		// Gives at most a few bytes for each read, as a network or a compressed file can.
+		class SlowStream : MemoryStream
+		{
+			readonly int m_Most;
+
+			public SlowStream(byte[] bytes, int most) : base(bytes) { m_Most = most; }
+
+			public override int Read(byte[] buffer, int offset, int count)
+			{
+				return base.Read(buffer, offset, Math.Min(count, m_Most));
+			}
+		}
+
+		// The reader takes 4096 bytes at once. Texts of every length around that lie across two of them and more, and the
+		// stream is where the dump ends after each load, with register code read, or gone over by a script without it.
+		[Test]
+		public void BinDump_ManyDumpsInOneStream()
+		{
+			string[] texts = Array.ConvertAll(new[] { 0, 1, 127, 128, 1300, 1365, 1366, 2000, 4095, 4096, 4097, 9000, 70000 },
+				length => string.Concat(System.Linq.Enumerable.Repeat("\u20ac", length)) + length);
+
+			foreach (int most in new[] { 1, 7, 4095, 4096, int.MaxValue })
+			foreach (bool registers in new[] { false, true })
+			{
+				Script compiler = new Script(CoreModules.None);
+				compiler.Options.RegisterVm = true;
+				MemoryStream all = new MemoryStream();
+				List<long> ends = new List<long>();
+
+				foreach (string text in texts)
+				{
+					MemoryStream one = new MemoryStream();
+					compiler.Dump(compiler.LoadString("local a = 12345.5 return '" + text + "', a, -70000, 1e300"), one);
+					one.WriteTo(all);
+					ends.Add(all.Length);
+				}
+
+				all.WriteByte(42);
+				Script script = new Script(CoreModules.None);
+				script.Options.RegisterVm = registers;
+				SlowStream stream = new SlowStream(all.ToArray(), most);
+
+				for (int i = 0; i < texts.Length; i++)
+				{
+					DynValue[] r = script.Call(script.LoadStream(stream)).Tuple;
+					Assert.AreEqual(texts[i], r[0].String);
+					Assert.AreEqual(12345.5, r[1].Number);
+					Assert.AreEqual(-70000, r[2].Number);
+					Assert.AreEqual(1e300, r[3].Number);
+					Assert.AreEqual(ends[i], stream.Position);
+				}
+
+				Assert.AreEqual(42, stream.ReadByte());
+			}
+		}
 	}
 }

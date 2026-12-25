@@ -44,7 +44,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [What the original changed between 2.0.0 and the base of this fork](#what-the-original-changed-between-200-and-the-base-of-this-fork)
 
 </details>
-<details><summary><b>JSON hosts, command line, browser and Java</b> (20)</summary>
+<details><summary><b>JSON hosts, command line, browser and Java</b> (21)</summary>
 
 - [Host JSON output skips fields set to nil](#host-json-output-skips-fields-set-to-nil)
 - [Host JSON output rejects unpaired surrogates](#host-json-output-rejects-unpaired-surrogates)
@@ -66,6 +66,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The shell prints values as `print` does and names its version](#the-shell-prints-values-as-print-does-and-names-its-version)
 - [A Lua 5.5 host context refuses `int64`](#a-lua-55-host-context-refuses-int64)
 - [`ScriptHost.ContractVersion` and `PortableModules` are fields, not constants](#scripthostcontractversion-and-portablemodules-are-fields-not-constants)
+- [The time limit of the hosts covers compiling](#the-time-limit-of-the-hosts-covers-compiling)
 
 </details>
 <details><summary><b>Bytecode and register code</b> (9)</summary>
@@ -204,7 +205,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
 
 </details>
-<details><summary><b>C# types in scripts: members, overloads, conversions</b> (62)</summary>
+<details><summary><b>C# types in scripts: members, overloads, conversions</b> (66)</summary>
 
 - [One descriptor per CLR type resolved through interfaces](#one-descriptor-per-clr-type-resolved-through-interfaces)
 - [Overloaded methods called with many userdata signatures](#overloaded-methods-called-with-many-userdata-signatures)
@@ -268,6 +269,10 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An overload that drops arguments comes last](#an-overload-that-drops-arguments-comes-last)
 - [An argument that a C# method cannot take names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter)
 - [A struct of C# as a table key is found by its value, and the table keeps a copy](#a-struct-of-c-as-a-table-key-is-found-by-its-value-and-the-table-keeps-a-copy)
+- [A property of a userdata is one value](#a-property-of-a-userdata-is-one-value)
+- [The accessors of a hidden property are hidden too](#the-accessors-of-a-hidden-property-are-hidden-too)
+- [Extension methods have the visibility of other methods](#extension-methods-have-the-visibility-of-other-methods)
+- [Automatic registration leaves reflection out](#automatic-registration-leaves-reflection-out)
 
 </details>
 <details><summary><b>Files, os and io</b> (23)</summary>
@@ -372,7 +377,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A table that becomes a list the build has no code for is an error of the script](#a-table-that-becomes-a-list-the-build-has-no-code-for-is-an-error-of-the-script)
 
 </details>
-<details><summary><b>Errors, messages and the debug library</b> (25)</summary>
+<details><summary><b>Errors, messages and the debug library</b> (26)</summary>
 
 - [`xpcall` message handlers only see errors that reach them](#xpcall-message-handlers-only-see-errors-that-reach-them)
 - [`pcall` catches compile errors raised while a script runs](#pcall-catches-compile-errors-raised-while-a-script-runs)
@@ -398,10 +403,11 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
 - [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
 - [`debug.getinfo` does not count a function that ended in a tail call](#debuggetinfo-does-not-count-a-function-that-ended-in-a-tail-call)
+- [`debug.getlocal` and `debug.setlocal` exist](#debuggetlocal-and-debugsetlocal-exist)
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
-<details><summary><b>The language</b> (32)</summary>
+<details><summary><b>The language</b> (34)</summary>
 
 - [Lua 5.5 is the default](#lua-55-is-the-default)
 - [`>` and `>=` follow Lua 5.2](#-and--follow-lua-52)
@@ -413,6 +419,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`and` and `or` give one value](#and-and-or-give-one-value)
 - [`^` binds tighter than a unary operator inside an expression](#-binds-tighter-than-a-unary-operator-inside-an-expression)
 - [Multiple assignment evaluates every target first](#multiple-assignment-evaluates-every-target-first)
+- [A single assignment evaluates its target first](#a-single-assignment-evaluates-its-target-first)
 - [`goto` may jump to a label at the end of a block](#goto-may-jump-to-a-label-at-the-end-of-a-block)
 - [`collectgarbage` follows Lua 5.2's options and results](#collectgarbage-follows-lua-52s-options-and-results)
 - [A call of a call takes the first value](#a-call-of-a-call-takes-the-first-value)
@@ -430,6 +437,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A carriage return alone is a line break in source code](#a-carriage-return-alone-is-a-line-break-in-source-code)
 - [A script can run Lua 5.5](#a-script-can-run-lua-55)
 - [A chunk goes with its last function](#a-chunk-goes-with-its-last-function)
+- [A wrong argument is named as Lua names it: `FILE*` and `__name`](#a-wrong-argument-is-named-as-lua-names-it-file-and-__name)
 - [Four more things of a Lua 5.5 script that the official tests found](#four-more-things-of-a-lua-55-script-that-the-official-tests-found)
 - [Seven small things of a Lua 5.5 script that the official tests found](#seven-small-things-of-a-lua-55-script-that-the-official-tests-found)
 - [`Script.VERSION` and `Script.LUA_VERSION` are fields, not constants](#scriptversion-and-scriptlua_version-are-fields-not-constants)
@@ -551,7 +559,7 @@ userdata now keeps its last two bound callbacks and returns them again, so:
 ```lua
 print(obj.Method == obj.Method)          -- before: false   now: true
 print(rawequal(obj.Method, obj.Method))  -- before: false   now: true
-print(obj.Method == other.Method)        -- false, as before
+print(obj.Method == other.Method)        -- before: false   now: false
 ```
 
 The kept callback is read-only and is dropped when the descriptor's members
@@ -586,7 +594,7 @@ enum returned a userdata wrapping the bare underlying number (a boxed
 number and never compared equal to the enum's members:
 
 ```lua
-print(MyFlags.flagsOr(MyFlags.A, MyFlags.B))                  -- before: 3      now: A, B
+print(MyFlags.flagsOr(MyFlags.A, MyFlags.B))                  -- before: 3      now: AB
 print(MyFlags.flagsOr(MyFlags.A, MyFlags.B) == MyFlags.AB)    -- before: false  now: true
 ```
 
@@ -1921,7 +1929,7 @@ all its expressions and only then are the assignments performed"), the tables
 and keys of all targets are evaluated, left to right, before the values;
 then the stores run from the last target to the first, as in reference Lua.
 So `a[1]` is set, `a, a = 1, 2` leaves 1, and `__newindex` sees `T.B` before
-`T.A` in `T.A, T.B = 1, 2`. A single assignment is unchanged.
+`T.A` in `T.A, T.B = 1, 2`. For a single one see [below](#a-single-assignment-evaluates-its-target-first).
 
 **Affected:** scripts whose multiple assignments read a variable they also
 assign, or whose `__newindex` depends on the order of the stores.
@@ -4740,6 +4748,9 @@ raised `IndexOutOfRangeException`. `Script.LoadStream` raised `NotSupportedExcep
 
 **Affected:** nobody who loads whole dumps from files or memory.
 
+`BinDumpBinaryReader` seals the methods that it overrides, now also those for bytes, booleans, long integers and doubles: a class that derives
+from it cannot override them.
+
 ## When the interrupt handler runs during pattern matching
 
 **Before:** the steps of a match that were not reported yet went to the next match on the same thread, in any `Script`. So when
@@ -5612,7 +5623,8 @@ sandbox. `Hero.Destroy(x)` and the other static members of `UnityEngine.Object` 
 
 - reaches C# by a name in text: `SendMessage`, `SendMessageUpwards`, `BroadcastMessage`, `Invoke`, `InvokeRepeating`,
   `StartCoroutine(string)`. For Godot 3 and 4: `Call`, `Callv`, `CallDeferred`, `Get`, `Set`, `Connect`, `EmitSignal`,
-  `Rpc`, `RpcId`, `Rset`, `PropagateCall`, `CallGroup` of the scene tree and their relatives;
+  `Rpc`, `RpcId`, `Rset`, `PropagateCall`, `CallGroup` of the scene tree and their relatives, and on what a node gives out
+  `Tween.TweenProperty`, `MultiplayerApi.Rpc`, `TreeItem.CallRecursive`, `UndoRedo.AddDoProperty`, `ClassDB.ClassCallStatic`;
 - is static and inherited, but for operators: `Destroy`, `Instantiate`, `FindObjectsOfType`, `DontDestroyOnLoad`.
 
 `name`, `transform`, `enabled`, `gameObject`, `GetComponent`, `CancelInvoke` and the rest stay. The error names the reason and the way back.
@@ -5622,7 +5634,8 @@ All ways to bind do the same: reflection, generated bindings, Hardwire. LuaCATS 
 static members, such as `GameObject.Find`, stay, and `UnityEngine.Object` shows its `Destroy` when you register it.
 
 What it does not know: a class of another package that calls by a name, such as `PhotonView.RPC`, shows it; use `[MoonSharpHideMember]` or do
-not register it. Godot's list is from its documentation, tested with stand-ins only.
+not register it. Godot's list was compared with all 1,031 types of GodotSharp 4.6.0; a running Godot was not tried. `Godot.Callable`, `Godot.Expression`
+and `Godot.JavaScriptBridge` exist to call by name or to run text: do not register them.
 
 To show one, take what fits, best first:
 
@@ -5691,6 +5704,37 @@ of an error looks for. The same with register code and on the stack engine, and 
 **Affected:** scripts that read a level of `debug.getinfo` through such a call: a helper written for Lua that reports "the caller's line"
 now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
 `(tail call)` at the end of some lines.
+
+## `debug.getlocal` and `debug.setlocal` exist
+
+**Before:** both were nil. An error handler of a mod, or a test framework such as busted or luaunit, could not print the locals
+of the function that failed.
+
+**After:** `debug.getlocal([thread,] level, n)` returns the name and the value of the `n`-th local variable that is in scope at
+that level, in the order of the declarations, and nil when there are fewer; `debug.getlocal(f, n)` returns the name of the
+`n`-th parameter of a function; `debug.setlocal([thread,] level, n, value)` assigns and returns the name. A level that does not
+exist is "bad argument #1 to 'getlocal' (level out of range)". It is so in a Lua 5.2 and in a Lua 5.5 script, with register code
+and without, and the levels are those of `debug.getinfo`: through `pcall`, `xpcall` and its handler, a function that
+`table.sort` or `string.gsub` calls, a metamethod, a coroutine. They are part of the `debug` module, which only
+`CoreModules.Preset_Complete` includes: with `setlocal` a script changes the variables of every function that waits on the
+stack, as it could change their upvalues with `debug.setupvalue`.
+
+Where an answer differs from Lua: only variables with a name in the source are listed, so the numbers after a `for` loop's
+variables are smaller than Lua's, which also counts `(for state)` and `(temporary)`; a negative `n` gives nil where Lua gives a
+vararg. `debug.getinfo(level, "r")` of a Lua 5.5 script has `ftransfer` and `ntransfer`, both 0, since there are no hooks.
+
+**Affected:** scripts that test `debug.getlocal` before they use it now take that path under `Preset_Complete`.
+
+## A wrong argument is named as Lua names it: `FILE*` and `__name`
+
+**Before:** `math.sin(io.stdout)` said "number expected, got userdata", `io.close({})` said "userdata expected, got table", and
+`("x"):rep(t)` said "got table" for a table whose metatable has a `__name`.
+
+**After:** a function that expects a file says "FILE* expected", in both versions of Lua. In a Lua 5.5 script the value that came
+is a "FILE*" when it is a file and has the string `__name` of its metatable when it is a table, in every function of the
+library, and in the comparisons of `math.max`, `math.min` and `table.sort` ("attempt to compare number with My Type").
+
+**Affected:** scripts and tests that compare these texts.
 
 ## Four more things of a Lua 5.5 script that the official tests found
 
@@ -5963,7 +6007,8 @@ the original changed in between. Found by running one host on both ([upgrading.m
 | a number outside the type wrapped: 300 for a `byte` gave 44, -1 for a `uint` 4294967295 | a script error, `cannot convert a number to a clr type System.Byte` |
 | strings compared by the rules of the device's culture: `"Z" < "a"` was false, and a sorted list was `_x a A b B` | by their characters, as Lua does in the C locale: true, and `A B _x a b` |
 
-**Affected:** scripts that give fractions to integers of C#, and scripts that sort or compare text.
+**Affected:** scripts that give fractions to integers of C#, and scripts that sort or compare text. [upgrading.md](upgrading.md#two-converters-and-the-random-numbers-of-200)
+has the converter that cuts a fraction off again, and the comparison of 2.0.0.
 ## A Lua 5.2 script writes a number with 14 digits, as Lua 5.2 does
 
 **Before:** a number that is not whole became text with the fewest digits that read back as the same number: `100 * 1.1` was
@@ -6074,3 +6119,68 @@ number near '1.0l'", as Lua 5.5 says; so are `1e` and `0x`, which were other err
 scripts have it. The second `)` is an error, "unexpected symbol near ')'", and a lambda can return a lambda.
 
 **Affected:** Lua 5.5 scripts without a space after a number, scripts with a `)` too many, and line numbers in files with `\n\r`.
+
+## A single assignment evaluates its target first
+
+**Before:** the value came first, then the table and the key. `log[#log + 1] = sub()`, where `sub` adds an entry of its own, kept both entries;
+`t[next()] = next()` wrote `t[2] = 1`; and `state.pos.x = move()`, where `move` puts another table into `state.pos`, wrote into the new table.
+
+**After:** the order of Lua 5.2 and 5.5: the table, the key, the value. The second entry of `log` takes the place of the first, `t[1]` is 2 and the
+old `pos` gets the `x`. When the table is nil the function is not called any more: `missing.pos.x = f()` fails before `f`. As in Lua, a local that is
+the table or the key is read last, so `t.x = f()` writes into the `t` that `f` leaves. In `u[f()] = g()` a userdata gets the first result of `f`, not all of
+them; `u[f()] = 1` is unchanged.
+
+**Affected:** scripts written for MoonSharp whose value changes what the target reads: mostly functions that add to the same list. Take the value into a
+local first: `local entry = sub() log[#log + 1] = entry`. Scripts that ran on real Lua get what they had there.
+
+## A property of a userdata is one value
+
+**Before:** a getter that returned a `DynValue` with several values gave all of them where a list ends (`return u.Both`, `f(u.Both)`, `{u.Both}`), and
+one that returned `DynValue.Void` gave none. Only the stack engine did so; register code, the default, gave one value.
+
+**After:** in both the first value, and nil for none, as each index in Lua.
+
+**Affected:** properties and indexers that return a tuple. Make them a method.
+
+## The accessors of a hidden property are hidden too
+
+**Before:** `[MoonSharpHidden]` or `[MoonSharpHideMember]` on a property hid `player.Secret`, but `player:get_Secret()` and `player:set_Secret(x)` worked,
+because the accessors are public methods. So did `add_X` and `remove_X` of a hidden event, and on an indexer the attribute did nothing: `player[1]` ran it.
+It was so in 2.0.0, with every way to bind.
+
+**After:** the accessors are hidden with their property, indexer or event. One that has `[MoonSharpVisible(true)]` itself stays.
+
+**Affected:** scripts that called an accessor of a hidden member: "it has no public member of that name". Generated and hardwired bindings have to be made again.
+The source generator does it with the next build; compile a finished DLL that has bindings again, and run Hardwire again. An old binding that still shows a hidden
+accessor, or a method of Unity or Godot that [calls by a name](#scripts-do-not-see-what-unitys-classes-call-by-name), is refused when it is registered, with an
+`InvalidOperationException` that names the type and the methods. One that shows nothing hidden works as before.
+
+## Extension methods have the visibility of other methods
+
+**Before:** `UserData.RegisterExtensionType` gave scripts every extension method of the class, also private and internal ones and those with `[MoonSharpHidden]`.
+
+**After:** the public ones without `[MoonSharpHidden]`, and any with `[MoonSharpVisible(true)]`.
+
+**Affected:** scripts that call an extension method that is not public. Make it public or mark it.
+
+## Automatic registration leaves reflection out
+
+**Before:** with `InteropRegistrationPolicy.Automatic`, or a policy of your own that allows a type, `player:GetType()` gave a script the `System.Type` as an
+object. Its `Assembly` creates any object, and `MethodInfo.Invoke` calls anything, private methods too.
+
+**After:** types, members, parameters, modules and assemblies (what implements `ICustomAttributeProvider`) are not registered by themselves. A `Type` becomes
+the static members of the type, as without the policy, which also makes `Globals["Player"] = typeof(Player)` work there. The others are an error,
+"it is not registered".
+
+**Affected:** scripts that used reflection through that policy. To give it to scripts that you trust, register the types: `UserData.RegisterType(typeof(int).GetType())`.
+
+## The time limit of the hosts covers compiling
+
+**Before:** `timeLimitMs` of a `ScriptHost`, a worker, the browser package or Java began to stop things when Lua ran. The source that a host passed
+to `run` or `validate` was compiled to its end first: 7 MB took 2.2 s under a limit of 100 ms. A call that the host made itself through
+`ScriptHost.Script` was stopped by the clock of the last operation, so often at once.
+
+**After:** compiling counts as part of the operation and stops with the same `interrupted` error, "time limit of 100 ms exceeded"; `chunk` and `line`
+are `null`. `ScriptHost.TimeLimitMs` is the `TimeLimitMs` of its `Script`, so setting one sets the other, and each call through `Script` has that time for itself.
+
+**Affected:** hosts that validate long sources under a short limit: validate in a context with a longer one, or with none for sources of your own.

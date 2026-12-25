@@ -2,6 +2,7 @@
 // loads time <root> <sources.txt> [runs]         thread CPU time of one load of every source: best and median, ns per KB
 // loads bytes <root> <sources.txt>               bytes allocated by one load of every source, per KB, and the types (.NET only)
 // loads kept <root> <sources.txt>                bytes that a script keeps of every source while it holds the functions, per KB
+// loads census <root> <sources.txt>              what those bytes are, by part of a chunk (.NET only; Census.cs)
 // loads texts <root> <sources.txt> <variants>    one line per source and per damaged form of it: the dump's hash or the error
 //                                               (with LOADS_LUA=5.2 in the environment: loaded as Lua 5.2)
 // loads reload [loads]                           a script loads one 4.9 KB text again and again with load(): bytes
@@ -268,6 +269,8 @@ static class Program
 			Console.WriteLine("ns per KB: best {0:F0}, median {1:F0}; one load of all: best {2:F1} ms", times[0] * 1e6 / (goodChars / 1024.0),
 				times[times.Count / 2] * 1e6 / (goodChars / 1024.0), times[0]);
 		}
+		else if (args[0] == "census")
+			return Census.Run(root, good);
 		else if (args[0] == "kept")
 		{
 			// What stays after a collection while the script and the loaded functions live: the code of both engines.

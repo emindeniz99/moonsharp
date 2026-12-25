@@ -290,6 +290,58 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return script;
 		}
 
+		// The check has a budget for a function, by its length, and refuses what goes over it. Constructors that are evaluated as
+		// written did, from 136 values with conditions on: they had registers for all their values from the start, and each
+		// one without a value costs at every jump. Those of the fewer ones, values or fields, are all that wait now.
+		[Test]
+		public void CheckedRegisters_ALongConstructorEvaluatedAsWrittenLoads()
+		{
+			const string condition = "((a and 1 or 2) + (b and 3 or 4))";
+
+			foreach (int values in new[] { 2, 60, 136, 3000 })
+			foreach (int namedEach in new[] { 1, 2, 3, 50, 1000 })
+			{
+				var source = new System.Text.StringBuilder("local a, b = 1 local calls = 0 local function f() calls = calls + 1 return calls end local t = {");
+
+				for (int k = 0; k < values; k++)
+				{
+					source.Append(k % 7 == 0 ? "f()" : condition).Append(", ");
+
+					if (k % namedEach == 0)
+						source.Append("k").Append(k).Append(" = f(), ");
+				}
+
+				source.Append("} return #t .. ' ' .. t[1] .. ' ' .. t.k0 .. ' ' .. t[2] .. ' ' .. calls");
+
+				Script script = RegisterScript(LuaVersion.Lua52, false);
+				DynValue function = script.LoadString(source.ToString());
+				int calls = (values + 6) / 7 + (values + namedEach - 1) / namedEach;
+				string expected = values + " 1 2 5 " + calls;
+				Assert.AreEqual(expected, script.Call(function).String);
+
+				MemoryStream dump = new MemoryStream();
+				script.Dump(function, dump);
+				dump.Position = 0;
+				Assert.AreEqual(expected, script.Call(script.LoadStream(dump)).String);
+			}
+		}
+
+		// The refusal itself, with changed code, since no source is known to reach it any more: one value of a call is
+		// written 3,000 registers up, which leaves 3,000 registers without a value, and the state at the next target of a
+		// jump is larger than the budget of a function of this length.
+		[Test]
+		public void CheckedRegisters_AFunctionTooCostlyToCheckIsRefused()
+		{
+			string refused = Changed("local f, a = ... return f(1, a and 2 or 3)", f =>
+			{
+				f.The("LoadN").A += 3000;
+				f.FrameSize += 3000;
+			});
+
+			StringAssert.StartsWith("bad binary format (register code: the function <chunk-root> at 0 is too costly to check (instruction ", refused);
+			StringAssert.EndsWith("); send this script as source)", refused);
+		}
+
 		/// <summary>
 		/// What a load says of the dump of <paramref name="source"/> after <paramref name="change"/> to the register code
 		/// of its <paramref name="function"/>-th function (0 is the chunk): "loaded", or the message of the refusal.

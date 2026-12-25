@@ -23,6 +23,7 @@ namespace Game
 		public void Keep(Action a) { Kept = a; }
 		public void Safely(Action a) { try { a(); } catch (Exception e) { Swallowed = e.GetType().Name; } }
 		public void Within(Action a) { a(); }
+		public Task<JsValue> Now(JsValue v) { return Task.FromResult(v); }
 		public Task<JsValue> After(JsValue v) { return Task.Run(async () => { await Task.Delay(1); return v; }); }
 	}
 }
@@ -65,11 +66,18 @@ static class Review
 		equal("one of the memory", Try(Make(part, 0, 5000000), "while (true) p.safely(() => { const a = []; while (true) a.push({}); })"), "RangeError: out of memory, a limit");
 		equal("a million numbers in each step", Try(Make(part, 100, 100000000), "while (true) p.many"), "Error: the time limit is over, a limit");
 		equal("deep through C#", Try(Make(part, 5000), "const f = () => p.within(f); f()"), "RangeError: Maximum call stack size exceeded");
-		Engine waits = Make(part, 100);
+		// One that has ended is settled in the call, and the script ends right after it.
+		equal("so has one that has ended", Try(Make(part, 100), "p.now({ get then() { while (true) { } } }); 7"), "Error: the time limit is over, a limit");
+		equal("and fills the memory", Try(Make(part, 0, 5000000), "p.now({ get then() { const a = []; while (true) a.push({}); } }); 7"), "RangeError: out of memory, a limit");
+		equal("a catch does not get it", Try(Make(part, 100), "let n = 0; try { p.now({ get then() { while (true) { } } }); } catch { n = 1; } n"), "Error: the time limit is over, a limit");
+		// (Once without a limit: what .NET compiles then is not in the limit then.)
+		const string start = "let got = 0; p.after(7).then(n => { got = n; })";
+		Try(Make(part), start);
+		Engine waits = Make(part, 500);
 		waits.Run("let got = 0; p.after({ get then() { while (true) { } } }); p.after(7).then(n => { got = n; })");
 		string told = "";
 
-		for (int k = 0; k < 400 && waits.Run("got").AsNumber() == 0; k++)
+		for (int k = 0; k < 1000 && (told == "" || waits.Run("got").AsNumber() == 0); k++) // the two tasks end in any order
 		{
 			System.Threading.Thread.Sleep(2);
 			try { waits.Tick(); } catch (JsException e) { told += e.IsLimit; }

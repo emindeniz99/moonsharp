@@ -1,0 +1,19 @@
+Fault: the compiler drops the stack of operators while the expression around a long operand still needs it
+Test: unit LoadBuffersTests.Load_AnOperandIsALongChain
+
+diff --git a/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs b/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs
+--- a/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs
++++ b/src/MoonSharp.Interpreter/Tree/Expressions/BinaryOperatorExpression.cs
+@@ -398,11 +398,11 @@ namespace MoonSharp.Interpreter.Tree.Expressions
+ 
+ 				while (true)
+ 				{
+ 					if (stack.PendingCount == first)
+ 					{
+-						if (first == 0 && stack.Pending.Length > PendingKept)
++						if (stack.Pending.Length > PendingKept)
+ 							stack.Pending = null;
+ 
+ 						return;
+ 					}
+ 

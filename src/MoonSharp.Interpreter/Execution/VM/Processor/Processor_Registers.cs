@@ -2399,8 +2399,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 										goto finish;
 									}
 
-									arguments = ExpandLastArgument(arguments);
-									m_RegisterTop = Math.Max(m_RegisterTop, m_ValueStack.Count);
+									arguments = RegisterExpand(arguments);
 									items = m_ValueStack.Items;
 								}
 
@@ -2767,6 +2766,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				items = m_ValueStack.Items;
 			}
 			goto next;
+		}
+
+		/// <summary>
+		/// <see cref="ExpandLastArgument"/> for a call out of register code. The values count here: math.max(...) goes over them
+		/// and is no call for <see cref="Internal_ExecCall"/>.
+		/// </summary>
+		private int RegisterExpand(int arguments)
+		{
+			arguments = ExpandLastArgument(arguments);
+			m_RegisterTop = Math.Max(m_RegisterTop, m_ValueStack.Count);
+
+			if (arguments >= 64)
+				RegisterWork(arguments >> 2);
+
+			return arguments;
 		}
 
 		/// <summary>

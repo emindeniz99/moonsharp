@@ -204,7 +204,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [Async calls with a token and no arguments have overloads of their own](#async-calls-with-a-token-and-no-arguments-have-overloads-of-their-own)
 
 </details>
-<details><summary><b>C# types in scripts: members, overloads, conversions</b> (64)</summary>
+<details><summary><b>C# types in scripts: members, overloads, conversions</b> (65)</summary>
 
 - [One descriptor per CLR type resolved through interfaces](#one-descriptor-per-clr-type-resolved-through-interfaces)
 - [Overloaded methods called with many userdata signatures](#overloaded-methods-called-with-many-userdata-signatures)
@@ -269,6 +269,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [An argument that a C# method cannot take names its parameter](#an-argument-that-a-c-method-cannot-take-names-its-parameter)
 - [A struct of C# as a table key is found by its value, and the table keeps a copy](#a-struct-of-c-as-a-table-key-is-found-by-its-value-and-the-table-keeps-a-copy)
 - [The accessors of a hidden property are hidden too](#the-accessors-of-a-hidden-property-are-hidden-too)
+- [Extension methods have the visibility of other methods](#extension-methods-have-the-visibility-of-other-methods)
 - [Automatic registration leaves reflection out](#automatic-registration-leaves-reflection-out)
 
 </details>
@@ -6027,7 +6028,18 @@ It was so in 2.0.0, with every way to bind.
 
 **After:** the accessors are hidden with their property, indexer or event. One that has `[MoonSharpVisible(true)]` itself stays.
 
-**Affected:** scripts that called an accessor of a hidden member. Generated and hardwired bindings have to be made again.
+**Affected:** scripts that called an accessor of a hidden member: "it has no public member of that name". Generated and hardwired bindings have to be made again.
+The source generator does it with the next build; compile a finished DLL that has bindings again, and run Hardwire again. An old binding that still shows a hidden
+accessor, or a method of Unity or Godot that [calls by a name](#scripts-do-not-see-what-unitys-classes-call-by-name), is refused when it is registered, with an
+`InvalidOperationException` that names the type and the methods. One that shows nothing hidden works as before.
+
+## Extension methods have the visibility of other methods
+
+**Before:** `UserData.RegisterExtensionType` gave scripts every extension method of the class, also private and internal ones and those with `[MoonSharpHidden]`.
+
+**After:** the public ones without `[MoonSharpHidden]`, and any with `[MoonSharpVisible(true)]`.
+
+**Affected:** scripts that call an extension method that is not public. Make it public or mark it.
 
 ## Automatic registration leaves reflection out
 

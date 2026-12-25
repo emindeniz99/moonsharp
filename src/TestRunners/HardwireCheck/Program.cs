@@ -66,6 +66,13 @@ namespace MoonSharp.HardwireCheck
 			generator.BuildCodeModel(UserData.GetDescriptionOfRegisteredTypes());
 			File.WriteAllText("obj/Hardwired.cs", generator.GenerateSourceCode());
 
+			// Without the rules that it knows a binding is taken for an old one.
+			if (!File.ReadAllText("obj/Hardwired.cs").Contains("base(typeof(MoonSharp.Interpreter.Tests.EndToEnd.Room), 1)"))
+			{
+				Console.WriteLine("the binding of Room does not say which rules it knows");
+				return 1;
+			}
+
 			// Of the structs only Money, and Tile of the sandbox's types, have methods that could change it.
 			if (logger.Copies.Count == 2 && logger.Copies.Exists(c => c.Contains(typeof(Money).FullName)) && logger.Copies.Exists(c => c.Contains(typeof(Tile).FullName)))
 				return 0;
@@ -89,6 +96,11 @@ namespace MoonSharp.HardwireCheck
 				else
 					foreach (Type t in Types)
 						UserData.RegisterType(t, InteropAccessMode.Reflection);
+
+				UserData.RegisterType<Oracle>();
+
+				if (reached == null)
+					UserData.RegisterExtensionType(typeof(RoomExtensions));
 
 				// What a sandboxed script reaches (SandboxBindingTests): the same, no secret, and no exception of the library.
 				string found = SandboxCrawler.Crawl(Script.CreateSandboxed());

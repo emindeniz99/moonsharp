@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 {
@@ -15,7 +16,18 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// Initializes a new instance of the <see cref="GeneratedUserDataDescriptor"/> class.
 		/// </summary>
 		/// <param name="type">The type this descriptor refers to.</param>
-		protected GeneratedUserDataDescriptor(Type type)
+		protected GeneratedUserDataDescriptor([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] Type type) // for OldBindings
+			: base(type)
+		{
+			IsOldBinding = true;
+		}
+
+		/// <summary>
+		/// Initializes a new instance of the <see cref="GeneratedUserDataDescriptor"/> class.
+		/// </summary>
+		/// <param name="type">The type this descriptor refers to.</param>
+		/// <param name="rules">Which rules for hidden members the generator knew: 1 hides the accessors of a hidden property.</param>
+		protected GeneratedUserDataDescriptor(Type type, int rules)
 			: base(type)
 		{
 		}

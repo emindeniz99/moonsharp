@@ -44,7 +44,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	}
 
 	[MoonSharpUserData, MoonSharpHideMember("HiddenByName"), MoonSharpHideMember("HiddenPropertyByName"), MoonSharpHideMember("HiddenEventByName"), MoonSharpHideMember("HiddenNested")]
-	public class Room : RoomBase, IKeeper
+	public class Room : RoomBase, IKeeper, IHolder<int>
 	{
 		public string Name = "room";
 		public int Size { get; private set; }
@@ -82,6 +82,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public Room() { }
 
 		// What the host gives out without a thought.
+		public Oracle GetOracle() { return new Oracle(); }
 		public Vault GetVault() { return new Vault(); }
 		public Vault VaultField = new Vault();
 		public object VaultAsObject { get { return new Vault(); } }
@@ -199,6 +200,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		public static string Extra(Script s, ScriptExecutionContext c, CallbackArguments a) { return "extra"; }
 	}
 
+	// Registered with UserData.RegisterExtensionType, for the whole process.
+	public static class RoomExtensions
+	{
+		public static string Extended(this Room r) { return "extended " + r.Name; }
+		[MoonSharpHidden] public static string HiddenExtension(this Room r) { return Trap.Spring("RoomExtensions.HiddenExtension"); }
+		internal static string InternalExtension(this Room r) { return Trap.Spring("RoomExtensions.InternalExtension"); }
+		private static string PrivateExtension(this Room r) { return Trap.Spring("RoomExtensions.PrivateExtension"); }
+		[MoonSharpHidden] public static T HiddenGeneric<T>(this IHolder<T> r) { Trap.Spring("RoomExtensions.HiddenGeneric"); return default(T); }
+		private static T PrivateGeneric<T>(this IHolder<T> r) { Trap.Spring("RoomExtensions.PrivateGeneric"); return default(T); }
+		public static string OfVault(this Vault v) { return Trap.Spring("RoomExtensions.OfVault"); }
+		public static string NoExtension(Room r) { return Trap.Spring("RoomExtensions.NoExtension"); }
+	}
+
+	public interface IHolder<T> { }
+
+	// Decides itself what a script sees: one method.
+	public class Oracle : IUserDataType
+	{
+		public string Gold = Trap.SECRET;
+		public string Open() { return Trap.Spring("Oracle.Open"); }
+
+		public DynValue Index(Script script, DynValue index, bool isDirectIndexing)
+		{
+			return index.Type == DataType.String && index.String == "Say" ? DynValue.NewCallback((c, a) => DynValue.NewString("said")) : null;
+		}
+
+		public bool SetIndex(Script script, DynValue index, DynValue value, bool isDirectIndexing) { return false; }
+		public DynValue MetaIndex(Script script, string metaname) { return null; }
+	}
+
 	// A script gets the proxy's members for each Vault, and never one of the vault itself.
 	public class VaultProxy
 	{
@@ -252,11 +283,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return table.concat(found, ' ')";
 
 		/// <summary>The names that a script tries are those of the members of these.</summary>
-		public static readonly Type[] Types = { typeof(Room), typeof(RoomBase), typeof(SecretRoom), typeof(Vault), typeof(IKeeper), typeof(Tile), typeof(VaultProxy), typeof(Type) };
+		public static readonly Type[] Types = { typeof(Room), typeof(RoomBase), typeof(SecretRoom), typeof(Vault), typeof(IKeeper), typeof(Tile), typeof(VaultProxy), typeof(Type), typeof(Oracle), typeof(RoomExtensions) };
 
-		static IEnumerable<string> NamesOf(IEnumerable<Type> types)
+		public static IEnumerable<string> NamesOf(IEnumerable<Type> types)
 		{
-			var names = new SortedSet<string>(StringComparer.Ordinal) { "__new", "__index", "__newindex", "__tostring", "__call", "__iterator", "__len", "__eq", "[this]", "get_Item", "set_Item", "Item", "Finalize", "MemberwiseClone" };
+			var names = new SortedSet<string>(StringComparer.Ordinal) { "__new", "__index", "__newindex", "__tostring", "__call", "__iterator", "__len", "__eq", "[this]", "get_Item", "set_Item", "Item", "Finalize", "MemberwiseClone", "Say" };
 
 			foreach (Type t in types.Concat(new[] { typeof(object), typeof(ValueType) }))
 				foreach (MemberInfo m in t.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy))
@@ -275,9 +306,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		/// <summary>
-		/// Runs the script on the globals and gives what it found, with the paths that led to a secret at the end.
+		/// Runs the script on the globals and gives what it found, with the paths that led to a secret at the end. A trimmed program has not all names: it gets them.
 		/// </summary>
-		public static string Crawl(Script script)
+		public static string Crawl(Script script, IEnumerable<string> names = null)
 		{
 			script.Globals["room"] = new Room();
 			script.Globals["Room"] = UserData.CreateStatic(typeof(Room));
@@ -288,7 +319,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			script.MemoryLimit = 256 << 20;
 			// v.Name: v["Name"] asks an indexer when there is one.
 			var words = new System.Text.RegularExpressions.Regex("^[A-Za-z_][A-Za-z_0-9]*$");
-			script.DoString("members = {}\n" + string.Join("\n", NamesOf(Types).Select(n => string.Format("members['{0}'] = {{ get = function(v) return v{1} end, set = function(v, x) v{1} = x end }}",
+			script.DoString("members = {}\n" + string.Join("\n", (names ?? NamesOf(Types)).Select(n => string.Format("members['{0}'] = {{ get = function(v) return v{1} end, set = function(v, x) v{1} = x end }}",
 				n, words.IsMatch(n) ? "." + n : "['" + n + "']")).ToArray()));
 			script.Globals["secret"] = (Action<string>)(path => secrets.Add(path));
 			Trap.Sprung.Clear();

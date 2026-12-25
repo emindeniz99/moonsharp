@@ -291,6 +291,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 				}
 				else
 				{
+					OldBindings.Check(descriptor as DispatchingUserDataDescriptor);
 					PerformRegistration(type, descriptor, oldDescriptor);
 					return descriptor;
 				}

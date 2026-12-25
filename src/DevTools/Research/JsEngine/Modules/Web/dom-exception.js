@@ -1,5 +1,5 @@
 // DOMException, by https://webidl.spec.whatwg.org/#idl-DOMException : the error that the other parts throw. Without this text they throw an Error with the same name and message.
-// JsPackage.Global("DOMException", () => text)
+// JsWeb.DOMException(() => text), or JsPackage.Global("DOMException", () => text), which takes five times as long to make one.
 
 const codes = ["", "IndexSizeError", "", "HierarchyRequestError", "WrongDocumentError", "InvalidCharacterError", "", "NoModificationAllowedError", "NotFoundError", "NotSupportedError",
 	"InUseAttributeError", "InvalidStateError", "SyntaxError", "InvalidModificationError", "NamespaceError", "InvalidAccessError", "", "TypeMismatchError", "SecurityError", "NetworkError", "AbortError",
@@ -28,11 +28,16 @@ export class DOMException {
 		name = `${name}`;
 		const e = Reflect.construct(Error, [], new.target);
 
-		// The engine writes the first line of a stack when it is read first, and looks for properties that are no getters.
-		Object.defineProperties(e, { name: { value: name, configurable: true }, message: { value: message, configurable: true } });
-		e.stack;
-		delete e.name;
-		delete e.message;
+		if (typeof nativeTitle === "function")
+			nativeTitle(e, message ? name + ": " + message : name);
+		else {
+			// The engine writes the first line of a stack when it is read first, and looks for properties that are no getters. The rest of the stack takes its time.
+			Object.defineProperties(e, { name: { value: name, configurable: true }, message: { value: message, configurable: true } });
+			e.stack;
+			delete e.name;
+			delete e.message;
+		}
+
 		return new Fields(e, name, message);
 	}
 

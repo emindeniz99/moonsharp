@@ -63,3 +63,4 @@ url/urlsearchparams-sort.any.js
 url/urlsearchparams-stringifier.any.js
 url/IdnaTestV2.any.js
 url/IdnaTestV2-removed.any.js
+html/webappapis/structured-clone/structured-clone.any.js

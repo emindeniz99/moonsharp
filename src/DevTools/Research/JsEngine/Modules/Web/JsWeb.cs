@@ -7,44 +7,109 @@ namespace JsEngine
 {
 	/// <summary>
 	/// Parts of the web that packages of npm ask for, each for itself: the text of a part, which is a .js file beside this one, and what JavaScript cannot do, in C#. A text without such a
-	/// line here needs only <see cref="JsPackage.Global"/>; README.md has the list. Name them after the other <see cref="EngineOptions.Libraries"/>.
+	/// line here works with <see cref="JsPackage.Global"/> as well; README.md has the list. Name them after the other <see cref="EngineOptions.Libraries"/>.
 	/// </summary>
 	public static class JsWeb
 	{
+		/// <summary>DOMException, the class of the errors of the other parts, with the text dom-exception.js.</summary>
+		public static JsLibrary DOMException(Func<string> text)
+		{
+			return With("DOMException", text, r => JsPackage.Give(r, "nativeTitle", (x, at, n, to) =>
+			{
+				((Trace)((JsObject)x.Argument(at, n, 0).Object).Data).Header = Rope.TextOf(x.Argument(at, n, 1).Object);
+				return x.Return(to, Value.Undefined);
+			}));
+		}
+
+		/// <summary>Event, CustomEvent, EventTarget, AbortController and AbortSignal, with the text events.js.</summary>
+		public static JsLibrary Events(Func<string> text) { return JsPackage.Global("Event CustomEvent EventTarget AbortController AbortSignal", text); }
+
+		/// <summary>URL and URLSearchParams, with the text url.js.</summary>
+		public static JsLibrary Url(Func<string> text) { return JsPackage.Global("URL URLSearchParams", text); }
+
+		/// <summary>atob and btoa, with the text base64.js. Needs <see cref="JsLibrary.TypedArrays"/>.</summary>
+		public static JsLibrary Base64(Func<string> text) { return JsPackage.Global("atob btoa", text); }
+
 		/// <summary>TextEncoder and TextDecoder, with the text encoding.js. Needs <see cref="JsLibrary.TypedArrays"/>.</summary>
 		public static JsLibrary Encoding(Func<string> text)
 		{
-			JsLibrary part = JsPackage.Global("TextEncoder TextDecoder", text);
-			return new JsLibrary(r =>
+			return With("TextEncoder TextDecoder", text, r =>
 			{
 				JsPackage.Give(r, "nativeEncode", Encode);
 				JsPackage.Give(r, "nativeDecode", Decode);
-				part.Install(r);
 			});
 		}
 
 		/// <summary>performance.now and timeOrigin, with the text performance.js.</summary>
 		public static JsLibrary Performance(Func<string> text)
 		{
-			JsLibrary part = JsPackage.Global("performance", text);
+			return With("performance", text, r => JsPackage.Give(r, "nativeClock", (x, at, n, to) => x.Return(to, x.Argument(at, n, 0).Truthy
+				? (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds
+				: Stopwatch.GetTimestamp() * (1000.0 / Stopwatch.Frequency))));
+		}
+
+		/// <summary>crypto.getRandomValues and randomUUID, with the text crypto.js. Needs <see cref="JsLibrary.TypedArrays"/>.</summary>
+		public static JsLibrary Crypto(Func<string> text) { return With("crypto", text, r => JsPackage.Give(r, "nativeRandom", Fill)); }
+
+		/// <summary>structuredClone, with the text structured-clone.js. Needs <see cref="JsLibrary.TypedArrays"/>.</summary>
+		public static JsLibrary StructuredClone(Func<string> text)
+		{
+			return With("structuredClone", text, r =>
+			{
+				JsPackage.Give(r, "nativeKind", (x, at, n, to) => x.Return(to, KindOf(x.Argument(at, n, 0))));
+				JsPackage.Give(r, "nativeTwin", Twin);
+			});
+		}
+
+		// The globals of a text, and what it needs in C#.
+		static JsLibrary With(string names, Func<string> text, Action<Runtime> give)
+		{
+			JsLibrary part = JsPackage.Global(names, text);
 			return new JsLibrary(r =>
 			{
-				JsPackage.Give(r, "nativeClock", (x, at, n, to) => x.Return(to, x.Argument(at, n, 0).Truthy
-					? (DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds
-					: Stopwatch.GetTimestamp() * (1000.0 / Stopwatch.Frequency)));
+				give(r);
 				part.Install(r);
 			});
 		}
 
-		/// <summary>crypto.getRandomValues and randomUUID, with the text crypto.js. Needs <see cref="JsLibrary.TypedArrays"/>.</summary>
-		public static JsLibrary Crypto(Func<string> text)
+		// What structured-clone.js has to do with v.
+		static string KindOf(Value v)
 		{
-			JsLibrary part = JsPackage.Global("crypto", text);
-			return new JsLibrary(r =>
+			if (v.IsArray)
 			{
-				JsPackage.Give(r, "nativeRandom", Fill);
-				part.Install(r);
-			});
+				var a = (JsArray)v.Object;
+				bool isPlain = a.Data == null && a.Odd == null && a.Shape.Count == 0 && a.Length <= a.Items.Length;
+
+				for (int k = 0; k < a.Length && isPlain; k++)
+					isPlain = !a.Items[k].IsHole;
+
+				return isPlain ? "Array" : "Holes";
+			}
+
+			if (!v.IsObject)
+				return "Function";
+
+			if (!Runtime.Unbox(v).HasProperties)
+				return "Boxed";
+
+			var o = (PlainObject)v.Object;
+			var buffer = o.Data as ByteBuffer;
+			var array = o.Data as TypedView;
+			var part = o.Data as DataView;
+			var table = o.Data as Table;
+			return o.Kind == ObjectKind.Error ? "Error" : o.Kind == ObjectKind.RegExp ? "RegExp" : o.Data == null || o.Data is JsArray ? "Object" : o.Data is Runtime.DateData ? "Date"
+				: table != null ? table.IsMap ? "Map" : "Set" : buffer != null ? buffer.IsDetached || o.Kind != ObjectKind.Plain ? "Other" : "ArrayBuffer"
+				: array != null ? array.IsOut ? "Other" : array.Count < 0 ? "Tracking" : "View" : part != null ? part.IsOut ? "Other" : part.Count < 0 ? "Tracking" : "View" : "Other";
+		}
+
+		// A Uint8Array whose buffer has the bytes of this one: what comes in the place of a buffer that is transferred.
+		static bool Twin(Runtime r, int at, int n, int to)
+		{
+			var buffer = (ByteBuffer)((PlainObject)r.Argument(at, n, 0).Object).Data;
+			Value view;
+			r.ViewBytes(new ArraySegment<byte>(buffer.Bytes), out view);
+			((TypedView)((PlainObject)view.Object).Data).Buffer.Most = buffer.Most;
+			return r.Return(to, view);
 		}
 
 		static bool Fill(Runtime r, int at, int n, int to)

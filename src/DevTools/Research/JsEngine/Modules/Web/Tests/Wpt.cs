@@ -79,7 +79,7 @@ static class Wpt
 			shell.Set("report", engine.NewFunction("report", a => { report = a[0].AsString(); return default(JsValue); }));
 			shell.Set("text", engine.NewFunction("text", a => File.ReadAllText(Find(a[0].AsString()))));
 			engine.Global.Set("shell", shell);
-			engine.Run(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "harness.js")), "harness.js");
+			engine.Run(WebTests.Text("harness.js")(), "harness.js");
 			engine.Run(File.ReadAllText(Path.Combine(wpt, "resources/testharness.js")), "testharness.js");
 			engine.Run("shellStart()");
 

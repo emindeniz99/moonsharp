@@ -1,4 +1,5 @@
 // web-tests run FILE.js: runs a script with all parts and prints what it logs and its last value.
+// WEB_PARTS=FOLDER: with the .js files of the parts and harness.js, where they are not beside the program.
 // WEB_IN_JAVASCRIPT=1: without the C# of the parts that can do it in JavaScript too.
 // web-tests wpt WPT LIST [--only TEXT] [--out FILE]: the Web Platform Tests of LIST, a file in the checkout WPT on each line, against expected.txt beside LIST. README.md of the module says more.
 using System;
@@ -9,13 +10,13 @@ using JsEngine;
 
 static class WebTests
 {
-	// The folder with the texts of the parts.
-	static readonly string s_Parts = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "parts"));
+	// The folder with the texts of the parts and harness.js. A program of IL2CPP is somewhere else.
+	static readonly string s_Parts = Environment.GetEnvironmentVariable("WEB_PARTS") ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "parts"));
 
 	// Without the C# of parts that can do it in JavaScript too.
 	static readonly bool s_InJavaScript = Environment.GetEnvironmentVariable("WEB_IN_JAVASCRIPT") == "1";
 
-	static Func<string> Text(string name) { return () => File.ReadAllText(Path.Combine(s_Parts, name)); }
+	internal static Func<string> Text(string name) { return () => File.ReadAllText(Path.Combine(s_Parts, name)); }
 
 	static Engine Make(Action<string> log, params JsLibrary[] more)
 	{
@@ -24,13 +25,23 @@ static class WebTests
 		foreach (JsLibrary library in more)
 			options.Libraries.Add(library);
 
-		options.Libraries.Add(JsPackage.Global("DOMException", Text("dom-exception.js")));
-		options.Libraries.Add(JsPackage.Global("atob btoa", Text("base64.js")));
-		options.Libraries.Add(s_InJavaScript ? JsPackage.Global("TextEncoder TextDecoder", Text("encoding.js")) : JsWeb.Encoding(Text("encoding.js")));
-		options.Libraries.Add(JsPackage.Global("URL URLSearchParams", Text("url.js")));
+		if (s_InJavaScript)
+		{
+			options.Libraries.Add(JsPackage.Global("DOMException", Text("dom-exception.js")));
+			options.Libraries.Add(JsPackage.Global("TextEncoder TextDecoder", Text("encoding.js")));
+		}
+		else
+		{
+			options.Libraries.Add(JsWeb.DOMException(Text("dom-exception.js")));
+			options.Libraries.Add(JsWeb.Encoding(Text("encoding.js")));
+		}
+
+		options.Libraries.Add(JsWeb.Events(Text("events.js")));
+		options.Libraries.Add(JsWeb.Base64(Text("base64.js")));
+		options.Libraries.Add(JsWeb.Url(Text("url.js")));
+		options.Libraries.Add(JsWeb.StructuredClone(Text("structured-clone.js")));
 		options.Libraries.Add(JsWeb.Performance(Text("performance.js")));
 		options.Libraries.Add(JsWeb.Crypto(Text("crypto.js")));
-		options.Libraries.Add(JsPackage.Global("Event CustomEvent EventTarget AbortController AbortSignal", Text("events.js")));
 		return new Engine(options);
 	}
 

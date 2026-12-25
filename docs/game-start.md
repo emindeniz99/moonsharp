@@ -8,7 +8,7 @@ What a game pays before its first frame of Lua, and what to do about it. Two thi
 
 Measured on 2026-12-25 on IL2CPP code from Unity 6000.0's own tools, on a Linux x64 desktop, without the engine, with the incremental collector on.
 **Not measured on a phone**, where everything takes longer. The first time in a process, medians of 21. "At first" is the package before the
-changes of 2026-12-24, measured on the same machine with the collector's setting off.
+changes of 2026-12-24, measured that day with the incremental collector off.
 
 | | Time, ms, at first | Now | Memory taken, MB, at first | Now |
 |---|---:|---:|---:|---:|

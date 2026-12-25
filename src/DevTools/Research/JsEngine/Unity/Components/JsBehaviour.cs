@@ -6,9 +6,8 @@ using UnityEngine;
 namespace JsEngine
 {
 	/// <summary>
-	/// Runs the class that a .js or .ts file exports as its default: one object of it for each component. A class that extends JsBehaviour is this component for the
-	/// script, with <c>this.transform</c> and the like; the constructor of any other class gets the component. <c>start()</c>, <c>update(seconds)</c>,
-	/// <c>fixedUpdate(seconds)</c>, <c>lateUpdate(seconds)</c>, <c>onEnable()</c>, <c>onDisable()</c>, <c>onDestroy()</c> and <c>onApplicationPause(paused)</c> are called if the class has them,
+	/// Runs the class that a .js or .ts file exports as its default, <c>export default class Player extends JsBehaviour</c>: one object of it for each component. It is
+	/// this component for the script, with <c>this.transform</c> and the like. <c>start()</c>, <c>update(seconds)</c>, <c>fixedUpdate(seconds)</c>, <c>lateUpdate(seconds)</c>, <c>onEnable()</c>, <c>onDisable()</c>, <c>onDestroy()</c> and <c>onApplicationPause(paused)</c> are called if the class has them,
 	/// and with JsPhysics also <c>onCollisionEnter(collision)</c> and the like.
 	/// </summary>
 	[AddComponentMenu("Scripts/JavaScript")]
@@ -19,7 +18,7 @@ namespace JsEngine
 	]
 	public sealed partial class JsBehaviour : MonoBehaviour
 	{
-		[SerializeField, Tooltip("A .js or .ts file with an export default class")] JsFile script;
+		[SerializeField, Tooltip("A .js or .ts file with a class: export default class Player extends JsBehaviour")] JsFile script;
 		[SerializeField, Tooltip("Lets a code editor stop the scripts of the game at breakpoints, in the editor and in development builds. One component with it is enough.")] bool debugger = false;
 		JsValue m_Module, m_Class, m_Instance; // m_Class: from Create, in place of a file
 		Action m_Enable, m_Disable, m_Destroy;
@@ -140,10 +139,7 @@ namespace JsEngine
 
 				IsWaiting = false;
 
-				if (type.Type != JsType.Function)
-					throw new InvalidOperationException((script != null ? script.Path : "the script") + " has no `export default class`");
-
-				m_Instance = JsGame.Make(this, type);
+				m_Instance = JsGame.Make(this, type, script != null ? script.Path : null);
 				StartOnce = m_Instance.To<Action>("start");
 				UpdateEach = m_Instance.To<Action<float>>("update");
 				FixedEach = m_Instance.To<Action<float>>("fixedUpdate");

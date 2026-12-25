@@ -86,6 +86,7 @@ namespace JsEngine
 			Method(math, "min", 2, (r, at, n, to) => r.Extreme(at, n, to, true));
 			Method(math, "hypot", 2, Hypot);
 			Method(math, "random", 0, (r, at, n, to) => r.Return(to, r.NextRandom()));
+			NoteMath(math);
 			Define(math, SymbolToStringTag, Flags.Configurable, Value.Of("Math"));
 			Define(Global, NameOf("Math", true), Flags.Writable | Flags.Configurable, Value.Of(math));
 		}
@@ -109,8 +110,8 @@ namespace JsEngine
 		// x ** y. .NET says 1 for 1 ** NaN and 1 ** Infinity, where the language says NaN. Unity's IL2CPP says NaN for NaN ** 0, and 0 where -0 is right.
 		double Power(double x, double y)
 		{
-			if (m_Power != null)
-				return m_Power(x, y);
+			if (m_SameMath != null)
+				return m_SameMath(5, x, y);
 
 			if (y == 2)
 				return x * x; // the same, and three times as fast
@@ -194,9 +195,12 @@ namespace JsEngine
 
 			for (int k = 0; k < count; k++)
 			{
+				ref Value v = ref Stack[at + 1 + k];
 				double d;
 
-				if (!NumberArgument(at, count, k, out d))
+				if (v.IsNumber)
+					d = v.Number;
+				else if (!ToNumber(ref v, out d))
 					return false;
 
 				// NaN stays; -0 is less than 0.

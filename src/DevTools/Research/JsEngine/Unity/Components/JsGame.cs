@@ -18,7 +18,7 @@ namespace JsEngine
 		internal static readonly List<JsBehaviour> Behaviours = new List<JsBehaviour>(), Starting = new List<JsBehaviour>(); // Starting: with a start() that is still to come
 		internal static bool HasGone; // one of them was destroyed; JsRunner takes it out between two frames
 		static Engine s_Engine;
-		static JsValue s_Extends, s_New;
+		static JsValue s_Extends;
 		internal static JsRunner Runner;
 
 		/// <summary>
@@ -89,16 +89,17 @@ namespace JsEngine
 			return engine.Import(file.Path);
 		}
 
-		// The script's object for a component.
-		internal static JsValue Make(JsBehaviour b, JsValue type)
+		// The script's object for a component. file: where the class comes from.
+		internal static JsValue Make(JsBehaviour b, JsValue type, string file)
 		{
 			if (s_Extends.IsNullish)
-			{
-				s_Extends = Engine.Run("C => C.prototype instanceof JsBehaviour", "JsBehaviour");
-				s_New = Engine.Run("(C, self) => new C(self)", "JsBehaviour");
-			}
+				s_Extends = Engine.Run("C => typeof C === 'function' && C.prototype instanceof JsBehaviour", "JsBehaviour");
 
-			return s_Extends.Call(type).AsBoolean() ? Engine.Attach(b, type) : s_New.Call(type, Engine.Export(b));
+			if (s_Extends.Call(type).AsBoolean())
+				return Engine.Attach(b, type);
+
+			string name = type.Type == JsType.Function ? type.Get("name").ToString() : "", line = "class " + (name == "" || name == "default" ? "MyScript" : name) + " extends JsBehaviour {";
+			throw new InvalidOperationException(file != null ? file + " needs this line: export default " + line : "the script of a component is a class with this line: " + line);
 		}
 
 		static readonly List<Action<JsBehaviour, JsValue>> s_Messages = new List<Action<JsBehaviour, JsValue>>();
@@ -252,7 +253,7 @@ namespace JsEngine
 				s_Engine.Dispose();
 
 			s_Engine = engine;
-			s_Extends = s_New = default(JsValue);
+			s_Extends = default(JsValue);
 			Starting.Clear();
 		}
 
@@ -357,8 +358,13 @@ namespace JsEngine
 
 		static bool ReadFile(string path, out string code)
 		{
-			s_Files[path] = File.GetLastWriteTimeUtc(path);
 			code = null;
+
+			// A script cannot read the disk of who develops the game: import "../../../notes.json".
+			if (!path.StartsWith("Assets/", StringComparison.Ordinal) && !path.StartsWith("Packages/", StringComparison.Ordinal) || Array.IndexOf(path.Split('/', '\\'), "..") >= 0)
+				return false;
+
+			s_Files[path] = File.GetLastWriteTimeUtc(path);
 
 			if (!File.Exists(path))
 				return false;

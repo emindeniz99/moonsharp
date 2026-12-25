@@ -148,19 +148,19 @@ static class InteropTests
 
 	// The collector of IL2CPP takes an old value on the stack for a reference: one or two objects can stay without a reason. A leak would keep all.
 #if ENABLE_IL2CPP
-	const int MayStay = 3;
+	internal const int MayStay = 3;
 #else
-	const int MayStay = 0;
+	internal const int MayStay = 0;
 #endif
 
-	static int Alive(WeakReference[] all)
+	internal static int Alive(WeakReference[] all)
 	{
 		int n = 0;
 		foreach (WeakReference one in all) n += one.IsAlive ? 1 : 0;
 		return n;
 	}
 
-	static void Collect() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
+	internal static void Collect() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
 
 	// A script's class for an object that C# has made, and its methods as delegates.
 	static void Attached()
@@ -247,6 +247,7 @@ static class InteropTests
 		// structs
 		Js("v = new Vector3(1, 2, 3); v.x += 1; [v.x, v.y, v.z].join()", "2,2,3");
 		Js("e.position = v; v.x = 50; e.position.x", "2");
+		Js("const other = {x: 1, name: 'mine'}; const r = e.getPosition(other); r === other || other.x + other.name", "1mine"); Js("const bits = e.allBits(); typeof bits + (bits !== bits)", "numbertrue");
 		Js("const into = new Vector3(); e.position = {x: 7, y: 8, z: 9}; e.getPosition(into) === into && into.z + e.getPosition().x", "16"); Js("e.position = {x: 2, y: 2, z: 3}; into.x + typeof Vector3.getUp", "7undefined");
 		Js("e.move({x: 1, y: 1, z: 1}).x", "3"); Js("Vector3.dot(v, Vector3.up)", "2");
 		Js("Vector3.add(v, v).x + Vector3.multiply(v, 2).y", "104");
@@ -489,6 +490,7 @@ static class InteropTests
 
 		Events();
 		Attached();
+		Review.Run(Equal);
 		Console.WriteLine(s_All - s_Bad + " of " + s_All + " passed");
 		return s_Bad == 0 ? 0 : 1;
 	}

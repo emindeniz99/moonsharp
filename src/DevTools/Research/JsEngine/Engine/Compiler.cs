@@ -187,6 +187,7 @@ namespace JsEngine
 				m_Depth = parent.m_Depth;
 				m_Types = parent.m_Types;
 				m_FieldKeys = parent.m_FieldKeys;
+				m_Decorated = parent.m_Decorated;
 			}
 		}
 
@@ -318,7 +319,7 @@ namespace JsEngine
 		int Function(FunctionNode f, string name, ClassNode c = null)
 		{
 			if (f.DecoratorAt > 0)
-				Refuse("Decorators are not supported", f.DecoratorAt, m_Source, m_SourceName);
+				Refuse("Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields", f.DecoratorAt, m_Source, m_SourceName);
 
 			var inner = new Compiler(m_Runtime, this, f.Scope, f.FunctionKind) { m_Class = c, m_IsAsync = f.Async, m_IsGenerator = f.Generator };
 			m_Functions.Add(inner.Body(f, name));
@@ -468,12 +469,18 @@ namespace JsEngine
 					m_Notes.Variable(s_Arguments, m_Arguments, false, Here);
 			}
 
+			// Fields come before the parameters, whose defaults can read them; those that a parameter makes in TypeScript come after.
+			bool isEarly = m_Kind == FunctionKind.Constructor && !f.SimpleParameters && m_ParameterFields.Count == 0;
+
 			Prologue(f.Scope, () =>
 			{
 				// A function in a default can hold a variable of the body.
 				for (int k = 0; k < f.Scope.Count && !f.SimpleParameters; k++)
 					if (f.Scope.Variables[k].Slot < 0 && InCell(f.Scope.Variables[k]))
 						NewVariable(f.Scope.Variables[k]);
+
+				if (isEarly)
+					Fields();
 
 				for (int k = 0; k < count && !f.SimpleParameters; k++)
 				{
@@ -497,7 +504,7 @@ namespace JsEngine
 				}
 			});
 
-			if (m_Kind == FunctionKind.Constructor)
+			if (m_Kind == FunctionKind.Constructor && !isEarly)
 				Fields();
 
 			if (m_IsGenerator)
@@ -631,6 +638,7 @@ namespace JsEngine
 				return;
 
 			int save = m_Next, self = This(-1);
+			Decorated decorated;
 
 			foreach (Node n in of.m_Class.Body)
 			{
@@ -642,6 +650,9 @@ namespace JsEngine
 				Emit(Op.Brand, self, Cache(Private(m.Key).Brand), 0);
 				break;
 			}
+
+			if (m_Decorated != null && m_Decorated.TryGetValue(of.m_Class, out decorated) && decorated.HasMethods)
+				DecorateObject(decorated, DecorateStep.Methods, self);
 
 			for (int k = 0; k < of.m_ParameterFields.Count; k++)
 			{
@@ -680,6 +691,10 @@ namespace JsEngine
 			int key = p.Computed ? ReadVariable(m_FieldKeys[p], Temporary()) : 0;
 			int value = p.Value == null ? ~Constant(Value.Undefined) : Named(p.Value, text, -1);
 			m_Position = p.Start;
+			Decorated decorated = null;
+
+			if (m_Decorated != null && m_Decorated.TryGetValue(p, out decorated))
+				value = DecorateField(decorated, DecorateStep.Field, self, value);
 
 			if (p.Computed)
 				Emit(Op.DefineElem, self, key, value, IsNameless(p.Value) ? 1 : 0);
@@ -688,14 +703,20 @@ namespace JsEngine
 			else
 				Emit(Op.SetField, self, p.Key.Kind == NodeKind.PrivateIdentifier ? Cache(Private(p.Key)) : Cache(text), value, 1);
 
+			if (decorated != null)
+				DecorateField(decorated, DecorateStep.FieldDone, self, ~Constant(Value.Undefined));
+
 			m_Scope = outer;
 			m_Next = save;
 		}
 
 		FunctionCode Finish(string name, int parameters, bool rest)
 		{
-			if (m_Code.Count > short.MaxValue || m_K.Count > short.MaxValue || m_Max > short.MaxValue)
-				throw Refused("The function is too long: " + m_Code.Count + " instructions, " + m_K.Count + " constants and " + m_Max + " registers, of 32767 each");
+			// An instruction names what it uses with 16 bits, of which one is a sign but for a jump.
+			int other = Math.Max(Math.Max(m_Names.Count, m_Functions.Count), Math.Max(Math.Max(m_Captures.Count, m_Taken.Count), Math.Max(Math.Max(m_Objects.Count, m_Patterns.Count), Math.Max(m_Classes.Count, m_Sites.Count))));
+
+			if (m_Code.Count > ushort.MaxValue || m_K.Count > short.MaxValue || m_Max > short.MaxValue || other > short.MaxValue)
+				throw Refused("The function is too long: " + m_Code.Count + " instructions of 65535, " + m_K.Count + " constants, " + m_Max + " registers and " + other + " names or functions of 32767 each");
 
 			DebugInfo debug = null;
 
@@ -711,8 +732,9 @@ namespace JsEngine
 			{
 				Debug = debug, Name = name ?? "", Code = m_Code.ToArray(), K = m_K.ToArray(), Names = m_Names.ToArray(), Caches = new PropertyCache[m_Names.Count], Functions = m_Functions.ToArray(), Sites = m_Sites.Count > 0 ? m_Sites.ToArray() : s_NoSites,
 				Captures = m_Captures.ToArray(), Values = m_Taken.ToArray(), Objects = m_Objects.ToArray(), Patterns = m_Patterns.ToArray(), Classes = m_Classes.ToArray(), Handlers = m_Handlers.ToArray(), Places = Places.Pack(m_Positions),
-				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
+				Parameters = parameters, HasRest = rest && !onStack, RestOnStack = onStack, IsPlain = !rest && m_Arguments < 0, PlainCount = !rest && m_Arguments < 0 ? parameters : -1, FrameSize = m_Max + 1, Kind = m_Kind, Length = m_Length, Strict = m_Strict, Arguments = m_Arguments,
 				HasPlainArguments = m_Strict || m_Tangled, Generator = m_Generator, IsAsync = m_IsAsync, IsGenerator = m_IsGenerator,
+				IsConstructor = m_Kind == Parsing.FunctionKind.Function && m_Generator < 0 || m_Kind >= Parsing.FunctionKind.Constructor,
 			};
 
 			if (m_Reload != null)
@@ -774,7 +796,7 @@ namespace JsEngine
 			if (v.IsNumber && v.Number != 0 && !double.IsNaN(v.Number) && v.Object == null)
 			{
 				for (k = 0; k < m_K.Count && k < Searched; k++)
-					if (m_K.Items[k].IsNumber && m_K.Items[k].Number == v.Number)
+					if (m_K.Items[k].IsNumber && m_K.Items[k].Number == v.Number && m_K.Items[k].Object == null) // the -1 of ~ is another one
 						return k;
 
 				return k < Searched ? NewConstant(v) : Constant(BitsOf(v.Number), v);
@@ -785,7 +807,7 @@ namespace JsEngine
 				string s = m_Runtime.NameOf((string)v.Object, true).Text;
 
 				for (k = 0; k < m_K.Count && k < Searched; k++)
-					if ((object)s == m_K.Items[k].Object)
+					if ((object)s == m_K.Items[k].Object && m_K.Items[k].IsText)
 						return k;
 
 				return k < Searched ? NewConstant(Value.Of(s)) : Constant("t" + s, Value.Of(s));
@@ -2063,6 +2085,9 @@ namespace JsEngine
 				Scope outer = m_Scope;
 				EnterScope(handler.Scope);
 
+				if (m_Completion >= 0)
+					Emit(Op.LoadK, m_Completion, Constant(Value.Undefined), 0);
+
 				if (handler.Param != null)
 					Assign(handler.Param, kind + 1, true);
 
@@ -2141,7 +2166,10 @@ namespace JsEngine
 			int save = m_Next, kept = m_Completion >= 0 ? Temporary() : -1;
 
 			if (kept >= 0)
+			{
 				Move(kept, m_Completion);
+				Emit(Op.LoadK, m_Completion, Constant(Value.Undefined), 0); // of a finally that ends in a break
+			}
 
 			Statement(n);
 
@@ -2299,6 +2327,17 @@ namespace JsEngine
 
 				m_Waiting = m_Waiting ?? new HashSet<Variable>();
 				m_Waiting.Add(v);
+			}
+
+			var first = f.Left as VariableDeclaration;
+
+			// for (var x = 1 in o), which old code has.
+			if (first != null && first.Declarations[0].Init != null)
+			{
+				int save0 = m_Next;
+				var name = (Identifier)first.Declarations[0].Id;
+				Write(name, Named(first.Declarations[0].Init, name.Name, -1), false);
+				m_Next = save0;
 			}
 
 			Expr(f.Right, state);

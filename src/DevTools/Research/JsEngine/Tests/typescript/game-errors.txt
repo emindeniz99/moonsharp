@@ -75,7 +75,7 @@ export const a = fs;
 === Error: Cannot find module '../../secret' imported from main.ts
 --- main.ts
 import '../../secret';
-=== SyntaxError: Decorators are not supported (deco.ts:3:2)
+=== ReferenceError: log is not defined (deco.ts:3:3)
 --- main.ts
 import './deco';
 --- deco.ts

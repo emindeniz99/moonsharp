@@ -92,7 +92,7 @@ namespace JsEngine
 			if (p.Handler == null)
 				return FailType("Cannot perform '" + what + "' on a proxy that has been revoked");
 
-			if (m_NativeDepth >= MaxNativeDepth)
+			if (IsTooDeep)
 				return Fail("RangeError", "Maximum call stack size exceeded");
 
 			Value handler = ValueOf(p.Handler);

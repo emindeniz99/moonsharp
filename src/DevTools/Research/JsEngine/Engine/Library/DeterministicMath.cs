@@ -25,26 +25,23 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		delegate double PowerFunction(double x, double y);
-
-		PowerFunction m_Power; // of Library.DeterministicMath, for Math.pow and **
-
 		internal void InstallDeterministicMath()
 		{
-			m_Power = SameMath.Power;
-			var math = (JsObject)Global.Slot(Global.Shape.Find(NameOf("Math", true))).Object;
-
-			string[] names = "acos acosh asin asinh atan atanh cbrt cos cosh exp expm1 log log10 log1p log2 sin sinh tan tanh atan2".Split(' '); // as SameMath.Of counts them
+			m_SameMath = SameMath.Of;
+			string[] names = "sin cos exp log atan2 pow acos acosh asin asinh atan atanh cbrt cosh expm1 log10 log1p log2 sinh tan tanh".Split(' '); // as MathKind and SameMath.Of count them
 
 			for (int k = 0; k < names.Length; k++)
 			{
 				int which = k;
-				Method(math, names[k], k < SameMath.Atan2At ? 1 : 2, (r, at, n, to) =>
+				bool isOfTwo = names[k] == "atan2" || names[k] == "pow";
+				Method(m_Math, names[k], isOfTwo ? 2 : 1, (r, at, n, to) =>
 				{
 					double x, y = 0;
-					return r.NumberArgument(at, n, 0, out x) && (which < SameMath.Atan2At || r.NumberArgument(at, n, 1, out y)) && r.Return(to, SameMath.Of(which, x, y));
+					return r.NumberArgument(at, n, 0, out x) && (!isOfTwo || r.NumberArgument(at, n, 1, out y)) && r.Return(to, SameMath.Of(which, x, y));
 				});
 			}
+
+			NoteMath(m_Math);
 		}
 	}
 
@@ -52,32 +49,31 @@ namespace JsEngine
 	// sum to one operation would break that: C#'s do not, and il2cpp writes each operation as a function of its own, over whose borders clang does not join.
 	static class SameMath
 	{
-		public const int Atan2At = 19;
-
 		public static double Of(int which, double x, double y)
 		{
 			switch (which)
 			{
-				case 0: return Acos(x);
-				case 1: return Acosh(x);
-				case 2: return Asin(x);
-				case 3: return Asinh(x);
-				case 4: return Atan(x);
-				case 5: return Atanh(x);
-				case 6: return CubeRoot(x);
-				case 7: return Circle(x, 1);
-				case 8: return Cosh(x);
-				case 9: return Exp(x);
-				case 10: return ExpLess1(x);
-				case 11: return Log(x);
-				case 12: return Log10(x);
-				case 13: return LogOf1And(x);
-				case 14: return Log2(x);
-				case 15: return Circle(x, 0);
-				case 16: return Sinh(x);
-				case 17: return Tan(x);
-				case 18: return Tanh(x);
-				default: return Atan2(x, y);
+				case 0: return Circle(x, 0);
+				case 1: return Circle(x, 1);
+				case 2: return Exp(x);
+				case 3: return Log(x);
+				case 4: return Atan2(x, y);
+				case 5: return Power(x, y);
+				case 6: return Acos(x);
+				case 7: return Acosh(x);
+				case 8: return Asin(x);
+				case 9: return Asinh(x);
+				case 10: return Atan(x);
+				case 11: return Atanh(x);
+				case 12: return CubeRoot(x);
+				case 13: return Cosh(x);
+				case 14: return ExpLess1(x);
+				case 15: return Log10(x);
+				case 16: return LogOf1And(x);
+				case 17: return Log2(x);
+				case 18: return Sinh(x);
+				case 19: return Tan(x);
+				default: return Tanh(x);
 			}
 		}
 
@@ -978,7 +974,7 @@ namespace JsEngine
 		}
 
 		// x ** y, with the language's answers for 1 ** Infinity and NaN ** 0.
-		public static double Power(double x, double y)
+		static double Power(double x, double y)
 		{
 			const double PerLn2Head = 1.44269502162933349609e+00, PerLn2Tail = 1.92596299112661746887e-08; // 24 bits and the rest
 			const double C = 9.61796693925975554329e-01, CHead = 9.61796700954437255859e-01, CTail = -7.02846165095275826516e-09; // 2 / (3 ln 2)

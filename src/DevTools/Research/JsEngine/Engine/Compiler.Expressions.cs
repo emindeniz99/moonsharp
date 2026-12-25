@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using JsEngine.Parsing;
 
 namespace JsEngine
@@ -72,7 +73,7 @@ namespace JsEngine
 
 		void Enter()
 		{
-			if (++m_Depth > MaxDepth)
+			if (++m_Depth > MaxDepth || (m_Depth & 15) == 0 && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
 				throw Refused("The code is nested too deep");
 		}
 
@@ -210,9 +211,21 @@ namespace JsEngine
 				Update((UnaryExpression)e, -1, true);
 				m_Position = position;
 			}
+			else if (e.Kind == NodeKind.AssignmentExpression)
+			{
+				int next = m_Next, position = m_Position;
+				Enter();
+				Assignment((AssignmentExpression)e, Unused);
+				m_Depth--;
+				m_Next = next;
+				m_Position = position;
+			}
 			else
 				Expr(e, -1);
 		}
+
+		// As the register for the value of an assignment: nobody wants it.
+		const int Unused = -2;
 
 		// With the name that a function or class without one gets from what it is assigned to. As Operand when to is -1.
 		int Named(Expression e, string name, int to)
@@ -269,7 +282,9 @@ namespace JsEngine
 				return r;
 			}
 
-			if (to < 0)
+			bool isNew = to < 0;
+
+			if (isNew)
 				to = Temporary();
 
 			int save = m_Next;
@@ -300,7 +315,7 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.BinaryExpression:
-					Binary((BinaryExpression)e, to);
+					Binary((BinaryExpression)e, to, isNew && IsWithoutCalls(e, 0));
 					break;
 				case NodeKind.UnaryExpression:
 					Unary((UnaryExpression)e, to);
@@ -611,7 +626,28 @@ namespace JsEngine
 			}
 		}
 
-		void Binary(BinaryExpression b, int to)
+		// Names, numbers, what objects have, and sums of these. A call has registers of its own, with references where others have numbers.
+		static bool IsWithoutCalls(Node e, int depth)
+		{
+			switch (e.Kind)
+			{
+				case NodeKind.Identifier:
+				case NodeKind.NumericLiteral:
+				case NodeKind.StringLiteral:
+				case NodeKind.ThisExpression:
+					return true;
+				case NodeKind.MemberExpression:
+					return depth < 6 && IsWithoutCalls(((MemberExpression)e).Object, depth + 1) && (!((MemberExpression)e).Computed || IsWithoutCalls(((MemberExpression)e).Property, depth + 1));
+				case NodeKind.BinaryExpression:
+					return depth < 6 && IsWithoutCalls(((BinaryExpression)e).Left, depth + 1) && IsWithoutCalls(((BinaryExpression)e).Right, depth + 1);
+				default:
+					return false;
+			}
+		}
+
+		// isNew: to is a register for this value only. Then the left operand can be in it too: what comes after a number there is a number, and a store of a number
+		// over an object, which costs a write barrier, is a rare thing.
+		void Binary(BinaryExpression b, int to, bool isNew)
 		{
 			m_Position = After(b.Left);
 			Operator o = b.Operator;
@@ -655,6 +691,9 @@ namespace JsEngine
 
 			if (o >= Operator.Equal && o <= Operator.GreaterEqual)
 			{
+				if (isNew)
+					m_Next = to;
+
 				int l = OperandBefore(b.Left, b.Right), r = Operand(b.Right);
 
 				switch (o)
@@ -681,6 +720,9 @@ namespace JsEngine
 				LongChain(b, to);
 				return;
 			}
+
+			if (isNew)
+				m_Next = to;
 
 			Compute(o, to, Bits(o) >= 0 ? OperandBefore(b.Left, b.Right) : RegisterBefore(b.Left, b.Right), b.Right);
 		}
@@ -953,7 +995,7 @@ namespace JsEngine
 				if (v == null || r != v.Slot)
 					Write(id, r, false);
 
-				return r < 0 ? Load(to < 0 ? Temporary() : to, r) : to >= 0 ? Move(to, r) : r;
+				return to == Unused ? r : r < 0 ? Load(to < 0 ? Temporary() : to, r) : to >= 0 ? Move(to, r) : r;
 			}
 
 			int value;
@@ -987,7 +1029,7 @@ namespace JsEngine
 				Assign(a.Left, value, false);
 			}
 
-			return value < 0 ? Load(to < 0 ? Temporary() : to, value) : to >= 0 ? Move(to, value) : value;
+			return to == Unused ? value : value < 0 ? Load(to < 0 ? Temporary() : to, value) : to >= 0 ? Move(to, value) : value;
 		}
 
 		// f() = 1, which is an error only when it runs.
@@ -1130,7 +1172,8 @@ namespace JsEngine
 		// template: that of a tag, whose texts are the first argument.
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
-			int f = Temporary(2), place;
+			// Before the arguments: behind them stand those that a ... has more of.
+			int special = eval != null ? Temporary(4) : 0, f = Temporary(2), place;
 			Op known;
 
 			if (callee.Kind == NodeKind.Super)
@@ -1172,6 +1215,22 @@ namespace JsEngine
 			Rows<int> chain = m_Chain;
 			var inner = callee as ChainExpression;
 			var m = (inner != null ? inner.Expression : callee) as MemberExpression;
+
+			var math = m != null && inner == null && !m.Computed && !m.Optional && !optional && template == null ? m.Object as Identifier : null;
+			int kind = math != null && math.Name == "Math" && !math.Dynamic && Of(math) == null && !System.Array.Exists(arguments, a => a.Kind == NodeKind.SpreadElement) ? Runtime.KnownMath(m.Name, arguments.Length) : -1;
+
+			if (kind >= 0)
+			{
+				// The arguments come before the function is read, which only a script that changes Math in them could see.
+				int given = Arguments(arguments), over = Emit(Op.Math, f, to, 0, kind);
+				m_Position = math.Start;
+				Emit(Op.GetGlobal, f + 1, 0, Cache("Math"));
+				m_Position = m.NameStart;
+				Emit(Op.Self, f, f + 1, Cache(m_Runtime.NameOf(m.Name, true)));
+				Emit(Op.Call, f, to, 0, given);
+				Patch(over, Here);
+				return;
+			}
 
 			if (m != null)
 			{
@@ -1226,7 +1285,11 @@ namespace JsEngine
 				n++;
 
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
-			int done = eval != null ? DirectEval(eval, f, to, n) : -1;
+			int done = eval != null ? DirectEval(eval, f, special, to, n) : -1;
+
+			if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
+				Emit(Op.KnownCall, f, to, 0, m.Name == "push" ? 0 : 1);
+
 			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);
 
 			if (done >= 0)
@@ -1257,7 +1320,7 @@ namespace JsEngine
 
 				int ended = Emit(Op.JmpT, m_IsAsync ? state + 3 : t + 2, 0, 0);
 				int from = Here;
-				Emit(Op.Yield, t, t, 0);
+				Emit(Op.Yield, t, t, 0, m_IsAsync ? 0 : 1);
 				int over = Emit(Op.Jmp, 0, 0, begin);
 				// throw() goes to the inner iterator first.
 				m_Handlers.Add(new Handler { From = from, To = over, Target = Here, Register = t });
@@ -1449,10 +1512,9 @@ namespace JsEngine
 
 		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
 
-		// `accessor x = 1` is a field that only the class sees, with a getter and a setter for it: they take its place in the body. The computed names, by field; null without one.
-		static Dictionary<PropertyDefinition, Tuple<Expression, Variable>> Accessors(ClassNode c)
+		// `accessor x = 1` is a field that only the class sees, with a getter and a setter for it: they take its place in the body.
+		static void Accessors(ClassNode c)
 		{
-			Dictionary<PropertyDefinition, Tuple<Expression, Variable>> names = null;
 			List<Node> body = null;
 
 			for (int k = 0; k < c.Body.Length; k++)
@@ -1477,14 +1539,12 @@ namespace JsEngine
 
 				Expression key = p.Key;
 				var storage = new PrivateIdentifier { Name = "accessor " + p.Start, Start = p.Start, End = p.End };
-				var field = new PropertyDefinition { Key = storage, Value = p.Value, Scope = p.Scope, Static = p.Static, Start = p.Start, End = p.End };
+				var field = new PropertyDefinition { Key = storage, Value = p.Value, Scope = p.Scope, Static = p.Static, Decorators = p.Decorators, AccessorKey = key, Start = p.Start, End = p.End };
 
 				if (p.Computed)
 				{
-					var v = new Variable { Name = "a name of an accessor", Kind = VariableKind.Const, Captured = true };
-					key = new Identifier { Name = v.Name, Variable = v, Start = p.Start, End = p.End };
-					names = names ?? new Dictionary<PropertyDefinition, Tuple<Expression, Variable>>();
-					names.Add(field, new Tuple<Expression, Variable>(p.Key, v));
+					field.AccessorName = new Variable { Name = "a name of an accessor", Kind = VariableKind.Const, Captured = true };
+					key = new Identifier { Name = field.AccessorName.Name, Variable = field.AccessorName, Start = p.Start, End = p.End };
 				}
 
 				var value = new Variable { Name = "value", Kind = VariableKind.Parameter };
@@ -1498,8 +1558,6 @@ namespace JsEngine
 
 			if (body != null)
 				c.Body = body.ToArray();
-
-			return names;
 		}
 
 		static MethodDefinition AccessorMethod(PropertyDefinition p, Expression key, PropertyKind kind, Node[] parameters, Statement body, Variable parameter)
@@ -1519,12 +1577,6 @@ namespace JsEngine
 			return new MethodDefinition { Key = key, Computed = p.Computed, Static = p.Static, MethodKind = kind, Value = f, Start = p.Start, End = p.End };
 		}
 
-		void RefuseDecorators(Decorator[] all)
-		{
-			if (all != null && all.Length > 0)
-				Refuse("Decorators are not supported", all[0].Start, m_Source, m_SourceName);
-		}
-
 		static string Prefix(PropertyKind k) { return k == PropertyKind.Get ? "get " : k == PropertyKind.Set ? "set " : ""; }
 
 		static MemberKind Member(PropertyKind k) { return k == PropertyKind.Get ? MemberKind.Getter : k == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method; }
@@ -1538,12 +1590,8 @@ namespace JsEngine
 
 		void Class(ClassNode c, string name, int to)
 		{
-			RefuseDecorators(c.Decorators);
-
-			foreach (Node member in c.Body)
-				RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : member is PropertyDefinition ? ((PropertyDefinition)member).Decorators : null);
-
-			Dictionary<PropertyDefinition, Tuple<Expression, Variable>> accessors = Accessors(c);
+			Accessors(c);
+			Decorated decorated = HasDecorators(c) ? Decorate(c) : null;
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
 			int made = Temporary(2), heritage = -1;
@@ -1596,26 +1644,42 @@ namespace JsEngine
 			foreach (Node n in c.Body)
 			{
 				var p = n as PropertyDefinition;
-				Tuple<Expression, Variable> named;
-				Variable key;
+				var m = n as MethodDefinition;
+				Expression computed = null;
+				Variable key = null;
 
-				if (p != null && accessors != null && accessors.TryGetValue(p, out named))
-					key = named.Item2;
-				else if (p != null && p.Computed)
+				if (p != null && p.AccessorName != null)
 				{
-					key = new Variable { Name = "a name of a field", Kind = VariableKind.Const, Captured = true, Scope = m_Scope };
-					named = new Tuple<Expression, Variable>(p.Key, key);
-					(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
+					key = p.AccessorName;
+					computed = p.AccessorKey;
 				}
-				else
-					continue;
+				else if (p != null && p.Computed || m != null && m.Computed && decorated != null)
+				{
+					key = new Variable { Name = "a name of a member", Kind = VariableKind.Const, Captured = true };
+					computed = p != null ? p.Key : m.Key;
 
-				key.Scope = m_Scope;
-				NewVariable(key);
-				int save = m_Next, value = Expr(named.Item1, Temporary());
-				Emit(Op.ToKey, value, 0, 0);
-				WriteVariable(key, value, true);
-				m_Next = save;
+					if (p != null)
+						(m_FieldKeys = m_FieldKeys ?? new Dictionary<PropertyDefinition, Variable>())[p] = key;
+					else
+						m.Key = new Identifier { Name = key.Name, Variable = key, Start = computed.Start, End = computed.End };
+				}
+
+				if (key != null)
+				{
+					key.Scope = m_Scope;
+					NewVariable(key);
+				}
+
+				if (decorated != null)
+				{
+					DecorateMember(decorated, n, computed, key);
+				}
+				else if (key != null)
+				{
+					int save = m_Next;
+					KeyInto(computed, key, Temporary());
+					m_Next = save;
+				}
 			}
 
 			var code = new ClassCode { Name = name };
@@ -1689,8 +1753,14 @@ namespace JsEngine
 				m_Next = save;
 			}
 
+			if (decorated != null)
+				DecorateObject(decorated, DecorateStep.Apply, made, own.Count > 0 ? made + 1 : -1);
+
 			if (c.Scope != null && c.Scope.Count > 0)
 				WriteVariable(c.Scope.Variables[0], made, true);
+
+			if (decorated != null && decorated.HasStaticMethods)
+				DecorateObject(decorated, DecorateStep.StaticMethods, made);
 
 			int init = code.Init = StaticFields(c);
 
@@ -1702,6 +1772,9 @@ namespace JsEngine
 				Move(f + 1, made);
 				Emit(Op.Call, f, f, 0, 0);
 			}
+
+			if (c.Decorators != null && c.Decorators.Length > 0)
+				DecorateObject(decorated, DecorateStep.Class, made);
 
 			Move(to, made);
 			m_Scope = outer;

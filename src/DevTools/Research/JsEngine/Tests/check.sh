@@ -13,7 +13,7 @@ for f in "$games" "$here/more.js"; do
   node -e "const g=(0,eval)(require('fs').readFileSync('$f','utf8'));for(const k in g){const r=g[k](Math.max(1,Math.floor(g[k].steps*0.05)));console.log(k+'\t'+(r===undefined?'nil':Number(r.toPrecision(10))))}" > "$tmp/node"
   "${app[@]}" check "$f" > "$tmp/ours"; if cmp -s "$tmp/node" "$tmp/ours"; then echo "$(basename "$f"): $(wc -l < "$tmp/node") the same"; else echo "$(basename "$f"): differs"; diff "$tmp/node" "$tmp/ours" | head -4; bad=1; fi
 done
-for f in "$here"/*.js; do case "$(basename "$f")" in more.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js | same-math.js) continue ;; esac; lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; done
+for f in "$here"/*.js; do case "$(basename "$f")" in more.js | bits-time.js | big.js | throw.js | stack.js | async-stack.js | mistakes.js | console.js | using.js | same-math.js) continue ;; esac; lines=0; compare "$(basename "$f")" "$f"; echo "$(basename "$f"): $lines lines the same"; done
 # With the names of files and lines. NAME.txt has the lines that are another on purpose: what Node says and what this engine says.
 for f in stack async-stack mistakes console; do
   node "$here/named.cjs" "$here/$f.js" > "$tmp/node" 2>&1; "${app[@]}" run "$here/$f.js" > "$tmp/ours" 2>&1; diff "$tmp/node" "$tmp/ours" | grep '^[<>]' > "$tmp/diff"

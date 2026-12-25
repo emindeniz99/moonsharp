@@ -79,6 +79,26 @@ static class UnityTests
 		js("new Transform()", "TypeError: Transform cannot be made by a script"); js("new Time()", "TypeError: Time cannot be made by a script"); js("Object.keys({a: 1}).length + typeof UnityObject.find", "1undefined");
 	}
 
+	// A script has one form.
+	static void Forms()
+	{
+		Scene.Play();
+		int k = 0;
+
+		foreach (string code in new[] { "export default class Ship { constructor(self) { } }", "export default class extends Map { }", "class Ship extends JsBehaviour { }" })
+		{
+			string file = "Assets/form" + k++ + ".js";
+			File.WriteAllText(file, code);
+			new GameObject("form").AddComponent<JsBehaviour>().Script = (JsFile)Scene.Import(file);
+			Equal(code, Lines().Split('|')[0], "InvalidOperationException: " + file + " needs this line: export default class " + (k == 1 ? "Ship" : "MyScript") + " extends JsBehaviour { ");
+		}
+
+		Scene.Stop();
+
+		while (k > 0)
+			File.Delete("Assets/form" + --k + ".js");
+	}
+
 	static void Behaviours()
 	{
 		Scene.Play();
@@ -98,7 +118,7 @@ static class UnityTests
 			class Bad extends JsBehaviour { update() { null.x; } }
 			class Maker extends JsBehaviour { start() { made.push(this.gameObject.name); } update() { if (made.length < 3) add(new GameObject('m' + made.length)); } }
 			class Quits extends JsBehaviour { update() { UnityObject.destroy(this.gameObject); made.push('quits'); } }
-			class Plain { constructor(self) { this.self = self; } start() { Debug.log('plain ' + this.self.transform.position.x); } }
+			class Plain { start() { } }
 			let made = [];");
 		var o = new GameObject("a");
 		JsBehaviour b = JsBehaviour.Create(o, engine.Run("Life"));
@@ -137,9 +157,10 @@ static class UnityTests
 		for (int k = 0; k < 4; k++) Scene.Frame();
 		Equal("made and destroyed in update", engine.Run("made.join()") + Lines(), "m,quits,m1");
 		JsBehaviour.Create(new GameObject("p"), engine.Run("Plain")); Scene.Frame();
-		Equal("a class that extends nothing", Lines(), "plain 0");
+		Equal("a class that extends nothing", Lines().Split('|')[0], "InvalidOperationException: the script of a component is a class with this line: class Plain extends JsBehaviour { ");
 		JsBehaviour.Create(new GameObject("n"), engine.Run("made"));
-		Equal("no class", Lines().Split('|')[0], "InvalidOperationException: the script has no `export default class` ");
+		Equal("no class", Lines().Split('|')[0], "InvalidOperationException: the script of a component is a class with this line: class MyScript extends JsBehaviour { ");
+
 
 		// a promise and a timer go on in the frame
 		engine.Run("(async () => { await null; Debug.log('later'); setTimeout(() => Debug.log('timer'), 400); })()");
@@ -186,6 +207,8 @@ static class UnityTests
 		JsGame.Start(null, done); Scene.Frame(); Scene.Frame(); Equal("the own ones again", told() + (JsGame.Scripts == null), "good | own 1True");
 		JsGame.Start(make("7", "export const by = 7;"), done); JsGame.Start(make("8", "export const by = 8;"), done); Scene.Frame(); Scene.Frame();
 		Equal("two at once", told(), "(OperationCanceledException: JsGame.Start was called again) good | end; own 8");
+		JsGame.Start(make("7", "export const by = 7;"), e => { said += "again "; JsGame.Start(make("9", "export const by = 9;"), done); }); JsGame.Start(make("8", "export const by = 8;"), e => said += e.GetType().Name + " "); Scene.Frame(); Scene.Frame();
+		Equal("one that starts again when it hears that", told(), "again OperationCanceledException good | end; own 9");
 		Scene.Stop(); Lines(); Equal("the next play begins with the own ones", JsGame.Scripts == null, true);
 
 		// from the start, as with bytes that the game kept
@@ -208,6 +231,10 @@ static class UnityTests
 		Func<byte[], string> refuses = data => { try { JsScripts.Read(data, isSigned); return "nothing"; } catch (InvalidDataException e) { return e.Message.Split(':')[0]; } };
 		Equal("no signature", refuses(set.ToBytes()), "the signature of the scripts is wrong"); Equal("another one", refuses(set.ToBytes(data => new byte[256])), "the signature of the scripts is wrong");
 		Equal("a check that throws", Thrown(() => JsScripts.Read(bytes, (data, signature) => throw new Exception("oh"))), "InvalidDataException: the signature of the scripts is wrong"); Equal("no scripts", refuses(new byte[] { 1, 2, 3, 4, 5 }), "these are no scripts of JsScripts.ToBytes");
+		byte[] large = (byte[])bytes.Clone(); large[39] = 0x7f; Equal("a signature of 2 GB", refuses(large), "the scripts are damaged");
+		byte[] content; using (var w = new MemoryStream()) { w.WriteByte(1); w.WriteByte(65); w.Write(new byte[] { 1, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0x0f }, 0, 9); content = w.ToArray(); }
+		byte[] odd; using (var w = new MemoryStream()) using (SHA256 sha = SHA256.Create()) { w.Write(bytes, 0, 4); w.Write(sha.ComputeHash(content), 0, 32); w.Write(new byte[4], 0, 4); w.Write(content, 0, content.Length); odd = w.ToArray(); }
+		Equal("a text with a length below 0", Thrown(() => JsScripts.Read(odd)), "InvalidDataException: the scripts are damaged: something is missing");
 		int passed = 0;
 
 		for (int k = 0; k < bytes.Length; k++)
@@ -412,6 +439,7 @@ static class UnityTests
 	internal static int RunAll()
 	{
 		Types();
+		Forms();
 		Behaviours();
 		Later();
 		Hint();

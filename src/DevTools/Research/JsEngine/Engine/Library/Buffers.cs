@@ -15,12 +15,12 @@ namespace JsEngine
 	}
 
 	// The three functions of a kind of number are in Numbers.
-	enum ElementType : byte { Int8, Uint8, Uint8Clamped, Int16, Uint16, Int32, Uint32, Float16, Float32, Float64 }
+	enum ElementType : byte { Int8, Uint8, Uint8Clamped, Int16, Uint16, Int32, Uint32, Float16, Float32, Float64, BigInt64, BigUint64 }
 
 	// Numbers in bytes. Each access goes through a span or an index that .NET and IL2CPP check: whatever a caller got wrong, nothing outside is read.
 	static class Numbers
 	{
-		public static int ShiftOf(ElementType type) { return type <= ElementType.Uint8Clamped ? 0 : type <= ElementType.Uint16 || type == ElementType.Float16 ? 1 : type == ElementType.Float64 ? 3 : 2; }
+		public static int ShiftOf(ElementType type) { return type <= ElementType.Uint8Clamped ? 0 : type <= ElementType.Uint16 || type == ElementType.Float16 ? 1 : type >= ElementType.Float64 ? 3 : 2; }
 
 		public static double Get(byte[] bytes, int at, ElementType type, bool little)
 		{
@@ -35,10 +35,14 @@ namespace JsEngine
 				case ElementType.Uint32: return (uint)Get32(bytes, at, little);
 				case ElementType.Float16: return FromHalf(Get16(bytes, at, little));
 				case ElementType.Float32: return Plain(BitConverter.Int32BitsToSingle(Get32(bytes, at, little)));
-				default:
-					var span = new ReadOnlySpan<byte>(bytes, at, 8);
-					return Plain(BitConverter.Int64BitsToDouble(little ? BinaryPrimitives.ReadInt64LittleEndian(span) : BinaryPrimitives.ReadInt64BigEndian(span)));
+				default: return Plain(BitConverter.Int64BitsToDouble(Get64(bytes, at, little)));
 			}
+		}
+
+		public static long Get64(byte[] bytes, int at, bool little)
+		{
+			var span = new ReadOnlySpan<byte>(bytes, at, 8);
+			return little ? BinaryPrimitives.ReadInt64LittleEndian(span) : BinaryPrimitives.ReadInt64BigEndian(span);
 		}
 
 		// The tag of a Value is in the bits of a NaN, and a script can write any bits here: so every NaN that comes out is the plain one.
@@ -70,17 +74,18 @@ namespace JsEngine
 				case ElementType.Uint32: Set32(bytes, at, little, Runtime.WholeOf(d)); break;
 				case ElementType.Float16: Set16(bytes, at, little, ToHalf(d)); break;
 				case ElementType.Float32: Set32(bytes, at, little, double.IsNaN(d) ? 0x7FC00000 : BitConverter.SingleToInt32Bits((float)d)); break;
-				default:
-					var span = new Span<byte>(bytes, at, 8);
-					long bits = double.IsNaN(d) ? 0x7FF8000000000000 : BitConverter.DoubleToInt64Bits(d);
-
-					if (little)
-						BinaryPrimitives.WriteInt64LittleEndian(span, bits);
-					else
-						BinaryPrimitives.WriteInt64BigEndian(span, bits);
-
-					break;
+				default: Set64(bytes, at, little, double.IsNaN(d) ? 0x7FF8000000000000 : BitConverter.DoubleToInt64Bits(d)); break;
 			}
+		}
+
+		public static void Set64(byte[] bytes, int at, bool little, long bits)
+		{
+			var span = new Span<byte>(bytes, at, 8);
+
+			if (little)
+				BinaryPrimitives.WriteInt64LittleEndian(span, bits);
+			else
+				BinaryPrimitives.WriteInt64BigEndian(span, bits);
 		}
 
 		static void Set16(byte[] bytes, int at, bool little, ushort n)
@@ -152,9 +157,9 @@ namespace JsEngine
 
 	sealed class TypedView : ElementView
 	{
-		public const int Size = 48;
+		public const int Size = 56;
 
-		public TypedView(ElementType type, ByteBuffer buffer, int offset, int count) : base(type, buffer, offset, Numbers.ShiftOf(type), count) { }
+		public TypedView(Runtime r, ElementType type, ByteBuffer buffer, int offset, int count) : base(type, buffer, offset, Numbers.ShiftOf(type), count, type >= ElementType.BigInt64 ? r.BigInts : null) { }
 
 		// An own length that no longer fits is no length at all.
 		public override int Length
@@ -170,6 +175,8 @@ namespace JsEngine
 		public override double Get(int at) { return Numbers.Get(Buffer.Bytes, Offset + (at << Shift), Type, true); }
 
 		public override void Set(int at, double value) { Numbers.Set(Buffer.Bytes, Offset + (at << Shift), Type, true, value); }
+		public override long GetBits(int at) { return Numbers.Get64(Buffer.Bytes, Offset + (at << Shift), true); }
+		public override void SetBits(int at, long bits) { Numbers.Set64(Buffer.Bytes, Offset + (at << Shift), true, bits); }
 
 		public override void Visit(MemoryMeter meter)
 		{
@@ -236,7 +243,7 @@ namespace JsEngine
 		{
 			const int Longest = 0x7FFFFFC7; // bytes in an array of .NET
 			const double MaxSafe = 9007199254740991;
-			static readonly string[] s_Names = { "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array" };
+			static readonly string[] s_Names = { "Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array", "Float16Array", "Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array" };
 
 			readonly JsObject m_BufferProto, m_ViewProto, m_DataProto;
 			readonly Shape m_BufferShape, m_DataShape;
@@ -258,22 +265,39 @@ namespace JsEngine
 				r.Define(m_ViewProto, r.NameConstructor, Flags.Writable | Flags.Configurable, Value.Of(m_ViewClass));
 				SetupViews(r);
 
-				for (int k = 0; k < s_Names.Length; k++)
-				{
-					var type = (ElementType)k;
-					var proto = new PlainObject(r.NewRoot(m_ViewProto)) { IsProto = true };
-					m_Shapes[k] = r.NewRoot(proto);
-					JsFunction f = m_Classes[k] = r.Constructor(s_Names[k], 3, proto, (x, at, n, to) => NewView(x, type, at, n, to));
-					r.SetPrototype(r.PropertiesOf(f), m_ViewClass);
-					Value size = Value.Of((double)(1 << Numbers.ShiftOf(type)));
-					r.Define(f, r.NameOf("BYTES_PER_ELEMENT", true), Flags.None, size);
-					r.Define(proto, r.NameOf("BYTES_PER_ELEMENT", true), Flags.None, size);
-				}
+				for (ElementType type = 0; type < ElementType.BigInt64; type++)
+					SetupType(r, type);
 
 				m_DataProto = r.NewProto();
 				m_DataShape = r.NewRoot(m_DataProto);
 				r.Constructor("DataView", 1, m_DataProto, NewData);
 				SetupData(r);
+
+				if (r.BigInts != null)
+					SetupBig(r);
+				else
+					r.m_WhenBig = () => SetupBig(r);
+			}
+
+			void SetupBig(Runtime r)
+			{
+				for (ElementType type = ElementType.BigInt64; type <= ElementType.BigUint64; type++)
+				{
+					SetupType(r, type);
+					SetupAccess(r, type);
+				}
+			}
+
+			void SetupType(Runtime r, ElementType type)
+			{
+				var k = (int)type;
+				var proto = new PlainObject(r.NewRoot(m_ViewProto)) { IsProto = true };
+				m_Shapes[k] = r.NewRoot(proto);
+				JsFunction f = m_Classes[k] = r.Constructor(s_Names[k], 3, proto, (x, at, n, to) => NewView(x, type, at, n, to));
+				r.SetPrototype(r.PropertiesOf(f), m_ViewClass);
+				Value size = Value.Of((double)(1 << Numbers.ShiftOf(type)));
+				r.Define(f, r.NameOf("BYTES_PER_ELEMENT", true), Flags.None, size);
+				r.Define(proto, r.NameOf("BYTES_PER_ELEMENT", true), Flags.None, size);
 			}
 
 			// ---- arguments ----
@@ -318,6 +342,30 @@ namespace JsEngine
 				return view != null ? IsThere(r, view) : r.FailType("this is not a typed array.");
 			}
 
+			// v as an element of such an array: a number, or a big integer.
+			static bool ToItem(Runtime r, TypedView view, Value v, out Value item)
+			{
+				item = v;
+
+				if (view.Big != null)
+				{
+					BigInt n;
+					bool ok = r.BigInts.ToBigInt(v, out n);
+					item = Value.Of(Tag.BigInt, n);
+					return ok;
+				}
+
+				double d;
+
+				if (!r.ToNumber(ref v, out d))
+					return false;
+
+				item = Value.Of(d);
+				return true;
+			}
+
+			static bool IsLike(Runtime r, TypedView a, TypedView b) { return a.Big == b.Big || r.FailType("Cannot mix BigInt and other types, use explicit conversions"); }
+
 			static bool IsThere(Runtime r, TypedView view) { return !view.IsOut || r.FailType("Cannot perform the operation on a detached or too short ArrayBuffer"); }
 
 			// ---- making ----
@@ -351,7 +399,7 @@ namespace JsEngine
 			public Value ViewBytes(Runtime r, ArraySegment<byte> bytes)
 			{
 				r.Charge(ByteBuffer.Size + bytes.Array.Length);
-				return Wrap(r, new TypedView(ElementType.Uint8, new ByteBuffer { Bytes = bytes.Array }, bytes.Offset, bytes.Count));
+				return Wrap(r, new TypedView(r, ElementType.Uint8, new ByteBuffer { Bytes = bytes.Array }, bytes.Offset, bytes.Count));
 			}
 
 			Value Wrap(Runtime r, TypedView view)
@@ -368,7 +416,7 @@ namespace JsEngine
 				if (!Allocate(r, length * (1 << Numbers.ShiftOf(type)), out buffer))
 					return false;
 
-				view = new TypedView(type, buffer, 0, (int)length);
+				view = new TypedView(r, type, buffer, 0, (int)length);
 				return true;
 			}
 
@@ -616,7 +664,7 @@ namespace JsEngine
 				if (from > there || count >= 0 && from + count * size > there)
 					return r.Fail("RangeError", count >= 0 && from <= there ? "Invalid typed array length: " + r.NumberText(count) : "Start offset " + r.NumberText(from) + " is outside the bounds of the buffer");
 
-				view = new TypedView(type, buffer, (int)from, (int)count);
+				view = new TypedView(r, type, buffer, (int)from, (int)count);
 				return true;
 			}
 
@@ -678,21 +726,21 @@ namespace JsEngine
 
 				for (double k = 0; k < length; k++)
 				{
-					double d;
+					Value item;
 
 					// The common case: a list of numbers.
-					if (list != null && k < list.Length && list.Items[(int)k].IsNumber)
-						d = list.Items[(int)k].Number;
+					if (list != null && k < list.Length && list.Items[(int)k].IsNumber && view.Big == null)
+						item = list.Items[(int)k];
 					else
 					{
 						Value from = r.Stack[own], key = Value.Of(k);
 
-						if (!r.ReadElement(ref from, ref key, own + 1) || !r.ToNumber(ref r.Stack[own + 1], out d))
+						if (!r.ReadElement(ref from, ref key, own + 1) || !ToItem(r, view, r.Stack[own + 1], out item))
 							return false;
 					}
 
 					if (offset + k < view.Length)
-						view.Set(offset + (int)k, d);
+						view.Put(offset + (int)k, item);
 
 					if (!r.Work(1))
 						return false;
@@ -704,13 +752,16 @@ namespace JsEngine
 			// count elements, whatever the types: as if all were read before the first is written.
 			static bool CopyView(Runtime r, TypedView from, int start, TypedView to, int at, int count)
 			{
+				if (!IsLike(r, from, to))
+					return false;
+
 				if (count <= 0)
 					return true;
 
 				byte[] bytes = from.Buffer.Bytes;
 				int place = from.Offset + (start << from.Shift);
 
-				if (from.Type == to.Type || from.Shift == 0 && to.Type <= ElementType.Uint8)
+				if (from.Type == to.Type || from.Shift == 0 && to.Type <= ElementType.Uint8 || from.Big != null)
 				{
 					Buffer.BlockCopy(bytes, place, to.Buffer.Bytes, to.Offset + (at << to.Shift), count << to.Shift);
 					return r.Work(count << to.Shift >> 6);
@@ -754,7 +805,7 @@ namespace JsEngine
 				Value c;
 				made = null;
 				r.Stack[own + 1].SetNumber(length);
-				return r.SpeciesOf(r.Stack[at], m_Classes[(int)view.Type], out c) && Construct(r, c, own, 1, length, out made);
+				return r.SpeciesOf(r.Stack[at], m_Classes[(int)view.Type], out c) && Construct(r, c, own, 1, length, out made) && IsLike(r, view, made);
 			}
 
 			// ---- %TypedArray% ----
@@ -830,14 +881,13 @@ namespace JsEngine
 
 					d = Whole(d);
 					d = d < 0 ? d + length : d;
-					return r.Return(to, d >= 0 && d < view.Length ? Value.Of(view.Get((int)d)) : Value.Undefined);
+					return r.Return(to, d >= 0 && d < view.Length ? view.Item((int)d) : Value.Undefined);
 				});
 				runtime.Method(proto, "copyWithin", 2, CopyWithin);
 				runtime.Method(proto, "fill", 1, (r, at, n, to) =>
 				{
 					TypedView view;
-					Value v = r.Argument(at, n, 0);
-					double d;
+					Value item;
 					int from, end;
 
 					if (!This(r, at, out view))
@@ -845,13 +895,13 @@ namespace JsEngine
 
 					int length = view.Length;
 
-					if (!r.ToNumber(ref v, out d) || !Place(r, at, n, 1, 0, length, out from) || !Place(r, at, n, 2, length, length, out end) || !IsThere(r, view))
+					if (!ToItem(r, view, r.Argument(at, n, 0), out item) || !Place(r, at, n, 1, 0, length, out from) || !Place(r, at, n, 2, length, length, out end) || !IsThere(r, view))
 						return false;
 
 					end = Math.Min(end, view.Length);
 
 					for (int k = from; k < end; k++)
-						view.Set(k, d);
+						view.Put(k, item);
 
 					return r.Work(Math.Max(0, end - from) >> 2) && r.Return(to, r.Stack[at]);
 				});
@@ -878,14 +928,15 @@ namespace JsEngine
 				runtime.Method(proto, "with", 2, (r, at, n, to) =>
 				{
 					TypedView view, copy;
-					double index, d;
+					double index;
+					Value item, lost;
 
 					if (!This(r, at, out view))
 						return false;
 
 					int length = view.Length;
 
-					if (!r.NumberArgument(at, n, 0, out index) || !r.NumberArgument(at, n, 1, out d))
+					if (!r.NumberArgument(at, n, 0, out index) || !ToItem(r, view, r.Argument(at, n, 1), out item))
 						return false;
 
 					index = Whole(index);
@@ -899,10 +950,13 @@ namespace JsEngine
 
 					// What it lost while the arguments were read is undefined.
 					for (int k = view.Length; k < length; k++)
-						copy.Set(k, double.NaN);
+						if (ToItem(r, copy, Value.Undefined, out lost))
+							copy.Put(k, lost);
+						else
+							return false;
 
 					if (index < length)
-						copy.Set((int)index, d);
+						copy.Put((int)index, item);
 
 					return r.Return(to, Wrap(r, copy));
 				});
@@ -979,6 +1033,14 @@ namespace JsEngine
 
 			bool Each(Runtime r, int at, int count, int to, Visit how)
 			{
+				long held = r.m_HeldBytes;
+				bool ok = EachItem(r, at, count, to, how);
+				r.m_HeldBytes = held;
+				return ok;
+			}
+
+			bool EachItem(Runtime r, int at, int count, int to, Visit how)
+			{
 				TypedView view, made = null;
 				JsFunction f;
 				int own;
@@ -988,7 +1050,7 @@ namespace JsEngine
 
 				int length = view.Length, call = own + 2;
 				Value self = r.Argument(at, count, 1);
-				var kept = how == Visit.Filter ? new Rows<double>() : null;
+				var kept = how == Visit.Filter ? new Rows<Value>() : null;
 
 				if (how == Visit.Map && !ConstructLike(r, at, view, own, length, out made))
 					return false;
@@ -996,7 +1058,7 @@ namespace JsEngine
 				for (int step = 0; step < length; step++)
 				{
 					int k = how >= Visit.FindLast ? length - 1 - step : step;
-					Value item = k < view.Length ? Value.Of(view.Get(k)) : Value.Undefined;
+					Value item = k < view.Length ? view.Item(k) : Value.Undefined;
 					r.Stack[call].Set(ref self);
 					r.Stack[call + 1].Set(ref item);
 					r.Stack[call + 2].SetNumber(k);
@@ -1017,8 +1079,14 @@ namespace JsEngine
 						case Visit.Filter:
 							if (yes)
 							{
-								r.Charge(8);
-								kept.Add(item.IsNumber ? item.Number : double.NaN);
+								// Only this list has them until the end.
+								int bytes = view.Big != null ? 16 + BigInt.Bytes : 16;
+
+								if (!r.Room(bytes))
+									return false;
+
+								r.m_HeldBytes += bytes;
+								kept.Add(item);
 							}
 
 							break;
@@ -1053,7 +1121,10 @@ namespace JsEngine
 						return false;
 
 					for (int k = 0; k < kept.Count; k++)
-						made.Set(k, kept.Items[k]);
+						if (!ToItem(r, made, kept.Items[k], out kept.Items[k]))
+							return false;
+						else if (k < made.Length)
+							made.Put(k, kept.Items[k]);
 
 					if (!r.Work(kept.Count >> 2))
 						return false;
@@ -1079,12 +1150,12 @@ namespace JsEngine
 				else if (length == 0)
 					return r.FailType("Reduce of empty array with no initial value");
 				else
-					r.Stack[own].SetNumber(view.Get(fromEnd ? length - 1 - step++ : step++));
+					r.Stack[own] = view.Item(fromEnd ? length - 1 - step++ : step++);
 
 				for (; step < length; step++)
 				{
 					int k = fromEnd ? length - 1 - step : step;
-					Value item = k < view.Length ? Value.Of(view.Get(k)) : Value.Undefined;
+					Value item = k < view.Length ? view.Item(k) : Value.Undefined;
 					r.Stack[own + 1].SetEmpty(Tag.Undefined);
 					r.Stack[own + 2].Set(ref r.Stack[own]);
 					r.Stack[own + 3].Set(ref item);
@@ -1154,12 +1225,30 @@ namespace JsEngine
 				if (includes && wanted.IsUndefined && from < length && there < length)
 					return r.Return(to, true);
 
-				if (wanted.IsNumber && from >= 0 && from < length)
+				if ((view.Big != null ? wanted.Is(Tag.BigInt) : wanted.IsNumber) && from >= 0 && from < length)
 				{
-					bool nan = includes && double.IsNaN(wanted.Number);
+					bool nan = view.Big == null && includes && double.IsNaN(wanted.Number);
+					long bits = 0;
+
+					if (view.Big != null)
+					{
+						bits = ((BigInt)wanted.Object).Bits;
+						Value same = Value.Of(Tag.BigInt, view.Big.FromBits(bits, view.Type == ElementType.BigInt64));
+
+						if (!Value.StrictEquals(ref same, ref wanted))
+							there = 0; // more than 64 bits
+					}
 
 					for (int k = fromEnd ? Math.Min((int)from, there - 1) : (int)from; k >= 0 && k < there && found < 0; k += fromEnd ? -1 : 1, steps++)
 					{
+						if (view.Big != null)
+						{
+							if (view.GetBits(k) == bits)
+								found = k;
+
+							continue;
+						}
+
 						double d = view.Get(k);
 
 						if (d == wanted.Number || nan && double.IsNaN(d))
@@ -1203,7 +1292,7 @@ namespace JsEngine
 
 					if (k < view.Length)
 					{
-						Value item = Value.Of(view.Get(k));
+						Value item = view.Item(k);
 
 						if (local)
 						{
@@ -1216,8 +1305,8 @@ namespace JsEngine
 							if (!r.CallWith((JsFunction)r.Stack[own].Object, item, 0, default(Value), own) || (parts[k] = r.ToText(ref r.Stack[own])) == null)
 								return false;
 						}
-						else
-							parts[k] = r.NumberText(item.Number);
+						else if ((parts[k] = r.ToText(ref item)) == null)
+							return false;
 
 						if (!r.HoldText(parts[k]))
 							return false;
@@ -1239,9 +1328,9 @@ namespace JsEngine
 
 				for (int a = 0, b = length - 1; a < b; a++, b--)
 				{
-					double left = view.Get(a);
-					view.Set(a, view.Get(b));
-					view.Set(b, left);
+					Value left = view.Item(a);
+					view.Put(a, view.Item(b));
+					view.Put(b, left);
 				}
 
 				return r.Work(length >> 1);
@@ -1265,6 +1354,9 @@ namespace JsEngine
 					return r.Fail("RangeError", "offset is out of bounds");
 
 				if (!IsThere(r, view) || from != null && !IsThere(r, from))
+					return false;
+
+				if (from != null && !IsLike(r, view, from))
 					return false;
 
 				if (from != null)
@@ -1350,7 +1442,7 @@ namespace JsEngine
 				r.Stack[own + 1] = ObjectOf(r, view.Buffer);
 				r.Stack[own + 2].SetNumber(view.Offset + ((double)from * (1 << view.Shift)));
 				r.Stack[own + 3].SetNumber(Math.Max(0, end - from));
-				return r.SpeciesOf(r.Stack[at], m_Classes[(int)view.Type], out c) && Construct(r, c, own, follows ? 2 : 3, 0, out made) && r.Return(to, r.Stack[own]);
+				return r.SpeciesOf(r.Stack[at], m_Classes[(int)view.Type], out c) && Construct(r, c, own, follows ? 2 : 3, 0, out made) && IsLike(r, view, made) && r.Return(to, r.Stack[own]);
 			}
 
 			// ---- sorting ----
@@ -1375,6 +1467,9 @@ namespace JsEngine
 				if (copies && !Make(r, view.Type, length, out target) || !r.Room(48 + 16L * length) || !r.Work((int)Math.Min(int.MaxValue, (long)length * depth >> 2)))
 					return false;
 
+				if (view.Big != null)
+					return SortBig(r, view, by, target) && r.Return(to, copies ? Wrap(r, target) : r.Stack[at]);
+
 				var items = new double[length];
 
 				for (int k = 0; k < length; k++)
@@ -1391,6 +1486,46 @@ namespace JsEngine
 					target.Set(k, items[k]);
 
 				return r.Return(to, copies ? Wrap(r, target) : r.Stack[at]);
+			}
+
+			static bool SortBig(Runtime r, TypedView view, Value by, TypedView target)
+			{
+				var items = new long[view.Length];
+				long flip = view.Type == ElementType.BigUint64 ? long.MinValue : 0;
+
+				for (int k = 0; k < items.Length; k++)
+					items[k] = view.GetBits(k) ^ flip;
+
+				if (by.IsUndefined)
+				{
+					Array.Sort(items);
+
+					for (int k = 0; k < items.Length; k++)
+						target.SetBits(k, items[k] ^ flip);
+
+					return true;
+				}
+
+				// The function gets the elements, and what is sorted are their places.
+				var values = new Value[items.Length];
+				var places = new double[items.Length];
+
+				if (!r.Room(24L * items.Length))
+					return false;
+
+				for (int k = 0; k < places.Length; k++)
+				{
+					places[k] = k;
+					values[k] = view.Item(k);
+				}
+
+				if (!SortBy(r, (JsFunction)by.Object, ref places, values))
+					return false;
+
+				for (int k = 0; k < Math.Min(places.Length, target.Length); k++)
+					target.Put(k, values[(int)places[k]]);
+
+				return true;
 			}
 
 			// By their bits, so that -0 is before 0, and NaN is last.
@@ -1411,7 +1546,7 @@ namespace JsEngine
 			}
 
 			// Merging, from runs of one on: stable, whatever the function says.
-			static bool SortBy(Runtime r, JsFunction f, ref double[] items)
+			static bool SortBy(Runtime r, JsFunction f, ref double[] items, Value[] values = null)
 			{
 				int own, length = items.Length;
 				var other = new double[length];
@@ -1433,8 +1568,8 @@ namespace JsEngine
 							{
 								double order;
 								r.Stack[own].SetEmpty(Tag.Undefined);
-								r.Stack[own + 1].SetNumber(items[left]);
-								r.Stack[own + 2].SetNumber(items[right]);
+								r.Stack[own + 1] = values != null ? values[(int)items[left]] : Value.Of(items[left]);
+								r.Stack[own + 2] = values != null ? values[(int)items[right]] : Value.Of(items[right]);
 
 								if (!r.Call(f, own, 2, own) || !r.ToNumber(ref r.Stack[own], out order) || !r.Work(1))
 									return false;
@@ -1503,17 +1638,16 @@ namespace JsEngine
 				DataGetter(runtime, "byteOffset", (r, v) => Value.Of(v.IsOut ? 0.0 : v.Offset));
 				runtime.Define(m_DataProto, runtime.SymbolToStringTag, Flags.Configurable, Value.Of("DataView"));
 
-				for (int k = 0; k < s_Names.Length; k++)
-				{
-					var type = (ElementType)k;
+				for (ElementType type = 0; type < ElementType.BigInt64; type++)
+					if (type != ElementType.Uint8Clamped)
+						SetupAccess(runtime, type);
+			}
 
-					if (type == ElementType.Uint8Clamped)
-						continue;
-
-					string name = s_Names[k].Substring(0, s_Names[k].Length - 5);
-					runtime.Method(m_DataProto, "get" + name, 1, (r, at, n, to) => Access(r, at, n, to, type, false));
-					runtime.Method(m_DataProto, "set" + name, 2, (r, at, n, to) => Access(r, at, n, to, type, true));
-				}
+			void SetupAccess(Runtime runtime, ElementType type)
+			{
+				string name = s_Names[(int)type].Substring(0, s_Names[(int)type].Length - 5);
+				runtime.Method(m_DataProto, "get" + name, 1, (r, at, n, to) => Access(r, at, n, to, type, false));
+				runtime.Method(m_DataProto, "set" + name, 2, (r, at, n, to) => Access(r, at, n, to, type, true));
 			}
 
 			void DataGetter(Runtime runtime, string name, Func<Runtime, DataView, Value> get)
@@ -1533,11 +1667,13 @@ namespace JsEngine
 			{
 				var view = DataOf<DataView>(r.Stack[at]);
 				double index, d = 0;
+				bool isBig = type >= ElementType.BigInt64;
+				BigInt n = null;
 
 				if (view == null)
 					return r.FailType("this is not a DataView");
 
-				if (!Index(r, r.Argument(at, count, 0), "offset", out index) || writes && !r.NumberArgument(at, count, 1, out d))
+				if (!Index(r, r.Argument(at, count, 0), "offset", out index) || writes && !(isBig ? r.BigInts.ToBigInt(r.Argument(at, count, 1), out n) : r.NumberArgument(at, count, 1, out d)))
 					return false;
 
 				bool little = r.Argument(at, count, writes ? 2 : 1).Truthy;
@@ -1548,7 +1684,11 @@ namespace JsEngine
 				if (index + (1 << Numbers.ShiftOf(type)) > view.Length)
 					return r.Fail("RangeError", "Offset is outside the bounds of the DataView");
 
-				if (writes)
+				if (isBig && writes)
+					Numbers.Set64(view.Buffer.Bytes, view.Offset + (int)index, little, n.Bits);
+				else if (isBig)
+					return r.Return(to, Value.Of(Tag.BigInt, r.BigInts.FromBits(Numbers.Get64(view.Buffer.Bytes, view.Offset + (int)index, little), type == ElementType.BigInt64)));
+				else if (writes)
 					Numbers.Set(view.Buffer.Bytes, view.Offset + (int)index, type, little, d);
 				else
 					d = Numbers.Get(view.Buffer.Bytes, view.Offset + (int)index, type, little);

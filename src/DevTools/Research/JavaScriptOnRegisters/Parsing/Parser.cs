@@ -4,6 +4,7 @@
 // its recursion and Parse returns null with the first error. Nothing is thrown for a wrong script.
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace JsEngine.Parsing
 {
@@ -187,10 +188,13 @@ namespace JsEngine.Parsing
 
 		bool Enter()
 		{
-			if (++m_Depth <= m_MaxDepth)
+			bool isTooDeep = ++m_Depth > m_MaxDepth;
+
+			// eval deep in a recursion can have little of the stack left.
+			if (!isTooDeep && ((m_Depth & 15) != 0 || RuntimeHelpers.TryEnsureSufficientExecutionStack()))
 				return true;
 
-			Fail("The script nests too deep (more than " + m_MaxDepth + " levels)");
+			Fail(isTooDeep ? "The script nests too deep (more than " + m_MaxDepth + " levels)" : "The script nests too deep for what is left of the stack");
 			return false;
 		}
 
@@ -474,7 +478,7 @@ namespace JsEngine.Parsing
 			if (m_Holders != null)
 				ResolveHolders();
 
-			for (int i = 0; i < m_RefCount; i++)
+			for (int i = 0; i < m_RefCount && !Failed; i++)
 			{
 				Identifier id = m_Refs[i];
 
@@ -1960,10 +1964,18 @@ namespace JsEngine.Parsing
 			return Finish(block, start);
 		}
 
+		void CheckStrictName(Identifier id)
+		{
+			if (id != null && ((object)id.Name == n_eval || (object)id.Name == n_arguments))
+				FailAt("Unexpected eval or arguments in strict mode", id.Start);
+
+			if (id != null && ((object)id.Name == n_let || (object)id.Name == n_static || (object)id.Name == n_yield || StrictReserved(id.Name)))
+				FailAt("Unexpected strict mode reserved word", id.Start);
+		}
+
 		void CheckStrictNames(FunctionNode f)
 		{
-			if (f.Id != null && ((object)f.Id.Name == n_eval || (object)f.Id.Name == n_arguments || StrictReserved(f.Id.Name)))
-				FailAt("Unexpected eval or arguments in strict mode", f.Id.Start);
+			CheckStrictName(f.Id);
 
 			for (int i = 0; i < f.Params.Length; i++)
 			{
@@ -1972,8 +1984,7 @@ namespace JsEngine.Parsing
 				if (id == null)
 					continue;
 
-				if ((object)id.Name == n_eval || (object)id.Name == n_arguments || StrictReserved(id.Name))
-					FailAt("Unexpected eval or arguments in strict mode", id.Start);
+				CheckStrictName(id);
 
 				for (int k = 0; k < i; k++)
 				{

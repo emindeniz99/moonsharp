@@ -99,10 +99,41 @@ let x = (a): 5;
 const g = async <T,>(a: T): Promise<Map<string, )> => a;
 === SyntaxError: Unexpected token ')' (a.ts:1:26)
 const g = (a: T): Array<A)> => a;
-=== SyntaxError: Decorators are not supported (a.ts:3:2)
+=== SyntaxError: Parameters have decorators only in the older kind, `experimentalDecorators`, which is not supported: use those of the standard, for classes, methods, accessors and fields (a.ts:3:6)
 const log = (x: any, _: any) => x;
 class A {
-	@log hit(): void { }
+	hit(@log x: number): void { }
 }
-=== SyntaxError: Decorators are not supported (a.ts:1:20)
-let sealed: any; { @sealed class B { } }
+=== TypeError: A decorator must return a function or undefined: those of `experimentalDecorators`, which get a target and a key, are not supported (a.ts:5:3)
+interface Shape { x: number }
+const bad = (value: unknown, context: ClassFieldDecoratorContext): any => 5;
+class A {
+	private y: number = 1;
+	@bad
+	x: number = 2;
+}
+=== Error: no x (a.ts:3:8)
+type Init = (x: number) => number;
+const fails = (_: unknown, c: ClassFieldDecoratorContext) => function (x: number): number {
+	throw new Error('no ' + String(c.name));
+};
+class A {
+	@fails x: number = 2;
+}
+function make(): A {
+	return new A();
+}
+make();
+=== TypeError: A decorator must be a function (a.ts:4:3)
+const o: any = {};
+class A {
+	accessor a: number = 1;
+	@o.missing accessor b: number = 2;
+}
+=== TypeError: Cannot read properties of null (reading 'c') (a.ts:4:32)
+type N = number;
+class A {
+	static accessor #n: N = 1;
+	accessor b: N = (null as any).c;
+}
+new A();

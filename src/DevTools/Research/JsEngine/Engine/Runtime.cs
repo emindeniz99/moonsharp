@@ -37,6 +37,7 @@ namespace JsEngine
 		public Value Error;
 		// The error is a limit of the host: no try catches it.
 		bool m_Stopped;
+		string m_StoppedBy = "Error", m_StoppedWith = "the time limit is over";
 		bool m_IsNew; // nobody has noted yet where it happened
 
 		// Raised when an object that is a prototype gets or loses a name, a name's flags change there, or an object becomes a prototype or gets another one
@@ -125,6 +126,10 @@ namespace JsEngine
 		{
 			m_Countdown = Turn;
 
+			// A function of C# caught the error of a limit. The script ends all the same.
+			if (m_Stopped)
+				return Stop(m_StoppedBy, m_StoppedWith);
+
 			if (m_Debugger != null)
 				m_Debugger.Look(false);
 
@@ -151,6 +156,9 @@ namespace JsEngine
 		{
 			Fail(kind, message);
 			m_Stopped = true;
+			m_StoppedBy = kind;
+			m_StoppedWith = message;
+			m_Countdown = 0; // whoever goes on in spite of it is asked at once
 			return false;
 		}
 
@@ -201,10 +209,14 @@ namespace JsEngine
 			return frame.Base + frame.Function.Code.FrameSize + 1;
 		}
 
+		// 200 calls from C# into a script take 0.3 to 0.5 MB of optimized code, but more than 1 MB of what .NET runs first and of a debug build: so .NET is asked
+		// whether 128 KB are left. IL2CPP and Mono always say yes; IL2CPP has optimized code.
+		bool IsTooDeep { get { return m_NativeDepth >= MaxNativeDepth || m_NativeDepth >= 16 && !RuntimeHelpers.TryEnsureSufficientExecutionStack(); } }
+
 		// Calls f from C#: this and count arguments are at Stack[at], the result goes to Stack[to].
 		public bool Call(JsFunction f, int at, int count, int to)
 		{
-			if (m_NativeDepth >= MaxNativeDepth)
+			if (IsTooDeep)
 				return Fail("RangeError", "Maximum call stack size exceeded");
 
 			int top = m_NativeTop;
@@ -362,6 +374,32 @@ namespace JsEngine
 			return true;
 		}
 
+		// Most calls: all parameters, no more, and nothing to prepare.
+		bool EnterPlain(JsFunction f, FunctionCode code, int at, int count, int result)
+		{
+			int end = at + code.FrameSize, k = m_FrameCount;
+			Frame[] frames = m_Frames;
+
+			if (count != code.PlainCount || k >= frames.Length || end >= Stack.Length)
+				return Enter(f, at, count, result, false, false);
+
+			if (end > m_Used)
+				m_Used = end;
+
+			m_FrameCount = k + 1;
+			ref Frame frame = ref frames[k];
+
+			if (!ReferenceEquals(frame.Function, f))
+				frame.Function = f;
+
+			frame.Pc = 0;
+			frame.Base = at;
+			frame.Result = result;
+			frame.FromHost = false;
+			frame.Constructs = false;
+			return true;
+		}
+
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		bool FailClass(JsFunction f) { return FailType("Class constructor " + f.Name + " cannot be invoked without 'new'"); }
 
@@ -396,7 +434,7 @@ namespace JsEngine
 				var f = (JsFunction)callee.Object;
 
 				if (f.Code != null && !f.IsClass)
-					return (--m_Countdown > 0 || Interrupt()) && Enter(f, a + 1, count, i.B, false, false);
+					return (--m_Countdown > 0 || Interrupt()) && EnterPlain(f, f.Code, a + 1, count, i.B);
 
 				if (f.IsClass)
 					return FailClass(f);
@@ -1025,8 +1063,9 @@ namespace JsEngine
 							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
 							{
 								int at = (int)key.Number;
-								((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number);
-								continue;
+
+								if (((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number))
+									continue;
 							}
 
 							m_Pc = pc;
@@ -1305,6 +1344,62 @@ namespace JsEngine
 							stack[bp + i.A].SetNumber(a);
 						}
 						continue;
+					case Op.KnownCall:
+						{
+							ref Value self = ref stack[bp + i.A + 1];
+							ref Value argument = ref stack[bp + i.A + 2];
+
+							if (i.N == 0)
+							{
+								if (!self.IsArray || stack[bp + i.A].Object != m_Push)
+									continue;
+
+								var o = (JsArray)self.Object;
+
+								if (o.Length >= o.Items.Length || o.IsClosed || o.Odd != null || m_HasOdd)
+									continue;
+
+								o.Items[o.Length++].Set(ref argument);
+								stack[bp + i.B].SetNumber(o.Length);
+								pc++;
+								continue;
+							}
+
+							if (self.IsString && argument.IsNumber && stack[bp + i.A].Object == m_CharCodeAt)
+							{
+								var text = (string)self.Object;
+								int at = (int)argument.Number;
+
+								if (at == argument.Number && (uint)at < (uint)text.Length)
+								{
+									stack[bp + i.B].SetNumber(text[at]);
+									pc++;
+								}
+							}
+						}
+						continue;
+					case Op.Math:
+						{
+							ref Value x = ref stack[bp + i.A + 2];
+
+							if (!x.IsNumber || !IsMath(i.N))
+								continue;
+
+							if (i.N < (int)MathKind.Atan2)
+								stack[bp + i.B].SetNumber(KnownMath((MathKind)i.N, x.Number));
+							else
+							{
+								ref Value y = ref stack[bp + i.A + 3];
+
+								if (!y.IsNumber)
+									continue;
+
+								stack[bp + i.B].SetNumber(KnownMath((MathKind)i.N, x.Number, y.Number));
+							}
+
+							pc = i.C;
+						}
+						continue;
 					case Op.Concat:
 						m_Pc = pc;
 
@@ -1411,14 +1506,14 @@ namespace JsEngine
 						continue;
 					case Op.JmpNullish:
 						if (stack[bp + i.A].IsNullish)
-							pc = i.C;
+							pc = i.Target;
 
 						continue;
 					case Op.OrJmp:
 						if (i.N < 2 ? stack[bp + i.B].Truthy == (i.N != 0) : !stack[bp + i.B].IsNullish)
 						{
 							stack[bp + i.A].Set(ref stack[bp + i.B]);
-							pc = i.C;
+							pc = i.Target;
 						}
 						continue;
 					case Op.LtJf:
@@ -1610,7 +1705,7 @@ namespace JsEngine
 
 								m_Frames[m_FrameCount - 1].Pc = pc;
 
-								if (!Enter(f, a + 1, count, i.B, false, false))
+								if (!EnterPlain(f, f.Code, a + 1, count, i.B))
 									goto raise;
 
 								goto enter;
@@ -1679,10 +1774,11 @@ namespace JsEngine
 
 							m_Frames[m_FrameCount - 1].Pc = pc;
 
-							if (!Enter(f, a + 1, count, i.B, false, true))
+							if (!EnterPlain(f, f.Code, a + 1, count, i.B))
 								goto raise;
 
 							ref Frame made = ref m_Frames[m_FrameCount - 1];
+							made.Constructs = true;
 
 							if (!ReferenceEquals(made.NewTarget, target))
 								made.NewTarget = target;
@@ -1847,7 +1943,7 @@ namespace JsEngine
 								if (step == 0)
 								{
 									stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
-									pc = i.C;
+									pc = i.Target;
 								}
 
 								continue;
@@ -1876,7 +1972,7 @@ namespace JsEngine
 							}
 							else
 							{
-								pc = i.C;
+								pc = i.Target;
 							}
 						}
 						continue;
@@ -1906,10 +2002,10 @@ namespace JsEngine
 				}
 
 				jump:
-				if (i.C < pc && --m_Countdown <= 0 && !Interrupt())
+				if (i.Target < pc && --m_Countdown <= 0 && !Interrupt())
 					goto raise;
 
-				pc = i.C;
+				pc = i.Target;
 				continue;
 
 				raise:

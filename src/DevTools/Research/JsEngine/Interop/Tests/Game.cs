@@ -72,6 +72,7 @@ namespace Game
 		public int Zero() { return 0; }
 		public int Add(int a, int b) { return a + b; }
 		public double Sum4(double a, double b, double c, double d) { return a + b + c + d; }
+		public double AllBits() { return BitConverter.Int64BitsToDouble(-1); } // a NaN whose bits say something else in the engine
 		public string Which(int a) { return "int"; }
 		public string Which(double a) { return "double"; }
 		public string Which(string a) { return "string"; }

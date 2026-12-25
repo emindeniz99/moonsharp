@@ -105,7 +105,7 @@ namespace JsEngine
 						return false;
 
 					Value key = r.Argument(at, n, 0);
-					int k = t.Find(ref key);
+					int k = t.Find(r, ref key);
 					return r.Return(to, k < 0 ? Value.Undefined : t.Values[k]);
 				});
 				Method(proto, "set", 2, (r, at, n, to) =>
@@ -120,13 +120,13 @@ namespace JsEngine
 			{
 				Table t;
 				Value key = r.Argument(at, n, 0);
-				return r.ThisTable(at, isSet, "has", out t) && r.Return(to, Value.Of(t.Find(ref key) >= 0));
+				return r.ThisTable(at, isSet, "has", out t) && r.Return(to, Value.Of(t.Find(r, ref key) >= 0));
 			});
 			Method(proto, "delete", 1, (r, at, n, to) =>
 			{
 				Table t;
 				Value key = r.Argument(at, n, 0);
-				return r.ThisTable(at, isSet, "delete", out t) && r.Return(to, Value.Of(t.Remove(ref key)));
+				return r.ThisTable(at, isSet, "delete", out t) && r.Return(to, Value.Of(t.Remove(r, ref key)));
 			});
 			Method(proto, "clear", 0, (r, at, n, to) =>
 			{
@@ -426,7 +426,7 @@ namespace JsEngine
 		}
 
 		// The place of a key, or -1. The key becomes a text if it is a rope.
-		public int Find(ref Value key)
+		public int Find(Runtime runtime, ref Value key)
 		{
 			if (key.Is(Tag.Rope))
 				key.SetObject(Tag.String, Rope.TextOf(key.Object));
@@ -434,18 +434,24 @@ namespace JsEngine
 			if (Count == 0)
 				return -1;
 
-			int hash = HashOf(ref key);
+			int hash = HashOf(ref key), steps = 0, k = m_Buckets[(hash ^ (int)((uint)hash >> 16)) & (m_Buckets.Length - 1)];
 
-			for (int k = m_Buckets[(hash ^ (int)((uint)hash >> 16)) & (m_Buckets.Length - 1)]; k >= 0; k = m_Next[k])
-				if (m_Hashes[k] == hash && Same(ref Keys[k], ref key))
-					return k;
+			for (; k >= 0 && !(m_Hashes[k] == hash && Same(ref Keys[k], ref key)); k = m_Next[k])
+				steps++;
 
-			return -1;
+			// A long text has to be read, and a script can choose keys whose hashes collide.
+			if (key.IsString)
+				steps += ((string)key.Object).Length >> 2;
+
+			if (steps > 32)
+				runtime.CountText(steps);
+
+			return k;
 		}
 
 		public bool Set(Runtime runtime, ref Value key, ref Value value)
 		{
-			int k = Find(ref key);
+			int k = Find(runtime, ref key);
 
 			if (k < 0)
 			{
@@ -527,9 +533,9 @@ namespace JsEngine
 			return true;
 		}
 
-		public bool Remove(ref Value key)
+		public bool Remove(Runtime runtime, ref Value key)
 		{
-			int k = Find(ref key);
+			int k = Find(runtime, ref key);
 
 			if (k < 0)
 				return false;

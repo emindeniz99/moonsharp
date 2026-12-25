@@ -61,6 +61,15 @@ namespace JsEngine
 		// The time for one call from C#, 0 for none.
 		public int TimeLimitMs;
 
+		// Texts that only a library function holds, in an array of C#, while it calls scripts. It puts back what was here before when it ends.
+		long m_HeldBytes;
+
+		bool HoldText(string text)
+		{
+			m_HeldBytes += 24 + 2L * text.Length;
+			return Room(0);
+		}
+
 		// An allocation of a few bytes. The check waits for the next jump back or call.
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		public void Charge(int bytes)
@@ -227,6 +236,7 @@ namespace JsEngine
 			{
 				m_Kept.Clear();
 				m_Stopped = false;
+				m_HeldBytes = 0;
 				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
 
 				if (m_Debugger != null)
@@ -487,6 +497,9 @@ namespace JsEngine
 		{
 			ref Frame frame = ref m_Frames[m_FrameCount - 1];
 			int count = frame.Extra, from = frame.Base - count, end = a + count;
+
+			if (count > 256 && !Work(count >> 2))
+				return -1;
 
 			if (end + 1 > Stack.Length && !Grow(end + 1))
 				return -1;
@@ -1247,7 +1260,7 @@ namespace JsEngine
 						{
 							ref Value l = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
 							ref Value r = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
-							stack[bp + i.A].SetBoolean(Value.StrictEquals(ref l, ref r) != (i.N != 0));
+							stack[bp + i.A].SetBoolean(AreSame(ref l, ref r) != (i.N != 0));
 						}
 						continue;
 
@@ -1378,7 +1391,7 @@ namespace JsEngine
 						{
 							ref Value l = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
 							ref Value r = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
-							bool equal = l.IsNumber && r.IsNumber ? l.Number == r.Number : Value.StrictEquals(ref l, ref r);
+							bool equal = l.IsNumber && r.IsNumber ? l.Number == r.Number : AreSame(ref l, ref r);
 
 							if (equal == (i.Op == Op.EqJt))
 								goto jump;

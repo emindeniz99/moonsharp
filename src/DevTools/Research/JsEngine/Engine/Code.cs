@@ -205,6 +205,17 @@ namespace JsEngine
 		public int Arguments; // the register for `arguments`, or -1
 		public bool HasPlainArguments; // `arguments` is not tied to the parameters, and arguments.callee is an error
 		public int Length; // as a script sees it: the parameters before the first with a default
+
+		// A script can make functions out of texts, as many and as long as it likes.
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + Places.Length + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length);
+			meter.Add(Source);
+			meter.Add(K, K.Length);
+
+			foreach (FunctionCode inner in Functions)
+				meter.Add(inner);
+		}
 		public DebugInfo Debug; // null if there was no debugger when it was compiled
 	}
 }

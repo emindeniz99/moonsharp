@@ -29,7 +29,10 @@ namespace JsEngine
 			Method(json, "stringify", 3, (r, at, n, to) =>
 			{
 				var writer = new JsonWriter(r);
-				return writer.Prepare(r.Argument(at, n, 1), r.Argument(at, n, 2)) && writer.Run(r.Argument(at, n, 0), to);
+				long held = r.m_HeldBytes;
+				bool ok = writer.Prepare(r.Argument(at, n, 1), r.Argument(at, n, 2));
+				r.m_HeldBytes = held; // the writer shows them to the meter itself now
+				return ok && writer.Run(r.Argument(at, n, 0), to);
 			});
 			Define(json, SymbolToStringTag, Flags.Configurable, Value.Of("JSON"));
 			Define(Global, NameOf("JSON", true), Flags.Writable | Flags.Configurable, Value.Of(json));
@@ -606,7 +609,12 @@ namespace JsEngine
 							return false;
 
 						if (text != null && seen.Add(text))
+						{
 							names.Add(Value.Of(text));
+
+							if (!R.HoldText(text))
+								return false;
+						}
 					}
 
 					m_Names = names.ToArray();

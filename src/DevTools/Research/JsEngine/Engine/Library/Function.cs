@@ -295,11 +295,15 @@ namespace JsEngine
 		bool FunctionFromText(int at, int n, int to, string start)
 		{
 			string parameters = "", body = "", text;
+			long held = m_HeldBytes;
 
 			for (int k = 0; k < n; k++)
 			{
-				if (!ToText(ref Stack[at + 1 + k], out text))
+				if (!ToText(ref Stack[at + 1 + k], out text) || !HoldText(text))
+				{
+					m_HeldBytes = held;
 					return false;
+				}
 
 				if (k == n - 1)
 					body = text;
@@ -307,6 +311,7 @@ namespace JsEngine
 					parameters += (k > 0 ? "," : "") + text;
 			}
 
+			m_HeldBytes = held;
 			string source = "(" + start + " anonymous(" + parameters + "\n) {\n" + body + "\n})";
 
 			// Each part has to be right alone: "*/) {" and "/*" are none.

@@ -11,7 +11,17 @@ namespace JsEngine
 		// The name with this text. With add false null when no object ever had it: then no object has it now.
 		public Name NameOf(string text, bool add)
 		{
+			if (text.Length > LongText)
+				CountText(text.Length >> 3); // its hash
+
 			Name name = m_Names.Find(text, false);
+
+			// A script can look for texts with the same hash where the runtime of .NET does not change it from run to run: Mono, IL2CPP.
+			if (m_Names.Steps > 0)
+			{
+				CountText(m_Names.Steps);
+				m_Names.Steps = 0;
+			}
 
 			if (name == null && add)
 			{
@@ -952,6 +962,9 @@ namespace JsEngine
 			if (d > o.Length + 1000000)
 				return Fail("RangeError", "arrays with holes as large as this are not there yet");
 
+			if (!Work((int)Math.Abs(d - o.Length) >> 3))
+				return false;
+
 			for (int k = (int)d; k < o.Length; k++)
 				o.Items[k].SetEmpty(Tag.Undefined);
 
@@ -1042,6 +1055,9 @@ namespace JsEngine
 				Array.Resize(ref o.Items, length);
 				return SetItem(o, at, ref copy, isArray); // value can have been in the old array
 			}
+
+			if (at - o.Length > 1024 && !Work(at - o.Length >> 3))
+				return false;
 
 			for (; o.Length < at; o.Length++)
 				o.Items[o.Length].SetEmpty(Tag.Hole);

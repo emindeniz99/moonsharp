@@ -36,6 +36,7 @@ namespace JsEngine
 			if (entry.IsOutermost)
 			{
 				m_Stopped = false;
+				m_HeldBytes = 0;
 				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
 			}
 

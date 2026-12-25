@@ -1169,12 +1169,76 @@ namespace JsEngine
 			return Op.CallUp;
 		}
 
+		// Which function of Math this is a call of, or -1. Its arguments call nothing else, so nobody sees that Math is asked for after them.
+		int MathOf(Expression callee, Expression[] arguments)
+		{
+			var m = callee as MemberExpression;
+			var o = m != null && !m.Computed && !m.Optional && m.Property == null ? m.Object as Identifier : null;
+
+			if (o == null || o.Name != "Math" || o.Dynamic || Of(o) != null)
+				return -1;
+
+			int math = System.Array.IndexOf(Runtime.MathNames, m.Name);
+
+			if (math < 0 || arguments.Length != Runtime.MathArguments(math))
+				return -1;
+
+			foreach (Expression e in arguments)
+				if (!IsTame(e, 0))
+					return -1;
+
+			return math;
+		}
+
+		bool IsTame(Node e, int depth)
+		{
+			if (depth > 6)
+				return false;
+
+			switch (e.Kind)
+			{
+				case NodeKind.UnaryExpression:
+					return ((UnaryExpression)e).Operator == Operator.Minus && IsTame(((UnaryExpression)e).Argument, depth + 1);
+				case NodeKind.BinaryExpression:
+					return IsTame(((BinaryExpression)e).Left, depth + 1) && IsTame(((BinaryExpression)e).Right, depth + 1);
+				case NodeKind.CallExpression:
+					return !((CallExpression)e).Optional && MathOf(((CallExpression)e).Callee, ((CallExpression)e).Arguments) >= 0;
+				default:
+					return IsWithoutCalls(e, depth);
+			}
+		}
+
+		void MathCall(MemberExpression callee, Expression[] arguments, int math, int f, int to)
+		{
+			// The operands stand above the places that the call wants.
+			Temporary(arguments.Length);
+			int a = arguments.Length > 0 ? Operand(arguments[0]) : 0, b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+			Emit(Op.MathCall, to, a, b, math);
+			int position = m_Position;
+			m_Position = callee.Object.Start;
+			Emit(Op.GetGlobal, f + 1, 0, Cache("Math"));
+			m_Position = callee.NameStart;
+			Emit(Op.Self, f, f + 1, Cache(callee.Name));
+
+			for (int k = 0; k < arguments.Length; k++)
+				Load(f + 2 + k, k == 0 ? a : b);
+
+			Emit(Op.Call, f, to, 0, arguments.Length);
+			m_Position = position;
+		}
+
 		// template: that of a tag, whose texts are the first argument.
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
 			// Before the arguments: behind them stand those that a ... has more of.
-			int special = eval != null ? Temporary(4) : 0, f = Temporary(2), place;
+			int math = template == null && !optional && eval == null ? MathOf(callee, arguments) : -1, special = eval != null ? Temporary(4) : 0, f = Temporary(2), place;
 			Op known;
+
+			if (math >= 0)
+			{
+				MathCall((MemberExpression)callee, arguments, math, f, to);
+				return;
+			}
 
 			if (callee.Kind == NodeKind.Super)
 			{
@@ -1216,21 +1280,14 @@ namespace JsEngine
 			var inner = callee as ChainExpression;
 			var m = (inner != null ? inner.Expression : callee) as MemberExpression;
 
-			var math = m != null && inner == null && !m.Computed && !m.Optional && !optional && template == null ? m.Object as Identifier : null;
-			int kind = math != null && math.Name == "Math" && !math.Dynamic && Of(math) == null && !System.Array.Exists(arguments, a => a.Kind == NodeKind.SpreadElement) ? Runtime.KnownMath(m.Name, arguments.Length) : -1;
+			// Math.floor(f()): the arguments can change Math, so it is looked at before them.
+			int usual = m != null && inner == null && !m.Computed && !m.Optional && !optional && template == null && m.Object is Identifier standard && standard.Name == "Math" && !standard.Dynamic && Of(standard) == null
+				? System.Array.IndexOf(Runtime.MathNames, m.Name) : -1;
 
-			if (kind >= 0)
-			{
-				// The arguments come before the function is read, which only a script that changes Math in them could see.
-				int given = Arguments(arguments), over = Emit(Op.Math, f, to, 0, kind);
-				m_Position = math.Start;
-				Emit(Op.GetGlobal, f + 1, 0, Cache("Math"));
-				m_Position = m.NameStart;
-				Emit(Op.Self, f, f + 1, Cache(m_Runtime.NameOf(m.Name, true)));
-				Emit(Op.Call, f, to, 0, given);
-				Patch(over, Here);
-				return;
-			}
+			if (usual >= 0 && (arguments.Length != Runtime.MathArguments(usual) || System.Array.Exists(arguments, a => a.Kind == NodeKind.SpreadElement)))
+				usual = -1;
+
+			int start = usual >= 0 ? Emit(Op.MathStart, f, 0, 0, usual) : -1;
 
 			if (m != null)
 			{
@@ -1279,6 +1336,9 @@ namespace JsEngine
 			if (template != null)
 				Emit(Op.LoadK, Temporary(), Constant(m_Runtime.TemplateObject(template.Cooked, template.Raw)), 0);
 
+			if (start >= 0)
+				Patch(start, Here);
+
 			int n = Arguments(arguments);
 
 			if (template != null)
@@ -1287,7 +1347,9 @@ namespace JsEngine
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
 			int done = eval != null ? DirectEval(eval, f, special, to, n) : -1;
 
-			if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
+			if (usual >= 0)
+				done = Emit(Op.MathEnd, f, to, 0, usual);
+			else if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
 				Emit(Op.KnownCall, f, to, 0, m.Name == "push" ? 0 : 1);
 
 			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);

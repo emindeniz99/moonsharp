@@ -544,7 +544,6 @@ namespace UnityEditor
 	}
 
 	public enum ImportAssetOptions { Default, ForceUpdate }
-	public class InitializeOnLoadMethodAttribute : Attribute { }
 	public enum PlayModeStateChange { EnteredEditMode, ExitingEditMode, EnteredPlayMode, ExitingPlayMode }
 
 	public static class EditorApplication

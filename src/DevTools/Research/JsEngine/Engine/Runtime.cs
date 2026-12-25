@@ -214,6 +214,12 @@ namespace JsEngine
 		bool IsTooDeep { get { return m_NativeDepth >= MaxNativeDepth || m_NativeDepth >= 16 && !RuntimeHelpers.TryEnsureSufficientExecutionStack(); } }
 
 		// Calls f from C#: this and count arguments are at Stack[at], the result goes to Stack[to].
+		// Of so many arguments that the library has for a function, those that it can see: (item, index, array) => .. is rare, item => .. is not.
+		static int Seen(JsFunction f, int count)
+		{
+			return f.Code == null || f.Code.PlainCount < 0 || f.Code.PlainCount > count ? count : f.Code.PlainCount;
+		}
+
 		public bool Call(JsFunction f, int at, int count, int to)
 		{
 			if (IsTooDeep)
@@ -225,16 +231,16 @@ namespace JsEngine
 			m_NativeDepth++;
 
 			// The function for each item of an array, for one: Enter and RunInside without what it does not need.
-			if (code != null && code.IsPlain && !f.IsClass && m_FrameCount > 0 && m_FrameCount < m_Frames.Length)
+			if (code != null && code.PlainCount >= 0 && !f.IsClass && m_FrameCount > 0 && m_FrameCount < m_Frames.Length)
 			{
-				int end = at + (code.FrameSize > count + 1 ? code.FrameSize : count + 1);
+				int end = at + code.FrameSize;
 
-				if (end + 1 <= Stack.Length)
+				if (end < Stack.Length)
 				{
 					if (end > m_Used)
 						m_Used = end;
 
-					for (int k = count; k < code.Parameters; k++)
+					for (int k = count; k < code.PlainCount; k++)
 						Stack[at + 1 + k].SetEmpty(Tag.Undefined);
 
 					m_Frames[m_FrameCount - 1].Pc = m_Pc;
@@ -526,7 +532,37 @@ namespace JsEngine
 			ref Frame caller = ref m_Frames[m_FrameCount - 2];
 			FunctionCode code = caller.Function.Code;
 			ref Instr next = ref code.Code[caller.Pc];
-			return next.Op == Op.Unpack ? code.Patterns[next.B] : null;
+			return next.Op == Op.Unpack && next.C == 0 ? code.Patterns[next.B] : null;
+		}
+
+		// const [a, b] = an array that is iterated as arrays are. False: its iterator has to say what it has.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		bool TakeItems(PatternCode pattern, JsArray o, int bp)
+		{
+			int[] registers = pattern.Registers;
+
+			if (pattern.Keys != null || !IteratesPlainly(o))
+				return false;
+
+			Value[] items = o.Items;
+			int count = Math.Min(o.Length, registers.Length);
+
+			for (int k = 0; k < count; k++)
+				if (items[k].IsHole)
+					return false;
+
+			for (int k = 0; k < registers.Length; k++)
+			{
+				if (registers[k] < 0)
+					continue;
+
+				if (k < count)
+					Stack[bp + registers[k]].Set(ref items[k]);
+				else
+					Stack[bp + registers[k]].SetEmpty(Tag.Undefined);
+			}
+
+			return true;
 		}
 
 		// The same for [..] and [a, b], as long as nobody has changed how arrays are iterated.
@@ -1378,27 +1414,18 @@ namespace JsEngine
 							}
 						}
 						continue;
-					case Op.Math:
+					case Op.MathStart:
+						if (IsMath(i.N))
 						{
-							ref Value x = ref stack[bp + i.A + 2];
-
-							if (!x.IsNumber || !IsMath(i.N))
-								continue;
-
-							if (i.N < (int)MathKind.Max)
-								stack[bp + i.B].SetNumber(KnownMath((MathKind)i.N, x.Number));
-							else
-							{
-								ref Value y = ref stack[bp + i.A + 3];
-
-								if (!y.IsNumber)
-									continue;
-
-								stack[bp + i.B].SetNumber(KnownMath((MathKind)i.N, x.Number, y.Number));
-							}
-
-							pc = i.C;
+							stack[bp + i.A].SetNumber(0);
+							pc = (ushort)i.C;
 						}
+
+						continue;
+					case Op.MathEnd:
+						if (EndMath(i.N, bp + i.A, bp + i.B))
+							pc = (ushort)i.C;
+
 						continue;
 					case Op.Concat:
 						m_Pc = pc;
@@ -1482,7 +1509,7 @@ namespace JsEngine
 						{
 							ref Value l = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
 							ref Value r = ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]);
-							stack[bp + i.A].SetBoolean(AreSame(ref l, ref r) != (i.N != 0));
+							stack[bp + i.A].SetBoolean((l.IsNumber && r.IsNumber ? l.Number == r.Number : ReferenceEquals(l.Object, r.Object) ? Value.SameBits(ref l, ref r) : AreSame(ref l, ref r)) != (i.N != 0));
 						}
 						continue;
 
@@ -1621,7 +1648,7 @@ namespace JsEngine
 						{
 							ref Value l = ref (i.A >= 0 ? ref stack[bp + i.A] : ref K[~i.A]);
 							ref Value r = ref (i.B >= 0 ? ref stack[bp + i.B] : ref K[~i.B]);
-							bool equal = l.IsNumber && r.IsNumber ? l.Number == r.Number : AreSame(ref l, ref r);
+							bool equal = l.IsNumber && r.IsNumber ? l.Number == r.Number : ReferenceEquals(l.Object, r.Object) ? Value.SameBits(ref l, ref r) : AreSame(ref l, ref r); // null, true .. have no object
 
 							if (equal == (i.Op == Op.EqJt))
 								goto jump;
@@ -1871,7 +1898,13 @@ namespace JsEngine
 
 						stack = Stack;
 						continue;
+					case Op.MathCall:
+						pc += MathCall(ref i, code, K, bp, pc);
+						continue;
 					case Op.Unpack:
+						if (stack[bp + i.A].IsArray && TakeItems(function.Patterns[i.B], (JsArray)stack[bp + i.A].Object, bp))
+							pc = function.Patterns[i.B].After;
+
 						continue;
 					case Op.NewObject:
 						{
@@ -1932,6 +1965,23 @@ namespace JsEngine
 							if (!at.IsNumber)
 							{
 								m_Pc = pc;
+								ref Instr next = ref code[pc];
+
+								if (next.Op == Op.Unpack && next.C != 0 && next.A == i.B)
+								{
+									int pair = StepPair(ref i, function.Patterns[next.B], bp);
+
+									if (pair != NoPair)
+									{
+										if (pair < 0 || --m_Countdown <= 0 && !Interrupt())
+											goto raise;
+
+										stack = Stack;
+										pc = pair == 0 ? (ushort)i.C : function.Patterns[next.B].After;
+										continue;
+									}
+								}
+
 								Value last = stack[bp + i.B];
 								int step = StepIterator(bp + i.A, bp + i.B);
 

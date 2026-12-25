@@ -58,6 +58,7 @@ namespace JsEngine
 		JsFunction m_Promise, m_PromiseThen, m_RunJobs;
 		Shape PromiseShape;
 		Name NameThen;
+		Reaction m_Reaction; // that runs, only for a debugger
 		readonly Rows<Job> m_Jobs = new Rows<Job>();
 		readonly List<JsObject> m_Unhandled = new List<JsObject>();
 
@@ -89,6 +90,9 @@ namespace JsEngine
 			while (m_Jobs.Count > 0)
 			{
 				Job job = m_Jobs.Take();
+
+				if (m_Debugger != null)
+					m_Reaction = job.Reaction;
 
 				if (!Work(16) || !RunJob(ref job))
 					return false;

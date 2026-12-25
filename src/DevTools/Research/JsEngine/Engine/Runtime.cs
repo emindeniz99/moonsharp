@@ -30,6 +30,7 @@ namespace JsEngine
 		int m_Used; // how far registers were used, to let go of objects
 		int m_NativeTop; // while a library function runs: the end of its arguments
 		int m_NativeDepth;
+		DebugHook m_Debugger;
 		Value m_Result;
 
 		// What was thrown, after something returned false.
@@ -85,6 +86,9 @@ namespace JsEngine
 		bool Interrupt()
 		{
 			m_Countdown = Turn;
+
+			if (m_Debugger != null)
+				m_Debugger.Look(false);
 
 			if (m_MemoryLeft < 0)
 			{
@@ -218,6 +222,9 @@ namespace JsEngine
 			{
 				m_Stopped = false;
 				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
+
+				if (m_Debugger != null)
+					m_Debugger.Look(true);
 			}
 
 			bool ok = at + arguments.Length + 2 <= Stack.Length || Grow(at + arguments.Length + 2);
@@ -366,7 +373,7 @@ namespace JsEngine
 			ref Frame caller = ref m_Frames[m_FrameCount - 2];
 			FunctionCode code = caller.Function.Code;
 			ref Instr next = ref code.Code[caller.Pc];
-			return next.Op == Op.Unpack ? code.Patterns[next.B] : null;
+			return code.OpAt(caller.Pc) == Op.Unpack ? code.Patterns[next.B] : null;
 		}
 
 		// The same for [..] and [a, b], as long as nobody has changed how arrays are iterated.
@@ -481,6 +488,9 @@ namespace JsEngine
 					if (trace.Frames.Length > 0)
 						trace.Frames[0].Pc = m_ThrownPc;
 				}
+
+				if (m_Debugger != null)
+					m_Debugger.Thrown();
 			}
 
 			while (true)
@@ -546,6 +556,7 @@ namespace JsEngine
 			{
 				ref Instr i = ref code[pc++];
 
+				trapped:
 				switch (i.Op)
 				{
 					case Op.Move:
@@ -1691,6 +1702,11 @@ namespace JsEngine
 						}
 						continue;
 
+					case Op.Trap:
+						i = ref Trapped(function, pc);
+						stack = Stack;
+						goto trapped;
+
 					default:
 						switch (Outside(ref i, function, bp, pc))
 						{
@@ -1730,6 +1746,17 @@ namespace JsEngine
 
 				goto enter;
 			}
+		}
+
+		// The debugger has its turn. Then the instruction that belongs here, in an array of its own: it can call functions that come to other traps.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		ref Instr Trapped(FunctionCode function, int pc)
+		{
+			m_Frames[m_FrameCount - 1].Pc = m_Pc = pc;
+			var one = new[] { function.Code[pc - 1] };
+			one[0].Op = function.OpAt(pc - 1);
+			m_Debugger.Reached(function, pc);
+			return ref one[0];
 		}
 
 		bool NotAFunction(FunctionCode function, int pc, ref Value callee, string what)

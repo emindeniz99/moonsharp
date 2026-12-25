@@ -16,6 +16,51 @@ static class App
 			Count(inner, ref instructions, ref bytes);
 	}
 
+	// A debugger that must not change what a script does. on: it never stops. step, over, out: it stops at each statement that such a step comes to and goes on with the same
+	// step; look: into each statement, and it reads all variables and evaluates something.
+	static void Watch(Runtime runtime, string how)
+	{
+		var debugger = new Runtime.ScriptDebugger(runtime) { IsOn = true, StopsAtAll = how != "on" };
+		StepKind step = how == "over" ? StepKind.Over : how == "out" ? StepKind.Out : StepKind.Into;
+		int stops = 0;
+		debugger.Stopped = (reason, error) =>
+		{
+			stops++;
+
+			if (how == "look" && stops % 199 == 0)
+			{
+				Value v;
+				string text;
+
+				if (!debugger.Evaluate(0, "[1, 2].map(x => x + 1).length + 1", out v, out text) || v.Number != 3)
+					throw new Exception("evaluate: " + text);
+
+				if (debugger.Evaluate(0, "(function f() { throw new Error('mine'); })()", out v, out text) || text != "Error: mine")
+					throw new Exception("evaluate an error: " + text);
+
+				for (int k = 0; k < Math.Min(debugger.Depth, 3); k++)
+				{
+					debugger.Frames(k, 1);
+
+					foreach (DebugVariable one in debugger.Locals(k))
+						foreach (DebugVariable child in debugger.Children(one.Value))
+							debugger.Show(child.Value);
+
+					foreach (DebugVariable one in debugger.Captured(k))
+						debugger.Show(one.Value);
+				}
+			}
+
+			return step;
+		};
+
+		if (how != "on")
+			debugger.Pause();
+
+		if (Environment.GetEnvironmentVariable("JS_STOPS") != null)
+			AppDomain.CurrentDomain.ProcessExit += (s, e) => Console.Error.WriteLine(stops + " stops");
+	}
+
 	static int Main(string[] args)
 	{
 		CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -24,6 +69,11 @@ static class App
 
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);
+		string debug = Environment.GetEnvironmentVariable("JS_DEBUG");
+
+		if (debug != null)
+			Watch(runtime, debug);
+
 		runtime.Define("print", (r, at, n, to) =>
 		{
 			Console.WriteLine(n > 0 ? r.TextOf(r.Stack[at + 1]) : "");

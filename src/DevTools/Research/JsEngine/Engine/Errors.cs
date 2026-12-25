@@ -182,6 +182,7 @@ namespace JsEngine
 				if (fromLibrary && pc > 0 && pc <= code.Code.Length)
 				{
 					Instr call = code.Code[pc - 1];
+					call.Op = code.OpAt(pc - 1);
 					int a = frame.Base + call.A;
 
 					if ((call.Op == Op.Call || call.Op == Op.New) && Stack[a].IsFunction && ((JsFunction)Stack[a].Object).Native != null)
@@ -524,7 +525,7 @@ namespace JsEngine
 
 			code = m_Frames[m_FrameCount - 1].Function.Code;
 			pc = m_Pc - 1;
-			return pc >= 0 && pc < code.Code.Length && code.Code[pc].Op != Op.Call && code.Code[pc].Op != Op.New;
+			return pc >= 0 && pc < code.Code.Length && code.OpAt(pc) != Op.Call && code.OpAt(pc) != Op.New;
 		}
 
 		// const { name } = v, where v is undefined or null; name is null for a pattern without one.

@@ -27,7 +27,7 @@ Then `npx -p typescript@5.9.3 tsc -p .` in that folder checks all scripts and wr
 | Setting | |
 |---|---|
 | `"target": "ES2022"` | the syntax that the engine knows. `using` works in both too |
-| `"lib": [..]` | the parts of the library that the engine has, one by one. `"ES2023"` alone brings `Intl`, `SharedArrayBuffer`, `Atomics` and `BigInt64Array` too, and leaving `lib` out brings the DOM |
+| `"lib": [..]` | the parts of the library that the engine has, one by one. `"ES2023"` alone brings `Intl`, `SharedArrayBuffer` and `Atomics` too, and leaving `lib` out brings the DOM |
 | `"types": []` | an installed `@types/node` stays out, so `process` and `require` are errors here too |
 | `"module": "ESNext"`, `"moduleResolution": "Bundler"`, `"allowImportingTsExtensions": true` | `import { Wolf } from "./enemy"`, `"./enemy.ts"` and `"./enemy.js"` all mean `enemy.ts`, and `"./items"` can be `items/index.ts` |
 | `"isolatedModules": true` | the engine reads each file alone, as Babel and esbuild do. A type that you export again needs `export type { Unit } from "./unit"` |

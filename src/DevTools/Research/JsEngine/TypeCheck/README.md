@@ -59,7 +59,7 @@ A folder with 16 scripts (a game of 14 and two others), the types of the engine 
 - One fault of the engine came up: a function could not have more than 32,767 instructions, and that around the whole compiler has 47,967. The limit is 65,535 now ([far-jumps.js](../Tests/far-jumps.js)).
 
 ```sh
-Tests/mono.sh UNITY_DATA OUT                                                      # the host on Unity's own Mono; Tests/il2cpp.sh for IL2CPP
+Tests/unity-mono.sh UNITY_DATA OUT                                                      # the host on Unity's own Mono; Tests/il2cpp.sh for IL2CPP
 OUT/app tsc PACKAGE types/tsconfig.json FOLDER TypeCheck/check.js                 # or a file that lists test cases, with absolute paths
 node Tests/typescript-compiler/node.cjs PACKAGE types/tsconfig.json FOLDER        # must say the same
 OUT/app typecheck typescript-6.0.3.tgz types/tsconfig.json FOLDER TypeCheck/check.js   # the prototype, with an editor that must not wait

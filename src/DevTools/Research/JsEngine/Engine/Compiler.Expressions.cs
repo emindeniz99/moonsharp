@@ -1130,7 +1130,8 @@ namespace JsEngine
 		// template: that of a tag, whose texts are the first argument.
 		void Call(Expression callee, Expression[] arguments, bool optional, int to, TemplateLiteral template = null, EvalPlace eval = null)
 		{
-			int f = Temporary(2), place;
+			// Before the arguments: behind them stand those that a ... has more of.
+			int special = eval != null ? Temporary(4) : 0, f = Temporary(2), place;
 			Op known;
 
 			if (callee.Kind == NodeKind.Super)
@@ -1242,7 +1243,11 @@ namespace JsEngine
 				n++;
 
 			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
-			int done = eval != null ? DirectEval(eval, f, to, n) : -1;
+			int done = eval != null ? DirectEval(eval, f, special, to, n) : -1;
+
+			if (m != null && n == 1 && template == null && eval == null && (m.Name == "push" || m.Name == "charCodeAt"))
+				Emit(Op.KnownCall, f, to, 0, m.Name == "push" ? 0 : 1);
+
 			Emit(Op.Call, f, to, m == null && !isHeld ? 1 : 0, n);
 
 			if (done >= 0)
@@ -1273,7 +1278,7 @@ namespace JsEngine
 
 				int ended = Emit(Op.JmpT, m_IsAsync ? state + 3 : t + 2, 0, 0);
 				int from = Here;
-				Emit(Op.Yield, t, t, 0);
+				Emit(Op.Yield, t, t, 0, m_IsAsync ? 0 : 1);
 				int over = Emit(Op.Jmp, 0, 0, begin);
 				// throw() goes to the inner iterator first.
 				m_Handlers.Add(new Handler { From = from, To = over, Target = Here, Register = t });

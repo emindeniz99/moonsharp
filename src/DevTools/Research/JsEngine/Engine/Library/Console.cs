@@ -660,7 +660,7 @@ namespace JsEngine
 				var items = new Value[Math.Min(view.Length, MostItems)];
 
 				for (int k = 0; k < items.Length; k++)
-					items[k].SetNumber(view.Get(k));
+					items[k] = view.Item(k);
 
 				return new JsArray(null, items, items.Length);
 			}

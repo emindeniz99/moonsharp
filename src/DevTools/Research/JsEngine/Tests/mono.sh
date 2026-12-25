@@ -1,31 +1,18 @@
 #!/usr/bin/env bash
-# mono.sh UNITY_DATA OUT: the host on Unity's own Mono (the player's library, no licence), OUT/app, compiled as Unity compiles it. The scripts of the Unity editor run on this one.
-# DEBUG=1: as an editor whose Code Optimization is Debug, its default: without the C# compiler's optimizations, and with Mono's debugger agent, which the editor starts too.
+# mono.sh: builds the host for netstandard2.1 in a copy and runs check.sh with Mono, whose class library is another one than that of .NET. SEEDS=1 is enough.
+# Mono 6.8 of Debian has the indexer of ReadOnlySpan without the modifier that netstandard2.1 and the class libraries of Unity have (Unity/Members/README.md): so the
+# reference to it in the copy's DLLs loses it too, and the code is the same. Known: line "near" of numbers.js, where Mono 6.8 gives other last digits for Math.pow and such.
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"; research="$here/../.."; unity="$(cd "$1" && pwd)"; mkdir -p "$2/lib/mono"; out="$(cd "$2" && pwd)"
-mono="$unity/PlaybackEngines/LinuxStandaloneSupport/Variations/linux64_player_nondevelopment_mono/Data/MonoBleedingEdge"
-[ -d "$out/lib/mono/4.5" ] || cp -r "$unity/MonoBleedingEdge/lib/mono/unityaot-linux" "$out/lib/mono/4.5"
-find "$here/../Engine" "$here/../Debugger" "$here/../Host" "$here/../TypeCheck" "$here/../Interop/Runtime" "$research/JavaScriptOnRegisters/Parsing" "$research/JavaScriptRegExp/Engine" -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' -not -path '*/TypeCheck/Editor/*' > "$out/files.rsp"
-# shellcheck disable=SC2046 # one argument per reference
-rm -f "$out/app.exe"; dotnet "$unity/DotNetSdkRoslyn/csc.dll" -nologo -noconfig -nostdlib -langversion:9.0 "-optimize${DEBUG:+-}" -warn:0 -target:exe -out:"$out/app.exe" \
-  "-define:UNITY_5_3_OR_NEWER;UNITY_2021_3_OR_NEWER;UNITY_6000_0_OR_NEWER;UNITY_STANDALONE;NETSTANDARD;NETSTANDARD2_1" \
-  "-r:$unity/NetStandard/ref/2.1.0/netstandard.dll" $(find "$unity/NetStandard/compat/2.1.0/shims" -name '*.dll' | sed 's/^/-r:/') "@$out/files.rsp"
-cat > "$out/mono.c" <<'C'
-#include <dlfcn.h>
-#include <stdio.h>
-#include <stdlib.h>
-// By its path: a Mono of the system has the same name.
-int main(int argc, char *argv[]) {
-  void *mono = dlopen(getenv("MONO_LIBRARY"), RTLD_NOW | RTLD_GLOBAL);
-  if (!mono) { fprintf(stderr, "%s\n", dlerror()); return 1; }
-  ((void (*)(const char *, const char *))dlsym(mono, "mono_set_dirs"))(getenv("MONO_LIB"), getenv("MONO_ETC"));
-  return ((int (*)(int, char **))dlsym(mono, "mono_main"))(argc, argv);
-}
-C
-cc -O2 -rdynamic "$out/mono.c" -o "$out/mono" -ldl
-cat > "$out/app" <<S
-#!/bin/sh
-export MONO_LIBRARY="$mono/x86_64/libmonobdwgc-2.0.so" MONO_LIB="$out/lib" MONO_ETC="$mono/etc" MONO_PATH="$out/lib/mono/4.5:$out/lib/mono/4.5/Facades" LD_LIBRARY_PATH="$out"
-exec "$out/mono" ${DEBUG:+--debug --debugger-agent=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:0} "$out/app.exe" "\$@"
-S
-chmod +x "$out/app"; cp "$mono/x86_64/libmono-native.so" "$out/libSystem.Native.so"
+here="$(cd "$(dirname "$0")" && pwd)"; copy="$(mktemp -d)"; trap 'rm -rf "$copy"' EXIT
+cd "$here/../.."; tar -c --exclude=bin --exclude=obj --exclude=out JsEngine JavaScriptOnRegisters/Parsing JavaScriptRegExp/Engine | tar -x -C "$copy"
+cd "$copy/JsEngine"; sed -i "s|net10.0|netstandard2.1|" Host/Host.csproj; dotnet build Host -c Release -o out -v q -nologo -clp:"ErrorsOnly;NoSummary"
+python3 - out/JsEngine.dll out/app.dll <<'P'
+import re, sys
+for path in sys.argv[1:]:
+    data = open(path, "rb").read()
+    # A signature: its length, an instance method with one parameter, modreq(a type) !0&, int.
+    data, count = re.subn(rb"(?s)([\x08\x09])\x20\x01\x1f(.{1,2}?)\x10\x13\x00\x08", lambda m: bytes([6]) + b"\x20\x01\x10\x13\x00\x08" + bytes(1 + len(m[2])) if m[1][0] == 7 + len(m[2]) else m[0], data)
+    open(path, "wb").write(data)
+    print(path, count, "references to the indexer of ReadOnlySpan changed")
+P
+LC_ALL=C.UTF-8 "$here/check.sh" mono "$copy/JsEngine/out/app.dll"

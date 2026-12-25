@@ -20,7 +20,7 @@ namespace JsEngine.Generated
 			Type = type;
 		}
 
-		// Calls Method, Property .. of m for each member.
+		// Calls m.Add.
 		public abstract void AddMembers(JsMembers m);
 
 		// Calls the member. False: the error is set.
@@ -63,21 +63,36 @@ namespace JsEngine.Generated
 
 		public JsRegistry Registry { get { return Class.Registry; } }
 
-		public void Method(int member, string name, int length, bool isStatic = false)
+		// A line for each member, in the order of their numbers from 1 on: what it is (m a method, p a property, r one that can only be read, a capital for static), how
+		// many arguments it takes, and its name. p has two numbers. One text takes less room than a call for each.
+		public void Add(string members)
 		{
-			Class.NameMember(member, name);
-			Runtime.AddMethod(isStatic ? Constructor : Proto, name, length, Runtime.NativeOf(Class, member));
-		}
+			int member = 1;
 
-		// setter -1: it can only be read.
-		public void Property(int getter, int setter, string name, bool isStatic = false)
-		{
-			Class.NameMember(getter, name);
+			foreach (string line in members.Split('\n'))
+			{
+				string name = line.Substring(2);
+				char kind = char.ToLowerInvariant(line[0]);
+				JsObject o = kind == line[0] ? Proto : Constructor;
+				int first = member++;
+				Class.NameMember(first, name);
 
-			if (setter >= 0)
-				Class.NameMember(setter, name);
+				if (kind == 'm')
+				{
+					Runtime.AddMethod(o, name, line[1] - '0', Runtime.NativeOf(Class, first));
+					continue;
+				}
 
-			Runtime.AddProperty(isStatic ? Constructor : Proto, name, Runtime.NativeOf(Class, getter), setter < 0 ? null : Runtime.NativeOf(Class, setter));
+				Native setter = null;
+
+				if (kind == 'p')
+				{
+					Class.NameMember(member, name);
+					setter = Runtime.NativeOf(Class, member++);
+				}
+
+				Runtime.AddProperty(o, name, Runtime.NativeOf(Class, first), setter);
+			}
 		}
 	}
 }

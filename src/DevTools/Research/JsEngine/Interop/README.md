@@ -87,24 +87,24 @@ const level = await map.load('one');       // Task<string> Load(string name, Can
 ## Measured
 
 `Bench/Bench.cs` holds both engines in one program with the same class, as IL2CPP code (Unity 6000.0.85f1, x64). Best of six processes with 25 rounds of
-20,000, in ns with the loop, 2026-12-25, core 983e229a, on a shared machine. The quotients of the six processes differ by up to 0.10. The last three columns are with the incremental collector, which
+20,000, in ns with the loop, 2026-12-25, core 983e229a, on a shared machine. The quotients of the six processes differ by up to 0.15. The last three columns are with the incremental collector, which
 Unity has on by default. Bytes are the same in both.
 
 | | MoonSharp | here | times | bytes, MoonSharp | bytes, here | MoonSharp, incremental | here | times |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `call_method`, `u.add(i, 2)` | 102.9 | 38.4 | 0.37 | 0 | 0 | 118.7 | 47.2 | 0.40 |
-| `read_property` | 33.9 | 29.1 | 0.86 | 0 | 0 | 38.6 | 39.3 | 1.02 |
-| `write_property` | 29.5 | 33.1 | 1.12 | 0 | 0 | 50.7 | 41.8 | 0.82 |
-| `call_string` | 92.3 | 34.1 | 0.37 | 0 | 0 | 125.9 | 56.4 | 0.45 |
-| `call_struct`, a new object for the result | 286.4 | 159.5 | 0.56 | 96 | 128 | 329.1 | 207.9 | 0.63 |
-| `call_struct_into`, against the row above | 235.3 | 66.5 | 0.28 | 96 | 0 | 345.7 | 105.1 | 0.30 |
-| `read_list`, a property with 10 numbers | 2025.9 | 178.0 | 0.09 | 1670 | 296 | 3011.7 | 340.8 | 0.11 |
-| `pass_list`, 10 numbers to an `int[]` | 5933.5 | 151.7 | 0.03 | 1479 | 80 | 7263.5 | 258.8 | 0.04 |
-| `read_struct_field` | 34.3 | 10.2 | 0.30 | 0 | 0 | 39.6 | 10.5 | 0.27 |
-| `csharp_calls_numbers` | 191.4 | 68.6 | 0.36 | 0 | 0 | 232.1 | 86.3 | 0.37 |
-| `csharp_calls_object` | 245.7 | 82.4 | 0.34 | 64 | 0 | 372.6 | 97.6 | 0.26 |
-| the same, class not partial | 246.0 | 155.9 | 0.63 | 64 | 0 | 369.7 | 190.3 | 0.51 |
-| `csharp_calls_string` | 165.5 | 63.4 | 0.38 | 0 | 0 | 236.2 | 98.1 | 0.42 |
+| `call_method`, `u.add(i, 2)` | 103.0 | 38.5 | 0.37 | 0 | 0 | 115.7 | 46.0 | 0.40 |
+| `read_property` | 33.5 | 29.6 | 0.88 | 0 | 0 | 38.0 | 39.7 | 1.04 |
+| `write_property` | 29.4 | 33.5 | 1.14 | 0 | 0 | 50.8 | 43.6 | 0.86 |
+| `call_string` | 92.9 | 33.5 | 0.36 | 0 | 0 | 123.2 | 55.4 | 0.45 |
+| `call_struct`, a new object for the result | 285.7 | 155.8 | 0.55 | 96 | 128 | 329.5 | 217.6 | 0.66 |
+| `call_struct_into`, against the row above | 235.7 | 69.5 | 0.29 | 96 | 0 | 348.1 | 103.2 | 0.30 |
+| `read_list`, a property with 10 numbers | 2044.2 | 177.7 | 0.09 | 1670 | 296 | 2992.7 | 331.2 | 0.11 |
+| `pass_list`, 10 numbers to an `int[]` | 5814.2 | 151.1 | 0.03 | 1479 | 80 | 7206.1 | 258.8 | 0.04 |
+| `read_struct_field` | 34.2 | 10.2 | 0.30 | 0 | 0 | 39.4 | 10.5 | 0.27 |
+| `csharp_calls_numbers` | 191.1 | 68.3 | 0.36 | 0 | 0 | 231.4 | 82.9 | 0.36 |
+| `csharp_calls_object` | 249.2 | 83.5 | 0.34 | 64 | 0 | 363.5 | 94.2 | 0.26 |
+| the same, class not partial | 249.5 | 155.7 | 0.62 | 64 | 0 | 368.5 | 191.3 | 0.52 |
+| `csharp_calls_string` | 166.0 | 65.5 | 0.39 | 0 | 0 | 234.4 | 95.2 | 0.41 |
 | an empty loop | 4.0 | 5.4 | 1.35 | 0 | 0 | 4.2 | 5.6 | 1.33 |
 
 - `call_struct_into` stands beside MoonSharp's `call_struct`: MoonSharp has no such form.
@@ -126,10 +126,13 @@ a struct and another class as properties, and three methods.
 
 | | machine code | download |
 |---|---:|---:|
-| here, the border and the first class | 19,592 | 15,857 |
-| here, each class after it | 4,005 | 1,279 |
+| here, the border and the first class | 18,240 | 13,054 |
+| here, each class after it | 2,281 | 919 |
 | MoonSharp, what registered types need and the first class | 21,716 | 10,821 |
 | MoonSharp, each class after it | 3,390 | 1,018 |
+
+A class after the first took 4,005 and 1,279 before three changes: `this` is checked once for all members and not in each, the names of the members are one text and not a call for
+each, and a getter of one line stands in the `switch` and has no method of its own.
 
 The class itself is not in the numbers: each is the difference of two programs that both have it. Each class after the first is a twentieth of twenty.
 

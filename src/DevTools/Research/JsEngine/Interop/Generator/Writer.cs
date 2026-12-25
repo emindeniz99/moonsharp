@@ -389,7 +389,8 @@ namespace JsEngine.Generator
 
 		INamedTypeSymbol m_Class;
 		string m_ClassName;
-		readonly List<string> m_Setup = new List<string>(), m_Cases = new List<string>();
+		readonly List<string> m_Setup = new List<string>(); // the lines of JsMembers.Add
+		readonly List<string> m_Statics = new List<string>(), m_Cases = new List<string>(); // of Invoke: with self only the second
 		HashSet<string> m_Names;
 		int m_Next;
 
@@ -399,6 +400,7 @@ namespace JsEngine.Generator
 			m_ClassName = Types.Full(t);
 			m_Structs = "m_S";
 			m_Setup.Clear();
+			m_Statics.Clear();
 			m_Cases.Clear();
 			m_Names = new HashSet<string>();
 			m_Next = 1;
@@ -431,7 +433,8 @@ namespace JsEngine.Generator
 			structs = m_Types.Structs.Count;
 			string body = m_Out.ToString(head, m_Out.Length - head);
 			m_Out.Length = head;
-			var used = Enumerable.Range(0, structs).Where(k => body.Contains("m_S" + k + ",") || body.Contains("m_S" + k + ")")).ToList();
+			bool isStruct = t.TypeKind == TypeKind.Struct;
+			var used = Enumerable.Range(0, structs).Where(k => isStruct && k == StructNumber(t) || body.Contains("m_S" + k + ",") || body.Contains("m_S" + k + ")")).ToList();
 
 			foreach (int k in used)
 				Line("JsStruct m_S" + k + ";");
@@ -444,21 +447,54 @@ namespace JsEngine.Generator
 			foreach (int k in used)
 				Line("m_S" + k + " = m.Registry.StructOf(typeof(" + Types.Full(m_Types.Structs[k]) + "));");
 
-			foreach (string s in m_Setup)
-				Line(s);
+			if (m_Setup.Count > 0)
+				Line("m.Add(" + Types.Quote(string.Join("\n", m_Setup)) + ");");
 
 			Line("}");
 			Line();
 			Line("public override bool Invoke(int member, ref JsCall c)");
 			Line("{");
-			Line("switch (member)");
-			Line("{");
 
-			foreach (string s in m_Cases)
-				Line(s);
+			if (m_Statics.Count > 0)
+			{
+				Line("switch (member)");
+				Line("{");
+				Line("case 0: return M0(ref c);");
 
-			Line("default: return M0(ref c);");
-			Line("}");
+				foreach (string s in m_Statics)
+					Line(s);
+
+				Line("}");
+			}
+			else
+				Line("if (member == 0) return M0(ref c);");
+
+			if (m_Cases.Count > 0)
+			{
+				// Once for all members, and not in each of them: that is most of the code of a small one.
+				if (isStruct)
+				{
+					int own = StructNumber(t);
+					Line("JsFields me;");
+					Line(m_ClassName + " self;");
+					Line("if (!c.ThisStruct(m_S" + own + ", out me) || !JsExports.Read" + own + "(ref me, out self)) return false;");
+				}
+				else
+				{
+					Line("var self = c.This as " + m_ClassName + ";");
+					Line("if ((object)self == null) return c.WrongThis();");
+				}
+
+				Line("switch (member)");
+				Line("{");
+
+				foreach (string s in m_Cases)
+					Line(s);
+
+				Line("}");
+			}
+
+			Line("return false;");
 			Line("}");
 			m_Out.Append(body);
 			Line("}");
@@ -515,33 +551,42 @@ namespace JsEngine.Generator
 			return true;
 		}
 
-		string Begin(out int number)
+		// line: as JsMembers.Add reads it: kind, length and name. Capital: static.
+		void Declare(ISymbol m, char kind, int length, string name)
 		{
-			number = m_Next++;
-			m_Cases.Add("case " + number + ": return M" + number + "(ref c);");
-			Line();
-			Line("bool M" + number + "(ref JsCall c)");
-			Line("{");
-			return null;
+			m_Setup.Add((m.IsStatic ? char.ToUpperInvariant(kind) : kind) + ((char)('0' + length)).ToString() + name);
 		}
 
-		// self, for a member that is not static. Returns whether it has to be written back after the member ran.
-		void Self(ISymbol m)
+		void Case(ISymbol m, string body)
 		{
-			if (m.IsStatic)
-				return;
+			(m.IsStatic ? m_Statics : m_Cases).Add("case " + m_Next++ + ": " + body);
+		}
 
-			if (m_Class.TypeKind == TypeKind.Struct)
+		// The method that the next member is in.
+		void Begin(ISymbol m)
+		{
+			bool isStruct = m_Class.TypeKind == TypeKind.Struct;
+			string take = m.IsStatic ? "" : isStruct ? "ref JsFields me, ref " + m_ClassName + " self, " : m_ClassName + " self, ";
+			string give = m.IsStatic ? "" : isStruct ? "ref me, ref self, " : "self, ";
+			Line();
+			Line("bool M" + m_Next + "(" + take + "ref JsCall c)");
+			Line("{");
+			Case(m, "return M" + m_Next + "(" + give + "ref c);");
+		}
+
+		// The one statement that gives the value of an expression to the script, or null if it takes more: then the member gets a method.
+		string InOne(ITypeSymbol t, string value)
+		{
+			switch (m_Types.KindOf(t, out _))
 			{
-				int s = StructNumber(m_Class);
-				Line("JsFields me;");
-				Line(m_ClassName + " self;");
-				Line("if (!c.ThisStruct(m_S" + s + ", out me) || !JsExports.Read" + s + "(ref me, out self)) return false;");
-			}
-			else
-			{
-				Line("var self = c.This as " + m_ClassName + ";");
-				Line("if ((object)self == null) return c.WrongThis();");
+				case Kind.Number:
+				case Kind.Whole: return "return c.Return((double)" + value + ");";
+				case Kind.Long:
+				case Kind.Enum: return "return c.ReturnLong((" + (Types.IsUnsigned64(t) ? "ulong" : "long") + ")" + value + ");";
+				case Kind.Boolean:
+				case Kind.Text: return "return c.Return(" + value + ");";
+				case Kind.Class: return "return c.ReturnObject(" + value + ");";
+				default: return null;
 			}
 		}
 
@@ -602,9 +647,22 @@ namespace JsEngine.Generator
 			if (overloads.Count == 0 || !Take(methods[0], ScriptName(methods[0])))
 				return;
 
-			Begin(out int number);
-			m_Setup.Add("m.Method(" + number + ", " + Types.Quote(ScriptName(methods[0])) + ", " + overloads.Min(o => o.Least) + (methods[0].IsStatic ? ", true" : "") + ");");
-			Self(methods[0]);
+			IMethodSymbol first = overloads[0].Method;
+			Declare(first, 'm', overloads.Min(o => o.Least), ScriptName(first));
+
+			if (overloads.Count == 1 && overloads[0].All.Count == 0 && first.MethodKind == MethodKind.Ordinary && (first.IsStatic || m_Class.TypeKind != TypeKind.Struct))
+			{
+				string call = Target(first) + ".@" + first.Name + "()";
+				string line = first.ReturnType.SpecialType == SpecialType.System_Void ? call + "; return c.Return();" : InOne(first.ReturnType, call);
+
+				if (line != null)
+				{
+					Case(first, line);
+					return;
+				}
+			}
+
+			Begin(first);
 			Choose(overloads, Call);
 			Line("}");
 		}
@@ -751,31 +809,27 @@ namespace JsEngine.Generator
 			if (!Take(m, name))
 				return;
 
-			int getter = -1, setter = -1;
-			Begin(out getter);
+			Declare(m, writes ? 'p' : 'r', 0, name);
+			string value = Target(m) + ".@" + m.Name, simple = reads ? InOne(type, value) : "return c.Return();";
 
-			if (reads)
-			{
-				Self(m);
-				Return(type, Target(m) + ".@" + m.Name, m, false, 1 << 20);
-			}
+			if (simple != null)
+				Case(m, simple);
 			else
-				Line("return c.Return();");
-
-			Line("}");
-
-			if (writes)
 			{
-				Begin(out setter);
-				Self(m);
-				Read(type, 0, null);
-				Line(Target(m) + ".@" + m.Name + " = a0;");
-				WriteBack(m, true);
-				Line("return true;");
+				Begin(m);
+				Return(type, value, m, false, 1 << 20);
 				Line("}");
 			}
 
-			m_Setup.Add("m.Property(" + getter + ", " + setter + ", " + Types.Quote(name) + (m.IsStatic ? ", true" : "") + ");");
+			if (!writes)
+				return;
+
+			Begin(m);
+			Read(type, 0, null);
+			Line(value + " = a0;");
+			WriteBack(m, true);
+			Line("return true;");
+			Line("}");
 		}
 
 		// enemy.onDied(f) gives the function that takes f away again.
@@ -796,9 +850,8 @@ namespace JsEngine.Generator
 			if (!Take(e, name))
 				return;
 
-			Begin(out int number);
-			m_Setup.Add("m.Method(" + number + ", " + Types.Quote(name) + ", 1" + (e.IsStatic ? ", true" : "") + ");");
-			Self(e);
+			Declare(e, 'm', 1, name);
+			Begin(e);
 			Read(e.Type, 0, null);
 			Line(Target(e) + ".@" + e.Name + " += a0;");
 			Line("return c.ReturnFunction(() => " + Target(e) + ".@" + e.Name + " -= a0);");

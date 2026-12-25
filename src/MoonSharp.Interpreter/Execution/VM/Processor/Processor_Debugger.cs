@@ -601,9 +601,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// </summary>
 		internal bool CalledAsTailCall(WatchItem frame)
 		{
-			int address = frame.RetAddress, caller = frame.FrameIndex + 1;
+			return frame.FrameIndex >= 0 && frame.Address >= 0 && ReturnsFromTailCall(frame.RetAddress, frame.FrameIndex + 1);
+		}
 
-			if (frame.FrameIndex < 0 || frame.Address < 0 || address < 1 || caller >= m_ExecutionStack.Count)
+		/// <summary>
+		/// True when the frame <paramref name="level"/> levels below the top is a Lua function whose last act was the
+		/// tail call of the Lua function above it. Lua has no such frame, and debug.getinfo does not count it.
+		/// </summary>
+		private bool EndedInTailCall(int level)
+		{
+			if (level < 1 || level >= m_ExecutionStack.Count)
+				return false;
+
+			ref CallStackItem callee = ref m_ExecutionStack.Peek(level - 1);
+
+			return callee.ClrFunction == null && callee.Continuation == null && m_ExecutionStack.Peek(level).ClrFunction == null
+				&& ReturnsFromTailCall(callee.ReturnAddress, level);
+		}
+
+		private bool ReturnsFromTailCall(int address, int caller)
+		{
+			if (address < 1 || caller >= m_ExecutionStack.Count)
 				return false;
 
 			// Register code returns from a tail call to one place, in every chunk.

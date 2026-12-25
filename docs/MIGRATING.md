@@ -381,6 +381,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [`pcall` of a library function names its library in a wrong argument](#pcall-of-a-library-function-names-its-library-in-a-wrong-argument)
 - [Syntax errors name what is missing, as Lua does](#syntax-errors-name-what-is-missing-as-lua-does)
 - [The levels of `error` do not count a function that ended in a tail call](#the-levels-of-error-do-not-count-a-function-that-ended-in-a-tail-call)
+- [`debug.getinfo` does not count a function that ended in a tail call](#debuggetinfo-does-not-count-a-function-that-ended-in-a-tail-call)
 - [Errors have fields for what tools read from the text](#errors-have-fields-for-what-tools-read-from-the-text)
 
 </details>
@@ -2520,9 +2521,9 @@ Where an answer differs from Lua 5.2:
   `@`, not cut to 60 characters.
 - Option `L` is accepted and adds no `activelines`.
 - `nups` counts `_ENV` for every function, as `debug.getupvalue` does (its last upvalue, when the function uses no global).
-- A tail call keeps the caller's frame, so the caller is still a level and
-  `istailcall` is false. It is true once the VM replaced the frame (deep tail
-  recursion) and for a file that `dofile` runs.
+- A function that ended in a tail call is no level and the function it called says
+  `istailcall`, as in Lua ("`debug.getinfo` does not count a function that ended in a
+  tail call", below).
 - `currentline` is the line where the statement starts, also for a call inside a
   table constructor over several lines. With `ScriptOptions.UseLuaErrorLocations`
   it is Lua's line.
@@ -5467,10 +5468,25 @@ is the function that called `check`. Here the frame stays (below `ScriptOptions.
 
 **After:** `error` steps over a frame of a script's function whose call of another script's function was `return f(...)`: the position is
 the line that called `check`, or none where Lua has none (the caller is `pcall` or the start of a coroutine). `return error(m, 2)` and
-`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there. `debug.traceback` and `debug.getinfo`
-still list the frame ([docs/lua-differences.md](lua-differences.md)).
+`return pcall(f)` keep their frame, as in Lua, because the function called is a C function there.
 
 **Affected:** scripts and tests that compare the position in such a message. The library lunajson reports parse errors this way.
+
+## `debug.getinfo` does not count a function that ended in a tail call
+
+**Before:** after `local function log(m) return write(m) end`, `debug.getinfo(2, "Sl")` inside `write` was `log` at its `return`, and
+`debug.getinfo(1, "t").istailcall` was false. In Lua 5.2 and 5.5 `log` has no frame any more: level 2 is the function that called `log`.
+`debug.traceback()` listed `log` like any other function.
+
+**After:** the levels are Lua's, as `error` counts them (above): `log` is no level, `debug.getinfo(2, "Sl")` in `write` is the function
+that called `log`, with the line of that call, and `write` says `istailcall = true`. The level of `debug.traceback(msg, level)` counts
+the same way. The traceback itself still has the line of `log`, now with `(tail call)` behind it, where Lua writes
+`(...tail calls...)` and no line: the interpreter keeps that frame and Lua cannot, and `return spawn(x)` is often the line that the reader
+of an error looks for. The same with register code and on the stack engine, and across chunks.
+
+**Affected:** scripts that read a level of `debug.getinfo` through such a call: a helper written for Lua that reports "the caller's line"
+now reports the line Lua reports; one written against the old levels is one level off. Tools that parse a traceback meet the words
+`(tail call)` at the end of some lines.
 
 ## `require` names the module that does not compile
 

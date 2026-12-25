@@ -7,7 +7,7 @@ namespace JsEngine.Editor
 		[MenuItem("Assets/Create/TypeScript File", false, 80)]
 		static void NewTypeScript()
 		{
-			ProjectWindowUtil.CreateAssetWithContent("NewScript.ts", "export default class NewScript {\n    constructor(private self: any) { }\n\n    update(seconds: number): void {\n        this.self.transform.rotate(0, 90 * seconds, 0);\n    }\n}\n");
+			ProjectWindowUtil.CreateAssetWithContent("NewScript.ts", "export default class NewScript {\n    constructor(private self: JsBehaviour) { }\n\n    update(seconds: number): void {\n        this.self.transform.rotate(0, 90 * seconds, 0);\n    }\n}\n");
 		}
 
 		[MenuItem("Assets/Create/JavaScript File", false, 80)]

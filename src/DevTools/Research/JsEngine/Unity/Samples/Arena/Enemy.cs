@@ -9,6 +9,7 @@ namespace JsEngine.Samples
 	{
 		public int Health { get; private set; } = 30;
 		public float Speed = 2;
+		public Vector3 Goal; // the middle
 
 		public event Action<int> Damaged; // a script writes enemy.onDamaged(left => ..)
 

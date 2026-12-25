@@ -13,7 +13,7 @@
     <NoWarn>$(NoWarn);0436;0649;0067</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="*.cs;$(Package)/Runtime/**/*.cs;$(Package)/Components/**/*.cs;$(Package)/Editor/**/*.cs;$(Package)/Samples~/**/*.cs" />
+    <Compile Include="Program.cs;UnityStub.cs;$(Package)/Runtime/**/*.cs;$(Package)/Components/**/*.cs;$(Package)/Editor/**/*.cs;$(Package)/Samples~/**/*.cs" />
     <Analyzer Include="$(Package)/Runtime/Analyzers/JsEngine.Generator.dll" />
   </ItemGroup>
 </Project>

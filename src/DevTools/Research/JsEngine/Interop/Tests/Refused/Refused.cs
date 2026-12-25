@@ -24,4 +24,5 @@ public class Other { }
 [JsExport] public struct WithText { public string Text; }
 [JsExport] public class OfT<T> { }
 
-namespace Named { [JsExport] public class Map { } }
+namespace Named { [JsExport] public class Map { } [JsExport] public class Twice { } }
+namespace Other { [JsExport] public class Twice { } }

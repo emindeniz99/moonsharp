@@ -8,7 +8,7 @@ using MoonSharp.Interpreter.Interop;
 
 namespace JsEngine.Generator
 {
-	sealed class Writer
+	sealed partial class Writer
 	{
 		readonly Types m_Types;
 		readonly Action<ISymbol, string> m_LeftOut;
@@ -54,6 +54,10 @@ namespace JsEngine.Generator
 
 			Line("internal static class JsExports");
 			Line("{");
+
+			if (IsForEditor(compilation))
+				Line("public const string Declarations = " + Types.Quote(Declarations(exported)) + ";");
+
 			Line("// Gives a script everything that this assembly exports.");
 			Line("public static void AddTo(global::JsEngine.Engine engine)");
 			Line("{");
@@ -268,7 +272,7 @@ namespace JsEngine.Generator
 			Line("sealed class " + name + " : JsClass");
 			Line("{");
 			int head = m_Out.Length;
-
+			BeginDeclaration(t);
 			Constructors(t);
 
 			foreach (IGrouping<string, IMethodSymbol> group in t.GetMembers().OfType<IMethodSymbol>().Where(IsForScripts).Where(m => ScriptName(m) != null).GroupBy(m => (m.IsStatic ? "static " : "") + ScriptName(m)))
@@ -290,6 +294,7 @@ namespace JsEngine.Generator
 					Event(e);
 			}
 
+			EndDeclaration();
 			structs = m_Types.Structs.Count;
 			string body = m_Out.ToString(head, m_Out.Length - head);
 			m_Out.Length = head;
@@ -451,6 +456,7 @@ namespace JsEngine.Generator
 
 			Begin(out int number);
 			m_Setup.Add("m.Method(" + number + ", " + Types.Quote(ScriptName(methods[0])) + ", " + overloads.Min(o => o.Least) + (methods[0].IsStatic ? ", true" : "") + ");");
+			Declare(ScriptName(methods[0]), overloads);
 			Self(methods[0]);
 			Choose(overloads, Call);
 			Line("}");
@@ -465,9 +471,13 @@ namespace JsEngine.Generator
 				: t.InstanceConstructors.Where(IsForScripts).Select(Plan).Where(o => o != null).ToList();
 
 			if (overloads.Count == 0)
+			{
+				DeclareNoConstructor();
 				Line("return c.NoConstructor();");
+			}
 			else
 			{
+				Declare("constructor", overloads);
 				Line("if (!c.IsNew) return c.NeedsNew();");
 				Choose(overloads, Call);
 			}
@@ -587,6 +597,7 @@ namespace JsEngine.Generator
 			if (!Take(m, name))
 				return;
 
+			DeclareProperty(m, name, type, reads, writes);
 			int getter = -1, setter = -1;
 			Begin(out getter);
 
@@ -632,6 +643,7 @@ namespace JsEngine.Generator
 			if (!Take(e, name))
 				return;
 
+			DeclareEvent(e, name);
 			Begin(out int number);
 			m_Setup.Add("m.Method(" + number + ", " + Types.Quote(name) + ", 1" + (e.IsStatic ? ", true" : "") + ");");
 			Self(e);

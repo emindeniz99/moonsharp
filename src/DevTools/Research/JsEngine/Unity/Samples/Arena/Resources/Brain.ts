@@ -4,6 +4,7 @@ import { towards } from "./steering.js";
 interface Enemy {
     readonly health: number;
     speed: number;
+    goal: { x: number, y: number, z: number };
     hit(damage: number): void;
     onDamaged(f: (left: number) => void): () => void;
 }
@@ -19,7 +20,7 @@ export default class Brain {
 
     update(seconds: number): void {
         const { transform } = this.self;
-        const [position, arrived] = towards(transform.position, { x: 0, y: 0, z: 0 }, this.enemy.speed * seconds);
+        const [position, arrived] = towards(transform.position, this.enemy.goal, this.enemy.speed * seconds);
         transform.position = position;
         this.wait -= seconds;
 

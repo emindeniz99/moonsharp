@@ -11,6 +11,7 @@ namespace JsEngine.Generator
 	sealed class Types
 	{
 		public readonly List<INamedTypeSymbol> Exported = new List<INamedTypeSymbol>();
+		public readonly HashSet<INamedTypeSymbol> Elsewhere = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default); // that an assembly we refer to exports
 		public readonly List<INamedTypeSymbol> Structs = new List<INamedTypeSymbol>(); // that generated code reads or writes
 		public readonly List<INamedTypeSymbol> Delegates = new List<INamedTypeSymbol>();
 
@@ -25,7 +26,7 @@ namespace JsEngine.Generator
 
 		public bool IsExported(ITypeSymbol t)
 		{
-			return t is INamedTypeSymbol && (Exported.Contains(t, SymbolEqualityComparer.Default) || Attribute(t, "JsExportAttribute") != null);
+			return t is INamedTypeSymbol && (Exported.Contains(t, SymbolEqualityComparer.Default) || Elsewhere.Contains((INamedTypeSymbol)t) || Attribute(t, "JsExportAttribute") != null);
 		}
 
 		// The name for scripts: that of the attribute, or the C# name; members begin with a small letter.

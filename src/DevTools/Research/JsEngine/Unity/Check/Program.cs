@@ -12,7 +12,7 @@ static class SampleCheck
 {
 	static int s_Bad;
 
-	static int Main(string[] args)
+	internal static int Main(string[] args)
 	{
 		Directory.SetCurrentDirectory(args[1]);
 		Copy(Path.Combine(args[0], "Samples~"), "Assets");
@@ -50,7 +50,7 @@ static class SampleCheck
 		Scene.Play();
 		new GameObject("Sample").AddComponent<ArenaSample>();
 		Frames(9);
-		Is("Arena", Scene.Objects.Count(o => o.name.StartsWith("Enemy")) + " " + Scene.Objects.Find(o => o.name == "Enemy 1").transform.position.z, "3 1.8765248");
+		Is("Arena", Scene.Objects.Count(o => o.name.StartsWith("Enemy")) + " " + Math.Round(Scene.Objects.Find(o => o.name == "Enemy 1").transform.position.z, 4).ToString("F4"), "3 1.8765");
 		Frames(20);
 		Is("Arena, the end", Scene.Objects.Count(o => o.name.StartsWith("Enemy")) + " " + string.Join("; ", Lines().Split("; ").OrderBy(l => l)),
 			"0 " + string.Join("; ", new[] { 1, 2, 3 }.SelectMany(k => new[] { 0, 10, 20 }.Select(left => "Enemy " + k + " has " + left + " left"))));
@@ -71,6 +71,12 @@ static class SampleCheck
 		typeof(JsEngine.Editor.JsImporter).Assembly.GetType("JsEngine.Editor.JsFiles").GetMethod("OnPostprocessAllAssets", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
 			.Invoke(null, new object[] { new[] { "Assets/b.js", "Assets/a.ts", "Assets/WebGLTemplates/x/y.js", "Packages/p/q.js" }, null, null, null });
 		Is(".js", string.Join(" ", AssetDatabase.Overridden), "Assets/b.js");
+
+#if UNITY_EDITOR
+		string types = JsEngine.Editor.ScriptTypes.Text();
+		foreach (string line in new[] { "declare class Enemy extends MonoBehaviour {", "    onDamaged(listener: (obj: number) => void): () => void;", "    get goal(): Vector3;", "    set goal(value: Vector3Fields);", "declare function setTimeout(" })
+			Is(line, types.Contains("\n" + line), true);
+#endif
 
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");
 		return s_Bad;

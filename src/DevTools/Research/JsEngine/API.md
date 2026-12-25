@@ -211,7 +211,7 @@ var target = engine.Run("boss.target").To<Enemy>();      // and an object of C# 
 [Unity](Unity) is the package; its [README](Unity/README.md) is what a game's author reads. `Unity/stage.sh OUT ZIP` writes it, as a folder and as a zip for `Packages`. `Unity/check.sh` checks it,
 with `UNITY_DATA` also with Unity's own compilers and assemblies, which are never in the repository.
 
-- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the four public types below, and `JsEngine.Editor` with the importer.
+- **Three assemblies:** `JsEngine`, which does not refer to Unity, `JsEngine.Unity` with the three public types below, and `JsEngine.Editor` with the importer.
 - **`JsFile`**, the asset for a `.js` or `.ts` file, and not `TextAsset`: it knows its path, for errors and for links in the Console, and holds the files that it imports, so a player needs no list of modules.
 - **`JsGame`**, the engine that all components share, and not one engine for each: a hundred enemies would be a hundred standard libraries. It has `Engine`, `Options`, `Add(exports)` and `Import(file)`.
 - **`JsBehaviour`**, the component: one object of the file's default class for each.

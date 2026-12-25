@@ -155,13 +155,15 @@ namespace UnityEngine
 	}
 }
 
+namespace UnityEditor.Callbacks { public class DidReloadScripts : System.Attribute { } }
+
 namespace UnityEditor
 {
 	public class MenuItem : Attribute { public MenuItem(string itemName, bool isValidateFunction, int priority) { } }
 	public static class ProjectWindowUtil { public static void CreateAssetWithContent(string filename, string content) { } }
 	public class AssetPostprocessor { }
 	public class AssetImporter { public static AssetImporter GetAtPath(string path) { return null; } }
-	public static class AssetDatabase { public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
+	public static class AssetDatabase { public static void Refresh() { } public static readonly List<string> Overridden = new List<string>(); public static void SetImporterOverride<T>(string path) where T : AssetImporter { Overridden.Add(path); } }
 }
 
 namespace UnityEditor.AssetImporters

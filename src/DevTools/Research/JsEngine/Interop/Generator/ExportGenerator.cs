@@ -29,11 +29,13 @@ namespace JsEngine.Generator
 
 			var types = new Types();
 
-			foreach (AttributeData a in compilation.Assembly.GetAttributes())
-				if (a.AttributeClass != null && a.AttributeClass.ToDisplayString() == "JsEngine.JsExportAttribute" && a.ConstructorArguments.Length == 1)
-					foreach (TypedConstant t in a.ConstructorArguments[0].Values)
-						if (t.Value is INamedTypeSymbol named)
-							Add(types.Exported, named);
+			foreach (INamedTypeSymbol t in TypesOf(compilation.Assembly))
+				Add(types.Exported, t);
+
+			// Such as those of Unity, which JsEngine.Unity exports: our members may have them, and AddTo of that assembly adds them.
+			foreach (IAssemblySymbol other in compilation.SourceModule.ReferencedAssemblySymbols)
+				if (other.Modules.Any(m => m.ReferencedAssemblies.Any(r => r.Name == "JsEngine")))
+					types.Elsewhere.UnionWith(TypesOf(other));
 
 			Find(compilation.Assembly.GlobalNamespace, types.Exported);
 
@@ -42,6 +44,7 @@ namespace JsEngine.Generator
 
 			var writer = new Writer(types, (member, reason) => Report(context, member, reason));
 			var ready = new List<INamedTypeSymbol>();
+			var names = new Dictionary<string, INamedTypeSymbol>();
 
 			foreach (INamedTypeSymbol t in types.Exported.OrderBy(t => t.ToDisplayString(), System.StringComparer.Ordinal).ToList())
 			{
@@ -55,6 +58,14 @@ namespace JsEngine.Generator
 					reason = "JavaScript has a " + Types.NameOf(t) + " of its own; [JsName] gives it another name";
 				else if (t.TypeKind == TypeKind.Struct || t.TypeKind == TypeKind.Delegate)
 					types.KindOf(t, out reason);
+
+				if (reason == null && t.TypeKind != TypeKind.Delegate)
+				{
+					if (names.TryGetValue(Types.NameOf(t), out INamedTypeSymbol first))
+						reason = first.ToDisplayString() + " has the same name for scripts; [JsName] gives it another one";
+					else
+						names[Types.NameOf(t)] = t;
+				}
 
 				if (reason != null)
 					context.ReportDiagnostic(Diagnostic.Create(s_Type, Place(t), t.ToDisplayString(), reason));
@@ -73,6 +84,13 @@ namespace JsEngine.Generator
 		}
 
 		readonly Dictionary<string, List<string>> m_Foreign = new Dictionary<string, List<string>>();
+
+		// The types that an assembly names in its attributes.
+		static IEnumerable<INamedTypeSymbol> TypesOf(IAssemblySymbol assembly)
+		{
+			return assembly.GetAttributes().Where(a => a.AttributeClass != null && a.AttributeClass.ToDisplayString() == "JsEngine.JsExportAttribute" && a.ConstructorArguments.Length == 1)
+				.SelectMany(a => a.ConstructorArguments[0].Values).Select(v => v.Value).OfType<INamedTypeSymbol>();
+		}
 
 		static int Depth(INamedTypeSymbol t)
 		{

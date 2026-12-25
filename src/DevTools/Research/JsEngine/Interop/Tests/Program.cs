@@ -5,7 +5,7 @@ using Game;
 using JsEngine;
 using JsEngine.Generated;
 
-static class Program
+static class BorderTests
 {
 	static int s_Bad, s_All;
 
@@ -77,7 +77,7 @@ static class Program
 		return new WeakReference(enemy);
 	}
 
-	static int Main()
+	internal static int Main()
 	{
 		s_Script = Make(1000);
 		var enemy = new Enemy { Name = "orc" };

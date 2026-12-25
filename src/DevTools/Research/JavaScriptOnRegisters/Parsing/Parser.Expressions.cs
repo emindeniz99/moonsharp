@@ -61,7 +61,7 @@ namespace JsEngine.Parsing
 			}
 
 			CheckCover(start);
-			return Finish(new SequenceExpression { Expressions = Take<Expression>(mark) }, start);
+			return Finish(new SequenceExpression { Expressions = TakeExpressions(mark) }, start);
 		}
 
 		Expression ParseMaybeAssign(bool noIn)
@@ -481,7 +481,7 @@ namespace JsEngine.Parsing
 					Expect(T.Comma);
 			}
 
-			Expression[] arguments = Take<Expression>(mark);
+			Expression[] arguments = TakeExpressions(mark);
 			Expect(T.RParen);
 			return arguments;
 		}
@@ -1047,7 +1047,7 @@ namespace JsEngine.Parsing
 				Array.Resize(ref raw, count);
 			}
 
-			return Finish(new TemplateLiteral { Cooked = cooked, Raw = raw, Expressions = Take<Expression>(mark) }, start);
+			return Finish(new TemplateLiteral { Cooked = cooked, Raw = raw, Expressions = TakeExpressions(mark) }, start);
 		}
 
 		Expression ParseArrayLiteral()
@@ -1083,7 +1083,7 @@ namespace JsEngine.Parsing
 					Expect(T.Comma);
 			}
 
-			var n = new ArrayExpression { Elements = Take<Expression>(mark), CommaAfterSpread = commaAfterSpread };
+			var n = new ArrayExpression { Elements = TakeExpressions(mark), CommaAfterSpread = commaAfterSpread };
 			Expect(T.RBracket);
 			return Finish(n, start);
 		}
@@ -1290,7 +1290,7 @@ namespace JsEngine.Parsing
 				trailingComma = L.Kind == T.RParen;
 			}
 
-			return Take<Expression>(mark);
+			return TakeExpressions(mark);
 		}
 
 		void FailTyped(int at)

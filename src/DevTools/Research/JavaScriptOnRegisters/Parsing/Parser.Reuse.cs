@@ -7,24 +7,40 @@ using System;
 
 namespace JsEngine.Parsing
 {
-	enum Pool : byte { Identifier, Member, Call, Number, String, Binary, Assignment, Statement, Return, If, Block, Declaration, Declarator, Unary, Property, Conditional, This }
+	enum Pool : byte
+	{
+		Identifier, Member, Call, Number, String, Binary, Assignment, Statement, Return, If, Block, Declaration, Declarator, Unary, Property, Conditional, This,
+		Expressions1, Expressions2, Expressions3, Statements1, Statements2, Statements3, // arrays of so many
+		Scope, Variable, // the compiler, late functions and evals keep these, so only those of a checked function come back
+	}
 
 	/// <summary>What a parser works in, for the next one. An engine holds it weakly between two of them.</summary>
 	internal sealed class ParserRoom
 	{
-		public const int Pools = (int)Pool.This + 1;
-		public readonly Node[][] Nodes = new Node[Pools][];
+		public const int Pools = (int)Pool.Variable + 1, Few = 3;
+		public readonly NodePool[] Nodes = new NodePool[(int)Pool.Statements3 + 1];
+		public Scope[] Scopes = new Scope[16];
+		public Variable[] Variables = new Variable[16];
 		public readonly int[] Count = new int[Pools], Used = new int[Pools];
 		public char[] Chars;
 
+		// What a parser counts itself.
+		public Identifier[] Uses = new Identifier[256];
+		public Scope[] UsedIn = new Scope[256], Opened = new Scope[16];
+		public Held[] Stack = new Held[32];
+
 		public ParserRoom()
 		{
-			for (int k = 0; k < Pools; k++)
-				Nodes[k] = new Node[16];
+			for (int k = 0; k < Nodes.Length; k++)
+				Nodes[k] = new NodePool();
 		}
 
 		/// <summary>No tree that was made here is looked at any more.</summary>
-		public void Reset() { Array.Clear(Used, 0, Pools); }
+		public void Reset()
+		{
+			Array.Clear(Used, 0, Pools);
+			Count[(int)Pool.Scope] = Count[(int)Pool.Variable] = 0;
+		}
 
 		public char[] CharsFor(string source)
 		{
@@ -35,11 +51,38 @@ namespace JsEngine.Parsing
 		}
 	}
 
+	/// <summary>A node in an array: to put it there does not ask whether the array is one of nodes.</summary>
+	internal struct Held { public Node Node; }
+
+	internal struct HeldList { public Expression[] Expressions; public Statement[] Statements; }
+
+	/// <summary>A class and no array of arrays: the first use of such a type costs IL2CPP a million instructions.</summary>
+	internal sealed class NodePool
+	{
+		public Held[] Nodes = new Held[16];
+		public HeldList[] Lists; // of a pool of lists
+	}
+
 	internal sealed partial class Parser
 	{
+		static readonly Expression[] s_NoExpressions = new Expression[0];
+		static readonly Statement[] s_NoStatements = new Statement[0];
+
 		readonly ParserRoom m_Room; // null: the tree stays
 		int[] m_Marks = new int[4 * ParserRoom.Pools];
 		int m_MarkCount;
+
+		// They may have grown.
+		void KeepLists()
+		{
+			if (m_Room == null)
+				return;
+
+			m_Room.Uses = m_Refs;
+			m_Room.UsedIn = m_RefScopes;
+			m_Room.Opened = m_Scopes;
+			m_Room.Stack = m_Stack;
+		}
 
 		Node Again(Pool kind)
 		{
@@ -53,7 +96,7 @@ namespace JsEngine.Parsing
 				return null;
 
 			used[(int)kind] = at + 1;
-			return m_Room.Nodes[(int)kind][at];
+			return m_Room.Nodes[(int)kind].Nodes[at].Node;
 		}
 
 		void Keep(Pool kind, Node n)
@@ -61,13 +104,13 @@ namespace JsEngine.Parsing
 			if (m_Room == null)
 				return;
 
-			ref Node[] nodes = ref m_Room.Nodes[(int)kind];
+			ref Held[] nodes = ref m_Room.Nodes[(int)kind].Nodes;
 			int at = m_Room.Count[(int)kind]++;
 
 			if (at == nodes.Length)
 				Array.Resize(ref nodes, 2 * at);
 
-			nodes[at] = n;
+			nodes[at].Node = n;
 			m_Room.Used[(int)kind] = at + 1;
 		}
 
@@ -89,8 +132,11 @@ namespace JsEngine.Parsing
 
 		void BackTo(int mark)
 		{
-			if (m_Room != null)
-				Array.Copy(m_Marks, mark, m_Room.Used, 0, ParserRoom.Pools);
+			if (m_Room == null)
+				return;
+
+			Array.Copy(m_Marks, mark, m_Room.Used, 0, ParserRoom.Pools);
+			m_Room.Used[(int)Pool.Scope]++; // the function's own is the first one, and stays
 		}
 
 		Identifier NewIdentifier(string name)
@@ -361,6 +407,116 @@ namespace JsEngine.Parsing
 				n.Parenthesized = false;
 
 			return n;
+		}
+
+		// ---- lists of a few nodes ----
+
+		Expression[] TakeExpressions(int mark)
+		{
+			int count = m_Sp - mark;
+			Expression[] list = count == 0 ? s_NoExpressions : count > ParserRoom.Few || m_Room == null ? new Expression[count] : ExpressionsAgain(count);
+
+			for (int k = 0; k < count; k++)
+				list[k] = (Expression)m_Stack[mark + k].Node;
+
+			m_Sp = mark;
+			return list;
+		}
+
+		Statement[] TakeStatements(int mark)
+		{
+			int count = m_Sp - mark;
+			Statement[] list = count == 0 ? s_NoStatements : count > ParserRoom.Few || m_Room == null ? new Statement[count] : StatementsAgain(count);
+
+			for (int k = 0; k < count; k++)
+				list[k] = (Statement)m_Stack[mark + k].Node;
+
+			m_Sp = mark;
+			return list;
+		}
+
+		Expression[] ExpressionsAgain(int count)
+		{
+			int pool = (int)Pool.Expressions1 + count - 1, at = m_Room.Used[pool]++;
+			ref HeldList[] lists = ref m_Room.Nodes[pool].Lists;
+
+			if (at < m_Room.Count[pool])
+				return lists[at].Expressions;
+
+			Grow(ref lists, at);
+			m_Room.Count[pool]++;
+			return lists[at].Expressions = new Expression[count];
+		}
+
+		Statement[] StatementsAgain(int count)
+		{
+			int pool = (int)Pool.Statements1 + count - 1, at = m_Room.Used[pool]++;
+			ref HeldList[] lists = ref m_Room.Nodes[pool].Lists;
+
+			if (at < m_Room.Count[pool])
+				return lists[at].Statements;
+
+			Grow(ref lists, at);
+			m_Room.Count[pool]++;
+			return lists[at].Statements = new Statement[count];
+		}
+
+		static void Grow(ref HeldList[] lists, int at)
+		{
+			if (lists == null)
+				lists = new HeldList[16];
+			else if (at == lists.Length)
+				Array.Resize(ref lists, 2 * at);
+		}
+
+		// ---- scopes and variables ----
+
+		Scope NewScope()
+		{
+			if (!m_MakesLate)
+				return new Scope();
+
+			int at = m_Room.Used[(int)Pool.Scope]++;
+
+			if (at < m_Room.Count[(int)Pool.Scope])
+			{
+				m_Room.Scopes[at].Clear();
+				return m_Room.Scopes[at];
+			}
+
+			if (at == m_Room.Scopes.Length)
+				Array.Resize(ref m_Room.Scopes, 2 * at);
+
+			m_Room.Count[(int)Pool.Scope]++;
+			return m_Room.Scopes[at] = new Scope();
+		}
+
+		Variable Add(Scope scope, string name, VariableKind kind, int declared)
+		{
+			if (!m_MakesLate)
+				return scope.Add(new Variable { Name = name, Kind = kind, Declared = declared });
+
+			int at = m_Room.Used[(int)Pool.Variable]++;
+			Variable v;
+
+			if (at < m_Room.Count[(int)Pool.Variable])
+			{
+				v = m_Room.Variables[at];
+				v.Clear();
+			}
+			else
+			{
+				if (at == m_Room.Variables.Length)
+					Array.Resize(ref m_Room.Variables, 2 * at);
+
+				m_Room.Count[(int)Pool.Variable]++;
+				m_Room.Variables[at] = v = new Variable();
+			}
+
+			v.Name = name;
+			v.Kind = kind;
+			v.Declared = declared;
+			return scope.Add(v);
 		}
 	}
 }

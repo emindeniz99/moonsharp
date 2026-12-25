@@ -167,6 +167,15 @@ namespace JsEngine.Parsing
 		/// <summary>A var or function of a text of eval: it is one of the function around the call, or of the global object, and no name finds it here.</summary>
 		public bool IsOutside;
 		internal Variable Body; // of a parameter: the one that has it in StartsAs
+
+		/// <summary>As a new one.</summary>
+		internal void Clear()
+		{
+			Declared = Writes = 0;
+			Captured = Assigned = PerRound = NeedsCheck = Used = IsImport = IsExternal = IsGlobal = PlainFunction = StartsAsArguments = IsOutside = false;
+			Holder = StartsAs = Body = null;
+			Slot = LastVar = -1;
+		}
 	}
 
 	/// <summary>Names are one string each, so two names are equal when they are the same object.</summary>
@@ -285,9 +294,28 @@ namespace JsEngine.Parsing
 			return null;
 		}
 
-		internal Variable Add(string name, VariableKind kind, int declared)
+		internal Variable Add(string name, VariableKind kind, int declared) { return Add(new Variable { Name = name, Kind = kind, Declared = declared }); }
+
+		/// <summary>As a new one, but with the arrays that it has.</summary>
+		internal void Clear()
 		{
-			var v = new Variable { Name = name, Kind = kind, Scope = this, Declared = declared };
+			Count = FunctionCount = Start = EvalAt = ArgumentsGoOut = BodyStart = 0;
+			Hoisted = ClassMember = IsAroundLate = HasEval = DeclaresByEval = IsEval = UsesArguments = UsesThis = UsesNewTarget = UsesSuper = ArrowsUseThis = false;
+			Dynamic = BodyDynamic = null;
+			m_ByName = null;
+		}
+
+		/// <summary>Of a checked function: its variables are those of other scopes now.</summary>
+		internal void Forget()
+		{
+			Count = FunctionCount = 0;
+			m_ByName = null;
+		}
+
+		internal Variable Add(Variable v)
+		{
+			string name = v.Name;
+			v.Scope = this;
 
 			if (Variables == null)
 				Variables = new Variable[4];

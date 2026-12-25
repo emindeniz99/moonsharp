@@ -38,19 +38,30 @@ namespace JsEngine.Parsing
 		uint[] m_Hashes = new uint[256];
 		T[] m_Kinds = new T[256]; // the reserved word that it is, or T.Name
 		int m_Count;
+		char[] m_Text = new char[2048]; // all names, one after another, and where the one of each slot begins: a character of an array needs no call in IL2CPP code
+		int[] m_Starts = new int[256];
+		int m_End;
+
+		public const uint HashStart = 2166136261, HashFactor = 16777619;
 
 		public string Intern(char[] text, int start, int length, out T kind)
 		{
-			uint hash = 2166136261;
+			uint hash = HashStart;
 
 			for (int i = start; i < start + length; i++)
-				hash = (hash ^ text[i]) * 16777619;
+				hash = (hash ^ text[i]) * HashFactor;
 
+			return Intern(text, start, length, hash, out kind);
+		}
+
+		// The lexer makes the hash while it looks for the end of a name.
+		public string Intern(char[] text, int start, int length, uint hash, out T kind)
+		{
 			int mask = m_Slots.Length - 1, at = (int)hash & mask;
 
 			for (; m_Slots[at] != null; at = (at + 1) & mask)
 			{
-				if (m_Hashes[at] == hash && IsSame(m_Slots[at], text, start, length))
+				if (m_Hashes[at] == hash && m_Slots[at].Length == length && IsSame(m_Starts[at], text, start, length))
 				{
 					kind = m_Kinds[at];
 					return m_Slots[at];
@@ -62,6 +73,13 @@ namespace JsEngine.Parsing
 			m_Slots[at] = s;
 			m_Hashes[at] = hash;
 			m_Kinds[at] = kind;
+			m_Starts[at] = m_End;
+
+			if (m_End + length > m_Text.Length)
+				Array.Resize(ref m_Text, Math.Max(2 * m_Text.Length, m_End + length));
+
+			Array.Copy(text, start, m_Text, m_End, length);
+			m_End += length;
 
 			if (++m_Count * 2 > m_Slots.Length)
 				Grow();
@@ -69,15 +87,12 @@ namespace JsEngine.Parsing
 			return s;
 		}
 
-		static bool IsSame(string name, char[] text, int start, int length)
+		bool IsSame(int at, char[] text, int start, int length)
 		{
-			string s = name; // not a ReadOnlySpan: Mono 6.8 has another indexer for it than netstandard2.1 says
+			char[] names = m_Text;
 
-			if (s.Length != length)
-				return false;
-
-			for (int i = 0; i < s.Length; i++)
-				if (s[i] != text[start + i])
+			for (int i = 0; i < length; i++)
+				if (names[at + i] != text[start + i])
 					return false;
 
 			return true;
@@ -105,10 +120,12 @@ namespace JsEngine.Parsing
 			string[] slots = m_Slots;
 			uint[] hashes = m_Hashes;
 			T[] kinds = m_Kinds;
+			int[] starts = m_Starts;
 			int size = 2 * slots.Length, mask = size - 1;
 			m_Slots = new string[size];
 			m_Hashes = new uint[size];
 			m_Kinds = new T[size];
+			m_Starts = new int[size];
 
 			for (int k = 0; k < slots.Length; k++)
 			{
@@ -123,6 +140,7 @@ namespace JsEngine.Parsing
 				m_Slots[at] = slots[k];
 				m_Hashes[at] = hashes[k];
 				m_Kinds[at] = kinds[k];
+				m_Starts[at] = starts[k];
 			}
 		}
 	}
@@ -328,11 +346,18 @@ namespace JsEngine.Parsing
 			NewlineBefore = false;
 			Escaped = false;
 			LegacyOctal = false;
-			Value = null;
-			SkipSpace();
+			// Value stays: only what has one is asked for it.
 
 			char[] s = m_Chars;
 			int length = m_End;
+
+			if (m_Pos < length && s[m_Pos] == ' ')
+				m_Pos++;
+
+			// Most often there is no more.
+			if (m_Pos < length && (s[m_Pos] <= ' ' || s[m_Pos] >= 0x80 || s[m_Pos] == '/' || HtmlComments && (s[m_Pos] == '<' || s[m_Pos] == '-')))
+				SkipSpace();
+
 			Start = m_Pos;
 			m_AnyToken = true;
 
@@ -348,15 +373,17 @@ namespace JsEngine.Parsing
 			if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$')
 			{
 				int i = m_Pos + 1;
+				uint hash = (NameTable.HashStart ^ c) * NameTable.HashFactor;
 
 				while (i < length)
 				{
 					char d = s[i];
 
-					if ((d >= 'a' && d <= 'z') || (d >= 'A' && d <= 'Z') || (d >= '0' && d <= '9') || d == '_' || d == '$')
-						i++;
-					else
+					if (!((d >= 'a' && d <= 'z') || (d >= 'A' && d <= 'Z') || (d >= '0' && d <= '9') || d == '_' || d == '$'))
 						break;
+
+					hash = (hash ^ d) * NameTable.HashFactor;
+					i++;
 				}
 
 				if (i < length && (s[i] == '\\' || s[i] >= 0x80))
@@ -366,7 +393,7 @@ namespace JsEngine.Parsing
 				}
 
 				m_Pos = End = i;
-				Value = m_Names.Intern(s, Start, i - Start, out Kind);
+				Value = m_Names.Intern(s, Start, i - Start, hash, out Kind);
 				return;
 			}
 
@@ -744,6 +771,8 @@ namespace JsEngine.Parsing
 
 		// ---- numbers -----------------------------------------------------------------------------------------------
 
+		static readonly double[] s_Powers = { 1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15 };
+
 		void ReadNumber()
 		{
 			string s = m_Src;
@@ -837,8 +866,8 @@ namespace JsEngine.Parsing
 				}
 			}
 
-			bool clean = true, isInteger = true;
-			int start = i;
+			bool clean = true, isInteger = true, hasExponent = false;
+			int start = i, dot = -1;
 
 			if (!Digits(ref i, ref clean, true) && c != '.') { Fail("Invalid or unexpected token", m_Pos); return; }
 
@@ -853,6 +882,7 @@ namespace JsEngine.Parsing
 			if (At(i) == '.')
 			{
 				isInteger = false;
+				dot = i;
 				i++;
 
 				if (At(i) == '_') { Fail("Numeric separators are not allowed here", i); return; }
@@ -863,6 +893,7 @@ namespace JsEngine.Parsing
 			if (At(i) == 'e' || At(i) == 'E')
 			{
 				isInteger = false;
+				hasExponent = true;
 				i++;
 
 				if (At(i) == '+' || At(i) == '-')
@@ -885,6 +916,17 @@ namespace JsEngine.Parsing
 
 				Number = value;
 			}
+			else if (dot >= 0 && !hasExponent && clean && i - start <= 16)
+			{
+				// 0.25: both are exact, so their quotient is the nearest number.
+				long value = 0;
+
+				for (int k = start; k < i; k++)
+					if (k != dot)
+						value = value * 10 + (m_Chars[k] - '0');
+
+				Number = value / s_Powers[i - dot - 1];
+			}
 			else
 			{
 				string text = clean ? s.Substring(start, i - start) : Clean(start, i);
@@ -899,11 +941,11 @@ namespace JsEngine.Parsing
 		// Decimal digits with single underscores between them.
 		bool Digits(ref int i, ref bool clean, bool isWhole = false)
 		{
-			string s = m_Src;
+			char[] s = m_Chars;
 			int from = i;
 			bool separator = false;
 
-			for (; i < s.Length; i++)
+			for (; i < m_End; i++)
 			{
 				if (s[i] == '_')
 				{
@@ -958,17 +1000,17 @@ namespace JsEngine.Parsing
 
 		void ReadString(char quote)
 		{
-			string s = m_Src;
+			char[] s = m_Chars;
 			int i = m_Pos + 1;
 			int from = i;
 
 			// the usual string has no escape
-			while (i < s.Length && s[i] != quote && s[i] != '\\' && s[i] != '\n' && s[i] != '\r')
+			while (i < m_End && s[i] != quote && s[i] != '\\' && s[i] != '\n' && s[i] != '\r')
 				i++;
 
-			if (i < s.Length && s[i] == quote)
+			if (i < m_End && s[i] == quote)
 			{
-				Value = s.Substring(from, i - from);
+				Value = m_Src.Substring(from, i - from);
 				Kind = T.String;
 				m_Pos = End = i + 1;
 				return;
@@ -979,7 +1021,7 @@ namespace JsEngine.Parsing
 
 			for (; ; )
 			{
-				if (i >= s.Length || s[i] == '\n' || s[i] == '\r')
+				if (i >= m_End || s[i] == '\n' || s[i] == '\r')
 				{
 					Fail("Unterminated string literal", Start);
 					return;

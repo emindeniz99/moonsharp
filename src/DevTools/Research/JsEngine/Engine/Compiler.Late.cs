@@ -160,8 +160,8 @@ namespace JsEngine
 			LateFunction late = f.Late;
 			late.FunctionKind = f.FunctionKind;
 			late.Start = f.Start;
-			var inner = new Compiler(m_Runtime, this, f.Scope, f.FunctionKind);
-			Many<Variable> around = inner.m_InRegisters;
+			Lists lists = m_Free.Count > 0 ? m_Free.Pop() : new Lists();
+			Many<Variable> around = lists.InRegisters;
 
 			foreach (Identifier id in late.Uses)
 			{
@@ -169,8 +169,8 @@ namespace JsEngine
 
 				if (v == null)
 				{
-					if (f.FunctionKind == FunctionKind.Arrow && id.Name == "arguments" && inner.HasArguments())
-						inner.CaptureOf(s_Arguments);
+					if (f.FunctionKind == FunctionKind.Arrow && id.Name == "arguments" && HasArguments())
+						TakeCell(lists, s_Arguments);
 
 					continue;
 				}
@@ -184,24 +184,42 @@ namespace JsEngine
 					v = v.Holder;
 
 				if (ByValue(v))
-					inner.ValueOf(v);
+					TakeValue(lists, v);
 				else
-					inner.CaptureOf(v);
+					TakeCell(lists, v);
 			}
 
 			if (f.FunctionKind == FunctionKind.Arrow && late.UsesThis)
 			{
-				if (inner.ThisIsInCell())
-					inner.CaptureOf(s_This);
+				if (ThisIsInCell())
+					TakeCell(lists, s_This);
 				else
-					inner.ValueOf(s_This);
+					TakeValue(lists, s_This);
 			}
 
-			var code = new LateCode { Function = late, File = m_LateFile, Around = around.ToArray(), Cells = inner.m_Captured.ToArray(), Values = inner.m_TakenVariables.ToArray(), Private = m_Private, Types = m_Types };
-			var made = new FunctionCode(code, name ?? "", inner.m_Captures.ToArray(), inner.m_Taken.ToArray());
-			inner.m_Lists.Clear();
-			m_Free.Push(inner.m_Lists);
+			var code = new LateCode { Function = late, File = m_LateFile, Around = around.ToArray(), Cells = lists.Captured.ToArray(), Values = lists.TakenVariables.ToArray(), Private = m_Private, Types = m_Types };
+			var made = new FunctionCode(code, name ?? "", lists.Captures.ToArray(), lists.Taken.ToArray());
+			lists.Clear();
+			m_Free.Push(lists);
 			return made;
+		}
+
+		void TakeCell(Lists lists, Variable v)
+		{
+			if (lists.Captured.IndexOf(v) >= 0)
+				return;
+
+			lists.Captures.Add(CellFor(v));
+			lists.Captured.Add(v);
+		}
+
+		void TakeValue(Lists lists, Variable v)
+		{
+			if (lists.TakenVariables.IndexOf(v) >= 0)
+				return;
+
+			lists.Taken.Add(ValueFor(v));
+			lists.TakenVariables.Add(v);
 		}
 
 		public static void CompileLate(Runtime runtime, FunctionCode code)

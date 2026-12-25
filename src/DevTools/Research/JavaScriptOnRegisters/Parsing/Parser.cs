@@ -75,11 +75,11 @@ namespace JsEngine.Parsing
 		Scope[] m_RefScopes;
 		int m_RefCount;
 		// every scope in the order of its start, for the parameters of an arrow function, which are read as an expression first
-		Scope[] m_Scopes = new Scope[16];
+		Scope[] m_Scopes;
 		int m_ScopeCount;
 
 		// lists under construction: the children of a node are pushed here and taken as an array of the exact size
-		Node[] m_Stack = new Node[32];
+		Held[] m_Stack;
 		int m_Sp;
 
 		// where the expression starts that may be the parameters of an arrow function
@@ -93,7 +93,7 @@ namespace JsEngine.Parsing
 		{
 			L = new Lexer(source, m_Names, options.Room != null ? options.Room.CharsFor(source) : null) { HtmlComments = !options.Module && !options.TypeScript, GoesOn = options.GoesOn };
 			m_Strict = options.Module;
-			m_MakesLate = options.Late;
+			m_MakesLate = options.Late && options.Room != null;
 
 			if (options.Outer != null)
 			{
@@ -120,8 +120,22 @@ namespace JsEngine.Parsing
 		{
 			m_Names = names;
 			m_Room = options.Room;
-			m_Refs = new Identifier[options.Late ? Math.Min(length / 8 + 16, 1024) : length / 8 + 16]; // about as many as a script that is not minified has
-			m_RefScopes = new Scope[m_Refs.Length];
+
+			if (m_Room != null)
+			{
+				m_Refs = m_Room.Uses;
+				m_RefScopes = m_Room.UsedIn;
+				m_Scopes = m_Room.Opened;
+				m_Stack = m_Room.Stack;
+			}
+			else
+			{
+				m_Refs = new Identifier[length / 8 + 16]; // about as many as a script that is not minified has
+				m_RefScopes = new Scope[m_Refs.Length];
+				m_Scopes = new Scope[16];
+				m_Stack = new Held[32];
+			}
+
 			m_TS = options.TypeScript;
 			m_Module = options.Module;
 			m_MaxDepth = options.MaxDepth;
@@ -158,6 +172,7 @@ namespace JsEngine.Parsing
 			options = options ?? new ParserOptions();
 			var p = new Parser(source, options);
 			Program program = p.ParseProgram();
+			p.KeepLists();
 
 			// A name in a late function would mean something else for an eval or a `with` around it: too late to say.
 			if (p.m_NeedsWhole)
@@ -166,6 +181,7 @@ namespace JsEngine.Parsing
 				options.Room.Reset();
 				p = new Parser(source, options);
 				program = p.ParseProgram();
+				p.KeepLists();
 			}
 
 			if (p.L.Error == null)
@@ -278,7 +294,7 @@ namespace JsEngine.Parsing
 			if (m_Sp == m_Stack.Length)
 				Array.Resize(ref m_Stack, m_Sp * 2);
 
-			m_Stack[m_Sp++] = n;
+			m_Stack[m_Sp++].Node = n;
 		}
 
 		T[] Take<T>(int mark) where T : Node
@@ -288,8 +304,7 @@ namespace JsEngine.Parsing
 
 			for (int i = 0; i < n; i++)
 			{
-				result[i] = (T)m_Stack[mark + i];
-				m_Stack[mark + i] = null;
+				result[i] = (T)m_Stack[mark + i].Node;
 			}
 
 			m_Sp = mark;
@@ -314,7 +329,11 @@ namespace JsEngine.Parsing
 
 		Scope OpenScope(ScopeKind kind)
 		{
-			var s = new Scope { Kind = kind, Parent = m_Scope, Strict = m_Strict, Start = L.Start };
+			Scope s = NewScope();
+			s.Kind = kind;
+			s.Parent = m_Scope;
+			s.Strict = m_Strict;
+			s.Start = L.Start;
 			s.Function = kind <= ScopeKind.Arrow || kind == ScopeKind.ClassStaticBlock ? s : m_Scope.Function;
 
 			if (m_ScopeCount == m_Scopes.Length)
@@ -487,7 +506,7 @@ namespace JsEngine.Parsing
 			}
 			else
 			{
-				v = scope.Add(name, kind, id.Start);
+				v = Add(scope, name, kind, id.Start);
 				v.PlainFunction = kind == VariableKind.Function && m_PlainFunction;
 				v.IsImport = m_TS && (kind == VariableKind.Import || m_IsAlias);
 			}
@@ -747,7 +766,7 @@ namespace JsEngine.Parsing
 				Push(s);
 			}
 
-			program.Body = Take<Statement>(mark);
+			program.Body = TakeStatements(mark);
 			program.Scope = m_Scope;
 			program.Scope.Strict = m_Strict;
 
@@ -1200,7 +1219,7 @@ namespace JsEngine.Parsing
 			while (L.Kind != T.RBrace && L.Kind != T.EOF)
 				Push(ParseStatementListItem());
 
-			block.Body = Take<Statement>(mark);
+			block.Body = TakeStatements(mark);
 
 			if (kind != ScopeKind.Function)
 				block.Scope = CloseScope();
@@ -1323,7 +1342,7 @@ namespace JsEngine.Parsing
 				while (L.Kind != T.Case && L.Kind != T.Default && L.Kind != T.RBrace && L.Kind != T.EOF)
 					Push(ParseStatementListItem());
 
-				c.Consequent = Take<Statement>(inner);
+				c.Consequent = TakeStatements(inner);
 				Push(Finish(c, at));
 			}
 
@@ -1892,7 +1911,7 @@ namespace JsEngine.Parsing
 				int at = L.Start;
 				L.Next();
 				Finish(name, at);
-				name.Variable = scope.Add(name.Name, VariableKind.FunctionName, 0);
+				name.Variable = Add(scope, name.Name, VariableKind.FunctionName, 0);
 			}
 
 			f.Id = name;
@@ -1964,7 +1983,7 @@ namespace JsEngine.Parsing
 				return;
 
 			if (v == null)
-				v = function.Add(name, VariableKind.Var, f.Id.Start);
+				v = Add(function, name, VariableKind.Var, f.Id.Start);
 			else if (v.Kind == VariableKind.FunctionName)
 				v.Kind = VariableKind.Var;
 
@@ -2092,7 +2111,7 @@ namespace JsEngine.Parsing
 			}
 
 			m_LabelCount = labels;
-			block.Body = Take<Statement>(mark);
+			block.Body = TakeStatements(mark);
 
 			if (m_SawUseStrict && !f.SimpleParameters)
 				FailAt("Illegal 'use strict' directive in function with non-simple parameter list", start);
@@ -2215,7 +2234,7 @@ namespace JsEngine.Parsing
 
 			if (outerName != null)
 			{
-				Variable inner = scope.Add(outerName.Name, VariableKind.Const, int.MaxValue);
+				Variable inner = Add(scope, outerName.Name, VariableKind.Const, int.MaxValue);
 
 				if (kind == NodeKind.ClassExpression)
 					outerName.Variable = inner;
@@ -2349,7 +2368,7 @@ namespace JsEngine.Parsing
 					while (L.Kind != T.RBrace && L.Kind != T.EOF)
 						Push(ParseStatementListItem());
 
-					block.Body = Take<Statement>(mark);
+					block.Body = TakeStatements(mark);
 					CheckArguments(start);
 					block.Scope = CloseScope();
 					block.Scope.ClassMember = true;
@@ -2554,7 +2573,7 @@ namespace JsEngine.Parsing
 
 				for (int i = mark; i < m_Sp; i++)
 				{
-					if (AttributeKey((ImportAttribute)m_Stack[i]) == AttributeKey(a))
+					if (AttributeKey((ImportAttribute)m_Stack[i].Node) == AttributeKey(a))
 						FailAt("Duplicate import attribute '" + AttributeKey(a) + "'", at);
 				}
 

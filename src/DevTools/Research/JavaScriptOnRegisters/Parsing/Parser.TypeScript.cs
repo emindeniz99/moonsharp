@@ -1321,7 +1321,7 @@ namespace JsEngine.Parsing
 				while (L.Kind != T.RBrace && L.Kind != T.EOF)
 					Push(ParseStatementListItem());
 
-				n.Body = Take<Statement>(mark);
+				n.Body = TakeStatements(mark);
 				Expect(T.RBrace);
 			}
 

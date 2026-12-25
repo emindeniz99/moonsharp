@@ -1176,35 +1176,41 @@ namespace JsEngine
 				return m_Captured.Count - 1;
 			}
 
+			m_Captures.Add(m_Parent.CellFor(v));
+			m_Captured.Add(v);
+			return m_Captured.Count - 1;
+		}
+
+		// Where a function in this one finds the cell of v.
+		Capture CellFor(Variable v)
+		{
 			var capture = new Capture();
 
 			if (v == s_This || v == s_Arguments || v == s_NewTarget || v == s_Callee)
 			{
-				if (v == s_NewTarget && m_Parent.m_InField)
+				if (v == s_NewTarget && m_InField)
 				{
 					capture.From = CaptureFrom.Value;
-					capture.Index = m_Parent.m_NewTarget;
+					capture.Index = m_NewTarget;
 				}
-				else if (m_Parent.m_Kind == FunctionKind.Arrow)
-					capture.Index = m_Parent.CaptureOf(v);
+				else if (m_Kind == FunctionKind.Arrow)
+					capture.Index = CaptureOf(v);
 				else
 				{
-					bool cell = v == s_This && m_Parent.m_ThisCell >= 0;
+					bool cell = v == s_This && m_ThisCell >= 0;
 					capture.From = cell ? CaptureFrom.Cell : CaptureFrom.Value;
-					capture.Index = cell ? m_Parent.m_ThisCell : v == s_This ? 0 : v == s_Arguments ? m_Parent.m_Arguments : v == s_NewTarget ? m_Parent.m_NewTarget : m_Parent.m_Callee;
+					capture.Index = cell ? m_ThisCell : v == s_This ? 0 : v == s_Arguments ? m_Arguments : v == s_NewTarget ? m_NewTarget : m_Callee;
 				}
 			}
-			else if (m_Parent.IsOwn(v))
+			else if (IsOwn(v))
 			{
 				capture.From = CaptureFrom.Cell;
 				capture.Index = v.Slot;
 			}
 			else
-				capture.Index = m_Parent.CaptureOf(v);
+				capture.Index = CaptureOf(v);
 
-			m_Captured.Add(v);
-			m_Captures.Add(capture);
-			return m_Captured.Count - 1;
+			return capture;
 		}
 
 		// The place among the values that this function takes with it.
@@ -1218,10 +1224,16 @@ namespace JsEngine
 			if (m_IsLate)
 				throw new InvalidOperationException("a late function did not say that it takes the value of " + v.Name);
 
-			bool own = v == s_This ? m_Parent.m_Kind != FunctionKind.Arrow : m_Parent.IsOwn(v);
-			m_Taken.Add(own ? new Capture { From = CaptureFrom.Value, Index = v == s_This ? 0 : v.Slot } : new Capture { Index = m_Parent.ValueOf(v) });
+			m_Taken.Add(m_Parent.ValueFor(v));
 			m_TakenVariables.Add(v);
 			return m_TakenVariables.Count - 1;
+		}
+
+		// The same for its value.
+		Capture ValueFor(Variable v)
+		{
+			bool own = v == s_This ? m_Kind != FunctionKind.Arrow : IsOwn(v);
+			return own ? new Capture { From = CaptureFrom.Value, Index = v == s_This ? 0 : v.Slot } : new Capture { Index = ValueOf(v) };
 		}
 
 		// Whether the function whose this an arrow function has gets it only from super().

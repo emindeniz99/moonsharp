@@ -126,6 +126,7 @@ namespace JsEngine.Parsing
 			m_Lates[m_LateCount++] = late;
 			f.Late = late;
 			f.Body = null;
+			scope.Forget();
 			BackTo(mark);
 		}
 
@@ -164,7 +165,7 @@ namespace JsEngine.Parsing
 					continue;
 
 				one.Uses |= use;
-				m_Refs[keep] = id.IsKept || m_Room == null ? id : new Identifier { Name = id.Name, Start = id.Start, End = id.End, Written = id.Written, PassesCatch = id.PassesCatch, IsKept = true };
+				m_Refs[keep] = id.IsKept ? id : new Identifier { Name = id.Name, Start = id.Start, End = id.End, Written = id.Written, PassesCatch = id.PassesCatch, IsKept = true };
 				m_RefScopes[keep++] = scope;
 			}
 
@@ -236,6 +237,7 @@ namespace JsEngine.Parsing
 			if (!p.Failed)
 				p.ResolveReferences();
 
+			p.KeepLists();
 			uses = new Program { Uses = p.m_Refs, UsedIn = p.m_RefScopes, UseCount = p.m_RefCount };
 			error = null;
 

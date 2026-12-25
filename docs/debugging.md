@@ -36,6 +36,49 @@ server.Dispose(); // when the host ends; a stopped script goes on
   instruction and the script runs on the stack engine ([measured](research/2026-12-24-debugger-traps.md#1-what-it-costs-today)). The server lets anyone on the machine read and change the scripts. Leave it out of
   the builds you ship.
 
+## In Unity
+
+This component has the server in the editor and in development builds, and in a release build it is empty. Copy it, add it to an object
+that lives as long as the scripts, and call `Attach` before the script loads its files:
+
+```csharp
+using MoonSharp.Interpreter;
+using UnityEngine;
+
+public class ScriptDebugging : MonoBehaviour
+{
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer server;
+
+    public void Attach(Script script, string name)
+    {
+        if (server == null)
+            server = new MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer(41912).Start();
+
+        server.AttachToScript(script, name);
+    }
+
+    // Also when play mode ends: else the port stays taken while Domain Reload is off.
+    void OnDestroy()
+    {
+        if (server != null)
+            server.Dispose();
+    }
+#else
+    public void Attach(Script script, string name) { }
+#endif
+}
+```
+
+**On an Android phone** make a development build, connect the cable and forward the port, `adb forward tcp:41912 tcp:41912`. Then
+attach as on the computer.
+
+**What a release build still has.** Without a use of the server Unity removes its code only at the Managed Stripping Level Medium or
+High (Project Settings, Player). At Minimal, the default of IL2CPP, and at Low, the code of a package stays in the player. It does nothing
+there: no port is open until somebody calls `Start`. To have it out, take the package `org.moonsharp.debugger.vscode` out of the project before the release build.
+
+Nobody has run this in Unity yet.
+
 ## In Visual Studio Code
 
 Build the extension in `src/moonsharp-vscode-debug` (`npm install`, `npm run package:vsix`), install
@@ -65,9 +108,7 @@ the `.vsix` file and add this to `.vscode/launch.json`:
 
 In Unity, the default loader knows scripts by file name only. Set `path` to their folder,
 `${workspaceFolder}/Assets/Resources/MoonSharp/Scripts`, and load them with the extension, `DoFile("main.lua")`: a chunk
-named `main` is no file to VS Code. Dispose the server when play mode ends (`OnDestroy`), or the port stays taken while
-Domain Reload is turned off. On a phone, forward the port first, for example `adb forward tcp:41912 tcp:41912`. Nobody has
-run this in Unity yet.
+named `main` is no file to VS Code. [In Unity](#in-unity) has the rest.
 
 ### Scripts with Luau's syntax
 

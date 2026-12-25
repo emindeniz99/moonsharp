@@ -15,6 +15,7 @@ namespace DocSamples
 		public string Skip; // the reason why it is not run
 		public bool Luau; // Lua: ScriptOptions.LuauFeatures
 		public bool Unchecked; // Lua: the comments do not name what it prints
+		public string Symbol; // C#: a symbol that is defined, as with #define
 		public string Port; // C#: a port that the sample opens; another program may have it, so 0 stands for it here
 		public Dictionary<string, string> Files = new Dictionary<string, string>();
 	}
@@ -96,6 +97,20 @@ namespace DocSamples
 			["await.md lua 1"] = new Context
 			{
 				Before = "local web = { Get = function(self, url) return 'news' end } local show = print ", Unchecked = true, Output = "news",
+			},
+			// As in the editor: a client gets a connection, and the port is free after OnDestroy.
+			["debugging.md csharp 2"] = new Context
+			{
+				Symbol = "UNITY_EDITOR",
+				Types = "namespace UnityEngine { public class MonoBehaviour { } }",
+				Before = "const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;",
+				After = "var debugging = new ScriptDebugging(); debugging.Attach(new Script(), \"game\"); debugging.Attach(new Script(), \"mods\");"
+					+ "int port = ((MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer)typeof(ScriptDebugging).GetField(\"server\", Any).GetValue(debugging)).Port;"
+					+ "using (var client = new System.Net.Sockets.TcpClient(\"127.0.0.1\", port)) Console.WriteLine(client.Connected);"
+					+ "typeof(ScriptDebugging).GetMethod(\"OnDestroy\", Any).Invoke(debugging, null);"
+					+ "new MoonSharp.VsCodeDebugger.MoonSharpVsCodeDebugServer(port).Start().Dispose(); Console.WriteLine(\"free\");",
+				Output = "True\nfree",
+				Port = "41912",
 			},
 			["profiling.md csharp 1"] = new Context { Output = "near (game.lua:2)" },
 			["await.md csharp 1"] = new Context { Output = "32" },

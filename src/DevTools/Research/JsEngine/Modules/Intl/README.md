@@ -144,12 +144,12 @@ user has asked for.
 
 ## What it costs a game
 
-ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, against the same game without it, with all that is there now and English in it. Each other language is a file of the table above.
+ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, against the same game without it, with all that is there now and English in it. Each other language is a file of the table above, and `sort.txt` and `segments.txt` are 17 and 7 KB more for a game that uses them. Of the machine code `Collator` and `Segmenter` are about 40,000.
 
 | | machine code | download |
 |---|---:|---:|
-| High | 222,456 | 166,443 |
-| Minimal | 228,020 | 192,109 |
+| High | 262,968 | 194,823 |
+| Minimal | 268,320 | 217,951 |
 
 ## Tests
 

@@ -18,10 +18,10 @@ and code that has to compile without the tick stands in `#if JSENGINE_TEMPORAL`.
 
 ## What it costs
 
-ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there. `Temporal` is of the core at 0ba9b52c, and `Package` of that at af2250a8.
+ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes. `size.sh DATA OUT Temporal-Minimal ..` measures it; High is `Experimental` there. `Temporal` is of the core at 0ba9b52c, `Package` of that at af2250a8, and `Intl` of that at ac3de26b9.
 
-**Without a module** a finished game is the same as before the modules came, against the core at dcbe9987a: at High 3,838,228 bytes of machine code and 7,407,912 of the stripped file, to the byte. The metadata has 24 bytes more, since it says of
-some methods that they are internal and not private. At Minimal it has 14,760 bytes of code more, 10 KB of download: `JsScripts`, which was in the Unity package before and is in the engine now.
+**Without a module** a finished game is the same as before the modules came, against the core at ac3de26b9: at High 3,888,752 bytes of machine code and 7,490,936 of the stripped file, to the byte. The metadata has 24 bytes more, since it says of
+some methods that they are internal and not private. At Minimal it has 14,744 bytes of code more, 9 KB of download: `JsScripts`, which was in the Unity package before and is in the engine now.
 
 **With it**, against the same game without it:
 
@@ -29,7 +29,7 @@ some methods that they are internal and not private. At Minimal it has 14,760 by
 |---|---:|---:|---:|---:|
 | `Temporal`, all of it, with the big integers and five calendars | 160,284 | 116,054 | 148,176 | 105,317 |
 | its reader of `zones.txt` ([Zones](Zones/README.md)) more; the file from 2000 on is 9 KB with deflate | 6,816 | 3,588 | in it | in it |
-| `Intl` in C#, all of it but collation and segments, with English; each other language is a file of 6 to 13 KB | 222,456 | 166,443 | 228,020 | 192,109 |
+| `Intl` in C# with English; each other language is a file of 6 to 13 KB | 262,968 | 194,823 | 268,320 | 217,951 |
 | `Package`, without the text of a library, with the big integers | 59,196 | 33,624 | 95,624 | 59,196 |
 | the installer in it, `JsParts` ([parts](Package/parts.md)), more | 87,368 | 57,856 | in it | in it |
 

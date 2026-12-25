@@ -55,7 +55,7 @@ IL2CPP programs (Unity 6000.0.85f1): times on x64 with `-O3`, the best of 60 rou
 | | C# | TypeScript |
 |---|---:|---:|
 | lines of source | 8,800 | 4,300 |
-| in the app, download, High / Minimal | INTL KB | the module `Package`, 12 / 64 KB, which other libraries use too |
+| in the app, download, High / Minimal | 201 / 223 KB | the module `Package`, 15 / 61 KB, which other libraries use too |
 | the text with English, with gzip | | 59 KB, 50 after esbuild. With Turkish, `sort.txt` and `segments.txt` 92 and 83 |
 | each language more | 6 to 12 KB | the same |
 | lines that are as in Node, of 149,000 | all but 88 | the same ones |

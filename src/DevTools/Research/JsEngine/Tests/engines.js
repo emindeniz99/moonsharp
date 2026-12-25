@@ -119,4 +119,6 @@ t("Proxy and new.target",()=>{ const l=[], T=function(){}; const x={a:1}; const 
 t("nine variables",()=>{ const f=function(a,b=a()){ var c1,c2,c3,c4,c5,c6,c7,c8,c9; function a(){ return 1 } return [b,a(),(()=>a())()] }; return f(()=>9) });
 t("a key becomes a text before the value", () => { let v = "bad"; const k = { toString() { v = "ok"; return "p"; } }; const o = { [k]: v }; const f = () => { v = 0; }; return o; });
 t("the text of what has no join", () => { const old = Object.prototype.toString; delete Object.prototype.toString; try { return [{ join: 1 }, function () { return arguments; }(), new Error, new Boolean(0), Object.assign([], { join: 0 })].map(x => Array.prototype.toString.call(x)); } finally { Object.defineProperty(Object.prototype, "toString", { value: old, writable: true, configurable: true }); } });
+t("flat and proxies", () => { const l = [], p = (a, n) => new Proxy(a, { get(o, k) { l.push(n + String(k)); return o[k]; } }); return [[1].flatMap(() => p([1, , [2]], "a")), p([1, [2, [3]], p([4, , 5], "b"), 6], "c").flat(2), [[[1], p([[7]], "d")]].flat(Infinity), l, [, [, 1]].flat(), [1, 2].flatMap(x => [[x], x])]; });
+t("a var in a with", () => { const o = { p: 1, q: 2 }, r = []; (function () { with (o) { var q = (o.q = 5, 6), s = 7; } r.push(o, q, s); })(); return r; });
 out.join("\n");

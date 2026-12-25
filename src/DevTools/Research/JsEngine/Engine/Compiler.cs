@@ -890,6 +890,18 @@ namespace JsEngine
 			return m_Private[((PrivateIdentifier)key).Name];
 		}
 
+		int m_Low; // the first temporary of this statement
+
+		// Where the registers of a method call begin: some places above the numbers of this statement, and each call of a function in one of four places. So a loop finds
+		// the function and the object of its last round there; one object over another, or a number over it, is a write barrier.
+		void LeaveRoom()
+		{
+			int low = m_Low + 3 | 3;
+			m_Next = m_Next > low ? m_Next | 3 : low + 4 * (m_Calls++ & 3);
+		}
+
+		int m_Calls;
+
 		int Temporary(int count = 1)
 		{
 			int r = m_Next;
@@ -1663,6 +1675,7 @@ namespace JsEngine
 
 		void Statement(Statement n)
 		{
+			m_Low = m_Next;
 			int save = m_Next;
 			bool holds = n.Kind >= NodeKind.WhileStatement && n.Kind <= NodeKind.ForOfStatement && Hold(n);
 			int after = m_Next;
@@ -1934,6 +1947,12 @@ namespace JsEngine
 				}
 				else if (v != null && !InCell(v) && !isVar)
 					Named(one.Init, id.Name, v.Slot); // nothing in the value can read it
+				else if (id.Dynamic)
+				{
+					// Whose variable it is, is known before the value is.
+					int holder = Holder(id);
+					WriteTo(holder, id, Named(one.Init, id.Name, -1), true);
+				}
 				else
 					Write(id, Named(one.Init, id.Name, -1), true);
 
@@ -2366,20 +2385,11 @@ namespace JsEngine
 			Emit(Op.AsyncClose, iterator, waits, 0);
 			int none = Emit(Op.JmpF, iterator + 3, 0, 0);
 			Emit(Op.Await, waits, waits, 0);
-			AwaitAgain(iterator, waits);
 
 			if (checks)
 				Emit(Op.AsyncClose, iterator, waits, 3);
 
 			Patch(none, Here);
-		}
-
-		// An iterator that is not async is in an async one, by the letter, and its promise takes a turn more.
-		void AwaitAgain(int iterator, int value)
-		{
-			int isAsync = Emit(Op.JmpF, iterator + 2, 0, 0);
-			Emit(Op.Await, value, value, 0);
-			Patch(isAsync, Here);
 		}
 
 		// After a loop over an iterator, or a pattern: what an error between start and end does.
@@ -2391,9 +2401,10 @@ namespace JsEngine
 
 			if (isAsync)
 			{
-				int waits = Temporary(), from = Here;
+				int waits = Temporary(), ended = Emit(Op.EqJt, iterator, ~Constant(Value.Undefined), 0), from = Here; // the close of a break failed
 				AwaitClose(iterator, waits, false);
 				m_Handlers.Add(new Handler { From = from, To = Here, Target = Here, Register = waits });
+				Patch(ended, Here);
 				Emit(Op.Throw, error, 0, 0, 1);
 			}
 			else
@@ -2408,8 +2419,6 @@ namespace JsEngine
 		{
 			m_Handlers.Add(new Handler { From = wait, To = wait + 1, Target = Here, Register = error });
 			Emit(Op.AsyncClose, state, error, kind);
-			Emit(Op.LoadK, state + 3, Constant(Value.Undefined), 0);
-			AwaitAgain(state, state + 3);
 			Emit(Op.Throw, error, 0, 0, 1);
 		}
 
@@ -2478,7 +2487,6 @@ namespace JsEngine
 				m_Position = f.Right.Start;
 				Emit(Op.AsyncNext, state, value, 0);
 				wait = Emit(Op.Await, value, value, 0);
-				AwaitAgain(state, value);
 				m_Position = position;
 				Emit(Op.AsyncValue, state, value, 0);
 				loop.Breaks.Add(Emit(Op.JmpT, state + 3, 0, 0));

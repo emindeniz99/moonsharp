@@ -234,6 +234,7 @@ namespace JsEngine
 				return FailType(o.IsClosed ? NameOfObject(o) + " is not extensible" : "Cyclic __proto__ value");
 
 			Rebuild(o, proto, -1, false, 0);
+			m_Deletes++; // for (k in o): what came from the old one is gone
 
 			// The loop writes behind the last element of others without a look at their prototypes.
 			if (o is JsArray && EndsAtProxy(o))
@@ -1497,6 +1498,7 @@ namespace JsEngine
 				else
 				{
 					o.Items[o.Length].SetEmpty(Tag.Hole);
+					m_Deletes++; // for (k in list): there can have been something before the list was made shorter
 				}
 			}
 

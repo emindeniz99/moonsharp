@@ -776,8 +776,7 @@ namespace JsEngine.Parsing
 			else
 				CheckBindingName(id.Name, start);
 
-			if ((object)id.Name == n_arguments && (m_InClassField || m_InStaticBlock) && m_ArgumentsAt < 0)
-				m_ArgumentsAt = start;
+			NoteArguments(id.Name, start);
 
 			if ((object)id.Name == n_await)
 				m_LastAwaitNameAt = start;
@@ -1174,10 +1173,7 @@ namespace JsEngine.Parsing
 						CheckBindingName(id.Name, id.Start);
 						L.Escaped = nowEscaped;
 						AddRef(id);
-
-						if ((object)id.Name == n_arguments && (m_InClassField || m_InStaticBlock) && m_ArgumentsAt < 0)
-							m_ArgumentsAt = id.Start;
-
+						NoteArguments(id.Name, id.Start);
 						p.Shorthand = true;
 						p.Value = id;
 

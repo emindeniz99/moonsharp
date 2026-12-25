@@ -82,6 +82,7 @@ System.Char
 System.Char::String ToString()
 System.Char::static Boolean IsHighSurrogate(Char)
 System.Char::static Boolean IsLetter(Char)
+System.Char::static Boolean IsLetterOrDigit(Char)
 System.Char::static Boolean IsLowSurrogate(Char)
 System.Char::static Boolean IsSurrogate(Char)
 System.Char::static Boolean IsSurrogatePair(Char, Char)

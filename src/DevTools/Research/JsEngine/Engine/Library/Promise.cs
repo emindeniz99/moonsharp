@@ -17,6 +17,7 @@ namespace JsEngine
 		public JsFunction OnFulfilled, OnRejected; // null: pass it on
 		public Capability Target;
 		public Generator Awaiter; // or else: a function that waits
+		public bool Twice; // it goes on one job later: another promise would stand between
 	}
 
 	sealed class PromiseData : IHeld
@@ -170,6 +171,13 @@ namespace JsEngine
 					return !m_Stopped;
 
 				RejectPromise(NewPromise(), Error); // an error in queueMicrotask, which nobody can catch
+				return true;
+			}
+
+			if (job.Reaction.Twice)
+			{
+				job.Reaction.Twice = false;
+				m_Jobs.Add(job);
 				return true;
 			}
 
@@ -358,14 +366,27 @@ namespace JsEngine
 			return ResolvePromise(promise, v);
 		}
 
+		bool m_AwaitsTwice; // for the next Await: the value comes from an iterator that is not async
+
 		bool Await(Generator g, Value v)
 		{
 			JsObject promise;
+			bool twice = m_AwaitsTwice;
+			m_AwaitsTwice = false;
 
 			if (!AsPromise(v, out promise))
-				return false;
+			{
+				if (!twice || m_Stopped)
+					return false;
 
-			React((PromiseData)promise.Data, new Reaction { Awaiter = g });
+				// The promise that such an iterator is in is rejected, and that is waited for.
+				twice = false;
+				promise = NewPromise();
+				((PromiseData)promise.Data).Handled = true;
+				RejectPromise(promise, Error);
+			}
+
+			React((PromiseData)promise.Data, new Reaction { Awaiter = g, Twice = twice });
 			return true;
 		}
 

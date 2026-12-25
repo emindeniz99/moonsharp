@@ -146,7 +146,7 @@ namespace JsEngine
 					return false;
 
 				// The depth can have changed the array.
-				return (r.IsPlainArray(at) && ((JsArray)r.Stack[at].Object).Length == length || r.Snapshot(at, false, known: length)) && r.Flatten((JsArray)r.Stack[at].Object, depth, result, 0) && r.FillSpecies(made, result, false, to);
+				return r.FlattenAt(at, length, depth, result, 0) && r.FillSpecies(made, result, false, to);
 			});
 			Method("indexOf", 1, (r, at, n, to) => r.LikeLook(at, n, to, false, false), (r, at, n, to) => r.Look(at, n, to, false));
 			Method("includes", 1, (r, at, n, to) => r.LikeLook(at, n, to, true, false), (r, at, n, to) => r.Look(at, n, to, true));
@@ -702,7 +702,12 @@ namespace JsEngine
 
 						break;
 					case Walk.FlatMap:
-						if (Stack[call].IsArray ? ((JsArray)Stack[call].Object).Data != null && !Snapshot(call, false) || !Flatten((JsArray)Stack[call].Object, 0, result, 0) : !SetItem(result, result.Length, ref Stack[call]))
+						bool isList = Stack[call].IsArray;
+
+						if (!isList && m_HasProxy && !IsList(Stack[call], out isList))
+							return false;
+
+						if (isList ? !FlattenAt(call, -1, 0, result, 0) : !SetItem(result, result.Length, ref Stack[call]))
 							return false;
 
 						break;
@@ -1073,6 +1078,33 @@ namespace JsEngine
 			return Work(from.Length >> 3);
 		}
 
+		// Puts the items of a list at the end of an array, and those of the lists in it. length: -1 if nobody has read it.
+		bool FlattenAt(int at, double length, double depth, JsArray to, int nested)
+		{
+			if (IsPlainArray(at) && (length < 0 || ((JsArray)Stack[at].Object).Length == length))
+				return Flatten((JsArray)Stack[at].Object, depth, to, nested);
+
+			int c, before = m_NativeTop;
+
+			if (nested > MostNested)
+				return Fail("RangeError", "Maximum call stack size exceeded");
+
+			if (length < 0 && !LengthOf(at, out length) || !Reserve(1, out c))
+				return false;
+
+			// One after the other, since each look can call a script.
+			for (double k = NextPlace(at, 0); k < length; k = NextPlace(at, k + 1))
+			{
+				bool there;
+
+				if (!Work(1) || !HasAt(at, k, c, out there) || there && (!GetAt(at, k, c) || !AddFlat(ref Stack[c], depth, to, nested)))
+					return false;
+			}
+
+			m_NativeTop = before;
+			return true;
+		}
+
 		bool Flatten(JsArray from, double depth, JsArray to, int nested)
 		{
 			if (nested > MostNested)
@@ -1082,39 +1114,38 @@ namespace JsEngine
 				return false;
 
 			for (int k = 0; k < from.Length; k++)
-			{
-				ref Value item = ref from.Items[k];
-
-				if (item.IsHole)
-					continue;
-
-				if (depth >= 1 && item.HasProperties && (item.IsArray || m_HasProxy))
-				{
-					bool isList;
-					int at, before = m_NativeTop;
-
-					if (!IsList(item, out isList) || !Reserve(1, out at))
-						return false;
-
-					Stack[at].Set(ref from.Items[k]);
-
-					if (isList)
-					{
-						if (!IsPlainArray(at) && !Snapshot(at, false) || !Flatten((JsArray)Stack[at].Object, depth - 1, to, nested + 1))
-							return false;
-
-						m_NativeTop = before;
-						continue;
-					}
-
-					m_NativeTop = before;
-				}
-
-				if (!SetItem(to, to.Length, ref from.Items[k]))
+				if (!from.Items[k].IsHole && !AddFlat(ref from.Items[k], depth, to, nested))
 					return false;
-			}
 
 			return true;
+		}
+
+		bool AddFlat(ref Value item, double depth, JsArray to, int nested)
+		{
+			if (depth >= 1 && item.HasProperties && (item.IsArray || m_HasProxy))
+			{
+				bool isList;
+				int at, before = m_NativeTop;
+				Value copy = item; // the stack can move
+
+				if (!IsList(copy, out isList))
+					return false;
+
+				if (isList)
+				{
+					if (!Reserve(1, out at))
+						return false;
+
+					Stack[at].Set(ref copy);
+					bool ok = FlattenAt(at, -1, depth - 1, to, nested + 1);
+					m_NativeTop = before;
+					return ok;
+				}
+
+				return SetItem(to, to.Length, ref copy);
+			}
+
+			return SetItem(to, to.Length, ref item);
 		}
 
 		// ---- looking for something ----

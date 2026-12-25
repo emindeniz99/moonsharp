@@ -386,6 +386,20 @@ namespace JsEngine
 					return FindName(b, function.Names[i.C], a);
 				case Op.GetHeld:
 					return GetHeld(b, function.Names[i.C], i.N != 0, a);
+				case Op.ToOperand:
+					{
+						Value simple = Stack[a];
+
+						if (!simple.HasProperties && !(i.B != 0 && simple.Is(Tag.Symbol)))
+							return true;
+
+						string text = null;
+
+						if (i.B != 0 ? (text = ToText(ref simple)) == null : !ToPrimitive(ref Stack[a], false, out simple, "default"))
+							return false;
+
+						return Return(a, i.B != 0 ? Value.Of(text) : simple);
+					}
 				case Op.SetHeld:
 					return SetHeld(Stack[a], function.Names[i.B], c);
 				case Op.HeldThis:
@@ -394,20 +408,6 @@ namespace JsEngine
 					{
 						JsObject o;
 						return ToObject(Stack[a], out o) && Return(a, ValueOf(o));
-					}
-				case Op.Primitive:
-					{
-						Value v = Stack[a], made = v;
-
-						if (!v.HasProperties && !(i.B != 0 && v.Is(Tag.Symbol)))
-							return true;
-
-						string text = null;
-
-						if (i.B != 0 ? (text = ToText(ref v)) == null : !ToPrimitive(ref v, false, out made, "default"))
-							return false;
-
-						return Return(a, i.B != 0 ? Value.Of(text) : made);
 					}
 				case Op.EvalVariables:
 					Charge(PlainObject.Bytes);
@@ -497,6 +497,21 @@ namespace JsEngine
 			return (o.Shape.FlagsOf(slot) & Flags.Configurable) != 0 || FailType(name == NamePrototype && o is JsFunction && ((JsFunction)o).IsClass ? "Classes may not have a static property named 'prototype'" : "Cannot redefine property: " + name);
 		}
 
+		// The slots of the names that are whole numbers too large for a place, the smallest first; null if there are none, as nearly always.
+		List<int> FarNames(JsObject o)
+		{
+			List<int> far = null;
+
+			for (int k = 0; m_Names.HasFar && k < o.Shape.Count; k++)
+				if (Names.IsFar(o.Shape.KeyOf(k).Text))
+					(far = far ?? new List<int>()).Add(k);
+
+			if (far != null)
+				far.Sort((x, y) => string.CompareOrdinal(o.Shape.KeyOf(x).Text, o.Shape.KeyOf(y).Text)); // as many digits each
+
+			return far;
+		}
+
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
 		public bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
@@ -541,9 +556,15 @@ namespace JsEngine
 						items.Add(Value.Of(NumberText(place)));
 			}
 
-			for (int k = 0; k < o.Shape.Count; k++)
+			List<int> first = FarNames(o);
+
+			for (int at = first != null ? -first.Count : 0; at < o.Shape.Count; at++)
 			{
+				int k = at < 0 ? first[first.Count + at] : at;
 				string text = o.Shape.KeyOf(k).Text;
+
+				if (at >= 0 && first != null && Names.IsFar(text))
+					continue;
 
 				if (text != null && (seen == null || seen.Add(text)) && (o.Shape.FlagsOf(k) & Flags.Enumerable) != 0)
 					items.Add(Value.Of(text));
@@ -705,7 +726,7 @@ namespace JsEngine
 			return true;
 		}
 
-		int m_Deletes; // how many times a script deleted a property
+		int m_Deletes; // how many times a script deleted a property, or did something else that can take one away
 
 		// The names that for-in visits: one that is deleted before its turn does not come.
 		sealed class KeyIterator : LibraryIterator

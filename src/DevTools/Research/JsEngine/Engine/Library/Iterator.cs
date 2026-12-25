@@ -470,24 +470,23 @@ namespace JsEngine
 			return ok && !failed;
 		}
 
-		int m_ReturnAt = -1; // the Epoch of m_Returns
-		bool m_Returns;
+		Shape m_NoReturn, m_NoReturnAbove, m_NoReturnAtEnd; // of the three prototypes of such an iterator, when none had it
 
-		// Whether somebody has given arrays' iterators a return.
 		bool HasReturn()
 		{
-			if (m_ReturnAt != Epoch || m_HasProxy)
-			{
-				m_ReturnAt = Epoch;
-				m_Returns = FindReturn();
-			}
-
-			return m_Returns;
-		}
-
-		bool FindReturn()
-		{
 			JsObject o = ArrayIteratorProto;
+
+			if (o.Shape == m_NoReturn && IteratorProto.Shape == m_NoReturnAbove && ObjectProto.Shape == m_NoReturnAtEnd)
+				return false;
+
+			if (Above(o) == IteratorProto && Above(IteratorProto) == ObjectProto && Above(ObjectProto) == null && IteratorProto.Shape.Find(NameReturn) < 0
+				&& ObjectProto.Shape.Find(NameReturn) < 0 && o.Shape.Find(NameReturn) < 0)
+			{
+				m_NoReturn = o.Shape;
+				m_NoReturnAbove = IteratorProto.Shape;
+				m_NoReturnAtEnd = ObjectProto.Shape;
+				return false;
+			}
 
 			while (o != null && o.Shape.Find(NameReturn) < 0)
 				o = Above(o);
@@ -607,12 +606,30 @@ namespace JsEngine
 		bool NextAsync(int at, int to)
 		{
 			if (Stack[at + 2].IsTrue)
-				return StepIterator(at, to, true) >= 0;
+				return AwaitTwice(StepIterator(at, to, true) >= 0, to);
 
 			if (!Stack[at + 1].IsFunction)
 				return FailType(TextOf(Stack[at + 1]) + " is not a function");
 
 			return CallWith((JsFunction)Stack[at + 1].Object, Stack[at], 0, default(Value), to);
+		}
+
+		// What an iterator that is not async gave is awaited as if a promise for it came first, and an error comes out of a promise too.
+		bool AwaitTwice(bool ok, int to)
+		{
+			if (!ok && m_Stopped)
+				return false;
+
+			if (!ok)
+			{
+				JsObject promise = NewPromise();
+				((PromiseData)promise.Data).Handled = true;
+				RejectPromise(promise, Error);
+				Stack[to] = Value.Of(promise);
+			}
+
+			m_AwaitsTwice = ok;
+			return true;
 		}
 
 		// Stack[to] was awaited: the value itself; at + 3 says whether that was the end.
@@ -649,10 +666,22 @@ namespace JsEngine
 			Stack[to].SetEmpty(Tag.Undefined);
 			Stack[at + 3].SetBoolean(Stack[at + 2].IsTrue); // whether there is something to wait for
 
-			if (Stack[at + 2].IsTrue)
-				return CloseIterator(at, false);
-
+			bool isPlain = self.IsUndefined || Stack[at + 1].IsNumber, isSync = Stack[at + 2].IsTrue, done;
 			ForgetIterator(at);
+
+			if (isSync)
+			{
+				if (isPlain)
+					return true;
+
+				bool ok = Get(ref self, NameReturn, to), calls = ok && !Stack[to].IsNullish;
+
+				if (ok && !calls)
+					return Return(to, Value.Undefined);
+
+				ok = ok && (Stack[to].IsFunction ? CallWith((JsFunction)Stack[to].Object, self, 0, default(Value), to) : FailType(TextOf(Stack[to]) + " is not a function"));
+				return AwaitTwice(ok && ReadResult(to, out done), to);
+			}
 
 			if (self.IsUndefined)
 				return true;

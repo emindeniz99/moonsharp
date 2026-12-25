@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Threading;
 using JsEngine;
 
-static class Tests
+static partial class Tests
 {
 	public static void RunAll()
 	{
@@ -144,6 +144,46 @@ static class Tests
 		Check.Same(5.0, Check.Throws<JsException>(() => engine.Run("throw 5")).Value.AsNumber());
 		e = Check.Throws<JsException>(() => engine.Run("for (f() of []) { }", "w.js"));
 		Check.Same("w.js", e.FileName);
+	}
+
+	// Engines share nothing that changes, so each thread can have its own.
+	static void EnginePerThread()
+	{
+		const string Script = @"
+			import { twice } from 'lib';
+			class A { #n = 1; bump() { return this.#n++; } *each() { yield* [1, 2, 3]; } }
+			let s = import.meta.url, a = new A();
+			for (let i = 0; i < 300; i++) {
+				a.bump(); s += String.fromCharCode(97 + i % 26);
+				if (i % 50 == 0) s = s.replace(/([a-c]+)(?=d)/gu, '<$1>') + JSON.stringify([...a.each(), i / 3]) + new Date(i * 1e9).toISOString() + eval('twice(i)') + (i * 1.1).toFixed(2) + '\u0131'.toUpperCase();
+			}
+			export default s + a.bump() + Object.keys({ x: 1, [s.length]: 2 }) + new Function('q', 'return q * 2')(4);";
+		string Once()
+		{
+			using var engine = new Engine(new EngineOptions { ModuleLoader = (name, from) => new JsSource(name, name == "lib" ? "export const twice = n => n * 2;" : Script) });
+			return engine.Import("main").Get("default").AsString();
+		}
+
+		string expected = Once();
+		var wrong = new System.Collections.Concurrent.ConcurrentQueue<string>();
+		var threads = Enumerable.Range(0, 8).Select(k => new System.Threading.Thread(() =>
+		{
+			for (int n = 0; n < 40; n++)
+				try { if (Once() != expected) wrong.Enqueue("another text"); } catch (Exception e) { wrong.Enqueue(e.ToString()); }
+		})).ToList();
+		threads.ForEach(t => t.Start());
+		threads.ForEach(t => t.Join());
+		Check.That(wrong.IsEmpty, wrong.Count + " wrong, such as " + wrong.FirstOrDefault());
+
+		// One engine on two threads: refused while a script runs, allowed after it.
+		using var one = new Engine();
+		Exception refused = null;
+		one.Global.Set("other", one.NewFunction("other", a => { var t = new System.Threading.Thread(() => { try { one.Run("1"); } catch (Exception e) { refused = e; } }); t.Start(); t.Join(); return default; }));
+		one.Run("other()");
+		Check.That(refused is InvalidOperationException, "a second thread while the first one runs");
+		string late = null;
+		var next = new System.Threading.Thread(() => late = one.Run("'later'").AsString()); next.Start(); next.Join();
+		Check.Same("later", late);
 	}
 
 	static void Limits()

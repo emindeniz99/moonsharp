@@ -22,6 +22,8 @@ Enemy back = engine.Run("enemy").To<Enemy>();
 The package brings the generator; there is nothing to set up. In an assembly definition of your own, refer to `JsEngine`.
 
 - `[assembly: JsExport(typeof(UnityEngine.Vector3))]` exports a type of somebody else.
+- `[assembly: JsExport(typeof(Transform), Only = new[] { nameof(Transform.position) })]` takes only these members of it, `Name = ".."` gives it another name.
+- `JsValue` as a parameter or a result is any value.
 - `[JsHidden]` keeps a public member from scripts, `[JsName("shout")]` gives it another name.
 - `partial` is optional: it saves a look into a table when C# hands the object over.
 
@@ -49,7 +51,7 @@ const off = e.onDied(d => { .. });       // Died is onDied; what it returns take
 
 The script has a `Vector3` as an object whose fields are the script's own numbers: `v.x` reads as fast as any field, and nothing is boxed. As in C#,
 `e.position.x = 1` changes a copy. A struct as a result is a new object. Where that is too much garbage, one more argument takes the result:
-`e.move(by, out)` writes into `out` and returns it. Only structs whose fields are public numbers can be exported.
+`e.move(by, out)` writes into `out` and returns it, and beside each property with a struct there is a method for it: `e.getPosition(out)`. Only structs whose fields are public numbers can be exported.
 
 ## A list is a copy too
 
@@ -74,6 +76,71 @@ const level = await map.load('one');       // Task<string> Load(string name, Can
 - A `Task` is a promise, and so is all that `await` of C# takes: `ValueTask`, and Unity's `Awaitable` by its shape (not tried). It can end on any thread; the script hears of it in `engine.Tick()` and at no
   other time. A task that fails rejects with an `Error`, whose exception is the `InnerException` if nobody catches it.
 - A parameter at the end with a type that scripts cannot have and a default is left out: scripts call `load('one')`.
+
+## Events
+
+`event Action<int> Died` is `e.onDied(f)`, and so is a field or property with a `UnityEvent`: `button.onClick(f)`. Both give the function that takes `f` away again.
+
+A function is let go in three ways: the script calls what `onDied` gave; the object with the event goes; or the engine is disposed. After `Dispose` the event goes on without the script, without an
+exception, and keeps nothing of it. An error in a listener goes to `EngineOptions.UnhandledError`, so the other listeners still get the event; without `UnhandledError` who raises the event gets it.
+
+## Unity
+
+```csharp
+UnityTypes.AddTo(engine);                 // Vector2, Vector3, Quaternion, Color, GameObject, Transform, Time, Input, Debug ..
+JsExports.AddTo(engine);                  // the game's own classes, which can use those types
+JsLoop loop = JsLoop.Create(engine);      // calls the scripts, and engine.Tick, once per frame
+engine.Run(source, "game.ts");
+loop.Add(player, engine.Run("Player"));   // or the component JsBehaviour with "Player" in the Inspector
+```
+
+```ts
+class Player extends JsBehaviour {
+	private readonly t = this.transform;          // each `this.transform` looks into a table: keep it
+	private readonly p = new Vector3();
+	update(deltaTime: number) {                   // also start, fixedUpdate, lateUpdate, onEnable, onDisable, onDestroy
+		const p = this.t.getPosition(this.p);     // this.t.position would make a new object
+		p.x += Input.getAxis("Horizontal") * deltaTime;
+		this.t.position = p;
+	}
+}
+```
+
+- Only what games call often is there, chosen by hand in `Unity/Types/UnityTypes.cs`. The rest comes with a line of the game:
+  `[assembly: JsExport(typeof(Rigidbody), Only = new[] { nameof(Rigidbody.AddForce), nameof(Rigidbody.mass) })]`. `Only` keeps the code small; `Name` gives a type another name.
+- `UnityEngine.Object` is `UnityObject`, since `Object` is JavaScript's. A script does not see that Unity destroyed an object: `Debug.isAlive(o)` says it, and using one is an `Error`.
+- A script's error in `update` and the like is in the Console once, and the component is switched off.
+- `engine.Attach(o, type)` is what is behind it: an object of a script's class for an object that C# has already. `value.To<T>("update")` gives a method with its `this`.
+- C# that calls a `virtual` method of an exported class does not reach a script's `override`: ask for it with `To<T>("name")`.
+- `Assets > Write TypeScript Types of C#` writes `exports.d.ts` for all that has `[JsExport]`.
+
+1,000 objects with the class above, `fixedUpdate` with a `rotate`, and an event that all listen to: **0 bytes** for a frame, on .NET and as IL2CPP code, and 1.28 ms as IL2CPP code (x64, incremental collector, on a stand-in
+for Unity, whose own part is not in it). `Tests/Unity/UnityTests.cs` counts the bytes.
+
+## What makes garbage
+
+Bytes for one, on .NET. `Tests/Program.cs` fails when they grow.
+
+| Without garbage | |
+|---|---|
+| a method, a property, with numbers, texts of C#, truth values, objects | 0 |
+| a struct as an argument, or set as a property: `t.position = p` | 0 |
+| a struct as a result, into an object: `t.getPosition(p)`, `Vector3.add(a, b, p)` | 0 |
+| C# calls a script with numbers and objects; a method through `To<T>("name")` | 0 |
+| an event with a listener; the same function of a script again as a delegate | 0 |
+| `JsValue` | 0 |
+
+| With garbage | bytes |
+|---|---:|
+| a struct as a new object: `t.position`, `Vector3.up`, a struct that C# gives to a script | 112 |
+| a list of three numbers: a property, frozen; a result | 144; 216 |
+| more than one result: `tryGet` | 128 |
+| a text that a script put together and gives to C# | the text |
+| a text from C# to a script and back | 32 |
+| a new function as a delegate, such as `n => ..` in a loop | 335 |
+| `onDied(f)` and taking it away again | 424 |
+| a `Task` that has ended already | 304 |
+| an exception of C# that a script catches | 696 |
 
 ## What MoonSharp taught
 

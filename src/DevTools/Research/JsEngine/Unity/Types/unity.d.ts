@@ -177,6 +177,12 @@ declare class Vector3 {
 	static readonly right: Vector3;
 }
 
+declare class Behaviour extends Component {
+	protected constructor();
+	enabled: boolean;
+	readonly isActiveAndEnabled: boolean;
+}
+
 declare enum Space { World = 0, Self = 1 }
 
 declare class Transform extends Component {
@@ -236,5 +242,16 @@ declare class Transform extends Component {
 	get parent(): Transform;
 	set parent(value: Transform | null);
 	readonly childCount: number;
+}
+
+declare class JsBehaviour extends Behaviour {
+	protected constructor();
+	start?(): void;
+	update?(deltaTime: number): void;
+	fixedUpdate?(deltaTime: number): void;
+	lateUpdate?(deltaTime: number): void;
+	onEnable?(): void;
+	onDisable?(): void;
+	onDestroy?(): void;
 }
 

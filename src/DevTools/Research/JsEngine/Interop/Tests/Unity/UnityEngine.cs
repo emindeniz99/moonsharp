@@ -200,10 +200,11 @@ namespace UnityEngine
 	public class MonoBehaviour : Behaviour
 	{
 		public static readonly List<MonoBehaviour> All = new List<MonoBehaviour>();
+		public static Action<MonoBehaviour> Creating; // sets what the Inspector would
 		bool m_HasStarted;
-		internal void Begin() { All.Add(this); Say("Awake"); if (enabled) Say("OnEnable"); }
+		internal void Begin() { if (Creating != null) Creating(this); All.Add(this); Say("Awake"); if (enabled) Say("OnEnable"); }
 		internal void End() { All.Remove(this); if (enabled) Say("OnDisable"); Say("OnDestroy"); }
-		// Messages.cs of the tests knows the methods of each class.
+		// The tests know the methods of each class.
 		public static Action<MonoBehaviour, string> Send = (b, message) => { };
 		internal void Say(string message) { Send(this, message); }
 
@@ -219,6 +220,29 @@ namespace UnityEngine
 			for (int k = 0; k < All.Count; k++)
 				if (All[k].isActiveAndEnabled)
 					All[k].Say(message);
+		}
+	}
+
+	namespace Events
+	{
+		public delegate void UnityAction();
+		public delegate void UnityAction<T0>(T0 arg0);
+		public abstract class UnityEventBase { }
+
+		public class UnityEvent : UnityEventBase
+		{
+			UnityAction m_Calls;
+			public void AddListener(UnityAction call) { m_Calls += call; }
+			public void RemoveListener(UnityAction call) { m_Calls -= call; }
+			public void Invoke() { if (m_Calls != null) m_Calls(); }
+		}
+
+		public class UnityEvent<T0> : UnityEventBase
+		{
+			UnityAction<T0> m_Calls;
+			public void AddListener(UnityAction<T0> call) { m_Calls += call; }
+			public void RemoveListener(UnityAction<T0> call) { m_Calls -= call; }
+			public void Invoke(T0 arg0) { if (m_Calls != null) m_Calls(arg0); }
 		}
 	}
 
@@ -260,6 +284,7 @@ namespace UnityEngine
 		public static readonly List<string> Lines = new List<string>();
 		public static void Log(object message) { Lines.Add("log " + message); }
 		public static void LogWarning(object message) { Lines.Add("warning " + message); }
+		public static void LogError(object message, Object context) { LogError(message); }
 		public static void LogError(object message) { Lines.Add("error " + message); }
 		public static void LogException(Exception e, Object context = null) { Lines.Add("exception " + e.Message); }
 		public static void DrawLine(Vector3 start, Vector3 end, Color color, float duration) { Lines.Add("line " + end.x + " " + color.r); }

@@ -86,7 +86,19 @@ namespace JsEngine.Generator
 			Line("interface " + m_Types.NameOf(t) + "Like { " + string.Join(" ", Types.FieldsOf(t, out _).Select(f => "readonly " + Key(m_Types.NameOf(f)) + ": number;")) + " }");
 		}
 
-		public void End() { Line("}\n"); }
+		// The lines of JsExport.TypeScript.
+		public void End(INamedTypeSymbol t)
+		{
+			AttributeData export = Types.Attribute(t, "JsExportAttribute");
+
+			if (export != null)
+				foreach (KeyValuePair<string, TypedConstant> option in export.NamedArguments)
+					if (option.Key == "TypeScript" && option.Value.Value is string more)
+						foreach (string line in more.Split('\n'))
+							Line("\t" + line);
+
+			Line("}\n");
+		}
 
 		string Parameters(IEnumerable<IParameterSymbol> given, int least, string more = "")
 		{

@@ -124,6 +124,9 @@ A source generator in the package writes the calls, so nothing uses reflection a
 
 What only generated code calls (`JsCall`, `JsClass` ..) has to be public for the compiler. It stands in the namespace `JsEngine.Generated`, which this page does not promise.
 
+For an object that C# has already, such as a component, `engine.Attach(o, type)` makes the script's object, with a class that extends the exported one; `value.To<Action<float>>("update")` is a method with its
+`this`, to call in every frame. `JsBehaviour` and `JsLoop` of the Unity package do that.
+
 ## Errors
 
 ```csharp
@@ -217,7 +220,7 @@ Each can come later without a change to what is here; none can go once it is in.
 
 | | Until then |
 |---|---|
-| `new` from C# | `engine.Run("(...a) => new Player(...a)")`, once, and call that |
+| `new` from C# | `engine.Run("(...a) => new Player(...a)")`, once, and call that; `Attach` if the object is there |
 | `Task` and `Awaitable` for promises | `TryGetResult` in a coroutine |
 | `Delete`, `Has`, symbols as keys | `engine.Global.Get("Reflect").Invoke("deleteProperty", o, "name")` |
 | Sharing compiled scripts between engines | the code has names of its engine in it |
@@ -228,7 +231,7 @@ Each can come later without a change to what is here; none can go once it is in.
 
 [Unity](Unity) has the package: `Unity/stage.sh OUT` writes it with all sources, and a game names that folder in `Packages/manifest.json`. `Unity/check.sh` checks it without Unity.
 
-- `JsEngine.Unity.UnityTypes.AddTo(engine)` gives scripts `Vector2`, `Vector3`, `Quaternion`, `Color`, `GameObject`, `Transform`, `Time`, `Input` and `Debug`: what games call often. `unity.d.ts` has the types.
+- `JsEngine.Unity.UnityTypes.AddTo(engine)` gives scripts `Vector2`, `Vector3`, `Quaternion`, `Color`, `GameObject`, `Transform`, `Time`, `Input` and `Debug`: what games call often. `JsBehaviour` is a component whose behaviour is a class of a script, and `JsLoop` calls them all. `unity.d.ts` has the types.
 - `Assets > Write TypeScript Types of C#` writes `exports.d.ts` with the types of all that has `[JsExport]`, those of Unity too.
 - One assembly, `JsEngine`, that does not refer to the engine of Unity, `JsEngine.Unity` for the line above, and one for the editor, which imports `.ts`, `.mts`, `.mjs` and `.cjs` files as text assets. `.js` is only offered for single files.
 - No `link.xml`: the engine uses no reflection, so stripping may take whatever no code names.
@@ -264,6 +267,7 @@ ConsoleLevel.Warn:  = 3
 ConsoleLevel: enum : int
 Engine..ctor(): public constructor
 Engine..ctor(EngineOptions options): public constructor
+Engine.Attach(object o, JsValue type): public JsValue
 Engine.Compile(string code, string fileName = "script.js"): public CompiledScript
 Engine.Dispose(): public void
 Engine.Export(object o): public JsValue
@@ -305,6 +309,7 @@ JsExportAttribute..ctor(): public constructor
 JsExportAttribute..ctor(params Type[] types): public constructor
 JsExportAttribute.Name: public string { get; set; }
 JsExportAttribute.Only: public string[] { get; set; }
+JsExportAttribute.TypeScript: public string { get; set; }
 JsExportAttribute.Types: public Type[] { get; }
 JsExportAttribute: sealed class : Attribute
 JsHiddenAttribute..ctor(): public constructor
@@ -356,6 +361,7 @@ JsValue.Null: public static JsValue { get; }
 JsValue.Set(int index, JsValue value): public void
 JsValue.Set(string name, JsValue value): public void
 JsValue.To<T>(): public T where T : class
+JsValue.To<T>(string method): public T where T : Delegate
 JsValue.ToString(): public override string
 JsValue.TryGetResult(out JsValue result): public bool
 JsValue.Type: public JsType { get; }

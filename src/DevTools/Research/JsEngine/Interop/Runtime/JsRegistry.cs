@@ -75,6 +75,74 @@ namespace JsEngine.Generated
 
 		public JsStruct StructOf(Type type) { return m_Structs[type]; }
 
+		// The functions of scripts that events of C# have. The event keeps them; here is only what Dispose needs.
+		readonly List<WeakReference<JsFunctionHandle>> m_Listeners = new List<WeakReference<JsFunctionHandle>>();
+		int m_NextCleaning = 64;
+
+		internal void Listen(JsFunctionHandle handle)
+		{
+			JsFunctionHandle alive;
+
+			if (m_Listeners.Count >= m_NextCleaning)
+			{
+				m_Listeners.RemoveAll(l => !l.TryGetTarget(out alive));
+				m_NextCleaning = Math.Max(64, 2 * m_Listeners.Count);
+			}
+
+			m_Listeners.Add(new WeakReference<JsFunctionHandle>(handle));
+		}
+
+		// Events of C# go on without the scripts, and keep nothing of them.
+		internal void Dispose()
+		{
+			foreach (WeakReference<JsFunctionHandle> listener in m_Listeners)
+			{
+				JsFunctionHandle handle;
+
+				if (listener.TryGetTarget(out handle))
+					handle.Function = null;
+			}
+
+			m_Listeners.Clear();
+		}
+
+		// ---- a script's class for an object that C# has made ----
+
+		object m_Waiting; // what the constructor of its exported class gives, in place of a new one
+
+		internal bool IsWaiting { get { return m_Waiting != null; } }
+
+		internal object TakeWaiting(JsClass c)
+		{
+			object o = m_Waiting;
+			m_Waiting = null;
+			return c.Type.IsInstanceOfType(o) ? o : throw new InvalidCastException("the class extends " + c.Name + ", which " + o.GetType() + " is not");
+		}
+
+		internal bool Attach(JsFunction type, object o, int at)
+		{
+			PlainObject found;
+			var exported = o as IJsExported;
+
+			if (exported != null && exported.JsObject is Link link && link.Registry == this || m_Objects.TryGetValue(o, out found))
+				throw new InvalidOperationException("scripts have an object for this one already");
+
+			if (!type.IsConstructor)
+				return Runtime.FailType("the value is not a class");
+
+			m_Waiting = o;
+
+			try
+			{
+				return Runtime.Construct(type, at, 0, at) && (m_Waiting == null && Runtime.Stack[at].IsObject && ((PlainObject)Runtime.Stack[at].Object).Data == o
+					|| Runtime.FailType("the class does not extend one of C#, or its constructor returns something else"));
+			}
+			finally
+			{
+				m_Waiting = null;
+			}
+		}
+
 		readonly List<JsTask> m_Ended = new List<JsTask>(); // its own lock: any thread puts one in
 
 		internal void Later(JsTask task)
@@ -120,10 +188,10 @@ namespace JsEngine.Generated
 		}
 
 		// Null for a type without generated code.
-		internal Delegate DelegateOf(JsFunction f, Type type)
+		internal Delegate DelegateOf(JsFunctionHandle f, Type type)
 		{
 			Func<JsFunctionHandle, Delegate> make;
-			return m_Delegates.TryGetValue(type, out make) ? Handle(f).To(make) : null;
+			return m_Delegates.TryGetValue(type, out make) ? f.To(make) : null;
 		}
 
 		internal JsFunctionHandle Handle(JsFunction f)

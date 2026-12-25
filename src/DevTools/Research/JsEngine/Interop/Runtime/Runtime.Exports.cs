@@ -15,6 +15,9 @@ namespace JsEngine
 
 				try
 				{
+					if (member == 0 && c.Registry.IsWaiting)
+						return call.ReturnObject(c.Registry.TakeWaiting(c));
+
 					return c.Invoke(member, ref call);
 				}
 				catch (Exception e)

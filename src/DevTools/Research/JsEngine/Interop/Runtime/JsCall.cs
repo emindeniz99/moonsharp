@@ -172,6 +172,18 @@ namespace JsEngine.Generated
 			return true;
 		}
 
+		// For an event. It has to be a function: null would be a mistake.
+		public bool Listener(int k, Func<JsFunctionHandle, Delegate> make, out Delegate value)
+		{
+			value = null;
+
+			if (k >= Count || !Runtime.Stack[m_At + 1 + k].IsFunction)
+				return Wrong(k, "a function");
+
+			value = m_Class.Registry.Handle((JsFunction)Runtime.Stack[m_At + 1 + k].Object).To(make, true);
+			return true;
+		}
+
 		public bool Struct(int k, JsStruct s, out JsFields fields)
 		{
 			if (k < Count && Runtime.Stack[m_At + 1 + k].IsObject)
@@ -387,9 +399,21 @@ namespace JsEngine.Generated
 		{
 			Runtime.Stack[m_To].SetObject(Tag.Function, Runtime.MakeNative("", (r, at, n, to) =>
 			{
-				action();
+				Action once = action;
+				action = null; // a second call must not take away the same function that was added again
 				r.Stack[to].SetEmpty(Tag.Undefined);
-				return true;
+
+				try
+				{
+					if (once != null)
+						once();
+
+					return true;
+				}
+				catch (Exception e)
+				{
+					return r.FailFor(e);
+				}
 			}));
 			return true;
 		}

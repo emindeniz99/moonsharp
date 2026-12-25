@@ -2,7 +2,7 @@
 
 For a game that runs on the original MoonSharp 2.0.0 and puts this package in its place. The list was made by doing it, last on 2026-12-25: the 32
 tutorials of the original, a host of 400 lines (registered types, events, coroutines, a loader, both debuggers, JSON, bytecode, code that Hardwire
-2.0.0 wrote, a script of 120 lines) and 268 small cases ran on 2.0.0 from NuGet, then on this package with nothing else changed, on Mono
+2.0.0 wrote, a script of 120 lines) and 272 small cases ran on 2.0.0 from NuGet, then on this package with nothing else changed, on Mono
 ([the programs and their outputs](../src/DevTools/Research/UpgradeFrom2/README.md)). The small cases ran on .NET 10 too. **Nobody did this in Unity.**
 
 The page is in the order in which you need it: one line to write first, then what gives another result **without an error**, then what gives an
@@ -15,8 +15,8 @@ A new `Script` runs Lua 5.5; 2.0.0 ran Lua 5.2. This line, before the first `new
 
 `Script.DefaultOptions.LanguageVersion = LuaVersion.Lua52;`
 
-With it, the second table of part 2 and the first of part 3 are not for you. Of the 268 small cases, 75 give another result without an error with the
-line and 101 without it; 8 and 25 give an error that 2.0.0 did not give.
+With it, the second table of part 2 and the first of part 3 are not for you. Of the 272 small cases, 77 give another result without an error with the
+line and 103 without it; 8 and 25 give an error that 2.0.0 did not give.
 
 ## 2. Another result, and no error
 
@@ -36,6 +36,7 @@ Nothing tells you about these. Search your scripts for the ones that they use.
 | `tonumber("1,000")` is nil, it was 1000; `tonumber("0x1F")` is 31, it was nil. `CastToNumber()` of C# does the same | scripts that read numbers with separators from a player or a file | `tonumber((s:gsub(",", "")))` |
 | `#{1, 2, nil, 4}` is 4, it was 2; `table.unpack({1, 2, nil, 4})` gives four values, it gave two. `Table.Length` of C# is the same length | lists with a nil in them | none: do not put nil into a list |
 | `f() or 3` and `f() and g()` give one value, they gave all that the last call returned | `return f() or 3` and `{ f() or 3 }`, where `f` returns several values | `local a, b = f()` and a test |
+| `log[#log + 1] = f()`, where `f` adds to `log` too, **loses the entry of `f`**: the place is found before `f` runs. Before, both entries stayed. The same for `t[n] = f()` where `f` changes a global `n`; a local one is read last, as before | functions that add to the list, or move the counter, that their caller writes to | `local entry = f() log[#log + 1] = entry` |
 | `local ok, e = pcall(error, {code = 7})`: `e` is the table, it was the text `bad argument #1 to 'error'`. `error(e, 0)` adds no position | scripts with error objects, or that look at the text | none: read `e.code` |
 | `pcall` succeeds where 2.0.0 refused: a Lua function for an `Action` or `Func` of C#, `hero.Hurt.add(f)` on an `event Action<int>`, `for item in hero:Items()` on an `IEnumerable<string>`, `("%s"):format(nil)` | scripts that tried it and went another way | none |
 | `load(string.dump(f))` is `nil` and a message: a text is no bytecode | scripts that copy a function through a dump | `script.Options.BinaryChunks = BinaryChunks.Allowed;`, only where no text comes from a player |

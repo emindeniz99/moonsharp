@@ -1,0 +1,20 @@
+Fault: a script whose host refuses bytecode takes it from the cache folder
+Test: unit ScriptCacheTests.ScriptCache_WhatDoesNotUseIt
+
+diff --git a/src/MoonSharp.Interpreter/Script.cs b/src/MoonSharp.Interpreter/Script.cs
+index d773c91b4..d242257a5 100755
+--- a/src/MoonSharp.Interpreter/Script.cs
++++ b/src/MoonSharp.Interpreter/Script.cs
+@@ -969,11 +969,11 @@ namespace MoonSharp.Interpreter
+ 
+ 			bool isFile = m_LoadingFile;
+ 			m_LoadingFile = false;
+ 
+ 			if (Options.ScriptCache != null && code.Length >= ScriptCache.LeastText && !checkOnly && !ofScript
+-				&& Options.RegisterVm && Options.BinaryChunks != BinaryChunks.Refused && m_Debugger == null)
++				&& Options.RegisterVm && m_Debugger == null)
+ 				return LoadCached(Options.ScriptCache, code, globalTable, chunkName, isFile);
+ 
+ 			return Compile(code, globalTable, chunkName, isFile, checkOnly);
+ 		}
+ 

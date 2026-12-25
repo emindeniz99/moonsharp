@@ -1,0 +1,20 @@
+Fault: a script runs with a number that a disk has changed in its cached bytecode
+Test: unit ScriptCacheTests.ScriptCache_ADamagedEntryIsCompiledAndWrittenAgain
+
+diff --git a/src/MoonSharp.Interpreter/ScriptCache.cs b/src/MoonSharp.Interpreter/ScriptCache.cs
+index b867e354e..32368f0a5 100644
+--- a/src/MoonSharp.Interpreter/ScriptCache.cs
++++ b/src/MoonSharp.Interpreter/ScriptCache.cs
+@@ -193,11 +193,11 @@ namespace MoonSharp.Interpreter
+ 			catch (Exception)
+ 			{
+ 				return null;
+ 			}
+ 
+-			if (entry == null || entry.Length < ChecksumBytes || BitConverter.ToUInt64(entry, 0) != Checksum(name, entry))
++			if (entry == null || entry.Length < ChecksumBytes)
+ 				return null;
+ 
+ 			return new MemoryStream(entry, ChecksumBytes, entry.Length - ChecksumBytes);
+ 		}
+ 

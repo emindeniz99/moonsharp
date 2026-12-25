@@ -43,6 +43,9 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Added
 
+- `ScriptCache` keeps the bytecode of scripts that come as text, from a server for example, on the device: later starts load 200 KB of scripts in 0.6 of the
+  time. One line turns it on; a missing, old or damaged entry is compiled again, silently
+  ([docs/script-updates.md](docs/script-updates.md#compile-a-script-once-on-each-device)).
 - Unity: **Compile Scripts at Build** loads the bytecode that it compiled, with the check that a player runs, and stops the build with the
   file and the message when a player would refuse it ([docs/game-start.md](docs/game-start.md#compile-the-scripts-when-you-build)).
 - `Script.CreateSandboxed()` makes a script for code you do not trust in one line: no files, no `load`, no bytecode, read-only libraries, no

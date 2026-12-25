@@ -32,6 +32,7 @@ namespace MoonSharp.Interpreter
 			this.m_ExactInt64Interop = defaults.m_ExactInt64Interop;
 			this.InterruptHandler = defaults.InterruptHandler;
 			this.BinaryChunks = defaults.BinaryChunks;
+			this.ScriptCache = defaults.ScriptCache;
 			this.LuauFeatures = defaults.LuauFeatures;
 			this.RegisterVm = defaults.RegisterVm;
 			this.m_LanguageVersion = defaults.m_LanguageVersion;
@@ -196,6 +197,13 @@ namespace MoonSharp.Interpreter
 		/// <see cref="BinaryChunks.Refused"/>. The default is <see cref="BinaryChunks.FromScriptLoader"/>.
 		/// </summary>
 		public BinaryChunks BinaryChunks { get; set; }
+
+		/// <summary>
+		/// Gets or sets where the bytecode of scripts is kept that the host or the script loader gives as text, so that the next start
+		/// of the program does not compile them again. Null, the default: nowhere. Not used while <see cref="BinaryChunks"/> is
+		/// <see cref="BinaryChunks.Refused"/>, while a debugger is attached, and for what a script gives to load.
+		/// </summary>
+		public ScriptCache ScriptCache { get; set; }
 
 		/// <summary>
 		/// Gets or sets the parts of Luau's syntax that code can use, <see cref="MoonSharp.Interpreter.LuauFeatures.None"/>

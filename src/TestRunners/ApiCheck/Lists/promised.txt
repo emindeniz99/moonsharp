@@ -34,6 +34,7 @@ MoonSharp.Interpreter.LuaVersion
 MoonSharp.Interpreter.LuauFeatures
 MoonSharp.Interpreter.CoreModules
 MoonSharp.Interpreter.BinaryChunks
+MoonSharp.Interpreter.ScriptCache
 MoonSharp.Interpreter.ColonOperatorBehaviour
 MoonSharp.Interpreter.FuzzySymbolMatchingBehavior
 

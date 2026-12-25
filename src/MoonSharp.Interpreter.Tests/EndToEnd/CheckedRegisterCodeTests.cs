@@ -702,6 +702,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			StringAssert.Contains("INITARRAY: takes several values as one", Changed(source, f => { f.The("InitArray").B = f.The("Pack").A; f.FrameSize += 2; }));
 			StringAssert.Contains("CALL: takes several values as one", Changed("local f, a = ... local t = { f(), x = f(a), y = a } return t",
 				f => f.Code.Insert(f.At("Pack") + 1, new RIns { Op = RegisterBlock.Op("Call"), Address = f.The("Call").Address, A = f.The("Pack").A })));
+
+			const string target = "local f, a = ... a, a[f()] = 1, 2 return a";
+			StringAssert.Contains("SETTABLEM: takes values that the instruction before it did not leave there", Changed(target, f => f.The("SetTableM").N = 0));
+			StringAssert.Contains("SETTABLEM: not several values as one", Changed(target, f => f.The("SetTableM").B--));
+			StringAssert.Contains("SETTABLEM: unknown kind", Changed(target, f => f.The("SetTableM").N = 2));
+			StringAssert.Contains("SETTABLE: takes several values as one", Changed(target, f => f.The("SetTableM").Op = RegisterBlock.Op("SetTable")));
 		}
 
 		[Test]

@@ -970,9 +970,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// Runs each source, from the source and from its dump, and asks for its result; as register code nothing may stay stack code.
 		private static void AssertRuns(bool registers, string before, IEnumerable<string[]> cases)
 		{
+			UserData.RegisterType<Grid>();
 			Script script = new Script(CoreModules.Preset_Complete);
 			script.Options.RegisterVm = registers;
 			script.Options.BinaryChunks = BinaryChunks.Allowed;
+			script.Options.LuauFeatures = LuauFeatures.CompoundAssignment;
+			script.Globals["grid"] = new Grid();
 			script.DoString(before);
 
 			foreach (string[] c in cases)
@@ -1025,6 +1028,44 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		// Says which indexes it got.
+		public class Grid
+		{
+			public string Log = "";
+			public int this[int a] { get { Log += "get " + a + ";"; return a; } set { Log += "set " + a + "=" + value + ";"; } }
+			public int this[int a, int b] { get { Log += "get " + a + "," + b + ";"; return a * b; } set { Log += "set " + a + "," + b + "=" + value + ";"; } }
+			public string Taken() { string log = Log; Log = ""; return log; }
+		}
+
+		// a, t[f()] = 1, 2: an object gets all the values of f as indexes, a table the first.
+		[TestCase(true)]
+		[TestCase(false)]
+		[EveryLuaVersion]
+		public void RegisterVm_ACallAsAnIndexAmongSeveralTargets(bool registers)
+		{
+			const string before = @"
+				function none() end
+				function two() return 1, 2 end
+				log = ''
+				function note(x, ...) log = log .. x return ... end";
+
+			AssertRuns(registers, before, new[]
+			{
+				new[] { "local t, a = {} a, t[two()] = 5, 6 return a, t[1], t[2]", "5, 6, nil" },
+				new[] { "local t = {} t[two()], t[(two())] = 5, 6 return t[1], t[2]", "5, nil" },
+				new[] { "local t = {} t.x, t[two()], y = two() return t.x, t[1], y", "1, 2, nil" },
+				new[] { "local a a, grid[two()] = 5, 6 return a, grid.Taken()", "5, set 1,2=6;" },
+				new[] { "local t = {} grid[two()], t[two()], grid[3] = 5, 6, 7 return t[1], grid.Taken()", "6, set 3=7;set 1,2=5;" },
+				new[] { "local function f(...) grid[...], grid[(...)] = 5, 6 return grid.Taken() end return f(3, 4) .. ' ' .. f(8)", "set 3=6;set 3,4=5; set 8=6;set 8=5;" },
+				new[] { "log = '' local t = {} note('a', t)[note('b', 1, 2)], note('c', t)[note('d', 3)] = note('e', 5), note('f', 6) return log, t[1], t[3]", "abcdef, 5, 6" },
+				new[] { "local t = {} local ok, e = pcall(function() local a a, t[none()] = 1, 2 end) return ok, e:match('table index is nil')", "false, table index is nil" },
+				// The one target of a compound assignment is read and written.
+				new[] { "local t = { 5 } t[two()] += 2 return t[1]", "7" },
+				new[] { "grid[two()] *= 5 return grid.Taken()", "get 1,2;set 1,2=10;" },
+				new[] { "local co = coroutine.wrap(function() local a, t = 0, {} a, t[coroutine.yield(1)], grid[coroutine.yield(2)] = coroutine.yield(3), 7, 8 return a, t[4], grid.Taken() end) co() co(4) co(5, 6) return co(9)", "9, 7, set 5,6=8;" },
+			});
+		}
+
 		[Test]
 		public void RegisterVm_TheFunctionsThatStayStackCode()
 		{
@@ -1035,7 +1076,6 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				ifs.Append("if x then ");
 
 			var cases = new[] {
-				new[] { "t[f()] among several targets", "local function one() return 1 end local t, a = {} a, t[one()] = 5, 6 return a, t[1]" },
 				new[] { "multi-index", "local x = false if x then x[1, 2] = 3 end return 4" },
 				new[] { "for with many variables", "for " + names + " in pairs({ 7 }) do return v0, v1, v100 end" },
 				new[] { "nesting depth", "local x = true " + ifs + " x = 8 " + ifs.ToString().Replace("if x then", "end") + " return x" },

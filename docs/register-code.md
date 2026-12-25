@@ -31,7 +31,6 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#scripts-run-as-register
 
 | In the function | Example |
 |---|---|
-| A call as an index, in an assignment with several targets | `a, t[f()] = 1, 2` |
 | Several indexes at once | `x[1, 2] = 3` |
 | More than 100 variables in one `for ... in` | |
 | Blocks or expressions nested about 100 deep | |

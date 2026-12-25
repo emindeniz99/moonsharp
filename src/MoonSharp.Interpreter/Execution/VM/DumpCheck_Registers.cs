@@ -797,6 +797,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				throw RBad(pc, "takes values that the instruction before it did not leave there", m_R[pc].Op);
 		}
 
+		// The key t[f()]: the values where they are, or with N = 1 as one.
+		void ReadKeys(int pc, int register, int openAt, int openKind)
+		{
+			if ((uint)m_R[pc].N > 1u)
+				throw RBad(pc, "unknown kind", m_R[pc].Op);
+
+			if (m_R[pc].N == 0)
+				Takes(pc, register, openAt, openKind);
+			else
+				Require(pc, register, RPacked, "not several values as one");
+		}
+
 		void Opened(int key)
 		{
 			m_Waits = m_Waits == 0 ? key + 1 : Math.Min(m_Waits, key + 1);
@@ -970,14 +982,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return true;
 				case ROp.GetTableM:
 					Read(pc, i.B);
-					Takes(pc, i.C, openAt, openKind);
+					ReadKeys(pc, i.C, openAt, openKind);
 					Field(ref fn, pc, false);
 					Write(pc, i.A);
 					return true;
 				case ROp.SetTableM:
 					Read(pc, i.A);
 					ReadRK(pc, i.C);
-					Takes(pc, i.B, openAt, openKind);
+					ReadKeys(pc, i.B, openAt, openKind);
 					Field(ref fn, pc, true);
 					return true;
 				case ROp.Self:

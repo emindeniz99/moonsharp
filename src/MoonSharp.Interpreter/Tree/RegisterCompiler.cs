@@ -777,7 +777,7 @@ namespace MoonSharp.Interpreter.Tree
 			for (int k = targets.Length - 1; k >= 0; k--)
 			{
 				if (targets[k] is IndexExpression)
-					Store((IndexExpression)targets[k], tables[k], keys[k], from + k);
+					Store((IndexExpression)targets[k], tables[k], keys[k], from + k, true);
 				else
 					Store(((SymbolRefExpression)targets[k]).m_Ref, from + k, ((SymbolRefExpression)targets[k]).Address);
 			}
@@ -849,10 +849,10 @@ namespace MoonSharp.Interpreter.Tree
 			if (IsFieldName(e))
 				Emit(s.ReadAddress, ROp.GetField, element, table, Cache(FieldName(e)));
 			else
-				Emit(s.ReadAddress, m_Lua55 ? ROp.GetTableI : ROp.GetTable, element, table, key);
+				Emit(s.ReadAddress, HasOpenKey(e) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, element, table, key, HasOpenKey(e) ? 1 : 0);
 
 			Operator(s.OperatorAddress, op, element, element, value);
-			Store(e, table, key, element);
+			Store(e, table, key, element, !again);
 		}
 
 		/// <summary>
@@ -894,13 +894,19 @@ namespace MoonSharp.Interpreter.Tree
 
 			int table = copy ? Expr(e.m_BaseExp, Temporary()) : OperandBefore(e.m_BaseExp, e.m_IndexExp, false);
 
-			if (IsMulti(e.m_IndexExp))
+			if (HasOpenKey(e))
 			{
-				// t[f()]: a userdata gets all the values.
-				if (copy)
-					throw new Unsupported("t[f()] among several targets");
-
+				int packed = copy ? Temporary() : 0;
+				int save = m_Next;
 				key = Multi(e.m_IndexExp, -1, Open);
+
+				// The other targets and the values need registers, so all the values of the key become one.
+				if (copy)
+				{
+					Emit(e.Address, ROp.Pack, packed, key, 0);
+					key = packed;
+					m_Next = save;
+				}
 			}
 			else if (!IsFieldName(e))
 				key = copy && LocalOf(e.m_IndexExp) != null ? Expr(e.m_IndexExp, Temporary()) : Operand(e.m_IndexExp);
@@ -908,12 +914,20 @@ namespace MoonSharp.Interpreter.Tree
 			return table;
 		}
 
-		void Store(IndexExpression e, int table, int key, int source)
+		/// <summary>
+		/// t[f()]: a userdata gets all the values.
+		/// </summary>
+		static bool HasOpenKey(IndexExpression e)
+		{
+			return IsMulti(e.m_IndexExp);
+		}
+
+		void Store(IndexExpression e, int table, int key, int source, bool copy = false)
 		{
 			if (IsFieldName(e))
 				Emit(e.Address, ROp.SetField, table, Cache(FieldName(e)), source);
 			else
-				Emit(e.Address, IsMulti(e.m_IndexExp) ? ROp.SetTableM : m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, source);
+				Emit(e.Address, HasOpenKey(e) ? ROp.SetTableM : m_Lua55 ? ROp.SetTableI : ROp.SetTable, table, key, source, copy && HasOpenKey(e) ? 1 : 0);
 		}
 
 		void Store(SymbolRef symbol, int source, int address)
@@ -1552,7 +1566,7 @@ namespace MoonSharp.Interpreter.Tree
 				if (IsFieldName(i))
 					Emit(i.Address, ROp.GetField, r, table, Cache(FieldName(i)));
 				else
-					Emit(i.Address, IsMulti(i.m_IndexExp) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, r, table, key);
+					Emit(i.Address, HasOpenKey(i) ? ROp.GetTableM : m_Lua55 ? ROp.GetTableI : ROp.GetTable, r, table, key);
 			}
 			else if (e is BinaryOperatorExpression)
 			{

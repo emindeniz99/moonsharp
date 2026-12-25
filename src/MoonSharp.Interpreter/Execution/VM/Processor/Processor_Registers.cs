@@ -743,14 +743,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private int RegisterIndexMany(RegisterProto p, int pc, int bp, int count, ref LuaValue table, int resume)
 		{
-			LuaValue keys = RegisterKeys(bp + p.Code[pc - 1].C, count);
+			ref RInstr ins = ref p.Code[pc - 1];
+			LuaValue keys = ins.N != 0 ? m_ValueStack.Items[bp + ins.C] : RegisterKeys(bp + ins.C, count);
 			m_ValueStack.Count = bp + p.FrameSize;
 			return RegisterIndex(p, pc, ref table, ref keys, resume);
 		}
 
 		private int RegisterIndexSetMany(RegisterProto p, int pc, int bp, int count, ref LuaValue table, ref LuaValue value, int resume)
 		{
-			LuaValue keys = RegisterKeys(bp + p.Code[pc - 1].B, count);
+			ref RInstr ins = ref p.Code[pc - 1];
+			LuaValue keys = ins.N != 0 ? m_ValueStack.Items[bp + ins.B] : RegisterKeys(bp + ins.B, count);
 			m_ValueStack.Count = bp + p.FrameSize;
 			return RegisterIndexSet(p, pc, ref table, ref keys, ref value, resume);
 		}

@@ -530,7 +530,7 @@ return y;
 		public void BinDump_TheFormatHasANewNumberWhenTheInstructionsChange()
 		{
 			AssertFormat("OpCode", "369 B8C0E2D7");
-			AssertFormat("ROp", "3 00989F91");
+			AssertFormat("ROp", "4 00989F91");
 		}
 
 		private static void AssertFormat(string type, string expected)

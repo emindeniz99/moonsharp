@@ -1234,7 +1234,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
 			s.DoString("function list(n) local t = {} for i = 1, n do t[i] = i end return t end");
 
-			foreach (string move in new[] { "{ -1, -2, 'x' }, 1, 3, 1", "{ -1, -2, 0.5 }, 1, 3, 1", "{ -1, -2 }, 1, 3, 5", "{ -1, -2, 'x' }, 1, 3, 49999", "{ [0] = -1, -2, 'x' }, 0, 2, 0", "list(10), 5, 11, 3" })
+			foreach (string move in new[] { "{ -1, -2, 'x' }, 1, 3, 1", "{ -1, -2, 0.5 }, 1, 3, 1", "{ -1, -2 }, 1, 3, 5", "{ -1, -2, 'x' }, 1, 3, 49999", "{ [0] = -1, -2, 'x' }, 0, 2, 0", "list(10), 5, 11, 3",
+				"{ -1, nil, 'x' }, 1, 3, 50000", "{ -1, nil, 7 }, 1, 3, 50000", "setmetatable({ -1, -2 }, { __index = function(t, k) return 'm' .. k end }), 1, 3, 49999" })
 			{
 				s.DoString("u = nil u = list(50000)");
 				DynValue run = s.DoString("local move, a, from, last, to = table.move, " + move + " return function() return (pcall(move, a, from, last, to, u)) end");

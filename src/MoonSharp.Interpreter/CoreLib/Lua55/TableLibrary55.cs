@@ -463,6 +463,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 		static void LeaveListFor(ScriptExecutionContext executionContext, Table target, long to, Table source, long from, long count)
 		{
 			long length = target.Length;
+			bool gap = false;
 
 			if (to > length || to + (count - 1) < 1)
 				return;
@@ -472,9 +473,19 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				LuaValue key = Key(from + k);
 				LuaValue value = source.RawGetValue(ref key);
 
-				// Behind the list a nil changes nothing. What the source has after a gap there is not looked for: it can be far.
-				if ((to + k > length && value.Type == DataType.Nil) || target.LeaveListFor(ref value))
-					return;
+				// Behind the list a nil changes nothing, but any value after it ends the form. An __index can give one of any kind.
+				if (to + k > length && value.Type == DataType.Nil && source.MetaTable == null)
+				{
+					gap = true;
+				}
+				else
+				{
+					if (gap)
+						value = LuaValue.Nil;
+
+					if (target.LeaveListFor(ref value))
+						return;
+				}
 
 				if ((k & 1023) == 1023)
 					executionContext.LibraryWork(1024);

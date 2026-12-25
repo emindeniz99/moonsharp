@@ -10,6 +10,6 @@ Refused.cs(18,13): warning JSX001: 'Refused.Same' is not there for scripts: ther
 Refused.cs(24,26): error JSX002: 'WithText' cannot be exported: WithText is a struct with something else than public fields of number types
 Refused.cs(25,25): error JSX002: 'OfT<T>' cannot be exported: generic types are not there yet
 Refused.cs(27,43): error JSX002: 'Named.Map' cannot be exported: JavaScript has a Map of its own; [JsName] gives it another name
-Refused.cs(28,43): error JSX002: 'Other.Twice' cannot be exported: Named.Twice has the same name for scripts; [JsName] gives it another one
+Refused.cs(28,42): error JSX002: 'Twin.Twice' cannot be exported: Named.Twice has the same name for scripts; [JsName] gives it another one
 Refused.cs(8,14): warning JSX001: 'Refused.Ref(ref int)' is not there for scripts: ref and out are not there yet; [JsHidden] says that this is meant
 Refused.cs(9,14): warning JSX001: 'Refused.Out(out int)' is not there for scripts: ref and out are not there yet; [JsHidden] says that this is meant

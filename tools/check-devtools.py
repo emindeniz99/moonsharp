@@ -30,6 +30,7 @@ HOST = REPO / "src/Hosting/MoonSharp.Hosting.Cli"
 SKIPPED = {
     "Research/PartSize/PartSize.csproj": "Unity's il2cpp",
     "Research/BindingSize/BindingSize.csproj": "the program that size.py writes; it needs clang",
+    "Research/JsEngine/Interop/Tests/Refused/Refused.csproj": "classes that the generator refuses",
     "Research/JsEngine/Unity/Check/Check.csproj": "the staged package: Unity/check.sh builds it, below",
     "Research/JsEngine/Unity/Check/Components.csproj": "the same",
     "Research/JsEngine/Unity/Check/Engine.csproj": "the same",
@@ -100,6 +101,7 @@ def runs():
         ("tables", [*program("Research/Lua52/programs/tables"), "1", "300"], 0, ""),
         ("reloads", [*program("Research/Lua52/programs/reload"), "1", "30"], 0, ""),
         ("profile", [*program("Research/Profile/app"), "bench", "1", "function_call"], 0, "function_call"),
+        ("JavaScript and classes of C#", ["bash", R / "JsEngine/Interop/Tests/check.sh"], 0, r"125 of 125 passed\nthe generator refuses what it should"),
         ("Unity package of the JavaScript engine", ["bash", R / "JsEngine/Unity/check.sh"], 0, r"SAMPLES_PASS[\s\S]*\nPACKAGE_PASS"),
         ("public types of the JavaScript engine", program("Research/JsEngine/Tests/Api"), 0, r"API_PASS: \d+ good, 0 bad"),
         ("JavaScript parser against Acornima", program("Research/JavaScriptParserCheck"), 0,

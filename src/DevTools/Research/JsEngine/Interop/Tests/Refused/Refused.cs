@@ -25,4 +25,4 @@ public class Other { }
 [JsExport] public class OfT<T> { }
 
 namespace Named { [JsExport] public class Map { } [JsExport] public class Twice { } }
-namespace Other { [JsExport] public class Twice { } }
+namespace Twin { [JsExport] public class Twice { } }

@@ -274,9 +274,9 @@ namespace JsEngine
 					}
 				case Op.Import:
 					{
-						string specifier;
+						string specifier, type = null;
 
-						if (!ToText(ref b, out specifier))
+						if (!ToText(ref b, out specifier) || !TypeOf(ref Stack[bp + i.B + 1], out type))
 						{
 							if (m_Stopped)
 								return false;
@@ -286,8 +286,26 @@ namespace JsEngine
 							return Return(a, Value.Of(failed));
 						}
 
-						return Import(specifier, (string)c.Object, a);
+						return Import(specifier, type, (string)c.Object, a);
 					}
+				case Op.Using:
+					{
+						if (i.N == 0)
+						{
+							Charge(PlainObject.Bytes + 100);
+							return Return(a, Value.Of(new PlainObject(m_DisposerShape) { Data = new Disposer() }));
+						}
+
+						var d = (Disposer)((PlainObject)Stack[a].Object).Data;
+
+						if (i.N < 3)
+							return AddDisposal(d, b, i.N == 2);
+
+						AddError(d, b);
+						return true;
+					}
+				case Op.UsingEnd:
+					return EndUsing(a, bp + i.B, bp + i.C);
 				default: // Op.Power
 					return Arithmetic(11, ref b, ref c, a);
 			}

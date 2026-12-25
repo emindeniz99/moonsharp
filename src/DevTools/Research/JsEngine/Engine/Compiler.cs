@@ -36,7 +36,7 @@ namespace JsEngine
 		}
 
 		// How a finally is entered when it was not one of its Exits, whose numbers begin at 2.
-		const int EnteredAtEnd = 0, EnteredByError = 1;
+		public const int EnteredAtEnd = 0, EnteredByError = 1;
 
 		// What an arrow function takes from the function around it by value, since nobody can assign to it.
 		static readonly Variable s_This = new Variable { Name = "this" }, s_Arguments = new Variable { Name = "arguments" }, s_NewTarget = new Variable { Name = "new.target" },
@@ -370,7 +370,7 @@ namespace JsEngine
 
 			if (block != null)
 			{
-				foreach (Statement s in block.Body)
+				Statements(block.Body, s =>
 				{
 					Statement(s);
 					var e = s as ExpressionStatement;
@@ -378,7 +378,7 @@ namespace JsEngine
 					// Nothing jumps over a statement of the body itself but a return.
 					if (e != null && e.Expression.Kind == NodeKind.CallExpression && ((CallExpression)e.Expression).Callee.Kind == NodeKind.Super)
 						m_ThisIsThere = true;
-				}
+				});
 
 				EmitReturn(~Constant(Value.Undefined));
 			}
@@ -1141,10 +1141,54 @@ namespace JsEngine
 
 		// ---- statements ----
 
-		void Statements(Statement[] body)
+		void Statements(Statement[] body) { Statements(body, Statement); }
+
+		void Statements(Statement[] body, Action<Statement> compile)
 		{
+			DeclarationKind kind = DeclarationKind.Var;
+
 			foreach (Statement s in body)
-				Statement(s);
+				kind = (DeclarationKind)Math.Max((int)kind, (int)UsingKind(s as VariableDeclaration));
+
+			Action all = () =>
+			{
+				foreach (Statement s in body)
+					compile(s);
+			};
+
+			if (kind == DeclarationKind.Var)
+				all();
+			else
+				Using(kind == DeclarationKind.AwaitUsing, all);
+		}
+
+		static DeclarationKind UsingKind(VariableDeclaration d) { return d != null && d.DeclarationKind >= DeclarationKind.Using ? d.DeclarationKind : DeclarationKind.Var; }
+
+		int m_Using = -1; // the register of what collects the values of `using` in this block
+
+		// A block with `using`: what it declares is disposed of at its end, however it ends.
+		void Using(bool isAsync, Action body)
+		{
+			int outer = m_Using, own = Temporary(2);
+			Emit(Op.Using, own, 0, 0);
+			m_Using = own;
+			Try(body, null, kind =>
+			{
+				int waits = Temporary(), again = Here;
+				Emit(Op.UsingEnd, own, kind, waits);
+
+				if (!isAsync)
+					return;
+
+				int end = Emit(Op.JmpF, own + 1, 0, 0), from = Here;
+				Emit(Op.Await, waits, waits, 0);
+				m_Handlers.Add(new Handler { From = from, To = Here, Target = Here + 1, Register = waits });
+				Emit(Op.Jmp, 0, 0, again);
+				Emit(Op.Using, own, waits, 0, 3);
+				Emit(Op.Jmp, 0, 0, again);
+				Patch(end, Here);
+			});
+			m_Using = outer;
 		}
 
 		Loop Open(bool isLoop, bool isSwitch)
@@ -1231,7 +1275,10 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.TryStatement:
-					Try((TryStatement)n);
+					{
+						var t = (TryStatement)n;
+						Try(() => Statement(t.Block), t.Handler, t.Finalizer != null ? kind => Statement(t.Finalizer) : (Action<int>)null);
+					}
 					break;
 				case NodeKind.IfStatement:
 					{
@@ -1353,9 +1400,6 @@ namespace JsEngine
 
 		void Declaration(VariableDeclaration d)
 		{
-			if (d.DeclarationKind > DeclarationKind.Const)
-				throw NotYet("using");
-
 			bool isVar = d.DeclarationKind == DeclarationKind.Var;
 
 			foreach (VariableDeclarator one in d.Declarations)
@@ -1367,7 +1411,13 @@ namespace JsEngine
 				if (m_Types != null && d.DeclarationKind == DeclarationKind.Const)
 					NoteConstant(one, id);
 
-				if (id == null)
+				if (d.DeclarationKind >= DeclarationKind.Using && one.Init != null)
+				{
+					int value = Named(one.Init, id.Name, -1);
+					Emit(Op.Using, m_Using, Load(Temporary(), value), 0, d.DeclarationKind == DeclarationKind.Using ? 1 : 2);
+					Write(id, value, true);
+				}
+				else if (id == null)
 					Assign(one.Id, Operand(one.Init), true);
 				else if (one.Init == null)
 				{
@@ -1525,21 +1575,21 @@ namespace JsEngine
 			EmitReturn(value);
 		}
 
-		void Try(TryStatement t)
+		void Try(Action block, CatchClause handler, Action<int> finalizer)
 		{
 			// Those of a finally stay until its end. An error is in the second one.
 			int kind = Temporary(2), save = m_Next;
-			Loop last = t.Finalizer != null ? new Loop { IsFinally = true, Kind = kind } : null;
+			Loop last = finalizer != null ? new Loop { IsFinally = true, Kind = kind } : null;
 
 			if (last != null)
 				m_Loops.Add(last);
 
 			m_Try++;
 			int from = Here;
-			Statement(t.Block);
+			block();
 			int to = Here;
 
-			if (t.Handler != null)
+			if (handler != null)
 			{
 				int over = Emit(Op.Jmp, 0, 0, 0);
 
@@ -1547,12 +1597,12 @@ namespace JsEngine
 					m_Handlers.Add(new Handler { From = from, To = to, Target = Here, Register = kind + 1 });
 
 				Scope outer = m_Scope;
-				EnterScope(t.Handler.Scope);
+				EnterScope(handler.Scope);
 
-				if (t.Handler.Param != null)
-					Assign(t.Handler.Param, kind + 1, true);
+				if (handler.Param != null)
+					Assign(handler.Param, kind + 1, true);
 
-				Statement(t.Handler.Body);
+				Statement(handler.Body);
 				m_Scope = outer;
 				m_Next = save;
 				Patch(over, Here);
@@ -1574,7 +1624,7 @@ namespace JsEngine
 			Emit(Op.LoadK, kind, Constant(EnteredByError), 0);
 			Patch(first, Here);
 			Patch(last.Entries, Here);
-			Statement(t.Finalizer);
+			finalizer(kind);
 			int next = Emit(Op.EqJf, kind, ~Constant(EnteredByError), 0);
 			Emit(Op.Throw, kind + 1, 0, 0, 1);
 			Patch(next, Here);
@@ -1630,8 +1680,17 @@ namespace JsEngine
 				stepped.Variable.PerRound = true;
 
 			EnterScope(f.Scope);
-			int save = m_Next;
 			var declaration = f.Init as VariableDeclaration;
+
+			if (UsingKind(declaration) != DeclarationKind.Var)
+				Using(declaration.DeclarationKind == DeclarationKind.AwaitUsing, () => For(f, declaration));
+			else
+				For(f, declaration);
+		}
+
+		void For(ForStatement f, VariableDeclaration declaration)
+		{
+			int save = m_Next;
 
 			if (declaration != null)
 				Declaration(declaration);
@@ -1773,11 +1832,25 @@ namespace JsEngine
 
 			int start = Here;
 
-			if (!direct)
-				Assign(target, to, declaration != null);
+			if (UsingKind(declaration) != DeclarationKind.Var)
+				Using(declaration.DeclarationKind == DeclarationKind.AwaitUsing, () =>
+				{
+					Emit(Op.Using, m_Using, to, 0, declaration.DeclarationKind == DeclarationKind.Using ? 1 : 2);
 
-			m_Next = save;
-			Statement(f.Body);
+					if (!direct)
+						Assign(target, to, true);
+
+					Statement(f.Body);
+				});
+			else
+			{
+				if (!direct)
+					Assign(target, to, declaration != null);
+
+				m_Next = save;
+				Statement(f.Body);
+			}
+
 			int end = Here;
 			Patch(loop.Continues, Here);
 			Emit(Op.Jmp, 0, 0, begin);

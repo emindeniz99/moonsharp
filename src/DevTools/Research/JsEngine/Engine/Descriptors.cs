@@ -156,6 +156,16 @@ namespace JsEngine
 				return false;
 
 			Flags flags = o.Shape.FlagsOf(slot);
+			Cell cell;
+
+			// It has getters inside, which nobody sees.
+			if (o.Data is NamespaceCells && ((NamespaceCells)o.Data).Cells.TryGetValue(name, out cell))
+			{
+				d.Value = cell.Value.IsHole ? Value.Undefined : cell.Value;
+				Describe(ref d, Flags.Writable | Flags.Enumerable, null);
+				return true;
+			}
+
 			d.Value = o.Slot(slot);
 			Describe(ref d, flags & ~Flags.Accessor, (flags & Flags.Accessor) != 0 ? (Accessor)d.Value.Object : null);
 			return true;
@@ -221,6 +231,14 @@ namespace JsEngine
 			}
 
 			done = true;
+
+			if (o.Data is NamespaceCells)
+			{
+				// Its variables belong to the module: only what they are already can be said.
+				done = at < 0 && (d.Has & Parts.Value) == 0 | SameValue(ref d.Value, ref old.Value) && ((given & Parts.Writable) == 0 || ((d.Flags ^ old.Flags) & Flags.Writable) == 0);
+				return done || !mustDo || FailType("Cannot redefine property: " + KeyText(at, name));
+			}
+
 			bool isAccessor = d.IsAccessor || old.IsAccessor && (d.Has & (Parts.Value | Parts.Writable)) == 0;
 			Flags flags = old.Flags & ~(Flags)given | d.Flags & (Flags)given;
 

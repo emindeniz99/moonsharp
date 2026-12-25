@@ -371,7 +371,18 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.ImportExpression:
-					Emit(Op.Import, to, Register(((ImportExpression)e).Source), ~Constant(Value.Of(m_File ?? "")));
+					{
+						var i = (ImportExpression)e;
+						int specifier = Temporary(2);
+						Expr(i.Source, specifier);
+
+						if (i.Options != null)
+							Expr(i.Options, specifier + 1);
+						else
+							Emit(Op.LoadK, specifier + 1, Constant(Value.Undefined), 0);
+
+						Emit(Op.Import, to, specifier, ~Constant(Value.Of(m_File ?? "")));
+					}
 					break;
 				case NodeKind.MetaProperty:
 					if (((MetaProperty)e).Property != "target")

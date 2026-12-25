@@ -24,6 +24,7 @@ stops "$T" 200 $all 'let s = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; /(a|aa)
 stops "$T" 200 $all 'let s = "a"; for (let i = 0; i < 20; i++) s = s + s; /a*a*b/.exec(s);'
 stops "$T" 200 $all 'let a = []; for (let i = 0; i < 3000; i++) a.push(a.length); while (true) a.indexOf(-1);'
 stops "$T" 200 $all 'const o = { get x() { return 1; } }; while (true) o.x;'
+stops "$T" 200 $all 'while (true) { using a = null; }'
 # The console and the stack: what they print has an end, and a getter or a circle does not matter.
 stops "$T" 200 $all 'const a = []; for (let i = 0; i < 100; i++) a.push([1, 2, 3, { a: a }]); while (true) console.log(a);'
 stops "$T" 200 $all 'const o = {}; for (let i = 0; i < 20000; i++) o["k" + i] = i; while (true) console.log("%o", o, o);'
@@ -115,6 +116,7 @@ stops "$T" 200 $all 'const a = []; a.length = 900000; while (true) Object.isFroz
 stops "$M" 9000 10000000 'let f = function () { }; while (true) f = f.bind(f, 1, 2, 3);'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(Object.getOwnPropertyDescriptors({ x: 1, y: 2 }));'
 stops "$M" 9000 10000000 'const a = []; let i = 0; while (true) Object.defineProperty(a, i++, { value: 1 });'
+stops "$M" 9000 10000000 'const s = new DisposableStack(); while (true) s.defer(() => 1);'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(Object("abcdefghijkl"));'
 stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return 1"));'
 stops "$T" 200 $all 'const p = new Proxy({}, { get: (o, k, r) => r }); while (true) p.a;'

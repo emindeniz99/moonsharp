@@ -40,6 +40,8 @@ namespace JsEngine
 			ArrayShape = new Shape(ArrayProto);
 			Global = new PlainObject(ObjectShape);
 
+			SymbolDispose = NewSymbol("Symbol.dispose");
+			SymbolAsyncDispose = NewSymbol("Symbol.asyncDispose");
 			SymbolIterator = NewSymbol("Symbol.iterator");
 			SymbolAsyncIterator = NewSymbol("Symbol.asyncIterator");
 			SymbolHasInstance = NewSymbol("Symbol.hasInstance");
@@ -71,6 +73,7 @@ namespace JsEngine
 			SetupDate();
 			SetupCollections();
 			SetupPromise();
+			SetupDisposable();
 			SetupGlobal();
 			SetupTraces();
 			SetupConsole();

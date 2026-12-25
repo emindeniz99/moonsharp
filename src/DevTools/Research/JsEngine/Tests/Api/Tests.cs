@@ -337,6 +337,18 @@ static partial class Tests
 		Check.Same(0, all.Count(w => w.IsAlive));
 	}
 
+	// The loop stands behind more than 32,767 instructions, which take no time.
+	static void ProfileOfALongFunction()
+	{
+		using var engine = new Engine();
+		JsProfile profile = engine.StartProfiling();
+		engine.Run("(function () { let s = 0;\n" + string.Concat(Enumerable.Repeat("s = s + 1 | 0; ", 20000)) + "\nfor (let k = 0; k < 5000000; k++)\ns += k % 7;\nreturn s; })()");
+		profile.Stop();
+		var lines = System.Text.RegularExpressions.Regex.Matches(profile.ToCpuProfile(), "\"line\":([0-9]+),\"ticks\":([0-9]+)").Select(m => (Line: int.Parse(m.Groups[1].Value), Ticks: int.Parse(m.Groups[2].Value))).ToArray();
+		int all = lines.Sum(l => l.Ticks), before = lines.Where(l => l.Line < 3).Sum(l => l.Ticks);
+		Check.Same("at most a tenth before the loop", all > 20 && before * 10 <= all ? "at most a tenth before the loop" : before + " of " + all);
+	}
+
 	static void TimersInTime()
 	{
 		var errors = new List<string>();

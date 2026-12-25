@@ -240,6 +240,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (m_State == CoroutineState.Suspended || m_State == CoroutineState.ForceSuspended)
 					ForgetDeadLocals(LET_GO_LEVELS);
+
+				if (m_State == CoroutineState.ForceSuspended && m_SavedInstructionPtr == ByteCode.RegisterContinue)
+					ForgetDeadTemporaries();
 			}
 
 			if (m_Parent != null)

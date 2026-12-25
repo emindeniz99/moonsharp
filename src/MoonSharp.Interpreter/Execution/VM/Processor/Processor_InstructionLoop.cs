@@ -1454,7 +1454,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 				debug.NextInterruptCheck = debug.Executed + INTERRUPT_INTERVAL;
 
 				if (m_RegisterTop != 0)
+				{
 					ForgetDeadLocals(LET_GO_LEVELS);
+
+					if (instructionPtr == ByteCode.RegisterContinue)
+						ForgetDeadTemporaries();
+				}
 
 				AskToStop(debug.Executed, debug);
 			}

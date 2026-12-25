@@ -57,6 +57,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		int[] m_ScopeTop;       // per instruction: the innermost scope that holds it, or -1
 		int[] m_ScopeBelow;     // per scope: the scope around it
 		int[] m_StatementAt;    // per instruction: the first statement that starts there, or -1
+		int[] m_LiveTo;         // per instruction: Processor.LiveRegisters
 		int[] m_SiteOf;         // per cache: the field of the stack code that it is for, or -1
 		long m_RWork, m_RSaved;
 		int[] m_Scratch = new int[32], m_Kept = new int[16];
@@ -128,7 +129,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// What is held at one time, in ints. The most that 234,000 compiled functions needed is 12 for an instruction
 			// (long chains of 'or' with calls, where a third of the instructions are the target of a jump).
 			m_RSaved = 32L * n + 1024;
-			m_ByteCode.Script.ChargeLoad(24L * (n + 1) + 8L * p.Scopes.Length + 4L * (p.Locals + p.Caches.Length) + p.FrameSize);
+			m_ByteCode.Script.ChargeLoad(28L * (n + 1) + 8L * p.Scopes.Length + 4L * (p.Locals + p.Caches.Length) + p.FrameSize);
 
 			m_Seen = new int[n][];
 			m_IsTarget = new bool[n];
@@ -199,6 +200,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					RWork(pc, 1);
 					Looked();
+
+					// A checkpoint before the instruction clears what no register code reads any more (ForgetDeadTemporaries).
+					CutAt(m_LiveTo[pc]);
 
 					if (m_StatementAt[pc] >= 0)
 						CheckHandOver(ref fn, pc, ref p.Statements[m_StatementAt[pc]]);
@@ -363,6 +367,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 				// The loop takes the first one that starts at an instruction.
 				if (m_StatementAt[pc] < 0)
 					m_StatementAt[pc] = k;
+			}
+
+			// Processor.LiveRegisters for each instruction, which would look at the statements anew.
+			m_LiveTo = new int[n];
+
+			for (int pc = 0, next = 0, live = m_RLocals; pc < n; pc++)
+			{
+				for (; next < statements.Length && statements[next].Pc == pc; next++)
+					live = m_RLocals + statements[next].Temporaries;
+
+				m_LiveTo[pc] = live;
+				live = Math.Max(live, Processor.ResultEnd(ref m_R[pc], m_RFrame));
 			}
 		}
 

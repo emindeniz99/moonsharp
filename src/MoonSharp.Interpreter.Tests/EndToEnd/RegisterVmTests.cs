@@ -1995,6 +1995,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				"do local t = new() use(t) end WAIT", "use(new(), new()) WAIT", "for i = 1, 3 do local t = new() use(t) end WAIT", "for k, v in pairs({ new(), new() }) do use(v) end WAIT",
 				"do local t = new() keep = function() return t end end keep = nil WAIT", "if new() then local a, b = new(), new() use(a, b) end WAIT",
 				"local function late() WAIT end do local t = new() end late()", "local function middle() do local t = new() end WAIT end middle()", "local t = new() t = nil local n = #{ new(), x = new() } WAIT",
+				"local n = #{ new(), x = new(), 5 } WAIT", "local n = #{ 1, { 2, { 3, { 4, { new(), new() }, new() } } } } WAIT", "for i = 1, 2 do use(1, 2, 3, 4, { new(), new() }) end WAIT",
 				"local function deep(n) local t = new() if n > 0 then deep(n - 1) end end deep(20) local a, b, c = 1 WAIT",
 				"repeat local t = new() local f = function() return t end until f() WAIT",
 			};

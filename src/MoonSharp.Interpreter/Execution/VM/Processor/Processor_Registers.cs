@@ -408,6 +408,38 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// At a checkpoint in register code: drops what the temporaries of earlier statements held, in the function that runs. In one
+		/// that waits for a call they lie where the called function has its registers, or above the count.
+		/// </summary>
+		private void ForgetDeadTemporaries()
+		{
+			ref CallStackItem frame = ref m_ExecutionStack.Peek();
+			RegisterProto p = frame.Function.Register;
+
+			for (int k = LiveRegisters(p, frame.SavedPc); k < p.FrameSize; k++)
+				m_ValueStack.Items[frame.BasePointer + k].SetNil();
+		}
+
+		/// <summary>
+		/// The registers that the code from <paramref name="pc"/> on can still read are below this one: the locals, the temporaries that
+		/// the statement started with, and those that it has written since.
+		/// </summary>
+		internal static int LiveRegisters(RegisterProto p, int pc)
+		{
+			int statement = p.Statements.Length - 1;
+
+			while (statement >= 0 && p.Statements[statement].Pc > pc)
+				statement--;
+
+			int live = p.Locals + (statement < 0 ? 0 : p.Statements[statement].Temporaries);
+
+			for (int k = statement < 0 ? 0 : p.Statements[statement].Pc; k < pc; k++)
+				live = Math.Max(live, ResultEnd(ref p.Code[k], p.FrameSize));
+
+			return live;
+		}
+
+		/// <summary>
 		/// For a measurement of the memory: drops what is not in use, and says which registers are not to be counted.
 		/// </summary>
 		private void ForgetDeadRegisters()
@@ -495,6 +527,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return i.C < 0 ? all : i.A + i.C;
 				case ROp.Self:
 					return i.A + 2;
+				case ROp.ForEach:
+					return i.A + 6; // the copies for the IterCall
 				case ROp.Move:
 				case ROp.LoadK:
 				case ROp.LoadN:

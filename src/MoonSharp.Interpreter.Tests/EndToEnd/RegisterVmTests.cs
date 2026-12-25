@@ -1148,6 +1148,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			string arguments = string.Join(", ", new string[31000].Select((x, k) => k.ToString()).ToArray());
 			var cases = new[] {
 				new[] { "too many registers", "return select('#', " + arguments + ")" },
+				new[] { "too many jumps", "local x, y = 1, 0 " + new StringBuilder().Insert(0, "if x then y = y + 1 end ", 32768) + " return y" },
 			};
 
 			foreach (string[] c in cases)

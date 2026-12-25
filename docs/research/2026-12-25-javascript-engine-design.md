@@ -73,7 +73,7 @@ Read with a strict eye:
   the core.
 - **Its own numbers** [S], all on .NET 10 with its compiler: in its screen of small programs it takes 1.95 times the time of
   the engine it compares with, where QuickJS takes 0.88 and V8 without its compiler 0.48
-  (`docs/performance/OKOJO_QUICKJS_MICROBENCH.md`): about 2.2 times QuickJS's time, with every unchecked access in place. It is
+  (`docs/performance/OKOJO_QUICKJS_MICROBENCH.md`): about 2.2 times QuickJS's time, and 2.30 times in its later table (line 74 there), with every unchecked access in place. It is
   two to three times as fast as Jint in small programs (`benchmarks/README.md`); parsing and compiling is slower than Jint's on
   all twelve scripts of Jint's suite. Its test262 table is of
   2026-04-17, about 410 commits old: 42,910 of 53,432 files passed (80.3%), 10,054 skipped, all of `annexB` among them.
@@ -84,7 +84,7 @@ Read with a strict eye:
 | To the nine games in Unity | Bring 180,000 lines down to what Unity has, then rewrite the loop, frames and objects without `Unsafe`: 6 to 10 weeks [U], and then it is no longer the engine that was measured. |
 | To most of test262 | Short after that, if the library survives the port: this is its one real advantage. |
 | Risk | High. One author, no release, no user known to us, tuned for a runtime that we do not ship on. We would own 180,000 lines that we did not write, from the first day. |
-| Speed at the end | By its own table 2.2 times QuickJS's time with a compiler at run time; as IL2CPP code unknown; another study measures the unchanged engine. Without `Unsafe` it is a different loop. |
+| Speed at the end | By its own tables 2.2 to 2.3 times QuickJS's time with a compiler at run time; as IL2CPP code unknown; another study measures the unchanged engine. Without `Unsafe` it is a different loop. |
 | Size at the end | Large unless `Intl` and the Unicode tables are cut out of the core. |
 | Lost by leaving its updates | Everything at once: a port to C# 9 and safe code cannot take a later commit of a C# 14 code base. |
 

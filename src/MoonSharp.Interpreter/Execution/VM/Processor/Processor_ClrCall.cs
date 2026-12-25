@@ -24,6 +24,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 			int id = callback.BuiltinId;
 			bool toRegisters = ins.Op == ROp.Call && ins.C >= 0;
 
+			// setmetatable(t, mt) of a table without a metatable, which is how a class makes an object. TryFastCall has the others.
+			if (id == BuiltinSetMetatable && arguments == 2)
+			{
+				ref LuaValue table = ref m_ValueStack.Items[at + 1];
+
+				if (table.Type == DataType.Table && m_ValueStack.Items[at + 2].Type == DataType.Table && ((Table)table.Object).MetaTable == null
+					&& !((Table)table.Object).ReadOnly && (!toRegisters || ins.C == 1))
+				{
+					((Table)table.Object).MetaTable = (Table)m_ValueStack.Items[at + 2].Object;
+					m_ValueStack.Items[toRegisters ? bp + ins.B : at].Set(ref table);
+					int left = toRegisters ? frameTop : at + 1;
+					m_ValueStack.CropAtCount(left);
+					m_ValueStack.Count = left;
+					return toRegisters ? CALL_DONE : ins.Op == ROp.CallT ? resume + 2 : resume;
+				}
+			}
+
 			bool starts = id == BuiltinPairs || id == BuiltinIndexPairs;
 
 			if (starts && toRegisters && RegisterLoopStart(id, at + 1, arguments, bp + ins.B, ins.C))

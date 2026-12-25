@@ -130,5 +130,32 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Less(AllocationBudgetTests.BytesPerIteration(AllocationBudgetTests.LuaLoop(new Script(),
 				"local t = { 1 } return function(n) for i = 1, n do for _ in ipairs(t) do end for _ in pairs(t) do end end end"), 1000), 1);
 		}
+
+		// setmetatable of a table without a metatable has a path of its own; the others go on to the library.
+		[Test]
+		public void Builtin_SetMetatable()
+		{
+			Script script = new Script();
+			script.Globals["fixed"] = new Table(script) { ReadOnly = true };
+			DynValue r = script.DoString(@"
+				local C = { v = 'c' } C.__index = C
+				local D = { __index = { v = 'd' }, __metatable = 'locked' }
+				local function tail(t, m) return setmetatable(t, m) end
+				local function kept(t, m) local x = setmetatable(t, m) return x end
+				local function dropped(t, m) setmetatable(t, m) return t end
+				local t = {}
+				local out = tail({}, C).v .. kept({}, C).v .. dropped({}, C).v .. tostring(tail(t, C) == t) .. tail(t, D).v .. select('#', setmetatable({}, C))
+				local a, b = setmetatable({}, C)
+				out = out .. a.v .. tostring(b) .. tostring(getmetatable(setmetatable(setmetatable({}, C), nil)))
+				local function fail(f, ...) local _, m = pcall(f, ...) return m end
+				return out, fail(tail, t, C), fail(kept, t, C), fail(tail, fixed, C), fail(kept, fixed, C), getmetatable(fixed)");
+
+			Assert.AreEqual("ccctrued1cnilnil", r.Tuple[0].String);
+			StringAssert.Contains("cannot change a protected metatable", r.Tuple[1].String);
+			StringAssert.Contains("cannot change a protected metatable", r.Tuple[2].String);
+			Assert.AreEqual(r.Tuple[3].String.Split(')')[1], r.Tuple[4].String.Split(')')[1]);
+			StringAssert.Contains("read", r.Tuple[3].String);
+			Assert.IsTrue(r.Tuple[5].IsNil());
+		}
 	}
 }

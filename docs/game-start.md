@@ -38,8 +38,9 @@ imported as bytecode in place of its source. `script.DoFile("main.lua")`, `requi
 - **A script with an error stops the build,** and the message has the file and the line of each. Files in folders called `Editor` do not count:
   they are not in a player.
 - **Bytecode that a player would refuse stops the build too.** The build loads what it compiled, with the check that a player runs. The
-  one refusal that a script of your own can meet is `the function ... is too costly to check; send this script as source`
-  ([safe-scripts.md](safe-scripts.md), "Dumps are checked"): keep that script out of the build's bytecode, in a `.txt` file for example.
+  message is `the bytecode of this script would not load in a player`, with the reason. No script is known that meets it; if one of
+  yours does, keep it out of the build's bytecode, in a `.txt` file for example, and report it
+  ([safe-scripts.md](safe-scripts.md), "Dumps are checked").
 - Unity imports the `.lua` files twice for that, once before and once after the build.
 
 The menu item makes the file `ProjectSettings/MoonSharpBytecode.txt`. Commit it, and a build machine compiles too. With `lineNumbers = false` in

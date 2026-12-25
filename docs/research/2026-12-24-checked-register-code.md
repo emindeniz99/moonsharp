@@ -178,6 +178,8 @@ With `research.patch`, two more things are seen:
 | the same with new seeds, on code per chunk (`batch/2026-12-25-b`, addresses from 0 in each load) | 1,300,226 | 0; 5,244,086 compared, none differs |
 | the same with new seeds and eight programs that join strings, on `batch/2026-12-25-c` (the join of several `Concat` in one, positions and names of fields made again at load, the refusal of a function too costly to check; `f1337caf`) | 1,300,258 | 0; 3,721,245 compared, none differs. Two flags of the harness in the debugger mode: one load that a changed constant makes run to the instruction limit took 2.1 s against the 2 s of the harness, as before; one "352 MB allocated" was seen once and did not come again, alone or among the 200 seeds around it, and is not explained |
 | a shorter run with new seeds after `batch/2026-12-25-d` came in (`f68e1bca`) | 410,258 | 0, and no flag; 1,302,726 compared, none differs |
+| with the frames of register code joined in by hand (`d21652eb` and `71eb3259`, before the branch existed) | 1,300,298 | 0; one "slow" flag of the known kind (an interrupted script over the harness's 2 s); 3,998,101 compared, none differs |
+| after the reader that takes a dump in blocks and the compiler's repair of long constructors (`966863b5`), with 450,000 of random bytes for the reader | 1,500,298 | 0; one "slow" flag of the same kind; 4,120,378 compared, none differs |
 
 Of the dumps of the last two rounds about a third run: a change that breaks no rule is another program, or the same
 one (a scope that ends later, a statement less).

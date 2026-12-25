@@ -91,6 +91,7 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   no code uses is not loaded. Decorators are those of the standard (TypeScript 5 without a flag); the older kind, `experimentalDecorators`, is not there, and a parameter with a decorator is refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
   The compiler of TypeScript itself runs here too, and says of all its 12,046 test cases what it says in Node: [TypeCheck](TypeCheck/README.md) has a design for type errors in Unity's Console.
 
+- **A profiler**, by function and by line, which costs the loop nothing: [Profiler.md](Profiler.md).
 - **A debugger** for editors, over a socket, which costs the loop nothing: [Debugger/README.md](Debugger/README.md). Code that looks at an instruction of a function can meet `Op.Trap` there, but not at
   the one that runs now or that called something.
 
@@ -128,7 +129,8 @@ script walk up to the functions of the game that called it, and both need a look
 
 A write into a hole does not call a setter that a script put at that place of `Array.prototype` or `Object.prototype`, since the loop would have to look at the hole before each write; a write behind the end does.
 
-Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; generators inside generators go 200 deep.
+Known gaps: a place above 999,999,999 is a name and comes after the smaller ones; a getter in the argument of `Math.floor(o.x)` that puts another function into `Math.floor` does it for this call too; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+cycle is there only when that module starts; generators inside generators go 200 deep; 
 
 - **Arrays, `Map`, `Set`, `WeakMap`, `WeakSet`**: all of ES2025, `Set` with `union` and the other six, and `Map.groupBy`. The methods with a function read `this` item by item. The others work on the
   items of a plain array (`IsPlainArray`); an array with fixed elements or getters, one whose prototype has elements and what is only like an array go step by step as the standard says
@@ -429,7 +431,7 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 324 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 200 faults, one at a time, and says which test notices each.
+`limits.sh` has 325 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 206 faults, one at a time, and says which test notices each.
 `robust.sh` runs a minute of random programs against Node, broken texts and hosts that call at the wrong time; its first run, over some hundred thousand of each, is in [Tests](Tests/README.md#what-the-random-programs-found).
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:

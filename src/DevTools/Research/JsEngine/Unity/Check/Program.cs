@@ -170,7 +170,7 @@ static class SampleCheck
 
 		SettingsPage();
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
-			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => module.EndsWith("JsEngine." + m.Name + ".asmdef") && File.ReadAllText(module).Contains("\"" + m.Symbol + "\"") && (m.Needs == null || File.ReadAllText(module).Contains("\"" + m.Needs + "\""))), 1);
+			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => module.EndsWith("JsEngine." + m.Name + ".asmdef") && File.ReadAllText(module).Contains("\"" + m.Symbol + "\"") && m.Needs.All(n => n.Contains("_NO_") || File.ReadAllText(module).Contains("\"" + n + "\""))), 1);
 
 		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.All)
 			Is(m.Name + " in the components", File.ReadAllText(Path.Combine(args[0], "Components", "JsEngine.Unity.asmdef")).Contains("\"JsEngine." + m.Name + "\""), true);

@@ -312,7 +312,8 @@ static class InteropTests
 		telling.Global.Set("loader", telling.Export(loader));
 		telling.Run("loader.load('')");
 		for (int k = 0; k < 400 && told.Count == 0; k++) { System.Threading.Thread.Sleep(5); telling.Tick(); }
-		Equal("nobody asks for a task that failed", told.Count + told[0].Message + told[0].InnerException.GetType().Name, "1Error: no nameArgumentException");
+		// (A task that has failed when the method gives it knows the place of the call. Which of the two it is, the threads decide.)
+		Equal("nobody asks for a task that failed", told.Count + told[0].Message.Replace(" (script.js:1:8)", "") + told[0].InnerException.GetType().Name, "1Error: no nameArgumentException");
 
 		// wrong use is a TypeError
 		Error("e.add(1)", "TypeError: Enemy.add wants a whole number of 32 bits as argument 2, not nothing");

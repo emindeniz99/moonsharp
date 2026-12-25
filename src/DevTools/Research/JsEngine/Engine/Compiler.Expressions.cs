@@ -1274,7 +1274,7 @@ namespace JsEngine
 			return Op.CallUp;
 		}
 
-		// Which function of Math this is a call of, or -1. Math is asked for after the arguments, which only a script that changes it in them could see.
+		// Which function of Math this is a call of, or -1. Its arguments call nothing else, so nobody sees that Math is asked for after them.
 		int MathOf(Expression callee, Expression[] arguments)
 		{
 			var m = callee as MemberExpression;
@@ -1313,11 +1313,12 @@ namespace JsEngine
 					return IsWithoutCalls(e, depth);
 			}
 		}
+
 		void MathCall(MemberExpression callee, Expression[] arguments, int math, int f, int to)
 		{
 			// The operands stand above the places that the call wants.
 			Temporary(arguments.Length);
-			int a = arguments.Length == 0 ? 0 : arguments.Length == 1 ? Operand(arguments[0]) : OperandBefore(arguments[0], arguments[1]), b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
+			int a = arguments.Length > 0 ? Operand(arguments[0]) : 0, b = arguments.Length > 1 ? Operand(arguments[1]) : 0;
 			Emit(Op.MathCall, to, a, b, math);
 			int position = m_Position;
 			m_Position = callee.Object.Start;

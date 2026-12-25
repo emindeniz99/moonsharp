@@ -64,6 +64,12 @@ namespace MoonSharp.Interpreter
 		internal List<Table> Unfinished;
 		// Where the VM last found "__index" in the string metatable: a hint, checked on every use.
 		internal int StringIndexEntry;
+
+		// Of the string library: the patterns it used last, and the match state when no match runs (LuaPatterns).
+		internal CoreLib.StringLib.LuaPatternCode[] Patterns;
+		internal CoreLib.StringLib.LuaPatterns FreePatternState;
+		// What a pattern takes that is being taken apart.
+		internal long PatternBytes;
 		// The numbers of the objects that the script shows (RefIdObject): the last one given, and which script counted.
 		internal int LastObjectNumber;
 		internal readonly int Number = System.Threading.Interlocked.Increment(ref s_Scripts);
@@ -103,6 +109,7 @@ namespace MoonSharp.Interpreter
 
 			DefaultOptions = new ScriptOptions()
 			{
+				BinaryChunks = BinaryChunks.FromScriptLoader,
 				DebugPrint = s => { Script.GlobalOptions.Platform.DefaultPrint(s); },
 				DebugInput = s => { return Script.GlobalOptions.Platform.DefaultInput(s); },
 				CheckThreadAccess = true,
@@ -252,7 +259,8 @@ namespace MoonSharp.Interpreter
 			LetGoOfTexts();
 			m_MainProcessor.ForgetLastChunk();
 			MemoryMeter meter = new MemoryMeter(m_SeenByMeter);
-			meter.Bytes = m_SourceBytes + m_LoadBytes;
+			Patterns = null; // made anew when they are used again, and counted then
+			meter.Bytes = m_SourceBytes + m_LoadBytes + PatternBytes;
 
 			// Nothing refers to the code that a load makes.
 			foreach (ByteCode chunk in m_Loading)
@@ -415,7 +423,10 @@ namespace MoonSharp.Interpreter
 			m_MainProcessor.CountMeasurement(meter.Steps);
 
 			if (bytes > left)
+			{
+				PatternBytes = 0;
 				throw ScriptRuntimeException.NotEnoughMemory();
+			}
 		}
 
 		/// <summary>

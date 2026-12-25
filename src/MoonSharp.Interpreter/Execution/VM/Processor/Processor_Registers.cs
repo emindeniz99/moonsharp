@@ -66,6 +66,27 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// The position of the register instruction that runs or waits for a call in the frame at <paramref name="level"/>
+		/// or the first register frame below, when <paramref name="address"/> is one of the return addresses of register
+		/// code or the one before it; else null. Nothing of the stack code is read for it.
+		/// </summary>
+		private SourceRef RegisterSource(int address, int level = 0)
+		{
+			if ((uint)address >= ByteCode.RegisterReturns)
+				return null;
+
+			for (; level < m_ExecutionStack.Count; level++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
+
+				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+					return frame.Function.Chunk.SourceAt(frame.Function.Register.Sources[Math.Max(frame.SavedPc - 1, 0)]);
+			}
+
+			return null;
+		}
+
+		/// <summary>
 		/// The address of the stack instruction that register code stands for at <paramref name="address"/>, when that
 		/// is one of the return addresses of register code (ByteCode.EmitRegisterReturns) or the one before it; else
 		/// <paramref name="address"/>. The frame is the one at <paramref name="level"/> or the first script function below.
@@ -101,7 +122,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			// CallLocation looks at the frame on top for the address of register code.
 			if (frame.CallingSourceRef == null && (uint)frame.ReturnAddress < ByteCode.RegisterReturns)
-				frame.CallingSourceRef = ChunkAt(level + 1).SourceOf(StackAddress(0, level + 1));
+				frame.CallingSourceRef = RegisterSource(0, level + 1) ?? ChunkAt(level + 1).SourceOf(StackAddress(0, level + 1));
 
 			return ref frame;
 		}
@@ -119,9 +140,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (top > m_ValueStack.Items.Length)
 				m_ValueStack.Resize(top);
-
-			if (m_ValueStack.Items.Length != m_ChargedStack)
-				ChargeStack();
 
 			LuaValue[] items = m_ValueStack.Items;
 			int parameters = p.Parameters;
@@ -494,6 +512,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (table.MetaTable != null)
 				return false;
 
+			if (key.Type == LuaValue.IntegerType && value.Type != DataType.Nil && table.TryAppend(key.Integer, ref value))
+				return true;
+
 			RegisterStringWork(ref key);
 			table.SetValue(ref key, value);
 			return true;
@@ -771,8 +792,18 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private bool RegisterConcat(ref LuaValue l, ref LuaValue r, ref LuaValue result)
 		{
-			string ls = m_Lua55 && l.Type == DataType.Number ? NumberFormatting.ToLua55String(l.Number) : l.CastToString();
-			string rs = m_Lua55 && r.Type == DataType.Number ? NumberFormatting.ToLua55String(r.Number) : r.CastToString();
+			string joined = JoinNumber(ref l, ref r);
+
+			if (joined != null)
+			{
+				m_Script.Charge(MemoryMeter.StringBytes(joined.Length));
+				RegisterStringWork(joined.Length);
+				result.SetObject(DataType.String, joined);
+				return true;
+			}
+
+			string ls = RegisterText(ref l);
+			string rs = RegisterText(ref r);
 
 			if (ls == null || rs == null)
 				return false;
@@ -908,10 +939,17 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			LuaValue[] items = m_ValueStack.Items;
 
-			if (items[state].Type != DataType.ClrFunction || items[state + 1].Type != DataType.Table)
+			if (items[state].Type != DataType.ClrFunction)
 				return -1;
 
 			int id = ((CallbackFunction)items[state].Object).BuiltinId;
+
+			if (id == BuiltinGMatch)
+				return RegisterMatchStep(state, first, variables);
+
+			if (items[state + 1].Type != DataType.Table)
+				return -1;
+
 			Table table = (Table)items[state + 1].Object;
 			ref LuaValue key = ref items[state + 2];
 			LuaValue value = default(LuaValue);
@@ -1027,9 +1065,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 					m_ValueStack.Count = to + count;
 					m_RegisterTop = Math.Max(m_RegisterTop, to + count);
-
-					if (m_ValueStack.Items.Length != m_ChargedStack)
-						ChargeStack();
 				}
 
 				if (count >= 64)
@@ -1102,9 +1137,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			m_ValueStack.Count = at + 1;
 			int count = ExpandLastArgument(1);
 			m_RegisterTop = Math.Max(m_RegisterTop, at + count);
-
-			if (m_ValueStack.Items.Length != m_ChargedStack)
-				ChargeStack();
 
 			for (int k = 0; k < count; k++)
 			{
@@ -2086,6 +2118,19 @@ namespace MoonSharp.Interpreter.Execution.VM
 						}
 						goto finish;
 					case ROp.Concat:
+						if (ins.N != 0)
+						{
+							SavePc(pc);
+
+							if (RegisterJoin(p, pc, bp))
+							{
+								// The instructions that it did count as before.
+								debug.Countdown -= ins.N;
+								pc += ins.N;
+								continue;
+							}
+						}
+
 						{
 							l = ref (ins.B >= 0 ? ref items[bp + ins.B] : ref K[~ins.B]);
 							r = ref (ins.C >= 0 ? ref items[bp + ins.C] : ref K[~ins.C]);
@@ -2519,8 +2564,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 										goto finish;
 									}
 
-									arguments = ExpandLastArgument(arguments);
-									m_RegisterTop = Math.Max(m_RegisterTop, m_ValueStack.Count);
+									arguments = RegisterExpand(arguments);
 									items = m_ValueStack.Items;
 								}
 
@@ -2528,7 +2572,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 								{
 									int id = ((CallbackFunction)items[a].Object).BuiltinId;
 
-									if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
+									if (id >= BuiltinLen && id < BuiltinNext && ins.Op == ROp.Call && ins.C >= 0 && ins.N >= 0)
+									{
+										if (RegisterLibrary(id, a + 1, arguments, bp + ins.B, ins.C))
+										{
+											m_ValueStack.Count = bp + p.FrameSize;
+											continue;
+										}
+									}
+									else if (id != 0 && id < BuiltinNext && (m_Lua55 && id < BuiltinType ? TryFastCall55(id, arguments) : TryFastCall(id, arguments)))
 									{
 										address = ins.Op == ROp.CallT ? resume + 2 : resume;
 										goto finish;
@@ -2584,11 +2636,14 @@ namespace MoonSharp.Interpreter.Execution.VM
 							if (arguments >= 64)
 								RegisterWork(arguments >> 2);
 
-							if (callee.VarArgs < 0 && top > items.Length)
+							if (callee.VarArgs >= 0)
+								top += arguments;
+
+							// Before the call has a frame: Grow measures the memory, and looks at the registers of every frame.
+							if (top > items.Length)
 							{
 								m_ValueStack.Resize(top);
 								items = m_ValueStack.Items;
-								ChargeStack();
 							}
 
 							{
@@ -2877,6 +2932,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// <see cref="ExpandLastArgument"/> for a call out of register code. The values count here: math.max(...) goes over them
+		/// and is no call for <see cref="Internal_ExecCall"/>.
+		/// </summary>
+		private int RegisterExpand(int arguments)
+		{
+			arguments = ExpandLastArgument(arguments);
+			m_RegisterTop = Math.Max(m_RegisterTop, m_ValueStack.Count);
+
+			if (arguments >= 64)
+				RegisterWork(arguments >> 2);
+
+			return arguments;
+		}
+
+		/// <summary>
 		/// A call of a table whose __call is a function with register code: puts that function in the table's place and
 		/// the table before the arguments, and returns the code. Null, with nothing changed, for all others.
 		/// </summary>
@@ -2901,7 +2971,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 			if (at + arguments >= m_ValueStack.Items.Length)
 			{
 				m_ValueStack.Resize(at + arguments + 1);
-				ChargeStack();
 			}
 
 			// The last argument can come to lie one above the registers, and the call that follows can measure the memory.

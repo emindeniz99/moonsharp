@@ -253,10 +253,10 @@ namespace MoonSharp.VsCodeDebugger.DebuggerLogic
 				supportsFunctionBreakpoints: false,
 				supportsConditionalBreakpoints: true,
 				supportsEvaluateForHovers: true,
-				exceptionBreakpointFilters: new object[]
+				exceptionBreakpointFilters: new[]
 				{
-					new { filter = "all", label = "All errors", @default = false },
-					new { filter = "uncaught", label = "Uncaught errors", @default = true },
+					ProtocolObject.Object("filter", "all", "label", "All errors", "default", false),
+					ProtocolObject.Object("filter", "uncaught", "label", "Uncaught errors", "default", true),
 				},
 				supportsExceptionInfoRequest: true,
 				supportsDelayedStackTraceLoading: true,

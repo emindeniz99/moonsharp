@@ -4,7 +4,9 @@
 metamethods, `pcall`, coroutines, strings, `table` functions, and nine game-style programs (`game_*`). They run
 in Lua 5.2 as well, so the time per operation can be compared with the reference interpreter. Measured on .NET 8, on Mono
 and as a NativeAOT program. `numeric.lua` holds the seven numeric loops of the register VM notes; `OPS=<file>` runs it instead.
-`vectors.lua` holds `game_vectors` alone, for the share of the garbage collector.
+`vectors.lua` holds `game_vectors` alone, for the share of the garbage collector. `strings.lua` holds `game_parse` and seven more programs
+that work on text as games do (CSV, a dialogue file, a HUD, joined texts, JSON, `find` and `sub`, characters); `lua strings.lua check` prints
+their results, which every engine must give.
 
 Cited by [2026-12-23-values-in-place.md](../../../../docs/research/2026-12-23-values-in-place.md),
 [2026-12-24-vm-instructions.md](../../../../docs/research/2026-12-24-vm-instructions.md),
@@ -43,6 +45,9 @@ f=$(MONO_ENV_OPTIONS="-O=-intrins,-inline" LUA_VERSION=5.5 src/DevTools/Research
 python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12                    # who reads characters
 python3 src/DevTools/Research/VmLoops/chars.py $f $(dirname $f)/map 12 Table:HashString   # who has a string hashed
 ```
+
+`dotnet $WORK/new/core/ops.dll profiler src/DevTools/Research/VmLoops/ops.lua game_` (or `mono $WORK/new/mono/ops.exe ...`) says what a
+`ScriptProfiler` costs that is on ([docs/profiling.md](../../../../docs/profiling.md)).
 
 `arm64.py` counts what a method such as `Processor_RegisterLoop` does per iteration of a small loop (`arm64.lua`) as IL2CPP code for ARM64:
 instructions, and which variables the compiler keeps on the stack. It needs qemu, no ARM64 machine, and says nothing about time.

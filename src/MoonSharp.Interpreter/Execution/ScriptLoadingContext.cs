@@ -56,7 +56,7 @@ namespace MoonSharp.Interpreter.Execution
 		public Script Script { get; private set; }
 		public BuildTimeScope Scope { get; set; }
 		// The places that can have a breakpoint: SourceText.Refs gets them when the source is parsed.
-		public System.Collections.Generic.List<SourceRef> Refs { get; set; }
+		public DataStructs.GrowingArray<SourceRef> Refs { get; set; }
 		// The first 'break' that no loop is around.
 		public SourceRef BreakOutsideLoop;
 		public bool Anonymous { get; set; }

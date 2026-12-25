@@ -84,7 +84,7 @@ Newest first in each part. "Standing" rules are also in [AGENTS.md](../AGENTS.md
 
 | Target | State |
 |---|---|
-| Unity 2021.3, 2022.3 and 6, IL2CPP | A benchmark ran in an Android player in October 2026 ([comparison](comparison-xlua-ng.md)). **Neither the tests nor today's engine have run in a player or an editor.** Without the engine the suite runs as IL2CPP code. On 2022.3 with today's engine, stripping High, the incremental collector and both versions of Lua, all 2,739 tests that can run there pass on x64 ([2022.3](research/2026-12-24-il2cpp-older-unity.md#unity-20223-again-with-todays-engine-2026-12-25)); it is as fast as 6000.0. On 2021.3 and 6000.0 2 to 4 of about 2,260 failed before, for reasons outside the library ([numbers](research/2026-12-24-incremental-collector.md#result), [reasons](research/2026-12-24-il2cpp-older-unity.md#result)) |
+| Unity 2021.3, 2022.3 and 6, IL2CPP | A benchmark ran in an Android player in October 2026 ([comparison](comparison-xlua-ng.md)). **Neither the tests nor today's engine have run in a player or an editor.** Without the engine the suite runs as IL2CPP code. On 2022.3 with today's engine, stripping High, the incremental collector and both versions of Lua, all 2,739 tests that can run there pass on x64 and on emulated ARM64 ([2022.3](research/2026-12-24-il2cpp-older-unity.md#unity-20223-again-with-todays-engine-2026-12-25)); it is as fast as 6000.0. On 2021.3 and 6000.0 2 to 4 of about 2,260 failed before, for reasons outside the library ([numbers](research/2026-12-24-incremental-collector.md#result), [reasons](research/2026-12-24-il2cpp-older-unity.md#result)) |
 | Unity 7 (CoreCLR, .NET 10, C# 14) | Not run in an editor. Code reload and play mode without a reset of static fields are checked on plain .NET 10 in CI ([unity7.md](unity7.md)) |
 | .NET 8, 10 and 11; Mono (`net45`) | The unit suite runs on each in CI |
 | NativeAOT on .NET 10 | The unit suite runs in CI on Linux x64. On ARM64 Linux it passes; on ARM64 macOS .NET itself loses numbers after a caught error ([note](research/2026-12-24-nativeaot-arm64-doubles.md)) |
@@ -130,6 +130,9 @@ the days, the risk, and the cheapest experiment that could stop it.
 **One engine** (branch `refactor/one-engine`): every function has register code, and a load makes no stack code any more. The stack engine runs only a
 script that asks for it, and is deleted when a phone has run this and the lead says so. The delete is prepared:
 [which lines and tests go, what a player saves and what a host sees](research/2026-12-25-one-engine.md).
+
+**Calls from C# into Lua** (`gsub` with a function, `table.sort`, events): 1,100 instructions to enter and leave, spread over a dozen methods
+([where they are](research/2026-12-25-start-and-text.md#left)). It belongs to a smaller call frame, after the branch above.
 
 1. **Register code in dumps, checked at load:** done ([rules and attack](research/2026-12-24-checked-register-code.md)). A chunk from a dump runs as fast as one
    from source. The load is 0.7 of the one from source as IL2CPP code (209 KB of source: 20.9 ms of 29.4, the best of 30) before the reader took the dump in

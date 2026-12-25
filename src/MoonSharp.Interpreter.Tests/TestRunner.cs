@@ -66,9 +66,29 @@ namespace MoonSharp.Interpreter.Tests
 
 			this.loggerAction = loggerAction;
 
+			// LazyOptimized compiles a member at its first use, so that the tests of that mode run what it compiles. By name, since
+			// it is not public; NativeAOT does not keep the name and compiles nothing.
+			SetUsesBeforeCompiling(1);
+
 			Console_WriteLine("MoonSharp Test Suite Runner - {0} [{1}]", Script.VERSION, Script.GlobalOptions.Platform.GetPlatformName());
 			Console_WriteLine("http://www.moonsharp.org");
 			Console_WriteLine("");
+		}
+
+		/// <summary>
+		/// How often reflection serves a member before LazyOptimized compiles it. Returns what it was, 0 where it cannot be set.
+		/// </summary>
+		internal static int SetUsesBeforeCompiling(int uses)
+		{
+			var field = typeof(Script).Assembly.GetType("MoonSharp.Interpreter.Interop.Converters.CompiledAccess")
+				?.GetField("UsesBefore", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+
+			if (field == null)
+				return 0;
+
+			int before = (int)field.GetValue(null);
+			field.SetValue(null, uses);
+			return before;
 		}
 
 		public void Test(string whichTest = null, string[] testsToSkip = null)

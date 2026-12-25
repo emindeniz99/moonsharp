@@ -1,5 +1,6 @@
 ﻿#define EMIT_DEBUG_OPS
 
+using MoonSharp.Interpreter.DataStructs;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -51,7 +52,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// Instructions between two counts for the limits of the Script.
 		const int CountInterval = 1024;
 		int m_UntilCount = CountInterval;
-		private List<SourceRef> m_SourceRefStack = new List<SourceRef>();
+		private GrowingArray<SourceRef> m_SourceRefStack = new GrowingArray<SourceRef>();
 		private SourceRef m_CurrentSourceRef = null;
 
 		internal LoopTracker LoopTracker = new LoopTracker();
@@ -192,7 +193,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		public void PopSourceRef()
 		{
-			m_SourceRefStack.RemoveAt(m_SourceRefStack.Count - 1);
+			m_SourceRefStack.RemoveLast();
 			m_CurrentSourceRef = (m_SourceRefStack.Count > 0) ? m_SourceRefStack[m_SourceRefStack.Count - 1] : null;
 		}
 
@@ -415,7 +416,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Adds the places of register code that can have a breakpoint.
 		/// </summary>
-		internal void AddPlacesTo(List<SourceRef> places)
+		internal void AddPlacesTo(GrowingArray<SourceRef> places)
 		{
 			for (int k = 0; k < m_SourceCount; k++)
 				if (m_Sources[k] != null)

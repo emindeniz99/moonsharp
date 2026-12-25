@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Diagnostics;
 using MoonSharp.Interpreter.Interop;
+using MoonSharp.Interpreter.DataStructs;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -85,7 +86,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 			ProfileStack(profiler, ticks, first, ref atWork);
 
 			Processor main = m_Parent ?? this;
-			List<Processor> coroutines = main.m_CoroutinesStack;
+			GrowingArray<Processor> coroutines = main.m_CoroutinesStack;
 
 			for (int i = coroutines.Count - 1; i >= 0; i--)
 			{

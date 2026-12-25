@@ -15,7 +15,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			DynValue result = new Script(CoreModules.Preset_Complete).DoString(@"
 				local values = { 0, 1, -1, 7, 42, 100, -98765, 2^31, 1e12, -1e14, 1e15, 2^53, 0.5, -0.5, 0.05, -0.04, 1.005, 2.5, 9.95, 99.95, 1/3, 123.456, 999999999999.96,
 					1e100, 1/0, -1/0, '', 'Hero', '10', 'a\0b', ('x'):rep(99), ('y'):rep(130), ('z'):rep(230), true, {} }
-				local formats = { '%d', '%02d', '%6d', '%99d', '%099d', '%s', '%.1f', '%.0f', '%.f', '%f', '%6.1f', '%06.1f', '%.6f', '%.7f', '%.12f', '%5s', '%-4d', '%+d',
+				local formats = { '%d', '%02d', '%6d', '%99d', '%099d', '%s', '%.1f', '%.0f', '%.f', '%f', '%6.1f', '%06.1f', '%.6f', '%.7f', '%.12f', '%5s', '%-5s|', '%99s', '%05s', '%.3s', '%-4d', '%-07.2f|', '%--4d', '%0-4d', '%-99d', '%+d',
 					'%i', '%x', '%%', '%00d', '%100d', '%', '%5', '%0', '%.', '%y', 'HP %d/%d', '%s: %s', ('long '):rep(24) .. '%d %s', ('long '):rep(60) .. '%d' }
 				local compared = 0
 				if math.type then values[#values + 1] = math.maxinteger values[#values + 1] = math.mininteger values[#values + 1] = -0.0 end

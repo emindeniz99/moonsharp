@@ -33,6 +33,7 @@ namespace MoonSharp.Interpreter.Interop
 		// The whole call, with the arguments from the VM; the two below take converted arguments.
 		private Func<Script, object, ScriptExecutionContext, CallbackArguments, int, DynValue> m_OptimizedCall = null;
 		private Func<object, object[], object> m_OptimizedFunc = null;
+		private int m_Calls; // before it is compiled (CompiledAccess.IsDue)
 		private Action<object, object[]> m_OptimizedAction = null;
 		private bool m_IsAction = false;
 		private readonly bool m_OwnsArguments;
@@ -216,7 +217,7 @@ namespace MoonSharp.Interpreter.Interop
 			this.CheckAccess(MemberDescriptorAccess.CanExecute, obj);
 
 			if (AccessMode == InteropAccessMode.LazyOptimized &&
-				m_OptimizedCall == null && m_OptimizedFunc == null && m_OptimizedAction == null)
+				m_OptimizedCall == null && m_OptimizedFunc == null && m_OptimizedAction == null && CompiledAccess.IsDue(ref m_Calls))
 				((IOptimizableDescriptor)this).Optimize();
 
 			if (m_OptimizedCall != null)

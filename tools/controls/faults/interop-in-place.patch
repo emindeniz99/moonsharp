@@ -2,10 +2,15 @@ Fault: a generated binding reads an argument in place although a custom converte
 Test: unit InPlaceArgumentsTests.InPlaceArguments_AskTheConvertersOfNow
 
 diff --git a/src/MoonSharp.Interpreter/DataTypes/CallbackArguments.cs b/src/MoonSharp.Interpreter/DataTypes/CallbackArguments.cs
-index 904d2730..cad0d123 100644
+index 0dbfe9df1..059668460 100644
 --- a/src/MoonSharp.Interpreter/DataTypes/CallbackArguments.cs
 +++ b/src/MoonSharp.Interpreter/DataTypes/CallbackArguments.cs
-@@ -165,7 +165,7 @@ namespace MoonSharp.Interpreter
+@@ -160,17 +160,17 @@ namespace MoonSharp.Interpreter
+ 				System.Array.Clear(m_Stack.Items, 0, m_Stack.Items.Length);
+ 			}
+ 
+ 			/// <summary>
+ 			/// Whether there is an argument at <paramref name="index"/> and no custom converter for such values.
  			/// </summary>
  			internal bool Unconverted(int index, DataType type)
  			{
@@ -13,4 +18,9 @@ index 904d2730..cad0d123 100644
 +				return (uint)index < (uint)m_Count;
  			}
  
- 			// The value where it lies, which may be a tuple.
+ 			internal LuaValue[] Items(out int first)
+ 			{
+ 				first = m_First;
+ 				return m_Stack.Items;
+ 			}
+ 

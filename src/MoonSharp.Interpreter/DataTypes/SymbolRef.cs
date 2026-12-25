@@ -22,6 +22,9 @@ namespace MoonSharp.Interpreter
 		internal bool i_Captured;
 		// The '...' of a function, which holds any number of values. The compiler says so; the name is for people.
 		internal bool i_VarArgs;
+		// While its chunk is compiled: the script cannot assign to it (Lua 5.4's <const> and <close>, the control variable of
+		// a loop in Lua 5.5). It takes no memory beside the two above.
+		internal bool i_Const;
 
 		/// <summary>
 		/// Gets the type of this symbol reference

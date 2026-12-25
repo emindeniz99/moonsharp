@@ -17,18 +17,21 @@ namespace MoonSharp.Interpreter
 		private static InteropAccessMode m_DefaultAccessMode = InteropAccessMode.LazyOptimized;
 
 		// One descriptor per method and access mode, so converting the same delegate again reuses its
-		// parameter analysis and compiled adapter. Weak keys: a cached method does not keep its
-		// assembly loaded.
-		private static readonly ConditionalWeakTable<MethodInfo, MethodMemberDescriptor[]> s_DescriptorsByMethod =
-			new ConditionalWeakTable<MethodInfo, MethodMemberDescriptor[]>();
-		private static readonly ConditionalWeakTable<MethodInfo, MethodMemberDescriptor[]>.CreateValueCallback s_NewDescriptorSlots =
-			mi => new MethodMemberDescriptor[(int)InteropAccessMode.Default + 1];
+		// parameter analysis and compiled adapter. A class of its own: a start needs none of it.
+		private static class Descriptors
+		{
+			// Weak keys: a cached method does not keep its assembly loaded.
+			internal static readonly ConditionalWeakTable<MethodInfo, MethodMemberDescriptor[]> ByMethod =
+				new ConditionalWeakTable<MethodInfo, MethodMemberDescriptor[]>();
+			internal static readonly ConditionalWeakTable<MethodInfo, MethodMemberDescriptor[]>.CreateValueCallback NewSlots =
+				mi => new MethodMemberDescriptor[(int)InteropAccessMode.Default + 1];
 
-		// NativeAOT returns a new MethodInfo on every read of Delegate.Method, so a key kept by reference is
-		// never found again. There the descriptors are kept by equality instead (null elsewhere). Strong keys
-		// leak nothing there: such a runtime cannot load or emit code, so its methods are never unloaded.
-		private static readonly Dictionary<MethodInfo, MethodMemberDescriptor[]> s_DescriptorsByEqualMethod =
-			ReferenceEquals(TryGetMethod(s_NewDescriptorSlots), TryGetMethod(s_NewDescriptorSlots)) ? null : new Dictionary<MethodInfo, MethodMemberDescriptor[]>();
+			// NativeAOT returns a new MethodInfo on every read of Delegate.Method, so a key kept by reference is
+			// never found again. There the descriptors are kept by equality instead (null elsewhere). Strong keys
+			// leak nothing there: such a runtime cannot load or emit code, so its methods are never unloaded.
+			internal static readonly Dictionary<MethodInfo, MethodMemberDescriptor[]> ByEqualMethod =
+				ReferenceEquals(TryGetMethod(NewSlots), TryGetMethod(NewSlots)) ? null : new Dictionary<MethodInfo, MethodMemberDescriptor[]>();
+		}
 
 		/// <summary>
 		/// Gets the name of the function
@@ -299,16 +302,16 @@ namespace MoonSharp.Interpreter
 		{
 			MethodMemberDescriptor[] slots;
 
-			if (s_DescriptorsByEqualMethod == null)
+			if (Descriptors.ByEqualMethod == null)
 			{
-				slots = s_DescriptorsByMethod.GetValue(mi, s_NewDescriptorSlots);
+				slots = Descriptors.ByMethod.GetValue(mi, Descriptors.NewSlots);
 			}
 			else
 			{
-				lock (s_DescriptorsByEqualMethod)
+				lock (Descriptors.ByEqualMethod)
 				{
-					if (!s_DescriptorsByEqualMethod.TryGetValue(mi, out slots))
-						s_DescriptorsByEqualMethod[mi] = slots = s_NewDescriptorSlots(mi);
+					if (!Descriptors.ByEqualMethod.TryGetValue(mi, out slots))
+						Descriptors.ByEqualMethod[mi] = slots = Descriptors.NewSlots(mi);
 				}
 			}
 

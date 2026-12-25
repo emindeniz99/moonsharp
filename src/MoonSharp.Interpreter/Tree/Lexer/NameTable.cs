@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MoonSharp.Interpreter.DataStructs;
 using MoonSharp.Interpreter.Execution.VM;
 
 namespace MoonSharp.Interpreter.Tree
@@ -166,15 +167,15 @@ namespace MoonSharp.Interpreter.Tree
 		/// chunk that is not among them can still have its strings; later chunks only do not share them. Returns the bytes
 		/// of the names; the long ones go to <paramref name="meter"/>, because the script can hold them too.
 		/// </summary>
-		public long Keep(List<ByteCode> chunks, List<ByteCode> loading, MemoryMeter meter = null)
+		public long Keep(List<ByteCode> chunks, GrowingArray<ByteCode> loading, MemoryMeter meter = null)
 		{
 			m_Load++;
 
 			foreach (ByteCode chunk in chunks)
 				Mark(chunk.Names);
 
-			foreach (ByteCode chunk in loading)
-				Mark(chunk.Names);
+			for (int k = 0; k < loading.Count; k++)
+				Mark(loading[k].Names);
 
 			int count = s_Reserved.Length;
 			long bytes = 0;

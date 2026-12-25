@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using MoonSharp.Interpreter.DataStructs;
+using System.Collections.Generic;
 using MoonSharp.Interpreter.Execution;
 using MoonSharp.Interpreter.Execution.VM;
 
@@ -7,14 +8,14 @@ namespace MoonSharp.Interpreter.Tree
 	internal class Loop : ILoop
 	{
 		public RuntimeScopeBlock Scope;
-		List<int> m_BreakJumps, m_ContinueJumps; // null in the loops without one, nearly all
+		GrowingArray<int> m_BreakJumps, m_ContinueJumps; // null in the loops without one, nearly all
 
 		public void CompileBreak(ByteCode bc)
 		{
 			bc.Emit_Exit(Scope);
 
 			if (m_BreakJumps == null)
-				m_BreakJumps = new List<int>();
+				m_BreakJumps = new GrowingArray<int>();
 
 			m_BreakJumps.Add(bc.Emit_Jump(OpCode.Jump, -1));
 		}
@@ -26,8 +27,8 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			if (m_BreakJumps != null)
 			{
-				foreach (int i in m_BreakJumps)
-					bc.SetNumVal(i, address);
+				for (int k = 0; k < m_BreakJumps.Count; k++)
+					bc.SetNumVal(m_BreakJumps[k], address);
 			}
 		}
 
@@ -37,7 +38,7 @@ namespace MoonSharp.Interpreter.Tree
 			bc.Emit_Clean(Scope, Scope.To + 1);
 
 			if (m_ContinueJumps == null)
-				m_ContinueJumps = new List<int>();
+				m_ContinueJumps = new GrowingArray<int>();
 
 			m_ContinueJumps.Add(bc.Emit_Jump(OpCode.Jump, -1));
 		}
@@ -49,8 +50,8 @@ namespace MoonSharp.Interpreter.Tree
 		{
 			if (m_ContinueJumps != null)
 			{
-				foreach (int i in m_ContinueJumps)
-					bc.SetNumVal(i, bc.GetJumpPointForNextInstruction());
+				for (int k = 0; k < m_ContinueJumps.Count; k++)
+					bc.SetNumVal(m_ContinueJumps[k], bc.GetJumpPointForNextInstruction());
 			}
 		}
 

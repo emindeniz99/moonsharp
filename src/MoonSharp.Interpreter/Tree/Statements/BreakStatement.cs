@@ -27,7 +27,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 		public override void Compile(ByteCode bc)
 		{
 			using (bc.EnterSource(m_Ref))
-				bc.LoopTracker.Loops.Peek().CompileBreak(bc);
+				bc.LoopTracker.Loops[bc.LoopTracker.Loops.Count - 1].CompileBreak(bc);
 		}
 	}
 }

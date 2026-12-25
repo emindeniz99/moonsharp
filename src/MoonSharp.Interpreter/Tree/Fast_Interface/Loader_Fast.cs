@@ -1,4 +1,5 @@
-﻿using MoonSharp.Interpreter.Debugging;
+﻿using MoonSharp.Interpreter.DataStructs;
+using MoonSharp.Interpreter.Debugging;
 using System;
 using System.Collections.Generic;
 using MoonSharp.Interpreter.Execution;
@@ -50,7 +51,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 			return new ScriptLoadingContext(script)
 			{
 				Scope = new BuildTimeScope(),
-				Refs = buffers != null ? buffers.Refs : new List<SourceRef>(),
+				Refs = buffers != null ? buffers.Refs : new GrowingArray<SourceRef>(),
 				Lexer = new Lexer(source.SourceID, source.Code, true, script.CompiledNames, script.MainProcessor, script.Options.LuauFeatures) { Lua55 = script.Lua55, File = source.IsFile }
 			};
 		}
@@ -60,7 +61,7 @@ namespace MoonSharp.Interpreter.Tree.Fast_Interface
 		private static int Emit(Script script, SourceCode source, ByteCode bytecode, ScriptLoadingContext lcontext, RegisterCandidate function, Func<int> compile)
 		{
 			lcontext.Lexer.CountTokens();
-			source.Refs.AddRange(lcontext.Refs);
+			source.Refs = lcontext.Refs.ToArray();
 
 			if (lcontext.BreakOutsideLoop != null)
 				throw new SyntaxErrorException(script, lcontext.BreakOutsideLoop, "<break> at line {0} not inside a loop", lcontext.BreakOutsideLoop.FromLine);

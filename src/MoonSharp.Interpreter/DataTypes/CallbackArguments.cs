@@ -168,6 +168,12 @@ namespace MoonSharp.Interpreter
 				return (uint)index < (uint)m_Count && !m_Options.CustomConverters.ConvertsFrom(type);
 			}
 
+			internal LuaValue[] Items(out int first)
+			{
+				first = m_First;
+				return m_Stack.Items;
+			}
+
 			// The value where it lies, which may be a tuple.
 			internal ref LuaValue Slot(int index)
 			{
@@ -307,6 +313,22 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// The slots of the value stack that hold the arguments, or none when they are elsewhere. Returns how many there are. A slot
+		/// can hold a tuple.
+		/// </summary>
+		internal int Slots(out LuaValue[] items, out int first)
+		{
+			if (m_Args != null)
+			{
+				items = null;
+				return first = 0;
+			}
+
+			items = ((StackArguments)this).Items(out first);
+			return m_Count;
+		}
+
+		/// <summary>
 		/// The argument at <paramref name="index"/> as the VM holds it, without creating a DynValue: nil when
 		/// absent or void, the first value of a tuple.
 		/// </summary>
@@ -412,10 +434,10 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// For the code of the source generator: the argument for a parameter of an integral type with this range, when a Lua
 		/// 5.5 script gave a number for it. An integer outside the range and a float with a fraction are script errors that
-		/// name <paramref name="parameter"/>. False, for the general conversion, in a Lua 5.2 script and for anything else.
+		/// name <paramref name="parameter"/>, a name or the method. False, for the general conversion, in a Lua 5.2 script and for anything else.
 		/// </summary>
 		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-		public bool TryGetIntegral(int index, long min, long max, string parameter, out long value)
+		public bool TryGetIntegral(int index, long min, long max, object parameter, out long value)
 		{
 			if (!TryGetInteger(index, out value))
 			{
@@ -549,10 +571,10 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// For the code of the source generator: the argument at <paramref name="index"/> as a C# type, by the conversion that
-		/// reflection uses.
+		/// reflection uses. An error names <paramref name="parameter"/>: a name, or the method, whose parameters have it.
 		/// </summary>
 		[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
-		public object ToObject(int index, System.Type type, string parameter)
+		public object ToObject(int index, System.Type type, object parameter)
 		{
 			return Interop.Converters.ScriptToClrConversions.ArgumentToObject(this, index, type, parameter, null, false);
 		}

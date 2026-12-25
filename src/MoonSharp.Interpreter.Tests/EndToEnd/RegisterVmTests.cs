@@ -886,7 +886,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
 			object chunk = typeof(Closure).GetField("Chunk", any).GetValue(function.Function);
-			return ((Array)chunk.GetType().GetField("Registers", any).GetValue(chunk)).Length > 0;
+			// NativeAOT keeps the field for the name of its type. The interpreter can also be compiled into the tests.
+			Type type = Type.GetType("MoonSharp.Interpreter.Execution.VM.ByteCode, MoonSharp.Interpreter") ?? chunk.GetType();
+			return ((Array)type.GetField("Registers", any).GetValue(chunk)).Length > 0;
 		}
 
 		// Script.LoadFunction with a table: the function has _ENV as a local, which it reads from its upvalue when it starts.

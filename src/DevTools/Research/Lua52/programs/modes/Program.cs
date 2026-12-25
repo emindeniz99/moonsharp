@@ -278,10 +278,11 @@ static class Modes
 				Expression.Assign(frameItems, Expression.Call(cut.MakeGenericMethod(frame), frameItems, Expression.Field(frames, frames.Type.GetField("m_Count", any)), Expression.Constant(0), Expression.Default(frame))),
 				Expression.Empty()),
 				p, slack).Compile();
-			var running = (System.Collections.IList)type.GetField("m_CoroutinesStack", any).GetValue(processor);
+			object running = type.GetField("m_CoroutinesStack", any).GetValue(processor);
+			var all = running.GetType().GetMethod("ToArray");
 			MethodInfo invoke = typeof(Host).GetMethod("Typed", BindingFlags.Static | BindingFlags.NonPublic).MakeGenericMethod(type);
 			var typed = (Action<object, int>)invoke.Invoke(null, new object[] { run });
-			return n => typed(running.Count > 0 ? running[running.Count - 1] : processor, n);
+			return n => typed(((object[])all.Invoke(running, null)).LastOrDefault() ?? processor, n);
 		}
 
 		static Action<object, int> Typed<T>(Delegate run)

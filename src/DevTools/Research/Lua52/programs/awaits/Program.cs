@@ -131,7 +131,8 @@ static class Awaits
 		readonly object m_Debug;
 		readonly FieldInfo m_Next, m_CanYield;
 		readonly MethodInfo m_Rearm;
-		readonly System.Collections.IList m_Running;
+		readonly object m_AllRunning;
+		object[] m_Running { get { return (object[])m_AllRunning.GetType().GetMethod("ToArray").Invoke(m_AllRunning, null); } }
 		readonly FieldInfo m_Executed;
 
 		public Host(string harness, int wrapSeed, Loop loop)
@@ -151,7 +152,7 @@ static class Awaits
 			m_Next = m_Debug.GetType().GetField("NextInterruptCheck", Any);
 			m_Executed = m_Debug.GetType().GetField("Executed", Any);
 			m_Rearm = m_Debug.GetType().GetMethod("Rearm", Any);
-			m_Running = (System.Collections.IList)processor.GetType().GetField("m_CoroutinesStack", Any).GetValue(processor);
+			m_AllRunning = processor.GetType().GetField("m_CoroutinesStack", Any).GetValue(processor);
 			m_CanYield = processor.GetType().GetField("m_CanYield", Any);
 			DynValue methods = UserData.Create(m_Methods);
 			m_MethodValues = Script.LoadString("local m = ... return m.AsTask, m.AsValueTask, m.AsAsync").Function.Call(methods).Tuple;
@@ -174,7 +175,7 @@ static class Awaits
 
 		/// <summary>Every entry into the Script starts a new count of instructions: any Lua code clears the mark.</summary>
 		public void Mark() { m_Executed.SetValue(m_Debug, MARK); }
-		public bool IsMarked { get { return (long)m_Executed.GetValue(m_Debug) == MARK && m_Running.Count == 0; } }
+		public bool IsMarked { get { return (long)m_Executed.GetValue(m_Debug) == MARK && m_Running.Length == 0; } }
 		const long MARK = -987654321;
 
 		/// <summary>What the Script holds without the code it loaded, which it keeps.</summary>
@@ -235,7 +236,7 @@ static class Awaits
 
 		bool CanWait()
 		{
-			if (m_Running.Count == 0)
+			if (m_Running.Length == 0)
 				return false;
 
 			foreach (object processor in m_Running)

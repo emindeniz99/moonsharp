@@ -21,7 +21,7 @@ namespace MoonSharp.SourceGenerator
 
 		readonly KnownSymbols m_Known;
 		readonly SortedDictionary<string, string> m_Used = new SortedDictionary<string, string>(System.StringComparer.Ordinal);
-		readonly Dictionary<string, string> m_EnumNames = new Dictionary<string, string>();
+		readonly Dictionary<string, int> m_Numbers = new Dictionary<string, int>();
 
 		public Helpers(KnownSymbols known)
 		{
@@ -33,13 +33,14 @@ namespace MoonSharp.SourceGenerator
 		/// <summary>
 		/// Script -> CLR for argument <paramref name="i"/> of <c>args</c>: what the reflection
 		/// descriptors give, read without creating a DynValue when the argument has the type the fast path takes
-		/// (CallbackArguments.TypeAt, NumberAt, ...). <paramref name="parameter"/> is its name in an error.
+		/// (CallbackArguments.TypeAt, NumberAt, ...). <paramref name="parameter"/> is its name in an error, or null when
+		/// <c>name</c> gives it.
 		/// </summary>
 		public string ToClrArgument(ITypeSymbol t, string i, string prefix, string parameter)
 		{
 			string name = Names.Of(t);
 			string a = "args, " + i;
-			string argument = parameter == null ? "name" : "\"" + parameter + "\""; // null: the code has the name in a variable
+			string argument = parameter == null ? "name" : "\"" + parameter + "\"";
 			string n = a + ", " + argument;
 
 			switch (t.SpecialType)
@@ -156,11 +157,18 @@ namespace MoonSharp.SourceGenerator
 			// Of its own per enum: C# has no conversion from a generic enum to long.
 			if (t.TypeKind == TypeKind.Enum && !KnownSymbols.IsObsoleteError(t))
 			{
-				string name = EnumHelperName(t).Replace("ToEnum", "ReturnEnum");
+				string name = NumberedName("ReturnEnum", t);
 				return Use(prefix, name, ctx, ReturnEnumHelper(Names.Of(t), name));
 			}
 
-			return Use(prefix, "ReturnObject", ctx, ReturnObjectHelper());
+			// Of its own too: a box in place is about 90 bytes of code for each member.
+			if (t.IsValueType)
+			{
+				string name = NumberedName("ReturnStruct", t);
+				return Use(prefix, name, ctx, "		[global::System.Obsolete]\n" + ReturnObjectHelper(Names.Of(t), name)); // the struct can be obsolete
+			}
+
+			return Use(prefix, "ReturnObject", ctx, ReturnObjectHelper("object", "ReturnObject"));
 		}
 
 		/// <summary>
@@ -247,7 +255,7 @@ namespace MoonSharp.SourceGenerator
 		static string Header(string type, string name)
 		{
 			return
-"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
+"		internal static " + type + " " + name + "(global::MoonSharp.Interpreter.CallbackArguments args, int i, object name)\n" +
 "		{\n";
 		}
 
@@ -291,7 +299,7 @@ Header(type, name) + (dataType == "Boolean" ? "" :
 		{
 			NoConv();
 			return
-"		internal static object ToObjectValue(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
+"		internal static object ToObjectValue(global::MoonSharp.Interpreter.CallbackArguments args, int i, object name)\n" +
 "		{\n" +
 "			global::MoonSharp.Interpreter.DataType type = args.TypeAt(i);\n" +
 "			if (NoConv(type, TypeOf<object>.Value))\n" +
@@ -311,7 +319,7 @@ Header(type, name) + (dataType == "Boolean" ? "" :
 			string name = valueType ? "ToUserDataValue" : "ToUserData";
 			string constraint = valueType ? "struct" : "class";
 			return
-"		internal static T " + name + "<T>(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name) where T : " + constraint + "\n" +
+"		internal static T " + name + "<T>(global::MoonSharp.Interpreter.CallbackArguments args, int i, object name) where T : " + constraint + "\n" +
 "		{\n" +
 "			global::MoonSharp.Interpreter.UserData ud = args.TryGetObject(i, global::MoonSharp.Interpreter.DataType.UserData) as global::MoonSharp.Interpreter.UserData;\n" +
 "			if (ud == null && args.TypeAt(i) == global::MoonSharp.Interpreter.DataType.UserData && NoConv(global::MoonSharp.Interpreter.DataType.UserData, TypeOf<T>.Value))\n" +
@@ -363,12 +371,12 @@ first +
 			return call.Replace(name, "Return" + values.Length);
 		}
 
-		static string ReturnObjectHelper()
+		static string ReturnObjectHelper(string type, string name)
 		{
 			return
-"		internal static global::MoonSharp.Interpreter.DynValue ReturnObject(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, object x)\n" +
+"		internal static global::MoonSharp.Interpreter.DynValue " + name + "(global::MoonSharp.Interpreter.ScriptExecutionContext context, global::MoonSharp.Interpreter.Script script, " + type + " x)\n" +
 "		{\n" +
-"			return context != null ? context.Return(x) : global::MoonSharp.Interpreter.DynValue.FromObject(script, x);\n" +
+"			return context != null ? context.Return((object)x) : global::MoonSharp.Interpreter.DynValue.FromObject(script, x);\n" +
 "		}\n";
 		}
 
@@ -401,7 +409,7 @@ first +
 		{
 			NoConv();
 			return
-"		internal static global::MoonSharp.Interpreter.DynValue ToDynValue(global::MoonSharp.Interpreter.CallbackArguments args, int i, string name)\n" +
+"		internal static global::MoonSharp.Interpreter.DynValue ToDynValue(global::MoonSharp.Interpreter.CallbackArguments args, int i, object name)\n" +
 "		{\n" +
 "			global::MoonSharp.Interpreter.DynValue v = args.RawGet(i, false) ?? global::MoonSharp.Interpreter.DynValue.Void;\n" +
 "			return NoConv(v.Type, TypeOf<global::MoonSharp.Interpreter.DynValue>.Value) ? v : (global::MoonSharp.Interpreter.DynValue)args.ToObject(i, TypeOf<global::MoonSharp.Interpreter.DynValue>.Value, name);\n" +
@@ -410,14 +418,18 @@ first +
 
 		string EnumHelperName(ITypeSymbol t)
 		{
+			return NumberedName("ToEnum", t);
+		}
+
+		string NumberedName(string start, ITypeSymbol t)
+		{
 			string fq = Names.Of(t);
-			string name;
-			if (!m_EnumNames.TryGetValue(fq, out name))
-			{
-				name = "ToEnum" + m_EnumNames.Count + "_" + Names.Sanitize(t.Name);
-				m_EnumNames[fq] = name;
-			}
-			return name;
+			int number;
+
+			if (!m_Numbers.TryGetValue(fq, out number))
+				m_Numbers[fq] = number = m_Numbers.Count;
+
+			return start + number + "_" + Names.Sanitize(t.Name);
 		}
 
 		string EnumHelper(INamedTypeSymbol t)

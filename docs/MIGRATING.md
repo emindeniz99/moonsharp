@@ -3117,6 +3117,10 @@ they are not: after about 120 levels on a thread with 1 MB, 55 with 512 KB. The 
 syntax levels") and `json` ("json nesting exceeds 200 levels") ask the same question on .NET and Mono. IL2CPP is as
 before.
 
+On Mono for ARM64 the size of the thread's stack decides, because Mono 6.8 on Linux ends the process instead of raising an exception there: 123 levels
+with 1 MB, 50 with 512 KB, 13 with 256 KB. Threads of 2 MB, the size that Mono gives by default, keep all 200. A thread that native code
+started counts as one of 512 KB.
+
 **Affected:** nobody who did not come near the end of the stack.
 
 ## A `\u{...}` escape without a code point

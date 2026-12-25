@@ -619,7 +619,16 @@ namespace JsEngine
 			Define(m_ErrorConstructor, NameTraceLimit, Flags.All, Value.Of(10.0));
 
 			foreach (string name in m_ErrorProtos.Keys)
-				m_ErrorConstructors.Add((JsFunction)Global.Slot(Global.Shape.Find(NameOf(name, true))).Object);
+			{
+				var f = (JsFunction)Global.Slot(Global.Shape.Find(NameOf(name, true))).Object;
+				m_ErrorConstructors.Add(f);
+
+				if (f != m_ErrorConstructor)
+				{
+					PropertiesOf(f);
+					SetPrototype(f, m_ErrorConstructor);
+				}
+			}
 
 			// One pair for all errors, where V8 gives each error a property of its own.
 			Getter(m_ErrorProtos["Error"], "stack", (r, at, n, to) =>

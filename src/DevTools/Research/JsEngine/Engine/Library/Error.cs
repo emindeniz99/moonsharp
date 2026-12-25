@@ -56,11 +56,14 @@ namespace JsEngine
 
 			Method(m_ErrorProtos["Error"], "toString", 0, (r, at, n, to) =>
 			{
-				string name, message;
+				string name = "Error", message = "";
 				int end = r.Top();
 
-				if (end + 2 > r.Stack.Length && !r.Grow(end + 2) || !r.Get(ref r.Stack[at], r.NameName, end) || !r.ToText(ref r.Stack[end], out name) || !r.Get(ref r.Stack[at], r.NameMessage, end)
-					|| !r.ToText(ref r.Stack[end], out message))
+				if (!r.Stack[at].HasProperties)
+					return r.FailType("Method Error.prototype.toString called on incompatible receiver " + r.TextOf(r.Stack[at]));
+
+				if (end + 2 > r.Stack.Length && !r.Grow(end + 2) || !r.Get(ref r.Stack[at], r.NameName, end) || !r.Stack[end].IsUndefined && !r.ToText(ref r.Stack[end], out name) || !r.Get(ref r.Stack[at], r.NameMessage, end)
+					|| !r.Stack[end].IsUndefined && !r.ToText(ref r.Stack[end], out message))
 					return false;
 
 				return r.Return(to, Value.Of(message.Length == 0 ? name : name.Length == 0 ? message : name + ": " + message));

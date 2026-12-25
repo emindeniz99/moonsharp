@@ -23,7 +23,7 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 - **Messages** are those of V8: `o.nested.b is not a function`, `Cannot destructure property 'a' of 'u' as it is undefined.` The names are read from the source when the error happens. `mistakes.js` has 151
   mistakes: 126 give the same message, line and column as Node, and `mistakes.txt` shows both sides of the other 25, 21 of which differ only in the column.
 - **console.** `Runtime.Console` is one delegate, `(level, text)`; without it nothing is formatted. `log`, `info`, `warn`, `error`, `debug`, `trace`, `assert`, `count`, `time`, `group`, `dir` and `table` print objects as Node
-  does (`console.js`, 201 lines the same) and call no getter. `ConsoleDepth` is 2, `ConsoleLength` cuts a call at 100,000 characters.
+  does (`console.js`, 314 lines the same) and call no getter. `ConsoleDepth` is 2, `ConsoleLength` cuts a call at 100,000 characters.
 - **Library functions** are `bool Native(Runtime, int at, int count, int to)`: `this` and the arguments are registers from `at` on, the result goes to `Stack[to]`, false is an error, and
   `NewTarget` is the function after `new`.
 - **Limits.** `TimeLimitMs` and `MemoryLimit`. Each jump back, each call, each loop of the library and each step of a regular expression counts down to one check. Each allocation is
@@ -38,8 +38,7 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 
 - **Regular expressions.** The engine of [../JavaScriptRegExp](../JavaScriptRegExp/README.md), compiled in: all of ECMAScript 2025. A literal is compiled once. The matcher counts 1,024 steps and
   then asks the countdown, each step as much as four instructions, and its stack is asked of the memory limit. `test`, `replace`, `search`, `split` and `match` with `g` make no text for a group that
-  nobody gets. They have a short way for an object that nothing was changed of (`IsUntouched`) and the way of the standard for others. `split` and `matchAll` do not call the constructor of a class that
-  extends `RegExp`.
+  nobody gets. They have a short way for an object that nothing was changed of (`IsUntouched`) and the way of the standard for others.
 - **Texts.** All of `String` but `new String`. Upper and lower case come from tables of Unicode 17 (`CaseMappings.cs`), so they are the same on every runtime. `normalize` asks .NET, which knows only ASCII in a
   program with invariant globalization, as `Host` is; `localeCompare` has the order of ICU for ASCII and code units for the rest.
 
@@ -150,4 +149,6 @@ The mean hides that errors, limits and the classes for names and objects cost so
 1.10, `text_keys` 1.06; `game_vectors`, `game_results` and `game_entities` take 0.94 to 0.95. In an earlier round values of 16 bytes gave 0.94 and those of 24 bytes 0.97. In `text_build` the collector
 marks more: a text that is not joined yet has a reference to its runtime.
 
-JsEngine.dll with the parser has 390 KB (`netstandard2.1`, Release), of which regular expressions and texts are 156 and their tables of Unicode about 65.
+Errors, messages and console: 478 to 508 KB for JsEngine.dll, and the nine games take 0.97 of the time of the core before (that core, twice: 1.00; twelve rounds).
+
+Before the other groups of the library JsEngine.dll with the parser had 390 KB (`netstandard2.1`, Release), of which regular expressions and texts are 156 and their tables of Unicode about 65.

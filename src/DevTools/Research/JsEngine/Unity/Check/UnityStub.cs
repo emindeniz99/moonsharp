@@ -34,6 +34,7 @@ namespace UnityEngine
 			c.gameObject = this;
 			Components.Add(c);
 			Scene.Send(c, "Awake");
+			Scene.Send(c, "OnEnable");
 			return c;
 		}
 	}
@@ -132,6 +133,26 @@ namespace UnityEngine
 			Destroyed.Clear();
 		}
 
+		// C# was compiled in play mode: static fields begin anew, fields that Unity cannot keep are empty, and OnEnable is called, but not Awake.
+		public static void Recompile()
+		{
+			JsEngine.JsGame.End();
+			JsEngine.JsGame.Behaviours.Clear();
+
+			foreach (Component c in Objects.SelectMany(o => o.Components).ToArray())
+			{
+				foreach (string name in new[] { "m_IsOpen", "m_Engine", "m_Module", "m_Instance" })
+				{
+					FieldInfo f = c.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
+
+					if (f != null)
+						f.SetValue(c, f.FieldType.IsValueType ? Activator.CreateInstance(f.FieldType) : null);
+				}
+
+				Send(c, "OnEnable");
+			}
+		}
+
 		public static void Play()
 		{
 			foreach (RuntimeInitializeLoadType when in new[] { RuntimeInitializeLoadType.SubsystemRegistration, RuntimeInitializeLoadType.BeforeSceneLoad })
@@ -142,6 +163,9 @@ namespace UnityEngine
 
 		public static void Stop()
 		{
+			foreach (Component c in Objects.SelectMany(o => o.Components).ToArray())
+				Send(c, "OnApplicationQuit");
+
 			Destroyed.AddRange(Objects);
 			Frame();
 		}

@@ -14,7 +14,9 @@ namespace JsEngine
 		[SerializeField, Tooltip("A .js or .ts file with an export default class")] JsFile script;
 		Engine m_Engine; // of the instance
 		JsValue m_Module, m_Instance;
-		bool m_IsWaiting, m_IsStarted, m_Updates;
+		bool m_IsWaiting, m_Updates;
+		bool m_IsStarted; // Unity keeps it when it compiles C# in play mode
+		[NonSerialized] bool m_IsOpen;
 
 		/// <summary>The file. Setting another one ends the old script and starts the new one.</summary>
 		[JsHidden]
@@ -33,8 +35,17 @@ namespace JsEngine
 		[JsHidden]
 		public JsValue Instance { get { return m_Engine != null && m_Engine == JsGame.Current ? m_Instance : default(JsValue); } }
 
-		void Awake()
+		void Awake() { Open(); }
+
+		// Unity compiled C# in play mode: there is no Awake then, and the engine is gone.
+		void OnEnable() { Open(); }
+
+		void Open()
 		{
+			if (m_IsOpen)
+				return;
+
+			m_IsOpen = true;
 			JsGame.Behaviours.Add(this);
 			Begin();
 		}

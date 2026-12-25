@@ -43,7 +43,13 @@ static class SampleCheck
 #else
 		Is("a player reads no files", cube.Turned + Lines(), "90");
 #endif
+		Scene.Recompile();
+		cube.Turned = 0;
+		Frames(4);
+		Is("C# compiled in play mode", cube.Turned + " " + Lines() + " " + Scene.Objects.Count(o => o.name == "JavaScript"), "90 Hello from Cube 1");
+		Import(cube, "Assets/End.js", "export default class { constructor(self) { this.self = self; } onDestroy() { console.log(`end of ${this.self.transform.name}`); } }");
 		Scene.Stop();
+		Is("the end of a script", Lines(), "end of Cube");
 		Is("the end", Lines() + JsGame.Behaviours.Count + (JsGame.Current == null), "0True");
 
 		// TypeScript, a module, a class of C#
@@ -98,6 +104,12 @@ static class SampleCheck
 	}
 
 	static int s_Changes;
+
+	static void Import(Transform to, string path, string code)
+	{
+		File.WriteAllText(path, code);
+		to.gameObject.AddComponent<JsBehaviour>().Script = (JsFile)Scene.Import(path);
+	}
 
 	static void Copy(string from, string to)
 	{

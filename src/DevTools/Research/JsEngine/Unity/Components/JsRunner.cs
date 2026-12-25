@@ -13,6 +13,13 @@ namespace JsEngine
 
 		void Update()
 		{
+			// Unity compiled C# in play mode: the static fields are new, and there is a new object like this one.
+			if (JsGame.Runner != this)
+			{
+				Destroy(gameObject);
+				return;
+			}
+
 			JsGame.Tick();
 #if UNITY_EDITOR
 			if (Time.realtimeSinceStartup < m_NextLook)
@@ -25,6 +32,17 @@ namespace JsEngine
 #endif
 		}
 
-		void OnDestroy() { JsGame.End(); }
+		// Before Unity destroys the objects of the scene, which it does in any order.
+		void OnApplicationQuit()
+		{
+			foreach (JsBehaviour b in JsGame.Behaviours.ToArray())
+				b.End();
+		}
+
+		void OnDestroy()
+		{
+			if (JsGame.Runner == this)
+				JsGame.End();
+		}
 	}
 }

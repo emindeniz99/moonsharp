@@ -22,7 +22,7 @@ namespace JsEngine
 		static readonly Dictionary<string, string> s_Code = new Dictionary<string, string>(); // of the assets, by path
 		internal static readonly List<JsBehaviour> Behaviours = new List<JsBehaviour>();
 		static Engine s_Engine;
-		static JsRunner s_Runner;
+		internal static JsRunner Runner;
 
 		/// <summary>
 		/// What the engine is like: 2 seconds for one call from C#, so that an endless loop does not freeze the editor, and 256 MB. Change it before the first script
@@ -42,11 +42,11 @@ namespace JsEngine
 				{
 					s_Engine = NewEngine();
 
-					if (s_Runner == null && Application.isPlaying)
+					if (Runner == null && Application.isPlaying)
 					{
 						var o = new GameObject("JavaScript");
 						UnityEngine.Object.DontDestroyOnLoad(o);
-						s_Runner = o.AddComponent<JsRunner>();
+						Runner = o.AddComponent<JsRunner>();
 					}
 				}
 
@@ -140,7 +140,7 @@ namespace JsEngine
 				s_Engine.Dispose();
 
 			s_Engine = null;
-			s_Runner = null;
+			Runner = null;
 			s_Code.Clear();
 #if UNITY_EDITOR
 			s_Files.Clear();

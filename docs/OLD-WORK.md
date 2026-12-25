@@ -1,7 +1,7 @@
 # Old work
 
 This branch, `archive/old-work`, is `next` of 2026-12-25 with 37 finished branches merged by `git merge -s ours`: their commits are in the history, and no file
-changed. So their names could go from the branch list, and nothing is lost. The commits are found by their number, as the research notes cite them:
+of the library changed. (`fix/chunk-code-limit` has no merge of its own, because `feat/registers-every-function` holds it.) So their names could go from the branch list, and nothing is lost. The commits are found by their number, as the research notes cite them:
 
 ```sh
 git fetch origin archive/old-work

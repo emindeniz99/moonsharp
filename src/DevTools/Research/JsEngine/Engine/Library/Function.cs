@@ -83,7 +83,7 @@ namespace JsEngine
 		static string SourceOf(JsFunction f)
 		{
 			FunctionCode code = f.Code;
-			return code != null && code.End > 0 ? code.Source.Substring(code.Start, code.End - code.Start) : "function " + (f.Native != null && f.Native.Target is BoundFunction || !IsNameText(f.Name) ? "" : f.Name) + "() { [native code] }";
+			return code != null && code.End > 0 && code.Source != null ? code.Source.Substring(code.Start, code.End - code.Start) : "function " + (f.Native != null && f.Native.Target is BoundFunction || !IsNameText(f.Name) ? "" : f.Name) + "() { [native code] }";
 		}
 
 		// Not that of the getter of RegExp["$&"].

@@ -96,16 +96,7 @@ namespace JsEngine
 
 			for (int at = 0; at < places.Length; )
 			{
-				int b = places[at++], step = (b >> 2) - 32;
-
-				if (b != 0)
-					k += b & 3;
-				else
-				{
-					k += Take(places, ref at);
-					step = Take(places, ref at);
-					step = (step & 1) != 0 ? ~(step >> 1) : step >> 1;
-				}
+				int step = Step(places, ref at, ref k);
 
 				if (k > pc)
 					break;
@@ -114,6 +105,35 @@ namespace JsEngine
 			}
 
 			return position;
+		}
+
+		// Whether all of them are in a text of this length: for those of a file.
+		public static bool AreIn(byte[] places, int length)
+		{
+			int position = 0, k = -1;
+
+			for (int at = 0; at < places.Length; )
+			{
+				position += Step(places, ref at, ref k);
+
+				if (position < 0 || position > length)
+					return false;
+			}
+
+			return true;
+		}
+
+		// How much further in the text the next place is, and the instruction it is for.
+		static int Step(byte[] places, ref int at, ref int k)
+		{
+			int b = places[at++];
+			k += b != 0 ? b & 3 : Take(places, ref at);
+
+			if (b != 0)
+				return (b >> 2) - 32;
+
+			b = Take(places, ref at);
+			return (b & 1) != 0 ? ~(b >> 1) : b >> 1;
 		}
 
 		static int Take(byte[] places, ref int at)
@@ -130,6 +150,35 @@ namespace JsEngine
 			}
 		}
 
+		// 0 when a file with compiled code does not say it.
+		public static void LineOf(FunctionCode code, int position, out int line, out int column)
+		{
+			if (code.From != null)
+				code.From.LineOf(position, out line, out column);
+			else
+				LineOf(code.Source, position, out line, out column);
+		}
+
+		// Where each line but the first begins.
+		public static int[] Lines(string source)
+		{
+			var starts = new Rows<int>();
+
+			for (int k = 0; k < source.Length; k++)
+				if (EndsLine(source, k))
+					starts.Add(k + 1);
+
+			return starts.ToArray();
+		}
+
+		static bool EndsLine(string source, int k)
+		{
+			char c = source[k];
+			return c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r' && !(k + 1 < source.Length && source[k + 1] == '\n');
+		}
+
+		public static string Text(string file, int line, int column) { return line > 0 ? file + ":" + line + ":" + column : file; }
+
 		// Both from 1.
 		public static void LineOf(string source, int position, out int line, out int column)
 		{
@@ -137,15 +186,11 @@ namespace JsEngine
 			int start = 0;
 
 			for (int k = 0; k < position && k < source.Length; k++)
-			{
-				char c = source[k];
-
-				if (c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r' && !(k + 1 < source.Length && source[k + 1] == '\n'))
+				if (EndsLine(source, k))
 				{
 					line++;
 					start = k + 1;
 				}
-			}
 
 			column = position - start + 1;
 		}
@@ -170,7 +215,7 @@ namespace JsEngine
 			}
 
 			file = code.File;
-			Places.LineOf(code.Source, position, out line, out column);
+			Places.LineOf(code, position, out line, out column);
 		}
 
 		// The name that a function had before it was made shorter, or null. The bundler says it where the parameters begin or, for one without a name of its own, where it is called.
@@ -178,12 +223,12 @@ namespace JsEngine
 		{
 			SourceMap map = MapOf != null ? MapOf(code) : null;
 
-			if (map == null)
+			if (map == null || code.Start >= code.End || code.End > code.Source.Length) // a file with compiled code can be damaged
 				return null;
 
 			string s = code.Source, name;
 			int k, line, column, at = code.Start, after = at + 5;
-			bool isClass = string.CompareOrdinal(s, at, "class", 0, 5) == 0 && after < s.Length && s[after] != '(' && !IsNamePart(s[after]);
+			bool isClass = string.CompareOrdinal(s, at, "class", 0, 5) == 0 && after + 1 < code.End && s[after] != '(' && !IsNamePart(s[after]);
 
 			if (isClass && s[after] == ' ' && IsNamePart(s[after + 1]))
 				at = after + 1;
@@ -211,7 +256,7 @@ namespace JsEngine
 		static void PlaceOf(FunctionCode code, int position, out string file, out int line, out int column)
 		{
 			file = code.File;
-			Places.LineOf(code.Source, position, out line, out column);
+			Places.LineOf(code, position, out line, out column);
 		}
 
 		static string WrittenName(FunctionCode code, FunctionCode caller, int pc) { return null; }
@@ -440,7 +485,7 @@ namespace JsEngine
 			string file;
 			int line, column;
 			PlaceOf(code, Places.Find(code.Places, Math.Max(pc, 0)), out file, out line, out column);
-			return file + ":" + line + ":" + column;
+			return Places.Text(file, line, column);
 		}
 
 		// ---- the text in the source of what was called, taken apart or iterated, for "a.b(...).c is not a function": only when there is such an error ----
@@ -630,6 +675,10 @@ namespace JsEngine
 		static string SourceAt(FunctionCode code, int pc)
 		{
 			string s = code.Source;
+
+			if (s == null)
+				return code.Code[pc].Op == Op.Call || code.Code[pc].Op == Op.New ? NameOf(code, pc, code.Code[pc].A) : Something;
+
 			int at = Places.Find(code.Places, pc), end = at, start;
 
 			if (string.CompareOrdinal(s, at, "new", 0, 3) == 0 && at + 3 < s.Length && !IsNamePart(s[at + 3]))
@@ -653,6 +702,23 @@ namespace JsEngine
 			return TextBefore(s, end, 0, out start);
 		}
 
+		// The same without the source, from the instructions that put it into the register: the names of variables are not in the code, those of globals and properties are.
+		static string NameOf(FunctionCode code, int pc, int register, int depth = 0)
+		{
+			for (int k = pc - 1; k >= 0 && depth < 10; k--)
+			{
+				Instr i = code.Code[k];
+
+				// Those that only look at it.
+				if (i.A != register || i.Op == Op.MathStart || i.Op == Op.MathEnd || i.Op == Op.KnownCall || i.Op == Op.JmpNullish)
+					continue;
+
+				return i.Op == Op.GetGlobal ? code.Names[i.C].ToString() : i.Op == Op.Self || i.Op == Op.GetField ? NameOf(code, k, i.B, depth + 1) + "." + code.Names[i.C] : Something;
+			}
+
+			return Something;
+		}
+
 		// The instruction that runs and its function, when it was not a function of C# that failed.
 		bool Running(out FunctionCode code, out int pc)
 		{
@@ -674,7 +740,7 @@ namespace JsEngine
 			int pc;
 			string what = null, value = v.Is(Tag.Null) ? "null" : "undefined";
 
-			if (Running(out code, out pc))
+			if (Running(out code, out pc) && code.Source != null)
 			{
 				string s = code.Source;
 				int k = Places.Find(code.Places, pc);
@@ -707,7 +773,7 @@ namespace JsEngine
 		{
 			FunctionCode code;
 			int pc;
-			string what = Running(out code, out pc) ? TextFrom(code.Source, Places.Find(code.Places, pc)) : null;
+			string what = Running(out code, out pc) && code.Source != null ? TextFrom(code.Source, Places.Find(code.Places, pc)) : null;
 			return FailType(what != null ? what + " is not iterable" : Described(ref v) + " is not iterable (cannot read property Symbol(Symbol.iterator))");
 		}
 
@@ -897,7 +963,7 @@ namespace JsEngine
 			string file;
 			int line, column;
 			PlaceOf(code, Places.Find(code.Places, pc), out file, out line, out column);
-			string place = file + ":" + line + ":" + column;
+			string place = Places.Text(file, line, column);
 			return new JsError(text + " (" + place + ")") { Text = text, Name = name, File = file, Line = line, Column = column, ScriptStack = stack ?? text + "\n    at " + place };
 		}
 	}

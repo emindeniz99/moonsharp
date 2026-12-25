@@ -17,7 +17,11 @@ namespace JsEngine
 			if (string.IsNullOrEmpty(source))
 				throw new ArgumentNullException(nameof(source));
 
-			return new JsLibrary(r => r.Jsx = () => new JsxFile(source, null, null));
+			return new JsLibrary(r =>
+			{
+				r.Jsx = () => new JsxFile(source, null, null);
+				r.JsxForm = source;
+			});
 		}
 
 		/// <summary>The older form, which works in scripts of <see cref="Engine.Run"/> too: elements call a function that the file knows by this name, such as <c>h</c>.</summary>
@@ -26,7 +30,11 @@ namespace JsEngine
 			if (!JsxFile.IsPath(factory) || !JsxFile.IsPath(fragment))
 				throw new ArgumentException("A name such as h or React.createElement is needed");
 
-			return new JsLibrary(r => r.Jsx = () => new JsxFile(null, factory, fragment));
+			return new JsLibrary(r =>
+			{
+				r.Jsx = () => new JsxFile(null, factory, fragment);
+				r.JsxForm = "=" + factory + " =" + fragment;
+			});
 		}
 	}
 }

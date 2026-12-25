@@ -43,6 +43,9 @@ namespace JsEngine
 		// In what nobody calls without the part. A stub that does nothing would hide a fault: one wrote no variable.
 		public static System.Exception Never() { return new System.InvalidOperationException("a part that is left out"); }
 
+		// In what only a file with compiled code can call, from an engine that has the part.
+		public static System.Exception InFile(string what, string tick) { return new DamagedException(Why(what, tick)); }
+
 		// "using is not in this game: ..", for a mistake in the syntax or a call.
 		public static string Why(string what, string tick) { return what + " is not in this game: Project Settings > JavaScript Engine, tick \"" + tick + "\""; }
 	}

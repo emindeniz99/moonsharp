@@ -88,7 +88,10 @@ namespace JsEngine
 			if (error == null)
 				return;
 
-			Scripts = before; // it did not begin: the scripts that ran go on
+			// It did not begin: the scripts that ran go on, and what failed now is not theirs.
+			Scripts = before;
+			s_Failed.Clear();
+			s_Failed.UnionWith(s_FailedBefore);
 			Tell(error);
 		}
 

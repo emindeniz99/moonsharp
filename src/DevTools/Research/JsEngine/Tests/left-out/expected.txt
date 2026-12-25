@@ -21,6 +21,9 @@ FULL pattern.js undefined
 FULL types.ts undefined
 FULL unicode.js true
 FULL unicode.js undefined
+FULL using.js disposed
+FULL using.js 1
+FULL with-inside.js 2
 FULL with.js undefined
 PROXY errors.js PROXY | ReferenceError: Proxy is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "Proxy"
 PROXY errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
@@ -33,6 +36,7 @@ EVAL errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 EVAL errors.js all | 56,7
 EVAL errors.js all | null{"a":[1,{"b":null}]}truetrue
 EVAL errors.js all | 2
+EVAL with-inside.js SyntaxError: with is not in this game: Project Settings > JavaScript Engine, tick "eval and with" (with-inside.js:2:10)
 EVAL with.js SyntaxError: with is not in this game: Project Settings > JavaScript Engine, tick "eval and with" (with.js:1:1)
 DECORATORS decorators.js SyntaxError: a class with decorators is not in this game: Project Settings > JavaScript Engine, tick "Decorators" (decorators.js:1:1)
 DECORATORS errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
@@ -49,6 +53,7 @@ WEAKREF errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
 WEAKREF errors.js all | 56,7
 WEAKREF errors.js all | null{"a":[1,{"b":null}]}truetrue
 WEAKREF errors.js all | 2
+WEAKREF using.js SyntaxError: using is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using" (using.js:1:2)
 WEAKREF using.mjs unhandled: SyntaxError: using is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using"
 TYPED_ARRAYS errors.js TYPED_ARRAYS | ReferenceError: Uint8Array is not defined: it is not in this game: Project Settings > JavaScript Engine, tick "Typed arrays"
 TYPED_ARRAYS errors.js all | a-b,a,b,c,x,ας ασα,STRASSE,b,a,true,true,true
@@ -97,5 +102,34 @@ NONE errors.js all | 2
 NONE pattern.js SyntaxError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions" (pattern.js:1:13)
 NONE types.ts SyntaxError: TypeScript (.ts) is not in this game: Project Settings > JavaScript Engine, tick "TypeScript" (types.ts:1:1)
 NONE unicode.js SyntaxError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions" (unicode.js:1:13)
+NONE using.js SyntaxError: using is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using" (using.js:1:2)
 NONE using.mjs unhandled: SyntaxError: using is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using"
+NONE with-inside.js SyntaxError: with is not in this game: Project Settings > JavaScript Engine, tick "eval and with" (with-inside.js:2:10)
 NONE with.js SyntaxError: with is not in this game: Project Settings > JavaScript Engine, tick "eval and with" (with.js:1:1)
+FULL saved-big.js 10n
+FULL saved-big.js undefined
+FULL saved-decorators.js undefined
+FULL saved-pattern.js /a/
+FULL saved-pattern.js undefined
+FULL saved-types.ts undefined
+FULL saved-unicode.js true
+FULL saved-unicode.js undefined
+FULL saved-using.js disposed
+FULL saved-using.js 1
+FULL saved-with-inside.js 2
+FULL saved-with.js undefined
+EVAL saved-with-inside.js with is not in this game: Project Settings > JavaScript Engine, tick "eval and with"
+DECORATORS saved-decorators.js Error: a class with decorators is not in this game: Project Settings > JavaScript Engine, tick "Decorators"
+CONSOLE_TEXT saved-big.js 10
+CONSOLE_TEXT saved-big.js undefined
+WEAKREF saved-using.js using is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using"
+BIG_INTEGERS saved-big.js Error: This has big integers, and the engine does not: JsLibrary.BigIntegers in EngineOptions.Libraries (a big integer such as 10n is not in this game: Project Settings > JavaScript Engine, tick "Big integers")
+UNICODE_PATTERNS saved-unicode.js SyntaxError: Invalid regular expression: /\p{L}/u: \p{..} is not in this game: Project Settings > JavaScript Engine, tick "\p{..} in regular expressions"
+REGEXP saved-pattern.js TypeError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions"
+REGEXP saved-unicode.js TypeError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions"
+NONE saved-big.js Error: This has big integers, and the engine does not: JsLibrary.BigIntegers in EngineOptions.Libraries (a big integer such as 10n is not in this game: Project Settings > JavaScript Engine, tick "Big integers")
+NONE saved-decorators.js Error: a class with decorators is not in this game: Project Settings > JavaScript Engine, tick "Decorators"
+NONE saved-pattern.js TypeError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions"
+NONE saved-unicode.js TypeError: a regular expression is not in this game: Project Settings > JavaScript Engine, tick "Regular expressions"
+NONE saved-using.js using is not in this game: Project Settings > JavaScript Engine, tick "WeakRef and using"
+NONE saved-with-inside.js with is not in this game: Project Settings > JavaScript Engine, tick "eval and with"

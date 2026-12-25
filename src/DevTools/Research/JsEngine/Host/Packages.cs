@@ -52,6 +52,26 @@ static class Packages
 		}
 #endif
 
+		// JS_BYTECODE=cache: what the start before this one has kept.
+		options.Cache = ThroughBytecode.Cache;
+		ThroughBytecode.Use(runtime);
+
+		if (options.Cache != null)
+		{
+			Action<ConsoleLevel, string> console = options.Console;
+			options.Console = (level, text) => { };
+
+			using (var before = new Engine(options))
+				try { before.Import(args[2]); }
+				catch (JsException) { }
+
+			options.Cache.Write();
+			options.Console = console;
+
+			if (options.Cache.Compiled == 0 || options.Cache.LastError != null)
+				Console.WriteLine("NOTHING IS KEPT: " + options.Cache.LastError);
+		}
+
 		using var engine = new Engine(options);
 
 		try

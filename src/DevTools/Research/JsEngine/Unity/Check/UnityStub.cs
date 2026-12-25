@@ -327,7 +327,7 @@ namespace UnityEngine
 		public static int frameCount { get; set; }
 	}
 
-	public static class Application { public static string version = "1.0", persistentDataPath = "."; public static bool isPlaying = true; }
+	public static class Application { public static string version = "1.0", persistentDataPath = ".", buildGUID = "0123456789abcdef"; public static bool isPlaying = true; }
 
 	public enum LogType { Error, Assert, Warning, Log, Exception }
 	public enum LogOption { None, NoStacktrace }

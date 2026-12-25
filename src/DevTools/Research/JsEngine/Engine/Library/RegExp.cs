@@ -339,7 +339,7 @@ namespace JsEngine
 		}
 
 		// For a pattern that a script makes. The compiled program is up to some 40 bytes for a character.
-		bool MakePattern(string source, string flags, out Pattern p)
+		internal bool MakePattern(string source, string flags, out Pattern p)
 		{
 			p = null;
 
@@ -1400,7 +1400,7 @@ namespace JsEngine
 		bool MatchAll(JsObject o, string s, int to) { throw LeftOut.Never(); }
 
 		// For match, matchAll and search of a text.
-		bool MakePattern(string source, string flags, out Pattern p)
+		internal bool MakePattern(string source, string flags, out Pattern p)
 		{
 			p = null;
 			return Fail("TypeError", LeftOut.Why("a regular expression", LeftOut.RegExp));

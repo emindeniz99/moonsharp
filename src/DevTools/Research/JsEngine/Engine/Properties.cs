@@ -241,6 +241,10 @@ namespace JsEngine
 
 			o.Slot(slot).Set(ref value);
 			Forget(o, name);
+
+			// Another getter under the same name: who remembers what the one before gave has to ask again.
+			if ((flags & Flags.Accessor) != 0)
+				Changed(o);
 		}
 
 		// new f() makes objects of another prototype from now on.

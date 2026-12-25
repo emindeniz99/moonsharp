@@ -689,14 +689,15 @@ namespace JsEngine
 			if (n > 0)
 				count = n == 1 ? length - from : (int)Math.Max(0, Math.Min(d, length - from));
 
-			// The arguments can have taken items away.
+			// The arguments can have taken items away, and so can the class of what it gives.
 			Value before = Value.Of((double)length);
 
 			if (o.Length != length && !r.SetLength(o, ref before))
 				return false;
 
 			int made;
-			return r.Reserve(1, out made) && r.OpenSpecies(at, count, made) && r.Part(o, from, count, out gone) && r.FillSpecies(made, gone, true, to) && r.PutIn(o, from, count, at + 3, Math.Max(0, n - 2));
+			return r.Reserve(1, out made) && r.OpenSpecies(at, count, made) && r.Part(o, from, count, out gone) && r.FillSpecies(made, gone, true, to)
+				&& (o.Length == length || r.SetLength(o, ref before)) && r.PutIn(o, from, count, at + 3, Math.Max(0, n - 2));
 		}
 
 		static bool CopyWithin(Runtime r, int at, int n, int to)

@@ -828,7 +828,7 @@ namespace JsEngine
 			return Return(to, Value.Undefined);
 		}
 
-		bool HasKey(JsObject start, int at, Name name, out bool found)
+		internal bool HasKey(JsObject start, int at, Name name, out bool found)
 		{
 			Descriptor d;
 			found = false;
@@ -853,7 +853,7 @@ namespace JsEngine
 			return Spare(1, out own) && DeleteElement(ref self, ref key, own);
 		}
 
-		bool FindOwn(JsObject o, int at, Name name, out Descriptor d, out bool found)
+		internal bool FindOwn(JsObject o, int at, Name name, out Descriptor d, out bool found)
 		{
 			found = GetOwn(o, at, name, out d);
 			return true;

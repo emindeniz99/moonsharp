@@ -1,0 +1,24 @@
+# What check.sh takes of the Web Platform Tests.
+/LICENSE.md
+/common/sab.js
+/common/subset-tests*.js
+/common/utils.js
+/common/get-host-info.sub.js
+/dom/abort/
+/dom/events/*.any.js
+/encoding/*.any.js
+/encoding/resources/
+/fetch/api/headers/
+/fetch/api/request/
+/fetch/api/resources/
+/fetch/api/response/
+/fetch/data-urls/resources/*.json
+/hr-time/*.any.js
+/html/webappapis/atob/
+/html/webappapis/structured-clone/
+/resources/testharness.js
+/url/
+/WebCryptoAPI/getRandomValues*
+/WebCryptoAPI/randomUUID*
+/webidl/ecmascript-binding/es-exceptions/
+/websockets/*.js

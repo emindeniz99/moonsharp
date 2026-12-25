@@ -135,6 +135,9 @@ namespace JsEngine
 			m_Jobs.Add(job);
 		}
 
+		// f(v) after what waits now, as queueMicrotask does it: for something that happened in C#.
+		internal void CallLater(JsFunction f, Value v) { AddJob(new Job { Function = f, This = Value.Undefined, Value = v, HasValue = true }); }
+
 		// False: a limit.
 		bool RunJob(ref Job job)
 		{

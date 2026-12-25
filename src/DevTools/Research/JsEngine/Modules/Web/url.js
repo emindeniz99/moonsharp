@@ -187,8 +187,6 @@ function parse6(text) {
 			most = end - k;
 			from = k;
 		}
-
-		k = Math.max(k, end - 1);
 	}
 
 	return from < 0 ? pieces.join(":") : pieces.slice(0, from).join(":") + "::" + pieces.slice(from + most).join(":");

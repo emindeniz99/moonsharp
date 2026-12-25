@@ -33,11 +33,7 @@ namespace JsEngine
 		/// <summary>TextEncoder and TextDecoder, with the text encoding.js. Needs <see cref="JsLibrary.TypedArrays"/>.</summary>
 		public static JsLibrary Encoding(Func<string> text)
 		{
-			return With("TextEncoder TextDecoder", text, r =>
-			{
-				JsPackage.Give(r, "nativeEncode", Encode);
-				JsPackage.Give(r, "nativeDecode", Decode);
-			});
+			return With("TextEncoder TextDecoder", text, GiveUtf8);
 		}
 
 		/// <summary>performance.now and timeOrigin, with the text performance.js.</summary>
@@ -59,6 +55,117 @@ namespace JsEngine
 				JsPackage.Give(r, "nativeKind", (x, at, n, to) => x.Return(to, KindOf(x.Argument(at, n, 0))));
 				JsPackage.Give(r, "nativeTwin", Twin);
 			});
+		}
+
+		/// <summary>
+		/// fetch, Headers, Request and Response, with the text fetch.js. send gets each request and answers it now or later, with UnityWebRequest, HttpClient or from a file. An exception
+		/// in it is a failed request. Needs <see cref="JsLibrary.TypedArrays"/>.
+		/// </summary>
+		public static JsLibrary Fetch(Func<string> text, Action<JsRequest> send)
+		{
+			if (send == null)
+				throw new ArgumentNullException(nameof(send));
+
+			return With("fetch Headers Request Response", text, r =>
+			{
+				GiveUtf8(r);
+				JsPackage.Give(r, "nativeFetch", (x, at, n, to) =>
+				{
+					ArraySegment<byte> body;
+					JsObject promise = x.NewPromise();
+					var request = new JsRequest(x, promise) { Method = TextAt(x, at, n, 0), Url = TextAt(x, at, n, 1), Redirect = TextAt(x, at, n, 2), Headers = TextsAt(x, at, n, 3) };
+
+					if (Runtime.BytesOf(x.Argument(at, n, 4), out body))
+						request.Body = body.Array;
+
+					try { send(request); }
+					catch (Exception e) { request.Fail(e.Message); }
+
+					return x.Return(to, ListOf(x, Value.Of(promise), x.MakeFunction("abort", (y, a, m, t) =>
+					{
+						request.Abort();
+						return y.Return(t, Value.Undefined);
+					})));
+				});
+			});
+		}
+
+		/// <summary>
+		/// WebSocket, MessageEvent and CloseEvent, with the text websocket.js. connect gets each one that a script makes. Needs <see cref="Events"/>, <see cref="Url"/> and
+		/// <see cref="JsLibrary.TypedArrays"/>.
+		/// </summary>
+		public static JsLibrary WebSocket(Func<string> text, Action<JsSocket> connect)
+		{
+			if (connect == null)
+				throw new ArgumentNullException(nameof(connect));
+
+			return With("WebSocket MessageEvent CloseEvent", text, r =>
+			{
+				GiveUtf8(r);
+				JsPackage.Give(r, "nativeSocket", (x, at, n, to) =>
+				{
+					var socket = new JsSocket(x, (JsFunction)x.Argument(at, n, 2).Object) { Url = TextAt(x, at, n, 0), Protocols = TextsAt(x, at, n, 1) };
+
+					try { connect(socket); }
+					catch (Exception) { socket.Closed(); }
+
+					return x.Return(to, x.MakeFunction("send", (y, a, m, t) => Send(y, socket, a, m, t)));
+				});
+			});
+		}
+
+		// send(text), send(bytes) or send(code, reason).
+		static bool Send(Runtime r, JsSocket socket, int at, int n, int to)
+		{
+			ArraySegment<byte> bytes;
+			Value v = r.Argument(at, n, 0);
+
+			try
+			{
+				if (v.IsNumber)
+					socket.Close?.Invoke((int)v.Number, TextAt(r, at, n, 1));
+				else if (v.IsText)
+					socket.SendText?.Invoke(Rope.TextOf(v.Object));
+				else if (Runtime.BytesOf(v, out bytes))
+					socket.SendBytes?.Invoke(bytes.Array);
+			}
+			catch (Exception)
+			{
+				socket.Closed(); // what does not work any more
+			}
+
+			return r.Return(to, Value.Undefined);
+		}
+
+		static string TextAt(Runtime r, int at, int n, int k) { return Rope.TextOf(r.Argument(at, n, k).Object); }
+
+		static string[] TextsAt(Runtime r, int at, int n, int k)
+		{
+			var list = (JsArray)r.Argument(at, n, k).Object;
+			var texts = new string[list.Length];
+
+			for (int i = 0; i < texts.Length; i++)
+				texts[i] = Rope.TextOf(list.Items[i].Object);
+
+			return texts;
+		}
+
+		internal static Value ListOf(Runtime r, params Value[] items) { return Value.Of(r.MakeArray(items, items.Length)); }
+
+		internal static Value ListOf(Runtime r, string[] texts)
+		{
+			var items = new Value[texts.Length];
+
+			for (int k = 0; k < texts.Length; k++)
+				items[k] = Value.Of(texts[k]);
+
+			return ListOf(r, items);
+		}
+
+		static void GiveUtf8(Runtime r)
+		{
+			JsPackage.Give(r, "nativeEncode", Encode);
+			JsPackage.Give(r, "nativeDecode", Decode);
 		}
 
 		// The globals of a text, and what it needs in C#.
@@ -97,7 +204,7 @@ namespace JsEngine
 			var array = o.Data as TypedView;
 			var part = o.Data as DataView;
 			var table = o.Data as Table;
-			return o.Kind == ObjectKind.Error ? "Error" : o.Kind == ObjectKind.RegExp ? "RegExp" : o.Data == null || o.Data is JsArray ? "Object" : o.Data is Runtime.DateData ? "Date"
+			return o.Kind == ObjectKind.Error ? "Error" : o.Kind == ObjectKind.RegExp ? "RegExp" : o.Kind == ObjectKind.Arguments ? "Other" : o.Data == null || o.Data is JsArray ? "Object" : o.Data is Runtime.DateData ? "Date"
 				: table != null ? table.IsMap ? "Map" : "Set" : buffer != null ? buffer.IsDetached || o.Kind != ObjectKind.Plain ? "Other" : "ArrayBuffer"
 				: array != null ? array.IsOut ? "Other" : array.Count < 0 ? "Tracking" : "View" : part != null ? part.IsOut ? "Other" : part.Count < 0 ? "Tracking" : "View" : "Other";
 		}

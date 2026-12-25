@@ -7,7 +7,7 @@ using JsEngine;
 // Runs tests of https://github.com/web-platform-tests/wpt that need no page: each file, and each variant of it, in an engine of its own.
 static class Wpt
 {
-	public static int Run(string wpt, string list, string[] options, Func<Action<string>, JsLibrary[], Engine> make)
+	public static int Run(string wpt, string list, string[] options, Func<Action<string>, Action<JsRequest>, Action<JsSocket>, Engine> make)
 	{
 		string Option(string name) { int at = Array.IndexOf(options, name); return at < 0 ? null : options[at + 1]; }
 		string only = Option("--only") ?? "", expectedFile = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(list)), "expected.txt");
@@ -27,6 +27,9 @@ static class Wpt
 
 			foreach (string variant in variants)
 			{
+				if (variant.Contains("wpt_flags=")) // the same with another protocol below
+					continue;
+
 				files++;
 				string name = test + variant;
 				bool isFile = true;
@@ -64,12 +67,19 @@ static class Wpt
 		return worse.Length > 0 || better.Length > 0 ? 1 : 0;
 	}
 
+	// What the server of the tests writes into a file.
+	static string Read(string path)
+	{
+		string text = File.ReadAllText(path);
+		return path.Contains(".sub.") ? text.Replace("{{host}}", "web-platform.test").Replace("{{ports[ws][0]}}", "8888").Replace("{{ports[wss][0]}}", "8889").Replace("{{hosts[alt][www]}}", "www.not-web-platform.test") : text;
+	}
+
 	// The report of harness.js.
-	static string One(string wpt, string test, string variant, string text, string[] meta, Func<Action<string>, JsLibrary[], Engine> make)
+	static string One(string wpt, string test, string variant, string text, string[] meta, Func<Action<string>, Action<JsRequest>, Action<JsSocket>, Engine> make)
 	{
 		string report = null, folder = Path.GetDirectoryName(test), unhandled = null;
 		string Find(string path) { return Path.Combine(wpt, path.StartsWith("/") ? path.Substring(1) : Path.Combine(folder, path)); }
-		using Engine engine = make(l => unhandled = unhandled ?? l, new JsLibrary[0]);
+		using Engine engine = make(l => unhandled = unhandled ?? l, request => Network.File(request, Find), Network.Connect);
 
 		try
 		{
@@ -84,9 +94,9 @@ static class Wpt
 			engine.Run("shellStart()");
 
 			foreach (string script in meta.Where(m => m.StartsWith("script=")).Select(m => m.Substring(7)))
-				engine.Run(File.ReadAllText(Find(script)), script);
+				engine.Run(Read(Find(script)), script);
 
-			engine.Run(text, test);
+			engine.Run(Read(Find("/" + test)), test);
 
 			for (int k = 0; k < 2000 && report == null; k++)
 			{

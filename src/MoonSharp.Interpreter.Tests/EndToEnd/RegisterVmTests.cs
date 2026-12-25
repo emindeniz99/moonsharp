@@ -2093,9 +2093,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Globals["give"] = (Func<DynValue>)(() => DynValue.NewTable(other));
 				results[k] += s.DoString("return tostring(pcall(function() fixed[#fixed + 1] = 3 end)) .. ' ' .. #fixed").String;
 				results[k] += s.DoString("local t = { 'a', 'b', 'c' } t[4] = nil return tostring(pcall(function() t[#t] = give() end)) .. #t").String;
+				results[k] += s.DoString("local t = {} return tostring(pcall(function() t[#t + 1] = give() end)) .. #t .. tostring(t[1])").String;
+				s.Globals["none"] = new Table(s) { ReadOnly = true };
+				results[k] += s.DoString("return tostring(pcall(function() none[1] = 3 end)) .. tostring(pcall(function() none[1] = 'a' end)) .. #none").String;
 			}
 
 			Assert.AreEqual(results[0], results[1]);
+			StringAssert.EndsWith("false0nilfalsefalse0", results[1]);
 		}
 	}
 }

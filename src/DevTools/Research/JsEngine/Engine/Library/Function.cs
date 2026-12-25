@@ -83,7 +83,17 @@ namespace JsEngine
 		static string SourceOf(JsFunction f)
 		{
 			FunctionCode code = f.Code;
-			return code != null && code.End > 0 ? code.Source.Substring(code.Start, code.End - code.Start) : "function " + (f.Native != null && f.Native.Target is BoundFunction ? "" : f.Name) + "() { [native code] }";
+			return code != null && code.End > 0 ? code.Source.Substring(code.Start, code.End - code.Start) : "function " + (f.Native != null && f.Native.Target is BoundFunction || !IsNameText(f.Name) ? "" : f.Name) + "() { [native code] }";
+		}
+
+		// Not that of the getter of RegExp["$&"].
+		static bool IsNameText(string name)
+		{
+			for (int k = 0; k < name.Length; k++)
+				if (!char.IsLetterOrDigit(name[k]) && name[k] != '_' && name[k] != '$' && !(k == 3 && name[k] == ' ') && name[0] != '[' && !(k >= 4 && name[4] == '['))
+					return false;
+
+			return true;
 		}
 
 		// The elements of an array or of something like one, into registers behind all that are in use: the arguments of a call.
@@ -119,7 +129,7 @@ namespace JsEngine
 				var passed = (PlainObject)list.Object;
 				var items = (JsArray)passed.Data;
 
-				if (items.Odd == null && (passed.Shape == m_ArgumentsShape || passed.Shape == m_PlainArgumentsShape) && passed.Slot(0).IsNumber && passed.Slot(0).Number == items.Length && items.Length <= MaxStack)
+				if (items.Odd == null && (passed.Shape == m_ArgumentsShape || passed.Shape == m_PlainArgumentsShape) && passed.Slot(0).IsNumber && passed.Slot(0).Number == items.Length && items.Length <= MaxStack && Array.FindIndex(items.Items, 0, items.Length, v => v.IsHole) < 0)
 				{
 					if (!Work(items.Length >> 2) || !Reserve(items.Length, out c))
 						return false;
@@ -177,7 +187,9 @@ namespace JsEngine
 			Value on = Value.Of(target);
 			double length = 0;
 
-			if (properties.Shape.Proto != FunctionProto && !SetPrototype(f, properties.Shape.Proto))
+			JsObject proto;
+
+			if (!PrototypeOf(properties, out proto) || proto != FunctionProto && !SetPrototype(f, proto))
 				return false;
 
 			Descriptor known;
@@ -307,7 +319,7 @@ namespace JsEngine
 
 			for (int k = 0; k < n; k++)
 			{
-				if ((text = ToText(ref Stack[at + 1 + k])) == null || !HoldText(text))
+				if ((text = ToText(ref Stack[at + 1 + k])) == null || !HoldText(text) || !RoomForText(2L * (parameters.Length + body.Length + text.Length) + 100))
 				{
 					m_HeldBytes = held;
 					return false;
@@ -343,15 +355,14 @@ namespace JsEngine
 		// And no more than one: "}); (function() {" would end it and begin another one.
 		bool IsFunction(string source)
 		{
-			if (!Room(TreeBytes(source)))
+			if (!MayCompile(source))
 				return false;
 
-			CountOnly((int)Math.Min(4L * source.Length, int.MaxValue / 2));
 			Parsing.ParseError error;
-			Parsing.Program program = Parsing.Parser.Parse(source, new Parsing.ParserOptions(), out error);
+			Parsing.Program program = Parsing.Parser.Parse(source, new Parsing.ParserOptions { GoesOn = CompilesOn }, out error);
 
 			if (program == null)
-				return Fail("SyntaxError", error.Message);
+				return !m_Stopped && Fail("SyntaxError", error.Message);
 
 			var all = program.Body.Length == 1 ? program.Body[0] as Parsing.ExpressionStatement : null;
 			return all != null && all.Expression is Parsing.FunctionNode || Fail("SyntaxError", "Unexpected token '}'");

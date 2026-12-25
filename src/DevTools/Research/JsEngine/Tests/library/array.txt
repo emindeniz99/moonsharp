@@ -1,12 +1,4 @@
 < concat on math: [[Math{abs:fn abs,acos:fn acos,acosh:fn acosh,asin:fn asin,asinh:fn asinh,atan:fn atan,atanh:fn atanh,atan2:fn atan2,ceil:fn ceil,cbrt:fn cbrt,expm1:fn expm1,clz32:fn clz32,cos:fn cos,cosh:fn cosh,exp:fn exp,floor:fn floor,fround:fn fround,hypot:fn hypot,imul:fn imul,log:fn log,log1p:fn log1p,log2:fn log2,log10:fn log10,max:fn max,min:fn min,pow:fn pow,random:fn random,round:fn round,sign:fn sign,sin:fn sin,sinh:fn sinh,sqrt:fn sqrt,tan:fn tan,tanh:fn tanh,trunc:fn trunc,E:2.718281828459045,LN10:2.302585092994046,LN2:0.6931471805599453,LOG10E:0.4342944819032518,LOG2E:1.4426950408889634,PI:3.141592653589793,SQRT1_2:0.7071067811865476,SQRT2:1.4142135623730951,Symbol(Symbol.toStringTag):"Math"},"q"],""]
 > concat on math: [[Math{PI:3.141592653589793,E:2.718281828459045,LN2:0.6931471805599453,LN10:2.302585092994046,LOG2E:1.4426950408889634,LOG10E:0.4342944819032518,SQRT2:1.4142135623730951,SQRT1_2:0.7071067811865476,floor:fn floor,ceil:fn ceil,round:fn round,trunc:fn trunc,abs:fn abs,sign:fn sign,sqrt:fn sqrt,cbrt:fn cbrt,exp:fn exp,expm1:fn expm1,log:fn log,log1p:fn log1p,log2:fn log2,log10:fn log10,sin:fn sin,cos:fn cos,tan:fn tan,asin:fn asin,acos:fn acos,atan:fn atan,sinh:fn sinh,cosh:fn cosh,tanh:fn tanh,asinh:fn asinh,acosh:fn acosh,atanh:fn atanh,fround:fn fround,f16round:fn f16round,clz32:fn clz32,atan2:fn atan2,pow:fn pow,imul:fn imul,max:fn max,min:fn min,hypot:fn hypot,random:fn random,sumPrecise:fn sumPrecise,Symbol(Symbol.toStringTag):"Math"},"q"],""]
-< far index: [4294967295,["4294967294","4294967295","4294967296","01","-0","1.0"]]
-< far index 2: [2147483649,5,["0","2147483648"]]
-< big holes: [4294967295,undefined,4294967294]
-< new Array: [3,[3,4],["3"],4294967295,[undefined],1]
-> far index: [0,["4294967294","4294967295","4294967296","01","-0","1.0"]]
-> far index 2: [1,5,["0","2147483648"]]
-> big holes: threw RangeError
-> new Array: threw RangeError
 < toLocaleString: ["o,,,o",[2,2],7]
 > toLocaleString: ["o,,,o",[0,0],7]

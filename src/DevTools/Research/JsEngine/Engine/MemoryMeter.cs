@@ -11,6 +11,7 @@ namespace JsEngine
 		readonly Stack<object> m_Open = new Stack<object>();
 		long m_Bytes, m_Deadline;
 		bool m_IsLate;
+		public bool HasOldNames; // the table of names has not all of them
 
 		// False when the deadline comes first: a walk over 100 MB takes a tenth of a second and more.
 		public bool Measure(Runtime runtime, long deadline, out long bytes)
@@ -73,7 +74,7 @@ namespace JsEngine
 					break;
 				case JsArray o:
 					m_Bytes += JsArray.Bytes;
-					Add(o.Items, o.Length);
+					Add(o.Items, o.Near);
 					Add(o.Odd);
 					AddFields(o);
 					break;
@@ -87,10 +88,10 @@ namespace JsEngine
 					m_Bytes += Shape.Bytes + (shape.IsOwn ? 80 * shape.Count : 0);
 					shape.Visit(this);
 					break;
-				case Dictionary<int, Cell> far:
-					m_Bytes += 40L * far.Count;
+				case FarItems far:
+					m_Bytes += 60L * far.Count;
 
-					foreach (Cell cell in far.Values)
+					foreach (Cell cell in far.Cells)
 						Add(cell);
 
 					break;

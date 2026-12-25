@@ -97,6 +97,8 @@ namespace JsEngine
 
 			m_Names.Visit(meter);
 			meter.Count(m_Matcher.Bytes);
+			meter.Add(m_LastText);
+			meter.Add(m_LastInput.Object);
 
 			for (int k = 0; k < m_OpenBuilders.Count; k++)
 				if (m_OpenBuilders.Items[k].Key <= m_NativeDepth)
@@ -142,12 +144,11 @@ namespace JsEngine
 		{
 			JsFunction f;
 
-			if (!Room(TreeBytes(source)))
+			if (!MayCompile(source))
 				return false;
 
 			try
 			{
-				CountOnly((int)Math.Min(8L * source.Length, int.MaxValue / 2));
 				f = Compiler.CompileScript(this, source, false, true);
 			}
 			catch (JsError e)
@@ -161,6 +162,14 @@ namespace JsEngine
 
 			return CallWith(f, Value.Of(Global), 0, default(Value), to);
 		}
+
+		// A host compiles the texts of strangers too: the limits are asked before, for the memory, and by the parser and the compiler after each piece of work, for the time.
+		public bool MayCompile(string source) { return Room(TreeBytes(source)); }
+
+		Func<bool> m_CompilesOn;
+		public Func<bool> CompilesOn { get { return m_CompilesOn ?? (m_CompilesOn = () => m_IsForDebugger || Work(4096)); } }
+		bool m_IsForDebugger; // what somebody types at a breakpoint has no limits
+		public int Compiled; // statements and expressions
 
 		// What compiling a source takes for a while: some 80 bytes for each word and each sign.
 		static long TreeBytes(string source)
@@ -405,7 +414,8 @@ namespace JsEngine
 		// The end of the items, which begin at a, or -1.
 		int SpreadItems(int a)
 		{
-			if (!ToList(a))
+			// A list that the compiler made of f(...a, b) is one.
+			if (m_Frames[m_FrameCount - 1].Function.Code.Code[m_Pc - 1].C != 2 && !ToList(a))
 				return -1;
 
 			JsArray o = (JsArray)Stack[a].Object;

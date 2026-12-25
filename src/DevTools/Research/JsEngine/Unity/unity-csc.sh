@@ -14,7 +14,7 @@ csc() { # NAME FOLDER OPTIONS
     -analyzer:"$package/Runtime/Analyzers/JsEngine.Generator.dll" "${refs[@]}" -out:"$name" "$@" $(find "$folder" -name '*.cs' | LC_ALL=C sort) | grep -v '^info JSX003' || [ "${PIPESTATUS[0]}" = 0 ]
 }
 for kind in editor player; do
-  d="$defines"; r=("${engine[@]}"); [ $kind = player ] && d="$d;ENABLE_IL2CPP" || { d="$d;UNITY_EDITOR"; r=("${editor[@]}"); }
+  d="$defines"; r=("${engine[@]}"); [ $kind = player ] && d="$d;ENABLE_IL2CPP" || { d="$d;UNITY_EDITOR;ENABLE_PROFILER"; r=("${editor[@]}"); }
   o="$out/$kind"; mkdir -p "$o"
   csc "$o/JsEngine.dll" "$package/Runtime" "-define:$d"
   csc "$o/JsEngine.Unity.dll" "$package/Components" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll"

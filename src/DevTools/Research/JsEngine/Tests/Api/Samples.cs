@@ -200,9 +200,40 @@ static class Samples
 		Check.That(ReferenceEquals(boss, same), "another object");
 	}
 
+	public static void Profile()
+	{
+		using var engine = new Engine();
+		engine.Run("function busy() { let s = 0; for (let i = 0; i < 20000; i++) s += i; return s; } function update(seconds) { return busy(); }", "game.js");
+		JsValue update = engine.Global.Get("update");
+		string path = System.IO.Path.GetTempFileName();
+
+		JsProfile profile = engine.StartProfiling();
+
+		for (int frame = 0; frame < 300; frame++)
+			update.Call(0.016);
+
+		profile.Stop();
+		Debug.Log(profile.ToString(10));                                         // the ten most expensive functions, with their lines
+		System.IO.File.WriteAllText(path + ".cpuprofile", profile.ToCpuProfile()); // for VS Code, or Chrome's page Performance
+
+		Check.That(s_Log[0].Contains("busy (game.js:1)"), s_Log[0]);
+		Check.That(System.IO.File.ReadAllText(path + ".cpuprofile").StartsWith("{\"nodes\":["), "the file");
+		System.IO.File.Delete(path);
+		System.IO.File.Delete(path + ".cpuprofile");
+
+		// One at a time; the next one begins from nothing, and Dispose ends it.
+		profile = engine.StartProfiling();
+		Check.Throws<InvalidOperationException>(() => engine.StartProfiling());
+		profile.Stop();
+		profile = engine.StartProfiling();
+		Check.That(profile.Milliseconds < 1, "it is new");
+		engine.Dispose();
+		profile.Stop();
+	}
+
 	public static void RunAll()
 	{
-		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled, Classes })
+		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled, Classes, Profile })
 		{
 			s_Log.Clear();
 			Check.Run("sample " + sample.Method.Name, sample);

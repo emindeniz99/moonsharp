@@ -259,6 +259,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 					ShrinkStacks();
 			}
 
+			// The stop was for this call.
+			if (m_Debug.EntryDepth == 0 && m_Debug.StoppedAt >= 0)
+			{
+				m_Debug.StoppedAt = -1;
+				m_Debug.LibraryWork = 0;
+			}
+
+			if (m_Debug.EntryDepth == 0 && m_Script.HasWeakTables)
+			{
+				// Not after each short call: a script that has one weak table would pay for it in every Update.
+				m_Debug.SinceWipe += m_Debug.Executed + m_Debug.Armed - m_Debug.Countdown;
+
+				if (m_Debug.SinceWipe >= 1000)
+				{
+					m_Debug.SinceWipe = 0;
+					WeakEntries.WipeStack();
+				}
+			}
+
 			// Last: from here on another thread may be inside.
 			if (m_Debug.EntryDepth == 0)
 				Volatile.Write(ref m_Debug.OwningThread, 0);
@@ -279,6 +298,36 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			if (m_CallArguments != null && m_CallArguments.Length > INITIAL_VALUE_STACK_SIZE)
 				m_CallArguments = null;
+		}
+
+		/// <summary>
+		/// The same when a script catches an error, as Lua does: with the empty stacks of a recursion that ran out of memory
+		/// still counted, nothing after the pcall could allocate.
+		/// </summary>
+		private void ShrinkStacksAfterError()
+		{
+			m_ExecutionStack.ShrinkToUsed(INITIAL_EXECUTION_STACK_SIZE);
+			int length = m_ValueStack.Items.Length;
+
+			if (length <= 16 * INITIAL_VALUE_STACK_SIZE || m_ValueStack.Count >= length / 4)
+				return;
+
+			int used = m_ValueStack.Count;
+
+			// Register code goes on to the end of its frame without a check.
+			for (int i = 0; i < m_ExecutionStack.Count; i++)
+			{
+				ref CallStackItem frame = ref m_ExecutionStack.Peek(i);
+
+				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
+					used = Math.Max(used, frame.BasePointer + frame.Function.Register.FrameSize);
+			}
+
+			if (used >= length / 4)
+				return;
+
+			m_ValueStack.ShrinkTo(Math.Max(INITIAL_VALUE_STACK_SIZE, 2 * used));
+			m_RegisterTop = Math.Min(m_RegisterTop, m_ValueStack.Items.Length);
 		}
 
 		static InvalidOperationException TwoThreads(int owner, int threadID)
@@ -357,14 +406,28 @@ namespace MoonSharp.Interpreter.Execution.VM
 				}
 			}
 
+			// The host has stopped this call, and a C# function that caught the exception calls the script again.
+			if (m_Debug.StoppedAt >= 0 && m_Debug.EntryDepth > 0)
+			{
+				thread.Nesting--;
+				throw Stop(m_Debug.StoppedAt);
+			}
+
 			// The host's outermost call into this Script starts a new instruction count. The countdown ends when the
 			// interrupt handler is due. A debugger sees the first instruction too; it is asked for last, because one that
 			// is attached from now on sets the countdown itself.
 			if (m_Debug.EntryDepth++ == 0)
 			{
 				m_Debug.Executed = 0;
+				m_Debug.Deadline = DeadlineFromNow();
 				m_Debug.NextInterruptCheck = INTERRUPT_INTERVAL + 1;
 				m_Debug.Armed = m_Debug.Countdown = INTERRUPT_INTERVAL + 1;
+				m_Debug.AskSoon = false;
+				m_Debug.CallsUntilClock = 1;
+
+				// The time between two calls of the host is not the script's.
+				if (m_Debug.Deadline != 0 || m_Script.Options.InterruptHandler != null)
+					m_Debug.Clock = Environment.TickCount;
 
 				AttachedDebugger attached = m_Debug.ActiveDebugger;
 

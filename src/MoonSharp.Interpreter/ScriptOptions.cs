@@ -171,7 +171,8 @@ namespace MoonSharp.Interpreter
 		/// run since the host's outermost call into this script began (a call, a callback's call or a
 		/// coroutine resume from the host). Return true to stop the script: the VM throws
 		/// <see cref="ScriptInterruptedException"/>, which pcall cannot catch, and the script stays usable
-		/// for later calls. The count is the same on every platform, so <c>n =&gt; n &gt;= limit</c> is a
+		/// for later calls. A C# function that catches the exception does not end the stop: it is thrown again until the
+		/// host's outermost call has returned. The count is the same on every platform, so <c>n =&gt; n &gt;= limit</c> is a
 		/// deterministic budget; a handler can also check a deadline or a CancellationToken.
 		/// Promised for later versions is that the handler is called and that true stops the script, not the number: a newer
 		/// version can run the same script in fewer or more instructions, so leave room in a budget.
@@ -179,6 +180,8 @@ namespace MoonSharp.Interpreter
 		/// 10,000 steps, with the count unchanged: their steps are not instructions. A handler that stops by
 		/// the count alone therefore does not bound one library call that works for long, such as
 		/// <c>s:find(('a*'):rep(20) .. 'b')</c>: stop by time as well.
+		/// When C# functions that the script calls take long, it is called after 10 ms in them, with the count of the last
+		/// time again.
 		/// </summary>
 		public Func<long, bool> InterruptHandler { get; set; }
 

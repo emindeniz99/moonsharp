@@ -25,6 +25,7 @@ namespace MoonSharp.HostCheck
 			ContextsKeepScriptsApart();
 			ValidateKeepsNothing();
 			ThePositionIsTheInterpreters();
+			LimitsOfDirectCalls();
 
 			Console.WriteLine(s_Failures == 0 ? "host check: all passed" : "host check: " + s_Failures + " failed");
 			return s_Failures;
@@ -244,6 +245,26 @@ namespace MoonSharp.HostCheck
 
 			r = host.Run("x:(7,1-2): fake", "\n\nerror('boom')", null);
 			Check("a chunk name that looks like a position is the chunk", r.Contains("\"chunk\":\"x:(7,1-2): fake\",\"line\":3"), r);
+		}
+
+		// The clock of the last operation stayed set: a function that the host called itself, through Script, was
+		// stopped at once when that operation had begun longer ago than the limit.
+		static void LimitsOfDirectCalls()
+		{
+			ScriptHost host = new ScriptHost { TimeLimitMs = 300 };
+			host.Run("c", "function count() for i = 1, 100000 do end return 'counted' end function forever() while true do end end", null);
+			System.Threading.Thread.Sleep(350);
+			string got;
+
+			try { got = host.Script.Call(host.Script.Globals["count"]).String; }
+			catch (ScriptInterruptedException e) { got = e.Message; }
+
+			Check("a call through Script has a time of its own", got == "counted", got);
+
+			try { host.Script.Call(host.Script.Globals["forever"]); got = "no end"; }
+			catch (ScriptInterruptedException) { got = "stopped"; }
+
+			Check("and is stopped after it", got == "stopped", got);
 		}
 	}
 }

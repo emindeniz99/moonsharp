@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Runtime.CompilerServices;
+using MoonSharp.Interpreter.Debugging;
 
 namespace MoonSharp.Interpreter.Execution.VM
 {
@@ -24,14 +25,34 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
-		/// A stack with the same frames and no room for more.
+		/// A stack with the same frames and no room for more. Of more than twice <paramref name="edge"/> frames it has only
+		/// so many of the first and of the last, and <see cref="Omitted"/> is the number of the others.
+		/// <paramref name="afterGap"/> is then where the frame runs that comes after them.
 		/// </summary>
-		public CallStack Copy()
+		public CallStack Copy(int edge, SourceRef afterGap)
 		{
-			var copy = new CallStack(m_Count, m_MaxCapacity, m_Script) { m_Count = m_Count };
-			Array.Copy(m_Items, copy.m_Items, m_Count);
+			int count = Math.Min(m_Count, 2 * edge);
+			var copy = new CallStack(count, m_MaxCapacity, m_Script) { m_Count = count, Omitted = m_Count - count };
+
+			if (copy.Omitted == 0)
+			{
+				Array.Copy(m_Items, copy.m_Items, count);
+				return copy;
+			}
+
+			Array.Copy(m_Items, copy.m_Items, edge);
+			Array.Copy(m_Items, m_Count - edge, copy.m_Items, edge, edge);
+
+			// Its caller is not there: the frame below it did not call it, and gives it no name.
+			copy.m_Items[edge].CallingSourceRef = afterGap;
+			copy.m_Items[edge].ReturnAddress = 0;
 			return copy;
 		}
+
+		/// <summary>
+		/// How many frames are missing in the middle of a copy.
+		/// </summary>
+		public int Omitted { get; private set; }
 
 		/// <summary>
 		/// The number of frames past which a call is a "stack overflow"; see <see cref="ValueStack.Limit"/>.
@@ -56,6 +77,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Adds a cleared frame on top and returns it.
 		/// </summary>
+#if ENABLE_IL2CPP
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		public ref CallStackItem Push()
 		{
 			if (m_Count == m_Items.Length)
@@ -116,6 +140,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_Items = new CallStackItem[capacity];
 		}
 
+		/// <summary>
+		/// The same for a stack that is not empty, when a quarter of it would do.
+		/// </summary>
+		public void ShrinkToUsed(int capacity)
+		{
+			if (m_Items.Length > 16 * capacity && m_Count < m_Items.Length / 4)
+				Array.Resize(ref m_Items, Math.Max(capacity, 2 * m_Count));
+		}
+
 		internal void Measure(MemoryMeter meter)
 		{
 			meter.Bytes += (long)MemoryMeter.FrameBytes * (m_Items.Length == m_Reserve ? m_BeforeReserve : m_Items.Length);
@@ -165,6 +198,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 		/// <summary>
 		/// Register code: removes the top frame, one that register code pushed. Only these fields are set.
 		/// </summary>
+#if ENABLE_IL2CPP
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+#endif
 		public void RemoveRegisterCall()
 		{
 			ref CallStackItem frame = ref m_Items[--m_Count];

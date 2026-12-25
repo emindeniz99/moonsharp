@@ -1,0 +1,17 @@
+Fault: a shared table that enters a Lua 5.2 script has the keys above 2^53 as their values
+Test: unit TableStorageTests.ASharedTableWithIntegerKeysEntersALua52Script
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -980,9 +980,9 @@ namespace MoonSharp.Interpreter
+ 			{
+ 				LuaValue key = integerKeys[i];
+ 				RemoveEntry(FindKey(ref key), 0);
+ 				key.SetNumber(key.Integer);
+-				SetValue(ref key, integerKeys[i + 1]);
++				SetValue(ref key, integerKeys[i]);
+ 			}
+ 
+ 			m_Flags |= readOnly;
+ 		}

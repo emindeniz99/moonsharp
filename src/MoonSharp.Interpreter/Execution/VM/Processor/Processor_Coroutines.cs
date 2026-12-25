@@ -136,6 +136,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>Whether a wait for C# work can leave the code that runs here.</summary>
 		internal bool CanWait { get { return m_CanYield && !ResumerCannotWait; } }
+
+		// False while a C# function that cannot be resumed (string.gsub, table.sort, a host's call) runs a script function.
+		internal bool CanYield { get { return m_CanYield; } }
 		// What the interrupt handler's count was when the host's outermost resume ended in a wait, and how many
 		// instructions were left until the handler's next call: none, or less, when steps of the compiler or of a memory
 		// measurement went over it, which count between two instructions. 0 executed for a wait inside coroutine.resume.
@@ -245,14 +248,16 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		/// <summary>
 		/// Keeps the frames for debug.traceback, in case <paramref name="error"/> ends this coroutine. The innermost loop that
-		/// it leaves sees all of them.
+		/// it leaves sees all of them. Not the middle of a deep stack: the memory limit does not count what is made here.
 		/// </summary>
 		private void KeepStack(Exception error, int address)
 		{
 			if (m_Parent == null || ReferenceEquals(error, m_Kept.Error))
 				return;
 
-			m_Kept = new KeptStack { Error = error, Location = GetCurrentSourceRef(address), Frames = m_ExecutionStack.Copy() };
+			int last = m_ExecutionStack.Count - ScriptStackTrace.KEPT;
+			SourceRef afterGap = last > ScriptStackTrace.KEPT ? CallLocation(ref CompleteFrame(last - 1), last) : null;
+			m_Kept = new KeptStack { Error = error, Location = GetCurrentSourceRef(address), Frames = m_ExecutionStack.Copy(ScriptStackTrace.KEPT, afterGap) };
 		}
 
 		/// <summary>
@@ -346,7 +351,25 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					// A C# function as the body (coroutine.create(select)): call it as the VM calls one. A tail
 					// call it returns runs here as the coroutine's code; a yield it returns suspends it.
-					int ip = Internal_ExecCall(PushHostArguments(args), -1);
+					string name = ((CallbackFunction)m_ValueStack.Peek().Object).Name;
+					int ip;
+
+					try
+					{
+						ip = Internal_ExecCall(PushHostArguments(args), -1);
+					}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+					catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+					{
+						ex.NameTheFunction(name);
+						throw;
+					}
+#else
+					catch (ScriptRuntimeException ex) when (ex.NameTheFunction(name))
+					{
+						throw; // not reached: the filter only looks
+					}
+#endif
 
 					if (ip == YIELD_SPECIAL_TRAP)
 						retVal = m_ValueStack.Pop().ToScalar();

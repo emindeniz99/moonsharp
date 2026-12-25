@@ -13,7 +13,8 @@ A script reaches C# only through userdata, and userdata exists only for
 types that have a descriptor. With the default registration policy
 (`InteropRegistrationPolicy.Default`):
 
-- No type is registered on its own. `[MoonSharpUserData]` marks a type for the
+- No type is registered on its own, but for the public types nested in one that you
+  register. `[MoonSharpUserData]` marks a type for the
   [generated bindings](source-generator.md), which
   `MoonSharp.Generated.GeneratedUserData.RegisterAll()` registers; without that
   call the attribute registers nothing.
@@ -28,15 +29,19 @@ types that have a descriptor. With the default registration policy
   `System.Type` a script could reflect on.
 - A class of Unity or Godot, and a type that derives from one, does not show the engine's methods that reach C# by a name in text
   (`SendMessage`, `Invoke`, `StartCoroutine(string)`), nor static members that it inherits (`Destroy`).
+  What stops the object's own work stays: a script that gets a component can call `StopAllCoroutines` and `CancelInvoke` on it.
   `[MoonSharpShowMember("SendMessage")]` on your class, the same attribute on the assembly, or `UserData.ShowMember` shows one
   ([details](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+  Godot's `SetScript` stays visible: it swaps the code of an object, so hide it with `[MoonSharpHideMember("SetScript")]`.
 - A type that is not registered but derives from a registered type, or
   implements a registered interface, is seen through that type's members
   only.
 
 `InteropRegistrationPolicy.Automatic` registers every type a script meets,
 except lists and dictionaries, which still become tables, and delegates.
-Do not use it in a host that runs downloaded scripts: through `System.Type` they reach every method, private ones too.
+Classes of reflection are not registered either, so `GetType()` gives the static members of a type and no way to other classes.
+Still, do not use it in a host that runs downloaded scripts: every public member of every object that yours lead to is open, and
+each class of .NET that they return, with its constructors and static methods ([what a script reached](research/2026-12-25-sandbox-bindings.md)).
 
 `ExplicitRegistrationTests` in the unit tests checks each point above.
 
@@ -133,6 +138,35 @@ Notes:
 
 No runtime change was needed for this: `IRegistrationPolicy` already decides
 every registration. The unit tests check this policy too.
+
+## A list of what a script can reach
+
+The types are one half; their members are the other. `moonsharp-luacats --reach` calls the same `CreateScript` and writes one sorted line for each
+function and object in the globals and each member of each registered type:
+
+```text
+Game.Player.Heal(Double amount): Void
+Game.Player.Run(String methodName): Void [name]
+Game.Tools.Make(Type kind): Game.Player [type] [static]
+UnityEngine.GameObject.CompareTag(String tag): Boolean [engine]
+global game.find(String name, Boolean create): Game.Player [static]
+```
+
+```sh
+dotnet build -c Release src/Tools/MoonSharp.LuaCats.Cli
+luacats=src/Tools/MoonSharp.LuaCats.Cli/bin/Release/net10.0/moonsharp-luacats.dll
+dotnet $luacats Host.dll Game.Scripting.ScriptApi.CreateScript --reach reach.txt           # writes the list
+dotnet $luacats Host.dll Game.Scripting.ScriptApi.CreateScript --reach reach.txt --check   # in CI: exit code 1 and the lines that are new or gone
+```
+
+In Unity it is **MoonSharp > List What Scripts Reach**, which writes `LuaReach.txt` beside `Assets` for the method with
+[`[LuaCatsScript]`](luacats.md#in-unity); on a build machine `-executeMethod MoonSharp.LuaCats.UnityMenu.Reach`.
+
+Keep the file in version control. A new line in it is something new that a stranger's script can call, so somebody should look at it. The marks say where
+to look first: `[type]` takes or gives a `System.Type` or a class of `System.Reflection`, `[name]` seems to take the name of a C# member as text,
+`[engine]` comes from a class of Unity or Godot, `[static]` belongs to no object, `[object]` gives an object of any registered type.
+`[name]` goes by the names of methods and parameters, so it can miss one. The list does not know what your methods do with their arguments, and
+a type that is registered after `CreateScript` is not in it.
 
 ## Keeping the definitions on the same list
 

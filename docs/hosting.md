@@ -61,7 +61,7 @@ character, and what is not known is `null`.
 
 - `variable` is what the error blames (`global`, `local`, `upvalue`, `field`, `method` or `constant`, and its name or `null`), else `null`.
 - `frames` has the calls from the error outwards. `function` is `null` for the main chunk, `chunk` for a function of C#. Of more
-  than 100 it has the first 50, `{ "omitted": 64900 }` and the last 50.
+  than 100 it has the first 50, `{ "omitted": 130972 }` and the last 50.
 - `stack` is the same for people, with the frames inside the library. Of more than 100 it has the first 50, `"..."` and the last 50.
 
 `kind` is one of:
@@ -143,7 +143,8 @@ The VM checks both every 10,000 instructions
 (`ScriptOptions.InterruptHandler`), so a call stops at the first check past
 the limit. Long work inside one library function (a pattern such as
 `s:find(('a*'):rep(20) .. 'b')`, a sort, a long `string.rep`) asks too, but
-adds no instructions: only the time limit bounds it, so set both. The call then returns an `interrupted` error that names the chunk
+adds no instructions: only the time limit bounds it, so set both. Slow C# functions
+that the script calls ask too, after 10 ms in them. The call then returns an `interrupted` error that names the chunk
 and line where it stopped (this example and the next leave out the columns, `variable` and `frames`):
 
 ```json
@@ -170,15 +171,15 @@ conversion of a result to JSON.
 
 The compiler asks the handler too, for each 1,024 tokens it reads and instructions
 it writes, when a script calls `load`, `require` or `dynamic.eval`. These do
-count as instructions, so an instruction limit stops a long `load` as well. The
-source that the host itself brings with `load`, `run` or `validate` is compiled
-before the call into Lua starts: its time grows with the length of the source,
-and only the memory limit stops it.
+count as instructions, so an instruction limit stops a long `load` as well, that of
+the host too. The source that the host brings with `run` or `validate` is compiled
+before the call into Lua starts: the time limit stops that as well, with the same
+`interrupted` error, whose `chunk` and `line` are `null`. The instruction limit does not.
 
-The time that a function of the host takes, which a script called, counts only
-at the next check after it returns: a script that calls a function that waits
-30 ms a hundred times runs for 3 s under a 300 ms limit. Give such a function its
-own timeout.
+A function of the host that a script called is not stopped while it runs; its time
+counts when it returns. A script that calls a function that waits 30 ms a hundred
+times stops after about 320 ms under a 300 ms limit. Give a function that can wait
+long a timeout of its own.
 
 Which limit to choose: an instruction limit is deterministic, so a script
 that passes in tests passes in production on any machine, but the count per
@@ -223,8 +224,8 @@ of their own:
 
 - What one call prints and the JSON of its result may take as many bytes each,
   at two bytes per character of JSON, and raise the same error.
-- The error of a call (message, chunk and stack) is cut there. A script chooses
-  how long its function names are, and a stack can have 40,000 of them.
+- The error of a call (message, chunk and stack) is cut there: a script chooses
+  how long its function names are.
 - The arguments become values of the script, which count when it is measured
   next, not while the host reads them. Their JSON text and the sources of the
   modules that the host keeps never count.
@@ -411,7 +412,7 @@ HostResult r = host.invokeJson("rules", "eligibility", "eligible", "[{\"level\":
 
 | | Worker | In process, CoreCLR | In process, NativeAOT |
 |---|---|---|---|
-| Files | `moonsharp-host.dll` + 2 MoonSharp DLLs + runtimeconfig | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.dll`, `.runtimeconfig.json`, `.deps.json` + `MoonSharp.Hosting.dll`, `MoonSharp.Interpreter.dll` (400 KB) | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.so` (5.0 MB) |
+| Files | `moonsharp-host.dll` + 2 MoonSharp DLLs + runtimeconfig | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.dll`, `.runtimeconfig.json`, `.deps.json` + `MoonSharp.Hosting.dll`, `MoonSharp.Interpreter.dll` (843 KB) | `libmoonsharp_jni.so` (81 KB) + `MoonSharp.Hosting.Native.so` (5.5 MB) |
 | .NET runtime on the host | yes, .NET 10 (`dotnet` on `PATH`) | yes, .NET 10, found through `DOTNET_ROOT`, the default install locations or `/etc/dotnet`; or pass `dotnetRoot` | no |
 | Native dependencies | ICU (as any .NET app) | libc, libstdc++, ICU | libc, libm; ICU is loaded at run time |
 | Platforms | any with .NET 10 | Linux x64 only (built and tested); macOS needs a `.dylib` build, Windows a `wchar_t` port of the shim | Linux x64 only; one `.so` per OS and architecture |
@@ -509,8 +510,7 @@ standard library when an app is trimmed), NativeAOT trimmed those methods away
 and `load` failed with
 `require is not available: enable CoreModules.LoadMethods`, the same failure as
 in the browser; rooting the whole assembly (`TrimmerRootAssembly`) fixed it.
-With the descriptor no root is needed: the 24 fixtures and the 10 behaviour
-tests pass, and the library shrinks from 6.6 MB (rooted) to 5.5 MB.
+With the descriptor no root is needed, and the library was 5.5 MB instead of 6.6.
 
 The build reports trim and AOT warnings, all in CLR interop code that the JSON
 contract never reaches: `FrameworkClrBase` reflects over arbitrary types
@@ -537,12 +537,12 @@ The script fails on a NativeAOT failure that
 list (the list is empty), on a listed test that passes, when MoonSharp does not
 detect AOT, and when the NativeAOT build finds fewer tests than the JIT build.
 The test assemblies are trimmer roots, because tests are found by reflection;
-the interpreter is not, so it is trimmed as an app gets it. The three
+the interpreter is not, so it is trimmed as an app gets it. The
 `TrimDescriptorTests` are skipped there: they read the embedded
 `ILLink.Descriptors.xml`, which the trimmer applies and then removes.
 
-All 797 tests pass under NativeAOT (5 skipped), and all 800 under JIT. When the suite
-first ran this way, 58 of 761 failed. What they found, and the fixes:
+Every test passes under NativeAOT but for those that `AOT_SKIPLIST` in the runner's
+`Program.cs` skips, each with its reason. When the suite first ran this way, 58 of 761 failed. What they found, and the fixes:
 
 | Failures | Error | Fix |
 |---|---|---|
@@ -683,8 +683,8 @@ option on Linux x64, no longer an experiment, under these conditions:
 Prefer the NativeAOT backend there: no .NET install, 38 ms start, full speed
 from the first call and the smallest memory. Prefer CoreCLR when scripts call
 registered C# types: under NativeAOT, a conversion to a collection of a value
-type the app never instantiates has no native code
-([ROADMAP.md](ROADMAP.md#open-c-types-and-calls)).
+type the app never instantiates has no native code. The error says so and what
+to write, and generated bindings write it.
 
 The worker stays the default, and this branch does not change it:
 
@@ -723,8 +723,8 @@ Load what your scripts share, such as a module of your own, into each context, b
 
 ## Read-only libraries
 
-[safe-scripts.md](safe-scripts.md) has the settings for scripts that you do not
-trust, and which attack each one stops.
+For scripts that you do not trust `Script.CreateSandboxed()` does this and sets the limits;
+[safe-scripts.md](safe-scripts.md) says which attack each one stops.
 
 A script can replace `string.format` for every script that runs after it in the
 same `Script`. A .NET or Unity host prevents that with one call:
@@ -751,7 +751,8 @@ a script calls write through them. The host sets `ReadOnly` to false, writes,
 and sets it back; a script has no way to do that. What stays writable:
 
 - The tables inside a read-only table. `package.loaded` and `package.preload`
-  are two of them, since `require` writes there.
+  are two of them, since `require` writes there. (`bit32` of a Lua 5.5 script,
+  which is only in `package.loaded`, is read-only.)
 - `script.Globals`, so that scripts can define global functions. A script can
   therefore still give the global `string` or `print` another value, and the
   next script that uses the same globals sees it.
@@ -812,8 +813,8 @@ text, by their size on 64-bit .NET. A chunk counts its string
 constants and names too, and one that does not compile leaves nothing behind. The lines of a source (`SourceCode.Lines`) count from the first time a
 debugger or the host reads them. These sizes are constants, so a script counts
 almost the same on every runtime. Compiled code counts 36 bytes per instruction
-and what the instructions refer to: about 350 bytes for `a = 1`, 3 KB for an
-average function, and its [register code](register-code.md) on top. Memory that the script no longer refers to does not count.
+and what the instructions refer to: with its [register code](register-code.md) a chunk
+`a = 1` takes 2.6 KB and a function with two loops, 150 characters of source, 7 KB. Memory that the script no longer refers to does not count.
 When a script has allocated as much as its limit leaves, MoonSharp walks over
 everything the script can reach, adds it up, and lets the script go on if that
 fits. A long-running script that only makes garbage is never stopped.
@@ -832,12 +833,10 @@ script normally holds (`MeasureMemory`). The measurements are in
 
 **What it misses:**
 
-- C# objects behind userdata, and script values that only C# code refers to.
+- C# objects behind userdata, and script values that only C# code refers to. A struct counts, by the sizes of its fields.
 - Memory that is used only while a function runs, such as a text that
   `string.gsub` builds next to its result. The compiler's syntax trees do count
   while a `load` runs, with 128 bytes per token.
-- The calls that an error passes, while it leaves them: 120 bytes a call for the host (`ScriptRuntimeException.CallStack`), and in a
-  coroutine 72 more for `debug.traceback`. With 16,000 calls 3 MB, gone when the error is handled.
 - Between two walks a script close to its limit can go up to a quarter over it.
 - Garbage: the .NET heap holds it until the collector runs.
 
@@ -846,8 +845,51 @@ memory and stops that one.
 
 A script that is over its limit cannot run new code that allocates. To go on with
 the same `Script`, clear the globals that hold the memory from C#, or raise the
-limit. The stacks of a deep recursion (up to 12 MB) go when the call from the host ends. A chunk
+limit. The stacks of a deep recursion (up to 33 MB) go when the error is caught or the call from the host ends. **Without
+a limit they stay** for as long as the `Script`: a script that fails so in each frame would otherwise make them anew each time. A chunk
 that a script compiles counts while something holds a function of it.
+
+## Weak tables
+
+A cache by game object should not keep the objects alive. In Lua that is a table with `__mode`:
+
+```lua
+local cache = setmetatable({}, { __mode = "k" })   -- "k": weak keys, "v": weak values, "kv": both
+```
+
+Here such a table holds its entries like any other until somebody asks. Then those go whose key (or value) nothing else holds, neither a script nor C#:
+
+- **The game calls `Script.CollectWeakTablesBlocking()`** where a pause does not show: at a change of level, in a menu, on a loading screen.
+- **A script calls `collectgarbage()`**. In a script without weak tables that does what it always did and does not block.
+
+```csharp
+var script = new Script();   // the one of the game
+int gone = script.CollectWeakTablesBlocking();   // how many entries went
+```
+
+The name says what it costs. When there is an entry to decide about, this is one full garbage collection of the whole process, which stops the thread: 10 to 30 ms on a
+desktop with 500,000 objects, longer on a phone. On top come 1 to 2 microseconds for each such entry and a walk over what the script holds, as for the
+memory limit. Without such an entry there is no collection. Not in every frame, and once for each `Script` that has weak tables.
+
+What to know:
+
+- An entry goes by the C# object, not by the userdata that Lua sees. A destroyed `GameObject` is still an object in C#: it goes when no field of the
+  game and no script refers to it.
+- Strings, numbers, booleans, C# functions, and objects that C# compares by value (a `Vector3`) never make an entry go: a script can make the same key again.
+- A value may refer to its own key.
+- On Mono and IL2CPP a few entries can stay until a later call: their collector takes any old word on the stack for a reference, and what that object
+  holds stays with it. On .NET a `collectgarbage()` in a
+  script can leave the last objects that it used; they go with `CollectWeakTablesBlocking()` after the script has returned. In a script with `__mode` the place on
+  the stack that calls from C# used is overwritten each time that they have run 1,000 instructions, so the objects of a level that `endLevel()` drops go
+  when the next call collects. In the editor (Mono) they can wait for a later collection, when a short call used one of them just before. Do not wait in
+  a loop until a certain entry is gone.
+- Entries that stay keep their place in `pairs`, and a loop over the table may collect.
+- With a memory limit a weak table counts in full, since it holds its entries until then, and 64 bytes more than another table. While it lets go it takes about
+  150 bytes for each entry to decide about, which the limit does not count.
+- `collectgarbage()` in a script with weak tables counts as 100,000 instructions and what it walks over. With a `TimeLimitMs` it stops before the first
+  entry goes when the time is over: 2,000,000 entries take 1.5 s on a desktop, so call `CollectWeakTablesBlocking()` for so many.
+- When only C# holds a function that uses the table (a handler of an event), give the metatable its `__mode` before `setmetatable`, as above. Set later, it is not
+  seen there.
 
 ## Reloading scripts
 
@@ -1166,7 +1208,8 @@ cached runtime for repeat visits, or a smaller engine for the web.
 
 ## Status
 
-Measured on 2026-10-28 on a 4-core Intel Xeon 2.1 GHz cloud VM, Ubuntu 24.04.
+The record of 2026-10-28 and 29, on a 4-core Intel Xeon 2.1 GHz cloud VM, Ubuntu 24.04. The corpus has 464 cases since, all pass on
+.NET 10 (2026-12-25), and CI runs them on every host.
 
 | Check | Result |
 |---|---|

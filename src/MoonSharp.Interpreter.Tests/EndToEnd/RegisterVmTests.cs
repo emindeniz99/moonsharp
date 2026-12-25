@@ -1831,6 +1831,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
+		public void RegisterVm_ManyConstants_EachIsFoundAgain()
+		{
+			// More than the table of the constants begins with, of every type, and each twice.
+			var src = new StringBuilder("local t = {}\n");
+
+			for (int pass = 0; pass < 2; pass++)
+			{
+				src.Append("t[#t + 1] = nil t[#t + 1] = true t[#t + 1] = false t[#t + 1] = 0.0 t[#t + 1] = -0.0 t[#t + 1] = 0 t[#t + 1] = 0/0 ~= 0/0 t[#t + 1] = ''\n");
+
+				for (int i = 1; i <= 100; i++)
+					src.Append(string.Format("t[#t + 1] = {0} t[#t + 1] = {0}.0 t[#t + 1] = {0}.5 t[#t + 1] = '{0}'\n", i));
+			}
+
+			src.Append("local n = #t / 2 for i = 1, n do assert(rawequal(t[i], t[i + n]) and math.type(t[i]) == math.type(t[i + n])) end\n");
+			src.Append("local s = {} for i = 1, n do s[i] = math.type(t[i]) and 1 / t[i] .. math.type(t[i]) or tostring(t[i]) end return table.concat(s, ' ')");
+			string[] results = new string[2];
+
+			for (int k = 0; k < 2; k++)
+			{
+				Script s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55); // integers and floats
+				s.Options.RegisterVm = k == 1;
+				results[k] = s.DoString(src.ToString()).String;
+			}
+
+			StringAssert.StartsWith("true false inffloat -inffloat infinteger true  1.0integer 1.0float", results[0]);
+			Assert.AreEqual(results[0], results[1]);
+		}
+
+		[Test]
 		public void RegisterVm_RunsFewerInstructionsPerIteration()
 		{
 			// The interrupt handler first runs after 10000 instructions: the loop has then run 10000 divided
@@ -2064,9 +2093,46 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Globals["give"] = (Func<DynValue>)(() => DynValue.NewTable(other));
 				results[k] += s.DoString("return tostring(pcall(function() fixed[#fixed + 1] = 3 end)) .. ' ' .. #fixed").String;
 				results[k] += s.DoString("local t = { 'a', 'b', 'c' } t[4] = nil return tostring(pcall(function() t[#t] = give() end)) .. #t").String;
+				results[k] += s.DoString("local t = {} return tostring(pcall(function() t[#t + 1] = give() end)) .. #t .. tostring(t[1])").String;
+				s.Globals["none"] = new Table(s) { ReadOnly = true };
+				results[k] += s.DoString("return tostring(pcall(function() none[1] = 3 end)) .. tostring(pcall(function() none[1] = 'a' end)) .. #none").String;
 			}
 
 			Assert.AreEqual(results[0], results[1]);
+			StringAssert.EndsWith("false0nilfalsefalse0", results[1]);
+		}
+
+		// Each constant is there once, however often a function names it: numbers, integers and texts, more than one table of
+		// buckets holds. Register code of three rounds over the same constants is smaller by those that the other function has more.
+		[Test]
+		public void RegisterVm_AFunctionHoldsEachConstantOnce()
+		{
+			const int Constants = 600, Rounds = 3, ValueBytes = 24;
+			long[] sizes = new long[2];
+
+			for (int different = 0; different < 2; different++)
+			{
+				var code = new System.Text.StringBuilder("function f(x)\n");
+
+				for (int round = 0; round < Rounds; round++)
+					for (int k = 0; k < Constants; k++)
+					{
+						int n = 1000 + k + (different == 1 ? round * Constants : 0);
+						code.Append("x = ").Append(k % 3 == 0 ? n.ToString() : k % 3 == 1 ? n + ".5" : "'t" + n + "'").Append('\n');
+					}
+
+				code.Append("end");
+
+				foreach (bool registers in new[] { true, false })
+				{
+					var s = new Script(CoreModules.Preset_Complete, LuaVersion.Lua55);
+					s.Options.RegisterVm = registers;
+					s.DoString(code.ToString());
+					sizes[different] += registers ? s.MeasureMemory() : -s.MeasureMemory();
+				}
+			}
+
+			Assert.AreEqual((Rounds - 1) * Constants * ValueBytes, sizes[1] - sizes[0]);
 		}
 	}
 }

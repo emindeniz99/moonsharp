@@ -150,6 +150,27 @@ return a()
 			AssertOriginalExceptionFrame(exception, typeof(ErrorHandlingTests));
 		}
 
+		// The place of a C# error in the log of a game, on each way out of a script. il2cpp of Unity 2021.3 and 2022.3 loses it
+		// where an exception filter says no.
+		[TestCase(true)]
+		[TestCase(false)]
+		public void Errors_ACSharpExceptionKeepsItsPlace(bool registers)
+		{
+			foreach (string code in new[] { "callback()", "delegate()", "return callback()", "call(callback)", "call(function() callback() end)",
+				"coroutine.wrap(function() callback() end)()", "pcall(callback)", "('x'):gsub('x', callback)", "table.sort({ 1, 2 }, callback)",
+				"return setmetatable({}, { __index = function() callback() end }).x", "call(function() call(function() call(callback) end) end)" })
+			{
+				Script script = new Script(CoreModules.Preset_Complete);
+				script.Options.RegisterVm = registers;
+				script.Globals["callback"] = DynValue.NewCallback((c, a) => MethodWithError());
+				script.Globals["delegate"] = (Action)(() => MethodWithError());
+				script.Globals["call"] = DynValue.NewCallback((c, a) => c.Call(a[0]));
+
+				var exception = Assert.Throws<NullReferenceException>(() => script.DoString(code), code);
+				StringAssert.Contains("MethodWithError", exception.StackTrace, code);
+			}
+		}
+
 		private class ClassWithMember
 		{
 			[MethodImpl(MethodImplOptions.NoInlining)]
@@ -1234,6 +1255,58 @@ coroutine true yafter".Replace("\r", ""), res.String);
 			Assert.AreEqual("assertion failed!", r.Tuple[4].String);
 			Assert.AreEqual(2, r.Tuple[5].Number); // only the first character of '#' counts
 			Assert.AreEqual(0, r.Tuple[6].Number);
+		}
+
+		[Lua52] // Lua 5.5 follows the chain: Lua55LibraryTests
+		[Test]
+		public void PCall_Lua52LooksOnceForACallMetamethod()
+		{
+			// Lua 5.2.4 takes the __call of the value and calls it; a __call that is a table again is no function.
+			var script = new Script(CoreModules.Preset_Complete);
+			DynValue r = script.DoString(@"
+				local f = function(...) return select('#', ...) end
+				local one = setmetatable({}, { __call = f })
+				local two = setmetatable({}, { __call = one })
+				local a, b = pcall(one, 1)
+				local c, d = pcall(two, 1)
+				return a, b, c, d");
+
+			Assert.AreEqual(true, r.Tuple[0].Boolean);
+			Assert.AreEqual(2, r.Tuple[1].Number);
+			Assert.AreEqual(false, r.Tuple[2].Boolean);
+			Assert.AreEqual("attempt to call a table value", r.Tuple[3].String);
+		}
+
+		[Test]
+		public void DebugGetLocal_Lua52ListsTheLocalsOfACallToo()
+		{
+			// What an error handler of a mod or a test framework does: the locals of the function that failed. The
+			// answers are those of Lua 5.2.4; the cases as Lua 5.5 are in Lua55LibraryTests.
+			var script = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			DynValue r = script.DoString(@"
+				local function names(level)
+					local t, i = {}, 1
+					while true do
+						local n, v = debug.getlocal(level + 1, i)
+						if not n then break end
+						if n:sub(1, 1) ~= '(' then t[#t + 1] = n .. '=' .. tostring(v) end
+						i = i + 1
+					end
+					return table.concat(t, ' ')
+				end
+				local function f(a, ...)
+					local x = a * 2
+					for i = 1, 1 do x = x + i end
+					error('failed')
+				end
+				local ok, seen = xpcall(f, function(m) return names(2) end, 4, 'more')
+				local function g(p) local q = debug.setlocal(1, 1, 'new') return q, p end
+				return seen, debug.getlocal(f, 1), g('old')");
+
+			Assert.AreEqual("a=4 x=9", r.Tuple[0].String);
+			Assert.AreEqual("a", r.Tuple[1].String);
+			Assert.AreEqual("p", r.Tuple[2].String);
+			Assert.AreEqual("new", r.Tuple[3].String);
 		}
 	}
 }

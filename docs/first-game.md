@@ -229,7 +229,7 @@ Each of these is one message in the Console, with the file and the line; the gam
 
 | In the script | The message |
 |---|---|
-| `field:Spawn("goblin")` | game.lua:(7,14-29): bad argument #2 'health' (int expected, got no value) |
+| `field:Spawn("goblin")` | game.lua:(7,14-29): bad argument #2 'health' to 'Spawn' (int expected, got no value) |
 | `field:Spwan("goblin", 15, 2)` | game.lua:(7,14-49): cannot access field Spwan of userdata\<Field>: it has no public member of that name |
 | `tower.Gold = tower.Gold * 1.5` | game.lua:(11,4-33): bad value for 'Gold' (number 49.5 has no integer representation: use // or math.floor) |
 | `wait_until(field.Alive == 0)` | game.lua:(10,14-32): wait_until needs a function, as in wait_until(function() return door.Open end), and got a boolean |

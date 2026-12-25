@@ -14,6 +14,9 @@ namespace DocSamples
 		public string Warning; // text of the only warning that the source generator must give
 		public string Skip; // the reason why it is not run
 		public bool Luau; // Lua: ScriptOptions.LuauFeatures
+		public bool Objects; // Lua: it uses the objects of Objects.cs
+		public string Generated; // C#: the source generator writes the sample for these types
+		public string Program; // text: C# that prints it, but for what follows "..."
 		public bool Unchecked; // Lua: the comments do not name what it prints
 		public string Port; // C#: a port that the sample opens; another program may have it, so 0 stands for it here
 		public Dictionary<string, string> Files = new Dictionary<string, string>();
@@ -88,9 +91,9 @@ namespace DocSamples
 			},
 			["game-start.md csharp 3"] = new Context
 			{
-				Types = "public class TextAsset { public string text = \"print('loaded')\"; } public static class Resources { public static T Load<T>(string path) where T : new() { return new T(); } }",
 				Usings = "using System.Threading.Tasks;",
-				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;"
+					+ "using (var dump = new MemoryStream()) { var other = new Script(); other.Dump(other.LoadString(\"print('loaded')\", null, \"main.lua\"), dump); File.WriteAllBytes(\"main.lua\", dump.ToArray()); }",
 				Output = "loaded",
 			},
 			["await.md lua 1"] = new Context
@@ -149,9 +152,9 @@ namespace DocSamples
 				Output = "the text of level2",
 			},
 			// upgrading.md: what a game from MoonSharp 2.0.0 meets, as Lua 5.5, with Lua 5.2 set, and in C#.
-			["upgrading.md lua 1"] = new Context { Only = "5.5" },
-			["upgrading.md lua 2"] = new Context { Only = "5.2" },
-			["upgrading.md csharp 1"] = new Context { Only = "5.5", Output = "Int64 100 100" },
+			["upgrading.md lua 1"] = new Context { Only = "5.2" },
+			["upgrading.md lua 2"] = new Context { Only = "5.5" },
+			["upgrading.md csharp 1"] = new Context { Output = "67 100 99" },
 			// The game of first-game.md: its script alone with a tower and a field made of tables, then the whole game for
 			// 40 seconds of 60 frames, with a button of the shop pressed twice and a new version of the script.
 			["first-game.md lua 1"] = new Context
@@ -233,10 +236,10 @@ namespace DocSamples
 				After = "var script = new Script(); script.Options.DebugPrint = Console.WriteLine; script.DoString(\"function update(dt) print(dt) end\"); var game = new Game(); game.Start(script); game.Update(0.5f);",
 				Output = "0.5",
 			},
-			["MIGRATING.md lua 1"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
-			["MIGRATING.md lua 2"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
-			["MIGRATING.md lua 3"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
-			["MIGRATING.md lua 4"] = new Context { Skip = "needs objects of C#; the unit tests of the change cover it" },
+			["MIGRATING.md lua 1"] = new Context { Objects = true },
+			["MIGRATING.md lua 2"] = new Context { Objects = true },
+			["MIGRATING.md lua 3"] = new Context { Objects = true },
+			["MIGRATING.md lua 4"] = new Context { Objects = true },
 			["MIGRATING.md lua 5"] = new Context { Unchecked = true, Output = "x\tnil\nerror " },
 			["MIGRATING.md lua 6"] = new Context { Before = "print(json.serialize((function() ", After = " end)()))" },
 			["MIGRATING.md lua 9"] = new Context { Unchecked = true },
@@ -263,6 +266,28 @@ namespace DocSamples
 				Unchecked = true, Output = "10 shots, 15 coins",
 			},
 			["choosing.md csharp 1"] = new Context { WithText = "choosing.md lua 1", After = "Level.Play(text);", Output = "10 shots, 15 coins" },
+			["MIGRATING.md text 1"] = new Context
+			{
+				Program = @"var script = new Script(CoreModules.Preset_Complete);
+					var loader = new MoonSharp.Interpreter.Loaders.FileSystemScriptLoader { ModulePaths = new[] { ""scripts/?.lua"" }, IgnoreLuaPathGlobal = true };
+					script.Options.ScriptLoader = loader;
+					try { script.DoString(""\n\nlocal util = require('util')"", null, ""main""); } catch (InterpreterException e) { Console.WriteLine(""now: "" + e.DecoratedMessage); }",
+			},
+			["MIGRATING.md text 2"] = new Context
+			{
+				Only = "5.2", // the text of the message
+				Program = @"try { new Script().DoString(new string('\n', 9) + ""local function update()\nlocal t\nt.x = 1 end\n\n\n\n\n\n\n\nupdate()"", null, ""main.lua""); }
+					catch (ScriptRuntimeException e) { Console.WriteLine(e.GetType().Name + "": "" + e.Message + ""\n"" + e.StackTrace); }",
+			},
+			["hosting.md java 1"] = new Context { Skip = "DocSamplesTest of src/Hosting/java compiles it" },
+			["hosting.md java 2"] = new Context { Skip = "DocSamplesTest of src/Hosting/java compiles it" },
+			["hosting.md text 1"] = new Context { Skip = "a drawing" },
+			["profiling.md text 1"] = new Context { Skip = "measured times" },
+			["profiling.md text 2"] = new Context { Skip = "needs Unity; UnitySamplesCheck runs the sample" },
+			["registration.md text 1"] = new Context { Skip = "lines of a made-up game; the tests of LuaCATS compare such a list" },
+			["script-updates.md  1"] = new Context { Skip = "shortened hashes" },
+			["MIGRATING.md  1"] = new Context { Skip = "two versions side by side" },
+			["ROADMAP.md text 1"] = new Context { Skip = "needs the licence file of a Unity" },
 			["choosing.md csharp 2"] = new Context { Skip = "needs xlua-ng, whose Test/Native/doc_samples.py runs the same sample from its docs/EXAMPLES.md" },
 			["hosting.md csharp 1"] = new Context
 			{
@@ -285,6 +310,12 @@ namespace DocSamples
 			{
 				Before = "string code = \"while true do end\"; void Log(string text) { Console.WriteLine(text); }",
 				Output = "out of time",
+			},
+			["safe-scripts.md csharp 2"] = new Context
+			{
+				Before = "string code = \"print(pcall(error, 'a'))\";",
+				After = "Console.WriteLine(mod.TimeLimitMs);",
+				Output = "false\ta\n5",
 			},
 			["lua-differences.md lua 1"] = new Context { Only = "5.5" },
 			["lua-differences.md lua 2"] = new Context { Before = "local out, f = {}, function() return 1 end ", After = " assert(out[1] == 1)", Unchecked = true },
@@ -323,8 +354,8 @@ namespace DocSamples
 				After = "var script = new Script(); script.Globals[\"p\"] = new Player(); Console.WriteLine(script.DoString(\"return p:Twice(21)\"));",
 				Output = "42",
 			},
-			["source-generator.md csharp 3"] = new Context { Skip = "part of what the generator writes" },
-			["source-generator.md csharp 4"] = new Context { Skip = "part of what the generator writes" },
+			["source-generator.md csharp 3"] = new Context { Generated = "[MoonSharpUserData] public class Calc { public int Add(int a, int b) { return a + b; } }" },
+			["source-generator.md csharp 4"] = new Context { Generated = "[MoonSharpUserData] public class Calc { public void Each(System.Action<int> f) { f(1); } }" },
 			["registration.md csharp 2"] = new Context
 			{
 				With = "registration.md csharp 1",

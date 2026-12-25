@@ -1,0 +1,16 @@
+Fault: the entries of a weak table that is itself in question are taken out, so a value that leads back to it keeps it as long as C# holds the key
+Test: unit WeakTableTests.Weak_ACacheThatLeadsBackToItsOwner
+
+diff --git a/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs b/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
+index f5211559..e7a13bb9 100644
+--- a/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
++++ b/src/MoonSharp.Interpreter/Execution/VM/WeakEntries.cs
+@@ -209,7 +209,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 						TakenTable table = new TakenTable { Table = new WeakReference(m_Tables[i]), End = Parts.Count };
+ 						m_Tables[i].FindWeakParts(this);
+ 
+-						while (behind && Parts.Count > table.End)
++						while (false && Parts.Count > table.End)
+ 						{
+ 							Parts.RemoveLast();
+ 							table.Left = true;

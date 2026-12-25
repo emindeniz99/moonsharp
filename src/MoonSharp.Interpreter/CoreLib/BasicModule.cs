@@ -61,7 +61,8 @@ namespace MoonSharp.Interpreter.CoreLib
 		// Lua 5.2's options, results and argument errors over the CLR collector, which a script can neither stop
 		// nor tune (docs/MIGRATING.md):
 		// - "collect" (the default) asks for an optimized, non-blocking collection of every generation, which the
-		//   runtime may skip, and returns 0;
+		//   runtime may skip, and returns 0; in a script that has weak tables, one that blocks when an entry of
+		//   them is in question (Script.CollectWeakTablesBlocking);
 		// - "count" returns the managed heap of the whole process (GC.GetTotalMemory), not of this Script: the KB
 		//   as a float and the bytes past the last whole KB, as Lua 5.2's two results;
 		// - "step" does nothing and returns true (a cycle ended), so loops that wait for one end;
@@ -103,7 +104,11 @@ namespace MoonSharp.Interpreter.CoreLib
 		internal static void Collect(ScriptExecutionContext executionContext)
 		{
 			executionContext.LibraryWork(10000); // work that grows with the heap: ask the interrupt handler each time
-			GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+
+			Script script = executionContext.GetScript();
+
+			if (!script.HasWeakTables || script.CollectWeakTables() < 0)
+				GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
 		}
 
 		// error (message [, level])
@@ -206,6 +211,9 @@ namespace MoonSharp.Interpreter.CoreLib
 
 			if (v.Type == DataType.Number)
 				return DynValue.NewString(v.ToPrintStringPlain());
+
+			if (v.Type != DataType.String && executionContext.Lua55)
+				throw new ScriptRuntimeException("'__tostring' must return a string").WithoutLuaPosition();
 
 			return v.IsVoid() ? DynValue.Nil : v;
 		}, "__tostring");
@@ -567,6 +575,7 @@ namespace MoonSharp.Interpreter.CoreLib
 				executionContext.CheckBuffer(sb.Length);
 			}
 
+			executionContext.StringWork(sb.Length); // a text of __tostring is no argument
 			executionContext.GetScript().Options.DebugPrint(sb.ToString());
 
 			return DynValue.Void;

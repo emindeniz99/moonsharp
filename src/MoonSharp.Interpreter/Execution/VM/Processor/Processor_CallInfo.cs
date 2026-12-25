@@ -19,6 +19,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public bool IsTailCall;
 		// With tailCallers: a function that ended in the tail call of the level above. Lua has no such level.
 		public bool TailCaller;
+		// The frame of the call in the execution stack, counted from its top.
+		public int Frame;
 	}
 
 	/// <summary>
@@ -75,7 +77,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				{
 					if (c.ClrFunction != null)
 					{
-						info.Function = DynValue.NewCallback(c.ClrFunction);
+						info.Function = DynValue.NewCallback(c.ClrFunction.ForScripts);
 					}
 					else
 					{
@@ -84,6 +86,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						info.Location = location;
 					}
 
+					info.Frame = i;
 					info.IsTailCall = (c.Flags & CallStackItemFlags.TailCall) != 0 || (!tailCallers && EndedInTailCall(i + 1));
 					info.TailCaller = ended;
 				}
@@ -163,7 +166,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						return kind = "for iterator";
 
 					string nameKind;
-					string name = VariableName(chunk, address, code[address].NumVal, entryPoint, out nameKind);
+					string name = VariableName(chunk, address, code[address].NumVal, entryPoint, out nameKind, out _);
 
 					if (name != null)
 						kind = nameKind;
@@ -251,7 +254,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.Call:
 				case ROp.CallT:
 					string nameKind;
-					string name = RegisterName(function, p, pc, i.A, out nameKind);
+					string name = RegisterName(function, p, pc, i.A, out nameKind, out _);
 
 					if (name != null)
 						kind = nameKind;
@@ -285,6 +288,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			kind = "metamethod";
 			return metamethod;
+		}
+
+		/// <summary>
+		/// Lua 5.5's error for a metamethod that cannot be called, "attempt to call a number value (metamethod 'add')",
+		/// when the instruction before <paramref name="returnAddress"/> is an operator; else null.
+		/// </summary>
+		private ScriptRuntimeException MetamethodIsNoFunction(DataType type, int returnAddress)
+		{
+			int address = StackAddress(returnAddress - 1);
+			string kind = null;
+
+			if (!m_Lua55 || address < 0 || address >= m_RunningChunk.Count)
+				return null;
+
+			string name = CalleeName(m_RunningChunk, address, 0, ref kind);
+
+			return kind != "metamethod" ? null
+				: new ScriptRuntimeException("attempt to call a {0} value (metamethod '{1}')", type.ToErrorTypeString(), name.Substring(2));
 		}
 
 		// The address of the Meta instruction of a closure's function. Closures start at it, or at the Nop

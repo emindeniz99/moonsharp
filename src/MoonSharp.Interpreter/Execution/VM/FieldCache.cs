@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using MoonSharp.Interpreter.Interop.BasicDescriptors;
 
 namespace MoonSharp.Interpreter.Execution.VM
@@ -46,6 +47,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		// For obj:Method() on a userdata: the callback that serves the method for every object, and what the
 		// name was looked up in: the descriptor, the version of its members and the fuzzy matching flags.
 		CallbackFunction m_Method;
+		// The same for obj.Property and obj.Field, and a store in one: the member.
+		IValueMemberDescriptor m_Value;
 		DispatchingUserDataDescriptor m_MethodDescriptor;
 		int m_MethodVersion;
 		FuzzySymbolMatchingBehavior m_MethodFuzzy;
@@ -69,15 +72,44 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			m_MethodVersion = descriptor.MembersVersion;
 			m_MethodFuzzy = Script.GlobalOptions.FuzzySymbolMatching;
+			m_Value = null;
 			m_Method = descriptor.FindMethodForCall(m_Key);
 			m_MethodDescriptor = (m_Method != null) ? descriptor : null;
 			return m_Method;
+		}
+
+		/// <summary>
+		/// The field or property that is read or written on <paramref name="ud"/>, as <see cref="MethodOf"/>.
+		/// </summary>
+		internal IValueMemberDescriptor ValueOf(UserData ud)
+		{
+			DispatchingUserDataDescriptor d = m_MethodDescriptor;
+			return d != null && d == ud.Descriptor && d.MembersVersion == m_MethodVersion
+				&& Script.GlobalOptions.FuzzySymbolMatching == m_MethodFuzzy ? m_Value : null;
+		}
+
+		/// <summary>
+		/// Caches the field or property that a descriptor has under the key, and returns it; null when it has none.
+		/// </summary>
+		internal IValueMemberDescriptor LookupValue(DispatchingUserDataDescriptor descriptor, bool store)
+		{
+			m_MethodVersion = descriptor.MembersVersion;
+			m_MethodFuzzy = Script.GlobalOptions.FuzzySymbolMatching;
+			m_Method = null;
+			m_Value = descriptor.FindValueMember(m_Key, store);
+			m_MethodDescriptor = (m_Value != null) ? descriptor : null;
+			return m_Value;
 		}
 
 		internal FieldCache(string key)
 		{
 			m_Key = m_EntryKey = key;
 			m_Hash = Table.StringHash(key);
+		}
+
+		internal string Key
+		{
+			get { return m_Key; }
 		}
 
 		/// <summary>
@@ -97,13 +129,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 		internal bool TryGet(Table t, ref LuaValue value)
 		{
 			// With nothing cached (depth -1) the entry is tried on t itself: the check is exact anyway.
-			if (m_Depth <= 0 && t.TryGetEntry(m_Entry, m_EntryKey, ref value))
-				return true;
-
-			return Follow(t, ref value);
+			return m_Depth <= 0 ? t.ReadEntry(this, m_Entry, m_EntryKey, ref value) : Follow(t, ref value);
 		}
 
-		bool Follow(Table t, ref LuaValue value)
+		/// <summary>
+		/// The entry has another key object, which can have the same text: tables that a script fills with strings it cut out of
+		/// a text, or that JSON filled, have keys of their own.
+		/// </summary>
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		internal bool CompareText(Table t, ref LuaValue value)
+		{
+			return t.TryGetEntry(m_Entry, m_EntryKey, ref value) || Follow(t, ref value);
+		}
+
+		internal bool Follow(Table t, ref LuaValue value)
 		{
 			int depth = m_Depth;
 			int k = 0;

@@ -41,7 +41,24 @@ namespace MoonSharp.Interpreter
 		/// <value>
 		/// The call back.
 		/// </value>
-		public Func<ScriptExecutionContext, CallbackArguments, DynValue> ClrCallback { get; private set; }
+		public Func<ScriptExecutionContext, CallbackArguments, DynValue> ClrCallback
+		{
+			get { return m_ClrCallback ?? (m_ClrCallback = CoreLib.StringLib.LuaPatterns.CallbackOf(m_AdditionalData)); }
+		}
+
+		// Null for an iterator of gmatch until somebody asks: a loop in register code goes to its state directly.
+		private Func<ScriptExecutionContext, CallbackArguments, DynValue> m_ClrCallback;
+		private object m_AdditionalData;
+
+		/// <summary>
+		/// An iterator of gmatch, whose state is its <see cref="AdditionalData"/>.
+		/// </summary>
+		internal CallbackFunction(object iteratorState, string name)
+		{
+			m_AdditionalData = iteratorState;
+			Name = name;
+			ReusesContext = true;
+		}
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="CallbackFunction" /> class.
@@ -50,7 +67,7 @@ namespace MoonSharp.Interpreter
 		/// <param name="name">The callback name, used in stacktraces, debugger, etc..</param>
 		public CallbackFunction(Func<ScriptExecutionContext, CallbackArguments, DynValue> callBack, string name = null)
 		{
-			ClrCallback = callBack;
+			m_ClrCallback = callBack;
 			Name = name;
 		}
 
@@ -63,8 +80,23 @@ namespace MoonSharp.Interpreter
 		/// <returns></returns>
 		public DynValue Invoke(ScriptExecutionContext executionContext, IList<DynValue> args, bool isMethodCall = false)
 		{
-			DynValue ret = InvokeFromProcessor(executionContext, args, isMethodCall);
-			return executionContext != null ? executionContext.Resolve(ret) : ret;
+			try
+			{
+				DynValue ret = InvokeFromProcessor(executionContext, args, isMethodCall);
+				return executionContext != null ? executionContext.Resolve(ret) : ret;
+			}
+#if ENABLE_IL2CPP && !UNITY_6000_0_OR_NEWER
+			catch (ScriptRuntimeException ex) // a filter loses the stack trace of every exception: see Processing_LoopValue
+			{
+				ex.NameTheFunction(Name);
+				throw;
+			}
+#else
+			catch (ScriptRuntimeException ex) when (ex.NameTheFunction(Name))
+			{
+				throw; // not reached: the filter only looks
+			}
+#endif
 		}
 
 		/// <summary>
@@ -130,6 +162,20 @@ namespace MoonSharp.Interpreter
 		internal bool ServesEveryObject;
 
 		/// <summary>
+		/// What a function calls that is a method of a C# object, so that the VM can call it without this function. For the
+		/// object in the first argument when the function <see cref="ServesEveryObject"/>.
+		/// </summary>
+		internal Interop.OverloadedMethodMemberDescriptor.Bound Method;
+
+		/// <summary>
+		/// This function, or for a <see cref="Method"/> that <see cref="ServesEveryObject"/> the one that a script may have.
+		/// </summary>
+		internal CallbackFunction ForScripts
+		{
+			get { return ServesEveryObject && Method != null ? Method.Overloads.CallbackForScripts : this; }
+		}
+
+		/// <summary>
 		/// A MoonSharp-internal callback as a DynValue, with <see cref="ReusesContext"/> set: the callback must
 		/// not keep its context or hand it to host code (except through <see cref="ScriptExecutionContext.Call"/>,
 		/// which gives the callee a context of its own).
@@ -165,6 +211,16 @@ namespace MoonSharp.Interpreter
 		internal DynValue InvokeOnStack(ScriptExecutionContext executionContext, CallbackArguments.StackArguments args,
 			Execution.VM.ValueStack stack, int first, int count, bool isMethodCall)
 		{
+			SetArguments(executionContext, args, stack, first, count, isMethodCall);
+			return (m_ClrCallback ?? ClrCallback)(executionContext, args) ?? DynValue.Nil;
+		}
+
+		/// <summary>
+		/// Gives <paramref name="args"/> the values of a call, for <see cref="InvokeOnStack"/>.
+		/// </summary>
+		internal void SetArguments(ScriptExecutionContext executionContext, CallbackArguments.StackArguments args,
+			Execution.VM.ValueStack stack, int first, int count, bool isMethodCall)
+		{
 			args.ColonCall = isMethodCall;
 
 			if (isMethodCall)
@@ -178,7 +234,6 @@ namespace MoonSharp.Interpreter
 			}
 
 			args.Reuse(stack, first, count, isMethodCall);
-			return ClrCallback(executionContext, args) ?? DynValue.Nil;
 		}
 
 		/// <summary>
@@ -298,7 +353,17 @@ namespace MoonSharp.Interpreter
 		/// <summary>
 		/// Gets or sets an object used as additional data to the callback function (available in the execution context).
 		/// </summary>
-		public object AdditionalData { get; set; }
+		public object AdditionalData
+		{
+			get { return m_AdditionalData; }
+			set
+			{
+				if (m_ClrCallback == null)
+					m_ClrCallback = ClrCallback; // it is made from the old one
+
+				m_AdditionalData = value;
+			}
+		}
 
 
 		/// <summary>

@@ -13,6 +13,7 @@ says; those without were not tried on that day.
 
 | Question | Command | Time |
 |---|---|---|
+| Do the official tests of Lua 5.5.1 pass, or stop, as listed? | `python3 $r/Lua55/official-suite.py` | 15 s |
 | Do random programs give what Lua 5.5.1 gives? | `$r/Lua55/programs/against-lua.sh 1` | 20 s |
 | Do the limits hold, and is a script in order after a stop? | `$r/Lua52/programs/limits.sh 1` | 40 s |
 | The same after 300 stops of one script | `dotnet build -c Release $r/AfterStop -o $o/after && dotnet $o/after/AfterStop.dll 1 300 memory` | 20 s |
@@ -52,6 +53,7 @@ says; those without were not tried on that day.
 
 | Question | Where |
 |---|---|
+| All numbers of the pages again, in one command | [PageNumbers](Research/PageNumbers/README.md) |
 | xLua-NG, as IL2CPP code | [WhichOne](Research/WhichOne/README.md) |
 | Lua-CSharp, Lunil and NovaSharp, as IL2CPP code and on .NET | [Rivals](Research/Rivals/README.md) |
 | Does it work as IL2CPP code, without a Unity licence? | [UnityLocal](Research/UnityLocal/README.md), `unity-il2cpp.sh`; `gc-check.sh` looks for missing write barriers |

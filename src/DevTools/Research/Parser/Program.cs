@@ -1,6 +1,8 @@
 // loads count <root> <sources.txt> [rounds]      under callgrind: one dump for <rounds> loads of every source
 // loads time <root> <sources.txt> [runs]         thread CPU time of one load of every source: best and median, ns per KB
 // loads bytes <root> <sources.txt>               bytes allocated by one load of every source, per KB, and the types (.NET only)
+// loads kept <root> <sources.txt>                bytes that a script keeps of every source while it holds the functions, per KB
+// loads census <root> <sources.txt>              what those bytes are, by part of a chunk (.NET only; Census.cs)
 // loads texts <root> <sources.txt> <variants>    one line per source and per damaged form of it: the dump's hash or the error
 //                                               (with LOADS_LUA=5.2 in the environment: loaded as Lua 5.2)
 // loads reload [loads]                           a script loads one 4.9 KB text again and again with load(): bytes
@@ -266,6 +268,24 @@ static class Program
 			times.Sort();
 			Console.WriteLine("ns per KB: best {0:F0}, median {1:F0}; one load of all: best {2:F1} ms", times[0] * 1e6 / (goodChars / 1024.0),
 				times[times.Count / 2] * 1e6 / (goodChars / 1024.0), times[0]);
+		}
+		else if (args[0] == "census")
+			return Census.Run(root, good);
+		else if (args[0] == "kept")
+		{
+			// What stays after a collection while the script and the loaded functions live: the code of both engines.
+			LoadAll(new Script(CoreModules.None), good);
+			Script script = new Script(CoreModules.None);
+			var functions = new List<DynValue>();
+			long before = GC.GetTotalMemory(true);
+
+			foreach (var s in good)
+				functions.Add(script.LoadString(s.Value, null, s.Key));
+
+			long kept = GC.GetTotalMemory(true) - before;
+			Console.WriteLine("kept per KB: {0:F0} bytes ({1:F1} times the source as UTF-16)", kept / (goodChars / 1024.0), kept / (2.0 * goodChars));
+			GC.KeepAlive(functions);
+			GC.KeepAlive(script);
 		}
 #if NET8_0_OR_GREATER
 		else if (args[0] == "bytes")

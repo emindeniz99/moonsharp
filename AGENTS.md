@@ -12,17 +12,17 @@ file adds what an agent needs on top of it.
 |---|---|
 | Interpreter (`netstandard2.0` and `net45`) | `src/MoonSharp.Interpreter`: `Tree/` (parser and compiler), `Execution/` (bytecode and the two engines: register code, the default, in `RegisterProto.cs` and `Processor_Registers.cs`, and stack code), `DataTypes/` (values, `Table`), `CoreLib/` (standard library), `Interop/` (CLR userdata), `ILLink.*.xml` (trimming) |
 | Unit tests | `src/MoonSharp.Interpreter.Tests` (`EndToEnd/`, `Units/`, `TestMore/`), Lua 5.2 differential cases in `Lua52Differential/` |
-| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `Il2cppInstructions` (searches those assemblies for IL that Unity 2021.3's il2cpp cannot convert), `UnityImporterCheck` (the `.lua` importer and the LuaCATS menu item against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `DebugServerCheck` (the debugger package in release and development builds of Unity), `HardwireCheck` (compiles and runs what Hardwire generates), `ApiCheck` (the public API against its lists), `BinaryCompatCheck` (a DLL compiled against MoonSharp 2.0.0 from NuGet, run with this library), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
+| Test runners | `src/TestRunners`: `DotNetCoreTestRunner` (.NET 10 and .NET 8, also NativeAOT through `nativeaot.sh`), `ConsoleTestRunner` (Mono, `net45`), `EmbeddedTestRunner` (the sources compiled as Unity compiles them), `UnityTestSources` (compiles the interpreter and the tests with Unity's defines and framework, runs nothing), `Il2cppInstructions` (searches those assemblies for IL that Unity 2021.3's il2cpp cannot convert, and the interpreter for collections of structs, 17 to 29 KB of a player each), `UnityImporterCheck` (the `.lua` importer and the LuaCATS menu item against a stub of Unity), `CoreClrReloadCheck` (code reload and play mode as Unity 7 does them, on .NET 10), `DebugServerCheck` (the debugger package in release and development builds of Unity), `HardwireCheck` (compiles and runs what Hardwire generates), `ApiCheck` (the public API against its lists), `LibraryLoops` (reads the source of the standard library for loops and buffers that ask no limit), `BinaryCompatCheck` (a DLL compiled against MoonSharp 2.0.0 from NuGet, run with this library), `HostCheck` (what `ScriptHost` and the worker do that only C# can ask), `PhoneCheck` (the phone test app of `src/Unity/PhoneTest` against a stub of Unity), `UnitySamplesCheck` (plays the samples of the Unity package, `src/Unity/Samples`, on the same stub), `DocSamples` (compiles and runs the samples of the documentation) |
 | Source generator | `src/MoonSharp.SourceGenerator` ([docs/source-generator.md](docs/source-generator.md)) |
 | Hardwire generator, REPL and CLI | `src/MoonSharp.Hardwire`, `src/MoonSharp` |
 | Debuggers | `src/MoonSharp.RemoteDebugger`, `src/MoonSharp.VsCodeDebugger`, `src/moonsharp-vscode-debug` (VS Code extension) |
 | Hosting: JSON contract, CLI, browser, Java, JNI shim | `src/Hosting` ([docs/hosting.md](docs/hosting.md)) |
 | Conformance corpus run by every host | `src/Hosting/fixtures` ([README](src/Hosting/fixtures/README.md)) |
-| LuaCATS generator | `src/Tools/MoonSharp.LuaCats*`, `tools/luals` ([docs/luacats.md](docs/luacats.md)) |
+| LuaCATS generator, and the list of what a script can reach (`ReachReport.cs`) | `src/Tools/MoonSharp.LuaCats*`, `tools/luals` ([docs/luacats.md](docs/luacats.md)) |
 | Unity test bed, size probe, package | `src/Unity`, `tools/upm` (`check-package.sh` checks the staged package) |
 | Unity importer for `.lua` files (editor code of the package) | `src/MoonSharp.UnityImporter` ([docs/unity-setup.md](docs/unity-setup.md#lua-files-as-assets)) |
 | Benchmarks and other developer tools | `src/DevTools` ([which tool answers which question](src/DevTools/README.md), [Benchmarks README](src/DevTools/Benchmarks/README.md)); memory over 1,000,000 frames of a made-up game: `Soak` ([README](src/DevTools/Soak/README.md)) |
-| Size tracking | `tools/size` (ROADMAP, "Size tracking") |
+| Size tracking | `tools/size` (ROADMAP, "Size tracking"); `il2cpp-generics.py`: what each generic class costs in an IL2CPP program |
 | Tests and speed of two commits on ARM64 machines (or on any other) | `tools/arm64` ([README](tools/arm64/README.md)) |
 | Standing controls: planted faults that a test must notice | `tools/controls` ([README](tools/controls/README.md)) |
 | Plans, decisions, open work, "Needs the owner" | [docs/ROADMAP.md](docs/ROADMAP.md) |
@@ -171,7 +171,7 @@ Run the suites that cover your change, each with a timeout. All commands run fro
 the repository root; prefix them with `mise exec --` where mise is not active.
 
 **Before every push**, `tools/quick-check.sh` (3 to 4 minutes on 4 cores): the unit suite as Lua 5.5 and as Lua 5.2, the corpus, the public
-API, the LuaCATS samples, the sources compiled as Unity does, the soak and the phone test. It does not replace the suites below.
+API, the LuaCATS samples, the sources compiled as Unity does, the soak, the phone test and the official tests of Lua 5.5.1. It does not replace the suites below.
 
 **Unit suite** (every change to `src/`). The runner reads `TestMore/` relative to
 its working directory, so run it from its output folder:
@@ -341,6 +341,15 @@ anew with `-- update`, in the same commit. `-- compare` shows what is new, chang
 dotnet run -c Release --project src/TestRunners/ApiCheck
 ```
 
+**Loops of the library** (changes to `CoreLib`, `Loaders` or the JSON code): a script chooses how long a loop runs and how large a buffer
+gets, so each must report its work (`LibraryWork`) or ask the memory limit (`CheckBuffer`), or have a line in `reasons.txt` that says why no script can
+make it long. A new one is a finding until then; 2 seconds.
+
+```sh
+dotnet run -c Release --project src/TestRunners/LibraryLoops
+dotnet run -c Release --project src/DevTools/Research/LibraryLimits   # hostile calls on both engines, 45 seconds; a new fast path needs a case
+```
+
 **A plugin of 2.0.0** (when a public member that MoonSharp 2.0.0 had gets a parameter, another type or goes): a DLL compiled against the NuGet
 package 2.0.0 must still find it; 3 seconds.
 
@@ -360,6 +369,14 @@ scratch copy and fails when their tests do not notice; two to three minutes.
 
 ```sh
 python3 tools/controls/check.py
+```
+
+**Official tests of Lua 5.5.1** (changes to what a Lua 5.5 script sees): each file must pass, or stop at the line that
+`official-suite.txt` has for it; 15 seconds. After a repair, `--update` writes the list, and
+[official-suite.md](src/DevTools/Research/Lua55/official-suite.md) says why each file stops. `REGISTER_VM=0` for the stack engine.
+
+```sh
+python3 src/DevTools/Research/Lua55/official-suite.py
 ```
 
 **Developer tools** (changes to `src/DevTools`, to the language version or to a public name): builds every project there and runs

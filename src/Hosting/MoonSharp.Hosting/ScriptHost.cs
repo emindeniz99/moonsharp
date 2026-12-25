@@ -105,18 +105,18 @@ namespace MoonSharp.Hosting
 		}
 
 		/// <summary>
-		/// Milliseconds one operation may run Lua, or 0 for no limit. Checked with the instruction limit, every
-		/// 10,000 instructions, and every 10,000 steps of a long library call (pattern matching, string.rep,
-		/// table.concat, table.sort).
+		/// Milliseconds one operation may take, compiling the source that the host brings included, or 0 for no limit:
+		/// also <see cref="Interpreter.Script.TimeLimitMs"/>. Checked with the instruction limit, every
+		/// 10,000 instructions, and every 10,000 steps of the compiler or a long library call (pattern matching,
+		/// string.rep, table.concat, table.sort).
 		/// </summary>
 		public int TimeLimitMs
 		{
-			get { return m_TimeLimitMs; }
-			set { m_TimeLimitMs = (int)Limit(value); }
+			get { return m_Script.TimeLimitMs; }
+			set { m_Script.TimeLimitMs = (int)Limit(value); }
 		}
 
 		long m_InstructionLimit;
-		int m_TimeLimitMs;
 
 		// A negative limit is a mistake of the host, such as a budget that ran out, and must not mean "no limit".
 		static long Limit(long value)
@@ -313,9 +313,14 @@ namespace MoonSharp.Hosting
 			if (InstructionLimit > 0 && executed >= InstructionLimit)
 				m_Interruption = string.Format(CultureInfo.InvariantCulture, "instruction limit of {0} exceeded", InstructionLimit);
 			else if (m_Deadline != 0 && Stopwatch.GetTimestamp() >= m_Deadline)
-				m_Interruption = string.Format(CultureInfo.InvariantCulture, "time limit of {0} ms exceeded", TimeLimitMs);
+				m_Interruption = TimeIsOver();
 
 			return m_Interruption != null;
+		}
+
+		string TimeIsOver()
+		{
+			return string.Format(CultureInfo.InvariantCulture, "time limit of {0} ms exceeded", TimeLimitMs);
 		}
 
 		void CheckTime()
@@ -382,7 +387,9 @@ namespace MoonSharp.Hosting
 			}
 			finally
 			{
-				m_Depth--;
+				// The time of this operation is not that of a call that the host makes through Script.
+				if (--m_Depth == 0)
+					m_Deadline = 0;
 
 				// A StringBuilder keeps its capacity when its length goes back: without a new one, the context
 				// would hold the longest output of all its calls for good, next to what its memory limit counts.
@@ -421,7 +428,8 @@ namespace MoonSharp.Hosting
 			else if (interpreterEx != null)
 			{
 				kind = interpreterEx.Kind.ToString().ToLowerInvariant();
-				message = (ex is ScriptInterruptedException ? m_Interruption : interpreterEx.DecoratedMessage) ?? ex.Message;
+				// Without a text of CheckLimits it was the clock of the Script, which also runs while the host's source compiles.
+				message = ex is ScriptInterruptedException ? m_Interruption ?? TimeIsOver() : interpreterEx.DecoratedMessage ?? ex.Message;
 
 				// The text of a message is the script's: error("other.lua:(99,1): ...", 0) has no position.
 				position = new ScriptPosition(interpreterEx.ChunkName, interpreterEx.Line, interpreterEx.Column, interpreterEx.EndLine, interpreterEx.EndColumn);
@@ -434,7 +442,7 @@ namespace MoonSharp.Hosting
 					// A script chooses how long the names of its functions and chunks are.
 					for (int i = 0; i < calls.Count && stackLength <= max; i++)
 					{
-						// Endless recursion has 65,000 frames. The first and the last 50 tell where it began and what it repeats.
+						// Endless recursion has 131,072 frames, of which the exception keeps 200. The first and the last 50 tell where it began and what it repeats.
 						if (i == 50 && calls.Count > 100)
 						{
 							stack.Add("...");
@@ -505,8 +513,20 @@ namespace MoonSharp.Hosting
 
 				if (i == 50 && frames.Count > 100)
 				{
-					sb.Append("{\"omitted\":").Append((frames.Count - 100).ToString(CultureInfo.InvariantCulture)).Append("},");
-					i = frames.Count - 50;
+					int omitted = 0;
+
+					for (; i < frames.Count - 50; i++)
+						omitted += Math.Max(frames[i].Omitted, 1);
+
+					WriteOmitted(omitted, sb);
+					sb.Append(',');
+				}
+
+				// In the middle of a long stack of which most is the library's.
+				if (frames[i].Omitted > 0)
+				{
+					WriteOmitted(frames[i].Omitted, sb);
+					continue;
 				}
 
 				sb.Append("{\"function\":");
@@ -515,6 +535,11 @@ namespace MoonSharp.Hosting
 				new ScriptPosition(frames[i]).Write(sb, max);
 				sb.Append('}');
 			}
+		}
+
+		static void WriteOmitted(int count, StringBuilder sb)
+		{
+			sb.Append("{\"omitted\":").Append(count.ToString(CultureInfo.InvariantCulture)).Append('}');
 		}
 
 		static void WriteText(string text, StringBuilder sb, int max)

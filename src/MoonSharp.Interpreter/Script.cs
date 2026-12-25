@@ -46,6 +46,10 @@ namespace MoonSharp.Interpreter
 		volatile bool m_DebuggerLeft;
 		Table[] m_TypeMetatables = new Table[(int)LuaTypeExtensions.MaxMetaTypes];
 		long m_MemoryLimit;
+		int m_TimeLimitMs;
+		// What the host asked for, for the text of an error (WhyWithout).
+		readonly CoreModules m_Modules;
+		const CoreModules ModulesOfEveryPlatform = CoreModules.Preset_Default & ~(CoreModules.IO | CoreModules.OS_System);
 		// The bytes the script may allocate before CheckMemory measures what it holds.
 		internal long MemoryLeft = long.MaxValue;
 		// The last long strings charged since the last measurement (ChargeString). Weak: the script may be done with them.
@@ -68,6 +72,8 @@ namespace MoonSharp.Interpreter
 		// Of the string library: the patterns it used last, and the match state when no match runs (LuaPatterns).
 		internal CoreLib.StringLib.LuaPatternCode[] Patterns;
 		internal CoreLib.StringLib.LuaPatterns FreePatternState;
+		// The builder of concat, rep and char when none of them runs (LongText.Rent).
+		internal System.Text.StringBuilder FreeBuilder;
 		// What a pattern takes that is being taken apart.
 		internal long PatternBytes;
 		// The numbers of the objects that the script shows (RefIdObject): the last one given, and which script counted.
@@ -120,10 +126,13 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
-		/// Initializes a new instance of the <see cref="Script"/> clas.s
+		/// Initializes a new instance of the <see cref="Script"/> class with the modules of
+		/// <see cref="CoreModules.Preset_Default"/> but for IO and OS_System: no files, no processes and no environment
+		/// variables, on .NET as in Unity. A script that needs them gets <c>new Script(CoreModules.Preset_Default)</c>. This
+		/// is no sandbox: require and dofile read Lua files, and nothing is limited (<see cref="CreateSandboxed"/>).
 		/// </summary>
 		public Script()
-			: this(CoreModules.Preset_Default)
+			: this(ModulesOfEveryPlatform)
 		{
 		}
 
@@ -138,11 +147,11 @@ namespace MoonSharp.Interpreter
 
 		/// <summary>
 		/// Initializes a new instance of the <see cref="Script"/> class that runs the given version of Lua, with
-		/// the default modules.
+		/// the modules of <see cref="Script()"/>.
 		/// </summary>
 		/// <param name="languageVersion">The version of the language (see <see cref="ScriptOptions.LanguageVersion"/>).</param>
 		public Script(LuaVersion languageVersion)
-			: this(CoreModules.Preset_Default, languageVersion)
+			: this(ModulesOfEveryPlatform, languageVersion)
 		{
 		}
 
@@ -160,6 +169,7 @@ namespace MoonSharp.Interpreter
 			Options.LanguageVersion = languageVersion;
 			Options.VersionFixed = true;
 			Lua55 = languageVersion == LuaVersion.Lua55;
+			m_Modules = coreModules;
 			PerformanceStats = new PerformanceStatistics();
 			Registry = new Table(this);
 
@@ -168,6 +178,43 @@ namespace MoonSharp.Interpreter
 			m_GlobalTable = new Table(this).RegisterCoreModules(coreModules);
 		}
 
+
+		/// <summary>
+		/// Creates a <see cref="Script"/> for code that you do not trust: a mod, a level from a player, a script from a
+		/// server. It has no files, no programs and no bytecode, its libraries are read-only (<see cref="MakeLibrariesReadOnly"/>),
+		/// and a call that runs too long or takes too much memory ends with an error. A script then reaches only this
+		/// and what you put into <see cref="Globals"/>: a table that you add there stays writable until you set its
+		/// <see cref="Table.ReadOnly"/>. docs/safe-scripts.md says what is not protected.
+		/// </summary>
+		/// <param name="modules">The modules of the script. The default is <see cref="CoreModules.Preset_SoftSandbox"/> without
+		/// the module dynamic: all of Lua but load, require, files, programs and debug.
+		/// <see cref="CoreModules.Preset_HardSandbox"/> leaves out pcall, metatables, coroutines, the time and json too. With <see cref="CoreModules.LoadMethods"/> set
+		/// <see cref="ScriptOptions.ScriptLoader"/> too: until then require, dofile and loadfile find nothing, and neither does
+		/// <see cref="DoFile"/>. IO, OS_System and Debug are refused.</param>
+		/// <param name="timeLimitMs"><see cref="TimeLimitMs"/>, 0 for none. The default is for loading a script. Set a few
+		/// milliseconds before you call a function of it in each frame. A DoString can take up to twice the limit.</param>
+		/// <param name="memoryLimit"><see cref="MemoryLimit"/> in bytes, 0 for none.</param>
+		/// <param name="languageVersion">The version of Lua, or null for that of <see cref="DefaultOptions"/>.</param>
+		public static Script CreateSandboxed(CoreModules modules = CoreModules.Preset_SoftSandbox & ~CoreModules.Dynamic, int timeLimitMs = 100,
+			long memoryLimit = 16 * 1024 * 1024, LuaVersion? languageVersion = null)
+		{
+			const CoreModules unsafeModules = CoreModules.IO | CoreModules.OS_System | CoreModules.Debug;
+
+			if ((modules & unsafeModules) != 0)
+				throw new ArgumentException("A sandboxed script cannot have the modules " + (modules & unsafeModules) + ". For a script that you trust use new Script(modules).", "modules");
+
+			if (memoryLimit < 0)
+				throw new ArgumentOutOfRangeException("memoryLimit", "a limit is 0 (none) or positive");
+
+			var script = new Script(modules, languageVersion ?? DefaultOptions.LanguageVersion);
+			script.Options.BinaryChunks = BinaryChunks.Refused;
+			// The one of DefaultOptions reads the files of the machine.
+			script.Options.ScriptLoader = new UnityAssetsScriptLoader(new Dictionary<string, string>());
+			script.MakeLibrariesReadOnly();
+			script.TimeLimitMs = timeLimitMs;
+			script.MemoryLimit = memoryLimit;
+			return script;
+		}
 
 		/// <summary>
 		/// Gets or sets the script loader which will be used as the value of the
@@ -205,6 +252,21 @@ namespace MoonSharp.Interpreter
 		internal Exception Stopping;
 
 		/// <summary>
+		/// The end of the error about a nil value where a script expects <paramref name="module"/>: why it is not there and
+		/// what the host can do. Empty when the script was created with it, so that something else took it away.
+		/// </summary>
+		internal string WhyWithout(CoreModules module)
+		{
+			string what = module == CoreModules.IO ? "io" : "os";
+
+			if (GlobalOptions.Platform.FilterSupportedCoreModules(module) == 0)
+				return ": MoonSharp has no files and no system functions (" + what + ") on this platform";
+
+			return m_Modules.Has(module) ? "" : ": this script was created without " + (module == CoreModules.IO ? "files" : "system functions")
+				+ "; the host can give them with new Script(CoreModules.Preset_Default)";
+		}
+
+		/// <summary>
 		/// Gets the default global table for this script. Unless a different table is intentionally passed (or setfenv has been used)
 		/// execution uses this table.
 		/// </summary>
@@ -235,12 +297,110 @@ namespace MoonSharp.Interpreter
 		}
 
 		/// <summary>
+		/// Gets or sets how many milliseconds one call from the host may run Lua code: a DoString, a Call, a resume of a
+		/// coroutine. 0, the default, is no limit. The clock starts when the call begins, and goes on through a callback
+		/// that calls the script again. A script that runs longer ends with <see cref="ScriptInterruptedException"/>, which
+		/// pcall cannot catch, and the next call has the whole time again. The clock is looked at where
+		/// <see cref="ScriptOptions.InterruptHandler"/> is called, which a host can use as well: every 10,000 instructions
+		/// or steps of a library function, and after 10 ms in C# functions. A stop holds until the call has returned, also
+		/// when a C# function in between catches the exception. A new value holds from the next call on. Compiling a text that the host loads
+		/// (DoString, LoadString, LoadFile) comes before its call and has the same time for itself, with the same exception:
+		/// a DoString can take up to twice the limit.
+		/// </summary>
+		public int TimeLimitMs
+		{
+			get { return m_TimeLimitMs; }
+			set
+			{
+				// A budget that ran out must not mean "no limit".
+				if (value < 0)
+					throw new ArgumentOutOfRangeException("value", "a limit is 0 (none) or positive");
+
+				m_TimeLimitMs = value;
+			}
+		}
+
+		/// <summary>
 		/// Measures the memory, in bytes, that the script holds now, as <see cref="MemoryLimit"/> counts it. It visits
 		/// every table, string and function the script can reach.
 		/// </summary>
 		public long MeasureMemory()
 		{
 			return Measure().Bytes;
+		}
+
+		// Weak tables that only C# reaches, through a function that it holds, are not found from the globals.
+		readonly List<WeakReference> m_WeakTables = new List<WeakReference>();
+		int m_NextWeakTable;
+
+		/// <summary>
+		/// Whether the code of this script, or a metatable that a table got, has the word __mode.
+		/// </summary>
+		internal bool HasWeakTables;
+
+		internal void AddWeakTable(Table table)
+		{
+			Charge(MemoryMeter.WeakTableBytes);
+			HasWeakTables = true;
+
+			bool isPlaced = false;
+
+			// Two looks for each new table: it goes into the place of one that is gone, and a second such place goes away. So the
+			// list is at most twice as long as what lives in it.
+			for (int i = 0; i < 2 && m_WeakTables.Count > 0; i++)
+			{
+				m_NextWeakTable = (m_NextWeakTable + 1) % m_WeakTables.Count;
+				WeakReference place = m_WeakTables[m_NextWeakTable];
+
+				if (place.IsAlive)
+					continue;
+
+				if (!isPlaced)
+				{
+					place.Target = table;
+					isPlaced = true;
+				}
+				else
+				{
+					int last = m_WeakTables.Count - 1;
+					m_WeakTables[m_NextWeakTable] = m_WeakTables[last];
+					m_WeakTables.RemoveAt(last);
+				}
+			}
+
+			if (!isPlaced)
+				m_WeakTables.Add(new WeakReference(table));
+		}
+
+		/// <summary>
+		/// Removes the entries of weak tables (a metatable with <c>__mode</c>) whose key or value nothing else holds, neither a script nor
+		/// C#. A weak table keeps them until this call or until a script calls <c>collectgarbage()</c>. When there is an entry to decide
+		/// about, this is a full garbage collection of the whole process that blocks the thread, and 2 microseconds or so for each such
+		/// entry: call it where a pause does not show, at a change of level or in a menu.
+		/// </summary>
+		/// <returns>How many entries went.</returns>
+		public int CollectWeakTablesBlocking()
+		{
+			return Math.Max(CollectWeakTables(), 0);
+		}
+
+		/// <summary>
+		/// The same, or -1 when there was no entry to decide about, and so no collection.
+		/// </summary>
+		internal int CollectWeakTables()
+		{
+			bool entered = m_MainProcessor.EnterLoad(); // no other thread may see the tables without the entries in question
+
+			try
+			{
+				int gone = WeakEntries.Collect(this, m_WeakTables);
+				m_WeakTables.RemoveAll(t => !t.IsAlive);
+				return gone;
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
 		}
 
 		// Kept for the next load, with the room of its lists.
@@ -255,6 +415,17 @@ namespace MoonSharp.Interpreter
 		}
 
 		MemoryMeter Measure()
+		{
+			MemoryMeter meter = NewMeter();
+			meter.Run();
+			meter.Bytes += CompiledNames.Keep(meter.Chunks, m_Loading, meter);
+			meter.Run();
+			m_SeenByMeter = meter.Seen;
+			return meter;
+		}
+
+		// With all that the script can reach from, not yet followed.
+		internal MemoryMeter NewMeter()
 		{
 			LetGoOfTexts();
 			m_MainProcessor.ForgetLastChunk();
@@ -287,10 +458,6 @@ namespace MoonSharp.Interpreter
 						meter.Add(source.TextOrNull.Chunk);
 
 			m_MainProcessor.Measure(meter);
-			meter.Run();
-			meter.Bytes += CompiledNames.Keep(meter.Chunks, m_Loading, meter);
-			meter.Run();
-			m_SeenByMeter = meter.Seen;
 			return meter;
 		}
 
@@ -1584,7 +1751,8 @@ namespace MoonSharp.Interpreter
 		/// <see cref="Globals"/>: call this after the host has set those up. <see cref="Globals"/> itself stays
 		/// writable, so scripts still define their global variables, and one can give the name "string" or
 		/// "print" another value for the scripts that share the table; docs/hosting.md shows how to give a chunk
-		/// globals of its own. Tables inside these tables (package.loaded) stay writable too.
+		/// globals of its own. Tables inside these tables (package.loaded) stay writable too, but not a Lua 5.5 script's bit32,
+		/// which is only there.
 		/// </summary>
 		public void MakeLibrariesReadOnly()
 		{
@@ -1604,6 +1772,13 @@ namespace MoonSharp.Interpreter
 				if (metatable != null)
 					metatable.ReadOnly = true;
 			}
+
+			Table package = m_GlobalTable.RawGetValue("package").Object as Table;
+			Table loaded = package != null ? package.RawGetValue("loaded").Object as Table : null;
+			Table bit32 = loaded != null ? loaded.RawGetValue("bit32").Object as Table : null;
+
+			if (bit32 != null)
+				bit32.ReadOnly = true;
 		}
 
 

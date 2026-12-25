@@ -93,7 +93,10 @@ namespace DotNetCoreTestRunner
 			// It sets the generator's private state by reflection. The sequence tests beside it run everywhere.
 			"MathRandom_GeneratorMatchesReferenceImplementation",
 			// They read or call private members of the interpreter by reflection.
+			"Weak_ATableIsListedOnce",
+			"Weak_TheListStaysInProportion",
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
+			"TimeLimit_TheFirstCallOfAProcessGetsItOnceMore",
 			"SourceLines_AreSplitWhenSomebodyAsks",
 			"Interop_Event_DroppedSendersLeaveNoEntries",
 			"RegisterVm_KeepsNoObjectAfterTheCall",

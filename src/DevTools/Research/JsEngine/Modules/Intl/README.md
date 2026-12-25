@@ -18,7 +18,8 @@ JsIntl.For("tr-TR", JsZones.Read(zones), "Europe/Istanbul", tr)   // and time zo
 **Not there yet:** `Collator`, `Segmenter`. **Left out until a user asks:** the Islamic, Hebrew,
 Chinese and other calendars, and the order of Chinese and Japanese characters.
 
-There are two kinds: this one in C#, and one in TypeScript, for games that want the smallest first download, of which all is there but numbers, plurals, tags and time zones. [Script/README.md](Script/README.md) has the measurements.
+There are two kinds: this one in C#, and one in TypeScript, a text for games that want the smallest first download or add `Intl` to an app that is in the store already. It has all that this one has and takes 1.1 to 12 times as long.
+[Script/README.md](Script/README.md) says how a game uses it and has the measurements.
 
 ## The data
 
@@ -89,7 +90,7 @@ memory limit what they hold, 0.2 to 1.3 KB each, and long loops count for the ti
 
 ## Where it is not as Node
 
-Node 24.22.1 and this module give the same 143,000 lines, but for 30: 12 of the 8,100 about other calendars, single patterns of en-GB, es-MX, zh, fr and ar-EG where ICU takes another line of CLDR (`Tests/calendars.txt`), and 18 of the 7,500 about zones, for single times in
+Node 24.22.1 and both kinds of this module give the same 143,000 lines, but for 30: 12 of the 8,100 about other calendars, single patterns of en-GB, es-MX, zh, fr and ar-EG where ICU takes another line of CLDR (`Tests/calendars.txt`), and 18 of the 7,500 about zones, for single times in
 Paraguay, Cuba, Kamchatka, Samara and one place in Antarctica (`Tests/zone-names.txt`). What is another on purpose, and so not in the tests:
 
 | | Node (ICU 78.3, V8) | here |
@@ -133,8 +134,8 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, against the same game wi
 
 | | machine code | download |
 |---|---:|---:|
-| High | 195,160 | 150,430 |
-| Minimal | 194,132 | 163,743 |
+| High | 222,456 | 166,443 |
+| Minimal | 228,020 | 192,109 |
 
 ## Tests
 
@@ -142,8 +143,8 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, against the same game wi
 Tests/check.sh                  # 50 seconds, with Node 24.22.1: 143,000 lines, hostile calls, files and the limits, for both kinds
 Tests/check.sh dates numbers    # some of them
 TEMPORAL_NODE=node26 Tests/check.sh temporal    # needs a Node with Temporal: 26.15.1 has the same ICU
-Tests/faults.py                 # 63 planted faults, 14 of them in the TypeScript, all noticed: 3 minutes
-PROGRAM=". ../Zones $(echo ../Temporal/*.cs)" ../../Tests/il2cpp.sh DATA OUT   # the tests as an IL2CPP program, OUT/app run FILE.js, with Languages beside OUT/build/app
+Tests/faults.py                 # 74 planted faults, 25 of them in the TypeScript, all noticed: 3 minutes
+PROGRAM=". ../Zones $(echo ../Temporal/*.cs ../Package/*.cs)" ../../Tests/il2cpp.sh DATA OUT   # the tests as an IL2CPP program, OUT/app run FILE.js, with Languages beside OUT/build/app
 Data/fetch.sh; node Data/make.mjs ~/.cache/cldr/48.2.0/x    # the data files anew
 ```
 

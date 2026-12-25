@@ -1,66 +1,75 @@
 # Intl in C# and in TypeScript
 
-There are two kinds. The one in C# is faster and in the app; it stays the usual one. The one in TypeScript is for a game that wants the smallest first download and fetches the rest later: a text in the game or from the network. Both read the
-same language files and pass the same tests.
+There are two kinds. The one in C# is five to ten times as fast and in the app; it stays the usual one. The one in TypeScript is for a game that wants the smallest first download and fetches the rest later: one text, in the game or from the
+network, also for an app that is already in the store. Both read the same language files and pass the same tests.
 
-| Here in TypeScript | the same in C# |
+## How a game uses it
+
+**1. Make the text**, with the languages that the game has. Node 24 does it and nothing has to be installed:
+
+```sh
+node Script/build.mjs Languages/tr.txt Languages/de.txt > Intl.js                    # English is always in it
+node Script/build.mjs Languages/tr.txt Languages/{tr-names,zone-names}.txt zones.txt > Intl.js   # with names and time zones: ../README.md says what each file is for
+npx esbuild Intl.js --minify --charset=utf8 --outfile=Intl.min.js                    # smaller by a quarter
+```
+
+In Unity the folder is `Modules/Intl/Script~` of the package. Give the file in `Assets` the name `Intl.txt`, so that it is a `TextAsset`: Unity takes a `.js` as a script of the game.
+
+**2. Give it to the engine** with the module [Package](../../Package/README.md), after the other libraries. The tick *Intl* is not needed:
+
+```cs
+Libraries = { JsLibrary.BigIntegers, JsPackage.Global("Intl", () => intl.text) }     // a TextAsset
+list.Add("Intl", new JsScripts("1", files), kind: "global");                         // or as a part that comes later, signed: ../../Package/parts.md
+```
+
+**3. Say who plays**, before the first use, and touch it once while the game loads:
+
+```cs
+engine.Run("intlPlayer = { locale: 'tr-TR', timeZone: 'Europe/Istanbul' }; Intl");   // without it: en-US, and the offset of EngineOptions.TimeZoneMinutes
+```
+
+The text runs at the first touch of `Intl`, and only then `toLocaleString` of numbers and dates and `toLocaleUpperCase` know languages. A game with `Temporal` adds that before; one that comes later has its own `toLocaleString`.
+It needs the regular expressions, which a Unity game can leave out.
+
+## The texts
+
+| Here | the same in C# |
 |---|---|
-| `date-time-format.ts` | [DateTimeFormat.cs](../DateTimeFormat.cs), `DatePatterns.cs`, `DateTimeFormatter.cs`, `TemporalDates.cs` |
-| `relative-time-format.ts`, `list-format.ts`, `display-names.ts`, `duration-format.ts` | `RelativeTimeFormat.cs` and so on |
-| `texts.ts`: Turkish upper and lower case, `toLocaleString` of arrays and big integers | `Texts.cs` |
-| `shared.ts`: what these have in common, and comes first | in `IntlLibrary.cs` |
-| still in C# alone: tags with `Intl.Locale`, the data files, `NumberFormat`, `PluralRules`, offsets and names of time zones | |
+| `languages.ts`: the data files; `tags.ts`: language tags; `numbers.ts`: digits, rounding, plural rules and number patterns | `LanguageData.cs`, `LanguageTag.cs`, `Digits.cs`, `PluralRule.cs`, `NumberFormatter.cs` |
+| `zones.ts`: `zones.txt` and the names of zones | [Zones](../../Zones/README.md) and `DateZone.cs` |
+| `temporal.ts`: what is in a value of `Temporal`, by its public functions, so any `Temporal` will do | `TemporalDates.cs` |
+| `shared.ts`: options, and what a class of `Intl` has | `IntlLibrary.cs` |
+| `number-format.ts`, `plural-rules.ts`, `locale.ts`, `date-time-format.ts`, `relative-time-format.ts`, `list-format.ts`, `display-names.ts`, `duration-format.ts`, `texts.ts`: the classes | the files with these names |
 
-A text is a function that gets an object with a few functions of the module, [types/own.d.ts](types/own.d.ts), and gives classes for `Intl`. All else that it needs is public: `Intl.NumberFormat`, `Intl.PluralRules`, `Intl.Locale`. So it works over
-C# below and over TypeScript below.
+Each text is a function that gets one object with what the texts before it gave, [types/own.d.ts](types/own.d.ts). `build.mjs` has their order, takes the types away and puts the data beside them. Nothing of it is made for our engine: in Node 24
+the text replaces Node's own `Intl` and gives the same lines.
 
-Try it: `intl-tests run FILE.js --script Script/*.ts` puts the texts in the place of the C# classes, by `../Script.cs`. They run when a script reads `Intl` the first time.
+**A script cannot break it** by replacing `Array.prototype.map` or `Math.max`, before or after it loads, since `Package` gives it the functions as they were (`../Tests/Files.cs`). What the engine itself calls stays open, as `exec` of a pattern.
 
-**All of them together** are 1,720 lines and 13.5 KB with gzip (33.7 KB before it, without names and spaces). Their C# is some 90 KB of machine code. They give the lines of Node as the C# does, 143,000 of them.
+## Measured
 
-## Measured: a small class
+IL2CPP programs (Unity 6000.0.85f1): times on x64 with `-O3`, the best of 60 rounds; a phone takes longer, not measured. Sizes for ARM64 with `-Os`.
 
-| `RelativeTimeFormat` | C# | TypeScript |
+| | C# | TypeScript |
 |---|---:|---:|
-| lines of source | 122 | 97 |
-| machine code, ARM64 `-Os`, High and Minimal | 5,368 | 0 |
-| download, High / Minimal, with zip | 2,990 / 3,067 | 1,058, the text without names and spaces: 2,074 before gzip |
-| `f.format(3, 'day')` | 0.81 µs | 2.5 µs |
-| `format(-1, 'day')`, "yesterday" in Arabic | 0.77 µs | 4.6 µs |
-| `formatToParts(-1234.5, 'hour')` | 1.8 µs | 5.5 µs |
-| `new Intl.RelativeTimeFormat('tr')` | 8.0 µs | 15 µs |
-| first use in an engine | 0.09 ms | 0.40 ms |
-| memory of the loaded code, on .NET | 0.7 KB | 23 KB |
-| lines that are as in Node, 2,520 in 21 languages | all | all |
+| lines of source | 6,700 | 3,600 |
+| in the app, download, High / Minimal | 170 / 193 KB | the module `Package`, 12 / 64 KB, which other libraries use too |
+| the text with English, with gzip | | 52 KB, 45 after esbuild. Of it the code is 28 and the data of English and of all regions 17 |
+| each language more | 6 to 12 KB | the same |
+| lines that are as in Node, of 144,000 | all but 83 | the same ones |
+| first use in an engine | 0.3 ms | 16 ms, 24 the first time in the program: nearly all is reading the text |
+| `n.format(1234567.89)` | 0.48 µs | 4.1 µs |
+| `money.format(1234.5)` in euros | 0.49 µs | 4.2 µs |
+| `new Intl.NumberFormat('tr')` | 11 µs | 36 µs |
+| `plural.select(11)` in Arabic | 0.63 µs | 4.2 µs |
+| `relative.format(3, 'day')` | 0.79 µs | 9.3 µs |
+| `date.format(1e12)` | 0.34 µs | 4.8 µs |
+| the same with `dateStyle: 'full', timeStyle: 'short'` in German | 3.1 µs | 9.2 µs |
+| `formatToParts` of it | 5.4 µs | 7.5 µs |
+| `formatRange` of it | 6.4 µs | 70 µs |
+| `new Intl.DateTimeFormat('tr')` | 32 µs | 40 µs |
+| `date.toLocaleDateString('tr', { month: 'long', day: 'numeric' })` | 34 µs | 49 µs |
 
-Times are those of an IL2CPP program (Unity 6000.0.85f1, x64, `-O3`), the best of 60 rounds; a phone takes longer, not measured. `format` of a number inside is C# in both columns.
-
-**A plain number in script:** a trial of 25 lines that rounds and groups as `(1234567.89).toLocaleString("tr")` takes 2.4 µs, and the C# formatter 0.5. FormatJS took 67 µs in the lead's measurement.
+So a score board that writes 50 numbers in a frame needs 0.2 ms of this machine with the text, and 0.03 with C#. For comparison, `Intl.NumberFormat` of FormatJS alone with two languages is 229 KB with gzip and takes 20 µs for a number.
 
 **test262** was not run for either: this work has no access to `tc39/test262`.
-
-## `DateTimeFormat`
-
-`date-time-format.ts` is the largest class of the rare half, with `toLocaleString` of dates. It needs three more hidden functions, `keys(locale, start)`, for the lines that begin with a text, `zone(name, time, ..)`, for the offsets and names of time zones, `temporal(value)`, for what is in a value of `Temporal`, and `Intl.Locale` and `Intl.NumberFormat`,
-which are public. All 25,100 lines of dates and ranges are as in Node, those of the other calendars too but for the 12 that differ in C# as well, and so are the flags, the order of the options and the errors (`../Tests/shapes.js`). The same IL2CPP program:
-
-| `DateTimeFormat` | C# | TypeScript |
-|---|---:|---:|
-| lines of source | 2,000 with zones and `Temporal` | 1,079 |
-| machine code, ARM64 `-Os`, High, by the names of the functions | 56 KB | 0 |
-| download with zip | some 31 KB, by the ratio of the whole module | 8.8 KB, 20.5 before gzip |
-| `new Intl.DateTimeFormat('tr').format(1e12)`, without the `new` | 0.37 µs | 3.3 µs |
-| the same with `dateStyle: 'full', timeStyle: 'short'` in German | 2.0 µs | 6.3 µs |
-| `formatToParts` of it | 4.3 µs | 5.0 µs |
-| `formatRange` of it | 5.5 µs | 44 µs |
-| `date.toLocaleDateString('tr')` | 0.30 µs | 7.0 µs |
-| `date.toLocaleDateString('tr', { month: 'long', day: 'numeric' })` | 26 µs | 66 µs |
-| `new Intl.DateTimeFormat('tr')` | 24 µs | 56 µs |
-| first use in an engine, of this class and `RelativeTimeFormat` | 0.25 ms | 6.8 ms |
-
-## What is next
-
-1. **Tags, files, numbers and plurals in TypeScript**, 91 KB of machine code and 3,250 lines of C#, by the classes above some 20 KB with gzip. Then no C# is needed and the module can come over the network to an app that is already in the store. In C# this
-   half is 5 times as fast, and `toLocaleString` runs in score boards, so a game that can should take that.
-2. **Each class at its own first touch.** All at once are 7 ms on this machine, most of it for dates.
-3. **The originals of the library:** a script that replaces `Array.prototype.map` breaks these texts. The module [Package](../../Package/README.md) has the cure, and the texts should go through it.

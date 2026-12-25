@@ -85,7 +85,8 @@ Temporal both ways: our [C# module](../Temporal/README.md) and `temporal-polyfil
 Of the 62 runs that the package does not pass 16 ask for `Date.prototype.toTemporalInstant`, which is there only after the first touch of `Temporal`, and some 20 write long numbers with an option of `Intl`.
 
 **FormatJS**, `Intl.NumberFormat` 11.0.0 with what it needs (`getCanonicalLocales`, `Locale`, `PluralRules`) and English and Turkish, MIT: 691 KB of text, 229 with gzip. The first use takes 80 ms, `format` 20 µs, `new Intl.NumberFormat`
-33 µs. There is no C# module `Intl` yet to compare it with.
+33 µs. Our own [Intl](../Intl/Script/README.md) as a
+package, with all its classes and the same languages, is 51 KB with gzip and takes 4 µs, and the C# module 0.5.
 
 **Take the C# module** when scripts use it each day, in many calls, or in a frame. **Take a package** when few players need it, when it has to come or change without a new build, or when nobody has written it in C#.
 

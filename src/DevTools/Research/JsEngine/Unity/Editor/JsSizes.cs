@@ -19,8 +19,10 @@ namespace JsEngine.Editor
 				case "JSENGINE_NO_UNICODE_PATTERNS": return isHigh ? 27 : 35;
 				case "JSENGINE_NO_TYPESCRIPT": return isHigh ? 26 : 21;
 				case "SMALL": return isHigh ? 130 : 135;
-				case "JSENGINE_TEMPORAL": return isHigh ? 94 : 97;
+				case "JSENGINE_TEMPORAL": return isHigh ? 96 : 111;
 				case "JSENGINE_DEBUGGER": return isHigh ? 158 : 156;
+				case "JSENGINE_INTL": return isHigh ? 170 : 193;
+				case "JSENGINE_PACKAGE": return isHigh ? 12 : 64;
 				default: return 0;
 			}
 		}

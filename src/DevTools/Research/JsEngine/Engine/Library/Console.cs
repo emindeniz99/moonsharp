@@ -1,4 +1,4 @@
-#if !JSENGINE_NO_CONSOLE_TEXT // a tick of a Unity game: LeftOut.cs
+#if !JSENGINE_NO_CONSOLE_TEXT || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER // a tick of a Unity game: LeftOut.cs. The debugger shows variables with it
 using System;
 using System.Collections.Generic;
 using System.Globalization;

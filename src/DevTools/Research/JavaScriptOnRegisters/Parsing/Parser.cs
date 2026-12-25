@@ -129,7 +129,7 @@ namespace JsEngine.Parsing
 #if JSENGINE_NO_TYPESCRIPT
 			if (options != null && options.TypeScript)
 			{
-				error = new ParseError { Message = LeftOut.Why("TypeScript (.ts)"), Line = 1, Column = 1 };
+				error = new ParseError { Message = LeftOut.Why("TypeScript (.ts)", LeftOut.TypeScript), Line = 1, Column = 1 };
 				return null;
 			}
 #endif
@@ -1028,7 +1028,7 @@ namespace JsEngine.Parsing
 						if (m_Strict)
 							Fail("Strict mode code may not include a with statement");
 #if JSENGINE_NO_EVAL
-						Fail(LeftOut.Why("with"));
+						Fail(LeftOut.Why("with", LeftOut.Eval));
 #endif
 
 						var n = new WithStatement();

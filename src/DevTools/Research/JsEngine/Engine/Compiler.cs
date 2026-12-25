@@ -468,12 +468,18 @@ namespace JsEngine
 					m_Notes.Variable(s_Arguments, m_Arguments, false, Here);
 			}
 
+			// Fields come before the parameters, whose defaults can read them; those that a parameter makes in TypeScript come after.
+			bool isEarly = m_Kind == FunctionKind.Constructor && !f.SimpleParameters && m_ParameterFields.Count == 0;
+
 			Prologue(f.Scope, () =>
 			{
 				// A function in a default can hold a variable of the body.
 				for (int k = 0; k < f.Scope.Count && !f.SimpleParameters; k++)
 					if (f.Scope.Variables[k].Slot < 0 && InCell(f.Scope.Variables[k]))
 						NewVariable(f.Scope.Variables[k]);
+
+				if (isEarly)
+					Fields();
 
 				for (int k = 0; k < count && !f.SimpleParameters; k++)
 				{
@@ -497,7 +503,7 @@ namespace JsEngine
 				}
 			});
 
-			if (m_Kind == FunctionKind.Constructor)
+			if (m_Kind == FunctionKind.Constructor && !isEarly)
 				Fields();
 
 			if (m_IsGenerator)
@@ -2063,6 +2069,9 @@ namespace JsEngine
 				Scope outer = m_Scope;
 				EnterScope(handler.Scope);
 
+				if (m_Completion >= 0)
+					Emit(Op.LoadK, m_Completion, Constant(Value.Undefined), 0);
+
 				if (handler.Param != null)
 					Assign(handler.Param, kind + 1, true);
 
@@ -2141,7 +2150,10 @@ namespace JsEngine
 			int save = m_Next, kept = m_Completion >= 0 ? Temporary() : -1;
 
 			if (kept >= 0)
+			{
 				Move(kept, m_Completion);
+				Emit(Op.LoadK, m_Completion, Constant(Value.Undefined), 0); // of a finally that ends in a break
+			}
 
 			Statement(n);
 
@@ -2299,6 +2311,17 @@ namespace JsEngine
 
 				m_Waiting = m_Waiting ?? new HashSet<Variable>();
 				m_Waiting.Add(v);
+			}
+
+			var first = f.Left as VariableDeclaration;
+
+			// for (var x = 1 in o), which old code has.
+			if (first != null && first.Declarations[0].Init != null)
+			{
+				int save0 = m_Next;
+				var name = (Identifier)first.Declarations[0].Id;
+				Write(name, Named(first.Declarations[0].Init, name.Name, -1), false);
+				m_Next = save0;
 			}
 
 			Expr(f.Right, state);

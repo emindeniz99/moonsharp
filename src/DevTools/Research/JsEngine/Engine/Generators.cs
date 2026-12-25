@@ -17,6 +17,7 @@ namespace JsEngine
 		public int Target; // the register that gets what it goes on with; after a yield the next one gets the ResumeMode
 		public bool Awaits; // it waits for a promise and not for next()
 		public GeneratorState State;
+		public bool IsResult; // what it gave is the result object of the iterator of a yield*
 		public JsObject Promise; // of an async function
 		public Rows<GeneratorRequest> Requests; // of an async generator
 
@@ -77,6 +78,7 @@ namespace JsEngine
 			{
 				case Op.Yield:
 					m_Result = Stack[bp + i.B];
+					g.IsResult = i.N != 0 && Stack[bp + i.B + 2].IsUndefined;
 					g.Awaits = false;
 					break;
 				case Op.Await:
@@ -216,7 +218,7 @@ namespace JsEngine
 			if (g.Requests != null)
 				return FailType("a method of a generator was called on an async one");
 
-			return Resume(g, mode, Argument(at, count, 0), to, out done) && IteratorResult(to, done);
+			return Resume(g, mode, Argument(at, count, 0), to, out done) && (!done && g.IsResult || IteratorResult(to, done));
 		}
 
 		// ---- async generators ----
@@ -356,6 +358,24 @@ namespace JsEngine
 			Value received = Stack[value], self = Stack[state];
 			Stack[value + 2].SetBoolean(false);
 
+			var inner = self.IsObject ? ((PlainObject)self.Object).Data as Generator : null;
+
+			// A generator in a generator hands on the object that a yield* in it hands on.
+			if (inner != null && inner.Requests == null && mode == ResumeMode.Next && Stack[state + 1].IsFunction && ReferenceEquals(((JsFunction)Stack[state + 1].Object).Native, s_GeneratorNext))
+			{
+				bool done;
+
+				if (!Resume(inner, mode, received, value, out done))
+					return false;
+
+				if (done)
+					Stack[value + 2].SetBoolean(true);
+				else if (inner.IsResult)
+					Stack[value + 2].SetEmpty(Tag.Undefined);
+
+				return true;
+			}
+
 			if (mode == ResumeMode.Next && received.IsUndefined && Stack[state + 1].IsFunction && ((JsFunction)Stack[state + 1].Object).Native != null || Stack[state + 1].IsNumber && mode == ResumeMode.Next)
 			{
 				int step = StepIterator(state, value, true);
@@ -413,13 +433,17 @@ namespace JsEngine
 			if (!Get(ref result, NameDone, value + 2))
 				return false;
 
-			Stack[value + 2].SetBoolean(Stack[value + 2].Truthy);
+			// Nobody asks for the value of a step that is not the last: the object goes out as it is.
+			if (Stack[value + 2].Truthy)
+				Stack[value + 2].SetBoolean(true);
+			else
+				Stack[value + 2].SetEmpty(Tag.Undefined);
 
 			// The end of throw() is the end of yield*, that of return() is a return of this function too.
 			if (mode == ResumeMode.Throw)
 				Stack[value + 1].SetNumber((int)ResumeMode.Next);
 
-			return Get(ref result, NameValue, value);
+			return Stack[value + 2].IsUndefined || Get(ref result, NameValue, value);
 		}
 
 		// The same in an async generator, in two halves, with an await of Stack[value] between them. The iterator is one of OpenAsync.

@@ -108,7 +108,7 @@ namespace JsEngine
 		StartAsync, // makes the promise of this async function
 		AsyncDelegate, // the same in an async generator: R(B) = what to await, for an iterator of AsyncOpen
 		AsyncDelegated, // R(B), awaited, = the value; R(A + 3) = whether it has ended
-		Delegate,   // a step of yield* over the iterator R(A) with R(B), R(B + 1) as Yield left them; R(B + 2) = whether it has ended
+		Delegate,   // a step of yield* over the iterator R(A) with R(B), R(B + 1) as Yield left them; R(B + 2) = whether it has ended, or undefined: R(B) is the object of the iterator, for a Yield with N = 1
 		AsyncOpen,  // R(A) to R(A + 3) = an iterator for `for await`
 		AsyncNext,  // R(B) = what to await for the next value of R(A)
 		AsyncValue, // R(B), awaited, = the value; R(A + 3) = whether that was the end

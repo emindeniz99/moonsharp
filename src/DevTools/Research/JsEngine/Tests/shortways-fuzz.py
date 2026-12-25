@@ -1,6 +1,6 @@
 """shortways-fuzz.py COUNT SEED: random programs around the short ways of the loop and the library: destructuring, pairs, callbacks, push, Math, instanceof, weak maps, while a script
 changes functions of the library and puts them back. One file that gives a text."""
-import random, sys
+import json, random, sys
 R = random.Random(int(sys.argv[2])); P = R.choice
 def num(): return P(['1', '2', '0', '-1', '2.5', '-0', 'NaN', 'n', 'k', 'a', 'b', 'l.length', 'l[0]', 'o.x', 'n + k', 'a * 2', 'Math.floor(a / 2)', 'Math.max(a, b)', '(r.length, 3)', 'o.g', '+v', '7n === 7n'])
 def lit(): return P([num(), num(), '"s"', '"xy"', 'null', 'undefined', 'o', 'l', 'true', '[a, b]', '{ x: a }', '1n'])
@@ -57,5 +57,6 @@ let depth = 0; function show(x) { if (depth > 3) return ".."; depth++; try { if 
 print('const all = [];')
 for i in range(int(sys.argv[1])):
     body = '\n'.join('try { %s } catch (e) { r.push(e.constructor.name); }' % stat() for _ in range(R.randrange(6, 16)))
-    print('all.push((() => {\n' + HEAD + body + '\n' + ' '.join('%s = old[%d];' % (t, k) for k, (t, f) in enumerate(patches)) + '\nfor (let i = 0; i < fs.length; i++) r.push(fs[i]());\nlet out = "%d: "; for (let i = 0; i < r.length; i++) out += show(r[i]) + ";"; return out.replaceAll("\\n", " ");\n})());' % i)
+    text = HEAD + body + '\n' + ' '.join('%s = old[%d];' % (t, k) for k, (t, f) in enumerate(patches)) + '\nfor (let i = 0; i < fs.length; i++) r.push(fs[i]());\nlet out = ""; for (let i = 0; i < r.length; i++) out += show(r[i]) + ";"; return out.replaceAll("\\n", " ");'
+    print('try { all.push("%d: " + new Function(%s)()); } catch (e) { all.push("%d: " + e.name); }' % (i, json.dumps(text), i))
 print('all.join("\\n");')

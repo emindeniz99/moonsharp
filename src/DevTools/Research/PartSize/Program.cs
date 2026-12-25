@@ -38,8 +38,16 @@ static class Program
 					{
 						method.Body = new MethodBody(method);
 						ILProcessor il = method.Body.GetILProcessor();
-						il.Emit(OpCodes.Ldnull);
-						il.Emit(OpCodes.Throw);
+
+						// High stripping takes what comes after a call that always throws for dead code. So a setup of a part that is named by its file returns.
+						if (files.Length > 0 && method.ReturnType.FullName == "System.Void")
+							il.Emit(OpCodes.Ret);
+						else
+						{
+							il.Emit(OpCodes.Ldnull);
+							il.Emit(OpCodes.Throw);
+						}
+
 						emptied++;
 					}
 					else if (uses.Contains("System.Linq.Enumerable"))

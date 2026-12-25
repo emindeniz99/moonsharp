@@ -11,7 +11,7 @@ Copy the three files of [types](types) to the folder with the scripts:
 |---|---|
 | `tsconfig.json` | the settings below. VS Code reads it by itself |
 | `engine.d.ts` | what the engine has besides the language's library: `console`, `queueMicrotask`, `Error.captureStackTrace`, `import.meta.url` |
-| `timers.d.ts` | `setTimeout` and its like. The engine has none: delete the file if your host does not define them |
+| `timers.d.ts` | `setTimeout` and its like. The engine has them; the host makes their time pass with `Engine.Tick` (`JsGame` in Unity does) |
 
 What your host defines goes into a file of your own beside them:
 
@@ -35,7 +35,7 @@ Then `npx -p typescript@5.9.3 tsc -p .` in that folder checks all scripts and wr
 
 `strict` is a matter of taste; the engine does not care.
 
-Big integers are there only if the host calls `Library.BigInts.Install(runtime)`; `1n` passes the check without it too. The typed arrays and `ArrayBuffer` are there only if the host calls `Library.Buffers.Install(runtime)`. If yours does not, delete `"ES2017.TypedArrays"`, `"ES2017.ArrayBuffer"`, `"ES2024.ArrayBuffer"` and `"ESNext.Float16"`;
+Big integers are there only if the host adds `JsLibrary.BigIntegers` to `EngineOptions.Libraries`; `1n` passes the check without it too. The typed arrays and `ArrayBuffer` are there only if it adds `JsLibrary.TypedArrays`. If yours does not, delete `"ES2017.TypedArrays"`, `"ES2017.ArrayBuffer"`, `"ES2024.ArrayBuffer"` and `"ESNext.Float16"`;
 `tsc` still knows the old names, since they are part of ES5.
 
 ## Where tsc says yes and the engine no

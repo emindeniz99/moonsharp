@@ -21,3 +21,4 @@ seedrandom 3.0.5 seedrandom.js sha512-8OwmbklUNzwezjGInmZ+2clQmExQPvomqjL7LFqOYq
 underscore 1.13.7 underscore-umd.js sha512-GMXzWtsc57XAtguZgaQViUOzs0KTkk8ojr3/xAxXLITqf/3EMwxC0inyETfDFjH/Krbhuep0HNbbjI9i/q3F3g==
 xstate 4.38.3 dist/xstate.js sha512-SH7nAaaPQx57dx6qvfcIgqKRXIh4L0A1iYEqim4s1u7c9VoCgzZc+63FY90AKU4ZzOC2cfJzTnpO4zK7fCUzzw==
 zod 3.23.8 lib/index.umd.js sha512-XBx9AXhXktjUqnepgTiE5flcKIYWi/rme0Eaj+5Y0lftuGBq+jyRu/md4WnuxqgP1ubdpNCsYEYPxrzVHD8d6g==
+jz 1.0.3 dist/jz.js sha512-TCfANdKAxB8buf+XRWDjTksGMFTVEFRUSuni2kvh62JQT77SVMK6pHueHUeYWjZh4iKCM+xTXWKZphvHZk8g1A==

@@ -557,7 +557,7 @@ userdata now keeps its last two bound callbacks and returns them again, so:
 ```lua
 print(obj.Method == obj.Method)          -- before: false   now: true
 print(rawequal(obj.Method, obj.Method))  -- before: false   now: true
-print(obj.Method == other.Method)        -- false, as before
+print(obj.Method == other.Method)        -- before: false   now: false
 ```
 
 The kept callback is read-only and is dropped when the descriptor's members
@@ -592,7 +592,7 @@ enum returned a userdata wrapping the bare underlying number (a boxed
 number and never compared equal to the enum's members:
 
 ```lua
-print(MyFlags.flagsOr(MyFlags.A, MyFlags.B))                  -- before: 3      now: A, B
+print(MyFlags.flagsOr(MyFlags.A, MyFlags.B))                  -- before: 3      now: AB
 print(MyFlags.flagsOr(MyFlags.A, MyFlags.B) == MyFlags.AB)    -- before: false  now: true
 ```
 

@@ -181,7 +181,8 @@ for (const name of names.length ? names : ["chromium"]) {
       await page.evaluate(() => { const e = window.playground.editor; e.value = e.value.replace("return 0 end", "return 0"); });
       await page.waitForFunction(() => document.getElementById("problem").textContent !== "");
       await page.mouse.move(5, 5);
-      await page.screenshot({ path: `${shots}/editor-${name}.png`, fullPage: true });
+      await page.locator("section.editor").screenshot({ path: `${shots}/browser-editor-${name}.png` });
+      await page.locator("section.results").screenshot({ path: `${shots}/browser-tests-${name}.png` });
     }
     await page.context().close();
 

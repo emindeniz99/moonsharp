@@ -23,6 +23,10 @@ Choose the sample "a game's rule, with tests".
 
 Scripts run in the page, on the same interpreter as in the game. Nothing is sent to a server, so saving a script is up to your page.
 
+![The editor with a rule of a game: an "end" is missing, the line below has a red mark, and its text is under the editor](images/browser-editor.png)
+
+![The tab Tests with the suite, and six cases of which one failed: expected 40, got 30](images/browser-editor-tests.png)
+
 ## What it cannot do
 
 - **Call the game's C# classes.** There is no Unity in the page. A script that says `player:Heal(20)` needs a stand-in: a Lua table with the methods that the rule calls. A test then

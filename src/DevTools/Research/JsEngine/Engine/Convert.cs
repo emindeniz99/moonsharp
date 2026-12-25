@@ -100,6 +100,7 @@ namespace JsEngine
 					d = 0;
 					return true;
 				case Tag.Undefined:
+				case Tag.Hole: // only damaged bytecode has it in a register; below it would never end
 					return true;
 				case Tag.String:
 				case Tag.Rope:

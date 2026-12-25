@@ -86,6 +86,18 @@ static class App
 		if (args[0] == "cases") // FILE FIRST: Tests/typescript-cases
 			return Cases.Run(args[1], int.Parse(args[2]));
 
+		if (args[0] == "damage") // COUNT SEED FILE...
+			return Damage.Run(int.Parse(args[1]), int.Parse(args[2]), args.AsSpan(3).ToArray());
+
+		if (args[0] == "hidden") // ROUNDS SEED
+			return Damage.Hidden(int.Parse(args[1]), int.Parse(args[2]));
+
+		if (args[0] == "instructions") // what Tests/bytecode.sh compares with bytecode-version.txt
+		{
+			Console.WriteLine("version " + Bytecode.Version + "\n" + string.Join(" ", Enum.GetNames(typeof(Op))) + "\n" + string.Join(" ", Bytecode.Forms) + "\n" + string.Join(" ", Runtime.MathNames));
+			return 0;
+		}
+
 		long began = Stopwatch.GetTimestamp();
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);

@@ -326,6 +326,7 @@ with `UNITY_DATA` also with Unity's own compilers and assemblies, which are neve
 
 ```text
 CompiledScript.Run(): public JsValue
+CompiledScript.Save(Stream stream, JsBytecode parts = 1): public void
 CompiledScript: sealed class
 ConsoleLevel.Debug:  = 0
 ConsoleLevel.Error:  = 4
@@ -336,11 +337,14 @@ ConsoleLevel: enum : int
 Engine..ctor(): public constructor
 Engine..ctor(EngineOptions options): public constructor
 Engine.Attach(object o, JsValue type): public JsValue
+Engine.CanLoad(byte[] bytes): public static bool
 Engine.Compile(string code, string fileName = "script.js"): public CompiledScript
+Engine.CompileModule(string code, string name): public CompiledScript
 Engine.Dispose(): public void
 Engine.Export(object o): public JsValue
 Engine.Global: public JsValue { get; }
 Engine.Import(string specifier): public JsValue
+Engine.Load(byte[] bytes): public CompiledScript
 Engine.NewArray(): public JsValue
 Engine.NewBytes(ArraySegment<byte> bytes): public JsValue
 Engine.NewFunction(string name, JsCallback callback): public JsValue
@@ -370,6 +374,10 @@ JsArguments.Engine: public Engine { get; }
 JsArguments.Item[int index]: public JsValue { get; }
 JsArguments.This: public JsValue { get; }
 JsArguments: ref struct
+JsBytecode.Code:  = 0
+JsBytecode.Places:  = 1
+JsBytecode.Source:  = 2
+JsBytecode: enum : int
 JsCallback: delegate JsValue (JsArguments arguments)
 JsException.Column: public int { get; }
 JsException.ErrorText: public string { get; }
@@ -405,7 +413,9 @@ JsPromise.Reject(string message): public void
 JsPromise.Resolve(JsValue result = default): public void
 JsPromise.Value: public JsValue { get; }
 JsPromise: sealed class
+JsSource..ctor(string name, byte[] bytecode): public constructor
 JsSource..ctor(string name, string code): public constructor
+JsSource.Bytecode: public byte[] { get; }
 JsSource.Code: public string { get; }
 JsSource.Name: public string { get; }
 JsSource: sealed class

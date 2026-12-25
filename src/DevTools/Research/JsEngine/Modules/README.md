@@ -9,6 +9,7 @@ var engine = new Engine(new EngineOptions { Libraries = { JsTemporal.Library } }
 | Module | Line | Symbol in Unity | |
 |---|---|---|---|
 | [Temporal](Temporal/README.md) | `JsTemporal.Library` | `JSENGINE_TEMPORAL` | dates and times |
+| [SourceMaps](SourceMaps/README.md) | `JsSourceMaps.Library` | `JSENGINE_SOURCEMAPS` | errors, profiles and the debugger name the files before the bundler |
 
 **In Unity** a module is off. *Project Settings > JavaScript Engine* has a tick for each: it sets the module's scripting define symbol for all platforms, and Unity compiles the assembly only with it. The tick is all
 that a game needs: `JsGame` gives the module to its engine. Without it a script that says `Temporal` gets an error, and the Console says which tick is missing. The line above is for an engine of one's own,

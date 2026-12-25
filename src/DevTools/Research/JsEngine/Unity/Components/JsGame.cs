@@ -194,6 +194,10 @@ namespace JsEngine
 
 		static JsSource Load(string specifier, string importer)
 		{
+#if UNITY_EDITOR
+			if (specifier.EndsWith(".map", StringComparison.Ordinal))
+				return ReadMap(ModulePaths.For(specifier, importer)[0]);
+#endif
 			foreach (string path in ModulePaths.For(specifier, importer))
 			{
 				string code;

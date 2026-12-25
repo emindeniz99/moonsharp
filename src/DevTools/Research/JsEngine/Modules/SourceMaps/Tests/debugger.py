@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """debugger.py [DLL]: an editor that has the files of bundle/src stops and steps in them, while bundle/game.js runs, which esbuild made of them."""
-import os, subprocess, sys, time
+import json, os, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "../../../Tests"))
@@ -66,6 +66,17 @@ check("its text", c.get("source", sourceReference=source["sourceReference"], sou
 check("the path that the editor has", place(c)[1], "/elsewhere/src/enemy.ts")
 c.get("disconnect")
 process.wait(20)
+
+# The second line is one that a bundler added: a step goes over it.
+with tempfile.TemporaryDirectory() as added:
+    map = {"version": 3, "sources": ["a.ts"], "names": [], "mappings": "AAAA;A;AAEA"}
+    with open(os.path.join(added, "b.js"), "w") as f:
+        f.write("globalThis.a = 1;\nglobalThis.b = 2;\nglobalThis.c = 3;\n//# sourceMappingURL=data:application/json," + json.dumps(map, separators=(",", ":")).replace('"', "%22"))
+    process, c = start(None, {"/x/a.ts": [{"line": 1}]}, os.path.join(added, "b.js"))
+    c.event("stopped")
+    check("code that a bundler added", (place(c)[1:3], c.go("next"), place(c)[1:3]), (("/x/a.ts", 1), "step", ("/x/a.ts", 3)))
+    c.get("disconnect")
+    process.wait(20)
 
 print(f"debugger: {count} checks, " + ("some failed" if bad else "all as expected"))
 sys.exit(bad)

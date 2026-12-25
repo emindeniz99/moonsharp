@@ -115,6 +115,7 @@ static class Host
 		Is("e.stack in a script", Error("function a(b){null.x}try{a()}catch(e){throw e.stack.split('\\n')[1]}" + Inline(s_Map)).ErrorText, "    at spawn (src/enemy.ts:11:3)");
 		Is("a class", Error("class t{b(){null.x}}new t().b()" + Inline(Json(Mappings(new[] { new[] { 0, 0, 0, 0, 0, -1 }, new[] { 0, 6, 0, 0, 6, 0 }, new[] { 0, 7, 0, 0, 9, -1 } }), names: "\"Enemy\""))).ScriptStack.Split('\n')[1], "    at Enemy.b (src/enemy.ts:1:10)");
 		Is("a name that a bundler gave back", Error("class t{static{Object.defineProperty(this,'name',{value:'Enemy'})}static b(){null.x}}t.b()").ScriptStack.Split('\n')[1], "    at Enemy.b (dist/game.js:1:83)");
+		Is("a function without a name", Error("var q={};q.b=()=>{null.x};q.b()" + Inline(Json(Mappings(new[] { new[] { 0, 0, 0, 0, 0, -1 }, new[] { 0, 26, 0, 5, 0, 0 } })))).ScriptStack.Split('\n')[1], "    at spawn (src/enemy.ts:1:1)");
 		Is("a limit", Place("for(;;);" + Inline(Json(Mappings(new[] { new[] { 0, 0, 0, 6, 0, -1 } }))), null, 50), "Truesrc/enemy.ts:7:1");
 
 		// ---- where the map is from, and when ----

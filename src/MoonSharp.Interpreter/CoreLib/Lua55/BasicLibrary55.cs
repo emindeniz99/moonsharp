@@ -164,7 +164,10 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			StringBuilder message = new StringBuilder();
 
 			for (int i = 0; i < Math.Max(1, args.Count); i++)
+			{
 				LongText.Append(message, Library55.String(args, i, "warn"));
+				executionContext.CheckBuffer(message.Length);
+			}
 
 			if (args.Count == 1 && message.Length > 0 && message[0] == '@')
 			{

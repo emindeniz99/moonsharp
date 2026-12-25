@@ -67,9 +67,30 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 		static readonly char[] s_Specials = "^$*+?.([%-".ToCharArray();
 
-		internal static bool HasNoSpecials(string text)
+		// Characters of a pattern between two reports of the work, a power of two. A pattern can have a hundred million.
+		const int Piece = 1024;
+
+		static void Report(Script script)
 		{
-			return text.IndexOfAny(s_Specials) < 0;
+			script.TableWork(Piece >> 3);
+		}
+
+		internal static bool HasNoSpecials(Script script, string text)
+		{
+			// Faster by far than a look at each character for its meaning.
+			const int Many = 64 * Piece;
+
+			for (int at = 0; ; at += Many)
+			{
+				int left = text.Length - at;
+
+				if (text.IndexOfAny(s_Specials, at, Math.Min(left, Many)) >= 0)
+					return false;
+				if (left <= Many)
+					return true;
+
+				script.TableWork(Many >> 4);
+			}
 		}
 
 		static bool[] AnyCharacter()
@@ -153,22 +174,38 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			return set;
 		}
 
+		/// <summary>
+		/// Takes a pattern apart. A mistake in it is no error yet: the matcher raises it.
+		/// </summary>
+		internal static LuaPatternCode Make(Script script, string text, bool anchors)
+		{
+			script.PatternBytes = 0;
+
+			try
+			{
+				return new LuaPatternCode(script, text, anchors);
+			}
+			finally
+			{
+				script.PatternBytes = 0; // also when a stop or the memory limit ends it
+			}
+		}
+
 		/// <param name="script">The script that uses the pattern: it is charged for the memory, and has the classes of its
 		/// version of Lua.</param>
 		/// <param name="text">The pattern.</param>
 		/// <param name="anchors">Whether a '^' at its start is an anchor.</param>
-		internal LuaPatternCode(Script script, string text, bool anchors)
+		LuaPatternCode(Script script, string text, bool anchors)
 		{
 			bool lua55 = script.Lua55;
 			var items = new Item[8];
 			Text = text;
 			Anchors = anchors;
-			IsPlain = HasNoSpecials(text);
-			script.TableWork(text.Length >> 3);
-			script.PatternBytes = 0;
+			IsPlain = HasNoSpecials(script, text);
+			script.TableWork(Math.Min(text.Length, Piece) >> 3);
 			Take(script, 160 + 2L * text.Length + ItemBytes * items.Length);
 
-			int p = 0, n = 0, open = 0, deep = 0;
+			int p = 0, n = 0, open = 0, deep = 0, report = Piece;
 			// The captures that are open, or closed, or positions: the ones that ')' and %1 look at.
 			uint unfinished = 0;
 
@@ -180,6 +217,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 			for (; p < text.Length && Error == null; n++)
 			{
+				if (p >= report)
+				{
+					Report(script);
+					report = p + Piece;
+				}
+
 				if (n + 1 == items.Length)
 				{
 					Take(script, (long)ItemBytes * items.Length);
@@ -331,7 +374,10 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 
 					// The characters up to the next one that means something, without the last one before a suffix.
 					while (end < text.Length && !IsSpecial(text[end]))
-						end++;
+					{
+						if ((++end & (Piece - 1)) == 0)
+							Report(script);
+					}
 
 					if (end < text.Length && IsSuffix(text[end]))
 						end--;
@@ -359,12 +405,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			items[n].Suffix = '\0';
 
 			Items = items;
-			script.PatternBytes = 0;
 			Captures = open;
 			CanFail = Error != null || unfinished != 0 || deep >= MaxCalls - 1;
 
 			for (int k = n; k >= 0; k--)
 			{
+				if ((k & (Piece - 1)) == Piece - 1)
+					Report(script);
+
 				ref Item item = ref items[k];
 
 				if (item.Kind <= Kind.Text && (item.Suffix == '\0' || item.Suffix == '+'))
@@ -395,7 +443,7 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		int Bracket(Script script, ref Item item, int start, ref string error)
 		{
 			bool lua55 = script.Lua55;
-			int end = start + 1;
+			int end = start + 1, report = end + Piece;
 
 			if (end < Text.Length && Text[end] == '^')
 				end++;
@@ -408,6 +456,12 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 					error = "malformed pattern (missing ']')";
 					return end;
 				}
+
+				if (end >= report)
+				{
+					Report(script);
+					report = end + Piece;
+				}
 			}
 			while (Text[end] != ']');
 
@@ -419,9 +473,14 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 			bool negated = Text[start + 1] == '^';
 			var set = new bool[256];
 			bool far = false;
+			int seen = 0;
+			script.TableWork(16); // 256 places
 
 			for (int p = negated ? start + 2 : start + 1; p < end; p++)
 			{
+				if ((++seen & (Piece - 1)) == 0)
+					Report(script);
+
 				char from = Text[p], to = from;
 
 				if (from == Esc)
@@ -466,15 +525,18 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 		/// <summary>
 		/// Whether the set <paramref name="item"/> has <paramref name="c"/>, a character from 256 on.
 		/// </summary>
-		internal bool HasFar(ref Item item, char c)
+		internal bool HasFar(ref Item item, char c, LuaPatterns matcher)
 		{
 			if (item.Far != Far.Look)
 				return item.Far == Far.Inside;
 
 			bool negated = Text[item.Index + 1] == '^';
 
-			for (int p = negated ? item.Index + 2 : item.Index + 1; p < item.End; p++)
+			for (int p = negated ? item.Index + 2 : item.Index + 1, seen = 1; p < item.End; p++, seen++)
 			{
+				if ((seen & (Piece - 1)) == 0)
+					matcher.Step(Piece >> 3);
+
 				char from = Text[p], to = from;
 
 				if (from == Esc)

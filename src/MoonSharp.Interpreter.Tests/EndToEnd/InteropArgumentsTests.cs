@@ -113,11 +113,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			return o == null ? "null" : o.GetType().Name + " " + o;
 		}
 
-		// An argument that cannot be converted names its parameter ("bad argument #1 'x' (string expected, got table)"),
+		// An argument that cannot be converted names its parameter ("bad argument #1 'x' to 'String' (string expected, got table)"),
 		// which the general conversion does not know ("cannot convert a table to a clr type System.String").
 		static string NoParameter(string result)
 		{
-			return result.StartsWith("error: bad argument #1 'x' (") && result.Contains(" expected, got ")
+			return result.StartsWith("error: bad argument #1 'x' ") && result.Contains(" expected, got ")
 				|| result.StartsWith("error: cannot convert a ") && !result.StartsWith("error: cannot convert a number") ? "error: no conversion" : result;
 		}
 
@@ -242,7 +242,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.DoString("sink:ParamStrings(none(), 'a')");
 				Assert.AreEqual(",a", string.Join(",", (string[])sink.Got));
 				s.DoString("sink:Int(1)");
-				Assert.AreEqual("bad argument #1 'x' (int expected, got no value)",
+				Assert.AreEqual("bad argument #1 'x' to 'Int' (int expected, got no value)",
 					Assert.Throws<ScriptRuntimeException>(() => s.DoString("sink:Int()")).Message);
 
 				s.DoString("sink:Dyn('x')");

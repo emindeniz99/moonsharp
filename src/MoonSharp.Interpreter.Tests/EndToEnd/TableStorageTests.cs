@@ -1449,6 +1449,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 					function(t) move(t, 2, #t + 1, 1) end,
 					function(t) move(t, 1, #t + 1, 0) end,
 					function(t) move(t, 3, #t + 2, 1) end,
+					function(t, k, v) move(t, k, k + 2, v % 10 + 1) end,
+					function(t, k, v) move({ v, v + 1 }, 1, 3, k, t) end,
+					function(t, k, v) move({ v, nil, v + 1 }, 1, 3, k, t) end,
+					function(t, k, v) move({ v }, 1, 4, #t, t) end,
 					function(t, k) t[k] = nil end,
 					function(t, k, v) t[k] = v end,
 					function(t, k, v) t[#t + 1] = v + 0.5 end,
@@ -1559,6 +1563,36 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			script.DoString("set()");
 			Assert.AreEqual("x", t.Get(7).String);
 			Assert.AreEqual(8, t.Get(8).Number);
+		}
+
+		[Test]
+		public void ListOfNumbers_ClearedByTheHost()
+		{
+			var script = new Script(CoreModules.Preset_Complete);
+			Table t = script.DoString("t = { 1, 2, 3 } return t").Table;
+			t.Clear();
+			Assert.AreEqual(0, t.Length);
+			Assert.AreEqual(0, t.Pairs.Count());
+			Assert.AreEqual("nil nil 0", script.DoString("return tostring(t[1]) .. ' ' .. tostring(next(t)) .. ' ' .. #t").String);
+			Assert.AreEqual("x 0.5 2", script.DoString("t[1] = 'x' t[2] = 0.5 return t[1] .. ' ' .. t[2] .. ' ' .. #t").String);
+
+			script.DoString("u = {} for i = 1, 100000 do u[i] = i end");
+			long held = script.MeasureMemory();
+			script.Globals.Get("u").Table.Clear();
+			Assert.Less(script.MeasureMemory(), held - 700000, "the numbers are gone");
+		}
+
+		// Behind the end of a list there is nothing, also where the array has room for more numbers.
+		[EveryLuaVersion]
+		[Test]
+		public void ListOfNumbers_HasNothingBehindItsEnd()
+		{
+			Assert.AreEqual("nil nil nil 3", new Script(CoreModules.Preset_Complete).DoString(@"
+				local t, i = {}, 4
+				for k = 1, 3 do t[k] = k end
+				local n = 0
+				for _ in ipairs(t) do n = n + 1 end
+				return tostring(t[4]) .. ' ' .. tostring(t[i]) .. ' ' .. tostring(rawget(t, i)) .. ' ' .. n").String);
 		}
 	}
 }

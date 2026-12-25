@@ -112,7 +112,14 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 					return Context.Call(Order, a.ToDynValue(), b.ToDynValue()).CastToBool();
 
 				if (a.Type == DataType.String && b.Type == DataType.String)
-					return string.CompareOrdinal((string)a.Object, (string)b.Object) < 0;
+				{
+					string x = (string)a.Object, y = (string)b.Object;
+
+					if (x != null && y != null && x.Length >= 1024 && y.Length >= 1024)
+						Context.StringWork(System.Math.Min(x.Length, y.Length));
+
+					return string.CompareOrdinal(x, y) < 0;
+				}
 
 				return TableModule.LessThanOther(Context, a, b);
 			}
@@ -284,7 +291,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			LuaValue value = args.GetLuaValue(args.Count - 1);
 
 			if (position < end)
-				t.Table.LeaveListFor(ref value, 0);
+				t.Table.LeaveListFor(ref value);
 
 			for (long i = end; i > position; i--)
 			{
@@ -319,8 +326,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			LuaValue removed = Get(executionContext, t, position);
 			LuaValue nil = LuaValue.Nil;
 
-			if (position < size)
-				t.Table.LeaveListFor(ref nil, (int)size);
+			if (position < size && !t.Table.CanLose(size))
+				t.Table.LeaveListFor(ref nil);
 
 			for (; position < size; position++)
 			{
@@ -406,6 +413,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				LongText.CheckLength(text.Length + (long)s.Length + separator.Length);
 				LongText.Append(text, s);
 
+				executionContext.StringWork(s.Length + separator.Length);
 				executionContext.CheckBuffer(text.Length);
 
 				// Not in the condition of the loop: the last position can be the largest integer.
@@ -442,12 +450,8 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 				// Backwards when the ranges overlap and the target is behind the source.
 				bool forward = to > end || to <= from || target.Table != source.Table;
 
-				// table.move(t, 2, #t + 1, 1) stores a nil last.
-				if (to < from && target.Table == source.Table && end <= int.MaxValue)
-				{
-					LuaValue last = source.Table.RawGetValue((int)end);
-					source.Table.LeaveListFor(ref last, from - to == 1 && to > 0 && last.IsNil() ? source.Table.Length : 0);
-				}
+				if (!target.Table.KeepsListFor(source.Table, from, end))
+					LeaveListFor(executionContext, target.Table, to, source.Table, from, count);
 
 				for (long k = 0; k < count; k++)
 				{
@@ -460,6 +464,43 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			}
 
 			return target;
+		}
+
+		// A value of another kind ends the form in which the target keeps a list of numbers, and that takes memory. So it comes before
+		// the first store: a refusal in the middle would have overwritten values. The nil that table.move(t, 2, #t + 1, 1) stores last takes none.
+		static void LeaveListFor(ScriptExecutionContext executionContext, Table target, long to, Table source, long from, long count)
+		{
+			long length = target.Length;
+			bool gap = false;
+
+			// A key below 1 is one beside the list, which cannot lose its last value then.
+			bool loses = to >= 1 && target.CanLose(length);
+
+			if (to > length || to + (count - 1) < 1)
+				return;
+
+			for (long k = to < 1 ? 1 - to : 0; k < count; k++)
+			{
+				LuaValue key = Key(from + k);
+				LuaValue value = source.RawGetValue(ref key);
+
+				// Behind the list a nil changes nothing, but any value after it ends the form. An __index can give one of any kind.
+				if ((to + k > length || (loses && to + k == length)) && value.Type == DataType.Nil && source.MetaTable == null)
+				{
+					gap = true;
+				}
+				else
+				{
+					if (gap)
+						value = LuaValue.Nil;
+
+					if (target.LeaveListFor(ref value))
+						return;
+				}
+
+				if ((k & 1023) == 1023)
+					executionContext.LibraryWork(1024);
+			}
 		}
 
 		static DynValue create(ScriptExecutionContext executionContext, CallbackArguments args)

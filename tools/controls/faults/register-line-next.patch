@@ -3,15 +3,18 @@ Test: unit CompilerFusionTests.Arithmetic_ErrorsReportTheirLine REGISTER_VM=1
 Test: unit CompilerFusionTests.Arithmetic_ErrorsReportTheirLine REGISTER_VM=1 MOONSHARP_TEST_LUA=5.2
 
 diff --git a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-index ecc283c0..79132e6c 100644
 --- a/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
 +++ b/src/MoonSharp.Interpreter/Execution/VM/Processor/Processor_Registers.cs
-@@ -80,7 +80,7 @@ namespace MoonSharp.Interpreter.Execution.VM
+@@ -78,11 +78,11 @@ namespace MoonSharp.Interpreter.Execution.VM
+ 			for (; level < m_ExecutionStack.Count; level++)
+ 			{
  				ref CallStackItem frame = ref m_ExecutionStack.Peek(level);
  
  				if ((frame.Flags & CallStackItemFlags.RegisterFrame) != 0)
--					return frame.Function.Register.Stack[Math.Max(frame.SavedPc - 1, 0)];
-+					return frame.Function.Register.Stack[Math.Min(frame.SavedPc, frame.Function.Register.Stack.Length - 1)];
+-					return frame.Function.Chunk.SourceAt(frame.Function.Register.Sources[Math.Max(frame.SavedPc - 1, 0)]);
++					return frame.Function.Chunk.SourceAt(frame.Function.Register.Sources[Math.Min(frame.SavedPc, frame.Function.Register.Sources.Length - 1)]);
  			}
  
- 			return address;
+ 			return null;
+ 		}
+ 

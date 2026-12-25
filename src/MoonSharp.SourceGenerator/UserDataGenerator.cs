@@ -146,6 +146,7 @@ namespace MoonSharp.SourceGenerator
 				if (Delegates.WhyNotAdapted(d, compilation) == null)
 					delegates.Add(d);
 
+			var collections = new SortedSet<string>(Collections.UsedBy(plans, compilation), System.StringComparer.Ordinal);
 			var helpers = new Helpers(known);
 
 			foreach (TypePlan plan in plans)
@@ -158,7 +159,7 @@ namespace MoonSharp.SourceGenerator
 					context.AddSource(plan.HintName.Replace(".g.cs", ".Struct.g.cs"), SourceText.From(Emitter.EmitStructPartial(plan, helpers, known), Encoding.UTF8));
 			}
 
-			context.AddSource("MoonSharp.GeneratedUserData.g.cs", SourceText.From(Emitter.EmitRegistry(plans, registerByReflection, delegates.OrderBy(d => d.ToDisplayString(Names.Fq), System.StringComparer.Ordinal).ToList(), helpers), Encoding.UTF8));
+			context.AddSource("MoonSharp.GeneratedUserData.g.cs", SourceText.From(Emitter.EmitRegistry(plans, registerByReflection, delegates.OrderBy(d => d.ToDisplayString(Names.Fq), System.StringComparer.Ordinal).ToList(), collections, helpers), Encoding.UTF8));
 		}
 
 		/// <summary>InteropAccessMode.Default.</summary>

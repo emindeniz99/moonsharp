@@ -1,7 +1,6 @@
 JsIntl 1 language ar
 CLDR 48.2.0. Copyright © 2004-2025 Unicode, Inc. Unicode License v3, https://www.unicode.org/license.txt
-script=Arab
-=ar=ar-001 ar-EH
+=ar=ar-001
 
 c.AED=د.إ.‏
 c.AFN=AFN|؋
@@ -304,6 +303,7 @@ g.a=ص|م
 g.a4=ص|م
 g.a5=ص|م
 g.append.Day={0} ({2}: {1})
+g.append.Day-Of-Week={0} {1}
 g.append.Era={1} {0}
 g.append.Hour={0} ({2}: {1})
 g.append.Minute={0} ({2}: {1})
@@ -336,10 +336,10 @@ g.i.MMMM=M:LLLL–LLLL
 g.i.MMMd=d:d–d MMM|M:d MMM – d MMM
 g.i.Md=d:d‏/M – d‏/M|M:d‏/M – d‏/M
 g.i.d=d:d–d
-g.i.h=a:h a – h a|h:h–h a
+g.i.h=a:h a – h a|h:h–h a
 g.i.hm=a:h:mm a – h:mm a|h:h:mm–h:mm a|m:h:mm–h:mm a
 g.i.hmv=a:h:mm a – h:mm a v|h:h:mm–h:mm a v|m:h:mm–h:mm a v
-g.i.hv=a:h a – h a v|h:h–h a v
+g.i.hv=a:h a – h a v|h:h–h a v
 g.i.y=y:y–y
 g.i.yM=M:M‏/y – M‏/y|y:M‏/y – M‏/y
 g.i.yMEd=d:E، dd‏/MM‏/y – E، dd‏/MM‏/y|M:E، d‏/M‏/y – E، d‏/M‏/y|y:E، d‏/M‏/y – E، d‏/M‏/y
@@ -348,6 +348,7 @@ g.i.yMMMEd=d:E، d – E، d MMM، y|M:E، d MMM – E، d MMM، y|y:E، d MMM y
 g.i.yMMMM=M:MMMM – MMMM y|y:MMMM y – MMMM y
 g.i.yMMMd=d:d–d MMM y|M:d MMM – d MMM y|y:d MMM y – d MMM y
 g.i.yMd=d:d‏/M‏/y – d‏/M‏/y|M:d‏/M‏/y – d‏/M‏/y|y:d‏/M‏/y – d‏/M‏/y
+g.names=Month:الشهر|Day:يوم|Hour:الساعات|Minute:الدقائق|Second:الثواني
 g.s.Bh=h B
 g.s.Bhm=h:mm B
 g.s.Bhms=h:mm:ss B
@@ -358,7 +359,7 @@ g.s.EBhms=E h:mm:ss B
 g.s.EHm=E HH:mm
 g.s.EHms=E HH:mm:ss
 g.s.Ed=E، d
-g.s.Eh=E h a
+g.s.Eh=E h a
 g.s.Ehm=E h:mm a
 g.s.Ehms=E h:mm:ss a
 g.s.Gy=y G
@@ -384,12 +385,12 @@ g.s.MMMd=d MMM
 g.s.MMdd=dd‏/MM
 g.s.Md=d‏/M
 g.s.d=d
-g.s.h=h a
+g.s.h=h a
 g.s.hm=h:mm a
 g.s.hms=h:mm:ss a
 g.s.hmsv=h:mm:ss a v
 g.s.hmv=h:mm a v
-g.s.hv=h a v
+g.s.hv=h a v
 g.s.ms=mm:ss
 g.s.y=y
 g.s.yM=M‏/y
@@ -450,6 +451,7 @@ r.s.second.past=one:قبل ثانية واحدة|two:قبل ثانيتين|few:�
 r.s.week.future=one:خلال أسبوع واحد|two:خلال {0} أسبوعين|few:خلال {0} أسابيع|many:خلال {0} أسبوعًا|other:خلال {0} أسبوع
 range.arab={0}–{1}|~{0}
 range.latn={0}–{1}|~{0}
+region=EG
 sci.arab=#E0
 sci.latn=#E0
 short.arab.few=0 آلاف|00 ألف|000 ألف|0 مليون|00 مليون|000 مليون|0 مليار|00 مليار|000 مليار|0 ترليون|00 ترليون|000 ترليون
@@ -572,79 +574,101 @@ u.s.pound=رطل|other:{0} رطل|per:{0}/رطل
 u.s.second=ثانية|other:{0} ث|per:{0}/ث
 u.s.week=أسبوع|one:أسبوع|two:أسبوعان|few:{0} أسابيع|many:{0} أسبوعًا|other:{0} أسبوع|per:{0}/أ
 u.s.year=سنة|one:سنة واحدة|two:سنتان|few:{0} سنوات|other:{0} سنة|per:{0}/سنة
+zn.Etc/UTC=|التوقيت العالمي المنسق|||UTC|
 zone=+HH:mm|-HH:mm|غرينتش{0}|غرينتش|توقيت {0}|توقيت {0} الصيفي|توقيت {0} الرسمي|{1} ({0})
 [ar-AE ar]
 c.BND=BND|$
 r.l.year=-1:السنة الماضية|0:هذه السنة|1:السنة التالية
+region=
 [ar-BH ar]
 num=arab|1|arab||
+region=
 [ar-DJ ar]
 c.DJF=Fdj
 num=arab|1|arab||
+region=
 [ar-DZ ar]
 g.MMM=جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
 g.MMMM=جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
 g.MMMMM=ج|ف|م|أ|م|ج|ج|أ|س|أ|ن|د
+region=
 sym.latn=,|.|‎%‎|‎+|‎-|~|E|×|‰|∞|ليس رقمًا|:||
 [ar-EG ar]
 num=arab|1|arab||
+region=
+[ar-EH ar]
+region=
 [ar-ER ar]
 c.ERN=Nfk
 num=arab|1|arab||
+region=
 [ar-IL ar]
 g.time=H:mm:ss zzzz|H:mm:ss z|H:mm:ss|H:mm
 num=arab|1|arab||
+region=
 [ar-IQ ar]
 g.LLL=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMM=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMMM=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMMMM=ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
 num=arab|1|arab||
+region=
 [ar-JO ar]
 g.MMM=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMMM=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMMMM=ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
 num=arab|1|arab||
+region=
 [ar-KM ar]
 c.KMF=CF
 g.time=HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 num=arab|1|arab||
+region=
 [ar-KW ar]
 num=arab|1|arab||
+region=
 [ar-LB ar]
 c.SDG=
 g.MMM=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMMM=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMMMM=ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
 num=arab|1|arab||
+region=
 sym.latn=,|.|‎%‎|‎+|‎-|~|E|×|‰|∞|ليس رقمًا|:||
 [ar-LY ar]
 g.B=morning1:فجرًا|morning2:ص|afternoon1:ظهرًا|afternoon2:بعد الظهر|evening1:مساءً|night1:في المساء|night2:ل
+region=
 sym.latn=,|.|‎%‎|‎+|‎-|~|E|×|‰|∞|ليس رقمًا|:||
 [ar-MA ar]
 g.MMM=يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر
 g.MMMM=يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر
 g.MMMMM=ي|ف|م|أ|م|ن|ل|غ|ش|ك|ب|د
 g.time=HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+region=
 sym.latn=,|.|‎%‎|‎+|‎-|~|E|×|‰|∞|ليس رقمًا|:||
 [ar-MR ar]
 g.MMM=يناير|فبراير|مارس|إبريل|مايو|يونيو|يوليو|أغشت|شتمبر|أكتوبر|نوفمبر|دجمبر
 g.MMMM=يناير|فبراير|مارس|إبريل|مايو|يونيو|يوليو|أغشت|شتمبر|أكتوبر|نوفمبر|دجمبر
 g.MMMMM=ي|ف|م|إ|و|ن|ل|غ|ش|ك|ب|د
 num=arab|1|arab||
+region=
 sym.latn=,|.|‎%‎|‎+|‎-|~|E|×|‰|∞|ليس رقمًا|:||
 [ar-OM ar]
 num=arab|1|arab||
+region=
 [ar-PS ar]
 g.MMM=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMMM=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMMMM=ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
 num=arab|1|arab||
+region=
 [ar-QA ar]
 num=arab|1|arab||
+region=
 [ar-SA ar]
 g.B=morning1:فجرًا|morning2:ص|afternoon1:ظهرًا|afternoon2:بعد الظهر|evening1:مساءً|night1:في المساء|night2:ل
 num=arab|1|arab||
+region=
 sym.latn=.|,|٪|‎+|‎-|~|E|×|‰|∞|ليس رقمًا|:||
 u.l.acre=فدان|one:فدان|two:فدانان|few:{0} أفدنة|many:{0} فدانًا|other:{0} فدان
 u.l.centimeter=سنتيمتر|two:سنتيمتران|few:{0} سنتيمترات|many:{0} سنتيمترًا|other:{0} سنتيمتر|per:{0}/سنتيمتر
@@ -679,25 +703,32 @@ u.s.pound=رطل|two:رطلان|few:{0} أرطال|many:{0} رطلُا|other:{0}
 u.s.year=سنوات|one:سنة|two:سنتان|few:{0} سنوات|other:{0} سنة|per:{0}/سنة
 [ar-SD ar]
 num=arab|1|arab||
+region=
 [ar-SO ar]
 c.SOS=S
 num=arab|1|arab||
+region=
 sym.latn=.|,|٪|‎+|‎-|~|E|×|‰|∞|ليس رقمًا|:||
 [ar-SS ar]
 c.GBP=GB£|UK£
 c.SSP=£
 num=arab|1|arab||
+region=
 [ar-SY ar]
 g.MMM=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMMM=كانون الثاني|شباط|آذار|نيسان|أيار|حزيران|تموز|آب|أيلول|تشرين الأول|تشرين الثاني|كانون الأول
 g.MMMMM=ك|ش|آ|ن|أ|ح|ت|آ|أ|ت|ت|ك
 num=arab|1|arab||
+region=
 [ar-TD ar]
 num=arab|1|arab||
+region=
 [ar-TN ar]
 g.MMM=جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
 g.MMMM=جانفي|فيفري|مارس|أفريل|ماي|جوان|جويلية|أوت|سبتمبر|أكتوبر|نوفمبر|ديسمبر
 g.MMMMM=ج|ف|م|أ|م|ج|ج|أ|س|أ|ن|د
+region=
 sym.latn=,|.|‎%‎|‎+|‎-|~|E|×|‰|∞|ليس رقمًا|:||
 [ar-YE ar]
 num=arab|1|arab||
+region=

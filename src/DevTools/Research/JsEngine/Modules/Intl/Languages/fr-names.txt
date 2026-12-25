@@ -1601,7 +1601,6 @@ zc.Pacific/Palau=Palaos
 zc.Pacific/Ponape=Pohnpei
 zc.Pacific/Truk=Chuuk
 zc.Pacific/Wallis=Wallis & Futuna
-zn.Etc/UTC=|temps universel coordonné|||UTC|
 zn.Europe/Dublin=||heure d’été irlandaise
 zn.Europe/London=||heure d’été britannique
 [fr-BE fr]

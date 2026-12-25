@@ -1556,7 +1556,6 @@ zc.Pacific/Saipan=Saipán
 zc.Pacific/Tahiti=Tahití
 zc.Pacific/Truk=Chuuk
 zc.Pacific/Wallis=Wallis & Futuna
-zn.Etc/UTC=|tiempo universal coordinado|||UTC|
 zn.Europe/Dublin=||hora de verano de Irlanda
 zn.Europe/London=||hora de verano británica
 [es-419 es]
@@ -1665,7 +1664,6 @@ zc.Asia/Khandyga=
 zc.Atlantic/Canary=Islas Canarias
 zc.Europe/Guernsey=
 zc.Pacific/Wake=Isla Wake
-zn.Etc/UTC=|hora universal coordinada|||UTC|
 zn.Europe/Dublin=||hora estándar de Irlanda
 [es-AR es-419]
 f.l.dayPeriod=a. m./p. m.

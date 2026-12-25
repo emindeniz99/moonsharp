@@ -1,7 +1,6 @@
 JsIntl 1 language zh
 CLDR 48.2.0. Copyright © 2004-2025 Unicode, Inc. Unicode License v3, https://www.unicode.org/license.txt
-script=Hans
-=zh=zh-CN zh-Hans
+=zh=zh-CN
 =zh-Hant=zh-Hant-TW zh-TW
 =zh-Hans-SG=zh-SG
 =zh-Hant-HK=zh-HK
@@ -278,9 +277,9 @@ curunit.hanidec=|other:{0} {1}
 curunit.latn=|other:{0}{1}
 dec.hanidec=#,##0.###
 dec.latn=#,##0.###
-g.B=midnight:午夜|morning1:早上|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
-g.B4=midnight:午夜|morning1:清晨|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
-g.B5=midnight:午夜|morning1:早上|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
+g.B=morning1:早上|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
+g.B4=morning1:清晨|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
+g.B5=morning1:早上|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
 g.EEE=周日|周一|周二|周三|周四|周五|周六
 g.EEEE=星期日|星期一|星期二|星期三|星期四|星期五|星期六
 g.EEEEE=日|一|二|三|四|五|六
@@ -294,6 +293,7 @@ g.a=上午|下午
 g.a4=上午|下午
 g.a5=上午|下午
 g.append.Day={0} ({2}: {1})
+g.append.Day-Of-Week={0} {1}
 g.append.Era={1} {0}
 g.append.Hour={0} ({2}: {1})
 g.append.Minute={0} ({2}: {1})
@@ -336,6 +336,7 @@ g.i.yMMMEd=d:y年MMMd日E – MMMd日E|M:y年M月d日E至M月d日E|y:y年M�
 g.i.yMMMM=M:y年M月 – M月|y:y年M月 – y年M月
 g.i.yMMMd=d:y年MMMd日 – d日|M:y年MMMd日 – MMMd日|y:y年MMMd日 – y年MMMd日
 g.i.yMd=d:y/M/d – y/M/d|M:y/M/d – y/M/d|y:y/M/d – y/M/d
+g.names=Month:月|Day:日|Hour:小时|Minute:分钟|Second:秒
 g.s.Bh=Bh时
 g.s.Bhm=Bh:mm
 g.s.Bhms=Bh:mm:ss
@@ -398,7 +399,7 @@ long.latn.other=0|0万|00万|000万|0000万|0亿|00亿|000亿|0000亿|0万亿|00
 num=latn|1|hanidec|hans|hansfin
 pct.hanidec=#,##0%
 pct.latn=#,##0%
-periods=afternoon1:12-13|afternoon2:13-19|evening1:19-24|midnight:0|morning1:5-8|morning2:8-12|night1:0-5
+periods=afternoon1:12-13|afternoon2:13-19|evening1:19-24|morning1:5-8|morning2:8-12|night1:0-5
 r.l.day=-2:前天|-1:昨天|0:今天|1:明天|2:后天
 r.l.day.future=other:{0}天后
 r.l.day.past=other:{0}天前
@@ -427,6 +428,7 @@ r.s.second.future=other:{0}秒后
 r.s.second.past=other:{0}秒前
 range.hanidec={0}-{1}|~{0}
 range.latn={0}-{1}|~{0}
+region=CN
 sci.hanidec=#E0
 sci.latn=#E0
 short.hanidec.other=0|0万|00万|000万|0000万|0亿|00亿|000亿|0000亿|0万亿|00万亿|000万亿
@@ -537,7 +539,10 @@ u.s.second=秒|other:{0}秒|per:{0}/秒
 u.s.stone=英石|other:{0} st
 u.s.terabit=Tb|other:{0} Tb
 u.s.terabyte=TB|other:{0} TB
+zn.Etc/UTC=|协调世界时|||UTC|
 zone=+HH:mm|-HH:mm|GMT{0}|GMT|{0}时间|{0}夏令时间|{0}标准时间|{1}（{0}）
+[zh-Hans zh]
+region=
 [zh-Hant zh]
 c.CNY=CN¥|¥
 c.ILR=
@@ -686,8 +691,8 @@ curshort.hanidec.other=0|¤0萬|¤00萬|¤000萬|¤0000萬|¤0億|¤00億|¤000�
 curshort.latn.alpha.other=|¤ 0萬|¤ 00萬|¤ 000萬|¤ 0000萬|¤ 0億|¤ 00億|¤ 000億|¤ 0000億|¤ 0兆|¤ 00兆|¤ 000兆
 curshort.latn.other=0|¤0萬|¤00萬|¤000萬|¤0000萬|¤0億|¤00億|¤000億|¤0000億|¤0兆|¤00兆|¤000兆
 curunit.latn=|other:{0} {1}
-g.B=midnight:午夜|morning1:清晨|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
-g.B5=midnight:午夜|morning1:清晨|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
+g.B=morning1:清晨|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
+g.B5=morning1:清晨|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
 g.EEE=週日|週一|週二|週三|週四|週五|週六
 g.G=西元前|西元
 g.G4=西元前|西元
@@ -723,6 +728,7 @@ g.i.yMMMEd=d:y年M月d日E至M月d日E|M:y年M月d日E至M月d日E|y:y年M月d�
 g.i.yMMMM=M:y年M月至M月|y:y年M月至y年M月
 g.i.yMMMd=d:y年M月d日至d日|M:y年M月d日至M月d日|y:y年M月d日至y年M月d日
 g.i.yMd=d:y/M/d至y/M/d|M:y/M/d至y/M/d|y:y/M/d至y/M/d
+g.names=Month:月|Day:日|Hour:小時|Minute:分鐘|Second:秒
 g.s.Bh=Bh時
 g.s.EBh=EBh時
 g.s.EHm=E HH:mm
@@ -781,6 +787,7 @@ r.l.year.future=other:{0} 年後
 r.l.year.past=other:{0} 年前
 r.s.second.future=
 r.s.second.past=
+region=
 short.hanidec.other=0|0萬|00萬|000萬|0000萬|0億|00億|000億|0000億|0兆|00兆|000兆
 short.latn.other=0|0萬|00萬|000萬|0000萬|0億|00億|000億|0000億|0兆|00兆|000兆
 sym.hanidec=.|,|%|+|-|~|E|×|‰|∞|非數值|:||
@@ -915,8 +922,9 @@ u.s.terabit=
 u.s.terabyte=
 u.s.week=週|other:{0} 週|per:{0}/週
 u.s.year=年|other:{0} 年|per:{0}/年
+zn.Etc/UTC=|世界標準時間|||UTC|
 zone=+HH:mm|-HH:mm|GMT{0}|GMT|{0}時間|{0} (+1)|{0} (+0)|{1}（{0}）
-[zh-Hans-HK zh]
+[zh-Hans-HK zh-Hans]
 c.CNY=CN¥|¥
 cn.KYD=开曼群岛元|other:开曼群岛元
 cn.NIO=尼加拉瓜科多巴|other:尼加拉瓜科多巴
@@ -947,7 +955,7 @@ r.s.second.past=
 u.l.per={0}/{1}
 u.l.second=秒钟|other:{0}秒|per:{0}/秒
 u.s.per=
-[zh-Hans-MO zh]
+[zh-Hans-MO zh-Hans]
 c.CNY=CN¥|¥
 c.MOP=MOP$
 cn.NIO=尼加拉瓜科多巴|other:尼加拉瓜科多巴
@@ -978,10 +986,10 @@ r.s.second.past=
 u.l.per={0}/{1}
 u.l.second=秒钟|other:{0}秒|per:{0}/秒
 u.s.per=
-[zh-Hans-MY zh]
+[zh-Hans-MY zh-Hans]
 cn.MYR=马来西亚令吉|other:马来西亚令吉
 g.time=zzzz ah:mm:ss|z ah:mm:ss|ah:mm:ss|ah:mm
-[zh-Hans-SG zh]
+[zh-Hans-SG zh-Hans]
 c.CNY=CN¥|¥
 c.SGD=$
 cn.NIO=尼加拉瓜科多巴|other:尼加拉瓜科多巴
@@ -1077,9 +1085,9 @@ curshort.hanidec.alpha.other=¤ 0K|¤ 00K|¤ 000K|¤ 0M|¤ 00M|¤ 000M|¤�
 curshort.hanidec.other=¤0K|¤00K|¤000K|¤0M|¤00M|¤000M|¤0B|¤00B|¤000B|¤0T|¤00T|¤000T
 curshort.latn.alpha.other=¤ 0K|¤ 00K|¤ 000K|¤ 0M|¤ 00M|¤ 000M|¤ 0B|¤ 00B|¤ 000B|¤ 0T|¤ 00T|¤ 000T
 curshort.latn.other=¤0K|¤00K|¤000K|¤0M|¤00M|¤000M|¤0B|¤00B|¤000B|¤0T|¤00T|¤000T
-g.B=midnight:午夜|morning1:早上|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
-g.B4=midnight:午夜|morning1:早上|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
-g.B5=midnight:午夜|morning1:早上|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
+g.B=morning1:早上|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
+g.B4=morning1:早上|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
+g.B5=morning1:早上|morning2:上午|afternoon1:中午|afternoon2:下午|evening1:晚上|night1:凌晨
 g.G=公元前|公元
 g.G4=公元前|公元
 g.G5=公元前|公元

@@ -132,6 +132,26 @@ namespace JsEngine
 			return null;
 		}
 
+		// All keys that begin with start, without it: those of a region first, then what it has from its parents.
+		public List<string> Keys(string start)
+		{
+			var all = new List<string>();
+			var seen = new HashSet<string>();
+			var own = new List<string>();
+
+			for (LocaleData d = this; d != null; d = d.Parent)
+			{
+				own.Clear();
+				d.Own?.Keys(start, own);
+
+				foreach (string key in own)
+					if (seen.Add(key) && Find(start + key) != null)
+						all.Add(key);
+			}
+
+			return all;
+		}
+
 		// The parts between the lines |, or null.
 		public string[] Parts(string key) { return Find(key)?.Split('|'); }
 
@@ -240,7 +260,7 @@ namespace JsEngine
 
 		static readonly char[] s_Ends = { ' ', '\r', '\n' };
 
-		// The first lines: "JsIntl 1 language tr", the copyright, "script=Latn" and "=PARENT=NAME NAME", names of locales that are as PARENT. Then the lines of the language, and
+		// The first lines: "JsIntl 1 language tr", the copyright and "=PARENT=NAME NAME", names of locales that are as PARENT. Then the lines of the language, and
 		// after "[NAME PARENT]" those of a region.
 		void Read(string text)
 		{

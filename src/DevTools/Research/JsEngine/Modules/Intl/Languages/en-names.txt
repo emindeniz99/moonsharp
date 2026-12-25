@@ -1679,7 +1679,6 @@ zc.Pacific/Ponape=Pohnpei
 zc.Pacific/Truk=Chuuk
 zc.Pacific/Wake=Wake Island
 zc.Pacific/Wallis=Wallis & Futuna
-zn.Etc/UTC=|Coordinated Universal Time|||UTC|
 zn.Europe/Dublin=||Irish Standard Time
 zn.Europe/London=||British Summer Time
 [en-001 en]

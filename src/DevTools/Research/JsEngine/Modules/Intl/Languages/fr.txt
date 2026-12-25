@@ -1,7 +1,6 @@
 JsIntl 1 language fr
 CLDR 48.2.0. Copyright © 2004-2025 Unicode, Inc. Unicode License v3, https://www.unicode.org/license.txt
-script=Latn
-=fr=fr-BF fr-BJ fr-BL fr-CF fr-CG fr-CI fr-FR fr-GA fr-GP fr-GQ fr-MC fr-MF fr-MQ fr-NC fr-NE fr-PF fr-PM fr-TG fr-WF fr-YT
+=fr=fr-FR
 
 c.AFN=AFN|؋
 c.AMD=AMD|֏
@@ -276,9 +275,9 @@ cur.latn=#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤|#,##0.00 ¤;(#,#
 curshort.latn.other=0 k ¤|00 k ¤|000 k ¤|0 M ¤|00 M ¤|000 M ¤|0 Md ¤|00 Md ¤|000 Md ¤|0 Bn ¤|00 Bn ¤|000 Bn ¤
 curunit.latn=|other:{0} {1}
 dec.latn=#,##0.###
-g.B=midnight:minuit|noon:midi|morning1:matin|afternoon1:après-midi|evening1:soir|night1:matin
-g.B4=midnight:minuit|noon:midi|morning1:du matin|afternoon1:de l’après-midi|evening1:du soir|night1:du matin
-g.B5=midnight:minuit|noon:midi|morning1:mat.|afternoon1:ap.m.|evening1:soir|night1:matin
+g.B=noon:midi|morning1:matin|afternoon1:après-midi|evening1:soir|night1:matin
+g.B4=noon:midi|morning1:du matin|afternoon1:de l’après-midi|evening1:du soir|night1:du matin
+g.B5=noon:midi|morning1:mat.|afternoon1:ap.m.|evening1:soir|night1:matin
 g.EEE=dim.|lun.|mar.|mer.|jeu.|ven.|sam.
 g.EEEE=dimanche|lundi|mardi|mercredi|jeudi|vendredi|samedi
 g.EEEEE=D|L|M|M|J|V|S
@@ -292,6 +291,7 @@ g.a=AM|PM
 g.a4=AM|PM
 g.a5=AM|PM
 g.append.Day={0} ({2}: {1})
+g.append.Day-Of-Week={0} {1}
 g.append.Era={1} {0}
 g.append.Hour={0} ({2}: {1})
 g.append.Minute={0} ({2}: {1})
@@ -323,10 +323,10 @@ g.i.MMMEd=d:E d – E d MMM|M:E d MMM – E d MMM
 g.i.MMMd=d:d–d MMM|M:d MMM – d MMM
 g.i.Md=d:dd/MM – dd/MM|M:dd/MM – dd/MM
 g.i.d=d:d–d
-g.i.h=a:h a – h a|h:h – h a
-g.i.hm=a:h:mm a – h:mm a|h:h:mm – h:mm a|m:h:mm – h:mm a
-g.i.hmv=a:h:mm a – h:mm a v|h:h:mm – h:mm a v|m:h:mm – h:mm a v
-g.i.hv=a:h a – h a v|h:h – h a v
+g.i.h=a:h a – h a|h:h – h a
+g.i.hm=a:h:mm a – h:mm a|h:h:mm – h:mm a|m:h:mm – h:mm a
+g.i.hmv=a:h:mm a – h:mm a v|h:h:mm – h:mm a v|m:h:mm – h:mm a v
+g.i.hv=a:h a – h a v|h:h – h a v
 g.i.y=y:y–y
 g.i.yM=M:MM/y – MM/y|y:MM/y – MM/y
 g.i.yMEd=d:E dd/MM/y – E dd/MM/y|M:E dd/MM/y – E dd/MM/y|y:E dd/MM/y – E dd/MM/y
@@ -335,6 +335,7 @@ g.i.yMMMEd=d:E d – E d MMM y|M:E d MMM – E d MMM y|y:E d MMM y –
 g.i.yMMMM=M:MMMM – MMMM y|y:MMMM y – MMMM y
 g.i.yMMMd=d:d–d MMM y|M:d MMM – d MMM y|y:d MMM y – d MMM y
 g.i.yMd=d:dd/MM/y – dd/MM/y|M:dd/MM/y – dd/MM/y|y:dd/MM/y – dd/MM/y
+g.names=Month:mois|Day:jour|Hour:heure|Minute:minute|Second:seconde
 g.s.Bh=h B
 g.s.Bhm=h:mm B
 g.s.Bhms=h:mm:ss B
@@ -345,9 +346,9 @@ g.s.EBhms=E h:mm:ss B
 g.s.EHm=E HH:mm
 g.s.EHms=E HH:mm:ss
 g.s.Ed=E d
-g.s.Eh=E h a
-g.s.Ehm=E h:mm a
-g.s.Ehms=E h:mm:ss a
+g.s.Eh=E h a
+g.s.Ehm=E h:mm a
+g.s.Ehms=E h:mm:ss a
 g.s.Gy=y G
 g.s.GyM=MM/y G
 g.s.GyMEd=E dd/MM/y GGGGG
@@ -369,12 +370,12 @@ g.s.MMMMd=d MMMM
 g.s.MMMd=d MMM
 g.s.Md=dd/MM
 g.s.d=d
-g.s.h=h a
-g.s.hm=h:mm a
-g.s.hms=h:mm:ss a
-g.s.hmsv=h:mm:ss a v
-g.s.hmv=h:mm a v
-g.s.hv=h a v
+g.s.h=h a
+g.s.hm=h:mm a
+g.s.hms=h:mm:ss a
+g.s.hmsv=h:mm:ss a v
+g.s.hmv=h:mm a v
+g.s.hv=h a v
 g.s.ms=mm:ss
 g.s.y=y
 g.s.yM=MM/y
@@ -398,7 +399,7 @@ num=latn|1|latn||
 one.many=e = 0 and i != 0 and i % 1000000 = 0 and v = 0 or e != 0..5
 one.one=i = 0,1
 pct.latn=#,##0 %
-periods=afternoon1:12-18|evening1:18-24|midnight:0|morning1:4-12|night1:0-4|noon:12
+periods=afternoon1:12-18|evening1:18-24|morning1:4-12|night1:0-4|noon:12
 plurals=one-one:one
 r.l.day=-2:avant-hier|-1:hier|0:aujourd’hui|1:demain|2:après-demain
 r.l.day.future=one:dans {0} jour|other:dans {0} jours
@@ -458,6 +459,7 @@ r.s.year=-1:l’an dernier|0:cette année|1:l’an prochain
 r.s.year.future=other:dans {0} a
 r.s.year.past=other:il y a {0} a
 range.latn={0}–{1}|≈{0}
+region=FR
 sci.latn=#E0
 short.latn.other=0 k|00 k|000 k|0 M|00 M|000 M|0 Md|00 Md|000 Md|0 Bn|00 Bn|000 Bn
 sym.latn=,| |%|+|-|≃|E|×|‰|∞|NaN|:||
@@ -608,12 +610,21 @@ u.s.terabyte=To|other:{0} To
 u.s.week=sem.|other:{0} sem.|per:{0}/sem.
 u.s.yard=yd|other:{0} yd
 u.s.year=ans|one:{0} an|other:{0} ans|per:{0}/an
+zn.Etc/UTC=|temps universel coordonné|||UTC|
 zone=+HH:mm|−HH:mm|UTC{0}|UTC|heure : {0}|{0} (heure d’été)|{0} (heure standard)|{1} ({0})
 [fr-BE fr]
 g.date=EEEE d MMMM y|d MMMM y|d MMM y|d/MM/yy
 g.time=H 'h' mm 'min' ss 's' zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+region=
+[fr-BF fr]
+region=
 [fr-BI fr]
 c.BIF=FBu
+region=
+[fr-BJ fr]
+region=
+[fr-BL fr]
+region=
 [fr-CA fr]
 c.ARS=ARS|$
 c.AUD=$ AU|$
@@ -670,8 +681,8 @@ cn.WST=tala|one:tala|other:talas
 cn.YER=rial yéménite|one:rial yéménite|other:rials yéménites
 curshort.latn.other=0 k ¤|00 k ¤|000 k ¤|0 M ¤|00 M ¤|000 M ¤|0 G ¤|00 G ¤|000 G ¤|0 T ¤|00 T ¤|000 T ¤
 curunit.latn=|other:{0} {1}
-g.B=midnight:minuit|noon:midi|morning1:du mat.|afternoon1:après-midi|evening1:du soir|night1:du mat.
-g.B5=midnight:minuit|noon:midi|morning1:mat.|afternoon1:après-midi|evening1:du soir|night1:mat.
+g.B=noon:midi|morning1:du mat.|afternoon1:après-midi|evening1:du soir|night1:du mat.
+g.B5=noon:midi|morning1:mat.|afternoon1:après-midi|evening1:du soir|night1:mat.
 g.MMM=janv.|févr.|mars|avr.|mai|juin|juill.|août|sept.|oct.|nov.|déc.
 g.a=a.m.|p.m.
 g.a4=a.m.|p.m.
@@ -697,8 +708,8 @@ g.i.MMMd=d:d – d MMM|M:d MMM – d MMM
 g.i.Md=d:MM-dd – MM-dd|M:MM-dd – MM-dd
 g.i.d=d:d – d
 g.i.h=a:h 'h' a – h 'h' a|h:h 'h' – h 'h' a
-g.i.hm=a:h 'h' mm a – h 'h' mm a|h:h 'h' mm – h 'h' mm a|m:h 'h' mm – h 'h' mm a
-g.i.hmv=a:h 'h' mm a – h 'h' mm a v|h:h 'h' mm – h 'h' mm a v|m:h 'h' mm – h 'h' mm a v
+g.i.hm=a:h 'h' mm a – h 'h' mm a|h:h 'h' mm – h 'h' mm a|m:h 'h' mm – h 'h' mm a
+g.i.hmv=a:h 'h' mm a – h 'h' mm a v|h:h 'h' mm – h 'h' mm a v|m:h 'h' mm – h 'h' mm a v
 g.i.hv=a:h 'h' a – h 'h' a v|h:h 'h' – h 'h' a v
 g.i.y=y:y – y
 g.i.yM=M:y-MM – y-MM|y:y-MM – y-MM
@@ -715,7 +726,7 @@ g.s.EBhms=E h 'h' mm 'min' ss 's' B
 g.s.EHm=E HH 'h' mm
 g.s.EHms=E HH 'h' mm 'min' ss 's'
 g.s.Eh=E h 'h' a
-g.s.Ehm=E h 'h' mm a
+g.s.Ehm=E h 'h' mm a
 g.s.Ehms=E h 'h' mm 'min' ss 's' a
 g.s.GyM=y-MM G
 g.s.GyMEd=E y-MM-dd G
@@ -729,11 +740,11 @@ g.s.MMd=MM-dd
 g.s.MMdd=MM-dd
 g.s.Md=MM-dd
 g.s.h=h 'h' a
-g.s.hm=h 'h' mm a
+g.s.hm=h 'h' mm a
 g.s.hms=h 'h' mm 'min' ss 's' a
 g.s.hmsv=h 'h' mm 'min' ss 's' a v
-g.s.hmv=h 'h' mm a v
-g.s.hv=h 'h' a v
+g.s.hmv=h 'h' mm a v
+g.s.hv=h 'h' a v
 g.s.ms=mm 'min' ss 's'
 g.s.yM=y-MM
 g.s.yMEd=E y-MM-dd
@@ -746,6 +757,7 @@ r.l.quarter=-1:le trimestre dernier|0:ce trimestre-ci|1:le trimestre prochain
 r.n.quarter=-1:trim. dernier|0:ce trim.|1:trim.prochain
 r.n.second.future=one:+ {0} s|other:+{0} s
 r.s.quarter=-1:trim. dernier|0:ce trim.|1:trim. prochain
+region=
 short.latn.other=0 k|00 k|000 k|0 M|00 M|000 M|0 G|00 G|000 G|0 T|00 T|000 T
 sym.latn=,| |%|+|-|≈|E|×|‰|∞|NaN|:||
 u.l.acre=acres|one:{0} acre|other:{0} acres
@@ -829,11 +841,15 @@ u.s.yard=vg|other:{0} vg
 zone=+HH:mm|−HH:mm|UTC{0}|UTC|heure : {0}|{0} (heure avancée)|{0} (heure normale)|{1} ({0})
 [fr-CD fr]
 c.CDF=FC
-g.B5=midnight:min.|noon:midi|morning1:mat.|afternoon1:ap.m.|evening1:soir|night1:matin
 g.i.y=y:y – y
+region=
+[fr-CF fr]
+region=
+[fr-CG fr]
+region=
 [fr-CH fr]
-g.B=midnight:min.|noon:midi|morning1:du mat.|afternoon1:de l’ap.m.|evening1:du soir|night1:du mat.
-g.B5=midnight:min.|noon:midi|morning1:du mat.|afternoon1:de l’ap.m.|evening1:du soir|night1:du mat.
+g.B=noon:midi|morning1:du mat.|afternoon1:de l’ap.m.|evening1:du soir|night1:du mat.
+g.B5=noon:midi|morning1:du mat.|afternoon1:de l’ap.m.|evening1:du soir|night1:du mat.
 g.date=EEEE, d MMMM y|d MMMM y|d MMM y|dd.MM.yy
 g.i.MEd=d:E, dd.MM – E, dd.MM|M:E, dd.MM – E, dd.MM
 g.i.Md=d:dd.MM – dd.MM|M:dd.MM – dd.MM
@@ -848,7 +864,10 @@ g.s.yMEd=E, dd.MM.y
 g.s.yMd=dd.MM.y
 g.time=HH.mm:ss 'h' zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 pct.latn=#,##0%
+region=
 sym.latn=,|'|%|+|-|≃|E|×|‰|∞|NaN|:|.|
+[fr-CI fr]
+region=
 [fr-CM fr]
 g.a=mat.|soir
 g.a4=matin|soir
@@ -864,57 +883,104 @@ g.s.hm=h:mm
 g.s.hms=h:mm:ss
 g.s.hmsv=h:mm:ss v
 g.s.hmv=h:mm v
+region=
 [fr-DJ fr]
 c.DJF=Fdj
-g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+region=
 [fr-DZ fr]
 c.DZD=DA
-g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+region=
+[fr-GA fr]
+region=
 [fr-GF fr]
+region=
 [fr-GN fr]
 c.GNF=FG
+region=
+[fr-GP fr]
+region=
+[fr-GQ fr]
+region=
 [fr-HT fr]
 c.HTG=G
-g.B4=midnight:minuit|noon:midi|morning1:du matin|afternoon1:de l’après-midi|evening1:du soir|night1:de la nuit
+g.B4=noon:midi|morning1:du matin|afternoon1:de l’après-midi|evening1:du soir|night1:de la nuit
+region=
 u.l.hectare=carreau|one:{0}carreau|other:{0}carreaux
 u.n.gram=gr.|other:{0}g|per:{0}/g
 u.s.gram=g|other:{0}gr|per:{0}/g
 [fr-KM fr]
 c.KMF=CF|FC
+region=
 [fr-LU fr]
 c.FRF=
 c.LUF=F
+region=
 sym.latn=,|.|%|+|-|≃|E|×|‰|∞|NaN|:||
 [fr-MA fr]
 g.MMM=jan.|fév.|mar.|avr.|mai|jui.|juil.|août|sept.|oct.|nov.|déc.
 g.a4=a.m.|p.m.
+region=
 sym.latn=,|.|%|+|-|≃|E|×|‰|∞|NaN|:||
+[fr-MC fr]
+region=
+[fr-MF fr]
+region=
 [fr-MG fr]
 c.MGA=Ar
+region=
 [fr-ML fr]
 g.at={1} 'à' {0}|{1} 'à' {0}|{1}, {0}|{1}, {0}
 g.both={1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+region=
+[fr-MQ fr]
+region=
 [fr-MR fr]
 c.MRU=UM
-g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+region=
 [fr-MU fr]
 c.MUR=Rs
+region=
+[fr-NC fr]
+region=
+[fr-NE fr]
+region=
+[fr-PF fr]
+region=
+[fr-PM fr]
+region=
 [fr-RE fr]
-g.B=midnight:min.|noon:midi|morning1:mat.|afternoon1:ap.m.|evening1:soir|night1:matin
+g.B=noon:midi|morning1:mat.|afternoon1:ap.m.|evening1:soir|night1:matin
+region=
 [fr-RW fr]
 c.RWF=RF|FR
+region=
 [fr-SC fr]
 c.SCR=SR
+region=
 [fr-SN fr]
-g.B=midnight:min.|noon:midi|morning1:mat.|afternoon1:ap.m.|evening1:soir|night1:matin
+g.B=noon:midi|morning1:mat.|afternoon1:ap.m.|evening1:soir|night1:matin
+region=
 [fr-SY fr]
 c.SYP=LS|£
-g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+region=
 [fr-TD fr]
-g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+region=
+[fr-TG fr]
+region=
 [fr-TN fr]
 c.TND=DT
-g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+region=
 [fr-VU fr]
 c.VUV=VT
-g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+g.time=h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+region=
+[fr-WF fr]
+region=
+[fr-YT fr]
+region=

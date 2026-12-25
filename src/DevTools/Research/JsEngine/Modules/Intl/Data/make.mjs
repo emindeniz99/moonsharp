@@ -131,6 +131,10 @@ function dates(locale, out) {
 	const list = (o, keys = Object.keys(o)) => keys.map(k => o[k]).join("|");
 	const months = Array.from({ length: 12 }, (_, k) => String(k + 1)), days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
+	// CLDR has U+202F between a time and "PM" since version 42. Browsers write a plain space there, because pages read such texts.
+	const plain = o => { for (const k in o) if (typeof o[k] === "string") o[k] = o[k].replaceAll("\u202f", " "); else plain(o[k]); };
+	plain(g);
+
 	// The names of the fields are the letters of the patterns.
 	for (const [letters, width] of [["MMM", "abbreviated"], ["MMMM", "wide"], ["MMMMM", "narrow"]]) {
 		out["g." + letters] = list(g.months.format[width], months);
@@ -145,7 +149,7 @@ function dates(locale, out) {
 	for (const [count, width] of [["", "abbreviated"], ["4", "wide"], ["5", "narrow"]]) {
 		const p = g.dayPeriods.format[width];
 		out["g.a" + count] = p.am + "|" + p.pm;
-		out["g.B" + count] = Object.keys(p).filter(k => !/^(am|pm)|-alt-/.test(k)).map(k => k + ":" + p[k]).join("|");
+		out["g.B" + count] = Object.keys(p).filter(k => !/^(am|pm|midnight)|-alt-/.test(k)).map(k => k + ":" + p[k]).join("|");
 	}
 
 	for (const [count, era] of [["", "eraAbbr"], ["4", "eraNames"], ["5", "eraNarrow"]])
@@ -162,8 +166,12 @@ function dates(locale, out) {
 			out["g.s." + skeleton] = pattern;
 
 	for (const [field, pattern] of Object.entries(d.appendItems))
-		if (!/Week$|Quarter/.test(field))
+		if (!/^(Week|Quarter)$/.test(field))
 			out["g.append." + field] = pattern;
+
+	// "2026 (day: 25)" says what a number is that no pattern has.
+	const fields = part("dates", locale, "dateFields").dates.fields;
+	out["g.names"] = ["Month", "Day", "Hour", "Minute", "Second"].map(k => k + ":" + fields[k.toLowerCase()].displayName).join("|");
 
 	for (const [skeleton, patterns] of Object.entries(d.intervalFormats))
 		out[skeleton === "intervalFormatFallback" ? "g.i" : "g.i." + skeleton] = typeof patterns === "string" ? patterns
@@ -262,7 +270,8 @@ function rules(locale, out) {
 	if (other.length)
 		out.plurals = other.join("|");
 
-	const periods = Object.entries(of(dayPeriods)).map(([k, v]) => k + ":" + (v._at ? parseInt(v._at) : parseInt(v._from) + "-" + parseInt(v._before)));
+	// ICU 78 does not say midnight any more, since nobody knows which day it belongs to.
+	const periods = Object.entries(of(dayPeriods)).filter(([k]) => k !== "midnight").map(([k, v]) => k + ":" + (v._at ? parseInt(v._at) : parseInt(v._from) + "-" + parseInt(v._before)));
 
 	if (periods.length)
 		out.periods = periods.join("|");
@@ -298,7 +307,7 @@ function zones(locale, out, names) {
 				names["zc." + name] = o.exemplarCity;
 
 			if (o.long || o.short)
-				names["zn." + name] = three(o.long) + (o.short ? "|" + three(o.short) : "");
+				(name === "Etc/UTC" ? out : names)["zn." + name] = three(o.long) + (o.short ? "|" + three(o.short) : "");
 		} else
 			for (const k in o)
 				walk(o[k], name ? name + "/" + k : k);
@@ -332,7 +341,8 @@ const byCode = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const lines = o => Object.keys(o).sort(byCode).map(k => k + "=" + o[k]);
 
 function language(base) {
-	const script = likely[base].split("-")[1], first = locale(base), made = new Map([[base, first]]);
+	const first = locale(base), made = new Map([[base, first]]);
+	first.out.region = likely[base].split("-")[2];
 	const files = { "": [...lines(first.out)], "-names": [...lines(first.names)] };
 	const regions = all.filter(x => x.startsWith(base + "-") && !(parentOf(x) === "und" && x !== "zh-Hant")).filter(x => { // not hi-Latn, en-Shaw, which are languages of their own
 		for (let p = x; p !== base; p = parentOf(p) === "und" ? base : parentOf(p))
@@ -392,7 +402,7 @@ function language(base) {
 	}
 
 	const names = [...sections].map(([name, same]) => same.length ? "=" + name + "=" + [...new Set(same)].sort(byCode).join(" ") : null).filter(Boolean);
-	return { "": header(base, base, [`script=${script}`, ...names], files[""]), "-names": header(base + "-names", base, [], files["-names"]) };
+	return { "": header(base, base, names, files[""]), "-names": header(base + "-names", base, [], files["-names"]) };
 }
 
 // A line without a value: the parent has one and this locale has none.

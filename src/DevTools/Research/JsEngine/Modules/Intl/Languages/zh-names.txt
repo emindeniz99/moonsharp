@@ -1867,7 +1867,6 @@ zc.Pacific/Tongatapu=东加塔布
 zc.Pacific/Truk=特鲁克群岛
 zc.Pacific/Wake=威克
 zc.Pacific/Wallis=瓦利斯
-zn.Etc/UTC=|协调世界时|||UTC|
 zn.Europe/Dublin=||爱尔兰标准时间
 zn.Europe/London=||英国夏令时间
 [zh-Hant zh]
@@ -3620,15 +3619,14 @@ zc.Pacific/Rarotonga=拉羅湯加
 zc.Pacific/Tahiti=大溪地
 zc.Pacific/Tongatapu=東加塔布島
 zc.Pacific/Truk=楚克
-zn.Etc/UTC=|世界標準時間|||UTC|
 zn.Europe/Dublin=||愛爾蘭標準時間
 zn.Europe/London=||英國夏令時間
-[zh-Hans-HK zh]
+[zh-Hans-HK zh-Hans]
 cn.XAG=白银|other:白银
-[zh-Hans-MO zh]
+[zh-Hans-MO zh-Hans]
 cn.ANG=荷属安的列斯盾|other:荷兰安的列斯盾
 cn.XAG=白银|other:白银
-[zh-Hans-SG zh]
+[zh-Hans-SG zh-Hans]
 cn.ANG=荷属安的列斯盾|other:荷兰安的列斯盾
 cn.XAG=白银|other:白银
 z.Malaysia=|马来西亚时间|||MYT|

@@ -15,7 +15,7 @@ namespace JsEngine
 		const int Year = 0, Month = 1, Day = 2, Hour = 3, Minute = 4, Second = 5, Milli = 6, Weekday = 7;
 
 		// Milliseconds since 1970 in UTC, or NaN.
-		sealed class DateData
+		internal sealed class DateData
 		{
 			public double Time;
 		}
@@ -157,7 +157,7 @@ namespace JsEngine
 			}, Flags.Configurable);
 		}
 
-		static double Now() { return Math.Floor((DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds); }
+		internal static double Now() { return Math.Floor((DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds); }
 
 		bool ThisDate(int at, out DateData o)
 		{

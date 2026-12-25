@@ -1668,6 +1668,5 @@ zc.Pacific/Tongatapu=टोंगाटापू
 zc.Pacific/Truk=चक
 zc.Pacific/Wake=वेक
 zc.Pacific/Wallis=वालिस
-zn.Etc/UTC=|समन्वित वैश्विक समय|||UTC|
 zn.Europe/Dublin=||आइरिश मानक समय
 zn.Europe/London=||ब्रिटिश ग्रीष्मकालीन समय

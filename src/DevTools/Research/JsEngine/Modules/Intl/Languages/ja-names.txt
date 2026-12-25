@@ -1906,6 +1906,5 @@ zc.Pacific/Tongatapu=トンガタプ
 zc.Pacific/Truk=チューク
 zc.Pacific/Wake=ウェーク島
 zc.Pacific/Wallis=ウォリス諸島
-zn.Etc/UTC=|協定世界時|||UTC|
 zn.Europe/Dublin=||アイルランド標準時
 zn.Europe/London=||英国夏時間

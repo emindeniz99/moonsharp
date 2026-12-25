@@ -42,6 +42,7 @@ namespace JsEngine
 			SetupPluralRules();
 			SetupListFormat();
 			SetupRelativeTimeFormat();
+			SetupDateTimeFormat();
 		}
 
 		const Flags Hidden = Flags.Writable | Flags.Configurable;

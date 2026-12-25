@@ -1659,6 +1659,5 @@ zc.Pacific/Noumea=Nouméa
 zc.Pacific/Ponape=Pohnpei
 zc.Pacific/Truk=Chuuk
 zc.Pacific/Wallis=Wallis & Futuna
-zn.Etc/UTC=|Eş Güdümlü Evrensel Zaman|||UTC|
 zn.Europe/Dublin=||İrlanda Standart Saati
 zn.Europe/London=||İngiltere Yaz Saati

@@ -1815,7 +1815,6 @@ zc.Pacific/Tongatapu=Тонгатапу
 zc.Pacific/Truk=Трук
 zc.Pacific/Wake=Уэйк
 zc.Pacific/Wallis=Уоллис
-zn.Etc/UTC=|Всемирное координированное время|||UTC|
 zn.Europe/Dublin=||Ирландия, стандартное время
 zn.Europe/London=||Великобритания, летнее время
 [ru-UA ru]

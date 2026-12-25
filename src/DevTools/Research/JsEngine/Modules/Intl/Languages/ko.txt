@@ -1,6 +1,5 @@
 JsIntl 1 language ko
 CLDR 48.2.0. Copyright © 2004-2025 Unicode, Inc. Unicode License v3, https://www.unicode.org/license.txt
-script=Kore
 =ko=ko-KR
 
 c.AFN=AFN|؋
@@ -268,9 +267,9 @@ curshort.latn.alpha.other=¤ 0천|¤ 0만|¤ 00만|¤ 000만|¤ 0000만|¤�
 curshort.latn.other=¤0천|¤0만|¤00만|¤000만|¤0000만|¤0억|¤00억|¤000억|¤0000억|¤0조|¤00조|¤000조
 curunit.latn=|other:{0} {1}
 dec.latn=#,##0.###
-g.B=midnight:자정|noon:정오|morning1:아침|morning2:오전|afternoon1:오후|evening1:저녁|night1:밤
-g.B4=midnight:자정|noon:정오|morning1:아침|morning2:오전|afternoon1:오후|evening1:저녁|night1:밤
-g.B5=midnight:자정|noon:정오|morning1:아침|morning2:오전|afternoon1:오후|evening1:저녁|night1:밤
+g.B=noon:정오|morning1:아침|morning2:오전|afternoon1:오후|evening1:저녁|night1:밤
+g.B4=noon:정오|morning1:아침|morning2:오전|afternoon1:오후|evening1:저녁|night1:밤
+g.B5=noon:정오|morning1:아침|morning2:오전|afternoon1:오후|evening1:저녁|night1:밤
 g.EEE=일|월|화|수|목|금|토
 g.EEEE=일요일|월요일|화요일|수요일|목요일|금요일|토요일
 g.EEEEE=일|월|화|수|목|금|토
@@ -284,6 +283,7 @@ g.a=오전|오후
 g.a4=오전|오후
 g.a5=오전|오후
 g.append.Day={0} ({2}: {1})
+g.append.Day-Of-Week={0} {1}
 g.append.Era={1} {0}
 g.append.Hour={0} ({2}: {1})
 g.append.Minute={0} ({2}: {1})
@@ -328,6 +328,7 @@ g.i.yMMMEd=d:y년 MMM d일 (E)~d일 (E)|M:y년 MMM d일 (E)~MMM d일 (E)|y:y년 
 g.i.yMMMM=M:y년 MMMM~MMMM|y:y년 MMMM~y년 MMMM
 g.i.yMMMd=d:y년 M월 d일~d일|M:y년 MMM d일~MMM d일|y:y년 MMM d일~y년 MMM d일
 g.i.yMd=d:y. M. d. ~ y. M. d.|M:y. M. d. ~ y. M. d.|y:y. M. d. ~ y. M. d.
+g.names=Month:월|Day:일|Hour:시|Minute:분|Second:초
 g.s.Bh=B h시
 g.s.Bhm=B h:mm
 g.s.Bhms=B h:mm:ss
@@ -393,7 +394,7 @@ list.l.unit={0} {1}|{0} {1}|{0} {1}|{0} {1}
 long.latn.other=0천|0만|00만|000만|0000만|0억|00억|000억|0000억|0조|00조|000조
 num=latn|1|latn||
 pct.latn=#,##0%
-periods=afternoon1:12-18|evening1:18-21|midnight:0|morning1:3-6|morning2:6-12|night1:21-3|noon:12
+periods=afternoon1:12-18|evening1:18-21|morning1:3-6|morning2:6-12|night1:21-3|noon:12
 r.l.day=-2:그저께|-1:어제|0:오늘|1:내일|2:모레
 r.l.day.future=other:{0}일 후
 r.l.day.past=other:{0}일 전
@@ -419,6 +420,7 @@ r.l.year=-1:작년|0:올해|1:내년
 r.l.year.future=other:{0}년 후
 r.l.year.past=other:{0}년 전
 range.latn={0}~{1}|~{0}
+region=KR
 sci.latn=#E0
 short.latn.other=0천|0만|00만|000만|0000만|0억|00억|000억|0000억|0조|00조|000조
 sym.latn=.|,|%|+|-|~|E|×|‰|∞|NaN|:||
@@ -532,7 +534,10 @@ u.s.terabyte=TB|other:{0}TB
 u.s.week=주|other:{0}주|per:{0}/주
 u.s.yard=yd|other:{0}yd
 u.s.year=년|other:{0}년|per:{0}/년
+zn.Etc/UTC=|협정 세계시|||UTC|
 zone=+HH:mm|-HH:mm|GMT{0}|GMT|{0} 시간|{0} 하계 표준시|{0} 표준시|{1}({0})
 [ko-CN ko]
 g.time=zzzz HH:mm:ss|z HH:mm:ss|HH:mm:ss|HH:mm
+region=
 [ko-KP ko]
+region=

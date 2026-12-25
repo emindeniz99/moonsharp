@@ -1537,7 +1537,6 @@ zc.Pacific/Tahiti=Taiti
 zc.Pacific/Tarawa=Taraua
 zc.Pacific/Truk=Chuuk
 zc.Pacific/Wallis=Wallis & Futuna
-zn.Etc/UTC=|Horário Universal Coordenado|||UTC|
 zn.Europe/Dublin=||Horário Padrão Irlandês
 zn.Europe/London=||Horário de Verão Britânico
 [pt-PT pt]
@@ -2032,7 +2031,6 @@ zc.Pacific/Norfolk=Ilha Norfolk
 zc.Pacific/Pitcairn=Ilhas Pitcairn
 zc.Pacific/Tarawa=
 zc.Pacific/Wake=Ilha Wake
-zn.Etc/UTC=|Hora Coordenada Universal|||UTC|
 zn.Europe/Dublin=||Hora de verão da Irlanda
 zn.Europe/London=||Hora de verão Britânica
 [pt-AO pt-PT]

@@ -1723,7 +1723,6 @@ zc.Pacific/Tongatapu=تونغاتابو
 zc.Pacific/Truk=ترك
 zc.Pacific/Wake=واك
 zc.Pacific/Wallis=واليس
-zn.Etc/UTC=|التوقيت العالمي المنسق|||UTC|
 zn.Europe/Dublin=||توقيت أيرلندا الرسمي
 zn.Europe/London=||توقيت بريطانيا الصيفي
 [ar-AE ar]

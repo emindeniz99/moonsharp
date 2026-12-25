@@ -1816,7 +1816,6 @@ zc.Pacific/Tongatapu=통가타푸
 zc.Pacific/Truk=트루크
 zc.Pacific/Wake=웨이크
 zc.Pacific/Wallis=월리스
-zn.Etc/UTC=|협정 세계시|||UTC|
 zn.Europe/Dublin=||아일랜드 표준시
 zn.Europe/London=||영국 하계 표준시
 [ko-KP ko]

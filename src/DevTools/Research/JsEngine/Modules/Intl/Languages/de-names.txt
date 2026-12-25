@@ -1628,7 +1628,6 @@ zc.Pacific/Noumea=Nouméa
 zc.Pacific/Ponape=Pohnpei
 zc.Pacific/Truk=Chuuk
 zc.Pacific/Wallis=Wallis & Futuna
-zn.Etc/UTC=|Koordinierte Weltzeit|||UTC|
 zn.Europe/Dublin=||Irische Sommerzeit
 zn.Europe/London=||Britische Sommerzeit
 [de-AT de]

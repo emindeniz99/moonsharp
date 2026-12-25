@@ -299,6 +299,44 @@ static class UnityTests
 		Equal("the end", Lines() + JsGame.Behaviours.Count, "0");
 	}
 
+	// JsGame.Options.Cache: three starts of the game, the third one with scripts that came later. The editor always compiles.
+	static void OnlyOnce()
+	{
+		string filler = "// " + new string('x', 1000) + "\n", said = "";
+		File.WriteAllText("Assets/c.ts", filler + "export default class C extends JsBehaviour { start() { console.log('compiled ' + this.start); } }");
+		var file = (JsFile)Scene.Import("Assets/c.ts");
+		var scripts = new JsScripts("2", new Dictionary<string, string> { { "Assets/c.ts", filler + "export default class C extends JsBehaviour { start() { console.log('later'); } }" } });
+
+		for (int k = 0; k < 4; k++)
+		{
+			JsCache cache = JsGame.Options.Cache = JsCache.InFolder("compiled", Application.buildGUID);
+			Scene.Play();
+
+			if (k > 1)
+				JsGame.Start(scripts);
+
+			new GameObject("c").AddComponent<JsBehaviour>().Script = file; Scene.Frame(); Scene.Frame();
+			cache.Write();
+			said += Lines() + " " + cache.Loaded + "+" + cache.Compiled + "; ";
+			Equal("no error of the cache", cache.LastError, null);
+
+			for (int j = 0; j < 500 && Directory.Exists("compiled") && Directory.GetFiles("compiled", "*.jsbc").Length < (k < 2 ? 1 : 2); j++)
+				System.Threading.Thread.Sleep(10); // Tick writes on another thread
+
+			JsGame.Start(null);
+			Scene.Stop(); Lines();
+		}
+
+		JsGame.Options.Cache = null;
+		const string own = "compiled start() { console.log('compiled ' + this.start); }";
+#if UNITY_EDITOR
+		Equal("compiled in the editor", said, own + " 0+0; " + own + " 0+0; later 0+0; later 0+0; ");
+#else
+		// New scripts are read once to find mistakes in them before anything changes, and once to run.
+		Equal("compiled only once", said, own + " 0+1; " + own + " 1+0; later 0+2; later 2+0; ");
+#endif
+	}
+
 	static void Later()
 	{
 		File.WriteAllText("Assets/a.ts", "import { by } from './b'; export default class A extends JsBehaviour { start() { console.log('own ' + by); } onDestroy() { console.log('end'); } }");
@@ -683,6 +721,7 @@ static class UnityTests
 #endif
 		Behaviours();
 		Later();
+		OnlyOnce();
 		Hint();
 		Messages();
 		Hits();

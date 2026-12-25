@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# size.sh DATA OUT [NAME..]: what the package adds to a game (Program.cs), as ../../../UnityLocal/size.sh measures it, for ARM64 with Android's flags. NAME is unity, engine, bytecode, loaded, types, game or
+# size.sh DATA OUT [NAME..]: what the package adds to a game (Program.cs), as ../../../UnityLocal/size.sh measures it, for ARM64 with Android's flags. NAME is unity, engine, bytecode, loaded, types, game, cache or
 # physics, then -Minimal or -Experimental, which is the stripping level High. DATA is the folder of an editor with a Linux player, whose UnityEngine DLLs are used: C# is the same on Android, but what
 # Unity's own C++ library grows by is not in the numbers. The options are those of that script.
 # PACKAGE: the staged package, when it is there already. DEFINES="JSENGINE_NO_PROXY" compiles it as a project with that tick; MODULE=Temporal: with a module. ticks.sh does it for each tick.

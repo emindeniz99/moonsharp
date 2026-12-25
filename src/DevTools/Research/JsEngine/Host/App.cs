@@ -111,7 +111,7 @@ static class App
 			return 0;
 		}
 
-		if (args[0] == "loads") // FILE BYTECODE ROUNDS: what a script costs until it is ready and until its top has run, from its text and from a file, each time in a new engine. And WAY: none, text, text-run, file, file-run or file-all alone
+		if (args[0] == "loads") // FILE BYTECODE ROUNDS: what a script costs until it is ready and until its top has run, from its text and from a file, each time in a new engine. And WAY: none, text, text-run, file, file-run, file-all, first-start or next-start alone
 			return args.Length > 4 ? ThroughBytecode.Do(args[1], args[2], int.Parse(args[3]), args[4]) : ThroughBytecode.Times(args[1], args[2], int.Parse(args[3]));
 
 		if (args[0] == "instructions") // what Tests/bytecode.sh compares with bytecode-version.txt
@@ -122,6 +122,7 @@ static class App
 
 		long began = Stopwatch.GetTimestamp();
 		var runtime = new Runtime();
+		ThroughBytecode.Use(runtime);
 		Library.Buffers.Install(runtime);
 		Library.BigInts.Install(runtime);
 		string debug = Environment.GetEnvironmentVariable("JS_DEBUG");

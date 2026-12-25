@@ -33,6 +33,12 @@ namespace JsEngine
 		/// </summary>
 		public bool HotReload { get; set; }
 
+		/// <summary>
+		/// Keeps the compiled code of scripts and modules between two starts of the game, so that a text is compiled only once: <see cref="JsCache.InFolder"/>. Without effect while a debugger or
+		/// <see cref="HotReload"/> is on.
+		/// </summary>
+		public JsCache Cache { get; set; }
+
 		/// <summary>The local time of Date: minutes east of Greenwich. 0 is UTC.</summary>
 		public int TimeZoneMinutes { get; set; }
 

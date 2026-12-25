@@ -4,7 +4,8 @@ A script or a module as a file that the engine reads without the parser and the 
 
 ## For whom
 
-- **A game that starts faster:** its build, or a server, compiles the scripts, and the phone reads them.
+- **A game whose scripts come as texts, also from a server:** each text is compiled once on the phone, and what came out is kept there for every later start ([below](#a-text-that-is-compiled-once)). The parser stays in the game, so nothing is lost.
+- **A game that is fast at its first start too:** its build, or a server, compiles the scripts, and the phone reads them.
 - **A game without the compiler:** it ships or downloads bytecode only, and the parser and the compiler are not in the app. It has no `eval`, `new Function`, scripts as text, `Reload` or TypeScript then.
 
 ## The interface
@@ -31,6 +32,26 @@ again, or give the engine the text". There is no attempt to read old versions. T
 file, under one hash and one signature, and does that by itself. A test compares the instructions with the number, so nobody can change them and forget it.
 
 **A part that the game has left out** (`Engine/LeftOut.cs`): a file from an engine that has it is refused where it uses it, "a class with decorators is not in this game: Project Settings > JavaScript Engine, tick "Decorators"".
+
+## A text that is compiled once
+
+`EngineOptions.Cache` is a `JsCache`: in Unity one line, `JsGame.Options.Cache = JsCache.InFolder(Path.Combine(Application.persistentDataPath, "compiled"), Application.buildGUID);`. Any other place is a pair of functions, read and write by a name.
+
+- **The name of a file** is the version of the format, a hash of the build and one of the text, and whether it is a module and TypeScript. The build has to be in it: a later engine may make other code of the same text without a new version, and other ticks of `Engine/LeftOut.cs` leave
+  other instructions out.
+- **What is in it** is a file with `JsBytecode.Source`. The text in it is compared with the one that the game gives, letter by letter, so two texts with the same hash cannot take each other's place. And a script from the cache says everything that it says from the text.
+- **No error for the player:** what is missing, cut off, damaged, of another text or build, or cannot be read or written, means that the text is compiled as without a cache. The file is then written anew.
+- **Written off the way:** the first `Tick` after a script was compiled starts a thread of low priority. It compiles the text again in a runtime of its own and saves that, since the code of the running engine belongs to its thread. In a browser `Tick` does it itself, one script each time.
+- **A crash leaves no half file:** the bytes go to a file with another name first, which then gets its own. Should the disk lose some all the same, the hash shows it.
+- **By size:** beyond 32 MB, or what the game says, the files that were not used for the longest time go, down to three quarters.
+- **Without a cache as before:** texts under 1,000 characters, scripts with `eval` by its name (an empty file says so, not to try again), and engines with a debugger or `HotReload`.
+
+**Who can write into that folder can change the scripts.** A signed set of `JsScripts` protects the way from the server to the phone: the game takes no text that others wrote. It does not cover what the cache has made of it. On a phone the folder belongs to the app, and others get there on a rooted one or
+through a backup; on a PC every program of the player can. What such code can do is what a script can do, and nothing more. Three answers:
+
+- `WithKey(key)` puts an HMAC-SHA256 of name and content on each file. A key in the game stops tools that swap files, but not somebody who takes the game apart and finds the key; that one could change the game's own code as well.
+- A key that is not in the game, from the server after the login or from the keystore of the phone, stops that too.
+- A game that must not rely on either has no cache, or checks what matters on its server.
 
 ## The format
 
@@ -104,6 +125,24 @@ for memory and 0.2% that for time. None ends in another way or takes longer than
 - `Load` alone takes 0.2 to 0.5 ms the first time and 0.004 to 0.33 later: it looks at each byte once for the hash and reads the tables. The rest is the functions that run.
 - To read all functions, as if each was called, takes 6 ms for the largest file, where the compiler takes 50 (`app loads`, the best of 40).
 - **What the checks cost:** the hash is most of `Load`, 4.4 instructions for a byte, about 0.25 ms for the largest file. The comparisons of the operands are 5% of the instructions that reading a function takes. The net for exceptions is one `try` for each call from C#, and the main loop has nothing new: `app check games.js` executes 18.1 million instructions of the engine with and without all this (IL2CPP, x64, callgrind).
+
+**With a cache** (`JsCache.InFolder`), the same scripts as texts, ms until the top has run, the first time in a process (IL2CPP, x64, the median of 15). The file is read from the memory of the system; a phone's storage adds its own time.
+
+| | no cache | first start | each later one | | file, KB |
+|---|---:|---:|---:|---:|---:|
+| games.js | 3.8 | 4.0 | 1.1 | 28% | 14 |
+| village.ts | 5.0 | 5.5 | 2.0 | 40% | 20 |
+| moment.js | 13.7 | 13.8 | 4.7 | 34% | 268 |
+| lodash.js | 17.8 | 18.6 | 7.5 | 42% | 680 |
+| matter.js | 14.9 | 15.5 | 3.0 | 20% | 502 |
+| immutable.js | 12.4 | 13.1 | 2.8 | 22% | 277 |
+| rxjs.js | 16.3 | 16.8 | 2.5 | 15% | 434 |
+| ink.js | 25.4 | 25.7 | 3.8 | 15% | 532 |
+| mathjs.js | 93.8 | 95.4 | 16.0 | 17% | 1,605 |
+
+- **The first start** pays a hash of the text and a look for the file, 0.1 to 0.7 ms and 1.6 for the largest. What is written comes later, on another thread. That thread takes a processor for as long as the compiler did, and its garbage is that of the game: a collection can come earlier.
+- **A later start** takes more than one from a file of `JsBytecode.Places`, since it reads the text too, and compares it.
+- **In a download:** 40 KB of a game that uses it (ARM64, High), and nothing of one that does not; 20 KB at Minimal in both. To list the folder with .NET would have been 76 KB more.
 
 **The files,** bytes, and with `gzip -9`:
 

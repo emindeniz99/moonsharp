@@ -289,9 +289,6 @@ namespace JsEngine
 			if (m_Modules.TryGetValue(key, out m))
 				return true;
 
-			if (source.Text != null && !MayCompile(source.Text))
-				return false;
-
 			m = new Module { Name = source.Name };
 
 			if (type != null)
@@ -301,7 +298,7 @@ namespace JsEngine
 				if (source.Text == null)
 					return FailType(source.Name + " is bytecode and no text");
 
-				if (!Hold(6, out own, out before))
+				if (!MayCompile(source.Text) || !Hold(6, out own, out before))
 					return false;
 
 				bool ok = true;
@@ -334,7 +331,12 @@ namespace JsEngine
 
 			try
 			{
-				if (text != null)
+				if (source.Text != null)
+				{
+					if (CodeOf(text, isTypeScript, m.Name, m) == null)
+						return false;
+				}
+				else if (text != null)
 					Compiler.CompileModule(this, m, text, isTypeScript);
 			}
 			catch (JsError e)

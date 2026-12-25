@@ -5,12 +5,39 @@ using System.IO;
 using JsEngine;
 
 // JS_BYTECODE=source, places or code: each script and module is compiled in an engine of its own, saved, and loaded from the bytes. What is loaded is saved once more, and must give the same bytes.
+// JS_BYTECODE=cache: the text goes to an engine that finds what another one has kept (JsCache), and must do everything as a text does.
 // For the tests: check.sh with it says that a script from a file does what the text does.
 static class ThroughBytecode
 {
 	static readonly string s_Parts = Environment.GetEnvironmentVariable("JS_BYTECODE");
 
-	public static bool IsOn { get { return !string.IsNullOrEmpty(s_Parts); } }
+	static readonly Dictionary<string, byte[]> s_Files = new Dictionary<string, byte[]>();
+	static readonly JsCache s_Cache = s_Parts != "cache" ? null : new JsCache("the tests", name => s_Files.TryGetValue(name, out byte[] bytes) ? bytes : null, (name, bytes) => s_Files[name] = bytes);
+
+	public static bool IsOn { get { return !string.IsNullOrEmpty(s_Parts) && s_Cache == null; } }
+
+	public static void Use(Runtime runtime)
+	{
+		CodeCache.Shortest = s_Cache != null ? 0 : CodeCache.Shortest;
+		runtime.Cache = s_Cache?.Code;
+	}
+
+	// As the first start of a game does it. False: the text has a mistake.
+	static bool Keep(string text, bool typeScript, string name, bool isModule)
+	{
+		Runtime first = NewRuntime();
+		Use(first);
+
+		try { first.CodeOf(text, typeScript, name, isModule ? new Module { Name = name } : null); }
+		catch (JsError) { return false; }
+
+		s_Cache.Write();
+
+		if (s_Cache.LastError != null)
+			throw s_Cache.LastError;
+
+		return true;
+	}
 
 	static JsBytecode Parts { get { return s_Parts == "code" ? JsBytecode.Code : s_Parts == "places" ? JsBytecode.Places : JsBytecode.Source; } }
 
@@ -85,6 +112,17 @@ static class ThroughBytecode
 	public static Value Evaluate(Runtime runtime, string text, bool typeScript = false, string file = "<anonymous>")
 	{
 		byte[] bytes = IsOn ? Compile(text, typeScript, file, false) : null;
+
+		if (s_Cache != null && Keep(text, typeScript, file, false))
+		{
+			int before = s_Cache.Loaded, known = s_Cache.Compiled;
+			JsFunction kept = runtime.CodeOf(text, typeScript, file, null);
+
+			if (s_Cache.Loaded == before && s_Cache.Compiled != known)
+				Console.WriteLine("NOT FROM THE CACHE: " + file);
+
+			return kept != null ? runtime.CallFunction(kept, Value.Of(runtime.Global)) : throw runtime.ErrorFor(runtime.Error);
+		}
 
 		if (bytes == null)
 			return runtime.Evaluate(text, typeScript, file);
@@ -161,7 +199,9 @@ static class ThroughBytecode
 		string text = File.ReadAllText(file);
 		byte[] bytes = File.ReadAllBytes(bytecode);
 		double ms = 0;
-		bool isText = way == "text" || way == "text-run", runs = way == "text-run" || way == "file-run", isTypeScript = file.EndsWith("ts"); // il2cpp takes a millisecond for its first look at a culture
+		bool isCached = way == "first-start" || way == "next-start"; // with a cache in the folder BYTECODE.cache, which the first one fills
+		JsCache cache = isCached ? JsCache.InFolder(bytecode + ".cache", "1") : null;
+		bool isText = way == "text" || way == "text-run" || isCached, runs = way == "text-run" || way == "file-run" || isCached, isTypeScript = file.EndsWith("ts"); // il2cpp takes a millisecond for its first look at a culture
 
 		for (int r = 0; r < rounds; r++)
 		{
@@ -173,7 +213,8 @@ static class ThroughBytecode
 			if (way == "none")
 				continue;
 
-			JsFunction f = isText ? Compiler.CompileScript(runtime, text, isTypeScript, false, "file.js") : runtime.LoadBytecode(bytes, null, null, out source, out ts, out name);
+			runtime.Cache = cache?.Code;
+			JsFunction f = isText ? runtime.CodeOf(text, isTypeScript, "file.js", null) : runtime.LoadBytecode(bytes, null, null, out source, out ts, out name);
 
 			if (way == "file-all")
 				BytecodeFile.ReadAll(f.Code);
@@ -183,7 +224,21 @@ static class ThroughBytecode
 			ms += Ms(start);
 		}
 
-		Console.WriteLine(ms.ToString("F3"));
+		// As a game does it: Tick, on another thread.
+		if (way == "first-start")
+		{
+			string folder = bytecode + ".cache";
+			var last = new Runtime { Cache = cache.Code };
+			new Engine(last).Tick();
+
+			for (int k = 0; k < 1000 && !(Directory.Exists(folder) && Directory.GetFiles(folder, "*.jsbc").Length > 0); k++)
+				System.Threading.Thread.Sleep(10);
+
+			if (cache.LastError != null)
+				Console.WriteLine(cache.LastError);
+		}
+
+		Console.WriteLine((cache != null ? "loaded " + cache.Loaded + ", compiled " + cache.Compiled + ": " : "") + ms.ToString("F3"));
 		return 0;
 	}
 
@@ -198,6 +253,9 @@ static class ThroughBytecode
 	// What a loader gives for a module.
 	public static ModuleSource Module(ModuleSource source)
 	{
+		if (s_Cache != null && source != null && (source.Name.EndsWith("js") || source.Name.EndsWith("ts")))
+			Keep(source.Text, source.IsTypeScript, source.Name, true);
+
 		byte[] bytes = IsOn && source != null && (source.Name.EndsWith("js") || source.Name.EndsWith("ts")) ? Compile(source.Text, source.IsTypeScript, source.Name, true) : null;
 		return bytes == null ? source : new ModuleSource { Name = source.Name, Bytes = bytes, Loader = Engine.BytecodeLoader };
 	}

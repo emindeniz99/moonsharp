@@ -1,5 +1,5 @@
 // What JsEngine.Unity adds to a game: size.sh measures it for a game with a component of its own (UNITY), with the engine too (ENGINE), with Unity's types for scripts (TYPES), with
-// components of scripts (GAME), and with collisions (PHYSICS). BYTECODE: ENGINE with a file of compiled code besides; LOADED: with nothing but such files, for WITHOUT=compiler.
+// components of scripts (GAME), and with collisions (PHYSICS). BYTECODE: ENGINE with a file of compiled code besides; LOADED: with nothing but such files, for WITHOUT=compiler. CACHE: GAME that keeps its compiled scripts.
 using System;
 using UnityEngine;
 #if !UNITY
@@ -17,7 +17,10 @@ static class Program
 	{
 		try
 		{
-#if GAME || PHYSICS
+#if GAME || PHYSICS || CACHE
+#if CACHE
+			JsGame.Options.Cache = JsCache.InFolder("a", Application.buildGUID);
+#endif
 #if PHYSICS
 			JsGame.Add(JsPhysics.AddTo);
 			JsGame.Add(JsPhysics2D.AddTo);

@@ -138,7 +138,7 @@ namespace JsEngine
 				else
 				{
 					HasBytecode = true;
-					made = into == null ? file.Script() : file.Into(into) ? new JsFunction() : null;
+					made = into == null ? file.Script() : file.Into(into) ? s_IsThere : null;
 
 					if (made == null)
 						return null; // a limit
@@ -158,6 +158,69 @@ namespace JsEngine
 			}
 
 			return wrong == null ? made : FailLoad(wrong);
+		}
+
+		public CodeCache Cache; // or null
+
+		// The code of a script, or of a module into this one, from the cache or by the compiler. Null: a limit.
+		public JsFunction CodeOf(string text, bool isTypeScript, string name, Module into)
+		{
+			object wanted = null;
+			JsFunction made = null;
+
+			// A debugger and Reload need what only the compiler knows.
+			if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null && !HotReload)
+				made = Cache.Find(this, text, isTypeScript, name, into, out wanted);
+
+			if (made != null || m_Stopped || !MayCompile(text))
+				return made;
+
+			if (into != null)
+			{
+				Compiler.CompileModule(this, into, text, isTypeScript);
+				made = s_IsThere;
+			}
+			else
+				made = Compiler.CompileScript(this, text, isTypeScript, false, name);
+
+			if (wanted != null)
+				Cache.Keep(wanted);
+
+			return made;
+		}
+
+		static readonly JsFunction s_IsThere = new JsFunction(); // what a loader gives for a module: that it is there
+
+		// What an earlier start has kept for this text. Null: it is another one, or damaged, and nothing has happened.
+		public JsFunction LoadKept(byte[] bytes, string text, bool isTypeScript, string name, Module into)
+		{
+			if (!Room(200 + 2L * bytes.Length))
+				return null;
+
+			try
+			{
+				var file = new BytecodeFile(this, bytes, name);
+
+				if (file.IsText || file.IsModule != (into != null) || file.IsTypeScript != isTypeScript || !file.IsOf(text))
+					return null;
+
+				HasBytecode = true;
+
+				if (into == null)
+					return file.Script();
+
+				var m = new Module { Name = name };
+
+				if (!file.Into(m))
+					return null;
+
+				into.Take(m);
+				return s_IsThere;
+			}
+			catch (Exception e) when (!(e is OutOfMemoryException))
+			{
+				return null; // the compiler says it better, if it is the text's fault: a name that is declared already
+			}
 		}
 
 		JsFunction FailLoad(string wrong)

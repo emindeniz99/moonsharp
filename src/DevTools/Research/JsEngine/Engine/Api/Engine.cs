@@ -75,6 +75,7 @@ namespace JsEngine
 				r.MemoryLimit = options.MemoryLimit + held;
 			}
 
+			r.Cache = options.Cache?.Code;
 			m_Runtime = r;
 		}
 
@@ -121,8 +122,10 @@ namespace JsEngine
 				}
 				else if (bytes == null)
 				{
-					if (r.MayCompile(code))
-						return new CompiledScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName), null);
+					JsFunction f = r.CodeOf(code, IsTypeScript(fileName), fileName, null);
+
+					if (f != null)
+						return new CompiledScript(this, f, null);
 				}
 				else
 				{
@@ -279,6 +282,9 @@ namespace JsEngine
 			{
 				r.TaskDeadline = long.MaxValue; // also after an exception of the host's own code
 				LetGo();
+
+				if (r.Cache != null)
+					r.Cache.Begin();
 			}
 
 			if (first != null)

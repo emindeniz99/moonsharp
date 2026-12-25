@@ -1527,6 +1527,55 @@ test bytecode
 - if (damage is InvalidOperationException) // what the host may not do
 + if (damage != null)
 
+== cache-text: a kept file of another text is taken
+file Engine/BytecodeFile.cs
+test api
+- if (k != text.Length || at != end)
+- return false;
++
+
+== cache-build: a file of another build is taken
+file Engine/Api/JsCache.cs
+test api
+- Prefix = Bytecode.Version + "-" + Store.Hash(build, 0).ToString("x16") + "-"
++ Prefix = Bytecode.Version + "-"
+
+== cache-key: a file with a good hash is good under another name
+file Engine/Api/JsCache.cs
+test api
+- byte[] head = Encoding.UTF8.GetBytes(name + "\n");
++ byte[] head = Encoding.UTF8.GetBytes("\n");
+
+== cache-reload: HotReload takes code without what it needs
+file Engine/Api/Engine.Bytecode.cs
+test api
+- if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null && !HotReload)
++ if (Cache != null && text.Length >= CodeCache.Shortest && m_Debugger == null)
+
+== cache-old: the files that were used last go first
+file Engine/Api/JsCache.cs
+test api
+- files.Sort((a, b) => a.Used.CompareTo(b.Used));
++ files.Sort((a, b) => b.Used.CompareTo(a.Used));
+
+== cache-list: the list can name a file of somebody else
+file Engine/Api/JsCache.cs
+test api
+- if (IsName(name) && known.Add(name) && File.Exists(FileOf(name)))
++ if (known.Add(name) && File.Exists(FileOf(name)))
+
+== cache-used: nobody notes that a file is used
+file Engine/Api/JsCache.cs
+test api
+- File.SetLastWriteTimeUtc(file, DateTime.UtcNow);
++ File.Exists(file);
+
+== cache-parts: a kept script has not all that its text has
+file Engine/Api/JsCache.cs
+test bytecode
+- byte[] bytes = code.ToBytes(JsBytecode.Source);
++ byte[] bytes = code.ToBytes(JsBytecode.Places);
+
 == profile-lines: a profile of a file without lines
 file Engine/Profiler.cs
 test api

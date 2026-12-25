@@ -1,4 +1,6 @@
 using System;
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using JsEngine.Parsing;
 
 namespace JsEngine
@@ -251,6 +253,57 @@ namespace JsEngine
 				return m_Source;
 			}
 		}
+
+		// Whether it was compiled from this text, whose string it takes then.
+		public bool IsOf(string text)
+		{
+			if (m_SourceText < 0)
+				return false;
+
+			int at = m_Texts[m_SourceText], end = m_Texts[m_SourceText + 1], k = 0;
+			byte[] bytes = m_Bytes;
+			ReadOnlySpan<byte> all = bytes, letters = MemoryMarshal.AsBytes(text.AsSpan());
+
+			// Four letters of ASCII at a time, which nearly all are. Not a span of ulong: they are not aligned, which some processors do not take.
+			while (at < end)
+			{
+				for (; k + 4 <= text.Length && at + 4 <= end; k += 4, at += 4)
+				{
+					ulong c4 = BinaryPrimitives.ReadUInt64LittleEndian(letters.Slice(2 * k));
+
+					if ((c4 & 0xFF80FF80FF80FF80) != 0)
+						break;
+
+					c4 = (c4 | c4 >> 8) & 0x0000FFFF0000FFFF;
+
+					if ((uint)(c4 | c4 >> 16) != BinaryPrimitives.ReadUInt32LittleEndian(all.Slice(at)))
+						break;
+				}
+
+				// Up to where the next four can be ASCII again.
+				for (int stop = k + 4; k < stop && k < text.Length && at < end; k++)
+				{
+					int c = bytes[at++];
+
+					if (c >= 128)
+						c = c < 224 ? (c & 31) << 6 | bytes[at++] & 63 : (c & 15) << 12 | (bytes[at++] & 63) << 6 | bytes[at++] & 63;
+
+					if (c != text[k])
+						return false;
+				}
+
+				if (k == text.Length)
+					break;
+			}
+
+			if (k != text.Length || at != end)
+				return false;
+
+			m_Source = text;
+			return true;
+		}
+
+		public static bool IsTextOnly(byte[] bytes) { return (bytes[6] & Bytecode.IsText) != 0; }
 
 		public override void LineOf(int position, out int line, out int column)
 		{

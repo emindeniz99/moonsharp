@@ -200,7 +200,7 @@ namespace JsEngine
 		/// <summary>Reads all files without running them. The first mistake in the syntax is a <see cref="JsException"/>.</summary>
 		internal void Check()
 		{
-			var r = new Runtime();
+			var r = new Runtime { Cache = JsGame.Options.HotReload ? null : JsGame.Options.Cache?.Code }; // what it has was read before
 			Library.BigInts.Install(r); // a file that needs it and a game without it is found when it is imported
 
 			foreach (string path in m_Bytecode.Keys)
@@ -220,7 +220,7 @@ namespace JsEngine
 
 				try
 				{
-					Compiler.CompileModule(r, new Module { Name = file.Key }, file.Value, Engine.IsTypeScript(file.Key));
+					r.CodeOf(file.Value, Engine.IsTypeScript(file.Key), file.Key, new Module { Name = file.Key });
 				}
 				catch (JsError e)
 				{

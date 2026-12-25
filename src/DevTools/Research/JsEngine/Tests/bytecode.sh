@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # bytecode.sh PROGRAM...: files with compiled code (../Bytecode.md). Every test runs as a text and from a file, and must print the same. The host (JS_BYTECODE) also saves what it has loaded once more, and those bytes must be the same.
+# cache: from what another engine has kept (JsCache), which must do all that the text does.
 # Without the text in the file (places) functions have no text and messages name less: bytecode-places.txt has those lines, "<" with the text and ">" without. UPDATE=1 writes it anew, and bytecode-version.txt.
 # Before that the files that are wrong: `hostile`, by hand, one for each rule; `hidden`, functions of the library with values that no script has; `damage`, random ones, MORE=500 for each of four seeds from FROM=1 on.
-# SEEDS=5 random scripts of each kind, JOBS=4 at a time, MODES="source places". FIRST=1: ends with the first thing that is wrong.
+# SEEDS=5 random scripts of each kind, JOBS=4 at a time, MODES="source places cache". FIRST=1: ends with the first thing that is wrong.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; export tmp here LC_ALL=C.UTF-8; bad=0; from="${FROM:-1}"; jobs="${JOBS:-4}"
-export TZ=UTC JS_ZONE="0 Coordinated Universal Time" MODES="${MODES:-source places}"
+export TZ=UTC JS_ZONE="0 Coordinated Universal Time" MODES="${MODES:-source places cache}"
 wrong() { bad=1; [ -z "${FIRST:-}" ] || exit 1; }
 
 # Another set of instructions needs another number: raise Bytecode.Version, then UPDATE=1. What an instruction does can change without this seeing it.

@@ -3,7 +3,7 @@
   the tests cut, doubled and mixed by characters and bytes, which must be a `SyntaxError` where Node says so and may never be an exception of .NET, a hang or too much memory; and C# that uses engines from callbacks, after `Dispose`, from a second
   thread and with scripts that throw in every getter; and modules that get new texts while their objects live, against an engine that begins with the newest text (`Robust/`). `SCALE=100` is a hundred times as much and `FROM=5000` others; every line of a fault has the seed that makes it again. `shrink.py PROGRAM SEED K` makes the function K of a file of `fuzz.py mixed` as small as it gets.
 - `review.js`: what [the review](../../../../../docs/research/2026-12-25-javascript-review.md) found, one line for each fault. `check.sh` runs it like the other files here.
-- `bytecode.sh PROGRAM...`: files with compiled code ([Bytecode.md](../Bytecode.md)): every test from a text and from files must print the same, files made by hand and random damage must end in a `JsException`. After a change of the instructions raise
+- `bytecode.sh PROGRAM...`: files with compiled code ([Bytecode.md](../Bytecode.md)): every test from a text, from files and from what a `JsCache` has kept must print the same, files made by hand and random damage must end in a `JsException`. After a change of the instructions raise
   `Bytecode.Version` and run it with `UPDATE=1`. A minute on four cores; `MORE=25000` damages 100,000 files in one and a half. `test262-bytecode.patch` makes the host of `research/javascript-conformance` run test262 from files, with `JS_BYTECODE=places` or `source`.
 - `limits.sh PROGRAM...`: endless loops and endless memory, stopped by the host's limits.
 - `bench.sh ROUNDS NAME=PROGRAM...`: medians.

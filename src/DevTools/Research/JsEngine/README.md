@@ -105,7 +105,8 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   it has. A function that lives gets the code of its successor and the cells it wants, by the names of the variables; so each function is on a weak list and each variable at the top in a cell, which is only so
   with `Runtime.HotReload`. Which function is which: those with the same text first, between them by place and name.
 - **Compiled scripts as files** (`Bytecode*.cs`, [Bytecode.md](Bytecode.md)): `CompiledScript.Save` and `Engine.Load`. A script starts in 6 to 32% of the time that its text takes; the parser and the compiler are 192 KB of a download, which a game with
-  nothing else could leave out. A change of the instructions needs a line in `Bytecode.Table` and a new `Bytecode.Version`: `Tests/bytecode.sh` says so.
+  nothing else could leave out. `JsCache` compiles a text once on the
+  phone and keeps that for later starts, which take 15 to 42% of the time then. A change of the instructions needs a line in `Bytecode.Table` and a new `Bytecode.Version`: `Tests/bytecode.sh` says so.
 - **Threads:** [who may call what](API.md#threads).
 - **Numbers and dates.** No runtime reads or writes a number for the engine: Mono misreads some and throws for `1e999`. `Numerals.cs`, beside the parser, finds the shortest digits, exact ones for
   `toFixed` and its like, and the nearest number of a text. Local time is one fixed zone that the host sets, `TimeZoneMinutes` and `TimeZoneName`, UTC if it does not; `RandomSeed` makes

@@ -235,6 +235,27 @@ JsValue enemy = engine.Import("enemy.ts");
 - **It is as little to be trusted as a text.** A damaged or hostile file gives a `JsException` and never more, but what it runs is what somebody wrote. Sign what comes from a server.
 - Keep the array as it is while the engine lives: functions are read from it when they are first called.
 
+### Compile a text only once
+
+A game that ships texts, or gets them from a server, need not compile them at each start. A cache keeps what the first start has compiled:
+
+```csharp
+// Once in the game
+JsCache cache = JsCache.InFolder(folder, build);
+
+// For each engine
+using var engine = new Engine(new EngineOptions { Cache = cache });
+engine.Run(code, "enemy.js"); // compiled at the first start, read at each later one
+engine.Tick();                // once per frame, as always: it writes on another thread
+```
+
+- **Nothing else changes.** Scripts and modules do the same as from their texts, errors and `f.toString()` too. A file that is missing, damaged or of another text is no error: the text is compiled and the file written anew. `Loaded` and `Compiled` say how often which.
+- **`build`** has to be another text for each build of the game, since a new engine may compile the same text to something else.
+- **The first start waits for nothing:** `Tick` begins to write when the scripts have run, on a thread of low priority that compiles each of them once more. In a browser, where there are no threads, it is one script for each `Tick`.
+- **Not kept** are texts of less than 1,000 characters, which take less time than a file, and scripts that call `eval` by its name.
+- **The folder** belongs to the cache alone. At 32 MB, or what you say, the files go that nobody has used for the longest time. Another place than a folder: `new JsCache(build, read, write)`.
+- **Who can write into the folder can change what the scripts do.** `WithKey` puts a hash with a key on each file. [Bytecode.md](Bytecode.md#a-text-that-is-compiled-once) says what that helps against.
+
 ## Which function takes the time?
 
 ```csharp
@@ -386,6 +407,7 @@ Engine.Tick(double deltaSeconds = 0): public void
 Engine.WaitForDebugger(int milliseconds): public bool
 Engine: sealed class : IDisposable
 EngineOptions..ctor(): public constructor
+EngineOptions.Cache: public JsCache { get; set; }
 EngineOptions.Console: public Action<ConsoleLevel, string> { get; set; }
 EngineOptions.HotReload: public bool { get; set; }
 EngineOptions.Libraries: public IList<JsLibrary> { get; }
@@ -406,6 +428,14 @@ JsBytecode.Code:  = 0
 JsBytecode.Places:  = 1
 JsBytecode.Source:  = 2
 JsBytecode: enum : int
+JsCache..ctor(string build, Func<string, byte[]> read, Action<string, byte[]> write): public constructor
+JsCache.Compiled: public int { get; }
+JsCache.InFolder(string folder, string build, long mostBytes = 33554432): public static JsCache
+JsCache.LastError: public Exception { get; }
+JsCache.Loaded: public int { get; }
+JsCache.WithKey(byte[] key): public JsCache
+JsCache.Write(): public void
+JsCache: sealed class
 JsCallback: delegate JsValue (JsArguments arguments)
 JsException.Column: public int { get; }
 JsException.ErrorText: public string { get; }

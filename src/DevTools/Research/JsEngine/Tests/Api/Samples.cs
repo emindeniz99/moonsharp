@@ -205,6 +205,31 @@ static class Samples
 		Check.Same(5.0, enemy.Get("hp").AsNumber());
 	}
 
+	public static void Cached()
+	{
+		string folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), build = "1.0.1-257", code = "'" + new string('a', 2000) + "'.length";
+
+		// Once in the game
+		JsCache cache = JsCache.InFolder(folder, build);
+
+		// For each engine
+		using var engine = new Engine(new EngineOptions { Cache = cache });
+		engine.Run(code, "enemy.js"); // compiled at the first start, read at each later one
+		engine.Tick();                // once per frame, as always: it writes on another thread
+
+		cache.Write();
+		Check.Same("0 1", cache.Loaded + " " + cache.Compiled);
+
+		for (int k = 0; k < 500 && !(Directory.Exists(folder) && Directory.GetFiles(folder, "*.jsbc").Length > 0); k++)
+			System.Threading.Thread.Sleep(10);
+
+		JsCache next = JsCache.InFolder(folder, build);
+		using var later = new Engine(new EngineOptions { Cache = next });
+		Check.Same(2000.0, later.Run(code, "enemy.js").AsNumber());
+		Check.Same("1 0", next.Loaded + " " + next.Compiled);
+		Directory.Delete(folder, true);
+	}
+
 	public static void Classes()
 	{
 		using var engine = new Engine();
@@ -255,7 +280,7 @@ static class Samples
 
 	public static void RunAll()
 	{
-		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled, AsBytecode, Classes,
+		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled, AsBytecode, Cached, Classes,
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
 			Profile
 #endif

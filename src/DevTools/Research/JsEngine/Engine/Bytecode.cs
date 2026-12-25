@@ -100,6 +100,17 @@ namespace JsEngine
 	// The script or the module (into) of a file: Runtime.LoadBytecode. It comes with the bytes, for the same reason.
 	delegate JsFunction BytecodeLoader(Runtime runtime, byte[] bytes, string name, Module into, out string text, out bool isTypeScript, out string fileName);
 
+	// Compiled code from an earlier start: JsCache, which is not in a program that makes none.
+	abstract class CodeCache
+	{
+		public static int Shortest = 1000; // characters: a shorter text is compiled in the time that it takes to open a file
+
+		// The code of a text, as Runtime.CodeOf gives it, or null: compile it. wanted: then what to Keep when that has gone well, or null.
+		public abstract JsFunction Find(Runtime r, string text, bool isTypeScript, string name, Module into, out object wanted);
+		public abstract void Keep(object wanted);
+		public abstract void Begin(); // to write, now that the scripts have started
+	}
+
 	// The file is wrong. No script and no function of the library catches it.
 	sealed class DamagedException : Exception
 	{

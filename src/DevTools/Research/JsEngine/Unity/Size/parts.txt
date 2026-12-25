@@ -14,3 +14,4 @@ rare: file:Library/WeakRef.cs file:Library/Disposable.cs file:Library/IteratorHe
 parser: file:Parsing/Lexer.cs file:Parsing/Parser.cs file:Parsing/Parser.Expressions.cs file:Parsing/Parser.TypeScript.cs
 compiler: file:Parsing/Lexer.cs file:Parsing/Parser.cs file:Parsing/Parser.Expressions.cs file:Parsing/Parser.TypeScript.cs file:Engine/Compiler.cs file:Engine/Compiler.Decorators.cs file:Engine/Compiler.Eval.cs file:Engine/Compiler.Expressions.cs file:Engine/Compiler.Modules.cs file:Engine/Compiler.TypeScript.cs file:Reload.cs
 bytecode: file:BytecodeFile.cs file:BytecodeWriter.cs file:Api/Engine.Bytecode.cs
+cache: file:Api/JsCache.cs

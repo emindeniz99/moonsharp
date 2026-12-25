@@ -30,6 +30,11 @@ namespace JsEngine
 		readonly JsZones m_Source; // or null
 		readonly Dictionary<string, Zone> m_Zones = new Dictionary<string, Zone>(StringComparer.OrdinalIgnoreCase); // those that were found: some hundred names at most
 
+		long m_ZoneBytes; // what they hold
+
+		// For the memory limit, which finds this object as the target of its functions.
+		public void Visit(MemoryMeter meter) { meter.Count(m_ZoneBytes); }
+
 		// GetAvailableNamedTimeZoneIdentifier.
 		bool FindNamed(string name, out Zone zone)
 		{
@@ -44,7 +49,8 @@ namespace JsEngine
 			if (rules == null)
 				return FailRange("The time zone '" + Runtime.Shortened(name) + "' is not known" + JsZones.Advice(m_Source));
 
-			R.Charge(rules.Bytes);
+			m_ZoneBytes += rules.Bytes + 150;
+			R.Charge(rules.Bytes + 150);
 			m_Zones[name] = zone = new NamedZone(rules);
 			return true;
 		}

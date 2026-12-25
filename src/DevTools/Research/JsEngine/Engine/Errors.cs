@@ -81,16 +81,7 @@ namespace JsEngine
 
 			for (int at = 0; at < places.Length; )
 			{
-				int b = places[at++], step = (b >> 2) - 32;
-
-				if (b != 0)
-					k += b & 3;
-				else
-				{
-					k += Take(places, ref at);
-					step = Take(places, ref at);
-					step = (step & 1) != 0 ? ~(step >> 1) : step >> 1;
-				}
+				int step = Step(places, ref at, ref k);
 
 				if (k > pc)
 					break;
@@ -99,6 +90,35 @@ namespace JsEngine
 			}
 
 			return position;
+		}
+
+		// Whether all of them are in a text of this length: for those of a file.
+		public static bool AreIn(byte[] places, int length)
+		{
+			int position = 0, k = -1;
+
+			for (int at = 0; at < places.Length; )
+			{
+				position += Step(places, ref at, ref k);
+
+				if (position < 0 || position > length)
+					return false;
+			}
+
+			return true;
+		}
+
+		// How much further in the text the next place is, and the instruction it is for.
+		static int Step(byte[] places, ref int at, ref int k)
+		{
+			int b = places[at++];
+			k += b != 0 ? b & 3 : Take(places, ref at);
+
+			if (b != 0)
+				return (b >> 2) - 32;
+
+			b = Take(places, ref at);
+			return (b & 1) != 0 ? ~(b >> 1) : b >> 1;
 		}
 
 		static int Take(byte[] places, ref int at)

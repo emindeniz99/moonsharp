@@ -324,7 +324,8 @@ namespace JsEngine
 		// A script can make functions out of texts, as many and as long as it likes.
 		public void Visit(MemoryMeter meter)
 		{
-			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + (m_Places != null ? m_Places.Length : 0) + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length);
+			meter.Count(400 + 8L * Code.Length + 40L * Caches.Length + (m_Places != null ? m_Places.Length : 0) + 8L * (Captures.Length + Values.Length) + 16L * Handlers.Length
+				+ 280L * (Patterns.Length + Classes.Length) + 160L * Objects.Length);
 			meter.Add(m_Source);
 			meter.Add(From);
 			meter.Add(K, K.Length);

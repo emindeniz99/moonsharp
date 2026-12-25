@@ -5,7 +5,7 @@ using System.IO;
 using System.Linq;
 using JsEngine;
 
-// app damage COUNT SEED FILE...: files with compiled code whose bytes are wrong in a way that their hash does not show, one after the other in an engine with limits. Whatever they do has to be a value or a JsException, soon.
+// app damage COUNT SEED FILE...: files with compiled code whose bytes are wrong in a way that their hash does not show, one after the other in an engine with limits. Whatever they do has to be a value or a JsException, soon, also when a profile or Save reads them.
 // It says how often which. The end of the process, another exception, a run beyond the limits is a failure. JS_BYTECODE as for the tests.
 static class Damage
 {
@@ -30,7 +30,7 @@ static class Damage
 			string[] at = { "load" };
 
 			try { result = Try(file.Name, file.IsModule, bytes, at); }
-			catch (JsException e) { result = e.IsLimit ? e.ErrorText : e.ErrorText.StartsWith("The bytecode") || e.ErrorText.StartsWith("Error: The bytecode") || e.ErrorText.StartsWith("Error: This") ? "damaged, at the " + at[0] : "an error of the script"; }
+			catch (JsException e) { result = (e.ScriptStack + e.FileName + e.Line).Length > 0 && e.IsLimit ? e.ErrorText : e.ErrorText.StartsWith("The bytecode") || e.ErrorText.StartsWith("Error: The bytecode") || e.ErrorText.StartsWith("Error: This") ? "damaged, at the " + at[0] : "an error of the script"; }
 			catch (Exception e)
 			{
 				result = e.GetType().Name;
@@ -72,12 +72,14 @@ static class Damage
 		};
 		using var engine = new Engine(options);
 		JsValue value;
+		CompiledScript script = null;
+		JsProfile profile = engine.StartProfiling();
 
 		if (isModule)
 			value = engine.Import("main");
 		else
 		{
-			CompiledScript script = engine.Load(bytes);
+			script = engine.Load(bytes);
 			at[0] = "run";
 			value = script.Run();
 		}
@@ -88,6 +90,11 @@ static class Damage
 			value = value.Call(1);
 
 		engine.Tick(1);
+		profile.Stop();
+		profile.ToString(10);
+		profile.ToCpuProfile("");
+		at[0] = "save";
+		script?.Save(new MemoryStream());
 		engine.Run("[1, 2].map(x => x + 1).join()"); // it goes on
 		return "a value";
 	}
@@ -151,7 +158,7 @@ static class Damage
 					f.Invoke("call", arguments); // the first is this
 					result = "a value";
 				}
-				catch (JsException e) { result = e.IsLimit ? e.ErrorText : e.ErrorText.StartsWith("The bytecode") ? "damaged" : "an error of the script"; }
+				catch (JsException e) { result = (e.ScriptStack + e.FileName + e.Line).Length > 0 && e.IsLimit ? e.ErrorText : e.ErrorText.StartsWith("The bytecode") ? "damaged" : "an error of the script"; }
 				catch (Exception e)
 				{
 					result = e.GetType().Name;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using JsEngine;
 
 // Files with compiled code: ../../Bytecode.md.
@@ -102,6 +103,43 @@ static partial class Tests
 		}
 
 		Check.Same(expected, stack);
+
+		// Every way to end a line; \r\n ends one.
+		const string lines = "1;\r\n2;\r3;\n4;\u20285;\u2029\r\n  nothing";
+
+		foreach (JsBytecode parts in new[] { JsBytecode.Places, JsBytecode.Source })
+		{
+			using var engine = new Engine();
+			CompiledScript script = engine.Load(Saved(lines, "a.js", parts));
+			Check.Same("ReferenceError: nothing is not defined (a.js:7:3)", Fails(() => script.Run()).Message);
+		}
+	}
+
+	static void BytecodeInAProfile()
+	{
+		const string code = "function work() { let n = 0; for (let k = 0; k < 3000000; k++) n += k % 7; return n; }\nwork()";
+
+		foreach (JsBytecode parts in new[] { JsBytecode.Code, JsBytecode.Places })
+		{
+			using var engine = new Engine();
+			CompiledScript script = engine.Load(Saved(code, "enemy.js", parts));
+			JsProfile profile = engine.StartProfiling();
+			script.Run();
+			profile.Stop();
+			string table = profile.ToString(10), place = parts == JsBytecode.Code ? "enemy.js" : "enemy.js:1";
+			Check.That(table.Contains("work (" + place + ")\n"), table);
+			Check.That(profile.ToCpuProfile("").Contains("\"work\""), "work");
+		}
+	}
+
+	// Without bytecode too: the function that a promise gives to its script has none.
+	static void ProfileOfAFunctionWithoutAName()
+	{
+		using var engine = new Engine();
+		JsProfile profile = engine.StartProfiling();
+		engine.Run("let n = 0; const slow = { get then() { for (let k = 0; k < 3000000; k++) n += k % 7; } }; new Promise(done => done(slow)); n");
+		profile.Stop();
+		Check.That(profile.ToString(10).Contains("(anonymous) (C#)\n"), profile.ToString(10));
 	}
 
 	static void BytecodeOfModules()
@@ -235,10 +273,19 @@ Error: This is no bytecode$"), all);
 		Check.That(Fails(() => all.Get(1).Call()).IsLimit, "memory");
 		Check.Same("Maximum call stack size exceeded", all.Get(2).Call().AsString());
 		// The file itself is too large.
-		byte[] large = Saved("const list = [" + string.Join(",", System.Linq.Enumerable.Range(0, 1000000)) + "];");
+		byte[] large = Saved("const list = [" + string.Join(",", Enumerable.Range(0, 1000000)) + "];");
 		JsException e = Fails(() => engine.Load(large).Run());
 		Check.That(e.IsLimit && e.ErrorText == "RangeError: out of memory", e.ErrorText);
 		Check.Same(2.0, engine.Run("1 + 1").AsNumber());
+
+		// Its functions are, once they are read: 200 with 200 patterns each, which nobody runs. The file has 300 KB.
+		string body = string.Concat(Enumerable.Range(0, 200).Select(k => "/a+" + k + "/; "));
+		byte[] functions = Saved("globalThis.all = [" + string.Join(",", Enumerable.Range(0, 200).Select(k => "x => { if (x) { " + body + "} return " + k + "; }")) + "]");
+		using var second = new Engine(new EngineOptions { MemoryLimit = 4 << 20 });
+		all = second.Load(functions).Run();
+		Check.Same(3.0, all.Get(3).Call().AsNumber());
+		e = Fails(() => { for (int k = 0; k < 200; k++) all.Get(k).Call(); });
+		Check.That(e.IsLimit && e.ErrorText == "RangeError: out of memory", e.ErrorText + " " + functions.Length);
 	}
 
 	// What the host's own code throws is not taken for a mistake of the file.

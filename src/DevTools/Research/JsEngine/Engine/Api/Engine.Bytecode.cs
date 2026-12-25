@@ -49,14 +49,28 @@ namespace JsEngine
 		// What a function of a damaged file did, as an error; an exception of the host's own code goes on as it is.
 		JsException DamageIn(Exception e)
 		{
-			if (m_Runtime == null || m_Runtime.InHost || e is OutOfMemoryException)
+			if (m_Runtime == null || !m_Runtime.HasBytecode || m_Runtime.InHost || e is OutOfMemoryException || e is JsException)
 				ExceptionDispatchInfo.Capture(e).Throw();
 
 			string text = e is DamagedException ? e.Message : "The bytecode of a script is damaged";
 			return new JsException(new JsError(text) { Text = text, ScriptStack = "" }, default(JsValue), false, e);
 		}
 
+		// What came from a file is read to its end for that, and can be wrong.
 		internal byte[] Write(JsFunction script, Module module, JsBytecode parts)
+		{
+			Exception damage;
+
+			try { return AsFile(script, module, parts); }
+			catch (Exception e) { damage = e; }
+
+			if (damage is InvalidOperationException) // what the host may not do
+				ExceptionDispatchInfo.Capture(damage).Throw();
+
+			throw DamageIn(damage);
+		}
+
+		byte[] AsFile(JsFunction script, Module module, JsBytecode parts)
 		{
 			FunctionCode code = module != null ? module.Code : script.Code;
 			FunctionCode evals = Evals(code);

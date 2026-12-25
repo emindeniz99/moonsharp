@@ -6,11 +6,13 @@ namespace JsEngine
 	enum DecoratedKind { Method, Getter, Setter, Field, Accessor }
 
 	// What the compiler knows of a member with decorators.
-	sealed class DecoratedMember
+	sealed class DecoratedMember : IHeld
 	{
 		public DecoratedKind Kind;
 		public bool IsStatic;
 		public Name Private; // or null
+
+		public void Visit(MemoryMeter meter) { meter.Count(40); }
 	}
 
 	// The decorators of a class while it is made, and afterwards what they left for each object.

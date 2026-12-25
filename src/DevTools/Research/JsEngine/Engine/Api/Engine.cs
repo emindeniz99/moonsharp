@@ -502,21 +502,16 @@ namespace JsEngine
 			Exception damage = null;
 			Value result;
 
-			if (m_Runtime == null || !m_Runtime.HasBytecode)
-				result = Inside(doing, o, key, count, more, a, b, c, out error);
-			else
+			// Bytecode.md: a file can have registers whose types are wrong, and nobody looks at those before. The first file can come while this runs, by a loader or a function of the host.
+			try
 			{
-				// Bytecode.md: a file can have registers whose types are wrong, and nobody looks at those before.
-				try
-				{
-					result = Inside(doing, o, key, count, more, a, b, c, out error);
-				}
-				catch (Exception e)
-				{
-					damage = e;
-					error = null;
-					result = default(Value);
-				}
+				result = Inside(doing, o, key, count, more, a, b, c, out error);
+			}
+			catch (Exception e)
+			{
+				damage = e;
+				error = null;
+				result = default(Value);
 			}
 
 			if (damage != null)

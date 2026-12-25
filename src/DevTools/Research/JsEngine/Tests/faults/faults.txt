@@ -1333,10 +1333,46 @@ test bytecode
 +
 
 == bytecode-net: an exception of .NET leaves the engine
+file Engine/Api/Engine.Bytecode.cs
+test bytecode
+- if (m_Runtime == null || !m_Runtime.HasBytecode || m_Runtime.InHost || e is OutOfMemoryException || e is JsException)
++ if (m_Runtime == null || m_Runtime.HasBytecode || m_Runtime.InHost || e is OutOfMemoryException || e is JsException)
+
+== bytecode-net-late: an exception of .NET leaves the engine while it gets its first file
 file Engine/Api/Engine.cs
 test bytecode
-- if (m_Runtime == null || !m_Runtime.HasBytecode)
-+ if (m_Runtime == null || m_Runtime.HasBytecode)
+- try
+- {
+- result = Inside(doing, o, key, count, more, a, b, c, out error);
++ if (m_Runtime == null || !m_Runtime.HasBytecode)
++ { result = Inside(doing, o, key, count, more, a, b, c, out error); return error == null ? result : throw error; }
++ try
++ {
++ result = Inside(doing, o, key, count, more, a, b, c, out error);
+
+== bytecode-places: the places of an error are believed as they are in a file
+file Engine/BytecodeFile.cs
+test bytecode
+- return Places.AreIn(places, Source != null ? Source.Length : int.MaxValue) ? places : Array.Empty<byte>();
++ return places;
+
+== bytecode-save: Save believes a file
+file Engine/Api/Engine.Bytecode.cs
+test bytecode
+- if (damage is InvalidOperationException) // what the host may not do
++ if (damage != null)
+
+== profile-lines: a profile of a file without lines
+file Engine/Profiler.cs
+test api
+- Array.Resize(ref lines, 2 * line + 1); // 0: a file with compiled code that has no lines
++ Array.Resize(ref lines, 2 * line);
+
+== profile-name: a profile with a function of the library that has no name
+file Engine/Profiler.cs
+test api
+- all[key] = line = new Line { Name = NameOf(n), Place = n.Code == null ? n.Name.StartsWith("(", StringComparison.Ordinal) ? "" : "C#" : n.Code.File + (LineOf(n.Code, n.Code.Start) > 0 ? ":" + LineOf(n.Code, n.Code.Start) : "") };
++ all[key] = line = new Line { Name = NameOf(n), Place = n.Code == null ? n.Name[0] == '(' ? "" : "C#" : n.Code.File + (LineOf(n.Code, n.Code.Start) > 0 ? ":" + LineOf(n.Code, n.Code.Start) : "") };
 
 == bytecode-host: what the console of the host throws is called damage
 file Engine/Api/Engine.cs
@@ -1347,10 +1383,16 @@ test api
 
 == bytecode-room: reading a function asks no limit
 file Engine/BytecodeFile.cs
-test api
+test bytecode
 - if (asks && !m_Runtime.Room(bytes))
 - return false;
 +
+
+== bytecode-counted: the limit for memory does not count literals, places to put things and classes
+file Engine/Code.cs
+test bytecode
+-+ 280L * (Patterns.Length + Classes.Length) + 160L * Objects.Length);
+++ 0L);
 
 == bytecode-unread: a class that is made again has functions that nobody has read
 file Engine/Code.cs
@@ -1385,7 +1427,7 @@ test bytecode
 
 == bytecode-lines: \r\n counts as two lines
 file Engine/Errors.cs
-test bytecode
+test api
 - return c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r' && !(k + 1 < source.Length && source[k + 1] == '\n');
 + return c == '\n' || c == '\u2028' || c == '\u2029' || c == '\r';
 

@@ -11,3 +11,6 @@ console: file:Library/Console.cs
 patterns: file:Library/RegExp.cs file:RegExp/Parser.cs file:RegExp/Compiler.cs file:RegExpMatcher.cs file:UnicodeProperties.cs file:CharSet.cs file:Nodes.cs
 unicode: file:UnicodeProperties.cs
 rare: file:Library/WeakRef.cs file:Library/Disposable.cs file:Library/IteratorHelpers.cs file:Library/SetMethods.cs
+parser: file:Parsing/Lexer.cs file:Parsing/Parser.cs file:Parsing/Parser.Expressions.cs file:Parsing/Parser.TypeScript.cs
+compiler: file:Parsing/Lexer.cs file:Parsing/Parser.cs file:Parsing/Parser.Expressions.cs file:Parsing/Parser.TypeScript.cs file:Engine/Compiler.cs file:Engine/Compiler.Decorators.cs file:Engine/Compiler.Eval.cs file:Engine/Compiler.Expressions.cs file:Engine/Compiler.Modules.cs file:Engine/Compiler.TypeScript.cs file:Reload.cs
+bytecode: file:BytecodeFile.cs file:BytecodeWriter.cs file:Api/Engine.Bytecode.cs

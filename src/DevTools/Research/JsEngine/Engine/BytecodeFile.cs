@@ -110,6 +110,10 @@ namespace JsEngine
 			Name = Text(Number());
 			Name = name ?? Name;
 			m_SourceText = Number() - 1;
+
+			if (m_SourceText >= m_Names.Length)
+				throw Damaged();
+
 			m_Privates = new Name[Count(8)];
 
 			for (int k = 0; k < m_Privates.Length; k++)
@@ -261,22 +265,29 @@ namespace JsEngine
 				return;
 			}
 
-			m_At = m_LinesAt;
-			int start = 0;
-			line = 1;
-
-			for (int more = Number(); more > 0; more--)
+			try
 			{
-				int next = start + Number();
+				m_At = m_LinesAt;
+				int start = 0;
+				line = 1;
 
-				if (next > position)
-					break;
+				for (int more = Number(); more > 0; more--)
+				{
+					int next = start + Number();
 
-				start = next;
-				line++;
+					if (next > position)
+						break;
+
+					start = next;
+					line++;
+				}
+
+				column = position - start + 1;
 			}
-
-			column = position - start + 1;
+			catch (Exception)
+			{
+				line = 0;
+			}
 		}
 
 		// Null if the file has none.
@@ -429,6 +440,7 @@ namespace JsEngine
 				HasRest = (bits & Bytecode.HasRest) != 0, RestOnStack = (bits & Bytecode.RestOnStack) != 0, Strict = (bits & Bytecode.Strict) != 0, IsAsync = (bits & Bytecode.Async) != 0,
 				IsGenerator = (bits & Bytecode.Generator) != 0, HasPlainArguments = (bits & Bytecode.PlainArguments) != 0, Arguments = Number() - 1, Generator = Number() - 1, Start = Number(),
 				Code = s_NoCode, Sites = s_NoSites, Names = Array.Empty<Name>(), K = Array.Empty<Value>(), Functions = Array.Empty<FunctionCode>(), Caches = Array.Empty<PropertyCache>(), Handlers = Array.Empty<Handler>(),
+				Objects = Array.Empty<ObjectLiteral>(), Patterns = Array.Empty<PatternCode>(), Classes = Array.Empty<ClassCode>(),
 			};
 
 			if ((bits & Bytecode.StrictPlaces) != 0)
@@ -481,7 +493,7 @@ namespace JsEngine
 				|| (long)count + constants + names + objects + patterns + classes + handlers > m_Bytes.Length - m_At)
 				throw Damaged();
 
-			long bytes = 8L * count + 16L * constants + 48L * names + 64L * objects + 200L * patterns + 150L * classes + 16L * handlers;
+			long bytes = 8L * count + 16L * constants + 48L * names + 160L * objects + 280L * (patterns + classes) + 16L * handlers; // as FunctionCode.Visit counts them once they are there
 			m_Runtime.CountOnly(count + inner);
 
 			if (asks && !m_Runtime.Room(bytes))
@@ -786,16 +798,23 @@ namespace JsEngine
 			}
 		}
 
-		// The places of the instructions, which nobody wants until there is an error.
+		// The places of the instructions, which nobody wants until there is an error, also outside of the call that made it. So these two never fail: a file that is wrong has no places.
 		public override byte[] PlacesOf(FunctionCode code)
 		{
 			if (Parts == JsBytecode.Code || code.IsUnread)
 				return Array.Empty<byte>();
 
-			m_At = code.PlacesAt;
-			var places = new byte[Count(1)];
-			Array.Copy(m_Bytes, m_At, places, 0, places.Length);
-			return places;
+			try
+			{
+				m_At = code.PlacesAt;
+				var places = new byte[Count(1)];
+				Array.Copy(m_Bytes, m_At, places, 0, places.Length);
+				return Places.AreIn(places, Source != null ? Source.Length : int.MaxValue) ? places : Array.Empty<byte>();
+			}
+			catch (Exception)
+			{
+				return Array.Empty<byte>();
+			}
 		}
 
 		// All functions, for BytecodeWriter.

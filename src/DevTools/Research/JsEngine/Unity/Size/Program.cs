@@ -1,5 +1,5 @@
 // What JsEngine.Unity adds to a game: size.sh measures it for a game with a component of its own (UNITY), with the engine too (ENGINE), with Unity's types for scripts (TYPES), with
-// components of scripts (GAME), and with collisions (PHYSICS).
+// components of scripts (GAME), and with collisions (PHYSICS). BYTECODE: ENGINE with a file of compiled code besides; LOADED: with nothing but such files, for WITHOUT=compiler.
 using System;
 using UnityEngine;
 #if !UNITY
@@ -23,12 +23,19 @@ static class Program
 			JsGame.Add(JsPhysics2D.AddTo);
 #endif
 			JsBehaviour.Create(new GameObject(), JsGame.Engine.Run("class A extends JsBehaviour { } A"));
+#elif LOADED
+			var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays }, ModuleLoader = (name, from) => new JsSource(name, new byte[30]), TimeLimitMs = 2000 });
+			Console.WriteLine(engine.Load(new byte[30]).Run().AsNumber());
+			engine.Import("a");
 #elif !UNITY
 			var engine = new Engine(new EngineOptions { Libraries = { JsLibrary.TypedArrays }, ModuleLoader = (name, from) => null, TimeLimitMs = 2000 });
 #if TYPES
 			UnityTypes.AddTo(engine);
 #endif
 			Console.WriteLine(engine.Run("7").AsNumber());
+#if BYTECODE
+			Console.WriteLine(engine.Load(new byte[30]).Run().AsNumber());
+#endif
 			engine.Import("a");
 #endif
 			new GameObject().AddComponent<Own>();

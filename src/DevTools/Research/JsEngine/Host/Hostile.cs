@@ -27,18 +27,21 @@ static class Hostile
 
 	sealed class Function
 	{
-		public int Bits, Kind, Parameters, Registers = 8, Arguments, Generator, Names, Count = -1, Inner = -1, Handlers, Constants = -1;
-		public byte[] Captures = N(0), Values = N(0), K = new byte[0], NameList = new byte[0], Objects = N(0), Patterns = N(0), Classes = N(0), HandlerList = new byte[0];
+		public int Bits, Kind, Parameters, Registers = 8, Arguments, Generator, Names, Count = -1, Inner = -1, Handlers, Constants = -1, ObjectCount = -1, PatternCount = -1, ClassCount = -1;
+		public byte[] Captures = N(0), Values = N(0), K = new byte[0], NameList = new byte[0], Objects = N(0), Patterns = N(0), Classes = N(0), HandlerList = new byte[0], Places = new byte[0]; // Places: with their number, for a file that has them
 		public byte[][] Code;
 
 		public byte[] Record()
 		{
-			// The number of literals, patterns and classes stands at the front, their bytes later: here each is its number first and then its bytes.
+			// The number of literals, patterns and classes stands at the front, their bytes later: here each is its number first and then its bytes, or the bytes alone and a number beside them.
 			return Join(N(0), N(Bits), N(Kind), N(Parameters), N(Registers), N(0), N(Arguments), N(Generator), N(0), N(0), Captures, Values,
-				N(Count >= 0 ? Count : Code.Length), N(Constants >= 0 ? Constants : K.Length == 0 ? 0 : 2), N(Names), new[] { Objects[0] }, new[] { Patterns[0] }, new[] { Classes[0] }, N(Handlers),
-				K, NameList, Objects.Skip(1).ToArray(), Patterns.Skip(1).ToArray(), Classes.Skip(1).ToArray(), HandlerList, Join(Code));
+				N(Count >= 0 ? Count : Code.Length), N(Constants >= 0 ? Constants : K.Length == 0 ? 0 : 2), N(Names), First(ObjectCount, Objects), First(PatternCount, Patterns), First(ClassCount, Classes), N(Handlers),
+				K, NameList, Rest(ObjectCount, Objects), Rest(PatternCount, Patterns), Rest(ClassCount, Classes), HandlerList, Join(Code), Places);
 		}
 	}
+
+	static byte[] First(int count, byte[] all) { return count >= 0 ? N(count) : new[] { all[0] }; }
+	static byte[] Rest(int count, byte[] all) { return count >= 0 ? all : all.Skip(1).ToArray(); }
 
 	// Two constants, 7 and the text "a".
 	static readonly byte[] s_K = Join(N(Bytecode.Whole), S(7), N(Bytecode.Text), N(0));
@@ -46,7 +49,7 @@ static class Hostile
 
 	static byte[] File(params Function[] functions) { return File(functions, null, null); }
 
-	static byte[] File(Function[] functions, int[] inner, byte[] texts)
+	static byte[] File(Function[] functions, int[] inner, byte[] texts, byte[] module = null)
 	{
 		byte[][] records = functions.Select(f => f.Record()).ToArray();
 		var table = N(records.Length);
@@ -54,9 +57,9 @@ static class Hostile
 		for (int k = 0; k < records.Length; k++)
 			table = Join(table, N(records[k].Length), N(inner != null ? inner[k] : k == 0 ? records.Length - 1 : 0));
 
-		byte[] own = Join(N(0), N(0)); // nothing declared, no cells
-		byte[] file = Join(BitConverter.GetBytes(Bytecode.Magic), new byte[] { Bytecode.Version, 0, 0, (byte)JsBytecode.Code }, new byte[12], texts ?? Join(N(1), N(1), new[] { (byte)'a' }), table, N(0), N(0), N(0), N(own.Length), own,
-			Join(records));
+		byte[] own = module ?? Join(N(0), N(0)); // nothing declared, no cells
+		byte[] file = Join(BitConverter.GetBytes(Bytecode.Magic), new byte[] { Bytecode.Version, 0, (byte)(module != null ? Bytecode.IsModule : 0), (byte)(functions[0].Places.Length > 0 ? JsBytecode.Places : JsBytecode.Code) }, new byte[12], texts ?? Join(N(1), N(1), new[] { (byte)'a' }), table, N(0), N(0), N(0), N(own.Length), own,
+			Join(records), functions[0].Places.Length > 0 ? N(0) : new byte[0]);
 		BitConverter.GetBytes(file.Length).CopyTo(file, 8);
 		BitConverter.GetBytes(Bytecode.HashOf(file)).CopyTo(file, 12);
 		return file;
@@ -72,6 +75,12 @@ static class Hostile
 		const string damaged = "The bytecode of a is damaged", early = "The bytecode is damaged", late = "The bytecode of a script is damaged", limit = "Error: the time limit is over";
 		Function inner = F(s_Return);
 		var many = new byte[][] { }.Concat(Enumerable.Repeat(I(Op.NewArray, N(2), N(0), N(30000)), 60000)).Append(s_Return).ToArray();
+		const string memory = "RangeError: out of memory";
+		// 40 functions with as much as there is room for of what is small in a file and large in memory. All are read and stay.
+		byte[] Large(Func<Function> make, byte[] texts = null) { return File(Enumerable.Range(0, 40).Select(k => make()).Prepend(F(Enumerable.Range(0, 40).SelectMany(k => new[] { I(Op.Closure, N(2), N(k)), I(Op.CallRegister, N(3), N(1), N(2), N(0)) }).Append(s_Return).ToArray())).ToArray(), null, texts); }
+		byte[] Same(int count, params byte[] one) { return Enumerable.Repeat(one, count).SelectMany(b => b).ToArray(); }
+		byte[] texts = Join(N(3), N(1), N(50000), N(0), new[] { (byte)'a' }, Same(50000, (byte)'7'));
+		Function Constants(params byte[] one) { return new Function { K = Join(s_K, Same(30000, one)), Constants = 30002, Code = new[] { s_Return } }; }
 		var cases = new (string Name, byte[] File, string Result)[]
 		{
 			("a good one", File(F(s_Return)), "7"),
@@ -119,6 +128,21 @@ static class Hostile
 			("a text beyond the file", File(new[] { F(s_Return) }, null, Join(N(1), N(10000), new[] { (byte)'a' })), early),
 			("a literal in a literal in a ..", File(new Function { K = Join(Enumerable.Repeat(Join(N(Bytecode.Literal), N(0), N(1)), 100000).Append(s_K).ToArray()), Constants = 1, Code = new[] { s_Return } }), damaged),
 			("a pattern that is wrong", File(new Function { K = Join(N(Bytecode.Whole), S(7), N(Bytecode.Expression), N(0), N(0)), Code = new[] { s_Return } }), "SyntaxError: Invalid flags supplied to RegExp constructor 'a'"),
+			("places that end in the middle of a number", File(new Function { K = s_K, Places = Join(N(2), new byte[] { 0, 200 }), Code = new[] { I(Op.LoadK, N(2), N(0)), I(Op.CallRegister, N(3), N(1), N(2), N(0)), s_Return } }), "TypeError: (intermediate value) is not a function"),
+			// The engine has no other file: what catches this has to be there before the first one is.
+			("a module that imports nothing from nowhere", File(new[] { F(s_Return) }, null, null, Join(N(0), N(0), N(1), N(0), N(0), N(0), N(0), N(0), N(0), N(0))), late),
+			("many templates", Large(() => Constants((byte)Bytecode.Template, 0)), memory),
+			("many literals", Large(() => Constants((byte)Bytecode.Literal, 0, 0)), memory),
+			("many literals of objects", Large(() => Constants((byte)Bytecode.Literal, 1, 0)), memory),
+			("many large patterns", Large(() => Constants((byte)Bytecode.Expression, 1, 2), texts), limit),
+			("many large integers", Large(() => Constants((byte)Bytecode.BigInteger, 0, 1), texts), limit),
+			("many members with decorators", Large(() => Constants((byte)Bytecode.Member, 0, 0)), memory),
+			("many places to put things", Large(() => new Function { K = s_K, PatternCount = 30000, Patterns = Same(30000, 0, 0), Code = new[] { s_Return } }), memory),
+			("many objects", Large(() => new Function { K = s_K, ObjectCount = 30000, Objects = Same(30000, 0), Code = new[] { s_Return } }), memory),
+			("many classes", Large(() => new Function { K = s_K, ClassCount = 30000, Classes = Same(30000, 0, 0, 0, 0, 0), Code = new[] { s_Return } }), memory),
+			("many handlers", Large(() => new Function { K = s_K, Handlers = 60000, HandlerList = Same(60000, 0, 0, 0, 0), Code = new[] { s_Return } }), memory),
+			("many names", Large(() => new Function { K = s_K, Names = 30000, NameList = Same(30000, 0), Code = new[] { s_Return } }), memory),
+			("many instructions", Large(() => new Function { K = s_K, Code = Enumerable.Repeat(I(Op.Move, N(1), N(1)), 60000).Append(s_Return).ToArray() }), memory),
 			// The bits of these are a tag inside of the engine.
 			("a number that is not one", File(new Function { K = Join(N(Bytecode.Double), new byte[] { 0, 0, 0, 0, 8, 0, 0xFC, 0xFF }), Constants = 1, Code = new[] { I(Op.Ret, S(~0)) } }), "NaN"),
 			// Nobody looks at the types of registers before: these are the exceptions of .NET that become a JsException.
@@ -135,8 +159,14 @@ static class Hostile
 
 			try
 			{
-				using var engine = new Engine(new EngineOptions { TimeLimitMs = 100, MemoryLimit = 16 << 20 });
-				result = engine.Load(file).Run().ToString();
+				using var engine = new Engine(new EngineOptions { TimeLimitMs = expected == memory ? 3000 : 100, MemoryLimit = 16 << 20, ModuleLoader = (name, from) => new JsSource(name, file), Libraries = { JsLibrary.BigIntegers } });
+				CompiledScript script = file[6] == 0 ? engine.Load(file) : null;
+				result = (script != null ? script.Run() : engine.Import("a")).ToString();
+
+				if (expected == memory)
+					result += ", " + (GC.GetTotalMemory(true) >> 20) + " MB live for " + (file.Length >> 10) + " KB";
+
+				GC.KeepAlive(script);
 			}
 			catch (JsException e) { result = e.ErrorText.StartsWith("Error: The bytecode") ? e.ErrorText.Substring(7) : e.ErrorText; }
 			catch (Exception e) { result = e.ToString(); }
@@ -144,7 +174,7 @@ static class Hostile
 			double ms = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
 			long megabytes = GC.GetAllocatedBytesForCurrentThread() - before >> 20;
 
-			if (result == expected && ms < 1500 && megabytes < 100)
+			if (result == expected && ms < (expected == memory ? 4000 : 1500) && megabytes < 300) // garbage, most of it
 				continue;
 
 			bad++;

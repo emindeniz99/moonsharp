@@ -504,7 +504,7 @@ namespace JsEngine
 				public long[] ByLine = new long[0];
 			}
 
-			static string NameOf(Node n) { return n.Code == null ? n.Name : n.Code.IsTop ? "(top of the file)" : string.IsNullOrEmpty(n.Code.Name) ? "(anonymous)" : n.Code.Name; }
+			static string NameOf(Node n) { return n.Code == null ? n.Name.Length > 0 ? n.Name : "(anonymous)" : n.Code.IsTop ? "(top of the file)" : string.IsNullOrEmpty(n.Code.Name) ? "(anonymous)" : n.Code.Name; }
 
 			static int LineOf(FunctionCode code, int position)
 			{
@@ -522,7 +522,7 @@ namespace JsEngine
 						int line = LineOf(n.Code, Places.Find(n.Code.Places, pc));
 
 						if (line >= lines.Length)
-							Array.Resize(ref lines, 2 * line);
+							Array.Resize(ref lines, 2 * line + 1); // 0: a file with compiled code that has no lines
 
 						lines[line] += n.ByPc[pc];
 					}
@@ -538,7 +538,7 @@ namespace JsEngine
 					object key = (object)n.Code ?? n.Name;
 
 					if (!all.TryGetValue(key, out line))
-						all[key] = line = new Line { Name = NameOf(n), Place = n.Code == null ? n.Name[0] == '(' ? "" : "C#" : n.Code.File + ":" + LineOf(n.Code, n.Code.Start) };
+						all[key] = line = new Line { Name = NameOf(n), Place = n.Code == null ? n.Name.StartsWith("(", StringComparison.Ordinal) ? "" : "C#" : n.Code.File + (LineOf(n.Code, n.Code.Start) > 0 ? ":" + LineOf(n.Code, n.Code.Start) : "") };
 
 					line.Self += n.Ticks;
 					line.Bytes += n.Bytes;

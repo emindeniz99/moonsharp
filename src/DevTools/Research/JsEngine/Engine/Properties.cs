@@ -228,6 +228,7 @@ namespace JsEngine
 				return FailType(o.IsClosed ? NameOfObject(o) + " is not extensible" : "Cyclic __proto__ value");
 
 			Rebuild(o, proto, -1, false, 0);
+			m_Deletes++; // for (k in o): what came from the old one is gone
 
 			// The loop writes behind the last element of others without a look at their prototypes.
 			if (o is JsArray && EndsAtProxy(o))
@@ -409,7 +410,7 @@ namespace JsEngine
 					if (o.Shape.Find(name) >= 0)
 						return GetFrom(o, Value.Of(Global), name, to);
 
-				return Fail("ReferenceError", name + " is not defined");
+				return Fail("ReferenceError", LeftOut.NotDefined(name.ToString()));
 			}
 
 			c.Shape = Global.Shape;
@@ -452,7 +453,7 @@ namespace JsEngine
 					found = o.Shape.Find(name) >= 0;
 
 				if (!found)
-					return Fail("ReferenceError", name + " is not defined");
+					return Fail("ReferenceError", LeftOut.NotDefined(name.ToString()));
 			}
 
 			Value self = Value.Of(Global);
@@ -897,7 +898,9 @@ namespace JsEngine
 
 		bool m_ViewIsProto; // some object has a typed array as its prototype: until then only an object itself can be one
 
+#pragma warning disable 0649 // a game can leave typed arrays out
 		JsFunction m_ViewLength; // the getter in the library
+#pragma warning restore 0649
 		Shape m_LengthShape; // typed arrays of this shape have it
 		int m_LengthEpoch;
 
@@ -1482,6 +1485,7 @@ namespace JsEngine
 				else
 				{
 					o.Items[o.Length].SetEmpty(Tag.Hole);
+					m_Deletes++; // for (k in list): there can have been something before the list was made shorter
 				}
 			}
 

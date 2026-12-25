@@ -125,9 +125,19 @@ static class SampleCheck
 		Is("the next start", Lines(), "Sample: hello from new scripts");
 		Scene.Send(update, "GetBroken"); Frames(3);
 		string broken = Lines();
-		Is("scripts that fail", broken.StartsWith("JsException: TypeError: Cannot read properties of undefined") && broken.EndsWith("the game's own start again; Sample: hello from the scripts of the build") && !File.Exists("scripts-1.0.bytes"), true);
-		update.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
+		Is("scripts that fail", broken.StartsWith("JsException: TypeError: Cannot read properties of undefined") && broken.Contains("the scripts 1.0.1 are not used, and the game's own start again. Assets/Update/Resources/Greeter.js failed at its start: TypeError") && broken.EndsWith("; Sample: hello from the scripts of the build") && !File.Exists("scripts-1.0.bytes"), true);
+		UpdateSample.Got(new byte[] { 1, 2, 3 }); Is("damaged bytes", Lines().Split('|')[0], "InvalidDataException: the scripts are damaged: something is missing ");
 		Scene.Stop();
+
+#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+		// The switch of a component in a finished game, which has no debugger
+		Scene.Play();
+		var asks = new GameObject("Asks").AddComponent<JsBehaviour>();
+		typeof(JsBehaviour).GetField("debugger", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(asks, true);
+		JsGame.Engine.Run("1");
+		Is("no debugger", Lines(), "Warning: JavaScript: a component has the switch Debugger, but this build has no debugger and no profiler for JavaScript. They are in the editor and in development builds, and with the tick in Project Settings > JavaScript Engine");
+		Scene.Stop();
+#endif
 
 		// The importer
 		var context = new AssetImportContext("Assets/Arena/Resources/Brain.ts");
@@ -166,8 +176,23 @@ static class SampleCheck
 			"Android:MINE,JSENGINE_TEMPORAL Server:JSENGINE_TEMPORAL Standalone:JSENGINE_TEMPORAL WebGL:JSENGINE_TEMPORAL iPhone:JSENGINE_TEMPORAL");
 		page.guiHandler("");
 		Is("and off again", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))), "Android:MINE Server: Standalone: WebGL: iPhone:");
+		Is("the tick for the debugger", EditorGUILayout.Shown.Exists(l => l.StartsWith("[ ] Debugger and profiler in release builds too")), true);
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
 			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), 1);
+
+		foreach (JsEngine.Editor.JsModules.Module m in JsEngine.Editor.JsModules.All)
+			Is(m.Name + " in the components", File.ReadAllText(Path.Combine(args[0], "Components", "JsEngine.Unity.asmdef")).Contains("\"JsEngine." + m.Name + "\""), true);
+
+		// The tick alone gives it to the scripts, and without it an error says where the tick is.
+		typeof(JsEngine.Editor.JsModules).GetMethod("NameParts", BindingFlags.Static | BindingFlags.NonPublic)?.Invoke(null, null); // Unity does it: InitializeOnLoadMethod
+		Lines(); Scene.Play();
+		JsBehaviour.Create(new GameObject("modules"), JsGame.Engine.Run("(class extends JsBehaviour { start() { console.log(typeof Temporal.PlainTime); } })")); Frames(2);
+#if UNITY_EDITOR
+		Is("a forgotten tick", Lines().Split("; ").Last(), "Warning: JavaScript: this game does not contain Temporal. Project Settings > JavaScript Engine has a tick for it");
+#else
+		Is("a tick", Lines(), "function");
+#endif
+		Scene.Stop();
 
 		s_Bad += UnityTests.RunAll();
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");

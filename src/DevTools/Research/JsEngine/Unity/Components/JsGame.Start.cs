@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace JsEngine
@@ -9,8 +10,12 @@ namespace JsEngine
 		static JsScripts s_Next;
 		static Action<Exception> s_Done;
 		static bool s_HasNext, s_IsOnTrial;
-		internal static bool HadUpdate, HadFixedUpdate; // since the trial began
-		static Exception s_Failure; // the first one of the trial
+		internal static int Updates, FixedUpdates, LateUpdates; // how many this game had for all scripts
+		static int s_TrialUpdates; // when the trial began
+		static Exception s_Failure; // the first one of the trial that counts
+		static string s_FailedFile;
+		static readonly HashSet<string> s_Failed = new HashSet<string>(); // the files of scripts that had an error since they started
+		static HashSet<string> s_FailedBefore; // those before the trial; null if no script ran before it
 
 		/// <summary>The scripts of <see cref="Start"/> that run in place of the game's own, or null.</summary>
 		public static JsScripts Scripts { get; private set; }
@@ -18,7 +23,8 @@ namespace JsEngine
 		/// <summary>
 		/// Runs these files in place of those of the game with the same path. A mistake in the syntax of one of them is an exception here, and nothing has changed. Else all
 		/// scripts start again with the next frame, and nothing is kept: onDestroy(), a new object, start(). If a script fails until each has had its first
-		/// update and fixedUpdate, the game's own scripts start again. done gets null when that time has gone well, and the error when not: keep the bytes for the next start
+		/// update and fixedUpdate, the game's own scripts start again; one that failed before too does not count. For scripts that the game has kept call it before the first
+		/// script runs, in a static method with <c>[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]</c>. done gets null when that time has gone well, and the error when not: keep the bytes for the next start
 		/// of the game only after a null, so scripts that stop the game are not there again. null in place of scripts goes back to the game's own.
 		/// </summary>
 		public static void Start(JsScripts scripts, Action<Exception> done = null)
@@ -30,14 +36,21 @@ namespace JsEngine
 			s_Next = scripts;
 			s_Done = done;
 
-			// Nothing runs yet, so there is nothing to end.
-			if (s_Engine == null)
+			// No component has begun, so there is nothing to end.
+			if (Behaviours.Count == 0 && (s_Engine == null || !s_Engine.Used.IsRunning))
 			{
+				Use(null);
 				Scripts = scripts;
+				s_FailedBefore = null;
 				Try();
 			}
 			else
+			{
 				s_HasNext = true;
+
+				if (Updates == 0)
+					Debug.LogWarning("JavaScript: scripts of the build have begun before JsGame.Start. In a static method with [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)] it comes first");
+			}
 
 			// Of two in one frame the later one counts. Last, since who hears this can call Start too.
 			if (before != null)
@@ -47,7 +60,7 @@ namespace JsEngine
 		static void Try()
 		{
 			s_IsOnTrial = true;
-			HadUpdate = HadFixedUpdate = false;
+			s_TrialUpdates = Updates;
 			s_Failure = null;
 		}
 
@@ -69,6 +82,7 @@ namespace JsEngine
 			s_HasNext = s_IsOnTrial = false;
 			JsScripts before = Scripts;
 			Scripts = s_Next;
+			s_FailedBefore = new HashSet<string>(s_Failed);
 			Exception error = Restart(Try);
 
 			if (error == null)
@@ -86,8 +100,8 @@ namespace JsEngine
 
 			if (s_Failure == null)
 			{
-				// Without time there is no fixedUpdate. One that waits for something at its top has not begun.
-				if (!HadUpdate || !HadFixedUpdate && Time.timeScale > 0 || Behaviours.Exists(b => b.IsWaiting))
+				// Without time there is no fixedUpdate.
+				if (IsTrying || Behaviours.Exists(b => b.IsOnTrial && b.IsStillToRun(Time.timeScale > 0)))
 					return;
 
 				s_IsOnTrial = false;
@@ -100,12 +114,48 @@ namespace JsEngine
 
 			if (Scripts != null)
 			{
-				Debug.LogWarning("JavaScript: the scripts " + Scripts.Version + " failed in their first frame, so the game's own start again");
+				Debug.LogWarning("JavaScript: the scripts " + Scripts.Version + " are not used, and the game's own start again. " + s_FailedFile + " failed at its start: " + error.Message);
 				Scripts = null;
 				Restart(null);
 			}
 
 			Tell(error);
+		}
+
+		// The trial is for the first scripts, and those that these make before the first update is over.
+		internal static bool IsTrying { get { return s_IsOnTrial && Updates == s_TrialUpdates; } }
+
+		// An error of a script, or of a timer or a promise: then b is null. isFirst: the script has not yet had what failed.
+		static void Count(Exception e, JsBehaviour b, bool isFirst)
+		{
+			var error = e as JsException;
+			string file = b != null && b.Script != null ? b.Script.Path : error != null && error.FileName != null ? error.FileName : "a script";
+			s_Failed.Add(file);
+
+			if (!s_IsOnTrial || s_Failure != null || !(b != null ? b.IsOnTrial && isFirst : IsTrying))
+				return;
+
+			// It is not the fault of the new files if it failed with the ones before. When none ran before, a script counts if one of its files is another one now.
+			if (Scripts != null && (s_FailedBefore != null ? s_FailedBefore.Contains(file) : !IsNew(file, b)))
+				return;
+
+			s_Failure = e;
+			s_FailedFile = file;
+		}
+
+		static bool IsNew(string file, JsBehaviour b)
+		{
+			if (b != null && b.Script != null)
+				return Array.Exists(b.Script.m_Modules, m => IsNew(m.Path, m.Code));
+
+			string code;
+			return !s_Code.TryGetValue(file, out code) || IsNew(file, code);
+		}
+
+		static bool IsNew(string path, string code)
+		{
+			string now;
+			return Scripts.Files.TryGetValue(path, out now) && now != code;
 		}
 
 		static void EndStart()
@@ -114,6 +164,9 @@ namespace JsEngine
 			s_Next = Scripts = null;
 			s_Done = null;
 			s_Failure = null;
+			s_FailedBefore = null;
+			s_Failed.Clear();
+			Updates = FixedUpdates = LateUpdates = 0;
 		}
 	}
 }

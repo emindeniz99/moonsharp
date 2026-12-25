@@ -114,13 +114,7 @@ namespace JsEngine
 				foreach (Name symbol in m_SymbolsByKey.Values)
 					meter.Add(symbol);
 
-			if (m_Timers != null)
-				foreach (string label in m_Timers.Keys)
-					meter.Add(label);
-
-			if (m_Counters != null)
-				foreach (string label in m_Counters.Keys)
-					meter.Add(label);
+			VisitConsole(meter);
 
 			foreach (ScriptVariable v in m_ScriptVariables.Values)
 				meter.Add(v.Cell);
@@ -168,7 +162,9 @@ namespace JsEngine
 
 		Func<bool> m_CompilesOn;
 		public Func<bool> CompilesOn { get { return m_CompilesOn ?? (m_CompilesOn = () => m_IsForDebugger || Work(4096)); } }
+#pragma warning disable 0649 // a finished game has no debugger
 		bool m_IsForDebugger; // what somebody types at a breakpoint has no limits
+#pragma warning restore 0649
 		public int Compiled; // statements and expressions
 
 		// What compiling a source takes for a while: some 80 bytes for each word and each sign.
@@ -243,8 +239,10 @@ namespace JsEngine
 			var f = new JsFunction { Code = code };
 			Capture[] captures = code.Captures;
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 			if (code.Living != null)
 				code.Living.Add(f);
+#endif
 
 			if (captures.Length > 0)
 			{

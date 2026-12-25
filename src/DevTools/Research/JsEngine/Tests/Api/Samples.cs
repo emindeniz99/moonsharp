@@ -233,7 +233,11 @@ static class Samples
 
 	public static void RunAll()
 	{
-		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled, Classes, Profile })
+		foreach (Action sample in new Action[] { Start, Frames, Values, Functions, Errors, Promises, Modules, Compiled, Classes,
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
+			Profile
+#endif
+			})
 		{
 			s_Log.Clear();
 			Check.Run("sample " + sample.Method.Name, sample);

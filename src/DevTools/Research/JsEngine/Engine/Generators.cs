@@ -466,6 +466,17 @@ namespace JsEngine
 		// Stack[state + 3] = the end, also when a return() finds no method; then nothing has to be asked any more.
 		bool DelegateAsync(int state, int value)
 		{
+			bool ok = DelegateOnce(state, value);
+
+			if (ok || !Stack[state + 2].IsTrue)
+				return ok;
+
+			ForgetIterator(state);
+			return AwaitTwice(false, value);
+		}
+
+		bool DelegateOnce(int state, int value)
+		{
 			var mode = (ResumeMode)(int)Stack[value + 1].Number;
 			Value received = Stack[value], self = Stack[state], next = Stack[state + 1];
 			Stack[state + 3].SetBoolean(false);
@@ -474,7 +485,7 @@ namespace JsEngine
 			{
 				int step = StepIterator(state, value, true);
 				Stack[state + 3].SetBoolean(step == 0);
-				return step >= 0;
+				return m_AwaitsTwice = step >= 0;
 			}
 
 			Value method = next;
@@ -524,6 +535,7 @@ namespace JsEngine
 			if (mode == ResumeMode.Throw)
 				Stack[value + 1].SetNumber((int)ResumeMode.Next);
 
+			m_AwaitsTwice = true;
 			return true;
 		}
 

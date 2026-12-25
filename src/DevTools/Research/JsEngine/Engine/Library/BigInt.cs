@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_BIG_INTEGERS // a tick of a Unity game: LeftOut.cs
 using System;
 
 namespace JsEngine
@@ -7,6 +8,7 @@ namespace JsEngine
 		public static class BigInts
 		{
 			// BigInt, and literals such as 5n. Without the call such a literal is a syntax error, and nothing else can make one.
+			public const string Missing = "BigInt is not available"; // nobody has called Install
 			public static void Install(Runtime runtime) { runtime.InstallBigInts(); }
 		}
 	}
@@ -225,3 +227,25 @@ namespace JsEngine
 		}
 	}
 }
+#else // left out
+using System;
+
+namespace JsEngine
+{
+	static partial class Library
+	{
+		public static class BigInts
+		{
+			public static readonly string Missing = LeftOut.Why("a big integer such as 10n");
+			public static void Install(Runtime runtime) { }
+		}
+	}
+
+	sealed partial class Runtime
+	{
+#pragma warning disable 0414
+		Action m_WhenBig = null; // the typed arrays say what comes with the big integers, which never come
+#pragma warning restore 0414
+	}
+}
+#endif

@@ -1,3 +1,4 @@
+#if !JSENGINE_NO_REGEXP // a tick of a Unity game: LeftOut.cs
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -40,6 +41,15 @@ namespace JsEngine
 	// Regular expressions: the engine is that of ../JavaScriptRegExp/Engine. The methods for match, replace, search, split and test have a short way for an
 	// object that a script changed nothing of, and the way of the standard, by the properties exec, flags and lastIndex, for the others. Shorter than the
 	// standard: split and matchAll of a class that extends RegExp do not call its constructor.
+	sealed partial class Compiler
+	{
+		Pattern PatternOf(Parsing.RegExpLiteral e)
+		{
+			try { return m_Runtime.PatternOf(e.Pattern, e.Flags); }
+			catch (RegExpSyntaxException error) { throw Refused(error.Message); }
+		}
+	}
+
 	sealed partial class Runtime : IRegExpHost
 	{
 		// A step of the matcher is as much as so many instructions; it counts that many steps before it asks.
@@ -47,7 +57,6 @@ namespace JsEngine
 		int m_StepTurn; // fewer for a pattern so long that one step can run through thousands of instructions
 
 		readonly RegExpMatcher m_Matcher = new RegExpMatcher();
-		static readonly string[] None = new string[0];
 		Shape m_RegExpShape, m_MatchShape, m_IndicesShape, m_RegExpProtoShape;
 		Name NameLastIndex, NameExec, NameFlags, NameIndex, NameGroups;
 		int m_ExecSlot, m_FlagsSlot, m_ConstructorSlot, m_SpeciesSlot;
@@ -59,7 +68,7 @@ namespace JsEngine
 		{
 			CharSet set;
 			List<int[]> strings;
-			return RegExpProgram.Properties.Find(start ? "ID_Start" : "ID_Continue", null, false, out set, out strings) && set.Contains(c);
+			return RegExpProgram.Properties != null && RegExpProgram.Properties.Find(start ? "ID_Start" : "ID_Continue", null, false, out set, out strings) && set.Contains(c);
 		};
 
 		void SetupRegExp()
@@ -263,28 +272,6 @@ namespace JsEngine
 			return ReferenceEquals(RegExpProto.Slot(m_ConstructorSlot).Object, m_RegExp) && m_RegExp.Shape.Find(SymbolSpecies) == m_SpeciesSlot && ReferenceEquals(m_RegExp.Slot(m_SpeciesSlot).Object, m_Species);
 		}
 
-		// Symbol.match decides, then what it is.
-		bool IsRegExp(Value v, out bool result)
-		{
-			int c;
-			result = false;
-
-			if (!v.HasProperties)
-				return true;
-
-			if (!Reserve(1, out c) || !Get(ref v, SymbolMatch, c))
-				return false;
-
-			result = Stack[c].IsUndefined ? ((JsObject)v.Object).Data is Pattern : Stack[c].Truthy;
-			return true;
-		}
-
-		// The text of the k-th argument; "undefined" when there is none.
-		string TextArgument(int at, int count, int k)
-		{
-			return k >= count ? "undefined" : ToText(ref Stack[at + 1 + k]);
-		}
-
 		JsObject ThisRegExp(int at, string method)
 		{
 			var o = Stack[at].Object as JsObject;
@@ -437,12 +424,6 @@ namespace JsEngine
 			return text == null ? source : text.ToString();
 		}
 
-		// White space and line ends, as trim and \s have them.
-		static bool IsSpace(char c)
-		{
-			return c == ' ' || c >= 9 && c <= 13 || c >= 0xA0 && (c == 0xA0 || c == 0x1680 || c >= 0x2000 && c <= 0x200A || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000 || c == 0xFEFF);
-		}
-
 		// RegExp.escape
 		bool Escape(string s, int to)
 		{
@@ -528,58 +509,6 @@ namespace JsEngine
 				from = last > 0 ? last > s.Length ? s.Length + 1 : (int)last : 0;
 
 			return Match(p.Program, s, from, out found) && (!p.Moves || SetLastIndex(o, found ? m_Matcher.End(0) : 0));
-		}
-
-		// A part of a text as a text, without a copy where there is one.
-		string Piece(string s, int from, int end)
-		{
-			int length = end - from;
-
-			if (length <= 1)
-				return length <= 0 ? "" : Character(s[from]);
-
-			if (length == s.Length)
-				return s;
-
-			if (length <= LongestPiece && (m_PieceLuck > 0 || (++m_PieceTurn & 63) == 0))
-				return ShortPiece(s, from, length);
-
-			Charge(24 + 2 * length);
-			return s.Substring(from, length);
-		}
-
-		// The last short pieces, by their length and three of their characters. Who takes texts apart gets the same words again and again: then there is
-		// nothing to allocate, and a piece that is the name of a property is the very text of the name, which is found at once.
-		const int LongestPiece = 12;
-		readonly string[] m_Pieces = new string[256];
-		int m_PieceLuck, m_PieceTurn; // so often in a row there may be a new one: after that only one of 64 pieces looks, until one is known
-
-		string ShortPiece(string s, int from, int length)
-		{
-			ReadOnlySpan<char> all = s;
-			uint hash = (uint)(((all[from] * 31 + all[from + (length >> 1)]) * 31 + all[from + length - 1]) * 31 + length) * 2654435761;
-			ref string known = ref m_Pieces[hash >> 24];
-
-			if (known != null && known.Length == length)
-			{
-				ReadOnlySpan<char> old = known;
-				int k = 0;
-
-				while (k < old.Length && old[k] == all[from + k])
-					k++;
-
-				if (k == length)
-				{
-					m_PieceLuck = 64;
-					return known;
-				}
-			}
-
-			m_PieceLuck--;
-			Charge(24 + 2 * length);
-			string piece = s.Substring(from, length);
-			Name name = NameOf(piece, false);
-			return known = name != null ? name.Text : piece;
 		}
 
 		void SetGroup(ref Value v, string s, int group)
@@ -1037,84 +966,6 @@ namespace JsEngine
 			return AppendPart(b, s, last, s.Length) && ReturnBuilt(b, to);
 		}
 
-		// GetSubstitution. The groups are those of the last match of program, or without one an array of texts and an object with the names. free: a register.
-		bool AppendTemplate(StringBuilder b, string template, string s, int start, int end, string[] groups, RegExpProgram program, Value names, int free, string matched = null)
-		{
-			int count = program != null ? program.GroupCount - 1 : groups.Length;
-
-			for (int k = 0; ; )
-			{
-				int mark = template.IndexOf('$', k);
-
-				if (mark < 0 || mark == template.Length - 1)
-					return AppendPart(b, template, k, template.Length);
-
-				if (!AppendPart(b, template, k, mark))
-					return false;
-
-				char c = template[mark + 1];
-				k = mark + 2;
-				bool ok = true;
-
-				if (c == '$')
-					ok = AppendPart(b, "$", 0, 1);
-				else if (c == '&')
-					ok = matched != null ? AppendPart(b, matched, 0, matched.Length) : AppendPart(b, s, start, end);
-				else if (c == '`')
-					ok = AppendPart(b, s, 0, start);
-				else if (c == '\'')
-					ok = AppendPart(b, s, Math.Min(end, s.Length), s.Length);
-				else if (c >= '0' && c <= '9')
-				{
-					int group = c - '0';
-
-					if (k < template.Length && template[k] >= '0' && template[k] <= '9')
-					{
-						if (10 * group + template[k] - '0' <= count)
-							group = 10 * group + template[k++] - '0';
-					}
-
-					if (group < 1 || group > count)
-						ok = AppendPart(b, template, mark, k);
-					else if (program == null)
-						ok = groups[group - 1] == null || AppendPart(b, groups[group - 1], 0, groups[group - 1].Length);
-					else if (m_Matcher.End(group) >= 0)
-						ok = AppendPart(b, s, m_Matcher.Start(group), m_Matcher.End(group));
-				}
-				else
-				{
-					int close = c == '<' && (program != null ? program.GroupNames.Length > 0 : !names.IsUndefined) ? template.IndexOf('>', k) : -1;
-
-					if (close < 0)
-					{
-						k = mark + 1;
-						ok = AppendPart(b, "$", 0, 1);
-					}
-					else
-					{
-						string name = template.Substring(k, close - k), text;
-						k = close + 1;
-
-						if (program == null)
-						{
-							if (!Get(ref names, NameOf(name, true), free))
-								return false;
-
-							if (!Stack[free].IsUndefined)
-								ok = (text = ToText(ref Stack[free])) != null && AppendPart(b, text, 0, text.Length);
-						}
-						else
-							for (int n = 0; n < program.GroupNames.Length && ok; n++)
-								if (program.GroupNames[n] == name && m_Matcher.End(program.GroupNumbers[n]) >= 0)
-									ok = AppendPart(b, s, m_Matcher.Start(program.GroupNumbers[n]), m_Matcher.End(program.GroupNumbers[n]));
-					}
-				}
-
-				if (!ok || !Work(4))
-					return false;
-			}
-		}
-
 		// ---- the way of the standard ----
 
 		// RegExpExec: Stack[rx].exec(s) into Stack[to]. Needs nothing of the registers after to.
@@ -1169,18 +1020,6 @@ namespace JsEngine
 			Value v = Stack[of], key = Value.Of((double)k);
 			text = null;
 			return ReadElement(ref v, ref key, free) && (Stack[free].IsUndefined || (text = ToText(ref Stack[free])) != null);
-		}
-
-		bool GetLength(int of, Name name, int free, out double length)
-		{
-			Value v = Stack[of];
-			length = 0;
-
-			if (!Get(ref v, name, free) || !ToNumber(ref Stack[free], out length))
-				return false;
-
-			length = length > 0 ? Math.Min(Math.Floor(length), 9007199254740991) : 0;
-			return true;
 		}
 
 		bool PutLastIndex(int rx, double value)
@@ -1494,3 +1333,98 @@ namespace JsEngine
 		}
 	}
 }
+#else // left out
+using System;
+using System.Collections.Generic;
+using JavaScriptRegExp;
+
+namespace JavaScriptRegExp
+{
+	sealed class RegExpSyntaxException : Exception { }
+
+	sealed class CharSet
+	{
+		public bool Contains(int c) { return false; }
+	}
+
+	interface IUnicodeProperties { bool Find(string name, string value, bool withStrings, out CharSet set, out List<int[]> strings); }
+
+	sealed class RegExpProgram
+	{
+		public static readonly IUnicodeProperties Properties = null;
+		public readonly string Source = "";
+		public readonly int GroupCount = 0;
+		public readonly string[] GroupNames = null;
+		public readonly int[] GroupNumbers = null;
+	}
+
+	sealed class RegExpMatcher
+	{
+		public readonly long Bytes = 0;
+		public int Start(int group) { return 0; }
+		public int End(int group) { return -1; }
+	}
+
+	// Lower and upper case of texts: CharSet.cs has the same.
+	static class CaseRules
+	{
+
+		internal static int Look(int[] runs, int c)
+		{
+			int low = 0, high = runs.Length >> 2;
+			while (low < high)
+			{
+				int middle = (low + high) >> 1;
+				if (runs[middle * 4] <= c)
+					low = middle + 1;
+				else
+					high = middle;
+			}
+			// Two runs of every second character can lie in each other.
+			for (int run = low - 1; run >= 0 && run >= low - 2; run--)
+			{
+				int from = c - runs[run * 4], step = runs[run * 4 + 2];
+				if (from < runs[run * 4 + 1] * step && (step == 1 || from % step == 0))
+					return c + runs[run * 4 + 3];
+			}
+			return c;
+		}
+	}
+}
+
+namespace JsEngine
+{
+	sealed class Pattern
+	{
+		public readonly RegExpProgram Program = null;
+		public readonly string Flags = "";
+	}
+
+	sealed partial class Compiler
+	{
+		Pattern PatternOf(Parsing.RegExpLiteral e) { throw Refused(LeftOut.Why("a regular expression")); }
+	}
+
+	sealed partial class Runtime
+	{
+		static readonly RegExpMatcher m_Matcher = new RegExpMatcher();
+		readonly JsFunction m_Match = null, m_MatchAll = null, m_Search = null;
+
+		void SetupRegExp() { }
+		static string SourceText(string source) { return source; }
+		bool MakesPlainCopies() { return false; }
+		bool IsUntouched(ref Value v) { return false; }
+		JsObject MakeRegExp(Pattern pattern) { throw LeftOut.Never(); }
+		bool MatchFast(JsObject o, string s, int to) { throw LeftOut.Never(); }
+		bool SearchFast(JsObject o, string s, int to) { throw LeftOut.Never(); }
+		bool MatchAll(JsObject o, string s, int to) { throw LeftOut.Never(); }
+
+		// For match, matchAll and search of a text.
+		bool MakePattern(string source, string flags, out Pattern p)
+		{
+			p = null;
+			return Fail("TypeError", LeftOut.Why("a regular expression"));
+		}
+	}
+}
+#endif

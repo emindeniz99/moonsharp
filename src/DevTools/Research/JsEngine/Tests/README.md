@@ -1,4 +1,7 @@
 - `check.sh PROGRAM...`: the games, `more.js`, `semantics.js`, `errors.js`, `language.js`, random programs, random regular expressions and random big integers against Node, and `numbers.js`, `json.js` and `dates.js` (in three time zones) with random numbers and dates.
+- `robust.sh PROGRAM...`: about a minute in four processes. Random functions with generators, `async`, private names, patterns, `finally`, `eval`, `with`, proxies and big integers inside each other (`fuzz_mixed.py`) against Node; the texts of
+  the tests cut, doubled and mixed by characters and bytes, which must be a `SyntaxError` where Node says so and may never be an exception of .NET, a hang or too much memory; and C# that uses engines from callbacks, after `Dispose`, from a second
+  thread and with scripts that throw in every getter; and modules that get new texts while their objects live, against an engine that begins with the newest text (`Robust/`). `SCALE=100` is a hundred times as much and `FROM=5000` others; every line of a fault has the seed that makes it again. `shrink.py PROGRAM SEED K` makes the function K of a file of `fuzz.py mixed` as small as it gets.
 - `review.js`: what [the review](../../../../../docs/research/2026-12-25-javascript-review.md) found, one line for each fault. `check.sh` runs it like the other files here.
 - `limits.sh PROGRAM...`: endless loops and endless memory, stopped by the host's limits.
 - `bench.sh ROUNDS NAME=PROGRAM...`: medians.
@@ -10,3 +13,28 @@
 - `Api/`: `dotnet run -c Release` there: the public types, the samples of `../API.md`, and that the page names every public member.
 - `il2cpp.sh UNITY_DATA OUT`: the host as an IL2CPP program for Linux x64, `OUT/app`, in about two and a half minutes. `check.sh`, `limits.sh` and `chains.sh` take it as their program: run them on it whenever branches are joined.
 - `bits-time.js`: no test but a measurement, `PROGRAM run bits-time.js`: what bits, big integers and the bytes of a message cost, for [Bits and bytes](../README.md#bits-and-bytes).
+
+## What the random programs found
+
+The first run of `robust.sh`, 2026-12-25, all repaired, with a test (`mixed.js`, `ticks.js`, `syntax.js`, `Api`) and a planted fault for each:
+
+| What | Now |
+|---|---|
+| `` `${list} sorted ${list.sort()}` `` and `'' + a + f()`: an object was asked for its text after the later parts had run, so the list was there sorted twice | at once, when a later part can change something |
+| `for await` over a list and `yield*` in an async generator went on a job too early, so two async functions could finish in another order than in Node | the same job for each of 49 cases |
+| a function with `eval` in the condition of a loop did not see the variables around it: a `ReferenceError` | it does |
+| `x++` asked an object for its number twice | once |
+| ids from 1000000000 to 4294967294 as names of an object were not among the whole numbers in `Object.keys`, `for (k in o)` and `JSON` | in order |
+| `a[3000000000] = 1` left the length of an array as it was, without a word | a `RangeError`, as `a.length = 3000000000` is |
+| `for (k in o)` gave names that were gone: from a list that was shorter for a while or whose holes moved, or from a prototype that was changed | it does not |
+| `for (f() of list)` was a `NotSupportedException` when compiled | a `ReferenceError` when it gets there, as in Node |
+| `arguments` in an arrow function of a static block, and `{ arguments }` in a field, were let through | a `SyntaxError` |
+| `UnhandledError` that disposes of the engine while another error waits: `NullReferenceException` | the rest is dropped |
+| `Keys()` of a big integer: `NullReferenceException` | none |
+| a module loader that calls `Import` for what is being loaded: `NullReferenceException` or `KeyNotFoundException` | an error that says that the loader cannot import |
+| a second thread that uses an engine while the first one compiles was not noticed | `InvalidOperationException`, as while a script runs |
+| a loader that throws while `Reload` asks for a module: half of it stayed, and the next `Import` was a `NullReferenceException` | nothing stays |
+| `Reload` took the end of `/https?:\/\//`, and what stands in a template in a template, for a comment: a changed value behind it on the line was not seen | it reads patterns and templates |
+
+What the maker leaves out, because the engines differ there on purpose or Node is wrong: `localeCompare` and `normalize` beyond ASCII, the names `stack` of errors, `Math.floor(await x)` while somebody replaces `Math.floor`, and `{ a, ...rest }` of an object with a getter `a`, which Node
+22 reads twice. "With one that has no end" are files whose lists or texts grow until Node or this engine gives up.

@@ -243,12 +243,14 @@ namespace JsEngine
 		// Those that a game calls in each frame: with none, one and two arguments.
 		public static readonly string[] MathNames =
 		{
-			"random", "floor", "ceil", "round", "trunc", "abs", "sign", "sqrt", "sin", "cos", "tan", "atan", "exp", "log", "min", "max", "pow", "atan2", "imul", "hypot",
+			"random", "floor", "ceil", "round", "trunc", "abs", "sign", "sqrt", "sin", "cos", "tan", "atan", "exp", "log", "fround", "min", "max", "pow", "atan2", "imul", "hypot",
 		};
+
+		const int FirstOfTwo = 15; // min
 
 		readonly object[] m_MathFunctions = new object[MathNames.Length];
 
-		public static int MathArguments(int math) { return math == 0 ? 0 : math < 14 ? 1 : 2; }
+		public static int MathArguments(int math) { return math == 0 ? 0 : math < FirstOfTwo ? 1 : 2; }
 
 		// Math and the global object as they were when somebody looked at them, and where they had Math and its functions then.
 		Shape m_MathShape, m_MathGlobals;
@@ -289,7 +291,7 @@ namespace JsEngine
 				return 0;
 
 			double x = 0, y = 0;
-			int count = i.N == 0 ? 0 : i.N < 14 ? 1 : 2;
+			int count = i.N == 0 ? 0 : i.N < FirstOfTwo ? 1 : 2;
 
 			if (count > 0)
 			{
@@ -333,33 +335,45 @@ namespace JsEngine
 				case 11: return Math.Atan(x);
 				case 12: return Math.Exp(x);
 				case 13: return Math.Log(x);
-				case 14: return x < y ? x : y < x ? y : x == y ? x == 0 && 1 / y < 0 ? y : x : double.NaN;
-				case 15: return x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN;
-				case 16: return Power(x, y);
-				case 17: return Math.Atan2(x, y);
-				case 18: return unchecked(ToInt32(x) * ToInt32(y));
+				case 14: return (float)x;
+				case 15: return x < y ? x : y < x ? y : x == y ? x == 0 && 1 / y < 0 ? y : x : double.NaN;
+				case 16: return x > y ? x : y > x ? y : x == y ? x == 0 && 1 / x < 0 ? y : x : double.NaN;
+				case 17: return Power(x, y);
+				case 18: return Math.Atan2(x, y);
+				case 19: return unchecked(ToInt32(x) * ToInt32(y));
 				default: return Hypot(x, y);
 			}
 		}
 
-		// Op.MathEnd, after arguments that can have changed Math: Op.MathStart has looked before them. False: the call is to do, for which its function is here now.
-		bool EndMath(int math, int f, int to)
+		int StartMath(ref Instr i, int bp, int pc)
 		{
-			ref Value x = ref Stack[f + 2], y = ref Stack[math < 14 ? f + 2 : f + 3];
+			if (!IsMath(i.N))
+				return pc;
+
+			Stack[bp + i.A].SetNumber(0);
+			return i.Target;
+		}
+
+		// After arguments that can have changed Math: StartMath has looked before them. If the call is to do nevertheless, its function is here now.
+		int EndMath(ref Instr i, int bp, int pc)
+		{
+			int f = bp + i.A;
+			ref Value x = ref Stack[f + 2], y = ref Stack[i.N < FirstOfTwo ? f + 2 : f + 3];
 
 			if (!Stack[f].IsNumber)
-				return false;
+				return pc;
 
 			if (x.IsNumber && y.IsNumber)
 			{
-				Stack[to].SetNumber(OfMath(math, x.Number, y.Number));
-				return true;
+				Stack[bp + i.B].SetNumber(OfMath(i.N, x.Number, y.Number));
+				return i.Target;
 			}
 
-			Stack[f] = Value.Of((JsFunction)m_MathFunctions[math]);
+			Stack[f] = Value.Of((JsFunction)m_MathFunctions[i.N]);
 			Stack[f + 1] = Value.Of(m_Math);
-			return false;
+			return pc;
 		}
+
 
 
 

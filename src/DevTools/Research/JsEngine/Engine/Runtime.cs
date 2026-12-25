@@ -578,6 +578,51 @@ namespace JsEngine
 			return next.Op == Op.Unpack && next.C == 0 ? code.Patterns[next.B] : null;
 		}
 
+		// A jump back when it is time to look at the limits, or one beyond instruction 32,767, which only code that another program wrote has. Not Instr.Target in the loop: a target that is read without a sign takes
+		// a register more there, and all games 5% more time as IL2CPP code.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int JumpBack(int target, int pc)
+		{
+			target &= 0xffff;
+			return m_Countdown <= 0 && !Interrupt(pc) || target != (short)target && target < pc && --m_Countdown <= 0 && !Interrupt(pc) ? -1 : target;
+		}
+
+		JsFunction m_Push, m_CharCodeAt; // for Op.KnownCall
+
+		// Out of the loop, as everything that not every script does all the time.
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		int KnownCall(ref Instr i, int bp)
+		{
+			ref Value method = ref Stack[bp + i.A], self = ref Stack[bp + i.A + 1], argument = ref Stack[bp + i.A + 2];
+
+			if (i.N == 0)
+			{
+				if (!self.IsArray || !ReferenceEquals(method.Object, m_Push))
+					return 0;
+
+				var o = (JsArray)self.Object;
+
+				if (o.Length >= o.Items.Length || o.IsClosed || o.Odd != null || m_HasOdd)
+					return 0;
+
+				o.Items[o.Length++].Set(ref argument);
+				Stack[bp + i.B].SetNumber(o.Length);
+				return 1;
+			}
+
+			if (!self.IsString || !argument.IsNumber || !ReferenceEquals(method.Object, m_CharCodeAt))
+				return 0;
+
+			var text = (string)self.Object;
+			int at = (int)argument.Number;
+
+			if (at != argument.Number || (uint)at >= (uint)text.Length)
+				return 0;
+
+			Stack[bp + i.B].SetNumber(text[at]);
+			return 1;
+		}
+
 		// const [a, b] = an array that is iterated as arrays are. False: its iterator has to say what it has.
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		bool TakeItems(PatternCode pattern, JsArray o, int bp)
@@ -1424,51 +1469,13 @@ namespace JsEngine
 						}
 						continue;
 					case Op.KnownCall:
-						{
-							ref Value self = ref stack[bp + i.A + 1];
-							ref Value argument = ref stack[bp + i.A + 2];
-
-							if (i.N == 0)
-							{
-								if (!self.IsArray || stack[bp + i.A].Object != m_Push)
-									continue;
-
-								var o = (JsArray)self.Object;
-
-								if (o.Length >= o.Items.Length || o.IsClosed || o.Odd != null || m_HasOdd)
-									continue;
-
-								o.Items[o.Length++].Set(ref argument);
-								stack[bp + i.B].SetNumber(o.Length);
-								pc++;
-								continue;
-							}
-
-							if (self.IsString && argument.IsNumber && stack[bp + i.A].Object == m_CharCodeAt)
-							{
-								var text = (string)self.Object;
-								int at = (int)argument.Number;
-
-								if (at == argument.Number && (uint)at < (uint)text.Length)
-								{
-									stack[bp + i.B].SetNumber(text[at]);
-									pc++;
-								}
-							}
-						}
+						pc += KnownCall(ref i, bp);
 						continue;
 					case Op.MathStart:
-						if (IsMath(i.N))
-						{
-							stack[bp + i.A].SetNumber(0);
-							pc = (ushort)i.C;
-						}
-
+						pc = StartMath(ref i, bp, pc);
 						continue;
 					case Op.MathEnd:
-						if (EndMath(i.N, bp + i.A, bp + i.B))
-							pc = (ushort)i.C;
-
+						pc = EndMath(ref i, bp, pc);
 						continue;
 					case Op.Concat:
 						m_Pc = pc;
@@ -1576,14 +1583,14 @@ namespace JsEngine
 						continue;
 					case Op.JmpNullish:
 						if (stack[bp + i.A].IsNullish)
-							pc = i.Target;
+							goto jump;
 
 						continue;
 					case Op.OrJmp:
 						if (i.N < 2 ? stack[bp + i.B].Truthy == (i.N != 0) : !stack[bp + i.B].IsNullish)
 						{
 							stack[bp + i.A].Set(ref stack[bp + i.B]);
-							pc = i.Target;
+							goto jump;
 						}
 						continue;
 					case Op.LtJf:
@@ -2020,7 +2027,7 @@ namespace JsEngine
 											goto raise;
 
 										stack = Stack;
-										pc = pair == 0 ? (ushort)i.C : function.Patterns[next.B].After;
+										pc = pair == 0 ? i.Target : function.Patterns[next.B].After;
 										continue;
 									}
 								}
@@ -2036,7 +2043,7 @@ namespace JsEngine
 								if (step == 0)
 								{
 									stack[bp + i.B].Set(ref last); // the variable of the loop keeps its value
-									pc = i.Target;
+									goto jump;
 								}
 
 								continue;
@@ -2065,7 +2072,7 @@ namespace JsEngine
 							}
 							else
 							{
-								pc = i.Target;
+								goto jump;
 							}
 						}
 						continue;
@@ -2095,10 +2102,17 @@ namespace JsEngine
 				}
 
 				jump:
-				if (i.Target < pc && --m_Countdown <= 0 && !Interrupt(pc))
-					goto raise;
+				if (i.C < pc && (i.C < 0 || --m_Countdown <= 0))
+				{
+					pc = JumpBack(i.C, pc);
 
-				pc = i.Target;
+					if (pc < 0)
+						goto raise;
+
+					continue;
+				}
+
+				pc = i.C;
 				continue;
 
 				raise:

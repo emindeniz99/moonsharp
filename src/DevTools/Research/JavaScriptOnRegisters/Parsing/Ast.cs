@@ -1,0 +1,715 @@
+// The tree that the parser gives the compiler: the border between the two.
+//
+// The names are ESTree's, so that code written against Acornima's tree reads the same. What differs:
+// - every node has a Kind (a byte) for a switch without type tests, and Start and End, offsets into the text of the
+//   file that the author wrote (line and column: SourceText.LineOf);
+// - children are fields and plain arrays, null where ESTree has null; there is no list type and no enumerator;
+// - one class for the three kinds of function and one for the two kinds of class, told apart by Kind;
+// - parentheses leave no node; a node that was written in parentheses has Parenthesized set;
+// - the scopes are made while parsing: a function and a block that declares something have a Scope, and an
+//   Identifier that is a use of a variable has that Variable after the parse (null: a global, or a property name);
+// - a name is one string per engine (NameTable): two Identifiers of the same name have the same reference;
+// - no node points at its parent, so the tree of a function can be dropped when the function is compiled;
+// - a type of TypeScript leaves no node.
+using System.Collections.Generic;
+
+namespace JsEngine.Parsing
+{
+	public enum NodeKind : byte
+	{
+		Error,
+
+		// statements
+		Program, ExpressionStatement, BlockStatement, EmptyStatement, DebuggerStatement, WithStatement, ReturnStatement,
+		LabeledStatement, BreakStatement, ContinueStatement, IfStatement, SwitchStatement, SwitchCase, ThrowStatement,
+		TryStatement, CatchClause, WhileStatement, DoWhileStatement, ForStatement, ForInStatement, ForOfStatement,
+		VariableDeclaration, VariableDeclarator, FunctionDeclaration, ClassDeclaration,
+
+		// modules
+		ImportDeclaration, ImportSpecifier, ImportDefaultSpecifier, ImportNamespaceSpecifier, ExportNamedDeclaration,
+		ExportSpecifier, ExportDefaultDeclaration, ExportAllDeclaration, ImportAttribute,
+
+		// expressions
+		Identifier, PrivateIdentifier, NumericLiteral, BigIntLiteral, StringLiteral, BooleanLiteral, NullLiteral, RegExpLiteral,
+		TemplateLiteral, TaggedTemplateExpression, ThisExpression, Super, ArrayExpression, ObjectExpression, Property,
+		FunctionExpression, ArrowFunctionExpression, ClassExpression, MethodDefinition, PropertyDefinition, StaticBlock,
+		UnaryExpression, UpdateExpression, BinaryExpression, LogicalExpression, AssignmentExpression, ConditionalExpression,
+		CallExpression, NewExpression, MemberExpression, ChainExpression, SequenceExpression, SpreadElement, YieldExpression,
+		AwaitExpression, MetaProperty, ImportExpression, Decorator,
+
+		// patterns
+		ObjectPattern, ArrayPattern, RestElement, AssignmentPattern,
+
+		// TypeScript that is code
+		TSEnumDeclaration, TSEnumMember, TSModuleDeclaration, TSParameterProperty, TSImportEqualsDeclaration, TSExportAssignment,
+	}
+
+	/// <summary>The operator of a unary, update, binary, logical or assignment expression.</summary>
+	public enum Op : byte
+	{
+		None,
+
+		// binary
+		Equal, NotEqual, StrictEqual, StrictNotEqual, Less, LessEqual, Greater, GreaterEqual, ShiftLeft, ShiftRight,
+		ShiftRightUnsigned, Add, Subtract, Multiply, Divide, Remainder, Exponent, BitOr, BitXor, BitAnd, In, InstanceOf,
+
+		// logical
+		And, Or, Nullish,
+
+		// unary
+		Minus, Plus, Not, BitNot, TypeOf, Void, Delete,
+
+		// update
+		Increment, Decrement,
+
+		// assignment: Assign, or Assign + the binary or logical operator (AssignAdd = Assign + Add)
+		Assign = 64,
+	}
+
+	public abstract class Node
+	{
+		public readonly NodeKind Kind;
+		public int Start, End;
+
+		protected Node(NodeKind kind) { Kind = kind; }
+	}
+
+	public abstract class Expression : Node
+	{
+		/// <summary>The expression stood in parentheses: (a, b), (a) = 1, (function () {})().</summary>
+		public bool Parenthesized;
+
+		protected Expression(NodeKind kind) : base(kind) { }
+	}
+
+	public abstract class Statement : Node
+	{
+		protected Statement(NodeKind kind) : base(kind) { }
+	}
+
+	/// <summary>What the parser gives where the text was wrong; the parse has failed and the tree is not used.</summary>
+	public sealed class ErrorNode : Expression
+	{
+		public ErrorNode() : base(NodeKind.Error) { }
+	}
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// Scopes
+	// ---------------------------------------------------------------------------------------------------------------
+
+	public enum VariableKind : byte { Var, Let, Const, Function, Parameter, Class, CatchParameter, Import, FunctionName }
+
+	public sealed class Variable
+	{
+		public string Name;
+		public VariableKind Kind;
+		/// <summary>The scope that holds it, and through it the function.</summary>
+		public Scope Scope;
+		/// <summary>The offset after which let, const and class can be read: the end of the declarator.</summary>
+		public int Declared;
+		/// <summary>A function inside the declaring one uses it.</summary>
+		public bool Captured;
+		/// <summary>Something assigns to it after its declaration.</summary>
+		public bool Assigned;
+		/// <summary>A use stands before the declaration in the text of the same function (let, const, class).</summary>
+		public bool UsedBeforeDeclared;
+		/// <summary>For the compiler: a register, or the place in a cell.</summary>
+		public int Slot = -1;
+	}
+
+	public enum ScopeKind : byte { Script, Module, Function, Arrow, Block, Catch, Class, ClassStaticBlock, For, Switch, With }
+
+	public sealed class Scope
+	{
+		public ScopeKind Kind;
+		public Scope Parent;
+		/// <summary>The nearest scope where var lands: a function, an arrow function, a static block, the script or the module.</summary>
+		public Scope Function;
+		/// <summary>The declarations, in the order of the text. Count says how many.</summary>
+		public Variable[] Variables;
+		public int Count;
+		/// <summary>The function declarations of this scope, which are made before its first statement runs.</summary>
+		public FunctionNode[] Functions;
+		public int FunctionCount;
+		/// <summary>A direct call of eval inside, here or deeper: names cannot be resolved ahead.</summary>
+		public bool HasEval;
+		/// <summary>Function scopes: `arguments`, `this`, `new.target` or `super` is used, here or in an arrow function inside.</summary>
+		public bool UsesArguments, UsesThis, UsesNewTarget, UsesSuper;
+		public bool Strict;
+
+		Dictionary<string, Variable> m_ByName; // from the ninth variable on
+
+		public Variable FindHere(string name)
+		{
+			if (m_ByName != null)
+			{
+				Variable v;
+				return m_ByName.TryGetValue(name, out v) ? v : null;
+			}
+
+			for (int i = 0; i < Count; i++)
+			{
+				if ((object)Variables[i].Name == name || Variables[i].Name == name)
+					return Variables[i];
+			}
+
+			return null;
+		}
+
+		public Variable Find(string name)
+		{
+			for (Scope s = this; s != null; s = s.Parent)
+			{
+				Variable v = s.FindHere(name);
+
+				if (v != null)
+					return v;
+			}
+
+			return null;
+		}
+
+		internal Variable Add(string name, VariableKind kind, int declared)
+		{
+			var v = new Variable { Name = name, Kind = kind, Scope = this, Declared = declared };
+
+			if (Variables == null)
+				Variables = new Variable[4];
+			else if (Count == Variables.Length)
+				System.Array.Resize(ref Variables, Count * 2);
+
+			Variables[Count++] = v;
+
+			if (m_ByName != null)
+			{
+				m_ByName[name] = v;
+			}
+			else if (Count > 8)
+			{
+				m_ByName = new Dictionary<string, Variable>(32);
+
+				for (int i = 0; i < Count; i++)
+					m_ByName[Variables[i].Name] = Variables[i];
+			}
+
+			return v;
+		}
+
+		internal void AddFunction(FunctionNode f)
+		{
+			if (Functions == null)
+				Functions = new FunctionNode[4];
+			else if (FunctionCount == Functions.Length)
+				System.Array.Resize(ref Functions, FunctionCount * 2);
+
+			Functions[FunctionCount++] = f;
+		}
+	}
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// Statements
+	// ---------------------------------------------------------------------------------------------------------------
+
+	public sealed class Program : Node
+	{
+		public Statement[] Body;
+		public bool Module;
+		public Scope Scope;
+		public Program() : base(NodeKind.Program) { }
+	}
+
+	public sealed class ExpressionStatement : Statement
+	{
+		public Expression Expression;
+		/// <summary>"use strict" and its like at the start of a body: the text between the quotes as written.</summary>
+		public string Directive;
+		public ExpressionStatement() : base(NodeKind.ExpressionStatement) { }
+	}
+
+	public sealed class BlockStatement : Statement
+	{
+		public Statement[] Body;
+		/// <summary>Null when the block declares nothing.</summary>
+		public Scope Scope;
+		public BlockStatement() : base(NodeKind.BlockStatement) { }
+	}
+
+	public sealed class EmptyStatement : Statement { public EmptyStatement() : base(NodeKind.EmptyStatement) { } }
+	public sealed class DebuggerStatement : Statement { public DebuggerStatement() : base(NodeKind.DebuggerStatement) { } }
+
+	public sealed class WithStatement : Statement
+	{
+		public Expression Object;
+		public Statement Body;
+		public WithStatement() : base(NodeKind.WithStatement) { }
+	}
+
+	public sealed class ReturnStatement : Statement
+	{
+		public Expression Argument;
+		public ReturnStatement() : base(NodeKind.ReturnStatement) { }
+	}
+
+	public sealed class LabeledStatement : Statement
+	{
+		public Identifier Label;
+		public Statement Body;
+		public LabeledStatement() : base(NodeKind.LabeledStatement) { }
+	}
+
+	/// <summary>break and continue.</summary>
+	public sealed class JumpStatement : Statement
+	{
+		public Identifier Label;
+		public JumpStatement(NodeKind kind) : base(kind) { }
+	}
+
+	public sealed class IfStatement : Statement
+	{
+		public Expression Test;
+		public Statement Consequent, Alternate;
+		public IfStatement() : base(NodeKind.IfStatement) { }
+	}
+
+	public sealed class SwitchStatement : Statement
+	{
+		public Expression Discriminant;
+		public SwitchCase[] Cases;
+		public Scope Scope;
+		public SwitchStatement() : base(NodeKind.SwitchStatement) { }
+	}
+
+	public sealed class SwitchCase : Node
+	{
+		/// <summary>Null for default.</summary>
+		public Expression Test;
+		public Statement[] Consequent;
+		public SwitchCase() : base(NodeKind.SwitchCase) { }
+	}
+
+	public sealed class ThrowStatement : Statement
+	{
+		public Expression Argument;
+		public ThrowStatement() : base(NodeKind.ThrowStatement) { }
+	}
+
+	public sealed class TryStatement : Statement
+	{
+		public BlockStatement Block, Finalizer;
+		public CatchClause Handler;
+		public TryStatement() : base(NodeKind.TryStatement) { }
+	}
+
+	public sealed class CatchClause : Node
+	{
+		/// <summary>An Identifier or a pattern; null for catch without a parameter.</summary>
+		public Node Param;
+		public BlockStatement Body;
+		public Scope Scope;
+		public CatchClause() : base(NodeKind.CatchClause) { }
+	}
+
+	/// <summary>while and do-while.</summary>
+	public sealed class WhileStatement : Statement
+	{
+		public Expression Test;
+		public Statement Body;
+		public WhileStatement(NodeKind kind) : base(kind) { }
+	}
+
+	public sealed class ForStatement : Statement
+	{
+		/// <summary>A VariableDeclaration, an Expression or null.</summary>
+		public Node Init;
+		public Expression Test, Update;
+		public Statement Body;
+		/// <summary>Null when Init declares no let or const.</summary>
+		public Scope Scope;
+		public ForStatement() : base(NodeKind.ForStatement) { }
+	}
+
+	/// <summary>for-in and for-of.</summary>
+	public sealed class ForEachStatement : Statement
+	{
+		/// <summary>A VariableDeclaration with one declarator, or the target: an Identifier, a MemberExpression or a pattern.</summary>
+		public Node Left;
+		public Expression Right;
+		public Statement Body;
+		public bool Await;
+		public Scope Scope;
+		public ForEachStatement(NodeKind kind) : base(kind) { }
+	}
+
+	public enum DeclarationKind : byte { Var, Let, Const, Using, AwaitUsing }
+
+	public sealed class VariableDeclaration : Statement
+	{
+		public DeclarationKind DeclarationKind;
+		public VariableDeclarator[] Declarations;
+		public VariableDeclaration() : base(NodeKind.VariableDeclaration) { }
+	}
+
+	public sealed class VariableDeclarator : Node
+	{
+		/// <summary>An Identifier or a pattern.</summary>
+		public Node Id;
+		public Expression Init;
+		public VariableDeclarator() : base(NodeKind.VariableDeclarator) { }
+	}
+
+	/// <summary>
+	/// A statement that is a function or a class declaration: the declaration is an expression node of the kind
+	/// FunctionDeclaration or ClassDeclaration, so that one class serves both places.
+	/// </summary>
+	public sealed class DeclarationStatement : Statement
+	{
+		public Expression Declaration;
+		public DeclarationStatement(Expression declaration) : base(declaration.Kind) { Declaration = declaration; Start = declaration.Start; End = declaration.End; }
+	}
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// Modules
+	// ---------------------------------------------------------------------------------------------------------------
+
+	public sealed class ImportDeclaration : Statement
+	{
+		public ModuleSpecifier[] Specifiers;
+		public StringLiteral Source;
+		public ImportAttribute[] Attributes;
+		public ImportDeclaration() : base(NodeKind.ImportDeclaration) { }
+	}
+
+	/// <summary>
+	/// import { Imported as Local }, import Local, import * as Local, export { Local as Exported }.
+	/// A name is an Identifier or, for "string names", a StringLiteral.
+	/// </summary>
+	public sealed class ModuleSpecifier : Node
+	{
+		public Node Local, Imported, Exported;
+		public ModuleSpecifier(NodeKind kind) : base(kind) { }
+	}
+
+	public sealed class ImportAttribute : Node
+	{
+		public Node Key;
+		public StringLiteral Value;
+		public ImportAttribute() : base(NodeKind.ImportAttribute) { }
+	}
+
+	public sealed class ExportNamedDeclaration : Statement
+	{
+		/// <summary>A VariableDeclaration or a DeclarationStatement, or null with Specifiers.</summary>
+		public Statement Declaration;
+		public ModuleSpecifier[] Specifiers;
+		public StringLiteral Source;
+		public ImportAttribute[] Attributes;
+		public ExportNamedDeclaration() : base(NodeKind.ExportNamedDeclaration) { }
+	}
+
+	public sealed class ExportDefaultDeclaration : Statement
+	{
+		/// <summary>An expression; a function or a class with or without a name has the kind of a declaration.</summary>
+		public Expression Declaration;
+		public ExportDefaultDeclaration() : base(NodeKind.ExportDefaultDeclaration) { }
+	}
+
+	public sealed class ExportAllDeclaration : Statement
+	{
+		/// <summary>export * as Exported from: an Identifier or a StringLiteral, or null.</summary>
+		public Node Exported;
+		public StringLiteral Source;
+		public ImportAttribute[] Attributes;
+		public ExportAllDeclaration() : base(NodeKind.ExportAllDeclaration) { }
+	}
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// Expressions
+	// ---------------------------------------------------------------------------------------------------------------
+
+	public sealed class Identifier : Expression
+	{
+		public string Name;
+		/// <summary>After the parse: the variable that a use or a declaration names. Null: a global, a property name or a label.</summary>
+		public Variable Variable;
+		public Identifier() : base(NodeKind.Identifier) { }
+	}
+
+	public sealed class PrivateIdentifier : Expression
+	{
+		/// <summary>Without the #.</summary>
+		public string Name;
+		public PrivateIdentifier() : base(NodeKind.PrivateIdentifier) { }
+	}
+
+	public sealed class NumericLiteral : Expression
+	{
+		public double Value;
+		public NumericLiteral() : base(NodeKind.NumericLiteral) { }
+	}
+
+	public sealed class BigIntLiteral : Expression
+	{
+		/// <summary>The digits as written, with the prefix of the base and without separators and the n.</summary>
+		public string Digits;
+		public BigIntLiteral() : base(NodeKind.BigIntLiteral) { }
+	}
+
+	public sealed class StringLiteral : Expression
+	{
+		public string Value;
+		public StringLiteral() : base(NodeKind.StringLiteral) { }
+	}
+
+	public sealed class BooleanLiteral : Expression
+	{
+		public bool Value;
+		public BooleanLiteral() : base(NodeKind.BooleanLiteral) { }
+	}
+
+	public sealed class NullLiteral : Expression { public NullLiteral() : base(NodeKind.NullLiteral) { } }
+
+	public sealed class RegExpLiteral : Expression
+	{
+		public string Pattern, Flags;
+		public RegExpLiteral() : base(NodeKind.RegExpLiteral) { }
+	}
+
+	public sealed class TemplateLiteral : Expression
+	{
+		/// <summary>One more than Expressions. Cooked is null where an escape is wrong, which only a tagged template allows.</summary>
+		public string[] Cooked, Raw;
+		public Expression[] Expressions;
+		public TemplateLiteral() : base(NodeKind.TemplateLiteral) { }
+	}
+
+	public sealed class TaggedTemplateExpression : Expression
+	{
+		public Expression Tag;
+		public TemplateLiteral Quasi;
+		public TaggedTemplateExpression() : base(NodeKind.TaggedTemplateExpression) { }
+	}
+
+	public sealed class ThisExpression : Expression { public ThisExpression() : base(NodeKind.ThisExpression) { } }
+	public sealed class Super : Expression { public Super() : base(NodeKind.Super) { } }
+
+	public sealed class ArrayExpression : Expression
+	{
+		/// <summary>Null for a hole.</summary>
+		public Expression[] Elements;
+		public ArrayExpression() : base(NodeKind.ArrayExpression) { }
+	}
+
+	public sealed class ObjectExpression : Expression
+	{
+		/// <summary>Property or SpreadElement.</summary>
+		public Node[] Properties;
+		public ObjectExpression() : base(NodeKind.ObjectExpression) { }
+	}
+
+	public enum PropertyKind : byte { Init, Get, Set, Method, Constructor }
+
+	/// <summary>A property of an object literal or of an object pattern.</summary>
+	public sealed class Property : Node
+	{
+		/// <summary>An Identifier, a StringLiteral, a NumericLiteral or a BigIntLiteral; any expression when Computed.</summary>
+		public Expression Key;
+		/// <summary>The value; in a pattern the target: an Identifier, a MemberExpression, a pattern or an AssignmentPattern.</summary>
+		public Node Value;
+		public PropertyKind PropertyKind;
+		public bool Computed, Shorthand, Method;
+		public Property() : base(NodeKind.Property) { }
+	}
+
+	/// <summary>A function declaration, a function expression or an arrow function.</summary>
+	public sealed class FunctionNode : Expression
+	{
+		public Identifier Id;
+		/// <summary>Identifier, pattern, AssignmentPattern, RestElement or TSParameterProperty.</summary>
+		public Node[] Params;
+		/// <summary>A BlockStatement; for an arrow function without braces the Expression.</summary>
+		public Node Body;
+		public bool Async, Generator, Strict;
+		/// <summary>No parameter has a default, a pattern or a rest.</summary>
+		public bool SimpleParameters;
+		/// <summary>A yield or an await stands in the body, not counting functions inside: the function can be suspended.</summary>
+		public bool ContainsYield, ContainsAwait;
+		public Scope Scope;
+		public FunctionNode(NodeKind kind) : base(kind) { }
+	}
+
+	/// <summary>A class declaration or a class expression.</summary>
+	public sealed class ClassNode : Expression
+	{
+		public Identifier Id;
+		public Expression SuperClass;
+		/// <summary>MethodDefinition, PropertyDefinition or StaticBlock.</summary>
+		public Node[] Body;
+		public Decorator[] Decorators;
+		/// <summary>Holds the name of the class as its body sees it.</summary>
+		public Scope Scope;
+		public ClassNode(NodeKind kind) : base(kind) { }
+	}
+
+	public sealed class MethodDefinition : Node
+	{
+		/// <summary>As Property.Key, or a PrivateIdentifier.</summary>
+		public Expression Key;
+		public FunctionNode Value;
+		public PropertyKind MethodKind;
+		public bool Computed, Static;
+		public Decorator[] Decorators;
+		public MethodDefinition() : base(NodeKind.MethodDefinition) { }
+	}
+
+	/// <summary>A field of a class.</summary>
+	public sealed class PropertyDefinition : Node
+	{
+		public Expression Key;
+		/// <summary>The initializer or null. It runs as a method of its own: Scope is that method's scope.</summary>
+		public Expression Value;
+		public bool Computed, Static, Accessor;
+		public Decorator[] Decorators;
+		public Scope Scope;
+		public PropertyDefinition() : base(NodeKind.PropertyDefinition) { }
+	}
+
+	public sealed class StaticBlock : Node
+	{
+		public Statement[] Body;
+		public Scope Scope;
+		public StaticBlock() : base(NodeKind.StaticBlock) { }
+	}
+
+	public sealed class Decorator : Node
+	{
+		public Expression Expression;
+		public Decorator() : base(NodeKind.Decorator) { }
+	}
+
+	/// <summary>A unary or an update expression.</summary>
+	public sealed class UnaryExpression : Expression
+	{
+		public Op Operator;
+		public Expression Argument;
+		/// <summary>Update expressions: ++x and not x++.</summary>
+		public bool Prefix;
+		public UnaryExpression(NodeKind kind) : base(kind) { }
+	}
+
+	/// <summary>A binary or a logical expression.</summary>
+	public sealed class BinaryExpression : Expression
+	{
+		public Op Operator;
+		/// <summary>A PrivateIdentifier for `#x in o`.</summary>
+		public Expression Left;
+		public Expression Right;
+		public BinaryExpression(NodeKind kind) : base(kind) { }
+	}
+
+	public sealed class AssignmentExpression : Expression
+	{
+		/// <summary>Op.Assign, or Op.Assign + the operator: (Op)(Operator - Op.Assign) is Add for +=.</summary>
+		public Op Operator;
+		/// <summary>An Identifier, a MemberExpression or, with Op.Assign, a pattern.</summary>
+		public Node Left;
+		public Expression Right;
+		public AssignmentExpression() : base(NodeKind.AssignmentExpression) { }
+	}
+
+	public sealed class ConditionalExpression : Expression
+	{
+		public Expression Test, Consequent, Alternate;
+		public ConditionalExpression() : base(NodeKind.ConditionalExpression) { }
+	}
+
+	/// <summary>A call or a new expression.</summary>
+	public sealed class CallExpression : Expression
+	{
+		public Expression Callee;
+		/// <summary>Expressions and SpreadElements.</summary>
+		public Expression[] Arguments;
+		/// <summary>f?.()</summary>
+		public bool Optional;
+		public CallExpression(NodeKind kind) : base(kind) { }
+	}
+
+	public sealed class MemberExpression : Expression
+	{
+		public Expression Object;
+		/// <summary>An Identifier or a PrivateIdentifier; any expression when Computed.</summary>
+		public Expression Property;
+		public bool Computed;
+		/// <summary>a?.b</summary>
+		public bool Optional;
+		public MemberExpression() : base(NodeKind.MemberExpression) { }
+	}
+
+	/// <summary>Around a chain that has a ?. in it: where the chain ends when the left of a ?. is null or undefined.</summary>
+	public sealed class ChainExpression : Expression
+	{
+		public Expression Expression;
+		public ChainExpression() : base(NodeKind.ChainExpression) { }
+	}
+
+	public sealed class SequenceExpression : Expression
+	{
+		public Expression[] Expressions;
+		public SequenceExpression() : base(NodeKind.SequenceExpression) { }
+	}
+
+	/// <summary>...x in a call, an array or an object literal; in a pattern it is a RestElement.</summary>
+	public sealed class SpreadElement : Expression
+	{
+		/// <summary>The expression; in a RestElement the target.</summary>
+		public Node Argument;
+		public SpreadElement(NodeKind kind) : base(kind) { }
+	}
+
+	/// <summary>yield, yield* and await.</summary>
+	public sealed class YieldExpression : Expression
+	{
+		public Expression Argument;
+		public bool Delegate;
+		public YieldExpression(NodeKind kind) : base(kind) { }
+	}
+
+	/// <summary>new.target and import.meta.</summary>
+	public sealed class MetaProperty : Expression
+	{
+		public string Meta, Property;
+		public MetaProperty() : base(NodeKind.MetaProperty) { }
+	}
+
+	/// <summary>import(source, options)</summary>
+	public sealed class ImportExpression : Expression
+	{
+		public Expression Source, Options;
+		public ImportExpression() : base(NodeKind.ImportExpression) { }
+	}
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// Patterns
+	// ---------------------------------------------------------------------------------------------------------------
+
+	public sealed class ObjectPattern : Expression
+	{
+		/// <summary>Property, and a RestElement (a SpreadElement node of that kind) at the end.</summary>
+		public Node[] Properties;
+		public ObjectPattern() : base(NodeKind.ObjectPattern) { }
+	}
+
+	public sealed class ArrayPattern : Expression
+	{
+		/// <summary>Null for a hole.</summary>
+		public Node[] Elements;
+		public ArrayPattern() : base(NodeKind.ArrayPattern) { }
+	}
+
+	/// <summary>target = default</summary>
+	public sealed class AssignmentPattern : Expression
+	{
+		public Node Left;
+		public Expression Right;
+		public AssignmentPattern() : base(NodeKind.AssignmentPattern) { }
+	}
+}

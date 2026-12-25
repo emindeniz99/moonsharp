@@ -6,6 +6,7 @@
 // (tools/size/il2cpp-generics.py, docs/research/2026-12-25-il2cpp-generics.md).
 // And exception filters (catch ... when) in the interpreter: with il2cpp before Unity 6 an exception that passes one
 // loses its stack trace (docs/unity-setup.md).
+// And calls in the interpreter that bring much of .NET into a player for little (s_Dear).
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -42,6 +43,14 @@ static class Program
 		"ScriptToClrConversions.Widened", "PropertyMemberDescriptor.Write",
 	};
 
+	// What a player pays for a call from the interpreter, compressed (docs/research/2026-12-25-binding-size.md). A type, or a type
+	// and a method.
+	static readonly string[] s_Dear =
+	{
+		"System.Diagnostics.Process", // 42 KB, and il2cpp has none of it
+		"System.Enum::Parse", "System.Enum::TryParse", "System.Convert::ChangeType", // 71 KB: all of IConvertible, the parser of dates too
+	};
+
 	static int Main(string[] args)
 	{
 		foreach (FieldInfo field in typeof(OpCodes).GetFields())
@@ -53,7 +62,7 @@ static class Program
 		// The three methods at the end, or this search finds nothing anywhere.
 		string self = string.Join(", ", Find(typeof(Program).Assembly.Location));
 
-		if (self != "Program.TypedReferences: refanyval, Program.VariableArguments: arglist, Program.HalfAPair: ldstr with half a surrogate pair")
+		if (self != "Program.CallsParse: call of System.Enum::Parse, Program.TypedReferences: refanyval, Program.VariableArguments: arglist, Program.HalfAPair: ldstr with half a surrogate pair")
 		{
 			Console.WriteLine("The search is broken. In its own assembly it found: " + self);
 			return 2;
@@ -84,7 +93,7 @@ static class Program
 		{
 			List<string> places = Find(file);
 			found += places.Count;
-			Console.WriteLine("{0}: {1} instructions that il2cpp cannot convert", Path.GetFileName(file), places.Count);
+			Console.WriteLine("{0}: {1} instructions that il2cpp cannot convert, or that cost a player too much", Path.GetFileName(file), places.Count);
 			places.ForEach(place => Console.WriteLine("  " + place));
 
 			if (Path.GetFileName(file) == "MoonSharp.Interpreter.dll")
@@ -121,6 +130,8 @@ static class Program
 		using (var pe = new PEReader(File.OpenRead(file)))
 		{
 			MetadataReader metadata = pe.GetMetadataReader();
+			// These two are compiled as a player, or are this program.
+			bool player = Path.GetFileName(file) == "UnityTestSources.dll" || file == typeof(Program).Assembly.Location;
 
 			foreach (MethodDefinitionHandle handle in metadata.MethodDefinitions)
 			{
@@ -129,6 +140,7 @@ static class Program
 				if (method.RelativeVirtualAddress == 0)
 					continue;
 
+				bool counts = player && !Space(metadata, method.GetDeclaringType()).StartsWith("MoonSharp.Interpreter.Tests");
 				BlobReader il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILReader();
 
 				while (il.RemainingBytes > 0)
@@ -161,6 +173,11 @@ static class Program
 							refused = HasHalfAPair(metadata.GetUserString((UserStringHandle)MetadataTokens.Handle(il.ReadInt32())));
 							name += " with half a surrogate pair";
 							break;
+						case OperandType.InlineMethod:
+							string called = Called(metadata, MetadataTokens.EntityHandle(il.ReadInt32()));
+							refused = refused || (counts && s_Dear.Any(dear => called.StartsWith(dear + "::") || called == dear));
+							name += refused ? " of " + called : "";
+							break;
 						default: il.ReadInt32(); break;
 					}
 
@@ -172,6 +189,30 @@ static class Program
 		}
 
 		return places;
+	}
+
+	static string Space(MetadataReader metadata, TypeDefinitionHandle handle)
+	{
+		TypeDefinition type = metadata.GetTypeDefinition(handle);
+		return type.IsNested ? Space(metadata, type.GetDeclaringType()) : metadata.GetString(type.Namespace);
+	}
+
+	// Type::Method for a method of another assembly in a class that is not generic, or nothing.
+	static string Called(MetadataReader metadata, EntityHandle handle)
+	{
+		if (handle.Kind == HandleKind.MethodSpecification)
+			handle = metadata.GetMethodSpecification((MethodSpecificationHandle)handle).Method;
+
+		if (handle.Kind != HandleKind.MemberReference)
+			return "";
+
+		MemberReference member = metadata.GetMemberReference((MemberReferenceHandle)handle);
+
+		if (member.Parent.Kind != HandleKind.TypeReference)
+			return "";
+
+		TypeReference type = metadata.GetTypeReference((TypeReferenceHandle)member.Parent);
+		return metadata.GetString(type.Namespace) + "." + metadata.GetString(type.Name) + "::" + metadata.GetString(member.Name);
 	}
 
 	// The methods with an exception filter in the types of a namespace and those below it, without the tests; one with two
@@ -316,6 +357,11 @@ static class Program
 		{
 			return 0;
 		}
+	}
+
+	static object CallsParse(string text)
+	{
+		return Enum.Parse(typeof(OperandType), text);
 	}
 
 	static int TypedReferences(int value)

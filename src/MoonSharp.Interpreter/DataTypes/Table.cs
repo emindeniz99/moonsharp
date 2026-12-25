@@ -1246,7 +1246,7 @@ namespace MoonSharp.Interpreter
 		// Marvin with a seed written in mscorlib) and the .NET Framework's has none, so a script can hold
 		// strings with one hash, worked out elsewhere, and every store of such a key walks all the others.
 		// There the table hashes strings itself, with Marvin's mixing and its own seed.
-		static readonly bool s_OwnStringHash = typeof(object).Assembly.GetName().Name != "System.Private.CoreLib";
+		static readonly bool s_OwnStringHash = !typeof(object).Assembly.FullName.StartsWith("System.Private.CoreLib,", StringComparison.Ordinal);
 
 		internal static int HashString(string s)
 		{

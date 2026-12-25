@@ -369,8 +369,12 @@ namespace JsEngine
 				if (Compare(a, b) < 0)
 					return wantsRest ? a : m_Zero.Digits;
 
+				// Not as x ? a % b : a / b: il2cpp of Unity 6000.0 cuts the quotient of two ulong to 32 bits there.
+				if (n <= 2 && wantsRest)
+					return Of(Low(a) % Low(b));
+
 				if (n <= 2)
-					return Of(wantsRest ? Low(a) % Low(b) : Low(a) / Low(b));
+					return Of(Low(a) / Low(b));
 
 				uint[] quotient = wantsRest ? m_Zero.Digits : Make(n - m + 1);
 

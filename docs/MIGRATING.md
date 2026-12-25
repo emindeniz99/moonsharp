@@ -4837,6 +4837,9 @@ took most of the first use of a type.
 
 **Affected:** nobody who does not write such classes. Code from an older generator compiles and works; it does not get the gain.
 
+**If you took MoonSharp from `next` on 2026-12-25:** compile assemblies with generated bindings again. Those that the generator of
+that day wrote override `CallMember`, `GetMember` and `SetMember`, which are gone. No release had them.
+
 ## A load that fails leaves no source behind
 
 **Before:** `Script.LoadString`, `LoadStream`, `LoadFunction` and Lua's `load` registered the source before they compiled it, and

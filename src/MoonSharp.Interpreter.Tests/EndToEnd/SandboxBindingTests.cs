@@ -179,7 +179,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		class OldGenerated : Interop.BasicDescriptors.GeneratedUserDataDescriptor
 		{
 			public OldGenerated(Type t, params string[] names) : base(t) { Add(this, t, names); }
-			public OldGenerated(int rules, Type t, params string[] names) : base(t, rules) { Add(this, t, names); }
+			public OldGenerated(int rules, Type t, params string[] names) : base(new[] { t }, 0, "") { Add(this, t, names); }
 
 			internal static void Add(Interop.BasicDescriptors.DispatchingUserDataDescriptor d, Type t, string[] names)
 			{

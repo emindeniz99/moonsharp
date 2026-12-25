@@ -90,25 +90,29 @@ C# method behind it, so its declarations do not change either.
 ## What is generated
 
 For each type, one class derived from `GeneratedUserDataDescriptor`. Its constructor has a text that lists the
-members with their parameters, and the library makes the descriptors from it. Three methods call a method, read
-a value and write one, each with a `switch` on the number of the member. `get_Hp` and `set_Hp` use the code of `Hp`.
-A game with 50 types and 1,150 members pays about 72 KB of download for its bindings, as IL2CPP code for ARM64
+members with their parameters, and the library makes the descriptors from it. The text names a type by its number in one
+table for the assembly. Three methods read a value, write one and call a method. Each finds the object, once, and has a
+`switch` on the number of the member. `get_Hp` and `set_Hp` use the code of `Hp`. `Equals`, `GetHashCode`,
+`GetType` and `ToString` need no code: the library calls them on any object.
+A game with 50 types and 1,150 members pays about 50 KB of download for its bindings, as IL2CPP code for ARM64
 ([what each kind of member costs](research/2026-12-25-binding-size.md)).
 
 A method body converts each argument with a typed helper, calls the member
 and converts the result:
 
 ```csharp
-case 4: // int Add(int a, int b)
+case 1: // int Add(int a, int b)
 {
     int i0 = j++;
-    int a0 = ToInt32(args, i0, "a");
+    int a0 = ToInt32(args, i0, name);
     int i1 = j++;
-    int a1 = ToInt32(args, i1, "b");
-    var r = ((Calc)obj).Add(a0, a1);
+    int a1 = ToInt32(args, i1, name);
+    var r = o.Add(a0, a1);
     return ReturnInt32(context, script, r);
 }
 ```
+
+`o` is the object, and `name` the descriptor of the method: only an error asks it for the name of the parameter.
 
 `ToInt32` asks `CallbackArguments.TryGetInt32` first, which reads a whole number
 where it lies on the value stack, with one test of its type, when no custom converter

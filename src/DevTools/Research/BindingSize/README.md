@@ -23,6 +23,16 @@ for v in bound plain; do
 done
 ```
 
+What one more class adds: the programs with 101 and with 1, bound less plain, by 100. Take many classes, as the compressed size jumps
+by a few KB with the order of the code.
+
+```sh
+for v in bound plain; do for n in 1 101; do
+  python3 src/DevTools/Research/BindingSize/classes.py $n $v > $WORK/$v$n.cs
+  src/DevTools/Research/UnityLocal/size.sh DATA $WORK/il2cpp $v$n x64 Experimental $WORK/$v$n.cs
+done; done
+```
+
 `game` is 50 types with 23 members each of all kinds. ARM64 needs no ARM64 machine and no cross linker: the script takes the
 object file and does not mind that the link fails. Needs the .NET SDK, clang and `readelf`.
 

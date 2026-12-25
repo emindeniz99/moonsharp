@@ -209,7 +209,11 @@ What is left of this kind is small. In IL, of .NET: `decimal` 4 KB, for C# membe
 and dumps; `Convert` 2 KB. The checks of a dump before it runs (`DumpCheck`) are 36 KB of machine code, and safety. An array of a
 struct costs 2.3 KB of machine code for each struct, 72 KB for 31 of them: fewer structs would make scripts slower.
 
-## The game, as IL2CPP code
+## The bindings, at their first step
+
+This section to [Checks](#checks) are the first step of the day, at c3ce612a. The [second step](#the-second-step) halved the code once more.
+
+### The game, as IL2CPP code
 
 50 types with 23 members each: properties and fields of five types, methods with zero to two parameters, one overload. Stripping
 level Minimal, "before" at fc6cb8a7. What generated bindings add:
@@ -231,7 +235,7 @@ One more of each, ARM64, bytes; compressed is that of 500 such members, or 50 ty
 | `int` property | 882 | 189 | 43 | 35 | 216 | 35 |
 | `int(int,int)` | 485 | 146 | 12 | 22 | 113 | 27 |
 
-## The game, as NativeAOT code
+### The game, as NativeAOT code
 
 | | before | now | |
 |---|---:|---:|---:|
@@ -242,7 +246,7 @@ One more of each, ARM64, bytes; compressed is that of 500 such members, or 50 ty
 
 The DLL of the library grows by 2,560 bytes, once.
 
-## Each kind
+### Each kind
 
 Bytes on x64 for one more type or member, code and data.
 
@@ -267,7 +271,7 @@ Bytes on x64 for one more type or member, code and data.
 
 On ARM64 a type takes 2,789 (4,361 before), an `int` property 332 (939), `int(int,int)` 262 (485).
 
-## Where it went
+### Where it went
 
 Of the 524 KB of code in the bindings of the game, 260 were constructors that register members: 5.2 KB for a type. [C]
 
@@ -282,7 +286,7 @@ Of the 524 KB of code in the bindings of the game, 260 were constructors that re
 What is left for a member is its case in the `switch`: the cast, the reads of the arguments, the call and the result. The reads are
 partly inlined on purpose: a shared method there would cost each call time.
 
-## What it costs
+### What it costs
 
 Instructions, NativeAOT with callgrind, register code:
 
@@ -299,9 +303,92 @@ A call has one virtual method more on its way (32 instructions). The check wheth
 an interface and reads its fields now, which saves more. The text that orders overloads is made only for a function that has some, which
 paid for reading the list.
 
-## Checks
+### Checks
 
 The new bindings give what reflection gives for 6,136 calls in each version of Lua (`BindingMatrix`). Bindings of an older generator
 run unchanged, and the new generator with an older library stops the build with MSUD004 (`GeneratorCheck`).
 
 **Not measured:** an Android or iOS player, a phone.
+
+## The second step
+
+Branch `perf/generated-size`, from 7b00a12c. A game has 50 to 300 bound classes, so what each class adds counts more than what
+a member does.
+
+One more class with eight members (an `int`, a `float`, a `string`, a struct and another class as properties, and three
+methods), ARM64, `-Os`, stripping level High. Each number is a hundredth of 100 classes, and without the class itself, which both
+programs have. [C]
+
+| bytes for a class | before | now | |
+|---|---:|---:|---:|
+| machine code | 3,493 | 1,580 | 0.45 |
+| metadata | 563 | 799 | 1.42 |
+| download: file and metadata, compressed | 852 | 517 | 0.61 |
+
+With 20 classes in place of 100 the download is no measurement: the same code gave 724 one time and 1,018 another time. The
+JavaScript border of `research/javascript-interop`, the reason for this work, takes 2,297 and 919 for the same class the same way.
+
+The game of 50 types with 23 members, Minimal, as [above](#the-game-as-il2cpp-code): [C]
+
+| what generated bindings add | before | now | |
+|---|---:|---:|---:|
+| machine code | 297,012 | 141,004 | 0.47 |
+| metadata | 51,876 | 50,716 | 0.98 |
+| compressed | 76,852 | 50,884 | 0.66 |
+
+### What was written again for each class
+
+Machine code of the class above, by method: [C]
+
+| | before | now |
+|---|---:|---:|
+| the constructor | 712 | 100 |
+| calls | 1,180 | 592 |
+| reads | 720 | 384 |
+| writes | 724 | 432 |
+| `CreateDescriptor` | 117 | 1 |
+| `RegisterAll`, now also `Create` | 53 | 49 |
+| the table of types | in the constructor | 51 |
+
+1. **The check that the object has the type**, 50 bytes, stood in each member: 13 times. It is once in each of the three methods.
+2. **The types of the members.** Each class made its own array, and as IL2CPP code a `typeof` in an array is 80 bytes: the check of the
+   array's type, of its length and a write barrier. `int`, `string` and `object` are in nearly every class. There is one table for the
+   assembly now, and a class is one entry of it. The lists have the number of a type, the most frequent first.
+3. **`Equals`, `GetHashCode`, `GetType` and `ToString`**: 270 bytes of the same code in each class. They are virtual calls on any object, so one
+   class of the library does all.
+4. **The names of parameters**: a literal of 24 bytes for each argument, for an error that hardly ever comes. The descriptor
+   of the method goes there instead, and has the name when somebody asks.
+5. **The call of the base class for a number that does not exist**, 70 bytes in each of the three methods. The last member is the default case.
+6. **`CreateDescriptor`** compared the type with each class, 117 bytes for each. It looks in the table.
+
+The metadata of a class grows by what the calls of the type's methods need: the parameters of three methods that take the context.
+
+**Tried, and left out:**
+
+- One method for reads, writes and calls: 170 bytes of code less for a class, but reads and writes ran 3 to 6% more instructions.
+- A method of its own for reads that gets the object with its type: 55 bytes of code less, 45 bytes of download more.
+- A struct as a result without a helper for its type: 72 bytes of code and 17 of download more.
+
+### What a use costs
+
+Instructions of a use with `ClrCalls/steps.sh`, IL2CPP code for x64, `-O3`: 40 kinds of use, the mean is 0.996. [C]
+
+| | before | now |
+|---|---:|---:|
+| `x = o.Int` | 715 | 714 |
+| `o.Int = i` | 706 | 703 |
+| `x = o.Text` | 787 | 786 |
+| `x = o.Vec`, a struct | 1,689 | 1,707 |
+| `v.X = i`, a partial struct | 894 | 876 |
+| `o:Get()` | 1,481 | 1,489 |
+| `o:Int2(i, 2)` | 1,782 | 1,787 |
+| `o:Nothing()`, the worst | 1,373 | 1,384 |
+
+On .NET 10, where the JIT compiles it, a call is at 1.00, a read at 1.01 (four instructions) and a write at 1.015 (eight).
+
+### What to know
+
+- Bindings that the generator wrote between c3ce612a and this change do not run with the library after it: the three methods they
+  override are gone. No release has them. Those of older generators run unchanged.
+- The object is checked for static members too. That shows only in a host that gives an object the descriptor of
+  another class by hand and then uses a static member through it: `InvalidCastException`, as every other member always gave.

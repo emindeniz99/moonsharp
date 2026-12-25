@@ -831,7 +831,7 @@ namespace JsEngine
 
 			if (at >= o.Items.Length)
 			{
-				if (at > 1024 && at > 4L * o.Length)
+				if (isArray ? at > o.Length + 1000000L : at > 1024 && at > 4L * o.Length)
 				{
 					if (isArray)
 						return Fail("RangeError", "arrays with holes as large as this are not there yet");

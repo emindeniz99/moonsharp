@@ -1,0 +1,133 @@
+# Planted faults for faults.py, in the format of ../../../Tests/faults/faults.txt: each breaks one place in a way that a programmer could.
+
+== wide-carry: a sum forgets the carry of its lower half
+file Wide.cs
+- return new Wide(unchecked(a.High + b.High + (low < a.Low ? 1 : 0)), low);
++ return new Wide(unchecked(a.High + b.High), low);
+
+== wide-half: the middle between two steps counts as less than half
+file Wide.cs
+- if (size.Sign != 0 && TemporalLibrary.GoesUp(mode, isNegative, size.CompareTo(step - size), (count.Low & 1) != 0))
++ if (size.Sign != 0 && TemporalLibrary.GoesUp(mode, isNegative, size.CompareTo(step - size) > 0 ? 1 : -1, (count.Low & 1) != 0))
+
+== wide-sticky: a quotient forgets that something was left
+file Wide.cs
+- double d = (double)(long)(rest.Sign != 0 ? whole.Low | 1 : whole.Low) * BitConverter.Int64BitsToDouble((long)(1023 + shift) << 52);
++ double d = (double)(long)whole.Low * BitConverter.Int64BitsToDouble((long)(1023 + shift) << 52);
+
+== round-even: halfEven looks at the wrong neighbour
+file TemporalLibrary.cs
+- default: return isOdd;
++ default: return !isOdd;
+
+== since-mode: since rounds as until does
+file Relative.cs
+- if (isSince)
+- how.Mode = Negated(how.Mode);
++ if (false)
++ how.Mode = Negated(how.Mode);
+
+== date-century: 1900 is a leap year for the days since 1970
+file IsoDate.cs
+- return group * 146097 + inGroup * 365 + inGroup / 4 - inGroup / 100 + (153 * ((Month + 9) % 12) + 2) / 5 + Day - 719469;
++ return group * 146097 + inGroup * 365 + inGroup / 4 - (inGroup - 1) / 100 + (153 * ((Month + 9) % 12) + 2) / 5 + Day - 719469;
+
+== date-last-day: the last day of the range is out of it
+file IsoDate.cs
+- public static bool AreInRange(long days) { return days >= -MostDays - 1 && days <= MostDays; }
++ public static bool AreInRange(long days) { return days >= -MostDays - 1 && days < MostDays; }
+
+== date-week: week 1 is that of the first of January
+file IsoDate.cs
+- IsoDate thursday = AddDays(4 - DayOfWeek);
++ IsoDate thursday = this;
+
+== window-text: the start of the window as the text of the standard has it
+file Relative.cs
+- return (less.DateSign == 0 || Reach(ref o, ref less, out start)) && Reach(ref o, ref more, out end);
++ return (first == 0 || Reach(ref o, ref less, out start)) && Reach(ref o, ref more, out end);
+
+== bubble-none: twelve months that a rounding made stay twelve months
+file Relative.cs
+- return !expanded || how.Smallest == Unit.Week || Bubble(sign, ref s, ref o, nudged, how.Largest, how.Smallest < Unit.Day ? how.Smallest : Unit.Day);
++ return true;
+
+== zone-earlier: earlier takes the later one of two times
+file Zones.cs
+- epoch = how == Disambiguation.Later && count == 2 ? second : first;
++ epoch = count == 2 && how != Disambiguation.Compatible ? second : first;
+
+== zone-gap: a time that the clock jumps over goes back
+file Zones.cs
+- epoch = local - zone.OffsetAt(how == Disambiguation.Earlier ? local + NsPerDay : local - NsPerDay);
++ epoch = local - zone.OffsetAt(local + NsPerDay);
+
+== zone-day-length: a day in a zone always has 24 hours when it is rounded
+file Relative.cs
+- if (!Add(o.Date, ref whole, false, out date) || !At(ref o, date, out start) || !At(ref o, date.AddDays(sign), out end))
+- return false;
++ if (!Add(o.Date, ref whole, false, out date) || !At(ref o, date, out start))
++ return false;
++ end = start + (Wide)sign * NsPerDay;
+
+== zone-second: a change begins one second late
+file NamedZones.cs
+- if (TimeOf(middle) <= second)
++ if (TimeOf(middle) < second)
+
+== zone-name-only: a time that changes only the name of the offset counts as a change
+file NamedZones.cs
+- if (OffsetOf(k) != OffsetOf(k - 1))
++ if (true)
+
+== zone-rule-end: the end of the summer is read in winter time
+file NamedZones.cs
+- long EndIn(int year) { return m_End.In(year) - m_Summer; }
++ long EndIn(int year) { return m_End.In(year) - m_Usual; }
+
+== zone-last-week: the fifth Sunday of a month that has four is in the next month
+file NamedZones.cs
+- return (first.Days + (inMonth >= IsoDate.DaysInMonth(year, Month) ? inMonth - 7 : inMonth)) * 86400 + Time;
++ return (first.Days + inMonth) * 86400 + Time;
+
+== zone-step: the search in TimeZoneInfo steps over a short summer
+file NamedZones.cs
+- const long Day = 86400, Step = 5 * Day; // the shortest summer of a zone had six days and 23 hours, in Brazil in 2000
++ const long Day = 86400, Step = 10 * Day;
+
+== zone-file-bounds: the end of a zone file is not checked
+file NamedZones.cs
+- if (m_At > m_Data.Length)
+- return false;
++
+
+== zone-host-array: the array of the host stays in use
+file NamedZones.cs
+- var zone = new DataZone(name, (byte[])data.Clone());
++ var zone = new DataZone(name, data);
+
+== zone-dots: a name with dots goes to the host
+file NamedZones.cs
+- if (name.Length <= 64 && name.IndexOf('.') < 0)
++ if (name.Length <= 64)
+
+== zone-exception: an exception of the host goes through the script
+file NamedZones.cs
+- catch (Exception e)
+- {
+- return R.FailFor(e);
+- }
++ catch (FormatException e)
++ {
++ return R.FailFor(e);
++ }
+
+== memory: Temporal objects cost nothing
+file TemporalLibrary.cs
+- R.Charge(PlainObject.Bytes + Moment.Bytes);
++
+
+== big-integers: Temporal does not bring them
+file JsTemporal.cs
+- if (runtime.BigInts == null)
++ if (runtime.BigInts != null)

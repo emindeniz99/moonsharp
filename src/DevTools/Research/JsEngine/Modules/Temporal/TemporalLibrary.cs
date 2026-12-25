@@ -36,10 +36,18 @@ namespace JsEngine
 
 		static readonly string[] s_Kinds = { "PlainDate", "PlainDateTime", "PlainYearMonth", "PlainMonthDay", "ZonedDateTime", "PlainTime", "Instant", "Duration" };
 
-		public TemporalLibrary(Runtime runtime) { R = runtime; }
-
-		public void Setup()
+		public TemporalLibrary(Runtime runtime, ZoneSource zones)
 		{
+			R = runtime;
+			m_Source = zones;
+		}
+
+		// here: the zone of Temporal.Now, or null.
+		public void Setup(string here)
+		{
+			if (here != null && (!new IsoReader(here).ReadZoneAlone() || !FindZone(here, out m_Here)))
+				throw new ArgumentException("The time zone '" + here + "' is not known", nameof(here));
+
 			JsObject temporal = R.NewProto();
 			R.Define(R.Global, R.NameOf("Temporal", true), Flags.Writable | Flags.Configurable, Value.Of(temporal));
 			R.Define(temporal, R.SymbolToStringTag, Flags.Configurable, Value.Of("Temporal"));

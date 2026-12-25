@@ -52,7 +52,9 @@ namespace JsEngine
 			public JsFunction Function; // or: Function.call(This, Value), or with Promise: its then with the functions that resolve Promise
 			public JsObject Promise;
 			public Value This, Value;
+#pragma warning disable 0649 // only a FinalizationRegistry sets it
 			public bool Ok, HasValue; // a Function without a Promise that gets Value
+#pragma warning restore 0649
 		}
 
 		public JsObject PromiseProto;

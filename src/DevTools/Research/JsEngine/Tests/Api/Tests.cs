@@ -477,6 +477,7 @@ static partial class Tests
 		Check.Throws<JsException>(() => new Engine().Run("1n"));
 	}
 
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD || JSENGINE_DEBUGGER
 	static void Debugger()
 	{
 		var engine = new Engine();
@@ -489,6 +490,15 @@ static partial class Tests
 		engine.Dispose();
 		Check.Throws<System.Net.Sockets.SocketException>(() => new System.Net.Sockets.TcpClient("127.0.0.1", port));
 	}
+#else
+	static void Debugger()
+	{
+		using var engine = new Engine();
+		Check.That(Check.Throws<NotSupportedException>(() => engine.StartDebugger()).Message.Contains("Project Settings > JavaScript Engine"), "where the tick is");
+		Check.Throws<NotSupportedException>(() => engine.StartProfiling());
+		Check.Throws<NotSupportedException>(() => new Engine(new EngineOptions { HotReload = true }).Reload("m"));
+	}
+#endif
 
 	static void Finalizers()
 	{

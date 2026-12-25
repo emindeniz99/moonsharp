@@ -1011,3 +1011,35 @@ test unity
 - Scripts = null;
 - Restart(null);
 + Restart(null);
+
+# ---- arrays of big integers ----
+
+== view-big-loop: a number is written into a BigInt64Array
+file Engine/Runtime.cs
+test buffers-big.js
+- else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View && ((ElementView)((PlainObject)v.Object).Data).Big == null)
++ else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
+
+== view-big-unsigned: sort() of a BigUint64Array puts those from 2n ** 63n on first
+file Engine/Library/Buffers.cs
+test buffers-big.js
+- long flip = view.Type == ElementType.BigUint64 ? long.MinValue : 0;
++ long flip = 0;
+
+== view-big-search: indexOf finds one that has the same lowest 64 bits
+file Engine/Library/Buffers.cs
+test buffers-big.js
+- there = 0; // more than 64 bits
++ there += 0;
+
+== view-big-species: a species of the other kind of elements is taken
+file Engine/Library/Buffers.cs
+test library/buffers-big.js
+- return r.SpeciesOf(r.Stack[at], m_Classes[(int)view.Type], out c) && Construct(r, c, own, follows ? 2 : 3, 0, out made) && IsLike(r, view, made) && r.Return(to, r.Stack[own]);
++ return r.SpeciesOf(r.Stack[at], m_Classes[(int)view.Type], out c) && Construct(r, c, own, follows ? 2 : 3, 0, out made) && r.Return(to, r.Stack[own]);
+
+== json-view: JSON of a typed array is {}
+file Engine/Library/Json.cs
+test buffers-big.js
+- else if (o.Shape.IsOwn || o.Kind == ObjectKind.View || ElementsOf(o) != null)
++ else if (o.Shape.IsOwn || ElementsOf(o) != null)

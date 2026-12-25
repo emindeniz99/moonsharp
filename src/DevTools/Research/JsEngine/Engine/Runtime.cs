@@ -978,7 +978,7 @@ namespace JsEngine
 									continue;
 								}
 							}
-							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View)
+							else if (key.IsNumber && value.IsNumber && v.IsObject && ((PlainObject)v.Object).Kind == ObjectKind.View && ((ElementView)((PlainObject)v.Object).Data).Big == null)
 							{
 								int at = (int)key.Number;
 								((ElementView)((PlainObject)v.Object).Data).TrySet(at == key.Number ? at : -1, value.Number);

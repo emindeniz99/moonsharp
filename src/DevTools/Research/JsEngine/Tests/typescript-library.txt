@@ -1,7 +1,6 @@
 + Date.prototype.getYear
 + Date.prototype.setYear
 + Date.prototype.toGMTString
-- Array.prototype.@@unscopables
 - ArrayIterator.prototype.return
 - ArrayIterator.prototype.throw
 - Intl
@@ -34,5 +33,4 @@
 - RegExp.lastParen
 - RegExp.leftContext
 - RegExp.rightContext
-- RegExpExecArray.prototype.@@unscopables
 - SuppressedError.prototype.cause

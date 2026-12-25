@@ -784,7 +784,7 @@ namespace JsEngine
 			{
 				var view = (ElementView)from.Data;
 				bool isThere = at < view.Length;
-				value = isThere ? Value.Of(view.Get(at)) : Value.Undefined;
+				value = isThere ? view.Item(at) : Value.Undefined;
 				return isThere;
 			}
 
@@ -864,12 +864,26 @@ namespace JsEngine
 		// at is -1 for a number that is no place. The value becomes a number first, which can run a script and change the length.
 		bool WriteView(JsObject o, int at, ref Value value)
 		{
+			var view = (ElementView)o.Data;
 			double d;
+
+			if (view.Big != null)
+			{
+				BigInt n;
+
+				if (!BigInts.ToBigInt(value, out n))
+					return false;
+
+				if (at >= 0 && at < view.Length)
+					view.SetBits(at, n.Bits);
+
+				return true;
+			}
 
 			if (!ToNumber(ref value, out d))
 				return false;
 
-			((ElementView)o.Data).TrySet(at, d);
+			view.TrySet(at, d);
 			return true;
 		}
 
@@ -879,11 +893,14 @@ namespace JsEngine
 			if (o.Kind != ObjectKind.View)
 				return false;
 
+			var view = (ElementView)o.Data;
 			int at = (int)key;
 			double d;
 
-			if (at == key && ((ElementView)o.Data).TryGet(at, out d))
+			if (at == key && view.TryGet(at, out d))
 				Stack[to].SetNumber(d);
+			else if (view.Big != null && at == key && at >= 0 && at < view.Length)
+				Stack[to] = view.Item(at);
 			else
 				Stack[to].SetEmpty(Tag.Undefined);
 

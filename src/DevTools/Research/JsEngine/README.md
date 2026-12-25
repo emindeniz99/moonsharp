@@ -290,7 +290,10 @@ test in the loop as for arrays, writing took 23 instead of 27 and reading no les
 `ArrayBuffer` and `DataView` pass. 1,909 of the others need big integers, 176 `SharedArrayBuffer`, 44 the proposal for buffers that cannot change, 24 a second realm, 6 `Proxy`. 13 are left: `ArrayBuffer`
 and `DataView` ask for the prototype of `new.target` after their arguments and not before the memory (8 runs), and the rest needs `with`, `new Number` or a global `this` in strict code.
 
-**Not there:** `BigInt64Array`, `BigUint64Array` and the four methods of `DataView` for them: `ElementView` gives a `double`. `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
+**`BigInt64Array`, `BigUint64Array`** and the four methods of `DataView` are there with `Library.BigInts` too. Their elements never go through a `double`: some processors change the bits of a NaN on the way. They add 15 KB of
+NativeAOT code (`buffers-big.js`, 170 lines as in Node). `Uint8Array` and the others take 0 to 4% longer in a loop that does nothing else, and the games the same time.
+
+**Not there:** `SharedArrayBuffer`: a runtime belongs to one thread, so it would be a second name for `ArrayBuffer`.
 An index written to an `ArrayBuffer` or a `DataView` itself (`buffer[0] = 1`, always a mistake) is a property, as in every other engine.
 
 ## Big integers
@@ -305,7 +308,7 @@ before. In time (NativeAOT, x64, the best of 40 short processes) the games take 
 
 **Limits.** The size of a result is asked of the memory limit before it is made; that of `x ** y` comes from the logarithm of `x`. Each row of a multiplication, a division and a conversion counts for the
 time, and so do `===`, a `Map` and a literal in `new Function`. The most is 2 ** 30 bits, as in V8. A text of a million digits takes many seconds, because writing and reading digits is quadratic.
-`limits.sh` has 239 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 145 faults, one at a time, and says which test notices each.
+`limits.sh` has 283 cases. `mono.sh` runs `check.sh` with Mono. [faults](Tests/faults/README.md) plants 150 faults, one at a time, and says which test notices each.
 
 **Long products** are taken apart by Karatsuba's rule from 48 digits of 32 bits on. ns for one product, against rows alone:
 
@@ -342,6 +345,6 @@ of two `ulong` to 32 bits when it is one side of a `?:`. So write such a divisio
 
 **Judged** by Node: `bigint.js` has 713 lines, among them all pairs of 49 numbers around 32, 53, 64 and 128 bits with each operator and all pairs of 22 lengths up to 1,601 digits, and `fuzz.py bigints` makes random expressions with sizes around the borders of a digit, in all bases, beside
 numbers and texts: 1,000,000 agree. Of 24 faults planted in the long arithmetic the two find 23, and the last one changes no result; of 31 in the short one they find all. test262 (`own.sh` of `research/javascript-conformance`): 152 of the 154 runs under
-`built-ins/BigInt` pass, the other two want a second realm; in all 70,805 instead of 70,187, and none got worse. 1,944 more need `BigInt64Array` or `DataView` with it.
+`built-ins/BigInt` pass, the other two want a second realm; in all 70,805 instead of 70,187, and none got worse. 1,944 more needed `BigInt64Array` or `DataView` with it, which came later and was not counted yet.
 
 **Different from Node:** `toLocaleString` is `toString`, without the commas of a language, and `2n ** -1n` says "Exponent must be non-negative".

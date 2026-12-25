@@ -11,7 +11,7 @@
 		// Each file is read alone: a type that is exported again needs `export type`.
 		"isolatedModules": true,
 
-		// The parts of the library that the engine has. Not "ES2023": that has Intl, SharedArrayBuffer, Atomics and BigInt64Array in it.
+		// The parts of the library that the engine has. Not "ES2023": that has Intl, SharedArrayBuffer and Atomics in it.
 		"lib": [
 			"ES2015", "ES2016.Array.Include",
 			"ES2017.ArrayBuffer", "ES2017.Date", "ES2017.Object", "ES2017.String", "ES2017.TypedArrays",
@@ -20,7 +20,7 @@
 			"ES2020.Promise", "ES2020.String", "ES2020.Symbol.WellKnown",
 			"ES2021.Promise", "ES2021.String", "ES2021.WeakRef",
 			"ES2022.Array", "ES2022.Error", "ES2022.Object", "ES2022.RegExp", "ES2022.String",
-			"ES2023.Array", "ES2024.ArrayBuffer", "ES2024.Collection", "ES2024.Object", "ES2024.Promise", "ES2024.RegExp", "ES2024.String", "ESNext.Collection", "ESNext.Disposable", "ESNext.Error", "ESNext.Float16", "ESNext.Iterator", "ESNext.Promise"
+			"ES2023.Array", "ES2024.ArrayBuffer", "ES2024.Collection", "ES2024.Object", "ES2024.Promise", "ES2024.RegExp", "ES2024.String", "ESNext.Array", "ESNext.Collection", "ESNext.Disposable", "ESNext.Error", "ESNext.Float16", "ESNext.Iterator", "ESNext.Promise"
 		],
 		"types": []
 	},

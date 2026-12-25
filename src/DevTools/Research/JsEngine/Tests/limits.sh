@@ -296,4 +296,7 @@ stops "$T" 200 $all 'const a = 1n << 80000000n, m = new Map([[a, 1]]); while (tr
 stops "$T" 200 $all 'const a = 1n << 80000000n; while (Object.is(a, (1n << 80000000n) + 0n)) { }'
 stops "$T" 200 $all 'const a = 1n << 80000000n, l = [1n << 80000000n, 1n << 80000000n]; while (l.includes(a)) { }'
 stops "300000" 9000 10000000 'let n = 0n, x = 1n; for (let i = 0; i < 300000; i++) { x = (x * 6364136223846793005n + 1442695040888963407n) & 0xffffffffffffffffn; n++; } n;'
+stops "$T" 200 $all 'const a = new BigInt64Array(100000); while (true) a.fill(5n).sort();'
+stops "$T" 200 $all 'const a = new BigUint64Array(1000); while (true) a.sort(() => 1);'
+stops "$M" 9000 10000000 'const a = new BigInt64Array(100000).fill(-1n); const l = []; while (true) l.push(a.slice());'
 rm -f "$file"; exit $bad

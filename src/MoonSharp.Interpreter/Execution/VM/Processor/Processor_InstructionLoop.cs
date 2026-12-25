@@ -1712,7 +1712,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private long DeadlineFromNow()
 		{
-			return m_Script.TimeLimitMs == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * m_Script.TimeLimitMs / 1000;
+			int limit = m_Script.TimeLimitMs; // once: another thread may set it
+			return limit == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * limit / 1000;
 		}
 
 		/// <summary>

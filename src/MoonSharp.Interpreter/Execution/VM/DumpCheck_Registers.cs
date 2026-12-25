@@ -17,9 +17,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 	//   the table that a constructor made and no instruction has read since, '...' only where it is named, the
 	//   iterator of a Luau loop only by the loop, and all the values of a call or '...' only by the instruction
 	//   that the compiler puts behind them.
-	// - Where a debugger can take a frame over into the stack code (the start of a statement), the frame is what the
-	//   check of the stack code found there: as many values above the locals, of the kinds it needs, every local in
-	//   scope with a value, and nothing waiting to be closed that the stack code does not know of.
+	// - Where a debugger can stop (the start of a statement), every local in scope has a value.
 	// - A function that makes a value wait to be closed closes it on every way to a return.
 	//
 	// One walk over the instructions that a way reaches, and one more from each jump whose target another way had
@@ -57,7 +55,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		int[] m_ScopeOf;        // per local: its scope, or -1
 		int[] m_ScopeTop;       // per instruction: the innermost scope that holds it, or -1
 		int[] m_ScopeBelow;     // per scope: the scope around it
-		int[] m_StatementAt;    // per instruction: the first statement that starts there, or -1
+		bool[] m_IsStatement;   // per instruction: a statement starts there
 		int[] m_LiveTo;         // per instruction: Processor.LiveRegisters
 		int[] m_SiteOf;         // per cache: the field of the stack code that it is for, or -1
 		long m_RWork, m_RSaved;
@@ -117,7 +115,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 			fn.Registers = true;
 
-			// The frame of the register code is the frame of the stack code: a debugger goes from one to the other.
+			// The locals have the numbers that the stack code gives them: their names are there.
 			if (n == 0 || p.Locals != fn.Locals || p.VarArgs != fn.VarArgs || (p.VarArgs >= 0 && p.VarArgs < p.Parameters))
 				throw RBad(0, "not the locals of the function");
 
@@ -205,8 +203,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 					// A checkpoint before the instruction clears what no register code reads any more (ForgetDeadTemporaries).
 					CutAt(m_LiveTo[pc]);
 
-					if (m_StatementAt[pc] >= 0)
-						CheckHandOver(ref fn, pc, ref p.Statements[m_StatementAt[pc]]);
+					if (m_IsStatement[pc])
+						CheckStatement(pc);
 
 					m_W1 = m_W1End = m_W2 = m_W2End = 0;
 
@@ -244,7 +242,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				ROp op = m_R[pc].Op;
 				int address = m_P.Stack[pc];
 
-				if (op > ROp.Pack)
+				if (op >= ROp.Trap)
 					throw RBad(pc, "an unknown instruction");
 
 				// Errors, tracebacks and what the loop reads for the instruction: its own function's stack code. The body of
@@ -254,9 +252,12 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				switch (op)
 				{
+					case ROp.JmpX:
+						Target(pc, m_R[pc].Wide, n);
+						break;
 					case ROp.ForEach:
 						Target(pc, pc + 3, n);
-						Target(pc, m_R[pc].C, n);
+						Target(pc, pc + 1 + m_R[pc].C, n);
 						break;
 					case ROp.Jmp:
 					case ROp.JmpIf:
@@ -279,7 +280,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					case ROp.ForPrepI:
 					case ROp.ForLoopI:
 					case ROp.IterTest:
-						Target(pc, m_R[pc].C, n);
+						Target(pc, pc + 1 + m_R[pc].C, n);
 						break;
 				}
 			}
@@ -319,7 +320,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				m_ScopeBelow[s] = -1;
 			}
 
-			// '...' names a part of the value stack: the stack code must find it wherever a debugger takes over.
+			// '...' names a part of the value stack, for the whole function.
 			if (m_P.VarArgs >= 0 && (m_ScopeOf[m_P.VarArgs] < 0 || scopes[m_ScopeOf[m_P.VarArgs]].From != 0 || scopes[m_ScopeOf[m_P.VarArgs]].To < n))
 				throw RBad(0, "'...' without its scope");
 
@@ -349,11 +350,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		void CheckRegisterStatements(ref Function fn, int n)
 		{
 			RStatement[] statements = m_P.Statements;
-			m_StatementAt = new int[n];
-
-			for (int pc = 0; pc < n; pc++)
-				m_StatementAt[pc] = -1;
-
+			m_IsStatement = new bool[n];
 			int last = 0;
 
 			for (int k = 0; k < statements.Length; k++)
@@ -364,10 +361,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw RBad(0, "the starts of the statements");
 
 				last = pc;
-
-				// The loop takes the first one that starts at an instruction.
-				if (m_StatementAt[pc] < 0)
-					m_StatementAt[pc] = k;
+				m_IsStatement[pc] = true;
 			}
 
 			// Processor.LiveRegisters for each instruction, which would look at the statements anew.
@@ -903,6 +897,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		{
 			ref RInstr i = ref m_R[pc];
 			ROp op = i.Op;
+			int to = pc + 1 + i.C; // of a jump
 			int openAt = m_OpenAt, openKind = m_OpenKind;
 			m_OpenAt = m_OpenKind = 0;
 
@@ -929,11 +924,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 					Write(pc, i.A);
 					return true;
 				case ROp.LoadN:
-					Constant(pc, i.B, true);
+				case ROp.LoadKX:
+					{
+						int constant = op == ROp.LoadN ? i.B : i.Wide;
+						Constant(pc, constant, op == ROp.LoadN);
 
-					// The limit, the step or the first value of a for: a temporary. Anywhere else, and in a local, it is
-					// just a value.
-					Write(pc, i.A, i.A >= m_RLocals && i.A < m_ForNumbers.Length && m_ForNumbers[i.A] ? RNum : 0);
+						// The limit, the step or the first value of a for: a temporary. Anywhere else, and in a local, it is
+						// just a value.
+						Write(pc, i.A, m_P.K[constant].Type == DataType.Number && i.A >= m_RLocals && i.A < m_ForNumbers.Length && m_ForNumbers[i.A] ? RNum : 0);
+					}
 					return true;
 				case ROp.LoadNil:
 					Write(pc, i.A);
@@ -1103,17 +1102,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 					return true;
 
 				case ROp.Jmp:
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
+					return false;
+				case ROp.JmpX:
+					Jump(pc, i.Wide, pending);
 					return false;
 				case ROp.JmpIf:
 				case ROp.JmpIfNot:
 					Read(pc, i.A);
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
 					return true;
 				case ROp.TestSet:
 					Read(pc, i.B);
 					Register(pc, i.A);
-					Jump(pc, i.C, pending, i.A, 1);
+					Jump(pc, to, pending, i.A, 1);
 					return true;
 				case ROp.LtJf:
 				case ROp.LtJt:
@@ -1129,7 +1131,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.EqIJt:
 					ReadRK(pc, i.A);
 					ReadRK(pc, i.B);
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
 					return true;
 
 				case ROp.ForNum:
@@ -1146,7 +1148,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						Require(pc, i.A + k, RNum, "not the three numbers of a for");
 
 					Register(pc, i.B);
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
 					Write(pc, i.B);
 					return true;
 				case ROp.ForLoop:
@@ -1155,7 +1157,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						Require(pc, i.A + k, RNum, "not the three numbers of a for");
 
 					Register(pc, i.B);
-					Jump(pc, i.C, pending, i.B, 1);
+					Jump(pc, to, pending, i.B, 1);
 					return true;
 				case ROp.ForPrepI:
 					// ExecForPrep makes the three what ForLoopI changes where they are.
@@ -1165,7 +1167,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 					for (int k = 0; k < 3; k++)
 						Write(pc, i.A + k, RNum);
 
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
 					Write(pc, i.B);
 					return true;
 
@@ -1208,7 +1210,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 						RWork(pc, variables);
 						Jump(pc, pc + 3, pending, i.B, variables);
-						Jump(pc, i.C, pending);
+						Jump(pc, to, pending);
 						Write(pc, i.A + 3, hidden ? RHidden : 0);
 						Write(pc, i.A + 4);
 						Write(pc, i.A + 5);
@@ -1224,7 +1226,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 				case ROp.IterTest:
 					Read(pc, i.B);
 					Register(pc, i.A + 2);
-					Jump(pc, i.C, pending);
+					Jump(pc, to, pending);
 					Write(pc, i.A + 2);
 					return true;
 
@@ -1438,40 +1440,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 			}
 		}
 
-		// ---- from register code to stack code ----
+		// ---- the start of a statement ----
 
-		// A debugger that is attached takes the frame over where a statement starts (RegisterCheckpoint): the stack code
-		// goes on at the address of the statement with the locals that are in scope and the values above them.
-		void CheckHandOver(ref Function fn, int pc, ref RStatement statement)
+		// A debugger can stop here, and shows the locals that are in scope: each has a value.
+		void CheckStatement(int pc)
 		{
-			int temporaries = statement.Temporaries;
-			int state = m_State[statement.Address - m_First];
-
 			m_OpenAt = m_OpenKind = 0;
-
-			if (state == 0)
-				throw RBad(pc, "a statement whose stack code no way reaches");
-
-			if (m_Depth[state - 1] != temporaries || m_Top < m_RLocals + temporaries)
-				throw RBad(pc, "a statement that does not start with the values of the stack code");
-
-			CutAt(m_RLocals + temporaries);
-			RWork(pc, 1 + temporaries + (m_MarkCount >> 4));
-
-			int shape = state - 1;
-
-			for (int k = temporaries - 1; k >= 0; k--, shape = m_Parent[shape])
-			{
-				int kind = KindOf(m_RLocals + k);
-				byte needs = m_Kind[shape];
-
-				if (kind == RUndef
-					|| (needs == Any && kind >= RHidden)
-					|| (needs == Num && kind != RNum)
-					|| (needs == Tbl && kind != RTbl)
-					|| needs == VarArgs || needs == LeFlag)
-					throw RBad(pc, "a statement that does not start with the values of the stack code");
-			}
+			RWork(pc, 1 + (m_MarkCount >> 4));
 
 			for (int k = 0; k < m_MarkCount && (m_Marks[k] >> 3) < m_RLocals; k++)
 			{
@@ -1480,14 +1455,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if ((kind == RUndef || kind == RHidden) && s >= 0 && m_P.Scopes[s].From <= pc && pc < m_P.Scopes[s].To)
 					throw RBad(pc, "a statement that starts with a local without a value");
-			}
-
-			if (m_Waits != 0)
-			{
-				int open = m_Open == null ? 0 : m_Open[statement.Address - m_First];
-
-				if (open == 0 || open > m_Waits)
-					throw RBad(pc, "a statement where a value waits that the stack code does not close");
 			}
 		}
 	}

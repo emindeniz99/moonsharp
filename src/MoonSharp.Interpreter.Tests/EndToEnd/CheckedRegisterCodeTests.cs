@@ -564,8 +564,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const string loop = "local s = 0 for i = 1, 10 do s = s + i end return s";
 			StringAssert.Contains("FORPREP: not the three numbers of a for", Changed(loop, f => f.The("LoadN", 2).Op = RegisterBlock.Op("LoadNil")));
 			StringAssert.Contains("not the three numbers of a for", Changed(loop, f => f.The("ForLoop").A--));
-			// What the body does to them counts as well: here the next statement starts without the numbers of the stack code.
-			StringAssert.Contains("a statement that does not start with the values of the stack code", Changed(loop, f => f.The("AddRR").A = f.The("ForLoop").A + 1));
+			// What the body does to them counts as well.
+			StringAssert.Contains("FORLOOP: not the three numbers of a for", Changed(loop, f => f.The("AddRR").A = f.The("ForLoop").A + 1));
 		}
 
 		[Test]
@@ -649,7 +649,19 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			const string source = "local a = ... if a then a = 1 end return a";
 
 			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = f.Code.Count));
-			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = -1));
+			StringAssert.Contains("a jump out of the function", Changed(source, f => f.The("JmpIfNot").C = -2 - f.At("JmpIfNot")));
+
+			// The far ones have B and C as one number: of the instruction, or of the constant.
+			Action<RFunction, int> farJump = (f, target) => { RIns jump = f.The("Jmp"); jump.Op = RegisterBlock.Op("JmpX"); jump.B = (short)target; jump.C = target >> 16; };
+			const string both = "local a = ... if a then a = 1 else a = 2 end return a";
+			StringAssert.Contains("loaded", Changed(both, f => farJump(f, f.At("Jmp") + 1 + f.The("Jmp").C)));
+			StringAssert.Contains("a jump out of the function", Changed(both, f => farJump(f, f.Code.Count)));
+			StringAssert.Contains("a jump out of the function", Changed(both, f => farJump(f, -1)));
+			StringAssert.Contains("a jump out of the function", Changed(both, f => farJump(f, 1 << 16)));
+			StringAssert.Contains("loaded", Changed("local a = 'x' return a", f => f.The("LoadK").Op = RegisterBlock.Op("LoadKX")));
+			StringAssert.Contains("LOADKX: a constant the function does not have", Changed("local a = 'x' return a", f => { f.The("LoadK").B = f.K.Count; f.The("LoadK").Op = RegisterBlock.Op("LoadKX"); }));
+			StringAssert.Contains("LOADKX: a constant the function does not have", Changed("local a = 'x' return a", f => { f.The("LoadK").C = 1; f.The("LoadK").Op = RegisterBlock.Op("LoadKX"); }));
+			StringAssert.Contains("LOADKX: a constant the function does not have", Changed("local a = 'x' return a", f => { f.The("LoadK").B = f.The("LoadK").C = -1; f.The("LoadK").Op = RegisterBlock.Op("LoadKX"); }));
 			StringAssert.Contains("code that runs past its end", Changed("local a = ... if a then a = 1 end", f => f.The("Ret0").Op = RegisterBlock.Op("LoadNil")));
 			StringAssert.Contains("an unknown instruction", Changed(source, f => f.Code[0].Op = 250));
 			StringAssert.Contains("not an instruction of this format", Changed("local a = ... return a + 1", f => f.Code[f.Code.Count - 2].Op = RegisterBlock.Op("AddI")));
@@ -666,7 +678,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				int at = f.At("IterTest") + 1;
 				f.Code.Insert(at, f.The("IterCall").Copy());
 
-				// The statements behind it start where they did: the checker looks at them first.
+				// The jumps over it go where they did, and the statements behind it start there: the checker looks at them first.
+				f.The("ForEach").C++;
+				f.The("IterTest").C++;
+				f.The("Jmp").C--;
+
 				foreach (var statement in f.Statements)
 				{
 					if (statement.Pc >= at)
@@ -718,13 +734,27 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		}
 
 		[Test]
-		public void CheckedRegisters_AStatementStartsAsTheStackCodeDoes()
+		public void CheckedRegisters_AStatementStartsWithTheRegistersThatItSays()
 		{
 			const string source = "local a, f = ... local b = f(a) + 1 a = b * 2 return a";
+			const string loop = "local t, s = ..., 0 for i = 1, 10 do s = s + i end for _, v in ipairs(t) do s = s + v end return s";
 
-			// At the start of a statement a debugger takes the function over as stack code, from that address on.
-			StringAssert.Contains("a statement that does not start with the values of the stack code", Changed(source, f => { f.Statements[1].Temporaries++; f.FrameSize++; }));
-			StringAssert.Contains("a statement", Changed(source, f => f.Statements[1].Address++));
+			// A checkpoint clears the temporaries above the number of the statement: the code that still reads one is refused.
+			for (int less = 1; less <= 3; less++)
+			{
+				StringAssert.Contains("not the three numbers of a for", Changed(loop, f => f.Statements.First(s => s.Temporaries == 3).Temporaries -= less));
+				StringAssert.Contains("a register without a value", Changed(loop, f => f.Statements.Last(s => s.Temporaries == 3).Temporaries -= less));
+			}
+
+			// It keeps one more than it must: no harm.
+			StringAssert.Contains("loaded", Changed(source, f => { f.Statements[1].Temporaries++; f.FrameSize++; }));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Statements[1].Temporaries = f.FrameSize));
+			StringAssert.Contains("Invalid register code", Changed(source, f => f.Statements[1].Temporaries = -1));
+
+			// The address is a position of this function, for a debugger.
+			StringAssert.Contains("loaded", Changed(source, f => f.Statements[1].Address++));
+			StringAssert.Contains("the starts of the statements", Changed(source, f => f.Statements[1].Address = 0));
+			StringAssert.Contains("a statement that starts with a local without a value", Changed("local a, c = ... local b = c a = c return a", f => f.The("Move").A = 3));
 			StringAssert.Contains("the starts of the statements", Changed(source, f => f.Statements[1].Pc = f.Statements[2].Pc + 1));
 			StringAssert.Contains("the starts of the statements", Changed(source, f => f.Statements[1].Pc = f.Code.Count));
 		}
@@ -734,7 +764,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			const string source = "local a = ... do local x <close> = a a = 1 end return a";
 
-			StringAssert.Contains("a value waits that the stack code does not close", Changed(source, f => { int at = f.At("CloseFrom"); f.Code[at].Op = RegisterBlock.Op("Jmp"); f.Code[at].C = at + 1; }, LuaVersion.Lua55));
+			StringAssert.Contains("a value still waits to be closed", Changed(source, f => { int at = f.At("CloseFrom"); f.Code[at].Op = RegisterBlock.Op("Jmp"); f.Code[at].C = 0; }, LuaVersion.Lua55));
 		}
 	}
 }

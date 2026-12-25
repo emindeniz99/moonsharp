@@ -27,10 +27,6 @@ What a host can notice is in [MIGRATING.md](MIGRATING.md#scripts-run-as-register
   ([research](research/2026-12-24-checked-register-code.md)) and then runs.
 - **Nothing for a debugger.** Breakpoints, steps, a pause and a debugger that comes in the middle of a run change nothing:
   register code asks the debugger where its statements start ([debugging.md](debugging.md#limits)).
-- **A function with one of these.** Only that function: the ones inside it and around it keep their register code.
-
-| In the function | Example |
-|---|---|
-| More than 32,767 instructions, such as a file with a very long table | |
-
-The test `RegisterVm_TheFunctionsThatStayStackCode` holds this list: it fails when a program of the test suite needs another reason.
+- **A function with more than 16,000 registers,** one for each local in all its blocks and for each value that waits, such as the
+  arguments of a call. Only that function; Lua refuses it, because it takes 200 locals and 255 registers. Every other function has
+  register code, of any length.

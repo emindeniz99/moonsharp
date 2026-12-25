@@ -3,10 +3,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 	// Register code of a function, next to its stack code (ScriptOptions.RegisterVm). Tree/RegisterCompiler.cs makes
 	// it, Processor_Registers.cs runs it, docs/research/2026-12-24-register-engine-plan.md says where it goes.
 	//
-	// R(x) is the slot base + x of the value stack. A local has the slot that the stack code gives it, and the
-	// state of a loop stands where the stack code keeps it, so between two statements a register frame is a
-	// stack frame, and a debugger that is attached goes on in the stack code (RegisterProto.Statements).
-	// RK(x) is R(x), or the constant K[~x] when x < 0. A jump has its target in C. A list that ends in a call
+	// R(x) is the slot base + x of the value stack. A local has the slot that the stack code gives it. RK(x) is R(x), or the constant
+	// K[~x] when x < 0. A jump goes by C: that many instructions on from the one behind it, or back. A list that ends in a call
 	// or '...' has the count -1 - n, n being the values before it: the last call left the number of the others.
 	internal enum ROp : byte
 	{
@@ -42,8 +40,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		SetTableI,
 		Bits,       // R(A) = R(B) op R(C), N: 0 &, 1 |, 2 ~, 3 <<, 4 >>
 		BitNot,     // R(A) = ~R(B)
-		ForPrepI,   // from start, limit and step in R(A) .. what ForLoopI works on there; R(B) = the first value, or to C when there is none
-		ForLoopI,   // the next value into R(B), then to C
+		ForPrepI,   // from start, limit and step in R(A) .. what ForLoopI works on there; R(B) = the first value, or by C when there is none
+		ForLoopI,   // the next value into R(B), then by C
 		ToClose,    // R(A) waits to be closed (Processor_ToBeClosed.cs)
 		CloseFrom,  // closes what waits from key A on
 		VarArgTbl,  // N = 1: R(A) = the table of the arguments of '...' in R(B), of function f(...t); N = 0: C values that the
@@ -56,23 +54,23 @@ namespace MoonSharp.Interpreter.Execution.VM
 		ToStr,      // R(A) = `{R(B)}`, a string or a number as it is
 		JoinStr,    // R(A) = the string of the C values from R(B) on
 
-		Jmp,        // to C
-		JmpIf,      // if R(A) to C
-		JmpIfNot,   // if not R(A) to C
-		TestSet,    // if (R(B) is true) == (N != 0) then R(A) = R(B), to C
-		LtJf, LtJt, // if (RK(A) < RK(B)) is false (Jf) or true (Jt) to C
+		Jmp,        // by C
+		JmpIf,      // if R(A) by C
+		JmpIfNot,   // if not R(A) by C
+		TestSet,    // if (R(B) is true) == (N != 0) then R(A) = R(B), by C
+		LtJf, LtJt, // if (RK(A) < RK(B)) is false (Jf) or true (Jt) by C
 		LeJf, LeJt,
 		EqJf, EqJt,
 
 		ForNum,     // R(A) = tonumber(R(A)), or the error of value B of a numeric for
-		ForPrep,    // R(A), R(A+1), R(A+2) are limit, step, counter: R(B) = counter, or to C when the loop is over
-		ForLoop,    // counter += step; while in range R(B) = counter, to C
+		ForPrep,    // R(A), R(A+1), R(A+2) are limit, step, counter: R(B) = counter, or by C when the loop is over
+		ForLoop,    // counter += step; while in range R(B) = counter, by C
 		ForEachPrep,// what a generic for keeps, iterator, state and control variable, in R(A) .. R(A+2) from its values there; N = 1: as Luau
 		ForEach,    // a step over next or the iterator of ipairs into R(B) .. R(B+N-1), past the next two
-		            // instructions, or to C at the end; the next instruction for any other iterator. N = ManyVariables: as many as
+		            // instructions, or by C at the end; the next instruction for any other iterator. N = ManyVariables: as many as
 		            // the IterCall that follows has results
 		IterCall,   // Call of R(A) with R(A+1), R(A+2): the copies of R(A-3) .. R(A-1) that ForEach made
-		IterTest,   // R(A+2) = R(B), the new control value; to C when it is nil
+		IterTest,   // R(A+2) = R(B), the new control value; by C when it is nil
 
 		Call,       // C results of R(A)(N values from R(A+1)) into R(B) ..; C = -1: all, from R(A)
 		CallT,      // return R(A)(N values from R(A+1))
@@ -80,7 +78,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 		Ret1,       // return RK(A)
 		RetN,       // return C values from R(A)
 
-		Closure,    // R(A) = a function, Functions[B]
+		Closure,    // R(A) = a function, Functions[Wide]
 		Close,      // the locals from R(A) on go out of scope
 		NewTable,   // R(A) = {} for B named and C positional values; N = 1: prime
 		InitField,  // R(A) [RK(B)] = RK(C), without metamethods
@@ -91,6 +89,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		LastArgs,   // the last argument R(A) of the call that follows is the ... in R(B): C# functions read it in place
 		Open,       // the B values from R(A) on are the open values of the instruction that follows; N = 1: with the open values behind them
 		Pack,       // R(A) = one value for all that the last call or ... left from R(B) on: the last value of an InitArray, or a key
+		LoadKX,     // R(A) = K[Wide]: more constants than B can name
+		JmpX,       // to the instruction Wide: farther than C can say
 		Trap,       // only in RegisterProto.Run: asks the debugger (Processor.RegisterTrap), then runs the instruction of Code
 	}
 
@@ -101,6 +101,13 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public ROp Op;
 		public sbyte N;
 		public short A, B, C;
+
+		// B and C as one number.
+		public int Wide
+		{
+			get { return (ushort)B | C << 16; }
+			set { B = (short)value; C = (short)(value >> 16); }
+		}
 	}
 
 	/// <summary>

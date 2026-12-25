@@ -28,7 +28,7 @@ Read in `Execution/VM/Processor/Processor_Registers.cs`, all [C]:
 | Names, counts, field caches and the way of a call come from the stack instruction at `Stack[pc]` | `m_RootChunk.Code[p.Stack[pc - 1]]` | Another instruction's name or count; an index out of a table of the chunk |
 | `JoinStr` with no values makes a string of the top of the value stack | `ExecToStr`, `Processor_InstructionLoop.cs` line 1727 | Read the last register of the frame, written or not |
 | A memory measurement forgets the locals that their scopes call unused | `ForgetDeadRegisters`, line 264 | Nothing unsafe: the value is nil afterwards |
-| With a debugger, a function changes to stack code at the start of a statement, at the address and with the number of temporaries that the block names | `RegisterCheckpoint`, line 190 | Stack code that starts with a stack it was not checked for |
+| With a debugger, a function changes to stack code at the start of a statement, at the address and with the number of temporaries that the block names | `RegisterCheckpoint`, line 190 | Stack code that starts with a stack it was not checked for. Not since 2026-12-25: a debugger looks at register code as it is |
 
 No instruction of register code is rewritten while it runs [C], so there is nothing that a later rewrite assumes.
 
@@ -56,9 +56,10 @@ many values wait to be closed.
 7. **All the values** are taken by the next instruction, from where they were left.
 8. **The stack instruction** of an access, a call, a return, a closure, a generic `for` or a to-be-closed variable is
    the one that does the same; a field cache belongs to one field of the stack code (`Cache`, line 787).
-9. **Statements** (`CheckHandOver`, line 1319): at each start the stack code is reached at that address with as many
-   temporaries, of kinds that fit, every local in scope has a value, and what waits to be closed is what the stack
-   code closes.
+9. **Statements** (`CheckStatement`): at each start every local in scope has a value, which a debugger shows. No way
+   reads a temporary above the number that the statement names, because a checkpoint clears it (`m_LiveTo`). Until
+   2026-12-25 the frame also had to be what the stack code expects at the address of the statement (`CheckHandOver`):
+   a debugger went on in stack code there.
 10. **Bounds.** The work is at most 64 steps per instruction, scope and statement plus 4,096 (line 107), the saved
     states 8 per instruction plus 1,024, charged to the memory limit and the interrupt handler like the stack check.
 

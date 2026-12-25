@@ -363,6 +363,77 @@ namespace JsEngine
 			MakeIndex();
 		}
 
+		// Another shape with the arrays of an own one, which has none after that.
+		Shape(Shape from, Name[] keys, Flags[] flags, int[] index)
+		{
+			Proto = from.Proto;
+			Root = from.Root;
+			Count = from.Count;
+			IsOwn = true;
+			m_Keys = keys;
+			m_AllFlags = flags;
+			m_Index = index;
+			from.Count = 0;
+			from.m_Keys = null;
+			from.m_AllFlags = null;
+			from.m_Index = null;
+		}
+
+		// An own shape without one of its names. It is another object, since caches remember where the old one has its names; nobody else reads that any more.
+		public Shape Without(int slot)
+		{
+			var next = new Shape(this, m_Keys, m_AllFlags, m_Index);
+			next.Remove(slot);
+			return next;
+		}
+
+		void Remove(int slot)
+		{
+			int mask = m_Index.Length - 1, free = m_Keys[slot].Place & mask, last = Count - 1;
+
+			while (m_Index[free] != slot + 1)
+				free = free + 1 & mask;
+
+			// Those after it move up, as far as their search begins at the free place or before it.
+			for (int at = free + 1 & mask; m_Index[at] != 0; at = at + 1 & mask)
+				if ((at - m_Keys[m_Index[at] - 1].Place & mask) >= (at - free & mask))
+				{
+					m_Index[free] = m_Index[at];
+					free = at;
+				}
+
+			m_Index[free] = 0;
+
+			// The names behind it get the slot before: each is looked for, or all places are gone through.
+			if (4 * (last - slot) < m_Index.Length)
+				for (int k = slot + 1; k <= last; k++)
+				{
+					int at = m_Keys[k].Place & mask;
+
+					while (m_Index[at] != k + 1)
+						at = at + 1 & mask;
+
+					m_Index[at] = k;
+				}
+			else
+				for (int k = 0; k < m_Index.Length; k++)
+					if (m_Index[k] > slot + 1)
+						m_Index[k]--;
+
+			Array.Copy(m_Keys, slot + 1, m_Keys, slot, last - slot);
+			Array.Copy(m_AllFlags, slot + 1, m_AllFlags, slot, last - slot);
+			m_Keys[last] = null;
+			Count = last;
+
+			// It had many more names once.
+			if (m_Index.Length > 16 * Count + 64)
+			{
+				Array.Resize(ref m_Keys, 2 * Count + 4);
+				Array.Resize(ref m_AllFlags, 2 * Count + 4);
+				MakeIndex();
+			}
+		}
+
 		// The engine is gone: an object of C# that lives keeps its object of the scripts, but nothing behind it.
 		public void LetGo()
 		{
@@ -582,6 +653,20 @@ namespace JsEngine
 
 		// The value of the k-th name of the shape.
 		public virtual ref Value Slot(int k) { return ref Slots[k]; }
+		// The value in the slot `gone` is no more: those after it, up to the last one, move down.
+		public void CloseSlot(int gone, int last)
+		{
+			int inside = Places - Slots.Length; // of a PlainObject, not in the array
+
+			for (; gone < last && gone < inside; gone++)
+				Slot(gone).Set(ref Slot(gone + 1));
+
+			if (gone < last)
+				Array.Copy(Slots, gone - inside + 1, Slots, gone - inside, last - gone);
+
+			Slot(last).SetEmpty(Tag.Undefined);
+		}
+
 		// For how many of them there is a place.
 		public virtual int Places { get { return Slots.Length; } }
 	}

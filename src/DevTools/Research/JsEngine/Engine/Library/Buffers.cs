@@ -669,7 +669,7 @@ namespace JsEngine
 			}
 
 			// Stack[own] becomes something with a length: a list if it can be iterated, else what it was. Stack[own + 1] is used.
-			static bool ListOf(Runtime r, int own, out double length)
+			static bool ListOf(Runtime r, int own, out double length, bool copies = false)
 			{
 				Value v = r.Stack[own];
 				length = 0;
@@ -682,7 +682,7 @@ namespace JsEngine
 
 				if (!r.Stack[own + 1].IsNullish)
 				{
-					if (!r.ToList(own))
+					if (!r.ToList(own, true))
 						return false;
 
 					var list = (JsArray)r.Stack[own].Object;
@@ -692,7 +692,7 @@ namespace JsEngine
 					for (int k = 0; k < list.Length && isPlain; k++)
 						isPlain = list.Items[k].IsNumber;
 
-					if (isPlain)
+					if (isPlain && !copies)
 						return r.Work(list.Length >> 3);
 
 					// It can be the array of the script itself, and making a number of an element can change the others.
@@ -700,7 +700,10 @@ namespace JsEngine
 						return false;
 
 					var items = new Value[list.Length];
-					Array.Copy(list.Items, items, items.Length);
+
+					for (int k = 0; k < items.Length; k++)
+						items[k] = r.Item(list, k);
+
 					return r.Return(own, r.MakeArray(items, items.Length));
 				}
 
@@ -998,7 +1001,7 @@ namespace JsEngine
 
 				r.Stack[own] = r.Argument(at, count, 0);
 
-				if (!ListOf(r, own, out length))
+				if (!ListOf(r, own, out length, map.IsFunction))
 					return false;
 
 				r.Stack[own + 3].SetNumber(length);

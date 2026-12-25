@@ -33,7 +33,8 @@ namespace JsEngine
 		AddRK, SubRK, MulRK, DivRK, ModRK,  // R(A) = R(B) op K[C], a number
 		Bits,       // R(A) = RK(B) op RK(C), N: & | ^ << >> >>>
 		BitsK,      // R(A) = R(B) op the whole number C, of 16 bits: for & without a sign
-		Math,       // R(B) = the function N of Math, a MathKind, for the numbers from R(A + 2) on, and on to C; if it is not the one of the library or they are no numbers, the call follows
+		MathStart,  // on to C, with a number in R(A), if the function N of Math is that of the library; else the next ones read it into R(A) and Math into R(A + 1)
+		MathEnd,    // if R(A) is that number: R(B) = the function for the numbers from R(A + 2) on, and on to C; else Op.Call follows
 		KnownCall,  // before Op.Call with the same A and B and one argument, if the method has the name of N, 0 push, 1 charCodeAt: does the usual case and goes on after the call
 		Concat,     // R(A) = the text of the C values from R(B) on; N = 1: as in a template, else one of the first two is a text
 		Neg, Not, ToNumber, // R(A) = op R(B); ToNumber with N = 1: a big integer stays one
@@ -63,7 +64,8 @@ namespace JsEngine
 		Closure,    // R(A) = function B
 		Class,      // R(A) = class B, which extends R(C) if C >= 0
 		NewObject,  // R(A) = the literal C with its values from R(B) on; N = 1: a Ret of it follows
-		Unpack,     // after a call whose result is only taken apart: R(A) = {the names of Patterns[B]}. The callee has done it if it returned a literal; else the next ones do
+		MathCall,   // R(A) = the function N of Math with RK(B) and RK(C), if the script has not changed it and they are numbers; else the next ones call it
+		Unpack,     // after a call whose result is only taken apart: R(A) = {the names of Patterns[B]}. The callee has done it if it returned a literal; else the next ones do. C = 1: of any array, no call before it
 		NewArray,   // R(A) = [the C values from R(B) on]
 		AddItems,   // the C values from R(B) on go to the end of the array R(A)
 		RegExp,     // R(A) = the literal K[B]
@@ -124,6 +126,7 @@ namespace JsEngine
 		SetHeld,    // the name B of the object R(A) = RK(C)
 		HeldThis,   // R(A) = the object R(B) if it is that of a with, else undefined: the this of a call
 		ToObject,   // R(A) as an object
+		Primitive,  // R(A) as what is no object, for a text that is made later; B = 1: as a text, for a template
 		EvalVariables, // R(A) = a new object for the variables that eval declares
 		DeclareIn,  // the variable B in that object R(A); N = 1: = R(C), a function
 		IsEval,     // R(A) = whether R(B) is the eval of the language
@@ -183,7 +186,7 @@ namespace JsEngine
 		public Shape Shape;
 	}
 
-	// const {a, b} = f(): when f returns a literal, its values go straight to the registers of a and b, and nobody makes the object.
+	// const [a, b] = list, and const {a, b} = f(): when f returns a literal, its values go straight to the registers of a and b, and nobody makes the object.
 	sealed class PatternCode
 	{
 		public Name[] Keys; // null for const [a, b] = f()
@@ -287,6 +290,18 @@ namespace JsEngine
 		public int FrameSize;
 		public Parsing.FunctionKind Kind;
 		public bool Strict;
+		public int[] StrictPlaces; // of a function that is not: the instructions of the classes in it, from and to; null without one
+
+		// Whether the instruction before pc is strict code. Only asked when something went wrong.
+		public bool IsStrictAt(int pc)
+		{
+			bool isStrict = Strict;
+
+			for (int k = 0; StrictPlaces != null && k < StrictPlaces.Length; k += 2)
+				isStrict |= pc > StrictPlaces[k] && pc <= StrictPlaces[k + 1];
+
+			return isStrict;
+		}
 		public bool Eval; // from eval(..)
 		public bool IsAsync, IsGenerator;
 		public int Generator; // the register with the state of a generator or an async function, or -1

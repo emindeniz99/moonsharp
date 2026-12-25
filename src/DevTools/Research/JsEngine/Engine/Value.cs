@@ -48,7 +48,7 @@ namespace JsEngine
 		public bool IsJustTrue { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Type == Tag.Boolean && Number != 0; } }
 		public bool IsJustFalse { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Type == Tag.Boolean && Number == 0; } }
 
-		static bool SameBits(ref Value a, ref Value b) { return a.m_Type == b.m_Type && a.Number == b.Number; }
+		public static bool SameBits(ref Value a, ref Value b) { return a.m_Type == b.m_Type && a.Number == b.Number; }
 #else
 		[FieldOffset(0)] public double Number;
 		[FieldOffset(0)] ulong m_Bits;
@@ -79,7 +79,7 @@ namespace JsEngine
 		public bool IsJustTrue { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Bits == (Tags | (ulong)Tag.Boolean << 32 | 1); } }
 		public bool IsJustFalse { [MethodImpl(MethodImplOptions.AggressiveInlining)] get { return m_Bits == (Tags | (ulong)Tag.Boolean << 32); } }
 
-		static bool SameBits(ref Value a, ref Value b) { return a.m_Bits == b.m_Bits; }
+		public static bool SameBits(ref Value a, ref Value b) { return a.m_Bits == b.m_Bits; }
 #endif
 
 #if ENABLE_IL2CPP

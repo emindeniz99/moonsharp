@@ -192,6 +192,11 @@ namespace JsEngine
 
 				m_Runtime = runtime;
 				runtime.m_Debugger = this;
+
+				if (runtime.m_Watcher is Profiler p)
+					p.Next = this;
+				else
+					runtime.m_Watcher = this;
 			}
 
 			// ---- any thread ----
@@ -464,8 +469,11 @@ namespace JsEngine
 				if (m_IsStale || !wasInto || next != StepKind.Into)
 					Arm(); // else there are traps everywhere already
 
+				start = Stopwatch.GetTimestamp() - start;
+				r.m_StoppedTime += start;
+
 				if (r.m_Deadline != long.MaxValue)
-					r.m_Deadline += Stopwatch.GetTimestamp() - start;
+					r.m_Deadline += start;
 			}
 
 			void Prepare(StepKind step)
@@ -750,6 +758,7 @@ namespace JsEngine
 			{
 				f = null;
 				error = null;
+				m_Runtime.m_IsForDebugger = true;
 
 				try
 				{
@@ -758,6 +767,7 @@ namespace JsEngine
 				}
 				catch (JsError e) { error = e.Text ?? e.Message; }
 				catch (NotSupportedException e) { error = e.Message; }
+				finally { m_Runtime.m_IsForDebugger = false; }
 
 				return false;
 			}
@@ -851,7 +861,7 @@ namespace JsEngine
 				}
 
 				if (o.Kind == ObjectKind.Array)
-					all.Add(new DebugVariable { Name = "length", Value = Value.Of((double)((JsArray)o).Length) });
+					all.Add(new DebugVariable { Name = "length", Value = Value.Of(((JsArray)o).Size) });
 
 				for (int k = 0; k < o.Shape.Count && all.Count < MostShown; k++)
 				{

@@ -14,4 +14,6 @@ for (const a of [true, false]) out.push(new Function('a', 'let x = 0; if (a) {' 
 { const f = new Function('n', 'let x = 0; ' + filler(long) + ' try { return n(); } catch (e) { return e.message; }'); out.push(f(() => { throw new Error('far'); })); }
 { let x = 0; const f = new Function('o', 'return ' + 'o.a+'.repeat(20000) + 'o.b'); out.push(f({ a: 1, b: 2 })); }
 { let n = 0; globalThis.emit_ = x => { n += x; }; globalThis.one_ = 1; new Function('emit_(one_);'.repeat(60000) + 'emit_(2);')(); out.push(n); } // 240,000 instructions without a jump
+{ const log = []; new Function('log', 'g', 'let x = 0;' + filler(long) + "log.push(Math.floor(g(2.5)), Math.max(1, g(7)), Math.floor(1.5), Math.floor(g('3.5')));"
+	+ "for (const [k, v] of new Map([[1, 2], [3, 4]])) log.push(k, v); for (const [k, v] of [[5, 6]].entries()) log.push(k, v); const [y, z] = [8, 9]; log.push(y, z);")(log, x => x); out.push(log.join()); }
 out.join("\n")

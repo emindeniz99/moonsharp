@@ -49,7 +49,9 @@ namespace JsEngine
 					return false;
 
 				var copy = new Value[items.Length];
-				System.Array.Copy(items.Items, copy, copy.Length);
+
+				for (int k = 0; k < copy.Length; k++)
+					copy[k] = r.Item(items, k);
 
 				if (!r.AddCause(error, r.Argument(at, n, 2)))
 					return false;

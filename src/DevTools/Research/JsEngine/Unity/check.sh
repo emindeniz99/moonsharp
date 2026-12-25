@@ -23,7 +23,11 @@ if [ -n "${UNITY_DATA:-}" ]; then
   done
 else
   echo "not compiled with an editor's own compiler: no UNITY_DATA"
-  for compiler in 3.8.0 4.3.0; do build Old "old-$compiler" "-p:UnityCompiler=$compiler" && echo "compiled with $compiler" || bad=1; done
+  symbols="$(grep -oh 'JSENGINE_[A-Z_]*' "$package"/Modules/*/*.asmdef | paste -sd ' ' | sed 's/ /%3B/g')"
+  for compiler in 3.8.0 4.3.0; do
+    build Old "old-$compiler" "-p:UnityCompiler=$compiler" "-p:Symbols=$symbols" && echo "compiled with $compiler" || bad=1
+    for module in "$package"/Modules/*/; do build OldModule "old-$compiler" "-p:UnityCompiler=$compiler" "-p:Module=$(basename "$module")" && echo "$(basename "$module") too" || bad=1; done
+  done
 fi
 dotnet build "$repo/src/TestRunners/Il2cppInstructions" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/il"
 dlls="$(find "$work/unity/player" "$work/old-4.3.0" -name 'JsEngine*.dll' ! -name '*Generator*' 2> /dev/null || true)"

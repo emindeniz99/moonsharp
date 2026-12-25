@@ -28,14 +28,27 @@ The failures are the runtime's or the test's:
 | `Interop_Event_SubscribedSenderCanBeCollected` | all | The collector scans the stack conservatively and keeps the sender |
 | `StringFormat_MatchesGoldenFile` | all | The sign of nan |
 | `AppendMode_OpensAPipe` | all | The test starts `mkfifo`; `Process.Start` fails there |
-| `Errors_Get_OriginalException` | 2021.3, 2022.3 | The stack trace of a C# exception lacks the method that threw it, when that method does nothing else |
-| `Issue291_CompiledExpressionDelegateIsCallable` | 2021.3 | The test compiles an expression tree over `int` itself |
+| `Errors_Get_OriginalException` | 2021.3, 2022.3 | The stack trace of a C# exception lacks the method that threw it: an exception filter that says no loses it, see below |
+| `Issue291_CompiledExpressionDelegateIsCallable` | 2021.3 | The test compiles an expression tree over `int` itself. Calling it fails without MoonSharp too; one over `string` works |
 
 80 tests skip themselves, most of them because IL2CPP does not count allocated bytes.
 
 **The soak.** This collector moves no objects and counts partly filled blocks as used, so its number goes up and down by 1 to 2 MB beside a heap of 90 MB, and
 300,000 frames can look like 2 bytes per frame. The program of 2022.3 at Low ran 1,500,000 frames as well: -0.12 bytes per frame, 90.9 MB after 50,000 frames
 and 91.2 after 1,450,000. The event table (`fix/event-table`) stays flat on the older versions too.
+
+**The lost stack trace** [C]. This table said at first that the method is missing when it does nothing but throw. That was wrong. il2cpp of 2021.3.45f2 and 2022.3.62f3 turns
+`catch (Exception e) when (Look(e))` into a C++ catch, and where the filter says no it raises the exception with `IL2CPP_RAISE_MANAGED_EXCEPTION`, as if it were new: the trace starts
+there. A program without MoonSharp, by what stands between the `throw` and the handler:
+
+| Between them | 2021.3, 2022.3 | 6000.0 |
+|---|---|---|
+| nothing, `finally`, a `catch` of another type, `catch { throw; }`, `ExceptionDispatchInfo` | kept | kept |
+| a filter that says no | lost | kept |
+| `ExceptionDispatchInfo`, then a filter that says no | kept | kept |
+
+MoonSharp has such filters wherever an exception leaves a script. A method that a script calls by reflection keeps its place, because that way captures the exception; a callback and
+generated bindings do not. `catch { Look(e); throw; }` in place of the filters, only in these players, would keep it: there a filter runs no earlier than a catch block.
 
 ## What was ours, and is fixed
 

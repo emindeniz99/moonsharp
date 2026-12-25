@@ -77,6 +77,18 @@ types you name in `UserData.RegisterType<T>()` or `UserData.RegisterType(typeof(
 a player). At Low, Medium and High, a type that scripts get in another way, such as `RegistrationPolicy.Automatic`, needs
 `[Preserve]` on its members or your own `link.xml` under `Assets`.
 
+## IL2CPP of Unity 2021.3 and 2022.3
+
+Two things that work in the Editor and in Unity 6 do not work in a player of these versions. Both are il2cpp's, and C# without
+MoonSharp has them too ([measured](research/2026-12-24-il2cpp-older-unity.md)):
+
+- **2021.3 and 2022.3: the stack trace of a C# exception that left a script starts at `Script.Call`.** The method that threw is missing,
+  when a callback or generated bindings called it. The type and the message are right. Log the exception in the callback itself where
+  you need the place.
+- **2021.3: a delegate compiled from an expression tree over value types**, such as `Expression.Lambda<Func<int, int>>(...).Compile()`,
+  throws `ExecutionEngineException` when it is called, from a script or from C#. One over reference types works. Write the
+  function in C# instead.
+
 ## Players for 32-bit devices
 
 A value in a table or on the stack takes 24 bytes on a 32-bit device (ARMv7), because its fields are placed for

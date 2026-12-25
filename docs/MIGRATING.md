@@ -1019,6 +1019,8 @@ On NativeAOT and IL2CPP an expression-tree delegate is interpreted, and reading 
 Passing such a delegate to a script used to fail there; it is now called through its `Invoke` method.
 Passing a delegate whose type is not `Func<ScriptExecutionContext, CallbackArguments, DynValue>` but has
 the same signature used to throw `InvalidCastException`; it is now converted like any other delegate.
+In a player of Unity 2021.3 a compiled expression over value types throws when it is called, also from C#
+([unity-setup.md](unity-setup.md#il2cpp-of-unity-20213-and-20223)).
 
 ## `>` and `>=` follow Lua 5.2
 

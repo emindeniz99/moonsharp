@@ -837,8 +837,6 @@ script normally holds (`MeasureMemory`). The measurements are in
 - Memory that is used only while a function runs, such as a text that
   `string.gsub` builds next to its result. The compiler's syntax trees do count
   while a `load` runs, with 128 bytes per token.
-- The calls that an error passes, while it leaves them: 120 bytes a call for the host (`ScriptRuntimeException.CallStack`), and in a
-  coroutine 72 more for `debug.traceback`. With 16,000 calls 3 MB, gone when the error is handled.
 - Between two walks a script close to its limit can go up to a quarter over it.
 - Garbage: the .NET heap holds it until the collector runs.
 

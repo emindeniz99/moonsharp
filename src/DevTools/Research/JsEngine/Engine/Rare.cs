@@ -29,6 +29,13 @@ namespace JsEngine
 			// Those that leave the function.
 			m_Frames[m_FrameCount - 1].Pc = pc;
 
+			if (i.Op == Op.Trap)
+			{
+				int island = m_Debugger.Reached(function, pc);
+				m_Frames[m_FrameCount - 1].Pc = island;
+				return Went.To;
+			}
+
 			if (!Suspend(ref i, function, bp))
 				return Went.Wrong;
 
@@ -435,7 +442,7 @@ namespace JsEngine
 		}
 
 		// The own names that Object.keys gives, as texts. seen: leave out what is in it, and put all names there.
-		bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
+		public bool OwnKeys(JsObject o, Rows<Value> items, HashSet<string> seen)
 		{
 			JsArray elements = ElementsOf(o);
 			int before = items.Count, viewed = o.Kind == ObjectKind.View ? ((ElementView)o.Data).Length : 0;

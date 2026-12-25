@@ -11,5 +11,6 @@
     <Compile Include="../../JavaScriptOnRegisters/Parsing/*.cs" LinkBase="Parsing" />
     <Compile Include="../../JavaScriptRegExp/Engine/*.cs" LinkBase="RegExp" />
     <InternalsVisibleTo Include="app" />
+    <InternalsVisibleTo Include="JsDebugger" />
   </ItemGroup>
 </Project>

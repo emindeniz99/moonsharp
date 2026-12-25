@@ -30,6 +30,7 @@ namespace JsEngine
 		int m_Used; // how far registers were used, to let go of objects
 		int m_NativeTop; // while a library function runs: the end of its arguments
 		int m_NativeDepth;
+		DebugHook m_Debugger;
 		Value m_Result;
 
 		// What was thrown, after something returned false.
@@ -85,6 +86,9 @@ namespace JsEngine
 		bool Interrupt()
 		{
 			m_Countdown = Turn;
+
+			if (m_Debugger != null)
+				m_Debugger.Look(false);
 
 			if (m_MemoryLeft < 0)
 			{
@@ -224,6 +228,9 @@ namespace JsEngine
 				m_Kept.Clear();
 				m_Stopped = false;
 				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
+
+				if (m_Debugger != null)
+					m_Debugger.Look(true);
 			}
 
 			bool ok = at + arguments.Length + 2 <= Stack.Length || Grow(at + arguments.Length + 2);
@@ -510,6 +517,9 @@ namespace JsEngine
 					if (trace.Frames.Length > 0)
 						trace.Frames[0].Pc = m_ThrownPc;
 				}
+
+				if (m_Debugger != null)
+					m_Debugger.Thrown();
 			}
 
 			while (true)

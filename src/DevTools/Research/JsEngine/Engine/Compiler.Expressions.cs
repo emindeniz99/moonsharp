@@ -1292,12 +1292,23 @@ namespace JsEngine
 
 		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
 
+		void RefuseDecorators(Decorator[] all)
+		{
+			if (all != null && all.Length > 0)
+				Refuse("Decorators are not supported", all[0].Start, m_Source, m_SourceName);
+		}
+
 		static string Prefix(PropertyKind k) { return k == PropertyKind.Get ? "get " : k == PropertyKind.Set ? "set " : ""; }
 
 		static MemberKind Member(PropertyKind k) { return k == PropertyKind.Get ? MemberKind.Getter : k == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method; }
 
 		void Class(ClassNode c, string name, int to)
 		{
+			RefuseDecorators(c.Decorators);
+
+			foreach (Node member in c.Body)
+				RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : member is PropertyDefinition ? ((PropertyDefinition)member).Decorators : null);
+
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
 			int made = Temporary(2), heritage = -1;

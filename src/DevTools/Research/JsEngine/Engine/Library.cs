@@ -102,6 +102,7 @@ namespace JsEngine
 			VisitJobs(meter);
 			VisitWeak(meter);
 			VisitModules(meter);
+			VisitTimers(meter);
 
 			foreach (ScriptVariable v in m_ScriptVariables.Values)
 				meter.Add(v.Cell);
@@ -134,7 +135,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return Fail("SyntaxError", e.Message);
+				return FailRefused(e);
 			}
 			catch (NotSupportedException e)
 			{

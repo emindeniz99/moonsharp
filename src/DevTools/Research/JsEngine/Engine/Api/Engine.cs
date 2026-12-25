@@ -1,0 +1,374 @@
+using System;
+using System.Collections.Generic;
+
+namespace JsEngine
+{
+	/// <summary>
+	/// A JavaScript engine: its own globals, library and limits. Several can live beside each other and share nothing. One thread at a time may use an
+	/// engine and its values; it may be made on one thread and used on another later.
+	/// </summary>
+	public sealed class Engine : IDisposable
+	{
+		readonly Action<JsException> m_UnhandledError;
+		Runtime m_Runtime; // null after Dispose
+		int m_Thread; // that is in a call, 0: none
+
+		/// <summary>An engine with the whole standard library but what <see cref="EngineOptions.Libraries"/> adds, and without limits.</summary>
+		public Engine() : this(new EngineOptions()) { }
+
+		/// <summary>An engine with these options. What is changed in them later has no effect.</summary>
+		public Engine(EngineOptions options)
+		{
+			if (options == null)
+				throw new ArgumentNullException(nameof(options));
+
+			m_UnhandledError = options.UnhandledError;
+			var r = new Runtime
+			{
+				TimeLimitMs = options.TimeLimitMs, Console = options.Console, TimeZoneMinutes = options.TimeZoneMinutes, TimeZoneName = options.TimeZoneName ?? ""
+			};
+
+			if (options.RandomSeed != null)
+				r.RandomSeed = options.RandomSeed.Value;
+
+			if (options.ModuleLoader != null)
+			{
+				Func<string, string, JsSource> loader = options.ModuleLoader;
+				r.ModuleLoader = (specifier, referrer) =>
+				{
+					JsSource source = loader(specifier, referrer);
+					return source == null ? null : new ModuleSource { Name = source.Name, Text = source.Code, IsTypeScript = IsTypeScript(source.Name) };
+				};
+			}
+
+			r.SetupTimers();
+
+			foreach (JsLibrary library in options.Libraries)
+				library.Install(r);
+
+			// Last: what every engine has does not count.
+			if (options.MemoryLimit > 0)
+			{
+				long own;
+				new MemoryMeter().Measure(r, long.MaxValue, out own);
+				r.MemoryLimit = options.MemoryLimit + own;
+			}
+
+			m_Runtime = r;
+		}
+
+		/// <summary>
+		/// globalThis: functions and <c>var</c> of scripts are its properties, and what C# puts there every script sees. <c>let</c>, <c>const</c> and
+		/// <c>class</c> at the top of a script are not in it; <c>Run("name")</c> gives them.
+		/// </summary>
+		public JsValue Global { get { return new JsValue(this, Value.Of(Used.Global)); } }
+
+		/// <summary>Runs a script and gives the value of its last expression. A name that ends in .ts, .mts or .cts makes it TypeScript, whose types are left out.</summary>
+		/// <param name="code">The text of the script.</param>
+		/// <param name="fileName">The name that errors show.</param>
+		public JsValue Run(string code, string fileName = "script.js") { return Compile(code, fileName).Run(); }
+
+		/// <summary>Reads a script without running it. A mistake in its syntax is an exception here.</summary>
+		public JsScript Compile(string code, string fileName = "script.js")
+		{
+			if (code == null || fileName == null)
+				throw new ArgumentNullException(code == null ? nameof(code) : nameof(fileName));
+
+			Runtime r = Used;
+			string refused;
+
+			try
+			{
+				return new JsScript(this, Compiler.CompileScript(r, code, IsTypeScript(fileName), false, fileName));
+			}
+			catch (JsError e)
+			{
+				throw new JsException(e, default(JsValue), false, null);
+			}
+			catch (NotSupportedException e)
+			{
+				refused = e.Message;
+			}
+
+			throw new JsException(new JsError(refused + " (" + fileName + ")") { Text = refused, File = fileName, ScriptStack = "" }, default(JsValue), false, null);
+		}
+
+		/// <summary>
+		/// Loads a module with all that it imports, through <see cref="EngineOptions.ModuleLoader"/>, and runs it. Gives the object with its exports, or, if it
+		/// waits for something at its top, a promise of that: <see cref="JsValue.TryGetResult"/> serves both. The same module is not run twice.
+		/// </summary>
+		public JsValue Import(string specifier)
+		{
+			if (specifier == null)
+				throw new ArgumentNullException(nameof(specifier));
+
+			Runtime r = Used;
+			Value promise = Outside(Doing.Import, Value.Undefined, Value.Undefined, 0, specifier);
+			JsValue result = new JsValue(this, promise);
+			// A module that fails at once fails here and is nobody's unhandled error.
+			r.SetHandled(promise, true);
+			RunJobs();
+
+			if (!ResultOf(promise, ref result))
+				r.SetHandled(promise, false); // from now on it is as any other
+
+			return result;
+		}
+
+		/// <summary>
+		/// Once per frame: runs what promises have waiting, and the callbacks of setTimeout and setInterval whose time has come. Nothing of this happens
+		/// outside of it. An error in one of them goes to <see cref="EngineOptions.UnhandledError"/>; without that the first one is thrown when the rest is done.
+		/// </summary>
+		/// <param name="deltaSeconds">How far the clock of setTimeout and setInterval goes on. A paused game gives 0.</param>
+		public void Tick(double deltaSeconds = 0)
+		{
+			Runtime r = Used;
+			JsException first = null;
+			r.Advance(deltaSeconds);
+			Try(null, ref first);
+
+			for (TimerData timer; (timer = r.NextTimer()) != null;)
+				Try(timer, ref first);
+
+			if (first != null)
+				throw first;
+		}
+
+		// Calls a timer and then what promises have waiting. Errors go to the host, or the first of them to `first`.
+		void Try(TimerData timer, ref JsException first)
+		{
+			for (int step = timer == null ? 1 : 0; step < 2 && m_Runtime != null; step++)
+			{
+				try
+				{
+					if (step == 0)
+						Outside(Doing.Timer, Value.Of(timer.Function), Value.Undefined, timer.Arguments.Length, timer);
+					else
+						RunJobs();
+				}
+				catch (JsException e)
+				{
+					if (m_UnhandledError == null)
+						first = first ?? e;
+					else
+						m_UnhandledError(e);
+				}
+			}
+		}
+
+		void RunJobs()
+		{
+			Runtime r = m_Runtime;
+			JsException first = null;
+
+			if (r.HasJobs)
+				Outside(Doing.Call, Value.Of(r.JobRunner), Value.Undefined, 0, null);
+
+			for (Value reason; r.TakeUnhandled(out reason);)
+			{
+				JsException e = r.ExceptionFor(this, reason, false);
+
+				if (m_UnhandledError != null)
+					m_UnhandledError(e);
+				else
+					first = first ?? e;
+			}
+
+			if (first != null)
+				throw first;
+		}
+
+		/// <summary>A function of C# that scripts can call. Give it to them with <c>engine.Global.Set("name", f)</c>.</summary>
+		/// <param name="name">Its name in the stack of an error.</param>
+		/// <param name="callback">What it does. An exception in it is an error that the script can catch.</param>
+		public JsValue NewFunction(string name, JsCallback callback)
+		{
+			if (name == null || callback == null)
+				throw new ArgumentNullException(name == null ? nameof(name) : nameof(callback));
+
+			return new JsValue(this, Used.MakeFunction(name, (r, at, n, to) => CallBack(callback, at, n, to)));
+		}
+
+		/// <summary>An empty object: {}.</summary>
+		public JsValue NewObject() { return new JsValue(this, Used.EmptyObject()); }
+
+		/// <summary>An empty array: []. <see cref="JsValue.Set(int, JsValue)"/> fills it.</summary>
+		public JsValue NewArray() { return new JsValue(this, Used.EmptyArray()); }
+
+		/// <summary>A promise that C# settles later, for a function of C# that takes its time.</summary>
+		public JsPromise NewPromise() { return new JsPromise(this, Used.NewPromise()); }
+
+		/// <summary>Lets go of everything. The engine and its objects cannot be used any more; numbers and texts can.</summary>
+		public void Dispose()
+		{
+			if (m_Thread != 0)
+				throw new InvalidOperationException("the engine is running a script");
+
+			m_Runtime = null;
+		}
+
+		// ---- for the other types ----
+
+		internal static bool IsTypeScript(string file)
+		{
+			return file.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".mts", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".cts", StringComparison.OrdinalIgnoreCase);
+		}
+
+		// The runtime, for a thread that may use it.
+		internal Runtime Used
+		{
+			get
+			{
+				if (m_Runtime == null)
+					throw new ObjectDisposedException(nameof(Engine));
+
+				if (m_Thread != 0 && m_Thread != Environment.CurrentManagedThreadId)
+					throw new InvalidOperationException("another thread is using this engine");
+
+				return m_Runtime;
+			}
+		}
+
+		internal string Show(Value v) { return m_Runtime == null ? "an object of an engine that is gone" : Used.Show(v); }
+
+		internal JsValue Read(Value o, Value key) { return new JsValue(this, Outside(Doing.Read, o, key, 0, null)); }
+
+		internal void Write(Value o, Value key, JsValue value) { Outside(Doing.Write, o, key, 1, null, value); }
+
+		internal JsValue Call(Value f, int count, JsValue[] all, JsValue a = default(JsValue), JsValue b = default(JsValue), JsValue c = default(JsValue))
+		{
+			return new JsValue(this, Outside(Doing.Call, f, Value.Undefined, count, all, a, b, c));
+		}
+
+		internal JsValue RunScript(JsFunction script) { return new JsValue(this, Outside(Doing.Script, Value.Of(script), Value.Undefined, 0, null)); }
+
+		internal JsValue Invoke(Value o, string name, int count, JsValue[] all, JsValue a = default(JsValue), JsValue b = default(JsValue), JsValue c = default(JsValue))
+		{
+			return new JsValue(this, Outside(Doing.Invoke, o, Value.Of(name), count, all, a, b, c));
+		}
+
+		internal void Settle(JsObject promise, bool ok, JsValue value) { Outside(ok ? Doing.Resolve : Doing.Reject, Value.Of(promise), Value.Undefined, 1, null, value); }
+
+		internal string[] KeysOf(Value o)
+		{
+			var names = new Rows<Value>();
+			Outside(Doing.Keys, o, Value.Undefined, 0, names);
+			var texts = new string[names.Count];
+
+			for (int k = 0; k < texts.Length; k++)
+				texts[k] = Rope.TextOf(names.Items[k].Object);
+
+			return texts;
+		}
+
+		// Whether v, if it is a promise, is settled, and with what.
+		internal bool ResultOf(Value v, ref JsValue result)
+		{
+			Value given;
+			PromiseState state = Used.Ask(v, out given);
+
+			if (state == PromiseState.Rejected)
+				throw m_Runtime.ExceptionFor(this, given, false);
+
+			if (state == PromiseState.Fulfilled)
+				result = new JsValue(this, given);
+
+			return state != PromiseState.Pending;
+		}
+
+		enum Doing { Read, Write, Keys, Call, Script, Invoke, Timer, Import, Resolve, Reject }
+
+		// The one way into the runtime for whatever can run code of a script. o is what it is done to: the object, the function, the promise. With more than three
+		// arguments they are in `more`.
+		Value Outside(Doing doing, Value o, Value key, int count, object more, JsValue a = default(JsValue), JsValue b = default(JsValue), JsValue c = default(JsValue))
+		{
+			Runtime r = Used;
+			Entry entry = r.Open();
+			int thread = m_Thread, at = entry.At;
+			bool ok = false, returned = false;
+			m_Thread = Environment.CurrentManagedThreadId;
+
+			try
+			{
+				if (r.HasRoom(at + count + 2))
+				{
+					var many = more as JsValue[];
+
+					// Behind this; a function of C# that is called reads them there.
+					for (int k = 0; k < count && doing != Doing.Timer; k++)
+						r.Stack[at + 1 + k] = (many != null ? many[k] : k == 0 ? a : k == 1 ? b : c).For(this);
+
+					switch (doing)
+					{
+						case Doing.Read:
+							ok = r.ReadElement(ref o, ref key, at);
+							break;
+						case Doing.Write:
+							ok = r.WriteElement(ref o, ref key, ref r.Stack[at + 1]);
+							break;
+						case Doing.Keys:
+							ok = r.OwnKeys(r.ObjectOf(ref o), (Rows<Value>)more, null);
+							break;
+						case Doing.Import:
+							ok = r.Import((string)more, null, "", at);
+							break;
+						case Doing.Resolve:
+							ok = r.ResolvePromise((JsObject)o.Object, r.Stack[at + 1]);
+							break;
+						case Doing.Reject:
+							r.RejectPromise((JsObject)o.Object, r.NewError(r.TextOf(r.Stack[at + 1])));
+							ok = true;
+							break;
+						case Doing.Invoke:
+							ok = r.CallMethod(o, key, at, count);
+							break;
+						case Doing.Script:
+							r.Stack[at] = Value.Of(r.Global);
+							ok = r.Call((JsFunction)o.Object, at, 0, at);
+							break;
+						default:
+							if (doing == Doing.Timer)
+								((TimerData)more).Arguments.CopyTo(r.Stack, at + 1);
+
+							ok = r.CallValue(o, at, count);
+							break;
+					}
+				}
+
+				returned = true;
+			}
+			finally
+			{
+				m_Thread = thread;
+
+				// An exception of the host's console or loader: what was running is gone.
+				if (!returned)
+					r.Abandon(ref entry);
+			}
+
+			JsException e = ok ? null : r.ExceptionFor(this, r.Error, r.IsStopped);
+			Value result = ok ? r.Stack[at] : Value.Undefined;
+			r.Close(ref entry);
+			return e == null ? result : throw e;
+		}
+
+		// A function of C# that a script calls.
+		bool CallBack(JsCallback callback, int at, int count, int to)
+		{
+			Runtime r = m_Runtime;
+
+			try
+			{
+				Value result = callback(new JsArguments(this, at, count)).For(this); // Stack can be another one after it
+				r.Stack[to].Set(ref result);
+				return true;
+			}
+			catch (Exception e)
+			{
+				// No filter: with the il2cpp before Unity 6 an exception that passes one loses its stack trace.
+				var ours = e as JsException;
+				return ours != null && ours.Value.Type != JsType.Undefined && ours.Value.IsFree(this) ? r.Rethrow(ours.Value.For(this), ours.IsLimit) : r.FailFor(e);
+			}
+		}
+	}
+}

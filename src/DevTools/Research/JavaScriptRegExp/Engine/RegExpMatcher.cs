@@ -2,10 +2,10 @@ using System;
 
 namespace JavaScriptRegExp
 {
-	public enum RegExpResult { NoMatch = 0, Match = 1, OutOfSteps = 2, OutOfMemory = 3 }
+	enum RegExpResult { NoMatch = 0, Match = 1, OutOfSteps = 2, OutOfMemory = 3 }
 
 	/// <summary>What an engine around the matcher decides while it runs. No script may run in there.</summary>
-	public interface IRegExpHost
+	interface IRegExpHost
 	{
 		/// <summary>The steps are used up: true with more of them, or false to stop.</summary>
 		bool Continue(ref long steps);
@@ -18,7 +18,7 @@ namespace JavaScriptRegExp
 	/// Runs programs by backtracking, on a stack of its own that it keeps: a match allocates nothing once the stack is large
 	/// enough. One for each engine or thread.
 	/// </summary>
-	public sealed class RegExpMatcher
+	sealed class RegExpMatcher
 	{
 		const int FirstStack = 192;
 		int[] m_Registers = new int[16];

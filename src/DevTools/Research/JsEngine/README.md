@@ -12,6 +12,9 @@ dotnet publish Host -c Release -r linux-x64 -p:NativeAot=true                # N
 Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # the best of 30 short processes, in a new order each round
 ```
 
+**For a game: [API.md](API.md)**, the public types with samples. They are a thin layer in `Engine/Api`; everything else is internal. `cd Tests/Api && dotnet run -c Release` tests them, runs the samples and
+compares the page with the DLL.
+
 ## What is there
 
 - **Errors.** An error is a state and a jump: a method that finds one puts it in `Runtime.Error` and returns false, and the loop looks for the innermost `try` in a table of ranges.
@@ -25,7 +28,12 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 - **Messages** are those of V8: `o.nested.b is not a function`, `Cannot destructure property 'a' of 'u' as it is undefined.` The names are read from the source when the error happens. `mistakes.js` has 151
   mistakes: 126 give the same message, line and column as Node, and `mistakes.txt` shows both sides of the other 25, 21 of which differ only in the column.
 - **console.** `Runtime.Console` is one delegate, `(level, text)`; without it nothing is formatted. `log`, `info`, `warn`, `error`, `debug`, `trace`, `assert`, `count`, `time`, `group`, `dir` and `table` print objects as Node
-  does (`console.js`, 314 lines the same) and call no getter. `ConsoleDepth` is 2, `ConsoleLength` cuts a call at 100,000 characters.
+  does (`console.js`, 345 lines the same) and call no getter. `ConsoleDepth` is 2; `ConsoleLength` cuts a call at 100,000 characters and `ConsoleObjectLength` an object at about 10,000. `app log Tests/big.js`
+  prints a million numbers, a circle of objects, 100,000 names and such: 0.001 to 0.5 ms on NativeAOT, up to 0.9 on Mono, and the first call up to 2 (7 to 12 for a text of 5 MB that is not joined yet).
+  With `Console` null 12,000 calls make no garbage.
+- **In Unity** `Debug.LogException(e)` shows the text of a `JsError` and its `StackTrace`, which begins with lines such as `Enemy.aim () (at Assets/enemy.ts:8)`. The Console makes links of them that open the
+  file at the line, if `Evaluate` and `ModuleSource.Name` get the path in the project. The link has no column. In a message of its own nothing is a link, so give the texts of `console.error` through
+  `JsError.WithLinks(text)`, in the editor only. This follows Unity's published source (2021.3 and 6000.0); nobody has clicked it in an editor yet.
 - **Library functions** are `bool Native(Runtime, int at, int count, int to)`: `this` and the arguments are registers from `at` on, the result goes to `Stack[to]`, false is an error, and
   `NewTarget` is the function after `new`.
 - **Limits.** `TimeLimitMs` and `MemoryLimit`. Each jump back, each call, each loop of the library and each step of a regular expression counts down to one check. Each allocation is
@@ -70,7 +78,7 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 - **TypeScript.** Types are dropped; `enum`, `namespace`, `import a = N.b` and parameter fields have code (`Compiler.TypeScript.cs`), with the output of `tsc` for ES2022 as the judge
   (`typescript.sh`). Types are read by the grammar of TypeScript 5.9's parser, so a wrong one is refused with its line and column; what only its checker finds is not looked for. In 64,000 random texts
   no valid one was refused; of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
-  no code uses is not loaded. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
+  no code uses is not loaded. Decorators are refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
 
 - **`using` and `await using`**, with `DisposableStack`, `AsyncDisposableStack` and `SuppressedError` (`Library/Disposable.cs`). A block with one is a `try` with a `finally` whose end is an instruction. Node 22
   does not have them, so `using.txt` was checked by hand, and test262 has 700 runs.
@@ -132,6 +140,10 @@ two groups share is in neither.
 What cost much and gave nothing: `Uri.IsHexDigit` for `0x` numbers brought 90 KB of `System.Uri`. A `List`, `Queue` or `Dictionary` of a struct is compiled again for each struct, 13 to 21 KB of machine code
 each: `Rows<T>` is the list and the queue here and has three methods, and in place of nine lists, two queues and a dictionary it made the engine 66,152 bytes smaller to download and 209,940 in machine code.
 One array of pairs in `Math` was 14 KB of machine code.
+
+TypeScript, its types and what has code, is 56,848 bytes of the machine code and 28,738 of the download, 5% and 4% of the engine with the whole library, in the same measure: against a copy whose parser has
+`const bool m_TS = false`, without the cases of the compiler for it. The grammar of the types costs plain JavaScript nothing: 1,574,697 instructions to parse `games.js` instead of 1,629,151, and 53.23 million instead of 53.20
+for 222 KB of the tests as one file (5.3 ms and 4.6 MB of garbage, before 5.2 and the same; NativeAOT, x64). 204 KB of TypeScript take 4.8 ms and 3.0 MB, 5% and 1% more than when brackets in types were skipped.
 
 ## Writing a library function
 

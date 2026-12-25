@@ -131,23 +131,37 @@ namespace JsEngine
 					}
 				case Op.CheckObject:
 					return !Stack[a].IsNullish || FailType("Cannot destructure '" + TextOf(Stack[a]) + "' as it is " + TextOf(Stack[a]) + ".");
-				case Op.ToList:
-					return ToList(a);
-				case Op.RestItems:
+				case Op.IteratorNext:
 					{
-						var from = (JsArray)b.Object;
-						int first = (int)c.Number, count = Math.Max(0, from.Length - first);
+						int step = StepIterator(a, bp + i.B);
 
-						if (!Room(JsArray.Bytes + 16L * count))
-							return false;
+						if (step == 0)
+							Stack[bp + i.B].SetEmpty(Tag.Undefined);
 
-						JsArray rest = MakeArray(new Value[count], count);
-
-						for (int k = 0; k < count; k++)
-							rest.Items[k].Set(ref Item(from, first + k));
-
-						return Work(count >> 3) && Return(a, Value.Of(rest));
+						return step >= 0;
 					}
+				case Op.IteratorRest:
+					return RestOf(a, bp + i.B);
+				case Op.IteratorClose:
+					if (i.N == 0)
+						return CloseIterator(a, false);
+
+					Error = b;
+					m_IsNew = false;
+					return CloseIterator(a, true);
+				case Op.StartAsync:
+					Stack[bp + function.Generator].SetObject(Tag.Literal, new Generator { Function = self, State = GeneratorState.Running, Promise = NewPromise() });
+					return true;
+				case Op.Delegate:
+					return Delegate(a, bp + i.B);
+				case Op.AsyncOpen:
+					return OpenAsync(a);
+				case Op.AsyncNext:
+					return NextAsync(a, bp + i.B);
+				case Op.AsyncValue:
+					return ValueAsync(a, bp + i.B);
+				case Op.AsyncClose:
+					return CloseAsync(a, bp + i.B);
 				case Op.KeysIn:
 					return KeysIn(a);
 				case Op.AddList:
@@ -169,34 +183,6 @@ namespace JsEngine
 				default: // Op.Power
 					return Arithmetic(11, ref b, ref c, a);
 			}
-		}
-
-		// Stack[at] as an array of what it gives one after the other: an array is one itself.
-		bool ToList(int at)
-		{
-			if (Stack[at].IsArray)
-				return true;
-
-			if (!Stack[at].IsText)
-				return FailType(TypeOf(ref Stack[at]) + " is not iterable (only arrays and texts are so far)");
-
-			string s = Rope.TextOf(Stack[at].Object);
-
-			if (!Room(JsArray.Bytes + 40L * s.Length) || !Work(s.Length))
-				return false;
-
-			var items = new Value[s.Length];
-			int count = 0;
-
-			for (int k = 0; k < s.Length; k++)
-			{
-				if (char.IsHighSurrogate(s[k]) && k + 1 < s.Length && char.IsLowSurrogate(s[k + 1]))
-					items[count++].SetObject(Tag.String, s.Substring(k++, 2));
-				else
-					items[count++].SetObject(Tag.String, Character(s[k]));
-			}
-
-			return Return(at, Value.Of(MakeArray(items, count)));
 		}
 
 		bool DefineElement(JsObject o, ref Value key, ref Value value)
@@ -286,10 +272,17 @@ namespace JsEngine
 
 			if (from.IsText)
 			{
-				if (!Spare(1, out at) || !Return(at, from) || !ToList(at))
+				string s = Rope.TextOf(from.Object);
+
+				if (!Room(JsArray.Bytes + 40L * s.Length) || !Work(s.Length))
 					return false;
 
-				from = Stack[at];
+				var items = new Value[s.Length];
+
+				for (int k = 0; k < items.Length; k++)
+					items[k].SetObject(Tag.String, Character(s[k]));
+
+				from = Value.Of(MakeArray(items, items.Length));
 			}
 
 			JsObject o = ObjectOf(ref from);

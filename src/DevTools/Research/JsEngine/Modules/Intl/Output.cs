@@ -34,12 +34,23 @@ namespace JsEngine
 
 		public static string NameOf(Field field) { return s_Fields[(int)field]; }
 
+		const int MostKept = 4096;
+
+		public long Bytes { get { return 2L * Text.Length + 32L * Marks.Items.Length; } }
+
 		public void Clear()
 		{
+			// What one long text needed is not kept for the short ones.
+			if (Text.Length > MostKept)
+				Text = new char[64];
+
 			Length = 0;
 			Source = 0;
 			Unit = null;
 			Marks.Clear();
+
+			if (Marks.Items.Length > MostKept)
+				Marks.Items = new Mark[64];
 		}
 
 		// Spaces and marks for the direction around a sign or a unit are parts of their own.

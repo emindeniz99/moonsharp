@@ -6,7 +6,7 @@ namespace JsEngine
 	// Intl.RelativeTimeFormat: "in 3 days", "yesterday".
 	sealed partial class IntlLibrary
 	{
-		sealed class RelativeTimeFormat
+		sealed class RelativeTimeFormat : IntlData
 		{
 			public string Locale;
 			public LocaleData Data;

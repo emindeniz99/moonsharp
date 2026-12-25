@@ -56,7 +56,7 @@ namespace JsEngine
 					p.Compact.Prepare(m_Languages);
 				}
 
-				return Give(to, shape, p, 200);
+				return Give(to, shape, p, p.Compact != null ? 1300 : 200);
 			}, out proto);
 			shape = R.NewRoot(proto);
 			owner = proto;

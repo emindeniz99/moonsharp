@@ -3,8 +3,21 @@ using System.Collections.Generic;
 
 namespace JsEngine
 {
+	// What is behind an object of Intl, for the memory limit.
+	class IntlData : IHeld
+	{
+		public int Bytes;
+		public JsFunction Bound; // what the getter format gives
+
+		public void Visit(MemoryMeter meter)
+		{
+			meter.Count(Bytes);
+			meter.Add(Bound);
+		}
+	}
+
 	// Intl, by https://tc39.es/ecma402/ : the operations here have the names of that text where they do the same.
-	sealed partial class IntlLibrary
+	sealed partial class IntlLibrary : IHeld
 	{
 		readonly Runtime R;
 		readonly Languages m_Languages;
@@ -15,6 +28,7 @@ namespace JsEngine
 		JsObject m_Intl;
 		Shape m_Plain; // of the objects that scripts get
 		string m_Default;
+		long m_Held; // bytes of texts that a function here has only in C# while it calls scripts. It puts back what was here before when it ends.
 
 		public IntlLibrary(Runtime runtime, string[] files)
 		{
@@ -47,6 +61,15 @@ namespace JsEngine
 			SetupDisplayNames();
 			SetupDurationFormat();
 			SetupTexts();
+		}
+
+		// The target of most functions of Intl, which the meter finds behind them.
+		public void Visit(MemoryMeter meter) { meter.Count(m_Held + m_Output.Bytes + m_Digits.Bytes + m_End.Bytes); }
+
+		bool Hold(long bytes)
+		{
+			m_Held += bytes;
+			return R.Room(bytes);
 		}
 
 		const Flags Hidden = Flags.Writable | Flags.Configurable;
@@ -91,8 +114,9 @@ namespace JsEngine
 
 		bool FailThis(string name, int at) { return R.FailType("Method Intl." + name + " called on incompatible receiver " + R.TextOf(R.Stack[at])); }
 
-		bool Give(int to, Shape shape, object data, int bytes)
+		bool Give(int to, Shape shape, IntlData data, int bytes)
 		{
+			data.Bytes = bytes;
 			R.Charge(PlainObject.Bytes + bytes);
 			return R.Return(to, new PlainObject(shape) { Data = data });
 		}
@@ -112,8 +136,7 @@ namespace JsEngine
 			for (int k = 0; k < items.Length; k++)
 				items[k] = Value.Of(list[k]);
 
-			R.Charge(JsArray.Bytes + 80 * items.Length);
-			return R.Return(to, R.MakeArray(items, items.Length));
+			return R.Work(8 * items.Length) && R.Room(JsArray.Bytes + 80 * items.Length) && R.Return(to, R.MakeArray(items, items.Length));
 		}
 
 		PlainObject NewObject()
@@ -278,6 +301,14 @@ namespace JsEngine
 		// CanonicalizeLocaleList.
 		bool Locales(Value given, out List<string> list)
 		{
+			long held = m_Held;
+			bool ok = ReadLocales(given, out list);
+			m_Held = held;
+			return ok;
+		}
+
+		bool ReadLocales(Value given, out List<string> list)
+		{
 			list = new List<string>();
 
 			if (given.IsUndefined)
@@ -352,7 +383,7 @@ namespace JsEngine
 			LanguageTag tag = DataOf<LanguageTag>(v);
 			string text = tag != null ? tag.ToString() : null;
 
-			if (text == null && !CanonicalTag(v, out text))
+			if (text == null && !CanonicalTag(v, out text) || !R.Work(list.Count) || !Hold(64 + 2L * text.Length))
 				return false;
 
 			if (!list.Contains(text))
@@ -361,12 +392,15 @@ namespace JsEngine
 			return true;
 		}
 
+		// Its parts are texts of their own for a moment.
+		bool RoomForTag(string text) { return R.Work(text.Length) && R.Room(32L * text.Length); }
+
 		bool CanonicalTag(Value v, out string canonical)
 		{
 			string text = R.ToText(ref v);
 			canonical = null;
 
-			if (text == null || !R.Work(text.Length))
+			if (text == null || !RoomForTag(text))
 				return false;
 
 			LanguageTag tag = LanguageTag.Parse(text);
@@ -483,6 +517,9 @@ namespace JsEngine
 
 			if (value == null)
 				return true;
+
+			if (!RoomForTag(value))
+				return false;
 
 			if (!LanguageTag.IsType(value))
 				return FailRange("Invalid " + name + " : " + Runtime.Shortened(value));

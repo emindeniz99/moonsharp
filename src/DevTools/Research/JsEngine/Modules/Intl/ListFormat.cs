@@ -6,7 +6,7 @@ namespace JsEngine
 	// Intl.ListFormat: "A, B, and C".
 	sealed partial class IntlLibrary
 	{
-		sealed class ListFormat
+		sealed class ListFormat : IntlData
 		{
 			public string Locale;
 			public int Type, Width;
@@ -78,6 +78,14 @@ namespace JsEngine
 			if (!Texts(R.Argument(at, n, 0), out items))
 				return false;
 
+			long length = 0;
+
+			foreach (string item in items)
+				length += item.Length + 16;
+
+			if (!R.RoomForText(length))
+				return false;
+
 			m_Output.Clear();
 			Join(self, items, m_Output);
 			return true;
@@ -86,8 +94,15 @@ namespace JsEngine
 		// StringListFromIterable.
 		bool Texts(Value given, out List<string> list)
 		{
+			long held = m_Held;
+			bool ok = ReadTexts(given, out list);
+			m_Held = held;
+			return ok;
+		}
+
+		bool ReadTexts(Value given, out List<string> list)
+		{
 			int own, step;
-			long length = 0;
 			list = new List<string>();
 
 			if (given.IsUndefined)
@@ -112,10 +127,9 @@ namespace JsEngine
 				}
 
 				string text = R.ToText(ref v);
-				length += text.Length;
 				list.Add(text);
 
-				if (!R.Work(8) || !R.Room(64) || !R.RoomForText(2 * length))
+				if (!R.Work(8) || !Hold(64 + 2L * text.Length))
 					return false;
 			}
 

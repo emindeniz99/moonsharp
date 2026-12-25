@@ -11,7 +11,7 @@ namespace JsEngine
 	enum Priority { Auto, MorePrecision, LessPrecision }
 
 	// How many digits a number gets, for NumberFormat and PluralRules.
-	class DigitOptions
+	class DigitOptions : IntlData
 	{
 		public int LeastWhole = 1, LeastDecimals, MostDecimals = 3, LeastDigits, MostDigits; // LeastDigits 0: they do not count
 		public bool HasDecimals = true;

@@ -6,18 +6,13 @@ namespace JsEngine
 	// Intl.NumberFormat, and toLocaleString of numbers.
 	sealed partial class IntlLibrary
 	{
-		sealed class NumberFormat : IHeld
+		sealed class NumberFormat : IntlData
 		{
+			public IntlLibrary Library;
 			public NumberFormatter Formatter;
-			public JsFunction Bound; // what the getter format gives
 
-			public const int Bytes = 1200;
-
-			public void Visit(MemoryMeter meter)
-			{
-				meter.Count(Bytes);
-				meter.Add(Bound);
-			}
+			// The function that the getter format gives. It is one of this object, so that the meter finds the object behind it.
+			public bool Format(Runtime r, int at, int n, int to) { return Library.ToNumeric(r.Argument(at, n, 0), Library.m_Digits) && Library.FormatNumber(Formatter, to); }
 		}
 
 		JsObject m_NumberFormatProto;
@@ -41,7 +36,7 @@ namespace JsEngine
 				Value self = r.Stack[at];
 				bool isNew = r.NewTarget != null;
 
-				if (isNew && !r.ReadPrototype(m_NumberFormatProto) || !NewNumberFormatter(r.Argument(at, n, 0), r.Argument(at, n, 1), out f) || !Give(to, m_NumberFormats, new NumberFormat { Formatter = f }, NumberFormat.Bytes))
+				if (isNew && !r.ReadPrototype(m_NumberFormatProto) || !NewNumberFormatter(r.Argument(at, n, 0), r.Argument(at, n, 1), out f) || !Give(to, m_NumberFormats, new NumberFormat { Library = this, Formatter = f }, 1200))
 					return false;
 
 				return isNew || Chain(self, m_NumberFormatProto, to);
@@ -60,7 +55,7 @@ namespace JsEngine
 				if (self.Bound == null)
 				{
 					r.Charge(JsFunction.Bytes + 64);
-					self.Bound = new JsFunction { Name = "", Length = 1, Native = (r1, at1, n1, to1) => ToNumeric(r1.Argument(at1, n1, 0), m_Digits) && FormatNumber(self.Formatter, to1) };
+					self.Bound = new JsFunction { Name = "", Length = 1, Native = self.Format };
 				}
 
 				return r.Return(to, self.Bound);
@@ -183,7 +178,7 @@ namespace JsEngine
 		}
 
 		// A text or a big integer can have any number of digits.
-		bool RoomFor(Digits d) { return !d.IsFinite || R.Room(16L * (Math.Abs((long)d.Point) + d.Count)) && R.Work(8 * (Math.Abs(d.Point) + d.Count)); }
+		bool RoomFor(Digits d) { return !d.IsFinite || R.Room(16L * (Math.Abs((long)d.Point) + d.Count)) && R.Work((int)Math.Min(8L * (Math.Abs((long)d.Point) + d.Count), int.MaxValue)); }
 
 		bool FormatNumber(NumberFormatter f, int to)
 		{

@@ -7,18 +7,12 @@ namespace JsEngine
 	// Intl.DateTimeFormat, and toLocaleString of dates.
 	sealed partial class IntlLibrary
 	{
-		sealed class DateTimeFormat : IHeld
+		sealed class DateTimeFormat : IntlData
 		{
+			public IntlLibrary Library;
 			public DateTimeFormatter Formatter;
-			public JsFunction Bound;
 
-			public const int Bytes = 1000;
-
-			public void Visit(MemoryMeter meter)
-			{
-				meter.Count(Bytes);
-				meter.Add(Bound);
-			}
+			public bool Format(Runtime r, int at, int n, int to) { return Library.FormatDate(Formatter, r.Argument(at, n, 0)) && Library.GiveText(to, Library.m_Output); }
 		}
 
 		// What a caller wants when the options name no part of a date: Date.prototype.toLocaleTimeString wants the time.
@@ -46,7 +40,7 @@ namespace JsEngine
 				bool isNew = r.NewTarget != null;
 
 				if (isNew && !r.ReadPrototype(m_DateTimeFormatProto) || !NewDateTimeFormatter(r.Argument(at, n, 0), r.Argument(at, n, 1), Wants.Both, Wants.Date, out f)
-					|| !Give(to, m_DateTimeFormats, new DateTimeFormat { Formatter = f }, DateTimeFormat.Bytes))
+					|| !Give(to, m_DateTimeFormats, new DateTimeFormat { Library = this, Formatter = f }, 1000))
 					return false;
 
 				return isNew || Chain(self, m_DateTimeFormatProto, to);
@@ -65,7 +59,7 @@ namespace JsEngine
 				if (self.Bound == null)
 				{
 					r.Charge(JsFunction.Bytes + 64);
-					self.Bound = new JsFunction { Name = "", Length = 1, Native = (r1, at1, n1, to1) => FormatDate(self.Formatter, r1.Argument(at1, n1, 0)) && GiveText(to1, m_Output) };
+					self.Bound = new JsFunction { Name = "", Length = 1, Native = self.Format };
 				}
 
 				return r.Return(to, self.Bound);

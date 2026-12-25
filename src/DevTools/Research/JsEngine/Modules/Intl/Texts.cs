@@ -63,6 +63,7 @@ namespace JsEngine
 				return R.Return(to, "");
 
 			var b = new StringBuilder();
+			long held = m_Held;
 			int joining = m_Joining.Count;
 			bool ok = true;
 			m_Joining.Add(o);
@@ -73,7 +74,7 @@ namespace JsEngine
 				string one = null;
 				int place;
 				Name name;
-				ok = R.Work(8) && R.RoomForText(b.Length) && R.KeyOf(ref key, true, out place, out name) && Get(self, place, name, out item);
+				ok = R.Work(8) && Hold(2) && R.KeyOf(ref key, true, out place, out name) && Get(self, place, name, out item);
 
 				if (ok && k > 0)
 					b.Append(',');
@@ -97,7 +98,7 @@ namespace JsEngine
 				if (ok)
 				{
 					item = R.Stack[c];
-					ok = (one = R.ToText(ref item)) != null && R.RoomForText((long)b.Length + one.Length);
+					ok = (one = R.ToText(ref item)) != null && Hold(2L * one.Length) && (b.Length < 1 << 28 || R.RoomForText((long)b.Length + one.Length));
 				}
 
 				if (ok)
@@ -105,7 +106,8 @@ namespace JsEngine
 			}
 
 			m_Joining.Cut(joining);
-			return ok && R.Return(to, b.ToString());
+			m_Held = held;
+			return ok && R.RoomForText(b.Length) && R.Return(to, b.ToString());
 		}
 
 		// ---- upper and lower case ----

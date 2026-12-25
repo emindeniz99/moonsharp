@@ -28,8 +28,13 @@ namespace JsEngine
 			Read(text.Slice(0, Numerals.Write(Math.Abs(d), text)));
 		}
 
+		public long Bytes { get { return 2L * Items.Length; } }
+
 		public void Clear(bool isNegative)
 		{
+			if (Items.Length > 4096)
+				Items = new char[32];
+
 			Count = Point = 0;
 			IsNegative = isNegative;
 			IsNaN = IsInfinite = false;

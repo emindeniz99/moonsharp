@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace JsEngine
 {
 	// A language tag, en-US-u-hc-h12, in its parts and in the one form that the standard wants. https://unicode.org/reports/tr35/#Unicode_locale_identifier
-	sealed class LanguageTag
+	sealed class LanguageTag : IntlData
 	{
 		public string Language, Script = "", Region = "";
 		public List<string> Variants = new List<string>();
@@ -12,6 +13,9 @@ namespace JsEngine
 		public List<string> Attributes = new List<string>();
 		public List<string> Keys = new List<string>(), Values = new List<string>(); // of u: ca, gregory
 		bool m_HasUnicode;
+
+		// Each of them is compared with all others, and no real tag has more than two. ICU has a limit too, near thirty.
+		public const int MostVariants = 32;
 
 		// Null: this is no tag.
 		public static LanguageTag Parse(string s)
@@ -114,7 +118,7 @@ namespace JsEngine
 
 			for (; at < parts.Length && IsVariant(parts[at]); at++)
 			{
-				if (Variants.Contains(parts[at]))
+				if (Variants.Count == MostVariants || Variants.Contains(parts[at]))
 					return false;
 
 				Variants.Add(parts[at]);
@@ -133,8 +137,7 @@ namespace JsEngine
 				if (parts[at].Length > 8)
 					return false;
 
-				if (!Attributes.Contains(parts[at]))
-					Attributes.Add(parts[at]);
+				Attributes.Add(parts[at]);
 			}
 
 			while (at < parts.Length && parts[at].Length == 2)
@@ -214,7 +217,7 @@ namespace JsEngine
 				Values[k] = NameOf(tags, "u.", Keys[k], Values[k]);
 
 			SortKeys();
-			Attributes.Sort(string.CompareOrdinal);
+			SortAttributes();
 
 			for (int k = 0; k < Extensions.Count; k++)
 				if (Extensions[k][0] == 't')
@@ -245,6 +248,19 @@ namespace JsEngine
 			return value == "true" && letter == "u." ? "" : value;
 		}
 
+		// Each of them once.
+		void SortAttributes()
+		{
+			int count = 0;
+			Attributes.Sort(string.CompareOrdinal);
+
+			for (int k = 0; k < Attributes.Count; k++)
+				if (k == 0 || Attributes[k] != Attributes[k - 1])
+					Attributes[count++] = Attributes[k];
+
+			Attributes.RemoveRange(count, Attributes.Count - count);
+		}
+
 		void SortKeys()
 		{
 			for (int k = 1; k < Keys.Count; k++)
@@ -264,13 +280,13 @@ namespace JsEngine
 			int at = 1;
 			var start = new LanguageTag();
 			var fields = new List<string>();
-			string text = "t";
+			var text = new StringBuilder("t");
 
 			if (IsLanguage(parts[1]))
 			{
 				start.ReadStart(parts, ref at);
 				start.Canonicalize(tags);
-				text += "-" + start.Start().ToLowerInvariant();
+				text.Append('-').Append(start.Start().ToLowerInvariant());
 			}
 
 			while (at < parts.Length)
@@ -282,9 +298,9 @@ namespace JsEngine
 			fields.Sort(string.CompareOrdinal);
 
 			foreach (string field in fields)
-				text += "-" + field;
+				text.Append('-').Append(field);
 
-			return text;
+			return text.ToString();
 		}
 
 		void Rename(LocaleLines tags)
@@ -477,31 +493,40 @@ namespace JsEngine
 
 		public override string ToString()
 		{
-			string s = Start(), unicode = "";
-
-			if (m_HasUnicode)
-			{
-				unicode = "-u";
-
-				foreach (string attribute in Attributes)
-					unicode += "-" + attribute;
-
-				for (int k = 0; k < Keys.Count; k++)
-					unicode += "-" + Keys[k] + (Values[k].Length > 0 ? "-" + Values[k] : "");
-			}
+			var s = new StringBuilder(Start());
+			bool isLeft = m_HasUnicode;
 
 			foreach (string extension in Extensions)
 			{
-				if (unicode.Length > 0 && (extension[0] > 'u' || extension[0] == 'x'))
+				if (isLeft && (extension[0] > 'u' || extension[0] == 'x'))
 				{
-					s += unicode;
-					unicode = "";
+					AddUnicode(s);
+					isLeft = false;
 				}
 
-				s += "-" + extension;
+				s.Append('-').Append(extension);
 			}
 
-			return s + unicode;
+			if (isLeft)
+				AddUnicode(s);
+
+			return s.ToString();
+		}
+
+		void AddUnicode(StringBuilder s)
+		{
+			s.Append("-u");
+
+			foreach (string attribute in Attributes)
+				s.Append('-').Append(attribute);
+
+			for (int k = 0; k < Keys.Count; k++)
+			{
+				s.Append('-').Append(Keys[k]);
+
+				if (Values[k].Length > 0)
+					s.Append('-').Append(Values[k]);
+			}
 		}
 	}
 }

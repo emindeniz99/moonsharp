@@ -6,7 +6,7 @@ namespace JsEngine
 	// Intl.DisplayNames: the names of languages, regions, scripts, currencies, calendars and parts of a date. Without the file with the names of a language the codes come back.
 	sealed partial class IntlLibrary
 	{
-		sealed class DisplayNames
+		sealed class DisplayNames : IntlData
 		{
 			public string Locale;
 			public LocaleData Data;
@@ -95,6 +95,9 @@ namespace JsEngine
 		bool CodeOf(int type, ref string code)
 		{
 			bool isOne;
+
+			if (!RoomForTag(code))
+				return false;
 
 			switch (type)
 			{

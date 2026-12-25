@@ -9,7 +9,7 @@ namespace JsEngine
 		// How each unit is written. The first three are widths, and Fractional is a part of the unit before: 7.008 seconds.
 		enum UnitStyle { Long, Short, Narrow, Numeric, TwoDigit, Fractional }
 
-		sealed class DurationFormat
+		sealed class DurationFormat : IntlData
 		{
 			public string Locale, System, Colon;
 			public LocaleData Data;
@@ -35,7 +35,7 @@ namespace JsEngine
 			JsObject all = Class("DurationFormat", false, (r, at, n, to) =>
 			{
 				DurationFormat f;
-				return r.ReadPrototype(owner) && NewDurationFormat(r.Argument(at, n, 0), r.Argument(at, n, 1), out f) && Give(to, shape, f, 2000);
+				return r.ReadPrototype(owner) && NewDurationFormat(r.Argument(at, n, 0), r.Argument(at, n, 1), out f) && Give(to, shape, f, 700);
 			}, out proto);
 			shape = R.NewRoot(proto);
 			owner = proto;
@@ -407,6 +407,8 @@ namespace JsEngine
 				}
 
 				formatter.Prepare(m_Languages);
+				f.Bytes += 1000;
+				R.Charge(1000);
 			}
 
 			string digits = nanos.ToString();

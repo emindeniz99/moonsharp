@@ -133,7 +133,7 @@ namespace JsEngine
 			});
 		}
 
-		bool GiveLocale(LanguageTag tag, int to) { return Give(to, m_Locales, tag, 400); }
+		bool GiveLocale(LanguageTag tag, int to) { return Give(to, m_Locales, tag, 300 + 60 * tag.Attributes.Count + 100 * tag.Keys.Count); }
 
 		bool GiveOne(string text, int to) { return GiveList(new List<string> { text }, to); }
 
@@ -172,7 +172,7 @@ namespace JsEngine
 			else if ((text = R.ToText(ref given)) == null)
 				return false;
 
-			if (!CoerceOptions(givenOptions, out options) || !R.Work(text.Length))
+			if (!CoerceOptions(givenOptions, out options) || !RoomForTag(text))
 				return false;
 
 			if ((tag = LanguageTag.Parse(text)) == null)
@@ -238,7 +238,7 @@ namespace JsEngine
 
 		bool Part(Value options, string name, Func<string, bool> isOne, out string text)
 		{
-			return Option(options, name, null, null, out text) && (text == null || isOne(text) || FailRange("Incorrect locale information provided"));
+			return Option(options, name, null, null, out text) && (text == null || RoomForTag(text) && isOne(text) || FailRange("Incorrect locale information provided"));
 		}
 
 		static bool AreVariants(string s)
@@ -247,7 +247,7 @@ namespace JsEngine
 
 			foreach (string variant in s.ToLowerInvariant().Split('-'))
 			{
-				if (!LanguageTag.IsVariant(variant) || seen.Contains(variant))
+				if (seen.Count == LanguageTag.MostVariants || !LanguageTag.IsVariant(variant) || seen.Contains(variant))
 					return false;
 
 				seen.Add(variant);

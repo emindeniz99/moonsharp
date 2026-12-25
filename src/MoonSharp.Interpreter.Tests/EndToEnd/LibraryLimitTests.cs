@@ -70,8 +70,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Limits_PatternsCountEachLookAtALongSetOrCapture()
 		{
-			// A set of 100,000 characters for each of 1,000 of the subject.
-			string set = "s = ('b'):rep(1000) p = '^[' .. ('a'):rep(1e5) .. 'b]'";
+			// A set of 100,000 characters for each of 1,000 of the subject. The matcher has a table for those up to 255.
+			string set = "s = ('€'):rep(1000) p = '^[' .. ('a'):rep(1e5) .. '€]'";
 			AssertLooks(1000, set, "s:find(p .. '-c')");
 			AssertLooks(1000, set, "s:find(p .. '*c')");
 
@@ -128,8 +128,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertRefusedEarly(1, "", "string.pack('c400000000', 'x')");
 			AssertRefusedEarly(12, "s = ('x'):rep(1e5) t = {} for i = 1, 200 do t[i] = s end f = ('z'):rep(200)", "string.pack(f, table.unpack(t))");
 			AssertRefusedEarly(12, "s = ('x'):rep(9e5)", "string.unpack(('b'):rep(9e5), s)");
-			AssertRefusedEarly(2, "s = ('x'):rep(9e5)", "s:byte(1, -1)");
-			AssertRefusedEarly(2, "s = ('x'):rep(9e5)", "s:byte(1, -1)", LuaVersion.Lua52);
+			AssertRefusedEarly(2, "s = ('x'):rep(9e5)", "local t = { s:byte(1, -1) }"); // nothing is made when nobody wants it
+			AssertRefusedEarly(2, "s = ('x'):rep(9e5)", "local t = { s:byte(1, -1) }", LuaVersion.Lua52);
 			AssertRefusedEarly(2, "s = ('x'):rep(9e5)", "s:unicode(1, -1)", LuaVersion.Lua52);
 			AssertRefusedEarly(12, "s = ('x'):rep(9e5)", "utf8.codepoint(s, 1, -1)");
 			AssertRefusedEarly(400, "f = ('%c'):rep(5e5)", "os.date(f)");

@@ -74,7 +74,7 @@ namespace MoonSharp.Interpreter.Interop
 		/// <param name="accessMode">The <see cref="InteropAccessMode" /> </param>
 		public FieldMemberDescriptor(FieldInfo fi, InteropAccessMode accessMode)
 		{
-			if (Script.GlobalOptions.Platform.IsRunningOnAOT() || fi.FieldType.IsPointer)
+			if (CompiledAccess.IsOff || fi.FieldType.IsPointer)
 				accessMode = InteropAccessMode.Reflection;
 
 			m_IsSubclass = GetType() != typeof(FieldMemberDescriptor);
@@ -166,6 +166,7 @@ namespace MoonSharp.Interpreter.Interop
 
 		internal void OptimizeGetter()
 		{
+#if !ENABLE_IL2CPP // CompiledAccess.IsOff
 			if (this.IsConst)
 				return;
 
@@ -193,15 +194,19 @@ namespace MoonSharp.Interpreter.Interop
 					Interlocked.Exchange(ref m_OptimizedGetter, lambda.Compile());
 				}
 			}
+#endif
 		}
 
+#if !ENABLE_IL2CPP
 		private Expression Access(Expression instance)
 		{
 			return Expression.Field(IsStatic ? null : instance, FieldInfo);
 		}
+#endif
 
 		internal void OptimizeSetter()
 		{
+#if !ENABLE_IL2CPP // CompiledAccess.IsOff
 			if (IsConst || IsReadonly)
 				return;
 
@@ -218,6 +223,7 @@ namespace MoonSharp.Interpreter.Interop
 				var store = Expression.Assign(Access(CompiledAccess.Instance(obj, FieldInfo.DeclaringType)), Expression.Convert(val, FieldInfo.FieldType));
 				Interlocked.Exchange(ref m_OptimizedSetter, Expression.Lambda<Action<object, object>>(store, obj, val).Compile());
 			}
+#endif
 		}
 
 		/// <summary>
@@ -262,9 +268,11 @@ namespace MoonSharp.Interpreter.Interop
 
 		private void OptimizeUnboxedSetter()
 		{
+#if !ENABLE_IL2CPP // CompiledAccess.IsOff
 			using (PerformanceStatistics.StartGlobalStopwatch(PerformanceCounter.AdaptersCompilation))
 				Interlocked.Exchange(ref m_UnboxedSetter, CompiledAccess.CompileSetter(FieldInfo.FieldType,
 					(obj, x) => Expression.Assign(Access(CompiledAccess.Instance(obj, FieldInfo.DeclaringType)), x)));
+#endif
 		}
 
 		private void CheckWrite(object obj)

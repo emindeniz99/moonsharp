@@ -85,7 +85,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [A debugger hears of C# exceptions](#a-debugger-hears-of-c-exceptions)
 
 </details>
-<details><summary><b>Limits, memory and threads</b> (33)</summary>
+<details><summary><b>Limits, memory and threads</b> (34)</summary>
 
 - [Native recursion is limited to 200 levels and fails with an error](#native-recursion-is-limited-to-200-levels-and-fails-with-an-error)
 - [Metamethods nest 200 levels deep and return one value](#metamethods-nest-200-levels-deep-and-return-one-value)
@@ -120,6 +120,7 @@ A script sorts the entries by the words in their headings. If you do not find on
 - [The memory limit counts all strings from C# and what a chunk keeps](#the-memory-limit-counts-all-strings-from-c-and-what-a-chunk-keeps)
 - [Failed loads, empty matches and long JSON strings count as work](#failed-loads-empty-matches-and-long-json-strings-count-as-work)
 - [`json.serialize` asks the interrupt handler between values](#jsonserialize-asks-the-interrupt-handler-between-values)
+- [Tables take less memory, and the memory limit counts less for them](#tables-take-less-memory-and-the-memory-limit-counts-less-for-them)
 
 </details>
 <details><summary><b>Modules: load and require</b> (10)</summary>
@@ -797,6 +798,8 @@ instead of refusing. It now reads `RuntimeFeature.IsDynamicCodeSupported`
 where the runtime has it, and returns true on NativeAOT. There, as on IL2CPP,
 every descriptor uses `InteropAccessMode.Reflection` whatever mode was asked
 for, `_MOONSHARP.is_aot` is true and the platform name ends in `.aot`.
+An IL2CPP player has no code for the other modes any more, so there it is `Reflection` also when an
+`IPlatformAccessor` of the host says that the platform is not AOT.
 Affected: hosts published with NativeAOT that checked these values or
 counted adapter compilations.
 

@@ -1,0 +1,210 @@
+using System;
+using System.Linq;
+using Foreign;
+using Game;
+using JsEngine;
+using JsEngine.Generated;
+
+static class Program
+{
+	static int s_Bad, s_All;
+
+	static JsScript Make()
+	{
+		var script = new JsScript();
+		JsExports.AddTo(script);
+		return script;
+	}
+
+	static void Equal(string what, object got, object wanted)
+	{
+		s_All++;
+
+		if (!Equals(got, wanted))
+		{
+			s_Bad++;
+			Console.WriteLine("FAILED " + what + "\n  got    " + got + "\n  wanted " + wanted);
+		}
+	}
+
+	static JsScript s_Script;
+
+	static void Js(string code, string wanted)
+	{
+		string got;
+
+		try { got = s_Script.Run(code); }
+		catch (JsException e) { got = "uncaught " + e.Message; }
+
+		Equal(code, got, wanted);
+	}
+
+	// What a script catches.
+	static void Error(string code, string wanted)
+	{
+		Js("(() => { try { " + code + "; return 'no error'; } catch (e) { return e.constructor.name + ': ' + e.message + (e.stack && e.stack.includes('.cs') ? ' WITH C# TRACE' : ''); } })()", wanted);
+	}
+
+	static string Thrown(Action a)
+	{
+		try { a(); return "nothing"; }
+		catch (JsException e) { return e.Message; }
+		catch (Exception e) { return e.GetType().Name + ": " + e.Message; }
+	}
+
+	static void Allocates(string what, Action once, long most)
+	{
+		for (int k = 0; k < 200; k++) once();
+
+		long before = GC.GetAllocatedBytesForCurrentThread();
+		for (int k = 0; k < 1000; k++) once();
+		long each = (GC.GetAllocatedBytesForCurrentThread() - before) / 1000;
+		Console.WriteLine("  bytes for one: " + what + " " + each);
+		Equal(what + " allocates at most " + most, each <= most, true);
+	}
+
+	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	static WeakReference See(OfEnemy f)
+	{
+		var enemy = new Enemy();
+		f(enemy);
+		return new WeakReference(enemy);
+	}
+
+	static int Main()
+	{
+		s_Script = Make();
+		var enemy = new Enemy { Name = "orc" };
+		s_Script.Set("e", enemy);
+		s_Script.Set("u", new Unit());
+
+		// members
+		Js("e.hp", "100"); Js("e.hp = 90; e.hp", "90"); Js("e.name", "orc"); Js("e.name = null; e.name", "null");
+		Js("e.speed = 1.5; e.speed", "1.5"); Js("e.zero()", "0"); Js("e.add(1, 2)", "3"); Js("e.sum4(1, 2, 3, 4)", "10");
+		Js("e.strike(10)", "80"); Js("e.speak() + ',' + u.speak()", "enemy speaks,unit speaks");
+		Js("e.mood = Mood.Angry; e.mood", "5"); Js("Enemy.limit", "9"); Js("Enemy.twice(4)", "8");
+		Js("e instanceof Enemy && e instanceof Unit && !(u instanceof Enemy)", "true");
+		Js("e.big(false)", "1099511627776"); Js("e.unsigned(4294967295)", "4294967295");
+		Js("typeof e.secret + typeof e.inside + typeof e.hit", "undefinedundefinedundefined");
+
+		Js("Object.prototype.toString.call(e) + JSON.stringify(new Vector3(1, 2, 3))", "[object Enemy]{\"x\":1,\"y\":2,\"z\":3}");
+		Error("e.add.call(new Map(), 1, 2)", "TypeError: Enemy.add was called on something that is no Enemy");
+		Error("e.target = new Map()", "TypeError: Enemy.target wants a Enemy as argument 1, not a Map");
+
+		// objects
+		Js("n = new Enemy('new'); n.name + Enemy.made", "new2");
+		Js("e.target = n; e.target === n && e.target.target === null", "true");
+		Js("e.loose === e.loose && e.loose.n", "0"); Js("Enemy.boss = e; Enemy.boss === e", "true");
+		Js("Enemy.boss = null; Enemy.boss", "null");
+		s_Script.Set("h", new Hidden());
+		Js("h instanceof Enemy && h.extra === undefined", "true"); // what is not exported looks like its base class
+
+		// overloads and defaults
+		Js("[e.which(1), e.which(1.5), e.which('a'), e.which(true), e.which(u), e.which(e), e.which(new Vector3(1,2,3)), e.which({x:1,y:2,z:3}), e.which(1,2)].join()", "int,double,string,bool,Unit,Enemy,Vector3,Vector3,int,int");
+		Js("e.say('a') + e.say('a', 3) + e.say('a', undefined, true)", "a2a3a2!");
+		Error("e.which()", "TypeError: Enemy.which cannot be called with ()");
+		Error("e.which(Symbol())", "TypeError: Enemy.which cannot be called with (an object)");
+
+		// structs
+		Js("v = new Vector3(1, 2, 3); v.x += 1; [v.x, v.y, v.z].join()", "2,2,3");
+		Js("e.position = v; v.x = 50; e.position.x", "2");
+		Js("e.move({x: 1, y: 1, z: 1}).x", "3"); Js("Vector3.dot(v, Vector3.up)", "2");
+		Js("Vector3.add(v, v).x + Vector3.multiply(v, 2).y", "104");
+		Js("v.set(3, 4, 0); v.magnitude", "5"); Js("Object.keys(v).join()", "x,y,z");
+		Js("let to = new Vector3(); Vector3.add(v, v, to) === to && to.x", "6");
+		Error("e.position = 3", "TypeError: Enemy.position wants a Vector3, or an object with x, y, z as argument 1, not 3");
+		Error("e.position = {x: 1}", "TypeError: y of a Vector3 has to be a number");
+		Error("v.x = 'a'; v.magnitude", "TypeError: x of a Vector3 has to be a number");
+
+		// wrong use is a TypeError
+		Error("e.add(1)", "TypeError: Enemy.add wants a whole number of 32 bits as argument 2, not nothing");
+		Error("e.add('1', 2)", "TypeError: Enemy.add wants a whole number of 32 bits as argument 1, not a text");
+		Error("e.add(1.5, 2)", "TypeError: Enemy.add wants a whole number of 32 bits as argument 1, not 1.5");
+		Error("e.add(NaN, 2)", "TypeError: Enemy.add wants a whole number of 32 bits as argument 1, not NaN");
+		Error("e.add(4294967296, 2)", "TypeError: Enemy.add wants a whole number of 32 bits as argument 1, not 4294967296");
+		Error("e.small(256)", "TypeError: Enemy.small wants a whole number from 0 to 255 as argument 1, not 256");
+		Error("e.target = u", "TypeError: Enemy.target wants a Enemy as argument 1, not a Unit");
+		Error("e.target = {}", "TypeError: Enemy.target wants a Enemy as argument 1, not an object");
+		Error("e.add.call({}, 1, 2)", "TypeError: Enemy.add was called on something that is no Enemy");
+		Error("e.add.call(u, 1, 2)", "TypeError: Enemy.add was called on something that is no Enemy");
+		Error("e.add.call([1], 1, 2)", "TypeError: Enemy.add was called on something that is no Enemy");
+		Error("let f = e.add; f(1, 2)", "TypeError: Enemy.add was called on something that is no Enemy");
+		Error("e.target = [1]", "TypeError: Enemy.target wants a Enemy as argument 1, not an array");
+		Error("e.which([1])", "TypeError: Enemy.which cannot be called with (an array)");
+		Error("e.position = [1]", "TypeError: Enemy.position wants a Vector3, or an object with x, y, z as argument 1, not an array");
+		Error("Enemy()", "TypeError: Class constructor Enemy cannot be invoked without 'new'");
+		Error("Object.create(e).hp", "TypeError: Unit.hp was called on something that is no Unit");
+		Error("e.big(true)", "RangeError: Enemy.big gave 9223372036854775807, which a number cannot hold");
+		Error("class X extends Enemy { constructor() { super('x'); } } let q = new X(); if (q.name !== 'x') throw new Error(q.name)", "no error");
+		Js("class Boss extends Enemy { #rage = 2; constructor() { super('b'); this.level = 3; } get power() { return this.level * this.#rage + this.add(1, 1); } } b = new Boss(); [b.power, b instanceof Boss, b.name, b === (e.target = b, e.target)].join()", "8,true,b,true");
+		Error("e[0] = 1", "TypeError: elements of an object of this kind are not there yet"); Error("(() => { 'use strict'; e.hpp = 1; })()", "TypeError: Cannot add property hpp, object is not extensible");
+
+		// exceptions of C#
+		Error("e.throw('message of C#')", "Error: message of C#"); Error("e.broken", "Error: broken getter");
+		Js("e.add(2, 2)", "4");
+
+		// functions of the script in C#
+		Js("let sum = 0; e.each(4, i => { sum += i; }); sum", "6"); Js("e.ask(x => x * 2, 21)", "42");
+		Error("e.each(1, () => { throw new RangeError('through C#'); })", "RangeError: through C#");
+		Js("(() => { const o = {a: 1}; try { e.each(1, () => { throw o; }); } catch (x) { return x === o; } })()", "true");
+		Error("e.ask(x => 'text', 1)", "TypeError: the function  did not return a whole number from -2147483648 to 2147483647 but text");
+		Error("e.each(1, 5)", "TypeError: Enemy.each wants a function as argument 2, not 5");
+		Js("let died = 0; const off = e.onDied(d => { died += d; }); e.hp = 1; e.strike(5); off(); e.strike(5); died", "5");
+
+		// from C#
+		s_Script.Run("add = function(a, b) { return a + b } ; move = function(v) { v.x += 1; return v } ; hp = function(e) { return e.hp } ; choose = function(a, b) { return b }"
+			+ "; say = function(s) { return s + '!' } ; not = function(b) { return !b } ; fail = function() { throw new TypeError('from the script') } ; forever = function() { for (;;) {} } ; text = function() { return 'x' }"
+			+ "; deep = function(n) { return n === 0 ? 0 : 1 + e.ask(deep, n - 1) } ; calls = function(n) { for (let i = 0; i < n; i++) e.add(i, 2) } ; props = function(n) { for (let i = 0; i < n; i++) { e.hp = i; e.hp } }"
+			+ "; a1 = new Vector3(1, 2, 3); out = new Vector3(); vecs = function(n) { for (let i = 0; i < n; i++) e.move(a1) } ; vecsTo = function(n) { for (let i = 0; i < n; i++) e.move(a1, out) }");
+		var add = s_Script.Function<Adder>("add"); var hp = s_Script.Function<OfEnemy>("hp"); var move = s_Script.Function<Mover>("move");
+		enemy.Hp = 7;
+		Equal("add", add(20, 22), 42); Equal("hp", hp(enemy), 7); Equal("move", move(new Vector3(1, 2, 3)).x, 2f);
+		var other = new Enemy();
+		Equal("choose", ReferenceEquals(s_Script.Function<Chooser>("choose")(enemy, other), other), true);
+		Equal("choose null", s_Script.Function<Chooser>("choose")(enemy, null), null);
+		Equal("say", s_Script.Function<Speaker>("say")("hi"), "hi!"); Equal("not", s_Script.Function<Judge>("not")(true), false);
+		Equal("fail", Thrown(() => s_Script.Function<Adder>("fail")(1, 2)).Split(" (")[0], "TypeError: from the script");
+		Equal("text", Thrown(() => s_Script.Function<Adder>("text")(1, 2)), "TypeError: the function text did not return a whole number from -2147483648 to 2147483647 but x");
+		Equal("no function", Thrown(() => s_Script.Function<Adder>("nothing")), "ArgumentException: no script has a function 'nothing' at its top");
+		Equal("same delegate", ReferenceEquals(s_Script.Function<Adder>("add"), add), true);
+		Equal("not exported", Thrown(() => s_Script.Set("bad", new NotExported())), "InvalidOperationException: Game.NotExported is not exported to scripts");
+		s_Script.TimeLimitMs = 50;
+		Equal("time", Thrown(() => s_Script.Function<Adder>("forever")(1, 2)).Contains("time"), true);
+		Equal("after the time", add(1, 1), 2);
+		s_Script.Run("sneaky = function() { try { e.each(1, () => { for (;;) {} }) } catch (x) { return 1 } }");
+		Equal("no catch of the time limit through C#", Thrown(() => s_Script.Function<Adder>("sneaky")(1, 2)).Contains("time"), true);
+		s_Script.TimeLimitMs = 0;
+		Equal("C# and scripts in turn", s_Script.Function<Runner>("calls") != null && s_Script.Run("deep(20)") == "20", true);
+		Js("(() => { try { deep(100000); return 'no'; } catch (x) { return x.constructor.name; } })()", "RangeError");
+		Equal("after the depth", add(1, 1), 2);
+
+		// scripts and their tops
+		Js("function declared(a, b) { return a - b; } const arrow = (a, b) => a * b; let later = 0;", "undefined");
+		Equal("declared", s_Script.Function<Adder>("declared")(5, 3), 2); Equal("arrow", s_Script.Function<Adder>("arrow")(5, 3), 15);
+		Equal("syntax", Thrown(() => s_Script.Run("let let = ;")).StartsWith("SyntaxError"), true);
+		Js("this === globalThis", "true");
+		s_Script.Run("(async () => { later = await Promise.resolve(3); e.hp = later; })();");
+		Js("later", "0"); s_Script.RunJobs(); Js("later + e.hp", "6");
+
+		// two scripts with one object
+		JsScript second = Make();
+		second.Set("e", enemy);
+		Equal("second", second.Run("e.hp = 5; e === e && e instanceof Enemy"), "True".ToLowerInvariant());
+		Js("e.hp", "5"); Js("e instanceof Enemy", "true");
+
+		// a script that saw an object does not keep it
+		WeakReference seen = See(hp);
+		GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+		Equal("an object goes after the call", seen.IsAlive, false);
+
+		// garbage
+		var calls = s_Script.Function<Runner>("calls"); var props = s_Script.Function<Runner>("props");
+		var vecs = s_Script.Function<Runner>("vecs"); var vecsTo = s_Script.Function<Runner>("vecsTo");
+		Allocates("10 method calls", () => calls(10), 0); Allocates("10 properties written and read", () => props(10), 0);
+		Allocates("C# calls with numbers", () => add(1, 2), 0); Allocates("C# calls with an object", () => hp(enemy), 0);
+		Allocates("10 structs, a new object for each", () => vecs(10), 1600); Allocates("10 structs into one", () => vecsTo(10), 0);
+
+		Console.WriteLine(s_All - s_Bad + " of " + s_All + " passed");
+		return s_Bad == 0 ? 0 : 1;
+	}
+}

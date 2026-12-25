@@ -29,7 +29,7 @@ server.Dispose(); // when the host ends; a stopped script goes on
   the name of a file, as Lua writes it, does not count.
 - A stopped script blocks the thread that called it. In Unity that is the main thread, so the editor
   or player does not respond until the script goes on, and play mode cannot be left: continue in VS Code
-  first. A time limit in `InterruptHandler` keeps counting.
+  first. A time limit (`TimeLimitMs`, or one in `InterruptHandler`) keeps counting.
 - While a breakpoint is set or a step is under way, an attached script counts more instructions than without a
   debugger, so an instruction limit can stop it earlier.
 - `ReplaceAttachedScript(old, new)` keeps the thread for a new `Script`, for example after a

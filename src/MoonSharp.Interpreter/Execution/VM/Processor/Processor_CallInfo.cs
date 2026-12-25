@@ -19,6 +19,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 		public bool IsTailCall;
 		// With tailCallers: a function that ended in the tail call of the level above. Lua has no such level.
 		public bool TailCaller;
+		// The frame of the call in the execution stack, counted from its top.
+		public int Frame;
 	}
 
 	/// <summary>
@@ -84,6 +86,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						info.Location = location;
 					}
 
+					info.Frame = i;
 					info.IsTailCall = (c.Flags & CallStackItemFlags.TailCall) != 0 || (!tailCallers && EndedInTailCall(i + 1));
 					info.TailCaller = ended;
 				}

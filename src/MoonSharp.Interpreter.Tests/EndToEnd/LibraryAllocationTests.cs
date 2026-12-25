@@ -671,6 +671,12 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		// gsub with a function or a table passes captures and takes results as LuaValues.
 
 		[Test]
+		public void Concat_AllocatesTheTextAndItsBuilderOnly()
+		{
+			Budget("concat_separator", "local t = { 'a', 'b', 'c' }\nreturn function(n) for i = 1, n do local s = table.concat(t, ',') end end", 136); // 216 with a DynValue for each argument
+		}
+
+		[Test]
 		public void Gsub_FunctionCallsAllocateTheCapturesOnly()
 		{
 			// The capture strings, gsub's arguments, buffer, result and its tuple are left. Before: 536 bytes

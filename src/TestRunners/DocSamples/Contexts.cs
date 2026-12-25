@@ -88,9 +88,9 @@ namespace DocSamples
 			},
 			["game-start.md csharp 3"] = new Context
 			{
-				Types = "public class TextAsset { public string text = \"print('loaded')\"; } public static class Resources { public static T Load<T>(string path) where T : new() { return new T(); } }",
 				Usings = "using System.Threading.Tasks;",
-				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;",
+				Before = "Script.DefaultOptions.DebugPrint = Console.WriteLine;"
+					+ "using (var dump = new MemoryStream()) { var other = new Script(); other.Dump(other.LoadString(\"print('loaded')\", null, \"main.lua\"), dump); File.WriteAllBytes(\"main.lua\", dump.ToArray()); }",
 				Output = "loaded",
 			},
 			["await.md lua 1"] = new Context
@@ -149,9 +149,9 @@ namespace DocSamples
 				Output = "the text of level2",
 			},
 			// upgrading.md: what a game from MoonSharp 2.0.0 meets, as Lua 5.5, with Lua 5.2 set, and in C#.
-			["upgrading.md lua 1"] = new Context { Only = "5.5" },
-			["upgrading.md lua 2"] = new Context { Only = "5.2" },
-			["upgrading.md csharp 1"] = new Context { Only = "5.5", Output = "Int64 100 100" },
+			["upgrading.md lua 1"] = new Context { Only = "5.2" },
+			["upgrading.md lua 2"] = new Context { Only = "5.5" },
+			["upgrading.md csharp 1"] = new Context { Output = "67 100 99" },
 			// The game of first-game.md: its script alone with a tower and a field made of tables, then the whole game for
 			// 40 seconds of 60 frames, with a button of the shop pressed twice and a new version of the script.
 			["first-game.md lua 1"] = new Context

@@ -47,7 +47,7 @@ namespace MoonSharp.Interpreter.Interop.UserDataRegistries
 
 				foreach (MethodInfo mi in Framework.Do.GetMethods(type).Where(_mi => _mi.IsStatic))
 				{
-					if (mi.GetCustomAttributes(typeof(ExtensionAttribute), false).Count() == 0)
+					if (mi.GetCustomAttributes(typeof(ExtensionAttribute), false).Count() == 0 || !(mi.GetVisibilityFromAttributes() ?? mi.IsPublic))
 						continue;
 
 					if (mi.ContainsGenericParameters)

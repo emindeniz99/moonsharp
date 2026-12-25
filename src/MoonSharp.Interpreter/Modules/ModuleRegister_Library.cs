@@ -145,7 +145,8 @@ namespace MoonSharp.Interpreter
 					{ "getmetatable", DebugModule.getmetatable }, { "setmetatable", DebugModule.setmetatable },
 					{ "getupvalue", DebugModule.getupvalue }, { "upvalueid", DebugModule.upvalueid },
 					{ "setupvalue", DebugModule.setupvalue }, { "upvaluejoin", DebugModule.upvaluejoin },
-					{ "traceback", DebugModule.traceback }, { "getinfo", DebugModule.getinfo }
+					{ "traceback", DebugModule.traceback }, { "getinfo", DebugModule.getinfo },
+					{ "getlocal", DebugModule.getlocal }, { "setlocal", DebugModule.setlocal }
 				}.Registration();
 
 			if (module == typeof(JsonModule))

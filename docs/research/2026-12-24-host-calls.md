@@ -161,3 +161,22 @@ three other orders gave 1, 3 and 6%.
   [tools/controls](../../tools/controls/README.md).
 
 **Not run:** a Unity player, ARM64, Unity's Mono. The IL2CPP numbers are x64 on Linux.
+
+## Register code on Mono
+
+Date: 2026-12-25. Branch `perf/host-calls-registers`, on 226b22c3. On ARM64 a call from C# into Lua had become 6% slower on Mono with
+register code, and not as NativeAOT code (Neoverse N2, `tools/arm64`). [C] The same on x64 with Mono 6.8, generated bindings: the 26 loops
+in which C# calls Lua, of [ClrCalls](../../src/DevTools/Research/ClrCalls/README.md), against the stack engine before.
+
+| | registers before | registers now | stack engine now |
+|---|---:|---:|---:|
+| `host_*`, time, best of 7 runs in turn | 1.034 | 0.997 | 0.992 |
+| `lua_*`, time | 1.027 | 0.982 | 0.983 |
+| both and `lua_call2`, instructions | 0.993 | 0.985 | 0.996 |
+
+- Where it went: a function of one parameter that returns it took 82 instructions more, in `Processing_LoopValue`, `RegisterStart` and
+  `RegisterReturnOne`. With two parameters and an addition register code was ahead already.
+- `Processing_LoopValue` looked for the chunk of the frame, then for the register code through the instruction at the entry. The function
+  on top has both. `RegisterStart` asked three times whether the function has `...`.
+- A function with one parameter and an empty body still takes 2 to 3% more instructions than on the stack engine.
+- Not measured: ARM64, IL2CPP.

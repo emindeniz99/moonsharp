@@ -18,6 +18,10 @@ const server = await serve(root, fixtures);
 const origin = `http://127.0.0.1:${server.address().port}`;
 let failed = 0;
 
+// A new method with an expression tree that ILLink.Substitutions.xml of the interpreter does not name brings the assembly back: 72 KB.
+const expressions = fs.readdirSync(path.join(root, "_framework")).filter(f => f.startsWith("System.Linq.Expressions."));
+if (expressions.length > 0) { console.log(`FAIL  the trimmer kept ${expressions[0]}: which method is missing in ILLink.Substitutions.xml?`); failed++; }
+
 try {
   const unknown = names.find(name => !["chromium", "firefox", "webkit"].includes(name));
   if (unknown) throw new Error(`unknown browser ${unknown}`);

@@ -142,6 +142,7 @@ namespace DotNetCoreTestRunner
 			"Weak_TheListStaysInProportion",
 			"FirstUse_DescriptorsOverrideWhatTheySayTheyDo",
 			"TimeLimit_TheFirstCallOfAProcessGetsItOnceMore",
+			"TimeLimit_ANewOneIsNotForTheRunningCall",
 			"SourceLines_AreSplitWhenSomebodyAsks",
 			"Interop_Event_DroppedSendersLeaveNoEntries",
 			"RegisterVm_KeepsNoObjectAfterTheCall",

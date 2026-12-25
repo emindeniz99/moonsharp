@@ -6,9 +6,9 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; research="$here/../.."; repo="$(cd "$research/../../.." && pwd)"; mkdir -p "$2"; out="$(cd "$2" && pwd)"
 [ -d "$repo/.upm-staging" ] || "$repo/tools/upm/stage-local-package.sh" > /dev/null
 "$here/stage.sh" "$out/package"
-if [ -n "${BORDER:-}" ]; then what=("$out/package/Runtime" "$here/../Interop/Tests"); else what=("$out/package" "$here/Check" "$here/../Tests/Api"); fi
+if [ -n "${BORDER:-}" ]; then what=("$out/package/Runtime" "$here/../Interop/Tests"); main=BorderTests; else what=("$out/package" "$here/Check" "$here/../Tests/Api"); main=All; fi
 {
-  echo "-analyzer:\"$out/package/Runtime/Analyzers/JsEngine.Generator.dll\""
+  echo "-analyzer:\"$out/package/Runtime/Analyzers/JsEngine.Generator.dll\""; echo "-main:$main"
   find "${what[@]}" -name '*.cs' ! -path '*/obj/*' ! -path '*/bin/*' ! -path '*/Refused/*' ! -path '*/Tests/Api/Program.cs' | LC_ALL=C sort
 } > "$out/all.rsp"
 rm -rf "$out/project"; mkdir "$out/project"

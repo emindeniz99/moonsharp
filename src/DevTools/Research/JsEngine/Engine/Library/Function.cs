@@ -9,7 +9,7 @@ namespace JsEngine
 			Method(FunctionProto, "call", 1, (r, at, n, to) =>
 			{
 				if (!r.Stack[at].IsFunction)
-					return r.FailType("Function.prototype.call was called on something else");
+					return r.FailType(SourceAt(r.m_Frames[r.m_FrameCount - 1].Function.Code, r.m_Pc - 1) + " is not a function");
 
 				var f = (JsFunction)r.Stack[at].Object;
 

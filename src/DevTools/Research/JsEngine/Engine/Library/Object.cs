@@ -19,14 +19,14 @@ namespace JsEngine
 				JsObject x;
 
 				if (!r.ObjectArgument(at, n, 0, out x) || n < 2 || !r.Stack[at + 2].Is(Tag.Null) && !r.Stack[at + 2].HasProperties)
-					return r.FailType("Object prototype may only be an Object or null");
+					return r.FailType("Object prototype may only be an Object or null: " + (n < 2 ? "undefined" : r.TextOf(r.Stack[at + 2])));
 
 				return r.SetPrototype(x, r.ObjectOf(ref r.Stack[at + 2])) && r.Return(to, r.Stack[at + 1]);
 			});
 			Method(o, "create", 2, (r, at, n, to) =>
 			{
 				if (n < 1 || !r.Stack[at + 1].Is(Tag.Null) && !r.Stack[at + 1].HasProperties)
-					return r.FailType("Object prototype may only be an Object or null");
+					return r.FailType("Object prototype may only be an Object or null: " + (n < 1 ? "undefined" : r.TextOf(r.Stack[at + 1])));
 
 				r.Charge(PlainObject.Bytes + 100);
 				return r.Return(to, Value.Of(new PlainObject(r.NewRoot(r.ObjectOf(ref r.Stack[at + 1])))));

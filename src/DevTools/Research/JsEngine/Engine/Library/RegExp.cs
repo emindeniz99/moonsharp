@@ -252,7 +252,7 @@ namespace JsEngine
 			}
 			catch (RegExpSyntaxException e)
 			{
-				return Fail("SyntaxError", e.Message);
+				return Fail("SyntaxError", e.Message == "Invalid regular expression flags" ? "Invalid flags supplied to RegExp constructor '" + flags + "'" : e.Message);
 			}
 		}
 

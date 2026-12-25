@@ -1,0 +1,2 @@
+< RangeError: Invalid count value: #<Object>
+> RangeError: Invalid count value: [object Object]

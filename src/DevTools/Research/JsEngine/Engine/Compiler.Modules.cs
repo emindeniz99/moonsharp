@@ -19,9 +19,9 @@ namespace JsEngine
 			Program program = Parser.Parse(source, new ParserOptions { TypeScript = typeScript, Module = true }, out error);
 
 			if (program == null)
-				throw new JsError(module.Name + ": " + error);
+				throw Refused(error, module.Name);
 
-			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name) { m_IsAsync = program.ContainsAwait };
+			var c = new Compiler(runtime, null, program.Scope, FunctionKind.Function, new HashSet<Variable>(), module.Name) { m_Source = source, m_IsAsync = program.ContainsAwait };
 			c.External(s_Meta);
 			var links = new Dictionary<Variable, ModuleImport>();
 
@@ -50,7 +50,8 @@ namespace JsEngine
 			}
 
 			FunctionCode code = c.Finish(module.Name, 0, false);
-			SetSource(code, source);
+			SetSource(code, source, module.Name);
+			code.IsTop = true;
 			module.Code = code;
 			module.Cells = new ModuleImport[c.m_Captured.Count];
 

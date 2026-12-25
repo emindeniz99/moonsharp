@@ -6,10 +6,10 @@ namespace JsEngine
 {
 	sealed partial class Compiler
 	{
-		static Pattern PatternOf(RegExpLiteral e)
+		Pattern PatternOf(RegExpLiteral e)
 		{
 			try { return new Pattern(e.Pattern, e.Flags); }
-			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw new JsError("SyntaxError: " + error.Message); }
+			catch (JavaScriptRegExp.RegExpSyntaxException error) { throw Refused(error.Message); }
 		}
 
 		// ---- conditions ----
@@ -488,6 +488,7 @@ namespace JsEngine
 
 		void Binary(BinaryExpression b, int to)
 		{
+			m_Position = After(b.Left);
 			Operator o = b.Operator;
 
 			if (o == Operator.Add && IsText(b))
@@ -597,6 +598,31 @@ namespace JsEngine
 			}
 		}
 
+		// Where the token after a node begins, parentheses around the node passed over: an operator, or the "(" of a call. Errors stand there, as in V8.
+		int After(Node n)
+		{
+			int k = n.End;
+
+			for (; k < m_Source.Length; k++)
+			{
+				char c = m_Source[k];
+
+				if (c == '/' && k + 1 < m_Source.Length && (m_Source[k + 1] == '/' || m_Source[k + 1] == '*'))
+				{
+					int end = m_Source[k + 1] == '/' ? m_Source.IndexOf('\n', k) : m_Source.IndexOf("*/", k + 2, StringComparison.Ordinal) + 1;
+
+					if (end <= k)
+						break;
+
+					k = end;
+				}
+				else if (c != ')' && c != ' ' && c != '\t' && c != '\n' && c != '\r')
+					break;
+			}
+
+			return k;
+		}
+
 		// Evaluates the object and the key. then: what runs before they are used.
 		Reference MakeReference(MemberExpression m, Node then, int objectTo = -1)
 		{
@@ -621,6 +647,9 @@ namespace JsEngine
 				r.Name = m_Runtime.NameOf(((StringLiteral)m.Property).Value, true);
 			else
 				r.Key = then != null ? OperandBefore(m.Property, then) : Operand(m.Property);
+
+			// An error in what follows is one of this name.
+			m_Position = m.Computed ? After(m.Object) : m.Property != null ? m.Property.Start : m.NameStart;
 
 			return r;
 		}
@@ -672,6 +701,7 @@ namespace JsEngine
 
 		int Assignment(AssignmentExpression a, int to)
 		{
+			int at = m_Position = After(a.Left);
 			var o = (Operator)(a.Operator - Operator.Assign);
 			var id = a.Left as Identifier;
 
@@ -698,7 +728,10 @@ namespace JsEngine
 				if (id != null)
 					Write(id, to, false);
 				else
-					SetMember(r, to);
+					{
+						m_Position = at;
+						SetMember(r, to);
+					}
 
 				Patch(over, Here);
 				return to;
@@ -749,6 +782,7 @@ namespace JsEngine
 				else
 					value = Operand(a.Right);
 
+				m_Position = at;
 				SetMember(r, value);
 			}
 			else
@@ -842,7 +876,10 @@ namespace JsEngine
 				Array(rest, list);
 			}
 
+			int position = m_Position;
+			m_Position = ((SpreadElement)arguments[spread]).Argument.Start;
 			Emit(Op.Spread, list, 0, 0);
+			m_Position = position;
 			return ~plain;
 		}
 
@@ -882,7 +919,11 @@ namespace JsEngine
 					m_Chain = new List<int>();
 
 				if (m.Object.Kind != NodeKind.Super && !m.Optional && !m.Computed)
-					Emit(Op.Self, f, Register(m.Object), Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));
+				{
+					int o = Register(m.Object);
+					m_Position = m.Property != null ? m.Property.Start : m.NameStart;
+					Emit(Op.Self, f, o, Cache(m.Property != null ? Private(m.Property) : m_Runtime.NameOf(m.Name, true)));
+				}
 				else
 					GetMember(MakeReference(m, null, f + 1), f);
 
@@ -911,6 +952,7 @@ namespace JsEngine
 			if (template != null)
 				n++;
 
+			m_Position = callee.Kind == NodeKind.Identifier && !callee.Parenthesized ? callee.Start : m == null || m.Computed || callee.Parenthesized ? After(callee) : m.Property != null ? m.Property.Start : m.NameStart;
 			Emit(Op.Call, f, to, m == null ? 1 : 0, n);
 		}
 
@@ -1121,7 +1163,10 @@ namespace JsEngine
 				if (spread)
 				{
 					Expr((Expression)((SpreadElement)e).Argument, Temporary());
+					int position = m_Position;
+					m_Position = ((SpreadElement)e).Argument.Start;
 					Emit(Op.AddList, made, first, 0);
+					m_Position = position;
 					m_Next = first;
 				}
 				else

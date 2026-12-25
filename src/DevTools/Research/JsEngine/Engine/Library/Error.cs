@@ -13,8 +13,14 @@ namespace JsEngine
 				m_ErrorProtos[name] = proto;
 				Constructor(name, 1, proto, (r, at, n, to) =>
 				{
-					string message = "";
-					return (n == 0 || r.Stack[at + 1].IsUndefined || r.ToText(ref r.Stack[at + 1], out message)) && r.Return(to, Value.Of(r.MakeError(r.m_ErrorProtos[name], message)));
+					string message = null;
+
+					if (n > 0 && !r.Stack[at + 1].IsUndefined && !r.ToText(ref r.Stack[at + 1], out message))
+						return false;
+
+					// Of a class that extends this one the constructor is no part of the way to the error either.
+					JsObject error = r.MakeError(r.m_ErrorProtos[name], message, r.NewTarget != null && r.NewTarget.Native == null ? r.NewTarget : null);
+					return r.AddCause(error, r.Argument(at, n, 1)) && r.Return(to, Value.Of(error));
 				});
 				Define(proto, NameName, Flags.Writable | Flags.Configurable, Value.Of(name));
 				Define(proto, NameMessage, Flags.Writable | Flags.Configurable, Value.Of(""));
@@ -24,7 +30,7 @@ namespace JsEngine
 			m_ErrorProtos["AggregateError"] = aggregate;
 			Constructor("AggregateError", 2, aggregate, (r, at, n, to) =>
 			{
-				string message = "";
+				string message = null;
 				int list;
 
 				if (n > 1 && !r.Stack[at + 2].IsUndefined && !r.ToText(ref r.Stack[at + 2], out message) || !r.Reserve(1, out list) || !r.Return(list, r.Argument(at, n, 0)) || !r.ToList(list))
@@ -38,6 +44,10 @@ namespace JsEngine
 
 				var copy = new Value[items.Length];
 				System.Array.Copy(items.Items, copy, copy.Length);
+
+				if (!r.AddCause(error, r.Argument(at, n, 2)))
+					return false;
+
 				r.Define(error, r.NameOf("errors", true), Flags.Writable | Flags.Configurable, Value.Of(r.MakeArray(copy, copy.Length)));
 				return r.Return(to, Value.Of(error));
 			});
@@ -59,17 +69,51 @@ namespace JsEngine
 
 		JsObject ErrorProto(string kind) { return m_ErrorProtos[kind]; }
 
-		JsObject MakeError(JsObject proto, string message)
+		// new Error(.., { cause })
+		bool AddCause(JsObject error, Value options)
+		{
+			int c;
+
+			if (!options.HasProperties)
+				return true;
+
+			Name cause = NameOf("cause", true);
+
+			for (JsObject o = ObjectOf(ref options); o != null; o = o.Shape.Proto)
+			{
+				if (o.Shape.Find(cause) < 0)
+					continue;
+
+				if (!Reserve(1, out c) || !Get(ref options, cause, c))
+					return false;
+
+				Define(error, cause, Flags.Writable | Flags.Configurable, Stack[c]);
+				return true;
+			}
+
+			return true;
+		}
+
+		// message null: it has none.
+		JsObject MakeError(JsObject proto, string message, JsFunction until = null)
 		{
 			Charge(PlainObject.Bytes + 100);
 			Shape shape;
 
 			if (!m_ErrorShapes.TryGetValue(proto, out shape))
-				m_ErrorShapes[proto] = shape = new Shape(proto).With(NameMessage, Flags.Writable | Flags.Configurable);
+				m_ErrorShapes[proto] = shape = NewRoot(proto).With(NameMessage, Flags.Writable | Flags.Configurable);
 
-			var o = new PlainObject(shape, ObjectKind.Error);
-			o.Make(1);
-			o.Slot(0).SetObject(Tag.String, message);
+			var o = new PlainObject(message != null ? shape : shape.Root, ObjectKind.Error)
+			{
+				Data = new Trace { Frames = Frames(TraceLimit(), until) },
+			};
+
+			if (message != null)
+			{
+				o.Make(1);
+				o.Slot(0).SetObject(Tag.String, message);
+			}
+
 			return o;
 		}
 

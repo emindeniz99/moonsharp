@@ -16,6 +16,14 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
 
 - **Errors.** An error is a state and a jump: a method that finds one puts it in `Runtime.Error` and returns false, and the loop looks for the innermost `try` in a table of ranges.
   `finally` is compiled once; a register says how it was entered. A .NET exception is thrown only to C# code outside.
+- **Where an error was made.** `error.stack` has the form of V8, `at f (file.js:12:5)`, with the names of library functions and the places of a `.ts` file as it was written (`Errors.cs`). An error keeps
+  the functions that were running, at most `Error.stackTraceLimit` (10, up to 100) and 32 bytes each, and the text is made when somebody reads it. C# gets a `JsError` with `Text`, `Name`, `File`, `Line`,
+  `Column` and `ScriptStack`; `Evaluate` takes the name of the file. The places of the instructions are packed: 1.3 to 1.4 bytes for an instruction, where an `int` for each was 4. A function that
+  C# code calls from the loop has no frame, so its name comes from the instruction that called it; one that another library function calls is not in the stack.
+- **Messages** are those of V8: `o.nested.b is not a function`, `Cannot destructure property 'a' of 'u' as it is undefined.` The names are read from the source when the error happens. `mistakes.js` has 151
+  mistakes: 126 give the same message, line and column as Node, and `mistakes.txt` shows both sides of the other 25, 21 of which differ only in the column.
+- **console.** `Runtime.Console` is one delegate, `(level, text)`; without it nothing is formatted. `log`, `info`, `warn`, `error`, `debug`, `trace`, `assert`, `count`, `time`, `group`, `dir` and `table` print objects as Node
+  does (`console.js`, 201 lines the same) and call no getter. `ConsoleDepth` is 2, `ConsoleLength` cuts a call at 100,000 characters. Map and Set have no form of their own yet.
 - **Library functions** are `bool Native(Runtime, int at, int count, int to)`: `this` and the arguments are registers from `at` on, the result goes to `Stack[to]`, false is an error, and
   `NewTarget` is the function after `new`.
 - **Limits.** `TimeLimitMs` and `MemoryLimit`. Each jump back, each call, each loop of the library and each step of a regular expression counts down to one check. Each allocation is

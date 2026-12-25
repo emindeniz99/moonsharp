@@ -73,7 +73,7 @@ namespace JsEngine
 						}
 
 						if ((Global.Shape.FlagsOf(slot) & Flags.Writable) == 0)
-							return Refuse("Cannot assign to read only property '" + name + "' of object");
+							return Refuse("Cannot assign to read only property '" + name + "' of object '#<Object>'");
 
 						Global.At(slot).Set(ref c);
 						return true;
@@ -130,7 +130,7 @@ namespace JsEngine
 						return CopyProperties(rest, b, but);
 					}
 				case Op.CheckObject:
-					return !Stack[a].IsNullish || FailType("Cannot destructure '" + TextOf(Stack[a]) + "' as it is " + TextOf(Stack[a]) + ".");
+					return !Stack[a].IsNullish || NotTakenApart(ref Stack[a], null);
 				case Op.IteratorNext:
 					{
 						int step = StepIterator(a, bp + i.B);

@@ -82,6 +82,18 @@ namespace JsEngine
 				case Tag.Boolean:
 					return BooleanProto;
 				default:
+					{
+						FunctionCode code;
+						int pc;
+
+						// The N of an instruction that takes a value apart is 1.
+						if (what == "read" && Running(out code, out pc) && code.Code[pc].Op == Op.GetField && code.Code[pc].N == 1)
+						{
+							NotTakenApart(ref v, name.Text);
+							return null;
+						}
+					}
+
 					FailType("Cannot " + what + " properties of " + (v.Is(Tag.Null) ? "null" : "undefined") + " (" + (what == "set" ? "setting" : "reading") + " '" + name + "')");
 					return null;
 			}
@@ -587,13 +599,13 @@ namespace JsEngine
 					var pair = (Accessor)o.Slot(slot).Object;
 
 					if (pair.Setter == null)
-						return Refuse("Cannot set property " + name + " of an object which has only a getter");
+						return Refuse("Cannot set property " + name + " of " + NameOfObject(ref v) + " which has only a getter");
 
 					return CallWith(pair.Setter, v, 1, value, Top());
 				}
 
 				if ((flags & Flags.Writable) == 0)
-					return Refuse("Cannot assign to read only property '" + name + "' of object");
+					return Refuse(ReadOnly(name, ref v));
 
 				if (o != start && !name.IsPrivate)
 					break;
@@ -610,7 +622,10 @@ namespace JsEngine
 				return FailType("Cannot write private member " + name + " to an object whose class did not declare it");
 
 			if (!v.HasProperties)
-				return Refuse("Cannot create property '" + name + "' on a " + TypeOf(ref v));
+			{
+				int at = v.IsText ? IndexOf(name.Text) : -1;
+				return Refuse(v.IsText && (name == NameLength || at >= 0 && at < TextOf(v).Length) ? ReadOnly(name, ref v) : "Cannot create property '" + name + "' on " + NameOfObject(ref v));
+			}
 
 			if (start.IsClosed)
 				return Refuse("Cannot add property " + name + ", object is not extensible");
@@ -655,7 +670,9 @@ namespace JsEngine
 
 			if (elements == null)
 			{
-				if (o.Data != null)
+				if (o.Data is Trace)
+					ForgetTrace(o);
+				else if (o.Data != null)
 					return FailType("elements of an object of this kind are not there yet");
 
 				if (o.IsClosed)
@@ -750,8 +767,8 @@ namespace JsEngine
 
 			if (o == null)
 			{
-				if (StartOf(ref self, name, "read") == null)
-					return false;
+				if (self.IsNullish)
+					return FailType("Cannot convert undefined or null to object");
 			}
 			else if (at >= 0)
 			{
@@ -773,7 +790,7 @@ namespace JsEngine
 					if ((o.Shape.FlagsOf(slot) & Flags.Configurable) == 0)
 					{
 						Stack[to].SetBoolean(false);
-						return Refuse("Cannot delete property '" + name + "'");
+						return Refuse("Cannot delete property '" + name + "' of " + NameOfObject(ref self));
 					}
 
 					Rebuild(o, o.Shape.Proto, slot, true, 0);
@@ -816,7 +833,7 @@ namespace JsEngine
 			JsObject proto = ObjectOf(ref Stack[at]), o = ObjectOf(ref self);
 
 			if (proto == null)
-				return FailType("Function has non-object prototype in instanceof check");
+				return FailType("Function has non-object prototype '" + TextOf(Stack[at]) + "' in instanceof check");
 
 			bool found = false;
 

@@ -7,6 +7,15 @@ using JsEngine;
 
 static class App
 {
+	static void Count(FunctionCode code, ref int instructions, ref int bytes)
+	{
+		instructions += code.Code.Length;
+		bytes += code.Places.Length;
+
+		foreach (FunctionCode inner in code.Functions)
+			Count(inner, ref instructions, ref bytes);
+	}
+
 	static int Main(string[] args)
 	{
 		CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -20,6 +29,8 @@ static class App
 			r.Stack[to].SetEmpty(Tag.Undefined);
 			return true;
 		});
+
+		runtime.Console = (level, text) => Console.WriteLine(text);
 
 		if (args[0] == "run")
 		{
@@ -51,7 +62,7 @@ static class App
 					return 0;
 				}
 
-				Value result = runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"));
+				Value result = runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1]));
 				runtime.RunJobs();
 				Console.WriteLine(runtime.TextOf(result.IsFunction ? runtime.CallFunction((JsFunction)result.Object, Value.Undefined) : result));
 				return 0;
@@ -61,6 +72,22 @@ static class App
 				Console.WriteLine(e.Message);
 				return 1;
 			}
+		}
+
+		if (args[0] == "error") // what C# gets for the error of a script
+		{
+			try { runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1])); }
+			catch (JsError e) { Console.WriteLine(e.Message + "\n" + e.Name + "|" + e.Text + "|" + e.File + "|" + e.Line + "|" + e.Column + "\n" + e.ScriptStack); }
+
+			return 0;
+		}
+
+		if (args[0] == "places") // how many instructions a file has, and the bytes for their places
+		{
+			int instructions = 0, bytes = 0;
+			Count(Compiler.Compile(runtime, File.ReadAllText(args[1]), args[1].EndsWith(".ts")), ref instructions, ref bytes);
+			Console.WriteLine(instructions + " instructions, " + bytes + " bytes for their places");
+			return 0;
 		}
 
 		if (args[0] == "load") // the parser alone, and with the compiler: the first time and the best of many, in ms

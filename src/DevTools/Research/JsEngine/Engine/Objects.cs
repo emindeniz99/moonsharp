@@ -451,5 +451,10 @@ namespace JsEngine
 	sealed class JsError : Exception
 	{
 		public JsError(string message) : base(message) { }
+
+		// Message has the place in it. Text is what the error says, Name the name of its kind, and ScriptStack the text of its stack with the functions of the
+		// script. Line and Column count from 1; 0 when nobody knows. Name is null for what is no error object: throw 5.
+		public string Text, Name, File, ScriptStack;
+		public int Line, Column;
 	}
 }

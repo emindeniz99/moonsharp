@@ -22,8 +22,8 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			m_End = CheckBlockEnd(lcontext, TokenType.End, "do", opener.FromLine).GetSourceRef();
 
 			m_StackFrame = lcontext.Scope.PopBlock();
-			lcontext.Source.Refs.Add(m_Do);
-			lcontext.Source.Refs.Add(m_End);
+			lcontext.Refs.Add(m_Do);
+			lcontext.Refs.Add(m_End);
 		}
 
 

@@ -665,6 +665,13 @@ namespace MoonSharp.Interpreter
 			}
 		}
 
+		// The same for a value that nobody else has.
+		internal DynValue MakeReadOnly()
+		{
+			m_ReadOnly = true;
+			return this;
+		}
+
 		/// <summary>
 		/// Clones this instance.
 		/// </summary>

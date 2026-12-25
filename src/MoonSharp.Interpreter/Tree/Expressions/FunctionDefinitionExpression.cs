@@ -104,10 +104,10 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 			if (!m_UsesGlobalEnv)
 				AddEnv(env, outer);
 
-			lcontext.Source.Refs.Add(m_Begin);
+			lcontext.Refs.Add(m_Begin);
 
 			if (m_End != null) // |x| x has no end
-				lcontext.Source.Refs.Add(m_End);
+				lcontext.Refs.Add(m_End);
 
 		}
 

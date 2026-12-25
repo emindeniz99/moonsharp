@@ -42,7 +42,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			}
 
 			m_End = CheckBlockEnd(lcontext, TokenType.End, "if", line).GetSourceRef();
-			lcontext.Source.Refs.Add(m_End);
+			lcontext.Refs.Add(m_End);
 		}
 
 		IfBlock CreateIfBlock(ScriptLoadingContext lcontext)
@@ -57,7 +57,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			ifblock.Source = type.GetSourceRef(CheckTokenType(lcontext, TokenType.Then));
 			ifblock.Block = new CompositeStatement(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
-			lcontext.Source.Refs.Add(ifblock.Source);
+			lcontext.Refs.Add(ifblock.Source);
 
 
 			return ifblock;
@@ -73,7 +73,7 @@ namespace MoonSharp.Interpreter.Tree.Statements
 			ifblock.Block = new CompositeStatement(lcontext);
 			ifblock.StackFrame = lcontext.Scope.PopBlock();
 			ifblock.Source = type.GetSourceRef();
-			lcontext.Source.Refs.Add(ifblock.Source);
+			lcontext.Refs.Add(ifblock.Source);
 			return ifblock;
 		}
 

@@ -38,12 +38,12 @@ namespace MoonSharp.Interpreter.Tree.Expressions
 						else if (lcontext.Script.Lua55 && t.Type == TokenType.Number && LexerUtils.TryParseBinary(t.Text, out bits))
 							m_Value = DynValue.FromInteger(unchecked((long)bits)); // Luau's 0b101, which wraps as a hexadecimal one does
 						else
-							m_Value = DynValue.NewNumber(t.GetNumberValue()).AsReadOnly();
+							m_Value = DynValue.FromNumber(t.GetNumberValue());
 					}
 					break;
 				case TokenType.String:
 				case TokenType.String_Long:
-					m_Value = DynValue.NewString(t.Text).AsReadOnly();
+					m_Value = DynValue.NewString(t.Text).MakeReadOnly();
 					break;
 				case TokenType.True:
 					m_Value = DynValue.True;

@@ -262,6 +262,7 @@ stops "$M" 9000 10000000 'const a = []; while (true) a.push(new Function("return
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n += JSON.parse(JSON.stringify([{ a: 1 }]))[0].a; } n;'
+# A place that is no int is an error, not a name that leaves the length as it was.
 # Names that nobody has any more are not memory either, and those that an object has stay.
 stops "200000" 9000 10000000 'let n = 0; for (let t = 0; t < 200000; t++) { const o = {}; o["name" + t] = 1; n += o["name" + t]; } n;'
 stops "20000" 9000 9000000 'const all = {}; for (let t = 0; t < 20000; t++) all["k" + t] = t; for (let t = 0; t < 100000; t++) ({})["x" + t] = 1; let n = 0; for (let t = 0; t < 20000; t++) n += all["k" + t] === t; n;'
@@ -289,7 +290,7 @@ stops "$T" 200 $all '3n ** 60000000n;'
 stops "$T" 200 $all 'new Array(4294967295).findIndex(() => false);'
 stops "$T" 200 $all 'new Array(4294967295).includes(1, 1); new Array(4294967295).findLast(() => false);'
 stops "$T" 200 $all 'const a = []; a.length = 4294967295; for (const v of a);'
-stops "$T" 200 $all 'const a = []; a[4294967294] = 1; a.fill(0);'
+stops "$T" 200 1000000000 'const a = []; a[4294967294] = 1; a.fill(0);'
 stops "$T" 200 $all 'const a = new Array(4294967295); while (true) a.length = a.length - 1;'
 stops "$T" 200 $all 'const a = [1, 2]; a[999999999] = 3; while (true) { a.reverse(); a.unshift(1); a.splice(1, 1); a.sort(); }'
 stops "$T" 200 $all 'let a = 7n ** 2000000n; a * a;'

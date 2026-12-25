@@ -108,6 +108,13 @@ namespace MoonSharp.Interpreter
 		// tests read it (by reflection).
 		[ThreadStatic] static long s_ScanSteps;
 
+		// il2cpp lays the fields out in this order, behind the number of RefIdObject: one number, the references, the other
+		// numbers. Any other order takes 16 bytes more for each table (Unity's collector gives memory in steps of 16).
+
+		// Keys 1..m_Prefix were appended in order while the hash part was empty: they come first in the order
+		// without pointer entries. An absent slot among them is a key that was forgotten.
+		int m_Prefix;
+
 		// m_Array[i] holds key i + 1: absent (nil, not placed in the order), s_DeadSlot, or the value.
 		LuaValue[] m_Array;
 		// A list that only ever got numbers of one kind, one after the other, and lost only its last one: the bits (LuaValue.Integer) of the values of
@@ -115,10 +122,20 @@ namespace MoonSharp.Interpreter
 		// m_Prefix, and no key above it is in the hash part. A third of the memory, and nothing in it for the collector to look at.
 		// Anything else moves the values to m_Array, once (LeaveList).
 		long[] m_List;
-		// Keys 1..m_Prefix were appended in order while the hash part was empty: they come first in the order
-		// without pointer entries. An absent slot among them is a key that was forgotten.
-		int m_Prefix;
 		Entry[] m_Entries;
+		// Keys that died since the last insert, collected by the next one: an entry index (>= 0), or ~key
+		// for an array key.
+		List<int> m_Pending;
+		readonly Script m_Owner;
+		Table m_MetaTable;
+
+		// For the VM's field caches (FieldCache). Shape changes whenever a key is added to the hash part or
+		// its entries move, so while it stays the same a string key with no entry still has none and a dead
+		// entry still holds the same key. Its high 32 bits are an id that StampedShape gives the table the
+		// first time a cache records it, so a shape a cache holds also names the table, without a reference
+		// that would keep the table alive.
+		internal long Shape;
+
 		// entries used, dead and removed ones included
 		int m_Count;
 		// a byte, so that it and m_Flags take the four bytes of one int and a table does not grow
@@ -144,14 +161,9 @@ namespace MoonSharp.Interpreter
 
 		// 0 or a key with a value. It is the border, t[m_Length + 1] == nil, unless LengthOpenFlag is set.
 		int m_Length;
-		// Keys that died since the last insert, collected by the next one: an entry index (>= 0), or ~key
-		// for an array key.
-		List<int> m_Pending;
 		// array growth checks to skip after the array was found too sparse to grow; or, negative, the size that the array
 		// part gets when it is made (ReserveArray). With m_List: the highest key that it has lost since the table got the last new one, or 0
 		int m_GrowSkip;
-
-		readonly Script m_Owner;
 
 		// The table of a Lua 5.5 script: next and pairs give a key with an integer value as an integer. The
 		// table itself keeps such a key as before, as an array index or as a float; only an integer that no
@@ -163,13 +175,6 @@ namespace MoonSharp.Interpreter
 		// Bits of metamethods this table, used as a metatable, is known not to have (Processor.Meta*).
 		// Cleared by every store or removal of a string key.
 		internal int MetaAbsent;
-
-		// For the VM's field caches (FieldCache). Shape changes whenever a key is added to the hash part or
-		// its entries move, so while it stays the same a string key with no entry still has none and a dead
-		// entry still holds the same key. Its high 32 bits are an id that StampedShape gives the table the
-		// first time a cache records it, so a shape a cache holds also names the table, without a reference
-		// that would keep the table alive.
-		internal long Shape;
 
 		static int s_NextShapeId;
 
@@ -588,11 +593,8 @@ namespace MoonSharp.Interpreter
 		/// </summary>
 		internal void InitFields(string[] keys, int[] hashes, LuaValue[] values, int first, int positional)
 		{
-			int capacity = MinCapacity;
-
-			while (capacity < keys.Length + (positional > 0 ? 1 : 0)) // as ReserveFields
-				capacity *= 2;
-
+			// Exactly: an entry takes 48 bytes, and most of these tables get no other key.
+			int capacity = Math.Max(keys.Length + (positional > 0 ? 1 : 0), 2);
 			ReserveArray(positional);
 			Charge((long)MemoryMeter.EntryBytes * capacity);
 			Allocate(capacity);
@@ -1445,10 +1447,12 @@ namespace MoonSharp.Interpreter
 			}
 		}
 
+		// The buckets are in the first entries: as many as the largest power of two that fits. The capacity is at least 2, since a
+		// shift by 32 does nothing.
 		void Allocate(int capacity)
 		{
-			int log2 = 0;
-			while ((1 << log2) < capacity) log2++;
+			int log2 = 1;
+			while ((2 << log2) <= capacity) log2++;
 
 			Shape++;
 			m_Entries = new Entry[capacity];
@@ -3185,7 +3189,6 @@ namespace MoonSharp.Interpreter
 				m_MetaTable = value;
 			}
 		}
-		private Table m_MetaTable;
 
 		void NewMode(Table metatable)
 		{

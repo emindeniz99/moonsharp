@@ -369,8 +369,12 @@ namespace JsEngine
 				if (Compare(a, b) < 0)
 					return wantsRest ? a : m_Zero.Digits;
 
+				// Not as one ? : with both. IL2CPP keeps a quotient of ulong that waits in it in 32 bits; il2cpp.sh looks for more of them.
+				if (n <= 2 && wantsRest)
+					return Of(Low(a) % Low(b));
+
 				if (n <= 2)
-					return Of(wantsRest ? Low(a) % Low(b) : Low(a) / Low(b));
+					return Of(Low(a) / Low(b));
 
 				uint[] quotient = wantsRest ? m_Zero.Digits : Make(n - m + 1);
 

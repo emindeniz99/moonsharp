@@ -178,6 +178,10 @@ stops "$M" 9000 10000000 'let s = " "; while (true) s = encodeURIComponent(s + s
 stops "$T" 200 $all '[].indexOf.call({ length: 1e15 }, 1);'
 stops "$T" 200 $all '[].reverse.call({ length: 1e15 });'
 stops "$T" 200 $all '[].fill.call({ length: 1e15, set 0(v) { } }, 1, -1e14, -1e14 + 1); [].shift.call({ length: 1e15 });'
+# A long literal is one instruction.
+L="$(python3 -c 'print("[" + "1,[2,{a:3}]," * 5000 + "]")')"
+stops "$T" 200 $all "while (true) $L;"
+stops "$M" 9000 10000000 "const a = []; while (true) a.push($L);"
 # Garbage is not memory: 200 MB go by under a limit of 10.
 stops "5000000" 9000 10000000 'let o, n = 0; for (let i = 0; i < 5000000; i++) { o = { x: i }; n++; } n;'
 stops "300000" 9000 10000000 'let n = 0; for (let i = 0; i < 300000; i++) { n += JSON.parse(JSON.stringify([{ a: 1 }]))[0].a; } n;'

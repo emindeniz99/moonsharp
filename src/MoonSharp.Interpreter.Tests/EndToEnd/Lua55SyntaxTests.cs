@@ -92,6 +92,11 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				@"2",
 				@"global x local x = 5 return x",
 				@"5",
+				// a global hides every local of its name in the block, also where the block has many
+				@"local w = 1 local w = 2 global w w = 3 return w, _ENV.w",
+				@"3 3",
+				@"local a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r local w = 1 local w = 2 global w w = 4 return w, _ENV.w",
+				@"4 4",
 				@"global x do local x = 5 end return x",
 				@"2",
 				@"do global x end y4 = 1 return y4",

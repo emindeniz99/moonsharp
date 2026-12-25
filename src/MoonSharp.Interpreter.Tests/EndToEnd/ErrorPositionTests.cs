@@ -912,6 +912,31 @@ return table.concat(out, ' | ')", true);
 				+ " | Lua4t Lua29 / 8 29 | Lua4t Lua31 / 31", System.Text.RegularExpressions.Regex.Replace(got, " [0-9]+t", ""));
 		}
 
+		// The memory for the registers of a function runs out before its first instruction: the error is in that function. It named the next
+		// function of the chunk, one that nobody calls.
+		[EveryLuaVersion]
+		[Test]
+		public void Error_AtTheStartOfAFunctionNamesThatFunction()
+		{
+			int starts = 0;
+
+			for (int room = 400; room < 1400; room += 20)
+			{
+				Script s = new Script();
+				s.Globals["call"] = DynValue.NewCallback((c, a) => c.GetScript().Call(a[0], a[1]));
+				DynValue f = s.DoString("local f\nf = function(n)\n local a, b, c, d, e = n, n, n, n, n\n if n == 0 then return 0 end\n"
+					+ " return call(f, n - 1) + 1\nend\nlocal function other()\n return 'never called'\nend\nreturn f, other", null, "t").Tuple[0];
+				s.MemoryLimit = s.MeasureMemory() + room * 64;
+				string message = Assert.Throws<ScriptRuntimeException>(() => s.Call(f, 150)).DecoratedMessage;
+
+				StringAssert.EndsWith("not enough memory", message);
+				Assert.IsTrue(message.StartsWith("t:(2,") || message.StartsWith("t:(3,") || message.StartsWith("t:(5,"), message);
+				starts += message.StartsWith("t:(5,") ? 0 : 1;
+			}
+
+			Assert.Greater(starts, 5);
+		}
+
 		// Lua writes the address of a table, a function, a coroutine and a file as "0x" and hexadecimal digits. Tests of
 		// libraries look for exactly that ("table: 0x%x+" in the specs of luassert 1.9.0); here the digits came alone.
 		[EveryLuaVersion]

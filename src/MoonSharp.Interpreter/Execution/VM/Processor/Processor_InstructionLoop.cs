@@ -319,7 +319,7 @@ namespace MoonSharp.Interpreter.Execution.VM
 						instructionPtr = i.Next;
 						break;
 					case OpCode.RegEnter:
-						errorPtr = instructionPtr + 1; // after the BeginFn
+						errorPtr = instructionPtr; // an error has the position of the function
 						RegisterStart(chunk.Registers[i.NumVal3]);
 						instructionPtr = RegisterLoop(ref errorPtr, false);
 						goto register_returned;
@@ -1218,16 +1218,20 @@ namespace MoonSharp.Interpreter.Execution.VM
 					}
 				}
 
+				int address = instructionPtr;
+
+				// An error before the first instruction of a function has the position of the function.
+				if (address >= ByteCode.RegisterReturns)
+					instructionPtr = address + 1;
+
 				if (m_Debug.LibraryWork >= INTERRUPT_INTERVAL)
 				{
 					EnterTopChunk(); // the same
 					LibraryWork(0);
 				}
 
-				if (instructionPtr < 0)
+				if (address < 0)
 					return m_ValueStack.Pop();
-
-				int address = instructionPtr;
 
 				Closure called = m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().Function : null;
 
@@ -1245,7 +1249,6 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				if (start != null)
 				{
-					instructionPtr = address + 2; // after the BeginFn
 					RegisterStart(start);
 					address = RegisterLoop(ref instructionPtr, false);
 				}

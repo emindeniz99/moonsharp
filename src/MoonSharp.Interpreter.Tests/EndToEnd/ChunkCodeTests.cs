@@ -950,6 +950,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				s.Options.InterruptHandler = executed => --left == 0;
 				var ex = Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do coroutine.resume(coroutine.create(fails)) end", null, "two"));
 				Assert.IsTrue(ex.CallStack.Count > 0);
+				Assert.IsTrue(ex.DecoratedMessage.StartsWith("two:(1,") || ex.DecoratedMessage.StartsWith("one:(3,"), ex.DecoratedMessage);
 			}
 		}
 

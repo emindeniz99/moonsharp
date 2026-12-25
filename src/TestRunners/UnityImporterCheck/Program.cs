@@ -191,6 +191,29 @@ namespace MoonSharp.UnityImporterCheck
 				File.Delete(Scripts + "a.lua");
 				File.Delete("Assets/b.lua");
 
+				// Bytecode that a player would refuse stops the build too, with the file and what to do: a function that
+				// is too costly to check.
+				var costly = new System.Text.StringBuilder("local t = {");
+
+				for (int k = 0; k < 4098; k++)
+				{
+					costly.Append(k == 2834 ? "((if not nil then nil else error('no')) :: any)"
+						: k == 4095 ? "k2 = (if nil then 0 elseif 1 < 2 then 5 else 'no')"
+						: k % 500 == 52 ? "-(if false then {} else 5)"
+						: k % 100 == 0 ? "(if nil then 0 elseif 1 < 2 then 5 else 'no')"
+						: "7").Append(", ");
+				}
+
+				LuauFeatures luau = Script.DefaultOptions.LuauFeatures;
+				Script.DefaultOptions.LuauFeatures = LuauFeatures.All;
+				File.WriteAllText("Assets/costly.lua", costly + "} return #t");
+				string refused = Build(() => "built");
+				Script.DefaultOptions.LuauFeatures = luau;
+				File.Delete("Assets/costly.lua");
+				Equal("bytecode that a player would refuse", "Assets/costly.lua: bad binary format (register code: the function <chunk-root> at 0 is too costly to check; send this script as source)",
+					System.Text.RegularExpressions.Regex.Replace(refused, @" \(instruction \d+\)", ""));
+				Equal("after a build that the check stopped", main, AssetDatabase.TextOf(Scripts + "main.lua"));
+
 				Settings("lineNumbers = false");
 				Equal("without line numbers", "main.lua:(0,0): attempt to index a nil value (field 'a')", Build(Fail));
 				// Two builds in one method of a build script: no frame between them.

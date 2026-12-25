@@ -139,7 +139,7 @@ namespace MoonSharp.UnityImporter
 				}
 				catch (InterpreterException ex)
 				{
-					errors.Add(ex.DecoratedMessage);
+					errors.Add(ex.DecoratedMessage ?? ex.Message);
 				}
 			}
 
@@ -165,6 +165,18 @@ namespace MoonSharp.UnityImporter
 
 			var dump = new MemoryStream();
 			script.Dump(script.LoadString(source, null, file), dump, bool.Parse(options[0]));
+
+			// What the player would refuse stops the build: the load checks the code of a dump, and a function can be too
+			// costly to check (docs/safe-scripts.md). On a phone the same message would come when the game starts.
+			try
+			{
+				dump.Position = 0;
+				script.LoadStream(dump, null, file);
+			}
+			catch (SyntaxErrorException ex)
+			{
+				throw new ScriptRuntimeException(file + ": " + ex.Message);
+			}
 
 			// As text, since a script is read from TextAsset.text.
 			return StringModule.BASE64_DUMP_HEADER + Convert.ToBase64String(dump.ToArray());

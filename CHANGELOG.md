@@ -43,6 +43,8 @@ Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take sourc
 
 ### Added
 
+- Unity: **Compile Scripts at Build** loads the bytecode that it compiled, with the check that a player runs, and stops the build with the
+  file and the message when a player would refuse it ([docs/game-start.md](docs/game-start.md#compile-the-scripts-when-you-build)).
 - `Script.CreateSandboxed()` makes a script for code you do not trust in one line: no files, no `load`, no bytecode, read-only libraries, no
   files for `require`, 100 ms for each call and 16 MB, each limit by name ([docs/safe-scripts.md](docs/safe-scripts.md)).
 - `moonsharp-luacats --reach reach.txt` and **MoonSharp > List What Scripts Reach** in Unity write one sorted line for everything that a script can call,

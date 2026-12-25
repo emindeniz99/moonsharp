@@ -3,6 +3,7 @@
 
     faults.py [WORD...]         those with one of these words in the name, or all
 
+A fault in a file of Script runs with these in place of the C# classes, which has to give the same lines.
 A fault is noticed when one of the files here gives other lines than without it, or when the limits fail; the file that the fault names comes first. Node is not
 needed: run check.sh before, which judges the unbroken program. Ends with 1 when a fault is not noticed, is no longer in the sources or does not compile.
 """
@@ -31,9 +32,10 @@ def main():
                 shutil.copytree(check.REPOSITORY / part, tree.parents[2] / part, ignore=shutil.ignore_patterns("bin", "obj", "out"))
             trees.put(tree)
 
-        def result(tree, name):
+        def result(tree, name, has_scripts=False):
             arguments, timeout = steps[name]
-            text, code = check.run(["dotnet", tree / "intl/intl-tests.dll", *arguments], timeout)
+            scripts = ["--script", *sorted((tree / "JsEngine" / MODULE / "Script").glob("*.ts"))] if has_scripts else []
+            text, code = check.run(["dotnet", tree / "intl/intl-tests.dll", *arguments, *scripts], timeout)
             return code if name == "limits" else (text, code)  # the limits print times when one is wrong
 
         build = lambda tree: check.build(tree, MODULE + "/Tests", "intl")
@@ -51,13 +53,13 @@ def main():
             tree = trees.get()
             fault = {**fault, "file": f"{MODULE}/{fault['file']}"}
             path = tree / "JsEngine" / fault["file"]
-            before = path.read_bytes()
+            before, is_script = path.read_bytes(), path.suffix == ".ts"
             try:
-                wrong = check.plant(tree, fault) or build(tree)
+                wrong = check.plant(tree, fault) or not is_script and build(tree)
                 if wrong:
                     return "broken", wrong
                 order = sorted(steps, key=lambda name: (name != fault["test"], name == "limits"))
-                return next((("noticed", name) for name in order if result(tree, name) != expected[name]), ("NOT NOTICED", fault["what"]))
+                return next((("noticed", name) for name in order if result(tree, name, is_script) != expected[name]), ("NOT NOTICED", fault["what"]))
             finally:
                 path.write_bytes(before)
                 trees.put(tree)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace JsEngine
 {
@@ -81,17 +82,37 @@ namespace JsEngine
 
 		LocaleData DataOf(ref Value locale) { return m_Languages.Locales[Available(WithoutExtensions(R.ToText(ref locale))) ?? m_Default]; }
 
+		// The lines of the calendars but the Gregorian one begin with "ca." here, and "ca.i." are those of iso8601, which belong to no language.
+		static bool IsOfCalendar(ref string key)
+		{
+			if (!key.StartsWith("ca.", StringComparison.Ordinal))
+				return false;
+
+			key = key.Substring(3);
+			return true;
+		}
+
+		static bool IsIso(string key) { return key.StartsWith("i.", StringComparison.Ordinal); }
+
 		// The rest of all keys that begin with a text.
 		bool FindKeys(Runtime r, int at, int n, int to)
 		{
 			Value locale = r.Argument(at, n, 0), start = r.Argument(at, n, 1);
-			return GiveList(DataOf(ref locale).Keys(r.ToText(ref start)), to);
+			string text = r.ToText(ref start);
+			bool ofCalendar = IsOfCalendar(ref text);
+
+			if (!ofCalendar || !IsIso(text))
+				return GiveList(DataOf(ref locale).Keys(text, ofCalendar), to);
+
+			var all = new List<string>();
+			m_Languages.Shared.Keys(text, all);
+			return GiveList(all, to);
 		}
 
 		bool Find(Runtime r, int at, int n, int to)
 		{
 			Value locale = r.Argument(at, n, 0), key = r.Argument(at, n, 1);
-			string found = DataOf(ref locale).Find(r.ToText(ref key));
+			string text = r.ToText(ref key), found = !IsOfCalendar(ref text) ? DataOf(ref locale).Find(text) : IsIso(text) ? m_Languages.Shared.Find(text) : DataOf(ref locale).FindCalendar(text);
 			return found == null ? r.Return(to, Value.Undefined) : r.Return(to, found);
 		}
 	}

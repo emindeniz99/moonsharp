@@ -110,7 +110,7 @@ namespace JsEngine
 	{
 		public readonly string Name;
 		public readonly LocaleData Parent;
-		public LocaleLines Own, Names; // Names: of the file with the names, null without it
+		public LocaleLines Own, Names, Calendars; // Names and Calendars: of the files with these, null without them
 
 		public LocaleData(string name, LocaleData parent)
 		{
@@ -133,7 +133,7 @@ namespace JsEngine
 		}
 
 		// All keys that begin with start, without it: those of a region first, then what it has from its parents.
-		public List<string> Keys(string start)
+		public List<string> Keys(string start, bool ofCalendars = false)
 		{
 			var all = new List<string>();
 			var seen = new HashSet<string>();
@@ -142,10 +142,10 @@ namespace JsEngine
 			for (LocaleData d = this; d != null; d = d.Parent)
 			{
 				own.Clear();
-				d.Own?.Keys(start, own);
+				(ofCalendars ? d.Calendars : d.Own)?.Keys(start, own);
 
 				foreach (string key in own)
-					if (seen.Add(key) && Find(start + key) != null)
+					if (seen.Add(key) && (ofCalendars ? FindCalendar(start + key) : Find(start + key)) != null)
 						all.Add(key);
 			}
 
@@ -167,6 +167,19 @@ namespace JsEngine
 				found = Find(before + "s." + after);
 
 			return found ?? Find(before + "l." + after);
+		}
+
+		public string FindCalendar(string key)
+		{
+			for (LocaleData d = this; d != null; d = d.Parent)
+			{
+				string found = d.Calendars?.Find(key);
+
+				if (found != null)
+					return found.Length == 0 ? null : found;
+			}
+
+			return null;
 		}
 
 		public string FindName(string key)
@@ -220,12 +233,103 @@ namespace JsEngine
 		}
 	}
 
+	// What a language says about one calendar: the lines g. for the Gregorian one, and for another its own ones, then those of all others but the Gregorian one, then those.
+	sealed class CalendarData
+	{
+		public readonly LocaleData Data;
+		public readonly string Name;
+		readonly LocaleLines m_Iso; // iso8601 has the same patterns in all languages, and they are in the module
+		readonly string m_Letter;
+
+		public static readonly string[] Names = { "gregory", "iso8601", "buddhist", "japanese", "roc" };
+		// The days since 1970 on which the Japanese eras began, from Meiji on: 1868-10-23, 1912-07-30, 1926-12-25, 1989-01-08 and 2019-05-01.
+		static readonly int[] s_Eras = { -36959, -20974, -15713, 6947, 18017 }, s_FirstYears = { 1868, 1912, 1926, 1989, 2019 };
+
+		public CalendarData(LocaleData data, string name, LocaleLines shared)
+		{
+			Data = data;
+			Name = name;
+			m_Iso = name == "iso8601" ? shared : null;
+			m_Letter = name == "buddhist" ? "b." : name == "japanese" ? "j." : name == "roc" ? "r." : null;
+		}
+
+		public static bool Has(LocaleData data, string name) { return Array.IndexOf(Names, name) >= 0 && (name[0] == 'g' || name[0] == 'i' || data.FindCalendar("n.date") != null); }
+
+		// Without the Gregorian ones: a pattern that is not there must not come from another calendar.
+		public string FindPattern(string key) { return m_Iso != null ? m_Iso.Find("i." + key) : m_Letter != null ? Data.FindCalendar(m_Letter + key) ?? Data.FindCalendar("n." + key) : Data.Find("g." + key); }
+
+		public string Find(string key) { return FindPattern(key) ?? Data.Find("g." + key); }
+
+		public string[] Parts(string key) { return Find(key)?.Split('|'); }
+
+		public List<string> Keys(string start)
+		{
+			if (m_Letter == null && m_Iso == null)
+				return Data.Keys("g." + start);
+
+			var all = new List<string>();
+
+			if (m_Iso != null)
+			{
+				m_Iso.Keys("i." + start, all);
+				return all;
+			}
+
+			all = Data.Keys("n." + start, true);
+
+			foreach (string key in Data.Keys(m_Letter + start, true))
+				if (!all.Contains(key))
+					all.Add(key);
+
+			return all;
+		}
+
+		// The name of an era, whose number and year CountYear gave.
+		public string EraName(string width, int era)
+		{
+			if (Name != "japanese")
+				return Parts("G" + width)[Name == "buddhist" ? 0 : era];
+
+			return era < 2 ? Data.Parts("g.G" + width)[era] : Parts("G" + width)[era - 2];
+		}
+
+		// From a year of the Gregorian calendar, where 0 is the one before 1. Before Meiji there are its eras in Japan too.
+		public int CountYear(int year, int days, out int era)
+		{
+			switch (Name)
+			{
+				case "buddhist":
+					era = 0;
+					return year + 543;
+				case "roc":
+					era = year > 1911 ? 1 : 0;
+					return era == 1 ? year - 1911 : 1912 - year;
+				case "japanese":
+					for (int k = s_Eras.Length - 1; k >= 0; k--)
+						if (days >= s_Eras[k])
+						{
+							era = k + 2;
+							return year - s_FirstYears[k] + 1;
+						}
+
+					break;
+			}
+
+			era = year > 0 ? 1 : 0;
+			return year > 0 ? year : 1 - year;
+		}
+
+		// In Japanese a year of an era is written without zeros and in usual digits, and the first one has a name: 令和元年.
+		public bool HasFirstYear(string pattern) { return Name == "japanese" && pattern.IndexOf('年') >= 0 && (Data.Name == "ja" || Data.Name.StartsWith("ja-", StringComparison.Ordinal)); }
+	}
+
 	// All files that a game gave, with English and with what belongs to no language.
 	sealed class Languages
 	{
 		public readonly Dictionary<string, LocaleData> Locales = new Dictionary<string, LocaleData>();
 		public readonly LocaleLines Shared = new LocaleLines(SharedData.Text, 0, SharedData.Text.Length);
 		public LocaleLines Tags; // null without tags.txt
+		public bool HasCalendars;
 
 		public const string Head = "JsIntl 1 ";
 
@@ -242,7 +346,7 @@ namespace JsEngine
 			{
 				string kind = KindOf(file);
 
-				if (kind == "names")
+				if (kind == "names" || kind == "calendars")
 					Read(file);
 				else if (kind == "tags")
 					Tags = new LocaleLines(file, Math.Max(file.IndexOf("\n\n", StringComparison.Ordinal), file.IndexOf("\n\r\n", StringComparison.Ordinal)) + 2, file.Length);
@@ -268,7 +372,7 @@ namespace JsEngine
 		void Read(string text)
 		{
 			LocaleData current = null;
-			bool isNames = KindOf(text) == "names";
+			string kind = KindOf(text);
 			int from = -1;
 			List<string> same = null;
 
@@ -284,7 +388,12 @@ namespace JsEngine
 					name = name.Substring(name.LastIndexOf(' ') + 1);
 
 					if (!Locales.TryGetValue(name, out current))
+					{
+						if (kind != "language")
+							throw new ArgumentException("Intl got the " + kind + " of " + name + ", and needs the language file " + name + ".txt too");
+
 						Locales[name] = current = new LocaleData(name, null);
+					}
 				}
 				else if (c == '=')
 					(same = same ?? new List<string>()).Add(LineAt(text, at + 1, next));
@@ -292,7 +401,7 @@ namespace JsEngine
 					from = next;
 				else if (c == '[')
 				{
-					Finish(current, text, from, at, isNames);
+					Finish(current, text, from, at, kind);
 					string line = LineAt(text, at + 1, next);
 					int space = line.IndexOf(' ');
 					string name = line.Substring(0, space);
@@ -301,7 +410,7 @@ namespace JsEngine
 					if (!Locales.TryGetValue(line.Substring(space + 1, line.Length - space - 2), out parent))
 						throw new ArgumentException("The data file of Intl is damaged at " + line);
 
-					if (!isNames || !Locales.TryGetValue(name, out current))
+					if (kind == "language" || !Locales.TryGetValue(name, out current))
 						Locales[name] = current = new LocaleData(name, parent);
 
 					from = next;
@@ -311,7 +420,7 @@ namespace JsEngine
 			if (from < 0)
 				throw new ArgumentException("The data file of Intl is damaged: it has no lines");
 
-			Finish(current, text, from, text.Length, isNames);
+			Finish(current, text, from, text.Length, kind);
 
 			for (int k = 0; same != null && k < same.Count; k++)
 			{
@@ -323,12 +432,19 @@ namespace JsEngine
 			}
 		}
 
-		static void Finish(LocaleData data, string text, int from, int to, bool isNames)
+		void Finish(LocaleData data, string text, int from, int to, string kind)
 		{
-			if (isNames)
-				data.Names = new LocaleLines(text, from, to);
+			var lines = new LocaleLines(text, from, to);
+
+			if (kind == "names")
+				data.Names = lines;
+			else if (kind == "calendars")
+			{
+				data.Calendars = lines;
+				HasCalendars = true;
+			}
 			else
-				data.Own = new LocaleLines(text, from, to);
+				data.Own = lines;
 		}
 
 		static string LineAt(string text, int from, int next)

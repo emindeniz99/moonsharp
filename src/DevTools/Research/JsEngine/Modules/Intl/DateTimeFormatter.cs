@@ -10,12 +10,13 @@ namespace JsEngine
 		struct Clock
 		{
 			public double Time;
-			public int Year, Month, Day, Weekday, Hour, Minute, Second, Milli; // Month and Weekday from 0
+			public int Year, Era, YearOfEra, Month, Day, Weekday, Hour, Minute, Second, Milli; // Month and Weekday from 0
 			public int Offset; // seconds east of Greenwich
 		}
 
 		public LocaleData Data;
-		public string Locale, Calendar, System, Zone;
+		public CalendarData Dates;
+		public string Locale, System, Zone;
 		public int ZoneMinutes;
 		public char HourLetter; // h, H, K or k, \0 when there is no hour
 		public string Pattern, Skeleton;
@@ -50,11 +51,9 @@ namespace JsEngine
 			c.Day = inYear - (153 * month + 2) / 5 + 1;
 			c.Month = month < 10 ? month + 2 : month - 10;
 			c.Year = (int)(year + period * 400) + (month < 10 ? 0 : 1);
+			c.YearOfEra = Dates.CountYear(c.Year, (int)day, out c.Era);
 			return c;
 		}
-
-		static int EraOf(Clock c) { return c.Year > 0 ? 1 : 0; }
-		static int YearOf(Clock c) { return c.Year > 0 ? c.Year : 1 - c.Year; }
 
 		// ---- writing ----
 
@@ -62,7 +61,7 @@ namespace JsEngine
 
 		void Write(string pattern, Clock c, Output to)
 		{
-			bool hasMinutes = false, hasSeconds = false, isQuoted = false;
+			bool hasMinutes = false, hasSeconds = false, isQuoted = false, hasFirstYear = Dates.HasFirstYear(pattern);
 			DateField field;
 
 			foreach (char letter in pattern)
@@ -102,21 +101,25 @@ namespace JsEngine
 				while (k < pattern.Length && pattern[k] == letter)
 					k++;
 
-				Write(letter, k - from, field, c, hasMinutes, hasSeconds, to);
+				Write(letter, k - from, field, c, hasMinutes, hasSeconds, hasFirstYear, to);
 			}
 		}
 
-		void Write(char letter, int length, DateField field, Clock c, bool hasMinutes, bool hasSeconds, Output to)
+		void Write(char letter, int length, DateField field, Clock c, bool hasMinutes, bool hasSeconds, bool hasFirstYear, Output to)
 		{
 			string width = length == 4 ? "4" : length == 5 ? "5" : "";
 
 			switch (field)
 			{
 				case DateField.Era:
-					to.Add(Data.Parts("g.G" + width)[EraOf(c)], Field.Era);
+					to.Add(Dates.EraName(width, c.Era), Field.Era);
 					break;
 				case DateField.Year:
-					Number(length == 2 ? YearOf(c) % 100 : YearOf(c), length, Field.Year, to);
+					if (hasFirstYear)
+						to.Add(c.YearOfEra == 1 ? "元" : c.YearOfEra.ToString(), Field.Year);
+					else
+						Number(length == 2 ? c.YearOfEra % 100 : c.YearOfEra, length, Field.Year, to);
+
 					break;
 				case DateField.Month:
 					if (length < 3)
@@ -131,7 +134,7 @@ namespace JsEngine
 					Number(c.Day, length, Field.Day, to);
 					break;
 				case DateField.DayPeriod:
-					to.Add((letter == 'B' ? PartOfDay(c, width, hasMinutes, hasSeconds) : null) ?? Data.Parts("g.a" + width)[c.Hour < 12 ? 0 : 1], Field.DayPeriod);
+					to.Add((letter == 'B' ? PartOfDay(c, width, hasMinutes, hasSeconds) : null) ?? Dates.Parts("a" + width)[c.Hour < 12 ? 0 : 1], Field.DayPeriod);
 					break;
 				case DateField.Hour:
 					Number(letter == 'H' ? c.Hour : letter == 'K' ? c.Hour % 12 : letter == 'k' ? c.Hour == 0 ? 24 : c.Hour : (c.Hour + 11) % 12 + 1, length, Field.Hour, to);
@@ -154,12 +157,19 @@ namespace JsEngine
 		// The names of months and weekdays: those that stand alone are often the same as those within a date.
 		string[] Names(char usual, char letter, int length)
 		{
-			return (letter != usual ? Data.Parts("g." + new string(letter, length)) : null) ?? Data.Parts("g." + new string(usual, length));
+			return (letter != usual ? Dates.Parts("" + new string(letter, length)) : null) ?? Dates.Parts("" + new string(usual, length));
 		}
 
 		void Number(int n, int least, Field field, Output to)
 		{
 			int digits = 1;
+
+			// Only before the first Buddhist year.
+			if (n < 0)
+			{
+				to.Add('-', field);
+				n = -n;
+			}
 
 			for (int rest = n; rest >= 10; rest /= 10)
 				digits++;
@@ -180,7 +190,7 @@ namespace JsEngine
 		// "in the afternoon": the parts of the day are others in each language. Null: morning or afternoon will do.
 		string PartOfDay(Clock c, string width, bool hasMinutes, bool hasSeconds)
 		{
-			string rules = Data.Find("periods"), names = Data.Find("g.B" + width);
+			string rules = Data.Find("periods"), names = Dates.Find("B" + width);
 
 			if (rules == null)
 				return null;
@@ -284,26 +294,26 @@ namespace JsEngine
 		public void FormatRange(double from, double end, Output to)
 		{
 			Clock a = ClockOf(from), b = ClockOf(end);
-			DateField largest = EraOf(a) != EraOf(b) ? DateField.Era : a.Year != b.Year ? DateField.Year : a.Month != b.Month ? DateField.Month : a.Day != b.Day ? DateField.Day : a.Hour / 12 != b.Hour / 12 ? DateField.DayPeriod
+			DateField largest = a.Era != b.Era ? DateField.Era : a.Year != b.Year ? DateField.Year : a.Month != b.Month ? DateField.Month : a.Day != b.Day ? DateField.Day : a.Hour / 12 != b.Hour / 12 ? DateField.DayPeriod
 				: a.Hour != b.Hour ? DateField.Hour : a.Minute != b.Minute ? DateField.Minute : a.Second != b.Second ? DateField.Second : a.Milli != b.Milli ? DateField.Fraction : DateField.Count;
-
-			if (largest == DateField.Count || DatePatterns.IsIgnored(Pattern, largest))
-			{
-				Write(Pattern, a, to);
-				return;
-			}
 
 			if (m_Range == null)
 				m_Range = Patterns.RangeFor(Skeleton);
 
-			string first = m_Range.First[(int)largest], second = m_Range.Second[(int)largest];
+			string first = largest == DateField.Count ? null : m_Range.First[(int)largest], second = first == null ? null : m_Range.Second[(int)largest];
+
+			if (first == null && (largest == DateField.Count || DatePatterns.IsIgnored(Pattern, largest)))
+			{
+				Write(Pattern, a, to);
+				return;
+			}
 
 			if (first == null)
 			{
 				// The date once and then two times, or two of everything.
 				if (largest >= DateField.DayPeriod && m_Range.Date != null && m_Range.Time != null)
 				{
-					string both = Data.Parts("g.both")[2];
+					string both = Dates.Parts("both")[2];
 					int time = both.IndexOf("{0}", StringComparison.Ordinal), date = both.IndexOf("{1}", StringComparison.Ordinal);
 
 					for (int k = 0; k < both.Length; k++)

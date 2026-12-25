@@ -26,7 +26,6 @@ namespace JsEngine
 		static readonly string[] s_DateKeys = { "ca", "hc", "nu" }, s_HourCycles = { "h11", "h12", "h23", "h24" }, s_FormatMatchers = { "basic", "best fit" }, s_Styles4 = { "full", "long", "medium", "short" };
 		static readonly string[] s_Words = { "narrow", "short", "long" }, s_Numbers = { "2-digit", "numeric" }, s_MonthForms = { "2-digit", "numeric", "narrow", "short", "long" };
 		static readonly string[] s_ZoneNames = { "short", "long", "shortOffset", "longOffset", "shortGeneric", "longGeneric" }, s_ZoneLetters = { "z", "zzzz", "O", "OOOO", "v", "vvvv" };
-		static readonly string[] s_Calendars = { "gregory", "iso8601" };
 		// The options that name a part, in the order in which they are read and in which resolvedOptions gives them, and the letter of each.
 		static readonly string[] s_Parts = { "weekday", "era", "year", "month", "day", "dayPeriod", "hour", "minute", "second", "fractionalSecondDigits", "timeZoneName" };
 		const string PartLetters = "EGyMdBhmsSz";
@@ -201,7 +200,7 @@ namespace JsEngine
 			if (key == "ca")
 			{
 				value = value ?? "gregory";
-				return Array.IndexOf(s_Calendars, value) >= 0;
+				return CalendarData.Has(data, value);
 			}
 
 			return value == null || Array.IndexOf(s_HourCycles, value) >= 0;
@@ -215,12 +214,13 @@ namespace JsEngine
 			return group[0];
 		}
 
-		DatePatterns PatternsFor(LocaleData data)
+		DatePatterns PatternsFor(LocaleData data, string calendar)
 		{
 			DatePatterns patterns;
+			string key = data.Name + " " + calendar;
 
-			if (!m_DatePatterns.TryGetValue(data.Name, out patterns))
-				m_DatePatterns[data.Name] = patterns = new DatePatterns(data);
+			if (!m_DatePatterns.TryGetValue(key, out patterns))
+				m_DatePatterns[key] = patterns = new DatePatterns(new CalendarData(data, calendar, m_Languages.Shared));
 
 			return patterns;
 		}
@@ -243,7 +243,8 @@ namespace JsEngine
 				cycle = twelve == 0 ? "h23" : Resolve(requested, s_NumberKeys, new string[1], KnowsNumbers).Locale.IndexOf("-JP", StringComparison.Ordinal) >= 0 ? "h11" : "h12";
 
 			Resolved r = Resolve(requested, s_DateKeys, new[] { calendar, cycle, system }, KnowsDates);
-			f = new DateTimeFormatter { Data = r.Data, Locale = r.Locale, Calendar = r.Values[0], System = r.Values[2], Patterns = PatternsFor(r.Data) };
+			f = new DateTimeFormatter { Data = r.Data, Locale = r.Locale, System = r.Values[2], Patterns = PatternsFor(r.Data, r.Values[0]) };
+			f.Dates = f.Patterns.Dates;
 			char hour = r.Values[1] == null ? HourLetterFor(r.Locale) : "KhHk"[Array.IndexOf(s_HourCycles, r.Values[1])];
 
 			if (!options.IsUndefined && !Get(options, "timeZone", out zone) || !SetZone(f, zone))
@@ -352,13 +353,13 @@ namespace JsEngine
 
 		void SetStyles(DateTimeFormatter f, char hour)
 		{
-			string date = f.DateStyle < 0 ? null : f.Data.Parts("g.date")[f.DateStyle], time = f.TimeStyle < 0 ? null : f.Data.Parts("g.time")[f.TimeStyle];
+			string date = f.DateStyle < 0 ? null : f.Dates.Parts("date")[f.DateStyle], time = f.TimeStyle < 0 ? null : f.Dates.Parts("time")[f.TimeStyle];
 
 			// A tag such as de-u-hc-h12 chooses the pattern of the time, "3:04 PM", and an option only changes that of the language: "03:04 PM".
 			if (time != null && f.Locale.IndexOf("-hc-", StringComparison.Ordinal) >= 0)
 				time = f.Patterns.Best(hour + s_TimeSkeletons[f.TimeStyle]);
 
-			string pattern = date == null ? time : time == null ? date : DatePatterns.Both(f.Data, f.DateStyle, date, time);
+			string pattern = date == null ? time : time == null ? date : DatePatterns.Both(f.Dates, f.DateStyle, date, time);
 
 			if (time != null && !IsSameClock(HourOf(time), hour))
 			{
@@ -444,7 +445,7 @@ namespace JsEngine
 		{
 			PlainObject o = NewObject();
 			Put(o, "locale", f.Locale);
-			Put(o, "calendar", f.Calendar);
+			Put(o, "calendar", f.Dates.Name);
 			Put(o, "numberingSystem", f.System);
 			Put(o, "timeZone", f.Zone);
 
@@ -467,7 +468,8 @@ namespace JsEngine
 							length++;
 						}
 
-					if (length == 0)
+					// A calendar has an era in each of its patterns, "G", also when nobody asked for one.
+					if (length == 0 || k == 1 && length < 3)
 						continue;
 
 					if (k == 9)

@@ -116,10 +116,10 @@ test lists
 + bool isPast = value < 0;
 
 == date-era: the year 0 is no year before Christ
-file DateTimeFormatter.cs
+file LanguageData.cs
 test dates-random
-- static int EraOf(Clock c) { return c.Year > 0 ? 1 : 0; }
-+ static int EraOf(Clock c) { return c.Year >= 0 ? 1 : 0; }
+- era = year > 0 ? 1 : 0;
++ era = year >= 0 ? 1 : 0;
 
 == date-century: the 29th of February 1900
 file DateTimeFormatter.cs
@@ -154,8 +154,8 @@ test dates-random
 == range-half-day: 10 to 13 o'clock differ in their hour alone
 file DateTimeFormatter.cs
 test date-ranges
-- DateField largest = EraOf(a) != EraOf(b) ? DateField.Era : a.Year != b.Year ? DateField.Year : a.Month != b.Month ? DateField.Month : a.Day != b.Day ? DateField.Day : a.Hour / 12 != b.Hour / 12 ? DateField.DayPeriod
-+ DateField largest = EraOf(a) != EraOf(b) ? DateField.Era : a.Year != b.Year ? DateField.Year : a.Month != b.Month ? DateField.Month : a.Day != b.Day ? DateField.Day : false ? DateField.DayPeriod
+- DateField largest = a.Era != b.Era ? DateField.Era : a.Year != b.Year ? DateField.Year : a.Month != b.Month ? DateField.Month : a.Day != b.Day ? DateField.Day : a.Hour / 12 != b.Hour / 12 ? DateField.DayPeriod
++ DateField largest = a.Era != b.Era ? DateField.Era : a.Year != b.Year ? DateField.Year : a.Month != b.Month ? DateField.Month : a.Day != b.Day ? DateField.Day : false ? DateField.DayPeriod
 
 == duration-carry: 1,500 milliseconds are no second and a half
 file DurationFormat.cs
@@ -217,3 +217,87 @@ file IntlLibrary.cs
 test limits
 - m_Held += bytes;
 + m_Held += 0;
+
+== calendar-first-year: Japanese years without 元
+file LanguageData.cs
+test calendars
+- public bool HasFirstYear(string pattern) { return Name == "japanese" && pattern.IndexOf('年') >= 0 && (Data.Name == "ja" || Data.Name.StartsWith("ja-", StringComparison.Ordinal)); }
++ public bool HasFirstYear(string pattern) { return false && pattern.IndexOf('年') >= 0 && (Data.Name == "ja" || Data.Name.StartsWith("ja-", StringComparison.Ordinal)); }
+
+== calendar-era-day: Reiwa begins a day early
+file LanguageData.cs
+test calendars
+- static readonly int[] s_Eras = { -36959, -20974, -15713, 6947, 18017 }, s_FirstYears = { 1868, 1912, 1926, 1989, 2019 };
++ static readonly int[] s_Eras = { -36959, -20974, -15713, 6947, 18016 }, s_FirstYears = { 1868, 1912, 1926, 1989, 2019 };
+
+== calendar-own: what a calendar has of its own does not count
+file LanguageData.cs
+test calendars
+- public string FindPattern(string key) { return m_Iso != null ? m_Iso.Find("i." + key) : m_Letter != null ? Data.FindCalendar(m_Letter + key) ?? Data.FindCalendar("n." + key) : Data.Find("g." + key); }
++ public string FindPattern(string key) { return m_Iso != null ? m_Iso.Find("i." + key) : m_Letter != null ? Data.FindCalendar("n." + key) ?? Data.FindCalendar(m_Letter + key) : Data.Find("g." + key); }
+
+== range-era: two dates in two eras without them
+file DatePatterns.cs
+test date-ranges
+- SetWhole(r, f, f == DateField.Era ? Best("GyMd" + shortTime) : full);
++ SetWhole(r, f, f == DateField.Era ? Best("yMd" + shortTime) : full);
+
+== range-beside: a date and its times keep the widths that were asked for
+file DatePatterns.cs
+test date-ranges
+- r.Date = Best(usualDate);
++ r.Date = Best(date);
+
+== range-part-of-day: morning to afternoon counts more than at night to in the evening
+file DatePatterns.cs
+test date-ranges
+- string found = all == null ? null : field == DateField.DayPeriod ? LocaleData.Labelled(all, "B") : field == DateField.Hour ? LocaleData.Labelled(all, "H") : null;
++ string found = all == null ? null : false ? LocaleData.Labelled(all, "B") : field == DateField.Hour ? LocaleData.Labelled(all, "H") : null;
+
+== date-era-asked: an era that nobody asked for is among the options
+file DateTimeFormat.cs
+test calendars
+- if (length == 0 || k == 1 && length < 3)
++ if (length == 0 || false)
+
+== script-roc: the year 1911 is a year after itself
+file Script/date-time-format.ts
+test calendars
+- case "roc": era = full > 1911 ? 1 : 0, yearOfEra = era ? full - 1911 : 1912 - full; break;
++ case "roc": era = full >= 1911 ? 1 : 0, yearOfEra = era ? full - 1911 : 1912 - full; break;
+
+== script-first-year: Japanese years without 元
+file Script/date-time-format.ts
+test calendars
+- add(to, t.field < 0 ? "literal" : types[t.field], t.field < 0 ? t.text : hasFirstYear && t.field === Year ? c.yearOfEra === 1 ? "元" : String(c.yearOfEra) : this.text(t, c, tokens));
++ add(to, t.field < 0 ? "literal" : types[t.field], t.field < 0 ? t.text : hasFirstYear && t.field === Year ? c.yearOfEra === 0 ? "元" : String(c.yearOfEra) : this.text(t, c, tokens));
+
+== script-range-longer: a skeleton that the month needed does not count for the year
+file Script/date-time-format.ts
+test date-ranges
+- if (other && (isLonger ||= field === Month))
++ if (other && false)
+
+== script-append: the first missing part is the last one
+file Script/date-time-format.ts
+test dates-random
+- const top = 31 - Math.clz32(missing & ~this.missing), more = this.adjust(e.pattern, e, wanted, withHours), name = labelled(this.line("names"), appended[top]) ?? "F14";
++ const top = 31 - Math.clz32(missing & ~this.missing & -(missing & ~this.missing)), more = this.adjust(e.pattern, e, wanted, withHours), name = labelled(this.line("names"), appended[top]) ?? "F14";
+
+== script-noon: noon also at 12:30
+file Script/date-time-format.ts
+test dates-random
+- if (rules && isSharp && c.hour === 12 && rules.some(rule => rule.startsWith("noon:"))) {
++ if (rules && c.hour === 12 && rules.some(rule => rule.startsWith("noon:"))) {
+
+== script-source: what is there twice belongs to the first date
+file Script/date-time-format.ts
+test date-ranges
+- to.forEach((p, k) => p.source = k >= from1 && k <= to1 ? "startRange" : k >= from2 && k <= to2 ? "endRange" : "shared");
++ to.forEach((p, k) => p.source = k >= from1 && k <= to1 ? "startRange" : k >= from2 && k <= to2 ? "startRange" : "shared");
+
+== script-weekday: the week begins with the wrong day
+file Script/date-time-format.ts
+test dates
+- time, era, year: full, yearOfEra, month: month < 10 ? month + 2 : month - 10, day: inYear - Math.floor((153 * month + 2) / 5) + 1, weekday: ((days + 4) % 7 + 7) % 7,
++ time, era, year: full, yearOfEra, month: month < 10 ? month + 2 : month - 10, day: inYear - Math.floor((153 * month + 2) / 5) + 1, weekday: ((days + 4) % 7 + 6) % 7,

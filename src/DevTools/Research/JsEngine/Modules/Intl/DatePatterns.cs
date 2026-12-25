@@ -40,7 +40,9 @@ namespace JsEngine
 			}
 		}
 
-		readonly LocaleData m_Data;
+		readonly CalendarData m_Data;
+
+		public CalendarData Dates { get { return m_Data; } }
 		readonly List<Entry> m_Entries = new List<Entry>();
 		readonly Dictionary<string, string> m_Found = new Dictionary<string, string>();
 
@@ -48,14 +50,14 @@ namespace JsEngine
 		const int DateMask = (1 << (int)DateField.DayPeriod) - 1, AllMask = (1 << (int)DateField.Count) - 1;
 		static readonly string[] s_Appended = { "Era", "Year", "Month", "Day-Of-Week", "Day", "Dayperiod", "Hour", "Minute", "Second", "Fraction", "Timezone" };
 
-		public DatePatterns(LocaleData data)
+		public DatePatterns(CalendarData data)
 		{
 			m_Data = data;
 
 			foreach (string one in new[] { "G", "y", "M", "E", "d", "a", "H", "m", "s", "S", "v" })
 				Add(one, null);
 
-			string[] dates = data.Parts("g.date"), times = data.Parts("g.time");
+			string[] dates = data.Parts("date"), times = data.Parts("time");
 
 			for (int k = 0; k < dates.Length; k++)
 			{
@@ -63,8 +65,8 @@ namespace JsEngine
 				Add(times[k], null);
 			}
 
-			foreach (string skeleton in data.Keys("g.s."))
-				Add(data.Find("g.s." + skeleton), skeleton);
+			foreach (string skeleton in data.Keys("s."))
+				Add(data.Find("s." + skeleton), skeleton);
 
 			// The order in which ICU looks at them: by the first letter of what they have.
 			for (int k = 1; k < m_Entries.Count; k++)
@@ -272,9 +274,9 @@ namespace JsEngine
 		}
 
 		// A date and a time as one text. style: 0 for full to 3 for short.
-		public static string Both(LocaleData data, int style, string date, string time)
+		public static string Both(CalendarData data, int style, string date, string time)
 		{
-			return (data.Find("g.at") ?? data.Find("g.both")).Split('|')[style].Replace("{1}", date).Replace("{0}", time);
+			return (data.Find("at") ?? data.Find("both")).Split('|')[style].Replace("{1}", date).Replace("{0}", time);
 		}
 
 		Entry Nearest(Skeleton wanted, int mask, out int missing, out int extra)
@@ -353,7 +355,7 @@ namespace JsEngine
 				while (found >> top + 1 != 0)
 					top++;
 
-				string append = m_Data.Find("g.append." + s_Appended[top]) ?? "{0} ├{2}: {1}┤", name = LocaleData.Labelled(m_Data.Find("g.names"), s_Appended[top]) ?? "F14";
+				string append = m_Data.Find("append." + s_Appended[top]) ?? "{0} ├{2}: {1}┤", name = LocaleData.Labelled(m_Data.Find("names"), s_Appended[top]) ?? "F14";
 				result = append.Replace("{0}", result).Replace("{1}", more).Replace("{2}", "'" + name + "'");
 				isOver = true;
 			}
@@ -389,7 +391,7 @@ namespace JsEngine
 
 				if (withFraction && field == DateField.Second)
 				{
-					string point = (m_Data.Parts("sym." + m_Data.Parts("num")[0]) ?? m_Data.Parts("sym.latn"))[0];
+					string point = (m_Data.Data.Parts("sym." + m_Data.Data.Parts("num")[0]) ?? m_Data.Data.Parts("sym.latn"))[0];
 					text.Append(c, length).Append(point).Append('S', wanted.Lengths[(int)DateField.Fraction]);
 					continue;
 				}
@@ -449,12 +451,12 @@ namespace JsEngine
 
 		public Range RangeFor(string skeleton)
 		{
-			var r = new Range { Between = m_Data.Find("g.i"), Whole = Best(skeleton) };
-			string date, time, usualDate, usualTime;
-			Separate(skeleton, out date, out usualDate, out time, out usualTime);
+			var r = new Range { Between = m_Data.Find("i"), Whole = Best(skeleton) };
+			string date, time, usualDate, usualTime, shortTime;
+			Separate(skeleton, out date, out usualDate, out time, out usualTime, out shortTime);
 
 			if (m_RangeSkeletons == null)
-				m_RangeSkeletons = m_Data.Keys("g.i.");
+				m_RangeSkeletons = m_Data.Keys("i.");
 
 			string wanted = time.Length > 0 ? usualTime : usualDate;
 			int kind;
@@ -470,18 +472,28 @@ namespace JsEngine
 
 			if (found && time.Length == 0)
 			{
-				string extended = null, extendedBest = null;
-				SetRange(r, DateField.Day, wanted, best, kind, ref extended, ref extendedBest);
+				bool isLonger = false;
 
-				if (SetRange(r, DateField.Month, wanted, best, kind, ref extended, ref extendedBest))
+				// When the month needs more than the skeleton, the larger parts need that and more: d, Md, yMd, GyMd. Otherwise each begins anew.
+				foreach (DateField f in new[] { DateField.Day, DateField.Month, DateField.Year, DateField.Era })
 				{
-					wanted = extended;
-					best = extendedBest;
+					string extended = null, extendedBest = null;
+
+					if (SetRange(r, f, wanted, best, kind, ref extended, ref extendedBest) && (isLonger |= f == DateField.Month))
+					{
+						wanted = extended;
+						best = extendedBest;
+					}
 				}
 
-				SetRange(r, DateField.Year, wanted, best, kind, ref extended, ref extendedBest);
-				SetRange(r, DateField.Era, wanted, best, kind, ref extended, ref extendedBest);
 				return r;
+			}
+
+			// ICU takes the usual widths for a date and its times that stand beside each other.
+			if (!found && time.Length > 0 && date.Length > 0)
+			{
+				r.Date = Best(usualDate);
+				r.Time = Best(time.IndexOfAny(s_Hours) >= 0 ? usualTime.Replace("BBBBB", "5").Replace("BBBB", "B").Replace("5", "BBBBB") : usualTime);
 			}
 
 			if (found)
@@ -494,11 +506,11 @@ namespace JsEngine
 
 			if (time.Length > 0 && date.Length == 0)
 			{
-				string full = Best("yMd" + time);
+				string full = Best("yMd" + shortTime);
 
 				for (DateField f = DateField.Era; f <= DateField.Day; f++)
 					if (f != DateField.Weekday)
-						SetWhole(r, f, full);
+						SetWhole(r, f, f == DateField.Era ? Best("GyMd" + shortTime) : full);
 			}
 			else if (found)
 			{
@@ -508,7 +520,8 @@ namespace JsEngine
 				if (date.IndexOf('d') < 0)
 					SetWhole(r, DateField.Day, Best(whole = "d" + whole));
 
-				if (date.IndexOf('M') < 0 && date.IndexOf('L') < 0)
+				// A month that stands alone, L, does not count as one.
+				if (date.IndexOf('M') < 0)
 					SetWhole(r, DateField.Month, Best(whole = "M" + whole));
 
 				if (date.IndexOf('y') < 0)
@@ -518,7 +531,7 @@ namespace JsEngine
 					SetWhole(r, DateField.Era, Best("G" + whole));
 
 				// The same day: the date once, then the times.
-				string both = m_Data.Parts("g.both")[2];
+				string both = m_Data.Parts("both")[2];
 
 				for (DateField f = DateField.DayPeriod; f <= DateField.Minute; f++)
 					if (r.First[(int)f] != null)
@@ -542,9 +555,11 @@ namespace JsEngine
 
 		string RangePattern(string skeleton, DateField field)
 		{
-			string all = m_Data.Find("g.i." + skeleton);
-			string found = all == null ? null : LocaleData.Labelled(all, s_RangeLetters[(int)field]);
-			return found ?? (all != null && field == DateField.Hour ? LocaleData.Labelled(all, "H") : all != null && field == DateField.DayPeriod ? LocaleData.Labelled(all, "B") : null);
+			string all = m_Data.FindPattern("i." + skeleton);
+
+			// "At night to in the evening" counts more than "AM to PM" where a language has both.
+			string found = all == null ? null : field == DateField.DayPeriod ? LocaleData.Labelled(all, "B") : field == DateField.Hour ? LocaleData.Labelled(all, "H") : null;
+			return found ?? (all == null ? null : LocaleData.Labelled(all, s_RangeLetters[(int)field]));
 		}
 
 		// True when another skeleton was needed, one with the year or the month too, which then counts for the next larger parts.
@@ -629,14 +644,13 @@ namespace JsEngine
 			second = "";
 		}
 
-		// Whether all parts of a pattern are larger than this one.
+		// Whether all parts of a pattern are larger than this one. A part of the day, "at night", does not count for ICU.
 		public static bool IsIgnored(string pattern, DateField field)
 		{
 			Skeleton s = Read(pattern);
-			int from = field == DateField.DayPeriod ? (int)DateField.DayPeriod : (int)field;
 
-			for (int k = from; k < s.Types.Length; k++)
-				if (s.Types[k] != 0 && k != (int)DateField.Zone)
+			for (int k = (int)field; k < s.Types.Length; k++)
+				if (s.Types[k] != 0 && k != (int)DateField.Zone && s.Letters[k] != 'B')
 					return false;
 
 			// A weekday changes with the day.
@@ -644,12 +658,13 @@ namespace JsEngine
 		}
 
 		// The date and the time of a skeleton, and both in the form that the data has them in.
-		static void Separate(string skeleton, out string date, out string usualDate, out string time, out string usualTime)
+		static void Separate(string skeleton, out string date, out string usualDate, out string time, out string usualTime, out string shortTime)
 		{
 			var d = new StringBuilder();
 			var t = new StringBuilder();
 			var ud = new StringBuilder();
 			var ut = new StringBuilder();
+			var st = new StringBuilder(); // with the names as long as they are, and one letter for the hour and the minute
 			Skeleton s = Read(skeleton);
 
 			for (int k = 0; k < s.Types.Length; k++)
@@ -664,27 +679,31 @@ namespace JsEngine
 				{
 					case DateField.Era: d.Append(c, n); ud.Append(c, n); break;
 					case DateField.Year: d.Append(c, n); ud.Append(c, n); break;
-					case DateField.Month: d.Append(c, n); ud.Append(c, n < 3 ? 1 : n); break;
-					case DateField.Weekday: d.Append(c, n); ud.Append(c, n <= 3 ? 1 : n); break;
+					case DateField.Month: d.Append(c, n); ud.Append(c, n < 3 && c == 'M' ? 1 : n); break;
+					case DateField.Weekday: d.Append(c, n); ud.Append(c, n <= 3 && c == 'E' ? 1 : n); break;
 					case DateField.Day: d.Append(c, n); ud.Append(c); break;
 					case DateField.DayPeriod:
 						if (skeleton.IndexOf(c) >= 0)
 							t.Append(c, n);
 
 						if (c != 'a')
+						{
 							ut.Append(c, n);
+							st.Append(c, n);
+						}
 
 						break;
 					case DateField.Fraction:
-					case DateField.Second: t.Append(c, n); ut.Append(c, n); break;
+					case DateField.Second: t.Append(c, n); ut.Append(c, n); st.Append(c, n); break;
 					case DateField.Zone:
 						if (c == 'O')
 							break;
 
 						t.Append(c, n);
 						ut.Append(c);
+						st.Append(c, n);
 						break;
-					default: t.Append(c, n); ut.Append(c); break;
+					default: t.Append(c, n); ut.Append(c); st.Append(c); break;
 				}
 			}
 
@@ -692,7 +711,10 @@ namespace JsEngine
 			usualDate = ud.ToString();
 			time = t.ToString();
 			usualTime = ut.ToString();
+			shortTime = st.ToString();
 		}
+
+		static readonly char[] s_Hours = { 'h', 'H', 'K', 'k' };
 
 		static void Widths(string skeleton, int[] widths)
 		{

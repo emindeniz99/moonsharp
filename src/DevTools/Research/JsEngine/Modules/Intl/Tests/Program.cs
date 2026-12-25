@@ -1,4 +1,4 @@
-// intl-tests limits: Limits.cs. intl-tests run FILE.js [LOCALE]: runs a script with Intl and all languages of ../Languages and prints its last value, as the program in ../../../Host does without it.
+// intl-tests limits: Limits.cs. intl-tests files: Files.cs. intl-tests run FILE.js [LOCALE]: runs a script with Intl and all languages of ../Languages and prints its last value, as the program in ../../../Host does without it.
 using System;
 using System.IO;
 using JsEngine;
@@ -28,6 +28,9 @@ static class IntlTests
 
 		if (args.Length > 0 && args[0] == "limits")
 			return args.Length == 3 ? Limits.Run(files, int.Parse(args[1]), int.Parse(args[2])) : Limits.Run(files, 0, 1);
+
+		if (args.Length > 0 && args[0] == "files")
+			return Files.Run();
 
 		if (args.Length > 0 && args[0] == "bench")
 		{

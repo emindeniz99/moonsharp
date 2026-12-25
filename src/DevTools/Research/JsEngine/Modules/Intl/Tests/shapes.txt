@@ -1,4 +1,0 @@
-< {"calendar":"iso8601"}: 2001-09-09 iso8601,latn,UTC,
-> {"calendar":"iso8601"}: 9/9/2001 iso8601,latn,UTC,
-< "en-u-ca-buddhist-x-a": en-u-ca-buddhist,latn,buddhist,h12
-> "en-u-ca-buddhist-x-a": en,latn,gregory,h12

@@ -2,7 +2,7 @@
 # check.sh [NAME]...: both kinds of the module, all in C# and with ../Script/*.ts in place of the classes that are there too, against Node, which has to have the ICU and CLDR that
 # ../Data/fetch.sh names (Node 24.22.1: ICU 78.3, whose data is that of CLDR 48.2). Each NAME.js here runs in all three, in every language, and has to give the same lines. NAME.txt,
 # if it is there, has the lines that are other ones on purpose; UPDATE=1 writes it anew. hostile.js runs in ours alone: Node 24 does not come back from one of its calls. Then the
-# limits, Limits.cs, in three parts for each kind. JOBS files at the same time, one for each two processors when it is not set.
+# files, Files.cs, and the limits, Limits.cs, in three parts for each kind. JOBS files at the same time, one for each two processors when it is not set.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; bad=0
 icu="$(node -p process.versions.icu)"; [ "$icu" = 78.3 ] || { echo "Node has ICU $icu and not 78.3: lines will differ because of that"; bad=1; }
@@ -25,6 +25,7 @@ one() { # NAME
 export -f one; export here tmp
 jobs="${JOBS:-$((($(nproc) + 1) / 2))}"
 printf '%s\n' "$@" | xargs -P "$jobs" -I{} bash -c 'one "$1" > "$tmp/$1.said" 2>&1 || touch "$tmp/$1.bad"' _ {}
+dotnet "$tmp/out/intl-tests.dll" files || bad=1
 for k in 0 1 2; do dotnet "$tmp/out/intl-tests.dll" limits $k 3 > "$tmp/limits$k" 2>&1 & done; wait
 for k in 0 1 2; do dotnet "$tmp/out/intl-tests.dll" limits $k 3 --script "$here"/../Script/*.ts > "$tmp/limits$((k + 3))" 2>&1 & done; wait
 for k in 0 1 2 3 4 5; do grep -q '^LIMITS_PASS' "$tmp/limits$k" || bad=1; head -8 "$tmp/limits$k"; done

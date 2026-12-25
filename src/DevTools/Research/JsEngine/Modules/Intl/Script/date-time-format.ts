@@ -6,7 +6,7 @@
 	type Part = { type: string, value: string, source?: string };
 	type Skeleton = { letters: string[], lengths: number[], types: number[] };
 	type Entry = { pattern: string, skeleton: Skeleton, isNamed: boolean };
-	type Clock = { time: number, year: number, month: number, day: number, weekday: number, hour: number, minute: number, second: number, milli: number };
+	type Clock = { time: number, era: number, year: number, yearOfEra: number, month: number, day: number, weekday: number, hour: number, minute: number, second: number, milli: number };
 	type Range = { first: (string | undefined)[], second: string[], whole: string, date: string, time: string, between: string };
 	type Token = { text: string, letter: string, length: number, field: number }; // field -1: a text
 
@@ -79,11 +79,16 @@
 		return s.letters.map((letter, k) => letter.repeat(s.lengths[k])).join("");
 	};
 
-	// A date and a time as one text. style: 0 for full to 3 for short.
-	const both = (locale: string, style: number, date: string, time: string) => (split(locale, "g.at") ?? split(locale, "g.both"))![style].replace("{1}", () => date).replace("{0}", () => time);
-
 	// The width without how many digits a number has.
 	const widthOf = (type: number) => type > 0 ? type & ~0xF : type;
+
+	// ---- calendars ----
+
+	// Where the lines of each begin: after its own ones come those of all calendars but the Gregorian one, then those of that.
+	const calendars: Record<string, string | undefined> = { __proto__: null as any, gregory: "g.", iso8601: "ca.i.", buddhist: "ca.b.", japanese: "ca.j.", roc: "ca.r." };
+	const hasCalendar = (locale: string, name: string) => name === "gregory" || name === "iso8601" || calendars[name] !== undefined && find(locale, "ca.n.date") !== undefined;
+	// The days since 1970 on which the Japanese eras began, from Meiji on, and the years.
+	const eras = [-36959, -20974, -15713, 6947, 18017], firstYears = [1868, 1912, 1926, 1989, 2019];
 
 	class Patterns {
 		entries: Entry[] = [];
@@ -95,20 +100,37 @@
 		missing = 0; // of nearest
 		extra = 0;
 
-		constructor(public locale: string) {
+		constructor(public locale: string, public calendar: string) {
 			for (const letter of "GyMEdaHmsSv")
 				this.add(letter);
 
-			const dates = split(locale, "g.date")!, times = split(locale, "g.time")!;
+			const dates = this.split("date")!, times = this.split("time")!;
 			dates.forEach((date, k) => (this.add(date), this.add(times[k])));
 
-			for (const skeleton of keys(locale, "g.s."))
-				this.add(find(locale, "g.s." + skeleton)!, skeleton);
+			for (const skeleton of this.keys("s."))
+				this.add(this.pattern("s." + skeleton)!, skeleton);
 
 			// The order in which ICU looks at them: by the first letter of what they have.
 			const rank = (e: Entry) => e.skeleton.letters.find(letter => letter)!.charCodeAt(0);
 			this.entries.sort((a, b) => rank(a) - rank(b));
 		}
+
+		// Without the Gregorian ones: a pattern that is not there must not come from another calendar.
+		pattern(key: string) {
+			const start = calendars[this.calendar]!;
+			return find(this.locale, start + key) ?? (start === "g." || start === "ca.i." ? undefined : find(this.locale, "ca.n." + key));
+		}
+
+		line(key: string) { return this.pattern(key) ?? find(this.locale, "g." + key); }
+		split(key: string) { return this.line(key)?.split("|"); }
+
+		keys(start: string) {
+			const own = calendars[this.calendar]!, all = keys(this.locale, own + start);
+			return own === "g." || own === "ca.i." ? all : [...new Set([...keys(this.locale, "ca.n." + start), ...all])];
+		}
+
+		// A date and a time as one text. style: 0 for full to 3 for short.
+		both(style: number, date: string, time: string) { return (this.split("at") ?? this.split("both"))![style].replace("{1}", () => date).replace("{0}", () => time); }
 
 		add(pattern: string, named?: string) {
 			const skeleton = read(named ?? pattern), entry = { pattern, skeleton, isNamed: named !== undefined }, same = this.entries.findIndex(e => e.skeleton.types.every((type, k) => type === skeleton.types[k]));
@@ -145,7 +167,7 @@
 				return date ?? time ?? "";
 
 			const month = wanted.lengths[Month];
-			return both(this.locale, month === 4 ? wanted.types[Weekday] ? 0 : 1 : month === 3 ? 2 : 3, date, time);
+			return this.both(month === 4 ? wanted.types[Weekday] ? 0 : 1 : month === 3 ? 2 : 3, date, time);
 		}
 
 		nearest(wanted: Skeleton, mask: number): Entry {
@@ -201,8 +223,8 @@
 
 			if (missing) {
 				e = this.nearest(wanted, missing);
-				const top = 31 - Math.clz32(missing & ~this.missing), more = this.adjust(e.pattern, e, wanted, withHours), name = labelled(find(this.locale, "g.names"), appended[top]) ?? "F14";
-				result = (find(this.locale, "g.append." + appended[top]) ?? "{0} ├{2}: {1}┤").replace("{0}", () => result).replace("{1}", () => more).replace("{2}", () => `'${name}'`);
+				const top = 31 - Math.clz32(missing & ~this.missing), more = this.adjust(e.pattern, e, wanted, withHours), name = labelled(this.line("names"), appended[top]) ?? "F14";
+				result = (this.line("append." + appended[top]) ?? "{0} ├{2}: {1}┤").replace("{0}", () => result).replace("{1}", () => more).replace("{2}", () => `'${name}'`);
 			}
 
 			return result;
@@ -243,8 +265,8 @@
 		}
 
 		makeRange(skeleton: string): Range {
-			const s = read(skeleton), r: Range = { first: [], second: [], whole: this.best(skeleton), date: "", time: "", between: find(this.locale, "g.i")! };
-			let date = "", time = "", usualDate = "", usualTime = "";
+			const s = read(skeleton), r: Range = { first: [], second: [], whole: this.best(skeleton), date: "", time: "", between: this.line("i")! };
+			let date = "", time = "", usualDate = "", usualTime = "", shortTime = ""; // shortTime: one letter for the hour and the minute, and names as long as they are
 
 			// The date and the time, and both in the form that the data has them in.
 			s.letters.forEach((c, k) => {
@@ -252,31 +274,43 @@
 
 				if (k < DayPeriod) {
 					date += run;
-					usualDate += k < Month ? run : k === Day ? c : c.repeat(k === Month ? n < 3 ? 1 : n : n <= 3 ? 1 : n).slice(0, n);
+					usualDate += k === Day || c === "M" && n < 3 || c === "E" && n <= 3 ? c : run;
 				}
 				else if (k === DayPeriod) {
 					time += skeleton.includes(c) ? run : "";
 					usualTime += c === "a" ? "" : run;
+					shortTime += c === "a" ? "" : run;
 				}
 				else if (c !== "O") {
 					time += run;
 					usualTime += k === Second || k === Fraction ? run : c;
+					shortTime += k === Hour || k === Minute ? c : run;
 				}
 			});
 
-			this.rangeSkeletons ??= keys(this.locale, "g.i.");
+			this.rangeSkeletons ??= this.keys("i.");
 			const wanted = time ? usualTime : usualDate, [best, kind] = this.nearestRange(wanted), found = best !== undefined && kind !== -1;
 			r.date = date && this.best(date);
 			r.time = time && this.best(time);
 
 			if (found && !time) {
-				// Another skeleton that was needed for the month, one with the month too, counts for the larger parts.
-				let now: [string, string] = [wanted, best];
-				this.setRange(r, Day, wanted, best, kind);
-				now = this.setRange(r, Month, wanted, best, kind) ?? now;
-				this.setRange(r, Year, ...now, kind);
-				this.setRange(r, Era, ...now, kind);
+				// When the month needs more than the skeleton, the larger parts need that and more: d, Md, yMd, GyMd. Otherwise each begins anew.
+				let now: [string, string] = [wanted, best], isLonger = false;
+
+				for (const field of [Day, Month, Year, Era]) {
+					const other = this.setRange(r, field, ...now, kind);
+
+					if (other && (isLonger ||= field === Month))
+						now = other;
+				}
+
 				return r;
+			}
+
+			// ICU takes the usual widths for a date and its times that stand beside each other.
+			if (!found && time && date) {
+				r.date = this.best(usualDate);
+				r.time = this.best(/[hHKk]/.test(time) ? usualTime.replace(/B+/, run => run.length === 4 ? "B" : run) : usualTime);
 			}
 
 			if (found)
@@ -286,9 +320,10 @@
 			const setWhole = (field: number, pattern: string) => { r.first[field] = ""; r.second[field] = pattern; };
 
 			if (time && !date) {
-				const full = this.best("yMd" + time);
+				const full = this.best("yMd" + shortTime);
+				setWhole(Era, this.best("GyMd" + shortTime));
 
-				for (const field of [Era, Year, Month, Day])
+				for (const field of [Year, Month, Day])
 					setWhole(field, full);
 			}
 			else if (found) {
@@ -298,7 +333,8 @@
 				if (!date.includes("d"))
 					setWhole(Day, this.best(whole = "d" + whole));
 
-				if (!/[ML]/.test(date))
+				// A month that stands alone, L, does not count as one.
+				if (!date.includes("M"))
 					setWhole(Month, this.best(whole = "M" + whole));
 
 				if (!date.includes("y"))
@@ -310,15 +346,16 @@
 				// The same day: the date once, then the times.
 				for (const field of [DayPeriod, Hour, Minute])
 					if (r.first[field] !== undefined)
-						this.setSplit(r, field, split(this.locale, "g.both")![2].replace("{0}", () => r.first[field] + r.second[field]).replace("{1}", () => r.date));
+						this.setSplit(r, field, this.split("both")![2].replace("{0}", () => r.first[field] + r.second[field]).replace("{1}", () => r.date));
 			}
 
 			return r;
 		}
 
 		rangePattern(skeleton: string, field: number): string | undefined {
-			const all = find(this.locale, "g.i." + skeleton);
-			return labelled(all, "GyM\0dahm"[field]) ?? (field === Hour ? labelled(all, "H") : field === DayPeriod ? labelled(all, "B") : undefined);
+			const all = this.pattern("i." + skeleton);
+			// "At night to in the evening" counts more than "AM to PM" where a language has both.
+			return (field === Hour ? labelled(all, "H") : field === DayPeriod ? labelled(all, "B") : undefined) ?? labelled(all, "GyM\0dahm"[field]);
 		}
 
 		// Gives another skeleton, wanted and found, when only that one had a pattern.
@@ -432,19 +469,20 @@
 		});
 	};
 
-	// Whether all parts of a pattern are larger than this one. A weekday changes with the day.
+	// Whether all parts of a pattern are larger than this one. A part of the day, "at night", does not count for ICU, and a weekday changes with the day.
 	const isIgnored = (pattern: string, field: number) => {
 		const s = read(pattern);
-		return !s.types.some((type, k) => type && k >= field && k !== Zone) && (field !== Day || !s.types[Weekday]);
+		return !s.types.some((type, k) => type && k >= field && k !== Zone && s.letters[k] !== "B") && (field !== Day || !s.types[Weekday]);
 	};
 
 	const allPatterns = new Map<string, Patterns>();
 
-	const patternsFor = (locale: string) => {
-		let p = allPatterns.get(locale);
+	const patternsFor = (locale: string, calendar: string) => {
+		const key = locale + " " + calendar;
+		let p = allPatterns.get(key);
 
 		if (!p)
-			allPatterns.set(locale, p = new Patterns(locale));
+			allPatterns.set(key, p = new Patterns(locale, calendar));
 
 		return p;
 	};
@@ -473,33 +511,48 @@
 	};
 
 	class Formatter {
-		locale!: string; data!: string; calendar!: string; system!: string; zone!: string; zoneMinutes!: number; digits!: string[] | undefined; patterns!: Patterns;
+		locale!: string; data!: string; system!: string; zone!: string; zoneMinutes!: number; digits!: string[] | undefined; patterns!: Patterns;
 		hour = ""; pattern = ""; skeleton = ""; dateStyle?: string; timeStyle?: string;
 
 		clock(time: number): Clock {
 			const local = time + 60000 * this.zoneMinutes, days = Math.floor(local / 86400000), rest = local - 86400000 * days;
 			// The days since 1 March of the year 0, in periods of 400 years: http://howardhinnant.github.io/date_algorithms.html
 			const z = days + 719468, period = Math.floor(z / 146097), inPeriod = z - period * 146097, year = Math.floor((inPeriod - Math.floor(inPeriod / 1460) + Math.floor(inPeriod / 36524) - Math.floor(inPeriod / 146096)) / 365);
-			const inYear = inPeriod - (365 * year + Math.floor(year / 4) - Math.floor(year / 100)), month = Math.floor((5 * inYear + 2) / 153);
+			const inYear = inPeriod - (365 * year + Math.floor(year / 4) - Math.floor(year / 100)), month = Math.floor((5 * inYear + 2) / 153), full = year + period * 400 + (month < 10 ? 0 : 1);
+			let era = full > 0 ? 1 : 0, yearOfEra = full > 0 ? full : 1 - full;
+
+			switch (this.patterns.calendar) {
+				case "buddhist": era = 0, yearOfEra = full + 543; break;
+				case "roc": era = full > 1911 ? 1 : 0, yearOfEra = era ? full - 1911 : 1912 - full; break;
+				// Before Meiji there are the Gregorian eras in Japan too.
+				case "japanese": {
+					const k = eras.findLastIndex(first => days >= first);
+
+					if (k >= 0)
+						era = k + 2, yearOfEra = full - firstYears[k] + 1;
+				}
+			}
+
 			return {
-				time, year: year + period * 400 + (month < 10 ? 0 : 1), month: month < 10 ? month + 2 : month - 10, day: inYear - Math.floor((153 * month + 2) / 5) + 1, weekday: ((days + 4) % 7 + 7) % 7,
+				time, era, year: full, yearOfEra, month: month < 10 ? month + 2 : month - 10, day: inYear - Math.floor((153 * month + 2) / 5) + 1, weekday: ((days + 4) % 7 + 7) % 7,
 				hour: Math.floor(rest / 3600000), minute: Math.floor(rest / 60000) % 60, second: Math.floor(rest / 1000) % 60, milli: rest % 1000
 			};
 		}
 
+		// "g.": of the calendar.
 		line(key: string) {
 			const lines = this.patterns.lines;
 			let found = lines.get(key);
 
 			if (found === undefined)
-				lines.set(key, found = split(this.data, key));
+				lines.set(key, found = key.startsWith("g.") ? this.patterns.split(key.slice(2)) : split(this.data, key));
 
 			return found;
 		}
 
 		number(n: number, least: number) {
-			const text = String(n).padStart(least, "0");
-			return this.digits ? [...text].map(c => this.digits![+c]).join("") : text;
+			const text = (n < 0 ? "-" : "") + String(Math.abs(n)).padStart(least, "0"); // below 0 only before the first Buddhist year
+			return this.digits ? [...text].map(c => this.digits![+c] ?? c).join("") : text;
 		}
 
 		// The names of months and weekdays: those that stand alone are often the same as those within a date.
@@ -511,8 +564,11 @@
 			if (!tokens)
 				this.patterns.tokens.set(pattern, tokens = tokensOf(pattern));
 
+			// In Japanese a year of an era is written without zeros and in usual digits, and the first one has a name.
+			const hasFirstYear = this.patterns.calendar === "japanese" && /^ja\b/.test(this.data) && pattern.includes("年");
+
 			for (const t of tokens)
-				add(to, t.field < 0 ? "literal" : types[t.field], t.field < 0 ? t.text : this.text(t, c, tokens));
+				add(to, t.field < 0 ? "literal" : types[t.field], t.field < 0 ? t.text : hasFirstYear && t.field === Year ? c.yearOfEra === 1 ? "元" : String(c.yearOfEra) : this.text(t, c, tokens));
 
 			return to;
 		}
@@ -521,11 +577,8 @@
 			const n = t.length, width = n === 4 || n === 5 ? n : "";
 
 			switch (t.field) {
-				case Era: return this.line("g.G" + width)![c.year > 0 ? 1 : 0];
-				case Year: {
-					const year = c.year > 0 ? c.year : 1 - c.year;
-					return this.number(n === 2 ? year % 100 : year, n);
-				}
+				case Era: return this.patterns.calendar !== "japanese" ? this.line("g.G" + width)![c.era] : c.era < 2 ? split(this.data, "g.G" + width)![c.era] : this.line("g.G" + width)![c.era - 2];
+				case Year: return this.number(n === 2 ? c.yearOfEra % 100 : c.yearOfEra, n);
 				case Month: return n < 3 ? this.number(c.month + 1, n) : this.names("M", t.letter, n)[c.month];
 				case Weekday: return this.names("E", t.letter, Math.max(n, 3))[c.weekday];
 				case Day: return this.number(c.day, n);
@@ -540,7 +593,7 @@
 
 		// "in the afternoon": the parts of the day are others in each language. Undefined: morning or afternoon will do.
 		partOfDay(c: Clock, width: number | string, tokens: Token[]): string | undefined {
-			const rules = this.line("periods"), names = find(this.data, "g.B" + width);
+			const rules = this.line("periods"), names = this.patterns.line("B" + width);
 			const isSharp = !(c.minute && tokens.some(t => t.field === Minute)) && !(c.second && tokens.some(t => t.field === Second));
 
 			if (rules && isSharp && c.hour === 12 && rules.some(rule => rule.startsWith("noon:"))) {
@@ -580,16 +633,17 @@
 
 		range(from: number, end: number): Part[] {
 			const a = this.clock(from), b = this.clock(end), half = (c: Clock) => c.hour < 12;
-			const largest = a.year > 0 !== b.year > 0 ? Era : a.year !== b.year ? Year : a.month !== b.month ? Month : a.day !== b.day ? Day : half(a) !== half(b) ? DayPeriod : a.hour !== b.hour ? Hour : a.minute !== b.minute ? Minute
+			const largest = a.era !== b.era ? Era : a.year !== b.year ? Year : a.month !== b.month ? Month : a.day !== b.day ? Day : half(a) !== half(b) ? DayPeriod : a.hour !== b.hour ? Hour : a.minute !== b.minute ? Minute
 				: a.second !== b.second ? Second : a.milli !== b.milli ? Fraction : Count;
 			const to: Part[] = [], setShared = () => (to.forEach(p => p.source = "shared"), to);
 
-			if (largest === Count || isIgnored(this.pattern, largest)) {
+			const r = this.patterns.rangeFor(this.skeleton), first = r.first[largest], second = r.second[largest];
+
+			if (first === undefined && (largest === Count || isIgnored(this.pattern, largest))) {
 				this.write(this.pattern, a, to);
 				return setShared();
 			}
 
-			const r = this.patterns.rangeFor(this.skeleton), first = r.first[largest], second = r.second[largest];
 			// {0} and {1} of a text in the place of two writers.
 			const fill = (text: string, zero: () => void, one: () => void) => text.split(/(\{[01]\})/).forEach(p => p === "{0}" ? zero() : p === "{1}" ? one() : add(to, "literal", p));
 			const between = (pattern: string) => fill(r.between, () => this.write(pattern, a, to), () => this.write(pattern, b, to));
@@ -597,7 +651,7 @@
 			if (first === undefined) {
 				// The date once and then two times, or two of everything.
 				if (largest >= DayPeriod && r.date && r.time)
-					fill(split(this.data, "g.both")![2], () => between(r.time), () => this.write(r.date, a, to));
+					fill(this.line("g.both")![2], () => between(r.time), () => this.write(r.date, a, to));
 				else
 					between(r.whole);
 			}
@@ -704,14 +758,14 @@
 	};
 
 	const setStyles = (f: Formatter, hour: string) => {
-		const date = f.dateStyle && split(f.data, "g.date")![styles.indexOf(f.dateStyle)], k = styles.indexOf(f.timeStyle!);
-		let time = f.timeStyle && split(f.data, "g.time")![k];
+		const date = f.dateStyle && f.patterns.split("date")![styles.indexOf(f.dateStyle)], k = styles.indexOf(f.timeStyle!);
+		let time = f.timeStyle && f.patterns.split("time")![k];
 
 		// A tag such as de-u-hc-h12 chooses the pattern of the time, "3:04 PM", and an option only changes that of the language: "03:04 PM".
 		if (time && f.locale.includes("-hc-"))
 			time = f.patterns.best(hour + ["mmsszzzz", "mmssz", "mmss", "mm"][k]);
 
-		let pattern = !date ? time! : !time ? date : both(f.data, styles.indexOf(f.dateStyle!), date, time);
+		let pattern = !date ? time! : !time ? date : f.patterns.both(styles.indexOf(f.dateStyle!), date, time);
 
 		// With another clock than the pattern has, 12 hours and not 24, it is chosen anew.
 		if (time && isTwelve(/[hHKk]/.exec(time)?.[0] ?? "") !== isTwelve(hour))
@@ -730,7 +784,7 @@
 		f.data = f.locale = new Intl.NumberFormat(tag ? tag.baseName : []).resolvedOptions().locale;
 		// hour12 counts more than hourCycle. In Japan the hours of 12 begin with 0.
 		wishes[1] = twelve === undefined ? cycle : !twelve ? "h23" : f.data.includes("-JP") ? "h11" : "h12";
-		const knows = [(v: string) => v === "gregory" || v === "iso8601", (v: string) => cycles.includes(v), knowsNumbers];
+		const knows = [(v: string) => hasCalendar(f.data, v), (v: string) => cycles.includes(v), knowsNumbers];
 		let extension = "";
 		// ResolveLocale for ca, hc and nu.
 		const values = ["gregory", undefined, split(f.data, "num")![0]].map((value, k) => {
@@ -750,9 +804,8 @@
 		if (extension)
 			f.locale += "-u" + extension;
 
-		f.calendar = values[0]!;
 		f.system = values[2]!;
-		f.patterns = patternsFor(f.data);
+		f.patterns = patternsFor(f.data, values[0]!);
 		const hour = hourLetters[cycles.indexOf(values[1] ?? hourCycleOf(f.data))];
 		setZone(f, o.timeZone);
 		let skeleton = "", hasDate = false, hasTime = false;
@@ -869,7 +922,7 @@
 		formatRangeToParts(startDate: any, endDate: any) { return rangeOf(formatterOf(this, "formatRangeToParts"), startDate, endDate); }
 
 		resolvedOptions() {
-			const f = formatterOf(this, "resolvedOptions"), o: any = { locale: f.locale, calendar: f.calendar, numberingSystem: f.system, timeZone: f.zone };
+			const f = formatterOf(this, "resolvedOptions"), o: any = { locale: f.locale, calendar: f.patterns.calendar, numberingSystem: f.system, timeZone: f.zone };
 
 			if (f.hour) {
 				o.hourCycle = cycles[hourLetters.indexOf(f.hour)];
@@ -881,7 +934,8 @@
 				options.forEach((name, k) => {
 					const field = fields[letters[k]]!, n = s.lengths[field], letter = s.letters[field];
 
-					if (n && !(k === 5 && letter !== "B"))
+					// A calendar has an era in each of its patterns, "G", also when nobody asked for one.
+					if (n && !(k === 5 && letter !== "B") && !(k === 1 && n < 3))
 						o[name] = k === 9 ? n : k === 10 ? zoneNames[zoneLetters.indexOf(letter.repeat(n))] : isWord(k) || k === 3 && n > 2 ? n === 5 ? "narrow" : n === 4 ? "long" : "short" : n === 2 ? "2-digit" : "numeric";
 				});
 			}

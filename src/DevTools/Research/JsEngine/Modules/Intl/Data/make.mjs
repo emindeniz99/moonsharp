@@ -126,9 +126,9 @@ function currencies(locale, out, names) {
 	}
 }
 
-function dates(locale, out) {
-	const g = part("dates", locale, "ca-gregorian").dates.calendars.gregorian, d = g.dateTimeFormats;
-	const list = (o, keys = Object.keys(o)) => keys.map(k => o[k]).join("|");
+// The names, patterns and ranges of one calendar, whose keys begin with start. fields gives the names of the parts.
+function calendar(g, start, fields, out) {
+	const d = g.dateTimeFormats, list = (o, keys = Object.keys(o)) => keys.map(k => o[k]?._value ?? o[k]).join("|");
 	const months = Array.from({ length: 12 }, (_, k) => String(k + 1)), days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
 	// CLDR has U+202F between a time and "PM" since version 42. Browsers write a plain space there, because pages read such texts.
@@ -137,45 +137,104 @@ function dates(locale, out) {
 
 	// The names of the fields are the letters of the patterns.
 	for (const [letters, width] of [["MMM", "abbreviated"], ["MMMM", "wide"], ["MMMMM", "narrow"]]) {
-		out["g." + letters] = list(g.months.format[width], months);
-		same(out, "g." + letters.replaceAll("M", "L"), list(g.months["stand-alone"][width], months), out["g." + letters]);
+		out[start + letters] = list(g.months.format[width], months);
+		same(out, start + letters.replaceAll("M", "L"), list(g.months["stand-alone"][width], months), out[start + letters]);
 	}
 
 	for (const [letters, width] of [["EEE", "abbreviated"], ["EEEE", "wide"], ["EEEEE", "narrow"]]) {
-		out["g." + letters] = list(g.days.format[width], days);
-		same(out, "g." + letters.replaceAll("E", "c"), list(g.days["stand-alone"][width], days), out["g." + letters]);
+		out[start + letters] = list(g.days.format[width], days);
+		same(out, start + letters.replaceAll("E", "c"), list(g.days["stand-alone"][width], days), out[start + letters]);
 	}
 
 	for (const [count, width] of [["", "abbreviated"], ["4", "wide"], ["5", "narrow"]]) {
 		const p = g.dayPeriods.format[width];
-		out["g.a" + count] = p.am + "|" + p.pm;
-		out["g.B" + count] = Object.keys(p).filter(k => !/^(am|pm|midnight)|-alt-/.test(k)).map(k => k + ":" + p[k]).join("|");
+		out[start + "a" + count] = p.am + "|" + p.pm;
+		out[start + "B" + count] = Object.keys(p).filter(k => !/^(am|pm|midnight)|-alt-/.test(k)).map(k => k + ":" + p[k]).join("|");
 	}
 
-	for (const [count, era] of [["", "eraAbbr"], ["4", "eraNames"], ["5", "eraNarrow"]])
-		out["g.G" + count] = g.eras[era]["0"] + "|" + g.eras[era]["1"];
-
 	const four = ["full", "long", "medium", "short"];
-	out["g.date"] = list(g.dateFormats, four);
-	out["g.time"] = list(g.timeFormats, four);
-	out["g.both"] = list(d, four);
-	same(out, "g.at", list(g["dateTimeFormats-atTime"].standard, four), out["g.both"]);
+	out[start + "date"] = list(g.dateFormats, four);
+	out[start + "time"] = list(g.timeFormats, four);
+	out[start + "both"] = list(d, four);
+	same(out, start + "at", list(g["dateTimeFormats-atTime"].standard, four), out[start + "both"]);
 
 	for (const [skeleton, pattern] of Object.entries(d.availableFormats))
 		if (!/[wWQ]|-alt-|-count-/.test(skeleton))
-			out["g.s." + skeleton] = pattern;
+			out[start + "s." + skeleton] = pattern._value ?? pattern;
 
 	for (const [field, pattern] of Object.entries(d.appendItems))
 		if (!/^(Week|Quarter)$/.test(field))
-			out["g.append." + field] = pattern;
+			out[start + "append." + field] = pattern;
 
 	// "2026 (day: 25)" says what a number is that no pattern has.
-	const fields = part("dates", locale, "dateFields").dates.fields;
-	out["g.names"] = ["Month", "Day", "Hour", "Minute", "Second", "Dayperiod"].map(k => k + ":" + fields[k.toLowerCase()].displayName).join("|");
+	out[start + "names"] = ["Month", "Day", "Hour", "Minute", "Second", "Dayperiod"].map(k => k + ":" + fields[k.toLowerCase()].displayName).join("|");
 
 	for (const [skeleton, patterns] of Object.entries(d.intervalFormats))
-		out[skeleton === "intervalFormatFallback" ? "g.i" : "g.i." + skeleton] = typeof patterns === "string" ? patterns
+		out[start + (skeleton === "intervalFormatFallback" ? "i" : "i." + skeleton)] = typeof patterns === "string" ? patterns
 			: Object.entries(patterns).filter(([k]) => !k.includes("-alt-")).map(([k, v]) => k + ":" + v).join("|");
+}
+
+const eras = (g, out, start, numbers) => {
+	for (const [count, era] of [["", "eraAbbr"], ["4", "eraNames"], ["5", "eraNarrow"]])
+		out[start + "G" + count] = numbers.map(n => g.eras[era][n]).join("|");
+};
+
+function dates(locale, out) {
+	const g = part("dates", locale, "ca-gregorian").dates.calendars.gregorian;
+	calendar(g, "g.", part("dates", locale, "dateFields").dates.fields, out);
+	eras(g, out, "g.", [0, 1]);
+}
+
+// The calendars that differ from the Gregorian one only in how they count years. They have their patterns in common, n., and each has only what it says itself: b. for buddhist, j. for
+// japanese from Meiji on, before which it counts as the Gregorian one, and r. for roc. Names of months and the like are here only if they are not those of the Gregorian calendar.
+const others = { b: ["buddhist", [0]], j: ["japanese", [232, 233, 234, 235, 236]], r: ["roc", [0, 1]] };
+const isPattern = key => /^..(date|time|i|[si]\..*)$/.test(key), isTime = key => /^..(time|[si]\.[^GyMEd]+)$/.test(key);
+// What joins a date and a time: ICU takes that of the Gregorian calendar, whatever CLDR has.
+const isJoiner = key => /^..(both|at)$/.test(key);
+
+// The other calendars of a region. above: what its parent has. Where Node was seen to have other times than the packages: Mexico's Japanese calendar, and all of Hong Kong.
+const inNode = {
+	"es-MX": (key, value) => key === "j.time" ? value.replace(/\bh:/g, "hh:") : value,
+	"zh-Hant-HK": (key, value, above) => key.endsWith(".time") ? above["n.time"] : value
+};
+
+function calendars(locale, usual, above) {
+	const seen = o => {
+		for (const key of Object.keys(o))
+			o[key] = inNode[locale]?.(key, o[key], above) ?? o[key];
+	};
+	const out = {}, fields = part("dates", locale, "dateFields")?.dates.fields, generic = part("dates", locale, "ca-generic")?.dates.calendars.generic;
+
+	if (!generic)
+		throw new Error(locale + " has no generic calendar");
+
+	calendar(generic, "n.", fields, out);
+	seen(out);
+
+	for (const [letter, [name, numbers]] of Object.entries(others)) {
+		const own = {}, start = letter + ".", g = JSON.parse(fs.readFileSync(path.join(cldr, `cldr-cal-${name}-full/main/${locale}/ca-${name}.json`), "utf8")).main[locale].dates.calendars[name];
+		calendar(g, start, fields, own);
+		seen(own);
+
+		for (const key in own) {
+			const rest = key.slice(2);
+
+			if (!isJoiner(key) && own[key] !== (isPattern(key) ? out["n." + rest] : usual["g." + rest]))
+				out[key] = own[key];
+		}
+
+		for (const key in out)
+			if (key.startsWith("n.") && isPattern(key) && own[start + key.slice(2)] === undefined)
+				throw new Error(`${locale}: ${name} has no ${key.slice(2)}, and would get that of the generic calendar`);
+
+		eras(g, out, start, numbers);
+	}
+
+	for (const key of Object.keys(out))
+		if (key.startsWith("n.") && !isPattern(key))
+			delete out[key];
+
+	return out;
 }
 
 function same(out, key, value, other) {
@@ -319,7 +378,7 @@ function zones(locale, out, names) {
 	walk(z.zone, "");
 }
 
-function locale(name) {
+function locale(name, above) {
 	const out = {}, names = {};
 	numbers(name, out);
 	currencies(name, out, names);
@@ -331,11 +390,13 @@ function locale(name) {
 	displayNames(name, names);
 	zones(name, out, names);
 
-	for (const [key, value] of [...Object.entries(out), ...Object.entries(names)])
+	const other = calendars(name, out, above);
+
+	for (const [key, value] of [...Object.entries(out), ...Object.entries(names), ...Object.entries(other)])
 		if (/[\n\r]/.test(value) || key.includes("=") || value.includes("\0"))
 			throw new Error(`${name}: ${key} has a character that the files cannot hold: ${value}`);
 
-	return { out, names };
+	return { out, names, other };
 }
 
 // ---- a language with its regions ----
@@ -347,7 +408,7 @@ const lines = o => Object.keys(o).sort(byCode).map(k => k + "=" + o[k]);
 function language(base) {
 	const first = locale(base), made = new Map([[base, first]]);
 	first.out.region = likely[base].split("-")[2];
-	const files = { "": [...lines(first.out)], "-names": [...lines(first.names)] };
+	const files = { "": [...lines(first.out)], "-names": [...lines(first.names)], "-calendars": [...lines(first.other)] };
 	const regions = all.filter(x => x.startsWith(base + "-") && !(parentOf(x) === "und" && x !== "zh-Hant")).filter(x => { // not hi-Latn, en-Shaw, which are languages of their own
 		for (let p = x; p !== base; p = parentOf(p) === "und" ? base : parentOf(p))
 			if (!p.startsWith(base + "-") || p.split("-")[1].length === 4 && !["zh"].includes(base) || p === "zh-Latn")
@@ -362,11 +423,11 @@ function language(base) {
 	const plain = (name, parent) => { sections.get(parent).push(name); };
 
 	for (const name of regions.sort((a, b) => a.split("-").length - b.split("-").length || depth(a) - depth(b) || byCode(a, b))) {
-		const parent = parentHere(name), a = locale(name), b = made.get(parent);
+		const parent = parentHere(name), b = made.get(parent), a = locale(name, b.other);
 		made.set(name, a);
-		const more = { "": difference(a.out, b.out), "-names": difference(a.names, b.names) };
+		const more = { "": difference(a.out, b.out), "-names": difference(a.names, b.names), "-calendars": difference(a.other, b.other) };
 
-		if (!more[""].length && !more["-names"].length) {
+		if (!Object.values(more).some(x => x.length)) {
 			made.delete(name);
 			made.set(name, b);
 			plain(name, sections.has(parent) ? parent : above(parent));
@@ -376,8 +437,9 @@ function language(base) {
 		sections.set(name, []);
 		files[""].push(`[${name} ${above(parent)}]`, ...more[""]);
 
-		if (more["-names"].length)
-			files["-names"].push(`[${name} ${above(parent)}]`, ...more["-names"]);
+		for (const kind of ["-names", "-calendars"])
+			if (more[kind].length)
+				files[kind].push(`[${name} ${above(parent)}]`, ...more[kind]);
 	}
 
 	function above(name) {
@@ -406,7 +468,7 @@ function language(base) {
 	}
 
 	const names = [...sections].map(([name, same]) => same.length ? "=" + name + "=" + [...new Set(same)].sort(byCode).join(" ") : null).filter(Boolean);
-	return { "": header(base, base, names, files[""]), "-names": header(base + "-names", base, [], files["-names"]) };
+	return { "": header("language", base, names, files[""]), "-names": header("names", base, [], files["-names"]), "-calendars": header("calendars", base, [], files["-calendars"]) };
 }
 
 // A line without a value: the parent has one and this locale has none.
@@ -426,8 +488,8 @@ function difference(a, b) {
 
 const notice = "Copyright © 2004-2025 Unicode, Inc. Unicode License v3, https://www.unicode.org/license.txt";
 
-function header(name, base, facts, body) {
-	return [`JsIntl 1 ${name.endsWith("-names") ? "names" : "language"} ${base}`, `CLDR ${version}. ${notice}`, ...facts, "", ...body, ""].join("\n");
+function header(kind, base, facts, body) {
+	return [`JsIntl 1 ${kind} ${base}`, `CLDR ${version}. ${notice}`, ...facts, "", ...body, ""].join("\n");
 }
 
 // ---- what belongs to no language ----
@@ -452,6 +514,14 @@ function shared() {
 	// The first digit when the others follow it, else all ten.
 	const digits = ([name, s]) => [name, [...s._digits].every((c, k, a) => c.codePointAt(0) === a[0].codePointAt(0) + k) ? [...s._digits][0] : s._digits];
 	out.systems = digitSystems.map(digits).sort((a, b) => byCode(a[0], b[0])).map(([a, b]) => a + ":" + b).join("|");
+	// The calendar iso8601 has the patterns that belong to no language, those of und, whatever the language.
+	const iso = {};
+	calendar(part("dates", "und", "ca-gregorian").dates.calendars.gregorian, "i.", part("dates", "und", "dateFields").dates.fields, iso);
+
+	for (const key in iso)
+		if ((isPattern(key) || /^..(time|append\..*)$/.test(key)) && !/^i\.s\.E(B?h)$/.test(key))
+			out[key] = iso[key];
+
 	// Of root.xml, which the packages do not have: what another language writes with these digits.
 	out["sym.arab"] = "\u066b|\u066c|\u066a\u061c|\u061c+|\u061c-|~|\u0623\u0633|×|\u0609|∞|NaN|:||";
 	out["sym.arabext"] = "\u066b|\u066c|\u066a|\u200e+\u200e|\u200e-\u200e|~|×\u06f1\u06f0^|×|\u0609|∞|NaN|\u066b||";
@@ -514,6 +584,7 @@ fs.mkdirSync(target, { recursive: true });
 for (const name of languages) {
 	const made = language(name);
 	fs.writeFileSync(path.join(target, name + "-names.txt"), made["-names"]);
+	fs.writeFileSync(path.join(target, name + "-calendars.txt"), made["-calendars"]);
 
 	if (name === "en")
 		fs.writeFileSync(path.join(here, "../EnglishData.cs"), cs("EnglishData", "English, which needs no file.", made[""]));

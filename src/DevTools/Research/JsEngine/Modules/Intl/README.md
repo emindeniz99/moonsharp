@@ -12,14 +12,14 @@ turkish.Run("(1234567.89).toLocaleString()"); // 1.234.567,89
 **Without the module** `toLocaleString`, `localeCompare` and `toLocaleUpperCase` stay as they are and there is no `Intl`. **With it** they are replaced on the prototypes by functions of the module, so the core has no question to ask.
 `localeCompare` waits for `Collator`.
 
-**Not there yet:** time zones with a name (UTC, offsets such as `+03:00` and the zone that the host sets are), the calendars `buddhist`, `japanese` and `roc`, `Collator`, `Segmenter`. **Left out until a user asks:** the Islamic, Hebrew,
+**Not there yet:** time zones with a name (UTC, offsets such as `+03:00` and the zone that the host sets are), `Collator`, `Segmenter`. **Left out until a user asks:** the Islamic, Hebrew,
 Chinese and other calendars, and the order of Chinese and Japanese characters.
 
-It is being decided which parts are written in C# and which in TypeScript: [Script/README.md](Script/README.md) has the measurements.
+There are two kinds: this one in C#, and one in TypeScript, for games that want the smallest first download, of which two classes are there. [Script/README.md](Script/README.md) has the measurements.
 
 ## The data
 
-**It comes from Unicode's CLDR, version 48.2.0**, as the npm packages `cldr-core`, `cldr-numbers-full`, `cldr-dates-full`, `cldr-misc-full`, `cldr-units-full`, `cldr-localenames-full` and `cldr-bcp47`. `Data/fetch.sh` downloads
+**It comes from Unicode's CLDR, version 48.2.0**, as the npm packages `cldr-core`, `cldr-numbers-full`, `cldr-dates-full`, `cldr-misc-full`, `cldr-units-full`, `cldr-localenames-full`, `cldr-bcp47` and the three of the calendars. `Data/fetch.sh` downloads
 them into a cache and compares their SHA-512; they are never committed. 48.2 and not 49.1, the newest, because Node 24.22 has ICU 78.3 with
 the data of CLDR 48.2 (it says 48.0): so each line that differs from Node is a fault here, and not perhaps another version. When Node goes on, the version is one line and the comparison is made again.
 
@@ -41,7 +41,7 @@ nothing of the last row. That .NET for Android uses the phone's own ICU is from 
 **One text file for each language**, `Languages/tr.txt`, which a game takes as a `TextAsset` or downloads later. Sorted lines `key=value`, equal forms left out, regions such as `de-CH` as their differences at the end of the file. The
 module looks a line up with a binary search and keeps no table of them. A text and not bytes, because a change of the data can be read in a diff and Unity compresses assets anyway. English is the same file as a constant in the module.
 
-Bytes of the files, and with deflate, with all regions of a language in them. "Names" is the second file:
+Bytes of the files, and with deflate, with all regions of a language in them. "Names" and "calendars" are files of their own:
 
 |  | en | tr | de | fr | es | pt | ru | ar | hi | ja | ko | zh |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -49,12 +49,16 @@ Bytes of the files, and with deflate, with all regions of a language in them. "N
 | with deflate | 12,832 | 6,394 | 7,598 | 10,292 | 11,445 | 11,020 | 11,229 | 8,955 | 7,759 | 7,012 | 6,965 | 12,400 |
 | names | 64,776 | 44,716 | 48,221 | 60,335 | 60,934 | 71,791 | 75,741 | 65,999 | 77,304 | 68,600 | 56,940 | 122,605 |
 | with deflate | 19,290 | 16,679 | 17,077 | 19,272 | 18,799 | 22,302 | 21,942 | 19,397 | 19,783 | 21,725 | 20,408 | 45,982 |
+| calendars | 28,369 | 3,388 | 3,261 | 6,963 | 9,625 | 5,605 | 3,657 | 3,418 | 4,074 | 4,722 | 5,213 | 12,484 |
+| with deflate | 3,417 | 958 | 946 | 1,568 | 1,701 | 1,257 | 1,021 | 1,008 | 1,128 | 1,079 | 1,254 | 2,505 |
 
 What each part takes of a file, by a measurement with plain lines before the files had their form, for Turkish: number format and `1.2K` 1,148, signs of currencies 1,388, dates 2,048, relative time 984, lists 197, names of the currencies in
 use 2,612, the 45 units in three widths 2,360. Russian needs 9,897 for the units and 6,794 for the currencies, because it has four forms of each.
 
 - **Plural rules** are 10 to 300 bytes and stand in the file of their language.
 - **`tr-names.txt`** is only for `Intl.DisplayNames` and for the long names of time zones, which few games show. Without it these give the code, as the standard wants for a name that is not known.
+- **`ja-calendars.txt`** is only for the calendars `buddhist`, `japanese` and `roc`: 令和8年12月25日. A game for Thailand, Japan or Taiwan adds it. In a language without its file the calendar is `gregory`, as the standard wants for one that is not
+  known. `iso8601` needs no file.
 - **Regions** stay in the file of their language, also `pt-PT`, `es-419` and `zh-Hant`: they are lines that differ from their parent, and so cheap that a second file is not worth the question which one to add. English has all its 125 regions: 5.2 KB
   with deflate, of which Canada, Australia, India and what is common outside of America take 2.8. The 95 small ones are 768 bytes together, so none is left out.
 - **What belongs to no language**, in the module: digits of currencies, the first day of the week, 12 or 24 hours by region, digits of 78 number systems, about 3 KB.
@@ -62,7 +66,7 @@ use 2,612, the 45 units in three widths 2,360. Russian needs 9,897 for the units
   are known so. All of CLDR's 7,788 likely scripts are 48 KB; the 879 for languages that CLDR has data for are 6.
 - **`zones.txt`**: the time zones of IANA with their changes. `Temporal` and `Intl` will have one reader and one file, a small assembly of its own; the names of the zones are in the files here.
 
-A file of another version of the format, or a damaged one, is an `ArgumentException` when the engine is made.
+A file of another version of the format, a damaged one, or names and calendars without the file of their language, is an `ArgumentException` when the engine is made.
 
 ## The code
 
@@ -72,14 +76,14 @@ One object, `IntlLibrary`, holds the state, as `TemporalLibrary` does, and each 
   exact for doubles, big integers and texts of any length, and rounds in the nine modes with increments; the digits of a double come from the parser's `Numerals.cs`. `Output.cs` is a text with what each part of it is.
 - **`PluralRule.cs`** reads the rules from CLDR's own text, `n % 10 = 3..4 and n % 100 != 13..14`, each time.
 - **`NumberFormatter.cs`** has all of `NumberFormat`: currencies, units, compact, scientific, signs, ranges, parts.
-- **`DatePatterns.cs`** finds the pattern for the parts of a date that a script asks for. The standard leaves it open; this is ICU's `DateTimePatternGenerator`, step by step, because only that gives the texts of Node and the browsers.
+- **`DatePatterns.cs`** finds the pattern for the parts of a date that a script asks for. The standard leaves it open; this is ICU's `DateTimePatternGenerator` and `DateIntervalFormat`, step by step, because only that gives the texts of Node and the browsers.
 
 **Memory and time.** A format object holds its parsed patterns, so `format` reads no file. What `format` gives is one text; the digits and parts are in buffers of the library object. The objects tell the
 memory limit what they hold, 0.2 to 1.3 KB each, and long loops count for the time limit. A tag has at most 32 variants, so that nobody can make one that takes seconds.
 
 ## Where it is not as Node
 
-Node 24.22.1 and this module give the same 125,000 lines. What is another on purpose, and so not in the tests:
+Node 24.22.1 and this module give the same 135,000 lines, but for 12 of the 8,100 about other calendars, which `Tests/calendars.txt` has: single patterns of en-GB, es-MX, zh, fr and ar-EG where ICU takes another line of CLDR. What is another on purpose, and so not in the tests:
 
 | | Node (ICU 78.3, V8) | here |
 |---|---|---|
@@ -91,6 +95,10 @@ Node 24.22.1 and this module give the same 125,000 lines. What is another on pur
 | 9007199254740990 seconds and 999,999,999 nanoseconds | rounds to the next second | exact |
 | `resolvedOptions()` of a date | sees a "d" in the words of a pattern | only its fields |
 | `en-u-hc-h23` with `hourCycle: "h11"` and a `timeStyle` | `00:00 AM`: the width from the tag, the letter from the option | `0:00 AM` |
+| the calendars `buddhist`, `japanese` and `roc` before 15 October 1582 | the Julian calendar | the Gregorian one, as `gregory` has it in both |
+| `japanese` before Meiji, 23 October 1868 | the 231 eras since 645 | the Gregorian eras |
+| the name of an era with `iso8601` | nothing | that of `gregory` |
+| the space before AM in ranges of these calendars | sometimes a narrow one (U+202F) | a usual one, as everywhere |
 | `PluralRules` with `notation`, `Locale` with `variants` | not known yet | there, by the newest text of the standard |
 
 ## What Collator and Segmenter would cost
@@ -122,13 +130,13 @@ ARM64 code of IL2CPP (Unity 6000.0.85f1, `-Os`), bytes, against the same game wi
 ## Tests
 
 ```sh
-Tests/check.sh                  # 13 seconds, with Node 24.22.1: 125,000 lines, hostile calls and the limits
+Tests/check.sh                  # 40 seconds, with Node 24.22.1: 135,000 lines, hostile calls, files and the limits, for both kinds
 Tests/check.sh dates numbers    # some of them
-Tests/faults.py                 # 36 planted faults, all noticed: 3 minutes
+Tests/faults.py                 # 50 planted faults, 7 of them in the TypeScript, all noticed: 2 minutes
 PROGRAM=. ../../Tests/il2cpp.sh DATA OUT   # the tests as an IL2CPP program, OUT/app run FILE.js, with Languages beside OUT/build/app
 Data/fetch.sh; node Data/make.mjs ~/.cache/cldr/48.2.0/x    # the data files anew
 ```
 
-- **Node 24.22.1** says what is right, in every language that ships: ICU 78.3 with the data of CLDR 48.2. `dates-random.js` alone found three faults in 8,000 random choices that the 9,700 chosen ones had not.
+- **Node 24.22.1** says what is right, in every language that ships: ICU 78.3 with the data of CLDR 48.2. `dates-random.js` alone found three faults in 8,000 random choices that the 9,700 chosen ones had not, and `calendars.js`, random too, four more in ranges.
 - **As an IL2CPP program** the same files give the same lines.
 - **test262**, `test/intl402`, was not run yet: this work has no access to `tc39/test262`.

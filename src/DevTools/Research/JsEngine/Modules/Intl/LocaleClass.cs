@@ -86,7 +86,13 @@ namespace JsEngine
 				switch (key)
 				{
 					case null: return false;
-					case "calendar": all.AddRange(s_Calendars); break;
+					case "calendar":
+						all.AddRange(CalendarData.Names);
+
+						if (!m_Languages.HasCalendars)
+							all.RemoveRange(2, all.Count - 2);
+
+						break;
 					case "collation": break;
 					case "currency":
 						foreach (string currency in m_Languages.Locales["en"].Keys("cn."))

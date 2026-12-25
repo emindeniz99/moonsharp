@@ -36,6 +36,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public int X, Y;
 			public override bool Equals(object other) { return other is NoHash && ((NoHash)other).X == X; }
 		}
+
+		// .NET takes the hash of such a struct from its first field, which this one does not compare.
+		public struct ByLastField
+		{
+			public int X, Y;
+			public override bool Equals(object other) { return other is ByLastField && ((ByLastField)other).Y == Y; }
+		}
 #pragma warning restore 659
 
 		public enum Color { Red, Green }
@@ -50,7 +57,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static Script NewScript(bool registers)
 		{
-			foreach (Type type in new[] { typeof(Cell), typeof(Plain), typeof(NoHash), typeof(Color), typeof(Named) })
+			foreach (Type type in new[] { typeof(Cell), typeof(Plain), typeof(NoHash), typeof(ByLastField), typeof(Color), typeof(Named) })
 				UserData.RegisterType(type);
 
 			var s = new Script();
@@ -58,6 +65,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			s.Globals["cell"] = (Func<int, int, Cell>)((x, y) => new Cell(x, y));
 			s.Globals["plain"] = (Func<int, int, Plain>)((x, y) => new Plain { X = x, Y = y });
 			s.Globals["nohash"] = (Func<int, int, NoHash>)((x, y) => new NoHash { X = x, Y = y });
+			s.Globals["bylast"] = (Func<int, int, ByLastField>)((x, y) => new ByLastField { X = x, Y = y });
 			s.Globals["named"] = (Func<string, Named>)(name => new Named { Name = name });
 			s.Globals["Color"] = typeof(Color);
 			return s;
@@ -145,29 +153,55 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			public double A, B, C, D, E, F, G, H;
 		}
 
+		const int LIMIT = 4 << 20;
+
+		// Tables with eight struct keys each, until the memory limit ends it.
+		static Script FillWithStructKeys(string make)
+		{
+			Script s = NewScript(true);
+			s.Globals["large"] = (Func<Large>)(() => new Large());
+			s.DoString("keep = {} keys = 0");
+			DynValue fill = s.LoadString("local p = " + make + " for i = 1, 100000 do local k = {} keep[i] = k for j = 1, 8 do p."
+				+ (make == "large()" ? "A" : "X") + " = j k[p] = true keys = keys + 1 end end");
+			s.MemoryLimit = LIMIT;
+			StringAssert.EndsWith("not enough memory", Assert.Throws<ScriptRuntimeException>(() => s.Call(fill)).Message);
+			s.MemoryLimit = 0;
+			return s;
+		}
+
 		// The table's copy of a key counts when it is added, and the struct in it as long as it is held. With eight keys in
-		// each of many tables a script got to twice its limit.
+		// each of many tables a script got to twice its limit. The keys are counted and not the heap, whose blocks are larger
+		// with the collector of Unity: for a key a table holds 56 bytes itself, a userdata of 40 and a box of 16 and the fields.
 		[Test]
 		public void StructKeys_CountTowardsTheMemoryLimit()
 		{
+			UserData.RegisterType<Large>();
+
+			foreach (var make in new Dictionary<string, int> { { "cell(0, 0)", 8 }, { "large()", 64 } })
+			{
+				Script s = FillWithStructKeys(make.Key);
+				double held = s.Globals.Get("keys").Number * (56 + 40 + 16 + make.Value);
+				Assert.Less(held, LIMIT, make.Key);
+				Assert.Greater(held, LIMIT / 2, make.Key);
+				Assert.Greater(s.MeasureMemory(), held, make.Key);
+			}
+		}
+
+		[Test]
+		public void StructKeys_TheMeasuredMemoryIsWhatTheHeapHolds()
+		{
+			AllocationBudgetTests.SkipUnlessMeasurable();
 			UserData.RegisterType<Large>();
 			var scripts = new List<Script>(); // one that goes while the next is measured would count
 
 			foreach (string make in new[] { "cell(0, 0)", "large()" })
 			{
-				Script s = NewScript(true);
-				s.Globals["large"] = (Func<Large>)(() => new Large());
-				scripts.Add(s);
-				string field = make == "large()" ? "A" : "X";
-				s.DoString("keep = {}");
-				DynValue fill = s.LoadString("local p = " + make + " for i = 1, 100000 do local k = {} keep[i] = k for j = 1, 8 do p." + field + " = j k[p] = true end end");
-				s.MemoryLimit = 4 << 20;
+				FillWithStructKeys(make); // what the first script of its kind leaves
 				long before = GC.GetTotalMemory(true);
-				StringAssert.EndsWith("not enough memory", Assert.Throws<ScriptRuntimeException>(() => s.Call(fill)).Message);
+				Script s = FillWithStructKeys(make);
 				long held = GC.GetTotalMemory(true) - before;
-				Assert.Less(held, 5 << 20, make);
-				s.MemoryLimit = 0;
-				Assert.Greater(s.MeasureMemory(), 3 << 20, make);
+				scripts.Add(s);
+				Assert.Less(held, LIMIT * 5L / 4, make);
 				Assert.Less(Math.Abs(s.MeasureMemory() - held), 1 << 20, make + ": measured " + s.MeasureMemory() + ", held " + held);
 			}
 
@@ -186,6 +220,26 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.AreEqual(42, t.Get(new Cell(42, 42)).Number);
 			Assert.AreEqual(DynValue.FromObject(s, new Cell(1, 2)).GetHashCode(), DynValue.FromObject(s, new Cell(1, 2)).GetHashCode());
 			Assert.AreEqual(DynValue.FromObject(s, new Cell(1, 2)), DynValue.FromObject(s, new Cell(1, 2)));
+		}
+
+		// The entry holds a copy of the struct, with the value that debug.setuservalue gave the one of the script.
+		[Test]
+		public void StructKeys_TheCopyHasTheUserValue()
+		{
+			NewScript(true); // registers the types
+			var s = new Script(CoreModules.Preset_Complete);
+			s.Globals["c"] = new Cell(1, 2);
+			Assert.AreEqual("x", s.DoString("debug.setuservalue(c, { 'x' }) local t = { [c] = 1 } return debug.getuservalue((next(t)))[1]").String);
+		}
+
+		[Test]
+		public void StructKeys_AStructWithoutAHashIsFoundByItsEquals()
+		{
+			Assert.AreEqual(50, NewScript(true).DoString(@"
+				local t, n = {}, 0
+				for i = 1, 50 do t[bylast(i, i)] = i end
+				for i = 1, 50 do if t[bylast(i + 1000, i)] == i then n = n + 1 end end
+				return n").Number);
 		}
 	}
 }

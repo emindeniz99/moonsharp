@@ -84,7 +84,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Limits_ALongPatternCountsWhileItIsTakenApart()
 		{
-			AssertLooks(20, "p = ('a'):rep(2e6) .. '%d'", "('b'):find(p)"); // one literal
+			AssertLooks(40, "p = ('a'):rep(2e6) .. '%d'", "('b'):find(p)"); // one literal
 			AssertLooks(40, "p = '[' .. ('ab'):rep(1e6) .. ']'", "('1'):find(p)"); // one set: its end, then its members
 			AssertLooks(20, "p = '[' .. ('%a'):rep(1e6)", "pcall(string.find, 'b', p)"); // a set without an end
 			AssertLooks(4, "p = ('a?'):rep(3e5) .. 'c'", "('b'):find(p)"); // items
@@ -197,6 +197,9 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertLooks(12, "s = ('a'):rep(2e6)", "s:upper()");
 			AssertLooks(12, "s = ('A'):rep(2e6)", "s:lower()");
 			AssertLooks(40, "t = {} for i = 1, 999000 do t[i] = i end", "local first = table.unpack(t)");
+			AssertLooks(50, "s = ('a'):rep(1e6)", "s:rep(100)");
+			AssertLooks(40, "s = ('a'):rep(2e5) t = {} for i = 1, 50 do t[i] = s end", "table.concat(t)");
+			AssertLooks(60, "s = ('x'):rep(9e5) f = ('b'):rep(9e5)", "string.unpack(f, s)");
 		}
 
 		[Test]
@@ -206,12 +209,16 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			AssertRefusedEarly(12, "LUA_PATH = ('?'):rep(5e4) n = ('n'):rep(255)", "require(n)");
 			AssertRefusedEarly(1, "", "string.pack('c400000000', 'x')");
 			AssertRefusedEarly(12, "s = ('x'):rep(1e5) t = {} for i = 1, 200 do t[i] = s end f = ('z'):rep(200)", "string.pack(f, table.unpack(t))");
+			AssertRefusedEarly(1, "s = ('x'):rep(1.2e6)", "string.pack('z', s)");
+			AssertRefusedEarly(1, "s = ('x'):rep(1.2e6)", "string.pack('s4', s)");
+			AssertRefusedEarly(1, "s = ('x'):rep(1.2e6)", "s:upper()");
+			AssertRefusedEarly(12, "s = ('x'):rep(1e5) t = {} for i = 1, 200 do t[i] = s end", "warn(table.unpack(t))");
 			AssertRefusedEarly(12, "s = ('x'):rep(9e5)", "string.unpack(('b'):rep(9e5), s)");
 			AssertRefusedEarly(2, "s = ('x'):rep(9e5)", "local t = { s:byte(1, -1) }"); // nothing is made when nobody wants it
 			AssertRefusedEarly(2, "s = ('x'):rep(9e5)", "local t = { s:byte(1, -1) }", LuaVersion.Lua52);
 			AssertRefusedEarly(2, "s = ('x'):rep(9e5)", "s:unicode(1, -1)", LuaVersion.Lua52);
 			AssertRefusedEarly(12, "s = ('x'):rep(9e5)", "utf8.codepoint(s, 1, -1)");
-			AssertRefusedEarly(400, "f = ('%c'):rep(5e5)", "os.date(f)");
+			AssertRefusedEarly(60, "f = ('%c'):rep(5e5)", "os.date(f)");
 			AssertRefusedEarly(8, "s = ('\\0'):rep(1e6)", "string.format('%q', s)");
 			AssertRefusedEarly(16, "n = ('n'):rep(1e5)", "package.searchpath(n, ('?;'):rep(1e5))");
 			AssertRefusedEarly(1, "n = ('n'):rep(1e5) p = ('?'):rep(1e5)", "package.searchpath(n, p)");
@@ -240,6 +247,21 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		{
 			public override bool ScriptFileExists(string name) { return name.StartsWith("dir/", StringComparison.Ordinal); }
 			public override object LoadFile(string file, Table globalContext) { return "return 7"; }
+		}
+
+		// string.format keeps its buffer for the next call. The handler comes in the middle of one and can format too: %-3d is one that needs it.
+		[Test]
+		public void Limits_AHandlerThatFormatsInsideAFormat()
+		{
+			Script s = Sandbox(LuaVersion.Lua55, 0);
+			DynValue inner = s.DoString("return function() return string.format('%s-%d', 'inner', 5) .. string.format('%-3d|', 5) end");
+			DynValue outer = s.DoString("q = ('ab'):rep(5e5) p = ('x%%'):rep(5e4) return function() return string.format('%q', q) == '\"' .. q .. '\"', string.format(p) == ('x%'):rep(5e4) end");
+			int looks = 0;
+			s.Options.InterruptHandler = n => { looks++; Assert.AreEqual("inner-55  |", s.Call(inner).String); return false; };
+			DynValue same = s.Call(outer);
+			Assert.Greater(looks, 10);
+			Assert.IsTrue(same.Tuple[0].Boolean, "%q");
+			Assert.IsTrue(same.Tuple[1].Boolean, "many fields");
 		}
 	}
 }

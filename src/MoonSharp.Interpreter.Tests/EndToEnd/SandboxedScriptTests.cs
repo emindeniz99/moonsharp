@@ -184,13 +184,13 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void TimeLimit_IsForEachCallOfTheHostAndNotForACallback()
 		{
-			var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 40 };
+			var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 200 };
 			s.Globals["again"] = (Func<ScriptExecutionContext, CallbackArguments, DynValue>)((c, a) => s.Call(a[0]));
 			DynValue spin = s.DoString("function spin(ms) local e = os.clock() + ms / 1000 while os.clock() < e do end end return spin");
 
 			// Together longer than the limit.
 			for (int i = 0; i < 6; i++)
-				s.Call(spin, 10);
+				s.Call(spin, 50);
 
 			// The same as callbacks of one call.
 			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do again(function() spin(1) end) end"));
@@ -250,10 +250,45 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do end"));
 		}
 
+		// The limit was read twice at the start of a call. When it became 0 between the two, the call had no time at all.
+		[Test]
+		public void TimeLimit_AnotherThreadMaySetIt()
+		{
+			var s = new Script(CoreModules.Preset_SoftSandbox);
+			DynValue work = s.DoString("return function() local x = 0 for i = 1, 6000 do x = x + i end return x end");
+			bool done = false;
+			var other = new System.Threading.Thread(() =>
+			{
+				while (!System.Threading.Volatile.Read(ref done))
+				{
+					s.TimeLimitMs = 0;
+					s.TimeLimitMs = 60000;
+				}
+
+				s.TimeLimitMs = 20;
+			});
+			other.Start();
+
+			try
+			{
+				// No limit or a minute: no call may be stopped.
+				for (int i = 0; i < 2000; i++)
+					Assert.AreEqual(18003000, s.Call(work).Number);
+			}
+			finally
+			{
+				System.Threading.Volatile.Write(ref done, true);
+				other.Join();
+			}
+
+			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do end"));
+			AssertWorks(s);
+		}
+
 		[Test]
 		public void TimeLimit_HoldsNextToAHandlerOfTheHost()
 		{
-			var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 20 };
+			var s = new Script(CoreModules.Preset_SoftSandbox) { TimeLimitMs = 200 }; // a busy machine can take 20 ms before the first look
 			int calls = 0;
 			s.Options.InterruptHandler = n => { calls++; return false; };
 			Assert.Throws<ScriptInterruptedException>(() => s.DoString("while true do end"));

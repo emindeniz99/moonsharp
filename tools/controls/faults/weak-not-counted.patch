@@ -1,0 +1,16 @@
+Fault: the place in the list of weak tables does not count for the memory limit
+Test: unit WeakTableTests.Weak_ListedTablesCountForTheMemoryLimit
+
+diff --git a/src/MoonSharp.Interpreter/DataTypes/Table.cs b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+index 85c9347c..4cd37945 100644
+--- a/src/MoonSharp.Interpreter/DataTypes/Table.cs
++++ b/src/MoonSharp.Interpreter/DataTypes/Table.cs
+@@ -670,7 +670,7 @@ namespace MoonSharp.Interpreter
+ 				return;
+ 			}
+ 
+-			meter.Bytes += (m_Flags & WeakListedFlag) == 0 ? MemoryMeter.TableBytes : MemoryMeter.TableBytes + MemoryMeter.WeakTableBytes;
++			meter.Bytes += (m_Flags & WeakListedFlag) == 0 ? MemoryMeter.TableBytes : MemoryMeter.TableBytes;
+ 			meter.Add(m_MetaTable);
+ 
+ 			if (m_List != null)

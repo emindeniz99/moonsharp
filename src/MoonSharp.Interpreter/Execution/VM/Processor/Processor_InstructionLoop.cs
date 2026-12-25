@@ -1206,11 +1206,24 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				int address = instructionPtr;
 
-				// Register code: straight into register code, without the instruction loop around it.
-				EnterTopChunk();
+				Closure called = m_ExecutionStack.Count > 0 ? m_ExecutionStack.Peek().Function : null;
+
+				if (called != null)
+					EnterChunk(called);
+				else
+					EnterTopChunk();
+
 				ByteCode chunk = m_RunningChunk;
 
-				if (chunk.Registers.Length != 0)
+				// Register code: straight into register code, without the instruction loop around it. Nearly every call from C# is
+				// one of a function that has run before.
+				if (called != null && called.Register != null && address == called.EntryPointByteCodeLocation && m_Debug.Watcher == null)
+				{
+					instructionPtr = address + 2; // after the BeginFn
+					RegisterStart(called.Register);
+					address = RegisterLoop(ref instructionPtr, false);
+				}
+				else if (chunk.Registers.Length != 0)
 				{
 					ref CodeInstruction start = ref chunk.Code[address];
 
@@ -1627,6 +1640,15 @@ namespace MoonSharp.Interpreter.Execution.VM
 		}
 
 		/// <summary>
+		/// Stops the script when its time is over, without the interrupt handler, which can call Lua.
+		/// </summary>
+		internal void CheckTime()
+		{
+			if (m_Debug.EntryDepth > 0 && IsOver(ref m_Debug.Deadline, ref s_CallHadMore))
+				throw Stop(LastCount(m_Debug));
+		}
+
+		/// <summary>
 		/// Reports an operation that goes over a string once: a step for 16 characters. Without it a script
 		/// could copy a string of a million characters 10,000 times, seconds of work, between two looks at the
 		/// interrupt handler.
@@ -1690,7 +1712,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 		private long DeadlineFromNow()
 		{
-			return m_Script.TimeLimitMs == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * m_Script.TimeLimitMs / 1000;
+			int limit = m_Script.TimeLimitMs; // once: another thread may set it
+			return limit == 0 ? 0 : Stopwatch.GetTimestamp() + Stopwatch.Frequency * limit / 1000;
 		}
 
 		/// <summary>
@@ -2853,64 +2876,21 @@ namespace MoonSharp.Interpreter.Execution.VM
 				if (--m_Debug.CallsUntilClock <= 0)
 					LookAtClock();
 
-				if (ReferenceEquals(ret, ScriptExecutionContext.ErrorInContext))
+				// One plain result, which nearly every library function gives. ClrCallReturned does the same for it, and the rest.
+				if (ReferenceEquals(ret, ScriptExecutionContext.ResultInContext) && IsOneResult(CallResult.Type)
+					&& handlers == null && m_ValueStack.Count == top && m_Script.MemoryLimit == 0)
 				{
-					// Only the loop's own call instruction can go on with the address of no instruction.
-					if (call != NO_CALL)
-						return ERROR_TRAP;
+					if (CallResult.Type == DataType.String)
+						StringWork(ref CallResult);
 
-					throw TakeRaisedError();
+					m_ValueStack.RemoveLast(argsCount + 1);
+					m_ValueStack.PushCopy(ref CallResult);
+					CallResult.SetNil();
+					m_ExecutionStack.RemoveLast();
+					return instructionPtr;
 				}
 
-				bool inContext = ReferenceEquals(ret, ScriptExecutionContext.ResultInContext);
-				LuaValue result = inContext ? ctx.TakeResult() : LuaValue.Nil;
-
-				// Several results begin where the arguments end. Anything else above the arguments is what a callback
-				// reserved with Return(x, y) and then did not return.
-				if (m_ValueStack.Count > top && !(inContext && result.Object == m_ValueStack && ValueStack.VarArgsStart(result.Number) == top))
-					result = DropAbandonedResults(top, inContext, result);
-
-				if (m_Script.MemoryLimit != 0)
-					ChargeResult(callback, inContext ? result : ret.ToLuaValue(), argsCount);
-
-				if (!inContext && ret.NeedsEntering)
-					EnterResult(ref ret, ref result, ref inContext);
-
-				// Several results, above the arguments (ReserveResults).
-				if (inContext && result.Object == m_ValueStack)
-				{
-					int first = ValueStack.VarArgsStart(result.Number);
-
-					for (int k = first; k < m_ValueStack.Count; k++)
-						StringWork(ref m_ValueStack[k]);
-
-					if (call != NO_CALL && handlers == null && instructionPtr >= 0)
-					{
-						m_ExecutionStack.RemoveLast();
-						m_FirstResult = first;
-						m_ResultsFunction = first - argsCount - 1;
-						m_ResultsAddress = instructionPtr;
-						return RESULTS_TRAP;
-					}
-
-					result = TakeResultList(first);
-				}
-
-				m_ValueStack.RemoveLast(argsCount + 1);
-
-				if (inContext)
-					m_ValueStack.Push(result);
-				else
-					m_ValueStack.Push(ret);
-
-				StringWork(ref m_ValueStack.Peek());
-
-				if (handlers != null)
-					return ClrCallWithHandlersReturned(instructionPtr);
-
-				m_ExecutionStack.RemoveLast();
-
-				return Internal_CheckForTailRequests(instructionPtr);
+				return ClrCallReturned(callback, ctx, ret, top, argsCount, instructionPtr, call, handlers);
 			}
 			else if (fn.Type == DataType.Function)
 			{

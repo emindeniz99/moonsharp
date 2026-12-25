@@ -87,6 +87,11 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			FriendlyName = friendlyName ?? type.Name;
 		}
 
+		/// <summary>
+		/// Whether this is code of a generator that did not say which members it hides (<see cref="UserDataRegistries.OldBindings"/>).
+		/// </summary>
+		internal bool IsOldBinding;
+
 		private bool IsPlain(int flag)
 		{
 			// Reflection takes longer than the rest of the first use of a type, so it is left out where the answer is
@@ -414,16 +419,17 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 					if (field != null && field.TryGetLuaValue(script, ud.Object, out result))
 						return true;
 
-					if (desc != null)
-						v = desc.GetValue(script, ud.Object);
+					OverloadedMethodMemberDescriptor method = AsMethod(desc);
 
 					// Binding an overload set to an object has no side effect and gives an equivalent callable
 					// every time; overloads and extension methods are resolved when it is called.
-					if (v != null && AsMethod(desc) != null)
+					if (method != null)
 					{
-						v = v.AsReadOnly();
+						v = LuaValue.FromObject(DataType.ClrFunction, method.GetCallbackFunction(script, ud.Object)).ToDynValue(); // read-only
 						ud.StoreBoundMember(script, name, version, v);
 					}
+					else if (desc != null)
+						v = desc.GetValue(script, ud.Object);
 				}
 			}
 
@@ -563,6 +569,23 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		{
 			OverloadedMethodMemberDescriptor method = IsPlain(PLAIN_INDEX) ? AsMethod(FindMemberFuzzy(name)) : null;
 			return method != null ? method.MethodCallback : null;
+		}
+
+		/// <summary>
+		/// The function that an earlier <see cref="IndexUserData(Script, UserData, DynValue, out LuaValue)"/> bound to the object, or null.
+		/// </summary>
+		internal DynValue FindBoundMember(Script script, UserData ud, string name)
+		{
+			return IsPlain(PLAIN_INDEX) ? ud.FindBoundMember(script, name, m_MembersVersion) : null;
+		}
+
+		/// <summary>
+		/// The field or property that <see cref="IndexUserData(Script, UserData, DynValue, out LuaValue)"/> reads under a
+		/// name, or <see cref="SetUserData"/> writes; null when it is anything else.
+		/// </summary>
+		internal IValueMemberDescriptor FindValueMember(string name, bool store)
+		{
+			return IsPlain(store ? PLAIN_SET_INDEX : PLAIN_INDEX) ? FindMemberFuzzy(name) as IValueMemberDescriptor : null;
 		}
 
 		/// <summary>

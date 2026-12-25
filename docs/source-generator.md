@@ -111,11 +111,11 @@ case 4: // int Add(int a, int b)
 }
 ```
 
-`ToInt32` reads a Lua number in place on the value stack
-(`CallbackArguments.TypeAt` and `NumberAt`; `TryGetIntegral` for the integers of
-Lua 5.5, whose errors name the parameter: "bad argument #1 'a' to 'Add' (number has no
-integer representation)") when no custom converter is
-registered for it, and otherwise calls `DynValue.ToObject(typeof(int))` on
+`ToInt32` asks `CallbackArguments.TryGetInt32` first, which reads a whole number
+where it lies on the value stack, with one test of its type, when no custom converter
+takes numbers. Everything else goes to `ToInt32Else`: `TryGetIntegral` for the
+integers of Lua 5.5 that do not fit, whose errors name the parameter ("bad argument #1
+'a' to 'Add' (number 2.5 has no integer representation: use // or math.floor)"), and at last `DynValue.ToObject(typeof(int))` on
 `args.RawGet(i, false) ?? DynValue.Void`, the conversion reflection uses.
 Strings, booleans, tables, Lua functions, userdata, enums, `object` parameters
 and the elements of a `params` array are read in place the same way. Results and
@@ -236,8 +236,8 @@ Take the generator and MoonSharp from the same release.
   compile again, works with a newer MoonSharp.
 
 `src/TestRunners/GeneratorCheck` tests both. `Previous.txt` there is the output
-of the generator before it knew the integers of Lua 5.5. Such code works in a Lua 5.5
-script as well, but knows only doubles: compile it again.
+of the generator before it read arguments where they lie (`TryGetInt32`, `TryGetInt64`,
+`TryGetDouble` and `TryGetObject` of `CallbackArguments`). Such code gives the same results, slower.
 
 ## Roslyn version
 

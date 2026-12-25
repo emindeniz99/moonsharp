@@ -72,6 +72,8 @@ namespace MoonSharp.Interpreter
 		// Of the string library: the patterns it used last, and the match state when no match runs (LuaPatterns).
 		internal CoreLib.StringLib.LuaPatternCode[] Patterns;
 		internal CoreLib.StringLib.LuaPatterns FreePatternState;
+		// The builder of concat, rep and char when none of them runs (LongText.Rent).
+		internal System.Text.StringBuilder FreeBuilder;
 		// What a pattern takes that is being taken apart.
 		internal long PatternBytes;
 		// The numbers of the objects that the script shows (RefIdObject): the last one given, and which script counted.
@@ -327,6 +329,80 @@ namespace MoonSharp.Interpreter
 			return Measure().Bytes;
 		}
 
+		// Weak tables that only C# reaches, through a function that it holds, are not found from the globals.
+		readonly List<WeakReference> m_WeakTables = new List<WeakReference>();
+		int m_NextWeakTable;
+
+		/// <summary>
+		/// Whether the code of this script, or a metatable that a table got, has the word __mode.
+		/// </summary>
+		internal bool HasWeakTables;
+
+		internal void AddWeakTable(Table table)
+		{
+			Charge(MemoryMeter.WeakTableBytes);
+			HasWeakTables = true;
+
+			bool isPlaced = false;
+
+			// Two looks for each new table: it goes into the place of one that is gone, and a second such place goes away. So the
+			// list is at most twice as long as what lives in it.
+			for (int i = 0; i < 2 && m_WeakTables.Count > 0; i++)
+			{
+				m_NextWeakTable = (m_NextWeakTable + 1) % m_WeakTables.Count;
+				WeakReference place = m_WeakTables[m_NextWeakTable];
+
+				if (place.IsAlive)
+					continue;
+
+				if (!isPlaced)
+				{
+					place.Target = table;
+					isPlaced = true;
+				}
+				else
+				{
+					int last = m_WeakTables.Count - 1;
+					m_WeakTables[m_NextWeakTable] = m_WeakTables[last];
+					m_WeakTables.RemoveAt(last);
+				}
+			}
+
+			if (!isPlaced)
+				m_WeakTables.Add(new WeakReference(table));
+		}
+
+		/// <summary>
+		/// Removes the entries of weak tables (a metatable with <c>__mode</c>) whose key or value nothing else holds, neither a script nor
+		/// C#. A weak table keeps them until this call or until a script calls <c>collectgarbage()</c>. When there is an entry to decide
+		/// about, this is a full garbage collection of the whole process that blocks the thread, and 2 microseconds or so for each such
+		/// entry: call it where a pause does not show, at a change of level or in a menu.
+		/// </summary>
+		/// <returns>How many entries went.</returns>
+		public int CollectWeakTablesBlocking()
+		{
+			return Math.Max(CollectWeakTables(), 0);
+		}
+
+		/// <summary>
+		/// The same, or -1 when there was no entry to decide about, and so no collection.
+		/// </summary>
+		internal int CollectWeakTables()
+		{
+			bool entered = m_MainProcessor.EnterLoad(); // no other thread may see the tables without the entries in question
+
+			try
+			{
+				int gone = WeakEntries.Collect(this, m_WeakTables);
+				m_WeakTables.RemoveAll(t => !t.IsAlive);
+				return gone;
+			}
+			finally
+			{
+				m_MainProcessor.LeaveLoad(entered);
+			}
+		}
+
 		// Kept for the next load, with the room of its lists.
 		internal Tree.RegisterCompiler RegisterCompiler;
 
@@ -339,6 +415,17 @@ namespace MoonSharp.Interpreter
 		}
 
 		MemoryMeter Measure()
+		{
+			MemoryMeter meter = NewMeter();
+			meter.Run();
+			meter.Bytes += CompiledNames.Keep(meter.Chunks, m_Loading, meter);
+			meter.Run();
+			m_SeenByMeter = meter.Seen;
+			return meter;
+		}
+
+		// With all that the script can reach from, not yet followed.
+		internal MemoryMeter NewMeter()
 		{
 			LetGoOfTexts();
 			m_MainProcessor.ForgetLastChunk();
@@ -371,10 +458,6 @@ namespace MoonSharp.Interpreter
 						meter.Add(source.TextOrNull.Chunk);
 
 			m_MainProcessor.Measure(meter);
-			meter.Run();
-			meter.Bytes += CompiledNames.Keep(meter.Chunks, m_Loading, meter);
-			meter.Run();
-			m_SeenByMeter = meter.Seen;
 			return meter;
 		}
 

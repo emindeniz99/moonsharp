@@ -28,6 +28,7 @@ Processor:RegisterCache 4
 Processor:RegisterCallable 1
 Processor:RegisterCheckpoint 1
 Processor:RegisterClosure 1
+Processor:RegisterClrFunction 1
 Processor:RegisterConcat 1
 Processor:RegisterEquals 2
 Processor:RegisterExpand 1
@@ -67,8 +68,6 @@ Processor:SelectVarArgs 1
 Processor:StackArithmetic 1
 Processor:StackArithmeticOfIntegers 1
 Processor:ToFloat 2
-Processor:TryFastCall 1
-Processor:TryFastCall55 1
 Processor:UseResults 1
 Table:CheckOwnership 2
 Table:FindBorder 2

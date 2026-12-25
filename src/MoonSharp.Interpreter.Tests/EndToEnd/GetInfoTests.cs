@@ -160,5 +160,46 @@ pcall(function() return last() end)
 assert(trace:find('^%s*stack traceback:%s*%[C%]: in function .pcall'), trace)
 return (table.concat(out, ' | '):gsub('| | |', '||'))", "c"));
 		}
+
+		class Caller
+		{
+			public int Sum = 0;
+			public DynValue Add(int n, Closure f) { Sum += n; return f != null ? f.Call() : DynValue.NewNumber(Sum); }
+		}
+
+		class Another
+		{
+			public int Sum = 100;
+		}
+
+		// The function that the VM calls for obj:Add() takes the object as it is. A script that got it calls it with anything.
+		[Test]
+		public void GetInfo_TheFunctionOfAMethodTakesItsOwnObjectsOnly()
+		{
+			using (new RegistrySnapshot(typeof(Caller), typeof(Another)))
+			{
+				UserData.RegisterType<Caller>(InteropAccessMode.Reflection);
+				UserData.RegisterType<Another>(InteropAccessMode.Reflection);
+
+				foreach (bool registers in new[] { true, false })
+				{
+					var script = new Script(CoreModules.Preset_Complete);
+					script.Options.RegisterVm = registers;
+					script.Globals["obj"] = new Caller();
+					script.Globals["other"] = new Another();
+					Assert.AreEqual("calling 'Add' on bad self|calling 'Add' on bad self|calling 'Add' on bad self|calling 'Add' on bad self|true|5", script.DoString(@"
+						local function who() return debug.getinfo(2, 'f').func end
+						local F, G = obj:Add(1, who), obj:Add(1, who)
+						local out = {}
+						for _, args in ipairs{ {}, {1, 2}, {{}, 2}, {other, 2} } do
+							local ok, e = pcall(F, (table.unpack or unpack)(args))
+							out[#out + 1] = tostring(e):match(""calling 'Add' on bad self$"") or tostring(e)
+						end
+						out[#out + 1] = tostring(F == G)
+						out[#out + 1] = tostring(F(obj, 3))
+						return table.concat(out, '|')").String.Replace("5.0", "5"), "registers " + registers);
+				}
+			}
+		}
 	}
 }

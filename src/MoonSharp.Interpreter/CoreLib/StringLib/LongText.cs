@@ -107,6 +107,33 @@ namespace MoonSharp.Interpreter.CoreLib.StringLib
 				throw ScriptRuntimeException.NotEnoughMemory();
 		}
 
+		/// <summary>
+		/// An empty builder, for the text of one call: the script's own when that is free. One that an error keeps from
+		/// <see cref="Release"/> is lost, and the next call makes another.
+		/// </summary>
+		public static StringBuilder Rent(Script script)
+		{
+			StringBuilder sb = script.FreeBuilder ?? new StringBuilder(128);
+			script.FreeBuilder = null;
+			return sb;
+		}
+
+		/// <summary>
+		/// The text of a builder from <see cref="Rent"/>, which goes back to the script unless it has become large.
+		/// </summary>
+		public static string Release(Script script, StringBuilder sb)
+		{
+			string text = sb.Length == 1 ? OneCharacter(sb[0]) : ToString(sb);
+
+			if (sb.Capacity <= 2048)
+			{
+				sb.Length = 0;
+				script.FreeBuilder = sb;
+			}
+
+			return text;
+		}
+
 		public static string ToString(StringBuilder sb)
 		{
 			try

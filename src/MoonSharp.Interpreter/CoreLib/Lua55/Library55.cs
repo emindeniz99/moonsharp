@@ -144,7 +144,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (index >= args.Count)
 				throw ScriptRuntimeException.BadArgumentNoValue(args.NumberInMessage(index), function, DataType.Number);
 
-			throw ScriptRuntimeException.BadArgument(args.NumberInMessage(index), function, DataType.Number, args[index].Type, false);
+			throw ScriptRuntimeException.BadArgument(args.NumberInMessage(index), function, "number", args[index], true);
 		}
 
 		/// <summary>
@@ -213,7 +213,7 @@ namespace MoonSharp.Interpreter.CoreLib.Lua55
 			if (index >= args.Count)
 				throw ScriptRuntimeException.BadArgumentNoValue(args.NumberInMessage(index), function, DataType.String);
 
-			throw ScriptRuntimeException.BadArgument(args.NumberInMessage(index), function, DataType.String, args[index].Type, false);
+			throw ScriptRuntimeException.BadArgument(args.NumberInMessage(index), function, "string", args[index], true);
 		}
 
 		public static double Float(ref LuaValue v)

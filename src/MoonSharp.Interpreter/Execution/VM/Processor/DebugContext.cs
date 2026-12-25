@@ -43,6 +43,8 @@ namespace MoonSharp.Interpreter.Execution.VM
 			// Instructions run since the host's outermost call into the Script began, and when the
 			// interrupt handler is due next.
 			public long Executed;
+			// In the calls of the host since the last WeakEntries.WipeStack.
+			public long SinceWipe;
 			public long NextInterruptCheck;
 			// When that call has run for Script.TimeLimitMs, as Stopwatch.GetTimestamp counts. 0 without a limit.
 			public long Deadline;

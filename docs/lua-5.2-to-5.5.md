@@ -65,7 +65,7 @@ same table key.
 | What | Lua 5.2 | Lua 5.5 |
 |---|---|---|
 | Message of a nil field | `attempt to index field 'x' (a nil value)` | `attempt to index a nil value (field 'x')` |
-| `error()` without a value | the error value is `nil` | the same; its text for the host is `<no error object>` |
+| `error()` without a value | the error value is `nil` | the error value is the text `<no error object>` |
 | `a <= b` with only `__lt` | `not (b < a)` | error: `__le` is not derived from `__lt` |
 | `a == b` with different `__eq` | no metamethod is called | the first operand's `__eq`, or the second's |
 | `string.gsub("abc", "%w*", "-")` | `--`, 2: an empty match right after a match | `-`, 1 |

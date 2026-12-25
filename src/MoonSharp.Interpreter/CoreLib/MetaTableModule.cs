@@ -143,7 +143,7 @@ namespace MoonSharp.Interpreter.CoreLib
 		{
 			if (args[0].Type != DataType.String && args[0].Type != DataType.Table)
 			{
-				throw ScriptRuntimeException.BadArgument(0, "rawlen", "table or string", args[0].Type.ToErrorTypeString(), false);
+				throw ScriptRuntimeException.BadArgument(0, "rawlen", "table or string", args[0], args.Lua55);
 			}
 
 			return executionContext.Result(args[0].Type == DataType.Table ? args[0].Table.Length : args[0].String.Length);

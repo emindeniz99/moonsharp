@@ -29,15 +29,19 @@ types that have a descriptor. With the default registration policy
   `System.Type` a script could reflect on.
 - A class of Unity or Godot, and a type that derives from one, does not show the engine's methods that reach C# by a name in text
   (`SendMessage`, `Invoke`, `StartCoroutine(string)`), nor static members that it inherits (`Destroy`).
+  What stops the object's own work stays: a script that gets a component can call `StopAllCoroutines` and `CancelInvoke` on it.
   `[MoonSharpShowMember("SendMessage")]` on your class, the same attribute on the assembly, or `UserData.ShowMember` shows one
   ([details](MIGRATING.md#scripts-do-not-see-what-unitys-classes-call-by-name)).
+  Godot's `SetScript` stays visible: it swaps the code of an object, so hide it with `[MoonSharpHideMember("SetScript")]`.
 - A type that is not registered but derives from a registered type, or
   implements a registered interface, is seen through that type's members
   only.
 
 `InteropRegistrationPolicy.Automatic` registers every type a script meets,
 except lists and dictionaries, which still become tables, and delegates.
-Do not use it in a host that runs downloaded scripts: through `System.Type` they reach every method, private ones too.
+Classes of reflection are not registered either, so `GetType()` gives the static members of a type and no way to other classes.
+Still, do not use it in a host that runs downloaded scripts: every public member of every object that yours lead to is open, and
+each class of .NET that they return, with its constructors and static methods ([what a script reached](research/2026-12-25-sandbox-bindings.md)).
 
 `ExplicitRegistrationTests` in the unit tests checks each point above.
 

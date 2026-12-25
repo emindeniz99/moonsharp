@@ -2,7 +2,7 @@
 
 The list of the original project, brought up to date for this fork.
 
-* Lua 5.5, or Lua 5.2 by choice for each script ([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)), without weak tables and finalizers; the known differences are in [lua-differences.md](lua-differences.md)
+* Lua 5.5, or Lua 5.2 by choice for each script ([lua-5.2-to-5.5.md](lua-5.2-to-5.5.md)), without finalizers, and with weak tables that let go when asked; the known differences are in [lua-differences.md](lua-differences.md)
 * Strings are text in UTF-16, for good: `#"é"` is 1 and `#"😀"` is 2 ([why and what else](lua-differences.md#strings-are-text-in-utf-16-for-good))
 * Support for metalua style anonymous functions (lambda-style), in Lua 5.2
 * **Debugger** support via Debug Adapter Protocol e.g. Visual Studio Code ([docs/debugging.md](debugging.md))

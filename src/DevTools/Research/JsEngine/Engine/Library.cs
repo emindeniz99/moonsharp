@@ -40,6 +40,8 @@ namespace JsEngine
 			ArrayShape = new Shape(ArrayProto);
 			Global = new PlainObject(ObjectShape);
 
+			SymbolDispose = NewSymbol("Symbol.dispose");
+			SymbolAsyncDispose = NewSymbol("Symbol.asyncDispose");
 			SymbolIterator = NewSymbol("Symbol.iterator");
 			SymbolAsyncIterator = NewSymbol("Symbol.asyncIterator");
 			SymbolHasInstance = NewSymbol("Symbol.hasInstance");
@@ -74,6 +76,7 @@ namespace JsEngine
 			SetupWeakRef();
 			SetupUri();
 			SetupPromise();
+			SetupDisposable();
 			SetupGlobal();
 			SetupTraces();
 			SetupConsole();
@@ -132,7 +135,7 @@ namespace JsEngine
 			}
 			catch (JsError e)
 			{
-				return Fail("SyntaxError", e.Message);
+				return FailRefused(e);
 			}
 			catch (NotSupportedException e)
 			{
@@ -311,7 +314,8 @@ namespace JsEngine
 
 			JsArray made = MakeArray(a, a.Length), written = MakeArray(b, b.Length);
 			Define(made, NameOf("raw", true), Flags.None, Value.Of(written));
-			made.IsClosed = written.IsClosed = true;
+			Restrict(written, Flags.Enumerable);
+			Restrict(made, Flags.Enumerable);
 			return Value.Of(made);
 		}
 

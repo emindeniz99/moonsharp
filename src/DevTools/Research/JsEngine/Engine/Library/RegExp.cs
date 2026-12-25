@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using JavaScriptRegExp;
 
@@ -51,9 +52,17 @@ namespace JsEngine
 		object m_Species;
 		object m_Exec, m_Flags;
 
+		static readonly Func<int, bool, bool> s_IsNewerName = (c, start) =>
+		{
+			CharSet set;
+			List<int[]> strings;
+			return RegExpProgram.Properties.Find(start ? "ID_Start" : "ID_Continue", null, false, out set, out strings) && set.Contains(c);
+		};
+
 		void SetupRegExp()
 		{
 			RegExpUnicode.Use();
+			Parsing.Lexer.IsNewerName = s_IsNewerName;
 			m_Matcher.Host = this;
 			NameLastIndex = NameOf("lastIndex", true);
 			NameExec = NameOf("exec", true);

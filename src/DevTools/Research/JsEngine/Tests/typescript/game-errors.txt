@@ -1,0 +1,85 @@
+=== SyntaxError: Unexpected token ';' (combat.ts:2:23)
+--- main.ts
+import { hit } from './combat';
+hit(1);
+--- combat.ts
+export function hit(n: number): void {
+	const a: number = n +;
+}
+=== Error: broken (data/rules.ts:4:28)
+--- main.ts
+import { rules } from './data/rules';
+console.log(rules);
+--- data/rules.ts
+interface R { a: number }
+
+export const rules: R = make();
+function make(): R { throw new Error('broken'); }
+=== TypeError: Cannot read properties of null (reading 'hp')
+    at hit (combat.ts:3:4)
+    at main.ts:3:7
+--- main.ts
+import { hit } from './combat.ts';
+import type { Unit } from './unit';
+try { hit(null as unknown as Unit); } catch (e) { console.log((e as Error).stack); }
+--- unit.ts
+export interface Unit { hp: number }
+--- combat.ts
+import type { Unit } from './unit';
+export const hit = (u: Unit): number =>
+	u.hp - 1;
+=== Error: Cannot find module '../enemi' imported from a/b.ts
+--- main.ts
+import './a/b';
+--- a/b.ts
+import { x } from '../enemi';
+console.log(x);
+=== SyntaxError: The requested module './enemy' does not provide an export named 'Bear' (main.ts:1:16)
+--- main.ts
+import { Wolf, Bear } from './enemy';
+console.log(Wolf, Bear);
+--- enemy.ts
+export class Wolf { }
+=== never
+--- main.ts
+import { Unit } from './all';
+let u: Unit; console.log('never');
+--- all.ts
+export { Unit } from './unit';
+--- unit.ts
+export interface Unit { hp: number }
+=== good
+SyntaxError: Unexpected token '.' (levels/bad.ts:1:40)
+Error: Cannot find module './levels/none' imported from main.ts
+--- main.ts
+for (const n of ['good', 'bad', 'none']) await import(`./levels/${n}`).then((m) => console.log(m.default), (e) => console.log(String(e)));
+--- levels/good.ts
+export default 'good';
+--- levels/bad.ts
+export default <T>(x: T) => { return x..y; };
+=== ReferenceError: Cannot access 'A' before initialization (b.ts:2:24)
+--- main.ts
+import { B } from './b';
+export class A { static n = 1; }
+console.log(new B());
+--- b.ts
+import { A } from './main';
+export class B extends A { }
+=== SyntaxError: `import fs = require()` is of CommonJS, which is not supported: write `import fs from "fs"` (old.ts:1:1)
+--- main.ts
+import { a } from './old';
+console.log(a);
+--- old.ts
+import fs = require('fs');
+export const a = fs;
+=== Error: Cannot find module '../../secret' imported from main.ts
+--- main.ts
+import '../../secret';
+=== SyntaxError: Decorators are not supported (deco.ts:3:2)
+--- main.ts
+import './deco';
+--- deco.ts
+declare const log: any;
+export class A {
+	@log m() { }
+}

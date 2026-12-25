@@ -118,6 +118,7 @@ namespace JsEngine
 					m_Bytes += 32;
 					Add(pair.Getter);
 					Add(pair.Setter);
+					Add(pair.Cell);
 					break;
 				case IHeld held:
 					held.Visit(this);

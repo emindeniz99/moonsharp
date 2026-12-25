@@ -5,7 +5,7 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		public readonly Name SymbolIterator, SymbolAsyncIterator, SymbolHasInstance, SymbolToPrimitive, SymbolToStringTag, SymbolSpecies, SymbolIsConcatSpreadable, SymbolUnscopables,
-			SymbolMatch, SymbolMatchAll, SymbolReplace, SymbolSearch, SymbolSplit;
+			SymbolMatch, SymbolMatchAll, SymbolReplace, SymbolSearch, SymbolSplit, SymbolDispose, SymbolAsyncDispose;
 		readonly Dictionary<string, Name> m_SymbolsByKey = new Dictionary<string, Name>(); // Symbol.for
 		int m_SymbolCount;
 
@@ -29,7 +29,7 @@ namespace JsEngine
 			});
 
 			foreach (Name known in new[] { SymbolIterator, SymbolAsyncIterator, SymbolHasInstance, SymbolToPrimitive, SymbolToStringTag, SymbolSpecies, SymbolIsConcatSpreadable, SymbolUnscopables,
-				SymbolMatch, SymbolMatchAll, SymbolReplace, SymbolSearch, SymbolSplit })
+				SymbolMatch, SymbolMatchAll, SymbolReplace, SymbolSearch, SymbolSplit, SymbolDispose, SymbolAsyncDispose })
 				Define(symbol, NameOf(known.Description.Substring("Symbol.".Length), true), Flags.None, Value.Of(Tag.Symbol, known));
 
 			Method(symbol, "for", 1, (r, at, n, to) =>

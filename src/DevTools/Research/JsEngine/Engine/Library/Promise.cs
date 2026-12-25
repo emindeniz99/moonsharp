@@ -59,7 +59,7 @@ namespace JsEngine
 		Shape PromiseShape;
 		Name NameThen;
 		readonly Rows<Job> m_Jobs = new Rows<Job>();
-		Reaction m_Reaction; // whose job runs now, for the stack of an error
+		Reaction m_Reaction; // whose job runs now, for the stack of an error and for a debugger
 		readonly List<JsObject> m_Unhandled = new List<JsObject>();
 
 		// ---- for C# outside ----

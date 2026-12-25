@@ -11,6 +11,7 @@ namespace JsEngine
 		public string Own;        // for the module itself: its variable
 		public bool StartsEmpty;  // undefined and not an error before it is declared
 		public bool IsMeta;       // import.meta
+		public int At;            // where the source names it
 	}
 
 	enum ModuleState : byte { New, Linked, Running, Done, Failed }
@@ -20,6 +21,7 @@ namespace JsEngine
 		public string Name;
 		public FunctionCode Code;
 		public readonly List<string> Requests = new List<string>(); // as the source has them
+		public readonly List<string> Types = new List<string>(); // of each: with { type: "json" }, or null
 		public Module[] Imported;
 		public ModuleImport[] Cells;
 		public readonly List<ModuleImport> Checks = new List<ModuleImport>();
@@ -32,16 +34,23 @@ namespace JsEngine
 		public Value Error;
 		public JsObject Promise; // while it waits for an await at its top
 
-		public int Request(string specifier)
+		public int Request(string specifier, string type)
 		{
-			int k = Requests.IndexOf(specifier);
-
-			if (k >= 0)
-				return k;
+			for (int k = 0; k < Requests.Count; k++)
+				if (Requests[k] == specifier && Types[k] == type)
+					return k;
 
 			Requests.Add(specifier);
+			Types.Add(type);
 			return Requests.Count - 1;
 		}
+	}
+
+	// The variables behind the names of a namespace object.
+	sealed class NamespaceCells
+	{
+		public readonly Dictionary<Name, Cell> Cells = new Dictionary<Name, Cell>();
+		public Cell Own; // with the object itself, for who exports it again
 	}
 
 	// What a host gives for a specifier.
@@ -62,7 +71,7 @@ namespace JsEngine
 		// Loads a module with all that it imports and runs it. The promise of its namespace; call RunJobs after it. A module that is wrong is a rejection too.
 		public JsObject ImportModule(string specifier, string referrer = "")
 		{
-			return (JsObject)CallFunction(new JsFunction { Name = "", Native = (r, at, n, to) => r.Import(specifier, referrer, to) }, Value.Undefined).Object;
+			return (JsObject)CallFunction(new JsFunction { Name = "", Native = (r, at, n, to) => r.Import(specifier, null, referrer, to) }, Value.Undefined).Object;
 		}
 
 		public PromiseState StateOf(JsObject promise, out Value value)
@@ -88,11 +97,11 @@ namespace JsEngine
 		}
 
 		// Stack[to] = the promise that import(specifier) is.
-		public bool Import(string specifier, string referrer, int to)
+		public bool Import(string specifier, string type, string referrer, int to)
 		{
 			JsObject promise = NewPromise();
 			Module m = null;
-			bool ok = Load(specifier, referrer, out m) && Link(m);
+			bool ok = Load(specifier, type, referrer, out m) && Link(m);
 
 			if (ok)
 			{
@@ -112,15 +121,87 @@ namespace JsEngine
 			return Return(to, Value.Of(promise));
 		}
 
-		bool Load(string specifier, string referrer, out Module m)
+		// The type that import(x, options) asks for. What is wrong with the options is a rejection.
+		bool TypeOf(ref Value options, out string type)
+		{
+			int own, before;
+			type = null;
+
+			if (options.IsUndefined)
+				return true;
+
+			if (!options.HasProperties)
+				return FailType("The second argument of import() must be an object");
+
+			if (!Hold(1, out own, out before))
+				return false;
+
+			bool ok = Get(ref options, NameOf("with", true), own) && TypeIn(Stack[own], own, out type);
+			m_NativeTop = before;
+			return ok;
+		}
+
+		bool TypeIn(Value attributes, int own, out string type)
+		{
+			type = null;
+
+			if (attributes.IsUndefined)
+				return true;
+
+			if (!attributes.HasProperties)
+				return FailType("The 'with' option must be an object");
+
+			JsObject o = ObjectOf(ref attributes);
+			var keys = new Rows<Value>();
+
+			if (!OwnKeysOf(o, keys, true, false))
+				return false;
+
+			string wrong = null;
+
+			for (int k = 0; k < keys.Count; k++)
+			{
+				int at;
+				Name name;
+				Descriptor d;
+				bool exists = true;
+
+				if (!KeyOf(ref keys.Items[k], true, out at, out name) || !FindOwn(o, at, name, out d, out exists))
+					return false;
+
+				if (!exists || (d.Flags & Flags.Enumerable) == 0)
+					continue;
+
+				if (!ReadElement(ref attributes, ref keys.Items[k], own))
+					return false;
+
+				if (!Stack[own].IsText)
+					return FailType("Import attribute value must be a string");
+
+				if ((string)keys.Items[k].Object == "type")
+					type = Rope.TextOf(Stack[own].Object);
+				else
+					wrong = (string)keys.Items[k].Object;
+			}
+
+			return wrong == null || FailType("Import attribute '" + wrong + "' is not supported");
+		}
+
+		bool Load(string specifier, string type, string referrer, out Module m)
 		{
 			m = null;
+
+			if (type != null && type != "json")
+				return FailType("Import attribute type '" + type + "' is not supported");
+
 			ModuleSource source = ModuleLoader != null ? ModuleLoader(specifier, referrer) : null;
 
 			if (source == null)
 				return Fail("Error", "Cannot find module '" + specifier + "'" + (referrer.Length > 0 ? " imported from " + referrer : ""));
 
-			if (m_Modules.TryGetValue(source.Name, out m))
+			string key = type == null ? source.Name : source.Name + " as " + type;
+
+			if (m_Modules.TryGetValue(key, out m))
 				return true;
 
 			if (!Room(20L * source.Text.Length))
@@ -128,24 +209,44 @@ namespace JsEngine
 
 			m = new Module { Name = source.Name };
 
+			if (type != null)
+			{
+				int own, before;
+
+				if (!Hold(6, out own, out before))
+					return false;
+
+				bool ok = ReadJson(source.Text, own);
+				m.Own["default"] = new Cell { Value = Stack[own] };
+				m.Exports["default"] = new ModuleImport { Own = "default" };
+				m.Imported = new Module[0];
+				m.State = ModuleState.Done;
+				m_NativeTop = before;
+
+				if (ok)
+					m_Modules[key] = m;
+
+				return ok;
+			}
+
 			try
 			{
 				Compiler.CompileModule(this, m, source.Text, source.IsTypeScript);
 			}
 			catch (JsError e)
 			{
-				return Fail("SyntaxError", e.Message);
+				return FailRefused(e);
 			}
 			catch (NotSupportedException e)
 			{
-				return Fail("SyntaxError", e.Message);
+				return Fail("SyntaxError", e.Message + " (" + m.Name + ")");
 			}
 
 			m_Modules[m.Name] = m;
 			m.Imported = new Module[m.Requests.Count];
 
 			for (int k = 0; k < m.Imported.Length; k++)
-				if (!Load(m.Requests[k], m.Name, out m.Imported[k]))
+				if (!Load(m.Requests[k], m.Types[k], m.Name, out m.Imported[k]))
 				{
 					m_Modules.Remove(m.Name);
 					return false;
@@ -158,34 +259,46 @@ namespace JsEngine
 
 		bool Link(Module m)
 		{
+			var all = new List<Module>();
+			MakeCells(m, all);
+			bool ok = true;
+
+			foreach (Module one in all)
+			{
+				Cell cell;
+
+				foreach (ModuleImport c in one.Checks)
+					ok = ok && CellOf(one, c, out cell);
+
+				foreach (ModuleImport c in one.Exports.Values)
+					ok = ok && (c.From < 0 || CellOf(one, c, out cell));
+			}
+
+			if (!ok)
+				foreach (Module one in all)
+				{
+					one.State = ModuleState.New;
+					one.Namespace = null;
+				}
+
+			return ok;
+		}
+
+		// The variables of all new ones, before any name is looked for: in a cycle one can need a module that comes later.
+		static void MakeCells(Module m, List<Module> all)
+		{
 			if (m.State != ModuleState.New)
-				return true;
+				return;
 
 			m.State = ModuleState.Linked;
+			all.Add(m);
 
 			foreach (ModuleImport c in m.Cells)
 				if (c.Own != null && !c.IsMeta)
 					m.Own[c.Own] = new Cell { Value = c.StartsEmpty ? Value.Undefined : Value.Of(Tag.Hole, null) };
 
 			foreach (Module i in m.Imported)
-				if (!Link(i))
-				{
-					m.State = ModuleState.New;
-					return false;
-				}
-
-			foreach (ModuleImport c in m.Checks)
-			{
-				Cell cell;
-
-				if (!CellOf(m, c, out cell))
-				{
-					m.State = ModuleState.New;
-					return false;
-				}
-			}
-
-			return true;
+				MakeCells(i, all);
 		}
 
 		// The cells of its function, after everything is linked: a cycle can need the variables of a module that comes later.
@@ -221,21 +334,21 @@ namespace JsEngine
 
 			if (c.Name == null)
 			{
-				cell = new Cell { Value = Value.Of(NamespaceOf(from)) };
+				cell = ((NamespaceCells)NamespaceOf(from).Data).Own;
 				return true;
 			}
 
 			bool twice = false;
-			cell = Resolve(from, c.Name, new HashSet<Module>(), ref twice);
-			return cell != null || Fail("SyntaxError", "The requested module '" + m.Requests[c.From] + "' " + (twice ? "contains conflicting star exports for name '" + c.Name + "'" : "does not provide an export named '" + c.Name + "'"));
+			cell = Resolve(from, c.Name, new HashSet<string>(), ref twice);
+			return cell != null || FailRefused(Compiler.RefusedAt("The requested module '" + m.Requests[c.From] + "' " + (twice ? "contains conflicting star exports for name '" + c.Name + "'" : "does not provide an export named '" + c.Name + "'"), c.At, m.Code.Source, m.Name));
 		}
 
 		// The variable that a module exports as this, wherever it is from.
-		Cell Resolve(Module m, string name, HashSet<Module> seen, ref bool twice)
+		Cell Resolve(Module m, string name, HashSet<string> seen, ref bool twice)
 		{
 			ModuleImport e;
 
-			if (!seen.Add(m))
+			if (!seen.Add(m.Name + "\n" + name))
 				return null;
 
 			if (m.Exports.TryGetValue(name, out e))
@@ -244,9 +357,9 @@ namespace JsEngine
 					return m.Own[e.Own];
 
 				if (e.Name == null)
-					return new Cell { Value = Value.Of(NamespaceOf(m.Imported[e.From])) };
+					return ((NamespaceCells)NamespaceOf(m.Imported[e.From]).Data).Own;
 
-				return Resolve(m.Imported[e.From], e.Name, e.Name == name ? seen : new HashSet<Module>(seen), ref twice);
+				return Resolve(m.Imported[e.From], e.Name, seen, ref twice);
 			}
 
 			if (name == "default")
@@ -290,7 +403,9 @@ namespace JsEngine
 				return m.Namespace;
 
 			var o = new PlainObject(NewRoot(null));
+			var data = new NamespaceCells { Own = new Cell { Value = Value.Of(o) } };
 			m.Namespace = o;
+			o.Data = data;
 			var names = new SortedSet<string>(StringComparer.Ordinal);
 			NamesOf(m, names, new HashSet<Module>(), true);
 			Value on = Value.Of(o), none = Value.Undefined;
@@ -298,20 +413,17 @@ namespace JsEngine
 			foreach (string name in names)
 			{
 				string text = name;
-				Cell cell = null;
+				bool twice = false;
+				Cell cell = Resolve(m, text, new HashSet<string>(), ref twice);
+
+				if (cell == null)
+					continue; // two modules have it
+
 				Value getter = Value.Of(new JsFunction
 				{
-					Name = text, Native = (r, at, n, to) =>
-					{
-						bool twice = false;
-						cell = cell ?? r.Resolve(m, text, new HashSet<Module>(), ref twice);
-
-						if (cell == null)
-							return r.Return(to, Value.Undefined);
-
-						return cell.Value.IsHole ? r.Fail("ReferenceError", "Cannot access '" + text + "' before initialization") : r.Return(to, cell.Value);
-					}
+					Name = text, Native = (r, at, n, to) => cell.Value.IsHole ? r.Fail("ReferenceError", "Cannot access '" + text + "' before initialization") : r.Return(to, cell.Value)
 				});
+				data.Cells[NameOf(text, true)] = cell;
 				DefineAccessors(ref on, NameOf(text, true), ref getter, ref none, Flags.Enumerable);
 			}
 

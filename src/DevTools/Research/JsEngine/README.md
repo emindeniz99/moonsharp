@@ -28,7 +28,12 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
 - **Messages** are those of V8: `o.nested.b is not a function`, `Cannot destructure property 'a' of 'u' as it is undefined.` The names are read from the source when the error happens. `mistakes.js` has 151
   mistakes: 126 give the same message, line and column as Node, and `mistakes.txt` shows both sides of the other 25, 21 of which differ only in the column.
 - **console.** `Runtime.Console` is one delegate, `(level, text)`; without it nothing is formatted. `log`, `info`, `warn`, `error`, `debug`, `trace`, `assert`, `count`, `time`, `group`, `dir` and `table` print objects as Node
-  does (`console.js`, 314 lines the same) and call no getter. `ConsoleDepth` is 2, `ConsoleLength` cuts a call at 100,000 characters.
+  does (`console.js`, 345 lines the same) and call no getter. `ConsoleDepth` is 2; `ConsoleLength` cuts a call at 100,000 characters and `ConsoleObjectLength` an object at about 10,000. `app log Tests/big.js`
+  prints a million numbers, a circle of objects, 100,000 names and such: 0.001 to 0.5 ms on NativeAOT, up to 0.9 on Mono, and the first call up to 2 (7 to 12 for a text of 5 MB that is not joined yet).
+  With `Console` null 12,000 calls make no garbage.
+- **In Unity** `Debug.LogException(e)` shows the text of a `JsError` and its `StackTrace`, which begins with lines such as `Enemy.aim () (at Assets/enemy.ts:8)`. The Console makes links of them that open the
+  file at the line, if `Evaluate` and `ModuleSource.Name` get the path in the project. The link has no column. In a message of its own nothing is a link, so give the texts of `console.error` through
+  `JsError.WithLinks(text)`, in the editor only. This follows Unity's published source (2021.3 and 6000.0); nobody has clicked it in an editor yet.
 - **Library functions** are `bool Native(Runtime, int at, int count, int to)`: `this` and the arguments are registers from `at` on, the result goes to `Stack[to]`, false is an error, and
   `NewTarget` is the function after `new`.
 - **Limits.** `TimeLimitMs` and `MemoryLimit`. Each jump back, each call, each loop of the library and each step of a regular expression counts down to one check. Each allocation is
@@ -57,6 +62,8 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   (`Library/Buffers.cs`, `buffers.js`). [Below](#typed-arrays) is what they cost.
 
   time: a host that does not want that deletes `Function` and its `constructor`. A bound function takes one of the 200 levels of C# calls.
+- **`arguments`** is an object with its elements in an array. In code that is not strict it is tied to the parameters, as `arguments[0] = 1` and `a = 1` can show it: only a function that assigns to a parameter or
+  hands `arguments` out, other than with `apply`, `call` or `...`, pays for it with parameters in cells. `arguments.js` has 20 lines.
 - **Attributes of elements.** `Object.freeze([1, 2])` or a getter at `a[0]` gives the array an `OddItems` (`Descriptors.cs`). The values stay in `Items`, so reading is as fast as before; the loop leaves
   writing to an array that has one to `SetElement`.
 
@@ -68,9 +75,12 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
 - **TypeScript.** Types are dropped; `enum`, `namespace`, `import a = N.b` and parameter fields have code (`Compiler.TypeScript.cs`), with the output of `tsc` for ES2022 as the judge
   (`typescript.sh`). Types are read by the grammar of TypeScript 5.9's parser, so a wrong one is refused with its line and column; what only its checker finds is not looked for. In 64,000 random texts
   no valid one was refused; of those with one token changed about 1 in 75 is judged differently, mostly `?T` and `!T`, which TypeScript refuses only in its checker. A `const enum` is an object as with `isolatedModules`, and its uses are constants. An exported variable of a namespace is a property of its object, inside too. An import that
-  no code uses is not loaded. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
+  no code uses is not loaded. Decorators are refused. [TypeScript.md](TypeScript.md) is for who writes scripts: the `tsconfig.json`, the types of what the engine has, and games of several files. Field initializers see parameter fields, as with the older targets. `export =` and `import x = require()` are errors that say what to write instead.
 
-- **Modules.** The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
+- **`using` and `await using`**, with `DisposableStack`, `AsyncDisposableStack` and `SuppressedError` (`Library/Disposable.cs`). A block with one is a `try` with a `finally` whose end is an instruction. Node 22
+  does not have them, so `using.txt` was checked by hand, and test262 has 700 runs.
+
+- **Modules.** `import x from "./x.json" with { type: "json" }` reads JSON. The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
   that the importing functions hold like a captured variable, so an import costs what a closure costs. `import()`, `import.meta.url`, cycles and `await` at the top work (`Tests/modules/`).
 
 - **Numbers and dates.** No runtime reads or writes a number for the engine: Mono misreads some and throws for `1e999`. `Numerals.cs`, beside the parser, finds the shortest digits, exact ones for
@@ -78,11 +88,11 @@ compares the page with the DLL. `Unity/` is the package for Unity; `Unity/check.
   `Math.random` repeat itself. `toLocaleString` of numbers and dates writes American English whatever is asked for, and knows `minimumFractionDigits` and `maximumFractionDigits` only.
 - **JSON** reads and writes without calling itself, so a text of 100,000 levels works. The language says that a setter of `Date` reads the time before it asks for its arguments; V8 does it after.
 
-Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, big integers, `with` and direct `eval`, `using`, `Array.fromAsync`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
+Not there: daylight saving time, `JSON.rawJSON` and the third argument of a reviver, `Math.sumPrecise`, big integers, `with` and direct `eval`, `Array.fromAsync`, `getOrInsert`, `Iterator.concat` and `zip`. `NotSupportedException` says so while it compiles where it is syntax.
 
-test262, with the runner of `research/javascript-conformance`: 71,859 of 82,908 runs pass (86%), under `language` 39,824 of 43,780 (90%), and none ends in an exception of C#; 7,005 need something of the list above. Different from the standard on purpose so far: private methods are found through the prototype, not added to each object; a class that is evaluated twice has the same private names; `arguments` has the values of the call, also after an assignment to a parameter; a `var` of the body with the name of a parameter is that parameter, also for functions in defaults.
+test262, with the runner of `research/javascript-conformance`: 71,859 of 82,908 runs pass (86%), under `language` 39,824 of 43,780 (90%), and none ends in an exception of C#; 7,005 need something of the list above. Different from the standard on purpose so far: private methods are found through the prototype, not added to each object; a class that is evaluated twice has the same private names.
 
-Known gaps: a boxed value or a `Map` cannot have elements (`Object(1)[0] = 1` is an error); a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+Known gaps: a boxed value or a `Map` cannot have elements (`Object(1)[0] = 1` is an error); a place above 999,999,999 is a name and comes after the smaller ones; `Function.prototype` is no function itself; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
 cycle is there only when that module starts; generators inside generators go 200 deep; a function declared in a block is not
 visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 
@@ -128,6 +138,10 @@ two groups share is in neither.
 What cost much and gave nothing: `Uri.IsHexDigit` for `0x` numbers brought 90 KB of `System.Uri`. A `List`, `Queue` or `Dictionary` of a struct is compiled again for each struct, 13 to 21 KB of machine code
 each: `Rows<T>` is the list and the queue here and has three methods, and in place of nine lists, two queues and a dictionary it made the engine 66,152 bytes smaller to download and 209,940 in machine code.
 One array of pairs in `Math` was 14 KB of machine code.
+
+TypeScript, its types and what has code, is 56,848 bytes of the machine code and 28,738 of the download, 5% and 4% of the engine with the whole library, in the same measure: against a copy whose parser has
+`const bool m_TS = false`, without the cases of the compiler for it. The grammar of the types costs plain JavaScript nothing: 1,574,697 instructions to parse `games.js` instead of 1,629,151, and 53.23 million instead of 53.20
+for 222 KB of the tests as one file (5.3 ms and 4.6 MB of garbage, before 5.2 and the same; NativeAOT, x64). 204 KB of TypeScript take 4.8 ms and 3.0 MB, 5% and 1% more than when brackets in types were skipped.
 
 ## Writing a library function
 

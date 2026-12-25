@@ -41,6 +41,9 @@ namespace JsEngine
 				m_Kept.Clear();
 				m_Stopped = false;
 				m_Deadline = TimeLimitMs > 0 ? Stopwatch.GetTimestamp() + TimeLimitMs * Stopwatch.Frequency / 1000 : long.MaxValue;
+
+				if (m_Debugger != null)
+					m_Debugger.Look(true);
 			}
 
 			return entry;

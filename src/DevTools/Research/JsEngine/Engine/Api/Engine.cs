@@ -310,7 +310,7 @@ namespace JsEngine
 							ok = r.OwnKeys(r.ObjectOf(ref o), (Rows<Value>)more, null);
 							break;
 						case Doing.Import:
-							ok = r.Import((string)more, "", at);
+							ok = r.Import((string)more, null, "", at);
 							break;
 						case Doing.Resolve:
 							ok = r.ResolvePromise((JsObject)o.Object, r.Stack[at + 1]);

@@ -17,6 +17,7 @@ namespace JsEngine
 	sealed class Accessor
 	{
 		public JsFunction Getter, Setter;
+		public Cell Cell; // neither: an element of an arguments object, which is this parameter
 	}
 
 	// The name of a property: one object for each text (Runtime.NameOf), or a symbol, whose Text is null. Compared by reference.
@@ -333,7 +334,7 @@ namespace JsEngine
 		}
 	}
 
-	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error, View }
+	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error, View, Arguments }
 
 	// Everything with properties. Each of the kinds of value that a script can hold as an object has one sealed class, so the loop casts to exactly that,
 	// which is one comparison; whatever is not in a hurry uses this one.
@@ -495,5 +496,82 @@ namespace JsEngine
 		// script. Line and Column count from 1; 0 when nobody knows. Name is null for what is no error object: throw 5.
 		public string Text, Name, File, ScriptStack;
 		public int Line, Column;
+
+		// The functions of the script as lines of a .NET stack trace, before those of C#. Debug.LogException of Unity shows Message and this, and its Console
+		// makes a link of each `(at path:line)`: give Evaluate and ModuleSource names such as Assets/Scripts/enemy.ts.
+		public override string StackTrace
+		{
+			get
+			{
+				var text = new System.Text.StringBuilder();
+
+				if (ScriptStack != null)
+					foreach (string line in ScriptStack.Split('\n'))
+					{
+						string name;
+						int from, end;
+
+						if (Place(line, out name, out from, out end))
+							text.Append("  at ").Append(name).Append(" () (at ").Append(line, from, end - from).Append(")\n");
+						else if (line.StartsWith("    at ", StringComparison.Ordinal))
+							text.Append("  at ").Append(line, 7, line.Length - 7).Append('\n');
+					}
+
+				return text.Append(base.StackTrace).ToString();
+			}
+		}
+
+		// A text with the stack of an error, such as console.error gets, with links for the Console of Unity's editor. Not for a player: there they are only text.
+		public static string WithLinks(string text)
+		{
+			if (text.IndexOf("    at ", StringComparison.Ordinal) < 0)
+				return text;
+
+			string[] lines = text.Split('\n');
+
+			for (int k = 0; k < lines.Length; k++)
+			{
+				string line = lines[k], name;
+				int from, end;
+
+				if (Place(line, out name, out from, out end))
+					lines[k] = line.Substring(0, from) + "<a href=\"" + line.Substring(from, line.LastIndexOf(':', end - 1) - from) + "\" line=\"" + line.Substring(line.LastIndexOf(':', end - 1) + 1, end - 1 - line.LastIndexOf(':', end - 1)) + "\">" + line.Substring(from, end - from) + "</a>" + line.Substring(end);
+			}
+
+			return string.Join("\n", lines);
+		}
+
+		// `    at name (path:line:column)` or without the name: where path:line is. Also with more spaces, or something behind it.
+		static bool Place(string line, out string name, out int from, out int end)
+		{
+			name = "script";
+			from = end = 0;
+			int at = line.IndexOf("at ", StringComparison.Ordinal), last = line.Length;
+
+			if (at < 4 || line.Substring(0, at).Trim().Length > 0)
+				return false;
+
+			if (line.EndsWith(" {", StringComparison.Ordinal))
+				last -= 2;
+
+			from = at + 3;
+
+			if (line[last - 1] == ')')
+			{
+				last--;
+				int open = line.LastIndexOf(" (", last, StringComparison.Ordinal);
+
+				if (open < from)
+					return false;
+
+				name = line.Substring(from, open - from);
+				from = open + 2;
+			}
+			else if (string.CompareOrdinal(line, from, "async ", 0, 6) == 0)
+				from += 6;
+
+			end = line.LastIndexOf(':', last - 1);
+			return end > from && line.LastIndexOf(':', end - 1) > from;
+		}
 	}
 }

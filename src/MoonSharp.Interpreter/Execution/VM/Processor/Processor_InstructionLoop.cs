@@ -1394,6 +1394,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 					throw new ScriptInterruptedException(debug.Executed);
 			}
 
+			if (debug.Profiler != null && debug.Executed >= debug.Profiler.Due)
+				debug.Profiler.Look(this, debug.Executed);
+
 			AttachedDebugger attached = debug.ActiveDebugger;
 
 			if (attached != null)
@@ -1403,7 +1406,10 @@ namespace MoonSharp.Interpreter.Execution.VM
 					ListenDebugger(attached, instructionPtr);
 			}
 			else if (debug.AutoYielding == 0)
+			{
 				debug.Rearm((int)(debug.NextInterruptCheck - debug.Executed));
+				debug.ArmProfiler();
+			}
 
 			if (m_AutoYields && m_CanYield && ++m_AutoYieldExecuted > AutoYieldCounter)
 			{
@@ -2618,7 +2624,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				ScriptExecutionContext ctx = CallContext(depth, callback, sref);
 				int top = m_ValueStack.Count;
-				var ret = args == null
+				var ret = m_Debug.Profiler != null && --callback.ProfilerSkip < 0
+					? InvokeTimed(callback, ctx, args, args == null ? CallArguments(depth) : null, m_ValueStack.Count - argsCount, argsCount, thisCall)
+					: args == null
 					? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, m_ValueStack.Count - argsCount, argsCount, thisCall)
 					: callback.InvokeFromProcessor(ctx, args, thisCall);
 
@@ -2948,7 +2956,9 @@ namespace MoonSharp.Interpreter.Execution.VM
 
 				try
 				{
-					ret = callback.ReadsArgumentsInPlace
+					ret = m_Debug.Profiler != null && --callback.ProfilerSkip < 0
+						? InvokeTimed(callback, ctx, callback.ReadsArgumentsInPlace ? null : CreateArgsListForFunctionCall(argsCount - skip), CallArguments(depth), callee + skip, argsCount - skip, false)
+						: callback.ReadsArgumentsInPlace
 						? callback.InvokeOnStack(ctx, CallArguments(depth), m_ValueStack, callee + skip, argsCount - skip, false)
 						: callback.InvokeFromProcessor(ctx, CreateArgsListForFunctionCall(argsCount - skip), false);
 				}

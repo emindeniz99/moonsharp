@@ -543,6 +543,23 @@ MoonSharp.Interpreter.Diagnostics.PerformanceStatistics.Enabled: public bool { g
 MoonSharp.Interpreter.Diagnostics.PerformanceStatistics.GetPerformanceCounterResult(PerformanceCounter pc): public PerformanceResult
 MoonSharp.Interpreter.Diagnostics.PerformanceStatistics.GetPerformanceLog(): public string
 MoonSharp.Interpreter.Diagnostics.PerformanceStatistics: class
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.ChunkName: public string { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.FunctionName: public string { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.Line: public int { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.Samples: public int { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.SelfMilliseconds: public double { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.ToString(): public override string
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry.TotalMilliseconds: public double { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfileEntry: sealed class
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler..ctor(Script script): public constructor
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.Enabled: public bool { get; set; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.GetFunctions(): public IReadOnlyList<ScriptProfileEntry>
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.Reset(): public void
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.Samples: public int { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.ToString(): public override string
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.ToString(int count): public string
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler.TotalMilliseconds: public double { get; }
+MoonSharp.Interpreter.Diagnostics.ScriptProfiler: sealed class
 MoonSharp.Interpreter.DynValue..ctor(): public constructor
 MoonSharp.Interpreter.DynValue.AsReadOnly(): public DynValue
 MoonSharp.Interpreter.DynValue.Assign(DynValue value): public void

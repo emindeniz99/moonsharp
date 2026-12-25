@@ -152,10 +152,13 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 			((GeneratedValue)LastMember).Writer = writer;
 		}
 
+		// Public, though only the library calls them: a protected internal method is overridden with another keyword in the
+		// assembly of the library, where a game can have both.
+
 		/// <summary>
 		/// Calls a method. Its arguments begin with number <paramref name="j"/>.
 		/// </summary>
-		protected internal virtual DynValue CallMember(int id, Script script, object obj, ScriptExecutionContext context, CallbackArguments args, int j)
+		public virtual DynValue CallMember(int id, Script script, object obj, ScriptExecutionContext context, CallbackArguments args, int j)
 		{
 			throw NoMember(id);
 		}
@@ -163,7 +166,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// <summary>
 		/// Reads a property or field. A context can take the result, as <see cref="ScriptExecutionContext.Return(double)"/> does.
 		/// </summary>
-		protected internal virtual DynValue GetMember(int id, Script script, object obj, ScriptExecutionContext context)
+		public virtual DynValue GetMember(int id, Script script, object obj, ScriptExecutionContext context)
 		{
 			throw NoMember(id);
 		}
@@ -171,7 +174,7 @@ namespace MoonSharp.Interpreter.Interop.BasicDescriptors
 		/// <summary>
 		/// Writes argument <paramref name="i"/>, which an error calls <paramref name="name"/>, to a property or field.
 		/// </summary>
-		protected internal virtual void SetMember(int id, Script script, object obj, CallbackArguments args, int i, string name)
+		public virtual void SetMember(int id, Script script, object obj, CallbackArguments args, int i, string name)
 		{
 			throw NoMember(id);
 		}

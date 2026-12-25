@@ -283,7 +283,7 @@ namespace MoonSharp.SourceGenerator
 				return;
 
 			w.Append(@"
-			protected override " + MS + "DynValue CallMember(int id, " + MS + "Script script, object obj, " + MS + "ScriptExecutionContext context, " + MS + @"CallbackArguments args, int j)
+			public override " + MS + "DynValue CallMember(int id, " + MS + "Script script, object obj, " + MS + "ScriptExecutionContext context, " + MS + @"CallbackArguments args, int j)
 			{
 				switch (id)
 				{
@@ -542,7 +542,7 @@ namespace MoonSharp.SourceGenerator
 			if (values.Any(v => v.CanRead))
 			{
 				w.Append(@"
-			protected override " + MS + "DynValue GetMember(int id, " + MS + "Script script, object obj, " + MS + @"ScriptExecutionContext context)
+			public override " + MS + "DynValue GetMember(int id, " + MS + "Script script, object obj, " + MS + @"ScriptExecutionContext context)
 			{
 				switch (id)
 				{
@@ -568,7 +568,7 @@ namespace MoonSharp.SourceGenerator
 				return;
 
 			w.Append(@"
-			protected override void SetMember(int id, " + MS + "Script script, object obj, " + MS + @"CallbackArguments args, int i, string name)
+			public override void SetMember(int id, " + MS + "Script script, object obj, " + MS + @"CallbackArguments args, int i, string name)
 			{
 				switch (id)
 				{

@@ -25,6 +25,7 @@ namespace JsEngine
 	{
 		public readonly string Text, Description;
 		public readonly bool IsPrivate; // #name
+		public Name Brand; // of a private method or accessor of objects: the hidden property of each object with the prototype that has it
 		public readonly int Hash;
 		public Name Next; // in the table of the runtime
 		public PlainObject Entries; // of a symbol that is a key of a WeakMap: what an object has in itself

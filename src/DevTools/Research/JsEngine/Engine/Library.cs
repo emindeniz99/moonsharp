@@ -235,11 +235,42 @@ namespace JsEngine
 			return f;
 		}
 
-		// The class c, which extends R(heritage), into Stack[to].
-		bool MakeClass(FunctionCode function, ClassCode c, int bp, Cell[] cells, int heritage, int to)
+		FunctionCode CodeFor(FunctionCode code, Dictionary<Name, Name> names)
 		{
+			if (names == null)
+				return code;
+
+			FunctionCode own = code.With(names);
+			Charge(own.CopiedBytes);
+			return own;
+		}
+
+		// The class c, which extends R(heritage), into Stack[to].
+		bool MakeClass(FunctionCode function, ClassCode c, int bp, Cell[] cells, int heritage, int to, bool hasPrivate)
+		{
+			Dictionary<Name, Name> names = null;
+
+			if (hasPrivate)
+			{
+				if (c.WasMade)
+				{
+					names = new Dictionary<Name, Name>();
+
+					foreach (Name old in c.Privates)
+						names[old] = new Name(null, old.Description, unchecked(old.Hash + ++m_SymbolCount * (int)2654435769), true);
+
+					foreach (Name old in c.Privates)
+						names[old].Brand = old.Brand != null ? names[old.Brand] : null;
+
+					Charge(100 + 90 * names.Count);
+				}
+
+				c.WasMade = true;
+				Stack[to + 1] = names != null ? Value.Of(Tag.Literal, names) : Value.Undefined;
+			}
+
 			JsFunction outer = m_Frames[m_FrameCount - 1].Function;
-			JsFunction f = MakeClosure(function.Functions[c.Constructor], bp, cells, outer);
+			JsFunction f = MakeClosure(CodeFor(function.Functions[c.Constructor], names), bp, cells, outer);
 			f.Name = c.Name;
 			f.IsClass = true;
 			PropertiesOf(f);
@@ -271,7 +302,7 @@ namespace JsEngine
 			}
 
 			for (int k = 0; k < c.Names.Length; k++)
-				AddMethod(c.Statics[k] ? f : proto, c.Names[k], MakeClosure(function.Functions[c.Functions[k]], bp, cells, outer), c.Kinds[k], Flags.None);
+				AddMethod(c.Statics[k] ? f : proto, names != null && c.Names[k].IsPrivate ? names[c.Names[k]] : c.Names[k], MakeClosure(CodeFor(function.Functions[c.Functions[k]], names), bp, cells, outer), c.Kinds[k], Flags.None);
 
 			Stack[to].SetObject(Tag.Function, f);
 			return true;
@@ -283,7 +314,7 @@ namespace JsEngine
 			f.Home = target;
 
 			if (kind == MemberKind.Method)
-				Define(target, name, Flags.Writable | Flags.Configurable | enumerable, member);
+				Define(target, name, (name.IsPrivate ? Flags.None : Flags.Writable) | Flags.Configurable | enumerable, member);
 			else if (kind == MemberKind.Getter)
 				DefineAccessors(ref on, name, ref member, ref none, Flags.Configurable | enumerable);
 			else

@@ -275,6 +275,8 @@ namespace JsEngine.Parsing
 			if ((lexical || kind == VariableKind.Function) && scope.Kind == ScopeKind.Block && scope.Parent != null && scope.Parent.Kind == ScopeKind.Catch && scope.Parent.FindHere(name) != null)
 				FailAt("Identifier '" + name + "' has already been declared", id.Start);
 
+			Variable caught = null;
+
 			if (kind == VariableKind.Var)
 			{
 				// a var passes the blocks around it, and none of them may have the name as let, const or class
@@ -284,6 +286,9 @@ namespace JsEngine.Parsing
 
 					if (inner != null && inner.Kind != VariableKind.Var && !(inner.Kind == VariableKind.CatchParameter))
 						FailAt("Identifier '" + name + "' has already been declared", id.Start);
+
+					if (caught == null && inner != null && inner.Kind == VariableKind.CatchParameter)
+						caught = inner;
 				}
 			}
 
@@ -350,7 +355,14 @@ namespace JsEngine.Parsing
 				}
 			}
 
-			id.Variable = v;
+			// catch (e) { var e = 1; }: the variable is one of the function, and the value goes to the parameter.
+			if (caught != null)
+			{
+				caught.Assigned = true;
+				caught.Writes++;
+			}
+
+			id.Variable = caught ?? v;
 			return v;
 		}
 
@@ -384,6 +396,9 @@ namespace JsEngine.Parsing
 
 		void ResolveReferences()
 		{
+			for (int i = 0; i < m_BlockFunctionCount; i++)
+				ShowOutside(m_BlockFunctions[i]);
+
 			if (m_Holders != null)
 				ResolveHolders();
 
@@ -1606,9 +1621,51 @@ namespace JsEngine.Parsing
 			}
 
 			if (kind == NodeKind.FunctionDeclaration && name != null)
-				(m_Scope).AddFunction(f);
+			{
+				m_Scope.AddFunction(f);
+
+				if (m_Scope != m_Scope.Function && !m_Strict && !isAsync && !f.Generator && f.Id != null)
+				{
+					if (m_BlockFunctionCount == m_BlockFunctions.Length)
+						Array.Resize(ref m_BlockFunctions, 2 * m_BlockFunctionCount);
+
+					m_BlockFunctions[m_BlockFunctionCount++] = f;
+				}
+			}
 
 			return f;
+		}
+
+		FunctionNode[] m_BlockFunctions = new FunctionNode[4]; // of code that is not strict
+		int m_BlockFunctionCount;
+
+		// Old code sees a function of a block outside it too, if a var in its place would not be an error.
+		void ShowOutside(FunctionNode f)
+		{
+			string name = f.Id.Name;
+			Scope s = f.Id.Variable.Scope, function = s.Function;
+
+			for (s = s.Parent; s != function; s = s.Parent)
+			{
+				Variable inner = s.FindHere(name);
+
+				if (inner != null && inner.Kind != VariableKind.CatchParameter)
+					return;
+			}
+
+			Variable v = function.FindHere(name);
+
+			if ((object)name == n_arguments || v != null && v.Kind != VariableKind.Var && v.Kind != VariableKind.Function && v.Kind != VariableKind.FunctionName)
+				return;
+
+			if (v == null)
+				v = function.Add(name, VariableKind.Var, f.Id.Start);
+			else if (v.Kind == VariableKind.FunctionName)
+				v.Kind = VariableKind.Var;
+
+			v.Assigned = true;
+			v.Writes++;
+			f.Outer = new Identifier { Name = name, Start = f.Id.Start, End = f.Id.End, Variable = v };
 		}
 
 		// From ( to the end of the body, in the function's scope. False for a signature of TypeScript without a body.
@@ -1929,7 +1986,7 @@ namespace JsEngine.Parsing
 
 		Node ParseClassMember(bool derived, ref bool hasConstructor, int privateNames)
 		{
-			int start = L.Start;
+			int start = L.Start, nameStart = start;
 			Decorator[] decorators = L.Kind == T.At ? ParseDecorators() : null;
 			bool isStatic = false, isAsync = false, generator = false, accessor = false;
 			PropertyKind kind = PropertyKind.Method;
@@ -1941,6 +1998,7 @@ namespace JsEngine.Parsing
 			{
 				L.Next();
 				isStatic = true;
+				nameStart = L.Start;
 
 				if (L.Kind == T.LBrace)
 				{
@@ -2034,7 +2092,7 @@ namespace JsEngine.Parsing
 				if (key.Kind == NodeKind.PrivateIdentifier)
 					DeclarePrivate(((PrivateIdentifier)key).Name, (byte)((kind == PropertyKind.Get ? PrivateGetter : kind == PropertyKind.Set ? PrivateSetter : PrivateOther) | (isStatic ? PrivateStatic : 0)), privateNames, key.Start);
 
-				var m = new MethodDefinition { Key = key, Computed = computed, Static = isStatic, MethodKind = kind, Decorators = decorators };
+				var m = new MethodDefinition { NameStart = nameStart, Key = key, Computed = computed, Static = isStatic, MethodKind = kind, Decorators = decorators };
 				m.Value = ParseMethod(L.Start, isAsync, generator, constructor, derived);
 
 				if (m.Value == null)

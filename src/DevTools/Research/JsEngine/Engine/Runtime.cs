@@ -1617,7 +1617,7 @@ namespace JsEngine
 					case Op.Class:
 						m_Pc = pc;
 
-						if (!MakeClass(function, function.Classes[i.B], bp, cells, i.C, bp + i.A))
+						if (!MakeClass(function, function.Classes[i.B], bp, cells, i.C, bp + i.A, i.N != 0))
 							goto raise;
 
 						stack = Stack;

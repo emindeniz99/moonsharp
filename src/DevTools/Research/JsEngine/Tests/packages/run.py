@@ -2,7 +2,7 @@
 """run.py [NAME]... -- PROGRAM...: libraries of npm in this engine against Node. packages.txt has name, version, file and hash of each; they are downloaded once into
 JS_PACKAGES (~/.cache/js-packages) and never run a script of their own to install. NAME.js here uses the library as `lib` and says what it finds with log(name, f).
 Both engines get the same clock, timers and random numbers. TIMES=1 prints how long each takes."""
-import base64, hashlib, io, json, os, subprocess, sys, tarfile, time, urllib.request
+import base64, hashlib, io, json, os, re, subprocess, sys, tarfile, time, urllib.request
 here = os.path.dirname(os.path.abspath(__file__)); cache = os.environ.get('JS_PACKAGES', os.path.expanduser('~/.cache/js-packages'))
 names, program = sys.argv[1:sys.argv.index('--')], sys.argv[sys.argv.index('--') + 1:]
 
@@ -21,6 +21,7 @@ for line in open(os.path.join(here, 'packages.txt')):
     script = os.path.join(here, name + '.js')
     if names and name not in names or not os.path.exists(script): continue
     source = open(os.path.join(fetch(name, version, digest), path), encoding='utf-8-sig').read(); file = os.path.join(cache, name + '.run.js')
+    source = re.sub(r'export\s*\{([^{}]*)\};?\s*$', lambda m: 'Object.assign(module.exports, { ' + ', '.join(re.sub(r'(\S+) as (\S+)', r'\2: \1', x) for x in m[1].split(',')) + ' });', source) # a module with all in one file
     with open(file, 'w', encoding='utf-8') as f: f.write(open(os.path.join(here, 'common.js')).read().replace('/*LIBRARY*/', source).replace('/*SCRIPT*/', open(script).read()))
     texts, times = [], []
     for command in (['node', '--no-warnings', '-e', NODE, file], program + ['run', file, '60000', '4000000000']):

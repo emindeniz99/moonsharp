@@ -40,8 +40,7 @@ namespace JsEngine
 
 			m_NextLook = Time.realtimeSinceStartup + 0.5f;
 
-			if (JsGame.HaveFilesChanged() && JsGame.Restart(null) == null)
-				Debug.Log("JavaScript: started again with the changed files");
+			JsGame.LookForChanges();
 #endif
 		}
 

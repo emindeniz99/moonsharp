@@ -50,11 +50,8 @@ test noticed.js
 == loop-hole-in-for-of: a hole in for..of does not look at the prototype
 file Engine/Runtime.cs
 test order.js
-- if (!ReadHole(bp + i.A, k, bp + i.B))
-- goto raise;
--
-- stack = Stack;
-+ stack[bp + i.B].SetEmpty(Tag.Undefined);
+- if ((uint)k < (uint)items.Length && k < o.Length && !items[k].IsHole)
++ if ((uint)k < (uint)items.Length && k < o.Length)
 
 == loop-missing-argument: an argument that is missing keeps what the register had
 file Engine/Runtime.cs
@@ -115,8 +112,8 @@ test games.js
 == loop-items-from-call: [a, b] = f() does not ask whether Array.prototype[Symbol.iterator] was changed
 file Engine/Runtime.cs
 test results.js
-- if (pattern == null || pattern.Keys != null || !ArraysIteratePlainly())
-+ if (pattern == null || pattern.Keys != null)
+- if (pattern == null || pattern.Keys != null || !ArraysIteratePlainly() || HasReturn())
++ if (pattern == null || pattern.Keys != null || HasReturn())
 
 == loop-inc-text: x++ of a text appends
 file Engine/Runtime.cs
@@ -139,11 +136,8 @@ test limits.sh
 == limit-caught: a script can catch the end of its time
 file Engine/Runtime.cs
 test limits.sh
-- if (!m_Stopped)
-- {
-- foreach (Handler h in frame.Function.Code.Handlers)
-+ {
-+ foreach (Handler h in frame.Function.Code.Handlers)
+- if (!m_Stopped && !m_Leaves)
++ if (!m_Leaves)
 
 == limit-memory-item: what a big text needs is asked of the limit but not taken from it
 file Engine/Runtime.cs
@@ -297,8 +291,8 @@ test iterator-helpers.js
 == descriptor-array-length: an element that cannot be deleted does not stop a shorter length
 file Engine/Descriptors.cs
 test objects.js
-- if ((FlagsOf(k) & Flags.Configurable) == 0 && (!o.Items[k].IsHole || AccessorAt(k) != null))
-+ if ((FlagsOf(k) & Flags.Configurable) == 0 && AccessorAt(k) != null)
+- if ((FlagsOf(k) & Flags.Configurable) == 0 && !o.Items[k].IsHole)
++ if ((FlagsOf(k) & Flags.Configurable) == 0 && o.Items[k].IsHole)
 
 == convert-default-hint: + of an object with Symbol.toPrimitive gets the hint number
 file Engine/Convert.cs
@@ -537,8 +531,8 @@ test array.js
 == array-proto-items: an element of Array.prototype is not seen by the fast ways
 file Engine/Library/Array.cs
 test array.js
-- if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null)
-+ if (k > 64 || elements.Odd != null)
+- if (k > 64 || !elements.Items[k].IsHole || elements.Odd != null && !elements.Odd.IsPlain)
++ if (k > 64 || elements.Odd != null && !elements.Odd.IsPlain)
 
 == regexp-last-index: lastIndex stays after a search with g that finds nothing
 file Engine/Library/RegExp.cs
@@ -898,10 +892,13 @@ test api
 + LetGo();
 
 == api-limit: the end of the time can be caught after it went through C#
-file Engine/Api/Outside.cs
+file Engine/Runtime.cs
 test api
-- m_Stopped |= isLimit;
-+ 
+- if (m_NativeDepth > 0)
+- return;
+- 
+- m_Stopped = false;
++ m_Stopped = false;
 
 # ---- the debugger ----
 
@@ -1107,20 +1104,20 @@ test mixed.js
 == eval-twice: a function with eval in the condition of a loop does not see the variables around it
 file Engine/Compiler.Eval.cs
 test mixed.js
-- scope.Dynamic = scope.Dynamic ?? new Variable { Name = "the variables of eval", Kind = VariableKind.Const, Scope = scope, Captured = true, Assigned = true, Writes = 2 };
-+ scope.Dynamic = new Variable { Name = "the variables of eval", Kind = VariableKind.Const, Scope = scope, Captured = true, Assigned = true, Writes = 2 };
+- Variable made = before ?? new Variable { Name = "the variables of eval", Kind = VariableKind.Const, Scope = scope, Captured = true, Assigned = true, Writes = 2 };
++ Variable made = new Variable { Name = "the variables of eval", Kind = VariableKind.Const, Scope = scope, Captured = true, Assigned = true, Writes = 2 };
 
-== keys-regrown: for (k in list) gives a place that is empty since the list was shorter for a while
-file Engine/Properties.cs
+== keys-shorter: for (k in list) gives places that went when the list became shorter
+file Engine/Rare.cs
 test mixed.js
-- m_Deletes++; // for (k in list): there can have been something before the list was made shorter
-+
+- if (at != -2 && Deletes == r.m_Deletes && o.Size >= Length)
++ if (at != -2 && Deletes == r.m_Deletes)
 
 == keys-holes: for (k in list) does not see that reverse() moved a hole
 file Engine/Rare.cs
 test mixed.js
-- keys.Deletes = -1;
-+ keys.Deletes += 0;
+- if (at >= 0 && at < o.Near && o.Items[at].IsHole)
++ if (at >= 0 && at < o.Near && o.Items[at].IsNull)
 
 == keys-prototype: for (k in o) gives names of a prototype that o no longer has
 file Engine/Properties.cs
@@ -1141,10 +1138,10 @@ test syntax.js
 +
 
 == array-far: a[3000000000] = 1 leaves the length of the array as it was, without a word
-file Engine/Properties.cs
+file Engine/SparseItems.cs
 test library/array.js
-- if (start.Kind == ObjectKind.Array && Names.IsFar(name.Text))
-+ if (start.Kind == ObjectKind.Array && name.Text == null)
+- if (place < 0 || place < array.Size)
++ if (place < 1e12)
 
 == api-gone: UnhandledError that disposes of the engine is called again, for an engine that is gone
 file Engine/Api/Engine.cs
@@ -1230,20 +1227,20 @@ test pairs.js
 == speed-unpack-iterator: [a, b] of an array with an iterator of its own
 file Engine/Runtime.cs
 test pairs.js
-- if (pattern.Keys != null || !IteratesPlainly(o))
-+ if (pattern.Keys != null)
+- if (pattern.Keys != null || !IteratesPlainly(o) || HasReturn())
++ if (pattern.Keys != null || HasReturn())
 
 == speed-pair-iterator: for (const [k, v] of map) after a change of how arrays are iterated
 file Engine/Library/Iterator.cs
 test pairs.js
-- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
-+ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext))
+- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
++ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction)
 
 == speed-pair-next: for (const [k, v] of map) after a change of the iterator's next
 file Engine/Library/Iterator.cs
 test pairs.js
-- if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, s_LibraryNext) || !ArraysIteratePlainly())
-+ if (!Stack[at].IsObject || !Stack[at + 1].IsFunction || !ArraysIteratePlainly())
+- if (iterator == null || !ReferenceEquals(((JsFunction)Stack[at + 1].Object).Native, iterator.Next))
++ if (iterator == null)
 
 == speed-pair-third: the third variable of a pair keeps what its register had
 file Engine/Library/Iterator.cs

@@ -26,7 +26,7 @@ modules with six new texts each. After the last repair the last 300 files gave n
 | a function with `eval` in the condition of a loop did not see the variables around it: a `ReferenceError` | it does |
 | `x++` asked an object for its number twice | once |
 | ids from 1000000000 to 4294967294 as names of an object were not among the whole numbers in `Object.keys`, `for (k in o)` and `JSON` | in order |
-| `a[3000000000] = 1` left the length of an array as it was, without a word | a `RangeError`, as `a.length = 3000000000` is |
+| `a[3000000000] = 1` left the length of an array as it was, without a word | 3000000001, since arrays can be sparse |
 | `for (k in o)` gave names that were gone: from a list that was shorter for a while or whose holes moved, or from a prototype that was changed | it does not |
 | `for (f() of list)` was a `NotSupportedException` when compiled | a `ReferenceError` when it gets there, as in Node |
 | `arguments` in an arrow function of a static block, and `{ arguments }` in a field, were let through | a `SyntaxError` |

@@ -123,10 +123,10 @@ namespace JsEngine
 		Using,      // R(A) = what collects the values of `using` in a block; N = 1, 2: R(B) goes into it, 2: with await; 3: the error R(B) does
 		FindName,   // R(A) = the object R(B) if it has the name C, for with and eval, else undefined
 		GetHeld,    // R(A) = the name C of the object R(B) that FindName found; N = 1: no error when it is gone
-		ToOperand,  // R(A) as an operand of +: an object is asked for its value
 		SetHeld,    // the name B of the object R(A) = RK(C)
 		HeldThis,   // R(A) = the object R(B) if it is that of a with, else undefined: the this of a call
 		ToObject,   // R(A) as an object
+		Primitive,  // R(A) as what is no object, for a text that is made later; B = 1: as a text, for a template
 		EvalVariables, // R(A) = a new object for the variables that eval declares
 		DeclareIn,  // the variable B in that object R(A); N = 1: = R(C), a function
 		IsEval,     // R(A) = whether R(B) is the eval of the language
@@ -290,6 +290,18 @@ namespace JsEngine
 		public int FrameSize;
 		public Parsing.FunctionKind Kind;
 		public bool Strict;
+		public int[] StrictPlaces; // of a function that is not: the instructions of the classes in it, from and to; null without one
+
+		// Whether the instruction before pc is strict code. Only asked when something went wrong.
+		public bool IsStrictAt(int pc)
+		{
+			bool isStrict = Strict;
+
+			for (int k = 0; StrictPlaces != null && k < StrictPlaces.Length; k += 2)
+				isStrict |= pc > StrictPlaces[k] && pc <= StrictPlaces[k + 1];
+
+			return isStrict;
+		}
 		public bool Eval; // from eval(..)
 		public bool IsAsync, IsGenerator;
 		public int Generator; // the register with the state of a generator or an async function, or -1

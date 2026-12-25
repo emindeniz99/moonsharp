@@ -761,11 +761,16 @@ namespace JsEngine
 	{
 		// Holes among them are Tag.Hole.
 		public Value[] Items;
-		public int Length;
+		public int Length; // the bits of an uint: it is negative from 2^31 on
 		// Null, or what is special about some elements or about the length. Then write only with SetElement, and an accessor is a hole in Items.
 		public OddItems Odd;
 
 		public const int Bytes = 64 + 24;
+
+		public double Size { get { return (uint)Length; } }
+
+		// How many of the places are in Items: all, but for a sparse array (SparseItems.cs).
+		public int Near { get { return (uint)Length <= (uint)Items.Length ? Length : Items.Length; } }
 
 		public JsArray(Shape shape, Value[] items, int length) : base(ObjectKind.Array, shape)
 		{

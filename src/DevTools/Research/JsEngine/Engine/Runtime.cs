@@ -524,7 +524,7 @@ namespace JsEngine
 						{
 							ref Value v = ref cells[i.A].Value;
 
-							if (v.IsHole)
+							if (v.IsHole && i.N == 0)
 								goto not_yet;
 
 							v.Set(ref (i.C >= 0 ? ref stack[bp + i.C] : ref K[~i.C]));

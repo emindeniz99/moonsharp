@@ -28,6 +28,13 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   prototype. All places that do this are in `Properties.cs` and end in `Changed`. `errors.js` has a case for each.
 - **Texts** of 256 characters and more that `+` makes are joined when somebody reads them.
 
+- **Regular expressions.** The engine of [../JavaScriptRegExp](../JavaScriptRegExp/README.md), compiled in: all of ECMAScript 2025. A literal is compiled once. The matcher counts 1,024 steps and
+  then asks the countdown, each step as much as four instructions, and its stack is asked of the memory limit. `test`, `replace`, `search`, `split` and `match` with `g` make no text for a group that
+  nobody gets. They have a short way for an object that nothing was changed of (`IsUntouched`) and the way of the standard for others. `split` and `matchAll` do not call the constructor of a class that
+  extends `RegExp`.
+- **Texts.** All of `String` but `new String`. Upper and lower case come from tables of Unicode 17 (`CaseMappings.cs`), so they are the same on every runtime. `normalize` asks .NET, which knows only ASCII in a
+  program with invariant globalization, as `Host` is; `localeCompare` has the order of ICU for ASCII and code units for the rest.
+
 - **The language.** Functions with defaults, rest and patterns; arrow functions, which take `this`, `super` and `arguments` with them; classes with `extends`, `super`, fields, static blocks,
   accessors, computed and private names; destructuring; spread; `switch`, `for-in`, `for-of`, labels, `?.`, `??`, templates and all assignment operators. `language.js` has 106 lines that agree
   with Node.
@@ -36,10 +43,14 @@ Tests/bench.sh 30 a=PROGRAM b=PROGRAM again=PROGRAM                          # t
   have waiting with `RunJobs()` and hears of rejections that nobody handles through `UnhandledRejection`. `iterators.js` compares the order of all of it with Node.
 - **TypeScript.** Types are dropped; `enum`, `namespace` and parameter fields have code (`types.ts`).
 
-Not there: modules, `yield*` in an async generator, `with` and direct `eval`, big integers, `super()` and `new.target` in an arrow function, and most of the library.
+- **Modules.** The host sets `ModuleLoader`, which gives a name and a text for a specifier, and calls `ImportModule(specifier)` and then `RunJobs()`. A variable that a module exports is a cell
+  that the importing functions hold like a captured variable, so an import costs what a closure costs. `import()`, `import.meta.url`, cycles and `await` at the top work (`Tests/modules/`).
+
+Not there: `yield*` in an async generator, `with` and direct `eval`, big integers, `super()` and `new.target` in an arrow function, and most of the library.
 `NotSupportedException` says so while it compiles.
 
-Known gaps: `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; a namespace's exported variable is copied when it is declared; generators inside generators go 200 deep; a function declared in a block is not
+Known gaps: `arguments` is an array and not tied to the parameters; a private name is one for each class in the source, not for each time the class is made; a changed `Symbol.iterator` of arrays is not asked when a rest parameter is only passed on; a namespace's exported variable is copied when it is declared; modules with `await` at the top run one after the other and not side by side; `ns.name` through a namespace object is a getter and slower than an import by name; a function of a module in a
+cycle is there only when that module starts; generators inside generators go 200 deep; a function declared in a block is not
 visible around it in code that is not strict; the table of names never shrinks; `delete` takes time for all names of the object; an array cannot have holes of more than a million places.
 
 ## Writing a library function
@@ -98,4 +109,4 @@ The mean hides that errors, limits and the classes for names and objects cost so
 1.10, `text_keys` 1.06; `game_vectors`, `game_results` and `game_entities` take 0.94 to 0.95. In an earlier round values of 16 bytes gave 0.94 and those of 24 bytes 0.97. In `text_build` the collector
 marks more: a text that is not joined yet has a reference to its runtime.
 
-JsEngine.dll with the parser has 184 KB (`netstandard2.1`, Release).
+JsEngine.dll with the parser has 390 KB (`netstandard2.1`, Release), of which regular expressions and texts are 156 and their tables of Unicode about 65.

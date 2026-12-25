@@ -78,8 +78,10 @@ namespace JsEngine
 		int m_Next = 1, m_Max = 1;
 		int m_Completion = -1; // of a program: the register with the value of the last statement
 
-		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind)
+		Compiler(Runtime runtime, Compiler parent, Scope scope, FunctionKind kind, HashSet<Variable> external = null, string file = "")
 		{
+			m_External = parent != null ? parent.m_External : external;
+			m_File = parent != null ? parent.m_File : file;
 			m_Runtime = runtime;
 			m_Parent = parent;
 			m_Kind = kind;
@@ -554,14 +556,17 @@ namespace JsEngine
 		// ---- variables ----
 
 		// For the error when it is used too early.
-		int NameFor(Variable v) { return v.NeedsCheck ? Constant(Value.Of(v.Name)) : 0; }
+		int NameFor(Variable v) { return v.NeedsCheck || m_External != null && m_External.Contains(v) ? Constant(Value.Of(v.Name)) : 0; }
 
 		static bool InCell(Variable v) { return v.Captured || v.NeedsCheck; }
 
-		bool IsOwn(Variable v) { return m_Scopes.Contains(v.Scope.Function); }
+		bool IsOwn(Variable v) { return (m_External == null || !m_External.Contains(v)) && m_Scopes.Contains(v.Scope.Function); }
 
 		void NewVariable(Variable v)
 		{
+			if (m_External != null && m_External.Contains(v))
+				return; // its cell is there
+
 			v.Slot = Temporary();
 
 			if (InCell(v))
@@ -595,7 +600,7 @@ namespace JsEngine
 				Emit(Op.Closure, r, code, 0);
 
 				if (InCell(v))
-					Emit(Op.SetCell, v.Slot, 0, r);
+					WriteVariable(v, r, true);
 
 				m_Next = save;
 			}
@@ -607,6 +612,13 @@ namespace JsEngine
 
 			if (k >= 0)
 				return k;
+
+			if (m_Parent == null)
+			{
+				// A module: its linker gives the cells in this order.
+				m_Captured.Add(v);
+				return m_Captured.Count - 1;
+			}
 
 			var capture = new Capture();
 
@@ -723,9 +735,9 @@ namespace JsEngine
 				return;
 			}
 
-			if ((v.Kind == VariableKind.Const || v.Kind == VariableKind.FunctionName) && !declares)
+			if ((v.Kind == VariableKind.Const || v.Kind == VariableKind.Import || v.Kind == VariableKind.FunctionName) && !declares)
 			{
-				if (v.Kind == VariableKind.Const || m_Strict)
+				if (v.Kind != VariableKind.FunctionName || m_Strict)
 					Emit(Op.Fail, Constant(Value.Of("Assignment to constant variable.")), 0, 0);
 
 				return;
@@ -737,7 +749,7 @@ namespace JsEngine
 		void WriteVariable(Variable v, int rk, bool declares)
 		{
 			if (!IsOwn(v))
-				Emit(Op.SetUp, CaptureOf(v), NameFor(v), rk);
+				Emit(Op.SetUp, CaptureOf(v), NameFor(v), rk, declares ? 1 : 0);
 			else if (InCell(v))
 				Emit(Op.SetCell, v.Slot, NameFor(v), rk, declares ? 0 : 1);
 			else

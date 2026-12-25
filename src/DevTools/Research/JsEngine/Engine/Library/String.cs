@@ -716,7 +716,7 @@ namespace JsEngine
 		}
 
 		// The order of ICU's root for ASCII: marks, digits, then the letters, a before A. What is left goes by code units after them.
-		const string Order = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
+		const string TextOrder = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$0123456789aAbBcCdDeEfFgGhHiIjJkKlLmMnNoOpPqQrRsStTuUvVwWxXyYzZ";
 
 		static int CompareTexts(string a, string b)
 		{
@@ -744,7 +744,7 @@ namespace JsEngine
 			return a.Length != b.Length ? a.Length < b.Length ? -1 : 1 : later;
 		}
 
-		static int Weight(char c) { return c >= 128 ? 1000 + c : IsSpace(c) ? c == ' ' ? 9 : c - 9 : c < 32 || c == 127 ? -1 : 10 + Order.IndexOf(c); }
+		static int Weight(char c) { return c >= 128 ? 1000 + c : IsSpace(c) ? c == ' ' ? 9 : c - 9 : c < 32 || c == 127 ? -1 : 10 + TextOrder.IndexOf(c); }
 
 		// ---- with patterns ----
 

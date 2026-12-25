@@ -87,6 +87,7 @@ namespace JsEngine
 				if (m_OpenBuilders[k].Key <= m_NativeDepth)
 					meter.Count(2L * m_OpenBuilders[k].Value.Capacity);
 			VisitJobs(meter);
+			VisitModules(meter);
 		}
 
 		// ---- for C# outside ----

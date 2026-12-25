@@ -203,6 +203,34 @@ what works on texts 6 to 20%; `game_vectors`, `game_results` and `game_entities`
 - The 2% between `08f10a07` and `a2fa430b` are in part more collections (in `game_inventory` 89 instead of 77, each as dear as before) and in part a longer way into a call. Why there are more was not found.
 - Without Acornima the core adds 1.78 MB of program and 0.24 MB of metadata at stripping level High (`a2fa430b`).
 
+**Then** (`680a748d` on the same branch, with the core's library, regular expressions and TypeScript merged in; six rounds, the Lua engine again 1.00) [C]:
+
+| Game | our Lua 5.5 | our core | QuickJS-ng |
+|---|---:|---:|---:|
+| `game_entities` | 5156 | 4070 (0.79) | 4800 (0.93) |
+| `game_vectors` | 782 | 354 (0.45) | 407 (0.52) |
+| `game_particles` | 2947 | 2964 (1.01) | 3911 (1.33) |
+| `game_path` | 102654 | 54896 (0.53) | 84155 (0.82) |
+| `game_events` | 493 | 325 (0.66) | 934 (1.90) |
+| `game_inventory` | 7734 | 5017 (0.65) | 5049 (0.65) |
+| `game_results` | 167 | 147 (0.88) | 300 (1.79) |
+| `game_behaviour` | 368 | 264 (0.72) | 240 (0.65) |
+| `game_parse` | 1802 | 2277 (1.26) | 1651 (0.92) |
+| **geometric mean** | **1.00** | **0.74** | **0.96** |
+
+| Loop of more.js | our core, before | after | QuickJS-ng |
+|---|---:|---:|---:|
+| `closures` | 226 | 122 | 150 |
+| `two_results`: `const [a, b] = f()` | 196 | 50 | 166 |
+| `calls_fib` | 229000 | 227910 | 174399 |
+| `text_build` | 69 | 67 | 50 |
+
+- **`const {a, b} = f()` and `const [a, b] = f()` make no object** when `f` returns a literal. The call is followed by an instruction that says so, and the literal hands its values over: `game_results` 299 to 147 ns.
+- **A closure takes the values that nobody assigns to**, in place of a cell for each: `closures` 198 to 142. A smaller function object gave 226 to 198 before.
+- **The loop pays for everything that is in it.** One test more in the instruction that makes an array cost all games 2%, and nothing once it was an instruction of its own outside the loop. Moving rare instructions out made plain loops 3 to 5% faster.
+- **Not kept**: long texts in a buffer that a chain of `s = s + x` shares. `text_build` took 111 ns in place of 74.
+- **Unity's "Smaller builds"** (`-Os`, generics fully shared), x64: the games take 6% more. Shared generic code shows in the hot paths nowhere but in one place that is repaired, so what is left is the compiler's flag.
+
 **What allocation costs under Unity's incremental collector.** At each slice the collector copies and clears tables of 256 KB, however small the heap is. Timed in the program that is 6 to 7% of the run in `game_results`, `game_events` and `game_parse`
 of our core, and 0.5 to 2.7% in the Lua engine, which allocates less there [C]. callgrind shows it as 33 to 39%, because it counts `rep stosb` once per byte: leave `memset` and `memcpy` out of such a profile. The share for "copying" and
 "allocation" of Jint above is therefore too high in part.

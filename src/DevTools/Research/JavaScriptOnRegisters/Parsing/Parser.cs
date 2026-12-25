@@ -34,6 +34,12 @@ namespace JsEngine.Parsing
 		public EvalPlace Place;
 		public System.Collections.Generic.ICollection<string> PrivateNames;
 
+#if UNITY_5_3_OR_NEWER
+		public const int ShortestLate = 100, ShortestLateText = 12000;
+#else
+		// Characters of a function: a shorter one is compiled in the time that it takes to note what it needs. And of all that an engine has loaded.
+		public static int ShortestLate = 100, ShortestLateText = 12000; // Tests/check.sh has all late too
+#endif
 		/// <summary>Functions inside are only checked: each leaves a LateFunction in place of its body.</summary>
 		public bool Late;
 		/// <summary>For a tree that nobody looks at after the compiler, else null.</summary>

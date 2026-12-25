@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using JsEngine;
 
 static class App
@@ -87,8 +88,11 @@ static class App
 			return Cases.Run(args[1], int.Parse(args[2]));
 
 #if !UNITY_5_3_OR_NEWER
-		if (Environment.GetEnvironmentVariable("JS_LATE") != null) // 0: every function that can be is compiled at its first call
-			JsEngine.Parsing.Parser.ShortestLate = int.Parse(Environment.GetEnvironmentVariable("JS_LATE"));
+		if (args[0] == "late") // before run and the others: every function that can be is compiled at its first call
+		{
+			JsEngine.Parsing.ParserOptions.ShortestLateText = JsEngine.Parsing.ParserOptions.ShortestLate = 0;
+			args = args.Skip(1).ToArray();
+		}
 #endif
 
 		long began = Stopwatch.GetTimestamp();

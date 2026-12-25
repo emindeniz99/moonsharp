@@ -771,8 +771,6 @@ namespace JsEngine.Parsing
 
 		// ---- numbers -----------------------------------------------------------------------------------------------
 
-		static readonly double[] s_Powers = { 1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15 };
-
 		void ReadNumber()
 		{
 			string s = m_Src;
@@ -920,12 +918,18 @@ namespace JsEngine.Parsing
 			{
 				// 0.25: both are exact, so their quotient is the nearest number.
 				long value = 0;
+				double power = 1;
 
 				for (int k = start; k < i; k++)
+				{
+					if (k > dot)
+						power *= 10;
+
 					if (k != dot)
 						value = value * 10 + (m_Chars[k] - '0');
+				}
 
-				Number = value / s_Powers[i - dot - 1];
+				Number = value / power;
 			}
 			else
 			{

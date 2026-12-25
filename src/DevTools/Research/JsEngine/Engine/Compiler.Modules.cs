@@ -14,7 +14,7 @@ namespace JsEngine
 		public static void CompileModule(Runtime runtime, Module module, string source, bool typeScript, Reloading reload = null)
 		{
 			ParseError error;
-			var options = new ParserOptions { TypeScript = typeScript, Module = true, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null, Names = new NameTable() };
+			var options = new ParserOptions { TypeScript = typeScript, Module = true, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && runtime.HasMuchText(source), Names = new NameTable() };
 #if !UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD
 			options.Late &= reload == null && !runtime.HotReload; // what is new is compared with the whole of what was there
 #endif

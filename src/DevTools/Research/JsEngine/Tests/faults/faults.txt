@@ -1419,48 +1419,48 @@ test limits.sh
 
 == speed-late-writes: what a late function writes to outside is taken for a read
 file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
-test late.js
+test late late.js
 -byte use = !id.Written ? FreeName.Reads : (one.Uses & FreeName.Writes) == 0 ? FreeName.Writes : FreeName.WritesAgain;
 +byte use = FreeName.Reads;
 
 == speed-late-this: the function around a skipped arrow function does not hear that this one uses its this
 file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
-test late.js
+test late late.js
 -MarkOwner(UseThis);
 +m_LastMarkAt = start;
 
 == speed-late-class: the late methods of a class that is made again keep the private names of the first one
 file Engine/Compiler.Late.cs
-test late.js
+test late late.js
 -return copy;
 +return this;
 
 == speed-late-start: a late method begins at its parameters for toString
 file Engine/Compiler.Late.cs
-test late.js
+test late late.js
 -late.Start = f.Start;
 +late.Start = late.At;
 
 == speed-late-eval: a function around a direct eval is late, so the eval does not find its variables
 file ../JavaScriptOnRegisters/Parsing/Parser.Expressions.cs
-test late-eval.js
+test late late-eval.js
 -m_LastWholeAt = start; // it sees what all functions around it have
 +
 
 == speed-late-around: a function is late though an eval around it can declare its names
 file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
-test late-around.js
+test late late-around.js
 -if (function.DeclaresByEval && m_LateCount > 0 && m_Lates[m_LateCount - 1].At >= start)
 +if (function.DeclaresByEval && start < 0)
 
 == speed-reuse-mark: the end of a late function gives nodes back that the functions around it still have
 file ../JavaScriptOnRegisters/Parsing/Parser.Late.cs
-test late.js
+test late late.js
 -BackTo(mark);
 +BackTo(0);
 
 == speed-reuse-field: a property that is used again is computed or a method as the last one was
 file ../JavaScriptOnRegisters/Parsing/Parser.Reuse.cs
-test late.js
+test late late.js
 -n.Computed = n.Shorthand = n.Method = false;
 +n.Computed = n.Shorthand = false;

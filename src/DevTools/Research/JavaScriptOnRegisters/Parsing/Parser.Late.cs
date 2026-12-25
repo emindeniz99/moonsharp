@@ -51,11 +51,6 @@ namespace JsEngine.Parsing
 
 	internal sealed partial class Parser
 	{
-#if UNITY_5_3_OR_NEWER
-		const int ShortestLate = 100;
-#else
-		public static int ShortestLate = 100; // characters. A shorter one is compiled in the time that it takes to note what it needs. Tests/check.sh has all late too
-#endif
 
 		readonly bool m_MakesLate;
 		LateFunction[] m_Inner; // when a late function is read: those in it
@@ -89,7 +84,7 @@ namespace JsEngine.Parsing
 		// f was read, from its first character on or from its parameters.
 		void MakeLate(FunctionNode f, int from, int refMark, int scopeMark, int mark)
 		{
-			if (!m_MakesLate || m_InCall || Failed || f.End - f.Start < ShortestLate || m_LastWholeAt >= f.Start || m_CalledAt == f.Start)
+			if (!m_MakesLate || m_InCall || Failed || f.End - f.Start < ParserOptions.ShortestLate || m_LastWholeAt >= f.Start || m_CalledAt == f.Start)
 				return;
 
 			Scope scope = f.Scope;

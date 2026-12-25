@@ -206,7 +206,7 @@ namespace JsEngine
 		public static JsFunction CompileScript(Runtime runtime, string source, bool typeScript, bool isEval, string file = "<anonymous>", Dictionary<string, ScriptVariable> frame = null)
 		{
 			ParseError error;
-			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && frame == null, Names = new NameTable() };
+			var options = new ParserOptions { TypeScript = typeScript, GoesOn = runtime.CompilesOn, Late = runtime.Debugger == null && frame == null && runtime.HasMuchText(source), Names = new NameTable() };
 			options.Room = options.Late ? runtime.TakeParserRoom() : null;
 			Program program = Parser.Parse(source, options, out error);
 

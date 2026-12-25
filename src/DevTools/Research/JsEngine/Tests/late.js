@@ -1,5 +1,5 @@
 // Functions that are only checked when the text is loaded and compiled at their first call: what each takes from outside, what can be seen of it before that
-// call, and the errors that still have to come at the load. A function under 100 characters is never late: check.sh runs all tests once more with 0.
+// call, and the errors that still have to come at the load. A function under 100 characters is not late, nor any in a short text: check.sh runs all tests once more with `late`.
 (function () {
   const out = [], pad = "/* so many characters that the function is long enough for it: ........................................................ */";
   const log = (name, ...v) => out.push(name + ": " + v.map(x => typeof x === "string" ? x : typeof x === "function" ? "f " + x.name : JSON.stringify(x)).join(" "));

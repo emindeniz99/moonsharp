@@ -36,7 +36,8 @@ is the list that came from doing it: a host and the tutorials of 2.0.0 on this p
 10. **Two threads in one `Script`** are refused more reliably. Give each thread its own.
 
 Compile bytecode (`Script.Dump`) again: a dump of 2.0 does not load, one belongs to one version of Lua, and a dump of today keeps the
-positions of errors.
+positions of errors. Load it with `DoFile`, `DoStream` or `require`: `load` and `DoString` take source only, unless
+`Options.BinaryChunks` is `Allowed`.
 
 ### Added
 
@@ -185,6 +186,10 @@ positions of errors.
   `GeneratedUserData.RegisterAll()`, and a fraction for an integer of C# names the number, `//` and `math.floor`.
 - C# events hold each Lua function as a delegate of its own, as with `+=` in C#: raising `Action<string>` makes no garbage (it was 104 bytes) and
   takes 62 ns instead of 106, an `EventHandler` half of its 224 bytes. When a function was added twice, `remove` takes the last one.
+- **A text is never bytecode unless the host says so:** `Options.BinaryChunks` is `FromScriptLoader` in a new `Script`, it was
+  `Allowed`. `load(string.dump(f))` returns nil and "attempt to load a binary chunk (mode is 't')", and `DoString` and `LoadString`
+  refuse a dump as text. Bytecode loads as before with `DoFile`, `LoadFile`, `DoStream`, `LoadStream` and `require`.
+  `Script.DefaultOptions.BinaryChunks = BinaryChunks.Allowed` brings the old behaviour back.
 - `BinaryChunks.Refused` refuses bytecode in the host's own `DoFile`, `LoadFile`, `RequireModule` and `LoadStream` too, not only in
   what a script loads. Who ships bytecode uses `FromScriptLoader`.
 - `DoStringAsync`, `DoFileAsync`, `DoStreamAsync`, `CallAsync` and `ResumeAsync` start the script on the caller's thread and

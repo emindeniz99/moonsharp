@@ -777,7 +777,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void Lua55_DumpNamesItsLanguageVersion()
 		{
-			Script lua52 = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52);
+			Script lua52 = new Script(CoreModules.Preset_Complete, LuaVersion.Lua52).AllowingDumps();
 			Script lua55 = Lua55();
 
 			foreach (bool locations in new bool[] { true, false })

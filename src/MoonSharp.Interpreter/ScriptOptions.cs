@@ -188,7 +188,7 @@ namespace MoonSharp.Interpreter
 		/// while the value is not <see cref="BinaryChunks.Allowed"/>: such a text can be a player's. The host's own
 		/// calls of <see cref="Script.LoadStream(Stream, Table, string)"/>, <see cref="Script.LoadFile(string, Table, string)"/>
 		/// and what uses them (DoStream, DoFile, RequireModule, CheckStream) take every dump, but none while the value is
-		/// <see cref="BinaryChunks.Refused"/>.
+		/// <see cref="BinaryChunks.Refused"/>. The default is <see cref="BinaryChunks.FromScriptLoader"/>.
 		/// </summary>
 		public BinaryChunks BinaryChunks { get; set; }
 

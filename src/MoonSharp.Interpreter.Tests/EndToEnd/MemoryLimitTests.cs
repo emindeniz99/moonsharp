@@ -19,7 +19,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static Script Limited(long limit = Limit)
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.Options.DebugPrint = text => { };
 			s.MemoryLimit = limit;
 			return s;
@@ -809,7 +809,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 
 		static double Growth(string code)
 		{
-			Script s = new Script(CoreModules.Preset_Complete);
+			Script s = new Script(CoreModules.Preset_Complete).AllowingDumps();
 			s.DoString("held = nil");
 			long before = s.MeasureMemory();
 			s.DoString(code);

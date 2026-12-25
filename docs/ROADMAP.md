@@ -157,6 +157,7 @@ As of 2026-12-24, 22:20 UTC. The branch has the documents.
 |---|---|
 | `feat/register-vm-dumps` | Register code in bytecode, so that a compiled script runs on the fast engine. Item 1 of the next part |
 | `feat/checked-bytecode` | The code of a dump is checked when it is loaded |
+| `feat/binary-chunks-from-loader` | `BinaryChunks.FromScriptLoader` as the default: `load` and `DoString` take source only |
 | `feat/weak-tables` | `__mode`, on top of `perf/chunk-code` |
 | `perf/load-speed` | A load of source makes 18% less garbage on Mono |
 | `docs/register-objects-il2cpp` | Members of C# objects without a detour in register code |
@@ -404,7 +405,9 @@ For app or game logic that a server sends and every client runs. The owner wante
   MoonSharp 2.0.0 and are free to change only until the first release.
 - **What `new Script()` contains on .NET**: files and processes are in `Preset_Default`. A named safe preset beside it, or another default?
   Unity leaves them out already ([verdict, part 4](research/2026-12-24-next-engine-verdict.md)).
-- **Bytecode from scripts:** `BinaryChunks` starts as `Allowed`. Should it start as `FromScriptLoader`, or stay once dumps are checked?
+- **Bytecode from scripts:** branch `feat/binary-chunks-from-loader` starts `BinaryChunks` as `FromScriptLoader`: a text is source, and
+  `load(string.dump(f))` returns nil unless the host sets `Allowed` ([MIGRATING](MIGRATING.md#a-text-is-never-bytecode-unless-the-host-says-so)).
+  Merge it, or keep `Allowed` as in Lua?
 - **Decisions on Lua 5.5 that were taken without the owner**, to confirm or change
   ([list](research/2026-12-24-lua-5.5.md#decisions-taken-without-the-owner)): 5.5 and not 5.4; no `|x| expr`; a `ulong` above
   `long.MaxValue` becomes a float; `ToObject()` of an integer gives a `long`; no `int64` module; after a stop by the host no `__close`

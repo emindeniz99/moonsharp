@@ -9,9 +9,10 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 	[TestFixture]
 	public class ErrorPositionTests
 	{
-		static string Run(string code, bool luaLocations)
+		static string Run(string code, bool luaLocations, bool dumps = false)
 		{
 			var script = new Script(CoreModules.Preset_Complete);
+			if (dumps) script.AllowingDumps();
 			script.Options.UseLuaErrorLocations = luaLocations;
 			DynValue result = script.DoString(code, null, "c");
 			DynValue[] values = result.Type == DataType.Tuple ? result.Tuple : new[] { result };
@@ -335,7 +336,7 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 		[Test]
 		public void LuaLocations_DumpedCodeWithoutAName()
 		{
-			Assert.AreEqual("false | (load):1: x", Run("return pcall(load(string.dump(load(\"error('x')\"))))", true));
+			Assert.AreEqual("false | (load):1: x", Run("return pcall(load(string.dump(load(\"error('x')\"))))", true, true));
 		}
 
 		// A name the host gives is shown as it is.

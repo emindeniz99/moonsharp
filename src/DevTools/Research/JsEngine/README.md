@@ -151,6 +151,6 @@ The mean hides that errors, limits and the classes for names and objects cost so
 1.10, `text_keys` 1.06; `game_vectors`, `game_results` and `game_entities` take 0.94 to 0.95. In an earlier round values of 16 bytes gave 0.94 and those of 24 bytes 0.97. In `text_build` the collector
 marks more: a text that is not joined yet has a reference to its runtime.
 
-Errors, messages and console: 478 to 508 KB for JsEngine.dll, and the nine games take 0.97 of the time of the core before (that core, twice: 1.00; twelve rounds).
+Errors, messages and console: 478 to 508 KB for JsEngine.dll, and the nine games take 1.00 of the time of the core at fd8c4199, `more.js` 0.99 (that core again: 1.00 and 1.01; ten rounds).
 
 Before the other groups of the library JsEngine.dll with the parser had 390 KB (`netstandard2.1`, Release), of which regular expressions and texts are 156 and their tables of Unicode about 65.

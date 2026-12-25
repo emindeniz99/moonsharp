@@ -53,7 +53,9 @@ static class Wpt
 			File.WriteAllLines(Option("--out"), got);
 
 		string Key(string l) { string[] parts = l.Split('\t'); return parts[0] + "\t" + parts[1]; }
-		var known = new HashSet<string>(File.Exists(expectedFile) ? File.ReadAllLines(expectedFile).Where(l => l.Length > 0 && l[0] != '#' && l.Contains(only)).Select(Key) : new string[0]);
+		// The class library of Unity leaves characters above U+FFFF as they are.
+		string unity = "\uD835\uDFD9".Normalize(System.Text.NormalizationForm.FormKC) != "1" ? File.ReadAllText(expectedFile.Replace(".txt", "-unity.txt")) : "";
+		var known = new HashSet<string>((File.ReadAllText(expectedFile) + unity).Split('\n').Where(l => l.Length > 0 && l[0] != '#' && l.Contains(only)).Select(Key));
 		var now = new HashSet<string>(got.Select(Key));
 		string[] worse = got.Where(l => !known.Contains(Key(l))).ToArray(), better = known.Where(l => !now.Contains(l)).ToArray();
 

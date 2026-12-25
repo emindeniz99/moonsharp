@@ -3,12 +3,13 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>JsEngine.$(Module)</AssemblyName>
-    <DefineConstants>$(DefineConstants);ENABLE_IL2CPP</DefineConstants>
+    <DefineConstants>$(DefineConstants);ENABLE_IL2CPP;$(Symbols)</DefineConstants>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <Import Project="../../../../../TestRunners/UnityCompiler.props" />
   <ItemGroup>
     <Compile Include="$(Package)/Modules/$(Module)/**/*.cs" LinkBase="Module" />
     <Reference Include="$(Work)/old-$(UnityCompiler)/JsEngine.dll" />
+    <Reference Include="$(Work)/old-$(UnityCompiler)/JsEngine.Package.dll" Condition="'$(Module)' == 'Web'" />
   </ItemGroup>
 </Project>

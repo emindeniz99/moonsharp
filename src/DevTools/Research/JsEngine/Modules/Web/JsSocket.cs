@@ -56,7 +56,7 @@ namespace JsEngine
 		void Tell(params Value[] what)
 		{
 			Entry entry = R.Open();
-			R.CallLater(m_Hear, JsWeb.ListOf(R, what));
+			R.AddJob(new Runtime.Job { Function = m_Hear, This = Value.Undefined, Value = JsWeb.ListOf(R, what), HasValue = true }); // as queueMicrotask does it
 			R.Close(ref entry);
 		}
 	}

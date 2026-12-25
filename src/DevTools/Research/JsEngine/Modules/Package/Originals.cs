@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace JsEngine
@@ -72,7 +73,7 @@ namespace JsEngine
 
 		public void PutInto(FunctionCode code)
 		{
-			var constants = new List<Value>();
+			var constants = new Rows<Value>(); // not a List: IL2CPP makes 10 KB of code for one of a struct
 			PlainObject globals = m_Copies[R.Global];
 
 			for (int k = 0; k < code.Code.Length; k++)
@@ -101,7 +102,7 @@ namespace JsEngine
 			{
 				var all = new Value[code.K.Length + constants.Count];
 				code.K.CopyTo(all, 0);
-				constants.CopyTo(all, code.K.Length);
+				Array.Copy(constants.Items, 0, all, code.K.Length, constants.Count);
 				code.K = all;
 			}
 

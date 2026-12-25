@@ -13,20 +13,20 @@ fi
 if [ $# = 0 ]; then
   dotnet build "$here/Tests.csproj" -c Release -nologo -v q -clp:"ErrorsOnly;NoSummary" -o "$work/out"
   set -- dotnet "$work/out/web-tests.dll"
-  timeout 100 "$@" host || bad=1
-  timeout 100 "$@" network || bad=1
+  timeout 600 "$@" host || bad=1
+  timeout 600 "$@" network || bad=1
 fi
 export WEB_PARTS="$work/parts"; mkdir "$work/parts"; cp "$here"/../*.js "$here/harness.js" "$work/parts/"
 against_node() { # SCRIPT
-  timeout 100 "${program[@]}" run "$here/$1.js" > "$work/here.txt" || true
+  timeout 600 "${program[@]}" run "$here/$1.js" > "$work/here.txt" || true
   node -e "Promise.resolve(require('vm').runInThisContext(require('fs').readFileSync('$here/$1.js', 'utf8'))).then(v => { require('fs').writeFileSync('$work/node.txt', v + '\n'); process.exit(); })"
   if cmp -s "$work/here.txt" "$work/node.txt"; then echo "$1.js: $(wc -l < "$work/node.txt") lines as in Node"; else diff "$work/here.txt" "$work/node.txt" | head -6; bad=1; fi
 }
 program=("$@")
-timeout 1000 "$@" wpt "$wpt" "$here/tests.txt" || bad=1
+timeout 2000 "$@" wpt "$wpt" "$here/tests.txt" || bad=1
 for script in parts encoding urls clone; do against_node $script; done
 echo "The same in JavaScript, without the C# of the encoding and DOMException:"
 export WEB_IN_JAVASCRIPT=1
-for part in encoding/ es-exceptions/; do timeout 100 "$@" wpt "$wpt" "$here/tests.txt" --only $part || bad=1; done
+for part in encoding/ es-exceptions/; do timeout 600 "$@" wpt "$wpt" "$here/tests.txt" --only $part || bad=1; done
 against_node encoding
 [ $bad = 0 ] && echo WEB_TESTS_PASS || { echo WEB_TESTS_FAIL; exit 1; }

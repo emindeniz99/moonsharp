@@ -13,7 +13,7 @@ namespace JsEngine.Editor
 	{
 		internal sealed class Module
 		{
-			public string Name, Symbol, Text;
+			public string Name, Symbol, Text, Needs; // Needs: the symbol of another module
 		}
 
 		// A line for each folder in Modules of the package. The sizes are those of Modules/README.md in the repository.
@@ -21,6 +21,7 @@ namespace JsEngine.Editor
 		{
 			new Module { Name = "Temporal", Symbol = "JSENGINE_TEMPORAL", Text = "Temporal, new dates and times: 95 to 110 KB more to download. In C#: Libraries.Add(JsTemporal.Library)" },
 			new Module { Name = "Package", Symbol = "JSENGINE_PACKAGE", Text = "Packages, libraries of npm as a part of the engine. In C#: Libraries.Add(JsPackage.Global(name, () => text))" },
+			new Module { Name = "Web", Symbol = "JSENGINE_WEB", Needs = "JSENGINE_PACKAGE", Text = "URL, fetch, WebSocket, TextEncoder, AbortController and more, and Packages with it. In C#: Libraries.Add(JsWeb.Url(() => file.Code))" },
 			new Module { Name = "Atomics", Symbol = "JSENGINE_ATOMICS", Text = "Atomics and SharedArrayBuffer, for libraries that ask for them. In C#: Libraries.Add(JsAtomics.Library)" },
 			new Module { Name = "DeterministicMath", Symbol = "JSENGINE_DETERMINISTICMATH", Text = "Math.sin, Math.pow and the like with the same last digit on every device. In C#: Libraries.Add(JsDeterministicMath.Library)" },
 		};
@@ -40,7 +41,12 @@ namespace JsEngine.Editor
 				bool isOn = IsOn(m, NamedBuildTarget.FromBuildTargetGroup(EditorUserBuildSettings.selectedBuildTargetGroup));
 
 				if (EditorGUILayout.ToggleLeft(m.Text, isOn) != isOn)
+				{
+					if (!isOn && m.Needs != null)
+						Set(Array.Find(All, other => other.Symbol == m.Needs), true);
+
 					Set(m, !isOn);
+				}
 			}
 		}
 

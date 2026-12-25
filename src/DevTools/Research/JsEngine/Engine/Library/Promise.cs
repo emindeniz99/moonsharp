@@ -45,7 +45,7 @@ namespace JsEngine
 
 	sealed partial class Runtime
 	{
-		struct Job
+		internal struct Job
 		{
 			public Reaction Reaction;  // with Ok and Value
 			public JsFunction Function; // or: Function.call(This, Value), or with Promise: its then with the functions that resolve Promise
@@ -129,14 +129,11 @@ namespace JsEngine
 				meter.Add(p);
 		}
 
-		void AddJob(Job job)
+		internal void AddJob(Job job)
 		{
 			Charge(80);
 			m_Jobs.Add(job);
 		}
-
-		// f(v) after what waits now, as queueMicrotask does it: for something that happened in C#.
-		internal void CallLater(JsFunction f, Value v) { AddJob(new Job { Function = f, This = Value.Undefined, Value = v, HasValue = true }); }
 
 		// False: a limit.
 		bool RunJob(ref Job job)

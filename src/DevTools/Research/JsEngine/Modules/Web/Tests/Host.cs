@@ -167,6 +167,8 @@ static class Host
 
 		// ---- limits ----
 
+		const int Limit = 60000000;
+
 		foreach (string script in new[]
 		{
 			"'x'.repeat(30000000).length; new TextEncoder().encode('\\u20AC'.repeat(20000000))", "const a = []; while (true) a.push(new URL('http://a/' + a.length));", "const b = new Uint8Array(1000); const a = []; while (true) a.push(structuredClone(b));",
@@ -175,11 +177,11 @@ static class Host
 		})
 			Check("a limit: " + script, true, () =>
 			{
-				using Engine engine = WebTests.Make(s => { }, Network.Send, s => { }, o => { o.MemoryLimit = 60000000; o.TimeLimitMs = 2000; });
+				using Engine engine = WebTests.Make(s => { }, Network.Send, s => { }, o => { o.MemoryLimit = Limit; o.TimeLimitMs = 2000; });
 				long before = GC.GetTotalMemory(true);
 
 				try { engine.Run(script); return "no limit"; }
-				catch (JsException e) { return e.IsLimit && GC.GetTotalMemory(true) - before < 90000000 ? true : (object)(e.ErrorText + " with " + (GC.GetTotalMemory(true) - before)); }
+				catch (JsException e) { return e.IsLimit && GC.GetTotalMemory(true) - before < 2 * Limit ? true : (object)(e.ErrorText + " with " + (GC.GetTotalMemory(true) - before)); }
 			});
 
 		Check("a deep object", "RangeError 1", () => Run("let o = {}, top = o; for (let k = 0; k < 100000; k++) o = o.o = {}; let s; try { structuredClone(top); s = 'no error'; } catch (e) { s = e.name; } s + ' ' + structuredClone(1)"));

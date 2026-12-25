@@ -166,8 +166,11 @@ static class SampleCheck
 			"Android:MINE,JSENGINE_TEMPORAL Server:JSENGINE_TEMPORAL Standalone:JSENGINE_TEMPORAL WebGL:JSENGINE_TEMPORAL iPhone:JSENGINE_TEMPORAL");
 		page.guiHandler("");
 		Is("and off again", string.Join(" ", PlayerSettings.Defines.OrderBy(d => d.Key, StringComparer.Ordinal).Select(d => d.Key + ":" + string.Join(",", d.Value))), "Android:MINE Server: Standalone: WebGL: iPhone:");
+		EditorGUILayout.Click = EditorGUILayout.Shown.Find(l => l.StartsWith("[ ] URL")).Substring(4);
+		page.guiHandler("");
+		Is("a module with the one that it needs", string.Join(",", PlayerSettings.Defines["Android"]), "MINE,JSENGINE_PACKAGE,JSENGINE_WEB");
 		foreach (string module in Directory.GetFiles(Path.Combine(args[0], "Modules"), "*.asmdef", SearchOption.AllDirectories))
-			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => File.ReadAllText(module).Contains("\"" + m.Symbol + "\"")), 1);
+			Is(module + " has its line", JsEngine.Editor.JsModules.All.Count(m => module.EndsWith("JsEngine." + m.Name + ".asmdef") && File.ReadAllText(module).Contains("\"" + m.Symbol + "\"") && (m.Needs == null || File.ReadAllText(module).Contains("\"" + m.Needs + "\""))), 1);
 
 		s_Bad += UnityTests.RunAll();
 		Console.WriteLine(s_Bad == 0 ? "SAMPLES_PASS" : "SAMPLES_FAIL");

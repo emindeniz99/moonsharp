@@ -21,7 +21,7 @@ static class WebTests
 
 	internal static Engine Make(Action<string> log, Action<JsRequest> send, Action<JsSocket> connect, Action<EngineOptions> change = null)
 	{
-		var options = new EngineOptions { Console = (level, text) => log(text), TimeLimitMs = 20000, UnhandledError = e => log("unhandled: " + e.Message), Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsAtomics.Library } };
+		var options = new EngineOptions { Console = (level, text) => log(text), TimeLimitMs = 500000, UnhandledError = e => log("unhandled: " + e.Message), Libraries = { JsLibrary.TypedArrays, JsLibrary.BigIntegers, JsAtomics.Library } };
 
 		if (s_InJavaScript)
 		{

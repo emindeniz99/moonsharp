@@ -14,7 +14,7 @@ csc() { # NAME FOLDER OPTIONS
     -analyzer:"$package/Runtime/Analyzers/JsEngine.Generator.dll" "${refs[@]}" -out:"$name" "$@" $(find "$folder" -name '*.cs' | LC_ALL=C sort) | grep -v '^info JSX003' || [ "${PIPESTATUS[0]}" = 0 ]
 }
 for kind in editor player; do
-  d="$defines"; r=("${engine[@]}"); [ $kind = player ] && d="$d;ENABLE_IL2CPP" || { d="$d;UNITY_EDITOR;ENABLE_PROFILER"; r=("${editor[@]}"); }
+  d="$defines"; r=("${engine[@]}"); [ $kind = player ] && d="$d;ENABLE_IL2CPP" || { d="$d;UNITY_EDITOR;ENABLE_PROFILER"; r=("${editor[@]}"); }; player=("${r[@]}")
   o="$out/$kind"; mkdir -p "$o"
   csc "$o/JsEngine.dll" "$package/Runtime" "-define:$d"
   csc "$o/JsEngine.Unity.dll" "$package/Components" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll"
@@ -22,9 +22,12 @@ for kind in editor player; do
   for pack in Physics Physics2D; do csc "$o/JsEngine.Unity.$pack.dll" "$package/$pack" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"; done
   # A module in a folder of its own, with the engine as a project has it whose settings have the module's tick.
   for module in "$package"/Modules/*/; do
-    name="$(basename "$module")"; symbol="$(grep -o 'JSENGINE_[A-Z_]*' "$module/JsEngine.$name.asmdef")"; mkdir -p "$o/$name"
-    csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbol"; csc "$o/$name/JsEngine.$name.dll" "$module" "-define:$d;$symbol" "-r:$o/$name/JsEngine.dll"
+    name="$(basename "$module")"; asmdef="$module/JsEngine.$name.asmdef"; symbols="$(grep -o 'JSENGINE_[A-Z_]*' "$asmdef" | paste -sd ';')"; mkdir -p "$o/$name"
+    csc "$o/$name/JsEngine.dll" "$package/Runtime" "-define:$d;$symbols"; r=("-r:$o/$name/JsEngine.dll")
+    for one in $(grep -o '"JsEngine\.[A-Za-z]*"' "$asmdef" | tr -d '"' | cut -d. -f2 | grep -vx "$name") "$name"; do # with the modules that it needs
+      csc "$o/$name/JsEngine.$one.dll" "$package/Modules/$one" "-define:$d;$symbols" "${r[@]}"; r+=("-r:$o/$name/JsEngine.$one.dll")
+    done
   done
-  csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${r[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
+  csc "$o/Assembly-CSharp.dll" "$package/Samples~" "-define:$d" "${player[@]}" "-r:$o/JsEngine.dll" "-r:$o/JsEngine.Unity.dll"
   echo "compiled for the $kind with $(basename "$data"): $(cd "$o" && wc -c *.dll | awk '$2 != "total" { printf "%s %s ", $2, $1 }')"
 done

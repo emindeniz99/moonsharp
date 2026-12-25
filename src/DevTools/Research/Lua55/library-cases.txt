@@ -459,3 +459,16 @@ XX = setmetatable({}, {__name = "My Type"}) return 2 ^ XX
 YY = setmetatable({}, {__name = 5}) return YY + 1
 YY = setmetatable({}, {__name = 5}) return YY < YY
 XX = setmetatable({}, {__name = "My Type"}) return setmetatable({}, getmetatable(XX)) + {}
+
+# a wrong argument is named by its metatable
+XX = setmetatable({}, {__name = "My Type"}) return ("x"):rep(XX)
+XX = setmetatable({}, {__name = "My Type"}) return string.sub("abc", XX)
+XX = setmetatable({}, {__name = "My Type"}) return string.char(XX)
+XX = setmetatable({}, {__name = "My Type"}) return math.floor(XX)
+XX = setmetatable({}, {__name = "My Type"}) return table.concat({}, XX)
+XX = setmetatable({}, {__name = "My Type"}) return string.upper(XX)
+XX = setmetatable({}, {__name = "My Type"}) return string.format("%d", XX)
+XX = setmetatable({}, {__name = "My Type"}) return select(XX)
+XX = setmetatable({}, {__name = "My Type"}) return math.max(1, XX)
+XX = setmetatable({}, {__name = "My Type"}) return table.sort({1, XX})
+XX = setmetatable({}, {__name = "My Type"}) return rawlen(1) or setmetatable({}, XX)

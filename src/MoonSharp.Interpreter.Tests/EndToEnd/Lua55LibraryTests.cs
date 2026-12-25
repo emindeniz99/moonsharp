@@ -1131,5 +1131,35 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 			});
 		}
 
+		[Test]
+		public void Lua55_AWrongArgumentIsNamedByItsMetatable()
+		{
+			Check(new string[]
+			{
+				@"XX = setmetatable({}, {__name = ""My Type""}) return (""x""):rep(XX)",
+				@"error: bad argument #1 to 'rep' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return string.sub(""abc"", XX)",
+				@"error: bad argument #2 to 'sub' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return string.char(XX)",
+				@"error: bad argument #1 to 'char' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return math.floor(XX)",
+				@"error: bad argument #1 to 'floor' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return table.concat({}, XX)",
+				@"error: bad argument #2 to 'concat' (string expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return string.upper(XX)",
+				@"error: bad argument #1 to 'upper' (string expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return string.format(""%d"", XX)",
+				@"error: bad argument #2 to 'format' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return select(XX)",
+				@"error: bad argument #1 to 'select' (number expected, got My Type)",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return math.max(1, XX)",
+				@"error: attempt to compare number with My Type",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return table.sort({1, XX})",
+				@"error: attempt to compare My Type with number",
+				@"XX = setmetatable({}, {__name = ""My Type""}) return rawlen(1) or setmetatable({}, XX)",
+				@"error: bad argument #1 to 'rawlen' (table or string expected, got number)",
+			});
+		}
+
 	}
 }

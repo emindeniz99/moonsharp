@@ -91,6 +91,18 @@ static class App
 		}
 
 		runtime.Console = (level, text) => Console.WriteLine(text);
+		string port = Environment.GetEnvironmentVariable("JS_DEBUG_PORT");
+
+		// "0": a free one. The script waits for an editor.
+		if (port != null)
+		{
+			var server = new JsEngine.Debugging.DebugServer(runtime, int.Parse(port)) { Log = text => Console.Error.WriteLine("debug server: " + text) };
+			runtime.Console = (level, text) => { Console.WriteLine(text); server.Print(text); };
+			Console.Error.WriteLine("port " + server.Port);
+
+			if (!server.WaitForClient(30000))
+				return 3;
+		}
 
 		if (args[0] == "run")
 		{

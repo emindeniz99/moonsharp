@@ -1,4 +1,4 @@
-"""fuzz.py regexp|programs|numbers|dates|strings COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
+"""fuzz.py regexp|programs|numbers|dates|strings|bigints COUNT SEED: random JavaScript for this trial, one file that gives a text. Run it with Node and with the trial and compare."""
 import random, re, sys, json
 kind, count, r = sys.argv[1], int(sys.argv[2]), random.Random(int(sys.argv[3]))
 
@@ -121,6 +121,61 @@ elif kind == 'strings':
         return '%s(%s)' % (r.choice(['at', 'charAt', 'charCodeAt', 'codePointAt']), N())
     print('(function () { const out = []; function f(...a) { return "<" + a.join() + ">"; } function show(x) { return x === null ? "n" : x === undefined ? "u" : Array.isArray(x) ? "[" + x.map(show).join("|") + "]" + x.index : typeof x === "string" ? "S" + x : "" + x; }')
     for k in range(count): print('%sout.push(show(%s.%s));%s' % ('(function () { ' if k % 100 == 0 else '', T(), call(), ' })();' if k % 100 == 99 or k == count - 1 else ''))
+    print('return out.join("\\n"); })()')
+elif kind == 'bigints':
+    # Sizes around the borders of a digit of 32 bits, digits that are all ones or all zeros, and some so long that multiplying takes them apart.
+    pick = r.choice
+    def size(): return max(1, 32 * pick([0, 1, 1, 1, 2, 2, 3, 4, 5]) + pick([-2, -1, 0, 1, 2, 9])) if r.random() < .97 else r.randrange(1400, 7000)
+    def natural():
+        k, bits = r.randrange(6), size()
+        if k == 0: return max(0, (1 << bits) + r.randrange(-2, 3))
+        if k == 1: return r.randrange(40)
+        if k == 2:
+            n = 0
+            for _ in range(bits // 32 + 1): n = n << 32 | pick([0, 0, 1, 2 ** 31, 2 ** 31 - 1, 2 ** 32 - 1, 2 ** 32 - 1, 2 ** 32 - 2, r.getrandbits(32)])
+            return n
+        return r.getrandbits(bits)
+    def written(n):
+        k = r.randrange(6)
+        return '0x%x' % n if k == 0 else '0o%o' % n if k == 1 else '0b' + bin(n)[2:] if k == 2 and n < 1 << 200 else '0X%X' % n if k == 3 else str(n)
+    def big(): return (lambda s: '(-%sn)' % s if r.random() < .4 else s + 'n')(written(natural()))
+    def near():
+        # What a number and a big integer have to say about each other: exact, and one beside it.
+        n = pick([natural(), r.getrandbits(53) << r.randrange(0, 80), (1 << r.randrange(50, 1030)) + r.randrange(-3, 4), (r.getrandbits(53) | 1 << 53) * 2 + 1 << r.randrange(0, 60)]); m = n + pick([0, 0, 0, 1, -1])
+        a, b = pick(['', '-']), pick(['', '', '', '-'])
+        return a + (str(n) if r.random() < .98 else 'Infinity') + pick(['', '', '', ' + 0.5']), '%s%sn' % (a if b == '' else b, max(0, m))
+    def other(): return pick(['1', '0', '-1', '0.5', '1e21', 'NaN', 'Infinity', '-Infinity', '4294967296', '9007199254740993', "'7'", "''", "'x'", "' 12 '", "'0x1f'", 'true', 'false', 'null', 'undefined', '({})', '[5n]', "'%s%s'" % (pick(['', '', '-', '+']), written(natural()))])
+    OPS = ['+', '-', '*', '/', '%', '&', '|', '^']
+    def term(d=0):
+        k = r.randrange(16)
+        if d > 2 or k < 5: return big()
+        if k < 11: return '(%s %s %s)' % (term(d + 1), pick(OPS), term(d + 1))
+        if k == 11: return '(%s %s %s%dn)' % (term(d + 1), pick(['<<', '>>', '>>']), pick(['', '', '-']), pick([0, 1, 31, 32, 33, 63, 64, 65, 96, r.randrange(300)]))
+        if k == 12: return '(%s ** %dn)' % (big() if r.random() < .7 else pick(['2n', '(-2n)', '4n', '(-1n)', '0n', '1n', '10n']), r.randrange(24))
+        if k == 13: return '%s(%s)' % (pick(['-', '~', '- ~']), term(d + 1))
+        return 'BigInt.as%sN(%s, %s)' % (pick(['Int', 'Uint']), pick([0, 1, 7, 8, 31, 32, 33, 63, 64, 65, 95, 96, 97, 128, r.randrange(400)]), term(d + 1))
+    def one():
+        k = r.randrange(24)
+        if k < 9: return term()
+        if k == 9: return '(%s).toString(%s)' % (term(), pick(['', *map(str, range(2, 37))]))
+        if k == 10: return pick(['Number(%s)', 'BigInt(Number(%s))', '%s + ""', '`<${%s}>`', '[1, 2, 3][%s]', '!%s', 'Object(%s)', 'typeof %s', 'parseInt(%s)', 'JSON.stringify([%s])', '+%s', 'BigInt(String(%s))', 'Object.is(- %s, 0n)']) % term()
+        if k < 14:
+            a, b = near()
+            if r.random() < .5: a, b = b, a
+            return '[%s]' % ', '.join('%s %s %s' % (a if a[0] != '-' else '(%s)' % a, o, b) for o in ['<', '<=', '>', '>=', '==', '!=', '==='])
+        if k < 16: return '[%s].map(o => { const a = %s, b = %s; return [a < b, a <= b, a > b, a >= b, a == b, a != b, a === b, a !== b]; })' % (0, term(1), term(1))
+        if k == 16: return 'BigInt(%s)' % near()[0]
+        if k == 17:
+            s = written(natural())
+            return 'BigInt("%s")' % pick([s, ' ' + s, '-' + s, '+' + s + '\\n', s + pick(['n', '.', '_', ' 1', '9', 'f', '', '']), '00' + s, s[:r.randrange(len(s) + 1)]])
+        if k < 20: return '%s %s %s' % (*pick([(big(), pick(OPS + ['**', '<<', '>>', '>>>', '<', '==', '>', '>=']), other()), (other(), pick(OPS + ['<', '==', '<=', '>']), big())]),)
+        if k == 20: return '(() => { let v = %s; return [v++, v, ++v, v--, --v, v += 5n, -v]; })()' % term()
+        if k == 21: return '(() => { const o = { [%s]: 1 }, m = new Map([[%s, 2]]); return [Object.keys(o)[0], m.get(%s), [%s].includes(%s)]; })()' % ((lambda t: (t, t, t, t, t))(term()))
+        if k == 22: return '[%s].sort((a, b) => a < b ? -1 : a > b ? 1 : 0)' % ', '.join(pick([big(), big(), near()[0]]) for _ in range(5))
+        return '((a, b) => a / b * b + a %% b - a)(%s, %s)' % (term(), term())
+    print('(function () { const out = []; function show(x) { return typeof x === "bigint" ? x + "n" : Array.isArray(x) ? "[" + x.map(show).join() + "]" : typeof x === "object" ? "{" + x + "}" : typeof x + ":" + x; }')
+    print('function t(f) { let s; try { s = show(f()); } catch (e) { s = e.name + (e.message.endsWith("positive") || e.message.endsWith("negative") ? "" : ": " + e.message.slice(0, 60)); } out.push(out.length + " " + s); }')
+    for k in range(count): print('%st(() => %s);%s' % ('(function () { ' if k % 100 == 0 else '', one(), ' })();' if k % 100 == 99 or k == count - 1 else ''))
     print('return out.join("\\n"); })()')
 else:
     print('(function () { "use strict"; const out = []; let steps = 0; class K { constructor(v) { this.v = v; } m() { return this.v + 1; } }')

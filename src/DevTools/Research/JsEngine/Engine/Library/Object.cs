@@ -342,7 +342,7 @@ namespace JsEngine
 				else if (v.IsObject)
 				{
 					x = (JsObject)v.Object;
-					kind = x.Kind == ObjectKind.Error ? "Error" : x.Kind == ObjectKind.RegExp ? "RegExp" : x.Data is DateData ? "Date" : kind;
+					kind = x.Kind == ObjectKind.Error ? "Error" : x.Kind == ObjectKind.Arguments ? "Arguments" : x.Kind == ObjectKind.RegExp ? "RegExp" : x.Data is DateData ? "Date" : kind;
 				}
 
 				if (!r.Reserve(1, out c) || !r.Get(ref v, r.SymbolToStringTag, c))

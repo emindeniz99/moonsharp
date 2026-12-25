@@ -46,11 +46,13 @@ namespace JsEngine
 			}
 		}
 
-		static void Refuse(string message, int offset, string source, string file)
+		static void Refuse(string message, int offset, string source, string file) { throw RefusedAt(message, offset, source, file); }
+
+		public static JsError RefusedAt(string message, int offset, string source, string file)
 		{
 			var error = new ParseError { Message = message, Offset = offset };
 			error.Line = SourceText.LineOf(source, offset, out error.Column);
-			throw Refused(error, file);
+			return Refused(error, file);
 		}
 
 		// import { A, B } from "x" where no code uses A or B: they can be types, and the module is not even loaded, as with tsc.

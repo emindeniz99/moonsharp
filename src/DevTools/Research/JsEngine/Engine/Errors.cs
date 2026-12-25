@@ -11,6 +11,7 @@ namespace JsEngine
 		public object This; // for the name of its class
 		public int Pc; // of the instruction, -1 for a function of C#
 		public bool Constructs;
+		public bool Waits; // at an await for what ran; without a Function it is a Promise.all or the like, This its Combined and Pc its place there
 	}
 
 	// Where an error was made: the Data of an error object. It becomes a text when somebody reads the stack.
@@ -18,6 +19,7 @@ namespace JsEngine
 	{
 		public string Header; // the first line, with the name and the message of the time when somebody read it first
 		public TraceFrame[] Frames;
+		public JsError Refused; // the text of a module or of new Function that could not be read: the place is in there, not in what ran
 		public bool IsOpen; // the first frame does not know its instruction yet: Unwind does
 
 		public void Visit(MemoryMeter meter)
@@ -137,6 +139,7 @@ namespace JsEngine
 	sealed partial class Runtime
 	{
 		const int MostTraced = 100;
+		readonly TraceFrame[] m_Traced = new TraceFrame[MostTraced + 1]; // for Frames, empty outside
 		Name NameStack, NameTraceLimit;
 		JsFunction m_ErrorConstructor;
 		readonly HashSet<JsFunction> m_ErrorConstructors = new HashSet<JsFunction>();
@@ -168,7 +171,8 @@ namespace JsEngine
 			if (limit == 0 || m_FrameCount == 0)
 				return new TraceFrame[0];
 
-			var frames = new TraceFrame[Math.Min(limit, 2 * m_FrameCount)];
+			// How many there are is known at the end.
+			TraceFrame[] all = m_Traced;
 			int count = 0;
 			bool found = until == null, fromLibrary = m_NativeTop > 0;
 
@@ -204,7 +208,7 @@ namespace JsEngine
 						if (!found)
 							found = f == until;
 						else if (f != null && (!m_ErrorConstructors.Contains(f) || count > 0))
-							frames[count++] = new TraceFrame { Function = f, This = self, Pc = -1, Constructs = call.Op == Op.New };
+							all[count++] = new TraceFrame { Function = f, This = self, Pc = -1, Constructs = call.Op == Op.New };
 					}
 				}
 
@@ -213,14 +217,56 @@ namespace JsEngine
 				if (!found)
 					found = frame.Function == until;
 				else if (count < limit)
-					frames[count++] = new TraceFrame { Function = frame.Function, This = Stack[frame.Base].Object, Pc = Math.Max(0, pc - 1), Constructs = frame.Constructs };
+					all[count++] = new TraceFrame { Function = frame.Function, This = Stack[frame.Base].Object, Pc = Math.Max(0, pc - 1), Constructs = frame.Constructs };
 			}
 
-			if (count < frames.Length)
-				Array.Resize(ref frames, count);
+			if (m_Reaction != null && found && count < limit)
+				AddWaiting(all, ref count, limit);
+
+			var frames = new TraceFrame[count];
+			Array.Copy(all, frames, count);
+			Array.Clear(all, 0, count);
 
 			Charge(24 + 32 * count);
 			return frames;
+		}
+
+		// The functions that wait for the one that runs now, by the promises between them. It has to be now: when somebody reads the stack, they wait no longer.
+		// A promise for which more than one thing waits ends the way.
+		void AddWaiting(TraceFrame[] frames, ref int count, int limit)
+		{
+			JsObject promise = PromiseBehind(m_Reaction);
+
+			while (promise != null && count < limit)
+			{
+				List<Reaction> all = ((PromiseData)promise.Data).Reactions;
+
+				if (all == null || all.Count != 1)
+					return;
+
+				Reaction next = all[0];
+				Generator g = next.Awaiter;
+				var combined = (next.OnFulfilled?.Data ?? next.OnRejected?.Data) as Combined ?? next.OnRejected?.Data as Combined;
+
+				if (g != null || combined != null && combined.Kind != Combination.Race)
+					frames[count++] = g != null ? new TraceFrame { Function = g.Function, This = g.Registers?[0].Object, Pc = Math.Max(0, g.Pc - 1), Waits = true }
+						: new TraceFrame { This = combined, Pc = (next.OnFulfilled?.Data == combined ? next.OnFulfilled : next.OnRejected).InstanceSlots, Waits = true };
+
+				promise = combined != null ? combined.Target.Promise : PromiseBehind(next);
+			}
+		}
+
+		// The promise that is settled when what waits has run.
+		static JsObject PromiseBehind(Reaction r)
+		{
+			Generator g = r.Awaiter;
+
+			if (g != null)
+				return g.Requests == null ? g.Promise : g.Requests.Count > g.Requests.First ? g.Requests.Items[g.Requests.First].Promise : null;
+
+			// then(resolve, reject) with the functions of a promise: that one goes the same way.
+			var other = r.OnRejected != null ? r.OnRejected.Data as PlainObject : null;
+			return other != null && other.Data is PromiseData ? other : r.Target.Promise;
 		}
 
 		// The text of a property that is plain data, without calling anything.
@@ -258,6 +304,16 @@ namespace JsEngine
 
 		void AppendFrame(StringBuilder text, TraceFrame f)
 		{
+			if (f.Waits)
+				text.Append("async ");
+
+			if (f.Function == null)
+			{
+				Combination kind = ((Combined)f.This).Kind;
+				text.Append(kind == Combination.All ? "Promise.all" : kind == Combination.Any ? "Promise.any" : "Promise.allSettled").Append(" (index ").Append(f.Pc).Append(')');
+				return;
+			}
+
 			FunctionCode code = f.Function.Code;
 			string name = code != null && code.IsTop ? "" : f.Function.Name ?? "";
 
@@ -588,7 +644,7 @@ namespace JsEngine
 		// An object by its class: #<Object>.
 		string NameOfObject(ref Value v)
 		{
-			return v.IsArray ? "[object Array]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? "#<" + TypeName((JsObject)v.Object) + ">" : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
+			return v.IsArray ? "[object Array]" : v.IsObject && Unbox(v).IsText ? "[object String]" : v.IsFunction ? "function '" + Shortened(TextOf(v)) + "'" : v.HasProperties ? "#<" + TypeName((JsObject)v.Object) + ">" : TypeOf(ref v) + " '" + Shortened(TextOf(v)) + "'";
 		}
 
 		string NameOfObject(JsObject o)
@@ -650,6 +706,7 @@ namespace JsEngine
 
 				return r.Return(to, Value.Undefined);
 			});
+			Method(m_ErrorConstructor, "isError", 1, (r, at, n, to) => { Value v = r.Argument(at, n, 0); return r.Return(to, Value.Of(v.IsObject && ((JsObject)v.Object).Kind == ObjectKind.Error)); });
 			Method(m_ErrorConstructor, "captureStackTrace", 2, (r, at, n, to) =>
 			{
 				JsObject o = n > 0 ? r.ObjectOf(ref r.Stack[at + 1]) : null;
@@ -671,11 +728,34 @@ namespace JsEngine
 			});
 		}
 
-		// What C# gets for an error that no script caught.
-		JsError ErrorFor(Value error)
+		// A text that a script asked for and that is wrong. False.
+		bool FailRefused(JsError e)
+		{
+			Fail("SyntaxError", e.Message.Substring("SyntaxError: ".Length));
+			var trace = (Error.Object as JsObject)?.Data as Trace;
+
+			if (trace != null)
+			{
+				trace.Header = e.ScriptStack;
+				trace.Refused = e;
+			}
+
+			return false;
+		}
+
+		// What C# gets for an error that no script caught, or that UnhandledRejection told the host about.
+		public JsError ErrorFor(Value error)
 		{
 			string text, name = null, stack = null;
 			var trace = (error.Object as JsObject)?.Data as Trace;
+
+			if (trace != null && trace.Refused != null)
+			{
+				m_ThrownIn = null;
+				m_Stopped = false;
+				return trace.Refused;
+			}
+
 			JsFunction f = m_ThrownIn;
 			int pc = m_ThrownPc;
 			m_Stopped = false;
@@ -689,7 +769,7 @@ namespace JsEngine
 				stack = TraceText(text, trace.Frames);
 
 				foreach (TraceFrame one in trace.Frames)
-					if (one.Pc >= 0)
+					if (one.Pc >= 0 && one.Function != null)
 					{
 						f = one.Function;
 						pc = one.Pc;

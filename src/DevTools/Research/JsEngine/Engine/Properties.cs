@@ -28,7 +28,7 @@ namespace JsEngine
 		{
 			if (f.Shape == null)
 			{
-				f.Shape = FunctionShape;
+				f.Shape = f.Code == null || !f.Code.IsGenerator && !f.Code.IsAsync ? FunctionShape : m_SpecialShapes[(f.Code.IsGenerator ? 1 : 0) + (f.Code.IsAsync ? 2 : 0)];
 
 				AddProperty(f, NameLength, Flags.Configurable, Value.Of((double)(f.Code != null ? f.Code.Length : f.Length)));
 				AddProperty(f, NameName, Flags.Configurable, Value.Of(f.Name ?? ""));
@@ -81,6 +81,8 @@ namespace JsEngine
 					return NumberProto;
 				case Tag.Boolean:
 					return BooleanProto;
+				case Tag.BigInt:
+					return m_BigIntProto;
 				default:
 					{
 						FunctionCode code;
@@ -271,48 +273,47 @@ namespace JsEngine
 			Define(o, name, flags | Flags.Accessor, Value.Of(Tag.Literal, pair));
 		}
 
-		// Null: an error.
-		Shape MakeInstance(JsFunction f)
+		// otherwise: the prototype when f names none that is an object. Null: a getter failed.
+		Shape MakeInstance(JsFunction f, JsObject otherwise = null)
 		{
-			JsObject properties = PropertiesOf(f);
-			int slot = properties.Shape.Find(NamePrototype), at;
+			JsObject properties = PropertiesOf(f), proto;
+			int slot = properties.Shape.Find(NamePrototype), own, before;
+			bool isPlain = slot >= 0 && (properties.Shape.FlagsOf(slot) & Flags.Accessor) == 0;
 
-			if (m_HasProxy && ProxyOf(f) != null)
+			if (isPlain)
+				proto = ObjectOf(ref properties.Slot(slot));
+			else
 			{
 				Value self = Value.Of(f);
-				return Spare(1, out at) && Get(ref self, NamePrototype, at) ? NewRoot(ObjectOf(ref Stack[at]) ?? ObjectProto) : null;
-			}
 
-			// Something can have given a bound function a prototype with a getter, which is asked each time.
-			if (slot >= 0 && (properties.Shape.FlagsOf(slot) & Flags.Accessor) != 0)
-			{
-				if (!Spare(1, out at) || !CallGetter((Accessor)properties.Slot(slot).Object, Value.Of(f), at))
+				if (!Hold(1, out own, out before))
 					return null;
 
-				return NewRoot(ObjectOf(ref Stack[at]) ?? ObjectProto);
+				bool ok = Get(ref self, NamePrototype, own);
+				proto = ok ? ObjectOf(ref Stack[own]) : null;
+				m_NativeTop = before;
+
+				if (!ok)
+					return null;
 			}
 
-			JsObject proto = slot >= 0 ? ObjectOf(ref properties.Slot(slot)) : null;
-			return f.Instance = NewRoot(proto ?? ObjectProto);
+			if (proto == null && otherwise != null)
+				return RootOf(otherwise);
+
+			Shape shape = NewRoot(proto ?? ObjectProto);
+
+			if (isPlain)
+				f.Instance = shape;
+
+			return shape;
 		}
 
 		// What a class of the library made for a class of a script that extends it.
 		bool Adopt(int at, JsFunction target)
 		{
-			JsObject o = ObjectOf(ref Stack[at]), proto = target.Instance != null ? target.Instance.Proto : null;
-			Value self = Value.Of(target);
-			int own;
-
-			// A getter can give it, and what is no object leaves the prototype of the library.
-			if (proto == null)
-			{
-				if (!Spare(1, out own) || !Get(ref self, NamePrototype, own))
-					return false;
-
-				proto = ObjectOf(ref Stack[own]);
-			}
-
-			return proto == null || SetPrototype(o, proto);
+			JsObject o = ObjectOf(ref Stack[at]);
+			Shape shape = target.Instance ?? MakeInstance(target, o.Shape.Proto);
+			return shape != null && (shape.Proto == o.Shape.Proto || SetPrototype(o, shape.Proto));
 		}
 
 		// ---- reading ----
@@ -394,7 +395,7 @@ namespace JsEngine
 
 		bool ReadField(ref Value v, ref PropertyCache c, Name name, int to)
 		{
-			JsObject start = StartOf(ref v, name, "read");
+			JsObject start = v.IsString ? StringProto : StartOf(ref v, name, "read");
 
 			if (start == null)
 				return false;
@@ -402,8 +403,19 @@ namespace JsEngine
 			// The cache of a method of a text or a function: the loop looks at objects only.
 			if (start.Shape == c.Shape && c.Epoch == Epoch && c.Slot >= 0)
 			{
-				Stack[to].Set(ref (c.Holder ?? start).Slot(c.Slot));
+				Stack[to].Set(ref (c.Holder != null ? ref c.Holder.At(c.Slot) : ref start.Slot(c.Slot)));
 				return true;
+			}
+
+			if (name.IsPrivate)
+			{
+				JsObject at = PrivateHolder(start, name);
+				int slot = at != null ? at.Shape.Find(name) : -1;
+
+				if (slot >= 0 && (at.Shape.FlagsOf(slot) & Flags.Accessor) == 0 && (at == start || !start.Shape.IsOwn && at is PlainObject))
+					Remember(ref c, start.Shape, at == start ? null : (PlainObject)at, slot, null, Epoch);
+
+				return ReadPrivate(start, v, name, to);
 			}
 
 			if (ReadLength(ref v, name, to))
@@ -439,9 +451,6 @@ namespace JsEngine
 				return true;
 			}
 
-			if (name.IsPrivate)
-				return FailType("Cannot read private member " + name + " from an object whose class did not declare it");
-
 			if (EndsAtProxy(start))
 				return GetKey(start, -1, name, v, to);
 
@@ -449,6 +458,55 @@ namespace JsEngine
 				Remember(ref c, start.Shape, null, -1, null, Epoch);
 
 			Stack[to].SetEmpty(Tag.Undefined);
+			return true;
+		}
+
+		// Where a private name of an object is: in itself, or for a method in the prototype that its brand holds. Null: the class did not make it. The prototypes that
+		// it has now do not matter.
+		JsObject PrivateHolder(JsObject o, Name name)
+		{
+			int slot = name.Brand == null ? -1 : o.Shape.Find(name.Brand);
+			return name.Brand == null ? o : slot >= 0 ? ObjectOf(ref o.Slot(slot)) : null;
+		}
+
+		bool ReadPrivate(JsObject o, Value self, Name name, int to)
+		{
+			JsObject holder = PrivateHolder(o, name);
+			int slot = holder != null ? holder.Shape.Find(name) : -1;
+
+			if (slot < 0)
+				return FailType("Cannot read private member " + name + " from an object whose class did not declare it");
+
+			if ((holder.Shape.FlagsOf(slot) & Flags.Accessor) == 0)
+			{
+				Stack[to].Set(ref holder.Slot(slot));
+				return true;
+			}
+
+			var pair = (Accessor)holder.Slot(slot).Object;
+			return pair.Getter != null ? CallGetter(pair, self, to) : FailType("'" + name + "' was defined without a getter");
+		}
+
+		bool WritePrivate(JsObject o, Value self, Name name, ref Value value)
+		{
+			JsObject holder = PrivateHolder(o, name);
+			int slot = holder != null ? holder.Shape.Find(name) : -1;
+
+			if (slot < 0)
+				return FailType("Cannot write private member " + name + " to an object whose class did not declare it");
+
+			Flags flags = holder.Shape.FlagsOf(slot);
+
+			if ((flags & Flags.Accessor) != 0)
+			{
+				var pair = (Accessor)holder.Slot(slot).Object;
+				return pair.Setter != null ? CallWith(pair.Setter, self, 1, value, Top()) : FailType("'" + name + "' was defined without a setter");
+			}
+
+			if ((flags & Flags.Writable) == 0)
+				return FailType("Private method '" + name + "' is not writable");
+
+			holder.Slot(slot).Set(ref value);
 			return true;
 		}
 
@@ -475,7 +533,11 @@ namespace JsEngine
 			if (pair.Getter != null)
 				return CallWith(pair.Getter, self, 0, default(Value), to);
 
-			Stack[to].SetEmpty(Tag.Undefined);
+			if (pair.Cell != null)
+				Stack[to].Set(ref pair.Cell.Value);
+			else
+				Stack[to].SetEmpty(Tag.Undefined);
+
 			return true;
 		}
 
@@ -493,6 +555,9 @@ namespace JsEngine
 		// The property of start or its prototypes; a getter gets self.
 		bool GetFrom(JsObject start, Value self, Name name, int to)
 		{
+			if (name != null && name.IsPrivate)
+				return ReadPrivate(start, self, name, to);
+
 			if (name != null)
 			{
 				for (JsObject o = start; o != null; o = o.Shape.Proto)
@@ -509,7 +574,7 @@ namespace JsEngine
 					return true;
 				}
 
-				if (EndsAtProxy(start) && !name.IsPrivate)
+				if (EndsAtProxy(start))
 					return GetKey(start, -1, name, self, to);
 			}
 
@@ -542,7 +607,7 @@ namespace JsEngine
 			name = null;
 			at = -1;
 
-			if (key.IsNumber && (int)key.Number == key.Number && key.Number >= 0)
+			if (key.IsNumber && key.Number >= 0 && key.Number < 1e9 && (int)key.Number == key.Number)
 			{
 				at = (int)key.Number;
 				return true;
@@ -669,7 +734,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool ReadElement(ref Value v, ref Value key, int to)
+		public bool ReadElement(ref Value v, ref Value key, int to)
 		{
 			int at;
 			Name name;
@@ -785,6 +850,12 @@ namespace JsEngine
 			if (!KeyOf(ref key, m_HasProxy, out at, out name))
 				return false;
 
+			if (name != null && name.IsPrivate)
+			{
+				JsObject holder = PrivateHolder(o, name);
+				return Return(to, Value.Of(holder != null && holder.Shape.Find(name) >= 0));
+			}
+
 			bool found = isArray && name == NameLength;
 			JsObject view = ViewFor(o, at, name);
 
@@ -863,10 +934,13 @@ namespace JsEngine
 			if (start == null)
 				return false;
 
+			if (name.IsPrivate)
+				return WritePrivate(start, v, name, ref value);
+
 			if (v.IsArray && name == NameLength)
 				return SetLength((JsArray)start, ref value);
 
-			if (EndsAtProxy(start) && !name.IsPrivate)
+			if (EndsAtProxy(start))
 				return PutThrough(start, -1, name, value, v);
 
 			for (JsObject o = start; o != null; o = o.Shape.Proto)
@@ -891,19 +965,13 @@ namespace JsEngine
 				if ((flags & Flags.Writable) == 0)
 					return Refuse(ReadOnly(name, ref v));
 
-				if (o != start && !name.IsPrivate)
-					break;
-
 				if (o != start)
-					return FailType("Private method " + name + " is not writable");
+					break;
 
 				o.Slot(slot).Set(ref value);
 				Forget(o, name);
 				return true;
 			}
-
-			if (name.IsPrivate)
-				return FailType("Cannot write private member " + name + " to an object whose class did not declare it");
 
 			if (!v.HasProperties)
 			{
@@ -1016,7 +1084,7 @@ namespace JsEngine
 
 			if (at >= o.Items.Length)
 			{
-				if (at > 1024 && at > 4L * o.Length)
+				if (isArray ? at > o.Length + 1000000L : at > 1024 && at > 4L * o.Length)
 				{
 					if (isArray)
 						return Fail("RangeError", "arrays with holes as large as this are not there yet");
@@ -1047,7 +1115,7 @@ namespace JsEngine
 			return true;
 		}
 
-		bool WriteElement(ref Value v, ref Value key, ref Value value)
+		public bool WriteElement(ref Value v, ref Value key, ref Value value)
 		{
 			int at;
 			Name name;
@@ -1144,6 +1212,11 @@ namespace JsEngine
 				if (elements != null && at < elements.Length)
 					elements.Items[at].SetEmpty(Tag.Hole);
 			}
+			else if (o.Kind == ObjectKind.Array && name == NameLength)
+			{
+				Stack[to].SetBoolean(false);
+				return Refuse("Cannot delete property 'length' of [object Array]");
+			}
 			else if (name != null)
 			{
 				int slot = o.Shape.Find(name);
@@ -1160,6 +1233,7 @@ namespace JsEngine
 				}
 			}
 
+			m_Deletes++;
 			Stack[to].SetBoolean(true);
 			return true;
 		}

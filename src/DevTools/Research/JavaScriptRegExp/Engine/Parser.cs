@@ -6,13 +6,13 @@ using System.Text;
 namespace JavaScriptRegExp
 {
 	/// <summary>A pattern or flags that ECMAScript does not allow: a SyntaxError for a script.</summary>
-	public sealed class RegExpSyntaxException : Exception
+	sealed class RegExpSyntaxException : Exception
 	{
 		public RegExpSyntaxException(string message) : base(message) { }
 	}
 
 	[Flags]
-	public enum RegExpFlags { None = 0, Indices = 1, Global = 2, IgnoreCase = 4, Multiline = 8, DotAll = 16, Unicode = 32, UnicodeSets = 64, Sticky = 128 }
+	enum RegExpFlags { None = 0, Indices = 1, Global = 2, IgnoreCase = 4, Multiline = 8, DotAll = 16, Unicode = 32, UnicodeSets = 64, Sticky = 128 }
 
 	/// <summary>Patterns of ECMAScript 2025 with Annex B, as nodes.</summary>
 	sealed class Parser

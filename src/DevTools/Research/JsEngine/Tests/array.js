@@ -158,4 +158,19 @@ log("names beside items", () => { const a = [1, 2]; a.x = 5; a["1"] = 7; a["01"]
 log("length", () => { const a = [1, 2, 3]; a.length = 2; a.length = 4; return [a, a.length]; });
 log("length that is bad", () => { const a = [1]; a.length = -1; });
 log("methods after a change of the prototype", () => { const a = [1, , 3]; Array.prototype[1] = "p"; const r = [a[1], a.map(x => x), a.indexOf("p"), a.slice(), a.join()]; delete Array.prototype[1]; return r; });
+// ---- arrays that are fixed, have getters, or are only like one ----
+const changes = [a => a.push(1), a => a.push(), a => a.pop(), a => a.shift(), a => a.unshift(0), a => a.unshift(), a => a.splice(0, 1), a => a.splice(1, 0, 5), a => a.reverse(), a => a.sort(), a => a.fill(0), a => a.copyWithin(0, 1), a => a.sort((x, y) => y - x)];
+function tried(make) { return changes.map(f => { const a = make(); let e = ""; try { f(a); } catch (x) { e = x.name; } return [e, a]; }); }
+log("frozen", () => tried(() => Object.freeze([3, 1, 2])));
+log("frozen and empty", () => tried(() => Object.freeze([])));
+log("sealed", () => tried(() => Object.seal([3, 1, 2])));
+log("closed", () => tried(() => Object.preventExtensions([3, , 2])));
+log("length fixed", () => tried(() => Object.defineProperty([3, 1, 2], "length", { writable: false })));
+log("one item fixed", () => tried(() => Object.defineProperty([3, 1, 2], 1, { writable: false })));
+log("a getter among the items", () => tried(() => { let n = 5; return Object.defineProperty([3, 1, 2], 1, { get() { return n++; }, set(v) { n = v; }, configurable: true, enumerable: true }); }));
+log("reading a frozen one", () => { const a = Object.freeze([3, , 1]); return [a.map(x => x), a.slice(1), a.concat(a), a.indexOf(1), a.includes(undefined), a.lastIndexOf(3), a.at(-1), a.join(), a.flat(), a.toSorted(), a.filter(x => x), Object.isFrozen(a.slice())]; });
+log("a huge one that is like one", () => { const o = { length: 2 ** 53 - 1, 9007199254740990: "z" }; return [[].pop.call(o), o.length, each([() => [].push.call({ length: 2 ** 53 - 1 }, 1), () => [].unshift.call({ length: 2 ** 53 - 1 }, 1), () => [].concat.call([1], { length: 2 ** 53 - 1, [Symbol.isConcatSpreadable]: true })], f => { try { return f(); } catch (e) { return e.name; } })]; });
+log("what is asked of one that is like one", () => { const asked = []; const o = { get length() { asked.push("length"); return 2; }, set length(v) { asked.push("length=" + v); }, get 0() { asked.push("0"); return "a"; }, set 0(v) { asked.push("0=" + v); }, get 1() { asked.push("1"); return "b"; }, set 1(v) { asked.push("1=" + v); } }; [].reverse.call(o); [].fill.call(o, "c", 1); [].includes.call(o, "b"); [].copyWithin.call(o, 0, 1); return asked; });
+log("toLocaleString", () => [[1234.5, null, , "a", { toLocaleString() { return "own"; } }, [1, 2]].toLocaleString(), [].toLocaleString()]);
+log("symbols as weak keys", () => { const s = Symbol("s"), m = new WeakMap([[s, 1]]), w = new WeakSet([s]); return [m.get(s), m.has(Symbol("s")), w.has(s), w.delete(s), w.has(s), each([Symbol.for("a"), 1, "a"], k => { try { m.set(k, 1); return "fine"; } catch (e) { return e.name; } })]; });
 out.join("\n");

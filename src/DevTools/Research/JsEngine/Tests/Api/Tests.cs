@@ -1,0 +1,417 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using JsEngine;
+
+static class Tests
+{
+	public static void RunAll()
+	{
+		foreach (MethodInfo m in typeof(Tests).GetMethods(BindingFlags.Static | BindingFlags.NonPublic).Where(m => m.GetParameters().Length == 0 && m.ReturnType == typeof(void)))
+			Check.Run(m.Name, (Action)m.CreateDelegate(typeof(Action)));
+	}
+
+	static void ValuesGoInAndOut()
+	{
+		using var engine = new Engine();
+		JsValue same = engine.Run("(x) => x"), kind = engine.Run("(x) => x === null ? 'null' : typeof x + ':' + String(x)");
+
+		foreach (JsValue v in new JsValue[] { 1.5, -0.0, double.NaN, double.PositiveInfinity, "text", "", true, false, JsValue.Null, default })
+			Check.That(same.Call(v).Equals(v) && same.Call(v).Type == v.Type, v.ToString());
+
+		Check.Same("number:7", kind.Call(7).AsString());
+		Check.Same("number:9007199254740992", kind.Call(9007199254740992L).AsString());
+		Check.Same("undefined:undefined", kind.Call(default(JsValue)).AsString());
+		Check.Same("null", kind.Call((string)null).AsString());
+		Check.Same("number:NaN", kind.Call(BitConverter.Int64BitsToDouble(unchecked((long)0xFFFFFFFFFFFFFFFF))).AsString()); // the bits of an inner tag
+		Check.Same("number:NaN", kind.Call(BitConverter.Int64BitsToDouble(unchecked((long)0xFFFC002100000000))).AsString());
+		Check.Same(JsType.Undefined, default(JsValue).Type);
+		Check.Same(new string('a', 1000), engine.Run("let long = ''; for (let i = 0; i < 1000; i++) long += 'a'; long").AsString()); // still in parts inside
+		Check.Throws<InvalidCastException>(() => same.Call("5").AsNumber());
+		Check.Throws<InvalidCastException>(() => default(JsValue).AsString());
+		Check.Throws<InvalidCastException>(() => same.Call(1).AsBoolean());
+	}
+
+	static void Types()
+	{
+		using var engine = new Engine();
+		Check.Same("Undefined Null Boolean Number String Symbol Object Object Function Function",
+			string.Join(" ", new[] { "undefined", "null", "true", "1", "'a'", "Symbol('s')", "({})", "[]", "() => 1", "class A { }; A" }.Select(s => engine.Run("(0, " + s.Replace("class A { }; A", "class { }") + ")").Type)));
+		Check.That(engine.Run("[]").IsArray && !engine.Run("({})").IsArray && !default(JsValue).IsArray, "IsArray");
+		Check.That(JsValue.Null.IsNullish && default(JsValue).IsNullish && !((JsValue)0).IsNullish, "IsNullish");
+	}
+
+	static void EqualityAndText()
+	{
+		using var engine = new Engine();
+		JsValue a = engine.Run("var o = { x: [1, 'a'] }; o"), b = engine.Run("o");
+		Check.That(a.Equals(b) && a.GetHashCode() == b.GetHashCode() && !a.Equals(engine.NewObject()), "objects");
+		Check.That(((JsValue)0).Equals(-0.0) && ((JsValue)0).GetHashCode() == ((JsValue)(-0.0)).GetHashCode(), "zeros");
+		Check.That(!((JsValue)0).Equals(default) && !JsValue.Null.Equals(default) && !((JsValue)0).Equals(false) && !((JsValue)"1").Equals(1), "kinds");
+		Check.Same("{ x: [ 1, 'a' ] }", a.ToString());
+		Check.Same("undefined null true 1e+21 a", string.Join(" ", default(JsValue), JsValue.Null, (JsValue)true, (JsValue)1e21, (JsValue)"a"));
+	}
+
+	static void Properties()
+	{
+		using var engine = new Engine();
+		JsValue o = engine.Run("({ a: 1, 5: 'five', get twice() { return this.a * 2; }, set twice(v) { this.a = v / 2; }, __proto__: { up: 3 } })");
+		Check.Same(2.0, o.Get("twice").AsNumber());
+		o.Set("twice", 10);
+		Check.Same(5.0, o.Get("a").AsNumber());
+		Check.Same("five", o.Get("5").AsString());
+		Check.Same("five", o.Get(5).AsString());
+		Check.Same(3.0, o.Get("up").AsNumber());
+		Check.Same(JsType.Undefined, o.Get("nothing").Type);
+		Check.Same("5,a,twice", string.Join(",", o.Keys()));
+		JsValue list = engine.NewArray();
+		list.Set(3, true);
+		Check.Same(4.0, list.Get("length").AsNumber());
+		Check.That(Check.Throws<JsException>(() => engine.Run("Object.freeze({ a: 1 })").Set("a", 2)).Message.Contains("read only"), "a frozen object");
+		Check.Throws<InvalidOperationException>(() => ((JsValue)5).Get("a"));
+		Check.Throws<InvalidOperationException>(() => o.Get("nothing").Get("more"));
+		Check.Throws<ArgumentNullException>(() => o.Get(null));
+		Check.Same(7.0, engine.Run("new Proxy({}, { get: (t, k) => k === 'x' ? 7 : 0 })").Get("x").AsNumber());
+	}
+
+	static void Calls()
+	{
+		using var engine = new Engine();
+		JsValue list = engine.Run("(function () { return [arguments.length, this === undefined || this === globalThis, ...arguments].join(); })");
+		Check.Same("0,true", list.Call().AsString());
+		Check.Same("1,true,1", list.Call(1).AsString());
+		Check.Same("2,true,1,a", list.Call(1, "a").AsString());
+		Check.Same("3,true,1,a,true", list.Call(1, "a", true).AsString());
+		Check.Same("5,true,1,2,3,4,5", list.Call(1, 2, 3, 4, 5).AsString());
+		Check.Same("1,true,", list.Call(default(JsValue)).AsString());
+		JsValue o = engine.Run("({ n: 5, add(...all) { return all.reduce((a, b) => a + b, this.n); }, get late() { return function (x) { return this.n * x; }; } })");
+		Check.Same(5.0, o.Invoke("add").AsNumber());
+		Check.Same(6.0, o.Invoke("add", 1).AsNumber());
+		Check.Same(8.0, o.Invoke("add", 1, 2).AsNumber());
+		Check.Same(11.0, o.Invoke("add", 1, 2, 3).AsNumber());
+		Check.Same(15.0, o.Invoke("add", 1, 2, 3, 4).AsNumber());
+		Check.Same(35.0, o.Invoke("late", 7).AsNumber()); // the getter runs while the arguments wait
+		Check.That(Check.Throws<JsException>(() => o.Invoke("nothing")).Message.StartsWith("TypeError: nothing is not a function"), "no method");
+		Check.That(Check.Throws<JsException>(() => o.Call()).Message.StartsWith("TypeError"), "no function");
+		Check.That(Check.Throws<JsException>(() => engine.Run("class A { }; A").Call()).Message.Contains("without 'new'"), "a class");
+		var many = new JsValue[3000];
+		Check.Same(3000.0, engine.Run("(function () { return arguments.length; })").Call(many).AsNumber()); // more than the first stack has room for
+	}
+
+	static void FunctionsOfCSharp()
+	{
+		using var engine = new Engine();
+		engine.Global.Set("f", engine.NewFunction("f", a => a.Count + ":" + a[0] + ":" + a[1].Type + ":" + a.This.Type));
+		Check.Same("1:5:Undefined:Undefined f", engine.Run("'use strict'; f(5) + ' ' + f.name").AsString());
+		Check.Same("0:undefined:Undefined:Object", engine.Run("({ f }).f()").AsString());
+
+		// Into the script and out again, deep enough that the stack becomes another one
+		JsValue down = default;
+		engine.Global.Set("down", engine.NewFunction("down", a => down.Call(a[0])));
+		down = engine.Run("(function (n) { const wide = [n, n, n]; return n === 0 ? 0 : wide.length - 2 + down(n - 1); })");
+		Check.Same(90.0, down.Call(90).AsNumber());
+		Check.That(Check.Throws<JsException>(() => down.Call(100000)).Message.StartsWith("RangeError"), "endless");
+		Check.Same(3.0, down.Call(3).AsNumber());
+		engine.Global.Set("grow", engine.NewFunction("grow", a => a.Engine.Run("(function r(n) { return n ? r(n - 1) : 7; })(3000)")));
+		Check.Same(8.0, engine.Run("grow() + 1").AsNumber());
+	}
+
+	static void ErrorsOfCSharp()
+	{
+		using var engine = new Engine();
+		engine.Global.Set("fail", engine.NewFunction("fail", a => throw new InvalidOperationException("no sound")));
+		engine.Global.Set("through", engine.NewFunction("through", a => a[0].Call()));
+		Check.Same("true no sound", engine.Run("try { fail(); } catch (e) { (e instanceof Error) + ' ' + e.message; }").AsString());
+		JsException e1 = Check.Throws<JsException>(() => engine.Run("fail()", "a.js"));
+		Check.That(e1.InnerException is InvalidOperationException && e1.Message == "Error: no sound (a.js:1:1)", e1.Message);
+		// The same error object, not a new one, through C# and back
+		Check.Same("true", engine.Run("const mine = new TypeError('m'); try { through(() => { throw mine; }); } catch (e) { String(e === mine); }").AsString());
+		Check.Same("5", engine.Run("try { through(() => { throw 5; }); } catch (e) { String(e); }").AsString());
+		Check.Same("Error x", engine.Run("try { through(() => { throw undefined; }); } catch (e) { 'Error x'; }").AsString());
+		Check.Same(null, Check.Throws<JsException>(() => engine.Run("throw new Error('b')")).InnerException);
+	}
+
+	static void ErrorsHavePlaces()
+	{
+		using var engine = new Engine();
+		JsException e = Check.Throws<JsException>(() => engine.Run("function f() {\n\tthrow new RangeError('far');\n}\nf();", "a.js"));
+		Check.Same("RangeError: far|a.js|2|8|RangeError", e.ErrorText + "|" + e.FileName + "|" + e.Line + "|" + e.Column + "|" + e.Value.Get("name"));
+		e = Check.Throws<JsException>(() => engine.Compile("let a = ;", "b.ts"));
+		Check.Same("b.ts|1|9|Undefined|False", e.FileName + "|" + e.Line + "|" + e.Column + "|" + e.Value.Type + "|" + e.IsLimit);
+		Check.That(e.ErrorText.StartsWith("SyntaxError: "), e.ErrorText);
+		Check.Same(5.0, Check.Throws<JsException>(() => engine.Run("throw 5")).Value.AsNumber());
+		e = Check.Throws<JsException>(() => engine.Run("with ({}) { }", "w.js"));
+		Check.Same("w.js", e.FileName);
+	}
+
+	static void Limits()
+	{
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 50, MemoryLimit = 4000000 });
+		Check.That(Check.Throws<JsException>(() => engine.Run("while (true) { }")).IsLimit, "time");
+		Check.That(Check.Throws<JsException>(() => engine.Run("{ const a = []; while (true) a.push({ }); }")).IsLimit, "memory");
+		Check.That(!Check.Throws<JsException>(() => engine.Run("throw 1")).IsLimit, "neither");
+		Check.Same(3.0, engine.Run("1 + 2").AsNumber()); // it goes on working
+		engine.Global.Set("inner", engine.NewFunction("inner", a => { try { a[0].Call(); } catch (JsException) { } return 1; }));
+		Check.That(Check.Throws<JsException>(() => engine.Run("while (true) inner(() => { while (true) { } });")).IsLimit, "C# that swallows the limit");
+		engine.Run("Object.defineProperty(globalThis, 'slow', { get() { while (true) { } } })");
+		Check.That(Check.Throws<JsException>(() => engine.Global.Get("slow")).IsLimit, "a getter");
+		engine.Run("setTimeout(() => { while (true) { } }, 0); Promise.resolve().then(() => { while (true) { } });");
+		Check.That(Check.Throws<JsException>(() => engine.Tick()).IsLimit, "a job");
+		Check.That(Check.Throws<JsException>(() => engine.Run("while (true) setTimeout(() => 1, 1e9);")).IsLimit, "timers are memory");
+	}
+
+	static void Timers()
+	{
+		var errors = new List<string>();
+		using var engine = new Engine(new EngineOptions { UnhandledError = e => errors.Add(e.ErrorText) });
+		engine.Run(@"var log = '';
+			setTimeout((a, b) => log += a + b, 100, 'x', 'y'); setTimeout(() => log += '1', 0); setTimeout(() => log += '2');
+			const gone = setTimeout(() => log += 'gone', 10); clearTimeout(gone); clearTimeout(undefined); clearTimeout(12345);
+			let n = 0; const every = setInterval(() => { log += 'i'; if (++n === 3) clearInterval(every); }, 50);
+			setTimeout(() => { log += 'a'; Promise.resolve().then(() => log += 'b'); setTimeout(() => log += 'd', 0); }, 20); setTimeout(() => log += 'c', 20);");
+		Func<string> log = () => engine.Global.Get("log").AsString();
+		Check.Same("", log());
+		engine.Tick();
+		Check.Same("12", log());
+		engine.Tick(0.02);
+		Check.Same("12abc", log()); // the promise before the next timer, and the new timer a frame later
+		engine.Tick();
+		Check.Same("12abcd", log());
+		engine.Tick(1); // a long frame: each interval once
+		Check.Same("12abcdixy", log());
+		engine.Tick(double.NaN);
+		engine.Tick(-5);
+		Check.Same("12abcdixyi", log().Substring(0, 10));
+		engine.Tick(1);
+		engine.Tick(1);
+		Check.Same("12abcdixyii", log());
+		engine.Run("setTimeout(() => { throw new Error('one'); }, 0); setTimeout(() => log += 'after', 0); setTimeout(5, 0)".Replace("setTimeout(5, 0)", "1"));
+		engine.Tick();
+		Check.Same("Error: one", string.Join(",", errors));
+		Check.That(log().EndsWith("after"), "the timers after a wrong one");
+		Check.That(Check.Throws<JsException>(() => engine.Run("setTimeout('text', 0)")).ErrorText.StartsWith("TypeError"), "a text is no function");
+	}
+
+	static void Finalizers()
+	{
+		using var engine = new Engine();
+		engine.Run("var gone = ''; const registry = new FinalizationRegistry(name => { gone += name; }); (function () { for (let i = 0; i < 50; i++) registry.register({ i }, '.'); })();");
+
+		for (int k = 0; k < 20 && engine.Global.Get("gone").AsString().Length < 40; k++)
+		{
+			GC.Collect();
+			engine.Tick(); // no job waits
+		}
+
+		Check.That(engine.Global.Get("gone").AsString().Length >= 40, "cleanups in Tick");
+	}
+
+	static void Unhandled()
+	{
+		var errors = new List<string>();
+		using var engine = new Engine(new EngineOptions { UnhandledError = e => errors.Add(e.ErrorText) });
+		engine.Run("Promise.reject(new Error('nobody')); Promise.reject(1).catch(() => { });");
+		Check.Same(0, errors.Count);
+		engine.Tick();
+		Check.Same("Error: nobody", string.Join(",", errors));
+		JsValue asked = engine.Run("Promise.reject(new Error('asked'))");
+		Check.Same("Error: asked", Check.Throws<JsException>(() => asked.TryGetResult(out _)).ErrorText);
+		engine.Tick();
+		Check.Same(1, errors.Count);
+
+		using var second = new Engine();
+		second.Run("var after = 0; Promise.reject(new Error('one')); Promise.reject(new Error('two')); setTimeout(() => after = 1, 0);");
+		Check.Same("Error: one", Check.Throws<JsException>(() => second.Tick()).ErrorText);
+		Check.Same(1.0, second.Global.Get("after").AsNumber()); // the rest of the frame was done
+	}
+
+	static void Promises()
+	{
+		using var engine = new Engine();
+		JsPromise p = engine.NewPromise();
+		engine.Global.Set("p", p.Value);
+		JsValue sum = engine.Run("(async () => (await p) + 1)()");
+		JsValue result;
+		Check.That(!sum.TryGetResult(out result), "waits");
+		engine.Tick();
+		Check.That(!sum.TryGetResult(out result), "still waits");
+		p.Resolve(4);
+		p.Resolve(5);
+		p.Reject("late");
+		Check.That(!sum.TryGetResult(out result), "only in Tick");
+		engine.Tick();
+		Check.That(sum.TryGetResult(out result) && result.AsNumber() == 5, result.ToString());
+		p = engine.NewPromise();
+		engine.Global.Set("q", p.Value);
+		JsValue failed = engine.Run("(async () => { try { await q; } catch (e) { return (e instanceof Error) + e.message; } })()");
+		p.Reject("no net");
+		engine.Tick();
+		Check.That(failed.TryGetResult(out result) && result.AsString() == "trueno net", result.ToString());
+		Check.That(((JsValue)5).TryGetResult(out result) && result.AsNumber() == 5, "a value that is no promise");
+		Check.That(default(JsValue).TryGetResult(out result) && result.Type == JsType.Undefined, "undefined");
+	}
+
+	static void Modules()
+	{
+		var files = new Dictionary<string, string>
+		{
+			["a.js"] = "import { n } from 'b.ts'; globalThis.runs = (globalThis.runs || 0) + 1; export const twice = n * 2;", ["b.ts"] = "export const n: number = 21;",
+			["wait.js"] = "export const got = await globalThis.gate;", ["wrong.js"] = "export const x = 1;\nmissing();", ["syntax.js"] = "let = ;", ["no.js"] = "import 'nowhere.js'",
+		};
+		var asked = new List<string>();
+		using var engine = new Engine(new EngineOptions
+		{
+			ModuleLoader = (s, from) => { asked.Add(from + ">" + s); return s == "bad" ? throw new TimeoutException("disk") : files.TryGetValue(s, out string code) ? new JsSource(s, code) : null; }
+		});
+		Check.Same(42.0, engine.Import("a.js").Get("twice").AsNumber());
+		Check.Same(">a.js,a.js>b.ts", string.Join(",", asked));
+		engine.Import("a.js");
+		Check.Same(1.0, engine.Global.Get("runs").AsNumber());
+		JsPromise gate = engine.NewPromise();
+		engine.Global.Set("gate", gate.Value);
+		JsValue waits = engine.Import("wait.js"), result;
+		Check.That(!waits.TryGetResult(out result), "waits at its top");
+		gate.Resolve("open");
+		engine.Tick();
+		Check.That(waits.TryGetResult(out result) && result.Get("got").AsString() == "open", result.ToString());
+		JsException e = Check.Throws<JsException>(() => engine.Import("wrong.js"));
+		Check.Same("wrong.js:2", e.FileName + ":" + e.Line);
+		Check.That(Check.Throws<JsException>(() => engine.Import("syntax.js")).Message.Contains("syntax.js:1"), "syntax");
+		Check.That(Check.Throws<JsException>(() => engine.Import("no.js")).Message.Contains("nowhere.js"), "not found");
+		engine.Tick(); // none of them is unhandled as well
+		// An exception of the loader itself comes out as it is, and the engine is whole after it
+		Check.Throws<TimeoutException>(() => engine.Import("bad"));
+		Check.Same(42.0, engine.Import("a.js").Get("twice").AsNumber());
+		Check.That(Check.Throws<JsException>(() => new Engine().Import("a.js")).Message.Contains("Cannot find module"), "no loader");
+	}
+
+	static void ConsoleThatThrows()
+	{
+		bool throws = true;
+		using var engine = new Engine(new EngineOptions { Console = (level, text) => { if (throws) throw new TimeoutException("full"); } });
+		Check.Throws<TimeoutException>(() => engine.Run("function f(n) { if (n) return f(n - 1); console.log(1); } [1, 2].map(() => f(5));"));
+		Check.Throws<TimeoutException>(() => engine.Run("var a = [{ toString() { console.log(1); return 'x'; } }]; a.join();"));
+		throws = false;
+		Check.Same("x", engine.Run("a.join()").AsString());
+		Check.Same(3.0, engine.Run("[1, 2].reduce((a, b) => a + b)").AsNumber());
+	}
+
+	static void OptionsReachTheEngine()
+	{
+		using var engine = new Engine(new EngineOptions { TimeZoneMinutes = 180, TimeZoneName = "Here", RandomSeed = 5 });
+		using var again = new Engine(new EngineOptions { RandomSeed = 5 });
+		Check.Same("Thu Jan 01 1970 03:00:00 GMT+0300 (Here)", engine.Run("String(new Date(0))").AsString());
+		Check.Same(engine.Run("Math.random()").AsNumber(), again.Run("Math.random()").AsNumber());
+		Check.Same("undefined", engine.Run("typeof Uint8Array").AsString());
+		Check.Throws<ArgumentNullException>(() => new Engine(null));
+		var level = ConsoleLevel.Debug;
+		using var speaks = new Engine(new EngineOptions { Console = (l, text) => level = l });
+		speaks.Run("console.warn(1)");
+		Check.Same(ConsoleLevel.Warn, level);
+	}
+
+	static void Scripts()
+	{
+		using var engine = new Engine();
+		engine.Run("const secret = 5; class A { static x = 6; } var open = 7;");
+		Check.Same("Undefined Undefined Number", engine.Global.Get("secret").Type + " " + engine.Global.Get("A").Type + " " + engine.Global.Get("open").Type);
+		Check.Same(11.0, engine.Run("secret + A.x").AsNumber());
+		CompiledScript script = engine.Compile("let once = 1; const f = () => once++; f(); once");
+		Check.Same(2.0, script.Run().AsNumber());
+		Check.Same(2.0, script.Run().AsNumber());
+		Check.That(Check.Throws<JsException>(() => engine.Run("let secret = 1")).ErrorText.Contains("already been declared"), "twice");
+	}
+
+	static void EnginesAreApart()
+	{
+		using var one = new Engine();
+		using var two = new Engine();
+		JsValue o = one.NewObject();
+		Check.Throws<ArgumentException>(() => two.Global.Set("o", o));
+		Check.Throws<ArgumentException>(() => two.Run("(x) => x").Call(o));
+		two.Global.Set("fromOne", two.NewFunction("fromOne", a => o));
+		Check.That(Check.Throws<JsException>(() => two.Run("fromOne()")).InnerException is ArgumentException, "a result of another engine");
+		two.Global.Set("runOne", two.NewFunction("runOne", a => one.Run("throw new TypeError('of one')")));
+		Check.Same("Error: TypeError: of one", two.Run("try { runOne(); } catch (e) { String(e).slice(0, 24); }").AsString());
+		Check.Same(3.0, two.Run("1 + 2").AsNumber());
+	}
+
+	static void Disposed()
+	{
+		var engine = new Engine();
+		JsValue f = engine.Run("var f = () => 1; f"), text = engine.Run("'text'");
+		CompiledScript script = engine.Compile("1");
+		engine.Global.Set("end", engine.NewFunction("end", a => { a.Engine.Dispose(); return default; }));
+		Check.That(Check.Throws<JsException>(() => engine.Run("end()")).InnerException is InvalidOperationException, "while it runs");
+		engine.Dispose();
+		engine.Dispose();
+		Check.Same("text", text.AsString());
+		Check.That(f.ToString().Length > 0 && f.Equals(f), "ToString for a debugger");
+
+		foreach (Action a in new Action[] { () => f.Call(), () => f.Get("x"), () => f.Keys(), () => engine.Run("1"), () => engine.Tick(), () => script.Run(), () => { var g = engine.Global; }, () => engine.NewObject(), () => engine.NewPromise(), () => engine.NewFunction("a", x => 1) })
+			Check.Throws<ObjectDisposedException>(a);
+
+		// By the handler of an error, in the middle of a Tick
+		Engine last = null;
+		last = new Engine(new EngineOptions { UnhandledError = e => last.Dispose() });
+		last.Run("setTimeout(() => { throw 1; }, 0); setTimeout(() => { throw 2; }, 0);");
+		last.Tick();
+		Check.Throws<ObjectDisposedException>(() => last.Tick());
+	}
+
+	// The ways that API.md gives for what is left out.
+	static void OtherWays()
+	{
+		using var engine = new Engine();
+		engine.Run("class Player { constructor(name) { this.name = name; } }");
+		Check.Same("Ada", engine.Run("(...a) => new Player(...a)").Call("Ada").Get("name").AsString());
+		JsValue o = engine.Run("({ name: 1, b: 2 })");
+		engine.Global.Get("Reflect").Invoke("deleteProperty", o, "name");
+		Check.Same("b", string.Join(",", o.Keys()));
+		engine.Run("delete globalThis.eval; delete (() => 1).__proto__.constructor; delete globalThis.Function");
+		Check.Same("undefined undefined true", engine.Run("typeof eval + ' ' + typeof Function + ' ' + ((() => 1).constructor === Object)").AsString());
+	}
+
+	static void Threads()
+	{
+		using var engine = new Engine();
+		using ManualResetEventSlim inside = new ManualResetEventSlim(), leave = new ManualResetEventSlim();
+		engine.Global.Set("stay", engine.NewFunction("stay", a => { inside.Set(); leave.Wait(); return 5; }));
+		double got = 0;
+		var other = new Thread(() => got = engine.Run("stay()").AsNumber());
+		other.Start();
+		inside.Wait();
+		Check.Throws<InvalidOperationException>(() => engine.Run("1"));
+		Check.Throws<InvalidOperationException>(() => engine.Dispose());
+		leave.Set();
+		other.Join();
+		Check.Same(5.0, got);
+		Check.Same(1.0, engine.Run("1").AsNumber()); // and here again, one after the other
+	}
+
+	static void NoGarbage()
+	{
+		using var engine = new Engine(new EngineOptions { TimeLimitMs = 1000, MemoryLimit = 100000000 });
+		engine.Run("var player = { hp: 5, hit(n) { this.hp -= n; return this.hp; } }; function update(a, b, c) { player.hp = a + b; return c; } function call(x) { return host(x); }");
+		JsValue player = engine.Global.Get("player"), update = engine.Global.Get("update"), call = engine.Global.Get("call");
+		engine.Global.Set("host", engine.NewFunction("host", a => a[0].AsNumber() + 1));
+		var many = new JsValue[] { 1, 2, 3, 4, 5 };
+		double sum = 0;
+		long before = 0;
+
+		for (int k = 0; k < 30000; k++)
+		{
+			if (k == 10000)
+				before = GC.GetAllocatedBytesForCurrentThread();
+
+			sum += update.Call(k, 2, 3).AsNumber() + update.Call(many).AsNumber() + player.Get("hp").AsNumber() + player.Invoke("hit", 1).AsNumber() + call.Call(1).AsNumber();
+			player.Set("hp", k);
+			engine.Tick(0.016);
+		}
+
+		before = GC.GetAllocatedBytesForCurrentThread() - before;
+		Check.Same(0L, before);
+	}
+}

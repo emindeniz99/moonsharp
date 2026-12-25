@@ -17,6 +17,7 @@ namespace JsEngine
 	sealed class Accessor
 	{
 		public JsFunction Getter, Setter;
+		public Cell Cell; // neither: an element of an arguments object, which is this parameter
 	}
 
 	// The name of a property: one object for each text (Runtime.NameOf), or a symbol, whose Text is null. Compared by reference.
@@ -24,8 +25,10 @@ namespace JsEngine
 	{
 		public readonly string Text, Description;
 		public readonly bool IsPrivate; // #name
+		public Name Brand; // of a private method or accessor of objects: the hidden property of each object with the prototype that has it
 		public readonly int Hash;
 		public Name Next; // in the table of the runtime
+		public PlainObject Entries; // of a symbol that is a key of a WeakMap: what an object has in itself
 
 		public const int Bytes = 48;
 
@@ -332,7 +335,7 @@ namespace JsEngine
 		}
 	}
 
-	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error, View }
+	enum ObjectKind : byte { Plain, Array, Function, RegExp, Error, View, Arguments }
 
 	// Everything with properties. Each of the kinds of value that a script can hold as an object has one sealed class, so the loop casts to exactly that,
 	// which is one comparison; whatever is not in a hurry uses this one.
@@ -485,6 +488,72 @@ namespace JsEngine
 		public abstract void Visit(MemoryMeter meter);
 	}
 
+	// A big integer: its digits of 32 bits, the lowest first and the highest one not 0, so that 0 has none. It never changes. The core knows only this class and
+	// BigIntRules: the rest, in Library/BigInt.cs, is not in a program that does not install it.
+	sealed class BigInt : IHeld
+	{
+		public readonly uint[] Digits;
+		public readonly bool IsNegative; // 0 is not
+		readonly Runtime m_Runtime; // whose time it takes to compare two of them
+
+		public BigInt(Runtime runtime, uint[] digits, bool isNegative)
+		{
+			m_Runtime = runtime;
+			Digits = digits;
+			IsNegative = isNegative && digits.Length > 0;
+		}
+
+		// With the array.
+		public static int BytesOf(int digits) { return 64 + 4 * digits; }
+
+		public static bool Same(BigInt a, BigInt b)
+		{
+			uint[] x = a.Digits, y = b.Digits;
+
+			if (x.Length != y.Length || a.IsNegative != b.IsNegative)
+				return false;
+
+			a.m_Runtime.CountOnly(x.Length >> 3);
+
+			for (int k = 0; k < x.Length; k++)
+				if (x[k] != y[k])
+					return false;
+
+			return true;
+		}
+
+		// For a table: equal ones have the same.
+		public int Hash()
+		{
+			uint hash = IsNegative ? 1u : 0;
+			m_Runtime.CountOnly(Digits.Length >> 3);
+
+			foreach (uint digit in Digits)
+				hash = (hash ^ digit) * 2654435769;
+
+			return (int)hash;
+		}
+
+		public void Visit(MemoryMeter meter) { meter.Count(BytesOf(Digits.Length)); }
+	}
+
+	// What the core asks when a value is a big integer: Runtime.BigInts, null without Library.BigInts.Install. false: an error.
+	abstract class BigIntRules
+	{
+		// l op r with op as in Runtime.Arithmetic, and these: -l, l + 1, l - 1.
+		public const int Negative = 12, OneMore = 13, OneLess = 14;
+		public const int None = 2;
+
+		// For numbers, texts and big integers, at least one of the latter.
+		public abstract bool Arithmetic(int op, ref Value l, ref Value r, int to);
+		// -1, 0, 1, or None if one is not a number.
+		public abstract bool Order(ref Value l, ref Value r, out int order);
+		public abstract bool ToText(BigInt n, int radix, out string text);
+		public abstract double ToNumber(BigInt n);
+		// A literal without its n; null is an error.
+		public abstract BigInt Read(string literal);
+	}
+
 	// For C# outside: what a script did not catch.
 	sealed class JsError : Exception
 	{
@@ -494,5 +563,82 @@ namespace JsEngine
 		// script. Line and Column count from 1; 0 when nobody knows. Name is null for what is no error object: throw 5.
 		public string Text, Name, File, ScriptStack;
 		public int Line, Column;
+
+		// The functions of the script as lines of a .NET stack trace, before those of C#. Debug.LogException of Unity shows Message and this, and its Console
+		// makes a link of each `(at path:line)`: give Evaluate and ModuleSource names such as Assets/Scripts/enemy.ts.
+		public override string StackTrace
+		{
+			get
+			{
+				var text = new System.Text.StringBuilder();
+
+				if (ScriptStack != null)
+					foreach (string line in ScriptStack.Split('\n'))
+					{
+						string name;
+						int from, end;
+
+						if (Place(line, out name, out from, out end))
+							text.Append("  at ").Append(name).Append(" () (at ").Append(line, from, end - from).Append(")\n");
+						else if (line.StartsWith("    at ", StringComparison.Ordinal))
+							text.Append("  at ").Append(line, 7, line.Length - 7).Append('\n');
+					}
+
+				return text.Append(base.StackTrace).ToString();
+			}
+		}
+
+		// A text with the stack of an error, such as console.error gets, with links for the Console of Unity's editor. Not for a player: there they are only text.
+		public static string WithLinks(string text)
+		{
+			if (text.IndexOf("    at ", StringComparison.Ordinal) < 0)
+				return text;
+
+			string[] lines = text.Split('\n');
+
+			for (int k = 0; k < lines.Length; k++)
+			{
+				string line = lines[k], name;
+				int from, end;
+
+				if (Place(line, out name, out from, out end))
+					lines[k] = line.Substring(0, from) + "<a href=\"" + line.Substring(from, line.LastIndexOf(':', end - 1) - from) + "\" line=\"" + line.Substring(line.LastIndexOf(':', end - 1) + 1, end - 1 - line.LastIndexOf(':', end - 1)) + "\">" + line.Substring(from, end - from) + "</a>" + line.Substring(end);
+			}
+
+			return string.Join("\n", lines);
+		}
+
+		// `    at name (path:line:column)` or without the name: where path:line is. Also with more spaces, or something behind it.
+		static bool Place(string line, out string name, out int from, out int end)
+		{
+			name = "script";
+			from = end = 0;
+			int at = line.IndexOf("at ", StringComparison.Ordinal), last = line.Length;
+
+			if (at < 4 || line.Substring(0, at).Trim().Length > 0)
+				return false;
+
+			if (line.EndsWith(" {", StringComparison.Ordinal))
+				last -= 2;
+
+			from = at + 3;
+
+			if (line[last - 1] == ')')
+			{
+				last--;
+				int open = line.LastIndexOf(" (", last, StringComparison.Ordinal);
+
+				if (open < from)
+					return false;
+
+				name = line.Substring(from, open - from);
+				from = open + 2;
+			}
+			else if (string.CompareOrdinal(line, from, "async ", 0, 6) == 0)
+				from += 6;
+
+			end = line.LastIndexOf(':', last - 1);
+			return end > from && line.LastIndexOf(':', end - 1) > from;
+		}
 	}
 }

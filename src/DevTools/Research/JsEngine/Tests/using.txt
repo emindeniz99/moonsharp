@@ -1,0 +1,65 @@
+a b
+dispose b
+dispose a
+block after
+value
+dispose a
+return returned
+null fine
+no object threw TypeError: 5 is not an object
+dispose a
+no method threw TypeError: The value has no [Symbol.dispose] method
+dispose b
+dispose a
+throw threw Suppressed(Error: dispose a, Suppressed(Error: dispose b, Error: body))
+dispose a
+only dispose threw Error: dispose a
+body 1
+dispose a1
+dispose a2
+dispose a3
+loop end
+in x
+dispose x
+in y
+dispose y
+in 
+for of end
+once
+dispose head
+for end
+dispose a
+closure a
+const threw TypeError: Assignment to constant variable.
+a name 2,5
+got 1
+dispose a
+generator end
+name of a function function
+true false
+deferred
+adopted v
+dispose a
+stack true
+used after the end threw ReferenceError: The stack is already disposed
+closed
+iterator 1
+body
+async dispose b
+done b
+async dispose a
+done a
+null
+after null
+dispose sync
+async dispose a
+done a
+SuppressedError dispose a dispose sync body
+in x
+async dispose x
+done x
+in y
+dispose y
+async dispose in the stack
+done in the stack
+rejected deferred

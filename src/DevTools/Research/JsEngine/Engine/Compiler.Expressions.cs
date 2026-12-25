@@ -25,7 +25,7 @@ namespace JsEngine
 			{
 				Condition(((UnaryExpression)e).Argument, !when, jumps);
 			}
-			else if (b != null && (b.Operator == Operator.And || b.Operator == Operator.Or))
+			else if (b != null && (b.Operator == Operator.And || b.Operator == Operator.Or) && !IsLong(b))
 			{
 				if (b.Operator == Operator.Or == when)
 				{
@@ -48,8 +48,8 @@ namespace JsEngine
 				{
 					case Operator.Less: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, left, right, 0)); break;
 					case Operator.LessEqual: jumps.Add(Emit(when ? Op.LeJt : Op.LeJf, left, right, 0)); break;
-					case Operator.Greater: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, right, left, 0)); break;
-					case Operator.GreaterEqual: jumps.Add(Emit(when ? Op.LeJt : Op.LeJf, right, left, 0)); break;
+					case Operator.Greater: jumps.Add(Emit(when ? Op.LtJt : Op.LtJf, right, left, 0, 2)); break;
+					case Operator.GreaterEqual: jumps.Add(Emit(when ? Op.LeJt : Op.LeJf, right, left, 0, 2)); break;
 					case Operator.StrictEqual: jumps.Add(Emit(when ? Op.EqJt : Op.EqJf, left, right, 0)); break;
 					case Operator.StrictNotEqual: jumps.Add(Emit(when ? Op.EqJf : Op.EqJt, left, right, 0)); break;
 					case Operator.Equal: jumps.Add(Emit(when ? Op.LooseJt : Op.LooseJf, left, right, 0)); break;
@@ -65,19 +65,34 @@ namespace JsEngine
 			m_Next = save;
 		}
 
+		// A text can be written to end the stack of C#, which ends the program. So these looks into an expression stop at a depth, what grows to the left is compiled in a
+		// loop, and everything else has a limit. The parser has one of its own for what stands in brackets.
+		const int DeepLook = 100, MaxDepth = 400;
+		int m_Depth;
+
+		void Enter()
+		{
+			if (++m_Depth > MaxDepth)
+				throw Refused("The code is nested too deep");
+		}
+
 		// ---- what an expression does with a variable that no other function sees ----
 
 		// Whether e reads or assigns it, or only with assigns: whether it assigns it. Says yes when it does not know.
-		static bool Uses(Node e, Variable v, bool assigns)
+		static bool Uses(Node e, Variable v, bool assigns, int depth = 0)
 		{
 			if (e == null)
 				return false;
+
+			if (depth > DeepLook)
+				return true;
 
 			switch (e.Kind)
 			{
 				case NodeKind.Identifier:
 					return !assigns && ((Identifier)e).Variable == v;
 				case NodeKind.NumericLiteral:
+				case NodeKind.BigIntLiteral:
 				case NodeKind.StringLiteral:
 				case NodeKind.BooleanLiteral:
 				case NodeKind.NullLiteral:
@@ -90,53 +105,53 @@ namespace JsEngine
 				case NodeKind.MetaProperty:
 					return false;
 				case NodeKind.UnaryExpression:
-					return Uses(((UnaryExpression)e).Argument, v, assigns);
+					return Uses(((UnaryExpression)e).Argument, v, assigns, depth + 1);
 				case NodeKind.UpdateExpression:
 					{
 						Expression target = ((UnaryExpression)e).Argument;
-						return target.Kind == NodeKind.Identifier ? ((Identifier)target).Variable == v : Uses(target, v, assigns);
+						return target.Kind == NodeKind.Identifier ? ((Identifier)target).Variable == v : Uses(target, v, assigns, depth + 1);
 					}
 				case NodeKind.BinaryExpression:
 				case NodeKind.LogicalExpression:
-					return Uses(((BinaryExpression)e).Left, v, assigns) || Uses(((BinaryExpression)e).Right, v, assigns);
+					return Uses(((BinaryExpression)e).Left, v, assigns, depth + 1) || Uses(((BinaryExpression)e).Right, v, assigns, depth + 1);
 				case NodeKind.AssignmentExpression:
 					{
 						var a = (AssignmentExpression)e;
-						return a.Left.Kind == NodeKind.Identifier && ((Identifier)a.Left).Variable == v || Uses(a.Left, v, assigns) || Uses(a.Right, v, assigns);
+						return a.Left.Kind == NodeKind.Identifier && ((Identifier)a.Left).Variable == v || Uses(a.Left, v, assigns, depth + 1) || Uses(a.Right, v, assigns, depth + 1);
 					}
 				case NodeKind.ConditionalExpression:
 					{
 						var c = (ConditionalExpression)e;
-						return Uses(c.Test, v, assigns) || Uses(c.Consequent, v, assigns) || Uses(c.Alternate, v, assigns);
+						return Uses(c.Test, v, assigns, depth + 1) || Uses(c.Consequent, v, assigns, depth + 1) || Uses(c.Alternate, v, assigns, depth + 1);
 					}
 				case NodeKind.MemberExpression:
-					return Uses(((MemberExpression)e).Object, v, assigns) || Uses(((MemberExpression)e).Property, v, assigns);
+					return Uses(((MemberExpression)e).Object, v, assigns, depth + 1) || Uses(((MemberExpression)e).Property, v, assigns, depth + 1);
 				case NodeKind.ChainExpression:
-					return Uses(((ChainExpression)e).Expression, v, assigns);
+					return Uses(((ChainExpression)e).Expression, v, assigns, depth + 1);
 				case NodeKind.SpreadElement:
-					return Uses(((SpreadElement)e).Argument, v, assigns);
+					return Uses(((SpreadElement)e).Argument, v, assigns, depth + 1);
 				case NodeKind.CallExpression:
 				case NodeKind.NewExpression:
-					return Uses(((CallExpression)e).Callee, v, assigns) || Uses(((CallExpression)e).Arguments, v, assigns);
+					return Uses(((CallExpression)e).Callee, v, assigns, depth + 1) || Uses(((CallExpression)e).Arguments, v, assigns, depth + 1);
 				case NodeKind.ArrayExpression:
-					return Uses(((ArrayExpression)e).Elements, v, assigns);
+					return Uses(((ArrayExpression)e).Elements, v, assigns, depth + 1);
 				case NodeKind.SequenceExpression:
-					return Uses(((SequenceExpression)e).Expressions, v, assigns);
+					return Uses(((SequenceExpression)e).Expressions, v, assigns, depth + 1);
 				case NodeKind.TemplateLiteral:
-					return Uses(((TemplateLiteral)e).Expressions, v, assigns);
+					return Uses(((TemplateLiteral)e).Expressions, v, assigns, depth + 1);
 				case NodeKind.ObjectExpression:
-					return Uses(((ObjectExpression)e).Properties, v, assigns);
+					return Uses(((ObjectExpression)e).Properties, v, assigns, depth + 1);
 				case NodeKind.Property:
-					return ((Property)e).Computed && Uses(((Property)e).Key, v, assigns) || Uses(((Property)e).Value, v, assigns);
+					return ((Property)e).Computed && Uses(((Property)e).Key, v, assigns, depth + 1) || Uses(((Property)e).Value, v, assigns, depth + 1);
 				default:
 					return true;
 			}
 		}
 
-		static bool Uses(Node[] nodes, Variable v, bool assigns)
+		static bool Uses(Node[] nodes, Variable v, bool assigns, int depth)
 		{
 			foreach (Node n in nodes)
-				if (Uses(n, v, assigns))
+				if (Uses(n, v, assigns, depth + 1))
 					return true;
 
 			return false;
@@ -199,10 +214,15 @@ namespace JsEngine
 		// With the name that a function or class without one gets from what it is assigned to. As Operand when to is -1.
 		int Named(Expression e, string name, int to)
 		{
-			if (e.Kind == NodeKind.ArrowFunctionExpression || e.Kind == NodeKind.FunctionExpression && ((FunctionNode)e).Id == null || e.Kind == NodeKind.ClassExpression && ((ClassNode)e).Id == null)
+			if (IsNameless(e))
 				m_NameHint = name;
 
 			return to < 0 ? Operand(e) : Expr(e, to);
+		}
+
+		static bool IsNameless(Node e)
+		{
+			return e != null && (e.Kind == NodeKind.ArrowFunctionExpression || e.Kind == NodeKind.FunctionExpression && ((FunctionNode)e).Id == null || e.Kind == NodeKind.ClassExpression && ((ClassNode)e).Id == null);
 		}
 
 		string TakeName(Identifier id)
@@ -219,7 +239,9 @@ namespace JsEngine
 		{
 			int position = m_Position;
 			m_Position = e.Start;
+			Enter();
 			to = ExprAt(e, to);
+			m_Depth--;
 			m_Position = position;
 			return to;
 		}
@@ -256,12 +278,22 @@ namespace JsEngine
 					break;
 				case NodeKind.LogicalExpression:
 					{
-						var l = (BinaryExpression)e;
-						int left = Expr(l.Left, l.Left.Kind == NodeKind.Identifier ? -1 : to);
-						int over = Emit(Op.OrJmp, to, left, 0, ShortCut(l.Operator));
-						m_Next = save;
-						Expr(l.Right, to);
-						Patch(over, Here);
+						var chain = new List<BinaryExpression>();
+						Expression first = e;
+
+						for (; first.Kind == NodeKind.LogicalExpression; first = ((BinaryExpression)first).Left)
+							chain.Add((BinaryExpression)first);
+
+						int left = Expr(first, first.Kind == NodeKind.Identifier ? -1 : to);
+
+						for (int x = chain.Count - 1; x >= 0; x--)
+						{
+							int over = Emit(Op.OrJmp, to, left, 0, ShortCut(chain[x].Operator));
+							m_Next = save;
+							Expr(chain[x].Right, to);
+							Patch(over, Here);
+							left = to;
+						}
 					}
 					break;
 				case NodeKind.BinaryExpression:
@@ -371,7 +403,18 @@ namespace JsEngine
 					}
 					break;
 				case NodeKind.ImportExpression:
-					Emit(Op.Import, to, Register(((ImportExpression)e).Source), ~Constant(Value.Of(m_File ?? "")));
+					{
+						var i = (ImportExpression)e;
+						int specifier = Temporary(2);
+						Expr(i.Source, specifier);
+
+						if (i.Options != null)
+							Expr(i.Options, specifier + 1);
+						else
+							Emit(Op.LoadK, specifier + 1, Constant(Value.Undefined), 0);
+
+						Emit(Op.Import, to, specifier, ~Constant(Value.Of(m_File ?? "")));
+					}
 					break;
 				case NodeKind.MetaProperty:
 					if (((MetaProperty)e).Property != "target")
@@ -417,10 +460,25 @@ namespace JsEngine
 						if (target.Kind == NodeKind.ChainExpression)
 							throw NotYet("delete of a chain with ?.");
 
+						if (target.Kind == NodeKind.Identifier && Of((Identifier)target) == null && !((Identifier)target).Dynamic && (((Identifier)target).Name != "arguments" || !HasArguments()))
+						{
+							// A property of the global object.
+							int global = Temporary();
+							Emit(Op.LoadK, global, Constant(Value.Of(m_Runtime.Global)), 0);
+							Emit(Op.Delete, to, global, ~Constant(Value.Of(((Identifier)target).Name)));
+							break;
+						}
+
+						if (target.Kind == NodeKind.Identifier)
+						{
+							Emit(Op.LoadK, to, Constant(Value.Of(false)), 0);
+							break;
+						}
+
 						if (target.Kind != NodeKind.MemberExpression)
 						{
 							Effect(target);
-							Emit(Op.LoadK, to, Constant(Value.Of(target.Kind != NodeKind.Identifier)), 0);
+							Emit(Op.LoadK, to, Constant(Value.Of(true)), 0);
 							break;
 						}
 
@@ -436,7 +494,12 @@ namespace JsEngine
 					}
 					break;
 				case Operator.BitNot:
-					Emit(Op.Bits, to, Register(u.Argument), ~Constant(-1), 2);
+					{
+						// x ^ -1, but for a big integer that would mix two kinds: the text beside this -1 says that it is none of the script.
+						Value ones = Value.Of(-1);
+						ones.Object = "~";
+						Emit(Op.Bits, to, Register(u.Argument), ~Constant(ones), 2);
+					}
 					break;
 				default:
 					Emit(u.Operator == Operator.Not ? Op.Not : u.Operator == Operator.Minus ? Op.Neg : Op.ToNumber, to, Register(u.Argument), 0);
@@ -446,13 +509,29 @@ namespace JsEngine
 
 		// ---- operators ----
 
-		static bool IsText(Expression e)
+		// Whether an expression has more operators on its left side than the stack should pay for.
+		static bool IsLong(Expression e)
+		{
+			for (int k = 0; k < DeepLook; k++)
+			{
+				var b = e as BinaryExpression;
+
+				if (b == null)
+					return false;
+
+				e = b.Left;
+			}
+
+			return true;
+		}
+
+		static bool IsText(Expression e, int depth = 0)
 		{
 			if (e.Kind == NodeKind.StringLiteral || e.Kind == NodeKind.TemplateLiteral)
 				return true;
 
 			var b = e as BinaryExpression;
-			return b != null && b.Operator == Operator.Add && (IsText(b.Left) || IsText(b.Right));
+			return b != null && b.Operator == Operator.Add && depth <= DeepLook && (IsText(b.Right, depth + 1) || IsText(b.Left, depth + 1));
 		}
 
 		// Texts and other values as one text. asText: as in a template, where an object is asked for its text and not for its value.
@@ -507,14 +586,15 @@ namespace JsEngine
 				{
 					var x = n as BinaryExpression;
 
-					if (x == null || x.Operator != Operator.Add || !IsText(x.Left) && !IsText(x.Right))
+					if (x == null || x.Operator != Operator.Add || !IsText(x.Right) && !IsText(x.Left))
 						break;
 
-					parts.Insert(0, x.Right);
+					parts.Add(x.Right);
 					n = x.Left;
 				}
 
-				parts.Insert(0, n);
+				parts.Add(n);
+				parts.Reverse();
 				Join(parts, to, false);
 				return;
 			}
@@ -541,8 +621,8 @@ namespace JsEngine
 				{
 					case Operator.Less: Emit(Op.CmpLt, to, l, r); return;
 					case Operator.LessEqual: Emit(Op.CmpLe, to, l, r); return;
-					case Operator.Greater: Emit(Op.CmpLt, to, r, l); return;
-					case Operator.GreaterEqual: Emit(Op.CmpLe, to, r, l); return;
+					case Operator.Greater: Emit(Op.CmpLt, to, r, l, 2); return;
+					case Operator.GreaterEqual: Emit(Op.CmpLe, to, r, l, 2); return;
 					case Operator.StrictEqual: Emit(Op.CmpEq, to, l, r); return;
 					case Operator.StrictNotEqual: Emit(Op.CmpEq, to, l, r, 1); return;
 				}
@@ -556,7 +636,34 @@ namespace JsEngine
 				return;
 			}
 
+			if (IsLong(b))
+			{
+				LongChain(b, to);
+				return;
+			}
+
 			Compute(o, to, Bits(o) >= 0 ? OperandBefore(b.Left, b.Right) : RegisterBefore(b.Left, b.Right), b.Right);
+		}
+
+		static bool IsArithmetic(Operator o) { return o != Operator.In && o != Operator.InstanceOf && !(o >= Operator.Equal && o <= Operator.GreaterEqual); }
+
+		// a + b * c - d ..: the same as Binary does, without a call for each link. The value so far stays in one register.
+		void LongChain(BinaryExpression b, int to)
+		{
+			var chain = new List<BinaryExpression>();
+			Expression first = b;
+
+			for (BinaryExpression x; (x = first as BinaryExpression) != null && x.Kind == NodeKind.BinaryExpression && IsArithmetic(x.Operator); first = x.Left)
+				chain.Add(x);
+
+			int sum = Expr(first, Temporary()), save = m_Next;
+
+			for (int k = chain.Count - 1; k >= 0; k--)
+			{
+				m_Position = After(chain[k].Left);
+				Compute(chain[k].Operator, k == 0 ? to : sum, sum, chain[k].Right);
+				m_Next = save;
+			}
 		}
 
 		// R(to) = left op value; left is a register, or for a bit operator a constant too.
@@ -592,13 +699,14 @@ namespace JsEngine
 			public bool IsSuper, IsMade;
 		}
 
-		static string KeyText(Expression key)
+		string KeyText(Expression key)
 		{
 			switch (key.Kind)
 			{
 				case NodeKind.Identifier: return ((Identifier)key).Name;
 				case NodeKind.StringLiteral: return ((StringLiteral)key).Value;
 				case NodeKind.NumericLiteral: return Numerals.ToText(((NumericLiteral)key).Value);
+				case NodeKind.BigIntLiteral: return m_Runtime.TextOf(BigIntOf((BigIntLiteral)key));
 				case NodeKind.PrivateIdentifier: return "#" + ((PrivateIdentifier)key).Name;
 				default: throw NotYet("a key of the kind " + key.Kind);
 			}
@@ -852,7 +960,7 @@ namespace JsEngine
 			int old = same ? Temporary() : to;
 
 			if (!effect && !u.Prefix)
-				Emit(Op.ToNumber, old, r, 0);
+				Emit(Op.ToNumber, old, r, 0, 1);
 
 			Emit(Op.Inc, r, 0, 0, by);
 
@@ -909,7 +1017,10 @@ namespace JsEngine
 			}
 
 			int position = m_Position;
-			m_Position = ((SpreadElement)arguments[spread]).Argument.Start;
+
+			if (spread >= 0)
+				m_Position = ((SpreadElement)arguments[spread]).Argument.Start;
+
 			Emit(Op.Spread, list, 0, 0);
 			m_Position = position;
 			return ~plain;
@@ -1160,10 +1271,15 @@ namespace JsEngine
 					}
 
 					int key = text != null ? ~Constant(Value.Of(text)) : Expr(p.Key, Temporary());
+
+					// An object as the key becomes a text before the value is looked at.
+					if (text == null && !IsPlain((Expression)p.Value) && p.Key.Kind != NodeKind.StringLiteral && p.Key.Kind != NodeKind.NumericLiteral && !(p.Value is FunctionNode))
+						Emit(Op.ToKey, key, 0, 0);
+
 					int value = p.PropertyKind == PropertyKind.Init && !UsesSuper(p.Value) ? Named((Expression)p.Value, text, -1) : Register((Expression)p.Value);
 
 					if (p.PropertyKind == PropertyKind.Init && !UsesSuper(p.Value))
-						Emit(Op.DefineElem, made, key, value);
+						Emit(Op.DefineElem, made, key, value, text == null && IsNameless(p.Value) ? 1 : 0);
 					else
 						Emit(Op.Method, made, key, value, (int)Member(p.PropertyKind) | 8);
 				}
@@ -1183,13 +1299,28 @@ namespace JsEngine
 
 		static bool UsesSuper(Node n) { return n is FunctionNode && ((FunctionNode)n).FunctionKind != FunctionKind.Arrow && ((FunctionNode)n).Scope.UsesSuper; }
 
+		void RefuseDecorators(Decorator[] all)
+		{
+			if (all != null && all.Length > 0)
+				Refuse("Decorators are not supported", all[0].Start, m_Source, m_SourceName);
+		}
+
+		static string Prefix(PropertyKind k) { return k == PropertyKind.Get ? "get " : k == PropertyKind.Set ? "set " : ""; }
+
 		static MemberKind Member(PropertyKind k) { return k == PropertyKind.Get ? MemberKind.Getter : k == PropertyKind.Set ? MemberKind.Setter : MemberKind.Method; }
 
 		void Class(ClassNode c, string name, int to)
 		{
+			RefuseDecorators(c.Decorators);
+
+			foreach (Node member in c.Body)
+				RefuseDecorators(member is MethodDefinition ? ((MethodDefinition)member).Decorators : member is PropertyDefinition ? ((PropertyDefinition)member).Decorators : null);
+
 			Scope outer = m_Scope;
 			Dictionary<string, Name> privates = m_Private;
-			int made = Temporary(), heritage = -1;
+			int made = Temporary(2), heritage = -1;
+			Name brand = null;
+			var own = new List<Name>();
 			m_Private = privates != null ? new Dictionary<string, Name>(privates) : new Dictionary<string, Name>();
 			FunctionNode constructor = null;
 			var names = new List<Name>();
@@ -1204,8 +1335,8 @@ namespace JsEngine
 				var p = n as PropertyDefinition;
 				Expression key = m != null ? m.Key : p != null ? p.Key : null;
 
-				if (m != null && m.Value.Start > m.Start)
-					m.Value.Start = m.Start; // for its toString
+				if (m != null && m.Value.Start > m.NameStart)
+					m.Value.Start = m.NameStart; // for its toString
 
 				if (key != null && key.Kind == NodeKind.PrivateIdentifier)
 				{
@@ -1214,7 +1345,15 @@ namespace JsEngine
 
 					// A getter and a setter are one.
 					if (!m_Private.TryGetValue(text, out known) || privates != null && privates.ContainsKey(text) && privates[text] == known)
-						m_Private[text] = new Name(null, "#" + text, text.GetHashCode(), true);
+						own.Add(m_Private[text] = new Name(null, "#" + text, text.GetHashCode(), true));
+
+					if (m != null && !m.Static)
+					{
+						if (brand == null)
+							own.Add(brand = new Name(null, "a private method", c.Start, true));
+
+						m_Private[text].Brand = brand;
+					}
 				}
 
 				if (m != null && m.MethodKind == PropertyKind.Constructor)
@@ -1245,7 +1384,11 @@ namespace JsEngine
 			var code = new ClassCode { Name = name };
 
 			if (constructor != null)
+			{
 				code.Constructor = Function(constructor, name, c);
+				m_Functions[code.Constructor].Start = c.Start; // its toString is the whole class
+				m_Functions[code.Constructor].End = c.End;
+			}
 			else
 			{
 				var inner = new Compiler(m_Runtime, this, new Scope { Strict = true, Kind = ScopeKind.Function }, c.SuperClass != null ? FunctionKind.DerivedConstructor : FunctionKind.Constructor) { m_Class = c, m_Position = c.Start };
@@ -1285,7 +1428,7 @@ namespace JsEngine
 				}
 
 				names.Add(m.Key.Kind == NodeKind.PrivateIdentifier ? Private(m.Key) : m_Runtime.NameOf(text, true));
-				functions.Add(Function(m.Value, text));
+				functions.Add(Function(m.Value, Prefix(m.MethodKind) + text));
 				kinds.Add(Member(m.MethodKind));
 				statics.Add(m.Static);
 			}
@@ -1294,13 +1437,15 @@ namespace JsEngine
 			code.Functions = functions.ToArray();
 			code.Kinds = kinds.ToArray();
 			code.Statics = statics.ToArray();
+			code.Privates = own.Count > 0 ? own.ToArray() : null;
 			m_Classes.Add(code);
-			Emit(Op.Class, made, m_Classes.Count - 1, heritage);
+			Emit(Op.Class, made, m_Classes.Count - 1, heritage, own.Count > 0 ? 1 : 0);
+			Op closure = own.Count > 0 ? Op.MemberClosure : Op.Closure;
 
 			foreach (MethodDefinition m in later)
 			{
 				int save = m_Next, key = m.Computed ? Expr(m.Key, Temporary()) : ~Constant(Value.Of(KeyText(m.Key))), f = Temporary();
-				Emit(Op.Closure, f, Function(m.Value, m.Computed ? "" : KeyText(m.Key)), 0);
+				Emit(closure, f, Function(m.Value, m.Computed ? "" : Prefix(m.MethodKind) + KeyText(m.Key)), made + 1);
 				Emit(Op.Method, made, key, f, (int)Member(m.MethodKind) | (m.Static ? 4 : 0));
 				m_Next = save;
 			}
@@ -1313,7 +1458,7 @@ namespace JsEngine
 			if (init >= 0)
 			{
 				int f = Temporary(2);
-				Emit(Op.Closure, f, init, 0);
+				Emit(closure, f, init, made + 1);
 				Emit(Op.SetHome, f, made, 0);
 				Move(f + 1, made);
 				Emit(Op.Call, f, f, 0, 0);

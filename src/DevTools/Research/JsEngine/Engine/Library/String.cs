@@ -16,6 +16,10 @@ namespace JsEngine
 
 		void SetupString()
 		{
+			// It is a text itself.
+			((PlainObject)StringProto).Data = new JsArray(ArrayShape, new Value[0], 0) { Odd = new OddItems { Rest = Flags.Enumerable, Text = new Boxed { Value = Value.Of("") } } };
+			Define(StringProto, NameLength, Flags.None, Value.Of(0.0));
+
 			JsFunction constructor = Constructor("String", 1, StringProto, (r, at, n, to) =>
 			{
 				string s = "";
@@ -336,15 +340,7 @@ namespace JsEngine
 		bool WholeArgument(int at, int count, int k, double missing, out double d)
 		{
 			d = missing;
-
-			if (k >= count || Stack[at + 1 + k].IsUndefined)
-				return true;
-
-			if (!ToNumber(ref Stack[at + 1 + k], out d))
-				return false;
-
-			d = double.IsNaN(d) ? 0 : Math.Truncate(d);
-			return true;
+			return k >= count || Stack[at + 1 + k].IsUndefined || WholeArgument(at, count, k, out d);
 		}
 
 		// A text that must not be a regular expression.
@@ -534,6 +530,11 @@ namespace JsEngine
 
 			if (!r.Get(ref raw, r.NameLength, c) || !r.ToNumber(ref r.Stack[c], out length))
 				return false;
+
+			length = length >= 1 ? Math.Floor(length) : 0;
+
+			if (length == 0)
+				return r.Return(to, Value.Of(""));
 
 			StringBuilder all = r.TakeBuilder();
 
@@ -813,6 +814,26 @@ namespace JsEngine
 				return false;
 
 			JsObject o = MakeRegExp(p);
+			int c;
+
+			if (!Reserve(2, out c))
+				return false;
+
+			Stack[c] = Value.Of(o);
+
+			if (!Get(ref Stack[c], symbol, c + 1))
+				return false;
+
+			if (Stack[c + 1].Object != (symbol == SymbolMatch ? m_MatchMethod : symbol == SymbolSearch ? m_SearchMethod : m_MatchAllMethod))
+			{
+				if (!Stack[c + 1].IsFunction)
+					return FailType(TextOf(Stack[c + 1]) + " is not a function");
+
+				var f = (JsFunction)Stack[c + 1].Object;
+				Stack[c + 1] = Value.Of(s);
+				return Call(f, c, 1, to);
+			}
+
 			return symbol == SymbolMatch ? MatchFast(o, s, to) : symbol == SymbolSearch ? SearchFast(o, s, to) : MatchAll(o, s, to);
 		}
 

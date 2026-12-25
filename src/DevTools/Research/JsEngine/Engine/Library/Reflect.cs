@@ -148,6 +148,9 @@ namespace JsEngine
 				if (m_HasProxy && ProxyOf(o) != null)
 					return ProxySet(ProxyOf(o), place, name, value, receiver, out done);
 
+				if (o.Data is NamespaceCells)
+					return true; // nobody writes to a module from outside
+
 				found = GetOwn(o, place, name, out d);
 
 				// A typed array has a word on every number.

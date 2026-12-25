@@ -1,5 +1,6 @@
 // games.js of VmLoops with this trial's engine. The commands, the timing and the output are those of Rivals/src/Jint.cs.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -16,6 +17,51 @@ static class App
 			Count(inner, ref instructions, ref bytes);
 	}
 
+	// A debugger that must not change what a script does. on: it never stops. step, over, out: it stops at each statement that such a step comes to and goes on with the same
+	// step; look: into each statement, and it reads all variables and evaluates something.
+	static void Watch(Runtime runtime, string how)
+	{
+		var debugger = new Runtime.ScriptDebugger(runtime) { IsOn = true, StopsAtAll = how != "on" };
+		StepKind step = how == "over" ? StepKind.Over : how == "out" ? StepKind.Out : StepKind.Into;
+		int stops = 0;
+		debugger.Stopped = (reason, error) =>
+		{
+			stops++;
+
+			if (how == "look" && stops % 199 == 0)
+			{
+				Value v;
+				string text;
+
+				if (!debugger.Evaluate(0, "[1, 2].map(x => x + 1).length + 1", out v, out text) || v.Number != 3)
+					throw new Exception("evaluate: " + text);
+
+				if (debugger.Evaluate(0, "(function f() { throw new Error('mine'); })()", out v, out text) || text != "Error: mine")
+					throw new Exception("evaluate an error: " + text);
+
+				for (int k = 0; k < Math.Min(debugger.Depth, 3); k++)
+				{
+					debugger.Frames(k, 1);
+
+					foreach (DebugVariable one in debugger.Locals(k))
+						foreach (DebugVariable child in debugger.Children(one.Value))
+							debugger.Show(child.Value);
+
+					foreach (DebugVariable one in debugger.Captured(k))
+						debugger.Show(one.Value);
+				}
+			}
+
+			return step;
+		};
+
+		if (how != "on")
+			debugger.Pause();
+
+		if (Environment.GetEnvironmentVariable("JS_STOPS") != null)
+			AppDomain.CurrentDomain.ProcessExit += (s, e) => Console.Error.WriteLine(stops + " stops");
+	}
+
 	static int Main(string[] args)
 	{
 		CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -24,6 +70,12 @@ static class App
 
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);
+		Library.BigInts.Install(runtime);
+		string debug = Environment.GetEnvironmentVariable("JS_DEBUG");
+
+		if (debug != null)
+			Watch(runtime, debug);
+
 		runtime.Define("print", (r, at, n, to) =>
 		{
 			Console.WriteLine(n > 0 ? r.TextOf(r.Stack[at + 1]) : "");
@@ -41,6 +93,18 @@ static class App
 		}
 
 		runtime.Console = (level, text) => Console.WriteLine(text);
+		string port = Environment.GetEnvironmentVariable("JS_DEBUG_PORT");
+
+		// "0": a free one. The script waits for an editor.
+		if (port != null)
+		{
+			var server = new JsEngine.Debugging.DebugServer(runtime, int.Parse(port)) { Log = text => Console.Error.WriteLine("debug server: " + text) };
+			runtime.Console = (level, text) => { Console.WriteLine(text); server.Print(text); };
+			Console.Error.WriteLine("port " + server.Port);
+
+			if (!server.WaitForClient(30000))
+				return 3;
+		}
 
 		if (args[0] == "run")
 		{
@@ -84,10 +148,35 @@ static class App
 			}
 		}
 
+		if (args[0] == "game") // FOLDER ENTRY: a game of several modules. The names in errors are those of the files in the folder.
+		{
+			var texts = new Dictionary<string, string>();
+
+			foreach (string path in Directory.GetFiles(args[1], "*.*", SearchOption.AllDirectories))
+				texts[Path.GetRelativePath(args[1], path).Replace('\\', '/')] = File.ReadAllText(path);
+
+			runtime.ModuleLoader = new GameFiles(texts).Load;
+			runtime.UnhandledRejection = v => Console.WriteLine(runtime.ErrorFor(v).Message);
+			JsObject main = runtime.ImportModule(args[2]);
+			runtime.RunJobs();
+			Value value;
+
+			if (runtime.StateOf(main, out value) == PromiseState.Pending)
+				Console.WriteLine("it still waits");
+
+			return 0;
+		}
+
 		if (args[0] == "error") // what C# gets for the error of a script
 		{
 			try { runtime.Evaluate(File.ReadAllText(args[1]), args[1].EndsWith(".ts"), Path.GetFileName(args[1])); }
-			catch (JsError e) { Console.WriteLine(e.Message + "\n" + e.Name + "|" + e.Text + "|" + e.File + "|" + e.Line + "|" + e.Column + "\n" + e.ScriptStack); }
+			catch (JsError e)
+			{
+				// Without the lines of the engine; .NET and IL2CPP indent them differently.
+				int engine = e.StackTrace.IndexOf("at JsEngine");
+				string trace = engine < 0 ? e.StackTrace : e.StackTrace.Substring(0, e.StackTrace.LastIndexOf('\n', engine) + 1);
+				Console.WriteLine(e.Message + "\n" + e.Name + "|" + e.Text + "|" + e.File + "|" + e.Line + "|" + e.Column + "\n" + e.ScriptStack + "\n--- Unity\n" + trace + JsError.WithLinks(e.ScriptStack));
+			}
 
 			return 0;
 		}
@@ -112,6 +201,41 @@ static class App
 				Console.WriteLine(path + "\t" + answer);
 			}
 
+			return 0;
+		}
+
+		if (args[0] == "log") // what console.log of each value of an object costs, with a host that does nothing with the text: the first time, the best of 20, and garbage
+		{
+			var values = (JsObject)runtime.Evaluate(File.ReadAllText(args[1])).Object;
+			var log = (JsFunction)runtime.Evaluate("(function (v) { console.log(v); })").Object;
+
+			for (int k = 0; k < values.Shape.Count; k++)
+			{
+				int characters = 0;
+				double first = 0, best = double.MaxValue;
+				long bytes = 0;
+				runtime.Console = (level, text) => characters = text.Length;
+
+				for (int r = 0; r < 21; r++)
+				{
+					bytes = GC.GetAllocatedBytesForCurrentThread();
+					long start = Stopwatch.GetTimestamp();
+					runtime.CallFunction(log, Value.Undefined, values.Slot(k));
+					double t = (Stopwatch.GetTimestamp() - start) * 1e3 / Stopwatch.Frequency;
+					bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+					first = r == 0 ? t : first;
+					best = r == 0 ? best : Math.Min(best, t);
+				}
+
+				Console.WriteLine(values.Shape.KeyOf(k).Text.PadRight(16) + first.ToString("F3").PadLeft(9) + best.ToString("F3").PadLeft(9) + " ms" + (bytes / 1024).ToString().PadLeft(8) + " KB" + characters.ToString().PadLeft(8) + " characters");
+			}
+
+			var many = (JsFunction)runtime.Evaluate("(function (v) { const n = 1000; for (let k = 0; k < n; k++) { console.log('enemy', k, v); console.debug('%s has %d', 'x', k); console.error(v); console.count(); console.assert(false, v); console.table(v); console.group('g'); console.groupEnd(); console.dir(v); console.trace(v); console.time('t'); console.timeEnd('t'); } })").Object;
+			runtime.Console = null;
+			runtime.CallFunction(many, Value.Undefined, values.Slot(0));
+			long before = GC.GetAllocatedBytesForCurrentThread();
+			runtime.CallFunction(many, Value.Undefined, values.Slot(0));
+			Console.WriteLine("switched off: " + (GC.GetAllocatedBytesForCurrentThread() - before) + " bytes for 12,000 calls");
 			return 0;
 		}
 
@@ -174,7 +298,16 @@ static class App
 				times[r] = (Stopwatch.GetTimestamp() - start) * 1e9 / Stopwatch.Frequency / n;
 			}
 			Array.Sort(times);
-			Console.WriteLine(name + "\t" + times[0].ToString("F1") + "\t" + times[repetitions / 2].ToString("F1"));
+			string garbage = "";
+
+			if (Environment.GetEnvironmentVariable("BYTES") == "1") // not on IL2CPP, which cannot say it
+			{
+				long before = GC.GetAllocatedBytesForCurrentThread();
+				runtime.CallFunction(f, Value.Undefined, Value.Of(n));
+				garbage = "\t" + ((GC.GetAllocatedBytesForCurrentThread() - before) / n).ToString("F0");
+			}
+
+			Console.WriteLine(name + "\t" + times[0].ToString("F1") + "\t" + times[repetitions / 2].ToString("F1") + garbage);
 		}
 		return 0;
 	}

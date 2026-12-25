@@ -30,9 +30,12 @@ namespace JsEngine
 			var math = new PlainObject(ObjectShape);
 			RandomSeed = Stopwatch.GetTimestamp() ^ DateTime.UtcNow.Ticks << 20;
 
-			foreach ((string name, double value) in new[] { ("PI", Math.PI), ("E", Math.E), ("LN2", 0.6931471805599453), ("LN10", 2.302585092994046), ("LOG2E", 1.4426950408889634),
-				("LOG10E", 0.4342944819032518), ("SQRT2", 1.4142135623730951), ("SQRT1_2", 0.7071067811865476) })
-				Define(math, NameOf(name, true), Flags.None, Value.Of(value));
+			// (No array of pairs: that is 14 KB of machine code for their type.)
+			string[] names = { "PI", "E", "LN2", "LN10", "LOG2E", "LOG10E", "SQRT2", "SQRT1_2" };
+			double[] values = { Math.PI, Math.E, 0.6931471805599453, 2.302585092994046, 1.4426950408889634, 0.4342944819032518, 1.4142135623730951, 0.7071067811865476 };
+
+			for (int k = 0; k < names.Length; k++)
+				Define(math, NameOf(names[k], true), Flags.None, Value.Of(values[k]));
 
 			Method(math, "floor", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Floor(d)); });
 			Method(math, "ceil", 1, (r, at, n, to) => { double d; return r.NumberArgument(at, n, 0, out d) && r.ReturnNumber(to, Math.Ceiling(d)); });
@@ -109,10 +112,17 @@ namespace JsEngine
 			return rounded == 0 && d < 0 ? -0.0 : rounded;
 		}
 
-		// x ** y: C# says 1 where the language says NaN.
+		// x ** y. .NET says 1 for 1 ** NaN and 1 ** Infinity, where the language says NaN. Unity's IL2CPP says NaN for NaN ** 0, and 0 where -0 is right.
 		static double Power(double x, double y)
 		{
-			return double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y) ? double.NaN : Math.Pow(x, y);
+			if (y == 0)
+				return 1;
+
+			if (double.IsNaN(y) || Math.Abs(x) == 1 && double.IsInfinity(y))
+				return double.NaN;
+
+			double power = Math.Pow(x, y);
+			return power == 0 && double.IsNegative(x) && Math.Abs(y % 2) == 1 ? -0.0 : power;
 		}
 
 		// The nearest number of 16 bits: 11 of them count, and the least one is 2^-24.

@@ -68,6 +68,9 @@ static class App
 		if (args.Length == 0)
 			return 0; // the build script starts what it built
 
+		if (args[0] == "cases") // FILE FIRST: Tests/typescript-cases
+			return Cases.Run(args[1], int.Parse(args[2]));
+
 		var runtime = new Runtime();
 		Library.Buffers.Install(runtime);
 		Library.BigInts.Install(runtime);

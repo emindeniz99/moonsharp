@@ -1,0 +1,278 @@
+# What fails today, by cases.sh: the case, how, and why at the time.
+compiler/ambientNameRestrictions.ts	parse	ambientNameRestrictions.ts: SyntaxError: Unexpected strict mode reserved word (2:14)
+compiler/ambientNameRestrictions.ts	run	ends with SyntaxError (SyntaxError: Unexpected strict mode reserved word (ambientNameRestrictions.ts:2:14)) and not ran
+compiler/amdModuleName2.ts	parse	amdModuleName2.ts: takes what is wrong: An AMD module cannot have multiple name assignments.
+compiler/arrayFromAsync.ts	run	ends with TypeError (TypeError: Array.fromAsync is not a function (arrayFromAsync.ts:27:30)) and not Error
+compiler/arrayToLocaleStringES2015.ts	run	says str = "0,0,0" and not str = "€0.00,€0.00,€0.00"
+compiler/arrayToLocaleStringES2020.ts	run	ends with ReferenceError (ReferenceError: BigInt64Array is not defined (arrayToLocaleStringES2020.ts:68:27)) and not ran
+compiler/arrayToLocaleStringES5.ts	run	says str = "0,0,0" and not str = "€0.00,€0.00,€0.00"
+compiler/assignmentToInstantiationExpression.ts	run	says getValue = function getValue/0{} and not getValue = function /0{}
+compiler/bluebirdStaticThis.ts	run	ends with TypeError (TypeError: Promise.try is not a function (bluebirdStaticThis.ts:130:19)) and not ran
+compiler/classNameReferencesInStaticElements.ts	run	says [class Foo] [class Foo] and not [class Foo] undefined
+compiler/computedEnumMemberSyntacticallyString2.ts	run	says Foo = Object{A="bar", B="LOCAL", C="LOCAL", D="LOCALBAR", E1="bar", E2="bar", F="bar", bar="F", G="2bar", 2bar="G", H="bar", I="barbar", J="bar"} and not Foo = Object{A="bar", B="LOCAL", C="LOCAL", D="LOCALBAR", E1="bar", bar="F", E2="bar", F="bar", G="2bar", 2bar="G", H="bar", I="barbar", J="b
+compiler/concatClassAndString.ts	run	says f = "class f { }" and not f = "class f {\n}"
+compiler/constEnumErrors.ts	run	says E1 = Object{X=undefined, undefined="Y1", Y=undefined, Y1=undefined} and not E1 = Object{0="X", X=0, Y=undefined, undefined="Y1", Y1=undefined}
+compiler/crossFileOverloadModifierConsistency.ts	parse	node_modules/library/index.d.ts: SyntaxError: Export 'get' is not defined (3:10)
+compiler/declarationEmitInterfaceWithNonEntityNameExpressionHeritage.ts	parse	declarationEmitInterfaceWithNonEntityNameExpressionHeritage.ts: SyntaxError: Unexpected token '(' (3:25)
+compiler/declarationEmitInterfaceWithNonEntityNameExpressionHeritage.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '(' (declarationEmitInterfaceWithNonEntityNameExpressionHeritage.ts:3:25)) and not ran
+compiler/declarationEmitUsingAlternativeContainingModules1.ts	parse	node_modules/@tanstack/vue-query/build/modern/useQuery-CPqkvEsh.d.ts: SyntaxError: Export 'useQuery' is not defined (174:35)
+compiler/declarationEmitUsingAlternativeContainingModules2.ts	parse	node_modules/@tanstack/vue-query/build/modern/useQuery-CPqkvEsh.d.ts: SyntaxError: Export 'useQuery' is not defined (174:40)
+compiler/defaultIsNotVisibleInLocalScope.ts	parse	a.ts: SyntaxError: Unexpected token 'default' (4:24)
+compiler/defaultIsNotVisibleInLocalScope.ts	run	ends with SyntaxError (SyntaxError: Unexpected token 'default' (a.ts:4:24)) and not ran
+compiler/deleteReadonlyInStrictNullChecks.ts	run	says Foo = class ?/0{}[] and not Foo = class /0{}[]
+compiler/duplicateSymbolsExportMatching.ts	run	ends with ran and not SyntaxError (Identifier 'F' has already been declared)
+compiler/duplicateVarAndImport2.ts	run	says a = undefined and not a = Object{x=1}
+compiler/duplicateVarsAcrossFileBoundaries.ts	run	ends with SyntaxError (SyntaxError: Identifier 'q' has already been declared) and not ran
+compiler/elidedEmbeddedStatementsReplacedWithSemicolon.ts	parse	elidedEmbeddedStatementsReplacedWithSemicolon.ts: SyntaxError: Unexpected token 'const' (2:5)
+compiler/elidedEmbeddedStatementsReplacedWithSemicolon.ts	run	ends with SyntaxError (SyntaxError: Unexpected token 'const' (elidedEmbeddedStatementsReplacedWithSemicolon.ts:2:5)) and not ReferenceError (window is not defined)
+compiler/emitClassMergedWithConstNamespaceNotElided.ts	parse	enum.d.ts: SyntaxError: Identifier 'Clone' has already been declared (10:14)
+compiler/enumIdentifierLiterals.ts	parse	enumIdentifierLiterals.ts: SyntaxError: Unexpected token '1.0' (2:5)
+compiler/enumIdentifierLiterals.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '1.0' (enumIdentifierLiterals.ts:2:5)) and not ran
+compiler/enumWithBigint.ts	parse	enumWithBigint.ts: SyntaxError: Unexpected token '0n' (2:3)
+compiler/enumWithBigint.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '0n' (enumWithBigint.ts:2:3)) and not ran
+compiler/escapedReservedCompilerNamedIdentifier.ts	run	says b = ?{constructor=native, toString=native, toLocaleString=native, valueOf=native, hasOwnProperty=native, isPrototypeOf=native, propertyIsEnumerable=native, __proto__=getset, __defineGetter__=native, _ and not b = ?{constructor=native, __defineGetter__=native, __defineSetter__=native, hasOwnProp
+compiler/expandoFunctionContextualTypesNoValue.ts	run	ends with ran and not SyntaxError (Identifier 'Foo' has already been declared)
+compiler/exportAssignmentImportMergeNoCrash.ts	run	ends with ReferenceError (ReferenceError: Cannot access 'Obj' before initialization (user.ts:3:25)) and not SyntaxError (Identifier 'Obj' has already been declared)
+compiler/exportDefaultTypeAndClass.ts	parse	exportDefaultTypeAndClass.ts: SyntaxError: Duplicate export of 'default' (3:1)
+compiler/exportDefaultTypeAndClass.ts	run	ends with SyntaxError (SyntaxError: Duplicate export of 'default' (exportDefaultTypeAndClass.ts:3:1)) and not ran
+compiler/exportDefaultTypeAndFunctionOverloads.ts	parse	exportDefaultTypeAndFunctionOverloads.ts: SyntaxError: Duplicate export of 'default' (7:1)
+compiler/exportDefaultTypeAndFunctionOverloads.ts	run	ends with SyntaxError (SyntaxError: Duplicate export of 'default' (exportDefaultTypeAndFunctionOverloads.ts:7:1)) and not ran
+compiler/exportImportCanSubstituteConstEnumForValue.ts	run	says MsPortalFx = Object{ViewModels=Object{Dialogs={..}, ReExportedEnum={..}, Callback=undefined, SomeUsagesOfTheseConsts=class SomeUsagesOfTheseConsts/0}} and not MsPortalFx = Object{ViewModels=Object{Dialogs={..}, ReExportedEnum={..}, SomeUsagesOfTheseConsts=class SomeUsagesOfTheseConsts/0}}
+compiler/exportSpecifierReferencingOuterDeclaration4.ts	parse	exportSpecifierReferencingOuterDeclaration2_B.ts: SyntaxError: Export 'X' is not defined (2:10)
+compiler/exportSpecifierReferencingOuterDeclaration4.ts	run	ends with SyntaxError (SyntaxError: Export 'X' is not defined (exportSpecifierReferencingOuterDeclaration2_B.ts:2:10)) and not ran
+compiler/exportStarFromEmptyModule.ts	run	ends with Error (Error: Cannot find module './exportStarFromEmptyModule_module2' imported from exportStarFromEmptyModule_module3.ts) and not ran
+compiler/extendArray.ts	run	says arr = Object{constructor=native, length=0, forEach=native, map=native, flatMap=native, filter=native, some=native, every=native, find=native, findIndex=native, findLast=native, findLastIndex=native, r and not arr = {length=0, constructor=native, at=native, concat=native, copyWithin=native, fill
+compiler/fakeInfinity3.ts	run	ends with Error (Error (fakeInfinity3.ts:12:15)) and not ReferenceError (Cannot access 'Infinity' before initialization)
+compiler/fileWithNextLine2.ts	parse	fileWithNextLine2.ts: SyntaxError: Invalid or unexpected token (3:8)
+compiler/fileWithNextLine2.ts	run	ends with SyntaxError (SyntaxError: Invalid or unexpected token (fileWithNextLine2.ts:3:8)) and not ran
+compiler/findLast.ts	run	ends with ReferenceError (ReferenceError: BigInt64Array is not defined (findLast.ts:13:5)) and not ran
+compiler/forwardRefInEnum.ts	run	says E1 = Object{4="Z", X=undefined, undefined="Y1", X1=undefined, Y=undefined, Y1=undefined, Z=4} and not E1 = Object{0="Y1", 4="Z", X=0, X1=0, Y=0, Y1=0, Z=4}
+compiler/functionAndImportNameConflict.ts	run	ends with ran and not SyntaxError (Identifier 'f' has already been declared)
+compiler/functionExpressionInWithBlock.ts	run	ends with not there (a statement of the kind WithStatement is not there yet) and not ran
+compiler/importAssertionNonstring.ts	parse	mod.mts: SyntaxError: Unexpected token '0' (1:52)
+compiler/importAssertionNonstring.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '0' (mod.mts:1:52)) and not ran
+compiler/importDeclWithExportModifier.ts	run	ends with ran and not ReferenceError (x is not defined)
+compiler/importHelpersInAmbientContext.ts	parse	a.d.ts: SyntaxError: Missing initializer in destructuring declaration (20:29)
+compiler/indexAt.ts	run	ends with ReferenceError (ReferenceError: BigInt64Array is not defined (indexAt.ts:13:5)) and not ran
+compiler/interfaceMayNotBeExtendedWitACall.ts	parse	interfaceMayNotBeExtendedWitACall.ts: SyntaxError: Unexpected token '(' (3:29)
+compiler/interfaceMayNotBeExtendedWitACall.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '(' (interfaceMayNotBeExtendedWitACall.ts:3:29)) and not ran
+compiler/intrinsics.ts	run	says hasOwnProperty = undefined and not hasOwnProperty = native
+compiler/invalidReferenceSyntax1.ts	parse	invalidReferenceSyntax1.ts: takes what is wrong: Invalid 'reference' directive syntax.
+compiler/library_StringSlice.ts	run	ends with TypeError (TypeError: String.prototype.toString requires that 'this' be a String (library_StringSlice.ts:2:18)) and not ran
+compiler/literalsInComputedProperties1.ts	parse	literalsInComputedProperties1.ts: SyntaxError: Unexpected token '1' (40:5)
+compiler/literalsInComputedProperties1.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '1' (literalsInComputedProperties1.ts:40:5)) and not TypeError (Cannot read properties of undefined (reading '1'))
+compiler/moduleSharesNameWithImportDeclarationInsideIt3.ts	parse	moduleSharesNameWithImportDeclarationInsideIt3.ts: SyntaxError: Identifier 'M' has already been declared (11:12)
+compiler/moduleSharesNameWithImportDeclarationInsideIt3.ts	run	ends with SyntaxError (SyntaxError: Identifier 'M' has already been declared (moduleSharesNameWithImportDeclarationInsideIt3.ts:11:12)) and not ran
+compiler/moduleSharesNameWithImportDeclarationInsideIt5.ts	parse	moduleSharesNameWithImportDeclarationInsideIt5.ts: SyntaxError: Identifier 'M' has already been declared (11:12)
+compiler/moduleSharesNameWithImportDeclarationInsideIt5.ts	run	ends with SyntaxError (SyntaxError: Identifier 'M' has already been declared (moduleSharesNameWithImportDeclarationInsideIt5.ts:11:12)) and not ran
+compiler/objectLitGetterSetter.ts	run	ends with not there (a direct eval is not there yet) and not ran
+compiler/optionalChainWithInstantiationExpression1.ts	parse	optionalChainWithInstantiationExpression1.ts: takes what is wrong: An instantiation expression cannot be followed by a property access.
+compiler/overshifts.ts	run	says Three = Object{1="E", 31="C", 134217727="G", A=2147483647, 2147483647="A", B=4294967295, 4294967295="H", C=31, D=4294967295, E=1, F=4294967295, G=134217727, H=4294967295} and not Three = Object{1="E", 31="C", 134217727="G", 2147483647="A", A=2147483647, B=4294967295, 4294967295="H", C=31, D=429
+compiler/parameterPropertyInConstructor3.ts	run	ends with ran and not SyntaxError (Classes may not have a field named 'constructor')
+compiler/parseAssertEntriesError.ts	parse	index.ts: takes what is wrong: Identifier or string literal expected.
+compiler/parseImportAttributesError.ts	parse	index.ts: takes what is wrong: Identifier or string literal expected.
+compiler/parseInvalidNonNullableTypes.ts	parse	parseInvalidNonNullableTypes.ts: SyntaxError: Unexpected token '!' (2:36)
+compiler/parseInvalidNonNullableTypes.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '!' (parseInvalidNonNullableTypes.ts:2:36)) and not ran
+compiler/parseInvalidNullableTypes.ts	parse	parseInvalidNullableTypes.ts: SyntaxError: Unexpected token '?' (2:30)
+compiler/parseInvalidNullableTypes.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '?' (parseInvalidNullableTypes.ts:2:30)) and not ran
+compiler/privacyLocalInternalReferenceImportWithExport.ts	run	says import_public = Object{im_public_c_private=class c_private/0{}[], im_public_e_private=Object{0="Happy", 1="Grumpy", Happy=0, Grumpy=1}, im_public_f_private=function f_private/0{}[], im_public_v_privat and not import_public = Object{im_public_c_private=class c_private/0{}[], im_public_e_private=
+compiler/promiseTry.ts	run	ends with TypeError (TypeError: Promise.try is not a function (promiseTry.ts:2:9)) and not ran
+compiler/sideEffectImports3.ts	run	ends with Error (Error: Cannot find module './not-a-module' imported from index.ts) and not ran
+compiler/sourceMap-LineBreaks.ts	parse	sourceMap-LineBreaks.ts: SyntaxError: Invalid or unexpected token (3:26)
+compiler/sourceMap-LineBreaks.ts	run	ends with SyntaxError (SyntaxError: Invalid or unexpected token (sourceMap-LineBreaks.ts:3:26)) and not ran
+compiler/sourceMapValidationDecorators.ts	parse	sourceMapValidationDecorators.ts: SyntaxError: Unexpected token '...' (18:7)
+compiler/sourceMapValidationStatements.ts	run	ends with not there (a direct eval is not there yet) and not ran
+compiler/superNewCall1.ts	run	ends with not there (an expression of the kind Super is not there yet) and not SyntaxError ('super' keyword unexpected here)
+compiler/typeAliasDeclareKeywordNewlines.ts	parse	typeAliasDeclareKeywordNewlines.ts: takes what is wrong: Line break not permitted here.
+compiler/useBeforeDeclaration_classDecorators.1.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (useBeforeDeclaration_classDecorators.1.ts:5:1)) and not ReferenceError (dec is not defined)
+compiler/valueOfTypedArray.ts	run	ends with ReferenceError (ReferenceError: BigInt64Array is not defined (valueOfTypedArray.ts:11:41)) and not ran
+compiler/withStatement.ts	run	ends with not there (a statement of the kind WithStatement is not there yet) and not ReferenceError (ooo is not defined)
+compiler/withStatementErrors.ts	run	ends with not there (a statement of the kind WithStatement is not there yet) and not ReferenceError (ooo is not defined)
+compiler/withStatementInternalComments.ts	run	ends with not there (a statement of the kind WithStatement is not there yet) and not ran
+compiler/withStatementNestedScope.ts	run	ends with not there (a statement of the kind WithStatement is not there yet) and not ran
+conformance/classes/classDeclarations/classHeritageSpecification/classExtendingOptionalChain.ts	parse	classExtendingOptionalChain.ts: SyntaxError: Unexpected token '?.' (9:22)
+conformance/classes/classDeclarations/classHeritageSpecification/classExtendingOptionalChain.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '?.' (classExtendingOptionalChain.ts:9:22)) and not ran
+conformance/classes/propertyMemberDeclarations/staticAutoAccessorsWithDecorators.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (staticAutoAccessorsWithDecorators.ts:5:5)) and not ran
+conformance/classes/propertyMemberDeclarations/staticPropertyNameConflictsInAmbientContext.ts	parse	decl.d.ts: SyntaxError: Classes may not have a field named 'prototype' (25:12)
+conformance/constEnums/constEnum4.ts	parse	constEnum4.ts: SyntaxError: Unexpected token 'const' (2:5)
+conformance/constEnums/constEnum4.ts	run	ends with SyntaxError (SyntaxError: Unexpected token 'const' (constEnum4.ts:2:5)) and not ran
+conformance/decorators/class/method/decoratorOnClassMethod12.ts	parse	decoratorOnClassMethod12.ts: SyntaxError: 'super' keyword unexpected here (6:11)
+conformance/decorators/decoratorMetadata-jsdoc.ts	parse	decoratorMetadata-jsdoc.ts: SyntaxError: Unexpected token '?' (5:15)
+conformance/es2019/importMeta/importMeta.ts	run	says nothing and not unhandled ReferenceError
+conformance/es2022/arbitraryModuleNamespaceIdentifiers/arbitraryModuleNamespaceIdentifiers_syntax.ts	parse	type-decls-bad-import.ts: takes what is wrong: Identifier expected.
+conformance/es6/moduleExportsAmd/outFilerootDirModuleNamesAmd.ts	run	says Foo = class Foo/0{}[] and not foo = function foo/0{}[]
+conformance/es6/moduleExportsSystem/outFilerootDirModuleNamesSystem.ts	run	says Foo = class Foo/0{}[] and not foo = function foo/0{}[]
+conformance/esDecorators/classDeclaration/accessors/esDecorators-classDeclaration-accessors-nonStatic.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-accessors-nonStatic.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/accessors/esDecorators-classDeclaration-accessors-nonStaticPrivate.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-accessors-nonStaticPrivate.ts:5:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/accessors/esDecorators-classDeclaration-accessors-static.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-accessors-static.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/accessors/esDecorators-classDeclaration-accessors-staticPrivate.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-accessors-staticPrivate.ts:5:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/classSuper/esDecorators-classDeclaration-classSuper.1.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-classSuper.1.ts:10:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/classSuper/esDecorators-classDeclaration-classSuper.2.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-classSuper.2.ts:5:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/classSuper/esDecorators-classDeclaration-classSuper.3.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-classSuper.3.ts:10:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/classSuper/esDecorators-classDeclaration-classSuper.4.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-classSuper.4.ts:10:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/classSuper/esDecorators-classDeclaration-classSuper.5.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-classSuper.5.ts:10:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/classSuper/esDecorators-classDeclaration-classSuper.6.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-classSuper.6.ts:10:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/classSuper/esDecorators-classDeclaration-classSuper.7.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-classSuper.7.ts:11:2)) and not ran
+conformance/esDecorators/classDeclaration/classThisReference/esDecorators-classDeclaration-classThisReference.es5.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-classThisReference.es5.ts:4:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/classThisReference/esDecorators-classDeclaration-classThisReference.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-classThisReference.ts:4:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-commentPreservation.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (file1.ts:5:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-commonjs-classNamespaceMerge.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-commonjs-classNamespaceMerge.ts:4:1)) and not ReferenceError (deco is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-commonjs.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-commonjs.ts:4:1)) and not ReferenceError (deco is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-exportModifier.2.ts	parse	file3.ts: SyntaxError: Unexpected token 'default' (3:13)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-classDecorator.1.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:6:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-classDecorator.2.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:6:16)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-classDecorator.3.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:6:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-nonStaticPrivateAutoAccessor.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-nonStaticPrivateField.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-nonStaticPrivateGetter.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-nonStaticPrivateMethod.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-nonStaticPrivateSetter.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-staticComputedAutoAccessor.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:8:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-staticComputedField.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:8:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-staticComputedGetter.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:8:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-staticComputedMethod.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:8:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-staticComputedSetter.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:8:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-staticPrivateAutoAccessor.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-staticPrivateField.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-staticPrivateGetter.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-staticPrivateMethod.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-missingEmitHelpers-staticPrivateSetter.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-multipleDecorators.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-multipleDecorators.ts:4:1)) and not ReferenceError (dec1 is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-outerThisReference.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-outerThisReference.ts:7:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-parameterProperties.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-parameterProperties.ts:7:5)) and not ReferenceError (bound is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-setFunctionName.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (a.ts:3:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-simpleTransformation.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-simpleTransformation.ts:4:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/esDecorators-classDeclaration-sourceMap.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-sourceMap.ts:4:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/fields/esDecorators-classDeclaration-fields-nonStatic.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-fields-nonStatic.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/fields/esDecorators-classDeclaration-fields-nonStaticAccessor.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-fields-nonStaticAccessor.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/fields/esDecorators-classDeclaration-fields-nonStaticPrivate.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-fields-nonStaticPrivate.ts:5:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/fields/esDecorators-classDeclaration-fields-nonStaticPrivateAccessor.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-fields-nonStaticPrivateAccessor.ts:5:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/fields/esDecorators-classDeclaration-fields-static.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-fields-static.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/fields/esDecorators-classDeclaration-fields-staticAccessor.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-fields-staticAccessor.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/fields/esDecorators-classDeclaration-fields-staticPrivate.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-fields-staticPrivate.ts:5:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/fields/esDecorators-classDeclaration-fields-staticPrivateAccessor.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-fields-staticPrivateAccessor.ts:5:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/methods/esDecorators-classDeclaration-methods-nonStatic.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-methods-nonStatic.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/methods/esDecorators-classDeclaration-methods-nonStaticPrivate.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-methods-nonStaticPrivate.ts:5:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/methods/esDecorators-classDeclaration-methods-static.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-methods-static.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classDeclaration/methods/esDecorators-classDeclaration-methods-staticPrivate.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classDeclaration-methods-staticPrivate.ts:5:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/classSuper/esDecorators-classExpression-classSuper.1.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-classSuper.1.ts:10:2)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/classSuper/esDecorators-classExpression-classSuper.2.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-classSuper.2.ts:5:2)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/classSuper/esDecorators-classExpression-classSuper.3.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-classSuper.3.ts:10:2)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/classSuper/esDecorators-classExpression-classSuper.4.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-classSuper.4.ts:10:2)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/classSuper/esDecorators-classExpression-classSuper.5.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-classSuper.5.ts:10:2)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/classSuper/esDecorators-classExpression-classSuper.6.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-classSuper.6.ts:10:2)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-commentPreservation.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-commentPreservation.ts:7:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.1.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:5:18)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.10.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:7)) and not ran
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.11.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:7)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.12.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:5:16)) and not ran
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.13.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:5:20)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.14.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:6:9)) and not ReferenceError (x is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.15.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:5:15)) and not ran
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.16.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:6:17)) and not ReferenceError (x is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.17.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:8:13)) and not ReferenceError (x is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.2.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:5:18)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.3.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:5:17)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.4.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.5.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:6)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.6.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:5:7)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.7.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:11)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.8.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:8)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/esDecorators-classExpression-missingEmitHelpers-classDecorator.9.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (main.ts:7:7)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/namedEvaluation/esDecorators-classExpression-namedEvaluation.1.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-namedEvaluation.1.ts:8:5)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/namedEvaluation/esDecorators-classExpression-namedEvaluation.10.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-namedEvaluation.10.ts:7:24)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/namedEvaluation/esDecorators-classExpression-namedEvaluation.11.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-namedEvaluation.11.ts:6:2)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/namedEvaluation/esDecorators-classExpression-namedEvaluation.2.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-namedEvaluation.2.ts:8:7)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/namedEvaluation/esDecorators-classExpression-namedEvaluation.3.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-namedEvaluation.3.ts:6:11)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/classExpression/namedEvaluation/esDecorators-classExpression-namedEvaluation.4.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-namedEvaluation.4.ts:6:14)) and not ReferenceError (obj is not defined)
+conformance/esDecorators/classExpression/namedEvaluation/esDecorators-classExpression-namedEvaluation.5.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-namedEvaluation.5.ts:6:8)) and not ReferenceError (obj is not defined)
+conformance/esDecorators/classExpression/namedEvaluation/esDecorators-classExpression-namedEvaluation.6.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-namedEvaluation.6.ts:6:11)) and not ReferenceError (obj is not defined)
+conformance/esDecorators/classExpression/namedEvaluation/esDecorators-classExpression-namedEvaluation.7.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-classExpression-namedEvaluation.7.ts:6:6)) and not ReferenceError (obj is not defined)
+conformance/esDecorators/classExpression/namedEvaluation/esDecorators-classExpression-namedEvaluation.8.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (a.ts:6:17)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/esDecorators-contextualTypes.2.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-contextualTypes.2.ts:3:5)) and not ran
+conformance/esDecorators/esDecorators-contextualTypes.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-contextualTypes.ts:2:1)) and not ran
+conformance/esDecorators/esDecorators-decoratorExpression.2.ts	parse	esDecorators-decoratorExpression.2.ts: SyntaxError: Unexpected token '!' (6:5)
+conformance/esDecorators/esDecorators-decoratorExpression.2.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '!' (esDecorators-decoratorExpression.2.ts:6:5)) and not ReferenceError (x is not defined)
+conformance/esDecorators/esDecorators-emitDecoratorMetadata.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-emitDecoratorMetadata.ts:4:1)) and not ReferenceError (dec is not defined)
+conformance/esDecorators/esDecorators-preservesThis.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (esDecorators-preservesThis.ts:11:5)) and not ReferenceError (instance is not defined)
+conformance/esDecorators/metadata/esDecoratorsMetadata1.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (foo.ts:8:1)) and not TypeError (Cannot set properties of undefined (setting 'b'))
+conformance/esDecorators/metadata/esDecoratorsMetadata2.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (foo.ts:8:1)) and not TypeError (Cannot set properties of undefined (setting 'b'))
+conformance/esDecorators/metadata/esDecoratorsMetadata3.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (foo.ts:9:1)) and not TypeError (Cannot read properties of undefined (reading 'a'))
+conformance/esDecorators/metadata/esDecoratorsMetadata4.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (foo.ts:17:1)) and not TypeError (Invalid value used as weak map key)
+conformance/esDecorators/metadata/esDecoratorsMetadata5.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (foo.ts:4:5)) and not ReferenceError (metadata is not defined)
+conformance/expressions/binaryOperators/additionOperator/additionOperatorWithAnyAndEveryType.ts	run	says r12 = "undefinedclass C {\n public a: string;\n static foo() { }\n}" and not r12 = "undefinedclass C {\n a;\n static foo() { }\n}"
+conformance/expressions/binaryOperators/additionOperator/additionOperatorWithInvalidOperands.ts	run	says r17 = "undefinedclass C {\n public a: string;\n static foo() { }\n}" and not r17 = "undefinedclass C {\n a;\n static foo() { }\n}"
+conformance/expressions/contextualTyping/generatedContextualTyping.ts	run	says x193 = Object{t=function t/0{}} and not x193 = Object{t=function /0{}}
+conformance/expressions/functions/arrowFunctionContexts.ts	run	ends with not there (a statement of the kind WithStatement is not there yet) and not ReferenceError (window is not defined)
+conformance/expressions/optionalChaining/delete/deleteChain.ts	run	ends with not there (delete of a chain with ?. is not there yet) and not ReferenceError (o1 is not defined)
+conformance/expressions/optionalChaining/privateIdentifierChain/privateIdentifierChain.1.ts	parse	privateIdentifierChain.1.ts: takes what is wrong: An optional chain cannot contain private identifiers.
+conformance/externalModules/moduleResolutionWithoutExtension5.ts	run	ends with ran and not SyntaxError (Unexpected token 'export')
+conformance/externalModules/topLevelAwait.2.ts	run	ends with ran and not ReferenceError (foo is not defined)
+conformance/externalModules/topLevelAwait.3.ts	parse	index.d.ts: SyntaxError: Unexpected reserved word 'await' (4:15)
+conformance/externalModules/typeOnly/allowsImportingTsExtension.ts	run	says nothing and not unhandled Error
+conformance/externalModules/typeOnly/exportSpecifiers.ts	run	says type = 0 and not nothing
+conformance/externalModules/typeOnly/importSpecifiers1.ts	parse	b.ts: SyntaxError: Unexpected token '}' (1:21)
+conformance/externalModules/typeOnlyMerge3.ts	run	ends with SyntaxError (SyntaxError: The requested module './a' does not provide an export named 'A' (b.ts:1:10)) and not TypeError (A is not a function)
+conformance/importAttributes/importAttributes10.ts	parse	b.ts: takes what is wrong: '}' expected.
+conformance/importAttributes/importAttributes2.ts	run	ends with SyntaxError (SyntaxError: Unexpected token 'e' in JSON at position 0) and not ran
+conformance/importAttributes/importAttributes6.ts	parse	mod.mts: SyntaxError: Unexpected token '0' (1:51)
+conformance/importAttributes/importAttributes6.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '0' (mod.mts:1:51)) and not ran
+conformance/importAttributes/importAttributes9.ts	run	ends with TypeError (TypeError: Import attribute type 'not-json' is not supported) and not ran
+conformance/importDefer/importDeferComments.ts	parse	b.ts: SyntaxError: Unexpected token '*' (1:32)
+conformance/importDefer/importDeferComments.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '*' (b.ts:1:32)) and not ran
+conformance/importDefer/importDeferDeclaration.ts	parse	b.ts: SyntaxError: Unexpected token '*' (1:14)
+conformance/importDefer/importDeferDeclaration.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '*' (b.ts:1:14)) and not ran
+conformance/importDefer/importDeferFromInvalid.ts	parse	b.ts: SyntaxError: Unexpected token 'from' (1:19)
+conformance/importDefer/importDeferFromInvalid.ts	run	ends with SyntaxError (SyntaxError: Unexpected token 'from' (b.ts:1:19)) and not ran
+conformance/interfaces/interfaceDeclarations/interfaceExtendingOptionalChain.ts	parse	interfaceExtendingOptionalChain.ts: SyntaxError: Unexpected token '?.' (5:25)
+conformance/interfaces/interfaceDeclarations/interfaceExtendingOptionalChain.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '?.' (interfaceExtendingOptionalChain.ts:5:25)) and not ran
+conformance/internalModules/DeclarationMerging/ModuleAndFunctionWithSameNameAndCommonRoot.ts	run	ends with ran and not SyntaxError (Identifier 'Point' has already been declared)
+conformance/internalModules/importDeclarations/invalidImportAliasIdentifiers.ts	run	ends with ran and not ReferenceError (I is not defined)
+conformance/internalModules/moduleBody/moduleWithStatementsOfEveryKind.ts	run	says Y = Object{A=class A/0{}[], AA=class AA/0{}[], B=class B/0{}[], BB=class BB/0{}[], Module=Object{}, Color=Object{0="Blue", 1="Red", Blue=0, Red=1}, x=12, F=function F/1{}[], array=null, fn=function fn and not Y = Object{A=class A/0{}[], AA=class AA/0{}[], B=class B/0{}[], BB=class BB/0{}[], Mod
+conformance/internalModules/moduleDeclarations/invalidInstantiatedModule.ts	parse	invalidInstantiatedModule.ts: SyntaxError: Identifier 'Point' has already been declared (3:16)
+conformance/internalModules/moduleDeclarations/invalidInstantiatedModule.ts	run	ends with SyntaxError (SyntaxError: Identifier 'Point' has already been declared (invalidInstantiatedModule.ts:3:16)) and not ran
+conformance/jsdoc/jsdocDisallowedInTypescript.ts	parse	jsdocDisallowedInTypescript.ts: SyntaxError: Unexpected token '<' (3:16)
+conformance/jsdoc/jsdocDisallowedInTypescript.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '<' (jsdocDisallowedInTypescript.ts:3:16)) and not ran
+conformance/jsx/inline/inlineJsxFactoryDeclarations.tsx	parse	renderer.d.ts: SyntaxError: Export 'dom' is not defined (11:10)
+conformance/jsx/inline/inlineJsxFactoryOverridesCompilerOption.tsx	parse	renderer.d.ts: SyntaxError: Export 'dom' is not defined (9:10)
+conformance/node/nodeModulesImportAttributesTypeModeDeclarationEmitErrors.ts	parse	other.ts: takes what is wrong: 'with' expected.
+conformance/node/nodeModulesImportTypeModeDeclarationEmitErrors1.ts	parse	other.ts: takes what is wrong: 'with' expected.
+conformance/node/nodeModulesTripleSlashReferenceModeOverrideModeError.ts	parse	index.ts: takes what is wrong: `resolution-mode` should be either `require` or `import`.
+conformance/parser/ecmascript5/EnumDeclarations/parserEnum7.ts	parse	parserEnum7.ts: SyntaxError: Unexpected token '1' (2:3)
+conformance/parser/ecmascript5/EnumDeclarations/parserEnum7.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '1' (parserEnum7.ts:2:3)) and not ran
+conformance/parser/ecmascript5/ErrorRecovery/ParameterLists/parserErrorRecovery_ParameterList6.ts	parse	parserErrorRecovery_ParameterList6.ts: SyntaxError: Unexpected token 'break' (2:23)
+conformance/parser/ecmascript5/ErrorRecovery/ParameterLists/parserErrorRecovery_ParameterList6.ts	run	ends with SyntaxError (SyntaxError: Unexpected token 'break' (parserErrorRecovery_ParameterList6.ts:2:23)) and not ran
+conformance/parser/ecmascript5/Generics/parserMemberAccessExpression1.ts	parse	parserMemberAccessExpression1.ts: takes what is wrong: An instantiation expression cannot be followed by a property access.
+conformance/parser/ecmascript5/Generics/parserMemberAccessOffOfGenericType1.ts	parse	parserMemberAccessOffOfGenericType1.ts: takes what is wrong: An instantiation expression cannot be followed by a property access.
+conformance/parser/ecmascript5/Statements/parserForStatement6.ts	run	ends with not there (an assignment to CallExpression is not there yet) and not ReferenceError (b is not defined)
+conformance/parser/ecmascript5/parserImportDeclaration1.ts	run	ends with ran and not ReferenceError (TypeScriptServices is not defined)
+conformance/parser/ecmascript5/parserRealSource2.ts	run	says TypeScript = Object{hasFlag=function hasFlag/2{}[], ErrorRecoverySet=Object{0="None", 1="Comma", 2="SColon", 4="Asg", 8="BinOp", 16="RBrack", 32="RCurly", 64="RParen", 128="Dot", 256="Colon", 512="Pri and not TypeScript = Object{hasFlag=function hasFlag/2{}[], ErrorRecoverySet=Object{0="None", 
+conformance/parser/ecmascript5/parserS7.2_A1.5_T2.ts	run	ends with not there (a direct eval is not there yet) and not ran
+conformance/scanner/ecmascript5/scannerImportDeclaration1.ts	run	ends with ran and not ReferenceError (TypeScriptServices is not defined)
+conformance/scanner/ecmascript5/scannerS7.2_A1.5_T2.ts	run	ends with not there (a direct eval is not there yet) and not ran
+conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.1.ts	parse	awaitUsingDeclarations.1.ts: SyntaxError: 'using' may not stand at the top level of a script or in a case of a switch (42:9)
+conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarations.1.ts	run	ends with SyntaxError (SyntaxError: 'using' may not stand at the top level of a script or in a case of a switch (awaitUsingDeclarations.1.ts:42:9)) and not ran
+conformance/statements/VariableStatements/usingDeclarations/awaitUsingDeclarationsTopLevelOfModule.1.ts	run	says 3 1 2 { [Symbol(Symbol.asyncDispose)]: [AsyncFunction: [Symbol.asyncDispose]] } and not 3 1 2 { Symbol(Symbol.asyncDispose): [AsyncFunction: [Symbol.asyncDispose]] }
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.1.ts	parse	usingDeclarations.1.ts: SyntaxError: 'using' may not stand at the top level of a script or in a case of a switch (96:9)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.1.ts	run	ends with SyntaxError (SyntaxError: 'using' may not stand at the top level of a script or in a case of a switch (usingDeclarations.1.ts:96:9)) and not ran
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.14.ts	parse	usingDeclarations.14.ts: SyntaxError: 'using' may not stand at the top level of a script or in a case of a switch (2:1)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarations.14.ts	run	ends with SyntaxError (SyntaxError: 'using' may not stand at the top level of a script or in a case of a switch (usingDeclarations.14.ts:2:1)) and not TypeError (Object not disposable.)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsNamedEvaluationDecoratorsAndClassFields.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsNamedEvaluationDecoratorsAndClassFields.ts:15:12)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsTopLevelOfModule.1.ts	run	says 3 1 2 { [Symbol(Symbol.dispose)]: [Function: [Symbol.dispose]] } and not 3 1 2 { Symbol(Symbol.dispose): [Function: [Symbol.dispose]] }
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.1.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.1.ts:7:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.10.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.10.ts:5:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.11.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.11.ts:5:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.12.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.12.ts:5:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.2.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.2.ts:7:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.3.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.3.ts:7:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.4.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.4.ts:7:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.5.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.5.ts:7:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.6.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.6.ts:7:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.7.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.7.ts:5:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.8.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.8.ts:5:1)) and not ReferenceError (dec is not defined)
+conformance/statements/VariableStatements/usingDeclarations/usingDeclarationsWithESClassDecorators.9.ts	run	ends with SyntaxError (SyntaxError: Decorators are not supported (usingDeclarationsWithESClassDecorators.9.ts:5:1)) and not ReferenceError (dec is not defined)
+conformance/statements/for-await-ofStatements/forAwaitPerIterationBindingDownlevel.ts	run	says log = native and not log = function /0{}
+conformance/statements/withStatements/withStatements.ts	run	ends with not there (a statement of the kind WithStatement is not there yet) and not ran
+conformance/types/specifyingTypes/typeQueries/typeofThis.ts	run	says Test6 = Object{f=function f/0{}} and not Test6 = Object{f=function /0{}}
+conformance/types/tuple/named/namedTupleMembersErrors.ts	parse	namedTupleMembersErrors.ts: SyntaxError: Unexpected token '...' (13:46)
+conformance/types/tuple/named/namedTupleMembersErrors.ts	run	ends with SyntaxError (SyntaxError: Unexpected token '...' (namedTupleMembersErrors.ts:13:46)) and not ran

@@ -254,7 +254,8 @@ namespace MoonSharp.Interpreter.Tests.EndToEnd
 				if (p.StartsWith("n:"))
 				{
 					string v = p.Substring(2);
-					double d = v == "nan" ? double.NaN : v == "inf" ? double.PositiveInfinity : v == "-inf" ? double.NegativeInfinity
+					// With its sign, as 0/0 gives it on x64: double.NaN has it on .NET, and as IL2CPP code it has not.
+					double d = v == "nan" ? BitConverter.Int64BitsToDouble(unchecked((long)0xFFF8000000000000)) : v == "inf" ? double.PositiveInfinity : v == "-inf" ? double.NegativeInfinity
 						: v == "-0" ? -0.0 : double.Parse(v, NumberStyles.Float, CultureInfo.InvariantCulture);
 					res[i] = DynValue.NewNumber(d);
 				}
